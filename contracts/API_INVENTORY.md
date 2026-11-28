@@ -538,7 +538,7 @@ Ingress identity and the scoped role check named in its handler; errors use the 
 | calendar | POST | `/api/v1/calendar/requests/{eid}/reopen` |  |
 | calendar | GET | `/api/v1/calendar/rooms/day` | The shared rooms of one day. MULTI-BUILDING-NEXT-2500: on a multi-building site each room names the buildings its floor serves and |
 | calendar | GET | `/api/v1/calendar/settings` |  |
-| calendar | PUT | `/api/v1/calendar/settings` |  |
+| calendar | PUT | `/api/v1/calendar/settings` | The whole settings document (missing keys read as defaults), or - `?merge=true` - only the keys the screen changed, laid over the stored |
 | calendar | GET | `/api/v1/calendar/sync/flags` | CALENDARS-UI-2310: the entries the sync flagged for a human decision (C9: both kept), for the "סומנו להחלטה" list of the connections |
 | calendar | GET | `/api/v1/me/calendar` |  |
 | cameras | GET | `/api/v1/cameras` | Cameras the caller may see: everything for installation-wide readers, otherwise only cameras |
@@ -1095,7 +1095,7 @@ Ingress identity and the scoped role check named in its handler; errors use the 
 | maintenance | DELETE | `/api/v1/maintenance/tags/{tag_id}` | Revoke a tag: a scan of it then finds nothing. |
 | maintenance | GET | `/api/v1/maintenance/tasks` | The ledger: every task the caller may see, nearest due first, with the counts per state. |
 | maintenance | POST | `/api/v1/maintenance/tasks` | A certificate / inspection, a preventive plan, a round or a supplier document (maintenance.manage on its place). |
-| maintenance | DELETE | `/api/v1/maintenance/tasks/{task_id}` | Remove a task from the ledger (kept for the audit trail; its open round ends, its tags stop resolving). |
+| maintenance | DELETE | `/api/v1/maintenance/tasks/{task_id}` | Remove a task from the ledger (kept for the audit trail; its open round ends, its tags stop resolving, its files are deleted). |
 | maintenance | GET | `/api/v1/maintenance/tasks/{task_id}` | One task with its checklist, its open round and what the caller may do. |
 | maintenance | PATCH | `/api/v1/maintenance/tasks/{task_id}` | Edit a task (maintenance.manage on its place, and on the new place when it moves); `revision` guards a concurrent edit. |
 | maintenance | POST | `/api/v1/maintenance/tasks/{task_id}/complete` | A certificate / document renewed (manage) or a plan carried out (perform): the record and the next due date. |
