@@ -1010,4 +1010,8 @@ export const en = {
   'לא ידוע אם הסקריפט הופעל · בדקו במקום': 'Not known whether the script ran · check on site',
   'לשמור סצנה רגישה?': 'Save a sensitive scene?',
   'הסצנה כוללת פעולה רגישה (מנעול, אזעקה, צופר או דלת). כל מי שיפעיל אותה יתבקש לאשר.': 'The scene includes a sensitive action (a lock, an alarm, a siren or a door). Whoever runs it will be asked to confirm.',
+  // FIX-FE3-2571 (FE3-02)
+  'הבקשה להפעלת האוטומציה נשלחה': 'The request to run the automation was sent',
+  'הבקשה נשלחה · האוטומציה תופעל אם התנאים מתקיימים': 'The request was sent · the automation runs if its conditions are met',
+  'לא ידוע אם האוטומציה הופעלה · בדקו במקום': 'Not known whether the automation ran · check on site',
 };

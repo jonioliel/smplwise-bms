@@ -890,7 +890,7 @@ test.describe('automation builder: dry-run, run now, enable, delete and the unsa
     const { tag } = await mount(page, st, 'automation-builder', { itemId: idOf(st, 'automation.hall_motion') });
     await ready(page, tag);
     await page.locator(`${tag} [data-run-now]`).click();
-    await expect(page.locator(`${tag} [data-note]`)).toContainText('הופעלה');
+    await expect(page.locator(`${tag} [data-note]`)).toContainText('הבקשה להפעלת האוטומציה נשלחה') // FIX-FE3-2571 (FE3-02): 202 = request sent;
     expect(lastCall(st, 'POST', /\/run$/)!.body).toMatchObject({ skip_condition: true });
     const st2 = fresh();
     const m2 = await mount(page, st2, 'automation-builder', { itemId: idOf(st2, 'automation.all_left') }, '390');
@@ -1104,7 +1104,7 @@ test.describe('script editor and scene editor', () => {
     await openCard(page, tag, 'action', 2);
     await expect(page.locator(`${tag} [data-fld="data.temperature"]`)).toHaveValue('23');
     await page.locator(`${tag} [data-run-now]`).click();
-    await expect(page.locator(`${tag} [data-note]`)).toContainText('הופעל');
+    await expect(page.locator(`${tag} [data-note]`)).toContainText('הבקשה להפעלת הסקריפט נשלחה') // FIX-FE3-2571 (FE3-02);
     expect(lastCall(st, 'POST', /script\/[^/]+\/run$/)).toBeTruthy();
     const st2 = fresh();
     const m2 = await mount(page, st2, 'script-editor', { mode: 'create' });

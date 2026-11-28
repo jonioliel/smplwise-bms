@@ -17,6 +17,10 @@ export function fmtMb(bytes: number): string {
 const p2 = (n: number) => String(n).padStart(2, '0');
 export function fmtDate(iso: string | null | undefined): string {
   if (!iso) return '-';
+  // FIX-FE3-2571 (FE3-12): a date-only "YYYY-MM-DD" is a calendar day, not UTC midnight - printed as it is (it showed the day before
+  // west of UTC)
+  const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (day) return `${day[3]}.${day[2]}.${day[1]}`;
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? '-' : `${p2(d.getDate())}.${p2(d.getMonth() + 1)}.${d.getFullYear()}`;
 }

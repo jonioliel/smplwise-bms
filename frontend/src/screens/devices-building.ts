@@ -20,7 +20,7 @@ import { doorsWidgetAvailable, type DoorsWidgetData } from '../door-windows/home
 import { doorWindowsTabOn, noticesModuleOn } from '../shell/nav';
 import { getBuildingPresence, type BuildingSnapshot } from '../api/building-presence'; // PRESENCE-2280: the home presence widget
 import { presenceWidgetAvailable } from './building-presence-widget';
-import { areaPresence } from '../api/building-presence-logic'; // PRESENCE-COMPACT-2310: the area window's quiet presence line
+import { areaPresence, presenceAfterRead } from '../api/building-presence-logic'; // PRESENCE-COMPACT-2310: the area window's quiet presence line
 import { loadHomeNoticesChecked, noticesWidgetAvailable, noticesWidgetOffered, type NoticesWidgetData } from '../notices/home-widget'; // NOTICEPAGE-295: the home notice board widget
 import type { LiveSummaryItem } from '../api/generator';
 import '../components/sw-state-panel';
@@ -384,6 +384,8 @@ export class DevicesBuilding extends LitElement {
   @state() private noticesData: NoticesWidgetData = { notices: null, emptyMode: 'hide' };
   /** PRESENCE-2280: the building presence answer (null = not read, or the caller may not see it: then there is no presence widget at all). */
   @state() private presenceSnap: BuildingSnapshot | null = null;
+  /** FIX-FE3-2571 (FE3-16): failed presence reads in a row - after STALE_FAILS the last answer is dropped, as the chip does (FE2-12) */
+  private presenceFails = 0;
   /** HOMELIVE-295: ONE controller for every live read of this screen (the tree, the elevators, the temperature units, the generators): polls
    * only while the page is visible and online, catches up on visibility / focus / pageshow / online, backs off on failures (api/live-refresh.ts). */
   private readonly live = new LiveController();
@@ -1065,15 +1067,20 @@ export class DevicesBuilding extends LitElement {
     return this.presenceMayRead() && presenceWidgetAvailable(this.presenceSnap);
   }
 
-  /** PRESENCE-2280: the presence widget - read every 30 s while permitted; a failed read keeps the last answer (nothing is invented). */
+  /** PRESENCE-2280: the presence widget - read every 30 s while permitted; a failed read keeps the last answer (nothing is invented),
+   * FIX-FE3-2571 (FE3-16): but not for ever - after STALE_FAILS failed reads in a row the old count is no longer shown as current. */
   private async loadPresence(): Promise<boolean> {
     if (!this.presenceMayRead()) return true;
+    let read: { ok: true; snap: BuildingSnapshot } | { ok: false };
     try {
-      this.presenceSnap = await getBuildingPresence();
-      return true;
+      read = { ok: true, snap: await getBuildingPresence() };
     } catch {
-      return false;
+      read = { ok: false };
     }
+    const next = presenceAfterRead({ snap: this.presenceSnap, fails: this.presenceFails }, read);
+    this.presenceSnap = next.snap;
+    this.presenceFails = next.fails;
+    return read.ok;
   }
 
   /** UXREST2-295: the home widgets whose own read failed (home-widgets draws a failure panel with a retry in each one's slot). */
