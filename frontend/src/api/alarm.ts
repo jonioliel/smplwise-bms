@@ -45,7 +45,20 @@ export interface AlarmPanel extends Omit<Wire.AlarmPanel, 'device_id' | 'arm_mod
   panel_code?: Wire.AlarmPanelCodeInfo;
 }
 
-export type AlarmPanels = Omit<Wire.AlarmPanels, 'panels' | 'sync'> & { panels: AlarmPanel[] };
+export type AlarmPanels = Omit<Wire.AlarmPanels, 'panels' | 'sync'> & {
+  panels: AlarmPanel[];
+  /** FIX-UTIL3-2571 (CU3-08): the platform link's state (`connected` false = the panels' states are the last ones read, not live) */
+  sync?: { connected?: boolean | null };
+};
+
+/** FIX-UTIL3-2571 (review CU3-08): this many failed reads in a row and the last state shown is no longer current. */
+export const ALARM_STALE_MISSES = 2;
+
+/** Why the last read is not current: `link` (the platform link is down), `server` (ALARM_STALE_MISSES failed reads), else null. */
+export function alarmStale(misses: number, sync: AlarmPanels['sync'] | undefined): 'link' | 'server' | null {
+  if (sync && sync.connected === false) return 'link';
+  return misses >= ALARM_STALE_MISSES ? 'server' : null;
+}
 
 export type CodePolicy = Wire.AlarmMe['arm_policy'];
 

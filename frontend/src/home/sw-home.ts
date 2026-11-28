@@ -358,10 +358,11 @@ export class SwHome extends LitElement implements P3Host {
   async loadPanels() {
     const seq = ++this.panelsSeq;
     try {
-      const panels = (await alarmPanels()).panels;
+      const r = await alarmPanels();
       if (seq !== this.panelsSeq) return;
-      this.panels = panels;
-      this.panelsRead = 'ok';
+      this.panels = r.panels;
+      // FIX-UTIL3-2571 (review CU3-08): with the platform link down the panels are the last states read - said like a failed read
+      this.panelsRead = r.sync?.connected === false ? 'error' : 'ok';
     } catch {
       // SCR-06: a failed read keeps the last panels and says so - it is not "no alarm system"
       if (seq === this.panelsSeq) this.panelsRead = 'error';
