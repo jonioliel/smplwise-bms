@@ -97,6 +97,9 @@ RULES: dict[str, tuple[str, Any, float | None, float | None]] = {
 # installation-only settings (not per unit)
 INSTALLATION: dict[str, tuple[str, Any, float | None, float | None]] = {
     "retention_days": ("int", 400, 35, 3650),             # the five-minute history (a year of audits by default)
+    # UTIL-FOLLOWUPS-2580 (review CU2-14 follow-up): the HACCP report day verdict - a day in band whose data covers less than this share
+    # (percent) is "partial", not "OK". Changed only with system.configure (CONFIGURE_KEYS; the PUT refuses others, audited).
+    "haccp_min_coverage": ("int", 90, 50, 100),
     # phase 2 (owner TODO): what a WhatsApp report carries besides its text summary. Only "none" until a transport can send a document
     # (services/temperature_whatsapp.ATTACHMENT_MODES / attachment_for); "link" = a vendor gets the PDF by a temporary link (TEMPVENDOR-295); future: "pdf" | "html"
     "report_attachment": ("choice", "none", None, None),
@@ -144,6 +147,8 @@ INSTALLATION: dict[str, tuple[str, Any, float | None, float | None]] = {
     "explain_neighbor_scope": ("choice", "area", None, None),  # area = the units of the same area; all = every unit
     "explain_min_score": ("int", 30, 0, 100),              # factors scored below this are left out
 }
+# UTIL-FOLLOWUPS-2580: installation keys that only the system administrator (system.configure) may change through PUT /settings
+CONFIGURE_KEYS: frozenset[str] = frozenset({"haccp_min_coverage"})
 CHOICES: dict[str, tuple[str, ...]] = {"report_attachment": ("none", "link"), "grid_grouping": ("area", "none"), "explain_neighbor_scope": ("area", "all")}
 RAW_KEEP_S = 35 * 86400
 BUCKET_S = 300

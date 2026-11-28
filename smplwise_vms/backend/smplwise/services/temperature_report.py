@@ -91,22 +91,26 @@ def _downsample(points: list[list[Any]], n: int) -> list[list[Any]]:
     return [points[int(i * step)] for i in range(n)]
 
 
-HACCP_MIN_COVERAGE = 90.0  # FIX-UTIL-A-2570 (review CU2-14): below this share of the day with a live reading, an in-band day is not "OK"
+# FIX-UTIL-A-2570 (review CU2-14): below this share of the day with a live reading, an in-band day is not "OK". UTIL-FOLLOWUPS-2580: the
+# installation setting `haccp_min_coverage` (services/temperature.INSTALLATION, system.configure); this is its code default.
+HACCP_MIN_COVERAGE = 90.0
 
 
-def _day_verdict(st: dict[str, Any], coverage: float) -> str:
+def _day_verdict(st: dict[str, Any], coverage: float, min_coverage: float = HACCP_MIN_COVERAGE) -> str:
     """none (no sample) | exc (out of band or an alarm - whatever the coverage) | partial (in band, but the data covers less than
-    HACCP_MIN_COVERAGE % of the day: a sensor offline for 23 h with one good sample is not a compliant day) | ok."""
+    `min_coverage` % of the day: a sensor offline for 23 h with one good sample is not a compliant day) | ok."""
     if not st["samples"]:
         return "none"
     if st["out_min"] or st["alarms"]:
         return "exc"
-    return "ok" if coverage >= HACCP_MIN_COVERAGE else "partial"
+    return "ok" if coverage >= min_coverage else "partial"
 
 
-def daily(conn: sqlite3.Connection, u: sqlite3.Row, rules: dict[str, Any], lo: int, hi: int, tz: ZoneInfo, now_ts: float, door_visible: bool) -> list[dict[str, Any]]:
+def daily(conn: sqlite3.Connection, u: sqlite3.Row, rules: dict[str, Any], lo: int, hi: int, tz: ZoneInfo, now_ts: float, door_visible: bool,
+          min_coverage: float = HACCP_MIN_COVERAGE) -> list[dict[str, Any]]:
     """Phase 3 (idea 3, the HACCP compliance report): one row per LOCAL day of lo..hi - min / max / average, minutes out of the band (defrost
-    excluded per the unit's setting), alarms, door openings and the data coverage (the share of the day with a live reading)."""
+    excluded per the unit's setting), alarms, door openings and the data coverage (the share of the day with a live reading). A day in band
+    with less than `min_coverage` % coverage is `partial`."""
     out: list[dict[str, Any]] = []
     day = _local(lo, tz).date()
     last = _local(hi - 1, tz).date()
@@ -119,7 +123,7 @@ def daily(conn: sqlite3.Connection, u: sqlite3.Row, rules: dict[str, Any], lo: i
             cov = min(100.0, round(100 * st["samples"] * per / max(1, (b - a) / 60), 1))
             out.append({"day": day.isoformat(), "min": st["min"], "max": st["max"], "avg": st["avg"], "out_min": st["out_min"], "out_min_raw": st["out_min_raw"],
                         "alarms": st["alarms"], "door_opens": st["door_opens"] if door_visible else None, "coverage": cov,
-                        "verdict": _day_verdict(st, cov)})
+                        "verdict": _day_verdict(st, cov, min_coverage)})
         day += dt.timedelta(days=1)
     return out
 
@@ -251,7 +255,7 @@ def build(conn: sqlite3.Connection, units: list[sqlite3.Row], door_visible: set[
             item["events"] = evs
             item["events_more"] = max(0, len(rows) - MAX_EVENTS)
         if layout == "haccp":
-            item["daily"] = daily(conn, u, rules, lo, hi, tz, now_ts, dv)
+            item["daily"] = daily(conn, u, rules, lo, hi, tz, now_ts, dv, float(defaults.get("haccp_min_coverage", HACCP_MIN_COVERAGE)))
         if samples:
             item["samples"] = sample_rows(conn, u, rules, lo, hi, now_ts, dv, cap)
         out_units.append(item)

@@ -735,6 +735,10 @@ def account_status(conn: sqlite3.Connection, provider: WaterReadings, acc: sqlit
         vat = px.in_force(vat_rates(conn), today)
         if cur and vat:
             out["amount_so_far"] = str(px.r2(Decimal(out["m3_so_far"]) * Decimal(_inc_vat(cur.water, cur.sewage, cur.mode, vat.rate) or "0")))
+            # UTIL-FOLLOWUPS-2580 (review CU2-28 d): the running amount is an ESTIMATE - today's price and VAT on the volume so far, not
+            # the bill's per-line rounding and VAT split - and this is the open period, which no bill covers yet (a bill is issued only
+            # after its period ended). The screens label it so; the bill gives the amount.
+            out["amount_estimate"] = True
     return out
 
 

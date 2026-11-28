@@ -709,7 +709,8 @@ def calendar_settings(request: Request, principal: Principal = Depends(_manage),
 
 def _vat_list(conn: sqlite3.Connection) -> dict[str, Any]:
     today = _today(_tz(conn)).isoformat()
-    items = [{"id": r["id"], "effective_from": r["effective_from"], "rate_percent": r["rate_percent"]} for r in store.vat_rate_rows(conn)]
+    used = eb.vat_ids_used(conn)  # UTIL-FOLLOWUPS-2580 (additive): a rate no numbered bill used may be deleted
+    items = [{"id": r["id"], "effective_from": r["effective_from"], "rate_percent": r["rate_percent"], "used": r["id"] in used} for r in store.vat_rate_rows(conn)]
     cur = None
     for it in items:
         if it["effective_from"] <= today:
@@ -737,8 +738,15 @@ def create_vat(request: Request, principal: Principal = Depends(_manage), raw: b
 
 @router.delete("/energy/vat-rates/{vid}", status_code=204)
 def delete_vat(vid: str, request: Request, principal: Principal = Depends(_manage), conn: sqlite3.Connection = Depends(get_conn)) -> Response:
-    eb.delete_vat(conn, vid)
-    audit(conn, actor=principal, action="energy.vat.delete", decision="allowed", resource_type="energy_vat", resource_id=vid, request_id=_rid(request))
+    """Delete a VAT rate that no numbered bill used (energy.manage); a used one is refused 409 `tariff_in_use`. Both are audited
+    (UTIL-FOLLOWUPS-2580: the refusal too, and the rate and date of a deleted one)."""
+    try:
+        row = eb.delete_vat(conn, vid)
+    except ApiError as exc:
+        audit(conn, actor=principal, action="energy.vat.delete", decision="refused", resource_type="energy_vat", resource_id=vid, reason=exc.code, request_id=_rid(request))
+        raise
+    audit(conn, actor=principal, action="energy.vat.delete", decision="allowed", resource_type="energy_vat", resource_id=vid, request_id=_rid(request),
+          details={"effective_from": row["effective_from"], "rate_percent": row["rate_percent"]})
     return Response(status_code=204)
 
 
