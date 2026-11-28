@@ -40,6 +40,7 @@ import gate_entry as ge  # noqa: E402
 
 posix = pytest.mark.skipif(os.name == "nt" or not shutil.which("bash") or not shutil.which("flock"),
                            reason="the gate wrappers run on the Linux runner (bash, flock)")
+engine_posix = pytest.mark.skipif(os.name == "nt", reason="the engine's process helpers (process groups, SIGKILL) run on the Linux runner")
 
 
 @pytest.fixture()
@@ -76,6 +77,7 @@ RED = {"branch": "release/2570-train", "sha": "abc1234", "tier": "L", "verdict":
 
 # ------------------------------------------------------------------------------------------------ CD3-01: --resume and the environment
 
+@engine_posix
 def test_the_backend_unit_signature_carries_the_test_environment(rg, tmp_path):
     wt, logd = _wt(tmp_path), tmp_path / "logs"
     logd.mkdir()
@@ -101,6 +103,7 @@ def test_the_backend_unit_signature_carries_the_test_environment(rg, tmp_path):
     assert not rg.backend_unit_plan(wt, logd, {}, None)[1]
 
 
+@engine_posix
 def test_a_resume_after_a_requirements_failure_runs_the_check_and_stops(rg, tmp_path, monkeypatch):
     """The CD3-01 scenario end to end through main(): run 1 left a clean backend unit; the environment lacks a product requirement;
     --resume must not merge the backend unit, must report the requirement and must stop before any test (CD3-07)."""
@@ -131,6 +134,7 @@ def test_a_resume_after_a_requirements_failure_runs_the_check_and_stops(rg, tmp_
     assert doc["requirements_stopped"] and "count-drop check was NOT applied" in doc["baseline_warnings"][0]
 
 
+@engine_posix
 def test_the_requirements_stop_can_be_switched_off(rg, tmp_path, monkeypatch):
     rg.REQ_STOP = False
     wt = _wt(tmp_path, "smplwise-no-such-pkg-2571==1.0\n")

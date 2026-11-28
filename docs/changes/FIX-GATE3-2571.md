@@ -1,0 +1,126 @@
+# FIX-GATE3-2571 - release-gate trust fixes (third deep review of 2.57: CD3-01 .. CD3-10)
+
+Branch `pilot/FIX-GATE3-2571`, base `origin/release/2570-train` (`831da0898`, contains FIX-GATE-2570).
+Findings: `docs/review/DEEP-REVIEW-2571-CORE-DATA-RELEASE.md` on `origin/review/DEEP3-2571-CORE-DATA-RELEASE`.
+Each finding was confirmed at the base by the "before" test run below (the new tests copied onto the base tree).
+
+## CD3-01 (high) - `--resume` skipped the product requirements check and reused backend results
+
+Before: `main()` decided `backend_resumed` from the checkpoint first and ran `product_requirements_check` only when the backend
+unit was NOT reused; the unit's signature was the file list only (`backend|all`). A run red only through `requirements` turned
+green on `--resume`, with backend results measured on another environment.
+
+After (`release_gate.py`):
+- `REQ_CHECK_SCRIPT` also prints the test environment's fingerprint: sha256 of the interpreter (`sys.version`, executable,
+  prefix) and EVERY installed distribution `name==version` (`environment_fingerprint`, `distributions` in
+  `extra.product_requirements`).
+- `backend_unit_plan(wt, logd, extra, only)` runs the check on every run that counts the backend (tier M / L, backend not skipped,
+  not the fixture lane) - resumed or not - BEFORE the resume decision. The backend unit's signature is
+  `backend|<files>|env=<fingerprint>`: a `--resume` after any venv change (the pinned install) runs the backend again. The unit is
+  never reused when the fingerprint is unknown (the check did not run) or the requirements failed; the report says why
+  (`backend_resume_refused`). A checkpoint of the engine before this fix (`backend|all`) is never reused.
+
+## CD3-07 (low) - a requirements failure did not stop the gate
+
+After: a `requirements` failure stops the gate right after the check, before the spec lint, node modules, tsc, build, the shards
+and Playwright: a `gate` item "product requirements check failed ... the gate stopped before any test", `requirements_stopped`
+in the report, the count-drop check not applied (said in `baseline_warnings`, like the early-stage stop). `GATE_REQUIREMENTS_STOP=0`
+runs on as before (still red).
+
+## CD3-02 (medium) - the `--after` anchor accepted hard failures the targeted run dropped
+
+After:
+- `gate2_select.failed_files`: a `visual-run` FAIL (the blocking visual step did not run) is `after["visual_run"]`; a `lint` FAIL is
+  `after["lint"]` (its spec is selected, as before). `visual_decision` answers `run: the visual step of the --after report did not
+  run (...)` first, so `release_gate2.sh` never passes `--no-visual` for it (the engine's visual base stays `origin/main`, the release
+  base: the touched screens of the whole release are checked).
+- `release_gate.spec_lint_base()`: an `--after` run (`GATE2_AFTER_REPORT`) lints the added specs against the release base
+  (`VISUAL_BASE`, `origin/main`), not against the red report's sha - the spec that failed the lint is "added" again.
+- The red run stays a valid anchor (when it is the `--after` report): the targeted run now re-runs both steps.
+
+## CD3-03 (medium) - a nightly with a hard failure and a quarantined test was "explained"
+
+After: `gate_entry.judge_nightly` - every FAIL whose category is not a test category (`gate`, `baseline`, `requirements`, `tsc`,
+`build`, `release_check`, `addon_build`, `fe_static`, `visual-run`, `lint`, ...) is hard: the nightly is `broken` (selection off,
+no "nightly explained" anchor), with the category named in the reason. The rule text (`gate_entry.py rule`) says so.
+
+## CD3-04 (medium) - a partial engine install left CD2-01 open with a warning
+
+After: `engine_sync.CHECK_RELEASE` makes `gate2/release_gate2.sh`, `gate2/gate2_select.py`, `gate2/gate2_verdict.py`,
+`gate2/gate_entry.py` and `gate2/select_tests.py` STRICT, like the engine: a difference refuses the gate (exit 4 -> `release_gate2.sh`
+exit 2) unless `--engine-drift-ok "<reason>"`. The nightly set is unchanged (warn only).
+
+## CD3-05 (medium) - the gate no longer built what a current Supervisor builds
+
+After (`addon_build_check.sh`, run from the branch's own tree - not an installed file):
+1. `base_platforms` (BLOCKING): the Dockerfile's default base (first `FROM` with the `ARG` defaults filled in, read with
+   `release_check.py`'s Dockerfile parser) must list `linux/amd64` AND `linux/arm64` in its registry manifest
+   (`docker buildx imagetools inspect`, nothing pulled). An unreadable manifest is a FAIL too (unproven). Podman (opt-in) records
+   NOT_RUN for this step. A Dockerfile whose first `FROM` has no default is a FAIL.
+2. `build`: the image the way a CURRENT Supervisor builds it - NO `--build-arg BUILD_FROM` (`BUILD_VERSION`, `BUILD_ARCH=amd64`
+   as before); the smoke tests (import, create_app, /healthz, tools, constraints, run.sh) run in THIS image.
+3. `build_yaml_base` + `import_yaml_base`: the build of an older Supervisor (`BUILD_FROM` = build.yaml amd64), tagged
+   `...:gate-buildyaml`, and its package imports at the right version (the layer cache makes it cheap when both bases are the same
+   amd64 image).
+The JSON adds `default_base`; the header no longer says the two strings are the same. The nightly's report-only arm64 line stays.
+
+## CD3-06 (low) - the full-tier fallback of the quarantine re-run could not finish
+
+After: `gate2_select.py rerun --root <wt> --after <first report>` prints `{"mode": "targeted"|"full", "why"}` (full when a side is
+full, when `NothingToRerun` would be raised, or the report is unreadable). `release_gate2.sh` gives a full re-run the full-tier
+limit (`effective_limit full 12000` on the plan's full estimate) and a targeted one `GATE2_RERUN_SECS` (1800); the engine gets its
+real limit as `GATE_TOTAL_SECS` (it used to plan with the first run's budget under a fixed 1800 s time-out). An older selector
+without `rerun` -> treated as full (more time, never less).
+
+## CD3-08 (low) - `--no-dev` runs counted as full
+
+After: the report carries `skipped_categories` (the engine's `SKIPPED_CATS`: `dev` for `GATE_SKIP_DEV=1` / `nightly_tests.sh
+--no-dev`, `backend` for `GATE_SKIP_BACKEND=1`). `gate_entry.tag_ok` (tagcheck), `judge_nightly` (decide and the anchor) and
+`full_run_completed` (the anchor) reject such a run ("a partial run / nightly"); `gate2_select.nightly_health` (the wrapper's own
+safety-net check) is not ok (`state: partial`). Limit: a report written by an older engine has no `skipped_categories`.
+
+## CD3-09 (low) - the fixture lane's "NOT RUN" was exit 0
+
+After: `fixture_lane.sh` exits 3 when it did not run (gate lock or tests lock busy); the header says so.
+
+## CD3-10 (low) - `--after` on the head's own sha
+
+After: `release_gate2.sh` (`same_sha_after`): right after the engine drift check, before the anchor check, an `--after` report
+whose sha IS the head prints "gate2: --after <report> is a report of the head itself (<sha>): no fix to re-check -> FULL tier
+instead of the targeted selection" and runs the full tier with the default base (use `--resume` to reuse its finished units). The
+dry run says the same. Belt and braces: if the `--after` report is the file renamed to `.pre-gate2.json`, `GATE2_AFTER_REPORT`
+follows the kept copy.
+
+## Installed engine files that change (the lead installs AFTER the running 2.57 gate finishes, BEFORE the `--after` run)
+
+| repo file (`scripts/gate/`) | installed as | change |
+|---|---|---|
+| `release_gate.py` | `~/release_gate.py`, `~/gate2/release_gate.py`, `~/nightly-gate/release_gate.py` | CD3-01, CD3-02 (lint base), CD3-07, CD3-08 (`skipped_categories`) |
+| `release_gate2.sh` | `~/gate2/release_gate2.sh` | CD3-06, CD3-10 |
+| `gate2_select.py` | `~/gate2/gate2_select.py` | CD3-02, CD3-06 (`rerun`), CD3-08 (`nightly_health`) |
+| `gate_entry.py` | `~/gate2/gate_entry.py` | CD3-03, CD3-08 |
+| `engine_sync.py` | `~/gate2/engine_sync.py`, `~/engine_sync.py` | CD3-04 (strict list) |
+| `fixture_lane.sh` | `~/fixture_lane.sh` | CD3-09 |
+| `selftest_engine_sync.py` | not installed (run from the checkout) | CD3-04 cases |
+
+Unchanged and NOT to be reinstalled for this row: `gate2_verdict.py`, `gate2/select_tests.py`, `gate_budget.py`,
+`nightly_tests.sh`, `selftest_gate_trust.py`. `addon_build_check.sh` is run from the branch under test (no install).
+
+**Order matters (CD3-04):** after this install, `gate2_verdict.py` and `gate2/select_tests.py` are strict too - run
+`engine_sync.py check --repo ~/smplwisebms --ref origin/release/2570-train --home ~` after the install and make sure it reports no
+drift (install any listed file from the same checkout) before starting the `--after` run; otherwise the gate refuses (exit 2).
+
+```
+python3 <checkout>/scripts/gate/engine_sync.py install --src <checkout> --files release_gate.py,release_gate2.sh,gate2_select.py,gate_entry.py,engine_sync.py,fixture_lane.sh
+python3 <checkout>/scripts/gate/engine_sync.py install --src <checkout> --files release_gate.py,release_gate2.sh,gate2_select.py,gate_entry.py,engine_sync.py,fixture_lane.sh --apply --suffix .bak_2571
+python3 ~/gate2/engine_sync.py check --repo ~/smplwisebms --ref origin/release/2570-train --home ~
+```
+
+Notes for the `--after` run of 2.57:
+- The first run of a new engine with `--resume` does not reuse the backend unit (new signature): expected, fail closed.
+- If the running gate is red through `requirements`, no `--resume` saves the backend: the environment fingerprint must match.
+- The addon build stage now also needs registry access for `imagetools inspect` (the build pulls the same registry anyway).
+
+## Tests
+
+TESTS_PLACEHOLDER
