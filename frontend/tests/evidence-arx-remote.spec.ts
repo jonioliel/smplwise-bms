@@ -33,7 +33,7 @@ test.beforeEach(async ({ context }) => {
 /** Sign out of Arx. CR-013: the sign-out is in the user menu (the avatar: the rail's foot, or the phone's bottom bar). */
 async function signOut(page: Page) {
   // CAL-MINE-SPECS-2580: a menu opened right after the shell appears can be closed again by the shell's own first render (the map
-  // loading behind it: "sign-out stuck" in 1 of 2 runs, the click then waited on a menu that was not open). Open it until it stays open.
+  // loading behind it: "sign-out stuck" in 1 of 2 runs, the click then waited on a menu that was not open). Open it again until the click lands.
   const avatar = page.locator(test.info().project.name === 'mobile' ? 'sw-app [data-nav-me]' : 'sw-app [data-profile-menu]');
   const out = page.locator('sw-app [data-arx-signout]');
   await expect(avatar).toBeVisible();
