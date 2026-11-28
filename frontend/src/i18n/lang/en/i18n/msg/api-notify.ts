@@ -204,6 +204,7 @@ export const en = {
   'שם משתמש או סיסמה שגויים': 'Wrong username or password',
   'השרת דחה את ההודעה': 'The server rejected the message',
   'השרת לא ענה בזמן': 'The server did not answer in time',
+  'כתובת השרת מצביעה על המערכת עצמה או על כתובת מקומית, ולכן נחסמה': 'The server address points at this system or a local address, so it was blocked',
   'נשלח מייל בדיקה': 'Test email sent',
   'הבדיקה נכשלה': 'The test failed',
   'הכרזה': 'Announcement',

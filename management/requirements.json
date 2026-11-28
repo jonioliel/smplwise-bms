@@ -15639,5 +15639,21 @@
     "test_ids": [
       "AT-FIX-UTIL-A-2570-1"
     ]
+  },
+  {
+    "id": "R-FIX-CORE3-2571-1",
+    "title": "Third deep review core / data / release fixes CD3-11..CD3-18: connect snapshot retried and reported, mail live set and digest slots, pinned SMTP address, report-off rows skipped, legacy alias unknown, rewind budget",
+    "statement": "Third deep review core / data / release fixes CD3-11..CD3-18: connect snapshot retried and reported, mail live set and digest slots, pinned SMTP address, report-off rows skipped, legacy alias unknown, rewind budget; merged into the 2.57.0 train, change note docs/changes/FIX-CORE3-2571.md.",
+    "task_ids": [
+      "FIX-CORE3-2571"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-FIX-CORE3-2571-1"
+    ]
   }
 ]

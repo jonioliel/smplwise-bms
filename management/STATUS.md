@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-11-28T22:09:39.188546+00:00
+Generated: 2026-11-28T22:54:35.402801+00:00
 
-Tasks: 799 | Requirements: 913 | Tests: 930 | Screens: 32
+Tasks: 800 | Requirements: 914 | Tests: 931 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,13 +13,13 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 517
 - IN_PROGRESS: 7
-- REVIEW: 236
+- REVIEW: 237
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 35
-- V1: 704
+- V1: 705
 - V2: 29
 - V3: 3
 
@@ -854,3 +854,4 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [FIX-AUTOMATION2-2570](tasks/FIX-AUTOMATION2-2570.md) | V1 | REVIEW | FIX-AUTOMATION-2570 follow-up: runs judged for what their calls reach (transitive grants, confirmation, fail closed), step-up for runs, turn on now after copy / restore | — |
 | [FIX-SECURITY2-2570](tasks/FIX-SECURITY2-2570.md) | V1 | REVIEW | Second deep review security / admin fixes SA2-03, SA2-04, SA2-05 b / c: branding cards closed until read, audited hand-written refusals with a ratchet, passkey ceremony tests and arx fixture group run | — |
 | [FIX-UTIL-A-2570](tasks/FIX-UTIL-A-2570.md) | V1 | REVIEW | Second deep review comms / utilities fixes CU2-04..CU2-08, CU2-14..CU2-18, CU2-22..CU2-28, CU2-33: emergency readiness installation-wide, mains red, temperature excursion timer, water billed guards, electricity tariff edit | — |
+| [FIX-CORE3-2571](tasks/FIX-CORE3-2571.md) | V1 | REVIEW | Third deep review core / data / release fixes CD3-11..CD3-18: connect snapshot retried and reported, mail live set and digest slots, pinned SMTP address, report-off rows skipped, legacy alias unknown, rewind budget | — |

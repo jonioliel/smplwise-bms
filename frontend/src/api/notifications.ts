@@ -1120,6 +1120,7 @@ export function validateEmailBody(b: EmailBody): 'email_invalid' | null {
 export const maskAddress = (a: string): string => a.replace(/^([^@])[^@]*@/, '$1***@');
 const EMAIL_TEST_DETAIL_LABEL: Record<string, string> = {
   dns: tr('שם השרת לא נמצא'), connect: tr('החיבור נדחה'), tls: tr('כשל בהצפנה'), auth: tr('שם משתמש או סיסמה שגויים'), refused: tr('השרת דחה את ההודעה'), timeout: tr('השרת לא ענה בזמן'),
+  host_refused: tr('כתובת השרת מצביעה על המערכת עצמה או על כתובת מקומית, ולכן נחסמה'), // RELEASE-2570-TRAIN (FIX-CORE3-2571 CD3-14)
 };
 /** The test button's result in place: "נשלח מייל בדיקה" or "החיבור נדחה (connect)". */
 export const emailTestText = (r: EmailTestResult): string => (r.ok ? tr('נשלח מייל בדיקה') : `${EMAIL_TEST_DETAIL_LABEL[r.detail] ?? tr('הבדיקה נכשלה')} (${r.detail})`);

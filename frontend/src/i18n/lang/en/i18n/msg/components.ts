@@ -355,6 +355,7 @@ export const en = {
   'עוצר את ההסלמה': 'Stops the escalation',
   'שם השרת לא נמצא': 'Server name not found',
   'החיבור לשרת נדחה': 'The server refused the connection',
+  'כתובת השרת מצביעה על המערכת עצמה או על כתובת מקומית, ולכן נחסמה': 'The server address points at this system or a local address, so it was blocked',
   'כשל בהצפנה': 'Encryption failed',
   'השרת דחה את ההודעה': 'The server rejected the message',
   'השרת לא ענה בזמן': 'The server did not answer in time',

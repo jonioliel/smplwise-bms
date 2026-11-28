@@ -1,6 +1,6 @@
 # RELEASE-2570-TRAIN - the 2.57.0 train
 
-**Status (29.11): all 20 rows merged, UI rebuilt, `release_check.py` "ready for the owner's approval" (only the tag missing). Train ready for the gate.**
+**Status (29.11): all 20 rows merged, UI rebuilt; the full gate runs on `831da0898` (the lead's). Third-review rows (`-2571`) join for the `--after` run; the UI is rebuilt again after the lead's "all review-3 rows in".**
 
 Branch `release/2570-train`, worktree `C:\cloude\smplwise-2570train`, at `v2.56.0` (`6ea807b2e` = `origin/main`). Coordinator: the 2.57
 train agent (merges, train fixes, version bump, draft changelog, registry, PC checks, runner checks, the UI rebuild at the end). The
@@ -34,6 +34,7 @@ pushed head of each branch was fetched and taken (all equal to the heads the lea
 | 18 | `pilot/FIX-AUTOMATION2-2570` | `0e9ff768c` | `f3b51a1a9` | none (auto-merged: `automation_scope.py` (the train's `ascope.scene_members_unknown` sentence kept and reused by the closure rule), `routers/ha.py`, `automations-logic.ts` / `devices-automations.ts` (FIX-FE-2570's `decodeSegment` kept), `automation-drawer.ts` (FIX-FE2-2570's run note kept), `automations-mock.ts`, en `msg/automation.ts`) | nested sensitive checks + step-up for runs, "turn on now"; based on FIX-AUTOMATION-2570 |
 | 19 | `pilot/FIX-SECURITY2-2570` | `ddcefa6c0` | `b363903d1` | none | SA2-03, SA2-04 (`rbac.audited_refusal`, ratchet 56 -> 35), SA2-05 b / c; the refusals it left in other rows' files: train fix (section 2) |
 | 20 | `pilot/FIX-UTIL-A-2570` | `014cd75b3` | `76c1b8c85` | **`tests/test_emergency_readiness_295.py`** (CU2-33, also edited by FIX-UTIL-B-2570): both kept - the verdict is `not_ready` with nothing bound (UTIL-A) AND equals `em.verdict(items)` (UTIL-B); the file 22 passed on the PC. `error_text_en.json` auto-merged, valid. No overlap with FIX-SECURITY2's refusals (the ratchet still counts 26) | CU2-04..08, CU2-14..18, CU2-22..28, CU2-33; based on FIX-COMMS-2570 |
+| 21 | `pilot/FIX-CORE3-2571` | `3fe49352c` | `740601ab0` | none | third review CD3-11..CD3-18 (joins for the gate's `--after` run; the full gate runs on `831da0898`) |
 | - | train fixes | - | `d8cf27b59`, next commit | - | section 2 |
 | - | version bump / draft changelog / API inventory | - | `83927b8d2` | - | 2.57.0 in `config.yaml`, `Dockerfile` label, `smplwise/__init__.py`; CHANGELOG 2.57.0 section on top, DRAFT in an HTML comment (heading clean, as on the earlier trains), English with a Hebrew summary placeholder (the lead writes the bilingual text); `contracts/API_INVENTORY.md` version line |
 | - | registry | - | `d832d0166` | - | section 4 |
@@ -74,6 +75,11 @@ pushed head of each branch was fetched and taken (all equal to the heads the lea
   file-local; (b) `test_saved_views.py` (FIX-VIDEO2-2570's audit-order assertion) listed every `views.%` audit row and now also met
   the `denied` rows the SA2-04 train fix writes (`views.edit`, `not_owner`): the assertion keeps the same allowed sequence and checks
   that the refusals are audited (PC: 1 passed).
+- `host_refused` (FIX-CORE3-2571 CD3-14, the mail test's new failure class): the row added the Hebrew sentence to the server's
+  `EMAIL_TEST_MESSAGES` (that table is Hebrew-only for every class; the screens never show it - they show their own label of `detail`).
+  The two client label tables had no entry, so the screens fell back to "the test failed (host_refused)": `host_refused` added to
+  `components/notify-logic.ts MAIL_TEST_DETAIL` and `api/notifications.ts EMAIL_TEST_DETAIL_LABEL`, Hebrew + English
+  (`en/i18n/msg/components.ts`, `api-notify.ts`; these modules have no ar / ru tables).
 - Design ratchet (PC at `553194542`): px-literal 25513 -> 25516 - FIX-FE2-2570's `.scene-note` (`margin-block-start: 6px`,
   `screens/area-quick-sheet-css.ts`) and FIX-CORE-DATA-2570's counters list (`margin:6px ...;padding-inline-start:18px`,
   `screens/system-diagnostics.ts`). Written on the spacing scale with the same values (`calc(var(--sw-s-1) * 1.5)` = 6px,
@@ -213,7 +219,12 @@ PC at `39135709a` (one process at a time, `PYTHONUTF8=1`): `gen_wire_types --che
 `migration_downgrade_check --from v2.56.0` (PASS, no migration added), `lint_spec_waits --new-since v2.56.0` (0 findings in 25 files): exit 0
 each. `api_inventory.py`: 1962 routes, two descriptions changed (committed `9e6ba5902`).
 
-### 3.3 The shipped UI (the 2.56 way)
+#### 3.2b Third-review rows (PC while the gate holds the runner; one process at a time, `PYTHONUTF8=1`)
+
+FIX-CORE3-2571 at the merge + the `host_refused` labels: `test_notify_email.py` (whole file) 55 passed, `test_fix_core3_2571.py` 14 passed;
+`i18n_backend_errors` 0 texts without English; `ruff check smplwise` clean.
+
+## 3.3 The shipped UI (the 2.56 way)
 
 `npm run build:addon` on the runner (`~/work/p2570_train_buildui.sh d6c42e829`, slot B, a copy of the 2.56 script: detached worktree,
 the main checkout's `node_modules` linked, 0 untracked files under the stamp inputs); `tar` of `www` / `www-public` copied to the PC as
