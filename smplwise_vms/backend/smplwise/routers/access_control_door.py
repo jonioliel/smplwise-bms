@@ -22,6 +22,8 @@ from ._common import raw_body as _raw_body
 from .access_control_base import log
 from .access_control_command import ORIGIN_RE, RELAYS, ReleaseBody, SEND_WITHIN_S, _Action, _door_gate_ro, _envelope, _parse, _perform, _relay_of, _station
 from ..error_text import tpl
+from ..wire import access_control_door as W
+from ..wire import wire
 
 # FIX-SERVER-CLOCK-2560: the door tile's `expires_at` (POST /ha/entities/{id}/actions) at most this far ahead - routers/ha.py EXPIRY_MAX_S
 TILE_EXPIRY_MAX_S = 300.0
@@ -29,7 +31,7 @@ TILE_EXPIRY_MAX_S = 300.0
 router = APIRouter()
 
 
-@router.post("/intercom/stations/{station_id}/release")
+@router.post("/intercom/stations/{station_id}/release", **wire(W.AccessControlDoorRelease))
 def release(request: Request, station_id: str, principal: Principal = Depends(_door_gate_ro), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """Release a station's door relay once. Body: `{lock?, confirmed, client_request_id, expires_at, origin?}`; `confirmed:
     true` is sent only by the UI's confirmation dialog. Permission (CR-033 D3): the one door rule (services/door_authority.py)
