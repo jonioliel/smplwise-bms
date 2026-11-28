@@ -94,12 +94,13 @@ for (const dark of [false, true]) {
     await page.goto(`/?design=a#/investigate/playback?camera=c1&t=${SECOND}`);
     const pb = page.locator('investigate-playback');
     await expect.poll(() => st.creates, { timeout: 20000 }).toEqual([SECOND]);
+    await expect(pb.locator('sw-timeline')).toBeVisible({ timeout: 20000 });
+    await shot(page, 'playback-start', info.project.name, dark); // the compare page: the same moment before and after the change
     const note = pb.locator('[data-clock-change-note]');
     await expect(note).toContainText('שעון חורף', { timeout: 20000 });
     const pick = pb.locator('[data-repeated-hour]');
     await expect(pick).toHaveAttribute('data-fold-now', '1');
     await expect(pick.locator('sw-chip[data-fold="1"]')).toContainText('GMT+2');
-    await shot(page, 'playback-second', info.project.name, dark);
     // the first occurrence: a seek to 22:30Z (the line stays - it is still the repeated hour - and nothing else happens by itself)
     await pick.locator('sw-chip[data-fold="0"]').click();
     await expect.poll(() => st.seeks, { timeout: 10000 }).toEqual([FIRST]);
@@ -117,11 +118,12 @@ for (const dark of [false, true]) {
     }));
     await page.goto(`/?design=a#/investigate/floors/${FLOOR}/history?t=${encodeURIComponent(FIRST)}`);
     const hm = page.locator('investigate-history-map');
+    await expect(hm.locator('.tlbar')).toBeVisible({ timeout: 20000 });
+    await shot(page, 'history-open', info.project.name, dark); // the compare page: the same moment before and after the change
     await expect.poll(() => st.mapAts[0], { timeout: 20000 }).toBe(FIRST);
     const pick = hm.locator('[data-repeated-hour]');
     await expect(pick).toHaveAttribute('data-fold-now', '0', { timeout: 20000 });
     await expect(pick.locator('sw-chip[data-fold="0"]')).toContainText('GMT+3');
-    await shot(page, 'history-first', info.project.name, dark);
     await hm.locator('sw-chip', { hasText: '+1 שעה' }).click();
     await expect(pick).toHaveAttribute('data-fold-now', '1');
     await expect(hm.locator('.tlbar .time')).toContainText('01:30');
