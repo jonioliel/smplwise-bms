@@ -139,6 +139,10 @@ class SyncState:
         # CORE10-EVENTLOOP-2560 (CORE-10): state frames the full state worker queue refused, and the full re-reads that made up for them
         self.state_overflows = 0
         self.state_resyncs = 0
+        # FIX-CORE3-2571 (CD3-11): the connect snapshot is stored by a job behind an earlier session's frames; True from the hand-over
+        # until it is stored, and left True (with the exception class in `snapshot_error`) when it failed twice - never a silent "fresh"
+        self.snapshot_pending = False
+        self.snapshot_error: str | None = None
 
     def __setattr__(self, name: str, value: Any) -> None:
         # when the connection was lost (monotonic): the NVR-less health reports an HA outage past a grace period
@@ -812,6 +816,7 @@ HELD_STATES_MAX = 20000
 # the feed's event loop again. A frame the full queue refuses is counted and the session re-reads every state (never silently).
 STATE_WORKER = ha_state_worker.StateWorker()
 STATE_WRITE_ATTEMPTS = 3  # off the reader a busy database is retried (bounded): the socket's keepalive no longer waits for it
+SNAPSHOT_ATTEMPTS = 2  # FIX-CORE3-2571: the connect snapshot job is tried this many times in all (one retry)
 DRAIN_S = 30.0  # a new session waits this long at most for an earlier session's frames before its snapshot is stored
 END_DRAIN_S = 10.0  # a session that ends waits this long at most for its frames (STOP_DRAIN_S when the add-on stops)
 STOP_DRAIN_S = 2.0
@@ -919,9 +924,21 @@ def store_states_newest(db: Database, states: list[dict[str, Any]], seen: str) -
     return counts
 
 
-def apply_connect_snapshot(db: Database, listing: list[dict[str, Any]], seen: str) -> None:
-    """CD-02, second path: on the state worker, behind the earlier session's frames (FIFO) and ahead of this session's held ones."""
-    counts = store_states_newest(db, listing, seen)
+def apply_connect_snapshot(db: Database, listing: list[dict[str, Any]], seen: str, attempt: int = 1) -> None:
+    """CD-02, second path: on the state worker, behind the earlier session's frames (FIFO) and ahead of this session's held ones.
+    FIX-CORE3-2571 (CD3-11): a store that fails (the database was contended - the very reason for this path) is submitted ONCE more
+    (behind whatever was queued meanwhile; the time compare keeps a newer stored state), never in a loop. When the second try fails too
+    `STATE.snapshot_pending` stays True and `snapshot_error` names the failure: the health report says so instead of "up to date"."""
+    try:
+        counts = store_states_newest(db, listing, seen)
+    except Exception as exc:  # noqa: BLE001 - noted, retried once, then reported; the worker also counts it
+        STATE.snapshot_error = type(exc).__name__
+        if attempt < SNAPSHOT_ATTEMPTS and STATE_WORKER.submit(apply_connect_snapshot, db, listing, seen, attempt + 1, bounded=False):
+            log.warning("HA sync: the connect snapshot was not stored (%s); one more try is queued", type(exc).__name__)
+            return
+        log.error("HA sync: the connect snapshot was not stored (%s); entity states stay as they were until the next re-read", type(exc).__name__)
+        raise
+    STATE.snapshot_pending, STATE.snapshot_error = False, None
     STATE.last_snapshot_at = seen
     log.info("HA sync: the connect snapshot was stored behind the earlier session's frames: %d written, %d newer stored states kept, %d not written",
              counts["written"], counts["older"], counts["failed"])
@@ -1387,11 +1404,13 @@ class HaSync:
             if drained:
                 await loop.run_in_executor(None, store_states, db, listing, seen)
                 STATE.last_snapshot_at = seen
+                STATE.snapshot_pending, STATE.snapshot_error = False, None
             else:
                 # CD-02, second path (FIX-CORE-DATA-2570): stored concurrently, the snapshot was overwritten by the older frames still
                 # being applied. Now it is a control job behind them (FIFO) with the time compare, and the held frames of this session
                 # are queued behind it below; the session does not wait for it (a stuck worker must not keep the session from connecting)
                 log.warning("HA sync: earlier state changes still being stored after %.0f s; the snapshot is stored behind them", DRAIN_S)
+                STATE.snapshot_pending, STATE.snapshot_error = True, None  # FIX-CORE3-2571 (CD3-11): until the job stored it
                 STATE_WORKER.submit(apply_connect_snapshot, db, listing, seen, bounded=False)
             STATE.connected = True
             STATE.last_error = None
@@ -1891,7 +1910,8 @@ def feed_view() -> dict[str, Any]:
     worker's numbers, and the last periodic state reconcile (its count per outcome; None until one ran)."""
     w = STATE_WORKER
     last = SYNC.last_reconcile
-    return {"state_overflows": STATE.state_overflows, "state_resyncs": STATE.state_resyncs, "dropped_frames": STATE.dropped_frames,
+    return {"snapshot_pending": STATE.snapshot_pending, "snapshot_error": STATE.snapshot_error,
+            "state_overflows": STATE.state_overflows, "state_resyncs": STATE.state_resyncs, "dropped_frames": STATE.dropped_frames,
             "worker": {"depth": w.depth(), "max_depth": w.max_depth, "refused": w.refused, "done": w.done, "failed": w.failed,
                        "max_wait_ms": int(w.max_wait_s * 1000)},
             "last_reconcile": dict(last) if isinstance(last, dict) else None}

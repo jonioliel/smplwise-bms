@@ -219,7 +219,7 @@ def test_an_interrupt_stops_the_writes_and_still_reports_what_was_written(monkey
 
     monkeypatch.setattr(ml.urllib.request, "urlopen", fake_urlopen)
     done = ml.apply_aliases(rows, "http://vms.local:8099", None)
-    assert [(d["channel"], d["result"]) for d in done] == [(1, "written"), (2, "not_attempted"), (3, "not_attempted")]
+    assert [(d["channel"], d["result"]) for d in done] == [(1, "written"), (2, "unknown"), (3, "not_attempted")]  # FIX-CORE3-2571 (CD3-17): the request in flight may have landed
     assert len(calls) == 2
 
 

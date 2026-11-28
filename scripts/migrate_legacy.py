@@ -30,9 +30,11 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import http.client
 import json
 import re
 import shutil
+import socket
 import sys
 import urllib.error
 import urllib.request
@@ -214,10 +216,20 @@ def plan_cameras(override: dict[str, Any], vms_cameras: list[dict[str, Any]]) ->
     return rows, warnings
 
 
+def _may_have_landed(exc: BaseException) -> bool:
+    """FIX-CORE3-2571 (CD3-17): did the PATCH possibly reach the server? A refused connection or a name that does not resolve never
+    sent it; a time-out, a reset or a broken HTTP exchange may have been applied."""
+    reason = getattr(exc, "reason", exc)  # URLError wraps the cause
+    if isinstance(reason, (ConnectionRefusedError, socket.gaierror)):
+        return False
+    return isinstance(reason, (TimeoutError, ConnectionError, http.client.HTTPException)) or isinstance(exc, http.client.HTTPException)
+
+
 def apply_aliases(rows: list[dict[str, Any]], vms_url: str, dev_user: str | None, force: bool = False) -> list[dict[str, Any]]:
     """VMS-local writes only: PATCH /api/v1/cameras/{id} with the legacy alias (never the NVR). Review CD2-21: each camera is judged on its
     own - an HTTP or network error is a `failed` row (the HTTP status or the error class, never a response body) and the next camera is
-    still tried; an interrupt (Ctrl+C) stops the writes and marks the rest `not_attempted`. The caller always writes the report, so what
+    still tried; an interrupt (Ctrl+C) stops the writes: the request in flight is `unknown` (it may have been applied - re-read that alias) and the rest are
+    `not_attempted`; a time-out or broken exchange after the request left is `unknown` too, never `failed`. The caller always writes the report, so what
     was already written is never lost. The aliases before the write are in each row's `before` (and the report's `cameras[].vms_alias`)."""
     done: list[dict[str, Any]] = []
     todo = [r for r in rows if r["action"] == "set_alias" or (force and r["action"] == "keep_vms_alias")]
@@ -230,11 +242,12 @@ def apply_aliases(rows: list[dict[str, Any]], vms_url: str, dev_user: str | None
                 done.append({**row, "status": resp.status, "result": "written"})
         except urllib.error.HTTPError as exc:
             done.append({**row, "status": exc.code, "result": "failed", "error": f"http_{exc.code}"})
-        except (urllib.error.URLError, OSError, ValueError) as exc:
-            done.append({**row, "status": None, "result": "failed", "error": type(exc).__name__})
+        except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException) as exc:
+            done.append({**row, "status": None, "result": "unknown" if _may_have_landed(exc) else "failed", "error": type(exc).__name__})
         except KeyboardInterrupt:
+            done.append({**row, "status": None, "result": "unknown", "error": "interrupted"})
             done.extend({"channel": x["channel"], "camera_id": x["vms_camera_id"], "alias": x["legacy_alias"], "before": x.get("vms_alias"), "status": None,
-                         "result": "not_attempted", "error": "interrupted"} for x in todo[i:])
+                         "result": "not_attempted", "error": "interrupted"} for x in todo[i + 1:])
             break
     return done
 
@@ -486,10 +499,10 @@ def main(argv: list[str] | None = None) -> int:
         if not args.vms_url:
             raise SystemExit("--apply-aliases needs --vms-url")
         rep["applied_aliases"] = applied = apply_aliases(rep["cameras"], args.vms_url, args.vms_dev_user, force=args.force_aliases)
-        n = {k: sum(1 for a in applied if a.get("result") == k) for k in ("written", "failed", "not_attempted")}
+        n = {k: sum(1 for a in applied if a.get("result") == k) for k in ("written", "failed", "unknown", "not_attempted")}
         rep["writes"]["vms"] = f"{n['written']} camera aliases written" + "".join(f", {v} {k.replace('_', ' ')}" for k, v in n.items() if k != "written" and v)
-        if n["failed"] or n["not_attempted"]:
-            rep["warnings"].append(f"alias writes incomplete: {n['failed']} failed, {n['not_attempted']} not attempted - see 'Alias writes'; a re-run writes only the aliases still empty")
+        if n["failed"] or n["not_attempted"] or n["unknown"]:
+            rep["warnings"].append(f"alias writes incomplete: {n['failed']} failed, {n['unknown']} unknown (the request may have been applied - re-read those aliases), {n['not_attempted']} not attempted - see 'Alias writes'; a re-run writes only the aliases still empty")
             rc = 130 if n["not_attempted"] else 1
     md = to_markdown(rep)
     if args.json:
