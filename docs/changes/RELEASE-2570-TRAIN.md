@@ -50,6 +50,10 @@ pushed head of each branch was fetched and taken (all equal to the heads the lea
 - unused-exports ratchet (runner run 2 at `553194542`): two more file-local exports - `RunConfirmed` (`api/run-confirm.ts`, FIX-FE2-2570)
   and `CursorPage` (`tickets/late-answer.ts`, FIX-TICKETS2-2570); `export` dropped (types used only inside their file).
 - unused-exports (runner run 5 at `8f5eeb3e5`): `GONE_PROBE_MS`, `GONE_PROBE_MAX_MS` (`notice-tv/tv-logic.ts`, FIX-UTIL-B-2570) - file-local.
+- `tests/gate_always_run.json` (runner run 7 at `7334850f2`: `test_gate_always_run::test_every_package_scanner_is_listed_or_reviewed`
+  failed): FIX-WISKEY2-2570's `test_fix_wiskey2_2570.py` walks the package (WA2-05 guard: `(BACKEND / "smplwise").rglob("*.py")`, no
+  product module may build the service-write journal client). Listed under `backend` (it then runs in every gate selection), as the
+  2.52 train listed its package walks. `test_gate_always_run.py` on the PC afterwards: 19 passed.
 - Design ratchet (PC at `553194542`): px-literal 25513 -> 25516 - FIX-FE2-2570's `.scene-note` (`margin-block-start: 6px`,
   `screens/area-quick-sheet-css.ts`) and FIX-CORE-DATA-2570's counters list (`margin:6px ...;padding-inline-start:18px`,
   `screens/system-diagnostics.ts`). Written on the spacing scale with the same values (`calc(var(--sw-s-1) * 1.5)` = 6px,
@@ -144,7 +148,22 @@ build of the tree, so the row's two specs did not have to wait for the www rebui
 `i18n_runtime_errors` 8, `error_envelope_family2_2500` 7, `insight215_slice3` 38, `maintenance_215b` 20, `water_alerts_s2` 16,
 `emergency_readiness_295` 22, `notify_email` 55 passed. ruff clean.
 
-Run 6 (FIX-CALENDAR): PENDING
+Run 6 at `b231efe8b` (FIX-CALENDAR): `tsc`, `typecheck`, `lint`, unused-exports, `vite build` 0 / OK; Node unit
+(`unit-calendar-step-saves-2570`, `unit-calendars-attendees-2343`, `unit-calendars-feed-remote-2351`, `unit-calendars-ui-2310`,
+`unit-fix-fe-2570-b`, `unit-notice-tv-logic`) 53 passed. Backend: `test_calendar_sync_fix_2570` 19, `calendar_sync_2300` 38,
+`calendar_connect_2330` 30, `calendar_attendees_2343` 20, `calendar_feed_review_2351` 16, `wire_calendar_2470` 3, `calendar_engine_2300` 45,
+`calendar_far_series_fail_closed_2570` 3, `comms_utilities_fix_2570` 6, `error_contract_inventory_2490` 7, `i18n_errors_en` 9 passed. ruff clean.
+
+Run 7 at `7334850f2` (FIX-GATE): `tsc`, `typecheck`, `lint`, unused-exports, `vite build` 0 / OK. Backend: `test_gate_trust_2570` 23,
+**`test_offbox_sftp` 6 (they run: paramiko is installed)**, `gate2_select` 17, `gate_speed` 19, `select_tests` 20, `gate_hygiene` 169,
+`gate_addon_build` 12, `gate_tablet_allowlist` 4, `gate_visual_block_t074` 14, `fixture_job` 16, `coverage_lane_2550` 4,
+`nightly_lightening_2560` 2, `nightly_local_hour_2550` 7, `nightly_coverage_lane_2570` 3, `wire_route_coverage_2460` 5,
+`release_check_green_2560` 14, `supervisor_build_check` 20 passed; **`test_gate_always_run` 1 failed** / 18 passed (the new package walk
+of FIX-WISKEY2 - fixed, section 2). ruff clean. Gate selftests (repo copies, `p2570_train_selftest.sh`): `selftest_gate`,
+`selftest_gate_trust`, `selftest_gate_speed_2550`, `selftest_engine_sync`, `selftest_entry_check`, `selftest_fe_static`,
+`selftest_gate_fast`: all PASSED / OK.
+
+Run 8 (FIX-AUTOMATION2): PENDING
 
 ## 4. Registry
 
