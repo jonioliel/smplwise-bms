@@ -1,0 +1,310 @@
+"""FIX-AUTOMATION3-2571 (docs/changes/FIX-AUTOMATION3-2571.md): the third deep review's automation findings
+(docs/review/DEEP-REVIEW-2571-CORE-DATA-RELEASE.md on review/DEEP3-2571-CORE-DATA-RELEASE).
+
+- CD3-19: a service step is judged for EVERY entity Home Assistant may act on - `target`, a top-level `entity_id` and `data.entity_id`
+  together; a step naming both `target` and a top-level `entity_id` is never typed (add-on model and bridge policy alike); a target
+  that names areas / devices / floors / labels is not known statically (fail closed).
+- CD3-20: a sensitive step the builder cannot type (a disarm with a stored code, `lock.open`, a sensitive service with a target that is
+  not a literal list) needs the same grant as the manual action, not only a confirmation; `lock.open` asks the door step-up.
+- CD3-21: saving and enabling an automation, and scheduling a script, are judged for what the items it calls reach (scripts / scenes /
+  triggered automations, transitively) - as a human-started run already was (FIX-AUTOMATION2-2570).
+- CD3-22: arming with the bypass set needs `alarm.bypass` (scene members, typed steps, schedules), as manual control does."""
+from __future__ import annotations
+
+import pytest
+
+from automations_fixture import *  # noqa: F401,F403
+from automations_fixture import autos_app  # noqa: F401
+from automations_fixture import API, OMER, create_item, directory, item_by_name, place, rid, seed_mirror, seed_tree, svc_block, typed_state_trigger
+from automations_fixture import draft_of
+from automations_fixture import grant as _raw_grant
+from bridge_loader import load
+from smplwise.errors import ApiError
+from smplwise.rbac import Principal
+from smplwise.routers.access import SENSITIVE as _SENSITIVE
+from smplwise.services import automation_model as am
+from smplwise.services import automations, schedule_view, step_up
+from smplwise.services.automation_text import ModelContext
+
+bp = load("config_policy")
+
+PANEL = "alarm_control_panel.home_panel"
+LOCK = "lock.front_door"
+OTHER_LOCK = "lock.side_door"
+OMER_P = Principal(user_id="dev-omer", username="omer", display_name="omer", source="dev")
+
+
+def grant(c, user, name, permissions, scope_type, scope_id):
+    both = list(dict.fromkeys(permissions))
+    return _raw_grant(c, user, name, [p for p in both if p not in _SENSITIVE], [p for p in both if p in _SENSITIVE], scope_type, scope_id)
+
+
+def _pull(app, fake):
+    seed_mirror(app.state.db, fake)
+    automations.MIRROR.pull(None, "test")
+
+
+def _scene(app, fake, name, entities, cid):
+    cfg = {"id": cid, "name": name, "entities": entities}
+    fake.scenes.append(cfg)
+    eid = fake._unique_entity("scene", name.lower().replace(" ", "_"))
+    fake._seed_scene_entity(eid, cid, cfg)
+    _pull(app, fake)
+    return eid
+
+
+def _script(app, fake, key, sequence):
+    cfg = {"alias": key.replace("_", " ").title(), "mode": "single", "sequence": sequence}
+    fake.scripts[key] = cfg
+    fake._seed_script_entity(key, cfg)
+    _pull(app, fake)
+    return f"script.{key}"
+
+
+def _automation(app, fake, eid, cid, actions, alias, enabled=True):
+    cfg = {"id": cid, "alias": alias, "description": "", "triggers": [{"trigger": "state", "entity_id": ["binary_sensor.motion_hall"], "to": "on"}],
+           "conditions": [], "actions": actions, "mode": "single"}
+    fake._seed_automation(eid, cid, cfg, enabled)
+    _pull(app, fake)
+    return cid
+
+
+def _call(action, eid):
+    return {"action": action, "target": {"entity_id": [eid]}}
+
+
+def _run_script(c, key, headers=None, **body):
+    return c.post(f"{API}/automations/script/{key}/run", json={"client_request_id": rid(), "fields": {}, **body}, headers=headers or {})
+
+
+def _run_auto(c, item_id, headers=None, **body):
+    return c.post(f"{API}/automations/automation/{item_id}/run", json={"client_request_id": rid(), **body}, headers=headers or {})
+
+
+def _enable(c, item_id, headers=None, **body):
+    return c.post(f"{API}/automations/automation/{item_id}/enable", json={"client_request_id": rid(), **body}, headers=headers or {})
+
+
+def _apply(c, item_id, headers=None, **body):
+    return c.post(f"{API}/automations/scene/{item_id}/apply", json={"client_request_id": rid(), **body}, headers=headers or {})
+
+
+def _sent(tr, op):
+    return [x for x in tr.bridge_calls if x.get("op") == op]
+
+
+BASE = ["devices.read", "entity.state.read", "devices.control", "ha.entity.control", "alarm.view", "alarm.arm"]
+
+
+def _omer(c, ids, *extra, scope=("floor", None)):
+    grant(c, "omer", "בן בית", [*BASE, "script.run", "automation.manage", *extra], scope[0], scope[1] or ids["floor2"])
+
+
+def _delegate(c, tr):
+    tr.delegated = True
+    directory(c, tr.secret, delegated=True, changed_at="2026-10-01T09:00:00Z")
+
+
+@pytest.fixture()
+def asked(monkeypatch):
+    out: list[str] = []
+
+    def guard_action(conn, request, principal, action):
+        out.append(action)
+        raise ApiError(403, "step_up_required", "x", details={"action": action})
+
+    monkeypatch.setattr(step_up, "guard_action", guard_action)
+    return out
+
+
+# ================================================================ CD3-19 - every entity a step can touch
+
+def test_cd3_19_target_and_a_top_level_entity_id_together_are_not_typed_and_count_both():
+    ctx = ModelContext()
+    b = am.parse_action({"action": "light.turn_on", "target": {"entity_id": ["light.office"]}, "entity_id": "light.hall"}, ctx)
+    assert b["kind"] == "locked", "HA acts on the top-level entity_id: the builder never shows the step as if it drove the target only"
+    assert sorted(b["effects"]) == ["light.hall", "light.office"]
+
+
+def test_cd3_19_the_static_effects_are_the_union_and_an_area_or_device_target_is_unknown():
+    ctx = ModelContext()
+    b = am.parse_action({"action": "lock.unlock", "target": {"entity_id": [LOCK]}, "data": {"entity_id": OTHER_LOCK}}, ctx)
+    assert b["kind"] == "locked" and sorted(b["effects"]) == [LOCK, OTHER_LOCK]
+    for tgt in ({"entity_id": [LOCK], "area_id": "living"}, {"device_id": "d1"}, {"entity_id": [LOCK], "floor_id": "f1"}, {"entity_id": [LOCK], "label_id": "l1"}):
+        b = am.parse_action({"action": "lock.unlock", "target": tgt}, ctx)
+        assert b["kind"] == "locked" and b["effects"] == "unknown", tgt
+    b = am.parse_action({"action": "lock.unlock", "target": {"entity_id": [LOCK]}, "device_id": "d1"}, ctx)
+    assert b["kind"] == "locked" and b["effects"] == "unknown"
+    b = am.parse_action({"action": "lock.unlock", "entity_id": "all"}, ctx)
+    assert b["kind"] == "locked" and b["effects"] == "unknown"
+
+
+def test_cd3_19_the_bridge_refuses_to_call_both_authorable_and_its_targets_are_the_union():
+    both = {"action": "light.turn_on", "target": {"entity_id": ["light.office"]}, "entity_id": "light.hall"}
+    assert bp.action_authorable(both) is False
+    assert bp.action_authorable({"action": "light.turn_on", "target": {"entity_id": ["light.office"]}}) is True
+    ents, svcs = bp.step_targets({"actions": [both, {"action": "lock.unlock", "target": {"entity_id": [LOCK]}, "data": {"entity_id": OTHER_LOCK}}]})
+    assert sorted(ents) == ["light.hall", "light.office", LOCK, OTHER_LOCK] and sorted(svcs) == ["light.turn_on", "lock.unlock"]
+
+
+def test_cd3_19_a_run_is_judged_on_the_top_level_entity_id_too(autos_app):
+    app, s, c, fake, tr = autos_app
+    cid = _automation(app, fake, "automation.unlock_both", "1790000000401",
+                      [{"action": "lock.unlock", "target": {"entity_id": [LOCK]}, "entity_id": OTHER_LOCK}], "Unlock both")
+    ids = seed_tree(c)
+    place(c, ids["floor2"], LOCK, "binary_sensor.motion_hall", "automation.unlock_both")  # the other lock is not on omer's floor
+    _omer(c, ids, "door.unlock")
+    r = _run_auto(c, cid, OMER, confirm=True)
+    assert r.status_code == 403, r.text
+    assert _sent(tr, "trigger") == [], "nothing was sent"
+    assert _run_auto(c, cid, confirm=True).status_code == 202  # the administrator (every right everywhere)
+
+
+def test_cd3_19_a_run_is_judged_on_data_entity_id_too(autos_app):
+    app, s, c, fake, tr = autos_app
+    _script(app, fake, "unlock_data", [{"action": "lock.unlock", "target": {"entity_id": [LOCK]}, "data": {"entity_id": OTHER_LOCK}}])
+    ids = seed_tree(c)
+    place(c, ids["floor2"], LOCK, "script.unlock_data")
+    _omer(c, ids, "door.unlock")
+    r = _run_script(c, "unlock_data", OMER, confirm=True)
+    assert r.status_code == 403, r.text
+    assert _sent(tr, "run_script") == []
+
+
+# ================================================================ CD3-20 - a sensitive step the builder cannot type needs the grant
+
+def test_cd3_20_a_disarm_with_a_stored_code_needs_the_disarm_grant(autos_app):
+    app, s, c, fake, tr = autos_app
+    _script(app, fake, "disarm_coded", [{"action": "alarm_control_panel.alarm_disarm", "target": {"entity_id": [PANEL]}, "data": {"code": "1234"}}])
+    ids = seed_tree(c)
+    place(c, ids["floor2"], PANEL, "script.disarm_coded")
+    _omer(c, ids)
+    r = _run_script(c, "disarm_coded", OMER, confirm=True)
+    assert r.status_code == 403 and r.json()["code"] == "grant_required", r.text
+    assert r.json()["details"]["grant"] == "alarm.disarm" and r.json()["details"]["entity_id"] == PANEL
+    assert _sent(tr, "run_script") == []
+    with app.state.db.connection(mode="read") as conn:
+        n = conn.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'automation.run' AND decision = 'denied' AND reason = 'grant_required' "
+                         "AND resource_id = 'script:disarm_coded'").fetchone()[0]
+    assert n == 1, "the refusal is audited"
+    grant(c, "omer", "נטרול", ["alarm.disarm"], "floor", ids["floor2"])
+    assert _run_script(c, "disarm_coded", OMER, confirm=True).status_code == 202
+
+
+def test_cd3_20_lock_open_needs_the_unlock_grant_and_asks_the_door_step_up(autos_app, asked):
+    app, s, c, fake, tr = autos_app
+    _script(app, fake, "open_latch", [_call("lock.open", LOCK)])
+    ids = seed_tree(c)
+    place(c, ids["floor2"], LOCK, "script.open_latch")
+    _omer(c, ids, scope=("installation", "*"))  # every right installation-wide except door.unlock
+    r = _run_script(c, "open_latch", OMER, confirm=True)
+    assert r.status_code == 403 and r.json()["code"] == "grant_required" and r.json()["details"]["grant"] == "door.unlock", r.text
+    assert asked == [] and _sent(tr, "run_script") == []
+    r = _run_script(c, "open_latch", confirm=True)  # the administrator: the door opening's step-up, before anything is sent
+    assert r.status_code == 403 and r.json()["code"] == "step_up_required" and asked == ["door.open"], r.text
+    assert _sent(tr, "run_script") == []
+
+
+def test_cd3_20_a_sensitive_step_whose_target_is_not_a_literal_list_fails_closed(autos_app):
+    app, s, c, fake, tr = autos_app
+    _script(app, fake, "unlock_area", [{"action": "lock.unlock", "target": {"area_id": "living_room"}}])
+    ids = seed_tree(c)
+    grant(c, "omer", "מפעיל סקריפטים", [*BASE, "script.run"], "installation", "*")
+    grant(c, "omer", "דלתות", ["door.unlock"], "floor", ids["floor2"])  # door.unlock on one floor only
+    r = _run_script(c, "unlock_area", OMER, confirm=True)
+    assert r.status_code == 403 and r.json()["code"] == "forbidden" and r.json()["details"]["reason"] == "sensitive_target_unknown", r.text
+    assert _sent(tr, "run_script") == []
+    assert _run_script(c, "unlock_area", confirm=True).status_code == 202  # the administrator holds every right installation-wide
+
+
+# ================================================================ CD3-21 - save / enable / schedule judge the closure
+
+def test_cd3_21_saving_an_automation_that_runs_a_disarming_script_needs_the_disarm_grant(autos_app):
+    app, s, c, fake, tr = autos_app
+    _script(app, fake, "disarm_now", [_call("alarm_control_panel.alarm_disarm", PANEL)])
+    ids = seed_tree(c)
+    place(c, ids["floor2"], "light.office", PANEL, "script.disarm_now", "binary_sensor.motion_hall")
+    _omer(c, ids)
+    _delegate(c, tr)
+    draft = draft_of("Light disarms", triggers=[typed_state_trigger("light.office", "on")],
+                     actions=[svc_block("script.turn_on", ["script.disarm_now"], role_="script")])
+    r = create_item(c, "automation", draft, OMER)
+    assert r.status_code == 403 and r.json()["code"] == "grant_required", r.text
+    assert r.json()["details"]["grant"] == "alarm.disarm" and r.json()["details"]["entity_id"] == PANEL
+    assert _sent(tr, "upsert") == [], "nothing was written"
+    grant(c, "omer", "נטרול", ["alarm.disarm"], "floor", ids["floor2"])
+    assert create_item(c, "automation", draft, OMER).status_code == 201
+
+
+def test_cd3_21_saving_an_automation_that_applies_a_disarming_scene_needs_the_disarm_grant(autos_app):
+    app, s, c, fake, tr = autos_app
+    scene = _scene(app, fake, "Night lobby", {"light.office": "on", PANEL: "disarmed"}, "1790000000411")
+    ids = seed_tree(c)
+    place(c, ids["floor2"], "light.office", PANEL, scene, "binary_sensor.motion_hall")
+    _omer(c, ids)
+    _delegate(c, tr)
+    draft = draft_of("Light night", triggers=[typed_state_trigger("light.office", "on")], actions=[svc_block("scene.turn_on", [scene], role_="scene")])
+    r = create_item(c, "automation", draft, OMER)
+    assert r.status_code == 403 and r.json()["code"] == "grant_required" and r.json()["details"]["grant"] == "alarm.disarm", r.text
+    assert _sent(tr, "upsert") == []
+
+
+def test_cd3_21_enabling_an_automation_that_runs_a_disarming_script_needs_the_disarm_grant(autos_app):
+    app, s, c, fake, tr = autos_app
+    _script(app, fake, "disarm_now", [_call("alarm_control_panel.alarm_disarm", PANEL)])
+    cid = _automation(app, fake, "automation.motion_disarms", "1790000000412", [_call("script.turn_on", "script.disarm_now")], "Motion disarms",
+                      enabled=False)
+    ids = seed_tree(c)
+    place(c, ids["floor2"], PANEL, "script.disarm_now", "binary_sensor.motion_hall", "automation.motion_disarms")
+    _omer(c, ids)
+    r = _enable(c, cid, OMER, confirm=True)
+    assert r.status_code == 403 and r.json()["code"] == "grant_required" and r.json()["details"]["grant"] == "alarm.disarm", r.text
+    assert _sent(tr, "enable") == []
+    grant(c, "omer", "נטרול", ["alarm.disarm"], "floor", ids["floor2"])
+    r = _enable(c, cid, OMER)
+    assert r.status_code == 409 and r.json()["code"] == "confirmation_required", r.text  # what it reaches makes the enabling sensitive
+    assert _enable(c, cid, OMER, confirm=True).status_code == 200
+
+
+def test_cd3_21_scheduling_a_script_judges_what_it_calls(autos_app):
+    app, s, c, fake, tr = autos_app
+    scene = _scene(app, fake, "Night lobby", {"light.office": "on", PANEL: "disarmed"}, "1790000000413")
+    _script(app, fake, "night_mode", [_call("scene.turn_on", scene)])
+    ids = seed_tree(c)
+    place(c, ids["floor2"], "light.office", PANEL, scene, "script.night_mode")
+    _omer(c, ids, "schedule.manage", "schedule.view")
+    with app.state.db.connection(mode="read") as conn:
+        sctx = schedule_view.Ctx(conn, OMER_P)
+        info = sctx.entity("script.night_mode")
+        reasons = schedule_view.item_run_reasons(sctx, "script", "script.night_mode", info)
+    assert info["lowering"] is True and info["approval_required"] is True, "a script that disarms through a call needs the administrator's mark"
+    assert [r["code"] for r in reasons] == ["grant_required"], reasons
+
+
+# ================================================================ CD3-22 - bypass arming needs alarm.bypass
+
+def test_cd3_22_a_scene_that_arms_with_the_bypass_set_needs_the_bypass_grant(autos_app):
+    app, s, c, fake, tr = autos_app
+    scene = _scene(app, fake, "Bypass arm", {PANEL: "armed_custom_bypass"}, "1790000000421")
+    ids = seed_tree(c)
+    place(c, ids["floor2"], PANEL, scene)
+    _omer(c, ids, "scene.manage")
+    item = item_by_name(c, "Bypass arm", "scene")
+    r = _apply(c, item["id"], OMER, confirm=True)
+    assert r.status_code == 403 and r.json()["code"] == "grant_required" and r.json()["details"]["grant"] == "alarm.bypass", r.text
+    assert _sent(tr, "apply_scene") == []
+    grant(c, "omer", "עקיפה", ["alarm.bypass"], "floor", ids["floor2"])
+    assert _apply(c, item["id"], OMER, confirm=True).status_code == 202
+
+
+def test_cd3_22_a_schedule_that_arms_with_the_bypass_set_needs_the_bypass_grant(autos_app):
+    app, s, c, fake, tr = autos_app
+    ids = seed_tree(c)
+    place(c, ids["floor2"], PANEL)
+    _omer(c, ids, "schedule.manage", "schedule.view", "schedule.sensitive")
+    with app.state.db.connection(mode="read") as conn:
+        sctx = schedule_view.Ctx(conn, OMER_P)
+        arm = schedule_view.action_reasons(sctx, "alarm_control_panel.alarm_arm_home", PANEL, "alarm", strict=False)
+        bypass = schedule_view.action_reasons(sctx, "alarm_control_panel.alarm_arm_custom_bypass", PANEL, "alarm", strict=False)
+    assert [r["code"] for r in arm] == []
+    assert [r["code"] for r in bypass] == ["grant_required"], bypass
