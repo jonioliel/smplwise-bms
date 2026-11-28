@@ -5,6 +5,8 @@ import type { CreatedRoom } from '../src/plan-wizard/wizard-backend';
 import * as rooms from '../src/plan-wizard/wizard-rooms';
 import * as pins from '../src/screens/pin-save';
 import * as site from '../src/screens/site-off-run';
+import * as roomBulk from '../src/screens/map-room-bulk';
+import { physicalOutcome } from '../src/api/physical-outcome';
 import { makeTargetSender, type TargetOutcome } from '../src/home/home-target';
 import { sceneSuggestions } from '../src/home/home-favgrid';
 
@@ -227,4 +229,15 @@ test('MH3-07: after a leaving / night scene a jammed, locking or unlocking lock 
     expect(s).toEqual([{ kind: 'lock', doors: [door('lock.d', null)] }]);
     expect(sceneSuggestions(icon, [], [door('lock.a', 'jammed')])).toEqual([]);
   }
+});
+
+test('FE3-09: the floor-map room "all off" counts a command with no answer as unknown (its own line), never as "did not go off"', () => {
+  const thrown = (err: unknown) => roomBulk.bulkThrownOutcome(physicalOutcome(err));
+  expect(thrown(new TypeError('Failed to fetch'))).toBe('unknown');
+  expect(thrown(apiErr(504, 'action_outcome_unknown'))).toBe('unknown');
+  expect(thrown(apiErr(403, 'forbidden'))).toBe('failed');
+  // two of three unknown, none refused: the card still says something (amber), and "not turned off" is zero
+  expect(roomBulk.bulkResultOf(0, 3, 2)).toEqual({ failed: 0, total: 3, unknown: 2 });
+  expect(roomBulk.bulkResultOf(1, 3, 0)).toEqual({ failed: 1, total: 3, unknown: 0 });
+  expect(roomBulk.bulkResultOf(0, 3, 0)).toBeNull();
 });
