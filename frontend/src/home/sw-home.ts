@@ -676,7 +676,7 @@ export class SwHome extends LitElement implements P3Host {
 
   private async outcome(p: Promise<act.Outcome>, okText?: string) {
     const o = await p;
-    if (!o.ok) this.toast(o.note || tr('הפעולה לא הצליחה.'));
+    if (!o.ok) this.toast(o.note || tr('הפעולה לא הצליחה.'), null, o.unknown ? 'warn' : '');
     else if (okText) this.toast(okText);
     this.scheduleRefresh(900);
   }
@@ -709,7 +709,10 @@ export class SwHome extends LitElement implements P3Host {
     return null;
   }
 
-  private offLights(rs: HRoom[], withClimate: boolean, label: string) {
+  /** FIX-MH3-2571 (MH3-04): the tap says the request was sent; the end is told from the counts - "turned off" only when every device
+   * confirmed, "N of M did not confirm" otherwise, amber "unknown" when an answer was lost. The undo (lights only: it never restored the
+   * A/C) is offered with the result, never while the turn-off may still be running on the server (it raced the batch). */
+  private offLights(rs: HRoom[], withClimate: boolean, label: { sent: string; done: string } | null) {
     const n = onCount(rs);
     const snap = this.snapshotLights(rs);
     // MEDIUM-REST-2540: what is on is read BEFORE the screen shows it off (the per-light path and the climate sent nothing: they read
@@ -721,14 +724,20 @@ export class SwHome extends LitElement implements P3Host {
       if (withClimate) r.zones.forEach((z) => { if (z.can) z.mode = 'off'; });
     }
     this.requestUpdate();
-    const tasks: Promise<act.Outcome>[] = [act.lightsOff(rs, this.bulkScope(rs), lit)];
+    const tasks: Promise<act.OffOutcome>[] = [act.lightsOff(rs, this.bulkScope(rs), lit)];
     if (withClimate) tasks.push(act.climateOff(zonesOn));
+    const kept = keptNote(rs);
     void Promise.all(tasks).then((res) => {
-      const bad = res.find((o) => !o.ok);
-      if (bad) this.toast(bad.note || tr('חלק מהכיבוי לא הצליח.'));
+      const total = res.reduce((s, o) => s + o.total, 0);
+      const missing = res.reduce((s, o) => s + o.missing, 0);
+      const refused = res.find((o) => !o.ok && !o.unknown);
+      if (res.some((o) => o.unknown)) this.toast(tr('לא ידוע אם כל הכיבוי התקבל. בדקו לפני ששולחים שוב.'), null, 'warn');
+      else if (refused && missing >= total) this.toast(refused.note || tr('הכיבוי לא הצליח.'));
+      else if (missing > 0) this.toast(tr('{missing} מתוך {total} לא אישרו כיבוי', { missing, total }), null, 'warn');
+      else this.toast((label?.done ?? (n === 1 ? tr('האור כובה') : tr('{n} אורות כובו', { n }))) + kept, withClimate ? null : this.undoLights(snap));
       this.scheduleRefresh(900);
     });
-    this.toast((label || (n === 1 ? tr('האור כובה') : tr('{n} אורות כובו', { n }))) + keptNote(rs), this.undoLights(snap));
+    this.toast((label?.sent ?? (n === 1 ? tr('נשלחה בקשה לכבות את האור') : tr('נשלחה בקשה לכבות {n} אורות', { n }))) + kept);
   }
 
   // ---------------------------------------------------------------- events (one delegated handler, as the mockup)
@@ -888,7 +897,7 @@ export class SwHome extends LitElement implements P3Host {
     const r = this.roomById(el.dataset.room ?? '');
     if (!r) return;
     const any = r.lights.some((l) => l.on);
-    if (any) return this.offLights([r], false, '');
+    if (any) return this.offLights([r], false, null);
     for (const l of r.lights.filter((x) => x.can)) {
       l.on = true;
       void (l.sw ? act.setPower(l, true) : new Promise((res) => act.setLevel(l, l.lvl || 100, res)));
@@ -896,12 +905,21 @@ export class SwHome extends LitElement implements P3Host {
     this.requestUpdate();
     this.scheduleRefresh(1200);
   }
-  a_allOff() { if (this.houseOffShown()) this.offLights(this.houseRooms(), false, ''); }
-  a_scopeOff() { if (this.ctx() && this.scope !== 'house' || this.houseOffShown()) this.offLights(this.scopeRooms(), false, ''); }
-  a_roomOff() { const r = this.ctx(); if (r) this.offLights([r], true, tr('{name}: האורות והמיזוג כובו', { name: r.name })); else this.a_houseOff(); }
-  a_roomOffId(el: HTMLElement) { const r = this.roomById(el.dataset.room ?? ''); if (r) this.offLights([r], true, tr('{name}: האורות והמיזוג כובו', { name: r.name })); }
+  a_allOff() { if (this.houseOffShown()) this.offLights(this.houseRooms(), false, null); }
+  a_scopeOff() { if (this.ctx() && this.scope !== 'house' || this.houseOffShown()) this.offLights(this.scopeRooms(), false, null); }
+  a_roomOff() { const r = this.ctx(); if (r) this.offLights([r], true, this.roomOffWords(r)); else this.a_houseOff(); }
+  a_roomOffId(el: HTMLElement) { const r = this.roomById(el.dataset.room ?? ''); if (r) this.offLights([r], true, this.roomOffWords(r)); }
   // MULTI-BUILDING-HOME-2500 (Q66): the house of a multi-building site is the chosen building, never the whole site
-  a_houseOff() { if (this.houseOffShown()) this.offLights(this.houseRooms(), true, this.bName() ? tr('האורות והמיזוג ב{name} כובו', { name: this.bName() }) : tr('האורות והמיזוג בכל הבית כובו')); }
+  a_houseOff() {
+    if (!this.houseOffShown()) return;
+    const b = this.bName();
+    this.offLights(this.houseRooms(), true, b
+      ? { sent: tr('נשלחה בקשה לכבות את האורות והמיזוג ב{name}', { name: b }), done: tr('האורות והמיזוג ב{name} כובו', { name: b }) }
+      : { sent: tr('נשלחה בקשה לכבות את האורות והמיזוג בכל הבית'), done: tr('האורות והמיזוג בכל הבית כובו') });
+  }
+  private roomOffWords(r: HRoom) {
+    return { sent: tr('{name}: נשלחה בקשה לכבות את האורות והמיזוג', { name: r.name }), done: tr('{name}: האורות והמיזוג כובו', { name: r.name }) };
+  }
   a_bldPick() { this.ovl = { type: 'bld' }; }
   a_bld(el: HTMLElement) {
     const v = el.dataset.v ?? '';
@@ -1198,6 +1216,13 @@ export class SwHome extends LitElement implements P3Host {
     return this.seg(a, [['0', tr('הכל')], ['1', word]], cur ? '1' : '0', tr('סינון'));
   }
 
+  /** FIX-MH3-2571 (MH3-08): the greeting in the interface's direction, the person's name isolated (a Hebrew name in an English greeting). */
+  private greetingLine() {
+    const g = greeting(this.userName, this.now);
+    const n = this.userName;
+    return n && g.endsWith(n) ? html`${g.slice(0, g.length - n.length)}<bdi>${n}</bdi>` : g;
+  }
+
   head(title: unknown, sub: unknown, acts?: unknown) {
     return html`<header class="hs-head"><div class="ttl"><h2 class="pg-t clamp1">${title}</h2>${sub ? html`<p class="sub clamp1">${sub}</p>` : nothing}</div>${acts ? html`<div class="acts">${acts}</div>` : nothing}</header>`;
   }
@@ -1433,7 +1458,7 @@ export class SwHome extends LitElement implements P3Host {
     const p = Math.min(this.pg(key), pages.length - 1);
     const ch = this.chips();
     return html`<nav class="chips3" style=${`--c:${ch.n <= 5 ? ch.n : 4}`} aria-label=${r ? tr('מה יש ב') + r.name : tr('מה יש בבית')}>${ch.t}</nav>
-      <section class="favz" aria-label="${tr('מועדפים')}"><div class="bar"><h2 class="clamp2">${r ? tr('המועדפים שלי כאן') : greeting(this.userName, this.now)}</h2><div class="acts">${this.pager(key, pages.length)}<button class="hbtn" data-act="edit" aria-pressed=${String(this.edit)}>${hi(this.edit ? 'check' : 'edit')}<span class="bt">${this.edit ? tr('סיום') : tr('עריכה')}</span></button></div></div>
+      <section class="favz" aria-label="${tr('מועדפים')}"><div class="bar"><h2 class="clamp2">${r ? tr('המועדפים שלי כאן') : this.greetingLine()}</h2><div class="acts">${this.pager(key, pages.length)}<button class="hbtn" data-act="edit" aria-pressed=${String(this.edit)}>${hi(this.edit ? 'check' : 'edit')}<span class="bt">${this.edit ? tr('סיום') : tr('עריכה')}</span></button></div></div>
         <div class=${'wgrid' + (this.edit ? ' editing' : '')}>${pages[p].favs.length ? pages[p].cells.map((x) => (x.kind === 'fav' ? this.widget(x.item, x.ix, x) : favHole(this, x))) : this.empty('star', tr('עוד אין כאן מועדפים'), tr('פתחו אורות, סצנות או מצלמות ולחצו על הכוכב כדי להצמיד אותם לכאן.'))}</div></section>`;
   }
 
@@ -1543,7 +1568,7 @@ export class SwHome extends LitElement implements P3Host {
       ? html`<section class="zone-list" aria-label="${tr('אזורים')}">${pg.items.map((x) => html`<button class="tile zrow" data-act="zone" data-v=${x.id} aria-pressed=${String(x.id === z.id)}><span class="zn clamp2">${x.name}</span><span class="zt"><b class="num">${x.mode === 'off' ? tr('כבוי') : (x.target ?? '—') + '°'}</b><span class="muted">${tr('עכשיו')} <span class="num">${x.temp ?? '—'}°</span></span></span></button>`)}${this.pager('zones', pg.pages)}</section>`
       : this.phone ? nothing : html`<section class="tile pane clim-side"><h2>${tr('מצבים מוכנים')}</h2>${presetBtns('hbtn wideb')}</section>`;
     const modes = Object.entries(MODES).filter(([m]) => m === 'off' || z.modes.includes(m)).filter(([m], i, a) => a.findIndex(([x]) => MODES[x] === MODES[m]) === i);
-    return html`${this.head(tr('אקלים'), `${z.name} · ${stateTxt}`, html`${this.scopeSeg()}${this.phone && zs.length > 1 ? html`<button class="hbtn" data-act="zones"><span class="clamp1">${z.name}</span>${hi('down')}</button>` : nothing}`)}
+    return html`${this.head(tr('אקלים'), html`<bdi>${z.name}</bdi> · ${stateTxt}`, html`${this.scopeSeg()}${this.phone && zs.length > 1 ? html`<button class="hbtn" data-act="zones"><span class="clamp1">${z.name}</span>${hi('down')}</button>` : nothing}`)}
       <div class="clim-body"><section class="tile thermo" aria-label=${z.name}>
         <div class="dial-wrap">${this.dial(z)}<div class="dial-c"><b class="huge num">${off || z.target == null ? '—' : z.target + '°'}</b><span class="muted">${tr('עכשיו')} <span class="num">${z.temp ?? '—'}°</span></span></div>
           <div class="dial-pm"><button class="rb xl" data-act="temp" data-zone=${z.id} data-d="-1" ?disabled=${!z.can} aria-label="${tr('קר יותר')}">${hi('down')}</button><button class="rb xl" data-act="temp" data-zone=${z.id} data-d="1" ?disabled=${!z.can} aria-label="${tr('חם יותר')}">${hi('up')}</button></div></div>

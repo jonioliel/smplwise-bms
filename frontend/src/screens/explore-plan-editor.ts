@@ -69,7 +69,7 @@ import { confirmDialog } from '../components/confirm-dialog';
 import { explorePlanEditorStyles } from './explore-plan-editor-css';
 import { ToastController } from '../components/toast-controller';
 import { tr } from '../i18n/msg/plan-editor';
-import { PinSaveFlight, savePinsOnce } from './pin-save';
+import { PinSaveFlight, savedBefore, savePinsOnce } from './pin-save';
 
 type Strength = 'light' | 'medium' | 'strong';
 /** A zone save or delete that has not answered by then counts as failed (review of T085, R4): the bulk actions it holds
@@ -431,6 +431,7 @@ export class ExplorePlanEditor extends LitElement {
   /** S4: realign items from an earlier plan version (crop maths, or accept after a look). */
   private async realign(mode: 'crop' | 'accept') {
     if (!this.bundle || this.busy) return;
+    if (!(await this.saveFirst())) return; // MH3-06
     this.busy = true;
     try {
       const r = await realignAnchors(this.bundle.floorId, mode);
@@ -736,7 +737,7 @@ export class ExplorePlanEditor extends LitElement {
   private async gotoHomeFloor(z: SpatialZone) {
     const s = z.shared;
     if (!s || s.role !== 'mirror' || !s.home_floor_id) return;
-    if (this.dirty.size && !(await this.save())) return;
+    if (!(await this.saveFirst())) return;
     if (!(await this.studio.flush())) return;
     navigate(`/explore/floors/${s.home_floor_id}/edit`, { zone: s.zone_id });
   }
@@ -745,7 +746,7 @@ export class ExplorePlanEditor extends LitElement {
    * shared room only when it is a member - where it is anchored never shares it. Anchor edits are saved first (the
    * bundle is read again after the change). */
   private async setShareMember(a: Anchor, zoneId: string, add: boolean) {
-    if (this.dirty.size && !(await this.save())) return;
+    if (!(await this.saveFirst())) return;
     this.zoneBusy = true;
     this.error = '';
     try {
@@ -1135,6 +1136,11 @@ export class ExplorePlanEditor extends LitElement {
     return this.pinSaves.run(() => this.saveOnce(), () => this.dirty.size > 0);
   }
 
+  /** FIX-MH3-2571 (MH3-06 / MH3-07): before an action that reloads the floor or leaves it - true only when no pin move is left unsaved. */
+  private saveFirst(): Promise<boolean> {
+    return savedBefore(() => this.dirty.size, () => this.save());
+  }
+
   private async saveOnce(): Promise<boolean> {
     if (!this.bundle || this.bundle.source === 'demo') {
       this.toaster.show(tr('נתוני הדגמה: השינויים נשמרים רק במסך זה.'), { ms: 0 });
@@ -1179,7 +1185,7 @@ export class ExplorePlanEditor extends LitElement {
       this.placing = null;
       return;
     }
-    if (this.dirty.size && !(await this.save())) return;
+    if (!(await this.saveFirst())) return;
     this.busy = true;
     this.error = '';
     // with a level filter on, the pin goes to that level (else it would vanish from the filtered view on placement)
@@ -1209,6 +1215,7 @@ export class ExplorePlanEditor extends LitElement {
       return;
     }
     if (!(await confirmDialog({ body: tr('להסיר את "{anchorName}" מהמפה? המקור עצמו לא נמחק.', { anchorName: this.anchorName(a) }), danger: true }))) return;
+    if (!(await this.saveFirst())) return; // MH3-06: the floor is read again after the removal - the other pins' moves are saved first
     this.busy = true;
     this.error = '';
     try {
@@ -1242,7 +1249,7 @@ export class ExplorePlanEditor extends LitElement {
   private async publish() {
     const b = this.bundle;
     if (!b?.planVersionId) return;
-    if (this.dirty.size && !(await this.save())) return;
+    if (!(await this.saveFirst())) return;
     if (!(await this.studio.flush())) {
       this.error = this.studio.error;
       return;
@@ -1387,6 +1394,7 @@ export class ExplorePlanEditor extends LitElement {
 
   private async useRender(mode: 'source' | 'stylized') {
     if (!this.bundle?.planVersionId) return;
+    if (!(await this.saveFirst())) return; // MH3-06
     this.busy = true;
     this.error = '';
     try {
@@ -4522,6 +4530,7 @@ export class ExplorePlanEditor extends LitElement {
     const file = input.files?.[0];
     input.value = '';
     if (!b || !file) return;
+    if (!(await this.saveFirst())) return; // MH3-06
     this.imageBusy = true;
     this.imageNote = '';
     try {
@@ -4539,6 +4548,7 @@ export class ExplorePlanEditor extends LitElement {
   private async removeImage(variant: FloorImageVariant) {
     const b = this.bundle;
     if (!b || !(await confirmDialog({ body: variant === 'off' ? tr('להסיר את תמונת הקומה?') : tr('להסיר את תמונת התאורה?'), danger: true }))) return;
+    if (!(await this.saveFirst())) return; // MH3-06
     this.imageBusy = true;
     try {
       await deleteFloorImage(b.floorId, variant);
@@ -4556,6 +4566,7 @@ export class ExplorePlanEditor extends LitElement {
     const b = this.bundle;
     const d = this.alignDraft;
     if (!b || !d) return;
+    if (!(await this.saveFirst())) return; // MH3-06
     this.imageBusy = true;
     try {
       const layout = await putFloorImageLayout(b.floorId, d.corners, d.opacity);

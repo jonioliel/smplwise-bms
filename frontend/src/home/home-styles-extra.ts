@@ -98,6 +98,9 @@ export const homeExtraStyles = css`
   .vres { max-inline-size: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   /* 15: a Latin or mixed name takes its own direction, so it truncates at its end (right-aligned like the Hebrew ones) */
   .clamp1:not(.num), .clamp2:not(.num), .c3-t b, .tb-t h1 { unicode-bidi: plaintext; text-align: match-parent; }
+  /* FIX-MH3-2571 (MH3-08): a screen's sub-line and the greeting follow the interface's direction (an English sub-line that starts with a
+     Hebrew room name was laid out right to left and cut at its start); the names inside are isolated with <bdi> */
+  .hs-head .sub.clamp1, .favz > .bar h2.clamp2 { unicode-bidi: isolate; text-align: start; }
   /* 16: "(אני)" never truncates away */
   .pn { display: flex; align-items: baseline; gap: var(--sw-s-1h); min-inline-size: 0; }
   .pn > b { min-inline-size: 0; } .pn .me-mark { flex: none; color: var(--hs-text-2); font-weight: 500; }
