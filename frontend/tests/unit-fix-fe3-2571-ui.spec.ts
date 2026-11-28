@@ -263,3 +263,67 @@ test('RFQ badge: with tickets.view the badge is read', async ({ page }) => {
   await page.evaluate(() => (window as unknown as { T: { startRfqQuestions(): void } }).T.startRfqQuestions());
   await expect.poll(() => sent.filter((s) => s.path.startsWith('tickets/rfqs/questions/summary')).length).toBe(1);
 });
+
+// ------------------------------------------------------------------------------------------------ compare-page screenshots (SW_SHOTS_DIR only)
+
+const SHOTS = process.env.SW_SHOTS_DIR || '';
+for (const scheme of ['light', 'dark'] as const) {
+  for (const vp of [{ name: 'desktop', width: 1440, height: 900 }, { name: 'phone', width: 390, height: 844 }]) {
+    test(`shots: ${vp.name} ${scheme}`, async ({ page }) => {
+      test.skip(!SHOTS, 'SW_SHOTS_DIR not set');
+      test.setTimeout(90_000);
+      const fs = await import('node:fs');
+      fs.mkdirSync(SHOTS, { recursive: true });
+      await page.setViewportSize({ width: vp.width, height: vp.height });
+      await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
+      const b = held<{ status?: number; body?: unknown }>();
+      await setup(page, (s) => {
+        if (s.path === 'infra/water/status') return { body: waterStatus({ can_manage: false, can_configure: true }) };
+        if (s.path === 'infra/water/alerts') return fail('forbidden', 'אין הרשאה', 403);
+        if (s.method === 'GET' && s.path === 'infra/water/accounts/A') return { body: account('A', 'חשבון אלף', 3) };
+        if (s.method === 'GET' && s.path.startsWith('infra/water/accounts/B')) return b.promise;
+        if (/^infra\/water\/(customers|tariffs|meters)/.test(s.path)) return { body: { items: [], total: 0 } };
+        return undefined;
+      });
+      await refreshWater(page);
+      await page.evaluate((dark) => {
+        if (dark) document.documentElement.setAttribute('data-theme', 'dark');
+        document.body.style.background = 'var(--sw-bg, Canvas)';
+        document.body.style.padding = '16px';
+      }, scheme === 'dark');
+      const shot = (name: string) => page.screenshot({ path: path.join(SHOTS, `${vp.name}-${scheme}-${name}.png`) });
+      const clear = () => page.evaluate(() => document.querySelectorAll('body > *:not(script)').forEach((e) => e.remove()));
+      // 1. the snooze key without the settings
+      await page.evaluate(() => {
+        const el = document.createElement('water-snooze') as HTMLElement & { settings: unknown };
+        el.settings = null;
+        document.body.append(el);
+      });
+      await page.waitForTimeout(300);
+      await shot('1-snooze-key');
+      await clear();
+      // 2. the alert settings that cannot be read
+      await page.evaluate(() => {
+        const el = document.createElement('water-settings-page') as HTMLElement & { params: URLSearchParams };
+        el.params = new URLSearchParams('set=alerts');
+        document.body.append(el);
+      });
+      await page.waitForTimeout(800);
+      await shot('2-settings-unreadable');
+      await clear();
+      // 3. edit A, then B on a slow link: what the form shows meanwhile
+      await page.evaluate(() => {
+        const el = document.createElement('water-accounts-page') as HTMLElement & { segments: string[] };
+        el.segments = ['A', 'edit'];
+        document.body.append(el);
+      });
+      await page.waitForTimeout(800);
+      await page.evaluate(() => {
+        (document.querySelector('water-accounts-page') as HTMLElement & { segments: string[] }).segments = ['B', 'edit'];
+      });
+      await page.waitForTimeout(800);
+      await shot('3-account-form-slow');
+      b.release({ body: account('B', 'חשבון בית', 7) });
+    });
+  }
+}
