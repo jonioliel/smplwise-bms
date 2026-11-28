@@ -30,7 +30,8 @@ import { productSettings } from '../api/prefs';
 import { onPlaybackDisplay, showPlaybackItem } from '../api/playback-display';
 import { navigate } from '../router';
 import { describeError, ApiError } from '../api/client';
-import { closeGroup, closePlayback, createGroup, createPlayback, dateInZone, frameUrl, instantInZone, minuteInZone, playbackWsUrl, recordingsForDay, seekGroup, seekPlayback, type PlaybackGroup, type PlaybackSession, type RecordingsResponse } from '../api/recordings';
+import { closeGroup, closePlayback, createGroup, createPlayback, dateInZone, frameUrl, instantInZone, minuteInZone, playbackWsUrl, recordingsForDay, seekGroup, seekPlayback, wallRanges, type PlaybackGroup, type PlaybackSession, type RecordingsResponse } from '../api/recordings';
+import { foldOf, keptFold, repeatedHourChoice, type Fold } from './repeated-hour';
 import { recordedDays, reportGroupSync, retryLostSession, type SyncStats } from '../api/recordings';
 import { Latest } from '../api/latest';
 import { RefMemo } from '../map/memo';
@@ -105,6 +106,10 @@ export class InvestigatePlayback extends LitElement {
   // demo
   @state() private demoCamera = 'cam-10';
   @state() private cursor = 615;
+  /** PLAYBACK-DST-2580: which occurrence of the hour the autumn change repeats the cursor is on (0 = the first; ordinary time: 0). */
+  @state() private fold: Fold = 0;
+  /** PLAYBACK-DST-2580: the server's `clock_change_note` of the last start / seek (a start inside the repeated hour), else ''. */
+  @state() private clockNote = '';
   @state() private generation = 3;
   @state() private playing = true;
   @state() private speed = 1;
@@ -531,6 +536,15 @@ export class InvestigatePlayback extends LitElement {
       font-size: var(--sw-fs-xs);
       color: var(--sw-warning-text);
     }
+    /* PLAYBACK-DST-2580: the two occurrences of the repeated autumn hour */
+    .dst {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      font-size: var(--sw-fs-xs);
+      color: var(--sw-warning-text);
+    }
     .err {
       font-size: var(--sw-fs-xs);
       color: var(--sw-danger);
@@ -740,7 +754,7 @@ export class InvestigatePlayback extends LitElement {
         if (this.extraParam) this.extra = extraFromParam(this.extraParam, first.id, this.cams.map((c) => c.id));
         await this.loadRecordings();
         if (validAt) {
-          this.cursor = minuteInZone(at!, this.tz);
+          this.placeCursor(at!);
           await this.startAt(at!);
         } else {
           const last = this.rec?.segments.at(-1);
@@ -908,12 +922,8 @@ export class InvestigatePlayback extends LitElement {
     const { rec, tz } = this;
     return this.memo.get('segments', [rec, tz], (): DemoSegment[] => {
       if (!rec) return [];
-      return rec.segments.map((s) => {
-        const a = minuteInZone(new Date(s.start_at), tz);
-        let b = minuteInZone(new Date(s.end_at), tz);
-        if (b < a) b = 1440; // ends at local midnight
-        return { startMin: a, endMin: b, kind: s.kind === 'continuous' ? 'continuous' : 'motion' };
-      });
+      // ends at local midnight = to 1440; PLAYBACK-DST-2580: across the autumn change = two wall ranges, not a range to midnight
+      return rec.segments.flatMap((s) => wallRanges(new Date(s.start_at), new Date(s.end_at), tz).map(([a, b]): DemoSegment => ({ startMin: a, endMin: b, kind: s.kind === 'continuous' ? 'continuous' : 'motion' })));
     });
   }
 
@@ -940,6 +950,7 @@ export class InvestigatePlayback extends LitElement {
     this.busy = true;
     this.error = '';
     this.notice = '';
+    this.clockNote = '';
     this.scrubbing = false;
     try {
       const iso = isoZ(at);
@@ -953,6 +964,7 @@ export class InvestigatePlayback extends LitElement {
         }
         this.session = null;
         this.position = new Date(g.requested_at);
+        this.clockNote = g.sessions.find((x) => x.clock_change_note)?.clock_change_note ?? '';
         const missing = Object.keys(g.missing);
         if (missing.length) this.notice = tr('ללא הקלטה בזמן הזה: {cameras}', { cameras: missing.map((id) => this.cameraName(id)).join(', ') });
       } else {
@@ -961,9 +973,12 @@ export class InvestigatePlayback extends LitElement {
         this.group = null;
         this.position = new Date(session.requested_at);
         if (session.moved_to_next_segment) this.notice = tr('אין הקלטה בזמן שנבחר; הניגון התחיל בקטע הבא ({time}).', { time: this.fmt(new Date(session.requested_at)) });
+        // PLAYBACK-DST-2580: a start inside the repeated autumn hour - the recorder takes wall-clock time only and may play the other
+        // occurrence; the server's own words (in the reader's language) are shown as they are, nothing is done about it automatically
+        this.clockNote = session.clock_change_note ?? '';
       }
       this.followDay(this.position);
-      this.cursor = minuteInZone(this.position!, this.tz);
+      this.placeCursor(this.position!);
       this.paused = false;
       this.tileStatus = {};
       this.drifts = {};
@@ -983,7 +998,7 @@ export class InvestigatePlayback extends LitElement {
         // PLAYBACK-SCRUB-2341: the server's per-session seek cap - the current picture keeps playing, the notice says when to retry
         this.notice = err.body.user_message || tr('יותר מדי קפיצות בזמן; המתן מעט ונסה שוב.');
         const cur = this.currentInstant();
-        if (cur) this.cursor = minuteInZone(cur, this.tz); // the cursor goes back to what is actually playing
+        if (cur) this.placeCursor(cur); // the cursor goes back to what is actually playing
         return 'error';
       } else if (err instanceof ApiError && retryLostSession(err.body.code, hadSession, !!opts.retried)) {
         // the session ended under the seek: once more, as a new session (06:PLAY-2: once - a create that answers the same is an error)
@@ -1056,7 +1071,7 @@ export class InvestigatePlayback extends LitElement {
   }
 
   private async retryStalled() {
-    const at = this.stoppedAt ?? this.position ?? instantInZone(this.date, this.cursor, this.tz);
+    const at = this.stoppedAt ?? this.position ?? instantInZone(this.date, this.cursor, this.tz, this.fold);
     await this.startAt(at);
   }
 
@@ -1157,7 +1172,7 @@ export class InvestigatePlayback extends LitElement {
     if (now) {
       this.position = now;
       this.followDay(now);
-      this.cursor = minuteInZone(now, this.tz);
+      this.placeCursor(now);
       // slow motion consumed the bounded look-ahead and later media was dropped: re-seek to where we are (T066)
       if (master.stale && master.bufferAhead < 0.4 && !this.busy) void this.startAt(now);
     }
@@ -1224,7 +1239,7 @@ export class InvestigatePlayback extends LitElement {
     const now = new Date(masterMs);
     this.position = now;
     this.followDay(now);
-    this.cursor = minuteInZone(now, this.tz);
+    this.placeCursor(now);
     const drifts: Record<string, number> = {};
     for (const t of tiles) {
       if (t.p.status !== 'playing') {
@@ -1306,15 +1321,40 @@ export class InvestigatePlayback extends LitElement {
     return `${tr('סנכרון: {quality}', { quality: q })} · p95 ${p95}${st.partial ? ` · ${tr('חלקי')}` : ''}`;
   }
 
+  /** PLAYBACK-DST-2580: the cursor to an instant (its wall minute AND its occurrence of a repeated hour). */
+  private placeCursor(at: Date) {
+    this.cursor = minuteInZone(at, this.tz);
+    this.fold = foldOf(at, this.tz);
+  }
+
+  /** PLAYBACK-DST-2580: the choice between the two occurrences of the repeated hour, shown only while the cursor is inside it; a
+   * pick moves the cursor there and, like a timeline click, plays from it when something is playing. */
+  private renderFold() {
+    const c = repeatedHourChoice(this.date, this.cursor, this.tz, this.fold);
+    if (!c) return nothing;
+    const pick = (f: Fold) => {
+      if (f === this.fold) return;
+      this.fold = f;
+      this.position = instantInZone(this.date, this.cursor, this.tz, f);
+      if (this.session || this.group) this.seeker.request(this.position);
+    };
+    return html`<span class="dst" role="group" data-repeated-hour data-fold-now=${c.fold} aria-label=${tr('השעה הזו חוזרת היום (מעבר לשעון חורף)')}>
+      <span>${tr('השעה חוזרת היום:')}</span>
+      ${c.options.map((o) => html`<sw-chip data-fold=${o.fold} ?selected=${c.fold === o.fold} @click=${() => pick(o.fold)}>${o.fold === 0 ? tr('ראשונה') : tr('שנייה')} · <span class="ltr">${o.offset}</span></sw-chip>`)}
+    </span>`;
+  }
+
   private async onSeek(e: CustomEvent<{ minute: number; alt?: boolean }>) {
     const minute = e.detail.minute;
-    const at = instantInZone(this.date, minute, this.tz);
+    const fold = keptFold(this.date, minute, this.tz, this.fold); // PLAYBACK-DST-2580: the chosen occurrence stays inside the repeated hour
+    const at = instantInZone(this.date, minute, this.tz, fold);
     if (at.getTime() > Date.now()) {
       this.notice = tr('לא ניתן לנגן זמן עתידי.');
       this.scrubbing = false;
       return;
     }
     this.cursor = minute;
+    this.fold = fold;
     if (e.detail.alt) this.bookmarkAt(minute);
     this.seeker.request(at); // PLAYBACK-SCRUB-2341: coalesced - the cursor moves now, the last position within 250 ms is played
   }
@@ -1322,7 +1362,8 @@ export class InvestigatePlayback extends LitElement {
   private onScrub(e: CustomEvent<{ minute: number }>) {
     this.scrubbing = true;
     this.cursor = e.detail.minute;
-    this.position = instantInZone(this.date, e.detail.minute, this.tz);
+    this.fold = keptFold(this.date, e.detail.minute, this.tz, this.fold);
+    this.position = instantInZone(this.date, e.detail.minute, this.tz, this.fold);
   }
 
   private async nudge(seconds: number) {
@@ -1355,7 +1396,7 @@ export class InvestigatePlayback extends LitElement {
     if (now) {
       this.position = now;
       this.followDay(now);
-      this.cursor = minuteInZone(now, this.tz);
+      this.placeCursor(now);
     }
   }
 
@@ -1533,7 +1574,7 @@ export class InvestigatePlayback extends LitElement {
           ? nothing // "הניגון נעצר" + retry is the only thing on the picture
           : inGap
           ? html`<div class="center"><div><sw-icon name="offline" size=${32}></sw-icon><span>${this.notice || tr('אין הקלטה בזמן הזה: פער בכיסוי, לא מדלגים ל־Live')}</span></div></div>`
-          : html`<div class="center"><div><sw-icon name="play" size=${32}></sw-icon><span>${this.busy ? tr('מכין ניגון…') : tr('לחץ על ציר הזמן (או על נגן) כדי להתחיל מהזמן שנבחר')}</span>${this.busy ? nothing : html`<sw-button variant="primary" size="sm" icon="play" @click=${() => this.startAt(instantInZone(this.date, this.cursor, this.tz))}>${tr('נגן מ־{time}', { time: hms(this.cursor) })}</sw-button>`}</div></div>`}
+          : html`<div class="center"><div><sw-icon name="play" size=${32}></sw-icon><span>${this.busy ? tr('מכין ניגון…') : tr('לחץ על ציר הזמן (או על נגן) כדי להתחיל מהזמן שנבחר')}</span>${this.busy ? nothing : html`<sw-button variant="primary" size="sm" icon="play" @click=${() => this.startAt(instantInZone(this.date, this.cursor, this.tz, this.fold))}>${tr('נגן מ־{time}', { time: hms(this.cursor) })}</sw-button>`}</div></div>`}
       <div class="tag"><sw-badge kind=${live ? 'recorded' : 'unknown'} ?onImage=${!!live}></sw-badge><span class="nm">${cam.name}</span></div>
     </div>`;
   }
@@ -1555,7 +1596,7 @@ export class InvestigatePlayback extends LitElement {
     const master = this.masterSession;
     const live = this.live;
     const precision = master?.time_precision ?? 'unknown';
-    const pos = this.position ?? instantInZone(this.date, this.cursor, this.tz);
+    const pos = this.position ?? instantInZone(this.date, this.cursor, this.tz, this.fold);
     const masterStatus = this.tileStatus[this.cameraId] ?? '';
     const mse = this.masterPlayer()?.transport === 'mse'; // 06:PERF-1: asked once per render, not once per speed button
     return html`
@@ -1569,6 +1610,8 @@ export class InvestigatePlayback extends LitElement {
         ${this.rec?.coverage === 'partial' ? html`<span class="warn">${tr('כיסוי חלקי:')} ${this.rec.note}</span>` : nothing}
         ${this.loadingRec ? html`<span class="session">${tr('מחפש הקלטות…')}</span>` : nothing}
         ${this.notice ? html`<span class="warn">${this.notice}</span>` : nothing}
+        ${this.clockNote ? html`<span class="warn" role="status" data-clock-change-note>${this.clockNote}</span>` : nothing}
+        ${this.renderFold()}
         ${this.error ? html`<span class="err">${this.error}</span>` : nothing}
         <span class="grow"></span>
         <sw-button size="sm" icon="case" data-add-to-case title=${tr('סימנייה בנקודה הנוכחית · Alt+לחיצה על הציר מסמנת נקודה אחרת')} ?disabled=${!this.cameraId} @click=${() => (this.casePick = { kind: 'clip', camera_id: this.cameraId, ...clipAround(standingInstant(this.position, this.date, this.cursor, this.tz)) })}>${tr('הוסף לתיק')}</sw-button>

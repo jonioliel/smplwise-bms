@@ -1,6 +1,6 @@
 """Saved views (live review F3): a named set of cameras with a layout that opens the live wall or the kiosk.
 Personal views belong to their owner; shared views are visible to every signed-in user and need `rbac.assign`
-(site administrators and up) to create or edit. Every camera in a view must be one the caller may watch live;
+(site administrators and up) to create, edit or delete. Every camera in a view must be one the caller may watch live;
 a reader who may not see one of a shared view's cameras gets the view with that camera left out and counted."""
 from __future__ import annotations
 
@@ -168,6 +168,10 @@ def delete_view(view_id: str, request: Request, principal: Principal = Depends(c
     if not _can_edit(conn, principal, row):
         raise audited_refusal(conn, principal, forbidden("רק בעל התצוגה או מנהל מערכת יכולים למחוק אותה.", permission="views.edit", target_type="view", target_id=view_id),  # SA2-04 (RELEASE-2570-TRAIN)
                               action="views.edit", resource_type="view", resource_id=view_id, reason="not_owner", request_id=_rid(request))
+    # PLAYBACK-DST-2580: deleting a shared view takes it away from every user - like editing it (VD2-10), it needs the right to manage
+    # shared views, so an owner who lost `rbac.assign` no longer removes it for everybody
+    if bool(row["shared"]) and not _can_manage_shared(conn, principal):
+        require(conn, principal, "rbac.assign", INSTALLATION)  # audited refusal
     store.delete_view(conn, view_id, now_iso(), now_iso())
     audit(conn, actor=principal, action="views.delete", decision="allowed", resource_type="view", resource_id=view_id,
           request_id=_rid(request), details={"name": row["name"]})
