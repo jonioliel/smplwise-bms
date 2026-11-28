@@ -451,6 +451,8 @@ export interface TempSettings {
   code_defaults: Record<string, unknown>;
   row_version: number;
   rule_specs: Record<string, TempRuleSpec>;
+  configure_keys?: string[];
+  can_configure?: boolean;
 }
 
 /** The statistics of a range (history): the 24-hour set plus how many samples and from which table. */
