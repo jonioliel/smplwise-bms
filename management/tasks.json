@@ -34249,5 +34249,43 @@
     "owner": null,
     "commit": "23720c40a",
     "actual_cost_usd": null
+  },
+  {
+    "id": "FIX-AUTOMATION2-2570",
+    "title": "FIX-AUTOMATION-2570 follow-up: runs judged for what their calls reach (transitive grants, confirmation, fail closed), step-up for runs, turn on now after copy / restore",
+    "epic": "SECURITY",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "FIX-AUTOMATION-2570 follow-up: runs judged for what their calls reach (transitive grants, confirmation, fail closed), step-up for runs, turn on now after copy / restore; merged into the 2.57.0 train, change note docs/changes/FIX-AUTOMATION2-2570.md."
+    ],
+    "requirement_ids": [
+      "R-FIX-AUTOMATION2-2570-1"
+    ],
+    "test_ids": [
+      "AT-FIX-AUTOMATION2-2570-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/FIX-AUTOMATION2-2570, change note docs/changes/FIX-AUTOMATION2-2570.md, tests"
+    ],
+    "evidence": [
+      "2026-11-28 (RELEASE-2570-TRAIN): Registered at the merge. pilot/FIX-AUTOMATION2-2570 head 0e9ff768c merged f3b51a1a9 into release/2570-train (cut from v2.56.0 6ea807b2e; docs/changes/RELEASE-2570-TRAIN.md on the train). Change note docs/changes/FIX-AUTOMATION2-2570.md. Target 2.57.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks are in docs/changes/RELEASE-2570-TRAIN.md)."
+    ],
+    "owner": null,
+    "commit": "0e9ff768c",
+    "actual_cost_usd": null
   }
 ]

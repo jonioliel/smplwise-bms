@@ -15591,5 +15591,21 @@
     "test_ids": [
       "AT-FIX-GATE-2570-1"
     ]
+  },
+  {
+    "id": "R-FIX-AUTOMATION2-2570-1",
+    "title": "FIX-AUTOMATION-2570 follow-up: runs judged for what their calls reach (transitive grants, confirmation, fail closed), step-up for runs, turn on now after copy / restore",
+    "statement": "FIX-AUTOMATION-2570 follow-up: runs judged for what their calls reach (transitive grants, confirmation, fail closed), step-up for runs, turn on now after copy / restore; merged into the 2.57.0 train, change note docs/changes/FIX-AUTOMATION2-2570.md.",
+    "task_ids": [
+      "FIX-AUTOMATION2-2570"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-FIX-AUTOMATION2-2570-1"
+    ]
   }
 ]

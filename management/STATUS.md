@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-11-28T20:49:44.285541+00:00
+Generated: 2026-11-28T20:58:11.432159+00:00
 
-Tasks: 796 | Requirements: 910 | Tests: 927 | Screens: 32
+Tasks: 797 | Requirements: 911 | Tests: 928 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,13 +13,13 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 516
 - IN_PROGRESS: 8
-- REVIEW: 233
+- REVIEW: 234
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 35
-- V1: 701
+- V1: 702
 - V2: 29
 - V3: 3
 
@@ -851,3 +851,4 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [FIX-UTIL-B-2570](tasks/FIX-UTIL-B-2570.md) | V1 | REVIEW | Second deep review comms / utilities fixes CU2-09..CU2-11, CU2-19, CU2-21, CU2-33: presence settings atomic and validated, notice TV recovers, insights claim before send, maintenance file deletes | — |
 | [FIX-CALENDAR-2570](tasks/FIX-CALENDAR-2570.md) | V1 | REVIEW | Second deep review calendar fixes CU2-01..CU2-03, CU2-12, CU2-13, CU2-30, SA2-06: windowed full re-sync, series identity, own-connection bindings, sync lease, settings merge and revision | — |
 | [FIX-GATE-2570](tasks/FIX-GATE-2570.md) | V1 | REVIEW | Second deep review gate trust fixes CD2-01, CD2-03, CD2-09, CD2-10, SA2-05 a: process-level failures carry their files, all-skipped processes fail, requirements and pins checked, nightly arm64 base check | — |
+| [FIX-AUTOMATION2-2570](tasks/FIX-AUTOMATION2-2570.md) | V1 | REVIEW | FIX-AUTOMATION-2570 follow-up: runs judged for what their calls reach (transitive grants, confirmation, fail closed), step-up for runs, turn on now after copy / restore | — |
