@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import http.client
 import io
-import json
 import socket
 import sys
 import threading
@@ -29,7 +28,7 @@ from fastapi.testclient import TestClient
 from test_core10_eventloop_2560 import _event, _state, run_session, wait_until
 from test_ha_structure_refresh import FakeHa, app_s, fast  # noqa: F401 - the shared fixtures
 
-from smplwise.services import ha_state_worker, ha_sync
+from smplwise.services import ha_sync
 from smplwise.services import legacy_source as ls
 from smplwise.services import notify_channels, notify_email
 
