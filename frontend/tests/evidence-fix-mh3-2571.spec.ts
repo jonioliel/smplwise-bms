@@ -18,6 +18,7 @@ import { mockHome } from './home-simple-mocks';
 test.skip(process.env.SW_LIVE === '1', 'mocked-backend spec');
 test.use({ launchOptions: { args: ['--disable-lcd-text'] } });
 const OUT = process.env.SHOTS_DIR;
+const SIDE = process.env.SHOTS_SIDE === 'before' ? 'before' : 'after';
 
 const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
 const home = (page: Page) => page.locator('sw-home');
@@ -318,6 +319,35 @@ test.describe('compare pictures', () => {
     await settle(page);
     await page.screenshot({ path: path.join(OUT!, `${name}.jpg`), type: 'jpeg', quality: 72, animations: 'disabled' });
   };
+  // FE3-09: the floor-map room card after "all off" when two of three commands got no answer (amber "not known", not "not turned off")
+  for (const scheme of ['light', 'dark'] as const) {
+    test(`room card unknown line ${scheme}`, async ({ page }, info) => {
+      test.skip(info.project.name === 'tablet', 'desktop and phone');
+      test.setTimeout(120_000);
+      await page.goto(`/?design=a&skin=${scheme === 'dark' ? 'midnight' : 'classic'}&scheme=${scheme}#/explore/floors/f0`);
+      await page.waitForFunction(() => !!customElements.get('sw-room-card'), undefined, { timeout: 60000 });
+      const spec = (id: string, label: string) => ({ id, label, sensitive: false, arguments: [], granted: true });
+      const model = {
+        id: 'z-west', name: 'סלון', levelName: 'קרקע', presence: true, quietMin: null, open: 0,
+        lights: ['a', 'b', 'c'].map((x) => ({ entityId: `light.${x}`, label: `תאורה ${x}`, on: true, spec: spec('light.turn_off', 'כבה'), forbidden: false })),
+        climate: null, openings: [], cameras: [], areaHref: null, busy: null, stale: false,
+      };
+      await page.evaluate(([m, sd]) => {
+        const box = document.createElement('div');
+        box.id = 'ev-box';
+        box.style.cssText = 'position:fixed;inset:0;z-index:99999;background:var(--sw-map-bg, #eef1f5);direction:rtl';
+        const card = document.createElement('sw-room-card') as unknown as HTMLElement & Record<string, unknown>;
+        card.model = m; card.place = innerWidth < 700 ? 'sheet' : 'side'; card.camera = 'none'; card.sheet = 'full';
+        // before the change the map counted both unknown commands as failed: "2 of 3 not turned off"
+        card.bulkResult = sd === 'before' ? { failed: 2, total: 3 } : { failed: 0, total: 3, unknown: 2 };
+        box.appendChild(card);
+        document.body.appendChild(box);
+      }, [model, SIDE] as const);
+      await page.locator('#ev-box sw-room-card [data-room-light="light.a"]').waitFor();
+      await page.waitForTimeout(600);
+      await shot(page, `roomcard-${info.project.name}-${scheme}`);
+    });
+  }
   for (const w of [360, 390]) {
     for (const lang of ['he', 'en'] as const) {
       for (const scheme of ['light', 'dark'] as const) {
