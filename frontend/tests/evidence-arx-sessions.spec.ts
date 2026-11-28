@@ -30,6 +30,14 @@ async function device(browser: Browser, address: string): Promise<{ context: Bro
   return { context, page };
 }
 
+/** A revoked browser starts its own navigation to the sign-in page; a reload that meets it fails with "Not attached to an active page"
+ * (CAL-MINE-SPECS-2580): reload again until one lands. */
+async function reload(page: Page) {
+  await expect(async () => {
+    await page.reload();
+  }).toPass({ timeout: 15_000 });
+}
+
 async function signIn(page: Page, username: string, password: string) {
   await page.goto(ARX);
   const login = page.locator('arx-login');
@@ -93,7 +101,7 @@ test('the administrator revokes a sign-in; the user signs out everywhere', async
   await expect(card.locator('sw-remote-sessions [data-remote-sessions-message]')).toHaveText('הכניסה נותקה.');
   await expect(rows).toHaveCount(2);
   // the laptop's next load: the sign-in page, saying why (its refreshed token is refused too)
-  await laptop.page.reload();
+  await reload(laptop.page);
   await expect(laptop.page.locator('arx-login')).toBeVisible();
   await expect(laptop.page.locator('arx-login [data-arx-notice]')).toContainText('הכניסה במכשיר הזה נותקה');
   expect((await laptop.page.request.get(`${ARX}api/v1/me`)).status()).toBe(401);
@@ -104,7 +112,7 @@ test('the administrator revokes a sign-in; the user signs out everywhere', async
   await signIn(laptop.page, 'ron', 'pw-ron');
   const tails = [await refreshTail(phone.page), await refreshTail(laptop.page)];
   for (const tail of tails) expect(await refreshTokenState(phone.page, tail)).toMatchObject({ revoked: false });
-  await phone.page.reload();
+  await reload(phone.page);
   await expect(phone.page.locator('sw-app')).toBeVisible();
   // CR-013: the user menu opens from the avatar (these contexts are 1440 px wide: the rail's foot); "הכניסות שלי" is a section of it
   await phone.page.locator('sw-app [data-profile-menu]').click();
@@ -123,14 +131,14 @@ test('the administrator revokes a sign-in; the user signs out everywhere', async
   await everywhere.click();
   await expect(phone.page.locator('arx-login')).toBeVisible();
   await expect(phone.page.locator('arx-login [data-arx-notice]')).toHaveText('יצאת מ־SmplWise Arx בכל המכשירים.');
-  await laptop.page.reload();
+  await reload(laptop.page);
   await expect(laptop.page.locator('arx-login')).toBeVisible();
   for (const tail of tails) expect(await refreshTokenState(phone.page, tail)).toMatchObject({ revoked: true }); // the HA sign-ins too
   const stores = await phone.page.evaluate(() => ({ hass: localStorage.getItem('hassTokens'), arx: localStorage.getItem('arx.auth.v1') }));
   expect(stores).toEqual({ hass: null, arx: null });
 
   // the administrator is untouched
-  await admin.page.reload();
+  await reload(admin.page);
   await expect(admin.page.locator('system-diagnostics [data-remote-sessions-card] [data-remote-session]').filter({ hasText: /רון דגן|עופר שגיא/ })).toHaveCount(1);
   for (const d of [phone, laptop, admin]) await d.context.close();
 });
