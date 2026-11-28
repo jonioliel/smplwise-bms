@@ -369,9 +369,17 @@ class Ctx:
             res = self._script_facts(entity_id, row, out)
             self._approval(entity_id, res)
             return res
-        if row is None:
-            return out
-        return self._config_facts(entity_id, cls, row, out)
+        res = out if row is None else self._config_facts(entity_id, cls, row, out)
+        if res.get("_facts") is None:
+            # FIX-AUTOMATION3-2571 (VD3-04 item 2): a scene Arx cannot read is sensitive when its members are (or are not known at all)
+            from . import automation_scope as ascope
+
+            try:
+                steps, unknown = ascope.scene_sensitive_steps(self.actx, entity_id)
+            except Exception:  # noqa: BLE001 - never a crash of the schedules screen; not known = sensitive
+                steps, unknown = [], True
+            res["sensitive"] = bool(steps or unknown)
+        return res
 
     def _approval(self, entity_id: str, out: dict[str, Any]) -> None:
         """Owner decision 2: a script whose known steps disarm, unlock or open a door - or whose content Arx cannot read - runs from a schedule only
@@ -600,16 +608,27 @@ def item_run_reasons(ctx: Ctx, cls: str, entity_id: str, info: dict[str, Any] | 
     facts = (info or {}).get("_facts")
     if facts is None:
         if cls == "scene":
-            return [] if a.control(entity_id) else [reason("entity_not_controllable", entity_id, _t("sched.no_run_of", name=name))]
-        if any(ctx.actx.access.wide(p) for p in (ascope.SCRIPT_RUN, ascope.SCRIPT_MANAGE)):
+            if not a.control(entity_id):
+                return [reason("entity_not_controllable", entity_id, _t("sched.no_run_of", name=name))]
+            # FIX-AUTOMATION3-2571 (VD3-04 item 2): a scene without a readable config is judged as its apply route judges it (VD2-01 /
+            # CD2-02): its state's sensitive members by their manual grants; no member list and not an integration's own = the strongest rights
+            steps, unknown = ascope.scene_sensitive_steps(ctx.actx, entity_id)
+            if unknown:
+                rr = ascope.unknown_scene_reasons(ctx.actx, entity_id)
+            else:
+                rr = (ascope.control_reasons(ctx.actx, list(dict.fromkeys(s["entity_id"] for s in steps if s["entity_id"])))
+                      + ascope.grant_reasons(ctx.actx, steps))
+        elif any(ctx.actx.access.wide(p) for p in (ascope.SCRIPT_RUN, ascope.SCRIPT_MANAGE)):
             return []
-        return [reason("entity_not_controllable", entity_id, _t("sched.script_unknown_effects", name=name))]
-    source = "integration" if (info or {}).get("_source") == "integration" else "ui"
+        else:
+            return [reason("entity_not_controllable", entity_id, _t("sched.script_unknown_effects", name=name))]
+    else:
+        source = "integration" if (info or {}).get("_source") == "integration" else "ui"
+        rr = ascope.run_reasons(ctx.actx, cls, facts, entity_id=entity_id, source=source)
+        closure = (info or {}).get("_closure")
+        if not rr and closure is not None:
+            rr = ascope.closure_reasons(ctx.actx, closure)  # FIX-AUTOMATION3-2571 (CD3-21): what the items it calls reach
     out: list[dict[str, Any]] = []
-    rr = ascope.run_reasons(ctx.actx, cls, facts, entity_id=entity_id, source=source)
-    closure = (info or {}).get("_closure")
-    if not rr and closure is not None:
-        rr = ascope.closure_reasons(ctx.actx, closure)  # FIX-AUTOMATION3-2571 (CD3-21): what the items it calls reach
     for r in rr:
         code = r.get("code")
         if code == "grant_required":
@@ -617,7 +636,7 @@ def item_run_reasons(ctx: Ctx, cls: str, entity_id: str, info: dict[str, Any] | 
         elif r.get("_remote"):
             out.append({"code": "entity_not_controllable", "message": r.get("message") or "", "entity_id": entity_id, "_remote": r["_remote"]})
         else:
-            msg = r.get("message") if code == "entity_not_controllable" and r.get("entity_id") else _t("sched.no_run_of", name=name)
+            msg = r.get("message") if (code == "entity_not_controllable" and r.get("entity_id")) or r.get("unknown_members") else _t("sched.no_run_of", name=name)
             out.append({"code": "entity_not_controllable", "message": msg, "entity_id": entity_id})
     return out
 

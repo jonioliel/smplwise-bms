@@ -308,3 +308,146 @@ def test_cd3_22_a_schedule_that_arms_with_the_bypass_set_needs_the_bypass_grant(
         bypass = schedule_view.action_reasons(sctx, "alarm_control_panel.alarm_arm_custom_bypass", PANEL, "alarm", strict=False)
     assert [r["code"] for r in arm] == []
     assert [r["code"] for r in bypass] == ["grant_required"], bypass
+
+
+# ================================================================ VD3-01 (VIDEO-DEVICES third review) - more locked shapes
+
+def test_vd3_01_a_generic_homeassistant_turn_on_of_a_disarming_scene_is_a_call(autos_app):
+    app, s, c, fake, tr = autos_app
+    scene = _scene(app, fake, "Night lobby", {"light.office": "on", PANEL: "disarmed"}, "1790000000431")
+    _script(app, fake, "wrap_scene", [{"action": "homeassistant.turn_on", "target": {"entity_id": [scene]}}])
+    ids = seed_tree(c)
+    place(c, ids["floor2"], "light.office", PANEL, scene, "script.wrap_scene")
+    grant(c, "omer", "מפעיל סקריפטים", [*BASE, "script.run"], "installation", "*")
+    r = _run_script(c, "wrap_scene", OMER, confirm=True)
+    assert r.status_code == 403 and r.json()["code"] == "grant_required" and r.json()["details"]["grant"] == "alarm.disarm", r.text
+    r = _run_script(c, "wrap_scene")  # the administrator: the wrapper asks the confirmation its scene asks
+    assert r.status_code == 409 and r.json()["code"] == "confirmation_required", r.text
+    assert _sent(tr, "run_script") == []
+
+
+def test_vd3_01_a_device_action_unlock_fails_closed(autos_app):
+    app, s, c, fake, tr = autos_app
+    _script(app, fake, "device_unlock", [{"device_id": "dev-lock-1", "domain": "lock", "entity_id": "reg-lock-1", "type": "unlock"}])
+    ids = seed_tree(c)
+    grant(c, "omer", "מפעיל סקריפטים", [*BASE, "script.run"], "installation", "*")
+    grant(c, "omer", "דלתות", ["door.unlock"], "floor", ids["floor2"])
+    r = _run_script(c, "device_unlock", OMER, confirm=True)
+    assert r.status_code == 403 and r.json()["details"].get("reason") == "sensitive_target_unknown", r.text
+    assert _sent(tr, "run_script") == []
+
+
+def test_vd3_01_a_disarm_inside_a_parallel_container_needs_the_disarm_grant(autos_app):
+    app, s, c, fake, tr = autos_app
+    _script(app, fake, "par_disarm", [{"parallel": [_call("light.turn_on", "light.office"), _call("alarm_control_panel.alarm_disarm", PANEL)]}])
+    ids = seed_tree(c)
+    place(c, ids["floor2"], "light.office", PANEL, "script.par_disarm")
+    grant(c, "omer", "מפעיל סקריפטים", [*BASE, "script.run"], "installation", "*")  # no alarm.disarm
+    r = _run_script(c, "par_disarm", OMER, confirm=True)
+    assert r.status_code == 403 and r.json()["code"] == "grant_required" and r.json()["details"]["grant"] == "alarm.disarm", r.text
+    assert _sent(tr, "run_script") == []
+
+
+# ================================================================ VD3-03 - the alarm's own controls
+
+@pytest.fixture()
+def bypass_switch(monkeypatch):
+    """`switch.hall_lights` stands for a zone's bypass switch the alarm section owns (services/alarm.managed_controls)."""
+    from smplwise.services import alarm as alarm_svc
+
+    monkeypatch.setattr(alarm_svc, "managed_controls", lambda conn, disc=None: {"switch.hall_lights", PANEL})
+    return "switch.hall_lights"
+
+
+def test_vd3_03_new_content_may_not_drive_an_alarm_control(autos_app, bypass_switch):
+    app, s, c, fake, tr = autos_app
+    draft = draft_of("Bypass at night", actions=[svc_block("switch.turn_on", [bypass_switch])])
+    r = create_item(c, "automation", draft)
+    assert r.status_code == 422 and r.json()["code"] == "alarm_managed_control", r.text
+    assert _sent(tr, "upsert") == []
+
+
+def test_vd3_03_running_an_item_that_drives_an_alarm_control_needs_the_bypass_grant(autos_app, bypass_switch, asked):
+    app, s, c, fake, tr = autos_app
+    _script(app, fake, "bypass_zone", [_call("switch.turn_on", bypass_switch)])
+    ids = seed_tree(c)
+    place(c, ids["floor2"], bypass_switch, "script.bypass_zone")
+    _omer(c, ids)
+    r = _run_script(c, "bypass_zone", OMER, confirm=True)
+    assert r.status_code == 403 and r.json()["code"] == "grant_required" and r.json()["details"]["grant"] == "alarm.bypass", r.text
+    assert asked == []
+    r = _run_script(c, "bypass_zone")
+    assert r.status_code == 409 and r.json()["code"] == "confirmation_required", r.text
+    r = _run_script(c, "bypass_zone", confirm=True)  # the administrator: the bypass step-up
+    assert r.status_code == 403 and r.json()["code"] == "step_up_required" and asked == ["alarm.bypass"], r.text
+    assert _sent(tr, "run_script") == []
+
+
+# ================================================================ VD3-04 item 2 - a scene Arx cannot read, scheduled
+
+def test_vd3_04_scheduling_a_scene_whose_members_are_unknown_fails_closed(autos_app):
+    app, s, c, fake, tr = autos_app
+    eid = "scene.mystery_yaml"
+    fake.states[eid] = {"entity_id": eid, "state": "unknown", "last_changed": fake.iso(), "attributes": {"friendly_name": "Mystery"}}
+    fake.registry.append(fake._reg_row(eid, platform="homeassistant", unique_id="mystery1"))
+    _pull(app, fake)
+    ids = seed_tree(c)
+    place(c, ids["floor2"], eid)
+    _omer(c, ids, "schedule.manage", "schedule.view")
+    with app.state.db.connection(mode="read") as conn:
+        sctx = schedule_view.Ctx(conn, OMER_P)
+        info = sctx.entity(eid)
+        reasons = schedule_view.item_run_reasons(sctx, "scene", eid, info)
+    assert info["sensitive"] is True
+    assert reasons and reasons[0]["code"] == "entity_not_controllable", reasons
+
+
+# ================================================================ VD3-07 - a 5xx status after the request left is unknown
+
+def test_vd3_07_a_5xx_status_on_a_run_is_unknown_and_keeps_the_gap(autos_app, monkeypatch):
+    app, s, c, fake, tr = autos_app
+    _script(app, fake, "lights_502", [_call("light.turn_on", "light.office")])
+    orig = tr.bridge
+
+    def bridge(payload):
+        if payload.get("op") == "run_script":
+            tr.bridge_calls.append({k: v for k, v in payload.items() if k not in ("sig", "nonce", "ts")})
+            raise ApiError(503, "bridge_error", "x", retryable=False, details={"status": 502})
+        return orig(payload)
+
+    monkeypatch.setattr(tr, "bridge", bridge)
+    r = _run_script(c, "lights_502")
+    assert r.status_code == 504 and r.json()["code"] == "config_timeout" and r.json()["details"]["outcome"] == "unknown", r.text
+    r = _run_script(c, "lights_502")
+    assert r.status_code == 429, r.text  # the run gap stays: no immediate second press of something that may have run
+    assert len(_sent(tr, "run_script")) == 1
+
+
+def test_vd3_07_a_5xx_status_on_a_tile_action_is_unknown(autos_app, monkeypatch):
+    from smplwise.services import ha_client
+    from support.waiting import soon
+
+    app, s, c, fake, tr = autos_app
+
+    def execute(_settings, payload, timeout=15.0):
+        raise ApiError(503, "bridge_error", "x", retryable=False, details={"status": 502})
+
+    monkeypatch.setattr(ha_client, "call_bridge_execute", execute)
+    body = {"allowed_action_id": "light.turn_on", "arguments": {}, "expected_state_version": None, "confirmation_grant": None, "client_request_id": rid(), "expires_at": soon()}
+    r = c.post(f"{API}/ha/entities/light.office/actions", json=body)
+    assert r.status_code == 504 and r.json()["code"] == "action_outcome_unknown", r.text
+
+
+# ================================================================ VD3-10 - a scene member that runs a script
+
+def test_vd3_10_a_scene_member_script_is_judged_by_what_it_runs(autos_app):
+    app, s, c, fake, tr = autos_app
+    _script(app, fake, "disarm_now", [_call("alarm_control_panel.alarm_disarm", PANEL)])
+    scene = _scene(app, fake, "Runs a script", {"light.office": "on", "script.disarm_now": "on"}, "1790000000441")
+    ids = seed_tree(c)
+    place(c, ids["floor2"], "light.office", PANEL, "script.disarm_now", scene)
+    _omer(c, ids, "scene.manage")
+    item = item_by_name(c, "Runs a script", "scene")
+    r = _apply(c, item["id"], OMER, confirm=True)
+    assert r.status_code == 403 and r.json()["code"] == "grant_required" and r.json()["details"]["grant"] == "alarm.disarm", r.text
+    assert _sent(tr, "apply_scene") == []

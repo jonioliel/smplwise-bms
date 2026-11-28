@@ -302,6 +302,10 @@ def bridge_call(w: W, op: str, op_id: str, *, kind: str | None = None, item_id: 
             # VD2-03: the link dropped after the request left (a read error, a closed socket): the run may have started - unknown, never "failed"
             store_finish(w.conn, op_id, "unknown")
             raise run_outcome_unknown(sent_err) from None
+        if op in RUN_OUTCOME_OPS and exc.code == "bridge_error" and int((exc.details or {}).get("status") or 0) >= 500:
+            # FIX-AUTOMATION3-2571 (VD3-07): a 5xx status after the request left (a proxy 502 / 504, HA's 500 from inside the service) - unknown
+            store_finish(w.conn, op_id, "unknown")
+            raise run_outcome_unknown(f"http_{int(exc.details['status'])}") from None
         store_finish(w.conn, op_id, "failed", error=exc.code)
         if exc.code in NOT_SENT_CODES and (exc.code != "ha_unavailable" or op in RUN_OUTCOME_OPS or not isinstance(sent_err, str) or sent_err in NOT_SENT_TRANSPORT_ERRORS):
             # FIX-FE4-2572 (FE4-01): what is left of these three here never reached Home Assistant (a run whose request may have left was
@@ -635,6 +639,7 @@ def _raise_judgement(w: W, kind: str, j: Judgement, confirm: bool, *, creating: 
     # SEC-WXD M1: the same block by the shared D7 / D9 resolver (lock groups, device actions, called scripts / scenes,
     # scene member states) over the content that will be written
     guard.check_config(w.conn, kind, j.config, j.stored)
+    alarm_controls_guard(j)
     denials = rights_of(w, kind, j, code_view_needed=code_view_needed)
     if denials:
         raise denials[0]
@@ -643,6 +648,18 @@ def _raise_judgement(w: W, kind: str, j: Judgement, confirm: bool, *, creating: 
         raise wide
     w.details.update(entities=j.facts.get("targets", []), classes=j.facts.get("sensitive_classes", []), sensitive=j.sensitive, profile=j.profile, locked=j.facts.get("locked_count", 0))
     confirmations(j, confirm)
+
+
+def alarm_controls_guard(j: Judgement) -> None:
+    """FIX-AUTOMATION3-2571 (VD3-03, owner decision a): a control the alarm section owns (a zone's bypass switch / select, an override target)
+    is operated from the alarm screen only - new content may not add one to an automation, a scene or a script (422 `alarm_managed_control`,
+    the schedules' code; audited by the caller). An item that already holds one keeps it; changing or running it needs `alarm.bypass` there."""
+    from ..i18n import t
+
+    old = {s["entity_id"] for s in (j.old_facts or {}).get("steps", []) if s.get("alarm_control")}
+    added = [s["entity_id"] for s in (j.facts or {}).get("steps", []) if s.get("alarm_control") and s["entity_id"] not in old]
+    if added:
+        raise ApiError(422, "alarm_managed_control", t("ascope.alarm_managed_control"), details={"entity_id": added[0]})
 
 
 def _write_new(w: W, kind: str, item_id: str, j: Judgement, enabled: bool, client_request_id: str, op: str, action: str, *, trash_id: str | None = None) -> tuple[int, dict[str, Any]]:
@@ -1260,8 +1277,25 @@ def scene_step_up(w: W, steps: list[dict[str, Any]]) -> None:
     manual action (off unless the administrator turned step-up on) - after the grants and the confirmation, before anything is recorded or sent."""
     from . import step_up
 
-    for action in dict.fromkeys(SCENE_STEP_UP[s["action"]] for s in steps if s.get("role") == "device" and s.get("action") in SCENE_STEP_UP):
+    for action in step_up_actions(steps):
         step_up.guard_action(w.conn, w.request, w.principal, action)
+
+
+def step_up_actions(steps: list[dict[str, Any]]) -> list[str]:
+    """The step-up actions the sensitive steps ask, once each: a disarm, a bypass arming, an unlock / open (SCENE_STEP_UP); FIX-AUTOMATION3-2571:
+    a zone bypass control (VD3-03) asks `alarm.bypass`; a sensitive step whose target is not known (VD3-01 / CD3-20) asks the disarm's AND the
+    door opening's, as a scene of unknown members does (VD2-01)."""
+    out: list[str] = []
+    for s in steps:
+        if s.get("role") != "device":
+            continue
+        if s.get("alarm_control"):
+            out.append("alarm.bypass")
+        elif s.get("unknown_target"):
+            out.extend(("alarm.disarm", "door.open"))
+        elif s.get("action") in SCENE_STEP_UP:
+            out.append(SCENE_STEP_UP[s["action"]])
+    return list(dict.fromkeys(out))
 
 
 def run_step_up(w: W, closure: dict[str, Any]) -> None:

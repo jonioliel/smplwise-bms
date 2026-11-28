@@ -413,6 +413,9 @@ def _run_action(entity_id: str, body: ActionBody, request: Request, principal: P
             # delivered command - the record says `unknown`, never `failed`, and the answer is not retryable, so nobody presses
             # again on a door that may already be open (the bulk path and the door path read the same transport names)
             maybe_sent = exc.code == "ha_unavailable" and (exc.details or {}).get("error") not in NOT_SENT_TRANSPORT_ERRORS
+            # FIX-AUTOMATION3-2571 (VD3-07): a 5xx STATUS answered after the request left (a proxy 502 / 504 while Home Assistant restarts,
+            # HA's own 500 from inside the service) proves nothing about the device - unknown, never "failed"
+            maybe_sent = maybe_sent or (exc.code == "bridge_error" and int((exc.details or {}).get("status") or 0) >= 500)
             row_status = "unknown" if maybe_sent else "failed"
             err_code = exc.code  # bound here: `exc` is unbound when the except block ends, a closure must not read it
 

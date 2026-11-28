@@ -99,8 +99,9 @@ def rate_limit(user_id: str, kind: str, limit: int) -> None:
 class W:
     """One write request: the caller, the connection, the context (rights, entities) and the audit trail."""
 
-    def __init__(self, conn: sqlite3.Connection, principal: Principal, settings: Any, request_id: str | None = None) -> None:
+    def __init__(self, conn: sqlite3.Connection, principal: Principal, settings: Any, request_id: str | None = None, request: Any = None) -> None:
         self.conn, self.principal, self.settings, self.request_id = conn, principal, settings, request_id
+        self.request = request  # SCHED-NESTED-2580: the HTTP request (the step-up of a run-now); None = the request `conn` serves, if any
         self.ctx = view.Ctx(conn, principal)
         self.details: dict[str, Any] = {}
 
@@ -127,7 +128,10 @@ class W:
         try:
             yield
         except ApiError as exc:
-            self.audit(action, "denied", schedule_id, exc.code, status=exc.status)
+            if (exc.details or {}).get("outcome") == "unknown":  # FIX-AUTOMATION3-2571 (VD3-04): may have run - not a refusal
+                self.audit(action, "allowed", schedule_id, exc.code, status=exc.status, outcome="unknown")
+            else:
+                self.audit(action, "denied", schedule_id, exc.code, status=exc.status)
             raise
 
     # -- gates
@@ -790,7 +794,8 @@ def run(w: W, schedule_id: str, slot_index: int | None, skip_conditions: bool, c
             # owner decision 2: a script that disarms / unlocks runs from a schedule only while its administrator's mark holds (a changed script lost it)
             raise ApiError(409, "script_not_approved", slot_res["blocked"][0]["message"], details={"blocked": slot_res["blocked"]})
         pairs = [(a["service"], a["entity_id"], a["class"]) for a in slot_res["actions"] if a["entity_id"] and a["class"]]
-        risky = any(ha_bridge.ACTIONS.get(s, {}).get("risk", "routine") != "routine" for s, _, _ in pairs) or any(a["sensitive"] for a in slot_res["actions"])
+        nested = nested_run_gate(w, slot_res)  # SCHED-NESTED-2580: what a scheduled script / scene reaches, judged as running it directly
+        risky = any(ha_bridge.ACTIONS.get(s, {}).get("risk", "routine") != "routine" for s, _, _ in pairs) or any(a["sensitive"] for a in slot_res["actions"]) or nested["sensitive"]
         if risky and confirm is not True:
             raise ApiError(409, "confirmation_required", "פעולה זו דורשת אישור מפורש.")
         if skip_conditions:
@@ -798,6 +803,7 @@ def run(w: W, schedule_id: str, slot_index: int | None, skip_conditions: bool, c
             if locked and not w.ctx.access.wide(view.MANAGE):
                 raise ApiError(403, "forbidden", "אין הרשאה לפעולה זו בהיקף המבוקש.")
         w.details.update(entities=[e for _, e, _ in pairs], classes=cls["sensitive_classes"], sensitive=cls["sensitive"], lowering=cls["lowering"], slot_index=slot_index, skip_conditions=bool(skip_conditions))
+        run_now_step_up(w, pairs, nested["steps"])  # SCHED-NESTED-2580: after the grants and the confirmation, before the codes and anything sent
         verify_creator_codes(w, pairs, alarm_code)
         alarm_code = None
         if not str(core["entity_id"] or "").startswith("switch."):
@@ -816,14 +822,87 @@ def run(w: W, schedule_id: str, slot_index: int | None, skip_conditions: bool, c
             return again
         try:
             bridge_call(w, "run", op_id, schedule_id=schedule_id, schedule_entity_id=core["entity_id"], time_=at, skip_conditions=skip_conditions, sensitive=cls["sensitive"])
-        except ApiError:
-            with _RATE_LOCK:
-                _LAST_RUN.pop(schedule_id, None)
+        except ApiError as exc:
+            if exc.code == "scheduler_timeout":
+                # FIX-AUTOMATION3-2571 (VD3-04 item 4): the run may have started - the gap stays (no immediate second press), audited allowed / unknown
+                exc.details = {**(exc.details or {}), "outcome": "unknown"}
+            else:
+                with _RATE_LOCK:
+                    _LAST_RUN.pop(schedule_id, None)
             raise
         store.finish_op(w.conn, op_id, "ok", schedule_id=schedule_id)
         run_id = store.record_run_now(w.conn, schedule_id, slot_index, cls["sensitive"])
         w.audit("schedule.run", "allowed", schedule_id, op_id=op_id, slot_index=slot_index, skip_conditions=bool(skip_conditions), entities=[e for _, e, _ in pairs], sensitive=cls["sensitive"])
         return 202, {"run_id": run_id, "note": "הבקשה נשלחה; התוצאה תופיע בהרצות."}
+
+
+# SCHED-NESTED-2580: a run-now of a slot that runs a script / a scene is judged for what that item reaches, exactly as running it directly
+# (automation_ops.run_script, the device route's `scene.turn_on` / `script.turn_on`; FIX-AUTOMATION2-2570)
+
+def nested_run_gate(w: W, slot_res: dict[str, Any]) -> dict[str, Any]:
+    """The slot's scripts and scenes: a script's own sensitive steps and those of every scene / script / triggered automation it calls,
+    transitively (`automation_scope.run_closure`), and a scene's sensitive members (`automation_scope.scene_sensitive_steps`), each need what its
+    manual action needs (403 `grant_required` / `entity_not_controllable` / the remote channel's alarm code); a call - or a scene - whose
+    content cannot be read fails closed (VD2-01: 403 `forbidden`, `details.reason = "scene_members_unknown"`, unless the caller holds control,
+    `door.unlock` and `alarm.disarm` installation-wide). The refusal is audited by the caller (`schedule.run` denied) and names what the
+    items reach (`nested_entities` / `nested_classes` / `nested_unknown`); nothing is recorded or sent. A script WITHOUT a readable config keeps
+    its earlier rule (`schedule_view.item_run_reasons`: `script.run` installation-wide and the owner's mark, decision 2), as on the automations
+    screen. Returns {`steps`: the sensitive steps whose step-up is due, `sensitive`: a confirmation is due}."""
+    from . import automation_ops as aops
+    from . import automation_scope as ascope
+
+    actx = w.ctx.actx
+    steps: list[dict[str, Any]] = []
+    nested: list[dict[str, Any]] = []
+    unknown: list[str] = []
+    sensitive = False
+    first: dict[str, Any] | None = None
+    for a in slot_res["actions"]:
+        e, cls = a.get("entity_id"), a.get("class")
+        if not e or cls not in policy.ITEM_CLASSES:
+            continue
+        if cls == "scene":
+            sens, unk = ascope.scene_sensitive_steps(actx, e)
+            if unk:
+                unknown.append(e)
+                reasons = ascope.unknown_scene_reasons(actx, e)
+            else:
+                reasons = ascope.control_reasons(actx, list(dict.fromkeys(s["entity_id"] for s in sens))) + ascope.grant_reasons(actx, sens)
+            nested.extend(s for s in sens if s.get("entity_id"))
+            steps.extend(sens)
+            sensitive = sensitive or bool(sens) or unk
+        else:
+            facts = (w.ctx.entity(e) or {}).get("_facts")
+            if facts is None:
+                continue
+            closure = ascope.run_closure(actx, facts, entity_id=e)
+            reasons = ascope.closure_reasons(actx, closure)
+            nested.extend(closure["nested"])
+            unknown.extend(closure["unknown"])
+            steps.extend(closure["step_up"])
+            sensitive = sensitive or closure["sensitive"]
+        if reasons and first is None:
+            first = reasons[0]
+    if nested:
+        w.details.update(nested_classes=list(dict.fromkeys(s["sens"] for s in nested)), nested_entities=list(dict.fromkeys(s["entity_id"] for s in nested)))
+    if unknown:
+        w.details.update(nested_unknown=list(dict.fromkeys(unknown)))
+    if first is not None:
+        raise aops.reason_error(first)
+    return {"steps": steps, "sensitive": sensitive}
+
+
+def run_now_step_up(w: W, pairs: list[tuple[str, str, str]], nested_steps: list[dict[str, Any]]) -> None:
+    """A human-started run-now that disarms an alarm panel, arms it with the bypass set or unlocks a lock - in the slot itself or through a
+    scheduled script / scene - asks the same fresh step-up proof as that manual action (automation_ops.SCENE_STEP_UP; a call whose content
+    cannot be read asks the disarm's and the door opening's). Off unless the administrator turned step-up on; nothing is queued or retried
+    (403 `step_up_required`, the person taps again). The component's own timed runs are never asked (no Arx request)."""
+    from . import automation_ops as aops
+    from . import step_up
+
+    steps = [{"role": "device", "action": svc} for svc, _, _ in pairs] + list(nested_steps)
+    for action in aops.step_up_actions(steps):
+        step_up.guard_action(w.conn, w.request, w.principal, action)
 
 
 # ---------------------------------------------------------------- split (§3.10)

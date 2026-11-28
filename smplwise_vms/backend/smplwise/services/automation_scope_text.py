@@ -32,6 +32,9 @@ AUTOMATION: dict[str, tuple[str, str]] = {
     # RELEASE-2570-TRAIN (FIX-AUTOMATION-2570 VD2-01): 403 forbidden, details.reason = scene_members_unknown
     "scene_members_unknown": ("לא ידוע אילו מכשירים הסצנה מפעילה (ההגדרה שלה אינה קריאה). הפעלתה דורשת הרשאה לשלוט במכשירים, לפתוח דלתות ולנטרל את האזעקה בכל ההתקנה.",
                               "It is not known which devices this scene sets (its definition cannot be read). Running it needs the permissions to control devices, open doors and disarm the alarm in the whole installation."),
+    # FIX-AUTOMATION3-2571 (VD3-03): 422 alarm_managed_control
+    "alarm_managed_control": ("הבקרה הזו שייכת למערכת האזעקה (עקיפת אזור) ומופעלת רק ממסך האזעקה; אי אפשר להוסיף אותה לאוטומציה, לסצנה או לסקריפט.",
+                              "This control belongs to the alarm (a zone bypass) and is operated from the alarm screen only; it cannot be added to an automation, a scene or a script."),
     # FIX-AUTOMATION3-2571 (CD3-19 / CD3-20): 403 forbidden, details.reason = sensitive_target_unknown
     "sensitive_target_unknown": ("לא ידוע על אילו מכשירים פועל צעד רגיש בפריט (היעד שלו אינו רשימת מכשירים קבועה). הוא דורש הרשאה לשלוט במכשירים, לפתוח דלתות ולנטרל את האזעקה בכל ההתקנה.",
                                  "It is not known which devices a sensitive step of this item acts on (its target is not a fixed list of devices). It needs the permissions to control devices, open doors and disarm the alarm in the whole installation."),

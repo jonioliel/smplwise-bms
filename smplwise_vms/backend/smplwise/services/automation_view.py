@@ -495,7 +495,7 @@ def catalog_payload(ctx: scope.Ctx, q: str | None, floor: str | None, area: str 
         sens = ctx.entity_class(e)
         if cls and (sens or DOMAIN_CLASS.get(domain, domain)) != cls:
             continue
-        controllable = domain not in READ_DOMAINS and (a.control(e) or (domain == "alarm_control_panel" and (a.allowed("alarm.arm", e, own=True) or a.allowed("alarm.disarm", e, own=True))))
+        controllable = domain not in READ_DOMAINS and not ctx.alarm_control(e) and (a.control(e) or (domain == "alarm_control_panel" and (a.allowed("alarm.arm", e, own=True) or a.allowed("alarm.disarm", e, own=True))))
         if info["floor_id"]:
             floors[info["floor_id"]] = {"id": info["floor_id"], "name": info["floor_name"] or info["floor_id"]}
         if info["area_id"]:
