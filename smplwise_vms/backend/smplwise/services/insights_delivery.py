@@ -474,7 +474,8 @@ def _deliver_whatsapp(db: Database, row: dict[str, Any], ts: float, now: dt.date
     out["sent" if status == "sent" else "failed"] += 1
 
 
-def _still_wanted(db: Database, rows: list[dict[str, Any]], cfg: dict[str, Any] | None, ts: float, out: dict[str, int]) -> list[dict[str, Any]]:
+def _still_wanted(db: Database, rows: list[dict[str, Any]], cfg: dict[str, Any] | None, ts: float, out: dict[str, int],
+                  report_off: bool = False) -> list[dict[str, Any]]:
     """Review CD2-15: a planned row leaves only while the delivery is still ON and its channel still chosen (a WhatsApp row: its user still
     on the list). Anything else is settled `skipped` - not kept for later, so turning the delivery on again never sends an old month
     retroactively (the `enabled_at` rule)."""
@@ -484,7 +485,9 @@ def _still_wanted(db: Database, rows: list[dict[str, Any]], cfg: dict[str, Any] 
     users = {str(u) for u in (cfg.get("users") or [])}
     for r in rows:
         why = None
-        if not cfg["enabled"]:
+        if report_off:
+            why = "report_off"  # FIX-CORE3-2571 (CD3-15): the report switch is off - settled, not kept for a later month
+        elif not cfg["enabled"]:
             why = "delivery_off"
         elif r["channel"] == "email" and not cfg.get("email"):
             why = "channel_off"
@@ -517,12 +520,11 @@ def process(db: Database, now_ts: float | None = None, store: Any = None) -> dic
             rows = [dict(r) for r in conn.execute("SELECT * FROM insights_report_sends WHERE status IN ('queued','held','retry') AND not_before <= ? ORDER BY not_before LIMIT ?",
                                                   (stamp, PER_PASS)).fetchall()]
             window, tz = tmsg.send_window(conn, None), tmsg.time_zone(conn)
-            if rows and not ic.switch_on(conn, ic.SW_REPORT):
-                rows = []  # the report was switched off after the plan: nothing leaves
+            report_off = bool(rows) and not ic.switch_on(conn, ic.SW_REPORT)  # FIX-CORE3-2571 (CD3-15): off after the plan - the rows are settled below, not kept
             cfg = load(conn) if rows else None
         except sqlite3.Error:
             return out
-    rows = _still_wanted(db, rows, cfg, ts, out)
+    rows = _still_wanted(db, rows, cfg, ts, out, report_off)
     for r in rows:
         if r["channel"] == "whatsapp" and not hours.in_window(now, window, tz):
             _finish(db, r["id"], "held", "send_hours", ts, not_before=iso_utc(hours.next_opening(now, window, tz)))

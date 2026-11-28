@@ -1040,7 +1040,7 @@ def test_a_name_that_resolves_to_this_machine_is_refused_at_send_time(world, smt
     cfg = notify_email.MailConfig("mail.lan", smtp.port, "none", "", SENDER, (OWNER,))
     with pytest.raises(notify_email.MailError) as e:
         notify_email.smtp_send(cfg, OWNER, notify_email.compose_test("Asia/Jerusalem"))
-    assert e.value.kind == "invalid" and seen == ["mail.lan"] and smtp.connections == 0
+    assert e.value.kind == "host_refused" and seen == ["mail.lan"] and smtp.connections == 0  # FIX-CORE3-2571: its own code
     for bad in (["::1"], ["169.254.169.254"], ["10.0.0.5", "127.0.0.2"], ["fe80::1%eth0"]):
         monkeypatch.setattr(notify_email, "_resolve", lambda host, port, bad=bad: bad)
         assert notify_email.refused_target("mail.lan", 25), bad

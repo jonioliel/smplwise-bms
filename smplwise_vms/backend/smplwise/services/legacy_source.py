@@ -50,6 +50,7 @@ MAX_TOTAL_READ = 64 * 1024 * 1024  # every candidate member together, decompress
 # would otherwise expand to ~20 GB per pass; 512 MB is several times a real upload's inner archives and a few seconds of CPU.
 MAX_UNPACKED_WALK = 512 * 1024 * 1024
 _WALK_CHUNK = 1024 * 1024
+REWIND_FACTOR = 4  # the re-decompressed bytes of backward seeks may reach this many times the walk cap (CD3-18)
 MAX_MEMBERS = 50_000  # members looked at in one archive (a configuration folder can hold thousands)
 MAX_EVENT_ROWS = 20_000  # the legacy keeps 4,000; more is not this add-on's store
 
@@ -143,6 +144,7 @@ class _Budget:
         self.read = 0
         self.members = 0
         self.unpacked = 0
+        self.rewound = 0  # FIX-CORE3-2571 (CD3-18): bytes decompressed AGAIN after a backward seek (kept apart from `unpacked`)
         self.walk_cap = MAX_UNPACKED_WALK if walk_cap is None else walk_cap
 
     def member(self) -> None:
@@ -155,10 +157,18 @@ class _Budget:
         if self.read > MAX_TOTAL_READ:
             raise SourceError("too_large_unpacked", str(MAX_TOTAL_READ))
 
-    def unpack(self, n: int) -> None:
+    def unpack(self, n: int, rewind: int = 0) -> None:
+        """`n` bytes were decompressed for the first time by their stream; `rewind` more bytes were decompressed again (a backward seek
+        re-opens the stream). The first-time bytes are the archive's real size and keep the walk cap; the repeats are bounded by their
+        own, larger cap, so a legitimate compressed archive that is walked 2-3 times is no longer counted 2-3 times against the cap that
+        decides whether it is too big (CD3-18) while a crafted one that makes the reader rewind again and again is still stopped."""
         self.unpacked += n
         if self.unpacked > self.walk_cap:
             raise SourceError("too_large_unpacked", f"walk {self.walk_cap}")
+        if rewind:
+            self.rewound += rewind
+            if self.rewound > REWIND_FACTOR * self.walk_cap:
+                raise SourceError("too_large_unpacked", f"rewind {REWIND_FACTOR * self.walk_cap}")
 
 
 # the compressions `tarfile` reads with `r:*` / `r|*`; each is decompressed here instead, through `_Unpacked`, so it is counted
@@ -178,7 +188,14 @@ class _Unpacked:
         self._start = src.tell()
         self._d: Any = None
         self._pos = 0
+        self._high = 0  # the furthest position this stream has reached: bytes below it that are decompressed again are rewinds
         self._open()
+
+    def _count(self, n: int) -> None:
+        end = self._pos  # `_pos` is already after the bytes just read
+        new = max(0, end - max(self._high, end - n))
+        self._high = max(self._high, end)
+        self._budget.unpack(new, n - new)
 
     def _open(self) -> None:
         if self._d is not None:
@@ -197,7 +214,7 @@ class _Unpacked:
                 out += chunk
         data = self._d.read(n)
         self._pos += len(data)
-        self._budget.unpack(len(data))
+        self._count(len(data))
         return data
 
     def seek(self, offset: int, whence: int = 0) -> int:
