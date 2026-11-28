@@ -86,6 +86,10 @@ export async function installRfqMock(page: Page, o: RfqMockOptions = {}): Promis
         return json(route, page1);
       }
       if (!seg.length && method === 'POST') return json(route, await api.create(body), 201);
+      if (seg[0] === 'counts' && method === 'GET') {
+        const c = await api.counts({ department_id: u.searchParams.get('department_id') ?? undefined });
+        return json(route, o.empty ? { filters: Object.fromEntries(Object.keys(c.filters).map((k) => [k, 0])), tiles: { open: 0, collecting: 0, decide: 0, quotes: 0, no_reply: 0 }, questions: 0 } : c);
+      }
       if (seg[0] === 'meta') {
         const m = await api.meta();
         return json(route, o.contract ? { ...m, vendor_page: false, attachments: undefined, vendor_options: undefined } : m);

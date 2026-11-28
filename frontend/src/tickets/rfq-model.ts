@@ -8,7 +8,7 @@
 import type { LineKind, VatMode } from '../api/tickets-costs';
 import type { Contact } from '../api/tickets-s4';
 import type {
-  RfqAward, RfqAwardBody, RfqChannel, RfqCompareQuote, RfqDetail, RfqEvent, RfqFilter, RfqKpis, RfqOrderBody, RfqScope, RfqState, RfqSummary, RfqVendor,
+  RfqAward, RfqAwardBody, RfqChannel, RfqCompareQuote, RfqCounts, RfqDetail, RfqEvent, RfqFilter, RfqKpis, RfqOrderBody, RfqScope, RfqState, RfqSummary, RfqVendor,
   RfqVendorState,
 } from '../api/tickets-rfq';
 import { vatOf } from './cost-model';
@@ -50,6 +50,19 @@ export function inFilter(state: RfqState, f: RfqFilter): boolean {
 /** The chips of the state strip with their counts, read from one `state=all` page. */
 export function stripCounts(items: readonly Pick<RfqSummary, 'state'>[], filters: readonly RfqFilter[]): { id: RfqFilter; count: number }[] {
   return filters.map((id) => ({ id, count: items.filter((i) => inFilter(i.state, id)).length }));
+}
+
+/** The chip's value on the wire: the strip's "collecting" chip is "out, waiting for quotes" = sent + collecting (`waiting`). */
+export function serverFilter(f: RfqFilter): RfqFilter | 'waiting' {
+  return f === 'collecting' ? 'waiting' : f;
+}
+
+/** What `GET tickets/rfqs/counts` answers, computed from a full list of summaries (the mock's server; tests hold the screen to it). */
+export function countRfqs(items: readonly Pick<RfqSummary, 'state' | 'kpis' | 'questions'>[]): RfqCounts {
+  const filters = { open: items.filter((i) => inFilter(i.state, 'open')).length, all: items.length, waiting: items.filter((i) => i.state === 'sent' || i.state === 'collecting').length } as RfqCounts['filters'];
+  for (const st of ['draft', 'sent', 'collecting', 'due_passed', 'awarded', 'ordered', 'closed', 'cancelled'] as const) filters[st] = items.filter((i) => i.state === st).length;
+  const t = listTiles(items);
+  return { filters, tiles: { open: t.open, collecting: t.collecting, decide: t.decide, quotes: t.quotes, no_reply: t.noReply }, questions: items.reduce((n, i) => n + (i.questions?.pending ?? 0), 0) };
 }
 
 /** The text filter of the list: the title, the number ("7", "RFQ-07", "#7") or the department. */

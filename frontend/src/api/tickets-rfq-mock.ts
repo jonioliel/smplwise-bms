@@ -13,6 +13,7 @@ import type {
   RfqAnswerBody, RfqAnswerPreview, RfqAward, RfqAwardAnswer, RfqBackend, RfqChannel, RfqCompareQuote, RfqComparison, RfqCreateBody, RfqDetail, RfqEvent, RfqFile, RfqKpis, RfqListPage,
   RfqMessage, RfqMeta, RfqOrder, RfqOrderAnswer, RfqOrderPreview, RfqQuestion, RfqQuestionCounts, RfqQuoteBody, RfqScope, RfqState, RfqSummary, RfqVendor, RfqVendorState,
 } from './tickets-rfq';
+import { countRfqs } from '../tickets/rfq-model';
 import { decimalToMinor, halfUpDiv, hoursToQuarters, quantityToMilli, vatOf } from '../tickets/cost-model';
 import { dayText, dayMonthText, isoZ } from './day-format';
 
@@ -496,12 +497,17 @@ export const mockRfq: RfqBackend = {
     const st = q.state ?? 'open';
     const s = (q.q ?? '').trim();
     const items = rfqs
-      .filter((r) => st === 'all' || (st === 'open' ? !['closed', 'cancelled'].includes(effective(r)) : effective(r) === st))
+      .filter((r) => st === 'all' || (st === 'open' ? !['closed', 'cancelled'].includes(effective(r)) : st === 'waiting' ? ['sent', 'collecting'].includes(effective(r)) : effective(r) === st))
       .filter((r) => !q.department_id || r.dept === q.department_id)
-      .filter((r) => !s || r.title.includes(s) || String(r.number) === s.replace(/\D/g, ''))
+      .filter((r) => !s || r.title.includes(s) || String(r.number) === s.replace(/\D/g, '') || (DEPTS.find((d) => d.id === r.dept)?.name ?? '').includes(s))
       .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
       .map(summary);
     return { items, next_cursor: null };
+  },
+  async counts(q = {}) {
+    seed();
+    await sleep();
+    return countRfqs(rfqs.filter((r) => !q.department_id || r.dept === q.department_id).map(summary));
   },
   async get(id) {
     await sleep();

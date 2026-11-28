@@ -90,7 +90,16 @@ export interface RfqSummary {
 }
 
 export interface RfqListPage { items: RfqSummary[]; next_cursor: string | null }
-interface RfqListQuery { state?: RfqFilter; department_id?: string; q?: string; limit?: number; cursor?: string | null }
+
+/** RFQ-SERVER-LIST-2580 `GET tickets/rfqs/counts`: the list screen's numbers over EVERY visible request (the list's visibility and
+ * department scope, no paging). `filters.waiting` = sent + collecting (the strip's "out, waiting for quotes" chip). */
+export interface RfqCounts {
+  filters: Record<RfqFilter | 'waiting', number>;
+  tiles: { open: number; collecting: number; decide: number; quotes: number; no_reply: number };
+  /** questions waiting for an answer, over the open requests */
+  questions: number;
+}
+interface RfqListQuery { state?: RfqFilter | 'waiting'; department_id?: string; q?: string; limit?: number; cursor?: string | null }
 
 interface RfqContact { id: string; name: string; company: string; kind?: string | null; lang?: string | null; erased?: boolean }
 
@@ -536,6 +545,8 @@ interface RfqQuestionsSummary { pending: number; unread: number; requests: numbe
 export interface RfqBackend {
   meta(): Promise<RfqMeta>;
   list(q?: RfqListQuery): Promise<RfqListPage>;
+  /** RFQ-SERVER-LIST-2580 */
+  counts(q?: { department_id?: string }): Promise<RfqCounts>;
   get(id: string): Promise<RfqDetail>;
   create(body: RfqCreateBody): Promise<RfqDetail>;
   edit(id: string, body: RfqEditBody): Promise<RfqDetail>;
@@ -645,6 +656,7 @@ let restMeta: RfqMeta | null = null;
 const rest: RfqBackend = {
   meta: async () => (restMeta = await get<RfqMeta>(`${R}/meta`)),
   list: (q = {}) => get<RfqListPage>(`${R}${qs(q)}`),
+  counts: (q = {}) => get<RfqCounts>(`${R}/counts${q.department_id ? `?department_id=${encodeURIComponent(q.department_id)}` : ''}`),
   get: (id) => get<RfqDetail>(`${R}/${enc(id)}`),
   create: (body) => post<RfqDetail>(R, createWireBody(body, restMeta)),
   edit: (id, body) => patch<RfqDetail>(`${R}/${enc(id)}`, body),
