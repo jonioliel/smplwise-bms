@@ -18,7 +18,7 @@ type TurnOnEnd = { kind: 'answer'; o: TargetOutcome } | { kind: 'mode'; mode: st
 
 interface TurnOn { done: Promise<TurnOnEnd>; end: (e: TurnOnEnd) => void }
 
-export interface TargetSenderOptions {
+interface TargetSenderOptions {
   /** the longest a turn-on may stay without an answer before the waiting taps are told it is unknown (default 30 s: the A/C window is 15 s) */
   capMs?: number;
   /** the words of that unknown answer */
