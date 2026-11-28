@@ -81,4 +81,23 @@ refusal names the grant. The schedules' "run now" of a script (`schedule_view.it
 
 ## Tests
 
-See the table below (runner, slot B).
+Runner, slot B (`~/work/slotb.sh`), one pytest process per group.
+
+| Run | Result |
+|---|---|
+| backend new `tests/test_fix_automation2_2570.py` on the base 0a95b58dd (+ the test file only) | 11 failed, 3 passed (the 3 pin unchanged behaviour: `turn_off` runs nothing, a cycle ends without the unknown rule, a plain script asks no step-up) |
+| backend new tests at 0ac82782d | 14 passed |
+| test_fix_automation_2570 | 26 passed |
+| test_automations_access / api / extra / mirror | 34 passed |
+| test_automations_notify / preview / scope / writes | 66 passed |
+| test_ha + test_devices | 69 passed (a first version that failed the item's own unreadable script closed broke `test_devices_control_never_reaches_...`: 1 failed; fixed by keeping the route rule, see the open question) |
+| test_mfa_stepup_gates_2490, test_security_review_wxd_fixes, test_home_scene_manage_2500, test_wiskey_door_inventory, test_doorwrite_297 | 94 passed |
+| test_schedules_api / scope / review | 70 passed |
+| frontend before (base + the new specs): unit-fix-automation2-2570 | fails to load (`offersEnableNow` missing) |
+| frontend before: evidence-fix-automation2-2570 | 5 failed (no "turn on now") |
+| frontend after (958cb8348): tsc app, typecheck, eslint src, unused-exports --enforce, vite build | all exit 0 |
+| frontend after: unit-fix-automation2-2570 + unit-automations + unit-automations-list + unit-xsecfollow-297 | 99 passed |
+| frontend after: evidence-fix-automation2-2570 + evidence-automations-list (desktop) | 55 passed |
+
+NOT_RUN: the full backend suite, the mobile / tablet page projects, pixel baselines (no pixel spec covers these screens' copy /
+restore states; no style changed), any lab / Home Assistant contact.
