@@ -1,6 +1,6 @@
 # Project status — generated view
 
-Generated: 2026-11-28T21:12:32.371619+00:00
+Generated: 2026-11-28T22:09:39.188546+00:00
 
 Tasks: 799 | Requirements: 913 | Tests: 930 | Screens: 32
 
@@ -11,8 +11,8 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 ## Status counts
 - BACKLOG: 12
 - BLOCKED: 27
-- DONE: 516
-- IN_PROGRESS: 8
+- DONE: 517
+- IN_PROGRESS: 7
 - REVIEW: 236
 
 ## Release scope counts
@@ -822,7 +822,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [WISKEY-VISIT-FILTERS-2560](tasks/WISKEY-VISIT-FILTERS-2560.md) | V1 | REVIEW | External WisKey visit list filters from the wiskey-visit-list-filters.v1 contract | — |
 | [OPEN-FINDINGS-2560](tasks/OPEN-FINDINGS-2560.md) | V1 | REVIEW | Open findings: SCR-08 hidden favourites kept, SCR-25 case item removal confirm, SCR-22 ack-all confirm | — |
 | [GATE-NIGHTLY-2560](tasks/GATE-NIGHTLY-2560.md) | V1 | REVIEW | Nightly script parity and the green-gate rule in release_check (TR-03, partial) | — |
-| [RELEASE-2560-TRAIN](tasks/RELEASE-2560-TRAIN.md) | V1 | IN_PROGRESS | RELEASE-2560-TRAIN - the 2.56.0 train | — |
+| [RELEASE-2560-TRAIN](tasks/RELEASE-2560-TRAIN.md) | V1 | DONE | RELEASE-2560-TRAIN - the 2.56.0 train | — |
 | [BACKEND-SUITE-COST-2560](tasks/BACKEND-SUITE-COST-2560.md) | V1 | REVIEW | Backend suite cost: route-analysis cache (tests only), faster DB copy, read-time WisKey timeout | — |
 | [GATE-SETUP-FLAKE-2560](tasks/GATE-SETUP-FLAKE-2560.md) | V1 | REVIEW | Release gate setup flake: engine setup step hardened (release_gate.py, selftest_gate.py) | — |
 | [RECONCILE-TEST-LEAK-2560](tasks/RECONCILE-TEST-LEAK-2560.md) | V1 | REVIEW | Test fix: FakeHa.states is a deep copy of the shared STATES | — |

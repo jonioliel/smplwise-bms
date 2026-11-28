@@ -33179,10 +33179,10 @@
     ],
     "evidence": [
       "2026-11-27 (RELEASE-2560-TRAIN): release/2560-train cut from origin/release/2550-train 15ba75f92 (2.55.0 gate running, not released). Merged: CORE10-EVENTLOOP-2560, A11Y-FOLLOWUPS-2560, WISKEY-VISIT-FILTERS-2560, OPEN-FINDINGS-2560, GATE-NIGHTLY-2560; ha_sync.py conflict with HA-STATE-RECONCILE-2550 resolved (both kept; the reconcile write runs as a control job on the state worker); version 2.56.0, DRAFT changelog. PC checks in docs/changes/RELEASE-2560-TRAIN.md section 3. BACKEND-SUITE-COST-2560 still to come. UI NOT rebuilt; gate NOT_RUN; nothing released.",
-      "2026-11-29 (RELEASE-2570-TRAIN, lead Q1 = a): 2.56.0 released - v2.56.0 = origin/main = 6ea807b2e (final changelog and gate result); release gate run 3 (--after run 2, head e99e0cc96) PASS: 0 hard, 0 test failures, 3 flaky (docs/changes/RELEASE-2560-TRAIN.md section 10). Closed."
+      "2026-11-29 (RELEASE-2570-TRAIN, lead Q1 = a): 2.56.0 released - tag v2.56.0 = origin/main = 6ea807b2e (final changelog and gate result); release gate run 3 (--after run 2) PASS at e99e0cc96: 0 hard, 0 test failures, 3 flaky (docs/changes/RELEASE-2560-TRAIN.md section 10). Closed."
     ],
     "owner": null,
-    "commit": "6ea807b2e",
+    "commit": "e99e0cc96",
     "actual_cost_usd": null
   },
   {
