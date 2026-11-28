@@ -247,6 +247,55 @@ test.describe('WISKEY-LIVE-VALIDATION-2390: the station acceptance tool', () => 
     await expect(page.locator(`${PAGE} [data-lv-pulse-open="st-lobby"]`)).toHaveCount(0);
   });
 
+  // FIX-SA3-2571 (third deep review SA3-06): a pulse with no checks run of the station open is a run of its own; its id was dropped, so
+  // the door opened and no witness control appeared. SA3-12 item 8: a pulse that got no answer keeps the outcome unknown and disarms the dialog.
+  test('SA3-06: a pulse without a checks run opens its own run and offers the witness verdict', async ({ page }) => {
+    const w = await boot(page);
+    const pid = 'lv_' + 'c'.repeat(32);
+    let pulse = check('pulse', 'pending', 'awaiting_witness', { door: 1, witness_name: 'דנה כהן', wiskey: 'acknowledged' });
+    const pulseRun = () => ({ id: pid, kind: 'pulse', scope: 'one', parent_run_id: null, state: 'done', created_by: 'u-admin', created_by_name: 'מנהל מערכת',
+      created_at: '2026-09-27T10:29:00Z', finished_at: '2026-09-27T10:29:10Z', cancel_requested: false, station_count: 1, counts: counts([pulse]), progress: { done: 1, total: 1 },
+      stations: [{ station_id: 'st-lobby', name: 'לובי ראשי', checks: [pulse], counts: counts([pulse]), progress: { done: 1, total: 1 } }], pulses: [] });
+    await page.route('**/api/v1/wiskey-validation/pulse', (route: Route) => {
+      w.calls.push({ method: 'POST', path: 'wiskey-validation/pulse', body: route.request().postDataJSON() });
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ run_id: pid, result: pulse }) });
+    });
+    await page.route(`**/api/v1/wiskey-validation/runs/${pid}`, (route: Route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(pulseRun()) }));
+    await page.route(`**/api/v1/wiskey-validation/pulse/${pid}/witness`, (route: Route) => {
+      w.calls.push({ method: 'POST', path: `wiskey-validation/pulse/${pid}/witness`, body: route.request().postDataJSON() });
+      pulse = check('pulse', 'pass', 'witness_opened', { ...(pulse.detail as Body), witness: 'opened' });
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ run_id: pid, status: 'pass', reason: 'witness_opened' }) });
+    });
+    await expect(page.locator(READY)).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator(`${PAGE} [data-lv-no-runs]`)).toBeVisible();
+    await page.locator(`${PAGE} [data-lv-pulse-open="st-lobby"]`).click();
+    const dlg = page.locator(`${PAGE} sw-dialog[data-lv-pulse-dialog][open]`);
+    await dlg.locator('[data-lv-witness-name]').fill('דנה כהן');
+    await dlg.locator('[data-lv-confirm]').fill('לובי ראשי');
+    await dlg.locator('[data-lv-pulse-send]').click();
+    await expect(page.locator(`${PAGE} sw-dialog[data-lv-pulse-dialog][open]`)).toHaveCount(0);
+    expect(w.calls.filter((c) => c.path === 'wiskey-validation/pulse').map((c) => (c.body as Body).parent_run_id)).toEqual([null]);
+    const result = stationCard(page, 'st-lobby').locator('[data-lv-pulse-result]');
+    await expect(result).toHaveAttribute('data-lv-pulse-result', 'pending');
+    await result.locator('[data-lv-verdict="opened"]').click();
+    await expect(result).toHaveAttribute('data-lv-pulse-result', 'pass');
+    await expect(page.locator(`${PAGE} [data-lv-pulse-open="st-lobby"]`)).toHaveCount(0);
+  });
+
+  test('SA3-12: a pulse that got no answer is unknown, and the typed confirmation is cleared', async ({ page }) => {
+    await boot(page, { preRun: true });
+    await page.route('**/api/v1/wiskey-validation/pulse', (route: Route) => route.abort('failed'));
+    await expect(page.locator(READY)).toBeVisible({ timeout: 30_000 });
+    await page.locator(`${PAGE} [data-lv-pulse-open="st-lobby"]`).click();
+    const dlg = page.locator(`${PAGE} sw-dialog[data-lv-pulse-dialog][open]`);
+    await dlg.locator('[data-lv-witness-name]').fill('דנה כהן');
+    await dlg.locator('[data-lv-confirm]').fill('לובי ראשי');
+    await dlg.locator('[data-lv-pulse-send]').click();
+    await expect(dlg.locator('[data-lv-pulse-error]')).toHaveAttribute('data-lv-pulse-unknown', 'true');
+    await expect(dlg.locator('[data-lv-confirm]')).toHaveValue('');
+    await expect(dlg.locator('[data-lv-pulse-send]')).toHaveAttribute('disabled', '');
+  });
+
   test('without the right: the forbidden state', async ({ page }) => {
     await boot(page, { persona: 'forbidden' });
     await expect(page.locator(`${PAGE} [data-lv-state="forbidden"]`)).toBeVisible({ timeout: 30_000 });

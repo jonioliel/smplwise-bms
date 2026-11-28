@@ -79,6 +79,9 @@ export class SystemSecurityPrivacyMasks extends LitElement {
   @state() private regionKey = '';
   @state() private step: Step = 'edit';
   @state() private preview: PreviewResult | null = null;
+  /** FIX-SA3-2571 (third deep review SA3-08): the drafts exactly as they were sent to the preview - the write sends these, never a
+   * draft changed after the preview was asked for (the recorder gets the mask the administrator reviewed). */
+  private previewed: Map<string, Draft> = new Map();
   @state() private previewing = false;
   @state() private confirmOpen = false;
   @state() private applying = false;
@@ -1135,7 +1138,7 @@ export class SystemSecurityPrivacyMasks extends LitElement {
 
   private edit(fn: (d: Draft, f: Frame) => void) {
     const l = this.cur;
-    if (!l || this.lock) return;
+    if (!l || this.lock || this.previewing) return; // SA3-08: no edit while the preview is in flight
     const d = cloneDraft(this.drafts.get(this.selected) ?? l.original);
     fn(d, l.frame);
     const next = new Map(this.drafts);
@@ -1191,6 +1194,7 @@ export class SystemSecurityPrivacyMasks extends LitElement {
   }
 
   private discard = () => {
+    if (this.previewing) return; // SA3-08
     const next = new Map(this.drafts);
     next.delete(this.selected);
     this.drafts = next;
@@ -1311,8 +1315,10 @@ export class SystemSecurityPrivacyMasks extends LitElement {
     this.previewing = true;
     this.line = '';
     try {
-      const items = [...this.drafts.entries()].map(([id, d]) => itemOf(id, d));
+      const sent = new Map([...this.drafts.entries()].map(([id, d]) => [id, cloneDraft(d)] as [string, Draft]));
+      const items = [...sent.entries()].map(([id, d]) => itemOf(id, d));
       this.preview = await privacyMaskApi.previewMasks(items);
+      this.previewed = sent;
       this.step = 'review';
     } catch (err) {
       this.line = pmError(err instanceof ApiError ? err.code : 'generic');
@@ -1340,7 +1346,7 @@ export class SystemSecurityPrivacyMasks extends LitElement {
     this.line = '';
     try {
       const items = rows.map((r) => {
-        const d = this.drafts.get(r.camera_id);
+        const d = this.previewed.get(r.camera_id); // SA3-08: the reviewed draft, with the etag of that preview
         return itemOf(r.camera_id, d as Draft, r.etag);
       });
       this.applied = await privacyMaskApi.applyMasks(items);
