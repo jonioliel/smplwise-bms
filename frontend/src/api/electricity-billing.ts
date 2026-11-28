@@ -444,6 +444,8 @@ export interface ElecBackend {
   correctTariffVersion(id: string, body: TariffVersionBody, opts: { replaceId: string | null; base: TariffVersion | null; confirm: boolean }): Promise<{ applied: boolean; plan: TariffVersionPlan | null }>;
   getVat(): Promise<VatRates>;
   addVat(rate_percent: string, effective_from: string): Promise<VatRates>;
+  /** UTIL-FOLLOWUPS-2580 (review CU2-28 b): delete a rate no numbered bill used (`used` false); 409 `tariff_in_use` otherwise */
+  deleteVat(id: string): Promise<VatRates>;
   listBills(q?: BillsQuery): Promise<BillList>;
   getBill(id: string): Promise<Bill>;
   billEvents(id: string): Promise<BillEvent[]>;
@@ -673,6 +675,10 @@ const rest: ElecBackend = {
   getVat: () => get<VatRates>(`${E}vat-rates`),
   addVat: async (rate_percent, effective_from) => {
     await post(`${E}vat-rates`, { effective_from, rate_percent });
+    return get<VatRates>(`${E}vat-rates`);
+  },
+  deleteVat: async (id) => {
+    await api(`${E}vat-rates/${encodeURIComponent(id)}`, { method: 'DELETE' });
     return get<VatRates>(`${E}vat-rates`);
   },
   listBills: (q = {}) => get<BillList>(`${E}bills${qs({ ...q, limit: 500 })}`),

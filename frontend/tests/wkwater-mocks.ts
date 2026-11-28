@@ -15,6 +15,8 @@ export interface WaterMockOptions {
   rights?: Partial<{ can_view: boolean; can_manage: boolean; can_configure: boolean; can_ack: boolean; can_bills: boolean }>;
   /** DATA-RULES-2-2550: the account status names days between issued bills that no bill covers (`billing_gaps`); absent = none */
   gaps?: { from: string; to: string }[];
+  /** UTIL-FOLLOWUPS-2580: this many older, closed alerts after the four of the fixture (the log in server pages: `limit`, `before`, `next_cursor`) */
+  history?: number;
 }
 
 const PERMS = ['water.view', 'water.manage', 'water.ack', 'water.bills', 'system.configure', 'energy.view', 'map.read'];
@@ -75,6 +77,25 @@ const EVENTS = [
   return { ...e, meter_name: m.name, meter_kind: m.kind, area_name: areaName(m.area), floor_name: floorOf(m.area).name, close_reason: e.closed_at ? 'recovered' : null, suppressed: null, ack_by_display: e.ack_at ? 'דנה' : null, can_ack: !e.ack_at && !e.closed_at, snoozed_until: null, can_snooze: !e.closed_at };
 });
 
+/** UTIL-FOLLOWUPS-2580: `n` older closed alerts (a quiet building's two years: one every few days), newest first after the fixture's */
+function history(n: number) {
+  const kinds = ['abnormal', 'night_flow', 'offline', 'burst'] as const;
+  return Array.from({ length: n }, (_, i) => {
+    const m = METERS[i % METERS.length];
+    const opened = iso(8 * D + i * 5 * D + (i % 3) * H);
+    return { id: `h${String(i).padStart(4, '0')}`, meter_id: m.id, kind: kinds[i % 4], severity: i % 4 === 3 ? 'alarm' : 'warning', opened_at: opened, closed_at: iso(8 * D + i * 5 * D - 3 * H), value: {},
+      ack_at: opened, meter_name: m.name, meter_kind: m.kind, area_name: areaName(m.area), floor_name: floorOf(m.area).name, close_reason: 'recovered', suppressed: null, ack_by_display: 'דנה', can_ack: false, snoozed_until: null, can_snooze: false };
+  });
+}
+/** the server's keyset page: newest first by (opened_at, id) */
+function eventsPage<T extends { id: string; opened_at: string }>(rows: T[], limit: number, before: string | null): { items: T[]; next_cursor: string | null } {
+  const sorted = rows.slice().sort((a, b) => (a.opened_at === b.opened_at ? (a.id < b.id ? 1 : -1) : a.opened_at < b.opened_at ? 1 : -1));
+  const [bAt, bId] = before ? before.split('|') : [null, null];
+  const after = bAt ? sorted.filter((e) => e.opened_at < bAt || (e.opened_at === bAt && e.id < (bId ?? ''))) : sorted;
+  const items = after.slice(0, limit);
+  return { items, next_cursor: after.length > limit ? `${items[items.length - 1].opened_at}|${items[items.length - 1].id}` : null };
+}
+
 const RULES = { night_from: '01:00', night_to: '05:00', night_min_lph: 6, night_min_intervals: 8 };
 const SNOOZE = { durations: [15, 60, 240, 1440], default: 60, max: 10080 };
 
@@ -132,7 +153,7 @@ function account(a: (typeof ACCOUNTS)[number]) {
 
 function status(a: (typeof ACCOUNTS)[number]) {
   return {
-    period: PERIOD, day_of_period: 18, days: 31, m3_so_far: a.m3, m3_forecast: (Number(a.m3) * 1.7).toFixed(2), amount_so_far: a.amt,
+    period: PERIOD, day_of_period: 18, days: 31, m3_so_far: a.m3, m3_forecast: (Number(a.m3) * 1.7).toFixed(2), amount_so_far: a.amt, amount_estimate: true,
     meters: a.meters.map((id, i) => {
       const m = METERS.find((x) => x.id === id)!;
       return { meter_id: id, name: m.name, coefficient: i === 0 ? '1' : '-1', start_m3: ((m.value - m.month) / 1000).toFixed(2), current_m3: (m.value / 1000).toFixed(2), consumption_m3: (m.month / 1000).toFixed(2), contribution_m3: ((i === 0 ? 1 : -1) * m.month / 1000).toFixed(2), reporting: m.state === 'reporting', last_report_at: iso(4 * 60_000) };
@@ -216,9 +237,18 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
       });
     }
     if (w.startsWith('events')) {
-      const items = empty ? [] : EVENTS;
+      const items = empty ? [] : [...EVENTS, ...history(opts.history ?? 0)];
       const open = items.filter((e) => !e.closed_at);
-      return json(route, { items: url.searchParams.get('state') === 'open' ? open : items, summary: { open: open.length, acked: open.filter((e) => e.ack_at).length, last_7d: items.length, open_leaks: open.filter((e) => e.kind === 'night_flow').length, snoozed: 0 } });
+      const week = Date.now() - 7 * D;
+      const summary = { open: open.length, acked: open.filter((e) => e.ack_at).length, last_7d: items.filter((e) => Date.parse(e.opened_at) >= week).length, open_leaks: open.filter((e) => e.kind === 'night_flow').length, snoozed: 0,
+        closed_7d: items.filter((e) => e.closed_at && Date.parse(e.closed_at) >= week).length };
+      const page = eventsPage(url.searchParams.get('state') === 'open' ? open : items, Number(url.searchParams.get('limit') ?? 200), url.searchParams.get('before'));
+      return json(route, { ...page, summary });
+    }
+    if (w === 'settings') {
+      const key = 'water.alert_log_retention_days';
+      return json(route, { values: { 'water.enabled': true, [key]: 730, 'water.stale_after_minutes': 120 }, editable: { 'water.enabled': rights.can_configure, [key]: rights.can_configure, 'water.stale_after_minutes': rights.can_manage },
+        ranges: { [key]: { min: 30, max: 3650, kind: 'int', label_he: 'יומן התראות המים (ימים)', permission: 'system.configure' } }, sampler_running: true });
     }
     if (w === 'alerts') return rights.can_manage || rights.can_configure ? json(route, { rules: RULES, snooze: SNOOZE, snooze_limits: { min: 5, max: 43200, count: 12 }, row_version: 3, can_edit: rights.can_configure }) : err(route, 403, 'forbidden', 'אין הרשאה');
     if (w === 'candidates' || w.startsWith('candidates')) return json(route, { items: [] });

@@ -408,4 +408,11 @@ export const en = {
   hour1: 'an hour',
   hours2: 'two hours',
   minutes: '{n} minutes',
+  moreAlerts: 'Older alerts',
+  logCard: 'Alert log',
+  logKeep: 'Keep closed alerts (days)',
+  logKeepHint: 'An open alert is always kept. Between {min} and {max} days.',
+  logKeepRange: 'Between {min} and {max} days',
+  estimate: 'Estimate',
+  estimateTitle: "An estimate at today's price and VAT. The final amount is set by the bill.",
 };

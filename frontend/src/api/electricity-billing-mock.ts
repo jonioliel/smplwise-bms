@@ -90,7 +90,10 @@ let tariffs: Tariff[] = [
 ];
 /** Mock only: price versions a sealed bill used, with the end (exclusive) of the last sealed period. */
 const SEALED_THROUGH: Record<string, string> = { t1v2: '2026-07-01', t2v1: '2026-04-01' };
-let vatItems =[{ id: 'v2', effective_from: '2025-01-01', rate_percent: '18' }, { id: 'v1', effective_from: '2013-06-02', rate_percent: '17' }];
+// UTIL-FOLLOWUPS-2580: `used` as the server says it (the invented issued bills used both rates); a rate added here is unused
+let vatItems: { id: string; effective_from: string; rate_percent: string; used: boolean }[] = [{ id: 'v2', effective_from: '2025-01-01', rate_percent: '18', used: true }, { id: 'v1', effective_from: '2013-06-02', rate_percent: '17', used: true }];
+/** the rate in force on the mock's today (a scheduled rate is listed, not in force) */
+const vatInForce = () => vatItems.find((v) => v.effective_from <= MOCK_TODAY) ?? null;
 
 const F = (m: string): FormulaAst => ({ m });
 const K = (k: string, m: string): FormulaAst => ({ op: '*', args: [{ n: k }, { m }] });
@@ -216,7 +219,7 @@ const tariff = (id: string): Tariff => {
   const t = tariffs.find((x) => x.id === id) ?? tariffs[0];
   return { ...t, current: t.versions[0] ?? null, used_by: accounts.filter((a) => a.tariff_id === t.id).length };
 };
-const vatRate = (): number => Number(vatItems[0].rate_percent) / 100 || VAT;
+const vatRate = (): number => Number(vatInForce()?.rate_percent ?? '') / 100 || VAT;
 const exPrice = (v: { price: string | null; price_mode: PriceMode }): number => (v.price_mode === 'ex_vat' ? Number(v.price) : Number(v.price) / (1 + vatRate()));
 function charge(t: Tariff, kwh: number): { amount: number; vat: number; total: number } {
   const v = t.versions[0];
@@ -881,7 +884,8 @@ export const mockBackend: ElecBackend = {
   },
   async getVat(): Promise<VatRates> {
     await tick();
-    return { items: vatItems.map((v) => ({ ...v })), current: { ...vatItems[0] } };
+    const cur = vatInForce();
+    return { items: vatItems.map((v) => ({ ...v })), current: cur ? { ...cur } : null };
   },
   async addVat(rate, from) {
     await tick();
@@ -890,7 +894,16 @@ export const mockBackend: ElecBackend = {
     if (!(r >= 0 && r <= 50)) throw err(422, 'validation', 'שיעור המע״מ חייב להיות בין 0 ל-50.', { fields: { rate_percent: 'שיעור המע״מ חייב להיות בין 0 ל-50' } });
     if (!isIsoDate(from)) throw err(422, 'validation', 'תאריך התחלה לא תקין.', { fields: { effective_from: 'תאריך התחלה לא תקין' } });
     if (vatItems.some((v) => v.effective_from === from)) throw err(409, 'version_exists', 'כבר קיים שיעור עם תאריך התחלה זהה.');
-    vatItems = [{ id: `v${Date.now() % 100000}`, effective_from: from, rate_percent: String(r) }, ...vatItems].sort((x, y) => (x.effective_from < y.effective_from ? 1 : -1));
+    vatItems = [{ id: `v${Date.now() % 100000}`, effective_from: from, rate_percent: String(r), used: false }, ...vatItems].sort((x, y) => (x.effective_from < y.effective_from ? 1 : -1));
+    return mockBackend.getVat();
+  },
+  async deleteVat(id) {
+    await tick();
+    guardManage();
+    const v = vatItems.find((x) => x.id === id);
+    if (!v) throw err(404, 'not_found', 'שיעור המע״מ לא נמצא.');
+    if (v.used) throw err(409, 'tariff_in_use', 'שיעור המע״מ שימש בחיוב שהונפק ואינו ניתן למחיקה.');
+    vatItems = vatItems.filter((x) => x.id !== id);
     return mockBackend.getVat();
   },
   async listBills(q: BillsQuery = {}): Promise<BillList> {
