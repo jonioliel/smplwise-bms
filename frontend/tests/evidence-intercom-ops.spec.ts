@@ -85,6 +85,29 @@ test.describe('the intercom operations views', () => {
     await expect(page.locator(`${ROOT} [data-job="job-1"] [data-job-cancel]`)).toHaveCount(0);
   });
 
+  // FIX-SA3-2571 (third deep review SA3-10): the newest read wins - a slow answer for station A that arrives after the filter moved to
+  // station B is dropped, never shown under B
+  test('SA3-10: a late answer for another station filter is not shown', async ({ page }) => {
+    const m = newOpsMock();
+    await open(page, m, '/system/intercom-operations/operations', `${ROOT} [data-ops] [data-op]`);
+    const row = (id: string, station: string) => ({ id, kind: 'sync', action: 'sync/user_station', state: 'failed', created_at: '2026-09-27T09:00:00Z', updated_at: '2026-09-27T09:02:00Z',
+      changed: 1, user_ids: ['u-1'], station_ids: [station], progress: { total: 1, pending: 0, failed: 1, verified: 0, settled: 0 }, errors: [] });
+    await page.route((u) => u.pathname.endsWith('/access-control/operations/operations'), async (route) => {
+      const station = new URL(route.request().url()).searchParams.get('station_id') ?? '';
+      if (station === 'entry-a') await new Promise((r) => setTimeout(r, 1500));
+      const records = station ? [row(`op-${station}`, station)] : [];
+      await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ data: { records, total: records.length, offset: 0, limit: 25, next_offset: null, previous_offset: null,
+        snapshot: 's', stale: false, summary: { pending: 0, failed: 1, verified: 0, settled: 0, saved: 0 } }, fetched_at: '2026-09-27T10:00:00Z' }) });
+    });
+    const sel = page.locator(`${ROOT} [data-ops] select[data-filter="station"]`);
+    await sel.selectOption('entry-a');
+    await sel.selectOption('entry-b');
+    await expect(page.locator(`${ROOT} [data-op="op-entry-b"]`)).toHaveCount(1);
+    await page.waitForTimeout(2000); // the slow answer for station A arrives now
+    await expect(page.locator(`${ROOT} [data-op="op-entry-a"]`)).toHaveCount(0);
+    await expect(page.locator(`${ROOT} [data-op="op-entry-b"]`)).toHaveCount(1);
+  });
+
   test('a refused cancel says nothing changed; an unknown outcome blocks a blind repeat', async ({ page }) => {
     const m = newOpsMock({ cancel: 'refused' });
     await open(page, m, '/system/intercom-operations/operations', `${ROOT} [data-jobs] [data-job]`);

@@ -47,6 +47,8 @@ export class SystemReadiness extends LitElement {
   @state() private error = '';
   @state() private forbidden = false;
   @state() private busy = false;
+  /** FIX-SA3-2571 (third deep review SA3-12 item 7): un-recording the hand-over takes a second press (one click undid it). */
+  @state() private unrecordArmed = false;
   @state() private note = '';
   @state() private kpi: KpiKey = 'all';
   @state() private pane: Pane = 'checks';
@@ -103,6 +105,11 @@ export class SystemReadiness extends LitElement {
 
   private async recordHandover(done: boolean) {
     if (this.busy) return;
+    if (!done && !this.unrecordArmed) {
+      this.unrecordArmed = true;
+      return;
+    }
+    this.unrecordArmed = false;
     this.busy = true;
     this.note = '';
     try {
@@ -254,7 +261,7 @@ export class SystemReadiness extends LitElement {
         : html`<div class="form"><label>${tr('שם הלקוח')}<input class="inp" type="text" maxlength="120" .value=${this.customer} @input=${(e: Event) => (this.customer = (e.target as HTMLInputElement).value)} data-customer></label>
             <label class="inline"><sw-toggle size="sm" labelHidden in-label label=${tr('המדריך המודפס נמסר')} data-readiness-printed .checked=${this.printed} @change=${(e: Event) => (this.printed = toggled(e))}></sw-toggle>${tr('המדריך המודפס נמסר')}</label></div>`}
       ${!done && !h.advice_met ? html`<p class="warn" data-below-advice><sw-icon name="info" size=${13}></sw-icon>${h.blockers.length ? tr('המסירה תירשם כמוקדמת: ציון {score} ו־{n} חסמים.', { score: r.score, n: h.blockers.length }) : tr('המסירה תירשם כמוקדמת: ציון {score}.', { score: r.score })}</p>` : nothing}
-      <div class="btns"><sw-button size="sm" variant=${done ? 'secondary' : 'primary'} ?disabled=${this.busy} data-handover-btn @click=${() => void this.recordHandover(!done)}>${done ? tr('ביטול רישום המסירה') : h.advice_met ? tr('רישום מסירה') : tr('רישום מסירה מוקדמת')}</sw-button></div>
+      <div class="btns"><sw-button size="sm" variant=${done ? 'secondary' : 'primary'} ?disabled=${this.busy} data-handover-btn data-handover-armed=${this.unrecordArmed ? 'true' : nothing} @click=${() => void this.recordHandover(!done)}>${done ? (this.unrecordArmed ? tr('לחצו שוב לביטול רישום המסירה') : tr('ביטול רישום המסירה')) : h.advice_met ? tr('רישום מסירה') : tr('רישום מסירה מוקדמת')}</sw-button></div>
     </div>`;
   }
 

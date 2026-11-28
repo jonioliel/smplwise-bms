@@ -154,9 +154,53 @@ test.describe('tickets settings evidence (slice 2)', () => {
     await page.locator(`${S} [data-grant-user]`).selectOption('u-yossi');
     await page.locator(`${S} [data-grant-until]`).fill('2026-12-31');
     await page.locator(`${S} [data-grant="external"]`).click();
+    await page.locator(`${S} [data-grant="external"]`).click(); // FIX-SA3-2571 (SA3-07): a sensitive grant takes a second press
     await expect.poll(() => last(mock, 'POST', /access\/bindings$/)?.body).toMatchObject({
       subject_kind: 'user', subject_id: 'u-yossi', role_id: 'tickets_external', scope_type: 'installation', scope_id: '*',
     });
     expect(String((last(mock, 'POST', /access\/bindings$/)?.body as { expires_at?: string }).expires_at)).toMatch(/^2026-12-31T/);
+  });
+});
+
+// FIX-SA3-2571 (third deep review SA3-07): the chip of a personal permission follows the CHOSEN scope. A grant held at another scope is
+// neither shown as held nor revoked by the press (before: pressing "manage" with the whole installation chosen revoked the site-A grant).
+// A sensitive permission (configure, all departments, external) is granted on the second press only.
+test.describe('FIX-SA3-2571: personal ticket permissions per scope', () => {
+  test.beforeEach(async ({ page }, info) => {
+    test.skip(info.project.name !== 'desktop', 'behaviour, desktop only');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+  });
+
+  test('SA3-07: a grant at another scope is not this scope\'s chip, and the press adds rather than revokes', async ({ page }) => {
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    const mock = await installTicketsMock(page, { persona: 'admin' });
+    await page.route('**/api/v1/tickets/admin/holders', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({
+      users: [{ id: 'u-dana', name: 'דנה פרץ', active: true, grants: [{ binding_id: 'b3', permissions: ['tickets.manage'], via: 'grant', role_id: 'tickets_manage', role_name: 'ניהול',
+        group_name: null, scope_type: 'site', scope_id: 'site-a', scope_name: 'אתר א', effect: 'allow', expires_at: null }] }],
+      grant_roles: ['tickets_view', 'tickets_create', 'tickets_manage', 'tickets_all_departments', 'tickets_external', 'tickets_configure'],
+      roles: [{ id: 'operator', name: 'מפעיל', builtin: true, permissions: ['tickets.view', 'tickets.create'] }],
+    }) }));
+    await page.goto('about:blank');
+    await page.goto(url('/system/tickets?tab=permissions', 'classic', 'light'));
+    await page.waitForSelector(`${S} [data-grant-user]`);
+    await page.locator(`${S} [data-grant-user]`).selectOption('u-dana');
+    const chip = page.locator(`${S} [data-grant="manage"]`);
+    await expect(chip).toHaveAttribute('aria-pressed', 'false');
+    await chip.click();
+    await expect.poll(() => last(mock, 'POST', /access\/bindings$/)?.body).toMatchObject({ subject_id: 'u-dana', role_id: 'tickets_manage', scope_type: 'installation' });
+    expect(mock.calls.filter((c) => c.method === 'DELETE' && /access\/bindings\//.test(c.path)), 'the site-A grant is not revoked').toEqual([]);
+  });
+
+  test('SA3-07: a sensitive permission is granted on the second press only', async ({ page }) => {
+    const mock = await go(page, '/system/tickets?tab=permissions');
+    await page.waitForSelector(`${S} [data-grant-user]`);
+    await page.locator(`${S} [data-grant-user]`).selectOption('u-yossi');
+    const chip = page.locator(`${S} [data-grant="configure"]`);
+    await chip.click();
+    await expect(chip).toHaveAttribute('data-grant-armed', 'true');
+    await page.waitForTimeout(300);
+    expect(mock.calls.filter((c) => c.method === 'POST' && /access\/bindings$/.test(c.path)), 'one press grants nothing').toEqual([]);
+    await chip.click();
+    await expect.poll(() => last(mock, 'POST', /access\/bindings$/)?.body).toMatchObject({ subject_id: 'u-yossi', role_id: 'tickets_configure' });
   });
 });

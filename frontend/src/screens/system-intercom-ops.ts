@@ -11,6 +11,7 @@ import '../components/wk-ops-charts';
 import '../components/sw-table';
 import type { TableColumn } from '../components/sw-table';
 import { settingsStyles, settingsTabNavStyles, settingsFieldLabelStyles } from '../styles/settings';
+import { Latest } from '../api/latest';
 import { ApiError } from '../api/client';
 import type { DisplayZone } from '../api/intercom';
 import {
@@ -476,14 +477,22 @@ export class SystemIntercomOps extends LitElement {
 
   // ---------------------------------------------------------------- loads
 
+  // FIX-SA3-2571 (third deep review SA3-10): "the newest read wins" per list (api/latest.ts) - a slow answer for station A that arrives after
+  // the filter moved to station B is dropped instead of being shown under B
+  private opsReads = new Latest();
+  private timelineReads = new Latest();
+  private capacityReads = new Latest();
+  private reportReads = new Latest();
+
   private async loadOps(): Promise<void> {
+    const current = this.opsReads.begin();
     this.ops = { s: 'loading' };
     const f = this.opsFilter;
     try {
       const r = await getOperations({ kind: f.kind, state: f.state, station_id: f.station_id || undefined, query: f.query || undefined, offset: f.offset, limit: 25 });
-      this.ops = { s: 'ready', v: r.data };
+      if (current()) this.ops = { s: 'ready', v: r.data };
     } catch (err) {
-      this.ops = failure(err);
+      if (current()) this.ops = failure(err);
     }
   }
 
@@ -497,39 +506,44 @@ export class SystemIntercomOps extends LitElement {
   }
 
   private async loadTimeline(): Promise<void> {
+    const current = this.timelineReads.begin();
     this.timeline = { s: 'loading' };
     const f = this.tlFilter;
     const start = f.period ? isoZ(Date.now() - f.period * DAY_MS) : undefined;
     try {
       const r = await getInvestigations({ source: f.source, station_id: f.station_id || undefined, query: f.query || undefined, start, offset: f.offset, limit: 25 });
-      this.timeline = { s: 'ready', v: r.data };
+      if (current()) this.timeline = { s: 'ready', v: r.data };
     } catch (err) {
-      this.timeline = failure(err);
+      if (current()) this.timeline = failure(err);
     }
   }
 
   private async loadCapacity(): Promise<void> {
+    const current = this.capacityReads.begin();
     this.capacity = { s: 'loading' };
     try {
       const r = await getCapacity(this.trendDays);
+      if (!current()) return;
       this.capacity = { s: 'ready', v: r };
       if (!this.trendStation || !r.data.records.some((x) => x.station_id === this.trendStation)) {
         const busiest = [...r.data.records].sort((a, b) => (b.users.used_percent ?? -1) - (a.users.used_percent ?? -1))[0];
         this.trendStation = busiest?.station_id ?? '';
       }
     } catch (err) {
-      this.capacity = failure(err);
+      if (current()) this.capacity = failure(err);
     }
   }
 
   private async loadReport(): Promise<void> {
+    const current = this.reportReads.begin();
     this.report = { s: 'loading' };
     const f = this.evFilter;
     const start = isoZ(Date.now() - f.period * DAY_MS);
     try {
-      this.report = { s: 'ready', v: await getEventsReport({ station_id: f.station_id || undefined, start }) };
+      const v = await getEventsReport({ station_id: f.station_id || undefined, start });
+      if (current()) this.report = { s: 'ready', v };
     } catch (err) {
-      this.report = failure(err);
+      if (current()) this.report = failure(err);
     }
   }
 

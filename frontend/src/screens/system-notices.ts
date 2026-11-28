@@ -230,7 +230,12 @@ export class SystemNotices extends LitElement {
         if (current()) this.notices = [];
       }
     } catch (e) {
-      if (current()) this.error = describeError(e);
+      // FIX-SA3-2571 (third deep review SA3-12 item 3): `error` is shown only before the overview exists - with the overview on screen the
+      // failed board read is said in the toast (before, the screen stayed on the overview without a word)
+      if (current()) {
+        if (this.s) this.say(describeError(e));
+        else this.error = describeError(e);
+      }
     }
   }
 
@@ -538,9 +543,12 @@ export class SystemNotices extends LitElement {
       <sw-button slot="footer" variant="primary" data-create @click=${() => this.create()}>${nt('newBoard')}</sw-button></sw-dialog>`;
   }
 
+  /** SA3-12 item 7: one create / delete in flight (a double press sent two). */
+  private sending = false;
+
   private async create(): Promise<void> {
     const c = this.creating;
-    if (!c) return;
+    if (!c || this.sending) return;
     if (!c.name.trim()) {
       this.creating = { ...c, err: nt('bName') };
       return;
@@ -549,6 +557,7 @@ export class SystemNotices extends LitElement {
       this.creating = { ...c, err: nt('bSlugHint') };
       return;
     }
+    this.sending = true;
     try {
       const r = await createBoard({ name: c.name.trim(), slug: c.slug });
       this.creating = null;
@@ -556,6 +565,8 @@ export class SystemNotices extends LitElement {
       await this.loadBoards();
     } catch (e) {
       this.creating = { ...c, err: describeError(e) };
+    } finally {
+      this.sending = false;
     }
   }
 
@@ -614,8 +625,8 @@ export class SystemNotices extends LitElement {
           <div class="r">${this.placeField(d.place)}
             <div class="fld"><label for="bg-lang">${nt('lang')}</label><sw-field><select id="bg-lang" data-v=${d.lang} @change=${(e: Event) => this.setD({ lang: (e.target as HTMLSelectElement).value as 'he' | 'en' })}><option value="he">${'עברית' /* i18n-keep: the Hebrew language's own name */}</option><option value="en">English</option></select></sw-field></div></div>
           <dl class="kv"><dt>${nt('kvTemplate')}</dt><dd>${this.summary(b)}</dd><dt>${nt('bItems')}</dt><dd class="num">${this.detail!.notices.length}</dd>
-            <dt>${nt('kvSeen')}</dt><dd>${agoText(b.last_seen_at, Date.now())}</dd><dt>${nt('kvCreated')}</dt><dd class="num">${(b.created_at || '').slice(0, 10)}</dd>
-            <dt>${nt('kvRotated')}</dt><dd class="num">${(b.token_rotated_at || '').slice(0, 10)}</dd></dl>
+            <dt>${nt('kvSeen')}</dt><dd>${agoText(b.last_seen_at, Date.now())}</dd><dt>${nt('kvCreated')}</dt><dd class="num">${localDay(b.created_at)}</dd>
+            <dt>${nt('kvRotated')}</dt><dd class="num">${localDay(b.token_rotated_at)}</dd></dl>
           <sw-button size="sm" variant="danger" icon="trash" @click=${() => (this.confirmDelete = true)}>${nt('deleteBoard')}</sw-button>
         </div></div>
       <div class="panel"><div class="hd"><h2>${nt('bAddress')}</h2></div>
@@ -928,7 +939,8 @@ export class SystemNotices extends LitElement {
   }
 
   private async removeBoard(): Promise<void> {
-    if (!this.detail) return;
+    if (!this.detail || this.sending) return;
+    this.sending = true;
     try {
       await deleteBoard(this.detail.board.id);
       this.confirmDelete = false;
@@ -936,8 +948,17 @@ export class SystemNotices extends LitElement {
       await this.loadBoards();
     } catch (e) {
       this.say(describeError(e));
+    } finally {
+      this.sending = false;
     }
   }
+}
+
+/** SA3-12 item 6: the calendar day of an ISO time where the screen is (the stored UTC day is the day before late at night). */
+function localDay(iso: string | null | undefined): string {
+  const d = iso ? new Date(iso) : null;
+  if (!d || Number.isNaN(d.getTime())) return '';
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 declare global {
