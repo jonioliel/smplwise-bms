@@ -4,8 +4,11 @@
 Consumption is computed, never stored (section 6.2), per budget = (scope, period, currency):
   approved   = the approved / paid payment demands (`ticket_cost_claims.approved_total_minor`) approved inside the period;
   committed  = approved quotes on requests whose demand is not approved yet (the quote's assignment has no approved / paid claim; RFQ
-               quotes are counted through their award instead), plus approved RFQ awards (the award's approval instant inside the period)
-               less their paid instalment demands, while the award's work order has no approved / paid claim.
+               quotes are counted through their award instead), plus approved RFQ awards (the award's approval instant inside the period):
+               FIX-TK3-2571 (deep review TK3-03) - the award's approved total less the instalments of its approved schedule whose vendor
+               payment demand is approved / paid (those moved into `approved`), never below 0; nothing once a whole-quote demand of the
+               work order is approved / paid. A manager's "paid" mark on an instalment demand moves nothing (it is not a claim, so it
+               never enters `approved`): the instalment stays committed and the used amount never goes DOWN when money is paid.
 One currency per row; a different currency is never summed (the caller asks per currency)."""
 from __future__ import annotations
 
@@ -118,11 +121,16 @@ def sum_committed(conn: sqlite3.Connection, kind: str, scope_id: str, currency: 
               f"AND {_QUOTE_SCOPE[kind]}")
     total = int(conn.execute(quotes, [currency, start, end, *_scope_args(kind, scope_id)]).fetchone()[0] or 0)
     if kind in _RFQ_SCOPE:
-        awards = ("SELECT COALESCE(SUM(MAX(0, a.approved_total_minor - COALESCE((SELECT SUM(d.amount_minor) FROM ticket_rfq_instalment_demands d "
-                  "WHERE d.award_id = a.id AND d.status = 'paid'), 0))), 0) "
-                  "FROM ticket_rfq_awards a JOIN ticket_rfqs r ON r.id = a.rfq_id "
+        own = "c.ticket_id = q2.ticket_id AND (q2.assignment_id IS NULL OR c.assignment_id = q2.assignment_id)"  # the order's own demands
+        items = "json_each(CASE WHEN json_valid(q2.payment_schedule_json) THEN q2.payment_schedule_json ELSE '{}' END, '$.items') j"
+        released = (f"SELECT COALESCE(SUM(CAST(json_extract(j.value, '$.amount_minor') AS INTEGER)), 0) FROM {items} "
+                    f"WHERE EXISTS (SELECT 1 FROM ticket_cost_claims c WHERE {own} AND {settled} "
+                    "AND c.instalment_index = CAST(json_extract(j.value, '$.index') AS INTEGER))")
+        awards = ("SELECT COALESCE(SUM(CASE "
+                  f"WHEN EXISTS (SELECT 1 FROM ticket_cost_claims c WHERE {own} AND {settled} AND c.instalment_index IS NULL) THEN 0 "
+                  f"ELSE MAX(0, a.approved_total_minor - COALESCE(({released}), 0)) END), 0) "
+                  "FROM ticket_rfq_awards a JOIN ticket_rfqs r ON r.id = a.rfq_id LEFT JOIN ticket_quotes q2 ON q2.id = a.quote_id "
                   "WHERE a.state = 'approved' AND a.currency = ? AND COALESCE(a.second_at, a.first_at) >= ? AND COALESCE(a.second_at, a.first_at) < ? "
-                  f"AND NOT EXISTS (SELECT 1 FROM ticket_quotes q2 JOIN ticket_cost_claims c ON c.ticket_id = q2.ticket_id WHERE q2.id = a.quote_id AND {settled}) "
                   f"AND {_RFQ_SCOPE[kind]}")
         total += int(conn.execute(awards, [currency, start, end, *_scope_args(kind, scope_id)]).fetchone()[0] or 0)
     return total

@@ -51,7 +51,7 @@ test('readPages: a stale read returns nothing', async () => {
 
 test('the screens use the guards (the wiring of TK2-02 / 03 / 04)', () => {
   const rfqs = read('screens/tickets-rfqs.ts');
-  expect(rfqs).toContain('readPages(fetchPage, quiet ? this.pagesLoaded : 1');
+  expect(rfqs).toContain('readPages(fetchPage, quiet ? this.pages.refreshPages() : 1'); // FIX-TK3-2571: the wanted pages too
   expect(rfqs).toContain('data-rfq-loaded-only');
   const det = read('tickets/ticket-detail.ts');
   expect(det).toContain('stillOn(asked, this.ticketId)');

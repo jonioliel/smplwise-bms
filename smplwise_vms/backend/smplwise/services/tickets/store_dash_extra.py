@@ -46,6 +46,24 @@ def quotes_done_at(conn: sqlite3.Connection, quote_ids: Iterable[str]) -> dict[s
     return out
 
 
+def settled_claims_of_quotes(conn: sqlite3.Connection, quote_ids: Iterable[str]) -> dict[str, dict[int | None, str]]:
+    """FIX-TK3-2571 (TK3-02, owner decision a): the vendor's settled payment demands of the work order each quote became - {quote id:
+    {instalment index (None = a whole-quote demand): `paid` | `approved`}}; `paid` wins when two claims name one instalment. A claim counts
+    when it is the order's own assignment's (or, for a quote without one, the order ticket's). Read-only, ids and statuses only."""
+    out: dict[str, dict[int | None, str]] = {}
+    for chunk in _chunks(quote_ids):
+        rows = conn.execute(
+            "SELECT q.id AS quote_id, c.instalment_index, c.status FROM ticket_quotes q JOIN ticket_cost_claims c ON c.ticket_id = q.ticket_id "
+            f"WHERE q.id IN ({', '.join('?' * len(chunk))}) AND q.ticket_id IS NOT NULL AND c.status IN ('approved', 'paid') "
+            "AND (q.assignment_id IS NULL OR c.assignment_id = q.assignment_id)", chunk).fetchall()
+        for r in rows:
+            idx = int(r["instalment_index"]) if r["instalment_index"] is not None else None
+            per = out.setdefault(r["quote_id"], {})
+            if per.get(idx) != "paid":
+                per[idx] = r["status"]
+    return out
+
+
 def approved_unpaid_claims(conn: sqlite3.Connection, limit: int = 2000) -> list[dict[str, Any]]:
     """Payment demands a manager approved and nobody marked paid yet (status `approved`), oldest approval first."""
     return [dict(r) for r in conn.execute(

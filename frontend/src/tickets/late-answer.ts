@@ -47,3 +47,47 @@ export async function readPages<T>(
   }
   return { items, next: cursor, pages: got };
 }
+
+/**
+ * FIX-TK3-2571 (deep review 2.57.1, TK2-02 residual): how many list pages the viewer has (`loaded`) and wants (`wanted`). "Load more"
+ * raises `wanted` BEFORE its read starts, so a quiet refresh that starts while that read is still on its way (and makes it stale) reads
+ * the new page too instead of dropping it without a word. A finished read sets both; a failed "load more" gives its page up.
+ */
+export class PageCount {
+  loaded = 0;
+  wanted = 0;
+  /** "Load more" pressed: one page more than is on screen. */
+  more(): void {
+    this.wanted = Math.max(this.wanted, this.loaded) + 1;
+  }
+  /** The number of pages a quiet refresh re-reads (at least 1). */
+  refreshPages(): number {
+    return Math.max(1, this.loaded, this.wanted);
+  }
+  /** A read finished with `pages` pages on screen. */
+  settled(pages: number): void {
+    this.loaded = pages;
+    this.wanted = pages;
+  }
+  /** "Load more" failed (not made stale by a refresh): nothing more is wanted than is on screen. */
+  moreFailed(): void {
+    this.wanted = this.loaded;
+  }
+}
+
+/**
+ * FIX-TK3-2571 (deep review TK3-05): a write followed by a re-read. `sent` says whether the WRITE was stored - a failed re-read after a
+ * stored write is not a failed write (the screen catches up on its next read; it must never ask the person to write it again).
+ */
+export async function postThenReread<T>(post: () => Promise<unknown>, reread: () => Promise<T>): Promise<{ sent: boolean; next: T | null }> {
+  try {
+    await post();
+  } catch {
+    return { sent: false, next: null };
+  }
+  try {
+    return { sent: true, next: await reread() };
+  } catch {
+    return { sent: true, next: null };
+  }
+}
