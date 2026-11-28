@@ -23,7 +23,7 @@ from ..auth import conn_after, current_principal, current_principal_ro, get_conn
 from ..config import Settings
 from ..db import Database, bump_permission_revision, get_setting, is_storage_full, now_iso, retry_locked, set_setting
 from ..errors import ApiError
-from ..rbac import INSTALLATION, Principal, authorize, note_grant, permissions_anywhere, require
+from ..rbac import INSTALLATION, Principal, audited_refusal, authorize, note_grant, permissions_anywhere, require
 from ..services import bridge_install, bridge_rotation_peer as peer_mod, building_scope, device_activity, door_authority, door_path_guard, ha_actions, ha_bridge, ha_client, ha_scope, ha_sync, intercom_doors, media_store
 from ..services import bridge_discovery, building_filter, push_queue, service_identity, step_up
 from ..services import ha_store as store
@@ -580,7 +580,8 @@ def get_action(action_id: str, request: Request, principal: Principal = Depends(
     """Poll a pending action: confirmed when the entity reached the expected state after the request, unknown after 20 s."""
     a = _action_row(conn, action_id)
     if a["principal_user_id"] != principal.user_id and not authorize(conn, principal, "system.configure", INSTALLATION).allowed:
-        raise ApiError(403, "forbidden", "הפעולה שייכת למשתמש אחר.")
+        raise audited_refusal(conn, principal, ApiError(403, "forbidden", "הפעולה שייכת למשתמש אחר."), action="ha.action",  # SA2-04 (RELEASE-2570-TRAIN)
+                              resource_type="ha_action", resource_id=action_id, reason="not_owner", request_id=_rid(request))
     if ha_actions.refresh(conn, a):  # the confirmation rules live in services/ha_actions.py (shared with bulk actions)
         a = _action_row(conn, action_id)
         if a["status"] == "confirmed":

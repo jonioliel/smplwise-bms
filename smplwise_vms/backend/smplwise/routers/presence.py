@@ -23,7 +23,7 @@ from ..audit import audit
 from ..auth import resolve_principal, resolve_remote_first, settings_of, touch_user
 from ..db import get_setting, is_busy
 from ..errors import ApiError, forbidden, not_found
-from ..rbac import INSTALLATION, Principal, authorize, note_grant, permissions_anywhere, require
+from ..rbac import INSTALLATION, Principal, audited_refusal, authorize, note_grant, permissions_anywhere, require
 from ..remote_channel import is_remote
 from ..services import mobile_push
 from ..services import presence as svc
@@ -106,7 +106,12 @@ def device_caller(request: Request) -> Caller:
             raise ApiError(429, "rate_limited", RATE_LIMITED_HE, retryable=True, details={"retry_after_s": 60})
         raise ApiError(401, "device_token_invalid", "רישום המכשיר אינו תקף. יש לרשום את המכשיר מחדש.")
     if refusal is not None:
-        raise ApiError(403, "remote_not_allowed", "אין לך הרשאה להתחבר למערכת מרחוק.", details={"reason": refusal})
+        # SA2-04 (RELEASE-2570-TRAIN): audited; the lookup above was a read connection, the row is written in its own short transaction
+        # (an ApiError commits it). Same answer as before.
+        with _db(request).connection(label="presence.device.remote_refused") as wconn:
+            raise audited_refusal(wconn, principal, ApiError(403, "remote_not_allowed", "אין לך הרשאה להתחבר למערכת מרחוק.", details={"reason": refusal}),
+                                  action="remote.access", resource_type="user", resource_id=str(row["user_id"]), reason=str(refusal),
+                                  request_id=_rid(request), details={"channel": "device_token"})
     return Caller(principal, dict(row))
 
 

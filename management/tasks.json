@@ -34287,5 +34287,43 @@
     "owner": null,
     "commit": "0e9ff768c",
     "actual_cost_usd": null
+  },
+  {
+    "id": "FIX-SECURITY2-2570",
+    "title": "Second deep review security / admin fixes SA2-03, SA2-04, SA2-05 b / c: branding cards closed until read, audited hand-written refusals with a ratchet, passkey ceremony tests and arx fixture group run",
+    "epic": "SECURITY",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Second deep review security / admin fixes SA2-03, SA2-04, SA2-05 b / c: branding cards closed until read, audited hand-written refusals with a ratchet, passkey ceremony tests and arx fixture group run; merged into the 2.57.0 train, change note docs/changes/FIX-SECURITY2-2570.md."
+    ],
+    "requirement_ids": [
+      "R-FIX-SECURITY2-2570-1"
+    ],
+    "test_ids": [
+      "AT-FIX-SECURITY2-2570-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/FIX-SECURITY2-2570, change note docs/changes/FIX-SECURITY2-2570.md, tests"
+    ],
+    "evidence": [
+      "2026-11-28 (RELEASE-2570-TRAIN): Registered at the merge. pilot/FIX-SECURITY2-2570 head ddcefa6c0 merged b363903d1 into release/2570-train (cut from v2.56.0 6ea807b2e; docs/changes/RELEASE-2570-TRAIN.md on the train). Change note docs/changes/FIX-SECURITY2-2570.md. Target 2.57.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks are in docs/changes/RELEASE-2570-TRAIN.md)."
+    ],
+    "owner": null,
+    "commit": "ddcefa6c0",
+    "actual_cost_usd": null
   }
 ]

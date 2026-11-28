@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn
 from ..errors import ApiError
-from ..rbac import Principal
+from ..rbac import Principal, audited_refusal
 from ..services.tickets import access, contacts
 from ..services.tickets.access import Viewer, text
 from ._common import rid as _rid
@@ -82,7 +82,8 @@ def get_readiness(principal: Principal = Depends(current_principal_ro), conn: sq
 
     viewer = Viewer(conn, principal)
     if not (contacts.may_edit_directory(viewer) or access.MANAGE in viewer.anywhere):
-        raise ApiError(403, "forbidden", text(conn, "אין הרשאה לפעולה הזו."), details={"permission": access.CONFIGURE})
+        raise audited_refusal(conn, principal, ApiError(403, "forbidden", text(conn, "אין הרשאה לפעולה הזו."), details={"permission": access.CONFIGURE}),  # SA2-04 (RELEASE-2570-TRAIN)
+                              action="ticket.readiness")
     return readiness.readiness(conn, department_id)
 
 

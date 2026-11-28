@@ -56,7 +56,7 @@ from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn, settings_of
 from ..db import commit_now, unlocked
 from ..errors import ApiError
-from ..rbac import Principal
+from ..rbac import Principal, audited_refusal
 from ..services.tickets import access, attachments, model, rfq, rfq_attach, rfq_award_notice, rfq_files, rfq_orders, rfq_postpone, rfq_questions, rfq_terms, rfq_vendor_files, store, store_rfq
 from ..services.tickets.image_intake import IntakeError, StorePathError
 from ..services.tickets.access import Viewer, text
@@ -75,7 +75,8 @@ def _detail(conn: sqlite3.Connection, viewer: Viewer, rfq_id: str) -> dict[str, 
 
 def _need_view(conn: sqlite3.Connection, viewer: Viewer) -> None:
     if access.VIEW not in viewer.anywhere:
-        raise ApiError(403, "forbidden", text(conn, "אין הרשאה לפעולה הזו."), details={"permission": access.VIEW})
+        raise audited_refusal(conn, viewer.principal, ApiError(403, "forbidden", text(conn, "אין הרשאה לפעולה הזו."), details={"permission": access.VIEW}),  # SA2-04 (RELEASE-2570-TRAIN)
+                              action=access.VIEW)
 
 
 # ---------------------------------------------------------------- list, meta, create

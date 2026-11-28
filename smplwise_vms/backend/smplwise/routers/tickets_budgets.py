@@ -28,7 +28,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictInt
 from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn
 from ..errors import ApiError
-from ..rbac import INSTALLATION, Principal, require
+from ..rbac import INSTALLATION, Principal, audited_refusal, require
 from ..services.tickets import access, budgets, costs, store_budgets, store_costs
 from ..services.tickets.access import Viewer, text
 from ._common import rid as _rid
@@ -175,7 +175,8 @@ def budget_check(request: Request, ticket_id: str = Path(..., pattern=ID), claim
     budgets.require_enabled(conn)
     seen = access.require_visible(viewer, ticket_id)
     if not seen.full or not viewer.holds(costs.COSTS_VIEW, seen.row) or not viewer.holds(costs.COSTS, seen.row):
-        raise ApiError(403, "forbidden", text(conn, "אין הרשאה לפעולה הזו."), details={"permission": costs.COSTS})
+        raise audited_refusal(conn, principal, ApiError(403, "forbidden", text(conn, "אין הרשאה לפעולה הזו."), details={"permission": costs.COSTS}),  # SA2-04 (RELEASE-2570-TRAIN)
+                              action=costs.COSTS, resource_type="ticket", resource_id=ticket_id, request_id=_rid(request))
     claim = store_costs.claim(conn, claim_id)
     if claim is None or claim.get("ticket_id") != seen.row["id"]:
         raise ApiError(404, "claim_not_found", text(conn, "דרישת התשלום לא נמצאה."))

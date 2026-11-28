@@ -30,6 +30,7 @@ pushed head of each branch was fetched and taken (all equal to the heads the lea
 | 16 | `pilot/FIX-CALENDAR-2570` | `90db3dec0` (includes the test fix `0241dcb3f`) | `f2475b293` | none (`error_text_en.json` auto-merged, valid); `gen_wire_types --check` 0 on the PC after the merge | CU2-01..03, CU2-12, CU2-13, CU2-30, SA2-06; based on FIX-COMMS-2570 |
 | 17 | `pilot/FIX-GATE-2570` | `23720c40a` | `2bfaac195` | none (the row had merged the train at `4ed4f8d7f` for `nightly_tests.sh`: FIX-CORE-DATA's coverage lane and FIX-GATE's arm64 line both present; `bash -n` OK). `scripts/release_check.py` not touched by it (FIX-CORE2's base-image rule unaffected) | CD2-01, CD2-03, CD2-09, CD2-10, SA2-05 a; gate engine files (section 5) |
 | 18 | `pilot/FIX-AUTOMATION2-2570` | `0e9ff768c` | `f3b51a1a9` | none (auto-merged: `automation_scope.py` (the train's `ascope.scene_members_unknown` sentence kept and reused by the closure rule), `routers/ha.py`, `automations-logic.ts` / `devices-automations.ts` (FIX-FE-2570's `decodeSegment` kept), `automation-drawer.ts` (FIX-FE2-2570's run note kept), `automations-mock.ts`, en `msg/automation.ts`) | nested sensitive checks + step-up for runs, "turn on now"; based on FIX-AUTOMATION-2570 |
+| 19 | `pilot/FIX-SECURITY2-2570` | `ddcefa6c0` | `b363903d1` | none | SA2-03, SA2-04 (`rbac.audited_refusal`, ratchet 56 -> 35), SA2-05 b / c; the refusals it left in other rows' files: train fix (section 2) |
 | - | train fixes | - | `d8cf27b59`, next commit | - | section 2 |
 | - | version bump / draft changelog / API inventory | - | `83927b8d2` | - | 2.57.0 in `config.yaml`, `Dockerfile` label, `smplwise/__init__.py`; CHANGELOG 2.57.0 section on top, DRAFT in an HTML comment (heading clean, as on the earlier trains), English with a Hebrew summary placeholder (the lead writes the bilingual text); `contracts/API_INVENTORY.md` version line |
 | - | registry | - | `d832d0166` | - | section 4 |
@@ -54,6 +55,18 @@ pushed head of each branch was fetched and taken (all equal to the heads the lea
   failed): FIX-WISKEY2-2570's `test_fix_wiskey2_2570.py` walks the package (WA2-05 guard: `(BACKEND / "smplwise").rglob("*.py")`, no
   product module may build the service-write journal client). Listed under `backend` (it then runs in every gate selection), as the
   2.52 train listed its package walks. `test_gate_always_run.py` on the PC afterwards: 19 passed.
+- SA2-04 in the other rows' files (lead, 28.11, owner rule a): the hand-written refusals FIX-SECURITY2-2570 left now raise through
+  `rbac.audited_refusal` - same status, code, text and details, plus the `denied` audit row: `routers/playback.py _owned` (another
+  user's playback session: `video.playback`, `playback_session`, `not_owner`), `routers/views.py` (`_check_cameras`: `video.live` on the
+  camera; edit and delete of another user's view: `views.edit`, `not_owner`), `routers/ha.py get_action` (another user's action poll:
+  `ha.action`, `ha_action`, `not_owner`), `routers/presence.py device_caller` (the device token's remote refusal `remote_not_allowed`:
+  `remote.access` on the user, reason = the remote policy's reason; written in its own short write transaction - the token lookup is a
+  read connection - which the ApiError commits), `routers/tickets_budgets.py budget_check` (`tickets.costs` on the ticket),
+  `routers/tickets_contacts.py get_readiness` (`ticket.readiness`), `routers/tickets_rfq.py _need_view` (`tickets.view`). Lines
+  re-located on the merged train (playback 88, views 85 / 127 / 167, ha 583, presence 109, tickets 178 / 85 / 78). Ratchet baseline
+  35 -> **26** (those files' entries removed, `ha.py` 2 -> 1: `identity_unmapped` stays). New test
+  `test_another_users_playback_session_is_an_audited_403` (the 403 of before + one `denied` row). `test_audited_refusals_sa2_04.py`
+  walks every router module, so it is listed in `gate_always_run.json` too. PC: the file 11 passed (10 + the new one).
 - Design ratchet (PC at `553194542`): px-literal 25513 -> 25516 - FIX-FE2-2570's `.scene-note` (`margin-block-start: 6px`,
   `screens/area-quick-sheet-css.ts`) and FIX-CORE-DATA-2570's counters list (`margin:6px ...;padding-inline-start:18px`,
   `screens/system-diagnostics.ts`). Written on the spacing scale with the same values (`calc(var(--sw-s-1) * 1.5)` = 6px,
@@ -187,6 +200,6 @@ regenerated views committed.
 
 ## 6. Open points
 
-1. Rows still to come (the lead's list, 28.11): FIX-UTIL-A-2570 (based on FIX-COMMS), FIX-SECURITY2-2570; each adds CHANGELOG lines and a registry entry.
+1. Rows still to come (the lead's list, 28.11): FIX-UTIL-A-2570 (based on FIX-COMMS); each adds CHANGELOG lines and a registry entry.
 2. UI rebuild (`npm run build:addon` on the runner) only after the lead's "all rows in", then the gate (the lead's).
 3. RELEASE-2560-TRAIN is still IN_PROGRESS in the registry although 2.56.0 is released; left to the lead.

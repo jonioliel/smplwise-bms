@@ -16,7 +16,7 @@ from ..auth import current_principal, current_principal_ro, get_conn, get_read_c
 from ..db import new_id, now_iso
 from ..errors import ApiError, field_error, forbidden, not_found
 from ..i18n import t as _t
-from ..rbac import INSTALLATION, Principal, authorize, require
+from ..rbac import INSTALLATION, Principal, audited_refusal, authorize, require
 from ..services import video_text  # noqa: F401 - `views.*` texts (FIX-VIDEO2-2570)
 from ..services import views_store as store
 from ..services.access import camera_allowed, visible_camera_ids
@@ -82,7 +82,8 @@ def _check_cameras(conn: sqlite3.Connection, principal: Principal, cameras: list
         if not store.camera_exists(conn, cid):
             raise ApiError(422, "validation", "מצלמה בתצוגה לא נמצאה.", details={"camera_id": cid})
         if not camera_allowed(conn, principal, cid, "video.live"):
-            raise forbidden("אין הרשאת צפייה חיה במצלמה שבתצוגה.", permission="video.live", target_type="camera", target_id=cid)
+            raise audited_refusal(conn, principal, forbidden("אין הרשאת צפייה חיה במצלמה שבתצוגה.", permission="video.live", target_type="camera", target_id=cid),  # SA2-04 (RELEASE-2570-TRAIN)
+                                  action="video.live", resource_type="camera", resource_id=cid)
         seen.append(cid)
     return seen
 
@@ -124,7 +125,8 @@ def _load(conn: sqlite3.Connection, view_id: str) -> sqlite3.Row:
 def update_view(view_id: str, body: ViewBody, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     row = _load(conn, view_id)
     if not _can_edit(conn, principal, row):
-        raise forbidden("רק בעל התצוגה או מנהל מערכת יכולים לערוך אותה.", permission="views.edit", target_type="view", target_id=view_id)
+        raise audited_refusal(conn, principal, forbidden("רק בעל התצוגה או מנהל מערכת יכולים לערוך אותה.", permission="views.edit", target_type="view", target_id=view_id),  # SA2-04 (RELEASE-2570-TRAIN)
+                              action="views.edit", resource_type="view", resource_id=view_id, reason="not_owner", request_id=_rid(request))
     # FIX-VIDEO2-2570 (VD2-10): a shared view is what every user sees - editing it (not only making it shared) needs the right to
     # manage shared views, so an owner who lost `rbac.assign` no longer changes it for everybody
     if (body.shared or bool(row["shared"])) and not _can_manage_shared(conn, principal):
@@ -164,7 +166,8 @@ def _keep_hidden(stored: list[str], hidden: list[str], chosen: list[str]) -> lis
 def delete_view(view_id: str, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     row = _load(conn, view_id)
     if not _can_edit(conn, principal, row):
-        raise forbidden("רק בעל התצוגה או מנהל מערכת יכולים למחוק אותה.", permission="views.edit", target_type="view", target_id=view_id)
+        raise audited_refusal(conn, principal, forbidden("רק בעל התצוגה או מנהל מערכת יכולים למחוק אותה.", permission="views.edit", target_type="view", target_id=view_id),  # SA2-04 (RELEASE-2570-TRAIN)
+                              action="views.edit", resource_type="view", resource_id=view_id, reason="not_owner", request_id=_rid(request))
     store.delete_view(conn, view_id, now_iso(), now_iso())
     audit(conn, actor=principal, action="views.delete", decision="allowed", resource_type="view", resource_id=view_id,
           request_id=_rid(request), details={"name": row["name"]})

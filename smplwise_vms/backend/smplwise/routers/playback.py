@@ -22,7 +22,7 @@ from ..db import unlocked, Database
 from ..errors import ApiError
 from ..capabilities import ensure_capability  # NN1: 409 capability_unavailable, after ensure_nvr
 from ..mode import ensure_nvr  # NVR-less mode: 409 nvr_not_configured
-from ..rbac import INSTALLATION, Principal, authorize
+from ..rbac import INSTALLATION, Principal, audited_refusal, authorize
 from ..services import go2rtc as g2
 from ..services import playback as pb
 from ..services import playback_store as store
@@ -85,7 +85,8 @@ def _owned(conn: sqlite3.Connection, principal: Principal, session_id: str) -> p
     if not session:
         raise ApiError(404, "not_found", "סשן הניגון לא נמצא (אולי פג).")
     if session.user_id != principal.user_id and not authorize(conn, principal, "system.configure", INSTALLATION).allowed:
-        raise ApiError(403, "forbidden", "סשן הניגון שייך למשתמש אחר.")
+        raise audited_refusal(conn, principal, ApiError(403, "forbidden", "סשן הניגון שייך למשתמש אחר."), action="video.playback",  # SA2-04 (RELEASE-2570-TRAIN)
+                              resource_type="playback_session", resource_id=session_id, reason="not_owner")
     return session
 
 
