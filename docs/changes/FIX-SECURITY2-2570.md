@@ -54,8 +54,25 @@ Source: `docs/review/DEEP-REVIEW-2570-SECURITY-ADMIN.md` (branch `review/DEEP2-2
   helper `frontend/tests/helpers/localhost-origin.ts` (the technique unit-mfa-passkeys-2490 already uses): on a non-localhost base the
   page opens at `http://localhost:<port>` and every request the spec does not mock is fetched from the real base URL. The skip is now an
   assertion: a ceremony that cannot get a localhost page FAILS instead of skipping.
-- (c) `fixture_specs.json`, group `arx`: see the results below for which specs became `"gate": true`.
+- (c) `fixture_specs.json`, group `arx` (fake HA + throwaway backend, no real server): `evidence-arx-second-factor`,
+  `evidence-local-user-create-2438` and the newly listed `evidence-arx-admin-default` are `"gate": true`. `evidence-arx-remote` is now
+  listed in the group but stays `"gate": false`, with `evidence-arx-sessions`: run together on the group's shared backend, the sessions
+  spec counted 4 sign-ins (expects 3: the other specs leave theirs), and the remote spec's sign-out step timed out once on the user menu
+  (it passed in the other run). Stale steps settled on the way: the second-factor spec's reset now sends the typed username
+  (`{"confirm"}`, MFA-RESET-HARDENING-2510); the remote spec's owner-screenshots test leaves the users screen before signing out (the open
+  drawer intercepted the avatar). `tests/test_fixture_job.py` and `docs/operations/RUNNER_FIXTURE_JOB.md` follow the flags.
 
 ## Tests (runner, slot B; REAL results)
 
-RESULTS_PLACEHOLDER
+| Run | Before (base 553194542) | After (branch) |
+|---|---|---|
+| `tests/test_audited_refusals_sa2_04.py` | 9 failed (helper missing; 6 routes + the playback group without the audit row; ratchet 56 > 35) | passed |
+| Backend affected: test_rbac, test_fixture_job, test_door_automation_295, test_calendar_feed_review_2351 (+ the new file) | - | 144 passed, exit 0 |
+| Backend affected, 5 more processes: test_wall, test_wall_alerts, test_plan_view_settings, test_lows_backend_2550_security, test_route_char_2460 / test_door_emergency, test_doorwin2_calendar, test_doorwin_api, test_home_v3_p2, test_home_followup_b_2431 / test_exports, test_playback_sync, test_device_activity, test_liveevent_100 / test_wiskey_station_people_2390, test_calendar_connect_2330, test_wiskey_live_validation_2390, test_mfa_stepup_gates_2490, test_async_routes_hold_no_write_conn / test_devices | - | all passed (the one failure of that run, test_calendar_feed_review_2351, read every `calendar.feed.remote` row; the refusal now audits as `calendar.feed.remote_switch` and the file passed in the rerun above) |
+| Page specs (Vite dev on 127.0.0.1, `SW_UNIT_PAGES=1`): unit-brand-load-2570, unit-mfa-ha-passkey-2520, unit-mfa-reset-channel-ui-2520 | 2 failed (both SA2-03 tests), 3 skipped (the three ceremonies), 13 passed | 18 passed, 0 skipped |
+| Node-only unit specs: token lint, i18n core / en ratchet / lang packs / ar-ru completeness, switch contrast, dark polish beds, diag tabs | - | 54 passed |
+| `tsc --noEmit`, `npm run typecheck`, eslint on the changed sources | - | exit 0 |
+| `scripts/fixture_job.py`, all five arx specs | run 1: 8 passed, 3 failed (second-factor reset 422, sessions, remote screenshots), 1 not run | run 2 (after the spec fixes): 7 passed, 2 failed (sessions 4 != 3, remote sign-out timeout), 3 not run |
+| `scripts/fixture_job.py`, the gate's arx set (3 specs) | - | FIXTURE_PASS, 5 passed |
+
+NOT_RUN: the full backend suite, the full page / pixel suites, the release gate (not this row's to run). No pixel baseline changed.
