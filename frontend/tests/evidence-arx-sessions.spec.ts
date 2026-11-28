@@ -62,25 +62,28 @@ test('the administrator revokes a sign-in; the user signs out everywhere', async
   const phone = await device(browser, `198.19.${run}.21`);
   const laptop = await device(browser, `198.19.${run}.22`);
   const admin = await device(browser, `198.19.${run}.23`);
-  await signIn(admin.page, 'joni', 'pw-joni');
-  // a clean start on a reused fixture: no earlier sign-ins of dana, no other sign-ins of the administrator
+  // CAL-MINE-SPECS-2580: this spec has its own two users (ofer = administrator, ron = the user with two devices); no other spec signs them
+  // in, so what the card lists for them is exactly what this spec made. The card lists every remote sign-in of the fixture, so the
+  // counts below are taken over the rows of these two users only.
+  await signIn(admin.page, 'ofer', 'pw-ofer');
+  // a clean start on a reused fixture: no earlier sign-ins of ron, no other sign-ins of the administrator
   await admin.page.evaluate(async () => {
-    await fetch('api/v1/auth/sessions?user_id=u-viewer', { method: 'DELETE' });
+    await fetch('api/v1/auth/sessions?user_id=u-sess-user', { method: 'DELETE' });
     const mine = (await (await fetch('api/v1/auth/sessions')).json()).sessions as { id: string; current: boolean }[];
     for (const s of mine.filter((x) => !x.current)) await fetch(`api/v1/auth/sessions/${s.id}`, { method: 'DELETE' });
   });
-  await signIn(phone.page, 'dana', 'pw-dana');
-  await signIn(laptop.page, 'dana', 'pw-dana');
+  await signIn(phone.page, 'ron', 'pw-ron');
+  await signIn(laptop.page, 'ron', 'pw-ron');
   const laptopId = await currentSessionId(laptop.page);
 
   // הגדרות › גישה מרחוק: every remote sign-in, the administrator's own marked
   await admin.page.goto(`${ARX}#/system/diagnostics?tab=remote`);
   const card = admin.page.locator('system-diagnostics [data-remote-sessions-card]');
   await expect(card).toBeVisible();
-  const rows = card.locator('sw-remote-sessions [data-remote-session]');
+  const rows = card.locator('sw-remote-sessions [data-remote-session]').filter({ hasText: /רון דגן|עופר שגיא/ });
   await expect(rows).toHaveCount(3);
-  await expect(card.locator('sw-remote-sessions [data-remote-session] [data-current]')).toHaveCount(1);
-  await expect(card.locator(`[data-remote-session="${laptopId}"]`)).toContainText('דנה כהן');
+  await expect(rows.locator('[data-current]')).toHaveCount(1);
+  await expect(card.locator(`[data-remote-session="${laptopId}"]`)).toContainText('רון דגן');
   await expect(card.locator(`[data-remote-session="${laptopId}"]`)).toContainText('דפדפן');
   await card.scrollIntoViewIfNeeded();
   await admin.page.screenshot({ path: test.info().outputPath('arx-p2-sessions-card.png'), fullPage: true });
@@ -98,7 +101,7 @@ test('the administrator revokes a sign-in; the user signs out everywhere', async
   expect(revoked.rows.some((r: { action: string; reason: string }) => r.action === 'auth.remote_session.revoked' && r.reason === 'revoked_by_admin')).toBe(true);
 
   // the laptop signs in again; from the phone, the profile menu's "הסשנים שלי" lists both
-  await signIn(laptop.page, 'dana', 'pw-dana');
+  await signIn(laptop.page, 'ron', 'pw-ron');
   const tails = [await refreshTail(phone.page), await refreshTail(laptop.page)];
   for (const tail of tails) expect(await refreshTokenState(phone.page, tail)).toMatchObject({ revoked: false });
   await phone.page.reload();
@@ -128,6 +131,6 @@ test('the administrator revokes a sign-in; the user signs out everywhere', async
 
   // the administrator is untouched
   await admin.page.reload();
-  await expect(admin.page.locator('system-diagnostics [data-remote-sessions-card] [data-remote-session]')).toHaveCount(1);
+  await expect(admin.page.locator('system-diagnostics [data-remote-sessions-card] [data-remote-session]').filter({ hasText: /רון דגן|עופר שגיא/ })).toHaveCount(1);
   for (const d of [phone, laptop, admin]) await d.context.close();
 });

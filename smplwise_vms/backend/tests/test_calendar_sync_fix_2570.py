@@ -453,3 +453,18 @@ def test_a_stale_settings_save_is_refused_and_changes_nothing(cc):  # noqa: F811
     assert cc.put(f"{API}/calendar/settings?merge=true", json={"reopen_days": 8, "base_revision": "1"}).status_code == 422
     same = ok(cc.put(f"{API}/calendar/settings?merge=true", json={"reopen_days": fresh["settings"]["reopen_days"], "base_revision": fresh["revision"]}))
     assert same["revision"] == fresh["revision"]  # nothing changed: the version stays
+
+
+# ---------------------------------------------------------------- CAL-MINE-SPECS-2580: the list says which connections the caller may link through
+
+def test_the_connections_list_says_which_ones_are_mine(cc, fake):  # noqa: F811
+    enable(cc)
+    admins = connect(cc)
+    bind(cc, cc.settings_obj, "cora", "calendar_connect", "installation", "*")
+    cora = as_user("cora")
+    mine = connect(cc, who=cora)
+    seen = {c["id"]: c["mine"] for c in ok(cc.get(f"{API}/calendar/connections", headers=cora))["connections"]}
+    assert seen == {admins: False, mine: True}  # another person's connection: no "link calendar" for her
+    seen = {c["id"]: c["mine"] for c in ok(cc.get(f"{API}/calendar/connections"))["connections"]}
+    assert seen == {admins: True, mine: True}  # a system administrator keeps it on every connection
+    assert ok(cc.post(f"{API}/calendar/connections/{mine}/pause", headers=cora))["connection"]["mine"] is True

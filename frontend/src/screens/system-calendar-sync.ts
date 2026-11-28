@@ -276,7 +276,7 @@ export class SystemCalendarSync extends LitElement {
         ${rest > 0 ? html`<li><span class="grow fine">${tr('ועוד {n} יומנים', { n: rest })}</span></li>` : nothing}</ul>` : html`<div class="fine">${tr('אין עדיין יומן משויך.')}</div>`}
       <div class="acts">
         ${pendingSetup ? html`<button type="button" class="btn pri sm" data-setup @click=${() => this.open({ kind: 'connect', card: p, conn: c })}>${tr('המשך הגדרה')}</button>`
-          : !reauth && c.state !== 'paused' ? html`<button type="button" class="btn sm" data-bind @click=${() => this.open({ kind: 'bind', conn: c })}>${tr('שיוך יומן')}</button>` : nothing}
+          : !reauth && c.state !== 'paused' && c.mine !== false ? html`<button type="button" class="btn sm" data-bind @click=${() => this.open({ kind: 'bind', conn: c })}>${tr('שיוך יומן')}</button>` : nothing}
         ${p === 'ical' && !this.phone ? html`<button type="button" class="btn sm wide-only" data-feeds @click=${() => this.open({ kind: 'feeds' })}>${tr('פידים יוצאים')}</button>` : nothing}
         ${reauth ? html`<button type="button" class="btn pri sm" data-reauth @click=${() => this.open({ kind: 'connect', card: p, conn: c })}>${tr('הרשאה מחדש אצל {provider}', { provider: PROVIDER_LABEL[p] })}</button>
           ${cont ? html`<button type="button" class="btn sm" data-continue @click=${() => void this.act(() => (this.api as CalendarsApi).resumeConnection(c.id), tr('החיבור ממשיך; אם הספק עדיין מסרב, הוא יחזור לבקש הרשאה'))}>${tr('המשך')}</button>` : nothing}`
