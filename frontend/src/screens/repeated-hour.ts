@@ -3,7 +3,7 @@
  * playback screen, the history map). Pure (no DOM, no texts): the screens render the choice with their own words.
  * Every offset comes from the IANA zone through Intl - no fixed offset anywhere.
  */
-import { foldInZone, instantInZone, repeatedInstants } from '../api/recordings';
+import { foldInZone, repeatedInstants } from '../api/recordings';
 
 export type Fold = 0 | 1;
 
@@ -42,11 +42,6 @@ export function repeatedHourChoice(date: string, minute: number, timeZone: strin
 /** The occurrence a screen keeps after its minute moved: the one asked when the new minute is still repeated, else the first. */
 export function keptFold(date: string, minute: number, timeZone: string, fold: Fold): Fold {
   return fold === 1 && repeatedInstants(date, minute, timeZone) ? 1 : 0;
-}
-
-/** The instant of the screen's date + minute + occurrence (an ordinary time: the one instant there is). */
-export function instantOf(date: string, minute: number, timeZone: string, fold: Fold): Date {
-  return instantInZone(date, minute, timeZone, fold);
 }
 
 /** The occurrence of an instant (the screen's `fold` after it moved to an instant: a playing clock, a deep link, a lane click). */
