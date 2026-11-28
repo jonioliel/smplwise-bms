@@ -2355,5 +2355,9 @@
 "תשתית המערכת לא ענתה בזמן; הרענון ממשיך ברקע - נסו שוב בעוד רגע.": "The platform did not respond in time; the refresh is continuing in the background - try again in a moment.",
 "תשתית המערכת עסוקה כרגע. נסו שוב מאוחר יותר.": "The platform is busy right now. Try again later.",
 "הערך עמום: פסיק יכול להפריד אלפים. יש להקליד בלי פסיק, ועם נקודה עשרונית אם צריך.": "The value is ambiguous: a comma may separate thousands. Type it without a comma, with a decimal point if needed.",
-"הדוח גדול מדי; יש לצמצם טווח או יחידות.": "The report is too large; narrow the range or the units."
+"הדוח גדול מדי; יש לצמצם טווח או יחידות.": "The report is too large; narrow the range or the units.",
+"מועד ההחלפה בתוך תקופה שכבר חויבה. אפשר להחליף רק אחרי סוף החיוב האחרון.": "The replacement time is inside a period that was already billed. Replace only after the end of the last bill.",
+"מועד ההחלפה לפני הקריאה האחרונה של המונה במערכת.": "The replacement time is before the meter's latest reading in the system.",
+"הקריאה הסופית גבוהה מהסביר להספק המרבי של המונה מאז הדיווח האחרון. בדקו את הקריאה.": "The final reading is higher than the meter's maximum power allows since its last report. Check the reading.",
+"הקריאה הסופית חריגה לעומת הצריכה בימים האחרונים. בדקו אותה ואשרו את ההחלפה במפורש.": "The final reading is far from the recent daily use. Check it and confirm the replacement explicitly."
 }
