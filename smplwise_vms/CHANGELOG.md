@@ -1,8 +1,8 @@
 # Changelog — SmplWise Arx add-on
 
-## 2.57.0 (pilot) - the deep-review fixes: WisKey, generator and calendars, home and maps, honest switches
+## 2.57.0 (pilot) - the fixes of two deep reviews: safer scenes and runs, honest outcomes, calendar sync, utilities, a phone key
 
-<!-- RELEASE-2570-TRAIN: DRAFT - the train coordinator's working list for rows 1-11 (FIX-WISKEY-2570, FIX-COMMS-2570, FIX-FE-2570, FIX-HOME-MAPS-2570, FIX-CORE-DATA-2570, FIX-FE2-2570, FIX-VIDEO-2570, FIX-TICKETS2-2570, FIX-AUTOMATION-2570, FIX-WISKEY2-2570, FIX-CORE2-2570, FIX-MAPS2-2570, FIX-VIDEO2-2570, FIX-PHONEKEY-2570, FIX-UTIL-B-2570, FIX-CALENDAR-2570, FIX-GATE-2570, FIX-AUTOMATION2-2570, FIX-SECURITY2-2570) and the train fixes, not the final release text; more fix rows join from the lead. English only; the lead writes the final bilingual text (Hebrew first) at release. The word DRAFT is kept out of the heading (as on the 2.52-2.56 trains) so scripts/release_check.py reads 2.57.0 as the CHANGELOG head while the version files are 2.57.0. -->
+<!-- RELEASE-2570-TRAIN: DRAFT - the train coordinator's working list for rows 1-20 (FIX-WISKEY-2570, FIX-COMMS-2570, FIX-FE-2570, FIX-HOME-MAPS-2570, FIX-CORE-DATA-2570, FIX-FE2-2570, FIX-VIDEO-2570, FIX-TICKETS2-2570, FIX-AUTOMATION-2570, FIX-WISKEY2-2570, FIX-CORE2-2570, FIX-MAPS2-2570, FIX-VIDEO2-2570, FIX-PHONEKEY-2570, FIX-UTIL-B-2570, FIX-CALENDAR-2570, FIX-GATE-2570, FIX-AUTOMATION2-2570, FIX-SECURITY2-2570, FIX-UTIL-A-2570) and the train fixes, not the final release text; all rows are in. English only; the lead writes the final bilingual text (Hebrew first) at release. The word DRAFT is kept out of the heading (as on the 2.52-2.56 trains) so scripts/release_check.py reads 2.57.0 as the CHANGELOG head while the version files are 2.57.0. -->
 
 תקציר בעברית: (המוביל כותב בשחרור)
 
@@ -59,6 +59,10 @@
 - WisKey: an emergency door release acts for the person who released it (with that person's permissions), not the one who started the emergency; a managed install never leaves Home Assistant stopped after an unexpected error; a write that could not be anchored is settled at once instead of holding the person until a restart.
 - E-mail: messages left waiting by a restart are marked as interrupted (never sent twice); the sending limit counts addresses; a mail server name that points at this machine is refused; the test button has one 30-second limit.
 - Monthly reports planned while delivery or a channel was off are skipped, not sent later; the weekly access digest covers the right hours in a clock-change week.
+- Emergency readiness: viewing and managing it needs the permission for the whole installation (a manager of one floor can no longer mark items not applicable or read the contacts); "no mains and the generator is not carrying" is red with a banner, and only fresh values count; a recorder clock never read and a disabled emergency camera are not green.
+- Temperature: an excursion alarms only for the minutes outside the band (back inside the band pauses it); the daily food-safety (HACCP) verdict says "partial data" when less than 90% of the day was covered; one failing unit no longer stops the others.
+- Water: a manual reading inside an already billed period is recorded but not allocated, and undo is refused after 24 hours or when the period is billed; a tariff correction cannot move into a billed period; "1,500" is refused as ambiguous instead of being read as 1.5.
+- Electricity tariffs: renaming a tariff no longer posts a new price version dated today, and an identical version is refused.
 - Presence settings: a policy that requires a sensor not on the approved list is refused (and Save is disabled for it); a refused save changes nothing at all and is audited.
 - Notice TV: after the screen was removed it keeps checking (1, 2, 4, 8, then every 10 minutes) and comes back by itself.
 - Monthly reports: a report is marked as taken before it is sent, so a restart never sends it twice; an error after the send began is "may have left", never a retry.
@@ -85,6 +89,7 @@
 - `GET /ha/entities?area_buildings=true` adds `building_id` to each listed area (additive); `PATCH /wall/profiles/{id}` takes an optional `version` (409 `stale_version` when it differs); `GET /skins/status` needs `system.configure` (403 otherwise).
 - Recordings search: `coverage: partial` with a note around the repeated hour or for unplaced files; playback sessions carry an optional `clock_change_note`; `?date=` that does not exist is 422 `validation` (`invalid_date`); smart rules partial write is `smart_partial_write` (`details.applied`, `details.failed`, `details.cause`, `details.outcome`); a second detect-by-pressing listen is 409 `listen_running`.
 - `PUT /presence/settings`: 422 (`fields: ["required_sensors.sensors"]`) for a required sensor that is not approved; the save is all-or-nothing.
+- Electricity tariff versions take an optional `name` and refuse an identical version with 409 `nothing_changed`; water reading undo can answer `undo_window_passed` / `reading_billed`, tariff corrections `tariff_period_sealed` / `revision_conflict` (optional `base`); the HACCP report is capped (422 `report_too_large`); a typed thousands comma is 422 `ambiguous_comma`.
 - Calendar settings (`PUT /calendar/settings`, `PUT /calendar/attendee-settings`): `?merge=true` (only the changed keys), `revision` in the answer, `base_revision` in the request (409 `revision_conflict` when it differs) - all additive; binding a calendar through another person's connection is 403.
 
 ## 2.56.0 (pilot) - a steadier Home Assistant feed, accessibility follow-ups, visit filters

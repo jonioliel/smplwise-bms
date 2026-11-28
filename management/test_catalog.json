@@ -24101,5 +24101,30 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-FIX-UTIL-A-2570-1",
+    "requirement_ids": [
+      "R-FIX-UTIL-A-2570-1"
+    ],
+    "task_ids": [
+      "FIX-UTIL-A-2570"
+    ],
+    "title": "Second deep review comms / utilities fixes CU2-04..CU2-08, CU2-14..CU2-18, CU2-22..CU2-28, CU2-33: emergency readiness installation-wide, mains red, temperature excursion timer, water billed guards, electricity tariff edit",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Second deep review comms / utilities fixes CU2-04..CU2-08, CU2-14..CU2-18, CU2-22..CU2-28, CU2-33: emergency readiness installation-wide, mains red, temperature excursion timer, water billed guards, electricity tariff edit; merged into the 2.57.0 train, change note docs/changes/FIX-UTIL-A-2570.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-11-28 (RELEASE-2570-TRAIN); NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]

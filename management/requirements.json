@@ -15623,5 +15623,21 @@
     "test_ids": [
       "AT-FIX-SECURITY2-2570-1"
     ]
+  },
+  {
+    "id": "R-FIX-UTIL-A-2570-1",
+    "title": "Second deep review comms / utilities fixes CU2-04..CU2-08, CU2-14..CU2-18, CU2-22..CU2-28, CU2-33: emergency readiness installation-wide, mains red, temperature excursion timer, water billed guards, electricity tariff edit",
+    "statement": "Second deep review comms / utilities fixes CU2-04..CU2-08, CU2-14..CU2-18, CU2-22..CU2-28, CU2-33: emergency readiness installation-wide, mains red, temperature excursion timer, water billed guards, electricity tariff edit; merged into the 2.57.0 train, change note docs/changes/FIX-UTIL-A-2570.md.",
+    "task_ids": [
+      "FIX-UTIL-A-2570"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-FIX-UTIL-A-2570-1"
+    ]
   }
 ]

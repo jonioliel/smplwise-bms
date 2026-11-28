@@ -33596,7 +33596,8 @@
       "Train merges, version bump, draft changelog, PC checks, the UI rebuild at the end; the release gate and the tag are the lead's"
     ],
     "evidence": [
-      "2026-11-28 (RELEASE-2570-TRAIN): release/2570-train at v2.56.0 6ea807b2e. Merged: FIX-WISKEY-2570, FIX-COMMS-2570, FIX-FE-2570, FIX-HOME-MAPS-2570 (no conflicts; m5.txt stray file dropped); version 2.57.0, DRAFT changelog. Checks in docs/changes/RELEASE-2570-TRAIN.md. More fix rows to come from the lead. UI NOT rebuilt; gate NOT_RUN; nothing released."
+      "2026-11-28 (RELEASE-2570-TRAIN): release/2570-train at v2.56.0 6ea807b2e. Merged: FIX-WISKEY-2570, FIX-COMMS-2570, FIX-FE-2570, FIX-HOME-MAPS-2570 (no conflicts; m5.txt stray file dropped); version 2.57.0, DRAFT changelog. Checks in docs/changes/RELEASE-2570-TRAIN.md. More fix rows to come from the lead. UI NOT rebuilt; gate NOT_RUN; nothing released.",
+      "2026-11-28 (RELEASE-2570-TRAIN): all 20 rows merged (lead: all rows in); train fixes, checks and install steps in docs/changes/RELEASE-2570-TRAIN.md. UI rebuild next; gate NOT_RUN (the lead's)."
     ],
     "owner": null,
     "commit": null,
@@ -34324,6 +34325,44 @@
     ],
     "owner": null,
     "commit": "ddcefa6c0",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "FIX-UTIL-A-2570",
+    "title": "Second deep review comms / utilities fixes CU2-04..CU2-08, CU2-14..CU2-18, CU2-22..CU2-28, CU2-33: emergency readiness installation-wide, mains red, temperature excursion timer, water billed guards, electricity tariff edit",
+    "epic": "SECURITY",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Second deep review comms / utilities fixes CU2-04..CU2-08, CU2-14..CU2-18, CU2-22..CU2-28, CU2-33: emergency readiness installation-wide, mains red, temperature excursion timer, water billed guards, electricity tariff edit; merged into the 2.57.0 train, change note docs/changes/FIX-UTIL-A-2570.md."
+    ],
+    "requirement_ids": [
+      "R-FIX-UTIL-A-2570-1"
+    ],
+    "test_ids": [
+      "AT-FIX-UTIL-A-2570-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/FIX-UTIL-A-2570, change note docs/changes/FIX-UTIL-A-2570.md, tests"
+    ],
+    "evidence": [
+      "2026-11-28 (RELEASE-2570-TRAIN): Registered at the merge. pilot/FIX-UTIL-A-2570 head 014cd75b3 merged 76c1b8c85 into release/2570-train (cut from v2.56.0 6ea807b2e; docs/changes/RELEASE-2570-TRAIN.md on the train). Change note docs/changes/FIX-UTIL-A-2570.md. Target 2.57.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks are in docs/changes/RELEASE-2570-TRAIN.md)."
+    ],
+    "owner": null,
+    "commit": "014cd75b3",
     "actual_cost_usd": null
   }
 ]

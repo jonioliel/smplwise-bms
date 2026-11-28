@@ -31,6 +31,7 @@ pushed head of each branch was fetched and taken (all equal to the heads the lea
 | 17 | `pilot/FIX-GATE-2570` | `23720c40a` | `2bfaac195` | none (the row had merged the train at `4ed4f8d7f` for `nightly_tests.sh`: FIX-CORE-DATA's coverage lane and FIX-GATE's arm64 line both present; `bash -n` OK). `scripts/release_check.py` not touched by it (FIX-CORE2's base-image rule unaffected) | CD2-01, CD2-03, CD2-09, CD2-10, SA2-05 a; gate engine files (section 5) |
 | 18 | `pilot/FIX-AUTOMATION2-2570` | `0e9ff768c` | `f3b51a1a9` | none (auto-merged: `automation_scope.py` (the train's `ascope.scene_members_unknown` sentence kept and reused by the closure rule), `routers/ha.py`, `automations-logic.ts` / `devices-automations.ts` (FIX-FE-2570's `decodeSegment` kept), `automation-drawer.ts` (FIX-FE2-2570's run note kept), `automations-mock.ts`, en `msg/automation.ts`) | nested sensitive checks + step-up for runs, "turn on now"; based on FIX-AUTOMATION-2570 |
 | 19 | `pilot/FIX-SECURITY2-2570` | `ddcefa6c0` | `b363903d1` | none | SA2-03, SA2-04 (`rbac.audited_refusal`, ratchet 56 -> 35), SA2-05 b / c; the refusals it left in other rows' files: train fix (section 2) |
+| 20 | `pilot/FIX-UTIL-A-2570` | `014cd75b3` | `76c1b8c85` | **`tests/test_emergency_readiness_295.py`** (CU2-33, also edited by FIX-UTIL-B-2570): both kept - the verdict is `not_ready` with nothing bound (UTIL-A) AND equals `em.verdict(items)` (UTIL-B); the file 22 passed on the PC. `error_text_en.json` auto-merged, valid. No overlap with FIX-SECURITY2's refusals (the ratchet still counts 26) | CU2-04..08, CU2-14..18, CU2-22..28, CU2-33; based on FIX-COMMS-2570 |
 | - | train fixes | - | `d8cf27b59`, next commit | - | section 2 |
 | - | version bump / draft changelog / API inventory | - | `83927b8d2` | - | 2.57.0 in `config.yaml`, `Dockerfile` label, `smplwise/__init__.py`; CHANGELOG 2.57.0 section on top, DRAFT in an HTML comment (heading clean, as on the earlier trains), English with a Hebrew summary placeholder (the lead writes the bilingual text); `contracts/API_INVENTORY.md` version line |
 | - | registry | - | `d832d0166` | - | section 4 |
@@ -200,6 +201,6 @@ regenerated views committed.
 
 ## 6. Open points
 
-1. Rows still to come (the lead's list, 28.11): FIX-UTIL-A-2570 (based on FIX-COMMS); each adds CHANGELOG lines and a registry entry.
+1. All rows are in (lead, 28.11): 20 rows.
 2. UI rebuild (`npm run build:addon` on the runner) only after the lead's "all rows in", then the gate (the lead's).
 3. RELEASE-2560-TRAIN is still IN_PROGRESS in the registry although 2.56.0 is released; left to the lead.
