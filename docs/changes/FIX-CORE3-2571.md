@@ -15,9 +15,13 @@ Base: release/2570-train (831da0898). Source: docs/review/DEEP-REVIEW-2571-CORE-
 
 Other low findings in the area: none left open and non-gate / non-automation in the review (CD3-19.. belong to the automation row, the gate engine to FIX-GATE3-2571).
 
-Existing tests adjusted for the intended new behaviour: `test_notify_email.py` (refusal kind `host_refused`), `test_migrate_legacy.py` (the request in flight at Ctrl+C is `unknown`).
-New tests: `smplwise_vms/backend/tests/test_fix_core3_2571.py` (15 tests).
+Existing tests adjusted for the intended new behaviour: `test_notify_email.py` (refusal kind `host_refused`; `test_the_rate_limit_counts_mails_not_notifications`: the one free slot now carries a digest to one address, 3 mails, not 2), `test_migrate_legacy.py` (the request in flight at Ctrl+C is `unknown`).
+New tests: `smplwise_vms/backend/tests/test_fix_core3_2571.py` (14 tests).
 
-## Tests
-- py_compile of every changed file and ruff on the changed files: run on the PC, clean.
-- pytest (before / after on the runner): NOT_RUN at the time of this note - slot B was held back by the running 2.57 gate (needs 6 GB free; 1-2 GB available for hours). The job `~/work/p2571_core3_job.sh` is queued behind `slotb.sh`; its results land in `~/work/p2571_core3_out/before.txt` and `after.txt` (new file before/after, then the neighbouring groups: notify_email, migrate_legacy, fix_core_data_2570, insight215_slice3, legacy_import, core10 / reconcile, health, ha_sync_1000, recipient_lang).
+## Tests (PC, main checkout venv `.venv\Scripts\python.exe`, `PYTHONUTF8=1`, one process at a time)
+- New file `test_fix_core3_2571.py` on the base sources (831da0898): 14 failed, 0 passed. On the branch: 14 passed.
+- `test_migrate_legacy.py` on the branch: 7 passed.
+- `test_notify_email.py` on the branch: 54 passed, 1 failed (`test_the_rate_limit_counts_mails_not_notifications`, the intended CD3-16 change above); after adjusting it, `-k rate_limit`: 4 passed.
+- py_compile of all changed files, ruff on the new test: clean.
+- Runner job (neighbour groups: fix_core_data_2570, insight215_slice3, legacy_import, core10 / reconcile, health, ha_sync_1000, recipient_lang) stays queued behind slot B (`~/work/p2571_core3_out/`): NOT_RUN so far.
+- Frontend: no code in frontend/src shows the mail failure kind (the backend maps it, `EMAIL_TEST_MESSAGES`, which now has `host_refused` in Hebrew); nothing to add.

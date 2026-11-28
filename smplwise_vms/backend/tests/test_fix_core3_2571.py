@@ -209,10 +209,7 @@ def test_cd3_16_a_digest_takes_its_slots_address_by_address(world, smtp, monkeyp
     world.configure(smtp, recipients=[OWNER, SECOND])
     world.emit(key="g1")
     world.emit(key="g2")
-    world.outbox()
-    assert len(smtp.messages) == 2, "the first notification fits; the second (two mails) does not and is held"
-    monkeypatch.setattr(notify_email, "_mono", lambda: time.monotonic() + 1)  # the window is NOT free: 2 of 3 slots used
-    world.tick()
+    world.outbox()  # the digest delay is 0: the held mails are folded in the same pass, with 1 of 3 slots left
     assert len(smtp.messages) == 3, "one address gets its digest at once - before: both waited for a window with two free slots"
     rows = world.rows()
     assert sum(1 for r in rows if r["reason"] == "folded") == 1
@@ -304,7 +301,7 @@ def test_cd3_18_the_rewinds_are_not_counted_against_the_walk_cap(monkeypatch):
     probe = ls._Budget()
     ls._read_tar(io.BytesIO(raw), ls._Parts(), probe)
     assert probe.rewound > 0, "the outer stream really was decompressed again"
-    cap = probe.unpacked + 1024 * 1024
+    cap = probe.unpacked + 10_000
     assert cap < probe.unpacked + probe.rewound, "the old count (first pass + repeats) would have crossed this cap"
     monkeypatch.setattr(ls, "MAX_UNPACKED_WALK", cap)
     assert ls.read_bytes(raw).container == "ha_backup"

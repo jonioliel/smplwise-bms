@@ -1017,9 +1017,11 @@ def test_the_rate_limit_counts_mails_not_notifications(world, smtp, monkeypatch)
     world.emit(key="r1")
     world.emit(key="r2")
     world.outbox()
-    assert len(smtp.messages) == 2, "two mails (one notification to two addresses) fit; the next two would make four"
+    # FIX-CORE3-2571 (CD3-16): the held notification's digest takes its slots address by address - the one free slot of the three goes out
+    # at once (a digest for one address), the other address waits: never more than three mails in the window
+    assert len(smtp.messages) == 3, "two mails (one notification to two addresses) + one digest address fit; a fourth would exceed three"
     rows = world.rows()
-    assert [r["status"] for r in rows[:2]] == ["sent", "sent"] and {(r["status"], r["reason"]) for r in rows[2:]} == {("retry", "rate_limited")}
+    assert [r["status"] for r in rows[:2]] == ["sent", "sent"] and sorted((r["status"], r["reason"]) for r in rows[2:]) == [("retry", "rate_limited"), ("sent", "folded")]
 
 
 def test_a_notification_to_more_addresses_than_the_window_passes_on_an_empty_window(world, smtp, monkeypatch):
