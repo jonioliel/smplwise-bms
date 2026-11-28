@@ -23,6 +23,8 @@ import { ApiError, get, post, problemsOf, put } from './client';
 import { commandId } from './request-id';
 import type { AcReply } from './access-people';
 import type { Consent, MessageDraft, MessagingConfig, MessagingTransport, PersonMessages, RecipientInfo, SendContext, SendFailure, SendResult } from '../access-control/messaging-logic';
+import type { AccessControlMessagingRoutes } from './generated/wire-access-control-messaging';
+import type { WireFit, WireFits } from './wire-fit';
 
 /** The server's error of a refused or failed message -> the failure the dialog speaks. An unknown refusal is `unknown`; a dropped
  * connection or a server fault is `uncertain` (the request may or may not have gone out: no retry without the sender looking). */
@@ -232,3 +234,12 @@ export function settingsProblems(err: unknown): SettingsProblem[] | null {
 }
 
 export const isSettingsConflict = (err: unknown): boolean => err instanceof ApiError && err.code === 'message_settings_conflict';
+
+/* WIRE-ACCESS-2580 (review FE2-14): what the screens read from these routes, compared at compile time with the backend's answers
+ * (./generated/wire-access-control-messaging.ts; api/wire-fit.ts). */
+export type WireContract = WireFits<
+  [
+    WireFit<AccessControlMessagingRoutes['GET /api/v1/access-control/messaging'], Wire<MessagingConfig>>,
+    WireFit<AccessControlMessagingRoutes['GET /api/v1/access-control/messaging/settings'], MessagingSettingsReply>,
+  ]
+>;

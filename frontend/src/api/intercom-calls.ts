@@ -10,6 +10,8 @@
  */
 import { get, put } from './client';
 import { noteServerTime } from './server-clock';
+import type { IntercomCallsRoutes } from './generated/wire-intercom-calls';
+import type { WireFit, WireFits } from './wire-fit';
 
 export type CallBannerMode = 'off' | 'everyone' | 'roles';
 
@@ -111,3 +113,14 @@ export const putCallBannerSettings = (s: CallBannerSettings) => put<CallBannerSe
 
 /** The station screen's drawer of a station (the native screen, or the embedded panel where the native one is off). */
 export const stationDrawerHref = (stationId: string): string => `#/wiskey/devices?station=${encodeURIComponent(stationId)}`;
+
+/* WIRE-ACCESS-2580 (review FE2-14): what the screens read from these routes, compared at compile time with the backend's answers
+ * (./generated/wire-intercom-calls.ts; api/wire-fit.ts). */
+export type WireContract = WireFits<
+  [
+    WireFit<IntercomCallsRoutes['GET /api/v1/intercom/calls/active'], ActiveCalls>,
+    WireFit<IntercomCallsRoutes['GET /api/v1/intercom/calls'], CallLogPage>,
+    WireFit<IntercomCallsRoutes['GET /api/v1/intercom/calls/settings'], CallBannerSettingsView>,
+    WireFit<IntercomCallsRoutes['PUT /api/v1/intercom/calls/settings'], CallBannerSettingsView>,
+  ]
+>;

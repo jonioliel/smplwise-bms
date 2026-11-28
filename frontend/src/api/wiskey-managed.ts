@@ -5,6 +5,8 @@
  */
 import { ApiError, get, post, put } from './client';
 import { serverWordMatches } from '../i18n/confirm-words';
+import type { WiskeyManagedRoutes } from './generated/wire-wiskey-managed';
+import type { WireFit, WireFits } from './wire-fit';
 
 export type OnOff = 'off' | 'on';
 /** `startup`: owner decision 04.11 (round 18 Q3 = B) - a run may also start when the add-on starts (default off, same phrase as `enabled`). */
@@ -154,3 +156,16 @@ export function managedRefusal(err: unknown): ManagedRefusal {
 
 /** The closed code of a refusal (to word it), or null. */
 export const refusalCode = (err: unknown): string | null => (err instanceof ApiError ? err.code : null);
+
+/* WIRE-ACCESS-2580 (review FE2-14): what the screens read from these routes, compared at compile time with the backend's answers
+ * (./generated/wire-wiskey-managed.ts; api/wire-fit.ts). */
+export type WireContract = WireFits<
+  [
+    WireFit<WiskeyManagedRoutes['GET /api/v1/wiskey/managed'], ManagedView>,
+    WireFit<WiskeyManagedRoutes['PUT /api/v1/wiskey/managed/switch'], ManagedView>,
+    WireFit<WiskeyManagedRoutes['POST /api/v1/wiskey/managed/check'], CheckResult>,
+    WireFit<WiskeyManagedRoutes['POST /api/v1/wiskey/managed/adopt'], ManagedView>,
+    WireFit<WiskeyManagedRoutes['POST /api/v1/wiskey/managed/upgrade'], { job: ManagedJob }>,
+    WireFit<WiskeyManagedRoutes['POST /api/v1/wiskey/managed/rollback'], { job: ManagedJob }>,
+  ]
+>;

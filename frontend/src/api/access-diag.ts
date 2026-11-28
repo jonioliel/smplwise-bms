@@ -11,6 +11,8 @@ import { get, post } from './client';
 import { serverNow, type DisplayZone } from './intercom';
 import { commandId } from './request-id';
 import { isoZ } from './day-format';
+import type { AccessControlDiagRoutes } from './generated/wire-access-control-diag';
+import type { WireFit, WireFits } from './wire-fit';
 
 export interface DiagHead {
   state: string;
@@ -319,3 +321,22 @@ export function postDecide(input: DecideInput, nowMs = serverNow()) {
   const expires = isoZ(nowMs + 15_000);
   return post<DecideResult>(`${BASE}/reviews/decide`, { ...input, confirmed: true, client_request_id: commandId(), expires_at: expires });
 }
+
+/* WIRE-ACCESS-2580 (review FE2-14): what the screens read from these routes, compared at compile time with the backend's answers
+ * (./generated/wire-access-control-diag.ts; api/wire-fit.ts). */
+export type WireContract = WireFits<
+  [
+    WireFit<AccessControlDiagRoutes['GET /api/v1/access-control/diag'], DiagHome>,
+    WireFit<AccessControlDiagRoutes['GET /api/v1/access-control/diag/options'], DiagHead & { options: (DiagPage & { records: DiagOption[] }) | null }>,
+    WireFit<AccessControlDiagRoutes['GET /api/v1/access-control/diag/scenario'], ScenarioReply>,
+    WireFit<AccessControlDiagRoutes['GET /api/v1/access-control/diag/compare'], DiagHead & { compare: Comparison | null }>,
+    WireFit<AccessControlDiagRoutes['GET /api/v1/access-control/diag/compare-doors'], DiagHead & { doors: DoorComparison | null }>,
+    WireFit<AccessControlDiagRoutes['GET /api/v1/access-control/diag/reviews'], DiagHead & { reviews: ReviewsPage | null }>,
+    WireFit<AccessControlDiagRoutes['GET /api/v1/access-control/diag/reviews/preview'], PreviewReply>,
+    WireFit<AccessControlDiagRoutes['POST /api/v1/access-control/diag/reviews/decide'], DecideResult>,
+    WireFit<AccessControlDiagRoutes['GET /api/v1/access-control/diag/quality'], DiagHead & { quality: QualityPage | null }>,
+    WireFit<AccessControlDiagRoutes['GET /api/v1/access-control/diag/lifecycle'], DiagHead & { lifecycle: Lifecycle | null }>,
+    WireFit<AccessControlDiagRoutes['GET /api/v1/access-control/diag/sync'], DiagHead & { diagnostics: SyncDiag | null }>,
+    WireFit<AccessControlDiagRoutes['GET /api/v1/access-control/diag/stations/{station_id}/permission-audit'], DiagHead & { audit: PermissionAudit | null }>,
+  ]
+>;

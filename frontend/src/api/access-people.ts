@@ -10,6 +10,8 @@
 import { apiResponse, get } from './client';
 import type { IntercomFeedState } from './intercom';
 import { peopleQueryString, type PeopleRequest } from '../access-control/people-logic';
+import type { AccessControlReadsRoutes } from './generated/wire-access-control-reads';
+import type { WireFit, WireFits } from './wire-fit';
 
 type AcState = IntercomFeedState | 'unsupported';
 
@@ -159,3 +161,14 @@ export async function fetchPersonPhoto(id: string): Promise<{ url: string } | { 
   return { error: res.status === 403 ? 'forbidden' : res.status === 404 ? 'missing' : 'unavailable' };
 }
 
+/* WIRE-ACCESS-2580 (review FE2-14): what the screens read from these routes, compared at compile time with the backend's answers
+ * (./generated/wire-access-control-reads.ts; api/wire-fit.ts). */
+export type WireContract = WireFits<
+  [
+    WireFit<AccessControlReadsRoutes['GET /api/v1/access-control/features'], AcFeaturesReply>,
+    WireFit<AccessControlReadsRoutes['GET /api/v1/access-control/stations'], AcStationsReply>,
+    WireFit<AccessControlReadsRoutes['GET /api/v1/access-control/groups'], AcGroupsReply>,
+    WireFit<AccessControlReadsRoutes['GET /api/v1/access-control/people'], AcPeopleReply>,
+    WireFit<AccessControlReadsRoutes['GET /api/v1/access-control/people/{user_id}'], AcPersonReply>,
+  ]
+>;

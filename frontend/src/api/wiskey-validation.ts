@@ -2,6 +2,8 @@
 // the Hebrew reason lines come from the server (one source for the screen and the CSV export).
 import { apiBlob, get, post } from './client';
 import { tr } from '../i18n/msg/api-devices';
+import type { WiskeyValidationRoutes } from './generated/wire-wiskey-validation';
+import type { WireFit, WireFits } from './wire-fit';
 
 export type CheckStatus = 'pending' | 'running' | 'pass' | 'fail' | 'unsupported' | 'not_run';
 export type RunState = 'running' | 'done' | 'cancelled' | 'interrupted';
@@ -139,3 +141,15 @@ export function detailLine(c: Pick<CheckResult, 'check' | 'detail'>): string {
   if (typeof d.source === 'string' && (c.check === 'events' || c.check === 'clock')) parts.push(d.source === 'feed' ? tr('מהעותק השמור') : tr('קריאה עדכנית'));
   return parts.join(' · ');
 }
+
+/* WIRE-ACCESS-2580 (review FE2-14): what the screens read from these routes, compared at compile time with the backend's answers
+ * (./generated/wire-wiskey-validation.ts; api/wire-fit.ts). */
+export type WireContract = WireFits<
+  [
+    WireFit<WiskeyValidationRoutes['GET /api/v1/wiskey-validation'], ValidationOverview>,
+    WireFit<WiskeyValidationRoutes['GET /api/v1/wiskey-validation/runs/{run_id}'], ValidationRun>,
+    WireFit<WiskeyValidationRoutes['POST /api/v1/wiskey-validation/runs'], { run_id: string }>,
+    WireFit<WiskeyValidationRoutes['POST /api/v1/wiskey-validation/pulse'], { run_id: string; result: CheckResult }>,
+    WireFit<WiskeyValidationRoutes['POST /api/v1/wiskey-validation/pulse/{run_id}/witness'], { run_id: string; status: CheckStatus; reason: string | null }>,
+  ]
+>;

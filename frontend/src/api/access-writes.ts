@@ -12,6 +12,8 @@ import { post, put } from './client';
 import { commandId } from './request-id';
 import { serverNow, type IntercomEditorPerson, type WriteEffect } from './intercom';
 import { isoZ } from './day-format';
+import type { AccessControlWritesRoutes } from './generated/wire-access-control-writes';
+import type { WireFit, WireFits } from './wire-fit';
 
 /** A command not sent within this long is refused by the server rather than carried out late (MASTER_SPEC §15). */
 const COMMAND_TTL_MS = 15_000;
@@ -50,3 +52,17 @@ export const removePersonCard = (id: string, revision: number, cardId: string) =
 /** A JPEG data URL (at most 512 x 512, 32 KB - api/access-writes callers prepare it), or null to remove the photo. */
 export const setPersonPhoto = (id: string, revision: number, photo: string | null, syncNow = true) =>
   put<PersonWriteReply>(`${person(id)}/photo`, { photo, revision, sync_now: syncNow, ...writeEnvelope() });
+
+/* WIRE-ACCESS-2580 (review FE2-14): what the screens read from these routes, compared at compile time with the backend's answers
+ * (./generated/wire-access-control-writes.ts; api/wire-fit.ts). */
+export type WireContract = WireFits<
+  [
+    WireFit<AccessControlWritesRoutes['POST /api/v1/intercom/people/{user_id}/archive'], PersonWriteReply>,
+    WireFit<AccessControlWritesRoutes['POST /api/v1/intercom/people/{user_id}/unarchive'], PersonWriteReply>,
+    WireFit<AccessControlWritesRoutes['POST /api/v1/intercom/people/{user_id}/active'], PersonWriteReply>,
+    WireFit<AccessControlWritesRoutes['POST /api/v1/intercom/people/{user_id}/temporary-cancel'], PersonWriteReply>,
+    WireFit<AccessControlWritesRoutes['POST /api/v1/intercom/people/{user_id}/cards'], PersonWriteReply>,
+    WireFit<AccessControlWritesRoutes['POST /api/v1/intercom/people/{user_id}/cards/{card_id}/remove'], PersonWriteReply>,
+    WireFit<AccessControlWritesRoutes['PUT /api/v1/intercom/people/{user_id}/photo'], PersonWriteReply>,
+  ]
+>;

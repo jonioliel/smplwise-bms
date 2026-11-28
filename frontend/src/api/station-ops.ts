@@ -17,6 +17,8 @@ import { serverNow } from './intercom';
 import { fill } from '../i18n/wiskey-stations';
 import type { StationOpsText } from '../i18n/wiskey-station-ops';
 import { isoZ } from './day-format';
+import type { AccessControlStationOpsRoutes } from './generated/wire-access-control-station-ops';
+import type { WireFit, WireFits } from './wire-fit';
 
 export const STATION_OPS = ['sync', 'rescan', 'health_refresh', 'clock_refresh'] as const;
 export type StationOp = (typeof STATION_OPS)[number];
@@ -288,3 +290,12 @@ export function syncGateText(gate: SyncGate | undefined, t: StationOpsText): str
   if (gate === 'readback_required') return t.syncRequest.gateReadback;
   return '';
 }
+
+/* WIRE-ACCESS-2580 (review FE2-14): what the screens read from these routes, compared at compile time with the backend's answers
+ * (./generated/wire-access-control-station-ops.ts; api/wire-fit.ts). */
+export type WireContract = WireFits<
+  [
+    WireFit<AccessControlStationOpsRoutes['GET /api/v1/access-control/stations/{station_id}/maintenance'], MaintenanceView>,
+    WireFit<AccessControlStationOpsRoutes['GET /api/v1/access-control/stations/{station_id}/maintenance/sync-request'], SyncRequestView>,
+  ]
+>;

@@ -11,6 +11,9 @@ import { commandId } from './request-id';
 import { serverNow } from './intercom';
 import { CONFIRM_WORDS } from '../i18n/confirm-words';
 import { isoZ } from './day-format';
+import type { WiskeyInstallerClockRoutes } from './generated/wire-wiskey-installer-clock';
+import type { WiskeyInstallerPlatformRoutes } from './generated/wire-wiskey-installer-platform';
+import type { WireFit, WireFits } from './wire-fit';
 
 const BASE = 'access-control/installer';
 const TTL_MS = 20_000; // the server accepts at most 60 s; it sends within 15 s of arrival or not at all
@@ -554,3 +557,12 @@ export function receiptSummary(receipts: readonly Receipt[]): { verified: number
   const failed = receipts.length - verified;
   return { verified, failed, partial: verified > 0 && failed > 0 };
 }
+
+/* WIRE-ACCESS-2580 (review FE2-14): what the screens read from these routes, compared at compile time with the backend's answers
+ * (./generated/wire-wiskey-installer-clock.ts, ./generated/wire-wiskey-installer-platform.ts; api/wire-fit.ts). */
+export type WireContract = WireFits<
+  [
+    WireFit<WiskeyInstallerClockRoutes['GET /api/v1/access-control/installer/clock'], ClockView>,
+    WireFit<WiskeyInstallerPlatformRoutes['GET /api/v1/access-control/installer/platform'], PlatformView>,
+  ]
+>;

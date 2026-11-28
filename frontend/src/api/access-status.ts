@@ -17,6 +17,8 @@
 import { api, get } from './client';
 import type { AccessFeedState } from './access-events';
 import type { DisplayZone } from './intercom';
+import type { AccessControlReadsRoutes } from './generated/wire-access-control-reads';
+import type { WireFit, WireFits } from './wire-fit';
 
 /** The integration's connection facts every reply carries (the page's subtitle reads them). */
 export interface SyncMeta {
@@ -374,3 +376,17 @@ export interface VersionsReply extends StatusHead {
 const VERSIONS_PAGE = 20;
 
 export const getGroupVersions = (offset = 0, limit = VERSIONS_PAGE) => get<VersionsReply>(`access-control/groups/versions?offset=${offset}&limit=${limit}`);
+
+/* WIRE-ACCESS-2580 (review FE2-14): what the screens read from these routes, compared at compile time with the backend's answers
+ * (./generated/wire-access-control-reads.ts; api/wire-fit.ts). */
+export type WireContract = WireFits<
+  [
+    WireFit<AccessControlReadsRoutes['GET /api/v1/access-control/status/stations'], StatusStationsReply>,
+    WireFit<AccessControlReadsRoutes['GET /api/v1/access-control/status/sync'], SyncStatusReply>,
+    WireFit<AccessControlReadsRoutes['GET /api/v1/access-control/status/conflicts'], ConflictsReply>,
+    WireFit<AccessControlReadsRoutes['GET /api/v1/access-control/status/alerts'], AlertsReply>,
+    WireFit<AccessControlReadsRoutes['GET /api/v1/access-control/status/audit'], AuditReply>,
+    WireFit<AccessControlReadsRoutes['GET /api/v1/access-control/groups'], GroupsReply>,
+    WireFit<AccessControlReadsRoutes['GET /api/v1/access-control/groups/versions'], VersionsReply>,
+  ]
+>;

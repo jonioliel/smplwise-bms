@@ -4,6 +4,8 @@
  * decides every permission and answers every unavailable capability with its reason in Hebrew (`message`).
  */
 import { get, post, put } from './client';
+import type { AccessWiskeyVisitsRoutes } from './generated/wire-access-wiskey-visits';
+import type { WireFit, WireFits } from './wire-fit';
 
 export type VisitCapabilityName = 'visits' | 'templates' | 'push';
 
@@ -102,3 +104,17 @@ export const pushInvite = (inviteId: string) => post<{ status: string; link: Vis
 export const reconcileInvite = (inviteId: string) =>
   post<{ verdict: 'recorded' | 'absent' | 'undecided'; link: VisitLink | null }>(`${BASE}/${encodeURIComponent(inviteId)}/reconcile`);
 export const putVisitsSettings = (push: 'on' | 'off') => put<{ capabilities: VisitsHome['capabilities'] }>(`${BASE}/settings`, { push });
+
+/* WIRE-ACCESS-2580 (review FE2-14): what the screens read from these routes, compared at compile time with the backend's answers
+ * (./generated/wire-access-wiskey-visits.ts; api/wire-fit.ts). */
+export type WireContract = WireFits<
+  [
+    WireFit<AccessWiskeyVisitsRoutes['GET /api/v1/access/wiskey-visits'], VisitsHome>,
+    WireFit<AccessWiskeyVisitsRoutes['GET /api/v1/access/wiskey-visits/visits'], VisitPage>,
+    WireFit<AccessWiskeyVisitsRoutes['GET /api/v1/access/wiskey-visits/templates'], TemplatesReply>,
+    WireFit<AccessWiskeyVisitsRoutes['GET /api/v1/access/wiskey-visits/links'], { links: VisitLink[] }>,
+    WireFit<AccessWiskeyVisitsRoutes['POST /api/v1/access/wiskey-visits/{invite_id}/push'], { status: string; link: VisitLink | null }>,
+    WireFit<AccessWiskeyVisitsRoutes['POST /api/v1/access/wiskey-visits/{invite_id}/reconcile'], { verdict: 'recorded' | 'absent' | 'undecided'; link: VisitLink | null }>,
+    WireFit<AccessWiskeyVisitsRoutes['PUT /api/v1/access/wiskey-visits/settings'], { capabilities: VisitsHome['capabilities'] }>,
+  ]
+>;

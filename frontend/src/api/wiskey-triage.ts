@@ -15,6 +15,8 @@ import { commandId } from './request-id';
 import { serverNow } from './intercom';
 import type { FleetAlert, SyncConflict } from './access-status';
 import { isoZ } from './day-format';
+import type { AccessControlTriageRoutes } from './generated/wire-access-control-triage';
+import type { WireFit, WireFits } from './wire-fit';
 
 export const DIRECTIONS = ['central', 'device', 'delete'] as const;
 export type Direction = (typeof DIRECTIONS)[number];
@@ -201,3 +203,11 @@ export function deviceTime(v: string | null | undefined): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(v);
   return m ? `${Number(m[3])}.${Number(m[2])}.${m[1]} ${m[4]}:${m[5]}` : v;
 }
+
+/* WIRE-ACCESS-2580 (review FE2-14): what the screens read from these routes, compared at compile time with the backend's answers
+ * (./generated/wire-access-control-triage.ts; api/wire-fit.ts). */
+export type WireContract = WireFits<
+  [
+    WireFit<AccessControlTriageRoutes['GET /api/v1/access-control/triage'], TriageView>,
+  ]
+>;

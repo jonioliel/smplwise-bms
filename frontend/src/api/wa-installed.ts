@@ -7,6 +7,8 @@
  */
 import { get, post, put } from './client';
 import { isApi } from './session';
+import type { AccessControlWaQueueRoutes } from './generated/wire-access-control-wa-queue';
+import type { WireFit, WireFits } from './wire-fit';
 
 export const INSTALLED_COMMANDS = [
   'whatsapp/template_registry_v1',
@@ -133,3 +135,11 @@ const demo: WaInstalledBackend = {
 export function waInstalledApi(): WaInstalledBackend {
   return isApi() ? rest : demo;
 }
+
+/* WIRE-ACCESS-2580 (review FE2-14): what the screens read from these routes, compared at compile time with the backend's answers
+ * (./generated/wire-access-control-wa-queue.ts; api/wire-fit.ts). */
+export type WireContract = WireFits<
+  [
+    WireFit<AccessControlWaQueueRoutes['GET /api/v1/access-control/messaging/installed'], InstalledView>,
+  ]
+>;

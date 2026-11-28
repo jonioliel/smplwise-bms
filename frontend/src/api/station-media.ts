@@ -11,6 +11,8 @@
  */
 import { get, post } from './client';
 import { relayWsUrl } from './media';
+import type { IntercomMediaRoutes } from './generated/wire-intercom-media';
+import type { WireFit, WireFits } from './wire-fit';
 
 export type StationMediaMode = 'off' | 'video' | 'video_talk';
 export type MediaProfileId = 'sub' | 'main';
@@ -230,3 +232,14 @@ export function dialState(mode: StationMediaMode, media: StationMedia | null | u
   if (media.talk?.available) return { kind: 'native' };
   return { kind: 'reason', reason: talkReason(media.talk?.reason) };
 }
+
+/* WIRE-ACCESS-2580 (review FE2-14): what the screens read from these routes, compared at compile time with the backend's answers
+ * (./generated/wire-intercom-media.ts; api/wire-fit.ts). */
+export type WireContract = WireFits<
+  [
+    WireFit<IntercomMediaRoutes['GET /api/v1/access-control/stations/{station_id}/media'], StationMedia>,
+    WireFit<IntercomMediaRoutes['GET /api/v1/access-control/station-media/readiness'], StationMediaReadiness>,
+    WireFit<IntercomMediaRoutes['POST /api/v1/access-control/stations/{station_id}/talk'], TalkStartReply>,
+    WireFit<IntercomMediaRoutes['POST /api/v1/access-control/talk/{session_id}/stop'], { stopped: boolean }>,
+  ]
+>;
