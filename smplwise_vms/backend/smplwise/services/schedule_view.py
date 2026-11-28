@@ -27,7 +27,8 @@ from . import schedule_policy as policy
 from . import schedules as store
 
 VIEW, MANAGE, SENSITIVE = "schedule.view", "schedule.manage", "schedule.sensitive"
-PERMS = (VIEW, MANAGE, SENSITIVE, "devices.read", "entity.state.read", "ha.entity.control", "devices.control", "door.unlock", "alarm.view", "alarm.arm", "alarm.disarm")
+PERMS = (VIEW, MANAGE, SENSITIVE, "devices.read", "entity.state.read", "ha.entity.control", "devices.control", "door.unlock", "alarm.view", "alarm.arm", "alarm.disarm",
+         "alarm.bypass")  # alarm.bypass: FIX-AUTOMATION3-2571 (CD3-22)
 CATALOG_LIMIT = 500
 CANDIDATE_LIMIT = 500
 CATALOG_DOMAINS = ("light", "switch", "cover", "climate", "fan", "alarm_control_panel", "lock", "button", "script", "scene", "input_boolean", "input_number", "input_select",
@@ -401,8 +402,15 @@ class Ctx:
             facts = ascope.facts_of(self.actx, cls, rd, entity_id=entity_id)
         except Exception:  # noqa: BLE001 - a config the model cannot read is "effects unknown", never a crash of the schedules screen
             return out
-        out.update(effects_known=not facts["unknown_effects"], _facts=facts, sensitive=bool(facts["sensitive"] or facts["unknown_effects"]),
-                   lowering=any(_lowering_step(s) for s in facts["steps"]))
+        # FIX-AUTOMATION3-2571 (CD3-21): what the scenes / scripts / automations it calls reach counts as its own (transitively; a call that
+        # cannot be read leaves the effects unknown, so the administrator's mark is due)
+        try:
+            closure = ascope.run_closure(self.actx, facts, entity_id=entity_id)
+        except Exception:  # noqa: BLE001 - a call the model cannot read is unknown (fail closed), never a crash of the schedules screen
+            closure = {"nested": [], "unknown": [entity_id], "sensitive": True, "step_up": [], "classes": []}
+        out.update(effects_known=not facts["unknown_effects"] and not closure["unknown"], _facts=facts, _closure=closure,
+                   sensitive=bool(facts["sensitive"] or facts["unknown_effects"] or closure["sensitive"]),
+                   lowering=any(_lowering_step(s) for s in facts["steps"] + closure["nested"]))
         if cls == "script":
             out["script_fields"] = script_fields(rd["draft"].get("fields") or [])
         return out
@@ -566,10 +574,14 @@ def action_reasons(ctx: Ctx, service: str, entity_id: str, cls: str | None, *, s
             out.append(reason("grant_required", entity_id, _t("sched.needs_door_grant")))
     elif cls == "alarm":
         perm = "alarm.disarm" if _alarm_kind(service) == "disarm" else "alarm.arm"
-        if not a.allowed(perm, entity_id, own=True):
+        # FIX-AUTOMATION3-2571 (CD3-22): arming with the bypass set is a zone bypass - alarm.bypass too, as manual control (routers/alarm.py)
+        missing = perm if not a.allowed(perm, entity_id, own=True) else None
+        if missing is None and service == "alarm_control_panel.alarm_arm_custom_bypass" and not a.allowed("alarm.bypass", entity_id, own=True):
+            missing = "alarm.bypass"
+        if missing:
             from .rbac_admin import PERMISSION_LABELS
 
-            out.append(reason("grant_required", entity_id, _t("sched.needs_grant", perm=PERMISSION_LABELS[perm])))
+            out.append(reason("grant_required", entity_id, _t("sched.needs_grant", perm=PERMISSION_LABELS[missing])))
         block = remote_block(ctx, _alarm_kind(service))
         if block:
             out.append({**reason("entity_not_controllable", entity_id, block[1]), "_remote": block[0]})
@@ -594,7 +606,11 @@ def item_run_reasons(ctx: Ctx, cls: str, entity_id: str, info: dict[str, Any] | 
         return [reason("entity_not_controllable", entity_id, _t("sched.script_unknown_effects", name=name))]
     source = "integration" if (info or {}).get("_source") == "integration" else "ui"
     out: list[dict[str, Any]] = []
-    for r in ascope.run_reasons(ctx.actx, cls, facts, entity_id=entity_id, source=source):
+    rr = ascope.run_reasons(ctx.actx, cls, facts, entity_id=entity_id, source=source)
+    closure = (info or {}).get("_closure")
+    if not rr and closure is not None:
+        rr = ascope.closure_reasons(ctx.actx, closure)  # FIX-AUTOMATION3-2571 (CD3-21): what the items it calls reach
+    for r in rr:
         code = r.get("code")
         if code == "grant_required":
             out.append({"code": "grant_required", "message": r.get("message") or "", "entity_id": entity_id})

@@ -32,7 +32,7 @@ MANAGE_OF = {"automation": MANAGE, "script": SCRIPT_MANAGE, "scene": SCENE_MANAG
 # trace, versions, review, templates, catalog, trash, notifications). A scene or a script is seen by who may activate / run / manage it.
 VIEW_PERMS = {"automation": (MANAGE,), "script": (SCRIPT_RUN, SCRIPT_MANAGE), "scene": (SCENE_MANAGE,)}
 PERMS = (MANAGE, SCENE_MANAGE, SCRIPT_RUN, SCRIPT_MANAGE, CODE_VIEW, "devices.read", "entity.state.read", "ha.entity.control", "devices.control", "door.unlock",
-         "alarm.view", "alarm.arm", "alarm.disarm", "system.configure")
+         "alarm.view", "alarm.arm", "alarm.disarm", "alarm.bypass", "system.configure")  # alarm.bypass: CD3-22
 EFFECT_DEPTH = 3
 
 REASON_MESSAGES = {
@@ -361,9 +361,80 @@ def facts_of(ctx: Ctx, kind: str, rd: dict[str, Any], *, entity_id: str | None =
                 for e in b["effects"]:
                     if e not in f["targets"] and pol.ENTITY_RE.match(str(e)):
                         f["targets"].append(e)
-            if b.get("sensitive"):
+            f["refs"].extend(r for r in locked_calls(b.get("raw")) if r not in f["refs"])  # CD3-21: a locked call is still a call
+            sens = locked_sensitive_steps(ctx, b, w.path)
+            if b.get("sensitive") or sens:
                 f["steps"].append({"path": w.path, "action": None, "entity_id": "", "role": "locked", "sens": "locked"})
+            f["steps"].extend(sens)
     return _finish(ctx, f, entity_id=entity_id, depth=depth, draft=d)
+
+
+# ---------------------------------------------------------------- FIX-AUTOMATION3-2571: what a locked (not typed) step does
+
+_LOCK_DEVICE_ACTION = {"lock": "lock.unlock", "alarm_control_panel": "alarm_control_panel.alarm_disarm"}  # the strictest manual action of the domain
+
+
+def _unknown_step(path: str, action: str) -> dict[str, Any]:
+    """A sensitive step whose entities cannot be known statically (CD3-19 / CD3-20): judged by the fail-closed rule (`grant_reasons`)."""
+    return {"path": path, "action": action, "entity_id": "", "role": "device", "sens": pol.sensitive_class_of(action) or "alarm", "unknown_target": True}
+
+
+def locked_sensitive_steps(ctx: Ctx, b: dict[str, Any], path: str) -> list[dict[str, Any]]:
+    """CD3-20: the sensitive steps of a block the builder cannot type, each judged as the same manual action (`grant_reasons`):
+    - an alarm / lock / siren service (a disarm with a stored code, `lock.open`, a bypass arming, `alarm_trigger` ...): one step per entity it
+      can act on (CD3-19: `target`, top-level `entity_id`, `data.entity_id` together); a target that is not a literal entity list is unknown;
+    - a device action on a lock / an alarm panel (its entity is a registry id): unknown, as the domain's strictest action;
+    - a service whose NAME is a template (`service_template`, `{{ ... }}`): unknown, as a disarm and as an unlock;
+    - `scene.apply` with literal `entities`: each sensitive member as a scene member (CD2-02), else unknown.
+    `unknown_target` steps need the strongest rights installation-wide (the scene_members_unknown rule of VD2-01)."""
+    raw = b.get("raw")
+    if not isinstance(raw, dict):
+        return []
+    svc = model._service_of(raw)
+    if b.get("reason") == "device" or ("device_id" in raw and "domain" in raw and "type" in raw):
+        action = _LOCK_DEVICE_ACTION.get(str(raw.get("domain") or ""))
+        return [_unknown_step(path, action)] if action else []
+    if "service_template" in raw or (isinstance(svc, str) and pol.has_template(svc)) or (svc is not None and not isinstance(svc, str)):
+        return [_unknown_step(path, "alarm_control_panel.alarm_disarm"), _unknown_step(path, "lock.unlock")]
+    if not isinstance(svc, str):
+        return []
+    if svc == "scene.apply":
+        ents = raw.get("data", {}).get("entities") if isinstance(raw.get("data"), dict) else None
+        if not isinstance(ents, dict) or not all(isinstance(k, str) and pol.ENTITY_RE.match(k) for k in ents):
+            return [_unknown_step(path, "alarm_control_panel.alarm_disarm"), _unknown_step(path, "lock.unlock")]
+        out = []
+        for e, st in ents.items():
+            state = st.get("state") if isinstance(st, dict) else st
+            step = scene_member_step(ctx, e, state if isinstance(state, str) else None)
+            if step is not None:
+                out.append({**step, "path": path})
+        return out
+    if not pol.SENSITIVE_ACTION_RE.match(svc):
+        return []
+    ids = model.step_entity_union(raw)
+    if not ids:
+        return [_unknown_step(path, svc)]
+    return [{"path": path, "action": svc, "entity_id": e, "role": "device", "sens": pol.sensitive_class_of(svc, ctx.entity_class(e)) or "alarm"} for e in ids]
+
+
+def locked_calls(raw: Any) -> list[dict[str, Any]]:
+    """CD3-21: the scenes / scripts / automations a locked step calls with a literal target (`scene.turn_on`, `script.turn_on|turn_off`, a
+    script's own service, `automation.trigger|turn_on|turn_off`), as references - so the transitive check walks them like a typed call. A call
+    whose target is not literal already makes the item's effects unknown."""
+    if not isinstance(raw, dict):
+        return []
+    svc = model._service_of(raw)
+    if not isinstance(svc, str) or pol.has_template(svc) or "." not in svc:
+        return []
+    domain, name = svc.split(".", 1)
+    if domain == "script" and name not in ("turn_on", "turn_off", "toggle", "reload"):
+        return [{"role": "script", "entity_id": svc, "action": svc}]
+    # `script.toggle` starts a script that is not running: a run of its content (`_runs_content` walks every script call but turn_off)
+    role = {"scene.turn_on": "scene", "script.turn_on": "script", "script.turn_off": "script", "script.toggle": "script", "automation.trigger": "automation",
+            "automation.turn_on": "automation", "automation.turn_off": "automation", "automation.toggle": "automation"}.get(svc)
+    if role is None:
+        return []
+    return [{"role": role, "entity_id": e, "action": svc} for e in (model.step_entity_union(raw) or []) if e.startswith(f"{role}.")]
 
 
 # CD2-02: the action Home Assistant's reproduce-state sends for the state a scene sets on an alarm panel
@@ -523,7 +594,7 @@ def closure_reasons(ctx: Ctx, closure: dict[str, Any]) -> list[dict[str, Any]]:
     manual action needs (control of a lock / siren / door-class cover, `door.unlock`, `alarm.arm` / `alarm.disarm` own scope and the remote
     channel's alarm rule); a called item that cannot be read needs the strongest rights installation-wide (VD2-01, `scene_members_unknown`)."""
     nested = closure["nested"]
-    out = control_reasons(ctx, list(dict.fromkeys(s["entity_id"] for s in nested)))
+    out = control_reasons(ctx, list(dict.fromkeys(s["entity_id"] for s in nested if s["entity_id"])))  # "": an unknown target (grant_reasons)
     out.extend(grant_reasons(ctx, nested))
     if closure["unknown"]:
         out.extend(unknown_scene_reasons(ctx, closure["unknown"][0]))
@@ -547,7 +618,7 @@ def item_closure_reasons(conn: sqlite3.Connection, principal: Principal, kind: s
     facts = facts_of(ctx, kind, rd, entity_id=entity_id, depth=EFFECT_DEPTH)
     closure = run_closure(ctx, facts, entity_id=entity_id)
     own = [s for s in facts["steps"] if s.get("sens") and s["role"] == "device"]
-    reasons = control_reasons(ctx, list(dict.fromkeys(s["entity_id"] for s in own))) + grant_reasons(ctx, own) + closure_reasons(ctx, closure)
+    reasons = control_reasons(ctx, list(dict.fromkeys(s["entity_id"] for s in own if s["entity_id"]))) + grant_reasons(ctx, own) + closure_reasons(ctx, closure)
     return closure["step_up"], reasons
 
 
@@ -642,11 +713,33 @@ def visible(ctx: Ctx, kind: str, facts: dict[str, Any], *, source: str = "ui", e
 
 # ---------------------------------------------------------------- rights
 
-GRANT_FOR = {"alarm_control_panel.alarm_disarm": "alarm.disarm", "lock.unlock": "door.unlock"}
+GRANT_FOR = {"alarm_control_panel.alarm_disarm": "alarm.disarm", "lock.unlock": "door.unlock", "lock.open": "door.unlock"}  # lock.open: CD3-20
+_ARM_ONLY = frozenset({"alarm_control_panel.alarm_arm_home", "alarm_control_panel.alarm_arm_away", "alarm_control_panel.alarm_arm_night",
+                       "alarm_control_panel.alarm_arm_vacation"})
+
+
+def step_grants(step: dict[str, Any]) -> tuple[tuple[str, ...], str | None]:
+    """(the grants manual control asks for the step's action, the remote channel's alarm rule kind or None). An alarm panel: a disarm
+    `alarm.disarm`; an arm mode `alarm.arm`; arming with the bypass set `alarm.arm` AND `alarm.bypass` (CD3-22, as routers/alarm.py);
+    any other panel service (`alarm_trigger`, an integration's own) all three - unknown stays unknown. A lock: `door.unlock` for an
+    unlock / open; lock.lock, a siren and a door-class cover need control only (`control_reasons`)."""
+    action = step.get("action") or ""
+    if step.get("sens") == "alarm":
+        if action == "alarm_control_panel.alarm_disarm":
+            return ("alarm.disarm",), "disarm"
+        if action == "alarm_control_panel.alarm_arm_custom_bypass":
+            return ("alarm.arm", "alarm.bypass"), "arm"
+        if action in _ARM_ONLY:
+            return ("alarm.arm",), "arm"
+        return ("alarm.arm", "alarm.disarm", "alarm.bypass"), "disarm"
+    perm = GRANT_FOR.get(action)
+    return ((perm,) if perm else ()), None
 
 
 def grant_reasons(ctx: Ctx, steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """The manual-control grants of every sensitive typed step (owner decision 6ג): the same permission, at the same entity, manual control asks for."""
+    """The manual-control grants of every sensitive step (owner decision 6ג): the same permission, at the same entity, manual control asks for.
+    FIX-AUTOMATION3-2571: a step whose entities are not known statically (`unknown_target`, CD3-19 / CD3-20) needs its grants AND
+    control, `door.unlock` and `alarm.disarm` installation-wide (the VD2-01 rule), else 403 forbidden `sensitive_target_unknown`."""
     from .rbac_admin import PERMISSION_LABELS
 
     a = ctx.access
@@ -655,27 +748,31 @@ def grant_reasons(ctx: Ctx, steps: list[dict[str, Any]]) -> list[dict[str, Any]]
     for s in steps:
         if not s.get("sens") or s["role"] != "device":
             continue
-        action, e = s["action"], s["entity_id"]
-        if s["sens"] == "alarm":
-            perm = "alarm.disarm" if action == "alarm_control_panel.alarm_disarm" else "alarm.arm"
-            ok = a.allowed(perm, e, own=True)
-            block = _remote_block(ctx, "disarm" if perm == "alarm.disarm" else "arm") if ok else None
-            if block:
-                key = f"remote|{e}"
-                if key not in seen:
-                    seen.add(key)
-                    out.append(reason("entity_not_controllable", e, block[1], _remote=block[0], path=s["path"]))
+        e = s["entity_id"]
+        perms, remote = step_grants(s)
+        if s.get("unknown_target"):
+            if not all(a.wide(p) for p in dict.fromkeys((*UNKNOWN_SCENE_PERMS, *perms))):
+                if "unknown" not in seen:
+                    seen.add("unknown")
+                    out.append(reason("no_permission", None, t("ascope.sensitive_target_unknown"), unknown_members=True, unknown_reason="sensitive_target_unknown",
+                                      path=s["path"]))
                 continue
+            missing = None
         else:
-            perm = GRANT_FOR.get(action)
-            if perm is None:
-                continue  # lock.lock / siren / door covers need control only (below)
-            ok = a.allowed(perm, e)
-        if not ok:
-            key = f"{perm}|{e}"
+            own = s["sens"] == "alarm"
+            missing = next((p for p in perms if not a.allowed(p, e, own=own)), None)
+        if missing is not None:
+            key = f"{missing}|{e}"
             if key not in seen:
                 seen.add(key)
-                out.append(reason("grant_required", e, t("ascope.no_grant_at", perm=PERMISSION_LABELS[perm], name=ctx.name_of(e)), grant=perm, path=s["path"]))
+                out.append(reason("grant_required", e, t("ascope.no_grant_at", perm=PERMISSION_LABELS[missing], name=ctx.name_of(e)), grant=missing, path=s["path"]))
+            continue
+        block = _remote_block(ctx, remote) if remote else None
+        if block:
+            key = f"remote|{e}"
+            if key not in seen:
+                seen.add(key)
+                out.append(reason("entity_not_controllable", e or None, block[1], _remote=block[0], path=s["path"]))
     return out
 
 
@@ -696,9 +793,14 @@ def control_reasons(ctx: Ctx, entity_ids: list[str]) -> list[dict[str, Any]]:
     return out
 
 
-def change_reasons(ctx: Ctx, kind: str, old: dict[str, Any] | None, new: dict[str, Any] | None) -> list[dict[str, Any]]:
+def change_reasons(ctx: Ctx, kind: str, old: dict[str, Any] | None, new: dict[str, Any] | None, *, entity_id: str | None = None,
+                   closure: bool = True) -> list[dict[str, Any]]:
     """Why the caller may NOT change an item whose current content has facts `old` into `new` (empty = may): the manage permission at every target of
-    both, control and the sensitive grants at the targets of the new content."""
+    both, control and the sensitive grants at the targets of the new content. FIX-AUTOMATION3-2571 (CD3-21): the new content of an automation /
+    script is also judged for what the scenes, scripts and automations it calls reach (`run_closure` / `closure_reasons`, transitively,
+    cycle-safe, an unreadable call fails closed) - an item saved here runs later without a person, so its author needs every grant its
+    run would need. `closure=False`: the list / detail `can.edit` (computing the closure of every listed item would read every called
+    config per list request; the save itself always judges it, and its refusal names the grant)."""
     a = ctx.access
     perm = MANAGE_OF[kind]
     out: list[dict[str, Any]] = []
@@ -713,6 +815,8 @@ def change_reasons(ctx: Ctx, kind: str, old: dict[str, Any] | None, new: dict[st
         out.extend(control_reasons(ctx, side["targets"]))
         out.extend(grant_reasons(ctx, side["steps"]))
         out.extend(ref_reasons(ctx, side))
+        if closure and new is not None and kind in ("automation", "script"):
+            out.extend(closure_reasons(ctx, run_closure(ctx, new, entity_id=entity_id)))
     return out
 
 
@@ -786,11 +890,15 @@ def sensitive_steps_view(ctx: Ctx, facts: dict[str, Any]) -> list[dict[str, Any]
         if not s.get("sens") or s["role"] != "device":
             continue
         e = s["entity_id"]
-        if s["sens"] == "alarm":
-            grant = "alarm.disarm" if s["action"] == "alarm_control_panel.alarm_disarm" else "alarm.arm"
-            ok = ctx.access.allowed(grant, e, own=True)
+        perms, _ = step_grants(s)
+        if s.get("unknown_target"):  # FIX-AUTOMATION3-2571: the entity is not known - the strongest rights installation-wide
+            grant = perms[0] if perms else "ha.entity.control"
+            ok = all(ctx.access.wide(p) for p in dict.fromkeys((*UNKNOWN_SCENE_PERMS, *perms)))
+        elif s["sens"] == "alarm":
+            missing = next((p for p in perms if not ctx.access.allowed(p, e, own=True)), None)
+            grant, ok = missing or perms[0], missing is None
         else:
-            grant = GRANT_FOR.get(s["action"], "ha.entity.control")
+            grant = perms[0] if perms else "ha.entity.control"
             ok = ctx.access.allowed(grant, e) if grant != "ha.entity.control" else ctx.access.control(e)
         out.append({"path": s["path"], "entity_id": e, "action": s["action"], "grant": grant, "granted": bool(ok), "class": s["sens"], "label": pol.SENSITIVE_CLASS_LABEL.get(s["sens"], ""),
                     "name": ctx.name_of(e) if ctx.access.can_read_state(e) else e})

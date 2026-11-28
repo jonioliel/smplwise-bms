@@ -194,7 +194,7 @@ def can_and_reasons(ctx: scope.Ctx, env: Env, row: Row, rd: dict[str, Any] | Non
     if editable_source:
         if env.edit_block:
             reasons.append(scope.reason(scope.WRITE_BLOCK_REASON[env.edit_block]))
-        reasons.extend(scope.change_reasons(ctx, kind, facts, facts))
+        reasons.extend(scope.change_reasons(ctx, kind, facts, facts, closure=False))  # FIX-AUTOMATION3-2571: the save judges the closure (not every listed item)
     edit = not reasons
     run_ok = False
     toggle_ok = False

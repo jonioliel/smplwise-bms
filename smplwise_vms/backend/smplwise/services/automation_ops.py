@@ -206,8 +206,8 @@ def reason_error(r: dict[str, Any]) -> ApiError:
         return ApiError(403, "grant_required", r["message"], details={"entity_id": r.get("entity_id"), "grant": r.get("grant"), "path": r.get("path")})
     if code == "entity_not_controllable":
         return ApiError(403, "entity_not_controllable", r["message"], details={"entity_id": r.get("entity_id")})
-    if r.get("unknown_members"):  # VD2-01: a scene whose members cannot be read
-        return ApiError(403, "forbidden", r["message"], details={"entity_id": r.get("entity_id"), "reason": "scene_members_unknown"})
+    if r.get("unknown_members"):  # VD2-01: a scene whose members cannot be read; FIX-AUTOMATION3-2571: a sensitive step whose target is not known
+        return ApiError(403, "forbidden", r["message"], details={"entity_id": r.get("entity_id"), "reason": r.get("unknown_reason") or "scene_members_unknown"})
     return ApiError(403, "forbidden", "אין הרשאה לפעולה זו בהיקף המבוקש.", details={"entity_id": r.get("entity_id")} if r.get("entity_id") else {})
 
 
@@ -1045,9 +1045,16 @@ def set_enabled(w: W, item_id: str, enable: bool, confirm: bool, client_request_
         if enable:
             door_run_guard.judge_enable_item(w.conn, "automation", item_id)  # CR-033 D10a / review I5: no autonomous door opener re-armed from Arx
         reasons = scope.run_reasons(w.ctx, "automation", facts, entity_id=row.entity_id, source=row.source)
+        closure = None
+        if enable:
+            # FIX-AUTOMATION3-2571 (CD3-21): an enabled automation runs unattended - turning it on is judged for what the items it calls
+            # reach, as a human-started run is (FIX-AUTOMATION2-2570); disabling never is (it lowers nothing)
+            closure = scope.run_closure(w.ctx, facts, entity_id=row.entity_id)
+            w.details.update(_closure_details(closure))
+            reasons = reasons or scope.closure_reasons(w.ctx, closure)
         if reasons:
             raise reason_error(reasons[0])
-        if enable and _risky(rd, facts) and confirm is not True:
+        if enable and (_risky(rd, facts) or (closure or {}).get("sensitive")) and confirm is not True:
             raise ApiError(409, "confirmation_required", "פעולה זו דורשת אישור מפורש.")
         w.details.update(entities=facts["targets"], classes=facts["sensitive_classes"], sensitive=facts["sensitive"])
         op_id, again = begin_op(w, client_request_id, "enable" if enable else "disable", "automation", item_id)
@@ -1244,7 +1251,8 @@ def apply_scene(w: W, item_id: str, confirm: bool, client_request_id: str) -> tu
 
 
 # CD2-02 / MFA-STEPUP-GATES-2490: the step-up action of a scene member's manual action (routers/ha.py STEP_UP_GRANTS / STEP_UP_ACTIONS)
-SCENE_STEP_UP = {"alarm_control_panel.alarm_disarm": "alarm.disarm", "alarm_control_panel.alarm_arm_custom_bypass": "alarm.bypass", "lock.unlock": "door.open"}
+SCENE_STEP_UP = {"alarm_control_panel.alarm_disarm": "alarm.disarm", "alarm_control_panel.alarm_arm_custom_bypass": "alarm.bypass", "lock.unlock": "door.open",
+                 "lock.open": "door.open"}  # lock.open: FIX-AUTOMATION3-2571 (CD3-20)
 
 
 def scene_step_up(w: W, steps: list[dict[str, Any]]) -> None:
@@ -1269,7 +1277,7 @@ def _closure_details(closure: dict[str, Any]) -> dict[str, Any]:
     out: dict[str, Any] = {}
     if closure["nested"]:
         out["nested_classes"] = closure["classes"]
-        out["nested_entities"] = list(dict.fromkeys(s["entity_id"] for s in closure["nested"]))
+        out["nested_entities"] = list(dict.fromkeys(s["entity_id"] for s in closure["nested"] if s["entity_id"]))
     if closure["unknown"]:
         out["nested_unknown"] = closure["unknown"]
     return out
