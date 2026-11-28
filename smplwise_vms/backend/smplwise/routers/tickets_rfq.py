@@ -73,10 +73,16 @@ def _detail(conn: sqlite3.Connection, viewer: Viewer, rfq_id: str) -> dict[str, 
     return rfq.detail(conn, viewer, rfq.require_visible(viewer, rfq_id))
 
 
-def _need_view(conn: sqlite3.Connection, viewer: Viewer) -> None:
-    if access.VIEW not in viewer.anywhere:
-        raise audited_refusal(conn, viewer.principal, ApiError(403, "forbidden", text(conn, "אין הרשאה לפעולה הזו."), details={"permission": access.VIEW}),  # SA2-04 (RELEASE-2570-TRAIN)
-                              action=access.VIEW)
+def _need_view(conn: sqlite3.Connection, viewer: Viewer, *, automatic: bool = False) -> None:
+    """tickets.view at some scope, else the 403. A person's read is an audited refusal (SA2-04, RELEASE-2570-TRAIN). FIX-TK3-2571 (deep
+    review TK3-04): `automatic` = a read the app makes by itself for every signed-in user (the navigation badge poll) - the same 403,
+    WITHOUT a `denied` audit row, so a user without ticket rights does not fill the security log with refusals nobody caused."""
+    if access.VIEW in viewer.anywhere:
+        return
+    exc = ApiError(403, "forbidden", text(conn, "אין הרשאה לפעולה הזו."), details={"permission": access.VIEW})
+    if automatic:
+        raise exc  # not a person's action: the badge store reads the 403 as "no badge" (tests/test_audited_refusals_sa2_04.BASELINE)
+    raise audited_refusal(conn, viewer.principal, exc, action=access.VIEW)
 
 
 # ---------------------------------------------------------------- list, meta, create
@@ -156,7 +162,7 @@ class ThresholdBody(BaseModel):
 def get_questions_summary(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """RFQQUESTIONS: the navigation badge - unanswered vendor questions of the open requests the caller manages."""
     viewer = Viewer(conn, principal)
-    _need_view(conn, viewer)
+    _need_view(conn, viewer, automatic=True)  # TK3-04: the shell polls it for every user - refused, not audited
     return rfq_questions.nav_summary(conn, viewer)
 
 

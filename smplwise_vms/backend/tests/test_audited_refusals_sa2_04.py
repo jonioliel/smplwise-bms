@@ -122,6 +122,7 @@ BASELINE: dict[str, int] = {
     "second_factor.py": 1,  # a step-up challenge (the proof is asked for, not refused)
     "service_identity.py": 2,  # defence in depth after an audited `require`: never for an Arx-only identity
     "system_update.py": 1,  # cross-site request (CSRF)
+    "tickets_rfq.py": 1,  # FIX-TK3-2571 (TK3-04): the navigation badge poll the app makes by itself for EVERY user - not a person's action
     "wall.py": 2,  # the profile does not allow acknowledging; a photo folder outside the system's - configuration / validation
 }
 

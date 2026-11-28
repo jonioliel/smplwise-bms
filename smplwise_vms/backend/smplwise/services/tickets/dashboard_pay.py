@@ -8,6 +8,8 @@ overview's payments board, GET /tickets/dashboard/payments - what is waiting for
 
 An instalment due on / after completion has a day only once its work order is done (review F2) - before that it is in neither list. An
 instalment of 0 is never listed. A cancelled demand does not settle the instalment (the money is still owed), exactly as the overdue rule.
+FIX-TK3-2571 (deep review TK3-02, owner decision a): an instalment whose vendor payment demand was marked paid is paid (rfq_terms.is_paid),
+and one whose vendor demand is approved and not paid yet is listed ONCE - under `claims` - never also as an upcoming / overdue instalment.
 
 WHO (section 4): a row is listed only to a caller who may ACT on it, by the rule of the act itself:
   - an instalment: the request passes rfq.visible() and the caller holds tickets.costs + tickets.costs.view where it lies (rfq.can_decide,
@@ -49,12 +51,14 @@ def instalments(conn, *, today: dt.date, tz: dt.tzinfo, until: dt.date | None = 
     terms = store_dash_extra.payable_terms(conn, rfq_terms.PAYMENT_RFQ)
     quote_ids = [t["quote_id"] for t in terms]
     demands = store_dash_extra.demands_of_quotes(conn, quote_ids)
+    claims = store_dash_extra.settled_claims_of_quotes(conn, quote_ids)  # TK3-02: one batched read
     done = store_dash_extra.quotes_done_at(conn, quote_ids)
     out: list[dict[str, Any]] = []
     for t in terms:
         sched = rfq_terms.loads(t["schedule_json"]) or {"items": []}
         completed = local_day(done.get(t["quote_id"]), tz)
         ds = demands.get(t["quote_id"], {})
+        cs = claims.get(t["quote_id"], {})
         for it in sched.get("items") or []:
             if int(it.get("amount_minor") or 0) <= 0:
                 continue
@@ -62,7 +66,7 @@ def instalments(conn, *, today: dt.date, tz: dt.tzinfo, until: dt.date | None = 
             if day is None or day >= until:
                 continue
             d = ds.get(int(it["index"]))
-            if d is not None and d["status"] == "paid":
+            if rfq_terms.is_paid(d, cs, it["index"]) or rfq_terms.claim_state(cs, it["index"]) == "approved":
                 continue
             out.append({"award_id": t["award_id"], "rfq_id": t["rfq_id"], "rfq_vendor_id": t["rfq_vendor_id"], "department_id": t["department_id"],
                         "index": int(it["index"]), "kind": it.get("kind"), "due": it.get("due"), "due_date": day,
