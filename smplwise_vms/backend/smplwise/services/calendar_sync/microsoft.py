@@ -120,6 +120,14 @@ def to_body(ev: OutEvent) -> dict[str, Any]:
 class MicrosoftAdapter:
     provider = "microsoft"
 
+    def sends_series(self, event: OutEvent) -> bool:
+        """FIX-CAL3-2571 (CU3-02): False when `push` sends this recurring entry as its first instance only (`recurrence` has no Graph
+        pattern for its rule, e.g. "the first Tuesday of the month"): the engine then never reads that one event as the whole series."""
+        try:
+            return not event.rrule or recurrence(event) is not None
+        except (ValueError, KeyError):
+            return False
+
     def health(self, connection: ConnectionInfo) -> Health:
         try:
             oauth.access_token("microsoft", connection.id)
