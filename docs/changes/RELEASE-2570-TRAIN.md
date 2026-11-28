@@ -222,7 +222,7 @@ each. `api_inventory.py`: 1962 routes, two descriptions changed (committed `9e6b
 #### 3.2b Third-review rows (PC while the gate holds the runner; one process at a time, `PYTHONUTF8=1`)
 
 FIX-CORE3-2571 at the merge + the `host_refused` labels: `test_notify_email.py` (whole file) 55 passed, `test_fix_core3_2571.py` 14 passed;
-`i18n_backend_errors` 0 texts without English; `ruff check smplwise` clean.
+`i18n_backend_errors` 0 texts without English; `ruff check smplwise` (ruff 0.17.5 of `py -3.12`; the venv has no ruff) clean.
 
 ## 3.3 The shipped UI (the 2.56 way)
 
