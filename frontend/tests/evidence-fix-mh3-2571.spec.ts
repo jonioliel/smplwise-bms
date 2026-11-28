@@ -165,16 +165,19 @@ test.describe('MH3-04: home "turn off" says what happened, when it happened', ()
 test('MH3-03: the site turn-off closed while it runs, then opened again - the first run ending does not take the dialog over', async ({ page }, info) => {
   desktopOnly(info.project.name);
   test.setTimeout(120_000);
-  const mock = await mockHome(page);
+  await mockHome(page);
   const st = { done: false, runs: 0 };
   await page.route('**/api/v1/devices/actions/preview?**', (r) => {
     const q = new URL(r.request().url()).searchParams;
     return json(r, { scope: q.get('scope'), id: q.get('id'), name: q.get('id'), floor_name: null, kind: q.get('kind'), kind_label: '', count: 2, targets: [], by_domain: { light: 2 }, domain_labels: {}, skipped: { already: 0, unavailable: 0 }, excluded: [], never_included: {}, digest: 'dg', note: '', building_id: q.get('building') ?? null, server_time_ms: Date.now() });
   });
   const rec = (id: string) => ({ id, scope: 'area', scope_id: id, scope_name: null, kind: 'all_off', kind_label: '', status: st.done ? 'done' : 'waiting', done: st.done, all_confirmed: st.done, counts: { queued: 0, accepted: st.done ? 0 : 2, confirmed: st.done ? 2 : 0, sent: 0, not_confirmed: 0, refused: 0, unknown: 0, total: 2 }, items: [], note: '' });
-  await page.route('**/api/v1/devices/actions', (r) => (r.request().method() !== 'POST' ? r.fallback() : (st.runs += 1, json(r, rec(`run${st.runs}`), 202))));
+  await page.route('**/api/v1/devices/actions', (r) => {
+    if (r.request().method() !== 'POST') return r.fallback();
+    st.runs += 1;
+    return json(r, rec(`run${st.runs}`), 202);
+  });
   await page.route('**/api/v1/devices/actions/run*', (r) => json(r, rec(new URL(r.request().url()).pathname.split('/').pop()!)));
-  void mock;
   await openHome(page, '');
   // the dialog's chunk is a lazy part of the devices screens: open them once so it is defined
   await page.evaluate(() => { location.hash = '#/devices/building'; });
@@ -209,7 +212,8 @@ test.describe('MH3-06 / MH3-07: the plan editor never reloads or leaves over an 
   type Ed = HTMLElement & Record<string, unknown> & { updateComplete: Promise<boolean> };
   async function editor(page: Page) {
     const reqs: string[] = [];
-    await page.route('**/api/v1/**', (r) => { reqs.push(`${r.request().method()} ${new URL(r.request().url()).pathname.replace(/^.*api\/v1\//, '')}`); return json(r, { code: 'not_found', user_message: 'x', retryable: false, correlation_id: 'c', details: {} }, 404); });
+    // the demo floor (no backend behind the preview); every request the editor makes is recorded
+    page.on('request', (r) => { if (r.url().includes('/api/v1/')) reqs.push(`${r.method()} ${new URL(r.url()).pathname.replace(/^.*api\/v1\//, '')}`); });
     await page.goto('about:blank');
     await page.goto('/?design=a#/explore/floors/f0/edit');
     const ed = page.locator('explore-plan-editor');

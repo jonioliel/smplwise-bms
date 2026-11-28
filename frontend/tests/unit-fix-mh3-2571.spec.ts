@@ -87,7 +87,7 @@ test.describe('MH3-01: an A/C turn-on superseded by a mode key or "off" never bl
       sent.push(action);
       return action === 'climate.set_hvac_mode' ? new Promise<TargetOutcome>(() => undefined) : Promise.resolve({ ok: true, note: null });
     };
-    const set = makeTargetSender(send, () => 'cool', { capMs: 30_000, unknownNote: 'unknown', timer: (fn) => ((fire = fn), () => undefined) } as never);
+    const set = makeTargetSender(send, () => 'cool', { capMs: 30_000, unknownNote: 'unknown', timer: (fn: () => void) => { fire = fn; return () => undefined; } } as never);
     const first = set(Z, 25, true);
     fire(); // the cap's time is up
     const o = await within(first);
