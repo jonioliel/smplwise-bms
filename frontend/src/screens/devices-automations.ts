@@ -42,7 +42,7 @@ import {
 } from '../api/automations';
 import {
   BASE, NO_FILTERS, STATE_FILTERS_OF, withConflicts, applyFilters, banners, countsOf, confirmLine, editPath, editTarget, filtersActive, filtersFromParams, filtersToParams, floorOptions, hiddenScenes, itemPath,
-  newButton, newPath, parseAutomationsRoute, screenKind, segmentOf, segmentOfKind, stateCounts, trashPath, SEGMENTS,
+  newButton, newPath, offersEnableNow, parseAutomationsRoute, screenKind, segmentOf, segmentOfKind, stateCounts, trashPath, SEGMENTS,
   type AutomationsRoute, type ListFilters, type Segment, type StateFilter,
 } from './automations-logic';
 import type { DrawerResult } from './automation-drawer';
@@ -751,9 +751,11 @@ export class DevicesAutomations extends LitElement {
   };
   private async undoDelete(trashId: string, name: string) {
     try {
-      await autoApi().restoreTrash(trashId, { client_request_id: `undo-${trashId}-${Date.now()}` });
-      this.say(tr('"{name}" שוחזר', { name }));
+      const r = await autoApi().restoreTrash(trashId, { client_request_id: `undo-${trashId}-${Date.now()}` });
       await this.loadList();
+      // FIX-AUTOMATION2-2570: a restored automation comes back switched off; the toast offers to turn it on through the normal enable path
+      if (offersEnableNow(r.item)) this.say(tr('"{name}" שוחזר. הוא כבוי עד שתפעילו אותו.', { name }), 'ok', this.enableNowAction(r.item!));
+      else this.say(tr('"{name}" שוחזר', { name }));
     } catch (err) {
       this.say(mapAutomationError(err).message, 'error');
     }
@@ -761,8 +763,15 @@ export class DevicesAutomations extends LitElement {
   private onCopied = (e: CustomEvent<{ item: ItemDetail }>) => {
     void this.loadList();
     this.go(itemPath(segmentOfKind(e.detail.item.kind).id, e.detail.item.id));
-    this.say(tr('שוכפל'));
+    // FIX-AUTOMATION2-2570: the copy of an automation is written switched off - the toast says so; the drawer (modal, open on the copy)
+    // carries the "turn on now" button (a toast button under a modal drawer cannot be pressed)
+    this.say(offersEnableNow(e.detail.item) ? tr('שוכפל. העותק כבוי עד שתפעילו אותו.') : tr('שוכפל'));
   };
+  /** FIX-AUTOMATION2-2570: "turn on now" = the list switch's own path (`toggle`): its confirmation dialog when the server asks for one. */
+  private enableNowAction(item: Item): NonNullable<Note['action']> {
+    return { label: tr('הפעל עכשיו'), run: () => void this.toggle(item, true) };
+  }
+
   private onChanged = () => {
     void this.loadList();
     void this.refreshStatus();
