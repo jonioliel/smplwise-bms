@@ -249,4 +249,4 @@ regenerated views committed.
 
 1. All rows are in (lead, 28.11): 20 rows.
 2. UI rebuilt (section 3.3); the gate is the lead's (install steps in section 5 first).
-3. RELEASE-2560-TRAIN is still IN_PROGRESS in the registry although 2.56.0 is released; left to the lead.
+3. RELEASE-2560-TRAIN closed (DONE, v2.56.0 = 6ea807b2e) at the lead's answer (Q1 a); management only.
