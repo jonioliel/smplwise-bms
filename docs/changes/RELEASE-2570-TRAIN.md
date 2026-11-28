@@ -68,6 +68,10 @@ pushed head of each branch was fetched and taken (all equal to the heads the lea
   35 -> **26** (those files' entries removed, `ha.py` 2 -> 1: `identity_unmapped` stays). New test
   `test_another_users_playback_session_is_an_audited_403` (the 403 of before + one `denied` row). `test_audited_refusals_sa2_04.py`
   walks every router module, so it is listed in `gate_always_run.json` too. PC: the file 11 passed (10 + the new one).
+- Runner run 8 at `39135709a`: (a) unused-exports - `TariffForm`, `TariffEditPlan` (`electricity/tariff-edit.ts`, FIX-UTIL-A-2570) made
+  file-local; (b) `test_saved_views.py` (FIX-VIDEO2-2570's audit-order assertion) listed every `views.%` audit row and now also met
+  the `denied` rows the SA2-04 train fix writes (`views.edit`, `not_owner`): the assertion keeps the same allowed sequence and checks
+  that the refusals are audited (PC: 1 passed).
 - Design ratchet (PC at `553194542`): px-literal 25513 -> 25516 - FIX-FE2-2570's `.scene-note` (`margin-block-start: 6px`,
   `screens/area-quick-sheet-css.ts`) and FIX-CORE-DATA-2570's counters list (`margin:6px ...;padding-inline-start:18px`,
   `screens/system-diagnostics.ts`). Written on the spacing scale with the same values (`calc(var(--sw-s-1) * 1.5)` = 6px,

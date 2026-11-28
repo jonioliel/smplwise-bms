@@ -77,6 +77,9 @@ def test_personal_and_shared_views(settings):
     assert c.delete(f"/api/v1/views/{mine['id']}", headers=as_user("ron")).status_code == 404, "soft-deleted rows are gone for the API"
     # audited, and part of a project backup
     with app.state.db.connection() as conn:
-        actions = [r["action"] for r in conn.execute("SELECT action FROM audit_log WHERE action LIKE 'views.%' ORDER BY rowid").fetchall()]
+        actions = [r["action"] for r in conn.execute("SELECT action FROM audit_log WHERE action LIKE 'views.%' AND decision = 'allowed' ORDER BY rowid").fetchall()]
+        denied = [tuple(r) for r in conn.execute("SELECT action, reason FROM audit_log WHERE action LIKE 'views.%' AND decision = 'denied' ORDER BY rowid").fetchall()]
     assert actions == ["views.create", "views.create", "views.create", "views.update", "views.update", "views.delete"]
+    # RELEASE-2570-TRAIN (SA2-04): the refused edits / deletes of another user's view are audited too (rbac.audited_refusal)
+    assert denied and all(d == ("views.edit", "not_owner") for d in denied), denied
     assert "saved_views" in backup.PROJECT_TABLES

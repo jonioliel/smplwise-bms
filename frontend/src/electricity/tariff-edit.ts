@@ -11,14 +11,14 @@
 import type { PriceMode, Tariff, TariffVersion } from '../api/electricity-billing';
 import type { TouDefinition } from './elec-tou';
 
-export interface TariffForm {
+interface TariffForm {
   name: string;
   price: string;
   mode: PriceMode;
   from: string;
 }
 
-export type TariffEditPlan = 'nothing' | 'rename' | 'version';
+type TariffEditPlan = 'nothing' | 'rename' | 'version';
 
 /** "0.5430" and "0.543" are the same price; "00.5" and "0.5" too. Not a number -> the text as typed (it then differs). */
 export function decimalKey(s: string | null | undefined): string {
