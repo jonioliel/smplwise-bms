@@ -1,5 +1,7 @@
 # RELEASE-2570-TRAIN - the 2.57.0 train
 
+**Status (29.11): all 20 rows merged, UI rebuilt, `release_check.py` "ready for the owner's approval" (only the tag missing). Train ready for the gate.**
+
 Branch `release/2570-train`, worktree `C:\cloude\smplwise-2570train`, at `v2.56.0` (`6ea807b2e` = `origin/main`). Coordinator: the 2.57
 train agent (merges, train fixes, version bump, draft changelog, registry, PC checks, runner checks, the UI rebuild at the end). The
 release gate, the tag, `main` and the `addon` branch are the lead's; nothing was installed, no lab / Home Assistant / device / WisKey
@@ -181,7 +183,47 @@ of FIX-WISKEY2 - fixed, section 2). ruff clean. Gate selftests (repo copies, `p2
 `selftest_gate_trust`, `selftest_gate_speed_2550`, `selftest_engine_sync`, `selftest_entry_check`, `selftest_fe_static`,
 `selftest_gate_fast`: all PASSED / OK.
 
-Run 8 (FIX-AUTOMATION2): PENDING
+Run 8 at `39135709a` (all rows in; FIX-AUTOMATION2, FIX-SECURITY2, FIX-UTIL-A + the specs the rows could not run): `tsc`, `typecheck`,
+`lint`, `vite build` 0; **unused-exports FAILED** (`TariffForm`, `TariffEditPlan` - fixed, section 2); Node unit (11 files incl.
+`unit-fix-automation2-2570`, `unit-tariff-edit-2570`, the i18n home / en / cal-elec specs) 157 passed, 4 skipped. Page specs against the
+vite PREVIEW (desktop): 116 passed, 6 skipped, 30 failed - all 30 in `electricity-accounts.spec.ts` (waits for its harness page
+`/tests/electricity-harness/`, which only the Vite DEV server serves) and the two passkey page-unit specs (`unit-mfa-ha-passkey-2520`,
+`unit-mfa-reset-channel-ui-2520`: `SW_UNIT_PAGES=1` specs for the dev server) - wrong server for those specs, re-run on the dev server
+below; the rest passed: `evidence-fix-automation2-2570`, `evidence-automations-list`, `unit-brand-load-2570`,
+**`notice-tv-gone-recovers-2570`, `evidence-presence-settings`, `evidence-fix-video-2570`**, `evidence-honest-states-2540`,
+`evidence-schedules-list`, `fix-fe-2570`, `ha-feed-counters-2570`. Backend, all exit 0 except one: `test_fix_automation2_2570` 14,
+`fix_automation_2570` 26, `automations_access` 6, `automations_api` 7, `automations_scope` 13, `ha` 5, `devices` 64, `mfa_stepup_gates` 19,
+`audited_refusals_sa2_04` 11, `rbac` 7, `fixture_job` 16, `door_automation_295` 93, `calendar_feed_review_2351` 16, `wall` 15, `presence` 21,
+`tickets_budgets` 11, `tickets_rfq` 43, `tickets_costs` 35, `playback_sync` 1, `exports` 5, `util_a_electricity` 3, `util_a_emergency` 7,
+`util_a_temperature` 6, `util_a_water` 10, `emergency_readiness_295` 22, `readiness_96` 21, `infra_temperature` 59, `water_meters_s1` 19,
+`water_alerts_s2` 16, `water_billing_s3` 20, `energy_billing_api` 37, `energy_tou_billing` 21, `energy_manual_readings` 14, `i18n_errors_en` 9,
+`i18n_runtime_errors` 8, `singletons_registered` 4, `gate_always_run` 19, `janitor` 12, `version` 1, `release_notes_marker` 8 passed;
+**`test_saved_views` 1 failed** (the SA2-04 audit rows - fixed, section 2). ruff clean.
+
+Dev-server lane at `d6c42e829` (`~/work/p2570_train_dev.sh`: Vite dev on 127.0.0.1, desktop): `electricity-accounts.spec.ts` (with
+FIX-UTIL-A's tariff dialog) **20 passed**; `SW_UNIT_PAGES=1` page-unit specs `unit-mfa-ha-passkey-2520`, `unit-mfa-reset-channel-ui-2520`,
+`unit-brand-load-2570`: **12 passed, 6 skipped** (the six `shots:` tests, they need `SW_SHOTS_DIR`; the passkey ceremonies RAN and passed).
+
+Run 9 at `d6c42e829`: `tsc`, `typecheck`, `lint`, **unused-exports OK**, `vite build` 0; `unit-tariff-edit-2570` 5 passed; `test_saved_views` 1,
+`test_audited_refusals_sa2_04` 11 passed; ruff clean.
+
+PC at `39135709a` (one process at a time, `PYTHONUTF8=1`): `gen_wire_types --check`, `error_contract_inventory --check` (0 legacy 422),
+`i18n_backend_errors` (2335 texts, 0 without English), `wire_ratchet` (897 = baseline), `request_strict_ratchet --check` (144),
+`sync_integration --check`, `build_guide --check`, `design_ratchet` (no count above the baseline; px-literal 25513),
+`migration_downgrade_check --from v2.56.0` (PASS, no migration added), `lint_spec_waits --new-since v2.56.0` (0 findings in 25 files): exit 0
+each. `api_inventory.py`: 1962 routes, two descriptions changed (committed `9e6ba5902`).
+
+### 3.3 The shipped UI (the 2.56 way)
+
+`npm run build:addon` on the runner (`~/work/p2570_train_buildui.sh d6c42e829`, slot B, a copy of the 2.56 script: detached worktree,
+the main checkout's `node_modules` linked, 0 untracked files under the stamp inputs); `tar` of `www` / `www-public` copied to the PC as
+base64, sha256 `39278f2f0e99...64e6` verified equal on both sides, both directories emptied, archive extracted. rc 0; arx-shell-2.57.0;
+0 `.map` files and 0 `sourceMappingURL` (373 maps archived under `~/smplwise-results/sourcemaps/2.57.0`); `www/build-stamp.json`:
+version 2.57.0, 2147 input files, inputs_sha256 `663e0b56c098...`, source_commit `d6c42e829`. (A first build at `39135709a` stopped at
+`git fetch`: a ref lock taken by run 8's fetch at the same moment; nothing was built.) `scripts/release_check.py` on the PC after the
+extract: **"ready for the owner's approval"** - only the v2.57.0 tag is missing (and TR-03 NOT_CHECKED: no results directory on the PC).
+Any later change under the stamp inputs (`frontend/src`, `frontend/public`, the entry pages, Vite configs, `package*.json`,
+`tsconfig.json`) needs a new build.
 
 ## 4. Registry
 
@@ -206,5 +248,5 @@ regenerated views committed.
 ## 6. Open points
 
 1. All rows are in (lead, 28.11): 20 rows.
-2. UI rebuild (`npm run build:addon` on the runner) only after the lead's "all rows in", then the gate (the lead's).
+2. UI rebuilt (section 3.3); the gate is the lead's (install steps in section 5 first).
 3. RELEASE-2560-TRAIN is still IN_PROGRESS in the registry although 2.56.0 is released; left to the lead.
