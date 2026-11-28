@@ -143,7 +143,7 @@ follows the interface's direction with the room name in its own `bdi`; give the 
 | `npx vite build` at `39135709a` | runner, job `p2571r_mh_shots.sh` (slot B) | exit 0 |
 | Probe MH3-01 end to end (built app, home mocks) | same job | failed as predicted: requests `set_hvac_mode cool`, `set_hvac_mode heat`; dial 26°; 0 toasts; 0 `set_temperature` |
 | Phone captures: home main, a room, climate, lights, doors and the wall panel (kiosk) room; 360x780, 390x844, 430x932; Hebrew / English; light / dark; plus worst-case data (long names, 14 lights) at 360 | same job, throw-away spec `p2571r-mh.spec.ts` | 26 capture tests passed, 78 captures. Every capture: page scroll 0, no inner scroll container, nothing mirrored but directional icons and the dimmer edge (English only). The only elements past the screen edge are the dimmer's decorative `.dim-edge` inside its clipped track (not visible, no scroll). Visual: MH3-08 |
-| Wall display (`sw-wall`) on tablets 1280x800 / 800x1280 | same job | Hebrew: 2 passed (the `.wall` box is 2 px wider than the screen, clipped, no scroll). English: 2 timed out waiting for `sw-wall` - section 6, not concluded |
+| Wall display (`sw-wall`) on tablets 1280x800 / 800x1280 | same job | Hebrew: 2 passed (the `.wall` box is 2 px wider than the screen, clipped, no scroll). English: 2 timed out waiting for `sw-wall` - a fault of the capture itself (section 6); not verified |
 
 NOT_RUN: the area's unit lane and backend files were not re-run (the rows' own notes report them; the gate runs them); no pixel /
 evidence suites; no regression test was written (review only, no product code).
@@ -168,9 +168,11 @@ evidence suites; no regression test was written (review only, no product code).
 
 ## 6. Still not covered (honest)
 
-- The wall display in English on a tablet did not mount in the capture (Hebrew did, with the same mock). A follow-up probe was queued
-  on the runner behind about 20 waiting jobs and had not run when this report was written: it may be the mock (it answers every unknown
-  route with `{}`) or a real fault of the English wall. To be checked first.
+- The wall display in English on a tablet was not captured. My capture set the language only in the browser's copy while the mock's
+  server preference said Hebrew; `syncUiLang()` (`main.ts:21`, `i18n/ui-lang.ts:48`) then reloads the page to follow the server, and the
+  test's init script put English back on every load - a reload loop of the test, read in the code, not a product fault. A corrected probe
+  (the preference served as English) was queued on the runner behind about 20 waiting jobs and had not run when this report was
+  written; the English wall display on tablets therefore stays unverified.
 - `explore-plan-editor.ts` drawing tools (walls, curves, stairs, circuits, the detect review, the package / IFC / DXF import dialogs):
   only the reload / save entry points above were read.
 - `sw-plan-3d.ts` / `scene-three.ts` scene building, realism and walk; `xsection/sw-xsection.ts` and the mini widgets (rendering);
