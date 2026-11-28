@@ -150,3 +150,21 @@ def test_tk3_04_the_badge_poll_is_refused_without_an_audit_row_and_a_persons_rea
     assert _denied_view(s4, "vic") == before, "the automatic badge poll wrote denied audit rows"
     assert s4.c.get(f"{API}/tickets/rfqs", headers=s4.h("vic")).status_code == 403
     assert _denied_view(s4, "vic") == before + 1, "a person's read of the list is still audited"
+
+
+def test_tk3_04_the_readiness_strip_read_is_refused_without_an_audit_row(s4):
+    """Same class (lead 29.11): GET /tickets/readiness is read by the handlers page by itself on every opening - refused, not audited."""
+    s4.c.get(f"{API}/me", headers=s4.h("vic"))
+
+    def rows() -> int:
+        with s4.db.connection(mode="read") as conn:
+            return conn.execute("SELECT COUNT(*) FROM audit_log WHERE decision = 'denied' AND actor_username = 'vic' "
+                                "AND action IN ('ticket.readiness', 'ticket.contacts')").fetchone()[0]
+
+    before = rows()
+    for _ in range(3):
+        r = s4.c.get(f"{API}/tickets/readiness", headers=s4.h("vic"))
+        assert r.status_code == 403 and r.json()["code"] == "forbidden", r.text
+    assert rows() == before, "the page's automatic readiness read wrote denied audit rows"
+    assert s4.c.get(f"{API}/tickets/contacts", headers=s4.h("vic")).status_code == 403
+    assert rows() == before + 1, "a person's read of the directory is still audited"

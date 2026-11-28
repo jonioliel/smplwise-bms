@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn
 from ..errors import ApiError
-from ..rbac import Principal, audited_refusal
+from ..rbac import Principal
 from ..services.tickets import access, contacts
 from ..services.tickets.access import Viewer, text
 from ._common import rid as _rid
@@ -82,8 +82,9 @@ def get_readiness(principal: Principal = Depends(current_principal_ro), conn: sq
 
     viewer = Viewer(conn, principal)
     if not (contacts.may_edit_directory(viewer) or access.MANAGE in viewer.anywhere):
-        raise audited_refusal(conn, principal, ApiError(403, "forbidden", text(conn, "אין הרשאה לפעולה הזו."), details={"permission": access.CONFIGURE}),  # SA2-04 (RELEASE-2570-TRAIN)
-                              action="ticket.readiness")
+        # FIX-TK3-2571 (TK3-04, same class): the page reads this strip by itself on every opening - the same 403, no `denied` audit row
+        # (tests/test_audited_refusals_sa2_04.BASELINE); the directory's own reads and every write keep their audited refusals
+        raise ApiError(403, "forbidden", text(conn, "אין הרשאה לפעולה הזו."), details={"permission": access.CONFIGURE})
     return readiness.readiness(conn, department_id)
 
 
