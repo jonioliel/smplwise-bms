@@ -368,6 +368,8 @@ for (const scheme of ['light', 'dark'] as const) {
       const clear = () => page.evaluate(() => { for (const el of [...document.body.children]) if (el.tagName.includes('-')) el.remove(); });
       // the electricity replacement: the first press (after the fix: the preview with the outlier warning)
       await openElecReplace(page);
+      await page.waitForTimeout(300);
+      await shot('elec-dialog');
       await page.locator('elec-meter-card [data-replace-save]').click();
       await page.waitForTimeout(500);
       await shot('elec-replace');
@@ -377,6 +379,8 @@ for (const scheme of ['light', 'dark'] as const) {
       await expect(page.locator('water-meter-card [data-epochs]')).toBeVisible();
       await call(page, 'water-meter-card', 'openDlg', 'replace');
       await page.locator('water-meter-card #wfr').fill('54.3');
+      await page.waitForTimeout(300);
+      await shot('water-dialog');
       await page.locator('water-meter-card [data-meter-replace-dialog] [data-dialog-save]').click();
       await page.waitForTimeout(500);
       await shot('water-replace');
