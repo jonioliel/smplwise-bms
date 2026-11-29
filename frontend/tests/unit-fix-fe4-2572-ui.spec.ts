@@ -145,7 +145,7 @@ const ANSWERS = {
 async function drawerRun(page: Page, kind: 'automation' | 'script', id: string): Promise<{ text: string; tone: string }> {
   await page.evaluate(({ kind, id }) => {
     document.querySelectorAll('automation-drawer').forEach((e) => e.remove());
-    const el = document.createElement('automation-drawer') as HTMLElement & Record<string, unknown>;
+    const el = document.createElement('automation-drawer') as unknown as HTMLElement & Record<string, unknown>;
     const w = window as unknown as { results: Array<{ text: string; tone: string }> };
     w.results = [];
     el.addEventListener('result', (e) => w.results.push((e as CustomEvent<{ text: string; tone: string }>).detail));
@@ -182,7 +182,7 @@ test('FE4-07 drawer: the confirmed re-send after confirmation_required keeps the
   const sent = await setup(page, automationsHandler(fx, (n) => (n === 1 ? fail('confirmation_required', 'פעולה זו דורשת אישור מפורש.', 409) : { status: 202, body: { run_id: 'r1', op_id: 'o1' } })));
   fx.current = await automationFixture(page);
   await page.evaluate((id) => {
-    const el = document.createElement('automation-drawer') as HTMLElement & Record<string, unknown>;
+    const el = document.createElement('automation-drawer') as unknown as HTMLElement & Record<string, unknown>;
     el.kind = 'automation';
     el.itemId = id;
     el.view = 'detail';
@@ -202,7 +202,7 @@ test('FE4-07 drawer: the confirmed re-send after confirmation_required keeps the
 async function openEditor(page: Page, id: string) {
   await page.evaluate((id) => {
     document.querySelectorAll('automation-builder').forEach((e) => e.remove());
-    const el = document.createElement('automation-builder') as HTMLElement & Record<string, unknown>;
+    const el = document.createElement('automation-builder') as unknown as HTMLElement & Record<string, unknown>;
     el.itemId = id;
     el.mode = 'edit';
     el.open = true;
@@ -280,7 +280,7 @@ const empty = { items: [], summary: { open: 0, acked: 0, last_7d: 0, open_leaks:
 
 async function mountCard(page: Page, id: string, rules: { night_from: string; night_to: string } | null = { night_from: '01:00', night_to: '05:00' }) {
   await page.evaluate(({ id, rules }) => {
-    const el = document.createElement('water-meter-card') as HTMLElement & Record<string, unknown>;
+    const el = document.createElement('water-meter-card') as unknown as HTMLElement & Record<string, unknown>;
     el.canManage = true;
     el.canAck = true;
     el.rules = rules;
@@ -401,7 +401,7 @@ test('FE4-08: a viewer without water.manage sees the STORED night window (from t
   }, ['water.view']);
   await refreshWater(page);
   await page.evaluate(() => {
-    const el = document.createElement('water-meters-page') as HTMLElement & { params: URLSearchParams; segments: string[] };
+    const el = document.createElement('water-meters-page') as unknown as HTMLElement & { params: URLSearchParams; segments: string[] };
     el.segments = [];
     el.params = new URLSearchParams('meter=A');
     document.body.append(el);
@@ -461,7 +461,7 @@ for (const scheme of ['light', 'dark'] as const) {
       const clear = () => page.evaluate(() => document.querySelectorAll('body > *:not(script)').forEach((e) => e.remove()));
       // 1. the meter card of a viewer: the stored window, an alert opened last week and snoozed for three days
       await page.evaluate(() => {
-        const el = document.createElement('water-meters-page') as HTMLElement & { params: URLSearchParams; segments: string[] };
+        const el = document.createElement('water-meters-page') as unknown as HTMLElement & { params: URLSearchParams; segments: string[] };
         el.segments = [];
         el.params = new URLSearchParams('meter=A');
         document.body.append(el);
