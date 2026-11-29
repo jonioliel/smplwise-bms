@@ -571,6 +571,7 @@ export class SystemTabsMode extends LitElement {
       this.flash(tr('ברירת המחדל נשמרה'));
     } catch (err) {
       this.error = describeError(err);
+      void this.resync();
     } finally {
       this.busy = false;
     }
@@ -782,6 +783,7 @@ export class SystemTabsMode extends LitElement {
       this.flash(placeStrings().saved);
     } catch (err) {
       this.error = describeError(err);
+      void this.resync();
     } finally {
       this.busy = false;
     }
@@ -796,6 +798,7 @@ export class SystemTabsMode extends LitElement {
       this.flash(placeStrings().savedOwn);
     } catch (err) {
       this.error = describeError(err);
+      void this.resync();
     } finally {
       this.busy = false;
     }
@@ -907,9 +910,27 @@ export class SystemTabsMode extends LitElement {
       this.flash(tr('ההעדפה נשמרה'));
     } catch (err) {
       this.error = describeError(err);
+      void this.resync();
     } finally {
       this.busy = false;
     }
+  }
+
+  /** FIX-SA3-2571 (third deep review SA3-12 item 2): after a refused save the radios and selects show the STORED choice again - a
+   * control the person changed keeps its own DOM state, and the unchanged bound value never puts it back. */
+  private async resync(): Promise<void> {
+    await this.updateComplete;
+    const root = this.shadowRoot;
+    if (!root) return;
+    const radios = (name: string, value: string) => root.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`).forEach((i) => (i.checked = i.value === value));
+    radios('dd-place-inst', this.plInst);
+    radios('dd-place-own', this.plOwn ?? '');
+    radios('inst-mode', this.inst.mode);
+    radios('own-mode', this.own.mode ?? '');
+    root.querySelectorAll<HTMLSelectElement>('select[data-group]').forEach((el) => {
+      const [scope, g] = (el.dataset.group ?? '').split(':');
+      el.value = (scope === 'inst' ? this.inst.groups : this.own.groups)[g as TabGroup] ?? '';
+    });
   }
 
   private withGroup(groups: TabModeGroups, g: TabGroup, v: string): TabModeGroups {

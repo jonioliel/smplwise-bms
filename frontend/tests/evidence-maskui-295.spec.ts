@@ -166,6 +166,32 @@ test.describe('MASKUI-295 privacy-mask editor (mocked backend, no device)', () =
     expect(st.hits.filter((h) => h.startsWith('POST'))).toEqual([]);
   });
 
+  // FIX-SA3-2571 (third deep review SA3-08): the draft cannot change while the read-only preview is in flight, and the write sends exactly
+  // the previewed mask (before: a region added during the preview was written with the previewed etag, unseen by the administrator).
+  test('SA3-08: no edit while the preview runs; the write sends the mask that was reviewed', async ({ page }) => {
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((r) => (release = r));
+    await page.route('**/api/v1/nvr/privacy-masks/preview', async (route) => {
+      await held;
+      await route.fallback();
+    });
+    await open(page);
+    await addRegion(page);
+    await expect(q(page, '[data-pm-region]')).toHaveCount(2);
+    await q(page, '[data-pm-review]').click();
+    await expect.poll(() => st.hits.filter((h) => h.startsWith('POST nvr/privacy-masks/preview')).length).toBe(0); // held before the mock
+    await q(page, '[data-pm-add]').click({ force: true });
+    await page.waitForTimeout(200);
+    release();
+    await expect(q(page, '[data-pm-review-step]')).toBeVisible();
+    const sent = (st.previews[0] as { items: { camera_id: string; regions: unknown[] }[] }).items[0].regions.length;
+    expect(sent).toBe(2);
+    await q(page, '[data-pm-next]').click();
+    await page.locator(`${SCREEN} [data-pm-confirm]`).click();
+    await expect(q(page, '[data-pm-done-step]')).toBeVisible();
+    expect(st.applies[0].items[0].regions, 'the written mask is the reviewed one').toHaveLength(sent);
+  });
+
   test('review is read only; the write leaves ONLY by the confirm button; the result and the undo', async ({ page }) => {
     await open(page);
     const added = await addRegion(page);

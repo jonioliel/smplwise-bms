@@ -159,6 +159,10 @@ METHOD_DEVICE_KEY = "device_key"  # MFA-DEVICEKEY-2490 (slice 8): a phone-key si
 METHOD_PUSH = "push"  # an approval on the phone (services/push_approval: number matching, signed by the phone key) - `security.push_approval`
 METHOD_ALARM_PIN = "alarm_pin"  # the personal alarm code (CR-010) for an alarm action only - `security.step_up_alarm_pin`
 ACTION_BOUND_METHODS = frozenset({METHOD_PUSH, METHOD_ALARM_PIN})
+# FIX-SA3-2571 (third deep review SA3-02, owner decision): a phone-key proof given for a named action is action-bound too - the phone
+# shows exactly the signed action, so the confirmation opens exactly that action (one request), never the whole window. Unlike the two
+# above it may also prove the caller's own factor change (`fresh_proof(action=...)`); a once-action keeps its once-proof (mark_once).
+ACTION_BOUND_FACTOR_METHODS = frozenset({METHOD_DEVICE_KEY})
 ALARM_PIN_KEY = "security.step_up_alarm_pin"
 DEFAULT_ALARM_PIN = "off"  # owner rule: a new behaviour ships off (CR-011 Q6 = a, owner q24 a: the personal alarm code; opt-in here)
 STATE_ATTR = "sw_step_up"  # request.state: "ok" once this request passed the gate (require() may run several times)
@@ -486,15 +490,16 @@ def valid_until(conn: sqlite3.Connection, request: Any, principal: Any) -> float
     return best
 
 
-def _satisfied(conn: sqlite3.Connection, request: Any, principal: Any, key: str, *, strict: bool = False) -> bool:
+def _satisfied(conn: sqlite3.Connection, request: Any, principal: Any, key: str, *, strict: bool = False, peek: bool = False) -> bool:
     """Does the session hold a proof that counts now? `strict` (MFA-SECFIX-2500 SR-4, a change of the caller's own factors): a proof
-    made with a recovery code - at step-up or at sign-in - does not count."""
+    made with a recovery code - at step-up or at sign-in - does not count. `peek` (FIX-SA3-2571 SA3-03): look only - a one-shot proof
+    is not spent (a check made before the request that will use it)."""
     window = minutes(conn) * 60
     now = _now()
     m = _get(key)
     if m is not None and m.user_id == principal.user_id and not (strict and m.method in RECOVERY_PROOFS):
         if m.one_shot:
-            if _fresh(now - m.at, ONE_SHOT_S) and _consume(key, m):
+            if _fresh(now - m.at, ONE_SHOT_S) and (peek or _consume(key, m)):
                 return True
         elif window > 0 and _fresh(now - m.at, window):
             return True
@@ -578,19 +583,21 @@ def require_recent_sign_in(request: Any, action: str) -> None:
         raise reauth_error(action)
 
 
-def require_first_factor_freshness(conn: sqlite3.Connection, request: Any, principal: Any, action: str) -> None:
+def require_first_factor_freshness(conn: sqlite3.Connection, request: Any, principal: Any, action: str, *, peek: bool = False) -> None:
     """MFA-SECFIX-2500 SR-3: enrolling a factor - the authenticator code, a passkey, a phone key. A user who has a step-up method
     already needs, while step-up is on, a proof that counts for a factor change (`fresh_proof`, never a recovery code); a user with NO
     method (a first factor) needs a recent sign-in of this session - else 403 `reauth_required` (sign in again). A stolen session long
     after its sign-in therefore cannot take the account's first factor.
     MFA-FACTOR-HARDEN-2520 (review MFA-REVIEW-2520 N-1, owner-approved): with step-up off, a factor ADDED next to an existing one gets
     the SAME rule as a first factor - a sign-in of this session within 5 minutes on the remote channel - so a stolen old session cannot
-    plant a factor of its own either. The local channel stays the break-glass path; with step-up on the proof applies as before."""
+    plant a factor of its own either. The local channel stays the break-glass path; with step-up on the proof applies as before.
+    FIX-SA3-2571 (SA3-02 / SA3-03): an action-bound proof for exactly `action` counts too; `peek` = the same check without spending a
+    one-shot proof - asked BEFORE a ceremony (the phone-key `register` challenge), so a refusal comes before the phone acts."""
     if methods_of(conn, principal.user_id):
         if not _is_remote(request):
             return  # the local channel stays the break-glass path
         if factor_change_proof_on(conn):
-            if not fresh_proof(conn, request, principal):
+            if not fresh_proof(conn, request, principal, action=action, peek=peek):
                 raise required_error(conn, principal, action)
             return
     require_recent_sign_in(request, action)
@@ -601,7 +608,8 @@ def recovery_allowed(action: str | None) -> bool:
     return (action or "") not in NO_RECOVERY_ACTIONS
 
 
-def fresh_proof(conn: sqlite3.Connection, request: Any, principal: Any, *, local_sign_in: bool = True, strict: bool = True) -> bool:
+def fresh_proof(conn: sqlite3.Connection, request: Any, principal: Any, *, local_sign_in: bool = True, strict: bool = True,
+                action: str | None = None, peek: bool = False) -> bool:
     """MFA-PASSKEYS-2490: does the caller's session hold a proof right now (the window, a one-shot proof - then spent - or, unless
     `local_sign_in` is False, a local sign-in that showed the factor within the window)? For the factor changes that need a proof
     whatever the switch says (adding a passkey to an account that already has a factor, removing one): not the gate, so neither the
@@ -609,19 +617,26 @@ def fresh_proof(conn: sqlite3.Connection, request: Any, principal: Any, *, local
     keeps its own fresh-sign-in rule for the sign-in part).
     MFA-SECFIX-2500 SR-4: `strict` (default; minting recovery codes, adding a passkey or a phone key - FACTOR_ADD_ACTIONS): a proof
     made with a recovery code (at step-up or at sign-in) never counts (owner questions page Q13: a recovery code is a window proof
-    only). `strict=False`: removing one's own passkey / phone key (the lost-device path)."""
+    only). `strict=False`: removing one's own passkey / phone key (the lost-device path).
+    FIX-SA3-2571 (SA3-02): `action` - the factor change asked for; a phone-key proof bound to exactly that action counts (spent unless
+    `peek`). `peek`: a check that spends nothing."""
     key = session_key(request, principal)
     if key is None:
         return False
     if local_sign_in:
-        return _satisfied(conn, request, principal, key, strict=strict)
+        if _satisfied(conn, request, principal, key, strict=strict, peek=peek):
+            return True
+        return bool(action) and _take_action(request, principal, action or "", peek=peek)
     m = _get(key)
-    if m is None or m.user_id != principal.user_id or (strict and m.method in RECOVERY_PROOFS):
-        return False
-    if m.one_shot:
-        return _fresh(_now() - m.at, ONE_SHOT_S) and _consume(key, m)
-    window = minutes(conn) * 60
-    return window > 0 and _fresh(_now() - m.at, window)
+    if m is not None and m.user_id == principal.user_id and not (strict and m.method in RECOVERY_PROOFS):
+        if m.one_shot:
+            if _fresh(_now() - m.at, ONE_SHOT_S) and (peek or _consume(key, m)):
+                return True
+        else:
+            window = minutes(conn) * 60
+            if window > 0 and _fresh(_now() - m.at, window):
+                return True
+    return bool(action) and _take_action(request, principal, action or "", peek=peek)
 
 
 # ---------------------------------------------------------------- proofs
@@ -873,8 +888,12 @@ def _action_key(action: str, key: str) -> str:
 
 def mark_action(request: Any, principal: Any, action: str, method: str) -> float | None:
     """MFA-T095-REST-2530: an action-bound proof (`push`, `alarm_pin`): good for ONE gated request of exactly `action` on this session
-    within ONE_SHOT_S - never the window, never another action. Kept apart from the window mark (a window proof is not replaced)."""
-    if method not in ACTION_BOUND_METHODS or action in ANY_ONCE_ACTIONS or action in FACTOR_CHANGE_ACTIONS:
+    within ONE_SHOT_S - never the window, never another action. Kept apart from the window mark (a window proof is not replaced).
+    FIX-SA3-2571 (SA3-02): `device_key` too - and for the caller's own factor change as well (never a once-action)."""
+    if method in ACTION_BOUND_FACTOR_METHODS:
+        if action in ANY_ONCE_ACTIONS:
+            raise ValueError(method)
+    elif method not in ACTION_BOUND_METHODS or action in ANY_ONCE_ACTIONS or action in FACTOR_CHANGE_ACTIONS:
         raise ValueError(method)
     key = session_key(request, principal)
     if key is None:
@@ -884,13 +903,13 @@ def mark_action(request: Any, principal: Any, action: str, method: str) -> float
     return _to_wall(m.at + ONE_SHOT_S)
 
 
-def _take_action(request: Any, principal: Any, action: str) -> bool:
+def _take_action(request: Any, principal: Any, action: str, *, peek: bool = False) -> bool:
     key = session_key(request, principal)
     if key is None:
         return False
     k = _action_key(action, key)
     m = _get(k)
-    return m is not None and m.user_id == principal.user_id and _fresh(_now() - m.at, ONE_SHOT_S) and _consume(k, m)
+    return m is not None and m.user_id == principal.user_id and _fresh(_now() - m.at, ONE_SHOT_S) and (peek or _consume(k, m))
 
 
 def once_details(conn: sqlite3.Connection, principal: Any, action: str) -> dict[str, Any]:

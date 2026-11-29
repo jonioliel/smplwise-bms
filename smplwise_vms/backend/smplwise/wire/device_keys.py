@@ -51,6 +51,9 @@ class DeviceKeyRow(WireModel):
     last_used_at: str | None
     attested: Attested
     counts: bool
+    # FIX-SA3-2571 (third deep review SA3-01): the first 16 hex characters of SHA-256(SPKI DER) - never the whole fingerprint, never the
+    # key. The Android app compares it with the key it created, so a registration whose answer was lost is adopted, not repeated.
+    fp: str | None = None
 
 
 class DeviceKeyList(WireModel):

@@ -14,6 +14,36 @@ const VERSION = 'v1';
 const ACTION_RE = /^[a-z][a-z0-9_.]{0,63}$/;
 const APPROVAL_RE = /^auth\.push_approval\.n(\d{2})$/;
 
+/** FIX-SA3-2571 (third deep review SA3-02): the gated actions by their exact server id (services/step_up.py) - the same table as the
+ * Android app's DeviceKeyPolicy.promptOf. A proof for a named action opens exactly that action (one request, the server binds it). */
+const EXACT: Record<string, () => string> = {
+  'alarm.disarm': () => tr('נטרול האזעקה'),
+  'alarm.bypass': () => tr('עקיפת חיישן באזעקה'),
+  'door.open': () => tr('פתיחת דלת'),
+  'door.unlock': () => tr('פתיחת דלת'),
+  'access.doors.open': () => tr('פתיחת דלת'),
+  'access.release': () => tr('פתיחת דלת'),
+  'rbac.assign': () => tr('שינוי הרשאות'),
+  'rbac.roles.manage': () => tr('שינוי הרשאות'),
+  'rbac.system_admin.assign': () => tr('מינוי מנהל מערכת'),
+  'identity.local.manage': () => tr('שינוי משתמשים'),
+  'users.ha_manage': () => tr('שינוי משתמשים'),
+  'auth.device_key.register': () => tr('הוספת מפתח טלפון'),
+  'auth.device_key.revoke': () => tr('ביטול מפתח טלפון'),
+  'auth.passkey.register': () => tr('הוספת מפתח גישה'),
+  'auth.passkey.remove': () => tr('הסרת מפתח גישה'),
+  'auth.second_factor.enroll': () => tr('הפעלת אימות דו־שלבי'),
+  'auth.recovery_codes.regenerate': () => tr('יצירת קודי שחזור חדשים'),
+  'auth.second_factor.reset': () => tr('איפוס האימות של משתמש אחר'),
+  'auth.local.passkey.removed': () => tr('הסרת מפתח גישה של משתמש אחר'),
+  'backup.restore': () => tr('שחזור גיבוי'),
+  'backup.manage': () => tr('הגדרות הגיבוי או גיבוי ידני'),
+  'system.update': () => tr('עדכון המערכת'),
+  'bridge.key.code_revealed': () => tr('קוד חדש למפתח הגשר'),
+  'bridge.key.rotate': () => tr('החלפת מפתח הגשר'),
+  'partner.manage': () => tr('ניהול ממשק השותפים'),
+};
+
 /** The signed fields that matter for the prompt, or null when the text is not a server payload of this version. */
 function payloadFields(payload: string): { purpose: string; action: string | null } | null {
   const f = typeof payload === 'string' && payload.length <= 400 ? payload.split('|') : [];
@@ -31,18 +61,13 @@ export function signedPromptText(payload: string): string {
   if (p.purpose === 'register') return tr('רישום מפתח הטלפון לחשבון');
   if (p.purpose === 'sign_in') return tr('כניסה לחשבון');
   const a = p.action;
-  if (!a) return tr('אישור הזהות שלך');
+  // SA3-02: without an action the proof is the session's window - say so
+  if (!a) return tr('אישור הזהות לפעולות רגישות לכמה דקות');
   const n = APPROVAL_RE.exec(a);
   if (n) return tr('אישור בקשה ממסך אחר · מספר {n}', { n: n[1] });
-  if (a === 'alarm.disarm') return tr('נטרול האזעקה');
-  if (a === 'alarm.bypass') return tr('עקיפת חיישן באזעקה');
+  if (Object.prototype.hasOwnProperty.call(EXACT, a)) return EXACT[a]();
   if (a.startsWith('alarm.')) return tr('פעולה באזעקה');
-  if (a.startsWith('door.') || a.startsWith('access.')) return tr('פתיחת דלת');
-  if (a.startsWith('rbac.')) return tr('שינוי הרשאות');
-  if (a.startsWith('identity.') || a.startsWith('users.')) return tr('שינוי משתמשים');
   if (a.startsWith('auth.')) return tr('שינוי דרכי האימות');
-  if (a.startsWith('backup.')) return tr('שחזור גיבוי');
-  if (a.startsWith('bridge.')) return tr('קוד חדש למפתח הגשר');
-  if (a.startsWith('system.') || a.endsWith('.configure')) return tr('שינוי הגדרות');
+  if (a.endsWith('.configure')) return tr('שינוי הגדרות');
   return tr('פעולה רגישה · {action}', { action: a });
 }

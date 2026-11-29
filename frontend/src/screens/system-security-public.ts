@@ -5,7 +5,7 @@ import '../components/sw-card';
 import '../components/sw-button';
 import '../components/sw-icon';
 import '../components/sw-state-panel';
-import { describeError, get, patch, put } from '../api/client';
+import { ApiError, describeError, get, patch, put } from '../api/client';
 import { getPendingPolicy, putPendingPolicy, type PendingPolicy } from '../api/access-grants';
 import { can, isApi } from '../api/session';
 import { statusStyles } from '../access-control/status-css';
@@ -142,9 +142,22 @@ export class SystemSecurityPublic extends LitElement {
     if (this.worker === null) return;
     const next = !this.worker;
     void this.run('worker', async () => {
-      const r = await put<TicketsDoc>('tickets/settings', { revision: this.ticketsRev, vendor_portal: { start_worker: next } });
-      this.worker = !!r.vendor_portal?.start_worker;
-      this.ticketsRev = r.revision;
+      try {
+        const r = await put<TicketsDoc>('tickets/settings', { revision: this.ticketsRev, vendor_portal: { start_worker: next } });
+        this.worker = !!r.vendor_portal?.start_worker;
+        this.ticketsRev = r.revision;
+      } catch (err) {
+        // FIX-SA3-2571 (third deep review SA3-12 item 9): another save moved the module's revision (409 settings_stale) - read the stored
+        // switch and revision again, so the next press is not refused until a reload (the refusal itself is still shown)
+        if (err instanceof ApiError && err.status === 409) {
+          const doc = await get<TicketsDoc>('tickets/settings').catch(() => null);
+          if (doc) {
+            this.worker = !!doc.vendor_portal?.start_worker;
+            this.ticketsRev = doc.revision ?? this.ticketsRev;
+          }
+        }
+        throw err;
+      }
     });
   }
 
