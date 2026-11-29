@@ -130,7 +130,8 @@ follows the kept copy.
 | `gate_quarantine.py` | `~/gate2/gate_quarantine.py` | CD4-09 (`add` refuses) |
 | `select_tests.py` | `~/select_tests.py`, `~/gate2/select_tests_v1.py`, `~/nightly-gate/select_tests.py` | CD4-08 (audit) |
 | `nightly_tests.sh` | `~/nightly_tests.sh` | CD4-08 (audit flags) |
-| `selftest_engine_sync.py`, `selftest_entry_check.py` | not installed (run from the checkout) | CD3-04 cases; CD4-09 test data |
+| `selftest_gate.py` | `~/selftest_gate.py` | its fake docker answers `imagetools inspect` (+ an amd64-only base case) |
+| `selftest_engine_sync.py`, `selftest_entry_check.py` | not installed (run from the checkout) | CD3-04 / CD4-05 cases; CD4-09 test data |
 
 Unchanged and NOT to be reinstalled for this row: `gate2/select_tests.py` (the shim), `lint_spec_waits.py`, `gate_budget.py`,
 `selftest_gate_trust.py`. `addon_build_check.sh` is run from the branch under test (no install).
@@ -140,8 +141,8 @@ Unchanged and NOT to be reinstalled for this row: `gate2/select_tests.py` (the s
 drift (install any listed file from the same checkout) before starting the `--after` run; otherwise the gate refuses (exit 2).
 
 ```
-python3 <checkout>/scripts/gate/engine_sync.py install --src <checkout> --files release_gate.py,release_gate2.sh,gate2_select.py,gate_entry.py,engine_sync.py,fixture_lane.sh,gate2_verdict.py,gate_quarantine.py,select_tests.py,nightly_tests.sh
-python3 <checkout>/scripts/gate/engine_sync.py install --src <checkout> --files release_gate.py,release_gate2.sh,gate2_select.py,gate_entry.py,engine_sync.py,fixture_lane.sh,gate2_verdict.py,gate_quarantine.py,select_tests.py,nightly_tests.sh --apply --suffix .bak_2571
+python3 <checkout>/scripts/gate/engine_sync.py install --src <checkout> --files release_gate.py,release_gate2.sh,gate2_select.py,gate_entry.py,engine_sync.py,fixture_lane.sh,gate2_verdict.py,gate_quarantine.py,select_tests.py,nightly_tests.sh,selftest_gate.py
+python3 <checkout>/scripts/gate/engine_sync.py install --src <checkout> --files release_gate.py,release_gate2.sh,gate2_select.py,gate_entry.py,engine_sync.py,fixture_lane.sh,gate2_verdict.py,gate_quarantine.py,select_tests.py,nightly_tests.sh,selftest_gate.py --apply --suffix .bak_2571
 python3 ~/gate2/engine_sync.py check --repo ~/smplwisebms --ref origin/release/2570-train --home ~
 ```
 
@@ -154,4 +155,29 @@ Notes for the `--after` run of 2.57:
 
 ## Tests
 
-TESTS_PLACEHOLDER
+Every command below ran for real; results as printed. Runner = the Linux test server, through `~/work/slotb.sh` (29.11, after the
+2.57 full gate had finished; the job was put on the priority list `~/work/slot.priority` as `p2571_g3_tests` because slot B had
+~30 queued jobs). AFTER = `~/work/p2571_g3` (git worktree of this branch). BEFORE = `~/work/p2571_g3_before`: an archive of
+`origin/release/2570-train` at `efd6909e6` (the train head without this row; `scripts/` + the add-on build inputs only) with the NEW
+test files copied in (`test_gate_trust_2571.py`, `test_gate_addon_build.py`, `selftest_engine_sync.py`, `selftest_gate.py`).
+
+| Run | Tree | Result |
+|---|---|---|
+| `pytest tests/test_gate_trust_2571.py tests/test_gate_addon_build.py` | BEFORE `efd6909e6` | **36 failed**, 12 passed (every CD3 / CD4 case fails: missing functions, old behaviour, e.g. CD3-01 `backend_unit_plan` missing, CD3-09 rc 0, CD3-05 one build with BUILD_FROM, CD4-10 the WARNING line; the 12 that pass are unchanged behaviour such as the other fake-docker modes and the `GATE_REQUIREMENTS_STOP=0` knob) |
+| same | AFTER `fc97a904c` | **48 passed** (0 skipped on Linux; the CD3-01 / CD3-07 `main()` cases, CD3-09 fixture lane and CD3-10 bash cases included) |
+| same, first pass | AFTER `36e8d3830` | 47 passed, 1 failed (`noarm64` case: an assertion of the `ok` mode had landed in the wrong branch of the test - fixed in `fc97a904c`) |
+| `selftest_engine_sync.py` | BEFORE | **SELFTEST FAILED: 6 case(s)** (drift of gate2_select.py / gate_entry.py / gate2/select_tests.py / release_gate2.sh / gate2_verdict.py / lint_spec_waits.py "REFUSES (rc 4)" -> rc 0) |
+| `selftest_engine_sync.py` | AFTER `fc97a904c` | SELFTEST PASSED (also on the workstation) |
+| `selftest_gate.py` (`GATE_SELFTEST_REPO` = the tree) | BEFORE | SELFTEST FAILED: 2 - the new "default base without linux/arm64 FAILS" case (PASS before), and the lane case "the shipped backend has timing_lane tests" (the BEFORE archive has no backend: environment of the minimal tree, not a finding) |
+| `selftest_gate.py` | AFTER `fc97a904c` | SELFTEST PASSED (first pass at `36e8d3830`: 3 BROKEN - its fake docker had no `imagetools inspect`; fixed) |
+| regression: `test_gate_trust_2570`, `test_gate2_select`, `test_gate_speed`, `test_select_tests` | AFTER `36e8d3830` | 79 passed |
+| regression: `test_gate_hygiene`, `test_gate_always_run`, `test_gate_tablet_allowlist`, `test_gate_visual_block_t074` | AFTER `36e8d3830` | 206 passed |
+| regression: `test_fixture_job`, `test_nightly_lightening_2560`, `test_nightly_local_hour_2550`, `test_release_check`, `test_python_constraints_2407`, `test_coverage_lane_2550`, `test_nightly_coverage_lane_2570`, `test_release_check_green_2560` | AFTER `36e8d3830` | 83 passed |
+| `selftest_gate_trust`, `selftest_gate_fast`, `selftest_gate_speed_2550`, `selftest_entry_check`, `selftest_fe_static` | AFTER `36e8d3830` | all PASSED / OK |
+| the REAL `addon_build_check.sh --root ~/work/p2571_g3` (docker 27.5.1, registry) | AFTER `fc97a904c` | **PASS in 101 s**: lock_static, lock_wheels 11 s, lock_pip 19 s, **base_platforms PASS 1 s** (`ghcr.io/home-assistant/base-python:3.12-alpine3.22` lists linux/amd64 + linux/arm64), **build (no BUILD_FROM) 14 s**, import_smplwise, import_server, server_healthz, system_tools, constraints_match, run_sh_in_image, run_sh_is_cmd, **build_yaml_base 1 s** (layer cache: the same amd64 image), import_yaml_base 14 s |
+| workstation (Windows, `py -3.12`, `--noconftest`): `test_gate_trust_2571.py` | BEFORE (`831da0898` scripts) / AFTER | 17 failed, 1 passed, 2 skipped / all non-POSIX cases passed (POSIX-only ones skipped there; they ran on the runner above) |
+| `ruff check --select F,E9` on the changed Python files | AFTER | clean (except `select_tests.py`: `os` imported but unused, already on the base) |
+
+NOT_RUN: a real release gate / nightly with the new engine (needs the install), a real `--resume`, a real `--after` run, the real
+quarantine re-run, the real fixture lane with an engine run, `release_gate2.sh` end to end (its new branches are covered by text
+checks plus the extracted `same_sha_after` function), Playwright, the lab.
