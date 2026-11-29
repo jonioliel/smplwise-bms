@@ -34707,5 +34707,81 @@
     "owner": null,
     "commit": "8fe6158fe",
     "actual_cost_usd": null
+  },
+  {
+    "id": "FIX-MH4-2572",
+    "title": "Fourth deep review maps / home fixes MH4-02, 03, 05..10: restore draft guard, home water / systems unknown, guest window and time zone, recordings day, announcement request id, run-now unknown, room import idempotency, option radios revert",
+    "epic": "SECURITY",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Fourth deep review maps / home fixes MH4-02, 03, 05..10: restore draft guard, home water / systems unknown, guest window and time zone, recordings day, announcement request id, run-now unknown, room import idempotency, option radios revert; merged into the 2.57.0 train, change note docs/changes/FIX-MH4-2572.md."
+    ],
+    "requirement_ids": [
+      "R-FIX-MH4-2572-1"
+    ],
+    "test_ids": [
+      "AT-FIX-MH4-2572-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/FIX-MH4-2572, change note docs/changes/FIX-MH4-2572.md, tests"
+    ],
+    "evidence": [
+      "2026-11-28 (RELEASE-2570-TRAIN): Registered at the merge. pilot/FIX-MH4-2572 head d67ecc4dd merged 46dd60ec3 into release/2570-train (cut from v2.56.0 6ea807b2e; docs/changes/RELEASE-2570-TRAIN.md on the train). Change note docs/changes/FIX-MH4-2572.md. Target 2.57.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks are in docs/changes/RELEASE-2570-TRAIN.md)."
+    ],
+    "owner": null,
+    "commit": "d67ecc4dd",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "FIX-MH3-2571",
+    "title": "Third deep review maps / home fixes MH3-01..08, FE3-09, MH4-01, MH4-04: A/C setpoint regression, site turn-off unknown and no close while sending, honest home off counts, wizard delete failure, pins saved before reloads, English 360 px",
+    "epic": "SECURITY",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Third deep review maps / home fixes MH3-01..08, FE3-09, MH4-01, MH4-04: A/C setpoint regression, site turn-off unknown and no close while sending, honest home off counts, wizard delete failure, pins saved before reloads, English 360 px; merged into the 2.57.0 train, change note docs/changes/FIX-MH3-2571.md."
+    ],
+    "requirement_ids": [
+      "R-FIX-MH3-2571-1"
+    ],
+    "test_ids": [
+      "AT-FIX-MH3-2571-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/FIX-MH3-2571, change note docs/changes/FIX-MH3-2571.md, tests"
+    ],
+    "evidence": [
+      "2026-11-28 (RELEASE-2570-TRAIN): Registered at the merge. pilot/FIX-MH3-2571 head 70ed20405 merged 5a2384331 into release/2570-train (cut from v2.56.0 6ea807b2e; docs/changes/RELEASE-2570-TRAIN.md on the train). Change note docs/changes/FIX-MH3-2571.md. Target 2.57.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks are in docs/changes/RELEASE-2570-TRAIN.md)."
+    ],
+    "owner": null,
+    "commit": "70ed20405",
+    "actual_cost_usd": null
   }
 ]

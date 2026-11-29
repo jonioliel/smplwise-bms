@@ -43,6 +43,8 @@ pushed head of each branch was fetched and taken (all equal to the heads the lea
 | 27 | `pilot/FIX-VIDEO3-2571` | `93318e219` (base `831da0898`) | `6ba4e24ec` | none (`error_text_en.json` auto-merged, valid); its 12 files only - no later row reverted | VD3-05, 06, 08, 09 |
 | 28 | `pilot/FIX-TK4-2572` | `5185e531d` (base `ddefc0543`) | `cc68433a4` | none; its 27 files only - FE3, CD4, GATE3, SA4, VIDEO3 checked present after the merge | TK4-01..TK4-07; regenerated `wire-tickets-costs.ts` |
 | 29 | `pilot/FIX-UTIL3-2571` | `8fe6158fe` (base `831da0898`) | `481769aa2` | **3 conflicts**: `error_text_en.json` (both sides' new lines kept); `screens/water/page-accounts.ts` and `page-settings.ts` - FE3-12 (`waterToday()`, the water status `time_zone`) and CU3-35 / CU4-17 (`todayInZone(siteZone())`, the `time.zone` setting) fixed the same UTC "today": FE3's `waterToday()` kept (every water screen uses it), UTIL3's duplicate loader `water/site-zone.ts` (no other user) dropped with its two calls; FE3-10 `periodChange` kept. 58 files; later rows checked present | CU3-03..CU3-37, CU4-10..12, CU4-17 |
+| 30 | `pilot/FIX-MH4-2572` | `d67ecc4dd` (base `57e454601`) | `46dd60ec3` | none (`sw-home.ts` auto-merged: the train's scene-button fix kept); 45 files | MH4-02, 03, 05..10 |
+| 31 | `pilot/FIX-MH3-2571` | `70ed20405` (base `831da0898`) | `5a2384331` | none (auto-merged `sw-home.ts`, `explore-plan-editor.ts`, en `home.ts` / `components.ts`; the train's `runHomeScene` and its texts, FE3, MH4 and UTIL3's `home-alarm.ts` checked present) | MH3-01..08, FE3-09, MH4-01, MH4-04, optional `CommandState.unknown` |
 | - | train fixes | - | `d8cf27b59`, next commit | - | section 2 |
 | - | version bump / draft changelog / API inventory | - | `83927b8d2` | - | 2.57.0 in `config.yaml`, `Dockerfile` label, `smplwise/__init__.py`; CHANGELOG 2.57.0 section on top, DRAFT in an HTML comment (heading clean, as on the earlier trains), English with a Hebrew summary placeholder (the lead writes the bilingual text); `contracts/API_INVENTORY.md` version line |
 | - | registry | - | `d832d0166` | - | section 4 |
@@ -92,6 +94,12 @@ pushed head of each branch was fetched and taken (all equal to the heads the lea
   `ResponseValidationError` on `db.write_lock.max_wait_by = None` - before any write-lock wait was measured (`db.LOCK_STATS` starts with
   `None`; a fast machine measures none). `max_wait_by` and `max_hold_by` (the same start value) are `str | None = None`; the generated
   `frontend/src/api/generated/wire-health.ts` follows (`string | null`; no frontend reader). PC: `test_multi_nvr` 18 passed.
+- `frontend/tests/home-simple-2420.spec.ts` ("the scene just run is shown as on, with its toast"): it still expected the old toast
+  "סצנת ערב הופעלה"; the train's scene-button fix (FE2-04 rule) says "הבקשה להפעלת ערב נשלחה" (FIX-MH3-2571 saw it fail on the base
+  too). Expectation updated.
+- English for two refusal texts of FIX-MH4-2572 (`test_i18n_errors_en_2520` failed on the PC after the merge): 409 `draft_pending`
+  (`services/geometry_store.py`) and 409 `request_in_progress` (`services/recent_requests.py`) added to `error_text_en.json`. PC: the
+  file 9 passed, `i18n_backend_errors` 0 without English.
 - Design ratchet (PC at `553194542`): px-literal 25513 -> 25516 - FIX-FE2-2570's `.scene-note` (`margin-block-start: 6px`,
   `screens/area-quick-sheet-css.ts`) and FIX-CORE-DATA-2570's counters list (`margin:6px ...;padding-inline-start:18px`,
   `screens/system-diagnostics.ts`). Written on the spacing scale with the same values (`calc(var(--sw-s-1) * 1.5)` = 6px,
@@ -254,6 +262,13 @@ FIX-VIDEO3-2571 + FIX-TK4-2572 + the health train fix (at `4a0548a07` + the fix)
 `tickets_tk4_2572` 11, `tickets_tk3_2571` 5, `tickets_costs` 34 + 1 skipped, `tickets_budgets` 11, `tickets_rfq_instalments` 19,
 `tickets_mgrdash_payments` 12, `tickets_claim_instalments` 6 passed; `gen_wire_types --check` 0, `i18n_backend_errors` 0 without English,
 `ruff check smplwise` clean.
+
+FIX-UTIL3-2571 at `481769aa2` (PC): `gen_wire_types --check` 0; `test_util3_billing_2571` 1, `util3_delivery` 2, `util3_power` 2,
+`util3_replace` 11, `util3_report` 4, `water_meters_s1` 19, `water_billing_s3` 20, `energy_billing_api` 37, `energy_manual_readings` 14,
+`emergency_readiness_295` 22, `readiness_96` 21, `insight215_slice3` 38, `util_a_water` 10, `util_a_electricity` 3, `comms_utilities_fix` 6
+passed; `i18n_errors_en` failed once after the MH4 merge (two texts, fixed above) and then 9 passed; ruff clean.
+FIX-MH4-2572 + FIX-MH3-2571: `test_fix_mh4_2572` 8 passed, `gen_wire_types --check` 0 (MH4's additive `time_zone` of `GET /home/overview`). Their
+unit / evidence specs: on the runner after the gate.
 
 FIX-GATE3-2571 at `eabf4e9b4` (PC, Windows): `test_gate_trust_2571` 30 passed, 5 skipped; `gate2_select` 17; `gate_addon_build` 6 passed,
 7 skipped; `gate_always_run` 19 passed. `test_gate_trust_2570`: 18 passed, 2 skipped, **3 failed on the PC only** - the three

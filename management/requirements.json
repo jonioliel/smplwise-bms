@@ -15783,5 +15783,37 @@
     "test_ids": [
       "AT-FIX-UTIL3-2571-1"
     ]
+  },
+  {
+    "id": "R-FIX-MH4-2572-1",
+    "title": "Fourth deep review maps / home fixes MH4-02, 03, 05..10: restore draft guard, home water / systems unknown, guest window and time zone, recordings day, announcement request id, run-now unknown, room import idempotency, option radios revert",
+    "statement": "Fourth deep review maps / home fixes MH4-02, 03, 05..10: restore draft guard, home water / systems unknown, guest window and time zone, recordings day, announcement request id, run-now unknown, room import idempotency, option radios revert; merged into the 2.57.0 train, change note docs/changes/FIX-MH4-2572.md.",
+    "task_ids": [
+      "FIX-MH4-2572"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-FIX-MH4-2572-1"
+    ]
+  },
+  {
+    "id": "R-FIX-MH3-2571-1",
+    "title": "Third deep review maps / home fixes MH3-01..08, FE3-09, MH4-01, MH4-04: A/C setpoint regression, site turn-off unknown and no close while sending, honest home off counts, wizard delete failure, pins saved before reloads, English 360 px",
+    "statement": "Third deep review maps / home fixes MH3-01..08, FE3-09, MH4-01, MH4-04: A/C setpoint regression, site turn-off unknown and no close while sending, honest home off counts, wizard delete failure, pins saved before reloads, English 360 px; merged into the 2.57.0 train, change note docs/changes/FIX-MH3-2571.md.",
+    "task_ids": [
+      "FIX-MH3-2571"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-FIX-MH3-2571-1"
+    ]
   }
 ]

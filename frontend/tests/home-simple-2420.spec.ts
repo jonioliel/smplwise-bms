@@ -258,7 +258,7 @@ test.describe('HOME-SIMPLE-2420 slice 7', () => {
     await expect(evening).toHaveAttribute('aria-pressed', 'false');
     await evening.click();
     await expect(evening).toHaveAttribute('aria-pressed', 'true');
-    await expect(inHome(page).locator('.toast2')).toContainText('סצנת ערב הופעלה');
+    await expect(inHome(page).locator('.toast2')).toContainText('הבקשה להפעלת ערב נשלחה'); // RELEASE-2570-TRAIN: a scene press says the request was sent (FE2-04 rule)
   });
 
   test('the cost estimate shows only with the tariff read permission', async ({ page }) => {

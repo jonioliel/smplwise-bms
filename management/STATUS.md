@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-11-29T06:57:16.801906+00:00
+Generated: 2026-11-29T07:24:52.203023+00:00
 
-Tasks: 808 | Requirements: 922 | Tests: 939 | Screens: 32
+Tasks: 810 | Requirements: 924 | Tests: 941 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,13 +13,13 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 517
 - IN_PROGRESS: 7
-- REVIEW: 245
+- REVIEW: 247
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 35
-- V1: 713
+- V1: 715
 - V2: 29
 - V3: 3
 
@@ -863,3 +863,5 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [FIX-VIDEO3-2571](tasks/FIX-VIDEO3-2571.md) | V1 | REVIEW | Third deep review video fixes VD3-05, 06, 08, 09: recording windows split at the clock change, export evidence marks, NVR reboot / disk check hold, unknown settings change settled by a read, multimedia lost answer unknown | — |
 | [FIX-TK4-2572](tasks/FIX-TK4-2572.md) | V1 | REVIEW | Fourth deep review tickets fixes TK4-01..TK4-07: company VAT default, in-payment instalments overdue, settled instalment states, send-failed fixes, vendor currency, budget release on moved / cancelled work orders, draft floor move permission | — |
 | [FIX-UTIL3-2571](tasks/FIX-UTIL3-2571.md) | V1 | REVIEW | Third / fourth deep review utilities fixes CU3-03..CU3-37, CU4-10..12: meter replacement plausibility, preview and undo, void / re-issue double charge, report coverage, notice TV back-off, alarm not current, insights resend, readiness unknown | — |
+| [FIX-MH4-2572](tasks/FIX-MH4-2572.md) | V1 | REVIEW | Fourth deep review maps / home fixes MH4-02, 03, 05..10: restore draft guard, home water / systems unknown, guest window and time zone, recordings day, announcement request id, run-now unknown, room import idempotency, option radios revert | — |
+| [FIX-MH3-2571](tasks/FIX-MH3-2571.md) | V1 | REVIEW | Third deep review maps / home fixes MH3-01..08, FE3-09, MH4-01, MH4-04: A/C setpoint regression, site turn-off unknown and no close while sending, honest home off counts, wizard delete failure, pins saved before reloads, English 360 px | — |
