@@ -588,7 +588,7 @@ def action_reasons(ctx: Ctx, service: str, entity_id: str, cls: str | None, *, s
     elif cls in ("lock", "door"):
         if not a.allowed("ha.entity.control", entity_id):
             out.append(not_controllable)
-        elif service == "lock.unlock" and not a.allowed("door.unlock", entity_id):
+        elif service in ("lock.unlock", "lock.open") and not a.allowed("door.unlock", entity_id):  # R6RA-08: lock.open unlatches
             out.append(reason("grant_required", entity_id, _t("sched.needs_door_grant")))
     elif cls == "alarm":
         perm = "alarm.disarm" if _alarm_kind(service) == "disarm" else "alarm.arm"
@@ -1067,6 +1067,10 @@ def _issues(ctx: Ctx, r: Row, cls: dict[str, Any]) -> list[str]:
             break
     if core["enabled"] and _requested_disabled(ctx, core["id"]):
         issues.append("requested_disabled")
+    if core["enabled"] and any(s.get("blocked") for s in cls["slots"]):
+        # R6RA-02 (decision a): an ACTIVE schedule saved before 2.57 whose script now disarms / opens (itself or through what it calls) without the
+        # administrator's mark - listed for review, never disabled silently (its run-now and any change are refused until the mark is given)
+        issues.append("needs_admin_approval")
     owner = store.owner_of(r.meta)
     if owner is None:
         if cls["sensitive"]:

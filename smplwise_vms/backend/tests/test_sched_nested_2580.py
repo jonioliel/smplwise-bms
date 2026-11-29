@@ -261,3 +261,59 @@ def test_fix_automation3_a_run_now_whose_answer_was_lost_is_unknown_and_asks_a_f
     r = post_json(c, f"/schedules/{lights}/run", {"slot_index": 0, "client_request_id": rid()})
     assert r.status_code == 409 and r.json()["code"] == "confirmation_required" and r.json()["details"]["previous_outcome"] == "unknown", r.text
     assert post_json(c, f"/schedules/{lights}/run", {"slot_index": 0, "confirm": True, "client_request_id": rid()}).status_code == 202
+
+
+# ================================================================ FIX-AUTOMATION3-2571 (review 6 R258A: R6RA-02 / 06): saving / enabling, and unreadable scripts
+
+def _mark(c, entity: str, undo: bool = False):
+    return c.post(f"{API}/schedules/scripts/{entity}/mark", json={"undo": undo})
+
+
+def _create_raw(c, service: str, entity: str, name: str, headers=None, **extra: Any):
+    d = draft_of(name, [slot("06:15:00", None, act(service, entity))])
+    return c.post(f"{API}/schedules", json={"draft": d, "enabled": True, "client_request_id": rid(), "confirm_lowering": True, **extra}, headers=headers or {})
+
+
+def test_r6ra_02_saving_a_schedule_of_a_script_that_disarms_through_a_scene_needs_the_grant(nested):
+    app, s, c, fake, tr = nested
+    assert _mark(c, "script.lobby_night").status_code == 200
+    _noa(c)
+    r = _create_raw(c, "script.turn_on", "script.lobby_night", "Lobby night by noa", NOA)
+    assert r.status_code == 403 and r.json()["code"] == "grant_required", r.text
+    assert not [b for b in tr.fake.bridge_calls if b["op"] == "add"], "nothing was written"
+
+
+def test_r6ra_02_saving_an_enabled_schedule_that_disarms_asks_the_step_up(nested, asked):
+    app, s, c, fake, tr = nested
+    assert _mark(c, "script.lobby_night").status_code == 200
+    r = _create_raw(c, "script.turn_on", "script.lobby_night", "Lobby night")
+    assert r.status_code == 403 and r.json()["code"] == "step_up_required" and asked == ["alarm.disarm"], r.text
+    assert not [b for b in tr.fake.bridge_calls if b["op"] == "add"]
+
+
+def test_r6ra_02_an_active_schedule_whose_script_lost_its_mark_is_listed_for_review(nested):
+    app, s, c, fake, tr = nested
+    sid = _schedule(c, "script.turn_on", "script.lobby_night", "Lobby night")
+    assert _mark(c, "script.lobby_night", undo=True).status_code == 200
+    items = c.get(f"{API}/schedules/review").json()["items"]
+    mine = next(x for x in items if x["schedule"]["id"] == sid)
+    assert "needs_admin_approval" in mine["issues"], mine["issues"]
+    got = next(x for x in c.get(f"{API}/schedules", params={"limit": 500}).json()["items"] if x["id"] == sid)
+    assert got["enabled"] is True, "listed, never disabled silently"
+
+
+def test_r6ra_06_run_now_of_a_marked_script_without_readable_content_asks_both_step_ups(nested, monkeypatch):
+    app, s, c, fake, tr = nested
+    with app.state.db.connection() as conn:  # the script's mirror row holds no content (a YAML / package script)
+        conn.execute("UPDATE ha_config_items SET config_json = NULL WHERE entity_id = 'script.plain_lights'")
+    assert _mark(c, "script.plain_lights").status_code == 200
+    sid = _schedule(c, "script.turn_on", "script.plain_lights", "Plain unreadable")
+    out: list[str] = []
+
+    def guard_action(conn, request, principal, action):
+        out.append(action)  # the proof is given (recorded, not refused): which ones were asked
+
+    monkeypatch.setattr(step_up, "guard_action", guard_action)
+    r = _run(c, sid, confirm=True)
+    assert r.status_code == 202, r.text
+    assert out == ["alarm.disarm", "door.open"], out

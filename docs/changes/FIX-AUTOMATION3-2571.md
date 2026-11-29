@@ -150,6 +150,24 @@ Assistant restart in the lab): not done here. Unchanged: the copy is written, th
   and on the audit row. Callers keep running (DR-7); their next edit / enable / human run is judged with the new content. Schedules that
   run the item are not listed (open question).
 
+## Sixth review (DEEP-REVIEW-2574-AUTOMATION-DEVICES-FE) R6AD-03 / 04 / 08 / 09
+
+- **R6AD-03** (decision a; `automation_ops.set_enabled`): turning an automation OFF is judged by the manage permission only (at its targets
+  and over the automations it controls; audited as before) - never by the grants of its sensitive steps nor by the strongest-rights rule of
+  a blueprint / unknown target. Run, turn on and edit stay strict. Release-note line: automations / scripts made from a Home Assistant
+  blueprint now need control, `door.unlock` and `alarm.disarm` installation-wide to run, turn on or edit from Arx (or an administrator's
+  "allowed" mark for a script without content).
+- **R6AD-04** (decision a; `schedule_ops`): a schedule run-now whose answer was lost - a time-out, a transport error after the connection was
+  made, or a 5xx status - is unknown: the op `unknown`, 504 `scheduler_timeout` with `outcome: unknown`, `retryable: false`, audited
+  `allowed` / `outcome: unknown`, the run gap kept (429 on an immediate second press), and the NEXT run-now of that schedule asks a fresh
+  explicit confirmation (409 `confirmation_required`, `details.previous_outcome = "unknown"`) - never re-run without it.
+- **R6AD-08** (`schedule_ops.nested_run_gate`): the empty entity id of an unknown step is no longer passed to the control check - the
+  refusal is the strongest-rights rule (403 `forbidden`, `sensitive_target_unknown`), not "no control of ''". A run-now refused by the
+  item rights now also names what the scripts / scenes reach on its audit row (`nested_*`).
+- **R6AD-09** (`_step_sensitive`): a generic `homeassistant.turn_on|turn_off|toggle` is judged per target as the target domain's own action
+  (`member_steps`): a siren, a door-class cover, a lock, a group, an alarm-owned control - sensitive, the confirmation, the class in
+  `sensitive_classes`.
+
 ## Tests
 
 Runner, slot B (`~/work/slotb.sh`), one pytest process per file. RESULTS: see the table (filled from the runner logs).

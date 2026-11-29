@@ -629,6 +629,8 @@ def create(w: W, draft: dict[str, Any], enabled: bool, client_request_id: str, c
         schedule_identity.check(w.conn, w.principal, draft, op="add", request_id=w.request_id)  # SCHEDIMPACT-295 (review 4 V-02)
         w.details.update(entities=ev.entities, classes=ev.classes, sensitive=ev.sensitive, lowering=ev.lowering, conditions=cond_entities(draft))
         check_lowering(ev.lowering, confirm_lowering)
+        if enabled:
+            save_step_up(w, ev.pairs)  # R6RA-02
         verify_creator_codes(w, ev.pairs, alarm_code)
         alarm_code = None
         payload = model.to_component_payload(draft, None)
@@ -689,6 +691,8 @@ def update(w: W, schedule_id: str, draft: dict[str, Any], base_revision: str, cl
         diff = model.diff_summary(core, draft)
         w.details.update(entities=ev.entities, classes=ev.classes, sensitive=ev.sensitive, lowering=ev.lowering, conditions=cond_entities(draft))
         check_lowering(ev.lowering, confirm_lowering)
+        if core.get("enabled"):
+            save_step_up(w, ev.pairs)  # R6RA-02: an edit of an enabled schedule goes live at once
         verify_creator_codes(w, ev.pairs, alarm_code)
         alarm_code = None
         payload = model.to_component_payload(draft, item)
@@ -745,6 +749,7 @@ def set_enabled(w: W, schedule_id: str, enable: bool, client_request_id: str, co
         w.details.update(entities=model.action_entities(core), classes=cls["sensitive_classes"], sensitive=cls["sensitive"], lowering=cls["lowering"], bulk=bulk)
         if enable:
             check_lowering(cls["lowering"], confirm_lowering)
+            save_step_up(w, pairs)  # R6RA-02
             verify_creator_codes(w, pairs, alarm_code)
             alarm_code = None
         op_id, again = _begin(w, client_request_id, "enable" if enable else "disable", schedule_id, "enable")
@@ -911,6 +916,10 @@ def nested_run_gate(w: W, slot_res: dict[str, Any], *, check: bool = True) -> di
         else:
             facts = (w.ctx.entity(e) or {}).get("_facts")
             if facts is None:
+                # R6RA-06: a script whose content Arx cannot read (it runs by the administrator's mark) may disarm or open a door - the step-up of
+                # both, as a nested call that cannot be read asks (the mark is the grant decision; the proof is still asked)
+                steps.extend(ascope.UNKNOWN_SCENE_STEPS)
+                sensitive = True
                 continue
             closure = ascope.run_closure(actx, facts, entity_id=e)
             reasons = ascope.closure_reasons(actx, closure)
@@ -927,6 +936,15 @@ def nested_run_gate(w: W, slot_res: dict[str, Any], *, check: bool = True) -> di
     if first is not None and check:
         raise aops.reason_error(first)
     return {"steps": steps, "sensitive": sensitive}
+
+
+def save_step_up(w: W, pairs: list[tuple[str, str, str]]) -> None:
+    """R6RA-02: saving or enabling a schedule that disarms an alarm panel, bypass-arms it or unlocks / opens a lock - in its own slots or through
+    a scheduled script / scene, transitively - asks the same fresh step-up proof as running it now: an enabled schedule runs it unattended,
+    possibly within a minute. Off unless the administrator turned step-up on; after the grants and the lowering confirmation, before anything
+    is recorded or sent. The grants themselves are judged by the schedule's rights (`action_reasons` / `item_run_reasons`, with the closure)."""
+    nested = nested_run_gate(w, {"actions": [{"service": s_, "entity_id": e, "class": c} for s_, e, c in pairs]}, check=False)
+    run_now_step_up(w, pairs, nested["steps"])
 
 
 def run_now_step_up(w: W, pairs: list[tuple[str, str, str]], nested_steps: list[dict[str, Any]]) -> None:
