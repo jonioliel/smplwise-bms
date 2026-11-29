@@ -2,7 +2,7 @@ import { expect, test, type Page, type Route } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { settle } from './helpers/settle';
-import { mockHome } from './home-simple-mocks';
+import { mockHome, overview } from './home-simple-mocks';
 
 // FIX-MH3-2571 (third deep review of 2.57, docs/review/DEEP-REVIEW-2571-MAPS-HOME.md): the built app against MOCKED backends (nothing is
 // sent anywhere). Each check fails on the build before the change (the train head 831da0898) and passes after it:
@@ -54,7 +54,18 @@ const sentTo = (calls: { path: string; body: unknown }[], entity: string): Sent[
 /** Single-device commands answer "pending" (the platform has not confirmed yet) until the test lets them confirm. */
 async function slowCommands(page: Page, calls: { method: string; path: string; body: unknown }[]) {
   const st = { confirm: false, n: 0 };
+  // the server's state follows the commands (an overview read after a tap must not put the unit back to "off, 24°")
+  const ov = overview('demo');
+  const units = new Map<string, Record<string, unknown>>();
+  for (const r of ov.rooms) for (const c of r.climate as Record<string, unknown>[]) units.set(c.entity_id as string, c);
+  await page.route('**/api/v1/home/overview', (r) => json(r, ov));
   await page.route('**/api/v1/ha/entities/*/actions', (r) => {
+    const body = r.request().postDataJSON() as Sent;
+    const id = decodeURIComponent(new URL(r.request().url()).pathname.split('/').slice(-2)[0]);
+    const u = units.get(id);
+    if (u && body.allowed_action_id === 'climate.set_hvac_mode') Object.assign(u, { state: body.arguments.hvac_mode, hvac_mode: body.arguments.hvac_mode, active: true });
+    if (u && body.allowed_action_id === 'climate.turn_off') Object.assign(u, { state: 'off', hvac_mode: 'off', active: false });
+    if (u && body.allowed_action_id === 'climate.set_temperature') u.target_temperature = body.arguments.temperature;
     calls.push({ method: 'POST', path: new URL(r.request().url()).pathname.replace(/^.*api\/v1\//, ''), body: r.request().postDataJSON() });
     return json(r, { id: `act-${++st.n}`, status: 'pending', confirmation: 'state' }, 202);
   });
@@ -104,7 +115,8 @@ test.describe('MH3-01: the A/C after a superseded turn-on', () => {
     await act(page, 'temp', { zone: 'climate.office', d: '1' }); // 25 -> 26, the unit is off again: turned on first
     await expect.poll(() => sentTo(mock.calls, 'climate.office').map((b) => b.allowed_action_id), { timeout: 12_000 })
       .toEqual(['climate.set_hvac_mode', 'climate.turn_off', 'climate.set_hvac_mode', 'climate.set_temperature']);
-    expect(sentTo(mock.calls, 'climate.office').at(-1)!.arguments).toEqual({ temperature: 26 });
+    // the target sent last is the one the screen shows (the "+" counted from what the unit has: "off" dropped the unsent 25)
+    expect(`${sentTo(mock.calls, 'climate.office').at(-1)!.arguments.temperature}°`).toBe(await dialText(page));
   });
 });
 
@@ -166,7 +178,7 @@ test.describe('MH3-04: home "turn off" says what happened, when it happened', ()
 test('MH3-03: the site turn-off closed while it runs, then opened again - the first run ending does not take the dialog over', async ({ page }, info) => {
   desktopOnly(info.project.name);
   test.setTimeout(120_000);
-  await mockHome(page);
+  await mockHome(page, { policy: { default_interface: 'full', interface: 'full' } });
   const st = { done: false, runs: 0 };
   await page.route('**/api/v1/devices/actions/preview?**', (r) => {
     const q = new URL(r.request().url()).searchParams;
@@ -179,9 +191,9 @@ test('MH3-03: the site turn-off closed while it runs, then opened again - the fi
     return json(r, rec(`run${st.runs}`), 202);
   });
   await page.route('**/api/v1/devices/actions/run*', (r) => json(r, rec(new URL(r.request().url()).pathname.split('/').pop()!)));
-  await openHome(page, '');
-  // the dialog's chunk is a lazy part of the devices screens: open them once so it is defined
-  await page.evaluate(() => { location.hash = '#/devices/building'; });
+  // the dialog's chunk is a lazy part of the devices screens (the full interface): open them once so it is defined
+  await page.goto('about:blank');
+  await page.goto('/?design=a#/devices/building');
   await page.waitForFunction(() => !!customElements.get('home-site-off'), undefined, { timeout: 60_000 });
   const b = (id: string) => ({ id, name: `בניין ${id}`, shared: false, targets: [{ scope: 'area', id: `a-${id}`, building: id }], lightsOn: 2, activeOn: 2 });
   await page.evaluate((bs) => {
@@ -287,6 +299,7 @@ test.describe('MH3-08: English home at 360 px', () => {
     await mockHome(page);
     await openHome(page, 'climate', 'en');
     const sub = await textBox(page, '.hs-head .sub');
+    if (OUT) fs.mkdirSync(OUT, { recursive: true });
     if (OUT) fs.writeFileSync(path.join(OUT, 'diag-climate-sub.json'), JSON.stringify(sub, null, 1));
     expect(sub).not.toBeNull();
     expect(sub!.text).toContain('Cooling now');
@@ -301,6 +314,7 @@ test.describe('MH3-08: English home at 360 px', () => {
     await page.clock.setFixedTime(new Date('2026-11-03T09:00:00+02:00'));
     await openHome(page, '', 'en');
     const g = await textBox(page, '.favz > .bar h2');
+    if (OUT) fs.mkdirSync(OUT, { recursive: true });
     if (OUT) fs.writeFileSync(path.join(OUT, 'diag-greeting.json'), JSON.stringify(g, null, 1));
     expect(g).not.toBeNull();
     expect(g!.text).toMatch(/^Good morning, \S+/);
