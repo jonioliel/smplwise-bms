@@ -179,12 +179,12 @@ test('SA3-01: a failed list read offers no add (the phone key could be active)',
 test('SA3-01: no add before the app has said what it holds', async ({ page }) => {
   skipTablet();
   await installMfaMock(page);
-  await fakeApp(page, { statusDelayMs: 4000 });
+  await fakeApp(page, { statusDelayMs: 15000 });
   const { sec } = await openSecurity(page);
   const keys = sec.locator('sw-device-keys');
   await expect(keys.locator('[data-device-key-checking]')).toBeVisible();
   await expect(keys.locator('[data-device-key-add]')).toHaveCount(0);
-  await expect(keys.locator('[data-device-key-add]')).toBeVisible({ timeout: 10000 });
+  await expect(keys.locator('[data-device-key-add]')).toBeVisible({ timeout: 25000 });
 });
 
 test('SA3-01: a registration whose answer was lost is adopted, not repeated', async ({ page }) => {
