@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-11-29T01:21:20.853844+00:00
+Generated: 2026-11-29T01:45:07.713046+00:00
 
-Tasks: 802 | Requirements: 916 | Tests: 933 | Screens: 32
+Tasks: 803 | Requirements: 917 | Tests: 934 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,13 +13,13 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 517
 - IN_PROGRESS: 7
-- REVIEW: 239
+- REVIEW: 240
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 35
-- V1: 707
+- V1: 708
 - V2: 29
 - V3: 3
 
@@ -857,3 +857,4 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [FIX-CORE3-2571](tasks/FIX-CORE3-2571.md) | V1 | REVIEW | Third deep review core / data / release fixes CD3-11..CD3-18: connect snapshot retried and reported, mail live set and digest slots, pinned SMTP address, report-off rows skipped, legacy alias unknown, rewind budget | — |
 | [FIX-TK3-2571](tasks/FIX-TK3-2571.md) | V1 | REVIEW | Third deep review tickets fixes TK3-01..TK3-05: exempt company VAT, one paid rule for instalments, budget released per instalment, automatic reads not audited, late answers | — |
 | [FIX-FE3-2571](tasks/FIX-FE3-2571.md) | V1 | REVIEW | Third deep review frontend-core fixes FE3-01..FE3-16 and the RFQ badge gate: door step-up cancel not sent, run-now notes, water screens honest, prefs ordering, scene members sentence, water time zone | — |
+| [FIX-CD4-2572](tasks/FIX-CD4-2572.md) | V1 | REVIEW | Fourth deep review core fixes CD4-01, CD4-06, CD4-07: every vetted SMTP address tried, one bounded HA snapshot repair, digest re-held on a failed re-check | — |

@@ -34479,5 +34479,43 @@
     "owner": null,
     "commit": "74c6a634e",
     "actual_cost_usd": null
+  },
+  {
+    "id": "FIX-CD4-2572",
+    "title": "Fourth deep review core fixes CD4-01, CD4-06, CD4-07: every vetted SMTP address tried, one bounded HA snapshot repair, digest re-held on a failed re-check",
+    "epic": "SECURITY",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Fourth deep review core fixes CD4-01, CD4-06, CD4-07: every vetted SMTP address tried, one bounded HA snapshot repair, digest re-held on a failed re-check; merged into the 2.57.0 train, change note docs/changes/FIX-CD4-2572.md."
+    ],
+    "requirement_ids": [
+      "R-FIX-CD4-2572-1"
+    ],
+    "test_ids": [
+      "AT-FIX-CD4-2572-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/FIX-CD4-2572, change note docs/changes/FIX-CD4-2572.md, tests"
+    ],
+    "evidence": [
+      "2026-11-28 (RELEASE-2570-TRAIN): Registered at the merge. pilot/FIX-CD4-2572 head f39157d46 merged 12236cc2d into release/2570-train (cut from v2.56.0 6ea807b2e; docs/changes/RELEASE-2570-TRAIN.md on the train). Change note docs/changes/FIX-CD4-2572.md. Target 2.57.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks are in docs/changes/RELEASE-2570-TRAIN.md)."
+    ],
+    "owner": null,
+    "commit": "f39157d46",
+    "actual_cost_usd": null
   }
 ]

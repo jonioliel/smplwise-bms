@@ -15687,5 +15687,21 @@
     "test_ids": [
       "AT-FIX-FE3-2571-1"
     ]
+  },
+  {
+    "id": "R-FIX-CD4-2572-1",
+    "title": "Fourth deep review core fixes CD4-01, CD4-06, CD4-07: every vetted SMTP address tried, one bounded HA snapshot repair, digest re-held on a failed re-check",
+    "statement": "Fourth deep review core fixes CD4-01, CD4-06, CD4-07: every vetted SMTP address tried, one bounded HA snapshot repair, digest re-held on a failed re-check; merged into the 2.57.0 train, change note docs/changes/FIX-CD4-2572.md.",
+    "task_ids": [
+      "FIX-CD4-2572"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-FIX-CD4-2572-1"
+    ]
   }
 ]

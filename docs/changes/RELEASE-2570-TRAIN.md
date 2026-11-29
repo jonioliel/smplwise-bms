@@ -37,6 +37,7 @@ pushed head of each branch was fetched and taken (all equal to the heads the lea
 | 21 | `pilot/FIX-CORE3-2571` | `3fe49352c` | `740601ab0` | none | third review CD3-11..CD3-18 (joins for the gate's `--after` run; the full gate runs on `831da0898`) |
 | 22 | `pilot/FIX-TK3-2571` | `c7fd9799e` | `6b323a19d` | none (auto-merged with the SA2-04 train fix: TK3-04 deliberately keeps the two AUTOMATIC reads - the RFQ question badge poll and the readiness strip - un-audited (same 403) and lists them in the ratchet `BASELINE` (26 -> 28, each with its reason); every person-started read and write of both files keeps the audited refusal) | TK3-01..TK3-05 + two FIX-TICKETS2 residuals |
 | 23 | `pilot/FIX-FE3-2571` | `74c6a634e` (base `efd6909e6`) | `0e0837193` | none (auto-merged with FIX-TK3-2571 around the tickets files); `gen_wire_types --check` 0 on the PC after the merge | FE3-01..FE3-16 (not 09 / 11), RFQ badge gated by `tickets.view`; additive water `time_zone`. FE3-07 shows the server's `scene_members_unknown` sentence (the train's text) |
+| 24 | `pilot/FIX-CD4-2572` | `f39157d46` | `12236cc2d` | **the row's commit would have reverted FIX-FE3-2571**: `f39157d46` is a child of `b536ce6f4`, but its tree is `ddefc0543` + its own four files (47 files of FE3 and its registry undone). A first local merge (`1c1489451`, never pushed) was reset; the merge keeps the train tree and takes only `ddefc0543..f39157d46` (`docs/changes/FIX-CD4-2572.md`, `services/ha_sync.py`, `services/notify_email.py`, `tests/test_fix_cd4_2572.py`; both services identical at `ddefc0543` and `b536ce6f4`). FE3 checked present after the merge | fourth review CD4-01 (every vetted SMTP address; fixes the CD3-14 regression), CD4-06, CD4-07 |
 | - | train fixes | - | `d8cf27b59`, next commit | - | section 2 |
 | - | version bump / draft changelog / API inventory | - | `83927b8d2` | - | 2.57.0 in `config.yaml`, `Dockerfile` label, `smplwise/__init__.py`; CHANGELOG 2.57.0 section on top, DRAFT in an HTML comment (heading clean, as on the earlier trains), English with a Hebrew summary placeholder (the lead writes the bilingual text); `contracts/API_INVENTORY.md` version line |
 | - | registry | - | `d832d0166` | - | section 4 |
@@ -233,6 +234,9 @@ FIX-TK3-2571 at `6b323a19d`: `test_tickets_tk3_2571` 5, `audited_refusals_sa2_04
 FIX-FE3-2571 at `0e0837193` (free RAM checked first; `frontend/node_modules` junctioned, same lock file): `gen_wire_types --check` 0;
 `test_water_meters_s1` 19 passed; Node unit `unit-fix-fe3-2571` + `unit-tickets-tk3-2571` (one process, 1 worker) 14 passed. `tsc`, the
 full unit lane, the page-unit lane, the evidence specs with changed words and pixels: on the runner after the gate.
+
+FIX-CD4-2572 at `12236cc2d`: `test_fix_cd4_2572` 6, `fix_core3_2571` 14, `ha_state_reconcile_2550` 10, `notify_email` (whole file) 55 passed;
+`ruff check smplwise` clean.
 
 ## 3.3 The shipped UI (the 2.56 way)
 
