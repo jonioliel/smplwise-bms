@@ -733,6 +733,16 @@ export const en = {
   'נשלחה בקשה לנגן יחד ב-{n} חדרים': 'Asked to play together in {n} rooms',
   'נשלחה בקשה לנגן רק כאן': 'Asked to play only here',
   'הצירוף נשלח, אבל ההוצאה מהקבוצה נכשלה: {err}': 'The join was sent, but taking rooms out of the group failed: {err}',
+  // FIX-MH5-2573 (MH5-09): the guest invitation's window length; never a 24-hour door code by accident
+  'שעת ההתחלה ושעת הסיום זהות - זה קוד לדלת ל-24 שעות. בחרו שעת סיום אחרת.': 'The start and end hours are the same - that is a 24-hour door code. Choose another end hour.',
+  'שעת ההתחלה ושעת הסיום זהות': 'The start and end hours are the same',
+  'עד {t}': 'until {t}',
+  'עד מחר {t}': 'until tomorrow {t}',
+  'עד מחרתיים {t}': 'until the day after tomorrow {t}',
+  'שעה אחת': 'One hour',
+  '{n} שעות': '{n} hours',
+  // FIX-MH5-2573 (MH5-03): an announcement the engine failed part way is a known failure, not "unknown"
+  'ההודעה לא הושמעה בכל הרמקולים - ייתכן שחלק כבר השמיעו אותה. לחיצה נוספת תשמיע אותה שוב בכל הרמקולים.': 'The announcement did not play on every speaker - some may already have played it. Pressing again plays it again on every speaker.',
   'דריכה מלאה': 'Arm away',
   'דריכה: בבית': 'Arm: home',
   'דריכת לילה': 'Arm for the night',

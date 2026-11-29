@@ -124,7 +124,7 @@ def speak(body: SpeakBody, request: Request, principal: Principal = Depends(curr
                            machine=_machine(body.texts))
     except BaseException:
         if key is not None:
-            memo.failed(key)  # refused or failed before speaking: a later press with the id is a new attempt
+            memo.failed(key)  # refused, or ended in speak_failed (FIX-MH5-2573: the screen says so - a later press is a new announcement)
         raise
     if key is not None:
         memo.done(key, out)

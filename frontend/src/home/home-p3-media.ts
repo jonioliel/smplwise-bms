@@ -159,7 +159,7 @@ async function runGroup(p: P3, leader: PlayerDevice, current: string[], desired:
       h.requestUpdate();
       return;
     }
-    h.toast(joined ? tr('הצירוף נשלח, אבל ההוצאה מהקבוצה נכשלה: {err}', { err: describeError(err) }) : describeError(err));
+    h.toast(joined ? tr('הצירוף נשלח, אבל ההוצאה מהקבוצה נכשלה: {err}', { err: describeError(err) }) : describeError(err), null, 'warn');
   } finally {
     if (reread) window.setTimeout(() => void p.loadMedia(false), 1500);
   }

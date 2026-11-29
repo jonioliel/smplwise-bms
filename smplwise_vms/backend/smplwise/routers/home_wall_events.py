@@ -40,6 +40,8 @@ class WallEventBody(BaseModel):
     end: str = Field(min_length=10, max_length=40)
     all_day: bool = False
     calendar_id: str | None = Field(default=None, max_length=64, pattern=CAL_ID)
+    # FIX-MH5-2573 (MH5-11): the same id again from the same panel answers the first event (a lost answer, a second press) - never two
+    client_request_id: str | None = Field(default=None, min_length=1, max_length=80)
 
 
 def _family_calendars(ctx: Any) -> list[sqlite3.Row]:
@@ -62,8 +64,7 @@ def _family_calendars(ctx: Any) -> list[sqlite3.Row]:
 @router.post("/home/wall/events", status_code=201, **wire(W.WallEventCreated))
 def wall_event(body: WallEventBody, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     from . import calendar as cr
-    from ..services.calendar import events, model
-    from ..services.calendar.access import get_visible
+    from ..services.calendar import model
 
     if not model.read_settings(conn)["enabled"]:
         raise ApiError(404, "feature_disabled", cr.OFF_HE)
@@ -72,6 +73,25 @@ def wall_event(body: WallEventBody, request: Request, principal: Principal = Dep
         raise ApiError(403, "wall_panel_only", "הפעולה הזו שמורה למסך קיר.")
     if pol["modules"] is not None and "calendar" not in pol["modules"]:
         raise ApiError(403, "home_module_off", "המסך הזה לא הופעל עבורך.")
+    memo, key = cr._request_key(request, principal, {"client_request_id": body.client_request_id} if body.client_request_id else {}, "home.wall.events.create")
+    if memo is not None and (earlier := memo.begin(key)) is not None:
+        return earlier
+    try:
+        out = _wall_create(body, request, principal, conn)
+    except BaseException:
+        if memo is not None:
+            memo.failed(key)  # refused: nothing was added
+        raise
+    if memo is not None:
+        memo.done(key, out)
+    return out
+
+
+def _wall_create(body: WallEventBody, request: Request, principal: Principal, conn: sqlite3.Connection) -> dict[str, Any]:
+    from . import calendar as cr
+    from ..services.calendar import events, model
+    from ..services.calendar.access import get_visible
+
     ctx = cr._ctx(request, conn, principal)
     with cr._errors(conn, principal, request):
         if body.calendar_id:

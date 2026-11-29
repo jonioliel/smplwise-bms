@@ -239,3 +239,7 @@ export function planBoxes(rooms: { id: string; weight: number }[], aspect = 1.6)
   split(items, 0, 0, 100, 100);
   return out;
 }
+
+/** FIX-MH5-2573 (fifth review, the MH4-03 note): a home-systems read refused because the part is not offered to this person - 401 / 403
+ * / 404 only. A 408 (time-out) or 429 (too many requests) is a FAILED read (the part counts as not reporting), never "no systems". */
+export const notOfferedStatus = (status: number): boolean => status === 401 || status === 403 || status === 404;

@@ -8,10 +8,8 @@ import { buildScene, type SceneDescription, type SceneZone } from '../src/map/sc
 import { controlSceneInput } from '../src/map/skin-control';
 import { DEFAULT_BAKE_SETTING, isoCamera, isoProject, slotName, stillDescription, type StillRenderer } from '../src/map/still-bake';
 import { runBake, type BakeUpload } from '../src/map/bake-runner';
-import { capFloors } from '../src/xsection/xs-mini-model';
-import { presenceCounts, presenceLine, presenceOf } from '../src/home/home-presence-state';
-import { newEventDefault } from '../src/home/home-calendar-defaults';
-import { leavePrompt, unsavedOnLeave } from '../src/screens/plan-editor-leave';
+import * as mini from '../src/xsection/xs-mini-model';
+import * as p3logic from '../src/home/home-p3-logic';
 import type { PresenceHome } from '../src/home/home-p2-api';
 
 // FIX-MH5-2573 - the fifth deep review of maps and the home interface (docs/review/DEEP-REVIEW-2573-MAPS-HOME.md), node only:
@@ -23,6 +21,11 @@ import type { PresenceHome } from '../src/home/home-p2-api';
 
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src');
 const read = (f: string) => fs.readFileSync(path.join(SRC, f), 'utf8');
+// the modules this row adds are loaded inside their tests, so that the run on the base reports each test (not one load error)
+const presenceMod = () => import('../src/home/home-presence-state');
+const calDefaultsMod = () => import('../src/home/home-calendar-defaults');
+const leaveMod = () => import('../src/screens/plan-editor-leave');
+const guestMod = () => import('../src/home/home-guest-window');
 
 // ---------------------------------------------------------------- MH5-04 the bake job
 
@@ -107,6 +110,9 @@ test('MH5-05 a failed still is tried again (per URL, after a delay) and a failed
 // ---------------------------------------------------------------- MH5-06 the building-section widget
 
 test('MH5-06 a floor in alarm takes the place of a quiet floor under the cap (top first, order kept)', () => {
+  const capFloors = (mini as unknown as { capFloors?: typeof import('../src/xsection/xs-mini-model').capFloors }).capFloors;
+  expect(typeof capFloors).toBe('function');
+  if (!capFloors) return;
   const floors = Array.from({ length: 12 }, (_, i) => ({ id: `f${11 - i}`, alarm: false, fire: false }));
   floors[11].alarm = true; // the lowest floor (the parking) is in alarm
   const shown = capFloors(floors, 5);
@@ -121,7 +127,8 @@ test('MH5-06 a floor in alarm takes the place of a quiet floor under the cap (to
 
 // ---------------------------------------------------------------- MH5-10 who is home
 
-test('MH5-10 unknown is not "not home", and "nobody is home" needs every exit recorded', () => {
+test('MH5-10 unknown is not "not home", and "nobody is home" needs every exit recorded', async () => {
+  const { presenceCounts, presenceLine, presenceOf } = await presenceMod();
   const person = (name: string, home: boolean | null, me = false) => ({ user_id: name, name, me, home, at: null });
   const d = (people: ReturnType<typeof person>[], hidden = false): PresenceHome => ({ enabled: true, me_hidden: hidden, people });
   expect(presenceOf({ home: null })).toBeNull();
@@ -138,7 +145,8 @@ test('MH5-10 unknown is not "not home", and "nobody is home" needs every exit re
 
 // ---------------------------------------------------------------- MH5-11 calendar and media
 
-test('MH5-11 the new event never opens on an hour that has passed', () => {
+test('MH5-11 the new event never opens on an hour that has passed', async () => {
+  const { newEventDefault } = await calDefaultsMod();
   expect(newEventDefault(9 * 60 + 10)).toEqual({ plusDays: 0, from: 10 * 60 }); // 09:10 -> 10:00
   expect(newEventDefault(22 * 60 + 20)).toEqual({ plusDays: 0, from: 23 * 60 }); // 22:20 -> 23:00-24:00 today
   expect(newEventDefault(22 * 60 + 50)).toEqual({ plusDays: 1, from: 18 * 60 }); // 22:50 -> tomorrow 18:00 (was 22:00 today)
@@ -177,7 +185,8 @@ test('MH5-02 the home-link dialog: no save on rows that were not read, re-seeded
 
 // ---------------------------------------------------------------- MH5-07 / MH5-08 plan editor
 
-test('MH5-07 the plan editor asks before the tab closes with anything unsaved and keeps a failed leave save', () => {
+test('MH5-07 the plan editor asks before the tab closes with anything unsaved and keeps a failed leave save', async () => {
+  const { leavePrompt, unsavedOnLeave } = await leaveMod();
   expect(unsavedOnLeave({ hasUnsaved: false }, null, 0)).toBe(false);
   expect(unsavedOnLeave({ hasUnsaved: true }, null, 0)).toBe(true);
   expect(unsavedOnLeave({ hasUnsaved: false }, [[0, 0]], 0)).toBe(true); // a wall being drawn
@@ -205,4 +214,44 @@ test('MH5-08 an undo of a cross-floor stairs removal says the other floor\'s cop
   expect(ed).toMatch(/this\.twinsDropped\.set\(t\.id, t\.floorId\);[^\n]*\n\s*void this\.dropTwin\(t\.id, t\.floorId\);/);
   expect(ed).toMatch(/this\.dropOrphanGhost\(\);\s*this\.noteTwinUndo\(\);/);
   expect(ed).toContain("tr('המדרגות חזרו בקומה הזו בלבד; קשר אותן מחדש לקומה השנייה.')");
+});
+
+// ---------------------------------------------------------------- MH5-09 guest invitation, MH5-03 announcement, MH4-03 note (408 / 429)
+
+test('MH5-09 after 22:00 the guest default is 23:00 - 02:00, never "23:00 - 23:00" (a 24-hour door code); equal hours are refused', async () => {
+  const g = await guestMod();
+  const at = (hhmm: string) => Date.parse(`2026-11-29T${hhmm}:00+02:00`); // Asia/Jerusalem, winter
+  expect(g.guestDefaultHours(at('22:10'), 'Asia/Jerusalem')).toEqual({ from: 23, to: 2 });
+  expect(g.guestDefaultHours(at('23:40'), 'Asia/Jerusalem')).toEqual({ from: 23, to: 2 });
+  expect(g.guestDefaultHours(at('09:15'), 'Asia/Jerusalem')).toEqual({ from: 10, to: 13 });
+  for (let h = 0; h < 24; h++) {
+    const d = g.guestDefaultHours(at(`${String(h).padStart(2, '0')}:30`), 'Asia/Jerusalem');
+    expect(d.to).not.toBe(d.from);
+    expect((g as { guestHours?: (x: { from: number; to: number }) => number }).guestHours?.(d)).toBe(3);
+  }
+  const w = g.guestWindow({ day: 'today', ...g.guestDefaultHours(at('22:10'), 'Asia/Jerusalem') }, at('22:10'), 'Asia/Jerusalem');
+  expect(w).not.toBeNull();
+  expect(Date.parse(w!.until) - Date.parse(w!.from)).toBe(3 * 3_600_000); // 23:00 tonight to 02:00 tomorrow
+  const intercom = read('home/home-intercom.ts');
+  expect(intercom).toMatch(/if \(guestHours\(d\) >= 24\) return setDraft\(\{ error: tr\('שעת ההתחלה ושעת הסיום זהות - זה קוד לדלת ל-24 שעות/);
+  expect(intercom).toContain('<p class="muted" data-home-guest-length>${guestLength(d)}</p>');
+});
+
+test('MH5-03 a speak_failed announcement is a known partial failure, with no "will not play twice" promise', () => {
+  const src = read('home/home-p3-announce.ts');
+  const i = src.indexOf("err.code === 'speak_failed'");
+  expect(i).toBeGreaterThan(0);
+  const branch = src.slice(i, src.indexOf("if (physicalOutcome(err) === 'unknown')", i));
+  expect(branch).toContain('memo.answered();');
+  expect(branch).toContain("tr('ההודעה לא הושמעה בכל הרמקולים");
+  expect(branch).not.toContain('לא תושמע פעמיים');
+});
+
+test('MH4-03 note: only 401 / 403 / 404 mean "not offered"; 408 / 429 are failed reads', () => {
+  const f = (p3logic as unknown as { notOfferedStatus?: (s: number) => boolean }).notOfferedStatus;
+  expect(typeof f).toBe('function');
+  if (!f) return;
+  expect([401, 403, 404].map(f)).toEqual([true, true, true]);
+  expect([408, 429, 400, 500, 502, 503].map(f)).toEqual([false, false, false, false, false, false]);
+  expect(read('home/home-p3.ts')).not.toContain('err.status < 500 ? [none, false]');
 });

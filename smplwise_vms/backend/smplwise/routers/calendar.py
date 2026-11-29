@@ -333,13 +333,42 @@ def availability(body: Body, principal: Principal = Depends(current_principal_ro
     return {"free": free[:20], "nearest": nearest[:20]}
 
 
+def _request_key(request: Request, principal: Principal, data: dict[str, Any], route: str) -> tuple[Any, Any] | tuple[None, None]:
+    """FIX-MH5-2573 (fifth deep review MH5-11): the optional `client_request_id` of a new entry (taken out of the body): the same id again
+    from the same person - a lost answer, a second press - answers the first entry instead of adding a second one (for a booking: instead
+    of "taken" by the person's own first booking). Returns (memory, key), or (None, None) without an id."""
+    from ..services import recent_requests
+
+    cid = data.pop("client_request_id", None)
+    if cid is None:
+        return None, None
+    if not isinstance(cid, str) or not 1 <= len(cid) <= 80:
+        raise field_error("client_request_id: 1..80 characters", ["client_request_id"], legacy={"field": "client_request_id"})
+    return recent_requests.of(request.app), (route, principal.user_id, cid)
+
+
 @router.post("/calendar/events", status_code=201, **wire(W.CalEventCreated))
 def create_event(body: Body, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    data = _body(body)
+    memo, key = _request_key(request, principal, data, "calendar.events.create")
+    if memo is not None and (earlier := memo.begin(key)) is not None:
+        return earlier
+    try:
+        out = _create_event(data, request, principal, conn)
+    except BaseException:
+        if memo is not None:
+            memo.failed(key)  # refused: nothing was added, a later press with the id is a new attempt
+        raise
+    if memo is not None:
+        memo.done(key, out)
+    return out
+
+
+def _create_event(data: dict[str, Any], request: Request, principal: Principal, conn: sqlite3.Connection) -> dict[str, Any]:
     ctx = _ctx(request, conn, principal)
     with _errors(conn, principal, request):
         from . import calendar_attendees as ca  # noqa: PLC0415 - CAL-ATTENDEES-2343: `attendees` may come with a new entry
 
-        data = _body(body)
         items, _keep = ca.take_items(conn, data)
         ca.precheck_create(ctx, data, items)
         out = events.create(ctx, model.read_settings(conn), data, _now())

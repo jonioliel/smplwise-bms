@@ -183,3 +183,45 @@ def test_mh5_10_a_phone_that_stopped_reporting_is_unknown_and_a_recorded_exit_is
     assert by["ruth"]["home"] is False and by["ruth"]["at"] == "2026-11-29T07:00:00+00:00"
     assert by["vera"]["home"] is None and by["vera"]["seen_at"]
     assert out["home_count"] == 1 and out["unknown_count"] == 1
+
+
+# ================================================================ MH5-11 - a new calendar entry with a request id is added once
+
+from test_home_followup_b_2431 import END, START, _reset, _wall, cw  # noqa: E402,F401  (pytest fixtures)
+
+
+def _count(c, cal_id: str) -> int:
+    occ = c.get(f"{API}/calendar/occurrences?from=2026-11-03T00:00:00Z&to=2026-11-04T00:00:00Z&calendars={cal_id}", headers=as_user("vera"))
+    assert occ.status_code == 200, occ.text
+    return len(occ.json()["occurrences"])
+
+
+def test_mh5_11_the_same_request_id_twice_adds_one_family_event_and_one_booking(cw):  # noqa: F811
+    c, ids = cw
+    h = as_user("vera")
+    body = {"calendar_id": ids["fam"], "kind": "event", "title": "יום הולדת", "start": START, "end": END, "client_request_id": "req-ev-1"}
+    a = c.post(f"{API}/calendar/events", json=body, headers=h)
+    b = c.post(f"{API}/calendar/events", json=body, headers=h)
+    assert a.status_code == 201 and b.status_code == 201, (a.text, b.text)
+    assert a.json()["event"]["id"] == b.json()["event"]["id"]
+    assert _count(c, ids["fam"]) == 1
+    # a booking: the second press answers the first booking, never "taken" by the person's own first one
+    bk = {"calendar_id": ids["room"], "kind": "booking", "title": "אימון", "start": START, "end": END, "client_request_id": "req-bk-1"}
+    a = c.post(f"{API}/calendar/events", json=bk, headers=h)
+    b = c.post(f"{API}/calendar/events", json=bk, headers=h)
+    assert a.status_code == 201 and b.status_code == 201, (a.text, b.text)
+    assert a.json()["event"]["id"] == b.json()["event"]["id"]
+    # another person's same id is another request; no id at all behaves as before (two presses, two events)
+    plain = {k: v for k, v in body.items() if k != "client_request_id"}
+    assert c.post(f"{API}/calendar/events", json=plain, headers=h).status_code == 201
+    assert _count(c, ids["fam"]) == 2
+    assert c.post(f"{API}/calendar/events", json=dict(body, client_request_id=""), headers=h).status_code == 422
+
+
+def test_mh5_11_the_wall_panel_route_takes_the_request_id_too(cw):  # noqa: F811
+    c, ids = cw
+    a = _wall(c, client_request_id="req-wall-1")
+    b = _wall(c, client_request_id="req-wall-1")
+    assert a.status_code == 201 and b.status_code == 201, (a.text, b.text)
+    assert a.json()["event"]["id"] == b.json()["event"]["id"]
+    assert _count(c, ids["fam"]) == 1

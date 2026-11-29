@@ -40,6 +40,13 @@ export function announceSheet(p: P3) {
       memo.answered();
       h.toast(res?.status === 'queued' ? tr('ההודעה תושמע כשיסתיימו השעות השקטות') : where === 'room' && r ? tr('ההודעה נשלחה לרמקולים ב{name}', { name: r.name }) : tr('ההודעה נשלחה לרמקולים בכל הבית'));
     } catch (err) {
+      if (err instanceof ApiError && err.code === 'speak_failed') {
+        // FIX-MH5-2573 (MH5-03): the speech engine failed part way - some speakers may already have spoken. The server forgets the id
+        // (the announcement ended), so a second press is a NEW announcement: said as it is, with no "will not play twice" promise
+        memo.answered();
+        h.toast(tr('ההודעה לא הושמעה בכל הרמקולים - ייתכן שחלק כבר השמיעו אותה. לחיצה נוספת תשמיע אותה שוב בכל הרמקולים.'), null, 'warn');
+        return;
+      }
       if (physicalOutcome(err) === 'unknown') {
         memo.unknown(sig, id, Date.now());
         h.toast(tr('לא ידוע אם ההודעה הושמעה. בדקו לפני ששולחים שוב - אותה הודעה שתישלח שוב בדקות הקרובות לא תושמע פעמיים.'), null, 'warn');
