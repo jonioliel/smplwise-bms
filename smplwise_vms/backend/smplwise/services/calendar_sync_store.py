@@ -59,6 +59,7 @@ def remove_connection(conn: sqlite3.Connection, cid: str, lease_key: str, clear_
     ids = [b["id"] for b in conn.execute("SELECT id FROM cal_sync_bindings WHERE connection_id = ?", (cid,)).fetchall()]
     for bid in ids:
         conn.execute("DELETE FROM cal_sync_map WHERE binding_id = ?", (bid,))
+        conn.execute("DELETE FROM settings WHERE key = ?", (f"calendar.sync.binding.{bid}.state",))  # FIX-CAL3-2571: engine._bstate
     conn.execute("UPDATE cal_calendars SET sync_binding_id = NULL WHERE sync_binding_id IN (SELECT id FROM cal_sync_bindings WHERE connection_id = ?)", (cid,))
     conn.execute("DELETE FROM cal_sync_bindings WHERE connection_id = ?", (cid,))
     conn.execute("DELETE FROM settings WHERE key IN (?, ?)", (lease_key, f"calendar.sync.manual.{cid}"))
@@ -78,8 +79,9 @@ def calendar_binding(conn: sqlite3.Connection, calendar_id: str) -> sqlite3.Row 
 
 
 def drop_binding(conn: sqlite3.Connection, binding_id: str) -> None:
-    """The binding and its map rows."""
+    """The binding, its map rows and its sync memory (FIX-CAL3-2571: engine._bstate)."""
     conn.execute("DELETE FROM cal_sync_map WHERE binding_id = ?", (binding_id,))
+    conn.execute("DELETE FROM settings WHERE key = ?", (f"calendar.sync.binding.{binding_id}.state",))
     conn.execute("DELETE FROM cal_sync_bindings WHERE id = ?", (binding_id,))
 
 
