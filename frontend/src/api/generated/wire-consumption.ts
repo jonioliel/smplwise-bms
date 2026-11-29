@@ -1525,6 +1525,8 @@ export interface WaterStatus {
   can_bills: boolean;
   meters: number;
   time_zone?: string | null;
+  night_from?: string | null;
+  night_to?: string | null;
 }
 
 export interface WaterStatusMeter {

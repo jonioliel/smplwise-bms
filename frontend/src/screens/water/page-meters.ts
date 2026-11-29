@@ -9,7 +9,7 @@ import '../../components/sw-table';
 import type { TableColumn } from '../../components/sw-table';
 import '../../water/meter-card';
 import { describeError } from '../../api/client';
-import { areaKey, buildWaterAreaTree, DEFAULT_RULES, nightFlows, readableAlerts, water, type Candidate, type LeakRules, type Meter, type MeterKind, type WaterEvent } from '../../api/water';
+import { areaKey, buildWaterAreaTree, nightFlows, readableAlerts, viewerNight, water, type Candidate, type Meter, type MeterKind, type NightWindow, type WaterEvent } from '../../api/water';
 import type { SnoozeSettings } from '../../api/water-billing';
 import { onWaterAccess, waterAccess, type WaterAccess } from '../../water/access';
 import { waterCss } from '../../water/styles';
@@ -29,7 +29,8 @@ import { MetersPageBase, metersGridCss, metersResponsiveCss, type MetersFrameSta
 export class WaterMetersPage extends MetersPageBase<Meter, WaterAccess> {
   @state() private open: WaterEvent[] = [];
   @state() private night: Record<string, number | null | 'off'> = {};
-  @state() private rules: LeakRules = DEFAULT_RULES;
+  /** FIX-FE4-2572 (FE4-08): the stored night window (the rules for water.manage, else the status's window); null = not known to this viewer */
+  @state() private rules: NightWindow | null = null;
   @state() private snooze: SnoozeSettings | null = null;
   // the add dialog
   @state() private cq = '';
@@ -113,11 +114,9 @@ export class WaterMetersPage extends MetersPageBase<Meter, WaterAccess> {
     if (ev) this.open = ev.items;
     if (initial) {
       const cfg = await readableAlerts();
-      if (cfg) {
-        this.rules = cfg.rules;
-        this.snooze = cfg.snooze;
-      }
-      this.night = await nightFlows(meters, this.rules);
+      if (cfg) this.snooze = cfg.snooze;
+      this.rules = viewerNight(cfg, waterAccess().night);
+      this.night = await nightFlows(meters, this.rules, waterAccess().zone); // FIX-FE4-2572 (FE4-03): the installation's night
     }
   }
 

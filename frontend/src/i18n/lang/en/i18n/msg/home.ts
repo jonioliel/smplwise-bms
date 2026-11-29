@@ -1314,4 +1314,6 @@ export const en = {
   '{missing} מתוך {total} לא אישרו כיבוי': '{missing} of {total} did not confirm turning off',
   'נשלחה בקשה לכבות את האור': 'A request to turn off the light was sent',
   'נשלחה בקשה לכבות {n} אורות': 'A request to turn off {n} lights was sent',
+  // FIX-FE4-2572 (FE4-07): an arm / disarm / bypass whose answer was lost
+  'לא ידוע אם הפקודה בוצעה · בדקו את מצב הלוח לפני שליחה חוזרת': 'Not known whether the command was carried out · check the panel before sending it again',
 };

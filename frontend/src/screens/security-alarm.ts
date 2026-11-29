@@ -25,6 +25,7 @@ import {
   type CodePrompt,
 } from '../api/alarm';
 import { ApiError, describeError } from '../api/client';
+import { answerLost } from '../api/physical-outcome';
 import { awaitAction, subscribeHa, type HaActionRecord } from '../api/ha';
 import { Latest } from '../api/latest';
 import { PollController } from '../components/poll-controller';
@@ -1224,7 +1225,12 @@ export class SecurityAlarm extends LitElement {
         this.codeError = CODE_ERROR_LABEL[code] ?? describeError(err);
       } else {
         this.closeDialog();
-        this.flash(CODE_ERROR_LABEL[code] ?? describeError(err));
+        // FIX-FE4-2572 (FE4-07): a lost answer (no answer, a proxy's 5xx page) may hide a command the panel carried out - say so; the
+        // panel's own state (the read below, the push, the 15 s poll) shows what happened. Nothing is sent again.
+        if (answerLost(err)) {
+          this.flash(tr('לא ידוע אם הפקודה בוצעה · בדקו את מצב הלוח לפני שליחה חוזרת'));
+          void this.load(true);
+        } else this.flash(CODE_ERROR_LABEL[code] ?? describeError(err));
       }
     } finally {
       this.busy = false;

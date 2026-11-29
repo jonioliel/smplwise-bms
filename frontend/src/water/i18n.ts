@@ -447,6 +447,9 @@ const he = {
   snoozedToastPlain: 'ההתראה נודנדה',
   alertsUnreadable: 'לא ניתן לקרוא את ההגדרות השמורות, ולכן אי אפשר לשנות אותן כאן.',
   accFormLoadError: 'לא ניתן לטעון את פרטי החשבון. סגרו ונסו שוב.',
+  // FIX-FE4-2572 (FE4-08): a viewer who cannot know the stored night window
+  fRulesUnknown: 'חלון הלילה של ההתקנה אינו זמין לצפייה',
+  nightNoteNoWindow: 'ליטר לשעה',
 };
 
 type Key = keyof typeof he;
