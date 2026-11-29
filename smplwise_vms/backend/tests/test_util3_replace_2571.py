@@ -110,6 +110,7 @@ def test_the_final_reading_is_undone_within_24_hours_and_the_energy_goes_back(el
     rid = final[0]["id"]
     # refused while a bill depends on it, and after 24 hours
     monkeypatch.setattr(ecal, "billed_until", lambda conn, meter_id: NOW)
+    monkeypatch.setattr(ecal, "billed_through", lambda conn, meter_id: NOW, raising=False)  # CU4-10: the meter's own billed point
     r = c.post(f"{API}/meters/{mid}/manual-readings/{rid}/undo", json={})
     assert r.status_code == 409 and r.json()["code"] == "reading_billed", r.text
     monkeypatch.undo()
@@ -215,3 +216,41 @@ def test_water_explicit_instant_before_the_latest_reading_is_refused(water):
     c, store, mid, last = water
     r = c.post(f"{WAPI}/meters/{mid}/replace", json=_wbody(c, mid, None, at=iso(LAST - 3600)))
     assert r.status_code == 422 and r.json()["code"] == "replace_before_last_reading", r.text
+
+
+# ---------------------------------------------------------------- fourth review (CU4-10, CU4-11)
+
+def test_cu4_10_undo_is_accepted_when_the_last_bill_billed_the_meter_only_to_its_last_report(el, monkeypatch):
+    """The usual replacement: the meter went silent (here 12 h ago), a bill was sealed after that with a period end LATER than the
+    silence; it billed the meter only up to its last report (its own end point), so the final reading's energy is in no bill."""
+    c, db, store, mid, last = el
+    assert c.post(f"{API}/meters/{mid}/replace", json=_body(c, mid, (last + 40_000) / 1000)).status_code == 200
+    monkeypatch.setattr(ecal, "billed_until", lambda conn, meter_id: NOW - 3600)  # the sealed period ended an hour ago ...
+    monkeypatch.setattr(ecal, "billed_through", lambda conn, meter_id: LAST, raising=False)  # ... and billed the meter to its last report
+    rid = next(i["id"] for i in c.get(f"{API}/meters/{mid}/manual-readings").json()["items"] if i["effect_reason"] == "replacement_final")
+    r = c.post(f"{API}/meters/{mid}/manual-readings/{rid}/undo", json={})
+    assert r.status_code == 200, r.text
+    assert _gap_wh(store, mid) == 0
+
+
+def test_cu4_10_undo_is_still_refused_when_a_bill_billed_the_stretch(el, monkeypatch):
+    c, db, store, mid, last = el
+    assert c.post(f"{API}/meters/{mid}/replace", json=_body(c, mid, (last + 40_000) / 1000)).status_code == 200
+    monkeypatch.setattr(ecal, "billed_until", lambda conn, meter_id: NOW - 3600)
+    monkeypatch.setattr(ecal, "billed_through", lambda conn, meter_id: NOW - 3600, raising=False)  # the meter's own end point is after the span start
+    rid = next(i["id"] for i in c.get(f"{API}/meters/{mid}/manual-readings").json()["items"] if i["effect_reason"] == "replacement_final")
+    r = c.post(f"{API}/meters/{mid}/manual-readings/{rid}/undo", json={})
+    assert r.status_code == 409 and r.json()["code"] == "reading_billed", r.text
+
+
+def test_cu4_11_a_meter_silent_past_the_raw_retention_still_counts_its_last_gap_and_can_be_undone(el):
+    c, db, store, mid, last = el
+    with store.db.connection() as conn:  # the retention pass pruned every raw row of the old counter life
+        conn.execute("DELETE FROM readings WHERE meter_id = (SELECT meter_id FROM meter_map WHERE ext_id = ?)", (mid,))
+    p = c.post(f"{API}/meters/{mid}/replace/preview", json=_body(c, mid, (last + 40_000) / 1000)).json()
+    assert p["final"]["effect"] == "allocation" and p["final"]["added_kwh"] == 40.0, p
+    assert c.post(f"{API}/meters/{mid}/replace", json=_body(c, mid, (last + 40_000) / 1000)).status_code == 200
+    assert _gap_wh(store, mid) == 40_000
+    rid = next(i["id"] for i in c.get(f"{API}/meters/{mid}/manual-readings").json()["items"] if i["effect_reason"] == "replacement_final")
+    assert c.post(f"{API}/meters/{mid}/manual-readings/{rid}/undo", json={}).status_code == 200
+    assert _gap_wh(store, mid) == 0

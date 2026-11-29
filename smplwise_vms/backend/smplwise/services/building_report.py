@@ -139,6 +139,12 @@ def energy(conn: sqlite3.Connection, store: Any, tz: ZoneInfo, lo: int, hi: int)
     d1 = dt.datetime.fromtimestamp(hi - 1, dt.timezone.utc).astimezone(tz).date() + dt.timedelta(days=1)
     p0 = (d0 - dt.timedelta(days=1)).replace(day=1)
     ly0, ly1 = d0.replace(year=d0.year - 1), d1.replace(year=d1.year - 1) if not (d1.month == 2 and d1.day == 29) else d1.replace(year=d1.year - 1, day=28)
+    p1 = d0
+    month_end = (d0.replace(day=28) + dt.timedelta(days=4)).replace(day=1)
+    if d1 < month_end:  # FIX-UTIL3-2571 (review CU3-24): a month still running is compared with the same number of days, never a full month
+        days = (d1 - d0).days
+        p1 = min(d0, p0 + dt.timedelta(days=days))
+        ly1 = ly0 + dt.timedelta(days=days)
     out = []
     # FIX-UTIL3-2571 (review CU3-24): a meter retired during or after the month still counted in it - its energy stays in the month's total
     for m in conn.execute("SELECT id, display_name FROM energy_meters WHERE status <> 'retired' OR retired_at >= ? ORDER BY display_name", (ic.iso(lo),)).fetchall():
@@ -149,7 +155,7 @@ def energy(conn: sqlite3.Connection, store: Any, tz: ZoneInfo, lo: int, hi: int)
             cov = sum(min(1.0, r[1] / max(1, r[2])) for r in rows.values()) / days
             return (round(wh / 1000, 1) if rows else None), round(cov * 100)
         cur, cov = kwh(d0, d1)
-        prev, _ = kwh(p0, d0)
+        prev, _ = kwh(p0, p1)
         ly, _ = kwh(ly0, ly1)
         out.append({"name": m["display_name"], "kwh": cur, "prev_kwh": prev, "last_year_kwh": ly, "coverage": cov})
     tot = round(sum(x["kwh"] or 0 for x in out), 1)

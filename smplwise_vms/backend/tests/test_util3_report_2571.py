@@ -53,3 +53,32 @@ def test_a_meter_retired_after_the_month_still_counts_in_its_energy_total(settin
         _mo, lo, hi = br.month_bounds("2026-10", tz, dt.datetime(2026, 11, 29, tzinfo=dt.timezone.utc).timestamp())
         e = br.energy(conn, store, tz, lo, hi)
     assert [m["name"] for m in e["meters"]] == ["מונה שהוצא"] and e["total_kwh"] == 500.0
+
+
+def test_cu3_24_a_running_month_is_compared_with_the_same_number_of_days(settings):
+    from smplwise.services import energy_store as st
+    from test_energy_store import add_meter, feed, local
+
+    db = Database(settings.db_path)
+    db.migrate()
+    store = st.store_for(settings)
+    mid = add_meter(db, "לוח ראשי")
+    # 10 kWh a day through October and November
+    feed(store, mid, [(local(2026, 10, 1), 1_000_000), (local(2026, 10, 1, 0, 15), 1_000_104), (local(2026, 11, 1), 1_310_000),
+                      (local(2026, 11, 29), 1_590_000)])
+    with db.connection(mode="read") as conn:
+        tz = br.ic.site_zone(conn)
+        now = dt.datetime(2026, 11, 28, 22, 0, tzinfo=dt.timezone.utc).timestamp()  # 29.11 00:00 local: 28 whole days of November
+        _mo, lo, hi = br.month_bounds("2026-11", tz, now)
+        e = br.energy(conn, store, tz, lo, hi)
+    m = e["meters"][0]
+    assert m["kwh"] == 280.0, m
+    assert abs(m["prev_kwh"] - 280.0) < 3, m  # 1-28.10 (about 10 kWh a day), not the whole of October (about 310)
+
+
+def test_cu3_24_fahrenheit_units_are_converted():
+    from smplwise.services import temperature as t
+
+    for unit in ("°F", "F", "℉", " f "):
+        assert t.temp_of("77", unit=unit) == 25.0, unit
+    assert t.temp_of("25", unit="°C") == 25.0

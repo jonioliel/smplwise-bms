@@ -285,7 +285,14 @@ class EnergyStore:
             return FinalPlan("record", "reported", t0, v0)
         prev = conn.execute("SELECT ts, value_wh FROM readings WHERE meter_id = ? AND ts < ? AND (flags & ?) = 0 ORDER BY ts DESC LIMIT 1",
                             (mid, at - 1, NOT_ACCEPTED)).fetchone()
-        if cur["held_ts"] is not None or prev is None or int(prev["ts"]) != t0 or int(prev["value_wh"]) != v0:
+        if prev is None:
+            # FIX-UTIL3-2571 (review CU4-10/11): a meter silent longer than the raw retention - its cursor row was pruned, nothing older is
+            # kept: the cursor alone is the last reading (the cap and the daily-use judgement still apply)
+            oldest = conn.execute("SELECT MIN(ts) FROM readings WHERE meter_id = ?", (mid,)).fetchone()[0]
+            clean = oldest is None or int(oldest) > t0
+        else:
+            clean = int(prev["ts"]) == t0 and int(prev["value_wh"]) == v0
+        if cur["held_ts"] is not None or not clean:
             return FinalPlan("record", "counter_events", t0, v0)  # the counter's own state is not one clean reading: never guess the energy
         d = final_wh - v0
         if d < 0:
@@ -316,7 +323,7 @@ class EnergyStore:
             cur = self._cursor(conn, mid) if mid is not None else None
             return None if cur is None or cur["last_ts"] is None else int(cur["last_ts"])
 
-    def undo_epoch_final(self, ext_id: str, *, ts: int, raw_wh: int, epoch_lo: int, tz: ZoneInfo) -> str | None:
+    def undo_epoch_final(self, ext_id: str, *, ts: int, raw_wh: int, epoch_lo: int, tz: ZoneInfo, prev_hint: tuple[int, int] | None = None) -> str | None:
         """Take back the energy a replaced meter's final reading added (the reading stored at `ts` = replacement - 1 s, over [t0, ts + 1]).
         None when done, else why not: `missing` (no such final reading), `counter_changed` (the reading before it moved). One transaction."""
         with self.db.connection(label="energy.final_undo", durable=True) as conn:
@@ -326,12 +333,14 @@ class EnergyStore:
             row = conn.execute("SELECT value_wh, flags FROM readings WHERE meter_id = ? AND ts = ?", (mid, ts)).fetchone()
             if row is None or not int(row["flags"]) & ec.F_MANUAL or int(row["value_wh"]) != raw_wh:
                 return "missing"
-            prev = conn.execute("SELECT ts, value_wh FROM readings WHERE meter_id = ? AND ts < ? AND ts >= ? AND (flags & ?) = 0 ORDER BY ts DESC LIMIT 1",
+            row0 = conn.execute("SELECT ts, value_wh FROM readings WHERE meter_id = ? AND ts < ? AND ts >= ? AND (flags & ?) = 0 ORDER BY ts DESC LIMIT 1",
                                 (mid, ts, epoch_lo, NOT_ACCEPTED)).fetchone()
-            if prev is None or int(prev["value_wh"]) > raw_wh:
+            # CU4-11: the start of the span as the main database recorded it, when retention pruned the row since
+            prev = (int(row0["ts"]), int(row0["value_wh"])) if row0 is not None else prev_hint
+            if prev is None or prev[1] > raw_wh:
                 return "counter_changed"
             deltas: dict[int, list[int]] = {}
-            self._split(int(prev["ts"]), ts + 1, raw_wh - int(prev["value_wh"]), -1, deltas, covered=True)
+            self._split(prev[0], ts + 1, raw_wh - prev[1], -1, deltas, covered=True)
             self._shift(conn, mid, deltas, tz, ec.Q_MEASURED)
             self._drop_empty(conn, mid, deltas, tz)
             conn.execute("DELETE FROM readings WHERE meter_id = ? AND ts = ?", (mid, ts))
@@ -359,6 +368,8 @@ class EnergyStore:
                 if (plan.effect == "allocation") if plan is not None else d >= 0:
                     self._add_span(conn, mid, ec.Span(cur["last_ts"], at, d, ec.Q_MANUAL), tz)
                     added = d
+                    # CU4-11: the last reading the span starts from is kept as a row again when retention pruned it (the undo needs it)
+                    conn.execute("INSERT OR IGNORE INTO readings(meter_id, ts, value_wh, flags) VALUES (?, ?, ?, 0)", (mid, cur["last_ts"], cur["last_value_wh"]))
                 conn.execute("INSERT OR REPLACE INTO readings(meter_id, ts, value_wh, flags) VALUES (?, ?, ?, ?)", (mid, at - 1, final_wh, ec.F_MANUAL))
             if start_wh is not None:
                 conn.execute("INSERT OR REPLACE INTO readings(meter_id, ts, value_wh, flags) VALUES (?, ?, ?, ?)", (mid, at, start_wh, ec.F_MANUAL))

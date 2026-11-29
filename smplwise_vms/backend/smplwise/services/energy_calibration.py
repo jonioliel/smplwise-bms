@@ -245,6 +245,19 @@ def billed_until(conn: sqlite3.Connection, meter_id: str) -> int | None:
     return _ts(row[0]) if row and row[0] else None
 
 
+def billed_through(conn: sqlite3.Connection, meter_id: str) -> int | None:
+    """FIX-UTIL3-2571 (review CU4-10): the point up to which the issued / sent / paid bills billed THIS meter - the latest `meters[].end.at`
+    of the meter in their sealed snapshots (what `carried_from` uses); None = never billed. A meter that stopped reporting before a period
+    end was billed only to its last report; the rest is carried by the next bill."""
+    try:
+        row = conn.execute(
+            """SELECT MAX(json_extract(j.value, '$.end.at')) FROM energy_bills b, json_each(b.snapshot_json, '$.meters') j
+               WHERE b.state IN ('issued', 'sent', 'paid') AND json_extract(j.value, '$.meter_id') = ?""", (meter_id,)).fetchone()
+    except sqlite3.Error:
+        return None
+    return _ts(row[0]) if row and row[0] else None
+
+
 # ---------------------------------------------------------------- reading side helpers
 
 def epoch_of(conn: sqlite3.Connection, meter_id: str, ts: int) -> tuple[sqlite3.Row | None, int, int | None]:
@@ -398,13 +411,17 @@ def undo_reading(conn: sqlite3.Connection, store: st.EnergyStore, tz: ZoneInfo, 
     if anchored:
         raise conflict("reading_anchors_calibration", "כיול מבוסס על הקריאה הזו. בטלו קודם את הכיול.")
     if r["effect"] == "allocation":
-        billed = billed_until(conn, meter["id"])
+        # FIX-UTIL3-2571 (review CU4-10): a replaced meter's final reading is judged by what the sealed bills billed of THIS meter (its own
+        # end point), not by their period end - a meter silent since before the last period end was billed only up to its last report
+        billed = billed_through(conn, meter["id"]) if r["effect_reason"] == "replacement_final" else billed_until(conn, meter["id"])
         start = _ts(r["span_from"]) or 0
         if billed is not None and billed > start:
             raise conflict("reading_billed", "הצריכה שהקריאה שינתה כבר חויבה, ולכן אי אפשר לבטל אותה.")
         _e, lo, hi = epoch_of(conn, meter["id"], int(parse_utc(r["read_at"]).timestamp()))
         if r["effect_reason"] == "replacement_final":  # FIX-UTIL3-2571 (CU3-03): the energy the replaced meter's final reading added
-            refused = store.undo_epoch_final(meter["id"], ts=int(parse_utc(r["read_at"]).timestamp()), raw_wh=int(r["counter_wh"]), epoch_lo=lo, tz=tz)
+            hint = (start, int(r["system_raw_wh"])) if r["span_from"] and r["system_raw_wh"] is not None else None
+            refused = store.undo_epoch_final(meter["id"], ts=int(parse_utc(r["read_at"]).timestamp()), raw_wh=int(r["counter_wh"]), epoch_lo=lo, tz=tz,
+                                             prev_hint=hint)
         else:
             refused = store.undo_manual_reading(meter["id"], ts=int(parse_utc(r["read_at"]).timestamp()), raw_wh=int(r["counter_wh"]), epoch_lo=lo, epoch_hi=hi, tz=tz)
         if refused:

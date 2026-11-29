@@ -16,6 +16,7 @@ import { navigate } from '../../router';
 import { onWaterAccess, waterAccess, type WaterAccess } from '../../water/access';
 import { waterCss } from '../../water/styles';
 import { fmtIls, priceIncVat, snoozeLabel, snoozeProblem, todayInZone, toMinutes } from '../../water/billing-format';
+import { loadSiteZone, siteZone } from '../../water/site-zone';
 import { durationWords } from '../../water/ui';
 import { fmtDate } from '../../electricity/format';
 import { INFRA_SETTINGS_HREF } from '../../shell/nav';
@@ -79,6 +80,7 @@ export class WaterSettingsPage extends LitElement {
     this.stop = onWaterAccess((a) => (this.access = a));
     void this.loadPrices();
     void this.loadAlerts();
+    void loadSiteZone(); // CU3-35: the installation's zone for the date defaults
   }
   disconnectedCallback() {
     this.stop?.();
@@ -120,7 +122,7 @@ export class WaterSettingsPage extends LitElement {
   private openVersion(t: Tariff | null) {
     const cur = t?.current;
     this.vErr = '';
-    this.vf = { tariffId: t?.id ?? null, name: '', from: todayInZone(), water: cur?.water_price ?? '', sewage: cur?.sewage_price ?? '0', mode: cur?.price_mode ?? this.shared?.default_price_mode ?? 'ex_vat' };
+    this.vf = { tariffId: t?.id ?? null, name: '', from: todayInZone(new Date(), siteZone()), water: cur?.water_price ?? '', sewage: cur?.sewage_price ?? '0', mode: cur?.price_mode ?? this.shared?.default_price_mode ?? 'ex_vat' };
   }
 
   private async saveVersion() {

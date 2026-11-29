@@ -56,3 +56,14 @@ test('CU3-35: "today" on the water forms is the local date, not the UTC one', ()
   expect(today(new Date('2026-07-01T02:30:00+03:00'))).toBe('2026-07-01');
   expect(today(new Date('2026-07-01T02:30:00+03:00'), 'UTC')).toBe('2026-06-30');
 });
+
+test('CU4-12: the home alarm keeps its buttons after ONE failed read and reads again on a bounded back-off', () => {
+  const read = fn<(p: 'none' | 'ok' | 'error', m: number, s?: { connected?: boolean | null }) => string>(alarm, 'homeAlarmRead');
+  expect(read('ok', 1, undefined)).toBe('ok'); // one miss after a good read: still usable
+  expect(read('ok', 2, undefined)).toBe('error'); // the full screen's two-miss rule
+  expect(read('none', 1, undefined)).toBe('error'); // nothing read yet: "unavailable" at once
+  expect(read('error', 0, { connected: true })).toBe('ok');
+  expect(read('ok', 0, { connected: false })).toBe('error');
+  const retry = fn<(f: number) => number>(alarm, 'alarmRetryMs');
+  expect([1, 2, 3, 4, 5, 9].map(retry)).toEqual([5_000, 10_000, 20_000, 40_000, 60_000, 60_000]);
+});

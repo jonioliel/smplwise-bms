@@ -689,7 +689,8 @@ def undo_manual(meter_id: str, reading_id: str, request: Request, principal: Pri
         ts = int(parse_utc(r["read_at"]).timestamp())
         _e, lo, hi = _epoch_bounds(conn, meter_id, ts)
         store = wm.store_for(settings_of(request))
-        billed = wb.billed_until(conn, meter_id)
+        # FIX-UTIL3-2571 (review CU4-10): a replaced meter's final reading is judged by what the sealed bills billed of THIS meter
+        billed = wb.billed_through(conn, meter_id) if r["effect_reason"] == REPLACEMENT_REASONS[0] else wb.billed_until(conn, meter_id)
         if billed is not None:
             before, _after = store.reading_around(meter_id, ts - 1)  # the span the reading split starts at the reading before it
             if billed > (before[0] if before is not None and before[0] >= lo else ts):

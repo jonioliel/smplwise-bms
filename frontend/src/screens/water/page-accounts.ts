@@ -14,6 +14,7 @@ import { navigate } from '../../router';
 import { onWaterAccess, waterAccess, type WaterAccess } from '../../water/access';
 import { waterCss } from '../../water/styles';
 import { AUTO_LABEL, BILL_STATE, accountChip, astOf, fmtIls, fmtM3, periodLabel, sumOrNull, termsOf, todayInZone, type Term } from '../../water/billing-format';
+import { loadSiteZone, siteZone } from '../../water/site-zone';
 import { fmtDate } from '../../electricity/format';
 import { wt } from '../../water/i18n';
 import { SkinController } from '../../design/skin';
@@ -73,7 +74,7 @@ interface Form {
   auto_mode: AutoMode;
   status: 'active' | 'paused';
 }
-const today = () => todayInZone(); // FIX-UTIL3-2571 (CU3-35): the local date, not the UTC one
+const today = () => todayInZone(new Date(), siteZone()); // FIX-UTIL3-2571 (CU3-35): the local date in the installation's zone, not the UTC one
 const firstOfMonth = () => `${today().slice(0, 8)}01`;
 const blank = (): Form => ({ name: '', customer_id: '', terms: [{ sign: 1, meter_id: '' }], keepAst: null, tariff_id: '', period_months: 1, period_anchor_day: 1, first_period_start: firstOfMonth(), auto_mode: 'draft', status: 'active' });
 
@@ -117,6 +118,7 @@ export class WaterAccountsPage extends LitElement {
   connectedCallback() {
     super.connectedCallback();
     this.stop = onWaterAccess((a) => (this.access = a));
+    void loadSiteZone(); // CU3-35
   }
   disconnectedCallback() {
     this.stop?.();
