@@ -76,6 +76,18 @@ CU3-12 (re-verify, fix if real). Each finding was confirmed at the base by readi
   installation's zone (`Binding.tz`, passed by `MicrosoftAdapter.pull`), and the entry's `tz` is that zone - the rule iCal and Google
   already follow. Timed entries are unchanged. The echo of an Arx all-day entry therefore no longer moves the Arx entry to 02:00.
 
+## CU3-24 (low, iCal parts; added by the lead from FIX-UTIL3) - UNTIL in UTC, events that take no time
+
+- `ics._until`: a DATE-TIME `UNTIL` is an instant (UTC with `Z`, else in the zone DTSTART was read in). The recurrence module gets the
+  series-local DATE of that instant (it reads UNTIL as an inclusive local date) and the expansion then drops an occurrence of that last
+  day that starts after the instant. Before, `UNTIL=20261116T230000Z` (17.11 01:00 Israel time) was cut to 16.11 and the last meeting
+  was lost; an UNTIL earlier in the day than the meeting kept it. A DATE `UNTIL` is unchanged (inclusive).
+- A timed event without DTEND / DURATION, or with DTEND = DTSTART, takes no time (RFC 5545 3.6.1). Arx calendars hold occupied time
+  (a zero-length entry inside a booking would count as a collision and could refuse a booking), so it is still not imported, but it is
+  now REPORTED: `PullResult.warnings` carries `zero_length` (sync report + the deduplicated `calendar.sync.warning` audit). An all-day
+  event whose DTEND equals its DTSTART date is that one day (it was dropped). Google / Microsoft zero-length entries are still skipped
+  by the engine (`ev.end <= ev.start`), unchanged.
+
 ## Tests
 
 New: `smplwise_vms/backend/tests/test_calendar_sync_fix_2571.py` (provider answers are fixtures in the documented Google / Graph / Outlook
