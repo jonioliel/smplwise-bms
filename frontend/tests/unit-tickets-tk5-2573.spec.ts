@@ -143,3 +143,21 @@ test('TK5-10: a write still in flight when another request is opened never puts 
   expect(method(board, '  private async setCode(')).toContain('if (!stillOn(asked, this.rfqId)) return;');
   expect(method(board, '  protected willUpdate(')).toContain('this.dlg = null;');
 });
+
+// ---------------------------------------------------------------- review 6 (R6MT-01 / R6MT-06)
+
+test('R6MT-01: the request schedule says the work order moved to another vendor; the timeline names the release (he + en)', () => {
+  expect(RFQ_TEXT_KEYS).toEqual(expect.arrayContaining(['trmGone', 'trmGoneSub', 'ev_award_released']));
+  expect(RFQ_TEXT_EN_KEYS).toEqual(expect.arrayContaining(['trmGone', 'trmGoneSub', 'ev_award_released']));
+  const ev = { id: 1, kind: 'award_released', at: '2026-11-29T10:00:00Z', vendor_id: 'v1', actor: { kind: 'system', name: '' }, data: { award_id: 'a1' } };
+  expect(eventLine(ev as never, () => 'קירור', (m) => String(m)).key).toBe('ev_award_released');
+  expect(read('tickets/rfq-terms.ts')).toContain("${t.gone ? html`<div class=\"banner warn\" role=\"status\" data-terms-gone>");
+});
+
+test('R6MT-06: under a company whose amounts include VAT the person\'s switch is not offered - the directory says it follows the company', () => {
+  const dir = read('tickets/contacts-directory.ts');
+  expect(dir).toContain("return co?.vat_default === 'included' ? co.display_name : null;");
+  expect(dir).toContain("ct('ctVatFromCompany', { name: this.companyIncludesVat(d) ?? '' })");
+  expect(read('tickets/cost-text.ts')).toContain('ctVatFromCompany:');
+  expect(read('i18n/lang/en/tickets/cost-text.ts')).toContain('ctVatFromCompany:');
+});

@@ -659,4 +659,7 @@ export const en = {
   err_link_no_channel: 'The vendor has no channel (WhatsApp or e-mail) to send to',
   err_vendor_state: 'A new link cannot be sent to the vendor in this state',
   err_code_channel_unavailable: 'No channel can send the verification code to this vendor',
+  trmGone: 'The work order moved to another vendor or was cancelled',
+  trmGoneSub: 'Payments not approved yet are no longer on the payments board or in the reminders. An open demand or an approved vendor demand stays.',
+  ev_award_released: 'The work order of {vendor} moved to another vendor or was cancelled · payments not approved left the payments board',
 };

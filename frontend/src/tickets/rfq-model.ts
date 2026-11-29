@@ -312,8 +312,8 @@ export function eventLine(e: RfqEvent, vendorName: (id: string | null) => string
     'vendor_message', 'question_answered', 'question_resolved', 'question_reminder',
     // CR-AWARD-NOTICE (contract 20.16 / 20.17)
     'award_notice', 'vendor_postponement', 'postponement_acknowledged',
-    // FIX-TK5-2573 (TK5-03)
-    'link_new'];
+    // FIX-TK5-2573 (TK5-03, R6MT-01)
+    'link_new', 'award_released'];
   return { key: known.includes(e.kind) ? `ev_${e.kind}` : 'ev_other', vars };
 }
 

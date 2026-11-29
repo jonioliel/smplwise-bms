@@ -11,6 +11,9 @@ regression tests). Owner decisions = the recommendations.
   (audited, a new generation, the invitation again); the reminder counts him "no live link", not "by hand".
 - TK5-08: the manager's channel choice for a vendor also holds for the reminder.
 - TK5-11: the vendor portal's "has an open invitation" looks past invitations that are not open for him.
+- R6MT-01 (review 6, owner decision a): "no longer payable" only when the job really moved to a DIFFERENT vendor (a colleague of the same
+  company, or back to the same vendor, keeps the award payable); the release is shown on the schedule (`gone`) and recorded once
+  (timeline `award_released`, audit `ticket.rfq.award_released`).
 Every name and number here is invented."""
 from __future__ import annotations
 
@@ -138,6 +141,53 @@ def test_tk5_02_a_handed_over_order_raises_no_overdue_signal(s4):
         raised = rfq_terms.overdue_sync(conn, rfq.system_row(conn, t["rfq_id"]), t, later)
         key = store_rfq.terms(conn, a["id"])["overdue_key"]
     assert raised is False and key is None, f"the replaced vendor's award turns overdue: raised={raised}, overdue_key={key!r}"
+
+
+def test_r6mt_01_the_release_is_shown_on_the_schedule_and_recorded_once(s4):
+    d, a, tid = _order(s4)
+    _hand_over(s4, tid)
+    later = dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=9)
+    with s4.db.connection() as conn:
+        for _ in range(2):  # the janitor's ticks: one record only
+            t = store_rfq.terms(conn, a["id"])
+            rfq_terms.overdue_sync(conn, rfq.system_row(conn, t["rfq_id"]), t, later)
+    with s4.db.connection(mode="read") as conn:
+        ev = conn.execute("SELECT COUNT(*) FROM ticket_rfq_events WHERE rfq_id = ? AND kind = 'award_released'", (d["id"],)).fetchone()[0]
+        au = conn.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'ticket.rfq.award_released'").fetchone()[0]
+    assert (ev, au) == (1, 1), (ev, au)
+    terms = next(x for x in rfq_detail(s4, d["id"], "kim")["awards"] if x["id"] == a["id"])["terms"]
+    assert terms["gone"] is True
+
+
+def _still_payable(s4, d, a) -> None:
+    today = dt.datetime.now(_tz(s4)).date()
+    assert {r["index"] for r in _all_instalments(s4, today) if r["award_id"] == a["id"]} >= {0, 1}, "the owed instalments left the board"
+    later = dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=9)
+    with s4.db.connection() as conn:
+        t = store_rfq.terms(conn, a["id"])
+        rfq_terms.overdue_sync(conn, rfq.system_row(conn, t["rfq_id"]), t, later)
+        assert store_rfq.terms(conn, a["id"])["overdue_key"] == "0,1", "the overdue signal went silent"
+        assert conn.execute("SELECT COUNT(*) FROM ticket_rfq_events WHERE kind = 'award_released'").fetchone()[0] == 0
+    with s4.db.connection(mode="read") as conn:
+        assert store_budgets.sum_committed(conn, "installation", "*", "ILS", *EVER) == int(a["total_minor"])
+    terms = next(x for x in rfq_detail(s4, d["id"], "kim")["awards"] if x["id"] == a["id"])["terms"]
+    assert not terms.get("gone")
+
+
+def test_r6mt_01_a_hand_over_to_a_colleague_of_the_same_company_keeps_the_award_payable(s4):
+    with s4.db.connection() as conn:  # the second contact is a technician of the awarded company
+        conn.execute("UPDATE ticket_contacts SET vendor_id = ? WHERE id = ?", (s4.vendor["id"], s4.contact["id"]))
+    d, a, tid = _order(s4)
+    _hand_over(s4, tid)
+    _still_payable(s4, d, a)
+
+
+def test_r6mt_01_back_to_the_same_vendor_keeps_the_award_payable(s4):
+    d, a, tid = _order(s4)
+    _hand_over(s4, tid)  # to another vendor ...
+    r = s4.assign_contact(tid, s4.vendor["id"])  # ... and back to the awarded vendor
+    assert r.status_code == 200, r.text
+    _still_payable(s4, d, a)
 
 
 def test_tk5_02_a_cancelled_order_leaves_the_payments_board(s4):

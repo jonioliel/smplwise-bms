@@ -195,6 +195,8 @@ const he = {
   ctCostClaimDefault: 'לפי ברירת המחדל',
   ctVatExempt: 'פטור ממע״מ',
   ctVatDefault: 'סכומי החשבונית',
+  // FIX-TK5-2573 (review R6MT-06): under a company whose amounts include VAT the person's own choice has no effect - said, not offered
+  ctVatFromCompany: 'לפי הגדרת החברה {name}: הסכומים כוללים מע״מ',
   ctRate: 'תעריף שעה',
   ctRateCurrency: 'מטבע התעריף',
 

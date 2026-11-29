@@ -701,6 +701,10 @@ const he = {
   err_link_no_channel: 'אין לספק ערוץ (וואטסאפ או דוא״ל) שאפשר לשלוח אליו',
   err_vendor_state: 'אי אפשר לשלוח קישור חדש לספק במצב הזה',
   err_code_channel_unavailable: 'אין ערוץ שיכול לשלוח לספק את קוד האימות',
+  // FIX-TK5-2573 (review R6MT-01): the work order moved to another vendor / was cancelled
+  trmGone: 'ההזמנה עברה לספק אחר או בוטלה',
+  trmGoneSub: 'תשלומים שעוד לא אושרו לא מופיעים בלוח התשלומים ובתזכורות. דרישה פתוחה או דרישת ספק שאושרה נשארות.',
+  ev_award_released: 'ההזמנה של {vendor} עברה לספק אחר או בוטלה · תשלומים שלא אושרו יצאו מלוח התשלומים',
 } as const;
 
 export type RfqTextKey = keyof typeof he;

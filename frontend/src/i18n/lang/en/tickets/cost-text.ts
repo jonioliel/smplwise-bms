@@ -173,6 +173,7 @@ export const en = {
   ctCostClaimDefault: 'Default',
   ctVatExempt: 'VAT exempt',
   ctVatDefault: 'Invoice amounts',
+  ctVatFromCompany: 'As set for the company {name}: amounts include VAT',
   ctRate: 'Hourly rate',
   ctRateCurrency: 'Rate currency',
   p_costs_view: 'View costs',

@@ -408,7 +408,8 @@ def present(conn, award: Mapping[str, Any], *, amounts: bool, manager: bool, cos
     claims = claims_of_quote(conn, q.get("id"))  # TK3-02: the vendor's settled demands settle their instalments too
     completed = _completed(conn, q)
     today_ = today(conn, now_utc())
-    overdue = set(_overdue(sched, demands, completed, today_, claims, no_longer_payable(conn, q.get("id"))))  # TK5-02: the shared payable rule
+    gone = no_longer_payable(conn, q.get("id"))  # TK5-02 / R6MT-01: the shared payable rule
+    overdue = set(_overdue(sched, demands, completed, today_, claims, gone))
     items = []
     for it in sched["items"]:
         day = _due_day(conn, it, completed)
@@ -419,7 +420,8 @@ def present(conn, award: Mapping[str, Any], *, amounts: bool, manager: bool, cos
                       "due_date": day.isoformat() if day else None, "overdue": int(it["index"]) in overdue,
                       "demand": _present_demand(d, amounts), "settled": settled(d, claims, it["index"])})
     payable = costs and award["state"] == "approved" and (rfq_state or "") in PAYMENT_RFQ
-    out = {"schedule": {"currency": sched.get("currency"), "total_minor": sched.get("total_minor") if amounts else None,
+    out = {"gone": gone,  # FIX-TK5-2573 (R6MT-01, additive): the work order moved to another vendor / was cancelled - shown on the schedule
+           "schedule": {"currency": sched.get("currency"), "total_minor": sched.get("total_minor") if amounts else None,
                         "rounding": sched.get("rounding", ROUNDING), "items": items, "source": t["schedule_source"]},
            "proposal": present_plan(loads(q.get("payment_plan_json"))) if amounts else None,
            "arrival": _arrival(t), "revision": t["revision"],
@@ -894,8 +896,8 @@ def _overdue(sched: Mapping[str, Any], demands: Mapping[int, Mapping[str, Any]],
         d = demands.get(int(it["index"]))
         if is_paid(d, claims, it["index"]):
             continue
-        if gone and claim_state(claims, it["index"]) != "approved":
-            continue
+        if gone and claim_state(claims, it["index"]) != "approved" and (d is None or d.get("status") != "open"):
+            continue  # R6MT-01: an approved vendor demand or an open manager demand is still owed
         out.append(int(it["index"]))
     return out
 
@@ -1215,8 +1217,11 @@ def overdue_sync(conn, row: Mapping[str, Any] | None, t: Mapping[str, Any], now:
     idx: list[int] = []
     if enabled(conn) and a is not None and a["state"] == "approved" and row is not None and row["state"] in PAYMENT_RFQ:
         q = store_quotes.quote(conn, a["quote_id"]) or {}
+        gone = no_longer_payable(conn, q.get("id"))  # TK5-02 / R6MT-01: an order that moved to another vendor / was cancelled resolves
+        if gone:
+            _record_release(conn, row, t, now)
         idx = _overdue(schedule_of(t), store_rfq.demands_of_quote(conn, q.get("id")), _completed(conn, q), today(conn, now),
-                       claims_of_quote(conn, q.get("id")), no_longer_payable(conn, q.get("id")))  # TK5-02: a replaced / cancelled order resolves
+                       claims_of_quote(conn, q.get("id")), gone)
     key = ",".join(str(i) for i in idx) or None
     prev = {int(x) for x in (t.get("overdue_key") or "").split(",") if x.strip().isdigit()}
     if not idx:
@@ -1234,6 +1239,19 @@ def overdue_sync(conn, row: Mapping[str, Any] | None, t: Mapping[str, Any], now:
     if key != t.get("overdue_key"):
         store_rfq.set_overdue_key(conn, t["award_id"], key)
     return False
+
+
+def _record_release(conn, row: Mapping[str, Any], t: Mapping[str, Any], now: dt.datetime) -> None:
+    """FIX-TK5-2573 (review R6MT-01, owner decision a): the FIRST time an award is found no longer payable (its work order moved to
+    another vendor or was cancelled) one timeline row `award_released` on the request and one audit row `ticket.rfq.award_released`
+    (system actor; ids only, never an amount) - the unpaid instalments leave the payments board and the alerts visibly, not silently."""
+    if store_rfq.event_of_award(conn, row["id"], "award_released", t["award_id"]):
+        return
+    from ...audit import audit
+
+    store_rfq.insert_event(conn, row["id"], "award_released", rfq_vendor_id=t["rfq_vendor_id"], data={"award_id": t["award_id"]}, at=iso(now))
+    audit(conn, actor=None, action="ticket.rfq.award_released", decision="allowed", resource_type="ticket_rfq", resource_id=row["id"],
+          details={"number": row.get("number"), "award_id": t["award_id"], "vendor_id": t["rfq_vendor_id"]})
 
 
 def overdue_tick(conn, now: dt.datetime) -> int:

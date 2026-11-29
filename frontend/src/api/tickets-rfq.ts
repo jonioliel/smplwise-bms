@@ -202,6 +202,9 @@ interface RfqDemandAnswer { rfq: RfqDetail; demand: RfqInstalmentDemand | null; 
 export interface RfqPaymentProposal { items: { kind: 'advance' | 'progress' | 'final'; due: string; date: string | null; days: number | null; percent: string | null;
   amount_minor: number | null }[] }
 export interface RfqAwardTerms {
+  /** FIX-TK5-2573 (review R6MT-01): the work order moved to another vendor or was cancelled - what is not approved yet is no longer on the
+   * payments board or in the alerts (absent from older servers) */
+  gone?: boolean;
   schedule: { currency: string; total_minor: number | null; rounding: string; items: RfqInstalment[]; source: 'vendor' | 'manager' | 'default' };
   proposal: RfqPaymentProposal | null;
   arrival: { state: 'awaiting' | 'proposed' | 'confirmed'; planned_from: string | null; planned_to: string | null; proposed_from: string | null;

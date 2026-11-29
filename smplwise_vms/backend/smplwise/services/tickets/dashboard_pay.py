@@ -80,13 +80,13 @@ def instalments(conn, *, today: dt.date, tz: dt.tzinfo, until: dt.date | None = 
             paying = rfq_terms.claim_state(cs, it["index"]) == "approved"  # "in payment": the vendor's demand on it approved, not paid
             if paying and not in_payment:
                 continue
-            if t.get("gone") and not paying:  # FIX-TK5-2573 (TK5-02): the award is no longer payable - only an approved demand is owed
-                continue
+            if t.get("gone") and not paying and (d is None or d["status"] != "open"):
+                continue  # FIX-TK5-2573 (TK5-02 / R6MT-01): no longer payable - only an approved vendor demand or an open manager demand stays
             out.append({"award_id": t["award_id"], "rfq_id": t["rfq_id"], "rfq_vendor_id": t["rfq_vendor_id"], "department_id": t["department_id"],
                         "index": int(it["index"]), "kind": it.get("kind"), "due": it.get("due"), "due_date": day,
                         "amount_minor": int(it["amount_minor"]), "currency": sched.get("currency") or t["currency"],
                         "demand": d["status"] if d is not None else "none", "moved": bool(it.get("date_changed_at")),
-                        "in_payment": paying, "ticket_id": t.get("order_ticket_id"), "assignment_id": t.get("order_assignment_id")})
+                        "in_payment": paying, "ticket_id": t.get("order_ticket_id"), "vendor_key": t.get("order_vendor_key")})
     return out
 
 
@@ -97,19 +97,20 @@ def payments(conn, viewer: Viewer, *, department_id: str | None, now: dt.datetim
     every = instalments(conn, today=today, tz=tz, until=dt.date.max, in_payment=True)
     window_end = today + dt.timedelta(days=UPCOMING_DAYS)
     rows = [r for r in every if not r["in_payment"] and r["due_date"] < window_end]
-    # FIX-TK5-2573 (TK5-02): keyed by the work order's ticket AND its own assignment (None for an order quote without one - it covers the
-    # ticket's every demand, the settled-claims rule) - after a reassignment the new vendor's demand never takes the replaced vendor's day
-    due_of: dict[tuple[str, str | None, int], dt.date] = {}  # (ticket, assignment, instalment index) -> its due day, in payment
+    # FIX-TK5-2573 (TK5-02 / R6MT-01): keyed by the work order's ticket AND its vendor (None for an order quote without an assignment -
+    # it covers the ticket's every demand, the settled-claims rule) - after a hand-over the NEW vendor's demand never takes the replaced
+    # vendor's day; a colleague of the same company keeps it
+    due_of: dict[tuple[str, str | None, int], dt.date] = {}  # (ticket, vendor, instalment index) -> its due day, in payment
     first_due: dict[tuple[str, str | None], dt.date] = {}  # a whole-quote demand covers every instalment: its earliest unpaid day
     for r in every:
         if r["in_payment"] and r["ticket_id"]:
-            k = (r["ticket_id"], r.get("assignment_id"))
+            k = (r["ticket_id"], r.get("vendor_key"))
             due_of[(*k, r["index"])] = r["due_date"]
             first_due[k] = min(r["due_date"], first_due.get(k, r["due_date"]))
 
     def due_of_claim(c: dict[str, Any]) -> dt.date | None:
         idx = c["instalment_index"]
-        for k in ((c["ticket_id"], c.get("assignment_id")), (c["ticket_id"], None)):
+        for k in ((c["ticket_id"], c.get("vendor_key")), (c["ticket_id"], None)):
             due = first_due.get(k) if idx is None else due_of.get((*k, int(idx)))
             if due is not None:
                 return due
