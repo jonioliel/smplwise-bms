@@ -234,7 +234,7 @@ test('FE3-08: the launcher\'s "unknown - check on site" note does not vanish aft
 test('FE3-14: a typed letter moves only among the options the search leaves shown - Enter never chooses a hidden one', async ({ page }) => {
   await setup(page, () => undefined);
   const r = await page.evaluate(async () => {
-    const el = document.createElement('sw-dropdown') as HTMLElement & Record<string, unknown>;
+    const el = document.createElement('sw-dropdown') as unknown as HTMLElement & Record<string, unknown>;
     el.items = ['apple', 'avocado', 'banana', 'apricot'].map((x) => ({ id: x, label: x }));
     el.multiple = true;
     document.body.append(el);
