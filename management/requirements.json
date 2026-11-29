@@ -15655,5 +15655,21 @@
     "test_ids": [
       "AT-FIX-CORE3-2571-1"
     ]
+  },
+  {
+    "id": "R-FIX-TK3-2571-1",
+    "title": "Third deep review tickets fixes TK3-01..TK3-05: exempt company VAT, one paid rule for instalments, budget released per instalment, automatic reads not audited, late answers",
+    "statement": "Third deep review tickets fixes TK3-01..TK3-05: exempt company VAT, one paid rule for instalments, budget released per instalment, automatic reads not audited, late answers; merged into the 2.57.0 train, change note docs/changes/FIX-TK3-2571.md.",
+    "task_ids": [
+      "FIX-TK3-2571"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-FIX-TK3-2571-1"
+    ]
   }
 ]

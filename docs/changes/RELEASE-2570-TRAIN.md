@@ -35,6 +35,7 @@ pushed head of each branch was fetched and taken (all equal to the heads the lea
 | 19 | `pilot/FIX-SECURITY2-2570` | `ddcefa6c0` | `b363903d1` | none | SA2-03, SA2-04 (`rbac.audited_refusal`, ratchet 56 -> 35), SA2-05 b / c; the refusals it left in other rows' files: train fix (section 2) |
 | 20 | `pilot/FIX-UTIL-A-2570` | `014cd75b3` | `76c1b8c85` | **`tests/test_emergency_readiness_295.py`** (CU2-33, also edited by FIX-UTIL-B-2570): both kept - the verdict is `not_ready` with nothing bound (UTIL-A) AND equals `em.verdict(items)` (UTIL-B); the file 22 passed on the PC. `error_text_en.json` auto-merged, valid. No overlap with FIX-SECURITY2's refusals (the ratchet still counts 26) | CU2-04..08, CU2-14..18, CU2-22..28, CU2-33; based on FIX-COMMS-2570 |
 | 21 | `pilot/FIX-CORE3-2571` | `3fe49352c` | `740601ab0` | none | third review CD3-11..CD3-18 (joins for the gate's `--after` run; the full gate runs on `831da0898`) |
+| 22 | `pilot/FIX-TK3-2571` | `c7fd9799e` | `6b323a19d` | none (auto-merged with the SA2-04 train fix: TK3-04 deliberately keeps the two AUTOMATIC reads - the RFQ question badge poll and the readiness strip - un-audited (same 403) and lists them in the ratchet `BASELINE` (26 -> 28, each with its reason); every person-started read and write of both files keeps the audited refusal) | TK3-01..TK3-05 + two FIX-TICKETS2 residuals |
 | - | train fixes | - | `d8cf27b59`, next commit | - | section 2 |
 | - | version bump / draft changelog / API inventory | - | `83927b8d2` | - | 2.57.0 in `config.yaml`, `Dockerfile` label, `smplwise/__init__.py`; CHANGELOG 2.57.0 section on top, DRAFT in an HTML comment (heading clean, as on the earlier trains), English with a Hebrew summary placeholder (the lead writes the bilingual text); `contracts/API_INVENTORY.md` version line |
 | - | registry | - | `d832d0166` | - | section 4 |
@@ -223,6 +224,10 @@ each. `api_inventory.py`: 1962 routes, two descriptions changed (committed `9e6b
 
 FIX-CORE3-2571 at the merge + the `host_refused` labels: `test_notify_email.py` (whole file) 55 passed, `test_fix_core3_2571.py` 14 passed;
 `i18n_backend_errors` 0 texts without English; `ruff check smplwise` (ruff 0.17.5 of `py -3.12`; the venv has no ruff) clean.
+
+FIX-TK3-2571 at `6b323a19d`: `test_tickets_tk3_2571` 5, `audited_refusals_sa2_04` 11 (ratchet with the two TK3-04 entries), `tickets_costs`
+34 + 1 skipped (on the PC; 35 on the runner in run 2), `tickets_budgets` 11, `tickets_mgrdash_payments` 12, `tickets_rfq_instalments` 19,
+`tickets_claim_instalments` 6, `tickets_rfq_terms` 46, `tickets_rfq` 43 passed. Its frontend unit spec and `tsc`: on the runner after the gate.
 
 ## 3.3 The shipped UI (the 2.56 way)
 

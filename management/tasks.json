@@ -34403,5 +34403,43 @@
     "owner": null,
     "commit": "3fe49352c",
     "actual_cost_usd": null
+  },
+  {
+    "id": "FIX-TK3-2571",
+    "title": "Third deep review tickets fixes TK3-01..TK3-05: exempt company VAT, one paid rule for instalments, budget released per instalment, automatic reads not audited, late answers",
+    "epic": "SECURITY",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Third deep review tickets fixes TK3-01..TK3-05: exempt company VAT, one paid rule for instalments, budget released per instalment, automatic reads not audited, late answers; merged into the 2.57.0 train, change note docs/changes/FIX-TK3-2571.md."
+    ],
+    "requirement_ids": [
+      "R-FIX-TK3-2571-1"
+    ],
+    "test_ids": [
+      "AT-FIX-TK3-2571-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/FIX-TK3-2571, change note docs/changes/FIX-TK3-2571.md, tests"
+    ],
+    "evidence": [
+      "2026-11-28 (RELEASE-2570-TRAIN): Registered at the merge. pilot/FIX-TK3-2571 head c7fd9799e merged 6b323a19d into release/2570-train (cut from v2.56.0 6ea807b2e; docs/changes/RELEASE-2570-TRAIN.md on the train). Change note docs/changes/FIX-TK3-2571.md. Target 2.57.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks are in docs/changes/RELEASE-2570-TRAIN.md)."
+    ],
+    "owner": null,
+    "commit": "c7fd9799e",
+    "actual_cost_usd": null
   }
 ]

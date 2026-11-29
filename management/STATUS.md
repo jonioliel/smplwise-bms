@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-11-28T22:54:35.402801+00:00
+Generated: 2026-11-28T23:38:35.420439+00:00
 
-Tasks: 800 | Requirements: 914 | Tests: 931 | Screens: 32
+Tasks: 801 | Requirements: 915 | Tests: 932 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,13 +13,13 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 517
 - IN_PROGRESS: 7
-- REVIEW: 237
+- REVIEW: 238
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 35
-- V1: 705
+- V1: 706
 - V2: 29
 - V3: 3
 
@@ -855,3 +855,4 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [FIX-SECURITY2-2570](tasks/FIX-SECURITY2-2570.md) | V1 | REVIEW | Second deep review security / admin fixes SA2-03, SA2-04, SA2-05 b / c: branding cards closed until read, audited hand-written refusals with a ratchet, passkey ceremony tests and arx fixture group run | — |
 | [FIX-UTIL-A-2570](tasks/FIX-UTIL-A-2570.md) | V1 | REVIEW | Second deep review comms / utilities fixes CU2-04..CU2-08, CU2-14..CU2-18, CU2-22..CU2-28, CU2-33: emergency readiness installation-wide, mains red, temperature excursion timer, water billed guards, electricity tariff edit | — |
 | [FIX-CORE3-2571](tasks/FIX-CORE3-2571.md) | V1 | REVIEW | Third deep review core / data / release fixes CD3-11..CD3-18: connect snapshot retried and reported, mail live set and digest slots, pinned SMTP address, report-off rows skipped, legacy alias unknown, rewind budget | — |
+| [FIX-TK3-2571](tasks/FIX-TK3-2571.md) | V1 | REVIEW | Third deep review tickets fixes TK3-01..TK3-05: exempt company VAT, one paid rule for instalments, budget released per instalment, automatic reads not audited, late answers | — |
