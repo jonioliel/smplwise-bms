@@ -354,7 +354,7 @@ export class ElecBillPage extends ElecBase {
       </elec-dialog>
       <elec-dialog heading=${tr('קריאת פתיחה - {name}', { name: this.openingMeter?.name ?? '' })} ?open=${this.dlg === 'opening'} data-dialog="opening" @close=${() => this.close()}>
         <div>${tr('מה הראה המונה ב-')}${n(fmtDate(b.period.from))} ${tr('בשעה 00:00. הצריכה מאז ועד הקריאה הראשונה שנקלטה תתווסף לחיוב.')}
-          ${tr('אם הצריכה של הזמן הזה כבר נמדדה במערכת, לא תתווסף צריכה והקריאה לא תישמר.')}</div>
+          ${tr('אם חלק מהזמן הזה כבר נמדד במערכת, תתווסף רק הצריכה שלפני המדידה הראשונה; אם הוא כולו נמדד, לא תתווסף צריכה והקריאה לא תישמר.')}</div>
         <div class="form">
           <div class="fld"><label for="ov">${tr('קריאה (קוט״ש)')}</label><input id="ov" class="ltr ${this.text && parseReading(this.text) === null ? 'err' : ''}" inputmode="decimal" data-opening-value .value=${this.text} @input=${(e: Event) => (this.text = (e.target as HTMLInputElement).value)} /></div>
           <div class="fld"><label for="on">${tr('הערה (לא חובה)')}</label><input id="on" data-opening-note placeholder=${tr('לא חובה')} .value=${this.reason} @input=${(e: Event) => (this.reason = (e.target as HTMLInputElement).value)} /></div>

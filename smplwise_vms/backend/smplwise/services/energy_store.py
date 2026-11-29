@@ -417,24 +417,48 @@ class EnergyStore:
                            (mid, ts, hi if hi is not None else 2**62, NOT_ACCEPTED)).fetchone()
         return prev, nxt
 
-    def _measured_before(self, conn: sqlite3.Connection, mid: int, ts: int, first_ts: int, lo: int, tz: ZoneInfo | None) -> bool:
-        """FIX-CU5-2573 (review CU5-01): the store already holds energy between `ts` and the oldest raw reading still kept (`first_ts`) -
-        a quarter-hour bucket with covered seconds, or a daily total with covered seconds (restored totals, or buckets past their own
-        retention). Raw readings are pruned after `raw_retention_days` (default 90, minimum 7) while the buckets that every bill reads are
-        kept 26 months: "no raw reading before `first_ts`" alone does NOT mean "before the counter's first reading"."""
+    def _first_measured(self, conn: sqlite3.Connection, mid: int, ts: int, first_ts: int, lo: int, tz: ZoneInfo | None, *,
+                        skip_manual: bool = False) -> int | None:
+        """FIX-CU5-2573 (review CU5-01, review 6 R6MT-02): the first instant at or after `ts` (never before the counter life `lo`) from which
+        the store holds energy, before the oldest raw reading still kept (`first_ts`): the start of the first quarter-hour bucket with
+        covered seconds, or of the first whole local day that has a daily total but no bucket (restored totals). None = nothing is held
+        there. Raw readings are pruned after `raw_retention_days` (default 90, minimum 7) while the buckets that every bill reads are
+        kept 26 months: "no raw reading before `first_ts`" alone does NOT mean "before the counter's first reading".
+        `skip_manual`: buckets marked manual do not count (the undo of a head gap finds where the measured data begin)."""
         x = max(ts, lo)  # never the previous counter life (a replacement's final reading fills the buckets up to the swap)
-        lo_b = -(-x // BUCKET_S) * BUCKET_S  # whole buckets only
+        lo_b = x - x % BUCKET_S  # the bucket that holds `x` too: covered data there means `x` itself is inside measured time
         hi_b = first_ts - first_ts % BUCKET_S
-        if lo_b < hi_b and conn.execute("SELECT 1 FROM intervals WHERE meter_id = ? AND bucket >= ? AND bucket < ? AND covered_s > 0 LIMIT 1",
-                                        (mid, lo_b, hi_b)).fetchone():
-            return True
+        found: int | None = None
+        if lo_b < hi_b:
+            row = conn.execute("SELECT MIN(bucket) FROM intervals WHERE meter_id = ? AND bucket >= ? AND bucket < ? AND covered_s > 0"
+                               + (" AND quality <> ?" if skip_manual else ""),
+                               (mid, lo_b, hi_b, *((ec.Q_MANUAL,) if skip_manual else ()))).fetchone()
+            if row is not None and row[0] is not None:
+                found = int(row[0])
         zone = tz or ZoneInfo("UTC")
         d0 = local_date(x, zone)
         if day_bounds(d0, zone)[0] != x:
             d0 += dt.timedelta(days=1)  # whole local days only
         d1 = local_date(first_ts, zone)
-        return d0 < d1 and conn.execute("SELECT 1 FROM daily WHERE meter_id = ? AND date >= ? AND date < ? AND covered_s > 0 LIMIT 1",
-                                        (mid, d0.isoformat(), d1.isoformat())).fetchone() is not None
+        if d0 < d1:
+            for r in conn.execute("SELECT date FROM daily WHERE meter_id = ? AND date >= ? AND date < ? AND covered_s > 0 ORDER BY date",
+                                  (mid, d0.isoformat(), d1.isoformat())).fetchall():
+                a, b = day_bounds(dt.date.fromisoformat(r[0]), zone)
+                if found is not None and a >= found:
+                    break
+                if not conn.execute("SELECT 1 FROM intervals WHERE meter_id = ? AND bucket >= ? AND bucket < ? LIMIT 1", (mid, a, b)).fetchone():
+                    found = a  # a day held by its daily total only
+                    break
+        return found
+
+    def _counter_at(self, conn: sqlite3.Connection, mid: int, at: int, nxt: tuple[int, int], tz: ZoneInfo | None) -> int:
+        """R6MT-02: the counter value at `at` without raw readings - the oldest kept raw reading minus the energy the store holds between
+        them (quarter-hour buckets prorated by time at the edge; restored daily totals of whole days without buckets)."""
+        first = at - at % BUCKET_S
+        rows = conn.execute("SELECT bucket, wh, covered_s FROM intervals WHERE meter_id = ? AND bucket >= ? AND bucket < ? ORDER BY bucket",
+                            (mid, first, nxt[0])).fetchall()
+        res = self._fill_restored_days(conn, mid, at, nxt[0], tz or ZoneInfo("UTC"), rows, self._sum_rows(rows, 0, at, nxt[0]))
+        return nxt[1] - int(res["wh"] or 0)
 
     def _plan_manual(self, conn: sqlite3.Connection, mid: int | None, ts: int, raw_wh: int, *, max_kw: float, epoch_lo: int, epoch_hi: int | None,
                      billed_until: int | None, tz: ZoneInfo | None = None) -> ManualPlan:
@@ -458,10 +482,16 @@ class EnergyStore:
             return ManualPlan("allocation", "open_gap", (t0, v0), None)
         prev, nxt = self._neighbours(conn, mid, ts, epoch_lo, epoch_hi)
         if prev is None and nxt is not None:
-            if self._measured_before(conn, mid, ts, int(nxt["ts"]), epoch_lo, tz):
-                # CU5-01: the raw readings of that time were pruned, the measured energy is kept: adding the head gap would bill it twice
-                return ManualPlan("record", "already_measured", None, (int(nxt["ts"]), int(nxt["value_wh"])))
-            return self._plan_head(ts, raw_wh, (int(nxt["ts"]), int(nxt["value_wh"])), max_kw=max_kw, billed_until=billed_until, profile=self.profile)
+            n = (int(nxt["ts"]), int(nxt["value_wh"]))
+            first = self._first_measured(conn, mid, ts, n[0], epoch_lo, tz)
+            if first is not None:
+                if first <= ts:
+                    # CU5-01: the reading lies inside measured time whose raw readings were pruned: adding anything would bill it twice
+                    return ManualPlan("record", "already_measured", None, n)
+                # R6MT-02 (review 6): only the time BEFORE the first measurement is a head gap - up to the first covered bucket / restored
+                # day, at the counter value the store implies there; the measured time after it stays as measured
+                n = (first, self._counter_at(conn, mid, first, n, tz))
+            return self._plan_head(ts, raw_wh, n, max_kw=max_kw, billed_until=billed_until, profile=self.profile)
         if prev is None or nxt is None:
             return ManualPlan("record", "no_counter_data")
         p, n = (int(prev["ts"]), int(prev["value_wh"])), (int(nxt["ts"]), int(nxt["value_wh"]))
@@ -580,6 +610,11 @@ class EnergyStore:
             deltas: dict[int, list[int]] = {}
             if prev is None and nxt is not None:  # a head-gap reading (before the counter's first reading): take its energy back out
                 t1, v1 = int(nxt["ts"]), int(nxt["value_wh"])
+                # R6MT-02: a head gap that ended at the first MEASURED bucket (raw readings pruned) is taken back over the same span - the
+                # head's own buckets are marked manual, so the first non-manual covered data are where it ended
+                first = self._first_measured(conn, mid, ts, t1, epoch_lo, tz, skip_manual=True)
+                if first is not None and first > ts:
+                    t1, v1 = first, self._counter_at(conn, mid, first, (t1, v1), tz)
                 if v1 < raw_wh:
                     return "counter_changed"
                 self._split(ts, t1, v1 - raw_wh, -1, deltas, covered=True)

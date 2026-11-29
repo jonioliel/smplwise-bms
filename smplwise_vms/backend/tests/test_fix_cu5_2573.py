@@ -69,6 +69,29 @@ def test_cu5_01_an_old_reading_over_measured_data_adds_nothing(tmp_path):
     assert s.readings("m1", ts, ts + 1) == []  # nothing written into the series
 
 
+def test_r6mt_02_an_opening_reading_before_the_first_measurement_bills_only_the_gap(tmp_path):
+    """Review 6 R6MT-02: forty days of data, raw pruned to seven, a reading five days BEFORE the first bucket. Before (this row's first
+    version): `already_measured`, the five unmeasured days could never be billed. Now: the five days are added once (head gap up to the
+    first measured bucket, at the counter value the store implies there), the measured days unchanged; the undo takes back the same span."""
+    s = _store(tmp_path)
+    t0 = int(dt.datetime(2026, 9, 1, tzinfo=TZ).timestamp())
+    now = t0 + 40 * DAY
+    _feed(s, "m1", t0, 40 * 96)
+    s.prune(raw_before=now - 7 * DAY, intervals_before=0, daily_before=dt.date(2000, 1, 1))
+    ts = t0 - 5 * DAY
+    typed = 1_000_000 - 12_000  # 12 kWh in the five days before the meter was measured
+    plan = s.manual_reading("m1", ts=ts, raw_wh=typed, max_kw=100.0, epoch_lo=0, epoch_hi=None, billed_until=None, tz=TZ)
+    assert (plan.effect, plan.reason, plan.next) == ("allocation", "head_gap", (t0, 1_000_000))
+    assert _total(s, "m1", t0, now) == 960_000  # the measured days are untouched
+    assert _total(s, "m1", ts, t0) == 12_000    # the gap is billed once
+    assert s.undo_manual_reading("m1", ts=ts, raw_wh=typed, epoch_lo=0, epoch_hi=None, tz=TZ) is None
+    assert _total(s, "m1", ts, now) == 960_000
+    # a reading INSIDE the measured (pruned) time still adds nothing
+    inside = s.manual_reading("m1", ts=t0 + 2 * DAY, raw_wh=1_000_000 + 2 * 96 * STEP_WH, max_kw=100.0, epoch_lo=0, epoch_hi=None,
+                              billed_until=None, tz=TZ)
+    assert inside.reason == "already_measured"
+
+
 def test_cu5_01_a_true_opening_reading_before_the_first_reading_still_allocates(tmp_path):
     s = _store(tmp_path)
     first = int(dt.datetime(2026, 10, 2, 15, 0, tzinfo=TZ).timestamp())
