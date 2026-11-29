@@ -156,7 +156,7 @@ def test_the_state_lists_only_visible_doors_and_rules(pw):
     pw.rule(doors=[(pw.SIDE, 1)], enable=False)
     pw.bind("vered", "viewer")
     st = pw.get("/doors/windows/state", "vered").json()
-    assert st["doors"] == [] and st["rules"] == [] and st["can"] == {"manage": False, "cancel": False, "configure": False}
+    assert st["doors"] == [] and st["rules"] == [] and st["can"] == {"manage": False, "cancel": False, "configure": False, "calendar": False}
     pw.bind("oren", "operator")
     st = pw.get("/doors/windows/state", "oren").json()
     assert len(st["doors"]) == 4 and st["can"]["cancel"] and not st["can"]["manage"] and len(st["rules"]) == 1
