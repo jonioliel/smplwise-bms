@@ -400,13 +400,14 @@ def prepare(conn: sqlite3.Connection, settings: Any, principal: Principal, *, ac
         count = len(doors_)
     else:
         row = incident_row(conn, incident_id or "")
-        if row is None or row["state"] not in ("in_effect", "in_effect_partial", "applying") or bool(row["drill"]) != drill or row["kind"] != kind:
+        again = release_again_doors(conn, row) if row is not None else []
+        if row is None or (row["state"] not in RELEASABLE and not again) or bool(row["drill"]) != drill or row["kind"] != kind:
             raise _refuse(conn, principal, audit_action, 409, "not_releasable", "אין מצב חירום פעיל לשחרור.")
         target = scope_target(row["scope_type"], row["scope_id"])
         scope_type, scope_id = row["scope_type"], row["scope_id"]
         if not authorize(conn, principal, PERMISSION[kind], target).allowed:
             raise _refuse(conn, principal, audit_action, 403, "forbidden", "אין הרשאה לשחרר את מצב החירום.", kind=kind)
-        count = row["doors_total"]
+        count = len(again) if again else row["doors_total"]  # WA3-02: a release again confirms the doors still held
     token = secrets.token_urlsafe(24)
     expires = now + dt.timedelta(seconds=CONFIRM_TTL_S)
     conn.execute("""INSERT INTO door_emergency_confirmations(token_sha256, user_id, action, kind, scope_type, scope_id, incident_id, drill, doors_total, created_at, expires_at)
@@ -432,6 +433,18 @@ def _consume(conn: sqlite3.Connection, principal: Principal, token: Any, action:
     if conn.execute("UPDATE door_emergency_confirmations SET used_at = ? WHERE token_sha256 = ? AND used_at IS NULL", (dw.iso(now), sha)).rowcount != 1:
         raise _refuse(conn, principal, audit_action, 409, "confirmation_used", "האישור כבר נוצל.")
     return row
+
+
+def check_release_target(conn: sqlite3.Connection, principal: Principal, token: Any, incident_id: str) -> None:
+    """FIX-SA5-2573 / SA5-02: a release confirmation prepared for ANOTHER incident than the one the request names is refused BEFORE anything
+    is consumed or written - the route's refusal commits (db.py: the audit row of an `ApiError` is kept), so a check after `release` would
+    keep an incident `releasing` whose release is never sent (a LOCK's release is never retried). Read-only; every other fault of the token
+    (absent, another person's, used, expired) is `_consume`'s, which writes nothing but its refusal row."""
+    if not isinstance(token, str) or not 16 <= len(token) <= 64:
+        return
+    row = conn.execute("SELECT user_id, action, incident_id FROM door_emergency_confirmations WHERE token_sha256 = ?", (_token_sha(token),)).fetchone()
+    if row is not None and row["user_id"] == principal.user_id and row["action"] == "release" and (row["incident_id"] or "") != incident_id:
+        raise _refuse(conn, principal, "door.emergency.released", 409, "confirmation_invalid", "האישור אינו תקף.", reason="incident_mismatch")
 
 
 def start(conn: sqlite3.Connection, settings: Any, principal: Principal, *, token: Any, confirmed: Any, reason: Any, client_request_id: str,
@@ -501,18 +514,66 @@ def start(conn: sqlite3.Connection, settings: Any, principal: Principal, *, toke
     return iid
 
 
+RELEASABLE = ("in_effect", "in_effect_partial", "applying")
+
+
+def release_again_doors(conn: sqlite3.Connection, row: sqlite3.Row | None) -> list[sqlite3.Row]:
+    """FIX-WA3-2572 / WA3-02 (owner decision 29.11 = a): the doors a person may release AGAIN - those of a real `released_partial`
+    incident whose release ended `refused` or `unknown`. Only while the incident is still the newest real incident and no other one is
+    active: a release is addressed to the door's LATEST hold, which would be a later incident's. Empty = nothing to release again.
+    Review 6 R6AD-02: an UNKNOWN release of an OPEN carries a `next_at` (its bounded retry was planned) although the incident already
+    left `releasing`, so that retry never runs (`retry_tick` follows `releasing` incidents only); it is offered here like any other
+    held door - a person presses it, with the usual confirmation (`release` clears `next_at`)."""
+    if row is None or row["state"] != "released_partial" or row["drill"]:
+        return []
+    if active_incident(conn) is not None:
+        return []
+    newest = conn.execute("SELECT id FROM door_emergency_incidents WHERE drill = 0 ORDER BY requested_at DESC, rowid DESC LIMIT 1").fetchone()
+    if newest is None or newest["id"] != row["id"]:
+        return []
+    return conn.execute("""SELECT station_id, relay, state, code FROM door_emergency_doors WHERE incident_id = ? AND phase = 'release'
+                           AND state IN ('refused','unknown') ORDER BY station_id, relay""", (row["id"],)).fetchall()
+
+
+def release_again_candidate(conn: sqlite3.Connection) -> sqlite3.Row | None:
+    """The incident the door screens offer "release again" for (FIX-WA3-2572 / WA3-02), or None."""
+    newest = conn.execute("SELECT * FROM door_emergency_incidents WHERE drill = 0 ORDER BY requested_at DESC, rowid DESC LIMIT 1").fetchone()
+    return newest if newest is not None and release_again_doors(conn, newest) else None
+
+
 def release(conn: sqlite3.Connection, settings: Any, principal: Principal, *, token: Any, confirmed: Any, client_request_id: str, now: dt.datetime,
             actor_kind: str = "person", dev_mode: bool = False) -> str:
+    """Step two of a release. FIX-WA3-2572: a release id is used once (WA3-03: a reused id is refused, like a reused start id), and a
+    `released_partial` incident may be released AGAIN for its doors whose release was refused or unknown (WA3-02) - a fresh confirmation,
+    a new release id, authorized and sent in the name of the person who presses it (`released_by`)."""
     if confirmed is not True:
         raise ApiError(409, "confirmation_required", "נדרש אישור מפורש.")
+    if conn.execute("SELECT 1 FROM door_emergency_incidents WHERE release_request_id = ? OR request_id = ? LIMIT 1",
+                    (client_request_id, client_request_id)).fetchone() is not None:
+        raise _refuse(conn, principal, "door.emergency.released", 409, "duplicate_request", "הבקשה כבר התקבלה.")
     conf = _consume(conn, principal, token, "release", now, "door.emergency.release")
     check_actor(conn, principal, actor_kind, "door.emergency.released", dev_mode=dev_mode)
     row = incident_row(conn, conf["incident_id"] or "")
-    if row is None or row["state"] not in ("in_effect", "in_effect_partial", "applying"):
+    again = release_again_doors(conn, row)
+    if row is None or (row["state"] not in RELEASABLE and not again):
         raise _refuse(conn, principal, "door.emergency.released", 409, "not_releasable", "אין מצב חירום פעיל לשחרור.")
     if not authorize(conn, principal, PERMISSION[row["kind"]], scope_target(row["scope_type"], row["scope_id"])).allowed:
         raise _refuse(conn, principal, "door.emergency.released", 403, "forbidden", "אין הרשאה לשחרר את מצב החירום.")
     at = dw.iso(now)
+    if again:
+        if conn.execute("""UPDATE door_emergency_incidents SET state = 'releasing', released_by = ?, released_at = ?, release_request_id = ?
+                           WHERE id = ? AND state = 'released_partial'""", (principal.user_id, at, client_request_id, row["id"])).rowcount != 1:
+            raise _refuse(conn, principal, "door.emergency.released", 409, "not_releasable", "אין מצב חירום פעיל לשחרור.")
+        # the attempt count goes on (the bounded retry rule is unchanged); the doors already released are not touched
+        conn.executemany("""UPDATE door_emergency_doors SET state = 'pending', code = NULL, next_at = NULL, settled_at = NULL
+                            WHERE incident_id = ? AND station_id = ? AND relay = ? AND phase = 'release' AND state IN ('refused','unknown')""",
+                         [(row["id"], d["station_id"], d["relay"]) for d in again])
+        audit(conn, actor=principal, action="door.emergency.released", decision="allowed", resource_type="door_emergency", resource_id=row["id"],
+              reason="release_again", details={"kind": row["kind"], "doors": len(again), "request_id": client_request_id, "drill": False,
+                                               "earlier_released_by": row["released_by"], "earlier_request_id": row["release_request_id"],
+                                               "earlier": [{"door": dw.door_key(d["station_id"], d["relay"]), "state": d["state"], "code": d["code"]}
+                                                           for d in again]})
+        return row["id"]
     conn.execute("UPDATE door_emergency_incidents SET state = 'releasing', released_by = ?, released_at = ?, release_request_id = ? WHERE id = ?",
                  (principal.user_id, at, client_request_id, row["id"]))
     doors_ = conn.execute("SELECT station_id, relay FROM door_emergency_doors WHERE incident_id = ? AND phase = 'apply' AND state <> 'skipped'", (row["id"],)).fetchall()
@@ -580,8 +641,11 @@ def retry_open(conn: sqlite3.Connection, settings: Any, principal: Principal, *,
         raise _refuse(conn, principal, audit_action, 409, "door_not_unknown", "רק דלת בתוצאה לא ידועה ניתנת לניסיון חוזר.")
     if d["last_at"] and now < dw.parse_iso(d["last_at"]) + dt.timedelta(seconds=RETRY_GAP_S):
         raise _refuse(conn, principal, audit_action, 429, "too_soon", "יש להמתין מספר שניות בין ניסיונות.")
-    changed = conn.execute("""UPDATE door_emergency_doors SET state = 'pending', next_at = NULL, settled_at = NULL WHERE incident_id = ? AND station_id = ? AND relay = ?
-                              AND phase = 'apply' AND state = 'unknown'""", (incident_id, station_id, relay)).rowcount
+    # FIX-WA3-2572 / WA3-01: the new attempt (and the bounded retries that follow it) is sent, authorized and recorded in the name of THIS
+    # person (wiskey_emergency_direct.incident_context reads `attempt_by`), never the starter's
+    changed = conn.execute("""UPDATE door_emergency_doors SET state = 'pending', next_at = NULL, settled_at = NULL, attempt_by = ? WHERE incident_id = ?
+                              AND station_id = ? AND relay = ? AND phase = 'apply' AND state = 'unknown'""",
+                           (principal.user_id, incident_id, station_id, relay)).rowcount
     if changed != 1:
         raise _refuse(conn, principal, audit_action, 409, "door_not_unknown", "רק דלת בתוצאה לא ידועה ניתנת לניסיון חוזר.")
     audit(conn, actor=principal, action=audit_action, decision="allowed", resource_type="door", resource_id=door.key, reason="explicit_new_attempt",
@@ -762,8 +826,9 @@ def _settle(db: Database, settings: Any, row: sqlite3.Row, phase: str, results: 
     at = dw.iso(now)
     with db.connection() as conn:
         for station_id, relay, out in results:
-            attempts = conn.execute("SELECT attempts FROM door_emergency_doors WHERE incident_id = ? AND station_id = ? AND relay = ? AND phase = ?",
-                                    (row["id"], station_id, relay, phase)).fetchone()["attempts"] + 1
+            door_row = conn.execute("SELECT attempts, attempt_by FROM door_emergency_doors WHERE incident_id = ? AND station_id = ? AND relay = ? AND phase = ?",
+                                    (row["id"], station_id, relay, phase)).fetchone()
+            attempts = door_row["attempts"] + 1
             retry = out.state == "unknown" and attempts < MAX_ATTEMPTS and _retryable(row, phase, engine) and not row["drill"]
             conn.execute("""UPDATE door_emergency_doors SET state = ?, code = ?, attempts = ?, last_at = ?, next_at = ?, settled_at = ?
                             WHERE incident_id = ? AND station_id = ? AND relay = ? AND phase = ?""",
@@ -772,7 +837,9 @@ def _settle(db: Database, settings: Any, row: sqlite3.Row, phase: str, results: 
             audit(conn, actor=None, action="door.emergency.door_result", decision="allowed" if out.state == "acknowledged" else "failed",
                   resource_type="door", resource_id=dw.door_key(station_id, relay), reason=out.state,
                   details={"incident_id": row["id"], "phase": phase, "kind": row["kind"], "attempt": attempts, "code": out.code or None,
-                           "drill": bool(row["drill"]), "retry_planned": retry})
+                           "drill": bool(row["drill"]), "retry_planned": retry,
+                           # FIX-WA3-2572: in whose name the attempt went (an explicit new attempt's person; otherwise the starter / the releaser)
+                           "acting_for": ((door_row["attempt_by"] or row["requested_by"]) if phase == "apply" else row["released_by"])})
         if first_dispatch and sent_ms and phase == "apply":
             conn.execute("UPDATE door_emergency_incidents SET first_sent_ms = ?, last_sent_ms = ? WHERE id = ?", (min(sent_ms), max(sent_ms), row["id"]))
         _recount(conn, row["id"], phase)

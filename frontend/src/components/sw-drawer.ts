@@ -5,7 +5,8 @@ import { t } from '../i18n/he';
 import { lockScrollChain } from './scroll-lock';
 import { deepActive, isTopLayer, pushLayer, removeLayer, restoreFocus, takesEscape } from './modal-stack';
 
-const FOCUSABLE = 'button, a[href], input, select, textarea, [tabindex]';
+// FIX-FE4-2572 (FE4-07): a disclosure's summary, an editable region and media with controls are Tab stops too (the modal trap skipped them)
+const FOCUSABLE = 'button, a[href], input, select, textarea, summary, audio[controls], video[controls], [contenteditable]:not([contenteditable="false"]), [tabindex]';
 
 /** The focusable elements under `root` in composed (visual) order: into shadow roots and through slots. */
 export function deepFocusables(root: Node): HTMLElement[] {

@@ -9,13 +9,13 @@ import '../../components/sw-table';
 import type { TableColumn } from '../../components/sw-table';
 import '../../water/meter-card';
 import { describeError } from '../../api/client';
-import { DEFAULT_RULES, readableAlerts, water, type EventsSummary, type LeakRules, type WaterEvent } from '../../api/water';
+import { readableAlerts, viewerNight, water, type EventsSummary, type LeakRules, type WaterEvent } from '../../api/water';
 import type { SnoozeSettings } from '../../api/water-billing';
 import { navigate } from '../../router';
-import { onWaterAccess, waterAccess, type WaterAccess } from '../../water/access';
+import { onWaterAccess, waterAccess, waterZone, type WaterAccess } from '../../water/access';
 import { waterCss } from '../../water/styles';
 import { durationWords, eventChip, eventKindLabel, eventValue } from '../../water/ui';
-import { snoozeLabel, snoozeUntil } from '../../water/billing-format';
+import { snoozedToast } from '../../water/billing-format';
 import { wt, wtLang } from '../../water/i18n';
 import { SkinController } from '../../design/skin';
 import { bubbleChrome } from '../../styles/bubble-chrome';
@@ -44,11 +44,14 @@ export class WaterAlertsPage extends LitElement {
   @property({ attribute: false }) params: URLSearchParams = new URLSearchParams();
   @state() private items: WaterEvent[] = [];
   @state() private summary: EventsSummary | null = null;
-  @state() private rules: LeakRules = DEFAULT_RULES;
+  /** FIX-FE4-2572 (FE4-08): the stored rules when readable (water.manage); null otherwise - never the built-in defaults as if stored */
+  @state() private rules: LeakRules | null = null;
   @state() private snooze: SnoozeSettings | null = null;
   @state() private phase: 'loading' | 'ready' | 'error' = 'loading';
   @state() private error = '';
   @state() private actionError = '';
+  /** the last refresh failed after a good one: the rows shown are the last ones read */
+  @state() private stale = false;
   private readonly toaster = new ToastController(this, { ms: 4000 }); // CR-CMP2-SELECTS-2450 (07:F12 adoption)
   private get notice(): string {
     return this.toaster.text;
@@ -86,10 +89,13 @@ export class WaterAlertsPage extends LitElement {
       this.items = r.items;
       this.summary = r.summary;
       this.phase = 'ready';
+      this.stale = false;
     } catch (err) {
       if (initial || this.phase !== 'ready') {
         this.error = describeError(err);
         this.phase = 'error';
+      } else {
+        this.stale = true; // FIX-CU5-2573 (review CU5-13): the last rows stay, marked - a new alert may be missing from them
       }
     }
   }
@@ -98,13 +104,13 @@ export class WaterAlertsPage extends LitElement {
     this.toaster.show(t);
   }
 
-  private async act(run: () => Promise<unknown>, done: string) {
+  private async act<R>(run: () => Promise<R>, done: string | ((r: R) => string)) {
     if (this.busy) return;
     this.busy = true;
     this.actionError = '';
     try {
-      await run();
-      this.flash(done);
+      const r = await run();
+      this.flash(typeof done === 'string' ? done : done(r));
       await this.load(false);
     } catch (err) {
       this.actionError = describeError(err);
@@ -113,8 +119,11 @@ export class WaterAlertsPage extends LitElement {
     }
   }
 
-  private snoozeEv(e: WaterEvent, minutes: number) {
-    void this.act(() => water.snooze(e.id, this.snooze ? minutes : undefined), wt('snoozedToast', { d: snoozeLabel(minutes), t: snoozeUntil(new Date(), minutes) }));
+  /** FIX-FE3-2571 (FE3-03): `minutes` null = the plain key (the settings are not readable): the server applies its default. The toast
+   * says the end the server returned, never one computed from a duration the server may not have applied. */
+  private snoozeEv(e: WaterEvent, minutes: number | null) {
+    const exact = this.snooze && minutes !== null ? minutes : undefined;
+    void this.act(() => water.snooze(e.id, exact), (r) => snoozedToast(r, exact, new Date(), waterZone()));
   }
 
   private openMeter(e: WaterEvent) {
@@ -184,7 +193,7 @@ export class WaterAlertsPage extends LitElement {
   private actionKeys(e: WaterEvent) {
     if (e.closed_at || !this.access.ack) return nothing;
     return html`${e.can_ack ? html`<sw-button variant="primary" size="sm" data-ack ?disabled=${this.busy} @click=${(ev: Event) => { ev.stopPropagation(); void this.act(() => water.ack(e.id), wt('acked')); }}>${wt('ack')}</sw-button>` : nothing}
-      ${e.can_snooze ? html`<water-snooze .settings=${this.snooze ?? { durations: [60], default: 60, max: 60 }} ?disabled=${this.busy} @snooze=${(ev: CustomEvent<{ minutes: number }>) => this.snoozeEv(e, ev.detail.minutes)}></water-snooze>` : nothing}`;
+      ${e.can_snooze ? html`<water-snooze .settings=${this.snooze} ?disabled=${this.busy} @snooze=${(ev: CustomEvent<{ minutes: number | null }>) => this.snoozeEv(e, ev.detail.minutes)}></water-snooze>` : nothing}`;
   }
 
   render() {
@@ -200,6 +209,7 @@ export class WaterAlertsPage extends LitElement {
     const rows = this.filter === 'all' ? this.items : this.items.filter((e) => !e.closed_at);
     const s = this.summary;
     const r = this.rules;
+    const night = viewerNight(r ? { rules: r } : null, this.access.night); // the stored window: the rules, else the status's
     const meterId = this.params.get('meter') ?? '';
     const head = html`<div class="row head">
       <sw-segmented label=${wt('filter')} data-alert-filter value=${this.filter} @change=${(e: CustomEvent<SegmentedChange>) => (this.filter = e.detail.value as 'open' | 'all')}
@@ -212,7 +222,7 @@ export class WaterAlertsPage extends LitElement {
       <div class="tile"><div class="k">${wt('tOpen')}</div><div class="v ${s?.open ? 'alarm' : ''}"><span class="num" data-t-open>${s?.open ?? 0}</span></div></div>
       <div class="tile"><div class="k">${wt('tClosedWeek')}</div><div class="v"><span class="num" data-t-closed>${closedWeek}</span></div></div>
       <div class="tile"><div class="k">${wt('tSnoozed')}</div><div class="v"><span class="num" data-t-snz>${s?.snoozed ?? 0}</span></div></div>
-      <div class="tile"><div class="k">${wt('tRule')}</div><div class="v"><span class="num nw">${r.night_from}-${r.night_to}</span><span class="u">${wt('ruleValue', { lph: r.night_min_lph, dur: durationWords(r.night_min_intervals * 15) })}</span></div></div>
+      <div class="tile"><div class="k">${wt('tRule')}</div><div class="v"><span class="num nw" data-t-rule>${night ? `${night.night_from}-${night.night_to}` : '-'}</span>${r ? html`<span class="u">${wt('ruleValue', { lph: r.night_min_lph, dur: durationWords(r.night_min_intervals * 15) })}</span>` : nothing}</div></div>
     </div>`;
     const body = !rows.length
       ? html`<sw-state-panel icon="check" state="empty" heading=${wt('emptyAlerts')} data-no-alerts></sw-state-panel>`
@@ -226,8 +236,9 @@ export class WaterAlertsPage extends LitElement {
       ${head}
       ${this.notice ? html`<div class="notice" role="status" data-notice>${this.notice}</div>` : nothing}
       ${this.actionError ? html`<div class="alert err" role="alert">${this.actionError}</div>` : nothing}
+      ${this.stale ? html`<div class="mut" role="status" data-alerts-stale>${wt('staleList')}</div>` : nothing}
       ${tiles}${body}
-      ${meterId ? html`<water-meter-card .meterId=${meterId} ?canManage=${this.access.manage} ?canAck=${this.access.ack} .rules=${this.rules} .snooze=${this.snooze} @close=${() => this.closeMeter()} @changed=${() => void this.load(false)}></water-meter-card>` : nothing}
+      ${meterId ? html`<water-meter-card .meterId=${meterId} ?canManage=${this.access.manage} ?canAck=${this.access.ack} .rules=${night} .snooze=${this.snooze} @close=${() => this.closeMeter()} @changed=${() => void this.load(false)}></water-meter-card>` : nothing}
     </div>`;
   }
 }

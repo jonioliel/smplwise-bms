@@ -11,6 +11,7 @@ import datetime as dt
 import json
 import re
 import sqlite3
+import time
 from collections.abc import Callable
 from typing import Any
 
@@ -246,7 +247,10 @@ def apply_change(settings: Settings, conn: sqlite3.Connection, principal: Any, *
         except ApiError as exc:
             if put_outcome_unknown(exc):
                 # FIX-VIDEO-2570 (VD-02): sent, no good answer - neither "failed" nor "denied"; nothing is re-sent, the operator re-reads
-                rec = _record(conn, principal, kind=kind, permission=permission, target=target, path=path, before=before, after=after, status="unknown", error=exc.code, note=note, recorder_id=settings.nvr_recorder_id, camera_id=camera_id)
+                # FIX-VIDEO3-2571 (VD3-08): the janitor settles the row from one read later (settle_unknown); keep_before=False keeps no
+                # previous document here either, so a settled clock write stays not rollbackable
+                rec = _record(conn, principal, kind=kind, permission=permission, target=target, path=path, before=before if keep_before else None, after=after, status="unknown",
+                              error=exc.code, note=note, recorder_id=settings.nvr_recorder_id, camera_id=camera_id)
                 audit(conn, actor=principal, action="nvr.write", decision="allowed", resource_type="nvr", resource_id=target, reason=exc.code, request_id=request_id,
                       details={"kind": kind, "path": path, "change_id": rec["id"], "outcome": "unknown"})
                 raise ApiError(504, "action_outcome_unknown", WRITE_UNKNOWN_TEXT, retryable=False,
@@ -277,6 +281,114 @@ def apply_change(settings: Settings, conn: sqlite3.Connection, principal: Any, *
     audit(conn, actor=principal, action="nvr.write", decision="allowed", resource_type="nvr", resource_id=target, request_id=request_id,
           details={"kind": kind, "path": path, "change_id": rec["id"], "permission": permission, "note": note})
     return rec
+
+
+# ---------------------------------------------------------------- FIX-VIDEO3-2571 (VD3-08): an unknown settings change is settled
+
+# A settings write whose answer was lost (`unknown`) is settled by the housekeeping pass from ONE read of the document - never a write,
+# never a re-send: the recorder holds what was sent -> `applied` (the ordinary undo then applies), it holds the previous document ->
+# `no_effect`, anything else (a later change, a device that rewrites the document) -> it stays `unknown` and is CLOSED
+# (`error = closed_unknown`). A row the recorder could not be read for is tried on the next passes until UNKNOWN_SETTLE_WINDOW_S, then
+# closed as unknown too. Never at once: the PUT may still be landing (UNKNOWN_SETTLE_MIN_S).
+UNKNOWN_SETTLE_MIN_S = 30
+UNKNOWN_SETTLE_WINDOW_S = 3600
+UNKNOWN_SETTLE_PER_PASS = 10
+# FIX-VD4-2572 (VD4-12): after a failed read of a recorder its rows are skipped - in this pass and for this long after it (the rows
+# appear exactly when the recorder is unreachable; one full device time-out per row and pass delayed the steps after this one)
+UNKNOWN_SETTLE_BACKOFF_S = 120.0
+# R6AD-06: the back-off is the RECORDER's only when the recorder did not answer at all (a transport error, a time-out); when it answered
+# with an error for that one document (a status: refused, not found ...) only that ROW waits - the recorder's other rows are read
+_SETTLE_BACKOFF: dict[str, float] = {}  # "rec:<recorder id>" | "row:<change id>" -> time.monotonic() before which it is not read again
+UNREADABLE_ROW, UNREACHABLE = "row", None  # _settle_one_unknown: the document was refused / the recorder did not answer
+CLOSED_UNKNOWN = "closed_unknown"
+NOT_APPLIED_ON_READ = "not_applied_on_read"
+# the kinds that are not one document read back from its own path (a command, a stream change, a privacy mask: their own paths)
+UNSETTLED_KINDS = frozenset({"reboot", "storage_test", "alarm_output", "camera_reboot", STREAM_KIND, "privacy_mask"})
+
+
+def _age_s(created_at: str) -> float:
+    try:
+        at = dt.datetime.fromisoformat(str(created_at).replace("Z", "+00:00"))
+    except ValueError:
+        return float("inf")
+    return (dt.datetime.now(dt.timezone.utc) - at).total_seconds()
+
+
+def settle_unknown(db: Any, settings: Settings) -> int:
+    """Janitor: every `unknown` settings change older than UNKNOWN_SETTLE_MIN_S is settled from one read of its recorder (reads only;
+    audited with no actor); a row still open after UNKNOWN_SETTLE_WINDOW_S is closed as unknown. Returns the rows settled or closed."""
+    n = 0
+    with db.connection(label="janitor.nvr_unknown_settle") as conn:
+        try:
+            rows = conn.execute("SELECT * FROM nvr_changes WHERE status = 'unknown' AND (error IS NULL OR error != ?) AND after_xml IS NOT NULL ORDER BY created_at",
+                                (CLOSED_UNKNOWN,)).fetchall()
+        except sqlite3.OperationalError:
+            return 0
+        tried = 0
+        now = time.monotonic()
+        for r in rows:
+            if r["kind"] in UNSETTLED_KINDS or not r["path"]:
+                continue
+            age = _age_s(r["created_at"])
+            if age < UNKNOWN_SETTLE_MIN_S:
+                continue
+            if age > UNKNOWN_SETTLE_WINDOW_S:
+                if _close_unknown(conn, r, "window"):
+                    n += 1
+                continue
+            rec, row = f"rec:{r['recorder_id'] or PRIMARY}", f"row:{r['id']}"
+            if tried >= UNKNOWN_SETTLE_PER_PASS or _SETTLE_BACKOFF.get(rec, 0.0) > now or _SETTLE_BACKOFF.get(row, 0.0) > now:
+                continue  # FIX-VD4-2572 (VD4-12): a recorder / a row that could not be read is not read again before its back-off ends
+            tried += 1
+            done = _settle_one_unknown(conn, settings, r)
+            if done is UNREACHABLE:
+                _SETTLE_BACKOFF[rec] = now + UNKNOWN_SETTLE_BACKOFF_S  # its other rows wait too: one time-out per recorder, not one per row
+            elif done == UNREADABLE_ROW:
+                _SETTLE_BACKOFF.pop(rec, None)  # the recorder answers: only this row waits (R6AD-06)
+                _SETTLE_BACKOFF[row] = now + UNKNOWN_SETTLE_BACKOFF_S
+            else:
+                _SETTLE_BACKOFF.pop(rec, None)
+                _SETTLE_BACKOFF.pop(row, None)
+                n += 1 if done else 0
+    return n
+
+
+def _close_unknown(conn: sqlite3.Connection, r: sqlite3.Row, why: str, current: str | None = None) -> bool:
+    if not conn.execute("UPDATE nvr_changes SET error = ? WHERE id = ? AND status = 'unknown'", (CLOSED_UNKNOWN, r["id"])).rowcount:
+        return False
+    audit(conn, actor=None, action="nvr.write", decision="allowed", resource_type="nvr", resource_id=r["target"], reason=CLOSED_UNKNOWN,
+          details={"phase": "settle", "kind": r["kind"], "path": r["path"], "change_id": r["id"], "recorder_id": r["recorder_id"], "outcome": "unknown",
+                   "closed": why, **({"device_differs": True} if current is not None else {})})
+    return True
+
+
+def _settle_one_unknown(conn: sqlite3.Connection, settings: Settings, r: sqlite3.Row) -> bool | str | None:
+    """True: settled or closed; False: nothing to do (settled meanwhile); UNREACHABLE (None): the recorder did not answer; UNREADABLE_ROW:
+    it answered this document with an error status (FIX-VD4-2572, R6AD-06)."""
+    rs = settings_for(settings, r["recorder_id"] or PRIMARY)
+    with unlocked(conn):  # the device read runs without the write lock
+        try:
+            c = _client(rs)
+            try:
+                current = _get(c, r["path"])
+            finally:
+                c.close()
+        except ApiError as exc:
+            # not readable now: tried again after the back-off, until the window closes it. An error with an HTTP status is the
+            # recorder's own answer for this path (it is reachable); anything else (a transport error, a time-out) is the recorder's
+            return UNREADABLE_ROW if isinstance((exc.details or {}).get("status"), int) else UNREACHABLE
+    if _normalize(current) == _normalize(r["after_xml"]):
+        status, error = "applied", None
+    elif r["before_xml"] and _normalize(current) == _normalize(r["before_xml"]):
+        status, error = "no_effect", NOT_APPLIED_ON_READ
+    else:
+        return _close_unknown(conn, r, "device_differs", current)
+    if not conn.execute("UPDATE nvr_changes SET status = ?, error = ? WHERE id = ? AND status = 'unknown'", (status, error, r["id"])).rowcount:
+        return False  # settled by someone else meanwhile
+    audit(conn, actor=None, action="nvr.write", decision="allowed" if status == "applied" else "denied", resource_type="nvr", resource_id=r["target"], reason=error,
+          details={"phase": "settle", "kind": r["kind"], "path": r["path"], "change_id": r["id"], "recorder_id": r["recorder_id"], "status": status,
+                   "settled_from": "unknown"})
+    return True
 
 
 CHANGED_SINCE_TEXT = "ההגדרה במכשיר שונתה מאז השינוי הזה; ההחזרה תדרוס את מה שיש בו עכשיו. אפשר לאשר החזרה בכל זאת."
@@ -571,6 +683,7 @@ def notify_status(settings: Settings, channels: list[int], *, client: httpx.Clie
 def _reset_for_tests() -> None:
     """Test seam: puts the module-level tables back to what a freshly started process has (smplwise.test_reset; product code never calls it)."""
     _MOTION_CAPS.clear()
+    _SETTLE_BACKOFF.clear()
 
 
-register_reset(__name__, ("_MOTION_CAPS",), _reset_for_tests)  # CR-SINGLETON-RESETS-2460: module-level tables (tests/test_singletons_registered.py)
+register_reset(__name__, ("_MOTION_CAPS", "_SETTLE_BACKOFF"), _reset_for_tests)  # CR-SINGLETON-RESETS-2460: module-level tables (tests/test_singletons_registered.py)

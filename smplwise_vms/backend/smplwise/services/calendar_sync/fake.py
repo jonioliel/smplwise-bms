@@ -35,6 +35,9 @@ class FakeAdapter:
         # FIX-CALENDAR-2570 (CU2-01): a real provider's full listing is windowed (Google: ends after now - 30 d; Graph / iCal: overlaps
         # [now - 30 d, now + 400 d]). None = the fake lists everything (the old contract tests); a test sets a (lo, hi) span to model it.
         self.window: tuple[dt.datetime | None, dt.datetime | None] | None = None
+        # FIX-CAL3-2571 (CU3-02): the fake always stores a pushed series as ONE event at its first instance; True = it also says so
+        # (`sends_series` False), like Graph for a rule it has no pattern for. False = it plays a provider that holds the series (old tests).
+        self.series_as_first_instance = False
 
     # ------------------------------------------------------------ test controls (the provider side)
     # test-only: test seam / test double - product code never calls it; used by tests/test_calendar_sync_2300.py. Kept (owner decision O10 a, CR-BE-DEAD-CODE-2442).
@@ -86,6 +89,9 @@ class FakeAdapter:
             if o == op:
                 del self._failures[i]
                 raise err
+
+    def sends_series(self, event: OutEvent) -> bool:
+        return not (event.rrule and self.series_as_first_instance)
 
     def health(self, connection: ConnectionInfo) -> Health:
         self.calls.append(("health", connection.id))

@@ -12,6 +12,8 @@ gate_release.sh <branch> is the ONE command for a release gate. It asks this mod
        nightly RED, every failing test is quarantined (ticket + owner + reason + expiry <= 7 d, gate2_quarantine.json)
                                                                                     -> SELECT, the explained failures are listed
        nightly RED with any failure that is not quarantined, or an engine-level failure -> FULL tier, the failing tests are named
+       nightly with ANY hard (non-test) failure - count drop, requirements, tsc, build, release_check, addon build, visual-run,
+       lint, ... - or a partial nightly (--no-dev / --frontend-only)                   -> FULL tier (FIX-GATE3-2571)
        nightly STALE (> 36 h) or MISSING                                           -> FULL tier
        --full on the command line                                                   -> FULL tier
      Selection never skips the always-run core (docs/release/GATE_V2.md); the nightly stays the safety net for everything else.
@@ -106,23 +108,47 @@ def nightly_reports(results: Path) -> list[tuple[dt.datetime, dict, str]]:
     return sorted(out, key=lambda t: t[0], reverse=True)
 
 
+def skipped_categories(doc: dict) -> list[str]:
+    """FIX-GATE3-2571 (CD3-08): the test categories a partial run left out on purpose (the engine's GATE_SKIP_BACKEND / GATE_SKIP_DEV,
+    nightly_tests.sh --frontend-only / --no-dev), as the engine writes them into the report (`skipped_categories`, since 2.57).
+    Such a run is not FULL: it is no tag nightly, no selection nightly and no coverage anchor."""
+    v = doc.get("skipped_categories")
+    return sorted(str(x) for x in v) if isinstance(v, list) else []
+
+
 def judge_nightly(doc: dict, finished: dt.datetime, now: dt.datetime, entries: list[dict], max_age_h: float = 36.0) -> dict:
-    """{"state": green|explained|red|stale|broken, "ok": bool, "failing": [...], "explained": [...], "why": str}. ok = selection allowed."""
+    """{"state": green|explained|red|stale|broken, "ok": bool, "failing": [...], "explained": [...], "why": str}. ok = selection allowed.
+    FIX-GATE3-2571 (CD3-03): every FAIL whose category is not a test category (gate, baseline, requirements, tsc, build, release_check,
+    addon_build, fe_static, visual-run, lint, ...) is a hard failure: it can never be "explained" by a quarantined test.
+    FIX-GATE3-2571 (CD3-08, CD4-02): a partial nightly (skipped_categories) is broken, never green or explained.
+    FIX-GATE3-2571 (CD4-03): a process-level failure (a shard / Playwright process that did not run) is hard, even when quarantined.
+    FIX-GATE3-2571 (CD4-08): a nightly whose selection audit counted missed reds (`selection_audit.missed`) is broken."""
     age = (now - finished).total_seconds() / 3600
     c = doc.get("counts", {})
     ran_be = (c.get("backend") or {}).get("pass", 0)
     items = doc.get("items", [])
-    hard = [i for i in items if i.get("category") == "gate" and i.get("status") == "FAIL"]
+    hard = [i for i in items if i.get("category") not in TEST_CATS and i.get("status") == "FAIL"]
+    # FIX-GATE3-2571 (CD4-03): a whole shard / Playwright process that did not run is hard too, whatever the quarantine says
+    hard += process_failures(doc)
+    # FIX-GATE3-2571 (CD4-08): the selection audit found nightly reds a selection run dropped (or could not attribute)
+    audit = doc.get("selection_audit") if isinstance(doc.get("selection_audit"), dict) else {}
+    if audit.get("missed"):
+        hard.append({"category": "selection_audit", "id": f"{audit['missed']} nightly red(s) a selection run dropped or could not "
+                     f"attribute ({audit.get('file', 'selection audit')})", "status": "FAIL"})
     fails = [i for i in items if i.get("status") == "FAIL" and i.get("category") in TEST_CATS]
+    partial = skipped_categories(doc)
     q = [(i, g2v.quarantined(i, entries)) for i in fails]
     real = [i for i, e in q if not e]
     expl = [i for i, e in q if e]
     base = {"age_h": round(age, 1), "sha": doc.get("sha"), "verdict": doc.get("verdict")}
     if age > max_age_h:
         return {**base, "state": "stale", "ok": False, "failing": [], "explained": [], "why": f"newest nightly is {age:.0f} h old (limit {max_age_h:.0f} h)"}
-    if ran_be <= 0 or hard:
-        return {**base, "state": "broken", "ok": False, "failing": [i["id"][:150] for i in hard], "explained": [],
-                "why": "the nightly did not run the backend or has engine-level failures"}
+    if ran_be <= 0 or hard or partial:
+        why = ("the nightly did not run the backend" if ran_be <= 0
+               else f"a partial nightly (categories not run: {', '.join(partial)})" if partial
+               else f"the nightly has {len(hard)} hard (non-test) failure(s), e.g. {hard[0].get('category')}: {str(hard[0].get('id'))[:80]}")
+        return {**base, "state": "broken", "ok": False, "failing": [f"[{i.get('category')}] {str(i.get('id'))[:140]}" for i in hard][:20],
+                "explained": [], "why": why}
     if doc.get("verdict") == "pass" and not real:
         return {**base, "state": "green", "ok": True, "failing": [], "explained": [i["id"][:150] for i in expl], "why": "nightly green"}
     if not real and (expl or doc.get("verdict") == "pass"):
@@ -158,7 +184,7 @@ def tag_ok(results: Path, days: float = 7.0, now: dt.datetime | None = None) -> 
     now = now or dt.datetime.now(dt.timezone.utc)
     for fin, doc, name in nightly_reports(results):
         age_d = (now - fin).total_seconds() / 86400
-        if doc.get("verdict") == "pass" and gb.mode_of(doc) == "full" and age_d <= days:
+        if doc.get("verdict") == "pass" and gb.mode_of(doc) == "full" and not skipped_categories(doc) and age_d <= days:
             return {"ok": True, "report": name, "sha": doc.get("sha"), "age_days": round(age_d, 1)}
     return {"ok": False, "why": f"no full green nightly on main within {days:g} days"}
 
@@ -274,6 +300,8 @@ def full_run_completed(doc: dict, is_after: bool = False) -> tuple[bool, str]:
         return False, f"tier {doc.get('tier')}"
     if gb.mode_of(doc) != "full":
         return False, "a diff selection"
+    if skipped_categories(doc):   # FIX-GATE3-2571 (CD3-08): GATE_SKIP_DEV / GATE_SKIP_BACKEND left whole categories out
+        return False, f"a partial run (categories not run: {', '.join(skipped_categories(doc))})"
     if ((doc.get("counts") or {}).get("backend") or {}).get("pass", 0) <= 0:
         return False, "the backend did not run"
     # FIX-GATE-2570 (SA2-05 a): `requirements` = a product requirement missing from the test interpreter: its tests did not run

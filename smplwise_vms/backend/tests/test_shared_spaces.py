@@ -985,7 +985,10 @@ def test_the_other_floors_editor_edits_the_room_and_its_members_with_map_edit_th
     r = c.patch(f"/api/v1/map-anchors/{corr}?from_floor_id={w['f3']}", json={"revision": 1, "x": 0.9, "y": 0.52}, headers=hdr)
     assert r.status_code == 422 and r.json()["code"] == "not_shared"
     # a camera placed on floor 3 inside the room stays on floor 3 and is only a candidate until added (review B1)
-    made = c.post(f"/api/v1/floors/{w['f3']}/anchors", json={"resource_type": "ha_entity", "resource_id": "light.stage", "x": 0.4, "y": 0.4}, headers=hdr)
+    # (FIX-SA4-2572, SA4-01: an entity placed nowhere is placed by an installation-wide editor, not by ofer - the hint is the same)
+    body = {"resource_type": "ha_entity", "resource_id": "light.stage", "x": 0.4, "y": 0.4}
+    assert c.post(f"/api/v1/floors/{w['f3']}/anchors", json=body, headers=hdr).status_code == 403
+    made = c.post(f"/api/v1/floors/{w['f3']}/anchors", json=body)
     assert made.status_code == 201 and made.json()["floor_id"] == w["f3"]
     m3 = c.get(f"/api/v1/floors/{w['f3']}/map", headers=hdr).json()
     assert next(a for a in m3["anchors"] if a["resource_id"] == "light.stage").get("room_candidate") == w["hall"]

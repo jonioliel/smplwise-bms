@@ -38,6 +38,7 @@ from ..services import announcements_store as store
 from ..services import announce_templates as tpl
 from ..services import announce_translate as tr
 from ..services import announcements as svc
+from ..services import recent_requests
 from ._common import rid as _rid
 from ..wire import announcements as W
 from ..wire import wire
@@ -75,6 +76,8 @@ class SpeakBody(_Body):
     critical: bool = False  # exempt from the quiet hours (the same permission, installation scope)
     speakers: bool = True  # ANNOUNCEB-295: speak it on the allowed speakers (False = screens only)
     screens: bool | None = None  # ANNOUNCEB-295: also show the text on the allowed screens; None = the configured default (`announce.screens.default_on`)
+    # FIX-MH4-2572 (MH4-07): the same id again (a second press after a lost answer) gets the first answer back - never announced twice
+    client_request_id: str | None = Field(default=None, min_length=1, max_length=80)
 
 
 class TestBody(_Body):
@@ -110,10 +113,22 @@ def speak(body: SpeakBody, request: Request, principal: Principal = Depends(curr
     require(conn, principal, svc.PERM, INSTALLATION)
     if (body.text is None) == (body.texts is None):
         raise svc.err(422, "validation", fields=["text"])
-    return svc.announce(conn, settings_of(request), principal, _rid(request), source="manual", scope=body.scope, ref=body.ref, text=body.text, language=body.language,
-                        texts=[(p.language, p.text) for p in body.texts] if body.texts is not None else None, template_id=body.template_id,
-                        volume=body.volume, critical=body.critical, audio=body.speakers, on_screens=body.screens, unlock=lambda: unlocked(conn),
-                        machine=_machine(body.texts))
+    memo = recent_requests.of(request.app)
+    key = ("announcements.speak", principal.user_id, body.client_request_id) if body.client_request_id else None
+    if key is not None and (earlier := memo.begin(key)) is not None:
+        return earlier
+    try:
+        out = svc.announce(conn, settings_of(request), principal, _rid(request), source="manual", scope=body.scope, ref=body.ref, text=body.text, language=body.language,
+                           texts=[(p.language, p.text) for p in body.texts] if body.texts is not None else None, template_id=body.template_id,
+                           volume=body.volume, critical=body.critical, audio=body.speakers, on_screens=body.screens, unlock=lambda: unlocked(conn),
+                           machine=_machine(body.texts))
+    except BaseException:
+        if key is not None:
+            memo.failed(key)  # refused, or ended in speak_failed (FIX-MH5-2573: the screen says so - a later press is a new announcement)
+        raise
+    if key is not None:
+        memo.done(key, out)
+    return out
 
 
 @router.post("/announcements/emergency", **wire(W.AnnouncementsEmergency))

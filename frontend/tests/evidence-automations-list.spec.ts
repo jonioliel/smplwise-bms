@@ -382,7 +382,7 @@ test.describe('the detail drawer', () => {
     await open(page, '/devices/automations/1727700000002');
     const d = drawer(page);
     await d.locator('[data-drawer-run]').click();
-    await expect(scr(page).locator('[data-auto-note]')).toContainText('האוטומציה הורצה');
+    await expect(scr(page).locator('[data-auto-note]')).toContainText('הבקשה להפעלת האוטומציה נשלחה');
     await expect(d.locator('[data-run-row]').first()).toContainText('היום');
     await d.locator('[data-drawer-run]').click();
     await expect(scr(page).locator('[data-auto-note]')).toContainText('הפריט הורץ ממש עכשיו');
@@ -393,7 +393,7 @@ test.describe('the detail drawer', () => {
     await expect(s.locator('[data-dialog="run"]')).toContainText('כולל אזעקה – כמו בשליטה ידנית.');
     await shot(page, '33-run-confirm', '390');
     await s.locator('[data-dialog="run"] [data-dialog-ok]').click();
-    await expect(scr(page).locator('[data-auto-note]')).toContainText('האוטומציה הורצה');
+    await expect(scr(page).locator('[data-auto-note]')).toContainText('הבקשה להפעלת האוטומציה נשלחה');
   });
 
   test('a configuration-file item is view-only; an invalid one says so; a caller without automation.manage gets no automation at all (decision 1b)', async ({ page }) => {
@@ -859,6 +859,23 @@ test.describe('הגדרות › אוטומציות', () => {
     await open(page, '/system/automations', '1440', { delegation: false });
     await expect(settings(page).locator('[data-delegation-state]')).toHaveText('כבוי');
     await shot(page, '97-settings-delegation-off', '1440');
+  });
+
+  // FIX-SA3-2571 (third deep review SA3-09): closing the recycle bin reads only its own lists; the unsaved draft stays with its save bar
+  test('SA3-09: closing the recycle bin keeps an unsaved settings change', async ({ page }) => {
+    await open(page, '/system/automations');
+    const s = settings(page);
+    await s.locator('[data-step-plus="trash_days"]').click();
+    await expect(s.locator('[data-setting="trash_days"]')).toContainText('31');
+    await expect(s.locator('[data-settings-bar]')).toContainText('יש שינויים שלא נשמרו');
+    await s.locator('[data-open-trash]').click();
+    const bin = s.locator('automation-drawer sw-drawer');
+    await expect(bin.locator('[data-drawer-close]')).toBeVisible();
+    await bin.locator('[data-drawer-close]').click();
+    await expect(bin.locator('[data-drawer-close]')).toBeHidden();
+    await page.waitForTimeout(400);
+    await expect(s.locator('[data-setting="trash_days"]')).toContainText('31');
+    await expect(s.locator('[data-settings-bar]')).toContainText('יש שינויים שלא נשמרו');
   });
 
   test('a change is a draft with a save bar; saving writes it; the list follows (the sensitive chip, the phone filter)', async ({ page }) => {

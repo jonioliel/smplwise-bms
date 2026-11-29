@@ -90,7 +90,8 @@ import { mayOpenHere, openIncident } from '../api/incidents';
 import { it as incText } from '../i18n/incidents';
 import { tr } from '../i18n/msg/plan-editor';
 import { argKey, argsToSend } from './map-action-args';
-import { bulkBusyKind, bulkItemFailed, bulkResultOf } from './map-room-bulk';
+import { bulkBusyKind, bulkItemFailed, bulkResultOf, bulkThrownOutcome } from './map-room-bulk';
+import { physicalOutcome } from '../api/physical-outcome';
 
 /** Hebrew names for enum choices the adapters offer (T040). */
 const ARG_CHOICE_HE: Record<string, string> = { off: tr('כבוי'), heat: tr('חימום'), cool: tr('קירור'), heat_cool: tr('חימום/קירור'), auto: tr('אוטומטי'), dry: tr('ייבוש'), fan_only: tr('מאוורר בלבד') };
@@ -2507,7 +2508,7 @@ export class ExploreFloorMap extends LitElement {
   /** SCR-52: a room's "all off" batch is on its way. */
   private bulkRunning = false;
   /** SCR-52 (owner Q1 a): the selected room's last "all off" left this many of this many devices on (null: all went off / none run). */
-  @state() private bulkResult: { failed: number; total: number } | null = null;
+  @state() private bulkResult: { failed: number; total: number; unknown?: number } | null = null;
   /** FIX-HOME-MAPS-2570 (MH-04): the zone whose batch is running now, and the note on the card of a room whose own "all off" was refused
    * because of it (nothing is queued and nothing is sent: the person is told, and taps again when the first batch is done). */
   private bulkZone: string | null = null;
@@ -2538,14 +2539,17 @@ export class ExploreFloorMap extends LitElement {
     this.bulkZone = zone;
     let sent = 0;
     let failed = 0;
+    let unknown = 0;
     try {
       for (const it of d.items) {
         if (it.spec.sensitive) continue; // a sensitive action never rides in a batch: it has its own confirmation
         sent += 1;
-        if (!(await this.send(it.entityId, it.spec, true))) failed += 1;
+        const o = await this.send(it.entityId, it.spec, true);
+        if (o === 'failed') failed += 1;
+        else if (o === 'unknown') unknown += 1; // FIX-MH3-2571 (FE3-09): no answer is not "did not go off" - its own amber line
       }
       // owner answer Q1 a: the room card says how many devices did not go off (its own room only)
-      if (this.selectedZoneId === zone) this.bulkResult = bulkResultOf(failed, sent);
+      if (this.selectedZoneId === zone) this.bulkResult = bulkResultOf(failed, sent, unknown);
     } finally {
       this.bulkRunning = false;
       this.bulkZone = null;
@@ -3042,8 +3046,9 @@ export class ExploreFloorMap extends LitElement {
     void this.send(entityId, spec, false);
   }
 
-  /** Resolves false when the command was refused or failed (SCR-52: the room card's "all off" counts them). */
-  private async send(entityId: string, spec: HaActionSpec, confirmed: boolean): Promise<boolean> {
+  /** Resolves 'failed' when the command was refused or failed (SCR-52: the room card's "all off" counts them); FIX-MH3-2571 (FE3-09):
+   * 'unknown' when it got no answer (a dropped connection, a time-out, a 504 `action_outcome_unknown`) - never counted as failed. */
+  private async send(entityId: string, spec: HaActionSpec, confirmed: boolean): Promise<'done' | 'failed' | 'unknown'> {
     this.confirmSpec = null;
     let last: HaActionRecord | null = null;
     this.action = { entityId, spec, record: null, error: '', busy: true };
@@ -3059,11 +3064,11 @@ export class ExploreFloorMap extends LitElement {
           if (this.action === token || this.action?.record?.id === a.id) this.action = { entityId, spec, record: a, error: '', busy: a.status === 'pending' };
         }, undefined, entityId); // LAT1: the entity's push wakes the next look (no fixed 1.5 s wait)
       }
-      return !bulkItemFailed('', (last as HaActionRecord | null)?.status);
+      return bulkItemFailed('', (last as HaActionRecord | null)?.status) ? 'failed' : 'done';
     } catch (err) {
       const msg = err instanceof ApiError && err.code === 'bridge_not_paired' ? tr('הגשר אינו מצומד. התקנה וצימוד: הגדרות → כללי.') : describeError(err);
       this.action = { entityId, spec, record: null, error: msg, busy: false };
-      return false;
+      return bulkThrownOutcome(physicalOutcome(err));
     }
   }
 

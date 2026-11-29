@@ -217,25 +217,39 @@ function notify(): void {
  * while the server held B. Now a failure reverts only when no later save of the same key was started, and it reverts to the last value
  * the server accepted (or the value before the first save still in flight), never to an intermediate optimistic one.
  */
-const optimistic = new Map<string, { seq: number; pending: number; base: unknown }>();
+const optimistic = new Map<string, { seq: number; pending: number; base: unknown; baseSeq: number; revert: boolean }>();
 async function saveOptimistic<T>(key: string, current: T, next: T, apply: (v: T) => void, send: () => Promise<unknown>): Promise<void> {
-  const s = optimistic.get(key) ?? { seq: 0, pending: 0, base: undefined };
+  const s = optimistic.get(key) ?? { seq: 0, pending: 0, base: undefined, baseSeq: 0, revert: false };
   optimistic.set(key, s);
-  if (s.pending === 0) s.base = current;
+  if (s.pending === 0) {
+    s.base = current;
+    s.baseSeq = s.seq;
+  }
   const n = ++s.seq;
+  s.revert = false; // this save is now the one the screen shows
   apply(next);
   if (!remote) return;
   s.pending += 1;
   const who = user;
   try {
     await send();
-    s.base = next;
+    // the newest save the server accepted is what it holds (an older one answering late does not replace it)
+    if (n > s.baseSeq) {
+      s.base = next;
+      s.baseSeq = n;
+    }
   } catch (err) {
     if (user !== who || n !== s.seq) return; // another user now, or a later save of this key is in charge
-    apply(s.base as T);
+    // FIX-FE3-2571 (FE3-06): the shown (latest) value was refused - but an earlier save may still be on its way and be accepted, so the
+    // screen goes back only when every save of the key has answered, to the value the server then holds
+    s.revert = true;
     throw err;
   } finally {
     s.pending -= 1;
+    if (s.pending === 0 && s.revert && user === who) {
+      s.revert = false;
+      apply(s.base as T);
+    }
   }
 }
 
@@ -686,6 +700,9 @@ function writeCache(u: string, v: { mode: TabMode | null; groups: TabModeGroups 
 
 /** Once the session is known: this user's cached choice at once (first paint; a cached copy belongs to one user id), then the server's. */
 export async function loadTabsMode(userId: string, api: boolean): Promise<void> {
+  // FIX-FE4-2572 (FE4-07): another user signed in - the previous user's saves still on their way no longer count for this one (their
+  // answers are ignored: `user !== who`), so the next save of a key starts from this user's own value, never from the other user's
+  if (user !== userId) optimistic.clear();
   user = userId;
   remote = api;
   const cached = readCache();

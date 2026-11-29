@@ -501,7 +501,10 @@ def create_anchor(floor_id: str, body: AnchorIn, request: Request, principal: Pr
             raise ApiError(422, "not_placeable", "תזמון אינו התקן ואי אפשר למקם אותו על המפה.")
         if body.layer_id == "cameras":  # default layer by domain unless the editor chose one
             body.layer_id = "doors" if ent["domain"] in ("lock", "cover") else "lights" if ent["domain"] in ("light", "switch", "fan") else "sensors"
-        _require_door_placement(conn, principal, request, body.resource_id, floor_id)
+        if door_authority.is_door_entity(conn, body.resource_id):
+            _require_door_placement(conn, principal, request, body.resource_id, floor_id)  # a WisKey door: its own source check (SEC-WXD M2)
+        else:
+            _require_entity_placement(conn, principal, request, body.resource_id, floor_id)  # FIX-SA4-2572 (SA4-01): every other entity
     dup = store.placed_anchor(conn, floor_id, body.resource_type, body.resource_id)
     if dup:
         raise conflict("already_placed", "הפריט כבר מוצב על הקומה הזו.", anchor_id=dup["id"])
@@ -526,6 +529,24 @@ def _require_door_placement(conn: sqlite3.Connection, principal: Principal, requ
     audit(conn, actor=principal, action=action, decision="denied", resource_type="floor", resource_id=floor_id, reason="door_unlock_required",
           request_id=_rid(request), details={"resource": f"ha_entity:{entity_id}"})
     raise ApiError(403, "forbidden", "מיקום מנעול של דלת אינטרקום דורש הרשאת פתיחה לדלת זו.", details={"permission": door_authority.UNLOCK, "reason": "door_unlock_required"})
+
+
+ENTITY_PLACEMENT_TEXT = "מיקום התקן שמוצב בבניין אחר, או שעוד לא מוצב בשום מקום, דורש הרשאת עריכת מיקום במקום שבו הוא נמצא עכשיו או בכל המערכת."
+
+
+def _require_entity_placement(conn: sqlite3.Connection, principal: Principal, request: Request, entity_id: str, floor_id: str) -> None:
+    """FIX-SA4-2572 (fourth deep review SA4-01, owner decision a): an HA entity is put on a floor only by an editor who already
+    holds placement.edit where it is now (services/access.entity_placement_allowed) - placing it otherwise hands the floor's
+    device-control and alarm holders a device of another building, or one nobody placed yet. Refused with an audited 403."""
+    from ..services.access import entity_anchor_floors, entity_placement_allowed
+
+    if entity_placement_allowed(conn, principal, entity_id):
+        return
+    placed = bool(entity_anchor_floors(conn, entity_id))
+    audit(conn, actor=principal, action="anchor.create", decision="denied", resource_type="floor", resource_id=floor_id, reason="entity_placement_required",
+          request_id=_rid(request), details={"resource": f"ha_entity:{entity_id}", "placed_elsewhere": placed})
+    raise ApiError(403, "forbidden", ENTITY_PLACEMENT_TEXT,
+                   details={"permission": "placement.edit", "reason": "entity_placement_required", "scope": "current_floors" if placed else "installation"})
 
 
 def _anchor_edit_scope(conn: sqlite3.Connection, principal: Principal, a: sqlite3.Row, from_floor_id: str | None):

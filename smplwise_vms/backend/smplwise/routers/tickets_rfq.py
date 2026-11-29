@@ -12,6 +12,7 @@
     POST   /tickets/rfqs/{id}/vendors/{rv}/remove                      RFQ manager
     POST   /tickets/rfqs/{id}/vendors/{rv}/options                     RFQ manager: the verification code / channel of one vendor (C2)
     POST   /tickets/rfqs/{id}/vendors/{rv}/link/revoke                 RFQ manager
+    POST   /tickets/rfqs/{id}/vendors/{rv}/link/new                    RFQ manager: a new personal link for an invited vendor (FIX-TK5-2573)
     POST   /tickets/rfqs/{id}/vendors/{rv}/quotes                      on behalf (tickets.costs + view)
     POST   /tickets/rfqs/{id}/vendors/{rv}/quotes/{quote_id}/withdraw  on behalf
     POST   /tickets/rfqs/{id}/vendors/{rv}/decline                     on behalf
@@ -74,10 +75,16 @@ def _detail(conn: sqlite3.Connection, viewer: Viewer, rfq_id: str) -> dict[str, 
     return rfq.detail(conn, viewer, rfq.require_visible(viewer, rfq_id))
 
 
-def _need_view(conn: sqlite3.Connection, viewer: Viewer) -> None:
-    if access.VIEW not in viewer.anywhere:
-        raise audited_refusal(conn, viewer.principal, ApiError(403, "forbidden", text(conn, "אין הרשאה לפעולה הזו."), details={"permission": access.VIEW}),  # SA2-04 (RELEASE-2570-TRAIN)
-                              action=access.VIEW)
+def _need_view(conn: sqlite3.Connection, viewer: Viewer, *, automatic: bool = False) -> None:
+    """tickets.view at some scope, else the 403. A person's read is an audited refusal (SA2-04, RELEASE-2570-TRAIN). FIX-TK3-2571 (deep
+    review TK3-04): `automatic` = a read the app makes by itself for every signed-in user (the navigation badge poll) - the same 403,
+    WITHOUT a `denied` audit row, so a user without ticket rights does not fill the security log with refusals nobody caused."""
+    if access.VIEW in viewer.anywhere:
+        return
+    exc = ApiError(403, "forbidden", text(conn, "אין הרשאה לפעולה הזו."), details={"permission": access.VIEW})
+    if automatic:
+        raise exc  # not a person's action: the badge store reads the 403 as "no badge" (tests/test_audited_refusals_sa2_04.BASELINE)
+    raise audited_refusal(conn, viewer.principal, exc, action=access.VIEW)
 
 
 # ---------------------------------------------------------------- list, meta, create
@@ -166,7 +173,7 @@ class ThresholdBody(BaseModel):
 def get_questions_summary(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """RFQQUESTIONS: the navigation badge - unanswered vendor questions of the open requests the caller manages."""
     viewer = Viewer(conn, principal)
-    _need_view(conn, viewer)
+    _need_view(conn, viewer, automatic=True)  # TK3-04: the shell polls it for every user - refused, not audited
     return rfq_questions.nav_summary(conn, viewer)
 
 
@@ -289,6 +296,19 @@ def post_link_revoke(request: Request, rfq_id: str = Path(..., pattern=ID), vend
     revoked = rfq.revoke_link(conn, viewer, seen, vendor_id, _rid(request))
     out = _detail(conn, viewer, rfq_id)
     out["revoked"] = revoked
+    return out
+
+
+@router.post("/tickets/rfqs/{rfq_id}/vendors/{vendor_id}/link/new")
+def post_link_new(request: Request, rfq_id: str = Path(..., pattern=ID), vendor_id: str = Path(..., pattern=ID),
+                  principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """FIX-TK5-2573 (deep review TK5-03): a new personal link (a new generation + the invitation again) for an invited vendor whose link
+    died - revoked by hand or by a phone / e-mail correction, or expired. The detail, plus `new_link` {generation, channel}."""
+    viewer = Viewer(conn, principal)
+    seen = rfq.require_visible(viewer, rfq_id)
+    res = rfq.new_link(conn, viewer, seen, vendor_id, _rid(request))
+    out = _detail(conn, viewer, rfq_id)
+    out["new_link"] = res
     return out
 
 

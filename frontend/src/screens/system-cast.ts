@@ -29,6 +29,11 @@ import '../components/sw-field';
 
 const flash = (ms = 3000) => new Promise((r) => setTimeout(r, ms));
 
+/** FIX-SA5-2573 / SA5-01: a switch turned off ends the casts it no longer allows at once - the confirmation says how many. */
+function savedText(stopped: number | undefined): string {
+  return stopped ? tr('נשמר · שידורים פעילים שהופסקו: {n}', { n: stopped }) : tr('נשמר');
+}
+
 /**
  * CR-028 הגדרות › מולטימדיה › "שידור למסכים" (administrator, `system.configure`, LOCAL network only - the routes answer 404 on `/arx`): the general
  * card (the switch, the relay origin with its self-check "בדוק", the cap, the default minutes, the main stream, power-off after the stop, how blocked
@@ -277,7 +282,8 @@ export class SystemCast extends LitElement {
       const r = await castPutConfig(patch);
       this.cfg = r;
       this.origin = r.config.origin ?? '';
-      this.note(tr('נשמר'));
+      this.note(savedText(r.stopped));
+      if (r.stopped) void castStore.refresh();
     } catch (err) {
       const msg = describeError(err);
       await this.load();
@@ -304,8 +310,9 @@ export class SystemCast extends LitElement {
     this.err = '';
     try {
       const r = await castPutScreen(s.key, patch);
-      this.screens = this.screens.map((x) => (x.key === s.key ? { ...x, settings: r.settings } : x));
-      this.note(tr('נשמר'));
+      this.screens = this.screens.map((x) => (x.key === s.key ? { ...x, settings: r.settings, casting_session_id: r.stopped ? null : x.casting_session_id } : x));
+      this.note(savedText(r.stopped));
+      if (r.stopped) void castStore.refresh();
     } catch (err) {
       const msg = describeError(err);
       await this.load();

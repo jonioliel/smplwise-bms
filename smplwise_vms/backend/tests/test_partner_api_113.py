@@ -633,7 +633,7 @@ def test_answer_classes(world, monkeypatch, status, state, reason):
         eps = conn.execute("SELECT state FROM partner_endpoints WHERE id = ?", (ep["id"],)).fetchone()[0]
     assert ob["state"] == state and ob["dead_reason"] == reason
     if status == 410:
-        assert eps == "disabled"
+        assert eps == "paused"  # FIX-SA5-2573 / SA5-04 (owner decision a): a 410 pauses (reversible, audited, notified) - never the silent "deleted" state
     if status == 429:
         delay = (core.parse_iso(ob["next_at"]) - core.utcnow()).total_seconds()
         assert 3500 <= delay <= 3601  # Retry-After honoured, capped at one hour
@@ -755,7 +755,8 @@ def test_owner_gone_and_expiry_notices(world, settings):
         sources = [r[0] for r in conn.execute("SELECT source FROM notifications WHERE source LIKE 'partner.%'").fetchall()]
     assert out["owner_gone"] == 1 and out["expiring"] == 1 and again["owner_gone"] == 0 and again["expiring"] == 0
     assert sorted(sources) == ["partner.owner_gone", "partner.token_expiring"]
-    assert world["p"].get("/p/v1/whoami", headers=_h(r.json()["token"])).status_code == 200  # owner answer 170: the token stays
+    # owner answer 170 kept the token working; FIX-SA4-2572 (SA4-05, owner decision a): it is suspended while its creator is gone
+    assert world["p"].get("/p/v1/whoami", headers=_h(r.json()["token"])).status_code == 401
 
 def test_one_status_change_is_one_event_even_with_several_notifications(world, monkeypatch):
     cid = _client(world)

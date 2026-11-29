@@ -83,20 +83,23 @@ export function periodContaining(on: string, months: 1 | 2, anchorDay: number, a
   const y = Number(on.slice(0, 4));
   const m = Number(on.slice(5, 7));
   const d = Number(on.slice(8, 10));
+  // FIX-CU5-2573 (review CU5-13): the API accepts an anchor day 1-31 and the server clamps it to the month's last day (31 -> 30 April,
+  // 28/29 February) - so does this, instead of building invalid dates such as 2026-02-31
+  const at = (yy: number, mm: number) => Math.min(anchorDay, new Date(Date.UTC(yy, mm, 0)).getUTCDate());
   // month index of the cycle start
   let idx = y * 12 + (m - 1);
-  if (d < anchorDay) idx -= 1;
+  if (d < at(y, m)) idx -= 1;
   if (months === 2) {
     const off = (((idx - (anchorMonth - 1)) % 2) + 2) % 2;
     idx -= off;
   }
   const sy = Math.floor(idx / 12);
   const sm = (idx % 12) + 1;
-  const from = dayKey(sy, sm, anchorDay);
+  const from = dayKey(sy, sm, at(sy, sm));
   const nextIdx = idx + months;
   const ny = Math.floor(nextIdx / 12);
   const nm = (nextIdx % 12) + 1;
-  const nextStart = dayKey(ny, nm, anchorDay);
+  const nextStart = dayKey(ny, nm, at(ny, nm));
   return { from, to: addDays(nextStart, -1) };
 }
 

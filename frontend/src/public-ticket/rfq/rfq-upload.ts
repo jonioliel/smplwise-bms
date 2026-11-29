@@ -99,8 +99,15 @@ interface UploadHost {
 // the card is rebuilt on every page render: what must survive a render lives here (one page, one vendor)
 let busy = false;
 let problem: keyof W | null = null;
+/** the name of the file the server refused (shown with the reason) */
+let refused = '';
 let qText = '';
 let qFiles: File[] = [];
+// FIX-TK5-2573 (deep review TK5-07): ONE question per text - its request id (a repeated send of the same text is the same question on the
+// server) and, once stored, its id and text: the files that did not go through are sent to THAT question, never with a second one
+let qRid: string | null = null;
+let qMid: string | null = null;
+let qSent = '';
 
 /** The files the picker would refuse anyway (kind / the administrator's size) are dropped with a word; true = all of them fit. */
 function fits(u: RfqUploads, files: File[]): File[] {
@@ -112,22 +119,32 @@ function fits(u: RfqUploads, files: File[]): File[] {
   });
 }
 
-async function send(host: UploadHost, files: File[], target: Target): Promise<boolean> {
-  for (const f of files) {
-    const r = await rawCall(host.creds, 'POST', '/t/api/rfq/upload', undefined, uploadForm(f, target));
+/** Sends the files one by one; returns how many were stored (FIX-TK5-2573 TK5-07: the caller keeps the rest) - all of them = done,
+ * -1 = the uniform 404 (the link is gone). A refusal names the file (`refused`) and the reason (`problem`). */
+async function send(host: Pick<UploadHost, 'creds' | 'reload' | 'dead'>, files: File[], target: Target): Promise<number> {
+  for (let i = 0; i < files.length; i += 1) {
+    const r = await rawCall(host.creds, 'POST', '/t/api/rfq/upload', undefined, uploadForm(files[i], target));
     if (r.status === 404) {
       // the uniform 404: the link is gone. The caller's reload that follows must not load the forgotten request again
       // (2.7.0 gate: it put the page back on screen) - it now repeats "unavailable" instead. Kept tiny: the public budget.
       host.reload = host.dead;
       host.dead();
-      return false;
+      return -1;
     }
     if (r.status !== 200) {
       problem = refusalKey(String((r.body as { code?: unknown }).code ?? ''));
-      return false;
+      refused = files[i].name;
+      return i;
     }
   }
-  return true;
+  return files.length;
+}
+
+/** FIX-TK5-2573 (TK5-07): what stays to try again after `stored` of `files` went through - the stored ones never again; the refused one
+ * too unless the refusal was "busy" (the same file may pass in a moment); the files after it stay. */
+export function leftAfter(files: File[], stored: number, busyRefusal: boolean): File[] {
+  if (stored < 0 || stored >= files.length) return stored < 0 ? files : [];
+  return files.slice(busyRefusal ? stored : stored + 1);
 }
 
 /** The card (positional arguments: the RFQ page's budget is tight, every byte of its lazy hook counts). */
@@ -141,12 +158,16 @@ export function uploadCard(uploads: RfqUploads, creds: Credentials, lang: Lang, 
     if (busy) return false;
     busy = true;
     problem = null;
+    refused = '';
     rerender();
     return true;
   };
   const toQuote = async (files: File[]): Promise<void> => {
     if (!files.length || !u.quote_id || !begin()) return;
-    await send(host, fits(u, files).slice(0, room), { quote_id: u.quote_id });
+    const ok = fits(u, files);
+    const cut = ok.length > room; // FIX-TK5-2573 (TK5-07): files beyond the room left are not sent - and he is told so
+    const done = await send(host, ok.slice(0, room), { quote_id: u.quote_id });
+    if (cut && done >= 0 && !problem) problem = 'full';
     busy = false;
     host.reload();
   };
@@ -158,14 +179,32 @@ export function uploadCard(uploads: RfqUploads, creds: Credentials, lang: Lang, 
       return;
     }
     if (!begin()) return;
-    const r = await rawCall(host.creds, 'POST', '/t/api/rfq/message', { text, client_request_id: newRequestId() });
-    if (r.status === 404) return host.dead();
-    const mid = (r.body as { message?: { id?: unknown } }).message?.id;
-    if (r.status !== 200 || typeof mid !== 'string') problem = refusalKey(String((r.body as { code?: unknown }).code ?? ''));
-    else if (await send(host, qFiles.slice(0, room), { message_id: mid })) {
+    if (qMid && text !== qSent) { qMid = null; qRid = null; } // another text: another question
+    if (!qMid) {
+      qRid = qRid ?? newRequestId(); // a repeated press of the same text is the same question (the server's idempotency)
+      const r = await rawCall(host.creds, 'POST', '/t/api/rfq/message', { text, client_request_id: qRid });
+      if (r.status === 404) return host.dead();
+      const mid = (r.body as { message?: { id?: unknown } }).message?.id;
+      if (r.status !== 200 || typeof mid !== 'string') {
+        problem = refusalKey(String((r.body as { code?: unknown }).code ?? ''));
+        busy = false;
+        host.reload();
+        return;
+      }
+      qMid = mid;
+      qSent = text;
+    }
+    const files = qFiles.slice(0, room);
+    const stored = await send(host, files, { message_id: qMid });
+    // FIX-TK5-2573 (deep review TK5-07): the text stays while files remain; only the files that did not go through stay to try again,
+    // and they go to the SAME question (no second question, no file uploaded twice)
+    qFiles = leftAfter(files, stored, problem === 'busy');
+    if (!qFiles.length) { // nothing left to send (all stored, or the refused one was the last): the next text is a new question
       qText = '';
-      qFiles = [];
-    } else qText = ''; // the question itself is stored: only the files that failed are kept to try again
+      qMid = null;
+      qRid = null;
+      qSent = '';
+    }
     busy = false;
     host.reload();
   };
@@ -198,7 +237,12 @@ export function uploadCard(uploads: RfqUploads, creds: Credentials, lang: Lang, 
       'data-rfq-upload-question': true } });
     box.value = qText;
     box.addEventListener('input', () => { qText = box.value; });
-    const pick = (files: File[]) => { qFiles = [...qFiles, ...fits(u, files)].slice(0, room); rerender(); };
+    const pick = (files: File[]) => {
+      const all = [...qFiles, ...fits(u, files)];
+      if (all.length > room) problem = 'full'; // FIX-TK5-2573 (TK5-07): the picker's cut is said, never silent
+      qFiles = all.slice(0, room);
+      rerender();
+    };
     return h('div', { class: 'swc-card rfq-upload-q', attrs: { 'data-rfq-upload-q': qFiles.length } },
       h('h3', { class: 'swc-sub' }, w.qTitle), box,
       qFiles.length ? h('ul', { class: 'swc-rev-lines' }, ...qFiles.map((f) => h('li', { class: 'swc-rev-line' }, h('span', { class: 'swc-rev-what', attrs: { dir: 'auto' } }, f.name),
@@ -210,7 +254,7 @@ export function uploadCard(uploads: RfqUploads, creds: Credentials, lang: Lang, 
     h('header', { class: 'swc-head' }, h('h2', { class: 'swc-title' }, w.title)),
     u.can.upload ? h('p', { class: 'swc-note' }, w.note) : null,
     list.length ? h('ul', { class: 'swc-rev-lines' }, ...list) : h('p', { class: 'swc-muted' }, w.none),
-    problem ? h('div', { class: 'banner bad', attrs: { role: 'alert', 'data-rfq-upload-error': problem } }, w[problem]) : null,
+    problem ? h('div', { class: 'banner bad', attrs: { role: 'alert', 'data-rfq-upload-error': problem } }, refused ? `${w[problem]} (${refused})` : w[problem]) : null,
     busy ? h('p', { class: 'swc-muted', attrs: { role: 'status' } }, w.sending) : null,
     u.can.upload ? h('div', { class: 'swc-row swc-actions' }, input(false, (f) => void toQuote(f), 'quote'), input(true, (f) => void toQuote(f), 'quote')) : null,
     question,

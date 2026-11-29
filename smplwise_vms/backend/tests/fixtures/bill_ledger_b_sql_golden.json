@@ -1454,6 +1454,7 @@
    "-- result []"
   ],
   "end_caps_not_correction": [
+   "SELECT snapshot_json FROM energy_bills WHERE account_id = 'acc-1' AND period_start = '2026-10-01' AND state IN ('issued','sent','paid') ORDER BY revision DESC, issued_at DESC LIMIT 1",
    "-- result []"
   ],
   "end_caps_with_successor": [
@@ -1555,6 +1556,7 @@
    "-- result []"
   ],
   "end_caps_not_correction": [
+   "SELECT snapshot_json FROM water_bills WHERE account_id = 'acc-1' AND period_start = '2026-10-01' AND state IN ('issued','sent','paid') ORDER BY revision DESC, issued_at DESC LIMIT 1",
    "-- result []"
   ],
   "end_caps_with_successor": [

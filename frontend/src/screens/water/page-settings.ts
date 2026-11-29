@@ -13,7 +13,7 @@ import { ApiError, describeError } from '../../api/client';
 import { DEFAULT_RULES, DEFAULT_SNOOZE, readableAlerts, water, type AlertsConfig, type LeakRules } from '../../api/water';
 import { waterBilling, type PriceMode, type SharedSettings, type SnoozeSettings, type Tariff, type TariffVersion } from '../../api/water-billing';
 import { navigate } from '../../router';
-import { onWaterAccess, waterAccess, type WaterAccess } from '../../water/access';
+import { onWaterAccess, waterAccess, waterToday, type WaterAccess } from '../../water/access';
 import { waterCss } from '../../water/styles';
 import { fmtIls, priceIncVat, snoozeLabel, snoozeProblem, toMinutes } from '../../water/billing-format';
 import { durationWords } from '../../water/ui';
@@ -120,7 +120,7 @@ export class WaterSettingsPage extends LitElement {
   private openVersion(t: Tariff | null) {
     const cur = t?.current;
     this.vErr = '';
-    this.vf = { tariffId: t?.id ?? null, name: '', from: new Date().toISOString().slice(0, 10), water: cur?.water_price ?? '', sewage: cur?.sewage_price ?? '0', mode: cur?.price_mode ?? this.shared?.default_price_mode ?? 'ex_vat' };
+    this.vf = { tariffId: t?.id ?? null, name: '', from: waterToday(), /* FIX-FE3-2571 (FE3-12) */ water: cur?.water_price ?? '', sewage: cur?.sewage_price ?? '0', mode: cur?.price_mode ?? this.shared?.default_price_mode ?? 'ex_vat' };
   }
 
   private async saveVersion() {
@@ -262,6 +262,7 @@ export class WaterSettingsPage extends LitElement {
   }
 
   private async saveSnooze() {
+    if (!this.cfg) return; // FIX-FE3-2571 (FE3-04): nothing read, nothing to save over
     const p = snoozeProblem(this.snooze);
     if (p) return void (this.snoozeErr = p);
     if (this.busy) return;
@@ -282,6 +283,11 @@ export class WaterSettingsPage extends LitElement {
 
   private renderAlerts() {
     if (!this.cfgLoaded) return skeletonCard();
+    // FIX-FE3-2571 (FE3-04): the stored settings could not be read (the read needs water.manage, the write system.configure): never
+    // show the built-in defaults as if they were stored, and never offer to save them over the real ones
+    if (!this.cfg) {
+      return html`<div class="card" data-card="snooze" data-sn-unreadable><div class="hd"><b>${wt('snoozeCard')}</b></div><div class="mut">${wt('alertsUnreadable')}</div></div>`;
+    }
     const edit = this.access.configure && (this.cfg?.can_edit ?? true);
     const s = this.snooze;
     const r: LeakRules = this.cfg?.rules ?? DEFAULT_RULES;

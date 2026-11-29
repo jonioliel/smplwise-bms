@@ -250,6 +250,7 @@ export const MAX_MAIL_RECIPIENTS = 10;
 export const MAIL_TEST_DETAIL: Record<string, string> = {
   dns: tr('שם השרת לא נמצא'), connect: tr('החיבור לשרת נדחה'), tls: tr('כשל בהצפנה'), auth: tr('שם משתמש או סיסמה שגויים'), refused: tr('השרת דחה את ההודעה'), timeout: tr('השרת לא ענה בזמן'),
   invalid: tr('כתובת לא תקינה'), too_large: tr('ההודעה גדולה מדי'), unavailable: tr('הדוא"ל לא זמין כרגע'),
+  host_refused: tr('כתובת השרת מצביעה על המערכת עצמה או על כתובת מקומית, ולכן נחסמה'), // RELEASE-2570-TRAIN (FIX-CORE3-2571 CD3-14): its own failure class
 };
 /** "נשלח מייל בדיקה" / "נשלח ל־2 מתוך 3 נמענים" / "החיבור לשרת נדחה (connect)". */
 export function mailResultText(r: MailTestResult): string {

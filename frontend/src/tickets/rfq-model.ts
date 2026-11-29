@@ -122,6 +122,41 @@ export function isoToLocal(iso: string | null | undefined): { date: string; time
   return { date: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, time: `${pad(d.getHours())}:${pad(d.getMinutes())}` };
 }
 
+/** FIX-TK5-2573 (deep review TK5-05): whether the edit dialog has anything the server lets change in this state - the dates while the
+ * request is a draft or open (the draft also its text fields); after the award only the internal owner, which the dialog does not
+ * have, so "Edit" is not offered (the server's `can.edit` also gates the link / code actions and stays as it is). */
+export function editOffered(state: RfqState): boolean {
+  return state === 'draft' || state === 'sent' || state === 'collecting' || state === 'due_passed';
+}
+
+/** FIX-TK5-2573 (TK5-05): only the dates the manager CHANGED in the edit dialog (compared with the request through the same local
+ * round trip the dialog opened with) - an untouched date is never sent again, so an open request whose work window already began can
+ * still get a later deadline, and nothing locked is ever asked for. An emptied date sends nothing (as before). */
+export function changedDates(d: { due_at: string | null; work_from: string | null; work_to: string | null },
+  e: { dueDate: string; dueTime: string; from: string; to: string }): { due_at?: string; work_from?: string; work_to?: string } {
+  const out: { due_at?: string; work_from?: string; work_to?: string } = {};
+  const due = isoToLocal(d.due_at);
+  if (e.dueDate && (e.dueDate !== due.date || e.dueTime !== due.time)) {
+    const v = localToIso(e.dueDate, e.dueTime || '12:00');
+    if (v) out.due_at = v;
+  }
+  if (e.from && e.from !== isoToLocal(d.work_from).date) out.work_from = dayToIso(e.from);
+  if (e.to && e.to !== isoToLocal(d.work_to).date) out.work_to = dayToIso(e.to);
+  return out;
+}
+
+/** FIX-TK5-2573 (TK5-03): the board's link note of an invited vendor - `revoked` (with why: the directory corrected his phone / e-mail,
+ * by hand, a key rotation) or `expired`; null while the link is live / in its grace or the vendor has none (reached by hand). */
+export function linkNote(v: Pick<RfqVendor, 'state' | 'link'>): { kind: 'revoked' | 'expired'; why: string | null } | null {
+  const l = v.link;
+  if (!l || v.state === 'draft' || v.state === 'removed') return null;
+  if (l.state === 'revoked') {
+    const why = l.revoked_reason ?? null;
+    return { kind: 'revoked', why: why === 'contact_changed' || why === 'manual' || why === 'module_key' ? why : null };
+  }
+  return l.state === 'expired' ? { kind: 'expired', why: null } : null;
+}
+
 /** The default deadline of a new request: `days` from today at 12:00 local (the installation's default_due_days, 1-60). */
 export function defaultDue(now: Date, days: number): { date: string; time: string } {
   const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + Math.min(60, Math.max(1, Math.round(days) || 3)), 12, 0);
@@ -289,7 +324,9 @@ export function eventLine(e: RfqEvent, vendorName: (id: string | null) => string
     // RFQQUESTIONS
     'vendor_message', 'question_answered', 'question_resolved', 'question_reminder',
     // CR-AWARD-NOTICE (contract 20.16 / 20.17)
-    'award_notice', 'vendor_postponement', 'postponement_acknowledged'];
+    'award_notice', 'vendor_postponement', 'postponement_acknowledged',
+    // FIX-TK5-2573 (TK5-03, R6MT-01)
+    'link_new', 'award_released'];
   return { key: known.includes(e.kind) ? `ev_${e.kind}` : 'ev_other', vars };
 }
 
@@ -428,7 +465,9 @@ export function refusalKey(code: string | undefined): string | null {
     // RFQQUESTIONS
     'question_answered', 'message_not_found',
     // CR-AWARD-NOTICE
-    'award_notice_unavailable', 'award_notice_off', 'postponement_not_found'];
+    'award_notice_unavailable', 'award_notice_off', 'postponement_not_found',
+    // FIX-TK5-2573 (TK5-03): the new link
+    'link_live', 'vendor_manual', 'link_no_channel', 'vendor_state', 'code_channel_unavailable'];
   return code && known.includes(code) ? `err_${code}` : null;
 }
 

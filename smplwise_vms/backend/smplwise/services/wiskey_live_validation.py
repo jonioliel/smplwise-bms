@@ -963,6 +963,11 @@ def run_pulse(db: Any, principal: Principal, *, station: Mapping[str, Any], door
     with _LOCK:
         if any(t is None or t.is_alive() for t in _ACTIVE.values()):
             raise ValidationError("run_in_progress", 409)
+        if parent_run_id is None:
+            # FIX-SA4-2572 (SA3-06): the router checked already; asked again under the lock, so two requests cannot both pass
+            with db.connection(mode="read", label="wiskey validation pulse window") as conn:
+                if standalone_pulse_recent(conn, sid):
+                    raise ValidationError("pulse_recent", 409)
         _ACTIVE[key] = None
     try:
         try:
@@ -1031,6 +1036,18 @@ def pulse_done_for(conn: sqlite3.Connection, parent_run_id: str, station_id: str
     """Whether this station already had its ONE pulse attempt in this check run (any outcome: nothing is retried)."""
     return conn.execute("SELECT 1 FROM wiskey_validation_runs u JOIN wiskey_validation_results r ON r.run_id=u.id "
                         "WHERE u.parent_run_id=? AND u.kind='pulse' AND r.station_id=? LIMIT 1", (parent_run_id, station_id)).fetchone() is not None
+
+
+STANDALONE_PULSE_WINDOW_S = 600  # FIX-SA4-2572 (SA3-06 server part): one door pulse per station per 10 minutes outside a check run
+
+
+def standalone_pulse_recent(conn: sqlite3.Connection, station_id: str, window_s: int = STANDALONE_PULSE_WINDOW_S) -> bool:
+    """Whether this station had a door pulse WITHOUT a check run (any outcome: nothing is retried) within the last `window_s` -
+    the one-attempt rule of a check run (`pulse_done_for`) for pulses that have no run to count in."""
+    since = _iso(_now() - timedelta(seconds=window_s))
+    return conn.execute("SELECT 1 FROM wiskey_validation_runs u JOIN wiskey_validation_results r ON r.run_id=u.id "
+                        "WHERE u.parent_run_id IS NULL AND u.kind='pulse' AND r.station_id=? AND u.created_at >= ? LIMIT 1",
+                        (station_id, since)).fetchone() is not None
 
 
 def _reset_for_tests() -> None:

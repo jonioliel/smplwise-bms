@@ -2,6 +2,7 @@
 // them, kept apart from the screens so the unit spec can check them without a browser page.
 import { uiLocale } from '../i18n/locale';
 import { tr } from '../i18n/msg/home';
+import { homeZone, wallInstant } from './home-zone';
 
 /** An event of the home diary in simple words, or null when it is technical (system, storage, coverage) and stays in the full interface. */
 export function diaryWord(type: string, camera: string | null): { text: string; icon: string; kind: 'cam' | 'door' } | null {
@@ -108,12 +109,13 @@ export function securityChip(panels: readonly { state: string | null; available:
 export const ARM_WORD: Record<string, string> = { arm_away: tr('דריכה מלאה'), arm_home: tr('דריכה: בבית'), arm_night: tr('דריכת לילה') };
 
 /** "היום" / "אתמול" / "שלשום" / a short date, for a day `back` days before today. */
-export function dayWord(back: number, now = new Date()): string {
+export function dayWord(back: number, now = new Date(), date?: string, tz: string = homeZone()): string {
   if (back === 0) return tr('היום');
   if (back === 1) return tr('אתמול');
   if (back === 2) return tr('שלשום');
-  const d = new Date(now.getTime() - back * 86_400_000);
-  return d.toLocaleDateString(uiLocale(), { weekday: 'short', day: 'numeric', month: 'numeric', timeZone: 'Asia/Jerusalem' });
+  // FIX-MH4-2572 (MH4-06): the shown date itself (noon of it in the zone) when known, not "now minus N x 24 h"
+  const d = date ? new Date(wallInstant(date, 12, 0, tz)) : new Date(now.getTime() - back * 86_400_000);
+  return d.toLocaleDateString(uiLocale(), { weekday: 'short', day: 'numeric', month: 'numeric', timeZone: tz });
 }
 
 /** hh:mm:ss of a minute of the day (fractional). */

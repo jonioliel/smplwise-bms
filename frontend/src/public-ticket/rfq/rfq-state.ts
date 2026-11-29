@@ -163,27 +163,48 @@ export function rfqKinds(v: Pick<RfqView, 'form' | 'rfq'>): LineKind[] {
   return kinds.length ? kinds : ['labor'];
 }
 
-/** The claim form's settings from the RFQ form block (the shared editor and its checks read these). */
-export function rfqSettings(v: Pick<RfqView, 'form'>): ClaimFormSettings | null {
+/** The claim form's settings from the RFQ form block (the shared editor and its checks read these). With `currency` (the draft's),
+ * FIX-TK4-2572 (TK4-03): the vendor's hourly rate is offered only in the currency the server prepared it in (`form.currency`) - a rate
+ * of 50.00 USD is never pre-filled into an ILS line. */
+export function rfqSettings(v: Pick<RfqView, 'form'>, currency?: string): ClaimFormSettings | null {
   const f = v.form;
   if (!f) return null;
+  const rateHere = currency === undefined || !f.currency || f.currency === currency;
   return {
     currencies: f.currencies.length ? f.currencies : ['ILS'],
     vat: f.vat,
-    labor_rate_minor: f.labor_rate_minor,
+    labor_rate_minor: rateHere ? f.labor_rate_minor : null,
     require_invoice: false,
     limits: { ...DEFAULT_LIMITS, lines: f.limits.lines, description: f.limits.description, notes: f.limits.note, vendor_ref: f.limits.vendor_ref,
       max_total_minor: f.limits.max_total_minor > 0 ? f.limits.max_total_minor : DEFAULT_LIMITS.max_total_minor },
   };
 }
 
-/** A fresh form: the first currency, the vendor's VAT default, one line of the first allowed kind (his hourly rate prefilled). */
+/** A fresh form: the currency the server prepared (FIX-TK4-2572, TK4-03: the vendor's rate currency when offered; else the first), the
+ * vendor's VAT default, one line of the first allowed kind (his hourly rate prefilled - in that currency only). */
 export function freshDraft(v: Pick<RfqView, 'form' | 'rfq'>): RfqDraft {
-  const s = rfqSettings(v);
-  const form = newForm(s, s?.currencies[0]);
+  const base = rfqSettings(v);
+  const form = newForm(base, v.form?.currency ?? base?.currencies[0]);
+  const s = rfqSettings(v, form.currency);
   const kinds = rfqKinds(v);
   form.lines = [newLine(kinds[0], s)];
   return { form, workFrom: '', workTo: '', validUntil: '', pay: null };
+}
+
+/** FIX-TK4-2572 (TK4-03): the vendor picked another currency - a labour rate that was pre-filled from his directory row (still the
+ * untouched value) is cleared when the rate is not in the new currency, and offered again when he comes back to it. A rate he typed
+ * himself is never touched. */
+export function switchCurrency(d: RfqDraft, v: Pick<RfqView, 'form'>, currency: string): void {
+  const rate = v.form?.labor_rate_minor ?? null;
+  d.form.currency = currency;
+  if (rate === null || !v.form?.currency) return;
+  const pre = minorToInput(rate);
+  const here = v.form.currency === currency;
+  for (const ln of d.form.lines) {
+    if (ln.kind !== 'labor') continue;
+    if (!here && ln.rate === pre) ln.rate = '';
+    else if (here && ln.rate === '') ln.rate = pre;
+  }
 }
 
 /** "Edit": the form starts from the quote he sent (his inputs, not the server's figures). */

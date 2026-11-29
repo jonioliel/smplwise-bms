@@ -104,4 +104,10 @@ export const en = {
   'המונה השתנה בינתיים. רעננו ונסו שוב.': 'The meter changed in the meantime. Refresh and try again.',
   'המונה משמש בחשבון ולכן אי אפשר להסיר אותו': 'The meter is used in an account, so it cannot be removed',
   'הערך חייב להיות בין {min} ל-{max}': 'The value must be between {min} and {max}',
+  // FIX-UTIL3-2571 (CU3-03): the replaced meter's final reading in the readings log
+  'הקריאה הסופית של המונה שהוחלף. הצריכה מהדיווח האחרון עד ההחלפה נוספה לפי זמן.': 'The final reading of the replaced meter. The consumption from its last report to the replacement was added by time.',
+  'הקריאה הסופית של המונה שהוחלף נשמרה להשוואה בלבד. לא נוספה צריכה.': 'The final reading of the replaced meter was kept for comparison only. No consumption was added.',
+  'קריאה סופית': 'Final reading',
+  // FIX-CU5-2573 (CU5-01): a reading older than the raw readings still kept - the measured consumption of that time stands
+  'הצריכה של הזמן הזה כבר נמדדה ונשמרה במערכת (הקריאות הגולמיות שלו כבר לא נשמרות). הקריאה נשמרת להשוואה בלבד ולא מוסיפה צריכה.': 'The consumption of that time is already measured and stored (its raw readings are no longer kept). The reading is kept for comparison only and adds no consumption.',
 };

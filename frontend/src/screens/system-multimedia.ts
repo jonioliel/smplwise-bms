@@ -34,8 +34,11 @@ import { bubbleChrome } from '../styles/bubble-chrome';
 import { settingsStyles } from '../styles/settings';
 import { tr } from '../i18n/msg/system-b';
 import '../components/sw-field';
+import { confirmDialog } from '../components/confirm-dialog';
 
 const PROFILES = Object.keys(PROFILE_LABEL) as ProfileId[];
+/** FIX-SA5-2573 / SA5-07: the approve-all confirmation names at most this many screens, then "and N more". */
+const APPROVE_LIST_MAX = 12;
 const flash = (ms = 3000) => new Promise((r) => setTimeout(r, ms));
 
 /** The keys a model may add on top of its profile (CR-015 section 4: "model-specific extras are enabled per screen in settings, never
@@ -242,8 +245,20 @@ export class SystemMultimedia extends LitElement {
   }
 
   private async approveAll() {
-    const keys = this.list.devices.filter((d) => d.kind === 'screen' && !d.approved).map((d) => d.key);
+    this.error = '';
+    const waiting = this.list.devices.filter((d) => d.kind === 'screen' && !d.approved);
+    const keys = waiting.map((d) => d.key);
     if (!keys.length) return;
+    // FIX-SA5-2573 / SA5-07: an approved screen may be controlled and cast to - the person sees WHICH screens before approving them all
+    // (a device discovered a minute ago is in the list too)
+    const shown = waiting.slice(0, APPROVE_LIST_MAX).map((d) => `• ${d.name || d.key}`);
+    if (waiting.length > APPROVE_LIST_MAX) shown.push(tr('ועוד {n}', { n: waiting.length - APPROVE_LIST_MAX }));
+    const ok = await confirmDialog({
+      heading: tr('לאשר {n} מסכים?', { n: keys.length }),
+      body: [tr('מסך מאושר אפשר לשלוט בו ולשדר אליו. יאושרו:'), ...shown].join('\n'),
+      confirmLabel: tr('אשר את כולם'),
+    });
+    if (!ok) return;
     try {
       await mediaAdmin().approve(keys, true);
       this.list = { ...this.list, devices: this.list.devices.map((d) => (keys.includes(d.key) ? { ...d, approved: true } : d)) };
@@ -254,6 +269,7 @@ export class SystemMultimedia extends LitElement {
   }
 
   private async link(op: Parameters<ReturnType<typeof mediaAdmin>['link']>[0]) {
+    this.error = ''; // FIX-SA5-2573 / SA5-07: an old error never stays next to a later "saved"
     try {
       this.list = await mediaAdmin().link(op);
       this.say(tr('נשמר'));
@@ -285,6 +301,7 @@ export class SystemMultimedia extends LitElement {
 
   private async saveRemote() {
     if (!this.remote) return;
+    this.error = ''; // FIX-SA5-2573 / SA5-07
     try {
       this.remote = await media().saveRemoteDefault(this.remote);
       this.remoteDirty = false;

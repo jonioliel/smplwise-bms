@@ -51,7 +51,8 @@ test('readPages: a stale read returns nothing', async () => {
 
 test('the screens use the guards (the wiring of TK2-02 / 03 / 04)', () => {
   const rfqs = read('screens/tickets-rfqs.ts');
-  expect(rfqs).toContain('readPages(fetchPage, quiet ? this.pagesLoaded : 1');
+  expect(rfqs).toContain('readPages(fetchPage, quiet ? this.pages.refreshPages() : 1'); // FIX-TK3-2571: the wanted pages too
+  expect(rfqs).not.toContain('pagesLoaded'); // RFQ-FIX6-2580 (R6RA-04): the merge ported RFQ-SERVER-LIST-2580 onto PageCount
   expect(rfqs).not.toContain('data-rfq-loaded-only'); // RFQ-SERVER-LIST-2580: the server counts, filters and searches
   const det = read('tickets/ticket-detail.ts');
   expect(det).toContain('stillOn(asked, this.ticketId)');

@@ -1017,9 +1017,11 @@ def test_the_rate_limit_counts_mails_not_notifications(world, smtp, monkeypatch)
     world.emit(key="r1")
     world.emit(key="r2")
     world.outbox()
-    assert len(smtp.messages) == 2, "two mails (one notification to two addresses) fit; the next two would make four"
+    # FIX-CORE3-2571 (CD3-16): the held notification's digest takes its slots address by address - the one free slot of the three goes out
+    # at once (a digest for one address), the other address waits: never more than three mails in the window
+    assert len(smtp.messages) == 3, "two mails (one notification to two addresses) + one digest address fit; a fourth would exceed three"
     rows = world.rows()
-    assert [r["status"] for r in rows[:2]] == ["sent", "sent"] and {(r["status"], r["reason"]) for r in rows[2:]} == {("retry", "rate_limited")}
+    assert [r["status"] for r in rows[:2]] == ["sent", "sent"] and sorted((r["status"], r["reason"]) for r in rows[2:]) == [("retry", "rate_limited"), ("sent", "folded")]
 
 
 def test_a_notification_to_more_addresses_than_the_window_passes_on_an_empty_window(world, smtp, monkeypatch):
@@ -1040,7 +1042,7 @@ def test_a_name_that_resolves_to_this_machine_is_refused_at_send_time(world, smt
     cfg = notify_email.MailConfig("mail.lan", smtp.port, "none", "", SENDER, (OWNER,))
     with pytest.raises(notify_email.MailError) as e:
         notify_email.smtp_send(cfg, OWNER, notify_email.compose_test("Asia/Jerusalem"))
-    assert e.value.kind == "invalid" and seen == ["mail.lan"] and smtp.connections == 0
+    assert e.value.kind == "host_refused" and seen == ["mail.lan"] and smtp.connections == 0  # FIX-CORE3-2571: its own code
     for bad in (["::1"], ["169.254.169.254"], ["10.0.0.5", "127.0.0.2"], ["fe80::1%eth0"]):
         monkeypatch.setattr(notify_email, "_resolve", lambda host, port, bad=bad: bad)
         assert notify_email.refused_target("mail.lan", 25), bad

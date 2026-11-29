@@ -9,7 +9,7 @@ import { getAction } from '../api/ha';
 import { isApi } from '../api/session';
 import { CONFIRM_TIMEOUT_MS } from '../api/media-screens';
 import { PLAYER_ERROR_LABEL, confirmPreview, playerErrorText, sendPlayerCommand, type GroupPreview, type PlayerCommand } from '../api/media-players';
-import type { CommandOutcome } from './media-command';
+import { failureOutcome, type CommandOutcome } from './media-command';
 import { tr } from '../i18n/msg/components';
 
 const POLL_MS = 600;
@@ -36,7 +36,7 @@ export async function runPlayerCommand(key: string, cmd: PlayerCommand, onSent?:
       return runPlayerCommand(key, { ...cmd, confirmed: true }, onSent);
     }
     const { code, message } = playerErrorOutcome(err);
-    return { outcome: code === 'rate_limited' ? 'rate_limited' : 'refused', message, code };
+    return { outcome: failureOutcome(code), message, code };
   }
   onSent?.();
   if (result.status === 'refused') return { outcome: 'refused', message: (result.error && PLAYER_ERROR_LABEL[result.error]) || tr('הנגן דחה את הפקודה'), code: result.error };

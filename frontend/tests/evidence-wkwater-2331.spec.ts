@@ -105,7 +105,7 @@ test.describe('WKWATER-POLISH-2331: water pages', () => {
     await expect(page.locator('[data-acc-history]')).toBeVisible({ timeout: 30_000 });
     await shot(page, info, 'water-account-history');
     await page.goto(waterUrl('/infra/water/accounts/ac4/edit'));
-    await expect(page.locator('sw-sheet[data-account-form]')).toHaveCount(1, { timeout: 30_000 });
+    await expect(page.locator('sw-sheet[data-account-form]:not([data-form-loading])')).toHaveCount(1, { timeout: 30_000 }); // FIX-FE3-2571 (FE3-05): the loading card first
     await shot(page, info, 'water-account-form');
   });
 

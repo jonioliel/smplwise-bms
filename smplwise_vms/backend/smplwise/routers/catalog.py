@@ -579,6 +579,9 @@ class HomeLinkIn(BaseModel):
     ha_floor_ids: list[str] | None = Field(default=None, max_length=50)
     # per area: include = belongs to this floor; exclude = taken off every floor ("לא משויך"); auto = back to the automatic rule
     areas: dict[str, Literal["include", "exclude", "auto"]] | None = Field(default=None, max_length=500)
+    # FIX-MH5-2573 (MH5-02): an empty `ha_floor_ids` deletes every hand-made platform-floor link of the floor only with this said out
+    # loud (the person removed them, or chose "back to automatic") - a client that never read the rows cannot wipe them by sending []
+    clear_ha_floors: bool = False
 
 
 @router.put("/floors/{floor_id}/home-link", **wire(W.CatalogHomeLinks))
@@ -600,6 +603,8 @@ def put_home_link(floor_id: str, body: HomeLinkIn, request: Request, principal: 
             if hid and len(hid) <= 120 and hid not in want:
                 want.append(hid)
         current = store.floor_links(conn)
+        if not want and not body.clear_ha_floors and any(fid == floor_id for fid in current.values()):
+            raise conflict("home_link_clear_unconfirmed", "הקישורים הידניים של הקומה לא נמחקו: הבקשה לא אמרה במפורש למחוק את כולם. טען את החלון מחדש ונסה שוב.")
         taken: set[str] = set()
         for hid in want:
             if hid not in current and not store.platform_floor_known(conn, hid):

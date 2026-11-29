@@ -32,7 +32,7 @@ import {
   type Clock, type Display, type Feed, type FeedNotice, type FeedSlide, type HeaderLayout, type Item, type LogoLayout, type NetState, type Saver, type UpdatedLine,
   BOARD_LAYOUTS, CO_SIZE_PX, tv2Of, type BoardLayout, type Design,
 } from './tv-logic';
-import { effective, hasPanel, refreshMs, slideWanted, transitOf, transitTick, ts, type TransitDigest } from './transit-logic';
+import { effective, hasPanel, slideWanted, transitOf, transitRetryMs, transitTick, ts, type TransitDigest } from './transit-logic';
 import { sidePanel, slidePanel, stripPanel, type TransitCtx } from './transit-view';
 import { v2Panel, v2Slide, v2Strip, type V2TransitCtx } from './v2-transit';
 import { createSkinBoard, type SkinBoard, type SkinInput } from './skin-board';
@@ -1383,6 +1383,8 @@ async function loadMedia(doc: Feed): Promise<void> {
 
 /** BUSTIMES-295: the bus-times digest of this board (the server's cache, never the third party). A failed read keeps the last digest: it ages on the stopwatch. */
 let transitTimer = 0;
+/** FIX-UTIL3-2571 (review CU3-07): failed digest reads in a row (non-200 or a network error); the next fetch backs off, never stops. */
+let transitFails = 0;
 
 /** The next fetch of the digest: every `refresh_s` seconds (the server's choice for this screen, 10-120). It reads our server's cache only. */
 function scheduleTransit(): void {
@@ -1392,7 +1394,7 @@ function scheduleTransit(): void {
   transitTimer = window.setTimeout(() => {
     transitTimer = 0;
     void pollTransit().then(() => refreshTransit());
-  }, refreshMs(transit));
+  }, transitRetryMs(transit, transitFails));
 }
 
 /** The feed poll asks for a digest only when its own timer is not running (the timer is the cadence, not the feed poll). */
@@ -1407,6 +1409,7 @@ async function pollTransit(): Promise<void> {
     transit = null;
     return;
   }
+  if (!PREVIEW && (!SLUG || !TOKEN)) return;
   try {
     let r: Response;
     if (PREVIEW) {
@@ -1415,19 +1418,23 @@ async function pollTransit(): Promise<void> {
         body: JSON.stringify({ display: draftDisplay ?? null }),
       });
     } else {
-      if (!SLUG || !TOKEN) return;
       r = await fetch(API + 'notices/display/' + encodeURIComponent(SLUG) + '/transit', { headers: { 'X-Board-Token': TOKEN }, credentials: 'omit', cache: 'no-store' });
     }
-    if (r.status !== 200) return;
+    if (r.status !== 200) {
+      transitFails += 1; // CU3-07: a 404 / 429 / 5xx keeps the chain alive (backed off); the last digest stays and ages
+      return;
+    }
     const doc = (await r.json()) as TransitDigest;
     transit = doc;
     transitRecv = Date.now();
+    transitFails = 0;
     const server = Date.parse(doc.now ?? '');
     transitOffset = Number.isFinite(server) ? server - Date.now() : 0;
   } catch {
-    /* the last digest stays and ages */
+    transitFails += 1; /* the last digest stays and ages */
+  } finally {
+    scheduleTransit(); // CU3-07: every outcome schedules the next read (before, an early return ended the chain)
   }
-  scheduleTransit();
 }
 
 let rotTimer = 0;

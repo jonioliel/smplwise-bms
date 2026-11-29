@@ -22,6 +22,15 @@ RECORDINGS: dict[str, tuple[str, str]] = {
                                "The requested time is in the hour repeated by the change to winter time. The recorder takes wall-clock time only, "
                                "so the other occurrence of this hour may be played."),
     "invalid_date": ("התאריך לא קיים בלוח השנה.", "The date does not exist in the calendar."),
+    # FIX-VIDEO3-2571 (VD3-05): the window itself starts or ends in the repeated hour - also when nothing came back
+    "repeated_window": ("טווח החיפוש מתחיל או מסתיים בשעה שחוזרת במעבר לשעון חורף. המקליט מחפש לפי שעון קיר בלבד ואינו מבחין בין שני "
+                        "המופעים של השעה הזו, ולכן אי אפשר לקבוע בוודאות אם יש בה הקלטה.",
+                        "The search range starts or ends in the hour repeated by the change to winter time. The recorder searches by "
+                        "wall-clock time only and cannot tell the two occurrences of that hour apart, so whether it holds a recording "
+                        "cannot be stated."),
+    # FIX-VD4-2572 (VD4-11): a Provision recorder sent a full page whose last recording cannot move the search on
+    "stuck_page": ("המקליט החזיר עמוד תוצאות מלא שאי אפשר להמשיך ממנו: ייתכן שחסרות הקלטות בהמשך הטווח.",
+                   "The recorder sent a full page of results the search cannot continue from: recordings later in the range may be missing."),
 }
 
 NVR_SMART: dict[str, tuple[str, str]] = {

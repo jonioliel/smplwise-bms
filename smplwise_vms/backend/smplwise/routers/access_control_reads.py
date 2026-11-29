@@ -17,6 +17,8 @@ command (`last_error` not_listed / api_incompatible / commands_unknown) and noth
 """
 from __future__ import annotations
 
+import json
+import re
 import sqlite3
 from datetime import datetime
 from typing import Any, Literal
@@ -24,7 +26,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, Path, Query, Request
 from fastapi.responses import Response
 
-from ..auth import current_principal_ro, get_read_conn, settings_of
+from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn, settings_of
 from ..errors import ApiError
 from ..rbac import Principal
 from ..services import intercom_adapter as adapter
@@ -428,3 +430,68 @@ def parity_report(
         audit(auth.conn, actor=auth.principal, action="intercom.parity.report", decision="allowed", resource_type="installation", resource_id="*",
               request_id=_rid(request), details={"subject": subject.user_id, "hours": hours, "outcomes": {r["screen"]: r["outcome"] for r in body["parity"]["screens"]}})
     return body
+
+
+# ---------------------------------------------------------------- the side-by-side checklist (FIX-SA5-2573 / SA5-07 item 4)
+
+PARITY_CHECKLIST_KEY = "access.parity.checklist"
+_CHECK_ID = re.compile(r"^[a-z][a-z0-9_.-]{0,47}$")
+
+
+def _checklist(conn: sqlite3.Connection) -> dict[str, dict[str, dict[str, Any]]]:
+    """The stored ticks, {screen: {item: {by_name, at}}}; an unreadable value reads as nothing ticked."""
+
+    from ..db import get_setting
+
+    try:
+        raw = json.loads(get_setting(conn, PARITY_CHECKLIST_KEY) or "{}")
+    except ValueError:
+        return {}
+    out: dict[str, dict[str, dict[str, Any]]] = {}
+    if isinstance(raw, dict):
+        for screen, items in raw.items():
+            if isinstance(screen, str) and _CHECK_ID.match(screen) and isinstance(items, dict):
+                kept = {i: {"by_name": str(v.get("by_name") or "")[:120], "at": str(v.get("at") or "")[:40]}
+                        for i, v in items.items() if isinstance(i, str) and _CHECK_ID.match(i) and isinstance(v, dict)}
+                if kept:
+                    out[screen] = kept
+    return out
+
+
+@router.get("/access-control/parity/checklist", **wire(W.AccessControlReadsParityChecklist))
+def parity_checklist(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    """FIX-SA5-2573 / SA5-07 item 4: the side-by-side verification checklist ("a screen moves to Arx after its check") is kept on the
+    server, shared by the administrators - who ticked what and when - instead of in one browser. `system.configure`."""
+    from .. import rbac
+
+    rbac.require(conn, principal, "system.configure", rbac.INSTALLATION)
+    return {"ticks": _checklist(conn)}
+
+
+@router.put("/access-control/parity/checklist", **wire(W.AccessControlReadsParityChecklist))
+def put_parity_checklist(body: dict[str, Any], request: Request, principal: Principal = Depends(current_principal),
+                         conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """The whole set of ticked items `{"ticks": {screen: [item, ...]}}`; an item ticked before keeps who ticked it and when. Audited
+    (`intercom.parity.checklist`: the items ticked and cleared by this change)."""
+
+    from .. import rbac
+    from ..audit import audit
+    from ..db import now_iso, set_setting
+
+    rbac.require(conn, principal, "system.configure", rbac.INSTALLATION)
+    ticks = body.get("ticks") if isinstance(body, dict) and set(body) == {"ticks"} else None
+    if not isinstance(ticks, dict) or len(ticks) > 32 or not all(
+            isinstance(s, str) and _CHECK_ID.match(s) and isinstance(v, list) and len(v) <= 32 and all(isinstance(i, str) and _CHECK_ID.match(i) for i in v)
+            for s, v in ticks.items()):
+        raise ApiError(422, "validation", "הבקשה אינה תקינה.", details={"fields": ["ticks"]})
+    old = _checklist(conn)
+    now = now_iso()
+    who = principal.display_name or principal.username or principal.user_id
+    new = {s: {i: old.get(s, {}).get(i) or {"by_name": who, "at": now} for i in sorted(set(items))} for s, items in ticks.items() if items}
+    was = {(s, i) for s, v in old.items() for i in v}
+    now_set = {(s, i) for s, v in new.items() for i in v}
+    if was != now_set:
+        set_setting(conn, PARITY_CHECKLIST_KEY, json.dumps(new, ensure_ascii=False, sort_keys=True, separators=(",", ":")))
+        audit(conn, actor=principal, action="intercom.parity.checklist", decision="allowed", resource_type="installation", resource_id="*", request_id=_rid(request),
+              details={"ticked": sorted(f"{s}:{i}" for s, i in now_set - was), "cleared": sorted(f"{s}:{i}" for s, i in was - now_set)})
+    return {"ticks": _checklist(conn)}

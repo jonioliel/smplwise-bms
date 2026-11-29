@@ -246,30 +246,79 @@ class MeterReplace(_Body):
     new_start_reading_kwh: float | None = Field(None, ge=0, le=1e9)
     new_source_ref: str | None = Field(None, min_length=3, max_length=255, pattern=r"^[a-z_][a-z0-9_]*\.[A-Za-z0-9_]+$")
     note: str | None = Field(None, max_length=500)
+    # FIX-UTIL3-2571 (review CU3-03): the replacement goes through although the preview warned (outlier / recent counter reset)
+    confirm: bool = False
 
 
-@router.post("/energy/meters/{meter_id}/replace", **wire(W.EnergyMeter))
-def replace_meter(meter_id: str, request: Request, principal: Principal = Depends(_manager), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
-    """Meter replacement or a new source sensor: closes the counter life and starts a new one (energy.manage)."""
-    body: MeterReplace = _parse(request, raw, MeterReplace)
-    require(conn, principal, MANAGE, INSTALLATION)
+def _replace_prepare(request: Request, conn: sqlite3.Connection, meter_id: str, body: MeterReplace) -> tuple[dt.datetime, int | None, int | None, dict[str, Any], EnergyProvider]:
     now = dt.datetime.now(UTC).replace(microsecond=0)
     at = _instant(body.at, "at", now)
     if at > now + dt.timedelta(minutes=5):
         raise ApiError(422, "validation", "מועד ההחלפה בעתיד.", details={"fields": ["at"]})
     final_wh = None if body.old_final_reading_kwh is None else int(round(body.old_final_reading_kwh * 1000))
     start_wh = None if body.new_start_reading_kwh is None else int(round(body.new_start_reading_kwh * 1000))
+    p = _provider(request, conn)
+    row = meters.require(conn, meter_id)
+    meters._check_revision(row, body.revision)  # a stale screen is told so first (the checks below read the current counter life)
+    # FIX-UTIL3-2571 (CU3-03 / CU3-16): billed span, explicit instant before the latest reading, power cap, monotonic, daily-use judgement
+    chk = ecal.replacement_checks(conn, p.store, p.tz, row, at=int(at.timestamp()), final_wh=final_wh, explicit_at=body.at is not None)
+    return at, final_wh, start_wh, chk, p
+
+
+@router.post("/energy/meters/{meter_id}/replace/preview", **wire(W.EnergyReplacePreview))
+def replace_preview(meter_id: str, request: Request, principal: Principal = Depends(_manager), raw: bytes = Depends(_raw_body),
+                    conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    """FIX-UTIL3-2571 (review CU3-03): what a replacement with this body would do - the consumption the typed final reading adds, the
+    recent daily use it is judged against and the warnings that need `confirm` - without saving anything (energy.manage). The same
+    refusals as the replacement itself (billed span, power cap, ...)."""
+    body: MeterReplace = _parse(request, raw, MeterReplace)
+    require(conn, principal, MANAGE, INSTALLATION)
+    at, _final, _start, chk, _p = _replace_prepare(request, conn, meter_id, body)
+    return ecal.replacement_preview(chk, at=int(at.timestamp()))
+
+
+@router.post("/energy/meters/{meter_id}/replace", **wire(W.EnergyMeter))
+def replace_meter(meter_id: str, request: Request, principal: Principal = Depends(_manager), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """Meter replacement or a new source sensor: closes the counter life and starts a new one (energy.manage). FIX-UTIL3-2571 (CU3-03):
+    a final reading far above the recent daily use, or typed after a recent counter reset, needs `confirm` (409 `replacement_needs_confirm`
+    with the preview); one above the power cap is refused (422 `implausible`); the final reading is kept in the meter's manual readings,
+    where it can be undone within 24 hours while nothing billed depends on it."""
+    body: MeterReplace = _parse(request, raw, MeterReplace)
+    require(conn, principal, MANAGE, INSTALLATION)
+    at, final_wh, start_wh, chk, p = _replace_prepare(request, conn, meter_id, body)
+    at_s = int(at.timestamp())
+    if chk["plan"] is not None and chk["plan"].warnings and not body.confirm:
+        raise ApiError(409, "replacement_needs_confirm", "הקריאה הסופית חריגה לעומת הצריכה בימים האחרונים. בדקו אותה ואשרו את ההחלפה במפורש.",
+                       details={"preview": ecal.replacement_preview(chk, at=at_s)})
     at_iso = _iso(at)
     # EL6: the old meter's final reading is typed from the physical meter (kept so on the epoch); the store gets it on the counter's
     # own scale through the calibration in force just before the replacement. The new counter life starts uncalibrated.
-    counter_final = None if final_wh is None else ecal.segment_at(ecal.segments(conn, meter_id), int(at.timestamp()) - 1).counter(final_wh)
+    counter_final = chk["counter_final"]
     epoch_id, reason = meters.replace(conn, meter_id, body.revision, at=at_iso, final_wh=final_wh, start_wh=start_wh, new_ref=body.new_source_ref,
                                       note=body.note, actor=principal.user_id)
-    p = _provider(request, conn)
-    res = p.store.start_epoch(meter_id, at=int(at.timestamp()), epoch_id=epoch_id, tz=p.tz, final_wh=counter_final, start_wh=start_wh)
+    meter = meters.require(conn, meter_id)
+    res = p.store.start_epoch(meter_id, at=at_s, epoch_id=epoch_id, tz=p.tz, final_wh=counter_final, start_wh=start_wh,
+                              max_kw=float(meter["max_kw"]), epoch_lo=chk["lo"])
+    plan = res["plan"]
+    reading_id = None
+    if final_wh is not None:
+        try:
+            reading_id = ecal.record_replacement_final(conn, meter, chk, plan, at=at_s, final_wh=final_wh, typed=_typed(body.old_final_reading_kwh),
+                                                       actor=principal.user_id, now=_now_s())
+        except sqlite3.Error:
+            if res["manual_wh"]:  # keep energy.db and the main database in step
+                p.store.undo_epoch_final(meter_id, ts=at_s - 1, raw_wh=int(counter_final or 0), epoch_lo=chk["lo"], tz=p.tz)
+            raise
     audit(conn, actor=principal, action="energy.meter.replace", decision="allowed", resource_type="energy_meter", resource_id=meter_id, request_id=_rid(request),
-          details={"reason": reason, "manual_wh": res["manual_wh"], "typed_final": final_wh is not None, "typed_start": start_wh is not None})
+          details={"reason": reason, "manual_wh": res["manual_wh"], "typed_final": final_wh is not None, "typed_start": start_wh is not None,
+                   "final_reading_id": reading_id, "final_effect": plan.reason if plan is not None else None,
+                   "confirmed": [c for c, _t in plan.warnings] if plan is not None and body.confirm else []})
     return _one(request, conn, meter_id, detail=True)
+
+
+def _typed(v: float | None) -> str:
+    """The typed kWh as decimal text (the manual-reading log keeps what was typed)."""
+    return "" if v is None else format(Decimal(repr(v)).normalize(), "f")
 
 
 # ---------------------------------------------------------------- EL6: manual readings and calibration

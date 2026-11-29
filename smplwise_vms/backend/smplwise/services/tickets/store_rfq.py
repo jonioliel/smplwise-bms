@@ -333,6 +333,17 @@ def update_link(conn: sqlite3.Connection, link_id: str, fields: Mapping[str, Any
     _update(conn, "ticket_rfq_links", LINK_COLUMNS, link_id, fields, bump=False)
 
 
+def event_of_award(conn: sqlite3.Connection, rfq_id: str, kind: str, award_id: str) -> bool:
+    """FIX-TK5-2573 (R6MT-01): whether the request's timeline already has a `kind` row about this award (the once-only memory)."""
+    return conn.execute("SELECT 1 FROM ticket_rfq_events WHERE rfq_id = ? AND kind = ? AND json_extract(data_json, '$.award_id') = ? LIMIT 1",
+                        (rfq_id, kind, award_id)).fetchone() is not None
+
+
+def drop_link_sessions(conn: sqlite3.Connection, link_id: str) -> None:
+    """FIX-TK5-2573 (TK5-03): a new generation ends every code session of the link (handler_links.new_generation's rule)."""
+    conn.execute("DELETE FROM ticket_rfq_link_sessions WHERE link_id = ?", (link_id,))
+
+
 def revoke_link(conn: sqlite3.Connection, link_id: str, reason: str, at: str) -> bool:
     return conn.execute("UPDATE ticket_rfq_links SET revoked_at = ?, revoked_reason = ? WHERE id = ? AND revoked_at IS NULL",
                         (at, reason, link_id)).rowcount == 1

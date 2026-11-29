@@ -195,8 +195,11 @@ def e02b(ctx: Ctx) -> dict[str, Any]:
     if carrying:
         return _row("amber", "הגנרטור נושא את העומס כרגע", [{"key": "generator_on_load", "value": len(carrying)}], href=HREF["generator"], code="on_load")
     if any(m is False for m in mains):
-        return _row("red", "אין חשמל מהרשת והגנרטור אינו נושא את העומס", [{"key": "mains_down", "value": sum(1 for m in mains if m is False)}],
-                    href=HREF["generator"], code="no_mains")
+        down = [{"key": "mains_down", "value": sum(1 for m in mains if m is False)}]
+        # FIX-UTIL3-2571 (review CU3-10): "not carrying" only when a fresh load value says so; with neither role read the load is unknown
+        if not any(_fresh_value(g, "on_load") is not None or _fresh_value(g, "ats_position") is not None for g in gens):
+            return _row("red", "אין חשמל מהרשת; לא נקרא אם הגנרטור נושא את העומס", down, href=HREF["generator"], code="no_mains_load_unknown")
+        return _row("red", "אין חשמל מהרשת והגנרטור אינו נושא את העומס", down, href=HREF["generator"], code="no_mains")
     if not any(m is True for m in mains):
         return _unknown("מצב אספקת החשמל מהרשת לא נקרא", HREF["generator"])
     return _row("green", "הבניין על הרשת", href=HREF["generator"], code="on_mains")
@@ -603,6 +606,8 @@ def banners(ctx: Ctx) -> list[dict[str, Any]]:
             out.append({"code": "on_load", "text": "הגנרטור נושא את העומס כרגע"})
         elif code == "no_mains":  # FIX-UTIL-A-2570 (CU2-05): the worst power case is a banner too
             out.append({"code": "no_mains", "text": "אין חשמל מהרשת והגנרטור אינו נושא את העומס"})
+        elif code == "no_mains_load_unknown":  # FIX-UTIL3-2571 (CU3-10)
+            out.append({"code": "no_mains_load_unknown", "text": "אין חשמל מהרשת; לא נקרא אם הגנרטור נושא את העומס"})
     except Exception:  # noqa: BLE001
         pass
     return out

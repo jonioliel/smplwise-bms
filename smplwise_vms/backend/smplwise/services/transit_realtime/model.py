@@ -78,6 +78,7 @@ class Config:
     backoff_max_s: int = 480            # failure back-off ceiling (60, 120, 240, 480)
     early_late_s: int = 60              # |delay| within this -> on_time
     horizon_s: int = 5400               # the observation fetch always covers now .. now + horizon (wider than any display window)
-    lookback_s: int = 900               # planned arrivals up to this long ago are still tracked (a bus that is late)
+    lookback_s: int = 2700              # planned arrivals up to this long ago are still tracked (a bus that is late; FIX-CU5-2573 CU5-08: was
+                                        # 900 - a bus 15+ minutes late left the board while the position feed still showed it on its way)
     overdue_s: int = 60                 # a stale prediction this far in the past is not trusted
     max_entries: int = 64               # stops kept in the cache (least recently used out)

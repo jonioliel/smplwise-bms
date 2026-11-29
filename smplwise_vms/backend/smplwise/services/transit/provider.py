@@ -70,6 +70,7 @@ class ScheduledProvider:
 
 
 PLAN_LOOKUPS_PER_PASS = 12  # rides whose planned stop list is read per pass (cached for the day afterwards): a first pass never becomes a burst
+PLAN_NEW_LOOKBACK_S = 900   # FIX-CU5-2573 (CU5-08): a ride planned further back gets a FIRST plan lookup no more (it was followed before, or not at all)
 
 
 class RealtimeProvider:
@@ -122,8 +123,10 @@ class RealtimeProvider:
             if at is None or r.get("ride") is None or r.get("line_ref") is None:
                 continue
             if not self.plans.has(r["ride"]):
-                if at > horizon or self._budget <= 0:
-                    continue  # beyond the horizon or over this pass's budget: scheduled until a later pass reads its plan
+                if at > horizon or self._budget <= 0 or at < now - dt.timedelta(seconds=PLAN_NEW_LOOKBACK_S):
+                    # beyond the horizon or over this pass's budget: scheduled until a later pass reads its plan; FIX-CU5-2573 (CU5-08): a
+                    # ride planned long ago is followed only when its plan is already known (the budget stays for the coming rides)
+                    continue
                 self._budget -= 1
             try:
                 rp = self.plans.ride(r["ride"], stop_code)

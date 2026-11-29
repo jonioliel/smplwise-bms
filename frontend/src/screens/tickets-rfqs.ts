@@ -28,7 +28,7 @@ import { rfqError } from '../tickets/rfq-new';
 import { questionBadge } from '../tickets/rfq-questions';
 import { rIcon } from '../tickets/rfq-icons';
 import { tt, ticketsLang } from '../tickets/text';
-import { Latest, readPages } from '../tickets/late-answer'; // TK2-02
+import { Latest, PageCount, readPages } from '../tickets/late-answer'; // TK2-02, FIX-TK3-2571
 import { loct } from '../tickets/org-locations-text';
 import { showOnMapHref } from '../tickets/org-locations-model'; // ORGPLAN2-291
 import { ticketChipSelected } from '../tickets/chip-selected'; // AUDIT30-C-TICKETS: one selected chip look (#4)
@@ -64,9 +64,11 @@ export class TicketsRfqsPage extends LitElement {
   @state() private next: string | null = null;
   /** RFQ-SERVER-LIST-2580: the strip, tile and question numbers the server counted over EVERY visible request (not the loaded pages). */
   @state() private counts: RfqCounts | null = null;
-  /** TK2-02: how many pages of the list are on screen (a quiet refresh re-reads that many) and the newest-read guard. */
-  private pagesLoaded = 0;
+  /** TK2-02: how many pages of the list are on screen / wanted (a quiet refresh re-reads that many, FIX-TK3-2571) and the newest-read guard. */
+  private readonly pages = new PageCount();
   private readonly loads = new Latest();
+  /** FIX-TK3-2571: a "load more" read is on its way (its button waits instead of starting a second one). */
+  @state() private moreBusy = false;
   @state() private failed = '';
   @state() private q = '';
   @state() private toast: { text: string; tone: 'ok' | 'bad' } | null = null;
@@ -160,7 +162,7 @@ export class TicketsRfqsPage extends LitElement {
       if (prev.q !== this.r.q) this.q = this.r.q;
       // RFQ-SERVER-LIST-2580: the state chip, the department and the search are asked of the server - another one is a fresh read from page 1
       if (this.screen === 'ready' && this.r.view === 'list' && prev.view === 'list' && (prev.state !== this.r.state || prev.dept !== this.r.dept || prev.q !== this.r.q)) {
-        this.pagesLoaded = 1;
+        this.pages.settled(1); // a new filter starts from page 1: a quiet refresh during its read re-reads one page (FIX-TK3-2571's count)
         void this.load(false);
         return;
       }
@@ -208,29 +210,34 @@ export class TicketsRfqsPage extends LitElement {
       const { state: chip, dept, q } = this.r;
       const fetchPage = (cursor: string | null) => ticketsRfqApi().list({ state: serverFilter(chip), department_id: dept || undefined, q, limit: 200, cursor });
       if (more) {
+        this.pages.more(); // FIX-TK3-2571: wanted before the read - a quiet refresh that makes it stale reads this page too
+        this.moreBusy = true;
         const page = await fetchPage(this.next);
         if (!this.loads.current(token)) return;
         this.items = [...this.items, ...page.items];
         this.next = page.next_cursor;
-        this.pagesLoaded += 1;
+        this.pages.settled(this.pages.loaded + 1);
       } else {
-        // a quiet refresh keeps the pages the viewer loaded with "load more" (TK2-02); a first / loud read starts from page 1
-        const [got, counts] = await Promise.all([readPages(fetchPage, quiet ? this.pagesLoaded : 1, () => this.loads.current(token)),
+        // a quiet refresh keeps the pages the viewer loaded (or asked for) with "load more" (TK2-02, FIX-TK3-2571); a first / loud read starts from page 1
+        const [got, counts] = await Promise.all([readPages(fetchPage, quiet ? this.pages.refreshPages() : 1, () => this.loads.current(token)),
           ticketsRfqApi().counts({ department_id: dept || undefined })]);
         if (!got || !this.loads.current(token)) return;
         this.counts = counts;
         this.items = got.items;
         this.next = got.next;
-        this.pagesLoaded = got.pages;
+        this.pages.settled(got.pages);
       }
       this.screen = 'ready';
     } catch (e) {
+      if (more && this.loads.current(token)) this.pages.moreFailed();
       if (quiet || !this.loads.current(token)) return;
       if (e instanceof ApiError && e.status === 403) this.screen = 'forbidden';
       else {
         this.failed = rfqError(e);
         this.screen = 'error';
       }
+    } finally {
+      if (more) this.moreBusy = false;
     }
   }
 
@@ -373,7 +380,7 @@ export class TicketsRfqsPage extends LitElement {
     return html`${this.tiles()}
       ${rows.length ? html`<ul class="rlist" aria-label=${rt('listAria')} data-rfq-list>${repeat(rows, (i) => i.id, (i) => this.row(i, now))}</ul>`
         : this.stateBox('search', rt('emptyFiltered'), 'no-match', html`<button type="button" class="btn sm" data-rfq-clear @click=${() => { this.q = ''; go(rfqHref({})); }}>${rt('clearFilters')}</button>`)}
-      ${this.next ? html`<div class="more"><button type="button" class="btn sm" data-rfq-more @click=${() => void this.load(true, true)}>${rt('loadMore')}</button></div>` : nothing}`;
+      ${this.next ? html`<div class="more"><button type="button" class="btn sm" data-rfq-more ?disabled=${this.moreBusy} aria-busy=${this.moreBusy ? 'true' : 'false'} @click=${() => void this.load(true, true)}>${rt('loadMore')}</button></div>` : nothing}`;
   }
 
   private onSaved = (e: CustomEvent<{ id: string; sent: boolean; manual?: boolean }>) => {

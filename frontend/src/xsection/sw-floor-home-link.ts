@@ -5,7 +5,7 @@ import '../components/sw-field';
 import '../components/sw-button';
 import { bidi, ltrNum } from '../i18n/bidi';
 import { xt, type XtKey } from '../i18n/xsection';
-import { putHomeLink, type AreaLinkMode, type HomeLinks } from '../api/catalog';
+import { getHomeLinks, putHomeLink, type AreaLinkMode, type HomeLinks } from '../api/catalog';
 import { describeError } from '../api/client';
 import type { DeviceTree } from '../api/devices';
 import type { Floor } from '../api/types';
@@ -44,6 +44,9 @@ export class SwFloorHomeLink extends LitElement {
   /** CR-SHELL-LAZY-2436: the cross-section module (HOW_KEY, matchLine), a chunk of its own; null until it landed. */
   @state() private view: typeof XsView | null = loadedView;
   private seeded = '';
+  /** FIX-MH5-2573 (MH5-02): whether the draft was seeded from rows that were read (a null `links` seeds nothing worth saving). */
+  private seededWithRows = false;
+  @state() private reading = false;
 
   static styles = css`
     :host { display: contents; }
@@ -67,10 +70,30 @@ export class SwFloorHomeLink extends LitElement {
   `;
 
   protected willUpdate() {
-    if (this.floor && this.seeded !== this.floor.id) {
+    // FIX-MH5-2573 (MH5-02): seeded again once the rows arrive (the dialog may open before the read ended) - a draft built on
+    // "no rows" would delete the floor's hand-made links on the first save
+    if (this.floor && (this.seeded !== this.floor.id || (!this.seededWithRows && this.links !== null))) {
       this.seeded = this.floor.id;
+      this.seededWithRows = this.links !== null;
       this.haFloors = this.savedHaFloors();
       this.modes = {};
+    }
+  }
+
+  /** FIX-MH5-2573 (MH5-02): with a server, rows that were not read (a failed read, or still loading) - nothing may be saved. */
+  private get rowsUnknown(): boolean {
+    return !this.demo && this.links === null;
+  }
+
+  private async readRows() {
+    this.reading = true;
+    this.error = '';
+    try {
+      this.links = await getHomeLinks();
+    } catch (err) {
+      this.error = describeError(err);
+    } finally {
+      this.reading = false;
     }
   }
 
@@ -114,7 +137,15 @@ export class SwFloorHomeLink extends LitElement {
     this.busy = true;
     this.error = '';
     try {
-      const links = await putHomeLink(this.floor.id, { ha_floor_ids: this.haFloors, areas: this.modes });
+      if (this.rowsUnknown) return; // MH5-02: never a save built on rows that were not read
+      // MH5-02: the platform floors only when the person changed them (absent = unchanged); an empty list says it is meant
+      const changed = JSON.stringify([...this.haFloors].sort()) !== JSON.stringify(this.savedHaFloors().sort());
+      const body: { ha_floor_ids?: string[]; areas: Record<string, AreaLinkMode>; clear_ha_floors?: boolean } = { areas: this.modes };
+      if (changed) {
+        body.ha_floor_ids = this.haFloors;
+        if (!this.haFloors.length) body.clear_ha_floors = true;
+      }
+      const links = await putHomeLink(this.floor.id, body);
       this.dispatchEvent(new CustomEvent('saved', { detail: { links }, bubbles: true, composed: true }));
     } catch (err) {
       this.error = describeError(err);
@@ -147,6 +178,15 @@ export class SwFloorHomeLink extends LitElement {
       return html`<sw-dialog open heading=${xt('homeLinkTitle')} subheading=${xt('homeLinkSub', { name: f.name })} data-home-link>
         <div class="none">${xt('homeLinkNoTree')}</div>
         <sw-button slot="footer" variant="ghost" @click=${cancel}>${xt('homeLinkCancel')}</sw-button>
+      </sw-dialog>`;
+    }
+    if (this.rowsUnknown) {
+      // MH5-02: the floor's links could not be read (or are still being read) - say so, offer a new read, no save
+      return html`<sw-dialog open heading=${xt('homeLinkTitle')} subheading=${xt('homeLinkSub', { name: f.name })} data-home-link>
+        <div class="none" data-home-links-unknown>${xt('homeLinkRowsUnknown')}</div>
+        ${this.error ? html`<div class="err">${this.error}</div>` : nothing}
+        <sw-button slot="footer" variant="ghost" @click=${cancel}>${xt('homeLinkCancel')}</sw-button>
+        <sw-button slot="footer" variant="primary" data-home-links-retry ?disabled=${this.reading} @click=${() => void this.readRows()}>${xt('homeLinkRowsRetry')}</sw-button>
       </sw-dialog>`;
     }
     const draft = this.draft();

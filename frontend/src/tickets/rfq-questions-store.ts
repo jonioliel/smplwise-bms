@@ -6,7 +6,7 @@
  * stops the polling and shows no badge. Navigation only - never access control.
  */
 import { ApiError } from '../api/client';
-import { isApi } from '../api/session';
+import { canAnywhere, isApi } from '../api/session';
 import { ticketsRfqApi } from '../api/tickets-rfq';
 import { notifyStore } from '../components/notify-store';
 import { applyRfqQuestions } from '../shell/nav';
@@ -36,7 +36,16 @@ export function refreshRfqQuestions(): void {
   void tick();
 }
 
+/** The permission the server's badge route checks at any scope (routers/tickets_rfq.py `_need_view`, services/tickets/access.py VIEW). */
+const RFQ_BADGE_NEEDS = 'tickets.view';
+
 export function startRfqQuestions(): void {
+  // FIX-FE3-2571 (lead): only a user who may view tickets asks for the badge - everybody else would hit a refused route (403) on
+  // every app open; a user who lost the right (a session change) stops it
+  if (isApi() && !canAnywhere(RFQ_BADGE_NEEDS)) {
+    if (started) stopRfqQuestions();
+    return;
+  }
   if (started || !isApi()) return;
   started = true;
   void tick();

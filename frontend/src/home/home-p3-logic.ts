@@ -114,18 +114,36 @@ export function fixedTariffPrice(r: Pick<Wire.EnergyTariffList, 'items'>): numbe
 
 /** What the water screen and its hub tile show. `today` / `month` null = no meter has a reading yet ("no data yet", never 0); `week` null = the
  * consumption read failed or sent no series. */
-export interface WaterView { today: number | null; month: number | null; leaks: number; week: Pick<Wire.WaterTotalPoint, 'start' | 'litres'>[] | null; meters: number }
+export interface WaterView {
+  today: number | null; month: number | null; leaks: number; week: Pick<Wire.WaterTotalPoint, 'start' | 'litres'>[] | null; meters: number;
+  /** FIX-MH4-2572 (MH4-03): false = the leak summary could not be read (never "0 leaks") */
+  leakRead?: boolean;
+  /** FIX-MH4-2572 (MH4-03): the meters (not retired) that do not report now */
+  silent?: number;
+}
+
+/** FIX-MH4-2572 (MH4-03): what the leak pane may say. `unknown` = the leak read failed or no meter reports - never the green "no leak";
+ * `partial` = no leak on the meters that report, some do not report. */
+export type LeakState = 'leak' | 'unknown' | 'partial' | 'ok';
+export function leakState(w: Pick<WaterView, 'leaks' | 'meters' | 'leakRead' | 'silent'>): LeakState {
+  if (w.leaks > 0) return 'leak';
+  const silent = w.silent ?? 0;
+  if (w.leakRead === false || (w.meters > 0 && silent >= w.meters)) return 'unknown';
+  return silent > 0 ? 'partial' : 'ok';
+}
 
 /** CR-RESPONSE-MODELS-FOLLOWUP-2450: the water view from the generated answers of GET infra/water/meters, events/summary and consumption
  * (the last two may have failed: their fallbacks carry only the field read here). Retired meters are left out. */
 export function waterView(
-  m: { items: Pick<Wire.WaterMeter, 'status' | 'today_l' | 'month_l'>[] },
-  s: Pick<Wire.WaterEventsSummary, 'open_leaks'>,
+  m: { items: (Pick<Wire.WaterMeter, 'status' | 'today_l' | 'month_l'> & Partial<Pick<Wire.WaterMeter, 'state'>>)[] },
+  s: Pick<Wire.WaterEventsSummary, 'open_leaks'> | null,
   c: Pick<Wire.WaterConsumption, 'series'>,
 ): WaterView {
   const live = m.items.filter((x) => x.status !== 'retired');
   const sum = (k: 'today_l' | 'month_l') => (live.some((x) => x[k] != null) ? live.reduce((a, x) => a + (x[k] ?? 0), 0) : null);
-  return { today: sum('today_l'), month: sum('month_l'), leaks: s.open_leaks ?? 0, week: c.series ?? null, meters: live.length };
+  // FIX-MH4-2572 (MH4-03): `s` null = the leak summary failed (unknown, not 0); a paused or not-reporting meter is not watched now
+  const silent = live.filter((x) => x.state != null && x.state !== 'reporting').length;
+  return { today: sum('today_l'), month: sum('month_l'), leaks: s?.open_leaks ?? 0, week: c.series ?? null, meters: live.length, leakRead: s != null, silent };
 }
 
 const HE_DAY = [tr('א׳'), tr('ב׳'), tr('ג׳'), tr('ד׳'), tr('ה׳'), tr('ו׳'), tr('ש׳')];
@@ -156,6 +174,35 @@ export function vsUsual(bars: [string, number | null][]): number | null {
 // ---------------------------------------------------------------- house systems (view only)
 
 export const TEMP_OK = new Set(['ok', 'off']);
+
+/** FIX-MH4-2572 (MH4-03): the house systems' summary - what needs attention, and what does not report (unknown is its own state: "all
+ * fine" only when nothing is unknown). `failed` = the parts whose last read failed (their earlier data, if any, is still shown). */
+interface SysCountsIn {
+  gen: { supply: string; items: { state: string }[] } | null;
+  elev: { state: string; stale?: boolean | null }[];
+  temps: { status: string; stale?: boolean | null }[];
+  failed?: readonly string[];
+}
+/** The systems' sub-line and hub line: attention first, then "N not reporting", "all fine" only when nothing is unknown. */
+export function sysLine(bad: number, unknown: number): string {
+  if (bad) return plural(bad, tr('דבר אחד דורש תשומת לב'), tr('דברים דורשים תשומת לב'));
+  if (unknown) return plural(unknown, tr('דבר אחד לא מדווח כרגע'), tr('דברים לא מדווחים כרגע'));
+  return tr('הכל תקין');
+}
+export function sysCounts(s: SysCountsIn | null): { bad: number; unknown: number } {
+  if (!s) return { bad: 0, unknown: 0 };
+  const g = s.gen;
+  const failed = new Set(s.failed ?? []);
+  const bad = (g && g.supply !== 'mains' && g.supply !== 'unknown' ? 1 : 0) + (g ? g.items.filter((x) => x.state === 'fault' || x.state === 'alarm').length : 0)
+    + s.elev.filter((e) => ['fault', 'out_of_service', 'fire_service'].includes(e.state) && !e.stale).length
+    + s.temps.filter((t) => !TEMP_OK.has(t.status) && t.status !== 'unknown' && t.status !== 'offline' && !t.stale).length;
+  const unknown = (g && g.supply === 'unknown' ? 1 : 0) + (g ? g.items.filter((x) => x.state === 'unknown').length : 0)
+    + s.elev.filter((e) => e.stale || !(e.state in ELEVATOR_WORD) || e.state === 'unknown').length
+    + s.temps.filter((t) => t.stale || t.status === 'unknown' || t.status === 'offline').length
+    // a part whose last read failed is not up to date: one unknown thing (its earlier rows, if any, are still drawn)
+    + ['gen', 'elev', 'temps'].filter((k) => failed.has(k)).length;
+  return { bad, unknown };
+}
 export const ELEVATOR_WORD: Record<string, [string, string]> = {
   active: [tr('פועלת'), 'ok'], moving_up: [tr('פועלת'), 'ok'], moving_down: [tr('פועלת'), 'ok'], travelling: [tr('בנסיעה'), 'ok'], waiting: [tr('ממתינה'), 'ok'], door_open: [tr('דלת פתוחה'), 'ok'],
   out_of_service: [tr('לא בשימוש כרגע'), 'warn'], fault: [tr('תקלה'), 'warn'], fire_service: [tr('מצב חירום'), 'warn'], unknown: [tr('אין מידע עכשיו'), 'neutral'],
@@ -192,3 +239,7 @@ export function planBoxes(rooms: { id: string; weight: number }[], aspect = 1.6)
   split(items, 0, 0, 100, 100);
   return out;
 }
+
+/** FIX-MH5-2573 (fifth review, the MH4-03 note): a home-systems read refused because the part is not offered to this person - 401 / 403
+ * / 404 only. A 408 (time-out) or 429 (too many requests) is a FAILED read (the part counts as not reporting), never "no systems". */
+export const notOfferedStatus = (status: number): boolean => status === 401 || status === 403 || status === 404;

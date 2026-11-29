@@ -508,7 +508,9 @@ def _can_manage(access: store.Access, principal: Principal, row: sqlite3.Row, an
     open_ = row["stopped_at"] is None
     extendable = open_ and row["kind"] == "camera" and row["expires_at"] is not None and row["extended_n"] < MAX_EXTENSIONS
     return {"stop": open_ and (mine or cast_here or access.has(store.PERM_BULK, anchor) or admin),
-            "extend": extendable and (mine or cast_here), "switch": open_ and row["kind"] == "camera" and (mine or cast_here)}
+            # FIX-SA5-2573 / SA5-01 (owner decision a): only the person who started a cast may switch its camera - the play goes out in
+            # their name, and every rule of `start` is asked again for them (`switch`)
+            "extend": extendable and (mine or cast_here), "switch": open_ and row["kind"] == "camera" and mine}
 
 
 def _state(row: sqlite3.Row, at: dt.datetime | None = None) -> str:
@@ -806,6 +808,8 @@ def extend(conn: sqlite3.Connection, principal: Principal, request_id: str | Non
     row, cat, access, anchor = _row(conn, principal, session_id)
     if row["stopped_at"]:
         raise err(409, "stopped")
+    if (off := switches_lost(conn, row)) is not None:  # FIX-SA5-2573 / SA5-01: no more time for a cast the switches no longer allow
+        raise _deny(conn, principal, request_id, row["device_key"], err(409, "cast_unavailable", reason=off), session_id=session_id)
     if not _can_manage(access, principal, row, anchor, conn)["extend"]:
         if row["kind"] != "camera" or row["expires_at"] is None:
             raise err(409, "not_extendable")
@@ -829,22 +833,55 @@ def switch(conn: sqlite3.Connection, settings: Settings, principal: Principal, r
     row, cat, access, anchor = _row(conn, principal, session_id)
     if row["stopped_at"]:
         raise err(409, "stopped")
+    key = row["device_key"]
     if not _can_manage(access, principal, row, anchor, conn)["switch"]:
-        raise _deny(conn, principal, request_id, row["device_key"], err(403, "forbidden", permission=PERM_CAST), session_id=session_id)
+        raise _deny(conn, principal, request_id, key, err(403, "forbidden", permission=PERM_CAST), session_id=session_id)
+    # FIX-SA5-2573 / SA5-01: the rules of `start`, asked again - the module and casting on, the screen approved, readable and castable by
+    # this person, its own switch, `media.public` on a public screen, the "permanent" mark of a permanent cast, the identity rule, the bridge
+    # and the gap per screen. A running cast does not keep a right its starter no longer has.
+    if not store.enabled(conn):
+        raise ApiError(404, "feature_disabled", "המולטימדיה כבויה בהגדרות המערכת.")
+    ready, why = readiness(conn, settings)
+    if not ready:
+        raise _deny(conn, principal, request_id, key, err(409, "cast_unavailable", reason=why), session_id=session_id, reason=why)
+    item = cat.items.get(key)
+    if item is None or not item.row["approved"] or not access.has(store.PERM_READ, anchor):
+        raise _deny(conn, principal, request_id, key, ApiError(404, "not_found", MESSAGES["screen_not_found"]), session_id=session_id)
+    if not access.has(PERM_CAST, anchor):
+        raise _deny(conn, principal, request_id, key, err(403, "forbidden", permission=PERM_CAST), session_id=session_id)
     from .access import require_camera
 
     require_camera(conn, principal, camera_id, "video.live")
     cam = _camera(conn, camera_id)
-    item = cat.items.get(row["device_key"])
-    if item is None:
-        raise err(409, "unavailable")
+    sc = screen_cast(item.row)
+    cap = capability(item, cat, _meta(conn))
+    if cap["method"] != "cast_hls" or not cap["target_entity_id"] or cap.get("confidence") == "unknown":
+        raise _deny(conn, principal, request_id, key, err(409, "cast_unsupported", method=cap["method"], confidence=cap.get("confidence")), session_id=session_id)
+    if not sc["allow"]:
+        raise _deny(conn, principal, request_id, key, err(403, "cast_not_allowed"), session_id=session_id)
+    if item.row["is_public"] and not access.has(store.PERM_PUBLIC, anchor):
+        raise _deny(conn, principal, request_id, key, err(403, "public_screen"), session_id=session_id)
     if profile not in ("sub", "main"):
         raise ApiError(422, "validation", MESSAGES["validation"], details={"fields": ["profile"]})
     if profile == "main" and not _main_ok(conn, cam, item):
-        raise _deny(conn, principal, request_id, row["device_key"], err(422, "main_not_supported"), camera_id=camera_id)
-    ready, why = readiness(conn, settings)
-    if not ready:
-        raise err(409, "cast_unavailable", reason=why)
+        raise _deny(conn, principal, request_id, key, err(422, "main_not_supported"), camera_id=camera_id)
+    if row["expires_at"] is None and not sc["permanent"]:
+        raise _deny(conn, principal, request_id, key, err(403, "permanent_not_allowed"), session_id=session_id)
+    if not service_identity.identity_ok(principal, settings):
+        raise _deny(conn, principal, request_id, key, err(403, "identity_unmapped"), session_id=session_id)
+    try:
+        service_identity.subject(conn, principal, "cast", bridge_service="cast_stream", item="play", request_id=request_id)
+    except ApiError as exc:
+        raise _deny(conn, principal, request_id, key, exc, session_id=session_id) from None
+    b_ok, b_why = bridge_ready(conn)
+    if not b_ok:
+        raise _deny(conn, principal, request_id, key, err(503, b_why or "bridge_outdated", required=BRIDGE_CAST_REQUIRED), session_id=session_id)
+    with _lock:  # the gap per screen of `start`: every switch is one more play_media to the TV
+        last = _last_start.get(key)
+        mono = time.monotonic()
+        if last is not None and mono - last < START_GAP_S:
+            raise err(429, "rate_limited")
+        _last_start[key] = mono
     stream = ensure_stream(settings, cam, profile)
     gen = row["token_gen"] + 1
     token = token_for(_secret(conn), session_id, gen)
@@ -973,6 +1010,47 @@ def _principal_of(user_id: str) -> Principal:
     return Principal(user_id=str(user_id), username="", display_name="", source="local" if service_identity.is_local(user_id) else "internal")
 
 
+def switches_lost(conn: sqlite3.Connection, row: sqlite3.Row) -> str | None:
+    """FIX-SA5-2573 / SA5-01 (owner decision a for Q2): why the administrator's switches no longer let this running cast go on, or None -
+    the multimedia module (`module_off`) and casting (`cast_off`) of the installation, the screen's approval (`not_approved`), the screen's
+    own cast switch (`screen_not_allowed`) and, for a permanent cast, its "permanent" mark (`permanent_revoked`). The administrator's test
+    cast is allowed before the screen's own switch (as at its start); a screen gone from the media table is the `target_gone` rule's."""
+    if not store.enabled(conn):
+        return "module_off"
+    if not config(conn)["enabled"]:
+        return "cast_off"
+    dev = conn.execute("SELECT approved, cast_json FROM media_devices WHERE device_key = ?", (row["device_key"],)).fetchone()
+    if dev is None:
+        return None
+    if not dev["approved"]:
+        return "not_approved"
+    if row["kind"] == "test":
+        return None
+    sc = screen_cast(dict(dev))
+    if not sc["allow"]:
+        return "screen_not_allowed"
+    if row["expires_at"] is None and not sc["permanent"]:
+        return "permanent_revoked"
+    return None
+
+
+def end_outlawed(conn: sqlite3.Connection, settings: Settings, actor: Principal | None, request_id: str | None, *, device_key: str | None = None) -> int:
+    """FIX-SA5-2573 / SA5-01 (owner decision a for Q2): right after the administrator turned a cast switch off (casting, a screen's switch,
+    the "permanent" mark), the running casts it outlaws end in the same request - token revoked, ONE stop and the restore rule's off, never
+    retried (`_end`); stop reason `admin`, the switch in the audit row's `lost`. Returns how many ended (the screen says so)."""
+    n = 0
+    for r in _open_sessions(conn):
+        if device_key is not None and r["device_key"] != device_key:
+            continue
+        lost = switches_lost(conn, r)
+        if lost is not None:
+            _end(conn, r, "admin", actor, request_id, send=True, settings=settings, lost=lost)
+            n += 1
+    if n:
+        _publish("stopped")
+    return n
+
+
 def access_lost(conn: sqlite3.Connection, row: sqlite3.Row) -> str | None:
     """CAST-RELAY-HARDEN-2540 (deep review V-05): why this running cast may not go on, or None. The rules of `start`, asked again:
     the camera exists and is enabled; `video.live` on it for whoever chose it (the starter, or the user of the last switch); for a
@@ -991,6 +1069,8 @@ def access_lost(conn: sqlite3.Connection, row: sqlite3.Row) -> str | None:
         return "camera_disabled"
     if not camera_allowed(conn, _principal_of(restore.get("camera_by") or row["started_by"]), row["camera_id"], "video.live"):
         return "video_live"
+    if (off := switches_lost(conn, row)) is not None:  # FIX-SA5-2573 / SA5-01: the switches are part of the periodic re-check
+        return off
     if row["kind"] == "test":
         return None  # the administrator's test: 60 s, started under system.configure, never extended
     dev = conn.execute("SELECT anchor_entity_id, is_public FROM media_devices WHERE device_key = ?", (row["device_key"],)).fetchone()

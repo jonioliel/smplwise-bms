@@ -13,7 +13,7 @@
 //   house systems      GET generator/devices/live, GET infra/elevators, GET infra/temperature (read only)      (generator.view / their own reach)
 //   home map           the rooms of GET home/overview drawn as a schematic plan per floor (map.read); nothing of the full map is edited
 import { html, nothing, type TemplateResult } from 'lit';
-import { describeError, get, post } from '../api/client';
+import { ApiError, describeError, get, post } from '../api/client';
 import { Latest } from '../api/latest';
 import { canAnywhere } from '../api/session';
 import { commandId } from '../api/request-id';
@@ -27,7 +27,7 @@ import { listUnits, type TempUnit } from '../api/temperature';
 import type { HomeData, HRoom } from './home-api';
 import { paged } from './home-logic';
 import { hi3 } from './home-p3-icons';
-import { billAccounts, ils, isP3Screen, money, plural, TEMP_OK, waterView, type HomeModuleP3, type P3Screen, type WaterView } from './home-p3-logic';
+import { billAccounts, ils, isP3Screen, leakState, money, notOfferedStatus, plural, sysCounts, sysLine, waterView, type HomeModuleP3, type P3Screen, type WaterView } from './home-p3-logic';
 import type * as Wire from '../api/generated/wire-consumption';
 import { sMedia, groupSheet, remoteSheet } from './home-p3-media';
 import { announceSheet } from './home-p3-announce';
@@ -53,7 +53,7 @@ export interface P3Host {
   pager(key: string, pages: number): TemplateResult | typeof nothing;
   pg(key: string): number;
   href(p: string): string;
-  toast(text: string, undo?: (() => void) | null): void;
+  toast(text: string, undo?: (() => void) | null, tone?: '' | 'warn'): void;
   kioskLocked(): boolean;
   route(): { name: string; arg: string };
   scopeSeg(): unknown;
@@ -72,9 +72,12 @@ interface AnnTemplate { id: string; kind: string; name: Record<string, string>; 
 /** The bill screen: the accounts offered, the chosen one, its open period so far (`period` null = no period yet; `amount_so_far` absent without
  * the money permission) and its periods newest first (a bill's `total` absent without it). */
 interface BillView { accounts: Wire.EnergyAccount[]; acc: string | null; status: Wire.EnergyAccountStatus | null; periods: Wire.EnergyAccountPeriod[]; loading: boolean; error: string }
-interface SysView { gen: GenHomeView | null; elev: Elevator[]; temps: TempUnit[] }
+/** FIX-MH4-2572 (MH4-03): `failed` = the parts whose last read failed; their earlier data stays (marked "not updated"), never removed. */
+interface SysView { gen: GenHomeView | null; elev: Elevator[]; temps: TempUnit[]; failed: SysPart[] }
+type SysPart = 'gen' | 'elev' | 'temps';
 
 const enc = encodeURIComponent;
+const notOffered = (err: unknown) => err instanceof ApiError && notOfferedStatus(err.status); // FIX-MH5-2573: 408 / 429 are failed reads
 const MEDIA_KINDS = 'screen,speaker,player,receiver,group';
 const expiry = () => new Date(serverNow() + 15_000).toISOString(); // FIX-SERVER-CLOCK-2560: the server's clock
 
@@ -202,7 +205,8 @@ export class P3 {
       const from = new Date(to.getFullYear(), to.getMonth(), to.getDate() - 6);
       const [m, s, c] = await Promise.all([
         get<Wire.WaterMeterList>('infra/water/meters'),
-        get<Wire.WaterEventsSummary>('infra/water/events/summary').catch((): Pick<Wire.WaterEventsSummary, 'open_leaks'> => ({ open_leaks: 0 })),
+        // FIX-MH4-2572 (MH4-03): a failed leak read is unknown (null), never "0 leaks"
+        get<Wire.WaterEventsSummary>('infra/water/events/summary').catch(() => null),
         get<Wire.WaterConsumption>(`infra/water/consumption?from=${enc(from.toISOString())}&to=${enc(to.toISOString())}&bucket=1d`).catch((): Pick<Wire.WaterConsumption, 'series'> => ({})),
       ]);
       this.water = waterView(m, s, c);
@@ -212,13 +216,19 @@ export class P3 {
   }
 
   private async loadSystems() {
-    const [gen, elev, temps] = await Promise.all([
-      canAnywhere('generator.view') ? listLive().then((r) => genHomeView(r.devices)).catch(() => null) : Promise.resolve(null),
-      listElevators().then((r) => r.elevators).catch(() => [] as Elevator[]),
-      listUnits(false).then((r) => r.units).catch(() => [] as TempUnit[]),
+    // FIX-MH4-2572 (MH4-03): a read refused by the server (401 / 403 / 404: not offered to this person - FIX-MH5-2573) is "none"; a read
+    // with no answer, a time-out or rate limit (408 / 429) or a server error is a FAILED read - the part keeps what it showed before and counts as not reporting, never as "everything is fine"
+    const prev = this.sys;
+    const read = <T>(p: Promise<T>, none: T, before: T): Promise<[T, boolean]> =>
+      p.then((v): [T, boolean] => [v, false], (err): [T, boolean] => (notOffered(err) ? [none, false] : [before, true]));
+    const [[gen, gF], [elev, eF], [temps, tF]] = await Promise.all([
+      canAnywhere('generator.view') ? read<GenHomeView | null>(listLive().then((r) => genHomeView(r.devices)), null, prev?.gen ?? null) : Promise.resolve([null, false] as [null, boolean]),
+      read<Elevator[]>(listElevators().then((r) => r.elevators), [], prev?.elev ?? []),
+      read<TempUnit[]>(listUnits(false).then((r) => r.units), [], prev?.temps ?? []),
     ]);
     const g = gen && gen.total ? gen : null;
-    this.sys = g || elev.length || temps.length ? { gen: g, elev, temps } : null;
+    const failed = ([['gen', gF], ['elev', eF], ['temps', tF]] as [SysPart, boolean][]).filter(([, f]) => f).map(([k]) => k);
+    this.sys = g || elev.length || temps.length || failed.length ? { gen: g, elev, temps, failed } : null;
     this.up();
   }
 
@@ -377,27 +387,28 @@ export class P3 {
     if (this.canAnnounce()) add('announce', 'media', tr('כריזה בבית'), 'horn', tr('הודעה קולית לחדרים'), '', 0, true, 'p3Announce');
     if (this.has('bills') && this.bill) {
       const v = money(this.bill.status?.amount_so_far);
-      add('bills', 'bills', tr('חשבון חשמל'), 'bill', v != null ? tr('{v1} ₪ עד עכשיו', { v1: ils(v) }) : tr('עוד אין חשבון'));
+      add('bills', 'bills', tr('חשבון חשמל'), 'bill', v != null ? tr('{v1} ₪ עד עכשיו', { v1: ils(v) }) : this.bill.error ? tr('החשבון לא נטען כרגע') : tr('עוד אין חשבון')); // FIX-MH4-2572 (MH4-08)
     }
     if (this.has('water') && this.water) {
       const w = this.water;
-      add('water', 'water', tr('מים'), 'drop', w.leaks ? tr('חשד לנזילה') : w.today != null ? tr('{v1} ליטר היום', { v1: ils(w.today) }) : tr('עוד אין נתונים'), w.leaks ? 'warn' : '');
+      const ls = leakState(w); // FIX-MH4-2572 (MH4-03): an unknown leak state is said, never hidden behind today's litres
+      add('water', 'water', tr('מים'), 'drop', ls === 'leak' ? tr('חשד לנזילה') : ls === 'unknown' ? tr('לא ידוע אם יש נזילה') : w.today != null ? tr('{v1} ליטר היום', { v1: ils(w.today) }) : tr('עוד אין נתונים'), ls === 'leak' ? 'warn' : '');
     }
     if (this.has('systems') && this.sys) {
-      const b = this.sysBad();
-      add('systems', 'systems', tr('מערכות הבית'), 'gen', b ? plural(b, tr('דבר אחד דורש תשומת לב'), tr('דברים דורשים תשומת לב')) : tr('הכל תקין'), b ? 'warn' : 'ok');
+      const { bad, unknown } = sysCounts(this.sys);
+      add('systems', 'systems', tr('מערכות הבית'), 'gen', sysLine(bad, unknown), bad ? 'warn' : unknown ? '' : 'ok');
     }
     if (this.mapOn()) add('map', 'map', tr('מפת הבית'), 'map', tr('הבית לפי קומות'));
     return this.h.kioskLocked() ? o.filter((t) => t.kiosk) : o;
   }
 
   sysBad(): number {
-    const s = this.sys;
-    if (!s) return 0;
-    const g = s.gen;
-    return (g && g.supply !== 'mains' && g.supply !== 'unknown' ? 1 : 0) + (g ? g.items.filter((x) => x.state === 'fault' || x.state === 'alarm').length : 0)
-      + s.elev.filter((e) => ['fault', 'out_of_service', 'fire_service'].includes(e.state) && !e.stale).length
-      + s.temps.filter((t) => !TEMP_OK.has(t.status) && t.status !== 'unknown' && t.status !== 'offline').length;
+    return sysCounts(this.sys).bad;
+  }
+
+  /** FIX-MH4-2572 (MH4-03): what needs attention and what does not report (home-p3-logic `sysCounts`). */
+  sysState(): { bad: number; unknown: number } {
+    return sysCounts(this.sys);
   }
 
   // ---------------------------------------------------------------- shared pieces of the screens

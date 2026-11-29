@@ -34,11 +34,18 @@ from ..db import Database, get_setting, now_iso, retry_locked, unlocked
 from ..errors import ApiError
 from . import nvr, recordings
 from .child_env import minimal_env
-from .timeutil import UTC, iso_utc, nvr_span_to_utc, parse_utc, zone
+from .timeutil import UTC, instant_in_repeated_hour, iso_utc, nvr_span_to_utc, parse_utc, window_in_repeated_hour, zone
 from ..test_reset import register_reset
 from ..error_text import tpl
 
 log = logging.getLogger("smplwise.exports")
+# FIX-VIDEO3-2571 (VD3-06): how a file's UTC times were obtained, stated in the evidence manifest
+TIME_BASIS_EXACT = "wall_clock, one reading"
+TIME_BASIS_GUESSED = "wall_clock, repeated hour - occurrence not known"
+GUESSED_NOTE_EN = ("Some source files lie in the hour repeated by the change to winter time. The recorder names them in wall-clock time only, "
+                   "so their UTC times, the cut and actual_from / actual_to are a reading that may be one hour off.")
+GUESSED_NOTE_HE = ("חלק מקובצי המקור נמצאים בשעה שחוזרת במעבר לשעון חורף. המקליט מציין אותם בשעון קיר בלבד, ולכן זמני ה־UTC שלהם, החיתוך "
+                   "ו־actual_from / actual_to הם קריאה משוערת שעשויה לסטות בשעה.")
 PIPELINE_VERSION = "export-1"
 MAX_FILES = 40
 MAX_RANGE = dt.timedelta(hours=6)
@@ -55,6 +62,9 @@ class ExportFile:
     state: str = "pending"  # pending | downloading | downloaded | remuxed | failed | skipped
     bytes: int = 0
     error: str | None = None
+    # FIX-VIDEO3-2571 (VD3-06): the file touches the hour the autumn change repeats - its UTC times are a reading of wall-clock digits
+    # that name two instants, i.e. a guess (an older stored payload has no such key: False)
+    ambiguous: bool = False
     playback_uri: str = field(default="", repr=False)  # server-side only, never returned
 
 
@@ -105,7 +115,8 @@ def _files_for(settings: Settings, conn: sqlite3.Connection, cam: sqlite3.Row, s
         q = parse_qs(urlsplit(m.playback_uri).query)
         size = q.get("size", [None])[0]
         name = q.get("name", [None])[0] or f"{m.track_id}_{m.start_raw}"
-        files.append(ExportFile(name=name, start_at=iso_utc(s_utc), end_at=iso_utc(e_utc), start_raw=m.start_raw, end_raw=m.end_raw, size=int(size) if size and size.isdigit() else None, playback_uri=m.playback_uri))
+        files.append(ExportFile(name=name, start_at=iso_utc(s_utc), end_at=iso_utc(e_utc), start_raw=m.start_raw, end_raw=m.end_raw, size=int(size) if size and size.isdigit() else None,
+                                ambiguous=bool(ambiguous), playback_uri=m.playback_uri))
     files.sort(key=lambda f: f.start_at)
     return files, coverage
 
@@ -118,10 +129,19 @@ def estimate(settings: Settings, conn: sqlite3.Connection, cam: sqlite3.Row, sta
     files, coverage = _files_for(settings, conn, cam, start, end, tz_name)
     sizes = [f.size for f in files]
     total = sum(s for s in sizes if s) if any(sizes) else None
+    # FIX-VD4-2572: why the estimate is partial, as a closed code the screen words ("" = not stated): a file placed by a guess in the
+    # repeated autumn hour, or a range that starts / ends inside it (the recorder's digits there name both occurrences)
+    reason = ""
+    if coverage == "partial":
+        if any(f.ambiguous for f in files):
+            reason = "repeated_hour"
+        elif window_in_repeated_hour(start, end, zone(tz_name)):
+            reason = "repeated_window"
     return {
         "files": len(files),
         "estimate_bytes": total,
         "coverage": coverage,
+        "coverage_reason": reason,
         "first_file_at": files[0].start_at if files else None,
         "last_file_end_at": files[-1].end_at if files else None,
         "note": "הייצוא מוריד קבצים שלמים מה־NVR ואז חותך לטווח (ב־keyframe); ללא ffmpeg הקבצים נמסרים כפי שהם (Hikvision PS)." if files else "אין הקלטה בטווח.",
@@ -735,7 +755,14 @@ class Worker:
             payload.remux = "unavailable"
             self._deliver_raw(d, payload, files)
         tz = zone(payload.timezone)
+        # FIX-VIDEO3-2571 (VD3-06): a file of the repeated hour was placed by a guess - its times (and so the cut and the actual range)
+        # may be an hour off. The manifest says so per file and as a note; the download name carries UTC, because the local digits of
+        # the repeated hour are the same for both of its occurrences
+        guessed = any(f.ambiguous for f in payload.files)
+        requested_repeated = instant_in_repeated_hour(req_from, tz) or instant_in_repeated_hour(req_to - dt.timedelta(seconds=1), tz)
         local = lambda s: parse_utc(s).astimezone(tz).strftime("%Y-%m-%d_%H-%M-%S")  # noqa: E731
+        if guessed or requested_repeated:
+            local = lambda s: parse_utc(s).strftime("%Y-%m-%d_%H-%M-%SZ")  # noqa: E731
         ext = Path(payload.output or "x.bin").suffix
         payload.output_name = f"{_safe(row['camera_name'])}_{local(row['requested_from'])}_{local(row['requested_to'])}{ext}"
         out = d / payload.output
@@ -750,11 +777,16 @@ class Worker:
             "actual_from": payload.actual_from,
             "actual_to": payload.actual_to,
             "timezone": payload.timezone,
-            "source": {"kind": "provision-isr-rtsp-backup" if ts else "hikvision-nvr-download-by-file", "files": [{k: v for k, v in asdict(f).items() if k != "playback_uri"} for f in payload.files]},
+            "actual_times": "guessed" if guessed else "from_recorder",
+            "coverage": payload.coverage,
+            "source": {"kind": "provision-isr-rtsp-backup" if ts else "hikvision-nvr-download-by-file",
+                       "files": [{**{k: v for k, v in asdict(f).items() if k != "playback_uri"}, "time_basis": TIME_BASIS_GUESSED if f.ambiguous else TIME_BASIS_EXACT}
+                                 for f in payload.files]},
             "container": payload.container,
             "remux": payload.remux,
             "output": {"name": payload.output_name, "bytes": out.stat().st_size, "sha256": payload.sha256},
-            "notes": ["SHA-256 proves integrity since export, not authenticity against the camera (chapter 27)."],
+            "notes": ["SHA-256 proves integrity since export, not authenticity against the camera (chapter 27).",
+                      *([GUESSED_NOTE_EN, GUESSED_NOTE_HE] if guessed else [])],
             "created_at": now_iso(),
         }
         (d / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")

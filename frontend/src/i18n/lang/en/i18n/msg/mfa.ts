@@ -179,7 +179,7 @@ export const en = {
   'אם לא תאשר תוך {seconds} שניות, הבקשה תבוטל ולא תבוצע.': 'If you do not confirm within {seconds} seconds, the request is cancelled and not carried out.',
   // FIX-PHONEKEY-2570 (SA2-01): adding a phone key in the Android app; where it is available
   'אין מפתחות טלפון.': 'No phone keys.',
-  'אין מפתחות טלפון. מוסיפים מפתח מתוך אפליקציית Arx ל־Android (גרסה {v} ומעלה): החשבון שלי › אבטחה › מפתחות טלפון.':
+  'אין מפתחות טלפון. מוסיפים מפתח מתוך אפליקציית Arx ל־Android (גרסה {v} ומעלה): החשבון שלי ‹ אבטחה ‹ מפתחות טלפון.':
     'No phone keys. A phone key is added from the Arx Android app (version {v} or later): My account › Security › Phone keys.',
   'כדי להוסיף מפתח טלפון צריך לעדכן את אפליקציית Arx ל־Android לגרסה {v} ומעלה.': 'To add a phone key, update the Arx Android app to version {v} or later.',
   'לטלפון הזה כבר יש מפתח פעיל בחשבון. כדי להחליף אותו, בטלו אותו קודם.': 'This phone already has an active key on the account. To replace it, revoke it first.',
@@ -199,17 +199,12 @@ export const en = {
   'הטלפון לא הצליח ליצור את המפתח. המפתח לא נוסף.': 'The phone could not create the key. No key was added.',
   'הזמן לרישום עבר. לחצו שוב על ״הוספת מפתח בטלפון הזה״.': 'The registration timed out. Press "Add a key on this phone" again.',
   'הטלפון הזה': 'This phone',
-  'זמין באפליקציית Arx ל־Android מגרסה {v}: רושמים בה מפתח טלפון (החשבון שלי › אבטחה) ומפעילים את ההגדרה מתוכה.':
+  'זמין באפליקציית Arx ל־Android מגרסה {v}: רושמים בה מפתח טלפון (החשבון שלי ‹ אבטחה) ומפעילים את ההגדרה מתוכה.':
     'Available in the Arx Android app from version {v}: register a phone key there (My account › Security) and switch this on from the app.',
-  // FIX-PHONEKEY-2570 (SA2-02): the line the phone shows, from the signed payload
-  'אישור הפעולה ב־SmplWise Arx': 'Confirm the action in SmplWise Arx',
-  'רישום מפתח הטלפון לחשבון': 'Register the phone key with the account',
-  'כניסה לחשבון': 'Sign in to the account',
-  'אישור הזהות שלך': 'Confirm your identity',
-  'אישור בקשה ממסך אחר · מספר {n}': 'Approve a request from another screen · number {n}',
-  'פעולה באזעקה': 'An alarm action',
-  'שינוי דרכי האימות': 'Changing sign-in methods',
-  'שחזור גיבוי': 'Restoring a backup',
-  'קוד חדש למפתח הגשר': 'A new bridge key code',
-  'פעולה רגישה · {action}': 'A sensitive action · {action}',
+  // FIX-SA3-2571 (SA3-01): the add only on a known state; a registration whose answer was lost
+  'בודק את המפתח בטלפון…': 'Checking the key on this phone…',
+  'האפליקציה לא ענתה. סגרו ופתחו את המסך שוב.': 'The app did not answer. Close this screen and open it again.',
+  'מפתח הטלפון שנרשם קודם נשמר עכשיו בטלפון הזה.': 'The phone key registered earlier is now kept on this phone.',
+  'לא התקבלה תשובה מהשרת על הרישום. הטלפון שומר את המפתח הקודם; פתחו שוב את המסך כדי לבדוק אם המפתח נוסף.':
+    'The server did not answer the registration. The phone keeps its previous key; open this screen again to check whether the key was added.',
 };

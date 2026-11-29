@@ -222,7 +222,7 @@ def _ctx(request: Request, conn: sqlite3.Connection, principal: Principal, *, sy
 
 def _writer(request: Request, conn: sqlite3.Connection, principal: Principal) -> ops.W:
     _bind(request)
-    return ops.W(conn, principal, settings_of(request), _rid(request))
+    return ops.W(conn, principal, settings_of(request), _rid(request), request=request)
 
 
 def _bridge_writer(request: Request, conn: sqlite3.Connection, principal: Principal) -> ops.W:

@@ -64,6 +64,7 @@ export interface CastConfigRelay {
 
 export interface CastPutConfig {
   changed: string[];
+  stopped?: number;
   config: Record<string, unknown>;
   relay: CastConfigRelay;
   bridge: CastPutConfigBridge;
@@ -82,6 +83,7 @@ export interface CastPutScreen {
   key: string;
   settings: Record<string, unknown>;
   changed: string[];
+  stopped?: number;
 }
 
 export interface CastSession {

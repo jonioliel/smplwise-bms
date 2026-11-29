@@ -193,8 +193,8 @@ test.describe('S12: the parity report and the side-by-side checklist', () => {
     expect(parity.asked).toEqual([]);
   });
 
-  test('the checklist: per switched screen the two ways to look and what to compare; ticks stay in this browser', async ({ page }, info) => {
-    await boot(page);
+  test('the checklist: per switched screen the two ways to look and what to compare; ticks are kept on the server', async ({ page }, info) => {
+    const { mock } = await boot(page);
     const item = page.locator(`${PARITY} input[data-parity-item="people:item_sample_person"]`);
     // overview, stations, people, events and - with S9 merged (integ-249), whose switch is access.ui.schedules - schedules
     await expect(page.locator(`${PARITY} [data-parity-checklist]`)).toHaveCount(5);
@@ -205,6 +205,10 @@ test.describe('S12: the parity report and the side-by-side checklist', () => {
     await expect(page.locator(`${PARITY} [data-parity-checklist="stations"] a[data-parity-open="classic"]`)).toHaveAttribute('href', '#/wiskey/devices?classic=1');
     await item.check();
     await expect(page.locator(`${PARITY} [data-parity-progress]`)).toHaveText(/^1 מתוך \d+$/);
+    // FIX-SA5-2573 / SA5-07: shared by the administrators - the tick is the server's (who and when), not this browser's
+    await expect.poll(() => mock.calls.filter((c) => c.method === 'PUT' && c.path === 'access-control/parity/checklist').length).toBe(1);
+    expect(await page.evaluate(() => localStorage.getItem('sw.access.parity.checklist'))).toBeNull();
+    await expect(page.locator(`${PARITY} [data-parity-checklist="people"] label.item`).last()).toHaveAttribute('title', /^מנהל מערכת · /);
     await page.reload();
     await expect(page.locator(`${PARITY} input[data-parity-item="people:item_sample_person"]`)).toBeChecked({ timeout: 30_000 });
     await shot(page, info, 'parity-checklist', `${PARITY} sw-card[data-access-card="parity-checklist"]`);

@@ -27,7 +27,7 @@ import { formatDate, formatWhen, zoneNote } from '../time';
 import { computeForm, formatMoney, formatRate, newLine, type LineDraft, type LineKind } from '../claim/claim-model';
 import { claimLang, ct, errorText, type ClaimTextKey } from '../claim/claim-text';
 import { rfqText, isRfqKey, type RfqKey } from './rfq-text';
-import { filesCard } from './rfq-files';
+import { filesCard, releaseFiles } from './rfq-files';
 // CR-RFQ-PAYMENT-SCHEDULE: the terms module is its own lazy chunk (`rfq-page-terms-*`), fetched only when the answer carries
 // `form.payment` or `terms` (the installation switch is OFF by default) - integ/264 RFQ budget decision (a)
 import type { ArrivalUi, TermsHost } from './rfq-page-terms';
@@ -36,7 +36,7 @@ type TermsModule = typeof import('./rfq-page-terms');
 type UpModule = typeof import('./rfq-upload');
 import {
   bodySig, cridFor, draftFromQuote, draftProblems, freshDraft, isoToDay, kindList, outsideWindow, parseRfqDraft, quoteWire, quoting, rfqFailure, rfqKinds, rfqScreen,
-  rfqSettings, safeMapUrl, timeLeft, type RfqDraft, type RfqScreen,
+  rfqSettings, safeMapUrl, switchCurrency, timeLeft, type RfqDraft, type RfqScreen,
 } from './rfq-state';
 
 export interface RfqHost {
@@ -82,6 +82,9 @@ class RfqPage {
   private terms: TermsModule | null = null;
   private termsAsked = false;
   private up: UpModule | null = null;
+  /** FIX-TK5-2573 (deep review TK5-09): the request's files card, built once per answer and language - a repaint (a line added, a
+   * currency change, an upload step) keeps it, so no thumbnail is downloaded again; a replaced card releases its `blob:` addresses */
+  private files: { of: unknown; lang: Lang; el: HTMLElement } | null = null;
   /** a draft kept in this tab from before a reload: an update of a live quote reopens the form */
   private restored = false;
   /** a kept draft of a FIRST quote: dropped when a live quote exists meanwhile (it was sent, perhaps from another device) */
@@ -499,12 +502,19 @@ class RfqPage {
       screen === 'awarded' && this.terms ? this.terms.termsCard(this.termsHost(), v, this.arrivalUi, (a) => void this.arrival(a)) : null,
       ended ? null : this.requestCard(v),
       // RFQATT (contract 19.4): the request's files - pictures in a lightbox, documents only as downloads; never on an ended page
-      !ended && v.rfq?.attachments?.length ? filesCard(v.rfq.attachments, this.creds, 'rfq', this.lang) : null,
+      !ended && v.rfq?.attachments?.length ? this.filesEl(v.rfq.attachments) : null,
       ended ? null : this.quoteBlock(v, screen),
       this.up && v.uploads ? this.up.uploadCard(v.uploads, this.creds, this.lang, () => void this.load(false), () => this.dead(), () => this.render()) : null,
       !ended && can.decline && screen === 'open' ? this.declineBlock(v) : null,
       ended ? null : this.threadCard(v)),
     this.footer());
+  }
+
+  private filesEl(of: Parameters<typeof filesCard>[0]): HTMLElement {
+    if (this.files && this.files.of === of && this.files.lang === this.lang) return this.files.el;
+    if (this.files) releaseFiles(this.files.el);
+    this.files = { of, lang: this.lang, el: filesCard(of, this.creds, 'rfq', this.lang) };
+    return this.files.el;
   }
 
   /** The state of the request in one card: deadline passed, selected, closed, cancelled, "not interested". Nothing about other vendors. */
@@ -649,7 +659,7 @@ class RfqPage {
     const currencies = s?.currencies ?? ['ILS'];
     if (currencies.length > 1) {
       const sel = h('select', { class: 'swc-input', attrs: { 'aria-label': this.c('currency'), 'data-rfq-currency': true },
-        on: { change: (e) => { d.form.currency = (e.target as HTMLSelectElement).value; this.keep(); this.paintFigures(); } } });
+        on: { change: (e) => { switchCurrency(d, v, (e.target as HTMLSelectElement).value); this.keep(); this.render(); } } });
       for (const cur of currencies) sel.appendChild(h('option', { attrs: { value: cur, selected: cur === d.form.currency } }, cur));
       f.appendChild(h('label', { class: 'swc-field' }, h('span', { class: 'swc-label' }, this.c('currency')), sel));
     }
@@ -669,7 +679,7 @@ class RfqPage {
     const add = h('div', { class: 'swc-row swc-add' });
     for (const k of kinds) {
       add.appendChild(h('button', { class: 'swc-btn swc-small', attrs: { type: 'button', 'data-rfq-add': k, 'aria-label': `${this.c('line_add')}: ${this.kindName(k)}` },
-        on: { click: () => { if (d.form.lines.length >= (s?.limits.lines ?? 30)) return; d.form.lines.push(newLine(k, s)); this.keep(); this.render(); } } }, `+ ${this.kindName(k)}`));
+        on: { click: () => { if (d.form.lines.length >= (s?.limits.lines ?? 30)) return; d.form.lines.push(newLine(k, rfqSettings(v, d.form.currency))); this.keep(); this.render(); } } }, `+ ${this.kindName(k)}`));
     }
     f.appendChild(add);
     this.figuresHost = h('div', { class: 'swc-figures', attrs: { 'data-rfq-figures': true } });
@@ -719,7 +729,7 @@ class RfqPage {
     const s = rfqSettings(v);
     const kinds = rfqKinds(v);
     const sel = h('select', { class: 'swc-input swc-kind', attrs: { 'aria-label': this.c('line_kind'), 'data-rfq-kind': true },
-      on: { change: (e) => { const next = newLine((e.target as HTMLSelectElement).value as LineKind, s, ln.key); next.description = ln.description; d.form.lines[i] = next; this.keep(); this.render(); } } });
+      on: { change: (e) => { const next = newLine((e.target as HTMLSelectElement).value as LineKind, rfqSettings(v, d.form.currency), ln.key); next.description = ln.description; d.form.lines[i] = next; this.keep(); this.render(); } } });
     for (const k of kinds) sel.appendChild(h('option', { attrs: { value: k, selected: k === ln.kind } }, this.kindName(k)));
     const num = (key: 'hours' | 'rate' | 'quantity' | 'unit_price' | 'amount', label: ClaimTextKey) => {
       const input = h('input', { class: 'swc-input', attrs: { type: 'text', inputmode: 'decimal', autocomplete: 'off', dir: 'ltr', 'data-quote-field': key },

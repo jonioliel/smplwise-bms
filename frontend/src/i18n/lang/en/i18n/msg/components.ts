@@ -355,6 +355,7 @@ export const en = {
   'עוצר את ההסלמה': 'Stops the escalation',
   'שם השרת לא נמצא': 'Server name not found',
   'החיבור לשרת נדחה': 'The server refused the connection',
+  'כתובת השרת מצביעה על המערכת עצמה או על כתובת מקומית, ולכן נחסמה': 'The server address points at this system or a local address, so it was blocked',
   'כשל בהצפנה': 'Encryption failed',
   'השרת דחה את ההודעה': 'The server rejected the message',
   'השרת לא ענה בזמן': 'The server did not answer in time',
@@ -1038,4 +1039,6 @@ export const en = {
   // FIX-HOME-MAPS-2570 (MH-04)
   'הכיבוי של החדר עדיין רץ - אפשר ללחוץ שוב כשיסתיים': 'This room is still being turned off - tap again when it finishes',
   'כיבוי של חדר אחר עדיין רץ - לא נשלח דבר. אפשר ללחוץ שוב כשיסתיים': 'Another room is still being turned off - nothing was sent. Tap again when it finishes',
+  // FIX-MH3-2571 (FE3-09)
+  'לא ידוע אם {unknown} מתוך {total} כובו - בדקו במקום לפני שליחה נוספת': 'Not known whether {unknown} of {total} turned off - check on site before sending again',
 };

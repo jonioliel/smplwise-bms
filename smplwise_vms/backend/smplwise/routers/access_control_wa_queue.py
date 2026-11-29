@@ -257,12 +257,14 @@ def _settle_message(act: base._Act, row: dict[str, Any], view: Any, raw: Any) ->
     message_id = row["request_id"]
     with act.db.connection(mode="read", label="wa job message") as c:
         r = store.message_outcome(c, message_id)
-    pacing = wq.pacing_of_job(raw)
-    if pacing is not None:
-        reason = "rate_limited"
-        wq.note_wiskey_slowdown(act.db, account=_account_of(act, row["template_id"]), retry_after_s=pacing["retry_after_s"])
     if r is None or r[0] != "pending":
         return  # already finished (or aged out): one outcome per record
+    pacing = wq.pacing_of_job(raw)
+    if pacing is not None:
+        # FIX-CU5-2573 (review CU5-06): noted once, by the call that settles the record - every later read of the same finished job
+        # (the job document keeps its pacing outcome) used to push the account's back-off forward again
+        reason = "rate_limited"
+        wq.note_wiskey_slowdown(act.db, account=_account_of(act, row["template_id"]), retry_after_s=pacing["retry_after_s"])
     M.finish_attempt(act.db, principal=act.principal, message_id=message_id, person_id=row["person_id"], outcome=outcome, reason=reason,
                      request_id=act.rid, audit_details={**act.details, "kind": "template_installed", "job_state": view.state})
 

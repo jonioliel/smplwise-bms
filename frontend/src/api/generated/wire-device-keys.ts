@@ -46,6 +46,7 @@ export interface DeviceKeyRow {
   last_used_at: string | null;
   attested: "failed" | "hardware" | "none" | "not_checked" | "software";
   counts: boolean;
+  fp?: string | null;
 }
 
 /**

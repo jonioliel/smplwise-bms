@@ -69,6 +69,8 @@ export class SystemMapping extends LitElement {
   @state() private forceFull = false;
   /** MULTI-BUILDING-SAFETY-2500 (owner 22.11, Q63): the check before turning the switch on is open. */
   @state() private checkOpen = false;
+  /** FIX-SA4-2572 (SA4-07 item 6): the "building permission by" choice waiting for its confirmation. */
+  @state() private pendingReach: BuildingReach | null = null;
 
   static styles = css`
     :host {
@@ -391,7 +393,22 @@ export class SystemMapping extends LitElement {
         <div class="col">${this.renderHealth(c.health)}${this.renderSwitch()}${this.renderBuildings(c.sum)}</div>
         <div class="col">${this.renderVersions()}${this.renderSettings()}</div>
       </div>
-      ${assistant}${this.renderRestoreDialog()}${this.renderCheck()}`;
+      ${assistant}${this.renderRestoreDialog()}${this.renderReachConfirm()}${this.renderCheck()}`;
+  }
+
+  /** FIX-SA4-2572 (fourth deep review SA4-07 item 6): "building permission by" decides who reaches devices through the area mapping -
+   * the change is confirmed in a dialog that says what it does, never saved on one press of the control. */
+  private renderReachConfirm() {
+    const mode = this.pendingReach;
+    if (!mode) return nothing;
+    const text = mode === 'map_and_mapping'
+      ? tr('מי שקיבל הרשאה לבניין ישלוט גם בהתקנים שהאזור שלהם ממופה לבניין, ולא רק בהתקנים שמוצבים במפות הקומות שלו.')
+      : tr('מי שקיבל הרשאה לבניין ישלוט רק בהתקנים שמוצבים במפות הקומות שלו. התקנים שמגיעים אליו רק דרך המיפוי ייצאו מההרשאה.');
+    return html`<sw-dialog open heading=${tr('לשנות את הרשאת הבניין?')} subheading=${BUILDING_REACH_TEXT[mode]} data-mapping-reach-confirm @close=${() => (this.pendingReach = null)}>
+      <div class="msg">${text} ${tr('חל רק כשריבוי בניינים פעיל.')}</div>
+      <sw-button slot="footer" variant="ghost" @click=${() => (this.pendingReach = null)}>${tr('ביטול')}</sw-button>
+      <sw-button slot="footer" variant="primary" data-mapping-reach-apply ?disabled=${this.busy} @click=${() => { this.pendingReach = null; void this.setReach(mode); }}>${tr('שנה')}</sw-button>
+    </sw-dialog>`;
   }
 
   /** MULTI-BUILDING-SAFETY-2500: the check before turning multi-building on (screens/mb-enable-check.ts). */
@@ -497,7 +514,7 @@ export class SystemMapping extends LitElement {
     return html`<div class="set" data-mapping-setting="building_reach">
       <span class="l">${tr('הרשאת בניין לפי')}</span>
       <span class="h">${cur === 'map_and_mapping' ? tr('מי שקיבל הרשאה לבניין שולט בהתקנים שמוצבים במפות הקומות שלו, וגם בהתקנים שהאזור שלהם ממופה לבניין.') : tr('מי שקיבל הרשאה לבניין שולט בהתקנים שמוצבים במפות הקומות שלו בלבד.')} ${tr('חל רק כשריבוי בניינים פעיל.')}${d.can_set_reach ? '' : ` ${tr('רק מנהל הרשאות יכול לשנות.')}`}</span>
-      <sw-segmented label=${tr('הרשאת בניין לפי')} value=${cur} ?disabled=${!can} @change=${(e: CustomEvent<SegmentedChange>) => void this.setReach(e.detail.value as (typeof BUILDING_REACH_CHOICES)[number])}
+      <sw-segmented label=${tr('הרשאת בניין לפי')} value=${cur} ?disabled=${!can} @change=${(e: CustomEvent<SegmentedChange>) => { const v = e.detail.value as (typeof BUILDING_REACH_CHOICES)[number]; if (v !== cur) this.pendingReach = v; }}
         .options=${BUILDING_REACH_CHOICES.map((v) => ({ value: v, label: BUILDING_REACH_TEXT[v], attrs: { 'data-mapping-option': v } }))}></sw-segmented></div>`;
   }
 

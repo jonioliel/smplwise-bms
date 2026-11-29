@@ -13,9 +13,16 @@ the row). Proven here:
   are audited by an enclosing context (routers/automations.py scene capture: `with w.audited(...)`), or sit in files other 2.57 rows
   were changing at the time (listed in docs/changes/FIX-SECURITY2-2570.md). A new un-audited 403 fails this test: raise it through
   `rbac.audited_refusal` (or `rbac.require`), or - when it is not a permission refusal - raise the file's number here with a reason.
+
+FIX-SA3-2571 (third deep review SA3-04): a stronger counter. Only an audit that belongs to the refusal hides a raise - `audited_refusal(`,
+an audit call with `decision="denied"`, `audited(`, or a helper call (`refuse...(`, `refused(`, `denied(`, `failed(`, `audit_...(`)
+whose definition in the same file writes the row itself; an `audit(... decision="allowed")` of the statement before, a `def` line, or
+a helper that only returns its error no longer counts. A 403 written over two lines (`ApiError(` + newline + `403`) is seen, and the
+services/ directory has its own baseline.
 """
 from __future__ import annotations
 
+import bisect
 import re
 import types
 from collections import Counter
@@ -31,6 +38,7 @@ from smplwise.services import playback_groups as pg
 
 API = "/api/v1"
 ROUTERS = Path(__file__).resolve().parents[1] / "smplwise" / "routers"
+SERVICES = Path(__file__).resolve().parents[1] / "smplwise" / "services"
 
 # ---------------------------------------------------------------- the helper
 
@@ -99,14 +107,18 @@ def test_another_users_playback_session_is_an_audited_403(settings, client, monk
 
 # ---------------------------------------------------------------- the ratchet
 
-_RAISE = re.compile(r"raise forbidden\(|ApiError\(\s*403\b")
-_AUDITED = re.compile(r"audit\w*\(|refus\w*\(|\bdenied\(")
+_RAISE = re.compile(r"raise forbidden\(|ApiError\(\s*403\b")  # `\s*` spans a line break: a 403 on the next line is seen
+_DEF = re.compile(r"\s*(async\s+)?def\s")
+_AUDIT_OF_DENIAL = re.compile(r"audited_refusal\(|decision\s*=\s*[\"']denied[\"']|\baudited\(")
+_HELPER = re.compile(r"(?<![\w.])(?:\w+\.)?(_?refuse\w*|refused|_?denied|_?failed|_?audit_\w+)\(")
+_BODY_AUDITS = re.compile(r"\baudit\w*\(|[\"']denied[\"']")
 
 # Un-audited hand-written 403s per router file after FIX-SECURITY2-2570 (2.57; 56 before it, 35 after it) and RELEASE-2570-TRAIN
 # (26: the playback session, saved views x3, the HA action poll, the device token's remote refusal, tickets x3 audited). May only go DOWN.
+# FIX-SA3-2571: counted by the stronger counter (27 on the 2.57 train at 9688a783b; alarm.py's wrong codes are audited by `audit_wrong` / `failed`, which the counter
+# now checks in their definitions).
 BASELINE: dict[str, int] = {
     "access_control_profiles.py": 1,  # WisKey itself refused the read (a state of the remote system)
-    "alarm.py": 1,  # a wrong code (its attempt is audited through `failed(...)` just above)
     "automations.py": 1,  # scene capture: audited by the enclosing `with w.audited("automation.capture", ...)`
     "bulk_people.py": 1,  # interactive (browser) sessions only - a channel rule
     "calendar_feeds.py": 1,  # a feed's remote switch from the remote channel - local only
@@ -122,17 +134,60 @@ BASELINE: dict[str, int] = {
     "second_factor.py": 1,  # a step-up challenge (the proof is asked for, not refused)
     "service_identity.py": 2,  # defence in depth after an audited `require`: never for an Arx-only identity
     "system_update.py": 1,  # cross-site request (CSRF)
+    "tickets_contacts.py": 1,  # FIX-TK3-2571 (TK3-04): the readiness strip the handlers page reads by itself on every opening - not a person's action
+    "tickets_rfq.py": 1,  # FIX-TK3-2571 (TK3-04): the navigation badge poll the app makes by itself for EVERY user - not a person's action
     "wall.py": 2,  # the profile does not allow acknowledging; a photo folder outside the system's - configuration / validation
 }
+
+
+# FIX-SA3-2571 (SA3-04): the hand-written 403s of services/ with no audit of their own (most are raised to a router that audits the
+# refusal it catches, or are policy states). Counted by the same counter; may only go DOWN.
+SERVICES_BASELINE: dict[str, int] = {
+    "access_external.py": 1, "access_grants.py": 10, "access_history.py": 1, "access_request.py": 1, "automation_ops.py": 15,
+    "building_scope.py": 1, "capture_lease.py": 4, "device_bulk.py": 4, "door_automation.py": 10, "door_emergency_grants.py": 1,
+    "door_run_guard.py": 1, "ha_camera_streams.py": 1, "ha_user_auth.py": 10, "intercom_adapter.py": 1, "intercom_messaging.py": 1,
+    "intercom_writes.py": 2, "local_identity.py": 3, "local_passkeys.py": 4, "media_query.py": 1, "recorders/frigate_http.py": 1,
+    "schedule_ops.py": 13, "service_identity.py": 3, "step_up.py": 2, "tickets/access.py": 1, "tickets/assignees.py": 2,
+    "tickets/dept_handlers.py": 5, "tickets/intake.py": 3, "user_passkeys.py": 2,
+}
+# RELEASE-2570-TRAIN: schedule_ops.py 11 -> 13 - FIX-AUTOMATION3-2571 added two branches to `reason_error` (an unreadable scheduled item;
+# a grant a scheduled script / scene reaches), the same rights -> error mapping as its other branches: raised to the caller that audits.
+
+
+def _helper_audits(lines: list[str], name: str) -> bool:
+    """A same-file helper hides a raise only when a definition of it in the file writes the row itself (an audit call or a "denied"
+    decision in its body); a helper defined elsewhere (imported, shared) is trusted."""
+    found = False
+    for j, line in enumerate(lines):
+        m = re.match(r"(\s*)(async\s+)?def\s+" + re.escape(name) + r"\(", line)
+        if not m:
+            continue
+        found = True
+        indent = len(m.group(1))
+        body = []
+        for nxt in lines[j + 1:j + 25]:
+            if nxt.strip() and len(nxt) - len(nxt.lstrip()) <= indent:
+                break
+            body.append(nxt)
+        if _BODY_AUDITS.search("\n".join(body)):
+            return True
+    return not found
 
 
 def unaudited(root: Path = ROUTERS) -> Counter:
     out: Counter = Counter()
     for f in sorted(root.rglob("*.py")):
-        lines = f.read_text(encoding="utf-8").splitlines()
-        for i, line in enumerate(lines):
-            if _RAISE.search(line) and not _AUDITED.search("\n".join(lines[max(0, i - 6):i + 1])):
-                out[f.relative_to(root).as_posix()] += 1
+        text = f.read_text(encoding="utf-8")
+        lines = text.splitlines()
+        starts = [0]
+        for line in lines:
+            starts.append(starts[-1] + len(line) + 1)
+        for m in _RAISE.finditer(text):
+            i = bisect.bisect_right(starts, m.start()) - 1
+            window = "\n".join(line for line in lines[max(0, i - 6):i + 1] if not _DEF.match(line))
+            if _AUDIT_OF_DENIAL.search(window) or any(_helper_audits(lines, h) for h in _HELPER.findall(window)):
+                continue
+            out[f.relative_to(root).as_posix()] += 1
     return out
 
 
@@ -144,6 +199,29 @@ def test_ratchet_unaudited_hand_written_403s_only_go_down():
         + " - raise it through rbac.audited_refusal (or rbac.require); if it is not a permission refusal, raise the number in BASELINE with a reason"
     )
     assert sum(now.values()) <= sum(BASELINE.values())
+
+
+def test_ratchet_services_unaudited_403s_only_go_down():
+    """FIX-SA3-2571 (SA3-04): services/ is counted too."""
+    now = unaudited(SERVICES)
+    grown = {f: (n, SERVICES_BASELINE.get(f, 0)) for f, n in now.items() if n > SERVICES_BASELINE.get(f, 0)}
+    assert not grown, "a hand-written 403 in services/ without an audit row (file: (now, allowed)): " + repr(grown)
+    assert sum(now.values()) <= sum(SERVICES_BASELINE.values())
+
+
+def test_ratchet_counter_is_not_fooled(tmp_path):
+    """FIX-SA3-2571 (SA3-04): an `allowed` audit just before, a helper's `def` line, a helper that does not audit, a 403 on the next
+    line - each still counts; a helper that audits, an audit of the denial, `audited_refusal` do not."""
+    (tmp_path / "r.py").write_text(
+        "def a(conn, p):\n    audit(conn, actor=p, action='x', decision='allowed')\n    raise forbidden(permission='x')\n\n\n\n\n\n\n\n"
+        "def _refuse_quietly(exc):\n    return exc\n\n\n\n\n\n\n\n"
+        "def b(conn, p):\n    raise _refuse_quietly(ApiError(403, 'x', 'x'))\n\n\n\n\n\n\n\n"
+        "def _refuse_media_managed(p):\n    raise ApiError(\n        403, 'x', 'x')\n\n\n\n\n\n\n\n"
+        "def _refuse_loudly(conn, p, exc):\n    audit(conn, actor=p, action='x', decision='denied')\n    return exc\n\n\n\n\n\n\n\n"
+        "def c(conn, p):\n    raise _refuse_loudly(conn, p, ApiError(403, 'x', 'x'))\n\n\n\n\n\n\n\n"
+        "def d(conn, p):\n    audit(conn, actor=p, action='x', decision=\"denied\")\n    raise forbidden(permission='x')\n",
+        encoding="utf-8")
+    assert unaudited(tmp_path) == Counter({"r.py": 3})
 
 
 def test_ratchet_counter_sees_a_new_unaudited_403(tmp_path):

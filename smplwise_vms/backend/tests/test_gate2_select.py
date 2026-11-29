@@ -68,7 +68,7 @@ def test_failed_files_reads_backend_and_spec_items(tmp_path):
 def test_quarantine_rules(tmp_path):
     today = dt.date(2026, 10, 25)
     q = {"entries": [
-        {"match": "test_ok", "category": "backend", "ticket": "T1", "owner": "lead", "reason": "r", "added": "2026-10-20", "expires": "2026-10-27"},
+        {"match": "test_ok.py", "category": "backend", "ticket": "T1", "owner": "lead", "reason": "r", "added": "2026-10-20", "expires": "2026-10-27"},
         {"match": "old", "ticket": "T2", "owner": "lead", "reason": "r", "added": "2026-10-01", "expires": "2026-10-08"},
         {"match": "long", "ticket": "T3", "owner": "lead", "reason": "r", "added": "2026-10-20", "expires": "2026-10-28"},   # 8 days > 7
         {"match": "noticket", "owner": "lead", "reason": "r", "added": "2026-10-20", "expires": "2026-10-26"},
@@ -76,13 +76,13 @@ def test_quarantine_rules(tmp_path):
     p = tmp_path / "q.json"
     p.write_text(json.dumps(q))
     active, probs = v.load_quarantine(p, today)
-    assert [e["match"] for e in active] == ["test_ok"] and len(probs) == 4
+    assert [e["match"] for e in active] == ["test_ok.py"] and len(probs) == 4
     full = v.load_quarantine_full(p, today)
     assert [e["match"] for e in full["expired"]] == ["old"]                 # expired: listed, explains nothing any more
 
 
 def test_verdict_classification_and_exit_codes(tmp_path):
-    entries = [{"match": "test_flaky", "category": "*", "ticket": "T", "owner": "o", "reason": "r", "added": "2026-10-20", "expires": "2026-10-27"}]
+    entries = [{"match": "test_flaky.py", "category": "*", "ticket": "T", "owner": "o", "reason": "r", "added": "2026-10-20", "expires": "2026-10-27"}]
     rep = {"verdict": "fail", "branch": "release/x", "sha": "s", "items": [
         {"category": "backend", "id": "tests/test_flaky.py::t", "status": "FAIL", "reason": ""}]}
     c = v.classify(rep, entries)

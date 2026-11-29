@@ -19,6 +19,7 @@ import type { CatalogMaterialLookup } from '../map/material-resolve';
 import { DEMO_AREAS, DEMO_CAMERAS, DEMO_ENTITIES, demoBaseDoc, demoDetect, demoRooms, demoTruthDoc } from './wizard-demo';
 import { normalizePrefs, type PlaceCamera, type PlaceEntity, type WizardPrefs } from './wizard-model';
 import { planDrawingDataUrl } from './wizard-draw';
+import { dropEarlierRooms } from './wizard-rooms';
 
 export interface Draft {
   doc: GeometryDoc;
@@ -158,7 +159,7 @@ class ApiBackend implements WizardBackend {
     return { rooms: r.rooms.map((c) => ({ polygon: c.polygon, name: '' })), existingAuto: r.existing_auto };
   }
   async acceptRooms(rooms: { polygon: { x: number; y: number }[]; name: string; kind: ZoneKind }[], replaceAuto: boolean, dropFirst: string[]) {
-    for (const id of dropFirst) await deleteZone(id).catch(() => undefined); // the wizard's own rooms of an earlier pass
+    await dropEarlierRooms(dropFirst, deleteZone); // the wizard's own rooms of an earlier pass (FIX-MH3-2571: only a 404 is passed over)
     const r = await acceptZones(this.floorId, rooms, replaceAuto);
     const made = new Set(r.created);
     // the answer lists every zone of the floor; keep the order of the request (created ids come back in it)

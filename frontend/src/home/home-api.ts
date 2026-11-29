@@ -13,6 +13,7 @@ import { canAnywhere } from '../api/session';
 import { tr } from '../i18n/msg/home';
 import { doorPhaseOf, lockKnown, type DoorPhase } from './home-logic';
 import type { HBuilding } from './home-buildings';
+import { homeZone, ymdIn } from './home-zone';
 
 export type Interface = 'home' | 'full';
 export type HomeModule = 'lights' | 'climate' | 'shades' | 'doors' | 'cameras' | 'energy' | 'alerts' | 'scenes' | 'security'
@@ -203,9 +204,10 @@ export function relTime(iso: string, now = Date.now()): string {
   if (min < 1) return tr('עכשיו');
   if (min < 60) return min === 1 ? tr('לפני דקה') : tr('לפני {min} דקות', { min });
   const d = new Date(t);
-  const hm = d.toLocaleTimeString(uiLocale(), { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jerusalem' });
-  const today = new Date(now).toLocaleDateString('he-IL', { timeZone: 'Asia/Jerusalem' }) === d.toLocaleDateString('he-IL', { timeZone: 'Asia/Jerusalem' });
-  return today ? tr('היום, {hm}', { hm }) : `${d.toLocaleDateString(uiLocale(), { day: 'numeric', month: 'numeric', timeZone: 'Asia/Jerusalem' })}, ${hm}`;
+  const z = homeZone(); // FIX-MH4-2572 (MH4-05): the installation's zone
+  const hm = d.toLocaleTimeString(uiLocale(), { hour: '2-digit', minute: '2-digit', timeZone: z });
+  const today = ymdIn(now, z) === ymdIn(d, z);
+  return today ? tr('היום, {hm}', { hm }) : `${d.toLocaleDateString(uiLocale(), { day: 'numeric', month: 'numeric', timeZone: z })}, ${hm}`;
 }
 
 export async function loadAlerts(): Promise<HAlert[]> {

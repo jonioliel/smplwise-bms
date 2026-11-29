@@ -273,10 +273,12 @@ export class InfraElevators extends LitElement {
     const list = this.data.elevators;
     const manage = this.access.manage;
     const aff = addAffordances(manage, this.editing);
-    const stale = this.data.stale;
+    // FIX-UTIL3-2571 (review CU3-08): a failed refresh keeps the last answer on screen, but never as current - the same stale look
+    const lost = !!this.error;
+    const stale = this.data.stale || lost;
     const now = Date.now();
     const top = html`<div class="top lead-head"><div><h1>${elt('title')}</h1><p class="sub">${elt('subtitle')}</p></div><span class="sp"></span>
-      ${stale ? html`<sw-badge kind="stale" label=${elt('stale')} data-elevators-stale></sw-badge>` : nothing}
+      ${stale ? html`<sw-badge kind="stale" label=${lost ? elt('staleNoServer') : elt('stale')} data-elevators-stale=${lost ? 'server' : 'sync'}></sw-badge>` : nothing}
       ${aff.newButton ? html`<a class="new" href=${ELEVATORS_SETTINGS_HREF} data-elevators-new><sw-icon name="plus" size="16"></sw-icon>${elt('newElevator')}</a>` : nothing}
       ${aff.doneButton ? html`<button type="button" class="new" data-elevators-edit-done @click=${() => { this.editing = false; }}><sw-icon name="check" size="16"></sw-icon>${elt('editDone')}</button>` : nothing}</div>`;
     if (!list.length) {

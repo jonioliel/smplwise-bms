@@ -147,7 +147,12 @@ interface ReplaceMeterBody {
   note?: string;
   /** The meter's revision (optimistic concurrency). */
   revision?: number;
+  /** FIX-UTIL3-2571 (CU3-03): the replacement goes through although the preview warned (an outlier / a recent counter reset). */
+  confirm?: boolean;
 }
+
+/** FIX-UTIL3-2571 (CU3-03): what a replacement would do - nothing is saved (`POST energy/meters/{id}/replace/preview`). */
+export type ReplacePreview = Wire.EnergyReplacePreview;
 
 /** The adapter surface: what the screens call. */
 interface MeterAdapter {
@@ -159,6 +164,7 @@ interface MeterAdapter {
   rename(id: string, name: string, revision: number): Promise<Meter>;
   remove(id: string, revision: number): Promise<void>;
   replace(id: string, body: ReplaceMeterBody): Promise<MeterDetail>;
+  previewReplace(id: string, body: ReplaceMeterBody): Promise<ReplacePreview>;
   series(id: string, step: SeriesStep, from: string, to: string): Promise<SeriesPoint[]>;
   getSettings(): Promise<EnergySettings>;
   patchSettings(p: RetentionPatch): Promise<EnergySettings>;
@@ -321,8 +327,12 @@ const http: MeterAdapter = {
   },
   async replace(id, body) {
     const cur = body.revision ?? (await get<WireMeter>(`energy/meters/${encodeURIComponent(id)}`)).revision;
-    const w = await post<WireMeter>(`energy/meters/${encodeURIComponent(id)}/replace`, { revision: cur, old_final_reading_kwh: body.final_reading_kwh, new_start_reading_kwh: body.start_reading_kwh, ...(body.note ? { note: body.note } : {}) });
+    const w = await post<WireMeter>(`energy/meters/${encodeURIComponent(id)}/replace`, { revision: cur, old_final_reading_kwh: body.final_reading_kwh, new_start_reading_kwh: body.start_reading_kwh, ...(body.note ? { note: body.note } : {}), ...(body.confirm ? { confirm: true } : {}) });
     return wireDetail(w, new Map());
+  },
+  async previewReplace(id, body) {
+    const cur = body.revision ?? (await get<WireMeter>(`energy/meters/${encodeURIComponent(id)}`)).revision;
+    return post<Wire.EnergyReplacePreview>(`energy/meters/${encodeURIComponent(id)}/replace/preview`, { revision: cur, old_final_reading_kwh: body.final_reading_kwh, new_start_reading_kwh: body.start_reading_kwh });
   },
   async series(id, step, from, to) {
     const p = new URLSearchParams({ from, to, step });
@@ -407,6 +417,17 @@ const demoNow: MeterAdapter = {
     m.revision += 1;
     return delay({ ...m, epochs: list });
   },
+  previewReplace: (id, body) => {
+    const m = find(id);
+    const last = m.reading_kwh ?? 0;
+    const up = body.final_reading_kwh >= last;
+    const added = Math.max(0, Math.round((body.final_reading_kwh - last) * 1000) / 1000);
+    return delay<ReplacePreview>({
+      at: fx().FIXTURE_NOW, warnings: [], needs_confirm: false, undo_window_hours: 24,
+      final: { effect: up ? 'allocation' : 'record', reason: up ? 'replacement_final' : 'below_counter',
+        from: m.last_report_at, to: fx().FIXTURE_NOW, last_reading_kwh: m.reading_kwh, added_kwh: added, typical_daily_kwh: null, expected_kwh: null },
+    });
+  },
   series: (id, step, from, to) => delay(fx().fixtureSeries(id, step === '1h' ? 24 : Math.max(1, Math.min(400, Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000))), step === '1h' ? 3_600_000 : 86_400_000)),
   getSettings: () => {
     demoSettings ??= fx().fixtureSettings();
@@ -439,6 +460,7 @@ export const resumeMeter = (m: Pick<Meter, 'id' | 'revision'>) => meters().setSt
 export const renameMeter = (m: Pick<Meter, 'id' | 'revision'>, name: string) => meters().rename(m.id, name, m.revision);
 export const removeMeter = (m: Pick<Meter, 'id' | 'revision'>) => meters().remove(m.id, m.revision);
 export const replaceMeter = (m: Pick<Meter, 'id' | 'revision'>, body: Omit<ReplaceMeterBody, 'revision'>) => meters().replace(m.id, { ...body, revision: m.revision });
+export const previewReplaceMeter = (m: Pick<Meter, 'id' | 'revision'>, body: Omit<ReplaceMeterBody, 'revision' | 'confirm'>) => meters().previewReplace(m.id, { ...body, revision: m.revision });
 export const meterSeries = (id: string, step: SeriesStep, from: string, to: string) => meters().series(id, step, from, to);
 export const getRetention = () => meters().getSettings();
 export const putRetention = (p: RetentionPatch) => meters().patchSettings(p);

@@ -20,6 +20,7 @@ import { listCameras } from '../api/maps';
 import { healthReport, type HealthReport } from '../api/health';
 import { listNvrChanges, notifyStatus, nvrSystemApi, rollbackNvrChange, setNotify, type NotifyStatus, type NvrChange, type NvrSystem } from '../api/nvr';
 import { physicalOutcome } from '../api/physical-outcome';
+import { commandHold, holdText, nvrChangeWord } from './nvr-system-logic';
 import { confirmDialog } from '../components/confirm-dialog';
 import { focusIfLost } from '../components/focus-return';
 import '../components/sw-dialog';
@@ -272,6 +273,10 @@ export class SystemSetup extends LitElement {
         // the action itself was accepted; only the refresh after it failed
         this.sysOk = true;
         this.sysMsg = doneText();
+      } else if (commandHold(err) !== null) {
+        // FIX-VD4-2572: the server held a second reboot / disk check (the previous one may still be running) - nothing was sent, nothing failed
+        this.sysOk = 'warn';
+        this.sysMsg = holdText(label, commandHold(err)!);
       } else if (physical && physicalOutcome(err) === 'unknown') {
         this.sysOk = 'warn';
         this.sysMsg = `${label}: ${tr('לא ידוע אם הפעולה בוצעה · בדקו במקום לפני הפעלה חוזרת')}`;
@@ -333,7 +338,7 @@ export class SystemSetup extends LitElement {
                 ${d.smart
                   ? this.row('S.M.A.R.T.', tr('{v} · {v2}°C · {v3} ימי פעילות{v4}', { v: d.smart.all_eval ?? '—', v2: d.smart.temperature_c ?? '—', v3: d.smart.power_on_days ?? '—', v4: d.smart.test_status ? tr(' · בדיקה: {test_status} {test_percent}%', { test_status: d.smart.test_status, test_percent: d.smart.test_percent }) : '' }), d.smart.all_eval === 'functional' ? 'ok' : 'warn')
                   : this.row('S.M.A.R.T.', tr('לא זמין'))}
-                ${s.can.storage ? html`<div class="actions"><sw-button size="sm" icon="storage" ?disabled=${this.sysBusy} data-nvr-smart-test=${d.id} @click=${() => this.sysAction(tr('בדיקת S.M.A.R.T. קצרה'), () => this.sysApi.startSmartTest(d.id, 'short'))}>${tr('בדיקת S.M.A.R.T. קצרה')}</sw-button><span class="hint">${tr('מעמיסה את הדיסק בזמן ריצתה; מומלץ בשעות שקטות')}</span></div>` : nothing}
+                ${s.can.storage ? html`<div class="actions"><sw-button size="sm" icon="storage" ?disabled=${this.sysBusy} data-nvr-smart-test=${d.id} @click=${() => this.sysAction(tr('בדיקת S.M.A.R.T. קצרה'), () => this.sysApi.startSmartTest(d.id, 'short'), true)}>${tr('בדיקת S.M.A.R.T. קצרה')}</sw-button><span class="hint">${tr('מעמיסה את הדיסק בזמן ריצתה; מומלץ בשעות שקטות')}</span></div>` : nothing}
               </div>`)
             : html`<div class="hint">${tr('לא נקראו דיסקים{v}.', { v: s.errors.disks ? ` (${s.errors.disks})` : '' })}</div>`}
           ${this.sectionHead('bell', tr('יציאות אזעקה'))}
@@ -590,7 +595,7 @@ export class SystemSetup extends LitElement {
             : html`<div class="hint" data-nvr-no-permission>${tr('לכתיבה ל־NVR נדרשת ההרשאה "{permission}" — מוקנית למנהל המערכת, ולאחרים דרך תפקיד מותאם (הגדרות ‹ משתמשים והרשאות ‹ תפקידים), גם למנהל מערכת.', { permission: n.permission })}</div>`}
           ${this.notifyResult ? SystemSetup.statusLine(this.notifyResult, this.notifyOk, 'data-nvr-result') : nothing}
           ${this.changes.length ? html`<div class="syshead"><sw-icon name="history" size=${15}></sw-icon>${tr('שינויים אחרונים ב־NVR')}</div>
-            <ul class="changes" data-nvr-changes>${this.changes.map((c) => html`<li><span class="ltr">${c.created_at.slice(0, 16).replace('T', ' ')}</span> · ${c.target} · ${c.note || c.kind} · ${c.status === 'applied' ? tr('בוצע') : c.status === 'unchanged' ? tr('ללא שינוי') : c.status === 'rolled_back' ? tr('הוחזר') : c.status === 'unknown' ? tr('לא ידוע · לבדוק במקום') : tr('נכשל')}${c.actor_username ? ` · ${c.actor_username}` : ''}
+            <ul class="changes" data-nvr-changes>${this.changes.map((c) => html`<li><span class="ltr">${c.created_at.slice(0, 16).replace('T', ' ')}</span> · ${c.target} · ${c.note || c.kind} · <span data-nvr-change-status=${c.status}>${nvrChangeWord(c)}</span>${c.actor_username ? ` · ${c.actor_username}` : ''}
               ${c.status === 'applied' && n.can_write && c.writes_enabled !== false ? html`<sw-button variant="ghost" size="sm" ?disabled=${this.notifyBusy} data-nvr-rollback=${c.id} @click=${() => this.rollback(c)}>${tr('החזר')}</sw-button>` : nothing}
               ${c.status === 'applied' && c.writes_enabled === false ? html`<span class="dim" data-nvr-rollback-off=${c.id}>${tr('· החזר כבוי (שינויי הגדרות ב־NVR כבויים)')}</span>` : nothing}</li>`)}</ul>` : nothing}`}
       ${this.notifyPlan

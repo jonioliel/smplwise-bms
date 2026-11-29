@@ -6,6 +6,7 @@
  */
 import { uiLocale } from '../i18n/locale';
 import { tr } from '../i18n/msg/screens';
+import { wt } from './i18n';
 import type { Account, BillLine, BillState, SnoozeSettings } from '../api/water-billing';
 
 const M3 = new Intl.NumberFormat(uiLocale(), { minimumFractionDigits: 3, maximumFractionDigits: 3 });
@@ -66,6 +67,16 @@ export function linesByComponent(lines: BillLine[]): { water: BillLine[]; sewage
   return { water: lines.filter((l) => l.component === 'water'), sewage: lines.filter((l) => l.component === 'sewage') };
 }
 
+/** FIX-FE3-2571 (FE3-10): the change of a period against the one before, in whole percent - null when either is unknown or the one
+ * before used nothing (`"0.000"` is a truthy string: the old check gave "+Infinity%" / "NaN%"). */
+export function periodChange(m3: string | null | undefined, prev: string | null | undefined): number | null {
+  if (m3 == null || prev == null) return null;
+  const a = Number(m3);
+  const b = Number(prev);
+  if (!Number.isFinite(a) || !Number.isFinite(b) || b <= 0) return null;
+  return Math.round(((a - b) / b) * 100);
+}
+
 /** Snooze duration label: "15 ד׳", "שעה", "4 שעות", "יממה", "3 ימים" (the mockup's labels). */
 export function snoozeLabel(min: number): string {
   if (min < 60) return tr('{n} ד׳', { n: min });
@@ -75,9 +86,27 @@ export function snoozeLabel(min: number): string {
   return min % 1440 === 0 ? tr('{n} ימים', { n: min / 1440 }) : tr('{n} ימים', { n: Math.round((min / 1440) * 10) / 10 });
 }
 
+/** FIX-UTIL3-2571 (review CU3-35): today's date (YYYY-MM-DD) in the installation's zone (IANA) - never the UTC date, which is still
+ * yesterday between local midnight and 02:00 / 03:00 (a new price version, a new account's first period defaulted to the day before). */
+export function todayInZone(now: Date = new Date(), timeZone = 'Asia/Jerusalem'): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+}
+
 /** When a snooze that starts at `now` ends, as the split button's menu shows it: "HH:MM" today, "מחר HH:MM", "N ימים, HH:MM". */
 export function snoozeUntil(now: Date, min: number, timeZone = 'Asia/Jerusalem'): string {
-  const end = new Date(now.getTime() + min * 60_000);
+  return snoozeEnd(now, new Date(now.getTime() + min * 60_000), timeZone);
+}
+
+/** FIX-FE3-2571 (FE3-03): the toast after a snooze, from the end the SERVER returned (`snoozed_until`) - it applies its configured
+ * default when no duration was sent, so a duration computed here could be wrong. The duration is named only when it was sent. */
+export function snoozedToast(r: { snoozed_until?: string | null } | null | undefined, minutes: number | undefined, now = new Date(), timeZone = 'Asia/Jerusalem'): string {
+  const at = r?.snoozed_until ? Date.parse(r.snoozed_until) : NaN;
+  if (!Number.isFinite(at)) return wt('snoozedToastPlain');
+  const t = snoozeEnd(now, new Date(at), timeZone);
+  return minutes !== undefined ? wt('snoozedToast', { d: snoozeLabel(minutes), t }) : wt('snoozedToastAt', { t });
+}
+
+function snoozeEnd(now: Date, end: Date, timeZone: string): string {
   const day = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
   const hm = new Intl.DateTimeFormat(uiLocale(), { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(end);
   const days = Math.round((Date.parse(day(end)) - Date.parse(day(now))) / 86_400_000);

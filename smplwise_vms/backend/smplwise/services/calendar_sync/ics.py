@@ -8,6 +8,9 @@
 * Parsing is a small in-repo RFC 5545 reader (no new dependency): VEVENT with UID, DTSTART / DTEND / DURATION (UTC, TZID or floating,
   VALUE=DATE), SUMMARY, DESCRIPTION, STATUS, SEQUENCE, LAST-MODIFIED, RRULE inside the recurrence module's subset (expanded into the window,
   30 days back and 400 ahead; a rule outside it imports the first instance), EXDATE, RECURRENCE-ID overrides. Text is text only.
+* FIX-CAL3-2571 (CU3-05): a TZID may be a Windows zone name (Outlook / Exchange: "Israel Standard Time" - windows_zones.py) or quoted;
+  a floating time is read in the feed's X-WR-TIMEZONE, else in the installation's zone (`Binding.tz`); an all-day date is a date in
+  the installation's zone; a zone name nobody knows is read in the installation's zone AND reported (`PullResult.warnings`).
 * Sync token = the SHA-256 of the body: the same body means no change; a different body is a full listing (full_resync_required), so
   the engine also notices events the feed no longer has."""
 from __future__ import annotations
@@ -21,7 +24,7 @@ from urllib.parse import urljoin
 from zoneinfo import ZoneInfo
 
 from ..calendar import recurrence as rec
-from . import credentials
+from . import credentials, windows_zones
 from .adapter import Binding, ConnectionInfo, ExtCalendar, ExtEvent, Health, OutEvent, PullResult, PushResult, SyncError
 from ...test_reset import register_reset
 
@@ -126,6 +129,10 @@ _LAST: dict[str, tuple[bytes, float]] = {}
 # ---------------------------------------------------------------- RFC 5545 reading
 
 _PROP = re.compile(r"^([A-Za-z0-9-]+)((?:;[^:]*)?):(.*)$")
+# CU3-05: parameters with quoted values (RFC 5545 3.2: a quoted value may hold ":" and ";", e.g. TZID="(UTC+02:00) Jerusalem")
+_PVAL = r'(?:"[^"]*"|[^";:,]*)'
+_PROP_Q = re.compile(rf"^([A-Za-z0-9-]+)((?:;[A-Za-z0-9-]+={_PVAL}(?:,{_PVAL})*)*):(.*)$")
+_PARAM_Q = re.compile(rf";([A-Za-z0-9-]+)=({_PVAL}(?:,{_PVAL})*)")
 
 
 def _unfold(text: str) -> list[str]:
@@ -139,7 +146,11 @@ def _unfold(text: str) -> list[str]:
 
 
 def _params(raw: str) -> dict[str, str]:
-    out = {}
+    out: dict[str, str] = {}
+    if '"' in raw:  # CU3-05: quoted values may hold ";" - read them whole
+        for k, v in _PARAM_Q.findall(raw):
+            out[k.upper()] = v.strip('"')
+        return out
     for p in raw.split(";"):
         if "=" in p:
             k, v = p.split("=", 1)
@@ -152,27 +163,37 @@ def _text(v: str) -> str:
     return "".join(c for c in v if ord(c) >= 32 or c in "\n\t")
 
 
-def _zone(name: str | None, default: str) -> ZoneInfo:
-    for n in (name, default, "UTC"):
+def _zone(name: str | None, default: str, home: str | None = None, unknown: set[str] | None = None) -> ZoneInfo:
+    """CU3-05: the zone a time was written in. A TZID (IANA, or a Windows name as Outlook writes it) first, then the feed's
+    X-WR-TIMEZONE / the installation's zone (`default`). A name that cannot be resolved is recorded in `unknown` and the time is read in
+    the next zone of that order (at the latest the installation's zone, `home`) - said, never a silent UTC."""
+    for n in (name, default):
         if n:
-            try:
-                return ZoneInfo(n)
-            except (KeyError, ValueError):
-                continue
+            z = windows_zones.resolve(n)
+            if z is not None:
+                return z
+            if unknown is not None:
+                unknown.add(n.strip().strip('"')[:80])
+    for n in (home, "UTC"):
+        z = windows_zones.resolve(n)
+        if z is not None:
+            return z
     return ZoneInfo("UTC")
 
 
-def _when(value: str, params: dict[str, str], default_tz: str) -> tuple[dt.datetime, bool, str] | None:
-    """(UTC instant, all_day, the zone name it was written in)."""
+def _when(value: str, params: dict[str, str], default_tz: str, home: str | None = None, unknown: set[str] | None = None) -> tuple[dt.datetime, bool, str] | None:
+    """(UTC instant, all_day, the zone name it was written in). CU3-05: an all-day DATE is a date, not an instant: it starts at midnight
+    of the installation's zone (`home`), whatever zone the feed was written in; a floating time is read in `default_tz` (the feed's
+    X-WR-TIMEZONE, else the installation's zone)."""
     v = value.strip()
     try:
         if params.get("VALUE") == "DATE" or re.fullmatch(r"\d{8}", v):
             d = dt.datetime.strptime(v[:8], "%Y%m%d").date()
-            z = _zone(params.get("TZID"), default_tz)
+            z = _zone(None, home or default_tz, home, unknown)
             return dt.datetime.combine(d, dt.time(0, 0), z).astimezone(UTC), True, z.key
         if v.endswith("Z"):
             return dt.datetime.strptime(v[:15], "%Y%m%dT%H%M%S").replace(tzinfo=UTC), False, "UTC"
-        z = _zone(params.get("TZID"), default_tz)
+        z = _zone(params.get("TZID"), default_tz, home, unknown)
         return dt.datetime.strptime(v[:15], "%Y%m%dT%H%M%S").replace(tzinfo=z).astimezone(UTC), False, z.key
     except ValueError:
         return None
@@ -204,7 +225,7 @@ def parse(body: bytes, default_tz: str = "UTC") -> list[dict[str, Any]]:
     cur: dict[str, Any] | None = None
     depth = 0
     for line in lines:
-        m = _PROP.match(line)
+        m = (_PROP_Q.match(line) if '"' in line else None) or _PROP.match(line)  # CU3-05: a quoted parameter may hold ":"
         if not m:
             continue
         name, praw, value = m.group(1).upper(), m.group(2), m.group(3)
@@ -235,11 +256,38 @@ def parse(body: bytes, default_tz: str = "UTC") -> list[dict[str, Any]]:
             cur["_props"].setdefault(name, (value, _params(praw)))
     for e in events:
         e["_tz"] = cal_tz
+        e["_home"] = default_tz  # CU3-05: the installation's zone (all-day dates; the last resort for an unknown zone name)
     return events
 
 
-def _ext_events(raw: list[dict[str, Any]], now: dt.datetime) -> list[ExtEvent]:
+_UNTIL = re.compile(r"UNTIL=(\d{8})(?:T(\d{6})(Z?))?")
+
+
+def _until(rrule: str, dtstart_zone: ZoneInfo, series_zone: ZoneInfo) -> tuple[str, dt.datetime | None]:
+    """FIX-CAL3-2571 (CU3-24): the recurrence module takes UNTIL as a local DATE of the series. A DATE-TIME UNTIL is an instant (UTC with
+    `Z`, else in the zone DTSTART was written in): the rule gets the series-local date of that instant, and the instant itself comes back
+    so the caller drops an occurrence of that last day that starts after it. Before, `20261124T230000Z` was cut to 24.11 and the
+    occurrence of 25.11 01:00 Israel time - inside the series - was lost."""
+    m = _UNTIL.search(rrule)
+    if not m or not m.group(2):
+        return rrule, None
+    try:
+        naive = dt.datetime.strptime(m.group(1) + m.group(2), "%Y%m%d%H%M%S")
+    except ValueError:
+        return rrule, None
+    instant = naive.replace(tzinfo=UTC if m.group(3) else dtstart_zone)
+    local_day = instant.astimezone(series_zone).strftime("%Y%m%d")
+    return rrule[:m.start()] + f"UNTIL={local_day}" + rrule[m.end():], instant.astimezone(UTC)
+
+
+def _ext_events(raw: list[dict[str, Any]], now: dt.datetime, unknown: set[str] | None = None, zero: set[str] | None = None) -> list[ExtEvent]:
+    """`zero` collects the UIDs of timed events that last no time at all (CU3-24): Arx calendars hold occupied time, so such an entry
+    (a reminder, a deadline) is not imported - and the caller reports it instead of dropping it silently."""
     win_s, win_e = now - dt.timedelta(days=PAST_DAYS), now + dt.timedelta(days=AHEAD_DAYS)
+
+    def when(value: str, params: dict[str, str], e: dict[str, Any]) -> tuple[dt.datetime, bool, str] | None:
+        return _when(value, params, e["_tz"], e.get("_home"), unknown)
+
     overrides: dict[tuple[str, str], dict[str, Any]] = {}
     masters: list[dict[str, Any]] = []
     for e in raw:
@@ -247,7 +295,7 @@ def _ext_events(raw: list[dict[str, Any]], now: dt.datetime) -> list[ExtEvent]:
         if "UID" not in p or "DTSTART" not in p:
             continue
         if "RECURRENCE-ID" in p:
-            rid = _when(p["RECURRENCE-ID"][0], p["RECURRENCE-ID"][1], e["_tz"])
+            rid = when(p["RECURRENCE-ID"][0], p["RECURRENCE-ID"][1], e)
             if rid:
                 overrides[(p["UID"][0].strip(), rid[0].strftime("%Y%m%dT%H%M%SZ"))] = e
             continue
@@ -267,12 +315,12 @@ def _ext_events(raw: list[dict[str, Any]], now: dt.datetime) -> list[ExtEvent]:
     for e in masters:
         p = e["_props"]
         uid = p["UID"][0].strip()[:200]
-        st = _when(p["DTSTART"][0], p["DTSTART"][1], e["_tz"])
+        st = when(p["DTSTART"][0], p["DTSTART"][1], e)
         if st is None:
             continue
         start, all_day, tz = st
         if "DTEND" in p:
-            en = _when(p["DTEND"][0], p["DTEND"][1], e["_tz"])
+            en = when(p["DTEND"][0], p["DTEND"][1], e)
             end = en[0] if en else None
         elif "DURATION" in p:
             d = _duration(p["DURATION"][0])
@@ -281,9 +329,19 @@ def _ext_events(raw: list[dict[str, Any]], now: dt.datetime) -> list[ExtEvent]:
             end = start + (dt.timedelta(days=1) if all_day else dt.timedelta(0))
         if end is None:
             continue
+        if all_day and end <= start:
+            end = start + dt.timedelta(days=1)  # CU3-24: DTEND equal to the DATE start = that one day
+        if end == start:
+            # CU3-24: a timed event with no DTEND / DURATION, or DTEND = DTSTART, takes no time (RFC 5545 3.6.1): not an occupied slot.
+            # It is not imported - and it is reported (`zero_length`), never dropped silently.
+            if zero is not None and p.get("STATUS", ("",))[0].strip().upper() != "CANCELLED":
+                zero.add(uid)
+            continue
+        zone = ZoneInfo(tz)
         rule = None
+        until_at: dt.datetime | None = None
         if "RRULE" in p:
-            text = re.sub(r"UNTIL=(\d{8})T?\d{0,6}Z?", r"UNTIL=\1", p["RRULE"][0])
+            text, until_at = _until(p["RRULE"][0], zone, zone)  # DTSTART was read in `zone` (its TZID, the feed zone or the installation zone)
             try:
                 rule = rec.parse_rule(text)
             except rec.RuleError:
@@ -291,11 +349,10 @@ def _ext_events(raw: list[dict[str, Any]], now: dt.datetime) -> list[ExtEvent]:
         if rule is None:
             one(e, uid, start, end, all_day, tz)
             continue
-        zone = ZoneInfo(tz)
         ex = set()
         for v, prm in e["EXDATE"]:
             for part in v.split(","):
-                w = _when(part, prm, e["_tz"])
+                w = when(part, prm, e)
                 if w:
                     ex.add(w[0].astimezone(zone).strftime(rec.LOCAL_FMT))
         try:
@@ -303,14 +360,16 @@ def _ext_events(raw: list[dict[str, Any]], now: dt.datetime) -> list[ExtEvent]:
                               window_end=win_e, exdates=ex)
         except rec.RuleError:
             occs = []
+        if until_at is not None:
+            occs = [o for o in occs if o.start_utc <= until_at]  # CU3-24: the last day ends at the UNTIL instant
         for o in occs:
             key = o.start_utc.strftime("%Y%m%dT%H%M%SZ")
             ov = overrides.get((uid, key))
             iid = f"{uid}#{key}"[:300]
             if ov is not None:
                 op = ov["_props"]
-                s2 = _when(op["DTSTART"][0], op["DTSTART"][1], ov["_tz"])
-                e2 = _when(op["DTEND"][0], op["DTEND"][1], ov["_tz"]) if "DTEND" in op else None
+                s2 = when(op["DTSTART"][0], op["DTSTART"][1], ov)
+                e2 = when(op["DTEND"][0], op["DTEND"][1], ov) if "DTEND" in op else None
                 if s2:
                     one(ov, iid, s2[0], e2[0] if e2 else s2[0] + (o.end_utc - o.start_utc), s2[1], tz)
                 continue
@@ -318,8 +377,11 @@ def _ext_events(raw: list[dict[str, Any]], now: dt.datetime) -> list[ExtEvent]:
     return out
 
 
-def events_of(body: bytes, now: dt.datetime | None = None) -> list[ExtEvent]:
-    return _ext_events(parse(body), now or CLOCK())
+def events_of(body: bytes, now: dt.datetime | None = None, home_tz: str = "UTC", unknown: set[str] | None = None,
+              zero: set[str] | None = None) -> list[ExtEvent]:
+    """CU3-05: `home_tz` = the installation's zone (floating times without X-WR-TIMEZONE, all-day dates); zone names that could not be
+    resolved are added to `unknown`. CU3-24: UIDs of events that take no time are added to `zero` (not imported)."""
+    return _ext_events(parse(body, home_tz or "UTC"), now or CLOCK(), unknown, zero)
 
 
 class IcsInAdapter:
@@ -352,7 +414,11 @@ class IcsInAdapter:
             return PullResult(full_resync_required=True)  # changed: read it whole, so vanished events are noticed
         now = CLOCK()
         # FIX-CALENDAR-2570 (CU2-01): the feed is read inside [now - 30 d, now + 400 d]; only an entry overlapping that span can be "gone"
-        return PullResult(list(events_of(body, now)), digest, window=(now - dt.timedelta(days=PAST_DAYS), now + dt.timedelta(days=AHEAD_DAYS)))
+        unknown: set[str] = set()
+        zero: set[str] = set()
+        evs = list(events_of(body, now, binding.tz or "UTC", unknown, zero))
+        warns = [f"tz_unknown:{n}" for n in sorted(unknown)] + (["zero_length"] if zero else [])  # CU3-05 / CU3-24: said, never a silent guess
+        return PullResult(evs, digest, window=(now - dt.timedelta(days=PAST_DAYS), now + dt.timedelta(days=AHEAD_DAYS)), warnings=tuple(warns))
 
     def push(self, connection: ConnectionInfo, binding: Binding, event: OutEvent, ext_uid: str | None, etag: str | None) -> PushResult:
         raise SyncError(code="read_only")

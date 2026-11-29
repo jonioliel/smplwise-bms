@@ -398,6 +398,10 @@ export const en = {
   'פתח סומן לאישור בלי הקיר שלו: קבל גם את הקיר או דחה את הפתח.': 'An opening was marked for approval without its wall: accept the wall too or reject the opening.',
   'מועמד בלי מקור אוטומטי או מיובא נשלח לאישור; הרץ זיהוי מחדש.': 'A candidate without an automatic or imported source was sent for approval; run detection again.',
   'אותו מועמד נשלח פעמיים; הרץ זיהוי מחדש.': 'The same candidate was sent twice; run detection again.',
+  // FIX-MH5-2573 (MH5-07 / MH5-08): leaving the editor; the undo of a cross-floor stairs removal
+  'השינוי האחרון במבנה לא נשמר כשיצאת מהעורך: {error}': 'The last change to the structure was not saved when you left the editor: {error}',
+  'השמירה לא הצליחה': 'The save did not succeed',
+  'המדרגות חזרו בקומה הזו בלבד; קשר אותן מחדש לקומה השנייה.': 'The stairs are back on this floor only; link them again to the other floor.',
   'צורת מועמד שגויה (למשל פתח בלי מזהה קיר); דחה את המסומנים ברשימה ונסה שוב.': 'Invalid candidate shape (for example an opening without a wall ID); reject the ones marked in the list and try again.',
   'המועמדים שנבחרו יוצרים מבנה לא תקין, ודבר לא נשמר. דחה או תקן את המסומנים ונסה שוב.': 'The selected candidates would create an invalid structure, and nothing was saved. Reject or fix the marked ones and try again.',
   'לתוכנית כבר יש כיול מדוד; ההערכה לא הוחלה.': 'The plan already has a measured calibration; the estimate was not applied.',
@@ -701,4 +705,10 @@ export const en = {
   // FIX-MAPS2-2570
   'המיקומים נשמרו, חוץ ממה שהוזז בזמן השמירה - הוא עדיין לא נשמר.':
     'The positions were saved, except what was moved during the save - it is not saved yet.',
+  // FIX-MH4-2572 (MH4-02): the restore says when the draft's unpublished changes are deleted
+  'לשחזר את המבנה שפורסם ב-{fmtWhen}? המבנה המפורסם כעת נשמר בהיסטוריה. בטיוטה יש שינויים שלא פורסמו - הם יימחקו ולא יישמרו בהיסטוריה.':
+    'Restore the structure published on {fmtWhen}? The structure published now is kept in the history. The draft has changes that were not published - they will be deleted and not kept in the history.',
+  // FIX-MH4-2572 (MH4-09): "import rooms" with a lost answer
+  'לא ידוע אם החדרים נוספו (לא התקבלה תשובה). לחיצה נוספת על הייבוא לא תוסיף אותם פעמיים.':
+    'It is not known whether the rooms were added (no answer arrived). Pressing import again will not add them twice.',
 };

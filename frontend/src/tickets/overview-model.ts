@@ -13,7 +13,7 @@
 import type { BoardItem, StuckKind, TreeNode } from '../api/tickets-board';
 import type { RfqDetail, RfqSummary } from '../api/tickets-rfq';
 import type { TicketItem } from '../api/tickets';
-import type { DailyRow, DashboardResponse, DashDepartment, DashPeriod, DashRfq, PayInstalment, PaymentsResponse } from '../api/tickets-dashboard';
+import type { DailyRow, DashboardResponse, DashDepartment, DashPeriod, DashRfq, PayClaim, PayInstalment, PaymentsResponse } from '../api/tickets-dashboard';
 
 // ---------------------------------------------------------------- the settings
 
@@ -568,10 +568,31 @@ export function paymentOverdueRows(items: readonly PayInstalment[], now: Date): 
   });
 }
 
+/** FIX-TK5-2573 (deep review TK5-04): the approved payment demands whose instalment's day passed (`late`, the server's rule) as rows
+ * of the "overdue" card and its count - beside the instalments past their day; a row opens the ticket's Costs tab. */
+export function lateClaimRows(items: readonly PayClaim[], now: Date): OverdueRow[] {
+  const t = now.getTime();
+  return items.filter((x) => x.late && x.due_date).map((x) => {
+    const since = localDay(x.due_date as string) + DAY;
+    const late = Math.max(0, t - since);
+    return { kind: 'pay' as const, id: x.ticket.id, ref: `#${x.ticket.number}`, title: x.ticket.title, since: x.due_date as string, late, who: x.vendor ?? '',
+      tone: late >= DAY ? 'bad' as const : 'warn' as const, rfq: false };
+  });
+}
+
 /** Card 10's payment dates from the server (every approved schedule the viewer may pay, no detail cap) - replaces the phase-1 reading of
  * the awarded requests' details when the payments answer is there. */
 export function serverPaymentDates(items: readonly PayInstalment[]): PaymentDate[] {
   return items.map((x) => ({ rfqId: x.rfq.id, ref: x.rfq.ref, title: x.rfq.title, vendor: x.vendor ?? '', date: x.due_date }));
+}
+
+/** FIX-TK4-2572 (TK4-02): the days from the board's `today` to the due day of the instalment an approved demand pays (negative = late);
+ * null when the demand carries no due day. Plain calendar days (both are local `YYYY-MM-DD` of the installation). */
+export function claimDueDays(due: string | null | undefined, today: string): number | null {
+  if (!due) return null;
+  const a = Date.parse(`${due}T00:00:00Z`);
+  const b = Date.parse(`${today}T00:00:00Z`);
+  return Number.isFinite(a) && Number.isFinite(b) ? Math.round((a - b) / DAY) : null;
 }
 
 /** When an instalment is due, in words: late by n days / today / tomorrow / in n days. */

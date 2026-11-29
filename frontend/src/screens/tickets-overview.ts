@@ -32,7 +32,7 @@ import '../components/sw-segmented';
 import type { SegmentedChange } from '../components/sw-segmented';
 import {
   agenda, APPROVALS_SHOWN, approvalsTotal, dailyTotals, dayKey, daysOfPeriod, deptComparison, FOLD_STORAGE_KEY, foldedOf, handlerRows, kpiDeltas, lanes, METER_SEGMENTS,
-  overdueRows, OVERDUE_SHOWN, overviewSettingsOf, packPages, filledSpans, parseKpiStore, paymentDates, paymentOverdueRows, paymentsTotal, payWhen, periodOfDays, rfqStageOf, rollKpis, serverPaymentDates, shortDay, signed, sortDepartments, splitVendors,
+  overdueRows, OVERDUE_SHOWN, overviewSettingsOf, packPages, filledSpans, parseKpiStore, claimDueDays, lateClaimRows, paymentDates, paymentOverdueRows, paymentsTotal, payWhen, periodOfDays, rfqStageOf, rollKpis, serverPaymentDates, shortDay, signed, sortDepartments, splitVendors,
   STUCK_REASONS, stuckPlaces, stuckReasonCounts,
   type AgendaEntry, type CardKey, type HandlerRow, type KpiKey, type Kpis, type OverviewSettings,
 } from '../tickets/overview-model';
@@ -473,10 +473,7 @@ export class TicketsOverview extends LitElement {
       const next = DEPT_RE.test(d) ? d : '';
       if (next !== this.dept) {
         this.dept = next;
-        this.reason = '';
-        this.allOverdue = false;
-        this.summary = null;
-        this.summaryFailed = false;
+        this.resetView(); // FIX-TK5-2573 (TK5-06): the address change clears what the chips clear (never the previous view's payments)
         if (this.screen === 'ready') void this.load(false);
       }
     }
@@ -684,9 +681,10 @@ export class TicketsOverview extends LitElement {
   private allOverdueRows() {
     const d = this.data as BoardResponse;
     const rows = overdueRows(d.items, this.rfqs ?? [], this.now);
-    if (!this.payments?.overdue.items.length) return rows;
-    return [...rows, ...paymentOverdueRows(this.payments.overdue.items, this.now)]
-      .sort((a, b) => Number(b.tone === 'bad') - Number(a.tone === 'bad') || b.late - a.late);
+    // FIX-TK5-2573 (TK5-04): an approved demand whose instalment's day passed is overdue too (the server's `late`)
+    const pay = this.payments ? [...paymentOverdueRows(this.payments.overdue.items, this.now), ...lateClaimRows(this.payments.claims.items, this.now)] : [];
+    if (!pay.length) return rows;
+    return [...rows, ...pay].sort((a, b) => Number(b.tone === 'bad') - Number(a.tone === 'bad') || b.late - a.late);
   }
 
   /** The period shown by "כמה טופל": the viewer's choice (remembered with the handler cards' period), else the installation default. */
@@ -755,6 +753,14 @@ export class TicketsOverview extends LitElement {
   private setDept(id: string): void {
     replaceRoute('/tickets/overview', id ? new URLSearchParams({ dept: id }) : undefined);
     this.dept = id;
+    this.resetView();
+    void this.load(false);
+  }
+
+  /** FIX-TK5-2573 (deep review TK5-06): ONE reset for a department change - the header chips and the address (the comparison card's
+   * links, back / forward) alike: nothing of the previous view (its payments, a failed read's state, the opened lists) stays on screen
+   * under the new department's heading. */
+  private resetView(): void {
     this.reason = '';
     this.allOverdue = false;
     this.summary = null;
@@ -762,7 +768,6 @@ export class TicketsOverview extends LitElement {
     this.payments = null;
     this.paymentsFailed = false;
     this.expanded = new Set();
-    void this.load(false);
   }
 
   private retrySlow = () => {
@@ -1095,9 +1100,16 @@ export class TicketsOverview extends LitElement {
         <span class="tags"><span class=${`chip xs ${tone}`} data-when>${tIcon('clock')}${ot(w.key, { n: w.n })}</span>${money(x.amount_minor, x.currency)}</span>
         <span class="back">${tIcon('back')}</span></a>`;
     };
-    const claimRow = (x: PayClaim) => html`<a class="cr ap" href=${`${this.href({}, x.ticket.id)}&tab=costs`} data-pay-row="claim">
+    const claimRow = (x: PayClaim) => {
+      // FIX-TK4-2572 (TK4-02): an approved demand that pays an instalment keeps that instalment's payment date (late / tomorrow ...)
+      const days = claimDueDays(x.due_date, p.today);
+      const w = days === null ? null : payWhen(days);
+      const tone = days === null ? '' : days < 0 ? (days <= -2 ? 'bad' : 'warn') : days <= 1 ? 'warn' : 'info';
+      return html`<a class="cr ap" href=${`${this.href({}, x.ticket.id)}&tab=costs`} data-pay-row="claim" data-late=${x.late ? 'yes' : 'no'}>
       <span class="num">#${x.ticket.number}</span><b>${bidi(x.ticket.title)}<small>${[x.vendor ? bidi(x.vendor) : '', x.since ? ot('pyApproved', { age: fmtDur(this.now.getTime() - Date.parse(x.since)) }) : ''].filter(Boolean).join(' · ')}</small></b>
-      ${money(x.amount_minor, x.currency)}<span class="back">${tIcon('back')}</span></a>`;
+      ${w ? html`<span class="tags"><span class=${`chip xs ${tone}`} data-when>${tIcon('clock')}${ot(w.key, { n: w.n })}</span>${money(x.amount_minor, x.currency)}</span>`
+        : money(x.amount_minor, x.currency)}<span class="back">${tIcon('back')}</span></a>`;
+    };
     const group = <T,>(key: string, title: string, g: { count: number; items: T[] }, row: (x: T) => TemplateResult) => (g.count ? html`<div class="sect" data-payments=${key}>
       <h4>${title} <span class="n">· ${g.count}</span></h4>
       <div class="closedrows">${(all ? g.items : g.items.slice(0, APPROVALS_SHOWN)).map(row)}</div>
@@ -1193,7 +1205,7 @@ export class TicketsOverview extends LitElement {
     const apN = sum ? approvalsTotal(sum.approvals) : 0;
     const rqN = sum ? sum.rfqs.count : 0;
     const pyN = paymentsTotal(this.payments);
-    const pyBad = !!this.payments?.overdue.count;
+    const pyBad = !!this.payments?.overdue.count || !!this.payments?.claims.late; // FIX-TK5-2573 (TK5-04): a late approved demand too
     const daily = sum ? dailyTotals(sum.daily.days) : null;
     const list: (OverviewWidget | null)[] = [
       s.compare === 'below_numbers' ? compare : null,

@@ -96,10 +96,15 @@ class ConnectionBudget:
         self._lock = threading.Lock()
 
     def admit(self, peer: str | None) -> tuple[str, str | None]:
-        """('ok' | 'busy' | 'drop', the network key to release later or None). Every admit is paired with one release."""
+        """('ok' | 'busy' | 'drop', the network key to release later or None). Every admit is paired with one release.
+
+        FIX-SA5-2573 / SA5-03: the per-network cap protects the global one. A network counts towards the soft cap with at most
+        `per_network` connections (its connections over that are answered 503 busy, as before, but never make OTHER networks busy),
+        and past twice its cap a connection of that network is dropped at once (one network cannot hold the hard cap either)."""
         addr = parse_address(peer)
         key = None
-        if addr is None or not any(addr in n for n in self.trusted if n.version == addr.version):
+        trusted = self.trusted  # one read: `set_trusted` may replace the tuple while the listener runs
+        if addr is None or not any(addr in n for n in trusted if n.version == addr.version):
             key = network_key(addr)
         with self._lock:
             self.open += 1
@@ -107,9 +112,17 @@ class ConnectionBudget:
                 self.by_network[key] = self.by_network.get(key, 0) + 1
             if self.open > self.hard:
                 return "drop", key
-            if self.open > self.soft or (key is not None and self.by_network[key] > self.per_network):
+            if key is not None and self.by_network[key] > self.per_network:
+                return ("drop" if self.by_network[key] > 2 * self.per_network else "busy"), key
+            counted = self.open - sum(n - self.per_network for n in self.by_network.values() if n > self.per_network)
+            if counted > self.soft:
                 return "busy", key
             return "ok", key
+
+    def set_trusted(self, trusted: tuple[Network, ...]) -> None:
+        """FIX-SA5-2573 / SA5-03: a changed `public.trusted_proxy_cidrs` reaches the budget of the RUNNING listener (with the edge).
+        An open connection keeps the key it was admitted with (its release stays paired); new connections follow the new list."""
+        self.trusted = tuple(trusted)
 
     def release(self, key: str | None) -> None:
         with self._lock:

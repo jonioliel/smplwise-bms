@@ -25,7 +25,7 @@ import {
 } from '../api/door-windows';
 import { dwt, dwtDynamic, type DwtKey } from '../i18n/door-windows';
 import {
-  OCC_TONE, RULE_TONE, alarms, bodyOf, byDoor, canEndNow, dayRuns, draftOf, draftProblem, emergencyAfterFailure, emptyDraft, hm, incidentLive, localDay, periodLines, weekdayOf,
+  OCC_TONE, RULE_TONE, alarms, bodyOf, byDoor, canEndNow, dayRuns, draftOf, draftProblem, emergencyAfterFailure, emptyDraft, hm, incidentLive, localDay, periodLines, releaseAgain, weekdayOf,
   type Draft, type Range,
 } from '../door-windows/logic';
 import { dwCss } from '../door-windows/styles';
@@ -450,6 +450,7 @@ export class DoorWindowsScreen extends LitElement {
       <div class="stack">
         ${incidentLive(em?.active) ? html`<door-emergency-strip .incident=${em!.active} .holdMs=${em!.hold_ms} @changed=${() => void this.load()}></door-emergency-strip>` : nothing}
         ${incidentLive(em?.drill) ? html`<door-emergency-strip .incident=${em!.drill} .holdMs=${em!.hold_ms} @changed=${() => void this.load()}></door-emergency-strip>` : nothing}
+        ${!incidentLive(em?.active) && releaseAgain(em?.release_again) ? html`<door-emergency-strip .incident=${em!.release_again} .holdMs=${em!.hold_ms} @changed=${() => void this.load()}></door-emergency-strip>` : nothing}
         ${!d.enabled ? html`<div class="callout" data-tone="off" data-dw-banner="off"><sw-icon name="info"></sw-icon><span><b>${dwt('offTitle')}</b>${dwt('offText')}</span></div>`
           : d.tier === 'prepared' ? html`<div class="callout" data-tone="warn" data-dw-banner="prepared"><sw-icon name="info"></sw-icon><span><b>${dwt('preparedTitle')}</b>${dwt('preparedText')}</span></div>` : nothing}
         ${this.renderAlarms()}

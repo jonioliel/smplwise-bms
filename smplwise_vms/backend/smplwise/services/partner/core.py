@@ -2,8 +2,10 @@
 
 Token (CR section 4): `arxp_` + 43 base64url characters (256 random bits). Only SHA-256(token) is stored; the plaintext is returned once,
 by the creating (or rotating) call. A visible id `ptk_` + 16 hex names the token everywhere else. Expiry is mandatory (owner answer 169:
-default 90 days, maximum 365, both editable in Settings). The token belongs to the installation (answer 170): it survives its creator, and
-the managers are told when the creator is gone. Nothing here logs or audits a token, a hash or a secret."""
+default 90 days, maximum 365, both editable in Settings). The token belongs to the installation (answer 170) and is never wider than its
+creator: since FIX-SA4-2572 (fourth deep review SA4-05, owner decision a) a token whose creator was disabled or no longer holds what the
+token reaches is suspended (refused like any unusable token) until the creator does again, and the managers are told. Nothing here logs
+or audits a token, a hash or a secret."""
 from __future__ import annotations
 
 import datetime as dt
@@ -275,6 +277,54 @@ def creator_holds(conn: sqlite3.Connection, principal: Principal, permission: st
     return all(authorize(conn, principal, permission, (kind, i)).allowed for i in ids)
 
 
+ALL_DEPARTMENTS = "tickets.all_departments"
+
+
+def creator_gap(conn: sqlite3.Connection, principal: Principal, scopes: Iterable[str], kind: str, ids: list[str], departments: list[str]) -> str | None:
+    """FIX-SA4-2572 (fourth deep review SA4-05): None when the creator covers the token in EVERY dimension, else why not.
+
+    - the place: the mapped permission of each scope on the whole restriction (CR 4.3, `creator_holds`);
+    - the department (tickets.read): a token without a department list reads every department, so it needs
+      tickets.all_departments on the whole restriction; a listed department needs the creator's membership (direct or through a
+      group) or that permission - a token never reads tickets its creator could not read;
+    - the account itself: an Arx account that is active under the one rule (services/active_users.has_active_account).
+    Asked at creation and rotation, and again on every request and by the janitor (owner decision a: a token whose creator was
+    disabled or lost the permission is suspended - not revoked: it works again once the creator does)."""
+    from ..active_users import has_active_account
+
+    if not has_active_account(conn, principal.user_id):
+        return "creator_inactive"
+    scopes = list(scopes)
+    for scope in scopes:
+        perm = SCOPE_PERMISSION.get(scope)
+        if perm and not creator_holds(conn, principal, perm, kind, ids):
+            return "creator_lacks_permission"
+    if "tickets.read" in scopes and not creator_holds(conn, principal, ALL_DEPARTMENTS, kind, ids):
+        if not departments:
+            return "creator_lacks_departments"
+        from ..tickets import store as tickets_store
+
+        member = tickets_store.memberships_of(conn, principal.user_id)
+        if any(d not in member for d in departments):
+            return "creator_lacks_departments"
+    return None
+
+
+def creator_principal(user_id: str) -> Principal:
+    """The token's creator as a principal for the re-check (no session: `internal`; a USR2 local id keeps its source)."""
+    from ..access_grants import principal_of
+
+    return principal_of(user_id)
+
+
+def token_gap(conn: sqlite3.Connection, row: sqlite3.Row) -> str | None:
+    """`creator_gap` for a stored token."""
+    if not row["created_by"]:
+        return "creator_inactive"
+    return creator_gap(conn, creator_principal(row["created_by"]), json.loads(row["scopes_json"] or "[]"), row["restriction_kind"],
+                       json.loads(row["restriction_ids_json"] or "[]"), json.loads(row["departments_json"] or "[]"))
+
+
 # ---------------------------------------------------------------- clients
 
 def client_row(conn: sqlite3.Connection, client_id: str) -> sqlite3.Row | None:
@@ -422,6 +472,11 @@ def create_token(conn: sqlite3.Connection, principal: Principal, client_id: str,
             audit(conn, actor=principal, action="partner.token.created", decision="denied", resource_type="partner_client", resource_id=client_id,
                   reason="creator_lacks_permission", request_id=rid, details={"scope": scope, "restriction": kind})
             raise PartnerError(403, "creator_lacks_permission", "scopes")
+    gap = creator_gap(conn, principal, scopes, kind, ids, departments)  # FIX-SA4-2572 (SA4-05): the department dimension too
+    if gap is not None:
+        audit(conn, actor=principal, action="partner.token.created", decision="denied", resource_type="partner_client", resource_id=client_id,
+              reason=gap, request_id=rid, details={"restriction": kind, "departments": len(departments)})
+        raise PartnerError(403, gap, "departments" if gap == "creator_lacks_departments" else "scopes")
     now = utcnow()
     token, digest = _mint()
     tid = new_ident("ptk")
@@ -475,6 +530,8 @@ def token_view(conn: sqlite3.Connection, row: sqlite3.Row) -> dict[str, Any]:
         "created_at": row["created_at"], "expires_at": row["expires_at"], "last_used_at": row["last_used_at"], "last_used_addr": row["last_used_addr"],
         "request_count": row["request_count"], "revoked_at": row["revoked_at"], "revoked_reason": row["revoked_reason"], "state": token_state(row),
         "predecessor_id": row["predecessor_id"], "owner_gone": owner_gone,
+        # FIX-SA4-2572 (SA4-05): refused while its creator is inactive or no longer covers it (additive field)
+        "suspended": token_state(row) == "active" and token_gap(conn, row) is not None,
     }
 
 
@@ -515,6 +572,9 @@ def rotate_token(conn: sqlite3.Connection, principal: Principal, token_id: str, 
     for scope in scopes:
         if scope in SCOPE_PERMISSION and not creator_holds(conn, principal, SCOPE_PERMISSION[scope], row["restriction_kind"], ids):
             raise PartnerError(403, "creator_lacks_permission", "scopes")
+    gap = creator_gap(conn, principal, scopes, row["restriction_kind"], ids, json.loads(row["departments_json"] or "[]"))  # FIX-SA4-2572 (SA4-05)
+    if gap is not None:
+        raise PartnerError(403, gap, "departments" if gap == "creator_lacks_departments" else "scopes")
     now = utcnow()
     created, expires = parse_iso(row["created_at"]) or now, parse_iso(row["expires_at"]) or now
     lifetime = max(dt.timedelta(days=1), min(expires - created, dt.timedelta(days=number(conn, "partner.token_max_days"))))
@@ -588,6 +648,8 @@ def authenticate(conn: sqlite3.Connection, token: str, addr: str | None, now: dt
         return None, "installation_mismatch"
     if not _addr_in(addr, json.loads(row["source_cidrs_json"] or "[]")):
         return None, "source_address"
+    if token_gap(conn, row) is not None:  # FIX-SA4-2572 (SA4-05, owner decision a): the creator is gone or lost the permission - suspended
+        return None, "creator_suspended"
     scopes = tuple(s for s in json.loads(row["scopes_json"] or "[]") if s in SCOPES)  # a stored unknown scope (a downgrade) is ignored
     return TokenCtx(row["id"], row["client_id"], row["client_label"], row["opaque_installation_ref"], scopes, row["restriction_kind"],
                     tuple(json.loads(row["restriction_ids_json"] or "[]")), tuple(json.loads(row["departments_json"] or "[]")),
@@ -647,12 +709,18 @@ def janitor(conn: sqlite3.Connection, now: dt.datetime | None = None) -> dict[st
             _emit(notify, conn, "partner.token_expiring", r["id"], {"name": r["label"], "detail": r["expires_at"][:10]})
             conn.execute("UPDATE partner_tokens SET expiry_noticed_at = ? WHERE id = ?", (iso(now), r["id"]))
             out["expiring"] += 1
-    for r in conn.execute("""SELECT t.id, c.label FROM partner_tokens t JOIN partner_clients c ON c.id = t.client_id LEFT JOIN users u ON u.id = t.created_by
-                             WHERE t.revoked_at IS NULL AND t.owner_gone_at IS NULL AND t.expires_at > ? AND (u.id IS NULL OR u.active = 0)""",
-                          (iso(now),)).fetchall():
-        _emit(notify, conn, "partner.owner_gone", r["id"], {"name": r["label"]})
-        conn.execute("UPDATE partner_tokens SET owner_gone_at = ? WHERE id = ?", (iso(now), r["id"]))
-        out["owner_gone"] += 1
+    # FIX-SA4-2572 (SA4-05, owner decision a): "owner gone" = the creator is disabled on EITHER side, or no longer covers the token
+    # (the place, the departments - `token_gap`); such a token is refused by `authenticate` (suspended) and the managers are told once.
+    # A creator who covers it again clears the mark (the token works again; a later loss is told again).
+    for r in conn.execute("""SELECT t.*, c.label AS client_label FROM partner_tokens t JOIN partner_clients c ON c.id = t.client_id
+                             WHERE t.revoked_at IS NULL AND t.expires_at > ?""", (iso(now),)).fetchall():
+        gone = token_gap(conn, r) is not None
+        if gone and not r["owner_gone_at"]:
+            _emit(notify, conn, "partner.owner_gone", r["id"], {"name": r["client_label"]})
+            conn.execute("UPDATE partner_tokens SET owner_gone_at = ? WHERE id = ?", (iso(now), r["id"]))
+            out["owner_gone"] += 1
+        elif not gone and r["owner_gone_at"]:
+            conn.execute("UPDATE partner_tokens SET owner_gone_at = NULL WHERE id = ?", (r["id"],))
     cutoff = iso(now - dt.timedelta(days=PURGE_ENDED_DAYS))
     out["purged"] += conn.execute("DELETE FROM partner_tokens WHERE (revoked_at IS NOT NULL AND revoked_at < ?) OR expires_at < ?", (cutoff, cutoff)).rowcount
     out["purged"] += conn.execute("DELETE FROM partner_idempotency WHERE created_at < ?", (iso(now - dt.timedelta(hours=24)),)).rowcount

@@ -12,7 +12,7 @@ import '../components/sw-field';
 import '../components/sw-pager';
 import '../components/sw-icon';
 import '../components/sw-state-panel';
-import { describeError } from '../api/client';
+import { ApiError, describeError } from '../api/client';
 import {
   CARD_CHOICES, EMPTY_RANGE, HOLD_RANGE, RETENTION_RANGE, getPresenceCandidates, getPresenceHistory, purgePresenceHistory, putPresenceRoom, putPresenceSettings, putPresenceTags,
   type BuildingPresenceSettings, type HomeDisplay, type PresenceCandidate, type PresenceHistorySummary, type PresenceRoomOption,
@@ -314,7 +314,8 @@ export class SystemBuildingPresence extends LitElement {
       if (this.cfg.enabled) this.hist = await getPresenceHistory();
     } catch (err) {
       // a refusal shows nothing (a viewer); any other failure is an error state, because the real switch position is unknown
-      if (err instanceof Error && /403|אין הרשאה/.test(err.message)) this.list = [];
+      // FIX-SA4-2572 (SA4-07 item 7): by the answer's status, not the text of its message (an English refusal has no Hebrew words)
+      if (err instanceof ApiError && err.status === 403) this.list = [];
       else {
         this.list = null;
         this.loadFailed = describeError(err) || BP.loadFailed;

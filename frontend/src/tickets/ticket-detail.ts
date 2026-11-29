@@ -27,7 +27,7 @@ import {
   fromLocalInput, listHref, marksInternal, moveTo, priorityTone, ticketHref, toLocalInput, type TicketsRoute,
 } from './model';
 import { tt } from './text';
-import { stillOn } from './late-answer'; // TK2-03
+import { postThenReread, stillOn } from './late-answer'; // TK2-03, FIX-TK3-2571
 import { tIcon } from './icons';
 import { ticketDetailStyles, ticketFormStyles } from './styles';
 import { onTicketNames } from './naming';
@@ -517,7 +517,7 @@ export class TicketDetailView extends LitElement {
       if (done) this.say(done);
       return true;
     } catch (e) {
-      if (e instanceof ApiError && e.code === 'cost_claim_pending' && this.dialog?.kind === 'move') {
+      if (e instanceof ApiError && e.code === 'cost_claim_pending' && this.dialog?.kind === 'move' && stillOn(asked, this.ticketId)) { // TK3: never B's gate
         const details = (e.body as { details?: { can_override?: boolean } }).details;
         this.costGate = { canOverride: !!details?.can_override };
         this.dlgError = describeError(e);
@@ -702,6 +702,11 @@ export class TicketDetailView extends LitElement {
     this.edit = null;
   }
 
+  /** FIX-TK3-2571 (TK2-03 residual): close the dialog an action on ticket `id` was pressed in - never a dialog opened meanwhile on another ticket. */
+  private closeDialogOf(id: string): void {
+    if (stillOn(id, this.ticketId)) this.closeDialog();
+  }
+
   /** A dialog closed (Escape, its close button): its `close` event must not reach the drawer around it - that would close the drawer too. */
   private onDialogClose = (e: Event) => {
     e.stopPropagation();
@@ -732,7 +737,7 @@ export class TicketDetailView extends LitElement {
       return;
     }
     const body = { to, note: note || null, duplicate_of: duplicateOf, revision: t.revision, ...(override ? { override_claim_reason: override } : {}) };
-    if (await this.run(() => ticketsApi().status(t.id, body), tt('saved'))) this.closeDialog();
+    if (await this.run(() => ticketsApi().status(t.id, body), tt('saved'))) this.closeDialogOf(t.id);
   }
 
   /** TKUI3B: PUT /tickets/{id}/owner with the ticket's revision; a stale answer reloads the request. Changing the owner never touches the handler. */
@@ -748,7 +753,7 @@ export class TicketDetailView extends LitElement {
     this.dlgError = '';
     try {
       await ticketOwnerApi.change(t.id, plan);
-      this.closeDialog();
+      this.closeDialogOf(t.id);
       await this.load();
       if (this.t) this.dispatchEvent(new CustomEvent('ticket-changed', { detail: { ticket: this.t }, bubbles: true, composed: true }));
       this.say(dwt('ownerSaved'));
@@ -792,7 +797,7 @@ export class TicketDetailView extends LitElement {
     if (t && this.ext.outside) { // slice 4: an outside contact / vendor
       if (await this.ext.submit(t, plan.note ?? '')) {
         if (plan.message) await this.sendHandlerMessage(t.id, plan.message);
-        this.closeDialog();
+        this.closeDialogOf(t.id);
       }
       return;
     }
@@ -804,7 +809,7 @@ export class TicketDetailView extends LitElement {
     // TKSTAFF2: one submit for every handler - an account holder, or a staff contact (the server sends its personal link)
     if (await this.run(() => ticketsApi().assign(t.id, { assignee: assigneeRef(h), note: plan.note, note_external: plan.note_external, revision: t.revision }), tt('saved'))) {
       if (plan.message) await this.sendHandlerMessage(t.id, plan.message);
-      this.closeDialog();
+      this.closeDialogOf(t.id);
     }
   }
 
@@ -819,14 +824,17 @@ export class TicketDetailView extends LitElement {
   private async sendHandlerMessage(id: string, text: string): Promise<void> {
     this.busy = true;
     try {
-      await conversationApi().vendorMessage(id, text, { notify: false });
-      const next = await ticketsApi().get(id);
-      if (stillOn(id, this.ticketId)) {
-        this.t = next as Detail;
+      // FIX-TK3-2571 (TK3-05): only a failed POST is "the message failed"; a failed re-read after a stored message is quiet (the next
+      // read shows it) - never "failed", or the manager writes it again and the vendor sees it twice
+      const r = await postThenReread(() => conversationApi().vendorMessage(id, text, { notify: false }), () => ticketsApi().get(id));
+      if (!r.sent) {
+        if (stillOn(id, this.ticketId)) this.say(tt('asgMsgFailed'), 'bad');
+        return;
+      }
+      if (r.next && stillOn(id, this.ticketId)) {
+        this.t = r.next as Detail;
         this.dispatchEvent(new CustomEvent('ticket-changed', { detail: { ticket: this.t }, bubbles: true, composed: true }));
       }
-    } catch {
-      this.say(tt('asgMsgFailed'), 'bad');
     } finally {
       this.busy = false;
     }
@@ -851,7 +859,7 @@ export class TicketDetailView extends LitElement {
       this.dlgError = tt('required');
       return;
     }
-    if (await this.run(() => ticketsApi().giveBack(t.id, { kind: this.dlgReturnKind, reason, revision: t.revision }), tt('saved'))) this.closeDialog();
+    if (await this.run(() => ticketsApi().giveBack(t.id, { kind: this.dlgReturnKind, reason, revision: t.revision }), tt('saved'))) this.closeDialogOf(t.id);
   }
 
   private async submitEdit(): Promise<void> {
@@ -880,7 +888,7 @@ export class TicketDetailView extends LitElement {
       this.closeDialog();
       return;
     }
-    if (await this.run(() => ticketsApi().patch(t.id, body), tt('saved'))) this.closeDialog();
+    if (await this.run(() => ticketsApi().patch(t.id, body), tt('saved'))) this.closeDialogOf(t.id);
   }
 
   private async submitEta(clear: boolean): Promise<void> {
@@ -891,7 +899,7 @@ export class TicketDetailView extends LitElement {
       this.dlgError = tt('required');
       return;
     }
-    if (await this.run(() => ticketsApi().eta(t.id, value), tt('saved'))) this.closeDialog();
+    if (await this.run(() => ticketsApi().eta(t.id, value), tt('saved'))) this.closeDialogOf(t.id);
   }
 
   private async onFiles(e: Event): Promise<void> {

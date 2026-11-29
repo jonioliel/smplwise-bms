@@ -250,8 +250,13 @@ def _ha_sync_check(settings: Settings) -> dict[str, Any]:
         st = "ok" if hs.get("connected") else ("warn" if hs.get("last_snapshot_at") else "error")
         if is_ha_only(settings) and not hs.get("connected") and ha_sync.STATE.down_for() > HA_GRACE_S:
             st = "error"  # NVR-less mode: Home Assistant is the product
+        pending = bool(hs.get("connected")) and ha_sync.STATE.snapshot_pending  # FIX-CORE3-2571 (CD3-11)
+        if pending:
+            st = "warn"
         detail = t("health.ha.detail", state=_conn_word(hs.get("connected")), entities=hs.get("entities", 0), version=hs.get("ha_version") or "?",
                    age=t("health.s_ago", n=int(age)) if age is not None else "—", error=" · " + str(hs.get("last_error")) if hs.get("last_error") else "")
+        if pending:
+            detail += " · " + t("health.ha.snapshot_pending")
         return _check("ha_sync", t("health.ha.label"), st, detail, **hs, **_feed_meta())
 
 
@@ -490,6 +495,8 @@ def summary(settings: Settings, conn: sqlite3.Connection) -> dict[str, Any]:
             items.append({"id": "ha", "status": "warn", "label": t("health.sum.ha_stale")})
         elif not hs.connected and not hs.last_snapshot_at and hs.last_error:
             items.append({"id": "ha", "status": "warn", "label": t("health.sum.ha_none")})
+    if ha_client.configured(settings) and ha_sync.STATE.connected and ha_sync.STATE.snapshot_pending:
+        items.append({"id": "ha_snapshot", "status": "warn", "label": t("health.sum.ha_snapshot")})  # FIX-CORE3-2571 (CD3-11)
     if thumbnails.STATE.get("last_error") == "ffmpeg_missing":
         items.append({"id": "thumbnails", "status": "warn", "label": t("health.sum.ffmpeg")})
     try:  # T035 (outage run): a full data disk reaches every operator, not only the administrator's health report (same threshold)

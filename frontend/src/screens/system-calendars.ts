@@ -2,6 +2,7 @@ import { uiLocale } from '../i18n/locale';
 import { LitElement, html, nothing, css, type PropertyValues } from 'lit';
 import { liftRef, liftedReset } from '../components/top-layer';
 import { customElement, property, state } from 'lit/decorators.js';
+import { live } from 'lit/directives/live.js';
 import '../components/sw-icon';
 import '../components/sw-segmented';
 import type { SegmentedChange } from '../components/sw-segmented';
@@ -648,12 +649,12 @@ export class SystemCalendars extends LitElement {
       <div class="fitbox"><div class="grid" data-fit="51" data-calset-rows><table class="t"><thead><tr><th>${tr('יומן')}</th><th>${tr('מנהל')}</th><th>${tr('מתי צריך אישור')}</th><th>${tr('מבטל אם לא הוחלט')}</th><th>${tr('תחזוקה מעל הזמנה')}</th></tr></thead><tbody>
       ${p.items.map((c) => html`<tr data-approval=${c.id}><td><span class="cname"><span class="dot" style=${`--h:${colorVar(c.color)}`}></span><span class="n ell" title=${c.name}>${c.name}</span></span></td>
         <td>${c.owner.name ? html`<span class="ell">${c.owner.name}</span>` : html`<span class="chip warn">${tr('חסר')}</span>`}</td>
-        <td><span class="selw"><select class="inp" aria-label=${tr('מתי צריך אישור ב{name}', { name: c.name })} ?disabled=${!canRow(c)} data-approval-mode @change=${(e: Event) => void this.patchCal(c, { approval_mode: (e.target as HTMLSelectElement).value })}>
+        <td><span class="selw"><select class="inp" aria-label=${tr('מתי צריך אישור ב{name}', { name: c.name })} .value=${live(c.approval_mode)} ?disabled=${!canRow(c)} data-approval-mode @change=${(e: Event) => void this.patchCal(c, { approval_mode: (e.target as HTMLSelectElement).value })}>
           ${(Object.keys(APPROVAL_LABEL) as Calendar['approval_mode'][]).map((m) => html`<option value=${m} ?selected=${c.approval_mode === m}>${APPROVAL_LABEL[m]}</option>`)}</select><sw-icon name="chevronDown" size="14"></sw-icon></span></td>
-        <td>${c.approval_mode === 'none' ? html`<span class="muted">—</span>` : html`<span class="selw"><select class="inp num" aria-label=${tr('זמן ההחלטה ב{name}', { name: c.name })} ?disabled=${!canRow(c)}
+        <td>${c.approval_mode === 'none' ? html`<span class="muted">—</span>` : html`<span class="selw"><select class="inp num" aria-label=${tr('זמן ההחלטה ב{name}', { name: c.name })} .value=${live(String(c.approval_timeout_h ?? 0))} ?disabled=${!canRow(c)}
           @change=${(e: Event) => void this.patchCal(c, { approval_timeout_h: Number((e.target as HTMLSelectElement).value) })}>
           ${[0, 1, 2, 4, 12, 24, 48].map((h) => html`<option value=${h} ?selected=${(c.approval_timeout_h ?? 0) === h}>${h ? tr('{n} שע׳ לפני', { n: h }) : tr('בתחילת המועד')}</option>`)}</select><sw-icon name="chevronDown" size="14"></sw-icon></span>`}</td>
-        <td>${c.type !== 'room' ? html`<span class="muted">—</span>` : scope === 'none' ? html`<span class="muted">${tr('לפי ההתקנה')}</span>` : html`<span class="selw"><select class="inp" aria-label=${tr('תחזוקה מעל הזמנה ב{name}', { name: c.name })} ?disabled=${!canRow(c)}
+        <td>${c.type !== 'room' ? html`<span class="muted">—</span>` : scope === 'none' ? html`<span class="muted">${tr('לפי ההתקנה')}</span>` : html`<span class="selw"><select class="inp" aria-label=${tr('תחזוקה מעל הזמנה ב{name}', { name: c.name })} .value=${live(c.overlap_override ?? '')} ?disabled=${!canRow(c)}
           @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; void this.patchCal(c, { overlap_override: v || null }); }}>
           <option value="" ?selected=${!c.overlap_override}>${tr('לפי ההתקנה')}</option>${modes.map((m) => html`<option value=${m} ?selected=${c.overlap_override === m}>${OVERLAP_SHORT[m]}</option>`)}</select><sw-icon name="chevronDown" size="14"></sw-icon></span>`}</td></tr>`)}
       </tbody></table></div></div>${this.pager(p.page, p.pages)}`;
@@ -667,7 +668,7 @@ export class SystemCalendars extends LitElement {
       this.cals = this.cals.map((x) => (x.id === c.id ? { ...x, ...r.calendar } : x));
     } catch (e) {
       this.saveError = describeError(e);
-      this.cals = [...this.cals];
+      this.cals = [...this.cals]; // FIX-SA3-2571 (SA3-12 item 2): the selects bind `.value` through live(), so this render puts the stored value back
     }
   }
 

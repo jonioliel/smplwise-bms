@@ -19,7 +19,7 @@ from typing import Any
 from ..config import Settings
 from ..errors import ApiError
 from . import nvr
-from .timeutil import UTC, iso_utc, nvr_span_to_utc, utc_to_nvr_wall, zone
+from .timeutil import UTC, iso_utc, nvr_span_to_utc, nvr_wall_windows, window_in_repeated_hour, zone
 from . import video_text  # noqa: F401 - registers `recordings.*` (FIX-VIDEO2-2570)
 from ..i18n import join as _join
 from ..i18n import t as _t
@@ -89,7 +89,7 @@ def list_matches(settings: Settings, cam: sqlite3.Row, start: dt.datetime, end: 
 
 
 def list_matches_why(settings: Settings, cam: sqlite3.Row, start: dt.datetime, end: dt.datetime, tz_name: str) -> tuple[list[nvr.SearchMatch], str, int, str]:
-    """`list_matches` plus why the coverage is partial: "" | "page_cap" | "repeated_page"."""
+    """`list_matches` plus why the coverage is partial: "" | "page_cap" | "repeated_page" | "repeated_window" (FIX-VIDEO3-2571)."""
     from ..recorder_scope import camera_settings
 
     settings = camera_settings(settings, cam)
@@ -97,8 +97,10 @@ def list_matches_why(settings: Settings, cam: sqlite3.Row, start: dt.datetime, e
     if not track:
         raise ApiError(409, "no_track", "למצלמה אין track הקלטה ידוע; הרץ סנכרון מצלמות.", details={"camera": cam["id"]})
     tz = zone(tz_name)
-    start_wall = utc_to_nvr_wall(start, tz)
-    end_wall = utc_to_nvr_wall(end, tz)
+    # FIX-VIDEO3-2571 (VD3-05): one search per stretch of the window with one UTC offset - a window across the autumn change is split
+    # there, so the recorder is never sent reversed digits; a window that starts or ends inside the repeated hour is partial whatever
+    # comes back (the recorder's wall clock cannot tell the two occurrences apart, so "no recording" there is not a fact)
+    windows = nvr_wall_windows(start, end, tz)
     matches: list[nvr.SearchMatch] = []
     seen: set[tuple[int, str, str]] = set()
     pages = 0
@@ -107,25 +109,35 @@ def list_matches_why(settings: Settings, cam: sqlite3.Row, start: dt.datetime, e
     with _search_lock:  # KNOWN_QUIRKS S2: maxConcurrentSearches = 1
         import uuid
 
-        sid = str(uuid.uuid4()).upper()
-        while pages < MAX_PAGES:
-            page = nvr.search_recordings(settings, int(track), start_wall, end_wall, position=pages * PAGE_SIZE, page_size=PAGE_SIZE, search_id=sid)
-            pages += 1
-            new = 0
-            for m in page.matches:
-                k = (m.track_id, m.start_raw, m.end_raw)
-                if k in seen or not m.start_raw or not m.end_raw:
-                    continue
-                seen.add(k)
-                new += 1
-                matches.append(m)
-            if page.status == "MORE" and page.matches and new == 0:
-                coverage, reason = "partial", "repeated_page"  # VD2-06: "more" was promised, a page already read came back
+        for start_wall, end_wall in windows:
+            sid = str(uuid.uuid4()).upper()
+            part = 0
+            seen_here: set[tuple[int, str, str]] = set()  # VD2-06 is a page repeated by THIS search (two parts may share a file)
+            while part < MAX_PAGES:
+                page = nvr.search_recordings(settings, int(track), start_wall, end_wall, position=part * PAGE_SIZE, page_size=PAGE_SIZE, search_id=sid)
+                part += 1
+                pages += 1
+                new = 0
+                for m in page.matches:
+                    k = (m.track_id, m.start_raw, m.end_raw)
+                    if k in seen_here or not m.start_raw or not m.end_raw:
+                        continue
+                    seen_here.add(k)
+                    new += 1
+                    if k not in seen:
+                        seen.add(k)
+                        matches.append(m)
+                if page.status == "MORE" and page.matches and new == 0:
+                    coverage, reason = "partial", "repeated_page"  # VD2-06: "more" was promised, a page already read came back
+                    break
+                if page.status != "MORE" or not page.matches:
+                    break
+            else:
+                coverage, reason = "partial", "page_cap"
+            if reason:
                 break
-            if page.status != "MORE" or not page.matches:
-                break
-        else:
-            coverage, reason = "partial", "page_cap"
+    if not reason and (not windows or window_in_repeated_hour(start, end, tz)):
+        coverage, reason = "partial", "repeated_window"
     matches.sort(key=lambda m: m.start_raw)
     return matches, coverage, pages, reason
 
@@ -182,6 +194,8 @@ def _search_uncached(settings: Settings, cam: sqlite3.Row, start: dt.datetime, e
         notes.append(f"page cap ({MAX_PAGES} × {PAGE_SIZE}) reached")
     elif reason == "repeated_page":
         notes.append(_t("recordings.repeated_page"))
+    elif reason == "repeated_window" and not ambiguous:  # a returned file of the repeated hour says it already (below)
+        notes.append(_t("recordings.repeated_window"))
     if ambiguous:
         notes.append(_t("recordings.repeated_hour"))
     if dropped:

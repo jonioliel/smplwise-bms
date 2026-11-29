@@ -5,10 +5,16 @@
 # ("pip install ... exit code: 127"). release_check.py has the static rules (fast, everywhere); this script is the real build.
 #
 # What the Supervisor does for a local add-on: `docker build` of the add-on folder (the context) with its Dockerfile and the
-# build args BUILD_FROM (build.yaml build_from.<arch>; Supervisors from 2026.04 read the Dockerfile's ARG default, which
-# release_check.py requires to be the same string), BUILD_VERSION (config.yaml version) and BUILD_ARCH. This script runs exactly
-# that for amd64 (the runner's arch), with the layer cache (no --no-cache), then inside the image (--network none, the s6
-# entrypoint bypassed, nothing reaches the lab):
+# build args BUILD_VERSION (config.yaml version) and BUILD_ARCH. Supervisors from 2026.04 pass NO BUILD_FROM: they build FROM the
+# Dockerfile's ARG default - since FIX-CORE2-2570 the multi-arch ghcr.io/home-assistant/base-python:<tag>, which is NOT the string
+# of build.yaml. Older Supervisors pass BUILD_FROM = build.yaml build_from.<arch> (the per-arch name; release_check.py keeps the
+# two tags equal). FIX-GATE3-2571 (review CD3-05) - this script checks both, for amd64 (the runner's arch), with the layer cache:
+#   base_platforms  the Dockerfile default's registry manifest (docker buildx imagetools inspect, nothing pulled) lists linux/amd64
+#                   AND linux/arm64 - an aarch64 Supervisor without BUILD_FROM builds on it (BLOCKING: a FAIL fails the gate)
+#   build           the image the way a CURRENT Supervisor builds it: NO --build-arg BUILD_FROM (the Dockerfile default); the smoke
+#                   tests below run in THIS image
+#   build_yaml_base the image the way an OLDER Supervisor builds it (BUILD_FROM = build.yaml amd64), then import_yaml_base
+# then inside the image (--network none, the s6 entrypoint bypassed, nothing reaches the lab):
 #   1. python3 -c 'import smplwise' and its __version__ = config.yaml version
 #   2. the server import smoke test: from smplwise.main import create_app; create_app()
 #   3. the server itself: python3 -m smplwise on 127.0.0.1, GET /healthz within 90 s
@@ -72,7 +78,9 @@ STEPS=""
 ENGINE=""
 ENGINE_VER=""
 IMG="smplwise-gate/amd64-addon-smplwise_vms:gate"
+IMG_YAML="smplwise-gate/amd64-addon-smplwise_vms:gate-buildyaml"
 BASE=""
+DEFBASE=""
 VER=""
 
 left() { echo $(( BUDGET - ($(date +%s) - T0) )); }
@@ -80,14 +88,14 @@ left() { echo $(( BUDGET - ($(date +%s) - T0) )); }
 finish() {   # finish <result> <exit> <reason>
   local res="$1" code="$2" reason="$3"
   if [ -n "$JSON" ]; then
-    R="$res" REASON="$reason" ENG="$ENGINE" ENGV="$ENGINE_VER" IMGN="$IMG" BASEI="$BASE" V="$VER" SECS="$(( $(date +%s) - T0 ))" \
+    R="$res" REASON="$reason" ENG="$ENGINE" ENGV="$ENGINE_VER" IMGN="$IMG" BASEI="$BASE" DEFB="$DEFBASE" V="$VER" SECS="$(( $(date +%s) - T0 ))" \
     ST="$STEPS" LOGF="$LOG" BLD="$BUILDER" python3 - "$JSON" <<'PY'
 import json, os, sys
 e = os.environ
 tail = open(e["LOGF"], encoding="utf-8", errors="replace").read().splitlines()[-40:] if os.path.exists(e["LOGF"]) else []
 steps = [dict(zip(("name", "result", "seconds"), s.split(":", 2))) for s in e["ST"].split() if s]
 json.dump({"result": e["R"], "reason": e["REASON"], "engine": e["ENG"], "engine_version": e["ENGV"], "builder": e["BLD"],
-           "image": e["IMGN"], "base": e["BASEI"], "version": e["V"], "seconds": int(e["SECS"]), "steps": steps,
+           "image": e["IMGN"], "base": e["BASEI"], "default_base": e["DEFB"], "version": e["V"], "seconds": int(e["SECS"]), "steps": steps,
            "log_tail": tail}, open(sys.argv[1], "w", encoding="utf-8"), indent=1)
 PY
   fi
@@ -204,8 +212,8 @@ fi
 
 # --- 2. the Supervisor's build inputs, read with release_check.py's own parsers
 [ -f "$ADDON/Dockerfile" ] && [ -f "$ADDON/config.yaml" ] || finish FAIL 1 "no smplwise_vms/Dockerfile or config.yaml under $ROOT"
-read -r BASE VER < <(python3 - "$ROOT" <<'PY'
-import importlib.util, sys
+read -r BASE VER DEFBASE < <(python3 - "$ROOT" <<'PY'
+import importlib.util, re, sys
 from pathlib import Path
 root = Path(sys.argv[1])
 spec = importlib.util.spec_from_file_location("rc", root / "scripts" / "release_check.py")
@@ -213,12 +221,40 @@ rc = importlib.util.module_from_spec(spec); spec.loader.exec_module(rc)
 addon = root / "smplwise_vms"
 bf = rc.parse_build_from(rc.read(addon / "build.yaml"))
 v = rc.find(r'^version:\s*"([^"]+)"', rc.read(addon / "config.yaml"))
-print(bf.get("amd64") or "-", v or "-")
+# FIX-GATE3-2571 (CD3-05): the image of the first FROM with the ARG defaults filled in = what a Supervisor without BUILD_FROM uses
+args, img = {}, ""
+for k, a in rc.dockerfile_instructions(rc.read(addon / "Dockerfile")):
+    if k == "ARG":
+        m = re.match(r"^([A-Za-z_][A-Za-z0-9_]*)=(\S+)", a)
+        if m:
+            args[m.group(1)] = m.group(2).strip("'\"")
+    elif k == "FROM":
+        toks = [t for t in a.split() if not t.startswith("--platform")]
+        img = re.sub(r"\$\{(\w+)\}|\$(\w+)", lambda m: args.get(m.group(1) or m.group(2), m.group(0)), toks[0] if toks else "")
+        break
+print(bf.get("amd64") or "-", v or "-", img if img and "$" not in img else "-")
 PY
 )
 [ -n "$BASE" ] && [ "$BASE" != "-" ] || finish FAIL 1 "build.yaml has no build_from.amd64"
 [ -n "$VER" ] && [ "$VER" != "-" ] || finish FAIL 1 "config.yaml has no version"
-echo "engine $ENGINE $ENGINE_VER; base $BASE; version $VER; builder $BUILDER; budget ${BUDGET}s" >> "$LOG"
+[ -n "$DEFBASE" ] && [ "$DEFBASE" != "-" ] || { DEFBASE=""; finish FAIL 1 "the Dockerfile's first FROM has no default image (an ARG default is missing): a Supervisor without BUILD_FROM cannot build it"; }
+echo "engine $ENGINE $ENGINE_VER; Dockerfile default base $DEFBASE; build.yaml amd64 base $BASE; version $VER; builder $BUILDER; budget ${BUDGET}s" >> "$LOG"
+
+# --- 2b. FIX-GATE3-2571 (CD3-05): the default base image lists linux/amd64 and linux/arm64 (registry manifest only, nothing pulled).
+# BLOCKING: a current aarch64 Supervisor builds FROM this default. docker only (buildx); podman (opt-in) records NOT_RUN.
+if [ "$ENGINE" = docker ]; then
+  step base_platforms bash -c '
+out="$("$0" buildx imagetools inspect "$1" 2>&1)"; rc=$?
+printf "%s\n" "$out"
+[ $rc -eq 0 ] || { echo "the manifest of the default base $1 could not be read (rc=$rc): its platforms are unproven"; exit 1; }
+for p in linux/amd64 linux/arm64; do
+  printf "%s\n" "$out" | grep -qE "Platform: +$p(/[a-z0-9]+)?[[:space:]]*$" || { echo "the default base $1 has no $p: a Supervisor without BUILD_FROM on that arch builds on an image of another arch"; exit 1; }
+done
+echo "default base $1: linux/amd64 + linux/arm64"' "$ENGINE" "$DEFBASE"
+else
+  STEPS="$STEPS base_platforms:NOT_RUN:0"
+  echo "base_platforms: NOT_RUN (engine $ENGINE has no buildx imagetools)" >> "$LOG"
+fi
 
 # --- 3. the build
 HA_BUILDER="ghcr.io/home-assistant/amd64-builder:latest"
@@ -230,8 +266,9 @@ if [ "$BUILDER" = "ha" ] && [ "$ENGINE" = "docker" ] && docker image inspect "$H
 else
   [ "$BUILDER" = "ha" ] && echo "ADDON_BUILD_BUILDER=ha but $HA_BUILDER is not present locally (or the engine is not docker): plain Supervisor build" >> "$LOG"
   BUILDER="plain"
+  # FIX-GATE3-2571 (CD3-05): a current Supervisor passes NO BUILD_FROM - the smoke tests below run in this image
   step build "$ENGINE" build -f "$ADDON/Dockerfile" \
-    --build-arg "BUILD_FROM=$BASE" --build-arg "BUILD_VERSION=$VER" --build-arg "BUILD_ARCH=amd64" \
+    --build-arg "BUILD_VERSION=$VER" --build-arg "BUILD_ARCH=amd64" \
     --label "io.hass.version=$VER" --label "io.hass.arch=amd64" --label "smplwise.gate=addon-build" \
     -t "$IMG" "$ADDON"
 fi
@@ -302,6 +339,15 @@ echo "run.sh: shebang, mode, syntax and $(grep -o "bashio::[A-Za-z_.]*" /run.sh 
 '
 step run_sh_is_cmd bash -c '"$0" image inspect --format "{{json .Config.Cmd}}" "$1" | tee /dev/stderr | grep -q "\"/run.sh\""' "$ENGINE" "$IMG"
 
-# --- 5. only this check's own dangling layers (the tagged image stays: it is the next run's cache)
+# --- 4b. FIX-GATE3-2571 (CD3-05): the build of an OLDER Supervisor (BUILD_FROM = build.yaml amd64); the layer cache makes it cheap
+# when the per-arch image is the multi-arch default's amd64 image (the usual case); its package must import
+step build_yaml_base "$ENGINE" build -f "$ADDON/Dockerfile" \
+  --build-arg "BUILD_FROM=$BASE" --build-arg "BUILD_VERSION=$VER" --build-arg "BUILD_ARCH=amd64" \
+  --label "io.hass.version=$VER" --label "io.hass.arch=amd64" --label "smplwise.gate=addon-build" \
+  -t "$IMG_YAML" "$ADDON"
+step import_yaml_base "$ENGINE" run --rm --network none --entrypoint python3 -e SW_DATA_DIR=/tmp/swdata -e PYTHONDONTWRITEBYTECODE=1 "$IMG_YAML" \
+  -c "import smplwise, sys; from smplwise.main import create_app; create_app(); print('smplwise', smplwise.__version__); sys.exit(0 if smplwise.__version__ == '$VER' else 3)"
+
+# --- 5. only this check's own dangling layers (the tagged images stay: they are the next run's cache)
 "$ENGINE" image prune -f --filter "label=smplwise.gate=addon-build" >> "$LOG" 2>&1 || true
-finish PASS 0 "built $IMG from $BASE with $ENGINE $ENGINE_VER ($BUILDER) and the image passed import, create_app, /healthz, tools and run.sh in $(( $(date +%s) - T0 ))s"
+finish PASS 0 "built $IMG from the Dockerfile default $DEFBASE (no BUILD_FROM, a current Supervisor; the default lists linux/amd64 + linux/arm64) and $IMG_YAML from build.yaml's $BASE (older Supervisors) with $ENGINE $ENGINE_VER ($BUILDER); the image passed import, create_app, /healthz, tools and run.sh in $(( $(date +%s) - T0 ))s"

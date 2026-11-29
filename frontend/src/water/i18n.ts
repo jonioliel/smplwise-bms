@@ -128,6 +128,21 @@ const he = {
   replaceStart: 'קריאת התחלה של המונה החדש',
   replaceNote: 'הערה (לא חובה)',
   replaceBad: 'צריך להזין קריאה תקינה',
+  // FIX-UTIL3-2571 (CU3-03): the replacement's preview and confirmation; CU3-37: a failed refresh keeps the last list
+  replacePreviewAdd: 'הקריאה הסופית תוסיף {v} מ״ק למונה הישן, מהדיווח האחרון ({from}) ועד ההחלפה.',
+  replacePreviewNone: 'בלי קריאה סופית לא תתווסף צריכה למונה הישן.',
+  replacePreviewBelow: 'הקריאה הסופית נמוכה מהקריאה האחרונה במערכת ({v} מ״ק). היא תישמר להשוואה בלבד ולא תתווסף צריכה.',
+  replacePreviewKept: 'הקריאה הסופית תישמר להשוואה בלבד ולא תתווסף צריכה (אין קריאה אחרונה ברורה של המונה במערכת).',
+  replaceTypical: 'יום טיפוסי בחודש האחרון: {v} מ״ק. הצפוי לפער הזה: {e} מ״ק.',
+  replaceOutlier: 'הצריכה שתתווסף גבוהה בהרבה מהשימוש בימים האחרונים. בדקו את הקריאה.',
+  replaceResetSeen: 'המערכת זיהתה איפוס במונה ב-{at} - ייתכן שזו ההחלפה עצמה. קריאה סופית תוסיף את הצריכה פעם שנייה; אפשר להחליף בלי קריאה סופית.',
+  replaceConfirm: 'בדקתי את הקריאה, להחליף בכל זאת',
+  replaceConfirmNeeded: 'צריך לאשר שבדקתם את הקריאה הסופית',
+  replaceUndoNote: 'אפשר לבטל את הקריאה הסופית תוך {h} שעות ברשימת הקריאות, כל עוד לא הופק חיוב.',
+  replaceCheck: 'בדיקה לפני החלפה',
+  replaceGo: 'אישור והחלפה',
+  effFinal: 'קריאה סופית (החלפת מונה)',
+  staleList: 'לא ניתן לרענן כרגע. מוצג המצב האחרון שנקרא.',
   pause: 'השהיה',
   resume: 'חידוש',
   removeTitle: 'הסרת המונה',
@@ -198,6 +213,7 @@ const he = {
   tActiveAccounts: 'חשבונות פעילים',
   tPeriodUsage: 'צריכה בתקופה',
   tAmountSoFar: 'סכום עד כה',
+  tilesPartial: 'חלקי: {n} מתוך {m} חשבונות', // FIX-UTIL3-2571 (CU3-36)
   tDrafts: 'טיוטות לבדיקה',
   colAccount: 'חשבון',
   colCustomer: 'לקוח',
@@ -425,6 +441,15 @@ const he = {
   hour1: 'שעה',
   hours2: 'שעתיים',
   minutes: '{n} דקות',
+  // FIX-FE3-2571 (FE3-03 / FE3-04 / FE3-05)
+  snoozePlain: 'נדנוד',
+  snoozedToastAt: 'ההתראה נודנדה (עד {t})',
+  snoozedToastPlain: 'ההתראה נודנדה',
+  alertsUnreadable: 'לא ניתן לקרוא את ההגדרות השמורות, ולכן אי אפשר לשנות אותן כאן.',
+  accFormLoadError: 'לא ניתן לטעון את פרטי החשבון. סגרו ונסו שוב.',
+  // FIX-FE4-2572 (FE4-08): a viewer who cannot know the stored night window
+  fRulesUnknown: 'חלון הלילה של ההתקנה אינו זמין לצפייה',
+  nightNoteNoWindow: 'ליטר לשעה',
 };
 
 type Key = keyof typeof he;

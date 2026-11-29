@@ -444,6 +444,14 @@ export interface AccessControlReadsHoldScheduleHold {
   timezone: string;
 }
 
+/**
+ * FIX-SA5-2573 / SA5-07 item 4: GET / PUT /access-control/parity/checklist - the side-by-side checklist kept on the server:
+ * {screen: {item: {by_name, at}}} (who ticked it, when).
+ */
+export interface AccessControlReadsParityChecklist {
+  ticks: Record<string, Record<string, Record<string, string>>>;
+}
+
 /** Side-by-side check of the native screens: per screen (stations, people, the entry log of the last `hours`, groups, the schedule library, fleet alerts) the count and a keyed digest of what a direct unfiltered read of the same WisKey command */
 export interface AccessControlReadsParityReport {
   state: string;
@@ -965,4 +973,6 @@ export interface AccessControlReadsRoutes {
   "GET /api/v1/access-control/schedules/plans": AccessControlReadsSchedulesPlans;
   "GET /api/v1/access-control/schedules/operations": AccessControlReadsSchedulesOperations;
   "GET /api/v1/access-control/parity": AccessControlReadsParityReport;
+  "GET /api/v1/access-control/parity/checklist": AccessControlReadsParityChecklist;
+  "PUT /api/v1/access-control/parity/checklist": AccessControlReadsParityChecklist;
 }

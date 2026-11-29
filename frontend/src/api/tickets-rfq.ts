@@ -132,7 +132,9 @@ export interface RfqVendor {
   declined_at: string | null;
   /** RFQ managers only */
   decline_reason: string | null;
-  link: { state: RfqLinkState; expires_at?: string | null; sent_via?: string | null } | null;
+  link: { state: RfqLinkState; expires_at?: string | null; sent_via?: string | null;
+    /** FIX-TK5-2573 (TK5-03): why the link died (the server's link block always carried it) */
+    revoked_at?: string | null; revoked_reason?: string | null } | null;
   delivery?: { state: string; channel?: string } | null;
   quote: RfqQuoteSummary | null;
   messages: number;
@@ -143,8 +145,13 @@ export interface RfqVendor {
   require_code?: boolean;
   /** contract 15.6 (managers only): the channel chosen for this vendor's messages */
   channel_choice?: 'auto' | RfqChannel;
-  can: { remove: boolean; remind: boolean; quote_on_behalf: boolean; decline_on_behalf: boolean; message: boolean };
+  can: { remove: boolean; remind: boolean; quote_on_behalf: boolean; decline_on_behalf: boolean; message: boolean;
+    /** FIX-TK5-2573 (TK5-03): a new personal link for an invited vendor whose link died (absent from older servers) */
+    new_link?: boolean };
 }
+
+/** The reminder's counts (POST .../remind `reminded`); FIX-TK5-2573 (TK5-03): `no_link` = invited by a message, his link no longer live. */
+interface RfqReminded { queued: number; manual: number; skipped: number; no_link?: number }
 
 export interface RfqAward {
   id: string;
@@ -191,7 +198,10 @@ export interface RfqInstalment { index: number; kind: 'advance' | 'progress' | '
   /** RFQPAY2: the resolved due day (null while it depends on a completion that did not happen) and whether it passed unpaid */
   due_date?: string | null; overdue?: boolean;
   /** RFQPAY2 (20.11): the instalment's payment demand (the amount null without tickets.costs.view) */
-  demand?: RfqInstalmentDemand | null }
+  demand?: RfqInstalmentDemand | null;
+  /** FIX-TK4-2572 (TK4-04): the one paid rule - `paid` (the manager's demand or the vendor's demand on it marked paid), `in_payment` (the
+   * vendor's demand on it approved, not paid yet), null = neither; absent from an older server */
+  settled?: 'paid' | 'in_payment' | null }
 /** RFQPAY2: one payment demand per approved instalment - made by a manager from the schedule row; paid = recorded, never executed. */
 interface RfqInstalmentDemand { id: string; status: 'open' | 'paid' | 'cancelled'; amount_minor: number | null; currency: string;
   due_date: string | null; created_at: string; paid_at: string | null; cancelled_at: string | null; revision: number }
@@ -201,6 +211,9 @@ interface RfqDemandAnswer { rfq: RfqDetail; demand: RfqInstalmentDemand | null; 
 export interface RfqPaymentProposal { items: { kind: 'advance' | 'progress' | 'final'; due: string; date: string | null; days: number | null; percent: string | null;
   amount_minor: number | null }[] }
 export interface RfqAwardTerms {
+  /** FIX-TK5-2573 (review R6MT-01): the work order moved to another vendor or was cancelled - what is not approved yet is no longer on the
+   * payments board or in the alerts (absent from older servers) */
+  gone?: boolean;
   schedule: { currency: string; total_minor: number | null; rounding: string; items: RfqInstalment[]; source: 'vendor' | 'manager' | 'default' };
   proposal: RfqPaymentProposal | null;
   arrival: { state: 'awaiting' | 'proposed' | 'confirmed'; planned_from: string | null; planned_to: string | null; proposed_from: string | null;
@@ -556,9 +569,12 @@ export interface RfqBackend {
   /** TKRFQVP (contract 15.6): the per-vendor options; lowering a code the directory demands is 409 `vendor_code_locked` */
   vendorOptions(id: string, vendorId: string, body: RfqVendorOptionsBody): Promise<RfqDetail>;
   revokeLink(id: string, vendorId: string): Promise<RfqDetail>;
+  /** FIX-TK5-2573 (TK5-03): a new personal link (a new generation + the invitation again) for an invited vendor whose link died (the
+   * demo store has it too; it is offered only behind the server's `can.new_link`) */
+  newLink(id: string, vendorId: string): Promise<RfqDetail>;
   /** `locationNav` (CR-ORG-LOCATIONS): the preview dialog's "add the navigation link" switch for this request's messages (default off) */
   send(id: string, revision: number, channel: 'auto' | 'manual', clientRequestId: string, locationNav?: boolean): Promise<RfqSendAnswer>;
-  remind(id: string, vendorIds?: string[]): Promise<RfqDetail>;
+  remind(id: string, vendorIds?: string[]): Promise<RfqDetail & { reminded?: RfqReminded }>;
   quoteOnBehalf(id: string, vendorId: string, body: RfqQuoteBody): Promise<RfqDetail>;
   withdrawQuote(id: string, vendorId: string, quoteId: string, revision: number): Promise<RfqDetail>;
   declineOnBehalf(id: string, vendorId: string, reason?: string): Promise<RfqDetail>;
@@ -665,9 +681,10 @@ const rest: RfqBackend = {
   removeVendor: (id, vendorId, revision) => post<RfqDetail>(`${R}/${enc(id)}/vendors/${enc(vendorId)}/remove`, { revision }),
   vendorOptions: (id, vendorId, body) => post<RfqDetail>(`${R}/${enc(id)}/vendors/${enc(vendorId)}/options`, body),
   revokeLink: (id, vendorId) => post<RfqDetail>(`${R}/${enc(id)}/vendors/${enc(vendorId)}/link/revoke`),
+  newLink: (id, vendorId) => post<RfqDetail>(`${R}/${enc(id)}/vendors/${enc(vendorId)}/link/new`),
   send: (id, revision, channel, clientRequestId, locationNav) => post<RfqSendAnswer>(`${R}/${enc(id)}/send`,
     { revision, channel, client_request_id: clientRequestId, ...(locationNav === undefined ? {} : { location_nav: locationNav }) }),
-  remind: (id, vendorIds) => post<RfqDetail>(`${R}/${enc(id)}/remind`, vendorIds?.length ? { vendor_ids: vendorIds } : {}),
+  remind: (id, vendorIds) => post<RfqDetail & { reminded?: RfqReminded }>(`${R}/${enc(id)}/remind`, vendorIds?.length ? { vendor_ids: vendorIds } : {}),
   quoteOnBehalf: (id, vendorId, body) => post<RfqDetail>(`${R}/${enc(id)}/vendors/${enc(vendorId)}/quotes`, body),
   withdrawQuote: (id, vendorId, quoteId, revision) => post<RfqDetail>(`${R}/${enc(id)}/vendors/${enc(vendorId)}/quotes/${enc(quoteId)}/withdraw`, { revision }),
   declineOnBehalf: (id, vendorId, reason) => post<RfqDetail>(`${R}/${enc(id)}/vendors/${enc(vendorId)}/decline`, reason ? { reason } : {}),

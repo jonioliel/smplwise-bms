@@ -179,7 +179,7 @@ def registration_options(conn: sqlite3.Connection, request: Any, principal: Any)
     if has_factor(conn, uid) or step_up.methods_of(conn, uid):
         # strict: never a recovery-code proof (MFA-SECFIX-2500 SR-4); only while step-up is on (owner Q2 = b)
         if step_up.factor_change_proof_on(conn):
-            if not step_up.fresh_proof(conn, request, principal):
+            if not step_up.fresh_proof(conn, request, principal, action=ACTION_REGISTER):
                 raise proof_required(conn, uid, ACTION_REGISTER)
         else:  # MFA-FACTOR-HARDEN-2520 N-1: with step-up off, the first factor's rule - a recent sign-in on the remote channel
             step_up.require_recent_sign_in(request, ACTION_REGISTER)
@@ -314,7 +314,7 @@ def removal_proof(conn: sqlite3.Connection, request: Any, principal: Any, code: 
     if local_session is None and not step_up.factor_change_proof_on(conn):
         return "step_up_off"  # MFA-SECFIX-2500 (owner Q2 = b): with step-up off nothing is asked (an Arx-only identity keeps its rule)
     # MFA-SECFIX-2500: removing one's own (lost) passkey may rest on a recovery-code proof - not strict
-    if step_up.fresh_proof(conn, request, principal, local_sign_in=local_session is None, strict=False):
+    if step_up.fresh_proof(conn, request, principal, local_sign_in=local_session is None, strict=False, action=ACTION_REMOVE):
         return "step_up"
     if local_session is not None:
         raise ApiError(403, "reauth_required", lpk.REAUTH_HE)

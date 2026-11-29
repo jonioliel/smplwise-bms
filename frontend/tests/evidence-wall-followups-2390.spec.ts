@@ -144,6 +144,32 @@ test.describe('desktop wall mode', () => {
   });
 });
 
+// FIX-SA3-2571 (third deep review SA3-11): a refused save (409 `stale_version`: another administrator saved meanwhile) is said INSIDE the
+// open drawer, with a way to load the saved version - before, it went to the page toolbar behind the modal drawer and every retry failed.
+test('SA3-11: a stale save is shown in the drawer and offers the saved version', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'behaviour, desktop only');
+  const st = newMock({ admin: true });
+  await install(page, st);
+  let refused = 0;
+  await page.route('**/api/v1/wall/profiles/u-reception', async (route) => {
+    if (route.request().method() !== 'PATCH') return route.fallback();
+    refused += 1;
+    await route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ code: 'stale_version', user_message: 'מסך הקיר נשמר בינתיים על ידי מנהל אחר. טענו מחדש והחילו שוב את השינוי.',
+      retryable: false, correlation_id: 'mock', details: { current_version: 9, sent_version: 1 } }) });
+  });
+  await page.goto('/?design=a&look=performance:full#/system/wall');
+  await page.locator('system-wall [data-wall-edit="u-reception"]:visible').first().click();
+  const drawer = page.locator('sw-drawer[data-wall-drawer]');
+  await drawer.locator('sw-toggle[data-wall-field="desktop"]').click();
+  await drawer.locator('[data-wall-save]').click();
+  await expect.poll(() => refused).toBe(1);
+  await expect(drawer.locator('[data-wall-save-error]')).toBeVisible();
+  await expect(drawer.locator('[data-wall-save-error]')).toContainText('נשמר בינתיים');
+  await drawer.locator('[data-wall-save-reload]').click();
+  await expect(drawer.locator('[data-wall-save-error]')).toHaveCount(0);
+  await expect(drawer).toBeVisible();
+});
+
 test.describe('foldables: one page, folded and unfolded', () => {
   test.beforeEach(({}, info) => {
     test.skip(info.project.name !== 'mobile', 'a phone-class device that unfolds into a small tablet');
