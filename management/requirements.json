@@ -15831,5 +15831,117 @@
     "test_ids": [
       "AT-FIX-CAL3-2571-1"
     ]
+  },
+  {
+    "id": "R-GATE-RUN1-FIX-2571-1",
+    "title": "The 15 failures of the 2.57 gate run 1 (and a hidden service-identity failure): English texts, device-key prompt, stale test expectations after the train rows",
+    "statement": "The 15 failures of the 2.57 gate run 1 (and a hidden service-identity failure): English texts, device-key prompt, stale test expectations after the train rows; merged into the 2.57.0 train, change note docs/changes/GATE-RUN1-FIX-2571.md.",
+    "task_ids": [
+      "GATE-RUN1-FIX-2571"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-GATE-RUN1-FIX-2571-1"
+    ]
+  },
+  {
+    "id": "R-FIX-CD5-2573-1",
+    "title": "Fifth deep review core fixes CD5-02..CD5-06: SMTP connect per address within the deadline (CD4-01 regression), door targets in possible-door steps, alarm panel view in the catalog, device-test restore for schedule managers, snapshot flag cleared only when nothing failed",
+    "statement": "Fifth deep review core fixes CD5-02..CD5-06: SMTP connect per address within the deadline (CD4-01 regression), door targets in possible-door steps, alarm panel view in the catalog, device-test restore for schedule managers, snapshot flag cleared only when nothing failed; merged into the 2.57.0 train, change note docs/changes/FIX-CD5-2573.md.",
+    "task_ids": [
+      "FIX-CD5-2573"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-FIX-CD5-2573-1"
+    ]
+  },
+  {
+    "id": "R-FIX-FE4-2572-1",
+    "title": "Fourth deep review frontend-core fixes FE4-01..FE4-08: not-sent automation refusals, water times in the installation zone, late meter answers dropped, installation-only tabs, focus trap, night window in the water status",
+    "statement": "Fourth deep review frontend-core fixes FE4-01..FE4-08: not-sent automation refusals, water times in the installation zone, late meter answers dropped, installation-only tabs, focus trap, night window in the water status; merged into the 2.57.0 train, change note docs/changes/FIX-FE4-2572.md.",
+    "task_ids": [
+      "FIX-FE4-2572"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-FIX-FE4-2572-1"
+    ]
+  },
+  {
+    "id": "R-FIX-WA3-2572-1",
+    "title": "Third / fourth review WisKey and access fixes WA3-01..13, 15, 16: emergency open retry acts for the presser, release again, duplicate release refused, managed install stop / swap safety, intercom consent and capture lease settle, messaging send state (migration 0228)",
+    "statement": "Third / fourth review WisKey and access fixes WA3-01..13, 15, 16: emergency open retry acts for the presser, release again, duplicate release refused, managed install stop / swap safety, intercom consent and capture lease settle, messaging send state (migration 0228); merged into the 2.57.0 train, change note docs/changes/FIX-WA3-2572.md.",
+    "task_ids": [
+      "FIX-WA3-2572"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-FIX-WA3-2572-1"
+    ]
+  },
+  {
+    "id": "R-FIX-VD4-2572-1",
+    "title": "Fourth deep review video / devices fixes VD4-10..13: lost answers unknown on the alarm screen, music queue and media commands; Provision search partial notes and guessed export times",
+    "statement": "Fourth deep review video / devices fixes VD4-10..13: lost answers unknown on the alarm screen, music queue and media commands; Provision search partial notes and guessed export times; merged into the 2.57.0 train, change note docs/changes/FIX-VD4-2572.md.",
+    "task_ids": [
+      "FIX-VD4-2572"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-FIX-VD4-2572-1"
+    ]
+  },
+  {
+    "id": "R-FIX-SA3-2571-1",
+    "title": "Third deep review security / admin fixes SA3-01..12 (web and server part for 2.57; the Android shell part waits for 2.58): atomic phone key registration, step-up and audit fixes, admin screens",
+    "statement": "Third deep review security / admin fixes SA3-01..12 (web and server part for 2.57; the Android shell part waits for 2.58): atomic phone key registration, step-up and audit fixes, admin screens; merged into the 2.57.0 train, change note docs/changes/FIX-SA3-2571.md.",
+    "task_ids": [
+      "FIX-SA3-2571"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-FIX-SA3-2571-1"
+    ]
+  },
+  {
+    "id": "R-FIX-AUTOMATION3-2571-1",
+    "title": "Third deep review automation / schedule fixes + review 6 follow-ups: blueprint items need installation-wide grants, schedule save / enable guarded, pending admin approval state, run-now refusals named",
+    "statement": "Third deep review automation / schedule fixes + review 6 follow-ups: blueprint items need installation-wide grants, schedule save / enable guarded, pending admin approval state, run-now refusals named; merged into the 2.57.0 train, change note docs/changes/FIX-AUTOMATION3-2571.md.",
+    "task_ids": [
+      "FIX-AUTOMATION3-2571"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-FIX-AUTOMATION3-2571-1"
+    ]
   }
 ]

@@ -351,7 +351,7 @@ class DwIncidentForeign(WireModel):
 
 class DwIncident(WireModel):
     """services/door_emergency.incident_view. `doors` unless asked without; the screen state adds `can_release`, `can_retry_open` and
-    `verify_required` to the active incident."""
+    `verify_required` to the active incident (and `can_release` + `held_doors` to `release_again`)."""
     id: str
     kind: Literal["lock_secure", "open"]
     kind_label: str
@@ -372,6 +372,7 @@ class DwIncident(WireModel):
     can_release: bool = False
     can_retry_open: bool = False
     verify_required: bool = False
+    held_doors: int = 0  # FIX-WA3-2572 / WA3-02: on `release_again` only - the doors whose release ended refused / unknown
 
 
 class DwEmergencyScope(WireModel):
@@ -399,6 +400,7 @@ class DwEmergencyState(WireModel):
     drill: DwIncident | None = None
     foreign_paused: list[DwForeignPaused] = []
     recent: list[DwIncident] = []
+    release_again: DwIncident | None = None  # FIX-WA3-2572 / WA3-02: a released_partial incident whose held doors may be released again
 
 
 class DwPrepared(WireModel):

@@ -340,6 +340,7 @@ export const en = {
   permGrantUser: 'User',
   permGrantPick: 'Choose a user',
   permGrantNoAssign: 'Permissions are given on the users screen',
+  permGrantConfirm: 'sensitive - press again to confirm',
   permToUsers: 'To the users screen',
   permNone: 'Nobody holds a permission yet',
   via_role: 'Role: {role}',

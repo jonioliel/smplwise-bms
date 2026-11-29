@@ -156,7 +156,7 @@ interface StreamWriteRequest {
   changes: EncodingChanges;
 }
 
-type ChangeStatus = 'pending' | 'applied' | 'unchanged' | 'no_effect' | 'refused' | 'failed' | 'diverged' | 'rolled_back';
+type ChangeStatus = 'pending' | 'applied' | 'unchanged' | 'no_effect' | 'refused' | 'failed' | 'diverged' | 'rolled_back' | 'unknown';
 
 export interface ChangeRef {
   id: string;

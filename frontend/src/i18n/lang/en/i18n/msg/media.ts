@@ -1307,4 +1307,8 @@ export const en = {
   'אין קשר למערכת האזעקה. המצב המוצג הוא האחרון שנקרא ואינו עדכני; הפעולות מושבתות עד שהקשר יחזור.': 'No connection to the alarm system. The state shown is the last one read and is not current; the actions are disabled until the connection returns.',
   'אין קשר לשרת{since}. המצב המוצג אינו עדכני; הפעולות מושבתות עד שהקשר יחזור.': 'No connection to the server{since}. The state shown is not current; the actions are disabled until the connection returns.',
   ' מאז {t}': ' since {t}',
+  // FIX-FE4-2572 (FE4-07): an arm / disarm / bypass whose answer was lost
+  'לא ידוע אם הפקודה בוצעה · בדקו את מצב הלוח לפני שליחה חוזרת': 'Not known whether the command was carried out · check the panel before sending it again',
+  // FIX-VD4-2572
+  'לא ידוע · לבדוק במקום': 'Unknown · check on site',
 };

@@ -9,7 +9,7 @@ import '../../components/sw-table';
 import type { TableColumn } from '../../components/sw-table';
 import '../../water/meter-card';
 import { describeError } from '../../api/client';
-import { DEFAULT_RULES, readableAlerts, water, type EventsSummary, type LeakRules, type WaterEvent } from '../../api/water';
+import { readableAlerts, viewerNight, water, type EventsSummary, type LeakRules, type WaterEvent } from '../../api/water';
 import type { SnoozeSettings } from '../../api/water-billing';
 import { navigate } from '../../router';
 import { onWaterAccess, waterAccess, waterZone, type WaterAccess } from '../../water/access';
@@ -44,7 +44,8 @@ export class WaterAlertsPage extends LitElement {
   @property({ attribute: false }) params: URLSearchParams = new URLSearchParams();
   @state() private items: WaterEvent[] = [];
   @state() private summary: EventsSummary | null = null;
-  @state() private rules: LeakRules = DEFAULT_RULES;
+  /** FIX-FE4-2572 (FE4-08): the stored rules when readable (water.manage); null otherwise - never the built-in defaults as if stored */
+  @state() private rules: LeakRules | null = null;
   @state() private snooze: SnoozeSettings | null = null;
   @state() private phase: 'loading' | 'ready' | 'error' = 'loading';
   @state() private error = '';
@@ -203,6 +204,7 @@ export class WaterAlertsPage extends LitElement {
     const rows = this.filter === 'all' ? this.items : this.items.filter((e) => !e.closed_at);
     const s = this.summary;
     const r = this.rules;
+    const night = viewerNight(r ? { rules: r } : null, this.access.night); // the stored window: the rules, else the status's
     const meterId = this.params.get('meter') ?? '';
     const head = html`<div class="row head">
       <sw-segmented label=${wt('filter')} data-alert-filter value=${this.filter} @change=${(e: CustomEvent<SegmentedChange>) => (this.filter = e.detail.value as 'open' | 'all')}
@@ -215,7 +217,7 @@ export class WaterAlertsPage extends LitElement {
       <div class="tile"><div class="k">${wt('tOpen')}</div><div class="v ${s?.open ? 'alarm' : ''}"><span class="num" data-t-open>${s?.open ?? 0}</span></div></div>
       <div class="tile"><div class="k">${wt('tClosedWeek')}</div><div class="v"><span class="num" data-t-closed>${closedWeek}</span></div></div>
       <div class="tile"><div class="k">${wt('tSnoozed')}</div><div class="v"><span class="num" data-t-snz>${s?.snoozed ?? 0}</span></div></div>
-      <div class="tile"><div class="k">${wt('tRule')}</div><div class="v"><span class="num nw">${r.night_from}-${r.night_to}</span><span class="u">${wt('ruleValue', { lph: r.night_min_lph, dur: durationWords(r.night_min_intervals * 15) })}</span></div></div>
+      <div class="tile"><div class="k">${wt('tRule')}</div><div class="v"><span class="num nw" data-t-rule>${night ? `${night.night_from}-${night.night_to}` : '-'}</span>${r ? html`<span class="u">${wt('ruleValue', { lph: r.night_min_lph, dur: durationWords(r.night_min_intervals * 15) })}</span>` : nothing}</div></div>
     </div>`;
     const body = !rows.length
       ? html`<sw-state-panel icon="check" state="empty" heading=${wt('emptyAlerts')} data-no-alerts></sw-state-panel>`
@@ -230,7 +232,7 @@ export class WaterAlertsPage extends LitElement {
       ${this.notice ? html`<div class="notice" role="status" data-notice>${this.notice}</div>` : nothing}
       ${this.actionError ? html`<div class="alert err" role="alert">${this.actionError}</div>` : nothing}
       ${tiles}${body}
-      ${meterId ? html`<water-meter-card .meterId=${meterId} ?canManage=${this.access.manage} ?canAck=${this.access.ack} .rules=${this.rules} .snooze=${this.snooze} @close=${() => this.closeMeter()} @changed=${() => void this.load(false)}></water-meter-card>` : nothing}
+      ${meterId ? html`<water-meter-card .meterId=${meterId} ?canManage=${this.access.manage} ?canAck=${this.access.ack} .rules=${night} .snooze=${this.snooze} @close=${() => this.closeMeter()} @changed=${() => void this.load(false)}></water-meter-card>` : nothing}
     </div>`;
   }
 }

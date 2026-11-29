@@ -194,7 +194,7 @@ def can_and_reasons(ctx: scope.Ctx, env: Env, row: Row, rd: dict[str, Any] | Non
     if editable_source:
         if env.edit_block:
             reasons.append(scope.reason(scope.WRITE_BLOCK_REASON[env.edit_block]))
-        reasons.extend(scope.change_reasons(ctx, kind, facts, facts))
+        reasons.extend(scope.change_reasons(ctx, kind, facts, facts, closure=False))  # FIX-AUTOMATION3-2571: the save judges the closure (not every listed item)
     edit = not reasons
     run_ok = False
     toggle_ok = False
@@ -483,7 +483,7 @@ def catalog_payload(ctx: scope.Ctx, q: str | None, floor: str | None, area: str 
     for r in rows:
         e = r[0]
         info = ctx.entity(e)
-        if info is None or not a.can_read_state(e):
+        if info is None or not a.can_read_state(e) or not _panel_view(ctx, e):
             continue
         if needle and needle not in info["name"].casefold() and needle not in e:
             continue
@@ -495,7 +495,7 @@ def catalog_payload(ctx: scope.Ctx, q: str | None, floor: str | None, area: str 
         sens = ctx.entity_class(e)
         if cls and (sens or DOMAIN_CLASS.get(domain, domain)) != cls:
             continue
-        controllable = domain not in READ_DOMAINS and (a.control(e) or (domain == "alarm_control_panel" and (a.allowed("alarm.arm", e, own=True) or a.allowed("alarm.disarm", e, own=True))))
+        controllable = domain not in READ_DOMAINS and not ctx.alarm_control(e) and (a.control(e) or (domain == "alarm_control_panel" and (a.allowed("alarm.arm", e, own=True) or a.allowed("alarm.disarm", e, own=True))))
         if info["floor_id"]:
             floors[info["floor_id"]] = {"id": info["floor_id"], "name": info["floor_name"] or info["floor_id"]}
         if info["area_id"]:
@@ -518,6 +518,12 @@ def catalog_payload(ctx: scope.Ctx, q: str | None, floor: str | None, area: str 
             "scripts": scripts, "floors": sorted(floors.values(), key=lambda f: f["name"]), "areas": sorted(areas.values(), key=lambda x: x["name"]), "shabbat_sensor": ctx.shabbat_sensor or None,
             "allowed_actions": sorted(a for dom in specs.values() for a in (sp["action"] for sp in dom)),
             "extension": ext.catalog_extension(ctx)}  # KAV079-295 (additive)
+
+
+def _panel_view(ctx: scope.Ctx, entity_id: str) -> bool:
+    """FIX-CD5-2573 (CD5-04): an alarm panel (its name and armed state) is shown only with alarm.view at its own placement - as the devices
+    list, the schedules catalogue and this module's item visibility already require. Any other entity: True."""
+    return not entity_id.startswith("alarm_control_panel.") or ctx.access.allowed("alarm.view", entity_id, own=True)
 
 
 def template_defs(ctx: scope.Ctx) -> list[dict[str, Any]]:
@@ -585,11 +591,15 @@ def templates_payload(ctx: scope.Ctx) -> dict[str, Any]:
 # ================================================================ dry run and capture
 
 def evaluate_condition(c: dict[str, Any], ctx: scope.Ctx, now: dt.datetime, tz: Any) -> bool | None:
-    """The current truth of one typed condition from the mirror; None = cannot be decided here (templates, trigger ids, offsets)."""
+    """The current truth of one typed condition from the mirror; None = cannot be decided here (templates, trigger ids, offsets).
+    FIX-AUTOMATION3-2571 (CD4-11): a state / numeric condition on an entity the caller may not read (state read; a panel also alarm.view at
+    its own placement) is None - "cannot check" - so the dry run never tells a state, nor (by moving a threshold) a value, outside the reach."""
     kind = c.get("type")
     if c.get("kind") == "locked":
         return None
     if kind in ("state", "numeric_state"):
+        if not all(_condition_readable(ctx, e) for e in c["entity_ids"]):
+            return None
         results = []
         for e in c["entity_ids"]:
             info = ctx.entity(e)
@@ -652,6 +662,15 @@ def evaluate_condition(c: dict[str, Any], ctx: scope.Ctx, now: dt.datetime, tz: 
     return None
 
 
+def _condition_readable(ctx: scope.Ctx, entity_id: str) -> bool:
+    """CD4-11: whether the dry run may evaluate a condition on this entity for the caller (no caller = the mirror's own use: yes)."""
+    if ctx.principal is None:
+        return True
+    if not ctx.access.can_read_state(entity_id):
+        return False
+    return not entity_id.startswith("alarm_control_panel.") or ctx.access.allowed("alarm.view", entity_id, own=True)
+
+
 EXPECT_TO = {sid: a.get("expect") for sid, a in ha_bridge.ACTIONS.items()}
 
 
@@ -674,7 +693,7 @@ def dry_run(ctx: scope.Ctx, row: Row, rd: dict[str, Any] | None, facts: dict[str
 
     def seen(e: str) -> dict[str, Any] | None:
         info = ctx.entity(e)
-        return info if info is not None and (not scoped or ctx.access.can_read_state(e)) else None
+        return info if info is not None and (not scoped or (ctx.access.can_read_state(e) and _panel_view(ctx, e))) else None
 
     now = store.MIRROR.now()
     tz = zone(ctx.tz_name)

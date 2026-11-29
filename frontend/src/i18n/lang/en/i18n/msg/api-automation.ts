@@ -392,6 +392,7 @@ export const en = {
   'לוח האזעקה עשוי לדרוש קוד': 'The alarm panel may need a code',
   'התזמון התבקש כבוי אך לא נכבה - יש לכבות אותו ידנית': 'The schedule was asked to be off but was not turned off - turn it off manually',
   'פעולה שאינה תקפה עוד (התקן חסר או שאינו תומך בה)': 'An action that is no longer valid (the device is missing or does not support it)',
+  'פעיל, ומפעיל סקריפט שמנטרל או פותח בלי אישור מנהל מערכת': 'Active, and runs a script that disarms or opens without approval from a system administrator',
   'כל יום': 'Every day',
   'ימי עבודה': 'Workdays',
   'סוף שבוע': 'Weekend',

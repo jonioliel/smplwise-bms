@@ -103,8 +103,15 @@ export class SystemWiskeyValidation extends LitElement {
   @state() private note = '';
   @state() private pulse: PulseDraft | null = null;
   @state() private pulseError = '';
+  /** SA3-12 item 8: the last door command got no answer - its outcome is unknown (amber, not an error). */
+  @state() private pulseUnknown = false;
   @state() private focusStation = '';
+  /** FIX-SA4-2572 (fourth deep review SA4-07 item 1): a door pulse sent without a check run while another station's run is open is
+   * kept here, per station, and shown on its card beside the open run - opening it would replace (and stop following) that run. */
+  @state() private loosePulses: Record<string, ValidationRun> = {};
   private timer: ReturnType<typeof setTimeout> | null = null;
+  /** FIX-SA3-2571 (third deep review SA3-12 item 8): the newest run read - a slower answer of an older openRun / poll is dropped. */
+  private seq = 0;
 
   connectedCallback(): void {
     super.connectedCallback();
@@ -144,10 +151,13 @@ export class SystemWiskeyValidation extends LitElement {
 
   private async openRun(id: string): Promise<void> {
     this.stopPolling();
+    const n = ++this.seq;
     try {
-      this.run = await getRun(id);
+      const run = await getRun(id);
+      if (n !== this.seq) return;
+      this.run = run;
     } catch (e) {
-      this.note = describeError(e);
+      if (n === this.seq) this.note = describeError(e);
       return;
     }
     if (this.run && !runFinished(this.run)) this.timer = setTimeout(() => void this.poll(), POLL_MS);
@@ -156,8 +166,10 @@ export class SystemWiskeyValidation extends LitElement {
   private async poll(): Promise<void> {
     this.timer = null;
     if (!this.run || !this.isConnected) return;
+    const n = this.seq;
     try {
       const run = await getRun(this.run.id);
+      if (n !== this.seq) return; // another run was opened meanwhile: its own poll goes on
       this.run = run;
       if (runFinished(run)) {
         this.data = await getValidation();
@@ -236,6 +248,7 @@ export class SystemWiskeyValidation extends LitElement {
 
   private openPulse(s: ValidationStation): void {
     this.pulseError = '';
+    this.pulseUnknown = false;
     this.pulse = { station: s, door: s.doors[0]?.door ?? 1, witness: '', typed: '' };
   }
 
@@ -244,14 +257,25 @@ export class SystemWiskeyValidation extends LitElement {
     if (!p || this.busy || !confirmMatches(p.station, p.typed) || p.witness.trim().length < 2) return;
     this.busy = true;
     this.pulseError = '';
+    this.pulseUnknown = false;
     try {
       const parent = this.run && this.run.kind === 'checks' && this.run.stations.some((x) => x.station_id === p.station.id) ? this.run.id : null;
-      await sendPulse({ station_id: p.station.id, door: p.door, confirm_text: p.typed, witness_name: p.witness.trim(), parent_run_id: parent });
+      const { run_id } = await sendPulse({ station_id: p.station.id, door: p.door, confirm_text: p.typed, witness_name: p.witness.trim(), parent_run_id: parent });
       this.pulse = null;
-      if (parent) await this.openRun(parent);
+      // FIX-SA3-2571 (SA3-06): a pulse without an open checks run of this station is a run of its own - open it, so the witness
+      // verdict is offered (before, its id was dropped: the door opened and the attempt stayed "awaiting witness" with no control)
+      if (parent || !this.run) await this.openRun(parent ?? run_id);
+      else await this.keepLoosePulse(p.station.id, run_id); // FIX-SA4-2572: the open run of another station stays open and followed
       this.note = tr('הפקודה נשלחה. רשמו את מה שהעד ראה.');
     } catch (e) {
-      this.pulseError = describeError(e);
+      if (e instanceof ApiError && e.status < 500) this.pulseError = describeError(e);
+      else {
+        // SA3-12 item 8: no answer (or a server failure) - the command may have been sent: the outcome is unknown, never "failed".
+        // The typed confirmation is cleared, so a second door command needs the station's name typed again.
+        this.pulse = { ...p, typed: '' };
+        this.pulseError = tr('לא ידוע אם הפקודה נשלחה. בדקו עם העד אם הדלת נפתחה לפני ניסיון נוסף.');
+        this.pulseUnknown = true;
+      }
     } finally {
       this.busy = false;
     }
@@ -262,11 +286,23 @@ export class SystemWiskeyValidation extends LitElement {
     this.busy = true;
     try {
       await sendWitness(runId, verdict);
-      if (this.run) await this.openRun(this.run.id);
+      const loose = Object.keys(this.loosePulses).find((sid) => this.loosePulses[sid].id === runId);
+      if (loose !== undefined) await this.keepLoosePulse(loose, runId);
+      else if (this.run) await this.openRun(this.run.id);
     } catch (e) {
       this.note = describeError(e);
     } finally {
       this.busy = false;
+    }
+  }
+
+  /** FIX-SA4-2572: read a parent-less pulse run and keep it on its station's card (`this.run` is not touched). */
+  private async keepLoosePulse(stationId: string, runId: string): Promise<void> {
+    try {
+      const run = await getRun(runId);
+      this.loosePulses = { ...this.loosePulses, [stationId]: run };
+    } catch (e) {
+      this.note = describeError(e);
     }
   }
 
@@ -332,9 +368,15 @@ export class SystemWiskeyValidation extends LitElement {
 
   private resultsOf(stationId: string): { checks: CheckResult[] | null; pulses: Array<{ runId: string; c: CheckResult }> } {
     const r = this.run;
+    const of = (run: ValidationRun) => run.stations.filter((s) => s.station_id === stationId).flatMap((s) => s.checks.map((c) => ({ runId: run.id, c })));
+    // FIX-SA4-2572: this station's parent-less pulse, kept beside another station's open run, comes first on its card
+    const loose = this.loosePulses[stationId];
+    const extra = loose && loose.id !== r?.id ? of(loose) : [];
+    // SA3-06: a run of kind `pulse` (a door pulse sent without a checks run) is itself the attempt to witness
+    if (r?.kind === 'pulse') return { checks: null, pulses: [...extra, ...of(r)] };
     const st = r?.stations.find((s) => s.station_id === stationId);
-    const pulses = (r?.pulses ?? []).flatMap((p) => p.stations.filter((s) => s.station_id === stationId).flatMap((s) => s.checks.map((c) => ({ runId: p.id, c }))));
-    return { checks: st ? st.checks : null, pulses };
+    const pulses = (r?.pulses ?? []).flatMap((p) => of(p));
+    return { checks: st ? st.checks : null, pulses: [...extra, ...pulses] };
   }
 
   private stationCard(d: ValidationOverview, s: ValidationStation): TemplateResult {
@@ -399,7 +441,7 @@ export class SystemWiskeyValidation extends LitElement {
               : html`<p class="muted">${tr('דלת:')} ${p.station.doors[0]?.name ?? tr('דלת {door}', { door: p.door })}</p>`}
             <sw-field label=${tr('שם העד')} hint=${tr('מי שעומד ליד הדלת ומאשר מה ראה.')}><input data-lv-witness-name maxlength="80" autocomplete="off" .value=${p.witness} @input=${(e: Event) => (this.pulse = { ...p, witness: (e.target as HTMLInputElement).value })} /></sw-field>
             <sw-field label=${tr('להמשך הקלידו את שם העמדה: {name}', { name: p.station.name || p.station.id })}><input data-lv-confirm autocomplete="off" .value=${p.typed} @input=${(e: Event) => (this.pulse = { ...p, typed: (e.target as HTMLInputElement).value })} /></sw-field>
-            ${this.pulseError ? html`<p class="err" role="alert" data-lv-pulse-error>${this.pulseError}</p>` : nothing}
+            ${this.pulseError ? html`<p class=${this.pulseUnknown ? 'unknown' : 'err'} role="alert" data-lv-pulse-error data-lv-pulse-unknown=${this.pulseUnknown ? 'true' : 'false'}>${this.pulseError}</p>` : nothing}
             <div class="dacts">
               <sw-button ?disabled=${this.busy} @click=${() => (this.pulse = null)}>${tr('ביטול')}</sw-button>
               <sw-button variant="danger" icon="doorOpen" ?disabled=${!ok || this.busy} data-lv-pulse-send @click=${() => void this.sendPulse()}>${this.busy ? tr('שולח…') : tr('פתח את הדלת')}</sw-button>
@@ -584,6 +626,11 @@ export class SystemWiskeyValidation extends LitElement {
     .err {
       margin: 0;
       color: var(--sw-danger);
+      font-size: var(--sw-fs-sm);
+    }
+    .unknown {
+      margin: 0;
+      color: var(--sw-warning-text);
       font-size: var(--sw-fs-sm);
     }
     .dacts {

@@ -108,6 +108,13 @@ test.describe('readiness screen', () => {
     await expect(root.locator('[data-handover-state]')).toHaveText('נרשמה');
     const call = mock.calls.find((c) => c.path === 'readiness/attest/handover');
     expect(call?.body).toMatchObject({ done: true, customer_name: 'לקוח לדוגמה' });
+    // FIX-SA3-2571 (SA3-12 item 7): un-recording the hand-over takes a second press
+    await btn.click();
+    await expect(btn).toHaveAttribute('data-handover-armed', 'true');
+    expect(mock.calls.filter((c) => c.path === 'readiness/attest/handover')).toHaveLength(1);
+    await btn.click();
+    await expect.poll(() => mock.calls.filter((c) => c.path === 'readiness/attest/handover').length).toBe(2);
+    expect(mock.calls.filter((c) => c.path === 'readiness/attest/handover')[1].body).toMatchObject({ done: false });
   });
 
   test('every threshold and weight is editable and saved as one confirmed change', async ({ page }) => {

@@ -11,7 +11,9 @@ interface RollbackDeps {
   flush(): Promise<boolean>;
   /** Whether the draft differs from the published structure (`geometry/diff` `same` false). Throws when it cannot be read. */
   draftDiffers(): Promise<boolean>;
-  confirm(o: { body: string; danger: boolean }): Promise<boolean>;
+  // RELEASE-2570-TRAIN: a property, not a method signature - the design ratchet reads a method signature named like the native
+  // dialog, after a line ending in a semicolon, as a bare native call
+  confirm: (o: { body: string; danger: boolean }) => Promise<boolean>;
   rollback(discardDraft: boolean): Promise<unknown>;
 }
 

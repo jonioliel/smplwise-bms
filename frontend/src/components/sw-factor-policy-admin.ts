@@ -368,7 +368,7 @@ export class SwFactorPolicyAdmin extends LitElement {
   private renderPush(ro: boolean, on: boolean, push: boolean) {
     const stored = String(this.stored['security.push_approval'] ?? FALLBACK['security.push_approval']) === 'on';
     if (!stored && deviceKeyEnrolment() !== 'ready') {
-      return html`<div class="row" data-fp-row="push"><span class="lbl">${tr('אישור בטלפון')}<span class="muted" data-fp-push-unavailable>${tr('זמין באפליקציית Arx ל־Android מגרסה {v}: רושמים בה מפתח טלפון (החשבון שלי › אבטחה) ומפעילים את ההגדרה מתוכה.', { v: PHONE_KEY_APP_VERSION })}</span></span></div>`;
+      return html`<div class="row" data-fp-row="push"><span class="lbl">${tr('אישור בטלפון')}<span class="muted" data-fp-push-unavailable>${tr('זמין באפליקציית Arx ל־Android מגרסה {v}: רושמים בה מפתח טלפון (החשבון שלי ‹ אבטחה) ומפעילים את ההגדרה מתוכה.', { v: PHONE_KEY_APP_VERSION })}</span></span></div>`;
     }
     return html`<div class="row" data-fp-row="push"><span class="lbl">${tr('אישור בטלפון')}<span class="muted">${tr('ממסך אחר: הקלדת המספר שעל המסך באפליקציה, באישור מפתח הטלפון')}</span></span>
         <sw-toggle data-fp-push .checked=${push} ?disabled=${ro || !on} label=${tr('אישור בטלפון')} labelHidden

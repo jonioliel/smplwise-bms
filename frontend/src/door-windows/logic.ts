@@ -231,6 +231,12 @@ export function incidentLive(inc: Incident | null | undefined): boolean {
   return !!inc && (inc.state === 'applying' || inc.state === 'in_effect' || inc.state === 'in_effect_partial' || inc.state === 'releasing');
 }
 
+/** FIX-WA3-2572 (WA3-02): the partly released incident whose held doors may be released again (the state answers it only while
+ * no incident is active). */
+export function releaseAgain(inc: Incident | null | undefined): boolean {
+  return !!inc && !inc.drill && inc.state === 'released_partial' && (inc.held_doors ?? 0) > 0;
+}
+
 /** WKOPENUNK-295: the doors of a live OPEN incident whose OPEN apply ended unknown, with the door name the person must type (the part of the label after the station). */
 export function retryableOpenDoors(inc: Incident | null | undefined): { door: string; stationId: string; relay: number; label: string; name: string }[] {
   if (!inc || inc.kind !== 'open' || inc.drill || inc.can_retry_open !== true || !['applying', 'in_effect', 'in_effect_partial'].includes(inc.state)) return [];

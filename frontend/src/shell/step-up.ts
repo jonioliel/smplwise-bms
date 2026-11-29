@@ -15,8 +15,12 @@ export const STEP_UP_VERIFIED = 'sw-step-up-verified';
  * the SAME action (two saves of settings: one confirmation). A refusal for another action - or any once-action, whose proof is good
  * for exactly one call - waits for the open dialog to finish and then gets its own, worded for it; it is never answered by a dialog
  * that named something else.
+ * FIX-SA3-2571 (review 6 R6SM-03): a proof good for ONE request (the phone key or a phone approval for a named action, the alarm
+ * code, a 0-minute window) is spent by the first request that shared the dialog; every other request of that dialog then gets its own
+ * confirmation (queued, one at a time) instead of a second refusal shown as a failure. Fail-closed stays: a cancel answers false.
  */
-const open = new Map<string, Promise<boolean>>();
+type Answer = { ok: boolean; singleUse: boolean };
+const open = new Map<string, Promise<Answer>>();
 let queue: Promise<unknown> = Promise.resolve();
 let onceSeq = 0;
 
@@ -33,22 +37,29 @@ function here(): string {
   }
 }
 
-function askStepUp(details: StepUpDetails): Promise<boolean> {
-  const key = keyOf(details);
-  const known = open.get(key);
-  if (known) return known;
+const NO: Answer = { ok: false, singleUse: false };
+
+function start(key: string, details: StepUpDetails): Promise<Answer> {
   const at = here();
-  const answer: Promise<boolean> = queue
+  const answer: Promise<Answer> = queue
     // FIX-FE2-2570 (review FE2-03): a refusal that waited behind another dialog belongs to the screen it came from - when the address
     // changed meanwhile, its dialog never opens and nothing is sent (as the open dialog's own SCR-23 route cancel)
-    .then(() => (here() === at ? import('../components/sw-step-up-dialog').then((m) => m.stepUpDialog(details)) : false))
-    .catch(() => false)
+    .then(() => (here() === at ? import('../components/sw-step-up-dialog').then((m) => m.stepUpDialogProof(details)) : NO))
+    .catch(() => NO)
     .finally(() => {
       open.delete(key);
     });
   open.set(key, answer);
-  queue = answer.catch(() => false);
+  queue = answer.catch(() => NO);
   return answer;
+}
+
+function askStepUp(details: StepUpDetails): Promise<boolean> {
+  const key = keyOf(details);
+  const known = open.get(key);
+  // R6SM-03: joined an open dialog - its single-use proof goes to the first request, this one asks for its own
+  if (known) return known.then((a) => (a.ok && a.singleUse ? start(`own:${++onceSeq}`, details).then((b) => b.ok) : a.ok));
+  return start(key, details).then((a) => a.ok);
 }
 
 export function installStepUp(): void {

@@ -48,6 +48,7 @@ import { dayToFollow, stampDate, standingInstant } from './playback-day';
 import { dateInputLang, timeText, isoZ } from '../api/day-format';
 import { t as vt } from '../i18n/he';
 import { tr } from '../i18n/msg/investigate';
+import { exportCoverageText } from './export-coverage';
 import { ltrStyles } from '../styles/fragments';
 
 type Filter = 'all' | 'motion' | 'person' | 'vehicle' | 'door';
@@ -1482,7 +1483,8 @@ export class InvestigatePlayback extends LitElement {
               </div>
               ${est
                 ? html`<div class="est">
-                    <span>${tr('{n} קבצי מקליט בטווח', { n: est.files })} · ${tr('נפח משוער {size} (מקסימום {max})', { size: formatBytes(est.estimate_bytes), max: formatBytes(est.max_bytes) })} · ${tr('כיסוי {coverage}', { coverage: est.coverage === 'complete' ? tr('מלא') : tr('חלקי') })}</span>
+                    <span>${tr('{n} קבצי מקליט בטווח', { n: est.files })} · ${tr('נפח משוער {size} (מקסימום {max})', { size: formatBytes(est.estimate_bytes), max: formatBytes(est.max_bytes) })} · ${exportCoverageText(est).label}</span>
+                    ${exportCoverageText(est).reason ? html`<span class="warn" data-export-coverage-reason=${est.coverage_reason ?? ''}>${exportCoverageText(est).reason}</span>` : nothing}
                     ${est.first_file_at ? html`<span class="ltr">${this.fmt(new Date(est.first_file_at))} → ${this.fmt(new Date(est.last_file_end_at ?? est.first_file_at))}</span>` : nothing}
                     <span>${est.note}</span>
                     ${est.ffmpeg ? nothing : html`<span class="warn">${tr('ffmpeg לא זמין בשרת: הקובץ יימסר במיכל המקורי (Hikvision PS) ללא חיתוך.')}</span>`}

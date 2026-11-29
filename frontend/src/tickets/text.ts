@@ -396,6 +396,7 @@ const he = {
   permGrantUser: 'משתמש',
   permGrantPick: 'בחירת משתמש',
   permGrantNoAssign: 'מתן הרשאות נעשה במסך המשתמשים',
+  permGrantConfirm: 'הרשאה רגישה - לחצו שוב לאישור',
   permToUsers: 'למסך המשתמשים',
   permNone: 'אין עדיין בעלי הרשאה',
   via_role: 'תפקיד: {role}',

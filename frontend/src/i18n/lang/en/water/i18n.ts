@@ -430,4 +430,7 @@ export const en = {
   snoozedToastPlain: 'Snoozed',
   alertsUnreadable: 'The stored settings cannot be read, so they cannot be changed here.',
   accFormLoadError: 'The account details could not be loaded. Close and try again.',
+  // FIX-FE4-2572 (FE4-08)
+  fRulesUnknown: 'The installation\u2019s night window is not available to you',
+  nightNoteNoWindow: 'L/h',
 };

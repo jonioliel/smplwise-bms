@@ -813,14 +813,35 @@ function lockedLabel(raw: unknown, reason: LockedReason, section: Section, ctx: 
     default: return section === 'trigger' ? tr('טריגר לא מוכר') : section === 'condition' ? tr('תנאי לא מוכר') : tr('צעד לא מוכר');
   }
 }
+/** FIX-AUTOMATION3-2571 (CD3-19): every entity a service step can act on - `target.entity_id`, a top-level `entity_id` and `data.entity_id`
+ * together (Home Assistant merges them) - or null when that cannot be known statically: an area / device / floor / label selector, an
+ * `entity_id` that is not a literal entity list, a `target` / `data` that is not an object, no entity at all (the twin of
+ * automation_model.step_entity_union). */
+const TARGET_SELECTORS = ['device_id', 'area_id', 'floor_id', 'label_id'];
+function stepEntityUnion(raw: unknown): string[] | null {
+  if (!isObj(raw) || typeof (raw.action ?? raw.service) !== 'string') return null;
+  const places: Raw[] = [raw];
+  for (const key of ['target', 'data']) {
+    if (key in raw) {
+      const v = raw[key];
+      if (!isObj(v)) return null;
+      places.push(v);
+    }
+  }
+  const ids: string[] = [];
+  for (const place of places) {
+    if (TARGET_SELECTORS.some((k) => k in place)) return null;
+    if ('entity_id' in place) {
+      const lst = entityList(place.entity_id);
+      if (!lst || !lst.length) return null;
+      ids.push(...lst);
+    }
+  }
+  return ids.length ? [...new Set(ids)] : null;
+}
 function staticEffects(raw: unknown, reason: LockedReason): LockedBlock['effects'] {
   if (reason === 'template' || reason === 'device' || reason === 'custom_service' || reason === 'unknown') return 'unknown';
-  if (isObj(raw) && typeof (raw.action ?? raw.service) === 'string') {
-    const tgt = isObj(raw.target) ? raw.target.entity_id : raw.entity_id;
-    const ids = entityList(tgt);
-    if (ids && ids.length) return ids;
-  }
-  return 'unknown';
+  return stepEntityUnion(raw) ?? 'unknown';
 }
 function mkLocked(raw: unknown, reason: LockedReason, section: Section, ctx: ModelContext): LockedBlock {
   const sensitive = isObj(raw) && typeof (raw.action ?? raw.service) === 'string' && SENSITIVE_ACTION_RE.test(String(raw.action ?? raw.service));
@@ -1137,6 +1158,7 @@ function serviceAction(raw: Raw, r: Raw, svc: string, ctx: ModelContext, bad: (h
   const cls = classifyAction(svc, ctx);
   if (!cls.ok) return mkLocked(raw, cls.reason, 'action', ctx);
   let ids: string[] | null = [];
+  if (r.target !== undefined && r.entity_id !== undefined) return bad();  // FIX-AUTOMATION3-2571 (CD3-19): HA acts on both - never typed as the target alone
   if (r.target !== undefined) {
     if (!isObj(r.target) || Object.keys(r.target).some((k) => k !== 'entity_id')) return bad();
     ids = entityList(r.target.entity_id);

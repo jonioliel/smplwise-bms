@@ -573,6 +573,12 @@ def emergency_state(request: Request, principal: Principal = Depends(current_pri
                                                               "can_retry_open": active["kind"] == "open" and not active["drill"] and de.retry_open_basis(conn, principal) is not None}
         if active is not None else None,
     }
+    if active is None and (again := de.release_again_candidate(conn)) is not None:
+        # FIX-WA3-2572 / WA3-02: a release that left doors held (refused / unknown) is offered again - a fresh confirmation, authorized
+        # against the person who presses it; the door screens show it in place of the red strip
+        out["release_again"] = de.incident_view(conn, again, with_doors=can_lock or can_open) | {
+            "can_release": authorize(conn, principal, de.PERMISSION[again["kind"]], de.scope_target(again["scope_type"], again["scope_id"])).allowed,
+            "held_doors": len(de.release_again_doors(conn, again))}
     if active is not None:
         from ..services import door_engine_live
 

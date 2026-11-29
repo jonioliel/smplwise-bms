@@ -10,6 +10,7 @@ import { hi } from './home-icons';
 import { paged } from './home-logic';
 import { registerMoreTile } from './more-registry';
 import { ApiError, describeError } from '../api/client';
+import { answerLost } from '../api/physical-outcome';
 import { CODE_ERROR_LABEL, alarmMe, panelAction, setMyPin, zoneState, type AlarmAction, type AlarmPanel } from '../api/alarm';
 import { canAnywhere } from '../api/session';
 import { ARM_WORD, alarmLook, alarmWord } from './home-v3-words';
@@ -37,7 +38,15 @@ function send(h: HomeHost, p: AlarmPanel, action: AlarmAction, code?: string) {
   h.ovl = null;
   void panelAction(p.entity_id, action, { confirmed: true, code })
     .then((rec) => followAlarmAction(h, rec, action)) // SCR-06: "sent" until the panel confirms; confirmed / failed / unknown honestly
-    .catch((err) => h.toast(err instanceof ApiError && CODE_ERROR_LABEL[err.code] ? CODE_ERROR_LABEL[err.code] : describeError(err)));
+    .catch((err) => {
+      // FIX-FE4-2572 (FE4-07): a lost answer may hide a command the panel carried out - "not known", and the panels are read again
+      if (answerLost(err)) {
+        h.toast(tr('לא ידוע אם הפקודה בוצעה · בדקו את מצב הלוח לפני שליחה חוזרת'));
+        void h.loadPanels();
+        return;
+      }
+      h.toast(err instanceof ApiError && CODE_ERROR_LABEL[err.code] ? CODE_ERROR_LABEL[err.code] : describeError(err));
+    });
 }
 
 registerMoreTile({

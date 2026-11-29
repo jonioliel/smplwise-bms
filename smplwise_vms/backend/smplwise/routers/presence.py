@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import logging
 import sqlite3
+import threading
+import time
 from dataclasses import dataclass
 from typing import Any, Callable
 
@@ -80,6 +82,38 @@ def _side_write(request: Request, label: str, write: Callable[[sqlite3.Connectio
     return True
 
 
+# FIX-SA3-2571 (third deep review SA3-04): the remote refusal of a VALID device token is audited at most once per (device, reason)
+# per REMOTE_REFUSAL_AUDIT_S, in a short side transaction (SIDE_WAIT_S) - a phone that keeps retrying its event batch neither opens a
+# write transaction per try (a 403 that turned into a 5xx under write load) nor writes a durable row per try. Memory only: a restart
+# audits the next refusal again. The answer is the same 403 every time.
+REMOTE_REFUSAL_AUDIT_S = 3600.0
+_REMOTE_REFUSALS_MAX = 5000
+_REMOTE_REFUSALS: dict[tuple[str, str], float] = {}
+_REMOTE_REFUSALS_LOCK = threading.Lock()
+
+
+def _remote_refusal_due(device_id: str, reason: str) -> bool:
+    """True when this (device, reason) has no audit row within REMOTE_REFUSAL_AUDIT_S (the caller then writes one and notes it)."""
+    now = time.monotonic()
+    with _REMOTE_REFUSALS_LOCK:
+        at = _REMOTE_REFUSALS.get((device_id, reason))
+        return at is None or now - at >= REMOTE_REFUSAL_AUDIT_S
+
+
+def _remote_refusal_noted(device_id: str, reason: str) -> None:
+    with _REMOTE_REFUSALS_LOCK:
+        if len(_REMOTE_REFUSALS) >= _REMOTE_REFUSALS_MAX:
+            for k in list(_REMOTE_REFUSALS)[: _REMOTE_REFUSALS_MAX // 10]:
+                _REMOTE_REFUSALS.pop(k, None)
+        _REMOTE_REFUSALS.pop((device_id, reason), None)
+        _REMOTE_REFUSALS[(device_id, reason)] = time.monotonic()
+
+
+def _reset_remote_refusals() -> None:
+    with _REMOTE_REFUSALS_LOCK:
+        _REMOTE_REFUSALS.clear()
+
+
 def device_caller(request: Request) -> Caller:
     """Device token only. 401 `device_token_invalid` for anything else (the app then forgets its registration).
     XSECFIX-297 (review M3): the token is looked up FIRST - a valid token is never refused by the failure limiter, whatever anonymous
@@ -106,12 +140,18 @@ def device_caller(request: Request) -> Caller:
             raise ApiError(429, "rate_limited", RATE_LIMITED_HE, retryable=True, details={"retry_after_s": 60})
         raise ApiError(401, "device_token_invalid", "רישום המכשיר אינו תקף. יש לרשום את המכשיר מחדש.")
     if refusal is not None:
-        # SA2-04 (RELEASE-2570-TRAIN): audited; the lookup above was a read connection, the row is written in its own short transaction
-        # (an ApiError commits it). Same answer as before.
-        with _db(request).connection(label="presence.device.remote_refused") as wconn:
-            raise audited_refusal(wconn, principal, ApiError(403, "remote_not_allowed", "אין לך הרשאה להתחבר למערכת מרחוק.", details={"reason": refusal}),
-                                  action="remote.access", resource_type="user", resource_id=str(row["user_id"]), reason=str(refusal),
-                                  request_id=_rid(request), details={"channel": "device_token"})
+        # SA2-04 (RELEASE-2570-TRAIN): audited; the lookup above was a read connection. FIX-SA3-2571 (SA3-04): the denied row of THIS
+        # refusal is written by `audit_it` in a short side transaction (SIDE_WAIT_S; busy = no row this time, the next try writes it),
+        # once per (device, reason) per REMOTE_REFUSAL_AUDIT_S. Same answer as before.
+        device_id, why = str(row["id"]), str(refusal)
+
+        def audit_it(w: sqlite3.Connection) -> None:
+            audited_refusal(w, principal, err, action="remote.access", resource_type="user", resource_id=str(row["user_id"]), reason=why,
+                            request_id=_rid(request), details={"channel": "device_token", "device_id": device_id})
+        err = ApiError(403, "remote_not_allowed", "אין לך הרשאה להתחבר למערכת מרחוק.", details={"reason": refusal})
+        if _remote_refusal_due(device_id, why) and _side_write(request, "presence.device.remote_refused", audit_it):
+            _remote_refusal_noted(device_id, why)
+        raise err
     return Caller(principal, dict(row))
 
 
@@ -434,3 +474,8 @@ def break_glass(body: BreakGlassIn, request: Request, caller: Caller = Depends(s
         audit(conn, actor=caller.principal, action="presence.break_glass", decision="allowed", resource_type="installation", resource_id="*", request_id=_rid(request),
               details={"hours": body.hours, "reason": body.reason[:200], "until": out["until"]})
         return {"break_glass": out}
+
+
+from ..test_reset import register_reset  # noqa: E402 - imports nothing from the package
+
+register_reset(__name__, ("_REMOTE_REFUSALS",), _reset_remote_refusals)

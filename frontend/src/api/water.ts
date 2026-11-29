@@ -10,6 +10,7 @@ import { isApi } from './session';
 import type { SnoozeSettings } from './water-billing';
 import { tr } from '../i18n/msg/api-electricity';
 import type * as Wire from './generated/wire-consumption';
+import { zonedInstant, zonedParts } from '../water/zone-time';
 
 /* The wire shapes are the backend's response models (smplwise_vms/backend/smplwise/wire/water.py), generated into
  * ./generated/wire-consumption.ts: a change of the contract is a compile error here and in the screens (code review 07:F8 step 2). */
@@ -124,19 +125,35 @@ const hm = (s: string): number => {
   return (h || 0) * 60 + (m || 0);
 };
 
-/** The last completed (or running) night window as two instants in the browser's zone: today's when it has started, else last night's. */
-export function lastNightWindow(rules: Pick<LeakRules, 'night_from' | 'night_to'>, now = new Date()): { from: Date; to: Date } {
+/** FIX-FE4-2572 (FE4-08): the night window of the leak rule. */
+export type NightWindow = Pick<LeakRules, 'night_from' | 'night_to'>;
+
+/** FIX-FE4-2572 (FE4-08): the night window a viewer is shown - the stored rules when the viewer may read them (water.manage), else the
+ * window GET infra/water/status names (`night_from` / `night_to`), else null: never the built-in 01:00-05:00 as if it were the
+ * installation's (the server's rule runs on the stored window). */
+export function viewerNight(cfg: Pick<AlertsConfig, 'rules'> | null, statusNight: NightWindow | null): NightWindow | null {
+  if (cfg) return { night_from: cfg.rules.night_from, night_to: cfg.rules.night_to };
+  return statusNight;
+}
+
+const BROWSER_ZONE = (): string => {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  } catch {
+    return 'UTC';
+  }
+};
+
+/** The last completed (or running) night window as two instants: today's when it has started, else the one that started yesterday.
+ * FIX-FE4-2572 (FE4-03): in `zone` - the installation's (water/access.ts `waterZone`), the browser's when none is given. A window across
+ * midnight (22:00-05:00) at 03:00 is the running one that started yesterday at 22:00 (it was read as today's 22:00, after now). */
+export function lastNightWindow(rules: NightWindow, now = new Date(), zone: string = BROWSER_ZONE()): { from: Date; to: Date } {
   const f = hm(rules.night_from);
   const t = hm(rules.night_to);
-  const at = (base: Date, min: number) => new Date(base.getFullYear(), base.getMonth(), base.getDate(), Math.floor(min / 60), min % 60);
-  const nowMin = now.getHours() * 60 + now.getMinutes();
-  const day = new Date(now);
-  // the window that ends today has started when now is past its start; a window across midnight (22:00-05:00) starts yesterday
-  if (nowMin < f && !(t < f && nowMin < t)) day.setDate(day.getDate() - 1);
-  const from = at(day, f);
-  const end = new Date(from);
-  if (t <= f) end.setDate(end.getDate() + 1);
-  const to = at(end, t);
+  const p = zonedParts(now, zone);
+  const day = { y: p.y, mo: p.mo, d: p.h * 60 + p.mi < f ? p.d - 1 : p.d };
+  const from = zonedInstant({ ...day, h: Math.floor(f / 60), mi: f % 60 }, zone);
+  const to = zonedInstant({ ...day, d: day.d + (t <= f ? 1 : 0), h: Math.floor(t / 60), mi: t % 60 }, zone);
   return { from, to: to > now ? now : to };
 }
 
@@ -155,18 +172,24 @@ export function nightRuleOff(m: Pick<Meter, 'kind' | 'rules'>): boolean {
 
 const nightCache = new Map<string, { at: number; v: number | null }>();
 /** The night flow of each meter (litres per hour; 'off' for a meter whose night rule is off). One series read per meter, cached 10 minutes. */
-export async function nightFlows(meters: Meter[], rules: Pick<LeakRules, 'night_from' | 'night_to'>): Promise<Record<string, number | null | 'off'>> {
+export async function nightFlows(meters: Meter[], rules: NightWindow | null, zone?: string): Promise<Record<string, number | null | 'off'>> {
   const out: Record<string, number | null | 'off'> = {};
-  const w = lastNightWindow(rules);
+  if (!rules) {
+    // FIX-FE4-2572 (FE4-08): the window is not known to this viewer - no figure is computed for a window that may not be the stored one
+    for (const m of meters) out[m.id] = nightRuleOff(m) ? 'off' : null;
+    return out;
+  }
+  const w = lastNightWindow(rules, new Date(), zone);
   await Promise.all(
     meters.map(async (m) => {
       if (nightRuleOff(m)) return void (out[m.id] = 'off');
       if (m.status === 'retired' || m.value_l === null) return void (out[m.id] = null);
-      const hit = nightCache.get(m.id);
+      const key = `${m.id}|${w.from.getTime()}`; // another window (rules or zone) is another figure
+      const hit = nightCache.get(key);
       if (hit && Date.now() - hit.at < 600_000) return void (out[m.id] = hit.v);
       try {
         const v = nightFloor(await water.series(m.id, '1h', w.from.toISOString(), w.to.toISOString()));
-        nightCache.set(m.id, { at: Date.now(), v });
+        nightCache.set(key, { at: Date.now(), v });
         out[m.id] = v;
       } catch {
         out[m.id] = null;
