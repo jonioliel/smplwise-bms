@@ -48,6 +48,8 @@ pushed head of each branch was fetched and taken (all equal to the heads the lea
 | 32 | `pilot/FIX-CAL3-2571` | `b61a6cd70` (base `831da0898`) | `cfbfa71fb` | none; 9 files (new `services/calendar_sync/windows_zones.py`); FIX-CALENDAR-2570 and UTIL3 checked present | CU3-01, 02, 05, 11..13 + more (its note) |
 | 33 | `pilot/GATE-RUN1-FIX-2571` | `6db3cc840` (rebased on `ec260ba93`) | `089f63429` | none; its 11 files only | the 15 failures of gate run 1 at `831da0898` + a hidden `test_service_identity` failure in the OOM-killed shard 5 |
 | - | `pilot/GATE-RUN1-FIX-2571` follow-up | `2d9c96b52` | (merge after `9688a783b`) | none | change note only |
+| 34 | `pilot/FIX-CD5-2573` | `60cd88ba6` (code `8f2f744f2`, base `4a0548a07`) | `a15f24bb6` | none; its 8 files only | fifth review CD5-02 (regression of CD4-01), CD5-03..06 |
+| 35 | `pilot/FIX-FE4-2572` | `0602db089` (merged the train up to `a15f24bb6` itself) | `9e9fd870c` | none; its 33 files only. Its alarm "lost reply" part completes with FIX-VD4-2572 (to come) | FE4-01..FE4-08 |
 | - | train fixes | - | `d8cf27b59`, next commit | - | section 2 |
 | - | version bump / draft changelog / API inventory | - | `83927b8d2` | - | 2.57.0 in `config.yaml`, `Dockerfile` label, `smplwise/__init__.py`; CHANGELOG 2.57.0 section on top, DRAFT in an HTML comment (heading clean, as on the earlier trains), English with a Hebrew summary placeholder (the lead writes the bilingual text); `contracts/API_INVENTORY.md` version line |
 | - | registry | - | `d832d0166` | - | section 4 |
@@ -114,6 +116,13 @@ pushed head of each branch was fetched and taken (all equal to the heads the lea
   bare native confirm to the ratchet (a false match, no native dialog is used - the editor passes `confirmDialog`): written as a
   property `confirm: (o: ...) => Promise<boolean>` (same type, callers and test unchanged). Ratchet back to the baseline (px-literal
   25513, native-dialog 3). PC: eslint on both files 0; `unit-fix-mh4-2572` 16 passed.
+- English "שנה" = "Change" in `en/i18n/msg/system-b.ts` (FIX-SA4-2572's "building permission by" confirmation button;
+  `unit-i18n-en-ratchet-2490` failed on the train). PC: the spec 6 passed.
+- Three page specs that failed on the train itself (FIX-FE4-2572 found them at `17560e5f2`): `electricity-meters.spec.ts` "replace the
+  counter adds a counter life" (desktop + mobile) - FIX-UTIL3-2571's first press now shows the preview (and an outlier needs the explicit
+  check); the spec makes the second press (and the check when the preview asks for it). `home-alarm-follow-2520.spec.ts` "a failed read
+  is unavailable" - FIX-UTIL3-2571 CU4-12: one miss after a good read keeps the state usable, the second miss in a row says "not
+  current"; the spec reads twice. Runner confirmation: run 11.
 - Design ratchet (PC at `553194542`): px-literal 25513 -> 25516 - FIX-FE2-2570's `.scene-note` (`margin-block-start: 6px`,
   `screens/area-quick-sheet-css.ts`) and FIX-CORE-DATA-2570's counters list (`margin:6px ...;padding-inline-start:18px`,
   `screens/system-diagnostics.ts`). Written on the spacing scale with the same values (`calc(var(--sw-s-1) * 1.5)` = 6px,
@@ -286,6 +295,9 @@ unit / evidence specs: on the runner after the gate.
 
 GATE-RUN1-FIX-2571 at `089f63429` (PC): `test_get_routes_read_conn` 744, `fake_doorwin_closed_rule_sr1` 5, `service_identity_extended` 89,
 `service_identity` 47, `wkr5_295_writer` 11, `audited_refusals_sa2_04` 11, `fix_automation_2570` 26 passed.
+
+FIX-CD5-2573 at `a15f24bb6` (PC): `test_fix_cd5_2573` 22, `fake_doorwin_closed_rule_sr1` 5 (incl. `test_ha_lock_service_sites_are_pinned`),
+`fix_cd4_2572` 6, `fix_core3_2571` 14, `notify_email` 55, `ha_state_reconcile_2550` 10, `audited_refusals_sa2_04` 11 passed; ruff clean.
 
 FIX-GATE3-2571 at `eabf4e9b4` (PC, Windows): `test_gate_trust_2571` 30 passed, 5 skipped; `gate2_select` 17; `gate_addon_build` 6 passed,
 7 skipped; `gate_always_run` 19 passed. `test_gate_trust_2570`: 18 passed, 2 skipped, **3 failed on the PC only** - the three

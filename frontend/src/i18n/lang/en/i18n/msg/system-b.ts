@@ -202,6 +202,7 @@ export const en = {
   'המיפוי יחזור לשורות של הגרסה הזו': 'The mapping returns to the rows of this version',
   'תיווצר גרסה חדשה עם התוכן של גרסה {n}. הגרסה הנוכחית נשמרת ואפשר לחזור אליה. בניינים וקומות שנוצרו לא יימחקו, ושום דבר לא משתנה במערכת הבית.': 'A new version is created with the content of version {n}. The current version is kept and you can go back to it. Buildings and floors that were created are not deleted, and nothing changes in the home system.',
   'ביטול': 'Cancel',
+  'שנה': 'Change', // RELEASE-2570-TRAIN: FIX-SA4-2572's "building permission by" confirmation button
   'בניין אחד': 'One building',
   'באתר יש בניין אחד: כל קומה מקושרת לקומה במערכת הבית בנפרד': 'The site has one building: each floor is linked to a floor in the home system separately',
   'מקושרת': 'Linked',

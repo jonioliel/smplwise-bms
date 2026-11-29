@@ -15847,5 +15847,37 @@
     "test_ids": [
       "AT-GATE-RUN1-FIX-2571-1"
     ]
+  },
+  {
+    "id": "R-FIX-CD5-2573-1",
+    "title": "Fifth deep review core fixes CD5-02..CD5-06: SMTP connect per address within the deadline (CD4-01 regression), door targets in possible-door steps, alarm panel view in the catalog, device-test restore for schedule managers, snapshot flag cleared only when nothing failed",
+    "statement": "Fifth deep review core fixes CD5-02..CD5-06: SMTP connect per address within the deadline (CD4-01 regression), door targets in possible-door steps, alarm panel view in the catalog, device-test restore for schedule managers, snapshot flag cleared only when nothing failed; merged into the 2.57.0 train, change note docs/changes/FIX-CD5-2573.md.",
+    "task_ids": [
+      "FIX-CD5-2573"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-FIX-CD5-2573-1"
+    ]
+  },
+  {
+    "id": "R-FIX-FE4-2572-1",
+    "title": "Fourth deep review frontend-core fixes FE4-01..FE4-08: not-sent automation refusals, water times in the installation zone, late meter answers dropped, installation-only tabs, focus trap, night window in the water status",
+    "statement": "Fourth deep review frontend-core fixes FE4-01..FE4-08: not-sent automation refusals, water times in the installation zone, late meter answers dropped, installation-only tabs, focus trap, night window in the water status; merged into the 2.57.0 train, change note docs/changes/FIX-FE4-2572.md.",
+    "task_ids": [
+      "FIX-FE4-2572"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-FIX-FE4-2572-1"
+    ]
   }
 ]

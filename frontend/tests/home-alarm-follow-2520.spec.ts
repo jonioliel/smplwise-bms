@@ -97,6 +97,9 @@ test.describe('SCREENS-FIX-A-2520 home alarm (SCR-06)', () => {
     await page.evaluate(() => (document.querySelector('sw-app')!.shadowRoot!.querySelector('sw-home') as unknown as { loadPanels(): Promise<void> }).loadPanels());
     await expect(inHome(page).locator('[data-home-alarm]')).toHaveAttribute('data-home-alarm-read', 'ok');
     panels.fail = true;
+    // RELEASE-2570-TRAIN (FIX-UTIL3-2571 CU4-12): one miss after a good read keeps the state usable; the second miss in a row says "not current"
+    await page.evaluate(() => (document.querySelector('sw-app')!.shadowRoot!.querySelector('sw-home') as unknown as { loadPanels(): Promise<void> }).loadPanels());
+    await expect(inHome(page).locator('[data-home-alarm]')).toHaveAttribute('data-home-alarm-read', 'ok');
     await page.evaluate(() => (document.querySelector('sw-app')!.shadowRoot!.querySelector('sw-home') as unknown as { loadPanels(): Promise<void> }).loadPanels());
     await expect(inHome(page).locator('[data-home-alarm]')).toHaveAttribute('data-home-alarm-read', 'error');
     await expect(inHome(page).locator('[data-home-alarm]')).toContainText('מוצג המצב האחרון שנקרא');
