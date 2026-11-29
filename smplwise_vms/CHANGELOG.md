@@ -2,7 +2,7 @@
 
 ## 2.57.0 (pilot) - the fixes of two deep reviews: safer scenes and runs, honest outcomes, calendar sync, utilities, a phone key
 
-<!-- RELEASE-2570-TRAIN: DRAFT - the train coordinator's working list for rows 1-20 (FIX-WISKEY-2570, FIX-COMMS-2570, FIX-FE-2570, FIX-HOME-MAPS-2570, FIX-CORE-DATA-2570, FIX-FE2-2570, FIX-VIDEO-2570, FIX-TICKETS2-2570, FIX-AUTOMATION-2570, FIX-WISKEY2-2570, FIX-CORE2-2570, FIX-MAPS2-2570, FIX-VIDEO2-2570, FIX-PHONEKEY-2570, FIX-UTIL-B-2570, FIX-CALENDAR-2570, FIX-GATE-2570, FIX-AUTOMATION2-2570, FIX-SECURITY2-2570, FIX-UTIL-A-2570; third review: FIX-CORE3-2571, FIX-TK3-2571, FIX-FE3-2571; fourth review: FIX-CD4-2572) and the train fixes, not the final release text; all rows are in. English only; the lead writes the final bilingual text (Hebrew first) at release. The word DRAFT is kept out of the heading (as on the 2.52-2.56 trains) so scripts/release_check.py reads 2.57.0 as the CHANGELOG head while the version files are 2.57.0. -->
+<!-- RELEASE-2570-TRAIN: DRAFT - the train coordinator's working list for rows 1-20 (FIX-WISKEY-2570, FIX-COMMS-2570, FIX-FE-2570, FIX-HOME-MAPS-2570, FIX-CORE-DATA-2570, FIX-FE2-2570, FIX-VIDEO-2570, FIX-TICKETS2-2570, FIX-AUTOMATION-2570, FIX-WISKEY2-2570, FIX-CORE2-2570, FIX-MAPS2-2570, FIX-VIDEO2-2570, FIX-PHONEKEY-2570, FIX-UTIL-B-2570, FIX-CALENDAR-2570, FIX-GATE-2570, FIX-AUTOMATION2-2570, FIX-SECURITY2-2570, FIX-UTIL-A-2570; third review: FIX-CORE3-2571, FIX-TK3-2571, FIX-FE3-2571, FIX-GATE3-2571; fourth review: FIX-CD4-2572) and the train fixes, not the final release text; all rows are in. English only; the lead writes the final bilingual text (Hebrew first) at release. The word DRAFT is kept out of the heading (as on the 2.52-2.56 trains) so scripts/release_check.py reads 2.57.0 as the CHANGELOG head while the version files are 2.57.0. -->
 
 תקציר בעברית: (המוביל כותב בשחרור)
 
@@ -81,6 +81,7 @@
 ### Release checks (internal)
 - The release gate trusts less: a crashed or timed-out test process re-runs its own files, a run where every test skipped itself is a failure for fixture and pixel processes, a broken fixture list fails, and the test interpreter must have every product requirement at its pinned version.
 - The nightly run adds a report-only check that the add-on's default base image exists for 64-bit ARM.
+- The release gate never reuses backend results measured in another test environment, stops at once on a product requirements failure, and its targeted re-run repeats a visual or lint step the red run did not finish.
 
 ### API change
 - Schedule execution job view: new additive `reviews_unread: bool`; the status read can answer `{outcome: "ok", code: "reviews_unread"}`.

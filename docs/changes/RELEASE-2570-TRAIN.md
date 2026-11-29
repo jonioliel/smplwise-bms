@@ -38,6 +38,7 @@ pushed head of each branch was fetched and taken (all equal to the heads the lea
 | 22 | `pilot/FIX-TK3-2571` | `c7fd9799e` | `6b323a19d` | none (auto-merged with the SA2-04 train fix: TK3-04 deliberately keeps the two AUTOMATIC reads - the RFQ question badge poll and the readiness strip - un-audited (same 403) and lists them in the ratchet `BASELINE` (26 -> 28, each with its reason); every person-started read and write of both files keeps the audited refusal) | TK3-01..TK3-05 + two FIX-TICKETS2 residuals |
 | 23 | `pilot/FIX-FE3-2571` | `74c6a634e` (base `efd6909e6`) | `0e0837193` | none (auto-merged with FIX-TK3-2571 around the tickets files); `gen_wire_types --check` 0 on the PC after the merge | FE3-01..FE3-16 (not 09 / 11), RFQ badge gated by `tickets.view`; additive water `time_zone`. FE3-07 shows the server's `scene_members_unknown` sentence (the train's text) |
 | 24 | `pilot/FIX-CD4-2572` | `f39157d46` | `12236cc2d` | **the row's commit would have reverted FIX-FE3-2571**: `f39157d46` is a child of `b536ce6f4`, but its tree is `ddefc0543` + its own four files (47 files of FE3 and its registry undone). A first local merge (`1c1489451`, never pushed) was reset; the merge keeps the train tree and takes only `ddefc0543..f39157d46` (`docs/changes/FIX-CD4-2572.md`, `services/ha_sync.py`, `services/notify_email.py`, `tests/test_fix_cd4_2572.py`; both services identical at `ddefc0543` and `b536ce6f4`). FE3 checked present after the merge | fourth review CD4-01 (every vetted SMTP address; fixes the CD3-14 regression), CD4-06, CD4-07 |
+| 25 | `pilot/FIX-GATE3-2571` | `3859a68d1` (base `831da0898`) | `eabf4e9b4` | none (18 files: `scripts/gate` + tests); `bash -n` on the four shell scripts and `py_compile` of `scripts/gate/*.py` OK; pushed at once for the lead's engine install before gate run 2 | third review CD3-01..CD3-10 (gate engine) |
 | - | train fixes | - | `d8cf27b59`, next commit | - | section 2 |
 | - | version bump / draft changelog / API inventory | - | `83927b8d2` | - | 2.57.0 in `config.yaml`, `Dockerfile` label, `smplwise/__init__.py`; CHANGELOG 2.57.0 section on top, DRAFT in an HTML comment (heading clean, as on the earlier trains), English with a Hebrew summary placeholder (the lead writes the bilingual text); `contracts/API_INVENTORY.md` version line |
 | - | registry | - | `d832d0166` | - | section 4 |
@@ -238,6 +239,12 @@ full unit lane, the page-unit lane, the evidence specs with changed words and pi
 FIX-CD4-2572 at `12236cc2d`: `test_fix_cd4_2572` 6, `fix_core3_2571` 14, `ha_state_reconcile_2550` 10, `notify_email` (whole file) 55 passed;
 `ruff check smplwise` clean.
 
+FIX-GATE3-2571 at `eabf4e9b4` (PC, Windows): `test_gate_trust_2571` 30 passed, 5 skipped; `gate2_select` 17; `gate_addon_build` 6 passed,
+7 skipped; `gate_always_run` 19 passed. `test_gate_trust_2570`: 18 passed, 2 skipped, **3 failed on the PC only** - the three
+requirements-check cases call the engine's `run()`, whose time-out path uses `os.killpg` (Linux only: `AttributeError: module 'os' has no
+attribute 'killpg'` on Windows). The engine runs on the Linux runner only, where the same file passed (23 in run 7); to be confirmed there
+at this head after the gate (NOT_RUN on the runner so far).
+
 ## 3.3 The shipped UI (the 2.56 way)
 
 `npm run build:addon` on the runner (`~/work/p2570_train_buildui.sh d6c42e829`, slot B, a copy of the 2.56 script: detached worktree,
@@ -266,6 +273,9 @@ regenerated views committed.
    `~/nightly-gate/`; `gate2_select.py`, `gate_entry.py`, `selftest_gate_trust.py` -> `~/gate2/`; `nightly_tests.sh` -> `~/nightly_tests.sh`
    (this one version carries both FIX-CORE-DATA's coverage lane and FIX-GATE's arm64 line - step 1 and this step are one install);
    `fixture_lane.sh` (header only). Install `release_gate.py` and `gate2_select.py` together.
+   Since FIX-GATE3-2571 (`eabf4e9b4`): install the whole engine from the train's `scripts/gate` at that head or later (its change note lists
+   the files: `release_gate.py`, `release_gate2.sh`, `gate2_select.py`, `gate_entry.py`, `engine_sync.py`, `fixture_lane.sh`, `gate2_verdict.py`,
+   `gate_quarantine.py`, `select_tests.py`, `nightly_tests.sh`, `selftest_gate.py`, `addon_build_check.sh`).
 4. Before the gate: the pinned install in the runner venv (`~/smplwisebms/.venv/bin/pip install -r smplwise_vms/backend/requirements.txt
    -c smplwise_vms/backend/constraints.txt`) - FIX-GATE's requirements check fails the gate on every version that differs from a pin
    (15 on 28.11). Train runner jobs before that install may show these differences; expected.

@@ -24226,5 +24226,30 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-FIX-GATE3-2571-1",
+    "requirement_ids": [
+      "R-FIX-GATE3-2571-1"
+    ],
+    "task_ids": [
+      "FIX-GATE3-2571"
+    ],
+    "title": "Third deep review gate trust fixes CD3-01..CD3-10: resume never reuses backend results of another environment, requirements failure stops the gate, the --after anchor re-runs dropped hard steps",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Third deep review gate trust fixes CD3-01..CD3-10: resume never reuses backend results of another environment, requirements failure stops the gate, the --after anchor re-runs dropped hard steps; merged into the 2.57.0 train, change note docs/changes/FIX-GATE3-2571.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-11-28 (RELEASE-2570-TRAIN); NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]

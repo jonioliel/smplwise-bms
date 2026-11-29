@@ -15703,5 +15703,21 @@
     "test_ids": [
       "AT-FIX-CD4-2572-1"
     ]
+  },
+  {
+    "id": "R-FIX-GATE3-2571-1",
+    "title": "Third deep review gate trust fixes CD3-01..CD3-10: resume never reuses backend results of another environment, requirements failure stops the gate, the --after anchor re-runs dropped hard steps",
+    "statement": "Third deep review gate trust fixes CD3-01..CD3-10: resume never reuses backend results of another environment, requirements failure stops the gate, the --after anchor re-runs dropped hard steps; merged into the 2.57.0 train, change note docs/changes/FIX-GATE3-2571.md.",
+    "task_ids": [
+      "FIX-GATE3-2571"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-FIX-GATE3-2571-1"
+    ]
   }
 ]

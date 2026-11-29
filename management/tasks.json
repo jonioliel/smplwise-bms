@@ -34517,5 +34517,43 @@
     "owner": null,
     "commit": "f39157d46",
     "actual_cost_usd": null
+  },
+  {
+    "id": "FIX-GATE3-2571",
+    "title": "Third deep review gate trust fixes CD3-01..CD3-10: resume never reuses backend results of another environment, requirements failure stops the gate, the --after anchor re-runs dropped hard steps",
+    "epic": "SECURITY",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "release",
+    "requires_hardware": false,
+    "acceptance": [
+      "Third deep review gate trust fixes CD3-01..CD3-10: resume never reuses backend results of another environment, requirements failure stops the gate, the --after anchor re-runs dropped hard steps; merged into the 2.57.0 train, change note docs/changes/FIX-GATE3-2571.md."
+    ],
+    "requirement_ids": [
+      "R-FIX-GATE3-2571-1"
+    ],
+    "test_ids": [
+      "AT-FIX-GATE3-2571-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/FIX-GATE3-2571, change note docs/changes/FIX-GATE3-2571.md, tests"
+    ],
+    "evidence": [
+      "2026-11-28 (RELEASE-2570-TRAIN): Registered at the merge. pilot/FIX-GATE3-2571 head 3859a68d1 merged eabf4e9b4 into release/2570-train (cut from v2.56.0 6ea807b2e; docs/changes/RELEASE-2570-TRAIN.md on the train). Change note docs/changes/FIX-GATE3-2571.md. Target 2.57.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks are in docs/changes/RELEASE-2570-TRAIN.md)."
+    ],
+    "owner": null,
+    "commit": "3859a68d1",
+    "actual_cost_usd": null
   }
 ]
