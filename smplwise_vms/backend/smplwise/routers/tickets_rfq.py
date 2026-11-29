@@ -62,6 +62,8 @@ from ..rbac import Principal, audited_refusal
 from ..services.tickets import access, attachments, model, rfq, rfq_attach, rfq_award_notice, rfq_files, rfq_orders, rfq_postpone, rfq_questions, rfq_terms, rfq_vendor_files, store, store_rfq
 from ..services.tickets.image_intake import IntakeError, StorePathError
 from ..services.tickets.access import Viewer, text
+from ..wire import tickets_rfq as W
+from ..wire import wire
 from ._common import rid as _rid
 from .tickets import ID, module_gate
 from .tickets_detail import QuoteLine, quote_payload
@@ -108,7 +110,7 @@ def list_rfqs(state: str = Query("open", pattern=STATE_FILTER), department_id: s
     return {"items": [rfq.summary(conn, viewer, s, now, areas) for s in page], "next_cursor": nxt}
 
 
-@router.get("/tickets/rfqs/counts")
+@router.get("/tickets/rfqs/counts", **wire(W.TicketsRfqCounts))  # RFQ-FIX6-2580 (R6RA-01): a new route never adds to the ratchet
 def get_counts(department_id: str | None = Query(None, pattern=ID), principal: Principal = Depends(current_principal_ro),
                conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """RFQ-SERVER-LIST-2580: the strip / tile / question numbers over every request the caller may see (the list's rules, no paging)."""
