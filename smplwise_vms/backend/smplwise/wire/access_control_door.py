@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from . import ExactModel, Num
+from . import ExactModel
 
 # routes without a JSON body
 NO_JSON: frozenset[str] = frozenset()
@@ -22,19 +22,6 @@ class AccessControlDoorReleaseAccepted(ExactModel):
     accepted: bool
 
 
-class AccessControlDoorReleaseSync(ExactModel):
-    """The feed's state at the time of the answer (services/intercom_sync.py IntercomState.as_dict)."""
-    state: str
-    connected: bool
-    last_error: Any
-    reconnects: Num
-    started_at: str | None
-    fetched_at: str | None
-    refreshes: Num
-    sequence: Num
-    wiskey_version: str | None
-
-
 class AccessControlDoorRelease(ExactModel):
     """WisKey ACCEPTED one release of the station's relay ("sent"); not a confirmation that the door moved (`note` says so)."""
     state: str = None  # the interim transport only (the feed's reply)
@@ -42,7 +29,7 @@ class AccessControlDoorRelease(ExactModel):
     last_error: Any = None
     fetched_at: str | None = None
     release: AccessControlDoorReleaseAccepted
-    sync: AccessControlDoorReleaseSync = None
+    sync: Any = None  # the feed's state (services/intercom_sync.py IntercomState.as_dict); the screens do not read it
     command_id: str
     door_request_id: str
     note: str

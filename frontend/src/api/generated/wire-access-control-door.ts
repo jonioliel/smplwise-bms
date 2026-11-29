@@ -10,7 +10,7 @@ export interface AccessControlDoorRelease {
   last_error?: unknown;
   fetched_at?: string | null;
   release: AccessControlDoorReleaseAccepted;
-  sync?: AccessControlDoorReleaseSync;
+  sync?: unknown;
   command_id: string;
   door_request_id: string;
   note: string;
@@ -18,19 +18,6 @@ export interface AccessControlDoorRelease {
 
 export interface AccessControlDoorReleaseAccepted {
   accepted: boolean;
-}
-
-/** The feed's state at the time of the answer (services/intercom_sync.py IntercomState.as_dict). */
-export interface AccessControlDoorReleaseSync {
-  state: string;
-  connected: boolean;
-  last_error: unknown;
-  reconnects: number;
-  started_at: string | null;
-  fetched_at: string | null;
-  refreshes: number;
-  sequence: number;
-  wiskey_version: string | null;
 }
 
 /** The answer of every modelled route of this family: `'METHOD path'` -> type. */
