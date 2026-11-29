@@ -322,7 +322,9 @@ def put_geometry(version_id: str, body: GeometryPut, request: Request, principal
         # review L1: what the alarm section owns is never a circuit's switch from the other floor, whoever holds ha.entity.control
         planned = shared_spaces.plan_edits(conn, v["floor_id"], shared_items, echoed, deleted, can_write=can_write,
                                            can_control=lambda eid: ha_scope.entity_allowed(conn, principal, eid, "ha.entity.control") and not alarm.is_managed_control(conn, eid)
-                                           and circuit_placement.refusal(conn, principal, None, eid) is None,  # FIX-MH5-2573: the pin's placement rule too
+                                           # FIX-MH5-2573: the pin's placement rule too - judged for the home floor the circuit lands on (a switch already
+                                           # placed there adds no reach)
+                                           and any(circuit_placement.refusal(conn, principal, home, eid) is None for home in (shared_items or {None: None})),
                                            fix=_shared_fix(conn, principal, v))
     except shared_spaces.SharedEditError as exc:
         raise ApiError(exc.status, exc.code, exc.message, details=exc.details)
