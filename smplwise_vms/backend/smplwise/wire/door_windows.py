@@ -105,6 +105,7 @@ class DwCan(WireModel):
     manage: bool
     cancel: bool
     configure: bool
+    calendar: bool = False  # FE5-01: may edit the installation-wide special days (access.windows.manage at the installation)
 
 
 class DwForeignPaused(WireModel):

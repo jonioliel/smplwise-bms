@@ -28,6 +28,8 @@ export const en = {
   'אפליקציות': 'Apps',
   'מקשים': 'Keys',
   'מה מתנגן': 'Now playing',
+  'מצב צליל': 'Sound mode',
+  'מוזיקה': 'Music',
   'מדויק': 'Exact',
   'חזק': 'Strong',
   'חלש': 'Weak',

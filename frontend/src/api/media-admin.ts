@@ -14,7 +14,8 @@ import type { MusicProvider, PlayerKind, VolumeNight } from './media-players';
 import type { PlayersMockStore } from './media-players-mock';
 import { tr } from '../i18n/msg/api-media';
 
-export type Control = 'power' | 'volume' | 'mute' | 'sources' | 'apps' | 'keys' | 'now_playing';
+/** FE5-03 (FE5-2580): all ten ids of `services/media_model.py` CONTROLS (the list answers `primary_for` with any of them). */
+export type Control = 'power' | 'volume' | 'mute' | 'sources' | 'apps' | 'keys' | 'now_playing' | 'sound_mode' | 'music' | 'group';
 /** CR-016: `music` (the device's music layer, CR §5.2) and `mirror` (a poorer cloud twin, hidden, never primary) join the CR-015 roles. */
 type EndpointRole = 'vendor' | 'remote' | 'cast' | 'dlna' | 'smartthings' | 'ma_export' | 'ma_import' | 'ma_native' | 'ma_universal' | 'other' | 'music' | 'mirror';
 
@@ -303,5 +304,8 @@ export const ROLE_LABEL: Record<EndpointRole, string> = {
 };
 export const CONTROL_LABEL: Record<Control, string> = {
   power: tr('הפעלה'), volume: tr('עוצמה'), mute: tr('השתקה'), sources: tr('מקורות'), apps: tr('אפליקציות'), keys: tr('מקשים'), now_playing: tr('מה מתנגן'),
+  sound_mode: tr('מצב צליל'), music: tr('מוזיקה'), group: tr('קבוצה'),
 };
+/** The word of one control; an id this build does not know reads as the id itself, never as an empty item. */
+export const controlLabel = (c: string): string => (CONTROL_LABEL as Record<string, string | undefined>)[c] ?? c;
 export const CONFIDENCE_LABEL: Record<AdminDevice['confidence'], string> = { exact: tr('מדויק'), strong: tr('חזק'), weak: tr('חלש'), manual: tr('ידני') };

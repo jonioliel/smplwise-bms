@@ -71,6 +71,15 @@ export function customerFormProblems(f: CustomerForm, o: { numberRequired: boole
 }
 
 /**
+ * FE5-05 (FE5-2580): the late answer of "next customer number" for a NEW customer. It fills the number only while the form is still that
+ * new customer's (`still`: the same opening of "new", not an existing customer's card the person moved on to) and the field is still empty -
+ * a number the person already typed is never overwritten, and an existing customer is never renumbered by a slow answer.
+ */
+export function withNextNumber(form: CustomerForm, next: string, still: boolean): CustomerForm {
+  return still && !form.customer_number ? { ...form, customer_number: next } : form;
+}
+
+/**
  * The body to save: the form with the name trimmed. When editing (`current` given), a customer number that did not change is
  * left out, so the server does not check it again.
  */

@@ -65,6 +65,11 @@ const waterExtraCss = css`
   svg.chart .bar.leak {
     fill: var(--sw-danger);
   }
+  svg.chart .gap {
+    stroke: var(--sw-text-3);
+    stroke-width: 2px;
+    stroke-dasharray: 3 3;
+  }
   svg.chart .win {
     fill: color-mix(in srgb, var(--sw-heading, var(--sw-text)) 7%, transparent);
   }

@@ -8,12 +8,13 @@ import '../../components/sw-state-panel';
 import '../../components/sw-table';
 import type { TableColumn } from '../../components/sw-table';
 import { describeError } from '../../api/client';
-import { DEFAULT_RULES, nightFlows, readableAlerts, water, type Consumption, type LeakRules, type Meter, type WaterEvent } from '../../api/water';
+import { DEFAULT_RULES, LEAK_EVENT_KINDS, nightFlows, readableAlerts, water, type Consumption, type LeakRules, type Meter, type WaterEvent } from '../../api/water';
 import { navigate } from '../../router';
 import { onWaterAccess, waterAccess, type WaterAccess } from '../../water/access';
 import { waterCss } from '../../water/styles';
 import { nightText, store, stored, waterBarChart, type Bar } from '../../water/ui';
 import { fmtM3 } from '../../water/billing-format';
+import { addHour, emptyDay, isGapDay, partialNote, type DayTotals } from '../../water/usage-gaps';
 import { wt, wtLang } from '../../water/i18n';
 import { SkinController } from '../../design/skin';
 import { bubbleChrome } from '../../styles/bubble-chrome';
@@ -50,17 +51,17 @@ function usageBars(c: Consumption, r: Range, rules: Pick<LeakRules, 'night_from'
     return f <= t ? m >= f && m < t : m >= f || m < t;
   };
   const series = c.series ?? [];
-  if (r === 'today') return series.map((s) => { const d = new Date(s.start); return { label: p2(d.getHours()), value: (s.litres ?? 0) / 1000, win: night(d) }; });
-  const by = new Map<string, { value: number; night: number; d: Date }>();
+  if (r === 'today') return series.map((s) => { const d = new Date(s.start); return { label: p2(d.getHours()), value: (s.litres ?? 0) / 1000, win: night(d), gap: s.litres === null }; });
+  const by = new Map<string, DayTotals & { d: Date }>();
   for (const s of series) {
     const d = new Date(s.start);
     const k = dayKey(d);
-    const e = by.get(k) ?? { value: 0, night: 0, d };
-    e.value += (s.litres ?? 0) / 1000;
-    if (night(d)) e.night += (s.litres ?? 0) / 1000;
+    const e = by.get(k) ?? { ...emptyDay(), d };
+    addHour(e, s.litres, night(d)); // FE5-06: an hour without a reading adds nothing (it is not a zero)
     by.set(k, e);
   }
-  return [...by.entries()].map(([k, e]) => ({ label: String(e.d.getDate()), value: e.value, night: e.night, leak: leakDays.has(k), title: `${p2(e.d.getDate())}.${p2(e.d.getMonth() + 1)}: ${fmtM3(e.value)} ${wt('m3')}, ${wt('night')} ${Math.round(e.night * 1000)} ${wt('litre')}` }));
+  return [...by.entries()].map(([k, e]) => ({ label: String(e.d.getDate()), value: e.value, night: e.night, leak: leakDays.has(k), gap: isGapDay(e),
+    title: isGapDay(e) ? `${p2(e.d.getDate())}.${p2(e.d.getMonth() + 1)}: ${wt('noReading')}` : `${p2(e.d.getDate())}.${p2(e.d.getMonth() + 1)}: ${fmtM3(e.value)} ${wt('m3')}, ${wt('night')} ${Math.round(e.night * 1000)} ${wt('litre')}${partialNote(e)}` }));
 }
 
 type UsageItem = Consumption['items'][number];
@@ -118,6 +119,8 @@ export class WaterUsagePage extends LitElement {
   @state() private rules: LeakRules = DEFAULT_RULES;
   @state() private phase: 'loading' | 'ready' | 'error' = 'loading';
   @state() private error = '';
+  @state() private csvBusy = false; // FE5-04
+  @state() private csvError = '';
   @state() private access: WaterAccess = waterAccess();
   /** the chart box's width in CSS pixels (the chart is drawn at it); 640 until measured */
   @state() private chartW = 640;
@@ -166,12 +169,12 @@ export class WaterUsagePage extends LitElement {
       const [c, meters, ev] = await Promise.all([
         water.consumption(b.from.toISOString(), b.to.toISOString(), '1h'),
         water.listMeters(),
-        water.events('all').catch(() => ({ items: [] as WaterEvent[] })),
+        water.leakEvents().catch(() => ({ items: [] as WaterEvent[] })), // FE5-06: by kind, not the newest 200 of every kind
       ]);
       if (my !== this.seq) return;
       this.data = c;
       this.meters = meters;
-      this.leakDays = new Set(ev.items.filter((e) => e.kind === 'night_flow').map((e) => dayKey(new Date(e.opened_at))));
+      this.leakDays = new Set(ev.items.filter((e) => (LEAK_EVENT_KINDS as readonly string[]).includes(e.kind)).map((e) => dayKey(new Date(e.opened_at))));
       this.phase = 'ready';
       this.night = await nightFlows(meters, this.rules);
     } catch (err) {
@@ -187,12 +190,19 @@ export class WaterUsagePage extends LitElement {
     void this.load();
   }
 
-  private csv() {
+  /** FE5-04 (FE5-2580): through the request layer - an expired session is refreshed, a refusal (401 / 403 / 429 / module off) is shown. */
+  private async csv() {
+    if (this.csvBusy) return;
     const b = rangeBounds(this.range);
-    const a = document.createElement('a');
-    a.href = water.consumptionCsvUrl(b.from.toISOString(), b.to.toISOString(), wtLang());
-    a.download = '';
-    a.click();
+    this.csvBusy = true;
+    this.csvError = '';
+    try {
+      await water.downloadConsumptionCsv(b.from.toISOString(), b.to.toISOString(), wtLang());
+    } catch (err) {
+      this.csvError = describeError(err);
+    } finally {
+      this.csvBusy = false;
+    }
   }
 
   private renderHead() {
@@ -200,8 +210,9 @@ export class WaterUsagePage extends LitElement {
       <sw-segmented class="ranges" label=${wt('range')} data-ranges value=${this.range} @change=${(e: CustomEvent<SegmentedChange>) => this.setRange(e.detail.value as Range)}
         .options=${(['today', '7d', '30d', 'prev'] as Range[]).map((r) => ({ value: r, label: wt(RANGE_KEY[r]), attrs: { 'data-range': r } }))}></sw-segmented>
       <span class="sp"></span>
-      <sw-button icon="download" data-csv ?disabled=${this.phase !== 'ready' || !this.data?.items.length} @click=${() => this.csv()}>${wt('csv')}</sw-button>
-    </div>`;
+      <sw-button icon="download" data-csv ?disabled=${this.phase !== 'ready' || !this.data?.items.length || this.csvBusy} @click=${() => void this.csv()}>${wt('csv')}</sw-button>
+    </div>
+    ${this.csvError ? html`<div class="alert err" role="alert" data-csv-error>${this.csvError}</div>` : nothing}`;
   }
 
   render() {

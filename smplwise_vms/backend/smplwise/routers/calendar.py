@@ -110,7 +110,8 @@ def get_settings(principal: Principal = Depends(current_principal_ro), conn: sql
     anywhere = set(permissions_anywhere(conn, principal))
     if model.PERM_VIEW not in anywhere and model.PERM_CONFIGURE not in anywhere:
         require(conn, principal, model.PERM_CONFIGURE, INSTALLATION)
-    return {"settings": model.read_settings(conn), "can_configure": model.PERM_CONFIGURE in anywhere, "revision": model.settings_revision(conn)}
+    # FE5-01 (FE5-2580): the edit controls follow the write, which asks installation scope (`put_settings` below), not "held anywhere"
+    return {"settings": model.read_settings(conn), "can_configure": authorize(conn, principal, model.PERM_CONFIGURE, INSTALLATION).allowed, "revision": model.settings_revision(conn)}
 
 
 SETTINGS_STALE = "הגדרות היומנים שונו בינתיים על ידי מישהו אחר. ההגדרות נטענו מחדש - יש לבצע את השינוי שוב."
