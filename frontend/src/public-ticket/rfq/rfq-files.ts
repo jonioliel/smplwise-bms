@@ -98,7 +98,17 @@ function lightbox(url: string, f: PubFile, w: Record<string, string>): void {
  * The card: the pictures as thumbnails, the documents as download buttons; a failed fetch says so inside the card. Thumbnails load
  * after the card is on the page (one request each; the photo-read window allows far more than ten files).
  */
+// FIX-TK5-2573 (deep review TK5-09): the thumbnails' `blob:` addresses of each card, released when the card is replaced (releaseFiles)
+const URLS = new WeakMap<HTMLElement, string[]>();
+
+/** Releases the thumbnails' `blob:` addresses of a card that leaves the page (FIX-TK5-2573 TK5-09). */
+export function releaseFiles(card: HTMLElement): void {
+  for (const u of URLS.get(card) ?? []) URL.revokeObjectURL(u);
+  URLS.delete(card);
+}
+
 export function filesCard(files: readonly PubFile[], creds: FilesCreds, route: 'rfq' | 'ticket', lang: Lang): HTMLElement {
+  const urls: string[] = [];
   const w = WORDS[lang] ?? WORDS.he;
   const err = h('div', { class: 'banner bad', attrs: { role: 'alert', hidden: true, 'data-rfq-file-error': true } }, w.failed);
   const onError = (): void => {
@@ -112,15 +122,20 @@ export function filesCard(files: readonly PubFile[], creds: FilesCreds, route: '
     b.addEventListener('click', () => void openFile(() => fetchBlob(creds, fileRoute(route, f.id)), (blob) => lightbox(URL.createObjectURL(blob), f, w), onError));
     if (f.thumb) {
       void fetchBlob(creds, fileRoute(route, f.id, true)).then((blob) => {
-        if (blob) b.replaceChildren(img(URL.createObjectURL(blob), f.caption || f.name, 'thumb'));
+        if (!blob) return;
+        const u = URL.createObjectURL(blob);
+        urls.push(u);
+        b.replaceChildren(img(u, f.caption || f.name, 'thumb'));
       });
     }
     row.appendChild(b);
   }
   const list = docs.map((f) => h('button', { class: 'btn ghost block rfq-doc', attrs: { type: 'button', 'data-rfq-doc': f.id }, on: { click: () => void openFile(() => fetchBlob(creds, fileRoute(route, f.id)), (blob) => save(blob, f.name), onError) } }, icon('out'), h('span', { attrs: { dir: 'auto' } }, f.name), h('small', null, `${sizeText(f.bytes, lang)} · ${w.download}`)));
   const captions = files.filter((f) => f.caption).map((f) => h('li', { attrs: { dir: 'auto' } }, `${f.name}: ${f.caption}`));
-  return h('section', { class: 'card rfq-files', attrs: { 'data-rfq-files': true } }, h('h2', null, w.files),
+  const card = h('section', { class: 'card rfq-files', attrs: { 'data-rfq-files': true } }, h('h2', null, w.files),
     pics.length ? row : null,
     captions.length ? h('ul', null, ...captions) : null,
     ...list, err);
+  URLS.set(card, urls);
+  return card;
 }

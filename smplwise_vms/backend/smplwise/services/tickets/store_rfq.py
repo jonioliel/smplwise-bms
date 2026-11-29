@@ -333,6 +333,11 @@ def update_link(conn: sqlite3.Connection, link_id: str, fields: Mapping[str, Any
     _update(conn, "ticket_rfq_links", LINK_COLUMNS, link_id, fields, bump=False)
 
 
+def drop_link_sessions(conn: sqlite3.Connection, link_id: str) -> None:
+    """FIX-TK5-2573 (TK5-03): a new generation ends every code session of the link (handler_links.new_generation's rule)."""
+    conn.execute("DELETE FROM ticket_rfq_link_sessions WHERE link_id = ?", (link_id,))
+
+
 def revoke_link(conn: sqlite3.Connection, link_id: str, reason: str, at: str) -> bool:
     return conn.execute("UPDATE ticket_rfq_links SET revoked_at = ?, revoked_reason = ? WHERE id = ? AND revoked_at IS NULL",
                         (at, reason, link_id)).rowcount == 1

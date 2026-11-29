@@ -11,6 +11,7 @@
     POST   /tickets/rfqs/{id}/vendors/{rv}/remove                      RFQ manager
     POST   /tickets/rfqs/{id}/vendors/{rv}/options                     RFQ manager: the verification code / channel of one vendor (C2)
     POST   /tickets/rfqs/{id}/vendors/{rv}/link/revoke                 RFQ manager
+    POST   /tickets/rfqs/{id}/vendors/{rv}/link/new                    RFQ manager: a new personal link for an invited vendor (FIX-TK5-2573)
     POST   /tickets/rfqs/{id}/vendors/{rv}/quotes                      on behalf (tickets.costs + view)
     POST   /tickets/rfqs/{id}/vendors/{rv}/quotes/{quote_id}/withdraw  on behalf
     POST   /tickets/rfqs/{id}/vendors/{rv}/decline                     on behalf
@@ -285,6 +286,19 @@ def post_link_revoke(request: Request, rfq_id: str = Path(..., pattern=ID), vend
     revoked = rfq.revoke_link(conn, viewer, seen, vendor_id, _rid(request))
     out = _detail(conn, viewer, rfq_id)
     out["revoked"] = revoked
+    return out
+
+
+@router.post("/tickets/rfqs/{rfq_id}/vendors/{vendor_id}/link/new")
+def post_link_new(request: Request, rfq_id: str = Path(..., pattern=ID), vendor_id: str = Path(..., pattern=ID),
+                  principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """FIX-TK5-2573 (deep review TK5-03): a new personal link (a new generation + the invitation again) for an invited vendor whose link
+    died - revoked by hand or by a phone / e-mail correction, or expired. The detail, plus `new_link` {generation, channel}."""
+    viewer = Viewer(conn, principal)
+    seen = rfq.require_visible(viewer, rfq_id)
+    res = rfq.new_link(conn, viewer, seen, vendor_id, _rid(request))
+    out = _detail(conn, viewer, rfq_id)
+    out["new_link"] = res
     return out
 
 

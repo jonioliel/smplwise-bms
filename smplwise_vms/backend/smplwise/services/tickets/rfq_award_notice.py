@@ -75,7 +75,7 @@ def reach(conn, row: Mapping[str, Any], v: Mapping[str, Any], now: dt.datetime) 
     link = store_rfq.link_of_vendor(conn, v["id"])
     if link is None or rfq_links.state(link, now) != "live":
         return contact, None, "manual", "link"
-    planned = rfq._plan(conn, contact)
+    planned = rfq.plan_for(conn, v, contact)  # FIX-TK5-2573 (TK5-08): the manager's channel choice for the vendor
     if planned == "manual":
         return contact, link, planned, "channel"
     return contact, link, planned, None

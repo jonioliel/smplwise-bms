@@ -37,6 +37,7 @@ from .keyring import KEYS
 log = logging.getLogger("smplwise.tickets.vendor_portal")
 
 RFQ_MAX = 100
+SCAN_MAX = 2000  # FIX-TK5-2573 (TK5-11): the invitations read before the open-for-him filters (a bound, not the answer size)
 RFQ_ITEM_KEYS = frozenset({"id", "ref", "title", "department", "due_at", "state", "quote", "code_first"})
 RFQ_QUOTE_KEYS = frozenset({"state", "total_minor", "currency"})
 QUOTE_STATE = {"submitted": "submitted", "withdrawn": "withdrawn"}  # an open request: never an award state here
@@ -97,7 +98,10 @@ def _iso(t: dt.datetime) -> str:
 
 
 def _open_invitations(conn, contact_ids: list[str], now: dt.datetime, limit: int = RFQ_MAX) -> list[tuple[Any, dict[str, Any], dict[str, Any]]]:
-    """(link record, request row, vendor row) of every invitation of these contacts that is open for HIS quote right now."""
+    """(link record, request row, vendor row) of every invitation of these contacts that is open for HIS quote right now - at most
+    `limit` of them. FIX-TK5-2573 (deep review TK5-11): the limit applies to the invitations that PASS (a live link, the deadline, the
+    page open), never to the SQL rows before those filters - a vendor whose earliest invitations are not open for him (reached by hand,
+    a revoked link, a deadline that just passed) still finds the open one behind them. The scan itself is bounded (`SCAN_MAX`)."""
     from .public_rfq import fold
     from .rfq_vendor import page_state
 
@@ -107,7 +111,7 @@ def _open_invitations(conn, contact_ids: list[str], now: dt.datetime, limit: int
     ids = [r[0] for r in conn.execute(
         "SELECT v.id FROM ticket_rfq_vendors v JOIN ticket_rfqs r ON r.id = v.rfq_id "
         f"WHERE v.contact_id IN ({marks}) AND r.state IN ('sent', 'collecting') AND v.state NOT IN ('draft', 'removed') "  # noqa: S608 - placeholders only
-        "ORDER BY r.due_at, r.number, v.id LIMIT ?", (*contact_ids, limit)).fetchall()]
+        "ORDER BY r.due_at, r.number, v.id LIMIT ?", (*contact_ids, SCAN_MAX)).fetchall()]
     out = []
     ts = now.timestamp()
     for vid in ids:
@@ -123,6 +127,8 @@ def _open_invitations(conn, contact_ids: list[str], now: dt.datetime, limit: int
         if page_state(conn, row, v, now) not in ("open", "declined"):
             continue
         out.append((rec, row, v))
+        if len(out) >= limit:
+            break
     return out
 
 

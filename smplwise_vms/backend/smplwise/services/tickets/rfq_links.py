@@ -52,6 +52,29 @@ def mint(conn, *, rfq: Mapping[str, Any], vendor: Mapping[str, Any], now: dt.dat
     return store_rfq.link(conn, link_id) or row
 
 
+def new_generation(conn, *, rfq: Mapping[str, Any], link_row: Mapping[str, Any], vendor: Mapping[str, Any], now: dt.datetime) -> dict[str, Any]:
+    """FIX-TK5-2573 (deep review TK5-03, owner decision a): the manager's "new link" for an invited vendor whose link died (revoked by
+    hand, by a phone / e-mail correction in the directory, by key rotation, or expired) - the handler-link mechanism
+    (handler_links.new_generation): generation + 1 under the CURRENT key, a new token hash, the revocation and the grace cleared, a new
+    lifetime by the mint rule (from now), the open record reset; every earlier token, code, wrong-code window and code session of the
+    link is dead (the tables are generation-scoped; the old sessions are deleted) and what was still queued for it never leaves. A
+    missing key is ModuleKeyError (the caller answers 409 `public_link_unavailable`)."""
+    key_id, key = KEYS.current(create=False)
+    gen = int(link_row["generation"]) + 1
+    token = links.derive_token(key, link_row["id"], gen, domain="rfq")
+    cap = now + dt.timedelta(days=CAP_DAYS)
+    expires = min(parse(expiry_for(conn, rfq.get("due_at"), now)) or cap, cap)
+    store_rfq.cancel_open_outbox_of_link(conn, link_row["id"], iso(now))
+    store_rfq.update_link(conn, link_row["id"], {
+        "generation": gen, "key_id": key_id, "token_hash": links.token_hash(token), "require_code": 1 if vendor.get("require_code") else 0,
+        "created_at": iso(now), "generation_at": iso(now), "expires_at": iso(expires), "cap_at": iso(cap), "grace_until": None,
+        "revoked_at": None, "revoked_reason": None, "sent_via": None, "sent_at": None, "first_opened_at": None, "last_opened_at": None,
+        "open_count": 0,
+    })
+    store_rfq.drop_link_sessions(conn, link_row["id"])
+    return store_rfq.link(conn, link_row["id"]) or dict(link_row)
+
+
 def token_of(row: Mapping[str, Any]) -> str:
     """The token of a link row (stage C2's one-time copy and the tests) - never logged, never stored."""
     return links.derive_token(KEYS.get(row["key_id"]), row["id"], int(row["generation"]), domain="rfq")

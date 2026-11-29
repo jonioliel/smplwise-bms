@@ -220,7 +220,7 @@ def present_plan(conn, p: Mapping[str, Any], notify: bool) -> dict[str, Any]:
         contact = store_links.contact(conn, v["contact_id"]) or {}
         channel = None
         if notify and link is not None and rfq_links_state(link, now) == "live" and rfq.vendor_page_ready(conn) and not contact.get("erased_at"):
-            planned = rfq._plan(conn, contact)
+            planned = rfq.plan_for(conn, v, contact)  # FIX-TK5-2573 (TK5-08): the manager's channel choice for the vendor
             channel = planned if planned != "manual" else None
         out.append({"vendor_id": v["id"], "vendor": _vendor_label(conn, v), "asker": c["asker"], "text": c["text"], "lang": _lang(conn, v),
                     "notify_channel": channel})

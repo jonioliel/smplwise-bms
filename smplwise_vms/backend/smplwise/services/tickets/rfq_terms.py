@@ -408,7 +408,7 @@ def present(conn, award: Mapping[str, Any], *, amounts: bool, manager: bool, cos
     claims = claims_of_quote(conn, q.get("id"))  # TK3-02: the vendor's settled demands settle their instalments too
     completed = _completed(conn, q)
     today_ = today(conn, now_utc())
-    overdue = set(_overdue(sched, demands, completed, today_, claims))
+    overdue = set(_overdue(sched, demands, completed, today_, claims, no_longer_payable(conn, q.get("id"))))  # TK5-02: the shared payable rule
     items = []
     for it in sched["items"]:
         day = _due_day(conn, it, completed)
@@ -790,7 +790,7 @@ def _remind(conn, row: Mapping[str, Any], v: Mapping[str, Any], t: Mapping[str, 
     queued = False
     link = store_rfq.link_of_vendor(conn, v["id"])
     if link is not None and rfq_links.state(link, now) == "live" and rfq.vendor_page_ready(conn) and not contact.get("erased_at"):
-        planned = rfq._plan(conn, contact)
+        planned = rfq.plan_for(conn, v, contact)  # FIX-TK5-2573 (TK5-08): the manager's channel choice for the vendor
         if planned != "manual":
             oid = rfq._enqueue(conn, purpose="rfq_update", row=row, vendor=v, contact=contact, channel=planned, link_id=link["id"],
                                requested_by="system", idempotency_key=f"rfqarr:{t['award_id']}:{int(t.get('reminders') or 0) + 1}")
@@ -877,12 +877,13 @@ def _completed(conn, q: Mapping[str, Any] | None) -> dt.date | None:
 
 
 def _overdue(sched: Mapping[str, Any], demands: Mapping[int, Mapping[str, Any]], completed: dt.date | None, today_: dt.date,
-             claims: Mapping[int | None, str] | None = None) -> list[int]:
+             claims: Mapping[int | None, str] | None = None, gone: bool = False) -> list[int]:
     """The indexes of the instalments past their due day (strictly before today) that are not paid (`is_paid`: the manager's demand or
     the vendor's claim on it marked paid). FIX-TK4-2572 (deep review TK4-02, owner decision a): an instalment "in payment" (the vendor's
     claim on it approved, not paid yet) IS overdue once its day has passed - approving the demand must not switch the payment-date
     control off; the payments board still lists it once (under the demands, with its due day). A cancelled demand does not settle the
-    instalment (the demand was withdrawn; the money is still owed); an instalment of 0 is never overdue."""
+    instalment (the demand was withdrawn; the money is still owed); an instalment of 0 is never overdue. FIX-TK5-2573 (TK5-02): `gone` =
+    the award is no longer payable (store_budgets.gone_sql) - only an instalment "in payment" (an approved vendor demand) can be overdue."""
     out: list[int] = []
     for it in sched.get("items") or []:
         if int(it.get("amount_minor") or 0) <= 0:
@@ -893,8 +894,16 @@ def _overdue(sched: Mapping[str, Any], demands: Mapping[int, Mapping[str, Any]],
         d = demands.get(int(it["index"]))
         if is_paid(d, claims, it["index"]):
             continue
+        if gone and claim_state(claims, it["index"]) != "approved":
+            continue
         out.append(int(it["index"]))
     return out
+
+
+def no_longer_payable(conn, quote_id: str | None) -> bool:
+    """FIX-TK5-2573 (TK5-02): the award's quote is no longer payable (store_budgets.gone_sql - its work order cancelled or handed to
+    another vendor)."""
+    return bool(quote_id) and quote_id in store_dash_extra.gone_quotes(conn, [quote_id])
 
 
 def _payable(conn, viewer: Any, seen: Any, award_id: str, action: str, rid: str | None) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
@@ -1207,7 +1216,7 @@ def overdue_sync(conn, row: Mapping[str, Any] | None, t: Mapping[str, Any], now:
     if enabled(conn) and a is not None and a["state"] == "approved" and row is not None and row["state"] in PAYMENT_RFQ:
         q = store_quotes.quote(conn, a["quote_id"]) or {}
         idx = _overdue(schedule_of(t), store_rfq.demands_of_quote(conn, q.get("id")), _completed(conn, q), today(conn, now),
-                       claims_of_quote(conn, q.get("id")))
+                       claims_of_quote(conn, q.get("id")), no_longer_payable(conn, q.get("id")))  # TK5-02: a replaced / cancelled order resolves
     key = ",".join(str(i) for i in idx) or None
     prev = {int(x) for x in (t.get("overdue_key") or "").split(",") if x.strip().isdigit()}
     if not idx:

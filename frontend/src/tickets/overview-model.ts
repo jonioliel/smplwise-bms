@@ -13,7 +13,7 @@
 import type { BoardItem, StuckKind, TreeNode } from '../api/tickets-board';
 import type { RfqDetail, RfqSummary } from '../api/tickets-rfq';
 import type { TicketItem } from '../api/tickets';
-import type { DailyRow, DashboardResponse, DashDepartment, DashPeriod, DashRfq, PayInstalment, PaymentsResponse } from '../api/tickets-dashboard';
+import type { DailyRow, DashboardResponse, DashDepartment, DashPeriod, DashRfq, PayClaim, PayInstalment, PaymentsResponse } from '../api/tickets-dashboard';
 
 // ---------------------------------------------------------------- the settings
 
@@ -565,6 +565,18 @@ export function paymentOverdueRows(items: readonly PayInstalment[], now: Date): 
     const since = localDay(x.due_date) + DAY;
     return { kind: 'pay' as const, id: x.rfq.id, ref: x.rfq.ref, title: x.rfq.title, since: x.due_date, late: Math.max(0, t - since), who: x.vendor ?? '',
       tone: x.days <= -2 ? 'bad' as const : 'warn' as const, rfq: true };
+  });
+}
+
+/** FIX-TK5-2573 (deep review TK5-04): the approved payment demands whose instalment's day passed (`late`, the server's rule) as rows
+ * of the "overdue" card and its count - beside the instalments past their day; a row opens the ticket's Costs tab. */
+export function lateClaimRows(items: readonly PayClaim[], now: Date): OverdueRow[] {
+  const t = now.getTime();
+  return items.filter((x) => x.late && x.due_date).map((x) => {
+    const since = localDay(x.due_date as string) + DAY;
+    const late = Math.max(0, t - since);
+    return { kind: 'pay' as const, id: x.ticket.id, ref: `#${x.ticket.number}`, title: x.ticket.title, since: x.due_date as string, late, who: x.vendor ?? '',
+      tone: late >= DAY ? 'bad' as const : 'warn' as const, rfq: false };
   });
 }
 

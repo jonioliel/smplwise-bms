@@ -111,11 +111,24 @@ def sum_approved(conn: sqlite3.Connection, kind: str, scope_id: str, currency: s
     return int(conn.execute(sql, [currency, start, end, *_scope_args(kind, scope_id)]).fetchone()[0] or 0)
 
 
+def gone_sql(q: str) -> str:
+    """FIX-TK5-2573 (deep review TK5-02, owner decision a): THE "no longer payable" rule of a quote (SQL alias `q`) - an RFQ award's
+    quote or an ordinary ticket quote. Nothing more is owed on it once its ticket (the work order) is cancelled, or once the quote's own
+    assignment ended because the job went to someone else: `reassigned` / `cancelled`, or `returned` with a later assignment on the ticket.
+    A vendor who returned the job with nobody after him, and an assignment that ended `closed`, stay payable (his demand for the work may
+    still come). What was already approved stays approved. Used by the budget's committed sum (both halves), the payments board
+    (store_dash_extra.payable_terms), the request's overdue signal (rfq_terms.overdue_sync) and the "payment due tomorrow" alert."""
+    return (f"(EXISTS (SELECT 1 FROM tickets ot WHERE ot.id = {q}.ticket_id AND ot.status = 'cancelled') "
+            f"OR EXISTS (SELECT 1 FROM ticket_assignments oa WHERE oa.id = {q}.assignment_id AND oa.ended_at IS NOT NULL "
+            "AND (oa.end_reason IN ('reassigned', 'cancelled') OR (oa.end_reason = 'returned' AND EXISTS ("
+            "SELECT 1 FROM ticket_assignments nx WHERE nx.ticket_id = oa.ticket_id AND nx.id != oa.id AND nx.assigned_at >= oa.ended_at)))))")
+
+
 def sum_committed(conn: sqlite3.Connection, kind: str, scope_id: str, currency: str, start: str, end: str) -> int:
     settled = "c.status IN ('approved', 'paid')"
     quotes = ("SELECT COALESCE(SUM(COALESCE(q.approved_total_minor, q.total_minor)), 0) FROM ticket_quotes q JOIN tickets t ON t.id = q.ticket_id "
               "WHERE q.state IN ('approved', 'partially_approved') AND q.rfq_vendor_id IS NULL AND q.currency = ? AND q.decided_at >= ? AND q.decided_at < ? "
-              "AND t.status != 'cancelled' "
+              f"AND t.status != 'cancelled' AND NOT {gone_sql('q')} "  # FIX-TK5-2573 (TK5-02): a replaced vendor's approved quote
               f"AND NOT EXISTS (SELECT 1 FROM ticket_cost_claims c WHERE c.ticket_id = q.ticket_id AND {settled} "
               "AND (q.assignment_id IS NULL OR c.assignment_id = q.assignment_id)) "
               f"AND {_QUOTE_SCOPE[kind]}")
@@ -130,10 +143,8 @@ def sum_committed(conn: sqlite3.Connection, kind: str, scope_id: str, currency: 
         # assignment ended because the job went to someone else (reassigned / cancelled, or returned and a later assignment took it). What
         # was already approved stays in `approved`; the rest leaves the budget instead of staying committed for ever beside the new
         # vendor's demands. A vendor who returned the job with nobody after him keeps it committed (his demand for the work done may come).
-        gone = ("EXISTS (SELECT 1 FROM tickets ot WHERE ot.id = q2.ticket_id AND ot.status = 'cancelled') "
-                "OR EXISTS (SELECT 1 FROM ticket_assignments oa WHERE oa.id = q2.assignment_id AND oa.ended_at IS NOT NULL "
-                "AND (oa.end_reason IN ('reassigned', 'cancelled') OR (oa.end_reason = 'returned' AND EXISTS ("
-                "SELECT 1 FROM ticket_assignments nx WHERE nx.ticket_id = oa.ticket_id AND nx.id != oa.id AND nx.assigned_at >= oa.ended_at))))")
+        # FIX-TK5-2573 (TK5-02): the same rule, shared with the payments board, the overdue signal and the alerts (`gone_sql`)
+        gone = gone_sql("q2")
         awards = ("SELECT COALESCE(SUM(CASE "
                   f"WHEN EXISTS (SELECT 1 FROM ticket_cost_claims c WHERE {own} AND {settled} AND c.instalment_index IS NULL) THEN 0 "
                   f"WHEN {gone} THEN 0 "

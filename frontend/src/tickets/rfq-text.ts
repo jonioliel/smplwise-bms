@@ -684,6 +684,23 @@ const he = {
   err_award_notice_unavailable: 'אי אפשר לשלוח כרגע לספק את הודעת האישור. בטלו את הסימון או בדקו את פרטי הספק.',
   err_award_notice_off: 'שליחת הודעת אישור לספק כבויה בהגדרות',
   err_postponement_not_found: 'אין הודעת דחייה פתוחה מהספק',
+  // FIX-TK5-2573 (deep review TK5-03): a new personal link for an invited vendor whose link died; the board shows the revoked link
+  newLink: 'קישור חדש',
+  newLinkTitle: 'לשלוח קישור חדש?',
+  newLinkQ: 'ל{name} יישלח קישור אישי חדש לבקשה, בערוץ שנבחר עבורו. הקישור הקודם נשאר מבוטל.',
+  newLinkDone: 'קישור חדש נשלח',
+  linkRevoked: 'הקישור בוטל',
+  linkExpired: 'הקישור פג',
+  linkWhy_contact_changed: 'פרטי הקשר שונו',
+  linkWhy_manual: 'בוטל ידנית',
+  linkWhy_module_key: 'מפתח המערכת הוחלף',
+  remindNoLink: '{n} ספקים בלי קישור פעיל · אפשר לשלוח להם קישור חדש',
+  ev_link_new: 'נשלח קישור חדש ל{vendor} · {actor}',
+  err_link_live: 'לספק כבר יש קישור פעיל',
+  err_vendor_manual: 'הספק הוזמן ידנית, בלי קישור',
+  err_link_no_channel: 'אין לספק ערוץ (וואטסאפ או דוא״ל) שאפשר לשלוח אליו',
+  err_vendor_state: 'אי אפשר לשלוח קישור חדש לספק במצב הזה',
+  err_code_channel_unavailable: 'אין ערוץ שיכול לשלוח לספק את קוד האימות',
 } as const;
 
 export type RfqTextKey = keyof typeof he;
