@@ -114,9 +114,14 @@ def challenge(body: ChallengeBody, request: Request, principal: Principal = Depe
 
 def _register_allowed(conn: sqlite3.Connection, request: Request, principal: Principal) -> None:
     """FIX-SA3-2571 (SA3-03): 403 `step_up_required` / `reauth_required` before a `register` challenge - the same check as the
-    registration (step_up.require_first_factor_freshness), in its read-only form. Not audited here: no key was offered yet; the
-    registration itself audits every refusal (`auth.device_key.refused`)."""
-    step_up.require_first_factor_freshness(conn, request, principal, REGISTER_ACTION, peek=True)
+    registration (step_up.require_first_factor_freshness), in its read-only form (nothing is spent). Audited like the registration's
+    own refusal (`auth.device_key.refused`, details `at: challenge`; a read request writes it aside, audit.audit)."""
+    try:
+        step_up.require_first_factor_freshness(conn, request, principal, REGISTER_ACTION, peek=True)
+    except ApiError as exc:
+        audit(conn, actor=principal, action="auth.device_key.refused", decision="denied", resource_type="user", resource_id=principal.user_id,
+              reason=exc.code, request_id=_rid(request), details={"step": REGISTER_ACTION, "at": "challenge"})
+        raise
 
 
 def _remote_only(request: Request) -> None:

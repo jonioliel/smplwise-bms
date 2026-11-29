@@ -68,7 +68,8 @@ def details(row: dict) -> dict:
 
 def register(arx, phone: Phone, *, auth_kind: str = "biometric_or_screen_lock", label: str = "Pixel", signer: Phone | None = None):
     ch = arx.client.post(CHALLENGE, json={"purpose": "register"})
-    assert ch.status_code == 200, ch.text
+    if ch.status_code != 200:  # FIX-SA3-2571 (SA3-03): the registration's own refusal comes at the challenge, before the phone acts
+        return ch
     c = ch.json()
     r = arx.client.post(KEYS, json={"challenge_id": c["challenge_id"], "public_key": phone.public_key(), "signature": (signer or phone).sign(c["payload"]),
                                     "label": label, "auth_kind": auth_kind})
@@ -121,7 +122,7 @@ def test_register_stores_the_public_key_only_audits_and_tells_the_user(arx):
                                     "label": "Pixel 8", "auth_kind": "biometric_or_screen_lock"})
     assert r.status_code == 200, r.text
     row = r.json()
-    assert set(row) == {"id", "label", "auth_kind", "platform", "created_at", "last_used_at", "attested", "counts"}
+    assert set(row) == {"id", "label", "auth_kind", "platform", "created_at", "last_used_at", "attested", "counts", "fp"}  # fp: FIX-SA3-2571
     # MFA-DEVICEKEY-ATTEST-2490: the default attestation mode `preferred` records `none` for a key sent without a chain, never refuses
     assert row["label"] == "Pixel 8" and row["platform"] == "android" and row["attested"] == "none" and row["counts"] is True and row["id"].startswith("dk_")
     stored = key_row(arx, row["id"])
@@ -161,6 +162,7 @@ def test_the_same_key_cannot_be_registered_twice(arx, clock):
     prove(arx, phone, "auth.device_key.register")  # a second key needs a proof (the user has a method now)
     r = register(arx, Phone(), signer=None)
     assert r.status_code == 200
+    prove(arx, phone, "auth.device_key.register")  # FIX-SA3-2571 (SA3-02): a proof adds ONE key; the duplicate attempt needs its own
     dup = arx.client.post(CHALLENGE, json={"purpose": "register"}).json()
     r2 = arx.client.post(KEYS, json={"challenge_id": dup["challenge_id"], "public_key": phone.public_key(), "signature": phone.sign(dup["payload"]),
                                      "auth_kind": "biometric"})

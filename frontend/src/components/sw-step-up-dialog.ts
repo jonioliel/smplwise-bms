@@ -87,7 +87,7 @@ export class SwStepUpDialog extends LitElement {
   @state() private push: { id: string; number: number } | null = null;
   private pushTimer: ReturnType<typeof setTimeout> | null = null;
 
-  /** Set by stepUpDialog(): called once with the answer. */
+  /** Set by stepUpDialogProof(): called once with the answer. */
   resolver: ((ok: boolean) => void) | null = null;
   /** FIX-SA3-2571 (review 6 R6SM-03): the proof just given is good for ONE request (a phone key or phone approval for a named action,
    * the alarm code, any proof while the window is 0 minutes) - requests that shared this dialog then need their own confirmation. */
@@ -464,12 +464,8 @@ export class SwStepUpDialog extends LitElement {
   }
 }
 
-/** Open the step-up dialog; resolves true once a proof was recorded, false on cancel. */
-export function stepUpDialog(details: StepUpDetails): Promise<boolean> {
-  return stepUpDialogProof(details).then((a) => a.ok);
-}
-
-/** FIX-SA3-2571 (review 6 R6SM-03): the dialog's answer and whether its proof is good for one request only (shell/step-up.ts). */
+/** Open the step-up dialog; resolves `ok` true once a proof was recorded, false on cancel. FIX-SA3-2571 (review 6 R6SM-03): with
+ * `singleUse` - the proof is good for one request only (shell/step-up.ts gives every other waiting request its own confirmation). */
 export function stepUpDialogProof(details: StepUpDetails): Promise<{ ok: boolean; singleUse: boolean }> {
   if (typeof document === 'undefined') return Promise.resolve({ ok: false, singleUse: false });
   return new Promise((resolve) => {
