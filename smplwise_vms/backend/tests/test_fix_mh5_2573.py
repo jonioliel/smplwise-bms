@@ -142,6 +142,32 @@ def test_mh5_01_a_restore_of_the_archive_is_judged_like_a_publish(placement_worl
     assert _control(app, "sam", "light.b_hall") is False
 
 
+
+def test_mh5_01_restoring_an_archived_plan_version_judges_its_circuits(placement_world):  # noqa: F811
+    """Review 6 (R6SM-02): POST /plan-versions/{id}/rollback publishes the old version's structure again - its circuits too."""
+    from conftest import png_bytes
+
+    c, ids, app = placement_world["c"], placement_world["ids"], placement_world["app"]
+    v1 = _vid(c, ids["floor2"])
+    # the administrator once published a circuit of building B's light on floor 2 (version 1), then published a new plan version
+    assert _save(c, v1, [_circuit("k1", "light.b_hall")]).status_code == 200
+    assert _publish(c, v1).status_code == 200
+    asset = c.post(f"{API}/floors/{ids['floor2']}/plan-assets", files={"file": ("p2.png", png_bytes(), "image/png")}).json()
+    v2 = c.post(f"{API}/floors/{ids['floor2']}/plan-versions", json={"asset_id": asset["id"]}).json()
+    assert c.post(f"{API}/plan-versions/{v2['id']}/publish").status_code == 200
+    old = next(v for v in c.get(f"{API}/floors/{ids['floor2']}/plan-versions").json()["versions"] if v["id"] == v1)
+    assert old["status"] == "archived"
+    bind(c, placement_world["settings"], "sam", "site_admin", "building", ids["building"])
+    r = c.post(f"{API}/plan-versions/{v1}/rollback", json={"revision": old["revision"]}, headers=as_user("sam"))
+    assert r.status_code == 403, r.text
+    assert r.json()["details"]["reason"] == "circuit_switch_placement_required"
+    assert _last_denied(app, "plan.version.rollback")["reason"] == "circuit_switch_placement_required"
+    assert _control(app, "sam", "light.b_hall") is False
+    # nothing changed: the new version stays the published one
+    assert next(v for v in c.get(f"{API}/floors/{ids['floor2']}/plan-versions").json()["versions"] if v["id"] == v2["id"])["status"] == "published"
+    # the installation's administrator may restore it (he holds placement where the switch is)
+    assert c.post(f"{API}/plan-versions/{v1}/rollback", json={"revision": old["revision"]}).status_code == 201
+
 # ================================================================ MH5-02 - the floor home-link route keeps hand-made rows it was not told to delete
 
 def _links_world(settings):
