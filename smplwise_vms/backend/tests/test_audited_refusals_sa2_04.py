@@ -115,7 +115,7 @@ _BODY_AUDITS = re.compile(r"\baudit\w*\(|[\"']denied[\"']")
 
 # Un-audited hand-written 403s per router file after FIX-SECURITY2-2570 (2.57; 56 before it, 35 after it) and RELEASE-2570-TRAIN
 # (26: the playback session, saved views x3, the HA action poll, the device token's remote refusal, tickets x3 audited). May only go DOWN.
-# FIX-SA3-2571: counted by the stronger counter (25; alarm.py's wrong codes are audited by `audit_wrong` / `failed`, which the counter
+# FIX-SA3-2571: counted by the stronger counter (27 on the 2.57 train at 9688a783b; alarm.py's wrong codes are audited by `audit_wrong` / `failed`, which the counter
 # now checks in their definitions).
 BASELINE: dict[str, int] = {
     "access_control_profiles.py": 1,  # WisKey itself refused the read (a state of the remote system)
