@@ -19,6 +19,7 @@ from ..services import default_names as dn
 from ..services import plan_area_links
 from ..services import plan_geometry as pg
 from ..services import plan_zones
+from ..services import recent_requests
 from ..services import shared_spaces
 from ..services import zones_store
 from ..services.tickets import store_locations
@@ -88,6 +89,8 @@ class Candidate(BaseModel):
 class AcceptIn(BaseModel):
     candidates: list[Candidate] = Field(min_length=1, max_length=60)
     replace_auto: bool = False
+    # FIX-MH4-2572 (MH4-09): a second press after a lost answer sends the same id and gets the first answer, not the rooms twice
+    client_request_id: str | None = Field(default=None, min_length=1, max_length=80)
 
 
 def zone_row(r: sqlite3.Row) -> dict[str, Any]:
@@ -582,6 +585,30 @@ def accept_zones(floor_id: str, body: AcceptIn, request: Request, principal: Pri
     """Save chosen candidates as zones (source 'auto'); optionally replace the previous automatic ones."""
     get_floor(conn, floor_id)
     require(conn, principal, "placement.edit", ("floor", floor_id))
+    memo = recent_requests.of(request.app)
+    key = ("zones.accept", principal.user_id, floor_id, body.client_request_id) if body.client_request_id else None
+    if key is not None:
+        earlier = memo.begin(key)
+        if earlier is not None:
+            live = {z["id"] for z in floor_zones(conn, floor_id)}
+            if earlier and all(i in live for i in earlier):
+                audit(conn, actor=principal, action="zone.accept", decision="allowed", resource_type="floor", resource_id=floor_id, request_id=_rid(request),
+                      details={"zones": 0, "repeat_of": body.client_request_id})
+                return {"zones": floor_zones(conn, floor_id), "created": list(earlier)}
+            memo.failed(key)  # the earlier rooms are gone (removed meanwhile, or never committed): this press creates them
+            memo.begin(key)
+    try:
+        out = _accept(conn, principal, request, floor_id, body)
+    except BaseException:
+        if key is not None:
+            memo.failed(key)
+        raise
+    if key is not None:
+        memo.done(key, tuple(out["created"]))
+    return out
+
+
+def _accept(conn: sqlite3.Connection, principal: Principal, request: Request, floor_id: str, body: AcceptIn) -> dict[str, Any]:
     v = _editor_version(conn, floor_id)
     if body.replace_auto:
         # review M4: a room that is part of a shared space is kept (un-share it first to replace it)
