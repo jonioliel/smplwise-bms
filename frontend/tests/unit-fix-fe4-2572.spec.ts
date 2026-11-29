@@ -142,6 +142,9 @@ test('FE4-07: a save of the previous user still on its way never decides what th
     expect(await b).toBeInstanceOf(ApiError);
     expect(T.ownSettingsNav()).toBe('tabs'); // B's own stored value - never A's 'dropdown'
   });
+  // leave no signed-in test user behind for the next spec of this worker (module state is shared across files)
+  await withFetch(() => ({ status: 200, body: { prefs: {}, stored: [], updated_at: null } }), () => T.loadTabsMode('u-fe4-reset', true));
+  expect(T.ownSettingsNav()).toBeNull();
 });
 
 test('FE4-07: a lost answer of an alarm command is "not known"; the server\'s own refusals are not', async () => {
