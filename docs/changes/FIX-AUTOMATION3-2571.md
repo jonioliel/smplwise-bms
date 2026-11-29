@@ -15,10 +15,12 @@ fix; the new tests below fail on the base (section "Tests").
   not a literal entity list (`all`, a template), a `target` / `data` that is not a mapping, or no entity at all = not known (`None`).
   `_static_effects` (a locked block's `effects`) uses it: before, it read `target.entity_id` alone (or the top-level key only without a
   target) and ignored selectors and `data.entity_id`.
-- The frontend twin (`frontend/src/api/automations.ts`: `stepEntityUnion`, `staticEffects`, `serviceAction`) follows byte for byte in
-  behaviour; the bridge's independent copy (`config_policy.action_authorable` refuses both keys together; `step_targets` returns the union)
-  in both copies (`custom_components/` and `smplwise_vms/integration/`, identical). **The bridge version is NOT bumped** (version files are
-  the lead's): see the open question.
+- The frontend twin (`frontend/src/api/automations.ts`: `stepEntityUnion`, `staticEffects`, `serviceAction`) follows in behaviour.
+- **The bridge is NOT changed in 2.57** (lead decision: the bridge component loads only after an owner-approved Home Assistant restart).
+  An earlier commit of this row changed `config_policy.action_authorable` / `step_targets`; it was reverted (both copies are byte-identical to
+  the base). **2.58 bridge item:** the bridge's independent check should also refuse a step with `target` + top-level `entity_id` in the
+  builder profile and judge `step_targets` as the union. Until then the add-on refuses it first: such a step is a locked block, so a
+  delegated (builder) save can only keep it, never author it.
 - A step whose sensitive target is not known statically is judged by the fail-closed rule (CD3-20 below).
 
 ## CD3-20 / VD3-01 - a sensitive step the builder cannot type is judged by the manual grant
@@ -112,6 +114,41 @@ Writing a copy / restore disabled "in the first place" needs the automation's co
 profile refuses any added top-level key (`preserved_mismatch`), and the enable route would have to remove the key again with a second
 write (else the automation turns itself off after every Home Assistant restart). Both are bridge changes (a new bridge version and a Home
 Assistant restart in the lab): not done here. Unchanged: the copy is written, then disabled; a failed disable is the `not_disabled` warning.
+
+## Fourth review (lead-forwarded): CD4-11 and VD4-01..09 (docs/review/DEEP-REVIEW-2572-*.md)
+
+- **CD4-11** (`automation_view.evaluate_condition`): a dry-run state / numeric condition on an entity the caller may not read (state read; a
+  panel also `alarm.view` at its own placement) answers `passed: null` ("cannot check") - no state and no value by moving a threshold.
+- **VD4-01** (`facts_of`): an automation / script made from a blueprint (`use_blueprint`) is unreadable - unknown effects and a sensitive
+  step of unknown target: the strongest rights, the confirmation, both step-ups; the same when it is called, a scene member or on a tile.
+- **VD4-02** (`_step_sensitive`): a `scene.turn_on` / `script.turn_on|toggle` / `automation.trigger|turn_on|toggle` /
+  `homeassistant.turn_on|toggle` whose target is not a literal list (template, area / device / floor / label, `all`) is unknown (403
+  `sensitive_target_unknown` unless the strongest rights). The tile (`item_closure_reasons`) now also asks the run permission
+  installation-wide for an item with unknown effects, as the scripts panel does.
+- **VD4-03** (`_RUNS_CONTENT`): `automation.turn_on` / `toggle` of another automation (typed, locked, generic, a scene member set on) is
+  judged by what that automation runs - its own sensitive steps and its closure - on save, enable, run, tile and schedules. (The door
+  guard's enable rule for the referenced automation is not called from here: `door_path_guard.check_config` resolves called items; not
+  verified for this shape - open question.)
+- **VD4-04** (decision a; `unreadable_script_rule`): a script whose content Arx cannot read while the automations module is ON: 403
+  `forbidden`, `details.reason = "script_content_unknown"` (text `ascope.script_content_unknown`, he + en) unless the caller holds control,
+  `door.unlock` and `alarm.disarm` installation-wide; both step-ups. A system administrator's "allowed" mark (the schedules' mark,
+  `POST /schedules/scripts/{id}/mark`, audited, bound to the content) lifts it. Module OFF: the tile keeps control of the script entity and
+  its own confirmation (`confirmation_grant: "confirmed"` - every script tile already asks it); the scripts panel is not reachable.
+- **VD4-05** (`routers/ha.py`): the tile's step-up uses `automation_ops.step_up_actions` (bypass control -> `alarm.bypass`, unknown target
+  -> disarm + door).
+- **VD4-06** (`_steps_in`): deeper than the bound (40) = an unknown sensitive step, never "nothing".
+- **VD4-07**: a device action is resolved by its registry id (`ha_entities.registry_id`): a lock / panel at that entity, a bypass switch /
+  select as a zone bypass, unresolved = unknown; a `group.*` target is judged by its members (unreadable = unknown); a scene member
+  `automation.x: on` is judged by its content; an alarm discovery that cannot be read fails CLOSED (every switch / select is an alarm
+  control - new content holding one is refused 422 until the discovery reads again).
+- **VD4-08** (`schedule_view`): the schedules' mark of a script that calls other items is bound to their configurations too (a change of a
+  called scene / script revokes it; a script that calls nothing hashes as before - existing marks of scripts WITH calls must be given
+  again once). A bypass control, a bypass arming, any other panel service and an unknown target count as lowering.
+- **VD4-09** (`automation_ops._callers_warning`, `automation_scope.callers_of`): a save that makes an item sensitive (its own steps or its
+  closure) lists the automations / scripts / scenes that run it (transitively, bounded) in a warning `callers_reach_sensitive` (with
+  `entities`; wire model `AutomationsItemWarning` gains optional `path` / `entities`, generated TS updated by hand to the generator's form)
+  and on the audit row. Callers keep running (DR-7); their next edit / enable / human run is judged with the new content. Schedules that
+  run the item are not listed (open question).
 
 ## Tests
 

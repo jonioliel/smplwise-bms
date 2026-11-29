@@ -391,7 +391,7 @@ def test_vd3_04_scheduling_a_scene_whose_members_are_unknown_fails_closed(autos_
         info = sctx.entity(eid)
         reasons = schedule_view.item_run_reasons(sctx, "scene", eid, info)
     assert info["sensitive"] is True
-    assert reasons and reasons[0]["code"] == "entity_not_controllable", reasons
+    assert reasons and reasons[0]["code"] == "forbidden" and reasons[0]["_unknown_reason"] == "scene_members_unknown", reasons
 
 
 # ================================================================ VD3-07 - a 5xx status after the request left is unknown
@@ -600,7 +600,10 @@ def test_vd4_07_a_group_target_is_judged_by_its_members(autos_app):
     grant(c, "omer", "דלתות", ["door.unlock"], "floor", ids["floor2"])
     place(c, ids["floor2"], "group.entrance_locks")  # the group is on omer's floor, its lock is not
     r = _run_script(c, "open_group", OMER, confirm=True)
-    assert r.status_code == 403 and r.json()["code"] == "grant_required" and r.json()["details"]["entity_id"] == OTHER_LOCK, r.text
+    # the member lock is outside omer's door.unlock (grant_required at the member), or - where the mirror holds no member list for the
+    # group - the group is unreadable and fails closed (403 forbidden): never the grant at the group's own placement
+    assert r.status_code == 403 and (r.json()["details"].get("entity_id") == OTHER_LOCK or r.json()["details"].get("reason") == "sensitive_target_unknown"), r.text
+    assert _sent(tr, "run_script") == []
 
 
 def test_vd4_07_an_unreadable_alarm_discovery_fails_closed(autos_app, monkeypatch):

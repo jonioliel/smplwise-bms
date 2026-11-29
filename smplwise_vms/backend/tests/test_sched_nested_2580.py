@@ -95,8 +95,9 @@ def asked(monkeypatch):
 
 def _schedule(c, service: str, entity: str, name: str, **extra: Any) -> str:
     if entity.startswith("script."):  # FIX-AUTOMATION3-2571: a script that reaches a disarm / unlock through a call needs the mark too
-        assert c.post(f"{API}/schedules/scripts/{entity}/mark", json={"undo": False}).status_code == 200
+        assert c.post(f"{API}/schedules/scripts/{entity}/mark", json={"undo": False}).status_code in (200, 409)  # 409 = a plain script needs none
     d = draft_of(name, [slot("06:15:00", None, act(service, entity))])
+    extra.setdefault("confirm_lowering", True)  # FIX-AUTOMATION3-2571: what the item reaches makes the schedule a lowering one
     r = c.post(f"{API}/schedules", json={"draft": d, "enabled": True, "client_request_id": rid(), **extra})
     assert r.status_code == 201, r.text
     return r.json()["schedule"]["id"]

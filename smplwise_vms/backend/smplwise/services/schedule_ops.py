@@ -158,6 +158,8 @@ class W:
 
 def reason_error(r: dict[str, Any]) -> ApiError:
     code = r["code"]
+    if r.get("_unknown_reason"):  # FIX-AUTOMATION3-2571: a scheduled item whose content (or a call) cannot be read - the VD2-01 rule
+        return ApiError(403, "forbidden", r["message"], details={"entity_id": r.get("entity_id"), "reason": r["_unknown_reason"]})
     if code in RIGHTS_ERRORS:
         status, name, msg = RIGHTS_ERRORS[code]
         return ApiError(status, name, msg, details={"entity_id": r.get("entity_id")} if r.get("entity_id") else {})
@@ -166,6 +168,8 @@ def reason_error(r: dict[str, Any]) -> ApiError:
     if code == "entity_not_controllable":
         return ApiError(403, "entity_not_controllable", r["message"], details={"entity_id": r.get("entity_id")})
     if code == "grant_required":
+        if r.get("_member"):  # FIX-AUTOMATION3-2571: what a scheduled script / scene reaches - the member and the grant, as the run routes name them
+            return ApiError(403, "grant_required", r["message"], details={"entity_id": r["_member"], "grant": r.get("_grant"), "item": r.get("entity_id")})
         return ApiError(403, "grant_required", r["message"], details={"entity_id": r.get("entity_id")})
     return ApiError(403, "forbidden", "אין הרשאה לפעולה זו בהיקף המבוקש.")
 
