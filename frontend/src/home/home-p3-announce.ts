@@ -3,9 +3,14 @@
 // templates) or a short text of one's own. The emergency announcement is NOT here: it stays in the full interface (owner decision).
 // A locked wall panel announces to its own room only.
 import { html } from 'lit';
-import { describeError, post } from '../api/client';
+import { ApiError, describeError, post } from '../api/client';
+import { physicalOutcome } from '../api/physical-outcome';
+import { RequestMemo } from '../api/request-memo';
 import type { P3 } from './home-p3';
 import { tr } from '../i18n/msg/home';
+
+/** FIX-MH4-2572 (MH4-07): the id of an announcement whose answer was lost (api/request-memo.ts). */
+const memo = new RequestMemo();
 
 export function announceSheet(p: P3) {
   const h = p.h;
@@ -25,10 +30,22 @@ export function announceSheet(p: P3) {
   const send = async () => {
     if (!text) return;
     close();
+    const body = { scope: where === 'room' ? 'area' : 'all', ref: where === 'room' && r ? r.id : '*', text: text.slice(0, ann.max), language: 'he', ...(tpl ? { template_id: tpl.id } : {}) };
+    // FIX-MH4-2572 (MH4-07): a request id; a second press of the same announcement after a lost answer re-sends that id (the server
+    // answers with the first one instead of announcing twice). The answer means "sent to the speakers", not "heard".
+    const sig = JSON.stringify(body);
+    const id = memo.idFor(sig, Date.now());
     try {
-      const res = await post<{ status?: string }>('announcements', { scope: where === 'room' ? 'area' : 'all', ref: where === 'room' && r ? r.id : '*', text: text.slice(0, ann.max), language: 'he', ...(tpl ? { template_id: tpl.id } : {}) });
-      h.toast(res?.status === 'queued' ? tr('ההודעה תושמע כשיסתיימו השעות השקטות') : where === 'room' && r ? tr('ההודעה הושמעה ב{name}', { name: r.name }) : tr('ההודעה הושמעה בכל הבית'));
+      const res = await post<{ status?: string }>('announcements', { ...body, client_request_id: id });
+      memo.answered();
+      h.toast(res?.status === 'queued' ? tr('ההודעה תושמע כשיסתיימו השעות השקטות') : where === 'room' && r ? tr('ההודעה נשלחה לרמקולים ב{name}', { name: r.name }) : tr('ההודעה נשלחה לרמקולים בכל הבית'));
     } catch (err) {
+      if (physicalOutcome(err) === 'unknown') {
+        memo.unknown(sig, id, Date.now());
+        h.toast(tr('לא ידוע אם ההודעה הושמעה. בדקו לפני ששולחים שוב - אותה הודעה שתישלח שוב בדקות הקרובות לא תושמע פעמיים.'), null, 'warn');
+        return;
+      }
+      if (!(err instanceof ApiError && err.code === 'request_in_progress')) memo.answered();
       h.toast(describeError(err));
     }
   };

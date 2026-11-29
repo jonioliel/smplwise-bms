@@ -50,6 +50,29 @@ NOT_ACCEPTED = ec.F_GLITCH | ec.F_NOISE  # rows that are not a reference reading
 # EL6: a reading whose own step is still one linear span of the counter (so a manual reading may re-split it)
 LINEAR_OK = ec.F_AFTER_UNAVAILABLE | ec.F_MANUAL_READING
 MANUAL_MIN_GAP_S = 1800  # a manual reading changes the series only inside a reporting gap at least this long
+# FIX-UTIL3-2571 (review CU3-03): the replaced meter's final reading is judged against the recent daily use
+REPLACE_TYPICAL_DAYS = 30        # the days before the last reading whose mean is "a typical day"
+REPLACE_MIN_DAYS = 3             # fewer well-covered days: no basis, no outlier warning (the power cap still applies)
+REPLACE_OUTLIER_FACTOR = 3       # above max(3 x the expected use of the gap, one typical day) the final reading needs a confirmation
+REPLACE_RESET_LOOKBACK_S = 7 * 86400  # a counter reset / jump this recent may BE the physical swap: a final reading would count twice
+RESET_FLAGS = ec.F_RESET | ec.F_REBASE | ec.F_LAST_RESET | ec.F_JUMP_ACCEPTED
+
+
+@dataclass(frozen=True)
+class FinalPlan:
+    """FIX-UTIL3-2571 (CU3-03): what a replaced meter's typed final reading does. effect 'allocation' (reason replacement_final: `wh` is
+    added over [t0, at]), 'record' (no_counter_data | reported | counter_events | below_counter: kept for comparison, nothing added) or
+    'refuse' (implausible: above the meter's power cap). `warnings` ((code, at)): outlier (far above the recent daily use) and
+    reset_seen (a counter reset in the last 7 days - possibly the swap itself); either needs an explicit confirmation."""
+
+    effect: str
+    reason: str
+    t0: int | None = None
+    v0: int | None = None
+    wh: int = 0
+    typical_daily_wh: int | None = None
+    expected_wh: int | None = None
+    warnings: tuple[tuple[str, int | None], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -240,21 +263,113 @@ class EnergyStore:
         result.update(flags=flags, events=outcome.events, stored=True)
         return result
 
-    def start_epoch(self, ext_id: str, *, at: int, epoch_id: str, tz: ZoneInfo, final_wh: int | None = None, start_wh: int | None = None) -> dict[str, Any]:
+    # ------------------------------------------------------------------ FIX-UTIL3-2571 (review CU3-03 / CU3-16): the replaced meter's final reading
+
+    def _typical_daily(self, conn: sqlite3.Connection, mid: int, before: int, tz: ZoneInfo) -> int | None:
+        """The mean of the well-covered local days (>= 90 %) among the REPLACE_TYPICAL_DAYS days before the day of `before`; None
+        with fewer than REPLACE_MIN_DAYS such days (no basis to judge an outlier)."""
+        end = local_date(before, tz)
+        start = end - dt.timedelta(days=REPLACE_TYPICAL_DAYS)
+        rows = conn.execute("SELECT wh, covered_s, day_s FROM daily WHERE meter_id = ? AND date >= ? AND date < ?", (mid, start.isoformat(), end.isoformat())).fetchall()
+        full = [int(r["wh"]) for r in rows if r["day_s"] and int(r["covered_s"]) * 10 >= int(r["day_s"]) * 9]
+        if len(full) < REPLACE_MIN_DAYS:
+            return None
+        return int(round(sum(full) / len(full)))
+
+    def _plan_final(self, conn: sqlite3.Connection, mid: int | None, at: int, final_wh: int, *, max_kw: float, epoch_lo: int, tz: ZoneInfo) -> FinalPlan:
+        cur = self._cursor(conn, mid) if mid is not None else None
+        if mid is None or cur is None or cur["last_ts"] is None or cur["last_value_wh"] is None:
+            return FinalPlan("record", "no_counter_data")
+        t0, v0 = int(cur["last_ts"]), int(cur["last_value_wh"])
+        if at <= t0:
+            return FinalPlan("record", "reported", t0, v0)
+        prev = conn.execute("SELECT ts, value_wh FROM readings WHERE meter_id = ? AND ts < ? AND (flags & ?) = 0 ORDER BY ts DESC LIMIT 1",
+                            (mid, at - 1, NOT_ACCEPTED)).fetchone()
+        if prev is None:
+            # FIX-UTIL3-2571 (review CU4-10/11): a meter silent longer than the raw retention - its cursor row was pruned, nothing older is
+            # kept: the cursor alone is the last reading (the cap and the daily-use judgement still apply)
+            oldest = conn.execute("SELECT MIN(ts) FROM readings WHERE meter_id = ?", (mid,)).fetchone()[0]
+            clean = oldest is None or int(oldest) > t0
+        else:
+            clean = int(prev["ts"]) == t0 and int(prev["value_wh"]) == v0
+        if cur["held_ts"] is not None or not clean:
+            return FinalPlan("record", "counter_events", t0, v0)  # the counter's own state is not one clean reading: never guess the energy
+        d = final_wh - v0
+        if d < 0:
+            return FinalPlan("record", "below_counter", t0, v0)
+        if d > ec.cap_wh(max_kw, t0, at, self.profile):
+            return FinalPlan("refuse", "implausible", t0, v0, d)
+        typical = self._typical_daily(conn, mid, t0, tz)
+        expected = None if typical is None else int(round(typical * (at - t0) / 86400))
+        warnings: list[tuple[str, int | None]] = []
+        if typical is not None and expected is not None and d > max(REPLACE_OUTLIER_FACTOR * expected, typical) + self.profile.cap_slack:
+            warnings.append(("outlier", None))
+        reset = conn.execute("SELECT MAX(ts) FROM readings WHERE meter_id = ? AND ts >= ? AND ts >= ? AND ts <= ? AND (flags & ?) != 0",
+                             (mid, epoch_lo, at - REPLACE_RESET_LOOKBACK_S, at, RESET_FLAGS)).fetchone()
+        if reset is not None and reset[0] is not None:
+            warnings.append(("reset_seen", int(reset[0])))
+        return FinalPlan("allocation", "replacement_final", t0, v0, d, typical, expected, tuple(warnings))
+
+    def plan_final(self, ext_id: str, *, at: int, final_wh: int, max_kw: float, epoch_lo: int, tz: ZoneInfo) -> FinalPlan:
+        """What a typed final reading of the replaced meter (on the counter's own scale) would do - read only (the preview and the
+        route's checks). `allocation` adds `wh` over [t0, at]; `record` keeps the reading only; `refuse` = above the power cap."""
+        with self.db.connection(mode="read", label="energy.final_plan") as conn:
+            return self._plan_final(conn, self._mid(conn, ext_id, create=False), at, final_wh, max_kw=max_kw, epoch_lo=epoch_lo, tz=tz)
+
+    def last_reading_ts(self, ext_id: str) -> int | None:
+        """The instant of the counter's latest processed reading (the cursor), None when there is none."""
+        with self.db.connection(mode="read", label="energy.last_ts") as conn:
+            mid = self._mid(conn, ext_id, create=False)
+            cur = self._cursor(conn, mid) if mid is not None else None
+            return None if cur is None or cur["last_ts"] is None else int(cur["last_ts"])
+
+    def undo_epoch_final(self, ext_id: str, *, ts: int, raw_wh: int, epoch_lo: int, tz: ZoneInfo, prev_hint: tuple[int, int] | None = None) -> str | None:
+        """Take back the energy a replaced meter's final reading added (the reading stored at `ts` = replacement - 1 s, over [t0, ts + 1]).
+        None when done, else why not: `missing` (no such final reading), `counter_changed` (the reading before it moved). One transaction."""
+        with self.db.connection(label="energy.final_undo", durable=True) as conn:
+            mid = self._mid(conn, ext_id, create=False)
+            if mid is None:
+                return "missing"
+            row = conn.execute("SELECT value_wh, flags FROM readings WHERE meter_id = ? AND ts = ?", (mid, ts)).fetchone()
+            if row is None or not int(row["flags"]) & ec.F_MANUAL or int(row["value_wh"]) != raw_wh:
+                return "missing"
+            row0 = conn.execute("SELECT ts, value_wh FROM readings WHERE meter_id = ? AND ts < ? AND ts >= ? AND (flags & ?) = 0 ORDER BY ts DESC LIMIT 1",
+                                (mid, ts, epoch_lo, NOT_ACCEPTED)).fetchone()
+            # CU4-11: the start of the span as the main database recorded it, when retention pruned the row since
+            prev = (int(row0["ts"]), int(row0["value_wh"])) if row0 is not None else prev_hint
+            if prev is None or prev[1] > raw_wh:
+                return "counter_changed"
+            deltas: dict[int, list[int]] = {}
+            self._split(prev[0], ts + 1, raw_wh - prev[1], -1, deltas, covered=True)
+            self._shift(conn, mid, deltas, tz, ec.Q_MEASURED)
+            self._drop_empty(conn, mid, deltas, tz)
+            conn.execute("DELETE FROM readings WHERE meter_id = ? AND ts = ?", (mid, ts))
+            return None
+
+    def start_epoch(self, ext_id: str, *, at: int, epoch_id: str, tz: ZoneInfo, final_wh: int | None = None, start_wh: int | None = None,
+                    max_kw: float | None = None, epoch_lo: int = 0) -> dict[str, Any]:
         """Meter replacement / source change: close the current counter life (a typed final reading adds `final - P` over
-        [t0, at] as manual energy) and start a new one (at the typed start reading, or at the first reading seen)."""
+        [t0, at] as manual energy) and start a new one (at the typed start reading, or at the first reading seen).
+        FIX-UTIL3-2571 (CU3-03): with `max_kw` the final reading is judged by `_plan_final` inside this transaction - energy is added
+        only for `allocation` (never above the power cap, never on a counter whose latest reading is not one clean reading).
+        Returns {"manual_wh", "plan"}."""
         added = 0
+        plan: FinalPlan | None = None
         with self.db.connection(label="energy.start_epoch", durable=True) as conn:
             mid = self._mid(conn, ext_id, create=True)
             cur = self._cursor(conn, mid)
             if cur is None:
                 conn.execute("INSERT INTO cursor(meter_id) VALUES (?)", (mid,))
                 cur = self._cursor(conn, mid)
+            if final_wh is not None and max_kw is not None:
+                plan = self._plan_final(conn, mid, at, final_wh, max_kw=max_kw, epoch_lo=epoch_lo, tz=tz)
             if final_wh is not None and cur["last_ts"] is not None and cur["last_value_wh"] is not None and at > cur["last_ts"]:
                 d = final_wh - cur["last_value_wh"]
-                if d >= 0:
+                if (plan.effect == "allocation") if plan is not None else d >= 0:
                     self._add_span(conn, mid, ec.Span(cur["last_ts"], at, d, ec.Q_MANUAL), tz)
                     added = d
+                    # CU4-11: the last reading the span starts from is kept as a row again when retention pruned it (the undo needs it)
+                    conn.execute("INSERT OR IGNORE INTO readings(meter_id, ts, value_wh, flags) VALUES (?, ?, ?, 0)", (mid, cur["last_ts"], cur["last_value_wh"]))
                 conn.execute("INSERT OR REPLACE INTO readings(meter_id, ts, value_wh, flags) VALUES (?, ?, ?, ?)", (mid, at - 1, final_wh, ec.F_MANUAL))
             if start_wh is not None:
                 conn.execute("INSERT OR REPLACE INTO readings(meter_id, ts, value_wh, flags) VALUES (?, ?, ?, ?)", (mid, at, start_wh, ec.F_MANUAL))
@@ -263,7 +378,7 @@ class EnergyStore:
                    last_reset = NULL, stored_ts = ?, stored_value_wh = ? WHERE meter_id = ?""",
                 (epoch_id, at if start_wh is not None else None, start_wh, at if start_wh is not None else None, start_wh, mid),
             )
-        return {"manual_wh": added}
+        return {"manual_wh": added, "plan": plan}
 
     # ------------------------------------------------------------------ EL6: manual readings of the physical meter
 

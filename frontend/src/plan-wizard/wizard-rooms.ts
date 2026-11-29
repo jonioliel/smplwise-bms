@@ -1,6 +1,6 @@
 // FIX-MAPS2-2570 (deep review 2.57 MH2-01, MH2-04): the rooms step's save, out of plan-wizard.ts so it runs in node
 // (tests/unit-fix-maps2-2570.spec.ts). Pure: the wizard hands in its backend calls and keeps the rooms it is told about.
-import { describeError } from '../api/client';
+import { ApiError, describeError } from '../api/client';
 import type { ZoneKind } from '../api/zones';
 import { tr } from '../i18n/msg/plan-wizard';
 import type { CreatedRoom } from './wizard-backend';
@@ -46,6 +46,23 @@ export async function saveWizardRooms(b: RoomsSaveBackend, rows: RoomToSave[], r
     throw new Error(tr('החדרים נשמרו, אבל {n} מהם נשארו בלי סוג או קישור לאזור ({names}): {error}. שמירה נוספת תחליף אותם, בלי כפילות.', {
       n: failed.length, names: failed.join(', '), error: describeError(first),
     }));
+  }
+}
+
+/**
+ * FIX-MH3-2571 (MH3-05): remove the wizard's rooms of an earlier pass before the new set is created. Only a room already gone (404) is
+ * passed over - the rule of "discard". Any other failure (a dropped connection, 403, 409) stops here, before anything new is created: the
+ * person is told, and the wizard keeps every room of the earlier set (the next save or "discard" tries them again; a room this pass did
+ * remove answers 404 then). It used to swallow every failure and create the new set beside the old one, which the wizard then forgot.
+ */
+export async function dropEarlierRooms(ids: readonly string[], del: (id: string) => Promise<unknown>): Promise<void> {
+  for (const id of ids) {
+    try {
+      await del(id);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) continue;
+      throw new Error(tr('החדרים מהשמירה הקודמת לא הוסרו, ולכן לא נשמר דבר חדש: {error}. שמירה נוספת תנסה שוב.', { error: describeError(err) }));
+    }
   }
 }
 

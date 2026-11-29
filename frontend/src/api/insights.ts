@@ -200,6 +200,9 @@ interface ReportData {
     total: { openings: number; explained: number; unexplained: number; unverifiable: number };
     ranking: { key: string; name: string; unexplained: number }[];
     doors: { name: string; openings: number; unexplained: number; unverifiable: number }[];
+    /** FIX-UTIL3-2571 (CU3-06): the state history's covered span - `history_from` set = partial (kept from then); `has_history` false = none */
+    history_from?: string | null;
+    has_history?: boolean;
   };
   cameras?: { events: number; minutes: number; top: { name: string | null; count: number; minutes: number }[] };
   waste?: {
@@ -207,6 +210,9 @@ interface ReportData {
     top: WasteItem[];
     anomalies: number;
     anomaly_top: EnergyAnomaly[];
+    /** CU3-06: the device minutes' covered span (the night anomalies come from the energy store and are not affected) */
+    history_from?: string | null;
+    has_history?: boolean;
   };
 }
 interface GeneratorRuns {
@@ -271,7 +277,8 @@ export interface DeliveryAnswer {
   email_ready: boolean;
   recipients: { id: string; name: string; reach: RecipientReach }[];
   planned_month: string | null;
-  last: { month: string; counts: Record<string, number> } | null;
+  /** `unknown` (FIX-UTIL3-2571, CU3-09): reports that may not have arrived - never resent automatically, for a manual check */
+  last: { month: string; counts: Record<string, number>; unknown?: number } | null;
   can_enable: boolean;
 }
 export type DeliveryEdit = Partial<Pick<DeliveryConfig, 'dom' | 'at' | 'lang' | 'email' | 'whatsapp' | 'users'>>;

@@ -39,6 +39,11 @@ def insert_manual_reading(conn: sqlite3.Connection, *, reading_id: str, meter_id
                  (reading_id, meter_id, epoch_id, read_at, value_ml, typed_value, typed_unit, effect, effect_reason, note, created_by, created_at))
 
 
+def clear_epoch_end(conn: sqlite3.Connection, epoch_id: str, meter_id: str) -> None:
+    """FIX-UTIL3-2571 (CU3-03): the closed counter life no longer shows a final reading that was undone."""
+    conn.execute("UPDATE water_meter_epochs SET end_reading_ml = NULL WHERE id = ? AND meter_id = ?", (epoch_id, meter_id))
+
+
 def void_manual_reading(conn: sqlite3.Connection, reading_id: str, *, at: str, by: str | None, reason: str | None) -> None:
     conn.execute("UPDATE water_meter_manual_readings SET voided_at = ?, voided_by = ?, void_reason = ? WHERE id = ?", (at, by, reason, reading_id))
 

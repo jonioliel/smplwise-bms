@@ -58,8 +58,11 @@ export const water = {
   patchMeter: (m: Pick<Meter, 'id' | 'revision'>, body: Partial<Pick<Meter, 'display_name' | 'kind' | 'area_id' | 'max_flow_lph'>> & { status?: 'active' | 'paused' }) =>
     patch<MeterDetail>(`${W}meters/${encodeURIComponent(m.id)}`, { revision: m.revision, ...body }),
   retireMeter: (m: Pick<Meter, 'id' | 'revision'>) => del(`${W}meters/${encodeURIComponent(m.id)}${qs({ revision: m.revision })}`),
-  replaceMeter: (m: Pick<Meter, 'id' | 'revision'>, body: { old_final_reading_l?: number; new_start_reading_l?: number; note?: string }) =>
+  replaceMeter: (m: Pick<Meter, 'id' | 'revision'>, body: { old_final_reading_l?: number; new_start_reading_l?: number; note?: string; confirm?: boolean }) =>
     post<MeterDetail>(`${W}meters/${encodeURIComponent(m.id)}/replace`, { revision: m.revision, ...body }),
+  /** FIX-UTIL3-2571 (CU3-03): what the replacement would do - the volume the final reading adds, the warnings - nothing is saved. */
+  previewReplace: (m: Pick<Meter, 'id' | 'revision'>, body: { old_final_reading_l?: number; new_start_reading_l?: number }) =>
+    post<Wire.WaterReplacePreview>(`${W}meters/${encodeURIComponent(m.id)}/replace/preview`, { revision: m.revision, ...body }),
   series: async (id: string, bucket: '15m' | '1h' | '1d', from: string, to: string): Promise<SeriesItem[]> =>
     isApi() ? (await get<Wire.WaterSeries>(`${W}meters/${encodeURIComponent(id)}/series${qs({ from, to, bucket })}`)).items : [],
   consumption: async (from: string, to: string, bucket?: '1h' | '1d'): Promise<Consumption> =>

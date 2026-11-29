@@ -4,9 +4,12 @@ import '../components/sw-drawer';
 import '../components/sw-dialog';
 import '../components/sw-button';
 import '../components/sw-field';
+import '../components/sw-checkbox';
 import '../components/sw-state-panel';
 import './ui';
 import { ApiError, describeError } from '../api/client';
+import { checkedOf } from '../components/sw-checkbox-logic';
+import type * as Wire from '../api/generated/wire-consumption';
 import { DEFAULT_RULES, nightRuleOff, water, type LeakRules, type ManualReading, type MeterDetail, type WaterEvent } from '../api/water';
 import type { SnoozeSettings } from '../api/water-billing';
 import { fmtDate, fmtDateTime, fmtTime } from '../electricity/format';
@@ -57,6 +60,11 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
   @state() private f1 = '';
   @state() private f2 = '';
   @state() private f3 = '';
+  /** FIX-UTIL3-2571 (CU3-03): what the replacement would do, and the explicit confirmation of an outlier */
+  @state() private replacePv: Wire.WaterReplacePreview | null = null;
+  @state() private replaceOk = false;
+  /** CU3-37: the last refresh of the alerts / readings failed - the last lists stay on screen, marked */
+  @state() private listsStale = false;
   @state() private unit: 'm3' | 'L' = 'm3';
   @state() private kind = '';
 
@@ -87,16 +95,18 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
   private async loadAlerts() {
     try {
       this.alerts = (await water.events('open', this.meterId)).items;
+      this.listsStale = false;
     } catch {
-      this.alerts = [];
+      this.listsStale = true; // CU3-37: an open leak alert never disappears because one request failed
     }
   }
 
   private async loadReadings() {
     try {
       this.readings = await water.manualReadings(this.meterId);
+      this.listsStale = false;
     } catch {
-      this.readings = [];
+      this.listsStale = true;
     }
   }
 
@@ -166,6 +176,8 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
     this.f1 = k === 'rename' ? d?.display_name ?? '' : k === 'replace' ? (d?.value_l != null ? String(d.value_l / 1000) : '') : k === 'reading' ? localInput(new Date()) : '';
     this.f2 = k === 'replace' ? '0' : '';
     this.f3 = '';
+    this.replacePv = null;
+    this.replaceOk = false;
     this.kind = d?.kind ?? 'other';
     this.unit = 'm3';
     this.dlg = k;
@@ -185,7 +197,19 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
       const fin = Number(this.f1);
       const start = Number(this.f2);
       if (this.f1.trim() === '' || !Number.isFinite(fin) || fin < 0 || this.f2.trim() === '' || !Number.isFinite(start) || start < 0) return void (this.actionError = wt('replaceBad'));
-      void this.act(() => water.replaceMeter(d, { old_final_reading_l: fin * 1000, new_start_reading_l: start * 1000, note: this.f3.trim() || undefined }), () => {
+      // FIX-UTIL3-2571 (CU3-03): the first press shows what the final reading adds; an outlier needs the explicit confirmation
+      const body = { old_final_reading_l: fin * 1000, new_start_reading_l: start * 1000 };
+      const pv = this.replacePv;
+      if (!pv) return void this.act(async () => { this.replacePv = await water.previewReplace(d, body); });
+      if (pv.needs_confirm && !this.replaceOk) return void (this.actionError = wt('replaceConfirmNeeded'));
+      void this.act(() => water.replaceMeter(d, { ...body, note: this.f3.trim() || undefined, confirm: pv.needs_confirm && this.replaceOk }).catch((err: unknown) => {
+        const again = err instanceof ApiError && err.code === 'replacement_needs_confirm' ? (err.body.details?.preview as Wire.WaterReplacePreview | undefined) : undefined;
+        if (again) {
+          this.replacePv = again;
+          this.replaceOk = false;
+        }
+        throw err;
+      }), () => {
         this.dlg = '';
         void this.load();
       });
@@ -207,8 +231,8 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
   }
 
   private renderAlerts() {
-    if (!this.alerts.length) return nothing;
-    return html`<h3 class="sec">${wt('openAlerts')}</h3>
+    if (!this.alerts.length) return this.listsStale ? html`<div class="mut" data-lists-stale>${wt('staleList')}</div>` : nothing;
+    return html`<h3 class="sec">${wt('openAlerts')}</h3>${this.listsStale ? html`<div class="mut" data-lists-stale>${wt('staleList')}</div>` : nothing}
       <div class="list" data-open-alerts>${this.alerts.map((e) => html`<div class="li" data-alert=${e.id}>
         <div class="grow"><div class="t1">${eventKindLabel(e.kind)} · ${eventValue(e)}</div><div class="t2 wrap">${wt('colSince')} <span class="num">${fmtTime(e.opened_at)}</span>${e.snoozed_until ? html` · ${wt('snoozedUntil', { t: fmtTime(e.snoozed_until) })}` : nothing}</div></div>
         ${this.canAck ? html`<span class="acts">${e.can_ack ? html`<sw-button variant="primary" size="sm" data-ack ?disabled=${this.busy} @click=${() => this.ack(e)}>${wt('ack')}</sw-button>` : nothing}
@@ -221,7 +245,7 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
     return html`<div class="row"><h3 class="sec">${wt('readings')}</h3><span class="sp"></span><sw-button size="sm" data-reading @click=${() => this.openDlg('reading')}>${wt('manualReading')}</sw-button></div>
       ${this.readings.length
         ? html`<div class="list" data-readings>${this.readings.slice(0, 5).map((r) => html`<div class="li"><div class="grow"><div class="t1"><span class="num">${m3OfL(r.litres)}</span> ${wt('m3')}</div>
-            <div class="t2">${fmtDateTime(r.read_at)} · ${r.voided_at ? wt('readingVoided') : r.effect === 'allocation' ? wt('effAllocation') : wt('effRecorded')}${r.note ? ` · ${r.note}` : ''}</div></div>
+            <div class="t2">${fmtDateTime(r.read_at)} · ${r.voided_at ? wt('readingVoided') : r.effect_reason === 'replacement_final' || r.effect_reason === 'replacement_kept' ? wt('effFinal') : r.effect === 'allocation' ? wt('effAllocation') : wt('effRecorded')}${r.note ? ` · ${r.note}` : ''}</div></div>
             ${r.voided_at ? nothing : html`<sw-button variant="ghost" size="sm" data-undo-reading ?disabled=${this.busy} @click=${() => void this.act(() => water.undoManual(this.meterId, r.id), () => void this.loadReadings())}>${wt('readingUndo')}</sw-button>`}</div>`)}</div>`
         : html`<div class="mut">${wt('noReadings')}</div>`}`;
   }
@@ -269,6 +293,38 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
     </div>`;
   }
 
+  /** A changed reading drops the preview: the next press previews again. */
+  private replaceInput(set: () => void) {
+    set();
+    this.replacePv = null;
+    this.replaceOk = false;
+  }
+
+  /** FIX-UTIL3-2571 (CU3-03): the preview - the volume the final reading adds, the recent daily use, the warnings, the undo window. */
+  private replacePreview() {
+    const p = this.replacePv;
+    if (!p) return nothing;
+    const f = p.final;
+    const main = !f
+      ? wt('replacePreviewNone')
+      : f.effect === 'allocation'
+        ? wt('replacePreviewAdd', { v: m3OfL(f.added_l), from: fmtDateTime(f.from) })
+        : f.reason === 'below_counter'
+          ? wt('replacePreviewBelow', { v: m3OfL(f.last_reading_l) })
+          : wt('replacePreviewKept');
+    return html`<div class="alert ${p.needs_confirm ? 'warn' : 'info'} wide" role="status" data-replace-preview=${p.needs_confirm ? 'confirm' : 'ok'}>
+      <div>
+        <div data-replace-preview-main>${main}</div>
+        ${f?.typical_daily_l != null ? html`<div class="mut" data-replace-typical>${wt('replaceTypical', { v: m3OfL(f.typical_daily_l), e: m3OfL(f.expected_l) })}</div>` : nothing}
+        ${p.warnings.map((w) => html`<div data-replace-warning=${w.code}><b>${w.code === 'outlier' ? wt('replaceOutlier') : wt('replaceResetSeen', { at: fmtDateTime(w.at) })}</b></div>`)}
+        ${p.needs_confirm
+          ? html`<sw-checkbox data-replace-confirm .checked=${this.replaceOk} label=${wt('replaceConfirm')} @change=${(e: Event) => { this.replaceOk = checkedOf(e); this.actionError = ''; }}></sw-checkbox>`
+          : nothing}
+        ${f?.effect === 'allocation' ? html`<div class="mut" data-replace-undo>${wt('replaceUndoNote', { h: p.undo_window_hours })}</div>` : nothing}
+      </div>
+    </div>`;
+  }
+
   private field(id: string, label: string, value: string, set: (v: string) => void, o: { type?: string; wide?: boolean; suffix?: string } = {}) {
     return html`<sw-field class="fld ${o.wide ? 'wide' : ''}" label=${label} unit=${o.suffix ?? ''}><input id=${id} type=${o.type ?? 'text'} inputmode=${o.type ? 'text' : 'decimal'} .value=${value} @input=${(e: Event) => set((e.target as HTMLInputElement).value)} /></sw-field>`;
   }
@@ -286,9 +342,9 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
         ${foot(wt('save'))}
       </sw-dialog>
       <sw-dialog ?open=${this.dlg === 'replace'} heading=${wt('replace')} data-meter-replace-dialog @close=${() => (this.dlg = '')}>
-        <div class="form">${this.field('wfr', wt('replaceFinal'), this.f1, (v) => (this.f1 = v), { suffix: wt('m3') })}${this.field('wsr', wt('replaceStart'), this.f2, (v) => (this.f2 = v), { suffix: wt('m3') })}
-          ${this.field('wnt', wt('replaceNote'), this.f3, (v) => (this.f3 = v), { type: 'text', wide: true })}${err}</div>
-        ${foot(wt('replace'))}
+        <div class="form">${this.field('wfr', wt('replaceFinal'), this.f1, (v) => this.replaceInput(() => (this.f1 = v)), { suffix: wt('m3') })}${this.field('wsr', wt('replaceStart'), this.f2, (v) => this.replaceInput(() => (this.f2 = v)), { suffix: wt('m3') })}
+          ${this.field('wnt', wt('replaceNote'), this.f3, (v) => (this.f3 = v), { type: 'text', wide: true })}${this.replacePreview()}${err}</div>
+        <sw-button slot="footer" variant="primary" data-dialog-save ?disabled=${this.busy || (!!this.replacePv?.needs_confirm && !this.replaceOk)} @click=${() => this.save()}>${this.replacePv ? wt('replaceGo') : wt('replaceCheck')}</sw-button><sw-button slot="footer" @click=${() => (this.dlg = '')}>${wt('cancel')}</sw-button>
       </sw-dialog>
       <sw-dialog ?open=${this.dlg === 'reading'} heading=${wt('manualReading')} data-meter-reading-dialog @close=${() => (this.dlg = '')}>
         <div class="form">${this.field('wra', wt('readingAt'), this.f1, (v) => (this.f1 = v), { type: 'datetime-local', wide: true })}

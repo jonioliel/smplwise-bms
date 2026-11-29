@@ -20,6 +20,7 @@ export const en = {
   stateUnknown: 'Unknown',
   since: 'since {t}',
   stale: 'Not synced',
+  staleNoServer: 'No connection to the server · the last state is shown',
   partial: 'Some sensors are unavailable',
   summary: '{n} elevators',
   summaryFault: '{f} in fault',

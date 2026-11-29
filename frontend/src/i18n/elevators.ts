@@ -24,6 +24,7 @@ const he = {
   stateUnknown: 'לא ידוע',
   since: 'מאז {t}',
   stale: 'לא מסונכרן',
+  staleNoServer: 'אין קשר לשרת · מוצג המצב האחרון',
   partial: 'חלק מהחיישנים לא זמינים',
   summary: '{n} מעליות',
   summaryFault: '{f} בתקלה',

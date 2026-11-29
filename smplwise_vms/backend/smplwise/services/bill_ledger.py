@@ -317,12 +317,26 @@ def carried_from(kind: BillKind, conn: sqlite3.Connection, aid: str, period: per
     return _meter_ends(prev["snapshot_json"], w_start)
 
 
+def _meter_starts(snapshot_json: str, before: dt.datetime) -> dict[str, dt.datetime]:
+    """Per meter, the start point of a sealed bill's window when it lies before `before` (the bill carried a late report from there)."""
+    out: dict[str, dt.datetime] = {}
+    for m in json.loads(snapshot_json).get("meters") or []:
+        at = _eb()._parse_iso((m.get("start") or {}).get("at"))
+        if at is not None and at < before:
+            out[m["meter_id"]] = at
+    return out
+
+
 def end_caps(kind: BillKind, conn: sqlite3.Connection, aid: str, period: per.Period, replaces: sqlite3.Row | None,
              w_end: dt.datetime) -> dict[str, dt.datetime]:
     """A correction of a bill that already has a successor keeps the original's per-meter end points, so the quantity the successor
-    carried is never billed twice."""
+    carried is never billed twice. FIX-UTIL3-2571 (review CU3-04): a FRESH bill of a period whose sealed successor carried quantity from
+    it (the original was voided and a new draft made instead of a correction) ends each such meter where the successor's window starts -
+    the carried stretch stays billed once, by the successor."""
     if replaces is None:
-        return {}
+        nxt = conn.execute(f"SELECT snapshot_json FROM {kind.table} WHERE account_id = ? AND period_start = ? AND state IN ('issued','sent','paid') "
+                           "ORDER BY revision DESC, issued_at DESC LIMIT 1", (aid, period.end.isoformat())).fetchone()
+        return _meter_starts(nxt["snapshot_json"], w_end) if nxt else {}
     succ = conn.execute(f"SELECT 1 FROM {kind.table} WHERE account_id = ? AND period_start = ? AND state IN ('issued','sent','paid') LIMIT 1",
                         (aid, period.end.isoformat())).fetchone()
     if not succ:
