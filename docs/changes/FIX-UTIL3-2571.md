@@ -52,4 +52,19 @@ New backend: `tests/test_util3_replace_2571.py` (8), `test_util3_billing_2571.py
 `test_util3_delivery_2571.py` (2), `test_util3_power_2571.py` (2). New frontend: `tests/unit-fix-util3-2571-logic.spec.ts` (node),
 `tests/unit-fix-util3-2571-ui.spec.ts` (the real components bundled with esbuild on a mocked page; screenshots with `SW_SHOTS_DIR`).
 
-RESULTS: see below (filled from the runner logs).
+Runner, slot B (`p2571_fixutil3_be.sh`, `_be2.sh`, `_fe.sh`, `_fe2.sh`; `SW_WIRE_STRICT=1`, one pytest process per file):
+
+| Run | Result |
+|---|---|
+| BEFORE, base 831da0898 + the new backend tests | replace 10 failed / 1 passed (the one passing before is the water instant check's control path), billing 1 failed, report 4 failed, delivery 2 failed, power 2 failed |
+| BEFORE, 39787dd1c (the head the fourth review read) + the CU4 / CU3-24 tests | 4 failed, 2 passed (the two passing ones are the unchanged undo / refusal controls) |
+| AFTER, backend, final backend head 59d456f66 | test_util3_replace 11, report 4, billing 1, delivery 2, power 2 - all passed |
+| AFTER, affected existing files | energy_manual_readings 14, energy_api 15, energy_store 15, energy_billing_api 37, energy_tou_billing 21, bill_ledger_lifecycle_b 25, bill_ledger_cross_kind 11, data_rules_2_billing 5, water_meters_s1 19, water_billing_s3 20, water_alerts_s2 16, util_a_water 10, util_a_electricity 3, util_a_emergency 7, emergency_readiness_295 22, insight215_report 14, insight215_slice3 38, comms_utilities_fix_2570 6, genalert_295 11, generator 49, data_rules_generator 9, lows_backend_2550_domain 8, notify_lang_senders 15, wire_consumption 13, wire_route_coverage 5, route_char_consumption 4, i18n_errors_en 9, janitor 12, pdf_child 19, data_rules_water 4, data_rules_2_water 2, maintenance_215b 20, infra_temperature 59 - all passed (round 1 found 3 failures - stale-revision order, raw SQL in the water router, one refusal text without English - fixed in 59d456f66 and re-run green) |
+| `gen_wire_types.py --check`, `i18n_backend_errors.py` | pass; 0 refusal texts without English |
+| CU3-15 | `tests/test_maintenance_215b.py -k after_the_commit`: 2 passed (and the whole file 20 passed) - the finding is void on the installed FastAPI; no code change |
+| Frontend, head 703f94596 | `tsc -p tsconfig.json` pass, `tsc -p tsconfig.tests.json` pass, eslint (changed files) pass |
+| Frontend unit, BEFORE (base + the two new specs) | 14 failed (every behaviour test), 4 skipped (screenshots) |
+| Frontend unit, AFTER | the two new specs all passed (4 screenshot tests skipped without `SW_SHOTS_DIR`); with them 21 related specs: 247 passed, 1 failed - `unit-i18n-api-2442` "device-key-prompt.ts: tr comes from msg/mfa", which fails the same way at the base 831da0898 (not this row's file) |
+| Screenshots | 24 before + 24 after (desktop / phone, light / dark) -> compare page |
+
+NOT_RUN: the browser evidence / layout / pixel suites (`playwright.config.ts`), the full backend suite (only the files above), lab.
