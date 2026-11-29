@@ -59,13 +59,20 @@ type ValueDrift<S, C, P extends string> = [S] extends [never]
             : [C] extends [Prim]
               ? `${P}: the server sends an object`
               : IsUnion<C> extends true
-                ? [Loose<S>] extends [C]
-                  ? never
-                  : `${P}: does not fit the client's union`
+                ? UnionDrift<S, C, P>
                 : ObjectsDrift<S, C, P>
           : [Loose<S>] extends [C]
             ? never
             : `${P}: does not fit`;
+
+/** A client union of objects (a tagged answer the screen tells apart: `{ kind: 'iana' } | { kind: 'device'; ... }`) against the server's
+ * one flattened model: only the keys every member requires must be sent (the values per member cannot be compared with a flattened
+ * model - its optional / nullable fields are the other members' shape). */
+type UnionDrift<S, C, P extends string> = [Loose<S>] extends [C]
+  ? never
+  : { [K in RequiredInAll<C>]: K extends keyof S ? never : `${P}.${K}: not sent` }[RequiredInAll<C>];
+/** The keys every member of the union has and requires (`keyof` of a union is the common keys; an optional one reads `undefined`). */
+type RequiredInAll<C> = { [K in Extract<keyof C, string>]-?: undefined extends C[K] ? never : K }[Extract<keyof C, string>];
 
 /** Every member of a server union of objects (a tagged answer) must fit the client's object. */
 type ObjectsDrift<S, C, P extends string> = S extends object ? ObjectDrift<S, C, P> : never;

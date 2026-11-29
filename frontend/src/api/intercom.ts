@@ -558,9 +558,12 @@ export interface IntercomCapture {
   reader_may_be_collecting: boolean;
 }
 
-type IntercomCaptureStartReply = Actioned<ActionReply<'capture', IntercomCapture> & { note: string } & WriteEffect>;
-type IntercomCaptureCancelReply = Actioned<ActionReply<'cancelled', { cancelled: boolean }> & { note: string; capture: IntercomCapture } & WriteEffect>;
-type IntercomCaptureConfirmReply = IntercomPersonSaveReply & { capture: IntercomCapture };
+/** WIRE-ACCESS-2580: the capture commands' replies may leave `fetched_at` out (smplwise/wire/access_control_capture.py; a command
+ * WisKey did not answer as read has no read time) - unlike the people writes' replies, which always carry it. */
+type FetchedMaybe<T> = Omit<T, 'fetched_at'> & { fetched_at?: string | null };
+type IntercomCaptureStartReply = FetchedMaybe<Actioned<ActionReply<'capture', IntercomCapture> & { note: string } & WriteEffect>>;
+type IntercomCaptureCancelReply = FetchedMaybe<Actioned<ActionReply<'cancelled', { cancelled: boolean }> & { note: string; capture: IntercomCapture } & WriteEffect>>;
+type IntercomCaptureConfirmReply = FetchedMaybe<IntercomPersonSaveReply & { capture: IntercomCapture }>;
 
 export const getIntercomCardReaders = (stationId: string) => get<IntercomReadersReply>(`${station(stationId)}/card-readers`);
 /** Start reading a card at `stationId` (PHYSICAL: the reader enters collection mode). `confirmed` is sent only from the
