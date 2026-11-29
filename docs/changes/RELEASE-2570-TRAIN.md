@@ -47,6 +47,7 @@ pushed head of each branch was fetched and taken (all equal to the heads the lea
 | 31 | `pilot/FIX-MH3-2571` | `70ed20405` (base `831da0898`) | `5a2384331` | none (auto-merged `sw-home.ts`, `explore-plan-editor.ts`, en `home.ts` / `components.ts`; the train's `runHomeScene` and its texts, FE3, MH4 and UTIL3's `home-alarm.ts` checked present) | MH3-01..08, FE3-09, MH4-01, MH4-04, optional `CommandState.unknown` |
 | 32 | `pilot/FIX-CAL3-2571` | `b61a6cd70` (base `831da0898`) | `cfbfa71fb` | none; 9 files (new `services/calendar_sync/windows_zones.py`); FIX-CALENDAR-2570 and UTIL3 checked present | CU3-01, 02, 05, 11..13 + more (its note) |
 | 33 | `pilot/GATE-RUN1-FIX-2571` | `6db3cc840` (rebased on `ec260ba93`) | `089f63429` | none; its 11 files only | the 15 failures of gate run 1 at `831da0898` + a hidden `test_service_identity` failure in the OOM-killed shard 5 |
+| - | `pilot/GATE-RUN1-FIX-2571` follow-up | `2d9c96b52` | (merge after `9688a783b`) | none | change note only |
 | - | train fixes | - | `d8cf27b59`, next commit | - | section 2 |
 | - | version bump / draft changelog / API inventory | - | `83927b8d2` | - | 2.57.0 in `config.yaml`, `Dockerfile` label, `smplwise/__init__.py`; CHANGELOG 2.57.0 section on top, DRAFT in an HTML comment (heading clean, as on the earlier trains), English with a Hebrew summary placeholder (the lead writes the bilingual text); `contracts/API_INVENTORY.md` version line |
 | - | registry | - | `d832d0166` | - | section 4 |
@@ -106,6 +107,13 @@ pushed head of each branch was fetched and taken (all equal to the heads the lea
   merges): `TRANSIT_RETRY_MAX_MS` (`notice-tv/transit-logic.ts`, FIX-UTIL3-2571), `RunNote` (`screens/run-note.ts`, FIX-FE3-2571),
   `InstalmentOffers` (`tickets/rfq-terms-model.ts`, FIX-TK4-2572), `WATER_DEFAULT_ZONE` (`water/access.ts`, FIX-FE3-2571) - `export`
   dropped (used only inside their files). Afterwards: unused-exports OK; eslint on the four files 0.
+- Design ratchet at `9688a783b` (PC; GATE-RUN1-FIX reported it red at `ec260ba93`): px-literal 25513 -> 25517 - FIX-UTIL3-2571's
+  "not current" note and tag in `screens/security-alarm.ts` (`gap: 8px`, `padding: 8px 12px`, `margin-inline-start: 8px`): written with
+  the spacing tokens of the same values (`--sw-s-2` = 8px, `--sw-s-3` = 12px); native-dialog 3 -> 4 - FIX-MH4-2572's
+  `screens/geometry-rollback.ts`: the dependency interface's method signature `confirm(o: ...)` after a line ending in `;` reads as a
+  bare native confirm to the ratchet (a false match, no native dialog is used - the editor passes `confirmDialog`): written as a
+  property `confirm: (o: ...) => Promise<boolean>` (same type, callers and test unchanged). Ratchet back to the baseline (px-literal
+  25513, native-dialog 3). PC: eslint on both files 0; `unit-fix-mh4-2572` 16 passed.
 - Design ratchet (PC at `553194542`): px-literal 25513 -> 25516 - FIX-FE2-2570's `.scene-note` (`margin-block-start: 6px`,
   `screens/area-quick-sheet-css.ts`) and FIX-CORE-DATA-2570's counters list (`margin:6px ...;padding-inline-start:18px`,
   `screens/system-diagnostics.ts`). Written on the spacing scale with the same values (`calc(var(--sw-s-1) * 1.5)` = 6px,

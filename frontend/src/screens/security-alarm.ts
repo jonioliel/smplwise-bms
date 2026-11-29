@@ -294,14 +294,14 @@ export class SecurityAlarm extends LitElement {
       grid-column: 1 / -1;
       display: flex;
       align-items: center;
-      gap: 8px;
-      padding: 8px 12px;
+      gap: var(--sw-s-2);
+      padding: var(--sw-s-2) var(--sw-s-3);
       border-radius: var(--sw-r-md);
       background: var(--sw-warning-soft);
       font-size: var(--sw-fs-sm);
     }
     .stale-tag {
-      margin-inline-start: 8px;
+      margin-inline-start: var(--sw-s-2);
       font-size: var(--sw-fs-sm);
       font-weight: var(--sw-fw-semibold);
       color: var(--sw-warning-text);
