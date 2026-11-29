@@ -178,6 +178,7 @@ test('SA3-01: a failed list read offers no add (the phone key could be active)',
 
 test('SA3-01: no add before the app has said what it holds', async ({ page }) => {
   skipTablet();
+  test.setTimeout(90_000);
   await installMfaMock(page);
   await fakeApp(page, { statusDelayMs: 15000 });
   const { sec } = await openSecurity(page);
