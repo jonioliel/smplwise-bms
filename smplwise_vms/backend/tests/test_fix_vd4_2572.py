@@ -331,3 +331,33 @@ def test_the_reboot_lock_is_per_recorder(settings, lost):  # noqa: F811 - a fixt
             held.release()
         assert done == ["nvr-2"], "the reboot of recorder 2 did not wait for recorder 1"
         assert lost.sent.get("/ISAPI/System/reboot") == 1
+
+
+def test_one_unreadable_row_does_not_hold_the_other_rows_of_its_recorder(settings, lost, monkeypatch):  # noqa: F811 - a fixture
+    """Review 6 R6AD-06: the recorder ANSWERED one row's document with an error (a status): only that row backs off - the other rows of
+    the same recorder are still read in this pass (the recorder-wide back-off is for a recorder that does not answer at all)."""
+    lost.mode = "lost"
+    app = create_app(settings)
+    with TestClient(app) as c:
+        assert c.put("/api/v1/nvr/ntp", json={"host": "pool.ntp.org", "interval_min": 60}).status_code == 504
+        assert c.put("/api/v1/nvr/ntp", json={"host": "time.example.org", "interval_min": 60}).status_code == 504
+        older = (dt.datetime.now(UTC) - dt.timedelta(seconds=200)).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+        old = (dt.datetime.now(UTC) - dt.timedelta(seconds=120)).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+        with app.state.db.connection() as conn:
+            ids = [r["id"] for r in conn.execute("SELECT id FROM nvr_changes WHERE status = 'unknown' AND target = 'ntp' ORDER BY rowid").fetchall()]
+            conn.execute("UPDATE nvr_changes SET created_at = ?, path = '/ISAPI/System/missing' WHERE id = ?", (older, ids[0]))  # read first; refused
+            conn.execute("UPDATE nvr_changes SET created_at = ? WHERE id = ?", (old, ids[1]))
+        reads: list[int] = []
+
+        def counting(_settings=None):
+            reads.append(1)
+            return lost.client()
+
+        monkeypatch.setattr(nvr_write, "_client", counting)
+        lost.mode = None
+        assert nvr_write.settle_unknown(app.state.db, _settings_of(app, settings)) == 1, "the readable row of the same recorder is settled"
+        assert len(reads) == 2
+        with app.state.db.connection(mode="read") as conn:
+            st = {r["id"]: r["status"] for r in conn.execute("SELECT id, status FROM nvr_changes WHERE id IN (?, ?)", ids).fetchall()}
+        assert st == {ids[0]: "unknown", ids[1]: "applied"}, st
+        assert nvr_write.settle_unknown(app.state.db, _settings_of(app, settings)) == 0 and len(reads) == 2, "the refused row backs off alone"
