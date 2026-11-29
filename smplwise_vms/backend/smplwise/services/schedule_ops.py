@@ -81,6 +81,7 @@ def reset_limits() -> None:
     with _RATE_LOCK:
         _RATE.clear()
         _LAST_RUN.clear()
+        _UNKNOWN_RUN.clear()
 
 
 def rate_limit(user_id: str, kind: str, limit: int) -> None:
@@ -341,6 +342,20 @@ def _safe(text: Any) -> str:
     return re.sub(r"[^A-Za-z0-9_.\-]", "", str(text or ""))[:60] or "error"
 
 
+_UNKNOWN_RUN: set[str] = set()  # R6AD-04: schedules whose last run-now may or may not have run (the next one asks a fresh confirmation)
+RUN_UNKNOWN_TEXT = "לא ידוע אם ההרצה בוצעה: הקשר נפסק אחרי שהבקשה נשלחה. בדקו את מצב ההתקנים לפני הרצה נוספת."
+
+
+def _maybe_ran(exc: ApiError) -> bool:
+    """R6AD-04: a transport error after the connection was made, or a 5xx status answered after the request left."""
+    from .automation_ops import NOT_SENT_TRANSPORT_ERRORS
+
+    det = exc.details or {}
+    if exc.code == "ha_unavailable":
+        return isinstance(det.get("error"), str) and det["error"] not in NOT_SENT_TRANSPORT_ERRORS
+    return exc.code == "bridge_error" and int(det.get("status") or 0) >= 500
+
+
 def bridge_call(w: W, op: str, op_id: str, *, schedule_id: str | None = None, schedule_entity_id: str | None = None, payload: dict[str, Any] | None = None, name: str | None = None,
                 time_: str | None = None, skip_conditions: bool = False, sensitive: bool = False) -> dict[str, Any]:
     """One signed `smplwise_bridge.schedule` call, made with the request's write lock released. Never retried. A transport
@@ -358,6 +373,12 @@ def bridge_call(w: W, op: str, op_id: str, *, schedule_id: str | None = None, sc
     except ApiError as exc:
         if exc.code == "scheduler_timeout":
             store.finish_op(w.conn, op_id, "unknown")  # the op keeps its name / fingerprint: the next pull may adopt what was made
+        elif op == "run" and _maybe_ran(exc):
+            # R6AD-04: the link dropped after the request left, or a 5xx status came back (a proxy, Home Assistant restarting): the slot may have
+            # run - unknown, never "failed", never retryable
+            store.finish_op(w.conn, op_id, "unknown")
+            raise ApiError(504, "scheduler_timeout", RUN_UNKNOWN_TEXT, retryable=False,
+                           details={"outcome": "unknown", "error": (exc.details or {}).get("error") or f"http_{(exc.details or {}).get('status')}"}) from None
         else:
             store.finish_op(w.conn, op_id, "failed", error=exc.code)
         raise
@@ -802,6 +823,10 @@ def run(w: W, schedule_id: str, slot_index: int | None, skip_conditions: bool, c
         risky = any(ha_bridge.ACTIONS.get(s, {}).get("risk", "routine") != "routine" for s, _, _ in pairs) or any(a["sensitive"] for a in slot_res["actions"]) or nested["sensitive"]
         if risky and confirm is not True:
             raise ApiError(409, "confirmation_required", "פעולה זו דורשת אישור מפורש.")
+        if schedule_id in _UNKNOWN_RUN and confirm is not True:
+            # R6AD-04: the last run-now of this schedule may or may not have run - another press needs a fresh, explicit confirmation
+            raise ApiError(409, "confirmation_required", "לא ידוע אם ההרצה הקודמת בוצעה. בדקו את מצב ההתקנים ואשרו הרצה נוספת.",
+                           details={"previous_outcome": "unknown"})
         if skip_conditions:
             locked = [c for c in view.condition_views(w.ctx, core) if c["locked"]]
             if locked and not w.ctx.access.wide(view.MANAGE):
@@ -827,13 +852,18 @@ def run(w: W, schedule_id: str, slot_index: int | None, skip_conditions: bool, c
         try:
             bridge_call(w, "run", op_id, schedule_id=schedule_id, schedule_entity_id=core["entity_id"], time_=at, skip_conditions=skip_conditions, sensitive=cls["sensitive"])
         except ApiError as exc:
-            if exc.code == "scheduler_timeout":
-                # FIX-AUTOMATION3-2571 (VD3-04 item 4): the run may have started - the gap stays (no immediate second press), audited allowed / unknown
+            if exc.code == "scheduler_timeout" or (exc.details or {}).get("outcome") == "unknown":
+                # FIX-AUTOMATION3-2571 (VD3-04 item 4, R6AD-04): the run may have started - the gap stays (no immediate second press), audited
+                # allowed / unknown, and the next run-now of this schedule asks a fresh confirmation
                 exc.details = {**(exc.details or {}), "outcome": "unknown"}
+                with _RATE_LOCK:
+                    _UNKNOWN_RUN.add(schedule_id)
             else:
                 with _RATE_LOCK:
                     _LAST_RUN.pop(schedule_id, None)
             raise
+        with _RATE_LOCK:
+            _UNKNOWN_RUN.discard(schedule_id)
         store.finish_op(w.conn, op_id, "ok", schedule_id=schedule_id)
         run_id = store.record_run_now(w.conn, schedule_id, slot_index, cls["sensitive"])
         w.audit("schedule.run", "allowed", schedule_id, op_id=op_id, slot_index=slot_index, skip_conditions=bool(skip_conditions), entities=[e for _, e, _ in pairs], sensitive=cls["sensitive"])
@@ -871,7 +901,7 @@ def nested_run_gate(w: W, slot_res: dict[str, Any]) -> dict[str, Any]:
                 unknown.append(e)
                 reasons = ascope.unknown_scene_reasons(actx, e)
             else:
-                reasons = ascope.control_reasons(actx, list(dict.fromkeys(s["entity_id"] for s in sens))) + ascope.grant_reasons(actx, sens)
+                reasons = ascope.control_reasons(actx, list(dict.fromkeys(s["entity_id"] for s in sens if s["entity_id"]))) + ascope.grant_reasons(actx, sens)
             nested.extend(s for s in sens if s.get("entity_id"))
             steps.extend(sens)
             sensitive = sensitive or bool(sens) or unk
@@ -1497,4 +1527,4 @@ def _run_summary(w: W, slot: dict[str, Any]) -> str:
     return text + (f" ועוד {len(acts) - 1}" if len(acts) > 1 else "")
 
 
-register_reset(__name__, ("_RATE", "_LAST_RUN"), reset_limits)  # CR-BE-COMPLEXITY-B-2450: module-level tables (tests/test_singletons_registered.py)
+register_reset(__name__, ("_RATE", "_LAST_RUN", "_UNKNOWN_RUN"), reset_limits)  # CR-BE-COMPLEXITY-B-2450: module-level tables (tests/test_singletons_registered.py)

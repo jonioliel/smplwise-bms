@@ -230,3 +230,34 @@ def test_fix_automation3_a_run_now_that_timed_out_is_unknown_and_keeps_the_gap(s
     with app.state.db.connection(mode="read") as conn:
         row = conn.execute("SELECT decision, details_json FROM audit_log WHERE action = 'schedule.run' AND reason = 'scheduler_timeout'").fetchone()
     assert row is not None and row[0] == "allowed" and json.loads(row[1])["outcome"] == "unknown"
+
+
+# ================================================================ FIX-AUTOMATION3-2571 (R6AD-04): a dropped link / a 5xx after the send is unknown too
+
+@pytest.mark.parametrize("lost", [{"code": "ha_unavailable", "details": {"error": "ReadError"}}, {"code": "bridge_error", "details": {"status": 502}}])
+def test_fix_automation3_a_run_now_whose_answer_was_lost_is_unknown_and_asks_a_fresh_confirmation(sched_app, monkeypatch, lost):  # noqa: F811
+    from schedules_fixture import post_json
+    from smplwise.services import schedule_ops
+
+    app, s, c, fake, tr = sched_app
+    lights = next(x for x in c.get(f"{API}/schedules", params={"limit": 500}).json()["items"] if x["name"] == "Office light on weekdays")["id"]
+    orig = tr.bridge
+
+    def bridge(signed):
+        if signed.get("op") == "run":
+            raise ApiError(503, lost["code"], "x", retryable=True, details=lost["details"])
+        return orig(signed)
+
+    monkeypatch.setattr(tr, "bridge", bridge)
+    r = post_json(c, f"/schedules/{lights}/run", {"slot_index": 0, "client_request_id": rid()})
+    assert r.status_code == 504 and r.json()["details"]["outcome"] == "unknown" and r.json()["retryable"] is False, r.text
+    r = post_json(c, f"/schedules/{lights}/run", {"slot_index": 0, "client_request_id": rid()})
+    assert r.status_code == 429 and r.json()["code"] == "run_too_soon", r.text  # no immediate second press
+    with app.state.db.connection(mode="read") as conn:
+        row = conn.execute("SELECT decision, details_json FROM audit_log WHERE action = 'schedule.run' AND reason = 'scheduler_timeout' ORDER BY rowid DESC").fetchone()
+    assert row is not None and row[0] == "allowed" and json.loads(row[1])["outcome"] == "unknown"
+    monkeypatch.setattr(tr, "bridge", orig)
+    schedule_ops._LAST_RUN.clear()  # the gap is over
+    r = post_json(c, f"/schedules/{lights}/run", {"slot_index": 0, "client_request_id": rid()})
+    assert r.status_code == 409 and r.json()["code"] == "confirmation_required" and r.json()["details"]["previous_outcome"] == "unknown", r.text
+    assert post_json(c, f"/schedules/{lights}/run", {"slot_index": 0, "confirm": True, "client_request_id": rid()}).status_code == 202

@@ -1088,6 +1088,10 @@ def set_enabled(w: W, item_id: str, enable: bool, confirm: bool, client_request_
         if enable:
             door_run_guard.judge_enable_item(w.conn, "automation", item_id)  # CR-033 D10a / review I5: no autonomous door opener re-armed from Arx
         reasons = scope.run_reasons(w.ctx, "automation", facts, entity_id=row.entity_id, source=row.source)
+        if not enable:
+            # R6AD-03 (decision a): turning an automation OFF lowers nothing - only the manage permission at its targets (and over the automations
+            # it controls) is judged, never the grants of its sensitive steps nor the strongest-rights rule of a blueprint / unknown target
+            reasons = [r for r in reasons if r.get("code") == "no_permission" and not r.get("unknown_members")]
         closure = None
         if enable:
             # FIX-AUTOMATION3-2571 (CD3-21): an enabled automation runs unattended - turning it on is judged for what the items it calls

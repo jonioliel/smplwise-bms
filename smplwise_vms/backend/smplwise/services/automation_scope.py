@@ -500,6 +500,18 @@ def _step_sensitive(ctx: Ctx, raw: dict[str, Any], path: str, reason: str | None
         # VD4-02: a scene / script / automation call whose target is not a literal list (a template, an area / device / label / floor
         # selector, `all`) may run anything: unknown, the strongest rights and both step-ups
         return [_unknown_step(path, "alarm_control_panel.alarm_disarm"), _unknown_step(path, "lock.unlock")]
+    if svc in _HA_GENERIC:
+        # R6AD-09: Home Assistant forwards the generic service to each target's own domain - a siren, a door-class cover, a lock group are
+        # judged as that domain's action (a scene / script / automation target is a call: `_step_calls`)
+        verb = _HA_GENERIC[svc]
+        out = []
+        for e in raw_ids or []:
+            dom = e.split(".", 1)[0]
+            if dom in ("scene", "script", "automation"):
+                continue
+            state = ("closed" if dom == "cover" else "off") if verb == "turn_off" else None
+            out.extend({**st_, "path": path} for st_ in member_steps(ctx, e, state))
+        return out
     ids, unreadable = _expand_groups(ctx, raw_ids or [])  # VD4-07: Home Assistant expands a group target into its members
     if not pol.SENSITIVE_ACTION_RE.match(svc):
         out = [alarm_control_step(path, svc, e) for e in ids if ctx.alarm_control(e)]  # VD3-03

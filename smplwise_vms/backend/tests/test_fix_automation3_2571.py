@@ -658,3 +658,43 @@ def test_vd4_09_a_save_that_makes_a_called_script_sensitive_names_its_callers(au
     assert r.status_code in (200, 202), r.text
     warn = [w for w in r.json()["item"]["warnings"] if w.get("code") == "callers_reach_sensitive"]
     assert warn and warn[0]["entities"] == ["automation.evening_caller"], r.json()["item"]["warnings"]
+
+
+# ================================================================ review 6 (DEEP-REVIEW-2574-AUTOMATION-DEVICES-FE) R6AD-03 / 08 / 09
+
+def test_r6ad_03_turning_a_blueprint_automation_off_needs_only_the_manage_permission(autos_app):
+    app, s, c, fake, tr = autos_app
+    cfg = {"id": "1790000000601", "alias": "Motion lights (blueprint)", "use_blueprint": {"path": "community/motion_light.yaml", "input": {}}}
+    fake._seed_automation("automation.bp_motion", "1790000000601", cfg, True)
+    _pull(app, fake)
+    grant(c, "omer", "מנהל אוטומציות", [*BASE, "automation.manage"], "installation", "*")  # no door.unlock / alarm.disarm
+    r = c.post(f"{API}/automations/automation/1790000000601/disable", json={"client_request_id": rid()}, headers=OMER)
+    assert r.status_code == 200, r.text  # the stop direction lowers nothing
+    assert _sent(tr, "disable")
+    r = _enable(c, "1790000000601", OMER, confirm=True)
+    assert r.status_code == 403 and r.json()["details"].get("reason") == "sensitive_target_unknown", r.text  # turning it on stays strict
+
+
+def test_r6ad_08_the_schedules_nested_gate_names_an_unknown_member_by_the_strongest_rights_rule(autos_app):
+    from smplwise.services import schedule_ops
+
+    app, s, c, fake, tr = autos_app
+    scene = _scene(app, fake, "Runs a ghost", {"light.office": "on", "script.ghost_not_mirrored": "on"}, "1790000000602")
+    ids = seed_tree(c)
+    place(c, ids["floor2"], "light.office", scene)
+    _omer(c, ids, "schedule.manage")
+    with app.state.db.connection() as conn:
+        w = schedule_ops.W(conn, OMER_P, s)
+        with pytest.raises(ApiError) as e:
+            schedule_ops.nested_run_gate(w, {"actions": [{"entity_id": scene, "class": "scene"}]})
+    assert e.value.code == "forbidden" and (e.value.details or {}).get("reason") == "sensitive_target_unknown", (e.value.code, e.value.details)
+
+
+def test_r6ad_09_a_generic_turn_on_of_a_gate_is_a_sensitive_step(autos_app):
+    app, s, c, fake, tr = autos_app
+    _script(app, fake, "open_gate_generic", [{"action": "homeassistant.turn_on", "target": {"entity_id": ["cover.driveway_gate"]}}])
+    r = _run_script(c, "open_gate_generic")
+    assert r.status_code == 409 and r.json()["code"] == "confirmation_required", r.text
+    assert _sent(tr, "run_script") == []
+    item = item_by_name(c, "Open Gate Generic", "script")
+    assert "gate" in item["sensitive_classes"], item["sensitive_classes"]
