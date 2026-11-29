@@ -69,7 +69,7 @@ test('TK5-03: the new link is a vendor-menu action behind the server flag, with 
   expect(eventLine(ev as never, () => 'קירור', (m) => String(m)).key).toBe('ev_link_new');
   const board = read('tickets/rfq-board.ts');
   expect(board).toContain("next: { kind: 'newlink', v }");
-  expect(board).toContain('!!v.can.new_link && !!ticketsRfqApi().newLink');
+  expect(board).toContain('return v.can.new_link === true;');
   expect(read('api/tickets-rfq.ts')).toContain('/link/new`');
   // a removed vendor is not offered in the picker again (the server refuses the same contact: 409 vendor_duplicate)
   expect(board).toContain('const have = new Set(d.vendors.map((v) => v.contact.id));');

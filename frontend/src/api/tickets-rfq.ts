@@ -558,8 +558,9 @@ export interface RfqBackend {
   /** TKRFQVP (contract 15.6): the per-vendor options; lowering a code the directory demands is 409 `vendor_code_locked` */
   vendorOptions(id: string, vendorId: string, body: RfqVendorOptionsBody): Promise<RfqDetail>;
   revokeLink(id: string, vendorId: string): Promise<RfqDetail>;
-  /** FIX-TK5-2573 (TK5-03): a new personal link (a new generation + the invitation again) for an invited vendor whose link died */
-  newLink?(id: string, vendorId: string): Promise<RfqDetail>;
+  /** FIX-TK5-2573 (TK5-03): a new personal link (a new generation + the invitation again) for an invited vendor whose link died (the
+   * demo store has it too; it is offered only behind the server's `can.new_link`) */
+  newLink(id: string, vendorId: string): Promise<RfqDetail>;
   /** `locationNav` (CR-ORG-LOCATIONS): the preview dialog's "add the navigation link" switch for this request's messages (default off) */
   send(id: string, revision: number, channel: 'auto' | 'manual', clientRequestId: string, locationNav?: boolean): Promise<RfqSendAnswer>;
   remind(id: string, vendorIds?: string[]): Promise<RfqDetail & { reminded?: RfqReminded }>;

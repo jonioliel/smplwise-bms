@@ -482,9 +482,9 @@ export class TicketsRfqBoard extends LitElement {
       this.newLinkOffered(v)].filter(Boolean).length;
   }
 
-  /** FIX-TK5-2573 (TK5-03): "new link" - the server's flag, on a server that has the route. */
+  /** FIX-TK5-2573 (TK5-03): "new link" - the server's flag (absent from an older server: not offered). */
   private newLinkOffered(v: RfqVendor): boolean {
-    return !!v.can.new_link && !!ticketsRfqApi().newLink;
+    return v.can.new_link === true;
   }
 
   /** FIX-TK5-2573 (TK5-03): the vendor's link died (the directory corrected his phone / e-mail, by hand, a key rotation, expired). */
@@ -653,11 +653,9 @@ export class TicketsRfqBoard extends LitElement {
       case 'revoke':
         return dlg(rt('revokeLink'), 'revoke', html`<p>${rt('revokeLinkQ', { name: vname(g.v) })}</p>`,
           foot(rt('revokeLink'), 'revoke', () => void this.run(() => ticketsRfqApi().revokeLink(d.id, g.v.id), rt('saved')), false, true));
-      case 'newlink': {
-        const api = ticketsRfqApi();
+      case 'newlink':
         return dlg(rt('newLinkTitle'), 'newlink', html`<p>${rt('newLinkQ', { name: vname(g.v) })}</p>`,
-          foot(rt('newLink'), 'newlink', () => void this.run(() => (api.newLink as NonNullable<typeof api.newLink>)(d.id, g.v.id), rt('newLinkDone'))));
-      }
+          foot(rt('newLink'), 'newlink', () => void this.run(() => ticketsRfqApi().newLink(d.id, g.v.id), rt('newLinkDone'))));
       case 'withdraw':
         return dlg(rt('withdraw'), 'withdraw', html`<p>${rt('withdrawQ', { name: vname(g.v) })}</p>`,
           foot(rt('withdraw'), 'withdraw', () => void this.run(() => ticketsRfqApi().withdrawQuote(d.id, g.v.id, g.v.quote?.id ?? '', g.v.quote?.revision ?? 1), rt('saved')), false, true));
