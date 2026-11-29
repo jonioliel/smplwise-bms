@@ -90,7 +90,7 @@ export const XS_MINI_WIDGET_STYLES = css`
   }
   .wg-xs .xm-more { font-size: var(--sw-fs-2xs); color: var(--sw-text-3); padding-inline-start: 28px; }
   .wg-xs .xm-more .al { color: var(--sw-danger-text, var(--sw-danger)); font-weight: var(--sw-fw-semibold); }
-  .wg-xs .xm-more .xi { inline-size: 12px; block-size: 12px; vertical-align: -2px; }
+  .wg-xs .xm-more .xi { inline-size: var(--sw-s-3); block-size: var(--sw-s-3); vertical-align: calc(var(--sw-s-1) / -2); } /* RELEASE-2570-TRAIN: 12 / 12 / -2 px on the scale */
   .wg-xs .xm-empty { font-size: var(--sw-fs-sm); color: var(--sw-text-3); }
   @media (prefers-reduced-motion: no-preference) {
     .wg-xs .xm-slab, .wg-xs .xm-lc { transition: background-color var(--sw-t-state, 200ms) var(--sw-ease, ease), transform var(--sw-t-press, 100ms) var(--sw-ease, ease); }

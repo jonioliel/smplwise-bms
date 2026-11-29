@@ -78,7 +78,8 @@ export class SwPlanStills extends LitElement {
     .door { fill: var(--sw-danger, var(--ps-red)); fill-opacity: 0.35; stroke: var(--sw-danger, var(--ps-red)); stroke-width: 2; }
     .cam { fill: var(--sw-accent, var(--ps-blue)); stroke: #fff; stroke-width: 2; }
     .empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--sw-text-2, #5b6a85); font: 500 13px/1.4 var(--sw-font, system-ui); }
-    .live-off { position: absolute; inset-block-start: 8px; inset-inline-start: 8px; padding: 4px 10px; border-radius: 999px; background: linear-gradient(var(--sw-warning-soft), var(--sw-warning-soft)), var(--sw-menu-surface); border: 1px solid var(--sw-border-strong); color: var(--sw-text); font: 500 12px/1.4 var(--sw-font, system-ui); }
+    /* RELEASE-2570-TRAIN: the same 8 / 4 / 10 / 999 / 1 / 12 px on the token scale (design ratchet) */
+    .live-off { position: absolute; inset-block-start: var(--sw-s-2); inset-inline-start: var(--sw-s-2); padding: var(--sw-s-1) calc(var(--sw-s-1) * 2.5); border-radius: var(--sw-r-pill); background: linear-gradient(var(--sw-warning-soft), var(--sw-warning-soft)), var(--sw-menu-surface); border: calc(var(--sw-s-1) / 4) solid var(--sw-border-strong); color: var(--sw-text); font: 500 var(--sw-s-3)/1.4 var(--sw-font, system-ui); }
   `;
 
   private bandTimer = 0;

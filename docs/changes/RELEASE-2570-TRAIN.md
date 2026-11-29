@@ -140,6 +140,10 @@ pushed head of each branch was fetched and taken (all equal to the heads the lea
 - `frontend/tests/electricity-mocks.ts` (runner run 11 at `5922794a9`: "replace the counter" still failed on desktop - the preview never
   appeared): the mock answered `meters/{id}/replace/preview` as the replacement itself (its pattern matched `replace` first). It now
   has the preview route (nothing changes, `needs_confirm: false`), as the demo adapter has.
+- Design ratchet at the frozen head `a548c19df` (PC): px-literal 25513 -> 25523 - FIX-MH5-2573's stills "not available" pill
+  (`map/sw-plan-stills.ts .live-off`: 8 / 8 / 4 / 10 / 999 / 1 / 12 px) and the cross-section widget's "more" icon
+  (`xsection/xs-mini-widget.ts`: 12 / 12 / -2 px): written on the token scale with the same values (`--sw-s-1/2/3`, `--sw-r-pill`,
+  `calc()` of `--sw-s-1`); no look change; ratchet back to 25513.
 - Design ratchet (PC at `553194542`): px-literal 25513 -> 25516 - FIX-FE2-2570's `.scene-note` (`margin-block-start: 6px`,
   `screens/area-quick-sheet-css.ts`) and FIX-CORE-DATA-2570's counters list (`margin:6px ...;padding-inline-start:18px`,
   `screens/system-diagnostics.ts`). Written on the spacing scale with the same values (`calc(var(--sw-s-1) * 1.5)` = 6px,
@@ -348,6 +352,9 @@ test mock answered the preview as the replacement - fixed in `cfee40178`); `home
 24, `calendar_sync_fix_2570` 19, `calendar_sync_2300` 38, `calendar_connect_2330` 30, `calendar_engine_2300` 45, **`gate_trust_2570` 23 and
 `gate_trust_2571` 35 (Linux: the three PC-only failures confirmed as Windows-only)**, `fix_fe4_2572` 4, `fix_fe4_2572_water` 2,
 `water_meters_s1` 19 passed.
+
+FIX-MH5-2573 at `a548c19df` (PC): `gen_wire_types --check` 0; `i18n_backend_errors` 0 without English; `test_fix_mh5_2573` 10,
+`home_v3_p2` 42, `audited_refusals_sa2_04` 13, `i18n_errors_en` 9 passed; ruff clean; design ratchet UP (fixed above).
 
 FIX-GATE3-2571 at `eabf4e9b4` (PC, Windows): `test_gate_trust_2571` 30 passed, 5 skipped; `gate2_select` 17; `gate_addon_build` 6 passed,
 7 skipped; `gate_always_run` 19 passed. `test_gate_trust_2570`: 18 passed, 2 skipped, **3 failed on the PC only** - the three
