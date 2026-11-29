@@ -32,7 +32,7 @@ async function shot(page: Page, name: string, project: string) {
   await page.screenshot({ path: path.join(OUT, `${name}-${project}-${SIDE}.png`) });
 }
 
-async function openP3(page: Page, route: string, o: P3Opts, scheme: 'light' | 'dark', extra?: (page: Page) => Promise<void>) {
+async function openP3(page: Page, route: string, o: P3Opts, scheme: 'light' | 'dark', extra?: (page: Page) => Promise<unknown>) {
   await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: scheme });
   const mock = await mockP3(page, o);
   const layout = { welcomed: true, theme: scheme === 'dark' ? 'midnight' : 'classic', scheme };

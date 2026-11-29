@@ -6,7 +6,7 @@
 import { ApiError } from '../api/client';
 import { tr } from '../i18n/msg/plan-editor';
 
-export interface RollbackDeps {
+interface RollbackDeps {
   /** Saves the edit still waiting in the autosave; false = it could not be saved (nothing is restored). */
   flush(): Promise<boolean>;
   /** Whether the draft differs from the published structure (`geometry/diff` `same` false). Throws when it cannot be read. */
@@ -15,9 +15,9 @@ export interface RollbackDeps {
   rollback(discardDraft: boolean): Promise<unknown>;
 }
 
-export type RollbackResult = 'restored' | 'cancelled' | 'not_saved';
+type RollbackResult = 'restored' | 'cancelled' | 'not_saved';
 
-export function rollbackBody(when: string, draftLost: boolean): string {
+function rollbackBody(when: string, draftLost: boolean): string {
   return draftLost
     ? tr('לשחזר את המבנה שפורסם ב-{fmtWhen}? המבנה המפורסם כעת נשמר בהיסטוריה. בטיוטה יש שינויים שלא פורסמו - הם יימחקו ולא יישמרו בהיסטוריה.', { fmtWhen: when })
     : tr('לשחזר את המבנה שפורסם ב-{fmtWhen}? המבנה הנוכחי נשמר בהיסטוריה.', { fmtWhen: when });

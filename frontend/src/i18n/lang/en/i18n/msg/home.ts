@@ -388,8 +388,6 @@ export const en = {
   'אתמול {t}': 'Yesterday {t}',
   'מחר {t}': 'Tomorrow {t}',
   'ההודעה תושמע כשיסתיימו השעות השקטות': 'The message will be played when the quiet hours end',
-  'ההודעה הושמעה ב{name}': 'The message was played in {name}',
-  'ההודעה הושמעה בכל הבית': 'The message was played throughout the house',
   'כריזה בבית': 'Home announcement',
   'הודעה קולית ברמקולים': 'A voice message on the speakers',
   'הודעה מוכנה': 'Ready-made message',

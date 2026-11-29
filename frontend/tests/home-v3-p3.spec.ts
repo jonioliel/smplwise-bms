@@ -192,7 +192,7 @@ test.describe('HOME-V3-P3-2432 behaviour', () => {
     await shadowClick(page, '[data-p3-tpl="dinner"]');
     await shadowClick(page, '[data-p3-ann-send]');
     await expect.poll(() => callsTo(m, 'announcements').map((c) => c.body)).toEqual([expect.objectContaining({ scope: 'all', ref: '*', text: 'ארוחת ערב מוכנה, כולם לשולחן', template_id: 'dinner' })]);
-    await expect(inHome(page).locator('.toast2')).toContainText('ההודעה הושמעה בכל הבית');
+    await expect(inHome(page).locator('.toast2')).toContainText('ההודעה נשלחה לרמקולים בכל הבית'); // FIX-MH4-2572 (MH4-07): "sent", not "played"
     expect(callsTo(m, 'announcements/emergency')).toEqual([]);
   });
 

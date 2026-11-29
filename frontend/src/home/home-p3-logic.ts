@@ -177,7 +177,7 @@ export const TEMP_OK = new Set(['ok', 'off']);
 
 /** FIX-MH4-2572 (MH4-03): the house systems' summary - what needs attention, and what does not report (unknown is its own state: "all
  * fine" only when nothing is unknown). `failed` = the parts whose last read failed (their earlier data, if any, is still shown). */
-export interface SysCountsIn {
+interface SysCountsIn {
   gen: { supply: string; items: { state: string }[] } | null;
   elev: { state: string; stale?: boolean | null }[];
   temps: { status: string; stale?: boolean | null }[];

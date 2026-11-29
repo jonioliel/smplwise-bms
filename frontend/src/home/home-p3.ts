@@ -74,7 +74,7 @@ interface AnnTemplate { id: string; kind: string; name: Record<string, string>; 
 interface BillView { accounts: Wire.EnergyAccount[]; acc: string | null; status: Wire.EnergyAccountStatus | null; periods: Wire.EnergyAccountPeriod[]; loading: boolean; error: string }
 /** FIX-MH4-2572 (MH4-03): `failed` = the parts whose last read failed; their earlier data stays (marked "not updated"), never removed. */
 interface SysView { gen: GenHomeView | null; elev: Elevator[]; temps: TempUnit[]; failed: SysPart[] }
-export type SysPart = 'gen' | 'elev' | 'temps';
+type SysPart = 'gen' | 'elev' | 'temps';
 
 const enc = encodeURIComponent;
 const MEDIA_KINDS = 'screen,speaker,player,receiver,group';

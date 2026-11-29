@@ -3,7 +3,7 @@ import { isoZ } from '../api/day-format';
 import { addDays, homeZone, hourIn, wallInstant, ymdIn } from './home-zone';
 
 /** The sheet's choice: today or tomorrow, whole hours (an end at or before the start ends the next day). */
-export interface GuestHours { day: 'today' | 'tom'; from: number; to: number }
+interface GuestHours { day: 'today' | 'tom'; from: number; to: number }
 
 /** FIX-MH4-2572 (MH4-05): the guest's window as instants - the chosen hours on the chosen calendar day ("tomorrow" is the next date, not
  * now + 24 h) in the installation's zone. A window whose end has already passed is refused (null), never turned into another one: the
