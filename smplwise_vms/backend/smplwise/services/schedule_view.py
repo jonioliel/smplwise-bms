@@ -645,7 +645,7 @@ def item_run_reasons(ctx: Ctx, cls: str, entity_id: str, info: dict[str, Any] | 
             # FIX-AUTOMATION3-2571: the strongest-rights rule keeps its own code (403 forbidden, details.reason) as on the run routes
             out.append({"code": "forbidden", "message": r.get("message") or "", "entity_id": entity_id, "_unknown_reason": r.get("unknown_reason") or "scene_members_unknown"})
         elif code == "grant_required":
-            out.append({"code": "grant_required", "message": r.get("message") or "", "entity_id": entity_id, "_grant": r.get("grant"), "_member": r.get("entity_id")}  # `_` keys: the write path only)
+            out.append({"code": "grant_required", "message": r.get("message") or "", "entity_id": entity_id, "_grant": r.get("grant"), "_member": r.get("entity_id")})  # `_` keys: the write path only
         elif r.get("_remote"):
             out.append({"code": "entity_not_controllable", "message": r.get("message") or "", "entity_id": entity_id, "_remote": r["_remote"]})
         else:
