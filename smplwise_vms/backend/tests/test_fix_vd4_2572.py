@@ -91,15 +91,15 @@ def test_a_provision_export_file_of_the_repeated_hour_is_marked_guessed(settings
     assert coverage == "partial" and [f.ambiguous for f in files] == [True], [(f.start_at, f.ambiguous) for f in files]
     # the evidence manifest of such a file no longer states "times from the recorder"
     monkeypatch.setattr(exports, "ffmpeg_path", lambda: None)
-    d = tmp_path / "job"
-    d.mkdir()
-    (d / "000.ps").write_bytes(b"\x00\x00\x01\xba" + b"x" * 64)
+    job_dir = tmp_path / "job"
+    job_dir.mkdir()
+    (job_dir / "000.ps").write_bytes(b"\x00\x00\x01\xba" + b"x" * 64)
     f = files[0]
     f.state, f.size = "downloaded", 68
     payload = exports.Payload(files=[f], estimate_bytes=68, timezone="Asia/Jerusalem", coverage=coverage)
     row = {"camera_id": "cam1", "camera_name": "Gate", "requested_from": "2026-10-24T22:00:00Z", "requested_to": "2026-10-25T01:00:00Z"}
-    exports.Worker()._finish("job1", d, payload, [f], row)
-    manifest = json.loads((d / "manifest.json").read_text(encoding="utf-8"))
+    exports.Worker()._finish("job1", job_dir, payload, [f], row)
+    manifest = json.loads((job_dir / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["actual_times"] == "guessed" and manifest["source"]["files"][0]["time_basis"] == exports.TIME_BASIS_GUESSED, manifest
 
 
@@ -141,7 +141,7 @@ def _alarm_rows(app) -> tuple[list[dict], list[dict]]:
 
 @pytest.mark.parametrize("failure", [ApiError(503, "ha_unavailable", "x", retryable=True, details={"error": "ReadTimeout"}),
                                      ApiError(503, "bridge_error", "x", retryable=False, details={"status": 502})], ids=["read_timeout", "http_502"])
-def test_an_alarm_arm_whose_answer_was_lost_is_unknown(alarm_app, monkeypatch, failure):
+def test_an_alarm_arm_whose_answer_was_lost_is_unknown(alarm_app, monkeypatch, failure):  # noqa: F811 - a fixture
     app, s, c, calls, _ = alarm_app
     _no_code(c)
     sent: list[dict] = []
@@ -167,7 +167,7 @@ def test_an_alarm_arm_whose_answer_was_lost_is_unknown(alarm_app, monkeypatch, f
     assert "alarm panel" in (english(alarm_router.OUTCOME_UNKNOWN_TEXT) or ""), "the English of the new text"
 
 
-def test_an_alarm_arm_that_never_left_stays_failed(alarm_app, monkeypatch):
+def test_an_alarm_arm_that_never_left_stays_failed(alarm_app, monkeypatch):  # noqa: F811 - a fixture
     app, s, c, calls, _ = alarm_app
     _no_code(c)
 
@@ -183,7 +183,7 @@ def test_an_alarm_arm_that_never_left_stays_failed(alarm_app, monkeypatch):
 # ---------------------------------------------------------------- VD4-10: a 5xx status on a multimedia command
 
 @pytest.mark.parametrize("status", [500, 502, 504])
-def test_a_media_command_answered_5xx_is_unknown(media, monkeypatch, status):
+def test_a_media_command_answered_5xx_is_unknown(media, monkeypatch, status):  # noqa: F811 - a fixture
     app, c, key = media
     sent: list[dict] = []
 
@@ -200,7 +200,7 @@ def test_a_media_command_answered_5xx_is_unknown(media, monkeypatch, status):
     assert c.post(f"/api/v1/multimedia/devices/{key}/commands", json=b).status_code == 504 and len(sent) == 1
 
 
-def test_a_media_command_answered_4xx_stays_refused(media, monkeypatch):
+def test_a_media_command_answered_4xx_stays_refused(media, monkeypatch):  # noqa: F811 - a fixture
     app, c, key = media
     monkeypatch.setattr(ha_client, "call_bridge_execute", lambda _s, payload, timeout=15.0: (_ for _ in ()).throw(
         ApiError(503, "bridge_error", "x", retryable=False, details={"status": 422})))
@@ -238,19 +238,19 @@ def test_the_music_transport_tells_a_lost_answer_from_no_connection():
         assert err.value.sent is sent, status
 
 
-def test_a_queue_move_whose_answer_was_lost_is_unknown_and_never_shifted_twice(d):
+def test_a_queue_move_whose_answer_was_lost_is_unknown_and_never_shifted_twice(d):  # noqa: F811 - a fixture
     app, c, fake, bridge, keys, *_ = d
     connect(c)
     items = _rows(c, keys)
     original = fake.call
 
-    def lost(url, token, command, args):
+    def lost_answer(url, token, command, args):
         if command == "player_queues/move_item":
             original(url, token, command, args)  # the server moved the row ...
             raise ma_direct.MaError("unreachable", sent=True)  # ... and the answer was lost
         return original(url, token, command, args)
 
-    fake.call = lost  # type: ignore[method-assign]
+    fake.call = lost_answer  # type: ignore[method-assign]
     b = {"op": "move", "item": items["שיר 6"], "to": 4}
     from test_media_ma_direct import body as qbody
 
@@ -265,7 +265,7 @@ def test_a_queue_move_whose_answer_was_lost_is_unknown_and_never_shifted_twice(d
     assert again.status_code == 504 and len(_sent(fake, "player_queues/move_item")) == 1, "a second press of the same request shifts nothing"
 
 
-def test_a_queue_edit_that_never_left_stays_unavailable(d):
+def test_a_queue_edit_that_never_left_stays_unavailable(d):  # noqa: F811 - a fixture
     app, c, fake, bridge, keys, *_ = d
     connect(c)
     items = _rows(c, keys)
