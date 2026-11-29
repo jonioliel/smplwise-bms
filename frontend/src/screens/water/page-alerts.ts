@@ -26,8 +26,8 @@ import { PollController } from '../../components/poll-controller';
 import { ToastController } from '../../components/toast-controller';
 
 const POLL_MS = 60_000;
-/** UTIL-FOLLOWUPS-2580 (review CU2-27 b): rows per server page of the log; "older alerts" reads the next one. The poll re-reads what is
- * loaded (at most the server's 1000; older rows already loaded are kept after the fresh head). */
+/** UTIL-FOLLOWUPS-2580 (review CU2-27 b): rows per server page of the log; the older-alerts key reads the next one. The poll re-reads what is
+ * loaded (at most the 1000 of the server; older rows already loaded are kept after the fresh head). */
 const PAGE_ROWS = 100;
 const MAX_READ = 1000;
 const p2 = (n: number) => String(n).padStart(2, '0');
@@ -44,10 +44,10 @@ const csvCell = (s: string) => `"${csvSafe(s).replace(/"/g, '""')}"`; // i18n-ke
  * "כללי דליפה" for managers), four tiles (פתוחות, נסגרו השבוע, מנודנדות, the rule in force), the table (מונה, אזור, סוג, מאז, ערך, מצב, the
  * actions: אישור + the snooze split button for water.ack) and phone rows. An open row opens the meter card.
  *
- * UTIL-FOLLOWUPS-2580 (review CU2-27 b): the log is read from the server in pages (`next_cursor`; the "older alerts" key loads the next, older
- * page) and the filter is the server's (`state`). On a desktop the table's rows that fit are page 1 and the rest are on the next pages
- * (`sw-pager`, components/page-fit.ts; the long lists set to scroll: the table scrolls inside its card as before). The tile "closed this
- * week" is the server's count (`closed_7d`), not the loaded rows'.
+ * UTIL-FOLLOWUPS-2580 (review CU2-27 b): the log is read from the server in pages (`next_cursor`; the older-alerts key loads the next, older
+ * page) and the filter is the one of the server (`state`). On a desktop the rows of the table that fit are page 1 and the rest are on the next pages
+ * (`sw-pager`, components/page-fit.ts; the long lists set to scroll: the table scrolls inside its card as before). The closed-this-week tile
+ * is the count of the server (`closed_7d`), not of the loaded rows.
  */
 @customElement('water-alerts-page')
 export class WaterAlertsPage extends LitElement {
@@ -66,7 +66,7 @@ export class WaterAlertsPage extends LitElement {
     return this.toaster.text;
   }
   @state() private filter: 'open' | 'all' = 'open';
-  /** the server's cursor of the next (older) page; null = everything is loaded */
+  /** the cursor of the next (older) page from the server; null = everything is loaded */
   @state() private cursor: string | null = null;
   @state() private loadingMore = false;
   private loadSeq = 0;
@@ -75,11 +75,11 @@ export class WaterAlertsPage extends LitElement {
   private stop?: () => void;
   private poller = new PollController(this); // CR-POLL-SCREENS-B-2440 (D2): the shared poll - visible only, never two reads at once, one catch-up read on return
 
-  /** UTIL-FOLLOWUPS-2580: the table card's rows overflow it (measured while it is not paged). The card is as tall as its rows, so the
+  /** UTIL-FOLLOWUPS-2580: the rows of the table card overflow it (measured while it is not paged). The card is as tall as its rows, so the
    * pages start only once the rows do not fit - a short log keeps the card as it was (no page break measured against a card that has no
    * room to spare). Back to false when the set changes or shrinks. */
   @state() private overflowing = false;
-  /** UTIL-FOLLOWUPS-2580: the measured pages of the table card (keep the place on a poll, a resize and "older alerts") */
+  /** UTIL-FOLLOWUPS-2580: the measured pages of the table card (keep the place on a poll, a resize and the older-alerts key) */
   private fit = new PageFit(this, () => this.renderRoot.querySelector<HTMLElement>('[data-alerts-region]'), () => this.phase === 'ready' && this.items.length > 0 && this.overflowing, undefined, { keep: true, content: true });
 
   static styles = [waterCss, bubbleChrome, css`
@@ -144,7 +144,7 @@ export class WaterAlertsPage extends LitElement {
     }
   }
 
-  /** "older alerts": the next (older) page from the server, appended; the pages show its first row. */
+  /** The older-alerts key: the next (older) page from the server, appended; the pages show its first row. */
   private async loadMore() {
     if (!this.cursor || this.loadingMore) return;
     this.loadingMore = true;
