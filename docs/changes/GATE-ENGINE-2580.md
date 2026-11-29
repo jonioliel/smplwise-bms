@@ -60,10 +60,19 @@ Workstation (pure Python, one file at a time):
 - `scripts/gate/selftest_gate_trust.py`: SELFTEST PASSED (TR-05 / TR-07 / TR-09 unchanged).
 - `scripts/gate/selftest_engine_sync.py`: SELFTEST PASSED (now also refuses on drift of `gate_release.sh` and `engine_sync.py`).
 - `release_gate.py --plan --root <worktree> --tier L`: v2 "backend 9 shards ~120 min" (6 balanced + 3 alone), no error.
-- `smplwise_vms/backend/tests/test_gate_engine_2580.py`: NOT_RUN on the workstation (no backend venv there) - see the runner job.
+- `smplwise_vms/backend/tests/test_gate_engine_2580.py`: not run on the workstation (no backend venv there) - run on the runner.
 
-Runner (slot B, `~/work/p2580_gateeng_job.sh`, log `~/work/p2580_gateeng_job.log`; it waits for the running full gate):
-RUNNER_RESULTS_PLACEHOLDER
+Runner (slot B, `~/work/p2580_gateeng_job.sh`, log `~/work/p2580_gateeng_job.log`; fake data only, no engine, no lock):
+ran 14:17-14:30 UTC during the full gate (slot B had 6.8 GB free), after = `9bbd6eb27`, before = `aaadfbb3d`:
+- BEFORE `selftest_gate_engine_2580.py` on the base files: `SELFTEST FAILED (21)` (the same 21 cases as on the workstation).
+- BEFORE `pytest tests/test_gate_engine_2580.py` on the base files: 2 failed.
+- AFTER: `selftest_gate_engine_2580.py` SELFTEST PASSED (including the `anchor_base()` shell run under bash); `selftest_gate_trust.py`,
+  `selftest_engine_sync.py`, `selftest_gate.py`, `selftest_gate_fast.py` SELFTEST PASSED; `selftest_gate_speed_2550.py` SELFTEST OK;
+  `test_selftest_hermetic.py` HERMETIC; `bash -n` of release_gate2.sh / branch_check.sh / gate_release.sh OK.
+- AFTER backend pytest, one process per file: test_gate_engine_2580 2 passed; test_gate_trust_2570 23 passed; test_gate_trust_2571
+  35 passed; test_gate_speed 19 passed; test_fixture_job 16 passed; test_gate_addon_build 13 passed; test_nightly_lightening_2560
+  2 passed; test_gate2_select 17 passed; test_gate_visual_block_t074 14 passed.
+- AFTER `release_gate.py --plan --root <worktree> --tier L`: "v2: ... backend 9 shards ~120 min".
 
 NOT_RUN: a real engine run with the heavy shards (the next full gate after the install shows the RSS per shard in its resources line);
 a real `--after` run (none was started: a gate was running).
