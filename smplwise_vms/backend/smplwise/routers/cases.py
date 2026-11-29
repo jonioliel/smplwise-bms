@@ -94,6 +94,31 @@ def _require_manage(conn: sqlite3.Connection, principal: Principal) -> None:
         require(conn, principal, "cases.manage", INSTALLATION)
 
 
+CASE_HIDDEN_TEXT = "בתיק יש פריטים שאינך רשאי לראות או לנהל, ולכן אי אפשר לשנות או למחוק אותו. פנה למי שמנהל את כל המצלמות של התיק."
+
+
+def _require_whole_case(conn: sqlite3.Connection, principal: Principal, request: Request, case_id: str, action: str) -> None:
+    """FIX-SA4-2572 (fourth deep review SA4-02, owner decision a): a write to the case as a whole (edit, close / reopen, delete)
+    needs the caller to read AND manage every item of it - the rule `download_bundle` applies to reading: an item of a camera
+    needs events.read and cases.manage on that camera, an imported item (it belongs to no camera here) both at the installation.
+    Otherwise the audited 403 says how many items are out of reach (never which)."""
+    read = visible_camera_ids(conn, principal, "events.read")
+    manage = visible_camera_ids(conn, principal, "cases.manage")
+    if read is None and manage is None:
+        return
+    hidden = 0
+    for it in store.case_items(conn, case_id):
+        if it["origin_json"]:
+            hidden += 1
+        elif it["camera_id"] and ((read is not None and it["camera_id"] not in read) or (manage is not None and it["camera_id"] not in manage)):
+            hidden += 1
+    if not hidden:
+        return
+    audit(conn, actor=principal, action=action, decision="denied", resource_type="case", resource_id=case_id, reason="case_items_out_of_scope",
+          request_id=_rid(request), details={"hidden_items": hidden})
+    raise ApiError(403, "forbidden", CASE_HIDDEN_TEXT, details={"permission": "cases.manage", "reason": "case_items_out_of_scope", "hidden_items": hidden})
+
+
 def _get(conn: sqlite3.Connection, case_id: str) -> sqlite3.Row:
     row = store.case(conn, case_id)
     if not row:
@@ -313,6 +338,7 @@ def get_case(case_id: str, request: Request, principal: Principal = Depends(curr
 def patch_case(case_id: str, body: CasePatch, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     _require_manage(conn, principal)
     r = _get(conn, case_id)
+    _require_whole_case(conn, principal, request, case_id, "case.update")  # FIX-SA4-2572 (SA4-02)
     if body.revision != r["revision"]:
         raise conflict("stale_revision", "התיק השתנה בינתיים; טען מחדש.", current_revision=r["revision"], sent_revision=body.revision)
     fields: dict[str, Any] = {}
@@ -335,6 +361,7 @@ def patch_case(case_id: str, body: CasePatch, request: Request, principal: Princ
 def delete_case(case_id: str, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> None:
     _require_manage(conn, principal)
     r = _get(conn, case_id)
+    _require_whole_case(conn, principal, request, case_id, "case.delete")  # FIX-SA4-2572 (SA4-02): never items the caller cannot see
     n = store.delete_case(conn, case_id)
     audit(conn, actor=principal, action="case.delete", decision="allowed", resource_type="case", resource_id=case_id, request_id=_rid(request),
           details={"title": r["title"], "items": n, "origin": r["origin"], "import_sha256": r["import_sha256"]})
@@ -520,6 +547,10 @@ def remove_item(case_id: str, item_id: str, request: Request, principal: Princip
         raise not_found("הפריט לא נמצא.")
     if it["origin_json"]:
         raise conflict("imported_read_only", "פריט מיובא הוא חלק מהחבילה המקורית ואינו ניתן להסרה; מחיקת התיק מסירה את כל הייבוא.")
+    if it["camera_id"]:
+        # FIX-SA4-2572 (SA4-02): the item's own camera decides - cases.manage there (and reading it), not on some other camera
+        require_camera(conn, principal, it["camera_id"], "events.read")
+        require_camera(conn, principal, it["camera_id"], "cases.manage")
     now = now_iso()
     if it["file_path"]:
         p = case_file(settings_of(request).data_dir, it["file_path"])  # BACKEND-SAFETY-2435: never unlink outside data/cases|imported

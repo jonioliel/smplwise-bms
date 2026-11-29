@@ -82,6 +82,8 @@ export class SystemDevices extends LitElement {
   @state() private message = '';
   @state() private error = '';
   @state() private dialog = false;
+  /** FIX-SA4-2572 (fourth deep review SA4-07 item 5): the manual registration's own error, shown in its dialog (not the page's). */
+  @state() private dialogError = '';
   @state() private formChannel = 1;
   @state() private formAlias = '';
   @state() private alias = '';
@@ -391,13 +393,13 @@ export class SystemDevices extends LitElement {
 
   private async register() {
     this.busy = true;
-    this.error = '';
+    this.dialogError = '';
     try {
       await registerCamera({ channel: this.formChannel, alias: this.formAlias.trim() });
       this.dialog = false;
       await this.reload();
     } catch (err) {
-      this.error = describeError(err);
+      this.dialogError = describeError(err);
     } finally {
       this.busy = false;
     }
@@ -406,10 +408,12 @@ export class SystemDevices extends LitElement {
   private async saveAlias(id: string) {
     this.busy = true;
     this.error = '';
+    const alias = this.alias.trim();
     try {
-      await updateCamera(id, { alias: this.alias.trim() || undefined });
+      // FIX-SA4-2572 (SA4-07 item 5): an empty field clears the alias (the recorder's name shows again) - it used to send nothing
+      await updateCamera(id, { alias });
       await this.reload();
-      this.message = tr('הכינוי נשמר (השם במקליט לא השתנה)');
+      this.message = alias ? tr('הכינוי נשמר (השם במקליט לא השתנה)') : tr('הכינוי נמחק: מוצג השם מהמקליט');
     } catch (err) {
       this.error = describeError(err);
     } finally {
@@ -543,7 +547,7 @@ export class SystemDevices extends LitElement {
         ${api && this.canSync ? html`<sw-button slot="actions" icon="refresh" ?disabled=${this.busy} @click=${() => this.sync()}>${this.busy ? tr('מסנכרן…') : vt('videoCopy.syncFromRecorder')}</sw-button>` : html`<sw-button slot="actions" icon="refresh" ?disabled=${api || isApi()}>${tr('בדיקת יכולות (קריאה)')}</sw-button>`}
         ${recorderFacts ? html`<sw-button slot="actions" icon="info" data-health-recorder-open aria-haspopup="dialog" aria-expanded=${String(this.recorderOpen)} @click=${() => (this.recorderOpen = true)}>${vt('videoCopy.recorderDetails')}</sw-button>` : nothing}
         ${api && this.discovery ? html`<div style="font-size:var(--sw-fs-xs);color:${this.discovery.cameras_last_error ? 'var(--sw-danger)' : 'var(--sw-text-3)'};margin-block-end:8px">${tr('גילוי אוטומטי מהמקליט כל {n} דק׳', { n: Math.round(this.discovery.interval_s / 60) })} · ${this.discovery.cameras_last_error ? tr('נכשל: {error}', { error: this.discovery.cameras_last_error }) : this.discovery.cameras_last_ok ? tr('הצליח {time}', { time: this.discovery.cameras_last_ok.replace('T', ' ').replace('Z', ' UTC') }) : tr('טרם רץ')}${this.discovery.streams_last_error ? ` · ${tr('זרמי go2rtc: {error}', { error: this.discovery.streams_last_error })}` : ''}</div>` : nothing}
-        ${api && this.canSync ? html`<sw-button slot="actions" variant="primary" icon="plus" @click=${() => { this.dialog = true; this.formAlias = ''; this.formChannel = (all.length ? Math.max(...all.map((c) => c.channel)) : 0) + 1; }}>${tr('רישום ידני')}</sw-button>` : nothing}
+        ${api && this.canSync ? html`<sw-button slot="actions" variant="primary" icon="plus" @click=${() => { this.dialog = true; this.dialogError = ''; this.formAlias = ''; this.formChannel = (all.length ? Math.max(...all.map((c) => c.channel)) : 0) + 1; }}>${tr('רישום ידני')}</sw-button>` : nothing}
         ${this.message ? html`<div class="ok">${this.message}</div>` : nothing}
         ${this.error && !(isApi() && !api) ? html`<div class="err">${this.error}</div>` : nothing}
         ${api && this.image ? html`<camera-image-health-card .data=${this.image} .selected=${this.imageFilter}
@@ -595,7 +599,7 @@ export class SystemDevices extends LitElement {
           ? html`<sw-dialog open heading=${tr('רישום מצלמה ידני')} subheading=${tr('כשהמקליט לא מוגדר עדיין; הסנכרון יעדכן שם ומצב')} @close=${() => (this.dialog = false)}>
               <sw-field label=${tr('מספר ערוץ במקליט')}><input type="number" min="1" max="256" data-ltr .value=${String(this.formChannel)} @input=${(e: Event) => (this.formChannel = Number((e.target as HTMLInputElement).value))} /></sw-field>
               <sw-field label=${tr('כינוי')}><input .value=${this.formAlias} @input=${(e: Event) => (this.formAlias = (e.target as HTMLInputElement).value)} placeholder=${tr('למשל: כניסה ראשית')} /></sw-field>
-              ${this.error ? html`<div class="err">${this.error}</div>` : nothing}
+              ${this.dialogError ? html`<div class="err" role="alert" data-cam-register-error>${this.dialogError}</div>` : nothing}
               <sw-button slot="footer" variant="ghost" @click=${() => (this.dialog = false)}>${tr('ביטול')}</sw-button>
               <sw-button slot="footer" variant="primary" ?disabled=${!this.formAlias.trim() || this.busy} @click=${() => this.register()}>${tr('רישום')}</sw-button>
             </sw-dialog>`
