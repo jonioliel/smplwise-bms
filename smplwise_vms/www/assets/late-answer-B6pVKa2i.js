@@ -1,1 +1,0 @@
-function o(n,t){return n===t}class c{constructor(){this.n=0}begin(){return this.n+=1,this.n}current(t){return t===this.n}}async function l(n,t,u=()=>!0){const e=[];let r=null,s=0;const i=Math.max(1,Math.floor(t));for(;s<i;){const a=await n(r);if(!u())return null;if(e.push(...a.items),s+=1,r=a.next_cursor,!r)break}return{items:e,next:r,pages:s}}export{c as L,l as r,o as s};
