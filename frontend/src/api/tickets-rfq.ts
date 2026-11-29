@@ -142,7 +142,7 @@ export interface RfqVendor {
 }
 
 /** The reminder's counts (POST .../remind `reminded`); FIX-TK5-2573 (TK5-03): `no_link` = invited by a message, his link no longer live. */
-export interface RfqReminded { queued: number; manual: number; skipped: number; no_link?: number }
+interface RfqReminded { queued: number; manual: number; skipped: number; no_link?: number }
 
 export interface RfqAward {
   id: string;
