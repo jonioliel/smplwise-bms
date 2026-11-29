@@ -9,7 +9,8 @@
 #                   (TR-09): only with a coverage anchor behind the head - a completed FULL run (green, or red on this branch) or a
 #                   green nightly at an ancestor at most GATE2_ANCHOR_MAX_COMMITS (20) commits / GATE2_ANCHOR_MAX_HOURS (36) h /
 #                   GATE2_ANCHOR_MAX_PRODUCT_FILES (40) product files behind (gate_entry.py anchor); without one the FULL tier runs,
-#                   the reason is printed and kept in gate_<b>_<sha>.anchor.json and in the gate-2 summary
+#                   the reason is printed and kept in gate_<b>_<sha>.anchor.json and in the gate-2 summary.
+#                   FIX-GATE3-2571 (CD3-10): a report of the head's OWN sha (no fix since) -> the FULL tier, said up front
 #     --accept-no-anchor "<reason>"  keep the targeted --after run without an anchor; the reason goes on record. Env: GATE2_ACCEPT_NO_ANCHOR
 #     --full        no selection: the full tier L on the v2 schedule (what release_gate.sh --schedule v2 does) - in-place rollback
 #     --keep-heavy  do not defer the heavy unchanged sweeps to the nightly (GATE2_DEFER_HEAVY=0)
@@ -39,11 +40,12 @@
 #      (explicit wins; else GATE-SPEED-2550: max(derived cap, plan ESTIMATE high x 1.25 x load factor) - gate_budget.py limit)
 #   7. gate2_verdict.py: gate_<b>_<sha>.gate2.md (quarantine applied, next step); when EVERY failure is quarantined it re-runs
 #      only those tests on the same sha once (the first report is kept as .gate2-first.json); quarantined VISUAL cases are re-checked
-#      by the engine itself in that re-run (GATE2_RERUN_ONLY overrides the --no-visual below, T074)
+#      by the engine itself in that re-run (GATE2_RERUN_ONLY overrides the --no-visual below, T074); a re-run that falls back to
+#      the full tier gets the full-tier limit (FIX-GATE3-2571, CD3-06; gate2_select.py rerun)
 # Exit: 0 pass, 1 fail (also: the backend lint blocks, TR-05), 2 usage or engine drift refused (TR-02), 3 lock busy.
 set -uo pipefail
 export PATH="$HOME/smplwisebms/.venv/bin:/usr/local/bin:/usr/bin:/bin:$PATH"
-case "${1:-}" in -h|--help|"") sed -n 2,44p "$0"; exit 0;; esac
+case "${1:-}" in -h|--help|"") sed -n 2,45p "$0"; exit 0;; esac
 G2="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 V1="${GATE2_V1_DIR:-$HOME}"
 REPO="${GATE2_REPO:-$HOME/smplwisebms}"
@@ -90,6 +92,13 @@ anchor_check() {
   rm -f "$3.out"
   return $rc
 }
+# same_sha_after <repo> <head ref>: rc 0 = the --after report's sha IS the head (FIX-GATE3-2571, CD3-10)
+same_sha_after() {
+  local a h
+  a="$(git -C "$1" rev-parse --verify -q "${ASHA}^{commit}" 2>/dev/null)" || return 1
+  h="$(git -C "$1" rev-parse --verify -q "$2^{commit}" 2>/dev/null)" || return 1
+  [ -n "$a" ] && [ "$a" = "$h" ]
+}
 # lint_lane <checkout> <json out>: rc 1 = a blocking backend lint finding in THAT checkout (TR-05); NOT_RUN / timeout never blocks
 lint_lane() {
   [ "${GATE_BACKEND_LINT:-1}" != 0 ] || { echo "  backend lint: off (GATE_BACKEND_LINT=0)"; return 0; }
@@ -118,7 +127,9 @@ if [ "$DRY" = 1 ]; then
   echo "gate2 dry-run: branch $BR (head $(git -C "$ROOT" rev-parse --short HEAD)), base $BASE, checkout $ROOT"
   [ -f "$G2/engine_sync.py" ] && "$PY3" "$G2/engine_sync.py" check --repo "$REPO" --ref "origin/$BR" --warn-only
   "$PY3" "$G2/gate2_select.py" nightly --results "$RES" 2>/dev/null | sed -n 's/^ *"\(ok\|why\)": /  nightly safety net: \1 = /p'
-  if [ -n "$AFTER" ]; then
+  if [ -n "$AFTER" ] && same_sha_after "$ROOT" HEAD; then
+    echo "  --after $(basename "$AFTER") is a report of the head itself: a real run would run the FULL tier (no fix to re-check; FIX-GATE3-2571)"
+  elif [ -n "$AFTER" ]; then
     anchor_check "$ROOT" "$(git -C "$ROOT" rev-parse HEAD)" "${TMPDIR:-/tmp}/gate2_dry_${TAG}.anchor.json" \
       || echo "  -> a real run would run the FULL tier instead of the targeted --after selection (TR-09)"
   fi
@@ -167,9 +178,20 @@ if [ -f "$G2/engine_sync.py" ]; then
     ${DRIFT_OK:+--allow-drift "$DRIFT_OK"}
   src=$?
   if [ "$src" = 4 ]; then echo "gate2: REFUSED - engine drift (see above); nothing was run"; exit 2; fi
-  [ "$src" = 0 ] || echo "gate2: WARNING - the engine drift check could not run (rc=$src); the engine was NOT verified"
+  # FIX-GATE3-2571 (CD4-10): a check that could not run proves nothing - refused like a drift, unless --engine-drift-ok
+  if [ "$src" != 0 ]; then
+    [ -n "$DRIFT_OK" ] || { echo "gate2: REFUSED - the engine drift check could not run (rc=$src): the engine is NOT verified; nothing was run (--engine-drift-ok \"<reason>\" runs anyway)"; exit 2; }
+    echo "gate2: WARNING - the engine drift check could not run (rc=$src); running unverified by --engine-drift-ok: $DRIFT_OK"
+  fi
 else
-  echo "gate2: WARNING - $G2/engine_sync.py is not installed: the engine was NOT compared with the tree (GATE-HARDEN-2520 install step)"
+  [ -n "$DRIFT_OK" ] || { echo "gate2: REFUSED - $G2/engine_sync.py is not installed: the engine cannot be compared with the tree (GATE-HARDEN-2520 install step); nothing was run (--engine-drift-ok \"<reason>\" runs anyway)"; exit 2; }
+  echo "gate2: WARNING - $G2/engine_sync.py is not installed; running unverified by --engine-drift-ok: $DRIFT_OK"
+fi
+# FIX-GATE3-2571 (CD3-10): --after a report of the head ITSELF has no fix to re-check (and the report would be renamed to
+# .pre-gate2.json below, before the engine reads it): say so up front and run the FULL tier (--resume reuses its finished units)
+if [ -n "$AFTER" ] && [ "$FULL" = 0 ] && same_sha_after "$REPO" "origin/$BR"; then
+  echo "gate2: --after $(basename "$AFTER") is a report of the head itself ($HSHA): no fix to re-check -> FULL tier instead of the targeted selection"
+  FULL=1; AFTER=""; BASE=""
 fi
 if [ -z "$BASE" ]; then
   BASE="$(git -C "$REPO" describe --tags --abbrev=0 --match 'v[0-9]*' "origin/$BR" 2>/dev/null)" || { echo "no v* tag below origin/$BR; pass --base"; exit 2; }
@@ -247,6 +269,10 @@ R="$RES/gate_${TAG}_${SHA}"
 if [ -e "$R.json" ] || [ -d "$R.logs" ]; then        # an earlier gate of the same sha: keep it (the engine overwrites it)
   for e in json md selection.json; do [ -e "$R.$e" ] && mv -f "$R.$e" "$R.pre-gate2.$e"; done
   [ -d "$R.logs" ] && { rm -rf "$R.pre-gate2.logs"; mv "$R.logs" "$R.pre-gate2.logs"; }
+  # FIX-GATE3-2571 (CD3-10): an --after report that was just renamed is read from its kept copy (never a missing file)
+  if [ -n "${GATE2_AFTER_REPORT:-}" ] && [ "$GATE2_AFTER_REPORT" = "$(readlink -f "$R.json")" ]; then
+    export GATE2_AFTER_REPORT="$(readlink -f "$R.pre-gate2.json")"
+  fi
 fi
 
 echo "gate2: $BR @ $SHA, base $BASE, full=$FULL, shards=${GATE_BACKEND_SHARDS:-default} slots=${GATE_PW_SLOTS:-default}, limit ${GATE_TOTAL_SECS}s"
@@ -259,8 +285,20 @@ if [ "$vrc" = 10 ]; then
   echo "gate2: every failure is quarantined -> re-running ONLY those tests on $SHA"
   cp -p "$R.json" "$R.gate2-first.json"; cp -p "$R.md" "$R.gate2-first.md" 2>/dev/null
   [ -e "$R.selection.json" ] && cp -p "$R.selection.json" "$R.gate2-first.selection.json"
-  GATE2_AFTER_REPORT="$R.gate2-first.json" GATE2_RERUN_ONLY=1 GATE_SELECT_ENABLE=1 \
-    timeout -k 30 1800 "$PY3" "$G2/release_gate.py" "$BR" --tier L --schedule v2 --no-visual --select-base "$SHA"
+  # FIX-GATE3-2571 (CD3-06): a re-run that falls back to the full tier (an unmappable process-level failure, or nothing maps to a
+  # test file) gets the full-tier limit, and the engine is told its real limit (GATE_TOTAL_SECS) - it used to plan with the first
+  # run's budget under a fixed 1800 s time-out and was always killed
+  RLIM="${GATE2_RERUN_SECS:-1800}"
+  RMODE="$("$PY3" "$G2/gate2_select.py" rerun --root "$WT" --after "$R.gate2-first.json" 2>/dev/null)"
+  if ! printf %s "$RMODE" | grep -q '"mode": "targeted"'; then
+    RPLAN="$("$PY3" "$G2/gate2_select.py" plan --root "$WT" --base "$BASE" --head HEAD 2>/dev/null | grep -E 'ESTIMATE|full (backend|frontend)')" || RPLAN=""
+    RLIM="$(printf '%s\n' "$RPLAN" | effective_limit full 12000)"
+    echo "gate2: the re-run falls back to the FULL tier ($(printf %s "$RMODE" | sed -n 's/.*"why": "\(.*\)"}$/\1/p' | cut -c1-200)) -> limit ${RLIM}s"
+  else
+    echo "gate2: targeted re-run ($(printf %s "$RMODE" | sed -n 's/.*"why": "\(.*\)"}$/\1/p')), limit ${RLIM}s"
+  fi
+  GATE_TOTAL_SECS="$RLIM" GATE2_AFTER_REPORT="$R.gate2-first.json" GATE2_RERUN_ONLY=1 GATE_SELECT_ENABLE=1 \
+    timeout -k 30 "$RLIM" "$PY3" "$G2/release_gate.py" "$BR" --tier L --schedule v2 --no-visual --select-base "$SHA"
   "$PY3" "$G2/gate2_verdict.py" "$R.json" --branch "$BR" --second
   vrc=$?
 fi

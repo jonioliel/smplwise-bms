@@ -7,12 +7,18 @@ import { debouncedCommand, runCommand, type CommandState } from '../api/device-c
 import { followBulk, previewBulk, runBulk, type BulkScope } from '../api/device-bulk';
 import { httpAutomations } from '../api/automations';
 import { describeError } from '../api/client';
+import { physicalOutcome } from '../api/physical-outcome';
+import { tr } from '../i18n/msg/home';
 import { makeTargetSender } from './home-target';
 import { runHomeScene, type SceneOutcome } from './home-scene-run';
 import type { RunAsk } from '../api/run-confirm';
 import type { HLight, HLoad, HRoom, HShade, HZone, HDoor, HScene } from './home-api';
 
-export type Outcome = { ok: boolean; note: string | null };
+/** `unknown`: the command may have left and its result is not known (amber, "check before sending again" - never "failed", never
+ * "done"). `superseded`: a newer command for the same control replaced it (only `run(..., settleSuperseded)` reports it). */
+export type Outcome = { ok: boolean; note: string | null; unknown?: boolean; superseded?: boolean };
+/** FIX-MH3-2571 (MH3-04): a turn-off of several devices - how many were asked and how many did not confirm (or were not sent). */
+export type OffOutcome = Outcome & { total: number; missing: number };
 const domainOf = (id: string) => id.split('.')[0];
 
 // MEDIUM-REST-2540 (SCR-30): the devices this person's commands are acting on, so an overview read does not put back the state from
@@ -54,13 +60,22 @@ export function localIds(since: number, now = Date.now()): Set<string> {
   return out;
 }
 
-function run(key: string, id: string, action: string, args: Record<string, unknown> = {}, confirmed = false): Promise<Outcome> {
+/** One command. A command superseded by a newer one with the same key never hears its own outcome (runCommand drops it: the newer one
+ * tells the screen what to show), so its promise stays pending - except with `settleSuperseded` (FIX-MH3-2571, MH3-01: the A/C turn-on
+ * that later taps wait for), which then settles as `{ ok: false, superseded: true }` once runCommand is done with it. */
+function run(key: string, id: string, action: string, args: Record<string, unknown> = {}, confirmed = false, settleSuperseded = false): Promise<Outcome> {
   const release = hold(id);
   return new Promise((resolve) => {
+    let settled = false;
     void runCommand(key, domainOf(id), id, action, args, true, (s: CommandState<boolean>) => {
       if (s.phase === 'pending') return;
-      resolve({ ok: s.phase !== 'rolled_back', note: s.note });
-    }, { confirmed }).finally(release);
+      settled = true;
+      // FIX-MH3-2571: a rollback without an answer is unknown (amber), not a failure (the review of the row: a lost turn-on answer read red)
+      resolve({ ok: s.phase !== 'rolled_back', note: s.note, ...(s.phase === 'rolled_back' && s.unknown ? { unknown: true } : {}) });
+    }, { confirmed }).finally(() => {
+      release();
+      if (settleSuperseded && !settled) resolve({ ok: false, note: null, superseded: true });
+    });
   });
 }
 
@@ -82,32 +97,49 @@ export function setLevel(l: HLight, v: number, done: (o: Outcome) => void): void
 
 /** Lights off in a set of rooms: lights and light-typed switches only (a boiler, a fridge, a socket never). `lit` = the lights that
  * were on BEFORE the screen showed them off (MEDIUM-REST-2540: the screen turns them off at once, so reading `on` here found none). */
-export async function lightsOff(rooms: HRoom[], scope: { kind: BulkScope; id: string; building?: string } | null, lit: HLight[] = rooms.flatMap((r) => r.lights.filter((l) => l.on && l.can))): Promise<Outcome> {
+export async function lightsOff(rooms: HRoom[], scope: { kind: BulkScope; id: string; building?: string } | null, lit: HLight[] = rooms.flatMap((r) => r.lights.filter((l) => l.on && l.can))): Promise<OffOutcome> {
   if (scope) {
     const release = lit.map((l) => hold(l.id));
+    let step: 'preview' | 'run' | 'follow' = 'preview';
     try {
       // MULTI-BUILDING-HOME-2500 (owner Q66): "כבה הכל" of one building names it - the server cuts the scope to that building's areas
       const p = await previewBulk(scope.kind, scope.id, 'lights_off', undefined, undefined, undefined, scope.building);
+      step = 'run';
       const first = await runBulk(scope.kind, scope.id, 'lights_off', p.digest, undefined, undefined, undefined, scope.building);
+      step = 'follow';
       const r = await followBulk(first, () => undefined);
-      return { ok: r.counts.total === 0 || (r.counts.confirmed + (r.counts.sent ?? 0)) > 0, note: null };
+      // FIX-MH3-2571 (MH3-04): the counts decide - one confirmed light of thirty is not "done"; a run still going after the follow's
+      // window is not known yet
+      const c = r.counts;
+      const missing = Math.max(0, c.total - c.confirmed - (c.sent ?? 0));
+      return { ok: missing === 0 && r.done, note: null, total: c.total, missing, unknown: !r.done };
     } catch (err) {
-      return { ok: false, note: describeError(err) };
+      // nothing was sent when the preview failed or the run was refused; a lost answer of the run (or of its follow) is unknown
+      const unknown = step === 'follow' || (step === 'run' && physicalOutcome(err) === 'unknown');
+      return { ok: false, note: describeError(err), total: lit.length, missing: lit.length, unknown };
     } finally {
       for (const f of release) f();
     }
   }
-  const res = await Promise.all(lit.filter((l) => l.can).map((l) => setPower(l, false)));
-  const bad = res.find((o) => !o.ok);
-  return { ok: !bad, note: bad?.note ?? null };
+  // MH4-04: each command settles even when a newer tap on the same light replaces it (`settleSuperseded`), so the batch always ends
+  return several(await Promise.all(lit.filter((l) => l.can).map((l) => run(`home:${l.id}`, l.id, `${domainOf(l.id)}.turn_off`, {}, false, true))));
+}
+
+/** A batch of single commands: a command replaced by a newer one for the same device (the person's own later tap) is that tap's business
+ * - neither missing nor confirmed here. */
+function several(res: Outcome[]): OffOutcome {
+  const bad = res.filter((o) => !o.ok && !o.superseded);
+  return { ok: !bad.length, note: bad[0]?.note ?? null, total: res.length, missing: bad.length, unknown: bad.some((o) => o.unknown) };
 }
 
 /** The zones to turn off, as the caller read them BEFORE the screen showed them off (MEDIUM-REST-2540: reading `mode` here found every
  * zone already "off" - the A/C of "room off" was never sent). */
-export async function climateOff(zones: HZone[]): Promise<Outcome> {
-  const res = await Promise.all(zones.filter((z) => z.can).map((z) => run(`home:${z.id}`, z.id, 'climate.turn_off')));
-  const bad = res.find((o) => !o.ok);
-  return { ok: !bad, note: bad?.note ?? null };
+export async function climateOff(zones: HZone[]): Promise<OffOutcome> {
+  // FIX-MH3-2571 (fourth review MH4-04): "room off" / "house off" is an "off" of the unit too - a "+" waiting for its turn-on is released
+  // and sends no setpoint after the turn-off (it would wake the unit and replace the turn-off's command)
+  const on = zones.filter((z) => z.can);
+  for (const z of on) sendTarget.modeChanged(z.id, 'off');
+  return several(await Promise.all(on.map((z) => run(`home:${z.id}`, z.id, 'climate.turn_off', {}, false, true))));
 }
 
 /** MEDIUM-REST-2540 (SCR-31): the mode a zone that is off is turned on with when its target is changed - cool when the unit offers it,
@@ -118,11 +150,17 @@ export function onModeFor(z: Pick<HZone, 'modes'>): string | null {
 
 /** A new target. A zone that WAS off (`wasOff`, read before the screen showed it on - SCR-31: the screen's own optimistic mode hid it, so
  * only the setpoint was sent and the unit stayed off) is turned on first with `onModeFor`, then gets the setpoint. */
-const sendTarget = makeTargetSender((key, id, action, args) => run(key, id, action, args), onModeFor);
+const sendTarget = makeTargetSender((key, id, action, args) => run(key, id, action, args, false, action === 'climate.set_hvac_mode'), onModeFor, {
+  unknownNote: tr('לא ידוע אם המזגן נדלק. בדקו אותו לפני ששולחים שוב.'),
+});
 export const setTarget = (z: HZone, target: number, wasOff = z.mode === 'off'): Promise<Outcome> => sendTarget(z, target, wasOff);
 
-export const setMode = (z: HZone, mode: string) =>
-  mode === 'off' ? run(`home:${z.id}:mode`, z.id, 'climate.turn_off') : run(`home:${z.id}:mode`, z.id, 'climate.set_hvac_mode', { hvac_mode: mode });
+/** A mode key or "off". FIX-MH3-2571 (MH3-01): it supersedes a turn-on that +/- started (the same key), so the taps waiting for that
+ * turn-on are released first - after a mode they send the newest target, after "off" nothing. */
+export const setMode = (z: HZone, mode: string) => {
+  sendTarget.modeChanged(z.id, mode);
+  return mode === 'off' ? run(`home:${z.id}:mode`, z.id, 'climate.turn_off') : run(`home:${z.id}:mode`, z.id, 'climate.set_hvac_mode', { hvac_mode: mode });
+};
 
 /** A shutter: open / close are movements the server asks to confirm (the screen asks for a second tap first); stop never waits. */
 export const moveShade = (s: HShade, v: 'open' | 'close' | 'stop') =>

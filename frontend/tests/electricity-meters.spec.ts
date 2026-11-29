@@ -186,6 +186,11 @@ test.describe('electricity: the meter card', () => {
     await dlg.locator('[data-replace-final]').fill('4600.5');
     await dlg.locator('[data-replace-start]').fill('0');
     await dlg.locator('[data-replace-save]').click();
+    // RELEASE-2570-TRAIN (FIX-UTIL3-2571 CU3-03): the first press shows the preview; an outlier also needs the explicit check
+    const preview = dlg.locator('[data-replace-preview]');
+    await expect(preview).toBeVisible();
+    if ((await preview.getAttribute('data-replace-preview')) === 'confirm') await dlg.locator('[data-replace-confirm]').click();
+    await dlg.locator('[data-replace-save]').click();
     await expect(card.locator('[data-epochs] .li')).toHaveCount(2);
   });
 

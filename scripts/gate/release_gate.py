@@ -507,20 +507,52 @@ class Recording:
         return False
 
 
+def spec_lint_base():
+    """FIX-GATE3-2571 (CD3-02): the ref the spec lint diffs against. A targeted --after run (GATE2_AFTER_REPORT) has the red report's
+    sha as its select base, so a spec that failed the lint there is no longer "added" - it lints against the release base
+    (VISUAL_BASE, origin/main = the previous release) like the full run did. Otherwise the select base, else VISUAL_BASE."""
+    if os.environ.get("GATE2_AFTER_REPORT"):
+        return VISUAL_BASE
+    return SELECT_BASE or VISUAL_BASE
+
+
 def spec_lint_phase(wt, logd):
     """Item 6: the spec files ADDED since the base are linted (lint_spec_waits.py, heuristic); a finding is a FAIL of category lint,
-    reported before any test runs. Silent when the helper is missing; a lint crash never fails the gate."""
+    reported before any test runs. Silent when the helper is missing; a lint crash never fails the gate - EXCEPT (FIX-GATE3-2571,
+    CD4-05) in an --after run whose report failed the lint: there a lint that did not run is a `lint` FAIL (the anchor trusts it)."""
+    must = after_lint_failures()
     try:
         import lint_spec_waits as L
         with Phase("spec-lint", "spec lint: new specs that measure right after a click"):
-            for f in L.new_specs(wt, SELECT_BASE or VISUAL_BASE):
+            for f in L.new_specs(wt, spec_lint_base()):
                 for c, m, txt in L.lint_text(f.read_text(encoding="utf-8", errors="replace")):
                     count("lint", "fail")
                     item("lint", f"{f.name}:{m}", "FAIL", f"geometry read {m - c} line(s) after a click with no animation wait (settle(page)); {txt}"[:300])
-    except ImportError:
-        pass
+        if must:
+            count("lint", "pass")
+    except ImportError as e:
+        if must:
+            count("lint", "fail")
+            item("lint", "spec lint did not run", "FAIL", f"lint_spec_waits.py could not be imported ({e}); the --after report has {len(must)} spec "
+                 "lint failure(s) that this run must re-check (install the helper next to the engine)")
     except Exception as e:   # noqa: BLE001
         print(f"spec lint skipped: {type(e).__name__}: {e}")
+        if must:
+            count("lint", "fail")
+            item("lint", "spec lint did not run", "FAIL", f"{type(e).__name__}: {str(e)[:160]}; the --after report has {len(must)} spec lint "
+                 "failure(s) that this run must re-check")
+
+
+def after_lint_failures():
+    """FIX-GATE3-2571 (CD4-05): the `lint` FAIL ids of the --after report (GATE2_AFTER_REPORT); [] when none or unreadable."""
+    rep = os.environ.get("GATE2_AFTER_REPORT") or ""
+    if not rep:
+        return []
+    try:
+        d = json.loads(Path(rep).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return [str(i.get("id")) for i in d.get("items", []) if i.get("category") == "lint" and i.get("status") == "FAIL"]
 
 
 def job_sig(j):
@@ -798,7 +830,19 @@ try:
 except Exception:
     pass
 out = {"checked": [], "missing": [], "broken": [], "mismatch": [], "skipped": [], "modules": {}, "constraints": 0,
-       "constraint_not_installed": []}
+       "constraint_not_installed": [], "fingerprint": "", "distributions": 0}
+# FIX-GATE3-2571 (CD3-01): the fingerprint of the test environment (interpreter + every installed distribution and version); the
+# engine puts it into the backend unit's checkpoint signature, so a --resume after any venv change runs the backend again
+try:
+    import hashlib
+    _dists = sorted({re.sub(r"[-_.]+", "-", d.metadata["Name"]).lower() + "==" + str(d.version)
+                     for d in md.distributions() if d.metadata["Name"]})
+    out["distributions"] = len(_dists)
+    if _dists:
+        out["fingerprint"] = hashlib.sha256(json.dumps({"python": sys.version, "executable": sys.executable, "prefix": sys.prefix,
+                                                        "dists": _dists}).encode("utf-8")).hexdigest()[:20]
+except Exception:
+    pass
 def applies(marker):
     if not marker.strip():
         return True
@@ -874,13 +918,14 @@ def requirement_names(req_text):
 
 def product_requirements_check(wt, logd, extra):
     """FIX-GATE-2570 (SA2-05 a): every product requirement installed and importable in the test interpreter; a hard FAIL
-    (category `requirements`) per missing / broken one. Fills PRODUCT_MODULES for the skip check of backend_finish()."""
+    (category `requirements`) per missing / broken one. Fills PRODUCT_MODULES for the skip check of backend_finish().
+    FIX-GATE3-2571 (CD3-01): returns the test environment's fingerprint ('' when unknown: the check did not run)."""
     req = Path(wt) / "smplwise_vms" / "backend" / "requirements.txt"
     try:
         names = requirement_names(req.read_text(encoding="utf-8"))
     except OSError:
         extra["product_requirements"] = {"state": "not checked (no smplwise_vms/backend/requirements.txt)"}
-        return
+        return ""
     for n in names:
         key = re.sub(r"[-_.]+", "-", n).lower()
         PRODUCT_MODULES[REQ_IMPORT_ALIASES.get(key, key.replace("-", "_"))] = n
@@ -897,7 +942,7 @@ def product_requirements_check(wt, logd, extra):
         item("requirements", "product requirements check", "FAIL", f"the check did not run (rc={rc}{', timeout' if to else ''}); "
              "see requirements_check.log - a product requirement may be missing from the test environment")
         extra["product_requirements"] = {"state": "check failed", "rc": rc}
-        return
+        return ""
     PRODUCT_MODULES.update(res.get("modules") or {})
     for n in res.get("missing", []):
         count("requirements", "fail")
@@ -919,7 +964,34 @@ def product_requirements_check(wt, logd, extra):
                                      "missing": res.get("missing", []), "broken": res.get("broken", []),
                                      "version_differs": res.get("mismatch", []),
                                      "constraint_not_installed": res.get("constraint_not_installed", []),
-                                     "not_for_this_platform": res.get("skipped", [])}
+                                     "not_for_this_platform": res.get("skipped", []),
+                                     "environment_fingerprint": res.get("fingerprint") or "",
+                                     "distributions": res.get("distributions", 0)}
+    return str(res.get("fingerprint") or "")
+
+
+REQ_STOP = os.environ.get("GATE_REQUIREMENTS_STOP", "1") != "0"   # FIX-GATE3-2571 (CD3-07): a requirements failure stops the gate
+
+
+def backend_unit_plan(wt, logd, extra, only):
+    """FIX-GATE3-2571 (CD3-01, CD3-07): (backend unit signature, resumed, requirements failed). The product requirements check runs
+    on EVERY run that counts the backend - a --resume too (it used to be skipped when the backend unit was reused, so a run red only
+    through `requirements` turned green on resume). The signature = the selected files + the test environment's fingerprint (every
+    installed distribution and version): a --resume after a venv change (the pinned install) runs the backend again. The unit is
+    never reused when the fingerprint is unknown or the requirements failed."""
+    files = "backend|" + (",".join(sorted(only)) if only else "all")
+    if not (TIER in ("M", "L") and not SKIP_BACKEND and not FIXTURE_LANE):
+        return files, False, False
+    fp = product_requirements_check(wt, logd, extra)
+    failed = (COUNTS.get("requirements") or {}).get("fail", 0) > 0
+    sig = files + "|env=" + (fp or "unknown")
+    resumed = bool(fp) and not failed and ckpt_reusable("backend", sig)
+    old = CKPT["units"].get("backend")
+    if RESUME and old and not resumed:
+        extra["backend_resume_refused"] = ("the product requirements failed" if failed else "the test environment is unknown" if not fp
+                                           else "the test environment or the selection differs from the checkpoint" if old.get("sig") != sig
+                                           else "the unit had failures (--rerun-failed)")
+    return sig, resumed, failed
 
 
 SKIP_IMPORT_RE = re.compile(r"^SKIPPED \[\d+\] (?:\S+/)?(tests/test_[^:\s]+\.py)(?::\d+)?: could not import '([\w.]+)'")
@@ -2865,6 +2937,23 @@ def check_baselines(baseline, tier):
     return warns
 
 
+def partial_categories():
+    """FIX-GATE3-2571 (CD3-08, CD4-02): every test category or BLOCKING stage an operator switch left out of this run - such a run is
+    never "full" (no tag nightly, no selection nightly, no coverage anchor). GATE_SKIP_BACKEND / GATE_SKIP_DEV, the visual step off
+    or warn-only (GATE_VISUAL=off|warn, --no-visual, --visual; nightly SW_NIGHTLY_VISUAL=off|warn), GATE_ADDON_BUILD=off,
+    GATE_FE_STATIC=off and GATE_SPEC_LINT=0. A diff selection's --no-visual is a selection run anyway (mode select)."""
+    out = set(SKIPPED_CATS)
+    if VISUAL != "block":
+        out.add("visual")
+    if addon_build_mode() == "off":
+        out.add(ADDON_BUILD_CAT)
+    if fe_static_mode() == "off":
+        out.add(FE_STATIC_CAT)
+    if not LATE_LINT_ENABLED:
+        out.add("lint")
+    return sorted(out)
+
+
 def write_reports(sha, verdict, extra):
     fin = now()
     dur = int(time.time() - T0)
@@ -2874,6 +2963,8 @@ def write_reports(sha, verdict, extra):
            "counts": COUNTS, "baseline_check": BASELINE_ROWS, "drop_threshold": DROP_THRESHOLD, "count_drop_waiver": ALLOW_DROP,
            "drop_thresholds": {k: v.get("threshold") for k, v in BASELINE_ROWS.items() if "threshold" in v},
            "baseline_candidate": {k: passed_of(k) for k in COUNTS if k != "baseline"},
+           # FIX-GATE3-2571 (CD3-08): the categories this partial run left out (GATE_SKIP_BACKEND / GATE_SKIP_DEV): never "full"
+           "skipped_categories": partial_categories(),
            "phases": PHASES, "items": ITEMS, **extra}
     write_json(Path(str(base) + ".json"), doc)
     heb = "עבר" if verdict == "pass" else "נכשל"
@@ -3097,22 +3188,27 @@ def main():
         only = lane_backend_files(wt / "smplwise_vms" / "backend")
         extra["lane"] = {"name": "timing", "backend_files": sorted(only), "tag": LANE_TAG, "mark": LANE_MARK, "blocking": False}
     ckpt_init(subprocess.run(["git", "-C", str(wt), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip() or sha)
-    bsig = "backend|" + (",".join(sorted(only)) if only else "all")
-    backend_resumed = TIER in ("M", "L") and not SKIP_BACKEND and not FIXTURE_LANE and ckpt_reusable("backend", bsig)
-    if backend_resumed:
-        ckpt_apply("backend")
-        extra["backend_resumed"] = True
+    bsig, backend_resumed, req_failed = "backend|unplanned", False, False
     try:
+        # FIX-GATE3-2571 (CD3-01): the requirements check runs before the resume decision, on every run that counts the backend
+        bsig, backend_resumed, req_failed = backend_unit_plan(wt, logd, extra, only)
+        if backend_resumed:
+            ckpt_apply("backend")
+            extra["backend_resumed"] = True
         if FIXTURE_LANE:   # GATE-FIXTURE-LANE-2530: build + the fixture groups only, then straight to the report
             fixture_lane_run(wt, fe, logd, extra, hard_fail)
             raise FixtureLaneDone
-        if LATE_LINT_ENABLED:
+        if req_failed and REQ_STOP:   # FIX-GATE3-2571 (CD3-07): no test runs on the wrong environment ("red at once")
+            extra["requirements_stopped"] = True
+            raise SystemExit("product requirements check failed (see the requirements items and requirements_check.log): the gate "
+                             "stopped before any test - install the pinned set (pip install -r requirements.txt -c constraints.txt) "
+                             "and run the gate again (GATE_REQUIREMENTS_STOP=0 runs on anyway, still red)")
+        if LATE_LINT_ENABLED or after_lint_failures():   # FIX-GATE3-2571 (CD4-05): an --after run with lint failures always lints
             spec_lint_phase(wt, logd)
         with Phase("modules", "node modules"):
             if not need_modules(wt, logd / "npm.log"):
                 hard_fail.append("npm ci failed")
         if TIER in ("M", "L") and not SKIP_BACKEND and not backend_resumed:
-            product_requirements_check(wt, logd, extra)   # FIX-GATE-2570 (SA2-05 a): a few seconds, before the shards start
             if SCHEDULE == "v2":
                 n = max(1, knob("GATE_BACKEND_SHARDS", 3, 6))
                 with Phase("backend-start", f"backend: {n} shards started (v2)"):
@@ -3267,6 +3363,8 @@ def main():
     else:
         if EARLY.get("stopped"):   # the early stage stopped the gate: the other categories never ran, a count drop would only be noise
             extra["baseline_warnings"] = ["early layout stage failed (fail-fast): the gate stopped early, the count-drop check was NOT applied"]
+        elif extra.get("requirements_stopped"):   # FIX-GATE3-2571 (CD3-07): no test ran at all
+            extra["baseline_warnings"] = ["product requirements check failed: the gate stopped before any test, the count-drop check was NOT applied"]
         else:
             if baseline:   # GATE-TRUST-2540 (TR-07): the tracked file is the floor; the newest green full run raises it per category
                 try:

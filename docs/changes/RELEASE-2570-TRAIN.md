@@ -36,6 +36,20 @@ pushed head of each branch was fetched and taken (all equal to the heads the lea
 | 20 | `pilot/FIX-UTIL-A-2570` | `014cd75b3` | `76c1b8c85` | **`tests/test_emergency_readiness_295.py`** (CU2-33, also edited by FIX-UTIL-B-2570): both kept - the verdict is `not_ready` with nothing bound (UTIL-A) AND equals `em.verdict(items)` (UTIL-B); the file 22 passed on the PC. `error_text_en.json` auto-merged, valid. No overlap with FIX-SECURITY2's refusals (the ratchet still counts 26) | CU2-04..08, CU2-14..18, CU2-22..28, CU2-33; based on FIX-COMMS-2570 |
 | 21 | `pilot/FIX-CORE3-2571` | `3fe49352c` | `740601ab0` | none | third review CD3-11..CD3-18 (joins for the gate's `--after` run; the full gate runs on `831da0898`) |
 | 22 | `pilot/FIX-TK3-2571` | `c7fd9799e` | `6b323a19d` | none (auto-merged with the SA2-04 train fix: TK3-04 deliberately keeps the two AUTOMATIC reads - the RFQ question badge poll and the readiness strip - un-audited (same 403) and lists them in the ratchet `BASELINE` (26 -> 28, each with its reason); every person-started read and write of both files keeps the audited refusal) | TK3-01..TK3-05 + two FIX-TICKETS2 residuals |
+| 23 | `pilot/FIX-FE3-2571` | `74c6a634e` (base `efd6909e6`) | `0e0837193` | none (auto-merged with FIX-TK3-2571 around the tickets files); `gen_wire_types --check` 0 on the PC after the merge | FE3-01..FE3-16 (not 09 / 11), RFQ badge gated by `tickets.view`; additive water `time_zone`. FE3-07 shows the server's `scene_members_unknown` sentence (the train's text) |
+| 24 | `pilot/FIX-CD4-2572` | `f39157d46` | `12236cc2d` | **the row's commit would have reverted FIX-FE3-2571**: `f39157d46` is a child of `b536ce6f4`, but its tree is `ddefc0543` + its own four files (47 files of FE3 and its registry undone). A first local merge (`1c1489451`, never pushed) was reset; the merge keeps the train tree and takes only `ddefc0543..f39157d46` (`docs/changes/FIX-CD4-2572.md`, `services/ha_sync.py`, `services/notify_email.py`, `tests/test_fix_cd4_2572.py`; both services identical at `ddefc0543` and `b536ce6f4`). FE3 checked present after the merge | fourth review CD4-01 (every vetted SMTP address; fixes the CD3-14 regression), CD4-06, CD4-07 |
+| 25 | `pilot/FIX-GATE3-2571` | `3859a68d1` (base `831da0898`) | `eabf4e9b4` | none (18 files: `scripts/gate` + tests); `bash -n` on the four shell scripts and `py_compile` of `scripts/gate/*.py` OK; pushed at once for the lead's engine install before gate run 2 | third review CD3-01..CD3-10 (gate engine) |
+| 26 | `pilot/FIX-SA4-2572` | `d2e6d4aeb` (base `ddefc0543`) | `eaeb753a0` | none (`error_text_en.json` auto-merged, valid). Five existing tests changed on purpose (SA4-01 / SA4-05, listed in its note). `pilot/FIX-SA4-2572-screen` NOT merged: it goes in right after `pilot/FIX-SA3-2571-screens` (the lead's order) | fourth review SA4-01, 02, 05, 06, SA3-06 server, SA4-07 items 5-7 |
+| 27 | `pilot/FIX-VIDEO3-2571` | `93318e219` (base `831da0898`) | `6ba4e24ec` | none (`error_text_en.json` auto-merged, valid); its 12 files only - no later row reverted | VD3-05, 06, 08, 09 |
+| 28 | `pilot/FIX-TK4-2572` | `5185e531d` (base `ddefc0543`) | `cc68433a4` | none; its 27 files only - FE3, CD4, GATE3, SA4, VIDEO3 checked present after the merge | TK4-01..TK4-07; regenerated `wire-tickets-costs.ts` |
+| 29 | `pilot/FIX-UTIL3-2571` | `8fe6158fe` (base `831da0898`) | `481769aa2` | **3 conflicts**: `error_text_en.json` (both sides' new lines kept); `screens/water/page-accounts.ts` and `page-settings.ts` - FE3-12 (`waterToday()`, the water status `time_zone`) and CU3-35 / CU4-17 (`todayInZone(siteZone())`, the `time.zone` setting) fixed the same UTC "today": FE3's `waterToday()` kept (every water screen uses it), UTIL3's duplicate loader `water/site-zone.ts` (no other user) dropped with its two calls; FE3-10 `periodChange` kept. 58 files; later rows checked present | CU3-03..CU3-37, CU4-10..12, CU4-17 |
+| 30 | `pilot/FIX-MH4-2572` | `d67ecc4dd` (base `57e454601`) | `46dd60ec3` | none (`sw-home.ts` auto-merged: the train's scene-button fix kept); 45 files | MH4-02, 03, 05..10 |
+| 31 | `pilot/FIX-MH3-2571` | `70ed20405` (base `831da0898`) | `5a2384331` | none (auto-merged `sw-home.ts`, `explore-plan-editor.ts`, en `home.ts` / `components.ts`; the train's `runHomeScene` and its texts, FE3, MH4 and UTIL3's `home-alarm.ts` checked present) | MH3-01..08, FE3-09, MH4-01, MH4-04, optional `CommandState.unknown` |
+| 32 | `pilot/FIX-CAL3-2571` | `b61a6cd70` (base `831da0898`) | `cfbfa71fb` | none; 9 files (new `services/calendar_sync/windows_zones.py`); FIX-CALENDAR-2570 and UTIL3 checked present | CU3-01, 02, 05, 11..13 + more (its note) |
+| 33 | `pilot/GATE-RUN1-FIX-2571` | `6db3cc840` (rebased on `ec260ba93`) | `089f63429` | none; its 11 files only | the 15 failures of gate run 1 at `831da0898` + a hidden `test_service_identity` failure in the OOM-killed shard 5 |
+| - | `pilot/GATE-RUN1-FIX-2571` follow-up | `2d9c96b52` | (merge after `9688a783b`) | none | change note only |
+| 34 | `pilot/FIX-CD5-2573` | `60cd88ba6` (code `8f2f744f2`, base `4a0548a07`) | `a15f24bb6` | none; its 8 files only | fifth review CD5-02 (regression of CD4-01), CD5-03..06 |
+| 35 | `pilot/FIX-FE4-2572` | `0602db089` (merged the train up to `a15f24bb6` itself) | `9e9fd870c` | none; its 33 files only. Its alarm "lost reply" part completes with FIX-VD4-2572 (to come) | FE4-01..FE4-08 |
 | - | train fixes | - | `d8cf27b59`, next commit | - | section 2 |
 | - | version bump / draft changelog / API inventory | - | `83927b8d2` | - | 2.57.0 in `config.yaml`, `Dockerfile` label, `smplwise/__init__.py`; CHANGELOG 2.57.0 section on top, DRAFT in an HTML comment (heading clean, as on the earlier trains), English with a Hebrew summary placeholder (the lead writes the bilingual text); `contracts/API_INVENTORY.md` version line |
 | - | registry | - | `d832d0166` | - | section 4 |
@@ -81,6 +95,34 @@ pushed head of each branch was fetched and taken (all equal to the heads the lea
   The two client label tables had no entry, so the screens fell back to "the test failed (host_refused)": `host_refused` added to
   `components/notify-logic.ts MAIL_TEST_DETAIL` and `api/notifications.ts EMAIL_TEST_DETAIL_LABEL`, Hebrew + English
   (`en/i18n/msg/components.ts`, `api-notify.ts`; these modules have no ar / ru tables).
+- `wire/health.py` (lead 28.11, owner rec a; `test_multi_nvr` 2 of 18 failed on the PC): `GET /health` answered 500 -
+  `ResponseValidationError` on `db.write_lock.max_wait_by = None` - before any write-lock wait was measured (`db.LOCK_STATS` starts with
+  `None`; a fast machine measures none). `max_wait_by` and `max_hold_by` (the same start value) are `str | None = None`; the generated
+  `frontend/src/api/generated/wire-health.ts` follows (`string | null`; no frontend reader). PC: `test_multi_nvr` 18 passed.
+- `frontend/tests/home-simple-2420.spec.ts` ("the scene just run is shown as on, with its toast"): it still expected the old toast
+  "סצנת ערב הופעלה"; the train's scene-button fix (FE2-04 rule) says "הבקשה להפעלת ערב נשלחה" (FIX-MH3-2571 saw it fail on the base
+  too). Expectation updated.
+- English for two refusal texts of FIX-MH4-2572 (`test_i18n_errors_en_2520` failed on the PC after the merge): 409 `draft_pending`
+  (`services/geometry_store.py`) and 409 `request_in_progress` (`services/recent_requests.py`) added to `error_text_en.json`. PC: the
+  file 9 passed, `i18n_backend_errors` 0 without English.
+- unused-exports at `94cd0e151` (PC, `node scripts/unused-exports.mjs --enforce`: FAIL, 4 new file-local exports after the review-3 / 4
+  merges): `TRANSIT_RETRY_MAX_MS` (`notice-tv/transit-logic.ts`, FIX-UTIL3-2571), `RunNote` (`screens/run-note.ts`, FIX-FE3-2571),
+  `InstalmentOffers` (`tickets/rfq-terms-model.ts`, FIX-TK4-2572), `WATER_DEFAULT_ZONE` (`water/access.ts`, FIX-FE3-2571) - `export`
+  dropped (used only inside their files). Afterwards: unused-exports OK; eslint on the four files 0.
+- Design ratchet at `9688a783b` (PC; GATE-RUN1-FIX reported it red at `ec260ba93`): px-literal 25513 -> 25517 - FIX-UTIL3-2571's
+  "not current" note and tag in `screens/security-alarm.ts` (`gap: 8px`, `padding: 8px 12px`, `margin-inline-start: 8px`): written with
+  the spacing tokens of the same values (`--sw-s-2` = 8px, `--sw-s-3` = 12px); native-dialog 3 -> 4 - FIX-MH4-2572's
+  `screens/geometry-rollback.ts`: the dependency interface's method signature `confirm(o: ...)` after a line ending in `;` reads as a
+  bare native confirm to the ratchet (a false match, no native dialog is used - the editor passes `confirmDialog`): written as a
+  property `confirm: (o: ...) => Promise<boolean>` (same type, callers and test unchanged). Ratchet back to the baseline (px-literal
+  25513, native-dialog 3). PC: eslint on both files 0; `unit-fix-mh4-2572` 16 passed.
+- English "שנה" = "Change" in `en/i18n/msg/system-b.ts` (FIX-SA4-2572's "building permission by" confirmation button;
+  `unit-i18n-en-ratchet-2490` failed on the train). PC: the spec 6 passed.
+- Three page specs that failed on the train itself (FIX-FE4-2572 found them at `17560e5f2`): `electricity-meters.spec.ts` "replace the
+  counter adds a counter life" (desktop + mobile) - FIX-UTIL3-2571's first press now shows the preview (and an outlier needs the explicit
+  check); the spec makes the second press (and the check when the preview asks for it). `home-alarm-follow-2520.spec.ts` "a failed read
+  is unavailable" - FIX-UTIL3-2571 CU4-12: one miss after a good read keeps the state usable, the second miss in a row says "not
+  current"; the spec reads twice. Runner confirmation: run 11.
 - Design ratchet (PC at `553194542`): px-literal 25513 -> 25516 - FIX-FE2-2570's `.scene-note` (`margin-block-start: 6px`,
   `screens/area-quick-sheet-css.ts`) and FIX-CORE-DATA-2570's counters list (`margin:6px ...;padding-inline-start:18px`,
   `screens/system-diagnostics.ts`). Written on the spacing scale with the same values (`calc(var(--sw-s-1) * 1.5)` = 6px,
@@ -227,7 +269,41 @@ FIX-CORE3-2571 at the merge + the `host_refused` labels: `test_notify_email.py` 
 
 FIX-TK3-2571 at `6b323a19d`: `test_tickets_tk3_2571` 5, `audited_refusals_sa2_04` 11 (ratchet with the two TK3-04 entries), `tickets_costs`
 34 + 1 skipped (on the PC; 35 on the runner in run 2), `tickets_budgets` 11, `tickets_mgrdash_payments` 12, `tickets_rfq_instalments` 19,
-`tickets_claim_instalments` 6, `tickets_rfq_terms` 46, `tickets_rfq` 43 passed. Its frontend unit spec and `tsc`: on the runner after the gate.
+`tickets_claim_instalments` 6, `tickets_rfq_terms` 46, `tickets_rfq` 43 passed.
+
+FIX-FE3-2571 at `0e0837193` (free RAM checked first; `frontend/node_modules` junctioned, same lock file): `gen_wire_types --check` 0;
+`test_water_meters_s1` 19 passed; Node unit `unit-fix-fe3-2571` + `unit-tickets-tk3-2571` (one process, 1 worker) 14 passed. `tsc`, the
+full unit lane, the page-unit lane, the evidence specs with changed words and pixels: on the runner after the gate.
+
+FIX-CD4-2572 at `12236cc2d`: `test_fix_cd4_2572` 6, `fix_core3_2571` 14, `ha_state_reconcile_2550` 10, `notify_email` (whole file) 55 passed;
+`ruff check smplwise` clean.
+
+FIX-SA4-2572 at `eaeb753a0`: `test_fix_sa4_2572` 14, `partner_api_113` 126, `plan_wizard_api_2434` 5, `rbac_matrix` 2,
+`security_review_wxd_fixes` 23, `shared_spaces` 37, `audited_refusals_sa2_04` 11, `i18n_errors_en` 9 passed.
+
+FIX-VIDEO3-2571 + FIX-TK4-2572 + the health train fix (at `4a0548a07` + the fix): `test_multi_nvr` 18, `fix_video3_2571` 16, `janitor` 12,
+`tickets_tk4_2572` 11, `tickets_tk3_2571` 5, `tickets_costs` 34 + 1 skipped, `tickets_budgets` 11, `tickets_rfq_instalments` 19,
+`tickets_mgrdash_payments` 12, `tickets_claim_instalments` 6 passed; `gen_wire_types --check` 0, `i18n_backend_errors` 0 without English,
+`ruff check smplwise` clean.
+
+FIX-UTIL3-2571 at `481769aa2` (PC): `gen_wire_types --check` 0; `test_util3_billing_2571` 1, `util3_delivery` 2, `util3_power` 2,
+`util3_replace` 11, `util3_report` 4, `water_meters_s1` 19, `water_billing_s3` 20, `energy_billing_api` 37, `energy_manual_readings` 14,
+`emergency_readiness_295` 22, `readiness_96` 21, `insight215_slice3` 38, `util_a_water` 10, `util_a_electricity` 3, `comms_utilities_fix` 6
+passed; `i18n_errors_en` failed once after the MH4 merge (two texts, fixed above) and then 9 passed; ruff clean.
+FIX-MH4-2572 + FIX-MH3-2571: `test_fix_mh4_2572` 8 passed, `gen_wire_types --check` 0 (MH4's additive `time_zone` of `GET /home/overview`). Their
+unit / evidence specs: on the runner after the gate.
+
+GATE-RUN1-FIX-2571 at `089f63429` (PC): `test_get_routes_read_conn` 744, `fake_doorwin_closed_rule_sr1` 5, `service_identity_extended` 89,
+`service_identity` 47, `wkr5_295_writer` 11, `audited_refusals_sa2_04` 11, `fix_automation_2570` 26 passed.
+
+FIX-CD5-2573 at `a15f24bb6` (PC): `test_fix_cd5_2573` 22, `fake_doorwin_closed_rule_sr1` 5 (incl. `test_ha_lock_service_sites_are_pinned`),
+`fix_cd4_2572` 6, `fix_core3_2571` 14, `notify_email` 55, `ha_state_reconcile_2550` 10, `audited_refusals_sa2_04` 11 passed; ruff clean.
+
+FIX-GATE3-2571 at `eabf4e9b4` (PC, Windows): `test_gate_trust_2571` 30 passed, 5 skipped; `gate2_select` 17; `gate_addon_build` 6 passed,
+7 skipped; `gate_always_run` 19 passed. `test_gate_trust_2570`: 18 passed, 2 skipped, **3 failed on the PC only** - the three
+requirements-check cases call the engine's `run()`, whose time-out path uses `os.killpg` (Linux only: `AttributeError: module 'os' has no
+attribute 'killpg'` on Windows). The engine runs on the Linux runner only, where the same file passed (23 in run 7); to be confirmed there
+at this head after the gate (NOT_RUN on the runner so far).
 
 ## 3.3 The shipped UI (the 2.56 way)
 
@@ -257,6 +333,9 @@ regenerated views committed.
    `~/nightly-gate/`; `gate2_select.py`, `gate_entry.py`, `selftest_gate_trust.py` -> `~/gate2/`; `nightly_tests.sh` -> `~/nightly_tests.sh`
    (this one version carries both FIX-CORE-DATA's coverage lane and FIX-GATE's arm64 line - step 1 and this step are one install);
    `fixture_lane.sh` (header only). Install `release_gate.py` and `gate2_select.py` together.
+   Since FIX-GATE3-2571 (`eabf4e9b4`): install the whole engine from the train's `scripts/gate` at that head or later (its change note lists
+   the files: `release_gate.py`, `release_gate2.sh`, `gate2_select.py`, `gate_entry.py`, `engine_sync.py`, `fixture_lane.sh`, `gate2_verdict.py`,
+   `gate_quarantine.py`, `select_tests.py`, `nightly_tests.sh`, `selftest_gate.py`, `addon_build_check.sh`).
 4. Before the gate: the pinned install in the runner venv (`~/smplwisebms/.venv/bin/pip install -r smplwise_vms/backend/requirements.txt
    -c smplwise_vms/backend/constraints.txt`) - FIX-GATE's requirements check fails the gate on every version that differs from a pin
    (15 on 28.11). Train runner jobs before that install may show these differences; expected.

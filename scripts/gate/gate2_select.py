@@ -291,6 +291,7 @@ def _full(path: str, pats: list[str]) -> bool:
 # FIX-GATE-2570 (CD2-01): the categories whose FAIL items are tests (gate2_verdict.TEST_CATS) - an item there that names no test file
 # (a crashed shard / Playwright process / fixture group) must still be re-checked by the --after re-run
 TEST_CATS = {"backend", "preview", "dev", "pixel", "fixture", "visual"}
+VISUAL_RUN_CAT = "visual-run"   # release_gate.VISUAL_RUN_CAT: the blocking visual step could not run (a hard failure)
 
 
 def failed_files(report: Path) -> dict:
@@ -300,9 +301,12 @@ def failed_files(report: Path) -> dict:
     FIX-GATE-2570 (CD2-01): a process-level FAIL (`shard 3`, `preview_desktop_c2: timeout`, `fixture g: seed`, a crashed job) names
     no test; the engine writes the files that process owned into the item (`files`) and they are selected whole. A test-category
     FAIL that names neither a test nor its files cannot be mapped: its side (backend, or the frontend for the Playwright categories)
-    is marked `full` - the re-run takes the full side instead of silently selecting nothing (fail closed)."""
+    is marked `full` - the re-run takes the full side instead of silently selecting nothing (fail closed).
+    FIX-GATE3-2571 (CD3-02): `visual_run` = the report's `visual-run` failures (the blocking visual step did not run; visual_decision
+    then runs it), `lint` = its spec-lint failures (the spec is selected; the engine lints an --after run against the release base)."""
     d = json.loads(Path(report).read_text(encoding="utf-8"))
-    out: dict = {"backend": set(), "frontend": set(), "visual": set(), "full": {"backend": [], "frontend": []}, "failures": 0}
+    out: dict = {"backend": set(), "frontend": set(), "visual": set(), "full": {"backend": [], "frontend": []}, "failures": 0,
+                 "visual_run": [], "lint": []}
     for i in d.get("items", []):
         if i.get("status") != "FAIL":
             continue
@@ -313,6 +317,11 @@ def failed_files(report: Path) -> dict:
         if cat == "visual":
             out["visual"].add(ident)
             continue
+        if cat == VISUAL_RUN_CAT:   # FIX-GATE3-2571 (CD3-02): the blocking visual step did not run: the --after run must run it
+            out["visual_run"].append(f"{ident[:80]}: {str(i.get('reason', ''))[:120]}")
+            continue
+        if cat == "lint":           # FIX-GATE3-2571 (CD3-02): the spec lint failed: the --after run lints against the release base
+            out["lint"].append(ident[:120])
         files = i.get("files")
         if isinstance(files, list) and files:
             if side == "backend":
@@ -381,6 +390,8 @@ def visual_decision(paths: list[str], fe_src_changed: bool, after: dict | None) 
     """T074: whether the (blocking) visual step runs. release_gate2.sh / branch_check.sh pass --no-visual only on `skip ...`.
     It runs when a frontend/src file changed, when the visual harness or a baseline image changed (the touched mode maps a baseline
     to its screen), or when the --after report has visual failures to re-check; otherwise nothing it compares can differ."""
+    if after and after.get("visual_run"):   # FIX-GATE3-2571 (CD3-02): the red run's visual step never ran - never skip it now
+        return f"run: the visual step of the --after report did not run ({after['visual_run'][0][:100]})"
     if fe_src_changed:
         return "run: a frontend/src file changed (visual.mjs --touched picks the screens)"
     harness = sorted(p for p in paths if p.startswith(VISUAL_HARNESS))
@@ -424,6 +435,24 @@ def rerun_only_selection(root: Path, after: dict) -> dict:
             "after": {"backend": b, "frontend": f, "visual": sorted(after.get("visual", ()))},
             "backend": {"selected": b, "dropped": sorted(set(all_tests) - set(b)), "why": {n: why for n in b}, "total": len(all_tests)},
             "frontend": {"selected": f, "dropped": sorted(set(all_specs) - set(f)), "why": {n: why for n in f}, "total": len(all_specs)}}
+
+
+def rerun_mode(root: Path, report: Path) -> dict:
+    """FIX-GATE3-2571 (CD3-06): what the automatic quarantine re-run of `report` will run - {"mode": "targeted"|"full", "why"}.
+    "full" when rerun_only_selection makes a side full (an unmappable process-level failure) or raises NothingToRerun (the engine
+    then runs the full tier), or when the report cannot be read. release_gate2.sh gives a "full" re-run the full-tier time limit
+    instead of the targeted 30 minutes (it was always killed by the time-out)."""
+    try:
+        sel = rerun_only_selection(root, failed_files(report))
+    except NothingToRerun as exc:
+        return {"mode": "full", "why": f"nothing maps to a test file ({exc}): the engine runs the full tier"}
+    except (OSError, ValueError) as exc:
+        return {"mode": "full", "why": f"the report could not be read ({exc.__class__.__name__}): the engine runs the full tier"}
+    sides = [s for s in ("backend", "frontend") if sel["full"].get(s)]
+    if sides:
+        return {"mode": "full", "why": f"the full {' and '.join(sides)} side(s): {sel['full'][sides[0]][0][:160]}"}
+    return {"mode": "targeted", "why": f"{len(sel['backend']['selected'])} backend file(s), {len(sel['frontend']['selected'])} spec(s), "
+                                       f"{len(sel['after']['visual'])} visual case(s)"}
 
 
 CLOSURE_DEPTH = int(os.environ.get("GATE2_CLOSURE_DEPTH", "2"))
@@ -828,10 +857,12 @@ def nightly_health(results_dir: Path, max_age_h: float = 36.0) -> dict:
     # NIGHTLYRED-295 (owner decision): the nightly is RED whenever the engine verdict is "fail", even with 0 hard failures
     # (a red test is a red nightly). Only an explicit "pass" verdict is green.
     red = d.get("verdict") != "pass"
-    ok = age <= max_age_h and not hard and ran_be > 0 and not red
-    why = f"{p.name}: verdict {d.get('verdict')}{' (RED)' if red else ''}, age {age:.0f} h, backend passed {ran_be}, engine hard failures {len(hard)}"
+    partial = sorted(str(x) for x in d.get("skipped_categories") or [])   # FIX-GATE3-2571 (CD3-08): --no-dev / --frontend-only
+    ok = age <= max_age_h and not hard and ran_be > 0 and not red and not partial
+    why = (f"{p.name}: verdict {d.get('verdict')}{' (RED)' if red else ''}, age {age:.0f} h, backend passed {ran_be}, engine hard failures {len(hard)}"
+           + (f", PARTIAL (not run: {', '.join(partial)})" if partial else ""))
     return {"ok": ok, "why": why, "report": str(p), "sha": d.get("sha"), "verdict": d.get("verdict"),
-            "state": "red" if red else ("green" if ok else "stale")}
+            "state": "red" if red else ("green" if ok else "partial" if partial else "stale")}
 
 
 # ---------------------------------------------------------------- CLI
@@ -869,7 +900,7 @@ def _print_plan(root: Path, base: str, head: str, sel: dict, est: dict, full_est
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("cmd", choices=["plan", "select", "nightly"])
+    ap.add_argument("cmd", choices=["plan", "select", "nightly", "rerun"])
     ap.add_argument("--root", default=".")
     ap.add_argument("--base")
     ap.add_argument("--head", default="HEAD")
@@ -883,6 +914,11 @@ def main(argv=None) -> int:
     ns = ap.parse_args(argv)
     if ns.cmd == "nightly":
         print(json.dumps(nightly_health(Path(ns.results)), indent=1))
+        return 0
+    if ns.cmd == "rerun":   # FIX-GATE3-2571 (CD3-06): targeted or full, for the quarantine re-run's time limit
+        if not ns.after:
+            ap.error("rerun needs --after <report>")
+        print(json.dumps(rerun_mode(Path(ns.root), Path(ns.after))))
         return 0
     if not ns.base:
         ap.error("--base is required")

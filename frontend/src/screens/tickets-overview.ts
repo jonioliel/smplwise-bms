@@ -32,7 +32,7 @@ import '../components/sw-segmented';
 import type { SegmentedChange } from '../components/sw-segmented';
 import {
   agenda, APPROVALS_SHOWN, approvalsTotal, dailyTotals, dayKey, daysOfPeriod, deptComparison, FOLD_STORAGE_KEY, foldedOf, handlerRows, kpiDeltas, lanes, METER_SEGMENTS,
-  overdueRows, OVERDUE_SHOWN, overviewSettingsOf, packPages, filledSpans, parseKpiStore, paymentDates, paymentOverdueRows, paymentsTotal, payWhen, periodOfDays, rfqStageOf, rollKpis, serverPaymentDates, shortDay, signed, sortDepartments, splitVendors,
+  overdueRows, OVERDUE_SHOWN, overviewSettingsOf, packPages, filledSpans, parseKpiStore, claimDueDays, paymentDates, paymentOverdueRows, paymentsTotal, payWhen, periodOfDays, rfqStageOf, rollKpis, serverPaymentDates, shortDay, signed, sortDepartments, splitVendors,
   STUCK_REASONS, stuckPlaces, stuckReasonCounts,
   type AgendaEntry, type CardKey, type HandlerRow, type KpiKey, type Kpis, type OverviewSettings,
 } from '../tickets/overview-model';
@@ -1095,9 +1095,16 @@ export class TicketsOverview extends LitElement {
         <span class="tags"><span class=${`chip xs ${tone}`} data-when>${tIcon('clock')}${ot(w.key, { n: w.n })}</span>${money(x.amount_minor, x.currency)}</span>
         <span class="back">${tIcon('back')}</span></a>`;
     };
-    const claimRow = (x: PayClaim) => html`<a class="cr ap" href=${`${this.href({}, x.ticket.id)}&tab=costs`} data-pay-row="claim">
+    const claimRow = (x: PayClaim) => {
+      // FIX-TK4-2572 (TK4-02): an approved demand that pays an instalment keeps that instalment's payment date (late / tomorrow ...)
+      const days = claimDueDays(x.due_date, p.today);
+      const w = days === null ? null : payWhen(days);
+      const tone = days === null ? '' : days < 0 ? (days <= -2 ? 'bad' : 'warn') : days <= 1 ? 'warn' : 'info';
+      return html`<a class="cr ap" href=${`${this.href({}, x.ticket.id)}&tab=costs`} data-pay-row="claim" data-late=${x.late ? 'yes' : 'no'}>
       <span class="num">#${x.ticket.number}</span><b>${bidi(x.ticket.title)}<small>${[x.vendor ? bidi(x.vendor) : '', x.since ? ot('pyApproved', { age: fmtDur(this.now.getTime() - Date.parse(x.since)) }) : ''].filter(Boolean).join(' · ')}</small></b>
-      ${money(x.amount_minor, x.currency)}<span class="back">${tIcon('back')}</span></a>`;
+      ${w ? html`<span class="tags"><span class=${`chip xs ${tone}`} data-when>${tIcon('clock')}${ot(w.key, { n: w.n })}</span>${money(x.amount_minor, x.currency)}</span>`
+        : money(x.amount_minor, x.currency)}<span class="back">${tIcon('back')}</span></a>`;
+    };
     const group = <T,>(key: string, title: string, g: { count: number; items: T[] }, row: (x: T) => TemplateResult) => (g.count ? html`<div class="sect" data-payments=${key}>
       <h4>${title} <span class="n">· ${g.count}</span></h4>
       <div class="closedrows">${(all ? g.items : g.items.slice(0, APPROVALS_SHOWN)).map(row)}</div>

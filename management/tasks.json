@@ -34441,5 +34441,499 @@
     "owner": null,
     "commit": "c7fd9799e",
     "actual_cost_usd": null
+  },
+  {
+    "id": "FIX-FE3-2571",
+    "title": "Third deep review frontend-core fixes FE3-01..FE3-16 and the RFQ badge gate: door step-up cancel not sent, run-now notes, water screens honest, prefs ordering, scene members sentence, water time zone",
+    "epic": "SECURITY",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Third deep review frontend-core fixes FE3-01..FE3-16 and the RFQ badge gate: door step-up cancel not sent, run-now notes, water screens honest, prefs ordering, scene members sentence, water time zone; merged into the 2.57.0 train, change note docs/changes/FIX-FE3-2571.md."
+    ],
+    "requirement_ids": [
+      "R-FIX-FE3-2571-1"
+    ],
+    "test_ids": [
+      "AT-FIX-FE3-2571-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/FIX-FE3-2571, change note docs/changes/FIX-FE3-2571.md, tests"
+    ],
+    "evidence": [
+      "2026-11-28 (RELEASE-2570-TRAIN): Registered at the merge. pilot/FIX-FE3-2571 head 74c6a634e merged 0e0837193 into release/2570-train (cut from v2.56.0 6ea807b2e; docs/changes/RELEASE-2570-TRAIN.md on the train). Change note docs/changes/FIX-FE3-2571.md. Target 2.57.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks are in docs/changes/RELEASE-2570-TRAIN.md)."
+    ],
+    "owner": null,
+    "commit": "74c6a634e",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "FIX-CD4-2572",
+    "title": "Fourth deep review core fixes CD4-01, CD4-06, CD4-07: every vetted SMTP address tried, one bounded HA snapshot repair, digest re-held on a failed re-check",
+    "epic": "SECURITY",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Fourth deep review core fixes CD4-01, CD4-06, CD4-07: every vetted SMTP address tried, one bounded HA snapshot repair, digest re-held on a failed re-check; merged into the 2.57.0 train, change note docs/changes/FIX-CD4-2572.md."
+    ],
+    "requirement_ids": [
+      "R-FIX-CD4-2572-1"
+    ],
+    "test_ids": [
+      "AT-FIX-CD4-2572-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/FIX-CD4-2572, change note docs/changes/FIX-CD4-2572.md, tests"
+    ],
+    "evidence": [
+      "2026-11-28 (RELEASE-2570-TRAIN): Registered at the merge. pilot/FIX-CD4-2572 head f39157d46 merged 12236cc2d into release/2570-train (cut from v2.56.0 6ea807b2e; docs/changes/RELEASE-2570-TRAIN.md on the train). Change note docs/changes/FIX-CD4-2572.md. Target 2.57.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks are in docs/changes/RELEASE-2570-TRAIN.md)."
+    ],
+    "owner": null,
+    "commit": "f39157d46",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "FIX-GATE3-2571",
+    "title": "Third deep review gate trust fixes CD3-01..CD3-10: resume never reuses backend results of another environment, requirements failure stops the gate, the --after anchor re-runs dropped hard steps",
+    "epic": "SECURITY",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "release",
+    "requires_hardware": false,
+    "acceptance": [
+      "Third deep review gate trust fixes CD3-01..CD3-10: resume never reuses backend results of another environment, requirements failure stops the gate, the --after anchor re-runs dropped hard steps; merged into the 2.57.0 train, change note docs/changes/FIX-GATE3-2571.md."
+    ],
+    "requirement_ids": [
+      "R-FIX-GATE3-2571-1"
+    ],
+    "test_ids": [
+      "AT-FIX-GATE3-2571-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/FIX-GATE3-2571, change note docs/changes/FIX-GATE3-2571.md, tests"
+    ],
+    "evidence": [
+      "2026-11-28 (RELEASE-2570-TRAIN): Registered at the merge. pilot/FIX-GATE3-2571 head 3859a68d1 merged eabf4e9b4 into release/2570-train (cut from v2.56.0 6ea807b2e; docs/changes/RELEASE-2570-TRAIN.md on the train). Change note docs/changes/FIX-GATE3-2571.md. Target 2.57.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks are in docs/changes/RELEASE-2570-TRAIN.md)."
+    ],
+    "owner": null,
+    "commit": "3859a68d1",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "FIX-SA4-2572",
+    "title": "Fourth deep review security / admin fixes SA4-01, 02, 05, 06, SA3-06 server, SA4-07 items 5-7: entity placement rights, whole-case rights, partner token suspension, cast refusal window, acceptance pulse once per station",
+    "epic": "SECURITY",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Fourth deep review security / admin fixes SA4-01, 02, 05, 06, SA3-06 server, SA4-07 items 5-7: entity placement rights, whole-case rights, partner token suspension, cast refusal window, acceptance pulse once per station; merged into the 2.57.0 train, change note docs/changes/FIX-SA4-2572.md."
+    ],
+    "requirement_ids": [
+      "R-FIX-SA4-2572-1"
+    ],
+    "test_ids": [
+      "AT-FIX-SA4-2572-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/FIX-SA4-2572, change note docs/changes/FIX-SA4-2572.md, tests"
+    ],
+    "evidence": [
+      "2026-11-28 (RELEASE-2570-TRAIN): Registered at the merge. pilot/FIX-SA4-2572 head d2e6d4aeb merged eaeb753a0 into release/2570-train (cut from v2.56.0 6ea807b2e; docs/changes/RELEASE-2570-TRAIN.md on the train). Change note docs/changes/FIX-SA4-2572.md. Target 2.57.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks are in docs/changes/RELEASE-2570-TRAIN.md)."
+    ],
+    "owner": null,
+    "commit": "d2e6d4aeb",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "FIX-VIDEO3-2571",
+    "title": "Third deep review video fixes VD3-05, 06, 08, 09: recording windows split at the clock change, export evidence marks, NVR reboot / disk check hold, unknown settings change settled by a read, multimedia lost answer unknown",
+    "epic": "SECURITY",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Third deep review video fixes VD3-05, 06, 08, 09: recording windows split at the clock change, export evidence marks, NVR reboot / disk check hold, unknown settings change settled by a read, multimedia lost answer unknown; merged into the 2.57.0 train, change note docs/changes/FIX-VIDEO3-2571.md."
+    ],
+    "requirement_ids": [
+      "R-FIX-VIDEO3-2571-1"
+    ],
+    "test_ids": [
+      "AT-FIX-VIDEO3-2571-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/FIX-VIDEO3-2571, change note docs/changes/FIX-VIDEO3-2571.md, tests"
+    ],
+    "evidence": [
+      "2026-11-28 (RELEASE-2570-TRAIN): Registered at the merge. pilot/FIX-VIDEO3-2571 head 93318e219 merged 6ba4e24ec into release/2570-train (cut from v2.56.0 6ea807b2e; docs/changes/RELEASE-2570-TRAIN.md on the train). Change note docs/changes/FIX-VIDEO3-2571.md. Target 2.57.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks are in docs/changes/RELEASE-2570-TRAIN.md)."
+    ],
+    "owner": null,
+    "commit": "93318e219",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "FIX-TK4-2572",
+    "title": "Fourth deep review tickets fixes TK4-01..TK4-07: company VAT default, in-payment instalments overdue, settled instalment states, send-failed fixes, vendor currency, budget release on moved / cancelled work orders, draft floor move permission",
+    "epic": "SECURITY",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Fourth deep review tickets fixes TK4-01..TK4-07: company VAT default, in-payment instalments overdue, settled instalment states, send-failed fixes, vendor currency, budget release on moved / cancelled work orders, draft floor move permission; merged into the 2.57.0 train, change note docs/changes/FIX-TK4-2572.md."
+    ],
+    "requirement_ids": [
+      "R-FIX-TK4-2572-1"
+    ],
+    "test_ids": [
+      "AT-FIX-TK4-2572-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/FIX-TK4-2572, change note docs/changes/FIX-TK4-2572.md, tests"
+    ],
+    "evidence": [
+      "2026-11-28 (RELEASE-2570-TRAIN): Registered at the merge. pilot/FIX-TK4-2572 head 5185e531d merged cc68433a4 into release/2570-train (cut from v2.56.0 6ea807b2e; docs/changes/RELEASE-2570-TRAIN.md on the train). Change note docs/changes/FIX-TK4-2572.md. Target 2.57.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks are in docs/changes/RELEASE-2570-TRAIN.md)."
+    ],
+    "owner": null,
+    "commit": "5185e531d",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "FIX-UTIL3-2571",
+    "title": "Third / fourth deep review utilities fixes CU3-03..CU3-37, CU4-10..12: meter replacement plausibility, preview and undo, void / re-issue double charge, report coverage, notice TV back-off, alarm not current, insights resend, readiness unknown",
+    "epic": "SECURITY",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Third / fourth deep review utilities fixes CU3-03..CU3-37, CU4-10..12: meter replacement plausibility, preview and undo, void / re-issue double charge, report coverage, notice TV back-off, alarm not current, insights resend, readiness unknown; merged into the 2.57.0 train, change note docs/changes/FIX-UTIL3-2571.md."
+    ],
+    "requirement_ids": [
+      "R-FIX-UTIL3-2571-1"
+    ],
+    "test_ids": [
+      "AT-FIX-UTIL3-2571-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/FIX-UTIL3-2571, change note docs/changes/FIX-UTIL3-2571.md, tests"
+    ],
+    "evidence": [
+      "2026-11-28 (RELEASE-2570-TRAIN): Registered at the merge. pilot/FIX-UTIL3-2571 head 8fe6158fe merged 481769aa2 into release/2570-train (cut from v2.56.0 6ea807b2e; docs/changes/RELEASE-2570-TRAIN.md on the train). Change note docs/changes/FIX-UTIL3-2571.md. Target 2.57.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks are in docs/changes/RELEASE-2570-TRAIN.md)."
+    ],
+    "owner": null,
+    "commit": "8fe6158fe",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "FIX-MH4-2572",
+    "title": "Fourth deep review maps / home fixes MH4-02, 03, 05..10: restore draft guard, home water / systems unknown, guest window and time zone, recordings day, announcement request id, run-now unknown, room import idempotency, option radios revert",
+    "epic": "SECURITY",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Fourth deep review maps / home fixes MH4-02, 03, 05..10: restore draft guard, home water / systems unknown, guest window and time zone, recordings day, announcement request id, run-now unknown, room import idempotency, option radios revert; merged into the 2.57.0 train, change note docs/changes/FIX-MH4-2572.md."
+    ],
+    "requirement_ids": [
+      "R-FIX-MH4-2572-1"
+    ],
+    "test_ids": [
+      "AT-FIX-MH4-2572-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/FIX-MH4-2572, change note docs/changes/FIX-MH4-2572.md, tests"
+    ],
+    "evidence": [
+      "2026-11-28 (RELEASE-2570-TRAIN): Registered at the merge. pilot/FIX-MH4-2572 head d67ecc4dd merged 46dd60ec3 into release/2570-train (cut from v2.56.0 6ea807b2e; docs/changes/RELEASE-2570-TRAIN.md on the train). Change note docs/changes/FIX-MH4-2572.md. Target 2.57.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks are in docs/changes/RELEASE-2570-TRAIN.md)."
+    ],
+    "owner": null,
+    "commit": "d67ecc4dd",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "FIX-MH3-2571",
+    "title": "Third deep review maps / home fixes MH3-01..08, FE3-09, MH4-01, MH4-04: A/C setpoint regression, site turn-off unknown and no close while sending, honest home off counts, wizard delete failure, pins saved before reloads, English 360 px",
+    "epic": "SECURITY",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Third deep review maps / home fixes MH3-01..08, FE3-09, MH4-01, MH4-04: A/C setpoint regression, site turn-off unknown and no close while sending, honest home off counts, wizard delete failure, pins saved before reloads, English 360 px; merged into the 2.57.0 train, change note docs/changes/FIX-MH3-2571.md."
+    ],
+    "requirement_ids": [
+      "R-FIX-MH3-2571-1"
+    ],
+    "test_ids": [
+      "AT-FIX-MH3-2571-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/FIX-MH3-2571, change note docs/changes/FIX-MH3-2571.md, tests"
+    ],
+    "evidence": [
+      "2026-11-28 (RELEASE-2570-TRAIN): Registered at the merge. pilot/FIX-MH3-2571 head 70ed20405 merged 5a2384331 into release/2570-train (cut from v2.56.0 6ea807b2e; docs/changes/RELEASE-2570-TRAIN.md on the train). Change note docs/changes/FIX-MH3-2571.md. Target 2.57.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks are in docs/changes/RELEASE-2570-TRAIN.md)."
+    ],
+    "owner": null,
+    "commit": "70ed20405",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "FIX-CAL3-2571",
+    "title": "Third deep review calendar fixes CU3-01, 02, 05, 11..13 and more: re-linked series kept, degraded Microsoft series, iCal Windows zones / floating / all-day, Outlook series delete, pause stops a running sync, own deletions remembered",
+    "epic": "SECURITY",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Third deep review calendar fixes CU3-01, 02, 05, 11..13 and more: re-linked series kept, degraded Microsoft series, iCal Windows zones / floating / all-day, Outlook series delete, pause stops a running sync, own deletions remembered; merged into the 2.57.0 train, change note docs/changes/FIX-CAL3-2571.md."
+    ],
+    "requirement_ids": [
+      "R-FIX-CAL3-2571-1"
+    ],
+    "test_ids": [
+      "AT-FIX-CAL3-2571-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/FIX-CAL3-2571, change note docs/changes/FIX-CAL3-2571.md, tests"
+    ],
+    "evidence": [
+      "2026-11-28 (RELEASE-2570-TRAIN): Registered at the merge. pilot/FIX-CAL3-2571 head b61a6cd70 merged cfbfa71fb into release/2570-train (cut from v2.56.0 6ea807b2e; docs/changes/RELEASE-2570-TRAIN.md on the train). Change note docs/changes/FIX-CAL3-2571.md. Target 2.57.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks are in docs/changes/RELEASE-2570-TRAIN.md)."
+    ],
+    "owner": null,
+    "commit": "b61a6cd70",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "GATE-RUN1-FIX-2571",
+    "title": "The 15 failures of the 2.57 gate run 1 (and a hidden service-identity failure): English texts, device-key prompt, stale test expectations after the train rows",
+    "epic": "SECURITY",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "release",
+    "requires_hardware": false,
+    "acceptance": [
+      "The 15 failures of the 2.57 gate run 1 (and a hidden service-identity failure): English texts, device-key prompt, stale test expectations after the train rows; merged into the 2.57.0 train, change note docs/changes/GATE-RUN1-FIX-2571.md."
+    ],
+    "requirement_ids": [
+      "R-GATE-RUN1-FIX-2571-1"
+    ],
+    "test_ids": [
+      "AT-GATE-RUN1-FIX-2571-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/GATE-RUN1-FIX-2571, change note docs/changes/GATE-RUN1-FIX-2571.md, tests"
+    ],
+    "evidence": [
+      "2026-11-28 (RELEASE-2570-TRAIN): Registered at the merge. pilot/GATE-RUN1-FIX-2571 head 6db3cc840 merged 089f63429 into release/2570-train (cut from v2.56.0 6ea807b2e; docs/changes/RELEASE-2570-TRAIN.md on the train). Change note docs/changes/GATE-RUN1-FIX-2571.md. Target 2.57.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks are in docs/changes/RELEASE-2570-TRAIN.md)."
+    ],
+    "owner": null,
+    "commit": "6db3cc840",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "FIX-CD5-2573",
+    "title": "Fifth deep review core fixes CD5-02..CD5-06: SMTP connect per address within the deadline (CD4-01 regression), door targets in possible-door steps, alarm panel view in the catalog, device-test restore for schedule managers, snapshot flag cleared only when nothing failed",
+    "epic": "SECURITY",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Fifth deep review core fixes CD5-02..CD5-06: SMTP connect per address within the deadline (CD4-01 regression), door targets in possible-door steps, alarm panel view in the catalog, device-test restore for schedule managers, snapshot flag cleared only when nothing failed; merged into the 2.57.0 train, change note docs/changes/FIX-CD5-2573.md."
+    ],
+    "requirement_ids": [
+      "R-FIX-CD5-2573-1"
+    ],
+    "test_ids": [
+      "AT-FIX-CD5-2573-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/FIX-CD5-2573, change note docs/changes/FIX-CD5-2573.md, tests"
+    ],
+    "evidence": [
+      "2026-11-28 (RELEASE-2570-TRAIN): Registered at the merge. pilot/FIX-CD5-2573 head 60cd88ba6 merged a15f24bb6 into release/2570-train (cut from v2.56.0 6ea807b2e; docs/changes/RELEASE-2570-TRAIN.md on the train). Change note docs/changes/FIX-CD5-2573.md. Target 2.57.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks are in docs/changes/RELEASE-2570-TRAIN.md)."
+    ],
+    "owner": null,
+    "commit": "60cd88ba6",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "FIX-FE4-2572",
+    "title": "Fourth deep review frontend-core fixes FE4-01..FE4-08: not-sent automation refusals, water times in the installation zone, late meter answers dropped, installation-only tabs, focus trap, night window in the water status",
+    "epic": "SECURITY",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Fourth deep review frontend-core fixes FE4-01..FE4-08: not-sent automation refusals, water times in the installation zone, late meter answers dropped, installation-only tabs, focus trap, night window in the water status; merged into the 2.57.0 train, change note docs/changes/FIX-FE4-2572.md."
+    ],
+    "requirement_ids": [
+      "R-FIX-FE4-2572-1"
+    ],
+    "test_ids": [
+      "AT-FIX-FE4-2572-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/FIX-FE4-2572, change note docs/changes/FIX-FE4-2572.md, tests"
+    ],
+    "evidence": [
+      "2026-11-28 (RELEASE-2570-TRAIN): Registered at the merge. pilot/FIX-FE4-2572 head 0602db089 merged 9e9fd870c into release/2570-train (cut from v2.56.0 6ea807b2e; docs/changes/RELEASE-2570-TRAIN.md on the train). Change note docs/changes/FIX-FE4-2572.md. Target 2.57.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks are in docs/changes/RELEASE-2570-TRAIN.md)."
+    ],
+    "owner": null,
+    "commit": "0602db089",
+    "actual_cost_usd": null
   }
 ]

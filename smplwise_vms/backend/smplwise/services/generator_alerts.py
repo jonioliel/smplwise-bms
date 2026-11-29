@@ -34,7 +34,7 @@ from . import notify
 from . import notify_policy
 from . import notify_recipients
 from .notify_visibility import principal_of
-from .timeutil import iso_utc, parse_utc
+from .timeutil import iso_utc, parse_utc, site_zone
 from ..test_reset import register_reset
 from ..error_text import tpl
 
@@ -333,10 +333,15 @@ def _muted(conn: sqlite3.Connection, device_id: str, key: str, now: str) -> bool
 
 # ---------------------------------------------------------------- raise / clear
 
-def _signal(dev: sqlite3.Row, t: cat.AlertType, severity: str, detail: str, alert_id: str, resolve: bool = False, template: str | None = None) -> notify.Signal:
+def _signal(dev: sqlite3.Row, t: cat.AlertType, severity: str, detail: str, alert_id: str, resolve: bool = False, template: str | None = None,
+            late: tuple[str, str] | None = None) -> notify.Signal:
+    # FIX-UTIL3-2571 (CU3-14): an event told late carries its own time after the name ("<name> (happened at ...; delayed by a mute)"),
+    # in Hebrew and - through the centre's per-language params - in English, so it never reads as a current event
+    name = dev["name"] if late is None else f"{dev['name']} ({late[0]})"
+    i18n = {"_i18n": {"en": {"name": f"{dev['name']} ({late[1]})"}}} if late is not None else {}
     return notify.Signal(
         source_of(dev["id"], t.key), "generator", dev["id"], severity=None if resolve else severity, dedupe_key=f"{SOURCE_PREFIX}{t.key}:{dev['id']}", resolve=resolve,
-        params={"name": dev["name"], "detail": detail, "place": dev["name"], "type": t.title_he, "severity": notify_policy.SEVERITY_LABEL_HE[severity], **({"_template": template} if template else {})}, origin={"alert_id": alert_id, "generator_id": dev["id"]}, link="#/infra/generator/alerts", area_id=dev["area_id"])
+        params={"name": name, "detail": detail, "place": dev["name"], "type": t.title_he, "severity": notify_policy.SEVERITY_LABEL_HE[severity], **({"_template": template} if template else {}), **i18n}, origin={"alert_id": alert_id, "generator_id": dev["id"]}, link="#/infra/generator/alerts", area_id=dev["area_id"])
 
 
 def _emit(conn: sqlite3.Connection, signal: notify.Signal) -> str | None:
@@ -383,18 +388,33 @@ MUTED_MARK = "_muted"  # CU-01: snapshot key of an event raised while muted and 
 
 def _tell_event_late(conn: sqlite3.Connection, dev: sqlite3.Row, t: cat.AlertType, now: str, template: str | None) -> None:
     """CU-01: a mute DELAYS an event alert (test failed, mains restored ...) too. Closed event rows raised while the type was muted carry
-    MUTED_MARK; once the mute is over each is told once (the mark is then removed, so a refusing notification centre is not asked again) -
-    unless an operator already acknowledged it (CU-02)."""
+    MUTED_MARK; once the mute is over they are told once (the marks are then removed, so a refusing notification centre is not asked again) -
+    unless an operator already acknowledged them (CU-02). FIX-UTIL3-2571 (CU3-14): ONE notification for the newest unacknowledged row,
+    worded with the local time it happened (and how many times, when there were several), never as a current event."""
     if _muted(conn, dev["id"], t.key, now):
         return
-    for row in conn.execute("SELECT * FROM generator_alerts WHERE device_id = ? AND alert_key = ? AND notification_id IS NULL "
-                            "AND json_extract(snapshot_json, '$._muted') = 1", (dev["id"], t.key)).fetchall():
+    rows = conn.execute("SELECT * FROM generator_alerts WHERE device_id = ? AND alert_key = ? AND notification_id IS NULL "
+                        "AND json_extract(snapshot_json, '$._muted') = 1 ORDER BY raised_at", (dev["id"], t.key)).fetchall()
+    told = [r for r in rows if r["acked_at"] is None]
+    for row in rows:
         conn.execute("UPDATE generator_alerts SET snapshot_json = json_remove(snapshot_json, '$._muted') WHERE id = ?", (row["id"],))
-        if row["acked_at"] is not None:
-            continue
-        nid = _emit(conn, _signal(dev, t, row["severity"], "", row["id"], template=template))
-        if nid:
-            conn.execute("UPDATE generator_alerts SET notification_id = ? WHERE id = ?", (nid, row["id"]))
+    if not told:
+        return
+    row = told[-1]
+    nid = _emit(conn, _signal(dev, t, row["severity"], "", row["id"], template=template, late=_late_words(conn, row["raised_at"], len(told))))
+    if nid:
+        conn.execute("UPDATE generator_alerts SET notification_id = ? WHERE id = ?", (nid, row["id"]))
+
+
+def _late_words(conn: sqlite3.Connection, raised_at: str, n: int) -> tuple[str, str]:
+    """CU3-14: (Hebrew, English) "happened at DD.MM HH:MM (installation zone); delayed by a mute", with the count when n > 1."""
+    try:
+        when = parse_utc(raised_at).astimezone(site_zone(conn)).strftime("%d.%m %H:%M")
+    except (ValueError, TypeError):
+        when = raised_at
+    if n > 1:
+        return (f"{n} פעמים, האחרונה ב-{when}; נמסר באיחור בגלל השתקה", f"{n} times, the last at {when}; delayed by a mute")
+    return (f"אירע ב-{when}; נמסר באיחור בגלל השתקה", f"happened at {when}; delayed by a mute")
 
 
 def _tell_late(conn: sqlite3.Connection, dev: sqlite3.Row, t: cat.AlertType, row: sqlite3.Row, detail: str, now: str, template: str | None) -> None:

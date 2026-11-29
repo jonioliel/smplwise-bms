@@ -574,6 +574,15 @@ export function serverPaymentDates(items: readonly PayInstalment[]): PaymentDate
   return items.map((x) => ({ rfqId: x.rfq.id, ref: x.rfq.ref, title: x.rfq.title, vendor: x.vendor ?? '', date: x.due_date }));
 }
 
+/** FIX-TK4-2572 (TK4-02): the days from the board's `today` to the due day of the instalment an approved demand pays (negative = late);
+ * null when the demand carries no due day. Plain calendar days (both are local `YYYY-MM-DD` of the installation). */
+export function claimDueDays(due: string | null | undefined, today: string): number | null {
+  if (!due) return null;
+  const a = Date.parse(`${due}T00:00:00Z`);
+  const b = Date.parse(`${today}T00:00:00Z`);
+  return Number.isFinite(a) && Number.isFinite(b) ? Math.round((a - b) / DAY) : null;
+}
+
 /** When an instalment is due, in words: late by n days / today / tomorrow / in n days. */
 type PayWhen = { key: 'pyLateDays' | 'pyLateDay' | 'pyDueToday' | 'pyDueTomorrow' | 'pyDueIn'; n: number };
 export function payWhen(days: number): PayWhen {

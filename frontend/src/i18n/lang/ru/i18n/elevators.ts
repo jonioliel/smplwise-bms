@@ -13,6 +13,7 @@ export const ru = {
   stateTravelling: 'Едет',
   stateUnknown: 'Неизвестно',
   stale: 'Нет синхронизации',
+  staleNoServer: 'Нет связи с сервером · показано последнее состояние',
   summary: 'Лифтов: {n}',
   summaryFault: 'неисправны: {f}',
   summaryFire: 'пожарный режим: {k}',

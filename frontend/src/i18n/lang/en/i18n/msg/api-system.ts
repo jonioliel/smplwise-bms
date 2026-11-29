@@ -253,4 +253,22 @@ export const en = {
   'תפעול יומיומי ותמיכה': 'Daily operation and support',
   'איפה רואים את הגרסאות, איך מורידים יומן מצונזר ואיך מדווחים על תקלה.': 'Where the versions are shown, how to download a redacted log and how to report a problem.',
   'לדף התמיכה': 'Go to the support page',
+  // FIX-PHONEKEY-2570 (SA2-02): the line the phone shows, from the signed payload (api/device-key-prompt.ts; GATE-RUN1-FIX-2571: an api
+  // file reads one api table, so the words moved here from msg/mfa; the six shared action words stay in msg/mfa for the dialogs too)
+  'אישור הפעולה ב־SmplWise Arx': 'Confirm the action in SmplWise Arx',
+  'רישום מפתח הטלפון לחשבון': 'Register the phone key with the account',
+  'כניסה לחשבון': 'Sign in to the account',
+  'אישור הזהות שלך': 'Confirm your identity',
+  'אישור בקשה ממסך אחר · מספר {n}': 'Approve a request from another screen · number {n}',
+  'פעולה באזעקה': 'An alarm action',
+  'שינוי דרכי האימות': 'Changing sign-in methods',
+  'שחזור גיבוי': 'Restoring a backup',
+  'קוד חדש למפתח הגשר': 'A new bridge key code',
+  'פעולה רגישה · {action}': 'A sensitive action · {action}',
+  'נטרול האזעקה': 'Disarming the alarm',
+  'עקיפת חיישן באזעקה': 'Bypassing an alarm sensor',
+  'פתיחת דלת': 'Opening a door',
+  'שינוי הרשאות': 'Changing permissions',
+  'שינוי משתמשים': 'Changing users',
+  'שינוי הגדרות': 'Changing settings',
 };

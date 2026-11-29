@@ -13,8 +13,9 @@ import { rIcon } from './rfq-icons';
 import { rt, type RfqTextKey } from './rfq-text';
 import { rfqStyles } from './rfq-styles';
 import { dayToIso, initials, windowText } from './rfq-model';
-import { arrivalKey, dueWords, isoLocalDay, scheduleExact } from './rfq-terms-model';
+import { arrivalKey, dueWords, instalmentOffers, isoLocalDay, scheduleExact } from './rfq-terms-model';
 import { rfqError } from './rfq-new';
+import { writeThenRead } from './late-answer';
 import { ticketsLang } from './text';
 import { dateInputLang } from '../api/day-format';
 
@@ -28,6 +29,9 @@ import { dateInputLang } from '../api/day-format';
  * it, and change a dated instalment's day (reason optional); the row shows "moved" (with the agreed day) and "past its date". Events:
  * `changed` (detail: RfqDetail), `notice` ({ok} | {error}).
  */
+/** FIX-TK4-2572: one rejection's notice (a later rejection has its own `rejected_at`, so its new draft is offered again). */
+const draftKey = (a: RfqAward, t: RfqAwardTerms): string => `${a.id}:${t.arrival.rejected_at ?? ''}`;
+
 /** RFQPAY2: an open date-move editor (an instalment day, or the arrival window `date`..`to`) and its optional vendor notice. */
 interface MoveDraft { date: string; to: string; reason: string; notify: boolean; message: string;
   /** RFQPAY2 20.15: re-send the already-sent work order; `orderText` = its preview with the new dates (null = not loaded) */
@@ -41,6 +45,8 @@ export class TicketsRfqTerms extends LitElement {
   @state() private errors: Record<string, string> = {};
   /** review F7: the manager's edits of each award's rejection notice */
   @state() private drafts: Record<string, string> = {};
+  /** FIX-TK4-2572 (TK4-05): the rejection notices sent from this screen, by `draftKey` - hidden even when the re-read after the send failed */
+  @state() private draftSent: Record<string, boolean> = {};
   /** RFQPAY2: the open "change date" editors, by `<award id>:<instalment index>` */
   @state() private moving: Record<string, MoveDraft> = {};
 
@@ -105,10 +111,15 @@ export class TicketsRfqTerms extends LitElement {
     this.busy = a.id;
     this.errors = { ...this.errors, [a.id]: '' };
     try {
-      await ticketsRfqApi().writeMessage(d.id, a.vendor_id, text, true, draft.send.source);
-      const next = await ticketsRfqApi().get(d.id);
-      this.rfq = next;
-      this.dispatchEvent(new CustomEvent('changed', { detail: next }));
+      // FIX-TK4-2572 (TK4-05): a stored notice whose re-read failed is SENT - its draft leaves the screen (never offered for a second
+      // press, which would store and notify the vendor again); the screen catches up on its next read
+      const next = await writeThenRead(() => ticketsRfqApi().writeMessage(d.id, a.vendor_id, text, true, draft.send.source),
+        () => ticketsRfqApi().get(d.id), () => null);
+      this.draftSent = { ...this.draftSent, [draftKey(a, t)]: true };
+      if (next) {
+        this.rfq = next;
+        this.dispatchEvent(new CustomEvent('changed', { detail: next }));
+      }
       this.dispatchEvent(new CustomEvent('notice', { detail: { ok: rt('trmDraftSent') }, bubbles: true, composed: true }));
     } catch (e) {
       this.errors = { ...this.errors, [a.id]: rfqError(e) };
@@ -229,21 +240,24 @@ export class TicketsRfqTerms extends LitElement {
     const key = `${a.id}:${it.index}`;
     const m = this.moving[key];
     const api = ticketsRfqApi();
-    const canDemand = !!t.can.demand && !!api.instalmentDemand;
-    const canMove = !!t.can.reschedule && !!api.moveInstalment && it.due === 'date' && dm?.status !== 'paid';
-    const offerCreate = canDemand && it.amount_minor !== 0 && (!dm || dm.status === 'cancelled');
-    const actions = it.overdue || dm || offerCreate || (canMove && !m);
+    // FIX-TK4-2572 (TK4-04): settled by the vendor's own payment demand - no new demand, no "paid" mark; a paid one keeps its date
+    const offers = instalmentOffers(it, { demand: !!t.can.demand && !!api.instalmentDemand, move: !!t.can.reschedule && !!api.moveInstalment });
+    const settled = offers.settled;
+    const canMove = offers.move;
+    const offerCreate = offers.create;
+    const actions = it.overdue || dm || offerCreate || settled || (canMove && !m);
     return html`<li class="tins" data-instalment=${it.kind} data-index=${it.index} data-overdue=${it.overdue ? 'yes' : 'no'}>
       <div class="trow"><span>${rt(`pk_${it.kind}` as RfqTextKey)} · ${dueWords(it, words)}
         ${it.agreed_date ? html`<small class="mut" data-moved>${rt('insMoved', { date: dueWords({ due: 'date', date: it.agreed_date, days: null }, words) })}</small>` : nothing}</span>
         ${it.amount_minor !== null ? html`<span class="num">${this.money(it.amount_minor, currency)}</span>` : nothing}</div>
       ${actions ? html`<div class="tacts">
         ${it.overdue ? html`<span class="chip warn" data-overdue-chip>${rt('insOverdue')}</span>` : nothing}
+        ${settled ? html`<span class=${`chip ${settled === 'paid' ? 'ok' : ''}`} data-settled=${settled}>${rt(settled === 'paid' ? 'insSettledPaid' : 'insInPayment')}</span>` : nothing}
         ${dm ? html`<span class=${`chip ${dm.status === 'paid' ? 'ok' : ''}`} data-demand=${dm.status}>${rt(`ds_${dm.status}` as RfqTextKey)}</span>` : nothing}
         ${offerCreate ? html`<button type="button" class="btn sm" data-demand-create=${key} ?disabled=${!!this.busy}
           @click=${() => void this.demand(a, it, 'create')}>${rt('insDemand')}</button>` : nothing}
-        ${canDemand && dm?.status === 'open' ? html`<button type="button" class="btn primary sm" data-demand-paid=${key} ?disabled=${!!this.busy}
-          @click=${() => void this.demand(a, it, 'paid')}>${tIcon('check')}${rt('insPaid')}</button>
+        ${offers.cancel ? html`${offers.paid ? html`<button type="button" class="btn primary sm" data-demand-paid=${key} ?disabled=${!!this.busy}
+          @click=${() => void this.demand(a, it, 'paid')}>${tIcon('check')}${rt('insPaid')}</button>` : nothing}
           <button type="button" class="btn sm" data-demand-cancel=${key} ?disabled=${!!this.busy} @click=${() => void this.demand(a, it, 'cancel')}>${rt('insCancel')}</button>` : nothing}
         ${canMove && !m ? html`<button type="button" class="btn sm" data-move-open=${key} ?disabled=${!!this.busy}
           @click=${() => this.openMove(key, it.date ?? '', '')}>${rIcon('cal')}${rt('insMove')}</button>` : nothing}
@@ -287,7 +301,7 @@ export class TicketsRfqTerms extends LitElement {
       ${t.can.decide_arrival && ticketsRfqApi().decideArrival ? html`<div class="tacts">
         <button type="button" class="btn primary sm" data-arrival-accept=${a.id} ?disabled=${!!this.busy} @click=${() => void this.decide(a, t, 'accept')}>${tIcon('check')}${rt('trmAccept')}</button>
         <button type="button" class="btn sm" data-arrival-reject=${a.id} ?disabled=${!!this.busy} @click=${() => void this.decide(a, t, 'reject')}>${rt('trmReject')}</button></div>` : nothing}
-      ${t.draft ? html`<label class="fld" data-terms-draft=${a.id}>${rt('trmDraft')}
+      ${t.draft && !this.draftSent[draftKey(a, t)] ? html`<label class="fld" data-terms-draft=${a.id}>${rt('trmDraft')}
         <textarea class="inp" rows="3" maxlength="2000" .value=${this.drafts[a.id] ?? t.draft.text}
           @input=${(e: Event) => { this.drafts = { ...this.drafts, [a.id]: (e.target as HTMLTextAreaElement).value }; }}></textarea></label>
         <div class="tacts"><button type="button" class="btn sm" data-terms-draft-send=${a.id} ?disabled=${!!this.busy} @click=${() => void this.sendDraft(a, t)}>${rt('trmDraftSend')}</button></div>` : nothing}

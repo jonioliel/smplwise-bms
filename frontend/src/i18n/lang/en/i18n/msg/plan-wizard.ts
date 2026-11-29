@@ -236,4 +236,6 @@ export const en = {
     'The rooms were saved, but {n} of them were left without a type or an area link ({names}): {error}. Saving again replaces them, without duplicates.',
   'יש אזור בשם הזה ב{building} - החדר לא יקושר אליו':
     'An area of this name is in {building} - the room will not be linked to it',
+  // FIX-MH3-2571
+  'החדרים מהשמירה הקודמת לא הוסרו, ולכן לא נשמר דבר חדש: {error}. שמירה נוספת תנסה שוב.': 'The rooms of the previous save were not removed, so nothing new was saved: {error}. Saving again tries once more.',
 };

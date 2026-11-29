@@ -54,8 +54,11 @@ def _served(request: Request) -> tuple[str, list[dict[str, Any]]]:
     return state, list((overview or {}).get("stations") or [])
 
 
+PULSE_RECENT_TEXT = "לעמדה הזו כבר נעשה ניסיון פתיחה בלי בדיקה ב־10 הדקות האחרונות. ניסיון נוסף - בתוך בדיקה, או מאוחר יותר."
+
+
 def _error(exc: lv.ValidationError) -> ApiError:
-    text = {"run_in_progress": "בדיקה אחרת רצה כרגע. המתינו לסיומה.", "no_stations": "אין עמדות לבדיקה.", "not_found": "הבדיקה לא נמצאה.",
+    text = {"pulse_recent": PULSE_RECENT_TEXT,"run_in_progress": "בדיקה אחרת רצה כרגע. המתינו לסיומה.", "no_stations": "אין עמדות לבדיקה.", "not_found": "הבדיקה לא נמצאה.",
             "witness_not_expected": "אין פתיחת דלת שממתינה לאישור עד.", "invalid_verdict": "תשובת העד אינה תקינה."}.get(exc.code, exc.text or exc.code)
     return ApiError(exc.status, exc.code, text)
 
@@ -196,6 +199,10 @@ def pulse(request: Request, body: PulseBody, auth: ia.Authority = Depends(_gate)
             raise ApiError(404, "not_found", "הבדיקה לא נמצאה.")
         if lv.pulse_done_for(auth.conn, body.parent_run_id, sid):
             raise _refuse(auth, request, sid, "pulse_already_done", 409, "pulse_already_done", "בבדיקה הזו כבר נעשה ניסיון פתיחה לעמדה הזו. ניסיון נוסף - בבדיקה חדשה.")
+    elif lv.standalone_pulse_recent(auth.conn, sid):
+        # FIX-SA4-2572 (fourth deep review SA4-07 item 1, the server part of SA3-06): a pulse without a check run has no run to count
+        # its one attempt in - one per station per STANDALONE_PULSE_WINDOW_S, so the same button cannot open the door again and again
+        raise _refuse(auth, request, sid, "pulse_recent", 409, "pulse_recent", PULSE_RECENT_TEXT)
     # MFA-STEPUP-GATES-2490: the pulse opens a door - a fresh step-up proof (the route is local-only: a no-op while
     # security.step_up_local is off), before the attempt is recorded or sent
     from ..services import step_up

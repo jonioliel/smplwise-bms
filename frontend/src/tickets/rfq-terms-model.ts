@@ -102,3 +102,20 @@ export function scheduleExact(t: RfqAwardTerms): boolean {
   if (s.total_minor === null || s.items.some((i) => i.amount_minor === null)) return true;
   return s.items.reduce((n, i) => n + (i.amount_minor ?? 0), 0) === s.total_minor;
 }
+
+/** The actions a schedule row offers a costs decider (RFQPAY2), by the one paid rule of the server (FIX-TK4-2572, deep review TK4-04):
+ * an instalment settled by the vendor's own payment demand (`settled` paid / in payment) shows that, offers no new demand and no "paid"
+ * mark (a stale open manager demand may still be cancelled), and a paid one no date change (the server would answer 409
+ * `instalment_paid`). `demand` / `move` = the viewer may (the terms' `can` and the API is there). */
+interface InstalmentOffers { settled: 'paid' | 'in_payment' | null; create: boolean; paid: boolean; cancel: boolean; move: boolean }
+export function instalmentOffers(it: Pick<RfqInstalment, 'due' | 'amount_minor' | 'demand' | 'settled'>, can: { demand: boolean; move: boolean }): InstalmentOffers {
+  const dm = it.demand ?? null;
+  const settled = it.settled ?? null;
+  return {
+    settled: settled && dm?.status !== 'paid' ? settled : null,
+    create: can.demand && it.amount_minor !== 0 && !settled && (!dm || dm.status === 'cancelled'),
+    paid: can.demand && dm?.status === 'open' && !settled,
+    cancel: can.demand && dm?.status === 'open',
+    move: can.move && it.due === 'date' && dm?.status !== 'paid' && settled !== 'paid',
+  };
+}

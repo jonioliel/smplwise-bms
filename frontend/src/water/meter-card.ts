@@ -4,13 +4,18 @@ import '../components/sw-drawer';
 import '../components/sw-dialog';
 import '../components/sw-button';
 import '../components/sw-field';
+import '../components/sw-checkbox';
 import '../components/sw-state-panel';
 import './ui';
 import { ApiError, describeError } from '../api/client';
-import { DEFAULT_RULES, nightRuleOff, water, type LeakRules, type ManualReading, type MeterDetail, type WaterEvent } from '../api/water';
+import { checkedOf } from '../components/sw-checkbox-logic';
+import type * as Wire from '../api/generated/wire-consumption';
+import { nightRuleOff, water, type ManualReading, type MeterDetail, type NightWindow, type WaterEvent } from '../api/water';
 import type { SnoozeSettings } from '../api/water-billing';
-import { fmtDate, fmtDateTime, fmtTime } from '../electricity/format';
-import { snoozeLabel, snoozeUntil } from './billing-format';
+import { fmtDate } from '../electricity/format';
+import { snoozedToast } from './billing-format';
+import { waterZone } from './access';
+import { fromZonedInput, zonedDateTime, zonedInput, zonedParts, zonedSince, zonedUntil } from './zone-time';
 import { waterCss } from './styles';
 import { alertOf, eventKindLabel, eventValue, kindLabel, m3OfL, meterChip, METER_KINDS, nightText, waterBarChart, type Bar } from './ui';
 import { wt } from './i18n';
@@ -21,9 +26,8 @@ type Range = MeterRange;
 const RANGE_KEY = { hours: 'r24h', days: 'r30d', months: 'r12m' } as const;
 const REASON_KEY: Record<string, 'reasonFirst' | 'reasonReplaced' | 'reasonSource'> = { first: 'reasonFirst', replaced: 'reasonReplaced', source_changed: 'reasonSource' };
 const p2 = (n: number) => String(n).padStart(2, '0');
-const localInput = (d: Date) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}`;
-const inWindow = (t: Date, r: Pick<LeakRules, 'night_from' | 'night_to'>) => {
-  const m = t.getHours() * 60 + t.getMinutes();
+/** FIX-FE4-2572 (FE4-03): `m` = minutes after midnight in the installation's zone (the zone the server's leak rule uses). */
+const inWindow = (m: number, r: NightWindow) => {
   const [fh, fm] = r.night_from.split(':').map(Number);
   const [th, tm] = r.night_to.split(':').map(Number);
   const f = fh * 60 + fm;
@@ -41,7 +45,8 @@ const inWindow = (t: Date, r: Pick<LeakRules, 'night_from' | 'night_to'>) => {
 @customElement('water-meter-card')
 export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replace' | 'rename' | 'reading'> {
   @property({ type: Boolean }) canAck = false;
-  @property({ attribute: false }) rules: LeakRules = DEFAULT_RULES;
+  /** FIX-FE4-2572 (FE4-08): the stored night window, or null when this viewer cannot know it (no window is named or shaded then). */
+  @property({ attribute: false }) rules: NightWindow | null = null;
   @property({ attribute: false }) snooze: SnoozeSettings | null = null;
   @property({ attribute: false }) night: number | null | 'off' | undefined = undefined;
 
@@ -56,6 +61,11 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
   @state() private f1 = '';
   @state() private f2 = '';
   @state() private f3 = '';
+  /** FIX-UTIL3-2571 (CU3-03): what the replacement would do, and the explicit confirmation of an outlier */
+  @state() private replacePv: Wire.WaterReplacePreview | null = null;
+  @state() private replaceOk = false;
+  /** CU3-37: the last refresh of the alerts / readings failed - the last lists stay on screen, marked */
+  @state() private listsStale = false;
   @state() private unit: 'm3' | 'L' = 'm3';
   @state() private kind = '';
 
@@ -83,39 +93,60 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
     return { loadError: wt('cardLoadError'), retry: wt('retry') };
   }
 
+  // FIX-FE4-2572 (FE4-04): each list read carries its meter and its turn - an answer that arrives after the card moved to another meter
+  // (or after a newer read of the same list) is dropped, so meter A's alerts never show (with live keys) under meter B
+  private alertsSeq = 0;
+  private readingsSeq = 0;
+
   private async loadAlerts() {
+    const my = ++this.alertsSeq;
+    const id = this.meterId;
+    let items: WaterEvent[];
     try {
-      this.alerts = (await water.events('open', this.meterId)).items;
+      items = (await water.events('open', id)).items;
     } catch {
-      this.alerts = [];
+      if (my === this.alertsSeq && id === this.meterId) this.listsStale = true; // CU3-37: an open leak alert never disappears because one request failed
+      return;
     }
+    if (my !== this.alertsSeq || id !== this.meterId) return;
+    this.alerts = items;
+    this.listsStale = false;
   }
 
   private async loadReadings() {
+    const my = ++this.readingsSeq;
+    const id = this.meterId;
+    let items: ManualReading[];
     try {
-      this.readings = await water.manualReadings(this.meterId);
+      items = await water.manualReadings(id);
     } catch {
-      this.readings = [];
+      if (my === this.readingsSeq && id === this.meterId) this.listsStale = true;
+      return;
     }
+    if (my !== this.readingsSeq || id !== this.meterId) return;
+    this.readings = items;
+    this.listsStale = false;
   }
 
   protected async fetchSeries(range: Range, step: MeterSeriesStep, from: string, to: string) {
     const items = await water.series(this.meterId, step, from, to);
+    const zone = waterZone(); // FIX-FE4-2572 (FE4-03): the hours, days and months of the installation, as the server's rule counts them
     return () => {
       const leak = alertOf(this.meterId, this.alerts) === 'leak';
+      const rules = this.rules;
       if (range === 'hours') {
         this.bars = items.map((i) => {
-          const t = new Date(i.start);
-          const win = inWindow(t, this.rules);
-          return { label: p2(t.getHours()), value: i.litres ?? 0, win, leak: win && leak };
+          const p = zonedParts(new Date(i.start), zone);
+          const win = rules ? inWindow(p.h * 60 + p.mi, rules) : false;
+          return { label: p2(p.h), value: i.litres ?? 0, win, leak: win && leak };
         });
       } else if (range === 'days') {
-        this.bars = items.map((i) => ({ label: String(new Date(i.start).getDate()), value: (i.litres ?? 0) / 1000 }));
+        this.bars = items.map((i) => ({ label: String(zonedParts(new Date(i.start), zone).d), value: (i.litres ?? 0) / 1000 }));
       } else {
         const by = new Map<string, number>();
         for (const i of items) {
-          const d = new Date(i.start);
-          const k = `${d.getMonth() + 1}/${String(d.getFullYear()).slice(2)}`;
+          const d = zonedParts(new Date(i.start), zone);
+          const k = `${d.mo}/${String(d.y).slice(2)}`;
           by.set(k, (by.get(k) ?? 0) + (i.litres ?? 0) / 1000);
         }
         this.bars = [...by.entries()].map(([label, value]) => ({ label, value }));
@@ -127,13 +158,13 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
     this.toaster.show(t);
   }
 
-  private async act(run: () => Promise<unknown>, after?: () => void) {
+  private async act(run: () => Promise<unknown>, after?: (r: unknown) => void) {
     if (this.busy) return;
     this.busy = true;
     this.actionError = '';
     try {
-      await run();
-      after?.();
+      const r = await run();
+      after?.(r);
       this.fire('changed');
     } catch (err) {
       this.actionError = err instanceof ApiError && err.code === 'revision_conflict' ? wt('conflict') : describeError(err);
@@ -150,10 +181,11 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
     });
   }
 
-  private doSnooze(e: WaterEvent, minutes: number) {
-    const exact = !!this.snooze;
-    void this.act(() => water.snooze(e.id, exact ? minutes : undefined), () => {
-      this.flash(wt('snoozedToast', { d: snoozeLabel(minutes), t: snoozeUntil(new Date(), minutes) }));
+  private doSnooze(e: WaterEvent, minutes: number | null) {
+    // FIX-FE3-2571 (FE3-03): without the settings the server applies its default - the toast says the end it returned
+    const exact = this.snooze && minutes !== null ? minutes : undefined;
+    void this.act(() => water.snooze(e.id, exact), (r) => {
+      this.flash(snoozedToast(r as WaterEvent, exact, new Date(), waterZone()));
       void this.loadAlerts();
     });
   }
@@ -161,9 +193,11 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
   private openDlg(k: 'remove' | 'replace' | 'rename' | 'reading') {
     const d = this.detail;
     this.actionError = '';
-    this.f1 = k === 'rename' ? d?.display_name ?? '' : k === 'replace' ? (d?.value_l != null ? String(d.value_l / 1000) : '') : k === 'reading' ? localInput(new Date()) : '';
+    this.f1 = k === 'rename' ? d?.display_name ?? '' : k === 'replace' ? (d?.value_l != null ? String(d.value_l / 1000) : '') : k === 'reading' ? zonedInput(new Date(), waterZone()) : '';
     this.f2 = k === 'replace' ? '0' : '';
     this.f3 = '';
+    this.replacePv = null;
+    this.replaceOk = false;
     this.kind = d?.kind ?? 'other';
     this.unit = 'm3';
     this.dlg = k;
@@ -180,17 +214,32 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
         void this.refresh();
       });
     } else if (this.dlg === 'replace') {
-      const fin = Number(this.f1);
-      const start = Number(this.f2);
+      // FIX-FE4-2572 (FE4-04): a decimal comma ("123,4"), as the reading dialog accepts it
+      const fin = Number(this.f1.trim().replace(',', '.'));
+      const start = Number(this.f2.trim().replace(',', '.'));
       if (this.f1.trim() === '' || !Number.isFinite(fin) || fin < 0 || this.f2.trim() === '' || !Number.isFinite(start) || start < 0) return void (this.actionError = wt('replaceBad'));
-      void this.act(() => water.replaceMeter(d, { old_final_reading_l: fin * 1000, new_start_reading_l: start * 1000, note: this.f3.trim() || undefined }), () => {
+      // FIX-UTIL3-2571 (CU3-03): the first press shows what the final reading adds; an outlier needs the explicit confirmation
+      const body = { old_final_reading_l: fin * 1000, new_start_reading_l: start * 1000 };
+      const pv = this.replacePv;
+      if (!pv) return void this.act(async () => { this.replacePv = await water.previewReplace(d, body); });
+      if (pv.needs_confirm && !this.replaceOk) return void (this.actionError = wt('replaceConfirmNeeded'));
+      void this.act(() => water.replaceMeter(d, { ...body, note: this.f3.trim() || undefined, confirm: pv.needs_confirm && this.replaceOk }).catch((err: unknown) => {
+        const again = err instanceof ApiError && err.code === 'replacement_needs_confirm' ? (err.body.details?.preview as Wire.WaterReplacePreview | undefined) : undefined;
+        if (again) {
+          this.replacePv = again;
+          this.replaceOk = false;
+        }
+        throw err;
+      }), () => {
         this.dlg = '';
         void this.load();
       });
     } else if (this.dlg === 'reading') {
       const v = this.f2.trim().replace(',', '.');
-      if (!v || !Number.isFinite(Number(v)) || Number(v) < 0 || !this.f1) return void (this.actionError = wt('replaceBad'));
-      void this.act(() => water.addManual(d.id, { read_at: new Date(this.f1).toISOString(), value: v, unit: this.unit, note: this.f3.trim() || undefined }), () => {
+      // FIX-FE4-2572 (FE4-03): the typed time is the installation's wall clock (what a colleague on site reads), not the browser's
+      const at = fromZonedInput(this.f1, waterZone());
+      if (!v || !Number.isFinite(Number(v)) || Number(v) < 0 || !at) return void (this.actionError = wt('replaceBad'));
+      void this.act(() => water.addManual(d.id, { read_at: at.toISOString(), value: v, unit: this.unit, note: this.f3.trim() || undefined }), () => {
         this.dlg = '';
         this.flash(wt('readingSaved'));
         void this.loadReadings();
@@ -205,12 +254,15 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
   }
 
   private renderAlerts() {
-    if (!this.alerts.length) return nothing;
-    return html`<h3 class="sec">${wt('openAlerts')}</h3>
+    if (!this.alerts.length) return this.listsStale ? html`<div class="mut" data-lists-stale>${wt('staleList')}</div>` : nothing;
+    // FIX-FE4-2572 (FE4-02): an alert opened days ago / snoozed for days names its day, in the installation's zone
+    const now = new Date();
+    const zone = waterZone();
+    return html`<h3 class="sec">${wt('openAlerts')}</h3>${this.listsStale ? html`<div class="mut" data-lists-stale>${wt('staleList')}</div>` : nothing}
       <div class="list" data-open-alerts>${this.alerts.map((e) => html`<div class="li" data-alert=${e.id}>
-        <div class="grow"><div class="t1">${eventKindLabel(e.kind)} · ${eventValue(e)}</div><div class="t2 wrap">${wt('colSince')} <span class="num">${fmtTime(e.opened_at)}</span>${e.snoozed_until ? html` · ${wt('snoozedUntil', { t: fmtTime(e.snoozed_until) })}` : nothing}</div></div>
+        <div class="grow"><div class="t1">${eventKindLabel(e.kind)} · ${eventValue(e)}</div><div class="t2 wrap">${wt('colSince')} <span class="num">${zonedSince(e.opened_at, now, zone)}</span>${e.snoozed_until ? html` · ${wt('snoozedUntil', { t: zonedUntil(e.snoozed_until, now, zone) })}` : nothing}</div></div>
         ${this.canAck ? html`<span class="acts">${e.can_ack ? html`<sw-button variant="primary" size="sm" data-ack ?disabled=${this.busy} @click=${() => this.ack(e)}>${wt('ack')}</sw-button>` : nothing}
-          ${e.can_snooze ? html`<water-snooze .settings=${this.snooze ?? { durations: [60], default: 60, max: 60 }} ?disabled=${this.busy} @snooze=${(ev: CustomEvent<{ minutes: number }>) => this.doSnooze(e, ev.detail.minutes)}></water-snooze>` : nothing}</span>` : nothing}
+          ${e.can_snooze ? html`<water-snooze .settings=${this.snooze} ?disabled=${this.busy} @snooze=${(ev: CustomEvent<{ minutes: number | null }>) => this.doSnooze(e, ev.detail.minutes)}></water-snooze>` : nothing}</span>` : nothing}
       </div>`)}</div>`;
   }
 
@@ -219,15 +271,15 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
     return html`<div class="row"><h3 class="sec">${wt('readings')}</h3><span class="sp"></span><sw-button size="sm" data-reading @click=${() => this.openDlg('reading')}>${wt('manualReading')}</sw-button></div>
       ${this.readings.length
         ? html`<div class="list" data-readings>${this.readings.slice(0, 5).map((r) => html`<div class="li"><div class="grow"><div class="t1"><span class="num">${m3OfL(r.litres)}</span> ${wt('m3')}</div>
-            <div class="t2">${fmtDateTime(r.read_at)} · ${r.voided_at ? wt('readingVoided') : r.effect === 'allocation' ? wt('effAllocation') : wt('effRecorded')}${r.note ? ` · ${r.note}` : ''}</div></div>
-            ${r.voided_at ? nothing : html`<sw-button variant="ghost" size="sm" data-undo-reading ?disabled=${this.busy} @click=${() => void this.act(() => water.undoManual(this.meterId, r.id), () => void this.loadReadings())}>${wt('readingUndo')}</sw-button>`}</div>`)}</div>`
+            <div class="t2">${zonedDateTime(r.read_at, waterZone())} · ${r.voided_at ? wt('readingVoided') : r.effect_reason === 'replacement_final' || r.effect_reason === 'replacement_kept' ? wt('effFinal') : r.effect === 'allocation' ? wt('effAllocation') : wt('effRecorded')}${r.note ? ` · ${r.note}` : ''}</div></div>
+            ${r.voided_at ? nothing : html`<sw-button variant="ghost" size="sm" data-undo-reading ?disabled=${this.busy} @click=${() => void this.act(() => water.undoManual(this.meterId, r.id), () => { void this.loadReadings(); void this.refresh(); })}>${wt('readingUndo')}</sw-button>`}</div>`)}</div>`
         : html`<div class="mut">${wt('noReadings')}</div>`}`;
   }
 
   protected renderBody(d: MeterDetail) {
     const alert = alertOf(d.id, this.alerts);
     const off = nightRuleOff(d);
-    const w = `${this.rules.night_from}-${this.rules.night_to}`;
+    const w = this.rules ? `${this.rules.night_from}-${this.rules.night_to}` : '';
     const own = d.rules && Object.keys(d.rules).length > 0;
     return html`<div class="body" data-meter-card=${d.id}>
       <div class="row">${meterChip(d, alert)}</div>
@@ -235,16 +287,16 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
       <dl class="kv">
         <dt>${wt('fArea')}</dt><dd>${d.area_name ?? '-'}${d.floor_name ? ` · ${d.floor_name}` : ''}</dd>
         <dt>${wt('fReading')}</dt><dd><span class="num">${m3OfL(d.value_l)}</span> <span class="mut">${wt('m3')}</span></dd>
-        <dt>${wt('fLast')}</dt><dd><span class="num">${fmtDateTime(d.last_report_at)}</span></dd>
+        <dt>${wt('fLast')}</dt><dd><span class="num">${zonedDateTime(d.last_report_at, waterZone())}</span></dd>
         <dt>${wt('fUnit')}</dt><dd>${wt('fUnitValue')}</dd>
         <dt>${wt('fKind')}</dt><dd>${kindLabel(d.kind)}</dd>
         <dt>${wt('fNight')}</dt><dd>${off ? wt('fNightOff') : this.night === null || this.night === undefined ? '-' : html`<span class="num ${alert === 'leak' ? 'bad' : ''}">${nightText(this.night)}</span> ${wt('lph')}`}</dd>
-        <dt>${wt('fRules')}</dt><dd>${own ? wt('fRulesOwn', { w }) : wt('fRulesDefault', { w })}</dd>
+        <dt>${wt('fRules')}</dt><dd data-meter-rules>${!this.rules ? wt('fRulesUnknown') : own ? wt('fRulesOwn', { w }) : wt('fRulesDefault', { w })}</dd>
       </dl>
       <div class="row"><h3 class="sec">${wt('usage')}</h3><span class="sp"></span>
         ${this.rangeSeg(wt('range'), (r) => wt(RANGE_KEY[r]))}</div>
       ${this.chartError ? html`<div class="alert err" role="alert">${wt('chartError')}</div>` : waterBarChart(this.bars, wt('chartAria', { r: wt(RANGE_KEY[this.range]) }), this.range === 'hours' ? (v) => String(Math.round(v)) : (v) => v.toFixed(v < 10 ? 2 : 1))}
-      ${this.range === 'hours' ? html`<div class="mut">${wt('nightNote', { w })}</div>` : nothing}
+      ${this.range === 'hours' ? html`<div class="mut" data-night-note>${this.rules ? wt('nightNote', { w }) : wt('nightNoteNoWindow')}</div>` : nothing}
       ${this.renderAlerts()}
       <h3 class="sec">${wt('epochs')}</h3>
       <div class="list" data-epochs>${d.epochs.map((e) => html`<div class="li"><div class="grow"><div class="t1">${REASON_KEY[e.reason] ? wt(REASON_KEY[e.reason]) : e.reason} · <span class="num">${fmtDate(e.started_at)}</span></div>
@@ -267,6 +319,38 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
     </div>`;
   }
 
+  /** A changed reading drops the preview: the next press previews again. */
+  private replaceInput(set: () => void) {
+    set();
+    this.replacePv = null;
+    this.replaceOk = false;
+  }
+
+  /** FIX-UTIL3-2571 (CU3-03): the preview - the volume the final reading adds, the recent daily use, the warnings, the undo window. */
+  private replacePreview() {
+    const p = this.replacePv;
+    if (!p) return nothing;
+    const f = p.final;
+    const main = !f
+      ? wt('replacePreviewNone')
+      : f.effect === 'allocation'
+        ? wt('replacePreviewAdd', { v: m3OfL(f.added_l), from: zonedDateTime(f.from, waterZone()) })
+        : f.reason === 'below_counter'
+          ? wt('replacePreviewBelow', { v: m3OfL(f.last_reading_l) })
+          : wt('replacePreviewKept');
+    return html`<div class="alert ${p.needs_confirm ? 'warn' : 'info'} wide" role="status" data-replace-preview=${p.needs_confirm ? 'confirm' : 'ok'}>
+      <div>
+        <div data-replace-preview-main>${main}</div>
+        ${f?.typical_daily_l != null ? html`<div class="mut" data-replace-typical>${wt('replaceTypical', { v: m3OfL(f.typical_daily_l), e: m3OfL(f.expected_l) })}</div>` : nothing}
+        ${p.warnings.map((w) => html`<div data-replace-warning=${w.code}><b>${w.code === 'outlier' ? wt('replaceOutlier') : wt('replaceResetSeen', { at: zonedDateTime(w.at, waterZone()) })}</b></div>`)}
+        ${p.needs_confirm
+          ? html`<sw-checkbox data-replace-confirm .checked=${this.replaceOk} label=${wt('replaceConfirm')} @change=${(e: Event) => { this.replaceOk = checkedOf(e); this.actionError = ''; }}></sw-checkbox>`
+          : nothing}
+        ${f?.effect === 'allocation' ? html`<div class="mut" data-replace-undo>${wt('replaceUndoNote', { h: p.undo_window_hours })}</div>` : nothing}
+      </div>
+    </div>`;
+  }
+
   private field(id: string, label: string, value: string, set: (v: string) => void, o: { type?: string; wide?: boolean; suffix?: string } = {}) {
     return html`<sw-field class="fld ${o.wide ? 'wide' : ''}" label=${label} unit=${o.suffix ?? ''}><input id=${id} type=${o.type ?? 'text'} inputmode=${o.type ? 'text' : 'decimal'} .value=${value} @input=${(e: Event) => set((e.target as HTMLInputElement).value)} /></sw-field>`;
   }
@@ -284,9 +368,9 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
         ${foot(wt('save'))}
       </sw-dialog>
       <sw-dialog ?open=${this.dlg === 'replace'} heading=${wt('replace')} data-meter-replace-dialog @close=${() => (this.dlg = '')}>
-        <div class="form">${this.field('wfr', wt('replaceFinal'), this.f1, (v) => (this.f1 = v), { suffix: wt('m3') })}${this.field('wsr', wt('replaceStart'), this.f2, (v) => (this.f2 = v), { suffix: wt('m3') })}
-          ${this.field('wnt', wt('replaceNote'), this.f3, (v) => (this.f3 = v), { type: 'text', wide: true })}${err}</div>
-        ${foot(wt('replace'))}
+        <div class="form">${this.field('wfr', wt('replaceFinal'), this.f1, (v) => this.replaceInput(() => (this.f1 = v)), { suffix: wt('m3') })}${this.field('wsr', wt('replaceStart'), this.f2, (v) => this.replaceInput(() => (this.f2 = v)), { suffix: wt('m3') })}
+          ${this.field('wnt', wt('replaceNote'), this.f3, (v) => (this.f3 = v), { type: 'text', wide: true })}${this.replacePreview()}${err}</div>
+        <sw-button slot="footer" variant="primary" data-dialog-save ?disabled=${this.busy || (!!this.replacePv?.needs_confirm && !this.replaceOk)} @click=${() => this.save()}>${this.replacePv ? wt('replaceGo') : wt('replaceCheck')}</sw-button><sw-button slot="footer" @click=${() => (this.dlg = '')}>${wt('cancel')}</sw-button>
       </sw-dialog>
       <sw-dialog ?open=${this.dlg === 'reading'} heading=${wt('manualReading')} data-meter-reading-dialog @close=${() => (this.dlg = '')}>
         <div class="form">${this.field('wra', wt('readingAt'), this.f1, (v) => (this.f1 = v), { type: 'datetime-local', wide: true })}

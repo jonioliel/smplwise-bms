@@ -8,9 +8,10 @@ import '../../components/sw-state-panel';
 import '../../components/sw-table';
 import type { TableColumn } from '../../components/sw-table';
 import { describeError } from '../../api/client';
-import { DEFAULT_RULES, nightFlows, readableAlerts, water, type Consumption, type LeakRules, type Meter, type WaterEvent } from '../../api/water';
+import { nightFlows, readableAlerts, viewerNight, water, type Consumption, type Meter, type NightWindow, type WaterEvent } from '../../api/water';
 import { navigate } from '../../router';
-import { onWaterAccess, waterAccess, type WaterAccess } from '../../water/access';
+import { onWaterAccess, waterAccess, waterZone, type WaterAccess } from '../../water/access';
+import { zonedDayKey, zonedMinutes, zonedParts } from '../../water/zone-time';
 import { waterCss } from '../../water/styles';
 import { nightText, store, stored, waterBarChart, type Bar } from '../../water/ui';
 import { fmtM3 } from '../../water/billing-format';
@@ -22,7 +23,6 @@ type Range = 'today' | '7d' | '30d' | 'prev';
 const RANGE_KEY = { today: 'rToday', '7d': 'r7d', '30d': 'r30d', prev: 'rPrevMonth' } as const;
 const RANGE_STORE = 'sw.water.usage.range';
 const p2 = (n: number) => String(n).padStart(2, '0');
-const dayKey = (d: Date) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
 const hmOf = (s: string) => {
   const [h, m] = s.split(':').map(Number);
   return h * 60 + (m || 0);
@@ -41,26 +41,30 @@ export function rangeBounds(r: Range, now = new Date()): { from: Date; to: Date;
   return { from: new Date(mid.getFullYear(), mid.getMonth(), mid.getDate() - (n - 1)), to: now, days: n };
 }
 
-/** The hourly installation series to bars: per hour for one day, per local day (with the night share) for longer ranges. */
-function usageBars(c: Consumption, r: Range, rules: Pick<LeakRules, 'night_from' | 'night_to'>, leakDays: Set<string>): Bar[] {
+/** FIX-FE4-2572 (FE4-03 / FE4-08): inside the night window, by the clock of the installation's zone; never inside an unknown window. */
+function inNight(t: Date, rules: NightWindow | null, zone: string): boolean {
+  if (!rules) return false;
   const f = hmOf(rules.night_from);
-  const t = hmOf(rules.night_to);
-  const night = (d: Date) => {
-    const m = d.getHours() * 60 + d.getMinutes();
-    return f <= t ? m >= f && m < t : m >= f || m < t;
-  };
+  const to = hmOf(rules.night_to);
+  const m = zonedMinutes(t, zone);
+  return f <= to ? m >= f && m < to : m >= f || m < to;
+}
+
+/** The hourly installation series to bars: per hour for one day, per day of the installation (with the night share) for longer ranges. */
+function usageBars(c: Pick<Consumption, 'series'>, r: Range, rules: NightWindow | null, leakDays: Set<string>, zone: string): Bar[] {
   const series = c.series ?? [];
-  if (r === 'today') return series.map((s) => { const d = new Date(s.start); return { label: p2(d.getHours()), value: (s.litres ?? 0) / 1000, win: night(d) }; });
-  const by = new Map<string, { value: number; night: number; d: Date }>();
+  if (r === 'today') return series.map((s) => { const d = new Date(s.start); return { label: p2(zonedParts(d, zone).h), value: (s.litres ?? 0) / 1000, win: inNight(d, rules, zone) }; });
+  const by = new Map<string, { value: number; night: number; day: number; month: number }>();
   for (const s of series) {
     const d = new Date(s.start);
-    const k = dayKey(d);
-    const e = by.get(k) ?? { value: 0, night: 0, d };
+    const k = zonedDayKey(d, zone);
+    const p = zonedParts(d, zone);
+    const e = by.get(k) ?? { value: 0, night: 0, day: p.d, month: p.mo };
     e.value += (s.litres ?? 0) / 1000;
-    if (night(d)) e.night += (s.litres ?? 0) / 1000;
+    if (inNight(d, rules, zone)) e.night += (s.litres ?? 0) / 1000;
     by.set(k, e);
   }
-  return [...by.entries()].map(([k, e]) => ({ label: String(e.d.getDate()), value: e.value, night: e.night, leak: leakDays.has(k), title: `${p2(e.d.getDate())}.${p2(e.d.getMonth() + 1)}: ${fmtM3(e.value)} ${wt('m3')}, ${wt('night')} ${Math.round(e.night * 1000)} ${wt('litre')}` }));
+  return [...by.entries()].map(([k, e]) => ({ label: String(e.day), value: e.value, night: rules ? e.night : undefined, leak: leakDays.has(k), title: rules ? `${p2(e.day)}.${p2(e.month)}: ${fmtM3(e.value)} ${wt('m3')}, ${wt('night')} ${Math.round(e.night * 1000)} ${wt('litre')}` : `${p2(e.day)}.${p2(e.month)}: ${fmtM3(e.value)} ${wt('m3')}` }));
 }
 
 type UsageItem = Consumption['items'][number];
@@ -115,7 +119,8 @@ export class WaterUsagePage extends LitElement {
   @state() private meters: Meter[] = [];
   @state() private leakDays = new Set<string>();
   @state() private night: Record<string, number | null | 'off'> = {};
-  @state() private rules: LeakRules = DEFAULT_RULES;
+  /** FIX-FE4-2572 (FE4-08): the stored night window (the rules for water.manage, else the status's window); null = not known to this viewer */
+  @state() private rules: NightWindow | null = null;
   @state() private phase: 'loading' | 'ready' | 'error' = 'loading';
   @state() private error = '';
   @state() private access: WaterAccess = waterAccess();
@@ -162,7 +167,7 @@ export class WaterUsagePage extends LitElement {
     const b = rangeBounds(this.range);
     try {
       const cfg = await readableAlerts();
-      if (cfg) this.rules = cfg.rules;
+      this.rules = viewerNight(cfg, waterAccess().night);
       const [c, meters, ev] = await Promise.all([
         water.consumption(b.from.toISOString(), b.to.toISOString(), '1h'),
         water.listMeters(),
@@ -171,9 +176,9 @@ export class WaterUsagePage extends LitElement {
       if (my !== this.seq) return;
       this.data = c;
       this.meters = meters;
-      this.leakDays = new Set(ev.items.filter((e) => e.kind === 'night_flow').map((e) => dayKey(new Date(e.opened_at))));
+      this.leakDays = new Set(ev.items.filter((e) => e.kind === 'night_flow').map((e) => zonedDayKey(new Date(e.opened_at), waterZone())));
       this.phase = 'ready';
-      this.night = await nightFlows(meters, this.rules);
+      this.night = await nightFlows(meters, this.rules, waterZone()); // FIX-FE4-2572 (FE4-03): the installation's night
     } catch (err) {
       if (my !== this.seq) return;
       this.error = describeError(err);
@@ -220,16 +225,11 @@ export class WaterUsagePage extends LitElement {
     const total = c.total_litres;
     const prev = c.previous_total_litres;
     const pct = total !== null && prev ? Math.round(((total - prev) / prev) * 100) : null;
-    const bars = usageBars(c, this.range, this.rules, this.leakDays);
-    const nightBars = (c.series ?? []).filter((s) => {
-      const d = new Date(s.start);
-      const m = d.getHours() * 60 + d.getMinutes();
-      const f = hmOf(this.rules.night_from);
-      const t = hmOf(this.rules.night_to);
-      return s.litres !== null && (f <= t ? m >= f && m < t : m >= f || m < t);
-    });
+    const zone = waterZone();
+    const bars = usageBars(c, this.range, this.rules, this.leakDays, zone);
+    const nightBars = (c.series ?? []).filter((s) => s.litres !== null && inNight(new Date(s.start), this.rules, zone));
     const nightAvg = nightBars.length ? Math.round(nightBars.reduce((s, x) => s + (x.litres ?? 0), 0) / nightBars.length) : null;
-    const w = `${this.rules.night_from}-${this.rules.night_to}`;
+    const w = this.rules ? `${this.rules.night_from}-${this.rules.night_to}` : '';
     const byM = new Map(this.meters.map((m) => [m.id, m]));
     const items = [...c.items].sort((x, y) => (y.litres ?? -1) - (x.litres ?? -1));
     const change = (l: number | null, p: number | null) => (l === null || !p ? null : Math.round(((l - p) / p) * 100));
@@ -245,7 +245,7 @@ export class WaterUsagePage extends LitElement {
       </div>
       <div class="card">
         <div class="hd"><h3 class="sec">${this.range === 'today' ? wt('hourlyUsage') : wt('dailyUsage')}</h3><span class="sp"></span>
-          <div class="legend"><span><i style="background:var(--sw-accent)"></i>${wt('legendDay')}</span><span><i style="background:color-mix(in srgb, var(--sw-heading, var(--sw-text)) 55%, var(--sw-surface-3))"></i>${wt('legendNight', { w })}</span><span><i style="background:var(--sw-danger)"></i>${wt('legendLeak')}</span></div></div>
+          <div class="legend"><span><i style="background:var(--sw-accent)"></i>${wt('legendDay')}</span>${this.rules ? html`<span><i style="background:color-mix(in srgb, var(--sw-heading, var(--sw-text)) 55%, var(--sw-surface-3))"></i>${wt('legendNight', { w })}</span>` : nothing}<span><i style="background:var(--sw-danger)"></i>${wt('legendLeak')}</span></div></div>
         <div class="usage-chart" data-usage-chart>${waterBarChart(bars, `${wt('dailyUsage')} · ${wt(RANGE_KEY[this.range])}`, (v) => v.toFixed(v < 10 ? 2 : 1), this.chartW)}</div>
       </div>
       <sw-table class="t card flush desk-only fitbox" static-rows data-usage-table .rows=${items as unknown as Record<string, unknown>[]}

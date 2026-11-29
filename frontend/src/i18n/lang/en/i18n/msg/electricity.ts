@@ -640,4 +640,16 @@ export const en = {
   'הבא': 'Next',
   'שמירת שינויים': 'Save changes',
   'שמירה והפקת טיוטה': 'Save and create a draft',
+  // FIX-UTIL3-2571 (CU3-03): the meter replacement's preview and confirmation
+  'צריך לאשר שבדקתם את הקריאה הסופית': 'Confirm that you checked the final reading',
+  'בלי קריאה סופית לא תתווסף צריכה למונה הישן.': 'Without a final reading no consumption is added to the old meter.',
+  'הקריאה הסופית תוסיף {kwh} קוט״ש למונה הישן, מהדיווח האחרון ({from}) ועד ההחלפה.': 'The final reading adds {kwh} kWh to the old meter, from its last report ({from}) to the replacement.',
+  'הקריאה הסופית נמוכה מהקריאה האחרונה במערכת ({kwh} קוט״ש). היא תישמר להשוואה בלבד ולא תתווסף צריכה.': 'The final reading is lower than the last reading in the system ({kwh} kWh). It is kept for comparison only and no consumption is added.',
+  'הקריאה הסופית תישמר להשוואה בלבד ולא תתווסף צריכה (אין קריאה אחרונה ברורה של המונה במערכת).': 'The final reading is kept for comparison only and no consumption is added (the system has no clear last reading of the meter).',
+  'יום טיפוסי בחודש האחרון: {kwh} קוט״ש. הצפוי לפער הזה: {exp} קוט״ש.': 'A typical day in the last month: {kwh} kWh. Expected for this gap: {exp} kWh.',
+  'הצריכה שתתווסף גבוהה בהרבה מהשימוש בימים האחרונים. בדקו את הקריאה.': 'The consumption to be added is far above the use of recent days. Check the reading.',
+  'המערכת זיהתה איפוס במונה ב-{at} - ייתכן שזו ההחלפה עצמה. קריאה סופית תוסיף את הצריכה פעם שנייה; אפשר להחליף בלי קריאה סופית.': 'The system saw a counter reset at {at} - possibly the replacement itself. A final reading would add the consumption a second time; you can replace without a final reading.',
+  'בדקתי את הקריאה, להחליף בכל זאת': 'I checked the reading, replace anyway',
+  'אפשר לבטל את הקריאה הסופית תוך {h} שעות ברשימת הקריאות הידניות, כל עוד לא הופק חיוב.': 'The final reading can be undone within {h} hours in the manual readings list, as long as no bill was issued.',
+  'בדיקה לפני החלפה': 'Check before replacing',
 };

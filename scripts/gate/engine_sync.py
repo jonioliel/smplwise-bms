@@ -10,7 +10,10 @@ drift check that `release_gate2.sh` runs before anything else.
   engine_sync.py check   --repo DIR --ref REF [--home DIR] [--json OUT] [--allow-drift REASON] [--warn-only]
       Compares the sha256 of every installed file in the CHECK map with `git show REF:<repo path>`. The ENGINE (release_gate.py in
       `~` and `~/gate2`, the copies a release gate runs) is STRICT: a difference exits 4 ("refused") unless --allow-drift "<reason>"
-      (the reason goes into the record) or --warn-only (the nightly). Every other file is reported loudly and never refuses.
+      (the reason goes into the record) or --warn-only (the nightly). FIX-GATE3-2571 (CD3-04): so are the gate-2 files that decide
+      what the gate runs and trusts - release_gate2.sh, gate2_select.py, gate2/select_tests.py, gate_entry.py, gate2_verdict.py,
+      lint_spec_waits.py (CD4-05).
+      Every other file is reported loudly and never refuses.
       Exit: 0 in sync (or drift allowed / warn-only), 4 strict drift refused, 2 usage (no such ref, no repo).
   engine_sync.py install --src CHECKOUT [--home DIR] [--files a,b,...] [--suffix .bak_2511] [--apply] [--force-busy]
       Dry run by default: lists what would be copied where. --apply backs up every target that exists and differs
@@ -69,16 +72,19 @@ ENGINE_GROUP = ["release_gate.py", "release_gate2.sh", "engine_sync.py", "selfte
 CHECK_RELEASE: list[tuple[str, str, bool]] = [
     ("release_gate.py", "release_gate.py", True),
     ("release_gate.py", "gate2/release_gate.py", True),
-    ("release_gate2.sh", "gate2/release_gate2.sh", False),
+    # FIX-GATE3-2571 (CD3-04): the gate-2 files that decide WHAT a release gate runs and trusts are strict too - the wrapper, the
+    # selector and its shim (the --after / re-run selection, CD2-01), the anchor + nightly rule, the verdict / quarantine re-run
+    ("release_gate2.sh", "gate2/release_gate2.sh", True),
     ("gate_release.sh", "gate2/gate_release.sh", False),
-    ("gate2_select.py", "gate2/gate2_select.py", False),
-    ("gate2_verdict.py", "gate2/gate2_verdict.py", False),
-    ("gate_entry.py", "gate2/gate_entry.py", False),
+    ("gate2_select.py", "gate2/gate2_select.py", True),
+    ("gate2_verdict.py", "gate2/gate2_verdict.py", True),
+    ("gate_entry.py", "gate2/gate_entry.py", True),
     ("gate_quarantine.py", "gate2/gate_quarantine.py", False),
     ("gate_summary.py", "gate2/gate_summary.py", False),
     ("gate_budget.py", "gate2/gate_budget.py", False),
     ("lint_backend.py", "gate2/lint_backend.py", False),
-    ("gate2/select_tests.py", "gate2/select_tests.py", False),
+    ("lint_spec_waits.py", "gate2/lint_spec_waits.py", True),   # FIX-GATE3-2571 (CD4-05): the --after run's spec lint (CD3-02)
+    ("gate2/select_tests.py", "gate2/select_tests.py", True),
     ("select_tests.py", "select_tests.py", False),
 ]
 # what the nightly checks (warn only: main may be older than an engine installed ahead of its release)

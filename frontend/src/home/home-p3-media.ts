@@ -21,14 +21,18 @@ export function sMedia(p: P3) {
   const m = p.mCur(l);
   const on = l.filter(playing).length;
   const locked = h.kioskLocked();
+  // FIX-MH4-2572 (MH4-07): the tap says the requests were sent; "stopped" only for the devices whose command was accepted
   const stopAll = () => {
-    const list = l.filter((x) => playing(x));
-    let n = 0;
-    for (const x of list) {
-      const c: MediaCmd = { command: 'transport', action: 'pause' };
-      if (p.offered(x, c)) { n++; void p.cmd(x, c); }
-    }
-    h.toast(n ? plural(n, tr('מכשיר אחד נעצר'), tr('מכשירים נעצרו')) : tr('אין מה לעצור'));
+    const c: MediaCmd = { command: 'transport', action: 'pause' };
+    const list = l.filter((x) => playing(x) && p.offered(x, c));
+    const n = list.length;
+    if (!n) { h.toast(tr('אין מה לעצור')); return; }
+    h.toast(n === 1 ? tr('נשלחה בקשת עצירה למכשיר אחד') : tr('נשלחה בקשת עצירה ל-{n} מכשירים', { n }));
+    void Promise.all(list.map((x) => p.cmd(x, c))).then((res) => {
+      const ok = res.filter(Boolean).length;
+      if (ok === n) h.toast(plural(n, tr('מכשיר אחד נעצר'), tr('מכשירים נעצרו')));
+      else if (ok > 0) h.toast(tr('{ok} מתוך {n} מכשירים נעצרו', { ok, n }), null, 'warn');
+    });
   };
   const acts = html`${locked ? nothing : h.scopeSeg()}${p.canAnnounce() ? html`<button class="hbtn" data-p3-announce @click=${() => p.openAnnounce()}>${ic('horn')}<span class="bt">${tr('כריזה')}</span></button>` : nothing}<button class="hbtn" ?disabled=${!on} @click=${stopAll}>${ic('stop')}<span class="bt">${tr('עצור הכל')}</span></button>`;
   const where = locked ? tr('ב{name}', { name: h.ctx()?.name ?? '' }) : h.scopeWord();

@@ -255,6 +255,9 @@ export let WISKEY_HIDDEN = false;
 export function applyWiskeyHidden(settings: Record<string, unknown> | null | undefined): boolean {
   const was = WISKEY_HIDDEN;
   WISKEY_HIDDEN = String(settings?.['ui.hide_wiskey'] ?? 'false') === 'true';
+  // FIX-FE3-2571 (FE3-13): the shell also put the WisKey hrefs into HIDDEN_HREFS at session start; un-hiding the area in the settings
+  // takes them out again, so its tabs come back without a reload (while hidden, WISKEY_HIDDEN itself keeps them out of permittedTabs)
+  if (!WISKEY_HIDDEN) for (const h of [...HIDDEN_HREFS]) if (isWiskeyHref(h)) HIDDEN_HREFS.delete(h);
   // WISKEY-DEEPLINKS-2382: the deep links into the panel (components/wk-deep-links.ts) follow the area at once - the settings may
   // answer after a screen has drawn them
   if (was !== WISKEY_HIDDEN) for (const l of embedNavListeners) l();
@@ -1601,7 +1604,17 @@ export const NATIVE_WISKEY_TABS: Record<string, { screen: WiskeyScreen; need: st
 /** Tabs whose permission counts only when held at installation scope, because the screen and its API check it there
  * and nowhere else: WisKey stations are not mapped to sites or floors, so access.read is installation-wide by design
  * (CR-005). A floor-scoped viewer or a site-scoped site_admin would otherwise see the tab and land on "no permission". */
-export const INSTALLATION_ONLY_HREFS = new Set<string>([...STATIC_WISKEY_TABS.map((t) => t.href ?? ''), '#/system/wizard', '#/system/readiness', '#/system/onboarding', '#/system/security/manage', SECURITY_CAMERAS_HREF, SECURITY_PUBLIC_HREF, SECURITY_WISKEY_HREF, SECURITY_PRIVACY_MASKS_HREF, ENTITIES_SETTINGS_HREF, SCHEDULES_SETTINGS_HREF, WALL_SETTINGS_HREF, AUTOMATIONS_SETTINGS_HREF, MULTIMEDIA_SETTINGS_HREF, UPDATE_SETTINGS_HREF, INFRA_METERS_HREF, INFRA_SETTINGS_HREF, TICKETS_SETTINGS_HREF, '#/system/messaging-accounts', '#/system/fleet-report', '#/system/intercom-installer', INTERCOM_OPS_HREF, INCIDENTS_SETTINGS_HREF]); // the alarm management: routers/alarm.py `_configurer` checks system.configure at installation scope
+export const INSTALLATION_ONLY_HREFS = new Set<string>([...STATIC_WISKEY_TABS.map((t) => t.href ?? ''), '#/system/wizard', '#/system/readiness', '#/system/onboarding', '#/system/security/manage', SECURITY_CAMERAS_HREF, SECURITY_PUBLIC_HREF, SECURITY_WISKEY_HREF, SECURITY_PRIVACY_MASKS_HREF, ENTITIES_SETTINGS_HREF, SCHEDULES_SETTINGS_HREF, WALL_SETTINGS_HREF, AUTOMATIONS_SETTINGS_HREF, MULTIMEDIA_SETTINGS_HREF, UPDATE_SETTINGS_HREF, INFRA_METERS_HREF, INFRA_SETTINGS_HREF, TICKETS_SETTINGS_HREF, '#/system/messaging-accounts', '#/system/fleet-report', '#/system/intercom-installer', INTERCOM_OPS_HREF, INCIDENTS_SETTINGS_HREF,
+  // FIX-FE4-2572 (FE4-05): every route of these screens asks installation scope (routers/announcements.py `svc.PERM`, routers/generator.py
+  // `_view_ro`, routers/transit.py `_read`) - a site / building / floor holder was offered a tab whose every call is refused
+  ANNOUNCE_HREF, INFRA_GENERATOR_HREF, TRANSIT_SETTINGS_HREF]); // the alarm management: routers/alarm.py `_configurer` checks system.configure at installation scope
+
+/** FIX-FE4-2572 (FE4-05): a permission a tab needs IN ADDITION to one of its TAB_PERMISSIONS (held at any scope), because every read of
+ * the screen checks it first: the requests for quotation (routers/tickets_rfq.py `_need_view`: tickets.view, an audited refusal per read
+ * otherwise) - the shipped `tickets_costs` / `tickets_external` roles hold tickets.costs / tickets.external without tickets.view. */
+const TAB_ALSO_NEEDS: Record<string, string[]> = {
+  [TICKETS_RFQS_HREF]: ['tickets.view'],
+};
 
 /** `installationOnly`: the permission must be held at installation scope, not at any scope. */
 export type Can = (permission: string, installationOnly?: boolean) => boolean;
@@ -1612,6 +1625,7 @@ export function tabAllowed(href: string, can?: Can): boolean {
   const isNative = !!native && WISKEY_UI[native.screen] === 'smplwise';
   const need = isNative ? native.need : (TAB_PERMISSIONS[href] ?? (isWiskeyHref(href) ? ['access.read'] : undefined));
   const installationOnly = !isNative && href !== EXTERNAL_WISKEY_HREF && href !== DOOR_WINDOWS_HREF && (INSTALLATION_ONLY_HREFS.has(href) || isWiskeyHref(href)); // SHAREDID-293: any scope
+  if (can && !(TAB_ALSO_NEEDS[href] ?? []).every((p) => can(p, false))) return false;
   return !need || !can || need.some((p) => can(p, installationOnly));
 }
 

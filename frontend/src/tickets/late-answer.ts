@@ -91,3 +91,18 @@ export async function postThenReread<T>(post: () => Promise<unknown>, reread: ()
     return { sent: true, next: null };
   }
 }
+
+/**
+ * FIX-TK4-2572 (deep review TK4-05): the same rule for a screen whose action runner shows the server's refusal itself - the WRITE's own
+ * failure still throws (the runner says what the server said, and a press again is right), but a failed re-read after a STORED write
+ * answers `fallback()` (the screen keeps what it shows and catches up on its next read). A vendor message is never reported "failed"
+ * after it was stored, so the manager is never led to send it - and its WhatsApp notice - a second time.
+ */
+export async function writeThenRead<T>(post: () => Promise<unknown>, reread: () => Promise<T>, fallback: () => T): Promise<T> {
+  await post();
+  try {
+    return await reread();
+  } catch {
+    return fallback();
+  }
+}

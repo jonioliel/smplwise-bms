@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-11-28T23:38:35.420439+00:00
+Generated: 2026-11-29T09:07:19.775936+00:00
 
-Tasks: 801 | Requirements: 915 | Tests: 932 | Screens: 32
+Tasks: 814 | Requirements: 928 | Tests: 945 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,13 +13,13 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 517
 - IN_PROGRESS: 7
-- REVIEW: 238
+- REVIEW: 251
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 35
-- V1: 706
+- V1: 719
 - V2: 29
 - V3: 3
 
@@ -856,3 +856,16 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [FIX-UTIL-A-2570](tasks/FIX-UTIL-A-2570.md) | V1 | REVIEW | Second deep review comms / utilities fixes CU2-04..CU2-08, CU2-14..CU2-18, CU2-22..CU2-28, CU2-33: emergency readiness installation-wide, mains red, temperature excursion timer, water billed guards, electricity tariff edit | — |
 | [FIX-CORE3-2571](tasks/FIX-CORE3-2571.md) | V1 | REVIEW | Third deep review core / data / release fixes CD3-11..CD3-18: connect snapshot retried and reported, mail live set and digest slots, pinned SMTP address, report-off rows skipped, legacy alias unknown, rewind budget | — |
 | [FIX-TK3-2571](tasks/FIX-TK3-2571.md) | V1 | REVIEW | Third deep review tickets fixes TK3-01..TK3-05: exempt company VAT, one paid rule for instalments, budget released per instalment, automatic reads not audited, late answers | — |
+| [FIX-FE3-2571](tasks/FIX-FE3-2571.md) | V1 | REVIEW | Third deep review frontend-core fixes FE3-01..FE3-16 and the RFQ badge gate: door step-up cancel not sent, run-now notes, water screens honest, prefs ordering, scene members sentence, water time zone | — |
+| [FIX-CD4-2572](tasks/FIX-CD4-2572.md) | V1 | REVIEW | Fourth deep review core fixes CD4-01, CD4-06, CD4-07: every vetted SMTP address tried, one bounded HA snapshot repair, digest re-held on a failed re-check | — |
+| [FIX-GATE3-2571](tasks/FIX-GATE3-2571.md) | V1 | REVIEW | Third deep review gate trust fixes CD3-01..CD3-10: resume never reuses backend results of another environment, requirements failure stops the gate, the --after anchor re-runs dropped hard steps | — |
+| [FIX-SA4-2572](tasks/FIX-SA4-2572.md) | V1 | REVIEW | Fourth deep review security / admin fixes SA4-01, 02, 05, 06, SA3-06 server, SA4-07 items 5-7: entity placement rights, whole-case rights, partner token suspension, cast refusal window, acceptance pulse once per station | — |
+| [FIX-VIDEO3-2571](tasks/FIX-VIDEO3-2571.md) | V1 | REVIEW | Third deep review video fixes VD3-05, 06, 08, 09: recording windows split at the clock change, export evidence marks, NVR reboot / disk check hold, unknown settings change settled by a read, multimedia lost answer unknown | — |
+| [FIX-TK4-2572](tasks/FIX-TK4-2572.md) | V1 | REVIEW | Fourth deep review tickets fixes TK4-01..TK4-07: company VAT default, in-payment instalments overdue, settled instalment states, send-failed fixes, vendor currency, budget release on moved / cancelled work orders, draft floor move permission | — |
+| [FIX-UTIL3-2571](tasks/FIX-UTIL3-2571.md) | V1 | REVIEW | Third / fourth deep review utilities fixes CU3-03..CU3-37, CU4-10..12: meter replacement plausibility, preview and undo, void / re-issue double charge, report coverage, notice TV back-off, alarm not current, insights resend, readiness unknown | — |
+| [FIX-MH4-2572](tasks/FIX-MH4-2572.md) | V1 | REVIEW | Fourth deep review maps / home fixes MH4-02, 03, 05..10: restore draft guard, home water / systems unknown, guest window and time zone, recordings day, announcement request id, run-now unknown, room import idempotency, option radios revert | — |
+| [FIX-MH3-2571](tasks/FIX-MH3-2571.md) | V1 | REVIEW | Third deep review maps / home fixes MH3-01..08, FE3-09, MH4-01, MH4-04: A/C setpoint regression, site turn-off unknown and no close while sending, honest home off counts, wizard delete failure, pins saved before reloads, English 360 px | — |
+| [FIX-CAL3-2571](tasks/FIX-CAL3-2571.md) | V1 | REVIEW | Third deep review calendar fixes CU3-01, 02, 05, 11..13 and more: re-linked series kept, degraded Microsoft series, iCal Windows zones / floating / all-day, Outlook series delete, pause stops a running sync, own deletions remembered | — |
+| [GATE-RUN1-FIX-2571](tasks/GATE-RUN1-FIX-2571.md) | V1 | REVIEW | The 15 failures of the 2.57 gate run 1 (and a hidden service-identity failure): English texts, device-key prompt, stale test expectations after the train rows | — |
+| [FIX-CD5-2573](tasks/FIX-CD5-2573.md) | V1 | REVIEW | Fifth deep review core fixes CD5-02..CD5-06: SMTP connect per address within the deadline (CD4-01 regression), door targets in possible-door steps, alarm panel view in the catalog, device-test restore for schedule managers, snapshot flag cleared only when nothing failed | — |
+| [FIX-FE4-2572](tasks/FIX-FE4-2572.md) | V1 | REVIEW | Fourth deep review frontend-core fixes FE4-01..FE4-08: not-sent automation refusals, water times in the installation zone, late meter answers dropped, installation-only tabs, focus trap, night window in the water status | — |

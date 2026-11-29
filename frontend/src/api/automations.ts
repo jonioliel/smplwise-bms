@@ -442,6 +442,8 @@ export function automationErrorText(err: unknown): string {
     if (tpl) {
       if (err.code === 'bridge_not_paired' && err.body.user_message) return err.body.user_message; // contract §3.3: the existing message
       const d = err.body.details ?? {};
+      // FIX-FE3-2571 (FE3-07): a `forbidden` with a stated reason (e.g. `scene_members_unknown`) carries the server's own clear sentence
+      if (err.code === 'forbidden' && typeof d.reason === 'string' && d.reason && err.body.user_message) return err.body.user_message;
       // validation: the first issue carries the field and what is wrong (ADR-019: read through `issuesOf`, canonical `problems` first)
       const first = issuesOf(err)[0];
       const merged: Record<string, unknown> = { ...d, ...(first ? { field: first.path, what: first.message } : {}) };

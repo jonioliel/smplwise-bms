@@ -1688,12 +1688,15 @@ export class SwDropdown extends LitElement {
       window.clearTimeout(this.typedTimer);
       this.typed += k.toLocaleLowerCase();
       this.typedTimer = window.setTimeout(() => (this.typed = ''), 600);
-      const n = this.items.length;
+      // FIX-FE3-2571 (FE3-14): only the options the search leaves shown - Enter must never choose one that is not on the screen
+      const shown = this.shownIdx();
+      const n = shown.length;
       const cycle = this.typed.length > 1 && [...this.typed].every((c) => c === this.typed[0]);
       const needle = cycle ? this.typed[0] : this.typed;
-      const from = cycle || this.typed.length === 1 ? this.cursor + 1 : this.cursor;
+      const at = shown.indexOf(this.cursor);
+      const from = at < 0 ? 0 : cycle || this.typed.length === 1 ? at + 1 : at;
       for (let o = 0; o < n; o++) {
-        const idx = (from + o) % n;
+        const idx = shown[(from + o) % n];
         if (isOption(this.items[idx]) && this.items[idx].label.toLocaleLowerCase().startsWith(needle)) {
           this.cursor = idx;
           this.scrollToCursor();

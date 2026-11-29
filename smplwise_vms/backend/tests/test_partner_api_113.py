@@ -755,7 +755,8 @@ def test_owner_gone_and_expiry_notices(world, settings):
         sources = [r[0] for r in conn.execute("SELECT source FROM notifications WHERE source LIKE 'partner.%'").fetchall()]
     assert out["owner_gone"] == 1 and out["expiring"] == 1 and again["owner_gone"] == 0 and again["expiring"] == 0
     assert sorted(sources) == ["partner.owner_gone", "partner.token_expiring"]
-    assert world["p"].get("/p/v1/whoami", headers=_h(r.json()["token"])).status_code == 200  # owner answer 170: the token stays
+    # owner answer 170 kept the token working; FIX-SA4-2572 (SA4-05, owner decision a): it is suspended while its creator is gone
+    assert world["p"].get("/p/v1/whoami", headers=_h(r.json()["token"])).status_code == 401
 
 def test_one_status_change_is_one_event_even_with_several_notifications(world, monkeypatch):
     cid = _client(world)

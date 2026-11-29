@@ -547,7 +547,15 @@ def edit(conn, viewer: Viewer, seen: RfqSeen, patch: Mapping[str, Any], revision
     if "place_text" in patch:
         fields["place_text"] = _text_field(conn, patch["place_text"], "place_text", PLACE_MAX) or None
     if "floor_id" in patch:
-        fields.update(_place(conn, patch["floor_id"]))
+        place = _place(conn, patch["floor_id"])
+        if place["floor_id"] and place["floor_id"] != row.get("floor_id"):
+            # FIX-TK4-2572 (deep review TK4-07): the new place needs what creating the request there needs (create's own checks)
+            probe = {**place, "department_id": row["department_id"]}
+            if not viewer.holds(EXTERNAL, probe):
+                raise refuse(conn, viewer, "ticket.rfq.edit", row, "external_permission_missing", rid, permission=EXTERNAL)
+            if not viewer.holds(CREATE, probe):
+                raise refuse(conn, viewer, "ticket.rfq.edit", row, "create_not_allowed", rid, department_id=row["department_id"])
+        fields.update(place)
     if "location_id" in patch:
         fields.update(_location(conn, patch["location_id"]))  # a new snapshot only while the request is a draft
     if "location_nav" in patch:

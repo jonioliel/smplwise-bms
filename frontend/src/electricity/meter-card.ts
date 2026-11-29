@@ -4,10 +4,12 @@ import '../components/sw-drawer';
 import '../components/sw-dialog';
 import '../components/sw-button';
 import '../components/sw-field';
+import '../components/sw-checkbox';
 import '../components/sw-state-panel';
 import './meter-readings';
 import { ApiError, describeError } from '../api/client';
-import { getMeter, listMeters, meterSeries, pauseMeter, removeMeter, renameMeter, replaceMeter, resumeMeter, type MeterDetail, type MeterStatus, type SeriesPoint, type SeriesStep } from '../api/electricity-meters';
+import { getMeter, listMeters, meterSeries, pauseMeter, previewReplaceMeter, removeMeter, renameMeter, replaceMeter, resumeMeter, type MeterDetail, type MeterStatus, type ReplacePreview, type SeriesPoint, type SeriesStep } from '../api/electricity-meters';
+import { checkedOf } from '../components/sw-checkbox-logic';
 import { fmtDate, fmtDateTime, fmtKwh, fmtTime } from './format';
 import { checkMeterName, DUPLICATE_NAME_ERROR, meterNames, RENAME_HINT } from './meter-name';
 import { elecCss } from './styles';
@@ -69,6 +71,9 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
   @state() private startReading = '0';
   @state() private note = '';
   @state() private replaceError = '';
+  /** FIX-UTIL3-2571 (CU3-03): what the replacement would do (shown before it is saved), and the explicit confirmation of an outlier */
+  @state() private replacePv: ReplacePreview | null = null;
+  @state() private replaceOk = false;
 
   static styles = [
     elecCss,
@@ -265,7 +270,18 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
     this.startReading = '0';
     this.note = '';
     this.replaceError = '';
+    this.replacePv = null;
+    this.replaceOk = false;
     this.dlg = 'replace';
+  }
+
+  /** A changed reading drops the preview: the next press previews again. */
+  private replaceInput(k: 'finalReading' | 'startReading' | 'note', v: string) {
+    this[k] = v;
+    if (k !== 'note') {
+      this.replacePv = null;
+      this.replaceOk = false;
+    }
   }
 
   private async replace() {
@@ -275,17 +291,55 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
     if (!d || this.busy) return;
     if (this.finalReading.trim() === '' || !Number.isFinite(fin) || fin < 0) return void (this.replaceError = tr('צריך להזין קריאה סופית תקינה'));
     if (this.startReading.trim() === '' || !Number.isFinite(start) || start < 0) return void (this.replaceError = tr('צריך להזין קריאת התחלה תקינה'));
+    // FIX-UTIL3-2571 (CU3-03): the first press shows what the final reading adds; an outlier needs the explicit confirmation
+    if (this.replacePv?.needs_confirm && !this.replaceOk) return void (this.replaceError = tr('צריך לאשר שבדקתם את הקריאה הסופית'));
     this.busy = true;
     this.replaceError = '';
     try {
-      this.detail = await replaceMeter(d, { final_reading_kwh: fin, start_reading_kwh: start, note: this.note.trim() || undefined });
+      if (!this.replacePv) {
+        this.replacePv = await previewReplaceMeter(d, { final_reading_kwh: fin, start_reading_kwh: start });
+        return;
+      }
+      this.detail = await replaceMeter(d, { final_reading_kwh: fin, start_reading_kwh: start, note: this.note.trim() || undefined, confirm: this.replacePv.needs_confirm && this.replaceOk });
       this.dlg = '';
       this.fire('changed');
     } catch (err) {
+      const pv = err instanceof ApiError && err.code === 'replacement_needs_confirm' ? (err.body.details?.preview as ReplacePreview | undefined) : undefined;
+      if (pv) {
+        this.replacePv = pv;
+        this.replaceOk = false;
+      }
       this.replaceError = describeError(err);
     } finally {
       this.busy = false;
     }
+  }
+
+  /** FIX-UTIL3-2571 (CU3-03): the preview - the consumption the final reading adds, the recent daily use, the warnings, the undo window. */
+  private replacePreview() {
+    const p = this.replacePv;
+    if (!p) return nothing;
+    const f = p.final;
+    const main = !f
+      ? tr('בלי קריאה סופית לא תתווסף צריכה למונה הישן.')
+      : f.effect === 'allocation'
+        ? tr('הקריאה הסופית תוסיף {kwh} קוט״ש למונה הישן, מהדיווח האחרון ({from}) ועד ההחלפה.', { kwh: fmtKwh(f.added_kwh), from: fmtDateTime(f.from) })
+        : f.reason === 'below_counter'
+          ? tr('הקריאה הסופית נמוכה מהקריאה האחרונה במערכת ({kwh} קוט״ש). היא תישמר להשוואה בלבד ולא תתווסף צריכה.', { kwh: fmtKwh(f.last_reading_kwh) })
+          : tr('הקריאה הסופית תישמר להשוואה בלבד ולא תתווסף צריכה (אין קריאה אחרונה ברורה של המונה במערכת).');
+    return html`<div class="alert ${p.needs_confirm ? 'warn' : 'info'} wide" role="status" data-replace-preview=${p.needs_confirm ? 'confirm' : 'ok'}>
+      <div>
+        <div data-replace-preview-main>${main}</div>
+        ${f?.typical_daily_kwh != null ? html`<div class="mut" data-replace-typical>${tr('יום טיפוסי בחודש האחרון: {kwh} קוט״ש. הצפוי לפער הזה: {exp} קוט״ש.', { kwh: fmtKwh(f.typical_daily_kwh), exp: fmtKwh(f.expected_kwh) })}</div>` : nothing}
+        ${p.warnings.map((w) => html`<div data-replace-warning=${w.code}><b>${w.code === 'outlier'
+          ? tr('הצריכה שתתווסף גבוהה בהרבה מהשימוש בימים האחרונים. בדקו את הקריאה.')
+          : tr('המערכת זיהתה איפוס במונה ב-{at} - ייתכן שזו ההחלפה עצמה. קריאה סופית תוסיף את הצריכה פעם שנייה; אפשר להחליף בלי קריאה סופית.', { at: fmtDateTime(w.at) })}</b></div>`)}
+        ${p.needs_confirm
+          ? html`<sw-checkbox data-replace-confirm .checked=${this.replaceOk} label=${tr('בדקתי את הקריאה, להחליף בכל זאת')} @change=${(e: Event) => { this.replaceOk = checkedOf(e); this.replaceError = ''; }}></sw-checkbox>`
+          : nothing}
+        ${f?.effect === 'allocation' ? html`<div class="mut" data-replace-undo>${tr('אפשר לבטל את הקריאה הסופית תוך {h} שעות ברשימת הקריאות הידניות, כל עוד לא הופק חיוב.', { h: p.undo_window_hours })}</div>` : nothing}
+      </div>
+    </div>`;
   }
 
   protected renderBody(d: MeterDetail) {
@@ -357,12 +411,13 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
       </sw-dialog>
       <sw-dialog ?open=${this.dlg === 'replace'} heading=${tr('החלפת מונה')} data-meter-replace-dialog @close=${() => (this.dlg = '')}>
         <div class="form">
-          <sw-field class="fld" label=${tr('קריאה סופית של המונה הישן')} unit=${tr('קוט״ש')}><input id="fr" class=${finalBad ? 'err' : ''} aria-invalid=${finalBad ? 'true' : 'false'} data-replace-final inputmode="decimal" .value=${this.finalReading} @input=${(e: Event) => (this.finalReading = (e.target as HTMLInputElement).value)} /></sw-field>
-          <sw-field class="fld" label=${tr('קריאת התחלה של המונה החדש')} unit=${tr('קוט״ש')}><input id="sr" data-replace-start inputmode="decimal" .value=${this.startReading} @input=${(e: Event) => (this.startReading = (e.target as HTMLInputElement).value)} /></sw-field>
-          <sw-field class="fld wide" label=${tr('הערה (לא חובה)')}><input id="nt" data-replace-note .value=${this.note} @input=${(e: Event) => (this.note = (e.target as HTMLInputElement).value)} /></sw-field>
+          <sw-field class="fld" label=${tr('קריאה סופית של המונה הישן')} unit=${tr('קוט״ש')}><input id="fr" class=${finalBad ? 'err' : ''} aria-invalid=${finalBad ? 'true' : 'false'} data-replace-final inputmode="decimal" .value=${this.finalReading} @input=${(e: Event) => this.replaceInput('finalReading', (e.target as HTMLInputElement).value)} /></sw-field>
+          <sw-field class="fld" label=${tr('קריאת התחלה של המונה החדש')} unit=${tr('קוט״ש')}><input id="sr" data-replace-start inputmode="decimal" .value=${this.startReading} @input=${(e: Event) => this.replaceInput('startReading', (e.target as HTMLInputElement).value)} /></sw-field>
+          <sw-field class="fld wide" label=${tr('הערה (לא חובה)')}><input id="nt" data-replace-note .value=${this.note} @input=${(e: Event) => this.replaceInput('note', (e.target as HTMLInputElement).value)} /></sw-field>
+          ${this.replacePreview()}
           ${this.replaceError ? html`<div class="alert err wide" role="alert" data-replace-error>${this.replaceError}</div>` : nothing}
         </div>
-        <sw-button slot="footer" variant="primary" data-replace-save ?disabled=${this.busy} @click=${() => void this.replace()}>${tr('החלפה')}</sw-button>
+        <sw-button slot="footer" variant="primary" data-replace-save ?disabled=${this.busy || (!!this.replacePv?.needs_confirm && !this.replaceOk)} @click=${() => void this.replace()}>${this.replacePv ? tr('אישור והחלפה') : tr('בדיקה לפני החלפה')}</sw-button>
         <sw-button slot="footer" @click=${() => (this.dlg = '')}>${tr('ביטול')}</sw-button>
       </sw-dialog>
       ${this.dlg === 'reading' || this.dlg === 'calibrate' || this.dlg === 'undo-reading' || this.dlg === 'undo-calibration'

@@ -21,6 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn
+from ..services.timeutil import site_zone_name
 from ..rbac import INSTALLATION, Principal, require
 from ..services import device_bulk as bulk
 from ..services import home_interface_store as store
@@ -155,6 +156,8 @@ def build_overview(conn: sqlite3.Connection, principal: Principal) -> dict[str, 
         "scoped": scoped,
         "modules": sorted(modules),
         "policy": pol,
+        # FIX-MH4-2572 (MH4-05): the installation's IANA zone - the home interface's clock, guest window, wall night mode and "today"
+        "time_zone": site_zone_name(conn),
     }
     # MULTI-BUILDING-HOME-2500 (owner Q64-Q67): the building level - only while the multi-building switch is on AND the caller's rooms
     # reach two or more of our buildings; otherwise no key is added and the answer is the answer of before. Display only.

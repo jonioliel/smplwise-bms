@@ -512,6 +512,9 @@ const he = {
   insMoveClose: 'סגירה',
   insMoved: 'המועד שונה (הוסכם: {date})',
   insOverdue: 'מועדו עבר',
+  // FIX-TK4-2572 (TK4-04): an instalment settled by the vendor's own payment demand
+  insInPayment: 'בתשלום · דרישת הספק אושרה',
+  insSettledPaid: 'שולם · לפי דרישת הספק',
   ds_open: 'דרישה פתוחה',
   ds_paid: 'שולם',
   ds_cancelled: 'הדרישה בוטלה',

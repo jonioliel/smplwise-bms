@@ -142,7 +142,7 @@ export class SwDeviceKeys extends LitElement {
     if (this.enrol === 'no_app') {
       return d.keys.length || this.error
         ? nothing
-        : html`<div class="muted" data-device-keys-empty data-device-keys-no-app>${tr('אין מפתחות טלפון. מוסיפים מפתח מתוך אפליקציית Arx ל־Android (גרסה {v} ומעלה): החשבון שלי › אבטחה › מפתחות טלפון.', { v })}</div>`;
+        : html`<div class="muted" data-device-keys-empty data-device-keys-no-app>${tr('אין מפתחות טלפון. מוסיפים מפתח מתוך אפליקציית Arx ל־Android (גרסה {v} ומעלה): החשבון שלי ‹ אבטחה ‹ מפתחות טלפון.', { v })}</div>`;
     }
     const empty = d.keys.length || this.error ? nothing : html`<div class="muted" data-device-keys-empty>${tr('אין מפתחות טלפון.')}</div>`;
     if (this.enrol === 'update') {

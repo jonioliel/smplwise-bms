@@ -38,13 +38,13 @@ class HealthHealthDbWriteLock(ExactModel):
     holds: Num
     slow_holds: Num
     max_hold_s: Num
-    max_hold_by: str = None
+    max_hold_by: str | None = None  # RELEASE-2570-TRAIN: None before any hold was measured
     busy_errors: Num
     last_busy: Any = None
     gate_timeouts: Num
     waits_over_1s: Num
     max_wait_s: Num
-    max_wait_by: str = None
+    max_wait_by: str | None = None  # RELEASE-2570-TRAIN: None before any wait was measured (test_multi_nvr on a fast PC)
     max_wait_recent_s: Num
     write_gate: bool
     gate: HealthHealthDbWriteLockGate

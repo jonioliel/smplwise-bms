@@ -20,7 +20,9 @@ import { canAnywhere } from '../api/session';
 import { commandId } from '../api/request-id';
 import { callResult, guestState } from './home-v3-words';
 import { tr } from '../i18n/msg/home';
-import { isoZ } from '../api/day-format';
+import { serverNow } from '../api/server-clock';
+import { homeZone, ymdIn } from './home-zone';
+import { guestDefaultHours, guestWindow } from './home-guest-window'; // FIX-MH4-2572 (MH4-05)
 
 interface Visitor {
   id: string; state: string | null; confirmed: boolean; valid_from: string | null; valid_until: string | null; end_reason?: string | null;
@@ -42,10 +44,10 @@ const st = {
 const intercomOk = (h: HomeHost) => h.d.modules.has('intercom') && canAnywhere('access.read');
 const guestsOk = (h: HomeHost) => !!h.pol()?.guests && canAnywhere('access.visitor.invite');
 const peopleOk = () => canAnywhere('access.people.read');
-const today = (iso: string) => new Date(iso).toLocaleDateString('he-IL', { timeZone: 'Asia/Jerusalem' }) === new Date().toLocaleDateString('he-IL', { timeZone: 'Asia/Jerusalem' });
+const today = (iso: string) => ymdIn(Date.parse(iso)) === ymdIn(Date.now()); // FIX-MH4-2572 (MH4-05): the installation's zone
 const missedToday = () => st.calls.filter((c) => c.outcome === 'missed' && today(c.rang_at)).length;
 const hh = (n: number) => String((n + 24) % 24).padStart(2, '0') + ':00';
-const dm = (iso: string | null) => (iso ? new Date(iso).toLocaleString(uiLocale(), { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jerusalem' }) : '');
+const dm = (iso: string | null) => (iso ? new Date(iso).toLocaleString(uiLocale(), { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: homeZone() }) : '');
 
 async function loadCalls(h: HomeHost) {
   try {
@@ -88,29 +90,6 @@ function tabs(): [string, string][] {
   return [['calls', tr('שיחות')], ...(st.guestsOn ? [['guests', tr('אורחים')] as [string, string]] : []), ...(peopleOk() ? [['people', tr('מי נכנס')] as [string, string]] : [])];
 }
 
-function window_(d: Draft): { from: string; until: string } {
-  const base = new Date();
-  const local = (hour: number) => {
-    const day = new Date(base.getTime() + (d.day === 'tom' ? 86_400_000 : 0));
-    const ymd = day.toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
-    // the installation's zone: Israel. A fixed-offset guess, corrected by reading the offset back at that instant (DST safe)
-    const guess = Date.parse(`${ymd}T${String(hour % 24).padStart(2, '0')}:00:00Z`);
-    const off = (t: number) => {
-      const p = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Jerusalem', hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(new Date(t));
-      const g = (k: string) => Number(p.find((x) => x.type === k)?.value ?? 0);
-      return Date.UTC(g('year'), g('month') - 1, g('day'), g('hour') % 24, g('minute'), g('second')) - t;
-    };
-    let t = guess - off(guess);
-    t = guess - off(t);
-    return new Date(t + (hour >= 24 ? 86_400_000 : 0));
-  };
-  const from = local(d.from);
-  let until = local(d.to <= d.from ? d.to + 24 : d.to);
-  if (until.getTime() <= Date.now()) until = new Date(Date.now() + 3_600_000);
-  const iso = (x: Date) => isoZ(x);
-  return { from: iso(from.getTime() < Date.now() && d.day === 'today' ? new Date() : from), until: iso(until) };
-}
-
 registerMoreTile({
   id: 'intercom',
   order: 30,
@@ -148,7 +127,7 @@ registerScreen((h: HomeHost) => {
         h.a_talk();
       },
       guestNew() {
-        st.draft = { name: '', phone: '', door: st.doors[0] ? `${st.doors[0].station_id}#${st.doors[0].relay}` : '', day: 'today', from: Math.min(23, new Date().getHours() + 1), to: Math.min(23, new Date().getHours() + 4), busy: false, error: '' };
+        st.draft = { name: '', phone: '', door: st.doors[0] ? `${st.doors[0].station_id}#${st.doors[0].relay}` : '', day: 'today', ...guestDefaultHours(serverNow()), busy: false, error: '' };
         h.ovl = ovl('guestNew');
       },
       guestDoor(el) { setDraft({ door: el.dataset.v ?? '' }); },
@@ -168,7 +147,8 @@ registerScreen((h: HomeHost) => {
         if (phone.replace(/\D/g, '').length < 9) return setDraft({ error: tr('כתבו את מספר הטלפון של האורח. אליו יישלח הקוד.') });
         const [sid, relay] = d.door.split('#');
         if (!sid) return setDraft({ error: tr('בחרו דלת.') });
-        const w = window_(d);
+        const w = guestWindow(d, serverNow());
+        if (!w) return setDraft({ error: tr('השעות שבחרתם כבר עברו. בחרו שעות מאוחרות יותר, או מחר.') });
         setDraft({ busy: true, error: '' });
         void post<{ visitor: Visitor }>('access/visitors', { visitor_name: name, phone, doors: { [sid]: [+relay] }, valid_from: w.from, valid_until: w.until, purpose: 'guest', client_request_id: commandId() })
           .then((r) => {
@@ -250,7 +230,7 @@ registerScreen((h: HomeHost) => {
       }
       if (tab === 'people') {
         const pg = paged(st.people, h.phone ? 4 : 6, h.pg('ppl'));
-        const until = (p: Person) => (!p.active ? tr('לא פעיל') : p.valid_until ? tr('עד {v1}', { v1: new Date(p.valid_until).toLocaleDateString(uiLocale(), { day: 'numeric', month: 'numeric', timeZone: 'Asia/Jerusalem' }) }) : tr('קבוע'));
+        const until = (p: Person) => (!p.active ? tr('לא פעיל') : p.valid_until ? tr('עד {v1}', { v1: new Date(p.valid_until).toLocaleDateString(uiLocale(), { day: 'numeric', month: 'numeric', timeZone: homeZone() }) }) : tr('קבוע'));
         const doors = (p: Person) => { const n = p.stations.filter((s) => s.enabled).reduce((a, s) => a + Math.max(1, s.doors.length), 0); return n === 0 ? tr('אין דלתות') : n === 1 ? tr('דלת אחת') : tr('{n} דלתות', { n }); };
         return html`${h.headT(tr('מי יכול להיכנס'), tr('בני הבית ואיזו דלת כל אחד יכול לפתוח'), sg, h.pager('ppl', pg.pages))}
           <div class="card-grid pplg">${!st.peopleLoaded ? html`<div class="empty loading" aria-busy="true">${hi('people')}<h2>${tr('טוענים…')}</h2></div>` : pg.items.length ? pg.items.map((p) => html`<div class=${'tile prow' + (p.active ? '' : ' away')}><span class="av">${(p.display_name || '?').slice(0, 1)}</span><span class="at"><b class="clamp1">${p.display_name}</b><span class="muted clamp1">${until(p)}</span></span><span class="pk"><span class="muted">${tr('נכנס ב')}</span><b class="clamp2">${doors(p)}</b></span></div>`) : h.empty('people', st.peopleError ? tr('הרשימה לא זמינה') : tr('עוד אין אנשים ברשימה'), st.peopleError || tr('מנהל הבית מוסיף אנשים וקודים בממשק המלא.'))}</div><p class="foot-note">${hi('lock')}${tr('הוספת אנשים, קודים ותגים נעשית על ידי מנהל הבית, בממשק המלא.')}</p>`;

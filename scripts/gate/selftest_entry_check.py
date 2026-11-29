@@ -59,19 +59,19 @@ def part_a():
     check("the maximum quarantine is 7 days (one constant)", g2v.MAX_QUARANTINE_DAYS == 7 and gq.MAX_DAYS == 7)
     q = TMP / "q.json"
     wj(q, {"entries": [
-        {"match": "ok7", "category": "backend", "ticket": "T1", "owner": "lead", "reason": "load only", "added": "2026-10-28", "expires": "2026-11-04"},
+        {"match": "test_ok7.py", "category": "backend", "ticket": "T1", "owner": "lead", "reason": "load only", "added": "2026-10-28", "expires": "2026-11-04"},
         {"match": "eight", "category": "backend", "ticket": "T2", "owner": "lead", "reason": "r", "added": "2026-10-28", "expires": "2026-11-05"},
         {"match": "noticket", "category": "*", "owner": "lead", "reason": "r", "added": "2026-10-28", "expires": "2026-11-01"},
         {"match": "noreason", "category": "*", "ticket": "T3", "owner": "lead", "added": "2026-10-28", "expires": "2026-11-01"},
         {"match": "old", "category": "preview", "ticket": "T4", "owner": "lead", "reason": "r", "added": "2026-10-20", "expires": "2026-10-27"},
         {"match": "backwards", "category": "*", "ticket": "T5", "owner": "lead", "reason": "r", "added": "2026-10-29", "expires": "2026-10-28"}]})
     full = g2v.load_quarantine_full(q, TODAY)
-    check("only the valid 7-day entry is active", [e["match"] for e in full["active"]] == ["ok7"], full)
+    check("only the valid 7-day entry is active", [e["match"] for e in full["active"]] == ["test_ok7.py"], full)
     check("an expired entry is listed as EXPIRED, not dropped silently", [e["match"] for e in full["expired"]] == ["old"], full["expired"])
     probs = " | ".join(full["problems"])
     check("8 days, no ticket, no reason and expiry before added are each reported", all(s in probs for s in ("eight", "noticket", "noreason", "backwards")), probs)
     act, pr = g2v.load_quarantine(q, TODAY)
-    check("load_quarantine keeps its old shape (active, problems)", [e["match"] for e in act] == ["ok7"] and any("old" in p for p in pr))
+    check("load_quarantine keeps its old shape (active, problems)", [e["match"] for e in act] == ["test_ok7.py"] and any("old" in p for p in pr))
 
     rep = {"verdict": "fail", "branch": "release/x", "sha": "s1", "items": [
         {"category": "backend", "id": "tests/test_ok7.py::t", "status": "FAIL"},

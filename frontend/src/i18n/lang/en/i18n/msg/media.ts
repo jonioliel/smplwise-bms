@@ -1302,4 +1302,11 @@ export const en = {
   // FIX-FE2-2570 (FE2-02, FE2-05): the wall photos dialog
   'מעלה {n} מתוך {total} לתיקייה "{set}"': 'Uploading {n} of {total} to the folder "{set}"',
   'למחוק את התמונה מהתיקייה? אי אפשר לשחזר אותה.': 'Delete the picture from the folder? It cannot be restored.',
+  // FIX-UTIL3-2571 (CU3-08): the alarm screen's last read is not current
+  'לא עדכני': 'Not current',
+  'אין קשר למערכת האזעקה. המצב המוצג הוא האחרון שנקרא ואינו עדכני; הפעולות מושבתות עד שהקשר יחזור.': 'No connection to the alarm system. The state shown is the last one read and is not current; the actions are disabled until the connection returns.',
+  'אין קשר לשרת{since}. המצב המוצג אינו עדכני; הפעולות מושבתות עד שהקשר יחזור.': 'No connection to the server{since}. The state shown is not current; the actions are disabled until the connection returns.',
+  ' מאז {t}': ' since {t}',
+  // FIX-FE4-2572 (FE4-07): an arm / disarm / bypass whose answer was lost
+  'לא ידוע אם הפקודה בוצעה · בדקו את מצב הלוח לפני שליחה חוזרת': 'Not known whether the command was carried out · check the panel before sending it again',
 };

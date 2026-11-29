@@ -70,6 +70,7 @@ class Binding:
     detail: str  # busy | titles | details
     dedicated: bool
     calendar_name: str = ""
+    tz: str = ""  # FIX-CAL3-2571 (CU3-05): the installation's IANA zone (iCal IN reads floating times and all-day dates in it); "" = UTC
 
 
 @dataclass(frozen=True)
@@ -122,6 +123,9 @@ class PullResult:
     # FIX-CALENDAR-2570 (CU2-01): the span a FULL listing covered (UTC; None = unbounded on that side). A full listing proves only that an
     # event overlapping this span is gone; None for the whole result = the listing has no window (it lists everything).
     window: tuple[dt.datetime | None, dt.datetime | None] | None = None
+    # FIX-CAL3-2571 (CU3-05): short codes of what the listing could not read exactly (e.g. "tz_unknown:<zone name>"); the engine reports
+    # and audits them, never guesses silently
+    warnings: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -160,3 +164,6 @@ class SyncAdapter(Protocol):
     def delete(self, connection: ConnectionInfo, binding: Binding, ext_uid: str, etag: str | None) -> None: ...
 
     def revoke(self, connection: ConnectionInfo) -> None: ...
+
+    # Optional (FIX-CAL3-2571, CU3-02): `sends_series(event: OutEvent) -> bool` - False when `push` sends a recurring Arx entry as its FIRST
+    # INSTANCE only (the provider has no pattern for the rule). An adapter without it sends every rule as a provider series.

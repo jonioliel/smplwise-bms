@@ -141,7 +141,7 @@ test.describe('home: the electricity and water reads on the generated types', ()
   test('water: no meter with a reading -> today / month null ("no data yet"), retired meters left out, a failed series -> null', () => {
     const m = (status: Wire.WaterMeter['status'], today_l: number | null, month_l: number | null) => ({ status, today_l, month_l });
     const none = waterView({ items: [m('active', null, null), m('paused', null, null)] }, { open_leaks: 0 }, {});
-    expect(none).toEqual({ today: null, month: null, leaks: 0, week: null, meters: 2 });
+    expect(none).toEqual({ today: null, month: null, leaks: 0, week: null, meters: 2, leakRead: true, silent: 0 }); // FIX-MH4-2572: + the leak read / silent meters
     const some = waterView({ items: [m('active', 120, null), m('active', null, 3000), m('retired', 999, 999)] }, { open_leaks: 1 }, { series: [{ start: '2026-11-19T00:00:00', end: '2026-11-20T00:00:00', litres: null }] });
     expect(some.today).toBe(120);
     expect(some.month).toBe(3000);

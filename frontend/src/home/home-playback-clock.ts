@@ -3,6 +3,7 @@
 // `mediaTime`). The old clock was a wall-clock counter started at the seek answer: it ran ahead of the picture through a stall and on
 // past the end of the recording. Pure (no DOM): tests/unit-stale-answers-2540.spec.ts pins it.
 import { dateInZone, minuteInZone } from '../api/recordings';
+import { addDays, daysBetween } from './home-zone';
 
 /** The minute of `day` (0..1439.99, in `tz`) the player shows now, or null when it cannot be told (no session start, no media clock):
  * the position then stays where the seek put it. Past midnight it stays at the end of the day the timeline draws.
@@ -16,4 +17,15 @@ export function playerMinute(session: { requested_at?: string | null; actual_sta
   const d = dateInZone(at, tz);
   if (d === day) return Math.min(1439.99, minuteInZone(at, tz));
   return d > day ? 1439.99 : null;
+}
+
+/** FIX-MH4-2572 (MH4-06): the calendar date `back` days before today in `tz` - whole dates, never "now minus N x 24 h" (around the clock
+ * changes that skipped a day or gave the same day twice). */
+export function dayOfBack(back: number, now: number, tz: string): string {
+  return addDays(dateInZone(new Date(now), tz), -back);
+}
+
+/** How many days before today (in `tz`) a loaded date is now - after midnight the day that was "today" is "yesterday". */
+export function backOfDay(day: string, now: number, tz: string): number {
+  return Math.max(0, daysBetween(day, dateInZone(new Date(now), tz)));
 }

@@ -417,7 +417,7 @@ def present(conn, award: Mapping[str, Any], *, amounts: bool, manager: bool, cos
                       "amount_minor": it["amount_minor"] if amounts else None, "percent_bp": it.get("percent_bp") if amounts else None,
                       "agreed_date": it.get("agreed_date"), "date_changed_at": it.get("date_changed_at"),
                       "due_date": day.isoformat() if day else None, "overdue": int(it["index"]) in overdue,
-                      "demand": _present_demand(d, amounts)})
+                      "demand": _present_demand(d, amounts), "settled": settled(d, claims, it["index"])})
     payable = costs and award["state"] == "approved" and (rfq_state or "") in PAYMENT_RFQ
     out = {"schedule": {"currency": sched.get("currency"), "total_minor": sched.get("total_minor") if amounts else None,
                         "rounding": sched.get("rounding", ROUNDING), "items": items, "source": t["schedule_source"]},
@@ -458,6 +458,15 @@ def claim_state(claims: Mapping[int | None, str] | None, index: Any) -> str | No
     if "paid" in (own, whole):
         return "paid"
     return own or whole
+
+
+def settled(d: Mapping[str, Any] | None, claims: Mapping[int | None, str] | None, index: Any) -> str | None:
+    """FIX-TK4-2572 (deep review TK4-04): what the screens show of the paid rule - `paid` (is_paid: the manager's demand or the vendor's
+    demand on it marked paid), `in_payment` (the vendor's demand on it approved, not paid yet) or None. The request's schedule hides
+    "create demand" / "paid" for a settled instalment and "change date" for a paid one (the server refuses it: 409 `instalment_paid`)."""
+    if is_paid(d, claims, index):
+        return "paid"
+    return "in_payment" if claim_state(claims, index) == "approved" else None
 
 
 def is_paid(d: Mapping[str, Any] | None, claims: Mapping[int | None, str] | None, index: Any) -> bool:
@@ -501,7 +510,8 @@ def ticket_demands(conn, ticket_row: Mapping[str, Any], viewer: Any = None, now:
                  "currency": d["currency"] if amounts else None,
                  "due_date": d.get("due_date"), "created_at": d["created_at"], "paid_at": d.get("paid_at"), "cancelled_at": d.get("cancelled_at"),
                  "award_id": d.get("award_id") if amounts else None, "rfq_id": d.get("rfq_id") if amounts else None, "moved": False, "can_pay": False,
-                 "timing": timing(dt.date.fromisoformat(d["due_date"]) if d.get("due_date") else None, is_paid(d, claims, i), today_)}
+                 "timing": timing(dt.date.fromisoformat(d["due_date"]) if d.get("due_date") else None, is_paid(d, claims, i), today_),
+                 "settled": settled(d, claims, i)}
                 for i, d in sorted(demands.items())]
     sched = schedule_of(t)
     completed = _completed(conn, q)
@@ -526,7 +536,7 @@ def ticket_demands(conn, ticket_row: Mapping[str, Any], viewer: Any = None, now:
                     "paid_at": d.get("paid_at") if d else None, "cancelled_at": d.get("cancelled_at") if d else None,
                     "award_id": t["award_id"] if amounts else None, "rfq_id": t["rfq_id"] if amounts else None,
                     "moved": bool(it.get("date_changed_at")), "can_pay": can_pay and not paid,
-                    "timing": timing(day, paid, today_)})
+                    "timing": timing(day, paid, today_), "settled": settled(d, claims, i)})
     return out
 
 
@@ -869,9 +879,10 @@ def _completed(conn, q: Mapping[str, Any] | None) -> dt.date | None:
 def _overdue(sched: Mapping[str, Any], demands: Mapping[int, Mapping[str, Any]], completed: dt.date | None, today_: dt.date,
              claims: Mapping[int | None, str] | None = None) -> list[int]:
     """The indexes of the instalments past their due day (strictly before today) that are not paid (`is_paid`: the manager's demand or
-    the vendor's claim on it marked paid) and not "in payment" (the vendor's claim on it approved: that money is already listed among
-    the approved, unpaid demands - FIX-TK3-2571). A cancelled demand does not settle the instalment (the demand was withdrawn; the money
-    is still owed); an instalment of 0 is never overdue."""
+    the vendor's claim on it marked paid). FIX-TK4-2572 (deep review TK4-02, owner decision a): an instalment "in payment" (the vendor's
+    claim on it approved, not paid yet) IS overdue once its day has passed - approving the demand must not switch the payment-date
+    control off; the payments board still lists it once (under the demands, with its due day). A cancelled demand does not settle the
+    instalment (the demand was withdrawn; the money is still owed); an instalment of 0 is never overdue."""
     out: list[int] = []
     for it in sched.get("items") or []:
         if int(it.get("amount_minor") or 0) <= 0:
@@ -880,7 +891,7 @@ def _overdue(sched: Mapping[str, Any], demands: Mapping[int, Mapping[str, Any]],
         if day is None or day >= today_:
             continue
         d = demands.get(int(it["index"]))
-        if is_paid(d, claims, it["index"]) or claim_state(claims, it["index"]) == "approved":
+        if is_paid(d, claims, it["index"]):
             continue
         out.append(int(it["index"]))
     return out

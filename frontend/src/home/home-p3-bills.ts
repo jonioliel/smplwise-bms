@@ -45,7 +45,12 @@ export function sBills(p: P3) {
   const soFar = money(B.status?.amount_so_far);
   const per = B.status?.period ?? null;
   const prev = billsWithTotal(B.periods);
-  if (B.error || (soFar == null && !prev.length)) return html`${h.head(tr('חשבון חשמל'), '', html`${pick}${back}`)}${p.empty('bill', tr('עוד אין חשבון'), tr('אחרי החודש הראשון נראה כאן כמה שילמתם וכמה צפוי.'))}`;
+  // FIX-MH4-2572 (MH4-08): a read that failed is said as such (with a retry) - never "no bill yet"
+  if (B.error) {
+    const retry = html`<button class="hbtn" data-p3-bill-retry ?disabled=${B.loading} @click=${() => void p.loadBill(B.acc ?? '')}>${tr('נסו שוב')}</button>`;
+    return html`${h.head(tr('חשבון חשמל'), '', html`${pick}${retry}${back}`)}<div data-p3-bill-error>${p.empty('bill', tr('לא הצלחנו לטעון את החשבון'), B.error)}</div>`;
+  }
+  if (soFar == null && !prev.length) return html`${h.head(tr('חשבון חשמל'), '', html`${pick}${back}`)}${p.empty('bill', tr('עוד אין חשבון'), tr('אחרי החודש הראשון נראה כאן כמה שילמתם וכמה צפוי.'))}`;
   const fc = billForecast(soFar, per?.from, per?.to);
   const last = prev.length ? money(prev[0].bill?.total) : null;
   const pg = p.paged('p3bill', prev, h.phone ? 2 : 4);

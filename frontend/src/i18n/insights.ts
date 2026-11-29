@@ -81,6 +81,9 @@ const he = {
   outCol: 'מושבתת',
   fireCol: 'פיקוד כבאים',
   historyFrom: 'היסטוריה מ־{d}',
+  // FIX-UTIL3-2571 (CU3-06): the state history is kept 30 days - a month it does not cover is said, never "nothing happened"
+  partialHistory: 'חלקי: נתוני מצבים זמינים רק מ־{d}',
+  noHistory: 'אין נתוני מצבים לחודש הזה (נשמרים 30 ימים)',
   device: 'התקן',
   critical: 'קריטי',
   alertCol: 'התראה',
@@ -231,6 +234,7 @@ const he = {
   deliveryMonthly: 'מדי חודש נשלח סיכום הדוח של החודש הקודם. הקובץ המלא (PDF) זמין להורדה בדוח המבנה.',
   deliveryLast: 'החודש האחרון: {month} · {sent} נשלחו',
   deliveryLastNone: 'עדיין לא נשלח דוח',
+  deliveryUnknown: ' · {n} אולי לא הגיעו - כדאי לבדוק עם הנמען ולשלוח את הדוח ידנית',
   deliveryEmailHint: 'הדוא״ל נשלח לכתובות ההתראות שהוגדרו',
   deliveryFailed: 'השמירה נכשלה',
   deliverySetupMissing: 'כדי להפעיל יש להשלים:',

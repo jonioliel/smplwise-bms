@@ -9,7 +9,7 @@ import '../../electricity/elec-ui'; // elec-dialog (the electricity confirmation
 import { describeError } from '../../api/client';
 import { waterBilling, type Bill, type BillEvent, type BillLine, type BillState, type BillSummary } from '../../api/water-billing';
 import { navigate } from '../../router';
-import { onWaterAccess, waterAccess, type WaterAccess } from '../../water/access';
+import { onWaterAccess, waterAccess, waterToday, type WaterAccess } from '../../water/access';
 import { waterCss } from '../../water/styles';
 import { BILL_STATE, fmtIls, fmtM3, isLate, linesByComponent } from '../../water/billing-format';
 import { fmtDate, fmtDateTime } from '../../electricity/format';
@@ -21,10 +21,7 @@ import { billChipW, billsTable } from './page-accounts';
 const BASE = '/infra/water/bills';
 const STATES: BillState[] = ['draft', 'issued', 'sent', 'paid', 'void'];
 const range = (p: { from: string; to: string }) => `${fmtDate(p.from)} - ${fmtDate(p.to)}`;
-const today = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
+const today = () => waterToday(); // FIX-FE3-2571 (FE3-12): the installation's date, not the browser's
 const csvCell = (s: string) => `"${(/^[=+\-@\t\r]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"`;
 const skeletonCard = (n = 6) => html`<div class="card" aria-busy="true">${Array.from({ length: n }, () => html`<div class="row skrow"><div class="skl" style="inline-size:30%"></div><span class="sp"></span><div class="skl" style="inline-size:14%"></div><div class="skl" style="inline-size:10%"></div></div>`)}</div>`;
 type Dlg = '' | 'issue' | 'void' | 'correct' | 'sent' | 'paid' | 'delete';

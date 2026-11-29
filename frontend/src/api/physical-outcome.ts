@@ -27,3 +27,36 @@ export function physicalOutcome(err: unknown): PhysicalOutcome {
   if (REFUSED_5XX.has(err.code)) return 'refused';
   return 'unknown';
 }
+
+/**
+ * FIX-FE4-2572 (deep review 2.57 fourth pass, FE4-01): the answers of a scene / script / automation run after which the server KNOWS
+ * nothing left the add-on - 503 `ha_unavailable`, `bridge_not_paired`, `bridge_too_old` (services/automation_ops.py `NOT_SENT_CODES`; a
+ * run whose request may have left is the 504 `config_timeout` with `outcome: unknown`). The server marks them `outcome: not_sent`; an
+ * answer of these three without any `outcome` (an add-on from before the mark) is read the same way. Everything else as physicalOutcome.
+ */
+const RUN_NOT_SENT_503 = new Set(['ha_unavailable', 'bridge_not_paired', 'bridge_too_old']);
+
+/** True when a run's failure is one the server knows was not sent (shown in red with the server's own sentence). */
+export function runNotSent(err: unknown): boolean {
+  if (!(err instanceof ApiError)) return false;
+  const outcome = err.body?.details?.outcome;
+  if (outcome === 'not_sent') return true;
+  return outcome === undefined && err.status === 503 && RUN_NOT_SENT_503.has(err.code);
+}
+
+/** physicalOutcome for the run routes: a "not sent" answer (runNotSent) is a refusal, never "not known whether it ran". */
+export function runOutcome(err: unknown): PhysicalOutcome {
+  return runNotSent(err) ? 'refused' : physicalOutcome(err);
+}
+
+/**
+ * FIX-FE4-2572 (FE4-07): the answer of a command was lost - no answer at all (a dropped connection, a time-out), an answer that is not
+ * the server's error model (a proxy's 5xx page: `http_<status>`), or the server's own `outcome: unknown`. The command may have reached
+ * the device, so the screen says "not known whether it was done", never the generic connection sentence and never "failed". The
+ * server's own 5xx answers of the alarm routes (`bridge_not_paired`, `code_unreadable`, ...) are refusals before anything was sent.
+ */
+export function answerLost(err: unknown): boolean {
+  if (!(err instanceof ApiError)) return true;
+  if (err.body?.details?.outcome === 'unknown') return true;
+  return err.status >= 500 && err.code.startsWith('http_');
+}

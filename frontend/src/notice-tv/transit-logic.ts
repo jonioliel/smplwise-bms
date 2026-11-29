@@ -157,6 +157,19 @@ export function refreshMs(d: TransitDigest | null): number {
   return Math.min(120, Math.max(10, typeof s === 'number' && Number.isFinite(s) ? s : 20)) * 1000;
 }
 
+/** FIX-UTIL3-2571 (review CU3-07): the most a failing digest read waits before the next try. */
+const TRANSIT_RETRY_MAX_MS = 5 * 60_000;
+
+/**
+ * The wait before the next digest read: the screen's cadence after a good read; after `fails` failed reads in a row (a non-200 answer or
+ * a network error) the cadence doubled per failure, at most TRANSIT_RETRY_MAX_MS - the reads never stop, so bus times come back on their own.
+ */
+export function transitRetryMs(d: TransitDigest | null, fails: number): number {
+  const base = refreshMs(d);
+  if (!(fails > 0)) return base;
+  return Math.min(TRANSIT_RETRY_MAX_MS, base * 2 ** Math.min(Math.floor(fails), 8));
+}
+
 /**
  * The distance of an estimate row, or '' when it must not be printed: only a derived estimate (quality realtime) of a fresh digest, only while the
  * position (aged on the screen's own stopwatch since the digest arrived) is within the freshness limit, and only when the screen shows distances.

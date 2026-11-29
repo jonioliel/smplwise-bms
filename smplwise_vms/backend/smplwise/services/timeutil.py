@@ -135,6 +135,51 @@ def instant_in_repeated_hour(value: dt.datetime, tz: ZoneInfo) -> bool:
     return wall_is_repeated(value.astimezone(tz).replace(tzinfo=None, microsecond=0), tz)
 
 
+def _fold_cuts(start: dt.datetime, end: dt.datetime, tz: ZoneInfo) -> list[dt.datetime]:
+    """FIX-VIDEO3-2571: the instants in (start, end) where the zone's UTC offset DROPS (an autumn change). The offset is sampled every
+    hour and a drop is narrowed by bisection to the second (zone changes fall on whole seconds). A spring change is not a cut."""
+    cuts: list[dt.datetime] = []
+    last = end - dt.timedelta(microseconds=1)
+    t = start
+    while t < last:
+        nxt = min(t + dt.timedelta(hours=1), last)
+        a, b = t.astimezone(tz).utcoffset(), nxt.astimezone(tz).utcoffset()
+        if a is not None and b is not None and b < a:
+            lo, hi = t, nxt  # offset(lo) == a, offset(hi) == b
+            while hi - lo > dt.timedelta(seconds=1):
+                mid = lo + (hi - lo) / 2
+                lo, hi = (mid, hi) if mid.astimezone(tz).utcoffset() == a else (lo, mid)
+            cut = hi.replace(microsecond=0)
+            if start < cut < end:
+                cuts.append(cut)
+        t = nxt
+    return cuts
+
+
+def nvr_wall_windows(start: dt.datetime, end: dt.datetime, tz: ZoneInfo) -> list[tuple[str, str]]:
+    """FIX-VIDEO3-2571 (VD3-05): the UTC window [start, end) as the recorder's wall-clock search windows. A window that crosses the
+    autumn change is split there: each part is read with the offset of its own stretch, so its digits are never reversed (22:45Z ->
+    23:15Z on the Israeli change night is 01:45 -> 02:00 and 01:00 -> 01:15, never 01:45 -> 01:15). A part's end is read with the
+    offset of its last instant (a window that ends exactly at the change ends at 02:00, not at 01:00). Any other window: one part,
+    the digits of `utc_to_nvr_wall`."""
+    bounds = [start, *_fold_cuts(start, end, tz), end]
+    out: list[tuple[str, str]] = []
+    for a, b in zip(bounds, bounds[1:]):
+        off_a = a.astimezone(tz).utcoffset() or dt.timedelta(0)
+        off_b = (b - dt.timedelta(microseconds=1)).astimezone(tz).utcoffset() or dt.timedelta(0)
+        s = (a.astimezone(UTC) + off_a).replace(microsecond=0, tzinfo=None).isoformat() + "Z"
+        e = (b.astimezone(UTC) + off_b).replace(microsecond=0, tzinfo=None).isoformat() + "Z"
+        if e > s:  # never a reversed (or empty) window
+            out.append((s, e))
+    return out
+
+
+def window_in_repeated_hour(start: dt.datetime, end: dt.datetime, tz: ZoneInfo) -> bool:
+    """FIX-VIDEO3-2571 (VD3-05): True when the window starts or ends inside the hour the autumn change repeats. The recorder's
+    wall-clock digits there name both occurrences, so what it answers for that part - files or none - cannot be told apart."""
+    return instant_in_repeated_hour(start, tz) or instant_in_repeated_hour(end - dt.timedelta(seconds=1), tz)
+
+
 def nvr_span_to_utc(start_raw: str, end_raw: str, tz: ZoneInfo, lo: dt.datetime | None = None,
                     hi: dt.datetime | None = None) -> tuple[dt.datetime, dt.datetime, bool] | None:
     """FIX-VIDEO2-2570 (VD2-04): a recorder file's wall-clock start / end -> (start UTC, end UTC, ambiguous). A wall time in the

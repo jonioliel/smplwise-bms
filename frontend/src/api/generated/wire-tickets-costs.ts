@@ -298,6 +298,7 @@ export interface InstalmentDemandRow {
   moved: boolean;
   can_pay: boolean;
   timing: string;
+  settled?: string | null;
 }
 
 /** services/tickets/quotes.draft_message: the editable vendor message of a decision - nothing is sent. */

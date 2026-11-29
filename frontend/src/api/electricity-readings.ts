@@ -13,7 +13,8 @@ import type * as Wire from './generated/wire-consumption';
 export type ReadingUnit = 'kWh' | 'Wh' | 'MWh';
 /** allocation: the reading closed or re-split a reporting gap; record: kept for comparison only. */
 type ReadingEffect = 'allocation' | 'record';
-type EffectReason = 'open_gap' | 'closed_gap' | 'head_gap' | 'reported' | 'outside_counter' | 'no_counter_data' | 'counter_events' | 'implausible' | 'billed';
+type EffectReason = 'open_gap' | 'closed_gap' | 'head_gap' | 'reported' | 'outside_counter' | 'no_counter_data' | 'counter_events' | 'implausible' | 'billed'
+  | 'replacement_final' | 'replacement_kept'; // FIX-UTIL3-2571 (CU3-03): the final reading typed at a meter replacement
 
 /* The shapes below are the backend's response models (smplwise_vms/backend/smplwise/wire/energy_meters.py, generated into
  * ./generated/wire-consumption.ts), narrowed to what the screens and the demo use: a field the server renames or drops is a compile
@@ -97,6 +98,8 @@ const TEXT: Record<EffectReason, string> = {
   counter_events: tr('בזמן הזה היה איפוס או קפיצה במונה. הקריאה נשמרה להשוואה בלבד.'),
   implausible: tr('הקריאה גבוהה מהסביר להספק המרבי של המונה. היא נשמרה להשוואה בלבד.'),
   billed: tr('התקופה הזו כבר חויבה. הקריאה נשמרה להשוואה בלבד.'),
+  replacement_final: tr('הקריאה הסופית של המונה שהוחלף. הצריכה מהדיווח האחרון עד ההחלפה נוספה לפי זמן.'),
+  replacement_kept: tr('הקריאה הסופית של המונה שהוחלף נשמרה להשוואה בלבד. לא נוספה צריכה.'),
 };
 
 /** The fixed fake log of a meter: m1 has two compared readings and a calibration, m8 (not reporting) one reading that closed its gap. */
@@ -242,4 +245,6 @@ export const EFFECT_LABEL: Record<EffectReason, string> = {
   counter_events: tr('להשוואה'),
   implausible: tr('להשוואה'),
   billed: tr('להשוואה'),
+  replacement_final: tr('קריאה סופית'),
+  replacement_kept: tr('קריאה סופית'),
 };

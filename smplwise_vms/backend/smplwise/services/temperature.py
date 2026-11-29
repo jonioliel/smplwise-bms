@@ -433,6 +433,11 @@ def window_intervals(windows: list[tuple[int, int]], lo: float, hi: float, tz: Z
 
 # ---------------------------------------------------------------- live readings
 
+def is_fahrenheit(unit: str | None) -> bool:
+    """The units the sensor catalogue accepts as Fahrenheit: °F, F, ℉ (any case, surrounding spaces ignored)."""
+    return (unit or "").strip().replace("℉", "°F").upper() in ("°F", "F")
+
+
 def temp_of(state: Any, *, unit: str | None = None, available: Any = 1, removed: Any = None, disabled: Any = 0, connected: bool = True) -> float | None:
     """Degrees C for a live numeric reading; None for anything that is not one (°F is converted)."""
     if not connected or removed or disabled or not available or state is None:
@@ -446,7 +451,7 @@ def temp_of(state: Any, *, unit: str | None = None, available: Any = 1, removed:
         return None
     if not math.isfinite(v):
         return None
-    if unit and "f" in unit.lower() and "°" in unit:
+    if is_fahrenheit(unit):  # FIX-UTIL3-2571 (review CU3-24): "F" and "℉" are Fahrenheit too (only "°F" was converted)
         v = (v - 32) * 5 / 9
     return round(v, 2)
 

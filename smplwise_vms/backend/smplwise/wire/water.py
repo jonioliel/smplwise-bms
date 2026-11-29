@@ -31,6 +31,11 @@ class WaterStatus(WireModel):
     can_ack: bool
     can_bills: bool
     meters: int
+    # FIX-FE3-2571 (FE3-12, additive): the installation's IANA zone (`time.zone`) - the water screens' dates and "today" follow it
+    time_zone: str | None = None
+    # FIX-FE4-2572 (FE4-08, additive): the stored night window of the leak rule ("HH:MM") for a viewer of the meters; None otherwise
+    night_from: str | None = None
+    night_to: str | None = None
 
 
 class WaterCandidate(WireModel):
@@ -112,6 +117,33 @@ class WaterMeter(WireModel):
     rules: WaterMeterRules = None
     epochs: list[WaterEpoch] = None
     warning: str | None = None
+
+
+class WaterReplaceFinal(WireModel):
+    """FIX-UTIL3-2571 (CU3-03): what the typed final reading does (litres). effect `allocation` adds `added_l` over [from, to]; `record`
+    keeps the reading only (reason no_counter_data | reported | counter_events | below_counter)."""
+    effect: Literal["allocation", "record"]
+    reason: str
+    from_: str | None = Field(alias="from")
+    to: str | None
+    last_reading_l: float | None
+    added_l: float | None
+    typical_daily_l: float | None
+    expected_l: float | None
+
+
+class WaterReplaceWarning(WireModel):
+    code: Literal["outlier", "reset_seen"]
+    at: str | None
+
+
+class WaterReplacePreview(WireModel):
+    """POST meters/{id}/replace/preview: nothing is saved. `needs_confirm`: the replacement needs `confirm: true`."""
+    at: str | None
+    final: WaterReplaceFinal | None
+    warnings: list[WaterReplaceWarning]
+    needs_confirm: bool
+    undo_window_hours: int
 
 
 class WaterMeterList(WireModel):

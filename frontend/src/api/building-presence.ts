@@ -4,6 +4,7 @@
  * `configured: false` - so every screen asks `chipView` / `hasFeature` first and renders nothing otherwise.
  */
 import { del, get, put } from './client';
+import type * as Wire from './generated/wire-building-presence';
 
 export type OccupancyStatus = 'occupied' | 'clear' | 'unknown';
 
@@ -61,8 +62,9 @@ export interface BuildingSnapshot {
   empty_minutes?: number | null;
   empty_reached?: boolean;
   at?: string;
-  /** FIX-FE2-2570 (FE2-06): the installation's IANA zone (absent from an older server: the formatters fall back to Asia/Jerusalem). */
-  time_zone?: string;
+  /** FIX-FE2-2570 (FE2-06): the installation's IANA zone (absent from an older server: the formatters fall back to Asia/Jerusalem).
+   * FIX-FE3-2571 (FE3-15): typed from the generated model, so tsc compares it with the server. */
+  time_zone?: Wire.BuildingPresenceBuildingSnapshot['time_zone'];
 }
 export interface PresenceCandidate { entity_id: string; name: string; area_id: string | null; area_name: string | null; device_class: string | null; tagged: boolean; state: string | null; placed?: boolean }
 export interface PresenceRoomOption { area_id: string; name: string }
@@ -78,8 +80,8 @@ export interface AreaPresence {
   line: boolean;
   sensors: { status: OccupancyStatus; empty_since: string | null; sensors: number } | null;
   people: { count: number; names: string[] | null; more: number; anonymous?: boolean } | null;
-  /** FIX-FE2-2570 (FE2-06): the installation's IANA zone. */
-  time_zone?: string;
+  /** FIX-FE2-2570 (FE2-06): the installation's IANA zone (FIX-FE3-2571: the generated model's type). */
+  time_zone?: Wire.BuildingPresenceAreaPresenceLine['time_zone'];
 }
 
 export const HOLD_RANGE = { min: 0, max: 3600 } as const;

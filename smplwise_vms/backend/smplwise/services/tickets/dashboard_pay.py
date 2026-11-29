@@ -10,6 +10,10 @@ An instalment due on / after completion has a day only once its work order is do
 instalment of 0 is never listed. A cancelled demand does not settle the instalment (the money is still owed), exactly as the overdue rule.
 FIX-TK3-2571 (deep review TK3-02, owner decision a): an instalment whose vendor payment demand was marked paid is paid (rfq_terms.is_paid),
 and one whose vendor demand is approved and not paid yet is listed ONCE - under `claims` - never also as an upcoming / overdue instalment.
+FIX-TK4-2572 (deep review TK4-02, owner decision a): such an instalment "in payment" still has its payment date - its `claims` row carries
+the instalment's `due_date` and `late` (the day passed; `claims.late` counts them), the request's overdue signal counts it
+(rfq_terms._overdue) and "payment due tomorrow" is raised for it (dashboard_alerts.payments_tick reads `instalments(in_payment=True)`).
+So `overdue` here = rfq_terms._overdue() less the instalments in payment (those are the late `claims` rows).
 
 WHO (section 4): a row is listed only to a caller who may ACT on it, by the rule of the act itself:
   - an instalment: the request passes rfq.visible() and the caller holds tickets.costs + tickets.costs.view where it lies (rfq.can_decide,
@@ -41,10 +45,12 @@ def local_day(at: str | None, tz: dt.tzinfo) -> dt.date | None:
     return d.astimezone(tz).date() if d is not None else None
 
 
-def instalments(conn, *, today: dt.date, tz: dt.tzinfo, until: dt.date | None = None) -> list[dict[str, Any]]:
+def instalments(conn, *, today: dt.date, tz: dt.tzinfo, until: dt.date | None = None, in_payment: bool = False) -> list[dict[str, Any]]:
     """Every unpaid approved instalment with a due day before `until` (default: today + 14), system-wide and WITHOUT any visibility (the
     callers filter: payments() by the caller's rights, the alerts by the notification engine's recipients). Nothing while the
-    installation switch `rfq.schedule_arrival` is off (the schedule feature then reads nothing)."""
+    installation switch `rfq.schedule_arrival` is off (the schedule feature then reads nothing). `in_payment=True` (FIX-TK4-2572) also
+    returns the instalments whose vendor demand is approved and not paid yet; every row says `in_payment` and carries the work order's
+    `ticket_id` (None before the order)."""
     if not rfq_terms.enabled(conn):
         return []
     until = until or today + dt.timedelta(days=UPCOMING_DAYS)
@@ -66,18 +72,32 @@ def instalments(conn, *, today: dt.date, tz: dt.tzinfo, until: dt.date | None = 
             if day is None or day >= until:
                 continue
             d = ds.get(int(it["index"]))
-            if rfq_terms.is_paid(d, cs, it["index"]) or rfq_terms.claim_state(cs, it["index"]) == "approved":
+            if rfq_terms.is_paid(d, cs, it["index"]):
+                continue
+            paying = rfq_terms.claim_state(cs, it["index"]) == "approved"  # "in payment": the vendor's demand on it approved, not paid
+            if paying and not in_payment:
                 continue
             out.append({"award_id": t["award_id"], "rfq_id": t["rfq_id"], "rfq_vendor_id": t["rfq_vendor_id"], "department_id": t["department_id"],
                         "index": int(it["index"]), "kind": it.get("kind"), "due": it.get("due"), "due_date": day,
                         "amount_minor": int(it["amount_minor"]), "currency": sched.get("currency") or t["currency"],
-                        "demand": d["status"] if d is not None else "none", "moved": bool(it.get("date_changed_at"))})
+                        "demand": d["status"] if d is not None else "none", "moved": bool(it.get("date_changed_at")),
+                        "in_payment": paying, "ticket_id": t.get("order_ticket_id")})
     return out
 
 
 def payments(conn, viewer: Viewer, *, department_id: str | None, now: dt.datetime, tz: dt.tzinfo) -> dict[str, Any]:
     today = now.astimezone(tz).date()
-    rows = instalments(conn, today=today, tz=tz)
+    # FIX-TK4-2572 (TK4-02): one read for both - the listed instalments (not in payment, due before today + 14) and the due day of every
+    # instalment in payment (whatever its day), shown on the demand row that covers it
+    every = instalments(conn, today=today, tz=tz, until=dt.date.max, in_payment=True)
+    window_end = today + dt.timedelta(days=UPCOMING_DAYS)
+    rows = [r for r in every if not r["in_payment"] and r["due_date"] < window_end]
+    due_of: dict[tuple[str, int], dt.date] = {}  # (work order ticket, instalment index) -> its due day, for the instalments in payment
+    first_due: dict[str, dt.date] = {}  # a whole-quote demand covers every instalment: its earliest unpaid day
+    for r in every:
+        if r["in_payment"] and r["ticket_id"]:
+            due_of[(r["ticket_id"], r["index"])] = r["due_date"]
+            first_due[r["ticket_id"]] = min(r["due_date"], first_due.get(r["ticket_id"], r["due_date"]))
     seen_rfq = rfq.visible_by_ids(viewer, [r["rfq_id"] for r in rows])
     vendor_names: dict[str, str] = {}
 
@@ -113,9 +133,11 @@ def payments(conn, viewer: Viewer, *, department_id: str | None, now: dt.datetim
             continue
         if not (viewer.holds(COSTS_VIEW, s.row) and viewer.holds(COSTS, s.row)):
             continue
+        idx = c["instalment_index"]
+        due = first_due.get(c["ticket_id"]) if idx is None else due_of.get((c["ticket_id"], int(idx)))
         claims.append({"id": c["id"], "kind": "claim", "ticket": {"id": s.row["id"], "number": s.row["number"], "title": s.row.get("title") or ""},
                        "department_id": s.row["department_id"], "contact_id": c["contact_id"], "since": c["approved_at"],
-                       "instalment_index": c["instalment_index"],
+                       "instalment_index": idx, "due_date": due.isoformat() if due else None, "late": due is not None and due < today,
                        "amount_minor": int(c["approved_total_minor"]) if c["approved_total_minor"] is not None else None, "currency": c["currency"]})
     for lst in (overdue, upcoming):
         for x in lst[:ITEMS_MAX]:
@@ -129,7 +151,7 @@ def payments(conn, viewer: Viewer, *, department_id: str | None, now: dt.datetim
         "schedule_on": rfq_terms.enabled(conn), "today": today.isoformat(), "department_id": department_id,
         "overdue": {"count": len(overdue), "items": overdue[:ITEMS_MAX]},
         "upcoming": {"count": len(upcoming), "tomorrow": sum(1 for x in upcoming if x["due_date"] == tomorrow), "items": upcoming[:ITEMS_MAX]},
-        "claims": {"count": len(claims), "items": claims[:ITEMS_MAX]},
+        "claims": {"count": len(claims), "late": sum(1 for x in claims if x["late"]), "items": claims[:ITEMS_MAX]},
     }
 
 

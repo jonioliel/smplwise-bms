@@ -611,6 +611,10 @@ export function actionOutcome(err: unknown): 'not_sent' | 'refused' | 'unknown' 
     const outcome = err.body?.details?.outcome;
     if (outcome === 'not_sent' || outcome === 'refused') return outcome;
     if (err.status === 403 && err.code === 'forbidden') return 'not_sent';
+    // FIX-FE3-2571 (FE3-01): the step-up gate stops the release before the relay is reserved (403 `step_up_required` after a
+    // cancelled code dialog), and a late confirmation is answered by the client itself (409 `step_up_confirmed_press_again`) -
+    // nothing was sent in either case, so the door button must not wait out an "unknown" hold
+    if (err.code === 'step_up_required' || err.code === 'step_up_confirmed_press_again') return 'not_sent';
   }
   return 'unknown';
 }

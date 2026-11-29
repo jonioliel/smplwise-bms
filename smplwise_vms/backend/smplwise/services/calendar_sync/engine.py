@@ -21,6 +21,17 @@ FIX-CALENDAR-2570 (second deep review of 2.57, CU2-01 / CU2-02 / CU2-12):
   series id (`ExtEvent.series_uid`), never by replacing the series' map row; a known link is never replaced by a second copy;
 * the end of a run writes its state only when the connection was not changed meanwhile (pause, resume, a new authorisation: the
   revision moved); the run holds its lease with its own holder id and renews it between steps, so a long run is never taken over.
+
+FIX-CAL3-2571 (third deep review of 2.57, CU3-01 / CU3-02 / CU3-11 / CU3-12 / CU3-13):
+* a series re-linked from a listed instance counts as listed in the same full listing (it is never cancelled a few lines later);
+* a series the adapter sends as its FIRST INSTANCE only (Graph has no pattern for "the first Tuesday of the month") is one plain event
+  at the provider: a full listing judges it by that first instance, and a deletion of that one event outside Arx flags the series
+  (`deleted_external`) instead of cancelling it - Arx never cancels a series because of the stand-in event it sent;
+* a removed item that names no series and belongs to no link, on a binding that holds a series of ours, makes the next pull a full
+  listing (Graph reports a series deleted in Outlook as removed occurrences only; the full listing tells whether the series is gone);
+* a series link is replaced only when it is missing or holds an instance id of the same series (the 2.56 repair), never by a second copy;
+* a run re-reads the connection's state after every pull, in the apply and before every push: paused / revoked / a new authorisation
+  needed meanwhile stops it (`skipped: <state>`); what already went out is still recorded.
 """
 from __future__ import annotations
 
@@ -37,7 +48,7 @@ from typing import Any, Callable
 from zoneinfo import ZoneInfo
 
 from ...audit import audit
-from .. import connection_store
+from .. import connection_store, timeutil
 from ..calendar import model, occ
 from ..calendar.calendars import new_id
 from ..calendar.events import _insert_event, _touch
@@ -52,6 +63,10 @@ UNTITLED = "(ללא כותרת)"
 LEASE_MIN = 10
 RENEW_AFTER_S = 120  # a run renews its lease when this long passed since the last renewal (CU2-12)
 WINDOW_MARGIN = dt.timedelta(days=1)  # CU2-01: an entry this close to the edge of a listed window is never judged "gone"
+RELIST_GAP = dt.timedelta(hours=1)  # CU4-13: at most one full listing per binding asked for by unknown removed items in this time
+WARN_REPEAT = dt.timedelta(days=1)  # CU4-14: the same listing warnings are audited again after this long, not at every pull
+OURS_KEEP = dt.timedelta(days=2)  # CU4-13: how long an id Arx deleted at the provider is remembered (its removal echo comes at the next pull)
+OURS_MAX = 500
 MONO: Callable[[], float] = time.monotonic  # test seam: the elapsed time of one run
 SOURCE_OF = {"ics_in": "ics", "ics_out": "ics", "google": "google", "microsoft": "microsoft"}
 GONE_STATES = ("cancelled", "rejected", "withdrawn", "expired")
@@ -69,7 +84,8 @@ def open_ref(data_dir: Path, row: sqlite3.Row) -> str:
 
 def binding_of(conn: sqlite3.Connection, data_dir: Path, row: sqlite3.Row) -> Binding:
     cal = conn.execute("SELECT name FROM cal_calendars WHERE id = ?", (row["calendar_id"],)).fetchone()
-    return Binding(row["id"], row["calendar_id"], open_ref(data_dir, row), row["direction"], row["detail"], bool(row["dedicated"]), cal["name"] if cal else "")
+    return Binding(row["id"], row["calendar_id"], open_ref(data_dir, row), row["direction"], row["detail"], bool(row["dedicated"]), cal["name"] if cal else "",
+                   timeutil.zone(timeutil.site_zone_name(conn)).key)  # CU3-05: the installation's zone (iCal floating times / all-day dates)
 
 
 def map_out(ev: sqlite3.Row, cal_name: str, detail: str) -> OutEvent:
@@ -203,7 +219,7 @@ def sync_connection(conn: sqlite3.Connection, data_dir: Path, settings: dict[str
                 res, full = _fetch_pull(ad, info, b, _token(data_dir, brow), rep)
                 conn.execute("SAVEPOINT cal_pull")
                 try:
-                    _apply_pull(conn, data_dir, settings, row, b, res, full, now, rep)
+                    _apply_pull(conn, data_dir, settings, row, b, res, full, now, rep, ad)
                     conn.execute("RELEASE cal_pull")
                 except BaseException:
                     conn.execute("ROLLBACK TO cal_pull")
@@ -238,6 +254,18 @@ def run_connection(db: Any, data_dir: Path, cid: str, now: dt.datetime, *, adapt
         with db.connection(label="calendar.sync.lease") as c:
             return renew_lease(c, cid, holder, at())
 
+    def halted(c: sqlite3.Connection) -> str | None:
+        """CU3-13: the state the owner (or another step) set while this run was on its way, when it means "stop": paused, revoked, a new
+        authorisation needed, or the connection removed. None = go on."""
+        st = _state_now(c, cid)
+        return None if st in ("ok", "error") else (st or "unknown_connection")
+
+    def stop(reason: str) -> dict[str, Any]:
+        rep["skipped"] = reason  # the owner's state stays as he left it; nothing more of this run is applied or sent
+        with db.connection(mode="read", label="calendar.sync.state") as c:
+            rep["state"] = _state_now(c, cid)
+        return rep
+
     with db.connection(label="calendar.sync.begin") as conn:
         settings = model.read_settings(conn)
         row, ad, skip = _preamble(conn, settings, cid, now, adapter, holder)
@@ -261,6 +289,10 @@ def run_connection(db: Any, data_dir: Path, cid: str, now: dt.datetime, *, adapt
                     if not renew():
                         rep["skipped"] = "lease_lost"
                         return rep
+                    with db.connection(mode="read", label="calendar.sync.state") as c:
+                        why = halted(c)
+                    if why is not None:
+                        return stop(why)  # CU3-13: paused while the pull was on its way - nothing of it is applied
         except SyncError as err:
             with db.connection(label="calendar.sync.state") as conn:
                 rep.update(_fail_audit(conn, row, settings, now, err))
@@ -270,17 +302,22 @@ def run_connection(db: Any, data_dir: Path, cid: str, now: dt.datetime, *, adapt
             if not renew_lease(conn, cid, holder, at()):
                 rep["skipped"] = "lease_lost"
                 return rep
+            why = halted(conn)
+            if why is not None:
+                rep["skipped"], rep["state"] = why, _state_now(conn, cid)  # CU3-13
+                return rep
             for b, _token_ in bindings:
                 if conn.execute("SELECT 1 FROM cal_sync_bindings WHERE id = ?", (b.id,)).fetchone() is None:
                     continue  # unbound while the pull was on its way
                 if b.id in pulled:
-                    _apply_pull(conn, data_dir, settings, row, b, *pulled[b.id], now, rep)
+                    _apply_pull(conn, data_dir, settings, row, b, *pulled[b.id], now, rep, ad)
                 if _pushes(b, info):
                     plans.append((b, _plan_push(conn, b)))
                 rep["bindings"] += 1
         done: list[tuple[Binding, dict[str, Any], Any]] = []
         failure: SyncError | None = None
         lost = False
+        halt: str | None = None
         renewed = MONO()
         for b, ops in plans:
             for op in ops:
@@ -289,18 +326,24 @@ def run_connection(db: Any, data_dir: Path, cid: str, now: dt.datetime, *, adapt
                         lost = True
                         break
                     renewed = MONO()
+                with db.connection(mode="read", label="calendar.sync.state") as c:
+                    halt = halted(c)  # CU3-13: a pause between two pushes stops the rest
+                if halt is not None:
+                    break
                 try:
                     done.append((b, op, _exec(ad, info, b, op)))
                 except SyncError as err:
                     failure = err
                     break
-            if failure is not None or lost:
+            if failure is not None or lost or halt is not None:
                 break
         with db.connection(label="calendar.sync.finish") as conn:
             for b, op, res in done:  # what went out is always recorded (a later run must not send it twice)
                 if conn.execute("SELECT 1 FROM cal_sync_bindings WHERE id = ?", (b.id,)).fetchone() is not None:
                     _apply_push(conn, b, op, res, now, rep)
-            if lost:
+            if halt is not None:
+                rep["skipped"], rep["state"] = halt, _state_now(conn, cid)  # the owner's state stays
+            elif lost:
                 rep["skipped"] = "lease_lost"  # the run that holds the lease now writes the state
             elif failure is not None:
                 rep.update(_fail_audit(conn, row, settings, now, failure))
@@ -373,9 +416,15 @@ def _fetch_pull(ad: SyncAdapter, info: ConnectionInfo, b: Binding, token: str | 
 
 
 def _apply_pull(conn: sqlite3.Connection, data_dir: Path, settings: dict[str, Any], crow: sqlite3.Row, b: Binding, res: Any, full: bool,
-                now: dt.datetime, rep: dict[str, Any]) -> None:
+                now: dt.datetime, rep: dict[str, Any], ad: SyncAdapter | None = None) -> None:
     seen: set[str] = set()
+    relist = False
+    bst = _bstate(conn, b.id)
     cal = conn.execute("SELECT * FROM cal_calendars WHERE id = ?", (b.calendar_id,)).fetchone()
+
+    def single(row: sqlite3.Row) -> bool:  # CU3-02: this Arx series is ONE plain event at the provider
+        return _sent_as_one_event(ad, b, row)
+
     for ch in res.changes:
         rep["pulled"] += 1
         if ch.series_uid and _mapped(conn, b, ch.series_uid):
@@ -383,29 +432,118 @@ def _apply_pull(conn: sqlite3.Connection, data_dir: Path, settings: dict[str, An
         if isinstance(ch, ExtDeletion) or ch.status == "cancelled":
             if ch.series_uid and ch.series_uid != ch.ext_uid and _mapped(conn, b, ch.series_uid):
                 continue  # CU2-02: ONE occurrence removed outside Arx; the series stays (occurrence edits outside: contract 12.4 note)
-            _external_delete(conn, settings, crow, b, ch.ext_uid, now, rep)
+            if not full and not ch.series_uid and not _mapped(conn, b, ch.ext_uid):
+                if bst["ours"].pop(ch.ext_uid, None) is None and _holds_series(conn, b):
+                    relist = True  # CU3-11: an unknown removed item may be an occurrence of our series (Graph names no series): list it whole
+                # CU4-13: else it is the echo of a deletion Arx itself sent - never a reason to list again
+            _external_delete(conn, settings, crow, b, ch.ext_uid, now, rep, single)
             continue
         seen.add(ch.ext_uid)
         _external_upsert(conn, settings, crow, cal, b, ch, now, rep)
+        if ch.series_uid and _mapped(conn, b, ch.series_uid):
+            seen.add(ch.series_uid)  # CU3-01: the series was (re-)linked by this very instance - it is listed, never "gone"
     if full:  # a full listing carries no deletions: whatever we mapped and the provider no longer lists is gone - inside the listed window only
         window = getattr(res, "window", None)
         for m in conn.execute("SELECT ext_uid, event_id FROM cal_sync_map WHERE binding_id = ?", (b.id,)).fetchall():
-            if m["ext_uid"] not in seen and _inside_listing(conn, settings, m["event_id"], window, now):
-                _external_delete(conn, settings, crow, b, m["ext_uid"], now, rep)
+            if m["ext_uid"] not in seen and _inside_listing(conn, settings, m["event_id"], window, now, single):
+                _external_delete(conn, settings, crow, b, m["ext_uid"], now, rep, single)
     refresh_flags(conn, settings, b.calendar_id, now)
-    sealed = connection_store.seal_calendar_sync(data_dir, b.id, "token", res.next_token) if res.next_token else None
+    warns = sorted({str(w)[:120] for w in (getattr(res, "warnings", ()) or ())})[:20]
+    if warns:  # CU3-05: what the listing could not read exactly is said, never guessed silently
+        rep["warnings"] = sorted({*rep.get("warnings", []), *warns})
+        last = _at(bst.get("warned_at"))
+        if warns != bst.get("warned") or last is None or now - last >= WARN_REPEAT:  # CU4-14: audited when the set changes, else once a day
+            log.warning("calendar sync %s: %s", b.id, ", ".join(warns))
+            audit(conn, actor=None, action="calendar.sync.warning", decision="allowed", resource_type="calendar_binding", resource_id=b.id,
+                  reason=warns[0].split(":", 1)[0], details={"warnings": warns})
+            bst["warned"], bst["warned_at"] = warns, model.iso(now)
+    elif bst.get("warned"):
+        bst["warned"], bst["warned_at"] = [], None  # read cleanly again: a returning warning is audited at once
+    # CU4-13: a full listing is asked for at most once per RELIST_GAP; one wanted sooner waits (`relist_pending`) - never forgotten
+    drop_token = False
+    if full:
+        bst["relist_pending"] = False  # this listing is whole already
+    elif relist or bst.get("relist_pending"):
+        last = _at(bst.get("relist_at"))
+        if last is None or now - last >= RELIST_GAP:
+            drop_token = True
+            bst["relist_at"], bst["relist_pending"] = model.iso(now), False
+            rep["relist_next"] = rep.get("relist_next", 0) + 1
+        else:
+            bst["relist_pending"] = True
+            rep["relist_deferred"] = rep.get("relist_deferred", 0) + 1
+    _bstate_put(conn, b.id, bst, now)
+    sealed = connection_store.seal_calendar_sync(data_dir, b.id, "token", res.next_token) if res.next_token and not drop_token else None
     conn.execute("UPDATE cal_sync_bindings SET sync_token_sealed = ? WHERE id = ?", (sealed, b.id))
+
+
+def _bstate_key(bid: str) -> str:
+    return f"calendar.sync.binding.{bid}.state"
+
+
+def _at(text: Any) -> dt.datetime | None:
+    try:
+        return model.parse_utc(text, "at") if isinstance(text, str) and text else None
+    except Exception:  # noqa: BLE001 - a damaged stamp is "never"
+        return None
+
+
+def _bstate(conn: sqlite3.Connection, bid: str) -> dict[str, Any]:
+    """FIX-CAL3-2571 (CU4-13 / CU4-14): small per-binding sync memory in `settings`: `ours` (provider ids Arx deleted itself, so their
+    removal echo is not "unknown"), `relist_at` / `relist_pending` (the full-listing bound), `warned` / `warned_at` (the warning dedupe)."""
+    r = conn.execute("SELECT value FROM settings WHERE key = ?", (_bstate_key(bid),)).fetchone()
+    try:
+        doc = json.loads(r[0]) if r is not None and r[0] else {}
+    except ValueError:
+        doc = {}
+    if not isinstance(doc, dict):
+        doc = {}
+    if not isinstance(doc.get("ours"), dict):
+        doc["ours"] = {}
+    return doc
+
+
+def _bstate_put(conn: sqlite3.Connection, bid: str, doc: dict[str, Any], now: dt.datetime) -> None:
+    cut = now - OURS_KEEP
+    ours = {u: t for u, t in doc.get("ours", {}).items() if (_at(t) or cut) > cut}
+    doc["ours"] = dict(sorted(ours.items(), key=lambda kv: kv[1])[-OURS_MAX:])
+    conn.execute("INSERT INTO settings(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                 (_bstate_key(bid), json.dumps(doc, separators=(",", ":"), sort_keys=True)))
 
 
 def _mapped(conn: sqlite3.Connection, b: Binding, ext_uid: str) -> bool:
     return conn.execute("SELECT 1 FROM cal_sync_map WHERE binding_id = ? AND ext_uid = ?", (b.id, ext_uid)).fetchone() is not None
 
 
+def _holds_series(conn: sqlite3.Connection, b: Binding) -> bool:
+    """CU3-11: the binding links at least one live Arx series (only then can an unknown removed item be one of its occurrences)."""
+    gone = ",".join("?" * len(GONE_STATES))
+    return conn.execute("SELECT 1 FROM cal_sync_map m JOIN cal_events e ON e.id = m.event_id WHERE m.binding_id = ? AND m.origin = 'arx' "
+                        f"AND e.rrule IS NOT NULL AND e.rrule <> '' AND e.override_of IS NULL AND e.state NOT IN ({gone}) LIMIT 1",
+                        (b.id, *GONE_STATES)).fetchone() is not None
+
+
+def _sent_as_one_event(ad: SyncAdapter | None, b: Binding, row: sqlite3.Row) -> bool:
+    """CU3-02: True when this Arx series goes out as its FIRST INSTANCE only (the adapter has no pattern for its rule - Graph and
+    "the first Tuesday of the month"). An adapter without `sends_series` sends every rule as a series (Google, the reference fake).
+    A check that cannot be completed counts as "one event" - the side that never cancels a series."""
+    if not row["rrule"] or row["override_of"] or ad is None:
+        return False
+    check = getattr(ad, "sends_series", None)
+    if check is None:
+        return False
+    try:
+        return not check(map_out(row, b.calendar_name, b.detail))
+    except Exception:  # noqa: BLE001 - see the docstring
+        return True
+
+
 def _inside_listing(conn: sqlite3.Connection, settings: dict[str, Any], event_id: str, window: tuple[dt.datetime | None, dt.datetime | None] | None,
-                    now: dt.datetime) -> bool:
+                    now: dt.datetime, single: Callable[[sqlite3.Row], bool] | None = None) -> bool:
     """CU2-01: may a full listing that did NOT list this entry be read as "deleted outside Arx"? Only when the provider listed everything
     (no window) or the entry overlaps the listed window by more than WINDOW_MARGIN on each side. A past booking older than the window,
-    or one beyond its end, is simply not in the listing: it is left alone (never cancelled, its rooms never released)."""
+    or one beyond its end, is simply not in the listing: it is left alone (never cancelled, its rooms never released).
+    CU3-02: a series that is one plain event at the provider (`single`) is judged by that event - its first instance - alone."""
     if window is None:
         return True
     row = conn.execute("SELECT * FROM cal_events WHERE id = ?", (event_id,)).fetchone()
@@ -415,7 +553,7 @@ def _inside_listing(conn: sqlite3.Connection, settings: dict[str, Any], event_id
     hi = window[1] - WINDOW_MARGIN if window[1] is not None else None
     if hi is not None and hi <= lo:
         return False
-    if row["rrule"] and not row["override_of"]:
+    if row["rrule"] and not row["override_of"] and not (single is not None and single(row)):
         # a series: listed as its instances, so it is "gone" only if one of its occurrences falls inside the window
         far = hi if hi is not None else max(lo, now) + dt.timedelta(days=settings["series_horizon_days"])
         try:
@@ -452,6 +590,10 @@ def _external_upsert(conn: sqlite3.Connection, settings: dict[str, Any], crow: s
         if own is not None:
             # our series without its series row (binding recreated), or a row 2.56 overwrote with one instance's id: the row points at the
             # series again; a push still owed (another revision) stays owed
+            link = conn.execute("SELECT ext_uid FROM cal_sync_map WHERE binding_id = ? AND event_id = ?", (b.id, own["id"])).fetchone()
+            if link is not None and not link["ext_uid"].startswith(f"{ev.series_uid}_"):
+                rep["echo"] += 1  # CU3-12: linked to another provider id already (a second copy of the series): the known link is kept
+                return
             conn.execute("INSERT INTO cal_sync_map(event_id, binding_id, ext_uid, ext_etag, last_pushed_revision, last_pulled_at, origin) VALUES (?,?,?,?,?,?, 'arx') "
                          "ON CONFLICT(event_id, binding_id) DO UPDATE SET ext_uid = excluded.ext_uid, ext_etag = COALESCE(cal_sync_map.ext_etag, excluded.ext_etag), "
                          "last_pulled_at = excluded.last_pulled_at",
@@ -563,7 +705,8 @@ def _relink_import(conn: sqlite3.Connection, crow: sqlite3.Row, b: Binding, ev: 
     return m, conn.execute("SELECT * FROM cal_events WHERE id = ?", (row["id"],)).fetchone()
 
 
-def _external_delete(conn: sqlite3.Connection, settings: dict[str, Any], crow: sqlite3.Row, b: Binding, ext_uid: str, now: dt.datetime, rep: dict[str, Any]) -> None:
+def _external_delete(conn: sqlite3.Connection, settings: dict[str, Any], crow: sqlite3.Row, b: Binding, ext_uid: str, now: dt.datetime, rep: dict[str, Any],
+                     single: Callable[[sqlite3.Row], bool] | None = None) -> None:
     m = conn.execute("SELECT * FROM cal_sync_map WHERE binding_id = ? AND ext_uid = ?", (b.id, ext_uid)).fetchone()
     if m is None:
         return
@@ -572,7 +715,8 @@ def _external_delete(conn: sqlite3.Connection, settings: dict[str, Any], crow: s
     if row is None or row["state"] in GONE_STATES:
         conn.execute("DELETE FROM cal_sync_map WHERE binding_id = ? AND ext_uid = ?", (b.id, ext_uid))
         return
-    if m["origin"] == "arx" and settings["sync_external_delete"] == "flag":
+    # CU3-02: the provider's event is only the stand-in first instance of an Arx series: it is never a reason to cancel the series
+    if m["origin"] == "arx" and (settings["sync_external_delete"] == "flag" or (single is not None and single(row))):
         conn.execute("UPDATE cal_events SET sync_flag = 'deleted_external' WHERE id = ?", (row["id"],))
         conn.execute("UPDATE cal_sync_map SET ext_etag = NULL WHERE binding_id = ? AND ext_uid = ?", (b.id, ext_uid))
         rep["flagged"] += 1
@@ -723,6 +867,9 @@ def _apply_push(conn: sqlite3.Connection, b: Binding, op: dict[str, Any], res: A
     else:
         conn.execute("DELETE FROM cal_sync_map WHERE binding_id = ? AND ext_uid = ?", (b.id, op["ext_uid"]))
         rep["deleted_out"] += 1
+        bst = _bstate(conn, b.id)  # CU4-13: the provider will report this id removed - that echo is ours, not an unknown deletion
+        bst["ours"][op["ext_uid"]] = model.iso(now)
+        _bstate_put(conn, b.id, bst, now)
 
 
 # ---------------------------------------------------------------- a human decision on a flagged entry

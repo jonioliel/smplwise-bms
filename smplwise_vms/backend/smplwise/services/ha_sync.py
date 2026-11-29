@@ -816,6 +816,7 @@ HELD_STATES_MAX = 20000
 # the feed's event loop again. A frame the full queue refuses is counted and the session re-reads every state (never silently).
 STATE_WORKER = ha_state_worker.StateWorker()
 STATE_WRITE_ATTEMPTS = 3  # off the reader a busy database is retried (bounded): the socket's keepalive no longer waits for it
+SNAPSHOT_REPAIR_DELAY_S = 60.0  # FIX-CD4-2572 (CD4-06): the one repair reconcile runs this long after the snapshot job failed twice
 SNAPSHOT_ATTEMPTS = 2  # FIX-CORE3-2571: the connect snapshot job is tried this many times in all (one retry)
 DRAIN_S = 30.0  # a new session waits this long at most for an earlier session's frames before its snapshot is stored
 END_DRAIN_S = 10.0  # a session that ends waits this long at most for its frames (STOP_DRAIN_S when the add-on stops)
@@ -924,7 +925,7 @@ def store_states_newest(db: Database, states: list[dict[str, Any]], seen: str) -
     return counts
 
 
-def apply_connect_snapshot(db: Database, listing: list[dict[str, Any]], seen: str, attempt: int = 1) -> None:
+def apply_connect_snapshot(db: Database, listing: list[dict[str, Any]], seen: str, attempt: int = 1, repair: Any = None) -> None:
     """CD-02, second path: on the state worker, behind the earlier session's frames (FIFO) and ahead of this session's held ones.
     FIX-CORE3-2571 (CD3-11): a store that fails (the database was contended - the very reason for this path) is submitted ONCE more
     (behind whatever was queued meanwhile; the time compare keeps a newer stored state), never in a loop. When the second try fails too
@@ -932,11 +933,16 @@ def apply_connect_snapshot(db: Database, listing: list[dict[str, Any]], seen: st
     try:
         counts = store_states_newest(db, listing, seen)
     except Exception as exc:  # noqa: BLE001 - noted, retried once, then reported; the worker also counts it
-        STATE.snapshot_error = type(exc).__name__
-        if attempt < SNAPSHOT_ATTEMPTS and STATE_WORKER.submit(apply_connect_snapshot, db, listing, seen, attempt + 1, bounded=False):
+        if STATE.snapshot_pending:  # FIX-CD5-2573 (CD5-06 side note): a reconcile that repaired it meanwhile leaves no stale error behind
+            STATE.snapshot_error = type(exc).__name__
+        if attempt < SNAPSHOT_ATTEMPTS and STATE_WORKER.submit(apply_connect_snapshot, db, listing, seen, attempt + 1, repair, bounded=False):
             log.warning("HA sync: the connect snapshot was not stored (%s); one more try is queued", type(exc).__name__)
             return
         log.error("HA sync: the connect snapshot was not stored (%s); entity states stay as they were until the next re-read", type(exc).__name__)
+        try:  # FIX-CD4-2572 (CD4-06): ONE bounded repair later (a state reconcile on the live session), never a loop
+            (repair or SYNC.schedule_snapshot_repair)()
+        except Exception:  # noqa: BLE001 - the repair is a bonus; the failure is already reported
+            log.debug("HA sync: the snapshot repair could not be scheduled", exc_info=True)
         raise
     STATE.snapshot_pending, STATE.snapshot_error = False, None
     STATE.last_snapshot_at = seen
@@ -1154,6 +1160,8 @@ class HaSync:
         self._ticket_sub_ids: list[int] = []
         # HA-STATE-RECONCILE-2550: while a reconcile runs, the entity ids a live state event touched (None = no reconcile running)
         self._reconcile_touched: set[str] | None = None
+        self._repair_wanted = False
+        self._repair_scheduled = False  # FIX-CD4-2572 (CD4-06): the one snapshot repair of this connect is scheduled / done
         self.last_reconcile: dict[str, Any] | None = None  # the counts of the last finished (or skipped) reconcile, for diagnostics
 
     def start(self, db: Database, settings: Settings) -> None:
@@ -1411,7 +1419,7 @@ class HaSync:
                 # are queued behind it below; the session does not wait for it (a stuck worker must not keep the session from connecting)
                 log.warning("HA sync: earlier state changes still being stored after %.0f s; the snapshot is stored behind them", DRAIN_S)
                 STATE.snapshot_pending, STATE.snapshot_error = True, None  # FIX-CORE3-2571 (CD3-11): until the job stored it
-                STATE_WORKER.submit(apply_connect_snapshot, db, listing, seen, bounded=False)
+                STATE_WORKER.submit(apply_connect_snapshot, db, listing, seen, 1, self.schedule_snapshot_repair, bounded=False)
             STATE.connected = True
             STATE.last_error = None
             STATE.auth_refusals, STATE.next_attempt_at = 0, None
@@ -1433,7 +1441,10 @@ class HaSync:
                 await loop.run_in_executor(None, _note_platform_back, db, lost)
             log.info("HA sync connected: %d entities, HA %s", STATE.entities, STATE.ha_version)
             publish({"type": "ha_sync_state", "connected": True})
+            self._repair_scheduled, wanted, self._repair_wanted = False, self._repair_wanted, False  # CD4-06: a new session gets its own one repair
             self._session_loop, self._session_call = loop, call  # refresh_now (the manual button) runs on this session from here on
+            if wanted:
+                self.schedule_snapshot_repair()
             self._sched_sub_id = None
             task = asyncio.create_task(self._schedules_start(call, "connect"))  # CR-014: subscribe + full pull when the feature is on
             tasks.add(task)
@@ -1561,6 +1572,29 @@ class HaSync:
                 publish({"type": "structure_changed", "reason": reason, "changed": changed, "last_registry_at": STATE.last_registry_at})
             return changed
 
+    def schedule_snapshot_repair(self, delay: float | None = None) -> bool:
+        """FIX-CD4-2572 (CD4-06): after the connect snapshot failed twice, run ONE state reconcile on the live session later (the reconcile
+        reads every state again and clears `snapshot_pending` when it stores them). One attempt per connect: when it fails the flag stays and
+        the next reconnect re-reads, as before. False when there is no live session or the repair was already scheduled."""
+        loop, call = self._session_loop, self._session_call
+        if loop is None or call is None:
+            self._repair_wanted = True  # the job failed before the session published its loop: scheduled as soon as it does
+            return False
+        if self._repair_scheduled or not STATE.snapshot_pending:
+            return False
+        self._repair_scheduled = True
+
+        async def repair() -> None:
+            try:
+                await asyncio.sleep(SNAPSHOT_REPAIR_DELAY_S if delay is None else delay)
+                if STATE.connected and STATE.snapshot_pending:
+                    await self.reconcile_now(call, "snapshot_repair")
+            except Exception as exc:  # noqa: BLE001 - one attempt, reported by the flag that stays
+                log.warning("HA sync: the snapshot repair failed (%s)", type(exc).__name__)
+
+        loop.call_soon_threadsafe(lambda: asyncio.ensure_future(repair()))
+        return True
+
     async def reconcile_now(self, call, reason: str = "periodic") -> dict[str, Any]:
         """HA-STATE-RECONCILE-2550: one state reconcile on this session - one read-only `get_states`, then reconcile_states off the
         loop, then an `entity_state_changed` push per repaired row. Skipped (nothing asked, nothing written) while Home Assistant is
@@ -1589,13 +1623,31 @@ class HaSync:
             # CORE-10 + HA-STATE-RECONCILE-2550: the repair is a control job on the state worker, behind every frame queued before it:
             # a frame that arrived before the listing was asked for (so it is not in `touched`) is stored first and cannot be applied
             # on top of the newer repaired row afterwards; a frame that arrives later is in `touched` and the repair leaves it alone.
-            rows, counts = await _run_on_state_worker(reconcile_states, db, listing, now_iso(), touched)
+            seen = now_iso()
+            rows, counts = await _run_on_state_worker(reconcile_states, db, listing, seen, touched)
         finally:
             self._reconcile_touched = None
         for row in rows:
             STATE.sequence += 1
             publish({"type": "entity_state_changed", "sequence": STATE.sequence, "entity": row})
         counts["ms"] = int((time.monotonic() - started) * 1000)
+        if counts.get("failed", 0) == 0 and STATE.snapshot_pending:
+            # FIX-CD4-2572 (CD4-06): a full listing stored without a failed row repairs the lost snapshot - FIX-CD5-2573 (CD5-06): only
+            # when the reconcile left nothing the snapshot would have written (a tombstoned entity HA lists, a row without a readable
+            # time). Otherwise the one repair after a lost snapshot stores the same fresh listing the snapshot's way (store_states_newest,
+            # on the state worker: a newer stored state is kept); any other reconcile leaves the flag as it is.
+            if counts.get("removed", 0) == 0 and counts.get("unknown_time", 0) == 0:
+                STATE.snapshot_pending, STATE.snapshot_error = False, None
+            elif reason == "snapshot_repair" and STATE.connected:
+                try:
+                    snap = await _run_on_state_worker(store_states_newest, db, listing, seen)
+                except Exception as exc:  # noqa: BLE001 - one attempt; the flag stays and says so
+                    log.warning("HA sync: the snapshot repair did not store the listing (%s)", type(exc).__name__)
+                    snap = {"failed": 1}
+                if snap.get("failed", 0) == 0:
+                    STATE.snapshot_pending, STATE.snapshot_error = False, None
+                    STATE.last_snapshot_at = seen
+                    publish({"type": "structure_changed", "reason": "resync", "changed": True, "last_registry_at": STATE.last_registry_at})
         log.info("HA state reconcile (%s) in %d ms: %d states read, %d repaired, %d older kept, %d unchanged, %d updated live during the cycle, "
                  "%d removed kept, %d without a readable time kept, %d not written",
                  reason, counts["ms"], counts["read"], counts["repaired"], counts["older"], counts["same"], counts["live"], counts["removed"],

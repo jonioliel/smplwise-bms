@@ -75,6 +75,8 @@ log = logging.getLogger("smplwise.notify.email")
 # ---------------------------------------------------------------- limits and tuning (tests patch these)
 
 TIMEOUT_S = 10.0                                   # connect and every SMTP step
+CONNECT_FLOOR_S = 2.5                              # FIX-CD5-2573 (CD5-02): the least TCP connect time one address of a host gets
+MAX_PINNED_ADDRESSES = 4                           # FIX-CD5-2573 (CD5-02): the addresses of one host tried per session (both families kept)
 RETRY_DELAYS_S: tuple[float, ...] = (120.0, 600.0, 1080.0)   # three retries over 30 minutes (2 + 10 + 18 min)
 MAX_MAILS_PER_MIN = 6                              # per installation; the rest is folded into a digest
 RATE_WINDOW_S = 60.0
@@ -215,11 +217,13 @@ def refused_target(host: str, port: int) -> bool:
     return any(_address_refused(a) for a in _resolve(host, port))
 
 
-def vetted_address(host: str, port: int, timeout: float) -> str:
+def vetted_addresses(host: str, port: int, timeout: float) -> list[str]:
     """FIX-CORE3-2571 (CD3-14): resolve the host ONCE, inside `timeout` (the lookup runs on a helper thread: getaddrinfo has no time limit
     of its own), judge every address, and return the one to connect to - the connection goes to that address, never to a second lookup of the
     name (a name with a zero TTL could answer differently). Raises MailError("host_refused") for a refused target, MailError("timeout") when
-    the lookup is too slow, OSError (gaierror) when the name does not resolve."""
+    the lookup is too slow, OSError (gaierror) when the name does not resolve.
+    FIX-CD4-2572 (CD4-01): returns EVERY vetted address in resolver order (the connection tries them in turn, as smtplib did before
+    CD3-14); one refused address still refuses the whole name."""
     if refused_host(host):
         raise MailError("host_refused")
     box: dict[str, Any] = {}
@@ -242,26 +246,102 @@ def vetted_address(host: str, port: int, timeout: float) -> str:
         raise socket.gaierror(socket.EAI_NONAME, "no address")
     if any(_address_refused(a) for a in addrs):
         raise MailError("host_refused")
-    return addrs[0].split("%", 1)[0]
+    out: list[str] = []
+    for a in addrs:
+        a = a.split("%", 1)[0]
+        if a not in out:
+            out.append(a)
+    return out
+
+
+def vetted_address(host: str, port: int, timeout: float) -> str:
+    """The first vetted address (kept for callers that need one)."""
+    return vetted_addresses(host, port, timeout)[0]
+
+
+def pick_addresses(addrs: list[str], cap: int | None = None) -> tuple[str, ...]:
+    """FIX-CD5-2573 (CD5-02): the addresses one session tries - the first `cap` in resolver order, and when that leaves out a family
+    (IPv4 / IPv6) the resolver listed, its first address takes the last place (a host with many AAAA records still gets an IPv4 try)."""
+    cap = MAX_PINNED_ADDRESSES if cap is None else cap
+    out = list(addrs[:cap])
+    if len(addrs) > cap and cap > 1:
+        fams = {":" in a for a in out}
+        for a in addrs[cap:]:
+            if (":" in a) not in fams:
+                out[-1] = a
+                break
+    return tuple(out)
 
 
 class _Pinned:
-    """Connect to a vetted address while the TLS name check and EHLO keep the configured host name."""
-    _pin: str | None = None
+    """Connect to a vetted address while the TLS name check and EHLO keep the configured host name. FIX-CD4-2572 (CD4-01): every vetted
+    address is tried in order inside one bound.
+    FIX-CD5-2573 (CD5-02): an attempt is the TCP connect, the TLS handshake (implicit TLS) AND the 220 greeting - a timeout or a failure of
+    any of them moves on to the next address. Only the TCP connect gets a share of the time left (never less than CONNECT_FLOOR_S); the
+    handshake and the greeting get the full step timeout (TIMEOUT_S, bounded by the time left), and that is the socket's timeout from then
+    on, so a share never becomes the timeout of the session. The whole connect phase stays inside 2 x TIMEOUT_S (the one-address worst case:
+    a full connect plus a full greeting) and inside the caller's deadline. The first TLS error is the one reported (a certificate failure is
+    never reported as the `timeout` of a later address)."""
+    _pins: tuple[str, ...] = ()
+    _deadline: float | None = None
+    _addr: str | None = None
+    _slice: float | None = None
+    _step: float | None = None
+
+    def connect(self, host: str = "localhost", port: int = 0, source_address: Any = None) -> tuple[int, bytes]:
+        pins = self._pins or (host,)
+        end = time.monotonic() + 2 * TIMEOUT_S
+        if self._deadline is not None:
+            end = min(end, self._deadline)
+        last: BaseException | None = None
+        tls: BaseException | None = None
+        for i, addr in enumerate(pins):
+            left = end - time.monotonic()
+            if left <= 0:
+                break
+            self._addr = addr
+            self._slice = min(TIMEOUT_S, left, max(CONNECT_FLOOR_S, left / (len(pins) - i)))
+            self._step = min(TIMEOUT_S, left)
+            try:
+                code, msg = super().connect(host, port, source_address)  # type: ignore[misc]
+            except OSError as exc:
+                self.close()  # type: ignore[attr-defined]
+                last = exc
+                if tls is None and isinstance(exc, ssl.SSLError):
+                    tls = exc
+                continue
+            if code == 220:
+                return code, msg
+            self.close()  # type: ignore[attr-defined]
+            last = smtplib.SMTPConnectError(code, msg)
+        if tls is not None:
+            raise tls
+        if last is not None:
+            raise last
+        raise TimeoutError("deadline")
 
     def _get_socket(self, host: str, port: int, timeout: float) -> Any:
-        return super()._get_socket(self._pin or host, port, timeout)  # type: ignore[misc]
+        addr = self._addr or host
+        sock = smtplib.SMTP._get_socket(self, addr, port, self._slice or timeout)  # type: ignore[arg-type]  # the TCP connect only
+        try:
+            sock.settimeout(self._step or timeout)
+            if isinstance(self, smtplib.SMTP_SSL):
+                sock = self.context.wrap_socket(sock, server_hostname=self._host)  # type: ignore[attr-defined]
+        except BaseException:
+            sock.close()
+            raise
+        return sock
 
 
 class _PinnedSMTP(_Pinned, smtplib.SMTP):
-    def __init__(self, *a: Any, pin: str | None = None, **kw: Any) -> None:
-        self._pin = pin
+    def __init__(self, *a: Any, pins: tuple[str, ...] = (), deadline: float | None = None, **kw: Any) -> None:
+        self._pins, self._deadline = pins, deadline
         super().__init__(*a, **kw)
 
 
 class _PinnedSMTPSSL(_Pinned, smtplib.SMTP_SSL):
-    def __init__(self, *a: Any, pin: str | None = None, **kw: Any) -> None:
-        self._pin = pin
+    def __init__(self, *a: Any, pins: tuple[str, ...] = (), deadline: float | None = None, **kw: Any) -> None:
+        self._pins, self._deadline = pins, deadline
         super().__init__(*a, **kw)
 
 
@@ -610,10 +690,9 @@ def build_message(cfg: MailConfig, to: str, r: Rendered) -> EmailMessage:
 # ---------------------------------------------------------------- the SMTP session
 
 def _arm(client: Any, deadline: float | None) -> None:
-    """Before an SMTP step: the socket's timeout is the smaller of the per-step timeout and what is left of the budget; none left = a timeout."""
-    if deadline is None:
-        return
-    left = deadline - time.monotonic()
+    """Before an SMTP step: the socket's timeout is the smaller of the per-step timeout and what is left of the budget; none left = a timeout.
+    FIX-CD5-2573 (CD5-02): without a deadline (a retry, a digest) the step still gets TIMEOUT_S - never what the connect left on the socket."""
+    left = TIMEOUT_S if deadline is None else deadline - time.monotonic()
     if left <= 0:
         raise MailError("timeout", True)
     sock = getattr(client, "sock", None)
@@ -635,15 +714,15 @@ def smtp_send(cfg: MailConfig, to: str, r: Rendered, deadline: float | None = No
     stage = "connect"
     ok = False
     try:
-        pin: str | None = None
+        pins: tuple[str, ...] = ()
         if not ALLOW_LOOPBACK_HOST:
             # never a connection to this machine or a link-local address, whatever the name resolves to (CD3-14: one lookup, in time)
-            pin = vetted_address(cfg.host, cfg.port, first)
-        if pin is not None:
+            pins = pick_addresses(vetted_addresses(cfg.host, cfg.port, first))  # CD5-02: at most MAX_PINNED_ADDRESSES, both families
+        if pins:
             if cfg.security == "tls":
-                client = _PinnedSMTPSSL(cfg.host, cfg.port, local_hostname=HELO_NAME, timeout=first, context=tls_context(), pin=pin)
+                client = _PinnedSMTPSSL(cfg.host, cfg.port, local_hostname=HELO_NAME, timeout=first, context=tls_context(), pins=pins, deadline=deadline)
             else:
-                client = _PinnedSMTP(cfg.host, cfg.port, local_hostname=HELO_NAME, timeout=first, pin=pin)
+                client = _PinnedSMTP(cfg.host, cfg.port, local_hostname=HELO_NAME, timeout=first, pins=pins, deadline=deadline)
         elif cfg.security == "tls":
             client = smtplib.SMTP_SSL(cfg.host, cfg.port, local_hostname=HELO_NAME, timeout=first, context=tls_context())
         else:
@@ -929,9 +1008,13 @@ class DigestJob:
             try:
                 with db.connection(mode="read", label="notify.email.digest.recheck") as conn:
                     verdict = {it.delivery_id: _wanted(conn, it.nid, "new", None) for items in fresh.values() for it in items}
-            except Exception:  # noqa: BLE001 - a database hiccup: keep them, the next pass checks again
+            except Exception:  # noqa: BLE001 - a database hiccup: FIX-CD4-2572 (CD4-07) nothing is mailed unchecked - re-hold them, the next pass checks again
                 log.exception("e-mail digest re-check failed")
-                verdict = {}
+                for address, items in fresh.items():
+                    for it in items:
+                        _hold(notifier, address, it, DIGEST_RETRY_S)
+                self.ids = []
+                return
             for address in list(fresh):
                 keep = []
                 for it in fresh[address]:
@@ -956,6 +1039,9 @@ class DigestJob:
         for address, items in waiting.items():
             for it in items:
                 _hold(notifier, address, it, DIGEST_RETRY_S)
+        # FIX-CD4-2572 (CD4-07): the re-held items belong to the new job now - a raise later in this pass must not give them back as failed
+        reheld = {it.delivery_id for items in waiting.values() for it in items}
+        self.ids = [i for i in self.ids if i not in reheld]
         if not fresh:
             return
         try:

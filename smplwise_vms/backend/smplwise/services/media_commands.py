@@ -103,7 +103,19 @@ MESSAGES = {
     "device_off": "ההתקן כבוי",
     "not_found_device": "ההתקן לא נמצא.",
     "use_group_volume": "עוצמת קבוצה נשלטת ממסך הקבוצה, חדר אחר חדר.",
+    # FIX-VIDEO3-2571 (VD3-09): the command left and its answer was lost
+    "action_outcome_unknown": "לא ידוע אם הפקודה הגיעה להתקן: הקשר נפסק אחרי שהיא נשלחה. בדקו את מצב ההתקן לפני לחיצה חוזרת.",
 }
+
+# FIX-VIDEO3-2571 (VD3-09): a transport failure before the request left (no connection) sent nothing; any other one (a read time-out, a
+# dropped connection after the body) may follow a delivered command - the rule of routers/ha.py (the tile) and the automation runs
+NOT_SENT_TRANSPORT_ERRORS = frozenset({"ConnectError", "ConnectTimeout", "PoolTimeout"})
+
+
+def maybe_sent(exc: ApiError) -> bool:
+    """True when the bridge call may have reached Home Assistant although no answer came back (never re-sent, never "failed")."""
+    err_name = (exc.details or {}).get("error")
+    return exc.code == "ha_unavailable" and isinstance(err_name, str) and err_name not in NOT_SENT_TRANSPORT_ERRORS
 
 
 def err(status: int, code: str, **details: Any) -> ApiError:
@@ -528,6 +540,11 @@ def _key_plan(item: store.Item, key: str, command: str) -> Plan:
 # ------------------------------------------------------------------------------------------------ helpers
 
 
+def _outcome_unknown(command_id: str, aid: str | None, error: Any) -> ApiError:
+    return ApiError(504, "action_outcome_unknown", MESSAGES["action_outcome_unknown"], retryable=False,
+                    details={"outcome": "unknown", "command_id": command_id, "action_id": aid, "error": error})
+
+
 def _stored(conn: sqlite3.Connection, principal: Principal, crid: str) -> dict[str, Any] | None:
     r = conn.execute("SELECT id, status, action_id, error FROM media_commands WHERE principal_user_id = ? AND client_request_id = ?", (principal.user_id, crid)).fetchone()
     if r is None:
@@ -711,6 +728,8 @@ def run(conn: sqlite3.Connection, settings: Settings, principal: Principal, requ
     # 2. idempotent: the same request id of the same caller never sends twice
     again = _stored(conn, principal, crid)
     if again is not None:
+        if again["status"] == "unknown":  # FIX-VIDEO3-2571 (VD3-09): the first copy's answer was lost - the same 504, nothing sent
+            raise _outcome_unknown(again["command_id"], again["action_id"], None)
         return (200 if again["status"] == "refused" else 202), again
     # 3. permission at the device's anchor, then the public-screen rule
     perm = store.PERM_POWER if name in POWER_COMMANDS else store.PERM_CONTROL
@@ -817,6 +836,8 @@ def run(conn: sqlite3.Connection, settings: Settings, principal: Principal, requ
     except sqlite3.IntegrityError:
         again = _stored(conn, principal, crid)
         if again is not None:
+            if again["status"] == "unknown":  # FIX-VIDEO3-2571 (VD3-09): the first copy's answer was lost - the same 504, nothing sent
+                raise _outcome_unknown(again["command_id"], again["action_id"], None) from None
             return (200 if again["status"] == "refused" else 202), again
         raise
     if aid is not None:
@@ -828,6 +849,15 @@ def run(conn: sqlite3.Connection, settings: Settings, principal: Principal, requ
         with unlocked(conn):  # the HA call runs without the request's write lock
             result = ha_client.call_bridge_execute(settings, payload)
     except ApiError as exc:
+        if maybe_sent(exc):
+            # FIX-VIDEO3-2571 (VD3-09): sent, answer lost - `unknown`, never "refused" / "failed"; not retryable, so a volume step or a
+            # toggle-like source command is not applied twice by a second press; a repeat of the same request id answers the same 504
+            conn.execute("UPDATE media_commands SET status = 'unknown', error = ? WHERE id = ?", (exc.code, command_id))
+            if aid:
+                conn.execute("UPDATE ha_actions SET status = 'unknown', error = ?, responded_at = ? WHERE id = ?", (exc.code, now_iso(), aid))
+            audit(conn, actor=principal, action="media.command", decision="allowed", resource_type="media_device", resource_id=item.key, reason=exc.code, request_id=request_id,
+                  details={"command": name, "endpoint_id": store.ENDPOINT_PREFIX + p.entity_id, "status": "unknown", "outcome": "unknown"})
+            raise _outcome_unknown(command_id, aid, (exc.details or {}).get("error")) from None
         conn.execute("UPDATE media_commands SET status = 'refused', error = ? WHERE id = ?", (exc.code, command_id))
         if aid:
             conn.execute("UPDATE ha_actions SET status = 'failed', error = ?, responded_at = ? WHERE id = ?", (exc.code, now_iso(), aid))

@@ -35,6 +35,8 @@ import {
 } from './automation-editor-logic';
 import { KeyedMemo } from './editor-guards';
 import { GATE_TEXT, saveGateOf, warningsOnly, type SaveGate } from './automation-save-gate';
+import { runNote } from './run-note';
+import { commandId } from '../api/request-id';
 import { tr } from '../i18n/msg/automation';
 
 /** CR-EDITORS-MEMO-2440 (06:INFILE-1): the button row of a dialog's footer (it was written out eight times). */
@@ -91,6 +93,8 @@ export abstract class AutomationEditorBase extends LitElement {
   @state() protected serverIssues: Issue[] = [];
   @state() protected conflict: ItemDetail | null = null;
   @state() protected note = '';
+  /** FIX-FE3-2571 (FE3-02): the "not known whether it ran" note (amber) - only while `note` still is that text. */
+  @state() protected noteWarn = '';
   @state() protected dragUid: string | null = null;
   @state() protected dropAt: { owner: string; name: string; index: number } | null = null;
   @state() protected touched = false;
@@ -667,6 +671,9 @@ export abstract class AutomationEditorBase extends LitElement {
         color: var(--dv-text-2);
         padding-inline: 4px;
       }
+      .runnote.warn {
+        color: var(--dv-warning);
+      }
       .dlg-body {
         display: flex;
         flex-direction: column;
@@ -1103,23 +1110,38 @@ export abstract class AutomationEditorBase extends LitElement {
 
   // ------------------------------------------------------------------------------------------------ run, dry-run, enable, delete
 
+  /** FIX-FE4-2572 (FE4-07): the request id of a run the server answered `confirmation_required` - the confirmed re-send keeps it
+   * (as api/run-confirm.ts); any other answer forgets it. */
+  private runRid: { id: string; rid: string } | null = null;
+
   protected async runNow(confirm = false, skipCondition = true) {
     if (!this.item || this.kind === 'scene') return;
-    if (!confirm && runNeedsConfirm(this.item)) { this.dialog = 'run'; return; }
-    this.busy = 'run'; this.note = ''; this.dialog = null;
+    if (!confirm && runNeedsConfirm(this.item)) { this.runRid = null; this.dialog = 'run'; return; }
+    this.busy = 'run'; this.note = ''; this.noteWarn = ''; this.dialog = null;
+    // FIX-FE3-2571 (FE3-02): a 202 is "the request was sent"; no answer / a time-out is the amber "not known whether it ran"
+    const kind = this.kind === 'script' ? 'script' : 'automation';
+    const id = this.item.id;
+    const client_request_id = confirm && this.runRid?.id === id ? this.runRid.rid : commandId();
+    this.runRid = null;
     try {
       if (this.kind === 'script') {
         const fields = (this.item.draft as ScriptDraft).fields;
-        await runScriptNow(this.item.id, Object.fromEntries(fields.filter((f) => f.default !== undefined).map((f) => [f.key, f.default])), { confirm });
-        this.note = tr('הופעל');
+        await runScriptNow(id, Object.fromEntries(fields.filter((f) => f.default !== undefined).map((f) => [f.key, f.default])), { confirm, client_request_id });
       } else {
-        await runAutomation(this.item.id, { skip_condition: skipCondition, confirm });
-        this.note = skipCondition ? tr('הופעלה') : tr('נבדקה והופעלה');
+        await runAutomation(id, { skip_condition: skipCondition, confirm, client_request_id });
       }
+      this.note = runNote(kind, undefined, { conditions: !skipCondition }).text;
       this.emit('item-changed', { kind: this.kind, id: this.item.id });
     } catch (e) {
       const f = mapAutomationError(e);
-      if (f.kind === 'confirm') this.dialog = 'run'; else this.note = f.message;
+      if (f.kind === 'confirm') {
+        if (!confirm) this.runRid = { id, rid: client_request_id };
+        this.dialog = 'run';
+      } else {
+        const n = runNote(kind, e);
+        this.note = n.text;
+        this.noteWarn = n.tone === 'warn' ? n.text : '';
+      }
     }
     this.busy = '';
   }
@@ -1520,7 +1542,7 @@ export abstract class AutomationEditorBase extends LitElement {
       <button class="btn quiet" type="button" data-editor-cancel @click=${() => this.requestCancel()}>${tr('ביטול')}</button>
       ${warningsOnly(gate, this.warnMode) ? html`<button class="btn warn" type="button" data-editor-save-warnings ?disabled=${!!this.busy} @click=${() => void this.save(false, true)}>${icon('warning')}${this.busy === 'save' ? tr('שומר…') : tr('שמירה עם אזהרות')}</button>` : nothing}
       <button class="btn primary" type="button" data-editor-save title=${gate?.text ?? ''} ?disabled=${!!gate} @click=${() => void this.save()}>${icon('check')}${this.busy === 'save' ? tr('שומר…') : tr('שמירה')}</button>
-    </footer>${this.note ? html`<div class="runnote" role="status" data-note>${this.note}</div>` : nothing}`;
+    </footer>${this.note ? html`<div class=${this.note === this.noteWarn ? 'runnote warn' : 'runnote'} role="status" data-note data-tone=${this.note === this.noteWarn ? 'warn' : nothing}>${this.note}</div>` : nothing}`;
   }
 
   private suggestion(): { schedule_draft: unknown } | null {

@@ -30,17 +30,48 @@ export interface WaterAccess {
   configure: boolean;
   bills: boolean;
   meters: number;
+  /** FIX-FE3-2571 (FE3-12): the installation's IANA zone (`time_zone` of the status; Asia/Jerusalem from an older server) */
+  zone: string;
+  /** FIX-FE4-2572 (FE4-08): the stored night window of the leak rule (`night_from` / `night_to` of the status, for a viewer of the
+   * meters); null when the server did not name it - the screens then name and shade no window */
+  night: { night_from: string; night_to: string } | null;
 }
 
-const DEMO: WaterAccess = { loaded: true, failed: false, enabled: true, view: true, ack: true, manage: true, configure: true, bills: true, meters: 0 };
-const BLANK: WaterAccess = { loaded: false, failed: false, enabled: false, view: false, ack: false, manage: false, configure: false, bills: false, meters: 0 };
+const WATER_DEFAULT_ZONE = 'Asia/Jerusalem';
+const DEMO: WaterAccess = { loaded: true, failed: false, enabled: true, view: true, ack: true, manage: true, configure: true, bills: true, meters: 0, zone: WATER_DEFAULT_ZONE, night: null };
+const BLANK: WaterAccess = { loaded: false, failed: false, enabled: false, view: false, ack: false, manage: false, configure: false, bills: false, meters: 0, zone: WATER_DEFAULT_ZONE, night: null };
 
 let current: WaterAccess = BLANK;
 let pending: Promise<WaterAccess> | null = null;
 const listeners = new Set<(a: WaterAccess) => void>();
 
 export function accessOf(s: WaterStatus): WaterAccess {
-  return { loaded: true, failed: false, enabled: !!s.enabled, view: !!s.can_view, ack: !!s.can_ack, manage: !!s.can_manage, configure: !!s.can_configure, bills: !!s.can_bills, meters: s.meters ?? 0 };
+  return { loaded: true, failed: false, enabled: !!s.enabled, view: !!s.can_view, ack: !!s.can_ack, manage: !!s.can_manage, configure: !!s.can_configure, bills: !!s.can_bills, meters: s.meters ?? 0, zone: zoneOrDefault(s.time_zone), night: nightOf(s) };
+}
+
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+function nightOf(s: WaterStatus): WaterAccess['night'] {
+  const f = s.night_from;
+  const t = s.night_to;
+  return typeof f === 'string' && typeof t === 'string' && HHMM.test(f) && HHMM.test(t) ? { night_from: f, night_to: t } : null;
+}
+
+function zoneOrDefault(z: string | null | undefined): string {
+  if (!z) return WATER_DEFAULT_ZONE;
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: z });
+    return z;
+  } catch {
+    return WATER_DEFAULT_ZONE;
+  }
+}
+
+/** FIX-FE3-2571 (FE3-12): the installation's zone for the water screens' "today" and clock times. */
+export const waterZone = (): string => waterAccess().zone;
+
+/** "YYYY-MM-DD" of `now` in the installation's zone - never the UTC date of `toISOString()` nor the browser's own date. */
+export function waterToday(now = new Date(), zone = waterZone()): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
 }
 
 /** The tab is offered only while the module is on AND the viewer may see water meters (section 3). */
