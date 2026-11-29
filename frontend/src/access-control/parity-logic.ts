@@ -159,7 +159,7 @@ export function checklistToServer(state: ChecklistState): Record<string, string[
   return out;
 }
 
-/** How many items are ticked over the screens shown, of how many.
+/** How many items are ticked over the screens shown, of how many. */
 export function checklistProgress(state: ChecklistState, screens: readonly ChecklistScreen[]): { done: number; all: number } {
   let done = 0;
   let all = 0;
