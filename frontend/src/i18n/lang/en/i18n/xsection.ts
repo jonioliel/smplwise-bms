@@ -62,7 +62,7 @@ export const en = {
   homeLinkSrcManual: 'by hand', homeLinkSrcLink: 'set floor', homeLinkSrcMap: 'map', homeLinkSrcLevel: 'level', homeLinkSrcName: 'name', homeLinkReset: 'Back to automatic',
   homeLinkNoTree: 'The home-system floors and areas are not available right now.', homeLinkDemo: 'Demo data: no server connected, the change is not saved.',
   homeLinkSave: 'Save', homeLinkCancel: 'Cancel',
-  homeLinkRowsUnknown: 'The floor's existing links to the home system could not be read. So that no link set by hand is deleted, nothing can be saved until they are read.',
+  homeLinkRowsUnknown: "The floor's existing links to the home system could not be read. So that no link set by hand is deleted, nothing can be saved until they are read.",
   homeLinkRowsRetry: 'Read again',
   matchSuggest: 'Suggestion to confirm: {floor} ({how})', homeLinkSuggest: 'Suggestion: {floor} ({how})', homeLinkConfirm: 'Confirm the suggestion',
   homeLinkFloors: 'Home-system floors ({n})', homeLinkFloorsNone: 'No floor assigned. Without one, the floor gets only areas chosen by hand or placed on its map.',
