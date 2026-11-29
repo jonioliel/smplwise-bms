@@ -178,7 +178,7 @@ test.describe('MH3-04: home "turn off" says what happened, when it happened', ()
 test('MH3-03: the site turn-off closed while it runs, then opened again - the first run ending does not take the dialog over', async ({ page }, info) => {
   desktopOnly(info.project.name);
   test.setTimeout(120_000);
-  await mockHome(page, { policy: { default_interface: 'full', interface: 'full' } });
+  await mockHome(page);
   const st = { done: false, runs: 0 };
   await page.route('**/api/v1/devices/actions/preview?**', (r) => {
     const q = new URL(r.request().url()).searchParams;
@@ -191,10 +191,12 @@ test('MH3-03: the site turn-off closed while it runs, then opened again - the fi
     return json(r, rec(`run${st.runs}`), 202);
   });
   await page.route('**/api/v1/devices/actions/run*', (r) => json(r, rec(new URL(r.request().url()).pathname.split('/').pop()!)));
-  // the dialog's chunk is a lazy part of the devices screens (the full interface): open them once so it is defined
-  await page.goto('about:blank');
-  await page.goto('/?design=a#/devices/building');
-  await page.waitForFunction(() => !!customElements.get('home-site-off'), undefined, { timeout: 60_000 });
+  // the dialog's chunk is a lazy part of the devices screens: loaded here from the build itself (the same module the screen imports)
+  await openHome(page, '');
+  const chunk = fs.readdirSync(path.join(process.cwd(), 'dist', 'assets')).find((f) => /^home-site-off-[\w-]+\.js$/.test(f));
+  expect(chunk, 'the dialog chunk of the build').toBeTruthy();
+  await page.evaluate(async (c) => { await import(/* @vite-ignore */ `/assets/${c}`); }, chunk!);
+  await page.waitForFunction(() => !!customElements.get('home-site-off'), undefined, { timeout: 30_000 });
   const b = (id: string) => ({ id, name: `בניין ${id}`, shared: false, targets: [{ scope: 'area', id: `a-${id}`, building: id }], lightsOn: 2, activeOn: 2 });
   await page.evaluate((bs) => {
     const el = document.createElement('home-site-off') as HTMLElement & { show: (o: unknown) => void };
@@ -313,12 +315,23 @@ test.describe('MH3-08: English home at 360 px', () => {
     await mockHome(page);
     await page.clock.setFixedTime(new Date('2026-11-03T09:00:00+02:00'));
     await openHome(page, '', 'en');
+    await expect.poll(async () => !!(await textBox(page, '.favz > .bar h2')), { timeout: 10_000 }).toBe(true);
     const g = await textBox(page, '.favz > .bar h2');
     if (OUT) fs.mkdirSync(OUT, { recursive: true });
     if (OUT) fs.writeFileSync(path.join(OUT, 'diag-greeting.json'), JSON.stringify(g, null, 1));
     expect(g).not.toBeNull();
-    expect(g!.text).toMatch(/^Good morning, \S+/);
+    expect(g!.text.replace(/\s+/g, ' ')).toMatch(/^Good morning, \S+/);
     expect(g!.cut, JSON.stringify(g)).toBe(false);
+    // the name itself is shown whole (the greeting word may give way on a narrow bar, never the name)
+    const name = await page.evaluate(() => {
+      const h = document.querySelector('sw-app')?.shadowRoot?.querySelector('sw-home')?.shadowRoot?.querySelector('.favz > .bar h2');
+      const n = h?.querySelector('bdi') as HTMLElement | null;
+      if (!h || !n) return null;
+      const a = h.getBoundingClientRect();
+      const b = n.getBoundingClientRect();
+      return { whole: n.scrollWidth <= n.clientWidth + 1, inside: b.bottom <= a.bottom + 1 && b.top >= a.top - 1 && b.width > 0 };
+    });
+    expect(name).toEqual({ whole: true, inside: true });
     expect(g!.left, JSON.stringify(g)).toBeLessThanOrEqual(2);
   });
 });

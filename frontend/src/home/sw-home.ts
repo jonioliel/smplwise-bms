@@ -1216,11 +1216,13 @@ export class SwHome extends LitElement implements P3Host {
     return this.seg(a, [['0', tr('הכל')], ['1', word]], cur ? '1' : '0', tr('סינון'));
   }
 
-  /** FIX-MH3-2571 (MH3-08): the greeting in the interface's direction, the person's name isolated (a Hebrew name in an English greeting). */
-  private greetingLine() {
+  /** FIX-MH3-2571 (MH3-08): the greeting in the interface's direction, the person's name isolated (a Hebrew name in an English greeting)
+   * and never the part that is cut: on a narrow bar the greeting word gives way first ("Good mor…" over the name). */
+  private greetingHead() {
     const g = greeting(this.userName, this.now);
     const n = this.userName;
-    return n && g.endsWith(n) ? html`${g.slice(0, g.length - n.length)}<bdi>${n}</bdi>` : g;
+    if (!n || !g.endsWith(n)) return html`<h2 class="clamp2">${g}</h2>`;
+    return html`<h2 class="clamp2 greet"><span class="gw">${g.slice(0, g.length - n.length).trimEnd()}</span> <bdi class="gn">${n}</bdi></h2>`;
   }
 
   head(title: unknown, sub: unknown, acts?: unknown) {
@@ -1458,7 +1460,7 @@ export class SwHome extends LitElement implements P3Host {
     const p = Math.min(this.pg(key), pages.length - 1);
     const ch = this.chips();
     return html`<nav class="chips3" style=${`--c:${ch.n <= 5 ? ch.n : 4}`} aria-label=${r ? tr('מה יש ב') + r.name : tr('מה יש בבית')}>${ch.t}</nav>
-      <section class="favz" aria-label="${tr('מועדפים')}"><div class="bar"><h2 class="clamp2">${r ? tr('המועדפים שלי כאן') : this.greetingLine()}</h2><div class="acts">${this.pager(key, pages.length)}<button class="hbtn" data-act="edit" aria-pressed=${String(this.edit)}>${hi(this.edit ? 'check' : 'edit')}<span class="bt">${this.edit ? tr('סיום') : tr('עריכה')}</span></button></div></div>
+      <section class="favz" aria-label="${tr('מועדפים')}"><div class="bar">${r ? html`<h2 class="clamp2">${tr('המועדפים שלי כאן')}</h2>` : this.greetingHead()}<div class="acts">${this.pager(key, pages.length)}<button class="hbtn" data-act="edit" aria-pressed=${String(this.edit)}>${hi(this.edit ? 'check' : 'edit')}<span class="bt">${this.edit ? tr('סיום') : tr('עריכה')}</span></button></div></div>
         <div class=${'wgrid' + (this.edit ? ' editing' : '')}>${pages[p].favs.length ? pages[p].cells.map((x) => (x.kind === 'fav' ? this.widget(x.item, x.ix, x) : favHole(this, x))) : this.empty('star', tr('עוד אין כאן מועדפים'), tr('פתחו אורות, סצנות או מצלמות ולחצו על הכוכב כדי להצמיד אותם לכאן.'))}</div></section>`;
   }
 
