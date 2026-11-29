@@ -87,6 +87,10 @@ pushed head of each branch was fetched and taken (all equal to the heads the lea
   The two client label tables had no entry, so the screens fell back to "the test failed (host_refused)": `host_refused` added to
   `components/notify-logic.ts MAIL_TEST_DETAIL` and `api/notifications.ts EMAIL_TEST_DETAIL_LABEL`, Hebrew + English
   (`en/i18n/msg/components.ts`, `api-notify.ts`; these modules have no ar / ru tables).
+- `wire/health.py` (lead 28.11, owner rec a; `test_multi_nvr` 2 of 18 failed on the PC): `GET /health` answered 500 -
+  `ResponseValidationError` on `db.write_lock.max_wait_by = None` - before any write-lock wait was measured (`db.LOCK_STATS` starts with
+  `None`; a fast machine measures none). `max_wait_by` and `max_hold_by` (the same start value) are `str | None = None`; the generated
+  `frontend/src/api/generated/wire-health.ts` follows (`string | null`; no frontend reader). PC: `test_multi_nvr` 18 passed.
 - Design ratchet (PC at `553194542`): px-literal 25513 -> 25516 - FIX-FE2-2570's `.scene-note` (`margin-block-start: 6px`,
   `screens/area-quick-sheet-css.ts`) and FIX-CORE-DATA-2570's counters list (`margin:6px ...;padding-inline-start:18px`,
   `screens/system-diagnostics.ts`). Written on the spacing scale with the same values (`calc(var(--sw-s-1) * 1.5)` = 6px,
@@ -240,6 +244,14 @@ FIX-FE3-2571 at `0e0837193` (free RAM checked first; `frontend/node_modules` jun
 full unit lane, the page-unit lane, the evidence specs with changed words and pixels: on the runner after the gate.
 
 FIX-CD4-2572 at `12236cc2d`: `test_fix_cd4_2572` 6, `fix_core3_2571` 14, `ha_state_reconcile_2550` 10, `notify_email` (whole file) 55 passed;
+`ruff check smplwise` clean.
+
+FIX-SA4-2572 at `eaeb753a0`: `test_fix_sa4_2572` 14, `partner_api_113` 126, `plan_wizard_api_2434` 5, `rbac_matrix` 2,
+`security_review_wxd_fixes` 23, `shared_spaces` 37, `audited_refusals_sa2_04` 11, `i18n_errors_en` 9 passed.
+
+FIX-VIDEO3-2571 + FIX-TK4-2572 + the health train fix (at `4a0548a07` + the fix): `test_multi_nvr` 18, `fix_video3_2571` 16, `janitor` 12,
+`tickets_tk4_2572` 11, `tickets_tk3_2571` 5, `tickets_costs` 34 + 1 skipped, `tickets_budgets` 11, `tickets_rfq_instalments` 19,
+`tickets_mgrdash_payments` 12, `tickets_claim_instalments` 6 passed; `gen_wire_types --check` 0, `i18n_backend_errors` 0 without English,
 `ruff check smplwise` clean.
 
 FIX-GATE3-2571 at `eabf4e9b4` (PC, Windows): `test_gate_trust_2571` 30 passed, 5 skipped; `gate2_select` 17; `gate_addon_build` 6 passed,
