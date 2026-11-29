@@ -503,6 +503,8 @@ export const en = {
   'רגע, השידור הקודם למסך הזה עוד מתחיל.': 'One moment, the previous cast to this screen is still starting.',
   'השידור לא זמין: נדרש עדכון של רכיב החיבור.': 'Casting is unavailable: the connection component needs an update.',
   'רכיב החיבור לא צומד.': 'The connection component is not paired.',
+  // FIX-MH5-2573 (MH5-04): the bake stops only when the server gave the request away
+  'ההכנה נעצרה: {why} מה שנשמר עד עכשיו נשאר.': 'Preparing stopped: {why} What was saved so far stays.',
   'המסך סירב לשידור. אפשר לנסות שוב או לבחור מסך אחר.': 'The screen refused the cast. Try again or choose another screen.',
   'אוטומטי': 'Automatic',
   'ללא שידור': 'No casting',

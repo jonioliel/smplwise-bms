@@ -398,6 +398,10 @@ export const en = {
   'פתח סומן לאישור בלי הקיר שלו: קבל גם את הקיר או דחה את הפתח.': 'An opening was marked for approval without its wall: accept the wall too or reject the opening.',
   'מועמד בלי מקור אוטומטי או מיובא נשלח לאישור; הרץ זיהוי מחדש.': 'A candidate without an automatic or imported source was sent for approval; run detection again.',
   'אותו מועמד נשלח פעמיים; הרץ זיהוי מחדש.': 'The same candidate was sent twice; run detection again.',
+  // FIX-MH5-2573 (MH5-07 / MH5-08): leaving the editor; the undo of a cross-floor stairs removal
+  'השינוי האחרון במבנה לא נשמר כשיצאת מהעורך: {error}': 'The last change to the structure was not saved when you left the editor: {error}',
+  'השמירה לא הצליחה': 'The save did not succeed',
+  'המדרגות חזרו בקומה הזו בלבד; קשר אותן מחדש לקומה השנייה.': 'The stairs are back on this floor only; link them again to the other floor.',
   'צורת מועמד שגויה (למשל פתח בלי מזהה קיר); דחה את המסומנים ברשימה ונסה שוב.': 'Invalid candidate shape (for example an opening without a wall ID); reject the ones marked in the list and try again.',
   'המועמדים שנבחרו יוצרים מבנה לא תקין, ודבר לא נשמר. דחה או תקן את המסומנים ונסה שוב.': 'The selected candidates would create an invalid structure, and nothing was saved. Reject or fix the marked ones and try again.',
   'לתוכנית כבר יש כיול מדוד; ההערכה לא הוחלה.': 'The plan already has a measured calibration; the estimate was not applied.',

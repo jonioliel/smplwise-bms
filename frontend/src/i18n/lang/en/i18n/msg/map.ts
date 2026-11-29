@@ -98,6 +98,8 @@ export const en = {
   'ועוד {n} התקנים בכרטיס החדר': 'and {n} more devices in the room card',
   'כרטיס החדר': 'Room card',
   'קומות': 'Floors',
+  // FIX-MH5-2573 (MH5-05): a still whose room mask could not be read says so
+  'מצב החדרים לא זמין כרגע': 'The rooms\' state is not available right now',
   'פתח את הקומה': 'Open the floor',
   'פתוח 1': '1 open',
   '{n} פתוחים': '{n} open',

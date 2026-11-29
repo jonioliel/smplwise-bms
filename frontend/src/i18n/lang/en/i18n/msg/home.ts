@@ -698,6 +698,15 @@ export const en = {
   'ממתינה לקוד': 'Waiting for a code',
   'מנטרלת…': 'Disarming…',
   'אזעקה פעילה': 'Alarm active',
+  // FIX-MH5-2573 (MH5-10): who is home - unknown is not "not home"
+  'לא ידוע מי בבית': 'Not known who is home',
+  'אחד לא ידוע': 'One not known',
+  'לא ידועים': 'not known',
+  'דיווח אחרון ': 'Last report ',
+  // FIX-MH5-2573 (MH5-11): a speaker group change is a request until the speakers report
+  'נשלחה בקשה לנגן יחד ב-{n} חדרים': 'Asked to play together in {n} rooms',
+  'נשלחה בקשה לנגן רק כאן': 'Asked to play only here',
+  'הצירוף נשלח, אבל ההוצאה מהקבוצה נכשלה: {err}': 'The join was sent, but taking rooms out of the group failed: {err}',
   'דריכה מלאה': 'Arm away',
   'דריכה: בבית': 'Arm: home',
   'דריכת לילה': 'Arm for the night',

@@ -54,6 +54,8 @@ export interface MiniModel {
   floors: MiniFloor[];
   /** Floors left out under the cap. */
   more: number;
+  /** FIX-MH5-2573 (MH5-06): of those, the floors in alarm or fire (only when there are more alarming floors than slabs). */
+  moreAlarms: number;
   /** The building has floors below ground and floors above (a ground line is drawn between them). */
   hasBelow: boolean;
   /** What the widget draws, after the hide-empty rule: the lights tint / chip, the hot-cold mark, the open-doors mark. */
@@ -120,13 +122,14 @@ export function miniModel(i: MiniInput): MiniModel {
     lightsTarget: floorLightsTarget(f) !== null,
   }));
   const cap = MINI_CAP[i.size];
-  const shown = all.length > cap ? all.slice(0, cap - 1) : all;
+  const shown = all.length > cap ? capFloors(all, cap - 1) : all;
   const lt = all.filter((f) => f.lit !== null && f.lights !== null);
   return {
     buildingId: i.building.id,
     buildingName: i.building.name,
     floors: shown,
     more: all.length - shown.length,
+    moreAlarms: all.filter((f) => (f.alarm || f.fire) && !shown.includes(f)).length,
     hasBelow: shown.some((f) => f.level < 0) && shown.some((f) => f.level >= 0),
     show,
     totals: {
@@ -138,6 +141,20 @@ export function miniModel(i: MiniInput): MiniModel {
     },
     signals: sigs,
   };
+}
+
+/**
+ * FIX-MH5-2573 (MH5-06): the floors drawn under the cap, top level first. A floor in alarm or fire is always drawn - it takes the place of
+ * the lowest quiet floor that would have been drawn - so the alarm of the ground floor or the parking of a tall building is never cut.
+ */
+export function capFloors<F extends { alarm: boolean; fire: boolean }>(all: readonly F[], slots: number): F[] {
+  if (all.length <= slots) return [...all];
+  const keep = new Set<F>(all.filter((f) => f.alarm || f.fire).slice(0, slots));
+  for (const f of all) {
+    if (keep.size >= slots) break;
+    keep.add(f);
+  }
+  return all.filter((f) => keep.has(f));
 }
 
 /** The accessible name of a floor's slab: the name, then only what the widget draws (never a number it does not show). */

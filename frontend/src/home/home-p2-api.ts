@@ -20,8 +20,9 @@ export interface FamilyInfo { features: Features; modules: string[] | null; kios
 export const getFamily = () => get<FamilyInfo>('home/family');
 
 // ---------------------------------------------------------------- who is home
-export interface Person { user_id: string; name: string; me: boolean; home: boolean; at: string | null }
-export interface PresenceHome { enabled: boolean; me_hidden: boolean; people: Person[]; home_count?: number }
+/** FIX-MH5-2573 (MH5-10): `home` null = no fresh report and no recorded exit (unknown); `seen_at` = the phone's last report (absent from an older server). */
+export interface Person { user_id: string; name: string; me: boolean; home: boolean | null; at: string | null; seen_at?: string | null }
+export interface PresenceHome { enabled: boolean; me_hidden: boolean; people: Person[]; home_count?: number; unknown_count?: number }
 export const getPresence = () => get<PresenceHome>('home/presence');
 export const setHidden = (hidden: boolean) => put<{ hidden: boolean }>('home/presence/me', { hidden });
 
@@ -47,7 +48,8 @@ export const roomsDay = (date: string) => get<{ rooms: RoomDay[]; building_filte
  * sends (absent from an older server - the withdrawal then sends none and the server answers "stale", as before). */
 export interface PendingRequest { event_id: string; title: string; start: string; end: string; calendar_id: string; revision?: number }
 export const myCalendar = (from: string, to: string) => get<{ occurrences: Occurrence[]; pending: PendingRequest[] }>(`me/calendar?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`);
-export const createEvent = (body: { calendar_id: string; kind: 'event' | 'booking'; title: string; start: string; end: string }) =>
+/** FIX-MH5-2573 (MH5-11): `client_request_id` - the same id again answers the first event instead of adding a second one. */
+export const createEvent = (body: { calendar_id: string; kind: 'event' | 'booking'; title: string; start: string; end: string; client_request_id?: string }) =>
   post<{ event: { id: string }; state: string }>('calendar/events', body);
 export const cancelEvent = (id: string, state: string, revision?: string | number, occurrenceStart?: string | null) =>
   post<unknown>(`calendar/events/${encodeURIComponent(id)}/${state === 'pending' ? 'withdraw' : 'cancel'}`, cancelBody(state, revision, occurrenceStart));

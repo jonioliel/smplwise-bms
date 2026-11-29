@@ -11,7 +11,8 @@ export const PHOTO_TYPES = ['image/jpeg', 'image/png'];
 export const PHOTO_MAX_BYTES = 8 * 1024 * 1024;
 export const PHOTOS_MAX = 3;
 
-export const wallEvent = (body: { calendar_id?: string; title: string; start: string; end: string }) =>
+// FIX-MH5-2573 (MH5-11): `client_request_id` - the same id again answers the first event (a lost answer, a second press)
+export const wallEvent = (body: { calendar_id?: string; title: string; start: string; end: string; client_request_id?: string }) =>
   post<Omit<WallWire.WallEventCreated, 'event'> & { event: { id: string } }>('home/wall/events', body); // wire/home_wall_events.py; the event is the calendar's document
 
 export function ticketPhoto(id: string, file: Blob, name = 'photo.jpg') {

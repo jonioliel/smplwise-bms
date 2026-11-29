@@ -36,8 +36,10 @@ interface BakeDeps {
   only?: ReadonlySet<string>;
   onProgress?: (done: number, total: number, slot: string) => void;
   cancelled?: () => boolean;
-  /** Renew the request's lease; called at most every `heartbeatMs`. */
+  /** Renew the request's lease; called at most every `heartbeatMs`. FIX-MH5-2573 (MH5-04): a failed renewal is tried again at the next
+   * slot - the job stops only when `leaseLost` says the server gave the request to someone else (or closed it). */
   heartbeat?: () => Promise<void>;
+  leaseLost?: (err: unknown) => boolean;
   heartbeatMs?: number;
   /** Give the event loop back (default: a macrotask). */
   yieldNow?: () => Promise<void>;
@@ -51,6 +53,8 @@ interface BakeOutcome {
   /** Slots this browser could not draw (no WebGL). */
   left: string[];
   cancelled: boolean;
+  /** FIX-MH5-2573 (MH5-04): the server's answer when the lease was lost mid-job (the job stopped; what was uploaded stays). */
+  leaseLost?: string;
 }
 
 const macrotask = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
@@ -87,75 +91,87 @@ export async function runBake(d: BakeDeps): Promise<BakeOutcome> {
     count++;
     d.onProgress?.(count, total, name);
     if (d.heartbeat && now() - beat >= (d.heartbeatMs ?? 240_000)) {
-      beat = now();
-      await d.heartbeat();
+      try {
+        await d.heartbeat();
+        beat = now();
+      } catch (err) {
+        if (d.leaseLost?.(err)) {
+          out.leaseLost = err instanceof Error ? err.message : String(err);
+          out.cancelled = true;
+          return false;
+        }
+        // a network blip: every file so far is saved and the lease has minutes left - renewed again after the next slot
+      }
     }
     await yieldNow();
     return true;
   };
 
-  for (const level of d.levels) {
-    for (const preset of d.setting.presets) {
-      const group = all.filter((s) => s.level_id === level && s.preset === preset);
-      const mask = group.find((s) => s.kind === 'mask');
-      const stills = group.filter((s) => s.kind === 'still');
-      let project: Project | null = null;
-      let maskSent = false;
-      const sendMask = async (): Promise<void> => {
-        if (!mask || maskSent) return;
-        maskSent = true;
-        const proceed = await step(mask, async () => {
-          let pr = project;
-          if (!pr) {
-            if (preset !== 'iso') throw new Error(tr('אין מצלמה למסכות: התמונות של מבט זה לא צוירו בדפדפן הזה.'));
-            pr = isoProject(isoCamera(stillDescription(d.describe('off'), level, 'off'), w, h));
-          }
-          const doc = buildMask(d.describe('off'), level, { preset, width: w, height: h }, pr, d.live);
-          await d.upload({ slot: mask, bakeKey: d.bakeKey, recipe: MASK_RECIPE, file: new Blob([JSON.stringify(doc)], { type: 'application/json' }) });
-        });
-        if (!proceed) throw new Error(BAKE_CANCELLED);
-      };
-      try {
-        for (const s of stills) {
-          if (!d.renderer) {
-            out.left.push(slotName(s));
-            continue;
-          }
-          const renderer = d.renderer;
-          const proceed = await step(s, async () => {
-            const r = await renderer.render(d.describe, { levelId: level, preset, style: s.style as never, band: s.band as never, variant: s.variant as never, width: w, height: h });
-            project ??= r.project;
-            await d.upload({ slot: s, bakeKey: d.bakeKey, recipe: renderer.recipe, meta: { renderer: r.renderer, ms: r.ms, quality: renderer.quality }, file: r.blob });
+  // FIX-MH5-2573 (MH5-04): the still renderer (a WebGL context) is released on every way out - the end, a cancel, a lost lease, a throw
+  try {
+    for (const level of d.levels) {
+      for (const preset of d.setting.presets) {
+        const group = all.filter((s) => s.level_id === level && s.preset === preset);
+        const mask = group.find((s) => s.kind === 'mask');
+        const stills = group.filter((s) => s.kind === 'still');
+        let project: Project | null = null;
+        let maskSent = false;
+        const sendMask = async (): Promise<void> => {
+          if (!mask || maskSent) return;
+          maskSent = true;
+          const proceed = await step(mask, async () => {
+            let pr = project;
+            if (!pr) {
+              if (preset !== 'iso') throw new Error(tr('אין מצלמה למסכות: התמונות של מבט זה לא צוירו בדפדפן הזה.'));
+              pr = isoProject(isoCamera(stillDescription(d.describe('off'), level, 'off'), w, h));
+            }
+            const doc = buildMask(d.describe('off'), level, { preset, width: w, height: h }, pr, d.live);
+            await d.upload({ slot: mask, bakeKey: d.bakeKey, recipe: MASK_RECIPE, file: new Blob([JSON.stringify(doc)], { type: 'application/json' }) });
           });
           if (!proceed) throw new Error(BAKE_CANCELLED);
-          await sendMask(); // right after the first picture: the masks share its camera
+        };
+        try {
+          for (const s of stills) {
+            if (!d.renderer) {
+              out.left.push(slotName(s));
+              continue;
+            }
+            const renderer = d.renderer;
+            const proceed = await step(s, async () => {
+              const r = await renderer.render(d.describe, { levelId: level, preset, style: s.style as never, band: s.band as never, variant: s.variant as never, width: w, height: h });
+              project ??= r.project;
+              await d.upload({ slot: s, bakeKey: d.bakeKey, recipe: renderer.recipe, meta: { renderer: r.renderer, ms: r.ms, quality: renderer.quality }, file: r.blob });
+            });
+            if (!proceed) throw new Error(BAKE_CANCELLED);
+            await sendMask(); // right after the first picture: the masks share its camera
+          }
+          if (mask && !maskSent) {
+            if (!d.renderer && preset !== 'iso') out.left.push(slotName(mask));
+            else await sendMask();
+          }
+        } catch (err) {
+          if (err instanceof Error && err.message === BAKE_CANCELLED) {
+            out.cancelled = true;
+            return out;
+          }
+          throw err;
         }
-        if (mask && !maskSent) {
-          if (!d.renderer && preset !== 'iso') out.left.push(slotName(mask));
-          else await sendMask();
-        }
-      } catch (err) {
-        if (err instanceof Error && err.message === BAKE_CANCELLED) {
+      }
+      const lm = all.find((s) => s.kind === 'lightmap' && s.level_id === level);
+      if (lm) {
+        const proceed = await step(lm, async () => {
+          const res = await bakeLightmap(d.describe('on'), level, { ...d.lightmap, yieldRow: (r) => (r % 8 === 7 ? yieldNow() : undefined), cancelled: d.cancelled });
+          const file = await d.encodePng(res.width, res.height, res.rgba);
+          await d.upload({ slot: lm, bakeKey: d.bakeKey, recipe: LIGHTMAP_RECIPE, meta: { ...res.meta }, file });
+        });
+        if (!proceed) {
           out.cancelled = true;
-          d.renderer?.dispose();
-          return out;
+          break;
         }
-        throw err;
       }
     }
-    const lm = all.find((s) => s.kind === 'lightmap' && s.level_id === level);
-    if (lm) {
-      const proceed = await step(lm, async () => {
-        const res = await bakeLightmap(d.describe('on'), level, { ...d.lightmap, yieldRow: (r) => (r % 8 === 7 ? yieldNow() : undefined), cancelled: d.cancelled });
-        const file = await d.encodePng(res.width, res.height, res.rgba);
-        await d.upload({ slot: lm, bakeKey: d.bakeKey, recipe: LIGHTMAP_RECIPE, meta: { ...res.meta }, file });
-      });
-      if (!proceed) {
-        out.cancelled = true;
-        break;
-      }
-    }
+  } finally {
+    d.renderer?.dispose();
   }
-  d.renderer?.dispose();
   return out;
 }

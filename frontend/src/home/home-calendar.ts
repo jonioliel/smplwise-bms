@@ -17,18 +17,24 @@ import { errText, has, iso, localInstant, plural, stepper, thisWeekDays, timeOf,
 import { tr } from '../i18n/msg/home';
 import { keepBuilding, readChosen } from '../components/building-filter-logic';
 import { HomeListFilter } from './home-list-building';
+import { commandId } from '../api/request-id';
+import { newEventDefault } from './home-calendar-defaults';
 
-interface Draft { title: string; day: string; from: number; to: number; cal: string; room: string }
+/** FIX-MH5-2573 (MH5-11): `rid` - the draft's client request id, made when the sheet opens: a second press after a lost answer is the same request. */
+interface Draft { title: string; day: string; from: number; to: number; cal: string; room: string; rid: string }
 const st: {
   cals: Calendar[]; occ: Occurrence[]; rooms: RoomDay[]; mine: Occurrence[]; pending: PendingRequest[];
-  day: string | null; tab: 'day' | 'book'; at: number; loading: boolean; error: string; draft: Draft; busy: boolean; bf: HomeListFilter;
-} = { cals: [], occ: [], rooms: [], mine: [], pending: [], day: null, tab: 'day', at: 0, loading: false, error: '', draft: { title: '', day: '', from: 1080, to: 1140, cal: '', room: '' }, busy: false, bf: new HomeListFilter() };
+  day: string | null; tab: 'day' | 'book'; at: number; loading: boolean; again: boolean; error: string; draft: Draft; busy: boolean; bf: HomeListFilter;
+} = { cals: [], occ: [], rooms: [], mine: [], pending: [], day: null, tab: 'day', at: 0, loading: false, again: false, error: '', draft: { title: '', day: '', from: 1080, to: 1140, cal: '', room: '', rid: '' }, busy: false, bf: new HomeListFilter() };
 
 const family = () => st.cals.filter((c) => c.type !== 'room' && c.type !== 'maintenance' && !c.archived);
 const bookable = (c: Calendar) => !!c.my_role && ['book', 'edit', 'manage'].includes(c.my_role);
 const roomCals = () => st.cals.filter((c) => c.type === 'room' && !c.archived);
 
 function load(h: HomeHost, force = false) {
+  // FIX-MH5-2573 (MH5-11): a forced read (after a save) asked while another read runs is queued, not dropped - that read may have
+  // started before the save and would leave the new event out
+  if (has('calendar') && st.loading && force) st.again = true;
   if (!has('calendar') || st.loading || (!force && st.at && Date.now() - st.at < 60_000)) return;
   st.loading = true;
   const now = new Date();
@@ -59,6 +65,10 @@ function load(h: HomeHost, force = false) {
     } finally {
       st.loading = false;
       h.requestUpdate();
+      if (st.again) {
+        st.again = false;
+        load(h, true);
+      }
     }
   })();
 }
@@ -158,12 +168,17 @@ registerScreen((h: HomeHost) => ({
     p2CalNew: () => {
       const cals = family().filter(bookable);
       if (!cals.length) return;
-      const start = Math.min(22 * 60, Math.ceil((h.now.getHours() * 60 + h.now.getMinutes() + 30) / 30) * 30);
-      st.draft = { title: '', day: st.day ?? ymd(h.now), from: start, to: start + 60, cal: cals[0].id, room: '' };
+      // FIX-MH5-2573 (MH5-11): the next half hour, or tomorrow when today has no hour left - never an hour that has passed
+      const today = ymd(h.now);
+      const def = newEventDefault(h.now.getHours() * 60 + h.now.getMinutes());
+      const tomorrow = new Date(h.now.getFullYear(), h.now.getMonth(), h.now.getDate() + 1, 12);
+      const day = st.day && st.day !== today ? st.day : def.plusDays ? ymd(tomorrow) : today;
+      const start = day === today || def.plusDays ? def.from : Math.min(22 * 60, def.from);
+      st.draft = { title: '', day, from: start, to: start + 60, cal: cals[0].id, room: '', rid: commandId() };
       ovlOpen(h, 'calNew');
     },
     p2BookNew: (el) => {
-      st.draft = { title: '', day: ymd(h.now), from: 16 * 60, to: 18 * 60, cal: '', room: el.dataset.id ?? '' };
+      st.draft = { title: '', day: ymd(h.now), from: 16 * 60, to: 18 * 60, cal: '', room: el.dataset.id ?? '', rid: commandId() };
       ovlOpen(h, 'bookNew');
     },
     p2CalPick: (el) => { (st.draft as unknown as Record<string, string>)[el.dataset.k ?? ''] = el.dataset.v ?? ''; h.requestUpdate(); },
@@ -189,7 +204,9 @@ registerScreen((h: HomeHost) => ({
       const start = iso(localInstant(d.day, d.from));
       const end = iso(localInstant(d.day, d.to));
       // HOME-V3-FOLLOWUP-B-2431: a wall panel's one calendar write is its own route (the module's routes are refused to it)
-      void (h.kioskLocked() && !bk ? wallEvent({ calendar_id: d.cal || undefined, title, start, end }) : createEvent({ calendar_id: bk ? d.room : d.cal, kind: bk ? 'booking' : 'event', title, start, end }))
+      // FIX-MH5-2573 (MH5-11): the draft's request id - the same id again answers the first event instead of adding a second one
+      const rid = d.rid || (d.rid = commandId());
+      void (h.kioskLocked() && !bk ? wallEvent({ calendar_id: d.cal || undefined, title, start, end, client_request_id: rid }) : createEvent({ calendar_id: bk ? d.room : d.cal, kind: bk ? 'booking' : 'event', title, start, end, client_request_id: rid }))
         .then((r) => {
           h.ovl = null;
           h.toast(bk ? (r.state === 'pending' ? tr('הבקשה נשלחה. נודיע כשתאושר.') : tr('החדר הוזמן')) : tr('האירוע נוסף ליומן'));

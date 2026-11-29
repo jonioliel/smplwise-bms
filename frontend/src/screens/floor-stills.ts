@@ -13,7 +13,7 @@ import { bakeSceneInput, bandAt, needsBake, type StillStyle, type StillVariant }
 import type { RoomStateLayer } from '../map/room-state';
 import type { PlanViewDials } from '../api/plan-view';
 import { claimBake, finishBake, floorBakes, requestBake, uploadBake } from '../api/bakes';
-import { describeError } from '../api/client';
+import { ApiError, describeError } from '../api/client';
 import { webglAvailable } from '../map/webgl';
 import '../map/sw-plan-stills';
 import { tr } from '../i18n/msg/devices';
@@ -102,7 +102,13 @@ export async function runFloorBake(ctx: BakeContext): Promise<string> {
       upload: (u) => uploadBake(b.floorId, u), encodePng: scene.encodePng, only: new Set(req.expected),
       onProgress: (done, total) => ctx.onProgress(tr('מכין תמונות ותאורה… {done}/{total}', { done, total })), cancelled: ctx.cancelled,
       heartbeat: async () => { await claimBake(b.floorId, req.job.id); },
+      // FIX-MH5-2573 (MH5-04): only the server's own "not yours any more" ends the job; a lost answer is renewed at the next slot
+      leaseLost: (err) => err instanceof ApiError && (err.status === 404 || err.status === 409),
     });
+    if (outcome.leaseLost) {
+      open = null; // the request is no longer this browser's to close
+      return tr('ההכנה נעצרה: {why} מה שנשמר עד עכשיו נשאר.', { why: outcome.leaseLost });
+    }
     if (outcome.cancelled) {
       await finish(req.job.id, 'cancelled', 'left the page').catch(() => undefined);
       return tr('ההכנה הופסקה; מה שנשמר נשאר.');

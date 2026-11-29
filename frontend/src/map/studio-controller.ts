@@ -190,6 +190,11 @@ export class StudioController implements ReactiveController {
     return this.conflicted;
   }
 
+  /** FIX-MH5-2573 (MH5-07): an edit not on the server yet (waiting for the autosave, being saved, held by a conflict or a failed save). */
+  get hasUnsaved(): boolean {
+    return this.dirty || this.inflight !== null;
+  }
+
   /** The draft differs from what viewers see, and there is something to show. */
   get pendingPublish(): boolean {
     const d = this.doc;
