@@ -257,7 +257,9 @@ export class InsightsSettings extends LitElement {
     const dirty = Object.keys(this.delEdit).length > 0;
     const on = d.config.enabled;
     const wa = this.dv('whatsapp');
-    const last = d.last ? ix('deliveryLast', { month: d.last.month, sent: d.last.counts.sent ?? 0 }) : ix('deliveryLastNone');
+    const last = d.last
+      ? ix('deliveryLast', { month: d.last.month, sent: d.last.counts.sent ?? 0 }) + (d.last.unknown ? ix('deliveryUnknown', { n: d.last.unknown }) : '') // CU3-09
+      : ix('deliveryLastNone');
     return html`<div class="card" data-delivery><div class="ch-h"><h2>${ix('deliveryTitle')}</h2>
         <span class="sw" style="padding:0"><span class="muted" data-delivery-state>${on ? ix('deliveryOn', { day: d.config.dom, time: d.config.at }) : ix('deliveryOff')}</span>
           <sw-toggle controlled data-delivery-switch .checked=${on} ?disabled=${!d.can_enable || this.delBusy || dirty || (!on && d.problems.length > 0)} label=${ix('deliveryEnable')} labelHidden

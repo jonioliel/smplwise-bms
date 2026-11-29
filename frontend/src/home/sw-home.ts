@@ -35,7 +35,7 @@ import type { EnergyTariffList } from '../api/generated/wire-consumption';
 import { getCallLog, type CallLogRow } from '../api/intercom-calls';
 import { subscribeHa } from '../api/ha';
 import { relTime } from './home-api';
-import { alarmPanels, panelAction, type AlarmAction, type AlarmPanel } from '../api/alarm';
+import { alarmPanels, alarmRetryMs, homeAlarmRead, panelAction, type AlarmAction, type AlarmPanel } from '../api/alarm';
 import { canAnywhere } from '../api/session';
 import { getIntercomOverview } from '../api/intercom';
 import { keyedDebounce } from './keyed-debounce';
@@ -184,6 +184,9 @@ export class SwHome extends LitElement implements P3Host {
   @state() panelsRead: 'none' | 'ok' | 'error' = 'none';
   /** SCR-06: the newest panels read only (a push, the alarm screen's beat and a command's follow-up overlap) */
   private panelsSeq = 0;
+  /** FIX-UTIL3-2571 (review CU4-12): failed panel reads in a row, and the retry timer while the read is not current */
+  private panelsMisses = 0;
+  private panelsRetryT = 0;
   /** SCR-06: a pushed alarm-panel change re-reads the panels (debounced), on every home device - phone, tablet and wall panel */
   private alarmPushT = 0;
   @state() private calls: HomeCallsState = { ringing: 0, waiting: 0 };
@@ -264,6 +267,7 @@ export class SwHome extends LitElement implements P3Host {
     window.removeEventListener('resize', this.onResize);
     window.clearInterval(this.clockT);
     window.clearTimeout(this.alarmPushT);
+    window.clearTimeout(this.panelsRetryT);
     this.stopHa?.();
     this.stopHa = null;
     // FE-LEAK-TEXTKEY-2435: the active v3 screen gives back what it holds (a playing recording closes its server playback session
@@ -358,13 +362,23 @@ export class SwHome extends LitElement implements P3Host {
   async loadPanels() {
     const seq = ++this.panelsSeq;
     try {
-      const panels = (await alarmPanels()).panels;
+      const r = await alarmPanels();
       if (seq !== this.panelsSeq) return;
-      this.panels = panels;
-      this.panelsRead = 'ok';
+      this.panels = r.panels;
+      this.panelsMisses = 0;
+      // FIX-UTIL3-2571 (review CU3-08): with the platform link down the panels are the last states read - said like a failed read
+      this.panelsRead = homeAlarmRead(this.panelsRead, 0, r.sync);
     } catch {
-      // SCR-06: a failed read keeps the last panels and says so - it is not "no alarm system"
-      if (seq === this.panelsSeq) this.panelsRead = 'error';
+      if (seq !== this.panelsSeq) return;
+      // SCR-06: a failed read keeps the last panels and says so - it is not "no alarm system". CU4-12: the full screen's two-miss rule
+      // once panels were read (one miss is not yet "not current"); before any read the first failure already says "unavailable"
+      this.panelsMisses += 1;
+      this.panelsRead = homeAlarmRead(this.panelsRead, this.panelsMisses, undefined);
+    }
+    // CU4-12: while the state is not current the read is retried on its own (bounded back-off) - not only after a push or a refresh
+    window.clearTimeout(this.panelsRetryT);
+    if (seq === this.panelsSeq && (this.panelsRead === 'error' || this.panelsMisses > 0)) {
+      this.panelsRetryT = window.setTimeout(() => void this.loadPanels(), alarmRetryMs(Math.max(1, this.panelsMisses)));
     }
   }
 
