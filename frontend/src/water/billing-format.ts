@@ -86,6 +86,12 @@ export function snoozeLabel(min: number): string {
   return min % 1440 === 0 ? tr('{n} ימים', { n: min / 1440 }) : tr('{n} ימים', { n: Math.round((min / 1440) * 10) / 10 });
 }
 
+/** FIX-UTIL3-2571 (review CU3-35): today's date (YYYY-MM-DD) in the installation's zone (IANA) - never the UTC date, which is still
+ * yesterday between local midnight and 02:00 / 03:00 (a new price version, a new account's first period defaulted to the day before). */
+export function todayInZone(now: Date = new Date(), timeZone = 'Asia/Jerusalem'): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+}
+
 /** When a snooze that starts at `now` ends, as the split button's menu shows it: "HH:MM" today, "מחר HH:MM", "N ימים, HH:MM". */
 export function snoozeUntil(now: Date, min: number, timeZone = 'Asia/Jerusalem'): string {
   return snoozeEnd(now, new Date(now.getTime() + min * 60_000), timeZone);

@@ -194,11 +194,31 @@ def publish_doc(conn: sqlite3.Connection, version: sqlite3.Row, doc: dict[str, A
     return {"published": row_api(row), "diff": pg.diff(prev_doc, doc), "unchanged": False}
 
 
-def rollback(conn: sqlite3.Connection, version: sqlite3.Row, geometry_id: str, actor_id: str | None, now: str | None = None) -> sqlite3.Row:
+def draft_unpublished(conn: sqlite3.Connection, version: sqlite3.Row) -> bool:
+    """FIX-MH4-2572 (MH4-02): the draft holds work that is in no published or archived row - it differs from the published structure
+    (both prepared the same way, so an anchor that moved since the publish is not taken for an edit), or there is no published
+    structure and the draft is not empty."""
+    d = draft_row(conn, version["id"])
+    if d is None:
+        return False
+    doc = _prepare(conn, version, load_doc(d))
+    p = published_row(conn, version["id"])
+    if p is None:
+        return not pg.is_empty(doc)
+    return doc_hash(doc) not in (p["doc_hash"], doc_hash(_prepare(conn, version, load_doc(p))))
+
+
+def rollback(conn: sqlite3.Connection, version: sqlite3.Row, geometry_id: str, actor_id: str | None, now: str | None = None,
+             *, discard_draft: bool = False) -> sqlite3.Row:
+    """Publish an archived structure again and make it the draft. FIX-MH4-2572 (MH4-02): the draft is replaced, and unpublished work in
+    it is kept in no history row - so a draft that differs from the published structure is refused (409 `draft_pending`) unless the
+    caller says it may be discarded (`discard_draft`, after the person confirmed that warning)."""
     now = now or now_iso()
     src = conn.execute("SELECT * FROM plan_geometry WHERE id = ? AND plan_version_id = ?", (geometry_id, version["id"])).fetchone()
     if src is None or src["status"] != "archived":
         raise conflict("not_archived", "רק גרסת מבנה מהארכיון ניתנת לשחזור.")
+    if not discard_draft and draft_unpublished(conn, version):
+        raise conflict("draft_pending", "בטיוטת המבנה יש שינויים שלא פורסמו. השחזור ימחק אותם, והם לא נשמרים בהיסטוריה.")
     doc = _prepare(conn, version, load_doc(src))
     prev = published_row(conn, version["id"])
     if prev is not None:

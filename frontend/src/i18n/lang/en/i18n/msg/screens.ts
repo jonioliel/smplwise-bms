@@ -418,4 +418,7 @@ export const en = {
   'הבקשה של {failed} נכשלה, וממנה והלאה לא נשלח דבר: {error}':
     'The request for {failed} failed, and nothing was sent from there on: {error}',
   'לא נשלח דבר אל: {names}.': 'Nothing was sent to: {names}.',
+  // FIX-MH3-2571
+  'לא ידוע אם הבקשה של {failed} התקבלה - בדקו שם לפני שליחה נוספת ({error}).': 'It is not known whether the request for {failed} arrived - check there before sending again ({error}).',
+  'שולח את הבקשות לבניינים… {i} מתוך {n}. אפשר יהיה לסגור את החלון כשכולן יישלחו.': 'Sending the requests to the buildings… {i} of {n}. You can close this window once all of them are sent.',
 };

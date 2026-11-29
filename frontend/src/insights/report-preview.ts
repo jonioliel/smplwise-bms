@@ -36,6 +36,13 @@ function sectionBody(s: SectionId, model: ReportModel, lang: IxLang, o: PreviewO
   const d = model.data;
   const T = (k: IxKey, v?: Record<string, string | number>) => ix(k, v, lang);
   const head = T(`sec_${s}` as IxKey);
+  // FIX-UTIL3-2571 (review CU3-06): the doors / waste sections read the 30-day state history - its covered span is stated
+  const historyNote = (x: { history_from?: string | null; has_history?: boolean }) =>
+    x.has_history === false
+      ? html`<div class="muted" data-history="none">${T('noHistory')}</div>`
+      : x.history_from
+        ? html`<div class="muted" data-history="partial">${T('partialHistory', { d: fmtWhen(x.history_from) })}</div>`
+        : nothing;
   switch (s) {
     case 'summary':
       return { head, right: d.energy?.available ? T('vsMonth', { m: monthLabel(shiftMonth(model.month, -1), lang) }) : '', body: figures(model, lang) };
@@ -121,11 +128,12 @@ function sectionBody(s: SectionId, model: ReportModel, lang: IxLang, o: PreviewO
       const x = d.doors;
       if (!x) return { head, body: nothing };
       const link = o.canDoors ? html`<a class="muted" href="#/infra/doors" data-go="doors">${fmtNum(x.total.openings)} ${T('openings')}</a>` : html`<span class="muted num">${fmtNum(x.total.openings)} ${T('openings')}</span>`;
+      if (x.configured && x.has_history === false) return { head, body: historyNote(x) }; // CU3-06: not "0 of 0"
       return {
         head,
         right: x.configured ? link : '',
         body: x.configured
-          ? html`<div class="tw"><table><thead><tr>${th(lang, 'door')}${th(lang, 'openings', 'n')}${th(lang, 'unexplained', 'n')}${th(lang, 'unverifiable', 'n')}</tr></thead>
+          ? html`${historyNote(x)}<div class="tw"><table><thead><tr>${th(lang, 'door')}${th(lang, 'openings', 'n')}${th(lang, 'unexplained', 'n')}${th(lang, 'unverifiable', 'n')}</tr></thead>
             <tbody>${x.doors.map((r) => html`<tr><td>${r.name}</td><td class="n">${r.openings}</td>
               <td class="n">${r.unexplained ? html`<span class="state s-bad">${r.unexplained}</span>` : 0}</td>
               <td class="n">${r.unverifiable ? html`<span class="state s-unk">${r.unverifiable}</span>` : 0}</td></tr>`)}</tbody></table></div>`
@@ -151,8 +159,8 @@ function sectionBody(s: SectionId, model: ReportModel, lang: IxLang, o: PreviewO
       const link = o.canWaste ? html`<a class="muted" href="#/infra/waste" data-go="waste">${fmtNum(hours, 0)} ${T('hoursShort')}</a>` : html`<span class="muted num">${fmtNum(hours, 0)}</span>`;
       return {
         head,
-        right: link,
-        body: html`${w.top.length
+        right: w.has_history === false ? '' : link,
+        body: html`${historyNote(w)}${w.has_history === false ? nothing : w.top.length
           ? html`<div class="tw"><table><thead><tr>${th(lang, 'place')}${th(lang, 'device', 'hide-m')}${th(lang, 'kind')}${th(lang, 'minutes', 'n')}</tr></thead>
             <tbody>${w.top.map((r) => html`<tr><td>${r.area ?? r.name}</td><td class="hide-m">${r.area ? r.name : ''}</td><td>${T(r.kind === 'empty_room' ? 'kEmpty' : 'kAfter')} · ${T(deviceLabel(r.domain))}</td><td class="n">${fmtHM(r.minutes)}</td></tr>`)}</tbody></table></div>`
           : html`<div class="muted">${T('none')}</div>`}

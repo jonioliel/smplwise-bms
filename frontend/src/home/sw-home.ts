@@ -35,7 +35,7 @@ import type { EnergyTariffList } from '../api/generated/wire-consumption';
 import { getCallLog, type CallLogRow } from '../api/intercom-calls';
 import { subscribeHa } from '../api/ha';
 import { relTime } from './home-api';
-import { alarmPanels, panelAction, type AlarmAction, type AlarmPanel } from '../api/alarm';
+import { alarmPanels, alarmRetryMs, homeAlarmRead, panelAction, type AlarmAction, type AlarmPanel } from '../api/alarm';
 import { canAnywhere } from '../api/session';
 import { getIntercomOverview } from '../api/intercom';
 import { keyedDebounce } from './keyed-debounce';
@@ -74,6 +74,7 @@ import { ToastController } from '../components/toast-controller';
 // HOME-WALL-NIGHT-2500: the wall panel's rest screen, night dimming and screen takeover (home-wall-rest.ts); five hooks below
 import { WallPanel } from './home-wall-rest';
 import { homeWallRestStyles } from './home-wall-rest-styles';
+import { setHomeZone, zoneFormat } from './home-zone';
 
 export const THEMES: [string, string, string, 1 | 2][] = [
   ['classic', tr('קלאסי'), tr('פחם חם וכחול. המראה שאושר.'), 2], ['ocean', tr('אוקיינוס'), tr('כחול ים עמוק ותכלת צלול.'), 2], ['sand', tr('חול'), tr('אבן חמה וחימר.'), 2],
@@ -125,8 +126,9 @@ function readPaintHint(): { theme: string; scheme: 'light' | 'dark' } | null {
 function writePaintHint(theme: string, scheme: string, bg: string) {
   try { if (bg) localStorage.setItem(PAINT_KEY, JSON.stringify({ theme, scheme, bg })); } catch { /* storage off: the usual first frame */ }
 }
-const HE_WEEKDAY = new Intl.DateTimeFormat(uiLocale(), { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Jerusalem' });
-const HE_TIME = new Intl.DateTimeFormat(uiLocale(), { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jerusalem' });
+// FIX-MH4-2572 (MH4-05): the clock in the installation's zone (GET /home/overview `time_zone`), not a fixed Asia/Jerusalem
+const HE_WEEKDAY = { format: (d: number | Date) => zoneFormat(uiLocale(), { weekday: 'long', day: 'numeric', month: 'long' }).format(d) };
+const HE_TIME = { format: (d: number | Date) => zoneFormat(uiLocale(), { hour: '2-digit', minute: '2-digit' }).format(d) };
 
 type ActFn = (el: HTMLElement) => boolean | void;
 /** The names after `a_` of the element's own action handlers. */
@@ -184,6 +186,9 @@ export class SwHome extends LitElement implements P3Host {
   @state() panelsRead: 'none' | 'ok' | 'error' = 'none';
   /** SCR-06: the newest panels read only (a push, the alarm screen's beat and a command's follow-up overlap) */
   private panelsSeq = 0;
+  /** FIX-UTIL3-2571 (review CU4-12): failed panel reads in a row, and the retry timer while the read is not current */
+  private panelsMisses = 0;
+  private panelsRetryT = 0;
   /** SCR-06: a pushed alarm-panel change re-reads the panels (debounced), on every home device - phone, tablet and wall panel */
   private alarmPushT = 0;
   @state() private calls: HomeCallsState = { ringing: 0, waiting: 0 };
@@ -264,6 +269,7 @@ export class SwHome extends LitElement implements P3Host {
     window.removeEventListener('resize', this.onResize);
     window.clearInterval(this.clockT);
     window.clearTimeout(this.alarmPushT);
+    window.clearTimeout(this.panelsRetryT);
     this.stopHa?.();
     this.stopHa = null;
     // FE-LEAK-TEXTKEY-2435: the active v3 screen gives back what it holds (a playing recording closes its server playback session
@@ -358,13 +364,23 @@ export class SwHome extends LitElement implements P3Host {
   async loadPanels() {
     const seq = ++this.panelsSeq;
     try {
-      const panels = (await alarmPanels()).panels;
+      const r = await alarmPanels();
       if (seq !== this.panelsSeq) return;
-      this.panels = panels;
-      this.panelsRead = 'ok';
+      this.panels = r.panels;
+      this.panelsMisses = 0;
+      // FIX-UTIL3-2571 (review CU3-08): with the platform link down the panels are the last states read - said like a failed read
+      this.panelsRead = homeAlarmRead(this.panelsRead, 0, r.sync);
     } catch {
-      // SCR-06: a failed read keeps the last panels and says so - it is not "no alarm system"
-      if (seq === this.panelsSeq) this.panelsRead = 'error';
+      if (seq !== this.panelsSeq) return;
+      // SCR-06: a failed read keeps the last panels and says so - it is not "no alarm system". CU4-12: the full screen's two-miss rule
+      // once panels were read (one miss is not yet "not current"); before any read the first failure already says "unavailable"
+      this.panelsMisses += 1;
+      this.panelsRead = homeAlarmRead(this.panelsRead, this.panelsMisses, undefined);
+    }
+    // CU4-12: while the state is not current the read is retried on its own (bounded back-off) - not only after a push or a refresh
+    window.clearTimeout(this.panelsRetryT);
+    if (seq === this.panelsSeq && (this.panelsRead === 'error' || this.panelsMisses > 0)) {
+      this.panelsRetryT = window.setTimeout(() => void this.loadPanels(), alarmRetryMs(Math.max(1, this.panelsMisses)));
     }
   }
 
@@ -382,6 +398,7 @@ export class SwHome extends LitElement implements P3Host {
     try {
       const [ov, cameras] = await Promise.all([getOverview(), this.data ? Promise.resolve(this.data.cameras) : loadCameras()]);
       if (seq !== this.ovSeq) return; // SCR-30: a newer read is on its way
+      setHomeZone(ov.time_zone); // FIX-MH4-2572 (MH4-05)
       const base = adaptOverview(ov, ov.modules.includes('cameras') ? cameras : []);
       // SCR-30: a device with this person's command in flight (or sent after this read started) keeps what the screen shows
       base.rooms = keepLocal(this.data?.rooms, base.rooms, act.localIds(since));
@@ -676,7 +693,7 @@ export class SwHome extends LitElement implements P3Host {
 
   private async outcome(p: Promise<act.Outcome>, okText?: string) {
     const o = await p;
-    if (!o.ok) this.toast(o.note || tr('הפעולה לא הצליחה.'));
+    if (!o.ok) this.toast(o.note || tr('הפעולה לא הצליחה.'), null, o.unknown ? 'warn' : '');
     else if (okText) this.toast(okText);
     this.scheduleRefresh(900);
   }
@@ -709,7 +726,10 @@ export class SwHome extends LitElement implements P3Host {
     return null;
   }
 
-  private offLights(rs: HRoom[], withClimate: boolean, label: string) {
+  /** FIX-MH3-2571 (MH3-04): the tap says the request was sent; the end is told from the counts - "turned off" only when every device
+   * confirmed, "N of M did not confirm" otherwise, amber "unknown" when an answer was lost. The undo (lights only: it never restored the
+   * A/C) is offered with the result, never while the turn-off may still be running on the server (it raced the batch). */
+  private offLights(rs: HRoom[], withClimate: boolean, label: { sent: string; done: string } | null) {
     const n = onCount(rs);
     const snap = this.snapshotLights(rs);
     // MEDIUM-REST-2540: what is on is read BEFORE the screen shows it off (the per-light path and the climate sent nothing: they read
@@ -721,14 +741,20 @@ export class SwHome extends LitElement implements P3Host {
       if (withClimate) r.zones.forEach((z) => { if (z.can) z.mode = 'off'; });
     }
     this.requestUpdate();
-    const tasks: Promise<act.Outcome>[] = [act.lightsOff(rs, this.bulkScope(rs), lit)];
+    const tasks: Promise<act.OffOutcome>[] = [act.lightsOff(rs, this.bulkScope(rs), lit)];
     if (withClimate) tasks.push(act.climateOff(zonesOn));
+    const kept = keptNote(rs);
     void Promise.all(tasks).then((res) => {
-      const bad = res.find((o) => !o.ok);
-      if (bad) this.toast(bad.note || tr('חלק מהכיבוי לא הצליח.'));
+      const total = res.reduce((s, o) => s + o.total, 0);
+      const missing = res.reduce((s, o) => s + o.missing, 0);
+      const refused = res.find((o) => !o.ok && !o.unknown);
+      if (res.some((o) => o.unknown)) this.toast(tr('לא ידוע אם כל הכיבוי התקבל. בדקו לפני ששולחים שוב.'), null, 'warn');
+      else if (refused && missing >= total) this.toast(refused.note || tr('הכיבוי לא הצליח.'));
+      else if (missing > 0) this.toast(tr('{missing} מתוך {total} לא אישרו כיבוי', { missing, total }), null, 'warn');
+      else this.toast((label?.done ?? (n === 1 ? tr('האור כובה') : tr('{n} אורות כובו', { n }))) + kept, withClimate ? null : this.undoLights(snap));
       this.scheduleRefresh(900);
     });
-    this.toast((label || (n === 1 ? tr('האור כובה') : tr('{n} אורות כובו', { n }))) + keptNote(rs), this.undoLights(snap));
+    this.toast((label?.sent ?? (n === 1 ? tr('נשלחה בקשה לכבות את האור') : tr('נשלחה בקשה לכבות {n} אורות', { n }))) + kept);
   }
 
   // ---------------------------------------------------------------- events (one delegated handler, as the mockup)
@@ -888,7 +914,7 @@ export class SwHome extends LitElement implements P3Host {
     const r = this.roomById(el.dataset.room ?? '');
     if (!r) return;
     const any = r.lights.some((l) => l.on);
-    if (any) return this.offLights([r], false, '');
+    if (any) return this.offLights([r], false, null);
     for (const l of r.lights.filter((x) => x.can)) {
       l.on = true;
       void (l.sw ? act.setPower(l, true) : new Promise((res) => act.setLevel(l, l.lvl || 100, res)));
@@ -896,12 +922,21 @@ export class SwHome extends LitElement implements P3Host {
     this.requestUpdate();
     this.scheduleRefresh(1200);
   }
-  a_allOff() { if (this.houseOffShown()) this.offLights(this.houseRooms(), false, ''); }
-  a_scopeOff() { if (this.ctx() && this.scope !== 'house' || this.houseOffShown()) this.offLights(this.scopeRooms(), false, ''); }
-  a_roomOff() { const r = this.ctx(); if (r) this.offLights([r], true, tr('{name}: האורות והמיזוג כובו', { name: r.name })); else this.a_houseOff(); }
-  a_roomOffId(el: HTMLElement) { const r = this.roomById(el.dataset.room ?? ''); if (r) this.offLights([r], true, tr('{name}: האורות והמיזוג כובו', { name: r.name })); }
+  a_allOff() { if (this.houseOffShown()) this.offLights(this.houseRooms(), false, null); }
+  a_scopeOff() { if (this.ctx() && this.scope !== 'house' || this.houseOffShown()) this.offLights(this.scopeRooms(), false, null); }
+  a_roomOff() { const r = this.ctx(); if (r) this.offLights([r], true, this.roomOffWords(r)); else this.a_houseOff(); }
+  a_roomOffId(el: HTMLElement) { const r = this.roomById(el.dataset.room ?? ''); if (r) this.offLights([r], true, this.roomOffWords(r)); }
   // MULTI-BUILDING-HOME-2500 (Q66): the house of a multi-building site is the chosen building, never the whole site
-  a_houseOff() { if (this.houseOffShown()) this.offLights(this.houseRooms(), true, this.bName() ? tr('האורות והמיזוג ב{name} כובו', { name: this.bName() }) : tr('האורות והמיזוג בכל הבית כובו')); }
+  a_houseOff() {
+    if (!this.houseOffShown()) return;
+    const b = this.bName();
+    this.offLights(this.houseRooms(), true, b
+      ? { sent: tr('נשלחה בקשה לכבות את האורות והמיזוג ב{name}', { name: b }), done: tr('האורות והמיזוג ב{name} כובו', { name: b }) }
+      : { sent: tr('נשלחה בקשה לכבות את האורות והמיזוג בכל הבית'), done: tr('האורות והמיזוג בכל הבית כובו') });
+  }
+  private roomOffWords(r: HRoom) {
+    return { sent: tr('{name}: נשלחה בקשה לכבות את האורות והמיזוג', { name: r.name }), done: tr('{name}: האורות והמיזוג כובו', { name: r.name }) };
+  }
   a_bldPick() { this.ovl = { type: 'bld' }; }
   a_bld(el: HTMLElement) {
     const v = el.dataset.v ?? '';
@@ -1198,6 +1233,15 @@ export class SwHome extends LitElement implements P3Host {
     return this.seg(a, [['0', tr('הכל')], ['1', word]], cur ? '1' : '0', tr('סינון'));
   }
 
+  /** FIX-MH3-2571 (MH3-08): the greeting in the interface's direction, the person's name isolated (a Hebrew name in an English greeting)
+   * and never the part that is cut: on a narrow bar the greeting word gives way first ("Good mor…" over the name). */
+  private greetingHead() {
+    const g = greeting(this.userName, this.now);
+    const n = this.userName;
+    if (!n || !g.endsWith(n)) return html`<h2 class="clamp2">${g}</h2>`;
+    return html`<h2 class="clamp2 greet"><span class="gw">${g.slice(0, g.length - n.length).trimEnd()}</span> <bdi class="gn">${n}</bdi></h2>`;
+  }
+
   head(title: unknown, sub: unknown, acts?: unknown) {
     return html`<header class="hs-head"><div class="ttl"><h2 class="pg-t clamp1">${title}</h2>${sub ? html`<p class="sub clamp1">${sub}</p>` : nothing}</div>${acts ? html`<div class="acts">${acts}</div>` : nothing}</header>`;
   }
@@ -1433,7 +1477,7 @@ export class SwHome extends LitElement implements P3Host {
     const p = Math.min(this.pg(key), pages.length - 1);
     const ch = this.chips();
     return html`<nav class="chips3" style=${`--c:${ch.n <= 5 ? ch.n : 4}`} aria-label=${r ? tr('מה יש ב') + r.name : tr('מה יש בבית')}>${ch.t}</nav>
-      <section class="favz" aria-label="${tr('מועדפים')}"><div class="bar"><h2 class="clamp2">${r ? tr('המועדפים שלי כאן') : greeting(this.userName, this.now)}</h2><div class="acts">${this.pager(key, pages.length)}<button class="hbtn" data-act="edit" aria-pressed=${String(this.edit)}>${hi(this.edit ? 'check' : 'edit')}<span class="bt">${this.edit ? tr('סיום') : tr('עריכה')}</span></button></div></div>
+      <section class="favz" aria-label="${tr('מועדפים')}"><div class="bar">${r ? html`<h2 class="clamp2">${tr('המועדפים שלי כאן')}</h2>` : this.greetingHead()}<div class="acts">${this.pager(key, pages.length)}<button class="hbtn" data-act="edit" aria-pressed=${String(this.edit)}>${hi(this.edit ? 'check' : 'edit')}<span class="bt">${this.edit ? tr('סיום') : tr('עריכה')}</span></button></div></div>
         <div class=${'wgrid' + (this.edit ? ' editing' : '')}>${pages[p].favs.length ? pages[p].cells.map((x) => (x.kind === 'fav' ? this.widget(x.item, x.ix, x) : favHole(this, x))) : this.empty('star', tr('עוד אין כאן מועדפים'), tr('פתחו אורות, סצנות או מצלמות ולחצו על הכוכב כדי להצמיד אותם לכאן.'))}</div></section>`;
   }
 
@@ -1543,7 +1587,7 @@ export class SwHome extends LitElement implements P3Host {
       ? html`<section class="zone-list" aria-label="${tr('אזורים')}">${pg.items.map((x) => html`<button class="tile zrow" data-act="zone" data-v=${x.id} aria-pressed=${String(x.id === z.id)}><span class="zn clamp2">${x.name}</span><span class="zt"><b class="num">${x.mode === 'off' ? tr('כבוי') : (x.target ?? '—') + '°'}</b><span class="muted">${tr('עכשיו')} <span class="num">${x.temp ?? '—'}°</span></span></span></button>`)}${this.pager('zones', pg.pages)}</section>`
       : this.phone ? nothing : html`<section class="tile pane clim-side"><h2>${tr('מצבים מוכנים')}</h2>${presetBtns('hbtn wideb')}</section>`;
     const modes = Object.entries(MODES).filter(([m]) => m === 'off' || z.modes.includes(m)).filter(([m], i, a) => a.findIndex(([x]) => MODES[x] === MODES[m]) === i);
-    return html`${this.head(tr('אקלים'), `${z.name} · ${stateTxt}`, html`${this.scopeSeg()}${this.phone && zs.length > 1 ? html`<button class="hbtn" data-act="zones"><span class="clamp1">${z.name}</span>${hi('down')}</button>` : nothing}`)}
+    return html`${this.head(tr('אקלים'), html`<bdi>${z.name}</bdi> · ${stateTxt}`, html`${this.scopeSeg()}${this.phone && zs.length > 1 ? html`<button class="hbtn" data-act="zones"><span class="clamp1">${z.name}</span>${hi('down')}</button>` : nothing}`)}
       <div class="clim-body"><section class="tile thermo" aria-label=${z.name}>
         <div class="dial-wrap">${this.dial(z)}<div class="dial-c"><b class="huge num">${off || z.target == null ? '—' : z.target + '°'}</b><span class="muted">${tr('עכשיו')} <span class="num">${z.temp ?? '—'}°</span></span></div>
           <div class="dial-pm"><button class="rb xl" data-act="temp" data-zone=${z.id} data-d="-1" ?disabled=${!z.can} aria-label="${tr('קר יותר')}">${hi('down')}</button><button class="rb xl" data-act="temp" data-zone=${z.id} data-d="1" ?disabled=${!z.can} aria-label="${tr('חם יותר')}">${hi('up')}</button></div></div>
@@ -1604,7 +1648,7 @@ export class SwHome extends LitElement implements P3Host {
     for (let v = 0; v <= top + 1e-9; v += step) ticks.push(v);
     const br = E.byRoom;
     const brMax = Math.max(...br.map((b) => b[1]), 0.1);
-    const weekday = new Intl.DateTimeFormat(uiLocale(), { weekday: 'long', timeZone: 'Asia/Jerusalem' }).format(this.now);
+    const weekday = zoneFormat(uiLocale(), { weekday: 'long' }).format(this.now);
     return html`${this.head(html`${day ? tr('היום') : tr('השבוע')}: <span class="num">${num1(tot)}</span> ${tr('קוט״ש')}`, html`${usualSame > 0 ? (diff === 0 ? tr('כמו ביום רגיל') : ((w) => (w.pct ? html`<span class="num">${w.pct}</span> ${w.words}` : w.words))(diffWords(diff, day ? tr('מ{weekday} רגיל', { weekday }) : tr('משבוע רגיל')))) : ''}${this.price != null ? html` ${tr('· בערך')} <span class="num" data-energy-cost>₪${(tot * this.price).toFixed(2)}</span>` : nothing}`, html`${this.p3.energyActs()}${this.seg('period', [['day', tr('היום')], ['week', tr('השבוע')]], this.period, tr('תקופה'))}`)}
       <div class="en-body"><section class="tile pane chart" aria-label=${tr('צריכה לפי ') + (day ? tr('שעה') : tr('יום'))}><div class="bar"><h2>${day ? tr('לפי שעה') : tr('לפי יום')}</h2><div class="legend"><span><i class="k today"></i>${day ? tr('היום') : tr('השבוע')}</span><span><i class="k usual"></i>${day ? tr('יום רגיל') : tr('שבוע רגיל')}</span></div></div>
         <div class="plot" style=${`--n:${rows.length}`} @pointerover=${this.tipOver} @pointerleave=${this.tipOff} @focusin=${this.tipOver} @focusout=${this.tipOff}><div class="yax">${ticks.map((v) => html`<span style=${`bottom:${v / top * 100}%`}><em class="num">${v}</em></span>`)}</div>

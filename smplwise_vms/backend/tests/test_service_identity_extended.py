@@ -394,6 +394,16 @@ def test_doors_and_scripts_through_device_control_need_the_switch_and_the_users_
     denied = lx.rows("SELECT reason FROM audit_log WHERE action = 'script.run' AND decision = 'denied' ORDER BY rowid")
     assert denied, "the script.run refusal is audited"
     _bind_role(lx, plain_user["user"]["id"], ["script.run"], [])
+    # GATE-RUN1-FIX-2571: VD2-01 (FIX-AUTOMATION-2570) - a scene whose members cannot be read fails closed for whoever lacks control, door.unlock
+    # and alarm.disarm installation-wide, before the service identity is asked: the operator is refused, audited, nothing sent
+    r = _action(p, entity="scene.evening", action="scene.turn_on", crid="nr-u", confirmation_grant="confirmed")
+    assert r.status_code == 403 and r.json()["details"]["reason"] == "scene_members_unknown", r.text
+    assert calls == []
+    # from here the scene's members are known (its state lists the lobby light, an everyday member), so the scene is judged by the
+    # service-identity rules this test is about
+    with lx.db.connection() as conn:
+        conn.execute("UPDATE ha_entities SET attributes_json = ? WHERE entity_id = 'scene.evening'",
+                     (json.dumps({"friendly_name": "Evening", "entity_id": ["light.lobby"]}),))
     for i, (entity, action) in enumerate((("script.open_front", "script.turn_on"), ("scene.evening", "scene.turn_on"))):
         r = _action(p, entity=entity, action=action, crid=f"nr-{i}", confirmation_grant="confirmed")
         assert r.status_code == 403 and r.json()["code"] == "service_identity_not_runnable", r.text

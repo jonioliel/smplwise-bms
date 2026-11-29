@@ -180,8 +180,10 @@ export interface GeometryVersionRow extends GeometryRow {
 }
 export const listGeometryVersions = (versionId: string) => get<{ versions: GeometryVersionRow[] }>(path`plan-versions/${versionId}/geometry/versions`);
 /** Publish an archived structure again as a new published copy (the history is never deleted); map.publish. */
-export async function rollbackGeometry(versionId: string, geometryId: string) {
-  const r = await post<{ published: GeometryRow }>(path`plan-versions/${versionId}/geometry/rollback`, { geometry_id: geometryId });
+/** FIX-MH4-2572 (MH4-02): `discardDraft` = the person confirmed that the draft's unpublished changes are deleted; without it a draft that
+ * differs from the published structure is refused (409 `draft_pending`). */
+export async function rollbackGeometry(versionId: string, geometryId: string, discardDraft = false) {
+  const r = await post<{ published: GeometryRow }>(path`plan-versions/${versionId}/geometry/rollback`, { geometry_id: geometryId, ...(discardDraft ? { discard_draft: true } : {}) });
   timelines.delete(versionId);
   return r;
 }

@@ -323,6 +323,7 @@ test('FE4-04: undoing a manual reading re-reads the meter ("current reading" fol
       value = 4000;
       return { body: { ...reading, voided_at: '2026-11-29T10:00:00Z' } };
     }
+    if (s.method === 'POST' && /meters\/A\/replace\/preview$/.test(s.path)) return { body: { at: null, final: null, warnings: [], needs_confirm: false, undo_window_hours: 24 } };
     if (s.method === 'POST' && /meters\/A\/replace$/.test(s.path)) return { body: meter('A', 0) };
     if (/\/series\?/.test(s.path)) return { body: { items: [] } };
     return undefined;
@@ -336,7 +337,11 @@ test('FE4-04: undoing a manual reading re-reads the meter ("current reading" fol
   await page.locator('water-meter-card [data-meter-replace]').click();
   await page.locator('water-meter-card #wfr').fill('123,4');
   await page.locator('water-meter-card #wsr').fill('0');
-  await page.locator('water-meter-card [data-meter-replace-dialog] [data-dialog-save]').click();
+  const save = page.locator('water-meter-card [data-meter-replace-dialog] [data-dialog-save]');
+  await save.click(); // the first press asks the server what the final reading adds (FIX-UTIL3-2571)
+  await expect.poll(() => sent.filter((s) => s.method === 'POST' && /replace\/preview$/.test(s.path)).length).toBe(1);
+  expect(sent.find((s) => s.method === 'POST' && /replace\/preview$/.test(s.path))!.body).toMatchObject({ old_final_reading_l: 123400 });
+  await save.click();
   await expect.poll(() => sent.filter((s) => s.method === 'POST' && /replace$/.test(s.path)).length).toBe(1);
   expect(sent.find((s) => s.method === 'POST' && /replace$/.test(s.path))!.body).toMatchObject({ old_final_reading_l: 123400, new_start_reading_l: 0 });
 });

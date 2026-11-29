@@ -31,10 +31,15 @@ export function decimalKey(s: string | null | undefined): string {
   return key === '0' ? '0' : `${m[1]}${key}`;
 }
 
-/** The version that prices `day` (the latest one starting on or before it); the tariff's current version when none does. */
+/**
+ * The version that prices `day` (the latest one starting on or before it); null when none does - FIX-UTIL3-2571 (review CU3-34): a price
+ * from a date BEFORE the first version is a new version (it was judged against the current one and silently not saved). Without a
+ * version list (an older answer) the current version counts only when it already started on that day.
+ */
 export function versionInForce(t: Tariff, day: string): TariffVersion | null {
+  if (!t.versions.length) return t.current && t.current.effective_from <= day ? t.current : null;
   const on = t.versions.filter((v) => v.effective_from <= day).sort((a, b) => (a.effective_from < b.effective_from ? 1 : -1));
-  return on[0] ?? t.current ?? null;
+  return on[0] ?? null;
 }
 
 const defKey = (d: TouDefinition | null | undefined): string => JSON.stringify(d ?? null);

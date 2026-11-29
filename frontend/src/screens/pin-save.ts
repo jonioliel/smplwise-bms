@@ -67,3 +67,16 @@ export class PinSaveFlight {
     return p;
   }
 }
+
+/**
+ * FIX-MH3-2571 (deep review 2.57 MH3-06, MH3-07): the unsaved pin moves are saved before an action that reloads the floor (remove from the
+ * map, a floor image upload / removal / alignment, the render mode, realign) or leaves / publishes it (go to the home floor, publish,
+ * place, shared-space membership). `true` only when nothing is left unsaved: a pin moved while the save ran gets one more save; when it
+ * is still unsaved (or a save failed) the action does not run - the reload would have thrown the move away without a word.
+ */
+export async function savedBefore(unsaved: () => number, save: () => Promise<boolean>): Promise<boolean> {
+  if (!unsaved()) return true;
+  if (!(await save())) return false;
+  if (unsaved() && !(await save())) return false;
+  return unsaved() === 0;
+}

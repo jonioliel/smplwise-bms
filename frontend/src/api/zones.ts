@@ -95,8 +95,9 @@ export const deleteZone = (id: string, signal?: AbortSignal, withUnshare = false
   return signal ? api<void>(url, { method: 'DELETE', signal }) : del(url);
 };
 export const detectZones = (floorId: string, strength: 'light' | 'medium' | 'strong' = 'medium') => post<DetectResult>(path`floors/${floorId}/zones/detect`, { strength });
-export const acceptZones = (floorId: string, candidates: { polygon: ZonePoint[]; name?: string; kind?: ZoneKind }[], replaceAuto: boolean) =>
-  post<Omit<ZoneWire.ZoneAccepted, 'zones'> & { zones: SpatialZone[] }>(path`floors/${floorId}/zones/accept`, { candidates, replace_auto: replaceAuto });
+/** FIX-MH4-2572 (MH4-09): `clientRequestId` - the same id again (a second press after a lost answer) gets the first answer, never the rooms twice. */
+export const acceptZones = (floorId: string, candidates: { polygon: ZonePoint[]; name?: string; kind?: ZoneKind }[], replaceAuto: boolean, clientRequestId?: string) =>
+  post<Omit<ZoneWire.ZoneAccepted, 'zones'> & { zones: SpatialZone[] }>(path`floors/${floorId}/zones/accept`, { candidates, replace_auto: replaceAuto, ...(clientRequestId ? { client_request_id: clientRequestId } : {}) });
 
 /** Ray-casting point-in-polygon test (normalized coordinates). */
 export function pointInPolygon(p: ZonePoint, poly: ZonePoint[]): boolean {

@@ -102,6 +102,7 @@ export interface HomeOverview {
   area_buildings?: Record<string, string> | null;
   building_all?: boolean | null;
   entry_building?: string | null;
+  time_zone?: string | null;
 }
 
 export interface HomePolicies {

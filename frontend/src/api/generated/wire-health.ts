@@ -110,13 +110,13 @@ export interface HealthHealthDbWriteLock {
   holds: number;
   slow_holds: number;
   max_hold_s: number;
-  max_hold_by?: string;
+  max_hold_by?: string | null;
   busy_errors: number;
   last_busy?: unknown;
   gate_timeouts: number;
   waits_over_1s: number;
   max_wait_s: number;
-  max_wait_by?: string;
+  max_wait_by?: string | null;
   max_wait_recent_s: number;
   write_gate: boolean;
   gate: HealthHealthDbWriteLockGate;

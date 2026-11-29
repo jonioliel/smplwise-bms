@@ -44,6 +44,7 @@ LABELS: dict[str, dict[str, str]] = {
            "events": "אירועים", "minutes": "דקות", "camera": "מצלמה / מקליט", "recorder": "מקליט",
            "empty_room": "דלוק בחדר ריק", "after_hours": "דלוק בשעות הלילה", "anomalies": "חריגות צריכה בלילה", "night": "לילה",
            "change": "שינוי", "none": "אין", "no_data": "אין נתונים בחודש הזה", "min_u": "דק׳", "h_u": "שע׳",
+           "partial_history": "חלקי: נתוני מצבים זמינים רק מ-{d}", "no_history": "אין נתוני מצבים לחודש הזה (נשמרים {n} ימים)",
            "s_tickets": "{o} נפתחו · {c} נסגרו · {e} פתוחות", "s_energy": "{k} קוט״ש · {d} מול חודש קודם",
            "s_elevators": "{m} דקות השבתה", "s_generator": "{n} התראות ({c} קריטיות)", "s_generator_runs": "{r} הפעלות · {h} שעות עבודה",
            "runs": "הפעלות", "run_hours": "שעות עבודה", "longest": "ההפעלה הארוכה (דק׳)", "meter_hours": "מונה שעות הבקר", "s_temperature": "{a} אזעקות · {o} מחוץ לטווח",
@@ -61,6 +62,7 @@ LABELS: dict[str, dict[str, str]] = {
            "events": "Events", "minutes": "Minutes", "camera": "Camera / recorder", "recorder": "Recorder",
            "empty_room": "On in an empty room", "after_hours": "On at night", "anomalies": "Night consumption anomalies", "night": "Night",
            "change": "Change", "none": "None", "no_data": "No data this month", "min_u": "min", "h_u": "h",
+           "partial_history": "Partial: state history only from {d}", "no_history": "No state history for this month (kept {n} days)",
            "s_tickets": "{o} opened · {c} closed · {e} open", "s_energy": "{k} kWh · {d} vs previous month",
            "s_elevators": "{m} minutes down", "s_generator": "{n} alerts ({c} critical)", "s_generator_runs": "{r} runs · {h} run hours",
            "runs": "Runs", "run_hours": "Run hours", "longest": "Longest run (min)", "meter_hours": "Controller hour meter", "s_temperature": "{a} alarms · {o} out of range",
@@ -137,8 +139,15 @@ def energy(conn: sqlite3.Connection, store: Any, tz: ZoneInfo, lo: int, hi: int)
     d1 = dt.datetime.fromtimestamp(hi - 1, dt.timezone.utc).astimezone(tz).date() + dt.timedelta(days=1)
     p0 = (d0 - dt.timedelta(days=1)).replace(day=1)
     ly0, ly1 = d0.replace(year=d0.year - 1), d1.replace(year=d1.year - 1) if not (d1.month == 2 and d1.day == 29) else d1.replace(year=d1.year - 1, day=28)
+    p1 = d0
+    month_end = (d0.replace(day=28) + dt.timedelta(days=4)).replace(day=1)
+    if d1 < month_end:  # FIX-UTIL3-2571 (review CU3-24): a month still running is compared with the same number of days, never a full month
+        days = (d1 - d0).days
+        p1 = min(d0, p0 + dt.timedelta(days=days))
+        ly1 = ly0 + dt.timedelta(days=days)
     out = []
-    for m in conn.execute("SELECT id, display_name FROM energy_meters WHERE status <> 'retired' ORDER BY display_name").fetchall():
+    # FIX-UTIL3-2571 (review CU3-24): a meter retired during or after the month still counted in it - its energy stays in the month's total
+    for m in conn.execute("SELECT id, display_name FROM energy_meters WHERE status <> 'retired' OR retired_at >= ? ORDER BY display_name", (ic.iso(lo),)).fetchall():
         def kwh(a: dt.date, b: dt.date) -> tuple[float | None, float]:
             rows = store.daily(m["id"], a, b)
             days = max(1, (b - a).days)
@@ -146,7 +155,7 @@ def energy(conn: sqlite3.Connection, store: Any, tz: ZoneInfo, lo: int, hi: int)
             cov = sum(min(1.0, r[1] / max(1, r[2])) for r in rows.values()) / days
             return (round(wh / 1000, 1) if rows else None), round(cov * 100)
         cur, cov = kwh(d0, d1)
-        prev, _ = kwh(p0, d0)
+        prev, _ = kwh(p0, p1)
         ly, _ = kwh(ly0, ly1)
         out.append({"name": m["display_name"], "kwh": cur, "prev_kwh": prev, "last_year_kwh": ly, "coverage": cov})
     tot = round(sum(x["kwh"] or 0 for x in out), 1)
@@ -264,12 +273,30 @@ def build(conn: sqlite3.Connection, principal: Any, sections: list[str], month: 
     return model
 
 
+def history_cover(conn: sqlite3.Connection, lo: int, hi: int) -> dict[str, Any]:
+    """FIX-UTIL3-2571 (review CU3-06): how much of [lo, hi) the local state history covers. The doors section and the waste section's device
+    minutes read only that history, which is kept RETENTION_DAYS (30) days: a month further back, or the first days of a 31-day month
+    delivered on day 5, would otherwise read as "nothing happened". `history_from` = the first kept instant when it lies after `lo`
+    (partial), None when the whole month is covered; `has_history` False = nothing of the month is kept."""
+    from . import ha_history
+
+    try:
+        first = ha_history.coverage(conn)["from"]
+    except sqlite3.Error:
+        first = None
+    t = ic.ts_of(first) if first else None
+    if t is None or t >= hi:
+        return {"history_from": None, "has_history": False}
+    return {"history_from": ic.iso(t) if t > lo else None, "has_history": True}
+
+
 def _doors(conn: sqlite3.Connection, lo: int, hi: int) -> dict[str, Any]:
     from . import insights_doors
 
     r = insights_doors.report(conn, None, lo, hi)
     return {"configured": r["configured"], "total": r["total"], "ranking": r["ranking"][:TOP],
-            "doors": [{"name": d["name"], "openings": d["openings"], "unexplained": d["unexplained"], "unverifiable": d["unverifiable"]} for d in r["doors"]]}
+            "doors": [{"name": d["name"], "openings": d["openings"], "unexplained": d["unexplained"], "unverifiable": d["unverifiable"]} for d in r["doors"]],
+            **history_cover(conn, lo, hi)}
 
 
 def _waste(conn: sqlite3.Connection, store: Any, lo: int, hi: int) -> dict[str, Any]:
@@ -277,7 +304,23 @@ def _waste(conn: sqlite3.Connection, store: Any, lo: int, hi: int) -> dict[str, 
 
     r = insights_waste.report(conn, store, None, lo, hi)
     return {"minutes": r["devices"]["minutes"], "top": r["devices"]["items"][:TOP], "anomalies": len(r["energy"]["items"]) + r["energy"].get("items_more", 0),
-            "anomaly_top": r["energy"]["items"][:TOP]}
+            "anomaly_top": r["energy"]["items"][:TOP], **history_cover(conn, lo, hi)}
+
+
+def history_note(d: dict[str, Any], lang: str) -> str:
+    """CU3-06: the coverage words of a history-based section ('' when the whole month is covered or the section predates the mark)."""
+    from .ha_history import RETENTION_DAYS
+
+    L = LABELS[lang]
+    if d.get("has_history") is False:
+        return L["no_history"].format(n=RETENTION_DAYS)
+    if d.get("history_from"):
+        return L["partial_history"].format(d=_day(d["history_from"]))
+    return ""
+
+
+def _day(iso_text: str) -> str:
+    return f"{iso_text[8:10]}.{iso_text[5:7]}.{iso_text[:4]}"
 
 
 def summary(data: dict[str, Any], lang: str) -> list[dict[str, str]]:
@@ -303,10 +346,14 @@ def summary(data: dict[str, Any], lang: str) -> list[dict[str, str]]:
             t = L["s_temperature"].format(a=d["alarms"], o=dur_text(d["out_min"], lang))
         elif s == "doors":
             t = L["s_doors"].format(u=d["total"]["unexplained"], n=d["total"]["openings"]) if d["configured"] else L["not_configured"]
+            if d["configured"] and history_note(d, lang):  # CU3-06: a month the history does not cover is never "0 of 0"
+                t = history_note(d, lang) if d.get("has_history") is False else f"{t} · {history_note(d, lang)}"
         elif s == "cameras":
             t = L["s_cameras"].format(n=d["events"], m=d["minutes"])
         else:
             t = L["s_waste"].format(e=d["minutes"]["empty_room"], n=d["minutes"]["after_hours"], a=d["anomalies"])
+            if history_note(d, lang):
+                t = f"{t} · {history_note(d, lang)}"
         out.append({"section": s, "title": L[s], "text": t})
     return out
 
@@ -415,14 +462,20 @@ def section_html(s: str, d: dict[str, Any], lang: str) -> str:
     if s == "doors":
         if not d["configured"]:
             return f'<p class="sub">{E(L["not_configured"])}</p>'
-        body = _kpis([("openings", d["total"]["openings"]), ("unexplained", d["total"]["unexplained"]), ("unverifiable", d["total"]["unverifiable"])], L)
+        note = history_note(d, lang)  # CU3-06: the covered span, stated
+        if d.get("has_history") is False:
+            return f'<p class="sub" data-history="none">{E(note)}</p>'
+        body = (f'<p class="sub" data-history="partial">{E(note)}</p>' if note else "")
+        body += _kpis([("openings", d["total"]["openings"]), ("unexplained", d["total"]["unexplained"]), ("unverifiable", d["total"]["unverifiable"])], L)
         return body + _table([L["door"], L["openings"], L["unexplained"], L["unverifiable"]],
                              [[E(x["name"]), _n(x["openings"]), _n(x["unexplained"]), _n(x["unverifiable"])] for x in d["doors"]], L)
     if s == "cameras":
         body = _kpis([("events", d["events"]), ("minutes", d["minutes"])], L)
         return body + _table([L["camera"], L["events"], L["minutes"]], [[E(x["name"] or L["recorder"]), _n(x["count"]), _n(x["minutes"])] for x in d["top"]], L)
     if s == "waste":
-        body = _kpis([("empty_room", d["minutes"]["empty_room"]), ("after_hours", d["minutes"]["after_hours"]), ("anomalies", d["anomalies"])], L)
+        note = history_note(d, lang)  # CU3-06: the device minutes come from the state history only
+        body = (f'<p class="sub" data-history="{"none" if d.get("has_history") is False else "partial"}">{E(note)}</p>' if note else "")
+        body += _kpis([("empty_room", d["minutes"]["empty_room"]), ("after_hours", d["minutes"]["after_hours"]), ("anomalies", d["anomalies"])], L)
         body += _table([L["device"], L["minutes"], ""], [[E(x["name"] + (f' · {x["area"]}' if x.get("area") else "")), _n(x["minutes"]), E(L[x["kind"]])] for x in d["top"]], L)
         if d["anomaly_top"]:
             body += f'<h3 class="sub">{E(L["anomalies"])}</h3>' + _table([L["meter"], L["night"], L["kwh"], ""],

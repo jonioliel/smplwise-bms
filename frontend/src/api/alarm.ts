@@ -45,7 +45,37 @@ export interface AlarmPanel extends Omit<Wire.AlarmPanel, 'device_id' | 'arm_mod
   panel_code?: Wire.AlarmPanelCodeInfo;
 }
 
-export type AlarmPanels = Omit<Wire.AlarmPanels, 'panels' | 'sync'> & { panels: AlarmPanel[] };
+export type AlarmPanels = Omit<Wire.AlarmPanels, 'panels' | 'sync'> & {
+  panels: AlarmPanel[];
+  /** FIX-UTIL3-2571 (CU3-08): the platform link's state (`connected` false = the panels' states are the last ones read, not live) */
+  sync?: { connected?: boolean | null };
+};
+
+/** FIX-UTIL3-2571 (review CU3-08): this many failed reads in a row and the last state shown is no longer current. */
+export const ALARM_STALE_MISSES = 2;
+
+/** FIX-UTIL3-2571 (review CU4-12): the wait before re-reading the panels while the read is not current - 5 s doubled per failed read,
+ * at most a minute; the read never stops (the home screen has no other timer). */
+export function alarmRetryMs(fails: number): number {
+  return Math.min(60_000, 5_000 * 2 ** Math.max(0, Math.min(Math.floor(fails) - 1, 4)));
+}
+
+/**
+ * FIX-UTIL3-2571 (review CU4-12): the home screen's read state after a read - `ok` read fine with the link up; `error` ("no connection,
+ * last state shown") after the full screen's two misses in a row or with the link down; one miss after a good read keeps `ok` (the
+ * buttons stay usable; the retry timer reads again). Before any read the first failure already says `error` (nothing to show yet).
+ */
+export function homeAlarmRead(prev: 'none' | 'ok' | 'error', misses: number, sync: AlarmPanels['sync'] | undefined): 'ok' | 'error' {
+  if (sync && sync.connected === false) return 'error';
+  if (misses === 0) return 'ok';
+  return prev === 'none' || alarmStale(misses, undefined) ? 'error' : prev;
+}
+
+/** Why the last read is not current: `link` (the platform link is down), `server` (ALARM_STALE_MISSES failed reads), else null. */
+export function alarmStale(misses: number, sync: AlarmPanels['sync'] | undefined): 'link' | 'server' | null {
+  if (sync && sync.connected === false) return 'link';
+  return misses >= ALARM_STALE_MISSES ? 'server' : null;
+}
 
 export type CodePolicy = Wire.AlarmMe['arm_policy'];
 

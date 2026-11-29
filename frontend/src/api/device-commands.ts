@@ -29,6 +29,7 @@
 import { ApiError, describeError } from './client';
 import { ACTION_ERROR_LABEL, getAction, haPushLive, onEntityPush, runAction, subscribeHa, waitEntityPush, type HaActionRecord, type HaEntity } from './ha';
 import { isApi } from './session';
+import { physicalOutcome } from './physical-outcome';
 import { tr } from '../i18n/msg/api-devices';
 
 export type CommandPhase = 'pending' | 'confirmed' | 'sent' | 'rolled_back';
@@ -43,6 +44,9 @@ export interface CommandState<T> {
   note: string | null;
   /** Date.now() when the command started (LAT1: the pending line shows only after PENDING_VISIBLE_MS). */
   since?: number;
+  /** FIX-MH3-2571 (additive): rolled_back WITHOUT an answer - no reply (a dropped connection, a time-out, a 5xx) or not confirmed in
+   * time: the command may have run, so a caller that reads it shows "unknown" (amber), never "failed". Absent = a real refusal / failure. */
+  unknown?: boolean;
 }
 
 export interface CommandOptions {
@@ -170,7 +174,7 @@ function settled<T>(a: HaActionRecord, optimistic: T, label: string, since: numb
   if (a.status === 'confirmed') return { phase: a.confirmation === 'none' ? 'sent' : 'confirmed', optimistic, label, note: null, since };
   if (a.status === 'denied') return { phase: 'rolled_back', optimistic, label, note: ACTION_ERROR_LABEL[a.error ?? ''] ?? tr('נדחה על ידי תשתית המערכת'), since };
   if (a.status === 'failed') return { phase: 'rolled_back', optimistic, label, note: ACTION_ERROR_LABEL[a.error ?? ''] ?? tr('הפעולה נכשלה'), since };
-  return { phase: 'rolled_back', optimistic, label, note: tr('לא אושר בזמן: תשתית המערכת לא דיווחה על שינוי המצב'), since }; // pending/unknown past the domain timeout
+  return { phase: 'rolled_back', optimistic, label, note: tr('לא אושר בזמן: תשתית המערכת לא דיווחה על שינוי המצב'), since, unknown: true }; // pending/unknown past the domain timeout
 }
 
 /**
@@ -238,7 +242,7 @@ export async function runCommand<T>(
   } catch (err) {
     if (done || !isCurrent()) return;
     const msg = err instanceof ApiError && err.code === 'bridge_not_paired' ? tr('הגשר אינו מצומד.') : describeError(err);
-    finish({ phase: 'rolled_back', optimistic, label, note: msg, since }, 'error');
+    finish({ phase: 'rolled_back', optimistic, label, note: msg, since, ...(physicalOutcome(err) === 'unknown' ? { unknown: true } : {}) }, 'error');
   } finally {
     stopPush();
     inFlight--;

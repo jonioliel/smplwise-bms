@@ -177,6 +177,24 @@ def stale_after(conn: sqlite3.Connection) -> dt.timedelta:
         return dt.timedelta(minutes=120)
 
 
+def billed_through(conn: sqlite3.Connection, meter_id: str) -> int | None:
+    """FIX-UTIL3-2571 (review CU4-10): the point up to which the issued / sent / paid water bills billed THIS meter (the latest
+    `meters[].end.at` of the meter in their snapshots); None = never billed. A meter silent before a period end was billed to its last report."""
+    marks = ",".join("?" * len(ISSUED_STATES))
+    try:
+        row = conn.execute(
+            f"""SELECT MAX(json_extract(j.value, '$.end.at')) FROM water_bills b, json_each(b.snapshot_json, '$.meters') j
+                WHERE b.state IN ({marks}) AND json_extract(j.value, '$.meter_id') = ?""", (*ISSUED_STATES, meter_id)).fetchone()
+    except sqlite3.Error:
+        return None
+    if not row or not row[0]:
+        return None
+    from .timeutil import epoch_or_none
+
+    ts = epoch_or_none(row[0])
+    return int(ts) if ts is not None else None
+
+
 def billed_until(conn: sqlite3.Connection, meter_id: str) -> int | None:
     """FIX-UTIL-A-2570 (review CU2-07): electricity's billed guard for water (energy_calibration.billed_until). The end (UTC epoch seconds) of
     the last issued / sent / paid water bill whose sealed snapshot contains the meter; None = never billed. A manual reading may not move

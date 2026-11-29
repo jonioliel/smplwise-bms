@@ -20,10 +20,11 @@ import { HandModal } from '../components/hand-modal';
 import { moreTiles } from './more-registry';
 import type { SwHome } from './sw-home';
 import { WallRest, takeoverFor, urgentFreshMs, wallSettings, type TakeoverItem, type WallSettings } from './wall-rest-logic';
+import { zoneFormat } from './home-zone';
 
-const ZONE = 'Asia/Jerusalem';
-const F_TIME = new Intl.DateTimeFormat(uiLocale(), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: ZONE });
-const F_DATE = new Intl.DateTimeFormat(uiLocale(), { weekday: 'long', day: 'numeric', month: 'long', timeZone: ZONE });
+// FIX-MH4-2572 (MH4-05): the installation's zone (was a fixed Asia/Jerusalem)
+const F_TIME = { format: (d: number | Date) => zoneFormat(uiLocale(), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d) };
+const F_DATE = { format: (d: number | Date) => zoneFormat(uiLocale(), { weekday: 'long', day: 'numeric', month: 'long' }).format(d) };
 /** The notices a takeover may show this panel already showed (kept on the device: the panel is the device). */
 const SEEN_KEY = 'arx-wall-seen';
 const SEEN_MAX = 60;

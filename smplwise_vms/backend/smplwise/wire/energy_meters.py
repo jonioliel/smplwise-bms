@@ -62,6 +62,33 @@ class EnergyMeterEpoch(WireModel):
     note: str | None
 
 
+class EnergyReplaceFinal(WireModel):
+    """FIX-UTIL3-2571 (CU3-03): what the typed final reading does. effect `allocation` adds `added_kwh` over [from, to]; `record` keeps
+    the reading only (reason no_counter_data | reported | counter_events | below_counter)."""
+    effect: Literal["allocation", "record"]
+    reason: str
+    from_: str | None = Field(alias="from")
+    to: str | None
+    last_reading_kwh: float | None
+    added_kwh: float | None
+    typical_daily_kwh: float | None
+    expected_kwh: float | None
+
+
+class EnergyReplaceWarning(WireModel):
+    code: Literal["outlier", "reset_seen"]
+    at: str | None
+
+
+class EnergyReplacePreview(WireModel):
+    """POST meters/{id}/replace/preview: nothing is saved. `needs_confirm`: the replacement needs `confirm: true`."""
+    at: str
+    final: EnergyReplaceFinal | None
+    warnings: list[EnergyReplaceWarning]
+    needs_confirm: bool
+    undo_window_hours: int
+
+
 class EnergyMeterUse(WireModel):
     account_id: str
     name: str
