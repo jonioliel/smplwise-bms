@@ -84,7 +84,8 @@ def test_household_sees_each_other_and_a_hidden_person_is_never_listed(world):  
     names = [p["name"] for p in out["people"]]
     assert out["people"][0]["me"] is True and set(names) >= {"dana", "vera", "ruth"}
     assert next(p for p in out["people"] if p["name"] == "dana")["home"] is True
-    assert next(p for p in out["people"] if p["name"] == "ruth")["home"] is False
+    # FIX-MH5-2573 (MH5-10): a phone with no placing report and no recorded exit is unknown, never "not home"
+    assert next(p for p in out["people"] if p["name"] == "ruth")["home"] is None
     # dana hides herself: gone for everyone else (not even counted), still listed to herself with me_hidden
     assert c.put(f"{API}/home/presence/me", json={"hidden": True}, headers=as_user("dana")).json() == {"hidden": True}
     other = c.get(f"{API}/home/presence", headers=as_user("vera")).json()
@@ -92,7 +93,7 @@ def test_household_sees_each_other_and_a_hidden_person_is_never_listed(world):  
     me = c.get(f"{API}/home/presence", headers=as_user("dana")).json()
     assert me["me_hidden"] is True and me["people"][0]["me"] and me["home_count"] == 0
     # nothing about places leaves the route
-    assert set(other["people"][0]) == {"user_id", "name", "me", "home", "at"}
+    assert set(other["people"][0]) == {"user_id", "name", "me", "home", "at", "seen_at"}
 
 
 def test_presence_needs_its_permission_and_its_category(world, settings):  # noqa: F811

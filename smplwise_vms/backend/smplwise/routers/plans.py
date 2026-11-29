@@ -377,6 +377,10 @@ def publish_version(version_id: str, request: Request, principal: Principal = De
     now = now_iso()
     # the version's structure is published with it; an invalid one refuses the publish before anything changes (422)
     structure_pending = geometry_store.pending_doc(conn, v)
+    if structure_pending is not None:  # FIX-MH5-2573 (MH5-01): the circuits this publish places on the floor, before any write
+        from .plan_geometry import require_circuit_switches
+
+        require_circuit_switches(conn, principal, request, v["floor_id"], structure_pending, "plan.version.publish")
     previous = _published(conn, v["floor_id"])
     if previous:
         store.archive_version(conn, previous["id"], now)

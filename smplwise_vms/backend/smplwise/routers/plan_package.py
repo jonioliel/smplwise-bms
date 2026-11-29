@@ -41,7 +41,7 @@ from ._common import rid as _rid
 from .catalog import get_floor
 from .plan_catalog import COLUMNS as CATALOG_COLUMNS
 from .plan_catalog import _ts as catalog_ts
-from .plan_geometry import NO_CACHE, _editable, _export_doc, _export_zones, _floor, _layers
+from .plan_geometry import NO_CACHE, _editable, _export_doc, _export_zones, _floor, _layers, require_circuit_switches
 from .plans import get_version
 from .zones import floor_zones
 
@@ -211,6 +211,8 @@ def import_package(version_id: str, request: Request, mode: Literal["replace", "
         raise conflict("stale_revision", "טיוטת המבנה השתנתה בינתיים; הרץ שוב את הבדיקה.", current_revision=out["base_revision"], sent_revision=base_revision)
     if out["result_hash"] != expect_hash:
         raise conflict("import_plan_changed", "תוצאת הייבוא השתנתה מאז הבדיקה; הרץ שוב את הבדיקה.", result_hash=out["result_hash"])
+    stored = store.draft_row(conn, v["id"])  # FIX-MH5-2573 (MH5-01): an imported circuit's switch passes the pin's placement rule
+    require_circuit_switches(conn, principal, request, v["floor_id"], out["doc"], "geometry.package.import", (store.load_doc(stored) if stored is not None else None,))
     try:
         now = catalog_ts()
         for item in out["_to_add"]:

@@ -112,21 +112,29 @@ def presence_home(conn: sqlite3.Connection, principal: Principal) -> dict[str, A
         uid = d["user_id"]
         if uid in hidden and uid != principal.user_id:
             continue
-        p = people.setdefault(uid, {"user_id": uid, "name": d["display_name"] or d["username"] or "", "me": uid == principal.user_id, "home": False, "at": None})
+        # FIX-MH5-2573 (MH5-10): `home` is True (a phone places them), False (a recorded exit and no placing report since) or None -
+        # no fresh report and no exit (the phone is off, out of battery, sharing paused): unknown is never shown as "not home"
+        p = people.setdefault(uid, {"user_id": uid, "name": d["display_name"] or d["username"] or "", "me": uid == principal.user_id, "home": None, "at": None,
+                                    "seen_at": None})
+        seen = d["last_event_at"] or d["last_seen_at"]
+        if isinstance(seen, str) and seen > (p["seen_at"] or ""):
+            p["seen_at"] = seen
         place = pp.place_device(conn, d, st, now)
         if place is not None:
-            if not p["home"] or (place["at"] or "") > (p["at"] or ""):
+            if p["home"] is not True or (place["at"] or "") > (p["at"] or ""):
                 p["home"], p["at"] = True, place["at"]
             continue
-        if p["home"]:
+        if p["home"] is True:
             continue
         pres = P._json(d["presence_json"], {})
         left = pres.get("at") if pres.get("inside") is False and isinstance(pres.get("at"), str) else None
-        if left and (p["at"] is None or left > p["at"]):
-            p["at"] = left
-    listed = sorted(people.values(), key=lambda p: (not p["me"], not p["home"], -(dt.datetime.fromisoformat(p["at"].replace("Z", "+00:00")).timestamp() if p["at"] else 0), p["name"].casefold()))
-    out["people"] = [{k: p[k] for k in ("user_id", "name", "me", "home", "at")} for p in listed[:PEOPLE_MAX]]
-    out["home_count"] = sum(1 for p in listed if p["home"] and not (p["me"] and me_hidden))
+        if left and (p["home"] is None or left > (p["at"] or "")):
+            p["home"], p["at"] = False, left
+    rank = {True: 0, None: 1, False: 2}
+    listed = sorted(people.values(), key=lambda p: (not p["me"], rank[p["home"]], -(dt.datetime.fromisoformat(p["at"].replace("Z", "+00:00")).timestamp() if p["at"] else 0), p["name"].casefold()))
+    out["people"] = [{k: p[k] for k in ("user_id", "name", "me", "home", "at", "seen_at")} for p in listed[:PEOPLE_MAX]]
+    out["home_count"] = sum(1 for p in listed if p["home"] is True and not (p["me"] and me_hidden))
+    out["unknown_count"] = sum(1 for p in listed if p["home"] is None and not (p["me"] and me_hidden))
     return out
 
 
