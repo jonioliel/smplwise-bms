@@ -314,7 +314,8 @@ export class MediaQueueList extends LitElement {
       if (r.status === 'refused') this.say(queueResultLine(r, extra.items?.length ?? 1) || tr('הפעולה נדחתה'));
     } catch (err) {
       const done = partialDone(err);
-      this.say(done !== null && extra.items ? tr('הוסרו {n} מתוך {total}', { n: done, total: extra.items.length }) : playerErrorText(err));
+      // FIX-VD4-2572: an edit whose answer was lost may have been made (the row in flight too) - its own words, never "removed n of m"
+      this.say(done !== null && extra.items && errorCode(err) !== 'action_outcome_unknown' ? tr('הוסרו {n} מתוך {total}', { n: done, total: extra.items.length }) : playerErrorText(err));
     } finally {
       const next = new Set(this.busy);
       next.delete(id);

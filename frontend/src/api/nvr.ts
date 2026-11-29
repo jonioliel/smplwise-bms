@@ -21,7 +21,8 @@ export interface NvrChange {
   permission: string;
   target: string;
   path: string;
-  status: 'applied' | 'unchanged' | 'rolled_back' | 'failed' | 'unknown';
+  /** FIX-VD4-2572: `no_effect` = an unknown settings change the housekeeping pass read back as not taken (FIX-VIDEO3-2571). */
+  status: 'applied' | 'unchanged' | 'rolled_back' | 'failed' | 'unknown' | 'no_effect';
   error: string | null;
   rollback_of: string | null;
   note: string;

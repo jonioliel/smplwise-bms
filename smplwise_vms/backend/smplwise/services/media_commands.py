@@ -113,9 +113,16 @@ NOT_SENT_TRANSPORT_ERRORS = frozenset({"ConnectError", "ConnectTimeout", "PoolTi
 
 
 def maybe_sent(exc: ApiError) -> bool:
-    """True when the bridge call may have reached Home Assistant although no answer came back (never re-sent, never "failed")."""
-    err_name = (exc.details or {}).get("error")
-    return exc.code == "ha_unavailable" and isinstance(err_name, str) and err_name not in NOT_SENT_TRANSPORT_ERRORS
+    """True when the bridge call may have reached Home Assistant although no answer came back (never re-sent, never "failed").
+    FIX-VD4-2572 (VD4-10): also a 5xx STATUS answered after the request left (a proxy 502 / 504 while Home Assistant restarts, HA's own
+    500 from inside the service) - it proves nothing about the device; the rule of the tile and the runs (FIX-AUTOMATION3-2571, VD3-07).
+    The alarm screen's own arm / disarm / bypass reads the same rule."""
+    details = exc.details or {}
+    err_name = details.get("error")
+    if exc.code == "ha_unavailable":
+        return isinstance(err_name, str) and err_name not in NOT_SENT_TRANSPORT_ERRORS
+    status = details.get("status")
+    return exc.code == "bridge_error" and isinstance(status, int) and not isinstance(status, bool) and status >= 500
 
 
 def err(status: int, code: str, **details: Any) -> ApiError:
@@ -857,7 +864,7 @@ def run(conn: sqlite3.Connection, settings: Settings, principal: Principal, requ
                 conn.execute("UPDATE ha_actions SET status = 'unknown', error = ?, responded_at = ? WHERE id = ?", (exc.code, now_iso(), aid))
             audit(conn, actor=principal, action="media.command", decision="allowed", resource_type="media_device", resource_id=item.key, reason=exc.code, request_id=request_id,
                   details={"command": name, "endpoint_id": store.ENDPOINT_PREFIX + p.entity_id, "status": "unknown", "outcome": "unknown"})
-            raise _outcome_unknown(command_id, aid, (exc.details or {}).get("error")) from None
+            raise _outcome_unknown(command_id, aid, (exc.details or {}).get("error") or f"http_{(exc.details or {}).get('status')}") from None
         conn.execute("UPDATE media_commands SET status = 'refused', error = ? WHERE id = ?", (exc.code, command_id))
         if aid:
             conn.execute("UPDATE ha_actions SET status = 'failed', error = ?, responded_at = ? WHERE id = ?", (exc.code, now_iso(), aid))

@@ -57,6 +57,13 @@ def _err(status: int, code: str, message: str, **details: Any) -> ApiError:
 
 
 UNAVAILABLE = ("ma_unavailable", "התור המלא אינו זמין כרגע.")
+# FIX-VD4-2572 (VD4-10): a queue edit that left and whose answer was lost
+OUTCOME_UNKNOWN_TEXT = "לא ידוע אם שינוי התור בוצע: הקשר עם שרת המוזיקה נפסק אחרי שהבקשה נשלחה. רעננו את התור ובדקו לפני ניסיון נוסף."
+
+
+def outcome_unknown(details: dict[str, Any]) -> ApiError:
+    """504 `action_outcome_unknown` (not retryable) for a queue edit that may have been made: `op`, `outcome: unknown`, `done` (multi-row)."""
+    return ApiError(504, "action_outcome_unknown", OUTCOME_UNKNOWN_TEXT, retryable=False, details=dict(details))
 
 
 def _unavailable(conn: sqlite3.Connection) -> ApiError:
@@ -157,6 +164,8 @@ def edit(conn: sqlite3.Connection, settings: Settings, principal: Principal, req
     op, crid = body["op"], body["client_request_id"]
     again = ma.done(principal.user_id, crid)
     if again is not None:
+        if again[0] == 504:  # FIX-VD4-2572 (VD4-10): the first copy's answer was lost - the same 504, nothing sent again
+            raise outcome_unknown(again[1])
         return again
     try:
         expires = parse_utc(body["expires_at"])
@@ -204,6 +213,13 @@ def edit(conn: sqlite3.Connection, settings: Settings, principal: Principal, req
     done = 0  # rows a multi-row edit has already removed (reported when it stops half way)
     count: int | None = None
     limited = False  # a multi-row clear that stopped because the installation ceiling did not free up in time
+    inflight: list[str] = []  # FIX-VD4-2572 (VD4-10): the edit command in flight (reads of the queue are not edits)
+
+    def write(command: str, args: dict[str, Any]) -> None:
+        inflight[:] = [command]
+        ma.call(conn, command, args)
+        inflight.clear()
+
     try:
         with unlocked(conn):  # the network phase never holds the write lock
             h = ma.header(conn, pid, fresh=True)
@@ -215,7 +231,7 @@ def edit(conn: sqlite3.Connection, settings: Settings, principal: Principal, req
                 elif body.get("confirmed") is not True:
                     raise _err(409, "confirm_required", "לנקות את התור?", count=pending, op=op)
                 elif op == "clear":
-                    ma.call(conn, "player_queues/clear", {"queue_id": h["queue_id"]})
+                    write("player_queues/clear", {"queue_id": h["queue_id"]})
                     count = answer["count"] = pending
                 else:
                     rows: list[dict[str, Any]] = []
@@ -244,7 +260,7 @@ def edit(conn: sqlite3.Connection, settings: Settings, principal: Principal, req
                             limited = True
                             break
                         for r in step:
-                            ma.call(conn, "player_queues/delete_item", {"queue_id": h["queue_id"], "item_id_or_index": r["queue_item_id"]})
+                            write("player_queues/delete_item", {"queue_id": h["queue_id"], "item_id_or_index": r["queue_item_id"]})
                             done += 1
                     count = answer["count"] = done
             else:
@@ -261,19 +277,19 @@ def edit(conn: sqlite3.Connection, settings: Settings, principal: Principal, req
                 if op == "play":
                     if found[0] == h["index"]:
                         raise _err(409, "locked", "השיר הזה כבר מתנגן.")
-                    ma.call(conn, "player_queues/play_index", {"queue_id": h["queue_id"], "index": refs[0]["queue_item_id"]})
+                    write("player_queues/play_index", {"queue_id": h["queue_id"], "index": refs[0]["queue_item_id"]})
                 else:
                     if any(i <= lt for i in found):
                         raise _err(409, "locked", "השיר הזה כבר מתנגן.")
                     last = start + len(rows) - 1
                     if op == "delete":
-                        ma.call(conn, "player_queues/delete_item", {"queue_id": h["queue_id"], "item_id_or_index": refs[0]["queue_item_id"]})
+                        write("player_queues/delete_item", {"queue_id": h["queue_id"], "item_id_or_index": refs[0]["queue_item_id"]})
                     elif op == "delete_many":
                         if not media_commands.BUCKETS.take_n("queue-rows", "installation", ROWS_INSTALL, len(refs)):
                             media_commands._audit_limited(conn, principal, request_id, item.key, f"queue_{op}", "installation")
                             raise _err(429, "rate_limited", "יותר מדי בקשות; נסו שוב.", scope="installation")
                         for ref in refs:  # one at a time, in the order given; the first refusal stops the rest
-                            ma.call(conn, "player_queues/delete_item", {"queue_id": h["queue_id"], "item_id_or_index": ref["queue_item_id"]})
+                            write("player_queues/delete_item", {"queue_id": h["queue_id"], "item_id_or_index": ref["queue_item_id"]})
                             done += 1
                         count = answer["count"] = done
                     else:
@@ -282,13 +298,22 @@ def edit(conn: sqlite3.Connection, settings: Settings, principal: Principal, req
                             raise _err(422, "validation", "מיקום לא תקין בתור.", fields=["to"])
                         shift = to - found[0]
                         if shift:
-                            ma.call(conn, "player_queues/move_item", {"queue_id": h["queue_id"], "queue_item_id": refs[0]["queue_item_id"], "pos_shift": shift})
+                            write("player_queues/move_item", {"queue_id": h["queue_id"], "queue_item_id": refs[0]["queue_item_id"], "pos_shift": shift})
                         answer["to"] = to
     except ApiError as exc:
         raise _deny(conn, principal, request_id, item.key, op, exc) from None
     except ma.MaError as exc:
         ma.forget_queue(pid)
         partial = {"done": done} if op in MULTI_OPS else {}
+        if inflight and exc.sent and exc.state != "refused":
+            # FIX-VD4-2572 (VD4-10): the edit left and its answer was lost (a read time-out, a dropped link, a 5xx): it may have been made -
+            # `unknown`, never "not done"; not retryable, and the request id is kept, so a second press of a relative move cannot shift
+            # the row twice. Audited as sent with the unknown outcome.
+            unknown = {"op": op, "outcome": "unknown", **partial}
+            _audit(conn, principal, request_id, item.key, op, "allowed", "ma_outcome_unknown", state=exc.state, status="unknown", outcome="unknown",
+                   **({"count": done} if partial else {}))
+            ma.note_done(principal.user_id, crid, 504, unknown)
+            raise outcome_unknown(unknown) from None
         if exc.state == "refused":
             answer = {"status": "refused", "op": op, "error": exc.ma_code, **partial}
             _audit(conn, principal, request_id, item.key, op, "denied", "ma_refused", ma_code=exc.ma_code, **({"count": done} if partial else {}))

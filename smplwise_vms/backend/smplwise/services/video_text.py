@@ -28,6 +28,9 @@ RECORDINGS: dict[str, tuple[str, str]] = {
                         "The search range starts or ends in the hour repeated by the change to winter time. The recorder searches by "
                         "wall-clock time only and cannot tell the two occurrences of that hour apart, so whether it holds a recording "
                         "cannot be stated."),
+    # FIX-VD4-2572 (VD4-11): a Provision recorder sent a full page whose last recording cannot move the search on
+    "stuck_page": ("המקליט החזיר עמוד תוצאות מלא שאי אפשר להמשיך ממנו: ייתכן שחסרות הקלטות בהמשך הטווח.",
+                   "The recorder sent a full page of results the search cannot continue from: recordings later in the range may be missing."),
 }
 
 NVR_SMART: dict[str, tuple[str, str]] = {

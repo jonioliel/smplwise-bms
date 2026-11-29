@@ -31,13 +31,21 @@ export function errorText(err: unknown): { code: string | null; message: string 
   return { code: null, message: tr('אין חיבור לשרת') };
 }
 
+/** The outcome of a command the server did not accept. FIX-VD4-2572: a command whose answer was lost after it left (504
+ * `action_outcome_unknown`, FIX-VIDEO3-2571) is "not confirmed" - it may have been carried out - never "refused"; the server's own words
+ * say to check the device before pressing again, and the card shows the last CONFIRMED state. */
+export function failureOutcome(code: string | null): Outcome {
+  if (code === 'rate_limited') return 'rate_limited';
+  return code === 'action_outcome_unknown' ? 'not_confirmed' : 'refused';
+}
+
 export async function runCommand(key: string, cmd: MediaCommand, onSent?: () => void): Promise<CommandOutcome> {
   let result;
   try {
     result = await sendCommand(key, cmd);
   } catch (err) {
     const { code, message } = errorText(err);
-    return { outcome: code === 'rate_limited' ? 'rate_limited' : 'refused', message, code };
+    return { outcome: failureOutcome(code), message, code };
   }
   onSent?.();
   if (result.status === 'refused') {
