@@ -7,7 +7,7 @@
  * The Android app (mobile/android-shell DeviceKeyPolicy.promptOf, version PHONE_KEY_APP_VERSION and later) builds the same line itself
  * from the payload and ignores the page's text; the page sends this line as well, so an older app shows the signed action too.
  */
-import { tr } from '../i18n/msg/mfa';
+import { tr } from '../i18n/msg/api-system';
 
 const PREFIX = 'arx-device-key';
 const VERSION = 'v1';

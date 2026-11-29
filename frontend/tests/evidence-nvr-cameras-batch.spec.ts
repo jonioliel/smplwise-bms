@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ADMIN, newMock, type Mock } from './nvr-cameras-write-mock';
 import { batchCameras, installBatch, newBatchMock, type BatchDriver, type BatchMock } from './nvr-batch-mock';
+import { settle } from './helpers/settle';
 
 // CR-020 S2 phase C evidence: the multi-camera SVC change on הגדרות › אבטחה › מצלמות, against a STATEFUL mocked backend of the batch contract
 // (tests/nvr-batch-mock.ts, PLAN_C section 2 - NOT a built backend; the real one is on pilot/CR020-s2c). The batch moves only when a test steps
@@ -645,6 +646,9 @@ test.describe('CR-020 S2c phone and layout facts (mocked backend)', () => {
       expect(r.sw).toBeLessThanOrEqual(r.w);
     };
     await openChecklist(page);
+    // GATE-RUN1-FIX-2571: the dialog lands from scale(0.96) (sw-dialog @starting-style); the row is measured at rest, not mid-landing
+    // (the gate read 42.24 = 0.96 x 44 px) - tests/helpers/settle.ts, as GATE-FIX-2270 did for the dropdown
+    await settle(page);
     await fits(SEL);
     const row = await page.locator(`${SEL} [data-nvr-batch-cam]`).first().boundingBox();
     expect(row!.height).toBeGreaterThanOrEqual(43.5);
