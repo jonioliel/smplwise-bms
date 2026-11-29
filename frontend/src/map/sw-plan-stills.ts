@@ -78,7 +78,7 @@ export class SwPlanStills extends LitElement {
     .door { fill: var(--sw-danger, var(--ps-red)); fill-opacity: 0.35; stroke: var(--sw-danger, var(--ps-red)); stroke-width: 2; }
     .cam { fill: var(--sw-accent, var(--ps-blue)); stroke: #fff; stroke-width: 2; }
     .empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--sw-text-2, #5b6a85); font: 500 13px/1.4 var(--sw-font, system-ui); }
-    .live-off { position: absolute; inset-block-start: 8px; inset-inline-start: 8px; padding: 4px 10px; border-radius: 999px; background: var(--sw-warning-soft, var(--sw-surface)); color: var(--sw-warning, var(--sw-text)); font: 500 12px/1.4 var(--sw-font, system-ui); box-shadow: inset 0 0 0 1px var(--sw-border); }
+    .live-off { position: absolute; inset-block-start: 8px; inset-inline-start: 8px; padding: 4px 10px; border-radius: 999px; background: linear-gradient(var(--sw-warning-soft), var(--sw-warning-soft)), var(--sw-menu-surface); border: 1px solid var(--sw-border-strong); color: var(--sw-text); font: 500 12px/1.4 var(--sw-font, system-ui); }
   `;
 
   private bandTimer = 0;

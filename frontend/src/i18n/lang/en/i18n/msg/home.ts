@@ -496,8 +496,6 @@ export const en = {
   'לנגן גם ב...': 'Also play in...',
   'אין עוד רמקולים שאפשר לצרף.': 'No more speakers can be added.',
   'מתנגן בחדר אחד': 'Playing in one room',
-  'חדרים מנגנים יחד': 'rooms playing together',
-  'מתנגן רק כאן': 'Playing only here',
   'לנגן ב-{v1} חדרים?': 'Play in {v1} rooms?',
   'המוזיקה תתנגן יחד בכל החדרים שבחרתם.': 'The music will play together in all the rooms you chose.',
   'כן, נגן': 'Yes, play',
