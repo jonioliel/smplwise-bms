@@ -106,6 +106,9 @@ export class SystemWiskeyValidation extends LitElement {
   /** SA3-12 item 8: the last door command got no answer - its outcome is unknown (amber, not an error). */
   @state() private pulseUnknown = false;
   @state() private focusStation = '';
+  /** FIX-SA4-2572 (fourth deep review SA4-07 item 1): a door pulse sent without a check run while another station's run is open is
+   * kept here, per station, and shown on its card beside the open run - opening it would replace (and stop following) that run. */
+  @state() private loosePulses: Record<string, ValidationRun> = {};
   private timer: ReturnType<typeof setTimeout> | null = null;
   /** FIX-SA3-2571 (third deep review SA3-12 item 8): the newest run read - a slower answer of an older openRun / poll is dropped. */
   private seq = 0;
@@ -261,7 +264,8 @@ export class SystemWiskeyValidation extends LitElement {
       this.pulse = null;
       // FIX-SA3-2571 (SA3-06): a pulse without an open checks run of this station is a run of its own - open it, so the witness
       // verdict is offered (before, its id was dropped: the door opened and the attempt stayed "awaiting witness" with no control)
-      await this.openRun(parent ?? run_id);
+      if (parent || !this.run) await this.openRun(parent ?? run_id);
+      else await this.keepLoosePulse(p.station.id, run_id); // FIX-SA4-2572: the open run of another station stays open and followed
       this.note = tr('הפקודה נשלחה. רשמו את מה שהעד ראה.');
     } catch (e) {
       if (e instanceof ApiError && e.status < 500) this.pulseError = describeError(e);
@@ -282,11 +286,23 @@ export class SystemWiskeyValidation extends LitElement {
     this.busy = true;
     try {
       await sendWitness(runId, verdict);
-      if (this.run) await this.openRun(this.run.id);
+      const loose = Object.keys(this.loosePulses).find((sid) => this.loosePulses[sid].id === runId);
+      if (loose !== undefined) await this.keepLoosePulse(loose, runId);
+      else if (this.run) await this.openRun(this.run.id);
     } catch (e) {
       this.note = describeError(e);
     } finally {
       this.busy = false;
+    }
+  }
+
+  /** FIX-SA4-2572: read a parent-less pulse run and keep it on its station's card (`this.run` is not touched). */
+  private async keepLoosePulse(stationId: string, runId: string): Promise<void> {
+    try {
+      const run = await getRun(runId);
+      this.loosePulses = { ...this.loosePulses, [stationId]: run };
+    } catch (e) {
+      this.note = describeError(e);
     }
   }
 
@@ -352,11 +368,15 @@ export class SystemWiskeyValidation extends LitElement {
 
   private resultsOf(stationId: string): { checks: CheckResult[] | null; pulses: Array<{ runId: string; c: CheckResult }> } {
     const r = this.run;
+    const of = (run: ValidationRun) => run.stations.filter((s) => s.station_id === stationId).flatMap((s) => s.checks.map((c) => ({ runId: run.id, c })));
+    // FIX-SA4-2572: this station's parent-less pulse, kept beside another station's open run, comes first on its card
+    const loose = this.loosePulses[stationId];
+    const extra = loose && loose.id !== r?.id ? of(loose) : [];
     // SA3-06: a run of kind `pulse` (a door pulse sent without a checks run) is itself the attempt to witness
-    if (r?.kind === 'pulse') return { checks: null, pulses: r.stations.filter((s) => s.station_id === stationId).flatMap((s) => s.checks.map((c) => ({ runId: r.id, c }))) };
+    if (r?.kind === 'pulse') return { checks: null, pulses: [...extra, ...of(r)] };
     const st = r?.stations.find((s) => s.station_id === stationId);
-    const pulses = (r?.pulses ?? []).flatMap((p) => p.stations.filter((s) => s.station_id === stationId).flatMap((s) => s.checks.map((c) => ({ runId: p.id, c }))));
-    return { checks: st ? st.checks : null, pulses };
+    const pulses = (r?.pulses ?? []).flatMap((p) => of(p));
+    return { checks: st ? st.checks : null, pulses: [...extra, ...pulses] };
   }
 
   private stationCard(d: ValidationOverview, s: ValidationStation): TemplateResult {
