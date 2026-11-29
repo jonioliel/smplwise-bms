@@ -25,6 +25,7 @@ Rules (each one is a test in tests/test_wkcap_295.py)
 from __future__ import annotations
 
 import hashlib
+import re
 import sqlite3
 import time
 from contextlib import AbstractContextManager
@@ -77,40 +78,65 @@ ContextResolver = Callable[[sqlite3.Connection, str], EmergencyContext]
 Connect = Callable[[], AbstractContextManager]
 
 
+# FIX-WA3-2572 (review WA3-03, also noted there): the dispatcher's two per-door forms, matched by pattern instead of a split, so a
+# station id that contains a colon can never turn a release into an apply or the other way round. A client request id is
+# `[A-Za-z0-9-]{8,64}` (routers/door_windows.REQUEST_ID); the OPEN-over-LOCK supersede adds `:sup`.
+_RELEASE_FORM = re.compile(r"^([^:]+(?::sup)?):r:(.+):(\d+)$")
+_APPLY_FORM = re.compile(r"^([^:]+):(.+):(\d+)$")
+
+
 def release_id_of(request_id: str) -> str | None:
     """The incident's release request id when `request_id` is the dispatcher's per-door RELEASE id (`<release id>:r:<station>:<relay>`,
-    services/door_emergency.dispatch); None for an apply id (`<request id>:<station>:<relay>`). The release id itself may carry a colon (the
-    OPEN-over-LOCK supersede writes `<client id>:sup`), so the door part is split off from the right."""
-    parts = request_id.rsplit(":", 3)
-    if len(parts) == 4 and parts[1] == "r" and parts[0]:
-        return parts[0]
-    return None
+    services/door_emergency.dispatch); None for an apply id (`<request id>:<station>:<relay>`). The release id itself may carry `:sup` (the
+    OPEN-over-LOCK supersede writes `<client id>:sup`); the station id may carry a colon."""
+    m = _RELEASE_FORM.match(request_id)
+    return m.group(1) if m else None
 
 
 def incident_context(conn: sqlite3.Connection, request_id: str) -> EmergencyContext:
-    """The MANUAL context of a door call, from Arx's own incident record. An APPLY acts for the person who confirmed the incident
-    (`requested_by`); a RELEASE acts for, and is authorized against, the person who RELEASED it (`released_by`) - never the starter
-    (FIX-WISKEY2-2570 / WA2-01: a starter whose permission or account was removed must not block, nor be credited with, somebody else's
-    release; a releaser who is unknown, inactive or no longer entitled is refused - the policy snapshot judges the releaser; the refusal is
-    the door's audited `door.emergency.door_result`). Only `person` incidents resolve; any other actor kind raises (the fire lineage
-    producer does not exist in Arx - supply your own resolver). The account must be an active Arx account
-    (services/active_users.has_active_account, as wiskey_auto_door._principal)."""
+    """The MANUAL context of a door call, from Arx's own incident record.
+
+    RELEASE: acts for, and is authorized against, the person who RELEASED the incident (`released_by`) - never the starter
+    (FIX-WISKEY2-2570 / WA2-01). The incident is the one being released NOW (`state = 'releasing'`, the newest release first): a release
+    id reused by another incident never resolves the older incident's releaser (FIX-WA3-2572 / WA3-03; the release route also refuses a
+    reused id). The releaser must hold an active Arx account (services/active_users.has_active_account).
+
+    APPLY (an emergency OPEN): acts for the person who asked THIS door's current attempt - the person of an explicit new attempt
+    (`door_emergency_doors.attempt_by`, written by door_emergency.retry_open) or, for the first attempt and the dispatcher's bounded
+    retries of the incident, the starter (`requested_by`). FIX-WA3-2572 / WA3-01 (owner decision 29.11 = a, "in an emergency we always
+    open"): an account deactivated after Arx authorized the press does not stop the open direction - the account must exist, it need
+    not still be active; the policy snapshot (resolve_policy over that person) still judges the permissions.
+
+    Only `person` incidents resolve; any other actor kind raises (the fire lineage producer does not exist in Arx - supply your own
+    resolver). A refusal is the door's audited `door.emergency.door_result`."""
     from ..db import permission_revision
     from .active_users import has_active_account
 
     release_id = release_id_of(request_id)
+    person: Any = None
     if release_id is not None:
         # the dispatcher sends `release_request_id or request_id`: the release id first, the incident id only when no release id was stored
-        row = conn.execute("SELECT released_by, actor_kind FROM door_emergency_incidents WHERE release_request_id=?", (release_id,)).fetchone()
+        row = conn.execute("SELECT released_by, actor_kind FROM door_emergency_incidents WHERE release_request_id=? AND state='releasing' "
+                           "ORDER BY released_at DESC, rowid DESC LIMIT 1", (release_id,)).fetchone()
         if row is None:
-            row = conn.execute("SELECT released_by, actor_kind FROM door_emergency_incidents WHERE request_id=? AND COALESCE(release_request_id, '')=''",
-                               (release_id,)).fetchone()
+            row = conn.execute("SELECT released_by, actor_kind FROM door_emergency_incidents WHERE request_id=? AND COALESCE(release_request_id, '')='' "
+                               "AND state='releasing'", (release_id,)).fetchone()
+        if row is not None and row[1] == "person":
+            person = row[0]
     else:
-        row = conn.execute("SELECT requested_by, actor_kind FROM door_emergency_incidents WHERE request_id=?", (request_id.split(":", 1)[0],)).fetchone()
-    if row is None or row[1] != "person" or not isinstance(row[0], str) or not row[0]:
+        row = conn.execute("SELECT requested_by, actor_kind, id FROM door_emergency_incidents WHERE request_id=?", (request_id.split(":", 1)[0],)).fetchone()
+        if row is not None and row[1] == "person":
+            person = row[0]
+            door = _APPLY_FORM.match(request_id)
+            if door is not None:
+                retried = conn.execute("SELECT attempt_by FROM door_emergency_doors WHERE incident_id=? AND station_id=? AND relay=? AND phase='apply'",
+                                       (row[2], door.group(2), int(door.group(3)))).fetchone()
+                if retried is not None and isinstance(retried[0], str) and retried[0]:
+                    person = retried[0]  # the explicit new attempt of another person is that person's (WA3-01)
+    if not isinstance(person, str) or not person:
         raise FeatureWireError("Unauthorized", "not_sent")  # no releaser on record: refused, never the starter instead
-    user = conn.execute("SELECT id, username, display_name FROM users WHERE id=?", (row[0],)).fetchone()
-    if user is None or not has_active_account(conn, user[0]):
+    user = conn.execute("SELECT id, username, display_name FROM users WHERE id=?", (person,)).fetchone()
+    if user is None or (release_id is not None and not has_active_account(conn, user[0])):
         raise FeatureWireError("Unauthorized", "not_sent")
     principal = Principal(user_id=user[0], username=user[1], display_name=user[2] or "", source="emergency")
     return EmergencyContext(fx.human_actor(user[0]), (principal,), "arx-permissions", permission_revision(conn), "manual", True)
@@ -213,7 +239,7 @@ class DirectEmergencyEngine:
 
     def _run_budgeted(self, command: str, station_id: str, relay: int, event_ref: str, request_id: str) -> dwe.DoorOutcome:
         with self.connect() as conn:
-            self._reconcile(conn, event_ref, station_id, relay)
+            settled_now = self._reconcile(conn, event_ref, station_id, relay)
             holds = attempts(conn, event_ref, "hold_open", station_id, relay)
             releases = attempts(conn, event_ref, "release", station_id, relay)
             retry_of: str | None = None
@@ -235,8 +261,12 @@ class DirectEmergencyEngine:
                     return dwe.DoorOutcome("unknown", "attempt_live")
                 if last.state == "accepted":
                     return outcome_of(last.code)
-                if last.state == "refused":
-                    return dwe.DoorOutcome("refused", last.code or "refused")
+                if last.state == "refused" and last.request_id in settled_now:
+                    return dwe.DoorOutcome("refused", last.code or "refused")  # WisKey's answer to the attempt this door was waiting for
+                # FIX-WA3-2572 / WA3-02: a release refusal Arx already settled (and reported on the door) does not answer THIS call. The
+                # dispatcher reaches a release again only for a door row that is `pending` - the bounded retry of an UNKNOWN (handled above)
+                # or a person's explicit "release again" with a fresh confirmation: a NEW attempt (a new Request, judged afresh); a release is
+                # the close direction and never re-opens a door.
             return self._attempt(conn, command, station_id, relay, event_ref, retry_of, request_id)
 
     def _attempt(self, conn: sqlite3.Connection, command: str, station_id: str, relay: int, event_ref: str, retry_of: str | None, request_id: str) -> dwe.DoorOutcome:
@@ -307,9 +337,11 @@ class DirectEmergencyEngine:
         _commit(conn)
         return token
 
-    def _reconcile(self, conn: sqlite3.Connection, event_ref: str, station_id: str, relay: int) -> None:
-        """Before deciding: every attempt still `intent`/`sent` is read (if it has an operation) or aged into `unknown` once its request could no longer be admitted."""
+    def _reconcile(self, conn: sqlite3.Connection, event_ref: str, station_id: str, relay: int) -> set[str]:
+        """Before deciding: every attempt still `intent`/`sent` is read (if it has an operation) or aged into `unknown` once its request could no longer be admitted.
+        Returns the request ids settled by this call (FIX-WA3-2572: a refusal learnt now answers the waiting door; an older one does not)."""
         now = self.clock()
+        settled: set[str] = set()
         for command in ("hold_open", "release"):
             for a in attempts(conn, event_ref, command, station_id, relay):
                 if a.state not in LIVE:
@@ -317,38 +349,44 @@ class DirectEmergencyEngine:
                 op = operation_of(conn, a.request_id)
                 if op is not None:
                     token = self._read(conn, a.request_id, op, event_ref, command)
-                    if token is None:
-                        self._read_durable(conn, a, event_ref, command, station_id, relay)
+                    if token is not None or self._read_durable(conn, a, event_ref, command, station_id, relay):
+                        settled.add(a.request_id)
                 elif now >= fx.absolute_time(a.request_expires_at):
                     fx.settle_feature(conn, a.request_id, "unknown", "no_answer")  # sent, never answered: UNKNOWN (not resent as is; a retry is a NEW request)
                     _commit(conn)
+                    settled.add(a.request_id)
+        return settled
 
-    def _read_durable(self, conn, attempt, event_ref, command, station_id, relay):
+    def _read_durable(self, conn, attempt, event_ref, command, station_id, relay) -> bool:
+        """True when it settled the attempt."""
         mapping = fx.relay_row_for_door(conn, station_id, relay)  # WISKEY-RC5-2310: WisKey reads the history by the physical door
         if mapping is None:
-            return
+            return False
         try:
             raw = self.client.event_status(event_ref, station_id, mapping.physical_relay, mapping.revision)
         except FeatureWireError:
-            return  # no absent record is ever a never-sent proof
+            return False  # no absent record is ever a never-sent proof
         for record in raw["records"]:
             if record.get("operation_id") != attempt.operation_id or record.get("request_id") != attempt.request_id or record.get("command") != command:
                 continue
             targets = record.get("targets")
             if not isinstance(targets, list) or len(targets) != 1:
-                return
+                return False
             row = targets[0]
             if (row.get("station_id") != station_id or row.get("api_relay") != mapping.api_relay or row.get("physical_relay") != mapping.physical_relay
                     or row.get("mapping_revision") != mapping.revision):
-                return
+                return False
             token = row.get("outcome")
             if token == "acknowledged":
                 fx.settle_feature(conn, attempt.request_id, "accepted", "acknowledged")
                 _commit(conn)
-            elif token in {"denied", "superseded"}:
+                return True
+            if token in {"denied", "superseded"}:
                 fx.settle_feature(conn, attempt.request_id, "refused", token)
                 _commit(conn)
-            return
+                return True
+            return False
+        return False
 
 
 def _commit(conn: sqlite3.Connection) -> None:

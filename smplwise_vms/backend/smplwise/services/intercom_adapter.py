@@ -1374,7 +1374,10 @@ class IntercomAdapter:
             return self._fresh_reply(settings, key, entry)
         flight = self.cache.lead(ckey)
         if flight is not None:  # another request is fetching this very key: wait for it, then take its answer if it got one
-            flight.wait(timeout=(timeout or intercom_sync.COMMAND_TIMEOUT_S) + 5.0)
+            # FIX-WA3-2572 / WA3-15: the follower waits the channel's own time-out (a technical read may take TECHNICAL_TIMEOUT_S), so it
+            # does not give up early and meet the one-slot technical gate with a false `busy` while the first read is about to answer
+            limit = timeout or (TECHNICAL_TIMEOUT_S if CHANNEL_OF.get(command) == "technical" else intercom_sync.COMMAND_TIMEOUT_S)
+            flight.wait(timeout=limit + 5.0)
             entry, fresh = self.cache.peek(ckey, ttl)
             if entry is not None and fresh:
                 return self._fresh_reply(settings, key, entry)
@@ -1843,7 +1846,10 @@ class IntercomAdapter:
             raise _unsupported(unsupported)
         if not auth.event_portrait(station_id):
             raise _not_found(*EVENT_NOT_FOUND)
-        window = {"station_id": station_id, "start": (at - timedelta(seconds=1)).isoformat(), "end": (at + timedelta(seconds=1)).isoformat(), "limit": SCAN_PAGE}
+        try:
+            window = {"station_id": station_id, "start": (at - timedelta(seconds=1)).isoformat(), "end": (at + timedelta(seconds=1)).isoformat(), "limit": SCAN_PAGE}
+        except OverflowError:  # FIX-WA3-2572 / WA3-16: an instant at the edge of the calendar is no event - the uniform not-found, never a 500
+            raise _not_found(*EVENT_NOT_FOUND) from None
         reply = self._read(settings, auth.principal.user_id, "events", lambda call: events_list(call, window), project_event_page, command="events/list")
         if reply.get("events") is None:
             raise _unavailable(reply)

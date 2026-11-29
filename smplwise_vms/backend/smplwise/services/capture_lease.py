@@ -199,20 +199,21 @@ def unavailable(code: str = "capture_lease_unavailable", text: str = UNAVAILABLE
 
 
 EMERGENCY_CODE = "capture_lease_emergency"
-EMERGENCY_TEXT = "קריאת כרטיס חסומה בזמן פתיחת חירום של הדלתות"
+EMERGENCY_TEXT = "קריאת כרטיס חסומה בזמן מצב חירום של הדלתות"  # FIX-WA3-2572 / WA3-09: an OPEN or a LOCK
 EMERGENCY_REFUSE_AUDIT = "intercom.capture_lease.emergency_refuse"
 
 
 def emergency_open_in_effect(conn: sqlite3.Connection) -> str | None:
-    """CAPEMERGENCY2-295: the id of a real (not drill) emergency OPEN incident that is in effect, else None. "In effect" is the
+    """CAPEMERGENCY2-295: the id of a real (not drill) emergency incident that is in effect, else None. "In effect" is the
     incident's own state, nothing else: the states in which its apply phase holds (door_emergency.PHASE_STATES["apply"]:
-    `applying`, `in_effect`, `in_effect_partial`). From `releasing` on, the OPEN is being undone and no longer holds. A read error
-    raises (the caller fails closed)."""
+    `applying`, `in_effect`, `in_effect_partial`). From `releasing` on, the incident is being undone and no longer holds. A read error
+    raises (the caller fails closed). FIX-WA3-2572 / WA3-09: an OPEN AND a LOCK (`EMERGENCY_KINDS`) - a capture never starts during a
+    lockdown either (on_emergency_open revokes the live ones; this refuses the new ones and closes the gap)."""
     from .door_emergency import PHASE_STATES
 
     states = PHASE_STATES["apply"]
-    row = conn.execute(f"""SELECT id FROM door_emergency_incidents WHERE kind = 'open' AND drill = 0 AND state IN ({','.join('?' * len(states))})
-                           ORDER BY requested_at DESC LIMIT 1""", states).fetchone()
+    row = conn.execute(f"""SELECT id FROM door_emergency_incidents WHERE kind IN ({','.join('?' * len(EMERGENCY_KINDS))}) AND drill = 0
+                           AND state IN ({','.join('?' * len(states))}) ORDER BY requested_at DESC LIMIT 1""", (*EMERGENCY_KINDS, *states)).fetchone()
     return row[0] if row is not None else None
 
 
@@ -494,11 +495,14 @@ def on_emergency_open(conn: sqlite3.Connection, incident_id: str, kind: str = "o
         with REG.lock:
             if incident_id in REG.emergency_done:
                 return 0
-            REG.emergency_done.add(incident_id)
         if conn.execute("SELECT 1 FROM audit_log WHERE action = ? AND resource_id = ? LIMIT 1", (EMERGENCY_AUDIT, resource)).fetchone():
+            with REG.lock:
+                REG.emergency_done.add(incident_id)
             return 0
         live = len(live_refs())
         queued = on_authority_change("emergency", all=True)
+        with REG.lock:  # FIX-WA3-2572 / WA3-09: marked done only once the revoke ran (a failure above leaves it to the next call / the sweep)
+            REG.emergency_done.add(incident_id)
         if queued:
             _audit(conn, EMERGENCY_AUDIT, resource, {"incident_id": incident_id, "kind": kind, "live_leases": live, "scope": "all", "triggers": queued},
                    reason="emergency")

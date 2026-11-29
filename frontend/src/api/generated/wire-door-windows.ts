@@ -125,6 +125,7 @@ export interface DwEmergencyState {
   drill?: DwIncident | null;
   foreign_paused?: DwForeignPaused[];
   recent?: DwIncident[];
+  release_again?: DwIncident | null;
 }
 
 /** What the engine holds now (one read). */
@@ -236,6 +237,7 @@ export interface DwIncident {
   can_release?: boolean;
   can_retry_open?: boolean;
   verify_required?: boolean;
+  held_doors?: number;
 }
 
 export interface DwIncidentCounts {

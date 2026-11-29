@@ -206,7 +206,8 @@ def test_t5_abandoned_dialog_revokes_the_lease(route):
     cap = intercom_capture.CAPTURES.owned(sid, "dev-joni", touch=False)
     cap.last_seen = time.monotonic() - intercom_capture.ABANDON_S - 1
     intercom_capture.CAPTURES._tick(cap, time.monotonic())
-    assert cap.state == "cancelled" and cap.reason == "abandoned"
+    # FIX-WA3-2572 / WA3-10: the revoke is only queued here - not "cancelled / ok" before the station knows (the station stays held)
+    assert cap.state == "cancel_unknown" and cap.reason == "abandoned"
     w.step(0.25)
     assert w.row(ref)["state"] == "revoked" and w.row(ref)["reason"] == "abandoned" and ref not in w.host.leases
 

@@ -148,9 +148,12 @@ def abandon(registry: Any, capture: Any) -> None:
     session (and its own `capture_cancel` follows if the revoke is not answered in time - F1)."""
     from . import intercom_capture as ic
 
-    if registry.set_state(capture, "cancelled", None, only_from=ic.POLLED, reason="abandoned"):
+    # FIX-WA3-2572 / WA3-10: the station has not been told anything yet - the revoke is only queued (it may be held, retried, never
+    # acknowledged). `cancel_unknown` holds the station for the session's TTL (as the classic path's unanswered cancel does) and the audit
+    # row says `revoke_queued`, not `ok`; the worker's acknowledged ledger row is the confirmation
+    if registry.set_state(capture, "cancel_unknown", None, only_from=ic.POLLED, reason="abandoned"):
         cl.on_authority_change("abandoned", lease_refs=[capture.lease_ref])
-        registry._audit(capture, "intercom.card_capture.cancel", "ok", None, {"trigger": "abandoned", "lease_ref": capture.lease_ref})
+        registry._audit(capture, "intercom.card_capture.cancel", "revoke_queued", None, {"trigger": "abandoned", "lease_ref": capture.lease_ref})
 
 
 def cancel_known(db: Any, settings: Any, actor_id: str, station_id: str, lease_ref: str, session_id: str) -> None:
