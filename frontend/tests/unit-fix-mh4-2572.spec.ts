@@ -1,10 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { ApiError } from '../src/api/client';
 import * as logic from '../src/home/home-p3-logic';
-import * as rollback from '../src/screens/geometry-rollback';
-import * as memo from '../src/api/request-memo';
-import * as guest from '../src/home/home-guest-window';
-import * as zone from '../src/home/home-zone';
 import * as clock from '../src/home/home-playback-clock';
 import * as wall from '../src/home/wall-rest-logic';
 
@@ -13,7 +9,12 @@ import * as wall from '../src/home/wall-rest-logic';
 // The browser half (the built home interface and plan editor against mocks) is tests/evidence-fix-mh4-2572.spec.ts; the server half
 // smplwise_vms/backend/tests/test_fix_mh4_2572.py.
 //   npx playwright test -c playwright.unit.config.ts tests/unit-fix-mh4-2572.spec.ts
-// The modules are imported as namespaces so that a helper missing on the base build fails its test, not the whole file.
+// The modules are imported as namespaces, and the modules that are new are loaded inside their tests, so that a helper or a module
+// missing on the base build fails its test, not the whole file.
+const rollbackMod = () => import('../src/screens/geometry-rollback');
+const memoMod = () => import('../src/api/request-memo');
+const guestMod = () => import('../src/home/home-guest-window');
+const zoneMod = () => import('../src/home/home-zone');
 
 const apiErr = (status: number, code: string) => new ApiError(status, { code, user_message: code, retryable: false, correlation_id: 'c', details: {} });
 
@@ -33,6 +34,7 @@ test.describe('MH4-02: "restore structure" says when the draft is thrown away', 
   }
 
   test('a draft with unpublished changes: the confirmation says they are deleted (danger), and only then the server may discard them', async () => {
+    const rollback = await rollbackMod();
     const r = rig(true);
     expect(await rollback.runRollback('1.11 10:00', r.deps)).toBe('restored');
     expect(r.asked).toHaveLength(1);
@@ -42,6 +44,7 @@ test.describe('MH4-02: "restore structure" says when the draft is thrown away', 
   });
 
   test('a draft equal to the published structure: the plain confirmation, nothing discarded', async () => {
+    const rollback = await rollbackMod();
     const r = rig(false);
     expect(await rollback.runRollback('1.11 10:00', r.deps)).toBe('restored');
     expect(r.asked[0]).toEqual({ body: expect.not.stringContaining('יימחקו'), danger: false });
@@ -49,12 +52,14 @@ test.describe('MH4-02: "restore structure" says when the draft is thrown away', 
   });
 
   test('the draft check fails: the warning is shown rather than a loss hidden', async () => {
+    const rollback = await rollbackMod();
     const r = rig('fail');
     await rollback.runRollback('x', r.deps);
     expect(r.asked[0].danger).toBe(true);
   });
 
   test('the server finds a draft that changed meanwhile (409 draft_pending): asked again with the warning, then discarded', async () => {
+    const rollback = await rollbackMod();
     const r = rig(false, [apiErr(409, 'draft_pending'), undefined]);
     expect(await rollback.runRollback('x', r.deps)).toBe('restored');
     expect(r.asked.map((a) => a.danger)).toEqual([false, true]);
@@ -62,6 +67,7 @@ test.describe('MH4-02: "restore structure" says when the draft is thrown away', 
   });
 
   test('the autosave could not be saved: nothing is asked, nothing restored', async () => {
+    const rollback = await rollbackMod();
     const r = rig(true);
     expect(await rollback.runRollback('x', { ...r.deps, flush: async () => false })).toBe('not_saved');
     expect(r.asked).toEqual([]);
@@ -107,30 +113,35 @@ test.describe('MH4-05: the guest window and the installation zone', () => {
   // 18:00 in Israel on 2026-11-29 (UTC+2)
   const at18 = Date.parse('2026-11-29T16:00:00Z');
 
-  test('a window that already passed is refused, never turned into "now + 1 hour"', () => {
+  test('a window that already passed is refused, never turned into "now + 1 hour"', async () => {
+    const guest = await guestMod();
     expect(guest.guestWindow({ day: 'today', from: 10, to: 12 }, at18, 'Asia/Jerusalem')).toBeNull();
   });
 
-  test('a window that began starts now; tomorrow is the next calendar date in the zone', () => {
+  test('a window that began starts now; tomorrow is the next calendar date in the zone', async () => {
+    const guest = await guestMod();
     const w = guest.guestWindow({ day: 'today', from: 17, to: 20 }, at18, 'Asia/Jerusalem');
     expect(w).toEqual({ from: new Date(at18).toISOString().replace(/\.\d{3}Z$/, 'Z'), until: '2026-11-29T18:00:00Z' });
     const t = guest.guestWindow({ day: 'tom', from: 10, to: 12 }, at18, 'Asia/Jerusalem');
     expect(t).toEqual({ from: '2026-11-30T08:00:00Z', until: '2026-11-30T10:00:00Z' });
   });
 
-  test('"tomorrow" on the eve of the spring change (23:30, the next day is 23 hours) is the next date, not now + 24 h', () => {
+  test('"tomorrow" on the eve of the spring change (23:30, the next day is 23 hours) is the next date, not now + 24 h', async () => {
+    const guest = await guestMod();
     const eve = Date.parse('2026-03-26T21:30:00Z'); // 23:30 Israel time on Thursday 26.3; the clock goes forward on Friday 27.3
     const t = guest.guestWindow({ day: 'tom', from: 10, to: 12 }, eve, 'Asia/Jerusalem');
     expect(t?.from).toBe('2026-03-27T07:00:00Z'); // 10:00 IDT (UTC+3)
   });
 
-  test('the default hours come from the installation clock, not the browser', () => {
+  test('the default hours come from the installation clock, not the browser', async () => {
+    const guest = await guestMod();
     // 23:30 UTC is 01:30 in Israel: the next hour there is 02:00
     expect(guest.guestDefaultHours(Date.parse('2026-11-29T23:30:00Z'), 'Asia/Jerusalem')).toEqual({ from: 2, to: 5 });
     expect(guest.guestDefaultHours(Date.parse('2026-11-29T23:30:00Z'), 'America/New_York')).toEqual({ from: 19, to: 22 });
   });
 
-  test('the home zone follows the server answer and the wall night mode reads it', () => {
+  test('the home zone follows the server answer and the wall night mode reads it', async () => {
+    const zone = await zoneMod();
     const s = { night: true, nightStart: 22 * 60, nightEnd: 6 * 60 } as Parameters<typeof wall.isNight>[0];
     const noonUtc = Date.parse('2026-11-29T12:00:00Z'); // 14:00 Israel, 07:00 New York
     try {
@@ -169,7 +180,8 @@ test.describe('MH4-06: the recordings day is a calendar date', () => {
 // ------------------------------------------------------------------------------------------------ MH4-07 / MH4-09
 
 test.describe('MH4-07 / MH4-09: a second press after a lost answer re-sends the same request id', () => {
-  test('same thing within minutes: the same id; another thing, a known answer, or later: a new id', () => {
+  test('same thing within minutes: the same id; another thing, a known answer, or later: a new id', async () => {
+    const memo = await memoMod();
     let n = 0;
     const m = new memo.RequestMemo(() => `id-${++n}`);
     const first = m.idFor('A', 0);
