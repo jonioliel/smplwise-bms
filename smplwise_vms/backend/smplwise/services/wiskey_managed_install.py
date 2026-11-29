@@ -1035,6 +1035,12 @@ def _unverified_back(cfg: Path | None, job: dict[str, Any]) -> list[str]:
     one. A rollback run is left alone: the tree it put back is one that ran here before."""
     if cfg is None or job.get("kind") == "rollback" or not job.get("swapped"):
         return []
+    # review 6 R6AD-10: once Core was asked to start on the new tree (the run's start, or the automatic rollback that follows it), the tree
+    # may have migrated WisKey's storage - putting the old tree back here would skip the storage restore. Left in place: the run ends
+    # `failed / run_crashed` and the owner's rollback (with the storage rule) is offered (rollback_target)
+    steps = [str(s.get("name") or "") for s in job.get("steps") or () if isinstance(s, dict)]
+    if "swap" in steps and any(n.startswith("start_core") for n in steps[len(steps) - steps[::-1].index("swap"):]):
+        return []
     installed = classify(cfg)
     if installed.get("state") != "present" or installed.get("digest") != job.get("to_digest") or job.get("to_digest") == job.get("from_digest"):
         return []

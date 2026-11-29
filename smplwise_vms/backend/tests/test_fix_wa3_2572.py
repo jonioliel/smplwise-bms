@@ -232,6 +232,28 @@ def test_wa3_02_release_again_is_refused_while_a_newer_incident_exists(pw):
     assert pw.get("/doors/emergency/state").json()["active"]["id"] == newer["id"]
 
 
+def test_r6ad_02_an_open_whose_release_ended_unknown_is_offered_again(pw, monkeypatch):
+    """Review 6 R6AD-02: the live case - an emergency OPEN whose release of one door ended UNKNOWN (its bounded retry was planned but
+    never runs once the incident left `releasing`). The door is offered "release again"; one person's press sends ONE new release."""
+    monkeypatch.setattr(dwe.WiskeyEmergencyEngine, "open_supported", True)
+    assert pw.post("/doors/emergency/attestation", version=de.ATTESTATION_VERSION, accepted=True, confirmed=True).status_code == 200
+    assert pw.put("/doors/emergency/settings", changes={"doors.emergency.open_enabled": "on"}, confirmed=True).status_code == 200
+    pw.emergency.release_script = {f"{pw.ENTRY}:1": ["unknown", "acknowledged"]}
+    inc = pw.press("open").json()["incident"]
+    assert pw.release(inc["id"], "open").status_code == 200
+    assert pw.rows("SELECT state FROM door_emergency_incidents WHERE id = ?", inc["id"])[0]["state"] == "released_partial"
+    for _ in range(3):  # nothing goes out on its own
+        pw.t[0] += dt.timedelta(seconds=11)
+        de.retry_tick(pw.db, pw.settings, pw.t[0])
+    assert len(_release_calls(pw, pw.ENTRY)) == 1
+    again = pw.get("/doors/emergency/state").json().get("release_again")
+    assert again and again["id"] == inc["id"] and again["held_doors"] == 1, again
+    r = _release_with(pw, inc["id"], "open", "release-again-03")
+    assert r.status_code == 200, r.text
+    assert len(_release_calls(pw, pw.ENTRY)) == 2, "exactly one new release, on the person's press"
+    assert pw.rows("SELECT state FROM door_emergency_incidents WHERE id = ?", inc["id"])[0]["state"] == "released"
+
+
 def test_wa3_02_a_release_wiskey_refused_does_not_answer_a_later_release(fenv):
     """Direct engine: WisKey denied the first release; a later release (a new release id) is a NEW attempt, judged afresh."""
     e = fenv
@@ -346,6 +368,39 @@ def test_wa3_05_when_the_tree_cannot_be_put_back_the_owners_rollback_is_offered(
     assert wmi.tree_digest(target) == world["managed_digest"], "the new tree stayed (it could not be put back)"
     view = world["client"].get(API).json()
     assert view["rollback_available"] is True, "the previous tree is in the stage: the owner can roll back"
+
+
+def test_r6ad_10_a_crash_inside_the_automatic_rollback_leaves_the_started_tree_for_the_owners_rollback(world, monkeypatch):
+    """Review 6 R6AD-10: the new tree was STARTED (it may have migrated WisKey's storage) and failed its check; the automatic rollback
+    stopped Core and then a bookkeeping write failed. The rescue must not put the old tree back without the storage rule: Core is started
+    once, the tree stays, and the owner's rollback (which restores the storage when the schema changed) is offered."""
+    _adopted(world)
+    p = world["platform"]
+    first_start = p.start_core
+
+    def start_broken() -> str:  # from the first start on the new tree the entries do not load: verify fails -> automatic rollback
+        p.broken.add("2.0.1-rc.10")
+        return first_start()
+
+    monkeypatch.setattr(p, "start_core", start_broken)
+    real = wmi._job_update
+    armed = {"on": True}
+
+    def flaky(db: Any, job: dict[str, Any]) -> None:
+        last = job["steps"][-1] if job.get("steps") else {}
+        if armed["on"] and last.get("name") == "rollback" and last.get("state") == "running":
+            armed["on"] = False
+            raise sqlite3.OperationalError("database or disk is full")
+        real(db, job)
+
+    monkeypatch.setattr(wmi, "_job_update", flaky)
+    assert world["client"].post(API + "/upgrade").status_code == 202
+    job = _job(world)
+    assert job["state"] == "failed" and job["code"] == "run_crashed", job
+    assert p.calls[-1] == "start" and p.running, p.calls
+    target = world["cfg"] / "custom_components" / "hikvision_intercom"
+    assert wmi.tree_digest(target) == world["managed_digest"], "the started tree is not swapped back without its storage"
+    assert world["client"].get(API).json()["rollback_available"] is True
 
 
 def test_wa3_06_a_marker_move_failure_after_the_swap_undoes_the_swap(world, monkeypatch):

@@ -507,9 +507,11 @@ RELEASABLE = ("in_effect", "in_effect_partial", "applying")
 
 def release_again_doors(conn: sqlite3.Connection, row: sqlite3.Row | None) -> list[sqlite3.Row]:
     """FIX-WA3-2572 / WA3-02 (owner decision 29.11 = a): the doors a person may release AGAIN - those of a real `released_partial`
-    incident whose release ended `refused` or `unknown` with no bounded retry left. Only while the incident is still the newest real
-    incident and no other one is active: a release is addressed to the door's LATEST hold, which would be a later incident's. Empty =
-    nothing to release again."""
+    incident whose release ended `refused` or `unknown`. Only while the incident is still the newest real incident and no other one is
+    active: a release is addressed to the door's LATEST hold, which would be a later incident's. Empty = nothing to release again.
+    Review 6 R6AD-02: an UNKNOWN release of an OPEN carries a `next_at` (its bounded retry was planned) although the incident already
+    left `releasing`, so that retry never runs (`retry_tick` follows `releasing` incidents only); it is offered here like any other
+    held door - a person presses it, with the usual confirmation (`release` clears `next_at`)."""
     if row is None or row["state"] != "released_partial" or row["drill"]:
         return []
     if active_incident(conn) is not None:
@@ -518,7 +520,7 @@ def release_again_doors(conn: sqlite3.Connection, row: sqlite3.Row | None) -> li
     if newest is None or newest["id"] != row["id"]:
         return []
     return conn.execute("""SELECT station_id, relay, state, code FROM door_emergency_doors WHERE incident_id = ? AND phase = 'release'
-                           AND state IN ('refused','unknown') AND next_at IS NULL ORDER BY station_id, relay""", (row["id"],)).fetchall()
+                           AND state IN ('refused','unknown') ORDER BY station_id, relay""", (row["id"],)).fetchall()
 
 
 def release_again_candidate(conn: sqlite3.Connection) -> sqlite3.Row | None:
