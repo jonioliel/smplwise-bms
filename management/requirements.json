@@ -15767,5 +15767,21 @@
     "test_ids": [
       "AT-FIX-TK4-2572-1"
     ]
+  },
+  {
+    "id": "R-FIX-UTIL3-2571-1",
+    "title": "Third / fourth deep review utilities fixes CU3-03..CU3-37, CU4-10..12: meter replacement plausibility, preview and undo, void / re-issue double charge, report coverage, notice TV back-off, alarm not current, insights resend, readiness unknown",
+    "statement": "Third / fourth deep review utilities fixes CU3-03..CU3-37, CU4-10..12: meter replacement plausibility, preview and undo, void / re-issue double charge, report coverage, notice TV back-off, alarm not current, insights resend, readiness unknown; merged into the 2.57.0 train, change note docs/changes/FIX-UTIL3-2571.md.",
+    "task_ids": [
+      "FIX-UTIL3-2571"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-FIX-UTIL3-2571-1"
+    ]
   }
 ]

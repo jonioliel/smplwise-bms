@@ -34669,5 +34669,43 @@
     "owner": null,
     "commit": "5185e531d",
     "actual_cost_usd": null
+  },
+  {
+    "id": "FIX-UTIL3-2571",
+    "title": "Third / fourth deep review utilities fixes CU3-03..CU3-37, CU4-10..12: meter replacement plausibility, preview and undo, void / re-issue double charge, report coverage, notice TV back-off, alarm not current, insights resend, readiness unknown",
+    "epic": "SECURITY",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Third / fourth deep review utilities fixes CU3-03..CU3-37, CU4-10..12: meter replacement plausibility, preview and undo, void / re-issue double charge, report coverage, notice TV back-off, alarm not current, insights resend, readiness unknown; merged into the 2.57.0 train, change note docs/changes/FIX-UTIL3-2571.md."
+    ],
+    "requirement_ids": [
+      "R-FIX-UTIL3-2571-1"
+    ],
+    "test_ids": [
+      "AT-FIX-UTIL3-2571-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/FIX-UTIL3-2571, change note docs/changes/FIX-UTIL3-2571.md, tests"
+    ],
+    "evidence": [
+      "2026-11-28 (RELEASE-2570-TRAIN): Registered at the merge. pilot/FIX-UTIL3-2571 head 8fe6158fe merged 481769aa2 into release/2570-train (cut from v2.56.0 6ea807b2e; docs/changes/RELEASE-2570-TRAIN.md on the train). Change note docs/changes/FIX-UTIL3-2571.md. Target 2.57.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks are in docs/changes/RELEASE-2570-TRAIN.md)."
+    ],
+    "owner": null,
+    "commit": "8fe6158fe",
+    "actual_cost_usd": null
   }
 ]

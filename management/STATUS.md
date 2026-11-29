@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-11-29T06:17:57.036202+00:00
+Generated: 2026-11-29T06:57:16.801906+00:00
 
-Tasks: 807 | Requirements: 921 | Tests: 938 | Screens: 32
+Tasks: 808 | Requirements: 922 | Tests: 939 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,13 +13,13 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 517
 - IN_PROGRESS: 7
-- REVIEW: 244
+- REVIEW: 245
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 35
-- V1: 712
+- V1: 713
 - V2: 29
 - V3: 3
 
@@ -862,3 +862,4 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [FIX-SA4-2572](tasks/FIX-SA4-2572.md) | V1 | REVIEW | Fourth deep review security / admin fixes SA4-01, 02, 05, 06, SA3-06 server, SA4-07 items 5-7: entity placement rights, whole-case rights, partner token suspension, cast refusal window, acceptance pulse once per station | — |
 | [FIX-VIDEO3-2571](tasks/FIX-VIDEO3-2571.md) | V1 | REVIEW | Third deep review video fixes VD3-05, 06, 08, 09: recording windows split at the clock change, export evidence marks, NVR reboot / disk check hold, unknown settings change settled by a read, multimedia lost answer unknown | — |
 | [FIX-TK4-2572](tasks/FIX-TK4-2572.md) | V1 | REVIEW | Fourth deep review tickets fixes TK4-01..TK4-07: company VAT default, in-payment instalments overdue, settled instalment states, send-failed fixes, vendor currency, budget release on moved / cancelled work orders, draft floor move permission | — |
+| [FIX-UTIL3-2571](tasks/FIX-UTIL3-2571.md) | V1 | REVIEW | Third / fourth deep review utilities fixes CU3-03..CU3-37, CU4-10..12: meter replacement plausibility, preview and undo, void / re-issue double charge, report coverage, notice TV back-off, alarm not current, insights resend, readiness unknown | — |
