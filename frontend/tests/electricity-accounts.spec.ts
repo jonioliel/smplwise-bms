@@ -277,7 +277,9 @@ test.describe('billing settings', () => {
     await page.locator('[data-vat-input]').fill('17.5');
     await page.locator('[data-vat-from]').fill('2027-01-01');
     await page.locator('[data-dialog="vat"] [data-save]').click();
-    await expect(page.locator('[data-vat-rate]')).toContainText('17.5%');
+    // UTIL-FOLLOWUPS-2580 (review CU2-28 b): a rate dated in the future is SCHEDULED - listed, not the rate in force
+    await expect(page.locator('[data-vat-scheduled]')).toContainText('17.5%');
+    await expect(page.locator('[data-vat-rate]')).toContainText('18%');
     await tap(page.locator('[data-default-mode="inc_vat"]'));
     await expect(page.locator('[data-default-mode="inc_vat"]')).toBeChecked();
   });

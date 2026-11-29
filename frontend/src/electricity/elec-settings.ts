@@ -243,7 +243,7 @@ export class ElecSettingsPrices extends ElecBase {
 
   private vatDel(v: VatRates['items'][number], edit: boolean) {
     if (!edit || !vatDeletable(v)) return nothing;
-    return html`<button type="button" class="btn ghost sm" data-vat-delete=${v.id} ?disabled=${this.busy} aria-label=${tr('מחיקת שיעור המע״מ')} @click=${() => void this.deleteVat(v)}>${tr('מחיקה')}</button>`;
+    return html`<sw-button variant="ghost" size="sm" data-vat-delete=${v.id} ?disabled=${this.busy} description=${`${tr('מחיקת שיעור המע״מ')} ${v.rate_percent}% ${tr('מ-')}${fmtDate(v.effective_from)}`} @click=${() => void this.deleteVat(v)}>${tr('מחיקה')}</sw-button>`;
   }
 
   private async setMode(m: PriceMode) {
