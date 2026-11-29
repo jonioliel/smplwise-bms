@@ -33,6 +33,9 @@ class WaterStatus(WireModel):
     meters: int
     # FIX-FE3-2571 (FE3-12, additive): the installation's IANA zone (`time.zone`) - the water screens' dates and "today" follow it
     time_zone: str | None = None
+    # FIX-FE4-2572 (FE4-08, additive): the stored night window of the leak rule ("HH:MM") for a viewer of the meters; None otherwise
+    night_from: str | None = None
+    night_to: str | None = None
 
 
 class WaterCandidate(WireModel):

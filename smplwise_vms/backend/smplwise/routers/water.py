@@ -220,7 +220,21 @@ def status(principal: Principal = Depends(current_principal_ro), conn: sqlite3.C
         except sqlite3.OperationalError:
             n = 0
     return {"enabled": on, "can_view": can_view, "can_manage": _can(conn, principal, ws.MANAGE), "can_configure": _can(conn, principal, ws.CONFIGURE),
-            "can_ack": _can(conn, principal, ws.ACK), "can_bills": _can(conn, principal, "water.bills"), "meters": n, "time_zone": _zone(conn)}
+            "can_ack": _can(conn, principal, ws.ACK), "can_bills": _can(conn, principal, "water.bills"), "meters": n, "time_zone": _zone(conn),
+            **_night(conn, on and can_view)}
+
+
+def _night(conn: sqlite3.Connection, shown: bool) -> dict[str, str | None]:
+    """FIX-FE4-2572 (FE4-08): the stored night window of the leak rule for a viewer of the meters (not sensitive; the rest of the rules
+    stays water.manage) - a viewer without water.manage was shown the built-in 01:00-05:00 as the installation's. None when not shown
+    or not readable (the screen then names and shades no window)."""
+    if not shown:
+        return {"night_from": None, "night_to": None}
+    try:
+        rules = wa.load(conn)["rules"]
+        return {"night_from": str(rules["night_from"]), "night_to": str(rules["night_to"])}
+    except (KeyError, TypeError, sqlite3.Error):  # the tab gate never fails over a display hint
+        return {"night_from": None, "night_to": None}
 
 
 def _zone(conn: sqlite3.Connection) -> str | None:

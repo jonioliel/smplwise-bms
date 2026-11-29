@@ -185,12 +185,12 @@ class W:
     def writable(self) -> None:
         block = self.ctx.write_block()
         if block:
-            raise BRIDGE_UNAVAILABLE[block]
+            raise marked_not_sent(BRIDGE_UNAVAILABLE[block])
 
     def runtime_ready(self) -> None:
         block = tr.write_block(self.conn, self.ctx.cfg)
         if block:
-            raise BRIDGE_UNAVAILABLE[block]
+            raise marked_not_sent(BRIDGE_UNAVAILABLE[block])
 
     def rate(self) -> None:
         rate_limit(self.principal.user_id, "write", self.ctx.limits["writes_per_min"])
@@ -303,6 +303,10 @@ def bridge_call(w: W, op: str, op_id: str, *, kind: str | None = None, item_id: 
             store_finish(w.conn, op_id, "unknown")
             raise run_outcome_unknown(sent_err) from None
         store_finish(w.conn, op_id, "failed", error=exc.code)
+        if exc.code in NOT_SENT_CODES and (exc.code != "ha_unavailable" or op in RUN_OUTCOME_OPS or not isinstance(sent_err, str) or sent_err in NOT_SENT_TRANSPORT_ERRORS):
+            # FIX-FE4-2572 (FE4-01): what is left of these three here never reached Home Assistant (a run whose request may have left was
+            # turned into the 504 above); a save whose link dropped after the send keeps the plain answer (it may have been applied)
+            raise marked_not_sent(exc) from None
         raise
     finally:
         signed = None  # noqa: F841
@@ -334,6 +338,19 @@ def _raised_mid_run(error: str) -> bool:
 def run_outcome_unknown(error: str | None) -> ApiError:
     """504 `config_timeout` (the code the automations client already reads as "may have happened"), never retryable, `outcome: unknown`."""
     return ApiError(504, "config_timeout", RUN_UNKNOWN_TEXT, retryable=False, details={"outcome": "unknown", "error": error})
+
+
+# FIX-FE4-2572 (deep review 2.57 fourth pass, FE4-01): the 503 answers after which nothing left the add-on - the bridge is missing, not
+# paired or too old, or Home Assistant could not be reached. They carry `details.outcome = "not_sent"` (additive; the shape the door path
+# uses), so a client reads them as "not sent" with this sentence instead of "not known whether it ran".
+NOT_SENT_CODES = frozenset({"ha_unavailable", "bridge_not_paired", "bridge_too_old"})
+
+
+def marked_not_sent(exc: ApiError) -> ApiError:
+    """A copy of `exc` with `outcome: not_sent` when its code is one of NOT_SENT_CODES (the shared BRIDGE_UNAVAILABLE errors are never changed)."""
+    if exc.code not in NOT_SENT_CODES:
+        return exc
+    return ApiError(exc.status, exc.code, exc.user_message, retryable=exc.retryable, details={**(exc.details or {}), "outcome": "not_sent"})
 
 
 # ================================================================ ops (idempotency)

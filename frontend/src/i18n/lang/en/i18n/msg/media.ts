@@ -1302,4 +1302,6 @@ export const en = {
   // FIX-FE2-2570 (FE2-02, FE2-05): the wall photos dialog
   'מעלה {n} מתוך {total} לתיקייה "{set}"': 'Uploading {n} of {total} to the folder "{set}"',
   'למחוק את התמונה מהתיקייה? אי אפשר לשחזר אותה.': 'Delete the picture from the folder? It cannot be restored.',
+  // FIX-FE4-2572 (FE4-07): an arm / disarm / bypass whose answer was lost
+  'לא ידוע אם הפקודה בוצעה · בדקו את מצב הלוח לפני שליחה חוזרת': 'Not known whether the command was carried out · check the panel before sending it again',
 };

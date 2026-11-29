@@ -12,6 +12,7 @@ import type { SnoozeSettings } from '../api/water-billing';
 import { fmtM3, snoozeLabel, snoozeUntil } from './billing-format';
 import { waterZone } from './access'; // FIX-FE3-2571 (FE3-12): the end times in the installation's zone
 import { fmtTime } from '../electricity/format';
+import { zonedUntil } from './zone-time';
 import { elecCss } from '../electricity/styles';
 import { wt, type WtKey } from './i18n';
 
@@ -71,7 +72,8 @@ export function eventValue(e: Pick<WaterEvent, 'kind' | 'value'>): string {
 /** The alert's state chip (the log): snoozed until, open, acknowledged, closed. */
 export function eventChip(e: WaterEvent): TemplateResult {
   if (e.closed_at) return html`<span class="chip c-ok" data-tone="ok" data-event-state="closed">${e.ack_by_display ? wt('asClosedBy', { who: e.ack_by_display }) : wt('asClosed')}</span>`;
-  if (e.snoozed_until) return html`<span class="chip c-mut" data-event-state="snoozed">${wt('snoozedUntil', { t: fmtTime(e.snoozed_until) })}</span>`;
+  // FIX-FE4-2572 (FE4-02): a snooze of a day or more names its day ("מחר 14:10", "02.12.2026 14:10"), in the installation's zone
+  if (e.snoozed_until) return html`<span class="chip c-mut" data-event-state="snoozed">${wt('snoozedUntil', { t: zonedUntil(e.snoozed_until, new Date(), waterZone()) })}</span>`;
   if (e.ack_at) return html`<span class="chip c-acc" data-tone="info" data-event-state="acked">${wt('asAcked', { who: e.ack_by_display ?? '' })}</span>`;
   return html`<span class="chip ${e.severity === 'alarm' || LEAK_KINDS.includes(e.kind) ? 'c-err' : 'c-warn'}" data-tone=${e.severity === 'alarm' || LEAK_KINDS.includes(e.kind) ? 'bad' : 'warn'} data-event-state="open">${wt('asOpen')}</span>`;
 }

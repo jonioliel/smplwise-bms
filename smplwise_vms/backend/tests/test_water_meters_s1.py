@@ -107,7 +107,7 @@ def test_module_off_by_default_every_route_but_status_and_settings(app):
     c, settings = app
     s = c.get(f"{API}/status").json()
     assert s == {"enabled": False, "can_view": True, "can_manage": True, "can_configure": True, "can_ack": True, "can_bills": True, "meters": 0,
-                 "time_zone": "Asia/Jerusalem"}  # slice 3 adds can_ack / can_bills; FIX-FE3-2571 the zone
+                 "time_zone": "Asia/Jerusalem", "night_from": None, "night_to": None}  # slice 3 adds can_ack / can_bills; FIX-FE3-2571 the zone; FIX-FE4-2572 the window (module off: none)
     for url in ("/meters", "/meters/x", "/candidates", "/consumption", "/consumption.csv", "/meters/x/series", "/meters/x/readings", "/meters/x/manual-readings"):
         r = c.get(API + url)
         assert r.status_code == 404 and r.json()["code"] == "module_off", url
@@ -212,7 +212,8 @@ def test_floor_scope_narrows_the_meters_with_a_uniform_404(app, monkeypatch):
     bind(c, settings, "flo", "operator", "floor", ids["floor2"])
     f = as_user("flo")
     assert [i["id"] for i in c.get(f"{API}/meters", headers=f).json()["items"]] == [a]
-    assert c.get(f"{API}/status", headers=f).json() == {"enabled": True, "can_view": True, "can_manage": False, "can_configure": False, "can_ack": False, "can_bills": False, "meters": 1, "time_zone": "Asia/Jerusalem"}
+    assert c.get(f"{API}/status", headers=f).json() == {"enabled": True, "can_view": True, "can_manage": False, "can_configure": False, "can_ack": False, "can_bills": False, "meters": 1, "time_zone": "Asia/Jerusalem",
+                                                             "night_from": "01:00", "night_to": "05:00"}  # FIX-FE4-2572 (FE4-08): the stored window for a viewer
     for url in (f"/meters/{b}", f"/meters/{b}/series", f"/meters/{b}/readings", "/meters/nope"):
         r = c.get(API + url, headers=f)
         assert r.status_code == 404 and r.json()["code"] == "not_found", url  # invisible = missing

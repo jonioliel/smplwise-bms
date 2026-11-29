@@ -483,23 +483,31 @@ export class AutomationDrawer extends LitElement {
     return f;
   }
 
+  /** FIX-FE4-2572 (FE4-07): the request id of a run the server answered `confirmation_required` - the confirmed re-send keeps it
+   * (api/run-confirm.ts keeps one id for both sends too); any other answer forgets it. */
+  private runRid: { id: string; rid: string } | null = null;
+
   private async run(confirmed = false) {
     const it = this.item;
     if (!it || this.busy) return;
-    if (!confirmed && runNeedsConfirm(it)) { this.confirm = 'run'; return; }
+    if (!confirmed && runNeedsConfirm(it)) { this.runRid = null; this.confirm = 'run'; return; }
     this.confirm = null;
     this.busy = true;
+    const client_request_id = confirmed && this.runRid?.id === it.id ? this.runRid.rid : commandId();
+    this.runRid = null;
     try {
-      if (it.kind === 'script') await runScriptNow(it.id, this.values, { confirm: confirmed || undefined });
-      else await runAutomation(it.id, { skip_condition: true, confirm: confirmed || undefined });
+      if (it.kind === 'script') await runScriptNow(it.id, this.values, { confirm: confirmed || undefined, client_request_id });
+      else await runAutomation(it.id, { skip_condition: true, confirm: confirmed || undefined, client_request_id });
       const n = runNote(it.kind === 'script' ? 'script' : 'automation'); // FIX-FE3-2571 (FE3-02): 202 = request sent, for both kinds
       this.say(n.text, n.tone);
       this.fire('changed', { id: it.id });
       window.setTimeout(() => void this.load(true), 250);
     } catch (err) {
       const f = mapAutomationError(err);
-      if (f.kind === 'confirm' && !confirmed) this.confirm = 'run';
-      else if (f.kind === 'conflict') this.failed(err);
+      if (f.kind === 'confirm' && !confirmed) {
+        this.runRid = { id: it.id, rid: client_request_id };
+        this.confirm = 'run';
+      } else if (f.kind === 'conflict') this.failed(err);
       else {
         // FIX-FE3-2571 (FE3-02): no answer / a time-out is "not known whether it ran" (amber), not a red failure about a saved change
         const n = runNote(it.kind === 'script' ? 'script' : 'automation', err);

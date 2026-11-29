@@ -1279,4 +1279,6 @@ export const en = {
   'עדיין אין קישור בין אדם ללקוח החשבון או למונה שלו. ההרשאות עצמן נקבעות במשתמשים והרשאות; כאן אפשר רק להסתיר את המסך מהממשק הביתי.': 'There is no link yet between a person and their billing customer or meter. The permissions themselves are set in Users and permissions; here you can only hide the screen from the home interface.',
   // HOME-PERMS-WARN-2550 (owner Q2 = a): the room list is a display filter, not a permission
   'הרשימה רק מסתירה חדרים במסך הראשי של הממשק הביתי. היא לא מגבילה מצלמות, הקלטות או פעולות על מכשירים: אותן קובעות ההרשאות.': 'This list only hides rooms on the home interface’s main screen. It does not limit cameras, recordings or device actions: the permissions decide those.',
+  // FIX-FE4-2572 (FE4-07): an arm / disarm / bypass whose answer was lost
+  'לא ידוע אם הפקודה בוצעה · בדקו את מצב הלוח לפני שליחה חוזרת': 'Not known whether the command was carried out · check the panel before sending it again',
 };

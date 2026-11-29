@@ -81,6 +81,7 @@ export abstract class MeterCardBase<D, K extends string> extends LitElement {
   @state() protected busy = false;
   @state() protected actionError = '';
   private seq = 0;
+  private rseq = 0;
 
   protected constructor(range: MeterRange) {
     super();
@@ -129,8 +130,14 @@ export abstract class MeterCardBase<D, K extends string> extends LitElement {
 
   /** Re-read the meter without the loading state (after a rename or a conflict). */
   protected async refresh() {
+    // FIX-FE4-2572 (FE4-04): a re-read that answers after the card moved to another meter (a newer load) or after a newer re-read is dropped
+    const load = this.seq;
+    const mine = ++this.rseq;
+    const id = this.meterId;
     try {
-      this.detail = await this.fetchDetail();
+      const d = await this.fetchDetail();
+      if (load !== this.seq || mine !== this.rseq || id !== this.meterId) return;
+      this.detail = d;
     } catch {
       /* the card keeps what it has */
     }
