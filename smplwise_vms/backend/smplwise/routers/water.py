@@ -343,6 +343,7 @@ def _replace_prepare(request: Request, conn: sqlite3.Connection, meter_id: str, 
     if at > now + 300:
         raise _err(422, "validation", "מועד ההחלפה בעתיד.", "The replacement time is in the future.", fields=["at"])
     row = wm.require_row(conn, meter_id)
+    wm._check_revision(row, body.revision)  # a stale screen is told so first (the checks below read the current counter life)
     if row["status"] == "retired":
         raise _err(409, "meter_retired", "המונה הוצא משימוש.", "The meter is retired.")
     final_ml = None if body.old_final_reading_l is None else int(round(body.old_final_reading_l * 1000))
@@ -704,7 +705,7 @@ def undo_manual(meter_id: str, reading_id: str, request: Request, principal: Pri
             raise _err(409, "reading_undo_refused", "אי אפשר לבטל את הקריאה: המונה המשיך מאז.", "The reading cannot be undone: the counter moved on.", reason=why)
     wstore.void_manual_reading(conn, reading_id, at=now_iso(), by=principal.user_id, reason=body.reason)
     if r["effect_reason"] in REPLACEMENT_REASONS:  # the closed counter life no longer shows the undone final reading
-        conn.execute("UPDATE water_meter_epochs SET end_reading_ml = NULL WHERE id = ? AND meter_id = ?", (r["epoch_id"], meter_id))
+        wstore.clear_epoch_end(conn, r["epoch_id"], meter_id)
     audit(conn, actor=principal, action="infra.water.reading.undo", decision="allowed", resource_type="water_meter", resource_id=meter_id, request_id=_rid(request),
           details={"reading_id": reading_id})
     return _reading_out(wstore.manual_reading(conn, reading_id))

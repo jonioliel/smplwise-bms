@@ -30,6 +30,16 @@ base before the fix: the new tests fail there (section "Tests").
 | CU3-36 | Water accounts tiles: when some statuses are missing (first 60 accounts, a failed read) the tile says "חלקי: n מתוך m חשבונות". |
 | CU3-37 | Water meter card: a failed refresh keeps the open alerts / readings and says "לא ניתן לרענן כרגע. מוצג המצב האחרון שנקרא." |
 
+## Fourth review on this branch (`docs/review/DEEP-REVIEW-2572-COMMS-UTILITIES.md`, read at 39787dd1c)
+
+| Id | Fix |
+|---|---|
+| CU4-10 | The undo of a replaced meter's final reading compares with what the sealed bills billed of THIS meter (`energy_calibration.billed_through` / `water_billing.billed_through`: the latest `meters[].end.at` of the meter in issued / sent / paid snapshots), not the period end - a meter silent before the last period end can be undone (manual readings keep the old rule). |
+| CU4-11 | A meter silent longer than the raw retention (its cursor row pruned, nothing older kept) counts its last gap at the replacement again (cap and daily-use judgement unchanged); the span's start row is written back for the undo, and the electricity undo also takes the start from the main database (`span_from`, `system_raw_wh`). |
+| CU4-12 | Home alarm: arm / disarm stay usable; "no connection, last state shown" after two failed reads in a row (the full screen's rule) or with the platform link down (`homeAlarmRead`); while not current the panels are re-read on their own (`alarmRetryMs`: 5 s doubling to 1 min). |
+| CU3-24 (rest) | A running month in the monthly report is compared with the same number of days of the previous month / last year; "F" and "℉" sensors are converted to Celsius (`temperature.is_fahrenheit`). The feed parts (zero-length events, UNTIL in UTC) are in `calendar_sync/ics.py`, which FIX-CAL3-2571 changes - left to that row. |
+| CU3-35 / CU4-17 | The water forms' "today" uses the installation zone (`time.zone` through the shared settings cache, `water/site-zone.ts`), the product default zone only until it is read. |
+
 Not done here (other rows' areas or beyond a fix row): CU3-01, 02, 05, 11, 12, 13, 17, 18, 22 (calendar - FIX-CAL3-2571), CU3-19, 20, 21, 23,
 CU3-24 temperature / feed parts, CU3-25..32, 38..42.
 

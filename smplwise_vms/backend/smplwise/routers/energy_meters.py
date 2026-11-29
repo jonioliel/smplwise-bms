@@ -258,8 +258,10 @@ def _replace_prepare(request: Request, conn: sqlite3.Connection, meter_id: str, 
     final_wh = None if body.old_final_reading_kwh is None else int(round(body.old_final_reading_kwh * 1000))
     start_wh = None if body.new_start_reading_kwh is None else int(round(body.new_start_reading_kwh * 1000))
     p = _provider(request, conn)
+    row = meters.require(conn, meter_id)
+    meters._check_revision(row, body.revision)  # a stale screen is told so first (the checks below read the current counter life)
     # FIX-UTIL3-2571 (CU3-03 / CU3-16): billed span, explicit instant before the latest reading, power cap, monotonic, daily-use judgement
-    chk = ecal.replacement_checks(conn, p.store, p.tz, meters.require(conn, meter_id), at=int(at.timestamp()), final_wh=final_wh, explicit_at=body.at is not None)
+    chk = ecal.replacement_checks(conn, p.store, p.tz, row, at=int(at.timestamp()), final_wh=final_wh, explicit_at=body.at is not None)
     return at, final_wh, start_wh, chk, p
 
 

@@ -2359,5 +2359,6 @@
 "מועד ההחלפה בתוך תקופה שכבר חויבה. אפשר להחליף רק אחרי סוף החיוב האחרון.": "The replacement time is inside a period that was already billed. Replace only after the end of the last bill.",
 "מועד ההחלפה לפני הקריאה האחרונה של המונה במערכת.": "The replacement time is before the meter's latest reading in the system.",
 "הקריאה הסופית גבוהה מהסביר להספק המרבי של המונה מאז הדיווח האחרון. בדקו את הקריאה.": "The final reading is higher than the meter's maximum power allows since its last report. Check the reading.",
-"הקריאה הסופית חריגה לעומת הצריכה בימים האחרונים. בדקו אותה ואשרו את ההחלפה במפורש.": "The final reading is far from the recent daily use. Check it and confirm the replacement explicitly."
+"הקריאה הסופית חריגה לעומת הצריכה בימים האחרונים. בדקו אותה ואשרו את ההחלפה במפורש.": "The final reading is far from the recent daily use. Check it and confirm the replacement explicitly.",
+"הקריאה הסופית גבוהה מהסביר לספיקה המרבית של המונה מאז הדיווח האחרון. בדקו את הקריאה.": "The final reading is higher than the meter's maximum flow allows since its last report. Check the reading."
 }
