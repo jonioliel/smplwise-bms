@@ -61,6 +61,35 @@ async function credentials(page: Page, username: string, password: string) {
   await login.locator('[data-arx-submit]').click();
 }
 
+// GATE-RUN3-FIX-2570: the code-step answers come from the real backend, which under the release gate's load took seconds to refuse a
+// wrong code (run 3 at c3a352e63: the wrong code was counted at 19:13:42.1 UTC, its refusal audited only at 19:13:44, and the 5 s
+// default ran out before the message showed). The assertions are unchanged; only the wait for the server's answer is longer.
+const ANSWER_MS = 20_000;
+
+/** The administrator's reset of dana's factors (the name typed as confirmation), from a page signed in as an administrator. */
+async function resetDana(page: Page): Promise<{ status: number; body: unknown }> {
+  return page.evaluate(async () => {
+    const r = await fetch('api/v1/auth/second-factor/users/u-viewer', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirm: 'dana' }) });
+    return { status: r.status, body: await r.json().catch(() => null) };
+  });
+}
+
+const resetCount = (audit: unknown) => (JSON.stringify(audit).match(/auth\.second_factor\.reset/g) ?? []).length;
+
+// GATE-RUN3-FIX-2570: a failed attempt left dana enrolled in the shared fixture backend, so the gate's retry ("failed again alone")
+// stopped at step 1 for that reason only. After a failure the administrator removes dana's factor, so a retry starts as the first run did.
+test.afterEach(async ({ browser }, info) => {
+  if (info.status === info.expectedStatus || info.project.name !== 'desktop') return;
+  const admin = await device(browser);
+  try {
+    await credentials(admin.page, 'joni', 'pw-joni');
+    await expect(admin.page.locator('sw-app')).toBeVisible({ timeout: ANSWER_MS });
+    await resetDana(admin.page);
+  } finally {
+    await admin.context.close();
+  }
+});
+
 test('enrol, sign in with the code, no replay, administrator reset', async ({ browser }) => {
   test.skip(test.info().project.name !== 'desktop', 'desktop only');
   const errors: string[] = [];
@@ -74,14 +103,17 @@ test('enrol, sign in with the code, no replay, administrator reset', async ({ br
   await expect(first.page.locator('sw-app')).toBeVisible();
   const menu = first.page.locator('sw-app sw-user-menu [data-profile-menu-panel]');
   // a late refresh of the shell can close a menu that was just opened: open it again until the account level shows
+  // GATE-RUN3-FIX-2570: ... and until the second-factor section is open (on a loaded PC the refresh came after the account level showed,
+  // and the summary click then waited for a menu that had closed)
+  const section = menu.locator('[data-my-second-factor] sw-second-factor');
   await expect(async () => {
     if (!(await first.page.locator('sw-app sw-user-menu[open]').count())) await first.page.locator('sw-app [data-profile-menu]').click();
     await expect(first.page.locator('sw-app sw-user-menu[open]')).toHaveCount(1, { timeout: 2000 });
-    await menu.locator('[data-menu-account]').click({ timeout: 3000 });
+    if (!(await menu.locator('[data-menu-level="account"]').isVisible())) await menu.locator('[data-menu-account]').click({ timeout: 3000 });
     await expect(menu.locator('[data-menu-level="account"]')).toBeVisible({ timeout: 2000 });
+    if (!(await menu.locator('details[data-my-second-factor][open]').count())) await menu.locator('[data-my-second-factor] summary').click({ timeout: 3000 });
+    await expect(section.locator('[data-sf-state]')).toBeVisible({ timeout: 3000 });
   }).toPass({ timeout: 40_000 });
-  await menu.locator('[data-my-second-factor] summary').click();
-  const section = menu.locator('[data-my-second-factor] sw-second-factor');
   await expect(section.locator('[data-sf-state]')).toHaveText('כבוי');
   await section.locator('[data-sf-enable]').click();
   await expect(section.locator('svg[data-sf-qr]')).toBeVisible();
@@ -98,22 +130,22 @@ test('enrol, sign in with the code, no replay, administrator reset', async ({ br
   second.page.on('pageerror', (e) => errors.push(e.message));
   await credentials(second.page, 'dana', 'pw-dana');
   const login = second.page.locator('arx-login');
-  await expect(login.locator('h1')).toHaveText('אימות דו־שלבי');
+  await expect(login.locator('h1')).toHaveText('אימות דו־שלבי', { timeout: ANSWER_MS });
   await expect(login.locator('#code')).toBeVisible();
   await expect(second.page.locator('sw-app')).toHaveCount(0);
   await second.page.screenshot({ path: test.info().outputPath('k11-login-code-step.png') });
   // a wrong code is refused and the step stays
   await login.locator('#code').fill('000000');
   await login.locator('[data-arx-verify]').click();
-  await expect(login.locator('[data-arx-error]')).toContainText('קוד האימות אינו נכון');
+  await expect(login.locator('[data-arx-error]')).toContainText('קוד האימות אינו נכון', { timeout: ANSWER_MS });
   await expect(login.locator('#code')).toBeVisible();
   // the confirm code of step 1 is spent (same 30 s step): replay refused; the next step's code is accepted
   await login.locator('#code').fill(confirmCode);
   await login.locator('[data-arx-verify]').click();
-  await expect(login.locator('[data-arx-error]')).toBeVisible();
+  await expect(login.locator('[data-arx-error]')).toBeVisible({ timeout: ANSWER_MS });
   await login.locator('#code').fill(totp(secret, 1));
   await login.locator('[data-arx-verify]').click();
-  await expect(second.page.locator('sw-app')).toBeVisible();
+  await expect(second.page.locator('sw-app')).toBeVisible({ timeout: ANSWER_MS });
   await expect(second.page.locator('arx-login')).toHaveCount(0);
   expect((await second.page.request.get(`${ARX}api/v1/me`)).status()).toBe(200);
 
@@ -124,14 +156,13 @@ test('enrol, sign in with the code, no replay, administrator reset', async ({ br
   await expect(adminDev.page.locator('sw-app')).toBeVisible();
   // FIX-SECURITY2-2570 (SA2-05 c, the spec joined the gate): since MFA-RESET-HARDENING-2510 the administrator types the user's name
   // (`{"confirm"}`), and the answer also names each factor kind removed (MFA-SECFIX-2500 SR-2)
-  const reset = await adminDev.page.evaluate(async () => {
-    const r = await fetch('api/v1/auth/second-factor/users/u-viewer', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirm: 'dana' }) });
-    return { status: r.status, body: await r.json() };
-  });
+  // GATE-RUN3-FIX-2570: counted before and after, so a reset left by an earlier attempt (the afterEach above) never satisfies the check
+  const resetsBefore = resetCount(await adminDev.page.evaluate(async () => (await fetch('api/v1/audit?prefix=auth.second_factor&limit=200')).json()));
+  const reset = await resetDana(adminDev.page);
   expect(reset.status, JSON.stringify(reset.body)).toBe(200);
   expect(reset.body).toMatchObject({ user_id: 'u-viewer', removed: true });
-  const audit = await adminDev.page.evaluate(async () => (await fetch('api/v1/audit?prefix=auth.second_factor&limit=20')).json());
-  expect(JSON.stringify(audit)).toContain('auth.second_factor.reset');
+  const audit = await adminDev.page.evaluate(async () => (await fetch('api/v1/audit?prefix=auth.second_factor&limit=200')).json());
+  expect(resetCount(audit)).toBe(resetsBefore + 1);
 
   // 4. dana signs in again without a code
   const third = await device(browser);
