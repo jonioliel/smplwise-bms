@@ -77,7 +77,7 @@ def nested(sched_app):  # noqa: F811 - the shared fixture
     assert c.post(f"{API}/ha/bridge/ping", json=ha_bridge.sign(tr.secret, {"version": "0.6.1"})).status_code == 200
     # FIX-AUTOMATION3-2571: CREATING a schedule of these items is judged for what they reach too (CD3-21 / VD3-04) - the administrator who
     # creates them holds door.unlock (granted by name, never implied by a role) and marks the scripts (owner decision 2)
-    grant(c, "joni", "Unlock", ["door.unlock"])
+    grant(c, "joni", "Administrator unlock", ["door.unlock"])
     return app, s, c, fake, tr
 
 

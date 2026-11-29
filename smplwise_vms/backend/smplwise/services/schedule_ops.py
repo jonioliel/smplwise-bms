@@ -802,6 +802,9 @@ def run(w: W, schedule_id: str, slot_index: int | None, skip_conditions: bool, c
         door_slot = slot_index if slot_index is not None else (0 if len(core["slots"]) == 1 else None)
         if door_slot is not None and 0 <= door_slot < len(core["slots"]):
             door_run_guard.judge_schedule_slot(w.conn, schedule_id, item, door_slot)
+        # FIX-AUTOMATION3-2571: the schedule's own rights now include what its scripts / scenes reach (item_run_reasons); name what they reach
+        # on the audit row first, so a refusal by those rights carries `nested_*` exactly as the nested gate's own refusal does
+        nested_run_gate(w, {"actions": [a for sl in cls["slots"] for a in sl["actions"]]}, check=False)
         old_rights(w, core, cls)
         # SCHEDIMPACT-295 (review 4 V-02): a run-now of a local person - the whole current content is judged (as the bridge does)
         schedule_identity.check(w.conn, w.principal, core, op="run", request_id=w.request_id)
@@ -873,7 +876,7 @@ def run(w: W, schedule_id: str, slot_index: int | None, skip_conditions: bool, c
 # SCHED-NESTED-2580: a run-now of a slot that runs a script / a scene is judged for what that item reaches, exactly as running it directly
 # (automation_ops.run_script, the device route's `scene.turn_on` / `script.turn_on`; FIX-AUTOMATION2-2570)
 
-def nested_run_gate(w: W, slot_res: dict[str, Any]) -> dict[str, Any]:
+def nested_run_gate(w: W, slot_res: dict[str, Any], *, check: bool = True) -> dict[str, Any]:
     """The slot's scripts and scenes: a script's own sensitive steps and those of every scene / script / triggered automation it calls,
     transitively (`automation_scope.run_closure`), and a scene's sensitive members (`automation_scope.scene_sensitive_steps`), each need what its
     manual action needs (403 `grant_required` / `entity_not_controllable` / the remote channel's alarm code); a call - or a scene - whose
@@ -921,7 +924,7 @@ def nested_run_gate(w: W, slot_res: dict[str, Any]) -> dict[str, Any]:
         w.details.update(nested_classes=list(dict.fromkeys(s["sens"] for s in nested)), nested_entities=list(dict.fromkeys(s["entity_id"] for s in nested)))
     if unknown:
         w.details.update(nested_unknown=list(dict.fromkeys(unknown)))
-    if first is not None:
+    if first is not None and check:
         raise aops.reason_error(first)
     return {"steps": steps, "sensitive": sensitive}
 
