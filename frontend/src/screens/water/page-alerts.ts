@@ -75,8 +75,12 @@ export class WaterAlertsPage extends LitElement {
   private stop?: () => void;
   private poller = new PollController(this); // CR-POLL-SCREENS-B-2440 (D2): the shared poll - visible only, never two reads at once, one catch-up read on return
 
+  /** UTIL-FOLLOWUPS-2580: the table card's rows overflow it (measured while it is not paged). The card is as tall as its rows, so the
+   * pages start only once the rows do not fit - a short log keeps the card as it was (no page break measured against a card that has no
+   * room to spare). Back to false when the set changes or shrinks. */
+  @state() private overflowing = false;
   /** UTIL-FOLLOWUPS-2580: the measured pages of the table card (keep the place on a poll, a resize and "older alerts") */
-  private fit = new PageFit(this, () => this.renderRoot.querySelector<HTMLElement>('[data-alerts-region]'), () => this.phase === 'ready' && this.items.length > 0, undefined, { keep: true, content: true });
+  private fit = new PageFit(this, () => this.renderRoot.querySelector<HTMLElement>('[data-alerts-region]'), () => this.phase === 'ready' && this.items.length > 0 && this.overflowing, undefined, { keep: true, content: true });
 
   static styles = [waterCss, bubbleChrome, css`
     .fitsec { display: block; }
@@ -90,6 +94,12 @@ export class WaterAlertsPage extends LitElement {
 
   protected willUpdate() {
     this.toggleAttribute('data-fit', this.fit.fits);
+  }
+
+  protected updated() {
+    if (this.overflowing || this.phase !== 'ready') return;
+    const r = this.renderRoot.querySelector<HTMLElement>('[data-alerts-region]');
+    if (r && r.scrollHeight - r.clientHeight > 1) this.overflowing = true;
   }
 
   connectedCallback() {
@@ -120,6 +130,7 @@ export class WaterAlertsPage extends LitElement {
       if (my !== this.loadSeq) return; // a newer read (another filter) won
       // more rows loaded than one read returns: the fresh head, then the older rows already loaded (water/alert-pages.ts)
       const f = initial ? { items: r.items, cursor: r.next_cursor } : foldRefresh(this.items, this.cursor, r.items, r.next_cursor);
+      if (initial || f.items.length < this.items.length) this.overflowing = false;
       this.items = f.items;
       this.cursor = f.cursor;
       this.summary = r.summary;
