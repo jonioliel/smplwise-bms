@@ -34,7 +34,10 @@ def _circuit(cid: str, switch: str) -> dict:
 def _save(c: TestClient, vid: str, circuits: list[dict], user: str | None = None):
     h = as_user(user) if user else {}
     g = c.get(f"{API}/plan-versions/{vid}/geometry?draft=true", headers=h).json()
-    return c.put(f"{API}/plan-versions/{vid}/geometry", json={"doc": dict(g["doc"], circuits=circuits), "base_revision": g["geometry"]["revision"]}, headers=h)
+    # a label keeps the structure publishable (a document with circuits only counts as empty - pg.is_empty)
+    label = {"id": "lb1", "text": "מבואה", "position": [0.5, 0.5], "level_id": g["doc"]["levels"][0]["id"], "size": 14}
+    return c.put(f"{API}/plan-versions/{vid}/geometry", json={"doc": dict(g["doc"], circuits=circuits, labels=[label]), "base_revision": g["geometry"]["revision"]},
+                 headers=h)
 
 
 def _publish(c: TestClient, vid: str, user: str | None = None):
