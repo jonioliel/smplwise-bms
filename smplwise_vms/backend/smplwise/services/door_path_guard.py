@@ -171,11 +171,14 @@ def check_capture(conn: sqlite3.Connection, entity_ids: list[str]) -> None:
 # door exists at all (without one nothing can be a WisKey door; the matchers above still refuse unknown lock targets).
 
 def _door_counts(res: door_path.Resolution) -> Counter[tuple[Any, ...]]:
+    """FIX-CD5-2573 (CD5-03): a step whose door cannot be resolved counts once PER ENTITY behind it (reason, entity) - a step that
+    already had one possible-door target cannot swap it for, or add, another; a step that names no entity keeps the reason key."""
     c: Counter[tuple[Any, ...]] = Counter()
     for s in res.door_steps:
         c[("door", s.entity_id or "", s.station_id or "", s.relay)] += 1
     for u in res.unresolved:
-        c[("unresolved", u.reason)] += 1
+        for e in u.keys or ("",):
+            c[("unresolved", u.reason, e)] += 1
     return c
 
 
@@ -190,7 +193,7 @@ def _added(new: door_path.Resolution, old: door_path.Resolution | None) -> tuple
             label = key[1] if key[0] == "door" and key[1] else "?"
             if label not in out:
                 out.append(label)
-            only_possible = only_possible and key == ("unresolved", "template_entity")
+            only_possible = only_possible and key[:2] == ("unresolved", "template_entity")
     return out, bool(out) and only_possible
 
 
