@@ -93,4 +93,33 @@ CU3-12 (re-verify, fix if real). Each finding was confirmed at the base by readi
 New: `smplwise_vms/backend/tests/test_calendar_sync_fix_2571.py` (provider answers are fixtures in the documented Google / Graph / Outlook
 iCal shapes; no network).
 
-RESULTS: filled in below from the runner (slot B, `SW_WIRE_STRICT=1`, one pytest process per file).
+Runner, slot B, `SW_WIRE_STRICT=1`, one pytest process per file, one worktree at `dff8d5aca` (the BEFORE runs check out the older
+product code `smplwise_vms/backend/smplwise` into it and keep the new test file).
+
+BEFORE:
+- base product code (`831da0898`): `test_calendar_sync_fix_2571.py` 20 failed, 4 passed - the 4 are the controls (two listed instances,
+  a real provider series deleted outside, one removed Graph occurrence, the echo of an Arx deletion which the base never relists).
+- first branch commit (`20d8bac88`, CU3 fixes only): 7 failed (the three CU4 tests and the CU3-24 tests except the date-UNTIL
+  control), 17 passed.
+
+AFTER (`dff8d5aca`; the next commit changes only this note):
+| File | Result |
+|---|---|
+| `test_calendar_sync_fix_2571.py` | 24 passed |
+| `test_calendar_sync_fix_2570.py` | 19 passed |
+| `test_calendar_sync_2300.py` | 38 passed |
+| `test_calendar_connect_2330.py` | 30 passed |
+| `test_calendar_engine_2300.py` | 45 passed |
+| `test_calendar_attendees_2343.py` | 20 passed |
+| `test_calendar_feed_review_2351.py` | 16 passed |
+| `test_wire_calendar_2470.py` | 3 passed |
+| `test_calendar_far_series_fail_closed_2570.py` | 3 passed |
+| `test_calendar_far_series_2540.py` | 5 passed |
+| `test_calendar_recurrence_2300.py` | 23 passed |
+| `test_singletons_registered.py` | 4 passed |
+| `test_timeutil_formats.py` | 55 passed |
+| ruff (`smplwise` + the new test file) | clean |
+
+NOT_RUN: the rest of the backend suite (the train gate runs it), any browser spec (no screen changed), any real Google / Microsoft
+account or published Outlook feed (no network in this task; the Graph all-day value under `Prefer: UTC` and the delta answer for a
+deleted master stay as documented, not observed).
