@@ -673,6 +673,14 @@ export class TicketsContacts extends LitElement {
     </div>`;
   }
 
+  /** FIX-TK5-2573 (review R6MT-06): the name of the person's company when that company says "amounts include VAT" - the server then
+   * reads "include" for him whatever his own row says (costs.vat_profile: the person OR the company), so his switch is not offered. */
+  private companyIncludesVat(d: Draft): string | null {
+    if (d.kind !== 'person' || !d.vendor_id) return null;
+    const co = (this.kind === 'person' ? this.vendorRows : this.rows ?? []).find((x) => x.id === d.vendor_id);
+    return co?.vat_default === 'included' ? co.display_name : null;
+  }
+
   /** slice 9: the cost-claim defaults of the contact (11A.1 / 11A.2); the hourly rate only for holders of tickets.costs.view (11A.8). */
   private costFields(d: Draft): TemplateResult {
     const rates = !isApi() || canAnywhere('tickets.costs.view');
@@ -683,7 +691,8 @@ export class TicketsContacts extends LitElement {
         .options=${modes.map((m) => ({ value: m, label: m ? ct(`m_${m}` as 'm_required') : ct('ctCostClaimDefault'), attrs: { 'data-field': `cost_claim:${m || 'default'}` } }))}></sw-segmented></div>
       <div class="row wide"><span class="lbl">${ct('ctVatExempt')}</span>
         <sw-toggle label=${ct('ctVatExempt')} labelHidden .checked=${d.vat_exempt} data-field="vat_exempt" @change=${(e: CustomEvent<{ checked: boolean }>) => this.set({ vat_exempt: e.detail.checked })}></sw-toggle></div>
-      ${d.vat_exempt ? nothing : html`<div class="fld wide"><span>${ct('ctVatDefault')}</span>
+      ${d.vat_exempt ? nothing : this.companyIncludesVat(d) ? html`<div class="fld wide" data-field="vat_default:company"><span>${ct('ctVatDefault')}</span>
+        <small class="mut">${ct('ctVatFromCompany', { name: this.companyIncludesVat(d) ?? '' })}</small></div>` : html`<div class="fld wide"><span>${ct('ctVatDefault')}</span>
         <sw-segmented radio label=${ct('ctVatDefault')} value=${d.vat_default} @change=${(e: CustomEvent<SegmentedChange>) => this.set({ vat_default: e.detail.value as 'excluded' | 'included' })}
           .options=${(['excluded', 'included'] as const).map((v) => ({ value: v, label: v === 'excluded' ? ct('amountsExcl') : ct('amountsIncl'), attrs: { 'data-field': `vat_default:${v}` } }))}></sw-segmented></div>`}
       ${rates ? html`<label class="fld"><span>${ct('ctRate')}</span><input class="in" inputmode="decimal" dir="ltr" maxlength="20" data-field="labor_rate"

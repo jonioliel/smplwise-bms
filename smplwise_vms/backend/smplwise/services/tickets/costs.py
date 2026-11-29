@@ -133,11 +133,17 @@ def vat_profile(contact: Mapping[str, Any], vendor: Mapping[str, Any] | None) ->
     a): the default of a contact that works for a company is the COMPANY's ("prices include VAT" set once on the company reaches every
     technician of it); a contact without a company keeps its own; `excluded` when nothing is stored. (`vat_default` is NOT NULL with the
     column default `excluded`, so "the contact's, else the company's" never reached the company.) Every quote / claim form and the
-    server's computation read this one rule (costs.draft, quotes._vat_mode, the quote form, the RFQ vendor form)."""
+    server's computation read this one rule (costs.draft, quotes._vat_mode, the quote form, the RFQ vendor form).
+    FIX-TK5-2573 (deep review TK5-01, owner decision a, no DB change): `included` is the only value that can be an explicit choice (the
+    column cannot say "not set"), so the default is `included` when the contact's own row OR the company's row says so - the technician
+    whose own row says "prices include VAT" keeps it (the TK4-01 change had silently switched it off), and a company's choice still reaches
+    its technicians. Else `excluded`."""
     exempt = bool(contact.get("vat_exempt") or (vendor or {}).get("vat_exempt"))
     if exempt:
         return True, "none"
-    return False, (vendor or contact).get("vat_default") or "excluded"
+    if "included" in (contact.get("vat_default"), (vendor or {}).get("vat_default")):
+        return False, "included"
+    return False, "excluded"
 
 
 def assignment_mode(conn, ticket: Mapping[str, Any], assignment: Mapping[str, Any]) -> str:

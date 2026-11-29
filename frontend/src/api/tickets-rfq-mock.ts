@@ -65,6 +65,9 @@ interface DVendor {
   declined_at: string | null;
   decline_reason: string | null;
   link: 'live' | 'revoked' | 'none';
+  /** FIX-TK5-2573 (TK5-03): why the link died, and its generation */
+  link_reason?: string | null;
+  link_gen?: number;
   quotes: DQuote[];
   messages: RfqMessage[];
   revision: number;
@@ -301,7 +304,7 @@ function detail(r: DRfq): RfqDetail {
     return {
       id: v.id, contact: { ...v.contact, kind: 'vendor', erased: false }, channel: v.channel, state: vs, invited_at: v.invited_at, sent_at: v.sent_at,
       first_opened_at: v.first_opened_at, open_count: v.open_count, quoted_at: v.quoted_at, declined_at: v.declined_at, decline_reason: v.decline_reason,
-      link: { state: v.link, expires_at: r.due_at, sent_via: v.channel === 'manual' ? null : v.channel }, delivery: null,
+      link: { state: v.link, expires_at: r.due_at, sent_via: v.channel === 'manual' ? null : v.channel, revoked_reason: v.link === 'revoked' ? v.link_reason ?? 'manual' : null }, delivery: null,
       quote: q && f ? { id: q.id, version: q.version, state: q.state, created_at: q.created_at, total_minor: f.total, subtotal_minor: f.subtotal, currency: q.currency,
         work_from: q.work_from, work_to: q.work_to, revision: q.revision, has_note: !!q.note?.trim() } : null,
       messages: v.messages.length, questions: qCounts(r, v), revision: v.revision, require_code: v.require_code, channel_choice: v.channel_choice ?? 'auto',
@@ -311,6 +314,8 @@ function detail(r: DRfq): RfqDetail {
         quote_on_behalf: (open || state === 'awarded') && !['draft', 'removed', 'awarded', 'not_awarded'].includes(vs),
         decline_on_behalf: !ended && state !== 'draft' && ['sent', 'opened', 'expired', 'withdrawn'].includes(vs),
         message: vs !== 'draft' && vs !== 'removed',
+        // FIX-TK5-2573 (TK5-03): the server's rule - an invited vendor (by a message) of an open request whose link died
+        new_link: (state === 'sent' || state === 'collecting') && ['sent', 'opened', 'quoted'].includes(vs) && v.channel !== 'manual' && v.link !== 'live',
       },
     };
   });
@@ -535,6 +540,10 @@ export const mockRfq: RfqBackend = {
     if (r.state !== 'draft' && (body.title !== undefined || body.description !== undefined || body.place_text !== undefined || body.allowed_line_kinds !== undefined)) {
       fail(409, 'rfq_field_locked', 'השדה נעול אחרי השליחה');
     }
+    // FIX-TK5-2573 (TK5-05): after the award the server takes the internal owner only (EDITABLE_AFTER_AWARD) - the demo says the same
+    if ((r.state === 'awarded' || r.state === 'ordered') && (body.due_at !== undefined || body.work_from !== undefined || body.work_to !== undefined)) {
+      fail(409, 'rfq_field_locked', 'השדה נעול אחרי הבחירה');
+    }
     if (body.title !== undefined) r.title = body.title;
     if (body.description !== undefined) r.description = body.description;
     if (body.place_text !== undefined) r.place_text = body.place_text;
@@ -602,7 +611,20 @@ export const mockRfq: RfqBackend = {
     const r = find(id);
     const v = vendorOf(r, vendorId);
     v.link = 'revoked';
+    v.link_reason = 'manual';
     event(r, 'link_revoked', Date.now(), v);
+    return detail(r);
+  },
+  async newLink(id, vendorId) {
+    await sleep();
+    const r = find(id);
+    const v = vendorOf(r, vendorId);
+    if (v.link === 'live') fail(409, 'link_live', 'לספק כבר יש קישור פעיל');
+    if (v.channel === 'manual') fail(409, 'vendor_manual', 'הספק הוזמן ידנית');
+    v.link = 'live';
+    v.link_reason = null;
+    v.link_gen = (v.link_gen ?? 1) + 1;
+    event(r, 'link_new', Date.now(), v);
     return detail(r);
   },
   async send(id, revision, channel) {
@@ -631,8 +653,9 @@ export const mockRfq: RfqBackend = {
     await sleep();
     const r = find(id);
     const targets = r.vendors.filter((v) => (!vendorIds?.length || vendorIds.includes(v.id)) && (vstate(r, v) === 'sent' || vstate(r, v) === 'opened') && v.channel !== 'manual');
-    for (const v of targets) event(r, 'reminder', Date.now(), v);
-    return detail(r);
+    const linked = targets.filter((v) => v.link === 'live');
+    for (const v of linked) event(r, 'reminder', Date.now(), v);
+    return { ...detail(r), reminded: { queued: linked.length, manual: 0, skipped: 0, no_link: targets.length - linked.length } }; // FIX-TK5-2573 (TK5-03)
   },
   async quoteOnBehalf(id, vendorId, body: RfqQuoteBody) {
     await sleep(200);

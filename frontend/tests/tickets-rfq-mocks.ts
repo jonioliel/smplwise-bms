@@ -138,6 +138,7 @@ export async function installRfqMock(page: Page, o: RfqMockOptions = {}): Promis
           const vid = seg[2];
           if (seg[3] === 'remove') return json(route, contractDetail(await api.removeVendor(id, vid, b.revision)));
           if (seg[3] === 'options') return json(route, contractDetail(await api.vendorOptions(id, vid, b)));
+          if (seg[3] === 'link' && seg[4] === 'new') return json(route, contractDetail(await api.newLink(id, vid))); // FIX-TK5-2573 (TK5-03)
           if (seg[3] === 'link') return json(route, contractDetail(await api.revokeLink(id, vid)));
           if (seg[3] === 'decline') return json(route, contractDetail(await api.declineOnBehalf(id, vid, b.reason)));
           if (seg[3] === 'messages' && seg[4] === 'read') return json(route, await api.markRead(id, vid)); // RFQQUESTIONS

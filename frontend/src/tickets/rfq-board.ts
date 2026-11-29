@@ -26,9 +26,10 @@ import { rIcon } from './rfq-icons';
 import { rt, type RfqTextKey } from './rfq-text';
 import { rfqStyles } from './rfq-styles';
 import {
-  boardVendors, clientRequestId, dateTime, shortDate, dayToIso, eventLine, initials, invitable, invitePreview, isoToLocal, liveQuotes, localToIso, rfqHref, rfqStateTone,
-  remindable, toggleKind, vendorStateTone, windowText,
+  boardVendors, changedDates, clientRequestId, dateTime, editOffered, shortDate, eventLine, initials, invitable, invitePreview, isoToLocal, linkNote, liveQuotes, rfqHref,
+  rfqStateTone, remindable, toggleKind, vendorStateTone, windowText,
 } from './rfq-model';
+import { stillOn } from './late-answer'; // FIX-TK5-2573 (TK5-10): a late answer of the previous request is dropped
 import { filesLine, rfqError } from './rfq-new';
 import type { FileRow } from './rfq-files';
 import { DEFAULT_LIMITS, formatBytes, vendorFiles } from './rfq-files-model';
@@ -46,7 +47,7 @@ type Dlg =
   | { kind: 'answer' | 'resolve'; q: RfqQuestion }
   | { kind: 'remind'; ids: string[] }
   | { kind: 'vendor'; v: RfqVendor }
-  | { kind: 'remove' | 'revoke' | 'decline' | 'withdraw'; v: RfqVendor }
+  | { kind: 'remove' | 'revoke' | 'decline' | 'withdraw' | 'newlink'; v: RfqVendor }
   | { kind: 'quote' | 'message'; v: RfqVendor }
   | { kind: 'more' | 'add' | 'edit' | 'cancel' | 'close' | 'delete' | 'send' }
   | { kind: 'second-decline'; a: RfqAward }
@@ -99,6 +100,8 @@ export class TicketsRfqBoard extends LitElement {
   protected willUpdate(changed: PropertyValues<this>): void {
     if (changed.has('rfqId') && this.rfqId) {
       this.d = null;
+      this.dlg = null; // FIX-TK5-2573 (TK5-10): a dialog of the previous request never stays open over this one
+      this.error = '';
       this.phase = 'loading';
       void this.load();
     }
@@ -135,17 +138,22 @@ export class TicketsRfqBoard extends LitElement {
     this.dlg = dlg;
   }
 
-  /** Run one write: the answer becomes the request; a stale copy re-reads it and says so; a refusal stays in the dialog. */
+  /** Run one write: the answer becomes the request; a stale copy re-reads it and says so; a refusal stays in the dialog.
+   * FIX-TK5-2573 (deep review TK5-10, the TK2-03 class): the answer of a write still in flight when another request was opened is
+   * dropped - it never puts the previous request back on screen, never closes the new one's dialog and says nothing (`stillOn`). */
   private async run(fn: () => Promise<RfqDetail | void>, ok: string, keepOpen = false): Promise<boolean> {
+    const asked = this.rfqId;
     this.busy = true;
     this.error = '';
     try {
       const d = await fn();
+      if (!stillOn(asked, this.rfqId)) return false;
       if (d) this.d = d;
       if (!keepOpen) this.dlg = null;
       if (ok) this.notice({ ok });
       return true;
     } catch (e) {
+      if (!stillOn(asked, this.rfqId)) return false;
       this.error = rfqError(e);
       if (e instanceof ApiError && (e.code === 'rfq_stale' || e.code === 'quote_stale')) void this.load();
       return false;
@@ -156,9 +164,18 @@ export class TicketsRfqBoard extends LitElement {
 
   // ---------------------------------------------------------------- actions
 
-  private remind(ids: string[]): Promise<boolean> {
+  private async remind(ids: string[]): Promise<boolean> {
     const d = this.d as RfqDetail;
-    return this.run(() => ticketsRfqApi().remind(d.id, ids), rt('remindDone', { n: ids.length }));
+    let noLink = 0;
+    const ok = await this.run(async () => {
+      const out = await ticketsRfqApi().remind(d.id, ids);
+      noLink = out.reminded?.no_link ?? 0;
+      return out;
+    }, '');
+    // FIX-TK5-2573 (TK5-03): a vendor whose link died is not "reminded" - the notice says so (the row offers "new link")
+    const sent = Math.max(0, ids.length - noLink);
+    if (ok) this.notice({ ok: [sent ? rt('remindDone', { n: sent }) : '', noLink ? rt('remindNoLink', { n: noLink }) : ''].filter(Boolean).join(' · ') });
+    return ok;
   }
 
   private send(): Promise<boolean> {
@@ -183,10 +200,12 @@ export class TicketsRfqBoard extends LitElement {
     if (!ids.length) return;
     await this.run(async () => {
       let d = this.d as RfqDetail;
+      const asked = this.rfqId;
       for (const id of ids) {
         const c = this.contacts?.find((x) => x.id === id);
         if (c) rememberDemoContact(c.id, c.display_name, c.vendor_name ?? c.company);
         d = await ticketsRfqApi().addVendor(d.id, id, d.revision);
+        if (!stillOn(asked, this.rfqId)) return; // TK5-10: another request was opened meanwhile
         this.d = d;
       }
       return d;
@@ -212,8 +231,8 @@ export class TicketsRfqBoard extends LitElement {
       revision: d.revision,
       ...(draft ? { title: e.title.trim(), description: e.description.trim(), place_text: e.place.trim(), allowed_line_kinds: e.kinds,
         ...(this.locs?.locations.length ? editLocationBody(e.startPick, e.startPlace, e.pick, e.place) : {}) } : {}),
-      due_at: localToIso(e.dueDate, e.dueTime || '12:00') || undefined,
-      work_from: e.from ? dayToIso(e.from) : undefined, work_to: e.to ? dayToIso(e.to) : undefined,
+      // FIX-TK5-2573 (deep review TK5-05): only the dates the manager changed - an untouched date is never validated again
+      ...changedDates(d, e),
     };
     return this.run(() => ticketsRfqApi().edit(d.id, body), rt('saved'));
   }
@@ -287,7 +306,8 @@ export class TicketsRfqBoard extends LitElement {
 
   private moreItems(d: RfqDetail): { key: string; label: string; icon: TemplateResult; run: () => void; danger?: boolean }[] {
     const out: { key: string; label: string; icon: TemplateResult; run: () => void; danger?: boolean }[] = [];
-    if (d.can.edit) out.push({ key: 'edit', label: rt('edit'), icon: tIcon('edit'), run: () => this.openEdit() });
+    // FIX-TK5-2573 (TK5-05): "Edit" only while the dialog has a field the server lets change (not after the award)
+    if (d.can.edit && editOffered(d.state)) out.push({ key: 'edit', label: rt('edit'), icon: tIcon('edit'), run: () => this.openEdit() });
     if (d.can.add_vendor) out.push({ key: 'add', label: rt('addVendors'), icon: tIcon('plus'), run: () => { this.picks = new Set(); void this.loadContacts(); this.open({ kind: 'add' }); } });
     if (d.can.close) out.push({ key: 'close', label: rt('closeRfq'), icon: tIcon('check'), run: () => this.open({ kind: 'close' }) });
     if (d.can.cancel) out.push({ key: 'cancel', label: rt('cancelRfq'), icon: rIcon('ban'), run: () => { this.notify = true; this.open({ kind: 'cancel' }); }, danger: true });
@@ -431,10 +451,14 @@ export class TicketsRfqBoard extends LitElement {
     const d = this.d as RfqDetail;
     if (this.codeBusy) return;
     this.codeBusy = v.id;
+    const asked = this.rfqId;
     try {
-      this.d = await ticketsRfqApi().vendorOptions(d.id, v.id, { revision: d.revision, require_code: on });
+      const next = await ticketsRfqApi().vendorOptions(d.id, v.id, { revision: d.revision, require_code: on });
+      if (!stillOn(asked, this.rfqId)) return; // TK5-10
+      this.d = next;
       this.notice({ ok: rt(on ? 'codeSetOn' : 'codeSetOff') });
     } catch (e) {
+      if (!stillOn(asked, this.rfqId)) return;
       if (e instanceof ApiError && e.code === 'vendor_code_locked') this.codeLocked = new Set(this.codeLocked).add(v.id);
       if (e instanceof ApiError && e.code === 'rfq_stale') void this.load();
       this.notice({ error: rfqError(e) });
@@ -454,7 +478,21 @@ export class TicketsRfqBoard extends LitElement {
 
   private vendorActions(v: RfqVendor): number {
     const d = this.d as RfqDetail;
-    return [v.can.quote_on_behalf, v.can.decline_on_behalf, v.can.remove, v.can.message, v.quote?.state === 'submitted' && v.can.quote_on_behalf, v.link?.state === 'live' && d.can.edit].filter(Boolean).length;
+    return [v.can.quote_on_behalf, v.can.decline_on_behalf, v.can.remove, v.can.message, v.quote?.state === 'submitted' && v.can.quote_on_behalf, v.link?.state === 'live' && d.can.edit,
+      this.newLinkOffered(v)].filter(Boolean).length;
+  }
+
+  /** FIX-TK5-2573 (TK5-03): "new link" - the server's flag (absent from an older server: not offered). */
+  private newLinkOffered(v: RfqVendor): boolean {
+    return v.can.new_link === true;
+  }
+
+  /** FIX-TK5-2573 (TK5-03): the vendor's link died (the directory corrected his phone / e-mail, by hand, a key rotation, expired). */
+  private linkChip(v: RfqVendor): TemplateResult | typeof nothing {
+    const n = linkNote(v);
+    if (!n) return nothing;
+    const why = n.why ? ` · ${rt(`linkWhy_${n.why}` as RfqTextKey)}` : '';
+    return html`<span class="chip warn" data-rfq-link-note=${n.kind}>${tIcon('lock')}${rt(n.kind === 'revoked' ? 'linkRevoked' : 'linkExpired')}${why}</span>`;
   }
 
   private row(v: RfqVendor): TemplateResult {
@@ -466,7 +504,7 @@ export class TicketsRfqBoard extends LitElement {
         ${this.vendorBadges(v)}</td>
       <td data-l=${rt('colChannel')}><span class="chancol">${this.chan(v)}${this.codeSwitchShown(v) ? this.codeSwitch(v) : nothing}</span></td>
       <td data-l=${rt('colState')}><span><span class=${`chip ${vendorStateTone(v.state)}`} data-vchip>${rt(`v_${v.state}` as RfqTextKey)}</span>
-        ${v.decline_reason ? html`<span class="reason">${bidi(v.decline_reason)}</span>` : nothing}</span></td>
+        ${v.decline_reason ? html`<span class="reason">${bidi(v.decline_reason)}</span>` : nothing}${this.linkChip(v)}</span></td>
       <td data-l=${rt('colSent')} class="num">${dateTime(v.sent_at) || '—'}</td>
       <td data-l=${rt('colOpened')} class="num">${dateTime(v.first_opened_at) || '—'}</td>
       <td data-l=${rt('colQuote')} class="num" data-rfq-quote-cell>${q && q.total_minor !== undefined ? html`<b>${this.money(q.total_minor, q.currency)}</b> <span class="mut">${shortDate(q.created_at)}</span>`
@@ -603,6 +641,7 @@ export class TicketsRfqBoard extends LitElement {
         if (v.can.quote_on_behalf) items.push({ key: 'quote', label: rt('onBehalf'), icon: rIcon('coin'), next: { kind: 'quote', v } });
         if (v.quote?.state === 'submitted' && v.can.quote_on_behalf) items.push({ key: 'withdraw', label: rt('withdraw'), icon: tIcon('x'), next: { kind: 'withdraw', v } });
         if (v.can.decline_on_behalf) items.push({ key: 'decline', label: rt('declineBehalf'), icon: rIcon('hand'), next: { kind: 'decline', v } });
+        if (this.newLinkOffered(v)) items.push({ key: 'newlink', label: rt('newLink'), icon: tIcon('send'), next: { kind: 'newlink', v } }); // TK5-03
         if (v.link?.state === 'live' && d.can.edit) items.push({ key: 'revoke', label: rt('revokeLink'), icon: tIcon('lock'), next: { kind: 'revoke', v }, danger: true });
         if (v.can.remove) items.push({ key: 'remove', label: rt('removeVendor'), icon: tIcon('trash'), next: { kind: 'remove', v }, danger: true });
         return dlg(vname(v), 'vendor', html`<div class="menu" role="menu">${items.map((i) => html`<button type="button" role="menuitem" class=${`btn ${i.danger ? 'danger' : ''}`} data-vmore=${i.key}
@@ -614,6 +653,9 @@ export class TicketsRfqBoard extends LitElement {
       case 'revoke':
         return dlg(rt('revokeLink'), 'revoke', html`<p>${rt('revokeLinkQ', { name: vname(g.v) })}</p>`,
           foot(rt('revokeLink'), 'revoke', () => void this.run(() => ticketsRfqApi().revokeLink(d.id, g.v.id), rt('saved')), false, true));
+      case 'newlink':
+        return dlg(rt('newLinkTitle'), 'newlink', html`<p>${rt('newLinkQ', { name: vname(g.v) })}</p>`,
+          foot(rt('newLink'), 'newlink', () => void this.run(() => ticketsRfqApi().newLink(d.id, g.v.id), rt('newLinkDone'))));
       case 'withdraw':
         return dlg(rt('withdraw'), 'withdraw', html`<p>${rt('withdrawQ', { name: vname(g.v) })}</p>`,
           foot(rt('withdraw'), 'withdraw', () => void this.run(() => ticketsRfqApi().withdrawQuote(d.id, g.v.id, g.v.quote?.id ?? '', g.v.quote?.revision ?? 1), rt('saved')), false, true));
@@ -635,7 +677,8 @@ export class TicketsRfqBoard extends LitElement {
         return html`<tickets-rfq-message-dialog open .rfq=${d} .vendor=${g.v} @close=${() => (this.dlg = null)}
           @saved=${(e: CustomEvent<{ notified: boolean }>) => { this.dlg = null; refreshRfqQuestions(); this.notice({ ok: e.detail.notified ? rt('writeDoneNotified') : rt('writeDone') }); void this.load(); }}></tickets-rfq-message-dialog>`;
       case 'add': {
-        const have = new Set(d.vendors.filter((v) => v.state !== 'removed').map((v) => v.contact.id));
+        // FIX-TK5-2573 (TK5-03): a removed vendor is not offered again (the server refuses the same contact twice: 409 vendor_duplicate)
+        const have = new Set(d.vendors.map((v) => v.contact.id));
         const list = (this.contacts ?? []).filter((c) => invitable(c, d.department.id) && !have.has(c.id));
         return dlg(rt('addVendorsTitle'), 'add', html`<p class="note">${rt('addVendorsNote')}</p>
           ${this.contacts === null ? html`<span class="skl" style="block-size:52px"></span>` : list.length ? html`<div class="vlist" role="group" aria-label=${rt('secVendors')}>

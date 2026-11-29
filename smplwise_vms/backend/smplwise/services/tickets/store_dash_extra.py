@@ -9,6 +9,8 @@ from __future__ import annotations
 import sqlite3
 from typing import Any, Iterable
 
+from .store_budgets import gone_sql, own_claim_sql, vendor_key_sql
+
 
 def _chunks(ids: Iterable[str], n: int = 500) -> Iterable[list[str]]:
     lst = list(dict.fromkeys(i for i in ids if i))
@@ -19,13 +21,18 @@ def _chunks(ids: Iterable[str], n: int = 500) -> Iterable[list[str]]:
 def payable_terms(conn: sqlite3.Connection, rfq_states: Iterable[str]) -> list[dict[str, Any]]:
     """The approved payment schedules: every FINAL award with terms on a request in `rfq_states` (RFQPAY2's PAYMENT_RFQ), oldest first.
     `order_ticket_id` = the work order (ticket) the award's quote became, None before the order (FIX-TK4-2572: the board's demand rows
-    find their instalment's due day by it)."""
+    find their instalment's due day by it). FIX-TK5-2573 (TK5-02 / R6MT-01): `order_vendor_key` (the vendor of the order's assignment - a
+    demand row finds its due day by ticket AND vendor, so a replacing vendor's demand never takes the replaced vendor's day, while a
+    colleague of the same company keeps it) and `gone` (1 = the award is no longer payable, store_budgets.gone_sql: its work order was
+    cancelled or moved to another vendor)."""
     st = tuple(rfq_states)
     if not st:
         return []
     return [dict(r) for r in conn.execute(
         "SELECT t.award_id, t.rfq_id, t.rfq_vendor_id, t.currency, t.total_minor, t.schedule_json, a.quote_id, r.state AS rfq_state, "
-        "r.department_id, oq.ticket_id AS order_ticket_id FROM ticket_rfq_award_terms t JOIN ticket_rfq_awards a ON a.id = t.award_id "
+        f"r.department_id, oq.ticket_id AS order_ticket_id, {vendor_key_sql('oq.assignment_id')} AS order_vendor_key, "
+        f"CASE WHEN oq.id IS NOT NULL AND {gone_sql('oq')} THEN 1 ELSE 0 END AS gone "
+        "FROM ticket_rfq_award_terms t JOIN ticket_rfq_awards a ON a.id = t.award_id "
         "JOIN ticket_rfqs r ON r.id = t.rfq_id LEFT JOIN ticket_quotes oq ON oq.id = a.quote_id "
         f"WHERE a.state = 'approved' AND r.state IN ({', '.join('?' * len(st))}) ORDER BY t.created_at, t.award_id", st).fetchall()]
 
@@ -58,7 +65,7 @@ def settled_claims_of_quotes(conn: sqlite3.Connection, quote_ids: Iterable[str])
         rows = conn.execute(
             "SELECT q.id AS quote_id, c.instalment_index, c.status FROM ticket_quotes q JOIN ticket_cost_claims c ON c.ticket_id = q.ticket_id "
             f"WHERE q.id IN ({', '.join('?' * len(chunk))}) AND q.ticket_id IS NOT NULL AND c.status IN ('approved', 'paid') "
-            "AND (q.assignment_id IS NULL OR c.assignment_id = q.assignment_id)", chunk).fetchall()
+            f"AND {own_claim_sql('c', 'q')}", chunk).fetchall()  # R6MT-01: a colleague of the same vendor settles the schedule too
         for r in rows:
             idx = int(r["instalment_index"]) if r["instalment_index"] is not None else None
             per = out.setdefault(r["quote_id"], {})
@@ -67,10 +74,20 @@ def settled_claims_of_quotes(conn: sqlite3.Connection, quote_ids: Iterable[str])
     return out
 
 
+def gone_quotes(conn: sqlite3.Connection, quote_ids: Iterable[str]) -> set[str]:
+    """FIX-TK5-2573 (TK5-02): the quotes no longer payable (store_budgets.gone_sql) among `quote_ids` - one batched read."""
+    out: set[str] = set()
+    for chunk in _chunks(quote_ids):
+        out.update(r[0] for r in conn.execute(
+            f"SELECT q.id FROM ticket_quotes q WHERE q.id IN ({', '.join('?' * len(chunk))}) AND {gone_sql('q')}", chunk).fetchall())
+    return out
+
+
 def approved_unpaid_claims(conn: sqlite3.Connection, limit: int = 2000) -> list[dict[str, Any]]:
     """Payment demands a manager approved and nobody marked paid yet (status `approved`), oldest approval first."""
     return [dict(r) for r in conn.execute(
-        "SELECT id, ticket_id, contact_id, currency, approved_total_minor, approved_at, instalment_index, updated_at FROM ticket_cost_claims "
+        f"SELECT id, ticket_id, contact_id, assignment_id, {vendor_key_sql('ticket_cost_claims.assignment_id')} AS vendor_key, currency, "
+        "approved_total_minor, approved_at, instalment_index, updated_at FROM ticket_cost_claims "
         "WHERE status = 'approved' AND ticket_id IS NOT NULL ORDER BY approved_at, rowid LIMIT ?", (int(limit),)).fetchall()]
 
 

@@ -295,6 +295,7 @@ export class TicketsRfqTerms extends LitElement {
       ${ar.state === 'proposed' ? html`<div class="trow" data-terms-proposed><span>${rt('trmProposed')}</span><b class="num">${windowText(ar.proposed_from, ar.proposed_to)}</b></div>` : nothing}
       ${ar.reminders ? html`<div class="note">${rt('trmReminders', { n: ar.reminders })}</div>` : nothing}
       <div class="trow"><b>${rt('trmSchedule')}</b><small class="mut">${rt(src)}</small></div>
+      ${t.gone ? html`<div class="banner warn" role="status" data-terms-gone>${tIcon('warning')}<div><b>${rt('trmGone')}</b><small>${rt('trmGoneSub')}</small></div></div>` : nothing}
       <ul class="tlist" data-terms-schedule>${s.items.map((it) => this.instalment(a, t, it, s.currency, words))}</ul>
       ${s.total_minor !== null ? html`<div class="trow"><span>${rt('rowTotal')}</span><b class="num">${this.money(s.total_minor, s.currency)}</b></div>` : nothing}
       ${scheduleExact(t) ? nothing : html`<div class="err" role="alert">${rt('trmInexact')}</div>`}

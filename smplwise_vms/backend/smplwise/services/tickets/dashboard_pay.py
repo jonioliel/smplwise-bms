@@ -14,6 +14,9 @@ FIX-TK4-2572 (deep review TK4-02, owner decision a): such an instalment "in paym
 the instalment's `due_date` and `late` (the day passed; `claims.late` counts them), the request's overdue signal counts it
 (rfq_terms._overdue) and "payment due tomorrow" is raised for it (dashboard_alerts.payments_tick reads `instalments(in_payment=True)`).
 So `overdue` here = rfq_terms._overdue() less the instalments in payment (those are the late `claims` rows).
+FIX-TK5-2573 (deep review TK5-02, owner decision a): an award that is no longer payable (store_budgets.gone_sql - its work order was
+cancelled or went to another vendor) lists nothing as upcoming / overdue and raises nothing; only an instalment whose vendor demand was
+already approved stays (that money is owed). The same rule as the budget and the request's overdue signal.
 
 WHO (section 4): a row is listed only to a caller who may ACT on it, by the rule of the act itself:
   - an instalment: the request passes rfq.visible() and the caller holds tickets.costs + tickets.costs.view where it lies (rfq.can_decide,
@@ -77,11 +80,13 @@ def instalments(conn, *, today: dt.date, tz: dt.tzinfo, until: dt.date | None = 
             paying = rfq_terms.claim_state(cs, it["index"]) == "approved"  # "in payment": the vendor's demand on it approved, not paid
             if paying and not in_payment:
                 continue
+            if t.get("gone") and not paying and (d is None or d["status"] != "open"):
+                continue  # FIX-TK5-2573 (TK5-02 / R6MT-01): no longer payable - only an approved vendor demand or an open manager demand stays
             out.append({"award_id": t["award_id"], "rfq_id": t["rfq_id"], "rfq_vendor_id": t["rfq_vendor_id"], "department_id": t["department_id"],
                         "index": int(it["index"]), "kind": it.get("kind"), "due": it.get("due"), "due_date": day,
                         "amount_minor": int(it["amount_minor"]), "currency": sched.get("currency") or t["currency"],
                         "demand": d["status"] if d is not None else "none", "moved": bool(it.get("date_changed_at")),
-                        "in_payment": paying, "ticket_id": t.get("order_ticket_id")})
+                        "in_payment": paying, "ticket_id": t.get("order_ticket_id"), "vendor_key": t.get("order_vendor_key")})
     return out
 
 
@@ -92,12 +97,24 @@ def payments(conn, viewer: Viewer, *, department_id: str | None, now: dt.datetim
     every = instalments(conn, today=today, tz=tz, until=dt.date.max, in_payment=True)
     window_end = today + dt.timedelta(days=UPCOMING_DAYS)
     rows = [r for r in every if not r["in_payment"] and r["due_date"] < window_end]
-    due_of: dict[tuple[str, int], dt.date] = {}  # (work order ticket, instalment index) -> its due day, for the instalments in payment
-    first_due: dict[str, dt.date] = {}  # a whole-quote demand covers every instalment: its earliest unpaid day
+    # FIX-TK5-2573 (TK5-02 / R6MT-01): keyed by the work order's ticket AND its vendor (None for an order quote without an assignment -
+    # it covers the ticket's every demand, the settled-claims rule) - after a hand-over the NEW vendor's demand never takes the replaced
+    # vendor's day; a colleague of the same company keeps it
+    due_of: dict[tuple[str, str | None, int], dt.date] = {}  # (ticket, vendor, instalment index) -> its due day, in payment
+    first_due: dict[tuple[str, str | None], dt.date] = {}  # a whole-quote demand covers every instalment: its earliest unpaid day
     for r in every:
         if r["in_payment"] and r["ticket_id"]:
-            due_of[(r["ticket_id"], r["index"])] = r["due_date"]
-            first_due[r["ticket_id"]] = min(r["due_date"], first_due.get(r["ticket_id"], r["due_date"]))
+            k = (r["ticket_id"], r.get("vendor_key"))
+            due_of[(*k, r["index"])] = r["due_date"]
+            first_due[k] = min(r["due_date"], first_due.get(k, r["due_date"]))
+
+    def due_of_claim(c: dict[str, Any]) -> dt.date | None:
+        idx = c["instalment_index"]
+        for k in ((c["ticket_id"], c.get("vendor_key")), (c["ticket_id"], None)):
+            due = first_due.get(k) if idx is None else due_of.get((*k, int(idx)))
+            if due is not None:
+                return due
+        return None
     seen_rfq = rfq.visible_by_ids(viewer, [r["rfq_id"] for r in rows])
     vendor_names: dict[str, str] = {}
 
@@ -134,11 +151,14 @@ def payments(conn, viewer: Viewer, *, department_id: str | None, now: dt.datetim
         if not (viewer.holds(COSTS_VIEW, s.row) and viewer.holds(COSTS, s.row)):
             continue
         idx = c["instalment_index"]
-        due = first_due.get(c["ticket_id"]) if idx is None else due_of.get((c["ticket_id"], int(idx)))
+        due = due_of_claim(c)
         claims.append({"id": c["id"], "kind": "claim", "ticket": {"id": s.row["id"], "number": s.row["number"], "title": s.row.get("title") or ""},
                        "department_id": s.row["department_id"], "contact_id": c["contact_id"], "since": c["approved_at"],
                        "instalment_index": idx, "due_date": due.isoformat() if due else None, "late": due is not None and due < today,
                        "amount_minor": int(c["approved_total_minor"]) if c["approved_total_minor"] is not None else None, "currency": c["currency"]})
+    # FIX-TK5-2573 (deep review TK5-04): the demands whose instalment's day passed come first (the oldest day first), so a late one is never
+    # behind "show all" or beyond the listed rows; the rest keep the approval order (a stable sort)
+    claims.sort(key=lambda x: (0, x["due_date"]) if x["late"] else (1, ""))
     for lst in (overdue, upcoming):
         for x in lst[:ITEMS_MAX]:
             x["vendor"] = vendor_of(x.pop("rfq_vendor_id"))

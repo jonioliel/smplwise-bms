@@ -198,6 +198,7 @@ administrator's installation choice (`auto`). Outbox rows carry `rfq_id` and the
 | `POST /tickets/rfqs/{id}/send` | RFQ manager | `{revision, client_request_id}` - every `draft` vendor; first send moves the RFQ to `sent` |
 | `POST /tickets/rfqs/{id}/remind` | RFQ manager | `{vendor_ids?: [..]}` (omitted = everyone `sent` / `opened`) |
 | `POST /tickets/rfqs/{id}/vendors/{rv_id}/link/revoke` | RFQ manager | revoke the vendor's link (`manual`) |
+| `POST /tickets/rfqs/{id}/vendors/{rv_id}/link/new` | RFQ manager | FIX-TK5-2573: a new personal link for an invited vendor (sent / opened / quoted, invited by a message) of an open request whose link is not live - a new generation on his link row and `rfq_invite` again (key `rfqinv:<vendor>:<generation>`), by his channel choice; 409 `link_live` / `vendor_manual` / `vendor_state` / `link_no_channel` / `code_channel_unavailable` / `rfq_vendor_page_unavailable` / `public_link_unavailable`; timeline `link_new`, audit `ticket.rfq.link_new`. The vendor's `can.new_link` (additive) says when it is offered; `remind` counts such a vendor under `no_link` (additive) |
 | `POST /tickets/rfqs/{id}/vendors/{rv_id}/quotes` | on behalf | the DETAIL quote body (`lines[]`, `currency?`, `amounts_include_vat?`, `work_from?`, `work_to?`, `note?`, `vendor_ref?`) -> 201 detail |
 | `POST /tickets/rfqs/{id}/vendors/{rv_id}/quotes/{quote_id}/withdraw` | on behalf | `{revision}` |
 | `POST /tickets/rfqs/{id}/vendors/{rv_id}/decline` | on behalf | `{reason?}` |

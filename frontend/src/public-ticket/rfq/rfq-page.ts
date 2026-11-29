@@ -27,7 +27,7 @@ import { formatDate, formatWhen, zoneNote } from '../time';
 import { computeForm, formatMoney, formatRate, newLine, type LineDraft, type LineKind } from '../claim/claim-model';
 import { claimLang, ct, errorText, type ClaimTextKey } from '../claim/claim-text';
 import { rfqText, isRfqKey, type RfqKey } from './rfq-text';
-import { filesCard } from './rfq-files';
+import { filesCard, releaseFiles } from './rfq-files';
 // CR-RFQ-PAYMENT-SCHEDULE: the terms module is its own lazy chunk (`rfq-page-terms-*`), fetched only when the answer carries
 // `form.payment` or `terms` (the installation switch is OFF by default) - integ/264 RFQ budget decision (a)
 import type { ArrivalUi, TermsHost } from './rfq-page-terms';
@@ -82,6 +82,9 @@ class RfqPage {
   private terms: TermsModule | null = null;
   private termsAsked = false;
   private up: UpModule | null = null;
+  /** FIX-TK5-2573 (deep review TK5-09): the request's files card, built once per answer and language - a repaint (a line added, a
+   * currency change, an upload step) keeps it, so no thumbnail is downloaded again; a replaced card releases its `blob:` addresses */
+  private files: { of: unknown; lang: Lang; el: HTMLElement } | null = null;
   /** a draft kept in this tab from before a reload: an update of a live quote reopens the form */
   private restored = false;
   /** a kept draft of a FIRST quote: dropped when a live quote exists meanwhile (it was sent, perhaps from another device) */
@@ -499,12 +502,19 @@ class RfqPage {
       screen === 'awarded' && this.terms ? this.terms.termsCard(this.termsHost(), v, this.arrivalUi, (a) => void this.arrival(a)) : null,
       ended ? null : this.requestCard(v),
       // RFQATT (contract 19.4): the request's files - pictures in a lightbox, documents only as downloads; never on an ended page
-      !ended && v.rfq?.attachments?.length ? filesCard(v.rfq.attachments, this.creds, 'rfq', this.lang) : null,
+      !ended && v.rfq?.attachments?.length ? this.filesEl(v.rfq.attachments) : null,
       ended ? null : this.quoteBlock(v, screen),
       this.up && v.uploads ? this.up.uploadCard(v.uploads, this.creds, this.lang, () => void this.load(false), () => this.dead(), () => this.render()) : null,
       !ended && can.decline && screen === 'open' ? this.declineBlock(v) : null,
       ended ? null : this.threadCard(v)),
     this.footer());
+  }
+
+  private filesEl(of: Parameters<typeof filesCard>[0]): HTMLElement {
+    if (this.files && this.files.of === of && this.files.lang === this.lang) return this.files.el;
+    if (this.files) releaseFiles(this.files.el);
+    this.files = { of, lang: this.lang, el: filesCard(of, this.creds, 'rfq', this.lang) };
+    return this.files.el;
   }
 
   /** The state of the request in one card: deadline passed, selected, closed, cancelled, "not interested". Nothing about other vendors. */
