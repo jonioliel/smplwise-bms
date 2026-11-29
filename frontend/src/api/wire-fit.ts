@@ -82,8 +82,8 @@ type ObjectDrift<S, C, P extends string> = {
 /** `true` when the client type `C` fits the server answer `S`; otherwise an object naming the drift (a compile error in WireFits). */
 export type WireFit<S, C> = [WireDrift<S, C>] extends [never] ? true : { wire_drift: Spelled<WireDrift<S, C>> };
 
-/** The drift paths written out (an error message names them instead of the unexpanded alias). */
-type Spelled<D> = D extends string ? `${D}` : never;
+/** The drift paths as the keys of an object (an error message then lists every path instead of the unexpanded alias). */
+type Spelled<D> = { [P in D & string]: 0 };
 
 /** A client module's list of checks: compiles only when every entry is `true`. */
 export type WireFits<T extends true[]> = T;
