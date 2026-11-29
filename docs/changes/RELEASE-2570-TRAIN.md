@@ -102,6 +102,10 @@ pushed head of each branch was fetched and taken (all equal to the heads the lea
 - English for two refusal texts of FIX-MH4-2572 (`test_i18n_errors_en_2520` failed on the PC after the merge): 409 `draft_pending`
   (`services/geometry_store.py`) and 409 `request_in_progress` (`services/recent_requests.py`) added to `error_text_en.json`. PC: the
   file 9 passed, `i18n_backend_errors` 0 without English.
+- unused-exports at `94cd0e151` (PC, `node scripts/unused-exports.mjs --enforce`: FAIL, 4 new file-local exports after the review-3 / 4
+  merges): `TRANSIT_RETRY_MAX_MS` (`notice-tv/transit-logic.ts`, FIX-UTIL3-2571), `RunNote` (`screens/run-note.ts`, FIX-FE3-2571),
+  `InstalmentOffers` (`tickets/rfq-terms-model.ts`, FIX-TK4-2572), `WATER_DEFAULT_ZONE` (`water/access.ts`, FIX-FE3-2571) - `export`
+  dropped (used only inside their files). Afterwards: unused-exports OK; eslint on the four files 0.
 - Design ratchet (PC at `553194542`): px-literal 25513 -> 25516 - FIX-FE2-2570's `.scene-note` (`margin-block-start: 6px`,
   `screens/area-quick-sheet-css.ts`) and FIX-CORE-DATA-2570's counters list (`margin:6px ...;padding-inline-start:18px`,
   `screens/system-diagnostics.ts`). Written on the spacing scale with the same values (`calc(var(--sw-s-1) * 1.5)` = 6px,

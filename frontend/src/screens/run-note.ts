@@ -13,7 +13,7 @@ import { tr } from '../i18n/msg/automation';
  *
  * Nothing here sends anything, and no caller sends again on any of these answers.
  */
-export type RunNote = { text: string; tone: 'ok' | 'warn' | 'error' };
+type RunNote = { text: string; tone: 'ok' | 'warn' | 'error' };
 
 export function runNote(kind: 'script' | 'automation', err?: unknown, opts: { conditions?: boolean } = {}): RunNote {
   if (err === undefined) {

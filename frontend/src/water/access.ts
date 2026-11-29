@@ -34,7 +34,7 @@ export interface WaterAccess {
   zone: string;
 }
 
-export const WATER_DEFAULT_ZONE = 'Asia/Jerusalem';
+const WATER_DEFAULT_ZONE = 'Asia/Jerusalem';
 const DEMO: WaterAccess = { loaded: true, failed: false, enabled: true, view: true, ack: true, manage: true, configure: true, bills: true, meters: 0, zone: WATER_DEFAULT_ZONE };
 const BLANK: WaterAccess = { loaded: false, failed: false, enabled: false, view: false, ack: false, manage: false, configure: false, bills: false, meters: 0, zone: WATER_DEFAULT_ZONE };
 
