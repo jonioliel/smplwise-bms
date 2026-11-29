@@ -148,9 +148,12 @@ test.describe('HOME-SIMPLE-2421 administrator page', () => {
     const { admin, sent } = await adminPage(page);
     await admin.locator('[data-home-subtabs] [role="tab"]', { hasText: 'הגדרות התקנה' }).click();
     await expect(admin.locator('[data-install="default_mode:full_all"]')).toBeChecked();
-    await admin.locator('[data-install="default_mode:choose"]').check();
-    await admin.locator('[data-install="kiosk_exit:none"]').check();
-    await admin.locator('[data-install="wallpaper:gallery_image"]').check();
+    // GATE-RUN2-FIX-2570: the installation radios are controlled (FIX-FE-2570 FE-02, FIX-MH4-2572 MH4-10: drawn live() from the saved settings), so a
+    // press only asks and the radio moves when the saved answer re-renders it; click, then wait for that (locator.check() reads the state at once)
+    for (const key of ['default_mode:choose', 'kiosk_exit:none', 'wallpaper:gallery_image']) {
+      await admin.locator(`[data-install="${key}"]`).click();
+      await expect(admin.locator(`[data-install="${key}"]`)).toBeChecked();
+    }
     await expect.poll(() => sent.filter((s) => s.path === 'home/settings').map((s) => JSON.stringify(s.body))).toEqual(['{"default_mode":"choose"}', '{"kiosk_exit":"none"}', '{"wallpaper":"gallery_image"}']);
   });
 

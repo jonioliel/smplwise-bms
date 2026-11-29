@@ -211,7 +211,7 @@ def test_a_media_command_answered_4xx_stays_refused(media, monkeypatch):  # noqa
 # ---------------------------------------------------------------- VD4-10: a multimedia queue edit whose answer was lost
 
 def test_the_music_transport_tells_a_lost_answer_from_no_connection():
-    ma_direct._PINNED.set("192.168.1.50")
+    ma_direct._PINNED.set("192.0.2.50")  # RFC 5737: the mock transport never connects
     ma_direct._END.set(None)
     import time
 

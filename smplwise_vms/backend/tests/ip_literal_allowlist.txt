@@ -46,3 +46,4 @@ docs/evidence/WISKEY-RC4-2310/round*/shard_*.junit.xml         # WisKey rc.4 rec
 smplwise_vms/backend/tests/test_legacy_parity_t070.py     # T070: a synthetic legacy add-on options file (10.1.2.3), never a lab address; the parity check reads its shape
 smplwise_vms/backend/tests/test_wiskey_activation_runbook.py     # the runbook redaction test proves a private literal (10.1.2.3, synthetic) is refused
 smplwise_vms/backend/tests/test_camera_sources_2410.py     # CAMERA-STREAM-SOURCES-2410: the manual camera source must refuse a link-local host
+smplwise_vms/backend/tests/test_fix_core3_2571.py     # FIX-CORE3-2571 (CD3-14): the mail SSRF guard is proven against link-local / mapped literals it refuses and LAN literals it allows
