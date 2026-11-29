@@ -336,6 +336,18 @@ FIX-AUTOMATION3-2571 at `a67c076f5` (PC, one file per process): `gen_wire_types 
 `_extended` 89, `_remote_kill` 13, `_runnable` 24, `gate_always_run` 19 passed; `audited_refusals_sa2_04` and `i18n_errors_en` failed once
 (train fix above) and then 13 / 9 passed; ruff clean.
 
+FIX-SA5-2573 at `029e31350` (PC; TK5 / CU5 merged meanwhile): `gen_wire_types --check` 0 at `cfee40178`; `test_fix_sa5_2573` 19,
+`fix_wa3_2572` 27, `door_emergency` 26, `door_emergency_retry_open_295` 6, `door_emergency_roles_emrole_295` 22, `doorwin_api` 21,
+`cast_access_lost_2540` 8, `cast_sessions` 35, `cast_relay` 40, `partner_api_113` 126, `tickets_public_app` 54, `infra_temperature` 59,
+`audited_refusals_sa2_04` 13, `i18n_errors_en` 9 passed; ruff clean.
+
+Runner run 11 at `5922794a9` (FE4 + the three spec fixes): `tsc` 0, `typecheck` 0, `lint` 0, unused-exports OK, `vite build` 0; Node unit
+(18 files) 165 passed, 12 skipped; page specs 193 passed, 16 skipped, 1 failed (`electricity-meters` "replace the counter", desktop: the
+test mock answered the preview as the replacement - fixed in `cfee40178`); `home-alarm-follow-2520` passed. Backend: `calendar_sync_fix_2571`
+24, `calendar_sync_fix_2570` 19, `calendar_sync_2300` 38, `calendar_connect_2330` 30, `calendar_engine_2300` 45, **`gate_trust_2570` 23 and
+`gate_trust_2571` 35 (Linux: the three PC-only failures confirmed as Windows-only)**, `fix_fe4_2572` 4, `fix_fe4_2572_water` 2,
+`water_meters_s1` 19 passed.
+
 FIX-GATE3-2571 at `eabf4e9b4` (PC, Windows): `test_gate_trust_2571` 30 passed, 5 skipped; `gate2_select` 17; `gate_addon_build` 6 passed,
 7 skipped; `gate_always_run` 19 passed. `test_gate_trust_2570`: 18 passed, 2 skipped, **3 failed on the PC only** - the three
 requirements-check cases call the engine's `run()`, whose time-out path uses `os.killpg` (Linux only: `AttributeError: module 'os' has no
