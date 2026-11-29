@@ -56,4 +56,26 @@ New texts (he + en): `recordings.repeated_window`; the reboot / disk-check hold 
 
 New: `smplwise_vms/backend/tests/test_fix_video3_2571.py` (16 tests). Changed: `tests/test_janitor.py` (the golden step list).
 
-RESULTS_PLACEHOLDER
+## Rollback
+Revert the branch's commits; no schema or data migration (`unknown` / `no_effect` are existing values of `nvr_changes.status`;
+`unknown` of `media_commands.status` is a new value of a text column; stored export payloads load unchanged).
+
+### Results (real)
+
+"Before" = the base sources (`origin/release/2570-train`, `831da0898`) with the new test file copied in.
+
+| Run | Where | Result |
+|---|---|---|
+| BEFORE: `test_fix_video3_2571.py` at the base | PC (main checkout venv, one process) | **14 failed / 16** - the reversed window `01:45 -> 01:15` sent and `coverage: complete`; second occurrence empty = `complete`; 01:00-01:45 of the second occurrence never asked; export estimate `complete`; `ExportFile` has no `ambiguous` (manifest); second reboot / disk check sent again; unknown settings rows never settled (`settle_unknown` missing); media lost answer = 503 `refused`. The 2 passing are the guards (an ordinary empty window stays `complete`; a media command that never left stays `refused`) |
+| AFTER: `test_fix_video3_2571.py` at `e311d9130` | PC | 16 passed |
+| AFTER, one process per file | PC | `test_recordings` 6, `test_exports` 5, `test_fix_video2_2570` 9, `test_fix_video_2570` 16, `test_nvr_system` 8, `test_nvr_write` 5, `test_janitor` 12, `test_media_commands` 59, `test_nvr_write_guard_2438` 10, `test_camera_reboot_2407` 9, `test_recorded_days` 28, `test_playback_timing_t074` 4, `test_singletons_registered` 4, `test_i18n_errors_en_2520` 9, `test_nvr_less` 54, `test_provision_vendor_guard` 11, `test_media_review_fixes` 17, `test_error_envelope_family678_2520` 14, `test_kav079_api` 8, `test_frigate_api` 40, `test_nvr_forced_undo_record_2540` 2, `test_nvr_undo_changed_since_2540` 5, `test_backend_safety_2435` 10, `test_nvr_pulse_confirm_2560` 6 passed. `test_multi_nvr`: 2 failed / 18 on the PC (see below) |
+| AFTER at `e311d9130` (`~/work/p2571_fixvideo3_run.sh`, slot B) | runner | ruff (`smplwise` + the two test files): all checks passed; `test_fix_video3_2571` 16, `test_multi_nvr` 18, `test_janitor` 12, `test_recordings` 6, `test_exports` 5, `test_media_commands` 59 passed |
+| `scripts/i18n_backend_errors.py` / `scripts/gen_wire_types.py --check` | PC | 0 without English / exit 0 |
+
+`test_multi_nvr` on the PC: the first two tests call `GET /health` before any write-lock wait of at least one Windows clock tick
+(15.6 ms) was noted, so `db.write_lock.max_wait_by` is None and the wire model (`str = None`) rejects it (ResponseValidationError).
+Not this row's code (`db.py` / `wire/health.py`); it passes on the runner (18 / 18) and passed once at the base on the PC by timing.
+Reported to the lead as a latent PC-only flake.
+
+NOT_RUN: the full backend suite (the train gate runs it); frontend / page specs and pixel baselines (no UI file changed, no look
+change); any lab / device test (fake recorder and fake bridge only).
