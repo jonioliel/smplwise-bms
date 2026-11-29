@@ -86,6 +86,21 @@ def asked(monkeypatch):
     out: list[str] = []
 
     def guard_action(conn, request, principal, action):
+        if request is not None and not str(request.url.path).endswith("/run"):
+            return  # FIX-AUTOMATION3-2571: saving the schedule asks the step-up too (R6RA-02) - given here; these tests judge the run-now
+        out.append(action)
+        raise ApiError(403, "step_up_required", "x", details={"action": action})
+
+    monkeypatch.setattr(step_up, "guard_action", guard_action)
+    return out
+
+
+@pytest.fixture()
+def asked_all(monkeypatch):
+    """Every step-up refused (the save of a schedule included)."""
+    out: list[str] = []
+
+    def guard_action(conn, request, principal, action):
         out.append(action)
         raise ApiError(403, "step_up_required", "x", details={"action": action})
 
@@ -283,11 +298,11 @@ def test_r6ra_02_saving_a_schedule_of_a_script_that_disarms_through_a_scene_need
     assert not [b for b in tr.fake.bridge_calls if b["op"] == "add"], "nothing was written"
 
 
-def test_r6ra_02_saving_an_enabled_schedule_that_disarms_asks_the_step_up(nested, asked):
+def test_r6ra_02_saving_an_enabled_schedule_that_disarms_asks_the_step_up(nested, asked_all):
     app, s, c, fake, tr = nested
     assert _mark(c, "script.lobby_night").status_code == 200
     r = _create_raw(c, "script.turn_on", "script.lobby_night", "Lobby night")
-    assert r.status_code == 403 and r.json()["code"] == "step_up_required" and asked == ["alarm.disarm"], r.text
+    assert r.status_code == 403 and r.json()["code"] == "step_up_required" and asked_all == ["alarm.disarm"], r.text
     assert not [b for b in tr.fake.bridge_calls if b["op"] == "add"]
 
 

@@ -168,6 +168,20 @@ Assistant restart in the lab): not done here. Unchanged: the copy is written, th
   (`member_steps`): a siren, a door-class cover, a lock, a group, an alarm-owned control - sensitive, the confirmation, the class in
   `sensitive_classes`.
 
+## Sixth review R258A (DEEP-REVIEW-2574-R258A) R6RA-02 / 06 / 08
+
+- **R6RA-02**: saving (create, edit of an enabled schedule) and enabling a schedule judge what its scripts / scenes reach - the grants
+  through `item_run_reasons` with the closure (CD3-21, refused audited) and now also the step-up (`schedule_ops.save_step_up`: the disarm /
+  bypass / door-opening proof of the slot's own actions and of everything a scheduled script / scene reaches), since an enabled schedule
+  runs it unattended. Existing ACTIVE schedules of that kind (decision a): listed in the schedules review as a new issue
+  `needs_admin_approval` ("פעיל, ומפעיל סקריפט שמנטרל או פותח בלי אישור מנהל מערכת" / en) - never disabled silently; their run-now and
+  any change are refused until the administrator's mark is given.
+- **R6RA-06**: a scheduled script whose content Arx cannot read (it runs by the administrator's mark) asks BOTH step-ups on run-now (the
+  disarm's and the door opening's), as a nested call that cannot be read does.
+- **R6RA-08**: `lock.open` needs `door.unlock` (and asks `door.open`) - in `GRANT_FOR` / `SCENE_STEP_UP` (automations, scenes, the
+  closure of a scheduled script) and in a schedule's own lock action (`schedule_view.action_reasons`).
+- R6RA-07 (step-up per request, not per action): not touched (2.58, lead).
+
 ## Tests
 
 Runner, slot B (`~/work/slotb.sh`), one pytest process per file. RESULTS: see the table (filled from the runner logs).
