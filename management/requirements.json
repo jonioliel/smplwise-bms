@@ -15927,5 +15927,21 @@
     "test_ids": [
       "AT-FIX-SA3-2571-1"
     ]
+  },
+  {
+    "id": "R-FIX-AUTOMATION3-2571-1",
+    "title": "Third deep review automation / schedule fixes + review 6 follow-ups: blueprint items need installation-wide grants, schedule save / enable guarded, pending admin approval state, run-now refusals named",
+    "statement": "Third deep review automation / schedule fixes + review 6 follow-ups: blueprint items need installation-wide grants, schedule save / enable guarded, pending admin approval state, run-now refusals named; merged into the 2.57.0 train, change note docs/changes/FIX-AUTOMATION3-2571.md.",
+    "task_ids": [
+      "FIX-AUTOMATION3-2571"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-FIX-AUTOMATION3-2571-1"
+    ]
   }
 ]
