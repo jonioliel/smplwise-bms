@@ -42,7 +42,7 @@ export function rangeBounds(r: Range, now = new Date()): { from: Date; to: Date;
 }
 
 /** FIX-FE4-2572 (FE4-03 / FE4-08): inside the night window, by the clock of the installation's zone; never inside an unknown window. */
-export function inNight(t: Date, rules: NightWindow | null, zone: string): boolean {
+function inNight(t: Date, rules: NightWindow | null, zone: string): boolean {
   if (!rules) return false;
   const f = hmOf(rules.night_from);
   const to = hmOf(rules.night_to);
@@ -51,7 +51,7 @@ export function inNight(t: Date, rules: NightWindow | null, zone: string): boole
 }
 
 /** The hourly installation series to bars: per hour for one day, per day of the installation (with the night share) for longer ranges. */
-export function usageBars(c: Pick<Consumption, 'series'>, r: Range, rules: NightWindow | null, leakDays: Set<string>, zone: string): Bar[] {
+function usageBars(c: Pick<Consumption, 'series'>, r: Range, rules: NightWindow | null, leakDays: Set<string>, zone: string): Bar[] {
   const series = c.series ?? [];
   if (r === 'today') return series.map((s) => { const d = new Date(s.start); return { label: p2(zonedParts(d, zone).h), value: (s.litres ?? 0) / 1000, win: inNight(d, rules, zone) }; });
   const by = new Map<string, { value: number; night: number; day: number; month: number }>();

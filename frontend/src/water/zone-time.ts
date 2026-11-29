@@ -6,7 +6,7 @@
  */
 import { tr } from '../i18n/msg/screens';
 
-export interface ZonedParts {
+interface ZonedParts {
   y: number;
   mo: number;
   d: number;
@@ -83,7 +83,7 @@ const parse = (iso: string | null | undefined): Date | null => {
 };
 
 /** "HH:MM" of an instant in `zone` ("-" without one). */
-export function zonedTime(iso: string | null | undefined, zone: string): string {
+function zonedTime(iso: string | null | undefined, zone: string): string {
   const t = parse(iso);
   if (!t) return '-';
   const p = zonedParts(t, zone);

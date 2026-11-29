@@ -1612,7 +1612,7 @@ export const INSTALLATION_ONLY_HREFS = new Set<string>([...STATIC_WISKEY_TABS.ma
 /** FIX-FE4-2572 (FE4-05): a permission a tab needs IN ADDITION to one of its TAB_PERMISSIONS (held at any scope), because every read of
  * the screen checks it first: the requests for quotation (routers/tickets_rfq.py `_need_view`: tickets.view, an audited refusal per read
  * otherwise) - the shipped `tickets_costs` / `tickets_external` roles hold tickets.costs / tickets.external without tickets.view. */
-export const TAB_ALSO_NEEDS: Record<string, string[]> = {
+const TAB_ALSO_NEEDS: Record<string, string[]> = {
   [TICKETS_RFQS_HREF]: ['tickets.view'],
 };
 
