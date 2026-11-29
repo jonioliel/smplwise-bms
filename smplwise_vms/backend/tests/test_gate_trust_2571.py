@@ -321,3 +321,107 @@ def test_the_wrapper_says_up_front_that_the_same_sha_runs_the_full_tier():
     assert 'FULL=1; AFTER=""' in after and "FULL tier" in after
     dry = sh[sh.index('if [ "$DRY" = 1 ]; then'):sh.index("# ------------------------------------------------------------------ real run")]
     assert 'same_sha_after "$ROOT" HEAD' in dry
+
+
+# ------------------------------------------------------------------------------------------------ fourth review (CD4-02 .. CD4-10)
+
+def test_every_switched_off_blocking_stage_makes_the_run_partial(rg):
+    """CD4-02: the visual step off or warn-only, the addon build off, the static checks off, the spec lint off."""
+    assert rg.partial_categories() == []
+    rg.VISUAL, rg.ADDON_BUILD, rg.FE_STATIC, rg.LATE_LINT_ENABLED = "warn", "off", "off", False
+    assert rg.partial_categories() == ["addon_build", "fe_static", "lint", "visual"]
+    rg.BR, rg.TAG = "main", "main"
+    rg.write_reports("abc1234", "pass", {})
+    doc = json.loads((rg.RES / "gate_main_abc1234.json").read_text(encoding="utf-8"))
+    assert doc["skipped_categories"] == ["addon_build", "fe_static", "lint", "visual"]
+    green = {**RED, "branch": "main", "verdict": "pass", "items": [], "skipped_categories": ["visual"]}
+    assert ge.judge_nightly(green, NOW - dt.timedelta(hours=2), NOW, [])["state"] == "broken"
+
+
+def test_a_quarantined_process_level_failure_never_explains_a_nightly():
+    """CD4-03: a whole shard that did not run is hard, whatever the quarantine says."""
+    doc = {**RED, "branch": "main", "items": [{"category": "backend", "id": "shard 3", "status": "FAIL", "reason": "no pytest summary"}]}
+    j = ge.judge_nightly(doc, NOW - dt.timedelta(hours=2), NOW, [{"match": "shard 3", "category": "*", "ticket": "T", "owner": "o",
+                                                                   "reason": "r"}])
+    assert j["state"] == "broken" and not j["ok"] and "shard 3" in j["why"], j     # before: "explained"
+
+
+def test_an_after_run_whose_report_failed_the_lint_cannot_skip_the_lint(rg, tmp_path, monkeypatch):
+    """CD4-05: the helper missing or the lint crashing is a lint FAIL when the --after report failed the lint."""
+    rep = _write(tmp_path / "red.json", {**RED, "items": [{"category": "lint", "id": "new.spec.ts:4", "status": "FAIL", "reason": "x"}]})
+    monkeypatch.setenv("GATE2_AFTER_REPORT", str(rep))
+    monkeypatch.setitem(sys.modules, "lint_spec_waits", None)              # import -> ImportError
+    rg.spec_lint_phase(tmp_path, tmp_path)
+    assert [(i["category"], i["id"], i["status"]) for i in rg.ITEMS] == [("lint", "spec lint did not run", "FAIL")]
+    assert rg.compute_verdict([]) == "fail"
+
+    class Boom:
+        @staticmethod
+        def new_specs(wt, base):
+            raise RuntimeError("git diff origin/main failed")
+    rg.ITEMS.clear(); rg.COUNTS.clear()
+    monkeypatch.setitem(sys.modules, "lint_spec_waits", Boom)
+    rg.spec_lint_phase(tmp_path, tmp_path)
+    assert [i["id"] for i in rg.ITEMS] == ["spec lint did not run"] and "git diff" in rg.ITEMS[0]["reason"]
+    rg.ITEMS.clear(); rg.COUNTS.clear()
+    monkeypatch.delenv("GATE2_AFTER_REPORT")
+    rg.spec_lint_phase(tmp_path, tmp_path)                                   # no --after lint failure: a lint problem stays silent
+    assert rg.ITEMS == [] and rg.compute_verdict([]) == "pass"
+    src = (GATE / "release_gate.py").read_text(encoding="utf-8")
+    assert "if LATE_LINT_ENABLED or after_lint_failures():" in src           # GATE_SPEC_LINT=0 cannot switch it off there
+    assert ("lint_spec_waits.py", "gate2/lint_spec_waits.py", True) in es.CHECK_RELEASE
+
+
+def test_the_selection_audit_counts_unattributable_reds_and_marks_the_nightly(tmp_path):
+    """CD4-08: file-less reds count as missed, only ancestor selections are compared, the result reaches the nightly judge."""
+    import select_tests as st
+    repo = tmp_path / "repo"
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    shas = []
+    for n in ("one", "two"):
+        (repo / n).write_text(n, encoding="utf-8")
+        subprocess.run(["git", "-C", str(repo), "-c", "user.email=t@t", "-c", "user.name=t", "add", "-A"], check=True)
+        subprocess.run(["git", "-C", str(repo), "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", n], check=True)
+        shas.append(subprocess.run(["git", "-C", str(repo), "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip())
+    nightly = _write(tmp_path / "nightly" / "gate_main_x.json", {**RED, "branch": "main", "sha": shas[0], "items": [
+        {"category": "backend", "id": "shard 3", "status": "FAIL", "reason": "no pytest summary"},
+        {"category": "visual", "id": "sites / ready / light / desktop", "status": "FAIL", "reason": "diff"}]})
+    old_sel = _write(tmp_path / f"gate_release-x_{shas[0]}.selection.json", {"backend": {"dropped": []}, "frontend": {"dropped": []}})
+    new_sel = _write(tmp_path / f"gate_release-x_{shas[1]}.selection.json", {"backend": {"dropped": []}, "frontend": {"dropped": []}})
+    txt = st.audit(nightly, [old_sel, new_sel], repo, mark=True, out_name="audit.md")
+    a = json.loads(nightly.read_text(encoding="utf-8"))["selection_audit"]
+    assert a == {"missed": 2, "unattributed": 2, "compared": 1, "skipped_not_ancestor": 1, "file": "audit.md"}, a   # before: 0 missed
+    assert "cannot be attributed" in txt
+    j = ge.judge_nightly(json.loads(nightly.read_text(encoding="utf-8")), NOW - dt.timedelta(hours=2), NOW,
+                         [{"match": "sites / ready", "category": "*", "ticket": "T", "owner": "o", "reason": "r"}])
+    assert j["state"] == "broken" and not j["ok"]
+    sh = (GATE / "nightly_tests.sh").read_text(encoding="utf-8")
+    assert 'AFLAGS=(--repo "$DIR" --mark-report)' in sh
+
+
+@pytest.mark.parametrize(("match", "ok"), [("shard", False), ("shard 3", False), ("timeout", False), ("z", False),
+                                           ("[mobile] pixel: CR-036 S12", False), ("test_flaky.py", True),
+                                           ("tests/test_x.py::test_one", True), ("floorstrip.spec.ts:12", True),
+                                           ("sites / ready", True), ("sites / ready / light / desktop", True)])
+def test_a_quarantine_match_must_name_a_test(tmp_path, match, ok):
+    """CD4-09: a quarantine `match` names a test file or a visual case; anything else is ignored (load) / refused (add)."""
+    import gate2_verdict as g2v
+    import gate_quarantine as gq
+    assert (g2v.match_problem(match) == "") is ok
+    q = _write(tmp_path / "q.json", {"entries": [{"match": match, "category": "*", "ticket": "T", "owner": "o", "reason": "r",
+                                                  "added": "2026-11-28", "expires": "2026-12-01"}]})
+    act, probs = g2v.load_quarantine(q, dt.date(2026, 11, 29))
+    assert bool(act) is ok and (ok or any("names no test" in p or "shorter" in p for p in probs)), (act, probs)
+    if not ok:
+        with pytest.raises(ValueError):
+            gq.add_entry(tmp_path / "q2.json", match, "backend", "T", "o", "r", 7, dt.date(2026, 11, 29))
+
+
+def test_an_engine_check_that_cannot_run_refuses_the_gate():
+    """CD4-10: only rc 0 passes; any other rc, or no engine_sync.py, refuses unless --engine-drift-ok."""
+    sh = (GATE / "release_gate2.sh").read_text(encoding="utf-8")
+    blk = sh[sh.index('if [ -f "$G2/engine_sync.py" ]; then\n  "$PY3" "$G2/engine_sync.py" check'):]
+    blk = blk[:blk.index("\nfi\n")]
+    assert 'gate2: REFUSED - the engine drift check could not run (rc=$src)' in blk and blk.count("exit 2") == 3, blk
+    assert "engine_sync.py is not installed: the engine cannot be compared" in blk
+    assert 'WARNING - the engine drift check could not run (rc=$src); the engine was NOT verified"' not in blk   # before: run on

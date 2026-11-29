@@ -48,6 +48,9 @@ def add_entry(path: Path, match: str, category: str, ticket: str, owner: str, re
     match, ticket, owner, reason = (str(x or "").strip() for x in (match, ticket, owner, reason))
     if not (match and ticket and owner and reason):
         raise ValueError("match, ticket, owner and reason are all required")
+    mp = g2v.match_problem(match)   # FIX-GATE3-2571 (CD4-09): the match must name a test
+    if mp:
+        raise ValueError(mp)
     if category not in CATEGORIES:
         raise ValueError(f"category must be one of {', '.join(CATEGORIES)} (got {category!r})")
     if not 1 <= days <= MAX_DAYS:

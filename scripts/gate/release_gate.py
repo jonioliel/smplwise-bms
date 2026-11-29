@@ -518,7 +518,9 @@ def spec_lint_base():
 
 def spec_lint_phase(wt, logd):
     """Item 6: the spec files ADDED since the base are linted (lint_spec_waits.py, heuristic); a finding is a FAIL of category lint,
-    reported before any test runs. Silent when the helper is missing; a lint crash never fails the gate."""
+    reported before any test runs. Silent when the helper is missing; a lint crash never fails the gate - EXCEPT (FIX-GATE3-2571,
+    CD4-05) in an --after run whose report failed the lint: there a lint that did not run is a `lint` FAIL (the anchor trusts it)."""
+    must = after_lint_failures()
     try:
         import lint_spec_waits as L
         with Phase("spec-lint", "spec lint: new specs that measure right after a click"):
@@ -526,10 +528,31 @@ def spec_lint_phase(wt, logd):
                 for c, m, txt in L.lint_text(f.read_text(encoding="utf-8", errors="replace")):
                     count("lint", "fail")
                     item("lint", f"{f.name}:{m}", "FAIL", f"geometry read {m - c} line(s) after a click with no animation wait (settle(page)); {txt}"[:300])
-    except ImportError:
-        pass
+        if must:
+            count("lint", "pass")
+    except ImportError as e:
+        if must:
+            count("lint", "fail")
+            item("lint", "spec lint did not run", "FAIL", f"lint_spec_waits.py could not be imported ({e}); the --after report has {len(must)} spec "
+                 "lint failure(s) that this run must re-check (install the helper next to the engine)")
     except Exception as e:   # noqa: BLE001
         print(f"spec lint skipped: {type(e).__name__}: {e}")
+        if must:
+            count("lint", "fail")
+            item("lint", "spec lint did not run", "FAIL", f"{type(e).__name__}: {str(e)[:160]}; the --after report has {len(must)} spec lint "
+                 "failure(s) that this run must re-check")
+
+
+def after_lint_failures():
+    """FIX-GATE3-2571 (CD4-05): the `lint` FAIL ids of the --after report (GATE2_AFTER_REPORT); [] when none or unreadable."""
+    rep = os.environ.get("GATE2_AFTER_REPORT") or ""
+    if not rep:
+        return []
+    try:
+        d = json.loads(Path(rep).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return [str(i.get("id")) for i in d.get("items", []) if i.get("category") == "lint" and i.get("status") == "FAIL"]
 
 
 def job_sig(j):
@@ -2914,6 +2937,23 @@ def check_baselines(baseline, tier):
     return warns
 
 
+def partial_categories():
+    """FIX-GATE3-2571 (CD3-08, CD4-02): every test category or BLOCKING stage an operator switch left out of this run - such a run is
+    never "full" (no tag nightly, no selection nightly, no coverage anchor). GATE_SKIP_BACKEND / GATE_SKIP_DEV, the visual step off
+    or warn-only (GATE_VISUAL=off|warn, --no-visual, --visual; nightly SW_NIGHTLY_VISUAL=off|warn), GATE_ADDON_BUILD=off,
+    GATE_FE_STATIC=off and GATE_SPEC_LINT=0. A diff selection's --no-visual is a selection run anyway (mode select)."""
+    out = set(SKIPPED_CATS)
+    if VISUAL != "block":
+        out.add("visual")
+    if addon_build_mode() == "off":
+        out.add(ADDON_BUILD_CAT)
+    if fe_static_mode() == "off":
+        out.add(FE_STATIC_CAT)
+    if not LATE_LINT_ENABLED:
+        out.add("lint")
+    return sorted(out)
+
+
 def write_reports(sha, verdict, extra):
     fin = now()
     dur = int(time.time() - T0)
@@ -2924,7 +2964,7 @@ def write_reports(sha, verdict, extra):
            "drop_thresholds": {k: v.get("threshold") for k, v in BASELINE_ROWS.items() if "threshold" in v},
            "baseline_candidate": {k: passed_of(k) for k in COUNTS if k != "baseline"},
            # FIX-GATE3-2571 (CD3-08): the categories this partial run left out (GATE_SKIP_BACKEND / GATE_SKIP_DEV): never "full"
-           "skipped_categories": sorted(SKIPPED_CATS),
+           "skipped_categories": partial_categories(),
            "phases": PHASES, "items": ITEMS, **extra}
     write_json(Path(str(base) + ".json"), doc)
     heb = "עבר" if verdict == "pass" else "נכשל"
@@ -3163,7 +3203,7 @@ def main():
             raise SystemExit("product requirements check failed (see the requirements items and requirements_check.log): the gate "
                              "stopped before any test - install the pinned set (pip install -r requirements.txt -c constraints.txt) "
                              "and run the gate again (GATE_REQUIREMENTS_STOP=0 runs on anyway, still red)")
-        if LATE_LINT_ENABLED:
+        if LATE_LINT_ENABLED or after_lint_failures():   # FIX-GATE3-2571 (CD4-05): an --after run with lint failures always lints
             spec_lint_phase(wt, logd)
         with Phase("modules", "node modules"):
             if not need_modules(wt, logd / "npm.log"):

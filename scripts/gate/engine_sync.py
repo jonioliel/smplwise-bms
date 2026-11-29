@@ -11,7 +11,8 @@ drift check that `release_gate2.sh` runs before anything else.
       Compares the sha256 of every installed file in the CHECK map with `git show REF:<repo path>`. The ENGINE (release_gate.py in
       `~` and `~/gate2`, the copies a release gate runs) is STRICT: a difference exits 4 ("refused") unless --allow-drift "<reason>"
       (the reason goes into the record) or --warn-only (the nightly). FIX-GATE3-2571 (CD3-04): so are the gate-2 files that decide
-      what the gate runs and trusts - release_gate2.sh, gate2_select.py, gate2/select_tests.py, gate_entry.py, gate2_verdict.py.
+      what the gate runs and trusts - release_gate2.sh, gate2_select.py, gate2/select_tests.py, gate_entry.py, gate2_verdict.py,
+      lint_spec_waits.py (CD4-05).
       Every other file is reported loudly and never refuses.
       Exit: 0 in sync (or drift allowed / warn-only), 4 strict drift refused, 2 usage (no such ref, no repo).
   engine_sync.py install --src CHECKOUT [--home DIR] [--files a,b,...] [--suffix .bak_2511] [--apply] [--force-busy]
@@ -82,6 +83,7 @@ CHECK_RELEASE: list[tuple[str, str, bool]] = [
     ("gate_summary.py", "gate2/gate_summary.py", False),
     ("gate_budget.py", "gate2/gate_budget.py", False),
     ("lint_backend.py", "gate2/lint_backend.py", False),
+    ("lint_spec_waits.py", "gate2/lint_spec_waits.py", True),   # FIX-GATE3-2571 (CD4-05): the --after run's spec lint (CD3-02)
     ("gate2/select_tests.py", "gate2/select_tests.py", True),
     ("select_tests.py", "select_tests.py", False),
 ]

@@ -178,9 +178,14 @@ if [ -f "$G2/engine_sync.py" ]; then
     ${DRIFT_OK:+--allow-drift "$DRIFT_OK"}
   src=$?
   if [ "$src" = 4 ]; then echo "gate2: REFUSED - engine drift (see above); nothing was run"; exit 2; fi
-  [ "$src" = 0 ] || echo "gate2: WARNING - the engine drift check could not run (rc=$src); the engine was NOT verified"
+  # FIX-GATE3-2571 (CD4-10): a check that could not run proves nothing - refused like a drift, unless --engine-drift-ok
+  if [ "$src" != 0 ]; then
+    [ -n "$DRIFT_OK" ] || { echo "gate2: REFUSED - the engine drift check could not run (rc=$src): the engine is NOT verified; nothing was run (--engine-drift-ok \"<reason>\" runs anyway)"; exit 2; }
+    echo "gate2: WARNING - the engine drift check could not run (rc=$src); running unverified by --engine-drift-ok: $DRIFT_OK"
+  fi
 else
-  echo "gate2: WARNING - $G2/engine_sync.py is not installed: the engine was NOT compared with the tree (GATE-HARDEN-2520 install step)"
+  [ -n "$DRIFT_OK" ] || { echo "gate2: REFUSED - $G2/engine_sync.py is not installed: the engine cannot be compared with the tree (GATE-HARDEN-2520 install step); nothing was run (--engine-drift-ok \"<reason>\" runs anyway)"; exit 2; }
+  echo "gate2: WARNING - $G2/engine_sync.py is not installed; running unverified by --engine-drift-ok: $DRIFT_OK"
 fi
 # FIX-GATE3-2571 (CD3-10): --after a report of the head ITSELF has no fix to re-check (and the report would be renamed to
 # .pre-gate2.json below, before the engine reads it): say so up front and run the FULL tier (--resume reuses its finished units)

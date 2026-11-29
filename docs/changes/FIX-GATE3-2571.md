@@ -91,6 +91,31 @@ instead of the targeted selection" and runs the full tier with the default base 
 dry run says the same. Belt and braces: if the `--after` report is the file renamed to `.pre-gate2.json`, `GATE2_AFTER_REPORT`
 follows the kept copy.
 
+## Fourth review lows (lead 29.11; `docs/review/DEEP-REVIEW-2572-CORE-DATA-RELEASE.md` on `origin/review/DEEP4-2572-CORE-DATA-RELEASE`)
+
+- **CD4-02** (`release_gate.partial_categories`): `skipped_categories` also names every BLOCKING stage an operator switch left out:
+  `visual` (GATE_VISUAL=off|warn, `--no-visual`, `--visual`; nightly SW_NIGHTLY_VISUAL=off|warn), `addon_build`
+  (GATE_ADDON_BUILD=off), `fe_static` (GATE_FE_STATIC=off), `lint` (GATE_SPEC_LINT=0). Such a run is no tag nightly, no
+  selection nightly and no anchor (the CD3-08 rules). An addon build that is NOT_RUN for lack of docker is not a switch (unchanged).
+- **CD4-03** (`gate_entry.judge_nightly`): a process-level failure (`process_failures`: a shard / Playwright process that did not
+  run) is hard - the nightly is `broken` even when a quarantine entry matches it.
+- **CD4-05**: in an `--after` run whose report has `lint` failures (`after_lint_failures`), the spec lint always runs (also under
+  GATE_SPEC_LINT=0) and a lint that could not run (helper missing, any exception) is `FAIL lint: spec lint did not run`; a lint that
+  ran is counted (`lint` pass). `lint_spec_waits.py` (`~/gate2/lint_spec_waits.py`) is strict in the drift check.
+- **CD4-08** (`select_tests.audit`, `nightly_tests.sh`): a nightly FAIL that names no file (process-level or a visual case) cannot be
+  attributed and counts as missed whenever a selection is compared; with `--repo` only selections whose head (the sha in the file
+  name) is an ancestor of the nightly's sha are compared; `--mark-report` writes `selection_audit` {missed, unattributed, compared,
+  skipped_not_ancestor, file} into the nightly report, and `judge_nightly` makes a nightly with `missed > 0` broken. The nightly
+  passes both flags when the installed `select_tests.py` knows them.
+- **CD4-09** (`gate2_verdict.match_problem`, `load_quarantine_full`, `gate_quarantine.add_entry`): a quarantine `match` must be at
+  least 8 characters and name a test - a test file (`test_*.py` / `*.spec.ts`) or a visual case `screen / state[ / ...]`. Otherwise
+  the entry is ignored and listed as a problem (an expired one stays "expired"), and `add` refuses it. (The history entry
+  `[mobile] pixel: CR-036 S12` would be refused today; the active list is empty.)
+- **CD4-10** (`release_gate2.sh`): an engine drift check that could not run (rc other than 0 / 4) or a missing `engine_sync.py`
+  REFUSES the gate (exit 2) unless `--engine-drift-ok "<reason>"` (then a warning with the reason).
+- Not changed: CD4-01, CD4-06, CD4-07, CD4-11 (product code, other rows); the CD4-09 "check reports entries that match more than N
+  items" option.
+
 ## Installed engine files that change (the lead installs AFTER the running 2.57 gate finishes, BEFORE the `--after` run)
 
 | repo file (`scripts/gate/`) | installed as | change |
@@ -101,24 +126,30 @@ follows the kept copy.
 | `gate_entry.py` | `~/gate2/gate_entry.py` | CD3-03, CD3-08 |
 | `engine_sync.py` | `~/gate2/engine_sync.py`, `~/engine_sync.py` | CD3-04 (strict list) |
 | `fixture_lane.sh` | `~/fixture_lane.sh` | CD3-09 |
-| `selftest_engine_sync.py` | not installed (run from the checkout) | CD3-04 cases |
+| `gate2_verdict.py` | `~/gate2/gate2_verdict.py` | CD4-09 (quarantine match rule) |
+| `gate_quarantine.py` | `~/gate2/gate_quarantine.py` | CD4-09 (`add` refuses) |
+| `select_tests.py` | `~/select_tests.py`, `~/gate2/select_tests_v1.py`, `~/nightly-gate/select_tests.py` | CD4-08 (audit) |
+| `nightly_tests.sh` | `~/nightly_tests.sh` | CD4-08 (audit flags) |
+| `selftest_engine_sync.py`, `selftest_entry_check.py` | not installed (run from the checkout) | CD3-04 cases; CD4-09 test data |
 
-Unchanged and NOT to be reinstalled for this row: `gate2_verdict.py`, `gate2/select_tests.py`, `gate_budget.py`,
-`nightly_tests.sh`, `selftest_gate_trust.py`. `addon_build_check.sh` is run from the branch under test (no install).
+Unchanged and NOT to be reinstalled for this row: `gate2/select_tests.py` (the shim), `lint_spec_waits.py`, `gate_budget.py`,
+`selftest_gate_trust.py`. `addon_build_check.sh` is run from the branch under test (no install).
 
-**Order matters (CD3-04):** after this install, `gate2_verdict.py` and `gate2/select_tests.py` are strict too - run
+**Order matters (CD3-04, CD4-05):** after this install, `gate2/select_tests.py` and `gate2/lint_spec_waits.py` are strict too - run
 `engine_sync.py check --repo ~/smplwisebms --ref origin/release/2570-train --home ~` after the install and make sure it reports no
 drift (install any listed file from the same checkout) before starting the `--after` run; otherwise the gate refuses (exit 2).
 
 ```
-python3 <checkout>/scripts/gate/engine_sync.py install --src <checkout> --files release_gate.py,release_gate2.sh,gate2_select.py,gate_entry.py,engine_sync.py,fixture_lane.sh
-python3 <checkout>/scripts/gate/engine_sync.py install --src <checkout> --files release_gate.py,release_gate2.sh,gate2_select.py,gate_entry.py,engine_sync.py,fixture_lane.sh --apply --suffix .bak_2571
+python3 <checkout>/scripts/gate/engine_sync.py install --src <checkout> --files release_gate.py,release_gate2.sh,gate2_select.py,gate_entry.py,engine_sync.py,fixture_lane.sh,gate2_verdict.py,gate_quarantine.py,select_tests.py,nightly_tests.sh
+python3 <checkout>/scripts/gate/engine_sync.py install --src <checkout> --files release_gate.py,release_gate2.sh,gate2_select.py,gate_entry.py,engine_sync.py,fixture_lane.sh,gate2_verdict.py,gate_quarantine.py,select_tests.py,nightly_tests.sh --apply --suffix .bak_2571
 python3 ~/gate2/engine_sync.py check --repo ~/smplwisebms --ref origin/release/2570-train --home ~
 ```
 
 Notes for the `--after` run of 2.57:
 - The first run of a new engine with `--resume` does not reuse the backend unit (new signature): expected, fail closed.
 - If the running gate is red through `requirements`, no `--resume` saves the backend: the environment fingerprint must match.
+- The drift check compares with `origin/<branch under test>`: install from the tree the gate will test (merge this row into the
+  train first), or the strict files differ and the gate refuses (exit 2) - review 2572 operational point 2.
 - The addon build stage now also needs registry access for `imagetools inspect` (the build pulls the same registry anyway).
 
 ## Tests

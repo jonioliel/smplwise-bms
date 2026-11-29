@@ -317,11 +317,14 @@ P
     fi
   fi
   # GATESPEED-293 safety net: this FULL run (no selection) against the release gates that ran a diff selection
-  # (--select-base): every nightly red in a file such a run dropped is listed in <date>_selection-audit.md
+  # (--select-base): every nightly red in a file such a run dropped is listed in <date>_selection-audit.md.
+  # FIX-GATE3-2571 (CD4-08): only selections whose head is an ancestor of this nightly (--repo), a red that names no file counts as
+  # missed, and the result goes into the nightly report (--mark-report): missed reds make the nightly `broken` for gate_entry
   SEL="$(dirname "$ENGINE")/select_tests.py"
   if [ "$BR" = "main" ] && [ -f "$SEL" ] && [ -f "$REP.json" ] && ls "$RESULTS"/gate_*.selection.json >/dev/null 2>&1; then
-    python3 "$SEL" audit --nightly "$REP.json" --selections-dir "$RESULTS" --out "$RESULTS/$(date +%F)_selection-audit.md" \
-      >> "$LOGD/engine.log" 2>&1 && echo "- selection audit: $RESULTS/$(date +%F)_selection-audit.md" >> "$OUT"
+    AFLAGS=(); grep -q -- "--mark-report" "$SEL" && AFLAGS=(--repo "$DIR" --mark-report)
+    python3 "$SEL" audit --nightly "$REP.json" --selections-dir "$RESULTS" --out "$RESULTS/$(date +%F)_selection-audit.md" ${AFLAGS[@]+"${AFLAGS[@]}"} \
+      >> "$LOGD/engine.log" 2>&1 && echo "- selection audit: $RESULTS/$(date +%F)_selection-audit.md$(python3 -c 'import json,sys; a=json.load(open(sys.argv[1])).get("selection_audit") or {}; m=a.get("missed"); print(" - missed %s (nightly broken for selection)" % m if m else "")' "$REP.json" 2>/dev/null)" >> "$OUT"
   fi
   # FIX-CORE-DATA-2570 (deep review TR-08): the report-only coverage lane, bounded (see the header); one line in the summary
   if [ "$BR" = "main" ] && [ "$FO" -eq 0 ]; then

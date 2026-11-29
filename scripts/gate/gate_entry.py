@@ -120,12 +120,21 @@ def judge_nightly(doc: dict, finished: dt.datetime, now: dt.datetime, entries: l
     """{"state": green|explained|red|stale|broken, "ok": bool, "failing": [...], "explained": [...], "why": str}. ok = selection allowed.
     FIX-GATE3-2571 (CD3-03): every FAIL whose category is not a test category (gate, baseline, requirements, tsc, build, release_check,
     addon_build, fe_static, visual-run, lint, ...) is a hard failure: it can never be "explained" by a quarantined test.
-    FIX-GATE3-2571 (CD3-08): a partial nightly (skipped_categories) is broken, never green or explained."""
+    FIX-GATE3-2571 (CD3-08, CD4-02): a partial nightly (skipped_categories) is broken, never green or explained.
+    FIX-GATE3-2571 (CD4-03): a process-level failure (a shard / Playwright process that did not run) is hard, even when quarantined.
+    FIX-GATE3-2571 (CD4-08): a nightly whose selection audit counted missed reds (`selection_audit.missed`) is broken."""
     age = (now - finished).total_seconds() / 3600
     c = doc.get("counts", {})
     ran_be = (c.get("backend") or {}).get("pass", 0)
     items = doc.get("items", [])
     hard = [i for i in items if i.get("category") not in TEST_CATS and i.get("status") == "FAIL"]
+    # FIX-GATE3-2571 (CD4-03): a whole shard / Playwright process that did not run is hard too, whatever the quarantine says
+    hard += process_failures(doc)
+    # FIX-GATE3-2571 (CD4-08): the selection audit found nightly reds a selection run dropped (or could not attribute)
+    audit = doc.get("selection_audit") if isinstance(doc.get("selection_audit"), dict) else {}
+    if audit.get("missed"):
+        hard.append({"category": "selection_audit", "id": f"{audit['missed']} nightly red(s) a selection run dropped or could not "
+                     f"attribute ({audit.get('file', 'selection audit')})", "status": "FAIL"})
     fails = [i for i in items if i.get("status") == "FAIL" and i.get("category") in TEST_CATS]
     partial = skipped_categories(doc)
     q = [(i, g2v.quarantined(i, entries)) for i in fails]

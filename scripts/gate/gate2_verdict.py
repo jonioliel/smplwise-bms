@@ -31,6 +31,21 @@ TEST_CATS = {"backend", "preview", "dev", "pixel", "fixture", "visual"}
 
 MAX_QUARANTINE_DAYS = 7      # owner decision 30.10 night (ENTRY-CHECK-2310): expiry at most 7 days after `added` (was 21)
 QUARANTINE_FIELDS = ("match", "ticket", "owner", "reason")
+# FIX-GATE3-2571 (CD4-09): a `match` is a substring of the item id, so it must name a test: a test file (test_*.py / *.spec.ts) or
+# a visual case id with at least screen and state (`screen / state[ / scheme / project]`), at least 8 characters. A short or
+# process-level substring (`shard`, `timeout`, one letter) would explain every failure that contains it - a lost shard included.
+QUARANTINE_MATCH_MIN = 8
+QUARANTINE_MATCH_RE = re.compile(r"test_[\w.-]*\w\.py|[\w.-]+\.spec\.ts|^[\w.-]+ / [\w.-]+")
+
+
+def match_problem(match) -> str:
+    """'' when a quarantine `match` names a test (rule above), else why not."""
+    m = str(match or "").strip()
+    if len(m) < QUARANTINE_MATCH_MIN:
+        return f"match {m!r} is shorter than {QUARANTINE_MATCH_MIN} characters"
+    if not QUARANTINE_MATCH_RE.search(m):
+        return f"match {m!r} names no test (a test_*.py / *.spec.ts file or a `screen / state` visual case)"
+    return ""
 
 
 def load_quarantine_full(path: Path, today: dt.date | None = None) -> dict:
@@ -38,7 +53,8 @@ def load_quarantine_full(path: Path, today: dt.date | None = None) -> dict:
     "backend|preview|dev|pixel|fixture|*", "ticket": "...", "owner": "...", "reason": "...", "added": "YYYY-MM-DD",
     "expires": "YYYY-MM-DD"}. Only ACTIVE entries explain a failure. An EXPIRED entry explains nothing (its test counts as a
     failure again) and is listed by every report; an entry without match/ticket/owner/reason, without valid dates, with expiry
-    before `added`, or longer than MAX_QUARANTINE_DAYS is ignored and reported as a problem."""
+    before `added`, longer than MAX_QUARANTINE_DAYS, or (FIX-GATE3-2571, CD4-09) whose match names no test is ignored and reported
+    as a problem."""
     today = today or dt.date.today()
     out: dict = {"active": [], "expired": [], "problems": []}
     try:
@@ -64,6 +80,9 @@ def load_quarantine_full(path: Path, today: dt.date | None = None) -> dict:
             out["problems"].append(f"{tag}: longer than {MAX_QUARANTINE_DAYS} days ({added} -> {exp}) - ignored"); continue
         if exp < today:
             out["expired"].append(e); continue
+        mp = match_problem(e.get("match"))
+        if mp:
+            out["problems"].append(f"{tag}: {mp} - ignored"); continue
         out["active"].append(e)
     return out
 
