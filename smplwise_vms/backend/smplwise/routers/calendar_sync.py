@@ -353,7 +353,7 @@ def remove_connection(cid: str, request: Request, principal: Principal = Depends
         except Exception:  # noqa: BLE001 - revoking is best effort; the local delete always happens
             pass
     with _db(request).write_aside(label="calendar.connection.remove") as c:
-        bindings = store.remove_connection(c, cid, engine._lease_key(cid), credentials.clear_all)
+        bindings = store.remove_connection(c, cid, engine._lease_key(cid), credentials.clear_all, model.iso(_now()))
         credentials.purge_orphans(c)  # CU2-13: credentials an older build left behind for connections that no longer exist
         audit(c, actor=principal, action="calendar.connection.remove", decision="allowed", resource_type="calendar_connection", resource_id=cid,
               request_id=cal_mod._rid(request), details={"bindings": bindings})
@@ -398,7 +398,7 @@ def put_binding(cid: str, body: Body, request: Request, principal: Principal = D
         old = store.calendar_binding(conn, cid)
         if d.get("connection_id") is None:
             if old is not None:
-                store.drop_binding(conn, old["id"])
+                store.drop_binding(conn, old["id"], model.iso(_now()))
                 store.unlink_calendar(conn, cid)
                 _audit(conn, principal, request, "calendar.binding.set", "calendar", cid, removed=True)
             return {"binding": None}
@@ -421,7 +421,7 @@ def put_binding(cid: str, body: Body, request: Request, principal: Principal = D
             bid = old["id"]
         else:
             if old is not None:  # another external calendar: nothing of the old link is trusted
-                store.drop_binding(conn, old["id"])
+                store.drop_binding(conn, old["id"], model.iso(_now()))
             bid = cals.new_id("bnd")
             store.insert_binding(conn, bid, crow["id"], cid, connection_store.seal_calendar_sync(settings_of(request).data_dir, bid, "ref", ref), direction, detail, int(dedicated),
                                  principal.user_id)
@@ -444,7 +444,7 @@ def sync_flags(principal: Principal = Depends(current_principal_ro), conn: sqlit
             continue
         out.append({"event_id": ev["id"], "calendar": {"id": cal["id"], "name": cal["name"], "color": cal["color"]}, "title": ev["title"], "start": ev["starts_at"],
                     "end": ev["ends_at"], "flag": ev["sync_flag"], "source": ev["source"], "state": ev["state"], "revision": ev["revision"],
-                    "reason": engine.refusal_code(ev) if ev["sync_flag"] == "push_failed" else None})  # CAL-BILL-2580 (CU4-02): what the provider answered
+                    "reason": engine.refusal_code(ev) if ev["sync_flag"] in engine.REFUSAL_FLAGS else None})  # CU4-02 / R6RB-01: what the provider answered
     return {"flags": out}
 
 

@@ -111,8 +111,10 @@ NOT_BUSY_SHOW_AS = ("free", "workingElsewhere")
 
 def _busy(item: dict[str, Any]) -> bool:
     """CAL-BILL-2580 (CU4-07), Graph `event`: `showAs` free / workingElsewhere and an invitation the mailbox owner declined
-    (`responseStatus.response = declined`) occupy no time in a room / resource calendar."""
-    if item.get("showAs") in NOT_BUSY_SHOW_AS:
+    (`responseStatus.response = declined`) occupy no time in a room / resource calendar.
+    CAL-BILL-FIX6-2580 (R6RB-04, owner decision a): the free / busy rule (`showAs`) applies to TIMED entries only - Outlook, like
+    Google, creates all-day entries as "free" by default, and on a room calendar an all-day entry is often a closure."""
+    if not item.get("isAllDay") and item.get("showAs") in NOT_BUSY_SHOW_AS:
         return False
     rs = item.get("responseStatus")
     return not (isinstance(rs, dict) and rs.get("response") == "declined")
@@ -264,7 +266,7 @@ class MicrosoftAdapter:
                 return PushResult(str(b.get("id") or ext_uid), str(b.get("@odata.etag") or b.get("changeKey") or ""))
         b = rest.body_of(rest.call("microsoft", connection.id, "POST", f"{API}/me/calendars/{quote(binding.external_ref, safe='')}/events", json=body))
         if not isinstance(b.get("id"), str):
-            raise SyncError(code="provider_error")
+            raise SyncError(code="provider_answer_unreadable")  # R6RB-08: accepted without an id - its own reason (the copy may exist outside)
         return PushResult(b["id"], str(b.get("@odata.etag") or b.get("changeKey") or ""))
 
     def delete(self, connection: ConnectionInfo, binding: Binding, ext_uid: str, etag: str | None) -> None:

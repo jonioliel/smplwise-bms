@@ -29,7 +29,19 @@ const FLAG_SUB: Record<string, string> = {
   conflict: tr('התנגשות: שתי ההזמנות נשמרו'),
   unsynced: tr('לא מסונכרן יותר: השיוך או החיבור הוסרו. שיוך מחדש יחבר אותו שוב'),
   push_failed: tr('הספק סירב לפרסם את האירוע. הוא יישלח שוב כשישתנה, או אחרי "להשאיר"'),
+  // CAL-BILL-FIX6-2580 (R6RB-01): the entry is gone in Arx, its outside copy is not
+  delete_failed: tr('בוטל ב־Arx, אבל הספק סירב למחוק אותו: הוא עדיין מופיע ביומן החיצוני'),
 };
+/** R6RB-08: a create the provider accepted but answered without an id - the copy may already be there. */
+const REASON_SUB: Record<string, string> = {
+  provider_answer_unreadable: tr('הספק קיבל את האירוע אך לא החזיר מזהה: ייתכן שהוא כבר מופיע ביומן החיצוני. כדאי לבדוק שם לפני "להשאיר"'),
+};
+/** The two answers of a flagged entry: keep / cancel; for `delete_failed` (already cancelled in Arx) "try again" / "stop trying". */
+function flagActions(f: SyncFlag): { keep: string; keepDone: string; cancel: string; cancelDone: string } {
+  return f.flag === 'delete_failed'
+    ? { keep: tr('לנסות שוב'), keepDone: tr('המחיקה תישלח שוב בסנכרון הבא'), cancel: tr('להפסיק לנסות'), cancelDone: tr('Arx הפסיק לנסות; יש למחוק אותו ביומן החיצוני') }
+    : { keep: tr('להשאיר'), keepDone: tr('נשאר'), cancel: tr('לבטל'), cancelDone: tr('בוטל') };
+}
 const DIRECTION: Record<string, string> = { export: tr('ייצוא'), import: tr('ייבוא'), two_way: tr('דו־כיווני') };
 const DETAIL: Record<string, string> = { busy: tr('"תפוס" בלבד'), titles: tr('כותרות') };
 const STATE: Record<Connection['state'], [string, string]> = {
@@ -302,9 +314,9 @@ export class SystemCalendarSync extends LitElement {
     return html`<h3>${tr('סומנו להחלטה')} <span class="count num" data-flags-count>${this.flags.length}</span></h3>
       <div class="flags">${p.items.map((f) => html`<div class="flag" data-flag=${f.event_id}><span class="warnico"><sw-icon name="warning" size="16"></sw-icon></span>
         <div class="grow"><div class="name ell" title=${f.title ?? ''}>${f.flag === 'deleted_external' ? tr('"{title}" נמחק ביומן החיצוני', { title: f.title ?? tr('אירוע') }) : f.title ?? tr('התנגשות')}${f.flag === 'conflict' ? html` <span class="num ltr">${hm(f.start)}–${hm(f.end)}</span>` : nothing}</div>
-          <div class="sub ell">${f.calendar.name} · ${FLAG_SUB[f.flag] ?? tr('נשמר ב־Arx ולא מתפרסם עד החלטה')} · ${this.when(f.start, f.end, now)}</div></div>
-        <span class="facts"><button type="button" class="btn sm" data-flag-keep @click=${() => void this.act(() => (this.api as CalendarsApi).resolveFlag(f.event_id, f.revision, 'keep'), tr('נשאר'))}>${tr('להשאיר')}</button>
-        <button type="button" class="btn sm bad" data-flag-cancel @click=${() => void this.act(() => (this.api as CalendarsApi).resolveFlag(f.event_id, f.revision, 'cancel'), tr('בוטל'))}>${tr('לבטל')}</button></span></div>`)}</div>
+          <div class="sub ell">${f.calendar.name} · ${(f.reason ? REASON_SUB[f.reason] : undefined) ?? FLAG_SUB[f.flag] ?? tr('נשמר ב־Arx ולא מתפרסם עד החלטה')} · ${this.when(f.start, f.end, now)}</div></div>
+        ${((a) => html`<span class="facts"><button type="button" class="btn sm" data-flag-keep @click=${() => void this.act(() => (this.api as CalendarsApi).resolveFlag(f.event_id, f.revision, 'keep'), a.keepDone)}>${a.keep}</button>
+        <button type="button" class="btn sm bad" data-flag-cancel @click=${() => void this.act(() => (this.api as CalendarsApi).resolveFlag(f.event_id, f.revision, 'cancel'), a.cancelDone)}>${a.cancel}</button></span>`)(flagActions(f))}</div>`)}</div>
       ${p.pages > 1 ? html`<div class="pager"><button type="button" class="btn icon" aria-label=${tr('הקודם')} ?disabled=${p.page <= 1} @click=${() => (this.flagPage = p.page - 1)}><sw-icon name="chevronBack" size="16"></sw-icon></button>
         <span class="num">${p.page} / ${p.pages}</span><button type="button" class="btn icon" aria-label=${tr('הבא')} ?disabled=${p.page >= p.pages} @click=${() => (this.flagPage = p.page + 1)}><sw-icon name="chevron" size="16"></sw-icon></button></div>` : nothing}`;
   }

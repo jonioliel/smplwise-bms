@@ -206,6 +206,7 @@ export const en = {
   'האירוע נמחק ביומן החיצוני.': 'The event was deleted in the external calendar.',
   'האירוע יובא מיומן חיצוני שכבר לא מסונכרן. ההחלטה בהגדרות ‹ חיבורי יומן.': 'The event was imported from an external calendar that is no longer synchronised. Decide in Settings \u203a Calendar connections.',
   'היומן החיצוני סירב לפרסם את האירוע. ההחלטה בהגדרות ‹ חיבורי יומן.': 'The external calendar refused to publish the event. Decide in Settings \u203a Calendar connections.',
+  'היומן החיצוני סירב למחוק את האירוע: הוא עדיין מופיע שם. ההחלטה בהגדרות ‹ חיבורי יומן.': 'The external calendar refused to delete the event: it still shows there. Decide in Settings \u203a Calendar connections.',
   'צפייה בלבד': 'View only',
   'רק המארגן או מנהל היומן יכולים לשנות.': 'Only the organiser or the calendar manager can change it.',
   'המועד כבר עבר.': 'This time has already passed.',

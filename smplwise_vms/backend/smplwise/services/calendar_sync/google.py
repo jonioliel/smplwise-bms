@@ -82,8 +82,12 @@ NOT_BUSY_TYPES = ("workingLocation", "outOfOffice", "focusTime", "birthday")
 def _busy(item: dict[str, Any]) -> bool:
     """CAL-BILL-2580 (CU4-07), Calendar API v3 `Event`: `transparency = transparent` ("free"), the calendar owner's own attendee entry
     (`self: true`) with `responseStatus = declined`, and the non-default `eventType`s (working location, out of office, focus time,
-    birthday - returned by default) occupy no time in a room / resource calendar."""
-    if item.get("transparency") == "transparent" or item.get("eventType") in NOT_BUSY_TYPES:
+    birthday - returned by default) occupy no time in a room / resource calendar.
+    CAL-BILL-FIX6-2580 (R6RB-04, owner decision a): the free / busy rule applies to TIMED entries only. Google Calendar creates an
+    all-day entry as "free" unless the person changes it, and on a room calendar an all-day entry is often a closure ("hall closed") -
+    an all-day entry is imported as before, whatever its transparency."""
+    timed = isinstance(item.get("start"), dict) and "dateTime" in item["start"]
+    if (timed and item.get("transparency") == "transparent") or item.get("eventType") in NOT_BUSY_TYPES:
         return False
     for a in item.get("attendees") or []:
         if isinstance(a, dict) and a.get("self") is True and a.get("responseStatus") == "declined":
@@ -218,10 +222,13 @@ class GoogleAdapter:
                              passthrough=(404, 410))
             if resp.status_code not in (404, 410):
                 b = rest.body_of(resp)
-                return PushResult(str(b.get("id") or ext_uid), str(b.get("etag") or ""))
+                if b.get("status") != "cancelled":
+                    return PushResult(str(b.get("id") or ext_uid), str(b.get("etag") or ""))
+                # R6RB-05: Google keeps a deleted event as `status: cancelled` and can answer the patch with 200 - the patch sends no
+                # status, so the entry stayed deleted while Arx counted it as published. Inserted again, as for 404 / 410
         b = rest.body_of(rest.call("google", connection.id, "POST", f"{_cal(binding.external_ref)}/events", json=body))
         if not isinstance(b.get("id"), str):
-            raise SyncError(code="provider_error")
+            raise SyncError(code="provider_answer_unreadable")  # R6RB-08: accepted without an id - its own reason (the copy may exist outside)
         return PushResult(b["id"], str(b.get("etag") or ""))
 
     def delete(self, connection: ConnectionInfo, binding: Binding, ext_uid: str, etag: str | None) -> None:

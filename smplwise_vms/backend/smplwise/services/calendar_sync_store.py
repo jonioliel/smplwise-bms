@@ -4,8 +4,11 @@ the provider calls (always with no transaction open), the sealing and the audit;
 hands it, including the router's own write-aside / read connections."""
 from __future__ import annotations
 
+import datetime as dt
 import sqlite3
 from typing import Any, Callable
+
+from ..timeutil import iso_utc
 
 Rows = list[sqlite3.Row]
 
@@ -52,13 +55,13 @@ def due_now(conn: sqlite3.Connection, cid: str) -> None:
     conn.execute("UPDATE cal_connections SET next_sync_at = NULL WHERE id = ? AND state IN ('ok','error')", (cid,))
 
 
-def remove_connection(conn: sqlite3.Connection, cid: str, lease_key: str, clear_credentials: Callable[[sqlite3.Connection, str], Any]) -> int:
+def remove_connection(conn: sqlite3.Connection, cid: str, lease_key: str, clear_credentials: Callable[[sqlite3.Connection, str], Any], now: str | None = None) -> int:
     """The local delete of a connection: its bindings and their map rows, the calendars' links to them, its lease and manual-sync
     settings, its credentials (`clear_credentials(conn, cid)`, in the same place of the order as before) and the row. Returns how many
     bindings it had."""
     ids = [b["id"] for b in conn.execute("SELECT id FROM cal_sync_bindings WHERE connection_id = ?", (cid,)).fetchall()]
     for bid in ids:
-        mark_unsynced(conn, bid)  # CAL-BILL-2580 (CU4-01): the imported entries stay, marked
+        mark_unsynced(conn, bid, now)  # CAL-BILL-2580 (CU4-01): the imported entries stay, marked
         conn.execute("DELETE FROM cal_sync_map WHERE binding_id = ?", (bid,))
         conn.execute("DELETE FROM settings WHERE key = ?", (f"calendar.sync.binding.{bid}.state",))  # FIX-CAL3-2571: engine._bstate
     conn.execute("UPDATE cal_calendars SET sync_binding_id = NULL WHERE sync_binding_id IN (SELECT id FROM cal_sync_bindings WHERE connection_id = ?)", (cid,))
@@ -79,17 +82,24 @@ def calendar_binding(conn: sqlite3.Connection, calendar_id: str) -> sqlite3.Row 
     return conn.execute("SELECT * FROM cal_sync_bindings WHERE calendar_id = ?", (calendar_id,)).fetchone()
 
 
-def mark_unsynced(conn: sqlite3.Connection, binding_id: str) -> int:
+def mark_unsynced(conn: sqlite3.Connection, binding_id: str, now: str | None = None) -> int:
     """CAL-BILL-2580 (CU4-01, owner decision a): the entries a binding imported stay in the Arx calendar when the binding goes, with the
     visible mark `sync_flag = 'unsynced'` ("no longer synchronised"; the flagged list offers keep / cancel). Binding the same external
-    calendar again re-links them by the provider's id (engine._relink_import) instead of importing them twice. Returns how many."""
+    calendar again re-links them by the provider's id (engine._relink_import, by `source_ref` - it never needs the mark) instead of
+    importing them twice. Returns how many.
+    CAL-BILL-FIX6-2580 (R6RB-02): only entries that still matter - not ended at `now` (UTC text of model.iso; default the wall clock),
+    a series without an end counts as running (the same "ended" rule as calendar.decisions) - and only entries with no flag yet (an
+    existing `conflict` is never overwritten). A past entry needs no decision; marking them all (a daily outside series is ~430
+    imported entries) flooded the decision list and pushed the real conflicts off it."""
+    stamp = now or iso_utc(dt.datetime.now(dt.timezone.utc))
     return conn.execute("UPDATE cal_events SET sync_flag = 'unsynced' WHERE id IN (SELECT event_id FROM cal_sync_map WHERE binding_id = ? AND origin = 'external') "
-                        "AND state NOT IN ('cancelled','rejected','withdrawn','expired')", (binding_id,)).rowcount
+                        "AND state NOT IN ('cancelled','rejected','withdrawn','expired') AND sync_flag IS NULL "
+                        "AND ((rrule IS NOT NULL AND series_until IS NULL) OR COALESCE(series_until, ends_at) > ?)", (binding_id, stamp)).rowcount
 
 
-def drop_binding(conn: sqlite3.Connection, binding_id: str) -> None:
+def drop_binding(conn: sqlite3.Connection, binding_id: str, now: str | None = None) -> None:
     """The binding, its map rows and its sync memory (FIX-CAL3-2571: engine._bstate); the imported entries stay, marked (`mark_unsynced`)."""
-    mark_unsynced(conn, binding_id)
+    mark_unsynced(conn, binding_id, now)
     conn.execute("DELETE FROM cal_sync_map WHERE binding_id = ?", (binding_id,))
     conn.execute("DELETE FROM settings WHERE key = ?", (f"calendar.sync.binding.{binding_id}.state",))
     conn.execute("DELETE FROM cal_sync_bindings WHERE id = ?", (binding_id,))
@@ -119,8 +129,16 @@ def link_calendar(conn: sqlite3.Connection, calendar_id: str, binding_id: str, a
 
 # ---------------------------------------------------------------- flagged entries
 
+FLAGGED_CAP = 500
+
+
 def flagged_events(conn: sqlite3.Connection) -> Rows:
-    return conn.execute("SELECT * FROM cal_events WHERE sync_flag IS NOT NULL AND state NOT IN ('cancelled','rejected','withdrawn','expired') ORDER BY starts_at LIMIT 500").fetchall()
+    """The entries waiting for a human decision, at most FLAGGED_CAP. CAL-BILL-FIX6-2580: the decision flags come first (`conflict`,
+    `deleted_external`, `push_failed`, `delete_failed`), `unsynced` (a removed link: keep / cancel at leisure) after them, each group by
+    start - so a long `unsynced` tail never pushes a real conflict off the list (R6RB-02). An entry gone in Arx is listed only for
+    `delete_failed`: its outside copy is still there (R6RB-01)."""
+    return conn.execute("SELECT * FROM cal_events WHERE sync_flag IS NOT NULL AND (state NOT IN ('cancelled','rejected','withdrawn','expired') OR sync_flag = 'delete_failed') "
+                        "ORDER BY CASE WHEN sync_flag = 'unsynced' THEN 1 ELSE 0 END, starts_at, id LIMIT ?", (FLAGGED_CAP,)).fetchall()
 
 
 def calendar(conn: sqlite3.Connection, calendar_id: str) -> sqlite3.Row | None:
