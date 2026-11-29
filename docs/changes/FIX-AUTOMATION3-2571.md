@@ -184,11 +184,37 @@ Assistant restart in the lab): not done here. Unchanged: the copy is written, th
 
 ## Tests
 
-Runner, slot B (`~/work/slotb.sh`), one pytest process per file. RESULTS: see the table (filled from the runner logs).
+Runner, slot B (`~/work/slotb.sh`), one pytest process per file (`~/work/p2571_fa3_t2.sh`). Every result below is a real run.
 
 | Run | Result |
 |---|---|
-| (filled in below) | |
+| BEFORE - base 831da0898 (+ the row's test file at 955a4675e) `tests/test_fix_automation3_2571.py` | **35 failed** (every CD3-19..22, VD3-01/03/04/07/10, CD4-11, VD4-01..09 test) |
+| BEFORE - base 831da0898 `tests/test_sched_nested_2580.py` (SCHED-NESTED tests + this row's VD3-04 item 4 test) | 7 failed, 2 passed |
+| BEFORE - 58940ef64 (before review 6) + the review 6 tests (5bff0ef6f) | `test_fix_automation3_2571.py`: 3 failed (R6AD-03 / 08 / 09), 35 passed; `test_sched_nested_2580.py`: the R6AD-04 tests fail (5 failed, 6 passed) |
+| BEFORE - f1ffb4a5f + the R258A tests (5321894e5) `tests/test_sched_nested_2580.py` | 6 failed (R6AD-04 x3, R6RA-02 step-up, R6RA-02 review, R6RA-06), 9 passed |
+| AFTER - **ed23622f6** (rebased on release/2570-train 58432934e), 55 files | **11137 passed, 0 failed** |
+| ... of which: `test_fix_automation3_2571` 38, `test_sched_nested_2580` 15, `test_fix_automation2_2570` 14, `test_fix_automation_2570` 26, the characterisation corpora (parse_action 5151, parse_condition 3649, validate_draft 720, blueprints 379), automations api / access / extra / mirror / notify / preview / scope / writes / blueprints_80, bridge config policy / drift / service / store, kav079, door automation / doorwrite / wiskey door path / inventory, mfa_stepup_gates, security_review_wxd, home_scene_manage, ha, devices, service_identity (+ extended), schedules api / scope / review / review2 / more_actions / followup / trash_runs, wiskey schedule writes / reads / execution, alarm, wire_routers_e / wire_consumption, singletons_registered, fix_fe4_2572, fix_vd4_2572, fix_cd5_2573 | all passed |
+| Frontend BEFORE - base 831da0898 + `tests/unit-fix-automation3-2571.spec.ts` | 2 failed, 1 passed (the third pins unchanged behaviour) |
+| Frontend AFTER - ed23622f6: `tsc -p tsconfig.json`, `npm run typecheck`, `eslint src/api/automations.ts`, `unused-exports --enforce` | all exit 0 |
+| Frontend AFTER - unit-fix-automation3-2571 + unit-automations + unit-automation-builder + unit-automations-list | 128 passed |
 
-NOT_RUN: the full backend suite, the frontend page / pixel suites (no look changed), any lab / Home Assistant contact (the existing
-automations of the lab are therefore not listed).
+Changed test files of other rows (each because a rule of this row is stricter, never a loosened assertion): `test_sched_nested_2580.py`
+(taken from SCHED-NESTED-2580-v2; its schedules are created with the administrator's `door.unlock`, the scripts' mark and
+`confirm_lowering`, its step-up fixture gives the save-time proof), `test_automation_blueprints_80.py` (the `scheduled_scene` blueprint:
+`door.unlock` granted - the strongest-rights rule at save), `test_mfa_stepup_gates_2490.py` (`step_grants` listed as a judging function;
+`grant_reasons` / `sensitive_steps_view` no longer name a permission themselves), `fixtures/automation_parse_action_char_2480.json`
+(97 locked-effects answers re-recorded by a checker that refused any other change: duplicates removed, a `data` that is not a mapping =
+unknown).
+
+NOT_RUN: the full backend suite outside the 55 files above, the frontend page / pixel suites (no look changed), any lab / Home
+Assistant contact (so the existing automations of the lab that are now judged more strictly are not listed).
+
+## Open questions (recommendation first)
+
+1. VD3-11 (a copy / restore written disabled in the first place): (a) a 2.58 bridge item - the builder upsert accepts `initial_state:
+   false` for a new item and the enable route removes it; (b) keep the write-then-disable with the `not_disabled` warning.
+2. The 2.58 bridge twin of CD3-19 (refuse `target` + top-level `entity_id` in the builder profile, union in `step_targets`): (a) with the
+   next bridge version; (b) never (the add-on refuses it first).
+3. VD4-03 door guard: (a) a 2.58 check that `door_path_guard.check_config` covers `automation.turn_on` of a door automation from a
+   script; (b) accept the closure's grant check as enough.
+4. VD4-09: (a) list the schedules that run the item too (2.58); (b) automations / scripts / scenes only.
