@@ -166,6 +166,9 @@ ACTION_BOUND_FACTOR_METHODS = frozenset({METHOD_DEVICE_KEY})
 ALARM_PIN_KEY = "security.step_up_alarm_pin"
 DEFAULT_ALARM_PIN = "off"  # owner rule: a new behaviour ships off (CR-011 Q6 = a, owner q24 a: the personal alarm code; opt-in here)
 STATE_ATTR = "sw_step_up"  # request.state: "ok" once this request passed the gate (require() may run several times)
+# SMALLFIX-SAFETY-2580 (review DEEP6-2574-R258A R6RA-07): the actions this request passed on an action-bound proof, or because the caller
+# has no method for that action - each counts for its own action only, never as the request-wide "ok"
+PASSED_ATTR = "sw_step_up_actions"
 
 # MFA-SECFIX-2500: the texts name every method (the code, a passkey, the phone key; a recovery code where it counts)
 REQUIRED_HE = "לפני שינוי הגדרות, משתמשים או הרשאות צריך לאשר שוב את הזהות: בקוד הנוכחי מאפליקציית האימות, במפתח גישה, במפתח הטלפון או בקוד שחזור."
@@ -706,17 +709,34 @@ def guard(conn: sqlite3.Connection, request: Any, principal: Any, permission: st
     state = getattr(request, "state", None)
     if state is not None and getattr(state, STATE_ATTR, None) == "ok":
         return
+    passed: set[str] = (getattr(state, PASSED_ATTR, None) or set()) if state is not None else set()
+    if permission in passed:
+        return
     declared = getattr(state, ONCE_DECLARED_ATTR, None) if state is not None else None
     if declared in STEP_UP_ONCE_ACTIONS:  # MFA-RESET-HARDENING-2510: a once-proof instead of the window (one prompt)
         require_once_when_on(conn, request, principal, declared)
         return
-    if not_applicable(conn, request, principal, permission) is None:
+    # SMALLFIX-SAFETY-2580 (R6RA-07): only a proof that covers every action (the window / a general one-shot proof, or step-up not applying
+    # to this caller at all) opens the whole request; an action-bound proof - and "no method for THIS action" - passes this action only,
+    # so a request asking several physical actions (a run-now that disarms and opens a door) asks each one
+    request_wide = True
+    why = not_applicable(conn, request, principal, permission)
+    if why is None:
         key = session_key(request, principal)
+        if key is not None and _satisfied(conn, request, principal, key):
+            pass
         # MFA-T095-REST-2530: an action-bound proof (a phone approval, the alarm code) counts for one request of exactly this action
-        if key is None or not (_satisfied(conn, request, principal, key) or _take_action(request, principal, permission)):
+        elif key is not None and _take_action(request, principal, permission):
+            request_wide = False
+        else:
             _refuse(conn, request, principal, permission)
+    elif why == "no_method":
+        request_wide = False  # judged for this action's methods (the alarm code alone proves only an alarm action)
     if state is not None:
-        setattr(state, STATE_ATTR, "ok")
+        if request_wide:
+            setattr(state, STATE_ATTR, "ok")
+        else:
+            setattr(state, PASSED_ATTR, passed | {permission})
 
 
 def _refuse(conn: sqlite3.Connection, request: Any, principal: Any, permission: str, *, once: bool = False, reason: str = "step_up_required",

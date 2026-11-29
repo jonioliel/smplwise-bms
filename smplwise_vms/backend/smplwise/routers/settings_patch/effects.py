@@ -62,6 +62,17 @@ def microphone_policy(patch: Patch) -> None:
         load_mic_mode_from(patch.conn)
 
 
+def multimedia_switched_off(patch: Patch) -> None:
+    """SMALLFIX-SAFETY-2580 (FIX-SA5-2573 Q2 = a): the multimedia module switched off ends the running casts in the same request - token
+    revoked, ONE stop (and the restore rule's off), never retried, stop reason `admin`, `lost` = `module_off` - like the cast switches,
+    not at the cast janitor's next round (up to 30 s later)."""
+    if patch.changes.get("multimedia.enabled") == "false":
+        from ...auth import settings_of
+        from ...services import cast_sessions as cs
+
+        cs.end_outlawed(patch.conn, settings_of(patch.request), patch.principal, _rid(patch.request))
+
+
 def settings_updated(patch: Patch) -> None:
     changes = patch.changes
     audit(patch.conn, actor=patch.principal, action="settings.update", decision="allowed", resource_type="installation", resource_id="*",
