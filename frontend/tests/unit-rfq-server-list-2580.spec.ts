@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { RFQ_FILTERS } from '../src/api/tickets-rfq';
 import { mockRfq, resetDemoRfq } from '../src/api/tickets-rfq-mock';
-import { countRfqs, inFilter, parseRfqRoute, serverFilter, stripCounts } from '../src/tickets/rfq-model';
+import { inFilter, parseRfqRoute, serverFilter, stripCounts } from '../src/tickets/rfq-model';
 
 // RFQ-SERVER-LIST-2580: the RFQ list screen's counts, state filter and search are answered by the server over EVERY visible request.
 //   npx playwright test -c playwright.unit.config.ts tests/unit-rfq-server-list-2580.spec.ts
