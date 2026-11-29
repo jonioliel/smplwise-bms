@@ -157,7 +157,7 @@ const he = {
   emStripDrill: 'תרגיל חירום: {kind} · {scope}',
   emRelease: 'שחרור',
   emReleaseHold: 'החזקה לשחרור',
-  emAgainStrip: 'השחרור הסתיים חלקית: {kind} · {scope} · {n} דלתות לא שוחררו',
+  emAgainStrip: 'השחרור הסתיים חלקית: {kind} · {scope} · דלתות שלא שוחררו: {n}',
   emAgainText: 'אפשר לשלוח שחרור שוב לדלתות שנותרו. השחרור נשלח בשמך ובהרשאה שלך.',
   emAgainHold: 'החזקה לשחרור חוזר',
   emAgain: 'שחרור חוזר',

@@ -32,7 +32,7 @@ for (const scheme of ['light', 'dark'] as const) {
     const { mock, errors } = await boot(page, scheme);
     await shot(page, info, `release-again-${scheme}`); // taken first: on a build without the fix this is the "before" picture
     const strip = page.locator(`${SCREEN} door-emergency-strip`);
-    await expect(strip.locator('[data-em-strip="lock_secure"][data-em-again]')).toContainText('1 דלתות לא שוחררו');
+    await expect(strip.locator('[data-em-strip="lock_secure"][data-em-again]')).toContainText('דלתות שלא שוחררו: 1');
     await expect(strip).toContainText('השחרור נשלח בשמך');
     const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(over).toBeLessThanOrEqual(1);
