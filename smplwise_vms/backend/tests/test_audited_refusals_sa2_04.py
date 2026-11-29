@@ -147,9 +147,11 @@ SERVICES_BASELINE: dict[str, int] = {
     "building_scope.py": 1, "capture_lease.py": 4, "device_bulk.py": 4, "door_automation.py": 10, "door_emergency_grants.py": 1,
     "door_run_guard.py": 1, "ha_camera_streams.py": 1, "ha_user_auth.py": 10, "intercom_adapter.py": 1, "intercom_messaging.py": 1,
     "intercom_writes.py": 2, "local_identity.py": 3, "local_passkeys.py": 4, "media_query.py": 1, "recorders/frigate_http.py": 1,
-    "schedule_ops.py": 11, "service_identity.py": 3, "step_up.py": 2, "tickets/access.py": 1, "tickets/assignees.py": 2,
+    "schedule_ops.py": 13, "service_identity.py": 3, "step_up.py": 2, "tickets/access.py": 1, "tickets/assignees.py": 2,
     "tickets/dept_handlers.py": 5, "tickets/intake.py": 3, "user_passkeys.py": 2,
 }
+# RELEASE-2570-TRAIN: schedule_ops.py 11 -> 13 - FIX-AUTOMATION3-2571 added two branches to `reason_error` (an unreadable scheduled item;
+# a grant a scheduled script / scene reaches), the same rights -> error mapping as its other branches: raised to the caller that audits.
 
 
 def _helper_audits(lines: list[str], name: str) -> bool:

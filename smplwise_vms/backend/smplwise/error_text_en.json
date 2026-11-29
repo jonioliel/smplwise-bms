@@ -2372,5 +2372,6 @@
 "הקריאה הסופית חריגה לעומת הצריכה בימים האחרונים. בדקו אותה ואשרו את ההחלפה במפורש.": "The final reading is far from the recent daily use. Check it and confirm the replacement explicitly.",
 "הקריאה הסופית גבוהה מהסביר לספיקה המרבית של המונה מאז הדיווח האחרון. בדקו את הקריאה.": "The final reading is higher than the meter's maximum flow allows since its last report. Check the reading.",
 "בטיוטת המבנה יש שינויים שלא פורסמו. השחזור ימחק אותם, והם לא נשמרים בהיסטוריה.": "The structure draft has unpublished changes. Restoring deletes them, and they are not kept in the history.",
-"הבקשה הקודמת עדיין מטופלת. חכו רגע ובדקו את התוצאה לפני ששולחים שוב.": "The previous request is still being handled. Wait a moment and check the result before sending again."
+"הבקשה הקודמת עדיין מטופלת. חכו רגע ובדקו את התוצאה לפני ששולחים שוב.": "The previous request is still being handled. Wait a moment and check the result before sending again.",
+"לא ידוע אם ההרצה הקודמת בוצעה. בדקו את מצב ההתקנים ואשרו הרצה נוספת.": "It is not known whether the previous run was carried out. Check the devices and confirm another run."
 }

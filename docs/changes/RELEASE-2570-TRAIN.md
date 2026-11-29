@@ -128,6 +128,11 @@ pushed head of each branch was fetched and taken (all equal to the heads the lea
   check); the spec makes the second press (and the check when the preview asks for it). `home-alarm-follow-2520.spec.ts` "a failed read
   is unavailable" - FIX-UTIL3-2571 CU4-12: one miss after a good read keeps the state usable, the second miss in a row says "not
   current"; the spec reads twice. Runner confirmation: run 11.
+- FIX-AUTOMATION3-2571 against FIX-SA3-2571 (both new on the train; PC after the merge): (a) `test_i18n_errors_en_2520` - the run-now
+  "not known whether the previous run was carried out" text of `services/schedule_ops.py` had no English: added to `error_text_en.json`;
+  (b) `test_audited_refusals_sa2_04` - SA3's services ratchet counted 13 un-audited 403s in `schedule_ops.py` (baseline 11): AUTOMATION3
+  added two branches to `reason_error` (an unreadable scheduled item; a grant a scheduled script / scene reaches) - the same rights ->
+  error mapping as its other branches, raised to the caller that audits; baseline 11 -> 13 with that reason. Both files pass afterwards.
 - Design ratchet (PC at `553194542`): px-literal 25513 -> 25516 - FIX-FE2-2570's `.scene-note` (`margin-block-start: 6px`,
   `screens/area-quick-sheet-css.ts`) and FIX-CORE-DATA-2570's counters list (`margin:6px ...;padding-inline-start:18px`,
   `screens/system-diagnostics.ts`). Written on the spacing scale with the same values (`calc(var(--sw-s-1) * 1.5)` = 6px,
@@ -316,6 +321,14 @@ FIX-SA3-2571 (web / server) + the FIX-SA4-2572 screen commit at `718b327b8` (PC)
 13 (the ratchet with SA3's additions), `fix_sa3_2571` 8, `mfa_devicekey_2490` 19, `fix_sa4_2572` 14, `wiskey_live_validation_2390` 58,
 `i18n_errors_en` 9, `gate_always_run` 19 passed; ruff clean. Node unit `unit-fix-phonekey-2570`, `unit-step-up-queue-2540`, `unit-fix-sa4-2572`,
 `unit-i18n-en-ratchet-2490`: 30 passed; unused-exports OK. Page specs (SA3 / SA4, incl. `evidence-wiskey-live-validation-2390`): on the runner.
+
+FIX-AUTOMATION3-2571 at `a67c076f5` (PC, one file per process): `gen_wire_types --check` 0; `test_fix_automation3_2571` 38,
+`automation_blueprints_80` 47, `sched_nested_2580` 15, `mfa_stepup_gates_2490` 19, `fix_automation_2570` 26, `fix_automation2_2570` 14,
+`automations_access` 6, `_api` 7, `_draft` 10, `_extra` 8, `_mirror` 13, `_notify` 8, `_preview` 8, `_probe` 13, `_scope` 13, `_writes` 37,
+`schedules_api` 31, `_conditions` 13, `_followup` 13, `_mirror` 20, `_model` 64, `_more_actions` 25, `_p0` 15, `_review` 22, `_review2` 10,
+`_scope` 17, `_settings` 5, `_state` 8, `_trash_runs` 15, `door_automation_295` 93, `alarm` 38, `devices` 64, `ha` 5, `service_identity` 47,
+`_extended` 89, `_remote_kill` 13, `_runnable` 24, `gate_always_run` 19 passed; `audited_refusals_sa2_04` and `i18n_errors_en` failed once
+(train fix above) and then 13 / 9 passed; ruff clean.
 
 FIX-GATE3-2571 at `eabf4e9b4` (PC, Windows): `test_gate_trust_2571` 30 passed, 5 skipped; `gate2_select` 17; `gate_addon_build` 6 passed,
 7 skipped; `gate_always_run` 19 passed. `test_gate_trust_2570`: 18 passed, 2 skipped, **3 failed on the PC only** - the three
