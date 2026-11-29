@@ -44,10 +44,10 @@ const csvCell = (s: string) => `"${csvSafe(s).replace(/"/g, '""')}"`; // i18n-ke
  * "כללי דליפה" for managers), four tiles (פתוחות, נסגרו השבוע, מנודנדות, the rule in force), the table (מונה, אזור, סוג, מאז, ערך, מצב, the
  * actions: אישור + the snooze split button for water.ack) and phone rows. An open row opens the meter card.
  *
- * UTIL-FOLLOWUPS-2580 (review CU2-27 b): the log is read from the server in pages (`next_cursor`; the older-alerts key loads the next, older
- * page) and the filter is the one of the server (`state`). On a desktop the rows of the table that fit are page 1 and the rest are on the next pages
- * (`sw-pager`, components/page-fit.ts; the long lists set to scroll: the table scrolls inside its card as before). The closed-this-week tile
- * is the count of the server (`closed_7d`), not of the loaded rows.
+ * UTIL-FOLLOWUPS-2580 (review CU2-27 b): the log is read from the server in pages (next_cursor; the older-alerts key loads the next, older
+ * page) and the filter is the one of the server (state). On a desktop the rows of the table that fit are page 1 and the rest are on the next pages
+ * (sw-pager, components/page-fit.ts; the long lists set to scroll: the table scrolls inside its card as before). The closed-this-week tile
+ * is the count of the server (closed_7d), not of the loaded rows.
  */
 @customElement('water-alerts-page')
 export class WaterAlertsPage extends LitElement {
