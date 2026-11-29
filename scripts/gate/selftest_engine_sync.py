@@ -49,7 +49,7 @@ gd = REPO / "scripts" / "gate"
 (gd / "gate2").mkdir(parents=True)
 files = {f: f"# {f} v1\n" for f in ["release_gate.py", "release_gate2.sh", "engine_sync.py", "selftest_gate.py", "gate_release.sh", "gate2_select.py",
                                      "gate2_verdict.py", "gate_entry.py", "gate_quarantine.py", "gate_summary.py", "gate_budget.py", "lint_backend.py",
-                                     "select_tests.py", "gate2/select_tests.py", "lint_spec_waits.py"]}
+                                     "select_tests.py", "gate2/select_tests.py", "lint_spec_waits.py", "branch_check.sh"]}
 for f, body in files.items():
     (gd / f).write_bytes((body).encode("utf-8"))
 subprocess.run(["git", "init", "-q", str(REPO)], check=True)
@@ -98,7 +98,8 @@ rc = run("check", "--repo", str(REPO), "--ref", "HEAD", "--home", str(HOME), "--
 rec = json.loads((TMP / "c4.json").read_text())
 check("check: drift of a non-engine file warns (rc 0) and is listed", rc == 0 and rec["other_drift"] == 1 and rec["strict_drift"] == 0, rec)
 # FIX-GATE3-2571 (CD3-04): an old selector / anchor rule / shim / wrapper / verdict refuses like an old engine (it warned before)
-for rel in ("gate2_select.py", "gate_entry.py", "gate2/select_tests.py", "release_gate2.sh", "gate2_verdict.py", "lint_spec_waits.py"):
+for rel in ("gate2_select.py", "gate_entry.py", "gate2/select_tests.py", "release_gate2.sh", "gate2_verdict.py", "lint_spec_waits.py",
+            "gate_release.sh", "engine_sync.py"):   # GATE-ENGINE-2580 (CD5-07): the entry wrapper and the drift judge itself
     inst = HOME / "gate2" / rel.split("/")[-1]
     if not inst.exists():                      # an engine_sync.py without this row never installed it here
         shutil.copy2(gd / rel, inst)

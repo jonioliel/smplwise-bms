@@ -11,6 +11,9 @@
 #                   GATE2_ANCHOR_MAX_PRODUCT_FILES (40) product files behind (gate_entry.py anchor); without one the FULL tier runs,
 #                   the reason is printed and kept in gate_<b>_<sha>.anchor.json and in the gate-2 summary.
 #                   FIX-GATE3-2571 (CD3-10): a report of the head's OWN sha (no fix since) -> the FULL tier, said up front
+#                   GATE-ENGINE-2580 (CD5-01): an --after report that did not complete its own run (stopped at once, budget
+#                   exhausted, terminated, ...) anchors nothing -> the FULL tier; when the anchor is ANOTHER report the base is
+#                   the anchor's sha (its "select_base"), so nothing between the anchor and the --after report goes untested
 #     --accept-no-anchor "<reason>"  keep the targeted --after run without an anchor; the reason goes on record. Env: GATE2_ACCEPT_NO_ANCHOR
 #     --full        no selection: the full tier L on the v2 schedule (what release_gate.sh --schedule v2 does) - in-place rollback
 #     --keep-heavy  do not defer the heavy unchanged sweeps to the nightly (GATE2_DEFER_HEAVY=0)
@@ -45,7 +48,7 @@
 # Exit: 0 pass, 1 fail (also: the backend lint blocks, TR-05), 2 usage or engine drift refused (TR-02), 3 lock busy.
 set -uo pipefail
 export PATH="$HOME/smplwisebms/.venv/bin:/usr/local/bin:/usr/bin:/bin:$PATH"
-case "${1:-}" in -h|--help|"") sed -n 2,45p "$0"; exit 0;; esac
+case "${1:-}" in -h|--help|"") sed -n 2,48p "$0"; exit 0;; esac
 G2="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 V1="${GATE2_V1_DIR:-$HOME}"
 REPO="${GATE2_REPO:-$HOME/smplwisebms}"
@@ -92,6 +95,11 @@ anchor_check() {
   rm -f "$3.out"
   return $rc
 }
+# anchor_base <anchor json>: GATE-ENGINE-2580 (CD5-01) - the anchor's select base when the anchor is ANOTHER report than --after
+# (the targeted run then diffs from the anchor's sha, plus the --after failures); empty when it is the --after report or accepted
+anchor_base() {
+  "$PY3" -c 'import json,sys; d=json.load(open(sys.argv[1], encoding="utf-8")); b=str(d.get("select_base") or ""); print(b if d.get("ok") and not d.get("accepted") and b and b != str(d.get("after_sha") or "") else "")' "$1" 2>/dev/null
+}
 # same_sha_after <repo> <head ref>: rc 0 = the --after report's sha IS the head (FIX-GATE3-2571, CD3-10)
 same_sha_after() {
   local a h
@@ -130,8 +138,12 @@ if [ "$DRY" = 1 ]; then
   if [ -n "$AFTER" ] && same_sha_after "$ROOT" HEAD; then
     echo "  --after $(basename "$AFTER") is a report of the head itself: a real run would run the FULL tier (no fix to re-check; FIX-GATE3-2571)"
   elif [ -n "$AFTER" ]; then
-    anchor_check "$ROOT" "$(git -C "$ROOT" rev-parse HEAD)" "${TMPDIR:-/tmp}/gate2_dry_${TAG}.anchor.json" \
-      || echo "  -> a real run would run the FULL tier instead of the targeted --after selection (TR-09)"
+    if anchor_check "$ROOT" "$(git -C "$ROOT" rev-parse HEAD)" "${TMPDIR:-/tmp}/gate2_dry_${TAG}.anchor.json"; then
+      AB="$(anchor_base "${TMPDIR:-/tmp}/gate2_dry_${TAG}.anchor.json")"
+      [ -z "$AB" ] || { echo "  the anchor is another report: the selection diffs from its sha $AB, not from the --after report's (CD5-01)"; BASE="$AB"; }
+    else
+      echo "  -> a real run would run the FULL tier instead of the targeted --after selection (TR-09)"
+    fi
   fi
   lint_lane "$ROOT" "${TMPDIR:-/tmp}/gate2_dry_${TAG}.lint.json" || echo "  -> a real run would stop here: the backend lint blocks (TR-05)"
   ARGS=(plan --root "$ROOT" --base "$BASE" --head HEAD --json "${TMPDIR:-/tmp}/gate2_dry_${TAG}.selection.json")
@@ -204,6 +216,13 @@ if [ -n "$AFTER" ] && [ "$FULL" = 0 ]; then
   if ! anchor_check "$REPO" "$(git -C "$REPO" rev-parse "origin/$BR")" "$RES/gate_${TAG}_${HSHA}.anchor.json"; then
     echo "gate2: no coverage anchor behind the head -> FULL tier instead of the targeted selection (--accept-no-anchor \"<reason>\" keeps it)"
     FULL=1; AFTER=""
+  else
+    # GATE-ENGINE-2580 (CD5-01): the anchor is another report -> select by the diff from the ANCHOR's sha (+ the --after failures)
+    AB="$(anchor_base "$RES/gate_${TAG}_${HSHA}.anchor.json")"
+    if [ -n "$AB" ]; then
+      echo "gate2: the anchor is another report: the selection diffs from its sha $AB (not from the --after report's $ASHA) - CD5-01"
+      BASE="$AB"
+    fi
   fi
 fi
 

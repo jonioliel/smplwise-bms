@@ -51,7 +51,11 @@ the head, at most --max-commits commits and --max-hours hours behind it, with at
     report / a timeout / zero tests, a fixture group that never started, a crashed pool job) did not run that process's tests. It
     qualifies only when it IS the --after report and every such item names the files its process owned (`files`, written by the
     engine since 2.57): those files are then re-selected whole by the targeted run. Otherwise it is no anchor.
-The --after report's own sha must be an ancestor of the head as well. No anchor -> rc 1, and release_gate2.sh runs the FULL tier
+The --after report's own sha must be an ancestor of the head as well. GATE-ENGINE-2580 (CD5-01): and the --after report must have
+completed its OWN run (after_run_completed: no `gate` / `baseline` / `requirements` FAIL - "stopped at once", "budget exhausted",
+"terminated" -, not a partial run, the backend ran in a full run, every process-level failure names its files); else nothing anchors
+it. When the anchor is ANOTHER report, the record carries "select_base" = the anchor's sha and release_gate2.sh selects by the diff
+from there (plus the --after report's failures), never from the --after report's sha. No anchor -> rc 1, and release_gate2.sh runs the FULL tier
 instead, with the reason printed and stored in gate_<b>_<sha>.anchor.json (gate2_verdict.py puts it into the gate-2 summary).
 --accept "<reason>" (release_gate2.sh --accept-no-anchor) keeps the targeted run, with the reason on record.
 """
@@ -318,6 +322,28 @@ def full_run_completed(doc: dict, is_after: bool = False) -> tuple[bool, str]:
     return True, "complete"
 
 
+def after_run_completed(adoc: dict) -> tuple[bool, str]:
+    """GATE-ENGINE-2580 (CD5-01): did the --after report finish ITS OWN run (a full run or a selection)? The targeted run diffs from the
+    report's sha and trusts the anchor for the rest, so a report that stopped early ("stopped at once" by the early layout stage, "budget
+    exhausted", "terminated", a missing product requirement, a partial run, a crashed process that names no files) leaves the changes
+    between the anchor and its sha tested by nobody. Such a report anchors nothing: the FULL tier runs. A process-level failure that
+    names its files is complete enough - the targeted run re-selects those files whole (CD2-01)."""
+    if not isinstance(adoc, dict) or not adoc:
+        return False, "the --after report could not be read"
+    if skipped_categories(adoc):
+        return False, f"a partial run (categories not run: {', '.join(skipped_categories(adoc))})"
+    bad = [i for i in adoc.get("items", []) if i.get("status") == "FAIL" and i.get("category") in ("gate", "baseline", "requirements")]
+    if bad:
+        return False, f"it stopped before its end ({bad[0].get('category')}: {str(bad[0].get('id'))[:80]})"
+    if gb.mode_of(adoc) == "full" and ((adoc.get("counts") or {}).get("backend") or {}).get("pass", 0) <= 0:
+        return False, "the backend did not run"
+    for i in process_failures(adoc):
+        if not (isinstance(i.get("files"), list) and i["files"]):
+            return False, (f"process-level failure {i.get('category')}: {str(i.get('id'))[:80]} names no files - "
+                           "the targeted run could not re-select them")
+    return True, "complete"
+
+
 def _same_report(doc: dict, adoc: dict) -> bool:
     """FIX-GATE-2570: `doc` is the --after report (same branch, sha and finish time)."""
     return bool(adoc) and all(doc.get(k) == adoc.get(k) for k in ("branch", "sha", "finished")) and bool(doc.get("sha"))
@@ -343,6 +369,14 @@ def anchor_check(results: Path, repo: Path, head: str, branch: str, after, now=N
         out["after_sha"] = asha
         if not git_relation(Path(repo), asha, head)["ancestor"]:
             out["why"] = f"the --after report's sha {asha or '(none)'} is not an ancestor of {head}: its failures were measured on another line"
+            return _accepted(out, accept)
+        # GATE-ENGINE-2580 (CD5-01): an --after report that did not finish its own run anchors nothing - neither itself
+        # (full_run_completed refuses it) nor through another report (the changes between that report and its sha ran nowhere)
+        a_ok, a_why = after_run_completed(adoc if isinstance(adoc, dict) else {})
+        if not a_ok:
+            out["after_incomplete"] = a_why
+            out["why"] = (f"the --after report @ {asha} did not complete its own run ({a_why}): what it did not reach ran in no run, "
+                          "so no earlier run can anchor a targeted re-run from its sha -> FULL tier")
             return _accepted(out, accept)
     nearest = ""
     for fin, doc, name, kind in run_reports(results):
@@ -379,6 +413,11 @@ def anchor_check(results: Path, repo: Path, head: str, branch: str, after, now=N
             if rel["product_files"] is None or rel["product_files"] > max_product_files:
                 problems.append(f"{rel['product_files']} product source files changed since (limit {max_product_files})")
         if not problems:
+            # GATE-ENGINE-2580 (CD5-01, the stronger half): when the anchor is ANOTHER report, the targeted run selects by the diff
+            # from the ANCHOR's sha (plus the --after report's failures): everything it does not select is unchanged since a run that
+            # covered it. From the --after report itself it is that report's sha, as before.
+            is_self = kind == "gate" and _same_report(doc, adoc if isinstance(adoc, dict) else {})
+            out["select_base"] = str(out.get("after_sha") or "") if is_self or after is None else str(doc.get("sha"))
             out.update({"ok": True, "anchor": cand,
                         "why": f"coverage anchor {name} ({what}) @ {doc.get('sha')}: {rel['commits']} commit(s) and {age_h:.0f} h behind "
                                f"the head, {rel['product_files']} product source file(s) changed since"})

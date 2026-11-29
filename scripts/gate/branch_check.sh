@@ -197,6 +197,13 @@ if [ "$(readlink -f "$V1")" != "$G" ]; then
   for f in gate_baselines.json gate_durations.json gate_budget.py gate_phase_budgets.json gate_early_layout.json; do [ -f "$V1/$f" ] && cp -p "$V1/$f" "$G/$f"; done
 fi
 grep -q "gate2_select" "$G/select_tests.py" 2>/dev/null || { verdict "$ERES/none.json" "$SHA0" "$G/select_tests.py is not the gate-2 shim (install step)"; exit 1; }
+# GATE-ENGINE-2580 (CD5-07): the entry check stages ~/release_gate.py as it is - say loudly when it is not the engine of the branch
+# under check (warn only: a branch may be older or newer than the installed engine; the release gate itself refuses on drift)
+if [ -f "$G/engine_sync.py" ]; then
+  "$PY3" "$G/engine_sync.py" check --repo "$REPO" --ref "origin/$BR" --home "$HOME" --warn-only --json "$ERES/gate_${TAG}_${SHA0}.engine.json" 2>&1 | sed 's/^/  /'
+else
+  echo "branch_check: WARNING $G/engine_sync.py is not installed: the staged engine is not compared with the branch"
+fi
 
 # ------------------------------------------------------------------ 4. the engine's worktree, the plan, the run
 WT="$HOME/work/gate-$TAG"          # the engine's own path for this branch; release gates need the same tests lock, so no overlap
