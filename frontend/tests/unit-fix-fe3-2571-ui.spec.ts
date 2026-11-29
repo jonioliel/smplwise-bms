@@ -168,7 +168,7 @@ test('FE3-05: editing B after A never shows A\'s values; Save is off until B is 
   await page.evaluate(() => {
     (document.querySelector('water-accounts-page') as HTMLElement & { segments: string[] }).segments = ['B', 'edit'];
   });
-  await expect(form.locator('[data-save]')).toBeDisabled();
+  await expect(form.locator('[data-save]')).toHaveAttribute('disabled', '');
   await expect(page.locator('water-accounts-page #wa-name')).toHaveCount(0); // no field shows another account's value meanwhile
   b.release({ body: account('B', 'חשבון בית', 7) });
   await expect(form.locator('#wa-name')).toHaveValue('חשבון בית');
@@ -195,7 +195,7 @@ test('FE3-05: when the account cannot be read the form says so and Save stays of
   });
   const form = page.locator('water-accounts-page [data-account-form]');
   await expect(form.locator('[data-form-error]')).toBeVisible();
-  await expect(form.locator('[data-save]')).toBeDisabled();
+  await expect(form.locator('[data-save]')).toHaveAttribute('disabled', '');
   expect(sent.filter((s) => s.method === 'POST' || s.method === 'PATCH')).toHaveLength(0);
 });
 

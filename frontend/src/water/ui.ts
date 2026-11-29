@@ -214,7 +214,7 @@ export class WaterSnooze extends LitElement {
   render() {
     const s = this.settings;
     if (!s) {
-      return html`<span class="snz" @click=${(e: Event) => e.stopPropagation()}><button class="btn sm" type="button" data-snooze="" ?disabled=${this.disabled} @click=${() => this.fire(null)}><sw-icon name="bellOff" size="13"></sw-icon>${wt('snoozePlain')}</button></span>`;
+      return html`<span @click=${(e: Event) => e.stopPropagation()}><button class="btn sm" type="button" data-snooze="" ?disabled=${this.disabled} @click=${() => this.fire(null)}><sw-icon name="bellOff" size="13"></sw-icon>${wt('snoozePlain')}</button></span>`;
     }
     const now = new Date();
     return html`<span class="snz" @click=${(e: Event) => e.stopPropagation()}>

@@ -210,7 +210,7 @@ function tsFiles(dir: string, out: string[] = []): string[] {
 /** FIX-FE3-2571 (FE3-15): the generated families a source really imports - an `import ... from` / `export ... from` / `import()` of the
  * module, with the comments cut out first (the mention of `generated/wire-x` in a comment counted as an import). */
 function importedFamilies(src: string): string[] {
-  const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\])\/\/[^\n]*/g, '$1');
+  const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/[^\n]*/g, '$1');
   const out: string[] = [];
   for (const m of code.matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)['"][^'"]*\bgenerated\/(wire-[a-z0-9-]+)['"]/g)) out.push(m[1]);
   return out;
