@@ -136,6 +136,8 @@ const HA_DOWN = 'תשתית המערכת אינה זמינה כרגע.';
 const ANSWERS = {
   notPaired: fail('bridge_not_paired', NOT_PAIRED, 503, { outcome: 'not_sent' }),
   haDown: fail('ha_unavailable', HA_DOWN, 503, { outcome: 'not_sent' }),
+  // the same answer without any outcome (an add-on from before the server's mark): still "not sent", never the amber unknown
+  haDownBare: fail('ha_unavailable', HA_DOWN, 503),
   timeout: fail('config_timeout', 'לא ידוע אם ההפעלה בוצעה', 504, { outcome: 'unknown' }),
   tooSoon: fail('run_too_soon', 'מוקדם מדי להפעלה נוספת.', 429),
 };
@@ -163,11 +165,12 @@ async function drawerRun(page: Page, kind: 'automation' | 'script', id: string):
 for (const kind of ['automation', 'script'] as const) {
   test(`FE4-01/06 drawer (${kind}): 503 not_sent is red with the server sentence; 504 unknown is amber; 429 is red`, async ({ page }) => {
     const fx: { current: Fixture | null } = { current: null };
-    const order = [ANSWERS.notPaired, ANSWERS.haDown, ANSWERS.timeout, ANSWERS.tooSoon];
+    const order = [ANSWERS.notPaired, ANSWERS.haDown, ANSWERS.haDownBare, ANSWERS.timeout, ANSWERS.tooSoon];
     await setup(page, automationsHandler(fx, (n) => order[n - 1]));
     fx.current = await automationFixture(page);
     const id = kind === 'automation' ? fx.current.auto.id : fx.current.script.id;
     expect(await drawerRun(page, kind, id)).toEqual({ text: NOT_PAIRED, tone: 'error' });
+    expect(await drawerRun(page, kind, id)).toEqual({ text: HA_DOWN, tone: 'error' });
     expect(await drawerRun(page, kind, id)).toEqual({ text: HA_DOWN, tone: 'error' });
     expect((await drawerRun(page, kind, id)).tone).toBe('warn'); // may have run: "not known whether it ran - check on site"
     expect((await drawerRun(page, kind, id)).tone).toBe('error');
@@ -210,11 +213,14 @@ async function openEditor(page: Page, id: string) {
 
 test('FE4-01/06 editor: 503 not_sent shows the server sentence (not amber); 504 unknown stays amber', async ({ page }) => {
   const fx: { current: Fixture | null } = { current: null };
-  const order = [ANSWERS.notPaired, ANSWERS.timeout];
+  const order = [ANSWERS.haDownBare, ANSWERS.notPaired, ANSWERS.timeout];
   await setup(page, automationsHandler(fx, (n) => order[n - 1]));
   fx.current = await automationFixture(page);
   await openEditor(page, fx.current.auto.id);
   const note = page.locator('automation-builder [data-note]');
+  await page.locator('automation-builder [data-run-now]').click();
+  await expect(note).toHaveText(HA_DOWN);
+  await expect(note).not.toHaveAttribute('data-tone', 'warn');
   await page.locator('automation-builder [data-run-now]').click();
   await expect(note).toHaveText(NOT_PAIRED);
   await expect(note).not.toHaveAttribute('data-tone', 'warn');
