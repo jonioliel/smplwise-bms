@@ -40,7 +40,7 @@ export function refreshRfqQuestions(): void {
 const RFQ_BADGE_NEEDS = 'tickets.view';
 
 export function startRfqQuestions(): void {
-  // FIX-FE3-2571 (lead): only a user who may view tickets asks for the badge - everybody else would hit a refused (and audited) route on
+  // FIX-FE3-2571 (lead): only a user who may view tickets asks for the badge - everybody else would hit a refused route (403) on
   // every app open; a user who lost the right (a session change) stops it
   if (isApi() && !canAnywhere(RFQ_BADGE_NEEDS)) {
     if (started) stopRfqQuestions();
