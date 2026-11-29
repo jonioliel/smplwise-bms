@@ -479,6 +479,10 @@ export interface RfqRoute { view: RfqView; id: string; state: RfqFilter; dept: s
 const FILTERS: readonly RfqFilter[] = ['open', 'all', 'draft', 'sent', 'collecting', 'due_passed', 'awarded', 'ordered', 'closed', 'cancelled'];
 
 /** `#/tickets/rfqs[?rfq=<id>&view=compare][&state=&dept=&q=][&new=1&from=<ticket id>]` */
+/** RFQ-FIX6-2580 (R6RA-10): the server's department id pattern (routers/tickets.py `ID`) and the search box's length. */
+export const RFQ_DEPT_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
+export const RFQ_SEARCH_MAX = 80;
+
 export function parseRfqRoute(p: URLSearchParams): RfqRoute {
   const id = (p.get('rfq') ?? '').trim();
   const st = p.get('state') as RfqFilter | null;
@@ -486,8 +490,10 @@ export function parseRfqRoute(p: URLSearchParams): RfqRoute {
     view: !id ? 'list' : p.get('view') === 'compare' ? 'compare' : 'board',
     id: /^[\w-]{1,64}$/.test(id) ? id : '',
     state: st && FILTERS.includes(st) ? st : 'open',
-    dept: p.get('dept') ?? '',
-    q: p.get('q') ?? '',
+    // RFQ-FIX6-2580 (R6RA-10): both now go to the server (`department_id` must be an id, `q` at most 120): a bad link is "all
+    // departments" / a shorter search, never a refused read and the error box. 80 = the search box's own maxlength.
+    dept: RFQ_DEPT_ID.test(p.get('dept') ?? '') ? (p.get('dept') as string) : '',
+    q: (p.get('q') ?? '').slice(0, RFQ_SEARCH_MAX),
     creating: p.get('new') === '1',
     from: /^[0-9a-f]{16}$/.test(p.get('from') ?? '') ? (p.get('from') as string) : '',
   };

@@ -26,6 +26,8 @@ export interface RfqMockOptions {
   empty?: boolean;
   /** the list hangs for a while (the loading state) */
   slowList?: boolean;
+  /** RFQ-FIX6-2580: at most this many rows per list page (whatever `limit` the screen asks), so "load more" shows with the demo rows */
+  pageSize?: number;
   /** TKRFQ4: the order create answers this 409 code (e.g. `vendor_not_allowed`, `public_link_unavailable`) */
   orderRefusal?: string;
 }
@@ -80,7 +82,10 @@ export async function installRfqMock(page: Page, o: RfqMockOptions = {}): Promis
           return json(route, { code: 'internal', user_message: 'שגיאה בשרת', retryable: true, correlation_id: 'mock', details: {} }, 500);
         }
         if (o.slowList) await new Promise((r) => setTimeout(r, 4000));
-        const page1 = await api.list({ state: (u.searchParams.get('state') ?? 'open') as never, department_id: u.searchParams.get('department_id') ?? undefined, q: u.searchParams.get('q') ?? '' });
+        // RFQ-FIX6-2580 (R6RA-05): the page the screen asked for (limit + cursor), like the server
+        const asked = Number(u.searchParams.get('limit') ?? 50);
+        const page1 = await api.list({ state: (u.searchParams.get('state') ?? 'open') as never, department_id: u.searchParams.get('department_id') ?? undefined, q: u.searchParams.get('q') ?? '',
+          limit: o.pageSize ? Math.min(asked, o.pageSize) : asked, cursor: u.searchParams.get('cursor') });
         if (o.empty) page1.items = [];
         if (o.noAmounts) page1.items = page1.items.map((i) => ({ ...i, kpis: { ...i.kpis, lowest_total_minor: null, currency: null } }));
         return json(route, page1);
