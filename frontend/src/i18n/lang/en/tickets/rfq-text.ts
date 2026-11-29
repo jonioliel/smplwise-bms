@@ -476,6 +476,8 @@ export const en = {
   insMoveClose: 'Close',
   insMoved: 'Date changed (agreed: {date})',
   insOverdue: 'Past its date',
+  insInPayment: 'In payment · the vendor demand was approved',
+  insSettledPaid: 'Paid · by the vendor demand',
   ds_open: 'Demand open',
   ds_paid: 'Paid',
   ds_cancelled: 'Demand cancelled',

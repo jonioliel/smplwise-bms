@@ -17,13 +17,16 @@ def _chunks(ids: Iterable[str], n: int = 500) -> Iterable[list[str]]:
 
 
 def payable_terms(conn: sqlite3.Connection, rfq_states: Iterable[str]) -> list[dict[str, Any]]:
-    """The approved payment schedules: every FINAL award with terms on a request in `rfq_states` (RFQPAY2's PAYMENT_RFQ), oldest first."""
+    """The approved payment schedules: every FINAL award with terms on a request in `rfq_states` (RFQPAY2's PAYMENT_RFQ), oldest first.
+    `order_ticket_id` = the work order (ticket) the award's quote became, None before the order (FIX-TK4-2572: the board's demand rows
+    find their instalment's due day by it)."""
     st = tuple(rfq_states)
     if not st:
         return []
     return [dict(r) for r in conn.execute(
         "SELECT t.award_id, t.rfq_id, t.rfq_vendor_id, t.currency, t.total_minor, t.schedule_json, a.quote_id, r.state AS rfq_state, "
-        "r.department_id FROM ticket_rfq_award_terms t JOIN ticket_rfq_awards a ON a.id = t.award_id JOIN ticket_rfqs r ON r.id = t.rfq_id "
+        "r.department_id, oq.ticket_id AS order_ticket_id FROM ticket_rfq_award_terms t JOIN ticket_rfq_awards a ON a.id = t.award_id "
+        "JOIN ticket_rfqs r ON r.id = t.rfq_id LEFT JOIN ticket_quotes oq ON oq.id = a.quote_id "
         f"WHERE a.state = 'approved' AND r.state IN ({', '.join('?' * len(st))}) ORDER BY t.created_at, t.award_id", st).fetchall()]
 
 

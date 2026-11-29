@@ -48,7 +48,8 @@ def payments_tick(conn, now: dt.datetime) -> dict[str, int]:
     tomorrow = today + dt.timedelta(days=1)
     due: dict[str, dict[str, Any]] = {}
     if source_on(conn, "rfq.instalment_due_tomorrow"):
-        for it in dashboard_pay.instalments(conn, today=today, tz=tz, until=tomorrow + dt.timedelta(days=1)):
+        # FIX-TK4-2572 (TK4-02): an instalment whose vendor demand is approved but not paid is still due tomorrow
+        for it in dashboard_pay.instalments(conn, today=today, tz=tz, until=tomorrow + dt.timedelta(days=1), in_payment=True):
             if it["due_date"] != tomorrow:
                 continue
             key = f"{rfq_notify.DUE_PREFIX}:{it['rfq_id']}:{it['award_id']}:{tomorrow.isoformat()}"

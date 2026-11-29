@@ -126,8 +126,17 @@ def sum_committed(conn: sqlite3.Connection, kind: str, scope_id: str, currency: 
         released = (f"SELECT COALESCE(SUM(CAST(json_extract(j.value, '$.amount_minor') AS INTEGER)), 0) FROM {items} "
                     f"WHERE EXISTS (SELECT 1 FROM ticket_cost_claims c WHERE {own} AND {settled} "
                     "AND c.instalment_index = CAST(json_extract(j.value, '$.index') AS INTEGER))")
+        # FIX-TK4-2572 (deep review TK4-06): nothing more is owed on the award once its work order is cancelled, or once the order's own
+        # assignment ended because the job went to someone else (reassigned / cancelled, or returned and a later assignment took it). What
+        # was already approved stays in `approved`; the rest leaves the budget instead of staying committed for ever beside the new
+        # vendor's demands. A vendor who returned the job with nobody after him keeps it committed (his demand for the work done may come).
+        gone = ("EXISTS (SELECT 1 FROM tickets ot WHERE ot.id = q2.ticket_id AND ot.status = 'cancelled') "
+                "OR EXISTS (SELECT 1 FROM ticket_assignments oa WHERE oa.id = q2.assignment_id AND oa.ended_at IS NOT NULL "
+                "AND (oa.end_reason IN ('reassigned', 'cancelled') OR (oa.end_reason = 'returned' AND EXISTS ("
+                "SELECT 1 FROM ticket_assignments nx WHERE nx.ticket_id = oa.ticket_id AND nx.id != oa.id AND nx.assigned_at >= oa.ended_at))))")
         awards = ("SELECT COALESCE(SUM(CASE "
                   f"WHEN EXISTS (SELECT 1 FROM ticket_cost_claims c WHERE {own} AND {settled} AND c.instalment_index IS NULL) THEN 0 "
+                  f"WHEN {gone} THEN 0 "
                   f"ELSE MAX(0, a.approved_total_minor - COALESCE(({released}), 0)) END), 0) "
                   "FROM ticket_rfq_awards a JOIN ticket_rfqs r ON r.id = a.rfq_id LEFT JOIN ticket_quotes q2 ON q2.id = a.quote_id "
                   "WHERE a.state = 'approved' AND a.currency = ? AND COALESCE(a.second_at, a.first_at) >= ? AND COALESCE(a.second_at, a.first_at) < ? "

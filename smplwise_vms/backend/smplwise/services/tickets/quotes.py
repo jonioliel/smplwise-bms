@@ -22,7 +22,7 @@ from typing import Any, Mapping, Sequence
 
 from ...db import get_setting
 from . import fields, model, money, settings_doc, store, store_costs, store_links, store_quotes
-from .costs import CostRefused, _refused, cost_settings, iso, now_utc, parse
+from .costs import CostRefused, _refused, cost_settings, iso, now_utc, parse, vat_profile
 from .text_hygiene import clean_text
 
 STATES = ("submitted", "fix_requested", "approved", "partially_approved", "rejected", "superseded", "withdrawn", "not_awarded")
@@ -268,9 +268,9 @@ def _vat_mode(conn, contact_id: str, include: Any) -> str:
     vendor = store_links.contact(conn, contact["vendor_id"]) if contact.get("vendor_id") else None
     if include is not None and not isinstance(include, bool):
         raise CostRefused(422, "type", "amounts_include_vat")
+    exempt, default = vat_profile(contact, vendor)  # FIX-TK4-2572 (TK4-01): the one rule - a company's default reaches its technicians
     if include is None:
-        include = (contact.get("vat_default") or (vendor or {}).get("vat_default")) == "included"
-    exempt = bool(contact.get("vat_exempt") or (vendor or {}).get("vat_exempt"))
+        include = default == "included"
     return money.vat_mode_for(vat_exempt=exempt, amounts_include_vat=include, no_charge=False)
 
 
@@ -625,7 +625,7 @@ def public_quotes(conn, assignment_id: str) -> dict[str, Any]:
     external = quote_capable(conn, asg)  # TKSTAFF1: no vendor rates / VAT data for a user or staff assignment
     contact = (store_links.contact(conn, asg.get("contact_id")) or {}) if external else {}
     vendor = store_links.contact(conn, contact.get("vendor_id")) if contact.get("vendor_id") else None
-    exempt = bool(contact.get("vat_exempt") or (vendor or {}).get("vat_exempt"))
+    exempt, vat_default = vat_profile(contact, vendor)  # FIX-TK4-2572 (TK4-01)
     rate = contact.get("labor_rate_minor")
     if rate is None and vendor is not None:
         rate = vendor.get("labor_rate_minor")
@@ -641,7 +641,7 @@ def public_quotes(conn, assignment_id: str) -> dict[str, Any]:
         "quotes": [present_public(q) for q in quotes if q["state"] not in HIDDEN_FROM_VENDOR],
         "form": {"currencies": list(s.currencies), "allowed_kinds": kinds,
                  "vat": {"exempt": exempt, "rate_bp": s.vat_rate_bp,
-                         "default": "none" if exempt else (contact.get("vat_default") or (vendor or {}).get("vat_default") or "excluded")},
+                         "default": vat_default},
                  "labor_rate_minor": rate if rate_currency in (None, currency) else None,
                  "limits": {"lines": money.MAX_LINES, "description": money.DESC_MAX, "notes": NOTE_MAX, "note": NOTE_MAX,
                             "vendor_ref": VENDOR_REF_MAX, "max_total_minor": s.max_claim_total_minor}},

@@ -99,6 +99,10 @@ export interface PayClaim {
   vendor?: string;
   since: string | null;
   instalment_index: number | null;
+  /** FIX-TK4-2572 (TK4-02): the due day of the instalment this approved demand pays (a whole-quote demand: its earliest unpaid one) and
+   * whether it passed; null / absent = not an instalment demand, or no day yet (an older server sends neither) */
+  due_date?: string | null;
+  late?: boolean;
   amount_minor: number | null;
   currency: string;
 }
@@ -109,7 +113,8 @@ export interface PaymentsResponse {
   department_id: string | null;
   overdue: ApprovalGroup<PayInstalment>;
   upcoming: ApprovalGroup<PayInstalment> & { tomorrow: number };
-  claims: ApprovalGroup<PayClaim>;
+  /** `late` (FIX-TK4-2572): how many of the demands pay an instalment whose day passed */
+  claims: ApprovalGroup<PayClaim> & { late?: number };
   generated_at?: string;
 }
 

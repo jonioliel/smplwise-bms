@@ -252,6 +252,7 @@ class InstalmentDemandRow(WireModel):
     moved: bool
     can_pay: bool
     timing: str
+    settled: str | None = None  # FIX-TK4-2572 (TK4-04): `paid` | `in_payment` (the vendor's demand approved, not paid) | None
 
 
 class MessageDraftSource(WireModel):
