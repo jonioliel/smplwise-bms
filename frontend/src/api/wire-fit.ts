@@ -7,7 +7,10 @@
  * backend's response models), `Client` the type the screens read. `tsc` then fails when the server renames, drops or retypes a field
  * a screen reads, and the error names the path:
  *
- *     Type '{ wire_drift: "$.station.online: may be absent" }' does not satisfy the constraint 'true'.
+ *     Type '[true, { wire_drift: Spelled<"$.station.online: may be absent">; }]' does not satisfy the constraint 'true[]'.
+ *
+ * (A drift deep inside a large answer may be printed as the unexpanded `ObjectDrift<Server, Client, "$">`; compare that entry's
+ * fields one by one to find it.)
  *
  * What counts as drift (each is a field the screen reads that the server does not give as typed):
  *   - `not sent`: the client type has a required key the server's model does not have (an optional one is left alone: the screen
