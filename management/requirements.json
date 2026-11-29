@@ -15831,5 +15831,21 @@
     "test_ids": [
       "AT-FIX-CAL3-2571-1"
     ]
+  },
+  {
+    "id": "R-GATE-RUN1-FIX-2571-1",
+    "title": "The 15 failures of the 2.57 gate run 1 (and a hidden service-identity failure): English texts, device-key prompt, stale test expectations after the train rows",
+    "statement": "The 15 failures of the 2.57 gate run 1 (and a hidden service-identity failure): English texts, device-key prompt, stale test expectations after the train rows; merged into the 2.57.0 train, change note docs/changes/GATE-RUN1-FIX-2571.md.",
+    "task_ids": [
+      "GATE-RUN1-FIX-2571"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-GATE-RUN1-FIX-2571-1"
+    ]
   }
 ]
