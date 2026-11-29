@@ -35,6 +35,8 @@ async function openHome(page: Page, route: string, lang: 'he' | 'en' = 'he', sch
   await page.goto(`/#/home/${route}`);
   await home(page).waitFor();
   await expect.poll(() => page.evaluate(() => !!document.querySelector('sw-app')?.shadowRoot?.querySelector('sw-home')?.shadowRoot?.querySelector('.hs.v2'))).toBe(true);
+  // the house is read (the handlers below look rooms up in it)
+  await expect.poll(() => home(page).evaluate((h) => !!(h as unknown as { d?: { rooms?: unknown[] } | null }).d?.rooms?.length)).toBe(true);
   await settle(page);
 }
 
