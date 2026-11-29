@@ -149,11 +149,23 @@ class FakeGoogle:
             evs[eid] = {**body, "id": eid, "etag": f'"{self.seq}"', "status": "confirmed", "_seq": self.seq}
             return _json(200, self._out(evs[eid]))
         eid = parts[3]
+        if req.method == "GET":  # CAL-BILL-2580 (CU4-03): events.get of a series master
+            if eid in evs:
+                return _json(200, self._out(evs[eid]))
+            if eid in self.tomb.get(cal, {}):
+                return _json(200, {"id": eid, "status": "cancelled"})
+            return _json(404, {"error": {"code": 404}})
         if req.method == "PUT":
             if eid not in evs:
                 return _json(404, {"error": {"code": 404}})
             body = json.loads(req.content)
             evs[eid] = {**body, "id": eid, "etag": f'"{self._bump()}"', "status": "confirmed", "_seq": self.seq}
+            return _json(200, self._out(evs[eid]))
+        if req.method == "PATCH":  # CAL-BILL-2580 (CU4-05): events.patch - the fields sent replace, null clears, the rest stays
+            if eid not in evs:
+                return _json(404, {"error": {"code": 404}})
+            evs[eid] = _patched(evs[eid], json.loads(req.content))
+            evs[eid].update(etag=f'"{self._bump()}"', status="confirmed", _seq=self.seq)
             return _json(200, self._out(evs[eid]))
         if req.method == "DELETE":
             if eid not in evs:
@@ -161,6 +173,19 @@ class FakeGoogle:
             self.user_delete(cal, eid)
             return httpx.Response(204)
         return _json(405, {})
+
+
+def _patched(cur: dict[str, Any], body: dict[str, Any]) -> dict[str, Any]:
+    """Google patch semantics: a nested object is merged, an array replaces, null removes the field."""
+    out = dict(cur)
+    for k, v in body.items():
+        if v is None:
+            out.pop(k, None)
+        elif isinstance(v, dict) and isinstance(out.get(k), dict):
+            out[k] = _patched(out[k], v)
+        else:
+            out[k] = v
+    return out
 
 
 @dataclass
@@ -250,6 +275,10 @@ class FakeMicrosoft:
             items += [{"id": u, "@removed": {"reason": "deleted"}} for u, s in getattr(self, "_removed_seq", {}).items() if s > since]
             base = f"https://graph.microsoft.com/v1.0{path}"
             return _json(200, {"value": items, "@odata.deltaLink": f"{base}?since={self.seq}"})
+        if path.startswith("/me/calendars/") and path.endswith("/events") and req.method == "GET":
+            # CAL-BILL-2580 (CU4-01): the events collection with Arx's marker expanded (events without it come back without it)
+            return _json(200, {"value": [{"id": e["id"], **({"singleValueExtendedProperties": e["singleValueExtendedProperties"]}
+                                                            if e.get("singleValueExtendedProperties") else {})} for e in self.events.values()]})
         if path.startswith("/me/calendars/") and path.endswith("/events") and req.method == "POST":
             body = json.loads(req.content)
             eid = f"m{self._bump()}"
