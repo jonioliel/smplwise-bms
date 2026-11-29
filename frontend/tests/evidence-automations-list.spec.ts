@@ -382,7 +382,7 @@ test.describe('the detail drawer', () => {
     await open(page, '/devices/automations/1727700000002');
     const d = drawer(page);
     await d.locator('[data-drawer-run]').click();
-    await expect(scr(page).locator('[data-auto-note]')).toContainText('האוטומציה הורצה');
+    await expect(scr(page).locator('[data-auto-note]')).toContainText('הבקשה להפעלת האוטומציה נשלחה');
     await expect(d.locator('[data-run-row]').first()).toContainText('היום');
     await d.locator('[data-drawer-run]').click();
     await expect(scr(page).locator('[data-auto-note]')).toContainText('הפריט הורץ ממש עכשיו');
@@ -393,7 +393,7 @@ test.describe('the detail drawer', () => {
     await expect(s.locator('[data-dialog="run"]')).toContainText('כולל אזעקה – כמו בשליטה ידנית.');
     await shot(page, '33-run-confirm', '390');
     await s.locator('[data-dialog="run"] [data-dialog-ok]').click();
-    await expect(scr(page).locator('[data-auto-note]')).toContainText('האוטומציה הורצה');
+    await expect(scr(page).locator('[data-auto-note]')).toContainText('הבקשה להפעלת האוטומציה נשלחה');
   });
 
   test('a configuration-file item is view-only; an invalid one says so; a caller without automation.manage gets no automation at all (decision 1b)', async ({ page }) => {

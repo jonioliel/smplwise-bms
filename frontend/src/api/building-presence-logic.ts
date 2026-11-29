@@ -52,6 +52,13 @@ export const POLL_MS = 30_000;
 export const STALE_FAILS = 3;
 /** The snapshot a view keeps after `fails` failed reads in a row: the last one for a moment, then none (nothing is shown, nothing invented). */
 export const keptSnapshot = <T>(last: T | null, fails: number): T | null => (fails >= STALE_FAILS ? null : last);
+/** FIX-FE3-2571 (FE3-16): one read of the home presence card, folded in: a success resets the count; a failure keeps the last answer only
+ * until STALE_FAILS failures in a row (the chip's rule, FE2-12). */
+export function presenceAfterRead<T>(st: { snap: T | null; fails: number }, read: { ok: true; snap: T } | { ok: false }): { snap: T | null; fails: number } {
+  if (read.ok) return { snap: read.snap, fails: 0 };
+  const fails = st.fails + 1;
+  return { snap: keptSnapshot(st.snap, fails), fails };
+}
 
 export interface SettingsProblem { field: 'hold_seconds' | 'empty_minutes' | 'retention_days'; }
 

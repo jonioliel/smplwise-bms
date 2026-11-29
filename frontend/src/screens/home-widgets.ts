@@ -314,13 +314,17 @@ export class HomeWidgetsView extends LitElement {
 
   /** BV1: what the tile / agenda / launcher renderers (home-widgets-bv1.ts) need from this element. */
   private get bv1(): Bv1Host {
+    const liveNote = () => this.launchNote;
     return {
       config: this.config, data: this.data, now: this.now, zone: this.zone, editing: this.editing, bubble: this.skin.bubble, quickAllowed: this.quick.allowed,
       shell: (it, cls, extra, body) => this.shell(it, cls, extra, body),
       head: (it, icon, small) => this.head(it, icon, small),
       glyph: (g) => GLYPHS[g],
       emit: (name, detail) => this.emit(name, detail),
-      launchNote: this.launchNote,
+      // FIX-FE3-2571 (FE3-08): read live - a launcher timer compares the note it set with the one shown now
+      get launchNote() {
+        return liveNote();
+      },
       setLaunchNote: (v) => (this.launchNote = v),
     };
   }

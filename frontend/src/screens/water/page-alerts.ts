@@ -12,10 +12,10 @@ import { describeError } from '../../api/client';
 import { DEFAULT_RULES, readableAlerts, water, type EventsSummary, type LeakRules, type WaterEvent } from '../../api/water';
 import type { SnoozeSettings } from '../../api/water-billing';
 import { navigate } from '../../router';
-import { onWaterAccess, waterAccess, type WaterAccess } from '../../water/access';
+import { onWaterAccess, waterAccess, waterZone, type WaterAccess } from '../../water/access';
 import { waterCss } from '../../water/styles';
 import { durationWords, eventChip, eventKindLabel, eventValue } from '../../water/ui';
-import { snoozeLabel, snoozeUntil } from '../../water/billing-format';
+import { snoozedToast } from '../../water/billing-format';
 import { wt, wtLang } from '../../water/i18n';
 import { SkinController } from '../../design/skin';
 import { bubbleChrome } from '../../styles/bubble-chrome';
@@ -98,13 +98,13 @@ export class WaterAlertsPage extends LitElement {
     this.toaster.show(t);
   }
 
-  private async act(run: () => Promise<unknown>, done: string) {
+  private async act<R>(run: () => Promise<R>, done: string | ((r: R) => string)) {
     if (this.busy) return;
     this.busy = true;
     this.actionError = '';
     try {
-      await run();
-      this.flash(done);
+      const r = await run();
+      this.flash(typeof done === 'string' ? done : done(r));
       await this.load(false);
     } catch (err) {
       this.actionError = describeError(err);
@@ -113,8 +113,11 @@ export class WaterAlertsPage extends LitElement {
     }
   }
 
-  private snoozeEv(e: WaterEvent, minutes: number) {
-    void this.act(() => water.snooze(e.id, this.snooze ? minutes : undefined), wt('snoozedToast', { d: snoozeLabel(minutes), t: snoozeUntil(new Date(), minutes) }));
+  /** FIX-FE3-2571 (FE3-03): `minutes` null = the plain key (the settings are not readable): the server applies its default. The toast
+   * says the end the server returned, never one computed from a duration the server may not have applied. */
+  private snoozeEv(e: WaterEvent, minutes: number | null) {
+    const exact = this.snooze && minutes !== null ? minutes : undefined;
+    void this.act(() => water.snooze(e.id, exact), (r) => snoozedToast(r, exact, new Date(), waterZone()));
   }
 
   private openMeter(e: WaterEvent) {
@@ -184,7 +187,7 @@ export class WaterAlertsPage extends LitElement {
   private actionKeys(e: WaterEvent) {
     if (e.closed_at || !this.access.ack) return nothing;
     return html`${e.can_ack ? html`<sw-button variant="primary" size="sm" data-ack ?disabled=${this.busy} @click=${(ev: Event) => { ev.stopPropagation(); void this.act(() => water.ack(e.id), wt('acked')); }}>${wt('ack')}</sw-button>` : nothing}
-      ${e.can_snooze ? html`<water-snooze .settings=${this.snooze ?? { durations: [60], default: 60, max: 60 }} ?disabled=${this.busy} @snooze=${(ev: CustomEvent<{ minutes: number }>) => this.snoozeEv(e, ev.detail.minutes)}></water-snooze>` : nothing}`;
+      ${e.can_snooze ? html`<water-snooze .settings=${this.snooze} ?disabled=${this.busy} @snooze=${(ev: CustomEvent<{ minutes: number | null }>) => this.snoozeEv(e, ev.detail.minutes)}></water-snooze>` : nothing}`;
   }
 
   render() {

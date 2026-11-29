@@ -31,6 +31,8 @@ class WaterStatus(WireModel):
     can_ack: bool
     can_bills: bool
     meters: int
+    # FIX-FE3-2571 (FE3-12, additive): the installation's IANA zone (`time.zone`) - the water screens' dates and "today" follow it
+    time_zone: str | None = None
 
 
 class WaterCandidate(WireModel):

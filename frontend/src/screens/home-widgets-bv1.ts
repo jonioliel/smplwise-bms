@@ -568,16 +568,22 @@ export function renderLauncher(h: Bv1Host, it: WidgetItem, st: LaunchState, name
       h.setLaunchNote(LAUNCH_SENT());
       window.setTimeout(() => {
         st.done.delete(key(x));
-        h.setLaunchNote('');
+        if (h.launchNote === LAUNCH_SENT()) h.setLaunchNote(''); // FIX-FE3-2571 (FE3-08): never wipes a later press's note
         requestUpdate();
       }, 2500);
     } catch (err) {
       // FIX-FE2-2570 (VD2-05): no answer / a time-out = it may have run - amber "unknown, check on site"; "not run" only for a refusal
-      h.setLaunchNote(physicalOutcome(err) === 'unknown' ? LAUNCH_UNKNOWN() : tr('לא הופעל: {reason}', { reason: (err as { body?: { user_message?: string }; message?: string }).body?.user_message ?? (err as Error).message ?? '' }).trim());
-      window.setTimeout(() => {
-        h.setLaunchNote('');
-        requestUpdate();
-      }, 4000);
+      const unknown = physicalOutcome(err) === 'unknown';
+      const note = unknown ? LAUNCH_UNKNOWN() : tr('לא הופעל: {reason}', { reason: (err as { body?: { user_message?: string }; message?: string }).body?.user_message ?? (err as Error).message ?? '' }).trim();
+      h.setLaunchNote(note);
+      // FIX-FE3-2571 (FE3-08): an unknown outcome (a lock, an alarm scene that may have run) stays until the next press - a wall tablet
+      // nobody looks at for 4 s keeps the only trace of it; a refusal still fades
+      if (!unknown) {
+        window.setTimeout(() => {
+          if (h.launchNote === note) h.setLaunchNote('');
+          requestUpdate();
+        }, 4000);
+      }
     } finally {
       st.busy.delete(key(x));
       requestUpdate();

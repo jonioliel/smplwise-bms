@@ -10,6 +10,7 @@ import '../components/sw-icon';
 import type { Meter, MeterKind, WaterEvent } from '../api/water';
 import type { SnoozeSettings } from '../api/water-billing';
 import { fmtM3, snoozeLabel, snoozeUntil } from './billing-format';
+import { waterZone } from './access'; // FIX-FE3-2571 (FE3-12): the end times in the installation's zone
 import { fmtTime } from '../electricity/format';
 import { elecCss } from '../electricity/styles';
 import { wt, type WtKey } from './i18n';
@@ -119,6 +120,8 @@ export function waterBarChart(data: Bar[], ariaLabel: string, fmt: (v: number) =
 /**
  * The snooze split button (section 16): the main part snoozes for the configured default ("נדנוד שעה"), the arrow opens the list of the
  * configured durations, each with its end time. Fires `snooze` with `{ minutes }`. Shown only to holders of water.ack (the caller decides).
+ * FIX-FE3-2571 (FE3-03): without the settings (they need water.manage to read) it is one plain "נדנוד" key that fires `{ minutes: null }`
+ * - the server applies its configured default; no duration is named that the server may not apply.
  */
 @customElement('water-snooze')
 export class WaterSnooze extends LitElement {
@@ -196,7 +199,7 @@ export class WaterSnooze extends LitElement {
     super.disconnectedCallback();
   }
 
-  private fire(minutes: number) {
+  private fire(minutes: number | null) {
     this.open = false;
     this.dispatchEvent(new CustomEvent('snooze', { detail: { minutes }, bubbles: true, composed: true }));
   }
@@ -210,7 +213,9 @@ export class WaterSnooze extends LitElement {
 
   render() {
     const s = this.settings;
-    if (!s) return nothing;
+    if (!s) {
+      return html`<span @click=${(e: Event) => e.stopPropagation()}><button class="btn sm" type="button" data-snooze="" ?disabled=${this.disabled} @click=${() => this.fire(null)}><sw-icon name="bellOff" size="13"></sw-icon>${wt('snoozePlain')}</button></span>`;
+    }
     const now = new Date();
     return html`<span class="snz" @click=${(e: Event) => e.stopPropagation()}>
         <button class="btn sm" type="button" data-snooze=${s.default} ?disabled=${this.disabled} @click=${() => this.fire(s.default)}><sw-icon name="bellOff" size="13"></sw-icon>${wt('snooze', { d: snoozeLabel(s.default) })}</button>
@@ -219,7 +224,7 @@ export class WaterSnooze extends LitElement {
       ${this.open
         ? html`<div class="menu" role="menu" style="top:${this.pos.top}px;left:${this.pos.left}px" data-snooze-list>
             <div class="mh">${wt('snoozeTo')}</div>
-            ${s.durations.filter((d) => d <= s.max).map((d) => html`<button type="button" role="menuitem" data-pick=${d} @click=${(e: Event) => { e.stopPropagation(); this.fire(d); }}>${snoozeLabel(d)} <span class="mut">(${wt('snoozeUntil', { t: snoozeUntil(now, d) })})</span></button>`)}
+            ${s.durations.filter((d) => d <= s.max).map((d) => html`<button type="button" role="menuitem" data-pick=${d} @click=${(e: Event) => { e.stopPropagation(); this.fire(d); }}>${snoozeLabel(d)} <span class="mut">(${wt('snoozeUntil', { t: snoozeUntil(now, d, waterZone()) })})</span></button>`)}
             <div class="mh">${wt('snoozeFoot')}</div>
           </div>`
         : nothing}`;

@@ -192,7 +192,7 @@ const NOT_IMPORTED_BASELINE = [
   'wire-access-control-people', 'wire-access-control-profiles', 'wire-access-control-reads', 'wire-access-control-station-ops', 'wire-access-control-station-people',
   'wire-access-control-triage', 'wire-access-control-wa-queue', 'wire-access-control-writes', 'wire-access-grants', 'wire-access-station-permissions',
   'wire-access-wiskey-visits', 'wire-announcements', 'wire-app-refresh', 'wire-app-secrets', 'wire-automation-blueprints', 'wire-automations', 'wire-backup',
-  'wire-brand', 'wire-building-presence', 'wire-bulk-people', 'wire-calendar-attendees', 'wire-camera-image-health', 'wire-camera-sources', 'wire-capture-lease',
+  'wire-brand', 'wire-bulk-people', 'wire-calendar-attendees', 'wire-camera-image-health', 'wire-camera-sources', 'wire-capture-lease',
   'wire-cast', 'wire-device-layouts', 'wire-health', 'wire-intercom-calls', 'wire-intercom-listen', 'wire-intercom-media', 'wire-quiet', 'wire-settings',
   'wire-storage', 'wire-transit', 'wire-wiskey-installer-clock', 'wire-wiskey-installer-platform', 'wire-wiskey-lineage', 'wire-wiskey-managed',
   'wire-wiskey-pairing', 'wire-wiskey-switches', 'wire-wiskey-validation',
@@ -207,13 +207,30 @@ function tsFiles(dir: string, out: string[] = []): string[] {
   return out;
 }
 
+/** FIX-FE3-2571 (FE3-15): the generated families a source really imports - an `import ... from` / `export ... from` / `import()` of the
+ * module, with the comments cut out first (the mention of `generated/wire-x` in a comment counted as an import). */
+function importedFamilies(src: string): string[] {
+  const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/[^\n]*/g, '$1');
+  const out: string[] = [];
+  for (const m of code.matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)['"][^'"]*\bgenerated\/(wire-[a-z0-9-]+)['"]/g)) out.push(m[1]);
+  return out;
+}
+
+test('FE3-15: the wire-import guard counts real imports only, never a comment', () => {
+  expect(importedFamilies("import type * as W from './generated/wire-x';")).toEqual(['wire-x']);
+  expect(importedFamilies("export type { A } from '../api/generated/wire-y';")).toEqual(['wire-y']);
+  expect(importedFamilies("const m = await import('./generated/wire-z');")).toEqual(['wire-z']);
+  expect(importedFamilies('// see generated/wire-x for the shape\n/* generated/wire-y */\nconst a = 1;')).toEqual([]);
+  expect(importedFamilies("// import type * as W from './generated/wire-x';")).toEqual([]);
+});
+
 test('FE2-14: no new generated wire family is left unimported, and the list of unimported ones only shrinks', () => {
   const genDir = path.join(SRC, 'api', 'generated');
   const families = readdirSync(genDir).filter((f) => /^wire-.*\.ts$/.test(f)).map((f) => f.replace(/\.ts$/, ''));
   const used = new Set<string>();
   for (const f of tsFiles(SRC)) {
     if (f.startsWith(genDir)) continue;
-    for (const m of readFileSync(f, 'utf8').matchAll(/generated\/(wire-[a-z0-9-]+)/g)) used.add(m[1]);
+    for (const fam of importedFamilies(readFileSync(f, 'utf8'))) used.add(fam);
   }
   const unused = families.filter((f) => !used.has(f)).sort();
   expect(unused.filter((f) => !NOT_IMPORTED_BASELINE.includes(f)), 'a new generated family nobody imports').toEqual([]);

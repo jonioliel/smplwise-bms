@@ -408,4 +408,10 @@ export const en = {
   hour1: 'an hour',
   hours2: 'two hours',
   minutes: '{n} minutes',
+  // FIX-FE3-2571 (FE3-03 / FE3-04 / FE3-05)
+  snoozePlain: 'Snooze',
+  snoozedToastAt: 'Snoozed (until {t})',
+  snoozedToastPlain: 'Snoozed',
+  alertsUnreadable: 'The stored settings cannot be read, so they cannot be changed here.',
+  accFormLoadError: 'The account details could not be loaded. Close and try again.',
 };
