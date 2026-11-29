@@ -17,13 +17,16 @@ import datetime as dt
 import time
 import uuid
 
+import pytest
+
 from test_tickets_claim_instalments import _approve, _instalment
 from test_tickets_claim_prefill import _claim_page, _ordered, hdr
 from test_tickets_rfq import detail as rfq_detail
 from test_tickets_rfq import make as rfq_make
 from test_tickets_rfq_instalments import _awarded
 from test_tickets_rfq_public import pub, sent_rfq, token, vid, view
-from test_tickets_rfq_terms import _day, s4  # noqa: F401 - the fixture (RFQ managers + the approver kim)
+from test_tickets_rfq_terms import _day
+from test_tickets_rfq_terms import s4 as _s4_terms  # noqa: F401 - the fixture (RFQ managers + the approver kim)
 from tickets_s4_world import API, Clock, crid
 
 from smplwise.db import Database
@@ -33,6 +36,13 @@ from smplwise.services.tickets.access import Viewer
 from smplwise.services.tickets.timeutil import zone_of
 
 EVER = ("2000-01-01T00:00:00Z", "2100-01-01T00:00:00Z")
+
+
+@pytest.fixture()
+def s4(_s4_terms):  # noqa: F811 - the imported fixture, wrapped (the payments cache cleared around each test)
+    dashboard_pay.CACHE.clear()
+    yield _s4_terms
+    dashboard_pay.CACHE.clear()
 
 
 # ---------------------------------------------------------------- TK4-01
