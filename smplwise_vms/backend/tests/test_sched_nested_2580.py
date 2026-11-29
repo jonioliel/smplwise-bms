@@ -184,6 +184,9 @@ def test_run_now_of_a_script_that_disarms_through_a_scene_asks_the_step_up(neste
 def test_run_now_of_a_script_that_unlocks_through_another_script_asks_the_door_step_up(nested, asked):
     app, s, c, fake, tr = nested
     sid = _schedule(c, "script.turn_on", "script.via_unlocker", "Via unlocker")
+    assert _run(c, sid, confirm=True).json()["code"] == "grant_required"  # the nested unlock needs door.unlock, even for the administrator
+    assert asked == [], "the grant is judged before the step-up"
+    grant(c, "joni", "Unlock", ["door.unlock"])
     r = _run(c, sid, confirm=True)
     assert r.status_code == 403 and r.json()["code"] == "step_up_required", r.text
     assert asked == ["door.open"] and _runs_sent(tr) == []

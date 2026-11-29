@@ -157,6 +157,7 @@ def test_cd3_19_a_run_is_judged_on_the_top_level_entity_id_too(autos_app):
     r = _run_auto(c, cid, OMER, confirm=True)
     assert r.status_code == 403, r.text
     assert _sent(tr, "trigger") == [], "nothing was sent"
+    grant(c, "joni", "Unlock", ["door.unlock"], "installation", "*")  # door.unlock is granted by name, never implied by the admin roles
     assert _run_auto(c, cid, confirm=True).status_code == 202  # the administrator (every right everywhere)
 
 
@@ -200,6 +201,7 @@ def test_cd3_20_lock_open_needs_the_unlock_grant_and_asks_the_door_step_up(autos
     r = _run_script(c, "open_latch", OMER, confirm=True)
     assert r.status_code == 403 and r.json()["code"] == "grant_required" and r.json()["details"]["grant"] == "door.unlock", r.text
     assert asked == [] and _sent(tr, "run_script") == []
+    grant(c, "joni", "Unlock", ["door.unlock"], "installation", "*")  # door.unlock is granted by name, never implied by the admin roles
     r = _run_script(c, "open_latch", confirm=True)  # the administrator: the door opening's step-up, before anything is sent
     assert r.status_code == 403 and r.json()["code"] == "step_up_required" and asked == ["door.open"], r.text
     assert _sent(tr, "run_script") == []
@@ -214,6 +216,7 @@ def test_cd3_20_a_sensitive_step_whose_target_is_not_a_literal_list_fails_closed
     r = _run_script(c, "unlock_area", OMER, confirm=True)
     assert r.status_code == 403 and r.json()["code"] == "forbidden" and r.json()["details"]["reason"] == "sensitive_target_unknown", r.text
     assert _sent(tr, "run_script") == []
+    grant(c, "joni", "Unlock", ["door.unlock"], "installation", "*")  # door.unlock is granted by name, never implied by the admin roles
     assert _run_script(c, "unlock_area", confirm=True).status_code == 202  # the administrator holds every right installation-wide
 
 
