@@ -305,6 +305,10 @@ FIX-WA3-2572 at `09224a383` (PC): `gen_wire_types --check` 0; `migration_downgra
 note "leave it"); `i18n_backend_errors` 0 without English; `test_migrations_263_upgrade` 2, `fix_wa3_2572` 27, `intercom_capture_lease` 15,
 `wiskey_managed_install_2382` 73, `fix_wiskey2_2570` 18, `migrations` 4, `migration_downgrade_check` 29, `i18n_errors_en` 9 passed; ruff clean.
 
+FIX-VD4-2572 at `edb29fdaf` (PC): `gen_wire_types --check` 0; `test_fix_vd4_2572` 19, `media_review_fixes` 17 (the volume rate-limit
+case passed), `alarm` 38, `fix_video3_2571` 16, `fix_video_2570` 16, `exports` 5, `media_bulk` 16, `nvr_write_guard_2438` 10, `i18n_errors_en`
+9 passed; ruff clean.
+
 FIX-GATE3-2571 at `eabf4e9b4` (PC, Windows): `test_gate_trust_2571` 30 passed, 5 skipped; `gate2_select` 17; `gate_addon_build` 6 passed,
 7 skipped; `gate_always_run` 19 passed. `test_gate_trust_2570`: 18 passed, 2 skipped, **3 failed on the PC only** - the three
 requirements-check cases call the engine's `run()`, whose time-out path uses `os.killpg` (Linux only: `AttributeError: module 'os' has no
