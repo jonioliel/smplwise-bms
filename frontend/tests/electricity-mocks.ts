@@ -250,7 +250,7 @@ export async function installElectricityMock(page: Page, opts: MockOptions = {})
       log.calibrations = [c, ...log.calibrations];
       return json(route, { dry_run: false, calibration: c, log });
     }
-    const one = /^meters\/([^/?]+)(\/(series|replace))?/.exec(e);
+    const one = /^meters\/([^/?]+)(\/(series|replace\/preview|replace))?/.exec(e);
     if (one) {
       const id = decodeURIComponent(one[1]);
       const m = st.meters.find((x) => x.id === id);
@@ -259,6 +259,14 @@ export async function installElectricityMock(page: Page, opts: MockOptions = {})
         const hourly = url.searchParams.get('step') === '1h';
         const pts = fixtureSeries(id, hourly ? 24 : 30, hourly ? 3_600_000 : 86_400_000);
         return json(route, { meter_id: id, step: url.searchParams.get('step'), unit: 'kWh', items: pts.map((x) => ({ start: x.t, end: x.t, kwh: x.kwh, wh: Math.round(x.kwh * 1000), coverage: 'full' })) });
+      }
+      if (one[3] === 'replace/preview') {
+        // RELEASE-2570-TRAIN (FIX-UTIL3-2571 CU3-03): the preview the dialog shows before the replacement; nothing changes
+        const b = body as { revision: number; old_final_reading_kwh: number };
+        if (b.revision !== m.revision) return err(route, 409, 'revision_conflict', 'המונה שונה בינתיים');
+        return json(route, { at: '2026-10-04T18:49:00Z', warnings: [], needs_confirm: false, undo_window_hours: 24,
+          final: { effect: 'allocation', reason: 'replacement_final', from: '2026-10-04T18:00:00Z', to: '2026-10-04T18:49:00Z', last_reading_kwh: 4598,
+            added_kwh: Math.max(0, (b.old_final_reading_kwh ?? 0) - 4598), typical_daily_kwh: null, expected_kwh: null } });
       }
       if (one[3] === 'replace') {
         const b = body as { revision: number; new_start_reading_kwh: number; note?: string };

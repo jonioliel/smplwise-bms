@@ -55,6 +55,9 @@ pushed head of each branch was fetched and taken (all equal to the heads the lea
 | 38 | `pilot/FIX-SA3-2571` | `520e16e1a` (rebased on `5922794a9`; includes the admin-screens half) | `57de1c7e5` | none (`en/msg/system-b.ts` auto-merged). **Web and server part only** (lead 29.11): every file under `mobile/android-shell/` kept at the train version in the merge (10 files: AppLock.kt, BridgeScript.kt, DeviceKey.kt, ServersActivity.kt, ShellPolicies.kt, WebActivity.kt, strings.xml, DeviceKeyPolicyTest.kt, ShellPoliciesTest.kt, gradle.properties) - Android waits for 2.58 on the branch. Note: the page now names app `2.1.1` (`PHONE_KEY_APP_VERSION`) while the train's Android source stays 2.1.0 (neither is built) | SA3-01..12, SA4-03 / 04 (Android parts held) |
 | 39 | `pilot/FIX-SA4-2572-screen` | `20c254a68` | `718b327b8` (cherry-pick -x of its own commit only; the branch sits on the old `0cf40af84`) | none | SA4-07 item 1, the client part |
 | 40 | `pilot/FIX-AUTOMATION3-2571` | `45ff364f5` (rebased on `58432934e`) | `a67c076f5` | none; 21 files; no file under `custom_components/smplwise_bridge` or `smplwise_vms/integration/smplwise_bridge` changed. It tightens other rows' tests (`test_automation_blueprints_80`, `test_mfa_stepup_gates_2490`, the parse characterisation fixture) and adds `test_sched_nested_2580.py` | third review automation / schedule findings + review 6 R6AD-03/04/08/09, R6RA-02/06/08. Release note: blueprint-based items need full installation-wide grants to run / turn on / edit (turn off: manage only) |
+| 41 | `pilot/FIX-SA5-2573` | `341f16706` (its own 7 commits rebuilt on `c6fa4d444`) | `029e31350` | none; `git diff 803f69303..029e31350` = exactly the row's 37 files; `services/wiskey_emergency_direct.py` not touched (WA3's code intact) | fifth review SA5-01..SA5-07 |
+| 42 | `pilot/FIX-TK5-2573` | `476a78609` (merged `c6fa4d444` itself) | `3627d1dc4` | none; its 33 files only. Its `tsc` at the final head was NOT_RUN by the row: run on the train (run 12) | TK5-01 (regression of TK4-01) .. TK5-11, R6MT-01 (decision a), R6MT-06 |
+| 43 | `pilot/FIX-CU5-2573` | `a872f90bc` (rebased on `c6fa4d444`) | `fb18710c3` | none; its 23 files only | CU5-01 (high: double charge) .. CU5-13, R6MT-02 |
 | - | train fixes | - | `d8cf27b59`, next commit | - | section 2 |
 | - | version bump / draft changelog / API inventory | - | `83927b8d2` | - | 2.57.0 in `config.yaml`, `Dockerfile` label, `smplwise/__init__.py`; CHANGELOG 2.57.0 section on top, DRAFT in an HTML comment (heading clean, as on the earlier trains), English with a Hebrew summary placeholder (the lead writes the bilingual text); `contracts/API_INVENTORY.md` version line |
 | - | registry | - | `d832d0166` | - | section 4 |
@@ -133,6 +136,9 @@ pushed head of each branch was fetched and taken (all equal to the heads the lea
   (b) `test_audited_refusals_sa2_04` - SA3's services ratchet counted 13 un-audited 403s in `schedule_ops.py` (baseline 11): AUTOMATION3
   added two branches to `reason_error` (an unreadable scheduled item; a grant a scheduled script / scene reaches) - the same rights ->
   error mapping as its other branches, raised to the caller that audits; baseline 11 -> 13 with that reason. Both files pass afterwards.
+- `frontend/tests/electricity-mocks.ts` (runner run 11 at `5922794a9`: "replace the counter" still failed on desktop - the preview never
+  appeared): the mock answered `meters/{id}/replace/preview` as the replacement itself (its pattern matched `replace` first). It now
+  has the preview route (nothing changes, `needs_confirm: false`), as the demo adapter has.
 - Design ratchet (PC at `553194542`): px-literal 25513 -> 25516 - FIX-FE2-2570's `.scene-note` (`margin-block-start: 6px`,
   `screens/area-quick-sheet-css.ts`) and FIX-CORE-DATA-2570's counters list (`margin:6px ...;padding-inline-start:18px`,
   `screens/system-diagnostics.ts`). Written on the spacing scale with the same values (`calc(var(--sw-s-1) * 1.5)` = 6px,

@@ -24601,5 +24601,80 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-FIX-SA5-2573-1",
+    "requirement_ids": [
+      "R-FIX-SA5-2573-1"
+    ],
+    "task_ids": [
+      "FIX-SA5-2573"
+    ],
+    "title": "Fifth deep review security / admin fixes SA5-01..SA5-07: unsent emergency release, cast rights re-checked, scoped door reads, temperature door / power parts, public listener budget, webhook 410 pause",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Fifth deep review security / admin fixes SA5-01..SA5-07: unsent emergency release, cast rights re-checked, scoped door reads, temperature door / power parts, public listener budget, webhook 410 pause; merged into the 2.57.0 train, change note docs/changes/FIX-SA5-2573.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-11-28 (RELEASE-2570-TRAIN); NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-FIX-TK5-2573-1",
+    "requirement_ids": [
+      "R-FIX-TK5-2573-1"
+    ],
+    "task_ids": [
+      "FIX-TK5-2573"
+    ],
+    "title": "Fifth deep review tickets fixes TK5-01..TK5-11, R6MT-01, R6MT-06: technician VAT default regression, budget release only when the work left the order, smaller ticket and directory fixes",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Fifth deep review tickets fixes TK5-01..TK5-11, R6MT-01, R6MT-06: technician VAT default regression, budget release only when the work left the order, smaller ticket and directory fixes; merged into the 2.57.0 train, change note docs/changes/FIX-TK5-2573.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-11-28 (RELEASE-2570-TRAIN); NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-FIX-CU5-2573-1",
+    "requirement_ids": [
+      "R-FIX-CU5-2573-1"
+    ],
+    "task_ids": [
+      "FIX-CU5-2573"
+    ],
+    "title": "Fifth deep review comms / utilities fixes CU5-01..13 and R6MT-02: opening reading double charge, restored days, water night rule measured only, period comparisons, late bus rows, elevator bar shares",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Fifth deep review comms / utilities fixes CU5-01..13 and R6MT-02: opening reading double charge, restored days, water night rule measured only, period comparisons, late bus rows, elevator bar shares; merged into the 2.57.0 train, change note docs/changes/FIX-CU5-2573.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-11-28 (RELEASE-2570-TRAIN); NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]

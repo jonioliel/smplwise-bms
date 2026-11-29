@@ -35088,5 +35088,119 @@
     "owner": null,
     "commit": "45ff364f5",
     "actual_cost_usd": null
+  },
+  {
+    "id": "FIX-SA5-2573",
+    "title": "Fifth deep review security / admin fixes SA5-01..SA5-07: unsent emergency release, cast rights re-checked, scoped door reads, temperature door / power parts, public listener budget, webhook 410 pause",
+    "epic": "SECURITY",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Fifth deep review security / admin fixes SA5-01..SA5-07: unsent emergency release, cast rights re-checked, scoped door reads, temperature door / power parts, public listener budget, webhook 410 pause; merged into the 2.57.0 train, change note docs/changes/FIX-SA5-2573.md."
+    ],
+    "requirement_ids": [
+      "R-FIX-SA5-2573-1"
+    ],
+    "test_ids": [
+      "AT-FIX-SA5-2573-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/FIX-SA5-2573, change note docs/changes/FIX-SA5-2573.md, tests"
+    ],
+    "evidence": [
+      "2026-11-28 (RELEASE-2570-TRAIN): Registered at the merge. pilot/FIX-SA5-2573 head 341f16706 merged 029e31350 into release/2570-train (cut from v2.56.0 6ea807b2e; docs/changes/RELEASE-2570-TRAIN.md on the train). Change note docs/changes/FIX-SA5-2573.md. Target 2.57.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks are in docs/changes/RELEASE-2570-TRAIN.md)."
+    ],
+    "owner": null,
+    "commit": "341f16706",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "FIX-TK5-2573",
+    "title": "Fifth deep review tickets fixes TK5-01..TK5-11, R6MT-01, R6MT-06: technician VAT default regression, budget release only when the work left the order, smaller ticket and directory fixes",
+    "epic": "SECURITY",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Fifth deep review tickets fixes TK5-01..TK5-11, R6MT-01, R6MT-06: technician VAT default regression, budget release only when the work left the order, smaller ticket and directory fixes; merged into the 2.57.0 train, change note docs/changes/FIX-TK5-2573.md."
+    ],
+    "requirement_ids": [
+      "R-FIX-TK5-2573-1"
+    ],
+    "test_ids": [
+      "AT-FIX-TK5-2573-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/FIX-TK5-2573, change note docs/changes/FIX-TK5-2573.md, tests"
+    ],
+    "evidence": [
+      "2026-11-28 (RELEASE-2570-TRAIN): Registered at the merge. pilot/FIX-TK5-2573 head 476a78609 merged 3627d1dc4 into release/2570-train (cut from v2.56.0 6ea807b2e; docs/changes/RELEASE-2570-TRAIN.md on the train). Change note docs/changes/FIX-TK5-2573.md. Target 2.57.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks are in docs/changes/RELEASE-2570-TRAIN.md)."
+    ],
+    "owner": null,
+    "commit": "476a78609",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "FIX-CU5-2573",
+    "title": "Fifth deep review comms / utilities fixes CU5-01..13 and R6MT-02: opening reading double charge, restored days, water night rule measured only, period comparisons, late bus rows, elevator bar shares",
+    "epic": "SECURITY",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Fifth deep review comms / utilities fixes CU5-01..13 and R6MT-02: opening reading double charge, restored days, water night rule measured only, period comparisons, late bus rows, elevator bar shares; merged into the 2.57.0 train, change note docs/changes/FIX-CU5-2573.md."
+    ],
+    "requirement_ids": [
+      "R-FIX-CU5-2573-1"
+    ],
+    "test_ids": [
+      "AT-FIX-CU5-2573-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/FIX-CU5-2573, change note docs/changes/FIX-CU5-2573.md, tests"
+    ],
+    "evidence": [
+      "2026-11-28 (RELEASE-2570-TRAIN): Registered at the merge. pilot/FIX-CU5-2573 head a872f90bc merged fb18710c3 into release/2570-train (cut from v2.56.0 6ea807b2e; docs/changes/RELEASE-2570-TRAIN.md on the train). Change note docs/changes/FIX-CU5-2573.md. Target 2.57.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks are in docs/changes/RELEASE-2570-TRAIN.md)."
+    ],
+    "owner": null,
+    "commit": "a872f90bc",
+    "actual_cost_usd": null
   }
 ]

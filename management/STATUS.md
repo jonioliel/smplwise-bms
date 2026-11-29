@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-11-29T10:10:11.253650+00:00
+Generated: 2026-11-29T11:39:26.642731+00:00
 
-Tasks: 818 | Requirements: 932 | Tests: 949 | Screens: 32
+Tasks: 821 | Requirements: 935 | Tests: 952 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,13 +13,13 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 517
 - IN_PROGRESS: 7
-- REVIEW: 255
+- REVIEW: 258
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 35
-- V1: 723
+- V1: 726
 - V2: 29
 - V3: 3
 
@@ -873,3 +873,6 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [FIX-VD4-2572](tasks/FIX-VD4-2572.md) | V1 | REVIEW | Fourth deep review video / devices fixes VD4-10..13: lost answers unknown on the alarm screen, music queue and media commands; Provision search partial notes and guessed export times | — |
 | [FIX-SA3-2571](tasks/FIX-SA3-2571.md) | V1 | REVIEW | Third deep review security / admin fixes SA3-01..12 (web and server part for 2.57; the Android shell part waits for 2.58): atomic phone key registration, step-up and audit fixes, admin screens | — |
 | [FIX-AUTOMATION3-2571](tasks/FIX-AUTOMATION3-2571.md) | V1 | REVIEW | Third deep review automation / schedule fixes + review 6 follow-ups: blueprint items need installation-wide grants, schedule save / enable guarded, pending admin approval state, run-now refusals named | — |
+| [FIX-SA5-2573](tasks/FIX-SA5-2573.md) | V1 | REVIEW | Fifth deep review security / admin fixes SA5-01..SA5-07: unsent emergency release, cast rights re-checked, scoped door reads, temperature door / power parts, public listener budget, webhook 410 pause | — |
+| [FIX-TK5-2573](tasks/FIX-TK5-2573.md) | V1 | REVIEW | Fifth deep review tickets fixes TK5-01..TK5-11, R6MT-01, R6MT-06: technician VAT default regression, budget release only when the work left the order, smaller ticket and directory fixes | — |
+| [FIX-CU5-2573](tasks/FIX-CU5-2573.md) | V1 | REVIEW | Fifth deep review comms / utilities fixes CU5-01..13 and R6MT-02: opening reading double charge, restored days, water night rule measured only, period comparisons, late bus rows, elevator bar shares | — |
