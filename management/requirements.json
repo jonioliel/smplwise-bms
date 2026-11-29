@@ -15911,5 +15911,21 @@
     "test_ids": [
       "AT-FIX-VD4-2572-1"
     ]
+  },
+  {
+    "id": "R-FIX-SA3-2571-1",
+    "title": "Third deep review security / admin fixes SA3-01..12 (web and server part for 2.57; the Android shell part waits for 2.58): atomic phone key registration, step-up and audit fixes, admin screens",
+    "statement": "Third deep review security / admin fixes SA3-01..12 (web and server part for 2.57; the Android shell part waits for 2.58): atomic phone key registration, step-up and audit fixes, admin screens; merged into the 2.57.0 train, change note docs/changes/FIX-SA3-2571.md.",
+    "task_ids": [
+      "FIX-SA3-2571"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-FIX-SA3-2571-1"
+    ]
   }
 ]

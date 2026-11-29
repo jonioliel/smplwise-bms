@@ -24551,5 +24551,30 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-FIX-SA3-2571-1",
+    "requirement_ids": [
+      "R-FIX-SA3-2571-1"
+    ],
+    "task_ids": [
+      "FIX-SA3-2571"
+    ],
+    "title": "Third deep review security / admin fixes SA3-01..12 (web and server part for 2.57; the Android shell part waits for 2.58): atomic phone key registration, step-up and audit fixes, admin screens",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Third deep review security / admin fixes SA3-01..12 (web and server part for 2.57; the Android shell part waits for 2.58): atomic phone key registration, step-up and audit fixes, admin screens; merged into the 2.57.0 train, change note docs/changes/FIX-SA3-2571.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-11-28 (RELEASE-2570-TRAIN); NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]

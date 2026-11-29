@@ -34588,7 +34588,8 @@
       "Branch pilot/FIX-SA4-2572, change note docs/changes/FIX-SA4-2572.md, tests"
     ],
     "evidence": [
-      "2026-11-28 (RELEASE-2570-TRAIN): Registered at the merge. pilot/FIX-SA4-2572 head d2e6d4aeb merged eaeb753a0 into release/2570-train (cut from v2.56.0 6ea807b2e; docs/changes/RELEASE-2570-TRAIN.md on the train). Change note docs/changes/FIX-SA4-2572.md. Target 2.57.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks are in docs/changes/RELEASE-2570-TRAIN.md)."
+      "2026-11-28 (RELEASE-2570-TRAIN): Registered at the merge. pilot/FIX-SA4-2572 head d2e6d4aeb merged eaeb753a0 into release/2570-train (cut from v2.56.0 6ea807b2e; docs/changes/RELEASE-2570-TRAIN.md on the train). Change note docs/changes/FIX-SA4-2572.md. Target 2.57.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks are in docs/changes/RELEASE-2570-TRAIN.md).",
+      "2026-11-29 (RELEASE-2570-TRAIN): the screen part pilot/FIX-SA4-2572-screen 20c254a68 cherry-picked (-x) as 718b327b8 after FIX-SA3-2571."
     ],
     "owner": null,
     "commit": "d2e6d4aeb",
@@ -35010,6 +35011,44 @@
     ],
     "owner": null,
     "commit": "9bb75ad1a",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "FIX-SA3-2571",
+    "title": "Third deep review security / admin fixes SA3-01..12 (web and server part for 2.57; the Android shell part waits for 2.58): atomic phone key registration, step-up and audit fixes, admin screens",
+    "epic": "SECURITY",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Third deep review security / admin fixes SA3-01..12 (web and server part for 2.57; the Android shell part waits for 2.58): atomic phone key registration, step-up and audit fixes, admin screens; merged into the 2.57.0 train, change note docs/changes/FIX-SA3-2571.md."
+    ],
+    "requirement_ids": [
+      "R-FIX-SA3-2571-1"
+    ],
+    "test_ids": [
+      "AT-FIX-SA3-2571-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/FIX-SA3-2571, change note docs/changes/FIX-SA3-2571.md, tests"
+    ],
+    "evidence": [
+      "2026-11-28 (RELEASE-2570-TRAIN): Registered at the merge. pilot/FIX-SA3-2571 head 520e16e1a merged 57de1c7e5 into release/2570-train (cut from v2.56.0 6ea807b2e; docs/changes/RELEASE-2570-TRAIN.md on the train). Change note docs/changes/FIX-SA3-2571.md. Target 2.57.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks are in docs/changes/RELEASE-2570-TRAIN.md)."
+    ],
+    "owner": null,
+    "commit": "520e16e1a",
     "actual_cost_usd": null
   }
 ]
