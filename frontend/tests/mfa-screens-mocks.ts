@@ -93,6 +93,8 @@ export async function installMfaMock(page: Page, over: Partial<Pick<Mock, 'setti
     registers: [],
     approvalLooks: 0,
     registerNeedsProof: over.registerNeedsProof ?? false,
+    deviceKeysListFails: over.deviceKeysListFails ?? false,
+    registerLostAnswer: over.registerLostAnswer ?? false,
   };
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.routeWebSocket(/\/me\/ws/, () => undefined);
