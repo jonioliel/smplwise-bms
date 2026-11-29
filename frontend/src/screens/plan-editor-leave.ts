@@ -6,7 +6,7 @@
 import { announce } from '../components/announcer';
 import { tr } from '../i18n/msg/plan-editor';
 
-export interface LeaveStudio {
+interface LeaveStudio {
   readonly hasUnsaved: boolean;
   readonly error: string;
   flush(): Promise<boolean>;

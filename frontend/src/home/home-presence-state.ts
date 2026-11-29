@@ -4,10 +4,8 @@
 // An older server sends no null (every unplaced person `false`); the rules below read that answer as before.
 import type { PresenceHome } from './home-p2-api';
 
-export type PresenceKind = true | false | null;
-
 /** The person's state; a missing value (an older server) is "away", as it was drawn before. */
-export const presenceOf = (p: { home: boolean | null | undefined }): PresenceKind => (p.home === true ? true : p.home === null ? null : false);
+export const presenceOf = (p: { home: boolean | null | undefined }): boolean | null => (p.home === true ? true : p.home === null ? null : false);
 
 /** The header numbers, from the list itself (the caller hidden from the others is not counted). */
 export function presenceCounts(d: PresenceHome): { home: number; away: number; unknown: number } {
