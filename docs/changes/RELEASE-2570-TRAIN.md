@@ -1,6 +1,6 @@
 # RELEASE-2570-TRAIN - the 2.57.0 train
 
-**Status (29.11): all 20 rows merged, UI rebuilt; the full gate runs on `831da0898` (the lead's). Third-review rows (`-2571`) join for the `--after` run; the UI is rebuilt again after the lead's "all review-3 rows in".**
+**Status (29.11, frozen at 14:00): 44 rows merged (the 20 rows of 2.57, the third / fourth / fifth review rows, GATE-RUN1-FIX), UI rebuilt at `5f1f8388c`, `release_check.py` "ready for the owner's approval" (only the tag missing). Train ready for the gate (the lead's).**
 
 Branch `release/2570-train`, worktree `C:\cloude\smplwise-2570train`, at `v2.56.0` (`6ea807b2e` = `origin/main`). Coordinator: the 2.57
 train agent (merges, train fixes, version bump, draft changelog, registry, PC checks, runner checks, the UI rebuild at the end). The
@@ -362,17 +362,16 @@ requirements-check cases call the engine's `run()`, whose time-out path uses `os
 attribute 'killpg'` on Windows). The engine runs on the Linux runner only, where the same file passed (23 in run 7); to be confirmed there
 at this head after the gate (NOT_RUN on the runner so far).
 
-## 3.3 The shipped UI (the 2.56 way)
+### 3.3 The shipped UI (the 2.56 way)
 
-`npm run build:addon` on the runner (`~/work/p2570_train_buildui.sh d6c42e829`, slot B, a copy of the 2.56 script: detached worktree,
-the main checkout's `node_modules` linked, 0 untracked files under the stamp inputs); `tar` of `www` / `www-public` copied to the PC as
-base64, sha256 `39278f2f0e99...64e6` verified equal on both sides, both directories emptied, archive extracted. rc 0; arx-shell-2.57.0;
-0 `.map` files and 0 `sourceMappingURL` (373 maps archived under `~/smplwise-results/sourcemaps/2.57.0`); `www/build-stamp.json`:
-version 2.57.0, 2147 input files, inputs_sha256 `663e0b56c098...`, source_commit `d6c42e829`. (A first build at `39135709a` stopped at
-`git fetch`: a ref lock taken by run 8's fetch at the same moment; nothing was built.) `scripts/release_check.py` on the PC after the
-extract: **"ready for the owner's approval"** - only the v2.57.0 tag is missing (and TR-03 NOT_CHECKED: no results directory on the PC).
-Any later change under the stamp inputs (`frontend/src`, `frontend/public`, the entry pages, Vite configs, `package*.json`,
-`tsconfig.json`) needs a new build.
+**Final build (the frozen train, 29.11):** `npm run build:addon` on the runner (`~/work/p2570_train_buildui.sh 5f1f8388c`, slot B, the
+main checkout's `node_modules` linked, 0 untracked files under the stamp inputs); `tar` of `www` / `www-public` copied to the PC as base64,
+sha256 `0aaf80191c2d...bc28` verified equal on both sides, both directories emptied, archive extracted (`c7abf4953`). rc 0; arx-shell-2.57.0;
+0 `.map` files and 0 `sourceMappingURL` (374 maps archived under `~/smplwise-results/sourcemaps/2.57.0`); `www/build-stamp.json`: version
+2.57.0, 2158 input files, inputs_sha256 `d6f6eb8c11ce...`, source_commit `5f1f8388c`. Commits after it (the MH5 change note `8a322664f`,
+this note) touch no stamp input. `scripts/release_check.py` on the PC after the extract: **"ready for the owner's approval"** - only the
+v2.57.0 tag missing (TR-03 NOT_CHECKED on the PC: no results directory). The earlier builds (`d6c42e829`; the `39135709a` attempt) are
+replaced. Any later change under the stamp inputs needs a new build.
 
 ## 4. Registry
 
