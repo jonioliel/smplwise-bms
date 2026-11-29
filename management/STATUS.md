@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-11-29T05:50:30.070607+00:00
+Generated: 2026-11-29T06:17:57.036202+00:00
 
-Tasks: 805 | Requirements: 919 | Tests: 936 | Screens: 32
+Tasks: 807 | Requirements: 921 | Tests: 938 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,13 +13,13 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 517
 - IN_PROGRESS: 7
-- REVIEW: 242
+- REVIEW: 244
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 35
-- V1: 710
+- V1: 712
 - V2: 29
 - V3: 3
 
@@ -860,3 +860,5 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [FIX-CD4-2572](tasks/FIX-CD4-2572.md) | V1 | REVIEW | Fourth deep review core fixes CD4-01, CD4-06, CD4-07: every vetted SMTP address tried, one bounded HA snapshot repair, digest re-held on a failed re-check | — |
 | [FIX-GATE3-2571](tasks/FIX-GATE3-2571.md) | V1 | REVIEW | Third deep review gate trust fixes CD3-01..CD3-10: resume never reuses backend results of another environment, requirements failure stops the gate, the --after anchor re-runs dropped hard steps | — |
 | [FIX-SA4-2572](tasks/FIX-SA4-2572.md) | V1 | REVIEW | Fourth deep review security / admin fixes SA4-01, 02, 05, 06, SA3-06 server, SA4-07 items 5-7: entity placement rights, whole-case rights, partner token suspension, cast refusal window, acceptance pulse once per station | — |
+| [FIX-VIDEO3-2571](tasks/FIX-VIDEO3-2571.md) | V1 | REVIEW | Third deep review video fixes VD3-05, 06, 08, 09: recording windows split at the clock change, export evidence marks, NVR reboot / disk check hold, unknown settings change settled by a read, multimedia lost answer unknown | — |
+| [FIX-TK4-2572](tasks/FIX-TK4-2572.md) | V1 | REVIEW | Fourth deep review tickets fixes TK4-01..TK4-07: company VAT default, in-payment instalments overdue, settled instalment states, send-failed fixes, vendor currency, budget release on moved / cancelled work orders, draft floor move permission | — |
