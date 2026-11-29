@@ -419,10 +419,12 @@ const demoNow: MeterAdapter = {
   },
   previewReplace: (id, body) => {
     const m = find(id);
-    const added = Math.max(0, Math.round((body.final_reading_kwh - m.reading_kwh) * 1000) / 1000);
+    const last = m.reading_kwh ?? 0;
+    const up = body.final_reading_kwh >= last;
+    const added = Math.max(0, Math.round((body.final_reading_kwh - last) * 1000) / 1000);
     return delay<ReplacePreview>({
       at: fx().FIXTURE_NOW, warnings: [], needs_confirm: false, undo_window_hours: 24,
-      final: { effect: body.final_reading_kwh >= m.reading_kwh ? 'allocation' : 'record', reason: body.final_reading_kwh >= m.reading_kwh ? 'replacement_final' : 'below_counter',
+      final: { effect: up ? 'allocation' : 'record', reason: up ? 'replacement_final' : 'below_counter',
         from: m.last_report_at, to: fx().FIXTURE_NOW, last_reading_kwh: m.reading_kwh, added_kwh: added, typical_daily_kwh: null, expected_kwh: null },
     });
   },
