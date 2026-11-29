@@ -28,7 +28,7 @@ def test_the_counts_route_declares_its_wire_model():
     assert issubclass(TicketsRfqCounts, ExactModel)
 
 
-def test_the_real_counts_answer_fits_the_strict_model(s4):
+def test_the_real_counts_answer_fits_the_strict_model(s4):  # noqa: F811 - the fixture
     make(s4)
     sent_rfq(s4)
     r = s4.c.get(f"{API}/tickets/rfqs/counts", headers=s4.h("joni"))
@@ -42,7 +42,7 @@ def test_the_real_counts_answer_fits_the_strict_model(s4):
     assert body["filters"]["all"] == 2 and body["filters"]["draft"] == 1 and body["filters"]["sent"] == 1
 
 
-def test_paging_an_effective_state_filter_reaches_every_late_request(s4):
+def test_paging_an_effective_state_filter_reaches_every_late_request(s4):  # noqa: F811 - the fixture
     late = []
     for _ in range(3):
         d = sent_rfq(s4)

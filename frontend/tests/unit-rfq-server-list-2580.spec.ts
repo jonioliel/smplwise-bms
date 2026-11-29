@@ -60,7 +60,7 @@ test('the mock searches like the server: "RFQ-07" / "#7" / "rfq7" is the number,
   expect((await mockRfq.list({ state: 'all', q: 'בניין a' })).items.map((i) => i.id)).toContain(eight!.id);
 });
 
-test('a link's department and search never reach the server unchecked (RFQ-FIX6-2580, R6RA-10)', () => {
+test("a link's department and search never reach the server unchecked (RFQ-FIX6-2580, R6RA-10)", () => {
   const r = parseRfqRoute(new URLSearchParams(`dept=${encodeURIComponent('a b')}&q=${'x'.repeat(121)}`));
   expect(r.dept).toBe('');
   expect(r.q).toHaveLength(80); // the search box's maxlength (RFQ_SEARCH_MAX); the server refuses above 120
