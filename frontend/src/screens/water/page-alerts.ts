@@ -91,7 +91,12 @@ export class WaterAlertsPage extends LitElement {
   protected updated() {
     if (this.overflowing || this.phase !== 'ready') return;
     const r = this.renderRoot.querySelector<HTMLElement>('[data-alerts-region]');
-    if (r && r.scrollHeight - r.clientHeight > 1) this.overflowing = true;
+    if (!r) return;
+    // the table draws its rows in its own update, after this one: measure once they are drawn and laid out
+    const table = r.querySelector<HTMLElement & { updateComplete?: Promise<unknown> }>('sw-table');
+    void Promise.resolve(table?.updateComplete).then(() => requestAnimationFrame(() => {
+      if (!this.overflowing && r.isConnected && r.scrollHeight - r.clientHeight > 1) this.overflowing = true;
+    }));
   }
 
   connectedCallback() {
