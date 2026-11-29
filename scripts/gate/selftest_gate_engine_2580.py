@@ -248,10 +248,13 @@ def part_c():
     check("CD5-07 gate_release.sh (FULL or SELECT) and engine_sync.py itself (the drift judge) are strict",
           rows.get(("gate_release.sh", "gate2/gate_release.sh")) is True and rows.get(("engine_sync.py", "gate2/engine_sync.py")) is True, rows)
     check("CD5-07 branch_check.sh is compared (it was in no row)", ("branch_check.sh", "gate2/branch_check.sh") in rows, rows)
-    doc = (HERE / "INSTALL_ON_RUNNER.md").read_text(encoding="utf-8")
-    check("CD5-07 INSTALL_ON_RUNNER.md no longer says gate_entry.py / gate2_select.py are 'never refused'",
-          "`gate_entry.py`, ...) are compared too and reported loudly, never refused" not in doc
-          and all(f"`{f}`" in doc for f in strict), [f for f in strict if f"`{f}`" not in doc])
+    if (HERE / "INSTALL_ON_RUNNER.md").exists():   # a checkout; the installed copy in ~/gate2 has no document next to it
+        doc = (HERE / "INSTALL_ON_RUNNER.md").read_text(encoding="utf-8")
+        check("CD5-07 INSTALL_ON_RUNNER.md no longer says gate_entry.py / gate2_select.py are 'never refused'",
+              "`gate_entry.py`, ...) are compared too and reported loudly, never refused" not in doc
+              and all(f"`{f}`" in doc for f in strict), [f for f in strict if f"`{f}`" not in doc])
+    else:
+        print("SKIP    CD5-07 INSTALL_ON_RUNNER.md (not next to this copy)")
     bc = (HERE / "branch_check.sh").read_text(encoding="utf-8")
     i_chk, i_eng = bc.find('engine_sync.py" check'), bc.find('"$PY3" "$G/release_gate.py" "$BR"')
     check("CD5-07 the entry check runs the drift check (warn only) before its engine",
