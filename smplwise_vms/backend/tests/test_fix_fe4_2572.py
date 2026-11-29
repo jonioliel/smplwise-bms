@@ -40,7 +40,7 @@ def _not_sent(r, code):
     assert j["user_message"], "the server's sentence is in the answer"
 
 
-def test_fe4_01_bridge_too_old_and_not_paired_runs_are_not_sent(autos_app):
+def test_fe4_01_bridge_too_old_and_not_paired_runs_are_not_sent(autos_app):  # noqa: F811
     app, s, c, fake, tr = autos_app
     runs = _runs(c)
     with app.state.db.connection() as conn:
@@ -55,7 +55,7 @@ def test_fe4_01_bridge_too_old_and_not_paired_runs_are_not_sent(autos_app):
     assert not any(x.get("op") in ("apply_scene", "run_script", "trigger") for x in tr.bridge_calls), "nothing was sent"
 
 
-def test_fe4_01_home_assistant_unreachable_run_is_not_sent(autos_app):
+def test_fe4_01_home_assistant_unreachable_run_is_not_sent(autos_app):  # noqa: F811
     app, s, c, fake, tr = autos_app
     runs = _runs(c)
     tr.up = False
@@ -63,7 +63,7 @@ def test_fe4_01_home_assistant_unreachable_run_is_not_sent(autos_app):
         _not_sent(run(), "ha_unavailable")
 
 
-def test_fe4_01_a_connect_error_on_the_send_is_not_sent_but_a_dropped_link_stays_unknown(autos_app):
+def test_fe4_01_a_connect_error_on_the_send_is_not_sent_but_a_dropped_link_stays_unknown(autos_app):  # noqa: F811
     app, s, c, fake, tr = autos_app
     scene = item_by_name(c, "ערב בסלון", "scene")
     script = item_by_name(c, "קירור עם פרמטרים")
@@ -84,7 +84,7 @@ def test_fe4_01_a_connect_error_on_the_send_is_not_sent_but_a_dropped_link_stays
     assert r.status_code == 504 and r.json()["details"]["outcome"] == "unknown", r.text  # VD2-03 unchanged
 
 
-def test_fe4_01_the_shared_errors_are_not_changed_and_saves_before_the_send_are_not_sent_too(autos_app):
+def test_fe4_01_the_shared_errors_are_not_changed_and_saves_before_the_send_are_not_sent_too(autos_app):  # noqa: F811
     app, s, c, fake, tr = autos_app
     with app.state.db.connection() as conn:
         set_setting(conn, "bridge.integration_version", "0.5.0")
