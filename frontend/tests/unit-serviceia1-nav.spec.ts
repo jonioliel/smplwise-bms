@@ -129,7 +129,8 @@ test('grouping per role (proposal §3): the sections and pages each persona is o
   expect(view(ROLES.employee)).toEqual([['requests', ['list']]]);
   expect(view(ROLES.handler)).toEqual([['requests', ['list']]]);
   expect(view(ROLES.deptManager)).toEqual([['requests', ['list', 'board']], ['vendors', ['handlers']], ['reports', ['overview']]]);
-  expect(view(ROLES.finance)).toEqual([['vendors', ['rfqs', 'accounts']]]);
+  // FIX-FE4-2572 (FE4-05): tickets.costs without tickets.view - every RFQ read is refused (routers/tickets_rfq.py), so no RFQ tab
+  expect(view(ROLES.finance)).toEqual([['vendors', ['accounts']]]);
   expect(view(ROLES.moduleAdmin)).toEqual([['requests', ['list']], ['vendors', ['handlers']]]);
   expect(view(ROLES.systemAdmin)).toEqual([['requests', ['list', 'board']], ['vendors', ['handlers', 'rfqs', 'accounts']], ['reports', ['overview']]]);
   expect(view(ROLES.externalApprover), '"גישת חוץ" sits under access control by default').toEqual([]);
@@ -162,7 +163,7 @@ test('PARITY: per role and per placement, the new navigation offers exactly the 
 
 test('every section entry opens on its first visible page; the arrays are not mutated', () => {
   const fin = holding(...ROLES.finance);
-  expect(visibleTabs(TICKETS_TABS, true, fin).map((s) => [s.id, s.href])).toEqual([['vendors', TICKETS_RFQS_HREF]]);
+  expect(visibleTabs(TICKETS_TABS, true, fin).map((s) => [s.id, s.href])).toEqual([['vendors', '#/tickets/accounts']]); // FIX-FE4-2572: no RFQ tab without tickets.view
   const adm = holding(...ROLES.systemAdmin);
   expect(visibleTabs(TICKETS_TABS, true, adm).map((s) => s.href)).toEqual([TICKETS_MINE_HREF, TICKETS_HANDLERS_HREF, TICKETS_OVERVIEW_HREF]);
   expect(TICKETS_TABS.find((t) => t.id === 'vendors')?.href).toBe(TICKETS_HANDLERS_HREF);
@@ -179,11 +180,11 @@ test('redirects: the four section addresses land on the first page the user may 
   expect(legacyRedirect(route('/tickets/requests'), adm)).toBe('/tickets/mine');
   expect(legacyRedirect(route('/tickets/vendors?seg=vendors'), adm), 'the query travels').toBe('/tickets/handlers?seg=vendors');
   expect(legacyRedirect(route('/tickets/reports'), adm)).toBe('/tickets/overview');
-  expect(legacyRedirect(route('/tickets/vendors'), access(ROLES.finance))).toBe('/tickets/rfqs');
+  expect(legacyRedirect(route('/tickets/vendors'), access(ROLES.finance))).toBe('/tickets/accounts'); // FIX-FE4-2572 (FE4-05)
   // a section the user is not offered (or one without pages on this build) lands on the first section he is offered
   expect(legacyRedirect(route('/tickets/reports'), access(ROLES.handler))).toBe('/tickets/mine');
   expect(legacyRedirect(route('/tickets/maintenance'), adm)).toBe('/tickets/mine');
-  expect(legacyRedirect(route('/tickets/maintenance'), access(ROLES.finance))).toBe('/tickets/rfqs');
+  expect(legacyRedirect(route('/tickets/maintenance'), access(ROLES.finance))).toBe('/tickets/accounts');
   // nothing decided while the session loads; the demo (no backend) uses the built-in lists
   expect(legacyRedirect(route('/tickets/vendors'), access(ROLES.finance, false))).toBeNull();
   expect(legacyRedirect(route('/tickets/vendors'))).toBe('/tickets/handlers');
@@ -191,7 +192,7 @@ test('redirects: the four section addresses land on the first page the user may 
   for (const p of ['/tickets', '/tickets/mine', '/tickets/department?status=closed', '/tickets/all', '/tickets/board?pane=handlers', '/tickets/overview?dept=d1', '/tickets/handlers?seg=review', '/tickets/rfqs?rfq=r1&view=compare', '/tickets/accounts', '/tickets/external?grant=g1', '/tickets/0123456789abcdef', '/tickets/mine?new=1']) {
     expect(legacyRedirect(route(p), adm), p).toBeNull();
   }
-  expect(ticketsSectionTarget('nonsense', true, holding(...ROLES.finance))).toBe(TICKETS_RFQS_HREF);
+  expect(ticketsSectionTarget('nonsense', true, holding(...ROLES.finance))).toBe('#/tickets/accounts');
   expect(ticketsSectionTarget('vendors', true, holding())).toBe(TICKETS_MINE_HREF); // nothing offered: the list answers for itself
 });
 

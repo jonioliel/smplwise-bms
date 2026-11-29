@@ -310,9 +310,7 @@ const HE_IL_ALLOWED: Record<string, string> = {
   'i18n/locale.ts': 'the rule itself',
   'api/day-format.ts': 'dateInputLangFor: the same he-IL / en-GB rule for the lang attribute of date inputs (takes the language as an argument)',
   'api/home-config.ts': 'a probe: is the zone name valid (nothing is printed)',
-  'home/home-api.ts': 'a same-day comparison of two instants (nothing is printed)',
-  'home/home-diary.ts': 'a same-day comparison (nothing is printed)',
-  'home/home-intercom.ts': 'a same-day comparison (nothing is printed)',
+  // FIX-MH4-2572 (MH4-05): home-api / home-diary / home-intercom compare dates with home-zone.ts ymdIn (en-CA, the installation zone)
 };
 /** Their own pages with their own language (the display language of a board, the visitor's language): not the interface language. */
 const OWN_LANGUAGE = ['notice-tv/', 'public-ticket/'];

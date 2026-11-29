@@ -13,7 +13,7 @@ import '../components/sw-state-panel';
 import '../components/sw-table';
 import type { TableColumn } from '../components/sw-table';
 import './wall-photo-sets';
-import { describeError } from '../api/client';
+import { ApiError, describeError } from '../api/client';
 import { loadTree } from '../api/catalog';
 import { listCameras } from '../api/maps';
 import {
@@ -78,6 +78,10 @@ export class SystemWall extends LitElement {
   @state() private floors: FloorLite[] = [];
   @state() private cameras: CamLite[] = [];
   @state() private editing: WallProfile | null = null;
+  /** FIX-SA3-2571 (third deep review SA3-11): a failed save is shown INSIDE the open drawer (the page toolbar is behind the modal);
+   * `saveStale` = the 409 `stale_version` - the drawer offers to load the current version instead of failing every retry. */
+  @state() private saveError = '';
+  @state() private saveStale = false;
   @state() private draft: { title: string; enabled: boolean; remote: boolean; desktop: boolean; config: WallConfig } | null = null;
   /** WALL-ANSWERS-2400: how an unfolded foldable is classified, for every wall display of the installation (admin only, audited). */
   @state() private foldable: WallFoldableOpen = 'tablet';
@@ -226,6 +230,8 @@ export class SystemWall extends LitElement {
       }
     }
     void this.loadPhotoSets();
+    this.saveError = '';
+    this.saveStale = false;
     this.editing = p;
     const config = structuredClone(p.config);
     config.plan = { ...FOLLOW_PLAN, ...(config.plan ?? {}) }; // an answer from before the plan block reads as follow
@@ -248,16 +254,40 @@ export class SystemWall extends LitElement {
       await patchWallProfile(this.editing.user_id, { title: this.draft.title.trim() || this.editing.title, enabled: this.draft.enabled, remote_allowed: this.draft.remote, desktop: this.draft.desktop, config: this.draft.config as unknown as Record<string, unknown>, version: this.editing.version });
       this.editing = null;
       this.draft = null;
+      this.saveError = '';
       await this.load(true);
     } catch (e) {
-      this.error = describeError(e);
+      this.saveError = describeError(e);
+      this.saveStale = e instanceof ApiError && e.status === 409;
     } finally {
       this.busy = false;
     }
   }
 
+  /** SA3-11: after a 409 the drawer is opened again on the profile as it is now saved (this window's changes are discarded, said on the button). */
+  private async reloadEditing(): Promise<void> {
+    const id = this.editing?.user_id;
+    if (!id) return;
+    this.busy = true;
+    try {
+      await this.load(true);
+      const fresh = this.profiles?.find((x) => x.user_id === id);
+      if (fresh) await this.openDrawer(fresh);
+      else this.closeDrawer();
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private closeDrawer(): void {
+    this.editing = null;
+    this.draft = null;
+    this.saveError = '';
+    this.saveStale = false;
+  }
+
   /** WALL-ANSWERS-2400: saved at once (one audited setting), like the list's enable / disable; a failure puts the old value back. */
-  private async setFoldable(v: WallFoldableOpen): Promise<void> {
+  private async setFoldable(v: WallFoldableOpen, el?: HTMLSelectElement): Promise<void> {
     const before = this.foldable;
     this.foldable = v;
     this.foldableBusy = true;
@@ -266,6 +296,7 @@ export class SystemWall extends LitElement {
       this.error = '';
     } catch (e) {
       this.foldable = before;
+      if (el) el.value = before; // FIX-SA3-2571 (SA3-12 item 2): the control shows the stored value again, not the refused one
       this.error = describeError(e);
     } finally {
       this.foldableBusy = false;
@@ -276,7 +307,7 @@ export class SystemWall extends LitElement {
     return html`<sw-card class="general" data-wall-general>
       <div class="line">
         <span>${trMsg('טלפון מתקפל פתוח')}</span>
-        <sw-field><select aria-label=${trMsg('טלפון מתקפל פתוח')} data-wall-foldable ?disabled=${this.foldableBusy} @change=${(e: Event) => void this.setFoldable((e.target as HTMLSelectElement).value === 'phone' ? 'phone' : 'tablet')}>
+        <sw-field><select aria-label=${trMsg('טלפון מתקפל פתוח')} data-wall-foldable ?disabled=${this.foldableBusy} @change=${(e: Event) => { const el = e.target as HTMLSelectElement; void this.setFoldable(el.value === 'phone' ? 'phone' : 'tablet', el); }}>
           <option value="tablet" ?selected=${this.foldable === 'tablet'}>${trMsg('כמו טאבלט (מסך קיר)')}</option>
           <option value="phone" ?selected=${this.foldable === 'phone'}>${trMsg('כמו טלפון (המערכת הרגילה)')}</option>
         </select></sw-field>
@@ -286,7 +317,7 @@ export class SystemWall extends LitElement {
 
   private async toggleEnabled(p: WallProfile): Promise<void> {
     try {
-      await patchWallProfile(p.user_id, { enabled: !p.enabled });
+      await patchWallProfile(p.user_id, { enabled: !p.enabled, version: p.version }); // SA3-12 item 4: a profile saved meanwhile is a 409, not overwritten
       await this.load(true);
     } catch (e) {
       this.error = describeError(e);
@@ -387,7 +418,7 @@ export class SystemWall extends LitElement {
         <sw-field label=${trMsg('מקום')}><select data-wall-floor aria-label=${trMsg('מקום')} @change=${(e: Event) => (this.addFloor = (e.target as HTMLSelectElement).value)}><option value="">${trMsg('מצלמות נבחרות בלבד')}</option>${this.floors.map((f) => html`<option value=${f.id} ?selected=${f.id === this.addFloor}>${trMsg('כל הקומה: {name}', { name: f.name })}</option>`)}</select></sw-field>
       </div>
       <sw-button slot="footer" variant="ghost" @click=${() => (this.adding = false)}>${trMsg('ביטול')}</sw-button>
-      <sw-button slot="footer" variant="primary" data-wall-add-submit ?disabled=${this.busy || !this.pick || !this.addTitle.trim()} @click=${() => void this.submitAdd()}>${trMsg('הוספה')}</sw-button>
+      <sw-button slot="footer" variant="primary" data-wall-add-submit ?disabled=${this.busy || !this.pick || !users.some((u) => u.id === this.pick) || !this.addTitle.trim()} @click=${() => void this.submitAdd()}>${trMsg('הוספה')}</sw-button>
     </sw-dialog>`;
   }
 
@@ -450,7 +481,7 @@ export class SystemWall extends LitElement {
               ${sel(trMsg('מעבר לתמונה מוכנה בלי מגע ובלי שינוי'), plan.idle_s, [['follow', FOLLOW_HE], [0, trMsg('לעולם לא')], [10, trMsg('10 שנ׳')], [30, trMsg('30 שנ׳')], [120, trMsg('2 דקות')], [600, trMsg('10 דקות')]], (v) => (plan.idle_s = v === 'follow' ? 'follow' : (Number(v) as WallPlanSetting['idle_s'])), 'plan-idle')}`
           : nothing}
       </div>`;
-    return html`<sw-drawer open modal heading=${p.title} subheading=${p.username} data-wall-drawer @close=${() => { this.editing = null; this.draft = null; }}>
+    return html`<sw-drawer open modal heading=${p.title} subheading=${p.username} data-wall-drawer @close=${() => this.closeDrawer()}>
       <div class="sec" data-wall-section="user"><h3>${trMsg('משתמש')}</h3>
         <sw-field label=${trMsg('כותרת')}><input type="text" maxlength="40" aria-label=${trMsg('כותרת')} data-wall-field="title" .value=${d.title} @input=${(e: Event) => { d.title = (e.target as HTMLInputElement).value; }} /></sw-field>
         ${tog(trMsg('פעיל'), d.enabled, (v) => (d.enabled = v), 'enabled')}
@@ -509,7 +540,11 @@ export class SystemWall extends LitElement {
         ${tog(trMsg('נוגעים במסך מעירים אותו'), c.schedule.wake_on_touch, (v) => (c.schedule.wake_on_touch = v), 'wake')}
         <div class="sub">${trMsg('חלונות ערות')} <span class="muted">${trMsg('(בלי חלון = תמיד פעיל)')}</span></div>${this.renderWindows()}
       </div>
-      <sw-button slot="footer" variant="ghost" @click=${() => { this.editing = null; this.draft = null; }}>${trMsg('ביטול')}</sw-button>
+      ${this.saveError
+        ? html`<div class="msg err" role="alert" data-wall-save-error><sw-icon name="warning" size=${13}></sw-icon><span>${this.saveError}</span></div>
+          ${this.saveStale ? html`<span><sw-button size="sm" icon="refresh" data-wall-save-reload ?disabled=${this.busy} @click=${() => void this.reloadEditing()}>${trMsg('טעינת הגרסה השמורה (השינויים בחלון הזה יימחקו)')}</sw-button></span>` : nothing}`
+        : nothing}
+      <sw-button slot="footer" variant="ghost" @click=${() => this.closeDrawer()}>${trMsg('ביטול')}</sw-button>
       <sw-button slot="footer" variant="primary" data-wall-save ?disabled=${this.busy} @click=${() => void this.save()}>${trMsg('שמירה')}</sw-button>
     </sw-drawer>`;
   }

@@ -741,7 +741,11 @@ export class SystemTickets extends LitElement {
     const mode = doc.rfq?.award_notice ?? 'confirm';
     return html`<div class="row"><span class="lbl">${qst('anSetting')}<span class="muted">${qst('anSettingSub')}</span></span>
       <sw-field><select class="in" data-inst-award-notice aria-label=${qst('anSetting')} ?disabled=${this.busy}
-        @change=${(e: Event) => void this.saveDoc({ rfq: { award_notice: (e.target as HTMLSelectElement).value as 'confirm' | 'auto' | 'off' } })}>
+        @change=${(e: Event) => {
+          const el = e.target as HTMLSelectElement;
+          // FIX-SA3-2571 (SA3-12 item 2): after the save the control shows the stored value (the new one, or the old one after a refusal)
+          void this.saveDoc({ rfq: { award_notice: el.value as 'confirm' | 'auto' | 'off' } }).then(() => (el.value = this.doc?.rfq?.award_notice ?? 'confirm'));
+        }}>
         ${(['confirm', 'auto', 'off'] as const).map((m) => html`<option value=${m} ?selected=${mode === m}>${qst(`anMode_${m}`)}</option>`)}
       </select></sw-field></div>`;
   }
@@ -974,8 +978,25 @@ export class SystemTickets extends LitElement {
 
   // ---------------------------------------------------------------- permissions (section 8.2)
 
+  /** FIX-SA3-2571 (third deep review SA3-07): the person's own grant of `perm` AT the chosen scope - a grant held at another scope is not
+   * this chip's state (before, pressing "manage" for building B revoked the grant at site A, and a second scope could never be added). */
   private grantOf(uid: string, perm: Perm): Grant | undefined {
-    return this.holders?.users.find((u) => u.id === uid)?.grants.find((g) => g.via === 'grant' && g.role_id === `tickets_${perm}`);
+    const [type, ...rest] = this.grantScope.split(':');
+    const id = rest.join(':');
+    return this.holders?.users.find((u) => u.id === uid)?.grants.find((g) => g.via === 'grant' && g.role_id === `tickets_${perm}`
+      && g.scope_type === type && (type === 'installation' || g.scope_id === id));
+  }
+
+  /** SA3-07: a sensitive permission (configure, all departments, external) is granted on a second press, never on one click. */
+  @state() private grantArmed: Perm | '' = '';
+
+  private pressGrant(perm: Perm, on: boolean): void {
+    if (on && SENSITIVE_PERMS.includes(perm) && this.grantArmed !== perm) {
+      this.grantArmed = perm;
+      return;
+    }
+    this.grantArmed = '';
+    void this.toggleGrant(perm, on);
   }
 
   private async toggleGrant(perm: Perm, on: boolean): Promise<void> {
@@ -1048,24 +1069,27 @@ export class SystemTickets extends LitElement {
 
   private grantCard(): TemplateResult {
     const mayAssign = !isApi() || canAnywhere('rbac.assign');
-    const today = new Date().toISOString().slice(0, 10);
+    // SA3-12 item 6: the local calendar day (the UTC day is yesterday between midnight and 02:00/03:00 here)
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
     return html`<sw-card heading=${tt('permGrantCard')} data-card="grant">
       ${mayAssign ? html`
         <div class="row"><span class="lbl">${tt('permGrantUser')}</span>
-          <sw-field><select class="in" data-grant-user aria-label=${tt('permGrantPick')} @change=${(e: Event) => (this.grantUser = (e.target as HTMLSelectElement).value)}>
+          <sw-field><select class="in" data-grant-user aria-label=${tt('permGrantPick')} @change=${(e: Event) => { this.grantUser = (e.target as HTMLSelectElement).value; this.grantArmed = ''; }}>
             <option value="" ?selected=${!this.grantUser}>${tt('permGrantPick')}</option>
             ${(this.directory?.users ?? []).map((u) => html`<option value=${u.id} ?selected=${u.id === this.grantUser}>${u.name}</option>`)}
           </select></sw-field></div>
         ${this.grantUser ? html`
           <div class="row"><span class="lbl">${tt('permGrantScope')}</span>
-            <sw-field><select class="in" data-grant-scope aria-label=${tt('permGrantScope')} @change=${(e: Event) => (this.grantScope = (e.target as HTMLSelectElement).value)}>
+            <sw-field><select class="in" data-grant-scope aria-label=${tt('permGrantScope')} @change=${(e: Event) => { this.grantScope = (e.target as HTMLSelectElement).value; this.grantArmed = ''; }}>
               ${(this.scopes ?? [{ type: 'installation', id: '*', label: tt('permScopeAll') }]).map((s) => html`<option value=${`${s.type}:${s.id}`} ?selected=${this.grantScope === `${s.type}:${s.id}`}>${s.label}</option>`)}
             </select></sw-field></div>
           <div class="row"><span class="lbl">${tt('permGrantUntil')}</span>
             <input class="in" type="date" lang=${dateInputLang()} min=${today} data-grant-until aria-label=${tt('permGrantUntil')} .value=${this.grantUntil} @input=${(e: Event) => (this.grantUntil = (e.target as HTMLInputElement).value)} /></div>
           <div class="chipsrow" data-grant-perms>${PERMS.map((p) => {
             const g = this.grantOf(this.grantUser, p);
-            return html`<button type="button" class="rc" aria-pressed=${String(!!g)} data-grant=${p} ?disabled=${this.busy} title=${g ? this.viaText(g) : ''} @click=${() => void this.toggleGrant(p, !g)}><sw-icon name=${g ? 'check' : 'plus'} size="16"></sw-icon>${tt(`p_${p}` as TicketTextKey)}${SENSITIVE_PERMS.includes(p) ? ` · ${tt('sensitive')}` : ''}</button>`;
+            const armed = this.grantArmed === p;
+            return html`<button type="button" class="rc" aria-pressed=${String(!!g)} data-grant=${p} data-grant-armed=${armed ? 'true' : nothing} ?disabled=${this.busy} title=${g ? this.viaText(g) : ''} @click=${() => this.pressGrant(p, !g)}><sw-icon name=${g ? 'check' : armed ? 'warning' : 'plus'} size="16"></sw-icon>${tt(`p_${p}` as TicketTextKey)}${armed ? ` · ${tt('permGrantConfirm')}` : SENSITIVE_PERMS.includes(p) ? ` · ${tt('sensitive')}` : ''}</button>`;
           })}</div>` : nothing}`
         : html`<div class="row"><span class="muted">${tt('permGrantNoAssign')}</span><a href="#/system/access">${tt('permToUsers')}</a></div>`}
     </sw-card>`;

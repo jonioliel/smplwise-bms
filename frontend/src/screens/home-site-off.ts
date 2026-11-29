@@ -6,11 +6,12 @@ import '../components/sw-button';
 import '../components/sw-icon';
 import { ApiError, describeError } from '../api/client';
 import { isApi } from '../api/session';
+import { Latest } from '../api/latest';
 import { BULK_KIND_LABEL, followBulk, previewBulk, runBulk, type BulkKind, type BulkPreview, type BulkRecord } from '../api/device-bulk';
 import type { BulkTarget } from '../api/home-site';
 import { ltrNum } from '../i18n/bidi';
 import { tr } from '../i18n/msg/screens';
-import { SiteRunError, siteOffHeadline, startSiteRuns } from './site-off-run';
+import { SiteRunError, siteFailNote, siteOffHeadline, startSiteRuns } from './site-off-run';
 
 /** One building of the dialog: its requests (api/home-site.ts bulkTargets) and the tree's hint of what is on. */
 export interface SiteOffBuilding {
@@ -46,7 +47,18 @@ export class HomeSiteOff extends LitElement {
   @state() private error = '';
   /** MH2-02: a later building's request failed after earlier buildings' runs were started: what was and was not sent. */
   @state() private failNote = '';
-  private follow: { stopped: boolean } | null = null;
+  /** FIX-MH3-2571 (MH3-02): the failing building's request got no answer - the note / the error is amber, not a failure. */
+  @state() private unknown = false;
+  /** FIX-MH3-2571 (fourth review MH4-01): the page itself is still sending the buildings' requests, one after another (`i` answered of
+   * `n`). Until the last one was answered the dialog cannot be closed and does not say "the action continues on the server": a closed
+   * page would not send the rest, and a later building's failure would go unseen. */
+  @state() private sending: { i: number; n: number } | null = null;
+  /** Every run still being followed (a run left behind by a close goes on until it ends); all stop when the dialog leaves the page. */
+  private follows = new Set<{ stopped: boolean }>();
+  /** FIX-MH3-2571 (MH3-03, the single dialog's SCR-19 rule): the run this dialog still shows. Closing it while it runs, or opening it again,
+   * makes the earlier run stale: that run goes on (on the server, and here only to tell the screen to reload), but it never rewrites or
+   * reopens the dialog. */
+  private runs = new Latest();
 
   static styles = css`
     .lead {
@@ -132,6 +144,10 @@ export class HomeSiteOff extends LitElement {
       color: var(--sw-danger-text, var(--sw-danger));
       font-weight: var(--sw-fw-semibold);
     }
+    /* FIX-MH3-2571 (MH3-02): a request with no answer is unknown - amber, never the failure red */
+    .err.unknown {
+      color: var(--sw-warning-text, var(--sw-warning));
+    }
     .actions {
       display: flex;
       justify-content: flex-end;
@@ -171,6 +187,8 @@ export class HomeSiteOff extends LitElement {
   /** Open for one building (`single`: no list, the building is named) or for the site (the list with checks). */
   show(o: { kind: BulkKind; buildings: SiteOffBuilding[]; checked: Record<string, boolean>; single: boolean }) {
     if (this.running) return;
+    this.runs.cancel(); // MH3-03: a run left behind by a close never writes into the new request's pages
+    this.unknown = false;
     this.kind = o.kind;
     this.buildings = o.buildings;
     this.checked = { ...o.checked };
@@ -185,7 +203,8 @@ export class HomeSiteOff extends LitElement {
   }
 
   private close = () => {
-    if (this.phase === 'loading') return;
+    if (this.phase === 'loading' || this.sending) return;
+    if (this.phase === 'running') this.runs.cancel(); // MH3-03: "you may close this window" - the run's end no longer reopens it
     this.phase = 'closed';
   };
 
@@ -218,40 +237,52 @@ export class HomeSiteOff extends LitElement {
     if (this.phase !== 'confirm' || !isApi() || (!this.single && this.chosen().length > 1 && !this.ack)) return;
     this.phase = 'running';
     this.failNote = '';
+    this.unknown = false;
+    const current = this.runs.begin();
+    const done = () => this.dispatchEvent(new CustomEvent('bulk-done', { bubbles: true, composed: true }));
+    const previews = this.previews;
     let first: BulkRecord[];
+    this.sending = { i: 0, n: previews.length };
     try {
-      first = await startSiteRuns(this.previews, (p) => runBulk(p.scope, p.id, this.kind, p.digest, undefined, undefined, undefined, p.building_id), (r) => (this.records = r));
+      first = await startSiteRuns(previews, (p) => runBulk(p.scope, p.id, this.kind, p.digest, undefined, undefined, undefined, p.building_id), (r) => {
+        if (!current()) return;
+        this.records = r;
+        this.sending = { i: r.length, n: previews.length };
+      });
     } catch (err) {
+      this.sending = null;
+      if (!current()) return done(); // MH3-03: closed meanwhile - the screen reloads, the dialog stays as it is
       const why = err instanceof SiteRunError ? err.reason : err;
       const text = why instanceof ApiError && why.code === 'target_changed'
         ? tr('רשימת ההתקנים השתנתה מאז שנפתח החלון, ולכן חלק מהפקודות לא נשלחו. פתחו את הפעולה מחדש.')
         : describeError(why);
+      const note = err instanceof SiteRunError ? siteFailNote(err, previews, (ids) => this.namesOf(ids), text) : { text, unknown: false };
+      this.unknown = note.unknown;
       if (!(err instanceof SiteRunError) || !err.started.length) {
-        this.error = text;
+        this.error = note.text;
         this.phase = 'error';
-        this.dispatchEvent(new CustomEvent('bulk-done', { bubbles: true, composed: true }));
-        return;
+        return done();
       }
       // MH2-02: earlier buildings' runs are already on their way on the server - they are shown and followed to the end; the buildings
-      // from the failed one on got nothing (no retry, no queue)
+      // after the failed one got nothing (no retry, no queue); the failed one itself is "failed" (refused) or "unknown" (no answer, MH3-02)
       first = err.started;
-      const sentTo = [...new Set(this.previews.slice(0, err.started.length).map((x) => x.b))];
-      const rest = err.notSent.filter((b) => b !== err.building && !sentTo.includes(b));
-      this.failNote = [
-        tr('נשלח אל: {sent}.', { sent: this.namesOf(sentTo) }),
-        tr('הבקשה של {failed} נכשלה, וממנה והלאה לא נשלח דבר: {error}', { failed: this.namesOf([err.building]), error: text }),
-        rest.length ? tr('לא נשלח דבר אל: {names}.', { names: this.namesOf(rest) }) : '',
-      ].filter(Boolean).join(' ');
+      this.failNote = note.text;
     }
+    this.sending = null;
+    const follow = { stopped: false };
+    this.follows.add(follow);
     try {
-      this.follow = { stopped: false };
-      await Promise.all(first.map((r, i) => followBulk(r, (n) => (this.records = this.records.map((o, j) => (j === i ? n : o))), this.follow!)));
-      this.phase = 'result';
+      await Promise.all(first.map((r, i) => followBulk(r, (n) => { if (current()) this.records = this.records.map((o, j) => (j === i ? n : o)); }, follow)));
+      if (current()) this.phase = 'result';
     } catch (err) {
-      this.error = [this.failNote, describeError(err)].filter(Boolean).join(' ');
-      this.phase = 'error';
+      if (current()) {
+        this.error = [this.failNote, describeError(err)].filter(Boolean).join(' ');
+        this.phase = 'error';
+      }
+    } finally {
+      this.follows.delete(follow);
     }
-    this.dispatchEvent(new CustomEvent('bulk-done', { bubbles: true, composed: true }));
+    done();
   }
 
   private namesOf(ids: readonly string[]): string {
@@ -260,18 +291,18 @@ export class HomeSiteOff extends LitElement {
 
   disconnectedCallback() {
     super.disconnectedCallback();
-    if (this.follow) this.follow.stopped = true;
+    for (const f of this.follows) f.stopped = true;
   }
 
   render() {
     if (this.phase === 'closed') return html`<sw-dialog data-site-off="closed"></sw-dialog>`;
     const chosen = this.chosen();
     const heading = this.single ? tr('{action} ב{place}', { action: BULK_KIND_LABEL[this.kind], place: chosen[0]?.name ?? '' }) : tr('{action} באתר?', { action: BULK_KIND_LABEL[this.kind] });
-    return html`<sw-dialog open ?locked=${this.phase === 'loading'} data-site-off=${this.phase} heading=${heading} @close=${this.close}>${this.body(chosen)}</sw-dialog>`;
+    return html`<sw-dialog open ?locked=${this.phase === 'loading' || !!this.sending} data-site-off=${this.phase} heading=${heading} @close=${this.close}>${this.body(chosen)}</sw-dialog>`;
   }
 
   private body(chosen: SiteOffBuilding[]) {
-    const cancel = (label = tr('ביטול')) => html`<sw-button data-site-off-cancel autofocus @click=${this.close}>${label}</sw-button>`;
+    const cancel = (label = tr('ביטול')) => html`<sw-button data-site-off-cancel autofocus ?disabled=${!!this.sending} @click=${this.close}>${label}</sw-button>`;
     if (this.phase === 'pick') {
       const total = this.buildings.reduce((s, b) => s + b.activeOn, 0);
       const sharedOff = this.buildings.some((b) => b.shared && !this.checked[b.id]);
@@ -286,7 +317,7 @@ export class HomeSiteOff extends LitElement {
         <div class="actions">${cancel()}<sw-button variant="danger" icon="bolt" data-site-off-next ?disabled=${!chosen.length} @click=${() => void this.load()}>${tr('המשך')} · ${tr('{n} בניינים', { n: ltrNum(chosen.length) })}</sw-button></div>`;
     }
     if (this.phase === 'loading') return html`<div class="muted" data-site-off-loading>${tr('בודק מה דולק…')}</div><div class="actions">${cancel()}</div>`;
-    if (this.phase === 'error') return html`<div class="err" data-site-off-error>${this.error}</div><div class="actions">${cancel(tr('סגור'))}</div>`;
+    if (this.phase === 'error') return html`<div class=${classMap({ err: true, unknown: this.unknown })} data-site-off-error data-unknown=${this.unknown ? 'true' : nothing}>${this.error}</div><div class="actions">${cancel(tr('סגור'))}</div>`;
     if (this.phase === 'nothing') return html`<div class="big" data-site-off-nothing>${tr('אין מה לכבות')}</div><div class="muted">${tr('בבחירה הזאת הכול כבר כבוי או שאין התקנים שאושרו לפעולה קבוצתית.')}</div><div class="actions">${cancel(tr('סגור'))}</div>`;
     if (this.phase === 'confirm') {
       const demo = !isApi();
@@ -311,8 +342,12 @@ export class HomeSiteOff extends LitElement {
         ${head.text}
       </div>
       <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax=${total} aria-valuenow=${ok} aria-label=${tr('אושרו')}><div style=${`inline-size:${pct}%`}></div></div>
-      ${this.failNote ? html`<div class="err" data-site-off-not-sent>${this.failNote}</div>` : nothing}
-      <div class="muted">${done ? tr('התקן ייחשב כבוי רק כשיתקבל דיווח על כך.') : tr('אפשר לסגור את החלון; הפעולה ממשיכה בשרת.')}</div>
+      ${this.failNote ? html`<div class=${classMap({ err: true, unknown: this.unknown })} data-site-off-not-sent data-unknown=${this.unknown ? 'true' : nothing}>${this.failNote}</div>` : nothing}
+      <div class="muted" data-site-off-sending=${this.sending ? `${this.sending.i}/${this.sending.n}` : nothing}>${done
+        ? tr('התקן ייחשב כבוי רק כשיתקבל דיווח על כך.')
+        : this.sending
+          ? tr('שולח את הבקשות לבניינים… {i} מתוך {n}. אפשר יהיה לסגור את החלון כשכולן יישלחו.', { i: ltrNum(this.sending.i), n: ltrNum(this.sending.n) })
+          : tr('אפשר לסגור את החלון; הפעולה ממשיכה בשרת.')}</div>
       <div class="actions">${cancel(tr('סגור'))}</div>`;
   }
 }

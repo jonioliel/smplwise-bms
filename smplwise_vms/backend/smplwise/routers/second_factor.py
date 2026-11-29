@@ -508,7 +508,7 @@ def recovery_regenerate(request: Request, body: RecoveryBody | None = None, prin
                   reason=f"step_up_{exc.code}", request_id=_rid(request), details={"method": "totp", "reason": "regenerate"})
             raise _fail(exc) from None
         step_up.note_proof(request, principal, "totp")
-    elif not step_up.fresh_proof(conn, request, principal):
+    elif not step_up.fresh_proof(conn, request, principal, action="auth.recovery_codes.regenerate"):
         audit(conn, actor=principal, action="auth.recovery_codes.generated", decision="denied", resource_type="user", resource_id=principal.user_id,
               reason="step_up_required", request_id=_rid(request), details={"method": rc.METHOD, "reason": "regenerate"})
         raise ApiError(403, "step_up_required", RECOVERY_STEP_UP_HE,

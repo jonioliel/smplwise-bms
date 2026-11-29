@@ -11,7 +11,7 @@ import {
   type EmergencyKind, type EmergencyState, type Incident, type Prepared, type Scope,
 } from '../api/door-windows';
 import { dwt, dwtDynamic } from '../i18n/door-windows';
-import { AUTO_CLOSE_MS, RESULT_TONE, holdProgress, incidentLines, nextStep, retryableOpenDoors, scopeForKind, type SheetStep } from './logic';
+import { AUTO_CLOSE_MS, RESULT_TONE, holdProgress, incidentLines, nextStep, releaseAgain, retryableOpenDoors, scopeForKind, type SheetStep } from './logic';
 import { dwCss } from './styles';
 import { timeText } from '../api/day-format';
 import { serverNow } from '../api/server-clock';
@@ -413,10 +413,12 @@ export class DoorEmergencyStrip extends LitElement {
     const inc = this.incident;
     if (!inc) return nothing;
     const since = timeText(new Date(inc.requested_at), { timeZone: this.zone });
-    const text = inc.drill ? dwt('emStripDrill', { kind: inc.kind_label, scope: inc.scope_name }) : dwt('emStrip', { kind: inc.kind_label, scope: inc.scope_name, since });
-    return html`<div class="strip ${inc.drill ? 'drill' : ''}" role="status" data-em-strip=${inc.kind}>
+    const again = releaseAgain(inc); // FIX-WA3-2572 (WA3-02): the release left doors held - the same hold + confirm, once more
+    const text = again ? dwt('emAgainStrip', { kind: inc.kind_label, scope: inc.scope_name, n: inc.held_doors ?? 0 })
+      : inc.drill ? dwt('emStripDrill', { kind: inc.kind_label, scope: inc.scope_name }) : dwt('emStrip', { kind: inc.kind_label, scope: inc.scope_name, since });
+    return html`<div class="strip ${inc.drill ? 'drill' : ''}" role="status" data-em-strip=${inc.kind} ?data-em-again=${again}>
       <sw-icon name="warning"></sw-icon>
-      <div class="t"><b>${text}</b><small>${dwt(inc.drill ? 'emResultDrill' : 'emResult', { ok: inc.counts.ok, total: inc.counts.total })}</small>
+      <div class="t"><b>${text}</b><small>${again ? dwt('emAgainText') : dwt(inc.drill ? 'emResultDrill' : 'emResult', { ok: inc.counts.ok, total: inc.counts.total })}</small>
         ${this.error ? html`<small data-em-error>${this.error}</small>` : nothing}
         ${this.retryDoor
           ? html`<div class="retry" data-em-retry-form><b>${dwt('emRetryOpenTitle', { door: this.retryDoor.label })}</b><small>${dwt('emRetryOpenText', { name: this.retryDoor.name })}</small>
@@ -426,9 +428,9 @@ export class DoorEmergencyStrip extends LitElement {
           : retryableOpenDoors(inc).map((d) => html`<small><sw-button variant="ghost" size="sm" data-em-retry=${d.door} @click=${() => { this.retryDoor = d; this.typed = ''; }}>${dwt('emRetryOpen')}: ${d.label}</sw-button></small>`)}</div>
       ${inc.can_release !== false ? html`<div class="rel">
         ${this.prepared
-          ? html`<sw-button variant="secondary" data-em-release-confirm ?disabled=${this.busy} @click=${() => this.release()}>${dwt('emRelease')}</sw-button>
+          ? html`<sw-button variant="secondary" data-em-release-confirm ?disabled=${this.busy} @click=${() => this.release()}>${dwt(again ? 'emAgain' : 'emRelease')}</sw-button>
                  <sw-button variant="ghost" @click=${() => (this.prepared = null)}>${dwt('cancel')}</sw-button>`
-          : html`<door-hold-button data-em-release .holdMs=${this.holdMs} icon="unlock" label=${dwt('emReleaseHold')} @held=${() => this.held()}></door-hold-button>`}
+          : html`<door-hold-button data-em-release .holdMs=${this.holdMs} icon="unlock" label=${dwt(again ? 'emAgainHold' : 'emReleaseHold')} @held=${() => this.held()}></door-hold-button>`}
       </div>` : nothing}
     </div>`;
   }

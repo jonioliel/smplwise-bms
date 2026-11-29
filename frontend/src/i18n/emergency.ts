@@ -54,6 +54,7 @@ const he = {
   banner_door_incident: 'אירוע חירום פתוח בדלתות',
   banner_on_load: 'הגנרטור נושא את העומס כרגע',
   banner_no_mains: 'אין חשמל מהרשת והגנרטור אינו נושא את העומס',
+  banner_no_mains_load_unknown: 'אין חשמל מהרשת; לא נקרא אם הגנרטור נושא את העומס',
   setModule: 'מוכנות לחירום',
   viewList: 'רשימת בדיקה',
   viewContacts: 'אנשי קשר לחירום',

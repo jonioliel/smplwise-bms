@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
-import { GOOD, installMfaMock, openPolicyTab, openSecurity } from './mfa-screens-mocks';
+import { GOOD, installMfaMock, openPolicyTab, openSecurity, PENDING_FP } from './mfa-screens-mocks';
 
 // FIX-PHONEKEY-2570 (second deep review 2.57, SA2-01): a phone key can now be ADDED - החשבון שלי › אבטחה › מפתחות טלפון, inside the
 // Android app - against a MOCKED backend (tests/mfa-screens-mocks.ts) and a FAKE Android bridge (mobile/android-shell BridgeScript.kt
@@ -20,21 +20,30 @@ const skipTablet = () => test.skip(test.info().project.name === 'tablet', 'deskt
 
 interface FakeApp {
   signedPrompt?: boolean;
+  /** FIX-SA3-2571 (SA3-01): false = an app of before (2.1.0) that deletes its key before the server confirmed the new one */
+  atomicKeys?: boolean;
+  /** FIX-SA3-2571: a new key already waits for the server (a registration whose answer was lost) */
+  pending?: boolean;
+  /** FIX-SA3-2571: the app answers status() this late (ms) */
+  statusDelayMs?: number;
   create?: boolean;
   /** the app's reason for a refused prompt (`cancelled`), or none */
   signFails?: string;
   hasKey?: string | null;
 }
 
-/** The Android app's bridge, faked: one key per server, the id kept by setKeyId; records every call in `window.__dk`. */
+/** The Android app's bridge, faked: one key per server, the id kept by setKeyId; records every call in `window.__dk`.
+ * FIX-SA3-2571 (SA3-01): like the app 2.1.1 - create makes a WAITING key beside the active one, setKeyId makes it the active key. */
 async function fakeApp(page: Page, o: FakeApp = {}) {
   await page.addInitScript((opt: FakeApp) => {
     const w = window as unknown as Record<string, unknown>;
     const log: { create: unknown[]; sign: [string, string | undefined][]; setKeyId: string[] } = { create: [], sign: [], setKeyId: [] };
     w.__dk = log;
-    const st = { exists: !!opt.hasKey, keyId: opt.hasKey ?? null };
+    const st = { exists: !!opt.hasKey, keyId: opt.hasKey ?? null, pending: !!opt.pending };
+    const FP = 'abcdef0123456789'; // = PENDING_FP of the mock server
     const deviceKey: Record<string, unknown> = {
-      status: () => Promise.resolve({ available: true, exists: st.exists, keyId: st.keyId, authKind: 'biometric_or_screen_lock' }),
+      status: () => new Promise((ok) => setTimeout(() => ok({ available: true, exists: st.exists, keyId: st.keyId, authKind: 'biometric_or_screen_lock',
+        pending: st.pending, pendingFp: st.pending ? FP : null }), opt.statusDelayMs ?? 0)),
       sign: (payload: string, text?: string) => {
         log.sign.push([payload, text]);
         return opt.signFails ? Promise.reject(new Error(opt.signFails)) : Promise.resolve({ signature: 'MEUCIQ' + 'A'.repeat(60) });
@@ -43,18 +52,24 @@ async function fakeApp(page: Page, o: FakeApp = {}) {
     if (opt.create !== false) {
       deviceKey.create = (x: unknown) => {
         log.create.push(x);
-        st.exists = true;
-        st.keyId = null;
+        // review 6 R6SM-12: like the app - a waiting key is replaced only when the page names it
+        if (st.pending && (x as { replaceFp?: string }).replaceFp !== FP) return Promise.reject(new Error('pending'));
+        st.pending = true; // SA3-01: beside the active key; the active key stays until setKeyId
         return Promise.resolve({ publicKey: 'MFkw' + 'B'.repeat(80), authKind: 'biometric_or_screen_lock', attestation: ['Y2VydDE=', 'Y2VydDI='] });
       };
       deviceKey.setKeyId = (k: string) => {
         log.setKeyId.push(k);
+        if (!st.pending) return Promise.reject(new Error('refused'));
+        st.pending = false;
+        st.exists = true;
         st.keyId = k;
         return Promise.resolve({});
       };
     }
     if (opt.signedPrompt !== false) deviceKey.signedPrompt = true;
-    w.ArxApp = Object.freeze({ platform: 'android', shell: 'webview', version: opt.signedPrompt === false ? '2.0.2' : '2.1.0', switchServer() {}, deviceKey: Object.freeze(deviceKey) });
+    if (opt.signedPrompt !== false && opt.atomicKeys !== false) deviceKey.atomicKeys = true;
+    const version = opt.signedPrompt === false ? '2.0.2' : opt.atomicKeys === false ? '2.1.0' : '2.1.1';
+    w.ArxApp = Object.freeze({ platform: 'android', shell: 'webview', version, switchServer() {}, deviceKey: Object.freeze(deviceKey) });
   }, o);
 }
 
@@ -124,8 +139,9 @@ test('in the app: the prompt cancelled on the phone registers nothing and says s
   expect(mock.registers).toEqual([]);
   expect((await dkLog(page)).setKeyId).toEqual([]);
   await expect(keys.locator('[data-device-key]')).toHaveCount(2);
-  // the phone now holds an unconfirmed key: adding again replaces it (said before the press)
-  await expect(keys.locator('[data-device-key-replaces]')).toBeVisible();
+  // FIX-SA3-2571 (SA3-01): the phone kept what it had - the new key only waits, no active key was lost
+  await expect(keys.locator('[data-device-key-replaces]')).toHaveCount(0);
+  await expect(keys.locator('[data-device-key-add]')).toBeVisible();
 });
 
 test('an older app is asked to update; nothing is offered to register', async ({ page }) => {
@@ -134,9 +150,69 @@ test('an older app is asked to update; nothing is offered to register', async ({
   await fakeApp(page, { signedPrompt: false });
   const { sec } = await openSecurity(page);
   const keys = sec.locator('sw-device-keys');
-  await expect(keys.locator('[data-device-keys-update]')).toContainText('2.1.0');
+  await expect(keys.locator('[data-device-keys-update]')).toContainText('2.1.1');
   await expect(keys.locator('[data-device-key-add]')).toHaveCount(0);
   expect(mock.calls.filter((c) => c.path === 'auth/device-keys/challenge')).toHaveLength(0);
+});
+
+// ---------------------------------------------------------------- FIX-SA3-2571 (third deep review SA3-01): atomic registration
+
+test('SA3-01: an app that deletes its key before the server confirmed the new one (2.1.0) is asked to update', async ({ page }) => {
+  skipTablet();
+  const mock = await installMfaMock(page, { deviceKeys: [] });
+  await fakeApp(page, { atomicKeys: false });
+  const { sec } = await openSecurity(page);
+  const keys = sec.locator('sw-device-keys');
+  await expect(keys.locator('[data-device-keys-update]')).toContainText('2.1.1');
+  await expect(keys.locator('[data-device-key-add]')).toHaveCount(0);
+  expect(mock.calls.filter((c) => c.path === 'auth/device-keys/challenge')).toHaveLength(0);
+});
+
+test('SA3-01: a failed list read offers no add (the phone key could be active)', async ({ page }) => {
+  skipTablet();
+  await installMfaMock(page, { deviceKeysListFails: true });
+  await fakeApp(page, { hasKey: 'dk_000000000000000000000009' });
+  const { sec } = await openSecurity(page);
+  const keys = sec.locator('sw-device-keys');
+  await expect(keys.locator('[data-device-keys-error]')).toBeVisible();
+  await expect(keys.locator('[data-device-key-add]')).toHaveCount(0);
+});
+
+test('SA3-01: no add before the app has said what it holds', async ({ page }) => {
+  skipTablet();
+  test.setTimeout(90_000);
+  await installMfaMock(page);
+  await fakeApp(page, { statusDelayMs: 15000 });
+  const { sec } = await openSecurity(page);
+  const keys = sec.locator('sw-device-keys');
+  await expect(keys.locator('[data-device-key-checking]')).toBeVisible();
+  await expect(keys.locator('[data-device-key-add]')).toHaveCount(0);
+  await expect(keys.locator('[data-device-key-add]')).toBeVisible({ timeout: 25000 });
+});
+
+test('SA3-01: a registration whose answer was lost is adopted, not repeated', async ({ page }) => {
+  skipTablet();
+  const mock = await installMfaMock(page, { registerLostAnswer: true });
+  await fakeApp(page);
+  const { sec } = await openSecurity(page);
+  const keys = sec.locator('sw-device-keys');
+  await keys.locator('[data-device-key-add-button]').click();
+  await expect(keys.locator('[data-device-keys-message]')).toContainText('מפתח הטלפון נוסף');
+  expect(mock.registers).toHaveLength(1); // sent once; the list was read again and the server's row adopted
+  expect((await dkLog(page)).setKeyId).toEqual(['dk_000000000000000000000001']);
+  await expect(keys.locator('[data-device-key="dk_000000000000000000000001"] [data-device-key-this]')).toBeVisible();
+  await expect(keys.locator('[data-device-key-add]')).toHaveCount(0);
+});
+
+test('SA3-01: a key that waits on the phone and is listed by the server is adopted on the next visit', async ({ page }) => {
+  skipTablet();
+  await installMfaMock(page, { deviceKeys: [{ id: 'dk_00000000000000000000000c', label: 'Pixel', auth_kind: 'biometric_or_screen_lock', attested: 'hardware', counts: true, fp: PENDING_FP }] });
+  await fakeApp(page, { pending: true });
+  const { sec } = await openSecurity(page);
+  const keys = sec.locator('sw-device-keys');
+  await expect(keys.locator('[data-device-keys-message]')).toContainText('נשמר עכשיו בטלפון הזה');
+  expect((await dkLog(page)).setKeyId).toEqual(['dk_00000000000000000000000c']);
+  await expect(keys.locator('[data-device-key-this-has]')).toBeVisible();
 });
 
 test('a browser: where a key is added; the "approve on the phone" switch gives way to the same honest line', async ({ page }) => {
@@ -145,10 +221,10 @@ test('a browser: where a key is added; the "approve on the phone" switch gives w
   const { sec } = await openSecurity(page);
   const keys = sec.locator('sw-device-keys');
   await expect(keys.locator('[data-device-keys-no-app]')).toContainText('Android');
-  await expect(keys.locator('[data-device-keys-no-app]')).toContainText('2.1.0');
+  await expect(keys.locator('[data-device-keys-no-app]')).toContainText('2.1.1');
   await expect(keys.locator('[data-device-key-add]')).toHaveCount(0);
   const tab = await openPolicyTab(page);
-  await expect(tab.locator('[data-fp-push-unavailable]')).toContainText('2.1.0');
+  await expect(tab.locator('[data-fp-push-unavailable]')).toContainText('2.1.1');
   await expect(tab.locator('[data-fp-push]')).toHaveCount(0);
 });
 

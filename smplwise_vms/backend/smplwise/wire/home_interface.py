@@ -186,6 +186,8 @@ class HomeOverview(WireModel):
     area_buildings: dict[str, str] | None = None
     building_all: bool | None = None
     entry_building: str | None = None
+    # FIX-MH4-2572 (MH4-05): the installation's IANA zone (`time.zone`); absent only from an older server
+    time_zone: str | None = None
 
 
 class HomePrefs(WireModel):

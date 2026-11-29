@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-11-29T06:17:57.036202+00:00
+Generated: 2026-11-29T10:10:11.253650+00:00
 
-Tasks: 807 | Requirements: 921 | Tests: 938 | Screens: 32
+Tasks: 818 | Requirements: 932 | Tests: 949 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,13 +13,13 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 517
 - IN_PROGRESS: 7
-- REVIEW: 244
+- REVIEW: 255
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 35
-- V1: 712
+- V1: 723
 - V2: 29
 - V3: 3
 
@@ -862,3 +862,14 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [FIX-SA4-2572](tasks/FIX-SA4-2572.md) | V1 | REVIEW | Fourth deep review security / admin fixes SA4-01, 02, 05, 06, SA3-06 server, SA4-07 items 5-7: entity placement rights, whole-case rights, partner token suspension, cast refusal window, acceptance pulse once per station | — |
 | [FIX-VIDEO3-2571](tasks/FIX-VIDEO3-2571.md) | V1 | REVIEW | Third deep review video fixes VD3-05, 06, 08, 09: recording windows split at the clock change, export evidence marks, NVR reboot / disk check hold, unknown settings change settled by a read, multimedia lost answer unknown | — |
 | [FIX-TK4-2572](tasks/FIX-TK4-2572.md) | V1 | REVIEW | Fourth deep review tickets fixes TK4-01..TK4-07: company VAT default, in-payment instalments overdue, settled instalment states, send-failed fixes, vendor currency, budget release on moved / cancelled work orders, draft floor move permission | — |
+| [FIX-UTIL3-2571](tasks/FIX-UTIL3-2571.md) | V1 | REVIEW | Third / fourth deep review utilities fixes CU3-03..CU3-37, CU4-10..12: meter replacement plausibility, preview and undo, void / re-issue double charge, report coverage, notice TV back-off, alarm not current, insights resend, readiness unknown | — |
+| [FIX-MH4-2572](tasks/FIX-MH4-2572.md) | V1 | REVIEW | Fourth deep review maps / home fixes MH4-02, 03, 05..10: restore draft guard, home water / systems unknown, guest window and time zone, recordings day, announcement request id, run-now unknown, room import idempotency, option radios revert | — |
+| [FIX-MH3-2571](tasks/FIX-MH3-2571.md) | V1 | REVIEW | Third deep review maps / home fixes MH3-01..08, FE3-09, MH4-01, MH4-04: A/C setpoint regression, site turn-off unknown and no close while sending, honest home off counts, wizard delete failure, pins saved before reloads, English 360 px | — |
+| [FIX-CAL3-2571](tasks/FIX-CAL3-2571.md) | V1 | REVIEW | Third deep review calendar fixes CU3-01, 02, 05, 11..13 and more: re-linked series kept, degraded Microsoft series, iCal Windows zones / floating / all-day, Outlook series delete, pause stops a running sync, own deletions remembered | — |
+| [GATE-RUN1-FIX-2571](tasks/GATE-RUN1-FIX-2571.md) | V1 | REVIEW | The 15 failures of the 2.57 gate run 1 (and a hidden service-identity failure): English texts, device-key prompt, stale test expectations after the train rows | — |
+| [FIX-CD5-2573](tasks/FIX-CD5-2573.md) | V1 | REVIEW | Fifth deep review core fixes CD5-02..CD5-06: SMTP connect per address within the deadline (CD4-01 regression), door targets in possible-door steps, alarm panel view in the catalog, device-test restore for schedule managers, snapshot flag cleared only when nothing failed | — |
+| [FIX-FE4-2572](tasks/FIX-FE4-2572.md) | V1 | REVIEW | Fourth deep review frontend-core fixes FE4-01..FE4-08: not-sent automation refusals, water times in the installation zone, late meter answers dropped, installation-only tabs, focus trap, night window in the water status | — |
+| [FIX-WA3-2572](tasks/FIX-WA3-2572.md) | V1 | REVIEW | Third / fourth review WisKey and access fixes WA3-01..13, 15, 16: emergency open retry acts for the presser, release again, duplicate release refused, managed install stop / swap safety, intercom consent and capture lease settle, messaging send state (migration 0228) | — |
+| [FIX-VD4-2572](tasks/FIX-VD4-2572.md) | V1 | REVIEW | Fourth deep review video / devices fixes VD4-10..13: lost answers unknown on the alarm screen, music queue and media commands; Provision search partial notes and guessed export times | — |
+| [FIX-SA3-2571](tasks/FIX-SA3-2571.md) | V1 | REVIEW | Third deep review security / admin fixes SA3-01..12 (web and server part for 2.57; the Android shell part waits for 2.58): atomic phone key registration, step-up and audit fixes, admin screens | — |
+| [FIX-AUTOMATION3-2571](tasks/FIX-AUTOMATION3-2571.md) | V1 | REVIEW | Third deep review automation / schedule fixes + review 6 follow-ups: blueprint items need installation-wide grants, schedule save / enable guarded, pending admin approval state, run-now refusals named | — |

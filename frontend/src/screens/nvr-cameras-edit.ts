@@ -362,6 +362,7 @@ export const fieldName = (f: string): string => FIELD_HE[f as EncodingField] ?? 
 
 export const STATUS_HE: Record<string, string> = {
   pending: tr('בתהליך'), applied: tr('נשמר'), unchanged: tr('ללא שינוי'), no_effect: tr('לא נקלט'), refused: tr('נדחה'), failed: tr('נכשל'), diverged: tr('נשמר חלקית'), rolled_back: tr('בוטל'),
+  unknown: tr('לא ידוע · לבדוק במקום'), // FIX-VD4-2572: a change whose answer was lost was shown as the raw code "unknown"
 };
 
 /** The newest `limit` stream-encoding changes of one stream, newest first. Rows without XML, by contract. */

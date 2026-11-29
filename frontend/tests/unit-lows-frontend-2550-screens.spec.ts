@@ -29,7 +29,7 @@ test.describe('SCR-52 the room card says how many devices "all off" left on (own
     expect(bulkItemFailed('', 'confirmed')).toBe(false);
     expect(bulkItemFailed('', 'unknown')).toBe(false);
     expect(bulkItemFailed('', 'pending')).toBe(false);
-    expect(bulkResultOf(2, 5)).toEqual({ failed: 2, total: 5 });
+    expect(bulkResultOf(2, 5)).toEqual({ failed: 2, total: 5, unknown: 0 }); // FIX-MH3-2571: + the unknown count (FE3-09)
     expect(bulkResultOf(0, 5)).toBeNull();
     expect(bulkResultOf(0, 0)).toBeNull();
   });
@@ -37,9 +37,10 @@ test.describe('SCR-52 the room card says how many devices "all off" left on (own
   test('the map counts each device of the batch and hands the result to its own room card, which shows the line', () => {
     const map = src('screens/explore-floor-map.ts');
     const run = map.slice(map.indexOf('private async runBulk('), map.indexOf('private renderRoomConfirm()'));
-    expect(run).toContain('if (!(await this.send(it.entityId, it.spec, true))) failed += 1;');
-    expect(run).toContain('if (this.selectedZoneId === zone) this.bulkResult = bulkResultOf(failed, sent);');
-    expect(map).toContain('private async send(entityId: string, spec: HaActionSpec, confirmed: boolean): Promise<boolean>');
+    // FIX-MH3-2571 (FE3-09): an unknown outcome has its own count, never "failed"
+    expect(run).toContain("if (o === 'failed') failed += 1;");
+    expect(run).toContain('if (this.selectedZoneId === zone) this.bulkResult = bulkResultOf(failed, sent, unknown);');
+    expect(map).toContain("private async send(entityId: string, spec: HaActionSpec, confirmed: boolean): Promise<'done' | 'failed' | 'unknown'>");
     expect(map).toContain('.bulkResult=${this.bulkResult}');
     expect(map).toContain("if (changed.has('selectedZoneId') && this.bulkResult) this.bulkResult = null;");
     const card = src('components/sw-room-card.ts');

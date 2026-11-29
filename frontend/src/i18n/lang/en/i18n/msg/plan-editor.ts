@@ -701,4 +701,10 @@ export const en = {
   // FIX-MAPS2-2570
   'המיקומים נשמרו, חוץ ממה שהוזז בזמן השמירה - הוא עדיין לא נשמר.':
     'The positions were saved, except what was moved during the save - it is not saved yet.',
+  // FIX-MH4-2572 (MH4-02): the restore says when the draft's unpublished changes are deleted
+  'לשחזר את המבנה שפורסם ב-{fmtWhen}? המבנה המפורסם כעת נשמר בהיסטוריה. בטיוטה יש שינויים שלא פורסמו - הם יימחקו ולא יישמרו בהיסטוריה.':
+    'Restore the structure published on {fmtWhen}? The structure published now is kept in the history. The draft has changes that were not published - they will be deleted and not kept in the history.',
+  // FIX-MH4-2572 (MH4-09): "import rooms" with a lost answer
+  'לא ידוע אם החדרים נוספו (לא התקבלה תשובה). לחיצה נוספת על הייבוא לא תוסיף אותם פעמיים.':
+    'It is not known whether the rooms were added (no answer arrived). Pressing import again will not add them twice.',
 };

@@ -416,6 +416,8 @@ def geometry_timeline(version_id: str, principal: Principal = Depends(current_pr
 
 class GeometryRollbackIn(BaseModel):
     geometry_id: str = Field(min_length=1, max_length=32)
+    # FIX-MH4-2572 (MH4-02): the person confirmed that the draft's unpublished changes are deleted (else 409 draft_pending)
+    discard_draft: bool = False
 
 
 @router.post("/plan-versions/{version_id}/geometry/rollback")
@@ -425,9 +427,10 @@ def rollback_geometry(version_id: str, body: GeometryRollbackIn, request: Reques
     require(conn, principal, "map.publish", _floor(v))
     if v["status"] != "published":
         raise conflict("not_published", "שחזור מבנה אפשרי בגרסת התוכנית המפורסמת.")
-    row = store.rollback(conn, v, body.geometry_id, principal.user_id)
+    discarded = body.discard_draft and store.draft_unpublished(conn, v)
+    row = store.rollback(conn, v, body.geometry_id, principal.user_id, discard_draft=body.discard_draft)
     audit(conn, actor=principal, action="geometry.rollback", decision="allowed", resource_type="floor", resource_id=v["floor_id"], request_id=_rid(request),
-          details={"version_id": v["id"], "restored_from": body.geometry_id, "geometry_id": row["id"]})
+          details={"version_id": v["id"], "restored_from": body.geometry_id, "geometry_id": row["id"], "draft_discarded": discarded})
     return {"published": _row_out(conn, principal, v["floor_id"], row)}
 
 

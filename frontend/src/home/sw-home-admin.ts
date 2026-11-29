@@ -15,6 +15,7 @@
 import { P3_MODULE_LABEL } from './home-p3-logic'; // HOME-V3-P3-2432
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
+import { live } from 'lit/directives/live.js';
 import { api, apiUrl, describeError, get, post, put } from '../api/client';
 import type * as V3Wire from '../api/generated/wire-home-v3';
 import type * as HiWire from '../api/generated/wire-home-interface';
@@ -250,6 +251,9 @@ export class SwHomeAdmin extends LitElement {
       this.message = done;
     } catch (err) {
       this.error = describeError(err);
+      // FIX-MH4-2572 (MH4-10): the options are drawn `live` from the saved settings - this redraw puts the pressed radio back on the
+      // saved option (Lit alone saw the same value and left the unsaved choice on the screen)
+      this.requestUpdate();
     }
   }
 
@@ -284,7 +288,7 @@ export class SwHomeAdmin extends LitElement {
   private installPane() {
     const i = this.inst;
     if (!i) return html`<sw-state-panel state="loading"></sw-state-panel>`;
-    const opt = <K extends keyof InstallSettings>(k: K, v: InstallSettings[K], title: string, note: string) => html`<label class="opt"><input type="radio" name=${k} .checked=${i[k] === v} data-install=${`${k}:${v}`} @change=${() => this.saveInstall({ [k]: v } as Partial<InstallSettings>)}><span><b>${title}</b><span class="note">${note}</span></span></label>`;
+    const opt = <K extends keyof InstallSettings>(k: K, v: InstallSettings[K], title: string, note: string) => html`<label class="opt"><input type="radio" name=${k} .checked=${live(i[k] === v)} data-install=${`${k}:${v}`} @change=${() => this.saveInstall({ [k]: v } as Partial<InstallSettings>)}><span><b>${title}</b><span class="note">${note}</span></span></label>`;
     return html`<div class="grid">
       <section class="card" aria-label="${tr('ממשק למשתמשים חדשים')}"><h3>${tr('ממשק למשתמשים חדשים')}</h3><p class="note">${tr('חל רק על מי שעוד לא הוגדר. משתמשים קיימים נשארים עם מה שיש להם.')}</p><div class="opts">
         ${opt('default_mode', 'full_all', tr('ממשק מלא לכולם'), tr('ברירת המחדל. כל אחד יכול לעבור לממשק הביתי מהתפריט האישי.'))}
@@ -318,7 +322,7 @@ export class SwHomeAdmin extends LitElement {
     if (!i) return html`<sw-state-panel state="loading"></sw-state-panel>`;
     const done = tr('נשמר. מסכי הקיר יקבלו את השינוי בטעינה הבאה של הנתונים.');
     const save = (patch: Partial<InstallSettings>) => this.saveInstall(patch, done);
-    const opt = <K extends 'wall_night_dim' | 'wall_takeover'>(k: K, v: InstallSettings[K], title: string, note: string) => html`<label class="opt"><input type="radio" name=${k} .checked=${i[k] === v} data-install=${`${k}:${v}`} ?disabled=${k === 'wall_night_dim' && i.wall_night === 'off'} @change=${() => save({ [k]: v } as Partial<InstallSettings>)}><span><b>${title}</b><span class="note">${note}</span></span></label>`;
+    const opt = <K extends 'wall_night_dim' | 'wall_takeover'>(k: K, v: InstallSettings[K], title: string, note: string) => html`<label class="opt"><input type="radio" name=${k} .checked=${live(i[k] === v)} data-install=${`${k}:${v}`} ?disabled=${k === 'wall_night_dim' && i.wall_night === 'off'} @change=${() => save({ [k]: v } as Partial<InstallSettings>)}><span><b>${title}</b><span class="note">${note}</span></span></label>`;
     const mins = (['1', '2', '5', '10', '15'] as const).map((m) => ({ value: m, label: m === '1' ? tr('דקה') : tr('{m} דק׳', { m }), attrs: { 'data-rest-after': m } }));
     const time = (k: 'wall_night_start' | 'wall_night_end', label: string) => html`<label>${label}<input type="time" lang=${dateInputLang()} step="60" dir="ltr" data-install-time=${k} .value=${i[k]} ?disabled=${i.wall_night === 'off'} @change=${(e: Event) => { const v = (e.target as HTMLInputElement).value; if (/^\d{2}:\d{2}$/.test(v) && v !== i[k]) void save({ [k]: v }); }}></label>`;
     const empty = i.wall_night === 'on' && i.wall_night_start === i.wall_night_end;

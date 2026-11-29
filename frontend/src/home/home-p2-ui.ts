@@ -8,6 +8,7 @@ import { getFamily, type FamilyInfo } from './home-p2-api';
 import { moreTiles } from './more-registry';
 import { tr } from '../i18n/msg/home';
 import { isoZ } from '../api/day-format';
+import { zoneFormat } from './home-zone';
 
 const P2_TILES = new Set(['presence', 'calendar', 'notices', 'tickets', 'schedules', 'weather', 'notif']);
 
@@ -77,11 +78,12 @@ const plus = html`<svg class="hi" viewBox="0 0 24 24" aria-hidden="true"><path d
 export const DAY_LETTER = [tr('א׳'), tr('ב׳'), tr('ג׳'), tr('ד׳'), tr('ה׳'), tr('ו׳'), tr('ש׳')];
 export const DAY_NAME = [tr('ראשון'), tr('שני'), tr('שלישי'), tr('רביעי'), tr('חמישי'), tr('שישי'), tr('שבת')];
 export const DAY_KEY = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
-const TZ = 'Asia/Jerusalem';
-const F_HM = new Intl.DateTimeFormat(uiLocale(), { hour: '2-digit', minute: '2-digit', timeZone: TZ, hourCycle: 'h23' });
-const F_DM = new Intl.DateTimeFormat(uiLocale(), { day: 'numeric', month: 'numeric', timeZone: TZ });
-const F_YMD = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: TZ });
-const F_WD = new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: TZ });
+// FIX-MH4-2572 (MH4-05): the installation's zone (was a fixed Asia/Jerusalem)
+const zf = (locale: string, o: Omit<Intl.DateTimeFormatOptions, 'timeZone'>) => ({ format: (d: Date) => zoneFormat(locale, o).format(d) });
+const F_HM = zf(uiLocale(), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const F_DM = zf(uiLocale(), { day: 'numeric', month: 'numeric' });
+const F_YMD = zf('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' });
+const F_WD = zf('en-US', { weekday: 'short' });
 
 export const timeOf = (iso: string) => F_HM.format(new Date(iso));
 const dayMonth = (d: Date) => F_DM.format(d);

@@ -138,6 +138,9 @@ export interface EmergencyState extends Pick<Wire.DwEmergencyState, 'enabled' | 
   recent?: Incident[];
   home_widget?: boolean;
   foreign_paused?: ForeignPaused[];
+  /** FIX-WA3-2572 (WA3-02): a release that left doors held (`released_partial`, `held_doors` > 0) - offered again, with a fresh
+   * confirmation, sent in the name of the person who presses it. Present only while no incident is active. */
+  release_again?: Incident | null;
 }
 
 export type Prepared = Omit<Wire.DwPrepared, 'scope_type'> & { scope_type: ScopeType };

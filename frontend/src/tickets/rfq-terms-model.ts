@@ -107,7 +107,7 @@ export function scheduleExact(t: RfqAwardTerms): boolean {
  * an instalment settled by the vendor's own payment demand (`settled` paid / in payment) shows that, offers no new demand and no "paid"
  * mark (a stale open manager demand may still be cancelled), and a paid one no date change (the server would answer 409
  * `instalment_paid`). `demand` / `move` = the viewer may (the terms' `can` and the API is there). */
-export interface InstalmentOffers { settled: 'paid' | 'in_payment' | null; create: boolean; paid: boolean; cancel: boolean; move: boolean }
+interface InstalmentOffers { settled: 'paid' | 'in_payment' | null; create: boolean; paid: boolean; cancel: boolean; move: boolean }
 export function instalmentOffers(it: Pick<RfqInstalment, 'due' | 'amount_minor' | 'demand' | 'settled'>, can: { demand: boolean; move: boolean }): InstalmentOffers {
   const dm = it.demand ?? null;
   const settled = it.settled ?? null;

@@ -16,6 +16,7 @@ from typing import Any, Callable
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
+from .. import timeutil
 from . import oauth, rest
 from .adapter import Binding, ConnectionInfo, ExtCalendar, ExtDeletion, ExtEvent, Health, NeedsReauth, OutEvent, PullResult, PushResult, SyncError
 
@@ -44,13 +45,30 @@ def _when(w: Any) -> dt.datetime | None:
     return t.replace(tzinfo=tz).astimezone(UTC)
 
 
-def to_ext(item: dict[str, Any]) -> ExtEvent | ExtDeletion | None:
+def _day(w: Any, home: ZoneInfo) -> dt.datetime | None:
+    """FIX-CAL3-2571 (CU4-06): an all-day boundary is a DATE (Graph writes it as midnight of the zone it answers in - UTC here): its
+    date part, as midnight of the installation's zone (as google._parse_when and ics._when read a date)."""
+    if not isinstance(w, dict) or not isinstance(w.get("dateTime"), str):
+        return None
+    try:
+        d = dt.date.fromisoformat(w["dateTime"][:10])
+    except ValueError:
+        return None
+    return dt.datetime.combine(d, dt.time(0, 0), home).astimezone(UTC)
+
+
+def to_ext(item: dict[str, Any], home_tz: str = "UTC") -> ExtEvent | ExtDeletion | None:
+    """`home_tz`: the installation's zone (Binding.tz) - where an all-day entry's dates begin and end."""
     uid = item.get("id")
     if not isinstance(uid, str) or not uid:
         return None
     if "@removed" in item or item.get("isCancelled"):
         return ExtDeletion(uid)
-    s, e = _when(item.get("start")), _when(item.get("end"))
+    home = timeutil.zone(home_tz or "UTC") if item.get("isAllDay") else None
+    if home is not None:  # CU4-06: a date, never a UTC instant (00:00-00:00 UTC was stored as 02:00-02:00 local)
+        s, e = _day(item.get("start"), home), _day(item.get("end"), home)
+    else:
+        s, e = _when(item.get("start")), _when(item.get("end"))
     if s is None or e is None:
         return None
     notes = ""
@@ -65,7 +83,7 @@ def to_ext(item: dict[str, Any]) -> ExtEvent | ExtDeletion | None:
             arx = p["value"]
     master = item.get("seriesMasterId")  # CU2-02: an occurrence / exception of a series names its master
     return ExtEvent(uid, str(item.get("@odata.etag") or item.get("changeKey") or ""), str(item.get("subject") or ""), s, e, notes, bool(item.get("isAllDay")),
-                    None, arx, series_uid=master if isinstance(master, str) and master and master != uid else None)
+                    home.key if home is not None else None, arx, series_uid=master if isinstance(master, str) and master and master != uid else None)
 
 
 def recurrence(ev: OutEvent) -> dict[str, Any] | None:
@@ -120,6 +138,14 @@ def to_body(ev: OutEvent) -> dict[str, Any]:
 class MicrosoftAdapter:
     provider = "microsoft"
 
+    def sends_series(self, event: OutEvent) -> bool:
+        """FIX-CAL3-2571 (CU3-02): False when `push` sends this recurring entry as its first instance only (`recurrence` has no Graph
+        pattern for its rule, e.g. "the first Tuesday of the month"): the engine then never reads that one event as the whole series."""
+        try:
+            return not event.rrule or recurrence(event) is not None
+        except (ValueError, KeyError):
+            return False
+
     def health(self, connection: ConnectionInfo) -> Health:
         try:
             oauth.access_token("microsoft", connection.id)
@@ -165,7 +191,7 @@ class MicrosoftAdapter:
             window = (lo, hi)  # CU2-01: a full listing holds only events that overlap [lo, hi]
         if gone:
             return PullResult(full_resync_required=True)
-        changes = [c for c in (to_ext(i) for i in items) if c is not None]
+        changes = [c for c in (to_ext(i, binding.tz or "UTC") for i in items) if c is not None]  # CU4-06: all-day dates in the installation zone
         return PullResult(changes, delta, window=window)
 
     def push(self, connection: ConnectionInfo, binding: Binding, event: OutEvent, ext_uid: str | None, etag: str | None) -> PushResult:

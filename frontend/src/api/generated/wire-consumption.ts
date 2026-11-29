@@ -685,6 +685,35 @@ export interface EnergyReadings {
   truncated: boolean;
 }
 
+/**
+ * FIX-UTIL3-2571 (CU3-03): what the typed final reading does. effect `allocation` adds `added_kwh` over [from, to]; `record` keeps
+ * the reading only (reason no_counter_data | reported | counter_events | below_counter).
+ */
+export interface EnergyReplaceFinal {
+  effect: "allocation" | "record";
+  reason: string;
+  from: string | null;
+  to: string | null;
+  last_reading_kwh: number | null;
+  added_kwh: number | null;
+  typical_daily_kwh: number | null;
+  expected_kwh: number | null;
+}
+
+/** POST meters/{id}/replace/preview: nothing is saved. `needs_confirm`: the replacement needs `confirm: true`. */
+export interface EnergyReplacePreview {
+  at: string;
+  final: EnergyReplaceFinal | null;
+  warnings: EnergyReplaceWarning[];
+  needs_confirm: boolean;
+  undo_window_hours: number;
+}
+
+export interface EnergyReplaceWarning {
+  code: "outlier" | "reset_seen";
+  at: string | null;
+}
+
 export interface EnergySeries {
   meter_id: string;
   step: "15m" | "1d" | "1h";
@@ -1346,6 +1375,35 @@ export interface WaterRecipients {
   groups: string[];
 }
 
+/**
+ * FIX-UTIL3-2571 (CU3-03): what the typed final reading does (litres). effect `allocation` adds `added_l` over [from, to]; `record`
+ * keeps the reading only (reason no_counter_data | reported | counter_events | below_counter).
+ */
+export interface WaterReplaceFinal {
+  effect: "allocation" | "record";
+  reason: string;
+  from: string | null;
+  to: string | null;
+  last_reading_l: number | null;
+  added_l: number | null;
+  typical_daily_l: number | null;
+  expected_l: number | null;
+}
+
+/** POST meters/{id}/replace/preview: nothing is saved. `needs_confirm`: the replacement needs `confirm: true`. */
+export interface WaterReplacePreview {
+  at: string | null;
+  final: WaterReplaceFinal | null;
+  warnings: WaterReplaceWarning[];
+  needs_confirm: boolean;
+  undo_window_hours: number;
+}
+
+export interface WaterReplaceWarning {
+  code: "outlier" | "reset_seen";
+  at: string | null;
+}
+
 export interface WaterRetention {
   draft_days: number;
   bill_years: number;
@@ -1467,6 +1525,8 @@ export interface WaterStatus {
   can_bills: boolean;
   meters: number;
   time_zone?: string | null;
+  night_from?: string | null;
+  night_to?: string | null;
 }
 
 export interface WaterStatusMeter {
@@ -1545,6 +1605,7 @@ export interface ConsumptionRoutes {
   "POST /api/v1/energy/meters": EnergyMeter;
   "PATCH /api/v1/energy/meters/{meter_id}": EnergyMeter;
   "DELETE /api/v1/energy/meters/{meter_id}": EnergyMeter;
+  "POST /api/v1/energy/meters/{meter_id}/replace/preview": EnergyReplacePreview;
   "POST /api/v1/energy/meters/{meter_id}/replace": EnergyMeter;
   "GET /api/v1/energy/meters/{meter_id}/manual-readings": EnergyReadingLog;
   "POST /api/v1/energy/meters/{meter_id}/manual-readings": EnergyManualReadingSaved;
@@ -1605,6 +1666,7 @@ export interface ConsumptionRoutes {
   "POST /api/v1/infra/water/meters": WaterMeter;
   "PATCH /api/v1/infra/water/meters/{meter_id}": WaterMeter;
   "DELETE /api/v1/infra/water/meters/{meter_id}": WaterMeter;
+  "POST /api/v1/infra/water/meters/{meter_id}/replace/preview": WaterReplacePreview;
   "POST /api/v1/infra/water/meters/{meter_id}/replace": WaterMeter;
   "GET /api/v1/infra/water/meters/{meter_id}/series": WaterSeries;
   "GET /api/v1/infra/water/meters/{meter_id}/readings": WaterReadings;

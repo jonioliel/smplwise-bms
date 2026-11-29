@@ -700,6 +700,9 @@ function writeCache(u: string, v: { mode: TabMode | null; groups: TabModeGroups 
 
 /** Once the session is known: this user's cached choice at once (first paint; a cached copy belongs to one user id), then the server's. */
 export async function loadTabsMode(userId: string, api: boolean): Promise<void> {
+  // FIX-FE4-2572 (FE4-07): another user signed in - the previous user's saves still on their way no longer count for this one (their
+  // answers are ignored: `user !== who`), so the next save of a key starts from this user's own value, never from the other user's
+  if (user !== userId) optimistic.clear();
   user = userId;
   remote = api;
   const cached = readCache();

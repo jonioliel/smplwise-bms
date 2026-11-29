@@ -8,7 +8,7 @@
  *   rule that the phone is told the signed payload's own words (signPayload, api/device-key-prompt.ts).
  * Shapes: generated from the backend's response models (smplwise/wire/device_keys.py, factor_policy.py, user_factors.py).
  */
-import { api, get, post } from './client';
+import { api, ApiError, get, post } from './client';
 import { signedPromptText } from './device-key-prompt';
 import type { DeviceKeyChallenge, DeviceKeyList, DeviceKeyRevoked, DeviceKeyRow } from './generated/wire-device-keys';
 import type { StepUpProof } from './generated/wire-second-factor';
@@ -32,14 +32,18 @@ export const userFactors = (userId: string) => get<UserFactors>(`security/user-f
 
 /** The Android app's phone-key bridge (mobile/android-shell BridgeScript.kt `window.ArxApp.deviceKey`), only in the top-level page. */
 interface DeviceKeyBridge {
-  status(): Promise<{ available?: boolean; exists?: boolean; keyId?: string | null; authKind?: string }>;
+  /** FIX-SA3-2571 (SA3-01): `pending` / `pendingFp` - a new key created by `create` that waits for the server (its 16-hex fingerprint prefix). */
+  status(): Promise<{ available?: boolean; exists?: boolean; keyId?: string | null; authKind?: string; pending?: boolean; pendingFp?: string | null }>;
   /** FIX-PHONEKEY-2570 (SA2-02): an app with `signedPrompt` builds its prompt from the signed payload and ignores the second argument. */
   sign(payload: string, text?: string): Promise<{ signature?: string }>;
   /** MFA-DEVICEKEY-2490: a new key for this server (a tap is needed); `payload` = the register payload (the attestation challenge). */
-  create?(o: { authKind: string; payload: string }): Promise<{ publicKey?: string; authKind?: string; attestation?: string[] }>;
+  /** FIX-SA3-2571 (review 6 R6SM-12): `replaceFp` - the waiting key the page checked the server does not hold (else the app refuses `pending`). */
+  create?(o: { authKind: string; payload: string; replaceFp?: string }): Promise<{ publicKey?: string; authKind?: string; attestation?: string[] }>;
   setKeyId?(keyId: string): Promise<unknown>;
   /** FIX-PHONEKEY-2570: true in an app whose prompt shows the signed payload's own words (DeviceKeyPolicy.promptOf). */
   readonly signedPrompt?: boolean;
+  /** FIX-SA3-2571 (SA3-01): true in an app whose `create` keeps the active key until `setKeyId` hands over the server's id of the new one. */
+  readonly atomicKeys?: boolean;
 }
 
 export function deviceKeyBridge(): DeviceKeyBridge | null {
@@ -50,19 +54,20 @@ export function deviceKeyBridge(): DeviceKeyBridge | null {
 
 /** FIX-PHONEKEY-2570 (SA2-01): the first Android app version that registers a phone key from the page and shows the signed action on
  * the phone's own prompt (mobile/android-shell gradle.properties arxVersionName). Shown to the person; the check itself is by capability. */
-export const PHONE_KEY_APP_VERSION = '2.1.0';
+export const PHONE_KEY_APP_VERSION = '2.1.1'; // FIX-SA3-2571 (SA3-01): the app that keeps its key until the server confirmed the new one
 
 /**
  * FIX-PHONEKEY-2570 (SA2-01): can THIS page register a phone key?
  * - `ready`: inside the Android app whose bridge creates a key and whose prompt shows the signed action (`signedPrompt`);
- * - `update`: inside an older app (its prompt would show the page's text - SA2-02 - or it cannot create a key): update the app first;
+ * - `update`: inside an older app (its prompt would show the page's text - SA2-02 - or it cannot create a key, or - FIX-SA3-2571 SA3-01 -
+ *   it deletes its key before the server accepted the new one): update the app first;
  * - `no_app`: a browser (or a frame): a phone key is added in the Android app only.
  */
 export type DeviceKeyEnrolment = 'ready' | 'update' | 'no_app';
 export function deviceKeyEnrolment(): DeviceKeyEnrolment {
   const b = deviceKeyBridge();
   if (!b) return 'no_app';
-  return typeof b.create === 'function' && typeof b.setKeyId === 'function' && b.signedPrompt === true ? 'ready' : 'update';
+  return typeof b.create === 'function' && typeof b.setKeyId === 'function' && b.signedPrompt === true && b.atomicKeys === true ? 'ready' : 'update';
 }
 
 /** What the app says about its own key for this server: `keyId` null = no key, or a key the server never confirmed. */
@@ -70,13 +75,16 @@ export interface AppDeviceKey {
   available: boolean;
   exists: boolean;
   keyId: string | null;
+  /** FIX-SA3-2571 (SA3-01): the fingerprint prefix of a new key that waits for the server's confirmation (null: none waits). */
+  pendingFp: string | null;
 }
 export async function appDeviceKey(): Promise<AppDeviceKey | null> {
   const b = deviceKeyBridge();
   if (!b) return null;
   try {
     const st = await b.status();
-    return { available: st.available !== false, exists: !!st.exists, keyId: st.exists && typeof st.keyId === 'string' && st.keyId ? st.keyId : null };
+    const fp = st.pending && typeof st.pendingFp === 'string' && /^[0-9a-f]{16}$/.test(st.pendingFp) ? st.pendingFp : null;
+    return { available: st.available !== false, exists: !!st.exists, keyId: st.exists && typeof st.keyId === 'string' && st.keyId ? st.keyId : null, pendingFp: fp };
   } catch {
     return null;
   }
@@ -120,6 +128,39 @@ export class DeviceKeyNotKept extends Error {
   }
 }
 
+/** FIX-SA3-2571 (SA3-01): the registration was sent but its answer did not arrive, and the list could not be read to check: the phone
+ * keeps its previous key and the new one waits; the next visit of the screen adopts it when the server has it (adoptPendingKey). */
+export class DeviceKeyOutcomeUnknown extends Error {
+  constructor(readonly cause: unknown) {
+    super('outcome_unknown');
+  }
+}
+
+/**
+ * FIX-SA3-2571 (SA3-01): the key the app created and the server registered, although the page never got the registration's answer - the
+ * row of `list` whose `fp` is the app's waiting key. The app then makes it its active key (setKeyId). Null: the server has no such row
+ * (the waiting key stays unused; nothing on the phone is deleted).
+ */
+export async function adoptPendingKey(list: DeviceKeyList, app: AppDeviceKey | null): Promise<DeviceKeyRow | null> {
+  const b = deviceKeyBridge();
+  const fp = app?.pendingFp;
+  if (!b?.setKeyId || !fp) return null;
+  const row = list.keys.find((k) => k.fp === fp);
+  if (!row) return null;
+  try {
+    await b.setKeyId(row.id);
+  } catch {
+    throw new DeviceKeyNotKept(row);
+  }
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(DEVICE_KEY_CHANGED));
+  return row;
+}
+
+/** A refusal the server answered for sure (nothing was registered); anything else - no answer, a 5xx - leaves the outcome unknown. */
+function definitelyRefused(err: unknown): boolean {
+  return err instanceof ApiError && err.status >= 400 && err.status < 500;
+}
+
 /** FIX-PHONEKEY-2570 (SA2-01): this app's key was added - the approval watcher (shell/push-approval-watch.ts) looks again, no reload. */
 export const DEVICE_KEY_CHANGED = 'sw-device-key-changed';
 
@@ -131,29 +172,64 @@ export const DEVICE_KEY_CHANGED = 'sw-device-key-changed';
  * dialog asks and the request is sent once more, api/client.ts), a first factor needs a recent sign-in (403 `reauth_required`), the
  * auth kind and the attestation mode; it audits the registration and every refusal (`auth.device_key.registered` / `.refused`).
  * Throws DeviceKeyCancelled (the app's reason: no_app | cancelled | no_gesture | unavailable | refused | error | failed | timeout),
- * an ApiError from the server, or DeviceKeyNotKept.
+ * an ApiError from the server, DeviceKeyNotKept or DeviceKeyOutcomeUnknown.
+ * FIX-SA3-2571 (third deep review SA3-01, owner decision a): atomic between the phone and the server. The app creates the new key BESIDE
+ * its active key and replaces the active key only in setKeyId, after the server's answer; a refusal leaves the phone as it was. When the
+ * answer is lost (no answer in time, a 5xx) the page reads the list again and adopts the new key if the server registered it (its `fp`);
+ * if the list cannot be read either, nothing is deleted and the next visit checks again. The server's own rule (a confirmation, or a
+ * sign-in within 5 minutes) is asked at the challenge already (SA3-03), before the phone creates anything.
  */
 export async function registerDeviceKey(label: string): Promise<DeviceKeyRow> {
   const b = deviceKeyBridge();
   if (!b || deviceKeyEnrolment() !== 'ready' || !b.create || !b.setKeyId) throw new DeviceKeyCancelled('no_app');
+  // review 6 R6SM-12: a key that already waits on the phone may be registered (an earlier answer was lost, the server finished late):
+  // read the list first - adopt it when the server holds it; replace it only when the list says the server does not
+  const before = await appDeviceKey();
+  let replaceFp: string | undefined;
+  if (before?.pendingFp) {
+    let list: DeviceKeyList;
+    try {
+      list = await listDeviceKeys();
+    } catch (err) {
+      throw new DeviceKeyOutcomeUnknown(err);
+    }
+    const adopted = await adoptPendingKey(list, before);
+    if (adopted) return adopted;
+    replaceFp = before.pendingFp;
+  }
   const ch = await post<DeviceKeyChallenge>('auth/device-keys/challenge', { purpose: 'register' });
   let made: { publicKey?: string; authKind?: string; attestation?: string[] };
   try {
-    made = await b.create({ authKind: ch.auth_kind, payload: ch.payload });
+    made = await b.create({ authKind: ch.auth_kind, payload: ch.payload, ...(replaceFp ? { replaceFp } : {}) });
   } catch (err) {
     throw new DeviceKeyCancelled(err instanceof Error ? err.message : 'failed');
   }
   if (!made?.publicKey) throw new DeviceKeyCancelled('failed');
   const signature = await signPayload(b, ch.payload);
   const attestation = Array.isArray(made.attestation) && made.attestation.length ? made.attestation : undefined;
-  const row = await post<DeviceKeyRow>('auth/device-keys', {
-    challenge_id: ch.challenge_id,
-    public_key: made.publicKey,
-    signature,
-    label: label.trim().slice(0, 60),
-    auth_kind: made.authKind === 'biometric' ? 'biometric' : 'biometric_or_screen_lock',
-    ...(attestation ? { attestation } : {}),
-  });
+  let row: DeviceKeyRow;
+  try {
+    row = await post<DeviceKeyRow>('auth/device-keys', {
+      challenge_id: ch.challenge_id,
+      public_key: made.publicKey,
+      signature,
+      label: label.trim().slice(0, 60),
+      auth_kind: made.authKind === 'biometric' ? 'biometric' : 'biometric_or_screen_lock',
+      ...(attestation ? { attestation } : {}),
+    });
+  } catch (err) {
+    if (definitelyRefused(err)) throw err; // nothing registered; the app keeps its active key (the new one only waits)
+    // SA3-01: the answer is unknown - did the server register the key? Re-read before anything on the phone changes.
+    let list: DeviceKeyList;
+    try {
+      list = await listDeviceKeys();
+    } catch {
+      throw new DeviceKeyOutcomeUnknown(err);
+    }
+    const adopted = await adoptPendingKey(list, await appDeviceKey());
+    if (!adopted) throw err; // the server has no such key: a failed registration, the phone unchanged
+    return adopted;
+  }
   try {
     await b.setKeyId(row.id);
   } catch {

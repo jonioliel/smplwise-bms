@@ -320,5 +320,6 @@ test('Q3a (SCR-28): the home recordings position is the session start plus the p
   expect(playerMinute(s, 2, TZ, '2026-11-26', 1)).toBeCloseTo(600 + 2 / 60, 6);
   const rec = code('home/home-recordings.ts');
   expect(rec).not.toMatch(/st\.t = Math\.min\(1439\.99, st\.t \+ 1 \/ 60\)/);
-  expect(rec).toMatch(/const m = playerMinute\(st\.session, p\?\.mediaTime, st\.tz, dateOf\(st\.back\), \(Date\.now\(\) - answeredAt\) \/ 1000\);/);
+  // FIX-MH4-2572 (MH4-06): the day the timeline shows (playDay), never "today minus back" recomputed
+  expect(rec).toMatch(/const m = playerMinute\(st\.session, p\?\.mediaTime, st\.tz, playDay\(\), \(Date\.now\(\) - answeredAt\) \/ 1000\);/);
 });

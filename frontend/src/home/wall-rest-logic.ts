@@ -11,6 +11,7 @@
 //   call always comes first: while it rings, no takeover is drawn over it. `call_only` keeps the 2.47 behaviour (only the door call).
 import { KioskIdle, type IdlePhase, type IdleScheduler } from '../map/kiosk-idle';
 import { noticeNewHours, NOTICE_NEW_DEFAULT_H } from './wall-notice-logic';
+import { homeZone } from './home-zone';
 
 type NightDim = 'soft' | 'medium' | 'strong';
 type Takeover = 'alarm_urgent' | 'alarm' | 'call_only';
@@ -68,11 +69,10 @@ export function inWindow(mins: number, start: number, end: number): boolean {
   return start < end ? mins >= start && mins < end : mins >= start || mins < end;
 }
 
-const ZONE = 'Asia/Jerusalem';
 const PARTS = new Map<string, Intl.DateTimeFormat>();
 
 /** The local wall-clock minute of an instant in the installation's zone (by IANA zone, never a fixed offset - AGENTS.md). */
-export function localMinutes(at: number, zone = ZONE): number {
+export function localMinutes(at: number, zone = homeZone()): number { // FIX-MH4-2572 (MH4-05): the installation's zone
   let f = PARTS.get(zone);
   if (!f) {
     f = new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -83,7 +83,7 @@ export function localMinutes(at: number, zone = ZONE): number {
 }
 
 /** Night now, by the settings (off = never night). */
-export function isNight(s: WallSettings, at: number, zone = ZONE): boolean {
+export function isNight(s: WallSettings, at: number, zone = homeZone()): boolean {
   return s.night && inWindow(localMinutes(at, zone), s.nightStart, s.nightEnd);
 }
 

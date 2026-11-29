@@ -344,6 +344,15 @@ export class SystemAutomations extends LitElement {
     return !same(this.draft, this.saved);
   }
 
+  /** FIX-SA3-2571 (third deep review SA3-09): after the recycle bin closes only its own lists are read again - a full load() replaced the
+   * settings draft from the server, so edits waiting behind the save bar vanished without a word. */
+  private async reloadTrash() {
+    const api = autoApi();
+    const [trash, review] = await Promise.all([api.trash().catch(() => this.trash), api.review().catch(() => this.review)]);
+    this.trash = trash;
+    this.review = review;
+  }
+
   private async load() {
     this.error = '';
     await autoReady();
@@ -642,7 +651,7 @@ export class SystemAutomations extends LitElement {
             ${this.dirty ? html`<sw-button variant="ghost" data-settings-cancel @click=${() => { this.draft = clone(this.saved); this.error = ''; }}>${tr('ביטול')}</sw-button><sw-button variant="primary" icon="check" data-settings-save ?disabled=${this.busy} @click=${() => void this.save()}>${this.busy ? tr('שומר…') : tr('שמירה')}</sw-button>` : nothing}
           </div>`
         : nothing}
-      <automation-drawer .trash=${true} .open=${this.trashOpen} .status=${this.status} .now=${this.now} @drawer-close=${() => { this.trashOpen = false; void this.load(); }}></automation-drawer>
+      <automation-drawer .trash=${true} .open=${this.trashOpen} .status=${this.status} .now=${this.now} @drawer-close=${() => { this.trashOpen = false; void this.reloadTrash(); }}></automation-drawer>
     </sw-page>`;
   }
 }

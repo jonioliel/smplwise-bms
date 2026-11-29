@@ -255,6 +255,8 @@ export interface AutomationsItemTarget {
 export interface AutomationsItemWarning {
   code: string;
   message: string;
+  path?: string | null;
+  entities?: string[] | null;
 }
 
 /** §3.1 row 2 - visibility is applied before filters, totals and pagination. */

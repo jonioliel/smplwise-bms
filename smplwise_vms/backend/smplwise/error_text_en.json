@@ -893,6 +893,8 @@
 "הסדרה ארוכה מדי.": "The series is too long.",
 "לא ידוע אם בדיקת הדיסק הקודמת התחילה. חכו כשתי דקות ובדקו את מצב הדיסק לפני לחיצה חוזרת.": "It is not known whether the previous disk check started. Wait about two minutes and check the disk status before pressing again.",
 "לא ידוע אם הפקודה הגיעה להתקן: הקשר נפסק אחרי שהיא נשלחה. בדקו את מצב ההתקן לפני לחיצה חוזרת.": "It is not known whether the command reached the device: the link dropped after it was sent. Check the device before pressing again.",
+"לא ידוע אם הפקודה הגיעה ללוח האזעקה: הקשר נפסק אחרי שהיא נשלחה. מצב הלוח יתעדכן בעוד רגע - בדקו אותו לפני לחיצה חוזרת.": "It is not known whether the command reached the alarm panel: the link dropped after it was sent. The panel's state will update in a moment - check it before pressing again.",
+"לא ידוע אם שינוי התור בוצע: הקשר עם שרת המוזיקה נפסק אחרי שהבקשה נשלחה. רעננו את התור ובדקו לפני ניסיון נוסף.": "It is not known whether the queue change was made: the link to the music server dropped after the request was sent. Refresh the queue and check before trying again.",
 "לא ניתן להשלים את בדיקת ההתנגשויות של הסדרה (היא ארוכה מדי). קצרו את הסדרה או הגבילו אותה.": "The conflict check for this series could not be completed (it is too long). Shorten the series or limit it.",
 "הסוד המבוקש אינו מוכר.": "The requested secret is not recognised.",
 "הסיסמה אינה תקינה (תווי ASCII בלבד).": "The password is not valid (ASCII characters only).",
@@ -2363,5 +2365,12 @@
 "בתיק יש פריטים שאינך רשאי לראות או לנהל, ולכן אי אפשר לשנות או למחוק אותו. פנה למי שמנהל את כל המצלמות של התיק.": "The case has items you may not see or manage, so it cannot be changed or deleted. Ask someone who manages all the cameras of the case.",
 "אסימון לקריאת קריאות יכול לכלול רק מחלקות שאתה חבר בהן. בלי רשימת מחלקות נדרשת הרשאת כל המחלקות.": "A token that reads tickets can include only departments you are a member of. Without a list of departments it needs the all-departments permission.",
 "החשבון שלך אינו פעיל.": "Your account is not active.",
-"לעמדה הזו כבר נעשה ניסיון פתיחה בלי בדיקה ב־10 הדקות האחרונות. ניסיון נוסף - בתוך בדיקה, או מאוחר יותר.": "A door-open attempt without a check run was already made for this station in the last 10 minutes. Try again within a check run, or later."
+"לעמדה הזו כבר נעשה ניסיון פתיחה בלי בדיקה ב־10 הדקות האחרונות. ניסיון נוסף - בתוך בדיקה, או מאוחר יותר.": "A door-open attempt without a check run was already made for this station in the last 10 minutes. Try again within a check run, or later.",
+"מועד ההחלפה בתוך תקופה שכבר חויבה. אפשר להחליף רק אחרי סוף החיוב האחרון.": "The replacement time is inside a period that was already billed. Replace only after the end of the last bill.",
+"מועד ההחלפה לפני הקריאה האחרונה של המונה במערכת.": "The replacement time is before the meter's latest reading in the system.",
+"הקריאה הסופית גבוהה מהסביר להספק המרבי של המונה מאז הדיווח האחרון. בדקו את הקריאה.": "The final reading is higher than the meter's maximum power allows since its last report. Check the reading.",
+"הקריאה הסופית חריגה לעומת הצריכה בימים האחרונים. בדקו אותה ואשרו את ההחלפה במפורש.": "The final reading is far from the recent daily use. Check it and confirm the replacement explicitly.",
+"הקריאה הסופית גבוהה מהסביר לספיקה המרבית של המונה מאז הדיווח האחרון. בדקו את הקריאה.": "The final reading is higher than the meter's maximum flow allows since its last report. Check the reading.",
+"בטיוטת המבנה יש שינויים שלא פורסמו. השחזור ימחק אותם, והם לא נשמרים בהיסטוריה.": "The structure draft has unpublished changes. Restoring deletes them, and they are not kept in the history.",
+"הבקשה הקודמת עדיין מטופלת. חכו רגע ובדקו את התוצאה לפני ששולחים שוב.": "The previous request is still being handled. Wait a moment and check the result before sending again."
 }

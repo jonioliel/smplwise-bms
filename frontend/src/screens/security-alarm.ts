@@ -12,6 +12,7 @@ import {
   ARM_LABEL,
   CODE_ERROR_LABEL,
   alarmPanels,
+  alarmStale,
   panelAction,
   panelState,
   setMyPin,
@@ -24,6 +25,7 @@ import {
   type CodePrompt,
 } from '../api/alarm';
 import { ApiError, describeError } from '../api/client';
+import { answerLost } from '../api/physical-outcome';
 import { awaitAction, subscribeHa, type HaActionRecord } from '../api/ha';
 import { Latest } from '../api/latest';
 import { PollController } from '../components/poll-controller';
@@ -102,6 +104,9 @@ export class SecurityAlarm extends LitElement {
   @property() panelId = '';
   @state() private data: AlarmPanels | null = null;
   @state() private error = '';
+  /** FIX-UTIL3-2571 (CU3-08): failed reads in a row since the last good one, and when that was */
+  @state() private misses = 0;
+  @state() private lastOkAt: string | null = null;
   @state() private loading = true;
   @state() private filter: Filter = 'all';
   @state() private zoneView: ZoneView = storedZoneView();
@@ -284,6 +289,23 @@ export class SecurityAlarm extends LitElement {
     .hero.changed .shield,
     .hero.changed .state-label {
       animation: state-in var(--sw-t-med) var(--sw-ease) both;
+    }
+    /* FIX-UTIL3-2571 (CU3-08): the last read is not current - said on the hero, the actions disabled */
+    .stale-note {
+      grid-column: 1 / -1;
+      display: flex;
+      align-items: center;
+      gap: var(--sw-s-2);
+      padding: var(--sw-s-2) var(--sw-s-3);
+      border-radius: var(--sw-r-md);
+      background: var(--sw-warning-soft);
+      font-size: var(--sw-fs-sm);
+    }
+    .stale-tag {
+      margin-inline-start: var(--sw-s-2);
+      font-size: var(--sw-fs-sm);
+      font-weight: var(--sw-fw-semibold);
+      color: var(--sw-warning-text);
     }
     @media (prefers-reduced-motion: reduce) {
       .hero[data-tone='triggered'] .shield::after,
@@ -1084,13 +1106,21 @@ export class SecurityAlarm extends LitElement {
       this.data = data;
       if (isApi()) noteAlarmPanels(this.data.panels.length); // the navigation's "is there a panel" answer, refreshed for free
       this.error = '';
+      this.misses = 0;
+      this.lastOkAt = new Date().toISOString();
       this.watched = new Set(this.data.panels.flatMap((p) => [p.entity_id, ...p.zones.flatMap((z) => [z.entity_id, ...(z.aux ?? []), ...(z.bypass ? [z.bypass.entity_id] : [])]), ...p.unpaired_controls.map((c) => c.entity_id)]));
     } catch (err) {
       if (!current()) return;
       if (!quiet || !this.data) this.error = describeError(err);
+      if (this.data) this.misses += 1; // CU3-08: the last read stays on screen, marked "not current" after ALARM_STALE_MISSES
     } finally {
       if (current()) this.loading = false; // the newest read ends the loading state (a dropped one leaves it to the newer)
     }
+  }
+
+  /** CU3-08: why the shown state is not current (the platform link down / the server not answering), null while it is. */
+  private get stale(): 'link' | 'server' | null {
+    return this.data ? alarmStale(this.misses, this.data.sync) : null;
   }
 
   private get panel(): AlarmPanel | null {
@@ -1195,7 +1225,12 @@ export class SecurityAlarm extends LitElement {
         this.codeError = CODE_ERROR_LABEL[code] ?? describeError(err);
       } else {
         this.closeDialog();
-        this.flash(CODE_ERROR_LABEL[code] ?? describeError(err));
+        // FIX-FE4-2572 (FE4-07): a lost answer (no answer, a proxy's 5xx page) may hide a command the panel carried out - say so; the
+        // panel's own state (the read below, the push, the 15 s poll) shows what happened. Nothing is sent again.
+        if (answerLost(err)) {
+          this.flash(tr('לא ידוע אם הפקודה בוצעה · בדקו את מצב הלוח לפני שליחה חוזרת'));
+          void this.load(true);
+        } else this.flash(CODE_ERROR_LABEL[code] ?? describeError(err));
       }
     } finally {
       this.busy = false;
@@ -1289,24 +1324,30 @@ export class SecurityAlarm extends LitElement {
     const zonesById = new Map(p.zones.map((z) => [z.entity_id, z]));
     const name = (id: string) => zonesById.get(id)?.name ?? id;
     const sent = this.sent && this.sent.entity === p.entity_id ? this.sent : null;
-    return html`<section class="hero ${this.stateFlash ? 'changed' : ''}" data-tone=${st.tone} data-alarm-state=${p.state ?? 'unknown'} data-alarm-panel=${p.entity_id}>
+    const stale = this.stale; // CU3-08: never "armed / disarmed" as fresh while the server or the link is down
+    return html`<section class="hero ${this.stateFlash ? 'changed' : ''}" data-tone=${stale ? 'offline' : st.tone} data-alarm-state=${p.state ?? 'unknown'} data-alarm-panel=${p.entity_id} data-alarm-stale=${stale ?? ''}>
       <div class="state-row">
         <span class="shield" aria-hidden="true"><sw-icon name=${st.tone === 'triggered' ? 'warning' : disarmed ? 'unlock' : 'shield'} size=${30}></sw-icon></span>
         <div>
-          <div class="state-label" role="status" aria-live="polite">${st.label}</div>
+          <div class="state-label" role="status" aria-live="polite">${st.label}${stale ? html`<span class="stale-tag" data-alarm-stale-tag>${tr('לא עדכני')}</span>` : nothing}</div>
           <div class="meta">${p.name}${p.changed_by ? tr(' · שונה על ידי {changed_by}', { changed_by: p.changed_by }) : ''}${p.last_changed ? ` · ${when(p.last_changed)}` : ''}</div>
         </div>
       </div>
       <div class="actions">
         ${p.can.arm
-          ? p.arm_modes.filter((m) => m !== 'arm_custom_bypass' || p.can.bypass).map((m) => html`<sw-button variant=${m === 'arm_away' ? 'primary' : 'secondary'} icon="shield" data-arm=${m} ?disabled=${this.busy || !p.available || p.state === m.replace('arm_', 'armed_')}
+          ? p.arm_modes.filter((m) => m !== 'arm_custom_bypass' || p.can.bypass).map((m) => html`<sw-button variant=${m === 'arm_away' ? 'primary' : 'secondary'} icon="shield" data-arm=${m} ?disabled=${this.busy || !p.available || !!stale || p.state === m.replace('arm_', 'armed_')}
               @click=${() => this.start({ kind: 'panel', action: m, panel: p, prompt: p.code.arm, needsConfirm: false })}>${ARM_LABEL[m]}</sw-button>`)
           : nothing}
         ${p.can.disarm
-          ? html`<sw-button variant="danger" icon="unlock" data-disarm ?disabled=${this.busy || !p.available || disarmed}
+          ? html`<sw-button variant="danger" icon="unlock" data-disarm ?disabled=${this.busy || !p.available || !!stale || disarmed}
               @click=${() => this.start({ kind: 'panel', action: 'disarm', panel: p, prompt: p.code.disarm, needsConfirm: true })}>${ARM_LABEL.disarm}</sw-button>`
           : nothing}
       </div>
+      ${stale
+        ? html`<div class="stale-note" role="status" data-alarm-stale-note=${stale}><sw-icon name="warning" size=${16}></sw-icon><span>${stale === 'link'
+            ? tr('אין קשר למערכת האזעקה. המצב המוצג הוא האחרון שנקרא ואינו עדכני; הפעולות מושבתות עד שהקשר יחזור.')
+            : tr('אין קשר לשרת{since}. המצב המוצג אינו עדכני; הפעולות מושבתות עד שהקשר יחזור.', { since: this.lastOkAt ? tr(' מאז {t}', { t: when(this.lastOkAt) }) : '' })}</span></div>`
+        : nothing}
       ${disarmed
         ? html`<div class="ready ${p.ready.ready ? '' : 'no'}" data-alarm-ready=${p.ready.ready ? 'yes' : 'no'}>
             <sw-icon name=${p.ready.ready ? 'check' : 'warning'} size=${16}></sw-icon>
@@ -1396,7 +1437,7 @@ export class SecurityAlarm extends LitElement {
     const canToggle = !!b && b.available && (z.bypassed ? p.can.restore : p.can.bypass);
     const toggle = b
       ? html`<div class="bypass"><sw-toggle .checked=${live(z.bypassed)} label=${tr('עקיפת {name}', { name: z.name })} labelHidden data-bypass=${z.entity_id}
-            ?disabled=${!canToggle || this.busy} title=${canToggle ? '' : tr('אין הרשאה או שהמתג אינו זמין')}
+            ?disabled=${!canToggle || this.busy || !!this.stale} title=${canToggle ? '' : tr('אין הרשאה או שהמתג אינו זמין')}
             @change=${switchPress(!!z.bypassed, () => this.start({ kind: 'bypass', action: z.bypassed ? 'bypass_off' : 'bypass_on', panel: p, zone: z, prompt: p.code.bypass, needsConfirm: true }))}></sw-toggle>${tr('עקיפה')}</div>`
       : html`<span></span>`;
     if (row) {

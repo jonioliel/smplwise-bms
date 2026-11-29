@@ -13,6 +13,7 @@ export const ar = {
   stateTravelling: 'في رحلة',
   stateUnknown: 'غير معروف',
   stale: 'غير متزامن',
+  staleNoServer: 'لا اتصال بالخادم · تُعرض آخر حالة',
   summary: '{n} مصاعد',
   summaryFault: '{f} معطلة',
   summaryFire: '{k} وضع الإطفاء',

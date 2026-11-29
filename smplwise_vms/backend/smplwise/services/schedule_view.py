@@ -27,7 +27,8 @@ from . import schedule_policy as policy
 from . import schedules as store
 
 VIEW, MANAGE, SENSITIVE = "schedule.view", "schedule.manage", "schedule.sensitive"
-PERMS = (VIEW, MANAGE, SENSITIVE, "devices.read", "entity.state.read", "ha.entity.control", "devices.control", "door.unlock", "alarm.view", "alarm.arm", "alarm.disarm")
+PERMS = (VIEW, MANAGE, SENSITIVE, "devices.read", "entity.state.read", "ha.entity.control", "devices.control", "door.unlock", "alarm.view", "alarm.arm", "alarm.disarm",
+         "alarm.bypass")  # alarm.bypass: FIX-AUTOMATION3-2571 (CD3-22)
 CATALOG_LIMIT = 500
 CANDIDATE_LIMIT = 500
 CATALOG_DOMAINS = ("light", "switch", "cover", "climate", "fan", "alarm_control_panel", "lock", "button", "script", "scene", "input_boolean", "input_number", "input_select",
@@ -366,11 +367,22 @@ class Ctx:
         if cls == "script":
             out["content_hash"] = script_content_hash(entity_id, row)
             res = self._script_facts(entity_id, row, out)
+            walked = (res.get("_closure") or {}).get("walked") or []
+            if walked:  # VD4-08: the mark is bound to what the script calls too - a change of a called item revokes it by itself
+                res["content_hash"] = script_content_hash(entity_id, row, conn=self.conn, called=walked)
             self._approval(entity_id, res)
             return res
-        if row is None:
-            return out
-        return self._config_facts(entity_id, cls, row, out)
+        res = out if row is None else self._config_facts(entity_id, cls, row, out)
+        if res.get("_facts") is None:
+            # FIX-AUTOMATION3-2571 (VD3-04 item 2): a scene Arx cannot read is sensitive when its members are (or are not known at all)
+            from . import automation_scope as ascope
+
+            try:
+                steps, unknown = ascope.scene_sensitive_steps(self.actx, entity_id)
+            except Exception:  # noqa: BLE001 - never a crash of the schedules screen; not known = sensitive
+                steps, unknown = [], True
+            res["sensitive"] = bool(steps or unknown)
+        return res
 
     def _approval(self, entity_id: str, out: dict[str, Any]) -> None:
         """Owner decision 2: a script whose known steps disarm, unlock or open a door - or whose content Arx cannot read - runs from a schedule only
@@ -401,8 +413,15 @@ class Ctx:
             facts = ascope.facts_of(self.actx, cls, rd, entity_id=entity_id)
         except Exception:  # noqa: BLE001 - a config the model cannot read is "effects unknown", never a crash of the schedules screen
             return out
-        out.update(effects_known=not facts["unknown_effects"], _facts=facts, sensitive=bool(facts["sensitive"] or facts["unknown_effects"]),
-                   lowering=any(_lowering_step(s) for s in facts["steps"]))
+        # FIX-AUTOMATION3-2571 (CD3-21): what the scenes / scripts / automations it calls reach counts as its own (transitively; a call that
+        # cannot be read leaves the effects unknown, so the administrator's mark is due)
+        try:
+            closure = ascope.run_closure(self.actx, facts, entity_id=entity_id)
+        except Exception:  # noqa: BLE001 - a call the model cannot read is unknown (fail closed), never a crash of the schedules screen
+            closure = {"nested": [], "unknown": [entity_id], "sensitive": True, "step_up": [], "classes": []}
+        out.update(effects_known=not facts["unknown_effects"] and not closure["unknown"], _facts=facts, _closure=closure,
+                   sensitive=bool(facts["sensitive"] or facts["unknown_effects"] or closure["sensitive"]),
+                   lowering=any(_lowering_step(s) for s in facts["steps"] + closure["nested"]))
         if cls == "script":
             out["script_fields"] = script_fields(rd["draft"].get("fields") or [])
         return out
@@ -426,6 +445,13 @@ class Ctx:
 def _lowering_step(step: dict[str, Any]) -> bool:
     action, sens = step.get("action") or "", step.get("sens")
     if action in (policy.LOWERING_ARM_OFF, "lock.unlock", "lock.open"):
+        return True
+    # FIX-AUTOMATION3-2571 (VD4-08): a zone bypass control, a bypass arming, any other panel service (alarm_trigger ...) and a sensitive step
+    # whose target is not known lower the protection too
+    if step.get("alarm_control") or step.get("unknown_target"):
+        return True
+    if sens == "alarm" and action not in ("alarm_control_panel.alarm_arm_home", "alarm_control_panel.alarm_arm_away", "alarm_control_panel.alarm_arm_night",
+                                          "alarm_control_panel.alarm_arm_vacation"):
         return True
     return sens in ("door", "gate", "garage") and action in ("cover.open_cover", "cover.set_cover_position", "cover.toggle")
 
@@ -562,14 +588,18 @@ def action_reasons(ctx: Ctx, service: str, entity_id: str, cls: str | None, *, s
     elif cls in ("lock", "door"):
         if not a.allowed("ha.entity.control", entity_id):
             out.append(not_controllable)
-        elif service == "lock.unlock" and not a.allowed("door.unlock", entity_id):
+        elif service in ("lock.unlock", "lock.open") and not a.allowed("door.unlock", entity_id):  # R6RA-08: lock.open unlatches
             out.append(reason("grant_required", entity_id, _t("sched.needs_door_grant")))
     elif cls == "alarm":
         perm = "alarm.disarm" if _alarm_kind(service) == "disarm" else "alarm.arm"
-        if not a.allowed(perm, entity_id, own=True):
+        # FIX-AUTOMATION3-2571 (CD3-22): arming with the bypass set is a zone bypass - alarm.bypass too, as manual control (routers/alarm.py)
+        missing = perm if not a.allowed(perm, entity_id, own=True) else None
+        if missing is None and service == "alarm_control_panel.alarm_arm_custom_bypass" and not a.allowed("alarm.bypass", entity_id, own=True):
+            missing = "alarm.bypass"
+        if missing:
             from .rbac_admin import PERMISSION_LABELS
 
-            out.append(reason("grant_required", entity_id, _t("sched.needs_grant", perm=PERMISSION_LABELS[perm])))
+            out.append(reason("grant_required", entity_id, _t("sched.needs_grant", perm=PERMISSION_LABELS[missing])))
         block = remote_block(ctx, _alarm_kind(service))
         if block:
             out.append({**reason("entity_not_controllable", entity_id, block[1]), "_remote": block[0]})
@@ -588,20 +618,38 @@ def item_run_reasons(ctx: Ctx, cls: str, entity_id: str, info: dict[str, Any] | 
     facts = (info or {}).get("_facts")
     if facts is None:
         if cls == "scene":
-            return [] if a.control(entity_id) else [reason("entity_not_controllable", entity_id, _t("sched.no_run_of", name=name))]
-        if any(ctx.actx.access.wide(p) for p in (ascope.SCRIPT_RUN, ascope.SCRIPT_MANAGE)):
+            if not a.control(entity_id):
+                return [reason("entity_not_controllable", entity_id, _t("sched.no_run_of", name=name))]
+            # FIX-AUTOMATION3-2571 (VD3-04 item 2): a scene without a readable config is judged as its apply route judges it (VD2-01 /
+            # CD2-02): its state's sensitive members by their manual grants; no member list and not an integration's own = the strongest rights
+            steps, unknown = ascope.scene_sensitive_steps(ctx.actx, entity_id)
+            if unknown:
+                rr = ascope.unknown_scene_reasons(ctx.actx, entity_id)
+            else:
+                rr = (ascope.control_reasons(ctx.actx, list(dict.fromkeys(s["entity_id"] for s in steps if s["entity_id"])))
+                      + ascope.grant_reasons(ctx.actx, steps))
+        elif any(ctx.actx.access.wide(p) for p in (ascope.SCRIPT_RUN, ascope.SCRIPT_MANAGE)):
             return []
-        return [reason("entity_not_controllable", entity_id, _t("sched.script_unknown_effects", name=name))]
-    source = "integration" if (info or {}).get("_source") == "integration" else "ui"
+        else:
+            return [reason("entity_not_controllable", entity_id, _t("sched.script_unknown_effects", name=name))]
+    else:
+        source = "integration" if (info or {}).get("_source") == "integration" else "ui"
+        rr = ascope.run_reasons(ctx.actx, cls, facts, entity_id=entity_id, source=source)
+        closure = (info or {}).get("_closure")
+        if not rr and closure is not None:
+            rr = ascope.closure_reasons(ctx.actx, closure)  # FIX-AUTOMATION3-2571 (CD3-21): what the items it calls reach
     out: list[dict[str, Any]] = []
-    for r in ascope.run_reasons(ctx.actx, cls, facts, entity_id=entity_id, source=source):
+    for r in rr:
         code = r.get("code")
-        if code == "grant_required":
-            out.append({"code": "grant_required", "message": r.get("message") or "", "entity_id": entity_id})
+        if r.get("unknown_members"):
+            # FIX-AUTOMATION3-2571: the strongest-rights rule keeps its own code (403 forbidden, details.reason) as on the run routes
+            out.append({"code": "forbidden", "message": r.get("message") or "", "entity_id": entity_id, "_unknown_reason": r.get("unknown_reason") or "scene_members_unknown"})
+        elif code == "grant_required":
+            out.append({"code": "grant_required", "message": r.get("message") or "", "entity_id": entity_id, "_grant": r.get("grant"), "_member": r.get("entity_id")})  # `_` keys: the write path only
         elif r.get("_remote"):
             out.append({"code": "entity_not_controllable", "message": r.get("message") or "", "entity_id": entity_id, "_remote": r["_remote"]})
         else:
-            msg = r.get("message") if code == "entity_not_controllable" and r.get("entity_id") else _t("sched.no_run_of", name=name)
+            msg = r.get("message") if (code == "entity_not_controllable" and r.get("entity_id")) or r.get("unknown_members") else _t("sched.no_run_of", name=name)
             out.append({"code": "entity_not_controllable", "message": msg, "entity_id": entity_id})
     return out
 
@@ -943,7 +991,7 @@ def read_script_marks(conn: sqlite3.Connection) -> dict[str, dict[str, Any]]:
     return {k: v for k, v in data.items() if isinstance(k, str) and isinstance(v, dict)} if isinstance(data, dict) else {}
 
 
-def script_content_hash(entity_id: str, row: sqlite3.Row | None) -> str:
+def script_content_hash(entity_id: str, row: sqlite3.Row | None, *, conn: sqlite3.Connection | None = None, called: list[str] | tuple[str, ...] = ()) -> str:
     """What a mark is bound to: the script's configuration as the automations mirror holds it (`ha_config_items.config_json`, canonical JSON). A
     script whose configuration Arx cannot read at all hashes to its id alone - a change Arx cannot see cannot revoke its mark (recorded)."""
     cfg: Any = None
@@ -954,7 +1002,14 @@ def script_content_hash(entity_id: str, row: sqlite3.Row | None) -> str:
             cfg = row["config_json"]
     import hashlib
 
-    return hashlib.sha256(model.canonical({"entity_id": entity_id, "config": cfg}).encode("utf-8")).hexdigest()[:16]
+    doc: dict[str, Any] = {"entity_id": entity_id, "config": cfg}
+    if called and conn is not None:
+        # FIX-AUTOMATION3-2571 (VD4-08): the configurations of every item the script reaches (its closure), so that editing a called scene /
+        # script revokes the mark; a script that calls nothing hashes exactly as before
+        rows = {r["entity_id"]: r["config_json"] for r in conn.execute(
+            f"SELECT entity_id, config_json FROM ha_config_items WHERE entity_id IN ({','.join('?' * len(called))})", list(called)).fetchall()}
+        doc["called"] = {e: rows.get(e) for e in sorted(called)}
+    return hashlib.sha256(model.canonical(doc).encode("utf-8")).hexdigest()[:16]
 
 
 def script_approval_view(ctx: Ctx, entity_id: str, info: dict[str, Any]) -> dict[str, Any]:
@@ -1012,6 +1067,10 @@ def _issues(ctx: Ctx, r: Row, cls: dict[str, Any]) -> list[str]:
             break
     if core["enabled"] and _requested_disabled(ctx, core["id"]):
         issues.append("requested_disabled")
+    if core["enabled"] and any(s.get("blocked") for s in cls["slots"]):
+        # R6RA-02 (decision a): an ACTIVE schedule saved before 2.57 whose script now disarms / opens (itself or through what it calls) without the
+        # administrator's mark - listed for review, never disabled silently (its run-now and any change are refused until the mark is given)
+        issues.append("needs_admin_approval")
     owner = store.owner_of(r.meta)
     if owner is None:
         if cls["sensitive"]:
