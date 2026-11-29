@@ -400,6 +400,8 @@ case "$1" in
   build) [ "$m" = buildfail ] && { echo "ERROR: process \"/bin/sh -c pip install\" did not complete successfully: exit code: 127"; exit 1; }; exit 0;;
   run) case "$*" in *"import smplwise,"*) [ "$m" = importfail ] && { echo "ModuleNotFoundError: smplwise"; exit 1; };; esac; exit 0;;
   image) [ "$2" = inspect ] && echo '["/run.sh"]'; exit 0;;  # LOWS-BRIDGE-GATE-2550: the CMD step (run_sh_is_cmd)
+  buildx) [ "$2 $3" = "imagetools inspect" ] || exit 0   # FIX-GATE3-2571 (CD3-05): the default base's manifest (nothing pulled)
+    echo "Name: $4"; echo "  Platform:    linux/amd64"; [ "$m" = noarm64 ] || echo "  Platform:    linux/arm64"; exit 0;;
 esac
 exit 0
 """
@@ -428,6 +430,9 @@ else:
           and "127" in " ".join(out.get("log_tail", [])) and st == ["FAIL"], (out, st))
     out, v, c, st = abuild_case("importfail")
     check("addon build: `import smplwise` failing inside the image FAILS the gate", out["result"] == "FAIL" and v == "fail" and "import_smplwise" in out["reason"], out)
+    out, v, c, st = abuild_case("noarm64")
+    check("addon build: a default base without linux/arm64 FAILS the gate (FIX-GATE3-2571, CD3-05)", out["result"] == "FAIL" and v == "fail"
+          and "base_platforms" in out["reason"], out)
     out, v, c, st = abuild_case("nodaemon")
     check("addon build: no docker daemon is NOT_RUN (skipped item with the reason), never a pass", out["result"] == "NOT_RUN" and v == "pass"
           and c.get("pass", 0) == 0 and c.get("skipped") == 1 and st == ["SKIPPED_NOT_RUN"], (out, c, st))

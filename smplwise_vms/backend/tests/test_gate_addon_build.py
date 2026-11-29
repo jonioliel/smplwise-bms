@@ -149,11 +149,11 @@ def test_real_script_with_a_fake_docker(g, fake_docker, monkeypatch, tmp_path, m
         assert [s["name"] for s in out["steps"]] == ["lock_static", "lock_wheels", "lock_pip", "base_platforms", "build", "import_smplwise",
                                                      "import_server", "server_healthz", "system_tools", "constraints_match",
                                                      "run_sh_in_image", "run_sh_is_cmd", "build_yaml_base", "import_yaml_base"]
+        assert [s["result"] for s in out["steps"]][:3] == ["PASS", "NOT_RUN", "NOT_RUN"], "ADDON_BUILD_LOCK=static: offline only"
+        assert "open('/app/constraints.txt'" in argv, "constraints_match reads the lock inside the image"
     if mode == "noarm64":  # FIX-GATE3-2571 (CD3-05): an amd64-only default base fails the gate before anything is built
         assert "base_platforms" in out["reason"] and not any(ln.startswith("docker build ") for ln in argv.splitlines()), out
         assert any("has no linux/arm64" in ln for ln in out["log_tail"]), out["log_tail"]
-        assert [s["result"] for s in out["steps"]][:3] == ["PASS", "NOT_RUN", "NOT_RUN"], "ADDON_BUILD_LOCK=static: offline only"
-        assert "open('/app/constraints.txt'" in argv, "constraints_match reads the lock inside the image"
     if mode == "badcmd":  # LOWS-BRIDGE-GATE-2550 (TR-08): an image whose CMD is not /run.sh fails the check
         assert "run_sh_is_cmd" in out["reason"], out
     if mode == "buildfail":
