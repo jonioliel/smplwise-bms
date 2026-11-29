@@ -35,8 +35,8 @@ export interface ManagedJob {
   started_at?: string | null;
   finished_at?: string | null;
   core_gate?: string | null;
-  risk_accepted?: boolean;
-  storage_restored?: boolean;
+  risk_accepted?: boolean | null;
+  storage_restored?: boolean | null;
   rollback_of?: string | null;
   /** `startup` when the add-on start-up started it (owner decision 04.11 Q3 = B); `owner` (or absent) for a request. */
   origin?: 'owner' | 'startup' | null;
