@@ -246,7 +246,10 @@ def apply_change(settings: Settings, conn: sqlite3.Connection, principal: Any, *
         except ApiError as exc:
             if put_outcome_unknown(exc):
                 # FIX-VIDEO-2570 (VD-02): sent, no good answer - neither "failed" nor "denied"; nothing is re-sent, the operator re-reads
-                rec = _record(conn, principal, kind=kind, permission=permission, target=target, path=path, before=before, after=after, status="unknown", error=exc.code, note=note, recorder_id=settings.nvr_recorder_id, camera_id=camera_id)
+                # FIX-VIDEO3-2571 (VD3-08): the janitor settles the row from one read later (settle_unknown); keep_before=False keeps no
+                # previous document here either, so a settled clock write stays not rollbackable
+                rec = _record(conn, principal, kind=kind, permission=permission, target=target, path=path, before=before if keep_before else None, after=after, status="unknown",
+                              error=exc.code, note=note, recorder_id=settings.nvr_recorder_id, camera_id=camera_id)
                 audit(conn, actor=principal, action="nvr.write", decision="allowed", resource_type="nvr", resource_id=target, reason=exc.code, request_id=request_id,
                       details={"kind": kind, "path": path, "change_id": rec["id"], "outcome": "unknown"})
                 raise ApiError(504, "action_outcome_unknown", WRITE_UNKNOWN_TEXT, retryable=False,
@@ -277,6 +280,95 @@ def apply_change(settings: Settings, conn: sqlite3.Connection, principal: Any, *
     audit(conn, actor=principal, action="nvr.write", decision="allowed", resource_type="nvr", resource_id=target, request_id=request_id,
           details={"kind": kind, "path": path, "change_id": rec["id"], "permission": permission, "note": note})
     return rec
+
+
+# ---------------------------------------------------------------- FIX-VIDEO3-2571 (VD3-08): an unknown settings change is settled
+
+# A settings write whose answer was lost (`unknown`) is settled by the housekeeping pass from ONE read of the document - never a write,
+# never a re-send: the recorder holds what was sent -> `applied` (the ordinary undo then applies), it holds the previous document ->
+# `no_effect`, anything else (a later change, a device that rewrites the document) -> it stays `unknown` and is CLOSED
+# (`error = closed_unknown`). A row the recorder could not be read for is tried on the next passes until UNKNOWN_SETTLE_WINDOW_S, then
+# closed as unknown too. Never at once: the PUT may still be landing (UNKNOWN_SETTLE_MIN_S).
+UNKNOWN_SETTLE_MIN_S = 30
+UNKNOWN_SETTLE_WINDOW_S = 3600
+UNKNOWN_SETTLE_PER_PASS = 10
+CLOSED_UNKNOWN = "closed_unknown"
+NOT_APPLIED_ON_READ = "not_applied_on_read"
+# the kinds that are not one document read back from its own path (a command, a stream change, a privacy mask: their own paths)
+UNSETTLED_KINDS = frozenset({"reboot", "storage_test", "alarm_output", "camera_reboot", STREAM_KIND, "privacy_mask"})
+
+
+def _age_s(created_at: str) -> float:
+    try:
+        at = dt.datetime.fromisoformat(str(created_at).replace("Z", "+00:00"))
+    except ValueError:
+        return float("inf")
+    return (dt.datetime.now(dt.timezone.utc) - at).total_seconds()
+
+
+def settle_unknown(db: Any, settings: Settings) -> int:
+    """Janitor: every `unknown` settings change older than UNKNOWN_SETTLE_MIN_S is settled from one read of its recorder (reads only;
+    audited with no actor); a row still open after UNKNOWN_SETTLE_WINDOW_S is closed as unknown. Returns the rows settled or closed."""
+    n = 0
+    with db.connection(label="janitor.nvr_unknown_settle") as conn:
+        try:
+            rows = conn.execute("SELECT * FROM nvr_changes WHERE status = 'unknown' AND (error IS NULL OR error != ?) AND after_xml IS NOT NULL ORDER BY created_at",
+                                (CLOSED_UNKNOWN,)).fetchall()
+        except sqlite3.OperationalError:
+            return 0
+        tried = 0
+        for r in rows:
+            if r["kind"] in UNSETTLED_KINDS or not r["path"]:
+                continue
+            age = _age_s(r["created_at"])
+            if age < UNKNOWN_SETTLE_MIN_S:
+                continue
+            if age > UNKNOWN_SETTLE_WINDOW_S:
+                if _close_unknown(conn, r, "window"):
+                    n += 1
+                continue
+            if tried >= UNKNOWN_SETTLE_PER_PASS:
+                continue
+            tried += 1
+            if _settle_one_unknown(conn, settings, r):
+                n += 1
+    return n
+
+
+def _close_unknown(conn: sqlite3.Connection, r: sqlite3.Row, why: str, current: str | None = None) -> bool:
+    if not conn.execute("UPDATE nvr_changes SET error = ? WHERE id = ? AND status = 'unknown'", (CLOSED_UNKNOWN, r["id"])).rowcount:
+        return False
+    audit(conn, actor=None, action="nvr.write", decision="allowed", resource_type="nvr", resource_id=r["target"], reason=CLOSED_UNKNOWN,
+          details={"phase": "settle", "kind": r["kind"], "path": r["path"], "change_id": r["id"], "recorder_id": r["recorder_id"], "outcome": "unknown",
+                   "closed": why, **({"device_differs": True} if current is not None else {})})
+    return True
+
+
+def _settle_one_unknown(conn: sqlite3.Connection, settings: Settings, r: sqlite3.Row) -> bool:
+    rs = settings_for(settings, r["recorder_id"] or PRIMARY)
+    with unlocked(conn):  # the device read runs without the write lock
+        try:
+            c = _client(rs)
+            try:
+                current = _get(c, r["path"])
+            finally:
+                c.close()
+        except ApiError:
+            current = None  # not readable now: the next pass tries again, until the window closes it
+    if current is None:
+        return False
+    if _normalize(current) == _normalize(r["after_xml"]):
+        status, error = "applied", None
+    elif r["before_xml"] and _normalize(current) == _normalize(r["before_xml"]):
+        status, error = "no_effect", NOT_APPLIED_ON_READ
+    else:
+        return _close_unknown(conn, r, "device_differs", current)
+    if not conn.execute("UPDATE nvr_changes SET status = ?, error = ? WHERE id = ? AND status = 'unknown'", (status, error, r["id"])).rowcount:
+        return False  # settled by someone else meanwhile
+    audit(conn, actor=None, action="nvr.write", decision="allowed" if status == "applied" else "denied", resource_type="nvr", resource_id=r["target"], reason=error,
+          details={"phase": "settle", "kind": r["kind"], "path": r["path"], "change_id": r["id"], "recorder_id": r["recorder_id"], "status": status,
+                   "settled_from": "unknown"})
+    return True
 
 
 CHANGED_SINCE_TEXT = "ההגדרה במכשיר שונתה מאז השינוי הזה; ההחזרה תדרוס את מה שיש בו עכשיו. אפשר לאשר החזרה בכל זאת."

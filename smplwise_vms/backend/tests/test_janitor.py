@@ -127,6 +127,7 @@ GOLDEN = [
     ("services.storage:warm", ("db", "settings"), None, True),
     ("services.nvr_write:stop_expired_manual", ("db", "settings"), None, True),
     ("services.nvr_settings:settle_pending", ("db", "settings"), "nvr stream janitor failed", True),
+    ("services.nvr_write:settle_unknown", ("db", "settings"), "nvr unknown settle failed", True),
     ("services.nvr_batch:recover_batches", ("db", "settings"), "nvr batch recovery failed", True),
     ("_checkpoint", (), None, False),
 ]
