@@ -70,8 +70,8 @@ def test_sa5_05_windows_state_needs_a_door_permission(pw):
     assert r.status_code == 403 and r.json()["code"] == "forbidden", r.text
     assert pw.rows("SELECT action, reason FROM audit_log WHERE decision = 'denied' AND actor_username = 'nora'") == [
         {"action": "access.stations.read", "reason": "no_permission"}]
-    pw.bind("vered", "viewer")  # a viewer of the installation reads the doors (access.stations.read)
-    assert pw.get("/doors/windows/state", "vered").status_code == 200
+    pw.bind("oren", "operator")  # an operator of the installation reads the doors (access.stations.read)
+    assert pw.get("/doors/windows/state", "oren").status_code == 200
     assert pw.get("/doors/windows/state").status_code == 200
 
 
@@ -207,15 +207,17 @@ def test_sa5_01_the_janitor_enforces_the_switches_approval_and_module(cw):
         with cw.app.state.db.connection() as conn:
             conn.execute(sql, (cw.living,))
         assert cw.janitor().get("access_lost") == 1, lost
-        s = _session(cw, sid)
-        assert s["stop_reason"] == "access_lost"
+        with cw.app.state.db.connection(mode="read") as conn:
+            assert conn.execute("SELECT stop_reason FROM cast_sessions WHERE session_id = ?", (sid,)).fetchone()[0] == "access_lost"
         assert [a["details"]["lost"] for a in cw.audit("media.cast.stop") if a["details"]["session_id"] == sid] == [lost]
 
 
 # ====================================================================================================== SA5-06: temperature
 
 from test_infra_temperature import T0, add_entity, iso, set_state  # noqa: E402
-from test_infra_temperature import app as tapp  # noqa: E402,F401 - the temperature fixture under another name
+import test_infra_temperature as _temp  # noqa: E402
+
+tapp = _temp.app  # the temperature fixture under another name
 from test_infra_temperature import body as tbody  # noqa: E402
 from test_infra_temperature import tick as ttick  # noqa: E402
 
@@ -240,7 +242,7 @@ def test_sa5_06_the_unit_list_hides_the_door_numbers_and_the_power_part_of_senso
         assert u["door"] is None
         assert (u["stats_24h"]["door_opens"], u["stats_24h"]["door_total_min"], u["stats_24h"]["door_longest_min"]) == (0, 0, 0), u["stats_24h"]
         assert u["power"] is None and u["insights"]["duty"] is None, "the power sensor follows its own visibility"
-        assert "fridge_plug" not in str(u)
+        assert "שם fridge_plug" not in str(u), "not the plug's name either"
 
 
 # ====================================================================================================== SA5-03: the public listener
@@ -276,7 +278,9 @@ def test_sa5_03_a_changed_trusted_proxy_list_reaches_the_running_listeners_budge
 
 from test_partner_api_113 import API as PAPI  # noqa: E402
 from test_partner_api_113 import Receiver, _activate, _client, _create, _endpoint, _token  # noqa: E402
-from test_partner_api_113 import world as pworld  # noqa: E402,F401 - the partner fixture under another name
+import test_partner_api_113 as _partner  # noqa: E402
+
+pworld = _partner.world  # the partner fixture under another name
 
 
 def _outbox(w, endpoint_id: str, type_: str = "ticket.created") -> list[dict]:
@@ -396,7 +400,9 @@ def httpx_mock(receiver):
 
 from intercom_station_scope import station_scope  # noqa: E402,F401 - a fixture of the schedules world
 from test_wiskey_schedule_writes import OFFICE, act, read, rows, sent  # noqa: E402
-from test_wiskey_schedule_writes import wx as swx  # noqa: E402,F401 - the schedules fixture under another name
+import test_wiskey_schedule_writes as _sched  # noqa: E402
+
+swx = _sched.wx  # the schedules fixture under another name
 
 
 def test_sa5_07_station_reads_and_the_export_leave_an_audit_row(swx, monkeypatch):

@@ -108,10 +108,10 @@ def test_after_a_switch_the_camera_is_judged_for_whoever_chose_it(w):
     r = w.c.post(f"{API}/sessions/{sid}/switch", json={"camera_id": "cam2"})
     assert r.status_code == 403, r.text
     assert w.janitor() == QUIET, "olga still holds video.live on cam1"
-    # the screen stays the starter's: olga losing media.cast still ends it
+    # olga chose the camera and started the cast: losing her bindings ends it on the first rule asked (the camera)
     _sql(w, "UPDATE bindings SET revoked_at = ? WHERE subject_id = 'dev-olga'", (now_iso(),))
     assert w.janitor().get("access_lost") == 1
-    assert _lost(w) == ["media_cast"]
+    assert _lost(w) == ["video_live"]
 
 
 def test_a_failing_re_check_keeps_the_cast_for_the_next_round(w, monkeypatch):
