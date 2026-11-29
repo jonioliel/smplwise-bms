@@ -427,8 +427,24 @@ def estimate(root: Path, sel: dict, here: Path | None = None) -> dict:
 
 
 # ---------------------------------------------------------------- audit (the nightly safety net)
-def audit(nightly_json: Path, selections: list[Path]) -> str:
-    """Every FAIL / FLAKY of a full nightly run that a recent selection run dropped (its file was not selected)."""
+def _is_ancestor(repo: Path, sha: str, head: str) -> bool | None:
+    """True / False, or None when git cannot tell (no repo, unknown sha)."""
+    if not sha or not head:
+        return None
+    try:
+        r = subprocess.run(["git", "-C", str(repo), "merge-base", "--is-ancestor", sha, head], capture_output=True, timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return True if r.returncode == 0 else False if r.returncode == 1 else None
+
+
+def audit(nightly_json: Path, selections: list[Path], repo: Path | None = None, mark: bool = False, out_name: str = "") -> str:
+    """Every FAIL / FLAKY of a full nightly run that a recent selection run dropped (its file was not selected).
+    FIX-GATE3-2571 (CD4-08): a FAIL that names no file (a process-level red - a shard / Playwright process that did not run - or a
+    visual case) cannot be attributed and counts as missed whenever a selection run is compared; with `repo`, only the selections
+    whose head (the sha in gate_<tag>_<sha>.selection.json) is an ancestor of the nightly's sha are compared; with `mark`, the
+    result is written into the nightly report (`selection_audit`: missed, unattributed, compared, skipped) and gate_entry's nightly
+    judge makes a nightly with missed reds `broken` (no selection, no anchor)."""
     d = json.loads(nightly_json.read_text(encoding="utf-8"))
     reds = [i for i in d.get("items", []) if i.get("status") in ("FAIL", "FLAKY")]
 
@@ -440,14 +456,24 @@ def audit(nightly_json: Path, selections: list[Path]) -> str:
         m = re.match(r"([\w.-]+\.spec\.ts)", ident)
         return ("frontend", m.group(1)) if m else None
 
-    lines = [f"# Selection audit: nightly {d.get('branch')} @ {d.get('sha')} ({d.get('finished', '')})", "",
-             f"- nightly reds (FAIL + FLAKY): {len(reds)}; selection runs compared: {len(selections)}", ""]
-    missed = 0
+    test_cats = {"backend", "preview", "dev", "pixel", "fixture", "visual"}
+    unattributed = [i for i in reds if i.get("status") == "FAIL" and i.get("category") in test_cats and not file_of(i)]
+    kept, skipped = [], []
     for sp in selections:
+        m = re.match(r"gate_.+_([0-9a-f]{7,40})\.selection\.json$", sp.name)
+        anc = _is_ancestor(repo, m.group(1) if m else "", str(d.get("sha") or "")) if repo else True
+        (kept if anc is not False else skipped).append(sp)
+    lines = [f"# Selection audit: nightly {d.get('branch')} @ {d.get('sha')} ({d.get('finished', '')})", "",
+             f"- nightly reds (FAIL + FLAKY): {len(reds)}; selection runs compared: {len(kept)}"
+             + (f" ({len(skipped)} skipped: their head is not an ancestor of the nightly's sha)" if skipped else ""), ""]
+    missed = 0
+    compared = 0
+    for sp in kept:
         try:
             s = json.loads(sp.read_text(encoding="utf-8"))
         except Exception:
             continue
+        compared += 1
         drop = {"backend": set(s.get("backend", {}).get("dropped", [])), "frontend": set(s.get("frontend", {}).get("dropped", []))}
         hits = []
         for i in reds:
@@ -458,7 +484,16 @@ def audit(nightly_json: Path, selections: list[Path]) -> str:
         lines.append(f"## {sp.name}: {len(hits)} nightly red(s) in files this selection dropped")
         lines += [f"- [{i['status']}] [{i['category']}] {i['id'][:160]}" for i, _ in hits] or ["- none"]
         lines.append("")
+    if compared and unattributed:
+        missed += len(unattributed)
+        lines.append(f"## {len(unattributed)} nightly red(s) that name no file (process-level / visual): cannot be attributed, counted as missed")
+        lines += [f"- [{i['category']}] {str(i.get('id'))[:160]}" for i in unattributed[:30]]
+        lines.append("")
     lines.insert(3, f"- **would have been missed by a selection run: {missed}**")
+    if mark:
+        d["selection_audit"] = {"missed": missed, "unattributed": len(unattributed) if compared else 0, "compared": compared,
+                                "skipped_not_ancestor": len(skipped), "file": out_name}
+        nightly_json.write_text(json.dumps(d, indent=1, ensure_ascii=False), encoding="utf-8")
     return "\n".join(lines) + "\n"
 
 
@@ -478,6 +513,8 @@ def main(argv=None) -> int:
     a.add_argument("--selections", nargs="*", default=[])
     a.add_argument("--selections-dir")
     a.add_argument("--out")
+    a.add_argument("--repo", help="FIX-GATE3-2571 (CD4-08): compare only selections whose head is an ancestor of the nightly's sha")
+    a.add_argument("--mark-report", action="store_true", help="write the result into the nightly report (selection_audit)")
     ns = ap.parse_args(argv)
     if ns.cmd == "select":
         res = select_diff(Path(ns.root), ns.base, ns.head)
@@ -512,7 +549,7 @@ def main(argv=None) -> int:
     sels = [Path(x) for x in ns.selections]
     if ns.selections_dir:
         sels += sorted(Path(ns.selections_dir).glob("gate_*.selection.json"), key=lambda p: p.stat().st_mtime)[-10:]
-    txt = audit(Path(ns.nightly), sels)
+    txt = audit(Path(ns.nightly), sels, Path(ns.repo) if ns.repo else None, ns.mark_report, Path(ns.out).name if ns.out else "")
     if ns.out:
         Path(ns.out).write_text(txt, encoding="utf-8")
     else:

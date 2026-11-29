@@ -27,6 +27,9 @@ case "$1" in
   build) [ "$m" = buildfail ] && { echo "ERROR: process \\"/bin/sh -c pip install\\" did not complete successfully: exit code: 127"; exit 1; }; exit 0;;
   run) case "$*" in *healthz*) [ "$m" = nohealth ] && exit 4;; esac; exit 0;;
   image) [ "$2" = inspect ] && { [ "$m" = badcmd ] && echo '["/bin/sh"]' || echo '["/run.sh"]'; }; exit 0;;  # LOWS-BRIDGE-GATE-2550: CMD
+  buildx) [ "$2 $3" = "imagetools inspect" ] || exit 0   # FIX-GATE3-2571 (CD3-05): the default base's manifest, nothing pulled
+    echo "Name:      $4"; echo "MediaType: application/vnd.oci.image.index.v1+json"
+    echo "  Platform:    linux/amd64"; [ "$m" = noarm64 ] || echo "  Platform:    linux/arm64/v8"; exit 0;;
 esac
 exit 0
 """
@@ -122,7 +125,7 @@ def test_main_wires_the_stage_after_release_check_and_before_the_backend():
 
 @posix
 @pytest.mark.parametrize("mode,result,verdict", [("ok", "PASS", "pass"), ("buildfail", "FAIL", "fail"), ("nohealth", "FAIL", "fail"),
-                                                 ("badcmd", "FAIL", "fail"), ("nodaemon", "NOT_RUN", "pass")])
+                                                 ("badcmd", "FAIL", "fail"), ("nodaemon", "NOT_RUN", "pass"), ("noarm64", "FAIL", "fail")])
 def test_real_script_with_a_fake_docker(g, fake_docker, monkeypatch, tmp_path, mode, result, verdict):
     monkeypatch.setenv("FAKE_DOCKER_MODE", mode)
     logd = tmp_path / "logs"
@@ -134,15 +137,23 @@ def test_real_script_with_a_fake_docker(g, fake_docker, monkeypatch, tmp_path, m
     if mode == "ok":
         by = (ROOT / "smplwise_vms" / "build.yaml").read_text(encoding="utf-8")
         amd = next(ln.split(":", 1)[1].strip() for ln in by.splitlines() if ln.strip().startswith("amd64:"))
-        build = next(ln for ln in argv.splitlines() if ln.startswith("docker build "))
-        assert f"BUILD_FROM={amd}" in build and "BUILD_ARCH=amd64" in build and "BUILD_VERSION=" in build
-        assert "--no-cache" not in build and build.rstrip().endswith(str(ROOT / "smplwise_vms")), "cached layers; the add-on folder is the context"
+        builds = [ln for ln in argv.splitlines() if ln.startswith("docker build ")]
+        # FIX-GATE3-2571 (CD3-05): first the build of a CURRENT Supervisor (no BUILD_FROM: the Dockerfile default), then build.yaml's
+        assert len(builds) == 2 and "BUILD_FROM" not in builds[0] and f"BUILD_FROM={amd}" in builds[1], builds
+        for build in builds:
+            assert "BUILD_ARCH=amd64" in build and "BUILD_VERSION=" in build
+            assert "--no-cache" not in build and build.rstrip().endswith(str(ROOT / "smplwise_vms")), "cached layers; the add-on folder is the context"
+        assert "docker buildx imagetools inspect ghcr.io/home-assistant/base-python:" in argv, "the default base's manifest is checked"
+        assert out.get("steps") and all(s["result"] == "PASS" for s in out["steps"][3:]), out["steps"]
         assert all("--network none" in ln for ln in argv.splitlines() if ln.startswith("docker run ")), "smoke steps never reach the network"
-        assert [s["name"] for s in out["steps"]] == ["lock_static", "lock_wheels", "lock_pip", "build", "import_smplwise", "import_server",
-                                                     "server_healthz", "system_tools", "constraints_match",
-                                                     "run_sh_in_image", "run_sh_is_cmd"]
+        assert [s["name"] for s in out["steps"]] == ["lock_static", "lock_wheels", "lock_pip", "base_platforms", "build", "import_smplwise",
+                                                     "import_server", "server_healthz", "system_tools", "constraints_match",
+                                                     "run_sh_in_image", "run_sh_is_cmd", "build_yaml_base", "import_yaml_base"]
         assert [s["result"] for s in out["steps"]][:3] == ["PASS", "NOT_RUN", "NOT_RUN"], "ADDON_BUILD_LOCK=static: offline only"
         assert "open('/app/constraints.txt'" in argv, "constraints_match reads the lock inside the image"
+    if mode == "noarm64":  # FIX-GATE3-2571 (CD3-05): an amd64-only default base fails the gate before anything is built
+        assert "base_platforms" in out["reason"] and not any(ln.startswith("docker build ") for ln in argv.splitlines()), out
+        assert any("has no linux/arm64" in ln for ln in out["log_tail"]), out["log_tail"]
     if mode == "badcmd":  # LOWS-BRIDGE-GATE-2550 (TR-08): an image whose CMD is not /run.sh fails the check
         assert "run_sh_is_cmd" in out["reason"], out
     if mode == "buildfail":

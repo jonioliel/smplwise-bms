@@ -49,7 +49,7 @@ gd = REPO / "scripts" / "gate"
 (gd / "gate2").mkdir(parents=True)
 files = {f: f"# {f} v1\n" for f in ["release_gate.py", "release_gate2.sh", "engine_sync.py", "selftest_gate.py", "gate_release.sh", "gate2_select.py",
                                      "gate2_verdict.py", "gate_entry.py", "gate_quarantine.py", "gate_summary.py", "gate_budget.py", "lint_backend.py",
-                                     "select_tests.py", "gate2/select_tests.py"]}
+                                     "select_tests.py", "gate2/select_tests.py", "lint_spec_waits.py"]}
 for f, body in files.items():
     (gd / f).write_bytes((body).encode("utf-8"))
 subprocess.run(["git", "init", "-q", str(REPO)], check=True)
@@ -91,12 +91,26 @@ rc = run("check", "--repo", str(REPO), "--ref", "HEAD", "--home", str(HOME), "--
 check("check: --allow-drift runs and records the reason", rc == 0 and json.loads((TMP / "c3.json").read_text())["allowed"] == "pinned for a test", rc)
 rc = run("check", "--set", "nightly", "--warn-only", "--repo", str(REPO), "--ref", "HEAD", "--home", str(HOME))
 check("check: the nightly set is warn-only (rc 0 although the engine differs)", rc == 0, rc)
-(HOME / "gate2" / "gate2_verdict.py").write_bytes(b"# hand edit\n")
+(HOME / "gate2" / "gate_quarantine.py").write_bytes(b"# hand edit\n")   # FIX-GATE3-2571: gate2_verdict.py is strict now
 (gd / "release_gate.py").write_bytes(files["release_gate.py"].encode("utf-8"))   # engine back in sync, a non-engine file drifts
 git("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qam", "v3")
 rc = run("check", "--repo", str(REPO), "--ref", "HEAD", "--home", str(HOME), "--json", str(TMP / "c4.json"))
 rec = json.loads((TMP / "c4.json").read_text())
 check("check: drift of a non-engine file warns (rc 0) and is listed", rc == 0 and rec["other_drift"] == 1 and rec["strict_drift"] == 0, rec)
+# FIX-GATE3-2571 (CD3-04): an old selector / anchor rule / shim / wrapper / verdict refuses like an old engine (it warned before)
+for rel in ("gate2_select.py", "gate_entry.py", "gate2/select_tests.py", "release_gate2.sh", "gate2_verdict.py", "lint_spec_waits.py"):
+    inst = HOME / "gate2" / rel.split("/")[-1]
+    if not inst.exists():                      # an engine_sync.py without this row never installed it here
+        shutil.copy2(gd / rel, inst)
+    keep = inst.read_bytes()
+    inst.write_bytes(b"# the version before the fix\n")
+    rc = run("check", "--repo", str(REPO), "--ref", "HEAD", "--home", str(HOME), "--json", str(TMP / "c4s.json"))
+    rec = json.loads((TMP / "c4s.json").read_text())
+    check(f"check: drift of {rel} REFUSES (rc 4) like the engine", rc == 4 and rec["refused"] and rec["strict_drift"] == 1, (rc, rec["strict_drift"]))
+    rc = run("check", "--repo", str(REPO), "--ref", "HEAD", "--home", str(HOME), "--allow-drift", "deliberate pin", "--json", str(TMP / "c4a.json"))
+    check(f"check: drift of {rel} runs with --engine-drift-ok (--allow-drift) and records it", rc == 0
+          and json.loads((TMP / "c4a.json").read_text())["allowed"] == "deliberate pin", rc)
+    inst.write_bytes(keep)
 rc = run("check", "--repo", str(REPO), "--ref", "no-such-ref", "--home", str(HOME))
 check("check: an unknown ref is a usage error (rc 2)", rc == 2, rc)
 

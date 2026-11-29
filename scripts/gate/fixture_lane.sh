@@ -16,8 +16,8 @@
 #      (default 3600)
 #   4. report: ~/smplwise-results/fixture-lane/gate_<branch>_<sha>.{json,md} (never the gate's own gate_status.json)
 # Exit: the engine's (0 = every fixture test that ran passed and at least one ran per Playwright process - since FIX-GATE-2570 an
-# all-skipped process, an unreadable fixture_specs.json or a --groups list that matches no group is a FAIL; 1 = a failure); 0 when
-# not run (busy machine). No real Home Assistant, WisKey, NVR, go2rtc or camera is reached: every fixture forces `.test` hosts and
+# all-skipped process, an unreadable fixture_specs.json or a --groups list that matches no group is a FAIL; 1 = a failure); 3 when
+# NOT run (busy machine; FIX-GATE3-2571: it was 0, which a caller took for a pass). No real Home Assistant, WisKey, NVR, go2rtc or camera is reached: every fixture forces `.test` hosts and
 # refuses to start inside the add-on.
 # Install: copy next to release_gate.py on the runner (~/), INSTALL_ON_RUNNER.md; engine_sync.py maps it.
 set -uo pipefail
@@ -41,12 +41,12 @@ say() { echo "$(date '+%F %T') fixture lane $BR: $*"; }
 if [ "$NOW" -eq 0 ]; then
   END=$((SECONDS + ${LANE_WAIT_SECS:-3600}))
   until flock -n "$HOME/.smplwise-gate.lock" true 2>/dev/null; do
-    if [ "$SECONDS" -ge "$END" ]; then say "NOT RUN - a release gate held its lock"; exit 0; fi
+    if [ "$SECONDS" -ge "$END" ]; then say "NOT RUN - a release gate held its lock"; exit 3; fi
     sleep 60
   done
 fi
 exec 8>"$HOME/.smplwise-tests.lock"
-flock -s -w "${LANE_LOCK_WAIT:-900}" 8 || { say "NOT RUN - a gate/nightly held ~/.smplwise-tests.lock for ${LANE_LOCK_WAIT:-900}s"; exit 0; }
+flock -s -w "${LANE_LOCK_WAIT:-900}" 8 || { say "NOT RUN - a gate/nightly held ~/.smplwise-tests.lock for ${LANE_LOCK_WAIT:-900}s"; exit 3; }
 TOTAL="${LANE_TOTAL_SECS:-3600}"
 say "start (engine $ENGINE, groups ${GROUPS_ARG:-all}, budget ${TOTAL}s)"
 GATE_LANE=fixture GATE_RESULTS_DIR="$OUT" GATE_VISUAL=off GATE_TOTAL_SECS="$TOTAL" GATE_FIXTURE_GROUPS="$GROUPS_ARG" \
