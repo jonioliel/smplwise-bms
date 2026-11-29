@@ -480,7 +480,7 @@ const FILTERS: readonly RfqFilter[] = ['open', 'all', 'draft', 'sent', 'collecti
 
 /** `#/tickets/rfqs[?rfq=<id>&view=compare][&state=&dept=&q=][&new=1&from=<ticket id>]` */
 /** RFQ-FIX6-2580 (R6RA-10): the server's department id pattern (routers/tickets.py `ID`) and the search box's length. */
-export const RFQ_DEPT_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
+const RFQ_DEPT_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 export const RFQ_SEARCH_MAX = 80;
 
 export function parseRfqRoute(p: URLSearchParams): RfqRoute {

@@ -23,7 +23,7 @@ import { formatMoney } from '../tickets/cost-model';
 import { tIcon } from '../tickets/icons';
 import { rt, type RfqTextKey } from '../tickets/rfq-text';
 import { rfqStyles } from '../tickets/rfq-styles';
-import { dateTime, duePassed, parseRfqRoute, rfqHref, rfqStateTone, serverFilter, statusBar, type RfqRoute } from '../tickets/rfq-model';
+import { dateTime, duePassed, parseRfqRoute, RFQ_SEARCH_MAX, rfqHref, rfqStateTone, serverFilter, statusBar, type RfqRoute } from '../tickets/rfq-model';
 import { rfqError } from '../tickets/rfq-new';
 import { questionBadge } from '../tickets/rfq-questions';
 import { rIcon } from '../tickets/rfq-icons';
@@ -311,7 +311,7 @@ export class TicketsRfqsPage extends LitElement {
           @change=${(e: CustomEvent<SegmentedChange>) => go(rfqHref({ ...this.r, state: e.detail.value as typeof this.r.state }))}
           .options=${strip.map((s) => ({ value: s.id, label: rt(`st_${s.id}` as RfqTextKey), count: String(s.count), attrs: { 'data-state': s.id } }))}></sw-segmented>
         <span class="grow"></span>
-        <label class="search">${tIcon('search')}<span class="vh">${rt('searchShort')}</span><input type="search" data-rfq-search maxlength="80"
+        <label class="search">${tIcon('search')}<span class="vh">${rt('searchShort')}</span><input type="search" data-rfq-search maxlength=${RFQ_SEARCH_MAX}
           placeholder=${this.phone ? rt('searchShort') : rt('searchPh')} .value=${this.q} @input=${(e: Event) => this.onSearch((e.target as HTMLInputElement).value)} /></label>
       </div>` : nothing}
     </header>`;
