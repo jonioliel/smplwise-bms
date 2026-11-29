@@ -199,21 +199,22 @@ def unavailable(code: str = "capture_lease_unavailable", text: str = UNAVAILABLE
 
 
 EMERGENCY_CODE = "capture_lease_emergency"
-EMERGENCY_TEXT = "קריאת כרטיס חסומה בזמן מצב חירום של הדלתות"  # FIX-WA3-2572 / WA3-09: an OPEN or a LOCK
+EMERGENCY_TEXT = "קריאת כרטיס חסומה בזמן פתיחת חירום של הדלתות"
 EMERGENCY_REFUSE_AUDIT = "intercom.capture_lease.emergency_refuse"
 
 
 def emergency_open_in_effect(conn: sqlite3.Connection) -> str | None:
-    """CAPEMERGENCY2-295: the id of a real (not drill) emergency incident that is in effect, else None. "In effect" is the
+    """CAPEMERGENCY2-295: the id of a real (not drill) emergency OPEN incident that is in effect, else None. "In effect" is the
     incident's own state, nothing else: the states in which its apply phase holds (door_emergency.PHASE_STATES["apply"]:
-    `applying`, `in_effect`, `in_effect_partial`). From `releasing` on, the incident is being undone and no longer holds. A read error
-    raises (the caller fails closed). FIX-WA3-2572 / WA3-09: an OPEN AND a LOCK (`EMERGENCY_KINDS`) - a capture never starts during a
-    lockdown either (on_emergency_open revokes the live ones; this refuses the new ones and closes the gap)."""
+    `applying`, `in_effect`, `in_effect_partial`). From `releasing` on, the OPEN is being undone and no longer holds. A read error
+    raises (the caller fails closed). An OPEN only: CAPEMERGENCY2-295 decided that a LOCK revokes the live leases but does not refuse new
+    ones (tests/test_capemergency2_295.py pins it). DEEP-REVIEW-2571 WA3-09 asks for the LOCK too - an owner decision, open (FIX-WA3-2572
+    report); the route is dormant (GO_LIVE_PERMITTED False) and the go-live guard test names it."""
     from .door_emergency import PHASE_STATES
 
     states = PHASE_STATES["apply"]
-    row = conn.execute(f"""SELECT id FROM door_emergency_incidents WHERE kind IN ({','.join('?' * len(EMERGENCY_KINDS))}) AND drill = 0
-                           AND state IN ({','.join('?' * len(states))}) ORDER BY requested_at DESC LIMIT 1""", (*EMERGENCY_KINDS, *states)).fetchone()
+    row = conn.execute(f"""SELECT id FROM door_emergency_incidents WHERE kind = 'open' AND drill = 0 AND state IN ({','.join('?' * len(states))})
+                           ORDER BY requested_at DESC LIMIT 1""", states).fetchone()
     return row[0] if row is not None else None
 
 

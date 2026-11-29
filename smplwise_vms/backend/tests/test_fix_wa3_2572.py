@@ -486,20 +486,34 @@ def test_wa3_08_waking_the_lease_worker_never_waits_for_a_running_round():
         t.join(2)
 
 
-def test_wa3_08_guard_the_capture_lease_route_stays_closed():
-    """WA3-08 is fixed for wake() only: a round still holds the round lock across transport calls and write_aside writes. Before the lease
-    route may go live, the round must stop holding it across a transport call (or the review's lock order must be proven safe)."""
+def test_wa3_08_09_guard_the_capture_lease_route_stays_closed():
+    """Two parts of the review stay open while the route is dormant: WA3-08 is fixed for wake() only (a round still holds the round lock
+    across transport calls and write_aside writes), and WA3-09's "a LOCK refuses a NEW lease" contradicts CAPEMERGENCY2-295
+    (tests/test_capemergency2_295.py::test_a_lock_in_effect_does_not_refuse_a_new_lease) - an owner decision. Before the route may go
+    live both must be settled."""
     assert cl.GO_LIVE_PERMITTED is False and cl.MIN_BRIDGE_FOR_CAPTURE_LEASE is None, (
-        "the capture lease route is being enabled: first fix the rest of DEEP-REVIEW-2571 WA3-08 (no round lock across a transport call)")
+        "the capture lease route is being enabled: first settle DEEP-REVIEW-2571 WA3-08 (no round lock across a transport call) and "
+        "WA3-09 (does a LOCK refuse a new lease? owner decision)")
 
 
-def test_wa3_09_a_lock_in_effect_refuses_a_new_capture_lease_too(client):
-    db = client.app.state.db
-    with db.write_aside() as w:
-        w.execute("INSERT INTO door_emergency_incidents(id, kind, scope_type, scope_id, state, actor_kind, requested_by, requested_at, request_id, doors_total) "
-                  "VALUES ('inc-lock', 'lock_secure', 'installation', '*', 'in_effect', 'person', 'dev-joni', '2026-11-29T08:00:00Z', 'req-lock', 1)")
-    with db.connection(mode="read") as conn:
-        assert cl.emergency_open_in_effect(conn) == "inc-lock"
+def test_wa3_09_an_incident_is_marked_done_only_after_its_revoke_ran(monkeypatch):
+    calls = {"n": 0}
+
+    def flaky(*_a: Any, **_k: Any) -> int:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("queue unavailable")
+        return 1
+
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE audit_log (action TEXT, resource_id TEXT)")
+    monkeypatch.setattr(cl, "route_on", lambda c: True)
+    monkeypatch.setattr(cl, "live_refs", lambda: ["lease-1"])
+    monkeypatch.setattr(cl, "on_authority_change", flaky)
+    monkeypatch.setattr(cl, "_audit", lambda *a, **k: None)
+    assert cl.on_emergency_open(conn, "inc-9", "open") == 0, "the first revoke failed (never raises)"
+    assert cl.on_emergency_open(conn, "inc-9", "open") == 1, "not marked done: the next call revokes"
+    assert cl.on_emergency_open(conn, "inc-9", "open") == 0, "done now"
 
 
 # ================================================================ WA3-13 / 15 / 16
