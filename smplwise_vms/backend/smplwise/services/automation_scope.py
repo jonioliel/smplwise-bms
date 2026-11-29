@@ -688,6 +688,10 @@ def members_unknown(ctx: Ctx, scene_entity_id: str | None, source: str | None) -
     if not scene_entity_id:
         return True
     platform = (ctx.entity(scene_entity_id) or {}).get("platform")
+    if source is None:
+        # FIX-AUTOMATION3-2571: no mirror row at all (the mirror off / never pulled): judged by the entity's platform - a device integration's
+        # own scene (platform hue, generic ...) is an integration scene; a Home Assistant scene, or one the mirror could not classify, is unknown
+        return platform in (None, "homeassistant")
     return source != "integration" or platform in (None, "homeassistant")
 
 
@@ -880,6 +884,12 @@ def callers_of(ctx: Ctx, entity_id: str, limit: int = 50) -> list[str]:
     return found
 
 
+def mirror_populated(ctx: Ctx) -> bool:
+    """Whether the automations mirror holds anything at all: with nothing mirrored (never pulled, or the mirror off) a script without content
+    is not "known to have unreadable content" - it is simply not mirrored, and the route's own rule stays (as with the module off)."""
+    return ctx.conn.execute("SELECT 1 FROM ha_config_items LIMIT 1").fetchone() is not None
+
+
 def automations_on(ctx: Ctx) -> bool:
     return str(ctx.cfg.get("automations.enabled")).lower() == "true"
 
@@ -899,7 +909,7 @@ def unreadable_script_rule(ctx: Ctx, entity_id: str) -> tuple[list[dict[str, Any
     automations module is ON is judged as an unreadable scene: the strongest rights installation-wide (403 forbidden
     `script_content_unknown`) and both step-ups - unless a system administrator marked it "allowed" (the schedules' mark). With the module
     OFF the route's own rule stays (control of the script entity and the route's confirmation)."""
-    if not automations_on(ctx) or script_marked_safe(ctx, entity_id):
+    if not automations_on(ctx) or not mirror_populated(ctx) or script_marked_safe(ctx, entity_id):
         return [], []
     if all(ctx.access.wide(p) for p in UNKNOWN_SCENE_PERMS):
         return list(UNKNOWN_SCENE_STEPS), []
