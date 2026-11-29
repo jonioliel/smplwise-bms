@@ -232,6 +232,8 @@ class CaptureRegistry:
         with self._lock:
             if capture.state == "applying":
                 capture.state = "captured"
+                # FIX-WA3-2572 / WA3-07: the session is followed again (its 120 s expiry and 20 s abandon), even when the poller ended
+                self._ensure_poller()
 
     def clear(self) -> None:
         """Forget everything (tests; a fresh process state). The poller thread ends on its own."""
@@ -262,7 +264,9 @@ class CaptureRegistry:
                     del self._holds[station]
                 followed = [c for c in self._sessions.values() if c.state in POLLED]
                 busy = len(followed) > 1
-                if not followed and not self._pending:
+                # FIX-WA3-2572 / WA3-07: a session in `applying` (the owner's confirm on its way) keeps the poller alive - it may come back
+                applying = any(c.state == "applying" for c in self._sessions.values())
+                if not followed and not self._pending and not applying:
                     self._thread = None
                     return
             for capture in followed:

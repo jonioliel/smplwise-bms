@@ -562,8 +562,10 @@ def test_core_that_does_not_stop_aborts_without_touching_the_tree(world):
     world["client"].post(API + "/upgrade")
     job = _job(world)
     assert job["state"] == "aborted" and job["code"] == "core_did_not_stop"
-    assert job["steps"][-1] == {**job["steps"][-1], "name": "stop_core", "state": "failed", "code": "core_did_not_stop"}
-    assert tree_state(world["cfg"]) == before and world["platform"].calls == ["gate", "backups", "stop"]
+    assert job["steps"][-2] == {**job["steps"][-2], "name": "stop_core", "state": "failed", "code": "core_did_not_stop"}
+    # FIX-WA3-2572 / WA3-04: the accepted stop's outcome is unknown - ONE start is asked after the bounded late-stop wait (a no-op here)
+    assert job["steps"][-1] == {**job["steps"][-1], "name": "start_core_after_unconfirmed_stop", "state": "done"}
+    assert tree_state(world["cfg"]) == before and world["platform"].calls == ["gate", "backups", "stop", "start"]
     assert world["platform"].running
 
 
