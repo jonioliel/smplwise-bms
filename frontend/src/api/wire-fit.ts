@@ -10,7 +10,8 @@
  *     Type '{ wire_drift: "$.station.online: may be absent" }' does not satisfy the constraint 'true'.
  *
  * What counts as drift (each is a field the screen reads that the server does not give as typed):
- *   - `not sent`: the client type has a key the server's model does not have (optional or not);
+ *   - `not sent`: the client type has a required key the server's model does not have (an optional one is left alone: the screen
+ *     already copes with its absence, and one client type often serves several answers - three WisKey capabilities, say);
  *   - `may be absent`: the server leaves the key out at times, the client type says it is always there;
  *   - `may be null`: the server can send null, the client type does not allow it;
  *   - `the server sends <kind>`: a string where the client reads a number, an object where it reads a list, and so on.
@@ -76,7 +77,9 @@ type ObjectDrift<S, C, P extends string> = {
         | WireDrift<Exclude<S[K], undefined>, Exclude<C[K], undefined>, `${P}.${K}`>
     : string extends keyof S
       ? WireDrift<S[keyof S & string], Exclude<C[K], undefined>, `${P}.${K}`>
-      : `${P}.${K}: not sent`;
+      : undefined extends C[K]
+        ? never
+        : `${P}.${K}: not sent`;
 }[LiteralKeys<C>];
 
 /** `true` when the client type `C` fits the server answer `S`; otherwise an object naming the drift (a compile error in WireFits). */
