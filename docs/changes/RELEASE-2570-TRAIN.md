@@ -362,6 +362,18 @@ requirements-check cases call the engine's `run()`, whose time-out path uses `os
 attribute 'killpg'` on Windows). The engine runs on the Linux runner only, where the same file passed (23 in run 7); to be confirmed there
 at this head after the gate (NOT_RUN on the runner so far).
 
+Runner run 12 at `cfee40178` (TK5's final head included): `tsc` 0, `typecheck` 0, `lint` 0, unused-exports OK, `vite build` 0; Node unit
+(12 files: CU5, SA5, TK5, TK4, AUTOMATION3, phone key, step-up queue, VD4, physical confirm, release-again, i18n) 88 passed; page specs
+(11 files incl. `electricity-meters` with the preview mock, SA5, access s12, media screens, WisKey live validation, release again, phone key,
+intercom ops, readiness, tickets s2, automations list) 187 passed, 1 skipped; backend 25 files all exit 0 (`fix_cu5_2573`, the 12 electricity
+billing / TOU / opening-reading / store / counter / API files, the 2 bill-ledger files, 4 backup / restore files, water s1-s3,
+`tickets_tk5_2573`, `tickets_tk4_2572`, `tickets_costs`); ruff clean.
+
+Runner run 13 at `a548c19df` (MH5, the frozen code minus the CSS-only ratchet fix): `tsc` 0, `typecheck` 0, `lint` 0, unused-exports OK,
+`vite build` 0; Node unit (`unit-fix-mh5-2573`, `-siteoff`, `unit-i18n-home`, `unit-menu-lint`, MH3 / MH4, i18n en) 72 passed; page specs
+(`evidence-fix-mh5-2573`, `home-v3-fb-2431`, MH3 / MH4 evidence) 28 passed, 16 skipped; backend 8 files all exit 0 (`fix_mh5_2573`,
+`home_v3_p2`, `fix_mh4_2572`, `fix_sa4_2572`, `plan_wizard_api_2434`, `audited_refusals_sa2_04`, `i18n_errors_en`, `gate_always_run`); ruff clean.
+
 ### 3.3 The shipped UI (the 2.56 way)
 
 **Final build (the frozen train, 29.11):** `npm run build:addon` on the runner (`~/work/p2570_train_buildui.sh 5f1f8388c`, slot B, the
