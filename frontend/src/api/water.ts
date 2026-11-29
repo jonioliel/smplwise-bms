@@ -157,6 +157,12 @@ export function lastNightWindow(rules: NightWindow, now = new Date(), zone: stri
   return { from, to: to > now ? now : to };
 }
 
+/** The days a range has lasted so far, the running day as its fraction (FIX-CU5-2573, review CU5-09: the daily average of "7 days" at 09:00
+ * is 6 whole days + 0.375, not 7); at least one hour, so a range read just after midnight is not divided by almost nothing. */
+export function elapsedDays(b: { from: Date; to: Date }): number {
+  return Math.max(1 / 24, (b.to.getTime() - b.from.getTime()) / 86_400_000);
+}
+
 /** The lowest hourly flow inside a night window (litres per hour), or null without readings. */
 export function nightFloor(items: Pick<SeriesItem, 'start' | 'end' | 'litres'>[]): number | null {
   const v = items.map((i) => i.litres).filter((x): x is number => x !== null && x !== undefined);
