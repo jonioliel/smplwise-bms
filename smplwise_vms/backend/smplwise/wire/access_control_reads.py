@@ -945,3 +945,9 @@ class AccessControlReadsParityReport(ExactModel):
     fetched_at: str | None
     parity: AccessControlReadsParityReportParity | None
     sync: AccessControlReadsFeaturesSync
+
+
+class AccessControlReadsParityChecklist(ExactModel):
+    """FIX-SA5-2573 / SA5-07 item 4: GET / PUT /access-control/parity/checklist - the side-by-side checklist kept on the server:
+    {screen: {item: {by_name, at}}} (who ticked it, when)."""
+    ticks: dict[str, dict[str, dict[str, str]]]

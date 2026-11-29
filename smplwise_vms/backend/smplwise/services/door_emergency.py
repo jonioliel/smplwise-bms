@@ -435,6 +435,18 @@ def _consume(conn: sqlite3.Connection, principal: Principal, token: Any, action:
     return row
 
 
+def check_release_target(conn: sqlite3.Connection, principal: Principal, token: Any, incident_id: str) -> None:
+    """FIX-SA5-2573 / SA5-02: a release confirmation prepared for ANOTHER incident than the one the request names is refused BEFORE anything
+    is consumed or written - the route's refusal commits (db.py: the audit row of an `ApiError` is kept), so a check after `release` would
+    keep an incident `releasing` whose release is never sent (a LOCK's release is never retried). Read-only; every other fault of the token
+    (absent, another person's, used, expired) is `_consume`'s, which writes nothing but its refusal row."""
+    if not isinstance(token, str) or not 16 <= len(token) <= 64:
+        return
+    row = conn.execute("SELECT user_id, action, incident_id FROM door_emergency_confirmations WHERE token_sha256 = ?", (_token_sha(token),)).fetchone()
+    if row is not None and row["user_id"] == principal.user_id and row["action"] == "release" and (row["incident_id"] or "") != incident_id:
+        raise _refuse(conn, principal, "door.emergency.released", 409, "confirmation_invalid", "האישור אינו תקף.", reason="incident_mismatch")
+
+
 def start(conn: sqlite3.Connection, settings: Any, principal: Principal, *, token: Any, confirmed: Any, reason: Any, client_request_id: str,
           now: dt.datetime, actor_kind: str = "person", dev_mode: bool = False) -> str:
     """Step two: consume the confirmation and write the incident with its per-door rows (pending). Every check of `prepare` is made again

@@ -102,11 +102,12 @@ def test_a_starter_dropped_from_the_home_directory_ends_the_cast(w):
 
 def test_after_a_switch_the_camera_is_judged_for_whoever_chose_it(w):
     sid, _url = _permanent(w)
-    # the administrator (the bootstrap user) switches olga's cast to a camera olga may not watch: it is the administrator's choice
+    # FIX-SA5-2573 / SA5-01 (owner decision a): only the starter switches a cast - the administrator's switch of olga's cast is refused
+    # (it would play in olga's name a camera olga may not watch); the cast stays on cam1
     _deny_camera(w, "olga", "cam2")
     r = w.c.post(f"{API}/sessions/{sid}/switch", json={"camera_id": "cam2"})
-    assert r.status_code == 202, r.text
-    assert w.janitor() == QUIET, "the switcher holds video.live on cam2"
+    assert r.status_code == 403, r.text
+    assert w.janitor() == QUIET, "olga still holds video.live on cam1"
     # the screen stays the starter's: olga losing media.cast still ends it
     _sql(w, "UPDATE bindings SET revoked_at = ? WHERE subject_id = 'dev-olga'", (now_iso(),))
     assert w.janitor().get("access_lost") == 1

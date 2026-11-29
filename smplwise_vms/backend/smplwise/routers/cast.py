@@ -104,12 +104,15 @@ def get_config(request: Request, principal: Principal = Depends(current_principa
 @router.put("/multimedia/cast/config", **wire(W.CastPutConfig))
 def put_config(body: dict[str, Any], request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     _configure(conn, principal)
-    changed = cs.update_config(conn, settings_of(request), body)
+    settings = settings_of(request)
+    changed = cs.update_config(conn, settings, body)
+    stopped = 0
     if changed:
         details = {k: (v if k != "origin" else bool(v)) for k, v in body.items() if k in changed}  # never the origin's address
         audit(conn, actor=principal, action="media.cast.config", decision="allowed", resource_type="installation", resource_id="*", request_id=_rid(request),
               details={"changed": changed, **details})
-    return {"changed": changed, **get_config(request, principal, conn)}
+        stopped = cs.end_outlawed(conn, settings, principal, _rid(request))  # FIX-SA5-2573 / SA5-01: casting off ends what runs, now
+    return {"changed": changed, "stopped": stopped, **get_config(request, principal, conn)}
 
 
 @router.post("/multimedia/cast/origin/check", **wire(W.CastCheckOrigin))
@@ -131,10 +134,13 @@ def admin_screens(principal: Principal = Depends(current_principal_ro), conn: sq
 def put_screen(key: str, body: dict[str, Any], request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     _configure(conn, principal)
     new, changed = cs.update_screen(conn, key, body)
+    stopped = 0
     if changed:
         audit(conn, actor=principal, action="media.cast.screen", decision="allowed", resource_type="media_device", resource_id=key, request_id=_rid(request),
               details={"changed": changed, **{k: new[k] for k in changed}})
-    return {"key": key, "settings": new, "changed": changed}
+        # FIX-SA5-2573 / SA5-01: the screen's switch off (or its "permanent" mark taken away) ends the casts it outlaws on this screen, now
+        stopped = cs.end_outlawed(conn, settings_of(request), principal, _rid(request), device_key=key)
+    return {"key": key, "settings": new, "changed": changed, "stopped": stopped}
 
 
 @router.post("/multimedia/cast/test", status_code=202)

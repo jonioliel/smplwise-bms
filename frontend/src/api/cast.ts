@@ -165,10 +165,10 @@ export const castExtend = (id: string) => post<CastSession>(`${BASE}/sessions/${
 export const castSwitch = (id: string, body: { camera_id: string; profile?: CastProfile }) => post<CastStartResult>(`${BASE}/sessions/${encodeURIComponent(id)}/switch`, body);
 export const castStop = (id: string, powerOff?: boolean) => del(`${BASE}/sessions/${encodeURIComponent(id)}${powerOff === false ? '?power_off=false' : ''}`) as unknown as Promise<CastStopResult>;
 export const castConfig = () => get<CastConfigAnswer>(`${BASE}/config`);
-export const castPutConfig = (patch: CastConfigPatch) => put<{ changed: string[] } & CastConfigAnswer>(`${BASE}/config`, patch);
+export const castPutConfig = (patch: CastConfigPatch) => put<{ changed: string[]; stopped?: number } & CastConfigAnswer>(`${BASE}/config`, patch); // FIX-SA5-2573: `stopped` = running casts the change ended
 export const castCheckOrigin = () => post<{ ok: boolean; reason: CastOriginReason | null }>(`${BASE}/origin/check`);
 export const castAdminScreens = () => get<{ screens: CastAdminScreen[] }>(`${BASE}/screens`);
-export const castPutScreen = (key: string, patch: Partial<CastScreenSettings>) => put<{ key: string; settings: CastScreenSettings; changed: string[] }>(`${BASE}/screens/${encodeURIComponent(key)}`, patch);
+export const castPutScreen = (key: string, patch: Partial<CastScreenSettings>) => put<{ key: string; settings: CastScreenSettings; changed: string[]; stopped?: number }>(`${BASE}/screens/${encodeURIComponent(key)}`, patch);
 export const castTest = (body: { target_key: string; camera_id: string }) => post<CastStartResult>(`${BASE}/test`, body);
 
 /** A fresh idempotency key per user action (the same start tapped twice is one session). */

@@ -5,7 +5,7 @@
  * `as_user` (another Arx user's view) needs `system.configure` as well. Asked only on the administrator's button: one report costs
  * up to about 30 reads of the integration.
  */
-import { api } from './client';
+import { api, put } from './client';
 import type { StatusHead } from './access-status';
 
 const PARITY_SCREENS = ['stations', 'people', 'events', 'groups', 'schedules', 'alerts'] as const;
@@ -65,3 +65,10 @@ export function parityQueryString(o: ParityQuery): string {
 }
 
 export const getParity = (o: ParityQuery = {}, signal?: AbortSignal) => api<ParityReply>(`access-control/parity?${parityQueryString(o)}`, { signal });
+
+/** FIX-SA5-2573 / SA5-07: the side-by-side checklist is kept on the server, shared by the administrators (who ticked what, when). */
+export interface ParityChecklistReply {
+  ticks: Record<string, Record<string, { by_name: string; at: string }>>;
+}
+export const getParityChecklist = () => api<ParityChecklistReply>('access-control/parity/checklist');
+export const putParityChecklist = (ticks: Record<string, string[]>) => put<ParityChecklistReply>('access-control/parity/checklist', { ticks });

@@ -138,7 +138,28 @@ export function toggleItem(state: ChecklistState, screen: string, item: string):
   return next;
 }
 
-/** How many items are ticked over the screens shown, of how many. */
+/** FIX-SA5-2573 / SA5-07: the server's ticks (`{screen: {item: {by_name, at}}}`) as the checklist's state - known items only. */
+export function checklistFromServer(ticks: Record<string, Record<string, unknown>> | null | undefined): ChecklistState {
+  const out: ChecklistState = {};
+  for (const entry of CHECKLIST) {
+    const got = ticks?.[entry.screen];
+    if (!got || typeof got !== 'object') continue;
+    for (const item of entry.items) if (got[item]) (out[entry.screen] ??= {})[item] = true;
+  }
+  return out;
+}
+
+/** The checklist's state as the server's PUT body: `{screen: [item, ...]}` of the ticked items. */
+export function checklistToServer(state: ChecklistState): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const [screen, ticks] of Object.entries(state)) {
+    const items = Object.keys(ticks).filter((i) => ticks[i]);
+    if (items.length) out[screen] = items.sort();
+  }
+  return out;
+}
+
+/** How many items are ticked over the screens shown, of how many.
 export function checklistProgress(state: ChecklistState, screens: readonly ChecklistScreen[]): { done: number; all: number } {
   let done = 0;
   let all = 0;
