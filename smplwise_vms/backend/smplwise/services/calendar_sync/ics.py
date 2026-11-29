@@ -260,7 +260,29 @@ def parse(body: bytes, default_tz: str = "UTC") -> list[dict[str, Any]]:
     return events
 
 
-def _ext_events(raw: list[dict[str, Any]], now: dt.datetime, unknown: set[str] | None = None) -> list[ExtEvent]:
+_UNTIL = re.compile(r"UNTIL=(\d{8})(?:T(\d{6})(Z?))?")
+
+
+def _until(rrule: str, dtstart_zone: ZoneInfo, series_zone: ZoneInfo) -> tuple[str, dt.datetime | None]:
+    """FIX-CAL3-2571 (CU3-24): the recurrence module takes UNTIL as a local DATE of the series. A DATE-TIME UNTIL is an instant (UTC with
+    `Z`, else in the zone DTSTART was written in): the rule gets the series-local date of that instant, and the instant itself comes back
+    so the caller drops an occurrence of that last day that starts after it. Before, `20261124T230000Z` was cut to 24.11 and the
+    occurrence of 25.11 01:00 Israel time - inside the series - was lost."""
+    m = _UNTIL.search(rrule)
+    if not m or not m.group(2):
+        return rrule, None
+    try:
+        naive = dt.datetime.strptime(m.group(1) + m.group(2), "%Y%m%d%H%M%S")
+    except ValueError:
+        return rrule, None
+    instant = naive.replace(tzinfo=UTC if m.group(3) else dtstart_zone)
+    local_day = instant.astimezone(series_zone).strftime("%Y%m%d")
+    return rrule[:m.start()] + f"UNTIL={local_day}" + rrule[m.end():], instant.astimezone(UTC)
+
+
+def _ext_events(raw: list[dict[str, Any]], now: dt.datetime, unknown: set[str] | None = None, zero: set[str] | None = None) -> list[ExtEvent]:
+    """`zero` collects the UIDs of timed events that last no time at all (CU3-24): Arx calendars hold occupied time, so such an entry
+    (a reminder, a deadline) is not imported - and the caller reports it instead of dropping it silently."""
     win_s, win_e = now - dt.timedelta(days=PAST_DAYS), now + dt.timedelta(days=AHEAD_DAYS)
 
     def when(value: str, params: dict[str, str], e: dict[str, Any]) -> tuple[dt.datetime, bool, str] | None:
@@ -307,9 +329,19 @@ def _ext_events(raw: list[dict[str, Any]], now: dt.datetime, unknown: set[str] |
             end = start + (dt.timedelta(days=1) if all_day else dt.timedelta(0))
         if end is None:
             continue
+        if all_day and end <= start:
+            end = start + dt.timedelta(days=1)  # CU3-24: DTEND equal to the DATE start = that one day
+        if end == start:
+            # CU3-24: a timed event with no DTEND / DURATION, or DTEND = DTSTART, takes no time (RFC 5545 3.6.1): not an occupied slot.
+            # It is not imported - and it is reported (`zero_length`), never dropped silently.
+            if zero is not None and p.get("STATUS", ("",))[0].strip().upper() != "CANCELLED":
+                zero.add(uid)
+            continue
+        zone = ZoneInfo(tz)
         rule = None
+        until_at: dt.datetime | None = None
         if "RRULE" in p:
-            text = re.sub(r"UNTIL=(\d{8})T?\d{0,6}Z?", r"UNTIL=\1", p["RRULE"][0])
+            text, until_at = _until(p["RRULE"][0], zone, zone)  # DTSTART was read in `zone` (its TZID, the feed zone or the installation zone)
             try:
                 rule = rec.parse_rule(text)
             except rec.RuleError:
@@ -317,7 +349,6 @@ def _ext_events(raw: list[dict[str, Any]], now: dt.datetime, unknown: set[str] |
         if rule is None:
             one(e, uid, start, end, all_day, tz)
             continue
-        zone = ZoneInfo(tz)
         ex = set()
         for v, prm in e["EXDATE"]:
             for part in v.split(","):
@@ -329,6 +360,8 @@ def _ext_events(raw: list[dict[str, Any]], now: dt.datetime, unknown: set[str] |
                               window_end=win_e, exdates=ex)
         except rec.RuleError:
             occs = []
+        if until_at is not None:
+            occs = [o for o in occs if o.start_utc <= until_at]  # CU3-24: the last day ends at the UNTIL instant
         for o in occs:
             key = o.start_utc.strftime("%Y%m%dT%H%M%SZ")
             ov = overrides.get((uid, key))
@@ -344,10 +377,11 @@ def _ext_events(raw: list[dict[str, Any]], now: dt.datetime, unknown: set[str] |
     return out
 
 
-def events_of(body: bytes, now: dt.datetime | None = None, home_tz: str = "UTC", unknown: set[str] | None = None) -> list[ExtEvent]:
+def events_of(body: bytes, now: dt.datetime | None = None, home_tz: str = "UTC", unknown: set[str] | None = None,
+              zero: set[str] | None = None) -> list[ExtEvent]:
     """CU3-05: `home_tz` = the installation's zone (floating times without X-WR-TIMEZONE, all-day dates); zone names that could not be
-    resolved are added to `unknown`."""
-    return _ext_events(parse(body, home_tz or "UTC"), now or CLOCK(), unknown)
+    resolved are added to `unknown`. CU3-24: UIDs of events that take no time are added to `zero` (not imported)."""
+    return _ext_events(parse(body, home_tz or "UTC"), now or CLOCK(), unknown, zero)
 
 
 class IcsInAdapter:
@@ -381,9 +415,10 @@ class IcsInAdapter:
         now = CLOCK()
         # FIX-CALENDAR-2570 (CU2-01): the feed is read inside [now - 30 d, now + 400 d]; only an entry overlapping that span can be "gone"
         unknown: set[str] = set()
-        evs = list(events_of(body, now, binding.tz or "UTC", unknown))
-        return PullResult(evs, digest, window=(now - dt.timedelta(days=PAST_DAYS), now + dt.timedelta(days=AHEAD_DAYS)),
-                          warnings=tuple(f"tz_unknown:{n}" for n in sorted(unknown)))  # CU3-05: said, never a silent guess
+        zero: set[str] = set()
+        evs = list(events_of(body, now, binding.tz or "UTC", unknown, zero))
+        warns = [f"tz_unknown:{n}" for n in sorted(unknown)] + (["zero_length"] if zero else [])  # CU3-05 / CU3-24: said, never a silent guess
+        return PullResult(evs, digest, window=(now - dt.timedelta(days=PAST_DAYS), now + dt.timedelta(days=AHEAD_DAYS)), warnings=tuple(warns))
 
     def push(self, connection: ConnectionInfo, binding: Binding, event: OutEvent, ext_uid: str | None, etag: str | None) -> PushResult:
         raise SyncError(code="read_only")

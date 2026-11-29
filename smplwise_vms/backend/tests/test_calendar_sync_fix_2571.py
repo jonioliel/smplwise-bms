@@ -375,3 +375,48 @@ def test_cu4_06_a_microsoft_all_day_entry_is_a_date_in_the_installations_zone(mo
     day = ch["AAMkDay"]
     assert day.all_day and day.start == at(4, 22) and day.end == at(5, 22) and day.tz == "Asia/Jerusalem"  # 5.12, midnight to midnight local
     assert ch["AAMkTimed"].start == at(5, 8) and not ch["AAMkTimed"].all_day  # timed entries stay instants
+
+
+# ---------------------------------------------------------------- CU3-24 (iCal parts): UNTIL in UTC; events that take no time
+
+def _feed(*events: bytes) -> bytes:
+    return b"BEGIN:VCALENDAR\r\nVERSION:2.0\r\n" + b"".join(events) + b"END:VCALENDAR\r\n"
+
+
+def _starts(body: bytes) -> list[dt.datetime]:
+    return sorted(e.start for e in ics.events_of(body, dt.datetime(2026, 10, 5, 9, 0, tzinfo=UTC), "Asia/Jerusalem"))
+
+
+def test_cu3_24_a_utc_until_keeps_the_last_occurrence_of_a_local_series():
+    body = _feed(b"BEGIN:VEVENT\r\nUID:night@x\r\nSUMMARY:n\r\nDTSTART;TZID=Asia/Jerusalem:20261103T010000\r\nDTEND;TZID=Asia/Jerusalem:20261103T020000\r\n"
+                 b"RRULE:FREQ=WEEKLY;UNTIL=20261116T230000Z\r\nEND:VEVENT\r\n")  # UNTIL = 17.11 01:00 Israel time, the third meeting itself
+    assert _starts(body) == [dt.datetime(2026, 11, d, 23, 0, tzinfo=UTC) for d in (2, 9, 16)]  # 3.11, 10.11 and 17.11 at 01:00 local
+
+
+def test_cu3_24_a_utc_until_before_the_last_days_time_ends_the_series_there():
+    body = _feed(b"BEGIN:VEVENT\r\nUID:eve@x\r\nSUMMARY:e\r\nDTSTART;TZID=Asia/Jerusalem:20261103T180000\r\nDTEND;TZID=Asia/Jerusalem:20261103T190000\r\n"
+                 b"RRULE:FREQ=WEEKLY;UNTIL=20261117T100000Z\r\nEND:VEVENT\r\n")  # UNTIL = 17.11 12:00 local: the 18:00 meeting that day is outside
+    assert _starts(body) == [dt.datetime(2026, 11, d, 16, 0, tzinfo=UTC) for d in (3, 10)]
+
+
+def test_cu3_24_a_date_until_stays_inclusive():
+    body = _feed(b"BEGIN:VEVENT\r\nUID:d@x\r\nSUMMARY:d\r\nDTSTART;TZID=Asia/Jerusalem:20261103T180000\r\nDTEND;TZID=Asia/Jerusalem:20261103T190000\r\n"
+                 b"RRULE:FREQ=WEEKLY;UNTIL=20261117\r\nEND:VEVENT\r\n")
+    assert _starts(body) == [dt.datetime(2026, 11, d, 16, 0, tzinfo=UTC) for d in (3, 10, 17)]
+
+
+def test_cu3_24_events_that_take_no_time_are_reported_not_silently_dropped(monkeypatch):
+    from smplwise.services.calendar_sync.adapter import Binding, ConnectionInfo
+    body = _feed(b"BEGIN:VEVENT\r\nUID:point@x\r\nSUMMARY:reminder\r\nDTSTART:20261201T100000Z\r\nEND:VEVENT\r\n",  # no DTEND / DURATION
+                 b"BEGIN:VEVENT\r\nUID:same@x\r\nSUMMARY:deadline\r\nDTSTART:20261202T100000Z\r\nDTEND:20261202T100000Z\r\nEND:VEVENT\r\n",
+                 b"BEGIN:VEVENT\r\nUID:day@x\r\nSUMMARY:day\r\nDTSTART;VALUE=DATE:20261203\r\nDTEND;VALUE=DATE:20261203\r\nEND:VEVENT\r\n",
+                 b"BEGIN:VEVENT\r\nUID:real@x\r\nSUMMARY:meeting\r\nDTSTART:20261204T100000Z\r\nDTEND:20261204T110000Z\r\nEND:VEVENT\r\n")
+    zero: set[str] = set()
+    evs = {e.ext_uid: e for e in ics.events_of(body, dt.datetime(2026, 10, 5, 9, 0, tzinfo=UTC), "Asia/Jerusalem", set(), zero)}
+    assert set(evs) == {"day@x", "real@x"} and zero == {"point@x", "same@x"}
+    assert evs["day@x"].all_day and evs["day@x"].end - evs["day@x"].start == dt.timedelta(days=1)  # DTEND = DTSTART date: that one day
+    monkeypatch.setattr(ics, "CLOCK", lambda: dt.datetime(2026, 10, 5, 9, 0, tzinfo=UTC))
+    monkeypatch.setattr(ics, "FETCH", lambda url: body)
+    monkeypatch.setattr(ics.IcsInAdapter, "_url", lambda self, cid: "https://feed.test/x.ics")
+    res = ics.IcsInAdapter().pull(ConnectionInfo("con_3", "ics_in", "x", "read"), Binding("bnd_1", "cal_1", "feed", "import", "titles", False, "x", "Asia/Jerusalem"), None)
+    assert res.warnings == ("zero_length",)
