@@ -37,7 +37,8 @@ interface DeviceKeyBridge {
   /** FIX-PHONEKEY-2570 (SA2-02): an app with `signedPrompt` builds its prompt from the signed payload and ignores the second argument. */
   sign(payload: string, text?: string): Promise<{ signature?: string }>;
   /** MFA-DEVICEKEY-2490: a new key for this server (a tap is needed); `payload` = the register payload (the attestation challenge). */
-  create?(o: { authKind: string; payload: string }): Promise<{ publicKey?: string; authKind?: string; attestation?: string[] }>;
+  /** FIX-SA3-2571 (review 6 R6SM-12): `replaceFp` - the waiting key the page checked the server does not hold (else the app refuses `pending`). */
+  create?(o: { authKind: string; payload: string; replaceFp?: string }): Promise<{ publicKey?: string; authKind?: string; attestation?: string[] }>;
   setKeyId?(keyId: string): Promise<unknown>;
   /** FIX-PHONEKEY-2570: true in an app whose prompt shows the signed payload's own words (DeviceKeyPolicy.promptOf). */
   readonly signedPrompt?: boolean;
@@ -181,10 +182,25 @@ export const DEVICE_KEY_CHANGED = 'sw-device-key-changed';
 export async function registerDeviceKey(label: string): Promise<DeviceKeyRow> {
   const b = deviceKeyBridge();
   if (!b || deviceKeyEnrolment() !== 'ready' || !b.create || !b.setKeyId) throw new DeviceKeyCancelled('no_app');
+  // review 6 R6SM-12: a key that already waits on the phone may be registered (an earlier answer was lost, the server finished late):
+  // read the list first - adopt it when the server holds it; replace it only when the list says the server does not
+  const before = await appDeviceKey();
+  let replaceFp: string | undefined;
+  if (before?.pendingFp) {
+    let list: DeviceKeyList;
+    try {
+      list = await listDeviceKeys();
+    } catch (err) {
+      throw new DeviceKeyOutcomeUnknown(err);
+    }
+    const adopted = await adoptPendingKey(list, before);
+    if (adopted) return adopted;
+    replaceFp = before.pendingFp;
+  }
   const ch = await post<DeviceKeyChallenge>('auth/device-keys/challenge', { purpose: 'register' });
   let made: { publicKey?: string; authKind?: string; attestation?: string[] };
   try {
-    made = await b.create({ authKind: ch.auth_kind, payload: ch.payload });
+    made = await b.create({ authKind: ch.auth_kind, payload: ch.payload, ...(replaceFp ? { replaceFp } : {}) });
   } catch (err) {
     throw new DeviceKeyCancelled(err instanceof Error ? err.message : 'failed');
   }

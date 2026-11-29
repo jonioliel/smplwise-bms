@@ -89,6 +89,9 @@ export class SwStepUpDialog extends LitElement {
 
   /** Set by stepUpDialog(): called once with the answer. */
   resolver: ((ok: boolean) => void) | null = null;
+  /** FIX-SA3-2571 (review 6 R6SM-03): the proof just given is good for ONE request (a phone key or phone approval for a named action,
+   * the alarm code, any proof while the window is 0 minutes) - requests that shared this dialog then need their own confirmation. */
+  singleUse = false;
   /** CLIENT-RESILIENCE-2540 (SCR-23): how long the dialog waits before it answers "not confirmed" by itself. */
   expiresMs = STEP_UP_DIALOG_MS;
   private expiryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -260,7 +263,7 @@ export class SwStepUpDialog extends LitElement {
     this.passkeyBusy = true;
     this.error = '';
     try {
-      await passkeyStepUp(this.details.action);
+      this.singleUse = (await passkeyStepUp(this.details.action))?.minutes === 0;
       window.dispatchEvent(new CustomEvent(STEP_UP_VERIFIED));
       this.answer(true);
     } catch (err) {
@@ -279,7 +282,7 @@ export class SwStepUpDialog extends LitElement {
     this.keyBusy = true;
     this.error = '';
     try {
-      await deviceKeyStepUp(this.keyId, this.details.action);
+      this.singleUse = (await deviceKeyStepUp(this.keyId, this.details.action))?.minutes === 0; // a named action: bound, one request
       window.dispatchEvent(new CustomEvent(STEP_UP_VERIFIED));
       this.answer(true);
     } catch (err) {
@@ -333,6 +336,7 @@ export class SwStepUpDialog extends LitElement {
       if (st.status === 'approved') {
         this.busy = true;
         await verifyPushApproval(open.id, this.action);
+        this.singleUse = true; // an approval proves one request of this action
         this.push = null;
         window.dispatchEvent(new CustomEvent(STEP_UP_VERIFIED));
         this.answer(true);
@@ -359,9 +363,13 @@ export class SwStepUpDialog extends LitElement {
     this.busy = true;
     this.error = '';
     try {
-      if (this.pinMode) await alarmPinStepUp(this.code.trim(), this.action);
-      else if (this.recovery) await recoveryStepUp(this.code.trim(), this.details.action);
-      else await verifyStepUp(this.code.replace(/\s+/g, ''), this.details.action);
+      if (this.pinMode) {
+        await alarmPinStepUp(this.code.trim(), this.action);
+        this.singleUse = true; // the alarm code proves one request of this action
+      } else {
+        const proof = this.recovery ? await recoveryStepUp(this.code.trim(), this.details.action) : await verifyStepUp(this.code.replace(/\s+/g, ''), this.details.action);
+        this.singleUse = proof?.minutes === 0;
+      }
       window.dispatchEvent(new CustomEvent(STEP_UP_VERIFIED));
       this.answer(true);
     } catch (err) {
@@ -458,11 +466,16 @@ export class SwStepUpDialog extends LitElement {
 
 /** Open the step-up dialog; resolves true once a proof was recorded, false on cancel. */
 export function stepUpDialog(details: StepUpDetails): Promise<boolean> {
-  if (typeof document === 'undefined') return Promise.resolve(false);
-  return new Promise<boolean>((resolve) => {
+  return stepUpDialogProof(details).then((a) => a.ok);
+}
+
+/** FIX-SA3-2571 (review 6 R6SM-03): the dialog's answer and whether its proof is good for one request only (shell/step-up.ts). */
+export function stepUpDialogProof(details: StepUpDetails): Promise<{ ok: boolean; singleUse: boolean }> {
+  if (typeof document === 'undefined') return Promise.resolve({ ok: false, singleUse: false });
+  return new Promise((resolve) => {
     const el = document.createElement('sw-step-up-dialog');
     el.details = details;
-    el.resolver = resolve;
+    el.resolver = (ok: boolean) => resolve({ ok, singleUse: ok && el.singleUse });
     document.body.append(el);
     el.open = true;
   });

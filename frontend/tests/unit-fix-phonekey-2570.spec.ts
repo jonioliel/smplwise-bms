@@ -22,7 +22,7 @@ type Reply = { status: number; body?: unknown };
 interface Bridge {
   status: () => Promise<unknown>;
   sign: (payload: string, text?: string) => Promise<{ signature?: string }>;
-  create?: (o: { authKind: string; payload: string }) => Promise<unknown>;
+  create?: (o: { authKind: string; payload: string; replaceFp?: string }) => Promise<unknown>;
   setKeyId?: (k: string) => Promise<unknown>;
   signedPrompt?: boolean;
   atomicKeys?: boolean;
@@ -30,7 +30,7 @@ interface Bridge {
 
 /** A fake app: records every bridge call; `fail` makes one call reject with the app's reason. */
 function fakeApp(over: Partial<Bridge> = {}, fail: { create?: string; sign?: string; setKeyId?: string } = {}) {
-  const log: { create: { authKind: string; payload: string }[]; sign: [string, string | undefined][]; setKeyId: string[] } = { create: [], sign: [], setKeyId: [] };
+  const log: { create: { authKind: string; payload: string; replaceFp?: string }[]; sign: [string, string | undefined][]; setKeyId: string[] } = { create: [], sign: [], setKeyId: [] };
   const bridge: Bridge = {
     status: async () => ({ available: true, exists: false, keyId: null }),
     create: async (o) => {
@@ -151,7 +151,14 @@ test('SA3-02: the phone names the exact signed action, never a family guess', ()
 
 const LISTED = (fp: string | null) => ({ status: 200, body: { keys: [{ id: 'dk_00000000000000000000000b', label: '', auth_kind: 'biometric', platform: 'android', created_at: '2026-11-29T08:00:00Z',
   last_used_at: null, attested: 'hardware', counts: true, fp }], auth_kind: 'biometric', attestation: 'preferred', max: 5 } });
-const waitingApp = () => fakeApp({ status: async () => ({ available: true, exists: false, keyId: null, pending: true, pendingFp: 'abcdef0123456789' }) });
+/** The app 2.1.1 with no key yet: after `create` its new key waits for the server (`pendingFp`). */
+const waitingApp = () => {
+  const app = fakeApp();
+  app.bridge.status = async () => ({ available: true, exists: false, keyId: null, pending: app.log.create.length > 0, pendingFp: app.log.create.length ? 'abcdef0123456789' : null });
+  return app;
+};
+/** review 6 R6SM-12: an app in which a key ALREADY waits (an earlier registration's answer was lost). */
+const alreadyWaiting = () => fakeApp({ status: async () => ({ available: true, exists: false, keyId: null, pending: true, pendingFp: 'abcdef0123456789' }) });
 
 test('SA3-01: an app that deletes its key first (no atomicKeys) is asked to update', async () => {
   expect(await inPage(fakeApp({ atomicKeys: undefined }).bridge, () => ({ status: 404 }), async () => deviceKeyEnrolment())).toBe('update');
@@ -183,6 +190,34 @@ test('SA3-01: a lost answer with an unreadable list is "unknown" - nothing is ke
     await expect(registerDeviceKey('')).rejects.toBeInstanceOf(DeviceKeyOutcomeUnknown);
   });
   expect(log.setKeyId).toEqual([]);
+});
+
+test('R6SM-12: a second add while a key waits re-reads the list and adopts the key the server registered late', async () => {
+  const { bridge, log } = alreadyWaiting();
+  const row = await inPage(bridge, (path) => (path === 'auth/device-keys' ? LISTED('abcdef0123456789') : { status: 500 }), async (calls) => {
+    const r = await registerDeviceKey('');
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(['GET auth/device-keys']); // no new challenge, no new key
+    return r;
+  });
+  expect(row.id).toBe('dk_00000000000000000000000b');
+  expect(log.create).toEqual([]);
+  expect(log.setKeyId).toEqual(['dk_00000000000000000000000b']);
+});
+
+test('R6SM-12: a waiting key the server does not hold is replaced only by name; an unreadable list replaces nothing', async () => {
+  const { bridge, log } = alreadyWaiting();
+  await inPage(bridge, (path) => (path === 'auth/device-keys/challenge' ? challenge(payload('register'), 'register')
+    : path === 'auth/device-keys' ? (log.create.length ? { status: 200, body: { ...ROW, fp: 'abcdef0123456789' } } : LISTED('0000000000000000'))
+    : { status: 500 }), async () => {
+    await registerDeviceKey('');
+  });
+  expect(log.create).toHaveLength(1);
+  expect(log.create[0].replaceFp).toBe('abcdef0123456789');
+  const second = alreadyWaiting();
+  await inPage(second.bridge, () => ({ status: 500, body: { code: 'internal_error', user_message: 'x', retryable: false, correlation_id: 'c' } }), async () => {
+    await expect(registerDeviceKey('')).rejects.toBeInstanceOf(DeviceKeyOutcomeUnknown);
+  });
+  expect(second.log.create).toEqual([]);
 });
 
 test('SA3-01: a definite refusal is not re-read: the phone keeps what it had', async () => {

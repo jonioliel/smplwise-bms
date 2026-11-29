@@ -120,6 +120,7 @@ class DeviceKeyPolicyTest {
         val js = BridgeScript.source("2.1.1", "/arx/", "0123abcd")
         assertTrue(js.contains("atomicKeys: true")) // the page offers the registration only to an app that does this (SA3-01)
         assertTrue(js.contains("document.documentElement.inert = true")) // SA4-03: nothing of the page is reachable while locked
+        assertTrue(js.contains("replaceFp: String((o && o.replaceFp) || '')")) // review 6 R6SM-12: a waiting key is replaced only by name
     }
 
     @Test

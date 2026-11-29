@@ -52,6 +52,8 @@ async function fakeApp(page: Page, o: FakeApp = {}) {
     if (opt.create !== false) {
       deviceKey.create = (x: unknown) => {
         log.create.push(x);
+        // review 6 R6SM-12: like the app - a waiting key is replaced only when the page names it
+        if (st.pending && (x as { replaceFp?: string }).replaceFp !== FP) return Promise.reject(new Error('pending'));
         st.pending = true; // SA3-01: beside the active key; the active key stays until setKeyId
         return Promise.resolve({ publicKey: 'MFkw' + 'B'.repeat(80), authKind: 'biometric_or_screen_lock', attestation: ['Y2VydDE=', 'Y2VydDI='] });
       };

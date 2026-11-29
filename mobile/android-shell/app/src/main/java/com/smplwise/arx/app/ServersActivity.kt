@@ -324,8 +324,9 @@ class ServersActivity : LockedActivity() {
         try {
             val cookies = CookieManager.getInstance()
             val path = server.url.removePrefix(server.origin)
+            val secure = server.origin.startsWith("https://")
             SiteForget.cookieNames(cookies.getCookie(server.url)).forEach { name ->
-                SiteForget.cookiePaths(path).forEach { p -> cookies.setCookie(server.origin + p, SiteForget.expiry(name, p)) }
+                SiteForget.cookiePaths(path).forEach { p -> cookies.setCookie(server.origin + p, SiteForget.expiry(name, p, secure)) }
             }
             cookies.flush()
         } catch (e: Exception) {

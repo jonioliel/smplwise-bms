@@ -32,7 +32,12 @@ class ShellPoliciesTest {
         assertEquals(emptyList<String>(), SiteForget.cookieNames(null))
         assertEquals(listOf("/", "/arx", "/arx/"), SiteForget.cookiePaths("/arx/"))
         assertEquals(listOf("/"), SiteForget.cookiePaths("/"))
-        assertTrue(SiteForget.expiry("arx_session", "/arx").startsWith("arx_session=; Max-Age=0;"))
+        assertTrue(SiteForget.expiry("arx_session", "/arx", false).startsWith("arx_session=; Max-Age=0;"))
+        // review 6 R6SM-04: the remote sign-in cookie is `__Secure-arx_session` - its expiry must carry `Secure` or the WebView drops it
+        val secure = SiteForget.expiry("__Secure-arx_session", "/", true)
+        assertTrue(secure.startsWith("__Secure-arx_session=; Max-Age=0;") && secure.contains("; Path=/") && secure.contains("; Secure"))
+        assertFalse(secure.contains("Domain="))
+        assertFalse(SiteForget.expiry("arx_session", "/", false).contains("Secure"))
     }
 
     @Test

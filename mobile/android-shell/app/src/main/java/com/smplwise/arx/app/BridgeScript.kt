@@ -192,7 +192,7 @@ object BridgeScript {
   }
   var deviceKey = Object.freeze({
     status: function () { return ask({ type: 'deviceKeyStatus' }); },
-    create: function (o) { return ask({ type: 'deviceKeyCreate', authKind: String((o && o.authKind) || ''), payload: String((o && o.payload) || '') }); },
+    create: function (o) { return ask({ type: 'deviceKeyCreate', authKind: String((o && o.authKind) || ''), payload: String((o && o.payload) || ''), replaceFp: String((o && o.replaceFp) || '') }); },
     sign: function (payload) { return ask({ type: 'deviceKeySign', payload: String(payload) }); },
     setKeyId: function (k) { return ask({ type: 'deviceKeySetId', keyId: String(k) }); },
     remove: function () { return ask({ type: 'deviceKeyDelete' }); },

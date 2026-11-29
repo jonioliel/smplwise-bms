@@ -88,8 +88,13 @@ object SiteForget {
         return listOf("/", "/$t", "/$t/")
     }
 
-    /** One `Set-Cookie` value that ends [name] for [path] now. */
-    fun expiry(name: String, path: String): String = "$name=; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=$path"
+    /**
+     * One `Set-Cookie` value that ends [name] for [path] now. FIX-SA3-2571 (review 6 R6SM-04): [secure] (an https site) adds `Secure`
+     * - the WebView's cookie store refuses a `__Secure-` / `__Host-` line without it, so the sign-in cookie (`__Secure-arx_session`)
+     * would survive. No `Domain`: the site's cookies are host-only, like this line.
+     */
+    fun expiry(name: String, path: String, secure: Boolean): String =
+        "$name=; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=$path" + if (secure) "; Secure; SameSite=Strict" else ""
 }
 
 /** Where the system-bar insets go (pure). */

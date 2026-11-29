@@ -79,6 +79,45 @@ test('two refusals for different actions: one dialog at a time, each named for i
   expect(await done).toEqual(['step_up_required', 'step_up_required']);
 });
 
+test('FIX-SA3-2571 (R6SM-03): a single-use proof is not shared - the second request of the same action gets its own confirmation', async ({ page }) => {
+  // the server's proof is good for ONE request (`minutes: 0`, as a phone key for a named action): each confirmation lets one save through
+  let proofs = 0;
+  const saved: string[] = [];
+  await page.route(`${ORIGIN}/**`, async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname === '/app/') return route.fulfill({ contentType: 'text/html', body: '<!doctype html><html lang="he" dir="rtl"><head><title>t</title></head><body></body></html>' });
+    const p = url.pathname.replace('/app/api/v1/', '');
+    if (p === 'auth/step-up/verify') {
+      proofs += 1;
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ method: 'totp', minutes: 0, valid_until: '2026-11-29T10:01:00Z' }) });
+    }
+    if (p === 'settings' || p === 'settings/other') {
+      if (proofs === 0) return route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify(gate('system.configure')) });
+      proofs -= 1;
+      saved.push(p);
+      return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+    }
+    return route.fulfill({ status: 404, contentType: 'application/json', body: '{"code":"not_found"}' });
+  });
+  await page.goto(`${ORIGIN}/app/`);
+  await page.addScriptTag({ content: await bundle(), type: 'module' });
+  await page.waitForFunction(() => 'ArxClient' in window);
+  const done = page.evaluate(async () => {
+    const C = (window as unknown as W).ArxClient;
+    const code = (p: Promise<unknown>) => p.then(() => 'ok', (e: { body?: { code?: string } }) => e?.body?.code ?? 'error');
+    return Promise.all([code(C.patch('settings', { a: 1 })), code(C.patch('settings/other', { b: 2 }))]);
+  });
+  for (let i = 0; i < 2; i += 1) {
+    await expect(dialogs(page)).toHaveCount(1);
+    await dialogs(page).locator('[data-step-up-code]').fill('123456');
+    await dialogs(page).locator('[data-step-up-confirm]').click();
+    await expect.poll(() => saved.length).toBe(i + 1); // the confirmed request went through; the other one asks again
+  }
+  await expect(dialogs(page)).toHaveCount(0);
+  expect(await done).toEqual(['ok', 'ok']); // before: one confirmation, the second save refused again and shown as a failure
+  expect(saved.sort()).toEqual(['settings', 'settings/other']);
+});
+
 test('two refusals for the same action share one dialog and its answer', async ({ page }) => {
   const sent = await setup(page, { settings: 'system.configure', 'settings/other': 'system.configure' });
   const done = page.evaluate(async () => {
