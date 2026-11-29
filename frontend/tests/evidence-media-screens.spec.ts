@@ -683,6 +683,11 @@ test.describe('multimedia screens (mocked backend)', () => {
     const dlg = page.locator('sw-confirm-dialog');
     await expect(dlg.locator('[data-confirm-ok]')).toBeVisible();
     expect(st.calls.find((c) => c.path === 'multimedia/admin/approve')).toBeUndefined();
+    for (const size of ['1440', '390'] as const) {
+      await page.setViewportSize(SIZES[size]);
+      await shot(page, 'settings-approve-all-confirm', size);
+    }
+    await page.setViewportSize(SIZES['1440']);
     await dlg.locator('[data-confirm-ok]').click();
     await expect.poll(() => st.calls.find((c) => c.path === 'multimedia/admin/approve')?.body).toEqual({ device_keys: ['md-new'], approved: true });
     // the full forms open on demand under the compact rows (0.1.162)
