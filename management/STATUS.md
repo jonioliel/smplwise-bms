@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-11-29T11:39:26.642731+00:00
+Generated: 2026-11-29T12:01:04.452728+00:00
 
-Tasks: 821 | Requirements: 935 | Tests: 952 | Screens: 32
+Tasks: 822 | Requirements: 936 | Tests: 953 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,13 +13,13 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 517
 - IN_PROGRESS: 7
-- REVIEW: 258
+- REVIEW: 259
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 35
-- V1: 726
+- V1: 727
 - V2: 29
 - V3: 3
 
@@ -876,3 +876,4 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [FIX-SA5-2573](tasks/FIX-SA5-2573.md) | V1 | REVIEW | Fifth deep review security / admin fixes SA5-01..SA5-07: unsent emergency release, cast rights re-checked, scoped door reads, temperature door / power parts, public listener budget, webhook 410 pause | — |
 | [FIX-TK5-2573](tasks/FIX-TK5-2573.md) | V1 | REVIEW | Fifth deep review tickets fixes TK5-01..TK5-11, R6MT-01, R6MT-06: technician VAT default regression, budget release only when the work left the order, smaller ticket and directory fixes | — |
 | [FIX-CU5-2573](tasks/FIX-CU5-2573.md) | V1 | REVIEW | Fifth deep review comms / utilities fixes CU5-01..13 and R6MT-02: opening reading double charge, restored days, water night rule measured only, period comparisons, late bus rows, elevator bar shares | — |
+| [FIX-MH5-2573](tasks/FIX-MH5-2573.md) | V1 | REVIEW | Fifth deep review maps / home fixes MH5-01..MH5-11, MH4-01 remainder, R6SM-02: circuit switches are placements (no cross-building control), restore / publish paths checked | — |

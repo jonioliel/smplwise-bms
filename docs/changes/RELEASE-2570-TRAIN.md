@@ -58,6 +58,7 @@ pushed head of each branch was fetched and taken (all equal to the heads the lea
 | 41 | `pilot/FIX-SA5-2573` | `341f16706` (its own 7 commits rebuilt on `c6fa4d444`) | `029e31350` | none; `git diff 803f69303..029e31350` = exactly the row's 37 files; `services/wiskey_emergency_direct.py` not touched (WA3's code intact) | fifth review SA5-01..SA5-07 |
 | 42 | `pilot/FIX-TK5-2573` | `476a78609` (merged `c6fa4d444` itself) | `3627d1dc4` | none; its 33 files only. Its `tsc` at the final head was NOT_RUN by the row: run on the train (run 12) | TK5-01 (regression of TK4-01) .. TK5-11, R6MT-01 (decision a), R6MT-06 |
 | 43 | `pilot/FIX-CU5-2573` | `a872f90bc` (rebased on `c6fa4d444`) | `fb18710c3` | none; its 23 files only | CU5-01 (high: double charge) .. CU5-13, R6MT-02 |
+| 44 | `pilot/FIX-MH5-2573` | `9f7449395` (merged the train at `ec260ba93` itself; `pilot/FIX-MH5-2573-siteoff` is inside it) | `0cee40fd5` | none (`error_text_en.json` auto-merged, valid); its 48 files only. **Last row: the train is frozen (lead, 29.11 14:00)** | MH5-01 (high: cross-building control through a circuit switch) .. MH5-11, MH4-01 remainder, R6SM-02 |
 | - | train fixes | - | `d8cf27b59`, next commit | - | section 2 |
 | - | version bump / draft changelog / API inventory | - | `83927b8d2` | - | 2.57.0 in `config.yaml`, `Dockerfile` label, `smplwise/__init__.py`; CHANGELOG 2.57.0 section on top, DRAFT in an HTML comment (heading clean, as on the earlier trains), English with a Hebrew summary placeholder (the lead writes the bilingual text); `contracts/API_INVENTORY.md` version line |
 | - | registry | - | `d832d0166` | - | section 4 |
@@ -391,6 +392,6 @@ regenerated views committed.
 
 ## 6. Open points
 
-1. All rows are in (lead, 28.11): 20 rows.
+1. All rows are in. Frozen at 29.11 14:00 (lead): 2.57 rows + review 3 / 4 / 5 rows + GATE-RUN1-FIX; everything open goes to 2.58.
 2. UI rebuilt (section 3.3); the gate is the lead's (install steps in section 5 first).
 3. RELEASE-2560-TRAIN closed (DONE, v2.56.0 = 6ea807b2e) at the lead's answer (Q1 a); management only.

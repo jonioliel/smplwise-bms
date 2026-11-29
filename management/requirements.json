@@ -15991,5 +15991,21 @@
     "test_ids": [
       "AT-FIX-CU5-2573-1"
     ]
+  },
+  {
+    "id": "R-FIX-MH5-2573-1",
+    "title": "Fifth deep review maps / home fixes MH5-01..MH5-11, MH4-01 remainder, R6SM-02: circuit switches are placements (no cross-building control), restore / publish paths checked",
+    "statement": "Fifth deep review maps / home fixes MH5-01..MH5-11, MH4-01 remainder, R6SM-02: circuit switches are placements (no cross-building control), restore / publish paths checked; merged into the 2.57.0 train, change note docs/changes/FIX-MH5-2573.md.",
+    "task_ids": [
+      "FIX-MH5-2573"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-FIX-MH5-2573-1"
+    ]
   }
 ]

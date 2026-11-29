@@ -35202,5 +35202,43 @@
     "owner": null,
     "commit": "a872f90bc",
     "actual_cost_usd": null
+  },
+  {
+    "id": "FIX-MH5-2573",
+    "title": "Fifth deep review maps / home fixes MH5-01..MH5-11, MH4-01 remainder, R6SM-02: circuit switches are placements (no cross-building control), restore / publish paths checked",
+    "epic": "SECURITY",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Fifth deep review maps / home fixes MH5-01..MH5-11, MH4-01 remainder, R6SM-02: circuit switches are placements (no cross-building control), restore / publish paths checked; merged into the 2.57.0 train, change note docs/changes/FIX-MH5-2573.md."
+    ],
+    "requirement_ids": [
+      "R-FIX-MH5-2573-1"
+    ],
+    "test_ids": [
+      "AT-FIX-MH5-2573-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/FIX-MH5-2573, change note docs/changes/FIX-MH5-2573.md, tests"
+    ],
+    "evidence": [
+      "2026-11-28 (RELEASE-2570-TRAIN): Registered at the merge. pilot/FIX-MH5-2573 head 9f7449395 merged 0cee40fd5 into release/2570-train (cut from v2.56.0 6ea807b2e; docs/changes/RELEASE-2570-TRAIN.md on the train). Change note docs/changes/FIX-MH5-2573.md. Target 2.57.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks are in docs/changes/RELEASE-2570-TRAIN.md)."
+    ],
+    "owner": null,
+    "commit": "9f7449395",
+    "actual_cost_usd": null
   }
 ]
