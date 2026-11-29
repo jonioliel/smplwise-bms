@@ -268,9 +268,12 @@ def judge_night(rules: dict[str, Any], buckets: dict[int, int], due: int, tz: An
     k = max(1, int(span))
 
     def rate(b: int) -> float | None:
+        one = rate_lph(buckets.get(b))
+        if k == 1 or one is None or one >= thr:
+            return one  # a bucket that resolves the flow on its own is read on its own (a steady meter is never smoothed)
         vals = [buckets.get(b - i * BUCKET_S) for i in range(k)]
         if any(v is None for v in vals):
-            return None
+            return one
         return rate_lph(sum(v for v in vals if v is not None)) / k  # type: ignore[operator]
 
     last = min(we, due) - BUCKET_S
