@@ -74,6 +74,7 @@ import { ToastController } from '../components/toast-controller';
 // HOME-WALL-NIGHT-2500: the wall panel's rest screen, night dimming and screen takeover (home-wall-rest.ts); five hooks below
 import { WallPanel } from './home-wall-rest';
 import { homeWallRestStyles } from './home-wall-rest-styles';
+import { setHomeZone, zoneFormat } from './home-zone';
 
 export const THEMES: [string, string, string, 1 | 2][] = [
   ['classic', tr('קלאסי'), tr('פחם חם וכחול. המראה שאושר.'), 2], ['ocean', tr('אוקיינוס'), tr('כחול ים עמוק ותכלת צלול.'), 2], ['sand', tr('חול'), tr('אבן חמה וחימר.'), 2],
@@ -125,8 +126,9 @@ function readPaintHint(): { theme: string; scheme: 'light' | 'dark' } | null {
 function writePaintHint(theme: string, scheme: string, bg: string) {
   try { if (bg) localStorage.setItem(PAINT_KEY, JSON.stringify({ theme, scheme, bg })); } catch { /* storage off: the usual first frame */ }
 }
-const HE_WEEKDAY = new Intl.DateTimeFormat(uiLocale(), { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Jerusalem' });
-const HE_TIME = new Intl.DateTimeFormat(uiLocale(), { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jerusalem' });
+// FIX-MH4-2572 (MH4-05): the clock in the installation's zone (GET /home/overview `time_zone`), not a fixed Asia/Jerusalem
+const HE_WEEKDAY = { format: (d: number | Date) => zoneFormat(uiLocale(), { weekday: 'long', day: 'numeric', month: 'long' }).format(d) };
+const HE_TIME = { format: (d: number | Date) => zoneFormat(uiLocale(), { hour: '2-digit', minute: '2-digit' }).format(d) };
 
 type ActFn = (el: HTMLElement) => boolean | void;
 /** The names after `a_` of the element's own action handlers. */
@@ -396,6 +398,7 @@ export class SwHome extends LitElement implements P3Host {
     try {
       const [ov, cameras] = await Promise.all([getOverview(), this.data ? Promise.resolve(this.data.cameras) : loadCameras()]);
       if (seq !== this.ovSeq) return; // SCR-30: a newer read is on its way
+      setHomeZone(ov.time_zone); // FIX-MH4-2572 (MH4-05)
       const base = adaptOverview(ov, ov.modules.includes('cameras') ? cameras : []);
       // SCR-30: a device with this person's command in flight (or sent after this read started) keeps what the screen shows
       base.rooms = keepLocal(this.data?.rooms, base.rooms, act.localIds(since));
@@ -1618,7 +1621,7 @@ export class SwHome extends LitElement implements P3Host {
     for (let v = 0; v <= top + 1e-9; v += step) ticks.push(v);
     const br = E.byRoom;
     const brMax = Math.max(...br.map((b) => b[1]), 0.1);
-    const weekday = new Intl.DateTimeFormat(uiLocale(), { weekday: 'long', timeZone: 'Asia/Jerusalem' }).format(this.now);
+    const weekday = zoneFormat(uiLocale(), { weekday: 'long' }).format(this.now);
     return html`${this.head(html`${day ? tr('היום') : tr('השבוע')}: <span class="num">${num1(tot)}</span> ${tr('קוט״ש')}`, html`${usualSame > 0 ? (diff === 0 ? tr('כמו ביום רגיל') : ((w) => (w.pct ? html`<span class="num">${w.pct}</span> ${w.words}` : w.words))(diffWords(diff, day ? tr('מ{weekday} רגיל', { weekday }) : tr('משבוע רגיל')))) : ''}${this.price != null ? html` ${tr('· בערך')} <span class="num" data-energy-cost>₪${(tot * this.price).toFixed(2)}</span>` : nothing}`, html`${this.p3.energyActs()}${this.seg('period', [['day', tr('היום')], ['week', tr('השבוע')]], this.period, tr('תקופה'))}`)}
       <div class="en-body"><section class="tile pane chart" aria-label=${tr('צריכה לפי ') + (day ? tr('שעה') : tr('יום'))}><div class="bar"><h2>${day ? tr('לפי שעה') : tr('לפי יום')}</h2><div class="legend"><span><i class="k today"></i>${day ? tr('היום') : tr('השבוע')}</span><span><i class="k usual"></i>${day ? tr('יום רגיל') : tr('שבוע רגיל')}</span></div></div>
         <div class="plot" style=${`--n:${rows.length}`} @pointerover=${this.tipOver} @pointerleave=${this.tipOff} @focusin=${this.tipOver} @focusout=${this.tipOff}><div class="yax">${ticks.map((v) => html`<span style=${`bottom:${v / top * 100}%`}><em class="num">${v}</em></span>`)}</div>

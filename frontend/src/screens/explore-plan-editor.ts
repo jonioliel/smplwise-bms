@@ -30,6 +30,9 @@ import { OTHER_FLOOR, findGeomItem, geomIds, geomItemPoint, overhangZone, shared
 import { bidi } from '../i18n/bidi';
 import '../components/sw-share-members';
 import { proposeDoor } from '../api/geometry';
+import { runRollback } from './geometry-rollback'; // FIX-MH4-2572 (MH4-02)
+import { RequestMemo } from '../api/request-memo'; // FIX-MH4-2572 (MH4-09)
+import { physicalOutcome } from '../api/physical-outcome';
 import { renderPackageImportDialog, type PackageImportState } from './plan-package-dialog';
 import { pkgT } from '../i18n/plan-package';
 import { ifcT } from '../i18n/plan-ifc';
@@ -4022,18 +4025,34 @@ export class ExplorePlanEditor extends LitElement {
     }
   }
 
+  /** FIX-MH4-2572 (MH4-09): a request id per candidate set - a second press after a lost answer sends the same id and gets the first
+   * answer (the rooms once); the answer is applied only to the floor it was asked for. */
+  private importMemo = new RequestMemo();
+
   private async importDxfRooms() {
     const b = this.bundle;
     const rooms = this.cands?.result.rooms ?? [];
     if (!b || !rooms.length || this.busy) return;
+    const floorId = b.floorId;
+    const body = rooms.map((x) => ({ polygon: x.polygon, name: x.name }));
+    const sig = JSON.stringify([floorId, body]);
+    const id = this.importMemo.idFor(sig, Date.now());
     this.busy = true;
     try {
-      const r = await acceptZones(b.floorId, rooms.map((x) => ({ polygon: x.polygon, name: x.name })), false);
+      const r = await acceptZones(floorId, body, false, id);
+      this.importMemo.answered();
+      if (this.bundle?.floorId !== floorId) return; // another floor is open now: its own load shows its rooms
       this.zones = r.zones;
       this.cands = this.cands ? { ...this.cands, result: { ...this.cands.result, rooms: [] } } : null;
       this.flash(tr('{countLabel} כאזורים; תן להם שמות בכלי "חדרים ואזורים"', { countLabel: countLabel(rooms.length, tr('חדר אחד נוסף'), tr('חדרים נוספו')) }), 4000);
     } catch (err) {
-      this.error = describeError(err);
+      if (physicalOutcome(err) === 'unknown') {
+        this.importMemo.unknown(sig, id, Date.now());
+        this.error = tr('לא ידוע אם החדרים נוספו (לא התקבלה תשובה). לחיצה נוספת על הייבוא לא תוסיף אותם פעמיים.');
+      } else {
+        if (!(err instanceof ApiError && err.code === 'request_in_progress')) this.importMemo.answered();
+        this.error = describeError(err);
+      }
     } finally {
       this.busy = false;
     }
@@ -4482,12 +4501,21 @@ export class ExplorePlanEditor extends LitElement {
   /** K88: publish an archived structure again (a new published copy; the history stays). */
   private async rollbackStructure(row: GeometryVersionRow) {
     const b = this.bundle;
-    if (!b?.planVersionId || !row.id) return;
-    if (!(await confirmDialog({ body: tr('לשחזר את המבנה שפורסם ב-{fmtWhen}? המבנה הנוכחי נשמר בהיסטוריה.', { fmtWhen: fmtWhen(row.published_at) }) }))) return;
+    const vid = b?.planVersionId;
+    const gid = row.id;
+    if (!b || !vid || !gid || this.busy) return;
     this.busy = true;
     this.error = '';
     try {
-      await rollbackGeometry(b.planVersionId, row.id);
+      // FIX-MH4-2572 (MH4-02): the autosave first, then the confirmation says whether unpublished draft changes are deleted
+      const r = await runRollback(fmtWhen(row.published_at), {
+        flush: () => this.studio.flush(),
+        draftDiffers: async () => !(await geometryDiff(vid)).diff.same,
+        confirm: (o) => confirmDialog(o),
+        rollback: (discard) => rollbackGeometry(vid, gid, discard),
+      });
+      if (r === 'not_saved') this.error = this.studio.error;
+      if (r !== 'restored') return;
       this.flash(tr('המבנה שוחזר ופורסם; הצופים רואים אותו עכשיו'), 4000);
       await this.loadStudio(b, true);
       await this.loadVersions();

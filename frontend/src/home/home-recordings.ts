@@ -15,7 +15,8 @@ import '../components/sw-live-player';
 import { tr } from '../i18n/msg/home';
 import { isoZ } from '../api/day-format';
 import { SeekCoalescer } from '../api/seek-coalescer';
-import { playerMinute } from './home-playback-clock';
+import { backOfDay, dayOfBack, playerMinute } from './home-playback-clock';
+import { homeZone } from './home-zone';
 import { decodeSegment } from '../router';
 
 interface PbEvent { at: number; text: string; icon: string }
@@ -29,12 +30,16 @@ interface PbState {
   spans: [number, number][];
   events: PbEvent[];
   tz: string;
+  /** FIX-MH4-2572 (MH4-06): the recorder's own zone once an answer named it ('' = the installation's zone) */
+  recTz: string;
+  /** FIX-MH4-2572 (MH4-06): the date the timeline shows (set by loadDay); play, seek and the clock use it, never "today minus back" again */
+  date: string;
   loading: boolean;
   note: string;
   seq: number;
 }
 
-const st: PbState = { cam: '', back: 0, t: 12 * 60, play: false, session: null, spans: [], events: [], tz: 'Asia/Jerusalem', loading: false, note: '', seq: 0 };
+const st: PbState = { cam: '', back: 0, t: 12 * 60, play: false, session: null, spans: [], events: [], tz: homeZone(), recTz: '', date: '', loading: false, note: '', seq: 0 };
 let tick = 0;
 /** FE-LEAK-TEXTKEY-2435: bumped by stop(); a play that was in flight when the screen left closes the session it got and does not start the clock. */
 let gen = 0;
@@ -46,8 +51,13 @@ let gen = 0;
 const seeker = new SeekCoalescer<{ h: HomeHost; minute: number }>((v) => runPlay(v.h, v.minute), { delayMs: 0 });
 
 function dateOf(back: number): string {
-  return dateInZone(new Date(Date.now() - back * 86_400_000), st.tz);
+  return dayOfBack(back, Date.now(), st.tz);
 }
+
+/** The loaded day, as "days before today" now (the day words, the steppers). */
+const shownBack = () => (st.date ? backOfDay(st.date, Date.now(), st.tz) : st.back);
+/** The day play / seek ask for: the one the timeline shows. */
+const playDay = () => st.date || dateOf(st.back);
 
 /** `#/home/playback/<camera>` or `<camera>@<epoch seconds>` (the diary's "watch" jumps to that moment and plays). */
 export function playbackHref(camera: string, at?: Date): string {
@@ -71,14 +81,16 @@ async function loadDay(h: HomeHost) {
   st.loading = true;
   st.note = '';
   h.requestUpdate();
+  st.tz = st.recTz || homeZone();
+  const date = dateOf(st.back);
+  st.date = date;
   try {
-    const date = dateOf(st.back);
     const [rec, evs] = await Promise.all([
       recordingsForDay(st.cam, date),
       get<{ events: { type: string; occurred_at: string }[]; timezone?: string }>(`cameras/${encodeURIComponent(st.cam)}/events?date=${date}`).catch(() => ({ events: [] })),
     ]);
     if (seq !== st.seq) return;
-    if (rec.timezone) st.tz = rec.timezone;
+    if (rec.timezone) st.tz = st.recTz = rec.timezone;
     const name = h.d.cameras.find((c) => c.id === st.cam)?.name ?? null;
     st.spans = daySpans(rec.segments.map((s) => ({
       startMin: dateInZone(new Date(s.start_at), st.tz) === date ? minuteInZone(new Date(s.start_at), st.tz) : 0,
@@ -108,7 +120,7 @@ function playAt(h: HomeHost, minute: number) {
 }
 
 async function runPlay(h: HomeHost, minute: number) {
-  const at = isoZ(instantInZone(dateOf(st.back), minute, st.tz));
+  const at = isoZ(instantInZone(playDay(), minute, st.tz));
   const g = gen;
   const was = st.session?.id;
   try {
@@ -119,7 +131,7 @@ async function runPlay(h: HomeHost, minute: number) {
     }
     st.session = got;
     const real = st.session.actual_start_at;
-    if (real && dateInZone(new Date(real), st.tz) === dateOf(st.back)) st.t = minuteInZone(new Date(real), st.tz);
+    if (real && dateInZone(new Date(real), st.tz) === playDay()) st.t = minuteInZone(new Date(real), st.tz);
     st.play = true;
     window.clearInterval(tick);
     const answeredAt = Date.now();
@@ -128,7 +140,7 @@ async function runPlay(h: HomeHost, minute: number) {
     tick = window.setInterval(() => {
       if (!st.play || !st.session) return;
       const p = h.shadowRoot?.querySelector<HTMLElement & { mediaTime?: number }>('[data-home-playback] sw-live-player');
-      const m = playerMinute(st.session, p?.mediaTime, st.tz, dateOf(st.back), (Date.now() - answeredAt) / 1000);
+      const m = playerMinute(st.session, p?.mediaTime, st.tz, playDay(), (Date.now() - answeredAt) / 1000);
       if (m === null || Math.abs(m - st.t) < 1 / 600) return;
       st.t = m;
       h.requestUpdate();
@@ -190,8 +202,9 @@ registerScreen((h: HomeHost) => ({
   },
   acts: {
     pbDay(el) {
-      const d = Math.max(0, st.back + +(el.dataset.d ?? 0));
-      if (d === st.back) return;
+      const cur = shownBack();
+      const d = Math.max(0, cur + +(el.dataset.d ?? 0));
+      if (d === cur) return;
       void stop(h);
       st.back = d;
       h.page = { ...h.page, pbE: 0 };
@@ -228,22 +241,24 @@ registerScreen((h: HomeHost) => ({
     if (!h.recOk() || !c) return html`${h.head(tr('הקלטות'), '')}${h.empty('film', tr('אין מצלמות עם הקלטות'), tr('כשתחובר מצלמה, ההקלטות שלה יופיעו כאן.'))}`;
     const ok = inSpans(st.spans, st.t);
     const pg = paged(st.events, h.phone ? 2 : 4, h.pg('pbE'));
-    const stamp = html`${dayWord(st.back)} <span class="num">${clockOf(st.t)}</span>`;
+    const back = shownBack();
+    const word = dayWord(back, new Date(), st.date || undefined, st.tz);
+    const stamp = html`${word} <span class="num">${clockOf(st.t)}</span>`;
     const pct = (m: number) => `${(m / 1440) * 100}%`;
     const pic = st.session && st.play
       ? html`<sw-live-player class="scene-pic" .wsUrl=${playbackWsUrl(st.session)} mode="mse" .retry=${false} fit="contain"></sw-live-player><div class="cap"><span class="clamp1">${c.name}</span><span class="rec-st">${stamp}</span></div>`
       : st.loading ? html`<div class="cam-off">${hi('film')}<span>${tr('טוענים את ההקלטות…')}</span></div>`
         : st.note ? html`<div class="cam-off">${hi('film')}<span>${st.note}</span></div>`
-          : !st.spans.length ? html`<div class="cam-off">${hi('film')}<span>${tr('אין הקלטות למצלמה הזו')} ${st.back === 0 ? tr('היום') : tr('ביום הזה')}</span></div>`
+          : !st.spans.length ? html`<div class="cam-off">${hi('film')}<span>${tr('אין הקלטות למצלמה הזו')} ${back === 0 ? tr('היום') : tr('ביום הזה')}</span></div>`
             : ok ? html`<div class="cam-off">${hi('play')}<span>${tr('ההקלטה מוכנה. לחצו על נגן.')}</span><small>${stamp}</small></div>`
               : html`<div class="cam-off">${hi('film')}<span>${tr('אין הקלטה בשעה הזו')}</span><small>${tr('גררו את הסמן לאזור מסומן בציר')}</small></div>`;
-    const acts = html`<span class="cf-nav pb-days" role="group" aria-label="${tr('יום')}"><button class="rb" data-act="pbDay" data-d="1" aria-label="${tr('יום קודם')}">${hi('back', 'flip')}</button><b class="pbd clamp1">${dayWord(st.back)}</b><button class="rb" data-act="pbDay" data-d="-1" ?disabled=${st.back === 0} aria-label="${tr('יום אחרי')}">${hi('fwd', 'flip')}</button></span>${cams.length > 1 ? html`<span class="cf-nav pb-cams" role="group" aria-label="${tr('מצלמה')}"><button class="rb" data-act="pbCam" data-d="-1" aria-label="${tr('המצלמה הקודמת')}">${hi('back', 'flip')}</button><b class="pbd pbc clamp1" dir="auto" title=${c.name}>${c.name}</b><button class="rb" data-act="pbCam" data-d="1" aria-label="${tr('המצלמה הבאה')}">${hi('fwd', 'flip')}</button></span>` : nothing}`;
+    const acts = html`<span class="cf-nav pb-days" role="group" aria-label="${tr('יום')}"><button class="rb" data-act="pbDay" data-d="1" aria-label="${tr('יום קודם')}">${hi('back', 'flip')}</button><b class="pbd clamp1">${word}</b><button class="rb" data-act="pbDay" data-d="-1" ?disabled=${back === 0} aria-label="${tr('יום אחרי')}">${hi('fwd', 'flip')}</button></span>${cams.length > 1 ? html`<span class="cf-nav pb-cams" role="group" aria-label="${tr('מצלמה')}"><button class="rb" data-act="pbCam" data-d="-1" aria-label="${tr('המצלמה הקודמת')}">${hi('back', 'flip')}</button><b class="pbd pbc clamp1" dir="auto" title=${c.name}>${c.name}</b><button class="rb" data-act="pbCam" data-d="1" aria-label="${tr('המצלמה הבאה')}">${hi('fwd', 'flip')}</button></span>` : nothing}`;
     // HOME-V3-AUDITFIX-2437 (audit item 9): with the camera stepper naming the camera, the wide title does not repeat it
     const onInput = (e: Event) => { st.t = +(e.target as HTMLInputElement).value; h.requestUpdate(); };
     const onChange = (e: Event) => { const m = +(e.target as HTMLInputElement).value; if (st.session) playAt(h, m); else { st.t = m; h.requestUpdate(); } };
     return html`${h.head(h.phone ? c.name : cams.length > 1 ? tr('הקלטות') : tr('הקלטות: {name}', { name: c.name }), h.phone ? tr('בחרו יום וזמן.') : tr('בחרו יום, ואז זמן על הציר או אירוע מהרשימה'), acts)}
       <div class="pb-body" data-home-playback=${c.id}><section class=${'tile pb-pic' + (st.play ? '' : ' off')} aria-label="${tr('תמונה')}">${pic}</section>
-        <section class="tile pane pb-side" aria-label="${tr('מה קרה')}"><div class="bar"><h2>${tr('מה קרה כאן')}</h2>${h.pager('pbE', pg.pages)}</div>${pg.items.length ? pg.items.map((e) => html`<button class="mrow pb-ev" data-act="pbJump" data-t=${String(e.at)} aria-pressed=${String(Math.abs(e.at - st.t) < 1)}>${hi(e.icon)}<span class="clamp2">${e.text}</span><b class="num">${clockOf(e.at).slice(0, 5)}</b></button>`) : html`<p class="muted pb-none">${tr('לא נרשמו אירועים ליד המצלמה הזו')} ${st.back === 0 ? tr('היום') : tr('ביום הזה')}.</p>`}</section>
+        <section class="tile pane pb-side" aria-label="${tr('מה קרה')}"><div class="bar"><h2>${tr('מה קרה כאן')}</h2>${h.pager('pbE', pg.pages)}</div>${pg.items.length ? pg.items.map((e) => html`<button class="mrow pb-ev" data-act="pbJump" data-t=${String(e.at)} aria-pressed=${String(Math.abs(e.at - st.t) < 1)}>${hi(e.icon)}<span class="clamp2">${e.text}</span><b class="num">${clockOf(e.at).slice(0, 5)}</b></button>`) : html`<p class="muted pb-none">${tr('לא נרשמו אירועים ליד המצלמה הזו')} ${back === 0 ? tr('היום') : tr('ביום הזה')}.</p>`}</section>
         <section class="tile pb-ctl" aria-label="${tr('ניגון')}"><span class="pb-btns"><button class="rb" data-act="pbSkip" data-d="-10" aria-label="${tr('10 שניות אחורה')}" ?disabled=${!st.spans.length}>${hi('rew')}</button><button class="rb play" data-act="pbPlay" aria-pressed=${String(st.play)} aria-label=${st.play ? tr('השהה') : tr('נגן')} ?disabled=${!st.spans.length}>${hi(st.play ? 'pause' : 'play')}</button><button class="rb" data-act="pbSkip" data-d="10" aria-label="${tr('10 שניות קדימה')}" ?disabled=${!st.spans.length}>${hi('ffw')}</button></span>
           <div class="tl" dir="ltr"><div class="tl-track">${st.spans.map(([a, b]) => html`<i class="tl-seg" style=${`left:${pct(a)};width:${pct(b - a)}`}></i>`)}${st.events.map((e) => html`<i class="tl-ev" style=${`left:${pct(e.at)}`}></i>`)}<i class="tl-head" style=${`left:${pct(st.t)}`}></i></div><input type="range" min="0" max="1439" step="1" .value=${String(Math.round(st.t))} aria-label="${tr('זמן בהקלטה')}" ?disabled=${!st.spans.length} @input=${onInput} @change=${onChange}><div class="tl-ax">${[0, 6, 12, 18, 24].map((x) => html`<span class="num">${String(x % 24).padStart(2, '0')}:00</span>`)}</div></div>
           <a class="hbtn" href=${h.href('cameras')} data-act="pbLive">${hi('cam')}<span class="bt">${tr('חזרה לחי')}</span></a></section></div>`;

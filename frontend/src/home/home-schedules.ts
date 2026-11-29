@@ -9,6 +9,7 @@ import { paged } from './home-logic';
 import { registerMoreTile } from './more-registry';
 import { httpAutomations, type Item } from '../api/automations';
 import { ApiError } from '../api/client';
+import { physicalOutcome } from '../api/physical-outcome';
 import { newSceneSchedule, rid, sceneScheduleOp, sceneSchedules, type SceneSchedule } from './home-p2-api';
 import { DAY_KEY, DAY_LETTER, canManageSchedules, errText, has, plural, stepper, sw, warmFamily, seen, offScreen } from './home-p2-ui';
 import { tr } from '../i18n/msg/home';
@@ -64,7 +65,9 @@ function op(h: HomeHost, s: SceneSchedule, what: 'enable' | 'disable' | 'run', c
       return;
     }
     if (what !== 'run') s.enabled = what === 'disable';
-    h.toast(errText(e));
+    // FIX-MH4-2572 (MH4-07): a "run now" with no answer may have run the scene - unknown (amber), never a plain failure
+    if (what === 'run' && physicalOutcome(e) === 'unknown') h.toast(tr('{name}: לא ידוע אם הסצנה הופעלה. בדקו לפני שמפעילים שוב.', { name: s.name }), null, 'warn');
+    else h.toast(errText(e));
     h.requestUpdate();
   });
 }
