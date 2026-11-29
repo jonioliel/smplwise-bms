@@ -454,3 +454,29 @@ def test_vd3_10_a_scene_member_script_is_judged_by_what_it_runs(autos_app):
     r = _apply(c, item["id"], OMER, confirm=True)
     assert r.status_code == 403 and r.json()["code"] == "grant_required" and r.json()["details"]["grant"] == "alarm.disarm", r.text
     assert _sent(tr, "apply_scene") == []
+
+
+# ================================================================ CD4-11 (fourth review) - the dry run never tells a state outside the reach
+
+def test_cd4_11_a_dry_run_condition_on_an_entity_outside_the_reach_cannot_be_checked(autos_app):
+    import copy
+
+    from automations_fixture import get_item
+
+    app, s, c, fake, tr = autos_app
+    ids = seed_tree(c)
+    place(c, ids["floor2"], "climate.living_room")
+    _omer(c, ids)  # the other lock and the panel are not on omer's floor
+    it = item_by_name(c, "מזגן סלון בבוקר", headers=OMER)
+    d = get_item(c, "automation", it["id"], OMER).json()
+    draft = copy.deepcopy(d["draft"])
+    draft["conditions"] = [
+        {"uid": "c1", "kind": "typed", "type": "state", "entity_ids": [OTHER_LOCK], "state": "locked", "raw": None, "sentence": ""},
+        {"uid": "c2", "kind": "typed", "type": "state", "entity_ids": ["climate.living_room"], "state": "cool", "raw": None, "sentence": ""},
+    ]
+    r = c.post(f"{API}/automations/automation/{it['id']}/dry-run", json={"draft": draft}, headers=OMER)
+    assert r.status_code == 200, r.text
+    passed = [x["passed"] for x in r.json()["conditions"]]
+    assert passed == [None, True], passed  # outside the reach: "cannot check", no value; inside: evaluated as before
+    out = c.post(f"{API}/automations/automation/{it['id']}/dry-run", json={"draft": draft}).json()  # the administrator reads both
+    assert [x["passed"] for x in out["conditions"]] == [True, True]
