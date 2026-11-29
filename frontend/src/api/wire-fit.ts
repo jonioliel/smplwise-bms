@@ -30,7 +30,7 @@ type LiteralKeys<T> = { [K in keyof T]-?: string extends K ? never : number exte
 type IsOptional<T, K extends keyof T> = {} extends Pick<T, K> ? true : false;
 
 /** The paths where the client type `C` reads something the server type `S` does not give (never = it fits). */
-export type WireDrift<S, C, P extends string = '$'> = IsAny<S> extends true
+type WireDrift<S, C, P extends string = '$'> = IsAny<S> extends true
   ? never
   : IsUnknown<S> extends true
     ? never
