@@ -75,6 +75,8 @@ log = logging.getLogger("smplwise.notify.email")
 # ---------------------------------------------------------------- limits and tuning (tests patch these)
 
 TIMEOUT_S = 10.0                                   # connect and every SMTP step
+CONNECT_FLOOR_S = 2.5                              # FIX-CD5-2573 (CD5-02): the least TCP connect time one address of a host gets
+MAX_PINNED_ADDRESSES = 4                           # FIX-CD5-2573 (CD5-02): the addresses of one host tried per session (both families kept)
 RETRY_DELAYS_S: tuple[float, ...] = (120.0, 600.0, 1080.0)   # three retries over 30 minutes (2 + 10 + 18 min)
 MAX_MAILS_PER_MIN = 6                              # per installation; the rest is folded into a digest
 RATE_WINDOW_S = 60.0
@@ -257,26 +259,78 @@ def vetted_address(host: str, port: int, timeout: float) -> str:
     return vetted_addresses(host, port, timeout)[0]
 
 
+def pick_addresses(addrs: list[str], cap: int | None = None) -> tuple[str, ...]:
+    """FIX-CD5-2573 (CD5-02): the addresses one session tries - the first `cap` in resolver order, and when that leaves out a family
+    (IPv4 / IPv6) the resolver listed, its first address takes the last place (a host with many AAAA records still gets an IPv4 try)."""
+    cap = MAX_PINNED_ADDRESSES if cap is None else cap
+    out = list(addrs[:cap])
+    if len(addrs) > cap and cap > 1:
+        fams = {":" in a for a in out}
+        for a in addrs[cap:]:
+            if (":" in a) not in fams:
+                out[-1] = a
+                break
+    return tuple(out)
+
+
 class _Pinned:
     """Connect to a vetted address while the TLS name check and EHLO keep the configured host name. FIX-CD4-2572 (CD4-01): every vetted
-    address is tried in order inside the one deadline (the time left is shared by the addresses still to try); the last error is raised."""
+    address is tried in order inside one bound.
+    FIX-CD5-2573 (CD5-02): an attempt is the TCP connect, the TLS handshake (implicit TLS) AND the 220 greeting - a timeout or a failure of
+    any of them moves on to the next address. Only the TCP connect gets a share of the time left (never less than CONNECT_FLOOR_S); the
+    handshake and the greeting get the full step timeout (TIMEOUT_S, bounded by the time left), and that is the socket's timeout from then
+    on, so a share never becomes the timeout of the session. The whole connect phase stays inside 2 x TIMEOUT_S (the one-address worst case:
+    a full connect plus a full greeting) and inside the caller's deadline. The first TLS error is the one reported (a certificate failure is
+    never reported as the `timeout` of a later address)."""
     _pins: tuple[str, ...] = ()
     _deadline: float | None = None
+    _addr: str | None = None
+    _slice: float | None = None
+    _step: float | None = None
 
-    def _get_socket(self, host: str, port: int, timeout: float) -> Any:
+    def connect(self, host: str = "localhost", port: int = 0, source_address: Any = None) -> tuple[int, bytes]:
         pins = self._pins or (host,)
+        end = time.monotonic() + 2 * TIMEOUT_S
+        if self._deadline is not None:
+            end = min(end, self._deadline)
         last: BaseException | None = None
+        tls: BaseException | None = None
         for i, addr in enumerate(pins):
-            left = timeout if self._deadline is None else self._deadline - time.monotonic()
+            left = end - time.monotonic()
             if left <= 0:
                 break
+            self._addr = addr
+            self._slice = min(TIMEOUT_S, left, max(CONNECT_FLOOR_S, left / (len(pins) - i)))
+            self._step = min(TIMEOUT_S, left)
             try:
-                return super()._get_socket(addr, port, min(timeout, left / (len(pins) - i)))  # type: ignore[misc]
+                code, msg = super().connect(host, port, source_address)  # type: ignore[misc]
             except OSError as exc:
+                self.close()  # type: ignore[attr-defined]
                 last = exc
+                if tls is None and isinstance(exc, ssl.SSLError):
+                    tls = exc
+                continue
+            if code == 220:
+                return code, msg
+            self.close()  # type: ignore[attr-defined]
+            last = smtplib.SMTPConnectError(code, msg)
+        if tls is not None:
+            raise tls
         if last is not None:
             raise last
         raise TimeoutError("deadline")
+
+    def _get_socket(self, host: str, port: int, timeout: float) -> Any:
+        addr = self._addr or host
+        sock = smtplib.SMTP._get_socket(self, addr, port, self._slice or timeout)  # type: ignore[arg-type]  # the TCP connect only
+        try:
+            sock.settimeout(self._step or timeout)
+            if isinstance(self, smtplib.SMTP_SSL):
+                sock = self.context.wrap_socket(sock, server_hostname=self._host)  # type: ignore[attr-defined]
+        except BaseException:
+            sock.close()
+            raise
+        return sock
 
 
 class _PinnedSMTP(_Pinned, smtplib.SMTP):
@@ -636,10 +690,9 @@ def build_message(cfg: MailConfig, to: str, r: Rendered) -> EmailMessage:
 # ---------------------------------------------------------------- the SMTP session
 
 def _arm(client: Any, deadline: float | None) -> None:
-    """Before an SMTP step: the socket's timeout is the smaller of the per-step timeout and what is left of the budget; none left = a timeout."""
-    if deadline is None:
-        return
-    left = deadline - time.monotonic()
+    """Before an SMTP step: the socket's timeout is the smaller of the per-step timeout and what is left of the budget; none left = a timeout.
+    FIX-CD5-2573 (CD5-02): without a deadline (a retry, a digest) the step still gets TIMEOUT_S - never what the connect left on the socket."""
+    left = TIMEOUT_S if deadline is None else deadline - time.monotonic()
     if left <= 0:
         raise MailError("timeout", True)
     sock = getattr(client, "sock", None)
@@ -664,7 +717,7 @@ def smtp_send(cfg: MailConfig, to: str, r: Rendered, deadline: float | None = No
         pins: tuple[str, ...] = ()
         if not ALLOW_LOOPBACK_HOST:
             # never a connection to this machine or a link-local address, whatever the name resolves to (CD3-14: one lookup, in time)
-            pins = tuple(vetted_addresses(cfg.host, cfg.port, first))
+            pins = pick_addresses(vetted_addresses(cfg.host, cfg.port, first))  # CD5-02: at most MAX_PINNED_ADDRESSES, both families
         if pins:
             if cfg.security == "tls":
                 client = _PinnedSMTPSSL(cfg.host, cfg.port, local_hostname=HELO_NAME, timeout=first, context=tls_context(), pins=pins, deadline=deadline)

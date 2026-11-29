@@ -106,6 +106,15 @@ class Unresolved:
     # WXUNBLK: the script-backed entities that made this step unresolved - the ones an administrator may release (empty for every
     # other reason: a computed service, a label, an unknown item ... nothing to release). Never part of a screen's output as an id.
     entities: tuple[str, ...] = ()
+    # FIX-CD5-2573 (CD5-03): the entities the step names for a reason that keeps none in `entities` (an intercom button, a lock group,
+    # an unknown lock, a referenced item, a scene member). Only the editor block's before / after comparison reads it (one key per
+    # target); it is never released and never shown.
+    targets: tuple[str, ...] = ()
+
+    @property
+    def keys(self) -> tuple[str, ...]:
+        """Every entity behind this unresolved step (released-able or not), each once; empty when the step names none."""
+        return tuple(dict.fromkeys(self.entities + self.targets))
 
 
 @dataclass
@@ -393,7 +402,7 @@ class Resolver:
                 if ent is None:
                     continue
                 if (ent["platform"] or "") in intercom_doors.WISKEY_PLATFORMS:
-                    res.unresolved.append(Unresolved(p, "wiskey_button", via))
+                    res.unresolved.append(Unresolved(p, "wiskey_button", via, targets=(e,)))
                 elif self.blocked_platform(e, ent["platform"]):
                     res.unresolved.append(Unresolved(p, "template_button", via, (e,)))
             return
@@ -431,7 +440,7 @@ class Resolver:
         ent = self.entity(entity_id)
         if ent is None:
             if explicit and svc in OPEN_SERVICES:
-                res.unresolved.append(Unresolved(p, "unknown_entity", via))
+                res.unresolved.append(Unresolved(p, "unknown_entity", via, targets=(entity_id,)))
             return
         platform = ent["platform"] or ""
         if platform in intercom_doors.WISKEY_PLATFORMS:
@@ -449,13 +458,13 @@ class Resolver:
             return
         if platform == "group":
             if depth >= MAX_DEPTH:
-                res.unresolved.append(Unresolved(p, "too_deep", via))
+                res.unresolved.append(Unresolved(p, "too_deep", via, targets=(entity_id,)))
                 return
             members = _attr_members(ent)
             if not members:
                 # the mirror keeps no member list for a lock group (ha_sync stores members only for scenes / media):
                 # what it unlocks is unknown, so it is unresolved (fail closed), never "not a door"
-                res.unresolved.append(Unresolved(p, "group_lock", via))
+                res.unresolved.append(Unresolved(p, "group_lock", via, targets=(entity_id,)))
                 return
             for m in members:
                 if m.split(".", 1)[0] == "lock" and m != entity_id and m not in seen:
@@ -490,7 +499,7 @@ class Resolver:
         for e in self._of_domain(t, "lock"):
             ent = self.entity(e)
             if ent is None:
-                res.unresolved.append(Unresolved(p, "unknown_entity", via))
+                res.unresolved.append(Unresolved(p, "unknown_entity", via, targets=(e,)))
                 continue
             if (ent["platform"] or "") not in intercom_doors.WISKEY_PLATFORMS:
                 continue
@@ -533,7 +542,7 @@ class Resolver:
             if eid in seen:
                 continue  # a cycle: that item's steps are already being walked
             if depth >= MAX_DEPTH:
-                res.unresolved.append(Unresolved(p, "too_deep", via))
+                res.unresolved.append(Unresolved(p, "too_deep", via, targets=(eid,)))
                 return
             res.refs.append(eid)
             self.resolve_entity_item(eid, role, p, via + (eid,), depth + 1, res, seen | {eid}, explicit=bool(explicit and eid in explicit))
@@ -547,7 +556,7 @@ class Resolver:
                 me = self.entity(m)
                 held = me is not None and self.blocked_platform(m, me["platform"])  # a template lock nobody released
                 if me is None or (me["platform"] or "") in intercom_doors.WISKEY_PLATFORMS or held or me["platform"] == "group":
-                    res.unresolved.append(Unresolved(p, "scene_state_unknown", via, (m,) if held else ()))
+                    res.unresolved.append(Unresolved(p, "scene_state_unknown", via, (m,) if held else (), targets=(m,)))
             elif m in self._script_backed_ids():
                 res.unresolved.append(Unresolved(p, "template_entity", via, (m,)))
 
@@ -560,7 +569,7 @@ class Resolver:
                 return
             if ent is None and not explicit:
                 return
-            res.unresolved.append(Unresolved(p, "unknown_item", via))
+            res.unresolved.append(Unresolved(p, "unknown_item", via, targets=(entity_id,)))
             return
         cfg = _config(row)
         if cfg is None:
@@ -570,7 +579,7 @@ class Resolver:
                 # judged by its members like any scene Arx does not hold, never "unreadable" as a whole
                 self._scene_by_members(ent, p, via, res)
                 return
-            res.unresolved.append(Unresolved(p, "unreadable_item", via))
+            res.unresolved.append(Unresolved(p, "unreadable_item", via, targets=(entity_id,)))
             return
         self.resolve_config(row["kind"], cfg, via, depth, res, seen, path=p)
 
@@ -607,7 +616,7 @@ class Resolver:
                 platform = (self.entity(eid) or {}).get("platform")
                 held = platform == "template" and eid.lower() not in self.released()  # a template lock nobody released
                 if self.is_wiskey(eid) or held or platform == "group" or self.entity(eid) is None:
-                    res.unresolved.append(Unresolved(mp, "scene_state_unknown", via, (eid.lower(),) if held else ()))
+                    res.unresolved.append(Unresolved(mp, "scene_state_unknown", via, (eid.lower(),) if held else (), targets=(eid.lower(),)))
                 continue
             st = state.strip().lower()
             if st in OPEN_STATES:

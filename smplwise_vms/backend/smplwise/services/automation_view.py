@@ -483,7 +483,7 @@ def catalog_payload(ctx: scope.Ctx, q: str | None, floor: str | None, area: str 
     for r in rows:
         e = r[0]
         info = ctx.entity(e)
-        if info is None or not a.can_read_state(e):
+        if info is None or not a.can_read_state(e) or not _panel_view(ctx, e):
             continue
         if needle and needle not in info["name"].casefold() and needle not in e:
             continue
@@ -518,6 +518,12 @@ def catalog_payload(ctx: scope.Ctx, q: str | None, floor: str | None, area: str 
             "scripts": scripts, "floors": sorted(floors.values(), key=lambda f: f["name"]), "areas": sorted(areas.values(), key=lambda x: x["name"]), "shabbat_sensor": ctx.shabbat_sensor or None,
             "allowed_actions": sorted(a for dom in specs.values() for a in (sp["action"] for sp in dom)),
             "extension": ext.catalog_extension(ctx)}  # KAV079-295 (additive)
+
+
+def _panel_view(ctx: scope.Ctx, entity_id: str) -> bool:
+    """FIX-CD5-2573 (CD5-04): an alarm panel (its name and armed state) is shown only with alarm.view at its own placement - as the devices
+    list, the schedules catalogue and this module's item visibility already require. Any other entity: True."""
+    return not entity_id.startswith("alarm_control_panel.") or ctx.access.allowed("alarm.view", entity_id, own=True)
 
 
 def template_defs(ctx: scope.Ctx) -> list[dict[str, Any]]:
@@ -674,7 +680,7 @@ def dry_run(ctx: scope.Ctx, row: Row, rd: dict[str, Any] | None, facts: dict[str
 
     def seen(e: str) -> dict[str, Any] | None:
         info = ctx.entity(e)
-        return info if info is not None and (not scoped or ctx.access.can_read_state(e)) else None
+        return info if info is not None and (not scoped or (ctx.access.can_read_state(e) and _panel_view(ctx, e))) else None
 
     now = store.MIRROR.now()
     tz = zone(ctx.tz_name)

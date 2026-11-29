@@ -933,7 +933,8 @@ def apply_connect_snapshot(db: Database, listing: list[dict[str, Any]], seen: st
     try:
         counts = store_states_newest(db, listing, seen)
     except Exception as exc:  # noqa: BLE001 - noted, retried once, then reported; the worker also counts it
-        STATE.snapshot_error = type(exc).__name__
+        if STATE.snapshot_pending:  # FIX-CD5-2573 (CD5-06 side note): a reconcile that repaired it meanwhile leaves no stale error behind
+            STATE.snapshot_error = type(exc).__name__
         if attempt < SNAPSHOT_ATTEMPTS and STATE_WORKER.submit(apply_connect_snapshot, db, listing, seen, attempt + 1, repair, bounded=False):
             log.warning("HA sync: the connect snapshot was not stored (%s); one more try is queued", type(exc).__name__)
             return
@@ -1622,15 +1623,31 @@ class HaSync:
             # CORE-10 + HA-STATE-RECONCILE-2550: the repair is a control job on the state worker, behind every frame queued before it:
             # a frame that arrived before the listing was asked for (so it is not in `touched`) is stored first and cannot be applied
             # on top of the newer repaired row afterwards; a frame that arrives later is in `touched` and the repair leaves it alone.
-            rows, counts = await _run_on_state_worker(reconcile_states, db, listing, now_iso(), touched)
+            seen = now_iso()
+            rows, counts = await _run_on_state_worker(reconcile_states, db, listing, seen, touched)
         finally:
             self._reconcile_touched = None
         for row in rows:
             STATE.sequence += 1
             publish({"type": "entity_state_changed", "sequence": STATE.sequence, "entity": row})
         counts["ms"] = int((time.monotonic() - started) * 1000)
-        if counts.get("failed", 0) == 0 and STATE.snapshot_pending:  # FIX-CD4-2572 (CD4-06): a full listing stored without a failed row repairs the lost snapshot
-            STATE.snapshot_pending, STATE.snapshot_error = False, None
+        if counts.get("failed", 0) == 0 and STATE.snapshot_pending:
+            # FIX-CD4-2572 (CD4-06): a full listing stored without a failed row repairs the lost snapshot - FIX-CD5-2573 (CD5-06): only
+            # when the reconcile left nothing the snapshot would have written (a tombstoned entity HA lists, a row without a readable
+            # time). Otherwise the one repair after a lost snapshot stores the same fresh listing the snapshot's way (store_states_newest,
+            # on the state worker: a newer stored state is kept); any other reconcile leaves the flag as it is.
+            if counts.get("removed", 0) == 0 and counts.get("unknown_time", 0) == 0:
+                STATE.snapshot_pending, STATE.snapshot_error = False, None
+            elif reason == "snapshot_repair" and STATE.connected:
+                try:
+                    snap = await _run_on_state_worker(store_states_newest, db, listing, seen)
+                except Exception as exc:  # noqa: BLE001 - one attempt; the flag stays and says so
+                    log.warning("HA sync: the snapshot repair did not store the listing (%s)", type(exc).__name__)
+                    snap = {"failed": 1}
+                if snap.get("failed", 0) == 0:
+                    STATE.snapshot_pending, STATE.snapshot_error = False, None
+                    STATE.last_snapshot_at = seen
+                    publish({"type": "structure_changed", "reason": "resync", "changed": True, "last_registry_at": STATE.last_registry_at})
         log.info("HA state reconcile (%s) in %d ms: %d states read, %d repaired, %d older kept, %d unchanged, %d updated live during the cycle, "
                  "%d removed kept, %d without a readable time kept, %d not written",
                  reason, counts["ms"], counts["read"], counts["repaired"], counts["older"], counts["same"], counts["live"], counts["removed"],

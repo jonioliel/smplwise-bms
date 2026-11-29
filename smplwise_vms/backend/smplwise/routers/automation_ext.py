@@ -255,7 +255,14 @@ def schedule_device_test(request: Request, schedule_id: str = Path(min_length=1,
 
 @router.post("/automations-ext/device-test/restore")
 def device_test_restore(request: Request, raw: bytes = Depends(_raw), principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
-    _manage(conn, principal)
+    """The actions that put the devices of an on-device test back (a PLAN from the caller's own snapshot, limited to entities the caller can
+    read; every action still goes through the device-control route). FIX-CD5-2573 (CD5-05): whoever may start a test may restore it - the
+    automation test needs automation.manage, the schedule test schedule.manage, so either right (anywhere) is enough here."""
+    from ..services import ha_scope
+
+    wide, floors = ha_scope.visible_floors(conn, principal, "schedule.manage")  # not among the automation module's own permissions (scope.PERMS)
+    if not (wide or floors):
+        _manage(conn, principal)
     body = _parse(request, raw, RestoreBody)
     ctx = _ctx(request, conn, principal)
     _flag(ctx, "automations.device_test_enabled")
