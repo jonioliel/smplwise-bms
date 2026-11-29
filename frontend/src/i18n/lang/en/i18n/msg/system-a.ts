@@ -740,7 +740,6 @@ export const en = {
   'הספק סירב לפרסם את האירוע. הוא יישלח שוב כשישתנה, או אחרי "להשאיר"': 'The provider refused to publish the event. It is sent again once it changes, or after "Keep"',
   'בוטל ב־Arx, אבל הספק סירב למחוק אותו: הוא עדיין מופיע ביומן החיצוני': 'Cancelled in Arx, but the provider refused to delete it: it still shows in the external calendar',
   'הספק קיבל את האירוע אך לא החזיר מזהה: ייתכן שהוא כבר מופיע ביומן החיצוני. כדאי לבדוק שם לפני "להשאיר"': 'The provider accepted the event but returned no id: it may already be in the external calendar. Check there before "Keep"',
-  'לנסות שוב': 'Try again',
   'המחיקה תישלח שוב בסנכרון הבא': 'The deletion is sent again on the next sync',
   'להפסיק לנסות': 'Stop trying',
   'Arx הפסיק לנסות; יש למחוק אותו ביומן החיצוני': 'Arx stopped trying; delete it in the external calendar',
