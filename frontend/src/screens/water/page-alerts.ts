@@ -44,10 +44,10 @@ const csvCell = (s: string) => `"${csvSafe(s).replace(/"/g, '""')}"`; // i18n-ke
  * "כללי דליפה" for managers), four tiles (פתוחות, נסגרו השבוע, מנודנדות, the rule in force), the table (מונה, אזור, סוג, מאז, ערך, מצב, the
  * actions: אישור + the snooze split button for water.ack) and phone rows. An open row opens the meter card.
  *
- * UTIL-FOLLOWUPS-2580 (review CU2-27 b): the log is read from the server in pages (`next_cursor`; "התראות קודמות" loads the next, older
+ * UTIL-FOLLOWUPS-2580 (review CU2-27 b): the log is read from the server in pages (`next_cursor`; the "older alerts" key loads the next, older
  * page) and the filter is the server's (`state`). On a desktop the table's rows that fit are page 1 and the rest are on the next pages
- * (`sw-pager`, components/page-fit.ts; the long lists set to scroll: the table scrolls inside its card as before). The tile "נסגרו
- * השבוע" is the server's count (`closed_7d`), not the loaded rows'.
+ * (`sw-pager`, components/page-fit.ts; the long lists set to scroll: the table scrolls inside its card as before). The tile "closed this
+ * week" is the server's count (`closed_7d`), not the loaded rows'.
  */
 @customElement('water-alerts-page')
 export class WaterAlertsPage extends LitElement {
@@ -133,7 +133,7 @@ export class WaterAlertsPage extends LitElement {
     }
   }
 
-  /** "התראות קודמות": the next (older) page from the server, appended; the pages show its first row. */
+  /** "older alerts": the next (older) page from the server, appended; the pages show its first row. */
   private async loadMore() {
     if (!this.cursor || this.loadingMore) return;
     this.loadingMore = true;
