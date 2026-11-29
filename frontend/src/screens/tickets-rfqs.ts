@@ -401,7 +401,7 @@ export class TicketsRfqsPage extends LitElement {
     return html`${this.tiles()}
       ${rows.length ? html`<ul class="rlist" aria-label=${rt('listAria')} aria-busy=${this.filtering ? 'true' : 'false'} ?data-rfq-filtering=${this.filtering} data-rfq-list>${repeat(rows, (i) => i.id, (i) => this.row(i, now))}</ul>`
         : this.stateBox('search', rt('emptyFiltered'), 'no-match', html`<button type="button" class="btn sm" data-rfq-clear @click=${() => { this.q = ''; go(rfqHref({})); }}>${rt('clearFilters')}</button>`)}
-      ${this.next ? html`<div class="more"><button type="button" class="btn sm" data-rfq-more ?disabled=${this.moreBusy || this.filtering} aria-busy=${this.moreBusy || this.filtering ? 'true' : 'false'} @click=${() => void this.load(true, true)}>${rt('loadMore')}</button></div>` : nothing}`;
+      ${this.next && !this.filtering /* R6RA-09: the cursor is the list on screen's - no "more" while another filter is read */ ? html`<div class="more"><button type="button" class="btn sm" data-rfq-more ?disabled=${this.moreBusy} aria-busy=${this.moreBusy ? 'true' : 'false'} @click=${() => void this.load(true, true)}>${rt('loadMore')}</button></div>` : nothing}`;
   }
 
   private onSaved = (e: CustomEvent<{ id: string; sent: boolean; manual?: boolean }>) => {
