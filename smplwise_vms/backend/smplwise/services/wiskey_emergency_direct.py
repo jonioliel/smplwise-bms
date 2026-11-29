@@ -45,6 +45,7 @@ EXEC_WINDOW_S = 900  # the request's own execution deadline; a persistent hold d
 HOLD_NEEDS = frozenset({"door/emergency_open", "door/hold_open", "door/restore"})
 RELEASE_NEEDS = frozenset({"door/emergency_release", "door/restore"})
 LIVE = ("intent", "sent")
+RETRY_AUTH_CODES = ("Unauthorized", "policy_incomplete", "permission_missing")  # FIX-WA3-2572: Arx-side refusals before any send
 NO_ATTEMPT_CODES = ("not_sent", "retry_parent_live")  # the command never left / the host refused a live parent: nothing happened, the chain is unchanged
 
 
@@ -103,9 +104,10 @@ def incident_context(conn: sqlite3.Connection, request_id: str) -> EmergencyCont
 
     APPLY (an emergency OPEN): acts for the person who asked THIS door's current attempt - the person of an explicit new attempt
     (`door_emergency_doors.attempt_by`, written by door_emergency.retry_open) or, for the first attempt and the dispatcher's bounded
-    retries of the incident, the starter (`requested_by`). FIX-WA3-2572 / WA3-01 (owner decision 29.11 = a, "in an emergency we always
-    open"): an account deactivated after Arx authorized the press does not stop the open direction - the account must exist, it need
-    not still be active; the policy snapshot (resolve_policy over that person) still judges the permissions.
+    retries of the incident, the starter (`requested_by`). The person must hold an active Arx account; the policy snapshot (resolve_policy
+    over that person) judges the permissions. FIX-WA3-2572 / WA3-01 (owner decision 29.11 = a, "in an emergency we always open"): when
+    the person can no longer be authorized, the engine leaves a new attempt's door UNKNOWN (`_attempt`), so another entitled person's
+    explicit retry - sent in that person's name - stays possible; Arx's RBAC is never bypassed.
 
     Only `person` incidents resolve; any other actor kind raises (the fire lineage producer does not exist in Arx - supply your own
     resolver). A refusal is the door's audited `door.emergency.door_result`."""
@@ -136,7 +138,7 @@ def incident_context(conn: sqlite3.Connection, request_id: str) -> EmergencyCont
     if not isinstance(person, str) or not person:
         raise FeatureWireError("Unauthorized", "not_sent")  # no releaser on record: refused, never the starter instead
     user = conn.execute("SELECT id, username, display_name FROM users WHERE id=?", (person,)).fetchone()
-    if user is None or (release_id is not None and not has_active_account(conn, user[0])):
+    if user is None or not has_active_account(conn, user[0]):
         raise FeatureWireError("Unauthorized", "not_sent")
     principal = Principal(user_id=user[0], username=user[1], display_name=user[2] or "", source="emergency")
     return EmergencyContext(fx.human_actor(user[0]), (principal,), "arx-permissions", permission_revision(conn), "manual", True)
@@ -270,10 +272,18 @@ class DirectEmergencyEngine:
             return self._attempt(conn, command, station_id, relay, event_ref, retry_of, request_id)
 
     def _attempt(self, conn: sqlite3.Connection, command: str, station_id: str, relay: int, event_ref: str, retry_of: str | None, request_id: str) -> dwe.DoorOutcome:
+        def local_refusal(code: str) -> dwe.DoorOutcome:
+            # FIX-WA3-2572 / WA3-01: a NEW hold attempt after an UNKNOWN one that Arx itself cannot authorize (the person's account or
+            # permission is gone - nothing is sent) learns nothing about the door: its state stays UNKNOWN (never "refused"), so the
+            # bounded plan ends unknown and another entitled person can still press "try again" in their own name. Arx's RBAC is never bypassed.
+            if command == "hold_open" and retry_of is not None and code in RETRY_AUTH_CODES:
+                return dwe.DoorOutcome("unknown", f"retry_not_authorized:{code}"[:64])
+            return dwe.DoorOutcome("refused", code)
+
         try:
             ctx = self.context(conn, request_id)
         except FeatureWireError as exc:
-            return dwe.DoorOutcome("refused", exc.code)
+            return local_refusal(exc.code)
         row = fx.relay_row_for_door(conn, station_id, relay)  # WISKEY-RC5-2310: `relay` is the door's physical relay
         if row is None:
             return dwe.DoorOutcome("refused", "relay_map_missing")
@@ -287,10 +297,10 @@ class DirectEmergencyEngine:
                 source_epoch=str(ctx.authority_revision), actor_session_active=ctx.actor_session_active, targets=[(station_id, row.api_relay)], private_input=private,
                 execution_expires_at=now + timedelta(seconds=min(EXEC_WINDOW_S, _remaining(EXEC_WINDOW_S))))
         except FeatureWireError as exc:
-            return dwe.DoorOutcome("refused", exc.code)
+            return local_refusal(exc.code)
         needs = HOLD_NEEDS if command == "hold_open" else RELEASE_NEEDS
         if not needs <= set(snapshot["permissions"]):
-            return dwe.DoorOutcome("refused", "permission_missing")
+            return local_refusal("permission_missing")
         _remaining(None)  # WIN-ARX-RC4-DEADLINE-01: the one budget is re-checked right before the admit; spent = nothing admitted, nothing sent
         try:
             started = self.client.start(conn, body, snapshot)

@@ -79,39 +79,50 @@ def _actor_of_last_start(port: FakeDirectPort) -> dict[str, Any]:
     return port.sent("features/start")[-1]["policy_snapshot"]["actor"]
 
 
-def test_wa3_01_the_bounded_retry_keeps_going_after_the_starter_was_deactivated(fenv):
-    """Probe P1 the other way round: the starter's account was disabled after the press; the dispatcher's next OPEN attempt is sent."""
+def _first_attempt_unknown(e: Any, port: FakeDirectPort, starter: Any) -> Any:
+    """The starter's OPEN went out and its outcome is UNKNOWN (the door row says so too)."""
+    _open_incident(e, starter=starter.user_id)
+    eng = wk.engine_for(e, port, ed.incident_context)
+    port.result_mode = "unknown"
+    assert eng.apply("open", "st-a", 1, "inc-1:st-a:1", "").state == "unknown"
+    port.result_mode = "finished"
+    return eng
+
+
+def test_wa3_01_a_bounded_retry_the_starter_can_no_longer_authorize_leaves_the_door_unknown(fenv):
+    """Probe P1: the starter's account was disabled after the press. Arx's RBAC is not bypassed (nothing is sent), but the door is NOT
+    "refused" - nothing was learnt about it - so another entitled person can still press "try again" (next test)."""
     e = fenv
     port = FakeDirectPort()
     starter = make_user(e, "wa3_s1", "emergency_open", STATION, "st-a")
-    _open_incident(e, starter=starter.user_id)
+    eng = _first_attempt_unknown(e, port, starter)
+    sent = len(port.sent("features/start"))
     _deactivate(e, starter.user_id)
-    eng = wk.engine_for(e, port, ed.incident_context)
     out = eng.apply("open", "st-a", 1, "inc-1:st-a:1", "")
-    assert out == dwe.DoorOutcome("acknowledged", "acknowledged"), out
-    assert _actor_of_last_start(port) == {"kind": "human", "user_id": starter.user_id}
+    assert out.state == "unknown" and out.code.startswith("retry_not_authorized:"), out
+    assert len(port.sent("features/start")) == sent, "nothing is sent in the name of a person Arx cannot authorize"
 
 
 def test_wa3_01_an_explicit_retry_by_another_administrator_is_sent_in_that_persons_name(fenv, monkeypatch):
     e = fenv
     port = FakeDirectPort()
     starter = make_user(e, "wa3_s2", "emergency_open", STATION, "st-a")
-    _open_incident(e, starter=starter.user_id)
+    eng = _first_attempt_unknown(e, port, starter)
     with e.db.connection() as conn:  # the starter lost everything: deactivated and every grant revoked
         conn.execute("UPDATE bindings SET revoked_at = ? WHERE subject_kind = 'user' AND subject_id = ?", ("2026-11-29T08:00:02Z", starter.user_id))
     _deactivate(e, starter.user_id)
     monkeypatch.setattr(de, "enabled", lambda conn: True)
     monkeypatch.setattr(de, "open_enabled", lambda conn, settings: True)
     monkeypatch.setattr(dw, "DOOR_DIRECTORY", lambda conn: [dw.Door("st-a", 1, "דלת א", "לובי", "Asia/Jerusalem")])
-    admin = e.admin  # a system administrator presses "try again" on the door
+    admin = Principal(user_id=e.admin.user_id, username=e.admin.username, display_name=e.admin.display_name, source="dev")  # a system administrator
     with e.db.connection() as conn:
         r = de.retry_open(conn, e.settings, admin, incident_id="inc-x", station_id="st-a", relay=1, confirm_door="דלת א",
                           now=dt.datetime(2026, 11, 29, 8, 1, tzinfo=dt.timezone.utc), dev_mode=True)
     assert r["state"] == "pending"
-    eng = wk.engine_for(e, port, ed.incident_context)
     out = eng.apply("open", "st-a", 1, "inc-1:st-a:1", "")
     assert out == dwe.DoorOutcome("acknowledged", "acknowledged"), out
     assert _actor_of_last_start(port) == {"kind": "human", "user_id": admin.user_id}, "WisKey's ledger names the person who retried"
+    assert port.sent("features/start")[-1]["policy_snapshot"]["private_input"]["retry_of"] is not None, "a new attempt on the same fence"
     with e.db.connection(mode="read") as conn:
         ctx = ed.incident_context(conn, "inc-1:st-a:1")
         audit = conn.execute("SELECT actor_user_id FROM audit_log WHERE action = 'door.emergency.retry_open' AND decision = 'allowed'").fetchall()
