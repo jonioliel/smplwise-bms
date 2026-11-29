@@ -70,7 +70,8 @@ function run(key: string, id: string, action: string, args: Record<string, unkno
     void runCommand(key, domainOf(id), id, action, args, true, (s: CommandState<boolean>) => {
       if (s.phase === 'pending') return;
       settled = true;
-      resolve({ ok: s.phase !== 'rolled_back', note: s.note });
+      // FIX-MH3-2571: a rollback without an answer is unknown (amber), not a failure (the review of the row: a lost turn-on answer read red)
+      resolve({ ok: s.phase !== 'rolled_back', note: s.note, ...(s.phase === 'rolled_back' && s.unknown ? { unknown: true } : {}) });
     }, { confirmed }).finally(() => {
       release();
       if (settleSuperseded && !settled) resolve({ ok: false, note: null, superseded: true });
@@ -120,18 +121,25 @@ export async function lightsOff(rooms: HRoom[], scope: { kind: BulkScope; id: st
       for (const f of release) f();
     }
   }
-  return several(await Promise.all(lit.filter((l) => l.can).map((l) => setPower(l, false))));
+  // MH4-04: each command settles even when a newer tap on the same light replaces it (`settleSuperseded`), so the batch always ends
+  return several(await Promise.all(lit.filter((l) => l.can).map((l) => run(`home:${l.id}`, l.id, `${domainOf(l.id)}.turn_off`, {}, false, true))));
 }
 
+/** A batch of single commands: a command replaced by a newer one for the same device (the person's own later tap) is that tap's business
+ * - neither missing nor confirmed here. */
 function several(res: Outcome[]): OffOutcome {
-  const bad = res.filter((o) => !o.ok);
+  const bad = res.filter((o) => !o.ok && !o.superseded);
   return { ok: !bad.length, note: bad[0]?.note ?? null, total: res.length, missing: bad.length, unknown: bad.some((o) => o.unknown) };
 }
 
 /** The zones to turn off, as the caller read them BEFORE the screen showed them off (MEDIUM-REST-2540: reading `mode` here found every
  * zone already "off" - the A/C of "room off" was never sent). */
 export async function climateOff(zones: HZone[]): Promise<OffOutcome> {
-  return several(await Promise.all(zones.filter((z) => z.can).map((z) => run(`home:${z.id}`, z.id, 'climate.turn_off'))));
+  // FIX-MH3-2571 (fourth review MH4-04): "room off" / "house off" is an "off" of the unit too - a "+" waiting for its turn-on is released
+  // and sends no setpoint after the turn-off (it would wake the unit and replace the turn-off's command)
+  const on = zones.filter((z) => z.can);
+  for (const z of on) sendTarget.modeChanged(z.id, 'off');
+  return several(await Promise.all(on.map((z) => run(`home:${z.id}`, z.id, 'climate.turn_off', {}, false, true))));
 }
 
 /** MEDIUM-REST-2540 (SCR-31): the mode a zone that is off is turned on with when its target is changed - cool when the unit offers it,

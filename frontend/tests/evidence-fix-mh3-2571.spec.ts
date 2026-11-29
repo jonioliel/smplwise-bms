@@ -212,6 +212,7 @@ test('MH3-03: the site turn-off closed while it runs, then opened again - the fi
   await dlg.locator('[data-site-off-confirm]').click();
   await expect(dlg.locator('sw-dialog[data-site-off="running"]')).toHaveCount(1);
   await expect.poll(() => st.runs).toBe(2);
+  await expect(dlg.locator('sw-button[data-site-off-cancel]:not([disabled])')).toHaveCount(1); // every request answered (MH4-01)
   await dlg.locator('[data-site-off-cancel]').click(); // "you may close this window"
   await expect(dlg.locator('sw-dialog[data-site-off="closed"]')).toHaveCount(1);
   await page.evaluate((bs) => (window as unknown as { __siteOff: { show: (o: unknown) => void } }).__siteOff.show({ kind: 'lights_off', buildings: bs, checked: { A: true }, single: false }), [b('A'), b('B')]);
@@ -221,6 +222,81 @@ test('MH3-03: the site turn-off closed while it runs, then opened again - the fi
   await expect(dlg.locator('sw-dialog[data-site-off="pick"]')).toHaveCount(1);
   await expect(dlg.locator('[data-site-off-result]')).toHaveCount(0);
   expect(st.runs).toBe(2);
+});
+
+test('MH4-01: while the page still sends the buildings\' requests the dialog cannot be closed and says so; afterwards it can', async ({ page }, info) => {
+  desktopOnly(info.project.name);
+  test.setTimeout(120_000);
+  await mockHome(page);
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((r) => (release = r));
+  const st = { runs: 0 };
+  await page.route('**/api/v1/devices/actions/preview?**', (r) => {
+    const q = new URL(r.request().url()).searchParams;
+    return json(r, { scope: q.get('scope'), id: q.get('id'), name: q.get('id'), floor_name: null, kind: q.get('kind'), kind_label: '', count: 2, targets: [], by_domain: { light: 2 }, domain_labels: {}, skipped: { already: 0, unavailable: 0 }, excluded: [], never_included: {}, digest: 'dg', note: '', building_id: q.get('building') ?? null, server_time_ms: Date.now() });
+  });
+  const rec = (id: string) => ({ id, scope: 'area', scope_id: id, scope_name: null, kind: 'all_off', kind_label: '', status: 'waiting', done: false, all_confirmed: false, counts: { queued: 0, accepted: 2, confirmed: 0, sent: 0, not_confirmed: 0, refused: 0, unknown: 0, total: 2 }, items: [], note: '' });
+  await page.route('**/api/v1/devices/actions', async (r) => {
+    if (r.request().method() !== 'POST') return r.fallback();
+    st.runs += 1;
+    const n = st.runs;
+    if (n === 2) await held; // the second building's request has not been answered yet
+    return json(r, rec(`run${n}`), 202);
+  });
+  await page.route('**/api/v1/devices/actions/run*', (r) => json(r, rec(new URL(r.request().url()).pathname.split('/').pop()!)));
+  await openHome(page, '');
+  const chunk = fs.readdirSync(path.join(process.cwd(), 'dist', 'assets')).find((f) => /^home-site-off-[\w-]+\.js$/.test(f));
+  await page.evaluate(async (c) => { await import(/* @vite-ignore */ `/assets/${c}`); }, chunk!);
+  await page.waitForFunction(() => !!customElements.get('home-site-off'), undefined, { timeout: 30_000 });
+  const b = (id: string) => ({ id, name: `בניין ${id}`, shared: false, targets: [{ scope: 'area', id: `a-${id}`, building: id }], lightsOn: 2, activeOn: 2 });
+  await page.evaluate((bs) => {
+    const el = document.createElement('home-site-off') as HTMLElement & { show: (o: unknown) => void };
+    document.body.append(el);
+    el.show({ kind: 'all_off', buildings: bs, checked: { A: true, B: true }, single: false });
+  }, [b('A'), b('B')]);
+  const dlg = page.locator('body > home-site-off');
+  await dlg.locator('[data-site-off-next]').click();
+  await dlg.locator('[data-site-off-ack]').check();
+  await dlg.locator('[data-site-off-confirm]').click();
+  await expect.poll(() => st.runs).toBe(2);
+  await expect(dlg.locator('[data-site-off-sending="1/2"]')).toHaveCount(1);
+  await expect(dlg.locator('sw-button[data-site-off-cancel][disabled]')).toHaveCount(1);
+  await dlg.locator('[data-site-off-cancel]').click({ force: true });
+  await page.keyboard.press('Escape');
+  await expect(dlg.locator('sw-dialog[data-site-off="running"]')).toHaveCount(1); // still open: closing now would leave building B unsent
+  release();
+  await expect(dlg.locator('[data-site-off-sending]')).toHaveCount(0);
+  await expect(dlg.locator('sw-button[data-site-off-cancel]:not([disabled])')).toHaveCount(1);
+});
+
+test('MH4-04: "room off" while a "+" turn-on is in flight - no setpoint after the turn-off, and the turn-off reports its end', async ({ page }, info) => {
+  desktopOnly(info.project.name);
+  const mock = await mockHome(page);
+  const st = await slowCommands(page, mock.calls);
+  await openHome(page, 'r/office');
+  await act(page, 'temp', { zone: 'climate.office', d: '1' }); // the office A/C is off: turned on first
+  await expect.poll(() => sentTo(mock.calls, 'climate.office').length).toBe(1);
+  await act(page, 'roomOffId', { room: 'office' });
+  await expect.poll(() => sentTo(mock.calls, 'climate.office').map((b) => b.allowed_action_id)).toEqual(['climate.set_hvac_mode', 'climate.turn_off']);
+  st.confirm = true;
+  await expect(toastOf(page)).toContainText('כובו', { timeout: 10_000 }); // the end of the turn-off, not the tap's "request sent"
+  await page.waitForTimeout(1500);
+  expect(sentTo(mock.calls, 'climate.office').map((b) => b.allowed_action_id)).toEqual(['climate.set_hvac_mode', 'climate.turn_off']);
+});
+
+test('a "+" whose turn-on got no answer reads amber "unknown", not a red failure', async ({ page }, info) => {
+  desktopOnly(info.project.name);
+  const mock = await mockHome(page);
+  await page.route('**/api/v1/ha/entities/*/actions', (r) => {
+    mock.calls.push({ method: 'POST', path: new URL(r.request().url()).pathname.replace(/^.*api\/v1\//, ''), body: r.request().postDataJSON() });
+    return r.abort('connectionreset'); // the request left; no answer came back
+  });
+  await openHome(page, 'climate');
+  await act(page, 'zone', { v: 'climate.office' });
+  await act(page, 'temp', { zone: 'climate.office', d: '1' });
+  await expect(toastOf(page)).toBeVisible({ timeout: 10_000 });
+  await expect(toastOf(page)).toHaveAttribute('data-tone', 'warn');
+  expect(sentTo(mock.calls, 'climate.office').map((b) => b.allowed_action_id)).toEqual(['climate.set_hvac_mode']); // no setpoint, no retry
 });
 
 // ------------------------------------------------------------------------------------------------ MH3-06 / MH3-07
