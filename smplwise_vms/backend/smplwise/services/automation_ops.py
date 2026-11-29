@@ -206,8 +206,8 @@ def reason_error(r: dict[str, Any]) -> ApiError:
         return ApiError(403, "grant_required", r["message"], details={"entity_id": r.get("entity_id"), "grant": r.get("grant"), "path": r.get("path")})
     if code == "entity_not_controllable":
         return ApiError(403, "entity_not_controllable", r["message"], details={"entity_id": r.get("entity_id")})
-    if r.get("unknown_members"):  # VD2-01: a scene whose members cannot be read
-        return ApiError(403, "forbidden", r["message"], details={"entity_id": r.get("entity_id"), "reason": "scene_members_unknown"})
+    if r.get("unknown_members"):  # VD2-01: a scene whose members cannot be read; FIX-AUTOMATION3-2571: a sensitive step whose target is not known
+        return ApiError(403, "forbidden", r["message"], details={"entity_id": r.get("entity_id"), "reason": r.get("unknown_reason") or "scene_members_unknown"})
     return ApiError(403, "forbidden", "אין הרשאה לפעולה זו בהיקף המבוקש.", details={"entity_id": r.get("entity_id")} if r.get("entity_id") else {})
 
 
@@ -302,6 +302,10 @@ def bridge_call(w: W, op: str, op_id: str, *, kind: str | None = None, item_id: 
             # VD2-03: the link dropped after the request left (a read error, a closed socket): the run may have started - unknown, never "failed"
             store_finish(w.conn, op_id, "unknown")
             raise run_outcome_unknown(sent_err) from None
+        if op in RUN_OUTCOME_OPS and exc.code == "bridge_error" and int((exc.details or {}).get("status") or 0) >= 500:
+            # FIX-AUTOMATION3-2571 (VD3-07): a 5xx status after the request left (a proxy 502 / 504, HA's 500 from inside the service) - unknown
+            store_finish(w.conn, op_id, "unknown")
+            raise run_outcome_unknown(f"http_{int(exc.details['status'])}") from None
         store_finish(w.conn, op_id, "failed", error=exc.code)
         if exc.code in NOT_SENT_CODES and (exc.code != "ha_unavailable" or op in RUN_OUTCOME_OPS or not isinstance(sent_err, str) or sent_err in NOT_SENT_TRANSPORT_ERRORS):
             # FIX-FE4-2572 (FE4-01): what is left of these three here never reached Home Assistant (a run whose request may have left was
@@ -635,6 +639,7 @@ def _raise_judgement(w: W, kind: str, j: Judgement, confirm: bool, *, creating: 
     # SEC-WXD M1: the same block by the shared D7 / D9 resolver (lock groups, device actions, called scripts / scenes,
     # scene member states) over the content that will be written
     guard.check_config(w.conn, kind, j.config, j.stored)
+    alarm_controls_guard(j)
     denials = rights_of(w, kind, j, code_view_needed=code_view_needed)
     if denials:
         raise denials[0]
@@ -643,6 +648,18 @@ def _raise_judgement(w: W, kind: str, j: Judgement, confirm: bool, *, creating: 
         raise wide
     w.details.update(entities=j.facts.get("targets", []), classes=j.facts.get("sensitive_classes", []), sensitive=j.sensitive, profile=j.profile, locked=j.facts.get("locked_count", 0))
     confirmations(j, confirm)
+
+
+def alarm_controls_guard(j: Judgement) -> None:
+    """FIX-AUTOMATION3-2571 (VD3-03, owner decision a): a control the alarm section owns (a zone's bypass switch / select, an override target)
+    is operated from the alarm screen only - new content may not add one to an automation, a scene or a script (422 `alarm_managed_control`,
+    the schedules' code; audited by the caller). An item that already holds one keeps it; changing or running it needs `alarm.bypass` there."""
+    from ..i18n import t
+
+    old = {s["entity_id"] for s in (j.old_facts or {}).get("steps", []) if s.get("alarm_control")}
+    added = [s["entity_id"] for s in (j.facts or {}).get("steps", []) if s.get("alarm_control") and s["entity_id"] not in old]
+    if added:
+        raise ApiError(422, "alarm_managed_control", t("ascope.alarm_managed_control"), details={"entity_id": added[0]})
 
 
 def _write_new(w: W, kind: str, item_id: str, j: Judgement, enabled: bool, client_request_id: str, op: str, action: str, *, trash_id: str | None = None) -> tuple[int, dict[str, Any]]:
@@ -678,6 +695,9 @@ def _after_write(w: W, kind: str, item_id: str, resp: dict[str, Any], op_id: str
     except ApiError:
         pass
     store.refresh_entity_state(w.conn, entity_id)
+    callers = _callers_warning(w, entity_id, j)
+    if callers is not None:
+        warnings.append(callers)
     row = store.cache_row(w.conn, kind, item_id)
     if row is not None:
         blob = row["config_json"]
@@ -693,6 +713,29 @@ def _after_write(w: W, kind: str, item_id: str, resp: dict[str, Any], op_id: str
         return 202, {"status": "unknown", "op_id": op_id, "message": "הבקשה נשלחה; הפריט יופיע ברשימה לאחר אישור."}
     item["warnings"] = item["warnings"] + warnings
     return status, {"item": item, "op_id": op_id}
+
+
+def _callers_warning(w: W, entity_id: str | None, j: Judgement) -> dict[str, Any] | None:
+    """FIX-AUTOMATION3-2571 (VD4-09): a save that makes an item sensitive (its own steps or what it calls) while other automations / scripts /
+    scenes run it lists them in a warning (and on the audit row): they keep running (DR-7: no retroactive block), and their next edit, enable
+    or human run is judged again with this content. Never a refusal; a failure to look is silent (nothing to warn about is not claimed)."""
+    if not entity_id or j.facts is None:
+        return None
+    try:
+        now_sens = bool(j.facts.get("sensitive")) or scope.run_closure(w.ctx, j.facts, entity_id=entity_id)["sensitive"]
+        was_sens = j.old_facts is not None and (bool(j.old_facts.get("sensitive")) or scope.run_closure(w.ctx, j.old_facts, entity_id=entity_id)["sensitive"])
+        if not now_sens or was_sens:
+            return None
+        callers = scope.callers_of(w.ctx, entity_id)
+    except Exception:  # noqa: BLE001 - the warning is advice; the write itself already happened
+        return None
+    if not callers:
+        return None
+    from ..i18n import t
+
+    w.details.update(callers_reach_sensitive=callers)
+    names = ", ".join(w.ctx.name_of(e) for e in callers[:10])
+    return {"path": "", "code": "callers_reach_sensitive", "message": str(t("ascope.callers_reach_sensitive", names=names)), "entities": callers}
 
 
 def fresh_stored(w: W, kind: str, item_id: str, row: view.Row) -> dict[str, Any]:
@@ -1045,9 +1088,20 @@ def set_enabled(w: W, item_id: str, enable: bool, confirm: bool, client_request_
         if enable:
             door_run_guard.judge_enable_item(w.conn, "automation", item_id)  # CR-033 D10a / review I5: no autonomous door opener re-armed from Arx
         reasons = scope.run_reasons(w.ctx, "automation", facts, entity_id=row.entity_id, source=row.source)
+        if not enable:
+            # R6AD-03 (decision a): turning an automation OFF lowers nothing - only the manage permission at its targets (and over the automations
+            # it controls) is judged, never the grants of its sensitive steps nor the strongest-rights rule of a blueprint / unknown target
+            reasons = [r for r in reasons if r.get("code") == "no_permission" and not r.get("unknown_members")]
+        closure = None
+        if enable:
+            # FIX-AUTOMATION3-2571 (CD3-21): an enabled automation runs unattended - turning it on is judged for what the items it calls
+            # reach, as a human-started run is (FIX-AUTOMATION2-2570); disabling never is (it lowers nothing)
+            closure = scope.run_closure(w.ctx, facts, entity_id=row.entity_id)
+            w.details.update(_closure_details(closure))
+            reasons = reasons or scope.closure_reasons(w.ctx, closure)
         if reasons:
             raise reason_error(reasons[0])
-        if enable and _risky(rd, facts) and confirm is not True:
+        if enable and (_risky(rd, facts) or (closure or {}).get("sensitive")) and confirm is not True:
             raise ApiError(409, "confirmation_required", "פעולה זו דורשת אישור מפורש.")
         w.details.update(entities=facts["targets"], classes=facts["sensitive_classes"], sensitive=facts["sensitive"])
         op_id, again = begin_op(w, client_request_id, "enable" if enable else "disable", "automation", item_id)
@@ -1158,6 +1212,12 @@ def run_script(w: W, item_id: str, fields: dict[str, Any], confirm: bool, client
         closure = scope.run_closure(w.ctx, facts, entity_id=row.entity_id)  # FIX-AUTOMATION2-2570
         w.details.update(_closure_details(closure))  # a refusal's audit row names what the called items reach too
         reasons = reasons or scope.closure_reasons(w.ctx, closure)
+        if rd is None and row.entity_id:
+            # FIX-AUTOMATION3-2571 (VD4-04 a): a script whose content Arx cannot read, with the module on: the unreadable-scene rule (or the mark)
+            us_steps, us_reasons = scope.unreadable_script_rule(w.ctx, row.entity_id)
+            reasons = reasons or us_reasons
+            if us_steps:
+                closure = {**closure, "sensitive": True, "step_up": closure["step_up"] + us_steps}
         if reasons:
             raise reason_error(reasons[0])
         variables = _field_variables(rd, fields)
@@ -1244,7 +1304,8 @@ def apply_scene(w: W, item_id: str, confirm: bool, client_request_id: str) -> tu
 
 
 # CD2-02 / MFA-STEPUP-GATES-2490: the step-up action of a scene member's manual action (routers/ha.py STEP_UP_GRANTS / STEP_UP_ACTIONS)
-SCENE_STEP_UP = {"alarm_control_panel.alarm_disarm": "alarm.disarm", "alarm_control_panel.alarm_arm_custom_bypass": "alarm.bypass", "lock.unlock": "door.open"}
+SCENE_STEP_UP = {"alarm_control_panel.alarm_disarm": "alarm.disarm", "alarm_control_panel.alarm_arm_custom_bypass": "alarm.bypass", "lock.unlock": "door.open",
+                 "lock.open": "door.open"}  # lock.open: FIX-AUTOMATION3-2571 (CD3-20)
 
 
 def scene_step_up(w: W, steps: list[dict[str, Any]]) -> None:
@@ -1252,8 +1313,25 @@ def scene_step_up(w: W, steps: list[dict[str, Any]]) -> None:
     manual action (off unless the administrator turned step-up on) - after the grants and the confirmation, before anything is recorded or sent."""
     from . import step_up
 
-    for action in dict.fromkeys(SCENE_STEP_UP[s["action"]] for s in steps if s.get("role") == "device" and s.get("action") in SCENE_STEP_UP):
+    for action in step_up_actions(steps):
         step_up.guard_action(w.conn, w.request, w.principal, action)
+
+
+def step_up_actions(steps: list[dict[str, Any]]) -> list[str]:
+    """The step-up actions the sensitive steps ask, once each: a disarm, a bypass arming, an unlock / open (SCENE_STEP_UP); FIX-AUTOMATION3-2571:
+    a zone bypass control (VD3-03) asks `alarm.bypass`; a sensitive step whose target is not known (VD3-01 / CD3-20) asks the disarm's AND the
+    door opening's, as a scene of unknown members does (VD2-01)."""
+    out: list[str] = []
+    for s in steps:
+        if s.get("role") != "device":
+            continue
+        if s.get("alarm_control"):
+            out.append("alarm.bypass")
+        elif s.get("unknown_target"):
+            out.extend(("alarm.disarm", "door.open"))
+        elif s.get("action") in SCENE_STEP_UP:
+            out.append(SCENE_STEP_UP[s["action"]])
+    return list(dict.fromkeys(out))
 
 
 def run_step_up(w: W, closure: dict[str, Any]) -> None:
@@ -1269,7 +1347,7 @@ def _closure_details(closure: dict[str, Any]) -> dict[str, Any]:
     out: dict[str, Any] = {}
     if closure["nested"]:
         out["nested_classes"] = closure["classes"]
-        out["nested_entities"] = list(dict.fromkeys(s["entity_id"] for s in closure["nested"]))
+        out["nested_entities"] = list(dict.fromkeys(s["entity_id"] for s in closure["nested"] if s["entity_id"]))
     if closure["unknown"]:
         out["nested_unknown"] = closure["unknown"]
     return out
