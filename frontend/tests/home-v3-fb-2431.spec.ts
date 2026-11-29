@@ -62,7 +62,9 @@ test.describe('HOME-V3-FOLLOWUP-B-2431 wall calendar event and ticket photos', (
     await expect.poll(() => mock.calls.filter((c) => c.path === 'home/wall/events').length).toBe(1);
     const b = mock.calls.find((c) => c.path === 'home/wall/events')!.body as Record<string, unknown>;
     expect(b.title).toBe('ארוחת ערב משפחתית');
-    expect(Object.keys(b).every((k) => ['calendar_id', 'end', 'start', 'title'].includes(k))).toBe(true); // never a kind, a room or a series
+    // never a kind, a room or a series; FIX-MH5-2573 (MH5-11): the draft's request id rides along
+    expect(Object.keys(b).every((k) => ['calendar_id', 'end', 'start', 'title', 'client_request_id'].includes(k))).toBe(true);
+    expect(typeof b.client_request_id).toBe('string');
     expect(mock.calls.filter((c) => c.path.startsWith('calendar/events')).length).toBe(0);
     await expect(sheet).toHaveCount(0);
   });

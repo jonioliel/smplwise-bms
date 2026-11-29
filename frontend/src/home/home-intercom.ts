@@ -22,7 +22,7 @@ import { callResult, guestState } from './home-v3-words';
 import { tr } from '../i18n/msg/home';
 import { serverNow } from '../api/server-clock';
 import { homeZone, ymdIn } from './home-zone';
-import { guestDefaultHours, guestWindow } from './home-guest-window'; // FIX-MH4-2572 (MH4-05)
+import { guestDefaultHours, guestHours, guestWindow } from './home-guest-window'; // FIX-MH4-2572 (MH4-05); FIX-MH5-2573 (MH5-09)
 
 interface Visitor {
   id: string; state: string | null; confirmed: boolean; valid_from: string | null; valid_until: string | null; end_reason?: string | null;
@@ -47,6 +47,13 @@ const peopleOk = () => canAnywhere('access.people.read');
 const today = (iso: string) => ymdIn(Date.parse(iso)) === ymdIn(Date.now()); // FIX-MH4-2572 (MH4-05): the installation's zone
 const missedToday = () => st.calls.filter((c) => c.outcome === 'missed' && today(c.rang_at)).length;
 const hh = (n: number) => String((n + 24) % 24).padStart(2, '0') + ':00';
+/** FIX-MH5-2573 (MH5-09): how long the door code is valid and when it ends ("3 שעות · עד מחר 02:00"); an end at or before the start is the next day. */
+const guestLength = (d: { day: 'today' | 'tom'; from: number; to: number }) => {
+  const n = guestHours(d);
+  if (n >= 24) return tr('שעת ההתחלה ושעת הסיום זהות');
+  const end = d.to > d.from ? tr('עד {t}', { t: hh(d.to) }) : d.day === 'tom' ? tr('עד מחרתיים {t}', { t: hh(d.to) }) : tr('עד מחר {t}', { t: hh(d.to) });
+  return `${n === 1 ? tr('שעה אחת') : tr('{n} שעות', { n })} · ${end}`;
+};
 const dm = (iso: string | null) => (iso ? new Date(iso).toLocaleString(uiLocale(), { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: homeZone() }) : '');
 
 async function loadCalls(h: HomeHost) {
@@ -147,6 +154,8 @@ registerScreen((h: HomeHost) => {
         if (phone.replace(/\D/g, '').length < 9) return setDraft({ error: tr('כתבו את מספר הטלפון של האורח. אליו יישלח הקוד.') });
         const [sid, relay] = d.door.split('#');
         if (!sid) return setDraft({ error: tr('בחרו דלת.') });
+        // FIX-MH5-2573 (MH5-09): the same hour as start and end is a 24-hour door code - never sent by accident
+        if (guestHours(d) >= 24) return setDraft({ error: tr('שעת ההתחלה ושעת הסיום זהות - זה קוד לדלת ל-24 שעות. בחרו שעת סיום אחרת.') });
         const w = guestWindow(d, serverNow());
         if (!w) return setDraft({ error: tr('השעות שבחרתם כבר עברו. בחרו שעות מאוחרות יותר, או מחר.') });
         setDraft({ busy: true, error: '' });
@@ -196,6 +205,7 @@ registerScreen((h: HomeHost) => {
           <div class="setrow flat"><span class="sname">${tr('איזו דלת')}</span><div class="chipset tight">${st.doors.slice(0, 3).map((g) => { const v = `${g.station_id}#${g.relay}`; return html`<button class="chip2" data-act="guestDoor" data-v=${v} aria-pressed=${String(d.door === v)}><span class="clamp1">${g.name}</span></button>`; })}</div></div>
           <div class="setrow flat"><span class="sname">${tr('מתי')}</span>${h.seg('guestDay', [['today', tr('היום')], ['tom', tr('מחר')]], d.day, tr('מתי'))}</div>
           <div class="setrow flat"><span class="sname">${tr('משעה')}</span>${step('from', tr('משעה'))}<span class="sname mid-l">${tr('עד שעה')}</span>${step('to', tr('עד שעה'))}</div>
+          <p class="muted" data-home-guest-length>${guestLength(d)}</p>
           ${d.error ? html`<p class="muted" data-tone="danger" style="color:var(--ct)" role="alert">${d.error}</p>` : nothing}
           <div class="dlg-acts"><button class="hbtn strong" data-act="guestSave" ?disabled=${d.busy || !st.doors.length}>${tr('צור הזמנה')}</button><button class="hbtn" data-act="close">${tr('ביטול')}</button></div></section>`;
       }

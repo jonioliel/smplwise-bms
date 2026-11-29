@@ -1201,6 +1201,8 @@
 "חיפוש: טקסט עד 60 תווים.": "Search: text of up to 60 characters.",
 "חישוב ההצעה נכשל.": "Calculating the proposal failed.",
 "חיתוך לא תקין: הערכים חייבים להיות בתחום 0–1 ובתוך התמונה.": "Invalid crop: the values must be in the range 0-1 and within the image.",
+"מעגל תאורה יכול להפעיל רק מפסק שמוצב בקומה הזו, או מפסק שיש לך הרשאת עריכת מיקום במקום שבו הוא נמצא עכשיו (או בכל המערכת). המעגלים שסומנו לא נשמרו.": "A lighting circuit can switch only a switch placed on this floor, or one you hold the placement permission for where it is now (or across the whole system). The marked circuits were not saved.",
+"הקישורים הידניים של הקומה לא נמחקו: הבקשה לא אמרה במפורש למחוק את כולם. טען את החלון מחדש ונסה שוב.": "The floor's hand-made links were not deleted: the request did not say explicitly to delete them all. Reload the window and try again.",
 "חלון הלילה ריק.": "The night window is empty.",
 "חלון השיחה פתוח - שלחו הודעה רגילה במקום תבנית.": "The conversation window is open - send a regular message instead of a template.",
 "חלון התוקף אינו תקין.": "The validity window is not valid.",

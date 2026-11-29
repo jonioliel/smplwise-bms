@@ -12,6 +12,19 @@ import type { BulkTarget } from '../api/home-site';
 import { ltrNum } from '../i18n/bidi';
 import { tr } from '../i18n/msg/screens';
 import { SiteRunError, siteFailNote, siteOffHeadline, startSiteRuns } from './site-off-run';
+import { announce } from '../components/announcer';
+
+/** FIX-MH5-2573 (fifth deep review, MH4-01 remainder): a run's follow-up (the status polling) that failed after the dialog was closed. The
+ * runs went on at the server - nothing was lost - but the person was never told; the next opening of the dialog says it (amber: whether
+ * every device turned off is not known). One note, kept for this page's life. */
+let missedFollow: string | null = null;
+
+/** The note of a follow-up that failed after the close, once (the next opening shows it). */
+export function takeMissedFollow(): string | null {
+  const m = missedFollow;
+  missedFollow = null;
+  return m;
+}
 
 /** One building of the dialog: its requests (api/home-site.ts bulkTargets) and the tree's hint of what is on. */
 export interface SiteOffBuilding {
@@ -53,6 +66,8 @@ export class HomeSiteOff extends LitElement {
    * `n`). Until the last one was answered the dialog cannot be closed and does not say "the action continues on the server": a closed
    * page would not send the rest, and a later building's failure would go unseen. */
   @state() private sending: { i: number; n: number } | null = null;
+  /** FIX-MH5-2573 (MH4-01 remainder): the earlier run's follow-up failed after its dialog was closed - shown on this opening. */
+  @state() private missed = '';
   /** Every run still being followed (a run left behind by a close goes on until it ends); all stop when the dialog leaves the page. */
   private follows = new Set<{ stopped: boolean }>();
   /** FIX-MH3-2571 (MH3-03, the single dialog's SCR-19 rule): the run this dialog still shows. Closing it while it runs, or opening it again,
@@ -198,6 +213,7 @@ export class HomeSiteOff extends LitElement {
     this.records = [];
     this.error = '';
     this.failNote = '';
+    this.missed = takeMissedFollow() ?? '';
     this.phase = 'pick';
     if (o.single) void this.load();
   }
@@ -241,6 +257,7 @@ export class HomeSiteOff extends LitElement {
     const current = this.runs.begin();
     const done = () => this.dispatchEvent(new CustomEvent('bulk-done', { bubbles: true, composed: true }));
     const previews = this.previews;
+    const action = BULK_KIND_LABEL[this.kind]; // MH4-01 remainder: named in a note written after a later opening changed the kind
     let first: BulkRecord[];
     this.sending = { i: 0, n: previews.length };
     try {
@@ -278,6 +295,11 @@ export class HomeSiteOff extends LitElement {
       if (current()) {
         this.error = [this.failNote, describeError(err)].filter(Boolean).join(' ');
         this.phase = 'error';
+      } else if (!follow.stopped) {
+        // MH4-01 remainder: closed meanwhile - the runs go on at the server, but whether they ended is not known: kept for the next opening
+        missedFollow = tr('המעקב אחרי "{action}" הקודם נקטע אחרי שהחלון נסגר ({error}). הפקודות נשלחו, אבל לא ידוע אם כל ההתקנים כובו - בדקו במסך.',
+          { action, error: describeError(err) });
+        announce(missedFollow);
       }
     } finally {
       this.follows.delete(follow);
@@ -303,10 +325,11 @@ export class HomeSiteOff extends LitElement {
 
   private body(chosen: SiteOffBuilding[]) {
     const cancel = (label = tr('ביטול')) => html`<sw-button data-site-off-cancel autofocus ?disabled=${!!this.sending} @click=${this.close}>${label}</sw-button>`;
+    const missed = this.missed ? html`<div class="note" role="status" data-site-off-missed data-unknown="true">${this.missed}</div>` : nothing;
     if (this.phase === 'pick') {
       const total = this.buildings.reduce((s, b) => s + b.activeOn, 0);
       const sharedOff = this.buildings.some((b) => b.shared && !this.checked[b.id]);
-      return html`<p class="lead">${tr('תאורה, מתגים, מיזוג, תריסים ומסכים - {n} פעילים ב־{buildings} בניינים. בחרו מה נכלל:', { n: ltrNum(total), buildings: ltrNum(this.buildings.length) })}</p>
+      return html`${missed}<p class="lead">${tr('תאורה, מתגים, מיזוג, תריסים ומסכים - {n} פעילים ב־{buildings} בניינים. בחרו מה נכלל:', { n: ltrNum(total), buildings: ltrNum(this.buildings.length) })}</p>
         <ul class="list" data-site-off-list>
           ${this.buildings.map((b) => html`<li><label class=${classMap({ b: true, shared: b.shared })}>
             <input type="checkbox" data-site-off-building=${b.id} .checked=${!!this.checked[b.id]} @change=${(e: Event) => (this.checked = { ...this.checked, [b.id]: (e.target as HTMLInputElement).checked })} />
@@ -324,7 +347,7 @@ export class HomeSiteOff extends LitElement {
       const count = demo ? chosen.reduce((s, b) => s + b.activeOn, 0) : this.previews.reduce((s, x) => s + x.p.count, 0);
       const many = !this.single && chosen.length > 1;
       const where = this.single ? chosen[0]?.name ?? '' : tr('{n} בניינים', { n: ltrNum(chosen.length) });
-      return html`<div class="big" data-site-off-question data-count=${count}>${this.single ? tr('{action} ב{place}: {n} התקנים', { action: BULK_KIND_LABEL[this.kind], place: where, n: ltrNum(count) }) : tr('{action} ב־{place}: {n} התקנים', { action: BULK_KIND_LABEL[this.kind], place: where, n: ltrNum(count) })}</div>
+      return html`${missed}<div class="big" data-site-off-question data-count=${count}>${this.single ? tr('{action} ב{place}: {n} התקנים', { action: BULK_KIND_LABEL[this.kind], place: where, n: ltrNum(count) }) : tr('{action} ב־{place}: {n} התקנים', { action: BULK_KIND_LABEL[this.kind], place: where, n: ltrNum(count) })}</div>
         <ul class="list">${chosen.map((b) => {
           const n = demo ? b.activeOn : this.previews.filter((x) => x.b === b.id).reduce((s, x) => s + x.p.count, 0);
           return html`<li class="muted" data-site-off-sum=${b.id}>${b.name} · ${tr('{n} התקנים', { n: ltrNum(n) })}</li>`;

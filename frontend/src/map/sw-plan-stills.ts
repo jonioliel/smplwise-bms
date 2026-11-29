@@ -20,14 +20,22 @@ interface StillsRoomState {
 }
 const EMPTY_HE = tr('אין תמונות מוכנות למפלס זה');
 const LOAD_FAILED_HE = tr('טעינת התמונה המוכנה נכשלה');
+/** FIX-MH5-2573 (MH5-05): a failed picture or mask is tried again after this long (a kiosk idles on its still for days). */
+export const STILL_RETRY_MS = 30_000;
 
 const maskCache = new Map<string, Promise<MaskDoc | null>>();
-function loadMask(url: string): Promise<MaskDoc | null> {
+/** FIX-MH5-2573 (MH5-05): a failed read is not kept - the next ask fetches again (it used to stay "no mask" for the page's life). */
+export function loadMask(url: string): Promise<MaskDoc | null> {
   let hit = maskCache.get(url);
   if (!hit) {
-    hit = fetch(url, { credentials: 'same-origin' })
+    const p: Promise<MaskDoc | null> = fetch(url, { credentials: 'same-origin' })
       .then((r) => (r.ok ? (r.json() as Promise<MaskDoc>) : null))
-      .catch(() => null);
+      .catch(() => null)
+      .then((m) => {
+        if (m === null && maskCache.get(url) === p) maskCache.delete(url);
+        return m;
+      });
+    hit = p;
     maskCache.set(url, hit);
     if (maskCache.size > 32) maskCache.delete(maskCache.keys().next().value as string);
   }
@@ -54,8 +62,13 @@ export class SwPlanStills extends LitElement {
   @property({ attribute: false }) openOpenings: string[] = [];
   @property({ type: Boolean }) showCameras = true;
   @state() private mask: MaskDoc | null = null;
-  @state() private failed = false;
+  /** FIX-MH5-2573 (MH5-05): the picture URL whose load failed (a new band / a new set is tried at once; the same one again after a delay). */
+  @state() private failedUrl: string | null = null;
+  /** FIX-MH5-2573 (MH5-05): the level has a mask but it could not be read - the rooms' state is not drawn, and the still says so. */
+  @state() private maskFailed = false;
   private maskUrl: string | null = null;
+  private retryTimer = 0;
+  private maskTimer = 0;
 
   static styles = css`
     /* COLOR-LITERAL-B-2480: the fallback colours below, one literal each */
@@ -65,6 +78,7 @@ export class SwPlanStills extends LitElement {
     .door { fill: var(--sw-danger, var(--ps-red)); fill-opacity: 0.35; stroke: var(--sw-danger, var(--ps-red)); stroke-width: 2; }
     .cam { fill: var(--sw-accent, var(--ps-blue)); stroke: #fff; stroke-width: 2; }
     .empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--sw-text-2, #5b6a85); font: 500 13px/1.4 var(--sw-font, system-ui); }
+    .live-off { position: absolute; inset-block-start: 8px; inset-inline-start: 8px; padding: 4px 10px; border-radius: 999px; background: linear-gradient(var(--sw-warning-soft), var(--sw-warning-soft)), var(--sw-menu-surface); border: 1px solid var(--sw-border-strong); color: var(--sw-text); font: 500 12px/1.4 var(--sw-font, system-ui); }
   `;
 
   private bandTimer = 0;
@@ -78,6 +92,25 @@ export class SwPlanStills extends LitElement {
     super.disconnectedCallback();
     window.clearInterval(this.bandTimer);
     this.bandTimer = 0;
+    window.clearTimeout(this.retryTimer);
+    window.clearTimeout(this.maskTimer);
+    this.retryTimer = this.maskTimer = 0;
+  }
+
+  private pictureFailed(url: string): void {
+    this.failedUrl = url;
+    window.clearTimeout(this.retryTimer);
+    this.retryTimer = window.setTimeout(() => { if (this.failedUrl === url) this.failedUrl = null; }, STILL_RETRY_MS);
+  }
+
+  private readMask(url: string): void {
+    window.clearTimeout(this.maskTimer);
+    void loadMask(url).then((m) => {
+      if (this.maskUrl !== url) return;
+      this.mask = m;
+      this.maskFailed = m === null;
+      if (m === null && this.isConnected) this.maskTimer = window.setTimeout(() => { if (this.maskUrl === url) this.readMask(url); }, STILL_RETRY_MS);
+    });
   }
 
   private watchBand(): void {
@@ -114,7 +147,8 @@ export class SwPlanStills extends LitElement {
       if (url !== this.maskUrl) {
         this.maskUrl = url;
         this.mask = null;
-        if (url) void loadMask(url).then((m) => { if (this.maskUrl === url) this.mask = m; });
+        this.maskFailed = false;
+        if (url) this.readMask(url);
       }
     }
   }
@@ -122,7 +156,7 @@ export class SwPlanStills extends LitElement {
   render() {
     const base = this.picture('off');
     if (!base) return html`<div class="empty" data-stills-empty>${EMPTY_HE}</div>`;
-    if (this.failed) return html`<div class="empty" data-stills-failed>${LOAD_FAILED_HE}</div>`;
+    if (this.failedUrl === base.url) return html`<div class="empty" data-stills-failed>${LOAD_FAILED_HE}</div>`;
     const on = this.picture('on');
     const m = this.mask && this.mask.width === base.width && this.mask.height === base.height ? this.mask : null;
     const lit = m ? m.rooms.filter((r) => this.rooms[r.id]?.lit === true) : [];
@@ -132,12 +166,12 @@ export class SwPlanStills extends LitElement {
     return html`<svg viewBox="0 0 ${base.width} ${base.height}" preserveAspectRatio="xMidYMid meet" role="img" aria-label=${tr('תמונה מוכנה של המפלס')} data-stills
         data-band=${this.band} data-style=${this.styleId} data-lit=${lit.length}>
       <defs>${lit.map((r) => svg`<clipPath id=${`lit-${r.id}`}><polygon points=${pts(convexHull([...r.floor, ...r.top]))}></polygon></clipPath>`)}</defs>
-      ${svg`<image href=${base.url} width=${base.width} height=${base.height} preserveAspectRatio="none" @error=${() => { this.failed = true; }}></image>`}
+      ${svg`<image href=${base.url} width=${base.width} height=${base.height} preserveAspectRatio="none" @error=${() => this.pictureFailed(base.url)}></image>`}
       ${on ? lit.map((r) => svg`<image href=${on.url} width=${base.width} height=${base.height} preserveAspectRatio="none" clip-path=${`url(#lit-${r.id})`} data-lit-room=${r.id}></image>`) : nothing}
       ${present.map((r) => svg`<polygon class="presence" points=${pts(r.floor)} data-presence=${r.id}></polygon>`)}
       ${doors.map((d) => svg`<polygon class="door" points=${pts(d.points)} data-open-door=${d.id}></polygon>`)}
       ${this.showCameras && m ? m.cameras.map((c) => svg`<circle class="cam" cx=${c.p[0]} cy=${c.p[1]} r="7" data-still-camera=${c.id}></circle>`) : nothing}
-    </svg>`;
+    </svg>${this.maskFailed ? html`<div class="live-off" role="status" data-stills-live-off>${tr('מצב החדרים לא זמין כרגע')}</div>` : nothing}`;
   }
 }
 

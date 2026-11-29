@@ -78,7 +78,7 @@ export type HomeLinks = Omit<import('./generated/wire-catalog').CatalogHomeLinks
 export type AreaLinkMode = 'include' | 'exclude' | 'auto';
 export const getHomeLinks = () => get<HomeLinks>('home-links');
 /** One floor's edit: its platform floors (whole list) and per-area modes; answers the rows after the change. */
-export const putHomeLink = (floorId: string, body: { ha_floor_ids?: string[]; areas?: Record<string, AreaLinkMode> }) => put<HomeLinks>(path`floors/${floorId}/home-link`, body);
+export const putHomeLink = (floorId: string, body: { ha_floor_ids?: string[]; areas?: Record<string, AreaLinkMode>; clear_ha_floors?: boolean }) => put<HomeLinks>(path`floors/${floorId}/home-link`, body);
 export const deleteFloor = (id: string, force = false) => del(path`floors/${id}` + query({ force: force || undefined }));
 
 /** R1 (0.1.67): photos of sites and buildings. */

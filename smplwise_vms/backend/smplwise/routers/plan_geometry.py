@@ -215,6 +215,28 @@ def _editable(conn: sqlite3.Connection, principal: Principal, version_id: str) -
     return v
 
 
+def require_circuit_switches(conn: sqlite3.Connection, principal: Principal, request: Request | None, floor_id: str, doc: dict[str, Any] | None,
+                             action: str, before: tuple[dict[str, Any] | None, ...] = ()) -> None:
+    """FIX-MH5-2573 (MH5-01): every circuit switch the document would place on the floor passes the pin's placement rule
+    (services/circuit_placement); otherwise an audited 403 naming the circuits, before any write."""
+    from ..services import circuit_placement
+
+    refused = circuit_placement.refused_circuits(conn, principal, floor_id, doc, before)
+    if not refused:
+        return
+    audit(conn, actor=principal, action=action, decision="denied", resource_type="floor", resource_id=floor_id, reason="circuit_switch_placement_required",
+          request_id=_rid(request) if request is not None else None, details={"circuits": refused[:50]})
+    raise ApiError(403, "forbidden", circuit_placement.TEXT_HE,
+                   details={"permission": "placement.edit", "reason": "circuit_switch_placement_required", "circuits": refused[:50]})
+
+
+def _require_restored_switches(conn: sqlite3.Connection, principal: Principal, request: Request, v: sqlite3.Row, geometry_id: str) -> None:
+    """FIX-MH5-2573 (MH5-01): a restore publishes the archived structure again - its circuits are judged like a publish's."""
+    src = store.get_row(conn, geometry_id)
+    if src is not None and src["plan_version_id"] == v["id"] and src["status"] == "archived":
+        require_circuit_switches(conn, principal, request, v["floor_id"], store.load_doc(src), "geometry.rollback")
+
+
 @router.get("/plan-versions/{version_id}/geometry", response_model=None)
 def get_geometry(version_id: str, request: Request, draft: bool = False, at: str | None = None,
                  principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> Any:
@@ -268,7 +290,8 @@ class GeometryPut(BaseModel):
 
 
 @router.put("/plan-versions/{version_id}/geometry")
-def put_geometry(version_id: str, body: GeometryPut, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+def put_geometry(version_id: str, body: GeometryPut, request: Request, principal: Principal = Depends(current_principal),
+                 conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     v = _editable(conn, principal, version_id)
     # CR-009: the items of a room another floor shares with this one are split off first - the floor's own items are
     # validated and stored as always, the shared ones are routed to the home floor's draft (map.edit here is decision 1's
@@ -279,6 +302,8 @@ def put_geometry(version_id: str, body: GeometryPut, principal: Principal = Depe
     structural = [i for i in pg.validate(own) if i["structural"]]
     if structural:
         raise ApiError(422, "geometry_structure", "מבנה המסמך אינו תקין; השינוי לא נשמר.", details={"issues": structural[:50]})
+    # FIX-MH5-2573 (MH5-01): a circuit switch the save adds or changes must be placeable here (the publish judges the rest)
+    require_circuit_switches(conn, principal, request, v["floor_id"], own, "geometry.save", (stored_before,))
     if v["id"] != (store.editor_version(conn, v["floor_id"]) or {"id": None})["id"]:
         shared_items, echoed = {}, {}  # only the floor's editor version shows the mirror; another version routes nothing
     # security review M2: every check before the first write - this floor's revision, then the home floors' plan - and
@@ -292,11 +317,14 @@ def put_geometry(version_id: str, body: GeometryPut, principal: Principal = Depe
         return all(authorize(conn, principal, perm, ("floor", home_floor_id)).reason != "explicit_deny" for perm in ("map.edit", "map.read"))
 
     try:
-        from ..services import alarm, ha_scope
+        from ..services import alarm, circuit_placement, ha_scope
 
         # review L1: what the alarm section owns is never a circuit's switch from the other floor, whoever holds ha.entity.control
         planned = shared_spaces.plan_edits(conn, v["floor_id"], shared_items, echoed, deleted, can_write=can_write,
-                                           can_control=lambda eid: ha_scope.entity_allowed(conn, principal, eid, "ha.entity.control") and not alarm.is_managed_control(conn, eid),
+                                           can_control=lambda eid: ha_scope.entity_allowed(conn, principal, eid, "ha.entity.control") and not alarm.is_managed_control(conn, eid)
+                                           # FIX-MH5-2573: the pin's placement rule too - judged for the home floor the circuit lands on (a switch already
+                                           # placed there adds no reach)
+                                           and any(circuit_placement.refusal(conn, principal, home, eid) is None for home in (shared_items or {None: None})),
                                            fix=_shared_fix(conn, principal, v))
     except shared_spaces.SharedEditError as exc:
         raise ApiError(exc.status, exc.code, exc.message, details=exc.details)
@@ -337,6 +365,8 @@ def publish_geometry(version_id: str, request: Request, body: GeomPublishIn | No
                      conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     v = get_version(conn, version_id)
     require(conn, principal, "map.publish", _floor(v))
+    if v["status"] == "published":  # FIX-MH5-2573 (MH5-01): what this publish would place on the floor, judged before any write
+        require_circuit_switches(conn, principal, request, v["floor_id"], store.pending_doc(conn, v), "geometry.publish")
     if v["status"] == "draft":
         raise conflict("publish_plan_first", "זו טיוטת תוכנית: פרסום הגרסה יפרסם גם את המבנה שלה.")
     if v["status"] == "archived":
@@ -425,6 +455,7 @@ def rollback_geometry(version_id: str, body: GeometryRollbackIn, request: Reques
                       conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     v = get_version(conn, version_id)
     require(conn, principal, "map.publish", _floor(v))
+    _require_restored_switches(conn, principal, request, v, body.geometry_id)  # FIX-MH5-2573 (MH5-01)
     if v["status"] != "published":
         raise conflict("not_published", "שחזור מבנה אפשרי בגרסת התוכנית המפורסמת.")
     discarded = body.discard_draft and store.draft_unpublished(conn, v)

@@ -27,7 +27,7 @@ import { listUnits, type TempUnit } from '../api/temperature';
 import type { HomeData, HRoom } from './home-api';
 import { paged } from './home-logic';
 import { hi3 } from './home-p3-icons';
-import { billAccounts, ils, isP3Screen, leakState, money, plural, sysCounts, sysLine, waterView, type HomeModuleP3, type P3Screen, type WaterView } from './home-p3-logic';
+import { billAccounts, ils, isP3Screen, leakState, money, notOfferedStatus, plural, sysCounts, sysLine, waterView, type HomeModuleP3, type P3Screen, type WaterView } from './home-p3-logic';
 import type * as Wire from '../api/generated/wire-consumption';
 import { sMedia, groupSheet, remoteSheet } from './home-p3-media';
 import { announceSheet } from './home-p3-announce';
@@ -77,6 +77,7 @@ interface SysView { gen: GenHomeView | null; elev: Elevator[]; temps: TempUnit[]
 type SysPart = 'gen' | 'elev' | 'temps';
 
 const enc = encodeURIComponent;
+const notOffered = (err: unknown) => err instanceof ApiError && notOfferedStatus(err.status); // FIX-MH5-2573: 408 / 429 are failed reads
 const MEDIA_KINDS = 'screen,speaker,player,receiver,group';
 const expiry = () => new Date(serverNow() + 15_000).toISOString(); // FIX-SERVER-CLOCK-2560: the server's clock
 
@@ -215,11 +216,11 @@ export class P3 {
   }
 
   private async loadSystems() {
-    // FIX-MH4-2572 (MH4-03): a read refused by the server (4xx: not offered to this person) is "none"; a read with no answer or a server
-    // error is a FAILED read - the part keeps what it showed before and counts as not reporting, never as "everything is fine"
+    // FIX-MH4-2572 (MH4-03): a read refused by the server (401 / 403 / 404: not offered to this person - FIX-MH5-2573) is "none"; a read
+    // with no answer, a time-out or rate limit (408 / 429) or a server error is a FAILED read - the part keeps what it showed before and counts as not reporting, never as "everything is fine"
     const prev = this.sys;
     const read = <T>(p: Promise<T>, none: T, before: T): Promise<[T, boolean]> =>
-      p.then((v): [T, boolean] => [v, false], (err): [T, boolean] => (err instanceof ApiError && err.status < 500 ? [none, false] : [before, true]));
+      p.then((v): [T, boolean] => [v, false], (err): [T, boolean] => (notOffered(err) ? [none, false] : [before, true]));
     const [[gen, gF], [elev, eF], [temps, tF]] = await Promise.all([
       canAnywhere('generator.view') ? read<GenHomeView | null>(listLive().then((r) => genHomeView(r.devices)), null, prev?.gen ?? null) : Promise.resolve([null, false] as [null, boolean]),
       read<Elevator[]>(listElevators().then((r) => r.elevators), [], prev?.elev ?? []),

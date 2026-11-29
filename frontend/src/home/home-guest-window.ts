@@ -16,8 +16,15 @@ export function guestWindow(d: GuestHours, now: number, zone: string = homeZone(
   return { from: isoZ(new Date(from < now ? now : from)), until: isoZ(new Date(until)) };
 }
 
-/** The sheet's first hours: the next whole hour of the installation's clock (not the browser's) and three hours after it. */
+/** The sheet's first hours: the next whole hour of the installation's clock (not the browser's) and three hours after it. FIX-MH5-2573
+ * (MH5-09): the end wraps past midnight ("an end at or before the start ends the next day") - from 22:00 on the default used to be
+ * "23:00 - 23:00", a 24-hour door code; now it is 23:00 - 02:00. The end is never the start. */
 export function guestDefaultHours(now: number, zone: string = homeZone()): { from: number; to: number } {
-  const h = hourIn(now, zone);
-  return { from: Math.min(23, h + 1), to: Math.min(23, h + 4) };
+  const from = Math.min(23, hourIn(now, zone) + 1);
+  return { from, to: (from + 3) % 24 };
+}
+
+/** FIX-MH5-2573 (MH5-09): the window's length in whole hours (1..24); 24 = the start and the end are the same hour. */
+export function guestHours(d: { from: number; to: number }): number {
+  return d.to > d.from ? d.to - d.from : d.to + 24 - d.from;
 }

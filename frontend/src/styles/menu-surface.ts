@@ -146,6 +146,8 @@ export const HUD_SURFACES: readonly HudSurface[] = [
   { file: 'map/sw-plan-canvas.ts', selector: '.cand-score rect', via: 'fill', what: 'the score label of a detected candidate (editor)' },
   { file: 'map/sw-plan-canvas.ts', selector: '.ghost-note rect', via: 'fill', what: 'the note of the door tool ghost (editor)' },
   { file: 'map/sw-plan-canvas.ts', selector: '.ruler rect', via: 'fill', what: 'the length label of the ruler (editor)' },
+  // the prepared still (map/sw-plan-stills.ts)
+  { file: 'map/sw-plan-stills.ts', selector: '.live-off', what: 'FIX-MH5-2573: the "room state not available" pill over a still whose mask could not be read (the soft amber laid over the opaque surface)' },
   // the 3D element (map/sw-plan-3d.ts)
   { file: 'map/sw-plan-3d.ts', selector: '.timepill', what: 'the time-of-day pill (its picker is the registered menu .timepop)' },
   { file: 'map/sw-plan-3d.ts', selector: '.bar', via: 'surface-token', what: 'the view / quality / walk / export row at the bottom of the 3D view (chips, select, button)' },

@@ -89,6 +89,8 @@ export const XS_MINI_WIDGET_STYLES = css`
     .wg-xs .xm-lc { max-block-size: none; }
   }
   .wg-xs .xm-more { font-size: var(--sw-fs-2xs); color: var(--sw-text-3); padding-inline-start: 28px; }
+  .wg-xs .xm-more .al { color: var(--sw-danger-text, var(--sw-danger)); font-weight: var(--sw-fw-semibold); }
+  .wg-xs .xm-more .xi { inline-size: 12px; block-size: 12px; vertical-align: -2px; }
   .wg-xs .xm-empty { font-size: var(--sw-fs-sm); color: var(--sw-text-3); }
   @media (prefers-reduced-motion: no-preference) {
     .wg-xs .xm-slab, .wg-xs .xm-lc { transition: background-color var(--sw-t-state, 200ms) var(--sw-ease, ease), transform var(--sw-t-press, 100ms) var(--sw-ease, ease); }
@@ -124,8 +126,9 @@ export function renderXsMini(h: XsMiniArgs, it: WidgetItem): TemplateResult {
     <button type="button" class="xm-go" data-xs-mini-all ?disabled=${h.editing} @click=${h.onAll}>${tr('כל הקומות')}</button></div>`;
   if (!m || !m.floors.length) return h.shell(it, 'wg-xs', {}, html`${head}<div class="xm-empty">${tr('אין מידע מהקומות')}</div>`);
   const t = m.totals;
+  // FIX-MH5-2573 (MH5-06): the small size has no totals line, but an alarm is never left out of it
   const sum = it.size === 's'
-    ? nothing
+    ? t.alarms ? html`<div class="xm-sum" data-xs-mini-sum><span class="al">${xi('bell')} ${t.alarms === 1 ? tr('קומה באזעקה') : tr('{n} קומות באזעקה', { n: t.alarms })}</span></div>` : nothing
     : html`<div class="xm-sum" data-xs-mini-sum>${m.show.light && t.litKnown ? html`<span>${xi('light')} <b>${t.lit}/${t.lights}</b> ${tr('דולקות')}</span>` : nothing}${t.alarms ? html`<span class="al">${xi('bell')} ${t.alarms === 1 ? tr('קומה באזעקה') : tr('{n} קומות באזעקה', { n: t.alarms })}</span>` : nothing}${m.show.doors && t.doorsOpen ? html`<span>${xi('door')} <b>${t.doorsOpen}</b> ${tr('פתוחות')}</span>` : nothing}</div>`;
   const rows: TemplateResult[] = [];
   let ground = false;
@@ -142,7 +145,9 @@ export function renderXsMini(h: XsMiniArgs, it: WidgetItem): TemplateResult {
       ${markers(f, m.show)}${lightsChip(h, f, it)}
     </div>`);
   }
-  const more = m.more ? html`<div class="xm-more" data-xs-mini-more>+${tr('{n} קומות', { n: m.more })}</div>` : nothing;
+  const more = m.more
+    ? html`<div class="xm-more" data-xs-mini-more>+${tr('{n} קומות', { n: m.more })}${m.moreAlarms ? html` <span class="al" data-xs-mini-more-alarm>${xi('bell')} ${m.moreAlarms === 1 ? tr('קומה באזעקה') : tr('{n} קומות באזעקה', { n: m.moreAlarms })}</span>` : nothing}</div>`
+    : nothing;
   return h.shell(it, `wg-xs${h.compact ? ' xm-compact' : ''}`, {}, html`${head}${sum}<div class="xm-b" role="group" aria-label=${tr('חתך {name}: {n} קומות', { name: m.buildingName, n: m.floors.length + m.more })}>${rows}</div>${more}`);
 }
 

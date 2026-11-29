@@ -63,6 +63,7 @@ import { DRAW_MODES, GLASS_DRAW_DEFAULTS, type GlassDraw } from './plan-studio-p
 import { glassT } from '../i18n/plan-glass';
 import { curveT } from '../i18n/plan-curves';
 import { StudioController } from '../map/studio-controller';
+import { flushOnLeave, leavePrompt, takeLeaveFailure, unsavedOnLeave } from './plan-editor-leave'; // FIX-MH5-2573 (MH5-07)
 import { ARRAY_MAX, BIND_DISTANCE_M, CIRCUIT_COLORS, addArray, addCircuit, addCircuitLamp, addConnector, addLabel, addLevel, addObject, addOpening, addWall, arrayDefaults, circuitPower, defaultLevelId, duplicateBeside, duplicateObject, initialLevel, kindDefaults, levelUsage, moveConnectorVertex, moveGroup, moveObject, moveVertex, newId, nudgeT, openingRange, patchCircuit, patchConnector, patchLabel, patchLevel, patchObject, patchOpening, patchWall, removeCorner, removeGroup, removeItem, removeLevel, rotationTo, stretchedSize, toggleCircuitMember, translateWall, visibleUnderLevel, wallDirectionAt, duplicateSelection, itemsInRect, moveSelection, removeItems, selectableItems, selectionDelta, toggleItem, translatePolygon, TAG_MAX_COUNT, circuitEligible, itemsWithTag, joinCircuit, setLevelOf, tagCounts, tagItems, withTag, withoutTag, type MultiItem, type WallDefaults,
   GRID_DEFAULT_M, GRID_STEPS_M, GUIDE_SNAP_PX, alignObjects, distributeObjects, gridDelta, gridStepPx, objectBox, snapObjectPosition, snapToGrid, guideTargets, type AlignMode, type Guide, type GuideTargets, anchorOnLevel, addStair, confirmPlacement, moveConnector, rotateConnector, STAIR_ALIASES } from '../map/studio-ops';
 import { ANCHOR_3D_DEFAULTS, anchor3dKind } from '../map/anchor-3d';
@@ -397,6 +398,8 @@ export class ExplorePlanEditor extends LitElement {
   private dragMoveFrame = 0;
   private dragMovePending: GeomDragDetail | null = null;
   private onKey = (e: KeyboardEvent) => this.handleKey(e);
+  /** FIX-MH5-2573 (MH5-07): the browser asks before the tab closes while an edit, a wall being drawn or a pin move is unsaved. */
+  private onBeforeUnload = leavePrompt(() => unsavedOnLeave(this.studio, this.wallDraft, this.dirty.size));
 
   static styles = explorePlanEditorStyles;
 
@@ -405,8 +408,13 @@ export class ExplorePlanEditor extends LitElement {
     this.studio.onNotice = (m) => {
       this.flash(m, 7000);
     };
-    void this.load();
+    // FIX-MH5-2573 (MH5-07): a save that failed when the editor was left last time is said here (the screen it failed on was gone)
+    void this.load().then(() => {
+      const f = takeLeaveFailure();
+      if (f && this.isConnected) this.error = f.text;
+    });
     window.addEventListener('keydown', this.onKey);
+    window.addEventListener('beforeunload', this.onBeforeUnload);
     this.narrow = this.phone.matches;
     this.phone.addEventListener('change', this.onNarrow);
     if (this.presetEntity) {
@@ -419,6 +427,7 @@ export class ExplorePlanEditor extends LitElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     window.removeEventListener('keydown', this.onKey);
+    window.removeEventListener('beforeunload', this.onBeforeUnload);
     this.phone.removeEventListener('change', this.onNarrow);
     clearInterval(this.elapsedTimer);
     window.clearTimeout(this.errorTimer);
@@ -428,7 +437,7 @@ export class ExplorePlanEditor extends LitElement {
     window.clearTimeout(this.circuitTimer);
     this.entTimer = this.circuitTimer = 0;
     this.cancelDragMove();
-    void this.studio.flush(); // an edit younger than the autosave delay is still saved when the editor closes
+    void flushOnLeave(this.studio, this.bundle?.floorId ?? null); // an edit younger than the autosave delay is still saved; MH5-07: a failure is kept
   }
 
   /** S4: realign items from an earlier plan version (crop maths, or accept after a look). */
@@ -1762,7 +1771,28 @@ export class ExplorePlanEditor extends LitElement {
     }
     const other = otherFloorOf(doc, c);
     this.edit((d) => patchConnector(d, id, { level_to: t.levelId, floor_ids: [], far: null, origin_floor_id: undefined }));
-    if (other) void this.dropTwin(id, other);
+    if (other) {
+      this.twinsDropped.set(id, other); // MH5-08: an undo of this step brings back this floor's copy only
+      void this.dropTwin(id, other);
+    }
+  }
+
+  /** FIX-MH5-2573 (MH5-08): cross-floor stairs whose twin on the other floor was deleted here (connector id -> that floor). */
+  private twinsDropped = new Map<string, string>();
+
+  /** FIX-MH5-2573 (MH5-08): after an undo - stairs that lead to another floor again, whose twin there was deleted, are back on THIS floor
+   * only (an undo is local; the other floor's copy is not re-created). Said, so nobody believes both floors are as they were. */
+  private noteTwinUndo() {
+    const doc = this.studio.doc;
+    if (!doc || !this.twinsDropped.size) return;
+    for (const [cid, fid] of [...this.twinsDropped]) {
+      const c = doc.connectors.find((x) => x.id === cid);
+      if (c && otherFloorOf(doc, c) === fid) {
+        this.twinsDropped.delete(cid);
+        this.flash(tr('המדרגות חזרו בקומה הזו בלבד; קשר אותן מחדש לקומה השנייה.'), 8000);
+        return;
+      }
+    }
   }
 
   private confirmLink(ok: boolean) {
@@ -1808,7 +1838,10 @@ export class ExplorePlanEditor extends LitElement {
     if (!t) return;
     this.edit((d) => removeItem(d, t.id));
     this.geomSel = null;
-    if (both && t.canBoth) void this.dropTwin(t.id, t.floorId);
+    if (both && t.canBoth) {
+      this.twinsDropped.set(t.id, t.floorId); // MH5-08
+      void this.dropTwin(t.id, t.floorId);
+    }
   }
 
   private connectorView(doc: GeometryDoc) {
@@ -2231,6 +2264,7 @@ export class ExplorePlanEditor extends LitElement {
       this.multi = []; // like a single selection: the undone document may not have the members any more
       this.lastEdit = 'structure';
       this.dropOrphanGhost();
+      this.noteTwinUndo(); // FIX-MH5-2573 (MH5-08)
     } else if (t === 'pins') {
       this.doUndo();
       this.lastEdit = 'pins'; // a fallback undo moves the domain, so the next redo mirrors it

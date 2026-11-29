@@ -377,6 +377,10 @@ def publish_version(version_id: str, request: Request, principal: Principal = De
     now = now_iso()
     # the version's structure is published with it; an invalid one refuses the publish before anything changes (422)
     structure_pending = geometry_store.pending_doc(conn, v)
+    if structure_pending is not None:  # FIX-MH5-2573 (MH5-01): the circuits this publish places on the floor, before any write
+        from .plan_geometry import require_circuit_switches
+
+        require_circuit_switches(conn, principal, request, v["floor_id"], structure_pending, "plan.version.publish")
     previous = _published(conn, v["floor_id"])
     if previous:
         store.archive_version(conn, previous["id"], now)
@@ -424,6 +428,13 @@ def rollback_version(version_id: str, body: RollbackIn, request: Request, princi
     previous = _published(conn, v["floor_id"])
     if body.expected_published_id is not None and (previous["id"] if previous else None) != body.expected_published_id:
         raise conflict("stale_published", "בינתיים פורסמה גרסה אחרת; בדוק את ההשוואה שוב.", published_version_id=previous["id"] if previous else None)
+    # FIX-MH5-2573 (review 6 R6SM-02): the restored version publishes its old structure again (geometry_store.copy_published) - its
+    # circuits' switches are judged like a publish's, before any write
+    old_structure = geometry_store.published_row(conn, v["id"])
+    if old_structure is not None:
+        from .plan_geometry import require_circuit_switches
+
+        require_circuit_switches(conn, principal, request, v["floor_id"], geometry_store.load_doc(old_structure), "plan.version.rollback")
     src = _version_file(settings, v, "image_path")
     if src is None or not src.exists():
         raise not_found("תמונת התוכנית חסרה בדיסק.")
