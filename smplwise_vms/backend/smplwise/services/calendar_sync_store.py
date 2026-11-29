@@ -58,6 +58,7 @@ def remove_connection(conn: sqlite3.Connection, cid: str, lease_key: str, clear_
     bindings it had."""
     ids = [b["id"] for b in conn.execute("SELECT id FROM cal_sync_bindings WHERE connection_id = ?", (cid,)).fetchall()]
     for bid in ids:
+        mark_unsynced(conn, bid)  # CAL-BILL-2580 (CU4-01): the imported entries stay, marked
         conn.execute("DELETE FROM cal_sync_map WHERE binding_id = ?", (bid,))
     conn.execute("UPDATE cal_calendars SET sync_binding_id = NULL WHERE sync_binding_id IN (SELECT id FROM cal_sync_bindings WHERE connection_id = ?)", (cid,))
     conn.execute("DELETE FROM cal_sync_bindings WHERE connection_id = ?", (cid,))
@@ -77,8 +78,17 @@ def calendar_binding(conn: sqlite3.Connection, calendar_id: str) -> sqlite3.Row 
     return conn.execute("SELECT * FROM cal_sync_bindings WHERE calendar_id = ?", (calendar_id,)).fetchone()
 
 
+def mark_unsynced(conn: sqlite3.Connection, binding_id: str) -> int:
+    """CAL-BILL-2580 (CU4-01, owner decision a): the entries a binding imported stay in the Arx calendar when the binding goes, with the
+    visible mark `sync_flag = 'unsynced'` ("no longer synchronised"; the flagged list offers keep / cancel). Binding the same external
+    calendar again re-links them by the provider's id (engine._relink_import) instead of importing them twice. Returns how many."""
+    return conn.execute("UPDATE cal_events SET sync_flag = 'unsynced' WHERE id IN (SELECT event_id FROM cal_sync_map WHERE binding_id = ? AND origin = 'external') "
+                        "AND state NOT IN ('cancelled','rejected','withdrawn','expired')", (binding_id,)).rowcount
+
+
 def drop_binding(conn: sqlite3.Connection, binding_id: str) -> None:
-    """The binding and its map rows."""
+    """The binding and its map rows (the imported entries stay, marked: `mark_unsynced`)."""
+    mark_unsynced(conn, binding_id)
     conn.execute("DELETE FROM cal_sync_map WHERE binding_id = ?", (binding_id,))
     conn.execute("DELETE FROM cal_sync_bindings WHERE id = ?", (binding_id,))
 

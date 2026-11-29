@@ -18,6 +18,7 @@ Hooks for later slices (assign once at import / start-up; tests reset them):
 """
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 import json
 import logging
@@ -25,7 +26,7 @@ import sqlite3
 import threading
 from dataclasses import replace
 from pathlib import Path
-from typing import Any, Callable, Iterable
+from typing import Any, Callable, Iterable, Iterator
 
 from . import messaging_accounts as ma
 from . import secret_files
@@ -192,9 +193,21 @@ class DbSendLedger:
     def __init__(self, db: Any) -> None:
         self._db = db
 
-    def record(self, *, account_key: str, use_key: str, recipient_key: str, kind: str, at: dt.datetime) -> None:
+    def record(self, *, account_key: str, use_key: str, recipient_key: str, kind: str, at: dt.datetime) -> int | None:
         with self._db.connection(label="messaging.ledger") as conn:
-            ma.SqliteSendLedger(conn).record(account_key=account_key, use_key=use_key, recipient_key=recipient_key, kind=kind, at=at)
+            return ma.SqliteSendLedger(conn).record(account_key=account_key, use_key=use_key, recipient_key=recipient_key, kind=kind, at=at)
+
+    def forget(self, row_id: int) -> None:
+        """CAL-BILL-2580 (CU4-16): the reservation of a send that provably did not leave."""
+        with self._db.connection(label="messaging.ledger.release") as conn:
+            ma.SqliteSendLedger(conn).forget(row_id)
+
+    @contextlib.contextmanager
+    def atomic(self) -> Iterator[ma.SqliteSendLedger]:
+        """CU4-16: one write transaction (BEGIN IMMEDIATE: the database's single write lock) for the check and the reservation, so two
+        senders on different threads never pass the same gap or hourly cap."""
+        with self._db.connection(label="messaging.ledger.reserve") as conn:
+            yield ma.SqliteSendLedger(conn)
 
     def times(self, *, since: dt.datetime, account_key: str | None = None, recipient_key: str | None = None,
               kinds: Iterable[str] | None = None) -> list[dt.datetime]:

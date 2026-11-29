@@ -443,7 +443,8 @@ def sync_flags(principal: Principal = Depends(current_principal_ro), conn: sqlit
         if role is None or model.ROLE_RANK[role] < model.ROLE_RANK["edit"]:
             continue
         out.append({"event_id": ev["id"], "calendar": {"id": cal["id"], "name": cal["name"], "color": cal["color"]}, "title": ev["title"], "start": ev["starts_at"],
-                    "end": ev["ends_at"], "flag": ev["sync_flag"], "source": ev["source"], "state": ev["state"], "revision": ev["revision"]})
+                    "end": ev["ends_at"], "flag": ev["sync_flag"], "source": ev["source"], "state": ev["state"], "revision": ev["revision"],
+                    "reason": engine.refusal_code(ev) if ev["sync_flag"] == "push_failed" else None})  # CAL-BILL-2580 (CU4-02): what the provider answered
     return {"flags": out}
 
 

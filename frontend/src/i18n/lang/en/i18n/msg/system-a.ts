@@ -735,6 +735,8 @@ export const en = {
   'התנגשות': 'Conflict',
   'התנגשות: שתי ההזמנות נשמרו': 'Conflict: both bookings were kept',
   'נשמר ב־Arx ולא מתפרסם עד החלטה': 'Kept in Arx and not published until a decision',
+  'לא מסונכרן יותר: השיוך או החיבור הוסרו. שיוך מחדש יחבר אותו שוב': 'No longer synchronised: the link or the connection was removed. Linking the calendar again reconnects it',
+  'הספק סירב לפרסם את האירוע. הוא יישלח שוב כשישתנה, או אחרי "להשאיר"': 'The provider refused to publish the event. It is sent again once it changes, or after "Keep"',
   'נשאר': 'Kept',
   'לבטל': 'Cancel it',
   'הקודם': 'Previous',

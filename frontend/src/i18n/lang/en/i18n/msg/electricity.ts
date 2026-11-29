@@ -36,6 +36,7 @@ export const en = {
   'חישוב בין שתי קריאות': 'Calculated between two readings',
   'סוף החיוב הקודם': 'End of the previous bill',
   'הקריאה הראשונה שנקלטה': 'First reading recorded',
+  'הקריאות של התקופה כבר לא נשמרות': 'Readings of this period are no longer kept',
   'קריאה ידנית': 'Manual reading',
   'ינואר': 'January',
   'פברואר': 'February',

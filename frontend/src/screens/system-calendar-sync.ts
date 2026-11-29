@@ -23,6 +23,13 @@ import { ToastController } from '../components/toast-controller';
 const ORDER: ProviderCard[] = ['ical', 'google', 'microsoft'];
 const STAGE: Record<ProviderCard, string> = { ical: tr('ראשון · ללא חשבון'), google: tr('שני'), microsoft: tr('שלישי') };
 const LOGO: Record<ProviderCard, string> = { ical: 'iCal', google: 'G', microsoft: 'M' };
+/** The second line of a flagged entry (CAL-BILL-2580: `unsynced` - its binding was removed, CU4-01; `push_failed` - the provider refused
+ *  it, CU4-02). Anything else: "kept in Arx, not published until a decision". */
+const FLAG_SUB: Record<string, string> = {
+  conflict: tr('התנגשות: שתי ההזמנות נשמרו'),
+  unsynced: tr('לא מסונכרן יותר: השיוך או החיבור הוסרו. שיוך מחדש יחבר אותו שוב'),
+  push_failed: tr('הספק סירב לפרסם את האירוע. הוא יישלח שוב כשישתנה, או אחרי "להשאיר"'),
+};
 const DIRECTION: Record<string, string> = { export: tr('ייצוא'), import: tr('ייבוא'), two_way: tr('דו־כיווני') };
 const DETAIL: Record<string, string> = { busy: tr('"תפוס" בלבד'), titles: tr('כותרות') };
 const STATE: Record<Connection['state'], [string, string]> = {
@@ -295,7 +302,7 @@ export class SystemCalendarSync extends LitElement {
     return html`<h3>${tr('סומנו להחלטה')} <span class="count num" data-flags-count>${this.flags.length}</span></h3>
       <div class="flags">${p.items.map((f) => html`<div class="flag" data-flag=${f.event_id}><span class="warnico"><sw-icon name="warning" size="16"></sw-icon></span>
         <div class="grow"><div class="name ell" title=${f.title ?? ''}>${f.flag === 'deleted_external' ? tr('"{title}" נמחק ביומן החיצוני', { title: f.title ?? tr('אירוע') }) : f.title ?? tr('התנגשות')}${f.flag === 'conflict' ? html` <span class="num ltr">${hm(f.start)}–${hm(f.end)}</span>` : nothing}</div>
-          <div class="sub ell">${f.calendar.name} · ${f.flag === 'conflict' ? tr('התנגשות: שתי ההזמנות נשמרו') : tr('נשמר ב־Arx ולא מתפרסם עד החלטה')} · ${this.when(f.start, f.end, now)}</div></div>
+          <div class="sub ell">${f.calendar.name} · ${FLAG_SUB[f.flag] ?? tr('נשמר ב־Arx ולא מתפרסם עד החלטה')} · ${this.when(f.start, f.end, now)}</div></div>
         <span class="facts"><button type="button" class="btn sm" data-flag-keep @click=${() => void this.act(() => (this.api as CalendarsApi).resolveFlag(f.event_id, f.revision, 'keep'), tr('נשאר'))}>${tr('להשאיר')}</button>
         <button type="button" class="btn sm bad" data-flag-cancel @click=${() => void this.act(() => (this.api as CalendarsApi).resolveFlag(f.event_id, f.revision, 'cancel'), tr('בוטל'))}>${tr('לבטל')}</button></span></div>`)}</div>
       ${p.pages > 1 ? html`<div class="pager"><button type="button" class="btn icon" aria-label=${tr('הקודם')} ?disabled=${p.page <= 1} @click=${() => (this.flagPage = p.page - 1)}><sw-icon name="chevronBack" size="16"></sw-icon></button>

@@ -21,7 +21,7 @@ import './elec-formula-editor';
 import './meter-picker';
 import type { ElecFormulaEditor, FormulaChange } from './elec-formula-editor';
 import { astToTokens, parseTokens, presetTokens, type Tok } from './elec-formula';
-import { MONTH_NAMES, NO_VALUE, addDays, billNumber, customerName, f2, f4, fmtDate, fmtRange, isIsoDate, monthName, nextPeriods, periodContaining, r2 } from './elec-format';
+import { MONTH_NAMES, NO_VALUE, addDays, billNumber, customerName, f2, f4, fmtDate, fmtRange, isIsoDate, monthName, nextPeriods, periodContaining, r2, ratePct } from './elec-format';
 import { go, href, route } from './elec-routes';
 import { meterNames } from './meter-name';
 import { dateInputLang } from '../api/day-format';
@@ -327,13 +327,13 @@ export class ElecAccountWizard extends ElecBase {
     if (t.kind === 'tou') {
       const d = t.current?.definition;
       return html`<div class="card soft" data-price-card data-kind="tou"><dl class="kv"><dt>${tr('תעריף')}</dt><dd>${tr('לפי שעות (תעו״ז)')}${d ? html`: ${d.bands.map((b) => touName('bands', b, t.current?.names_en)).join(' / ')}, ${d.seasons.map((s) => touName('seasons', s, t.current?.names_en)).join(' / ')}` : nothing}</dd>
-        <dt>${tr('מע״מ')}</dt><dd>${n((this.exOf(t).vat * 100).toFixed(0) + '%')} <span class="mut">${tr('(מההגדרות)')}</span></dd></dl>
+        <dt>${tr('מע״מ')}</dt><dd>${n(ratePct(this.vat?.current?.rate_percent ?? 0))} <span class="mut">${tr('(מההגדרות)')}</span></dd></dl>
         <div class="mut" style="margin-block-start:8px">${tr('הסכום מחושב לפי שעות הצריכה בפועל, בכל פס ועונה במחיר שלהם.')}</div></div>`;
     }
     const p = this.exOf(t);
     const kwh = this.sampleKwh();
     const total = t.current?.price_mode === 'inc_vat' ? r2(kwh * p.inc) : r2(r2(kwh * p.ex) + r2(r2(kwh * p.ex) * p.vat));
-    return html`<div class="card soft" data-price-card><dl class="kv"><dt>${tr('מחיר לקוט״ש לפני מע״מ')}</dt><dd>${n(f4(p.ex) + ' ₪')}</dd><dt>${tr('מע״מ')}</dt><dd>${n((p.vat * 100).toFixed(0) + '%')} <span class="mut">${tr('(מההגדרות)')}</span></dd><dt>${tr('מחיר לקוט״ש כולל מע״מ')}</dt><dd>${n(f4(p.inc) + ' ₪')}</dd>
+    return html`<div class="card soft" data-price-card><dl class="kv"><dt>${tr('מחיר לקוט״ש לפני מע״מ')}</dt><dd>${n(f4(p.ex) + ' ₪')}</dd><dt>${tr('מע״מ')}</dt><dd>${n(ratePct(this.vat?.current?.rate_percent ?? 0))} <span class="mut">${tr('(מההגדרות)')}</span></dd><dt>${tr('מחיר לקוט״ש כולל מע״מ')}</dt><dd>${n(f4(p.inc) + ' ₪')}</dd>
       ${kwh ? html`<dt>${tr('לדוגמה,')} ${monthName(addDays(periodContaining(elecToday(), 1, 1, 1).from, -1))}</dt><dd>${n(f2(kwh))} ${tr('קוט״ש =')} ${n(f2(total) + ' ₪')}</dd>` : nothing}</dl></div>`;
   }
   /** the formula's result on the last full period (the editor's check); 0 when unknown */

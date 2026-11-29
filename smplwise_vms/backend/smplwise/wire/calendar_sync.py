@@ -150,6 +150,8 @@ class CalSyncFlag(WireModel):
     source: str
     state: str
     revision: int
+    reason: str | None = None
+    """CAL-BILL-2580 (additive): for `flag = push_failed`, the provider's short refusal code (e.g. `provider_error`); else null."""
 
 
 class CalSyncFlags(WireModel):

@@ -22,6 +22,7 @@ export function openingSource(kind: string): string {
     case 'interpolated': return tr('חישוב בין שתי קריאות');
     case 'carried': return tr('סוף החיוב הקודם');
     case 'first_reading': return tr('הקריאה הראשונה שנקלטה');
+    case 'pruned': return tr('הקריאות של התקופה כבר לא נשמרות');  // CAL-BILL-2580 (CU4-04)
     case 'manual': return tr('קריאה ידנית');
     default: return NOT_CAPTURED;
   }
@@ -37,6 +38,9 @@ export const f0or = (x: number | string | null | undefined): string => (absent(x
 export const ilsOr = (x: number | string | null | undefined): string => (absent(x) ? NO_VALUE : ils(x));
 /** An account's customer name; the server answers `customer: null` when the customer row is gone. */
 export const customerName = (a: { customer: { name: string } | null }): string => a.customer?.name ?? NO_VALUE;
+/** CAL-BILL-2580 (CU4-17): a VAT rate as the server stores it (`rate_percent`, e.g. "17.5") -> "17.5%": exact, never rounded to a whole
+ *  percent (17.5 % read "18%" in the account wizard). */
+export const ratePct = (percent: number | string): string => `${Number(percent)}%`;
 /** 30 -> "30%", 0.3 -> "30%" is not guessed: the caller passes percent. */
 export const pct = (x: number): string => `${Number.isInteger(x) ? x : x.toFixed(1)}%`;
 

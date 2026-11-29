@@ -799,11 +799,34 @@ def _end_caps(conn: sqlite3.Connection, aid: str, period: per.Period, replaces: 
     return bl.end_caps(KIND, conn, aid, period, replaces, w_end)
 
 
+EDGE_NEEDS_INTERVALS_HE = ("לחישוב החיוב נדרשים נתוני רבע שעה, כי התקופה מתחילה או מסתיימת שלא בחצות (דיווח מאוחר, תיקון או אזור זמן אחר), "
+                           "ולתקופה זו נשמרים כבר רק סיכומים יומיים. אפשר להאריך את שמירת נתוני רבע השעה בהגדרות.")
+
+
+def edge_needs_intervals(mid: str) -> ApiError:
+    """CAL-BILL-2580 (CU4-09): a fixed-price (or water) bill window older than the quarter-hour retention whose edge is not a local
+    midnight of the site (a carried late report, a correction capped at its successor, an account in another zone): the daily totals
+    cannot answer it (`edge_not_day_aligned`). A clear 422 - the automatic pass records the code - never an unhandled 500."""
+    return _err(422, "needs_interval_data", EDGE_NEEDS_INTERVALS_HE, meter_id=mid)
+
+
+def pruned_note(mid: str, name: str) -> dict[str, Any]:
+    """CAL-BILL-2580 (CU4-04, owner decision a): the bill of a period whose raw readings were pruned (`raw_retention_days`) before it was
+    computed or corrected - the opening reading is not known any more, the consumption is the measured quarter-hour data (complete).
+    Shared by the electricity and the water bill (the unit is not part of the sentence)."""
+    return {"code": "readings_pruned", "meter_id": mid,
+            "text_he": f"הקריאות הגולמיות של המונה {name} מתקופה זו כבר לא נשמרות במערכת, ולכן קריאת הפתיחה לא מוצגת. הצריכה מחושבת מנתוני רבע השעה שנמדדו.",
+            "text_en": f"The raw readings of meter {name} for this period are no longer kept, so the opening reading is not shown. "
+                       "The consumption is calculated from the measured quarter-hour data."}
+
+
 def _opening_notes(mid: str, name: str, w: MeterWindow, start_kind: str, cons: Decimal, tz: str) -> list[dict[str, Any]]:
     """BILL-start-reading: say where the opening reading of a meter comes from when it is not a plain reading at the period start,
     and say so when the consumption is not simply the end reading minus the opening reading."""
     out: list[dict[str, Any]] = []
-    if w.start.reading_wh is None and (w.end.reading_wh is not None or cons != 0):  # a meter with no reading at all has its not-reporting note
+    if start_kind == "pruned":  # CAL-BILL-2580 (CU4-04): the raw readings are gone, the measured quarter-hour data are billed
+        out.append(pruned_note(mid, name))
+    elif w.start.reading_wh is None and (w.end.reading_wh is not None or cons != 0):  # a meter with no reading at all has its not-reporting note
         out.append({"code": "opening_unknown", "meter_id": mid,
                     "text_he": f"קריאת הפתיחה של המונה {name} לא נקלטה. מנהל יכול להזין אותה ידנית; עד אז החיוב כולל רק צריכה שנמדדה."})
     elif start_kind == "first_reading":
@@ -851,7 +874,10 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
         raise _err(422, "tariff_kind_mixed", "בתקופה יש גם מחיר קבוע וגם תעריף לפי שעות. יש לתקן את גרסאות התעריף.")
     else:
         for mid in comp.meter_ids:
-            windows[mid] = meter_window(provider, mid, bounds, carried.get(mid), caps.get(mid))
+            try:
+                windows[mid] = meter_window(provider, mid, bounds, carried.get(mid), caps.get(mid))
+            except ValueError:
+                raise edge_needs_intervals(mid) from None  # CAL-BILL-2580 (CU4-09): a clear 422, never an unhandled 500
         # lines: the formula per piece
         for i, piece in enumerate(pieces):
             values = {mid: windows[mid].pieces_wh[i] for mid in comp.meter_ids}
