@@ -22,7 +22,7 @@ from typing import Any, Mapping
 from ...audit import audit
 from ...db import get_setting
 from . import money, org_locations, quotes, rfq, rfq_notify, rfq_terms, settings_doc, store, store_links, store_quotes, store_rfq
-from .costs import CostRefused, cost_settings, iso, parse
+from .costs import CostRefused, cost_settings, iso, parse, vat_profile
 
 
 def _vendor_location(row: Mapping[str, Any]) -> dict[str, str] | None:
@@ -168,7 +168,7 @@ def _form(conn, row: Mapping[str, Any], v: Mapping[str, Any], cur: Mapping[str, 
     s = cost_settings(conn)
     contact = store_links.contact(conn, v["contact_id"]) or {}
     vendor = store_links.contact(conn, contact.get("vendor_id")) if contact.get("vendor_id") else None
-    exempt = bool(contact.get("vat_exempt") or (vendor or {}).get("vat_exempt"))
+    exempt, vat_default = vat_profile(contact, vendor)  # FIX-TK4-2572 (TK4-01): a company's default reaches its technicians
     rate = contact.get("labor_rate_minor")
     if rate is None and vendor is not None:
         rate = vendor.get("labor_rate_minor")
@@ -180,7 +180,7 @@ def _form(conn, row: Mapping[str, Any], v: Mapping[str, Any], cur: Mapping[str, 
                if rfq_terms.enabled(conn) else None)
     return {"currencies": list(s.currencies), "currency": currency, "allowed_kinds": kinds, "payment": payment,
             "vat": {"exempt": exempt, "rate_bp": s.vat_rate_bp,
-                    "default": "none" if exempt else (contact.get("vat_default") or (vendor or {}).get("vat_default") or "excluded")},
+                    "default": vat_default},
             "labor_rate_minor": rate if rate_currency in (None, currency) else None,
             "limits": {"lines": money.MAX_LINES, "description": money.DESC_MAX, "note": quotes.NOTE_MAX, "vendor_ref": quotes.VENDOR_REF_MAX,
                        "message": MESSAGE_MAX, "decline_reason": DECLINE_MAX, "max_total_minor": s.max_claim_total_minor}}

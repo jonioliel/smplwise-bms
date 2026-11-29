@@ -266,7 +266,9 @@ export interface RfqView {
   quote?: RfqQuote | null;
   declined?: { at: string; reason: string | null } | null;
   messages?: { id: string; mine: boolean; text: string; at: string; answered?: boolean; /** rfq-thread-system-author: an automatic message (a reminder) */ system?: boolean }[];
-  form?: { currencies: string[]; allowed_kinds: RfqKind[]; vat: { exempt: boolean; rate_bp: number; default: 'excluded' | 'included' | 'none' }; labor_rate_minor: number | null;
+  /** `currency` (FIX-TK4-2572, TK4-03): the currency the server prepared the form in (the vendor's rate currency when offered) - the
+   * `labor_rate_minor` is in it; absent from an older server */
+  form?: { currencies: string[]; currency?: string; allowed_kinds: RfqKind[]; vat: { exempt: boolean; rate_bp: number; default: 'excluded' | 'included' | 'none' }; labor_rate_minor: number | null;
     limits: { lines: number; description: number; note: number; vendor_ref: number; message: number; decline_reason: number; max_total_minor: number };
     payment?: null | { max_items: number; days_max: number; horizon_days: number } };
   can?: { quote: boolean; withdraw: boolean; decline: boolean; ask: boolean };

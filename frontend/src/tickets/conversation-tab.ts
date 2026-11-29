@@ -4,6 +4,7 @@ import { bidi } from '../i18n/bidi';
 import { ticketsApi, type TicketCan, type TicketDetail } from '../api/tickets';
 import { messagesApi, type TicketMessage, type TicketWithMessages } from '../api/tickets-messages';
 import { conversationApi } from '../api/tickets-conversation';
+import { writeThenRead } from './late-answer';
 import {
   activeSub, afterSend, buildTimeline, canForward, convSubs, editDraft, enterSends, forwardedNotes, initialConv, openedAfter, prefillFromNote,
   sendPlan, subItems, switchSub, unreadIn, windowLast, withDays, dayLabel, type ConvState, type ConvSub, type FeedItem,
@@ -134,9 +135,10 @@ export class ConversationTab implements ReactiveController {
     const done = plan.route === 'note' ? cvt('saved_team') : cvt('sent_vendor', { name: vendorName });
     const ok = await this.lend.run(async () => {
       if (plan.route === 'note') return api.teamNote(id, plan.text);
-      if (plan.route === 'forward') await api.forwardNote(id, plan.noteId, plan.text);
-      else await api.vendorMessage(id, plan.text);
-      return ticketsApi().get(id);
+      // FIX-TK4-2572 (TK4-05): a stored message whose re-read failed is SENT (the composer clears, no "failed"); the screen keeps the
+      // ticket it shows until its next read - a second press would send the vendor the text and its WhatsApp notice twice
+      const post = plan.route === 'forward' ? () => api.forwardNote(id, plan.noteId, plan.text) : () => api.vendorMessage(id, plan.text);
+      return writeThenRead(post, () => ticketsApi().get(id), (): TicketDetail => t);
     }, done);
     this.sending = false;
     if (ok) this.set(afterSend(this.s, sub));

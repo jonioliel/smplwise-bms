@@ -129,12 +129,15 @@ def _contact_pair(conn, contact_id: str) -> tuple[dict[str, Any], dict[str, Any]
 
 def vat_profile(contact: Mapping[str, Any], vendor: Mapping[str, Any] | None) -> tuple[bool, str]:
     """FIX-TK3-2571 (deep review TK3-01): the ONE VAT rule of a contact and the company it works for - (exempt, default mode). Exempt when
-    the contact OR its company is marked exempt (עוסק פטור); the default is the contact's own choice, else the company's, else
-    `excluded` (`none` for an exempt vendor). The vendor's page, the manager's card and the server's computation read it alike."""
+    the contact OR its company is marked exempt (עוסק פטור); `none` for an exempt vendor. FIX-TK4-2572 (deep review TK4-01, owner decision
+    a): the default of a contact that works for a company is the COMPANY's ("prices include VAT" set once on the company reaches every
+    technician of it); a contact without a company keeps its own; `excluded` when nothing is stored. (`vat_default` is NOT NULL with the
+    column default `excluded`, so "the contact's, else the company's" never reached the company.) Every quote / claim form and the
+    server's computation read this one rule (costs.draft, quotes._vat_mode, the quote form, the RFQ vendor form)."""
     exempt = bool(contact.get("vat_exempt") or (vendor or {}).get("vat_exempt"))
     if exempt:
         return True, "none"
-    return False, contact.get("vat_default") or (vendor or {}).get("vat_default") or "excluded"
+    return False, (vendor or contact).get("vat_default") or "excluded"
 
 
 def assignment_mode(conn, ticket: Mapping[str, Any], assignment: Mapping[str, Any]) -> str:

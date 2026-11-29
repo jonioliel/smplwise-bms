@@ -182,7 +182,10 @@ export interface RfqInstalment { index: number; kind: 'advance' | 'progress' | '
   /** RFQPAY2: the resolved due day (null while it depends on a completion that did not happen) and whether it passed unpaid */
   due_date?: string | null; overdue?: boolean;
   /** RFQPAY2 (20.11): the instalment's payment demand (the amount null without tickets.costs.view) */
-  demand?: RfqInstalmentDemand | null }
+  demand?: RfqInstalmentDemand | null;
+  /** FIX-TK4-2572 (TK4-04): the one paid rule - `paid` (the manager's demand or the vendor's demand on it marked paid), `in_payment` (the
+   * vendor's demand on it approved, not paid yet), null = neither; absent from an older server */
+  settled?: 'paid' | 'in_payment' | null }
 /** RFQPAY2: one payment demand per approved instalment - made by a manager from the schedule row; paid = recorded, never executed. */
 interface RfqInstalmentDemand { id: string; status: 'open' | 'paid' | 'cancelled'; amount_minor: number | null; currency: string;
   due_date: string | null; created_at: string; paid_at: string | null; cancelled_at: string | null; revision: number }
