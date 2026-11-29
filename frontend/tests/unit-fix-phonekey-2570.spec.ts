@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { setStepUpHandler } from '../src/api/client';
 import { signedPromptText } from '../src/api/device-key-prompt';
-import { DEVICE_KEY_CHANGED, DeviceKeyCancelled, DeviceKeyNotKept, deviceKeyEnrolment, deviceKeyStepUp, registerDeviceKey } from '../src/api/factor-screens';
+import { DEVICE_KEY_CHANGED, DeviceKeyCancelled, DeviceKeyNotKept, DeviceKeyOutcomeUnknown, deviceKeyEnrolment, deviceKeyStepUp, registerDeviceKey } from '../src/api/factor-screens';
 import { approvePushApproval } from '../src/api/push-approval';
 
 // FIX-PHONEKEY-2570 (second deep review 2.57, SA2-01 and SA2-02), Node only: a stubbed fetch, a stubbed `window` with a FAKE Android
@@ -25,6 +25,7 @@ interface Bridge {
   create?: (o: { authKind: string; payload: string }) => Promise<unknown>;
   setKeyId?: (k: string) => Promise<unknown>;
   signedPrompt?: boolean;
+  atomicKeys?: boolean;
 }
 
 /** A fake app: records every bridge call; `fail` makes one call reject with the app's reason. */
@@ -48,6 +49,7 @@ function fakeApp(over: Partial<Bridge> = {}, fail: { create?: string; sign?: str
       return {};
     },
     signedPrompt: true,
+    atomicKeys: true, // FIX-SA3-2571 (SA3-01): the app 2.1.1
     ...over,
   };
   return { bridge, log };
@@ -60,7 +62,7 @@ async function inPage<T>(bridge: Bridge | null, reply: (path: string, n: number)
   const events: string[] = [];
   const w: Record<string, unknown> = { dispatchEvent: (e: Event) => (events.push(e.type), true) };
   w.top = framed ? {} : w;
-  if (bridge) w.ArxApp = { platform: 'android', shell: 'webview', version: '2.1.0', switchServer() {}, deviceKey: bridge };
+  if (bridge) w.ArxApp = { platform: 'android', shell: 'webview', version: '2.1.1', switchServer() {}, deviceKey: bridge };
   g.window = w;
   g.document = { baseURI: 'http://h/app/' };
   const calls: Call[] = [];
@@ -93,10 +95,10 @@ test('SA2-02: the line for the phone comes from the signed purpose and action', 
   expect(signedPromptText(payload('step_up', 'alarm.bypass'))).toBe('עקיפת חיישן באזעקה');
   expect(signedPromptText(payload('step_up', 'identity.local.manage'))).toBe('שינוי משתמשים');
   expect(signedPromptText(payload('step_up', 'system.configure'))).toBe('שינוי הגדרות');
-  expect(signedPromptText(payload('step_up', 'auth.second_factor.reset'))).toBe('שינוי דרכי האימות');
+  expect(signedPromptText(payload('step_up', 'auth.second_factor.reset'))).toBe('איפוס האימות של משתמש אחר');
   expect(signedPromptText(payload('step_up', 'backup.restore'))).toBe('שחזור גיבוי');
   expect(signedPromptText(payload('step_up', 'tickets.manage'))).toBe('פעולה רגישה · tickets.manage');
-  expect(signedPromptText(payload('step_up'))).toBe('אישור הזהות שלך');
+  expect(signedPromptText(payload('step_up'))).toBe('אישור הזהות לפעולות רגישות לכמה דקות');
   expect(signedPromptText(payload('step_up', 'auth.push_approval.n42'))).toBe('אישור בקשה ממסך אחר · מספר 42');
   expect(signedPromptText(payload('register'))).toBe('רישום מפתח הטלפון לחשבון');
   expect(signedPromptText(payload('sign_in'))).toBe('כניסה לחשבון');
@@ -126,6 +128,71 @@ test('SA2-02: a phone approval shows the number INSIDE the signed payload, not t
   });
   expect(log.sign[0][1]).toBe('אישור בקשה ממסך אחר · מספר 42');
   expect(log.sign[0][1]).not.toContain('17');
+});
+
+// ---------------------------------------------------------------- FIX-SA3-2571 (SA3-02): the exact signed action
+
+test('SA3-02: the phone names the exact signed action, never a family guess', () => {
+  expect(signedPromptText(payload('step_up', 'backup.manage'))).toBe('הגדרות הגיבוי או גיבוי ידני'); // not "restore a backup"
+  expect(signedPromptText(payload('step_up', 'backup.restore'))).toBe('שחזור גיבוי');
+  expect(signedPromptText(payload('step_up', 'access.doors.open'))).toBe('פתיחת דלת');
+  expect(signedPromptText(payload('step_up', 'access.release'))).toBe('פתיחת דלת');
+  expect(signedPromptText(payload('step_up', 'access.doors.automate'))).toBe('פעולה רגישה · access.doors.automate'); // not "open a door"
+  expect(signedPromptText(payload('step_up', 'system.update'))).toBe('עדכון המערכת');
+  expect(signedPromptText(payload('step_up', 'partner.manage'))).toBe('ניהול ממשק השותפים');
+  expect(signedPromptText(payload('step_up', 'bridge.key.rotate'))).toBe('החלפת מפתח הגשר');
+  expect(signedPromptText(payload('step_up', 'rbac.system_admin.assign'))).toBe('מינוי מנהל מערכת');
+  expect(signedPromptText(payload('step_up', 'auth.device_key.register'))).toBe('הוספת מפתח טלפון');
+  expect(signedPromptText(payload('step_up', 'auth.device_key.revoke'))).toBe('ביטול מפתח טלפון');
+  expect(signedPromptText(payload('step_up', 'tickets.configure'))).toBe('שינוי הגדרות');
+});
+
+// ---------------------------------------------------------------- FIX-SA3-2571 (SA3-01): atomic between the phone and the server
+
+const LISTED = (fp: string | null) => ({ status: 200, body: { keys: [{ id: 'dk_00000000000000000000000b', label: '', auth_kind: 'biometric', platform: 'android', created_at: '2026-11-29T08:00:00Z',
+  last_used_at: null, attested: 'hardware', counts: true, fp }], auth_kind: 'biometric', attestation: 'preferred', max: 5 } });
+const waitingApp = () => fakeApp({ status: async () => ({ available: true, exists: false, keyId: null, pending: true, pendingFp: 'abcdef0123456789' }) });
+
+test('SA3-01: an app that deletes its key first (no atomicKeys) is asked to update', async () => {
+  expect(await inPage(fakeApp({ atomicKeys: undefined }).bridge, () => ({ status: 404 }), async () => deviceKeyEnrolment())).toBe('update');
+});
+
+test('SA3-01: a lost registration answer is checked against the list and the server\'s row adopted', async () => {
+  const { bridge, log } = waitingApp();
+  const row = await inPage(bridge, (path, n) => (path === 'auth/device-keys/challenge' ? challenge(payload('register'), 'register')
+    : path === 'auth/device-keys' && n === 2 ? { status: 503, body: { code: 'database_busy', user_message: 'עמוס', retryable: true, correlation_id: 'c' } }
+    : LISTED('abcdef0123456789')), async () => registerDeviceKey(''));
+  expect(row.id).toBe('dk_00000000000000000000000b');
+  expect(log.setKeyId).toEqual(['dk_00000000000000000000000b']);
+});
+
+test('SA3-01: a lost answer the server has no row for changes nothing on the phone', async () => {
+  const { bridge, log } = waitingApp();
+  await inPage(bridge, (path, n) => (path === 'auth/device-keys/challenge' ? challenge(payload('register'), 'register')
+    : path === 'auth/device-keys' && n === 2 ? { status: 503, body: { code: 'database_busy', user_message: 'עמוס', retryable: true, correlation_id: 'c' } }
+    : LISTED('0000000000000000')), async () => {
+    await expect(registerDeviceKey('')).rejects.toMatchObject({ status: 503 });
+  });
+  expect(log.setKeyId).toEqual([]);
+});
+
+test('SA3-01: a lost answer with an unreadable list is "unknown" - nothing is kept or deleted', async () => {
+  const { bridge, log } = waitingApp();
+  await inPage(bridge, (path, n) => (path === 'auth/device-keys/challenge' ? challenge(payload('register'), 'register')
+    : { status: n === 2 ? 503 : 500, body: { code: n === 2 ? 'database_busy' : 'internal_error', user_message: 'x', retryable: false, correlation_id: 'c' } }), async () => {
+    await expect(registerDeviceKey('')).rejects.toBeInstanceOf(DeviceKeyOutcomeUnknown);
+  });
+  expect(log.setKeyId).toEqual([]);
+});
+
+test('SA3-01: a definite refusal is not re-read: the phone keeps what it had', async () => {
+  const { bridge, log } = waitingApp();
+  await inPage(bridge, (path) => (path === 'auth/device-keys/challenge' ? challenge(payload('register'), 'register')
+    : { status: 409, body: { code: 'device_key_limit', user_message: 'x', retryable: false, correlation_id: 'c' } }), async (calls) => {
+    await expect(registerDeviceKey('')).rejects.toMatchObject({ status: 409 });
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(['POST auth/device-keys/challenge', 'POST auth/device-keys']);
+  });
+  expect(log.setKeyId).toEqual([]);
 });
 
 // ---------------------------------------------------------------- SA2-01: who may register

@@ -70,7 +70,7 @@ def _proof_missing(conn: sqlite3.Connection, request: Request, principal: Princi
         return False  # MFA-SECFIX-2500 (owner Q2 = b): only while step-up is on
     # (revoke only; registration: step_up.require_first_factor_freshness). MFA-SECFIX-2500: removing one's own (lost) phone key may
     # rest on a recovery-code proof (the lost-device path) - not strict
-    return not step_up.fresh_proof(conn, request, principal, strict=False)
+    return not step_up.fresh_proof(conn, request, principal, strict=False, action=REVOKE_ACTION)
 
 
 def _refuse_without_proof(conn: sqlite3.Connection, request: Request, principal: Principal, action: str) -> None:
@@ -103,9 +103,20 @@ def challenge(body: ChallengeBody, request: Request, principal: Principal = Depe
             raise ApiError(409, "step_up_no_method", dk.NO_KEY_HE)
         cid, text, ttl = dk.issue(dk.PURPOSE_STEP_UP, origin, user_id=principal.user_id, key_id=body.key_id, action=body.action, session=session)
     else:
+        # FIX-SA3-2571 (third deep review SA3-03): the registration's own rule (a confirmation, or a sign-in within 5 minutes for a first
+        # factor) is checked HERE too, read-only (nothing is spent), so the person is told before the phone creates a key and asks for
+        # the fingerprint - not after. `POST auth/device-keys` checks it again and audits a refusal there.
+        _register_allowed(conn, request, principal)
         cid, text, ttl = dk.issue(dk.PURPOSE_REGISTER, origin, user_id=principal.user_id, session=session)
     return {"challenge_id": cid, "purpose": body.purpose, "payload": text, "expires_in": ttl, "auth_kind": dk.auth_setting(conn),
             "allowed_auth_kinds": dk.allowed_kinds(conn), "attestation": dka.mode(conn)}
+
+
+def _register_allowed(conn: sqlite3.Connection, request: Request, principal: Principal) -> None:
+    """FIX-SA3-2571 (SA3-03): 403 `step_up_required` / `reauth_required` before a `register` challenge - the same check as the
+    registration (step_up.require_first_factor_freshness), in its read-only form. Not audited here: no key was offered yet; the
+    registration itself audits every refusal (`auth.device_key.refused`)."""
+    step_up.require_first_factor_freshness(conn, request, principal, REGISTER_ACTION, peek=True)
 
 
 def _remote_only(request: Request) -> None:
@@ -236,7 +247,11 @@ def verify_step_up(conn: sqlite3.Connection, request: Request, principal: Princi
     MFA-SECFIX-2500 W-2: a challenge signed for a once-action (step_up.ONCE_ACTIONS - another user's factor reset, the bridge-key
     reveal, an Arx-only passkey removal) gives a once-proof for exactly that action, on every channel and whatever the switch says,
     so a phone-key-only administrator can still do them; a factor change of the caller's own (step_up.FACTOR_CHANGE_ACTIONS) needs a
-    proof whatever the switch says too."""
+    proof whatever the switch says too.
+    FIX-SA3-2571 (third deep review SA3-02, owner decision): a proof for a NAMED action that is not a once-action is bound to exactly
+    that action (step_up.mark_action: one request within step_up.ONE_SHOT_S) - the phone showed that action, signed in the payload the
+    server built, so the confirmation opens nothing else. Only a challenge without an action (the phone says "confirm your identity for
+    sensitive actions for a few minutes") still gives the session's window."""
     act = action or ""
     once = act in step_up.ANY_ONCE_ACTIONS  # MFA-RESET-HARDENING-2510: the conditional once-actions too
     if once or act in step_up.FACTOR_CHANGE_ACTIONS:
@@ -262,6 +277,11 @@ def verify_step_up(conn: sqlite3.Connection, request: Request, principal: Princi
         until = step_up.mark_once(request, principal, act, dk.METHOD)
         audit(conn, actor=principal, action="auth.step_up.ok", decision="allowed", resource_type="user", resource_id=principal.user_id,
               request_id=_rid(request), details={**details, "minutes": 0, "once": True, "key_id": row["id"]})
+        return {"method": dk.METHOD, "minutes": 0, "valid_until": step_up.iso(until)}
+    if act:  # SA3-02: one request of exactly the signed action, never the window
+        until = step_up.mark_action(request, principal, act, dk.METHOD)
+        audit(conn, actor=principal, action="auth.step_up.ok", decision="allowed", resource_type="user", resource_id=principal.user_id,
+              request_id=_rid(request), details={**details, "minutes": 0, "bound": True, "key_id": row["id"]})
         return {"method": dk.METHOD, "minutes": 0, "valid_until": step_up.iso(until)}
     until = step_up.mark(conn, request, principal, dk.METHOD)
     audit(conn, actor=principal, action="auth.step_up.ok", decision="allowed", resource_type="user", resource_id=principal.user_id,

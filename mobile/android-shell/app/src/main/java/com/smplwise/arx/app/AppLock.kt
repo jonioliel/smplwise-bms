@@ -148,6 +148,15 @@ abstract class LockedActivity : AppCompatActivity() {
     private val afterUnlock = mutableListOf<() -> Unit>()
     private var lockedBack: OnBackPressedCallback? = null
 
+    /**
+     * FIX-SA3-2571 (fourth deep review SA4-03): the views under the cover while it is up, with what they had before. The cover hides
+     * them from the eye only; a screen reader, switch access or a keyboard - which need no phone credential to turn on - would still
+     * reach the page and the server list. While locked every sibling of the cover is hidden from accessibility
+     * (IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS) and its descendants cannot take focus (FOCUS_BLOCK_DESCENDANTS); the unlock puts
+     * both back. The cover itself is the only thing left to read and press.
+     */
+    private val hiddenUnderCover = mutableMapOf<View, Pair<Int, Int?>>()
+
     /** True while the lock cover is up. */
     protected val locked: Boolean get() = cover != null
 
@@ -215,6 +224,7 @@ abstract class LockedActivity : AppCompatActivity() {
         }
         view.visibility = View.VISIBLE
         view.bringToFront()
+        hideUnderCover(parent, view)
         if (lockedBack == null) {
             // added last, so it wins over the screen's own Back handling while locked
             lockedBack = object : OnBackPressedCallback(true) {
@@ -235,7 +245,28 @@ abstract class LockedActivity : AppCompatActivity() {
         }
     }
 
+    private fun hideUnderCover(parent: ViewGroup, cover: View) {
+        for (i in 0 until parent.childCount) {
+            val child = parent.getChildAt(i)
+            if (child === cover || hiddenUnderCover.containsKey(child)) continue
+            hiddenUnderCover[child] = child.importantForAccessibility to (child as? ViewGroup)?.descendantFocusability
+            child.clearFocus()
+            child.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            (child as? ViewGroup)?.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+        }
+        cover.requestFocus()
+    }
+
+    private fun restoreUnderCover() {
+        hiddenUnderCover.forEach { (child, before) ->
+            child.importantForAccessibility = before.first
+            before.second?.let { (child as? ViewGroup)?.descendantFocusability = it }
+        }
+        hiddenUnderCover.clear()
+    }
+
     private fun hideLock() {
+        restoreUnderCover()
         cover?.let {
             (it.parent as? ViewGroup)?.removeView(it)
             cover = null

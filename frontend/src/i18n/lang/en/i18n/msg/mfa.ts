@@ -201,4 +201,10 @@ export const en = {
   'הטלפון הזה': 'This phone',
   'זמין באפליקציית Arx ל־Android מגרסה {v}: רושמים בה מפתח טלפון (החשבון שלי ‹ אבטחה) ומפעילים את ההגדרה מתוכה.':
     'Available in the Arx Android app from version {v}: register a phone key there (My account › Security) and switch this on from the app.',
+  // FIX-SA3-2571 (SA3-01): the add only on a known state; a registration whose answer was lost
+  'בודק את המפתח בטלפון…': 'Checking the key on this phone…',
+  'האפליקציה לא ענתה. סגרו ופתחו את המסך שוב.': 'The app did not answer. Close this screen and open it again.',
+  'מפתח הטלפון שנרשם קודם נשמר עכשיו בטלפון הזה.': 'The phone key registered earlier is now kept on this phone.',
+  'לא התקבלה תשובה מהשרת על הרישום. הטלפון שומר את המפתח הקודם; פתחו שוב את המסך כדי לבדוק אם המפתח נוסף.':
+    'The server did not answer the registration. The phone keeps its previous key; open this screen again to check whether the key was added.',
 };

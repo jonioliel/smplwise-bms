@@ -202,13 +202,13 @@ def test_the_phone_key_answers_step_up_and_opens_the_window(arx, clock):
     assert c["payload"] == f"arx-device-key|v1|step_up|{ORIGIN_URL}|u-owner|{phone.key_id}|system.configure|{c['challenge_id']}"
     v = verify(arx, phone, c)
     assert v.status_code == 200, v.text
-    assert v.json()["method"] == "device_key" and v.json()["minutes"] == 5 and v.json()["valid_until"]
+    # FIX-SA3-2571 (SA3-02): a proof for a named action is bound to it - one request (minutes 0), not the 5-minute window
+    assert v.json()["method"] == "device_key" and v.json()["minutes"] == 0 and v.json()["valid_until"]
     ok = arx.audit("auth.step_up.ok")[-1]
     assert details(ok)["method"] == "device_key" and details(ok)["action"] == "system.configure" and details(ok)["key_id"] == phone.key_id
     assert title(arx, "B").status_code == 200
     row = key_row(arx, phone.key_id)
     assert row["sign_count"] == 1 and row["last_used_at"]
-    clock.advance(5.1)
     assert title(arx, "C").status_code == 403
 
 

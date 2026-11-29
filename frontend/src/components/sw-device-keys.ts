@@ -5,7 +5,8 @@ import './sw-button';
 import './sw-icon';
 import { ApiError, describeError } from '../api/client';
 import {
-  appDeviceKey, deviceKeyEnrolment, DeviceKeyCancelled, DeviceKeyNotKept, listDeviceKeys, PHONE_KEY_APP_VERSION, registerDeviceKey, revokeDeviceKey,
+  adoptPendingKey, appDeviceKey, deviceKeyEnrolment, DeviceKeyCancelled, DeviceKeyNotKept, DeviceKeyOutcomeUnknown, listDeviceKeys, PHONE_KEY_APP_VERSION,
+  registerDeviceKey, revokeDeviceKey,
   type AppDeviceKey, type DeviceKeyEnrolment, type DeviceKeyList, type DeviceKeyRow,
 } from '../api/factor-screens';
 import { whenLabel } from '../api/remote';
@@ -31,6 +32,9 @@ const ATTESTED: Record<DeviceKeyRow['attested'], { label: () => string; kind: 'l
  * asks for a confirmation first when the account already has a factor). The key of THIS phone is marked in the list; while it is
  * active the add is not offered (the app keeps one key per server and a new one replaces it: revoke first), so a refused registration
  * never costs the phone a key the server still counts. An older app is asked to update; a browser says where a key is added.
+ * FIX-SA3-2571 (third deep review SA3-01): the add is offered only when BOTH are known - the list was read (a failed read shows its
+ * reason and no add) and the app answered what it holds (the list waits for it). A registration whose answer was lost is adopted on
+ * the next read: the app's waiting key (`pendingFp`) that the server lists becomes the phone's key; nothing is ever deleted first.
  */
 @customElement('sw-device-keys')
 export class SwDeviceKeys extends LitElement {
@@ -44,6 +48,10 @@ export class SwDeviceKeys extends LitElement {
   @state() private app: AppDeviceKey | null = null;
   @state() private label = '';
   @state() private adding = false;
+  /** FIX-SA3-2571 (SA3-01): the last list read failed - no add is offered on a guess. */
+  @state() private listFailed = false;
+  /** FIX-SA3-2571 (SA3-01): the app has answered what it holds for this server (before that, no add). */
+  @state() private appKnown = false;
 
   connectedCallback() {
     super.connectedCallback();
@@ -51,19 +59,38 @@ export class SwDeviceKeys extends LitElement {
     void this.load();
   }
 
-  private async readApp() {
-    this.app = this.enrol === 'ready' ? await appDeviceKey() : null;
+  private async readApp(): Promise<AppDeviceKey | null> {
+    return this.enrol === 'ready' ? appDeviceKey() : null;
   }
 
   async load() {
-    void this.readApp();
+    // SA3-01: the list and what the app holds are read together and shown together (never an add on a half-known state)
+    const appRead = this.readApp();
+    let list: DeviceKeyList | null = null;
+    let failure = '';
     try {
-      this.data = await listDeviceKeys();
-      this.error = '';
+      list = await listDeviceKeys();
     } catch (err) {
-      this.error = describeError(err);
-      this.data = { keys: [], auth_kind: 'biometric_or_screen_lock', attestation: 'off', max: 0 };
+      failure = describeError(err);
     }
+    let app = await appRead;
+    if (list && app?.pendingFp) {
+      // a registration whose answer was lost: the server lists the app's waiting key - make it this phone's key
+      try {
+        if (await adoptPendingKey(list, app)) {
+          this.message = tr('מפתח הטלפון שנרשם קודם נשמר עכשיו בטלפון הזה.');
+          app = await this.readApp();
+          this.dispatchEvent(new CustomEvent('factors-changed', { bubbles: true, composed: true }));
+        }
+      } catch (err) {
+        failure = this.explain(err);
+      }
+    }
+    this.app = app;
+    this.appKnown = true;
+    this.listFailed = !list;
+    this.error = failure;
+    this.data = list ?? { keys: [], auth_kind: 'biometric_or_screen_lock', attestation: 'off', max: 0 };
   }
 
   private async revoke(row: DeviceKeyRow) {
@@ -122,6 +149,8 @@ export class SwDeviceKeys extends LitElement {
   /** The person's words for a failed registration: the app's own reason, or the server's message. */
   private explain(err: unknown): string {
     if (err instanceof DeviceKeyNotKept) return tr('המפתח נרשם בחשבון, אבל האפליקציה לא שמרה אותו. בטלו אותו ברשימה ונסו שוב.');
+    if (err instanceof DeviceKeyOutcomeUnknown)
+      return tr('לא התקבלה תשובה מהשרת על הרישום. הטלפון שומר את המפתח הקודם; פתחו שוב את המסך כדי לבדוק אם המפתח נוסף.');
     if (err instanceof DeviceKeyCancelled) {
       const why = err.message;
       if (why === 'cancelled') return tr('הרישום בוטל בטלפון. המפתח לא נוסף.');
@@ -139,6 +168,7 @@ export class SwDeviceKeys extends LitElement {
   /** FIX-PHONEKEY-2570: where a key is added (a browser, an older app), or the add itself (inside the app that can register one). */
   private renderAdd(d: DeviceKeyList) {
     const v = PHONE_KEY_APP_VERSION;
+    if (this.listFailed) return nothing; // SA3-01: the reason is shown; an add on a list that was not read could replace an active key
     if (this.enrol === 'no_app') {
       return d.keys.length || this.error
         ? nothing
@@ -149,9 +179,12 @@ export class SwDeviceKeys extends LitElement {
       return html`${empty}<div class="warn" role="note" data-device-keys-update><sw-icon name="warning" size=${14}></sw-icon><span>${tr('כדי להוסיף מפתח טלפון צריך לעדכן את אפליקציית Arx ל־Android לגרסה {v} ומעלה.', { v })}</span></div>`;
     }
     const app = this.app;
-    const mine = app?.keyId ? d.keys.find((k) => k.id === app.keyId) : undefined;
+    if (!this.appKnown) return html`${empty}<div class="muted" data-device-key-checking>${tr('בודק את המפתח בטלפון…')}</div>`;
+    if (!app)
+      return html`${empty}<div class="warn" role="note" data-device-key-app-silent><sw-icon name="warning" size=${14}></sw-icon><span>${tr('האפליקציה לא ענתה. סגרו ופתחו את המסך שוב.')}</span></div>`;
+    const mine = app.keyId ? d.keys.find((k) => k.id === app.keyId) : undefined;
     if (mine) return html`${empty}<div class="muted" data-device-key-this-has>${tr('לטלפון הזה כבר יש מפתח פעיל בחשבון. כדי להחליף אותו, בטלו אותו קודם.')}</div>`;
-    if (app && !app.available)
+    if (!app.available)
       return html`${empty}<div class="warn" role="note" data-device-key-unavailable><sw-icon name="warning" size=${14}></sw-icon><span>${tr('בטלפון הזה לא מוגדרים טביעת אצבע, זיהוי פנים או נעילת מסך. הגדירו אחד מהם ונסו שוב.')}</span></div>`;
     if (d.max > 0 && d.keys.length >= d.max) return html`${empty}<div class="muted" data-device-key-limit>${tr('הגעת למספר המרבי של מפתחות טלפון. בטלו מפתח ישן כדי להוסיף.')}</div>`;
     return html`${empty}<form class="add" data-device-key-add @submit=${(e: Event) => void this.add(e)}>
@@ -160,7 +193,7 @@ export class SwDeviceKeys extends LitElement {
         <sw-button size="sm" variant="primary" icon="plus" ?disabled=${this.busy} data-device-key-add-button @click=${(e: Event) => void this.add(e)}>${this.adding ? tr('ממתין לאישור בטלפון…') : tr('הוספת מפתח בטלפון הזה')}</sw-button>
       </form>
       <div class="muted" data-device-key-add-note>${tr('הטלפון יבקש טביעת אצבע, זיהוי פנים או נעילת מסך. המפתח נשאר בטלפון; השרת שומר רק את החלק הציבורי שלו.')}</div>
-      ${app?.exists ? html`<div class="muted" data-device-key-replaces>${tr('בטלפון שמור מפתח קודם שאינו פעיל בחשבון הזה. הוספה תחליף אותו.')}</div>` : nothing}`;
+      ${app.exists ? html`<div class="muted" data-device-key-replaces>${tr('בטלפון שמור מפתח קודם שאינו פעיל בחשבון הזה. הוספה תחליף אותו.')}</div>` : nothing}`;
   }
 
   private renderRow(k: DeviceKeyRow) {

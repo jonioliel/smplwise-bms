@@ -38,7 +38,12 @@ interface DeviceKey {
   auth_kind: 'biometric' | 'biometric_or_screen_lock';
   attested: 'hardware' | 'software' | 'none' | 'failed' | 'not_checked';
   counts: boolean;
+  /** FIX-SA3-2571 (SA3-01): the 16-hex fingerprint prefix the server lists */
+  fp?: string;
 }
+
+/** FIX-SA3-2571 (SA3-01): the fingerprint prefix of the key the fake app creates (tests/evidence-fix-phonekey-2570.spec.ts fakeApp). */
+export const PENDING_FP = 'abcdef0123456789';
 
 interface Mock {
   calls: { method: string; path: string; body: unknown }[];
@@ -57,13 +62,16 @@ interface Mock {
   registers: Record<string, unknown>[];
   approvalLooks: number;
   registerNeedsProof: boolean;
+  /** FIX-SA3-2571 (SA3-01): the list read fails (500); the registration is committed but its answer is lost (503) */
+  deviceKeysListFails: boolean;
+  registerLostAnswer: boolean;
   /** RELEASE-2510-TRAIN: the reset preflight's refusal (`last_admin`, `rate_limited`, ...); undefined = allowed */
   resetRefusal?: 'self' | 'user_unknown' | 'local_only' | 'reauth' | 'last_admin' | 'rate_limited'; // reauth: MFA-FACTOR-HARDEN-2520
 }
 
 const USERNAMES: Record<string, string> = { 'u-admin': 'admin', 'u-dana': 'dana', 'u-ron': 'ron', 'u-maya': 'maya' };
 
-export async function installMfaMock(page: Page, over: Partial<Pick<Mock, 'settings' | 'reader' | 'methods' | 'resetRefusal' | 'deviceKeys' | 'registerNeedsProof'>> = {}): Promise<Mock> {
+export async function installMfaMock(page: Page, over: Partial<Pick<Mock, 'settings' | 'reader' | 'methods' | 'resetRefusal' | 'deviceKeys' | 'registerNeedsProof' | 'deviceKeysListFails' | 'registerLostAnswer'>> = {}): Promise<Mock> {
   const st: Mock = {
     calls: [],
     settings: { 'ui.design': 'a', 'security.factor_policy': 'admins', 'security.factor_policy_mode': 'report', 'security.factor_wall_exempt': 'on', 'security.remote_long_lived_tokens': 'allow', 'security.step_up': 'off', 'security.step_up_minutes': 5, 'security.step_up_local': 'off', ...(over.settings ?? {}) },
@@ -133,6 +141,7 @@ export async function installMfaMock(page: Page, over: Partial<Pick<Mock, 'setti
       return json(route, { ha_listed: true, ha_reason: null, app_enabled: true, tokens: [
         { id: 'ha_0123456789abcdef0123', source: 'ha', kind: 'long_lived', name: 'Node-RED', client: null, created_at: '2026-09-29T08:00:00Z', last_used_at: '2026-11-24T06:00:00Z', expires_at: null, current: false, revocable: false, used_in_arx: false, arx_first_seen_at: null, arx_last_seen_at: null, arx_address: null, arx_agent: null },
       ] });
+    if (p === 'auth/device-keys' && method === 'GET' && st.deviceKeysListFails) return json(route, err('internal_error', 'שגיאה פנימית.'), 500);
     if (p === 'auth/device-keys' && method === 'GET')
       return json(route, { keys: st.deviceKeys.map((k) => ({ ...k, platform: 'android', created_at: '2026-11-10T08:00:00Z', last_used_at: k.attested === 'hardware' ? '2026-11-24T06:30:00Z' : null })), auth_kind: 'biometric_or_screen_lock', attestation: 'preferred', max: 5 });
     const dk = p.match(/^auth\/device-keys\/(.+)$/);
@@ -156,8 +165,9 @@ export async function installMfaMock(page: Page, over: Partial<Pick<Mock, 'setti
         return json(route, err('step_up_required', 'לפני הוספת מפתח טלפון צריך לאשר שוב את הזהות.', { action: 'auth.device_key.register', methods: ['totp'], minutes: 5, verify_path: 'auth/step-up/verify' }), 403);
       const b = (body ?? {}) as { label?: string; auth_kind?: 'biometric' | 'biometric_or_screen_lock'; attestation?: string[] };
       st.registers.push(body as Record<string, unknown>);
-      const row: DeviceKey = { id: `dk_${String(st.registers.length).padStart(24, '0')}`, label: b.label ?? '', auth_kind: b.auth_kind ?? 'biometric_or_screen_lock', attested: b.attestation?.length ? 'hardware' : 'none', counts: true };
+      const row: DeviceKey = { id: `dk_${String(st.registers.length).padStart(24, '0')}`, label: b.label ?? '', auth_kind: b.auth_kind ?? 'biometric_or_screen_lock', attested: b.attestation?.length ? 'hardware' : 'none', counts: true, fp: PENDING_FP };
       st.deviceKeys = [...st.deviceKeys, row];
+      if (st.registerLostAnswer) return json(route, err('database_busy', 'המערכת עמוסה.'), 503); // SA3-01: committed, the answer lost
       return json(route, { ...row, platform: 'android', created_at: '2026-11-28T08:00:00Z', last_used_at: null });
     }
     if (p === 'auth/push-approvals' && method === 'GET') {
