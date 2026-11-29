@@ -236,8 +236,11 @@ def _error(kind: dt.Kind, exc: ApiError) -> ApiError:
 
 
 def _perform(act: _Action, kind: dt.Kind, station_id: str, target: int, sender: Callable[[intercom_client.Call], Any], project: Callable[[Any], dict[str, Any]],
-             summary: Callable[[dict[str, Any]], dict[str, Any]], not_after: datetime) -> dict[str, Any]:
-    """The attempt row (committed), the frame sent once on the door_technical channel, the outcome row."""
+             summary: Callable[[dict[str, Any]], dict[str, Any]], not_after: datetime,
+             verify: Callable[[dict[str, Any]], str | None] | None = None) -> dict[str, Any]:
+    """The attempt row (committed), the frame sent once on the door_technical channel, the outcome row. `verify` (WA4-2580, WA4-11):
+    the reason the success contradicts itself (WisKey's read-back or acknowledgement), or None - then the answer is `unverified`
+    (`partial` carries the reason) and the outcome row `unknown`, never `ok`; nothing is sent again."""
     user = act.principal.user_id
     try:
         act.attempt()
@@ -262,6 +265,11 @@ def _perform(act: _Action, kind: dt.Kind, station_id: str, target: int, sender: 
     dt.LIMITS.sent(user, station_id, kind, target)
     data = reply["door_tech"]
     partial = data.get("partial") if isinstance(data, dict) else None
+    mismatch = verify(data) if verify is not None and isinstance(data, dict) and not partial else None
+    if mismatch:
+        act.outcome("unknown", mismatch, {"result": summary(data)})
+        return {"station_id": station_id, "kind": kind.name, "status": "unverified", "partial": mismatch, "command_id": act.details["command_id"],
+                "at": reply.get("fetched_at"), "data": data}
     status = "partial" if partial else "acknowledged"
     act.outcome("partial" if partial else "ok", partial, {"result": summary(data)})
     return {"station_id": station_id, "kind": kind.name, "status": status, "partial": partial, "command_id": act.details["command_id"],
@@ -464,7 +472,8 @@ def code_write(request: Request, station_id: str, slot: str, principal: Principa
         return dt.frame_code_write(n, wiskey_action, api_door, body.expected, current, new, body.compatibility)
 
     return _perform(act, kind, station_id, n, lambda call: dt.send_code(call, kind, station_id, body.door, build), dt.project_code_write(n),
-                    lambda p: {"configured": p.get("configured"), "acknowledged": p.get("acknowledged")}, not_after)
+                    lambda p: {"configured": p.get("configured"), "acknowledged": p.get("acknowledged")}, not_after,
+                    verify=lambda p: dt.code_write_mismatch(body.action, p))
 
 
 def _value(act: _Action, value: str | None, field: str) -> str:

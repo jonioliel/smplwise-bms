@@ -378,6 +378,16 @@ def project_code_write(slot: int) -> Callable[[Any], dict[str, Any]]:
     return project
 
 
+def code_write_mismatch(action: str, result: dict[str, Any]) -> str | None:
+    """WA4-2580 (WA4-11): `readback_mismatch` when a code write's success does not prove itself - WisKey did not acknowledge it, or its
+    read-back of the slot does not show what the action asked for (`set` -> configured, `clear` -> not configured; no read-back of the
+    slot at all counts too). None when both agree. Never a value: presence booleans only."""
+    want = action != "clear"
+    if result.get("acknowledged") is not True or result.get("configured") is not want:
+        return "readback_mismatch"
+    return None
+
+
 def project_relays(station_id: str) -> Callable[[Any], dict[str, Any]]:
     """From an `overview` answer: the station's relays as `{physical_index: api_id}` (only the api id leaves this function, never the
     host or anything else of the overview)."""

@@ -119,6 +119,7 @@ class JoinManager:
     RETRY_START_S = 60.0
     DRAIN_S = 8.0
     LEASE_BUDGET_S = 2.0
+    SNAPSHOT_WAIT_S = 0.5
 
     def __init__(self, *, clock: Callable[[], float] = time.monotonic, wall: Callable[[], float] = time.time,
                  reader: Callable[[Any], Desired] = read_desired, startup_kw: dict[str, Any] | None = None) -> None:
@@ -128,6 +129,10 @@ class JoinManager:
         self.db: Any = None
         self.settings: Any = None
         self._lock = threading.RLock()
+        # WA4-2580 (WA4-07): `request_reevaluate` runs inside a caller's write transaction (the settings save): it takes only this small
+        # lock, never `_lock` (held by `evaluate` across a whole stop / start), and the audit rows are written after `_lock` is released
+        self._kick_lock = threading.Lock()
+        self._audits: list[tuple[str, Any, str | None, dict[str, Any], str]] = []
         self._wake = threading.Event()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -165,8 +170,9 @@ class JoinManager:
 
     def request_reevaluate(self, trigger: str, *, actor: Any = None, request_id: str | None = None) -> None:
         """Something that decides the join may have changed (the provider saved, the key paired / restored / rotated). Never blocks, never
-        raises, never reads the database here (the caller's transaction may not be committed yet): the manager re-reads shortly."""
-        with self._lock:
+        raises, never reads the database here (the caller's transaction may not be committed yet): the manager re-reads shortly.
+        WA4-2580 (WA4-07): takes only `_kick_lock` - a transition in progress (which holds `_lock` for seconds) never makes it wait."""
+        with self._kick_lock:
             self.kicks += 1
             self._kicked_at = self.clock()
             self._trigger = trigger
@@ -194,8 +200,16 @@ class JoinManager:
     # -- the one step ----------------------------------------------------------------------------------------------------------------
     def evaluate(self, now: float | None = None, *, immediate: bool = False, audited: bool = True) -> str:
         """Read the conditions and, when a change has held for `DEBOUNCE_S` (or `immediate`), start / stop / restart the join. Returns
-        the state. Never raises."""
+        the state. Never raises. WA4-2580 (WA4-07): the transition's audit rows are written once `_lock` is released."""
+        try:
+            return self._evaluate(now, immediate=immediate, audited=audited)
+        finally:
+            self._flush_audits()
+
+    def _evaluate(self, now: float | None, *, immediate: bool, audited: bool) -> str:
         with self._lock:
+            with self._kick_lock:
+                seen = self.kicks  # a kick after this point is kept for the next evaluation (`_clear_trigger`)
             t = self.clock() if now is None else now
             from . import wiskey_direct_join as wdj
 
@@ -215,7 +229,7 @@ class JoinManager:
                 self._pending = None
                 if not on:
                     self._set(desired.reason)
-                self._clear_trigger()
+                self._clear_trigger(seen)
                 return self._settle_label()
             if not immediate:
                 if self._pending is None or self._pending[0] != desired.key:
@@ -226,14 +240,15 @@ class JoinManager:
             if desired.want and t < self._retry_at:
                 return self._settle_label()
             self._pending = None
-            self._apply(on, desired, t, audited=audited)
+            self._apply(on, desired, t, audited=audited, seen=seen)
             return self._settle_label()
 
     # -- transitions -----------------------------------------------------------------------------------------------------------------
-    def _apply(self, on: bool, desired: Desired, t: float, *, audited: bool) -> None:
+    def _apply(self, on: bool, desired: Desired, t: float, *, audited: bool, seen: int | None = None) -> None:
         from . import wiskey_direct_join as wdj
 
-        actor, request_id, trigger = self._actor, self._request_id, self._trigger or ("startup" if not audited else "periodic")
+        with self._kick_lock:
+            actor, request_id, trigger = self._actor, self._request_id, self._trigger or ("startup" if not audited else "periodic")
         if on:
             reason = desired.reason if not desired.want else "key_changed"
             self._set(STOPPING)
@@ -257,11 +272,11 @@ class JoinManager:
                 if audited:
                     self._audit(AUDIT_START, actor, request_id, {"trigger": trigger, "result": "failed", "error": type(exc).__name__},
                                 decision="error")
-                self._clear_trigger()
+                self._clear_trigger(seen)
                 return
             if join is None:  # the conditions changed between the read and startup's own read: the next evaluation decides
                 self._set(OFF_BY_SETTING)
-                self._clear_trigger()
+                self._clear_trigger(seen)
                 return
             self._fingerprint = desired.fingerprint
             self.last_error = None
@@ -272,7 +287,7 @@ class JoinManager:
             log.info("wiskey direct join started at runtime (trigger %s)", trigger)
             if audited:
                 self._audit(AUDIT_START, actor, request_id, {"trigger": trigger, "result": "installed"})
-        self._clear_trigger()
+        self._clear_trigger(seen)
 
     def _release_leases(self, reason: str) -> None:
         """Revoke every live capture lease while the direct path that granted it is still installed (`lease_revoke scope: all`). Bounded
@@ -296,24 +311,35 @@ class JoinManager:
             log.warning("wiskey join live: revoking capture leases before the stop failed", exc_info=True)
 
     def _audit(self, action: str, actor: Any, request_id: str | None, details: dict[str, Any], decision: str = "allowed") -> None:
-        if self.db is None:
-            return
-        try:
-            from ..audit import audit
+        """Queued: written by `_flush_audits` after `_lock` is released (WA4-2580, WA4-07 - never a write connection under the lock)."""
+        with self._kick_lock:
+            self._audits.append((action, actor, request_id, details, decision))
 
-            with self.db.connection(label="wiskey join live audit") as c:
-                audit(c, actor=actor, action=action, decision=decision, resource_type="installation", resource_id="wiskey_direct_join",
-                      request_id=request_id, details=details)
-        except Exception:  # noqa: BLE001 - the transition happened; a lost audit row is logged, not raised
-            log.warning("wiskey join live: the audit row (%s) could not be written", action, exc_info=True)
+    def _flush_audits(self) -> None:
+        with self._kick_lock:
+            rows, self._audits = self._audits, []
+        if not rows or self.db is None:
+            return
+        from ..audit import audit
+
+        for action, actor, request_id, details, decision in rows:
+            try:
+                with self.db.connection(label="wiskey join live audit") as c:
+                    audit(c, actor=actor, action=action, decision=decision, resource_type="installation", resource_id="wiskey_direct_join",
+                          request_id=request_id, details=details)
+            except Exception:  # noqa: BLE001 - the transition happened; a lost audit row is logged, not raised
+                log.warning("wiskey join live: the audit row (%s) could not be written", action, exc_info=True)
 
     # -- state -----------------------------------------------------------------------------------------------------------------------
     def _set(self, state: str) -> None:
         if state != self.state:
             self.state, self.since = state, self.wall()
 
-    def _clear_trigger(self) -> None:
-        self._actor = self._request_id = self._trigger = None
+    def _clear_trigger(self, seen: int | None = None) -> None:
+        """Forget the trigger that was acted on; a kick that arrived after `seen` (the kick count at the start of the evaluation) stays."""
+        with self._kick_lock:
+            if seen is None or self.kicks == seen:
+                self._actor = self._request_id = self._trigger = None
 
     def _settle_label(self) -> str:
         """`up` / `connecting` follow the live socket of an installed join (no I/O); the off states stay as decided."""
@@ -345,14 +371,22 @@ class JoinManager:
             last_check = self.clock()
 
     def snapshot(self) -> dict[str, Any]:
-        with self._lock:
-            self._settle_label()
+        """The status page's read. WA4-2580 (WA4-07): it waits at most SNAPSHOT_WAIT_S for a transition in progress, then answers the
+        state as the transition last set it (`stopping` / `starting`) instead of holding the page for the whole stop / start."""
+        locked = self._lock.acquire(timeout=self.SNAPSHOT_WAIT_S)
+        try:
+            if locked:
+                self._settle_label()
             pending = None
-            if self._pending is not None:
-                want = self._pending[2]
+            held = self._pending
+            if held is not None:
+                want = held[2]
                 pending = {"to": "start" if want.want else "stop", "reason": want.reason}
             return {"state": self.state, "since": _utc_iso(self.since), "last_error": self.last_error, "pending": pending,
                     "thread": self._thread is not None and self._thread.is_alive()}
+        finally:
+            if locked:
+                self._lock.release()
 
 
 MANAGER = JoinManager()

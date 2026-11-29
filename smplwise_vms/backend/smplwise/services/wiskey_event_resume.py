@@ -13,11 +13,18 @@ This module is the consumer on the SERVICE feed (services/intercom_sync.py): the
   reinstall or a storage reset is a new source. Exactly one source is active; a reconnect resumes it from its stored cursor.
 - Every delivered event is stored once (`wiskey_door_events`, primary key = WisKey's event id): a replayed page inserts nothing and
   is counted as duplicates. The events and the cursor move in ONE transaction - a crash before the commit replays the page.
+  WA4-2580 (WA4-10): the table is the de-duplication ledger and the count on the status line; no screen reads the events yet (the
+  entry log does not take them) - an owner decision, recorded in docs/changes/WA4-2580.md, before anything is built on them.
 - A discontinuity is recorded, never hidden: a `wiskey_event_gaps` row with the time range Arx cannot vouch for, and a
   `coverage_gap` row in the event centre (services/events_ingest.record_gap's shape) so the gap is visible in the events log.
   * cursor expired / too old (`retention_gap`), WisKey's history went back (`cursor_ahead`), a cursor WisKey cannot verify any
-    more (`invalid_cursor` refusal): gap from the last moment Arx was complete to now; Arx adopts WisKey's reset point (or, for an
-    unverifiable cursor, re-reads the source from its beginning - the retained history comes again and is de-duplicated).
+    more (`invalid_cursor` refusal): gap from the last moment Arx was complete to now; Arx adopts WisKey's reset point (for an
+    unverifiable cursor: Arx asks again without a cursor).
+  * WA4-2580 (WA4-10) - what "without a cursor" gets: WisKey reads a missing cursor as position 0 and, as soon as any of the first
+    500 sequences is no longer retained (every installation after its first prune), answers `reset_required / retention_gap` with
+    its HEAD as the reset point (WisKey `event_resume.resume`). Arx cannot ask for its oldest retained event (the cursor is WisKey's
+    own signed token), so the retained events between the old position and the head are NOT re-read; the gap row and the
+    `coverage_gap` event cover exactly that range, so the history says it is incomplete there. The same on a first start.
   * WisKey reinstalled / its store reset (`source_replaced`, or a page from another source): a source Arx knew before is resumed
     from its own cursor (no gap); an unknown one starts fresh from its beginning, behind a gap.
   * Arx never held a cursor (first start): starts fresh, behind a `first_start` gap whose start is unknown.
@@ -221,7 +228,9 @@ def _apply(db: Database, sent: dict[str, Any] | None, answer: Any, now: str) -> 
         cur = _active(conn)
         if (cur["source"] if cur else None, cur["cursor"] if cur else None) != (sent_source, sent_cursor):
             return {"state": "superseded"}
-        if answer == "invalid_cursor":  # WisKey cannot verify the stored cursor any more: re-read the source from its beginning
+        # WisKey cannot verify the stored cursor any more: ask again without one. WA4-2580 (WA4-10): once WisKey pruned anything it answers
+        # that with its head (a jump, not a re-read) - the gap recorded here, extended by that answer, is what covers the skipped events
+        if answer == "invalid_cursor":
             gid = _record_gap(conn, "cursor_invalid", _complete_until(cur), now, sent_source, sent_source)
             conn.execute("UPDATE wiskey_event_cursors SET cursor = NULL, fresh_gap_id = ?, updated_at = ? WHERE source = ?", (gid, now, sent_source))
             return {"state": "gap", "reason": "cursor_invalid", "gap": gid}

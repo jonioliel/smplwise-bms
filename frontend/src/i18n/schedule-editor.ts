@@ -115,6 +115,9 @@ const he = {
   progressTitle: 'התקדמות הפריסה',
   progressDone: 'הפריסה הסתיימה',
   progressRunning: 'בודק את העמדות…',
+  progressUnknown: 'חלק מעבודות הפריסה כבר לא מופיעות ב־WisKey, ולכן לא ידוע אם הסתיימו.',
+  jobMissing: 'העבודה כבר לא מופיעה ברשימה של WisKey - הסוף שלה לא ידוע.',
+  jobMissingBadge: 'לא ידוע',
   jobLine: '{station}: {status}',
   writesOff: 'WisKey עדיין לא מאשר כתיבה של לוחות זמנים לעמדות - כל עבודה תיעצר ב"חסום" ולא ייכתב דבר לעמדה.',
   // owner 04.11 (Q11 "a"): shown while the live operations answer says writes are off (never tied to a version number)

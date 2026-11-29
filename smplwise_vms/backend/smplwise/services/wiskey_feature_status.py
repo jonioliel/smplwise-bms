@@ -97,13 +97,14 @@ class Facts:
 
         self.conn = conn
         self.provider = intercom_media.provider_choice(conn)
-        self.key = wp.key_facts(conn, getattr(settings, "data_dir", None))["state"]
+        key = wp.key_facts(conn, getattr(settings, "data_dir", None))
+        self.key = key["state"]
         self.join = wiskey_direct_join.installed() is not None
         self.live = _join_live()
         self.managed = bool(wai.switch_on(conn))
         self.owner_on = bool(wai.owner_on_permitted())
         self.feed_video, self.feed_talk, self.feed_reason = wp.feed_listing(settings)
-        p = wp.PROBE["last"]
+        p = wp.current_probe(key)  # WA4-2580 (WA4-02): only a probe of the current key, and not too old
         self.accepted = None if p is None else p.get("accepted")
         self.probed = p is not None
         self.caps = (p or {}).get("capabilities")

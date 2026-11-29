@@ -107,13 +107,34 @@ def _result(frame: Any, command: str) -> Any:
     raise IntercomError("invalid_response", command)
 
 
+# WA4-2580 (WA4-03): the codes of `users/access_review_decide` that WisKey answers BEFORE it stores a receipt (a definite refusal: nothing
+# saved). Any other failure code (`storage_write_failed`, `action_failed`, an empty one) or a frame that is neither an acceptance nor a
+# refusal may come after the receipt was appended - the outcome is unknown, never "refused".
+DECIDE_REFUSALS = frozenset({"access_review_stale", "unauthorized", "field_access_denied", "access_review_limit", "access_reviews_unavailable",
+                             "station_not_found", "user_not_found"}) | intercom_client.PRE_DISPATCH
+
+
+def _decide_result(frame: Any, command: str) -> Any:
+    if isinstance(frame, dict) and frame.get("success") is True:
+        return frame.get("result")
+    if isinstance(frame, dict) and frame.get("success") is False:
+        error = frame.get("error") if isinstance(frame.get("error"), dict) else {}
+        code = str(error.get("code") or "")
+        if code in DECIDE_REFUSALS:
+            raise IntercomError(code, command)
+        raise intercom_client.UnclearAnswer(command, code or "action_failed")
+    raise intercom_client.UnclearAnswer(command, "invalid_response")
+
+
 async def ask(call: intercom_client.Call, command: str, **fields: Any) -> Any:
-    """One frame with exactly the pinned catalog's keys (tests/test_wiskey_access_diag.py checks every literal against it)."""
+    """One frame with exactly the pinned catalog's keys (tests/test_wiskey_access_diag.py checks every literal against it). The one
+    write (DECIDE) reads its answer through the closed refusal list (`_decide_result`); the views through `_result`."""
     if command not in READS and command != DECIDE:
         raise IntercomError("not_allowed_on_channel", command)
     if command in NON_READ:
         fields["api_contract"] = intercom_client.API_CONTRACT
-    return _result(await call(intercom_client.command_type(command), **fields), command)
+    frame = await call(intercom_client.command_type(command), **fields)
+    return _decide_result(frame, command) if command == DECIDE else _result(frame, command)
 
 
 async def scenario(call: intercom_client.Call, user_id: str, station_id: str, lock_id: int, at: str) -> Any:

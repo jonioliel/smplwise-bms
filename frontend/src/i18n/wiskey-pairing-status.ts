@@ -64,7 +64,7 @@ const he = {
   l_events_ok: 'המשך אחרון {at}: {delivered} אירועים חדשים, {duplicates} כפולים סוננו. {caught}',
   l_events_gap: 'פער באירועי הדלת: {start} עד {end} ({why}). האירועים בטווח הזה לא הגיעו ל־Arx - ההיסטוריה שם לא שלמה.',
   l_events_unsupported: 'גרסת WisKey לא מציעה המשך רציף של אירועים, ולכן אירועים שקרו בזמן ש־Arx או WisKey היו כבויים עלולים לחסור.',
-  l_events_failed: 'ההמשך האחרון ({at}) לא הצליח ({code}); Arx ינסה שוב. אירוע לא הולך לאיבוד כל עוד WisKey שומר אותו.',
+  l_events_failed: 'ההמשך האחרון ({at}) לא הצליח ({code}); Arx ינסה שוב מאותה נקודה. אם WisKey ימחק בינתיים אירועים שעוד לא נקראו - יירשם פער.',
   l_no_error: 'אין שגיאה.',
   l_error: '{code}',
   // how to fix: x_<fix_code> (FIX)
