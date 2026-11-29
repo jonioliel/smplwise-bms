@@ -62,6 +62,10 @@ UNTITLED = "(ללא כותרת)"
 LEASE_MIN = 10
 RENEW_AFTER_S = 120  # a run renews its lease when this long passed since the last renewal (CU2-12)
 WINDOW_MARGIN = dt.timedelta(days=1)  # CU2-01: an entry this close to the edge of a listed window is never judged "gone"
+RELIST_GAP = dt.timedelta(hours=1)  # CU4-13: at most one full listing per binding asked for by unknown removed items in this time
+WARN_REPEAT = dt.timedelta(days=1)  # CU4-14: the same listing warnings are audited again after this long, not at every pull
+OURS_KEEP = dt.timedelta(days=2)  # CU4-13: how long an id Arx deleted at the provider is remembered (its removal echo comes at the next pull)
+OURS_MAX = 500
 MONO: Callable[[], float] = time.monotonic  # test seam: the elapsed time of one run
 SOURCE_OF = {"ics_in": "ics", "ics_out": "ics", "google": "google", "microsoft": "microsoft"}
 GONE_STATES = ("cancelled", "rejected", "withdrawn", "expired")
@@ -414,6 +418,7 @@ def _apply_pull(conn: sqlite3.Connection, data_dir: Path, settings: dict[str, An
                 now: dt.datetime, rep: dict[str, Any], ad: SyncAdapter | None = None) -> None:
     seen: set[str] = set()
     relist = False
+    bst = _bstate(conn, b.id)
     cal = conn.execute("SELECT * FROM cal_calendars WHERE id = ?", (b.calendar_id,)).fetchone()
 
     def single(row: sqlite3.Row) -> bool:  # CU3-02: this Arx series is ONE plain event at the provider
@@ -426,8 +431,10 @@ def _apply_pull(conn: sqlite3.Connection, data_dir: Path, settings: dict[str, An
         if isinstance(ch, ExtDeletion) or ch.status == "cancelled":
             if ch.series_uid and ch.series_uid != ch.ext_uid and _mapped(conn, b, ch.series_uid):
                 continue  # CU2-02: ONE occurrence removed outside Arx; the series stays (occurrence edits outside: contract 12.4 note)
-            if not full and not ch.series_uid and not _mapped(conn, b, ch.ext_uid) and _holds_series(conn, b):
-                relist = True  # CU3-11: an unknown removed item may be an occurrence of our series (Graph names no series): list it whole next time
+            if not full and not ch.series_uid and not _mapped(conn, b, ch.ext_uid):
+                if bst["ours"].pop(ch.ext_uid, None) is None and _holds_series(conn, b):
+                    relist = True  # CU3-11: an unknown removed item may be an occurrence of our series (Graph names no series): list it whole
+                # CU4-13: else it is the echo of a deletion Arx itself sent - never a reason to list again
             _external_delete(conn, settings, crow, b, ch.ext_uid, now, rep, single)
             continue
         seen.add(ch.ext_uid)
@@ -443,13 +450,64 @@ def _apply_pull(conn: sqlite3.Connection, data_dir: Path, settings: dict[str, An
     warns = sorted({str(w)[:120] for w in (getattr(res, "warnings", ()) or ())})[:20]
     if warns:  # CU3-05: what the listing could not read exactly is said, never guessed silently
         rep["warnings"] = sorted({*rep.get("warnings", []), *warns})
-        log.warning("calendar sync %s: %s", b.id, ", ".join(warns))
-        audit(conn, actor=None, action="calendar.sync.warning", decision="allowed", resource_type="calendar_binding", resource_id=b.id,
-              reason=warns[0].split(":", 1)[0], details={"warnings": warns})
-    if relist:
-        rep["relist_next"] = rep.get("relist_next", 0) + 1
-    sealed = connection_store.seal_calendar_sync(data_dir, b.id, "token", res.next_token) if res.next_token and not relist else None
+        last = _at(bst.get("warned_at"))
+        if warns != bst.get("warned") or last is None or now - last >= WARN_REPEAT:  # CU4-14: audited when the set changes, else once a day
+            log.warning("calendar sync %s: %s", b.id, ", ".join(warns))
+            audit(conn, actor=None, action="calendar.sync.warning", decision="allowed", resource_type="calendar_binding", resource_id=b.id,
+                  reason=warns[0].split(":", 1)[0], details={"warnings": warns})
+            bst["warned"], bst["warned_at"] = warns, model.iso(now)
+    elif bst.get("warned"):
+        bst["warned"], bst["warned_at"] = [], None  # read cleanly again: a returning warning is audited at once
+    # CU4-13: a full listing is asked for at most once per RELIST_GAP; one wanted sooner waits (`relist_pending`) - never forgotten
+    drop_token = False
+    if full:
+        bst["relist_pending"] = False  # this listing is whole already
+    elif relist or bst.get("relist_pending"):
+        last = _at(bst.get("relist_at"))
+        if last is None or now - last >= RELIST_GAP:
+            drop_token = True
+            bst["relist_at"], bst["relist_pending"] = model.iso(now), False
+            rep["relist_next"] = rep.get("relist_next", 0) + 1
+        else:
+            bst["relist_pending"] = True
+            rep["relist_deferred"] = rep.get("relist_deferred", 0) + 1
+    _bstate_put(conn, b.id, bst, now)
+    sealed = connection_store.seal_calendar_sync(data_dir, b.id, "token", res.next_token) if res.next_token and not drop_token else None
     conn.execute("UPDATE cal_sync_bindings SET sync_token_sealed = ? WHERE id = ?", (sealed, b.id))
+
+
+def _bstate_key(bid: str) -> str:
+    return f"calendar.sync.binding.{bid}.state"
+
+
+def _at(text: Any) -> dt.datetime | None:
+    try:
+        return model.parse_utc(text, "at") if isinstance(text, str) and text else None
+    except Exception:  # noqa: BLE001 - a damaged stamp is "never"
+        return None
+
+
+def _bstate(conn: sqlite3.Connection, bid: str) -> dict[str, Any]:
+    """FIX-CAL3-2571 (CU4-13 / CU4-14): small per-binding sync memory in `settings`: `ours` (provider ids Arx deleted itself, so their
+    removal echo is not "unknown"), `relist_at` / `relist_pending` (the full-listing bound), `warned` / `warned_at` (the warning dedupe)."""
+    r = conn.execute("SELECT value FROM settings WHERE key = ?", (_bstate_key(bid),)).fetchone()
+    try:
+        doc = json.loads(r[0]) if r is not None and r[0] else {}
+    except ValueError:
+        doc = {}
+    if not isinstance(doc, dict):
+        doc = {}
+    if not isinstance(doc.get("ours"), dict):
+        doc["ours"] = {}
+    return doc
+
+
+def _bstate_put(conn: sqlite3.Connection, bid: str, doc: dict[str, Any], now: dt.datetime) -> None:
+    cut = now - OURS_KEEP
+    ours = {u: t for u, t in doc.get("ours", {}).items() if (_at(t) or cut) > cut}
+    doc["ours"] = dict(sorted(ours.items(), key=lambda kv: kv[1])[-OURS_MAX:])
+    conn.execute("INSERT INTO settings(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                 (_bstate_key(bid), json.dumps(doc, separators=(",", ":"), sort_keys=True)))
 
 
 def _mapped(conn: sqlite3.Connection, b: Binding, ext_uid: str) -> bool:
@@ -696,6 +754,9 @@ def _apply_push(conn: sqlite3.Connection, b: Binding, op: dict[str, Any], res: A
     else:
         conn.execute("DELETE FROM cal_sync_map WHERE binding_id = ? AND ext_uid = ?", (b.id, op["ext_uid"]))
         rep["deleted_out"] += 1
+        bst = _bstate(conn, b.id)  # CU4-13: the provider will report this id removed - that echo is ours, not an unknown deletion
+        bst["ours"][op["ext_uid"]] = model.iso(now)
+        _bstate_put(conn, b.id, bst, now)
 
 
 # ---------------------------------------------------------------- a human decision on a flagged entry

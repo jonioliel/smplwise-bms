@@ -292,3 +292,86 @@ def test_an_outlook_feed_through_the_sync_stores_local_times_and_reports_the_unk
         assert len(a) == 1 and a[0][0] == "tz_unknown" and "Customized Time Zone" in a[0][1] and "abc" not in a[0][1]
     finally:
         registry.clear()
+
+
+# ---------------------------------------------------------------- fourth review (DEEP-REVIEW-2572-COMMS-UTILITIES): the costs of the fixes above
+
+def test_cu4_13_the_echo_of_a_deletion_arx_sent_never_forces_a_full_listing(cc, fake):  # noqa: F811
+    cal, cid = two_way(cc)
+    ok(book(cc, cal, T(3, 16), T(3, 17), rrule="FREQ=WEEKLY;BYDAY=TU;COUNT=4"), 201)  # the binding holds a series of ours
+    single = ok(book(cc, cal, T(4, 10), T(4, 11)), 201)["event"]
+    assert sync(cc, cid)["pushed"] == 2
+    cur = ok(cc.get(f"{API}/calendar/events/{single['id']}"))["event"]
+    ok(cc.post(f"{API}/calendar/events/{single['id']}/cancel", json={"revision": cur["revision"], "scope": "series"}))
+    assert sync(cc, cid)["deleted_out"] == 1  # Arx deletes it at the provider ...
+    rep = sync(cc, cid)  # ... and the provider reports that id removed at the next pull
+    assert rep["pulled"] == 1 and "relist_next" not in rep and "relist_deferred" not in rep, rep
+    assert token_of(cc) is not None
+
+
+def test_cu4_13_unknown_removals_ask_for_a_full_listing_at_most_once_an_hour_and_never_forget_it(cc, fake):  # noqa: F811
+    cal, cid = two_way(cc)
+    ok(book(cc, cal, T(3, 16), T(3, 17), rrule="FREQ=WEEKLY;BYDAY=TU;COUNT=4"), 201)
+    sync(cc, cid)
+
+    def someone_elses_entry_comes_and_goes():  # a lively shared calendar: created and deleted between two pulls
+        fake.user_delete("ext-1", fake.user_create("ext-1", "זר", D(6, 10), D(6, 11)))
+    someone_elses_entry_comes_and_goes()
+    assert sync(cc, cid).get("relist_next") == 1 and token_of(cc) is None
+    sync(cc, cid)  # the full listing
+    someone_elses_entry_comes_and_goes()
+    rep = sync(cc, cid)
+    assert rep.get("relist_deferred") == 1 and "relist_next" not in rep and token_of(cc) is not None, rep  # too soon: kept for later
+    cc.clock["now"] = NOW + dt.timedelta(minutes=61)
+    rep = sync(cc, cid)  # nothing new removed - the deferred listing is due now
+    assert rep.get("relist_next") == 1 and token_of(cc) is None, rep
+
+
+def test_cu4_14_an_unknown_zone_in_a_feed_that_changes_every_download_is_audited_once_a_day(cc, monkeypatch):  # noqa: F811
+    n = {"i": 0}
+
+    def fetch(url):
+        n["i"] += 1  # Google / Outlook stamp DTSTAMP with the download time: the text differs every poll
+        return OUTLOOK.replace(b"END:VCALENDAR", b"X-STAMP:%d\r\nEND:VCALENDAR" % n["i"])
+    monkeypatch.setattr(ics, "FETCH", fetch)
+    monkeypatch.setattr(ics, "CLOCK", lambda: NOW)
+    registry.clear()
+    registry.install_builtin()
+    credentials.RUNTIME.configure(cc.app.state.db, cc.settings_obj.data_dir)
+
+    def audits():
+        with db(cc).connection() as x:
+            return x.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'calendar.sync.warning'").fetchone()[0]
+    try:
+        enable(cc)
+        cid = ok(cc.post(f"{API}/calendar/connections", json={"provider": "ics_in", "label": "Outlook", "scope": "read"}), 201)["connection"]["id"]
+        ok(cc.put(f"{API}/calendar/connections/{cid}/feed", json={"url": "https://outlook.example.com/owa/calendar/abc/calendar.ics"}))
+        cal = room(cc)
+        ok(cc.put(f"{API}/calendar/calendars/{cal['id']}/binding", json={"connection_id": cid, "external_calendar_ref": "feed", "direction": "import", "detail": "titles"}))
+        for _ in range(3):
+            assert sync(cc, cid)["warnings"]  # every report says it ...
+        assert audits() == 1  # ... the audit log once
+        cc.clock["now"] = NOW + dt.timedelta(hours=25)
+        sync(cc, cid)
+        assert audits() == 2  # and again after a day
+    finally:
+        registry.clear()
+
+
+def test_cu4_06_a_microsoft_all_day_entry_is_a_date_in_the_installations_zone(monkeypatch):
+    import httpx
+
+    from smplwise.services.calendar_sync.adapter import Binding, ConnectionInfo
+    items = [{"id": "AAMkDay", "@odata.etag": 'W/"d"', "subject": "חופש", "isAllDay": True,
+              "start": {"dateTime": "2026-12-05T00:00:00.0000000", "timeZone": "UTC"}, "end": {"dateTime": "2026-12-06T00:00:00.0000000", "timeZone": "UTC"}},
+             {"id": "AAMkTimed", "@odata.etag": 'W/"t"', "subject": "פגישה", "isAllDay": False,
+              "start": {"dateTime": "2026-12-05T08:00:00.0000000", "timeZone": "UTC"}, "end": {"dateTime": "2026-12-05T09:00:00.0000000", "timeZone": "UTC"}}]
+    body = {"value": items, "@odata.deltaLink": "https://graph.microsoft.com/v1.0/delta?x=1"}
+    monkeypatch.setattr(microsoft, "CLOCK", lambda: NOW)
+    monkeypatch.setattr(microsoft.rest, "call", lambda *a, **k: httpx.Response(200, json=body, request=httpx.Request("GET", "https://graph.microsoft.com/")))
+    b = Binding("bnd_1", "cal_1", "AAMkCal", "import", "titles", False, "x", "Asia/Jerusalem")
+    res = microsoft.MicrosoftAdapter().pull(ConnectionInfo("con_1", "microsoft", "x", "read"), b, None)
+    ch = {c.ext_uid: c for c in res.changes}
+    day = ch["AAMkDay"]
+    assert day.all_day and day.start == at(4, 22) and day.end == at(5, 22) and day.tz == "Asia/Jerusalem"  # 5.12, midnight to midnight local
+    assert ch["AAMkTimed"].start == at(5, 8) and not ch["AAMkTimed"].all_day  # timed entries stay instants
