@@ -199,6 +199,8 @@ export const en = {
   '{n} פעילים': '{n} active',
   '"משותף" (חניון, שער, חדר חשמל) לא נכלל כברירת מחדל - הגדרה בהגדרות המסך הראשי.': '"Shared" (car park, gate, electrical room) is not included by default - set this in the home screen settings.',
   'המשך': 'Continue',
+  // FIX-MH5-2573 (MH4-01 remainder): a follow-up that failed after the site-off dialog was closed
+  'המעקב אחרי "{action}" הקודם נקטע אחרי שהחלון נסגר ({error}). הפקודות נשלחו, אבל לא ידוע אם כל ההתקנים כובו - בדקו במסך.': 'Following the earlier "{action}" stopped after the window was closed ({error}). The commands were sent, but it is not known whether every device turned off - check the screen.',
   '{n} בניינים': '{n} buildings',
   'בודק מה דולק…': 'Checking what is on…',
   'אין מה לכבות': 'Nothing to turn off',
