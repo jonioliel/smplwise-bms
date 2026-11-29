@@ -53,7 +53,7 @@ export const DEFAULT_SNOOZE: SnoozeSettings = { durations: [15, 60, 240, 1440], 
 
 /** FE5-06: the alert kinds that colour a day red on the usage chart (the same pair as `LEAK_KINDS` of water/ui.ts) and the route's largest page. */
 export const LEAK_EVENT_KINDS = ['night_flow', 'burst'] as const;
-export const EVENTS_MAX = 1000;
+const EVENTS_MAX = 1000;
 
 export const water = {
   listMeters: async (): Promise<Meter[]> => (isApi() ? (await get<Wire.WaterMeterList>(`${W}meters`)).items : []),
