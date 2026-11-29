@@ -10,6 +10,7 @@ import uuid
 import pytest
 from fake_doorwin_adapters import ProductWorld
 
+from smplwise.db import set_setting
 from smplwise.services import door_emergency as de
 
 UTC = dt.timezone.utc
@@ -156,7 +157,7 @@ def test_sa5_01_a_switch_after_the_screens_switch_or_the_module_went_off_is_refu
     assert r.status_code == 403 and r.json()["code"] == "cast_not_allowed", r.text
     with cw.app.state.db.connection() as conn:
         conn.execute("UPDATE media_devices SET cast_json = json_set(cast_json, '$.allow', json('true')) WHERE device_key = ?", (cw.living,))
-        conn.execute("INSERT INTO settings(key, value) VALUES ('multimedia.enabled', 'false') ON CONFLICT(key) DO UPDATE SET value = 'false'")
+        set_setting(conn, "multimedia.enabled", "false")
     r = cw.c.post(f"{CAST}/sessions/{sid}/switch", json={"camera_id": "cam2"}, headers=as_user("olga"))
     assert r.status_code == 404 and r.json()["code"] == "feature_disabled", r.text
     assert [p["op"] for p in cw.calls] == ["play"]
