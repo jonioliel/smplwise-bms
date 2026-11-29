@@ -923,7 +923,6 @@ export const en = {
   'כל האורות': 'All the lights',
   'חשמל היום': 'Used today', // FIX-MAPS2-2570 (MH2-09): fits the tile at 360 px ("Electricity today" wrapped and was clipped)
   'הפעולה לא הצליחה.': 'The action did not succeed.',
-  'חלק מהכיבוי לא הצליח.': 'Part of the switch-off did not succeed.',
   'האור כובה': 'The light was turned off',
   '{n} אורות כובו': '{n} lights were turned off',
   'העמעום לא הצליח.': 'The dimming did not succeed.',
@@ -1305,4 +1304,14 @@ export const en = {
   'עדיין אין קישור בין אדם ללקוח החשבון או למונה שלו. ההרשאות עצמן נקבעות במשתמשים והרשאות; כאן אפשר רק להסתיר את המסך מהממשק הביתי.': 'There is no link yet between a person and their billing customer or meter. The permissions themselves are set in Users and permissions; here you can only hide the screen from the home interface.',
   // HOME-PERMS-WARN-2550 (owner Q2 = a): the room list is a display filter, not a permission
   'הרשימה רק מסתירה חדרים במסך הראשי של הממשק הביתי. היא לא מגבילה מצלמות, הקלטות או פעולות על מכשירים: אותן קובעות ההרשאות.': 'This list only hides rooms on the home interface’s main screen. It does not limit cameras, recordings or device actions: the permissions decide those.',
+  // FIX-MH3-2571
+  'לא ידוע אם המזגן נדלק. בדקו אותו לפני ששולחים שוב.': 'It is not known whether the air conditioner turned on. Check it before sending again.',
+  'נשלחה בקשה לכבות את האורות והמיזוג ב{name}': 'A request to turn off the lights and the air conditioning in {name} was sent',
+  'נשלחה בקשה לכבות את האורות והמיזוג בכל הבית': 'A request to turn off the lights and the air conditioning in the whole house was sent',
+  '{name}: נשלחה בקשה לכבות את האורות והמיזוג': '{name}: a request to turn off the lights and the air conditioning was sent',
+  'לא ידוע אם כל הכיבוי התקבל. בדקו לפני ששולחים שוב.': 'It is not known whether the whole turn-off arrived. Check before sending again.',
+  'הכיבוי לא הצליח.': 'The turn-off did not succeed.',
+  '{missing} מתוך {total} לא אישרו כיבוי': '{missing} of {total} did not confirm turning off',
+  'נשלחה בקשה לכבות את האור': 'A request to turn off the light was sent',
+  'נשלחה בקשה לכבות {n} אורות': 'A request to turn off {n} lights was sent',
 };
