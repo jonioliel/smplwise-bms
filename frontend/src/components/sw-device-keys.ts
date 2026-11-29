@@ -64,7 +64,8 @@ export class SwDeviceKeys extends LitElement {
   }
 
   async load() {
-    // SA3-01: the list and what the app holds are read together and shown together (never an add on a half-known state)
+    // SA3-01: never an add on a half-known state - the list is shown when read, the add only once the app has answered too
+    this.appKnown = false;
     const appRead = this.readApp();
     let list: DeviceKeyList | null = null;
     let failure = '';
@@ -73,6 +74,9 @@ export class SwDeviceKeys extends LitElement {
     } catch (err) {
       failure = describeError(err);
     }
+    this.listFailed = !list;
+    this.error = failure;
+    this.data = list ?? { keys: [], auth_kind: 'biometric_or_screen_lock', attestation: 'off', max: 0 };
     let app = await appRead;
     if (list && app?.pendingFp) {
       // a registration whose answer was lost: the server lists the app's waiting key - make it this phone's key
@@ -83,14 +87,11 @@ export class SwDeviceKeys extends LitElement {
           this.dispatchEvent(new CustomEvent('factors-changed', { bubbles: true, composed: true }));
         }
       } catch (err) {
-        failure = this.explain(err);
+        this.error = this.explain(err);
       }
     }
     this.app = app;
     this.appKnown = true;
-    this.listFailed = !list;
-    this.error = failure;
-    this.data = list ?? { keys: [], auth_kind: 'biometric_or_screen_lock', attestation: 'off', max: 0 };
   }
 
   private async revoke(row: DeviceKeyRow) {
