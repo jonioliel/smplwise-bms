@@ -32,6 +32,12 @@ AUTOMATION: dict[str, tuple[str, str]] = {
     # RELEASE-2570-TRAIN (FIX-AUTOMATION-2570 VD2-01): 403 forbidden, details.reason = scene_members_unknown
     "scene_members_unknown": ("לא ידוע אילו מכשירים הסצנה מפעילה (ההגדרה שלה אינה קריאה). הפעלתה דורשת הרשאה לשלוט במכשירים, לפתוח דלתות ולנטרל את האזעקה בכל ההתקנה.",
                               "It is not known which devices this scene sets (its definition cannot be read). Running it needs the permissions to control devices, open doors and disarm the alarm in the whole installation."),
+    # FIX-AUTOMATION3-2571 (VD4-04): 403 forbidden, details.reason = script_content_unknown
+    "script_content_unknown": ("לא ידוע מה הסקריפט עושה (התוכן שלו אינו קריא למערכת). הפעלתו דורשת הרשאה לשלוט במכשירים, לפתוח דלתות ולנטרל את האזעקה בכל ההתקנה, או סימון \"מותר\" של מנהל מערכת.",
+                               "It is not known what this script does (its content cannot be read). Running it needs the permissions to control devices, open doors and disarm the alarm in the whole installation, or a system administrator's \"allowed\" mark."),
+    # FIX-AUTOMATION3-2571 (VD4-09): a save warning
+    "callers_reach_sensitive": ("שימו לב: הפריט מבצע כעת פעולה רגישה, והוא מופעל גם מתוך: {names}. הם ימשיכו לפעול כרגיל; עריכה, הפעלה או הרצה ידנית שלהם תיבדק מחדש.",
+                                "Note: this item now performs a sensitive action, and it is also run from: {names}. They keep running as before; editing, enabling or running them by hand is checked again."),
     # FIX-AUTOMATION3-2571 (VD3-03): 422 alarm_managed_control
     "alarm_managed_control": ("הבקרה הזו שייכת למערכת האזעקה (עקיפת אזור) ומופעלת רק ממסך האזעקה; אי אפשר להוסיף אותה לאוטומציה, לסצנה או לסקריפט.",
                               "This control belongs to the alarm (a zone bypass) and is operated from the alarm screen only; it cannot be added to an automation, a scene or a script."),

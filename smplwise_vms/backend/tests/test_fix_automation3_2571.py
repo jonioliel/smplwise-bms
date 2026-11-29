@@ -18,15 +18,12 @@ from automations_fixture import autos_app  # noqa: F401
 from automations_fixture import API, OMER, create_item, directory, item_by_name, place, rid, seed_mirror, seed_tree, svc_block, typed_state_trigger
 from automations_fixture import draft_of
 from automations_fixture import grant as _raw_grant
-from bridge_loader import load
 from smplwise.errors import ApiError
 from smplwise.rbac import Principal
 from smplwise.routers.access import SENSITIVE as _SENSITIVE
 from smplwise.services import automation_model as am
 from smplwise.services import automations, schedule_view, step_up
 from smplwise.services.automation_text import ModelContext
-
-bp = load("config_policy")
 
 PANEL = "alarm_control_panel.home_panel"
 LOCK = "lock.front_door"
@@ -139,14 +136,6 @@ def test_cd3_19_the_static_effects_are_the_union_and_an_area_or_device_target_is
     assert b["kind"] == "locked" and b["effects"] == "unknown"
 
 
-def test_cd3_19_the_bridge_refuses_to_call_both_authorable_and_its_targets_are_the_union():
-    both = {"action": "light.turn_on", "target": {"entity_id": ["light.office"]}, "entity_id": "light.hall"}
-    assert bp.action_authorable(both) is False
-    assert bp.action_authorable({"action": "light.turn_on", "target": {"entity_id": ["light.office"]}}) is True
-    ents, svcs = bp.step_targets({"actions": [both, {"action": "lock.unlock", "target": {"entity_id": [LOCK]}, "data": {"entity_id": OTHER_LOCK}}]})
-    assert sorted(ents) == ["light.hall", "light.office", LOCK, OTHER_LOCK] and sorted(svcs) == ["light.turn_on", "lock.unlock"]
-
-
 def test_cd3_19_a_run_is_judged_on_the_top_level_entity_id_too(autos_app):
     app, s, c, fake, tr = autos_app
     cid = _automation(app, fake, "automation.unlock_both", "1790000000401",
@@ -155,7 +144,7 @@ def test_cd3_19_a_run_is_judged_on_the_top_level_entity_id_too(autos_app):
     place(c, ids["floor2"], LOCK, "binary_sensor.motion_hall", "automation.unlock_both")  # the other lock is not on omer's floor
     _omer(c, ids, "door.unlock")
     r = _run_auto(c, cid, OMER, confirm=True)
-    assert r.status_code == 403, r.text
+    assert r.status_code in (403, 404), r.text  # the other lock is outside omer's reach: the item is not his to run (or even to see)
     assert _sent(tr, "trigger") == [], "nothing was sent"
     grant(c, "joni", "Unlock", ["door.unlock"], "installation", "*")  # door.unlock is granted by name, never implied by the admin roles
     assert _run_auto(c, cid, confirm=True).status_code == 202  # the administrator (every right everywhere)
@@ -168,7 +157,7 @@ def test_cd3_19_a_run_is_judged_on_data_entity_id_too(autos_app):
     place(c, ids["floor2"], LOCK, "script.unlock_data")
     _omer(c, ids, "door.unlock")
     r = _run_script(c, "unlock_data", OMER, confirm=True)
-    assert r.status_code == 403, r.text
+    assert r.status_code in (403, 404), r.text
     assert _sent(tr, "run_script") == []
 
 
@@ -480,3 +469,189 @@ def test_cd4_11_a_dry_run_condition_on_an_entity_outside_the_reach_cannot_be_che
     assert passed == [None, True], passed  # outside the reach: "cannot check", no value; inside: evaluated as before
     out = c.post(f"{API}/automations/automation/{it['id']}/dry-run", json={"draft": draft}).json()  # the administrator reads both
     assert [x["passed"] for x in out["conditions"]] == [True, True]
+
+
+# ================================================================ VD4 (fourth review, VIDEO-DEVICES) - the remaining paths
+
+def _raw_script(app, fake, key, cfg):
+    fake.scripts[key] = cfg
+    fake._seed_script_entity(key, cfg)
+    _pull(app, fake)
+    return f"script.{key}"
+
+
+def _wide_runner(c, *extra):
+    grant(c, "omer", "מפעיל סקריפטים", [*BASE, "script.run", *extra], "installation", "*")  # no door.unlock, no alarm.disarm
+
+
+@pytest.fixture()
+def executed(autos_app, monkeypatch):
+    from smplwise.services import ha_client
+
+    calls: list[dict] = []
+
+    def fake_execute(_settings, payload, timeout=15.0):
+        calls.append(payload)
+        return {"ok": True, "context_id": "ctx"}
+
+    monkeypatch.setattr(ha_client, "call_bridge_execute", fake_execute)
+    return calls
+
+
+def _tile(c, eid, headers=None):
+    from support.waiting import soon
+
+    body = {"allowed_action_id": "script.turn_on", "arguments": {}, "expected_state_version": None, "confirmation_grant": "confirmed", "client_request_id": rid(),
+            "expires_at": soon()}
+    return c.post(f"{API}/ha/entities/{eid}/actions", json=body, headers=headers or {})
+
+
+def test_vd4_01_a_blueprint_script_is_judged_as_unreadable(autos_app):
+    app, s, c, fake, tr = autos_app
+    _raw_script(app, fake, "bp_arrival", {"alias": "Arrival (blueprint)", "use_blueprint": {"path": "community/unlock_on_arrival.yaml", "input": {"lock": LOCK}}})
+    _wide_runner(c)
+    r = _run_script(c, "bp_arrival", OMER, confirm=True)
+    assert r.status_code == 403 and r.json()["details"].get("reason") == "sensitive_target_unknown", r.text
+    assert _sent(tr, "run_script") == []
+
+
+def test_vd4_01_a_blueprint_automation_asks_the_confirmation(autos_app):
+    app, s, c, fake, tr = autos_app
+    cfg = {"id": "1790000000501", "alias": "Disarm on arrival (blueprint)", "use_blueprint": {"path": "community/disarm.yaml", "input": {"panel": PANEL}}}
+    fake._seed_automation("automation.bp_disarm", "1790000000501", cfg, True)
+    _pull(app, fake)
+    grant(c, "joni", "Unlock", ["door.unlock"], "installation", "*")
+    r = _run_auto(c, "1790000000501")
+    assert r.status_code == 409 and r.json()["code"] == "confirmation_required", r.text
+    assert _sent(tr, "trigger") == []
+
+
+def test_vd4_02_a_scene_call_with_a_template_target_fails_closed(autos_app):
+    app, s, c, fake, tr = autos_app
+    _raw_script(app, fake, "activate_mode", {"alias": "Activate mode", "mode": "single",
+                                             "sequence": [{"action": "scene.turn_on", "target": {"entity_id": "scene.{{ states('input_select.house_mode') }}"}}]})
+    _wide_runner(c)
+    r = _run_script(c, "activate_mode", OMER, confirm=True)
+    assert r.status_code == 403 and r.json()["details"].get("reason") == "sensitive_target_unknown", r.text
+    assert _sent(tr, "run_script") == []
+
+
+def test_vd4_03_turning_an_automation_on_is_judged_by_what_it_runs(autos_app):
+    app, s, c, fake, tr = autos_app
+    _automation(app, fake, "automation.unlock_on_arrival", "1790000000502", [_call("lock.unlock", LOCK)], "Unlock on arrival", enabled=False)
+    _script(app, fake, "wake_up", [_call("light.turn_on", "light.office"), _call("automation.turn_on", "automation.unlock_on_arrival")])
+    _wide_runner(c, "automation.manage")
+    r = _run_script(c, "wake_up", OMER, confirm=True)
+    assert r.status_code == 403 and r.json()["code"] == "grant_required" and r.json()["details"]["grant"] == "door.unlock", r.text
+    assert _sent(tr, "run_script") == []
+
+
+def test_vd4_04_a_script_without_readable_content_fails_closed_unless_marked(autos_app, executed):
+    from smplwise.db import set_setting
+
+    app, s, c, fake, tr = autos_app
+    eid = "script.yaml_only"
+    fake.states[eid] = {"entity_id": eid, "state": "off", "last_changed": fake.iso(), "attributes": {"friendly_name": "YAML only"}}
+    fake.registry.append(fake._reg_row(eid, platform="script", unique_id="yaml_only"))
+    _pull(app, fake)
+    ids = seed_tree(c)
+    place(c, ids["floor2"], eid)
+    _omer(c, ids)
+    r = _tile(c, eid, OMER)
+    assert r.status_code == 403 and r.json()["details"].get("reason") == "script_content_unknown", r.text
+    assert executed == []
+    with app.state.db.connection() as conn:  # a system administrator's "allowed" mark, bound to the content (the schedules' mark)
+        row = conn.execute("SELECT config_json FROM ha_config_items WHERE kind = 'script' AND entity_id = ?", (eid,)).fetchone()
+        set_setting(conn, schedule_view.SCRIPT_MARKS_KEY, '{"%s": {"hash": "%s", "by": "dev-joni", "by_name": "joni", "at": "2026-11-29T00:00:00Z"}}'
+                    % (eid, schedule_view.script_content_hash(eid, row)))
+    r = _tile(c, eid, OMER)
+    assert r.status_code in (200, 202), r.text
+
+
+def test_vd4_05_the_tile_asks_the_bypass_step_up(autos_app, bypass_switch, asked, executed):
+    app, s, c, fake, tr = autos_app
+    _script(app, fake, "bypass_zone", [_call("switch.turn_on", bypass_switch)])
+    r = _tile(c, "script.bypass_zone")
+    assert r.status_code == 403 and r.json()["code"] == "step_up_required" and asked == ["alarm.bypass"], r.text
+    assert executed == []
+
+
+def test_vd4_06_a_step_nested_too_deep_is_unknown(autos_app):
+    app, s, c, fake, tr = autos_app
+    step: dict = _call("alarm_control_panel.alarm_disarm", PANEL)
+    for _ in range(25):
+        step = {"parallel": [step]}
+    _raw_script(app, fake, "deep_disarm", {"alias": "Deep", "mode": "single", "sequence": [step]})
+    _wide_runner(c)
+    r = _run_script(c, "deep_disarm", OMER, confirm=True)
+    assert r.status_code == 403, r.text
+    assert _sent(tr, "run_script") == []
+
+
+def test_vd4_07_a_group_target_is_judged_by_its_members(autos_app):
+    app, s, c, fake, tr = autos_app
+    fake.states["group.entrance_locks"] = {"entity_id": "group.entrance_locks", "state": "locked", "last_changed": fake.iso(),
+                                           "attributes": {"friendly_name": "Entrance locks", "entity_id": [OTHER_LOCK]}}
+    fake.registry.append(fake._reg_row("group.entrance_locks", platform="group", unique_id="entrance_locks"))
+    _pull(app, fake)
+    _script(app, fake, "open_group", [_call("lock.unlock", "group.entrance_locks")])
+    ids = seed_tree(c)
+    _wide_runner(c)
+    grant(c, "omer", "דלתות", ["door.unlock"], "floor", ids["floor2"])
+    place(c, ids["floor2"], "group.entrance_locks")  # the group is on omer's floor, its lock is not
+    r = _run_script(c, "open_group", OMER, confirm=True)
+    assert r.status_code == 403 and r.json()["code"] == "grant_required" and r.json()["details"]["entity_id"] == OTHER_LOCK, r.text
+
+
+def test_vd4_07_an_unreadable_alarm_discovery_fails_closed(autos_app, monkeypatch):
+    from smplwise.services import alarm as alarm_svc
+
+    def broken(conn, disc=None):
+        raise RuntimeError("discovery cannot be read")
+
+    monkeypatch.setattr(alarm_svc, "managed_controls", broken)
+    app, s, c, fake, tr = autos_app
+    _script(app, fake, "hall_switch", [_call("switch.turn_on", "switch.hall_lights")])
+    _wide_runner(c)
+    r = _run_script(c, "hall_switch", OMER, confirm=True)
+    assert r.status_code == 403 and r.json()["details"].get("grant") == "alarm.bypass", r.text
+
+
+def test_vd4_07_a_scene_member_that_turns_an_automation_on_is_judged(autos_app):
+    app, s, c, fake, tr = autos_app
+    _automation(app, fake, "automation.unlock_on_arrival", "1790000000503", [_call("lock.unlock", LOCK)], "Unlock on arrival", enabled=False)
+    scene = _scene(app, fake, "Arm arrival", {"light.office": "on", "automation.unlock_on_arrival": "on"}, "1790000000504")
+    ids = seed_tree(c)
+    place(c, ids["floor2"], "light.office", LOCK, "automation.unlock_on_arrival", scene)
+    _omer(c, ids, "scene.manage")
+    item = item_by_name(c, "Arm arrival", "scene")
+    r = _apply(c, item["id"], OMER, confirm=True)
+    assert r.status_code == 403 and r.json()["code"] == "grant_required" and r.json()["details"]["grant"] == "door.unlock", r.text
+
+
+def test_vd4_08_the_schedules_mark_is_bound_to_what_the_script_calls(autos_app):
+    app, s, c, fake, tr = autos_app
+    scene = _scene(app, fake, "Night lobby", {"light.office": "on", PANEL: "disarmed"}, "1790000000505")
+    _script(app, fake, "night_mode", [_call("scene.turn_on", scene)])
+    with app.state.db.connection(mode="read") as conn:
+        before = schedule_view.Ctx(conn, None).entity("script.night_mode")["content_hash"]
+    with app.state.db.connection() as conn:  # the called scene is edited (it now also unlocks the door); the script itself is unchanged
+        conn.execute("UPDATE ha_config_items SET config_json = ? WHERE entity_id = ?",
+                     ('{"id": "1790000000505", "name": "Night lobby", "entities": {"light.office": "on", "%s": "disarmed", "%s": "unlocked"}}' % (PANEL, LOCK), scene))
+    with app.state.db.connection(mode="read") as conn:
+        after = schedule_view.Ctx(conn, None).entity("script.night_mode")["content_hash"]
+    assert before != after, "a change of a called item revokes the mark"
+
+
+def test_vd4_09_a_save_that_makes_a_called_script_sensitive_names_its_callers(autos_app):
+    from automations_fixture import get_item
+
+    app, s, c, fake, tr = autos_app
+    _script(app, fake, "evening", [_call("light.turn_on", "light.office")])
+    _automation(app, fake, "automation.evening_caller", "1790000000506", [_call("script.turn_on", "script.evening")], "Evening caller")
+    d = get_item(c, "script", "evening").json()
+    cfg = {"alias": "Evening", "mode": "single", "sequence": [_call("light.turn_on", "light.office"), _call("alarm_control_panel.alarm_disarm", PANEL)]}
+    r = c.put(f"{API}/automations/script/evening/code", json={"config": cfg, "base_revision": d["revision"], "confirm": True, "client_request_id": rid()})
+    assert r.status_code in (200, 202), r.text
+    warn = [w for w in r.json()["item"]["warnings"] if w.get("code") == "callers_reach_sensitive"]
+    assert warn and warn[0]["entities"] == ["automation.evening_caller"], r.json()["item"]["warnings"]

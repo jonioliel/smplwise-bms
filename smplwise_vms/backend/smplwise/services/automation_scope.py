@@ -152,6 +152,7 @@ class Ctx:
         self._scheduler_present: bool | None = None
         self._device_names: dict[str, str | None] = {}
         self._alarm_controls: set[str] | None = None
+        self._alarm_controls_unknown = False
 
     @property
     def access(self) -> Access:
@@ -207,9 +208,24 @@ class Ctx:
 
             try:
                 self._alarm_controls = {e for e in alarm_svc.managed_controls(self.conn) if not e.startswith("alarm_control_panel.")}
-            except Exception:  # noqa: BLE001 - an alarm discovery that cannot be read never breaks the automations screens
+            except Exception:  # noqa: BLE001 - VD4-07: an alarm discovery that cannot be read fails CLOSED: every switch / select counts
+                self._alarm_controls_unknown = True
                 self._alarm_controls = set()
-        return entity_id in self._alarm_controls
+        return self._alarm_controls_unknown or entity_id in self._alarm_controls
+
+    def registry_entity(self, registry_id: Any) -> str | None:
+        """VD4-07: the entity id a device action names by its entity-registry id (or by its entity id), from the mirror; None = not known."""
+        if not isinstance(registry_id, str) or not registry_id:
+            return None
+        if pol.ENTITY_RE.match(registry_id):
+            return registry_id
+        row = self.conn.execute("SELECT entity_id FROM ha_entities WHERE registry_id = ? AND removed_at IS NULL", (registry_id,)).fetchone()
+        return row["entity_id"] if row is not None else None
+
+    def device_entities(self, device_id: Any) -> list[str]:
+        if not isinstance(device_id, str) or not device_id:
+            return []
+        return [r[0] for r in self.conn.execute("SELECT entity_id FROM ha_entities WHERE device_id = ? AND removed_at IS NULL", (device_id,)).fetchall()]
 
     def door_cover(self, entity_id: str) -> bool:
         if not entity_id.startswith("cover."):
@@ -351,6 +367,12 @@ def facts_of(ctx: Ctx, kind: str, rd: dict[str, Any], *, entity_id: str | None =
             f["targets"].append(m["entity_id"])
             f["steps"].extend(member_steps(ctx, m["entity_id"], m["state"]))  # VD3-10: a script / group member by what it runs
         return _finish(ctx, f)
+    if "use_blueprint" in (rd.get("extras") or []) or (isinstance(rd.get("config"), dict) and "use_blueprint" in rd["config"]):
+        # VD4-01: an item made from a blueprint keeps its triggers and actions in the blueprint file, which Arx cannot read - it may do
+        # anything: unknown effects and a sensitive step of unknown target (the strongest rights, the confirmation, both step-ups)
+        f["unknown_effects"] = True
+        f["steps"].append({"path": "use_blueprint", "action": None, "entity_id": "", "role": "locked", "sens": "locked"})
+        f["steps"].extend([_unknown_step("use_blueprint", "alarm_control_panel.alarm_disarm"), _unknown_step("use_blueprint", "lock.unlock")])
     f["trigger_entities"] = model.trigger_entities(d) if kind == "automation" else []
     f["condition_entities"] = model.condition_entities(d) if kind == "automation" else []
     for w in model.walk_draft(d):
@@ -362,6 +384,19 @@ def facts_of(ctx: Ctx, kind: str, rd: dict[str, Any], *, entity_id: str | None =
             if role == "device":
                 for e in b["entity_ids"]:
                     cls = pol.sensitive_class_of(b["action"], ctx.entity_class(e))
+                    if e.startswith("group."):
+                        # VD4-07: Home Assistant expands a group: each member is judged (unreadable = unknown); the group stays a target
+                        members, unreadable = _expand_groups(ctx, [e])
+                        for m in members:
+                            if ctx.alarm_control(m):
+                                f["steps"].append(alarm_control_step(w.path, b["action"], m))
+                            elif pol.sensitive_class_of(b["action"], ctx.entity_class(m)):
+                                f["steps"].append({"path": w.path, "action": b["action"], "entity_id": m, "role": "device",
+                                                   "sens": pol.sensitive_class_of(b["action"], ctx.entity_class(m))})
+                        if unreadable and pol.SENSITIVE_ACTION_RE.match(b["action"]):
+                            f["steps"].append(_unknown_step(w.path, b["action"]))
+                        elif unreadable and b["action"].split(".", 1)[0] in ("switch", "select"):
+                            f["steps"].append({**alarm_control_step(w.path, b["action"], ""), "unknown_target": True})
                     if ctx.alarm_control(e):
                         f["steps"].append(alarm_control_step(w.path, b["action"], e))  # VD3-03
                     else:
@@ -397,14 +432,16 @@ def _unknown_step(path: str, action: str) -> dict[str, Any]:
     return {"path": path, "action": action, "entity_id": "", "role": "device", "sens": pol.sensitive_class_of(action) or "alarm", "unknown_target": True}
 
 
+_STEPS_DEPTH = 40
+_TOO_DEEP = "__arx_too_deep__"
 _SKIP_KEYS = frozenset({"data", "target", "variables", "response_variable", "fields", "metadata", "entity_id"})
 
 
 def _steps_in(raw: Any, depth: int = 0) -> list[dict[str, Any]]:
     """FIX-AUTOMATION3-2571 (VD3-01): a locked block may be a container (`parallel`, `sequence`, a `choose` / `if` / `repeat` that is not typed):
     the block itself and every step nested in it, at any depth (bounded), never the inside of a step's own `data` / `target`."""
-    if depth > 12:
-        return []
+    if depth > _STEPS_DEPTH:
+        return [{_TOO_DEEP: True}]  # VD4-06: deeper than the bound = unknown (never "nothing")
     out: list[dict[str, Any]] = []
     if isinstance(raw, list):
         for x in raw:
@@ -438,12 +475,13 @@ def _step_sensitive(ctx: Ctx, raw: dict[str, Any], path: str, reason: str | None
     - a service whose NAME is a template (`service_template`, `{{ ... }}`): unknown, as a disarm and as an unlock;
     - `scene.apply` with literal `entities`: each sensitive member as a scene member (CD2-02), else unknown.
     `unknown_target` steps need the strongest rights installation-wide (the scene_members_unknown rule of VD2-01)."""
+    if raw.get(_TOO_DEEP):
+        return [_unknown_step(path, "alarm_control_panel.alarm_disarm"), _unknown_step(path, "lock.unlock")]  # VD4-06
     if _not_a_step(raw):
         return []
     svc = model._service_of(raw)
     if reason == "device" or ("device_id" in raw and "domain" in raw and "type" in raw):
-        action = _LOCK_DEVICE_ACTION.get(str(raw.get("domain") or ""))
-        return [_unknown_step(path, action)] if action else []
+        return _device_action_steps(ctx, raw, path)
     if "service_template" in raw or (isinstance(svc, str) and pol.has_template(svc)) or (svc is not None and not isinstance(svc, str)):
         return [_unknown_step(path, "alarm_control_panel.alarm_disarm"), _unknown_step(path, "lock.unlock")]
     if not isinstance(svc, str):
@@ -457,12 +495,67 @@ def _step_sensitive(ctx: Ctx, raw: dict[str, Any], path: str, reason: str | None
             state = st.get("state") if isinstance(st, dict) else st
             out.extend({**st_, "path": path} for st_ in member_steps(ctx, e, state if isinstance(state, str) else None))
         return out
+    raw_ids = model.step_entity_union(raw)
+    if raw_ids is None and _is_call_service(svc):
+        # VD4-02: a scene / script / automation call whose target is not a literal list (a template, an area / device / label / floor
+        # selector, `all`) may run anything: unknown, the strongest rights and both step-ups
+        return [_unknown_step(path, "alarm_control_panel.alarm_disarm"), _unknown_step(path, "lock.unlock")]
+    ids, unreadable = _expand_groups(ctx, raw_ids or [])  # VD4-07: Home Assistant expands a group target into its members
     if not pol.SENSITIVE_ACTION_RE.match(svc):
-        return [alarm_control_step(path, svc, e) for e in (model.step_entity_union(raw) or []) if ctx.alarm_control(e)]  # VD3-03
-    ids = model.step_entity_union(raw)
-    if not ids:
+        out = [alarm_control_step(path, svc, e) for e in ids if ctx.alarm_control(e)]  # VD3-03
+        if unreadable and svc.split(".", 1)[0] in ("switch", "select", "homeassistant", "input_boolean"):
+            out.append({**alarm_control_step(path, svc, ""), "unknown_target": True})  # a group Arx cannot read may hold a bypass control
+        return out
+    if not ids or unreadable:
         return [_unknown_step(path, svc)]
     return [{"path": path, "action": svc, "entity_id": e, "role": "device", "sens": pol.sensitive_class_of(svc, ctx.entity_class(e)) or "alarm"} for e in ids]
+
+
+# VD4-02: the services that run another item's content (or switch an automation on)
+_CALL_SERVICES = frozenset({"scene.turn_on", "script.turn_on", "script.toggle", "automation.trigger", "automation.turn_on", "automation.toggle",
+                            "homeassistant.turn_on", "homeassistant.toggle"})
+
+
+def _is_call_service(svc: str) -> bool:
+    return svc in _CALL_SERVICES
+
+
+def _expand_groups(ctx: Ctx, ids: list[str], depth: int = 0) -> tuple[list[str], bool]:
+    """VD4-07: (the entities a target names with every `group.*` replaced by its members, bounded; whether a group could not be read)."""
+    out: list[str] = []
+    unreadable = False
+    for e in ids:
+        if not e.startswith("group."):
+            out.append(e)
+            continue
+        members = ((ctx.entity(e) or {}).get("attributes") or {}).get("entity_id")
+        if depth >= EFFECT_DEPTH or not isinstance(members, list):
+            unreadable = True
+            continue
+        inner, unk = _expand_groups(ctx, [m for m in members if isinstance(m, str)], depth + 1)
+        out.extend(inner)
+        unreadable = unreadable or unk
+    return list(dict.fromkeys(out)), unreadable
+
+
+def _device_action_steps(ctx: Ctx, raw: dict[str, Any], path: str) -> list[dict[str, Any]]:
+    """A device action (`{device_id, domain, type, entity_id: <registry id>}`), VD3-01 / VD4-07: its registry id is resolved through the mirror;
+    a lock / an alarm panel is judged as the domain's strictest action at that entity, a switch / select that is an alarm-owned control as a
+    zone bypass; what cannot be resolved is unknown (the strongest rights) for a lock / a panel, and for a switch / select of a device that
+    has an alarm-owned control."""
+    domain = str(raw.get("domain") or "")
+    entity = ctx.registry_entity(raw.get("entity_id"))
+    if domain in _LOCK_DEVICE_ACTION:
+        action = _LOCK_DEVICE_ACTION[domain]
+        if entity and entity.startswith(f"{domain}."):
+            return [{"path": path, "action": action, "entity_id": entity, "role": "device", "sens": pol.sensitive_class_of(action) or "alarm"}]
+        return [_unknown_step(path, action)]
+    if domain in ("switch", "select"):
+        if entity:
+            return [alarm_control_step(path, f"{domain}.device_action", entity)] if ctx.alarm_control(entity) else []
+        if any(ctx.alarm_control(e) for e in ctx.device_entities(raw.get("device_id"))):
+            return [{**alarm_control_step(path, f"{domain}.device_action", ""), "unknown_target": True}]
+    return []
 
 
 def alarm_control_step(path: str, action: str, entity_id: str) -> dict[str, Any]:
@@ -539,7 +632,7 @@ def member_steps(ctx: Ctx, entity_id: str, state: str | None) -> list[dict[str, 
         return [step]
     dom = entity_id.split(".", 1)[0]
     st = (state or "").strip()
-    if dom not in ("script", "group") or (dom == "script" and st == "off"):
+    if dom not in ("script", "group", "automation") or (dom in ("script", "automation") and st == "off"):
         return []
     depth = _NEST.get()
     if depth >= EFFECT_DEPTH:
@@ -556,10 +649,10 @@ def member_steps(ctx: Ctx, entity_id: str, state: str | None) -> list[dict[str, 
             cfg = json.loads(row["config_json"]) if row is not None and row["config_json"] else None
         except ValueError:
             cfg = None
-        if row is None or row["kind"] != "script" or not isinstance(cfg, dict):
+        if row is None or row["kind"] != dom or not isinstance(cfg, dict):
             return _unknown_pair()
-        rd = drafts.read("script", cfg, ctx.model_ctx(code_view=False, scoped=False))
-        facts = facts_of(ctx, "script", rd, entity_id=entity_id, depth=EFFECT_DEPTH)
+        rd = drafts.read(dom, cfg, ctx.model_ctx(code_view=False, scoped=False))
+        facts = facts_of(ctx, dom, rd, entity_id=entity_id, depth=EFFECT_DEPTH)  # VD4-07: an automation member set on runs it unattended
         closure = run_closure(ctx, facts, entity_id=entity_id)
         steps = [x for x in facts["steps"] if x.get("sens") and x["role"] == "device"] + closure["nested"]
         if closure["unknown"]:
@@ -654,7 +747,9 @@ def scene_sensitive_steps(ctx: Ctx, scene_entity_id: str) -> tuple[list[dict[str
 # ---------------------------------------------------------------- FIX-AUTOMATION2-2570: what a human-started run reaches through the items it calls
 
 # the calls that run another item's content (`script.turn_off`, `automation.turn_on/off` switch it, they run nothing)
-_RUNS_CONTENT = frozenset({"scene.turn_on", "script.turn_on", "automation.trigger"})
+# VD4-03: `automation.turn_on` / `toggle` switch the automation on - it then runs unattended, so it is judged by its content as the enable
+# route judges it (its own sensitive steps and its closure); `turn_off` stops nothing that matters here
+_RUNS_CONTENT = frozenset({"scene.turn_on", "script.turn_on", "automation.trigger", "automation.turn_on", "automation.toggle"})
 
 
 def _runs_content(ref: dict[str, Any]) -> bool:
@@ -714,7 +809,7 @@ def run_closure(ctx: Ctx, facts: dict[str, Any], *, entity_id: str | None) -> di
     own = [s for s in facts["steps"] if s.get("sens") and s["role"] == "device"]
     step_up = own + nested + (list(UNKNOWN_SCENE_STEPS) if unknown else [])
     return {"nested": nested, "unknown": unknown, "sensitive": bool(nested or unknown or locked_sens), "step_up": step_up,
-            "classes": list(dict.fromkeys(s["sens"] for s in nested))}
+            "classes": list(dict.fromkeys(s["sens"] for s in nested)), "walked": sorted(e for e in seen if e != entity_id)}
 
 
 def closure_reasons(ctx: Ctx, closure: dict[str, Any]) -> list[dict[str, Any]]:
@@ -741,13 +836,75 @@ def item_closure_reasons(conn: sqlite3.Connection, principal: Principal, kind: s
     except ValueError:
         cfg = None
     if not isinstance(cfg, dict):
-        return [], []
+        return unreadable_script_rule(ctx, entity_id)  # VD4-04
     rd = drafts.read(kind, cfg, ctx.model_ctx(code_view=False, scoped=False))
     facts = facts_of(ctx, kind, rd, entity_id=entity_id, depth=EFFECT_DEPTH)
     closure = run_closure(ctx, facts, entity_id=entity_id)
     own = [s for s in facts["steps"] if s.get("sens") and s["role"] == "device"]
     reasons = control_reasons(ctx, list(dict.fromkeys(s["entity_id"] for s in own if s["entity_id"]))) + grant_reasons(ctx, own) + closure_reasons(ctx, closure)
+    if facts["unknown_effects"] and not any(ctx.access.wide(p) for p in (SCRIPT_RUN, SCRIPT_MANAGE)):
+        # VD4-02: a step whose effects are not known asks on the tile what it asks on the scripts panel (the run permission installation-wide)
+        reasons.append(reason("no_permission", entity_id, t("ascope.unknown_effects")))
     return closure["step_up"], reasons
+
+
+def callers_of(ctx: Ctx, entity_id: str, limit: int = 50) -> list[str]:
+    """VD4-09: the automations / scripts / scenes that run `entity_id` - directly or through other items (bounded by EFFECT_DEPTH and `limit`),
+    read from the mirror: an item whose references (typed or locked calls, `automation.turn_on` included) or scene members name it."""
+    found: list[str] = []
+    frontier = [entity_id]
+    for _ in range(EFFECT_DEPTH):
+        nxt: list[str] = []
+        for target in frontier:
+            rows = ctx.conn.execute("SELECT kind, entity_id, config_json FROM ha_config_items WHERE config_json LIKE ? AND entity_id IS NOT NULL LIMIT 200",
+                                    (f"%{target}%",)).fetchall()
+            for r in rows:
+                e = r["entity_id"]
+                if e in found or e == entity_id:
+                    continue
+                try:
+                    cfg = json.loads(r["config_json"])
+                    rd = drafts.read(r["kind"], cfg, ctx.model_ctx(code_view=False, scoped=False))
+                    facts = facts_of(ctx, r["kind"], rd, entity_id=e, depth=EFFECT_DEPTH)
+                except Exception:  # noqa: BLE001 - an item that cannot be read is not claimed as a caller
+                    continue
+                named = {ref["entity_id"] for ref in facts["refs"] if _runs_content(ref)} if r["kind"] != "scene" else {m["entity_id"] for m in rd["draft"]["members"]}
+                if target in named:
+                    found.append(e)
+                    nxt.append(e)
+                    if len(found) >= limit:
+                        return found
+        frontier = nxt
+        if not frontier:
+            break
+    return found
+
+
+def automations_on(ctx: Ctx) -> bool:
+    return str(ctx.cfg.get("automations.enabled")).lower() == "true"
+
+
+def script_marked_safe(ctx: Ctx, entity_id: str) -> bool:
+    """VD4-04 (c): a system administrator marked this script "allowed" (the schedules' mark, `POST /schedules/scripts/{id}/mark`, audited),
+    bound to its current content."""
+    from . import schedule_view
+
+    row = ctx.conn.execute("SELECT config_json FROM ha_config_items WHERE kind = 'script' AND entity_id = ?", (entity_id,)).fetchone()
+    mark = schedule_view.read_script_marks(ctx.conn).get(entity_id)
+    return isinstance(mark, dict) and mark.get("hash") == schedule_view.script_content_hash(entity_id, row)
+
+
+def unreadable_script_rule(ctx: Ctx, entity_id: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """VD4-04 (owner decision a): a script whose content Arx cannot read (a YAML / package script, a config that does not parse) while the
+    automations module is ON is judged as an unreadable scene: the strongest rights installation-wide (403 forbidden
+    `script_content_unknown`) and both step-ups - unless a system administrator marked it "allowed" (the schedules' mark). With the module
+    OFF the route's own rule stays (control of the script entity and the route's confirmation)."""
+    if not automations_on(ctx) or script_marked_safe(ctx, entity_id):
+        return [], []
+    if all(ctx.access.wide(p) for p in UNKNOWN_SCENE_PERMS):
+        return list(UNKNOWN_SCENE_STEPS), []
+    return list(UNKNOWN_SCENE_STEPS), [reason("no_permission", entity_id, t("ascope.script_content_unknown"), unknown_members=True,
+                                              unknown_reason="script_content_unknown")]
 
 
 # VD2-01: the step-up a scene of unknown members asks (it may disarm or open a door)

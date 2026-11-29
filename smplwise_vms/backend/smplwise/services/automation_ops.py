@@ -695,6 +695,9 @@ def _after_write(w: W, kind: str, item_id: str, resp: dict[str, Any], op_id: str
     except ApiError:
         pass
     store.refresh_entity_state(w.conn, entity_id)
+    callers = _callers_warning(w, entity_id, j)
+    if callers is not None:
+        warnings.append(callers)
     row = store.cache_row(w.conn, kind, item_id)
     if row is not None:
         blob = row["config_json"]
@@ -710,6 +713,29 @@ def _after_write(w: W, kind: str, item_id: str, resp: dict[str, Any], op_id: str
         return 202, {"status": "unknown", "op_id": op_id, "message": "הבקשה נשלחה; הפריט יופיע ברשימה לאחר אישור."}
     item["warnings"] = item["warnings"] + warnings
     return status, {"item": item, "op_id": op_id}
+
+
+def _callers_warning(w: W, entity_id: str | None, j: Judgement) -> dict[str, Any] | None:
+    """FIX-AUTOMATION3-2571 (VD4-09): a save that makes an item sensitive (its own steps or what it calls) while other automations / scripts /
+    scenes run it lists them in a warning (and on the audit row): they keep running (DR-7: no retroactive block), and their next edit, enable
+    or human run is judged again with this content. Never a refusal; a failure to look is silent (nothing to warn about is not claimed)."""
+    if not entity_id or j.facts is None:
+        return None
+    try:
+        now_sens = bool(j.facts.get("sensitive")) or scope.run_closure(w.ctx, j.facts, entity_id=entity_id)["sensitive"]
+        was_sens = j.old_facts is not None and (bool(j.old_facts.get("sensitive")) or scope.run_closure(w.ctx, j.old_facts, entity_id=entity_id)["sensitive"])
+        if not now_sens or was_sens:
+            return None
+        callers = scope.callers_of(w.ctx, entity_id)
+    except Exception:  # noqa: BLE001 - the warning is advice; the write itself already happened
+        return None
+    if not callers:
+        return None
+    from ..i18n import t
+
+    w.details.update(callers_reach_sensitive=callers)
+    names = ", ".join(w.ctx.name_of(e) for e in callers[:10])
+    return {"path": "", "code": "callers_reach_sensitive", "message": str(t("ascope.callers_reach_sensitive", names=names)), "entities": callers}
 
 
 def fresh_stored(w: W, kind: str, item_id: str, row: view.Row) -> dict[str, Any]:
@@ -1182,6 +1208,12 @@ def run_script(w: W, item_id: str, fields: dict[str, Any], confirm: bool, client
         closure = scope.run_closure(w.ctx, facts, entity_id=row.entity_id)  # FIX-AUTOMATION2-2570
         w.details.update(_closure_details(closure))  # a refusal's audit row names what the called items reach too
         reasons = reasons or scope.closure_reasons(w.ctx, closure)
+        if rd is None and row.entity_id:
+            # FIX-AUTOMATION3-2571 (VD4-04 a): a script whose content Arx cannot read, with the module on: the unreadable-scene rule (or the mark)
+            us_steps, us_reasons = scope.unreadable_script_rule(w.ctx, row.entity_id)
+            reasons = reasons or us_reasons
+            if us_steps:
+                closure = {**closure, "sensitive": True, "step_up": closure["step_up"] + us_steps}
         if reasons:
             raise reason_error(reasons[0])
         variables = _field_variables(rd, fields)

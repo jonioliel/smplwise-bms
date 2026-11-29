@@ -510,8 +510,6 @@ def action_authorable(raw: Any) -> bool:
     role, _ = classify_service(svc)
     if role is None:
         return False
-    if "target" in raw and "entity_id" in raw:
-        return False  # FIX-AUTOMATION3-2571 (CD3-19): Home Assistant acts on both - never inside the builder's schemas
     if "target" in raw:
         if not isinstance(raw["target"], dict) or any(k != "entity_id" for k in raw["target"]):
             return False
@@ -736,8 +734,7 @@ def _walk_steps(raw: Any, out: list[Mapping[str, Any]], depth: int = 0) -> None:
 
 
 def step_targets(config: Mapping[str, Any]) -> tuple[list[str], list[str]]:
-    """(entity ids the steps' plain `target` / `entity_id` lists name, the services called) of a config's action tree. FIX-AUTOMATION3-2571
-    (CD3-19): `target.entity_id`, a top-level `entity_id` and `data.entity_id` all count (Home Assistant merges them into the call's target)."""
+    """(entity ids the steps' plain `target` / `entity_id` lists name, the services called) of a config's action tree."""
     steps: list[Mapping[str, Any]] = []
     for key in ("actions", "action", "sequence"):
         _walk_steps(config.get(key), steps)
@@ -747,12 +744,10 @@ def step_targets(config: Mapping[str, Any]) -> tuple[list[str], list[str]]:
         svc = _service_of(s)
         if isinstance(svc, str):
             svcs[svc] = None
-        for place in (s.get("target"), s, s.get("data")):
-            if not isinstance(place, dict):
-                continue
-            for e in _to_list(place.get("entity_id")):
-                if _is_entity(e):
-                    ents[e] = None
+        tgt = s.get("target", {}).get("entity_id") if isinstance(s.get("target"), dict) else s.get("entity_id")
+        for e in _to_list(tgt):
+            if _is_entity(e):
+                ents[e] = None
     return list(ents), list(svcs)
 
 

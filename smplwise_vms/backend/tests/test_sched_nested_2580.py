@@ -75,6 +75,9 @@ def nested(sched_app):  # noqa: F811 - the shared fixture
     app, s, c, fake, tr = sched_app
     _seed(app, fake)
     assert c.post(f"{API}/ha/bridge/ping", json=ha_bridge.sign(tr.secret, {"version": "0.6.1"})).status_code == 200
+    # FIX-AUTOMATION3-2571: CREATING a schedule of these items is judged for what they reach too (CD3-21 / VD3-04) - the administrator who
+    # creates them holds door.unlock (granted by name, never implied by a role) and marks the scripts (owner decision 2)
+    grant(c, "joni", "Unlock", ["door.unlock"])
     return app, s, c, fake, tr
 
 
@@ -91,6 +94,8 @@ def asked(monkeypatch):
 
 
 def _schedule(c, service: str, entity: str, name: str, **extra: Any) -> str:
+    if entity.startswith("script."):  # FIX-AUTOMATION3-2571: a script that reaches a disarm / unlock through a call needs the mark too
+        assert c.post(f"{API}/schedules/scripts/{entity}/mark", json={"undo": False}).status_code == 200
     d = draft_of(name, [slot("06:15:00", None, act(service, entity))])
     r = c.post(f"{API}/schedules", json={"draft": d, "enabled": True, "client_request_id": rid(), **extra})
     assert r.status_code == 201, r.text
@@ -184,10 +189,10 @@ def test_run_now_of_a_script_that_disarms_through_a_scene_asks_the_step_up(neste
 def test_run_now_of_a_script_that_unlocks_through_another_script_asks_the_door_step_up(nested, asked):
     app, s, c, fake, tr = nested
     sid = _schedule(c, "script.turn_on", "script.via_unlocker", "Via unlocker")
-    assert _run(c, sid, confirm=True).json()["code"] == "grant_required"  # the nested unlock needs door.unlock, even for the administrator
+    _noa(c)
+    assert _run(c, sid, NOA, confirm=True).json()["code"] == "grant_required"  # the nested unlock needs door.unlock (noa has none)
     assert asked == [], "the grant is judged before the step-up"
-    grant(c, "joni", "Unlock", ["door.unlock"])
-    r = _run(c, sid, confirm=True)
+    r = _run(c, sid, confirm=True)  # the administrator holds door.unlock (the fixture)
     assert r.status_code == 403 and r.json()["code"] == "step_up_required", r.text
     assert asked == ["door.open"] and _runs_sent(tr) == []
 

@@ -367,6 +367,9 @@ class Ctx:
         if cls == "script":
             out["content_hash"] = script_content_hash(entity_id, row)
             res = self._script_facts(entity_id, row, out)
+            walked = (res.get("_closure") or {}).get("walked") or []
+            if walked:  # VD4-08: the mark is bound to what the script calls too - a change of a called item revokes it by itself
+                res["content_hash"] = script_content_hash(entity_id, row, conn=self.conn, called=walked)
             self._approval(entity_id, res)
             return res
         res = out if row is None else self._config_facts(entity_id, cls, row, out)
@@ -442,6 +445,13 @@ class Ctx:
 def _lowering_step(step: dict[str, Any]) -> bool:
     action, sens = step.get("action") or "", step.get("sens")
     if action in (policy.LOWERING_ARM_OFF, "lock.unlock", "lock.open"):
+        return True
+    # FIX-AUTOMATION3-2571 (VD4-08): a zone bypass control, a bypass arming, any other panel service (alarm_trigger ...) and a sensitive step
+    # whose target is not known lower the protection too
+    if step.get("alarm_control") or step.get("unknown_target"):
+        return True
+    if sens == "alarm" and action not in ("alarm_control_panel.alarm_arm_home", "alarm_control_panel.alarm_arm_away", "alarm_control_panel.alarm_arm_night",
+                                          "alarm_control_panel.alarm_arm_vacation"):
         return True
     return sens in ("door", "gate", "garage") and action in ("cover.open_cover", "cover.set_cover_position", "cover.toggle")
 
@@ -978,7 +988,7 @@ def read_script_marks(conn: sqlite3.Connection) -> dict[str, dict[str, Any]]:
     return {k: v for k, v in data.items() if isinstance(k, str) and isinstance(v, dict)} if isinstance(data, dict) else {}
 
 
-def script_content_hash(entity_id: str, row: sqlite3.Row | None) -> str:
+def script_content_hash(entity_id: str, row: sqlite3.Row | None, *, conn: sqlite3.Connection | None = None, called: list[str] | tuple[str, ...] = ()) -> str:
     """What a mark is bound to: the script's configuration as the automations mirror holds it (`ha_config_items.config_json`, canonical JSON). A
     script whose configuration Arx cannot read at all hashes to its id alone - a change Arx cannot see cannot revoke its mark (recorded)."""
     cfg: Any = None
@@ -989,7 +999,14 @@ def script_content_hash(entity_id: str, row: sqlite3.Row | None) -> str:
             cfg = row["config_json"]
     import hashlib
 
-    return hashlib.sha256(model.canonical({"entity_id": entity_id, "config": cfg}).encode("utf-8")).hexdigest()[:16]
+    doc: dict[str, Any] = {"entity_id": entity_id, "config": cfg}
+    if called and conn is not None:
+        # FIX-AUTOMATION3-2571 (VD4-08): the configurations of every item the script reaches (its closure), so that editing a called scene /
+        # script revokes the mark; a script that calls nothing hashes exactly as before
+        rows = {r["entity_id"]: r["config_json"] for r in conn.execute(
+            f"SELECT entity_id, config_json FROM ha_config_items WHERE entity_id IN ({','.join('?' * len(called))})", list(called)).fetchall()}
+        doc["called"] = {e: rows.get(e) for e in sorted(called)}
+    return hashlib.sha256(model.canonical(doc).encode("utf-8")).hexdigest()[:16]
 
 
 def script_approval_view(ctx: Ctx, entity_id: str, info: dict[str, Any]) -> dict[str, Any]:

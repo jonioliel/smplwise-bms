@@ -325,7 +325,8 @@ def _run_action(entity_id: str, body: ActionBody, request: Request, principal: P
         from ..services import automation_ops
 
         # CD2-02: a scene that disarms / bypass-arms / unlocks asks the step-up proof of that manual action (after the grants and the confirmation)
-        for su in dict.fromkeys(automation_ops.SCENE_STEP_UP[s["action"]] for s in scene_steps if s.get("action") in automation_ops.SCENE_STEP_UP):
+        # FIX-AUTOMATION3-2571 (VD4-05): the shared table - a zone bypass control asks alarm.bypass, an unknown target the disarm's and the door's
+        for su in automation_ops.step_up_actions(scene_steps):
             step_up.guard_action(conn, request, principal, su)
     if not service_identity.identity_ok(principal, settings):  # CR-008: the Arx remote channel is the same HA user; USR2 P3: a local one, the service identity
         raise ApiError(403, "identity_unmapped", "לא ניתן למפות את הזהות לפעולת ההתקן.")
