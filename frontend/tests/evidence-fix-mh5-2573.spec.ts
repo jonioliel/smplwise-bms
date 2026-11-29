@@ -52,12 +52,12 @@ test.describe('MH5-10: who is home - unknown is not "not home"', () => {
       ]);
       const rows = home(page).locator('.prow');
       await expect(rows).toHaveCount(4);
+      await shot(page, 'presence', info.project.name + (scheme === 'dark' ? '-dark' : '')); // before the checks: the base's picture too
       const yon = rows.filter({ hasText: 'יונתן' });
       await expect(yon).toContainText('לא ידוע');
       await expect(yon).not.toContainText('לא בבית');
       await expect(yon).toContainText('דיווח אחרון');
       await expect(rows.filter({ hasText: 'יובל' })).toContainText('לא בבית');
-      await shot(page, 'presence', info.project.name + (scheme === 'dark' ? '-dark' : ''));
     });
   }
 });
