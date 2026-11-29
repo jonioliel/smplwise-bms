@@ -501,8 +501,10 @@ def create_anchor(floor_id: str, body: AnchorIn, request: Request, principal: Pr
             raise ApiError(422, "not_placeable", "תזמון אינו התקן ואי אפשר למקם אותו על המפה.")
         if body.layer_id == "cameras":  # default layer by domain unless the editor chose one
             body.layer_id = "doors" if ent["domain"] in ("lock", "cover") else "lights" if ent["domain"] in ("light", "switch", "fan") else "sensors"
-        _require_door_placement(conn, principal, request, body.resource_id, floor_id)
-        _require_entity_placement(conn, principal, request, body.resource_id, floor_id)  # FIX-SA4-2572 (SA4-01)
+        if door_authority.is_door_entity(conn, body.resource_id):
+            _require_door_placement(conn, principal, request, body.resource_id, floor_id)  # a WisKey door: its own source check (SEC-WXD M2)
+        else:
+            _require_entity_placement(conn, principal, request, body.resource_id, floor_id)  # FIX-SA4-2572 (SA4-01): every other entity
     dup = store.placed_anchor(conn, floor_id, body.resource_type, body.resource_id)
     if dup:
         raise conflict("already_placed", "הפריט כבר מוצב על הקומה הזו.", anchor_id=dup["id"])

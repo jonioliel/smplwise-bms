@@ -104,7 +104,9 @@ def test_matrix_by_role_scope_and_deny(settings):
     anchor = {"resource_type": "ha_entity", "resource_id": "lock.front", "x": 0.2, "y": 0.2, "layer_id": "doors"}
     assert st("eli", "post", f"/api/v1/floors/{f3}/anchors", json=anchor) == 403
     assert st("vera", "post", f"/api/v1/floors/{f2}/anchors", json=anchor) == 403
-    assert st("eli", "post", f"/api/v1/floors/{f2}/anchors", json=anchor) == 201
+    # FIX-SA4-2572 (SA4-01): an entity anchored nowhere is placed by an installation-wide placement editor only, never by a floor editor
+    assert st("eli", "post", f"/api/v1/floors/{f2}/anchors", json=anchor) == 403
+    assert c.post(f"/api/v1/floors/{f2}/anchors", json=anchor).status_code == 201
     zone = {"name": "z", "kind": "room", "polygon": [{"x": 0.1, "y": 0.1}, {"x": 0.4, "y": 0.1}, {"x": 0.4, "y": 0.4}]}
     assert st("omer", "post", f"/api/v1/floors/{f2}/zones", json=zone) == 403 and st("eli", "post", f"/api/v1/floors/{f2}/zones", json=zone) == 201
     assert st("vera", "post", f"/api/v1/plan-versions/{drafts[f2]}/publish") == 403
