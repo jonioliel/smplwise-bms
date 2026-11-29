@@ -1,4 +1,4 @@
-import { LitElement, css, html, nothing } from 'lit';
+import { LitElement, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import '../../components/sw-icon';
 import '../../components/sw-segmented';
@@ -15,7 +15,7 @@ import { DEFAULT_RULES, readableAlerts, water, type EventsSummary, type LeakRule
 import type { SnoozeSettings } from '../../api/water-billing';
 import { navigate } from '../../router';
 import { onWaterAccess, waterAccess, type WaterAccess } from '../../water/access';
-import { waterCss } from '../../water/styles';
+import { alertsPagesCss, waterCss } from '../../water/styles';
 import { durationWords, eventChip, eventKindLabel, eventValue } from '../../water/ui';
 import { snoozeLabel, snoozeUntil } from '../../water/billing-format';
 import { wt, wtLang } from '../../water/i18n';
@@ -82,15 +82,7 @@ export class WaterAlertsPage extends LitElement {
   /** UTIL-FOLLOWUPS-2580: the measured pages of the table card (keep the place on a poll, a resize and the older-alerts key) */
   private fit = new PageFit(this, () => this.renderRoot.querySelector<HTMLElement>('[data-alerts-region]'), () => this.phase === 'ready' && this.items.length > 0 && this.overflowing, undefined, { keep: true, content: true });
 
-  static styles = [waterCss, bubbleChrome, css`
-    .fitsec { display: block; }
-    [data-alerts-region] sw-table { --sw-table-min: 0; }
-    .pg { display: inline-flex; align-items: center; gap: var(--sw-s-2); }
-    .more-row { justify-content: center; padding-block: var(--sw-s-2); }
-    @media screen and (min-width: 1024px) and (min-height: 560px) {
-      :host([data-fit][data-long-lists='paged']) [data-alerts-region] { overflow: hidden; }
-    }
-  `];
+  static styles = [waterCss, bubbleChrome, alertsPagesCss];
 
   protected willUpdate() {
     this.toggleAttribute('data-fit', this.fit.fits);
