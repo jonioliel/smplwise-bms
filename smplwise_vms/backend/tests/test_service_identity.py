@@ -343,6 +343,15 @@ def test_local_user_cannot_run_a_script_or_a_scene_through_device_control(lx_app
     with lx.db.connection() as conn:
         conn.execute("INSERT INTO ha_users(id, name, username, is_active, is_admin, synced_at) VALUES (?, 'SmplWise Arx Service', 'arxsvc', 1, 0, ?)", (SID, now_iso()))
         set_setting(conn, si.SETTING, SID)
+    # GATE-RUN1-FIX-2571: VD2-01 (FIX-AUTOMATION-2570) - the fixture's scene has no readable members, so it is refused fail-closed (whoever lacks
+    # control, door.unlock and alarm.disarm installation-wide) before the service identity is asked: audited, nothing sent
+    r = _action(c, entity="scene.evening", action="scene.turn_on", crid="s-u", confirmation_grant="confirmed")
+    assert r.status_code == 403 and r.json()["details"]["reason"] == "scene_members_unknown", r.text
+    assert calls == []
+    # from here its members are known (its state lists the lobby light, an everyday member): the service-identity rule is what refuses it
+    with lx.db.connection() as conn:
+        conn.execute("UPDATE ha_entities SET attributes_json = ? WHERE entity_id = 'scene.evening'",
+                     (json.dumps({"friendly_name": "Evening", "entity_id": ["light.lobby"]}),))
     for i, (entity, action) in enumerate((("script.open_front", "script.turn_on"), ("scene.evening", "scene.turn_on"))):
         r = _action(c, entity=entity, action=action, crid=f"s-{i}", confirmation_grant="confirmed")
         assert r.status_code == 403 and r.json()["code"] == "service_identity_refused", r.text
