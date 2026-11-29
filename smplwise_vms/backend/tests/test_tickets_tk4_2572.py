@@ -19,6 +19,7 @@ import uuid
 
 import pytest
 
+from hygiene import installation_day
 from test_tickets_claim_instalments import _approve, _instalment
 from test_tickets_claim_prefill import _claim_page, _ordered, hdr
 from test_tickets_rfq import detail as rfq_detail
@@ -169,7 +170,7 @@ def test_tk4_04_the_schedule_and_the_costs_tab_say_in_payment_then_paid(s4):
     assert rows[0]["settled"] == "in_payment" and rows[0]["timing"] != "paid", rows[0]
     cur = next(x for x in s4.c.get(f"{API}/tickets/{tid}/costs", headers=s4.h("kim")).json()["claims"] if x["id"] == c["id"])
     r = s4.c.post(f"{API}/tickets/{tid}/costs/{c['id']}/mark-paid", headers=s4.h("kim"),
-                  json={"revision": cur["revision"], "payment_ref": "העברה 5120", "payment_date": dt.date.today().isoformat()})
+                  json={"revision": cur["revision"], "payment_ref": "העברה 5120", "payment_date": installation_day()})
     assert r.status_code == 200, r.text
     terms = next(x for x in rfq_detail(s4, d["id"], "kim")["awards"] if x["id"] == a["id"])["terms"]
     assert next(it for it in terms["schedule"]["items"] if it["index"] == 0)["settled"] == "paid"

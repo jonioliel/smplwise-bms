@@ -19,6 +19,7 @@ from typing import Any
 import fake_scheduler
 import pytest
 from automations_fixture import autos_app  # noqa: F401  (the CR-017 fixture)
+from automations_fixture import grant
 from automations_transport import seed_mirror
 from fake_trusted_bridge import FakeWisKeyFeed, station
 from schedules_fixture import post_json, rid, sched_app  # noqa: F401  (the CR-014 fixture)
@@ -235,6 +236,12 @@ def test_wxd10a_disable_and_list_then_undo_restores_exactly_that_item(autos):
     assert r.status_code == 409 and r.json()["code"] == "door_step_not_converted", r.text
     # undo: confirmed, audited, the same item back on
     assert c.post(f"{CONV}/records/{rec['id']}/undo", json={}).json()["code"] == "confirmation_required"
+    # FIX-AUTOMATION3-2571 (CD3-21): re-enabling judges the item's closure - its lock.unlock asks door.unlock, granted by name and never
+    # implied by the administrator roles; refused without it, and the record stays handled (GATE-RUN2-FIX-2570)
+    r = c.post(f"{CONV}/records/{rec['id']}/undo", json={"confirmed": True})
+    assert r.status_code == 403 and r.json()["code"] == "grant_required" and r.json()["details"]["grant"] == "door.unlock", r.text
+    assert fake.states["automation.a_8202"]["state"] == "off" and _item(c.get(CONV).json(), "automation:8202")["record"]["state"] == "done"
+    grant(c, "joni", "Unlock", [], ["door.unlock"], "installation", "*")
     r = c.post(f"{CONV}/records/{rec['id']}/undo", json={"confirmed": True})
     assert r.status_code == 200 and r.json()["re_enabled"] is True and r.json()["record"]["state"] == "undone", r.text
     assert fake.states["automation.a_8202"]["state"] == "on"
@@ -244,7 +251,8 @@ def test_wxd10a_disable_and_list_then_undo_restores_exactly_that_item(autos):
     r = c.post(f"{API}/automations/automation/8202/enable", json={"client_request_id": f"e-{uuid.uuid4().hex[:10]}", "confirm": True})
     assert r.status_code == 409 and r.json()["code"] == "door_step_not_converted"
     assert [d for d, _ in _audit(app, "door.path_disabled")] == ["allowed", "denied"]
-    assert [d for d, _ in _audit(app, "door.path_restored")] == ["denied", "allowed", "denied"]
+    # the refused re-enable (no door.unlock) is audited too
+    assert _audit(app, "door.path_restored") == [("denied", "confirmation_required"), ("denied", "grant_required"), ("allowed", None), ("denied", "already_undone")]
 
 
 def test_wxd10a_undo_is_refused_when_the_item_changed_since(autos):

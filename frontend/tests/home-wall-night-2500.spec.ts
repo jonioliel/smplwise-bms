@@ -207,8 +207,12 @@ test.describe('HOME-WALL-NIGHT-2500 settings tab', () => {
     await pane.locator('[data-wall-rest-after] [data-rest-after="5"]').click();
     await pane.locator('[data-install-time="wall_night_start"]').fill('22:30');
     await pane.locator('[data-install-time="wall_night_start"]').dispatchEvent('change');
-    await pane.locator('[data-install="wall_night_dim:strong"]').check();
-    await pane.locator('[data-install="wall_takeover:alarm"]').check();
+    // GATE-RUN2-FIX-2570: the installation radios are controlled (FIX-FE-2570 FE-02, FIX-MH4-2572 MH4-10: drawn live() from the saved settings), so a
+    // press only asks and the radio moves when the saved answer re-renders it; click, then wait for that (locator.check() reads the state at once)
+    for (const key of ['wall_night_dim:strong', 'wall_takeover:alarm']) {
+      await pane.locator(`[data-install="${key}"]`).click();
+      await expect(pane.locator(`[data-install="${key}"]`)).toBeChecked();
+    }
     await pane.locator('[data-wall-rest-toggle]').click();
     await expect.poll(() => sent.map((s) => JSON.stringify(s.body))).toEqual(['{"wall_rest_after":"5"}', '{"wall_night_start":"22:30"}', '{"wall_night_dim":"strong"}', '{"wall_takeover":"alarm"}', '{"wall_rest":"off"}']);
     await expect(admin.locator('.msg.ok')).toContainText('מסכי הקיר');

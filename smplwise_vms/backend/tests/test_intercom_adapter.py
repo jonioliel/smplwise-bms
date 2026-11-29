@@ -506,9 +506,13 @@ def test_the_reads_never_hold_the_write_lock_while_wiskey_answers():
         return out
 
     legacy = {("GET", "/intercom/events"), ("GET", "/intercom/people"), ("GET", "/intercom/people/{user_id}")}
-    routes = [r for r in access_control_reads.router.routes if isinstance(r, APIRoute)]
+    # FIX-SA5-2573 (SA5-07) added the parity checklist: its GET is a read here too; its PUT stores the administrators' ticks (a setting, on the
+    # write connection by design) and never asks WisKey, so the read-connection rule covers the GETs only (GATE-RUN2-FIX-2570)
+    routes = [r for r in access_control_reads.router.routes if isinstance(r, APIRoute) and r.methods == {"GET"}]
+    writes = [r for r in access_control_reads.router.routes if isinstance(r, APIRoute) and r.methods != {"GET"}]
+    assert [(sorted(r.methods), r.path) for r in writes] == [(["PUT"], "/access-control/parity/checklist")]
     routes += [r for r in access_control_entry.router.routes if isinstance(r, APIRoute) and any((m, r.path) in legacy for m in r.methods)]
-    assert len(routes) == 25 + 1 + 3  # the 25 typed reads, the parity report (CR-036 S12), the three legacy reads
+    assert len(routes) == 25 + 1 + 1 + 3  # the 25 typed reads, the parity report (CR-036 S12), the parity checklist (SA5-07), the three legacy reads
     for route in routes:
         deps = calls(route.dependant)
         assert get_read_conn in deps and get_conn not in deps, route.path

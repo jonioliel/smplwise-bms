@@ -11,6 +11,7 @@ from typing import Any
 import fake_scheduler
 import pytest
 from automations_fixture import autos_app  # noqa: F401  (the CR-017 fixture)
+from automations_fixture import grant
 from automations_transport import seed_mirror
 from fake_trusted_bridge import FakeWisKeyFeed, station
 from schedules_fixture import post_json, rid, sched_app  # noqa: F401  (the CR-014 fixture)
@@ -97,6 +98,11 @@ def test_d10a_enabling_an_automation_with_a_door_step_is_refused_disabling_is_no
     # the administrator setting decides (`allowed` is not selectable through the API before D10a; stored directly here)
     with app.state.db.connection() as conn:
         set_setting(conn, door_path_guard.EDITOR_KEY, "allowed")
+    # FIX-AUTOMATION3-2571 (CD3-21): enabling judges the item's closure, so 8101's script step (lock.unlock) also asks door.unlock -
+    # granted by name, never implied by the administrator roles (GATE-RUN2-FIX-2570)
+    r = _toggle(c, "8101", "enable")
+    assert r.status_code == 403 and r.json()["code"] == "grant_required" and r.json()["details"]["grant"] == "door.unlock", r.text
+    grant(c, "joni", "Unlock", [], ["door.unlock"], "installation", "*")
     assert _toggle(c, "8101", "enable").status_code == 200
     with app.state.db.connection() as conn:
         set_setting(conn, door_path_guard.EDITOR_KEY, "garbage")  # anything but exactly `allowed` reads as blocked
