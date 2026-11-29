@@ -15879,5 +15879,37 @@
     "test_ids": [
       "AT-FIX-FE4-2572-1"
     ]
+  },
+  {
+    "id": "R-FIX-WA3-2572-1",
+    "title": "Third / fourth review WisKey and access fixes WA3-01..13, 15, 16: emergency open retry acts for the presser, release again, duplicate release refused, managed install stop / swap safety, intercom consent and capture lease settle, messaging send state (migration 0228)",
+    "statement": "Third / fourth review WisKey and access fixes WA3-01..13, 15, 16: emergency open retry acts for the presser, release again, duplicate release refused, managed install stop / swap safety, intercom consent and capture lease settle, messaging send state (migration 0228); merged into the 2.57.0 train, change note docs/changes/FIX-WA3-2572.md.",
+    "task_ids": [
+      "FIX-WA3-2572"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-FIX-WA3-2572-1"
+    ]
+  },
+  {
+    "id": "R-FIX-VD4-2572-1",
+    "title": "Fourth deep review video / devices fixes VD4-10..13: lost answers unknown on the alarm screen, music queue and media commands; Provision search partial notes and guessed export times",
+    "statement": "Fourth deep review video / devices fixes VD4-10..13: lost answers unknown on the alarm screen, music queue and media commands; Provision search partial notes and guessed export times; merged into the 2.57.0 train, change note docs/changes/FIX-VD4-2572.md.",
+    "task_ids": [
+      "FIX-VD4-2572"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-FIX-VD4-2572-1"
+    ]
   }
 ]
