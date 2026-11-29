@@ -33,6 +33,7 @@ import logging
 import re
 import threading
 import time
+from collections import deque
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler
 from typing import Any, Callable
@@ -57,6 +58,9 @@ UPSTREAM_TIMEOUT_S = 15.0
 PLAYLIST_RATE = (2.0, 6.0)
 MEDIA_RATE = (4.0, 24.0)
 ABUSE_LIMIT = 60
+# FIX-SA4-2572 (fourth deep review SA4-06): the refusals that end a session are counted in a sliding window - a permanent cast that
+# bursts after each network hiccup is never ended for refusals spread over days; a real flood (60 within 5 minutes) still is
+ABUSE_WINDOW_S = 300.0
 PROBE_TTL_S = 30.0
 # CAST-RELAY-HARDEN-2540 (deep review V-02): a handful of TVs, each with a few parallel fetches (playlist + segments)
 SOCKET_TIMEOUT_S = 15.0  # one socket read or write
@@ -99,7 +103,9 @@ class Entry:
     expires_at: float | None
     hls_ids: dict[str, None] = field(default_factory=dict)  # an ordered set: oldest first, at most HLS_IDS_MAX
     first_served: bool = False
-    refused: int = 0
+    refused: int = 0  # refusals in total (diagnostics)
+    refusals: deque[float] = field(default_factory=lambda: deque(maxlen=ABUSE_LIMIT))  # the newest refusals (monotonic), bounded
+    abused: bool = False  # ON_ABUSE was called (once per token)
     last_fetch: float = 0.0
     playlists: _Bucket = field(default_factory=lambda: _Bucket(*PLAYLIST_RATE))
     media: _Bucket = field(default_factory=lambda: _Bucket(*MEDIA_RATE))
@@ -282,7 +288,11 @@ def handle(method: str, target: str, fetch: Fetch, *, index: Index | None = None
     bucket = entry.playlists if rest == "index.m3u8" or hls_name == "playlist.m3u8" else entry.media
     if not bucket.take(mono):
         entry.refused += 1
-        if entry.refused == ABUSE_LIMIT:
+        entry.refusals.append(mono)
+        while entry.refusals and mono - entry.refusals[0] > ABUSE_WINDOW_S:
+            entry.refusals.popleft()
+        if len(entry.refusals) >= ABUSE_LIMIT and not entry.abused:
+            entry.abused = True
             for cb in ON_ABUSE:
                 _safe(cb, entry.session_id)
         return Reply(429)

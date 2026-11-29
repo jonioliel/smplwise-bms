@@ -361,8 +361,10 @@ def test_m2_a_floor_editor_cannot_extend_floor_door_unlock_by_placing_a_wiskey_d
     assert _release(c, ENTRY, "ed").status_code == 403
     assert _tile(c, "lock.entrance", "ed").status_code == 403
     assert feed.sent == []
-    # an ordinary lock is placed as before
-    assert _place(c, ids["floor2"], "lock.office", "ed").status_code == 201
+    # an ordinary lock placed nowhere yet: since FIX-SA4-2572 (SA4-01) only an installation-wide placement editor places it
+    refused = _place(c, ids["floor2"], "lock.office", "ed")
+    assert refused.status_code == 403 and refused.json()["details"]["reason"] == "entity_placement_required", refused.text
+    assert _place(c, ids["floor2"], "lock.office").status_code == 201
 
 
 def test_m2_who_may_place_and_remove_a_wiskey_door(door_world):

@@ -211,7 +211,7 @@ class PartnerApp:
             self._refuse(fail_key)
         ctx, reason = await anyio.to_thread.run_sync(self._authenticate, token, addr_text)
         if ctx is None:
-            if reason in ("installation_mismatch", "source_address"):
+            if reason in ("installation_mismatch", "source_address", "creator_suspended"):
                 await anyio.to_thread.run_sync(self._audit_denied, None, reason, route.name)
             self._refuse(fail_key)
         # 5. the token's own windows
@@ -242,13 +242,18 @@ class PartnerApp:
             if not _IDEM_RE.fullmatch(key):
                 raise Answer(422, {"code": "invalid", "fields": [{"field": "Idempotency-Key", "code": "required"}]})
             limits = ((3600.0, self._number("partner.create_per_hour")), (86400.0, self._number("partner.create_per_day")))
-            wait = self.limiter.check(f"c:{ctx.id}", limits)
-            if wait > 0:
+            # FIX-SA4-2572 (SA4-05): the window is taken in ONE step before the write (check-then-record let parallel requests all
+            # pass); a request that turns out not to create (a refused body, an idempotent replay, a failure) gives its slot back
+            if not self.limiter.hit(f"c:{ctx.id}", limits):
+                wait = self.limiter.check(f"c:{ctx.id}", limits)
                 self.stats["rate_limited"] += 1
                 raise Answer(429, {"code": "rate_limited", "retry_after_s": int(wait) + 1}, [(b"retry-after", str(int(wait) + 1).encode("ascii"))])
-            status, out, created = await anyio.to_thread.run_sync(self._create, ctx, key, body)
-            if created:
-                self.limiter.record(f"c:{ctx.id}", limits)
+            created = False
+            try:
+                status, out, created = await anyio.to_thread.run_sync(self._create, ctx, key, body)
+            finally:
+                if not created:
+                    self.limiter.give_back(f"c:{ctx.id}")
             return status, _bytes(out), []
         status, out = await anyio.to_thread.run_sync(self._read, route.name, ctx, params, match.groupdict() if match else {})
         return status, _bytes(out), []

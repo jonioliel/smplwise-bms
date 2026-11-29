@@ -176,6 +176,17 @@ class ScopedRateLimiter:
             q.append(now)
             self._note(key, (self._count(q, now, w) for w, _ in limits), limits)
 
+    def give_back(self, key: str) -> None:
+        """Take back one attempt `hit` recorded (the newest instant): the attempt turned out not to count (FIX-SA4-2572: a partner
+        create whose body was refused). Nothing happens when the key holds no instant."""
+        with self._lock:
+            q = self._hits.get(key)
+            if not q:
+                return
+            q.pop()
+            if key in self._persisted:
+                self._dirty.add(key)
+
     def count(self, key: str, window_s: float) -> int:
         now = self.clock()
         with self._lock:

@@ -2355,5 +2355,10 @@
 "תשתית המערכת לא ענתה בזמן; הרענון ממשיך ברקע - נסו שוב בעוד רגע.": "The platform did not respond in time; the refresh is continuing in the background - try again in a moment.",
 "תשתית המערכת עסוקה כרגע. נסו שוב מאוחר יותר.": "The platform is busy right now. Try again later.",
 "הערך עמום: פסיק יכול להפריד אלפים. יש להקליד בלי פסיק, ועם נקודה עשרונית אם צריך.": "The value is ambiguous: a comma may separate thousands. Type it without a comma, with a decimal point if needed.",
-"הדוח גדול מדי; יש לצמצם טווח או יחידות.": "The report is too large; narrow the range or the units."
+"הדוח גדול מדי; יש לצמצם טווח או יחידות.": "The report is too large; narrow the range or the units.",
+"מיקום התקן שמוצב בבניין אחר, או שעוד לא מוצב בשום מקום, דורש הרשאת עריכת מיקום במקום שבו הוא נמצא עכשיו או בכל המערכת.": "Placing a device that is placed in another building, or not placed anywhere yet, needs the placement permission where it is now or across the whole system.",
+"בתיק יש פריטים שאינך רשאי לראות או לנהל, ולכן אי אפשר לשנות או למחוק אותו. פנה למי שמנהל את כל המצלמות של התיק.": "The case has items you may not see or manage, so it cannot be changed or deleted. Ask someone who manages all the cameras of the case.",
+"אסימון לקריאת קריאות יכול לכלול רק מחלקות שאתה חבר בהן. בלי רשימת מחלקות נדרשת הרשאת כל המחלקות.": "A token that reads tickets can include only departments you are a member of. Without a list of departments it needs the all-departments permission.",
+"החשבון שלך אינו פעיל.": "Your account is not active.",
+"לעמדה הזו כבר נעשה ניסיון פתיחה בלי בדיקה ב־10 הדקות האחרונות. ניסיון נוסף - בתוך בדיקה, או מאוחר יותר.": "A door-open attempt without a check run was already made for this station in the last 10 minutes. Try again within a check run, or later."
 }

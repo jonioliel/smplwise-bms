@@ -129,6 +129,30 @@ def require_camera_placement(conn: sqlite3.Connection, principal: Principal, cam
         require(conn, principal, "placement.edit", ("camera", camera_id))
 
 
+def entity_anchor_floors(conn: sqlite3.Connection, entity_id: str) -> set[str]:
+    """The live floors an HA entity is anchored on (its own anchors; a shared room's mirrors are not anchors)."""
+    return {r[0] for r in conn.execute(
+        "SELECT DISTINCT a.floor_id FROM map_anchors a JOIN floors f ON f.id = a.floor_id "
+        "WHERE a.resource_type = 'ha_entity' AND a.resource_id = ? AND a.effective_to IS NULL AND f.deleted_at IS NULL", (entity_id,)).fetchall()}
+
+
+def entity_placement_allowed(conn: sqlite3.Connection, principal: Principal, entity_id: str) -> bool:
+    """FIX-SA4-2572 (fourth deep review SA4-01, owner decision a): placing an HA entity on a floor widens who reaches it (an
+    entity's reach is the floors it is anchored on - services/ha_scope.placements - so every device-control and alarm holder of
+    the floor gets it). The camera rule (security review T055 B1, `camera_reach_for_placement`) applies: an entity already
+    anchored somewhere is placed again only by an editor holding placement.edit on one of the floors it is on now, with no
+    explicit deny (placement.edit or map.read) on any of them; an entity anchored nowhere only by an installation-wide
+    placement.edit holder (as an unanchored camera, and an unmapped area - building_scope.RemapGuard, owner Q6a)."""
+    floors = entity_anchor_floors(conn, entity_id)
+    if not floors:
+        return authorize(conn, principal, "placement.edit", INSTALLATION).allowed
+    for fid in floors:
+        for perm in ("placement.edit", "map.read"):
+            if authorize(conn, principal, perm, ("floor", fid)).reason == "explicit_deny":
+                return False
+    return any(authorize(conn, principal, "placement.edit", ("floor", fid)).allowed for fid in sorted(floors))
+
+
 def visible_camera_ids(conn: sqlite3.Connection, principal: Principal, permission: str = "map.read") -> set[str] | None:
     """None = every camera; otherwise the set of camera ids the caller reaches with `permission` (camera_scope)."""
     scope = camera_scope(conn, principal, permission)

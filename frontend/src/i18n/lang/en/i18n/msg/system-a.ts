@@ -558,6 +558,7 @@ export const en = {
   // system-devices.ts
   'סנכרון הושלם: {channels} ערוצים ({created} חדשים, {updated} עודכנו)': 'Sync complete: {channels} channels ({created} new, {updated} updated)',
   'הכינוי נשמר (השם במקליט לא השתנה)': 'Alias saved (the name in the recorder did not change)',
+  'הכינוי נמחק: מוצג השם מהמקליט': 'Alias cleared: the name from the recorder is shown',
   'ערוץ {n}': 'Channel {n}',
   'במקליט: {name}': 'in the recorder: {name}',
   'לא נבדק': 'Not checked',
