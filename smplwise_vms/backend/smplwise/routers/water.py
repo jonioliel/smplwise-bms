@@ -520,6 +520,35 @@ def meter_readings(meter_id: str, request: Request, frm: str | None = Query(None
     return {"meter_id": meter_id, "items": items, "truncated": len(rows) > limit}
 
 
+def _local_shift(ts: int, tz: Any, *, days: int = 0, months: int = 0) -> int:
+    """The same local wall-clock time `days` / `months` back (a month end is clamped: 31 March -> 28/29 February)."""
+    loc = dt.datetime.fromtimestamp(ts, dt.timezone.utc).astimezone(tz)
+    y, m = loc.year, loc.month - months
+    while m < 1:
+        y, m = y - 1, m + 12
+    last = (dt.date(y + (m == 12), m % 12 + 1, 1) - dt.timedelta(days=1)).day
+    d = dt.datetime(y, m, min(loc.day, last), loc.hour, loc.minute, loc.second, tzinfo=tz) - dt.timedelta(days=days)
+    return int(d.astimezone(dt.timezone.utc).timestamp())
+
+
+def previous_range(a: int, b: int, tz: Any) -> tuple[int, int]:
+    """FIX-CU5-2573 (review CU5-09): the range "compared with the previous period" - a range that starts at local midnight and lasts at
+    most one day (today so far) compares with the day before up to the same hour; a range that starts on the 1st of a month at midnight
+    (a calendar month, or the month so far) with the month before (the same days, a whole calendar month for a whole month); any other
+    range with the range of the same length just before it (the last 7 / 30 days)."""
+    loc = dt.datetime.fromtimestamp(a, dt.timezone.utc).astimezone(tz)
+    midnight = (loc.hour, loc.minute, loc.second) == (0, 0, 0)
+    day1 = st.day_bounds(loc.date(), tz)[1]
+    if midnight and b <= day1:
+        return _local_shift(a, tz, days=1), _local_shift(b, tz, days=1)
+    if midnight and loc.day == 1:
+        nxt = st.day_bounds((loc.replace(day=28) + dt.timedelta(days=4)).replace(day=1).date(), tz)[0]  # the 1st of the next month
+        if b <= nxt:
+            pa = _local_shift(a, tz, months=1)
+            return pa, (a if b == nxt else min(a, _local_shift(b, tz, months=1)))
+    return a - (b - a), a
+
+
 def _consumption_rows(request: Request, conn: sqlite3.Connection, principal: Principal, meter_ids: str | None, a: int, b: int) -> list[dict[str, Any]]:
     reach = wm.Reach(conn, principal)
     if meter_ids:
@@ -532,12 +561,12 @@ def _consumption_rows(request: Request, conn: sqlite3.Connection, principal: Pri
     store = wm.store_for(settings_of(request))
     tz = wm.tz_of(conn)
     floor = wm.interval_floor(conn, int(time.time()))
-    span = b - a
+    pa, pb = previous_range(a, b, tz)
     out = []
     for r in rows:
         c = _consumption(conn, store, tz, r["id"], a, b, floor)
         try:
-            prev = store.consumption(r["id"], a - span, a, tz=tz, interval_floor=floor)["wh"]
+            prev = store.consumption(r["id"], pa, pb, tz=tz, interval_floor=floor)["wh"]
         except ValueError:
             prev = None
         out.append({"meter_id": r["id"], "display_name": r["display_name"], "kind": r["kind"], "area_name": r["area_name"], "floor_name": r["floor_name"],

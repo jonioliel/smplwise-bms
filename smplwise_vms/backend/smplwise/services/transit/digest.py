@@ -27,6 +27,7 @@ from . import catalogue, model, stride
 DISTANCE_MIN_M = 25  # nearer than this the bus is "at the stop": no distance is printed
 MORE_PER_GROUP = 2  # a grouped row shows the next arrival plus up to this many after it
 NEXT_MAX_AGE_H = 12
+STALE_KEEP_S = 600  # FIX-CU5-2573 (CU5-08): a late bus whose estimate is at most this old stays on the board (marked stale) past its planned time
 
 
 def _hm(t: dt.datetime, tz: ZoneInfo) -> str:
@@ -153,6 +154,9 @@ def build(conn: sqlite3.Connection, screen: dict[str, Any], now: dt.datetime, tz
             est_age = (float(r["est_age_s"]) + cache_age) if est is not None and isinstance(r.get("est_age_s"), (int, float)) else None
             q = _quality(est, est_age, state, limit_s)
             t = est if q == "realtime" and est is not None else sched
+            if (t <= now and q == "stale" and est is not None and est > now and not source_down and est_age is not None
+                    and est_age <= max(STALE_KEEP_S, 3 * limit_s)):
+                t = est  # FIX-CU5-2573 (CU5-08): a late bus with a stale (not too old) estimate stays, marked stale with its age - never dropped at its planned time
             if t <= now:
                 continue
             every.append({"line": r["line"], "dest": str(r.get("dest") or ""), "stop": c, "at": t.strftime("%Y-%m-%dT%H:%M:%SZ"), "_t": t, "sched": r["at"],

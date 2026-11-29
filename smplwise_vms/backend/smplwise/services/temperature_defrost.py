@@ -154,8 +154,35 @@ def learn(points: list[tuple[float, float]], doors: list[tuple[float, float]], l
     if days < min_rep - 0.05:
         return {"state": "learning", "days": round(days, 2), "episodes": 0, "windows": []}
     eps = detect_episodes(points, doors, low, high, int(rules.get("defrost_max_min", 60)), tz)
-    wins = windows_from(cluster(eps, min_rep, days), int(rules.get("defrost_max_min", 60)))
+    groups = cluster(eps, min_rep, days)
+    # FIX-CU5-2573 (review CU5-07): most refrigeration controllers run their defrost on their own timer without a summer-time rule - after
+    # a clock change their cycles sit an hour away on the local clock, the history splits into two clusters, the window stays an hour off
+    # and then disappears for days. The episodes are also clustered on the clock offset in force NOW (a fixed offset: one instant, one
+    # minute); the grouping that explains more days wins (a tie keeps the local clock: a controller that follows the clock change).
+    fixed = _on_offset_now(eps, points[-1][0], tz)
+    if fixed is not None:
+        alt = cluster(fixed, min_rep, days)
+        if _days_explained(alt) > _days_explained(groups):
+            groups = alt
+    wins = windows_from(groups, int(rules.get("defrost_max_min", 60)))
     return {"state": "learned" if wins else "none_found", "days": round(days, 2), "episodes": len(eps), "windows": wins}
+
+
+def _days_explained(groups: list[list[Episode]]) -> int:
+    return sum(len({e.day for e in g}) for g in groups)
+
+
+def _on_offset_now(eps: list[Episode], ref_ts: float, tz: ZoneInfo) -> list[Episode] | None:
+    """The episodes with their minute of the day read on the zone's offset at `ref_ts` (None when every episode already has it)."""
+    off = _local(ref_ts, tz).utcoffset()
+    if off is None or all(_local(e.start, tz).utcoffset() == off for e in eps):
+        return None
+    zone = dt.timezone(off)
+    out = []
+    for e in eps:
+        loc = dt.datetime.fromtimestamp(e.start, zone)
+        out.append(Episode(e.start, e.end, e.peak, e.base, loc.hour * 60 + loc.minute, e.day))
+    return out
 
 
 # ---------------------------------------------------------------- storage

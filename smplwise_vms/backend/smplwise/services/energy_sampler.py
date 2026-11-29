@@ -158,6 +158,7 @@ def retention(db: Database, settings: Settings, now: float | None = None) -> dic
         vals = es.values(conn)
         tz = site_zone(conn)
         keeps = _draft_keeps(conn, tz)
+        manual = st.undo_keeps(conn, "energy_meter_manual_readings", t)  # FIX-CU5-2573 (CU5-01)
     raw_before = t - int(vals["energy.raw_retention_days"]) * 86400
     intervals_before = t - int(int(vals["energy.interval_retention_months"]) * es.DAYS_PER_MONTH * 86400)
     intervals_before -= intervals_before % st.BUCKET_S
@@ -168,8 +169,9 @@ def retention(db: Database, settings: Settings, now: float | None = None) -> dic
     except ValueError:  # 29 February
         daily_before = today.replace(year=today.year - years, day=28)
     store = st.store_for(settings)
-    removed = store.prune(raw_before=raw_before, intervals_before=intervals_before, daily_before=daily_before, keep_intervals=keeps)
-    return {"removed": removed, "raw_before": raw_before, "intervals_before": intervals_before, "daily_before": daily_before.isoformat(), "kept_drafts": len(keeps)}
+    removed = store.prune(raw_before=raw_before, intervals_before=intervals_before, daily_before=daily_before, keep_intervals=keeps, keep_readings=manual)
+    return {"removed": removed, "raw_before": raw_before, "intervals_before": intervals_before, "daily_before": daily_before.isoformat(), "kept_drafts": len(keeps),
+            "kept_manual": len(manual)}
 
 
 def janitor(db: Database, settings: Settings, now: float | None = None) -> dict[str, Any] | None:

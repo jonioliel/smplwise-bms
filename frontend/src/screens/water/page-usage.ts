@@ -8,7 +8,7 @@ import '../../components/sw-state-panel';
 import '../../components/sw-table';
 import type { TableColumn } from '../../components/sw-table';
 import { describeError } from '../../api/client';
-import { nightFlows, readableAlerts, viewerNight, water, type Consumption, type Meter, type NightWindow, type WaterEvent } from '../../api/water';
+import { elapsedDays, nightFlows, readableAlerts, viewerNight, water, type Consumption, type Meter, type NightWindow, type WaterEvent } from '../../api/water';
 import { navigate } from '../../router';
 import { onWaterAccess, waterAccess, waterZone, type WaterAccess } from '../../water/access';
 import { zonedDayKey, zonedMinutes, zonedParts } from '../../water/zone-time';
@@ -240,7 +240,7 @@ export class WaterUsagePage extends LitElement {
       <div class="tiles" data-tiles>
         <div class="tile"><div class="k">${wt('tTotal')}</div><div class="v"><span class="num" data-t="total">${fmtM3(total === null ? null : total / 1000)}</span><span class="u">${wt('m3')}</span></div></div>
         <div class="tile"><div class="k">${wt('tVsPrev')}</div><div class="v ${cls(pct)}"><span class="num" data-t="vs">${sign(pct)}</span></div></div>
-        <div class="tile"><div class="k">${wt('tDailyAvg')}</div><div class="v"><span class="num" data-t="avg">${fmtM3(total === null ? null : total / 1000 / Math.max(1, b.days))}</span><span class="u">${wt('m3')}</span></div></div>
+        <div class="tile"><div class="k">${wt('tDailyAvg')}</div><div class="v"><span class="num" data-t="avg">${fmtM3(total === null ? null : total / 1000 / elapsedDays(b))}</span><span class="u">${wt('m3')}</span></div></div>
         <div class="tile"><div class="k">${wt('tNightAvg')}</div><div class="v"><span class="num" data-t="night">${nightAvg ?? '-'}</span><span class="u">${wt('lph')}</span></div></div>
       </div>
       <div class="card">

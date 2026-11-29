@@ -14,7 +14,8 @@ export type ReadingUnit = 'kWh' | 'Wh' | 'MWh';
 /** allocation: the reading closed or re-split a reporting gap; record: kept for comparison only. */
 type ReadingEffect = 'allocation' | 'record';
 type EffectReason = 'open_gap' | 'closed_gap' | 'head_gap' | 'reported' | 'outside_counter' | 'no_counter_data' | 'counter_events' | 'implausible' | 'billed'
-  | 'replacement_final' | 'replacement_kept'; // FIX-UTIL3-2571 (CU3-03): the final reading typed at a meter replacement
+  | 'replacement_final' | 'replacement_kept' // FIX-UTIL3-2571 (CU3-03): the final reading typed at a meter replacement
+  | 'already_measured'; // FIX-CU5-2573 (CU5-01): older than the raw readings still kept, the measured consumption of that time stands
 
 /* The shapes below are the backend's response models (smplwise_vms/backend/smplwise/wire/energy_meters.py, generated into
  * ./generated/wire-consumption.ts), narrowed to what the screens and the demo use: a field the server renames or drops is a compile
@@ -100,7 +101,11 @@ const TEXT: Record<EffectReason, string> = {
   billed: tr('התקופה הזו כבר חויבה. הקריאה נשמרה להשוואה בלבד.'),
   replacement_final: tr('הקריאה הסופית של המונה שהוחלף. הצריכה מהדיווח האחרון עד ההחלפה נוספה לפי זמן.'),
   replacement_kept: tr('הקריאה הסופית של המונה שהוחלף נשמרה להשוואה בלבד. לא נוספה צריכה.'),
+  already_measured: tr('הצריכה של הזמן הזה כבר נמדדה ונשמרה במערכת (הקריאות הגולמיות שלו כבר לא נשמרות). הקריאה נשמרת להשוואה בלבד ולא מוסיפה צריכה.'),
 };
+
+/** FIX-CU5-2573 (CU5-01): what a reading does, in the reader's language (the server's `message` is Hebrew only). */
+export const effectText = (reason: string, fallback = ''): string => (reason in TEXT ? TEXT[reason as EffectReason] : fallback);
 
 /** The fixed fake log of a meter: m1 has two compared readings and a calibration, m8 (not reporting) one reading that closed its gap. */
 export function fixtureReadingLog(meterId: string, systemKwh = 0): ReadingLog {
@@ -209,7 +214,13 @@ export const undoCalibration = (meterId: string, id: string, reason?: string) =>
 
 /** A typed number: Western digits, one decimal point (a comma accepted as the decimal mark), no sign. null = not a valid reading. */
 export function parseReading(text: string): string | null {
-  const t = text.trim().replace(/[\s ]/g, '').replace(/,(?=\d{3}(\D|$))/g, '').replace(',', '.');
+  const s = text.trim().replace(/[\s ]/g, '');
+  // FIX-CU5-2573 (review CU5-13): commas are thousands separators only in a real grouping ("1,234,567", "12,345.6"); a single comma is
+  // the decimal mark ("1060,25") - except a comma with exactly three digits after a group of four or more ("1234,567": three decimals
+  // or a misplaced separator? it was read as 1 234 567), which is refused: the reader types a point instead
+  let t = s;
+  if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) t = s.replace(/,/g, '');
+  else if (/^\d+,\d+$/.test(s) && !/^\d{4,},\d{3}$/.test(s)) t = s.replace(',', '.');
   return /^\d+(\.\d+)?$/.test(t) ? t : null;
 }
 
@@ -247,4 +258,5 @@ export const EFFECT_LABEL: Record<EffectReason, string> = {
   billed: tr('להשוואה'),
   replacement_final: tr('קריאה סופית'),
   replacement_kept: tr('קריאה סופית'),
+  already_measured: tr('להשוואה'),
 };

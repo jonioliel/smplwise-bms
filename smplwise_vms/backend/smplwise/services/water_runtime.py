@@ -29,6 +29,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import logging
+import math
 import sqlite3
 import statistics
 import time
@@ -36,6 +37,7 @@ from decimal import Decimal
 from typing import Any, Callable
 
 from ..db import Database, new_id
+from . import energy_counter as ec
 from . import energy_store as st
 from . import notify
 from . import water_alerts as wa
@@ -226,29 +228,69 @@ def _buckets(store: st.EnergyStore, meter_id: str, a: int, b: int) -> dict[int, 
     return {bk: ml for bk, ml, cov, _q in store.intervals(meter_id, a, b) if cov > 0}
 
 
-def judge_night(rules: dict[str, Any], buckets: dict[int, int], due: int, tz: Any) -> dict[str, Any] | None:
+def _split_buckets(store: st.EnergyStore, meter_id: str, a: int, b: int) -> tuple[dict[int, int], dict[int, int]]:
+    """(every covered bucket, the MEASURED buckets only). FIX-CU5-2573 (review CU5-02): a bucket whose volume was spread over a reporting
+    gap (quality Q_SPREAD - the meter, its integration or the system was silent) or typed by hand (Q_MANUAL) is a share of a total, not
+    a flow: the night rule reads measured buckets only."""
+    rows = store.intervals(meter_id, a, b)
+    return ({bk: ml for bk, ml, cov, _q in rows if cov > 0},
+            {bk: ml for bk, ml, cov, q in rows if cov > 0 and q == ec.Q_MEASURED})
+
+
+RESOLUTION_LOOKBACK_S = 2 * 86400  # the raw readings a meter's resolution is read from (CU5-03)
+NIGHT_MAX_SPAN = 8                 # at most two hours per judged flow figure
+JITTER_S = 60                      # a source "every 15 minutes" that reports a minute late is still every 15 minutes
+
+
+def night_span(step: int | None, gap_s: int | None, rules: dict[str, Any]) -> int:
+    """FIX-CU5-2573 (review CU5-03): over how many quarter hours one night-flow figure is judged - 1 for a meter that resolves the
+    threshold in every quarter hour (the owner's rule unchanged); more for a coarse source: a pulse meter whose step is above the
+    threshold's volume of one quarter hour (10 L per pulse vs 1.5 L), or a source that updates less often (hourly: 4). At most two hours."""
+    k = 1
+    per_bucket_ml = float(rules["night_min_lph"]) * 1000 * BUCKET_S / 3600
+    if step and per_bucket_ml > 0:
+        k = max(k, math.ceil(step / per_bucket_ml - 1e-9))
+    if gap_s:
+        k = max(k, math.ceil(max(0, gap_s - JITTER_S) / BUCKET_S))
+    return max(1, min(k, NIGHT_MAX_SPAN))
+
+
+def judge_night(rules: dict[str, Any], buckets: dict[int, int], due: int, tz: Any, span: int = 1) -> dict[str, Any] | None:
     """The night-flow facts at `due` (None outside any window): the window, the trailing run of flowing buckets, whether it fires, whether
-    the flow ran through the whole window, and the floor (the lowest bucket flow inside the window - the figure shown everywhere)."""
+    the flow ran through the whole window, and the floor (the lowest bucket flow inside the window - the figure shown everywhere).
+    `buckets` holds the MEASURED buckets only (CU5-02: a missing bucket is "not known", never flow). `span` (CU5-03): the flow at a
+    bucket is the mean of the `span` buckets ending at it (all of them measured), so a coarse source is judged at its own resolution."""
     w = night_window(due - BUCKET_S, rules, tz)
     if w is None:
         return None
     ws_, we = w
     thr = float(rules["night_min_lph"])
+    k = max(1, int(span))
+
+    def rate(b: int) -> float | None:
+        one = rate_lph(buckets.get(b))
+        if k == 1 or one is None or one >= thr:
+            return one  # a bucket that resolves the flow on its own is read on its own (a steady meter is never smoothed)
+        vals = [buckets.get(b - i * BUCKET_S) for i in range(k)]
+        if any(v is None for v in vals):
+            return one
+        return rate_lph(sum(v for v in vals if v is not None)) / k  # type: ignore[operator]
+
     last = min(we, due) - BUCKET_S
     run = 0
     b = last
     while b >= ws_:
-        r = rate_lph(buckets.get(b))
+        r = rate(b)
         if r is None or r < thr:
             break
         run += 1
         b -= BUCKET_S
     total = (we - ws_) // BUCKET_S
-    seen = [rate_lph(buckets.get(x)) or 0.0 for x in range(ws_, last + 1, BUCKET_S)]
-    run_rates = [rate_lph(buckets.get(last - i * BUCKET_S)) or 0.0 for i in range(run)]
+    seen = [rate(x) or 0.0 for x in range(ws_, last + 1, BUCKET_S)]
+    run_rates = [rate(last - i * BUCKET_S) or 0.0 for i in range(run)]
     return {"start": ws_, "end": we, "run": run, "total": total, "over": due >= we, "fires": run >= int(rules["night_min_intervals"]),
             "full": due >= we and run >= total, "floor_lph": round(min(run_rates) if run_rates else (min(seen) if seen else 0.0), 2),
-            "threshold_lph": thr, "latest_lph": rate_lph(buckets.get(due - BUCKET_S))}
+            "threshold_lph": thr, "latest_lph": rate(due - BUCKET_S), "span": k}
 
 
 def _night_seen(conn: sqlite3.Connection, meter_id: str, window_start: str) -> bool:
@@ -330,13 +372,16 @@ def evaluate(conn: sqlite3.Connection, store: st.EnergyStore, now_ts: float) -> 
         latest = due - BUCKET_S
         scan_from = latest if last_judged is None else max(last_judged + BUCKET_S, latest - (MAX_SCAN_BUCKETS - 1) * BUCKET_S)
         w = night_window(latest, rules, tz)
-        lo = min(scan_from, w[0] if w else scan_from, st.day_bounds(st.local_date(due - 1, tz), tz)[0])
-        buckets = _buckets(store, m["id"], lo, due)
+        span = 1
+        if rules["night_rule"] and w is not None:  # CU5-03: the meter's own resolution, read only while a night window is judged
+            span = night_span(*store.resolution(m["id"], due - RESOLUTION_LOOKBACK_S, due), rules)
+        lo = min(scan_from, (w[0] - (span - 1) * BUCKET_S) if w else scan_from, st.day_bounds(st.local_date(due - 1, tz), tz)[0])
+        buckets, measured = _split_buckets(store, m["id"], lo, due)
         touched: list[tuple[dict[str, Any], bool]] = []
 
-        # -- night flow
+        # -- night flow (CU5-02: measured buckets only - a reporting gap is never a night of flow)
         ev = evs.get("night_flow")
-        nf = judge_night(rules, buckets, due, tz) if rules["night_rule"] else None
+        nf = judge_night(rules, measured, due, tz, span) if rules["night_rule"] else None
         if not rules["night_rule"]:
             if ev is not None:
                 _close(conn, m, ev, now_ts, "rule_off", "כלל הלילה כובה")

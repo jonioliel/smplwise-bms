@@ -153,6 +153,7 @@ def retention(db: Database, settings: Settings, now: float | None = None) -> dic
         vals = ws.values(conn)
         tz = wm.tz_of(conn)
         keeps = _draft_keeps(conn, tz)
+        manual = st.undo_keeps(conn, "water_meter_manual_readings", t)  # FIX-CU5-2573 (CU5-01): undoable readings keep their raw rows
     raw_before = t - int(vals["water.raw_retention_days"]) * 86400
     intervals_before = t - int(int(vals["water.interval_retention_months"]) * 30.44 * 86400)
     intervals_before -= intervals_before % st.BUCKET_S
@@ -162,8 +163,10 @@ def retention(db: Database, settings: Settings, now: float | None = None) -> dic
         daily_before = today.replace(year=today.year - years)
     except ValueError:  # 29 February
         daily_before = today.replace(year=today.year - years, day=28)
-    removed = wm.store_for(settings).prune(raw_before=raw_before, intervals_before=intervals_before, daily_before=daily_before, keep_intervals=keeps)
-    return {"removed": removed, "raw_before": raw_before, "intervals_before": intervals_before, "daily_before": daily_before.isoformat(), "kept_drafts": len(keeps)}
+    removed = wm.store_for(settings).prune(raw_before=raw_before, intervals_before=intervals_before, daily_before=daily_before, keep_intervals=keeps,
+                                           keep_readings=manual)
+    return {"removed": removed, "raw_before": raw_before, "intervals_before": intervals_before, "daily_before": daily_before.isoformat(), "kept_drafts": len(keeps),
+            "kept_manual": len(manual)}
 
 
 def _draft_keeps(conn: Any, tz: Any) -> list[tuple[str, int, int]]:

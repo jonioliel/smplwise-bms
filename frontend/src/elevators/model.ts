@@ -124,6 +124,8 @@ export interface Bar {
   look: Look;
   /** share of the window in percent (0-100, at least 0.5 so a short stretch stays visible) */
   pct: number;
+  /** FIX-CU5-2573 (review CU5-11): the stretch's real share in percent (not clamped) - every sum (hours, the summary text) uses this */
+  real?: number;
   from: string;
   to: string;
 }
@@ -140,7 +142,8 @@ export function barOf(history: readonly HistorySegment[] | null | undefined, lo:
     const b = Math.min(hi, Date.parse(s.to));
     if (!(b > a)) continue;
     first = Math.min(first, a);
-    parts.push({ state: s.state, look: lookOf(s.state === 'moving_up' || s.state === 'moving_down' ? 'active' : s.state), pct: Math.max(0.5, ((b - a) / span) * 100), from: s.from, to: s.to });
+    const real = ((b - a) / span) * 100;
+    parts.push({ state: s.state, look: lookOf(s.state === 'moving_up' || s.state === 'moving_down' ? 'active' : s.state), pct: Math.max(0.5, real), real, from: s.from, to: s.to });
   }
   return { lead: parts.length ? ((first - lo) / span) * 100 : 100, parts };
 }
@@ -155,7 +158,7 @@ export function barSummary(bar: { parts: readonly Bar[] }): string {
   const hours = new Map<ElevatorState, number>();
   for (const p of bar.parts) {
     const s = p.state === 'moving_up' || p.state === 'moving_down' ? 'active' : p.state;
-    hours.set(s, (hours.get(s) ?? 0) + (p.pct * 24) / 100);
+    hours.set(s, (hours.get(s) ?? 0) + ((p.real ?? p.pct) * 24) / 100);
   }
   if (!hours.size) return `${elt('last24')}: ${elt('noHistory')}`;
   const parts = [...hours.entries()].sort((a, b) => RANK[a[0]] - RANK[b[0]]).map(([s, h]) => `${chipOf({ state: s, stale: false }).label} ${h < 1 ? elt('lessHour') : elt('hours', { n: Math.round(h) })}`);
@@ -211,7 +214,9 @@ interface WidgetView {
 export function widgetView(list: readonly Elevator[], cfg: { hidden: readonly string[]; filter: ElevatorFilter }, stale = false): WidgetView {
   const hidden = new Set(cfg.hidden);
   const included = list.filter((e) => !hidden.has(e.id)).map((e) => ({ e, chip: chipOf({ state: e.state, stale: stale || e.stale, roles: e.roles, flags: e.flags }) }));
-  const items = cfg.filter === 'alerts' ? included.filter((x) => ALERT_STATES.includes(x.chip.state)) : included;
+  // FIX-CU5-2573 (review CU5-12): while the list (or the elevator) is stale its state is not known - such an elevator is listed under
+  // "alerts only" as unknown; the empty list read "no alerts" while nothing was known
+  const items = cfg.filter === 'alerts' ? included.filter((x) => ALERT_STATES.includes(x.chip.state) || (x.chip.state === 'unknown' && (stale || !!x.e.stale))) : included;
   const loudest = included.length ? [...included].sort((a, b) => RANK[a.chip.state] - RANK[b.chip.state])[0] : null;
   return { items, included, loudest, kpis: kpisOf(included.map((x) => x.e), stale) };
 }
