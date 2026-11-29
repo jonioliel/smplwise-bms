@@ -14,11 +14,13 @@ export type SwitchName = 'enabled' | 'core_risk' | 'startup';
 export type StepState = 'running' | 'done' | 'failed' | 'skipped';
 export type JobState = 'running' | 'succeeded' | 'aborted' | 'rolled_back' | 'rollback_failed' | 'interrupted' | 'failed';
 
+/** WIRE-ACCESS-2580: as the backend's model says (smplwise/wire/wiskey_managed.py) - a recorded step may lack its state, code or time,
+ * and they may be null; the job card reads a missing state as "pending". */
 interface ManagedStep {
   name: string;
-  state: StepState;
-  code: string | null;
-  at?: string;
+  state?: StepState | null;
+  code?: string | null;
+  at?: string | null;
 }
 
 export interface ManagedJob {
@@ -26,18 +28,18 @@ export interface ManagedJob {
   kind: 'install' | 'upgrade' | 'convert' | 'rollback';
   state: JobState;
   code: string | null;
-  plan?: string;
+  plan?: string | null;
   from_version: string | null;
   to_version: string | null;
   steps: ManagedStep[];
-  started_at?: string;
+  started_at?: string | null;
   finished_at?: string | null;
   core_gate?: string | null;
   risk_accepted?: boolean;
   storage_restored?: boolean;
   rollback_of?: string | null;
   /** `startup` when the add-on start-up started it (owner decision 04.11 Q3 = B); `owner` (or absent) for a request. */
-  origin?: 'owner' | 'startup';
+  origin?: 'owner' | 'startup' | null;
 }
 
 export interface ManagedView {

@@ -558,8 +558,8 @@ export interface IntercomCapture {
   reader_may_be_collecting: boolean;
 }
 
-/** WIRE-ACCESS-2580: the capture commands' replies may leave `fetched_at` out (smplwise/wire/access_control_capture.py; a command
- * WisKey did not answer as read has no read time) - unlike the people writes' replies, which always carry it. */
+/** WIRE-ACCESS-2580: the backend's models of the capture commands' replies say `fetched_at` may be absent
+ * (smplwise/wire/access_control_capture.py) - unlike the people writes' replies, which always carry it. No screen reads it. */
 type FetchedMaybe<T> = Omit<T, 'fetched_at'> & { fetched_at?: string | null };
 type IntercomCaptureStartReply = FetchedMaybe<Actioned<ActionReply<'capture', IntercomCapture> & { note: string } & WriteEffect>>;
 type IntercomCaptureCancelReply = FetchedMaybe<Actioned<ActionReply<'cancelled', { cancelled: boolean }> & { note: string; capture: IntercomCapture } & WriteEffect>>;
