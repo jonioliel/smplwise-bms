@@ -46,6 +46,7 @@ pushed head of each branch was fetched and taken (all equal to the heads the lea
 | 30 | `pilot/FIX-MH4-2572` | `d67ecc4dd` (base `57e454601`) | `46dd60ec3` | none (`sw-home.ts` auto-merged: the train's scene-button fix kept); 45 files | MH4-02, 03, 05..10 |
 | 31 | `pilot/FIX-MH3-2571` | `70ed20405` (base `831da0898`) | `5a2384331` | none (auto-merged `sw-home.ts`, `explore-plan-editor.ts`, en `home.ts` / `components.ts`; the train's `runHomeScene` and its texts, FE3, MH4 and UTIL3's `home-alarm.ts` checked present) | MH3-01..08, FE3-09, MH4-01, MH4-04, optional `CommandState.unknown` |
 | 32 | `pilot/FIX-CAL3-2571` | `b61a6cd70` (base `831da0898`) | `cfbfa71fb` | none; 9 files (new `services/calendar_sync/windows_zones.py`); FIX-CALENDAR-2570 and UTIL3 checked present | CU3-01, 02, 05, 11..13 + more (its note) |
+| 33 | `pilot/GATE-RUN1-FIX-2571` | `6db3cc840` (rebased on `ec260ba93`) | `089f63429` | none; its 11 files only | the 15 failures of gate run 1 at `831da0898` + a hidden `test_service_identity` failure in the OOM-killed shard 5 |
 | - | train fixes | - | `d8cf27b59`, next commit | - | section 2 |
 | - | version bump / draft changelog / API inventory | - | `83927b8d2` | - | 2.57.0 in `config.yaml`, `Dockerfile` label, `smplwise/__init__.py`; CHANGELOG 2.57.0 section on top, DRAFT in an HTML comment (heading clean, as on the earlier trains), English with a Hebrew summary placeholder (the lead writes the bilingual text); `contracts/API_INVENTORY.md` version line |
 | - | registry | - | `d832d0166` | - | section 4 |
@@ -101,6 +102,10 @@ pushed head of each branch was fetched and taken (all equal to the heads the lea
 - English for two refusal texts of FIX-MH4-2572 (`test_i18n_errors_en_2520` failed on the PC after the merge): 409 `draft_pending`
   (`services/geometry_store.py`) and 409 `request_in_progress` (`services/recent_requests.py`) added to `error_text_en.json`. PC: the
   file 9 passed, `i18n_backend_errors` 0 without English.
+- unused-exports at `94cd0e151` (PC, `node scripts/unused-exports.mjs --enforce`: FAIL, 4 new file-local exports after the review-3 / 4
+  merges): `TRANSIT_RETRY_MAX_MS` (`notice-tv/transit-logic.ts`, FIX-UTIL3-2571), `RunNote` (`screens/run-note.ts`, FIX-FE3-2571),
+  `InstalmentOffers` (`tickets/rfq-terms-model.ts`, FIX-TK4-2572), `WATER_DEFAULT_ZONE` (`water/access.ts`, FIX-FE3-2571) - `export`
+  dropped (used only inside their files). Afterwards: unused-exports OK; eslint on the four files 0.
 - Design ratchet (PC at `553194542`): px-literal 25513 -> 25516 - FIX-FE2-2570's `.scene-note` (`margin-block-start: 6px`,
   `screens/area-quick-sheet-css.ts`) and FIX-CORE-DATA-2570's counters list (`margin:6px ...;padding-inline-start:18px`,
   `screens/system-diagnostics.ts`). Written on the spacing scale with the same values (`calc(var(--sw-s-1) * 1.5)` = 6px,
@@ -270,6 +275,9 @@ FIX-UTIL3-2571 at `481769aa2` (PC): `gen_wire_types --check` 0; `test_util3_bill
 passed; `i18n_errors_en` failed once after the MH4 merge (two texts, fixed above) and then 9 passed; ruff clean.
 FIX-MH4-2572 + FIX-MH3-2571: `test_fix_mh4_2572` 8 passed, `gen_wire_types --check` 0 (MH4's additive `time_zone` of `GET /home/overview`). Their
 unit / evidence specs: on the runner after the gate.
+
+GATE-RUN1-FIX-2571 at `089f63429` (PC): `test_get_routes_read_conn` 744, `fake_doorwin_closed_rule_sr1` 5, `service_identity_extended` 89,
+`service_identity` 47, `wkr5_295_writer` 11, `audited_refusals_sa2_04` 11, `fix_automation_2570` 26 passed.
 
 FIX-GATE3-2571 at `eabf4e9b4` (PC, Windows): `test_gate_trust_2571` 30 passed, 5 skipped; `gate2_select` 17; `gate_addon_build` 6 passed,
 7 skipped; `gate_always_run` 19 passed. `test_gate_trust_2570`: 18 passed, 2 skipped, **3 failed on the PC only** - the three

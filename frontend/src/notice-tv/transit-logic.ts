@@ -158,7 +158,7 @@ export function refreshMs(d: TransitDigest | null): number {
 }
 
 /** FIX-UTIL3-2571 (review CU3-07): the most a failing digest read waits before the next try. */
-export const TRANSIT_RETRY_MAX_MS = 5 * 60_000;
+const TRANSIT_RETRY_MAX_MS = 5 * 60_000;
 
 /**
  * The wait before the next digest read: the screen's cadence after a good read; after `fails` failed reads in a row (a non-200 answer or

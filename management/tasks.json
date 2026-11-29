@@ -34821,5 +34821,43 @@
     "owner": null,
     "commit": "b61a6cd70",
     "actual_cost_usd": null
+  },
+  {
+    "id": "GATE-RUN1-FIX-2571",
+    "title": "The 15 failures of the 2.57 gate run 1 (and a hidden service-identity failure): English texts, device-key prompt, stale test expectations after the train rows",
+    "epic": "SECURITY",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "release",
+    "requires_hardware": false,
+    "acceptance": [
+      "The 15 failures of the 2.57 gate run 1 (and a hidden service-identity failure): English texts, device-key prompt, stale test expectations after the train rows; merged into the 2.57.0 train, change note docs/changes/GATE-RUN1-FIX-2571.md."
+    ],
+    "requirement_ids": [
+      "R-GATE-RUN1-FIX-2571-1"
+    ],
+    "test_ids": [
+      "AT-GATE-RUN1-FIX-2571-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/GATE-RUN1-FIX-2571, change note docs/changes/GATE-RUN1-FIX-2571.md, tests"
+    ],
+    "evidence": [
+      "2026-11-28 (RELEASE-2570-TRAIN): Registered at the merge. pilot/GATE-RUN1-FIX-2571 head 6db3cc840 merged 089f63429 into release/2570-train (cut from v2.56.0 6ea807b2e; docs/changes/RELEASE-2570-TRAIN.md on the train). Change note docs/changes/GATE-RUN1-FIX-2571.md. Target 2.57.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks are in docs/changes/RELEASE-2570-TRAIN.md)."
+    ],
+    "owner": null,
+    "commit": "6db3cc840",
+    "actual_cost_usd": null
   }
 ]

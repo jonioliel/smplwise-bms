@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-11-29T07:48:33.543321+00:00
+Generated: 2026-11-29T07:52:06.749311+00:00
 
-Tasks: 811 | Requirements: 925 | Tests: 942 | Screens: 32
+Tasks: 812 | Requirements: 926 | Tests: 943 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,13 +13,13 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 517
 - IN_PROGRESS: 7
-- REVIEW: 248
+- REVIEW: 249
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 35
-- V1: 716
+- V1: 717
 - V2: 29
 - V3: 3
 
@@ -866,3 +866,4 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [FIX-MH4-2572](tasks/FIX-MH4-2572.md) | V1 | REVIEW | Fourth deep review maps / home fixes MH4-02, 03, 05..10: restore draft guard, home water / systems unknown, guest window and time zone, recordings day, announcement request id, run-now unknown, room import idempotency, option radios revert | — |
 | [FIX-MH3-2571](tasks/FIX-MH3-2571.md) | V1 | REVIEW | Third deep review maps / home fixes MH3-01..08, FE3-09, MH4-01, MH4-04: A/C setpoint regression, site turn-off unknown and no close while sending, honest home off counts, wizard delete failure, pins saved before reloads, English 360 px | — |
 | [FIX-CAL3-2571](tasks/FIX-CAL3-2571.md) | V1 | REVIEW | Third deep review calendar fixes CU3-01, 02, 05, 11..13 and more: re-linked series kept, degraded Microsoft series, iCal Windows zones / floating / all-day, Outlook series delete, pause stops a running sync, own deletions remembered | — |
+| [GATE-RUN1-FIX-2571](tasks/GATE-RUN1-FIX-2571.md) | V1 | REVIEW | The 15 failures of the 2.57 gate run 1 (and a hidden service-identity failure): English texts, device-key prompt, stale test expectations after the train rows | — |
