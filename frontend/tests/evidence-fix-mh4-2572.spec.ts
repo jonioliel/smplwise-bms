@@ -145,9 +145,12 @@ test.describe('MH4-07: announcement and "stop all" say what is known', () => {
 
 test.describe('MH4-05: a guest window that has passed', () => {
   test('today 10:00-12:00 chosen at 18:00: refused with a message, nothing sent', async ({ page }, info) => {
-    await page.clock.setFixedTime(new Date('2026-11-29T16:00:00Z')); // 18:00 in the installation's zone
+    // GATE-RUN3-FIX-2570: the sheet reads the INSTALLATION's clock (serverNow(): the answers' server_time_ms), not the browser's, so the
+    // mocked server time is pinned to the same instant. Before, mockHome answered the real time and the test failed after ~21:00.
+    const AT = Date.parse('2026-11-29T16:00:00Z'); // 18:00 in the installation's zone
+    await page.clock.setFixedTime(new Date(AT));
     await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'light' });
-    await mockHome(page, { policy: { guests: true }, perms: ['devices.read', 'access.read', 'access.visitor.invite', 'access.call'] });
+    await mockHome(page, { now: AT, policy: { guests: true }, perms: ['devices.read', 'access.read', 'access.visitor.invite', 'access.call'] });
     const posts: unknown[] = [];
     await page.route('**/api/v1/home/guest-doors', (r) => json(r, { doors: [{ station_id: 's1', relay: 1, name: 'דלת הכניסה', station_name: 'כניסה' }] }));
     await page.route('**/api/v1/access/visitors?**', (r) => json(r, { visitors: [], settings: {} }));
@@ -161,6 +164,8 @@ test.describe('MH4-05: a guest window that has passed', () => {
     await sheet.locator('input[type="tel"]').fill('050-1234567');
     const step = async (k: 'from' | 'to', n: number) => { for (let i = 0; i < n; i++) await sheet.locator(`[data-act="guestStep"][data-k="${k}"][data-d="-1"]`).click(); };
     // the sheet opens on 19:00-22:00 (the next hour of the installation's clock); step down to 10:00-12:00
+    await expect(sheet).toContainText('19:00');
+    await expect(sheet).toContainText('22:00');
     await step('from', 9);
     await step('to', 10);
     await sheet.locator('[data-act="guestSave"]').click();
