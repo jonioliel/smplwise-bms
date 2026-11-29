@@ -37,4 +37,27 @@ Tests: `smplwise_vms/backend/tests/test_util_followups_2580.py`, `frontend/tests
 
 ## Tests
 
-RESULTS_PLACEHOLDER
+Runner, slot B (jobs `p2580_utilfu_b1/b2/f1..f6.sh`; backend `SW_WIRE_STRICT=1`, one pytest process per file).
+
+| Run | Result |
+|---|---|
+| BEFORE backend (base 831da0898 = release/2570-train at the run + `test_util_followups_2580.py`) | 8 failed (all 8 tests) |
+| BEFORE frontend (base + `unit-util-followups-2580.spec.ts`) | fails to load (`electricity/vat-rows` missing) |
+| AFTER backend (branch) | `test_util_followups_2580` 8 passed; `test_water_alerts_s2` 16, `test_water_meters_s1` 19, `test_water_billing_s3` 20, `test_util_a_water_2570` 10, `test_data_rules_water_2540` 4, `test_data_rules_2_water_2550` 2, `test_energy_billing_api` 37, `test_util_a_electricity_2570` 3, `test_energy_tou_billing` 21, `test_infra_temperature` 59, `_phase3` 41, `_report` 15, `test_util_a_temperature_2570` 6, `test_temprep_295` 11, `test_tempreport_297` 18, `test_wire_consumption_2450` 13, `test_wire_temperature_2450` 1, `test_i18n_errors_en_2520` 9, `test_janitor` 12, `test_singletons_registered` 4, `test_backup` 8 - all passed, 0 failed |
+| AFTER frontend | `tsc -p tsconfig.json` pass, `tsc -p tsconfig.tests.json` pass, eslint (changed files) pass; unit specs 160 passed (the new spec, sw-table, sw-segmented, a11y-polished lint, poll screens, field unit, controlled toggles, tickets gate, no native dialogs, i18n en-ratchet / cal-elec lint and completeness / ar-ru completeness / lang packs, water billing / nav, temperature, tariff edit) |
+| AFTER browser (preview build, desktop + mobile) | `layout-audit30-e-infra`, `evidence-wkwater-2331`, `pixel-data-rules-2-2550`, `evidence-util-followups-2580`: 84 passed, 24 skipped (tablet / live-only), 0 failed; `electricity-accounts` "prices" tests on the Vite dev server (the harness page): 6 passed |
+
+Found and fixed on the way: the alerts table first paged a short log against a card exactly as tall as its rows (the rows' entrance
+transform read as overflow); it now pages only once the rows' layout height exceeds the card. The i18n report misread a template and
+quotes in the alerts page's comments (kept-literal count +1): the page's CSS moved to `water/styles.ts` (`alertsPagesCss`).
+
+No pixel baseline changed (`pixel-data-rules-2-2550` water shot passes unchanged). Compare page (desktop + phone, light + dark, before /
+after): `private/planning/util_followups_2580_compare_2026-11-29.html`.
+
+NOT_RUN: the full backend and frontend suites (only the files above), the release gate, lab. `electricity-accounts.spec.ts` other tests
+(they need the Vite dev server harness; only the prices tests that this row touches were run there).
+
+## Open questions (built to the recommendation)
+
+1. Default retention of closed water alerts: a) 730 days (built) b) 365 c) 1825.
+2. HACCP threshold range: a) 50-100 % (built) b) 0-100 %.
