@@ -158,8 +158,10 @@ def test_the_gate_runs_one_pool_job_per_fixture_group():
     assert set(cls["fixture_groups"]) == {k for k, g in GROUPS.items() if any(s.get("gate") for s in g["specs"].values())}
     assert cls["fixture_groups"]["shots_home_edit"] == {"hand-switch-home-edit-2500-shots.spec.ts": ["desktop"]}
     # FIX-SECURITY2-2570 (SA2-05 c): the arx group joined the gate, desktop only
+    # CAL-MINE-SPECS-2580: + sessions and remote
     assert cls["fixture_groups"]["arx"] == {n: ["desktop"] for n in ("evidence-arx-second-factor.spec.ts", "evidence-local-user-create-2438.spec.ts",
-                                                                      "evidence-arx-admin-default.spec.ts")}
+                                                                      "evidence-arx-admin-default.spec.ts", "evidence-arx-sessions.spec.ts",
+                                                                      "evidence-arx-remote.spec.ts")}
     # STALE-FIXTURE-SPECS-2530: a spec in two groups runs in each with that group's projects (the people spec: wiskey on desktop, no_ha on
     # desktop + mobile)
     assert cls["fixture_groups"]["no_ha"] == {"evidence-wiskey-people.spec.ts": ["desktop", "mobile"]}
