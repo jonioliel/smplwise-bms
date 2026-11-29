@@ -376,35 +376,58 @@ class AccountStatus:
         return self.state == CONNECTED or (self.state == STATE_UNKNOWN and self.source == "sends")
 
 
+DISCONNECTED_PROBE_S = 300.0  # FIX-WA3-2572 / WA3-11: a "disconnected" learnt from sends lapses to unknown after this (one probe send)
+
+
 class SendStateTracker:
     """Per-account state learnt from sends (accounts without a status entity), plus the `missing` mark an `account_not_found`
-    answer sets until the next mirror refresh (9.4). In memory: a restart starts from `unknown`."""
+    answer sets until the next mirror refresh (9.4). In memory: a restart starts from `unknown`.
 
-    def __init__(self) -> None:
+    FIX-WA3-2572 / WA3-11: every caller skips an account that is not sendable, so a "disconnected" learnt from sends could never be
+    cleared by a success. It lapses to `unknown` DISCONNECTED_PROBE_S after it was learnt - the next due message is the one probe (a
+    failure sets it again for another period, a success clears it) - and a mirror refresh clears it. Two failures in a row are
+    needed: an outcome that is not a "down" answer resets the count."""
+
+    def __init__(self, clock: Callable[[], float] | None = None) -> None:
+        import time
+
         self._fails: dict[str, int] = {}
         self._state: dict[str, str] = {}
+        self._since: dict[str, float] = {}
         self._missing: set[str] = set()
+        self._clock = clock or time.monotonic
 
     def note(self, key: str, result: SendResult) -> None:
         if result.outcome == SENT:
             self._fails[key] = 0
             self._state[key] = CONNECTED
+            self._since.pop(key, None)
             self._missing.discard(key)
         elif result.outcome == NOT_SENT and result.outcome_code in _DOWN_CODES:
             self._fails[key] = self._fails.get(key, 0) + 1
             if self._fails[key] >= 2:
                 self._state[key] = DISCONNECTED
+                self._since[key] = self._clock()
             if result.outcome_code == "account_not_found":
                 self._missing.add(key)
+        else:  # the account answered (a refusal of this message, an unknown outcome): not a sign that it is down
+            self._fails[key] = 0
 
     def derived(self, key: str) -> str:
-        return self._state.get(key, STATE_UNKNOWN)
+        state = self._state.get(key, STATE_UNKNOWN)
+        if state == DISCONNECTED and self._clock() - self._since.get(key, float("-inf")) >= DISCONNECTED_PROBE_S:
+            return STATE_UNKNOWN  # the probe window: one send may find out (sendable for `sends` accounts)
+        return state
 
     def is_marked_missing(self, key: str) -> bool:
         return key in self._missing
 
     def refresh(self) -> None:
         self._missing.clear()
+        for key in [k for k, v in self._state.items() if v == DISCONNECTED]:  # WA3-11: a mirror refresh forgets a learnt "disconnected"
+            del self._state[key]
+            self._since.pop(key, None)
+            self._fails[key] = 0
 
 
 def account_status(key: str, doc: MappingDoc, discovered: Mapping[str, Discovered], reader: LinkedAccountsReader,

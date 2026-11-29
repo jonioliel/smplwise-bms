@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-11-29T09:07:19.775936+00:00
+Generated: 2026-11-29T09:33:36.764403+00:00
 
-Tasks: 814 | Requirements: 928 | Tests: 945 | Screens: 32
+Tasks: 816 | Requirements: 930 | Tests: 947 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,13 +13,13 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 517
 - IN_PROGRESS: 7
-- REVIEW: 251
+- REVIEW: 253
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 35
-- V1: 719
+- V1: 721
 - V2: 29
 - V3: 3
 
@@ -869,3 +869,5 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [GATE-RUN1-FIX-2571](tasks/GATE-RUN1-FIX-2571.md) | V1 | REVIEW | The 15 failures of the 2.57 gate run 1 (and a hidden service-identity failure): English texts, device-key prompt, stale test expectations after the train rows | — |
 | [FIX-CD5-2573](tasks/FIX-CD5-2573.md) | V1 | REVIEW | Fifth deep review core fixes CD5-02..CD5-06: SMTP connect per address within the deadline (CD4-01 regression), door targets in possible-door steps, alarm panel view in the catalog, device-test restore for schedule managers, snapshot flag cleared only when nothing failed | — |
 | [FIX-FE4-2572](tasks/FIX-FE4-2572.md) | V1 | REVIEW | Fourth deep review frontend-core fixes FE4-01..FE4-08: not-sent automation refusals, water times in the installation zone, late meter answers dropped, installation-only tabs, focus trap, night window in the water status | — |
+| [FIX-WA3-2572](tasks/FIX-WA3-2572.md) | V1 | REVIEW | Third / fourth review WisKey and access fixes WA3-01..13, 15, 16: emergency open retry acts for the presser, release again, duplicate release refused, managed install stop / swap safety, intercom consent and capture lease settle, messaging send state (migration 0228) | — |
+| [FIX-VD4-2572](tasks/FIX-VD4-2572.md) | V1 | REVIEW | Fourth deep review video / devices fixes VD4-10..13: lost answers unknown on the alarm screen, music queue and media commands; Provision search partial notes and guessed export times | — |

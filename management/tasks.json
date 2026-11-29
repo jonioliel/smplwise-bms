@@ -34935,5 +34935,81 @@
     "owner": null,
     "commit": "0602db089",
     "actual_cost_usd": null
+  },
+  {
+    "id": "FIX-WA3-2572",
+    "title": "Third / fourth review WisKey and access fixes WA3-01..13, 15, 16: emergency open retry acts for the presser, release again, duplicate release refused, managed install stop / swap safety, intercom consent and capture lease settle, messaging send state (migration 0228)",
+    "epic": "SECURITY",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Third / fourth review WisKey and access fixes WA3-01..13, 15, 16: emergency open retry acts for the presser, release again, duplicate release refused, managed install stop / swap safety, intercom consent and capture lease settle, messaging send state (migration 0228); merged into the 2.57.0 train, change note docs/changes/FIX-WA3-2572.md."
+    ],
+    "requirement_ids": [
+      "R-FIX-WA3-2572-1"
+    ],
+    "test_ids": [
+      "AT-FIX-WA3-2572-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/FIX-WA3-2572, change note docs/changes/FIX-WA3-2572.md, tests"
+    ],
+    "evidence": [
+      "2026-11-28 (RELEASE-2570-TRAIN): Registered at the merge. pilot/FIX-WA3-2572 head 650ee1e67 merged 09224a383 into release/2570-train (cut from v2.56.0 6ea807b2e; docs/changes/RELEASE-2570-TRAIN.md on the train). Change note docs/changes/FIX-WA3-2572.md. Target 2.57.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks are in docs/changes/RELEASE-2570-TRAIN.md)."
+    ],
+    "owner": null,
+    "commit": "650ee1e67",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "FIX-VD4-2572",
+    "title": "Fourth deep review video / devices fixes VD4-10..13: lost answers unknown on the alarm screen, music queue and media commands; Provision search partial notes and guessed export times",
+    "epic": "SECURITY",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Fourth deep review video / devices fixes VD4-10..13: lost answers unknown on the alarm screen, music queue and media commands; Provision search partial notes and guessed export times; merged into the 2.57.0 train, change note docs/changes/FIX-VD4-2572.md."
+    ],
+    "requirement_ids": [
+      "R-FIX-VD4-2572-1"
+    ],
+    "test_ids": [
+      "AT-FIX-VD4-2572-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/FIX-VD4-2572, change note docs/changes/FIX-VD4-2572.md, tests"
+    ],
+    "evidence": [
+      "2026-11-28 (RELEASE-2570-TRAIN): Registered at the merge. pilot/FIX-VD4-2572 head 9bb75ad1a merged edb29fdaf into release/2570-train (cut from v2.56.0 6ea807b2e; docs/changes/RELEASE-2570-TRAIN.md on the train). Change note docs/changes/FIX-VD4-2572.md. Target 2.57.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks are in docs/changes/RELEASE-2570-TRAIN.md)."
+    ],
+    "owner": null,
+    "commit": "9bb75ad1a",
+    "actual_cost_usd": null
   }
 ]

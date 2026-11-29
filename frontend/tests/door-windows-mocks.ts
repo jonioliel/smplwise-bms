@@ -24,6 +24,8 @@ export interface DoorwinOptions {
   /** SCREENS-FIX-A-2520 (SCR-01): the first N emergency prepares / starts fail (429 rate_limited / 409 confirmation_expired); every later prepare
    * issues a fresh single-use token (the first keeps the historic sample token) */
   emergencyFail?: { prepare?: number; start?: number };
+  /** FIX-WA3-2572 (WA3-02): the state answers a partly released LOCK whose release left one door held (`release_again`) */
+  releaseAgain?: boolean;
 }
 
 const DOORS = [
@@ -84,6 +86,12 @@ export async function installDoorwinMock(page: Page, o: DoorwinOptions = {}): Pr
   const em = { enabled: false, lock: true, open: true, openEnabled: false, active: null as 'lock' | 'drill' | null, ...(o.emergency ?? {}) };
   let active: ReturnType<typeof incident> | null = em.active === 'lock' ? incident('lock_secure', false, ['acknowledged', 'acknowledged', 'refused', 'unknown']) : null;
   let drillInc: ReturnType<typeof incident> | null = em.active === 'drill' ? incident('lock_secure', true, []) : null;
+  let again: Record<string, unknown> | null = null;
+  if (o.releaseAgain && !active) {
+    const base = incident('lock_secure', false, []);
+    again = { ...base, state: 'released_partial', released_at: '2026-11-02T07:20:00Z', held_doors: 1,
+              doors: [...base.doors, ...base.doors.map((d, i) => ({ ...d, phase: 'release', state: i === 2 ? 'refused' : 'acknowledged', code: i === 2 ? 'Unauthorized' : null }))] };
+  }
   let prepared: { kind: 'lock_secure' | 'open'; drill: boolean } | null = null;
   let prepares = 0;
   let starts = 0;
@@ -124,7 +132,7 @@ export async function installDoorwinMock(page: Page, o: DoorwinOptions = {}): Pr
       return json(route, { enabled: em.enabled, open_enabled: em.openEnabled, hold_ms: 1500, can: { lock: em.lock, open: em.open }, active, drill: drillInc,
         scopes: { lock_secure: em.lock ? [{ scope_type: 'installation', scope_id: '*', name: 'כל ההתקנה', doors: 4 }, { scope_type: 'site', scope_id: 'site-a', name: 'מתחם צפון', doors: 2 }] : [],
                   open: em.open ? [{ scope_type: 'installation', scope_id: '*', name: 'כל ההתקנה', doors: 4 }] : [] },
-        recent: [] });
+        recent: [], ...(again ? { release_again: again } : {}) });
     }
     if (p === 'doors/emergency/prepare') {
       prepares += 1;
@@ -144,6 +152,11 @@ export async function installDoorwinMock(page: Page, o: DoorwinOptions = {}): Pr
       return json(route, { incident: inc }, 201);
     }
     if (/^doors\/emergency\/incidents\/[^/]+\/release$/.test(p)) {
+      if (again && p.includes(String(again.id)) && !active) {  // FIX-WA3-2572: the release again ends the incident
+        const released = { ...again, state: 'released', held_doors: 0 };
+        again = null;
+        return json(route, { incident: released });
+      }
       const released = { ...(active ?? drillInc)!, state: 'released' };
       if (active && p.includes(active.id)) active = null;
       else drillInc = null;

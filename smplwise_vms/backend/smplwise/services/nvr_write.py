@@ -11,6 +11,7 @@ import datetime as dt
 import json
 import re
 import sqlite3
+import time
 from collections.abc import Callable
 from typing import Any
 
@@ -292,6 +293,13 @@ def apply_change(settings: Settings, conn: sqlite3.Connection, principal: Any, *
 UNKNOWN_SETTLE_MIN_S = 30
 UNKNOWN_SETTLE_WINDOW_S = 3600
 UNKNOWN_SETTLE_PER_PASS = 10
+# FIX-VD4-2572 (VD4-12): after a failed read of a recorder its rows are skipped - in this pass and for this long after it (the rows
+# appear exactly when the recorder is unreachable; one full device time-out per row and pass delayed the steps after this one)
+UNKNOWN_SETTLE_BACKOFF_S = 120.0
+# R6AD-06: the back-off is the RECORDER's only when the recorder did not answer at all (a transport error, a time-out); when it answered
+# with an error for that one document (a status: refused, not found ...) only that ROW waits - the recorder's other rows are read
+_SETTLE_BACKOFF: dict[str, float] = {}  # "rec:<recorder id>" | "row:<change id>" -> time.monotonic() before which it is not read again
+UNREADABLE_ROW, UNREACHABLE = "row", None  # _settle_one_unknown: the document was refused / the recorder did not answer
 CLOSED_UNKNOWN = "closed_unknown"
 NOT_APPLIED_ON_READ = "not_applied_on_read"
 # the kinds that are not one document read back from its own path (a command, a stream change, a privacy mask: their own paths)
@@ -317,6 +325,7 @@ def settle_unknown(db: Any, settings: Settings) -> int:
         except sqlite3.OperationalError:
             return 0
         tried = 0
+        now = time.monotonic()
         for r in rows:
             if r["kind"] in UNSETTLED_KINDS or not r["path"]:
                 continue
@@ -327,11 +336,20 @@ def settle_unknown(db: Any, settings: Settings) -> int:
                 if _close_unknown(conn, r, "window"):
                     n += 1
                 continue
-            if tried >= UNKNOWN_SETTLE_PER_PASS:
-                continue
+            rec, row = f"rec:{r['recorder_id'] or PRIMARY}", f"row:{r['id']}"
+            if tried >= UNKNOWN_SETTLE_PER_PASS or _SETTLE_BACKOFF.get(rec, 0.0) > now or _SETTLE_BACKOFF.get(row, 0.0) > now:
+                continue  # FIX-VD4-2572 (VD4-12): a recorder / a row that could not be read is not read again before its back-off ends
             tried += 1
-            if _settle_one_unknown(conn, settings, r):
-                n += 1
+            done = _settle_one_unknown(conn, settings, r)
+            if done is UNREACHABLE:
+                _SETTLE_BACKOFF[rec] = now + UNKNOWN_SETTLE_BACKOFF_S  # its other rows wait too: one time-out per recorder, not one per row
+            elif done == UNREADABLE_ROW:
+                _SETTLE_BACKOFF.pop(rec, None)  # the recorder answers: only this row waits (R6AD-06)
+                _SETTLE_BACKOFF[row] = now + UNKNOWN_SETTLE_BACKOFF_S
+            else:
+                _SETTLE_BACKOFF.pop(rec, None)
+                _SETTLE_BACKOFF.pop(row, None)
+                n += 1 if done else 0
     return n
 
 
@@ -344,7 +362,9 @@ def _close_unknown(conn: sqlite3.Connection, r: sqlite3.Row, why: str, current: 
     return True
 
 
-def _settle_one_unknown(conn: sqlite3.Connection, settings: Settings, r: sqlite3.Row) -> bool:
+def _settle_one_unknown(conn: sqlite3.Connection, settings: Settings, r: sqlite3.Row) -> bool | str | None:
+    """True: settled or closed; False: nothing to do (settled meanwhile); UNREACHABLE (None): the recorder did not answer; UNREADABLE_ROW:
+    it answered this document with an error status (FIX-VD4-2572, R6AD-06)."""
     rs = settings_for(settings, r["recorder_id"] or PRIMARY)
     with unlocked(conn):  # the device read runs without the write lock
         try:
@@ -353,10 +373,10 @@ def _settle_one_unknown(conn: sqlite3.Connection, settings: Settings, r: sqlite3
                 current = _get(c, r["path"])
             finally:
                 c.close()
-        except ApiError:
-            current = None  # not readable now: the next pass tries again, until the window closes it
-    if current is None:
-        return False
+        except ApiError as exc:
+            # not readable now: tried again after the back-off, until the window closes it. An error with an HTTP status is the
+            # recorder's own answer for this path (it is reachable); anything else (a transport error, a time-out) is the recorder's
+            return UNREADABLE_ROW if isinstance((exc.details or {}).get("status"), int) else UNREACHABLE
     if _normalize(current) == _normalize(r["after_xml"]):
         status, error = "applied", None
     elif r["before_xml"] and _normalize(current) == _normalize(r["before_xml"]):
@@ -663,6 +683,7 @@ def notify_status(settings: Settings, channels: list[int], *, client: httpx.Clie
 def _reset_for_tests() -> None:
     """Test seam: puts the module-level tables back to what a freshly started process has (smplwise.test_reset; product code never calls it)."""
     _MOTION_CAPS.clear()
+    _SETTLE_BACKOFF.clear()
 
 
-register_reset(__name__, ("_MOTION_CAPS",), _reset_for_tests)  # CR-SINGLETON-RESETS-2460: module-level tables (tests/test_singletons_registered.py)
+register_reset(__name__, ("_MOTION_CAPS", "_SETTLE_BACKOFF"), _reset_for_tests)  # CR-SINGLETON-RESETS-2460: module-level tables (tests/test_singletons_registered.py)

@@ -188,6 +188,10 @@ class LeaseWorker:
         self.db: Database | None = None
         self.settings: Any = None
         self._lock = threading.RLock()  # one round at a time (thread vs a test's / the route's own step)
+        # FIX-WA3-2572 / WA3-08: the worker thread's start / end only. `wake()` is reached from requests that hold the database write gate
+        # (a lease issue, a permission change, an emergency OPEN / LOCK); it must never wait for the round lock, which a round holds across
+        # transport calls and write_aside writes (the round would wait for that very gate)
+        self._tlock = threading.Lock()
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
         self._wake = threading.Event()
@@ -211,7 +215,7 @@ class LeaseWorker:
             self._ensure_thread()
 
     def _ensure_thread(self) -> None:
-        with self._lock:
+        with self._tlock:
             if self._thread is None or not self._thread.is_alive():
                 self._stop = threading.Event()
                 self._thread = threading.Thread(target=self._run, args=(self._stop,), name="capture-lease", daemon=True)
@@ -227,7 +231,7 @@ class LeaseWorker:
             except Exception:  # noqa: BLE001 - the worker never dies of one round
                 log.exception("capture lease worker: round failed")
             if not self._busy():
-                with self._lock:
+                with self._tlock:
                     if self._thread is threading.current_thread():
                         self._thread = None
                 return

@@ -150,7 +150,9 @@ test.describe('the NVR system card (SCR-14 / SCR-15)', () => {
     const api = src('api/nvr.ts');
     expect(api.match(/\{ confirm: true, client_request_id: requestId \}/g)?.length).toBe(2);
     expect(api).toContain('requestId: string = commandId()');
-    expect(s).toContain("c.status === 'unknown' ? tr('לא ידוע · לבדוק במקום')");
+    // FIX-VD4-2572: the row's word moved to screens/nvr-system-logic.ts (`nvrChangeWord`, also `no_effect`); "unknown" stays worded as such
+    expect(s).toContain('${nvrChangeWord(c)}');
+    expect(src('screens/nvr-system-logic.ts')).toMatch(/case 'unknown':\s+return tr\('לא ידוע · לבדוק במקום'\);/);
     // a late answer for another recorder is dropped
     const load = s.slice(s.indexOf('private async loadSystem('), s.indexOf('private recorderName('));
     expect(load).toMatch(/if \(rid !== this\.sysRecorder\) return;/);

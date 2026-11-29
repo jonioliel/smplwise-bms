@@ -50,6 +50,8 @@ pushed head of each branch was fetched and taken (all equal to the heads the lea
 | - | `pilot/GATE-RUN1-FIX-2571` follow-up | `2d9c96b52` | (merge after `9688a783b`) | none | change note only |
 | 34 | `pilot/FIX-CD5-2573` | `60cd88ba6` (code `8f2f744f2`, base `4a0548a07`) | `a15f24bb6` | none; its 8 files only | fifth review CD5-02 (regression of CD4-01), CD5-03..06 |
 | 35 | `pilot/FIX-FE4-2572` | `0602db089` (merged the train up to `a15f24bb6` itself) | `9e9fd870c` | none; its 33 files only. Its alarm "lost reply" part completes with FIX-VD4-2572 (to come) | FE4-01..FE4-08 |
+| 36 | `pilot/FIX-WA3-2572` | `650ee1e67` (rebased on `5922794a9`) | `09224a383` | none; its 30 files only. **Migration 0228** (`door_emergency_doors.attempt_by`, additive) - the first migration of 2.57 | WA3-01..13, 15, 16 (14 open; 09 partly) |
+| 37 | `pilot/FIX-VD4-2572` | `9bb75ad1a` (code `d00cb7865`, rebased on `5922794a9`) | `edb29fdaf` | none (`error_text_en.json` auto-merged, valid; its duplicate `שנה` dropped by the row, one key on the train) | VD4-10..13; completes FE4's alarm lost-reply part |
 | - | train fixes | - | `d8cf27b59`, next commit | - | section 2 |
 | - | version bump / draft changelog / API inventory | - | `83927b8d2` | - | 2.57.0 in `config.yaml`, `Dockerfile` label, `smplwise/__init__.py`; CHANGELOG 2.57.0 section on top, DRAFT in an HTML comment (heading clean, as on the earlier trains), English with a Hebrew summary placeholder (the lead writes the bilingual text); `contracts/API_INVENTORY.md` version line |
 | - | registry | - | `d832d0166` | - | section 4 |
@@ -298,6 +300,14 @@ GATE-RUN1-FIX-2571 at `089f63429` (PC): `test_get_routes_read_conn` 744, `fake_d
 
 FIX-CD5-2573 at `a15f24bb6` (PC): `test_fix_cd5_2573` 22, `fake_doorwin_closed_rule_sr1` 5 (incl. `test_ha_lock_service_sites_are_pinned`),
 `fix_cd4_2572` 6, `fix_core3_2571` 14, `notify_email` 55, `ha_state_reconcile_2550` 10, `audited_refusals_sa2_04` 11 passed; ruff clean.
+
+FIX-WA3-2572 at `09224a383` (PC): `gen_wire_types --check` 0; `migration_downgrade_check --from v2.56.0` PASS (0228 compatible, rollback
+note "leave it"); `i18n_backend_errors` 0 without English; `test_migrations_263_upgrade` 2, `fix_wa3_2572` 27, `intercom_capture_lease` 15,
+`wiskey_managed_install_2382` 73, `fix_wiskey2_2570` 18, `migrations` 4, `migration_downgrade_check` 29, `i18n_errors_en` 9 passed; ruff clean.
+
+FIX-VD4-2572 at `edb29fdaf` (PC): `gen_wire_types --check` 0; `test_fix_vd4_2572` 19, `media_review_fixes` 17 (the volume rate-limit
+case passed), `alarm` 38, `fix_video3_2571` 16, `fix_video_2570` 16, `exports` 5, `media_bulk` 16, `nvr_write_guard_2438` 10, `i18n_errors_en`
+9 passed; ruff clean.
 
 FIX-GATE3-2571 at `eabf4e9b4` (PC, Windows): `test_gate_trust_2571` 30 passed, 5 skipped; `gate2_select` 17; `gate_addon_build` 6 passed,
 7 skipped; `gate_always_run` 19 passed. `test_gate_trust_2570`: 18 passed, 2 skipped, **3 failed on the PC only** - the three

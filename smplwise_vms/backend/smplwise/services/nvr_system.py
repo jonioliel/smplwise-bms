@@ -298,9 +298,11 @@ _PULSE_SEEN: dict[tuple[str, str, int, str], tuple[float, dict[str, Any] | ApiEr
 def _reset_pulse_seen() -> None:
     with _PULSE_LOCK:
         _PULSE_SEEN.clear()
+    with _COMMAND_LOCKS_GUARD:
+        _COMMAND_LOCKS.clear()  # FIX-VD4-2572: the per-recorder command locks (none is held between tests)
 
 
-register_reset(__name__, ("_PULSE_SEEN",), _reset_pulse_seen)  # tests/test_singletons_registered.py: the VD-04 dedupe table
+register_reset(__name__, ("_PULSE_SEEN", "_COMMAND_LOCKS"), _reset_pulse_seen)  # tests/test_singletons_registered.py: the VD-04 dedupe table
 
 
 def _pulse_key(principal: Any, settings: Settings, output_id: int, request_id: str) -> tuple[str, str, int, str]:
@@ -421,7 +423,16 @@ REBOOT_HOLD_S = 300
 SMART_HOLD_S = 120
 REBOOT_HOLD_TEXT = "ה־NVR קיבל פקודת הפעלה מחדש לפני רגע, או שלא ידוע אם קיבל אותה. חכו כמה דקות ובדקו שהוא חזר לפני לחיצה חוזרת."
 SMART_HOLD_TEXT = "לא ידוע אם בדיקת הדיסק הקודמת התחילה. חכו כשתי דקות ובדקו את מצב הדיסק לפני לחיצה חוזרת."
-_COMMAND_LOCK = threading.Lock()
+# FIX-VD4-2572 (VD4-12): one lock PER RECORDER spans the hold check, the send and the record - a reboot of one recorder whose PUT hangs
+# for the device time-out no longer holds the disk check or the reboot of another recorder
+_COMMAND_LOCKS_GUARD = threading.Lock()
+_COMMAND_LOCKS: dict[str, threading.Lock] = {}
+
+
+def command_lock(recorder_id: str) -> threading.Lock:
+    """The command lock of one recorder (created on first use)."""
+    with _COMMAND_LOCKS_GUARD:
+        return _COMMAND_LOCKS.setdefault(recorder_id, threading.Lock())
 
 
 def _recorder_of(settings: Settings) -> str:
@@ -461,7 +472,7 @@ def start_smart_test(settings: Settings, conn: sqlite3.Connection, principal: An
     path = f"{HDD_LIST}/{hdd_id}/SMARTTest"
     xml = smart_test_xml(hdd_id, kind)
     rid = _recorder_of(settings)
-    with _COMMAND_LOCK:
+    with command_lock(rid):
         _hold(conn, principal, kind="storage_test", recorder_id=rid, target=f"hdd-{hdd_id}", statuses=("unknown",), hold_s=SMART_HOLD_S, text=SMART_HOLD_TEXT,
               scope="disk", request_id=request_id)
         own = client is None
@@ -489,7 +500,7 @@ def start_smart_test(settings: Settings, conn: sqlite3.Connection, principal: An
 def reboot(settings: Settings, conn: sqlite3.Connection, principal: Any, *, request_id: str | None = None, client: httpx.Client | None = None) -> dict[str, Any]:
     """PUT /ISAPI/System/reboot: no live video and no recording for a minute or two; recorded and audited first."""
     rid = _recorder_of(settings)
-    with _COMMAND_LOCK:
+    with command_lock(rid):
         _hold(conn, principal, kind="reboot", recorder_id=rid, target="system", statuses=("applied", "unknown"), hold_s=REBOOT_HOLD_S, text=REBOOT_HOLD_TEXT,
               scope="recorder", request_id=request_id)
         own = client is None

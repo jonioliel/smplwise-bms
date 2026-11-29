@@ -1584,4 +1584,7 @@ export const en = {
   'לא ידוע אם הפעולה בוצעה · בדקו במקום לפני הפעלה חוזרת': 'It is not known whether the action was carried out · check on site before trying again',
   'לא ידוע · לבדוק במקום': 'Unknown · check on site',
   '{n} לא ידוע אם נשמרו (הקשר עם ה־NVR נפסק) · לבדוק': '{n} not known whether saved (the link to the NVR dropped) · check',
+  // FIX-VD4-2572
+  'לא נקלט · ה־NVR מחזיק את הערך הקודם': 'Not applied · the NVR holds the previous value',
+  '{label}: הפקודה הקודמת עדיין עשויה להתבצע, ולכן לא נשלחה פקודה נוספת. אפשר ללחוץ שוב בעוד כ־{minutes} דק׳, אחרי שבודקים את מצב ה־NVR.': '{label}: the previous command may still be running, so no further command was sent. You can press again in about {minutes} min, after checking the NVR.',
 };

@@ -129,6 +129,10 @@ class TemplateJobs:
         if not (_ref(op) and _ref(req)) or type(ttl_s) is not int or not 1 <= ttl_s <= TTL_MAX_S:
             return JobView(str(op), "unknown", "not_sent", "invalid_fields")
         seen = self.row(op)
+        if seen is not None and seen["request_id"] != req:
+            # FIX-WA3-2572 / WA3-13: the operation id belongs to ANOTHER message (another user's client request id): this message was
+            # never queued - not_sent, never the other job's "sent"
+            return JobView(op, "unknown", "not_sent", "operation_conflict")
         if seen is not None:  # observed again: never enqueued twice; read WisKey's record instead
             return JobView(op, seen["state"], seen["outcome"], seen["code"])
         try:
@@ -145,6 +149,8 @@ class TemplateJobs:
                 except sqlite3.Error:
                     pass
             seen = self.row(op)
+            if seen is not None and seen["request_id"] != req:  # WA3-13: the race of a foreign id ends the same way
+                return JobView(op, "unknown", "not_sent", "operation_conflict")
             if seen is not None:
                 return JobView(op, seen["state"], seen["outcome"], seen["code"])
             return JobView(op, "unknown", "unknown", "request_already_recorded")
