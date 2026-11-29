@@ -831,10 +831,6 @@ def run(w: W, schedule_id: str, slot_index: int | None, skip_conditions: bool, c
         risky = any(ha_bridge.ACTIONS.get(s, {}).get("risk", "routine") != "routine" for s, _, _ in pairs) or any(a["sensitive"] for a in slot_res["actions"]) or nested["sensitive"]
         if risky and confirm is not True:
             raise ApiError(409, "confirmation_required", "פעולה זו דורשת אישור מפורש.")
-        if schedule_id in _UNKNOWN_RUN and confirm is not True:
-            # R6AD-04: the last run-now of this schedule may or may not have run - another press needs a fresh, explicit confirmation
-            raise ApiError(409, "confirmation_required", "לא ידוע אם ההרצה הקודמת בוצעה. בדקו את מצב ההתקנים ואשרו הרצה נוספת.",
-                           details={"previous_outcome": "unknown"})
         if skip_conditions:
             locked = [c for c in view.condition_views(w.ctx, core) if c["locked"]]
             if locked and not w.ctx.access.wide(view.MANAGE):
@@ -851,6 +847,10 @@ def run(w: W, schedule_id: str, slot_index: int | None, skip_conditions: bool, c
             now = time.monotonic()
             if last is not None and now - last < RUN_MIN_GAP_S:
                 raise ApiError(429, "run_too_soon", "התזמון הורץ ממש עכשיו; נסו שוב בעוד כמה שניות.", retryable=True)
+            if schedule_id in _UNKNOWN_RUN and confirm is not True:
+                # R6AD-04: the last run-now of this schedule may or may not have run - another press needs a fresh, explicit confirmation
+                raise ApiError(409, "confirmation_required", "לא ידוע אם ההרצה הקודמת בוצעה. בדקו את מצב ההתקנים ואשרו הרצה נוספת.",
+                               details={"previous_outcome": "unknown"})
             _LAST_RUN[schedule_id] = now
         op_id, again = _begin(w, client_request_id, "run", schedule_id, "run")
         if again:
