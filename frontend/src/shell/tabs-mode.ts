@@ -217,39 +217,25 @@ function notify(): void {
  * while the server held B. Now a failure reverts only when no later save of the same key was started, and it reverts to the last value
  * the server accepted (or the value before the first save still in flight), never to an intermediate optimistic one.
  */
-const optimistic = new Map<string, { seq: number; pending: number; base: unknown; baseSeq: number; revert: boolean }>();
+const optimistic = new Map<string, { seq: number; pending: number; base: unknown }>();
 async function saveOptimistic<T>(key: string, current: T, next: T, apply: (v: T) => void, send: () => Promise<unknown>): Promise<void> {
-  const s = optimistic.get(key) ?? { seq: 0, pending: 0, base: undefined, baseSeq: 0, revert: false };
+  const s = optimistic.get(key) ?? { seq: 0, pending: 0, base: undefined };
   optimistic.set(key, s);
-  if (s.pending === 0) {
-    s.base = current;
-    s.baseSeq = s.seq;
-  }
+  if (s.pending === 0) s.base = current;
   const n = ++s.seq;
-  s.revert = false; // this save is now the one the screen shows
   apply(next);
   if (!remote) return;
   s.pending += 1;
   const who = user;
   try {
     await send();
-    // the newest save the server accepted is what it holds (an older one answering late does not replace it)
-    if (n > s.baseSeq) {
-      s.base = next;
-      s.baseSeq = n;
-    }
+    s.base = next;
   } catch (err) {
     if (user !== who || n !== s.seq) return; // another user now, or a later save of this key is in charge
-    // FIX-FE3-2571 (FE3-06): the shown (latest) value was refused - but an earlier save may still be on its way and be accepted, so the
-    // screen goes back only when every save of the key has answered, to the value the server then holds
-    s.revert = true;
+    apply(s.base as T);
     throw err;
   } finally {
     s.pending -= 1;
-    if (s.pending === 0 && s.revert && user === who) {
-      s.revert = false;
-      apply(s.base as T);
-    }
   }
 }
 

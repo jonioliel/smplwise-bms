@@ -11,9 +11,9 @@ import { describeError } from '../../api/client';
 import { water, type Meter } from '../../api/water';
 import { waterBilling, type Account, type AccountStatus, type AutoMode, type BillSummary, type Customer, type HistoryPeriod, type Tariff } from '../../api/water-billing';
 import { navigate } from '../../router';
-import { onWaterAccess, waterAccess, waterToday, type WaterAccess } from '../../water/access';
+import { onWaterAccess, waterAccess, type WaterAccess } from '../../water/access';
 import { waterCss } from '../../water/styles';
-import { AUTO_LABEL, BILL_STATE, accountChip, astOf, fmtIls, fmtM3, periodChange, periodLabel, sumOrNull, termsOf, type Term } from '../../water/billing-format';
+import { AUTO_LABEL, BILL_STATE, accountChip, astOf, fmtIls, fmtM3, periodLabel, sumOrNull, termsOf, type Term } from '../../water/billing-format';
 import { fmtDate } from '../../electricity/format';
 import { wt } from '../../water/i18n';
 import { SkinController } from '../../design/skin';
@@ -73,7 +73,7 @@ interface Form {
   auto_mode: AutoMode;
   status: 'active' | 'paused';
 }
-const today = () => waterToday(); // FIX-FE3-2571 (FE3-12): the installation's date (toISOString() gave the UTC one)
+const today = () => new Date().toISOString().slice(0, 10);
 const firstOfMonth = () => `${today().slice(0, 8)}01`;
 const blank = (): Form => ({ name: '', customer_id: '', terms: [{ sign: 1, meter_id: '' }], keepAst: null, tariff_id: '', period_months: 1, period_anchor_day: 1, first_period_start: firstOfMonth(), auto_mode: 'draft', status: 'active' });
 
@@ -96,10 +96,6 @@ export class WaterAccountsPage extends LitElement {
   @state() private q = '';
   // one account
   @state() private acc: Account | null = null;
-  /** FIX-FE3-2571 (FE3-05): the account whose stored values the edit form now shows, with the revision they were read at; null while
-   * they load (or when the read failed) - Save is off then, so another account's values are never written onto this one */
-  @state() private formOf: { id: string; revision: number } | null = null;
-  private formSeq = 0;
   @state() private accSt: 'loading' | 'ready' | 'error' = 'loading';
   @state() private status: AccountStatus | null = null;
   @state() private history: HistoryPeriod[] | null = null;
@@ -198,11 +194,9 @@ export class WaterAccountsPage extends LitElement {
 
   // ---------------------------------------------------------------- the form
   private async openForm(id: string | null) {
-    const seq = ++this.formSeq;
     this.errs = {};
     this.error = '';
-    this.form = blank(); // FIX-FE3-2571 (FE3-05): an edit starts blank too, never with the previously edited account's values
-    this.formOf = null;
+    if (!id) this.form = blank();
     const [c, t, m] = await Promise.all([
       waterBilling.listCustomers().then((r) => r.items).catch(() => [] as Customer[]),
       waterBilling.listTariffs().then((r) => r.items).catch(() => [] as Tariff[]),
@@ -211,18 +205,15 @@ export class WaterAccountsPage extends LitElement {
     this.customers = c;
     this.tariffs = t;
     this.meters = m.filter((x) => x.status !== 'retired');
-    if (seq !== this.formSeq) return; // another form was opened meanwhile
     if (id) {
       const a = this.acc?.id === id ? this.acc : await waterBilling.account(id).catch(() => null);
-      if (seq !== this.formSeq) return;
       if (a) {
         const terms = termsOf(a.formula.ast);
         this.form = {
           name: a.name, customer_id: a.customer?.id ?? '', terms: terms ?? [], keepAst: terms ? null : a.formula.ast, tariff_id: a.tariff.id, period_months: a.period_months,
           period_anchor_day: a.period_anchor_day, first_period_start: a.first_period_start, auto_mode: a.auto_mode, status: a.status,
         };
-        this.formOf = { id, revision: a.revision };
-      } else this.error = wt('accFormLoadError');
+      }
     } else if (!this.form.tariff_id && t.length === 1) this.form = { ...this.form, tariff_id: t[0].id };
   }
 
@@ -262,9 +253,6 @@ export class WaterAccountsPage extends LitElement {
   }
 
   private async save(id: string | null) {
-    // FIX-FE3-2571 (FE3-05): an edit saves only the values read from THIS account, at their revision; an id never falls into "create"
-    const of = this.formOf;
-    if (id && of?.id !== id) return;
     if (this.busy || !this.validate()) return;
     const f = this.form;
     const body: Record<string, unknown> = {
@@ -274,8 +262,8 @@ export class WaterAccountsPage extends LitElement {
     this.busy = true;
     this.error = '';
     try {
-      if (id && of) {
-        const a = await waterBilling.updateAccount(id, { ...body, status: f.status, base_revision: of.revision });
+      if (id && this.acc) {
+        const a = await waterBilling.updateAccount(id, { ...body, status: f.status, base_revision: this.acc.revision });
         this.acc = a;
         navigate(`${BASE}/${a.id}`);
         void this.loadAccount(a.id);
@@ -311,12 +299,6 @@ export class WaterAccountsPage extends LitElement {
 
   private renderForm(id: string | null) {
     const f = this.form;
-    // FIX-FE3-2571 (FE3-05): an edit shows its fields only once this account's values are in
-    if (id && this.formOf?.id !== id) {
-      return html`<sw-sheet open wide solid .heading=${wt('accFormEdit')} data-account-form data-form-loading @close=${() => navigate(`${BASE}/${id}`)}>
-        <div class="col">${this.error ? html`<div class="alert err" role="alert" data-form-error>${this.error}</div>` : skeletonCard(5)}
-          <div class="row formacts"><sw-button variant="primary" data-save disabled>${wt('save')}</sw-button><sw-button @click=${() => navigate(`${BASE}/${id}`)}>${wt('cancel')}</sw-button></div></div></sw-sheet>`;
-    }
     const meterOpts = (sel: string) => html`<option value="" ?selected=${!sel}>${wt('accPickMeter')}</option>${this.meters.map((m) => html`<option value=${m.id} ?selected=${m.id === sel}>${m.display_name}</option>`)}`;
     return html`<sw-sheet open wide solid .heading=${id ? wt('accFormEdit') : wt('accFormNew')} data-account-form @close=${() => navigate(id ? `${BASE}/${id}` : BASE)}>
       <div class="col">
@@ -427,7 +409,7 @@ export class WaterAccountsPage extends LitElement {
     const lbl = { measured: wt('hMeasured'), partial: wt('hPartial'), missing: wt('hMissing'), open: wt('hOpen') };
     const rows = h.map((p, i) => {
       const prev = h[i + 1]?.m3;
-      return { ...p, change: periodChange(p.m3, prev) }; // FIX-FE3-2571 (FE3-10): never "+Infinity%" / "NaN%" after a period without use
+      return { ...p, change: p.m3 !== null && prev ? Math.round(((Number(p.m3) - Number(prev)) / Number(prev)) * 100) : null };
     });
     const cols: TableColumn<(typeof rows)[number]>[] = [
       { key: 'period', label: wt('colPeriod'), render: (p) => html`<span class="num">${range(p)}</span>` },

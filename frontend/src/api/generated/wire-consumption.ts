@@ -1466,7 +1466,6 @@ export interface WaterStatus {
   can_ack: boolean;
   can_bills: boolean;
   meters: number;
-  time_zone?: string | null;
 }
 
 export interface WaterStatusMeter {

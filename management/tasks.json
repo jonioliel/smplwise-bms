@@ -34441,43 +34441,5 @@
     "owner": null,
     "commit": "c7fd9799e",
     "actual_cost_usd": null
-  },
-  {
-    "id": "FIX-FE3-2571",
-    "title": "Third deep review frontend-core fixes FE3-01..FE3-16 and the RFQ badge gate: door step-up cancel not sent, run-now notes, water screens honest, prefs ordering, scene members sentence, water time zone",
-    "epic": "SECURITY",
-    "phase": "V1",
-    "dependencies": [],
-    "chapters": [],
-    "screens": [],
-    "owner_role": "engineering",
-    "requires_hardware": false,
-    "acceptance": [
-      "Third deep review frontend-core fixes FE3-01..FE3-16 and the RFQ badge gate: door step-up cancel not sent, run-now notes, water screens honest, prefs ordering, scene members sentence, water time zone; merged into the 2.57.0 train, change note docs/changes/FIX-FE3-2571.md."
-    ],
-    "requirement_ids": [
-      "R-FIX-FE3-2571-1"
-    ],
-    "test_ids": [
-      "AT-FIX-FE3-2571-1"
-    ],
-    "status": "REVIEW",
-    "blocker": null,
-    "priority": "P2",
-    "model_policy": {
-      "implementation": "balanced",
-      "review": "balanced",
-      "effort": "medium",
-      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
-    },
-    "deliverables": [
-      "Branch pilot/FIX-FE3-2571, change note docs/changes/FIX-FE3-2571.md, tests"
-    ],
-    "evidence": [
-      "2026-11-28 (RELEASE-2570-TRAIN): Registered at the merge. pilot/FIX-FE3-2571 head 74c6a634e merged 0e0837193 into release/2570-train (cut from v2.56.0 6ea807b2e; docs/changes/RELEASE-2570-TRAIN.md on the train). Change note docs/changes/FIX-FE3-2571.md. Target 2.57.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks are in docs/changes/RELEASE-2570-TRAIN.md)."
-    ],
-    "owner": null,
-    "commit": "74c6a634e",
-    "actual_cost_usd": null
   }
 ]

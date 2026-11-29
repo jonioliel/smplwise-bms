@@ -425,12 +425,6 @@ const he = {
   hour1: 'שעה',
   hours2: 'שעתיים',
   minutes: '{n} דקות',
-  // FIX-FE3-2571 (FE3-03 / FE3-04 / FE3-05)
-  snoozePlain: 'נדנוד',
-  snoozedToastAt: 'ההתראה נודנדה (עד {t})',
-  snoozedToastPlain: 'ההתראה נודנדה',
-  alertsUnreadable: 'לא ניתן לקרוא את ההגדרות השמורות, ולכן אי אפשר לשנות אותן כאן.',
-  accFormLoadError: 'לא ניתן לטעון את פרטי החשבון. סגרו ונסו שוב.',
 };
 
 type Key = keyof typeof he;

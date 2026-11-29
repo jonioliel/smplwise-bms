@@ -10,8 +10,7 @@ import { ApiError, describeError } from '../api/client';
 import { DEFAULT_RULES, nightRuleOff, water, type LeakRules, type ManualReading, type MeterDetail, type WaterEvent } from '../api/water';
 import type { SnoozeSettings } from '../api/water-billing';
 import { fmtDate, fmtDateTime, fmtTime } from '../electricity/format';
-import { snoozedToast } from './billing-format';
-import { waterZone } from './access';
+import { snoozeLabel, snoozeUntil } from './billing-format';
 import { waterCss } from './styles';
 import { alertOf, eventKindLabel, eventValue, kindLabel, m3OfL, meterChip, METER_KINDS, nightText, waterBarChart, type Bar } from './ui';
 import { wt } from './i18n';
@@ -128,13 +127,13 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
     this.toaster.show(t);
   }
 
-  private async act(run: () => Promise<unknown>, after?: (r: unknown) => void) {
+  private async act(run: () => Promise<unknown>, after?: () => void) {
     if (this.busy) return;
     this.busy = true;
     this.actionError = '';
     try {
-      const r = await run();
-      after?.(r);
+      await run();
+      after?.();
       this.fire('changed');
     } catch (err) {
       this.actionError = err instanceof ApiError && err.code === 'revision_conflict' ? wt('conflict') : describeError(err);
@@ -151,11 +150,10 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
     });
   }
 
-  private doSnooze(e: WaterEvent, minutes: number | null) {
-    // FIX-FE3-2571 (FE3-03): without the settings the server applies its default - the toast says the end it returned
-    const exact = this.snooze && minutes !== null ? minutes : undefined;
-    void this.act(() => water.snooze(e.id, exact), (r) => {
-      this.flash(snoozedToast(r as WaterEvent, exact, new Date(), waterZone()));
+  private doSnooze(e: WaterEvent, minutes: number) {
+    const exact = !!this.snooze;
+    void this.act(() => water.snooze(e.id, exact ? minutes : undefined), () => {
+      this.flash(wt('snoozedToast', { d: snoozeLabel(minutes), t: snoozeUntil(new Date(), minutes) }));
       void this.loadAlerts();
     });
   }
@@ -212,7 +210,7 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
       <div class="list" data-open-alerts>${this.alerts.map((e) => html`<div class="li" data-alert=${e.id}>
         <div class="grow"><div class="t1">${eventKindLabel(e.kind)} · ${eventValue(e)}</div><div class="t2 wrap">${wt('colSince')} <span class="num">${fmtTime(e.opened_at)}</span>${e.snoozed_until ? html` · ${wt('snoozedUntil', { t: fmtTime(e.snoozed_until) })}` : nothing}</div></div>
         ${this.canAck ? html`<span class="acts">${e.can_ack ? html`<sw-button variant="primary" size="sm" data-ack ?disabled=${this.busy} @click=${() => this.ack(e)}>${wt('ack')}</sw-button>` : nothing}
-          ${e.can_snooze ? html`<water-snooze .settings=${this.snooze} ?disabled=${this.busy} @snooze=${(ev: CustomEvent<{ minutes: number | null }>) => this.doSnooze(e, ev.detail.minutes)}></water-snooze>` : nothing}</span>` : nothing}
+          ${e.can_snooze ? html`<water-snooze .settings=${this.snooze ?? { durations: [60], default: 60, max: 60 }} ?disabled=${this.busy} @snooze=${(ev: CustomEvent<{ minutes: number }>) => this.doSnooze(e, ev.detail.minutes)}></water-snooze>` : nothing}</span>` : nothing}
       </div>`)}</div>`;
   }
 

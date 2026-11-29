@@ -255,9 +255,6 @@ export let WISKEY_HIDDEN = false;
 export function applyWiskeyHidden(settings: Record<string, unknown> | null | undefined): boolean {
   const was = WISKEY_HIDDEN;
   WISKEY_HIDDEN = String(settings?.['ui.hide_wiskey'] ?? 'false') === 'true';
-  // FIX-FE3-2571 (FE3-13): the shell also put the WisKey hrefs into HIDDEN_HREFS at session start; un-hiding the area in the settings
-  // takes them out again, so its tabs come back without a reload (while hidden, WISKEY_HIDDEN itself keeps them out of permittedTabs)
-  if (!WISKEY_HIDDEN) for (const h of [...HIDDEN_HREFS]) if (isWiskeyHref(h)) HIDDEN_HREFS.delete(h);
   // WISKEY-DEEPLINKS-2382: the deep links into the panel (components/wk-deep-links.ts) follow the area at once - the settings may
   // answer after a screen has drawn them
   if (was !== WISKEY_HIDDEN) for (const l of embedNavListeners) l();

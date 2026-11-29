@@ -220,17 +220,7 @@ def status(principal: Principal = Depends(current_principal_ro), conn: sqlite3.C
         except sqlite3.OperationalError:
             n = 0
     return {"enabled": on, "can_view": can_view, "can_manage": _can(conn, principal, ws.MANAGE), "can_configure": _can(conn, principal, ws.CONFIGURE),
-            "can_ack": _can(conn, principal, ws.ACK), "can_bills": _can(conn, principal, "water.bills"), "meters": n, "time_zone": _zone(conn)}
-
-
-def _zone(conn: sqlite3.Connection) -> str | None:
-    """FIX-FE3-2571 (FE3-12): the installation's zone for the water screens (None when it cannot be read - the screen keeps its default)."""
-    from ..services.settings_store import setting_value
-
-    try:
-        return str(setting_value(conn, "time.zone") or "") or None
-    except (KeyError, sqlite3.Error):  # the tab gate never fails over a display hint
-        return None
+            "can_ack": _can(conn, principal, ws.ACK), "can_bills": _can(conn, principal, "water.bills"), "meters": n}
 
 
 # ---------------------------------------------------------------- candidates and meters
