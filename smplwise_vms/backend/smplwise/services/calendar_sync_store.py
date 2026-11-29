@@ -8,7 +8,7 @@ import datetime as dt
 import sqlite3
 from typing import Any, Callable
 
-from ..timeutil import iso_utc
+from .timeutil import iso_utc
 
 Rows = list[sqlite3.Row]
 
