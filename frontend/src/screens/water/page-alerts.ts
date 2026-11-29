@@ -92,10 +92,12 @@ export class WaterAlertsPage extends LitElement {
     if (this.overflowing || this.phase !== 'ready') return;
     const r = this.renderRoot.querySelector<HTMLElement>('[data-alerts-region]');
     if (!r) return;
-    // the table draws its rows in its own update, after this one: measure once they are drawn and laid out
+    // the table draws its rows in its own update, after this one: measure once they are drawn and laid out. Layout heights only
+    // (offsetHeight): the rows' entrance rise is a transform that would read as overflow of a card exactly as tall as its rows
     const table = r.querySelector<HTMLElement & { updateComplete?: Promise<unknown> }>('sw-table');
+    const sec = r.querySelector<HTMLElement>('.fitsec');
     void Promise.resolve(table?.updateComplete).then(() => requestAnimationFrame(() => {
-      if (!this.overflowing && r.isConnected && r.scrollHeight - r.clientHeight > 1) this.overflowing = true;
+      if (!this.overflowing && r.isConnected && sec && sec.offsetHeight - r.clientHeight > 1) this.overflowing = true;
     }));
   }
 
