@@ -28,6 +28,12 @@ const hmOf = (s: string) => {
   return h * 60 + (m || 0);
 };
 
+/** The days a range has lasted so far, the running day as its fraction (FIX-CU5-2573, review CU5-09: the daily average of "7 days" at 09:00
+ * is 6 whole days + 0.375, not 7); at least one hour, so a range read just after midnight is not divided by almost nothing. */
+export function elapsedDays(b: { from: Date; to: Date }): number {
+  return Math.max(1 / 24, (b.to.getTime() - b.from.getTime()) / 86_400_000);
+}
+
 /** The instants of a range in the browser's zone (the installation's in practice): today, the last 7 / 30 days, the previous month. */
 export function rangeBounds(r: Range, now = new Date()): { from: Date; to: Date; days: number } {
   const mid = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -240,7 +246,7 @@ export class WaterUsagePage extends LitElement {
       <div class="tiles" data-tiles>
         <div class="tile"><div class="k">${wt('tTotal')}</div><div class="v"><span class="num" data-t="total">${fmtM3(total === null ? null : total / 1000)}</span><span class="u">${wt('m3')}</span></div></div>
         <div class="tile"><div class="k">${wt('tVsPrev')}</div><div class="v ${cls(pct)}"><span class="num" data-t="vs">${sign(pct)}</span></div></div>
-        <div class="tile"><div class="k">${wt('tDailyAvg')}</div><div class="v"><span class="num" data-t="avg">${fmtM3(total === null ? null : total / 1000 / Math.max(1, b.days))}</span><span class="u">${wt('m3')}</span></div></div>
+        <div class="tile"><div class="k">${wt('tDailyAvg')}</div><div class="v"><span class="num" data-t="avg">${fmtM3(total === null ? null : total / 1000 / elapsedDays(b))}</span><span class="u">${wt('m3')}</span></div></div>
         <div class="tile"><div class="k">${wt('tNightAvg')}</div><div class="v"><span class="num" data-t="night">${nightAvg ?? '-'}</span><span class="u">${wt('lph')}</span></div></div>
       </div>
       <div class="card">

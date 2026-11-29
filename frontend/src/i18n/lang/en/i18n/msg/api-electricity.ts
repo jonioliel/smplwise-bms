@@ -108,4 +108,6 @@ export const en = {
   'הקריאה הסופית של המונה שהוחלף. הצריכה מהדיווח האחרון עד ההחלפה נוספה לפי זמן.': 'The final reading of the replaced meter. The consumption from its last report to the replacement was added by time.',
   'הקריאה הסופית של המונה שהוחלף נשמרה להשוואה בלבד. לא נוספה צריכה.': 'The final reading of the replaced meter was kept for comparison only. No consumption was added.',
   'קריאה סופית': 'Final reading',
+  // FIX-CU5-2573 (CU5-01): a reading older than the raw readings still kept - the measured consumption of that time stands
+  'הצריכה של הזמן הזה כבר נמדדה ונשמרה במערכת (הקריאות הגולמיות שלו כבר לא נשמרות). הקריאה נשמרת להשוואה בלבד ולא מוסיפה צריכה.': 'The consumption of that time is already measured and stored (its raw readings are no longer kept). The reading is kept for comparison only and adds no consumption.',
 };

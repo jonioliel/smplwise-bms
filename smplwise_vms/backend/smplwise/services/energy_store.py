@@ -13,14 +13,16 @@ installation zone, kept as long as bills), `cursor` (processing state). The coun
 from __future__ import annotations
 
 import bisect
+import contextlib
 import datetime as dt
 import logging
+import math
 import os
 import sqlite3
 import threading
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Iterable, Sequence
+from typing import Any, Iterable, Iterator, Sequence
 from zoneinfo import ZoneInfo
 
 from ..db import Database, now_iso
@@ -78,8 +80,9 @@ class FinalPlan:
 @dataclass(frozen=True)
 class ManualPlan:
     """EL6: what a manual reading does. effect 'allocation' (reason open_gap | closed_gap | head_gap) or 'record' (reason reported |
-    outside_counter | no_counter_data | counter_events | implausible | billed). prev / next: the counter readings (ts, wh) around it
-    (head_gap: prev None - the reading lies before the first reading of the counter life, BILL-start-reading)."""
+    outside_counter | no_counter_data | counter_events | implausible | billed | already_measured). prev / next: the counter readings (ts, wh)
+    around it (head_gap: prev None - the reading lies before the first reading of the counter life, BILL-start-reading; already_measured
+    (FIX-CU5-2573, CU5-01): no raw reading before it is kept any more, but the measured energy of that time is - nothing is added)."""
 
     effect: str
     reason: str
@@ -162,25 +165,49 @@ class EnergyStore:
         self.db.migrate()
         self._ids: dict[str, int] = {}
         self._ids_lock = threading.Lock()
+        # FIX-CU5-2573 (review CU5-05): ids inserted by a write transaction that has not committed yet, per open connection; they
+        # join `_ids` only after that transaction committed (a rolled-back insert must never leave its id in the cache)
+        self._pending: dict[int, dict[str, int]] = {}
 
     # ------------------------------------------------------------------ ids
 
     def _mid(self, conn: sqlite3.Connection, ext_id: str, create: bool) -> int | None:
         with self._ids_lock:
             hit = self._ids.get(ext_id)
+            pend = self._pending.get(id(conn))
         if hit is not None:
             return hit
+        if pend is not None and ext_id in pend:
+            return pend[ext_id]
         row = conn.execute("SELECT meter_id FROM meter_map WHERE ext_id = ?", (ext_id,)).fetchone()
         if row is None:
             if not create:
                 return None
             cur = conn.execute("INSERT INTO meter_map(ext_id) VALUES (?)", (ext_id,))
             mid = int(cur.lastrowid)
-        else:
-            mid = int(row[0])
+            if pend is not None:
+                pend[ext_id] = mid  # cached by `_write` once the transaction committed
+            return mid  # outside `_write` the id is not cached at all: the next call reads it back
+        mid = int(row[0])
         with self._ids_lock:
             self._ids[ext_id] = mid
         return mid
+
+    @contextlib.contextmanager
+    def _write(self, label: str, durable: bool = False) -> Iterator[sqlite3.Connection]:
+        """A write transaction whose newly created meter ids are cached only when it committed (CU5-05)."""
+        pend: dict[str, int] = {}
+        with self.db.connection(label=label, durable=durable) as conn:
+            with self._ids_lock:
+                self._pending[id(conn)] = pend
+            try:
+                yield conn
+            finally:
+                with self._ids_lock:
+                    self._pending.pop(id(conn), None)
+        if pend:  # reached only after the commit
+            with self._ids_lock:
+                self._ids.update(pend)
 
     # test-only: test seam / test double - product code never calls it; used by tests/test_insight215_waste.py. Kept (owner decision O10 a, CR-BE-DEAD-CODE-2442).
     def forget_ids(self) -> None:
@@ -219,7 +246,7 @@ class EnergyStore:
         out: dict[str, dict[str, Any]] = {}
         if not samples:
             return out
-        with self.db.connection(label="energy.apply", durable=False) as conn:
+        with self._write("energy.apply", durable=False) as conn:
             for s in samples:
                 out[s.ext_id] = self._apply_one(conn, s, tz)
         return out
@@ -355,7 +382,7 @@ class EnergyStore:
         Returns {"manual_wh", "plan"}."""
         added = 0
         plan: FinalPlan | None = None
-        with self.db.connection(label="energy.start_epoch", durable=True) as conn:
+        with self._write("energy.start_epoch", durable=True) as conn:
             mid = self._mid(conn, ext_id, create=True)
             cur = self._cursor(conn, mid)
             if cur is None:
@@ -390,8 +417,27 @@ class EnergyStore:
                            (mid, ts, hi if hi is not None else 2**62, NOT_ACCEPTED)).fetchone()
         return prev, nxt
 
+    def _measured_before(self, conn: sqlite3.Connection, mid: int, ts: int, first_ts: int, lo: int, tz: ZoneInfo | None) -> bool:
+        """FIX-CU5-2573 (review CU5-01): the store already holds energy between `ts` and the oldest raw reading still kept (`first_ts`) -
+        a quarter-hour bucket with covered seconds, or a daily total with covered seconds (restored totals, or buckets past their own
+        retention). Raw readings are pruned after `raw_retention_days` (default 90, minimum 7) while the buckets that every bill reads are
+        kept 26 months: "no raw reading before `first_ts`" alone does NOT mean "before the counter's first reading"."""
+        x = max(ts, lo)  # never the previous counter life (a replacement's final reading fills the buckets up to the swap)
+        lo_b = -(-x // BUCKET_S) * BUCKET_S  # whole buckets only
+        hi_b = first_ts - first_ts % BUCKET_S
+        if lo_b < hi_b and conn.execute("SELECT 1 FROM intervals WHERE meter_id = ? AND bucket >= ? AND bucket < ? AND covered_s > 0 LIMIT 1",
+                                        (mid, lo_b, hi_b)).fetchone():
+            return True
+        zone = tz or ZoneInfo("UTC")
+        d0 = local_date(x, zone)
+        if day_bounds(d0, zone)[0] != x:
+            d0 += dt.timedelta(days=1)  # whole local days only
+        d1 = local_date(first_ts, zone)
+        return d0 < d1 and conn.execute("SELECT 1 FROM daily WHERE meter_id = ? AND date >= ? AND date < ? AND covered_s > 0 LIMIT 1",
+                                        (mid, d0.isoformat(), d1.isoformat())).fetchone() is not None
+
     def _plan_manual(self, conn: sqlite3.Connection, mid: int | None, ts: int, raw_wh: int, *, max_kw: float, epoch_lo: int, epoch_hi: int | None,
-                     billed_until: int | None) -> ManualPlan:
+                     billed_until: int | None, tz: ZoneInfo | None = None) -> ManualPlan:
         if mid is None:
             return ManualPlan("record", "no_counter_data")
         if conn.execute("SELECT 1 FROM readings WHERE meter_id = ? AND ts = ?", (mid, ts)).fetchone():
@@ -412,6 +458,9 @@ class EnergyStore:
             return ManualPlan("allocation", "open_gap", (t0, v0), None)
         prev, nxt = self._neighbours(conn, mid, ts, epoch_lo, epoch_hi)
         if prev is None and nxt is not None:
+            if self._measured_before(conn, mid, ts, int(nxt["ts"]), epoch_lo, tz):
+                # CU5-01: the raw readings of that time were pruned, the measured energy is kept: adding the head gap would bill it twice
+                return ManualPlan("record", "already_measured", None, (int(nxt["ts"]), int(nxt["value_wh"])))
             return self._plan_head(ts, raw_wh, (int(nxt["ts"]), int(nxt["value_wh"])), max_kw=max_kw, billed_until=billed_until, profile=self.profile)
         if prev is None or nxt is None:
             return ManualPlan("record", "no_counter_data")
@@ -488,10 +537,10 @@ class EnergyStore:
         if dry_run:
             with self.db.connection(mode="read", label="energy.manual_plan") as conn:
                 return self._plan_manual(conn, self._mid(conn, ext_id, create=False), ts, raw_wh, max_kw=max_kw, epoch_lo=epoch_lo, epoch_hi=epoch_hi,
-                                         billed_until=billed_until)
+                                         billed_until=billed_until, tz=tz)
         with self.db.connection(label="energy.manual_reading", durable=True) as conn:
             mid = self._mid(conn, ext_id, create=False)
-            plan = self._plan_manual(conn, mid, ts, raw_wh, max_kw=max_kw, epoch_lo=epoch_lo, epoch_hi=epoch_hi, billed_until=billed_until)
+            plan = self._plan_manual(conn, mid, ts, raw_wh, max_kw=max_kw, epoch_lo=epoch_lo, epoch_hi=epoch_hi, billed_until=billed_until, tz=tz)
             if plan.effect == "allocation" and plan.reason == "head_gap" and mid is not None and plan.next is not None:
                 t1, v1 = plan.next
                 head: dict[int, list[int]] = {}
@@ -594,8 +643,47 @@ class EnergyStore:
             if mid is None or total == 0:
                 return {"wh": None, "covered_s": 0, "total_s": total, "source": "intervals"}
             if interval_floor is None or start >= interval_floor:
-                return self._from_intervals(conn, mid, start, end)
+                first = start - (start % BUCKET_S)
+                rows = conn.execute("SELECT bucket, wh, covered_s FROM intervals WHERE meter_id = ? AND bucket >= ? AND bucket < ? ORDER BY bucket",
+                                    (mid, first, end)).fetchall()
+                return self._fill_restored_days(conn, mid, start, end, tz, rows, self._sum_rows(rows, 0, start, end))
             return self._from_daily(conn, mid, start, end, tz)
+
+    @staticmethod
+    def _fill_restored_days(conn: sqlite3.Connection, mid: int, start: int, end: int, tz: ZoneInfo, rows: Sequence[sqlite3.Row],
+                            res: dict[str, Any]) -> dict[str, Any]:
+        """FIX-CU5-2573 (review CU5-04): a whole local day inside [start, end) that has NO quarter-hour row but a daily total (a restore
+        from an archive without the history file carries the daily totals only) is counted from that total - before, the open period
+        after such a restore was billed only from the restore on. `restored_days` says how many days came from the totals."""
+        if res.get("covered_s", 0) >= res.get("total_s", 0):
+            return res
+        d = local_date(start, tz)
+        if day_bounds(d, tz)[0] != start:
+            d += dt.timedelta(days=1)
+        last = local_date(end, tz)
+        if d >= last:
+            return res
+        daily = conn.execute("SELECT date, wh, covered_s FROM daily WHERE meter_id = ? AND date >= ? AND date < ? AND covered_s > 0",
+                             (mid, d.isoformat(), last.isoformat())).fetchall()
+        if not daily:
+            return res
+        with_buckets = {local_date(int(r["bucket"]), tz) for r in rows}
+        add_wh = add_cov = n = 0
+        for r in daily:
+            day = dt.date.fromisoformat(r["date"])
+            a, b = day_bounds(day, tz)
+            if a < start or b > end or day in with_buckets:
+                continue  # a day with quarter-hour data of its own is counted from those
+            add_wh += int(r["wh"])
+            add_cov += int(r["covered_s"])
+            n += 1
+        if not n:
+            return res
+        out = dict(res)
+        out["wh"] = (res["wh"] or 0) + add_wh
+        out["covered_s"] = min(res.get("covered_s", 0) + add_cov, res["total_s"])
+        out["restored_days"] = n
+        return out
 
     def consumption_windows(self, ext_id: str, windows: Sequence[tuple[int, int]]) -> list[dict[str, Any]]:
         """EL5: `consumption` from the quarter-hour buckets for many windows with ONE read (a time-of-use bill asks for a few
@@ -714,6 +802,27 @@ class EnergyStore:
             after = conn.execute("SELECT ts, value_wh, flags FROM readings WHERE meter_id = ? AND ts >= ? AND (flags & ?) = 0 ORDER BY ts LIMIT 1", (mid, end, NOT_ACCEPTED)).fetchone()
         return ([tuple(before)] if before else []) + [tuple(r) for r in inside] + ([tuple(after)] if after else [])
 
+    def resolution(self, ext_id: str, since: int, until: int) -> tuple[int | None, int | None]:
+        """FIX-CU5-2573 (review CU5-03): what the source can resolve, from its own accepted raw readings in [since, until): (the counter's
+        step = the greatest common divisor of the positive steps between consecutive readings, the median seconds between two value
+        changes). (None, None) without two changes. A pulse meter of 10 litres answers 10 000 (mL); a source that updates once an hour
+        answers about 3600 s."""
+        with self.db.connection(mode="read", label="energy.resolution") as conn:
+            mid = self._mid(conn, ext_id, create=False)
+            if mid is None:
+                return None, None
+            rows = conn.execute(
+                """SELECT ts, d FROM (SELECT ts, value_wh - LAG(value_wh) OVER (ORDER BY ts) AS d FROM readings
+                   WHERE meter_id = ? AND ts >= ? AND ts < ? AND (flags & ?) = 0) WHERE d > 0 ORDER BY ts LIMIT 5000""",
+                (mid, since, until, NOT_ACCEPTED)).fetchall()
+        if len(rows) < 2:
+            return None, None
+        step = 0
+        for r in rows:
+            step = math.gcd(step, int(r["d"]))
+        gaps = sorted(int(b["ts"]) - int(a["ts"]) for a, b in zip(rows, rows[1:]))
+        return step or None, gaps[len(gaps) // 2]
+
     def oldest_raw(self, ext_id: str) -> int | None:
         with self.db.connection(mode="read", label="energy.oldest_raw") as conn:
             mid = self._mid(conn, ext_id, create=False)
@@ -734,11 +843,27 @@ class EnergyStore:
 
     # ------------------------------------------------------------------ retention and size
 
-    def prune(self, *, raw_before: int, intervals_before: int, daily_before: dt.date, keep_intervals: Sequence[tuple[str, int, int]] = ()) -> dict[str, int]:
+    def prune(self, *, raw_before: int, intervals_before: int, daily_before: dt.date, keep_intervals: Sequence[tuple[str, int, int]] = (),
+              keep_readings: Sequence[tuple[str, int]] = ()) -> dict[str, int]:
         """Delete raw readings older than `raw_before`, quarter-hour buckets older than `intervals_before` (except the
         ranges in `keep_intervals` = open drafts: (ext_id, start, end)) and daily rows before `daily_before`, in batches of
-        PRUNE_BATCH rows per transaction (other writers get the gate between batches)."""
+        PRUNE_BATCH rows per transaction (other writers get the gate between batches).
+        FIX-CU5-2573 (review CU5-01): `keep_readings` ((ext_id, ts)) = the manual readings that can still be undone - each one and the
+        accepted readings just before and after it stay, so the undo still finds the span the reading changed."""
         removed = {"readings": 0, "intervals": 0, "daily": 0}
+        kept_rows: set[tuple[int, int]] = set()
+        if keep_readings:
+            with self.db.connection(mode="read", label="energy.prune.keep_readings") as conn:
+                for ext, ts in keep_readings:
+                    mid = self._mid(conn, ext, create=False)
+                    if mid is None or int(ts) >= raw_before:
+                        continue
+                    kept_rows.add((mid, int(ts)))
+                    for sql in ("SELECT ts FROM readings WHERE meter_id = ? AND ts < ? AND (flags & ?) = 0 ORDER BY ts DESC LIMIT 1",
+                                "SELECT ts FROM readings WHERE meter_id = ? AND ts > ? AND (flags & ?) = 0 ORDER BY ts LIMIT 1"):
+                        row = conn.execute(sql, (mid, int(ts), NOT_ACCEPTED)).fetchone()
+                        if row is not None:
+                            kept_rows.add((mid, int(row[0])))
 
         def batch(sql: str, args: tuple[Any, ...], key: str) -> None:
             while True:
@@ -748,7 +873,9 @@ class EnergyStore:
                 if n < PRUNE_BATCH:
                     return
 
-        batch("DELETE FROM readings WHERE (meter_id, ts) IN (SELECT meter_id, ts FROM readings WHERE ts < ? LIMIT ?)", (raw_before,), "readings")
+        rguard = "".join(" AND NOT (meter_id = ? AND ts = ?)" for _ in kept_rows)
+        rargs: tuple[Any, ...] = tuple(v for k in sorted(kept_rows) for v in k)
+        batch(f"DELETE FROM readings WHERE (meter_id, ts) IN (SELECT meter_id, ts FROM readings WHERE ts < ?{rguard} LIMIT ?)", (raw_before, *rargs), "readings")
         keeps: list[tuple[int, int, int]] = []
         if keep_intervals:
             with self.db.connection(mode="read", label="energy.prune.keep") as conn:
@@ -818,9 +945,17 @@ class EnergyStore:
             src.close()
 
     def import_daily(self, rows: list[dict[str, Any]], allowed: set[str], replace: bool) -> int:
+        """The archived daily totals. `replace` takes the archive's row - unless the row here covers MORE of that day (FIX-CU5-2573,
+        review CU5-04: the archive's row of the day the backup ran was written a few hours into that day; restoring it on the same box
+        would overwrite the complete total of that day with the partial one)."""
         n = 0
-        verb = "INSERT OR REPLACE" if replace else "INSERT OR IGNORE"
-        with self.db.connection(label="energy.import_daily") as conn:
+        if replace:
+            sql = """INSERT INTO daily(meter_id, date, wh, covered_s, day_s, quality_max) VALUES (?, ?, ?, ?, ?, ?)
+                     ON CONFLICT(meter_id, date) DO UPDATE SET wh = excluded.wh, covered_s = excluded.covered_s, day_s = excluded.day_s,
+                     quality_max = excluded.quality_max WHERE excluded.covered_s >= daily.covered_s"""
+        else:
+            sql = "INSERT OR IGNORE INTO daily(meter_id, date, wh, covered_s, day_s, quality_max) VALUES (?, ?, ?, ?, ?, ?)"
+        with self._write("energy.import_daily", durable=True) as conn:
             for r in rows:
                 if not isinstance(r, dict):
                     continue
@@ -833,7 +968,7 @@ class EnergyStore:
                 except (TypeError, ValueError):
                     continue
                 mid = self._mid(conn, ext, create=True)
-                conn.execute(f"{verb} INTO daily(meter_id, date, wh, covered_s, day_s, quality_max) VALUES (?, ?, ?, ?, ?, ?)", (mid, day.isoformat(), *vals))
+                conn.execute(sql, (mid, day.isoformat(), *vals))
                 n += 1
         return n
 
@@ -853,7 +988,7 @@ class EnergyStore:
                 raise ValueError("energy database schema not supported")
             src_map = {int(r["meter_id"]): r["ext_id"] for r in src.execute("SELECT meter_id, ext_id FROM meter_map").fetchall() if isinstance(r["ext_id"], str)}
             verb = "INSERT OR REPLACE" if replace else "INSERT OR IGNORE"
-            with self.db.connection(label="energy.import_file") as conn:
+            with self._write("energy.import_file", durable=True) as conn:
                 remap: dict[int, int] = {}
                 for old, ext in src_map.items():
                     if ext in allowed:
@@ -878,6 +1013,33 @@ class EnergyStore:
         finally:
             src.close()
         return counts
+
+
+UNDO_KEEP_S = 25 * 3600  # FIX-CU5-2573 (CU5-01): a manual reading can be undone for 24 hours (energy_calibration.UNDO_WINDOW_S) + a margin
+UNDO_KEEP_TABLES = ("energy_meter_manual_readings", "water_meter_manual_readings")
+
+
+def undo_keeps(conn: sqlite3.Connection, table: str, now: int) -> list[tuple[str, int]]:
+    """FIX-CU5-2573 (review CU5-01): (meter id, ts) of the allocated manual readings of the main database that can still be undone - the
+    retention keeps their raw rows and the readings around them (`prune(keep_readings=...)`), so a reading older than the raw retention
+    can still be taken back. [] before the table exists."""
+    if table not in UNDO_KEEP_TABLES:
+        raise ValueError(table)
+    since = dt.datetime.fromtimestamp(now - UNDO_KEEP_S, dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
+    try:
+        rows = conn.execute(f"SELECT meter_id, read_at FROM {table} WHERE effect = 'allocation' AND voided_at IS NULL AND created_at >= ?", (since,)).fetchall()
+    except sqlite3.OperationalError:
+        return []
+    out: list[tuple[str, int]] = []
+    for r in rows:
+        try:
+            when = dt.datetime.fromisoformat(str(r[1]).replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=dt.timezone.utc)
+        out.append((str(r[0]), int(when.timestamp())))
+    return out
 
 
 _STORES: dict[str, EnergyStore] = {}

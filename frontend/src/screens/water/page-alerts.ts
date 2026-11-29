@@ -50,6 +50,8 @@ export class WaterAlertsPage extends LitElement {
   @state() private phase: 'loading' | 'ready' | 'error' = 'loading';
   @state() private error = '';
   @state() private actionError = '';
+  /** the last refresh failed after a good one: the rows shown are the last ones read */
+  @state() private stale = false;
   private readonly toaster = new ToastController(this, { ms: 4000 }); // CR-CMP2-SELECTS-2450 (07:F12 adoption)
   private get notice(): string {
     return this.toaster.text;
@@ -87,10 +89,13 @@ export class WaterAlertsPage extends LitElement {
       this.items = r.items;
       this.summary = r.summary;
       this.phase = 'ready';
+      this.stale = false;
     } catch (err) {
       if (initial || this.phase !== 'ready') {
         this.error = describeError(err);
         this.phase = 'error';
+      } else {
+        this.stale = true; // FIX-CU5-2573 (review CU5-13): the last rows stay, marked - a new alert may be missing from them
       }
     }
   }
@@ -231,6 +236,7 @@ export class WaterAlertsPage extends LitElement {
       ${head}
       ${this.notice ? html`<div class="notice" role="status" data-notice>${this.notice}</div>` : nothing}
       ${this.actionError ? html`<div class="alert err" role="alert">${this.actionError}</div>` : nothing}
+      ${this.stale ? html`<div class="mut" role="status" data-alerts-stale>${wt('staleList')}</div>` : nothing}
       ${tiles}${body}
       ${meterId ? html`<water-meter-card .meterId=${meterId} ?canManage=${this.access.manage} ?canAck=${this.access.ack} .rules=${night} .snooze=${this.snooze} @close=${() => this.closeMeter()} @changed=${() => void this.load(false)}></water-meter-card>` : nothing}
     </div>`;

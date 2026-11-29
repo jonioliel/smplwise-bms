@@ -16,7 +16,7 @@ import { energyAccess } from './access';
 import { ElecBase, alertBox, billChip, n, skeleton, stateBox, type LoadState } from './elec-ui';
 import './elec-bill-paper';
 import { baseNumber, f2, fmtDate, ilsOr, fmtDateTime, fmtRange, isIsoDate, openingSource, readingText } from './elec-format';
-import { addManualReading, parseReading } from '../api/electricity-readings';
+import { addManualReading, effectText, parseReading } from '../api/electricity-readings';
 import { go, href, route } from './elec-routes';
 import { dateInputLang } from '../api/day-format';
 import { tr } from '../i18n/msg/electricity';
@@ -59,15 +59,22 @@ export class ElecBillPage extends ElecBase {
     }
   }
 
+  /** FIX-CU5-2573 (review CU5-13): only the newest load writes the page - moving from bill A to bill B while A still loads never leaves
+   *  A's bill under B's address */
+  private loadSeq = 0;
   private async load() {
+    const my = ++this.loadSeq;
+    const id = this.billId;
     this.st = 'loading';
     this.pdfFail = null;
     try {
-      const [b, e] = await Promise.all([elec().getBill(this.billId), elec().billEvents(this.billId).catch(() => [] as BillEvent[])]);
+      const [b, e] = await Promise.all([elec().getBill(id), elec().billEvents(id).catch(() => [] as BillEvent[])]);
+      if (my !== this.loadSeq) return;
       this.bill = b;
       this.events = e;
       this.st = 'ready';
     } catch (e) {
+      if (my !== this.loadSeq) return;
       this.error = elecErrorText(e);
       this.st = elecErrorCode(e) === 'forbidden' ? 'forbidden' : 'error';
     }
@@ -214,9 +221,18 @@ export class ElecBillPage extends ElecBase {
     this.busy = true;
     this.error = '';
     try {
-      const r = await addManualReading(m.meter_id, { read_at: at, value, unit: 'kWh', note: this.reason.trim() || undefined });
+      // FIX-CU5-2573 (review CU5-01): ask first what the reading would do - only an opening reading that really adds the consumption
+      // before the first reading is saved; anything else (above all: the consumption of that time is already measured, its raw readings
+      // having been pruned) is said plainly and nothing is saved, so the bill never counts the same consumption twice
+      const body = { read_at: at, value, unit: 'kWh' as const, note: this.reason.trim() || undefined };
+      const plan = await addManualReading(m.meter_id, { ...body, dry_run: true });
+      if (plan.reading.effect !== 'allocation') {
+        this.openingInfo = effectText(plan.reading.effect_reason, plan.reading.message); // the bill does not change: say why
+        return;
+      }
+      const r = await addManualReading(m.meter_id, body);
       if (r.reading.effect !== 'allocation') {
-        this.openingInfo = r.reading.message; // kept for comparison only: the bill does not change, say why
+        this.openingInfo = effectText(r.reading.effect_reason, r.reading.message); // kept for comparison only: the bill does not change, say why
         return;
       }
       this.bill = await elec().recalcBill(b);
@@ -337,7 +353,8 @@ export class ElecBillPage extends ElecBase {
         <sw-button variant="primary" slot="actions" data-confirm ?disabled=${this.busy || !isIsoDate(this.date)} @click=${() => void this.act(() => elec().markPaid(b.id, { at: this.date, reference: this.text.trim(), row_version: b.row_version }))}>${tr('שמירה')}</sw-button>${cancel()}
       </elec-dialog>
       <elec-dialog heading=${tr('קריאת פתיחה - {name}', { name: this.openingMeter?.name ?? '' })} ?open=${this.dlg === 'opening'} data-dialog="opening" @close=${() => this.close()}>
-        <div>${tr('מה הראה המונה ב-')}${n(fmtDate(b.period.from))} ${tr('בשעה 00:00. הצריכה מאז ועד הקריאה הראשונה שנקלטה תתווסף לחיוב.')}</div>
+        <div>${tr('מה הראה המונה ב-')}${n(fmtDate(b.period.from))} ${tr('בשעה 00:00. הצריכה מאז ועד הקריאה הראשונה שנקלטה תתווסף לחיוב.')}
+          ${tr('אם הצריכה של הזמן הזה כבר נמדדה במערכת, לא תתווסף צריכה והקריאה לא תישמר.')}</div>
         <div class="form">
           <div class="fld"><label for="ov">${tr('קריאה (קוט״ש)')}</label><input id="ov" class="ltr ${this.text && parseReading(this.text) === null ? 'err' : ''}" inputmode="decimal" data-opening-value .value=${this.text} @input=${(e: Event) => (this.text = (e.target as HTMLInputElement).value)} /></div>
           <div class="fld"><label for="on">${tr('הערה (לא חובה)')}</label><input id="on" data-opening-note placeholder=${tr('לא חובה')} .value=${this.reason} @input=${(e: Event) => (this.reason = (e.target as HTMLInputElement).value)} /></div>

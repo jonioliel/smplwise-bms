@@ -56,6 +56,8 @@ EFFECT_TEXT = {
     # FIX-UTIL3-2571 (CU3-03): the final reading typed at a meter replacement is kept here too, so it can be undone like a manual reading
     "replacement_final": "הקריאה הסופית של המונה שהוחלף. הצריכה מהדיווח האחרון עד ההחלפה נוספה לפי זמן.",
     "replacement_kept": "הקריאה הסופית של המונה שהוחלף נשמרה להשוואה בלבד. לא נוספה צריכה.",
+    # FIX-CU5-2573 (CU5-01): a reading older than the raw readings still kept, while the measured energy of that time is kept
+    "already_measured": "הצריכה של הזמן הזה כבר נמדדה ונשמרה במערכת (הקריאות הגולמיות שלו כבר לא נשמרות). הקריאה נשמרת להשוואה בלבד ולא מוסיפה צריכה.",
 }
 UNDO_REFUSED = {
     "counter_events": "אחרי הקריאה היה איפוס או קפיצה במונה, ולכן אי אפשר לבטל אותה.",
