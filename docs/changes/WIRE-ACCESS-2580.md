@@ -33,4 +33,21 @@ model - for those only the keys every member requires are compared.
 
 ## Tests (real results)
 
-TESTS_TABLE
+All on the runner (slot B; `~/work/p2580_wireacc` = this branch, `~/work/p2580_wireacc_base` = the train head `57e454601` at the time (the branch's base
+`9e6ba5902` plus other rows; none touches these files) with the new test files copied in for the BEFORE runs). Final checks at `52fad694d` (the tree of `46e141323`).
+
+| What | BEFORE (base) | AFTER (this branch) |
+|---|---|---|
+| `tsc --noEmit -p tsconfig.json` with the contracts | the drift entries above fail (runs at `02a1f8d3f`: capture `fetched_at` x3; `edacaf375`: the managed job; the first run `aaac24413`, before the checker was narrowed: 13 files) | exit 0 |
+| Backend `tests/test_wire_access_2580.py` | 2 failed of 3 (`ImportError: cannot import name 'access_control_door'`); the third - the interim answer's keys - passes on the base too: the answer did not change | 3 passed |
+| Backend door / intercom files (`test_intercom`, `test_wiskey_door_signed`, `test_wiskey_door_gate`, `test_security_review_wxd_fixes`, `test_mfa_stepup_gates_2490`, `test_wire_ratchet_2480`, `test_fix_server_clock_2560`, `test_routers_table_2440`) under `SW_WIRE_STRICT=1` | - | 271 passed (a first round had 5 failures: the fake feed's `sync: {}` did not fit a typed `sync`; `sync` is now passed through as `unknown`) |
+| Backend `test_wire_routers_*.py`, `test_wire_consumption_2450.py` (run `gen_wire_types --check`) | - | 418 passed |
+| `scripts/gen_wire_types.py --check` | - | exit 0 |
+| `scripts/wire_ratchet.py` | - | ok; 896 unmodelled (baseline 897; `access_control_door` 1 -> 0, baseline left for the lead's `--ratchet`) |
+| `npm run typecheck` (tests; includes the `@ts-expect-error` cases of `unit-wire-access-2580.spec.ts`: the comparison still finds each kind of drift) | - | exit 0 |
+| `npm run lint` | - | exit 0 |
+| `unused-exports --enforce` | - | exit 1 - only `TariffForm`, `TariffEditPlan` (`src/electricity/tariff-edit.ts`, on the train, not this row); nothing of this row |
+| Node unit specs of the area (59 files: access / intercom / WisKey / door / station / grant / visit / bulk / installer / triage / pairing / validation / managed / switches, `unit-fix-fe2-2570`, `unit-wire-access-2580`) | `unit-wire-access-2580.spec.ts`: 4 failed of 4 (no contract, no generated door family, the old capture / managed types); `unit-fix-fe2-2570.spec.ts` FE2-14 with the shrunk list: failed ("a new generated family nobody imports") | 591 passed, 4 skipped |
+
+NOT_RUN: the full node unit lane, the page-unit lane, the evidence / layout / pixel suites, the full backend suite, a production build, any
+browser run against the real app or the lab. No look changed (no pixel baselines, no compare page).
