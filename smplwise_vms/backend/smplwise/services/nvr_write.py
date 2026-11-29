@@ -11,6 +11,7 @@ import datetime as dt
 import json
 import re
 import sqlite3
+import time
 from collections.abc import Callable
 from typing import Any
 
@@ -292,6 +293,10 @@ def apply_change(settings: Settings, conn: sqlite3.Connection, principal: Any, *
 UNKNOWN_SETTLE_MIN_S = 30
 UNKNOWN_SETTLE_WINDOW_S = 3600
 UNKNOWN_SETTLE_PER_PASS = 10
+# FIX-VD4-2572 (VD4-12): after a failed read of a recorder its rows are skipped - in this pass and for this long after it (the rows
+# appear exactly when the recorder is unreachable; one full device time-out per row and pass delayed the steps after this one)
+UNKNOWN_SETTLE_BACKOFF_S = 120.0
+_SETTLE_BACKOFF: dict[str, float] = {}  # recorder id -> time.monotonic() before which it is not read again
 CLOSED_UNKNOWN = "closed_unknown"
 NOT_APPLIED_ON_READ = "not_applied_on_read"
 # the kinds that are not one document read back from its own path (a command, a stream change, a privacy mask: their own paths)
@@ -317,6 +322,7 @@ def settle_unknown(db: Any, settings: Settings) -> int:
         except sqlite3.OperationalError:
             return 0
         tried = 0
+        now = time.monotonic()
         for r in rows:
             if r["kind"] in UNSETTLED_KINDS or not r["path"]:
                 continue
@@ -327,11 +333,18 @@ def settle_unknown(db: Any, settings: Settings) -> int:
                 if _close_unknown(conn, r, "window"):
                     n += 1
                 continue
-            if tried >= UNKNOWN_SETTLE_PER_PASS:
-                continue
+            rid = r["recorder_id"] or PRIMARY
+            if tried >= UNKNOWN_SETTLE_PER_PASS or _SETTLE_BACKOFF.get(rid, 0.0) > now:
+                continue  # FIX-VD4-2572 (VD4-12): a recorder that could not be read is not read again before its back-off ends
             tried += 1
-            if _settle_one_unknown(conn, settings, r):
+            done = _settle_one_unknown(conn, settings, r)
+            if done is None:
+                _SETTLE_BACKOFF[rid] = now + UNKNOWN_SETTLE_BACKOFF_S  # its other rows wait too: one time-out per recorder, not one per row
+            elif done:
+                _SETTLE_BACKOFF.pop(rid, None)
                 n += 1
+            else:
+                _SETTLE_BACKOFF.pop(rid, None)
     return n
 
 
@@ -344,7 +357,8 @@ def _close_unknown(conn: sqlite3.Connection, r: sqlite3.Row, why: str, current: 
     return True
 
 
-def _settle_one_unknown(conn: sqlite3.Connection, settings: Settings, r: sqlite3.Row) -> bool:
+def _settle_one_unknown(conn: sqlite3.Connection, settings: Settings, r: sqlite3.Row) -> bool | None:
+    """True: settled or closed; False: nothing to do (settled meanwhile); None: the recorder could not be read (FIX-VD4-2572)."""
     rs = settings_for(settings, r["recorder_id"] or PRIMARY)
     with unlocked(conn):  # the device read runs without the write lock
         try:
@@ -356,7 +370,7 @@ def _settle_one_unknown(conn: sqlite3.Connection, settings: Settings, r: sqlite3
         except ApiError:
             current = None  # not readable now: the next pass tries again, until the window closes it
     if current is None:
-        return False
+        return None
     if _normalize(current) == _normalize(r["after_xml"]):
         status, error = "applied", None
     elif r["before_xml"] and _normalize(current) == _normalize(r["before_xml"]):
@@ -663,6 +677,7 @@ def notify_status(settings: Settings, channels: list[int], *, client: httpx.Clie
 def _reset_for_tests() -> None:
     """Test seam: puts the module-level tables back to what a freshly started process has (smplwise.test_reset; product code never calls it)."""
     _MOTION_CAPS.clear()
+    _SETTLE_BACKOFF.clear()
 
 
-register_reset(__name__, ("_MOTION_CAPS",), _reset_for_tests)  # CR-SINGLETON-RESETS-2460: module-level tables (tests/test_singletons_registered.py)
+register_reset(__name__, ("_MOTION_CAPS", "_SETTLE_BACKOFF"), _reset_for_tests)  # CR-SINGLETON-RESETS-2460: module-level tables (tests/test_singletons_registered.py)

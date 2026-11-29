@@ -893,6 +893,8 @@
 "הסדרה ארוכה מדי.": "The series is too long.",
 "לא ידוע אם בדיקת הדיסק הקודמת התחילה. חכו כשתי דקות ובדקו את מצב הדיסק לפני לחיצה חוזרת.": "It is not known whether the previous disk check started. Wait about two minutes and check the disk status before pressing again.",
 "לא ידוע אם הפקודה הגיעה להתקן: הקשר נפסק אחרי שהיא נשלחה. בדקו את מצב ההתקן לפני לחיצה חוזרת.": "It is not known whether the command reached the device: the link dropped after it was sent. Check the device before pressing again.",
+"לא ידוע אם הפקודה הגיעה ללוח האזעקה: הקשר נפסק אחרי שהיא נשלחה. מצב הלוח יתעדכן בעוד רגע - בדקו אותו לפני לחיצה חוזרת.": "It is not known whether the command reached the alarm panel: the link dropped after it was sent. The panel's state will update in a moment - check it before pressing again.",
+"לא ידוע אם שינוי התור בוצע: הקשר עם שרת המוזיקה נפסק אחרי שהבקשה נשלחה. רעננו את התור ובדקו לפני ניסיון נוסף.": "It is not known whether the queue change was made: the link to the music server dropped after the request was sent. Refresh the queue and check before trying again.",
 "לא ניתן להשלים את בדיקת ההתנגשויות של הסדרה (היא ארוכה מדי). קצרו את הסדרה או הגבילו אותה.": "The conflict check for this series could not be completed (it is too long). Shorten the series or limit it.",
 "הסוד המבוקש אינו מוכר.": "The requested secret is not recognised.",
 "הסיסמה אינה תקינה (תווי ASCII בלבד).": "The password is not valid (ASCII characters only).",

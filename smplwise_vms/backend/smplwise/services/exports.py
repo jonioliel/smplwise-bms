@@ -34,7 +34,7 @@ from ..db import Database, get_setting, now_iso, retry_locked, unlocked
 from ..errors import ApiError
 from . import nvr, recordings
 from .child_env import minimal_env
-from .timeutil import UTC, instant_in_repeated_hour, iso_utc, nvr_span_to_utc, parse_utc, zone
+from .timeutil import UTC, instant_in_repeated_hour, iso_utc, nvr_span_to_utc, parse_utc, window_in_repeated_hour, zone
 from ..test_reset import register_reset
 from ..error_text import tpl
 
@@ -129,10 +129,19 @@ def estimate(settings: Settings, conn: sqlite3.Connection, cam: sqlite3.Row, sta
     files, coverage = _files_for(settings, conn, cam, start, end, tz_name)
     sizes = [f.size for f in files]
     total = sum(s for s in sizes if s) if any(sizes) else None
+    # FIX-VD4-2572: why the estimate is partial, as a closed code the screen words ("" = not stated): a file placed by a guess in the
+    # repeated autumn hour, or a range that starts / ends inside it (the recorder's digits there name both occurrences)
+    reason = ""
+    if coverage == "partial":
+        if any(f.ambiguous for f in files):
+            reason = "repeated_hour"
+        elif window_in_repeated_hour(start, end, zone(tz_name)):
+            reason = "repeated_window"
     return {
         "files": len(files),
         "estimate_bytes": total,
         "coverage": coverage,
+        "coverage_reason": reason,
         "first_file_at": files[0].start_at if files else None,
         "last_file_end_at": files[-1].end_at if files else None,
         "note": "הייצוא מוריד קבצים שלמים מה־NVR ואז חותך לטווח (ב־keyframe); ללא ffmpeg הקבצים נמסרים כפי שהם (Hikvision PS)." if files else "אין הקלטה בטווח.",

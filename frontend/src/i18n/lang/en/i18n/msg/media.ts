@@ -1309,4 +1309,6 @@ export const en = {
   ' מאז {t}': ' since {t}',
   // FIX-FE4-2572 (FE4-07): an arm / disarm / bypass whose answer was lost
   'לא ידוע אם הפקודה בוצעה · בדקו את מצב הלוח לפני שליחה חוזרת': 'Not known whether the command was carried out · check the panel before sending it again',
+  // FIX-VD4-2572
+  'לא ידוע · לבדוק במקום': 'Unknown · check on site',
 };

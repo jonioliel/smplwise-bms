@@ -45,6 +45,9 @@ export interface ExportEstimate {
   files: number;
   estimate_bytes: number | null;
   coverage: string;
+  /** FIX-VD4-2572: why a partial estimate is partial - `repeated_hour` (a file placed by a guess in the hour the autumn change repeats),
+   * `repeated_window` (the range starts / ends inside that hour); "" or absent (an older server) = not stated. */
+  coverage_reason?: '' | 'repeated_hour' | 'repeated_window';
   first_file_at: string | null;
   last_file_end_at: string | null;
   note: string;

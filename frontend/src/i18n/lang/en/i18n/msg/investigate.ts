@@ -911,4 +911,7 @@ export const en = {
   'אדם בכניסה הראשית היום': 'person at the main entrance today',
   // LOWS-FRONTEND-2550 (review SCR-55)
   'מוצגים {n} האירועים האחרונים בלבד. צמצמו את הסינון או את טווח הימים כדי לראות אירועים מוקדמים יותר; "סמן הכול כטופל" חל רק על המוצגים.': 'Only the latest {n} events are shown. Narrow the filter or the day range to see earlier events; "Mark all as handled" applies only to the events shown.',
+  // FIX-VD4-2572
+  'חלק מהקבצים בשעה שחוזרת במעבר לשעון חורף: המקליט מציין אותם בשעון קיר בלבד, ולכן זמניהם בייצוא משוערים ועשויים לסטות בשעה.': 'Some files lie in the hour repeated by the change to winter time: the recorder names them in wall-clock time only, so their times in the export are a guess and may be an hour off.',
+  'הטווח מתחיל או מסתיים בשעה שחוזרת במעבר לשעון חורף: המקליט אינו מבחין בין שני המופעים שלה, ולכן אי אפשר לקבוע אם יש בה הקלטה.': 'The range starts or ends in the hour repeated by the change to winter time: the recorder cannot tell its two occurrences apart, so whether it holds a recording cannot be stated.',
 };
