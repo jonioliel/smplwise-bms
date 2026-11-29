@@ -240,7 +240,10 @@ export async function installCastMock(page: Page, opts: CastMockOptions = {}): P
       if (typeof b.origin === 'string' && b.origin && !/^http:\/\/\d+\.\d+\.\d+\.\d+:\d+$/.test(b.origin)) return err(route, 422, 'validation', 'כתובת המקור חייבת להיות http://כתובת-IP:פורט של רשת פרטית.', { fields: ['origin'] });
       Object.assign(st.config, b);
       if ('origin' in b) st.config.origin_verified_at = null;
-      return json(route, { changed: Object.keys(b), ...cfgAnswer(st) });
+      // FIX-SA5-2573 / SA5-01: casting turned off ends every running cast at once; the answer says how many
+      const ended = b.enabled === false ? open() : [];
+      for (const s of ended) Object.assign(s, { state: 'stopped', stopped_at: iso(0), stop_reason: 'admin' });
+      return json(route, { changed: Object.keys(b), stopped: ended.length, ...cfgAnswer(st) });
     }
     if (c === 'origin/check') {
       const ok = !!st.config.origin;
@@ -253,7 +256,11 @@ export async function installCastMock(page: Page, opts: CastMockOptions = {}): P
       const row = st.screens.find((x) => x.key === sc[1]);
       if (!row) return err(route, 404, 'screen_not_found', 'המסך לא נמצא.');
       Object.assign(row.settings as Record<string, unknown>, body);
-      return json(route, { key: sc[1], settings: row.settings, changed: Object.keys(body as object) });
+      // FIX-SA5-2573 / SA5-01: the screen's switch off (or its "permanent" mark taken away) ends the casts it outlaws on this screen, now
+      const b = body as Record<string, unknown>;
+      const ended = open().filter((s) => s.device_key === sc[1] && (b.allow === false || (b.permanent === false && s.permanent)));
+      for (const s of ended) Object.assign(s, { state: 'stopped', stopped_at: iso(0), stop_reason: 'admin' });
+      return json(route, { key: sc[1], settings: row.settings, changed: Object.keys(body as object), stopped: ended.length });
     }
     if (c === 'test' && method === 'POST') {
       const b = body as { target_key: string; camera_id: string };

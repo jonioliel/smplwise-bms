@@ -231,9 +231,14 @@ class Runtime:
         if app is None:
             return
         try:
-            app.edge.trusted = tuple(parse_trusted_cidrs(cidrs))
+            nets = tuple(parse_trusted_cidrs(cidrs))
         except ValueError:
             return
+        app.edge.trusted = nets
+        # FIX-SA5-2573 / SA5-03: the listener's connection budget follows too (it took the list once, at the start)
+        budget = getattr(getattr(SERVER, "config", None), "connection_budget", None)
+        if budget is not None:
+            budget.set_trusted(nets)
 
     def set_client_ip_header(self, header: str) -> None:
         """V3 / W13: where a trusted proxy puts the client address (`cf-connecting-ip` or `x-forwarded-for`, last hop)."""

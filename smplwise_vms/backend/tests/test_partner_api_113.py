@@ -633,7 +633,7 @@ def test_answer_classes(world, monkeypatch, status, state, reason):
         eps = conn.execute("SELECT state FROM partner_endpoints WHERE id = ?", (ep["id"],)).fetchone()[0]
     assert ob["state"] == state and ob["dead_reason"] == reason
     if status == 410:
-        assert eps == "disabled"
+        assert eps == "paused"  # FIX-SA5-2573 / SA5-04 (owner decision a): a 410 pauses (reversible, audited, notified) - never the silent "deleted" state
     if status == 429:
         delay = (core.parse_iso(ob["next_at"]) - core.utcnow()).total_seconds()
         assert 3500 <= delay <= 3601  # Retry-After honoured, capped at one hour

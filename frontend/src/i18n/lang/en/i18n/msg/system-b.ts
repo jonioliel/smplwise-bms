@@ -510,6 +510,9 @@ export const en = {
   'רשימת ערוצים': 'Channel list',
   'ערוץ קודם': 'Previous channel',
   'אושרו {n} מסכים': '{n} screens approved',
+  'לאשר {n} מסכים?': 'Approve {n} screens?', // FIX-SA5-2573
+  'מסך מאושר אפשר לשלוט בו ולשדר אליו. יאושרו:': 'An approved screen can be controlled and cast to. To be approved:',
+  'אשר את כולם': 'Approve all',
   'ההעתקה נחסמה בדפדפן': 'The browser blocked copying',
   'לא זוהו מסכים.': 'No screens were found.',
   'זיהוי': 'Detection',

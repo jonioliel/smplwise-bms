@@ -233,6 +233,8 @@ class _Ctx:
         rows = store.areas_with_floor(conn)
         self.areas = {r["area_id"]: r["name"] for r in rows}
         self.floors = {r["area_id"]: (r["floor_id"], r["floor_name"], r["floor_level"]) for r in rows}
+        # FIX-SA5-2573 / SA5-06: the caller's sensor scope, for the power part (a unit's plug is judged like its door sensor)
+        self.scope = ta.Scope(conn, principal) if principal is not None else None
 
 
 def _phase3(ctx: _Ctx, u: sqlite3.Row, rules: dict[str, Any], te: sqlite3.Row | None, reading: dict[str, Any], ents: dict[str, sqlite3.Row],
@@ -256,10 +258,12 @@ def _phase3(ctx: _Ctx, u: sqlite3.Row, rules: dict[str, Any], te: sqlite3.Row | 
     hl = ti.health(conn, u["id"], te, reading["source"], rules, ts, connected=ctx.connected)
     ins = ctx.insights.get(u["id"]) or {}
     dins = ins.get("door") if door_visible and u["door_entity_id"] else None
-    duty = ins.get("duty") if u["power_entity_id"] else None
+    # FIX-SA5-2573 / SA5-06: the power part (watts, on / off, the plug's name, the duty cycle) only for a caller who sees the power sensor
+    power_visible = bool(u["power_entity_id"]) and (ctx.scope is None or ctx.scope.sees(u["power_entity_id"]))
+    duty = ins.get("duty") if power_visible else None
     out["health"] = {**hl, "issues": hl["issues"] + (["recovery"] if dins and dins.get("slow") else []) + (["duty"] if duty and duty.get("rising") else [])}
     out["insights"] = {"door": dins, "duty": duty, "computed_at": ins.get("computed_at")}
-    if u["power_entity_id"]:
+    if power_visible:
         pe = ents.get(u["power_entity_id"])
         w = t.power_of(pe, connected=ctx.connected)
         out["power"] = {"w": w, "on": None if w is None else w >= float(rules["compressor_on_w"]), "sensor_name": t.friendly(pe, u["name"])}
@@ -301,6 +305,8 @@ def _unit_out(ctx: _Ctx, u: sqlite3.Row, door_visible: bool, ents: dict[str, sql
     dstate = learner.state_of(conn, u["id"]) if u["defrost_mode"] == "learn" else None
     lo = int(ts - 86400)
     st24 = t.stats(conn, u, rules, lo, int(ts), ts)
+    if not door_visible:  # FIX-SA5-2573 / SA5-06: the door numbers of the last 24 h follow the door sensor, as in the history route
+        st24.update(door_opens=0, door_total_min=0, door_longest_min=0)
     out: dict[str, Any] = {
         "id": u["id"], "name": u["name"], "kind": u["kind"], "area_id": u["area_id"], "area_name": ctx.areas.get(u["area_id"] or ""),
         "low": low, "high": high, "hard_max": round(high + float(rules["defrost_hard_margin"]), 2), "band_mode": u["band_mode"],

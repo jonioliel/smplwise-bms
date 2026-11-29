@@ -9,13 +9,14 @@ import '../components/sw-table';
 import type { TableColumn } from '../components/sw-table';
 import type { DropdownItem } from '../components/sw-dropdown';
 import type { StateKind } from '../components/sw-badge';
-import { getParity, type ParityReply, type ParityReport, type ParityRow } from '../api/access-parity';
+import { getParity, getParityChecklist, putParityChecklist, type ParityChecklistReply, type ParityReply, type ParityReport, type ParityRow } from '../api/access-parity';
+import { ApiError, describeError } from '../api/client';
 import { listUsers, type DirectoryUser } from '../api/access';
 import { can, isApi } from '../api/session';
 import { Resource } from '../access-control/status-feed';
 import { CELL, statusStyles } from '../access-control/status-css';
 import { failurePanel, skeletonRows } from '../access-control/status-panel';
-import { CHECKLIST, CLASSIC_SEGMENTS, checklistProgress, countText, loadChecklist, outcomeText, outcomeTone, rowLinks, saveChecklist, screenText, toggleItem, whyText, type ChecklistState } from '../access-control/parity-logic';
+import { CHECKLIST, CLASSIC_SEGMENTS, checklistFromServer, checklistProgress, checklistToServer, countText, loadChecklist, outcomeText, outcomeTone, rowLinks, saveChecklist, screenText, toggleItem, whyText, type ChecklistState } from '../access-control/parity-logic';
 import { whenOf } from '../access-control/status-logic';
 import { whenText } from '../access-control/status-text';
 import { WISKEY_SCREENS, WISKEY_SCREEN_SEGMENT, WISKEY_UI, type WiskeyScreen } from '../shell/nav';
@@ -48,7 +49,8 @@ function viewerZone(): DisplayZone {
  *    (one report reads the integration about 30 times). A system administrator may run it for another Arx user (CR-036 6.2 step 2: the
  *    three identities), from the users directory.
  * 2. The side-by-side checklist (step 3): per screen that has a switch, the native screen and the classic panel open side by side, and
- *    what to compare; the ticks are kept in this browser only.
+ *    what to compare. FIX-SA5-2573 / SA5-07: the ticks are kept on the server (shared by the administrators, who ticked what and when);
+ *    only the demo build keeps them in this browser.
  */
 @customElement('system-access-parity')
 export class SystemAccessParity extends LitElement {
@@ -63,6 +65,10 @@ export class SystemAccessParity extends LitElement {
   @state() private hours: number = HOURS[0];
   @state() private users: DirectoryUser[] = [];
   @state() private ticks: ChecklistState = {};
+  /** FIX-SA5-2573: who ticked each item and when (the server's), shown as the item's tooltip; null = the browser copy (demo). */
+  @state() private tickInfo: ParityChecklistReply['ticks'] | null = null;
+  @state() private tickError = '';
+  private serverKept = true;
   @state() private asked = false;
 
   private res!: Resource<ParityReport, ParityReply>;
@@ -150,7 +156,8 @@ export class SystemAccessParity extends LitElement {
       pick: (r: ParityReply) => r.parity,
       onChange: () => this.requestUpdate(),
     });
-    this.ticks = loadChecklist(browserStorage());
+    if (this.serverTicks()) void this.loadTicks();
+    else this.ticks = loadChecklist(browserStorage());
     // another user's view needs system.configure on the server; the directory may refuse the list (then the report is the caller's own)
     if (isApi() && can('system.configure') && this.show !== 'checklist') {
       listUsers()
@@ -262,14 +269,56 @@ export class SystemAccessParity extends LitElement {
     </div>`;
   }
 
+  /** FIX-SA5-2573 / SA5-07: the ticks live on the server for a system administrator of the real installation. */
+  private serverTicks(): boolean {
+    return this.serverKept && isApi() && can('system.configure');
+  }
+
+  private async loadTicks(): Promise<void> {
+    try {
+      this.showTicks(await getParityChecklist());
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) {
+        // a server without the route (an older add-on): the browser copy, as before
+        this.serverKept = false;
+        this.ticks = loadChecklist(browserStorage());
+      } else this.tickError = describeError(err);
+    }
+  }
+
+  private showTicks(r: ParityChecklistReply): void {
+    this.tickInfo = r.ticks;
+    this.ticks = checklistFromServer(r.ticks);
+  }
+
+  private async storeTicks(next: ChecklistState): Promise<void> {
+    const before = this.ticks;
+    this.ticks = next;
+    this.tickError = '';
+    if (!this.serverTicks()) {
+      saveChecklist(browserStorage(), next);
+      return;
+    }
+    try {
+      this.showTicks(await putParityChecklist(checklistToServer(next)));
+    } catch (err) {
+      this.ticks = before; // not kept: the box shows what the server has
+      this.tickError = describeError(err);
+    }
+  }
+
   private tick(screen: string, item: string): void {
-    this.ticks = toggleItem(this.ticks, screen, item);
-    saveChecklist(browserStorage(), this.ticks);
+    void this.storeTicks(toggleItem(this.ticks, screen, item));
   }
 
   private clearTicks(): void {
-    this.ticks = {};
-    saveChecklist(browserStorage(), {});
+    void this.storeTicks({});
+  }
+
+  /** The tooltip of a ticked item: who ticked it and when (from the server; empty in the demo build or when not ticked). */
+  private tickedBy(screen: string, item: string): string {
+    const t = this.tickInfo?.[screen]?.[item];
+    return t ? `${t.by_name} · ${whenText(whenOf(t.at, new Date(), viewerZone()))}` : ''; // the viewer's local time, never the UTC text
   }
 
   private checklist(): TemplateResult {
@@ -280,6 +329,7 @@ export class SystemAccessParity extends LitElement {
         ${this.bare ? html`<div class="sub">${pt('checklistSub')}</div>` : html`<div><h3>${pt('checklistTitle')}</h3><div class="sub">${pt('checklistSub')}</div></div>`}
         <div class="ctl">
           <span class="muted" data-parity-progress>${pt('checklistDone', progress)}</span>
+          ${this.tickError ? html`<span class="muted" role="alert" data-parity-tick-error>${this.tickError}</span>` : nothing}
           ${progress.done ? html`<sw-button size="lg" variant="ghost" data-parity-clear @click=${() => this.clearTicks()}>${pt('checklistClear')}</sw-button>` : nothing}
         </div>
       </div>
@@ -293,7 +343,7 @@ export class SystemAccessParity extends LitElement {
             ${CLASSIC_SEGMENTS.includes(segment) ? html`<a href=${`${href}?classic=1`} target="_blank" rel="noopener" data-parity-open="classic">${pt('openClassic')}</a>` : nothing}
           </div>
           ${c.items.map(
-            (item) => html`<label class="item"><input type="checkbox" data-parity-item=${`${c.screen}:${item}`} .checked=${!!this.ticks[c.screen]?.[item]} @change=${() => this.tick(c.screen, item)} /><span>${pt(item)}</span></label>`,
+            (item) => html`<label class="item" title=${this.tickedBy(c.screen, item)}><input type="checkbox" data-parity-item=${`${c.screen}:${item}`} .checked=${!!this.ticks[c.screen]?.[item]} @change=${() => this.tick(c.screen, item)} /><span>${pt(item)}</span></label>`,
           )}
         </div>`;
       })}</div>

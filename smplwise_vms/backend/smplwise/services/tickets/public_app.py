@@ -415,8 +415,9 @@ class PublicApp:
     @property
     def trusted(self) -> tuple[Network, ...]:
         """The trusted proxy networks (public_server's per-network connection budget exempts them: cloudflared carries every
-        client over its own connections)."""
-        return tuple(self.deps.trusted_proxies)
+        client over its own connections). FIX-SA5-2573 / SA5-03: the edge's CURRENT list (`Runtime.set_trusted` keeps it up to date),
+        so a listener started again after a change takes the changed list, not the one of the add-on's start."""
+        return tuple(self.edge.trusted)
 
     async def __call__(self, scope: dict[str, Any], receive: Callable, send: Callable) -> None:
         # PARTNERAPI113-295 (owner answer 164): `/p/...` belongs to the partner app - its own guard, credential, limits and answers; the

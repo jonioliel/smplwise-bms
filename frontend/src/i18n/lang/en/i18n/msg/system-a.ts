@@ -413,6 +413,7 @@ export const en = {
   'הבא': 'Next',
   // system-automations.ts
   'נשמר': 'Saved',
+  'נשמר · שידורים פעילים שהופסקו: {n}': 'Saved · running casts stopped: {n}', // FIX-SA5-2573
   'פחות': 'Less',
   'יותר': 'More',
   'מי רשאי': 'Who may',

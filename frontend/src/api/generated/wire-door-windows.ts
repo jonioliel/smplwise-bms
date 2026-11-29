@@ -237,6 +237,7 @@ export interface DwIncident {
   can_release?: boolean;
   can_retry_open?: boolean;
   verify_required?: boolean;
+  hidden_doors?: number;
   held_doors?: number;
 }
 

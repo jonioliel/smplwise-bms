@@ -9,7 +9,7 @@ import '../components/sw-field';
 import '../components/sw-table';
 import type { TableColumn } from '../components/sw-table';
 import './system-building-presence';
-import { describeError } from '../api/client';
+import { ApiError, describeError } from '../api/client';
 import { dayTimeText } from '../api/day-format';
 import {
   RETENTION_CHOICES, SENSOR_KEYS, SENSOR_LABEL, VALUE_CHECK_MODES, breakGlass, valueCheckOf, getPresenceSettings, listPresenceDevices, policyBlocker, policyProblem, putPresenceSettings,
@@ -183,7 +183,8 @@ export class SystemPresence extends LitElement {
         })
         .catch((err) => {
           this.canEdit = false;
-          if (!(err instanceof Error && /403|אין הרשאה/.test(err.message))) this.error = describeError(err);
+          // FIX-SA5-2573 / SA5-07: "no permission" by the answer's status, never by the text of the message (in English it read as an error)
+          if (!(err instanceof ApiError && err.status === 403)) this.error = describeError(err);
         });
       if (can('presence.sensors.view')) {
         void listPresenceDevices()

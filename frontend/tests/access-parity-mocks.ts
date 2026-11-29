@@ -47,6 +47,20 @@ export async function installParityMock(page: Page, access: AccessMock, mode: Pa
     body.parity.window_hours = Number(q.hours ?? 24);
     return route.fulfill(json({ ...body, sync: clone(WIRE.sync) }));
   });
+  // FIX-SA5-2573 / SA5-07: the side-by-side checklist kept on the server (registered after the report's route, so it answers its path first)
+  let ticks: Record<string, Record<string, { by_name: string; at: string }>> = {};
+  await page.route('**/api/v1/access-control/parity/checklist', async (route) => {
+    const method = route.request().method();
+    access.calls.push({ method, path: 'access-control/parity/checklist', query: {} });
+    if (!holds('system.configure', true)) return route.fulfill(json({ ...clone(WIRE.errors.forbidden), details: { permission: 'system.configure', target_type: 'installation', target_id: '*', reason: 'no_binding' } }, 403));
+    if (method === 'PUT') {
+      const want = (route.request().postDataJSON() as { ticks: Record<string, string[]> }).ticks;
+      const next: typeof ticks = {};
+      for (const [screen, items] of Object.entries(want)) for (const i of items) (next[screen] ??= {})[i] = ticks[screen]?.[i] ?? { by_name: 'מנהל מערכת', at: '2026-11-03T08:00:00Z' };
+      ticks = next;
+    }
+    return route.fulfill(json({ ticks: clone(ticks) }));
+  });
   await page.route('**/api/v1/identity/users', (route) =>
     route.fulfill(json({ users: holds('identity.directory.read', true) || holds('system.configure', true) ? USERS : [], directory: { paired: false, last_directory_at: null, users: 0 }, revision: 1, can_assign: false })),
   );

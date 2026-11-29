@@ -397,7 +397,56 @@ def _strip(data: Any) -> Any:
 
 # ---------------------------------------------------------------- the reads (previews, device reads)
 
+READ_AUDIT = "intercom.schedule_read"  # FIX-SA5-2573 / SA5-07: one row per station read (and per library export), ids only
+
+
+def _read_row(request: Request, principal: Principal, action: str, resource_type: str, resource_id: str, decision: str, reason: str | None,
+              details: dict[str, Any]) -> None:
+    """FIX-SA5-2573 / SA5-07 item 6: the audit row of a schedule READ that reaches a station (it can take two minutes and holds the
+    station's cooldown) or exports the library - also when refused. Written aside (the route runs on the read connection); never raises."""
+    try:
+        db: Database = request.app.state.db
+        with db.write_aside() as w:
+            audit(w, actor=principal, action=READ_AUDIT if action != "export" else "intercom.schedule_export", decision=decision, resource_type=resource_type,
+                  resource_id=resource_id, reason=reason, request_id=_rid(request), details={"read": action, **details})
+    except Exception:  # noqa: BLE001 - the read's answer never depends on its audit row
+        log.exception("audit: the schedule read %s could not be recorded", action)
+
+
 def _run_read(request: Request, principal: Principal, action: str, raw: bytes) -> dict[str, Any]:
+    op = sw.OPS[action]
+    if op.device:
+        return _audited_device_read(request, principal, action, raw)
+    return _run_read_inner(request, principal, action, raw)
+
+
+def _audited_device_read(request: Request, principal: Principal, action: str, raw: bytes) -> dict[str, Any]:
+    """A station read with its audit row (FIX-SA5-2573 / SA5-07 item 6): `allowed` with the outcome, `denied` with the code when refused
+    (cooldown, station offline, WisKey's refusal), `failed` when the outcome is unknown. Ids only - never the draft, a token or names."""
+    try:
+        peek = json.loads(raw) if raw.strip() else {}
+    except (ValueError, RecursionError):
+        peek = {}
+    peek = peek if isinstance(peek, dict) else {}
+    station = peek.get("station_id")
+    plan = peek.get("plan_id")
+    if isinstance(station, str) and ID_RE.fullmatch(station):
+        rtype, rid_, ids = "access_control_station", station, {"station_id": station}
+    elif isinstance(plan, str) and ID_RE.fullmatch(plan):
+        rtype, rid_, ids = "access_schedule_plan", plan, {"plan_id": plan}
+    else:
+        rtype, rid_, ids = "access_control_station", "*", {}
+    try:
+        out = _run_read_inner(request, principal, action, raw)
+    except ApiError as exc:
+        outcome = exc.details.get("outcome") if isinstance(exc.details, dict) else None
+        _read_row(request, principal, action, rtype, rid_, "failed" if outcome == "unknown" else "denied", exc.code, {**ids, "outcome": outcome or "not_sent"})
+        raise
+    _read_row(request, principal, action, rtype, rid_, "allowed", None, {**ids, "outcome": "ok"})
+    return out
+
+
+def _run_read_inner(request: Request, principal: Principal, action: str, raw: bytes) -> dict[str, Any]:
     op = sw.OPS[action]
     what = WHAT[action]
     try:
@@ -479,8 +528,8 @@ def _limits(act: _Act) -> None:
                                   details={"retry_after_s": retry}))
 
 
-def _preview_or_refuse(act: _Act, pid: str, kind: str, subject: str | None = None) -> sw.Preview:
-    p = sw.PREVIEWS.take(pid, kind, act.principal.user_id, subject)
+def _preview_or_refuse(act: _Act, pid: str, kind: str, subject: str | None = None, *, keep: bool = False) -> sw.Preview:
+    p = sw.PREVIEWS.take(pid, kind, act.principal.user_id, subject, keep=keep)
     if p is None:
         raise act.refuse(ApiError(409, "schedule_preview_required", "הבדיקה המקדימה חסרה, פגה או שייכת למשתמש אחר. יש לבדוק שוב ולאשר מחדש - לא נשלח דבר.",
                                   details={"preview": kind}))
@@ -541,19 +590,25 @@ def _run_write(request: Request, conn: sqlite3.Connection, principal: Principal,
         return _deploy(act, body, not_after)
     op = sw.OPS[action]
     fields: dict[str, Any]
+    # FIX-SA5-2573 / SA5-07 item 7: the preview is CHECKED here and consumed only after `_limits` admitted the write - a 429 leaves it
+    # usable (nothing was sent, the person need not run the check again)
+    taken: tuple[str, str, str | None] | None = None
     if action in ("create", "update"):
         draft = _draft(WHAT[action], body.data, act=act)
-        _preview_or_refuse(act, body.check_id, "draft", sw.digest(draft))
+        _preview_or_refuse(act, body.check_id, "draft", sw.digest(draft), keep=True)
+        taken = (body.check_id, "draft", sw.digest(draft))
         fields = {"data": draft} if action == "create" else {"schedule_id": body.schedule_id, "revision": body.revision, "data": draft}
     elif action == "delete":
         fields = {"schedule_id": body.schedule_id, "revision": body.revision}
     elif action in ("import_apply", "plan_save", "claim_confirm"):
         kind = {"import_apply": "import", "plan_save": "plan", "claim_confirm": "claim"}[action]
-        p = _preview_or_refuse(act, body.preview_id, kind)
+        p = _preview_or_refuse(act, body.preview_id, kind, keep=True)
+        taken = (body.preview_id, kind, None)
         act.details["previewed"] = p.subject
         fields = {"token": p.token}
     elif action == "baseline_save":
-        p = _preview_or_refuse(act, body.preview_id, "baseline", body.station_id)
+        p = _preview_or_refuse(act, body.preview_id, "baseline", body.station_id, keep=True)
+        taken = (body.preview_id, "baseline", body.station_id)
         fields = {"station_id": body.station_id, "token": p.token}
     elif action == "baseline_clear":
         fields = {"station_id": body.station_id, "revision": body.revision}
@@ -564,6 +619,8 @@ def _run_write(request: Request, conn: sqlite3.Connection, principal: Principal,
     else:  # job_check / job_cancel / job_archive
         fields = {"job_id": body.job_id, "revision": body.revision}
     _limits(act)
+    if taken is not None:
+        _preview_or_refuse(act, *taken)  # consumed now (a concurrent request that took it first leaves this one refused, nothing sent)
     device = op.device
     if device:
         limited = sw.LIMITS.admit_device(f"plan:{fields.get('plan_id')}")
@@ -711,8 +768,13 @@ def schedule_export(request: Request, principal: Principal = Depends(_admin_get)
     op = sw.OPS["export"]
     reply, outcome = _execute(request, principal.user_id, op, {})
     if outcome != "ok":
+        _read_row(request, principal, "export", "access_schedule_library", "*", "failed" if outcome == "unknown" else "denied", str(reply.get("last_error") or outcome),
+                  {"outcome": outcome})  # FIX-SA5-2573 / SA5-07 item 6
         raise _failure(op, reply, outcome, WHAT["export"])
-    return reply["schedule"]
+    data = reply["schedule"]
+    _read_row(request, principal, "export", "access_schedule_library", "*", "allowed", None,
+              {"outcome": "ok", "count": len(data.get("schedules") or []) if isinstance(data, dict) and isinstance(data.get("schedules"), list) else None})
+    return data
 
 
 @router.get("/access-control/schedules/plans/{plan_id}")

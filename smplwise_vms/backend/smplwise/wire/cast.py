@@ -43,6 +43,7 @@ class CastPutConfigBridge(ExactModel):
 
 class CastPutConfig(ExactModel):
     changed: list[str]
+    stopped: int = 0  # FIX-SA5-2573 / SA5-01: running casts the change ended at once (casting turned off)
     config: dict[str, Any]
     relay: CastConfigRelay
     bridge: CastPutConfigBridge
@@ -91,6 +92,7 @@ class CastPutScreen(ExactModel):
     key: str
     settings: dict[str, Any]
     changed: list[str]
+    stopped: int = 0  # FIX-SA5-2573 / SA5-01: running casts on this screen the change ended at once (its switch / "permanent" off)
 
 
 class CastTargetsTarget(ExactModel):

@@ -155,8 +155,9 @@ def test_preview_shows_the_next_week_without_saving(pw):
 def test_the_state_lists_only_visible_doors_and_rules(pw):
     pw.rule(doors=[(pw.SIDE, 1)], enable=False)
     pw.bind("vered", "viewer")
-    st = pw.get("/doors/windows/state", "vered").json()
-    assert st["doors"] == [] and st["rules"] == [] and st["can"] == {"manage": False, "cancel": False, "configure": False}
+    # FIX-SA5-2573 / SA5-05: a viewer holds no door permission at all - the audited 403, not the switches and settings with empty lists
+    r = pw.get("/doors/windows/state", "vered")
+    assert r.status_code == 403 and r.json()["code"] == "forbidden", r.text
     pw.bind("oren", "operator")
     st = pw.get("/doors/windows/state", "oren").json()
     assert len(st["doors"]) == 4 and st["can"]["cancel"] and not st["can"]["manage"] and len(st["rules"]) == 1

@@ -372,6 +372,7 @@ class DwIncident(WireModel):
     can_release: bool = False
     can_retry_open: bool = False
     verify_required: bool = False
+    hidden_doors: int = 0  # FIX-SA5-2573 / SA5-05: doors of the incident outside the reader's doors (listed without them, only counted)
     held_doors: int = 0  # FIX-WA3-2572 / WA3-02: on `release_again` only - the doors whose release ended refused / unknown
 
 

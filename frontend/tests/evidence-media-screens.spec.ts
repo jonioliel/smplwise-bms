@@ -679,6 +679,16 @@ test.describe('multimedia screens (mocked backend)', () => {
     // "אשר את כל המסכים שזוהו": one action for every screen still waiting
     await expect(sys.locator('[data-mm-approve-all]')).toContainText('(1)');
     await sys.locator('[data-mm-approve-all]').click();
+    // FIX-SA5-2573 / SA5-07: a confirmation that names the screens comes first - nothing is approved until it is confirmed
+    const dlg = page.locator('sw-confirm-dialog');
+    await expect(dlg.locator('[data-confirm-ok]')).toBeVisible();
+    expect(st.calls.find((c) => c.path === 'multimedia/admin/approve')).toBeUndefined();
+    for (const size of ['1440', '390'] as const) {
+      await page.setViewportSize(SIZES[size]);
+      await shot(page, 'settings-approve-all-confirm', size);
+    }
+    await page.setViewportSize(SIZES['1440']);
+    await dlg.locator('[data-confirm-ok]').click();
     await expect.poll(() => st.calls.find((c) => c.path === 'multimedia/admin/approve')?.body).toEqual({ device_keys: ['md-new'], approved: true });
     // the full forms open on demand under the compact rows (0.1.162)
     for (const k of ['md-kitchen', 'md-living', 'md-kids']) await sys.locator(`[data-mm-edit="${k}"]`).click();
