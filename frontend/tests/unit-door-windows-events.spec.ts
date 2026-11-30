@@ -166,6 +166,6 @@ test('the three parts: no platform name or ticket action in the code, 44px on ph
   expect(events).toContain('r.manageable'); // the edit / arm / token actions
   const screen = readFileSync('src/screens/door-windows.ts', 'utf-8');
   expect(screen).toContain('openableDoors(d).length'); // the header "open for" button needs a manageable door
-  expect(screen).toContain('.canManage=${d.can.manage}');
+  expect(screen).toContain('.canManage=${d.can.calendar ?? d.can.manage}'); // FE5-01 (FE5-2580): the holidays follow can.calendar
   expect(screen).toContain('.canConfigure=${d.can.configure}');
 });
