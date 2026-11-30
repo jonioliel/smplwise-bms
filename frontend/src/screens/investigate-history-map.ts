@@ -25,7 +25,8 @@ import { initialLevel } from '../map/studio-ops';
 import { loadTree, type CatalogTree } from '../api/catalog';
 import { entityName, loadMap, type MapBundle } from '../api/maps';
 import { EVENT_LABEL, listEvents, type EventKind, type VmsEvent } from '../api/events';
-import { dateInZone, frameUrl, instantInZone, minuteInZone, recordingsForDay, type RecordingsResponse } from '../api/recordings';
+import { dateInZone, frameUrl, instantInZone, minuteInZone, recordingsForDay, wallRanges, type RecordingsResponse } from '../api/recordings';
+import { foldOf, keptFold, repeatedHourChoice, type Fold } from './repeated-hour';
 import { entityMarkerKind, stateLabel } from '../api/ha';
 import { geometryAt, geometryFor } from '../api/geometry';
 import type { AnchorPosition, CatalogLookup, GeometryDoc } from '../map/geometry';
@@ -95,6 +96,8 @@ export class InvestigateHistoryMap extends LitElement {
   /** Camera to preselect. */
   @property() camera = '';
   @state() private minute = 615;
+  /** PLAYBACK-DST-2580: which occurrence of the hour the autumn change repeats the cursor is on (0 = the first; ordinary time: 0). */
+  @state() private fold: Fold = 0;
   @state() private tz = 'Asia/Jerusalem';
   @state() private date = '';
   @state() private tree: CatalogTree | null = null;
@@ -475,6 +478,15 @@ export class InvestigateHistoryMap extends LitElement {
     }
     .tlbar {
       font-weight: var(--sw-fw-medium);
+    }
+    /* PLAYBACK-DST-2580: the two occurrences of the repeated autumn hour */
+    .dst {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      color: var(--sw-warning-text);
+      font-size: var(--sw-fs-xs);
     }
     @media (max-width: 767px) {
       .head,
@@ -1039,6 +1051,7 @@ export class InvestigateHistoryMap extends LitElement {
       const start = this.at ? new Date(this.at) : new Date();
       this.date = dateInZone(start, this.tz);
       this.minute = minuteInZone(start, this.tz);
+      this.fold = foldOf(start, this.tz); // PLAYBACK-DST-2580: a link into the second occurrence opens there, not an hour earlier
       const bundle = await loadMap(this.floorId, false, isoZ(this.instant));
       if (!current()) return;
       this.bundle = bundle;
@@ -1107,7 +1120,7 @@ export class InvestigateHistoryMap extends LitElement {
   }
 
   private get instant(): Date {
-    return instantInZone(this.date, this.minute, this.tz);
+    return instantInZone(this.date, this.minute, this.tz, this.fold);
   }
 
   /** Whole-day minutes of a recording segment list for one camera (null = search failed / unknown). */
@@ -1119,12 +1132,9 @@ export class InvestigateHistoryMap extends LitElement {
     const r = recordings.get(cameraId);
     const out: DemoSegment[] | null = !r
       ? null
-      : r.segments.map((s) => {
-          const a = minuteInZone(new Date(s.start_at), tz);
-          let bMin = minuteInZone(new Date(s.end_at), tz);
-          if (bMin < a) bMin = 1440;
-          return { startMin: a, endMin: bMin, kind: s.kind === 'continuous' ? 'continuous' : 'motion' };
-        });
+      : r.segments.flatMap((s) =>
+          // PLAYBACK-DST-2580: a file across the autumn change is two wall ranges, not a range to midnight
+          wallRanges(new Date(s.start_at), new Date(s.end_at), tz).map(([a, bMin]): DemoSegment => ({ startMin: a, endMin: bMin, kind: s.kind === 'continuous' ? 'continuous' : 'motion' })));
     byCamera.set(cameraId, out);
     return out;
   }
@@ -1161,6 +1171,14 @@ export class InvestigateHistoryMap extends LitElement {
   private coverageAt(cameraId: string): { state: 'historic' | 'unknown'; segment?: DemoSegment } {
     const segs = this.segmentsFor(cameraId);
     if (!segs) return { state: 'unknown' };
+    if (repeatedHourChoice(this.date, this.minute, this.tz, this.fold)) {
+      // PLAYBACK-DST-2580: inside the repeated hour a wall minute names two instants - the recording is looked up at the instant
+      const t = this.instant.getTime();
+      const raw = this.recordings.get(cameraId)?.segments.find((x) => Date.parse(x.start_at) <= t && t <= Date.parse(x.end_at));
+      if (!raw) return { state: 'unknown' };
+      const ranges = wallRanges(new Date(raw.start_at), new Date(raw.end_at), this.tz);
+      return { state: 'historic', segment: { startMin: ranges[0][0], endMin: ranges[ranges.length - 1][1], kind: raw.kind === 'continuous' ? 'continuous' : 'motion' } };
+    }
     const seg = segs.find((s) => this.minute >= s.startMin && this.minute <= s.endMin);
     return seg ? { state: 'historic', segment: seg } : { state: 'unknown' };
   }
@@ -1196,8 +1214,9 @@ export class InvestigateHistoryMap extends LitElement {
     return this.date === dateInZone(new Date(), this.tz) ? minuteInZone(new Date(), this.tz) : 1440;
   }
 
-  setMinute(m: number) {
+  setMinute(m: number, fold: Fold = this.fold) {
     this.minute = Math.max(0, Math.min(this.limitMinute, m));
+    this.fold = keptFold(this.date, this.minute, this.tz, fold); // PLAYBACK-DST-2580: the occurrence stays while the minute is repeated
     if (this.scrub) {
       if (this.playing) {
         // a seek while playing moves the play head and keeps playing
@@ -1207,6 +1226,29 @@ export class InvestigateHistoryMap extends LitElement {
       this.fitWindow(false);
     }
     this.scheduleFrame();
+  }
+
+  /** PLAYBACK-DST-2580: the cursor to an instant of the chosen day (its minute AND its occurrence of a repeated hour). */
+  private setMs(ms: number) {
+    const m = this.minuteOfMs(ms);
+    this.setMinute(m, m > 0 && m < 1440 ? foldOf(new Date(ms), this.tz) : 0);
+  }
+
+  /** PLAYBACK-DST-2580: a step of the -1 h / -5 min / +5 min / +1 h chips and of the arrow keys is real time - from the first 01:30 of
+   * the autumn change day "+1 h" is the second 01:30 (a wall-clock step jumped two hours). Any other day: the same minute as before. */
+  private stepBy(minutes: number) {
+    if (!this.date) return this.setMinute(this.minute + minutes);
+    this.setMs(this.instant.getTime() + minutes * 60_000);
+  }
+
+  /** PLAYBACK-DST-2580: the choice between the two occurrences of the repeated hour, shown only while the cursor is inside it. */
+  private renderFold() {
+    const c = repeatedHourChoice(this.date, this.minute, this.tz, this.fold);
+    if (!c) return nothing;
+    return html`<span class="dst" role="group" data-repeated-hour data-fold-now=${c.fold} aria-label=${tr('השעה הזו חוזרת היום (מעבר לשעון חורף)')}>
+      <span>${tr('השעה חוזרת היום:')}</span>
+      ${c.options.map((o) => html`<sw-chip data-fold=${o.fold} ?selected=${c.fold === o.fold} @click=${() => this.setMinute(this.minute, o.fold)}>${o.fold === 0 ? tr('ראשונה') : tr('שנייה')} · <span class="ltr">${o.offset}</span></sw-chip>`)}
+    </span>`;
   }
 
   /** The recording frame follows the cursor once it settles (a grab takes a few seconds; hovering must not flood). */
@@ -1280,6 +1322,7 @@ export class InvestigateHistoryMap extends LitElement {
     if (!date) return;
     this.date = date;
     this.minute = Math.min(this.minute, this.limitMinute);
+    this.fold = keptFold(date, this.minute, this.tz, this.fold);
     void this.loadDay();
     if (this.scrub) {
       this.stopPlay(false);
@@ -1481,7 +1524,8 @@ export class InvestigateHistoryMap extends LitElement {
         <div class="tlbar">
           <sw-badge kind="historic"></sw-badge>
           <span class="time">${this.date} ${secondLabel(this.minute)}</span>
-          <sw-chip @click=${() => this.setMinute(this.minute - 60)}>${tr('-1 שעה')}</sw-chip><sw-chip @click=${() => this.setMinute(this.minute - 5)}>${tr('-5 דק׳')}</sw-chip><sw-chip @click=${() => this.setMinute(this.minute + 5)}>${tr('+5 דק׳')}</sw-chip><sw-chip @click=${() => this.setMinute(this.minute + 60)}>${tr('+1 שעה')}</sw-chip>
+          <sw-chip @click=${() => this.stepBy(-60)}>${tr('-1 שעה')}</sw-chip><sw-chip @click=${() => this.stepBy(-5)}>${tr('-5 דק׳')}</sw-chip><sw-chip @click=${() => this.stepBy(5)}>${tr('+5 דק׳')}</sw-chip><sw-chip @click=${() => this.stepBy(60)}>${tr('+1 שעה')}</sw-chip>
+          ${this.renderFold()}
           <span class="grow"></span>
           <sw-field><input type="date" lang=${dateInputLang()} .value=${this.date} max=${dateInZone(new Date(), this.tz)} data-ltr aria-label=${tr('תאריך')} @change=${(e: Event) => this.setDate((e.target as HTMLInputElement).value)} /></sw-field>
           <span class="note">${sel?.resource_type === 'camera' ? tr('ציר הזמן: {name}', { name: sel.camera?.name ?? '' }) : tr('ציר הזמן: כל מצלמות הקומה')}</span>
@@ -1793,6 +1837,7 @@ export class InvestigateHistoryMap extends LitElement {
     this.playMs = t;
     this.stateMs = t;
     this.minute = this.minuteOfMs(t);
+    this.fold = foldOf(new Date(t), this.tz);
     this.lastFrame = performance.now();
     this.lastStateTick = this.lastFrame;
     this.raf = requestAnimationFrame(this.tick);
@@ -1807,6 +1852,7 @@ export class InvestigateHistoryMap extends LitElement {
     const r = advance(this.playMs, dt, this.speed, this.winToMs);
     this.playMs = r.t;
     this.minute = this.minuteOfMs(r.t);
+    this.fold = foldOf(new Date(r.t), this.tz); // PLAYBACK-DST-2580: playing through the autumn change walks into the second occurrence
     if (r.ended || now - this.lastStateTick >= PLAY_STATE_MS) {
       this.stateMs = r.t;
       this.lastStateTick = now;
@@ -1850,7 +1896,7 @@ export class InvestigateHistoryMap extends LitElement {
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       e.preventDefault();
       const step = e.shiftKey ? 10 : this.winMinutes <= 10 ? 1 / 6 : 1;
-      this.setMinute(this.minute + (e.key === 'ArrowRight' ? step : -step));
+      this.stepBy(e.key === 'ArrowRight' ? step : -step); // PLAYBACK-DST-2580: real time (through the repeated hour)
       return true;
     }
     return false;
@@ -1864,6 +1910,7 @@ export class InvestigateHistoryMap extends LitElement {
     const dayChanged = day !== this.date;
     this.date = day;
     this.minute = Math.min(this.limitMinute, minuteInZone(d, this.tz));
+    this.fold = foldOf(d, this.tz);
     if (dayChanged) void this.loadDay();
     this.fitWindow(true);
     this.scheduleFrame();
@@ -2068,7 +2115,8 @@ export class InvestigateHistoryMap extends LitElement {
               <sw-segmented class="speed" label=${tr('מהירות')} value=${String(this.speed)} @change=${(e: CustomEvent<SegmentedChange>) => (this.speed = SPEEDS.find((s) => String(s) === e.detail.value) ?? this.speed)}
                 .options=${SPEEDS.map((s) => ({ value: String(s), label: `×${s}`, attrs: { 'data-speed': String(s) } }))}></sw-segmented>`
             : nothing}
-          <sw-chip data-step="-60" @click=${() => this.setMinute(this.minute - 60)}>${tr('-1 שעה')}</sw-chip><sw-chip data-step="-5" @click=${() => this.setMinute(this.minute - 5)}>${tr('-5 דק׳')}</sw-chip><sw-chip data-step="5" @click=${() => this.setMinute(this.minute + 5)}>${tr('+5 דק׳')}</sw-chip><sw-chip data-step="60" @click=${() => this.setMinute(this.minute + 60)}>${tr('+1 שעה')}</sw-chip>
+          <sw-chip data-step="-60" @click=${() => this.stepBy(-60)}>${tr('-1 שעה')}</sw-chip><sw-chip data-step="-5" @click=${() => this.stepBy(-5)}>${tr('-5 דק׳')}</sw-chip><sw-chip data-step="5" @click=${() => this.stepBy(5)}>${tr('+5 דק׳')}</sw-chip><sw-chip data-step="60" @click=${() => this.stepBy(60)}>${tr('+1 שעה')}</sw-chip>
+          ${this.renderFold()}
           <span class="grow"></span>
           <sw-segmented class="win" label=${tr('חלון')} value=${String(this.winMinutes)} @change=${(e: CustomEvent<SegmentedChange>) => this.setWindow(Number(e.detail.value))}
             .options=${SCRUB_WINDOWS.map((w) => ({ value: String(w.minutes), label: w.label, attrs: { 'data-window': String(w.minutes) } }))}></sw-segmented>
@@ -2076,7 +2124,7 @@ export class InvestigateHistoryMap extends LitElement {
           ${this.mode === 'play' ? html`<span class="note keys"><span class="kbd">${tr('רווח')}</span> ${tr('ניגון')} · <span class="kbd">←</span><span class="kbd">→</span> ${tr('צעד')}</span>` : nothing}
         </div>
         <div class="track">
-          <sw-history-lanes .lanes=${lanes} .gaps=${gaps} .from=${winFrom} .to=${winTo} .cursor=${cursorMs} .limit=${limitMs < winTo ? limitMs : null} @seek=${(e: CustomEvent<{ ms: number }>) => this.setMinute(this.minuteOfMs(e.detail.ms))}></sw-history-lanes>
+          <sw-history-lanes .lanes=${lanes} .gaps=${gaps} .from=${winFrom} .to=${winTo} .cursor=${cursorMs} .limit=${limitMs < winTo ? limitMs : null} @seek=${(e: CustomEvent<{ ms: number }>) => this.setMs(e.detail.ms)}></sw-history-lanes>
           <div class="tlwrap">
             <sw-timeline compact .segments=${segs} .events=${tlEvents} .cursor=${this.minute} .limit=${this.limitMinute} .follow=${false} .windowMinutes=${this.winMinutes} .viewStart=${this.winStart} precision="estimated"
               @seek=${(e: CustomEvent<{ minute: number }>) => this.setMinute(e.detail.minute)} @scrub=${(e: CustomEvent<{ minute: number }>) => this.setMinute(e.detail.minute)} @window-change=${(e: Event) => this.onTimelineWindow(e)}></sw-timeline>

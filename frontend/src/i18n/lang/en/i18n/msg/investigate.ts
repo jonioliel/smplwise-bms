@@ -664,6 +664,11 @@ export const en = {
   'ייצוא': 'Export',
 
   // ---- investigate-playback.ts (recordings and playback)
+  // PLAYBACK-DST-2580: the two occurrences of the hour the autumn clock change repeats (playback screen and history map)
+  'השעה הזו חוזרת היום (מעבר לשעון חורף)': 'This hour repeats today (the change to winter time)',
+  'השעה חוזרת היום:': 'This hour repeats today:',
+  'ראשונה': 'First',
+  'שנייה': 'Second',
   '(מהקלטה)': '(from recording)',
   'תיק „{title}”': 'Case "{title}"',
   'ללא הקלטה בזמן הזה: {cameras}': 'No recording at this time: {cameras}',
