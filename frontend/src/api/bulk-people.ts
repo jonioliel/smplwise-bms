@@ -16,6 +16,8 @@
  *   GET  jobs/{id}/wiskey-result  the started operation's completion read (never a replay)
  */
 import { api, apiBlob, get, post, put } from './client';
+import type { BulkPeopleRoutes } from './generated/wire-bulk-people';
+import type { WireFit, WireFits } from './wire-fit';
 
 const BASE = 'access-control/bulk-people';
 
@@ -185,3 +187,19 @@ export const confirmVerified = (id: string, previewDigest: string, typed: string
   post<{ job: BulkJob; operation: CsvOperation }>(`${BASE}/jobs/${encodeURIComponent(id)}/wiskey-confirm`, { preview_digest: previewDigest, confirm: typed });
 
 export const verifiedResult = (id: string) => get<{ operation: CsvOperation }>(`${BASE}/jobs/${encodeURIComponent(id)}/wiskey-result`);
+
+/* WIRE-ACCESS-2580 (review FE2-14): what the screens read from these routes, compared at compile time with the backend's answers
+ * (./generated/wire-bulk-people.ts; api/wire-fit.ts). */
+export type WireContract = WireFits<
+  [
+    WireFit<BulkPeopleRoutes['GET /api/v1/access-control/bulk-people/settings'], BulkSettings>,
+    WireFit<BulkPeopleRoutes['PUT /api/v1/access-control/bulk-people/settings'], BulkSettings>,
+    WireFit<BulkPeopleRoutes['GET /api/v1/access-control/bulk-people/jobs/{job_id}'], { job: BulkJob }>,
+    WireFit<BulkPeopleRoutes['POST /api/v1/access-control/bulk-people/jobs/{job_id}/dry-run'], { job: BulkJob; rows: DryRunRow[] }>,
+    WireFit<BulkPeopleRoutes['POST /api/v1/access-control/bulk-people/jobs/{job_id}/confirm'], { job: BulkJob }>,
+    WireFit<BulkPeopleRoutes['POST /api/v1/access-control/bulk-people/jobs/{job_id}/apply'], { job: BulkJob }>,
+    WireFit<BulkPeopleRoutes['POST /api/v1/access-control/bulk-people/jobs/{job_id}/cancel'], { job: BulkJob }>,
+    WireFit<BulkPeopleRoutes['PUT /api/v1/access-control/bulk-people/wiskey-csv/settings'], WiskeyCsvStatus>,
+    WireFit<BulkPeopleRoutes['POST /api/v1/access-control/bulk-people/jobs/{job_id}/wiskey-confirm'], { job: BulkJob; operation: CsvOperation }>,
+  ]
+>;

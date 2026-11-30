@@ -329,7 +329,7 @@ export class SystemSecurityWiskeyManaged extends LitElement {
       <ul class="list" aria-live="polite">${rows.map((n) => {
         const s = stepOf(n);
         const st = s?.state ?? 'pending';
-        return html`<li data-wm-step=${n} data-state=${st}><sw-icon name=${icon(s?.state)} size="16"></sw-icon><span>${wmtOf('step_', n) ?? n}</span><span></span>
+        return html`<li data-wm-step=${n} data-state=${st}><sw-icon name=${icon(s?.state ?? undefined)} size="16"></sw-icon><span>${wmtOf('step_', n) ?? n}</span><span></span>
           ${s?.code ? html`<span class="c">${wmtOf('code_', s.code) ?? ''} <span class="code">${s.code}</span></span>` : nothing}</li>`;
       })}</ul>
       ${job.risk_accepted ? html`<div class="msg"><div class="note stale"><sw-icon name="warning" size="16"></sw-icon><span>${wmt('riskAccepted')}</span></div></div>` : nothing}

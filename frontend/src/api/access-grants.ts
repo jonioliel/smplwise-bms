@@ -3,6 +3,8 @@
  * filters every list; nothing here grants anything. The entry code never appears in any answer (only its delivery state).
  */
 import { apiBlob, get, post, put, del, query } from './client';
+import type { AccessGrantsRoutes } from './generated/wire-access-grants';
+import type { WireFit, WireFits } from './wire-fit';
 
 export type GrantState = 'requested' | 'approved' | 'provisioning' | 'active' | 'revoking' | 'ended' | 'revoked' | 'refused' | 'failed' | 'unknown';
 export type CodeState = 'not_needed' | 'pending' | 'queued' | 'sent' | 'not_delivered' | 'unknown';
@@ -397,3 +399,35 @@ export const requestGrant = (body: RequestBody) => post<RequestReply>('access-gr
 function api_del(path: string): Promise<void> {
   return del(path);
 }
+
+/* WIRE-ACCESS-2580 (review FE2-14): what the screens read from these routes, compared at compile time with the backend's answers
+ * (./generated/wire-access-grants.ts; api/wire-fit.ts). */
+export type WireContract = WireFits<
+  [
+    WireFit<AccessGrantsRoutes['GET /api/v1/access-grants/readiness'], Readiness>,
+    WireFit<AccessGrantsRoutes['PUT /api/v1/access-grants/settings'], GrantRules & ScreenSettings & PendingPolicy>,
+    WireFit<AccessGrantsRoutes['GET /api/v1/access-grants'], GrantsReply>,
+    WireFit<AccessGrantsRoutes['GET /api/v1/access-grants/{grant_id}'], { grant: Grant }>,
+    WireFit<AccessGrantsRoutes['GET /api/v1/access-grants/digest'], { digest: Digest }>,
+    WireFit<AccessGrantsRoutes['GET /api/v1/access-grants/contacts/{contact_id}/identity'], { identity: Identity }>,
+    WireFit<AccessGrantsRoutes['GET /api/v1/access-grants/drift'], { drift: Drift }>,
+    WireFit<AccessGrantsRoutes['GET /api/v1/access-grants/settings'], GrantRules & ScreenSettings & PendingPolicy>,
+    WireFit<AccessGrantsRoutes['POST /api/v1/access-grants/{grant_id}/approve'], { grant: Grant }>,
+    WireFit<AccessGrantsRoutes['POST /api/v1/access-grants/{grant_id}/refuse'], { grant: Grant }>,
+    WireFit<AccessGrantsRoutes['POST /api/v1/access-grants/{grant_id}/revoke'], { grant: Grant }>,
+    WireFit<AccessGrantsRoutes['POST /api/v1/access-grants/{grant_id}/rotate'], { grant: Grant }>,
+    WireFit<AccessGrantsRoutes['POST /api/v1/access-grants/{grant_id}/read-now'], { grant: Grant }>,
+    WireFit<AccessGrantsRoutes['POST /api/v1/access-grants/{grant_id}/confirm-gone'], { grant: Grant }>,
+    WireFit<AccessGrantsRoutes['POST /api/v1/access-grants/{grant_id}/attach-recovered'], { link: GrantLink; grant: Grant | null }>,
+    WireFit<AccessGrantsRoutes['POST /api/v1/access-grants/revoke-all'], { revoked: number }>,
+    WireFit<AccessGrantsRoutes['GET /api/v1/access-grants/pending-contacts'], PendingReply>,
+    WireFit<AccessGrantsRoutes['POST /api/v1/access-grants/pending-contacts/{contact_id}/reject'], { contact_id: string; rejected: boolean; deleted: boolean }>,
+    WireFit<AccessGrantsRoutes['POST /api/v1/access-grants/links'], { link: GrantLink }>,
+    WireFit<AccessGrantsRoutes['POST /api/v1/access-grants/links/{link_id}/delete-person'], { outcome: string; pending: boolean }>,
+    WireFit<AccessGrantsRoutes['POST /api/v1/access-grants/links/{link_id}/push-name'], { outcome: string; drift: boolean }>,
+    WireFit<AccessGrantsRoutes['GET /api/v1/access-grants/grantable-doors'], GrantableDoors>,
+    WireFit<AccessGrantsRoutes['GET /api/v1/access-grants/approvers'], ApproversReply>,
+    WireFit<AccessGrantsRoutes['GET /api/v1/access-grants/notice'], NoticeReply>,
+    WireFit<AccessGrantsRoutes['POST /api/v1/access-grants'], RequestReply>,
+  ]
+>;

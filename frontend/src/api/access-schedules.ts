@@ -13,6 +13,8 @@
  */
 import { get } from './client';
 import type { Period, ReadHead, StationPolicy, WeekdayName } from './access-stations';
+import type { AccessControlReadsRoutes } from './generated/wire-access-control-reads';
+import type { WireFit, WireFits } from './wire-fit';
 
 /** A library schedule: the integration's own weekly windows and holidays. In the reference copy these are local drafts the
  * integration keeps - not applied to any station by themselves (the proposals below are how they would reach one). */
@@ -82,3 +84,13 @@ type OperationsReply = ReadHead & { schedules: ScheduleOperations | null };
 export const getScheduleLibrary = () => get<LibraryReply>('access-control/schedules');
 export const getSchedulePlans = () => get<PlansReply>('access-control/schedules/plans');
 export const getScheduleOperations = () => get<OperationsReply>('access-control/schedules/operations');
+
+/* WIRE-ACCESS-2580 (review FE2-14): what the screens read from these routes, compared at compile time with the backend's answers
+ * (./generated/wire-access-control-reads.ts; api/wire-fit.ts). */
+export type WireContract = WireFits<
+  [
+    WireFit<AccessControlReadsRoutes['GET /api/v1/access-control/schedules'], LibraryReply>,
+    WireFit<AccessControlReadsRoutes['GET /api/v1/access-control/schedules/plans'], PlansReply>,
+    WireFit<AccessControlReadsRoutes['GET /api/v1/access-control/schedules/operations'], OperationsReply>,
+  ]
+>;

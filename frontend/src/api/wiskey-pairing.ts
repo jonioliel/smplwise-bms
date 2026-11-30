@@ -5,6 +5,8 @@
  */
 import { get, post } from './client';
 import { tr } from '../i18n/msg/api-devices';
+import type { WiskeyPairingRoutes } from './generated/wire-wiskey-pairing';
+import type { WireFit, WireFits } from './wire-fit';
 
 export type PairingLineState = 'ok' | 'warn' | 'blocked' | 'unknown';
 type PairingLineKey = 'bridge' | 'component' | 'key' | 'acceptance' | 'discovery' | 'provider' | 'rotation' | 'events' | 'last_error';
@@ -137,3 +139,12 @@ export function featureCounts(rows: FeatureRow[]): Record<FeatureState, number> 
   for (const r of rows) c[r.state] += 1;
   return c;
 }
+
+/* WIRE-ACCESS-2580 (review FE2-14): what the screens read from these routes, compared at compile time with the backend's answers
+ * (./generated/wire-wiskey-pairing.ts; api/wire-fit.ts). */
+export type WireContract = WireFits<
+  [
+    WireFit<WiskeyPairingRoutes['GET /api/v1/system/wiskey-pairing'], PairingStatus>,
+    WireFit<WiskeyPairingRoutes['POST /api/v1/system/wiskey-pairing/repair'], RepairResult>,
+  ]
+>;

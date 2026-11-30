@@ -6,6 +6,8 @@
  */
 import { get, post } from './client';
 import { writeEnvelope } from './access-writes';
+import type { AccessControlStationPeopleRoutes } from './generated/wire-access-control-station-people';
+import type { WireFit, WireFits } from './wire-fit';
 
 export interface StationScopeRow {
   id: string;
@@ -116,3 +118,18 @@ export const deleteStationUser = (employeeNo: string, stationIds: string[], type
 export const getPeopleDuplicates = () => get<DuplicatesReply>('access-control/people-duplicates');
 /** Whether a typed PIN is free (the value goes to the server once and is never kept). */
 export const checkPin = (userId: string, pin: string) => post<{ state: string; last_error: string | null; available: boolean | null }>('intercom/people/pin-check', { user_id: userId, pin });
+
+/* WIRE-ACCESS-2580 (review FE2-14): what the screens read from these routes, compared at compile time with the backend's answers
+ * (./generated/wire-access-control-station-people.ts; api/wire-fit.ts). */
+export type WireContract = WireFits<
+  [
+    WireFit<AccessControlStationPeopleRoutes['GET /api/v1/access-control/station-people/stations'], { state: string; stations: StationScopeRow[] }>,
+    WireFit<AccessControlStationPeopleRoutes['GET /api/v1/access-control/station-people/stations/{station_id}'], StationUsersReply>,
+    WireFit<AccessControlStationPeopleRoutes['POST /api/v1/intercom/station-people/check'], StationCheckReply>,
+    WireFit<AccessControlStationPeopleRoutes['POST /api/v1/intercom/station-people/adopt'], StationWriteReply>,
+    WireFit<AccessControlStationPeopleRoutes['POST /api/v1/intercom/station-people/ignore'], StationWriteReply>,
+    WireFit<AccessControlStationPeopleRoutes['POST /api/v1/intercom/station-people/delete'], StationWriteReply>,
+    WireFit<AccessControlStationPeopleRoutes['GET /api/v1/access-control/people-duplicates'], DuplicatesReply>,
+    WireFit<AccessControlStationPeopleRoutes['POST /api/v1/intercom/people/pin-check'], { state: string; last_error: string | null; available: boolean | null }>,
+  ]
+>;

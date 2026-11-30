@@ -8,6 +8,8 @@ import { get, post, query } from './client';
 import { commandId } from './request-id';
 import { serverNow } from './intercom';
 import { isoZ } from './day-format';
+import type { AccessControlProfilesRoutes } from './generated/wire-access-control-profiles';
+import type { WireFit, WireFits } from './wire-fit';
 
 export type FieldType = 'text' | 'select' | 'number' | 'date';
 
@@ -229,3 +231,19 @@ export function getSuggestions(userId: string, fields: readonly string[]) {
   for (const f of fields) qs.append('field', f);
   return get<{ fetched_at: string | null; suggestions: Suggestions }>(`${BASE}/suggestions?${qs.toString()}`);
 }
+
+/* WIRE-ACCESS-2580 (review FE2-14): what the screens read from these routes, compared at compile time with the backend's answers
+ * (./generated/wire-access-control-profiles.ts; api/wire-fit.ts). */
+export type WireContract = WireFits<
+  [
+    WireFit<AccessControlProfilesRoutes['GET /api/v1/access-control/profiles/access'], { can_edit: boolean; sensitive: boolean }>,
+    WireFit<AccessControlProfilesRoutes['GET /api/v1/access-control/profiles'], ProfilesView>,
+    WireFit<AccessControlProfilesRoutes['POST /api/v1/access-control/profiles/preview'], PreviewReply>,
+    WireFit<AccessControlProfilesRoutes['POST /api/v1/access-control/profiles/apply'], ApplyReply>,
+    WireFit<AccessControlProfilesRoutes['POST /api/v1/access-control/profiles/reviews/{review_id}/check'], CheckReply>,
+    WireFit<AccessControlProfilesRoutes['GET /api/v1/access-control/profiles/versions'], { fetched_at: string | null; versions: VersionsPage }>,
+    WireFit<AccessControlProfilesRoutes['GET /api/v1/access-control/profiles/compare'], { compare: CompareReply }>,
+    WireFit<AccessControlProfilesRoutes['GET /api/v1/access-control/profiles/versions/{revision}/draft'], RollbackDraft>,
+    WireFit<AccessControlProfilesRoutes['GET /api/v1/access-control/profiles/suggestions'], { fetched_at: string | null; suggestions: Suggestions }>,
+  ]
+>;

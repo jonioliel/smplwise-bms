@@ -13,6 +13,8 @@
  */
 import { api, apiBlob, get } from './client';
 import type { DisplayZone, IntercomFeedState } from './intercom';
+import type { AccessControlReadsRoutes } from './generated/wire-access-control-reads';
+import type { WireFit, WireFits } from './wire-fit';
 
 export type AccessFeedState = IntercomFeedState | 'unsupported';
 
@@ -200,3 +202,13 @@ export function featureOffered(features: AccessFeaturesReply | null, name: strin
   const f = features?.features?.[name];
   return f ? f.available !== false : true;
 }
+
+/* WIRE-ACCESS-2580 (review FE2-14): what the screens read from these routes, compared at compile time with the backend's answers
+ * (./generated/wire-access-control-reads.ts; api/wire-fit.ts). */
+export type WireContract = WireFits<
+  [
+    WireFit<AccessControlReadsRoutes['GET /api/v1/access-control/events'], AccessEventsReply>,
+    WireFit<AccessControlReadsRoutes['GET /api/v1/access-control/stations'], AccessStationsReply>,
+    WireFit<AccessControlReadsRoutes['GET /api/v1/access-control/features'], AccessFeaturesReply>,
+  ]
+>;

@@ -11,6 +11,10 @@ import { commandId } from './request-id';
 import { openReconnectingSocket, wsUrl, type SocketEnv } from './reconnecting-socket';
 import { isoZ } from './day-format';
 import { noteServerTime, serverNow } from './server-clock';
+import type * as DoorWire from './generated/wire-access-control-door';
+import type * as PeopleWire from './generated/wire-access-control-people';
+import type * as CaptureWire from './generated/wire-access-control-capture';
+import type { WireFit, WireFits } from './wire-fit';
 
 /** A display zone as WisKey sends it (time.ts `DisplayZone`): an IANA zone, or a device's own DST rule. */
 export type DisplayZone =
@@ -295,8 +299,10 @@ export const getIntercomPerson = (userId: string) => get<IntercomPersonReply>(`i
  * success is thrown as an ApiError whose `details.outcome` is `not_sent`, `refused` or `unknown`. */
 type ActionReply<K extends string, T> = { state: IntercomFeedState | 'unsupported'; configured: boolean; last_error: string | null; fetched_at: string | null } & { [P in K]: T | null };
 
-/** `accepted` only: WisKey took the command. It is not a confirmation that the door moved. */
-type IntercomReleaseReply = ActionReply<'release', { accepted: boolean }> & { note: string };
+/** `release.accepted` only: WisKey took the command. It is not a confirmation that the door moved. The backend's model
+ * (smplwise/wire/access_control_door.py, WIRE-ACCESS-2580): the feed's keys (`state`, `configured`, `last_error`, `fetched_at`,
+ * `sync`) come with the interim transport only - the signed one answers `release`, `command_id`, `door_request_id` and `note`. */
+type IntercomReleaseReply = DoorWire.AccessControlDoorRelease;
 
 /** WisKey's CallResult (`media/signal`). `acknowledged: null` = the device's answer was lost. */
 export interface IntercomCallResult {
@@ -353,7 +359,7 @@ function envelope() {
 type Actioned<T> = T & { command_id: string };
 
 /** Release one relay. `confirmed` is sent only from the confirmation dialog: the backend refuses a release without it. */
-export const releaseIntercomDoor = (stationId: string, lock: number) => post<Actioned<IntercomReleaseReply>>(`${station(stationId)}/release`, { lock, confirmed: true, ...envelope() });
+export const releaseIntercomDoor = (stationId: string, lock: number) => post<IntercomReleaseReply>(`${station(stationId)}/release`, { lock, confirmed: true, ...envelope() });
 
 export const signalIntercomCall = (stationId: string, command: IntercomCallCommand) =>
   post<Actioned<ActionReply<'call', IntercomCallResult>>>(`${station(stationId)}/call`, { command, ...envelope() });
@@ -552,9 +558,12 @@ export interface IntercomCapture {
   reader_may_be_collecting: boolean;
 }
 
-type IntercomCaptureStartReply = Actioned<ActionReply<'capture', IntercomCapture> & { note: string } & WriteEffect>;
-type IntercomCaptureCancelReply = Actioned<ActionReply<'cancelled', { cancelled: boolean }> & { note: string; capture: IntercomCapture } & WriteEffect>;
-type IntercomCaptureConfirmReply = IntercomPersonSaveReply & { capture: IntercomCapture };
+/** WIRE-ACCESS-2580: the backend's models of the capture commands' replies say `fetched_at` may be absent
+ * (smplwise/wire/access_control_capture.py) - unlike the people writes' replies, which always carry it. No screen reads it. */
+type FetchedMaybe<T> = Omit<T, 'fetched_at'> & { fetched_at?: string | null };
+type IntercomCaptureStartReply = FetchedMaybe<Actioned<ActionReply<'capture', IntercomCapture> & { note: string } & WriteEffect>>;
+type IntercomCaptureCancelReply = FetchedMaybe<Actioned<ActionReply<'cancelled', { cancelled: boolean }> & { note: string; capture: IntercomCapture } & WriteEffect>>;
+type IntercomCaptureConfirmReply = FetchedMaybe<IntercomPersonSaveReply & { capture: IntercomCapture }>;
 
 export const getIntercomCardReaders = (stationId: string) => get<IntercomReadersReply>(`${station(stationId)}/card-readers`);
 /** Start reading a card at `stationId` (PHYSICAL: the reader enters collection mode). `confirmed` is sent only from the
@@ -601,6 +610,26 @@ export const getIntercomCredentials = () => get<IntercomCredentialsList>('interc
 export const setIntercomCredentials = (stationId: string, body: { username: string; password: string }) =>
   put<IntercomStationCredentialsStatus>(`${station(stationId)}/credentials`, body);
 export const clearIntercomCredentials = (stationId: string) => api<IntercomStationCredentialsStatus>(`${station(stationId)}/credentials`, { method: 'DELETE' });
+
+/* WIRE-ACCESS-2580 (review FE2-14): what these screens read, compared at compile time with the backend's answers
+ * (./generated/wire-access-control-people.ts, ./generated/wire-access-control-capture.ts; api/wire-fit.ts). */
+type PeopleRoutes = PeopleWire.AccessControlPeopleRoutes;
+type CaptureRoutes = CaptureWire.AccessControlCaptureRoutes;
+export type WireContract = WireFits<
+  [
+    WireFit<PeopleRoutes['GET /api/v1/intercom/people-editor/context'], IntercomEditorContextReply>,
+    WireFit<PeopleRoutes['GET /api/v1/intercom/people/{user_id}/editor'], IntercomEditorPersonReply>,
+    WireFit<PeopleRoutes['POST /api/v1/intercom/people/pin-generate'], IntercomPinReply>,
+    WireFit<PeopleRoutes['POST /api/v1/intercom/people'], IntercomPersonSaveReply>,
+    WireFit<PeopleRoutes['PUT /api/v1/intercom/people/{user_id}'], IntercomPersonSaveReply>,
+    WireFit<PeopleRoutes['POST /api/v1/intercom/people/{user_id}/delete'], IntercomPersonDeleteReply>,
+    WireFit<CaptureRoutes['GET /api/v1/intercom/stations/{station_id}/card-readers'], IntercomReadersReply>,
+    WireFit<CaptureRoutes['POST /api/v1/intercom/people/{user_id}/card-capture'], IntercomCaptureStartReply>,
+    WireFit<CaptureRoutes['GET /api/v1/intercom/card-capture/{session_id}'], { capture: IntercomCapture }>,
+    WireFit<CaptureRoutes['POST /api/v1/intercom/card-capture/{session_id}/cancel'], IntercomCaptureCancelReply>,
+    WireFit<CaptureRoutes['POST /api/v1/intercom/card-capture/{session_id}/confirm'], IntercomCaptureConfirmReply>,
+  ]
+>;
 
 /** What is known about a physical command that did not come back as a success. Only a structured answer from the
  * SMPLWISE backend saying so (`details.outcome` `not_sent` / `refused`, or the permission check's 403) means nothing

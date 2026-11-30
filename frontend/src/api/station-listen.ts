@@ -9,6 +9,8 @@
  */
 import { get, post } from './client';
 import { relayWsUrl } from './media';
+import type { IntercomListenRoutes } from './generated/wire-intercom-listen';
+import type { WireFit, WireFits } from './wire-fit';
 
 export interface ListenCapability {
   station_id: string;
@@ -62,3 +64,12 @@ export function newListenRequestId(): string {
   crypto.getRandomValues(bytes);
   return `lst-${Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')}`;
 }
+
+/* WIRE-ACCESS-2580 (review FE2-14): what the screens read from these routes, compared at compile time with the backend's answers
+ * (./generated/wire-intercom-listen.ts; api/wire-fit.ts). */
+export type WireContract = WireFits<
+  [
+    WireFit<IntercomListenRoutes['GET /api/v1/access-control/stations/{station_id}/listen'], ListenCapability>,
+    WireFit<IntercomListenRoutes['POST /api/v1/access-control/stations/{station_id}/listen'], ListenStartReply>,
+  ]
+>;

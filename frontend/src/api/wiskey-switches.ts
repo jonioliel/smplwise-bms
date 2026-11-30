@@ -6,6 +6,8 @@
  * (`wiskey.auto_install`, default off) with its own build permit (`auto_install_permitted`); while the build refuses it, ON is not offered.
  */
 import { ApiError, get, put } from './client';
+import type { WiskeySwitchesRoutes } from './generated/wire-wiskey-switches';
+import type { WireFit, WireFits } from './wire-fit';
 
 export type SwitchState = 'off' | 'on';
 
@@ -59,3 +61,12 @@ export function refusalKind(err: unknown): RefusalKind {
 
 /** The state of one switch; anything the server did not send reads off. */
 export const stateOf = (view: SwitchesView | null, key: AnySwitchKey): SwitchState => (view?.switches?.[key] === 'on' ? 'on' : 'off');
+
+/* WIRE-ACCESS-2580 (review FE2-14): what the screens read from these routes, compared at compile time with the backend's answers
+ * (./generated/wire-wiskey-switches.ts; api/wire-fit.ts). */
+export type WireContract = WireFits<
+  [
+    WireFit<WiskeySwitchesRoutes['GET /api/v1/wiskey/switches'], SwitchesView>,
+    WireFit<WiskeySwitchesRoutes['PUT /api/v1/wiskey/switches'], SwitchesView>,
+  ]
+>;

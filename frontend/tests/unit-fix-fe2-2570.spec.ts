@@ -185,17 +185,15 @@ test('FE2-16: A then B, B saved and A refused afterwards - the screen keeps B (t
 // ------------------------------------------------------------------------------------------------ FE2-14: generated wire types that nothing imports
 
 /** The generated families (api/generated/wire-*.ts) that no file of frontend/src imports, at 2.57 (review FE2-14: 47 at 2.56; wire-ha is
- * now imported by api/ha.ts). This list may only SHRINK: a new generated family must be imported by its client (so tsc compares the
- * screen with the server); when one gets imported, remove it here. */
+ * now imported by api/ha.ts). 2.58 (WIRE-ACCESS-2580): the access-control, intercom and WisKey clients import theirs (their
+ * `WireContract`, api/wire-fit.ts); wire-access-station-permissions and wire-wiskey-lineage stay - no screen calls those routes.
+ * This list may only SHRINK: a new generated family must be imported by its client (so tsc compares the screen with the server);
+ * when one gets imported, remove it here. */
 const NOT_IMPORTED_BASELINE = [
-  'wire-access-control-capture', 'wire-access-control-diag', 'wire-access-control-door-tech', 'wire-access-control-messaging', 'wire-access-control-ops',
-  'wire-access-control-people', 'wire-access-control-profiles', 'wire-access-control-reads', 'wire-access-control-station-ops', 'wire-access-control-station-people',
-  'wire-access-control-triage', 'wire-access-control-wa-queue', 'wire-access-control-writes', 'wire-access-grants', 'wire-access-station-permissions',
-  'wire-access-wiskey-visits', 'wire-announcements', 'wire-app-refresh', 'wire-app-secrets', 'wire-automation-blueprints', 'wire-automations', 'wire-backup',
-  'wire-brand', 'wire-bulk-people', 'wire-calendar-attendees', 'wire-camera-image-health', 'wire-camera-sources', 'wire-capture-lease',
-  'wire-cast', 'wire-device-layouts', 'wire-health', 'wire-intercom-calls', 'wire-intercom-listen', 'wire-intercom-media', 'wire-quiet', 'wire-settings',
-  'wire-storage', 'wire-transit', 'wire-wiskey-installer-clock', 'wire-wiskey-installer-platform', 'wire-wiskey-lineage', 'wire-wiskey-managed',
-  'wire-wiskey-pairing', 'wire-wiskey-switches', 'wire-wiskey-validation',
+  'wire-access-station-permissions', 'wire-announcements', 'wire-app-refresh', 'wire-app-secrets', 'wire-automation-blueprints', 'wire-automations',
+  'wire-backup', 'wire-brand', 'wire-calendar-attendees', 'wire-camera-image-health', 'wire-camera-sources',
+  'wire-capture-lease', 'wire-cast', 'wire-device-layouts', 'wire-health', 'wire-quiet', 'wire-settings', 'wire-storage', 'wire-transit',
+  'wire-wiskey-lineage',
 ];
 
 function tsFiles(dir: string, out: string[] = []): string[] {

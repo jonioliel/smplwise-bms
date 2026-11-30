@@ -16,6 +16,9 @@ import { fill } from '../i18n/wiskey-stations';
 import { serverWordMatches, shownConfirmWord } from '../i18n/confirm-words';
 import type { DoorTechText } from '../i18n/wiskey-door-tech';
 import { isoZ } from './day-format';
+import type { AccessControlDoorTechRoutes } from './generated/wire-access-control-door-tech';
+import type { AccessControlReadsRoutes } from './generated/wire-access-control-reads';
+import type { WireFit, WireFits } from './wire-fit';
 
 export type DoorTechKind = 'hold_save' | 'hold_delete' | 'code_write' | 'program_save' | 'program_action';
 
@@ -310,3 +313,12 @@ export function statusTone(s: DoorTechStatus): 'ok' | 'err' | 'warn' | 'busy' {
   if (s === 'sending' || s === 'sent') return 'busy';
   return 'warn';
 }
+
+/* WIRE-ACCESS-2580 (review FE2-14): what the screens read from these routes, compared at compile time with the backend's answers
+ * (./generated/wire-access-control-door-tech.ts, ./generated/wire-access-control-reads.ts; api/wire-fit.ts). */
+export type WireContract = WireFits<
+  [
+    WireFit<AccessControlDoorTechRoutes['GET /api/v1/access-control/stations/{station_id}/door-tech'], DoorTechView>,
+    WireFit<AccessControlReadsRoutes['GET /api/v1/access-control/stations/{station_id}/doors/{door}/hold'], HoldReply>,
+  ]
+>;

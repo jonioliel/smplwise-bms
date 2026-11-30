@@ -1,6 +1,8 @@
 import { apiBlob, get, post } from './client';
 import type { DisplayZone } from './intercom';
 import { isoZ } from './day-format';
+import type { AccessControlOpsRoutes } from './generated/wire-access-control-ops';
+import type { WireFit, WireFits } from './wire-fit';
 
 /**
  * WISKEY-OPS-VIEWS-2400 (integration plan T11): the client of Settings › תפעול האינטרקום (routers/access_control_ops.py). Every call is one
@@ -292,3 +294,11 @@ export function saveFile(f: FileResult): void {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+/* WIRE-ACCESS-2580 (review FE2-14): what the screens read from these routes, compared at compile time with the backend's answers
+ * (./generated/wire-access-control-ops.ts; api/wire-fit.ts). */
+export type WireContract = WireFits<
+  [
+    WireFit<AccessControlOpsRoutes['GET /api/v1/access-control/operations/overview'], OpsOverview>,
+  ]
+>;

@@ -13,6 +13,8 @@
  */
 import { ApiError, get } from './client';
 import { actionOutcome, speakAtIntercom, type DisplayZone, type IntercomFeedState, type IntercomLock, type IntercomTtsStatus } from './intercom';
+import type { AccessControlReadsRoutes } from './generated/wire-access-control-reads';
+import type { WireFit, WireFits } from './wire-fit';
 
 type ReadState = IntercomFeedState | 'unsupported';
 
@@ -212,3 +214,15 @@ export async function announceToStations(req: AnnounceRequest, speak: typeof spe
   }
   return out;
 }
+
+/* WIRE-ACCESS-2580 (review FE2-14): what the screens read from these routes, compared at compile time with the backend's answers
+ * (./generated/wire-access-control-reads.ts; api/wire-fit.ts). */
+export type WireContract = WireFits<
+  [
+    WireFit<AccessControlReadsRoutes['GET /api/v1/access-control/features'], AccessFeatures>,
+    WireFit<AccessControlReadsRoutes['GET /api/v1/access-control/stations'], AccessStationsReply>,
+    WireFit<AccessControlReadsRoutes['GET /api/v1/access-control/stations/{station_id}'], AccessStationReply>,
+    WireFit<AccessControlReadsRoutes['GET /api/v1/access-control/stations/{station_id}/programs'], ProgramsReply>,
+    WireFit<AccessControlReadsRoutes['GET /api/v1/access-control/stations/{station_id}/codes'], CodesReply>,
+  ]
+>;
