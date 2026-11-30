@@ -21,7 +21,9 @@ permissions of the person who enabled the delivery (who must still hold `reports
 hours are the same as every other sender (the use `insights.reports` inherits the notifications account).
 
 Idempotent: `insights_report_sends` has one row per (month, channel, recipient), unique, so a month goes out once however often the worker runs and
-whatever the restarts. A row that cannot leave is retried a few times (`MAX_ATTEMPTS`), then `failed`. No phone number, address or message text is
+whatever the restarts. A row that cannot leave is retried a few times (`MAX_ATTEMPTS`), then `failed`; a row that was never tried because the
+WhatsApp channel is down or the shared account's pacing says "not now" is HELD (CU2-20: no attempt counted, a bounded back-off of 5 to 60 minutes)
+and settled `failed` with that reason only after HOLD_MAX_S. No phone number, address or message text is
 stored or audited: a row keeps the user id (or a short hash of an address), the month and the outcome."""
 from __future__ import annotations
 
@@ -40,7 +42,7 @@ from . import insights_common as ic
 from . import messaging_accounts as ma
 from . import messaging_runtime as mr
 from .janitors import Every
-from .timeutil import iso_utc
+from .timeutil import epoch_or_none, iso_utc
 from ..test_reset import register_reset
 
 log = logging.getLogger("smplwise.insights.delivery")
@@ -52,6 +54,11 @@ STATE_KEY = "insights.delivery.state"
 MAX_USERS = 30
 MAX_ATTEMPTS = 4
 CLAIM_STALE_S = 15 * 60  # FIX-UTIL3-2571 (CU3-09): a row still `claimed` this long after the claim was left by a restart before the send
+# CU2-20: a state in which nothing was tried (the channel is down, the shared account's pacing holds the send) is a hold, never an attempt
+HOLD_REASONS = frozenset({"channel_down", "rate_limited"})
+HOLD_STEP_MIN_S = 300.0  # the bounded back-off of a hold: half the row's age, between 5 and 60 minutes
+HOLD_STEP_MAX_S = 3600.0
+HOLD_MAX_S = 3 * 86400.0  # a row held this long after it was planned is settled `failed` with the hold's reason (nothing left)
 PER_PASS = 5
 THROTTLE_S = 55.0
 _HHMM = (0, 23, 0, 59)
@@ -402,13 +409,13 @@ def _send_whatsapp(db: Database, row: dict[str, Any], digits: str, text: str, no
     if account is None or not account.value:
         return "failed", "channel_unavailable"
     if not svc.status(account.key).sendable:
-        return "retry", "channel_down"
+        return "held", "channel_down"  # CU2-20: nothing was tried - a hold, not an attempt
     gate = ma.PacingGate(mr.DbSendLedger(db))
     rkey = mr.recipient_key(_messaging_key(db), digits)
     decision, held = gate.reserve(account_key=account.key, pacing=svc.pacing(account.key), use_key=USE_KEY, recipient_key=rkey, kind="message",
                                   now=now)  # CAL-BILL-2580 (CU4-16): check + ledger row in one step, before the send
     if not decision.allowed:
-        return "retry", "rate_limited"
+        return "held", "rate_limited"  # CU2-20: the shared pacing says "not now" - a hold, not an attempt
     msg = OutboundMessage(outbox_id=row["id"], channel="whatsapp", purpose="notify", recipient=Recipient(None, phone=digits), text=text, account=account)
     _begin_send(db, row, now.timestamp())  # CU3-09: committed "may have left" before the hand-over (raises _ClaimLost: nothing sent)
     result = WhatsAppChannel(transport(), svc).send(msg)
@@ -438,6 +445,21 @@ def _retry_or_fail(db: Database, row: dict[str, Any], reason: str | None, ts: fl
     else:
         _finish(db, row["id"], "failed", reason, ts, attempts=attempts)
         out["failed"] += 1
+
+
+def _hold_or_fail(db: Database, row: dict[str, Any], reason: str | None, ts: float, now: dt.datetime, out: dict[str, int]) -> None:
+    """CU2-20: the WhatsApp channel is down or the account's pacing holds the send - nothing was tried, so no attempt is counted. The row waits
+    half its age (5 to 60 minutes) and is tried again; once it has waited HOLD_MAX_S since it was planned it is settled `failed` with the hold's
+    reason (honest: the report did not leave), never retried forever and never "unknown" (nothing was sent)."""
+    born = epoch_or_none(row.get("created_at")) or epoch_or_none(row.get("not_before"))
+    age = max(0.0, ts - born) if born is not None else HOLD_MAX_S  # no readable plan time: never held without a bound
+    if age >= HOLD_MAX_S:
+        _finish(db, row["id"], "failed", reason, ts)
+        out["failed"] += 1
+        return
+    wait = min(HOLD_STEP_MAX_S, max(HOLD_STEP_MIN_S, age / 2))
+    _finish(db, row["id"], "held", reason, ts, not_before=iso_utc(now + dt.timedelta(seconds=wait)))
+    out["held"] += 1
 
 
 def _deliver_email(db: Database, row: dict[str, Any], ts: float, now: dt.datetime, out: dict[str, int], store: Any) -> None:
@@ -503,6 +525,9 @@ def _deliver_whatsapp(db: Database, row: dict[str, Any], ts: float, now: dt.date
         out["skipped"] += 1
         return
     status, reason = _send_whatsapp(db, row, found.digits, text, now)  # type: ignore[union-attr]
+    if status == "held":
+        _hold_or_fail(db, row, reason, ts, now, out)
+        return
     if status == "retry":
         _retry_or_fail(db, row, reason, ts, now, out)
         return
