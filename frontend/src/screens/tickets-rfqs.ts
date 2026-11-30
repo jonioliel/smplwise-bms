@@ -17,13 +17,13 @@ import { bidi } from '../i18n/bidi';
 import { ApiError } from '../api/client';
 import { replaceRoute, type RouteState } from '../router';
 import { ticketsApi } from '../api/tickets';
-import { RFQ_FILTERS, rfqUnavailable, ticketsRfqApi, type RfqMeta, type RfqSummary } from '../api/tickets-rfq';
+import { RFQ_FILTERS, rfqUnavailable, ticketsRfqApi, type RfqCounts, type RfqMeta, type RfqSummary } from '../api/tickets-rfq';
 import { onTicketNames, setTicketNames } from '../tickets/naming';
 import { formatMoney } from '../tickets/cost-model';
 import { tIcon } from '../tickets/icons';
 import { rt, type RfqTextKey } from '../tickets/rfq-text';
 import { rfqStyles } from '../tickets/rfq-styles';
-import { dateTime, duePassed, inFilter, listTiles, matchesQuery, parseRfqRoute, rfqHref, rfqStateTone, statusBar, stripCounts, type RfqRoute } from '../tickets/rfq-model';
+import { dateTime, duePassed, parseRfqRoute, RFQ_SEARCH_MAX, rfqHref, rfqStateTone, serverFilter, statusBar, type RfqRoute } from '../tickets/rfq-model';
 import { rfqError } from '../tickets/rfq-new';
 import { questionBadge } from '../tickets/rfq-questions';
 import { rIcon } from '../tickets/rfq-icons';
@@ -34,6 +34,9 @@ import { showOnMapHref } from '../tickets/org-locations-model'; // ORGPLAN2-291
 import { ticketChipSelected } from '../tickets/chip-selected'; // AUDIT30-C-TICKETS: one selected chip look (#4)
 
 type Screen = 'loading' | 'ready' | 'error' | 'forbidden' | 'off' | 'unavailable';
+
+/** RFQ-FIX6-2580 (R6RA-03): what a list read asks the server for - a read that lands after the route moved is read again. */
+const filterKey = (r: RfqRoute): string => `${r.state}|${r.dept}|${r.q}`;
 
 function go(href: string, replace = false): void {
   if (!replace) {
@@ -62,11 +65,17 @@ export class TicketsRfqsPage extends LitElement {
   @state() private meta: RfqMeta | null = null;
   @state() private items: RfqSummary[] = [];
   @state() private next: string | null = null;
+  /** RFQ-SERVER-LIST-2580: the strip, tile and question numbers the server counted over EVERY visible request (not the loaded pages). */
+  @state() private counts: RfqCounts | null = null;
   /** TK2-02: how many pages of the list are on screen / wanted (a quiet refresh re-reads that many, FIX-TK3-2571) and the newest-read guard. */
   private readonly pages = new PageCount();
   private readonly loads = new Latest();
   /** FIX-TK3-2571: a "load more" read is on its way (its button waits instead of starting a second one). */
   @state() private moreBusy = false;
+  /** RFQ-FIX6-2580 (R6RA-03 / R6RA-09): a read for another chip / department / search is on its way. The screen stays as it is (the
+   * header, the chips and the search box keep their place and the box its focus), the list is marked busy, and "load more" waits: its
+   * cursor belongs to the list on screen, not to the new filter. */
+  @state() private filtering = false;
   @state() private failed = '';
   @state() private q = '';
   @state() private toast: { text: string; tone: 'ok' | 'bad' } | null = null;
@@ -158,6 +167,12 @@ export class TicketsRfqsPage extends LitElement {
       const prev = this.r;
       this.r = parseRfqRoute(this.route.params);
       if (prev.q !== this.r.q) this.q = this.r.q;
+      // RFQ-SERVER-LIST-2580: the state chip, the department and the search are asked of the server - another one is a fresh read from page 1
+      if (this.screen === 'ready' && this.r.view === 'list' && prev.view === 'list' && (prev.state !== this.r.state || prev.dept !== this.r.dept || prev.q !== this.r.q)) {
+        this.pages.settled(1); // a new filter starts from page 1: a quiet refresh during its read re-reads one page (FIX-TK3-2571's count)
+        void this.load(false);
+        return;
+      }
       // back on the list after a request changed: a quiet re-read
       if (this.screen === 'ready' && this.r.view === 'list' && prev.view !== 'list') void this.load(true);
     }
@@ -189,27 +204,44 @@ export class TicketsRfqsPage extends LitElement {
       }
       return;
     }
+    await this.updateComplete; // the route is parsed (first update) before the first read: the read asks for the screen's own filter
     await this.load(false);
   }
 
-  /** One page of every visible request (`state=all`): the strip's counts and the filters are read from it. */
+  /** RFQ-SERVER-LIST-2580: the pages of the requests that match the state chip, the department and the search (the server filters), and the
+   * counts over every visible request. */
   private async load(quiet: boolean, more = false): Promise<void> {
-    if (!quiet && !this.items.length) this.screen = 'loading';
+    if (more && this.filtering) return; // R6RA-09: the cursor on screen is the old filter's - the new filter's first page is on its way
+    // R6RA-03: the skeleton only before the first answer; once the list was shown, another filter keeps the screen (the search box keeps its focus)
+    if (!quiet && !more) {
+      if (this.screen === 'ready') this.filtering = true;
+      else this.screen = 'loading';
+    }
     const token = this.loads.begin();
+    const asked = filterKey(this.r);
     try {
-      const fetchPage = (cursor: string | null) => ticketsRfqApi().list({ state: 'all', limit: 200, cursor });
+      const { state: chip, dept, q } = this.r;
+      const fetchPage = (cursor: string | null) => ticketsRfqApi().list({ state: serverFilter(chip), department_id: dept || undefined, q, limit: 200, cursor });
       if (more) {
         this.pages.more(); // FIX-TK3-2571: wanted before the read - a quiet refresh that makes it stale reads this page too
         this.moreBusy = true;
         const page = await fetchPage(this.next);
-        if (!this.loads.current(token)) return;
+        if (!this.loads.current(token) || filterKey(this.r) !== asked) return;
         this.items = [...this.items, ...page.items];
         this.next = page.next_cursor;
         this.pages.settled(this.pages.loaded + 1);
       } else {
-        // a quiet refresh keeps the pages the viewer loaded (or asked for) with "load more" (TK2-02); a first / loud read starts from page 1
-        const got = await readPages(fetchPage, quiet ? this.pages.refreshPages() : 1, () => this.loads.current(token));
-        if (!got) return;
+        // a quiet refresh keeps the pages the viewer loaded (or asked for) with "load more" (TK2-02, FIX-TK3-2571); a first / loud read starts from page 1
+        const [got, counts] = await Promise.all([readPages(fetchPage, quiet ? this.pages.refreshPages() : 1, () => this.loads.current(token)),
+          ticketsRfqApi().counts({ department_id: dept || undefined })]);
+        if (!got || !this.loads.current(token)) return;
+        // R6RA-03: the route moved while this read was on its way and no newer read started (willUpdate reads again only on a ready
+        // screen): this answer is the old filter's - read the one on screen instead of showing it under the new chip / search
+        if (filterKey(this.r) !== asked) {
+          void this.load(false);
+          return;
+        }
+        this.counts = counts;
         this.items = got.items;
         this.next = got.next;
         this.pages.settled(got.pages);
@@ -225,6 +257,7 @@ export class TicketsRfqsPage extends LitElement {
       }
     } finally {
       if (more) this.moreBusy = false;
+      if (this.loads.current(token)) this.filtering = false; // the newest read ended: nothing older is still being waited for
     }
   }
 
@@ -257,13 +290,13 @@ export class TicketsRfqsPage extends LitElement {
   // ---------------------------------------------------------------- the list
 
   private visible(): RfqSummary[] {
-    return this.items.filter((i) => inFilter(i.state, this.r.state) && (!this.r.dept || i.department.id === this.r.dept) && matchesQuery(i, this.q));
+    return this.items; // RFQ-SERVER-LIST-2580: already the server's answer for the chip, the department and the search
   }
 
   private header(): TemplateResult {
     const depts = this.meta?.departments ?? [];
-    const base = this.items.filter((i) => !this.r.dept || i.department.id === this.r.dept);
-    const strip = stripCounts(base, RFQ_FILTERS).filter((s) => s.id === 'open' || s.id === 'all' || s.count > 0 || s.id === this.r.state);
+    const c = this.counts?.filters;
+    const strip = RFQ_FILTERS.map((id) => ({ id, count: c ? c[id === 'collecting' ? 'waiting' : id] ?? 0 : 0 })).filter((s) => s.id === 'open' || s.id === 'all' || s.count > 0 || s.id === this.r.state);
     // AUDIT30-C-TICKETS (#6): the title is sw-page's, its crumb (a link back) in the frame's crumbs slot, "+ חדשה" in its actions (#8 / B6:
     // the `primary` slot once branch B adds it); this header is the controls row under the frame's header
     return html`<div class="crumbs" slot="crumbs"><a href="#/tickets">${tt('area')}</a></div>
@@ -278,20 +311,20 @@ export class TicketsRfqsPage extends LitElement {
           @change=${(e: CustomEvent<SegmentedChange>) => go(rfqHref({ ...this.r, state: e.detail.value as typeof this.r.state }))}
           .options=${strip.map((s) => ({ value: s.id, label: rt(`st_${s.id}` as RfqTextKey), count: String(s.count), attrs: { 'data-state': s.id } }))}></sw-segmented>
         <span class="grow"></span>
-        <label class="search">${tIcon('search')}<span class="vh">${rt('searchShort')}</span><input type="search" data-rfq-search maxlength="80"
+        <label class="search">${tIcon('search')}<span class="vh">${rt('searchShort')}</span><input type="search" data-rfq-search maxlength=${RFQ_SEARCH_MAX}
           placeholder=${this.phone ? rt('searchShort') : rt('searchPh')} .value=${this.q} @input=${(e: Event) => this.onSearch((e.target as HTMLInputElement).value)} /></label>
       </div>` : nothing}
     </header>`;
   }
 
   private tiles(): TemplateResult {
-    const t = listTiles(this.items.filter((i) => !this.r.dept || i.department.id === this.r.dept));
+    const t = this.counts?.tiles ?? { open: 0, collecting: 0, decide: 0, quotes: 0, no_reply: 0 };
     const tile = (label: RfqTextKey, n: number, attr: string, warn = false) => html`<div class=${`kpi${warn ? ' warn' : ''}`} data-kpi=${attr}><small>${rt(label)}</small><b>${n}</b></div>`;
-    const questions = this.items.filter((i) => !this.r.dept || i.department.id === this.r.dept).reduce((n, i) => n + (i.questions?.pending ?? 0), 0);
+    const questions = this.counts?.questions ?? 0;
     return html`<div class="kpis" data-rfq-tiles>
       ${questions ? tile('qSection', questions, 'questions', true) : nothing}
       ${tile('tileOpen', t.open, 'open')}${tile('tileCollecting', t.collecting, 'collecting')}${tile('tileDecide', t.decide, 'decide', t.decide > 0)}
-      ${tile('tileQuotes', t.quotes, 'quotes')}${tile('tileNoReply', t.noReply, 'no_reply')}
+      ${tile('tileQuotes', t.quotes, 'quotes')}${tile('tileNoReply', t.no_reply, 'no_reply')}
     </div>`;
   }
 
@@ -361,14 +394,14 @@ export class TicketsRfqsPage extends LitElement {
     }
     const now = new Date();
     const rows = this.visible();
-    if (!this.items.length) {
+    // R6RA-15: the counts follow the department, so "no requests at all" only without a department and a search - else "no match" + "clear filters"
+    if (!this.items.length && (this.counts?.filters.all ?? 0) === 0 && !this.r.dept && !this.r.q.trim()) {
       return html`${this.stateBox('note', rt('emptyAll'), 'empty', this.canCreate() ? html`<button type="button" class="btn sm primary" @click=${() => go(rfqHref({ creating: true }))}>${tIcon('plus')}${rt('newShort')}</button>` : undefined)}`;
     }
     return html`${this.tiles()}
-      ${this.next ? html`<p class="mut" data-rfq-loaded-only role="note">${rt('loadedOnly', { n: this.items.length })}</p>` : nothing}
-      ${rows.length ? html`<ul class="rlist" aria-label=${rt('listAria')} data-rfq-list>${repeat(rows, (i) => i.id, (i) => this.row(i, now))}</ul>`
+      ${rows.length ? html`<ul class="rlist" aria-label=${rt('listAria')} aria-busy=${this.filtering ? 'true' : 'false'} ?data-rfq-filtering=${this.filtering} data-rfq-list>${repeat(rows, (i) => i.id, (i) => this.row(i, now))}</ul>`
         : this.stateBox('search', rt('emptyFiltered'), 'no-match', html`<button type="button" class="btn sm" data-rfq-clear @click=${() => { this.q = ''; go(rfqHref({})); }}>${rt('clearFilters')}</button>`)}
-      ${this.next ? html`<div class="more"><button type="button" class="btn sm" data-rfq-more ?disabled=${this.moreBusy} aria-busy=${this.moreBusy ? 'true' : 'false'} @click=${() => void this.load(true, true)}>${rt('loadMore')}</button></div>` : nothing}`;
+      ${this.next && !this.filtering /* R6RA-09: the cursor is the list on screen's - no "more" while another filter is read */ ? html`<div class="more"><button type="button" class="btn sm" data-rfq-more ?disabled=${this.moreBusy} aria-busy=${this.moreBusy ? 'true' : 'false'} @click=${() => void this.load(true, true)}>${rt('loadMore')}</button></div>` : nothing}`;
   }
 
   private onSaved = (e: CustomEvent<{ id: string; sent: boolean; manual?: boolean }>) => {

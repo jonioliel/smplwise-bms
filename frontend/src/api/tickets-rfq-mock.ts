@@ -13,6 +13,7 @@ import type {
   RfqAnswerBody, RfqAnswerPreview, RfqAward, RfqAwardAnswer, RfqBackend, RfqChannel, RfqCompareQuote, RfqComparison, RfqCreateBody, RfqDetail, RfqEvent, RfqFile, RfqKpis, RfqListPage,
   RfqMessage, RfqMeta, RfqOrder, RfqOrderAnswer, RfqOrderPreview, RfqQuestion, RfqQuestionCounts, RfqQuoteBody, RfqScope, RfqState, RfqSummary, RfqVendor, RfqVendorState,
 } from './tickets-rfq';
+import { countRfqs } from '../tickets/rfq-model';
 import { decimalToMinor, halfUpDiv, hoursToQuarters, quantityToMilli, vatOf } from '../tickets/cost-model';
 import { dayText, dayMonthText, isoZ } from './day-format';
 
@@ -499,14 +500,26 @@ export const mockRfq: RfqBackend = {
     seed();
     await sleep();
     const st = q.state ?? 'open';
-    const s = (q.q ?? '').trim();
-    const items = rfqs
-      .filter((r) => st === 'all' || (st === 'open' ? !['closed', 'cancelled'].includes(effective(r)) : effective(r) === st))
+    const s = (q.q ?? '').trim().toLowerCase();
+    // RFQ-FIX6-2580: the server's search (services/tickets/rfq `_NUMBER_Q`: "7", "RFQ-07", "rfq7", "#7" is the number; the title and the
+    // department name contain the text, case folded) - "RFQ-07" found nothing here while the server answered it
+    const num = /^(?:rfq-?|#)?0*(\d{1,9})$/i.exec(s)?.[1] ?? null;
+    const all = rfqs
+      .filter((r) => st === 'all' || (st === 'open' ? !['closed', 'cancelled'].includes(effective(r)) : st === 'waiting' ? ['sent', 'collecting'].includes(effective(r)) : effective(r) === st))
       .filter((r) => !q.department_id || r.dept === q.department_id)
-      .filter((r) => !s || r.title.includes(s) || String(r.number) === s.replace(/\D/g, ''))
-      .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
-      .map(summary);
-    return { items, next_cursor: null };
+      .filter((r) => !s || r.title.toLowerCase().includes(s) || (num !== null && String(r.number) === num) || (DEPTS.find((d) => d.id === r.dept)?.name ?? '').toLowerCase().includes(s))
+      .sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+    // RFQ-FIX6-2580 (R6RA-05): a page of `limit` rows (the server's default 50, at most 200) after the cursor, like the server - a
+    // test of "one page holds one row" now holds one row
+    const limit = Math.max(1, Math.min(200, Math.floor(q.limit ?? 50)));
+    const from = q.cursor ? Math.max(0, Number(q.cursor) || 0) : 0;
+    const items = all.slice(from, from + limit).map(summary);
+    return { items, next_cursor: from + limit < all.length ? String(from + limit) : null };
+  },
+  async counts(q = {}) {
+    seed();
+    await sleep();
+    return countRfqs(rfqs.filter((r) => !q.department_id || r.dept === q.department_id).map(summary));
   },
   async get(id) {
     await sleep();

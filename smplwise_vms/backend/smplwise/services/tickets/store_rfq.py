@@ -109,8 +109,8 @@ def rfq_candidates_unchecked(conn: sqlite3.Connection, *, department_ids: list[s
         args.append(department_id)
     if query:
         like = "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-        where.append("(title LIKE ? ESCAPE '\\' OR number = ?)")
-        args.extend([like, number if number is not None else -1])
+        where.append("(title LIKE ? ESCAPE '\\' OR number = ? OR department_id IN (SELECT id FROM ticket_departments WHERE name LIKE ? ESCAPE '\\'))")  # RFQ-SERVER-LIST-2580: + the department name
+        args.extend([like, number if number is not None else -1, like])
     if after is not None:
         where.append("(updated_at < ? OR (updated_at = ? AND id < ?))")
         args.extend([after[0], after[0], after[1]])

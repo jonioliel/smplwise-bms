@@ -52,7 +52,8 @@ test('readPages: a stale read returns nothing', async () => {
 test('the screens use the guards (the wiring of TK2-02 / 03 / 04)', () => {
   const rfqs = read('screens/tickets-rfqs.ts');
   expect(rfqs).toContain('readPages(fetchPage, quiet ? this.pages.refreshPages() : 1'); // FIX-TK3-2571: the wanted pages too
-  expect(rfqs).toContain('data-rfq-loaded-only');
+  expect(rfqs).not.toContain('pagesLoaded'); // RFQ-FIX6-2580 (R6RA-04): the merge ported RFQ-SERVER-LIST-2580 onto PageCount
+  expect(rfqs).not.toContain('data-rfq-loaded-only'); // RFQ-SERVER-LIST-2580: the server counts, filters and searches
   const det = read('tickets/ticket-detail.ts');
   expect(det).toContain('stillOn(asked, this.ticketId)');
   expect(det).toContain('stillOn(t.id, this.ticketId)');
@@ -61,7 +62,7 @@ test('the screens use the guards (the wiring of TK2-02 / 03 / 04)', () => {
   expect((ov.match(/live\(\)/g) ?? []).length).toBeGreaterThanOrEqual(6);
 });
 
-test('the new RFQ text exists in Hebrew and English', () => {
-  expect(RFQ_TEXT_KEYS).toContain('loadedOnly');
-  expect(RFQ_TEXT_EN_KEYS).toContain('loadedOnly');
+test('the "loaded rows only" note is gone from both languages (RFQ-SERVER-LIST-2580)', () => {
+  expect(RFQ_TEXT_KEYS).not.toContain('loadedOnly');
+  expect(RFQ_TEXT_EN_KEYS).not.toContain('loadedOnly');
 });

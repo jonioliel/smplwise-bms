@@ -45,14 +45,18 @@ STATES = ("draft", "sent", "collecting", "due_passed", "awarded", "ordered", "cl
 OPEN = frozenset({"sent", "collecting", "due_passed"})  # invited vendors may answer / the manager may award
 ENDED = frozenset({"closed", "cancelled"})
 LIST_FILTERS = {"open": ("draft", "sent", "collecting", "due_passed", "awarded", "ordered"), "all": None,
-                **{s: (s,) for s in STATES}}
+                **{s: (s,) for s in STATES}, "waiting": ("sent", "collecting")}
+# RFQ-SERVER-LIST-2580: a stored `sent` / `collecting` row whose deadline passed READS `due_passed` before the janitor writes it, so these
+# filters read the superset from the table and decide on the effective state (the one the row shows); `waiting` = sent + collecting
+_LATE_FILTERS = {"sent": {"sent"}, "collecting": {"collecting"}, "waiting": {"sent", "collecting"}, "due_passed": {"due_passed"}}
+_LATE_SUPERSET = ("sent", "collecting", "due_passed")
 VENDOR_STATES = ("draft", "sent", "opened", "quoted", "declined", "expired", "withdrawn", "awarded", "not_awarded", "removed")
 LIVE_QUOTE = frozenset({"submitted", "approved", "partially_approved"})
 TITLE_MAX, DESCRIPTION_MAX, PLACE_MAX, REASON_MAX, MESSAGE_MAX, DECLINE_MAX = 120, 4000, 200, 500, 2000, 200
 DUE_HORIZON_DAYS = 366
 THRESHOLD_MAX = 99_999_999_999
 FLEXIBLE = {"he": "גמיש", "en": "flexible", "ar": "مرن", "ru": "гибко"}
-_NUMBER_Q = re.compile(r"^(?:rfq-?)?0*(\d{1,9})$", re.I)
+_NUMBER_Q = re.compile(r"^(?:rfq-?|#)?0*(\d{1,9})$", re.I)
 
 MESSAGES = {
     "rfq_not_found": "הבקשה להצעת מחיר לא נמצאה.",
@@ -258,6 +262,10 @@ def visible_page(viewer: Viewer, *, state: str = "open", department_id: str | No
     conn = viewer.conn
     limit = max(1, min(int(limit), 200))
     states = LIST_FILTERS.get(state, LIST_FILTERS["open"])
+    effective = _LATE_FILTERS.get(state)
+    if effective is not None:
+        states = _LATE_SUPERSET
+    now = now_utc()
     dept_ids = None if ALL_DEPARTMENTS in viewer.anywhere else list(viewer.roles)
     after = store.decode_cursor(cursor)
     m = _NUMBER_Q.match(query.strip()) if query else None
@@ -273,7 +281,7 @@ def visible_page(viewer: Viewer, *, state: str = "open", department_id: str | No
             scanned += 1
             after = (row["updated_at"], row["id"])
             seen = _decide(viewer, row) if on else None
-            if seen is not None:
+            if seen is not None and (effective is None or effective_state(row, now) in effective):
                 out.append(seen)
                 if len(out) >= limit:
                     break
@@ -281,6 +289,45 @@ def visible_page(viewer: Viewer, *, state: str = "open", department_id: str | No
             exhausted = not batch or after == (batch[-1]["updated_at"], batch[-1]["id"])
             break
     return out, (None if exhausted or after is None else store.encode_cursor(*after))
+
+
+def counts(conn, viewer: Viewer, *, department_id: str | None = None) -> dict[str, Any]:
+    """RFQ-SERVER-LIST-2580: the list screen's numbers over EVERY request the caller may see (the list's own visibility decision and
+    department scope; paging does not matter): the state strip (`filters`, on the effective state; `waiting` = sent + collecting, the strip's
+    "out, waiting for quotes" chip), the KPI tiles over the open requests and the questions waiting."""
+    now = now_utc()
+    filters = {k: 0 for k in ("open", "all", "waiting", *STATES)}
+    tiles = {"open": 0, "collecting": 0, "decide": 0, "quotes": 0, "no_reply": 0}
+    questions = 0
+    if access.module_on(conn):
+        dept_ids = None if ALL_DEPARTMENTS in viewer.anywhere else list(viewer.roles)
+        after = None
+        while True:
+            batch = store_rfq.rfq_candidates_unchecked(conn, department_ids=dept_ids, user_id=viewer.uid, states=None, department_id=department_id,
+                                                       query="", after=after, limit=500)
+            for row in batch:
+                after = (row["updated_at"], row["id"])
+                if _decide(viewer, row) is None:
+                    continue
+                st = effective_state(row, now)
+                filters["all"] += 1
+                filters[st] += 1
+                if st in ("sent", "collecting"):
+                    filters["waiting"] += 1
+                questions += int(_questions().counts(conn, row, now)[0]["pending"])
+                if st in ("closed", "cancelled"):
+                    continue
+                filters["open"] += 1
+                vendors = store_rfq.vendors_of(conn, row["id"])
+                k = kpis(conn, row, vendors, _live_by_vendor(conn, vendors), now, False)
+                tiles["open"] += 1
+                tiles["collecting"] += st in ("sent", "collecting")
+                tiles["decide"] += st == "due_passed" or (st in ("sent", "collecting") and k["quoted"] > 0)
+                tiles["quotes"] += k["quoted"]
+                tiles["no_reply"] += k["no_response"]
+            if len(batch) < 500:
+                break
+    return {"filters": filters, "tiles": tiles, "questions": questions}
 
 
 # ---------------------------------------------------------------- time, states

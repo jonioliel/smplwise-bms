@@ -1800,6 +1800,7 @@ Ingress identity and the scoped role check named in its handler; errors use the 
 | tickets | GET | `/api/v1/tickets/reports/monthly.csv` | Backlog item of section 18A: opened / closed counts per month and department or vendor over the caller's VISIBLE tickets. |
 | tickets | GET | `/api/v1/tickets/rfqs` |  |
 | tickets | POST | `/api/v1/tickets/rfqs` |  |
+| tickets | GET | `/api/v1/tickets/rfqs/counts` | RFQ-SERVER-LIST-2580: the strip / tile / question numbers over every request the caller may see (the list's rules, no paging). |
 | tickets | PUT | `/api/v1/tickets/rfqs/departments/{dept_id}` |  |
 | tickets | GET | `/api/v1/tickets/rfqs/meta` |  |
 | tickets | GET | `/api/v1/tickets/rfqs/questions/summary` | RFQQUESTIONS: the navigation badge - unanswered vendor questions of the open requests the caller manages. |

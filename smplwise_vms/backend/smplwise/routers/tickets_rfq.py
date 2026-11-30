@@ -1,7 +1,8 @@
 """TKRFQ1 - requests for quotation, stage C1: the manager API (docs/tickets/RFQ_BACKEND_CONTRACT.md section 9).
 
     GET    /tickets/rfqs/meta                                          tickets.view: settings, departments, vendor page readiness
-    GET    /tickets/rfqs                                               visible requests (board / list data)
+    GET    /tickets/rfqs                                               visible requests (board / list data); ?state= ?department_id= ?q= ?cursor= ?limit=
+    GET    /tickets/rfqs/counts                                        RFQ-SERVER-LIST-2580: strip / tile / question counts over every visible request
     POST   /tickets/rfqs                                               create a draft (idempotent by client_request_id)
     PUT    /tickets/rfqs/departments/{dept_id}                         tickets.configure: the second-approval threshold
     GET    /tickets/rfqs/{id}                                          the detail (vendors, KPIs, awards, timeline)
@@ -61,13 +62,15 @@ from ..rbac import Principal, audited_refusal
 from ..services.tickets import access, attachments, model, rfq, rfq_attach, rfq_award_notice, rfq_files, rfq_orders, rfq_postpone, rfq_questions, rfq_terms, rfq_vendor_files, store, store_rfq
 from ..services.tickets.image_intake import IntakeError, StorePathError
 from ..services.tickets.access import Viewer, text
+from ..wire import tickets_rfq as W
+from ..wire import wire
 from ._common import rid as _rid
 from .tickets import ID, module_gate
 from .tickets_detail import QuoteLine, quote_payload
 
 router = APIRouter(dependencies=[Depends(module_gate)])
 
-STATE_FILTER = r"^(open|all|draft|sent|collecting|due_passed|awarded|ordered|closed|cancelled)$"
+STATE_FILTER = r"^(open|all|waiting|draft|sent|collecting|due_passed|awarded|ordered|closed|cancelled)$"
 
 
 def _detail(conn: sqlite3.Connection, viewer: Viewer, rfq_id: str) -> dict[str, Any]:
@@ -105,6 +108,15 @@ def list_rfqs(state: str = Query("open", pattern=STATE_FILTER), department_id: s
     now = rfq.now_utc()
     areas = rfq.plan_areas(conn, viewer, page)  # ORGPLAN2-291: the whole page's map links in a fixed number of reads
     return {"items": [rfq.summary(conn, viewer, s, now, areas) for s in page], "next_cursor": nxt}
+
+
+@router.get("/tickets/rfqs/counts", **wire(W.TicketsRfqCounts))  # RFQ-FIX6-2580 (R6RA-01): a new route never adds to the ratchet
+def get_counts(department_id: str | None = Query(None, pattern=ID), principal: Principal = Depends(current_principal_ro),
+               conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    """RFQ-SERVER-LIST-2580: the strip / tile / question numbers over every request the caller may see (the list's rules, no paging)."""
+    viewer = Viewer(conn, principal)
+    _need_view(conn, viewer)
+    return rfq.counts(conn, viewer, department_id=department_id)
 
 
 Channel = Literal["auto", "whatsapp", "email", "manual"]

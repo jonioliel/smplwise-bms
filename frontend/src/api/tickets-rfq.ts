@@ -19,6 +19,7 @@ import { isApi } from './session';
 import type { LineInput, LineKind, StoredLine, VatMode } from './tickets-costs';
 import { lazy, lazyAdapter } from './demo-load';
 import type { RequestLocation } from './tickets-locations';
+import type * as WireRfq from './generated/wire-tickets-rfq'; // RFQ-FIX6-2580 (R6RA-01): the modelled answers of routers/tickets_rfq.py
 
 export type RfqState = 'draft' | 'sent' | 'collecting' | 'due_passed' | 'awarded' | 'ordered' | 'closed' | 'cancelled';
 export type RfqFilter = 'open' | 'all' | RfqState;
@@ -90,7 +91,12 @@ export interface RfqSummary {
 }
 
 export interface RfqListPage { items: RfqSummary[]; next_cursor: string | null }
-interface RfqListQuery { state?: RfqFilter; department_id?: string; q?: string; limit?: number; cursor?: string | null }
+
+/** RFQ-SERVER-LIST-2580 `GET tickets/rfqs/counts`: the list screen's numbers over EVERY visible request (the list's visibility and
+ * department scope, no paging). `filters.waiting` = sent + collecting (the strip's "out, waiting for quotes" chip). RFQ-FIX6-2580 (R6RA-01):
+ * the backend's response model (smplwise/wire/tickets_rfq.py), generated - a renamed or dropped count is a compile error here. */
+export type RfqCounts = WireRfq.TicketsRfqCounts;
+interface RfqListQuery { state?: RfqFilter | 'waiting'; department_id?: string; q?: string; limit?: number; cursor?: string | null }
 
 interface RfqContact { id: string; name: string; company: string; kind?: string | null; lang?: string | null; erased?: boolean }
 
@@ -549,6 +555,8 @@ interface RfqQuestionsSummary { pending: number; unread: number; requests: numbe
 export interface RfqBackend {
   meta(): Promise<RfqMeta>;
   list(q?: RfqListQuery): Promise<RfqListPage>;
+  /** RFQ-SERVER-LIST-2580 */
+  counts(q?: { department_id?: string }): Promise<RfqCounts>;
   get(id: string): Promise<RfqDetail>;
   create(body: RfqCreateBody): Promise<RfqDetail>;
   edit(id: string, body: RfqEditBody): Promise<RfqDetail>;
@@ -661,6 +669,7 @@ let restMeta: RfqMeta | null = null;
 const rest: RfqBackend = {
   meta: async () => (restMeta = await get<RfqMeta>(`${R}/meta`)),
   list: (q = {}) => get<RfqListPage>(`${R}${qs(q)}`),
+  counts: (q = {}) => get<RfqCounts>(`${R}/counts${q.department_id ? `?department_id=${encodeURIComponent(q.department_id)}` : ''}`),
   get: (id) => get<RfqDetail>(`${R}/${enc(id)}`),
   create: (body) => post<RfqDetail>(R, createWireBody(body, restMeta)),
   edit: (id, body) => patch<RfqDetail>(`${R}/${enc(id)}`, body),

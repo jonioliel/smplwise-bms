@@ -65,6 +65,8 @@ FAMILIES: dict[str, tuple[str, tuple[str, ...]]] = {
     "Calendar": ("wire-calendar.ts", ("calendar",)),
     "Notifications": ("wire-notifications.ts", ("notifications",)),
     "CameraDiscovery": ("wire-camera-discovery.ts", ("camera_discovery",)),  # ONVIF-API-2500
+    # RFQ-FIX6-2580 (R6RA-01): only `GET /tickets/rfqs/counts` is modelled so far; the other routes stay on the ratchet
+    "TicketsRfq": ("wire-tickets-rfq.ts", ("tickets_rfq",)),
 }
 
 IDENT = re.compile(r"^[A-Za-z_$][A-Za-z0-9_$]*$")
