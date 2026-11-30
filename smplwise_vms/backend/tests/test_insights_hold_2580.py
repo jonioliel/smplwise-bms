@@ -74,6 +74,9 @@ class _Closed:
     def check(self, **kw):
         return SimpleNamespace(allowed=False)
 
+    def reserve(self, **kw):  # RELEASE-2580-TRAIN: CAL-BILL-2580 (CU4-16) senders reserve (check + ledger row) - refused: no reservation
+        return SimpleNamespace(allowed=False), None
+
 
 def _row(w) -> dict:
     with w["db"].connection(mode="read") as conn:
