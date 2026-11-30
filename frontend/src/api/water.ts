@@ -31,7 +31,7 @@ export type Consumption = Pick<Wire.WaterConsumption, 'from' | 'to' | 'items' | 
 export type EventKind = Wire.WaterEvent['kind'];
 export type WaterEvent = Wire.WaterEvent;
 export type EventsSummary = Wire.WaterEventsKpi;
-export type EventsPage = { items: WaterEvent[]; summary: EventsSummary; next_cursor: string | null };
+type EventsPage = { items: WaterEvent[]; summary: EventsSummary; next_cursor: string | null };
 /** UTIL-FOLLOWUPS-2580: the water settings (`water.*` keys) - GET / PUT infra/water/settings; each key has its own permission. */
 export type WaterSettingsWire = Wire.WaterSettings;
 export const ALERT_LOG_RETENTION = 'water.alert_log_retention_days';

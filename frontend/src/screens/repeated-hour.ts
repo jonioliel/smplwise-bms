@@ -7,7 +7,7 @@ import { foldInZone, repeatedInstants } from '../api/recordings';
 
 export type Fold = 0 | 1;
 
-export interface RepeatedHourOption {
+interface RepeatedHourOption {
   fold: Fold;
   /** The instant this occurrence names. */
   at: Date;
@@ -15,7 +15,7 @@ export interface RepeatedHourOption {
   offset: string;
 }
 
-export interface RepeatedHourChoice {
+interface RepeatedHourChoice {
   /** The occurrence the screen is on. */
   fold: Fold;
   options: [RepeatedHourOption, RepeatedHourOption];

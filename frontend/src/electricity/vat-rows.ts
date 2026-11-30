@@ -7,7 +7,7 @@ import { addDays } from '../format/day-key';
  * before it, newest first, each until the day before the next newer rate). Pure - no DOM, no clock: "in force" is the server's `current`
  * (the installation's local today, IANA zone, on the server). Dates are ISO day keys.
  */
-export interface VatItem {
+interface VatItem {
   id: string;
   effective_from: string;
   rate_percent: string;
@@ -15,7 +15,7 @@ export interface VatItem {
   used?: boolean;
 }
 
-export interface VatCard<T extends VatItem = VatItem> {
+interface VatCard<T extends VatItem = VatItem> {
   current: T | null;
   scheduled: T[];
   past: (T & { until: string })[];
