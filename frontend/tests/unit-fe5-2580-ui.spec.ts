@@ -208,7 +208,10 @@ test('FE5-06: the meters page reads the night flows again on every refresh, not 
   });
   await refreshWater(page);
   const night = await page.evaluate(async () => {
-    const el = document.createElement('water-meters-page') as unknown as { afterLoad(initial: boolean, m: unknown[]): Promise<void>; night: Record<string, unknown> };
+    const el = document.createElement('water-meters-page') as unknown as { afterLoad(initial: boolean, m: unknown[]): Promise<void>; night: Record<string, unknown>; rules: unknown };
+    // RELEASE-2580-TRAIN: on the train the page's window starts unknown (FIX-FE4-2572 FE4-08, `rules: null` until the first load reads it);
+    // a refresh (initial = false) comes after that first load, so the window it read is set here
+    el.rules = { night_from: '01:00', night_to: '05:00' };
     await el.afterLoad(false, [{ id: 'm9', kind: 'sub', status: 'active', value_l: 5000 }]);
     return el.night;
   });
