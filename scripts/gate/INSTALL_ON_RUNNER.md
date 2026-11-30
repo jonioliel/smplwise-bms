@@ -26,15 +26,21 @@ python3 <checkout>/scripts/gate/engine_sync.py install --src <checkout>         
 python3 <checkout>/scripts/gate/engine_sync.py install --src <checkout> --apply --suffix .bak_DDMM
 ```
 
-The default set is the engine group: `release_gate.py` to `~/`, `~/gate2/` and `~/nightly-gate/`; `release_gate2.sh` and
-`engine_sync.py` to `~/gate2/` (`engine_sync.py` also to `~/`); `selftest_gate.py` to `~/`. `--files a,b` installs other mapped files
+The default set (GATE-ENGINE-2580, CD5-07) is every file the release check holds STRICT, so a default install never leaves one
+behind for the next gate to refuse: `release_gate.py` to `~/`, `~/gate2/` and `~/nightly-gate/`; `release_gate2.sh`,
+`gate_release.sh`, `gate2_select.py`, `gate2_verdict.py`, `gate_entry.py`, `gate2/select_tests.py` (the shim) to `~/gate2/`;
+`lint_spec_waits.py` and `engine_sync.py` to `~/` and `~/gate2/`; `selftest_gate.py` to `~/`. `--files a,b` installs other mapped files
 (the map is `INSTALL_MAP` in the script). Every replaced file is backed up once as `<file><suffix>` (an existing backup is kept), the
 copy is atomic, and `~/gate_install_manifest.json` records the source commit and the sha256 of every installed file.
 
 `release_gate2.sh` runs `engine_sync.py check` right after its fetch, before anything else: the sha256 of `~/release_gate.py` and
 `~/gate2/release_gate.py` must equal `scripts/gate/release_gate.py` of `origin/<branch>`, or the gate is REFUSED (exit 2, nothing run).
-A deliberate pin: `--engine-drift-ok "<reason>"` (or `GATE2_ENGINE_DRIFT_OK`), written into `gate_<b>_<sha>.engine.json`. The other
-gate-2 files (`gate2_select.py`, `gate2_verdict.py`, `gate_entry.py`, ...) are compared too and reported loudly, never refused.
+A deliberate pin: `--engine-drift-ok "<reason>"` (or `GATE2_ENGINE_DRIFT_OK`), written into `gate_<b>_<sha>.engine.json`. The
+gate-2 files that decide what a gate runs and trusts are STRICT as well and refuse the same way (FIX-GATE3-2571 CD3-04, CD4-05;
+GATE-ENGINE-2580 CD5-07): `release_gate2.sh`, `gate_release.sh`, `gate2_select.py`, `gate2/select_tests.py`, `gate_entry.py`,
+`gate2_verdict.py`, `lint_spec_waits.py` and `engine_sync.py` itself. The rest (`gate_quarantine.py`, `gate_summary.py`,
+`gate_budget.py`, `lint_backend.py`, `select_tests.py`, `branch_check.sh`) is compared and reported loudly, never refused. The entry
+check (`branch_check.sh`) runs the same comparison warn-only and keeps it as `entry/gate_<b>_<sha>.engine.json`.
 The nightly writes the same record for `~/nightly-gate/` (warn only: main can be older than an engine installed ahead of its release),
 and every report's JSON carries `engine_sha256`. Self-test: `python3 scripts/gate/selftest_engine_sync.py` (hermetic since
 TEST-STABILITY-2530: a fake home as HOME and a fake process table, so it passes while a gate runs on the same runner; the install

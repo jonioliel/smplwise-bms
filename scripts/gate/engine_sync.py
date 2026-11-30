@@ -12,15 +12,17 @@ drift check that `release_gate2.sh` runs before anything else.
       `~` and `~/gate2`, the copies a release gate runs) is STRICT: a difference exits 4 ("refused") unless --allow-drift "<reason>"
       (the reason goes into the record) or --warn-only (the nightly). FIX-GATE3-2571 (CD3-04): so are the gate-2 files that decide
       what the gate runs and trusts - release_gate2.sh, gate2_select.py, gate2/select_tests.py, gate_entry.py, gate2_verdict.py,
-      lint_spec_waits.py (CD4-05).
-      Every other file is reported loudly and never refuses.
+      lint_spec_waits.py (CD4-05). GATE-ENGINE-2580 (CD5-07): gate_release.sh and engine_sync.py itself too; branch_check.sh is
+      reported. Every other file is reported loudly and never refuses.
       Exit: 0 in sync (or drift allowed / warn-only), 4 strict drift refused, 2 usage (no such ref, no repo).
   engine_sync.py install --src CHECKOUT [--home DIR] [--files a,b,...] [--suffix .bak_2511] [--apply] [--force-busy]
       Dry run by default: lists what would be copied where. --apply backs up every target that exists and differs
       (`<target><suffix>`, an existing backup is never overwritten), copies the source file (mode kept), and writes
       `~/gate_install_manifest.json` (source commit, sha256 of every installed file, backups). Refuses while a release gate, an entry
       check or the nightly runs (gate_status.json "running", a `release_gate` / `nightly_tests` process) unless --force-busy.
-      Default file set = the engine group: release_gate.py (3 places), release_gate2.sh + engine_sync.py (~/gate2), selftest_gate.py (~).
+      Default file set = ENGINE_GROUP = every strict file of the release check (release_gate.py in 3 places, release_gate2.sh,
+      gate_release.sh, gate2_select.py, gate2_verdict.py, gate_entry.py, lint_spec_waits.py, gate2/select_tests.py, engine_sync.py)
+      plus selftest_gate.py (GATE-ENGINE-2580, CD5-07; it was the first four only).
   engine_sync.py hash FILE...      prints "<sha256>  <file>" (what the reports and the manifest carry)
 
 Python 3.8+, standard library only; POSIX for the busy probe (pgrep). The selftest is scripts/gate/selftest_engine_sync.py.
@@ -65,8 +67,8 @@ INSTALL_MAP: dict[str, list[str]] = {
     "gate2_costs.json": ["gate2/gate2_costs.json"],
     "branch_check.sh": ["gate2/branch_check.sh"],
     "selftest_gate_speed_2550.py": ["gate2/selftest_gate_speed_2550.py"],
+    "selftest_gate_engine_2580.py": ["gate2/selftest_gate_engine_2580.py"],   # GATE-ENGINE-2580: CD5-01 / heavy shards / CD5-07
 }
-ENGINE_GROUP = ["release_gate.py", "release_gate2.sh", "engine_sync.py", "selftest_gate.py"]
 
 # what a release gate checks: (repo path, installed path, strict). STRICT = the engine a release gate runs.
 CHECK_RELEASE: list[tuple[str, str, bool]] = [
@@ -75,7 +77,10 @@ CHECK_RELEASE: list[tuple[str, str, bool]] = [
     # FIX-GATE3-2571 (CD3-04): the gate-2 files that decide WHAT a release gate runs and trusts are strict too - the wrapper, the
     # selector and its shim (the --after / re-run selection, CD2-01), the anchor + nightly rule, the verdict / quarantine re-run
     ("release_gate2.sh", "gate2/release_gate2.sh", True),
-    ("gate_release.sh", "gate2/gate_release.sh", False),
+    # GATE-ENGINE-2580 (CD5-07): the entry wrapper decides FULL or SELECT, and the drift judge itself must be the tree's (an older
+    # copy with fewer strict rows said "in sync") - both strict
+    ("gate_release.sh", "gate2/gate_release.sh", True),
+    ("engine_sync.py", "gate2/engine_sync.py", True),
     ("gate2_select.py", "gate2/gate2_select.py", True),
     ("gate2_verdict.py", "gate2/gate2_verdict.py", True),
     ("gate_entry.py", "gate2/gate_entry.py", True),
@@ -86,7 +91,11 @@ CHECK_RELEASE: list[tuple[str, str, bool]] = [
     ("lint_spec_waits.py", "gate2/lint_spec_waits.py", True),   # FIX-GATE3-2571 (CD4-05): the --after run's spec lint (CD3-02)
     ("gate2/select_tests.py", "gate2/select_tests.py", True),
     ("select_tests.py", "select_tests.py", False),
+    ("branch_check.sh", "gate2/branch_check.sh", False),   # GATE-ENGINE-2580 (CD5-07): the entry check, reported (it was in no row)
 ]
+# GATE-ENGINE-2580 (CD5-07): the default install set = every STRICT row of the release check (+ engine_sync.py, selftest_gate.py), so
+# a default install from a tree never leaves a strict file behind for the next gate to refuse. It used to be 4 files of 9 strict ones.
+ENGINE_GROUP = list(dict.fromkeys([rel for rel, _, strict in CHECK_RELEASE if strict] + ["engine_sync.py", "selftest_gate.py"]))
 # what the nightly checks (warn only: main may be older than an engine installed ahead of its release)
 CHECK_NIGHTLY: list[tuple[str, str, bool]] = [
     ("release_gate.py", "nightly-gate/release_gate.py", True),

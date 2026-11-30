@@ -53,7 +53,8 @@ only changes WHEN and HOW WIDE things run:
   * backend: GATE_BACKEND_SHARDS shards (v2: 6) balanced by the earlier gates' per-file pytest times (junit XML that v2 writes
     next to each shard log; seed `backend_seconds` in gate_durations.json; file size scaled to seconds otherwise); passed tests'
     tmp_path dirs are removed at teardown (tmp_path_retention_policy=failed); GATE_BACKEND_TMPFS=1 (v2 default) puts the shards'
-    basetemp and TMPDIR on /dev/shm when it has GATE_TMPFS_MIN_GB (4) free, else on disk as in v1;
+    basetemp and TMPDIR on /dev/shm when it has GATE_TMPFS_MIN_GB (4) free, else on disk as in v1; GATE-ENGINE-2580: the memory-heavy
+    files (HEAVY_BACKEND_DEFAULT, GATE_BACKEND_HEAVY="a.py,b.py" / "0") each run in an extra shard of their own, after the n balanced ones;
   * Playwright: the preview groups, the dev-server groups, the pixel specs, the fixture spec and the visual step are ONE pool of
     jobs under a worker budget (GATE_PW_SLOTS, 12), longest first; --workers=1 groups split into up to GATE_W1_MAX_CHUNKS (8)
     chunks of about GATE_CHUNK_TARGET_SECS (1500) each, parallel groups get up to GATE_PW_MAX_WORKERS (6) workers; every
@@ -1457,18 +1458,52 @@ def _seed():
         return {}
 
 
+def backend_weights(files, costs):
+    """{name: weight} of files = [(name, size_bytes)]: the recorded seconds, else the size times the median seconds-per-byte of the
+    timed files, else the size (the v1 rule)."""
+    ratios = sorted(costs[f] / s for f, s in files if f in costs and s > 0)
+    rate = ratios[len(ratios) // 2] if ratios else None
+    return {f: (costs[f] if f in costs else (s * rate if rate else float(s))) for f, s in files}
+
+
 def split_backend(files, n, costs):
     """files = [(name, size_bytes)]. Longest-processing-time split into n shards: a file's weight is its recorded seconds, else
     its size times the median seconds-per-byte of the timed files, else its size (the v1 rule). Returns [(names, weight)]."""
-    ratios = sorted(costs[f] / s for f, s in files if f in costs and s > 0)
-    rate = ratios[len(ratios) // 2] if ratios else None
-    weight = {f: (costs[f] if f in costs else (s * rate if rate else float(s))) for f, s in files}
+    weight = backend_weights(files, costs)
     bins = [[0.0, i, []] for i in range(max(1, n))]
     for f in sorted(weight, key=lambda x: (-weight[x], x)):
         b = min(bins, key=lambda b: (b[0], b[1]))
         b[0] += weight[f]
         b[2].append(f)
     return [(sorted(b[2]), b[0]) for b in bins]
+
+
+# GATE-ENGINE-2580: backend test files whose pytest process grows by hundreds of MB (the resident high-water mark of the 2.57 shard 5
+# replay, docs/changes/GATE-RUN1-FIX-2571.md: +825 / +505 / +493 MB). Inside a balanced shard that memory stays held for the rest of
+# the shard's hour, and the shard that drew all three (2.4 GB) was the one the OOM killer took. Each runs in a pytest process of its
+# own (about a minute), which gives the memory back when the file ends. GATE_BACKEND_HEAVY="a.py,b.py" replaces the list, "0" / "off"
+# / "none" turns it off.
+HEAVY_BACKEND_DEFAULT = ("test_error_contract_inventory_2490.py", "test_request_strict_f123_2520.py", "test_doorwin2_calendar.py")
+
+
+def heavy_backend_files():
+    raw = os.environ.get("GATE_BACKEND_HEAVY")
+    if raw is None:
+        return set(HEAVY_BACKEND_DEFAULT)
+    if raw.strip().lower() in ("", "0", "off", "none"):
+        return set()
+    return {os.path.basename(x.strip()) for x in raw.split(",") if x.strip()}
+
+
+def plan_backend_shards(files, n, costs, heavy=None):
+    """GATE-ENGINE-2580: the v2 shard plan - the n time-balanced shards of the other files (split_backend), then one shard per heavy
+    file present in `files` (its own pytest process). Returns [(names, weight, alone)]; a balanced shard may be empty (skipped)."""
+    heavy = heavy_backend_files() if heavy is None else set(heavy)
+    alone = sorted(f for f, _ in files if f in heavy)
+    rest = [(f, s) for f, s in files if f not in heavy]
+    w = backend_weights(files, costs)
+    parts = [(names, wt, False) for names, wt in (split_backend(rest, n, costs) if rest else [])]
+    return parts + [([f], w[f], True) for f in alone]
 
 
 SCRATCH_OWNER = "owner.json"   # inside every tmpfs scratch dir: which engine process made it (NIGHTLY-2331)
@@ -1586,9 +1621,9 @@ def backend_start_v2(wt, logd, n, shm=None, only=None):
     files = [(os.path.basename(f), os.path.getsize(f)) for f in sorted(glob.glob(str(bd / "tests" / "test_*.py")))]
     if only is not None:
         files = [(f, s) for f, s in files if f in only]
-    parts = split_backend(files, n, backend_prior_costs())
+    parts = plan_backend_shards(files, n, backend_prior_costs())   # GATE-ENGINE-2580: the heavy files each in a process of their own
     procs, plan = [], []
-    for k, (names, w) in enumerate(parts, 1):
+    for k, (names, w, alone) in enumerate(parts, 1):
         if not names:
             continue
         env = {}
@@ -1601,7 +1636,7 @@ def backend_start_v2(wt, logd, n, shm=None, only=None):
         SHARD_FILES[k] = list(names)   # FIX-GATE-2570 (CD2-01): a crashed / timed-out shard names its files
         p = spawn(backend_cmd(names, logd, k, base / f"tmp_b{k}", True), bd, log, env=env)
         procs.append((k, p, log))
-        plan.append({"shard": k, "files": len(names), "weight": round(w, 1)})
+        plan.append({"shard": k, "files": len(names), "weight": round(w, 1), **({"alone": names[0]} if alone else {})})
     return procs, len(files), plan
 
 
@@ -3032,7 +3067,10 @@ def write_reports(sha, verdict, extra):
                + (f"; not importable: {len(pr['broken'])}" if pr.get("broken") else "")
                + (f"; version differs from the pin (FAIL): {', '.join(pr['version_differs'])}" if pr.get("version_differs") else "")]
     if extra.get("backend_shards"):
-        md += [f"- backend: {len(extra['backend_shards'])} shards, scratch: {extra.get('backend_scratch', 'disk')}"]
+        md += [f"- backend: {len(extra['backend_shards'])} shards"
+               + (f" ({', '.join(x['alone'] for x in extra['backend_shards'] if x.get('alone'))} each alone)"
+                  if any(x.get("alone") for x in extra["backend_shards"]) else "")
+               + f", scratch: {extra.get('backend_scratch', 'disk')}"]
     if extra.get("pool"):
         p = extra["pool"]
         md += [f"- Playwright pool: {p['slots']} worker slots, {len(p['jobs'])} jobs (label / workers / files / est s / start s / wall s):"]
@@ -3440,7 +3478,8 @@ def plan(root, tier):
         keep, SCHEDULE = SCHEDULE, sched
         try:
             n = nsh or max(1, knob("GATE_BACKEND_SHARDS", 3, 6))
-            shards = split_backend(files, n, bcosts) if files else []
+            # GATE-ENGINE-2580: v2 runs the heavy files in processes of their own (plan_backend_shards); v1 is the 2.9.2 split
+            shards = ([(a, b) for a, b, _ in plan_backend_shards(files, n, bcosts)] if sched == "v2" else split_backend(files, n, bcosts)) if files else []
             b_est = max((w for _, w in shards), default=0.0)
             if sched == "v1":
                 fe_est, extra_lines = v1_fe, []
