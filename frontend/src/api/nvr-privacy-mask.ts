@@ -45,7 +45,9 @@ export interface MaskItem {
   etag?: string | null;
 }
 
-type PreviewStatus = 'ready' | 'unchanged' | 'invalid' | 'skipped';
+/** FE5-02 (FE5-2580): `conflict` is what the copy plan (`POST nvr/privacy-masks/copy/plan`, services/mask_copy.py) answers for a target that cannot take
+ * the copied regions (too many for the device, or a region it already holds fails the device rules); the plain preview never sends it. */
+type PreviewStatus = 'ready' | 'unchanged' | 'invalid' | 'skipped' | 'conflict';
 
 export interface MaskState {
   enabled: boolean;
@@ -63,6 +65,8 @@ export interface PreviewRow {
   after?: MaskState;
   reason?: string;
   message?: string;
+  /** `conflict` / `too_many_regions`: the device limit and how many regions the result would hold */
+  details?: { max_regions?: number; needed?: number; existing?: number; copied?: number; existing_region_invalid?: boolean };
 }
 
 export interface PreviewResult {

@@ -16,6 +16,7 @@ import type { BillHistory } from '../api/electricity-billing';
 import { f2 } from './elec-format';
 import { BAR_MAX, barPath, chartBars, hasComparison, labelledBars, type Bar } from './elec-chart-data';
 import { tr } from '../i18n/msg/electricity';
+import { chartBandX, chartLtr } from './chart-dir';
 
 @customElement('elec-chart')
 export class ElecChart extends LitElement {
@@ -257,8 +258,9 @@ export class ElecChart extends LitElement {
     const barW = Math.min(bw * 0.68, BAR_MAX);
     const scale = (v: number) => (v / max) * (H - top - bottom);
     const base = H - bottom;
-    // RTL: the oldest bar sits at the right edge, the current period at the left
-    const bandX = (i: number) => W - pad - (i + 1) * bw;
+    // FE5-07: the oldest bar sits at the start side of the page - the right edge in Hebrew, the left edge in the English interface
+    const ltr = chartLtr();
+    const bandX = (i: number) => chartBandX(i, bw, W, pad, ltr);
     const xOf = (i: number) => bandX(i) + (bw - barW) / 2;
     const labelEvery = bw < 30 ? 2 : 1;
     const labelled = labelledBars(bars);

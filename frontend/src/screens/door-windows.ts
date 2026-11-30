@@ -462,7 +462,7 @@ export class DoorWindowsScreen extends LitElement {
       ${this.draft ? nothing : this.renderConfirm()}
       ${this.renderManual()}
       ${this.renderSettings()}
-      <door-holidays .open=${this.holidaysOpen} .canManage=${d.can.manage} .canConfigure=${d.can.configure} .today=${this.today()}
+      <door-holidays .open=${this.holidaysOpen} .canManage=${d.can.calendar ?? d.can.manage} .canConfigure=${d.can.configure} .today=${this.today()}
         @close=${() => (this.holidaysOpen = false)} @changed=${() => void this.load()} @notice=${(e: CustomEvent<string>) => this.flash(e.detail)}></door-holidays>
       <door-open-for .open=${this.openForOpen} .doors=${openableDoors(d)} .preset=${this.openForDoor} .maxHours=${limitsOf(d.settings).maxHours} .nowIso=${d.now}
         @close=${() => (this.openForOpen = false)} @changed=${() => void this.load()} @notice=${(e: CustomEvent<string>) => this.flash(e.detail)}></door-open-for>

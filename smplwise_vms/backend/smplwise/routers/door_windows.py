@@ -129,7 +129,9 @@ def windows_state(request: Request, principal: Principal = Depends(current_princ
     return {
         "enabled": dw.enabled(conn), "tier": engine_tier if dw.enabled(conn) else "prepared", "go_live_permitted": dwe.program_ready(),
         "settings": {k.split(".")[-1]: v for k, v in dw.settings_view(conn).items()},
-        "can": {"manage": bool(manage), "cancel": bool(cancel), "configure": authorize(conn, principal, CONFIGURE, INSTALLATION).allowed},
+        "can": {"manage": bool(manage), "cancel": bool(cancel), "configure": authorize(conn, principal, CONFIGURE, INSTALLATION).allowed,
+                # FE5-01 (FE5-2580): the holiday calendar is installation-wide (`put_calendar` asks dw.MANAGE at the installation), not "one door"
+                "calendar": authorize(conn, principal, dw.MANAGE, INSTALLATION).allowed},
         "automation_actor": dw.automation_actor_on(conn),
         "foreign_paused": [f | {"label": labels[f["door"]].label if f["door"] in labels else f["door"]} for f in dw.foreign_paused_list(conn) if f["door"] in vis_keys],
         "triggers": [{"at": t["at"], "source": t["source"], "door": dw.door_key(t["station_id"], t["relay"]), "decision": t["decision"], "reason": t["reason"],

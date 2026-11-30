@@ -11,7 +11,7 @@ import { can, isApi, onRemote } from '../api/session';
 import { getSettings, patchSettings, snapshotUrl } from '../api/media';
 import { nvrSettings, type NvrCamera } from '../api/nvr-settings';
 import { privacyMaskApi, type ApplyResult, type MaskChange, type MaskView, type PreviewResult, type PreviewRow } from '../api/nvr-privacy-mask';
-import { pm, pmError, type PmKey } from '../i18n/privacy-mask';
+import { pm, pmError, previewReason, type PmKey } from '../i18n/privacy-mask';
 import {
   DEFAULT_FRAME,
   cloneDraft,
@@ -555,6 +555,7 @@ export class SystemSecurityPrivacyMasks extends LitElement {
       border-color: transparent;
     }
     .st-chip.invalid,
+    .st-chip.conflict,
     .st-chip.skipped {
       background: var(--sw-danger-soft);
       color: var(--sw-danger-text);
@@ -843,6 +844,7 @@ export class SystemSecurityPrivacyMasks extends LitElement {
       color: var(--sw-success-text);
     }
     .st-chip.invalid,
+    .st-chip.conflict,
     .st-chip.skipped {
       color: var(--sw-danger-text);
     }
@@ -1538,7 +1540,7 @@ export class SystemSecurityPrivacyMasks extends LitElement {
   }
 
   private statusText(s: string): string {
-    return s === 'ready' ? pm('st_ready') : s === 'unchanged' ? pm('st_unchanged') : s === 'invalid' ? pm('st_invalid') : pm('st_skipped');
+    return s === 'ready' ? pm('st_ready') : s === 'unchanged' ? pm('st_unchanged') : s === 'invalid' ? pm('st_invalid') : s === 'conflict' ? pm('st_conflict') : pm('st_skipped');
   }
 
   private renderReview() {
@@ -1552,7 +1554,7 @@ export class SystemSecurityPrivacyMasks extends LitElement {
         const frame: Frame = r.before?.normalized?.width ? { width: r.before.normalized.width, height: r.before.normalized.height ?? DEFAULT_FRAME.height } : loaded && loaded !== 'error' && loaded !== 'loading' ? loaded.frame : DEFAULT_FRAME;
         const shot = loaded && loaded !== 'error' && loaded !== 'loading' ? loaded.shot : 0;
         return html`<article class="rv-card" data-pm-preview=${r.camera_id} data-status=${r.status}>
-          <header><span class="name">${r.name || this.nameOf(r.camera_id)}</span><span class="st-chip ${r.status}" data-pm-status>${this.statusText(r.status)}</span>${r.status === 'invalid' || r.status === 'skipped' ? html`<span class="err">${pmError(r.reason ?? 'generic')}</span>` : nothing}</header>
+          <header><span class="name">${r.name || this.nameOf(r.camera_id)}</span><span class="st-chip ${r.status}" data-pm-status>${this.statusText(r.status)}</span>${r.status === 'invalid' || r.status === 'skipped' || r.status === 'conflict' ? html`<span class="err" data-pm-reason>${previewReason(r)}</span>` : nothing}</header>
           ${r.before && r.after
             ? html`<div class="pair">
                 <figure><figcaption>${pm('before')}</figcaption>${this.thumb(r.camera_id, frame, shapesOf(r.before.enabled ? r.before : { ...r.before, regions: [] }), shot)}</figure>

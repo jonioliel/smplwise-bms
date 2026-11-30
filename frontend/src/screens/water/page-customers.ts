@@ -17,7 +17,7 @@ import { wt, type WtKey } from '../../water/i18n';
 import { SkinController } from '../../design/skin';
 import { bubbleChrome } from '../../styles/bubble-chrome';
 import { billsTable } from './page-accounts';
-import { blankCustomerForm as blank, customerField, customerFormOf, customerFormProblems, customerMatches, customerSaveBody, type CustomerForm as Form } from '../../components/customer-form';
+import { blankCustomerForm as blank, customerField, customerFormOf, customerFormProblems, customerMatches, customerSaveBody, withNextNumber, type CustomerForm as Form } from '../../components/customer-form';
 
 const BASE = '/infra/water/customers';
 const skeletonCard = (n = 6) => html`<div class="card" aria-busy="true">${Array.from({ length: n }, () => html`<div class="row skrow"><div class="skl" style="inline-size:30%"></div><span class="sp"></span><div class="skl" style="inline-size:14%"></div><div class="skl" style="inline-size:10%"></div></div>`)}</div>`;
@@ -58,6 +58,7 @@ export class WaterCustomersPage extends LitElement {
   @state() private error = '';
   @state() private confirmDel = false;
   private shown: string | null = null;
+  private numSeq = 0;
   private stop?: () => void;
 
   static styles = [waterCss, bubbleChrome];
@@ -85,7 +86,8 @@ export class WaterCustomersPage extends LitElement {
       this.card = null;
       this.cardSt = 'ready';
       this.form = blank();
-      void waterBilling.nextCustomerNumber().then((r) => (this.form = { ...this.form, customer_number: r.customer_number })).catch(() => undefined);
+      const my = ++this.numSeq; // FE5-05: a late answer must not overwrite a typed number or land in another customer's form
+      void waterBilling.nextCustomerNumber().then((r) => (this.form = withNextNumber(this.form, r.customer_number, this.shown === 'new' && my === this.numSeq))).catch(() => undefined);
     } else void this.loadCard(key);
   }
 

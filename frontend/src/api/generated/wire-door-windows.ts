@@ -34,6 +34,7 @@ export interface DwCan {
   manage: boolean;
   cancel: boolean;
   configure: boolean;
+  calendar?: boolean;
 }
 
 export interface DwDoor {

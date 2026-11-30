@@ -116,8 +116,10 @@ export class WaterMetersPage extends MetersPageBase<Meter, WaterAccess> {
       const cfg = await readableAlerts();
       if (cfg) this.snooze = cfg.snooze;
       this.rules = viewerNight(cfg, waterAccess().night);
-      this.night = await nightFlows(meters, this.rules, waterAccess().zone); // FIX-FE4-2572 (FE4-03): the installation's night
     }
+    // FE5-06 (FE5-2580): on EVERY refresh, not only the first - a page left open keeps the night flow of the night before it was opened, and a meter
+    // added from this page shows "-" until a reload. `nightFlows` keeps a ten-minute cache per meter, so the poll asks the server at most that often.
+    this.night = await nightFlows(meters, this.rules, waterAccess().zone); // FIX-FE4-2572 (FE4-03): the installation's night
   }
 
   protected areaTree() {

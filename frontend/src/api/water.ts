@@ -5,7 +5,8 @@
  *
  * Without a backend (`!isApi()`) the reads answer empty lists - the pages show their empty states, never invented data.
  */
-import { apiUrl, del, get, patch, post, put } from './client';
+import { apiBlob, del, get, patch, post, put } from './client';
+import { dispositionName, saveBlob } from './download';
 import { isApi } from './session';
 import type { SnoozeSettings } from './water-billing';
 import { tr } from '../i18n/msg/api-electricity';
@@ -51,6 +52,10 @@ const qs = (o: Record<string, string | number | boolean | undefined>): string =>
 export const DEFAULT_RULES: LeakRules = { night_from: '01:00', night_to: '05:00', night_min_lph: 6, night_min_intervals: 8 };
 export const DEFAULT_SNOOZE: SnoozeSettings = { durations: [15, 60, 240, 1440], default: 60, max: 10080 };
 
+/** FE5-06: the alert kinds that colour a day red on the usage chart (the same pair as `LEAK_KINDS` of water/ui.ts) and the route's largest page. */
+export const LEAK_EVENT_KINDS = ['night_flow', 'burst'] as const;
+const EVENTS_MAX = 1000;
+
 export const water = {
   listMeters: async (): Promise<Meter[]> => (isApi() ? (await get<Wire.WaterMeterList>(`${W}meters`)).items : []),
   meter: (id: string) => get<MeterDetail>(`${W}meters/${encodeURIComponent(id)}`),
@@ -68,16 +73,29 @@ export const water = {
     isApi() ? (await get<Wire.WaterSeries>(`${W}meters/${encodeURIComponent(id)}/series${qs({ from, to, bucket })}`)).items : [],
   consumption: async (from: string, to: string, bucket?: '1h' | '1d'): Promise<Consumption> =>
     isApi() ? get<Consumption>(`${W}consumption${qs({ from, to, bucket })}`) : { from, to, items: [], total_litres: null, previous_total_litres: null, series: [] },
-  consumptionCsvUrl: (from: string, to: string, lang: 'he' | 'en') => apiUrl(`${W}consumption.csv${qs({ from, to, lang })}`),
+  /** FE5-04 (FE5-2580): the usage CSV through the request layer (`apiBlob`: the session refresh and retry of the remote channel, the server clock,
+   * an ApiError with the server's sentence for a 401 / 403 / 429 / module off) - never a bare link. Resolves with the name it saved. */
+  downloadConsumptionCsv: async (from: string, to: string, lang: 'he' | 'en'): Promise<string> => {
+    const { blob, headers } = await apiBlob(`${W}consumption.csv${qs({ from, to, lang })}`);
+    const name = dispositionName(headers.get('Content-Disposition'), 'water-consumption.csv');
+    saveBlob(blob, name);
+    return name;
+  },
   manualReadings: async (id: string): Promise<ManualReading[]> => (isApi() ? (await get<Wire.WaterManualReadings>(`${W}meters/${encodeURIComponent(id)}/manual-readings`)).items : []),
   addManual: (id: string, body: { read_at: string; value: string; unit: 'L' | 'm3'; note?: string }) =>
     post<Wire.WaterManualReadingResult>(`${W}meters/${encodeURIComponent(id)}/manual-readings`, body),
   undoManual: (id: string, readingId: string) => post<ManualReading>(`${W}meters/${encodeURIComponent(id)}/manual-readings/${encodeURIComponent(readingId)}/undo`, {}),
-  events: async (state: 'open' | 'all', meterId?: string): Promise<{ items: WaterEvent[]; summary: EventsSummary }> => {
+  events: async (state: 'open' | 'all', meterId?: string, opts: { kind?: Exclude<EventKind, 'health'>; limit?: number } = {}): Promise<{ items: WaterEvent[]; summary: EventsSummary }> => {
     if (!isApi()) return { items: [], summary: { open: 0, acked: 0, last_7d: 0, open_leaks: 0, snoozed: 0 } };
-    const r = await get<Wire.WaterEvents>(`${W}events${qs({ state, meter_id: meterId })}`);
+    const r = await get<Wire.WaterEvents>(`${W}events${qs({ state, meter_id: meterId, kind: opts.kind, limit: opts.limit })}`);
     if (!meterId) setOpenAlertCount(r.summary.open);
     return r;
+  },
+  /** FE5-06 (FE5-2580): the leak alerts (a night flow, a burst) of every state, asked BY KIND with the route's largest page - the plain
+   * `events('all')` answers the newest 200 rows of every kind, which a week of offline / abnormal rows fills on a big site. Newest first. */
+  leakEvents: async (): Promise<{ items: WaterEvent[] }> => {
+    const parts = await Promise.all(LEAK_EVENT_KINDS.map((kind) => water.events('all', undefined, { kind, limit: EVENTS_MAX })));
+    return { items: parts.flatMap((p) => p.items).sort((a, b) => (a.opened_at < b.opened_at ? 1 : a.opened_at > b.opened_at ? -1 : 0)) };
   },
   ack: (id: string) => post<WaterEvent>(`${W}events/${encodeURIComponent(id)}/ack`, {}),
   snooze: (id: string, minutes?: number) => post<WaterEvent>(`${W}events/${encodeURIComponent(id)}/snooze`, minutes === undefined ? {} : { minutes }),

@@ -1629,6 +1629,11 @@ export function tabAllowed(href: string, can?: Can): boolean {
   return !need || !can || need.some((p) => can(p, installationOnly));
 }
 
+/** FE5-2580 (FE5-01): two more tabs whose every route asks installation scope - "חיבורי יומן" (routers/calendar_sync.py and calendar_feeds.py:
+ * `require(PERM_CONNECT, INSTALLATION)`) and "חוקים והתראות" (routers/rules.py: `rules.manage` at the installation). A building or floor holder
+ * (`site_admin`, `calendar_connect` bound below the installation) was offered a tab whose first call is refused and audited as denied. */
+for (const h of [CALENDAR_SYNC_SETTINGS_HREF, '#/investigate/rules']) INSTALLATION_ONLY_HREFS.add(h);
+
 export function visibleTabs(items: TabItem[], api: boolean, can?: Can): TabItem[] {
   // SERVICEIA1-295: the tickets sections are derived from their pages - a section is offered while one of its pages is (with or without a
   // backend: a section without any page, תחזוקה ובקרה on this build, is never drawn) and opens on its first visible page

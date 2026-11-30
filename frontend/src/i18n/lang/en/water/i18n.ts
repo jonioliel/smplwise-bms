@@ -91,6 +91,8 @@ export const en = {
   chartAria: 'Consumption chart, {r}',
   chartError: 'The consumption chart could not be loaded',
   chartNoData: 'No data for the period',
+  noReading: 'No reading',
+  partialHours: '{n} hours with no reading',
   nightNote: 'L/h · the night window {w} is highlighted',
   openAlerts: 'Open alerts',
   epochs: 'Counter lives',

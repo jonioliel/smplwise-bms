@@ -40,6 +40,7 @@ const he = {
   st_unchanged: 'ללא שינוי',
   st_invalid: 'לא תקין',
   st_skipped: 'לא ייכתב',
+  st_conflict: 'לא ייכתב - התנגשות',
   confirm_title: 'כתיבת מסכות פרטיות',
   confirm_lead: 'המסכה מכסה את התמונה בצפייה החיה ובהקלטה. הכתיבה נשלחת רק עכשיו, פעם אחת.',
   confirm_count: '{n} מצלמות ייכתבו',
@@ -87,6 +88,7 @@ const he = {
   e_not_rollbackable: 'אי אפשר להחזיר את השינוי הזה.',
   e_nvr_verify_mismatch: 'ההחזרה לא אומתה. יש לבדוק את המצלמה.',
   e_nvr_writes_off: 'שינויי הגדרות ב־NVR של המצלמה הזו כבויים. אפשר להפעיל אותם בהגדרות החיבור של ה־NVR.',
+  e_too_many_regions: 'המצלמה תחזיק {needed} אזורים, והמכשיר מאפשר עד {max}.',
   e_generic: 'הפעולה נכשלה. לא נשלח דבר נוסף.',
   sw_label: 'כתיבת מסכות פרטיות ל-NVR',
   sw_confirm: 'שום דבר לא נכתב לפני לחיצה על כפתור הכתיבה בכל פעם.',
@@ -124,6 +126,13 @@ export function pm(key: PmKey, vars?: Record<string, string | number>, lang: PmL
 export function pmError(code: string, lang: PmLang = pmLang()): string {
   const key = `e_${code}`;
   return key in he ? pm(key as PmKey, undefined, lang) : pm('e_generic', undefined, lang);
+}
+
+/** FE5-02 (FE5-2580): the reason line of a preview / plan row. `too_many_regions` names the device limit and the count the result would hold;
+ * a code with no sentence reads as the generic line (never an empty card). */
+export function previewReason(r: { reason?: string; details?: { max_regions?: number; needed?: number } }, lang: PmLang = pmLang()): string {
+  if (r.reason === 'too_many_regions') return pm('e_too_many_regions', { max: r.details?.max_regions ?? '?', needed: r.details?.needed ?? '?' }, lang);
+  return pmError(r.reason ?? 'generic', lang);
 }
 
 registerCatalogue('i18n/privacy-mask', { he, en, ar, ru }, PM_DEV_MARKED);

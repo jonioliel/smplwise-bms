@@ -15,7 +15,7 @@ import '../components/sw-sheet';
 import { billsTable } from './elec-bills-table';
 import { go, href, route } from './elec-routes';
 import { tr } from '../i18n/msg/electricity';
-import { blankCustomerForm as blank, customerField, customerFormOf, customerFormProblems, customerMatches, customerSaveBody, type CustomerForm as Form } from '../components/customer-form';
+import { blankCustomerForm as blank, customerField, customerFormOf, customerFormProblems, customerMatches, customerSaveBody, withNextNumber, type CustomerForm as Form } from '../components/customer-form';
 
 @customElement('elec-customers-page')
 export class ElecCustomersPage extends ElecBase {
@@ -33,6 +33,7 @@ export class ElecCustomersPage extends ElecBase {
   @state() private error = '';
   @state() private confirmDel = false;
   private shown = '';
+  private numSeq = 0;
 
   static styles = [elecCss];
 
@@ -54,7 +55,8 @@ export class ElecCustomersPage extends ElecBase {
       this.card = null;
       this.cardSt = 'ready';
       this.form = blank();
-      void elec().nextCustomerNumber().then((no) => (this.form = { ...this.form, customer_number: no })).catch(() => undefined);
+      const my = ++this.numSeq; // FE5-05: a late answer must not overwrite a typed number or land in another customer's form
+      void elec().nextCustomerNumber().then((no) => (this.form = withNextNumber(this.form, no, this.shown === 'new' && my === this.numSeq))).catch(() => undefined);
     } else void this.loadCard(key);
   }
 

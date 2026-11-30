@@ -21,7 +21,7 @@ import { applyMultimediaHidden } from '../shell/nav';
 import { replaceRoute } from '../router';
 import { SECTION_LABEL, media, type KeyId, type MediaKind, type MediaStatus, type ProfileId, type RemoteConfig, type RemoteSection } from '../api/media-screens';
 import {
-  CONFIDENCE_LABEL, CONTROL_LABEL, KIND_LABEL, PROFILE_LABEL, ROLE_LABEL, mediaAdmin,
+  CONFIDENCE_LABEL, KIND_LABEL, controlLabel, PROFILE_LABEL, ROLE_LABEL, mediaAdmin,
   type AdminDevice, type AdminDevicePatch, type AdminList,
 } from '../api/media-admin';
 import { SkinController } from '../design/skin';
@@ -397,7 +397,7 @@ export class SystemMultimedia extends LitElement {
     return html`<div data-mm-endpoints=${d.key}>${d.endpoints.map((e) => html`<div class="ep" data-mm-endpoint=${e.endpoint_id}>
         <span class="mono" data-mm-ep-platform=${e.platform} title=${integrationTitle(e.platform)}>${integrationName(e.platform)}</span>
         <span>${ROLE_LABEL[e.role] ?? e.role}${e.hidden ? html` <sw-badge kind="neutral" label=${tr('מוסתר')}></sw-badge>` : nothing}</span>
-        <span class="muted">${e.primary_for.length ? `${tr('עונה על:')} ${e.primary_for.map((c) => CONTROL_LABEL[c]).join(', ')}` : tr('כפילות')} · ${tr('שלב {n}', { n: e.rule })}${e.link_source === 'manual' ? ` · ${tr('ידני')}` : ''}</span>
+        <span class="muted">${e.primary_for.length ? `${tr('עונה על:')} ${e.primary_for.map((c) => controlLabel(c)).join(', ')}` : tr('כפילות')} · ${tr('שלב {n}', { n: e.rule })}${e.link_source === 'manual' ? ` · ${tr('ידני')}` : ''}</span>
         <span style="display:flex;gap:6px">
           ${e.hidden ? html`<sw-button size="sm" data-mm-restore=${e.endpoint_id} @click=${() => void this.link({ op: 'restore', endpoint_id: e.endpoint_id })}>${tr('שחזר')}</sw-button>`
             : html`<sw-button size="sm" data-mm-ignore=${e.endpoint_id} @click=${() => void this.link({ op: 'ignore', endpoint_id: e.endpoint_id })}>${tr('התעלם')}</sw-button>

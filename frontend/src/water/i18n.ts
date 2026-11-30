@@ -101,6 +101,8 @@ const he = {
   chartAria: 'גרף צריכה, {r}',
   chartError: 'לא ניתן לטעון את גרף הצריכה',
   chartNoData: 'אין נתונים לתקופה',
+  noReading: 'אין קריאה',
+  partialHours: '{n} שעות ללא קריאה',
   nightNote: 'ליטר לשעה · חלון הלילה {w} מודגש',
   openAlerts: 'התראות פתוחות',
   epochs: 'תקופות מונה',

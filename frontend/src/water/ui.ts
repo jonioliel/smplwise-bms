@@ -13,6 +13,7 @@ import { fmtM3, snoozeLabel, snoozeUntil } from './billing-format';
 import { waterZone } from './access'; // FIX-FE3-2571 (FE3-12): the end times in the installation's zone
 import { fmtTime } from '../electricity/format';
 import { zonedUntil } from './zone-time';
+import { chartBandX, chartLtr } from '../electricity/chart-dir';
 import { elecCss } from '../electricity/styles';
 import { wt, type WtKey } from './i18n';
 
@@ -87,6 +88,8 @@ export interface Bar {
   /** inside the night window (the 24-hour view marks it) */
   win?: boolean;
   title?: string;
+  /** FE5-06: no reading at all in this bar's period - drawn as a dashed mark on the baseline, never as a zero bar */
+  gap?: boolean;
 }
 
 /** The electricity meter card's bar chart (thin bars, the latest in the accent, a value on the latest and the highest), with the water
@@ -102,14 +105,19 @@ export function waterBarChart(data: Bar[], ariaLabel: string, fmt: (v: number) =
   const barW = Math.min(bw * 0.64, 24);
   const labelEvery = Math.ceil(data.length / 12);
   const hi = data.reduce((m, d, i) => (d.value > data[m].value ? i : m), 0);
+  const ltr = chartLtr(); // FE5-07: the oldest bar at the start side of the page (left in the English interface)
   return html`<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label=${ariaLabel} data-chart>
-    ${data.map((d, i) => (d.win ? svg`<rect class="win" x=${W - pad - (i + 1) * bw} y="4" width=${bw} height=${H - 26} />` : nothing))}
+    ${data.map((d, i) => (d.win ? svg`<rect class="win" x=${chartBandX(i, bw, W, pad, ltr)} y="4" width=${bw} height=${H - 26} />` : nothing))}
     ${svg`<line x1=${pad} x2=${W - pad} y1=${H - 22} y2=${H - 22} class="grid" />`}
     ${data.map((d, i) => {
       const bh = Math.max(d.value > 0 ? 2 : 0, (d.value / max) * (H - 44));
       const nh = d.night ? Math.min(bh, Math.max(d.night > 0 ? 2 : 0, (d.night / max) * (H - 44))) : 0;
-      const x = W - pad - (i + 1) * bw + (bw - barW) / 2;
+      const x = chartBandX(i, bw, W, pad, ltr) + (bw - barW) / 2;
       const last = i === data.length - 1;
+      if (d.gap) {
+        return svg`<line class="gap" x1=${x} x2=${x + barW} y1=${H - 26} y2=${H - 26}><title>${d.title ?? `${d.label}: ${wt('noReading')}`}</title></line>
+          ${i % labelEvery === 0 || last ? svg`<text x=${x + barW / 2} y=${H - 6} text-anchor="middle">${d.label}</text>` : nothing}`;
+      }
       const cls = d.leak ? 'bar leak' : last ? 'bar hi' : 'bar';
       return svg`<rect class=${cls} x=${x} y=${H - 22 - bh} width=${barW} height=${bh} rx="3"><title>${d.title ?? `${d.label}: ${fmt(d.value)}`}</title></rect>
         ${nh ? svg`<rect class=${d.leak ? 'bar leak' : 'bar night'} x=${x} y=${H - 22 - nh} width=${barW} height=${nh}><title>${d.title ?? `${d.label}: ${fmt(d.value)}`}</title></rect>` : nothing}
