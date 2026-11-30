@@ -7,22 +7,29 @@ import '../../components/sw-button';
 import '../../components/sw-state-panel';
 import '../../components/sw-table';
 import type { TableColumn } from '../../components/sw-table';
+import '../../components/sw-pager';
+import { PageFit } from '../../components/page-fit';
 import '../../water/meter-card';
 import { describeError } from '../../api/client';
 import { readableAlerts, viewerNight, water, type EventsSummary, type LeakRules, type WaterEvent } from '../../api/water';
 import type { SnoozeSettings } from '../../api/water-billing';
 import { navigate } from '../../router';
 import { onWaterAccess, waterAccess, waterZone, type WaterAccess } from '../../water/access';
-import { waterCss } from '../../water/styles';
+import { alertsPagesCss, waterCss } from '../../water/styles';
 import { durationWords, eventChip, eventKindLabel, eventValue } from '../../water/ui';
 import { snoozedToast } from '../../water/billing-format';
 import { wt, wtLang } from '../../water/i18n';
+import { appendPage, foldRefresh } from '../../water/alert-pages';
 import { SkinController } from '../../design/skin';
 import { bubbleChrome } from '../../styles/bubble-chrome';
 import { PollController } from '../../components/poll-controller';
 import { ToastController } from '../../components/toast-controller';
 
 const POLL_MS = 60_000;
+/** UTIL-FOLLOWUPS-2580 (review CU2-27 b): rows per server page of the log; the older-alerts key reads the next one. The poll re-reads what is
+ * loaded (at most the 1000 of the server; older rows already loaded are kept after the fresh head). */
+const PAGE_ROWS = 100;
+const MAX_READ = 1000;
 const p2 = (n: number) => String(n).padStart(2, '0');
 const dm = (iso: string | null) => {
   if (!iso) return '-';
@@ -36,6 +43,11 @@ const csvCell = (s: string) => `"${csvSafe(s).replace(/"/g, '""')}"`; // i18n-ke
  * תשתיות › מים › התראות (CR-WATER78 sections 5.3 and 16): the alert log in the meters page's shape - the head row (פתוחות / הכול, ייצוא CSV,
  * "כללי דליפה" for managers), four tiles (פתוחות, נסגרו השבוע, מנודנדות, the rule in force), the table (מונה, אזור, סוג, מאז, ערך, מצב, the
  * actions: אישור + the snooze split button for water.ack) and phone rows. An open row opens the meter card.
+ *
+ * UTIL-FOLLOWUPS-2580 (review CU2-27 b): the log is read from the server in pages (next_cursor; the older-alerts key loads the next, older
+ * page) and the filter is the one of the server (state). On a desktop the rows of the table that fit are page 1 and the rest are on the next pages
+ * (sw-pager, components/page-fit.ts; the long lists set to scroll: the table scrolls inside its card as before). The closed-this-week tile
+ * is the count of the server (closed_7d), not of the loaded rows.
  */
 @customElement('water-alerts-page')
 export class WaterAlertsPage extends LitElement {
@@ -57,12 +69,40 @@ export class WaterAlertsPage extends LitElement {
     return this.toaster.text;
   }
   @state() private filter: 'open' | 'all' = 'open';
+  /** the cursor of the next (older) page from the server; null = everything is loaded */
+  @state() private cursor: string | null = null;
+  @state() private loadingMore = false;
+  private loadSeq = 0;
   @state() private busy = false;
   @state() private access: WaterAccess = waterAccess();
   private stop?: () => void;
   private poller = new PollController(this); // CR-POLL-SCREENS-B-2440 (D2): the shared poll - visible only, never two reads at once, one catch-up read on return
 
-  static styles = [waterCss, bubbleChrome];
+  /** UTIL-FOLLOWUPS-2580: the rows of the table card overflow it (measured while it is not paged). The card is as tall as its rows, so the
+   * pages start only once the rows do not fit - a short log keeps the card as it was (no page break measured against a card that has no
+   * room to spare). Back to false when the set changes or shrinks. */
+  @state() private overflowing = false;
+  /** UTIL-FOLLOWUPS-2580: the measured pages of the table card (keep the place on a poll, a resize and the older-alerts key) */
+  private fit = new PageFit(this, () => this.renderRoot.querySelector<HTMLElement>('[data-alerts-region]'), () => this.phase === 'ready' && this.items.length > 0 && this.overflowing, undefined, { keep: true, content: true });
+
+  static styles = [waterCss, bubbleChrome, alertsPagesCss];
+
+  protected willUpdate() {
+    this.toggleAttribute('data-fit', this.fit.fits);
+  }
+
+  protected updated() {
+    if (this.overflowing || this.phase !== 'ready') return;
+    const r = this.renderRoot.querySelector<HTMLElement>('[data-alerts-region]');
+    if (!r) return;
+    // the table draws its rows in its own update, after this one: measure once they are drawn and laid out. Layout heights only
+    // (offsetHeight): the rows' entrance rise is a transform that would read as overflow of a card exactly as tall as its rows
+    const table = r.querySelector<HTMLElement & { updateComplete?: Promise<unknown> }>('sw-table');
+    const sec = r.querySelector<HTMLElement>('.fitsec');
+    void Promise.resolve(table?.updateComplete).then(() => requestAnimationFrame(() => {
+      if (!this.overflowing && r.isConnected && sec && sec.offsetHeight - r.clientHeight > 1) this.overflowing = true;
+    }));
+  }
 
   connectedCallback() {
     super.connectedCallback();
@@ -84,13 +124,22 @@ export class WaterAlertsPage extends LitElement {
 
   private async load(initial: boolean) {
     if (initial) this.phase = 'loading';
+    const my = ++this.loadSeq;
+    const state = this.filter;
+    const loaded = initial ? 0 : this.items.length; // the poll re-reads what is loaded
     try {
-      const r = await water.events('all');
-      this.items = r.items;
+      const r = await water.events(state, undefined, { limit: Math.min(MAX_READ, Math.max(PAGE_ROWS, loaded)) });
+      if (my !== this.loadSeq) return; // a newer read (another filter) won
+      // more rows loaded than one read returns: the fresh head, then the older rows already loaded (water/alert-pages.ts)
+      const f = initial ? { items: r.items, cursor: r.next_cursor } : foldRefresh(this.items, this.cursor, r.items, r.next_cursor);
+      if (initial || f.items.length < this.items.length) this.overflowing = false;
+      this.items = f.items;
+      this.cursor = f.cursor;
       this.summary = r.summary;
       this.phase = 'ready';
       this.stale = false;
     } catch (err) {
+      if (my !== this.loadSeq) return;
       if (initial || this.phase !== 'ready') {
         this.error = describeError(err);
         this.phase = 'error';
@@ -98,6 +147,33 @@ export class WaterAlertsPage extends LitElement {
         this.stale = true; // FIX-CU5-2573 (review CU5-13): the last rows stay, marked - a new alert may be missing from them
       }
     }
+  }
+
+  /** The older-alerts key: the next (older) page from the server, appended; the pages show its first row. */
+  private async loadMore() {
+    if (!this.cursor || this.loadingMore) return;
+    this.loadingMore = true;
+    const my = this.loadSeq;
+    try {
+      const r = await water.events(this.filter, undefined, { limit: PAGE_ROWS, before: this.cursor });
+      if (my !== this.loadSeq) return;
+      const first = this.items.length;
+      this.items = appendPage(this.items, r.items);
+      this.cursor = r.next_cursor;
+      this.summary = r.summary;
+      this.fit.reveal(first);
+    } catch (err) {
+      this.actionError = describeError(err);
+    } finally {
+      this.loadingMore = false;
+    }
+  }
+
+  private setFilter(f: 'open' | 'all') {
+    if (f === this.filter) return;
+    this.filter = f;
+    this.cursor = null;
+    void this.load(true);
   }
 
   private flash(t: string) {
@@ -204,17 +280,22 @@ export class WaterAlertsPage extends LitElement {
     if (this.phase === 'error') {
       return html`<div data-water="alerts" data-state="error"><sw-state-panel state="error" heading=${wt('loadAlertsError')} hint=${this.error} actionLabel=${wt('retry')} @action=${() => void this.load(true)}></sw-state-panel></div>`;
     }
-    const weekAgo = Date.now() - 7 * 86_400_000;
-    const closedWeek = this.items.filter((e) => e.closed_at && Date.parse(e.closed_at) >= weekAgo).length;
-    const rows = this.filter === 'all' ? this.items : this.items.filter((e) => !e.closed_at);
     const s = this.summary;
+    const closedWeek = s?.closed_7d ?? 0;
+    const rows = this.items;
+    this.fit.sync(rows.length, this.filter);
+    const more = this.cursor ? html`<sw-button size="sm" data-alerts-more ?disabled=${this.loadingMore} @click=${() => void this.loadMore()}>${wt('moreAlerts')}</sw-button>` : nothing;
+    const pager = this.fit.on && (this.fit.pages > 1 || this.cursor)
+      ? html`<span class="pg desk-only" data-alerts-pages>${this.cursor && this.fit.page === this.fit.pages ? more : nothing}${this.fit.pages > 1 ? html`<sw-pager data-alerts-pager .page=${this.fit.page} .pages=${this.fit.pages} @page-change=${(e: CustomEvent<{ page: number }>) => this.fit.go(e.detail.page)}></sw-pager>` : nothing}</span>`
+      : nothing;
     const r = this.rules;
     const night = viewerNight(r ? { rules: r } : null, this.access.night); // the stored window: the rules, else the status's
     const meterId = this.params.get('meter') ?? '';
     const head = html`<div class="row head">
-      <sw-segmented label=${wt('filter')} data-alert-filter value=${this.filter} @change=${(e: CustomEvent<SegmentedChange>) => (this.filter = e.detail.value as 'open' | 'all')}
+      <sw-segmented label=${wt('filter')} data-alert-filter value=${this.filter} @change=${(e: CustomEvent<SegmentedChange>) => this.setFilter(e.detail.value as 'open' | 'all')}
         .options=${[{ value: 'open', label: wt('fOpen'), attrs: { 'data-f': 'open' } }, { value: 'all', label: wt('fAll'), attrs: { 'data-f': 'all' } }]}></sw-segmented>
       <span class="sp"></span>
+      ${pager}
       <sw-button icon="download" data-csv ?disabled=${!rows.length} @click=${() => this.exportCsv(rows)}>${wt('csv')}</sw-button>
       ${this.access.manage || this.access.configure ? html`<sw-button data-leak-rules @click=${() => navigate('/infra/water/settings', { set: 'alerts' })}>${wt('leakRules')}</sw-button>` : nothing}
     </div>`;
@@ -226,12 +307,15 @@ export class WaterAlertsPage extends LitElement {
     </div>`;
     const body = !rows.length
       ? html`<sw-state-panel icon="check" state="empty" heading=${wt('emptyAlerts')} data-no-alerts></sw-state-panel>`
-      : html`<sw-table class="t card flush desk-only fitbox" data-alerts-table .columns=${this.tableColumns() as unknown as TableColumn[]} .rows=${rows as unknown as Record<string, unknown>[]}
-          .rowAttrs=${(r: Record<string, unknown>) => ({ 'data-alert': String(r.id), 'data-closed': !!r.closed_at })}
+      : html`<div class="card flush desk-only fitbox" data-alerts-region><section class="fitsec"><sw-table bare class="t" data-alerts-table .columns=${this.tableColumns() as unknown as TableColumn[]}
+          .rows=${rows.filter((_, i) => this.fit.shows(i)) as unknown as Record<string, unknown>[]}
+          .rowAttrs=${(r: Record<string, unknown>) => ({ 'data-fit-item': true, 'data-alert': String(r.id), 'data-closed': !!r.closed_at })}
           .rowFocusable=${(r: Record<string, unknown>) => !r.closed_at}
-          @row-select=${(ev: CustomEvent<{ row: Record<string, unknown> }>) => this.openMeter(ev.detail.row as unknown as WaterEvent)}></sw-table>
+          @row-select=${(ev: CustomEvent<{ row: Record<string, unknown> }>) => this.openMeter(ev.detail.row as unknown as WaterEvent)}></sw-table></section>
+          ${this.cursor && !this.fit.on ? html`<div class="row more-row" data-alerts-more-row>${more}</div>` : nothing}</div>
         <div class="list phone-only" style="flex-direction:column" data-alerts-rows>${rows.map((e) => html`<div class="li ${e.closed_at ? 'dis' : 'pick'}" role=${e.closed_at ? nothing : 'button'} tabindex=${e.closed_at ? nothing : 0} data-alert=${e.id} @click=${() => this.openMeter(e)} @keydown=${(ev: KeyboardEvent) => this.onKey(ev, e)}>
-          <div class="grow"><div class="t1">${e.meter_name} · ${eventKindLabel(e.kind)}</div><div class="t2 wrap">${e.area_name ?? ''} · ${wt('colSince')} <span class="num">${dm(e.opened_at)}</span> · ${eventValue(e)}</div></div>${eventChip(e)}${this.actions(e)}</div>`)}</div>`;
+          <div class="grow"><div class="t1">${e.meter_name} · ${eventKindLabel(e.kind)}</div><div class="t2 wrap">${e.area_name ?? ''} · ${wt('colSince')} <span class="num">${dm(e.opened_at)}</span> · ${eventValue(e)}</div></div>${eventChip(e)}${this.actions(e)}</div>`)}
+          ${this.cursor ? html`<div class="row more-row">${more}</div>` : nothing}</div>`;
     return html`<div class="page fit" data-water="alerts" data-state=${rows.length ? 'ready' : 'empty'}>
       ${head}
       ${this.notice ? html`<div class="notice" role="status" data-notice>${this.notice}</div>` : nothing}

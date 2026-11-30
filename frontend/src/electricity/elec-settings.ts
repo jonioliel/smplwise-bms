@@ -24,6 +24,8 @@ import { cloneDef, heOrEn, israelTemplate, type TouDefinition, touName } from '.
 import { tariffEditPlan } from './tariff-edit';
 import { dateInputLang } from '../api/day-format';
 import { tr } from '../i18n/msg/electricity';
+import { confirmDialog } from '../components/confirm-dialog';
+import { vatDeletable, vatRows } from './vat-rows';
 import '../components/sw-table';
 import type { TableColumn } from '../components/sw-table';
 
@@ -217,6 +219,33 @@ export class ElecSettingsPrices extends ElecBase {
       this.busy = false;
     }
   }
+  /** UTIL-FOLLOWUPS-2580 (review CU2-28 b): delete a wrongly entered (or no longer planned) rate - only one no bill used, after a
+   * confirmation; the server refuses a used one (409) and audits both. */
+  private async deleteVat(v: VatRates['items'][number]) {
+    if (this.busy || !vatDeletable(v) || !energyAccess().manage) return;
+    const ok = await confirmDialog({ heading: tr('מחיקת שיעור המע״מ'), body: tr('למחוק את שיעור המע״מ {r}% מ-{d}? אף חיוב לא השתמש בו.', { r: v.rate_percent, d: fmtDate(v.effective_from) }), confirmLabel: tr('מחיקה'), danger: true });
+    if (!ok) return;
+    this.busy = true;
+    this.error = '';
+    try {
+      this.vat = await elec().deleteVat(v.id);
+    } catch (er) {
+      this.error = elecErrorText(er);
+      try {
+        this.vat = await elec().getVat();
+      } catch {
+        /* the list stays as it was */
+      }
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private vatDel(v: VatRates['items'][number], edit: boolean) {
+    if (!edit || !vatDeletable(v)) return nothing;
+    return html`<sw-button variant="ghost" size="sm" data-vat-delete=${v.id} ?disabled=${this.busy} description=${`${tr('מחיקת שיעור המע״מ')} ${v.rate_percent}% ${tr('מ-')}${fmtDate(v.effective_from)}`} @click=${() => void this.deleteVat(v)}>${tr('מחיקה')}</sw-button>`;
+  }
+
   private async setMode(m: PriceMode) {
     if (!this.settings || !energyAccess().manage || this.settings.default_price_mode === m) return;
     try {
@@ -233,8 +262,8 @@ export class ElecSettingsPrices extends ElecBase {
     if (this.st === 'loading') return html`<div class="page" data-elec="settings-prices" data-state="loading">${skeleton(4)}</div>`;
     if (this.st === 'forbidden') return html`<div class="page" data-elec="settings-prices" data-state="forbidden">${stateBox('forbidden', 'lock', tr('אין הרשאה למחירים'))}</div>`;
     if (this.st === 'error') return html`<div class="page" data-elec="settings-prices" data-state="error">${stateBox('error', 'warning', tr('לא ניתן לטעון את המחירים'), { label: tr('נסה שוב'), run: () => void this.load() })}</div>`;
-    const cur = this.vat?.current;
-    const vh = (this.vat?.items ?? []).slice().sort((a, b) => (a.effective_from < b.effective_from ? 1 : -1));
+    // UTIL-FOLLOWUPS-2580 (review CU2-28 b): the rate in force, the SCHEDULED rates (nearest first) and the history (electricity/vat-rows.ts)
+    const { current: cur, scheduled, past } = vatRows(this.vat?.items ?? [], this.vat?.current);
     const edit = perms.manage;
     const d = this.derived(this.tf.price, this.tf.mode);
     const mode = this.settings?.default_price_mode ?? 'ex_vat';
@@ -252,8 +281,9 @@ export class ElecSettingsPrices extends ElecBase {
         </div>
         <div class="col">
           <div class="card" data-card="vat"><div class="hd"><b class="h3">${tr('שיעור מע״מ')}</b><span class="sp"></span>${edit ? html`<sw-button size="sm" data-new-vat @click=${() => { this.vf = { rate: '', from: elecToday() }; this.vErr = {}; this.error = ''; this.vOpen = true; }}>${tr('+ שיעור חדש')}</sw-button>` : nothing}</div>
-            ${cur ? html`<div class="row" style="align-items:baseline"><span style="font-size:var(--sw-fs-3xl);font-weight:700" data-vat-rate>${n(cur.rate_percent + '%')}</span><span class="mut">${tr('מ-')}${n(fmtDate(cur.effective_from))}</span></div>` : html`<div class="mut">${tr('לא הוגדר')}</div>`}
-            ${vh.slice(1).map((v, i) => html`<div class="ver" style="margin-block-start:8px"><span class="num">${v.rate_percent}%</span><span>${tr('עד')} ${n(fmtDate(addDays(vh[i].effective_from, -1)))}</span></div>`)}</div>
+            ${cur ? html`<div class="row" style="align-items:baseline"><span style="font-size:var(--sw-fs-3xl);font-weight:700" data-vat-rate>${n(cur.rate_percent + '%')}</span><span class="mut">${tr('מ-')}${n(fmtDate(cur.effective_from))}</span><span class="sp"></span>${this.vatDel(cur, edit)}</div>` : html`<div class="mut">${tr('לא הוגדר')}</div>`}
+            ${scheduled.map((v) => html`<div class="ver" style="margin-block-start:8px" data-vat-scheduled=${v.id}><span class="num">${v.rate_percent}%</span><span>${tr('מ-')}${n(fmtDate(v.effective_from))}</span><span class="chip c-acc nodot">${tr('מתוכנן')}</span><span class="sp"></span>${this.vatDel(v, edit)}</div>`)}
+            ${past.map((v) => html`<div class="ver" style="margin-block-start:8px" data-vat-past=${v.id}><span class="num">${v.rate_percent}%</span><span>${tr('עד')} ${n(fmtDate(v.until))}</span><span class="sp"></span>${this.vatDel(v, edit)}</div>`)}</div>
           <div class="card" data-card="mode"><div class="hd"><b class="h3">${tr('ברירת מחדל להזנת מחיר')}</b></div><div class="list" role="radiogroup" aria-label=${tr('ברירת מחדל להזנת מחיר')}>
             ${(['ex_vat', 'inc_vat'] as PriceMode[]).map((m) => html`<label class="li ${mode === m ? 'sel' : ''}"><input type="radio" name="mode" data-default-mode=${m} .checked=${mode === m} ?disabled=${!edit} @change=${() => void this.setMode(m)} /><span class="ind"></span><div class="grow t1">${m === 'ex_vat' ? tr('לפני מע״מ') : tr('כולל מע״מ')}</div></label>`)}</div></div>
         </div>

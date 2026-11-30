@@ -815,7 +815,9 @@ def get_settings(principal: Principal = Depends(_manage_ro), conn: sqlite3.Conne
     r = store.settings_version(conn)
     return {"rules": t.load_defaults(conn), "code_defaults": t.code_defaults(), "row_version": r["row_version"] if r else 0,
             "rule_specs": {k: {"type": s[0], "min": s[2], "max": s[3], **({"choices": list(t.CHOICES[k])} if k in t.CHOICES else {})}
-                           for k, s in {**t.RULES, **t.INSTALLATION}.items()}}
+                           for k, s in {**t.RULES, **t.INSTALLATION}.items()},
+            # UTIL-FOLLOWUPS-2580 (additive): the keys only the system administrator changes, and whether this caller may change them
+            "configure_keys": sorted(t.CONFIGURE_KEYS), "can_configure": authorize(conn, principal, CONFIGURE, INSTALLATION).allowed}
 
 
 @router.put(f"{API}/settings", **wire(W.TempSettings))
@@ -828,9 +830,15 @@ def put_settings(body: SettingsIn, principal: Principal = Depends(_manage_w), co
         new = t.validate_rules(body.rules, installation=True)
     except t.Invalid as e:
         raise _invalid(e) from None
+    # UTIL-FOLLOWUPS-2580: a system-administrator key (the HACCP coverage threshold) changes only with system.configure - the audited 403
+    # of `require`; a manager saving the other defaults sends it unchanged (or not at all) and is not refused
+    before, defaults = t.load_defaults(conn), t.code_defaults()
+    moved = {k: (before.get(k), new.get(k, defaults[k])) for k in t.CONFIGURE_KEYS if before.get(k) != new.get(k, defaults[k])}
+    if moved:
+        require(conn, principal, CONFIGURE, INSTALLATION)
     store.put_settings(conn, json.dumps(new), principal.user_id, now_iso())
     audit(conn, actor=principal, action="infra.temperature.settings.update", decision="allowed", resource_type="infra_temperature_settings", resource_id="settings",
-          details={"keys": sorted(new)})
+          details={"keys": sorted(new), **({"configure": {k: {"from": a, "to": b} for k, (a, b) in sorted(moved.items())}} if moved else {})})
     return get_settings(principal, conn)
 
 

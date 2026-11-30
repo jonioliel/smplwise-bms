@@ -206,6 +206,9 @@ class WaterAccountStatus(WireModel):
     stale: list[WaterStaleMeter]
     m3_forecast: str = None
     amount_so_far: str = None
+    amount_estimate: bool = None
+    """UTIL-FOLLOWUPS-2580 (additive, with `amount_so_far`): true - the running amount is an estimate (the open period is not billed yet;
+    the bill computes per line with the VAT of each part)."""
     billing_gaps: list[EnergyPeriod] = []
     """DATA-RULES-2-2550 (additive): the days between the account's issued bills that no bill covers (`to` inclusive), oldest first."""
 

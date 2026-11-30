@@ -526,6 +526,10 @@ export const en = {
   'בתוקף מ': 'In force from',
   'שיעור מע״מ': 'VAT rate',
   '+ שיעור חדש': '+ New rate',
+  // UTIL-FOLLOWUPS-2580: a scheduled VAT rate and deleting an unused one
+  'מתוכנן': 'Scheduled',
+  'מחיקת שיעור המע״מ': 'Delete the VAT rate',
+  'למחוק את שיעור המע״מ {r}% מ-{d}? אף חיוב לא השתמש בו.': 'Delete the VAT rate of {r}% from {d}? No bill has used it.',
   'לא הוגדר': 'Not set',
   'ברירת מחדל להזנת מחיר': 'Default for entering a price',
   'עריכת תעריף': 'Edit tariff',

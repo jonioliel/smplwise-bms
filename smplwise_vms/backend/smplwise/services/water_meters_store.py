@@ -50,10 +50,16 @@ def void_manual_reading(conn: sqlite3.Connection, reading_id: str, *, at: str, b
 
 # ---------------------------------------------------------------- the alert log
 
-def events(conn: sqlite3.Connection, *, open_only: bool, kind: str | None, meter_id: str | None) -> list[sqlite3.Row]:
-    """The alert log rows of every meter (the caller filters by what the user may see), newest first."""
+def events(conn: sqlite3.Connection, *, open_only: bool, kind: str | None, meter_id: str | None, before: tuple[str, str] | None = None,
+           limit: int | None = None) -> list[sqlite3.Row]:
+    """The alert log rows of every meter (the caller filters by what the user may see), newest first (opened_at, then id, both
+    descending - a keyset order). UTIL-FOLLOWUPS-2580 (review CU2-27 b): `before` = (opened_at, id) of the last row already read, `limit`
+    = at most this many rows (SQL LIMIT; the caller reads the next chunk from the last row's key)."""
     where: list[str] = []
     args: list[Any] = []
+    if before is not None:
+        where.append("(e.opened_at < ? OR (e.opened_at = ? AND e.id < ?))")
+        args.extend([before[0], before[0], before[1]])
     if open_only:
         where.append("e.closed_at IS NULL")
     if kind:
@@ -62,7 +68,10 @@ def events(conn: sqlite3.Connection, *, open_only: bool, kind: str | None, meter
     if meter_id:
         where.append("e.meter_id = ?")
         args.append(meter_id)
-    sql = EVENTS_SQL + (" WHERE " + " AND ".join(where) if where else "") + " ORDER BY e.opened_at DESC, e.id"
+    sql = EVENTS_SQL + (" WHERE " + " AND ".join(where) if where else "") + " ORDER BY e.opened_at DESC, e.id DESC"
+    if limit is not None:
+        sql += " LIMIT ?"
+        args.append(int(limit))
     return conn.execute(sql, args).fetchall()
 
 

@@ -28,6 +28,8 @@ const BASE = '/infra/water/accounts';
 const chip = (c: { label: string; cls: string }) => html`<span class="chip ${c.cls}" data-tone=${toneOf(c.cls)}>${c.label}</span>`;
 export const billChipW = (b: Pick<BillSummary, 'state'>) => html`<span class="chip ${BILL_STATE[b.state].cls}" data-tone=${toneOf(BILL_STATE[b.state].cls)} data-bill-state=${b.state}>${BILL_STATE[b.state].label}</span>`;
 const range = (p: { from: string; to: string } | null) => (p ? `${fmtDate(p.from)} - ${fmtDate(p.to)}` : '-');
+/** UTIL-FOLLOWUPS-2580 (review CU2-28 d): the running amount is an estimate until the bill (today's price and VAT, not the bill's lines) */
+const estMark = (on: boolean | undefined) => (on === false ? nothing : html` <span class="chip nodot est" data-nodot data-estimate title=${wt('estimateTitle')}>${wt('estimate')}</span>`);
 /** CR-CMP2-TABLES-CONSUMPTION-2450 (owner N10): the accounts list as the shared sw-table - the name is the row's link (its tab stop:
  * `no-focus-rows`; a click anywhere on the row opens it too), the formula cut with an ellipsis (steps out below 1024 px), figures as LTR
  * isolates at the reading end, the last bill and the state as chips in the shared tones. Row hook `data-account-row`. */
@@ -41,7 +43,7 @@ function accountColumns(money: boolean, st: Record<string, AccountStatus | null>
   ];
   if (money)
     cols.push(
-      { key: 'amount', label: wt('colAmount'), kind: 'num', render: (r) => (st[r.id]?.amount_so_far !== undefined ? fmtIls(st[r.id]?.amount_so_far) : '') },
+      { key: 'amount', label: wt('colAmount'), kind: 'num', render: (r) => (st[r.id]?.amount_so_far !== undefined ? html`${fmtIls(st[r.id]?.amount_so_far)}${estMark(st[r.id]?.amount_estimate)}` : '') },
       { key: 'last', label: wt('colLastBill'), kind: 'status', render: (r) => last(r) },
     );
   cols.push({ key: 'state', label: wt('colState'), kind: 'status', render: (r) => chip(accountChip(r)) });
@@ -385,7 +387,7 @@ export class WaterAccountsPage extends LitElement {
     const tiles = html`<div class="tiles" data-tiles>
       <div class="tile"><div class="k">${wt('tActiveAccounts')}</div><div class="v"><span class="num">${this.rows.filter((r) => r.status === 'active').length}</span></div></div>
       <div class="tile"><div class="k">${wt('tPeriodUsage')}</div><div class="v"><span class="num">${fmtM3(m3sum)}</span><span class="u">${wt('m3')}</span></div>${partial}</div>
-      ${money ? html`<div class="tile"><div class="k">${wt('tAmountSoFar')}</div><div class="v"><span class="num">${amt === null ? '-' : fmtIls(amt).replace(' ₪', '')}</span><span class="u">₪</span></div>${partial}</div>
+      ${money ? html`<div class="tile" data-tile="amount"><div class="k">${wt('tAmountSoFar')}${amt === null ? nothing : estMark(this.rows.some((r) => st[r.id]?.amount_estimate !== false))}</div><div class="v"><span class="num">${amt === null ? '-' : fmtIls(amt).replace(' ₪', '')}</span><span class="u">₪</span></div>${partial}</div>
         <div class="tile"><div class="k">${wt('tDrafts')}</div><div class="v"><span class="num">${this.drafts ?? 0}</span></div></div>` : nothing}
     </div>`;
     const last = (r: Account) => (r.last_bill ? html`${r.last_bill.number ? html`<span class="num">${r.last_bill.number}</span>` : wt('tBillDrafts')} ${billChipW(r.last_bill)}` : html`<span class="mut">-</span>`);
@@ -394,7 +396,7 @@ export class WaterAccountsPage extends LitElement {
       : html`<sw-table class="t card flush desk-only" data-acc-table no-focus-rows .columns=${accountColumns(money, st, last) as unknown as TableColumn[]} .rows=${rows as unknown as Record<string, unknown>[]}
           .rowAttrs=${(r: Record<string, unknown>) => ({ 'data-account-row': String(r.id) })} @row-select=${(e: CustomEvent<{ id: string }>) => navigate(`${BASE}/${e.detail.id}`)}></sw-table>
         <div class="list phone-only" style="flex-direction:column" data-acc-rows>${rows.map((r) => html`<a class="li" href=${`#${BASE}/${r.id}`} data-account-row=${r.id}>
-          <div class="grow"><div class="t1">${r.name}</div><div class="t2">${r.customer?.name ?? ''} · <span class="num">${fmtM3(st[r.id]?.m3_so_far ?? null)}</span> ${wt('m3')}${money && st[r.id]?.amount_so_far ? html` · <span class="num">${fmtIls(st[r.id]?.amount_so_far)}</span>` : nothing}</div></div>${chip(accountChip(r))}</a>`)}</div>`;
+          <div class="grow"><div class="t1">${r.name}</div><div class="t2">${r.customer?.name ?? ''} · <span class="num">${fmtM3(st[r.id]?.m3_so_far ?? null)}</span> ${wt('m3')}${money && st[r.id]?.amount_so_far ? html` · <span class="num">${fmtIls(st[r.id]?.amount_so_far)}</span>${estMark(st[r.id]?.amount_estimate)}` : nothing}</div></div>${chip(accountChip(r))}</a>`)}</div>`;
     return html`<div class="page" data-water="accounts" data-state="ready">${head}${tiles}${body}</div>`;
   }
 
@@ -406,7 +408,7 @@ export class WaterAccountsPage extends LitElement {
       <div class="tile"><div class="k">${wt('tPeriodUsage')}</div><div class="v"><span class="num">${fmtM3(s?.m3_so_far ?? null)}</span><span class="u">${wt('m3')}</span></div></div>
       <div class="tile"><div class="k">${wt('colPeriod')}</div><div class="v"><span class="num" style="font-size:var(--sw-fs-md)">${s?.day_of_period && s.days ? wt('accDayOf', { d: s.day_of_period, n: s.days }) : '-'}</span></div></div>
       <div class="tile"><div class="k">${wt('tForecast')}</div><div class="v"><span class="num">${fmtM3(s?.m3_forecast ?? null)}</span><span class="u">${wt('m3')}</span></div></div>
-      ${money ? html`<div class="tile"><div class="k">${wt('tAmountSoFar')}</div><div class="v"><span class="num">${s?.amount_so_far ? fmtIls(s.amount_so_far).replace(' ₪', '') : '-'}</span><span class="u">₪</span></div></div>` : nothing}
+      ${money ? html`<div class="tile" data-tile="amount"><div class="k">${wt('tAmountSoFar')}${s?.amount_so_far ? estMark(s.amount_estimate) : nothing}</div><div class="v"><span class="num">${s?.amount_so_far ? fmtIls(s.amount_so_far).replace(' ₪', '') : '-'}</span><span class="u">₪</span></div></div>` : nothing}
     </div>`;
     const meters = html`<sw-table class="t card flush" static-rows data-acc-meters .columns=${accMeterColumns() as unknown as TableColumn[]} .rows=${(s?.meters ?? []) as unknown as Record<string, unknown>[]}
       .rowAttrs=${(r: Record<string, unknown>) => ({ 'data-acc-meter': String(r.meter_id) })}></sw-table>`;

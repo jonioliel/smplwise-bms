@@ -899,6 +899,7 @@ export interface EnergyVatRate {
   id: string;
   effective_from: string;
   rate_percent: string;
+  used?: boolean;
 }
 
 export interface EnergyVatRates {
@@ -965,6 +966,7 @@ export interface WaterAccountStatus {
   stale: WaterStaleMeter[];
   m3_forecast?: string;
   amount_so_far?: string;
+  amount_estimate?: boolean;
   billing_gaps?: EnergyPeriod[];
 }
 
@@ -1229,6 +1231,7 @@ export interface WaterEvent {
 export interface WaterEvents {
   items: WaterEvent[];
   summary: WaterEventsKpi;
+  next_cursor?: string | null;
 }
 
 export interface WaterEventsKpi {
@@ -1237,6 +1240,7 @@ export interface WaterEventsKpi {
   last_7d: number;
   open_leaks: number;
   snoozed: number;
+  closed_7d?: number;
 }
 
 /** The KPI row and the home tile (shown only while a leak is open and `water.home_kpi` is on). */
@@ -1246,6 +1250,7 @@ export interface WaterEventsSummary {
   last_7d: number;
   open_leaks: number;
   snoozed: number;
+  closed_7d?: number;
   home_tile: WaterHomeTile;
 }
 

@@ -306,11 +306,15 @@ class WaterEventsKpi(WireModel):
     last_7d: int
     open_leaks: int
     snoozed: int
+    closed_7d: int = 0
+    """UTIL-FOLLOWUPS-2580 (additive): rows closed in the last 7 days (the log is paged, the screen no longer counts its own rows)."""
 
 
 class WaterEvents(WireModel):
     items: list[WaterEvent]
     summary: WaterEventsKpi
+    next_cursor: str | None = None
+    """UTIL-FOLLOWUPS-2580 (additive): pass back as `before` for the next (older) page; null on the last page."""
 
 
 class WaterHomeTile(WireModel):

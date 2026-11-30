@@ -610,12 +610,34 @@ def add_vat(conn: sqlite3.Connection, actor_id: str | None, effective_from: dt.d
     return vid
 
 
-def delete_vat(conn: sqlite3.Connection, vid: str) -> None:
-    if not conn.execute("SELECT 1 FROM energy_vat_rates WHERE id = ?", (vid,)).fetchone():
+def vat_ids_used(conn: sqlite3.Connection) -> set[str]:
+    """UTIL-FOLLOWUPS-2580 (review CU2-28 b): the VAT rates a numbered bill used (electricity: issued / sent / paid / void; water: every
+    numbered bill - the table is shared, LOWS-BACKEND-2550 D-06). Each snapshot is parsed once for the whole list."""
+    used: set[str] = set()
+    rows = list(conn.execute("SELECT snapshot_json FROM energy_bills WHERE state IN ('issued','sent','paid','void') AND number IS NOT NULL").fetchall())
+    try:
+        rows += conn.execute("SELECT snapshot_json FROM water_bills WHERE number IS NOT NULL").fetchall()
+    except sqlite3.OperationalError:  # a database before the water billing tables
+        pass
+    for (snap,) in rows:
+        try:
+            lines = json.loads(snap).get("lines") or []
+        except (ValueError, AttributeError):
+            continue
+        used.update(str(ln["vat_rate_id"]) for ln in lines if isinstance(ln, dict) and ln.get("vat_rate_id"))
+    return used
+
+
+def delete_vat(conn: sqlite3.Connection, vid: str) -> sqlite3.Row:
+    """Delete a VAT rate no numbered bill used (a wrongly typed rate, a scheduled rate that will not come); returns the deleted row for
+    the audit. A rate a bill used is refused (`tariff_in_use`, kept for the existing clients) - the bill is the record of it."""
+    row = conn.execute("SELECT * FROM energy_vat_rates WHERE id = ?", (vid,)).fetchone()
+    if not row:
         raise not_found("שיעור המע״מ לא נמצא.")
     if _version_used(conn, vid, "vat_rate_id") or _water_vat_used(conn, vid):
         raise conflict("tariff_in_use", "שיעור המע״מ שימש בחיוב שהונפק ואינו ניתן למחיקה.")
     conn.execute("DELETE FROM energy_vat_rates WHERE id = ?", (vid,))
+    return row
 
 
 # ====================================================================== accounts

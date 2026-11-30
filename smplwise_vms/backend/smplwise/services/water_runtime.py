@@ -542,16 +542,18 @@ def janitor(db: Database, settings: Any, now: float | None = None) -> dict[str, 
 # ---------------------------------------------------------------- reads for the API
 
 def summary(conn: sqlite3.Connection, visible: Callable[[Any], bool], now_ts: float) -> dict[str, int]:
-    """The KPI row (open / acknowledged open / opened in the last 7 days / open leaks) over the meters the caller may see."""
+    """The KPI row (open / acknowledged open / opened in the last 7 days / open leaks / closed in the last 7 days) over the meters the
+    caller may see. UTIL-FOLLOWUPS-2580: `closed_7d` is counted here (the screen pages the log, so it can no longer count its own rows)."""
     since = _iso(now_ts - 7 * 86400)
     rows = conn.execute("""SELECT e.kind, e.closed_at, e.ack_at, e.opened_at, e.snoozed_until, m.source_ref FROM water_alert_events e
-                           JOIN water_meters m ON m.id = e.meter_id WHERE e.closed_at IS NULL OR e.opened_at >= ?""", (since,)).fetchall()
+                           JOIN water_meters m ON m.id = e.meter_id WHERE e.closed_at IS NULL OR e.opened_at >= ? OR e.closed_at >= ?""", (since, since)).fetchall()
     rows = [r for r in rows if visible(r)]
     open_ = [r for r in rows if r["closed_at"] is None]
     now = _iso(now_ts)
     return {"open": len(open_), "acked": sum(1 for r in open_ if r["ack_at"]), "last_7d": sum(1 for r in rows if r["opened_at"] >= since),
             "open_leaks": sum(1 for r in open_ if r["kind"] in LEAK_KINDS),
-            "snoozed": sum(1 for r in open_ if r["snoozed_until"] and r["snoozed_until"] > now)}  # section 16: the tile "מנודנדות"
+            "snoozed": sum(1 for r in open_ if r["snoozed_until"] and r["snoozed_until"] > now),  # section 16: the tile "מנודנדות"
+            "closed_7d": sum(1 for r in rows if r["closed_at"] is not None and r["closed_at"] >= since)}
 
 
 register_reset(__name__, ("_LAST",), reset)  # SINGLETONS-REST-2480: module-level tables (tests/test_singletons_registered.py)

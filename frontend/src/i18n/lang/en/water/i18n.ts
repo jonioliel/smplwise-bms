@@ -435,4 +435,11 @@ export const en = {
   // FIX-FE4-2572 (FE4-08)
   fRulesUnknown: 'The installation\u2019s night window is not available to you',
   nightNoteNoWindow: 'L/h',
+  moreAlerts: 'Older alerts',
+  logCard: 'Alert log',
+  logKeep: 'Keep closed alerts (days)',
+  logKeepHint: 'An open alert is always kept. Between {min} and {max} days.',
+  logKeepRange: 'Between {min} and {max} days',
+  estimate: 'Estimate',
+  estimateTitle: "An estimate at today's price and VAT. The final amount is set by the bill.",
 };

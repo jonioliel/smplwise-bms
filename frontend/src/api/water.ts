@@ -31,6 +31,10 @@ export type Consumption = Pick<Wire.WaterConsumption, 'from' | 'to' | 'items' | 
 export type EventKind = Wire.WaterEvent['kind'];
 export type WaterEvent = Wire.WaterEvent;
 export type EventsSummary = Wire.WaterEventsKpi;
+export type EventsPage = { items: WaterEvent[]; summary: EventsSummary; next_cursor: string | null };
+/** UTIL-FOLLOWUPS-2580: the water settings (`water.*` keys) - GET / PUT infra/water/settings; each key has its own permission. */
+export type WaterSettingsWire = Wire.WaterSettings;
+export const ALERT_LOG_RETENTION = 'water.alert_log_retention_days';
 
 /** The leak rules the screens read (the night window and the night-flow thresholds are always there; the other rules when the server sent them). */
 export type LeakRules = Pick<Wire.WaterRules, 'night_from' | 'night_to' | 'night_min_lph' | 'night_min_intervals'> & Partial<Wire.WaterRules>;
@@ -85,11 +89,13 @@ export const water = {
   addManual: (id: string, body: { read_at: string; value: string; unit: 'L' | 'm3'; note?: string }) =>
     post<Wire.WaterManualReadingResult>(`${W}meters/${encodeURIComponent(id)}/manual-readings`, body),
   undoManual: (id: string, readingId: string) => post<ManualReading>(`${W}meters/${encodeURIComponent(id)}/manual-readings/${encodeURIComponent(readingId)}/undo`, {}),
-  events: async (state: 'open' | 'all', meterId?: string, opts: { kind?: Exclude<EventKind, 'health'>; limit?: number } = {}): Promise<{ items: WaterEvent[]; summary: EventsSummary }> => {
-    if (!isApi()) return { items: [], summary: { open: 0, acked: 0, last_7d: 0, open_leaks: 0, snoozed: 0 } };
-    const r = await get<Wire.WaterEvents>(`${W}events${qs({ state, meter_id: meterId, kind: opts.kind, limit: opts.limit })}`);
+  /** UTIL-FOLLOWUPS-2580 (review CU2-27 b): one page of the log - `limit` rows (server default 200, at most 1000) older than `before`
+   * (the previous page's `next_cursor`); `next_cursor` is null on the last page. `kind` narrows to one alert kind (FE5-06). */
+  events: async (state: 'open' | 'all', meterId?: string, page: { kind?: Exclude<EventKind, 'health'>; limit?: number; before?: string | null } = {}): Promise<EventsPage> => {
+    if (!isApi()) return { items: [], summary: { open: 0, acked: 0, last_7d: 0, open_leaks: 0, snoozed: 0, closed_7d: 0 }, next_cursor: null };
+    const r = await get<Wire.WaterEvents>(`${W}events${qs({ state, meter_id: meterId, kind: page.kind, limit: page.limit, before: page.before ?? undefined })}`);
     if (!meterId) setOpenAlertCount(r.summary.open);
-    return r;
+    return { ...r, next_cursor: r.next_cursor ?? null };
   },
   /** FE5-06 (FE5-2580): the leak alerts (a night flow, a burst) of every state, asked BY KIND with the route's largest page - the plain
    * `events('all')` answers the newest 200 rows of every kind, which a week of offline / abnormal rows fills on a big site. Newest first. */
@@ -100,6 +106,9 @@ export const water = {
   ack: (id: string) => post<WaterEvent>(`${W}events/${encodeURIComponent(id)}/ack`, {}),
   snooze: (id: string, minutes?: number) => post<WaterEvent>(`${W}events/${encodeURIComponent(id)}/snooze`, minutes === undefined ? {} : { minutes }),
   unsnooze: (id: string) => del(`${W}events/${encodeURIComponent(id)}/snooze`),
+  /** UTIL-FOLLOWUPS-2580: the module settings (values, which keys this user may edit, their ranges); null without a backend. */
+  settings: async (): Promise<WaterSettingsWire | null> => (isApi() ? get<WaterSettingsWire>(`${W}settings`) : null),
+  saveSettings: (values: Record<string, number | boolean>) => put<WaterSettingsWire>(`${W}settings`, values),
   /** water.manage reads (403 otherwise): the rules and the snooze settings. */
   alerts: async (): Promise<AlertsConfig | null> => (isApi() ? get<AlertsConfig>(`${W}alerts`) : { rules: DEFAULT_RULES, snooze: DEFAULT_SNOOZE, snooze_limits: { min: 5, max: 43200, count: 12 }, row_version: 0, can_edit: true }),
   saveSnooze: (snooze: SnoozeSettings, rowVersion?: number) => put<AlertsConfig>(`${W}alerts`, { snooze, row_version: rowVersion }),

@@ -17,6 +17,7 @@ import csv
 import datetime as dt
 import io
 import json
+import re
 import sqlite3
 import threading
 import time
@@ -900,17 +901,48 @@ def _event_out(r: sqlite3.Row, can_ack: bool) -> dict[str, Any]:
             "can_snooze": can_ack and r["closed_at"] is None}
 
 
+_CURSOR = re.compile(r"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z)\|([A-Za-z0-9_-]{1,80})$")
+_EVENTS_CHUNK = 500
+
+
+def _event_cursor(raw: str | None) -> tuple[str, str] | None:
+    if raw is None or raw == "":
+        return None
+    m = _CURSOR.match(raw)
+    if not m:
+        raise _err(422, "validation", "סמן הדף אינו תקין.", "The page cursor is not valid.", fields=["before"])
+    return m.group(1), m.group(2)
+
+
+def _visible_events(conn: sqlite3.Connection, reach: Any, *, open_only: bool, kind: str | None, meter_id: str | None, before: tuple[str, str] | None,
+                    want: int) -> list[sqlite3.Row]:
+    """UTIL-FOLLOWUPS-2580 (review CU2-27 b): up to `want` rows the caller may see, read from SQL in keyset chunks (never the whole log)."""
+    out: list[sqlite3.Row] = []
+    cur = before
+    while len(out) < want:
+        chunk = wstore.events(conn, open_only=open_only, kind=kind, meter_id=meter_id, before=cur, limit=_EVENTS_CHUNK)
+        out.extend(r for r in chunk if reach.sees(r))
+        if len(chunk) < _EVENTS_CHUNK:
+            break
+        cur = (chunk[-1]["opened_at"], chunk[-1]["id"])
+    return out[:want]
+
+
 @router.get(f"{API}/events", **wire(W.WaterEvents))
 def list_events(state: Literal["open", "all"] = Query("open"), kind: Literal["night_flow", "abnormal", "burst", "offline"] | None = Query(None),
-                meter_id: str | None = Query(None, max_length=80), limit: int = Query(200, ge=1, le=1000),
+                meter_id: str | None = Query(None, max_length=80), limit: int = Query(200, ge=1, le=1000), before: str | None = Query(None, max_length=120),
                 principal: Principal = Depends(_viewer), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
-    """The water alert log of the meters the caller may see (water.view, floor-scoped): open rows by default, newest first, with the KPI row."""
+    """The water alert log of the meters the caller may see (water.view, floor-scoped): open rows by default, newest first, with the KPI row.
+    UTIL-FOLLOWUPS-2580 (additive): one page of `limit` rows; `next_cursor` (null on the last page) is passed back as `before` for the next."""
     reach = wm.Reach(conn, principal)
     if meter_id:
         reach.require(conn, meter_id)
-    rows = [r for r in wstore.events(conn, open_only=state == "open", kind=kind, meter_id=meter_id) if reach.sees(r)][:limit]
+    rows = _visible_events(conn, reach, open_only=state == "open", kind=kind, meter_id=meter_id, before=_event_cursor(before), want=limit + 1)
+    more = len(rows) > limit
+    rows = rows[:limit]
     acker = _AckReach(conn, principal)
-    return {"items": [_event_out(r, acker.allows(r)) for r in rows], "summary": wr.summary(conn, reach.sees, wr.clock())}
+    return {"items": [_event_out(r, acker.allows(r)) for r in rows], "summary": wr.summary(conn, reach.sees, wr.clock()),
+            "next_cursor": f"{rows[-1]['opened_at']}|{rows[-1]['id']}" if more and rows else None}
 
 
 @router.get(f"{API}/events/summary", **wire(W.WaterEventsSummary))

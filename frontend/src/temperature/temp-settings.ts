@@ -40,6 +40,8 @@ const GROUPS: { title: TtKey; keys: [string, TtKey][] }[] = [
   { title: 'setLinkWa', keys: [['report_link_wa_enabled', 'linkWaEnabled'], ['report_link_wa_window_h', 'linkWaWindow'], ['report_link_wa_text_he', 'linkWaTextHe'], ['report_link_wa_text_en', 'linkWaTextEn'],
     ['report_link_wa_recipients', 'linkWaRecipients']] },
   { title: 'retention', keys: [['retention_days', 'retention']] },
+  // UTIL-FOLLOWUPS-2580 (review CU2-14): an in-band day of the HACCP report is "OK" only with at least this data coverage (system.configure)
+  { title: 'setHaccp', keys: [['haccp_min_coverage', 'haccpCoverage']] },
 ];
 const KIND_LABEL: Record<AlertKind, TtKey> = { alarm: 'kindAlarm', warning: 'kindWarning', offline: 'kindOffline', health: 'kindHealth' };
 const CHOICE_LABEL: Record<string, TtKey> = { area: 'grpArea', none: 'grpNone', 'explain_neighbor_scope:area': 'scopeArea', 'explain_neighbor_scope:all': 'scopeAll',
@@ -217,10 +219,16 @@ export class TempSettings extends LitElement {
     }
   }
 
+  /** UTIL-FOLLOWUPS-2580: a key only the system administrator changes is read-only for everyone else (the server refuses it too). */
+  private adminOnly(key: string): boolean {
+    return (this.s?.configure_keys ?? []).includes(key) && !this.s?.can_configure;
+  }
+
   private input(key: string, name = '') {
     const spec = this.s?.rule_specs[key];
     const v = this.draft[key];
     if (!spec) return nothing;
+    const ro = this.adminOnly(key);
     if (spec.type === 'bool') return html`<sw-toggle size="sm" labelHidden label=${name} .checked=${Boolean(v)} data-set=${key} @change=${(e: Event) => { this.draft = { ...this.draft, [key]: toggled(e) }; }}></sw-toggle>`;
     if (spec.type === 'hhmm') return html`<input type="time" lang=${dateInputLang()} .value=${String(v)} data-set=${key} @change=${(e: Event) => { this.draft = { ...this.draft, [key]: (e.target as HTMLInputElement).value }; }} />`;
     if (spec.type === 'choice') {
@@ -239,7 +247,7 @@ export class TempSettings extends LitElement {
     if (spec.type === 'id') {
       return html`<input type="text" maxlength="64" class="idin" .value=${String(v ?? '')} data-set=${key} @change=${(e: Event) => { this.draft = { ...this.draft, [key]: (e.target as HTMLInputElement).value.trim() }; }} />`;
     }
-    return html`<input type="number" .value=${String(v)} min=${spec.min ?? ''} max=${spec.max ?? ''} step=${spec.type === 'float' ? '0.1' : '1'} data-set=${key}
+    return html`<input type="number" .value=${String(v)} min=${spec.min ?? ''} max=${spec.max ?? ''} step=${spec.type === 'float' ? '0.1' : '1'} data-set=${key} ?disabled=${ro} title=${ro ? tt('haccpAdminOnly') : nothing}
       @change=${(e: Event) => { const n = Number((e.target as HTMLInputElement).value); this.draft = { ...this.draft, [key]: spec.type === 'int' ? Math.round(n) : n }; }} />`;
   }
 
@@ -247,7 +255,7 @@ export class TempSettings extends LitElement {
     if (!this.s) return this.err ? html`<p class="err">${this.err}</p>` : html`<div class="skl" style="block-size:120px"></div>`;
     const a = this.alerts;
     return html`<div class="panel" data-temp-settings><h3>${tt('setTitle')}</h3><p class="hint">${tt('setIntro')}</p>
-        ${GROUPS.map((g) => html`<h4>${tt(g.title)}</h4><div class="grid">${g.keys.filter(([k]) => ticketsEnabled() || !k.startsWith('ticket_')).map(([k, label]) => html`<div class=${k === 'report_link_wa_recipients' || k.startsWith('report_link_wa_text') ? 'row wide' : 'row'}><span>${tt(label)}${label === 'minutes' ? ` (${k.replace(/_/g, ' ')})` : ''}</span>${this.input(k, tt(label))}</div>`)}${g.title === 'setLink' ? this.linksBlock() : nothing}</div>`)}
+        ${GROUPS.map((g) => html`<h4>${tt(g.title)}</h4><div class="grid">${g.keys.filter(([k]) => ticketsEnabled() || !k.startsWith('ticket_')).map(([k, label]) => html`<div class=${k === 'report_link_wa_recipients' || k.startsWith('report_link_wa_text') ? 'row wide' : 'row'}><span>${tt(label)}${label === 'minutes' ? ` (${k.replace(/_/g, ' ')})` : ''}</span>${this.input(k, tt(label))}</div>`)}${g.title === 'setLink' ? this.linksBlock() : nothing}${g.keys.some(([k]) => this.adminOnly(k)) ? html`<p class="hint" style="margin:0" data-admin-only>${tt('haccpAdminOnly')}</p>` : nothing}</div>`)}
         <div class="bar" style="margin-top:12px"><button type="button" class="btn pri" ?disabled=${this.busy} data-temp-settings-save @click=${() => this.save()}>${tt('save')}</button>
           ${this.err ? html`<span class="err" role="alert">${this.err}</span>` : nothing}${this.ok ? html`<span class="okm" role="status">${this.ok}</span>` : nothing}</div></div>
       ${a ? html`<div class="panel" data-temp-alerts><h3>${tt('alertsTitle')}</h3><p class="hint">${tt('alertsIntro')}${a.can_edit ? '' : ` · ${tt('readOnly')}`}</p>

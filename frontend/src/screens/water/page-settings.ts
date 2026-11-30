@@ -10,7 +10,7 @@ import '../../components/sw-table';
 import type { TableColumn } from '../../components/sw-table';
 import '../../electricity/elec-ui'; // elec-dialog (the electricity confirmation dialog)
 import { ApiError, describeError } from '../../api/client';
-import { DEFAULT_RULES, DEFAULT_SNOOZE, readableAlerts, water, type AlertsConfig, type LeakRules } from '../../api/water';
+import { ALERT_LOG_RETENTION, DEFAULT_RULES, DEFAULT_SNOOZE, readableAlerts, water, type AlertsConfig, type LeakRules, type WaterSettingsWire } from '../../api/water';
 import { waterBilling, type PriceMode, type SharedSettings, type SnoozeSettings, type Tariff, type TariffVersion } from '../../api/water-billing';
 import { navigate } from '../../router';
 import { onWaterAccess, waterAccess, waterToday, type WaterAccess } from '../../water/access';
@@ -46,6 +46,8 @@ interface VersionForm {
  * version (water.manage), and the card "משותף עם החשמל" (the VAT in force, a link to the shared electricity billing settings - NO water copy
  * of VAT, business details, numbering, terms or retention). "התראות והשהיה": the offered snooze durations (add / remove), the default of the
  * main button and the maximum, saved with PUT /alerts (system.configure); the leak rules shown read-only.
+ * UTIL-FOLLOWUPS-2580 (review CU2-27 b): the card "יומן ההתראות" - how many days a CLOSED alert is kept (`water.alert_log_retention_days`,
+ * system.configure; read-only otherwise), saved with PUT /settings.
  */
 @customElement('water-settings-page')
 export class WaterSettingsPage extends LitElement {
@@ -62,6 +64,10 @@ export class WaterSettingsPage extends LitElement {
   @state() private addN = '30';
   @state() private addU: 'min' | 'hour' | 'day' = 'min';
   @state() private snoozeErr = '';
+  /** UTIL-FOLLOWUPS-2580: the module settings (null until read, or without a backend) and the retention being typed */
+  @state() private mod: WaterSettingsWire | null = null;
+  @state() private keepDays = '';
+  @state() private keepErr = '';
   private readonly toaster = new ToastController(this, { ms: 4000 }); // CR-CMP2-SELECTS-2450 (07:F12 adoption)
   private get notice(): string {
     return this.toaster.text;
@@ -79,6 +85,7 @@ export class WaterSettingsPage extends LitElement {
     this.stop = onWaterAccess((a) => (this.access = a));
     void this.loadPrices();
     void this.loadAlerts();
+    void this.loadModule();
   }
   disconnectedCallback() {
     this.stop?.();
@@ -114,6 +121,55 @@ export class WaterSettingsPage extends LitElement {
 
   private flash(t: string) {
     this.toaster.show(t);
+  }
+
+  private async loadModule() {
+    try {
+      this.mod = await water.settings();
+      const v = this.mod?.values[ALERT_LOG_RETENTION];
+      this.keepDays = typeof v === 'number' ? String(v) : '';
+    } catch {
+      this.mod = null;
+    }
+  }
+
+  private async saveKeep() {
+    const range = this.mod?.ranges[ALERT_LOG_RETENTION];
+    const n = Number(this.keepDays);
+    if (!range || !/^\d{1,4}$/.test(this.keepDays) || n < (range.min ?? 0) || n > (range.max ?? 9999)) {
+      this.keepErr = wt('logKeepRange', { min: range?.min ?? '', max: range?.max ?? '' });
+      return;
+    }
+    if (this.busy) return;
+    this.busy = true;
+    this.keepErr = '';
+    try {
+      this.mod = await water.saveSettings({ [ALERT_LOG_RETENTION]: n });
+      this.keepDays = String(this.mod.values[ALERT_LOG_RETENTION] ?? n);
+      this.flash(wt('saved'));
+    } catch (e) {
+      this.keepErr = describeError(e);
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  /** UTIL-FOLLOWUPS-2580: how long a closed alert stays in the log (an open one always stays). */
+  private renderLogCard() {
+    const m = this.mod;
+    const v = m?.values[ALERT_LOG_RETENTION];
+    const range = m?.ranges[ALERT_LOG_RETENTION];
+    if (!m || typeof v !== 'number' || !range) return nothing;
+    const edit = !!m.editable[ALERT_LOG_RETENTION];
+    const changed = this.keepDays !== String(v);
+    return html`<div class="card" data-card="alert-log"><div class="hd"><b>${wt('logCard')}</b></div>
+      <div class="fld"><label for="log-keep">${wt('logKeep')}</label>
+        <input id="log-keep" type="number" inputmode="numeric" min=${range.min ?? ''} max=${range.max ?? ''} style="inline-size:110px" class="ltr" data-log-keep
+          aria-invalid=${this.keepErr ? 'true' : 'false'} ?disabled=${!edit} .value=${this.keepDays} @input=${(e: Event) => { this.keepDays = (e.target as HTMLInputElement).value.trim(); this.keepErr = ''; }} /></div>
+      <div class="mut" style="margin-block-start:6px">${wt('logKeepHint', { min: range.min ?? '', max: range.max ?? '' })}</div>
+      ${this.keepErr ? html`<div class="msg" role="alert" data-log-keep-error>${this.keepErr}</div>` : nothing}
+      ${edit ? html`<div class="row" style="margin-block-start:12px"><sw-button variant="primary" data-log-keep-save ?disabled=${this.busy || !changed} @click=${() => void this.saveKeep()}>${wt('save')}</sw-button></div>`
+        : html`<div class="mut" style="margin-block-start:10px">${wt('noConfigure')}</div>`}</div>`;
   }
 
   // ---------------------------------------------------------------- tariffs
@@ -309,7 +365,7 @@ export class WaterSettingsPage extends LitElement {
       </div></div>
       <div class="col"><div class="card" data-card="rules"><div class="hd"><b>${wt('rulesCard')}</b></div><dl class="kv">
         <dt>${wt('rWindow')}</dt><dd class="num">${r.night_from}-${r.night_to}</dd><dt>${wt('rThreshold')}</dt><dd>${r.night_min_lph} ${wt('lph')}</dd><dt>${wt('rDuration')}</dt><dd>${durationWords(r.night_min_intervals * 15)}</dd></dl>
-        <div class="mut" style="margin-block-start:8px">${wt('rulesReadonly')}</div></div></div></div>`;
+        <div class="mut" style="margin-block-start:8px">${wt('rulesReadonly')}</div></div>${this.renderLogCard()}</div></div>`;
   }
 
   render() {

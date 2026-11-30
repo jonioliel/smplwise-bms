@@ -452,6 +452,14 @@ const he = {
   // FIX-FE4-2572 (FE4-08): a viewer who cannot know the stored night window
   fRulesUnknown: 'חלון הלילה של ההתקנה אינו זמין לצפייה',
   nightNoteNoWindow: 'ליטר לשעה',
+  // UTIL-FOLLOWUPS-2580: the alert log in pages, its retention, the running amount as an estimate
+  moreAlerts: 'התראות קודמות',
+  logCard: 'יומן ההתראות',
+  logKeep: 'שמירת התראות שנסגרו (ימים)',
+  logKeepHint: 'התראה פתוחה נשמרת תמיד. בין {min} ל-{max} ימים.',
+  logKeepRange: 'בין {min} ל-{max} ימים',
+  estimate: 'הערכה',
+  estimateTitle: 'הערכה לפי המחיר והמע״מ של היום. הסכום הסופי נקבע בחיוב.',
 };
 
 type Key = keyof typeof he;

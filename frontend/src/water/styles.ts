@@ -363,3 +363,28 @@ const waterExtraCss = css`
 
 /** The water pages' sheet: the electricity sheet + the mockup's additions. */
 export const waterCss = [elecCss, waterExtraCss];
+
+/** UTIL-FOLLOWUPS-2580 (review CU2-27 b): the alert log in pages (screens/water/page-alerts.ts) - the section the measured pages count, the
+ * pager and the older-alerts key, and the card that clips (not scrolls) while the long lists are paged at a desktop size. */
+export const alertsPagesCss = css`
+  .fitsec {
+    display: block;
+  }
+  [data-alerts-region] sw-table {
+    --sw-table-min: 0;
+  }
+  .pg {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sw-s-2);
+  }
+  .more-row {
+    justify-content: center;
+    padding-block: var(--sw-s-2);
+  }
+  @media screen and (min-width: 1024px) and (min-height: 560px) {
+    :host([data-fit][data-long-lists='paged']) [data-alerts-region] {
+      overflow: hidden;
+    }
+  }
+`;

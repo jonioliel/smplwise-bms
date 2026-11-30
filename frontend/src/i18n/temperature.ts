@@ -279,6 +279,10 @@ const he = {
   chEmail: 'דוא״ל',
   chWhatsapp: 'WhatsApp (המספר שהמשתמש אישר)',
   retention: 'שמירת היסטוריה (ימים)',
+  // UTIL-FOLLOWUPS-2580: the HACCP report's day verdict threshold (system administrator only)
+  setHaccp: 'דוח HACCP',
+  haccpCoverage: 'כיסוי נתונים מינימלי ליום תקין (%)',
+  haccpAdminOnly: 'משתנה רק על ידי מנהל מערכת',
   hysteresis: 'הפרש חזרה לטווח (°C)',
   learnDays: 'תקופת הלמידה (ימים)',
   learnRepeats: 'מספר חזרות מינימלי',

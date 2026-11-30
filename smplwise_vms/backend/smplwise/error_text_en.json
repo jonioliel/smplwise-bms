@@ -1911,6 +1911,7 @@
 "סיום התוקף חייב להיות אחרי ההתחלה.": "The end of validity must be after the start.",
 "סימון דלת אינו תקין.": "Invalid door marker.",
 "סימון מצלמה אינו תקין.": "Invalid camera marker.",
+"סמן הדף אינו תקין.": "The page cursor is not valid.",
 "ספירת האנשים כבויה.": "People counting is turned off.",
 "ספק לא מוכר.": "Unknown vendor.",
 "ספק רינדור לא מוכר.": "Unknown rendering provider.",

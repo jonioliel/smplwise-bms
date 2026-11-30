@@ -24,6 +24,7 @@ from ..db import Database
 from . import energy_store as st
 from . import water_meters as wm
 from . import water_settings as ws
+from .timeutil import iso_from_epoch
 from ..test_reset import register_reset
 
 log = logging.getLogger("smplwise.water")
@@ -165,8 +166,34 @@ def retention(db: Database, settings: Settings, now: float | None = None) -> dic
         daily_before = today.replace(year=today.year - years, day=28)
     removed = wm.store_for(settings).prune(raw_before=raw_before, intervals_before=intervals_before, daily_before=daily_before, keep_intervals=keeps,
                                            keep_readings=manual)
+    spec = ws.SPECS[ws.ALERT_LOG_RETENTION]  # a restored archive's value is taken as stored: the range still holds here
+    alerts_before = iso_from_epoch(t - min(int(spec.maximum or 3650), max(int(spec.minimum or 30), int(vals[ws.ALERT_LOG_RETENTION]))) * 86400)
     return {"removed": removed, "raw_before": raw_before, "intervals_before": intervals_before, "daily_before": daily_before.isoformat(), "kept_drafts": len(keeps),
-            "kept_manual": len(manual)}
+            "kept_manual": len(manual), "alerts_removed": prune_alert_log(db, alerts_before), "alerts_before": alerts_before}
+
+
+ALERT_PRUNE_BATCH = 2000
+
+
+def prune_alert_log(db: Database, before_iso: str) -> int:
+    """UTIL-FOLLOWUPS-2580 (review CU2-27 b): remove the alert-log rows that CLOSED before `before_iso` (`water.alert_log_retention_days`).
+    An open row is never removed, whatever its age (it is the live state of a meter). The check runs on a read connection; the write lock
+    is taken only when a row is due, in batches, so the hourly job never holds it long."""
+    with db.connection(mode="read", label="water.alerts.retention.read") as conn:
+        try:
+            due = conn.execute("SELECT 1 FROM water_alert_events WHERE closed_at IS NOT NULL AND closed_at < ? LIMIT 1", (before_iso,)).fetchone()
+        except sqlite3.OperationalError:  # before the alert tables exist
+            return 0
+    if not due:
+        return 0
+    total = 0
+    while True:
+        with db.connection(label="water.alerts.retention") as conn:
+            n = conn.execute("""DELETE FROM water_alert_events WHERE id IN (SELECT id FROM water_alert_events
+                                WHERE closed_at IS NOT NULL AND closed_at < ? LIMIT ?)""", (before_iso, ALERT_PRUNE_BATCH)).rowcount
+        total += n
+        if n < ALERT_PRUNE_BATCH:
+            return total
 
 
 def _draft_keeps(conn: Any, tz: Any) -> list[tuple[str, int, int]]:
