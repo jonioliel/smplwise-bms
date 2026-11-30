@@ -167,7 +167,7 @@ export type ConnSetup = Omit<SyncWire.CalSyncSetup, 'pending_flow'> & { pending_
 
 export interface Connection
   extends Pick<SyncWire.CalSyncConnection, 'id' | 'label' | 'scope' | 'last_sync_at' | 'next_sync_at' | 'error_code' | 'adapter_available' | 'bindings' | 'revision'>,
-    Partial<Pick<SyncWire.CalSyncConnection, 'account_hint'>> {
+    Partial<Pick<SyncWire.CalSyncConnection, 'account_hint' | 'mine'>> {
   provider: ProviderCard | ServerProvider;
   state: SyncInfo['state'];
   owner: Person;

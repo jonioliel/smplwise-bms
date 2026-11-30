@@ -57,6 +57,8 @@ class CalSyncConnection(WireModel):
     account_hint: str | None
     bindings: list[CalSyncConnectionBinding]
     revision: int
+    mine: bool = None
+    """CAL-MINE-SPECS-2580 (additive): the caller owns the connection or is a system administrator (may link calendars through it)."""
     setup: CalSyncSetup = None
     """Absent only where a route builds the connection without the data folder (every route of this router gives it)."""
 

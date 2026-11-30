@@ -61,6 +61,7 @@ export interface CalSyncConnection {
   account_hint: string | null;
   bindings: CalSyncConnectionBinding[];
   revision: number;
+  mine?: boolean;
   setup?: CalSyncSetup;
 }
 

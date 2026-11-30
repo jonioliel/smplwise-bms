@@ -30,6 +30,14 @@ async function device(browser: Browser, address: string): Promise<{ context: Bro
   return { context, page };
 }
 
+/** A revoked browser starts its own navigation to the sign-in page; a reload that meets it fails with "Not attached to an active page"
+ * (CAL-MINE-SPECS-2580): reload again until one lands. */
+async function reload(page: Page) {
+  await expect(async () => {
+    await page.reload();
+  }).toPass({ timeout: 15_000 });
+}
+
 async function signIn(page: Page, username: string, password: string) {
   await page.goto(ARX);
   const login = page.locator('arx-login');
@@ -62,25 +70,28 @@ test('the administrator revokes a sign-in; the user signs out everywhere', async
   const phone = await device(browser, `198.19.${run}.21`);
   const laptop = await device(browser, `198.19.${run}.22`);
   const admin = await device(browser, `198.19.${run}.23`);
-  await signIn(admin.page, 'joni', 'pw-joni');
-  // a clean start on a reused fixture: no earlier sign-ins of dana, no other sign-ins of the administrator
+  // CAL-MINE-SPECS-2580: this spec has its own two users (ofer = administrator, ron = the user with two devices); no other spec signs them
+  // in, so what the card lists for them is exactly what this spec made. The card lists every remote sign-in of the fixture, so the
+  // counts below are taken over the rows of these two users only.
+  await signIn(admin.page, 'ofer', 'pw-ofer');
+  // a clean start on a reused fixture: no earlier sign-ins of ron, no other sign-ins of the administrator
   await admin.page.evaluate(async () => {
-    await fetch('api/v1/auth/sessions?user_id=u-viewer', { method: 'DELETE' });
+    await fetch('api/v1/auth/sessions?user_id=u-sess-user', { method: 'DELETE' });
     const mine = (await (await fetch('api/v1/auth/sessions')).json()).sessions as { id: string; current: boolean }[];
     for (const s of mine.filter((x) => !x.current)) await fetch(`api/v1/auth/sessions/${s.id}`, { method: 'DELETE' });
   });
-  await signIn(phone.page, 'dana', 'pw-dana');
-  await signIn(laptop.page, 'dana', 'pw-dana');
+  await signIn(phone.page, 'ron', 'pw-ron');
+  await signIn(laptop.page, 'ron', 'pw-ron');
   const laptopId = await currentSessionId(laptop.page);
 
   // הגדרות › גישה מרחוק: every remote sign-in, the administrator's own marked
   await admin.page.goto(`${ARX}#/system/diagnostics?tab=remote`);
   const card = admin.page.locator('system-diagnostics [data-remote-sessions-card]');
   await expect(card).toBeVisible();
-  const rows = card.locator('sw-remote-sessions [data-remote-session]');
+  const rows = card.locator('sw-remote-sessions [data-remote-session]').filter({ hasText: /רון דגן|עופר שגיא/ });
   await expect(rows).toHaveCount(3);
-  await expect(card.locator('sw-remote-sessions [data-remote-session] [data-current]')).toHaveCount(1);
-  await expect(card.locator(`[data-remote-session="${laptopId}"]`)).toContainText('דנה כהן');
+  await expect(rows.locator('[data-current]')).toHaveCount(1);
+  await expect(card.locator(`[data-remote-session="${laptopId}"]`)).toContainText('רון דגן');
   await expect(card.locator(`[data-remote-session="${laptopId}"]`)).toContainText('דפדפן');
   await card.scrollIntoViewIfNeeded();
   await admin.page.screenshot({ path: test.info().outputPath('arx-p2-sessions-card.png'), fullPage: true });
@@ -90,7 +101,7 @@ test('the administrator revokes a sign-in; the user signs out everywhere', async
   await expect(card.locator('sw-remote-sessions [data-remote-sessions-message]')).toHaveText('הכניסה נותקה.');
   await expect(rows).toHaveCount(2);
   // the laptop's next load: the sign-in page, saying why (its refreshed token is refused too)
-  await laptop.page.reload();
+  await reload(laptop.page);
   await expect(laptop.page.locator('arx-login')).toBeVisible();
   await expect(laptop.page.locator('arx-login [data-arx-notice]')).toContainText('הכניסה במכשיר הזה נותקה');
   expect((await laptop.page.request.get(`${ARX}api/v1/me`)).status()).toBe(401);
@@ -98,10 +109,10 @@ test('the administrator revokes a sign-in; the user signs out everywhere', async
   expect(revoked.rows.some((r: { action: string; reason: string }) => r.action === 'auth.remote_session.revoked' && r.reason === 'revoked_by_admin')).toBe(true);
 
   // the laptop signs in again; from the phone, the profile menu's "הסשנים שלי" lists both
-  await signIn(laptop.page, 'dana', 'pw-dana');
+  await signIn(laptop.page, 'ron', 'pw-ron');
   const tails = [await refreshTail(phone.page), await refreshTail(laptop.page)];
   for (const tail of tails) expect(await refreshTokenState(phone.page, tail)).toMatchObject({ revoked: false });
-  await phone.page.reload();
+  await reload(phone.page);
   await expect(phone.page.locator('sw-app')).toBeVisible();
   // CR-013: the user menu opens from the avatar (these contexts are 1440 px wide: the rail's foot); "הכניסות שלי" is a section of it
   await phone.page.locator('sw-app [data-profile-menu]').click();
@@ -120,14 +131,14 @@ test('the administrator revokes a sign-in; the user signs out everywhere', async
   await everywhere.click();
   await expect(phone.page.locator('arx-login')).toBeVisible();
   await expect(phone.page.locator('arx-login [data-arx-notice]')).toHaveText('יצאת מ־SmplWise Arx בכל המכשירים.');
-  await laptop.page.reload();
+  await reload(laptop.page);
   await expect(laptop.page.locator('arx-login')).toBeVisible();
   for (const tail of tails) expect(await refreshTokenState(phone.page, tail)).toMatchObject({ revoked: true }); // the HA sign-ins too
   const stores = await phone.page.evaluate(() => ({ hass: localStorage.getItem('hassTokens'), arx: localStorage.getItem('arx.auth.v1') }));
   expect(stores).toEqual({ hass: null, arx: null });
 
   // the administrator is untouched
-  await admin.page.reload();
-  await expect(admin.page.locator('system-diagnostics [data-remote-sessions-card] [data-remote-session]')).toHaveCount(1);
+  await reload(admin.page);
+  await expect(admin.page.locator('system-diagnostics [data-remote-sessions-card] [data-remote-session]').filter({ hasText: /רון דגן|עופר שגיא/ })).toHaveCount(1);
   for (const d of [phone, laptop, admin]) await d.context.close();
 });

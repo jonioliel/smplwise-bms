@@ -14,6 +14,8 @@ Seeded HA users (password = pw-<username>):
     dana  u-viewer  Arx viewer, remote flag on
     avi   u-mfa     Arx viewer, remote flag on, MFA code 123456
     noa   u-noflag  Arx viewer, NO remote flag (remote.policy = flag refuses her)
+    ofer  u-sess-admin  Arx system_admin, remote flag on - evidence-arx-sessions.spec.ts only (CAL-MINE-SPECS-2580)
+    ron   u-sess-user   Arx viewer, remote flag on - evidence-arx-sessions.spec.ts only (his own data: no other spec signs him in)
 plus a site / building / floor so the viewer's map has something to show.
 
 Run it (a fresh data dir each time; `npm run build` first - the UI is served from frontend/dist):
@@ -78,6 +80,10 @@ USERS = [
     (FakeUser("u-viewer", "dana", "pw-dana", "דנה כהן"), "viewer", True),
     (FakeUser("u-mfa", "avi", "pw-avi", "אבי לוי", mfa_code="123456"), "viewer", True),
     (FakeUser("u-noflag", "noa", "pw-noa", "נועה"), "viewer", False),
+    # CAL-MINE-SPECS-2580: the sessions spec counts sign-ins; it has its own two users so no other spec's sign-ins (or a half-run
+    # second-factor enrolment of dana) can change what it counts or how it signs in
+    (FakeUser("u-sess-admin", "ofer", "pw-ofer", "עופר שגיא", is_admin=True), "system_admin", True),
+    (FakeUser("u-sess-user", "ron", "pw-ron", "רון דגן"), "viewer", True),
 ]
 
 
