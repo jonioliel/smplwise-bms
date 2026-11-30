@@ -162,7 +162,10 @@ export interface JobsReply {
   jobs: Job[] | null;
   missing?: string[];
   writes_enabled: boolean | null;
+  /** False while any polled job is missing from WisKey's list (its end is unknown - WA4-2580). */
   done: boolean;
+  /** WA4-2580 (additive): nothing found is still active - asking again changes nothing. */
+  settled?: boolean;
 }
 
 const BASE = 'access-control/schedules';

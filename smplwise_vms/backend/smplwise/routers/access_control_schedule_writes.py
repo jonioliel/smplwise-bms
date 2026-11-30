@@ -736,8 +736,11 @@ def schedule_jobs(request: Request, principal: Principal = Depends(_admin_get), 
         return {"state": reply.get("state"), "last_error": reply.get("last_error"), "jobs": None, "writes_enabled": None, "done": False}
     jobs = [j for j in ops["jobs"] + ops["archive"] if not wanted or j["id"] in wanted]
     missing = [i for i in wanted if i not in {j["id"] for j in jobs}]
+    # WA4-2580 (WA4-08): a job WisKey's list no longer carries has an UNKNOWN end - never "done". `settled` (additive): nothing found is
+    # still active, so asking again changes nothing (the screen stops following and says which jobs were not found any more)
+    settled = all(j["status"] not in sw.JOB_ACTIVE for j in jobs)
     return {"state": "ready", "last_error": None, "fetched_at": reply.get("fetched_at"), "jobs": jobs, "missing": missing, "writes_enabled": ops["writes_enabled"],
-            "done": all(j["status"] not in sw.JOB_ACTIVE for j in jobs)}
+            "done": settled and not missing, "settled": settled}
 
 
 @router.get("/access-control/schedules/claims")

@@ -142,7 +142,7 @@ def profiles_view(request: Request, auth: ia.Authority = Depends(_editor)) -> di
     if features["view"]["available"] is False:
         return {**base, "state": "unsupported", "last_error": features["view"]["reason"]}
     reply = _read_policy(request, auth.principal.user_id)
-    return {**base, "state": reply.get("state"), "last_error": reply.get("last_error"), "fetched_at": reply.get("fetched_at"), "policy": reply.get("policy")}
+    return {**base, "state": reply.get("state"), "last_error": reply.get("last_error"), "fetched_at": reply.get("fetched_at"), "policy": wp.view_policy(reply.get("policy"))}
 
 
 # ---------------------------------------------------------------- preview
@@ -209,10 +209,12 @@ def profiles_preview(request: Request, principal: Principal = Depends(_editor_ro
     unmanaged = sorted(s for s in added if s in by_id and not by_id[s]["lock_enabled"])
     if unmanaged:
         raise act.refuse(ApiError(422, "profiles_unmanaged_lock", "לחלק מהעמדות שנבחרו אין מנעול מנוהל, ולכן אי אפשר לשייך אותן לקבוצה.", details={"stations": unmanaged}))
-    diff = wp.diff_rows(before, values)
+    # WA4-2580 (WA4-09): what the projection could not carry is sent back as WisKey holds it; a changed one is diffed against WisKey's value
+    diff = wp.diff_rows(wp.shown_before(current, values), values)
+    sent = wp.preserve(current, values)
     act.details.update(base_revision=body.revision, diff_rows=len(diff))
     try:
-        reply = intercom_sync.SYNC.action(settings, "preview", lambda call: wp.preview(call, body.revision, values), wp.project_preview, who=principal.user_id,
+        reply = intercom_sync.SYNC.action(settings, "preview", lambda call: wp.preview(call, body.revision, sent), wp.project_preview, who=principal.user_id,
                                           lane=wp.LANE, channel=wp.CHANNEL)
     except ApiError as exc:
         code = str(exc.details.get("wiskey_code") or exc.code)

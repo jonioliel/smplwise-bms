@@ -24,7 +24,7 @@ export type DoorTechKind = 'hold_save' | 'hold_delete' | 'code_write' | 'program
 
 /** `acknowledged` / `partial`: the server's success; `refused` (WisKey answered a refusal - its reason in `code`), `not_sent`, `unknown`
  * (sent, no clear answer); `sending` is the screen's own while a request is out, `sent` an attempt row with no outcome yet. */
-type DoorTechStatus = 'sending' | 'sent' | 'acknowledged' | 'partial' | 'refused' | 'not_sent' | 'unknown';
+type DoorTechStatus = 'sending' | 'sent' | 'acknowledged' | 'partial' | 'unverified' | 'refused' | 'not_sent' | 'unknown';
 
 interface DoorTechHistory {
   kind: DoorTechKind;
@@ -65,7 +65,9 @@ interface HoldReply {
 export interface DoorTechReply {
   station_id: string;
   kind: DoorTechKind;
-  status: 'acknowledged' | 'partial';
+  /** `unverified` (WA4-2580): WisKey answered success but its read-back contradicts the write - shown as an unknown outcome, `partial`
+   * carries the reason (`readback_mismatch`). */
+  status: 'acknowledged' | 'partial' | 'unverified';
   partial: string | null;
   command_id: string;
   at: string | null;

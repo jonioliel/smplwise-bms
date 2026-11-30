@@ -408,11 +408,13 @@ export class SystemWiskeyValidation extends LitElement {
     const done = pulses[0];
     if (done) {
       const awaiting = done.c.status === 'pending' && done.c.reason === 'awaiting_witness';
+      // WA4-2580 (WA4-04): a pulse cut by a restart is `pending` / `result_unknown` - the door may have opened, so the witness may still answer
+      const askWitness = awaiting || (done.c.status === 'pending' && done.c.reason === 'result_unknown');
       return html`<div class="pulse" data-lv-pulse-result=${done.c.status}>
         <div class="phead"><sw-badge kind=${awaiting ? 'stale' : statusKind(done.c.status)} label=${awaiting ? tr('ממתין לעד') : done.c.status_text}></sw-badge><span class="clabel">${done.c.label}</span></div>
         ${done.c.reason_text ? html`<div class="reason">${done.c.reason_text}</div>` : nothing}
         ${detailLine(done.c) ? html`<div class="muted detail">${detailLine(done.c)}</div>` : nothing}
-        ${awaiting
+        ${askWitness
           ? html`<div class="verdicts" data-lv-witness>${(['opened', 'not_opened', 'unsure'] as WitnessVerdict[]).map(
               (v) => html`<sw-button size="sm" variant=${v === 'opened' ? 'primary' : 'secondary'} ?disabled=${this.busy} data-lv-verdict=${v} @click=${() => void this.witness(done.runId, v)}>${WITNESS_TEXT[v]}</sw-button>`,
             )}</div>`

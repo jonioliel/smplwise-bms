@@ -47,7 +47,7 @@ from pydantic import BaseModel, ConfigDict, StrictBool, StrictInt
 
 from ..audit import audit
 from ..auth import current_principal_ro, get_conn, get_read_conn, read_gate, settings_of
-from ..db import set_setting
+from ..db import set_setting, unlocked
 from ..errors import ApiError, forbidden
 from ..rbac import INSTALLATION, Principal, require
 from ..services import access_control_triage_store as store
@@ -426,10 +426,13 @@ def alert_action(request: Request, station_id: str, kind: str, action: str, prin
 
 
 def _fresh_alerts(act: _Action) -> dict[str, Any]:
-    """WisKey's fleet alerts read now (the READ channel; not the served cache): the compare-and-set revision and this alert's state."""
+    """WisKey's fleet alerts read now (the READ channel; not the served cache): the compare-and-set revision and this alert's state.
+    WA4-2580 (WA4-01): the round trip (up to the command timeout) runs without the request's write lock - `unlocked` commits what the
+    request wrote so far and takes the lock back after it; a refusal row is written after it, on the re-locked connection."""
     try:
-        reply = intercom_sync.SYNC.command(settings_of(act.request), "alerts", lambda call: tr.ad.fleet_alerts(call, "", True), tr.project_alert_page,
-                                           who=act.principal.user_id, channel="read")
+        with unlocked(act.conn):
+            reply = intercom_sync.SYNC.command(settings_of(act.request), "alerts", lambda call: tr.ad.fleet_alerts(call, "", True), tr.project_alert_page,
+                                               who=act.principal.user_id, channel="read")
     except ApiError as exc:
         raise act.refuse(ApiError(exc.status, exc.code, tpl("רשימת ההתראות לא נקראה, ולכן הפעולה לא נשלחה: {user_message}", user_message=exc.user_message), retryable=exc.retryable)) from None
     if reply.get("state") != "ready" or reply.get("alerts") is None:

@@ -17,6 +17,10 @@ export interface SchedMock {
   checkingPolls: number;
   /** The integration allows schedule writes to the stations (rc.10: never). */
   writesEnabled: boolean;
+  /** WA4-2580: stations whose deploy job WisKey's list stops carrying once it reached its final state (`missing` in the progress). */
+  goneAt: Set<string>;
+  /** WA4-2580: answer `done` as the server did before WA4-08 (every FOUND job final, a missing one ignored) - the compare page's "before". */
+  legacyDone: boolean;
   /** WISKEY-SCHED-READS-2520: the signed schedule reads' support state (default: WisKey does not list them) and their rows. */
   readsSupport: { state: string; reason: string | null; contract: string };
   reads: any[];
@@ -41,6 +45,8 @@ export function newSchedMock(over: Partial<SchedMock> = {}): SchedMock {
     refuse: {},
     unknown: new Set(),
     failAt: new Set(),
+    goneAt: new Set(),
+    legacyDone: false,
     checkingPolls: 1,
     writesEnabled: false,
     readsSupport: { state: 'unsupported', reason: 'not_listed', contract: 'wiskey-schedule-reads.v1' },
@@ -164,8 +170,12 @@ export async function installSchedWritesMock(page: Page, m: SchedMock): Promise<
           }
           j.revision += 1;
         }
-        const jobs = m.jobs.filter((j) => !ids.length || ids.includes(j.id));
-        return json(route, { state: 'ready', last_error: null, fetched_at: NOW, jobs: clone(jobs), missing: [], writes_enabled: m.writesEnabled, done: jobs.every((j) => !['pending', 'queued', 'checking'].includes(j.status)) });
+        const listed = m.jobs.filter((j) => !(m.goneAt.has(j.station_id) && !['pending', 'queued', 'checking'].includes(j.status)));
+        const jobs = listed.filter((j) => !ids.length || ids.includes(j.id));
+        const missing = ids.filter((i) => !jobs.some((j) => j.id === i));
+        const settled = jobs.every((j) => !['pending', 'queued', 'checking'].includes(j.status));
+        return json(route, { state: 'ready', last_error: null, fetched_at: NOW, jobs: clone(jobs), missing, writes_enabled: m.writesEnabled,
+          done: m.legacyDone ? settled : settled && !missing.length, ...(m.legacyDone ? {} : { settled }) });
       }
       return route.fallback();
     }

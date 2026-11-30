@@ -52,7 +52,7 @@ export const en = {
   l_events_ok: 'Last resume {at}: {delivered} new events, {duplicates} duplicates filtered. {caught}',
   l_events_gap: 'A gap in the door events: {start} to {end} ({why}). The events in this range did not reach Arx - the history there is incomplete.',
   l_events_unsupported: 'This WisKey version does not offer a continuous resume of events, so events that happened while Arx or WisKey was off may be missing.',
-  l_events_failed: 'The last resume ({at}) did not succeed ({code}); Arx will try again. An event is not lost as long as WisKey keeps it.',
+  l_events_failed: 'The last resume ({at}) did not succeed ({code}); Arx will try again from the same point. If WisKey deletes events that were not read yet meanwhile, a gap is recorded.',
   l_no_error: 'No error.',
   l_error: '{code}',
   // how to fix: x_<fix_code> (FIX)

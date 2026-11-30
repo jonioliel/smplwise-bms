@@ -157,11 +157,18 @@ def project_group(g: dict[str, Any]) -> dict[str, Any]:
 
 def project_policy(raw: Any) -> dict[str, Any]:
     """`profiles/settings_get`: the whole policy as the editor needs it. Templates are COUNTED only (they carry default profile values,
-    which this screen never shows nor sends - WisKey keeps them as they are when a write leaves them out)."""
+    which this screen never shows nor sends - WisKey keeps them as they are when a write leaves them out).
+
+    WA4-2580 (WA4-09): `_wiskey` (server-side only - routers strip it before answering) keeps WisKey's own copy of every definition the
+    projection does not carry exactly (a field type Arx does not know, a label or option beyond Arx's limits, a condition of another
+    shape, a key Arx does not know) and of every definition beyond Arx's maxima, so a save of something else writes them back unchanged
+    (`preserve`) and a save that changes one shows what really changes (`shown_before`)."""
     if not isinstance(raw, dict) or ad._int(raw.get("revision")) is None:
         raise ValueError("unexpected profiles/settings_get answer")
-    fields = [project_field(f) for f in (raw.get("fields") if isinstance(raw.get("fields"), list) else [])[:FIELDS_MAX] if isinstance(f, dict) and _pid(f.get("id"))]
-    groups = [project_group(g) for g in (raw.get("groups") if isinstance(raw.get("groups"), list) else [])[:GROUPS_MAX] if isinstance(g, dict) and _pid(g.get("id"))]
+    raw_fields = [f for f in (raw.get("fields") if isinstance(raw.get("fields"), list) else []) if isinstance(f, dict) and _pid(f.get("id"))]
+    raw_groups = [g for g in (raw.get("groups") if isinstance(raw.get("groups"), list) else []) if isinstance(g, dict) and _pid(g.get("id"))]
+    fields = [project_field(f) for f in raw_fields[:FIELDS_MAX]]
+    groups = [project_group(g) for g in raw_groups[:GROUPS_MAX]]
     templates = raw.get("templates") if isinstance(raw.get("templates"), list) else []
     return {
         "revision": ad._int(raw.get("revision")),
@@ -169,7 +176,55 @@ def project_policy(raw: Any) -> dict[str, Any]:
         "fields": fields,
         "groups": groups,
         "templates": len(templates),
+        "_wiskey": {
+            "fields": {f["id"]: copy.deepcopy(f) for f, p in zip(raw_fields, fields) if not _carried(f, p)},
+            "groups": {g["id"]: copy.deepcopy(g) for g, p in zip(raw_groups, groups) if not _carried(g, p)},
+            "cut_fields": copy.deepcopy(raw_fields[FIELDS_MAX:]),
+            "cut_groups": copy.deepcopy(raw_groups[GROUPS_MAX:]),
+        },
     }
+
+
+def _carried(raw: dict[str, Any], projected: dict[str, Any]) -> bool:
+    """Whether the projection holds WisKey's definition exactly: no key Arx does not know, and every value as WisKey sent it (a group's
+    absent `station_ids` and the projection's `None` are the same: Arx writes it back as it always did)."""
+    if set(raw) - set(projected):
+        return False
+    return all(raw.get(k) == v for k, v in projected.items() if not (k == "station_ids" and v is None and "station_ids" not in raw))
+
+
+def view_policy(policy: dict[str, Any] | None) -> dict[str, Any] | None:
+    """The policy as the browser gets it: without `_wiskey`."""
+    return None if policy is None else {k: v for k, v in policy.items() if not k.startswith("_")}
+
+
+def preserve(current: dict[str, Any], values: dict[str, Any]) -> dict[str, Any]:
+    """WA4-2580 (WA4-09): the values to SEND for a confirmed draft: every definition the projection could not carry and the draft left as
+    the editor got it goes back as WisKey holds it (never rewritten by an unrelated save), and the definitions beyond Arx's maxima are
+    appended unchanged. A definition the operator did change is sent as the draft says (`shown_before` puts it in the diff)."""
+    keep = current.get("_wiskey") or {}
+    before = values_of(current)
+    out = copy.deepcopy(values)
+    for kind in ("fields", "groups"):
+        projected = {x["id"]: x for x in before.get(kind) or []}
+        raw = keep.get(kind) or {}
+        out[kind] = [copy.deepcopy(raw[x["id"]]) if x["id"] in raw and x == projected.get(x["id"]) else x for x in out.get(kind) or []]
+        ids = {x["id"] for x in out[kind]}
+        out[kind] += [copy.deepcopy(x) for x in keep.get("cut_" + kind) or [] if x.get("id") not in ids]
+    return out
+
+
+def shown_before(current: dict[str, Any], values: dict[str, Any]) -> dict[str, Any]:
+    """WA4-2580 (WA4-09): the baseline of the confirmed diff - the projection, except a definition the projection could not carry and the
+    draft changes: there the baseline is WisKey's own value of each property, so the diff shows what the save really replaces."""
+    keep = current.get("_wiskey") or {}
+    out = values_of(current)
+    for kind, props in (("fields", FIELD_PROPS), ("groups", GROUP_PROPS)):
+        draft = {x["id"]: x for x in values.get(kind) or []}
+        raw = keep.get(kind) or {}
+        out[kind] = [{**x, **{p: copy.deepcopy(raw[x["id"]].get(p)) for p in props}} if x["id"] in raw and draft.get(x["id"]) not in (None, x) else x
+                     for x in out[kind]]
+    return out
 
 
 def values_of(policy: dict[str, Any]) -> dict[str, Any]:

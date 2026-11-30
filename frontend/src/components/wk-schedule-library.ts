@@ -143,7 +143,8 @@ export class WkScheduleLibrary extends LitElement {
   // deploy
   @state() private deploying: LibrarySchedule | null = null;
   @state() private targets: Target[] = [];
-  @state() private progress: { results: DeployResult[]; jobs: Record<string, Job>; done: boolean; writesEnabled: boolean | null } | null = null;
+  /** `missing`: jobs WisKey's list no longer carries (their end is unknown); `settled`: nothing found is still active (WA4-2580). */
+  @state() private progress: { results: DeployResult[]; jobs: Record<string, Job>; done: boolean; writesEnabled: boolean | null; missing?: string[]; settled?: boolean } | null = null;
   // misc
   @state() private ask: Ask | null = null;
   @state() private note: Note | null = null;
@@ -693,12 +694,12 @@ export class WkScheduleLibrary extends LitElement {
       if (r.jobs) {
         const jobs = { ...p.jobs };
         for (const j of r.jobs) jobs[j.id] = j;
-        this.progress = { ...p, jobs, done: r.done, writesEnabled: r.writes_enabled };
+        this.progress = { ...p, jobs, done: r.done, writesEnabled: r.writes_enabled, missing: r.missing ?? [], settled: r.settled ?? r.done };
       }
     } catch {
       /* the next tick asks again; the lines keep the last known state */
     }
-    if (!this.progress?.done && Date.now() - this.pollStarted < POLL_MAX_MS && this.deploying) this.pollTimer = window.setTimeout(() => void this.poll(), POLL_MS);
+    if (!this.progress?.done && !this.progress?.settled && Date.now() - this.pollStarted < POLL_MAX_MS && this.deploying) this.pollTimer = window.setTimeout(() => void this.poll(), POLL_MS);
     else this.changed();
   }
 
@@ -1034,11 +1035,24 @@ export class WkScheduleLibrary extends LitElement {
 
   private renderProgress() {
     const p = this.progress!;
-    return html`<div class="panel prog" data-se-progress data-done=${String(p.done)}>
-      <h4>${p.done ? html`<sw-icon name="check" size=${14}></sw-icon>${sed('progressDone')}` : html`<span class="spin" aria-hidden="true"></span>${sed('progressRunning')}`}</h4>
+    const gone = new Set(p.missing ?? []);
+    // WA4-2580 (WA4-08): jobs WisKey no longer lists have an unknown end - never "finished"
+    const unknownEnd = !p.done && !!p.settled && gone.size > 0;
+    return html`<div class="panel prog" data-se-progress data-done=${String(p.done)} data-unknown=${String(unknownEnd)}>
+      <h4>${p.done
+        ? html`<sw-icon name="check" size=${14}></sw-icon>${sed('progressDone')}`
+        : unknownEnd
+          ? html`${sed('progressUnknown')}`
+          : html`<span class="spin" aria-hidden="true"></span>${sed('progressRunning')}`}</h4>
       ${p.writesEnabled === false ? html`<p class="warn" data-se-writes-off>${sed('writesOff')}</p>` : nothing}
       ${p.results.map((r) => {
         const job = r.job ? p.jobs[r.job.id] ?? r.job : null;
+        if (r.job && gone.has(r.job.id)) {
+          return html`<div class="row" data-se-result=${r.station?.id ?? r.plan_id} data-status="missing">
+            <div class="main"><span class="t">${r.station?.name ?? this.stationName(r.station?.id)}</span><span class="s">${sed('jobMissing')}</span></div>
+            <sw-badge kind=${KIND.unknown} label=${sed('jobMissingBadge')}></sw-badge>
+          </div>`;
+        }
         const status = job ? JOB_STATES[job.status ?? ''] ?? job.status ?? '' : sed(`st_${r.status}` as 'st_queued');
         // a failed job says why it failed; the creation-time blockers would only blur that
         const why = job ? (job.error ? reasonOf(job.error) : ((job.blockers ?? []).filter(Boolean) as string[]).map((b) => reasonOf(b)).join(' · ')) : reasonOf(r.code) || r.reason || '';

@@ -44,6 +44,9 @@ BRIDGE_SILENT_S = 300  # the bridge pushes its signed directory every 60 s; 5 mi
 PROBE_TIMEOUT_S = 20.0
 READ_TIMEOUT_S = 6.0
 MIN_PROBE_INTERVAL_S = 5.0
+# WA4-2580 (WA4-02): the last probe speaks for the key it signed with, and only for this long - an older probe, or one of another key
+# (a new pairing code, an emergency revoke and re-pair, a restored backup), is "not checked" (verdict unknown), never "paired"
+PROBE_MAX_AGE_S = 900.0
 FINGERPRINT_LABEL = b"arx-wiskey-pairing-fingerprint.v1"
 SERVICE_PREFIX = "arx-service:"
 # a refusal that only WisKey's verdict on the key explains (it closes a refused connect without a word; a reply under another key fails the MAC)
@@ -97,7 +100,7 @@ TEXT = {
     "events_ok": "המשך אחרון {at}: {delivered} אירועים חדשים, {duplicates} כפולים סוננו. {caught}",
     "events_gap": "פער באירועי הדלת: {start} עד {end} ({why}). האירועים בטווח הזה לא הגיעו ל־Arx - ההיסטוריה שם לא שלמה.",
     "events_unsupported": "גרסת WisKey לא מציעה המשך רציף של אירועים, ולכן אירועים שקרו בזמן ש־Arx או WisKey היו כבויים עלולים לחסור.",
-    "events_failed": "ההמשך האחרון ({at}) לא הצליח ({code}); Arx ינסה שוב. אירוע לא הולך לאיבוד כל עוד WisKey שומר אותו.",
+    "events_failed": "ההמשך האחרון ({at}) לא הצליח ({code}); Arx ינסה שוב מאותה נקודה. אם WisKey ימחק בינתיים אירועים שעוד לא נקראו - יירשם פער.",
     "no_error": "אין שגיאה.",
     "error": "{code}",
 }
@@ -184,14 +187,15 @@ ERROR_TEXT = {
     "clock_skew": "השעונים רחוקים מדי.",
 }
 
-PROBE: dict[str, Any] = {"last": None, "mono": 0.0}  # process memory: the last probe's public facts (a restart forgets it)
+PROBE: dict[str, Any] = {"last": None, "mono": 0.0, "fingerprint": None}  # process memory: the last probe's public facts and the fingerprint of
+# the key it signed with (a restart forgets it)
 _LOCK = threading.Lock()
 _OPENER_FOR_TESTS: Callable[[], Awaitable[Any]] | None = None
 
 
 def reset_for_tests() -> None:
     global _OPENER_FOR_TESTS
-    PROBE.update(last=None, mono=0.0)
+    PROBE.update(last=None, mono=0.0, fingerprint=None)
     _OPENER_FOR_TESTS = None
 
 
@@ -466,7 +470,7 @@ def status(conn: Any, settings: Any, *, now: float | None = None) -> dict[str, A
     now = time.time() if now is None else now
     data_dir = getattr(settings, "data_dir", None)
     k = key_facts(conn, data_dir)
-    p = PROBE["last"]
+    p = current_probe(k)
     lines = [_bridge_line(conn, now), _component_line(conn), _key_line(k), _acceptance_line(k, p), _discovery_line(settings, p),
              _provider_line(conn, settings), _rotation_line(conn, k), _events_line(conn), _error_line(p)]
     by = {ln["key"]: ln for ln in lines}
@@ -586,6 +590,11 @@ def probe(db: Any, settings: Any, *, force: bool = False) -> tuple[dict[str, Any
                 return ha_bridge.signing_key(c)
 
         opener = _OPENER_FOR_TESTS or bridge.websocket_opener(settings)
+        try:  # WA4-2580 (WA4-02): the fingerprint of the key this probe signs with, as `key_facts` computes it (never the material)
+            with db.connection(mode="read", label="wiskey pairing probe fingerprint") as c:
+                signed_with = key_facts(c, getattr(settings, "data_dir", None))["fingerprint"]
+        except Exception:  # noqa: BLE001 - an unreadable key: the probe is bound to no key and never says "paired"
+            signed_with = "unreadable"
         try:
             result = asyncio.run(asyncio.wait_for(_probe_async(opener, key_provider), PROBE_TIMEOUT_S))
         except asyncio.TimeoutError:
@@ -595,12 +604,24 @@ def probe(db: Any, settings: Any, *, force: bool = False) -> tuple[dict[str, Any
             log.info("wiskey pairing probe failed (%s)", type(exc).__name__)
             result = {"at": now_iso(), "accepted": None, "code": f"probe_error:{type(exc).__name__}"[:64], "outcome": "unknown",
                       "service_subject": None, "repository": None, "capabilities": None, "discovery_error": None}
-        PROBE.update(last=result, mono=time.monotonic())
+        PROBE.update(last=result, mono=time.monotonic(), fingerprint=signed_with)
         return result, True
 
 
+def current_probe(k: dict[str, Any], *, now_mono: float | None = None) -> dict[str, Any] | None:
+    """WA4-2580 (WA4-02): the last probe while it still speaks for the current key - the same fingerprint (`key_facts`) and younger than
+    PROBE_MAX_AGE_S; None otherwise (the acceptance line then says "not checked" and the verdict is unknown, never "paired")."""
+    p = PROBE["last"]
+    if p is None:
+        return None
+    age = (time.monotonic() if now_mono is None else now_mono) - float(PROBE.get("mono") or 0.0)
+    if PROBE.get("fingerprint") != k.get("fingerprint") or not 0 <= age <= PROBE_MAX_AGE_S:
+        return None
+    return p
+
+
 def forget_probe() -> None:
-    PROBE.update(last=None, mono=0.0)
+    PROBE.update(last=None, mono=0.0, fingerprint=None)
 
 
 register_reset(__name__, ("PROBE",), reset_for_tests)  # CR-BE-COMPLEXITY-B-2450: module-level tables (tests/test_singletons_registered.py)
