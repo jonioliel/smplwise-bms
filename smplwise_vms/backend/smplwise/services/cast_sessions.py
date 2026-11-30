@@ -529,12 +529,16 @@ def view(conn: sqlite3.Connection, principal: Principal, row: sqlite3.Row, cat: 
     access = access or _access(conn, principal)
     item = cat.items.get(row["device_key"])
     anchor = item.row.get("anchor_entity_id") if item else None
-    fa = store.floor_area(item) if item else {"floor_name": None, "area_name": None, "floor_id": None, "area_id": None}
+    # SMALLFIX-SAFETY-2580 (FIX-SA5-2573 Q4 = a): a screen whose approval was withdrawn is no longer in the catalog of targets, yet its
+    # casts (the one just ended by the withdrawal, the history) are still shown to their starter and the administrator - named from the
+    # screen's own row; `screen_name` is always text (empty only for a screen gone from the media table), never null
+    named = item or store.load_catalog(conn, approved_only=False, kind=TARGET_KINDS, only=row["device_key"]).items.get(row["device_key"])
+    fa = store.floor_area(named) if named else {"floor_name": None, "area_name": None, "floor_id": None, "area_id": None}
     cam = conn.execute("SELECT * FROM cameras WHERE id = ?", (row["camera_id"],)).fetchone()
     cam_name = _camera_name(cam) if cam is not None and camera_allowed(conn, principal, row["camera_id"], "video.live") else None
     restore = json.loads(row["restore_json"] or "{}")
     exp = row["expires_at"]
-    return {"session_id": row["session_id"], "device_key": row["device_key"], "screen_name": item.name if item else None, "floor_name": fa["floor_name"], "area_name": fa["area_name"],
+    return {"session_id": row["session_id"], "device_key": row["device_key"], "screen_name": named.name if named else "", "floor_name": fa["floor_name"], "area_name": fa["area_name"],
             "kind": row["kind"], "camera_id": row["camera_id"], "camera_name": cam_name, "profile": row["profile"], "state": _state(row),
             "started_at": row["started_at"], "expires_at": exp, "permanent": exp is None, "extended_n": row["extended_n"],
             "extensions_left": 0 if exp is None or row["kind"] != "camera" else max(0, MAX_EXTENSIONS - row["extended_n"]),

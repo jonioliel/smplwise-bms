@@ -523,7 +523,8 @@ def release_again_doors(conn: sqlite3.Connection, row: sqlite3.Row | None) -> li
     active: a release is addressed to the door's LATEST hold, which would be a later incident's. Empty = nothing to release again.
     Review 6 R6AD-02: an UNKNOWN release of an OPEN carries a `next_at` (its bounded retry was planned) although the incident already
     left `releasing`, so that retry never runs (`retry_tick` follows `releasing` incidents only); it is offered here like any other
-    held door - a person presses it, with the usual confirmation (`release` clears `next_at`)."""
+    held door - a person presses it, with the usual confirmation (`release` clears `next_at`). SMALLFIX-SAFETY-2580 removed that dead
+    release retry (no automatic retry of a physical action): an UNKNOWN release never carries a `next_at` any more."""
     if row is None or row["state"] != "released_partial" or row["drill"]:
         return []
     if active_incident(conn) is not None:
@@ -577,7 +578,11 @@ def release(conn: sqlite3.Connection, settings: Any, principal: Principal, *, to
     conn.execute("UPDATE door_emergency_incidents SET state = 'releasing', released_by = ?, released_at = ?, release_request_id = ? WHERE id = ?",
                  (principal.user_id, at, client_request_id, row["id"]))
     doors_ = conn.execute("SELECT station_id, relay FROM door_emergency_doors WHERE incident_id = ? AND phase = 'apply' AND state <> 'skipped'", (row["id"],)).fetchall()
-    conn.executemany("INSERT OR IGNORE INTO door_emergency_doors(incident_id, station_id, relay, phase, state) VALUES (?, ?, ?, 'release', 'pending')",
+    # SMALLFIX-SAFETY-2580: an incident whose earlier release sent nothing (every door UNKNOWN `not_sent:*`, the incident back in effect -
+    # `_recount`) keeps those rows; this new release by a person makes them pending again (the attempt count goes on)
+    conn.executemany("""INSERT INTO door_emergency_doors(incident_id, station_id, relay, phase, state) VALUES (?, ?, ?, 'release', 'pending')
+                        ON CONFLICT(incident_id, station_id, relay, phase) DO UPDATE SET state = 'pending', code = NULL, next_at = NULL, settled_at = NULL
+                        WHERE door_emergency_doors.state IN ('refused','unknown')""",
                      [(row["id"], d["station_id"], d["relay"]) for d in doors_])
     audit(conn, actor=principal, action="door.emergency.released" if not row["drill"] else "door.emergency.drill", decision="allowed",
           resource_type="door_emergency", resource_id=row["id"], reason="release_requested",
@@ -805,10 +810,12 @@ def _live_engine_v2() -> bool:
 
 
 def _retryable(row: sqlite3.Row, phase: str, engine: Any = None) -> bool:
-    """Which unknown outcomes may be retried (bounded): LOCK apply (the close direction) and the release of an OPEN (the close direction).
-    An OPEN apply (E-1) only while DW09_OPEN_RETRY_AFTER_UNKNOWN is True - OFF until the four WisKey DW-09 conditions are proven - OR
-    (WKR5-295) when the engine is the v2 engine whose every retry is a new attempt on the same fence (`v2_new_attempts`).
-    Never the release of a LOCK (it re-activates schedules)."""
+    """Which unknown outcomes may be retried (bounded): a LOCK apply (the close direction). An OPEN apply (E-1) only while
+    DW09_OPEN_RETRY_AFTER_UNKNOWN is True - OFF until the four WisKey DW-09 conditions are proven - OR (WKR5-295) when the engine is the
+    v2 engine whose every retry is a new attempt on the same fence (`v2_new_attempts`).
+    Never a release (SMALLFIX-SAFETY-2580, owner answer to FIX-WA3-2572 Q3: no automatic retry of a physical action - the planned retry of
+    an OPEN's release never ran anyway, `_recount` leaves `releasing` at the first settle; an UNKNOWN release stays UNKNOWN and the
+    operator uses "release again"). A LOCK's release was never retried (it re-activates schedules)."""
     # E-04 (Fable review 2, owner decision 2026-10-21 option C: "in an emergency we always open"): the E-1 retry is bounded (3 attempts, 10 s apart) and EVERY
     # attempt carries the SAME per-door request_id. Owner decision 2026-10-23 (WisKey DW-09): that retry stays OFF until WisKey's de-duplication, hold,
     # release-beats-stale-apply and duplicate contract are proven jointly (see DW09_OPEN_RETRY_AFTER_UNKNOWN). With the v2 engine the dispatcher's
@@ -817,7 +824,7 @@ def _retryable(row: sqlite3.Row, phase: str, engine: Any = None) -> bool:
         if row["kind"] != "open" or DW09_OPEN_RETRY_AFTER_UNKNOWN is True:
             return True
         return v2_new_attempts(engine) if engine is not None else _live_engine_v2()
-    return phase == "release" and row["kind"] == "open"
+    return False
 
 
 def _settle(db: Database, settings: Any, row: sqlite3.Row, phase: str, results: list[tuple[str, int, dwe.DoorOutcome]], sent_ms: list[int],
@@ -855,9 +862,32 @@ def _settle(db: Database, settings: Any, row: sqlite3.Row, phase: str, results: 
         dw.WORKER.wake()
 
 
+NOT_SENT_PREFIX = "not_sent:"  # an UNKNOWN outcome whose command never left Arx (`not_sent:lane_full`, `not_sent:deadline`)
+
+
+def _nothing_released(rows: list[sqlite3.Row]) -> bool:
+    """SMALLFIX-SAFETY-2580 (FIX-SA5-2573 Q3 = a): every release row ended UNKNOWN and none of their commands was sent."""
+    return bool(rows) and all(r["state"] == "unknown" and (r["code"] or "").startswith(NOT_SENT_PREFIX) for r in rows)
+
+
+def _release_failed(conn: sqlite3.Connection, row: sqlite3.Row, rows: list[sqlite3.Row]) -> None:
+    """SMALLFIX-SAFETY-2580 (FIX-SA5-2573 Q3 = a): a release that sent nothing released nothing - the incident goes back to in effect (its
+    apply result: whole or partial), the doors' programs stay paused, no "ended" notification; audited `door.emergency.release_failed`
+    and the managers get the alert "release failed". Never retried; the release rows stay UNKNOWN until a person releases again."""
+    apply_rows = conn.execute("SELECT state FROM door_emergency_doors WHERE incident_id = ? AND phase = 'apply'", (row["id"],)).fetchall()
+    back = "in_effect" if apply_rows and all(r["state"] == "acknowledged" for r in apply_rows) else "in_effect_partial"
+    if conn.execute("UPDATE door_emergency_incidents SET state = ? WHERE id = ? AND state = 'releasing'", (back, row["id"])).rowcount != 1:
+        return
+    audit(conn, actor=None, action="door.emergency.release_failed", decision="failed", resource_type="door_emergency", resource_id=row["id"],
+          reason="not_sent", details={"kind": row["kind"], "doors": len(rows), "state": back, "request_id": row["release_request_id"],
+                                      "released_by": row["released_by"], "drill": bool(row["drill"]),
+                                      "codes": sorted({r["code"] for r in rows if r["code"]})})
+    _notify_release_failed(conn, row["id"])
+
+
 def _recount(conn: sqlite3.Connection, incident_id: str, phase: str) -> None:
     row = incident_row(conn, incident_id)
-    rows = conn.execute("SELECT state FROM door_emergency_doors WHERE incident_id = ? AND phase = ?", (incident_id, phase)).fetchall()
+    rows = conn.execute("SELECT state, code FROM door_emergency_doors WHERE incident_id = ? AND phase = ?", (incident_id, phase)).fetchall()
     ok = sum(1 for r in rows if r["state"] == "acknowledged")
     failed = sum(1 for r in rows if r["state"] == "refused")
     unknown = sum(1 for r in rows if r["state"] == "unknown")
@@ -871,6 +901,9 @@ def _recount(conn: sqlite3.Connection, incident_id: str, phase: str) -> None:
             if new == "in_effect_partial" and not retry_left:
                 _notify_partial(conn, incident_id)  # once the bounded retries are spent (the dedupe key folds a repeat)
     elif row["state"] == "releasing" and not open_rows:
+        if not row["superseded_by"] and _nothing_released(rows):  # an OPEN's step over a LOCK keeps its own rule (the OPEN went out)
+            _release_failed(conn, row, rows)
+            return
         new = "released" if ok == len(rows) else "released_partial"
         conn.execute("UPDATE door_emergency_incidents SET state = ? WHERE id = ? AND state = 'releasing'", (new, incident_id))
         _notify_released(conn, incident_id)
@@ -878,11 +911,12 @@ def _recount(conn: sqlite3.Connection, incident_id: str, phase: str) -> None:
 
 def age_pending(db: Database, now: dt.datetime) -> int:
     """E-03: a door row still `pending` PENDING_MAX_S after its phase began (a dispatch that died, a thread lost with a restart) becomes UNKNOWN with the
-    code `deadline`, so the incident settles (partial headline, notification) instead of waiting for ever. The retry plan is the normal one."""
+    code `deadline`, so the incident settles (partial headline, notification) instead of waiting for ever. The retry plan is the normal one.
+    SMALLFIX-SAFETY-2580: a RELEASE row still `pending` was never claimed, so its command was never sent - code `not_sent:deadline`."""
     cutoff = dw.iso(now - dt.timedelta(seconds=PENDING_MAX_S))
     n = 0
     with db.connection() as conn:
-        rows = conn.execute("""SELECT d.incident_id, d.station_id, d.relay, d.phase, d.attempts, i.kind, i.drill FROM door_emergency_doors d
+        rows = conn.execute("""SELECT d.incident_id, d.station_id, d.relay, d.phase, d.state, d.attempts, i.kind, i.drill FROM door_emergency_doors d
                                JOIN door_emergency_incidents i ON i.id = d.incident_id
                                WHERE d.state IN ('pending','sent') AND d.next_at IS NULL
                                  AND ((d.phase = 'apply' AND i.requested_at < ? AND i.state IN ('applying','in_effect','in_effect_partial'))
@@ -890,24 +924,26 @@ def age_pending(db: Database, now: dt.datetime) -> int:
         for r in rows:
             attempts = r["attempts"] + 1
             retry = attempts < MAX_ATTEMPTS and _retryable(r, r["phase"]) and not r["drill"]
-            conn.execute("""UPDATE door_emergency_doors SET state = 'unknown', code = 'deadline', attempts = ?, last_at = ?, next_at = ?, settled_at = ?
+            code = NOT_SENT_PREFIX + "deadline" if r["phase"] == "release" and r["state"] == "pending" else "deadline"
+            conn.execute("""UPDATE door_emergency_doors SET state = 'unknown', code = ?, attempts = ?, last_at = ?, next_at = ?, settled_at = ?
                             WHERE incident_id = ? AND station_id = ? AND relay = ? AND phase = ?""",
-                         (attempts, dw.iso(now), dw.iso(now + dt.timedelta(seconds=RETRY_GAP_S)) if retry else None, None if retry else dw.iso(now),
+                         (code, attempts, dw.iso(now), dw.iso(now + dt.timedelta(seconds=RETRY_GAP_S)) if retry else None, None if retry else dw.iso(now),
                           r["incident_id"], r["station_id"], r["relay"], r["phase"]))
             audit(conn, actor=None, action="door.emergency.door_result", decision="failed", resource_type="door", resource_id=dw.door_key(r["station_id"], r["relay"]),
-                  reason="unknown", details={"incident_id": r["incident_id"], "phase": r["phase"], "code": "deadline", "attempt": attempts, "retry_planned": retry})
+                  reason="unknown", details={"incident_id": r["incident_id"], "phase": r["phase"], "code": code, "attempt": attempts, "retry_planned": retry})
             _recount(conn, r["incident_id"], r["phase"])
             n += 1
     return n
 
 
 def retry_tick(db: Database, settings: Any, now: dt.datetime) -> int:
-    """The bounded retries of unknown door outcomes (10 s apart, three attempts at most). Called by the door-windows worker."""
+    """The bounded retries of unknown APPLY outcomes (10 s apart, three attempts at most). Called by the door-windows worker. A release is
+    never retried (SMALLFIX-SAFETY-2580: its branch here never ran and was removed; `_retryable` plans none)."""
     age_pending(db, now)
     with db.connection(mode="read") as conn:
         due = conn.execute("""SELECT d.incident_id, d.phase FROM door_emergency_doors d JOIN door_emergency_incidents i ON i.id = d.incident_id
                               WHERE d.state = 'unknown' AND d.next_at IS NOT NULL AND d.next_at <= ? AND i.drill = 0
-                                AND ((d.phase = 'apply' AND i.state IN ('applying','in_effect','in_effect_partial')) OR (d.phase = 'release' AND i.state = 'releasing'))
+                                AND d.phase = 'apply' AND i.state IN ('applying','in_effect','in_effect_partial')
                               GROUP BY d.incident_id, d.phase""",
                            (dw.iso(now),)).fetchall()
     for r in due:
@@ -967,10 +1003,22 @@ def _notify_released(conn: sqlite3.Connection, incident_id: str) -> None:
     row = incident_row(conn, incident_id)
     if row["drill"]:
         return
-    for source in ("door.emergency.started", "door.emergency.partial"):
+    for source in ("door.emergency.started", "door.emergency.partial", "door.emergency.release_failed"):
         notify.emit(conn, notify.Signal(source, "door", f"emergency:{incident_id}", dedupe_key=f"{source}:{incident_id}", resolve=True))
     notify.emit(conn, notify.Signal("door.emergency.released", "door", f"emergency:{incident_id}", dedupe_key=f"door.emergency.released:{incident_id}",
                                     params=_params(conn, row), origin={"incident_id": incident_id}))
+
+
+def _notify_release_failed(conn: sqlite3.Connection, incident_id: str) -> None:
+    """SMALLFIX-SAFETY-2580: the managers' alert "release failed - the emergency is still in effect" (resolved by the incident's release)."""
+    from . import notify
+
+    row = incident_row(conn, incident_id)
+    if row["drill"]:
+        return
+    notify.emit(conn, notify.Signal("door.emergency.release_failed", "door", f"emergency:{incident_id}",
+                                    dedupe_key=f"door.emergency.release_failed:{incident_id}", params=_params(conn, row),
+                                    origin={"incident_id": incident_id}))
 
 
 def cancel_capture_leases(db: Database, incident_id: str) -> int:

@@ -613,6 +613,8 @@ def admin_update_device(key: str, request: Request, background: BackgroundTasks,
           details={"fields": result["changed"], **({"approved": bool(fields["approved"])} if "approved" in fields else {}), **({"public": bool(fields["public"])} if "public" in fields else {})})
     if "approved" in fields:
         store._refresh_index(conn)
+        if not fields["approved"]:
+            _end_unapproved_casts(request, conn, principal, key)
     _changed(background, "approval" if "approved" in fields else ("placed" if area_id and not fields else "curation"))
     return next(d for d in store.admin_rows(conn, tuple(mm.KINDS))["devices"] if d["key"] == key)
 
@@ -636,8 +638,19 @@ def admin_approve(request: Request, background: BackgroundTasks, principal: Prin
     counts = store.approve(conn, body.device_keys, body.approved, list(body.kinds) if body.kinds else None)
     audit(conn, actor=principal, action="media.approve", decision="allowed", resource_type="installation", resource_id="*", request_id=_rid(request),
           details={"approved": body.approved, "all_screens": body.device_keys is None and not body.kinds, **({"kinds": list(body.kinds)} if body.kinds else {}), **counts})
+    if not body.approved:
+        _end_unapproved_casts(request, conn, principal)
     _changed(background, "approval")
     return counts
+
+
+def _end_unapproved_casts(request: Request, conn: sqlite3.Connection, principal: Principal, key: str | None = None) -> int:
+    """SMALLFIX-SAFETY-2580 (FIX-SA5-2573 Q2 = a): a screen's approval withdrawn ends, in the same request, the running casts on it - token
+    revoked, ONE stop (and the restore rule's off), never retried, stop reason `admin`, `lost` = `not_approved` in the audit row - like
+    the cast switches (`cast_sessions.end_outlawed`), not at the janitor's next round (up to 30 s later)."""
+    from ..services import cast_sessions as cs
+
+    return cs.end_outlawed(conn, settings_of(request), principal, _rid(request), device_key=key)
 
 
 # ---------------------------------------------------------------- CR-016: up next and the library (MEDIA_PLAYERS_API.md 3.16 / 3.17)

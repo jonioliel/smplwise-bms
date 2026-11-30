@@ -74,6 +74,7 @@ LABELS: dict[str, tuple[str, str]] = {
     "door.emergency.partial": ("חירום: לא כל הדלתות אישרו", "Emergency: not all doors confirmed"),
     "door.emergency.verify": ("חירום: יש לאמת מול מערכת הכניסה", "Emergency: verify against the access system"),
     "door.emergency.link_lost": ("חירום: אין קשר עם מערכת הכניסה", "Emergency: no link to the access system"),
+    "door.emergency.release_failed": ("חירום: השחרור נכשל", "Emergency: release failed"),
     "door.emergency.released": ("מצב חירום הסתיים", "Emergency mode ended"),
     "door.emergency.drill": ("תרגיל חירום בדלתות", "Door emergency drill"),
     "incident.opened": ("אירוע חי נפתח", "Live incident opened"),

@@ -79,6 +79,7 @@ AFTER: tuple[Handler, ...] = (
     effects.remote_csp,
     effects.station_media_provider,
     effects.microphone_policy,
+    effects.multimedia_switched_off,
     identity.local_identity_changed,
     identity.local_switch_applied,
     identity.disarm_changed,

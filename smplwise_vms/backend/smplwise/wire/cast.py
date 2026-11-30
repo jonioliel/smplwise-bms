@@ -131,11 +131,11 @@ class CastSessionsSession(ExactModel):
     session_id: str
     device_key: str
     screen_name: str
-    floor_name: str
-    area_name: str
+    floor_name: str | None  # SMALLFIX-SAFETY-2580: a screen placed on no floor / area (as the client's own type always said)
+    area_name: str | None
     kind: str
     camera_id: str
-    camera_name: str
+    camera_name: str | None  # SMALLFIX-SAFETY-2580: null for a reader without video.live on the camera
     profile: str
     state: str
     started_at: str
@@ -163,11 +163,11 @@ class CastSession(ExactModel):
     session_id: str
     device_key: str
     screen_name: str
-    floor_name: str
-    area_name: str
+    floor_name: str | None  # SMALLFIX-SAFETY-2580: a screen placed on no floor / area (as the client's own type always said)
+    area_name: str | None
     kind: str
     camera_id: str
-    camera_name: str
+    camera_name: str | None  # SMALLFIX-SAFETY-2580: null for a reader without video.live on the camera
     profile: str
     state: str
     started_at: str
@@ -190,11 +190,11 @@ class CastStopSessionSession(ExactModel):
     session_id: str
     device_key: str
     screen_name: str
-    floor_name: str
-    area_name: str
+    floor_name: str | None  # SMALLFIX-SAFETY-2580: a screen placed on no floor / area (as the client's own type always said)
+    area_name: str | None
     kind: str
     camera_id: str
-    camera_name: str
+    camera_name: str | None  # SMALLFIX-SAFETY-2580: null for a reader without video.live on the camera
     profile: str
     state: str
     started_at: str

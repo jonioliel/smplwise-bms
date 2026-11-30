@@ -88,9 +88,20 @@ def _ctx(request: Request, conn: sqlite3.Connection, principal: Principal) -> sc
 
 
 def _require_any(conn: sqlite3.Connection, principal: Principal, perms: tuple[str, ...]) -> None:
+    """Any of `perms` anywhere (installation-wide or on a floor), else the audited 403. SMALLFIX-SAFETY-2580 (FIX-CD5-2573 Q1 = a): a
+    permission outside the automation module's own list (`scope.PERMS`: the schedule permissions) is read by its own reach, as the
+    restore route already does - a floor-scoped schedule grant counts like an installation-wide one."""
+    from ..services import ha_scope
+
     a = scope.Access(conn, principal)
-    if not a.any_of(perms):
-        require(conn, principal, perms[0], INSTALLATION)  # the audited 403
+    if a.any_of(perms):
+        return
+    for p in perms:
+        if p not in a.reach:
+            wide, floors = ha_scope.visible_floors(conn, principal, p)
+            if wide or floors:
+                return
+    require(conn, principal, perms[0], INSTALLATION)  # the audited 403
 
 
 def _manage(conn: sqlite3.Connection, principal: Principal) -> None:
