@@ -42,6 +42,7 @@ import logging
 import secrets
 import sqlite3
 import time
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 from zoneinfo import ZoneInfo
@@ -206,6 +207,8 @@ def sync_connection(conn: sqlite3.Connection, data_dir: Path, settings: dict[str
     if skip is not None or row is None or ad is None:
         return skip or {"skipped": "unknown_connection"}
     rep = _new_report()
+    watch = _RefusalWatch()
+    refused: list[tuple[Binding, dict[str, Any], Refused]] = []
     try:
         info = connection_info(row)
         h = ad.health(info)
@@ -226,8 +229,15 @@ def sync_connection(conn: sqlite3.Connection, data_dir: Path, settings: dict[str
                     raise
             if _pushes(b, info):
                 for op in _plan_push(conn, b):
-                    _apply_push(conn, b, op, _exec(ad, info, b, op), now, rep)
+                    res = _exec(ad, info, b, op)
+                    watch.see(res)  # R6RB-08: raises once one code refused REFUSALS_STOP entries and nothing was accepted
+                    if isinstance(res, Refused):
+                        refused.append((b, op, res))  # recorded at the end: a run that turns into a connection failure marks no entry
+                    else:
+                        _apply_push(conn, b, op, res, now, rep)
             rep["bindings"] += 1
+        for b, op, res in refused:
+            _apply_push(conn, b, op, res, now, rep)
         rep["state"] = "ok" if _ok(conn, row, settings, now) else _state_now(conn, cid)
     except SyncError as err:
         rep.update(_fail_audit(conn, row, settings, now, err))
@@ -318,6 +328,7 @@ def run_connection(db: Any, data_dir: Path, cid: str, now: dt.datetime, *, adapt
         lost = False
         halt: str | None = None
         renewed = MONO()
+        watch = _RefusalWatch()
         for b, ops in plans:
             for op in ops:
                 if MONO() - renewed >= RENEW_AFTER_S:
@@ -330,9 +341,13 @@ def run_connection(db: Any, data_dir: Path, cid: str, now: dt.datetime, *, adapt
                 if halt is not None:
                     break
                 try:
-                    done.append((b, op, _exec(ad, info, b, op)))
+                    res = _exec(ad, info, b, op)
+                    done.append((b, op, res))
+                    watch.see(res)
                 except SyncError as err:
                     failure = err
+                    if watch.tripped:
+                        done = [d for d in done if not isinstance(d[2], Refused)]  # R6RB-08: the calendar's refusal, not the entries'
                     break
             if failure is not None or lost or halt is not None:
                 break
@@ -579,6 +594,8 @@ def _local(utc: dt.datetime, tz: str) -> str:
 
 def _external_upsert(conn: sqlite3.Connection, settings: dict[str, Any], crow: sqlite3.Row, cal: sqlite3.Row, b: Binding, ev: ExtEvent, now: dt.datetime, rep: dict[str, Any]) -> None:
     stamp = model.iso(now)
+    if _not_busy(conn, settings, crow, b, ev, now, rep):
+        return  # CAL-BILL-2580 (CU4-07): free / declined / working-location: never a busy block in Arx
     if ev.series_uid:  # CU2-02: one instance of a provider series
         if _mapped(conn, b, ev.series_uid):
             rep["echo"] += 1  # the series row is the link; occurrence edits made outside Arx are a later refinement (contract 12.4 note)
@@ -620,6 +637,11 @@ def _external_upsert(conn: sqlite3.Connection, settings: dict[str, Any], crow: s
     tz = ev.tz or cal["tz"]
     title, notes = _filtered(ev, b.detail)
     if m is None:
+        m, row = _relink_import(conn, crow, b, ev, stamp)  # CAL-BILL-2580 (CU4-01): the copy a former binding left behind
+        if m is None and row is not None:
+            rep["echo"] += 1  # cancelled in Arx while it was not synchronised: it stays cancelled, no second copy, nothing removed outside
+            return
+    if m is None:
         eid = new_id("evt")
         owner = crow["owner_user_id"]
         _insert_event(conn, {
@@ -658,8 +680,47 @@ def _external_upsert(conn: sqlite3.Connection, settings: dict[str, Any], crow: s
     _flag_collisions(conn, settings, cal, row["id"], now, rep)
 
 
+def _not_busy(conn: sqlite3.Connection, settings: dict[str, Any], crow: sqlite3.Row, b: Binding, ev: ExtEvent, now: dt.datetime, rep: dict[str, Any]) -> bool:
+    """CAL-BILL-2580 (CU4-07): an outside entry that occupies no time (free, declined, a working-location entry ...) is not imported;
+    one imported earlier is removed again (it was a busy block that never was). True = handled here. Arx's own entries (the marker,
+    a linked series, a map row of origin `arx`) are never touched this way: Arx keeps what Arx booked."""
+    if getattr(ev, "busy", True) or ev.arx_id or (ev.series_uid and _mapped(conn, b, ev.series_uid)):
+        return False
+    m = conn.execute("SELECT origin FROM cal_sync_map WHERE binding_id = ? AND ext_uid = ?", (b.id, ev.ext_uid)).fetchone()
+    if m is not None and m["origin"] != "external":
+        return False
+    rep["not_busy"] = rep.get("not_busy", 0) + 1
+    if m is not None:
+        _external_delete(conn, settings, crow, b, ev.ext_uid, now, rep, reason="not_busy")  # R6RB-04: the audit row says why
+    return True
+
+
+def _relink_import(conn: sqlite3.Connection, crow: sqlite3.Row, b: Binding, ev: ExtEvent, stamp: str) -> tuple[sqlite3.Row | None, sqlite3.Row | None]:
+    """CAL-BILL-2580 (CU4-01, owner decision a): an imported entry stays in Arx when its binding goes (unbind, a removed connection),
+    marked `sync_flag = 'unsynced'`. Binding the same external calendar again re-links it by the provider's id (`source_ref`) instead
+    of importing it a second time. (map row, event row): both None = nothing to re-link; (None, row) = the copy left behind was
+    cancelled in Arx meanwhile - it stays cancelled and nothing is imported again; (map row, row) = re-linked, the caller applies the
+    provider's current version (no etag yet, so it counts as changed)."""
+    source = SOURCE_OF.get(crow["provider"], "arx")
+    gone = ",".join("?" * len(GONE_STATES))
+    row = conn.execute(f"SELECT * FROM cal_events e WHERE e.calendar_id = ? AND e.kind = 'external' AND e.source = ? AND e.source_ref = ? AND e.override_of IS NULL "
+                       "AND NOT EXISTS (SELECT 1 FROM cal_sync_map m WHERE m.binding_id = ? AND m.event_id = e.id) "
+                       f"ORDER BY CASE WHEN e.state IN ({gone}) THEN 1 ELSE 0 END, e.created_at, e.id LIMIT 1",
+                       (b.calendar_id, source, ev.ext_uid, b.id, *GONE_STATES)).fetchone()
+    if row is None:
+        return None, None
+    if row["state"] in GONE_STATES:
+        return None, row
+    conn.execute("INSERT INTO cal_sync_map(event_id, binding_id, ext_uid, ext_etag, last_pushed_revision, last_pulled_at, origin) VALUES (?,?,?,NULL,?,?, 'external')",
+                 (row["id"], b.id, ev.ext_uid, row["revision"], stamp))
+    if row["sync_flag"] == "unsynced":
+        conn.execute("UPDATE cal_events SET sync_flag = NULL WHERE id = ?", (row["id"],))
+    m = conn.execute("SELECT * FROM cal_sync_map WHERE binding_id = ? AND ext_uid = ?", (b.id, ev.ext_uid)).fetchone()
+    return m, conn.execute("SELECT * FROM cal_events WHERE id = ?", (row["id"],)).fetchone()
+
+
 def _external_delete(conn: sqlite3.Connection, settings: dict[str, Any], crow: sqlite3.Row, b: Binding, ext_uid: str, now: dt.datetime, rep: dict[str, Any],
-                     single: Callable[[sqlite3.Row], bool] | None = None) -> None:
+                     single: Callable[[sqlite3.Row], bool] | None = None, *, reason: str | None = None) -> None:
     m = conn.execute("SELECT * FROM cal_sync_map WHERE binding_id = ? AND ext_uid = ?", (b.id, ext_uid)).fetchone()
     if m is None:
         return
@@ -683,7 +744,8 @@ def _external_delete(conn: sqlite3.Connection, settings: dict[str, Any], crow: s
     occ.rebuild(conn, row["id"], settings, now)
     conn.execute("DELETE FROM cal_sync_map WHERE binding_id = ? AND ext_uid = ?", (b.id, ext_uid))
     rep["cancelled"] += 1
-    audit(conn, actor=None, action="calendar.sync.cancel", decision="allowed", resource_type="calendar_event", resource_id=row["id"], details={"origin": m["origin"]})
+    audit(conn, actor=None, action="calendar.sync.cancel", decision="allowed", resource_type="calendar_event", resource_id=row["id"], reason=reason,
+          details={"origin": m["origin"]})
 
 
 # ---------------------------------------------------------------- collisions (C9: keep BOTH and flag)
@@ -724,6 +786,8 @@ def _plan_push(conn: sqlite3.Connection, b: Binding) -> list[dict[str, Any]]:
     """What has to go out for one binding: `push` (an Arx entry new or changed since its last push) and `delete` (an entry gone in Arx)."""
     ops: list[dict[str, Any]] = []
     for ev in conn.execute("SELECT * FROM cal_events WHERE calendar_id = ? AND override_of IS NULL ORDER BY id", (b.calendar_id,)).fetchall():
+        if _refused_as_is(ev, b):
+            continue  # CU4-02: the provider refused exactly this version for good - sent again once it changes (or an administrator keeps it)
         m = conn.execute("SELECT * FROM cal_sync_map WHERE binding_id = ? AND event_id = ?", (b.id, ev["id"])).fetchone()
         origin = m["origin"] if m is not None else ("external" if ev["kind"] == "external" else "arx")
         live = ev["state"] == "confirmed" and ev["sync_flag"] != "deleted_external"
@@ -736,14 +800,113 @@ def _plan_push(conn: sqlite3.Connection, b: Binding) -> list[dict[str, Any]]:
     return ops
 
 
+EVENT_REFUSALS = ("provider_error", "provider_answer_unreadable")  # CU4-02: a 4xx about THIS entry (bad request, conflict ...); auth / rate / quota / 403 / 5xx stop the run
+# R6RB-08: `provider_answer_unreadable` = a create the provider accepted but answered without an id. Isolated on the entry with its own
+# reason (the copy may already exist outside - the operator looks before "keep"); never a connection failure, whose retry would post it
+# again on every run.
+# CAL-BILL-FIX6-2580 (R6RB-01): the visible marks of a refusal. `push_failed`: a live entry the provider would not publish;
+# `delete_failed`: an entry gone in Arx (cancelled / rejected / ... / displaced) whose outside copy the provider would not remove - the
+# outside calendar still shows it. Both are listed for a decision and never sent again as they are (no retry loop of their own).
+REFUSAL_FLAGS = ("push_failed", "delete_failed")
+# CAL-BILL-FIX6-2580 (R6RB-08): this many refusals with the same code in one run and nothing accepted = the calendar or the request is
+# refused, not the entries - the run fails as a connection failure (the old visible state and back-off) and no entry is marked.
+REFUSALS_STOP = 5
+
+
+@dataclass(frozen=True)
+class Refused:
+    """CU4-02: the provider refused one entry for good. Recorded on the entry; the run goes on with the next one."""
+
+    code: str
+
+
+class _RefusalWatch:
+    """R6RB-08: counts the refusals of one run. `see(res)` raises SyncError(code) once REFUSALS_STOP refusals of one code came back
+    and nothing was accepted in this run."""
+
+    def __init__(self) -> None:
+        self.accepted = 0
+        self.refused: dict[str, int] = {}
+        self.tripped = False
+
+    def see(self, res: Any) -> None:
+        if not isinstance(res, Refused):
+            self.accepted += 1
+            return
+        n = self.refused[res.code] = self.refused.get(res.code, 0) + 1
+        if res.code == "provider_error" and not self.accepted and n >= REFUSALS_STOP:  # never for an accepted-without-id create
+            self.tripped = True
+            raise SyncError(f"{n} entries refused with {res.code}", code=res.code)
+
+
 def _exec(ad: SyncAdapter, info: ConnectionInfo, b: Binding, op: dict[str, Any]) -> Any:
-    if op["op"] == "push":
-        return ad.push(info, b, op["out"], op["ext_uid"], op["etag"])
-    ad.delete(info, b, op["ext_uid"], op["etag"])
-    return None
+    try:
+        if op["op"] == "push":
+            return ad.push(info, b, op["out"], op["ext_uid"], op["etag"])
+        ad.delete(info, b, op["ext_uid"], op["etag"])
+        return None
+    except (NeedsReauth, RateLimited):
+        raise
+    except SyncError as err:
+        if err.code in EVENT_REFUSALS:
+            return Refused(err.code)  # CU4-02: isolated - never blocks the entries planned after it
+        raise
+
+
+def _refusal(ev: sqlite3.Row) -> dict[str, Any] | None:
+    try:
+        raw = ev["sync_error"]
+    except (IndexError, KeyError):  # a database before migration 0229
+        return None
+    try:
+        d = json.loads(raw) if raw else None
+    except ValueError:
+        return None
+    return d if isinstance(d, dict) else None
+
+
+def refusal_code(ev: sqlite3.Row) -> str | None:
+    """CU4-02: the provider's short answer to the refused push of this entry (the flagged list shows it), else None."""
+    d = _refusal(ev)
+    return str(d.get("code") or "")[:40] or None if d is not None else None
+
+
+def _refusal_of(conn: sqlite3.Connection, event_id: str) -> dict[str, Any] | None:
+    ev = conn.execute("SELECT * FROM cal_events WHERE id = ?", (event_id,)).fetchone()
+    return _refusal(ev) if ev is not None else None
+
+
+def _refused_as_is(ev: sqlite3.Row, b: Binding) -> bool:
+    """R6RB-06: skipped only while the entry is VISIBLY flagged (push_failed / delete_failed, or a conflict that came on top): a refusal
+    record whose flag was cleared or rewritten by something else is tried once more instead of being skipped with no mark anywhere."""
+    d = _refusal(ev)
+    return d is not None and ev["sync_flag"] is not None and d.get("binding_id") == b.id and d.get("revision") == ev["revision"]
+
+
+def _mark_refused(conn: sqlite3.Connection, b: Binding, op: dict[str, Any], res: Refused, now: dt.datetime, rep: dict[str, Any]) -> None:
+    ev = conn.execute("SELECT * FROM cal_events WHERE id = ?", (op["event_id"],)).fetchone()
+    if ev is None:
+        return
+    rep["refused"] = rep.get("refused", 0) + 1
+    detail = {"code": res.code, "binding_id": b.id, "revision": op.get("revision", ev["revision"]), "op": op["op"], "at": model.iso(now)}
+    if op["op"] == "delete":
+        flag = "delete_failed"  # R6RB-01: the entry is gone in Arx, its outside copy is not - shown in the list, kept for the operator
+    else:
+        flag = "conflict" if ev["sync_flag"] == "conflict" else "push_failed"  # R6RB-06: a conflict is never downgraded (both stay visible)
+    first = _refusal(ev) is None or ev["sync_flag"] != flag
+    conn.execute("UPDATE cal_events SET sync_flag = ?, sync_error = ? WHERE id = ?", (flag, json.dumps(detail, separators=(",", ":")), ev["id"]))
+    if first:
+        audit(conn, actor=None, action="calendar.sync.flag", decision="denied", resource_type="calendar_event", resource_id=ev["id"], reason=res.code,
+              details={"flag": flag, "op": op["op"], "binding_id": b.id})
 
 
 def _apply_push(conn: sqlite3.Connection, b: Binding, op: dict[str, Any], res: Any, now: dt.datetime, rep: dict[str, Any]) -> None:
+    if isinstance(res, Refused):
+        _mark_refused(conn, b, op, res, now, rep)
+        return
+    if _refusal_of(conn, op["event_id"]) is not None:  # CU4-02: accepted now - the earlier refusal is gone
+        conn.execute("UPDATE cal_events SET sync_error = NULL, sync_flag = CASE WHEN sync_flag IN ('push_failed','delete_failed') THEN NULL ELSE sync_flag END WHERE id = ?",
+                     (op["event_id"],))
     if op["op"] == "push":
         if conn.execute("SELECT 1 FROM cal_events WHERE id = ?", (op["event_id"],)).fetchone() is None:
             return
@@ -762,15 +925,24 @@ def _apply_push(conn: sqlite3.Connection, b: Binding, op: dict[str, Any], res: A
 # ---------------------------------------------------------------- a human decision on a flagged entry
 
 def resolve_flag(conn: sqlite3.Connection, settings: dict[str, Any], row: sqlite3.Row, resolution: str, actor: str, now: dt.datetime) -> None:
-    """`keep`: the flag is cleared and both entries stay (an Arx entry deleted outside is re-published on the next sync).
-    `cancel`: the entry is cancelled in Arx (and removed at the provider on the next sync)."""
+    """`keep`: the flag is cleared and both entries stay (an Arx entry deleted outside is re-published on the next sync; a refused one is
+    tried once more on the next sync). `cancel`: the entry is cancelled in Arx (and removed at the provider on the next sync).
+    R6RB-01, `delete_failed` (the entry is already gone in Arx): `keep` = send the delete once more on the next sync; `cancel` = stop
+    trying - Arx forgets the outside copy (its map row goes), which the operator removes in the outside calendar by hand."""
     stamp = model.iso(now)
+    if row["sync_flag"] == "delete_failed":
+        conn.execute("UPDATE cal_events SET sync_flag = NULL, sync_error = NULL WHERE id = ?", (row["id"],))
+        if resolution == "cancel":
+            conn.execute("DELETE FROM cal_sync_map WHERE event_id = ?", (row["id"],))
+        return
     if resolution == "cancel":
         _touch(conn, row["id"], actor, stamp, state="cancelled", sync_flag=None)
         conn.execute("UPDATE cal_event_rooms SET state = 'cancelled' WHERE event_id = ? AND state IN ('pending','confirmed')", (row["id"],))
         occ.rebuild(conn, row["id"], settings, now)
     else:
-        conn.execute("UPDATE cal_events SET sync_flag = NULL WHERE id = ?", (row["id"],))
+        # CU4-02: "keep" = try to publish it once more on the next sync. R6RB-06: the refusal record goes with ANY flag kept (a conflict
+        # that came on top of a refusal, too) - a record without its flag would otherwise skip the entry for good
+        conn.execute("UPDATE cal_events SET sync_flag = NULL, sync_error = NULL WHERE id = ?", (row["id"],))
         if row["sync_flag"] == "deleted_external":
             conn.execute("DELETE FROM cal_sync_map WHERE event_id = ? AND origin = 'arx'", (row["id"],))
     refresh_flags(conn, settings, row["calendar_id"], now)

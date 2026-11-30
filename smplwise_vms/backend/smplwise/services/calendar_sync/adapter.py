@@ -105,6 +105,8 @@ class ExtEvent:
     status: Literal["confirmed", "cancelled"] = "confirmed"
     series_uid: str | None = None  # FIX-CALENDAR-2570 (CU2-02): the provider's id of the series this instance belongs to (Google recurringEventId /
     # Graph seriesMasterId); None for a single event. The series row of the map holds THIS id, never an instance id.
+    busy: bool = True  # CAL-BILL-2580 (CU4-07): False = the provider says it occupies no time (free / transparent, declined by the calendar's
+    # owner, a Google working-location / out-of-office / focus-time / birthday entry): never imported as a busy block
 
 
 @dataclass(frozen=True)

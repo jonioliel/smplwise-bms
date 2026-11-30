@@ -70,7 +70,7 @@ export interface Occurrence
     Partial<Pick<CalWire.CalOccurrence, 'all_day' | 'contested' | 'can_edit' | 'revision' | 'local_start' | 'held' | 'held_slot'>> {
   state: EntryState;
   kind: EntryKind;
-  sync_flag?: 'conflict' | 'deleted_external' | null;
+  sync_flag?: 'conflict' | 'deleted_external' | 'unsynced' | 'push_failed' | 'delete_failed' | null; // CAL-BILL-2580: unsynced (CU4-01), push_failed (CU4-02); CAL-BILL-FIX6-2580: delete_failed (R6RB-01)
 }
 
 export type RoomDay = Omit<CalWire.CalRoomDay, 'equipment' | 'entries'> & { equipment: Equipment[]; entries: Occurrence[] };
@@ -198,7 +198,7 @@ type FeedList = Pick<FeedWire.CalFeedList, 'enabled'> & Partial<Pick<FeedWire.Ca
 type FeedIssued = Omit<FeedWire.CalFeedIssued, 'feed'> & { feed: Feed };
 
 /** A flagged entry (wire: CalSyncFlag); narrowed: the calendar colour, the flag kinds and the entry state; `title` may be null in the demo store. */
-export type SyncFlag = Omit<SyncWire.CalSyncFlag, 'calendar' | 'title' | 'flag' | 'state'> & { calendar: { id: string; name: string; color: CalColor }; title: string | null; flag: 'conflict' | 'deleted_external'; state: EntryState };
+export type SyncFlag = Omit<SyncWire.CalSyncFlag, 'calendar' | 'title' | 'flag' | 'state'> & { calendar: { id: string; name: string; color: CalColor }; title: string | null; flag: 'conflict' | 'deleted_external' | 'unsynced' | 'push_failed' | 'delete_failed'; state: EntryState };
 
 type MaintOverlap = Omit<CalWire.CalOverlap, 'state'> & { state: EntryState };
 export type MaintPreview = Omit<CalWire.CalMaintPreview, 'overlaps' | 'mode'> & { overlaps: MaintOverlap[]; mode: OverlapMode };

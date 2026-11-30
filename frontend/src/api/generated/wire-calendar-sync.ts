@@ -110,6 +110,7 @@ export interface CalSyncFlag {
   source: string;
   state: string;
   revision: number;
+  reason?: string | null;
 }
 
 export interface CalSyncFlags {

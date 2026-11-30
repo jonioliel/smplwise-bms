@@ -46,7 +46,22 @@ interface ParseResult {
 }
 
 const issue = (code: IssueCode, at: number, extra = ''): Issue => ({ code, at, message: ISSUE_TEXT[code] + extra });
-const num = (x: number): string => String(Math.round(x * 1e6) / 1e6);
+/** CAL-BILL-2580 (CU4-17): a typed decimal moved by `places` digits (-2 = a percent as a fraction, +2 = a fraction as a percent) as exact
+ *  text - never through a float rounded to 6 decimals (0.00125% was saved as 0.000013 without a word). The server keeps 34 digits. */
+function decShift(raw: string, places: number): string {
+  const m = /^(\d*)(?:\.(\d*))?$/.exec(raw.trim());
+  if (!m || (!m[1] && !m[2])) return String(Number(raw));
+  let digits = (m[1] ?? '') + (m[2] ?? '');
+  let point = (m[1] ?? '').length + places;
+  if (point < 0) {
+    digits = '0'.repeat(-point) + digits;
+    point = 0;
+  }
+  if (point > digits.length) digits += '0'.repeat(point - digits.length);
+  const int = digits.slice(0, point).replace(/^0+(?=\d)/, '') || '0';
+  const frac = digits.slice(point).replace(/0+$/, '');
+  return frac ? `${int}.${frac}` : int;
+}
 
 /** Checks the token list against the grammar; returns the AST when valid. */
 export function parseTokens(toks: Tok[]): ParseResult {
@@ -74,7 +89,7 @@ export function parseTokens(toks: Tok[]): ParseResult {
     if (!issues.some((x) => x.code === code)) issues.push(issue(code, at));
     return null;
   };
-  const kOf = (n: { v: string; pct: boolean }): string => num(n.pct ? Number(n.v) / 100 : Number(n.v));
+  const kOf = (n: { v: string; pct: boolean }): string => decShift(n.v, n.pct ? -2 : 0);
   const bin = (op: '+' | '-' | '*' | '/', a: FormulaAst, b: FormulaAst): FormulaAst => ({ op, args: [a, b] });
 
   const operand = (): FormulaAst | null => {
@@ -113,7 +128,7 @@ export function parseTokens(toks: Tok[]): ParseResult {
       const r = peek();
       if (r?.t === 'n') {
         i++;
-        o = op === '*' ? bin('*', o, { n: kOf(r) }) : bin('/', o, { n: num(Number(r.v) * (r.pct ? 0.01 : 1)) });
+        o = op === '*' ? bin('*', o, { n: kOf(r) }) : bin('/', o, { n: kOf(r) });
         continue;
       }
       if (r?.t === 'm' || isOp(r, '(')) {
@@ -213,7 +228,7 @@ export function astToTokens(ast: FormulaAst): Tok[] {
   const out: Tok[] = [];
   const numTok = (k: string): Tok => {
     const x = Number(k);
-    return x > 0 && x < 1 ? { t: 'n', v: num(x * 100), pct: true } : { t: 'n', v: k, pct: false };
+    return x > 0 && x < 1 ? { t: 'n', v: decShift(k, 2), pct: true } : { t: 'n', v: k, pct: false };
   };
   const prec = (n: FormulaAst): number => ('op' in n ? (n.op === '+' || n.op === '-' ? 1 : 2) : 3);
   const walk = (n: FormulaAst, parentPrec: number, right: boolean) => {

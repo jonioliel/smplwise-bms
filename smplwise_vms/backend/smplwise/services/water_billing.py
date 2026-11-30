@@ -634,7 +634,12 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
     w_start, w_end = bounds[0], bounds[-1]
     carried = _carried_from(conn, account["id"], period, w_start)
     caps = _end_caps(conn, account["id"], period, replaces, w_end)
-    windows: dict[str, MeterWindow] = {mid: meter_window(provider, mid, bounds, carried.get(mid), caps.get(mid)) for mid in comp.meter_ids}
+    windows: dict[str, MeterWindow] = {}
+    for mid in comp.meter_ids:
+        try:
+            windows[mid] = meter_window(provider, mid, bounds, carried.get(mid), caps.get(mid))
+        except ValueError:
+            raise eb.edge_needs_intervals(mid) from None  # CAL-BILL-2580 (CU4-09): a clear 422, never an unhandled 500
     lines: list[dict[str, Any]] = []
     for i, piece in enumerate(pieces):
         exact = m3(comp.evaluate({mid: windows[mid].pieces_wh[i] for mid in comp.meter_ids}))
@@ -668,7 +673,9 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
             "resets": [{"at": _iso(r)} for r in w.resets], "last_report_at": _iso(last_report),
             "reported_to_end": bool(known_to is not None and known_to >= w_end - stale),
         })
-        if w.start.kind == "first_reading":
+        if w.start.kind == "pruned":  # CAL-BILL-2580 (CU4-04): raw readings pruned; the measured quarter-hour data are billed
+            notes.append(eb.pruned_note(mid, name))
+        elif w.start.kind == "first_reading":
             notes.append({"code": "opening_first_reading", "meter_id": mid, "at": _iso(w.start.at),
                           "text_he": f"קריאת הפתיחה של המונה {name} היא הקריאה הראשונה שנקלטה במערכת, ב-{_fmt_local(w.start.at, tz)}. צריכה שלפניה לא נמדדה ולא חויבה."})
         if known_to is None or known_to < w_end - stale:
@@ -752,8 +759,25 @@ def account_status(conn: sqlite3.Connection, provider: WaterReadings, acc: sqlit
         cur = _in_force(price_versions(conn, acc["tariff_id"]), today)
         vat = px.in_force(vat_rates(conn), today)
         if cur and vat:
-            out["amount_so_far"] = str(px.r2(Decimal(out["m3_so_far"]) * Decimal(_inc_vat(cur.water, cur.sewage, cur.mode, vat.rate) or "0")))
+            out["amount_so_far"] = _amount_like_bill(Decimal(out["m3_so_far"]), cur, vat.rate)  # CU4-17: the bill's own rounding
     return out
+
+
+def _amount_like_bill(m3_so_far: Decimal, price: WaterPrice, rate: Decimal) -> str:
+    """CAL-BILL-2580 (CU4-17): the running "amount so far" rounded the way the bill rounds (`_line`: per component, the amount and its
+    VAT each to agorot) - the old product of the volume and a unit price already rounded to agorot could be 0.50 ILS off the bill at
+    100 m3. Still today's price and VAT on the volume so far (the screens call it an estimate)."""
+    qty = px.r3(m3_so_far)
+    total = Decimal("0.00")
+    for p in (price.water, price.sewage):
+        if p <= 0:
+            continue
+        if price.mode == "ex_vat":
+            amount = px.r2(qty * p)
+            total += amount + px.r2(amount * rate / px.HUNDRED)
+        else:
+            total += px.r2(qty * p)
+    return str(px.r2(total))
 
 
 def period_m3(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.Row, p: per.Period, comp: fx.Compiled,

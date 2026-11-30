@@ -18,11 +18,13 @@ never put into audit (audit carries account KEYS only) or logs.
 """
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 import json
 import random
 import re
 import sqlite3
+import threading
 from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Iterable, Mapping, Protocol
 
@@ -598,11 +600,32 @@ def _parse(value: str) -> dt.datetime:
 class MemorySendLedger:
     def __init__(self) -> None:
         self.rows: list[tuple[str, str, str, str, dt.datetime]] = []
+        self._ids: dict[int, tuple[str, str, str, str, dt.datetime]] = {}
+        self._next = 0
+        self._lock = threading.RLock()
 
-    def record(self, *, account_key: str, use_key: str, recipient_key: str, kind: str, at: dt.datetime) -> None:
+    def record(self, *, account_key: str, use_key: str, recipient_key: str, kind: str, at: dt.datetime) -> int:
         if kind not in LEDGER_KINDS:
             raise ValueError("ledger kind")
-        self.rows.append((account_key, use_key, recipient_key, kind, at.astimezone(UTC)))
+        row = (account_key, use_key, recipient_key, kind, at.astimezone(UTC))
+        with self._lock:
+            self.rows.append(row)
+            self._next += 1
+            rid = self._next
+            self._ids[rid] = row
+        return rid
+
+    def forget(self, row_id: int) -> None:
+        """CAL-BILL-2580 (CU4-16): a reservation whose send provably did not leave."""
+        with self._lock:
+            row = self._ids.pop(row_id, None)
+            if row is not None and row in self.rows:
+                self.rows.remove(row)
+
+    @contextlib.contextmanager
+    def atomic(self) -> Any:
+        with self._lock:
+            yield self
 
     def times(self, *, since: dt.datetime, account_key: str | None = None, recipient_key: str | None = None,
               kinds: Iterable[str] | None = None) -> list[dt.datetime]:
@@ -638,11 +661,20 @@ class SqliteSendLedger:
     def __init__(self, conn: sqlite3.Connection) -> None:
         self._conn = conn
 
-    def record(self, *, account_key: str, use_key: str, recipient_key: str, kind: str, at: dt.datetime) -> None:
+    def record(self, *, account_key: str, use_key: str, recipient_key: str, kind: str, at: dt.datetime) -> int | None:
         if kind not in LEDGER_KINDS:
             raise ValueError("ledger kind")
-        self._conn.execute("INSERT INTO messaging_send_ledger(account_key, use_key, recipient_key, kind, at) VALUES (?, ?, ?, ?, ?)",
-                           (account_key, use_key, recipient_key, kind, _iso(at)))
+        return self._conn.execute("INSERT INTO messaging_send_ledger(account_key, use_key, recipient_key, kind, at) VALUES (?, ?, ?, ?, ?)",
+                                  (account_key, use_key, recipient_key, kind, _iso(at))).lastrowid
+
+    def forget(self, row_id: int) -> None:
+        """CAL-BILL-2580 (CU4-16): a reservation whose send provably did not leave."""
+        self._conn.execute("DELETE FROM messaging_send_ledger WHERE id = ?", (int(row_id),))
+
+    @contextlib.contextmanager
+    def atomic(self) -> Any:
+        """CU4-16: the caller's connection already holds its write transaction (check and reservation in it)."""
+        yield self
 
     def times(self, *, since: dt.datetime, account_key: str | None = None, recipient_key: str | None = None,
               kinds: Iterable[str] | None = None) -> list[dt.datetime]:
@@ -674,9 +706,23 @@ class PacingDecision:
     reason: str | None = None  # gap | hour | day | recipient | code_recipient | test_hour
 
 
+@dataclass(frozen=True)
+class Reservation:
+    """CAL-BILL-2580 (CU4-16): the ledger row taken for a send BEFORE it leaves (`PacingGate.reserve` / `hold`)."""
+
+    account_key: str
+    ledger_id: int | None
+
+
 class PacingGate:
     """9.2 pacing per account over the shared ledger. `check` is pure (no write); `record` adds the ledger row of a send that may
-    have left (sent / unknown) and draws the jitter of the NEXT gap. Rolling windows (the last hour / the last 24 h)."""
+    have left (sent / unknown) and draws the jitter of the NEXT gap. Rolling windows (the last hour / the last 24 h).
+
+    CAL-BILL-2580 (CU4-16): every sender RESERVES its slot before the message leaves - `reserve` checks and writes the ledger row in
+    one step (one write transaction of the shared ledger, so two senders on different threads can never both pass the gap or the
+    hourly cap with the same rows), `hold` writes it for a caller whose check already ran inside its own write transaction (the
+    tickets outbox tick). `release` removes the row again when the send provably did not leave (`not_sent`); a send that may have
+    left keeps it."""
 
     def __init__(self, ledger: SendLedger, rng: random.Random | None = None) -> None:
         self.ledger = ledger
@@ -689,9 +735,36 @@ class PacingGate:
         return min(self._jitter[account_key], float(pacing.jitter_s))
 
     def check(self, *, account_key: str, pacing: Pacing, recipient_key: str, kind: str, now: dt.datetime) -> PacingDecision:
+        return self._check_on(self.ledger, account_key=account_key, pacing=pacing, recipient_key=recipient_key, kind=kind, now=now)
+
+    def reserve(self, *, account_key: str, pacing: Pacing, use_key: str, recipient_key: str, kind: str,
+                now: dt.datetime) -> tuple[PacingDecision, Reservation | None]:
+        """CU4-16: check and take the slot atomically. (decision, reservation); the reservation is None when not allowed."""
+        atomic = getattr(self.ledger, "atomic", None)
+        with (atomic() if atomic is not None else contextlib.nullcontext(self.ledger)) as led:
+            decision = self._check_on(led, account_key=account_key, pacing=pacing, recipient_key=recipient_key, kind=kind, now=now)
+            if not decision.allowed:
+                return decision, None
+            rid = led.record(account_key=account_key, use_key=use_key, recipient_key=recipient_key, kind=kind, at=now)
+        self._jitter.pop(account_key, None)
+        return decision, Reservation(account_key, rid if isinstance(rid, int) else None)
+
+    def hold(self, *, account_key: str, use_key: str, recipient_key: str, kind: str, now: dt.datetime) -> Reservation:
+        """CU4-16: the ledger row of a send about to leave, for a caller that checked inside the same write transaction."""
+        rid = self.ledger.record(account_key=account_key, use_key=use_key, recipient_key=recipient_key, kind=kind, at=now)
+        self._jitter.pop(account_key, None)
+        return Reservation(account_key, rid if isinstance(rid, int) else None)
+
+    def release(self, reservation: Reservation | None) -> None:
+        """CU4-16: the send provably did not leave - its reserved row no longer counts."""
+        forget = getattr(self.ledger, "forget", None)
+        if reservation is not None and reservation.ledger_id is not None and forget is not None:
+            forget(reservation.ledger_id)
+
+    def _check_on(self, ledger: Any, *, account_key: str, pacing: Pacing, recipient_key: str, kind: str, now: dt.datetime) -> PacingDecision:
         now = now.astimezone(UTC)
         waits: list[tuple[dt.datetime, str]] = []
-        last = self.ledger.last_at(account_key)
+        last = ledger.last_at(account_key)
         if last is not None:
             ready = last + dt.timedelta(seconds=pacing.min_gap_s + self._jitter_for(account_key, pacing))
             if ready > now:
@@ -702,15 +775,15 @@ class PacingGate:
                 waits.append((times[len(times) - limit] + span, reason))
 
         hour, day = dt.timedelta(hours=1), dt.timedelta(days=1)
-        cap(self.ledger.times(since=now - hour, account_key=account_key), pacing.per_hour, hour, "hour")
-        cap(self.ledger.times(since=now - day, account_key=account_key), pacing.per_day, day, "day")
+        cap(ledger.times(since=now - hour, account_key=account_key), pacing.per_hour, hour, "hour")
+        cap(ledger.times(since=now - day, account_key=account_key), pacing.per_day, day, "day")
         if kind == "message":
-            cap(self.ledger.times(since=now - hour, account_key=account_key, recipient_key=recipient_key, kinds=("message",)),
+            cap(ledger.times(since=now - hour, account_key=account_key, recipient_key=recipient_key, kinds=("message",)),
                 pacing.per_recipient_hour, hour, "recipient")
         elif kind == "code":
-            cap(self.ledger.times(since=now - hour, recipient_key=recipient_key, kinds=("code",)), CODE_RECIPIENT_HOUR, hour, "code_recipient")
+            cap(ledger.times(since=now - hour, recipient_key=recipient_key, kinds=("code",)), CODE_RECIPIENT_HOUR, hour, "code_recipient")
         elif kind == "test":
-            cap(self.ledger.times(since=now - hour, account_key=account_key, kinds=("test",)), TEST_ACCOUNT_HOUR, hour, "test_hour")
+            cap(ledger.times(since=now - hour, account_key=account_key, kinds=("test",)), TEST_ACCOUNT_HOUR, hour, "test_hour")
         if not waits:
             return PacingDecision(True, now)
         until, reason = max(waits)

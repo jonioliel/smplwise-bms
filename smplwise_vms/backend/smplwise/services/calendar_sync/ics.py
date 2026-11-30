@@ -310,7 +310,10 @@ def _ext_events(raw: list[dict[str, Any]], now: dt.datetime, unknown: set[str] |
             return
         title, notes = _text(p.get("SUMMARY", ("",))[0]), _text(p.get("DESCRIPTION", ("",))[0])
         stamp = "|".join([p.get("SEQUENCE", ("0",))[0], p.get("LAST-MODIFIED", ("",))[0], title, notes, s.isoformat(), en.isoformat()])
-        out.append(ExtEvent(uid, hashlib.sha256(stamp.encode("utf-8")).hexdigest()[:32], title, s, en, notes, all_day, tz))
+        out.append(ExtEvent(uid, hashlib.sha256(stamp.encode("utf-8")).hexdigest()[:32], title, s, en, notes, all_day, tz,
+                            # CAL-BILL-2580 (CU4-07): RFC 5545 3.8.2.7 "free"; R6RB-04 (decision a): timed entries only - holiday feeds write
+                            # TRANSP:TRANSPARENT on all-day entries, which are imported as before
+                            busy=all_day or p.get("TRANSP", ("",))[0].strip().upper() != "TRANSPARENT"))
 
     for e in masters:
         p = e["_props"]

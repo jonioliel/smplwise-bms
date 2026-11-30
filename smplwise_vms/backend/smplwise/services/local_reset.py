@@ -624,7 +624,8 @@ class Sender:
             return
         rkey = mr.recipient_key(nwa._messaging_key(self.db), job.digits)
         now = dt.datetime.now(dt.timezone.utc)
-        decision = self.gate.check(account_key=account.key, pacing=svc.pacing(account.key), recipient_key=rkey, kind=job.ledger_kind, now=now)
+        decision, held = self.gate.reserve(account_key=account.key, pacing=svc.pacing(account.key), use_key=USE_KEY, recipient_key=rkey, kind=job.ledger_kind,
+                                           now=now)  # CAL-BILL-2580 (CU4-16): check + ledger row in one step, before the send
         if not decision.allowed:
             wait = max(0.5, (decision.not_before - now).total_seconds())
             if waited + wait <= job.hold_s:
@@ -636,11 +637,11 @@ class Sender:
                               text=job.text, account=account)
         result = WhatsAppChannel(nwa.transport(), svc).send(msg)
         svc.note_result(account.key, result)
-        if result.may_have_left:
+        if not result.may_have_left:
             try:
-                self.gate.record(account_key=account.key, use_key=USE_KEY, recipient_key=rkey, kind=job.ledger_kind, now=now)
+                self.gate.release(held)  # CU4-16: provably not sent - the reserved slot no longer counts
             except Exception:  # noqa: BLE001
-                log.warning("local reset ledger row failed")
+                log.warning("local reset ledger release failed")
         if result.outcome == SENT:
             self._outcome(job, "sent", None, account.key)
         elif result.outcome == NOT_SENT and waited + DOWN_RECHECK_S <= job.hold_s:

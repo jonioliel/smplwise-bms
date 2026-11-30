@@ -738,7 +738,8 @@ def run_job(worker: Worker, job: Job) -> None:
             _set(db, job, "retry", "budget", job.attempt)
             worker.schedule(wait, job)
         return
-    decision = worker.gate.check(account_key=account.key, pacing=svc.pacing(account.key), recipient_key=rkey, kind="message", now=now)
+    decision, held = worker.gate.reserve(account_key=account.key, pacing=svc.pacing(account.key), use_key=USE_KEY, recipient_key=rkey, kind="message",
+                                         now=now)  # CAL-BILL-2580 (CU4-16): check + ledger row in one step, before the send
     if not decision.allowed:
         wait = max(0.5, (decision.not_before - now).total_seconds())
         if now_m + wait - job.created > (MAX_HOLD_URGENT_S if job.urgent else MAX_HOLD_S):
@@ -752,11 +753,11 @@ def run_job(worker: Worker, job: Job) -> None:
     result: SendResult = adapter.send(msg)
     svc.note_result(account.key, result)
     attempt = job.attempt + 1
-    if result.may_have_left:
+    if not result.may_have_left:
         try:
-            worker.gate.record(account_key=account.key, use_key=USE_KEY, recipient_key=rkey, kind="message", now=now)
-        except Exception:  # noqa: BLE001 - the outcome is still recorded
-            log.warning("whatsapp send ledger row failed")
+            worker.gate.release(held)  # CU4-16: provably not sent - the reserved slot no longer counts
+        except Exception:  # noqa: BLE001
+            log.warning("whatsapp send ledger release failed")
     if result.outcome == SENT:
         _finish(db, job, "sent", None, attempt, account_key=account.key, outcome=SENT)
     elif result.outcome == REFUSED:
@@ -977,7 +978,8 @@ def send_test(conn: sqlite3.Connection, db: Any, user_id: str) -> dict[str, Any]
     gate = ma.PacingGate(ma.SqliteSendLedger(conn))
     rkey = mr.recipient_key(_messaging_key(db), found.digits)
     now = dt.datetime.now(dt.timezone.utc)
-    decision = gate.check(account_key=account.key, pacing=svc.pacing(account.key), recipient_key=rkey, kind="test", now=now)
+    decision, held = gate.reserve(account_key=account.key, pacing=svc.pacing(account.key), use_key=USE_KEY, recipient_key=rkey, kind="test",
+                                  now=now)  # CAL-BILL-2580 (CU4-16): check + ledger row in one step, before the send
     if not decision.allowed:
         raise ConfigInvalid("rate_limited", "יותר מדי שליחות בחשבון הזה. נסו שוב מאוחר יותר.", 429,
                             {"retry_after_s": max(1, int((decision.not_before - now).total_seconds()) + 1)})
@@ -985,8 +987,8 @@ def send_test(conn: sqlite3.Connection, db: Any, user_id: str) -> dict[str, Any]
     with unlocked(conn):
         result = WhatsAppChannel(transport(), svc).send(msg)
     svc.note_result(account.key, result)
-    if result.may_have_left:
-        gate.record(account_key=account.key, use_key=USE_KEY, recipient_key=rkey, kind="test", now=now)
+    if not result.may_have_left:
+        gate.release(held)  # CU4-16: provably not sent - the reserved slot no longer counts
     return {"ok": result.outcome == SENT, "outcome": result.outcome, "code": result.outcome_code, "account": account.key}
 
 

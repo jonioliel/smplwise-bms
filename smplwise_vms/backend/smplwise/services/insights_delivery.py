@@ -405,7 +405,8 @@ def _send_whatsapp(db: Database, row: dict[str, Any], digits: str, text: str, no
         return "retry", "channel_down"
     gate = ma.PacingGate(mr.DbSendLedger(db))
     rkey = mr.recipient_key(_messaging_key(db), digits)
-    decision = gate.check(account_key=account.key, pacing=svc.pacing(account.key), recipient_key=rkey, kind="message", now=now)
+    decision, held = gate.reserve(account_key=account.key, pacing=svc.pacing(account.key), use_key=USE_KEY, recipient_key=rkey, kind="message",
+                                  now=now)  # CAL-BILL-2580 (CU4-16): check + ledger row in one step, before the send
     if not decision.allowed:
         return "retry", "rate_limited"
     msg = OutboundMessage(outbox_id=row["id"], channel="whatsapp", purpose="notify", recipient=Recipient(None, phone=digits), text=text, account=account)
@@ -415,11 +416,11 @@ def _send_whatsapp(db: Database, row: dict[str, Any], digits: str, text: str, no
         svc.note_result(account.key, result)
     except Exception:  # noqa: BLE001 - bookkeeping after the message left must not turn it into a retry
         log.warning("insights report send result note failed")
-    if result.may_have_left:
+    if not result.may_have_left:
         try:
-            gate.record(account_key=account.key, use_key=USE_KEY, recipient_key=rkey, kind="message", now=now)
+            gate.release(held)  # CU4-16: provably not sent - the reserved slot no longer counts
         except Exception:  # noqa: BLE001
-            log.warning("insights report send ledger row failed")
+            log.warning("insights report send ledger release failed")
     if result.outcome == SENT:
         return "sent", None
     if result.outcome == REFUSED:

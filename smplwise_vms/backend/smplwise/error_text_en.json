@@ -1555,6 +1555,7 @@
 "לוח תצוגה לא נמצא.": "Display board not found.",
 "לחיישן הזה אין מתג עקיפה.": "This sensor has no bypass switch.",
 "לחישוב לפי שעות (תעו״ז) נדרשים נתוני רבע שעה, ולתקופה זו הם כבר לא נשמרים. אפשר להפיק את החיוב בתעריף קבוע או להאריך את שמירת נתוני רבע השעה בהגדרות.": "Time-of-use calculation requires quarter-hour data, which is no longer kept for this period. You can generate the billing at a fixed tariff, or extend the retention of quarter-hour data in settings.",
+"לחישוב החיוב נדרשים נתוני רבע שעה, כי התקופה מתחילה או מסתיימת שלא בחצות (דיווח מאוחר, תיקון או אזור זמן אחר), ולתקופה זו נשמרים כבר רק סיכומים יומיים. אפשר להאריך את שמירת נתוני רבע השעה בהגדרות.": "The bill needs quarter-hour data because the period starts or ends at a time other than midnight (a late report, a correction or another time zone), and only daily totals are still kept for this period. You can extend the retention of quarter-hour data in settings.",
 "לחלון לפי אירוע אין שעות קבועות.": "An event-based window has no fixed hours.",
 "לחלק מהעמדות שנבחרו אין מנעול מנוהל, ולכן אי אפשר לשייך אותן לקבוצה.": "Some of the selected stations have no managed lock, so they cannot be assigned to a group.",
 "לחצני החירום אינם זמינים לאוטומציות.": "The emergency buttons are not available to automations.",

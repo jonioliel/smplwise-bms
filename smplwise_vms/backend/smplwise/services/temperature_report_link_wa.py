@@ -119,18 +119,19 @@ def _deliver(conn: sqlite3.Connection, db: Any, found: Any, text: str, row_id: s
         return FAILED, "channel_down"
     gate_ = ma.PacingGate(ma.SqliteSendLedger(conn))
     rkey = mr.recipient_key(_messaging_key(db), found.digits)
-    decision = gate_.check(account_key=account.key, pacing=svc.pacing(account.key), recipient_key=rkey, kind=KIND, now=now)
+    decision, held = gate_.reserve(account_key=account.key, pacing=svc.pacing(account.key), use_key=twa.USE_KEY, recipient_key=rkey, kind=KIND,
+                                   now=now)  # CAL-BILL-2580 (CU4-16): check + ledger row in one step, before the send
     if not decision.allowed:
         return FAILED, "rate_limited"
     msg = OutboundMessage(outbox_id=row_id, channel=twa.CHANNEL, purpose="notify", recipient=Recipient(None, phone=found.digits), text=text, account=account)
     with unlocked(conn):
         result = WhatsAppChannel(transport(), svc).send(msg)
     svc.note_result(account.key, result)
-    if result.may_have_left:
+    if not result.may_have_left:
         try:
-            gate_.record(account_key=account.key, use_key=twa.USE_KEY, recipient_key=rkey, kind=KIND, now=now)
+            gate_.release(held)  # CU4-16: provably not sent - the reserved slot no longer counts
         except Exception:  # noqa: BLE001
-            log.warning("temperature link send ledger row failed")
+            log.warning("temperature link send ledger release failed")
     if result.outcome == CH_SENT:
         return SENT, None
     if result.outcome == REFUSED:
