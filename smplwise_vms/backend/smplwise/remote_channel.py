@@ -32,9 +32,12 @@ CHANNEL_KEY = "sw_channel"
 REMOTE = "remote"
 LOCAL = "local"
 
-# identity / Ingress headers that only the Supervisor's Ingress proxy may set; never honoured on the remote channel
+# identity / Ingress headers that only the Supervisor's Ingress proxy may set; never honoured on the remote channel.
+# HA2612-COMPAT-2580: Home Assistant 2026.12's Supervisor also sends the standard X-Forwarded-Prefix on Ingress requests
+# (same value as X-Ingress-Path, which is deprecated for removal in 2027.12). Arx reads neither (relative asset URLs,
+# uvicorn proxy_headers=False), but the remote channel drops it too, so an Ingress marker never crosses into it.
 _DROPPED_PREFIXES = (b"x-remote-user-", b"x-ingress-", b"x-hass-")
-_DROPPED = {b"x-sw-dev-user"}
+_DROPPED = {b"x-sw-dev-user", b"x-forwarded-prefix"}
 
 # style-src needs 'unsafe-inline': Lit templates bind inline `style=` attributes throughout the product (no script is
 # inline). connect-src 'self' covers the same-origin ws(s): sockets and HA's /auth endpoints; frame-src 'self' the

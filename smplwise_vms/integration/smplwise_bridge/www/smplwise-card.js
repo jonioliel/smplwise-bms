@@ -25,17 +25,26 @@
  *      config.ingress on older releases). The add-on sets panel_admin: false, so every user sees it.
  *   4. The Supervisor add-on list (websocket supervisor/api GET /addons, answer {addons: [{slug, name, ...}]}),
  *      admin users only: the entry whose slug is smplwise_vms or ends with _smplwise_vms.
- * The ingress URL then comes from GET /addons/<slug>/info (ingress_url). All Supervisor calls go through the
- * websocket command supervisor/api, as the Home Assistant frontend does: the REST proxy /api/hassio/ refuses
- * addons, addons/<slug>/info and ingress/session with 401. Non-admin users may call /addons/<slug>/info and
- * /ingress/session and /ingress/validate_session there.
+ * The ingress URL then comes from the add-on info (ingress_url).
+ *
+ * Supervisor transport (0.10.11, HA2612-COMPAT-2580): Home Assistant 2026.12 made the websocket command supervisor/api
+ * admin-only and added three dedicated commands that a non-admin may call for an add-on whose sidebar panel is not
+ * admin-only (ours sets panel_admin: false):
+ *   supervisor/ingress/info {slug}                -> {name, slug, version, state, ingress_url}
+ *   supervisor/ingress/session {slug}             -> {session}
+ *   supervisor/ingress/validate_session {session} -> (empty result)
+ * The card uses them first. An older Home Assistant answers them with unknown_command; the card then falls back to
+ * supervisor/api (GET /addons/<slug>/info, POST /ingress/session, POST /ingress/validate_session), where non-admins were
+ * still allowed, and remembers that per connection. Any other refusal is shown as is (no fallback: supervisor/api would
+ * refuse a non-admin on 2026.12 too). The admin-only add-on list (step 4) stays on supervisor/api. The REST proxy
+ * /api/hassio/ is never used: it refuses addons, addons/<slug>/info and ingress/session with 401.
  *
  * Ingress session: a Supervisor session lives 15 minutes unless validated. The card validates it every 4 minutes
  * while attached; a failed keep-alive takes a fresh session and cookie without reloading the iframe, and a card
  * re-attached after a view switch validates at once and reconnects when its session expired meanwhile.
  */
 (function () {
-  const VERSION = '0.10.10';
+  const VERSION = '0.10.11';
   const VIEWS = ['camera', 'map', 'events', 'health', 'wall'];
   const MIN_HEIGHT = 100;
   const VIEW_LABELS = { camera: 'מצלמה', map: 'מפה', events: 'אירועים', health: 'בריאות המערכת', wall: 'קיר מצלמות' };
@@ -95,6 +104,50 @@
     const msg = { type: 'supervisor/api', endpoint, method };
     if (data) msg.data = data;
     return hass.callWS(msg);
+  }
+
+  // The dedicated ingress commands of Home Assistant 2026.12 (see the header). Whether this connection knows them is
+  // remembered per websocket connection (hass is a new object on every state change, hass.connection is not).
+  const LEGACY_INGRESS = new WeakMap();
+  function connectionKey(hass) {
+    return (hass && hass.connection && typeof hass.connection === 'object' && hass.connection) || hass;
+  }
+  function isUnknownCommand(err) {
+    const e = err && typeof err === 'object' && err.error && typeof err.error === 'object' ? err.error : err;
+    return Boolean(e && typeof e === 'object' && e.code === 'unknown_command');
+  }
+  async function viaIngress(hass, msg, legacy) {
+    const key = connectionKey(hass);
+    if (LEGACY_INGRESS.get(key) !== true) {
+      try {
+        return await hass.callWS(msg);
+      } catch (err) {
+        if (!isUnknownCommand(err)) throw err;
+        LEGACY_INGRESS.set(key, true); // Home Assistant before 2026.12
+      }
+    }
+    return legacy();
+  }
+  function ingressInfo(hass, slug) {
+    return viaIngress(hass, { type: 'supervisor/ingress/info', slug }, () => supervisor(hass, `/addons/${slug}/info`, 'get'));
+  }
+  function ingressSession(hass, slug) {
+    // without a slug (an ingress_url override and no sidebar panel) only supervisor/api can open a session
+    if (!slug) return supervisor(hass, '/ingress/session', 'post');
+    return viaIngress(hass, { type: 'supervisor/ingress/session', slug }, () => supervisor(hass, '/ingress/session', 'post'));
+  }
+  function validateSession(hass, session) {
+    return viaIngress(hass, { type: 'supervisor/ingress/validate_session', session }, () =>
+      supervisor(hass, '/ingress/validate_session', 'post', { session }),
+    );
+  }
+  // {session: 'x'} from both transports; tolerate the Supervisor's own envelope and a nested session object
+  function sessionOf(created) {
+    if (!created || typeof created !== 'object') return null;
+    const raw = created.session !== undefined ? created.session : created.data && created.data.session;
+    if (typeof raw === 'string') return raw || null;
+    if (raw && typeof raw === 'object' && typeof raw.session === 'string') return raw.session || null;
+    return null;
   }
 
   function slugFromPanels(hass) {
@@ -159,7 +212,7 @@
       const hass = this._hass;
       if (!hass) return;
       try {
-        await supervisor(hass, '/ingress/validate_session', 'post', { session });
+        await validateSession(hass, session);
         if (this.isConnected && this._session === session) this._keepSession(session);
       } catch (_err) {
         if (this._session !== session) return; // a newer attempt already replaced it
@@ -174,8 +227,7 @@
       const hass = this._hass;
       if (!hass || this._session !== old) return;
       try {
-        const created = await supervisor(hass, '/ingress/session', 'post');
-        const session = created && (created.session || (created.data && created.data.session));
+        const session = sessionOf(await ingressSession(hass, this._slug));
         if (session && this._session === old) {
           this._ingressCookie(session);
           this._session = session;
@@ -202,12 +254,14 @@
       if (this._timer) window.clearInterval(this._timer);
       this._timer = window.setInterval(() => {
         const hass = this._hass;
-        if (hass) supervisor(hass, '/ingress/validate_session', 'post', { session }).catch(() => this._renewSession(session));
+        if (hass) validateSession(hass, session).catch(() => this._renewSession(session));
       }, 4 * 60 * 1000);
     }
 
+    // {url, slug}: the slug also opens the ingress session on Home Assistant 2026.12 (null only for an ingress_url
+    // override whose add-on is neither named nor in the sidebar)
     async _resolveIngressUrl(hass, cfg) {
-      if (cfg.ingress_url) return cfg.ingress_url;
+      if (cfg.ingress_url) return { url: cfg.ingress_url, slug: cfg.addon || slugFromPanels(hass) || null };
       let slug = cfg.addon || slugFromPanels(hass);
       if (!slug) {
         try {
@@ -220,13 +274,13 @@
       if (!slug) throw new Error('התוסף SmplWise Arx לא נמצא בין התוספים המותקנים');
       let info;
       try {
-        info = await supervisor(hass, `/addons/${slug}/info`, 'get');
+        info = await ingressInfo(hass, slug);
       } catch (err) {
         throw new Error(`פרטי התוסף ${slug} לא נקראו: ${reasonOf(err)}`);
       }
       const url = info && (info.ingress_url || (info.data && info.data.ingress_url));
       if (!url) throw new Error(`לתוסף ${slug} אין כתובת Ingress (האם התוסף מותקן?)`);
-      return url;
+      return { url, slug };
     }
 
     async _connect() {
@@ -239,15 +293,16 @@
       let state;
       try {
         if (!hass || typeof hass.callWS !== 'function') throw new Error('Home Assistant connection is not ready');
-        const ingressUrl = await this._resolveIngressUrl(hass, cfg);
+        const { url: ingressUrl, slug } = await this._resolveIngressUrl(hass, cfg);
+        this._slug = slug;
         // an Ingress session is required for the iframe
         let created;
         try {
-          created = await supervisor(hass, '/ingress/session', 'post');
+          created = await ingressSession(hass, slug);
         } catch (err) {
           throw new Error(`לא נפתח חיבור Ingress: ${reasonOf(err)}`);
         }
-        const session = created && (created.session || (created.data && created.data.session));
+        const session = sessionOf(created);
         if (session) {
           this._ingressCookie(session);
           this._session = session;

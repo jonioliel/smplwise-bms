@@ -28,11 +28,11 @@ def test_card_is_shipped_and_the_copies_agree():
         assert (SRC / name).read_bytes() == (COPY / name).read_bytes(), name
     manifest = json.loads((SRC / "manifest.json").read_text(encoding="utf-8"))
     const = (SRC / "const.py").read_text(encoding="utf-8")
-    assert manifest["version"] == "0.10.10" and 'VERSION = "0.10.10"' in const
+    assert manifest["version"] == "0.10.11" and 'VERSION = "0.10.11"' in const
     py_compile.compile(str(SRC / "__init__.py"), doraise=True)
     src = card.read_text(encoding="utf-8")
     assert "customElements.define('smplwise-card'" in src and "'/ingress/session'" in src and "embed=1" in src
-    assert "const VERSION = '0.10.10'" in src, "the card reports the bridge version it ships with"
+    assert "const VERSION = '0.10.11'" in src, "the card reports the bridge version it ships with"
     code = "\n".join(l for l in src.splitlines() if not l.strip().startswith(("*", "/*", "//")))  # the doc comment may name the ingress token placeholder
     assert "pairing" not in code.lower() and "token" not in code.lower() and "password" not in code.lower(), "the card carries no secret"
     init = (SRC / "__init__.py").read_text(encoding="utf-8")
@@ -54,7 +54,7 @@ def test_installer_carries_the_card(settings, ha_cfg, monkeypatch):
     app = create_app(settings)
     st = bridge_install.install(app.state.db, settings)
     target = ha_cfg / "custom_components" / "smplwise_bridge"
-    assert (target / "www" / "smplwise-card.js").is_file() and st["source_version"] == "0.10.10"
+    assert (target / "www" / "smplwise-card.js").is_file() and st["source_version"] == "0.10.11"
 
 
 def test_card_discovers_the_addon_and_has_a_visual_editor():
@@ -83,6 +83,22 @@ def test_card_discovers_the_addon_and_has_a_visual_editor():
         assert key in code, key
     assert "const VIEWS = ['camera', 'map', 'events', 'health', 'wall']" in code and "!VIEWS.includes(config.view)" in code
     assert "esc(st.message)" in code and "esc(cfg.title)" in code, "server text never reaches innerHTML unescaped"
+
+
+def test_card_uses_the_ingress_commands_of_home_assistant_2026_12():
+    """HA2612-COMPAT-2580 (bridge 0.10.11): Home Assistant 2026.12 made supervisor/api admin-only. A non-admin opens the add-on
+    through supervisor/ingress/info, supervisor/ingress/session (both with the slug) and supervisor/ingress/validate_session;
+    only unknown_command (an older Home Assistant) falls back to supervisor/api. The behaviour is run in Node
+    (test_card_behaviour_in_node); this pins the wiring."""
+    src = (SRC / "www" / "smplwise-card.js").read_text(encoding="utf-8")
+    code = "\n".join(l for l in src.splitlines() if not l.strip().startswith(("*", "/*", "//")))
+    assert "type: 'supervisor/ingress/info', slug" in code and "type: 'supervisor/ingress/session', slug" in code
+    assert "type: 'supervisor/ingress/validate_session', session" in code
+    assert "e.code === 'unknown_command'" in code, "only an unknown command falls back; a refusal is shown"
+    assert "new WeakMap()" in code and "hass.connection" in code, "the fallback is remembered per websocket connection"
+    assert code.count("await ingressInfo(hass, slug)") == 1 and code.count("await ingressSession(hass, ") == 2
+    assert "await validateSession(hass, session)" in code and "validateSession(hass, session).catch(" in code, "re-attach and keep-alive"
+    assert "supervisor(hass, '/ingress/session', 'post')" in code and "supervisor(hass, '/addons', 'get')" in code, "legacy path and the admin list stay"
 
 
 def _node() -> str | None:

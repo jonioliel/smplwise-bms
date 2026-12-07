@@ -1,6 +1,11 @@
 """Constants for the SMPLWISE bridge."""
 DOMAIN = "smplwise_bridge"
-VERSION = "0.10.10"
+VERSION = "0.10.11"
+# 0.10.11 (HA2612-COMPAT-2580): Home Assistant 2026.12 made the websocket command supervisor/api admin-only, so the Lovelace card
+# (www/smplwise-card.js) failed for non-admin users. The card now finds the add-on and opens and keeps its ingress session through the
+# dedicated commands supervisor/ingress/info, supervisor/ingress/session and supervisor/ingress/validate_session (allowed for a
+# non-admin when the add-on panel is not admin-only), and falls back to supervisor/api on an older Home Assistant (unknown_command).
+# Card only: no Python behaviour changes. The new card is served at once; the dashboard resource URL (?v=) moves at the next restart.
 # 0.10.10 (LOWS-BRIDGE-GATE-2550, deep review 2.52 WB-06): keyset.Persister.control holds the saver's lock for the whole rotation step
 # (snapshot, op, save) - a second control during a failing save no longer answers "ok" for a change the rollback reverts - and a
 # rolled-back step leaves the key set dirty, so a high-water mark whose delayed save was pending is saved by the next persist. No answer,

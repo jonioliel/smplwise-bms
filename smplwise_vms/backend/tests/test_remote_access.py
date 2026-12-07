@@ -134,7 +134,7 @@ def test_remote_middleware_drops_identity_headers(settings):
     mw = RemoteChannel(inner, dataclasses.replace(settings, remote_access=True))
     scope = {"type": "http", "path": "/arx/api/v1/me", "root_path": "", "query_string": b"",
              "headers": [(b"x-remote-user-id", b"x"), (b"X-Ingress-Path", b"/p"), (b"x-sw-dev-user", b"joni"),
-                         (b"x-hass-source", b"core"), (b"accept", b"*/*")]}
+                         (b"x-hass-source", b"core"), (b"X-Forwarded-Prefix", b"/api/hassio_ingress/abc"), (b"accept", b"*/*")]}
     sent = []
 
     async def send(m):
