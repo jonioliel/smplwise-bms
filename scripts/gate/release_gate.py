@@ -19,6 +19,12 @@ load time ("Unsupported decorator location: field") and wrote an EMPTY report th
     requirements.txt - the add-on image installs exactly those; a constrained package that is not installed is only listed); and a backend
     test skipped because a product requirement cannot be imported (pytest.importorskip, read from the shards' `-rs` summary) is a
     FAIL of that test file, never a silent skip;
+  * GATE-OOM-2590 (docs/changes/GATE-OOM-2590.md): a shard that dies before its summary (killed by the OOM killer or a signal, or a
+    crash) is NOT a FAIL at once: its finished files keep their results (the gate_shard_progress plugin's record) and its unfinished
+    files run again ALONE after the pool and the other shards; only a re-run that dies / times out / runs nothing is a FAIL. The kernel
+    log (journalctl -k / dmesg) and the cgroup's memory.events name an OOM kill (item "environment"); the Playwright worker slots are
+    capped by the memory left after the live shards' reservation (GATE_MEM_*), headless Chrome renderers get oom_score_adj 1000, and the
+    pool's processes end early enough to keep the retry-alone and re-run reserve (GATE_SETTLE_RESERVE_SECS);
   * each category's passed count is compared with its baseline; below the category's drop threshold of the baseline is a FAIL
     unless the run started with --allow-count-drop "<reason>" (check_baselines()). GATE-TRUST-2540 (TR-07): the baseline of a category
     is the HIGHER of gate_baselines.json (a tracked floor) and that category's passed count in the newest GREEN FULL tier-L run of the
@@ -260,6 +266,9 @@ STARTED = time.strftime("%Y-%m-%dT%H:%M:%S%z")
 GROUPS = []          # process groups started here (only these are ever killed)
 ITEMS = []           # every non-pass finding {category,id,status,reason[,files]}
 SHARD_FILES = {}     # FIX-GATE-2570 (CD2-01): backend shard k -> its test file names (a crashed shard's item names them)
+SHARD_PROCS = {}     # GATE-OOM-2590: backend shard k -> (Popen, log) of its first run (the OOM guard thread watches them)
+FILE_WEIGHT = {}     # GATE-OOM-2590: backend test file -> expected seconds (the shard plan's weight; a re-run's time estimate)
+ENVIRONMENT = {}     # GATE-OOM-2590: memory plan, OOM kills, shard deaths and re-runs, renderer guard: the report's environment section
 PROC_FILES = {}      # FIX-GATE-2570 (CD2-01): Playwright process label -> the spec file names it was started with
 # FIX-GATE-2570 (CD2-03): categories in which a Playwright process whose tests were ALL skipped is a FAIL. preview / dev are not in it:
 # the runner's gates 2.51-2.56 have green runs with whole preview / dev processes of environment-gated evidence specs that self-skip.
@@ -341,14 +350,28 @@ def reap_wait(p, secs=20):
             p.wait(timeout=10)
 
 
-def run(cmd, cwd, log, env=None, timeout=None):
-    """Run to completion (bounded by the global deadline); returns (rc, timed_out)."""
+def run(cmd, cwd, log, env=None, timeout=None, until=None):
+    """Run to completion (bounded by the global deadline); returns (rc, timed_out).
+    until (GATE-OOM-2590): a callable giving an absolute end time that may move EARLIER while the process runs (the Playwright pool's
+    deadline: the global deadline minus the retry / shard re-run reserve); checked every few seconds."""
     t = min(timeout or 1e9, left())
+    if until is not None:
+        t = min(t, until() - time.time())
     if t < 20 or ABORT.is_set():   # ABORT: the gate is stopping; a v2 pool thread must not start a new process after kill_all()
         return 124, True
     p = spawn(cmd, cwd, log, env)
+    end = time.time() + t
     try:
-        rc = p.wait(timeout=t)
+        if until is None:
+            rc = p.wait(timeout=t)
+        else:
+            while True:
+                try:
+                    rc = p.wait(timeout=max(0.1, min(5.0, min(end, until()) - time.time())))
+                    break
+                except subprocess.TimeoutExpired:
+                    if time.time() >= min(end, until()):
+                        raise
         to = False
     except subprocess.TimeoutExpired:
         to, rc = True, 124
@@ -423,12 +446,15 @@ def count(cat, key, n=1):
         rec["counts"].setdefault(cat, {"pass": 0, "fail": 0, "flaky": 0, "known": 0, "skipped": 0})[key] += n
 
 
-def item(cat, ident, st, reason="", files=None):
+def item(cat, ident, st, reason="", files=None, env=None):
     """files (FIX-GATE-2570, CD2-01): the test files a process-level item stands for (a crashed shard's test files, a Playwright
-    process's spec files); gate2_select.failed_files re-selects them in a targeted --after run."""
+    process's spec files); gate2_select.failed_files re-selects them in a targeted --after run.
+    env (GATE-OOM-2590): "oom" / "signal" / "crash" - the item is about the machine (a killed process), not the product."""
     row = {"category": cat, "id": ident, "status": st, "reason": reason[:300]}
     if files is not None:
         row["files"] = sorted({os.path.basename(str(f)) for f in files})
+    if env:
+        row["environment"] = env
     with _LOCK:
         ITEMS.append(row)
     rec = getattr(_REC, "rec", None)
@@ -730,6 +756,670 @@ def need_modules(wt, log):
     return rc == 0
 
 
+# ---------------------------------------------------------------- GATE-OOM-2590: memory, OOM kills, killed shards, time reserve
+# The 2.58.0 gate run 2 (08.12) lost 229 minutes: the runner (16 cores, 15 GB RAM, 4 GB swap) ran out of memory, the kernel's OOM killer
+# took three backend pytest shards (rss 1.9-2.6 GB each, oom_score_adj 300 from the gate's systemd unit) while 8-10 Playwright worker
+# slots ran next to them; the engine called each "no pytest summary" a FAIL and the lost tests also tripped the backend count-drop check.
+#   1. a shard that dies before pytest's summary (no summary, or killed by a signal) is re-run ALONE after the pool and the other shards -
+#      only the files its progress record (the gate_shard_progress plugin below) does not show finished - and only a re-run that dies
+#      too is a FAIL; the finished files' results are kept, the re-run's are added, so the count-drop check sees the full count;
+#   2. the kernel log (journalctl -k, else dmesg; no sudo) and the cgroup's memory.events name the OOM kill (item "environment": "oom");
+#   3. memory-aware concurrency: the Playwright worker slots are capped by the memory left after the live shards' reservation (the cap
+#      rises as shards end), the pool admits no job while the live shards' remaining growth would not fit, and the guard thread raises
+#      every headless Chrome renderer's oom_score_adj to 1000, so the OOM killer takes a renderer (its test is retried alone) first;
+#   4. a time reserve: the pool's Playwright processes end at the global deadline minus the retry-alone reserve and a killed shard's
+#      re-run estimate, so "no time left to retry" stays rare.
+# GATE_MEM_PER_SHARD_MB: the steady-state share of a long balanced shard. The 2.58 run-2 kills were at 1.9-2.6 GB (the high-water
+# mark at the END of an hour-long shard), the six 2.57 shards held 9.8 GB together (1.6 GB each) when shard 5 was killed; reserving every
+# shard's peak (2.8 GB) would leave a 4-shard full run 1-2 Playwright slots for three hours. The tail is covered by the renderer
+# guard (a renderer dies first) and the shard re-run. Tune from the report's environment section (peak resident memory per shard).
+MEM_PER_SHARD_MB = int(os.environ.get("GATE_MEM_PER_SHARD_MB") or "2000")
+MEM_PER_PW_WORKER_MB = int(os.environ.get("GATE_MEM_PER_PW_WORKER_MB") or "650")   # one Playwright worker: its node worker + a browser + renderers
+MEM_RESERVE_MB = int(os.environ.get("GATE_MEM_RESERVE_MB") or "1200")            # vite servers, the engine, tsc / ESLint / the image build
+PW_MIN_SLOTS = max(1, int(os.environ.get("GATE_PW_MIN_SLOTS") or "2"))           # the cap never goes below this (a pool must move)
+MEM_SIZING = (os.environ.get("GATE_MEM_SIZING") or "1").strip() != "0"           # 0 = the slot count as requested (the old behaviour)
+SHARD_RERUN = (os.environ.get("GATE_SHARD_RERUN") or "1").strip() != "0"         # 0 = a killed shard is a FAIL at once (the old behaviour)
+RENDERER_OOM_ADJ = (os.environ.get("GATE_RENDERER_OOM_SCORE_ADJ") or "1000").strip()   # "off" = the guard leaves the renderers alone
+GUARD_SECS = float(os.environ.get("GATE_OOM_GUARD_SECS") or "5")
+SHARD_RERUN_MIN_SECS = 120      # less time than this for a re-run: the killed shard is a FAIL ("no time left")
+RETRY_AFTER_RERUN_SECS = 150    # kept after a shard re-run for the alone-retry of the failures (backend_finish needs 120)
+PROGRESS_MODULE = "gate_shard_progress"
+PROGRESS_OUTCOMES = {"passed", "failed", "error", "skipped", "xfailed", "xpassed"}
+RERUN_EST = {}       # shard k -> seconds its re-run is expected to take (0 = ended normally); the guard thread sets it when the shard ends
+MEM_PLAN = {}        # mem_plan() of this run; the pool's slot cap follows it
+
+PROGRESS_PLUGIN = r'''"""GATE-OOM-2590: written by release_gate.py into <logs>/_gate_plugins and loaded into every backend shard with
+`-p gate_shard_progress`. It appends to $GATE_SHARD_PROGRESS (line-buffered, tab-separated):
+  C <file> <n>                    per collected test file, its number of tests (after the -m deselection)
+  D <total>                       the collection is complete
+  S <nodeid> <reason>             a collector skipped itself (pytest.importorskip at module level)
+  T <nodeid> <outcome> <message>  per finished test: passed | failed | error | skipped | xfailed | xpassed
+so a shard the OOM killer took tells the engine which files it finished. It never raises: a hook error would break the shard."""
+import os
+
+_F = [None]
+_OUT = {}
+_MSG = {}
+
+
+def _w(*parts):
+    try:
+        if _F[0] is None:
+            p = os.environ.get("GATE_SHARD_PROGRESS")
+            if not p:
+                return
+            _F[0] = open(p, "a", encoding="utf-8", buffering=1)
+        _F[0].write("\t".join(str(x).replace("\t", " ").replace("\r", " ").replace("\n", " ") for x in parts) + "\n")
+    except Exception:
+        pass
+
+
+def _text(report):
+    try:
+        lr = report.longrepr
+        if isinstance(lr, tuple) and len(lr) == 3:
+            return str(lr[2])
+        lines = [ln for ln in (getattr(report, "longreprtext", "") or "").splitlines() if ln.strip()]
+        err = [ln[1:].strip() for ln in lines if ln.startswith("E ")]   # pytest's "E   AssertionError: ..." lines
+        return (err[0] if err else lines[-1].strip()) if lines else ""
+    except Exception:
+        return ""
+
+
+def pytest_collection_finish(session):
+    try:
+        per = {}
+        for it in session.items:
+            f = it.nodeid.split("::", 1)[0]
+            per[f] = per.get(f, 0) + 1
+        for f, n in per.items():
+            _w("C", f, n)
+        _w("D", len(session.items))
+    except Exception:
+        pass
+
+
+def pytest_collectreport(report):
+    try:
+        if report.skipped:
+            _w("S", report.nodeid, _text(report)[:300])
+    except Exception:
+        pass
+
+
+def pytest_runtest_logreport(report):
+    try:
+        nid, xf = report.nodeid, hasattr(report, "wasxfail")
+        if report.when == "setup":
+            if report.failed:
+                _OUT[nid], _MSG[nid] = "error", _text(report)
+            elif report.skipped:
+                _OUT[nid], _MSG[nid] = ("xfailed" if xf else "skipped"), _text(report)
+        elif report.when == "call":
+            if report.passed:
+                _OUT[nid] = "xpassed" if xf else "passed"
+            elif report.failed:
+                _OUT[nid], _MSG[nid] = "failed", _text(report)
+            else:
+                _OUT[nid], _MSG[nid] = ("xfailed" if xf else "skipped"), _text(report)
+        elif report.when == "teardown":
+            out, msg = _OUT.pop(nid, "error"), _MSG.pop(nid, "")
+            if report.failed and out not in ("failed", "error"):
+                out, msg = "error", _text(report)
+            _w("T", nid, out, msg[:300])
+    except Exception:
+        pass
+'''
+
+
+def progress_args(logd, label):
+    """(pytest arguments, environment) that make a pytest process keep its progress record <logd>/backend_<label>.progress. The
+    plugin file is written next to the logs (nothing is installed). It cannot be written: ([], {}) - the shard runs as before and,
+    killed, is re-run whole."""
+    try:
+        d = Path(logd) / "_gate_plugins"
+        d.mkdir(exist_ok=True)
+        src = d / f"{PROGRESS_MODULE}.py"
+        if not src.exists() or src.read_text(encoding="utf-8") != PROGRESS_PLUGIN:
+            src.write_text(PROGRESS_PLUGIN, encoding="utf-8")
+    except OSError:
+        return [], {}
+    pf = Path(logd) / f"backend_{label}.progress"
+    with contextlib.suppress(OSError):
+        pf.unlink()
+    pp = os.environ.get("PYTHONPATH", "")
+    return ["-p", PROGRESS_MODULE], {"GATE_SHARD_PROGRESS": str(pf), "PYTHONPATH": str(d) + (os.pathsep + pp if pp else "")}
+
+
+def read_progress(path):
+    """The record progress_args() asked for: {"collected": {file: n}, "tests": {nodeid: (outcome, message)}, "skips": [(nodeid,
+    reason)]} (file = the basename). None when there is no record or the collection never completed (the shard is re-run whole)."""
+    try:
+        text = Path(path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    rec, done = {"collected": {}, "tests": {}, "skips": []}, False
+    for ln in text.splitlines():
+        parts = ln.split("\t")
+        try:
+            if parts[0] == "C" and len(parts) >= 3:
+                rec["collected"][os.path.basename(parts[1])] = int(parts[2])
+            elif parts[0] == "D":
+                done = True
+            elif parts[0] == "S" and len(parts) >= 2:
+                rec["skips"].append((parts[1], parts[2] if len(parts) > 2 else ""))
+            elif parts[0] == "T" and len(parts) >= 3 and parts[2] in PROGRESS_OUTCOMES:   # a line cut by the kill is not an outcome
+                rec["tests"][parts[1]] = (parts[2], parts[3] if len(parts) > 3 else "")
+        except ValueError:
+            continue
+    return rec if done else None
+
+
+def _skip_line(nodeid, reason):
+    """A pytest `-rs` line for requirement_skips() (FIX-GATE-2570, SA2-05 a) from a progress record's skip."""
+    reason = reason[len("Skipped: "):] if reason.startswith("Skipped: ") else reason
+    return f"SKIPPED [1] {nodeid.split('::', 1)[0]}:1: {reason}"
+
+
+def split_progress(rec, files):
+    """A killed shard's (finished files, unfinished files, credit {"passed", "skipped"}, failures [(nodeid, why)], `-rs` lines of the
+    finished files). A file is finished when every one of its collected tests reported an outcome; a file the collection gave no test
+    (all deselected, skipped at import) is finished too. No record: every file is unfinished (the whole shard is re-run)."""
+    files = [os.path.basename(str(f)) for f in files]
+    if rec is None:
+        return [], list(files), {"passed": 0, "skipped": 0}, [], []
+    per = {}
+    for nid, (out, msg) in rec["tests"].items():
+        per.setdefault(os.path.basename(nid.split("::", 1)[0]), []).append((nid, out, msg))
+    fin = [f for f in files if len(per.get(f, [])) >= rec["collected"].get(f, 0)]
+    unfin = [f for f in files if f not in fin]
+    credit, fails, skips = {"passed": 0, "skipped": 0}, [], []
+    for f in fin:
+        for nid, out, msg in sorted(per.get(f, [])):
+            if out == "passed":
+                credit["passed"] += 1
+            elif out == "skipped":
+                credit["skipped"] += 1
+                skips.append(_skip_line(nid, msg))
+            elif out in ("failed", "error"):
+                fails.append((nid, f"{out} in the shard run before the shard was killed" + (f": {msg[:150]}" if msg else "")))
+    fset = set(fin)
+    skips += [_skip_line(nid, why) for nid, why in rec["skips"] if os.path.basename(nid.split("::", 1)[0]) in fset]
+    return fin, unfin, credit, fails, skips
+
+
+def shard_died(c, rc):
+    """A shard process that ended before pytest finished: no summary line, or killed by a signal (rc < 0; 137 / 143 via a shell).
+    rc None = still running (the timeout path) - not "died"."""
+    return rc is not None and (not c or rc < 0 or rc in (137, 143))
+
+
+def rerun_possible(k, p):
+    """Only a shard this engine started (its files known) is re-run; GATE_SHARD_RERUN=0 turns the re-run off."""
+    return SHARD_RERUN and bool(SHARD_FILES.get(k)) and (SHARD_PROCS.get(k) or (None,))[0] is p
+
+
+def _cmd_out(cmd, timeout=30):
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        return r.returncode, (r.stdout or "") + (r.stderr or "")
+    except (OSError, subprocess.SubprocessError) as e:
+        return 127, f"{type(e).__name__}: {e}"
+
+
+KILLED_RE = re.compile(r"Killed process (\d+) \(([^)]*)\)(.*)")
+
+
+def parse_oom_lines(text):
+    """OOM kills in kernel log text (journalctl -k -o short-iso / dmesg --time-format iso): [{pid, name, kind (global | cgroup),
+    anon_rss_mb, oom_score_adj, time}], one per pid (the first line wins)."""
+    out, seen = [], set()
+    for ln in (text or "").splitlines():
+        m = KILLED_RE.search(ln)
+        if not m or int(m.group(1)) in seen:
+            continue
+        seen.add(int(m.group(1)))
+        rss = re.search(r"anon-rss:(\d+)kB", m.group(3))
+        adj = re.search(r"oom_score_adj:(-?\d+)", m.group(3))
+        first = ln.split()[0] if ln.split() else ""
+        out.append({"pid": int(m.group(1)), "name": m.group(2), "kind": "cgroup" if "Memory cgroup" in ln else "global",
+                    "anon_rss_mb": int(rss.group(1)) // 1024 if rss else None, "oom_score_adj": int(adj.group(1)) if adj else None,
+                    "time": first if re.match(r"\d{4}-\d\d-\d\dT\d\d:\d\d", first) else ""})
+    return out
+
+
+def _iso_epoch(s):
+    try:
+        import datetime as _dt
+        return _dt.datetime.fromisoformat(s.replace(",", ".")).timestamp()
+    except (ValueError, TypeError):
+        return None
+
+
+def kernel_oom_events(since_epoch, runner=None):
+    """([OOM event], source) since since_epoch: `journalctl -k` first, then `dmesg` (no sudo is ever asked). source is the command
+    that was read, or "unreadable: ..." (the cause then falls back to the cgroup counter and the signal)."""
+    runner = runner or _cmd_out
+    why = []
+    rc, out = runner(["journalctl", "-k", "--no-pager", "-o", "short-iso", "--since", "@" + str(int(since_epoch))])
+    if rc == 0 and not re.search(r"not seeing messages|insufficient permissions|No journal files", out):
+        return parse_oom_lines(out), "journalctl -k"
+    why.append(f"journalctl rc={rc}" + (" (no access to the kernel messages)" if rc == 0 else ""))
+    rc, out = runner(["dmesg", "--time-format", "iso"])
+    if rc == 0:
+        ev = [e for e in parse_oom_lines(out) if not e["time"] or (_iso_epoch(e["time"]) or since_epoch) >= since_epoch]
+        return ev, "dmesg"
+    why.append(f"dmesg rc={rc}: {out.strip()[:80]}")
+    return [], "unreadable: " + "; ".join(why)
+
+
+def cgroup_path(text):
+    """The cgroup v2 path in /proc/self/cgroup text ("0::/system.slice/gate2590-run1.service"); None for cgroup v1 / nothing."""
+    for ln in (text or "").splitlines():
+        if ln.startswith("0::"):
+            return ln[3:].strip() or "/"
+    return None
+
+
+def _own_cgroup(path):
+    if path is not None:
+        return path
+    try:
+        return cgroup_path(Path("/proc/self/cgroup").read_text())
+    except OSError:
+        return None
+
+
+def cgroup_headroom_mb(root="/sys/fs/cgroup", path=None):
+    """MB the gate's cgroup can still take before a memory.max (its own or an ancestor's, the tightest): max - (current -
+    inactive_file). None: no limit anywhere, or no cgroup v2 (MemAvailable alone then decides). The gate's systemd unit runs with
+    MemoryMax (13-14.5 GB in 2.58): MemAvailable of the machine can be high while the unit is at its limit."""
+    path = _own_cgroup(path)
+    if path is None:
+        return None
+    parts = [p for p in path.strip("/").split("/") if p]
+    best = None
+    for i in range(len(parts), 0, -1):
+        d = Path(root, *parts[:i])
+        try:
+            mx = (d / "memory.max").read_text().strip()
+            if mx == "max":
+                continue
+            cur = int((d / "memory.current").read_text().strip())
+        except (OSError, ValueError):
+            continue
+        inactive = 0
+        with contextlib.suppress(OSError, ValueError, IndexError):
+            for ln in (d / "memory.stat").read_text().splitlines():
+                if ln.startswith("inactive_file "):
+                    inactive = int(ln.split()[1])
+                    break
+        try:
+            room = (int(mx) - max(0, cur - inactive)) // (1024 * 1024)
+        except ValueError:
+            continue
+        best = room if best is None else min(best, room)
+    return best
+
+
+def cgroup_oom_kills(root="/sys/fs/cgroup", path=None):
+    """The oom_kill counter of the gate's cgroup memory.events (every OOM kill of a process in it, global or by the cgroup limit);
+    None when unreadable."""
+    path = _own_cgroup(path)
+    if path is None:
+        return None
+    try:
+        for ln in Path(root, *[p for p in path.strip("/").split("/") if p], "memory.events").read_text().splitlines():
+            if ln.startswith("oom_kill "):
+                return int(ln.split()[1])
+    except (OSError, ValueError, IndexError):
+        pass
+    return None
+
+
+def mem_budget_mb():
+    """The memory the gate may still use now: the smaller of MemAvailable and the cgroup's headroom; None without /proc."""
+    vals = [v for v in (mem_available_mb(), cgroup_headroom_mb()) if v is not None]
+    return min(vals) if vals else None
+
+
+_PAGE = 4096
+with contextlib.suppress(Exception):
+    _PAGE = os.sysconf("SC_PAGE_SIZE")
+
+
+def proc_table(proc_root="/proc"):
+    """{pid: (ppid, cmdline, rss_mb)} of every readable process (empty without /proc)."""
+    out = {}
+    try:
+        names = os.listdir(proc_root)
+    except OSError:
+        return out
+    for n in names:
+        if not n.isdigit():
+            continue
+        try:
+            st = Path(proc_root, n, "stat").read_text()
+            ppid = int(st[st.rindex(")") + 2:].split()[1])
+            cmd = Path(proc_root, n, "cmdline").read_bytes().replace(b"\0", b" ").decode("utf-8", "replace")
+        except (OSError, ValueError, IndexError):
+            continue
+        rss = 0
+        with contextlib.suppress(OSError, ValueError, IndexError):
+            rss = int(Path(proc_root, n, "statm").read_text().split()[1]) * _PAGE // (1024 * 1024)
+        out[int(n)] = (ppid, cmd, rss)
+    return out
+
+
+def descendants(table, root):
+    """Every pid below `root` in the ppid tree of proc_table()."""
+    kids = {}
+    for pid, row in table.items():
+        kids.setdefault(row[0], []).append(pid)
+    out, stack = set(), [root]
+    while stack:
+        for c in kids.get(stack.pop(), []):
+            if c not in out:
+                out.add(c)
+                stack.append(c)
+    return out
+
+
+def renderer_target():
+    v = RENDERER_OOM_ADJ.lower()
+    if v in ("", "off", "none", "0"):
+        return None
+    try:
+        return max(-1000, min(1000, int(v)))
+    except ValueError:
+        return 1000
+
+
+def raise_renderer_oom(table, mine, proc_root="/proc", target=None):
+    """Raise oom_score_adj of every headless Chrome renderer (--type=renderer) among `mine` (this engine's descendants) to target
+    (1000: the OOM killer's first choice). Raising needs no privilege (lowering would: the shards keep the unit's 300). A killed
+    renderer crashes one page - its test fails and is retried alone - instead of a shard's hour. Returns the pids raised now."""
+    target = renderer_target() if target is None else target
+    if target is None:
+        return []
+    raised = []
+    for pid in sorted(mine):
+        row = table.get(pid)
+        if not row or "--type=renderer" not in row[1]:
+            continue
+        f = Path(proc_root, str(pid), "oom_score_adj")
+        try:
+            if int(f.read_text().strip()) >= target:
+                continue
+            f.write_text(str(target))
+            raised.append(pid)
+        except (OSError, ValueError):
+            continue
+    return raised
+
+
+def live_shards():
+    """The backend shard processes of this run that are still running."""
+    n = 0
+    for p, _ in list(SHARD_PROCS.values()):
+        poll = getattr(p, "poll", None)
+        with contextlib.suppress(Exception):
+            if poll is not None and poll() is None:
+                n += 1
+    return n
+
+
+def shard_rss_mb(table=None):
+    """{k: resident MB of shard k and its children} of the live shards (empty without /proc)."""
+    table = proc_table() if table is None else table
+    out = {}
+    for k, (p, _) in list(SHARD_PROCS.items()):
+        pid = getattr(p, "pid", None)
+        if pid in table:
+            out[k] = table[pid][2] + sum(table[c][2] for c in descendants(table, pid))
+    return out
+
+
+def shard_growth_mb(rss=None):
+    """MB the live shards may still grow by before their reservation (MEM_PER_SHARD_MB each): a shard's resident memory only rises
+    over its run, so a Playwright job admitted now must leave room for it."""
+    rss = shard_rss_mb() if rss is None else rss
+    return sum(max(0, MEM_PER_SHARD_MB - v) for v in rss.values())
+
+
+def pool_free_mb():
+    """The pool's memory guard: the memory left now minus what the live shards may still take (None without /proc: guard off)."""
+    m = mem_budget_mb()
+    return None if m is None else m - shard_growth_mb()
+
+
+def slot_cap(budget0, live, req, per_shard=None, per_worker=None, reserve=None, min_slots=None):
+    """Playwright worker slots that fit next to `live` backend shards: floor((budget0 - reserve - live x per_shard) / per_worker),
+    at least min_slots (a pool must move), at most req. budget0 None (no /proc) or GATE_MEM_SIZING=0: req."""
+    if budget0 is None or not MEM_SIZING:
+        return req
+    ps = MEM_PER_SHARD_MB if per_shard is None else per_shard
+    pw = MEM_PER_PW_WORKER_MB if per_worker is None else per_worker
+    rs = MEM_RESERVE_MB if reserve is None else reserve
+    ms = PW_MIN_SLOTS if min_slots is None else min_slots
+    fit = int((budget0 - rs - live * ps) // max(1, pw))
+    return max(min(ms, req), min(req, fit))
+
+
+def mem_plan(budget0, shards, req):
+    """The memory plan the report and the log show: what was asked, what fits, the cap the pool starts with."""
+    cap = slot_cap(budget0, shards, req)
+    need = MEM_RESERVE_MB + shards * MEM_PER_SHARD_MB + req * MEM_PER_PW_WORKER_MB
+    plan = {"budget_mb": budget0, "shards": shards, "requested_slots": req, "slots": cap, "need_mb_at_request": need,
+            "per_shard_mb": MEM_PER_SHARD_MB, "per_worker_mb": MEM_PER_PW_WORKER_MB, "reserve_mb": MEM_RESERVE_MB, "sizing": MEM_SIZING}
+    if budget0 is None:
+        plan["note"] = "no /proc/meminfo: memory sizing off, the requested slots"
+    elif not MEM_SIZING:
+        plan["note"] = f"GATE_MEM_SIZING=0: the requested {req} slots (need {need} MB, {budget0} MB available)"
+    elif cap < req:
+        plan["note"] = (f"{budget0} MB available: {shards} backend shard(s) x {MEM_PER_SHARD_MB} MB + {MEM_RESERVE_MB} MB reserve leave room "
+                        f"for {cap} of the {req} requested Playwright worker slots ({MEM_PER_PW_WORKER_MB} MB each); the cap rises as shards end")
+    else:
+        plan["note"] = f"{budget0} MB available: {shards} backend shard(s) and the {req} requested slots fit (need {need} MB)"
+    return plan
+
+
+def settle_reserve_secs():
+    """Seconds the Playwright pool leaves before the global deadline for the retry-alone of its failures (GATE_SETTLE_RESERVE_SECS;
+    default 6 % of the limit, 300..1200 s, never more than a tenth of it)."""
+    v = os.environ.get("GATE_SETTLE_RESERVE_SECS")
+    if v:
+        with contextlib.suppress(ValueError):
+            return max(0, int(v))
+    return int(min(1200, max(300, TOTAL * 0.06), TOTAL * 0.1))
+
+
+def rerun_reserve_secs():
+    """Seconds kept for the re-run of the shards that died so far (they run side by side: the longest, + the alone-retry), at most a
+    quarter of the limit."""
+    ests = [v for v in RERUN_EST.values() if v]
+    return int(min(TOTAL * 0.25, max(ests) + RETRY_AFTER_RERUN_SECS)) if ests else 0
+
+
+def pool_deadline():
+    """When the pool's Playwright processes must end: the global deadline minus both reserves (moves earlier when a shard dies)."""
+    return DEADLINE - settle_reserve_secs() - rerun_reserve_secs()
+
+
+def rerun_estimate(k, logd):
+    """Seconds the re-run of shard k should take: its unfinished files' recorded seconds (60 s for an unknown file) + 60 s start."""
+    _, unfin, _, _, _ = split_progress(read_progress(Path(logd) / f"backend_s{k}.progress"), SHARD_FILES.get(k) or [])
+    return int(sum(FILE_WEIGHT.get(f, 60.0) for f in unfin) + 60)
+
+
+def _log_tail(path, n=65536):
+    try:
+        with open(path, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            f.seek(max(0, f.tell() - n))
+            return f.read().decode("utf-8", "replace")
+    except OSError:
+        return ""
+
+
+def oom_guard_tick(proc_root="/proc"):
+    """One pass of the guard thread (every GATE_OOM_GUARD_SECS): the renderers' oom_score_adj, the shards' and the rest's resident
+    memory (the report's peaks, for tuning GATE_MEM_PER_*), and a shard that has ended without a summary (its re-run estimate moves
+    the pool's deadline earlier at once)."""
+    table = proc_table(proc_root)
+    if table:
+        mine = descendants(table, os.getpid())
+        raised = raise_renderer_oom(table, mine, proc_root)
+        rss = shard_rss_mb(table)
+        shard_pids = {getattr(p, "pid", None) for p, _ in SHARD_PROCS.values()}
+        in_shards = set(shard_pids)
+        for pid in shard_pids:
+            if pid in table:
+                in_shards |= descendants(table, pid)
+        rest = sum(table[p][2] for p in mine if p not in in_shards)
+        with _LOCK:
+            g = ENVIRONMENT.setdefault("guard", {"renderers_raised": 0, "renderer_oom_score_adj": renderer_target(),
+                                                 "shard_rss_max_mb": {}, "shards_rss_sum_max_mb": 0, "rest_rss_max_mb": 0})
+            g["renderers_raised"] += len(raised)
+            for k, v in rss.items():
+                g["shard_rss_max_mb"][str(k)] = max(v, g["shard_rss_max_mb"].get(str(k), 0))
+            g["shards_rss_sum_max_mb"] = max(g["shards_rss_sum_max_mb"], sum(rss.values()))
+            g["rest_rss_max_mb"] = max(g["rest_rss_max_mb"], rest)
+    for k, (p, log) in list(SHARD_PROCS.items()):
+        if k in RERUN_EST or getattr(p, "poll", None) is None:
+            continue
+        rc = p.poll()
+        if rc is None:
+            continue
+        c, _ = parse_pytest(_log_tail(log))
+        est = rerun_estimate(k, Path(log).parent) if (SHARD_RERUN and SHARD_FILES.get(k) and shard_died(c, rc)) else 0
+        with _LOCK:
+            RERUN_EST[k] = est
+            if est:
+                ENVIRONMENT.setdefault("deaths_seen", []).append({"shard": k, "rc": rc, "at_s": int(time.time() - T0), "rerun_est_s": est})
+                print(f"oom-guard: backend shard {k} ended without a pytest summary (rc={rc}) at {int(time.time() - T0)} s; its re-run "
+                      f"(~{est} s) is reserved: the pool's processes now end {rerun_reserve_secs()} s earlier", flush=True)
+
+
+def wait_for_memory(need_mb, secs):
+    end = time.time() + secs
+    while time.time() < end:
+        m = mem_budget_mb()
+        if m is None or m >= need_mb:
+            return m
+        time.sleep(5)
+    return mem_budget_mb()
+
+
+def death_cause(pid, rc, events, cg_delta):
+    """(text, kind) of a shard that died: the kernel's OOM line for its pid ("oom"); else SIGKILL with OOM kills counted in the gate's
+    cgroup ("oom"); else the signal ("signal"); else "crash" (no summary, no signal: an interpreter crash, or a kill through a wrapper)."""
+    ev = next((e for e in events if e.get("pid") == pid), None)
+    if ev:
+        return ("OOM: " + ("the cgroup limit" if ev["kind"] == "cgroup" else "kernel OOM killer") + (f" at {ev['time']}" if ev.get("time") else "")
+                + (f", anon-rss {ev['anon_rss_mb']} MB" if ev.get("anon_rss_mb") is not None else "") + f", pid {pid}"), "oom"
+    sig = -rc if (rc is not None and rc < 0) else (rc - 128 if rc in (137, 143) else None)
+    if sig == 9 and cg_delta:
+        return f"OOM?: SIGKILL, {cg_delta} OOM kill(s) counted in the gate's cgroup (memory.events), pid {pid}", "oom"
+    if sig == 9:
+        return f"OOM?: SIGKILL, the kernel log did not name pid {pid}", "signal"
+    if sig is not None:
+        return f"signal {sig}, pid {pid}", "signal"
+    return f"died without a pytest summary, rc={rc}", "crash"
+
+
+def rerun_shard(pl, bd, logd):
+    """Re-run a killed shard's unfinished files in one pytest process (the same command, its own log / progress / junit / basetemp)."""
+    label = f"rerun_s{pl['k']}"
+    log = Path(logd) / f"backend_{label}.log"
+    pargs, env = progress_args(logd, label)
+    cmd = backend_cmd(pl["unfinished"], logd, pl["k"], Path(logd) / f"tmp_{label}", True, progress=pargs, junit=Path(logd) / f"backend_{label}.xml")
+    rc, to = run(cmd, bd, log, env=env, timeout=max(1, left() - RETRY_AFTER_RERUN_SECS))
+    try:
+        text = log.read_text(errors="replace")
+    except OSError:
+        text = ""
+    return rc, to, text, log.name
+
+
+def settle_dead_shards(dead, wt, logd, tot, allfails):
+    """GATE-OOM-2590: the shards that died before pytest's summary. Each one's finished files keep their results (progress record);
+    its unfinished files run again ALONE (every other shard and the Playwright pool are done; side by side as the memory allows).
+    A re-run with a summary (rc 0/1, tests ran) recovers the shard: RECOVERED item "shard killed (<cause>), re-run alone: pass", its
+    counts and failures join the shard results (the failures are retried alone as usual, the count-drop check sees the full count).
+    A re-run that dies / times out / ran nothing, or no time for one, is a FAIL naming the unfinished files."""
+    events, src = kernel_oom_events(T0 - 60)
+    cg, cg0 = cgroup_oom_kills(), ENVIRONMENT.get("cgroup_oom_kills_start")
+    cg_delta = (cg - cg0) if (cg is not None and cg0 is not None) else None
+    with _LOCK:
+        ENVIRONMENT.update(kernel_log=src, oom_events=events[:40], cgroup_oom_kills=cg_delta)
+    bd = Path(wt) / "smplwise_vms" / "backend"
+    plans = []
+    for k, p, log, rc in dead:
+        files = list(SHARD_FILES.get(k) or [])
+        rec = read_progress(Path(logd) / f"backend_s{k}.progress")
+        fin, unfin, credit, cfails, skips = split_progress(rec, files)
+        cause, kind = death_cause(getattr(p, "pid", None), rc, events, cg_delta)
+        for w in ("passed", "skipped"):
+            tot[w] += credit[w]
+        allfails += cfails
+        requirement_skip_items("\n".join(skips), f"backend_s{k}.progress")
+        plans.append({"k": k, "rc": rc, "cause": cause, "kind": kind, "files": files, "finished": fin, "unfinished": unfin,
+                      "credited": credit["passed"] + credit["skipped"] + len(cfails), "record": rec is not None, "log": log.name})
+    todo = [pl for pl in plans if pl["unfinished"]]
+    results = {}
+    if todo and left() - RETRY_AFTER_RERUN_SECS >= SHARD_RERUN_MIN_SECS:
+        m = wait_for_memory(MEM_PER_SHARD_MB, min(300.0, max(0.0, left() / 10)))
+        par = max(1, min(len(todo), (m // max(1, MEM_PER_SHARD_MB)) if m else len(todo)))
+        status("running", f"backend: {len(todo)} killed shard(s) re-run alone ({par} at a time)")
+        with cf.ThreadPoolExecutor(max_workers=par) as ex:
+            for pl, r in zip(todo, ex.map(lambda pl: rerun_shard(pl, bd, logd), todo)):
+                results[pl["k"]] = r
+    rows = []
+    for pl in plans:
+        k, unfin = pl["k"], pl["unfinished"]
+        head = f"shard killed ({pl['cause']})" if pl["kind"] in ("oom", "signal") else f"shard {pl['cause']}"
+        kept = (f"{len(pl['finished'])} finished file(s) kept from the first run ({pl['credited']} test result(s))" if pl["record"]
+                else "no progress record: every file re-run")
+        row = {"shard": k, "rc": pl["rc"], "cause": pl["cause"], "environment": pl["kind"], "files": len(pl["files"]),
+               "finished": len(pl["finished"]), "rerun_files": len(unfin)}
+        if not unfin:
+            item("backend", f"shard {k}", "RECOVERED", f"{head}; every file had finished: the results come from its progress record "
+                 f"({kept}); no re-run needed; see {pl['log']}", env=pl["kind"])
+            row["outcome"] = "no re-run needed"
+        elif k not in results:
+            count("backend", "fail")
+            item("backend", f"shard {k}", "FAIL", f"{head}; no time left to re-run its {len(unfin)} unfinished file(s) alone ({kept}); "
+                 f"see {pl['log']}", files=unfin, env=pl["kind"])
+            row["outcome"] = "FAIL: no time left"
+        else:
+            rc2, to2, text2, logname = results[k]
+            c2, f2 = parse_pytest(text2)
+            ran2 = c2.get("passed", 0) + c2.get("failed", 0) + c2.get("error", 0)
+            why = ("the re-run alone hit the time limit" if to2 else
+                   f"the re-run alone died too ({death_cause(None, rc2, [], None)[0]})" if not c2 or (rc2 is not None and rc2 < 0) else
+                   f"the re-run alone exited with rc={rc2}" if rc2 not in (0, 1) else
+                   "the re-run alone ran zero tests" if ran2 == 0 else
+                   "the re-run alone exited rc=1 without a parsed failure" if (rc2 == 1 and not f2) else "")
+            if why:
+                count("backend", "fail")
+                item("backend", f"shard {k}", "FAIL", f"{head}; {why}; {len(unfin)} unfinished file(s), {kept}; see {logname}", files=unfin,
+                     env=pl["kind"])
+                row["outcome"] = "FAIL: " + why
+            else:
+                for w in tot:
+                    tot[w] += c2.get(w, 0)
+                allfails += f2
+                requirement_skip_items(text2, logname)
+                res = "pass" if rc2 == 0 else f"completed, {len(f2)} failure(s) retried alone below"
+                item("backend", f"shard {k}", "RECOVERED", f"{head}, re-run alone: {res} ({len(unfin)} unfinished file(s), "
+                     f"{c2.get('passed', 0)} passed; {kept}); see {logname}", env=pl["kind"])
+                row["outcome"] = "re-run alone: " + res
+        rows.append(row)
+    with _LOCK:
+        ENVIRONMENT["shard_deaths"] = rows
+
+
 # ---------------------------------------------------------------- backend
 def backend_start(wt, logd, nshards=3, only=None):
     """only: a set of test file names (a --select-base run); None = every tests/test_*.py (the full tier)."""
@@ -749,8 +1439,10 @@ def backend_start(wt, logd, nshards=3, only=None):
             continue
         log = logd / f"backend_s{k}.log"
         SHARD_FILES[k] = [os.path.basename(f) for f in fl]   # FIX-GATE-2570 (CD2-01)
+        pargs, penv = progress_args(logd, f"s{k}")   # GATE-OOM-2590: a killed shard says which files it finished
         p = spawn([PY, "-m", "pytest", "-o", "addopts=", "-q", "-p", "no:cacheprovider", "-rfEs", "--basetemp", str(logd / f"tmp_b{k}")]
-                  + lane_pytest_args() + fl, bd, log)
+                  + pargs + lane_pytest_args() + fl, bd, log, env=penv)
+        SHARD_PROCS[k] = (p, log)
         procs.append((k, p, log))
     return procs, len(files)
 
@@ -1013,27 +1705,37 @@ def requirement_skips(text):
     return out
 
 
+def requirement_skip_items(text, logname):
+    for tf, mod, req in sorted(set(requirement_skips(text))):   # FIX-GATE-2570 (SA2-05 a): never a silent skip
+        count("backend", "fail")
+        item("backend", f"{tf}: skipped - product requirement {req} cannot be imported", "FAIL",
+             f"pytest.importorskip('{mod}') skipped tests of {tf}, but {req} is a product requirement (requirements.txt): its tests "
+             f"never ran; install it in the test interpreter; see {logname}", files=[tf])
+
+
 def backend_finish(procs, wt, logd):
     allfails = []
     tot = {"passed": 0, "failed": 0, "skipped": 0, "error": 0}
+    dead = []   # GATE-OOM-2590: shards that died before pytest finished - settled by settle_dead_shards() (re-run alone)
     for k, p, log in procs:
         own = SHARD_FILES.get(k)   # FIX-GATE-2570 (CD2-01): None -> the item has no file list -> the --after re-run takes the full backend
+        timed_out = False
         try:
             p.wait(timeout=max(left(), 1))
         except subprocess.TimeoutExpired:
+            timed_out = True
             item("backend", f"shard {k}", "FAIL", "timeout", files=own)
             count("backend", "fail")
         reap(p)
         text = log.read_text(errors="replace")
         c, fails = parse_pytest(text)
+        rc = p.returncode
+        if not timed_out and shard_died(c, rc) and rerun_possible(k, p):
+            dead.append((k, p, log, rc))
+            continue
         for w in tot:
             tot[w] += c.get(w, 0)
-        for tf, mod, req in sorted(set(requirement_skips(text))):   # FIX-GATE-2570 (SA2-05 a): never a silent skip
-            count("backend", "fail")
-            item("backend", f"{tf}: skipped - product requirement {req} cannot be imported", "FAIL",
-                 f"pytest.importorskip('{mod}') skipped tests of {tf}, but {req} is a product requirement (requirements.txt): its tests "
-                 f"never ran; install it in the test interpreter; see {log.name}", files=[tf])
-        rc = p.returncode
+        requirement_skip_items(text, log.name)
         if not c:
             item("backend", f"shard {k}", "FAIL", "no pytest summary (crash or timeout); see " + log.name, files=own)
             count("backend", "fail")
@@ -1049,6 +1751,9 @@ def backend_finish(procs, wt, logd):
                 item("backend", f"shard {k}", "FAIL", f"pytest rc=1 but no FAILED/ERROR line was parsed; see {log.name}", files=own)
                 count("backend", "fail")
         allfails += fails
+    if dead:   # GATE-OOM-2590: after every other shard (and the Playwright pool) - the re-runs run alone
+        with Phase("backend-rerun", "backend: killed shards re-run alone"):
+            settle_dead_shards(dead, wt, logd, tot, allfails)
     count("backend", "pass", tot["passed"])
     count("backend", "skipped", tot["skipped"])
     seen, uniq = set(), []
@@ -1606,11 +2311,13 @@ def write_scratch_owner(d, tag):
                                                 "created": int(time.time())}), encoding="utf-8")
 
 
-def backend_cmd(names, logd, k, basetemp, v2):
+def backend_cmd(names, logd, k, basetemp, v2, progress=None, junit=None):
     # -rfEs: the skip reasons too (FIX-GATE-2570, SA2-05 a: a product requirement that cannot be imported is found in them)
-    cmd = [PY, "-m", "pytest", "-o", "addopts=", "-q", "-p", "no:cacheprovider", "-rfEs", "--basetemp", str(basetemp)] + lane_pytest_args()
+    # progress (GATE-OOM-2590): the `-p gate_shard_progress` arguments of progress_args(); junit: another XML name (a shard re-run's
+    # XML must not match backend_s*.xml, which feeds the next gate's per-file costs)
+    cmd = [PY, "-m", "pytest", "-o", "addopts=", "-q", "-p", "no:cacheprovider", "-rfEs", "--basetemp", str(basetemp)] + list(progress or []) + lane_pytest_args()
     if v2:   # per-file times for the next gate's split; a passed test's tmp_path is removed at its teardown
-        cmd += ["-o", "tmp_path_retention_policy=failed", "--junitxml", str(logd / f"backend_s{k}.xml")]
+        cmd += ["-o", "tmp_path_retention_policy=failed", "--junitxml", str(junit or (logd / f"backend_s{k}.xml"))]
     return cmd + ["tests/" + x for x in names]
 
 
@@ -1621,12 +2328,14 @@ def backend_start_v2(wt, logd, n, shm=None, only=None):
     files = [(os.path.basename(f), os.path.getsize(f)) for f in sorted(glob.glob(str(bd / "tests" / "test_*.py")))]
     if only is not None:
         files = [(f, s) for f, s in files if f in only]
-    parts = plan_backend_shards(files, n, backend_prior_costs())   # GATE-ENGINE-2580: the heavy files each in a process of their own
+    costs = backend_prior_costs()
+    parts = plan_backend_shards(files, n, costs)   # GATE-ENGINE-2580: the heavy files each in a process of their own
+    FILE_WEIGHT.update(backend_weights(files, costs))   # GATE-OOM-2590: a killed shard's re-run time estimate
     procs, plan = [], []
     for k, (names, w, alone) in enumerate(parts, 1):
         if not names:
             continue
-        env = {}
+        pargs, env = progress_args(logd, f"s{k}")   # GATE-OOM-2590: a killed shard says which files it finished
         base = logd
         if shm:
             base = shm / f"s{k}"
@@ -1634,7 +2343,8 @@ def backend_start_v2(wt, logd, n, shm=None, only=None):
             env["TMPDIR"] = str(base / "tmp")
         log = logd / f"backend_s{k}.log"
         SHARD_FILES[k] = list(names)   # FIX-GATE-2570 (CD2-01): a crashed / timed-out shard names its files
-        p = spawn(backend_cmd(names, logd, k, base / f"tmp_b{k}", True), bd, log, env=env)
+        p = spawn(backend_cmd(names, logd, k, base / f"tmp_b{k}", True, progress=pargs), bd, log, env=env)
+        SHARD_PROCS[k] = (p, log)
         procs.append((k, p, log))
         plan.append({"shard": k, "files": len(names), "weight": round(w, 1), **({"alone": names[0]} if alone else {})})
     return procs, len(files), plan
@@ -1786,7 +2496,7 @@ def file_arg(name, line=None):
     return "tests/" + name.replace(".", "\\.") + (f":{line}" if line else "$")
 
 
-def run_pw(fe, specs, projects, base_url, logd, label, env=None, workers=None, grep=None, grep_invert=None, line_args=None, timeout=None):
+def run_pw(fe, specs, projects, base_url, logd, label, env=None, workers=None, grep=None, grep_invert=None, line_args=None, timeout=None, until=None):
     jp = logd / f"pw_{label}.json"
     if specs is not None and line_args is None:   # FIX-GATE-2570 (CD2-01): a failed process names the specs it owned (union per label)
         with _LOCK:
@@ -1802,7 +2512,7 @@ def run_pw(fe, specs, projects, base_url, logd, label, env=None, workers=None, g
         cmd += ["-g", grep]
     if grep_invert:
         cmd += ["--grep-invert", grep_invert]
-    rc, to = run(cmd, fe, logd / f"pw_{label}.log", env=e, timeout=timeout)
+    rc, to = run(cmd, fe, logd / f"pw_{label}.log", env=e, timeout=timeout, until=until)
     return collect_pw(jp), rc, to
 
 
@@ -2359,8 +3069,11 @@ def cpu_summary(res=None):
 def sample_resources():
     """One heartbeat sample (every 30 s): the report's resources line, for tuning GATE_PW_SLOTS / GATE_BACKEND_SHARDS."""
     l, m = load1(), mem_available_mb()
+    h = cgroup_headroom_mb()   # GATE-OOM-2590: the unit's MemoryMax can bind before the machine's MemAvailable does
     with _LOCK:
         RESOURCES["samples"] += 1
+        if h is not None:
+            RESOURCES["min_cgroup_headroom_mb"] = h if RESOURCES.get("min_cgroup_headroom_mb") is None else min(h, RESOURCES["min_cgroup_headroom_mb"])
         if l is not None:
             RESOURCES["max_load1"] = round(max(l, RESOURCES["max_load1"] or 0.0), 1)
         if m is not None:
@@ -2389,19 +3102,31 @@ def simulate_pool(jobs, slots):
     return t, starts
 
 
-def run_pool(jobs, slots, runner, min_free_mb=None, mem=mem_available_mb):
+def run_pool(jobs, slots, runner, min_free_mb=None, mem=None, cap=None):
     """Run every job (runner(job) in a thread) in _order() while the workers of the running jobs fit in `slots`. Memory guard:
-    while MemAvailable is under min_free_mb (GATE_MIN_FREE_MB, 1500) no further job starts unless the pool is empty.
+    while the free memory is under min_free_mb (GATE_MIN_FREE_MB, 1500) no further job starts unless the pool is empty.
+    GATE-OOM-2590: the free memory (default pool_free_mb) is the smaller of MemAvailable and the gate cgroup's headroom, minus what the
+    live backend shards may still grow by; `cap` (a callable) lowers the slot budget below `slots` while it says so (slot_cap()).
     Returns {label: (result, start_offset_s, wall_s)}; an exception of a job is its result."""
     pending, threads, out = _order(jobs), [], {}
     cond = threading.Condition()
-    state = {"free": slots}
+    state = {"used": 0}
     t0 = time.time()
     min_free_mb = knob("GATE_MIN_FREE_MB", 1500, 1500) if min_free_mb is None else min_free_mb
+    mem = pool_free_mb if mem is None else mem
+
+    def limit():
+        if cap is None:
+            return slots
+        try:
+            c = cap()
+        except Exception:   # noqa: BLE001 - a broken cap never stops the pool
+            return slots
+        return max(1, min(slots, int(c))) if c is not None else slots
 
     def low_memory():
         m = mem()
-        return m is not None and m < min_free_mb and state["free"] < slots
+        return m is not None and m < min_free_mb and state["used"] > 0
 
     def wrap(j, st):
         try:
@@ -2409,18 +3134,19 @@ def run_pool(jobs, slots, runner, min_free_mb=None, mem=mem_available_mb):
         except BaseException as e:   # recorded, the pool goes on; the caller turns it into a FAIL
             r = e
         with cond:
-            state["free"] += j["workers"]
+            state["used"] -= j["workers"]
             out[j["label"]] = (r, round(st - t0), round(time.time() - st))
             cond.notify_all()
 
     with cond:
         while pending:
-            pick = None if low_memory() else next((j for j in pending if _fits(j["workers"], state["free"], slots)), None)
+            lim = limit()
+            pick = None if low_memory() else next((j for j in pending if _fits(j["workers"], lim - state["used"], lim)), None)
             if pick is None:
                 cond.wait(timeout=10)
                 continue
             pending.remove(pick)
-            state["free"] -= pick["workers"]
+            state["used"] += pick["workers"]
             th = threading.Thread(target=wrap, args=(pick, time.time()), daemon=True)
             th.start()
             threads.append(th)
@@ -2514,9 +3240,29 @@ def v1_estimate(cls, costs, tier, skip_dev, pixel_est):
     return phase("preview", cls["rest"]) + (pixel_est if tier == "L" else 0) + fx + (90.0 if VISUAL else 0) + (0.0 if skip_dev else phase("dev", cls["dev"]))
 
 
+def pool_cap_fn(slots):
+    """GATE-OOM-2590: the pool's slot cap - slot_cap() for the shards still running, logged (and kept for the report) when it moves.
+    None without a memory plan (no backend shards / no /proc): the pool uses `slots`."""
+    if not MEM_PLAN or MEM_PLAN.get("budget_mb") is None or not MEM_SIZING:
+        return None
+    last = {"cap": None}
+
+    def cap():
+        live = live_shards()
+        c = slot_cap(MEM_PLAN["budget_mb"], live, slots)
+        if c != last["cap"]:
+            last["cap"] = c
+            with _LOCK:
+                MEM_PLAN.setdefault("cap_changes", []).append({"at_s": int(time.time() - T0), "live_shards": live, "slots": c})
+            print(f"memory plan: {live} backend shard(s) running -> Playwright slot cap {c} of {slots}", flush=True)
+        return c
+    return cap
+
+
 def run_frontend_v2(wt, fe, logd, cls, dead):
     """v2: preview and dev servers up together, every job in one pool, then every failure settled (retried alone) in order."""
     slots = knob("GATE_PW_SLOTS", 12, 12)
+    cap = pool_cap_fn(slots)   # GATE-OOM-2590: memory-aware slot budget (the live shards' reservation first)
     costs = prior_costs()
     early = pick_early(cls, costs)                 # GATE-FAST-2291: the early layout stage runs first, the main pool without it
     cls_main = dict(cls, rest={k: v for k, v in cls["rest"].items() if k not in early}) if early else cls
@@ -2544,7 +3290,8 @@ def run_frontend_v2(wt, fe, logd, cls, dead):
     def runner(j):
         if j["kind"] == "pw":
             rows, rc, to = run_pw(fe, j["names"], j["projects"], urls[j["cat"]], logd, j["label"], workers=j["workers"],
-                                  grep_invert="pixel-stable" if j["cat"] == "preview" else None, timeout=left())
+                                  grep_invert="pixel-stable" if j["cat"] == "preview" else None, timeout=left(),
+                                  until=pool_deadline)   # GATE-OOM-2590: the retry / shard re-run reserve
             with Recording(j["label"], job_sig(j)):   # GATE-FAST-2291: settled at once = a finished, checkpointed unit (resume skips it)
                 settle(j["cat"], rows, rc, to, fe, logd, urls[j["cat"]], {}, j["label"])
             return []
@@ -2557,7 +3304,8 @@ def run_frontend_v2(wt, fe, logd, cls, dead):
                     count("pixel", "skipped"); item("pixel", name, "SKIPPED_NO_BASELINE", "no *-linux.png baseline in " + snap.name)
                     continue
                 lab = f"pixel_{index.get(name, i)}"   # GATE-SPEED-2550: the global index, unique across the pixel chunks
-                rows, rc, to = run_pw(fe, [name], ["desktop", "mobile"], urls["pixel"], logd, lab, workers=1, grep="pixel-stable", timeout=left())
+                rows, rc, to = run_pw(fe, [name], ["desktop", "mobile"], urls["pixel"], logd, lab, workers=1, grep="pixel-stable", timeout=left(),
+                                      until=pool_deadline)
                 out.append(("pixel", rows, rc, to, lab))
             return out
         if j["kind"] == "fixture":
@@ -2597,7 +3345,7 @@ def run_frontend_v2(wt, fe, logd, cls, dead):
             EARLY.update(specs=sorted(early), jobs=[j["label"] for j in early_jobs], failfast=EARLY_FAILFAST, stopped=False)
             status("running", f"early layout stage: {len(early)} specs, {len(early_jobs)} jobs")
             with Phase("early-layout", "early layout stage (Playwright, dist preview)"):
-                res_e = run_pool(early_jobs, slots, runner)
+                res_e = run_pool(early_jobs, slots, runner, cap=cap)
             with Phase("early-layout-settle", "early layout stage: retry failures alone"):
                 settle_jobs(early_jobs, res_e)
             bad = [i for i in ITEMS[first:] if i["status"] == "FAIL"]
@@ -2610,15 +3358,16 @@ def run_frontend_v2(wt, fe, logd, cls, dead):
                 raise SystemExit(f"early layout stage failed ({len(bad)} failing test(s) after one retry alone): the gate stopped at once, "
                                  f"see gate_{TAG}_{STATE['sha']}.early.md")
         jobs = take_resumed(jobs)
-        status("running", f"Playwright pool: {len(jobs)} jobs, {slots} worker slots")
+        status("running", f"Playwright pool: {len(jobs)} jobs, {slots} worker slots" + (f" (memory cap {cap()} now)" if cap else ""))
         with Phase("playwright-pool", "Playwright pool (v2)"):
-            res = run_pool(jobs, slots, runner)
+            res = run_pool(jobs, slots, runner, cap=cap)
         with Phase("playwright-settle", "Playwright: retry failures alone"):
             settle_jobs(jobs, res)
     finally:
         for vp in servers:
             reap(vp)
-    return {"slots": slots, "early": len(early_jobs),
+    return {"slots": slots, "early": len(early_jobs), "memory": dict(MEM_PLAN) if MEM_PLAN else None,
+            "deadline_reserve_s": {"settle": settle_reserve_secs(), "shard_rerun": rerun_reserve_secs()},
             "jobs": [{"label": j["label"], "cat": j["cat"], "workers": j["workers"], "files": len(j["names"]),
                       "est_s": round(j["est"]), "start_s": res.get(j["label"], (0, None, None))[1],
                       "wall_s": res.get(j["label"], (0, None, None))[2]} for j in _order(jobs)]}
@@ -2989,6 +3738,31 @@ def partial_categories():
     return sorted(out)
 
 
+def environment_md(env):
+    """GATE-OOM-2590: the report's environment section - the machine's side of the run, never a product result."""
+    md = ["", "## סביבה (זיכרון, OOM, shards שנהרגו) - GATE-OOM-2590", ""]
+    mp = env.get("memory_plan") or {}
+    if mp:
+        md.append(f"- memory plan: {mp.get('note')}")
+        if mp.get("cap_changes"):
+            md.append("- slot cap over the run (s: live shards -> slots): "
+                      + ", ".join(f"{c['at_s']}: {c['live_shards']} -> {c['slots']}" for c in mp["cap_changes"][:30]))
+    g = env.get("guard") or {}
+    if g:
+        md.append(f"- guard: {g.get('renderers_raised', 0)} headless Chrome renderer(s) raised to oom_score_adj {g.get('renderer_oom_score_adj')}; "
+                  f"peak resident memory: shards together {g.get('shards_rss_sum_max_mb')} MB (per shard "
+                  + ", ".join(f"{k}: {v}" for k, v in sorted((g.get("shard_rss_max_mb") or {}).items(), key=lambda kv: kv[0])) + f"), the rest {g.get('rest_rss_max_mb')} MB")
+    if "kernel_log" in env:
+        md.append(f"- kernel log: {env['kernel_log']}; OOM kills since the start: {len(env.get('oom_events') or [])}"
+                  + (f"; the gate cgroup's oom_kill counter: +{env['cgroup_oom_kills']}" if env.get("cgroup_oom_kills") is not None else ""))
+        md += [f"  - {e.get('time') or '?'} pid {e['pid']} ({e['name']}, {e['kind']}" + (f", anon-rss {e['anon_rss_mb']} MB" if e.get("anon_rss_mb") is not None else "")
+               + (f", oom_score_adj {e['oom_score_adj']}" if e.get("oom_score_adj") is not None else "") + ")" for e in (env.get("oom_events") or [])[:20]]
+    for r in env.get("shard_deaths") or []:
+        md.append(f"- shard {r['shard']}: {'killed' if r['environment'] in ('oom', 'signal') else 'died'} ({r['cause']}) -> {r['outcome']} ({r['finished']} of {r['files']} files had finished, "
+                  f"{r['rerun_files']} re-run) [environment: {r['environment']}, not a product result]")
+    return md
+
+
 def write_reports(sha, verdict, extra):
     fin = now()
     dur = int(time.time() - T0)
@@ -3059,7 +3833,10 @@ def write_reports(sha, verdict, extra):
     if extra.get("resources"):
         r = extra["resources"]
         md += [f"- resources (every 30 s, {r['samples']} samples): max load1 {r['max_load1']}, min MemAvailable {r['min_mem_available_mb']} MB"
+               + (f", min cgroup headroom {r['min_cgroup_headroom_mb']} MB" if r.get("min_cgroup_headroom_mb") is not None else "")
                + (f"; {cpu_summary(r)}" if cpu_summary(r) else "")]
+    if extra.get("environment"):   # GATE-OOM-2590
+        md += environment_md(extra["environment"])
     if extra.get("product_requirements"):   # FIX-GATE-2570 (SA2-05 a)
         pr = extra["product_requirements"]
         md += [f"- product requirements in the test interpreter: {pr.get('state')}"
@@ -3075,7 +3852,8 @@ def write_reports(sha, verdict, extra):
         p = extra["pool"]
         md += [f"- Playwright pool: {p['slots']} worker slots, {len(p['jobs'])} jobs (label / workers / files / est s / start s / wall s):"]
         md += [f"  - {j['label']} / {j['workers']} / {j['files']} / {j['est_s']} / {j['start_s']} / {j['wall_s']}" for j in p["jobs"]]
-    for st, title in (("FAIL", "נכשלו"), ("WAIVED", "ויתור מפורש"),("FLAKY", "FLAKY (נכשל ועבר בהרצה חוזרת בודדת)"), ("KNOWN", "KNOWN (ברשימת הבעיות המוכרות)"), ("SKIPPED", "דולגו")):
+    for st, title in (("FAIL", "נכשלו"), ("WAIVED", "ויתור מפורש"),("FLAKY", "FLAKY (נכשל ועבר בהרצה חוזרת בודדת)"),
+                      ("RECOVERED", "RECOVERED (shard נהרג - כנראה OOM - והורץ שוב לבד; לא כישלון)"), ("KNOWN", "KNOWN (ברשימת הבעיות המוכרות)"), ("SKIPPED", "דולגו")):
         lst = [i for i in ITEMS if i["status"].startswith(st)]
         md += ["", f"## {title}: {len(lst)}", ""]
         md += [f"- [{i['category']}] {i['id']}" + (f" - {i['reason']}" if i["reason"] else "") for i in lst] or ["- (אין)"]
@@ -3192,6 +3970,21 @@ def main():
                 pass
 
     threading.Thread(target=heartbeat, daemon=True).start()
+    # GATE-OOM-2590: the memory the run starts with (MemAvailable / the unit's cgroup headroom), the cgroup's OOM counter before any
+    # test, and the guard thread (renderers' oom_score_adj, shard deaths -> the pool's deadline, resident-memory peaks)
+    budget0 = mem_budget_mb()
+    ENVIRONMENT.update(budget_at_start_mb=budget0, mem_available_at_start_mb=mem_available_mb(), cgroup_headroom_at_start_mb=cgroup_headroom_mb(),
+                       cgroup_oom_kills_start=cgroup_oom_kills())
+
+    def oom_guard():
+        while not HB_STOP.wait(GUARD_SECS):
+            try:
+                oom_guard_tick()
+            except Exception:   # noqa: BLE001 - the guard never stops the gate
+                pass
+
+    if Path("/proc").is_dir():
+        threading.Thread(target=oom_guard, daemon=True).start()
     wt, sha = setup_worktree()
     STATE["sha"] = sha
     if GB:   # GATE-FAST-2291: budgets = the last passed report of this mode x 1.25, else the seed (estimates); lateness is reported, never fatal
@@ -3256,6 +4049,9 @@ def main():
                     else:
                         extra["backend_scratch"] = "disk"
                     procs, nbackend, extra["backend_shards"] = backend_start_v2(wt, logd, n, shm, only=only)
+                    balanced = sum(1 for x in extra["backend_shards"] if not x.get("alone"))   # the heavy ones live about a minute
+                    MEM_PLAN.update(mem_plan(budget0, balanced, knob("GATE_PW_SLOTS", 12, 12)))
+                    print("memory plan: " + MEM_PLAN["note"], flush=True)
             else:
                 with Phase("backend-start", "backend: 3 shards started"):
                     procs, nbackend = backend_start(wt, logd, only=only)
@@ -3311,6 +4107,9 @@ def main():
         }
         dead = free_port()   # nothing listens here: the app falls back to demo mode, as the specs' headers require
         if COUNTS.get("build", {}).get("pass", 0) == 1 and SCHEDULE == "v2":
+            if not MEM_PLAN:   # GATE-OOM-2590: no shard of this run (skipped / resumed / none selected): the memory still caps the slots
+                MEM_PLAN.update(mem_plan(budget0, 0, knob("GATE_PW_SLOTS", 12, 12)))
+                print("memory plan: " + MEM_PLAN["note"], flush=True)
             extra["pool"] = run_frontend_v2(wt, fe, logd, cls, dead)
         elif COUNTS.get("build", {}).get("pass", 0) == 1:
             if cls["rest"] or cls["pixel"]:
@@ -3381,6 +4180,11 @@ def main():
         # the budget is GATE_TOTAL_SECS (90 min for a gate, ~225 min for the nightly): say the real one (GATEAUDIT-297)
         hard_fail.append(f"{TOTAL // 60}-minute budget exhausted: the run is incomplete")
     extra["resources"] = dict(RESOURCES)
+    if MEM_PLAN and "memory_plan" not in ENVIRONMENT:
+        ENVIRONMENT["memory_plan"] = dict(MEM_PLAN)
+    if ENVIRONMENT:   # GATE-OOM-2590: the machine's side of the run (memory plan, OOM kills, killed shards and their re-runs)
+        with _LOCK:
+            extra["environment"] = json.loads(json.dumps(ENVIRONMENT, default=str))
     if EARLY:
         extra["early_layout"] = dict(EARLY)
     extra["checkpoint"] = {"resume_requested": RESUME, "reused_units": list(CKPT["resumed"]), "units_run": len(CKPT["ran"]), "file": ckpt_path().name}
@@ -3435,6 +4239,9 @@ def main():
     if VISUAL == "block" and (VISUAL_INFO.get("flaky") or VISUAL_INFO.get("nobase")):
         summary += (f" | WARNING: visual {len(VISUAL_INFO.get('flaky', []))} flaky render(s), {len(VISUAL_INFO.get('nobase', []))} case(s) without a "
                     "linux baseline (not compared), see the report's visual section")
+    rec = [i for i in ITEMS if i["status"] == "RECOVERED"]
+    if rec:   # GATE-OOM-2590
+        summary += f" | {len(rec)} backend shard(s) killed (environment: OOM?) and re-run alone, see the report's environment section"
     if KNOWN_REFUSED:
         summary += f" | WARNING: {len(KNOWN_REFUSED)} known_issues.json entr(y/ies) refused (no ticket + expiry), see the report"
     if TIMEDEP:
