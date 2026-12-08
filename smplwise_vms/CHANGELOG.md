@@ -1,6 +1,6 @@
 # Changelog — SmplWise Arx add-on
 
-## 2.57.0 (pilot) - the fixes of two deep reviews: safer scenes and runs, honest outcomes, calendar sync, utilities, a phone key
+## 2.58.0 (pilot) - the fixes of five deep reviews (the 2.57 content, never released on its own), calendar and billing follow-ups, Home Assistant 2026.12 card
 
 <!-- RELEASE-2570-TRAIN: DRAFT - the train coordinator's working list for rows 1-20 (FIX-WISKEY-2570, FIX-COMMS-2570, FIX-FE-2570, FIX-HOME-MAPS-2570, FIX-CORE-DATA-2570, FIX-FE2-2570, FIX-VIDEO-2570, FIX-TICKETS2-2570, FIX-AUTOMATION-2570, FIX-WISKEY2-2570, FIX-CORE2-2570, FIX-MAPS2-2570, FIX-VIDEO2-2570, FIX-PHONEKEY-2570, FIX-UTIL-B-2570, FIX-CALENDAR-2570, FIX-GATE-2570, FIX-AUTOMATION2-2570, FIX-SECURITY2-2570, FIX-UTIL-A-2570; third review: FIX-CORE3-2571, FIX-TK3-2571, FIX-FE3-2571, FIX-GATE3-2571, FIX-VIDEO3-2571, FIX-UTIL3-2571, FIX-MH3-2571, FIX-CAL3-2571, FIX-SA3-2571 (web and server), FIX-AUTOMATION3-2571; fourth review: FIX-CD4-2572, FIX-SA4-2572, FIX-TK4-2572, FIX-MH4-2572, FIX-FE4-2572, FIX-WA3-2572, FIX-VD4-2572; fifth review: FIX-CD5-2573, FIX-SA5-2573, FIX-TK5-2573, FIX-CU5-2573, FIX-MH5-2573; gate run 1 fixes: GATE-RUN1-FIX-2571) and the train fixes, not the final release text; all rows are in. English only; the lead writes the final bilingual text (Hebrew first) at release. The word DRAFT is kept out of the heading (as on the 2.52-2.56 trains) so scripts/release_check.py reads 2.57.0 as the CHANGELOG head while the version files are 2.57.0. -->
 
