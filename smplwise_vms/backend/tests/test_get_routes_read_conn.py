@@ -135,6 +135,14 @@ WRITES_ASIDE_HERE = {
     f"GET {API}/compliance/access/matrix.csv",  # the same
     f"GET {API}/frigate/{{recorder_id}}/cameras/{{camera_id}}/ptz",  # the refusal's audit row (rbac.require on an unknown camera)
     f"GET {API}/push/vapid-key",  # the key pair is created on the first call (db.write_aside)
+    # GATE-RUN1-FIX-2571: SA2-04 (FIX-SECURITY2-2570) audits the wall's refusal (routers/wall._wall_user -> rbac.audited_refusal -> audit.audit,
+    # which on the read connection writes through db.write_aside); the bootstrap administrator of this fixture holds no `wall.view`, so
+    # every route behind _wall_user writes that one denied row aside - still no write request connection (checked below)
+    f"GET {API}/wall/alerts",
+    f"GET {API}/wall/announcement",
+    f"GET {API}/wall/frame/list",
+    f"GET {API}/wall/frame/{{photo_id}}",
+    f"GET {API}/wall/states",
 }
 
 _ALLOW = _allowlist()

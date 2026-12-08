@@ -1,6 +1,6 @@
 """Saved views (live review F3): a named set of cameras with a layout that opens the live wall or the kiosk.
 Personal views belong to their owner; shared views are visible to every signed-in user and need `rbac.assign`
-(site administrators and up) to create or edit. Every camera in a view must be one the caller may watch live;
+(site administrators and up) to create, edit or delete. Every camera in a view must be one the caller may watch live;
 a reader who may not see one of a shared view's cameras gets the view with that camera left out and counted."""
 from __future__ import annotations
 
@@ -14,8 +14,10 @@ from pydantic import BaseModel, Field
 from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn
 from ..db import new_id, now_iso
-from ..errors import ApiError, forbidden, not_found
-from ..rbac import INSTALLATION, Principal, authorize, require
+from ..errors import ApiError, field_error, forbidden, not_found
+from ..i18n import t as _t
+from ..rbac import INSTALLATION, Principal, audited_refusal, authorize, require
+from ..services import video_text  # noqa: F401 - `views.*` texts (FIX-VIDEO2-2570)
 from ..services import views_store as store
 from ..services.access import camera_allowed, visible_camera_ids
 from ..wire import wire
@@ -80,7 +82,8 @@ def _check_cameras(conn: sqlite3.Connection, principal: Principal, cameras: list
         if not store.camera_exists(conn, cid):
             raise ApiError(422, "validation", "מצלמה בתצוגה לא נמצאה.", details={"camera_id": cid})
         if not camera_allowed(conn, principal, cid, "video.live"):
-            raise forbidden("אין הרשאת צפייה חיה במצלמה שבתצוגה.", permission="video.live", target_type="camera", target_id=cid)
+            raise audited_refusal(conn, principal, forbidden("אין הרשאת צפייה חיה במצלמה שבתצוגה.", permission="video.live", target_type="camera", target_id=cid),  # SA2-04 (RELEASE-2570-TRAIN)
+                                  action="video.live", resource_type="camera", resource_id=cid)
         seen.append(cid)
     return seen
 
@@ -122,21 +125,53 @@ def _load(conn: sqlite3.Connection, view_id: str) -> sqlite3.Row:
 def update_view(view_id: str, body: ViewBody, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     row = _load(conn, view_id)
     if not _can_edit(conn, principal, row):
-        raise forbidden("רק בעל התצוגה או מנהל מערכת יכולים לערוך אותה.", permission="views.edit", target_type="view", target_id=view_id)
-    if body.shared and not bool(row["shared"]) and not _can_manage_shared(conn, principal):
+        raise audited_refusal(conn, principal, forbidden("רק בעל התצוגה או מנהל מערכת יכולים לערוך אותה.", permission="views.edit", target_type="view", target_id=view_id),  # SA2-04 (RELEASE-2570-TRAIN)
+                              action="views.edit", resource_type="view", resource_id=view_id, reason="not_owner", request_id=_rid(request))
+    # FIX-VIDEO2-2570 (VD2-10): a shared view is what every user sees - editing it (not only making it shared) needs the right to
+    # manage shared views, so an owner who lost `rbac.assign` no longer changes it for everybody
+    if (body.shared or bool(row["shared"])) and not _can_manage_shared(conn, principal):
         require(conn, principal, "rbac.assign", INSTALLATION)  # audited refusal
-    cameras = _check_cameras(conn, principal, body.cameras)
+    visible = visible_camera_ids(conn, principal, "video.live")
+    stored = [c for c in json.loads(row["cameras_json"] or "[]") if isinstance(c, str)]
+    hidden = [] if visible is None else [c for c in stored if c not in visible and store.camera_exists(conn, c)]
+    cameras = _keep_hidden(stored, hidden, _check_cameras(conn, principal, body.cameras))
+    if len(cameras) > MAX_CAMERAS:
+        raise field_error(_t("views.too_many_with_hidden", hidden=len(hidden), max=MAX_CAMERAS), ["cameras"],
+                          extra={"hidden_cameras": len(hidden), "max": MAX_CAMERAS})
     store.update_view(conn, view_id, body.name.strip(), json.dumps(cameras), body.cols, body.rows, int(body.shared), int(body.kiosk), now_iso())
     audit(conn, actor=principal, action="views.update", decision="allowed", resource_type="view", resource_id=view_id,
-          request_id=_rid(request), details={"name": body.name.strip(), "cameras": len(cameras), "shared": body.shared, "kiosk": body.kiosk})
-    return _view_dict(store.view(conn, view_id), None, _names(conn))
+          request_id=_rid(request), details={"name": body.name.strip(), "cameras": len(cameras), "shared": body.shared, "kiosk": body.kiosk,
+                                             **({"kept_hidden": len(hidden)} if hidden else {})})
+    return _view_dict(store.view(conn, view_id), visible, _names(conn))  # the editor sees what he may watch, the hidden ones counted
+
+
+def _keep_hidden(stored: list[str], hidden: list[str], chosen: list[str]) -> list[str]:
+    """FIX-VIDEO2-2570 (VD2-10): the editor saw (and sent) only the cameras he may watch; the ones he may not stay in the view at their
+    own places, and his cameras fill the other places in the order he sent them (extra ones at the end, fewer = places dropped)."""
+    hide = set(hidden)
+    out: list[str] = []
+    mine = iter(chosen)
+    for cid in stored:
+        if cid in hide:
+            out.append(cid)
+        else:
+            nxt = next(mine, None)
+            if nxt is not None:
+                out.append(nxt)
+    out.extend(mine)
+    return out
 
 
 @router.delete("/views/{view_id}", **wire(SavedViewDeleted))
 def delete_view(view_id: str, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     row = _load(conn, view_id)
     if not _can_edit(conn, principal, row):
-        raise forbidden("רק בעל התצוגה או מנהל מערכת יכולים למחוק אותה.", permission="views.edit", target_type="view", target_id=view_id)
+        raise audited_refusal(conn, principal, forbidden("רק בעל התצוגה או מנהל מערכת יכולים למחוק אותה.", permission="views.edit", target_type="view", target_id=view_id),  # SA2-04 (RELEASE-2570-TRAIN)
+                              action="views.edit", resource_type="view", resource_id=view_id, reason="not_owner", request_id=_rid(request))
+    # PLAYBACK-DST-2580: deleting a shared view takes it away from every user - like editing it (VD2-10), it needs the right to manage
+    # shared views, so an owner who lost `rbac.assign` no longer removes it for everybody
+    if bool(row["shared"]) and not _can_manage_shared(conn, principal):
+        require(conn, principal, "rbac.assign", INSTALLATION)  # audited refusal
     store.delete_view(conn, view_id, now_iso(), now_iso())
     audit(conn, actor=principal, action="views.delete", decision="allowed", resource_type="view", resource_id=view_id,
           request_id=_rid(request), details={"name": row["name"]})

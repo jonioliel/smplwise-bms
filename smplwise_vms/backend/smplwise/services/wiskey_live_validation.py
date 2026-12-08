@@ -298,19 +298,53 @@ def request_cancel(conn: sqlite3.Connection, run_id: str) -> bool:
 
 def reconcile_db(db: Any) -> int:
     """A run still `running` that no worker of THIS process owns was cut by a restart: `interrupted`, its open checks `not_run`.
-    Never resumed (nothing runs by itself). Reads first; takes the write lock only when there is something to close."""
+    Never resumed (nothing runs by itself). Reads first; takes the write lock only when there is something to close.
+
+    WA4-2580 (WA4-04): a door PULSE cut the same way (a restart, or an error `run_pulse` could not record) may have been sent - its result
+    becomes `pending` / `result_unknown` (never `not_run`, never a pass or a fail), the witness may still record what they saw
+    (`record_witness`), and an audit row says so. The pulse is never sent again."""
     with db.connection(mode="read", label="wiskey validation reconcile") as conn:
-        rows = [r[0] for r in conn.execute("SELECT id FROM wiskey_validation_runs WHERE state='running' AND kind='checks'").fetchall()]
+        rows = [(r[0], r[1]) for r in conn.execute("SELECT id, kind FROM wiskey_validation_runs WHERE state='running'").fetchall()]
+        pulse_station: dict[str, Any] = {}
+        for rid, kind in rows:
+            if kind == "pulse":
+                r = conn.execute("SELECT station_id FROM wiskey_validation_results WHERE run_id=? LIMIT 1", (rid,)).fetchone()
+                pulse_station[rid] = r[0] if r else None
     if not rows:
         return 0
     with _LOCK:
         live = set(_ACTIVE)
-    stale = [rid for rid in rows if rid not in live]
+    stale = [(rid, kind) for rid, kind in rows if (rid if kind != "pulse" else "pulse:" + str(pulse_station.get(rid))) not in live]
     if stale:
         with db.connection(label="wiskey validation reconcile") as conn:
-            for rid in stale:
-                finish_run(conn, rid, "interrupted")
+            for rid, kind in stale:
+                if kind == "pulse":
+                    close_pulse_unknown(conn, rid, "interrupted")
+                else:
+                    finish_run(conn, rid, "interrupted")
     return len(stale)
+
+
+def close_pulse_unknown(conn: sqlite3.Connection, run_id: str, why: str, *, audited: bool = True) -> None:
+    """WA4-2580 (WA4-04): a pulse whose command may have been sent and whose result was never recorded: the result `pending` /
+    `result_unknown` (the witness may still answer), the run `interrupted`, one audit row (`wiskey.validation.pulse.result`, no actor;
+    `audited=False` when the pulse route writes that row itself)."""
+    from ..audit import audit
+
+    at = _iso()
+    row = conn.execute("SELECT station_id, detail_json FROM wiskey_validation_results WHERE run_id=? AND check_key='pulse' AND status IN ('pending','running')",
+                       (run_id,)).fetchone()
+    if row is not None:
+        detail = json.loads(row[1]) if row[1] else {}
+        detail["interrupted"] = why
+        conn.execute("UPDATE wiskey_validation_results SET status='pending', reason='result_unknown', detail_json=?, finished_at=? "
+                     "WHERE run_id=? AND check_key='pulse' AND status IN ('pending','running')",
+                     (json.dumps(_clean_detail(detail), ensure_ascii=False, sort_keys=True), at, run_id))
+    conn.execute("UPDATE wiskey_validation_runs SET state='interrupted', finished_at=? WHERE id=? AND state='running'", (at, run_id))
+    if not audited:
+        return
+    audit(conn, actor=None, action="wiskey.validation.pulse.result", decision="allowed", resource_type="wiskey_validation_run", resource_id=run_id,
+          reason=why[:64], details={"station": row[0] if row else None, "status": "pending", "reason": "result_unknown"})
 
 
 def _row_dict(r: sqlite3.Row | tuple, cols: list[str]) -> dict[str, Any]:
@@ -963,6 +997,11 @@ def run_pulse(db: Any, principal: Principal, *, station: Mapping[str, Any], door
     with _LOCK:
         if any(t is None or t.is_alive() for t in _ACTIVE.values()):
             raise ValidationError("run_in_progress", 409)
+        if parent_run_id is None:
+            # FIX-SA4-2572 (SA3-06): the router checked already; asked again under the lock, so two requests cannot both pass
+            with db.connection(mode="read", label="wiskey validation pulse window") as conn:
+                if standalone_pulse_recent(conn, sid):
+                    raise ValidationError("pulse_recent", 409)
         _ACTIVE[key] = None
     try:
         try:
@@ -985,20 +1024,28 @@ def run_pulse(db: Any, principal: Principal, *, station: Mapping[str, Any], door
                 finish_run(conn, rid, "done")
                 return rid
             mark_running(conn, rid, sid, (PULSE,))
-        with db.connection(label="wiskey validation pulse send") as conn:
-            result = run_native(conn, features, principal=principal, run_id=rid, station_id=sid, steps=[("pulse", PULSE, match[0])],
-                                required={RUN_PERMISSION, STEP_PERMISSION[PULSE]}, ttl_s=PULSE_TTL_S, **native_kw)
-            if result.whole is not None:
-                outcome = Outcome(result.whole.status, result.whole.reason, {**base, **dict(result.whole.detail)})
-            else:
-                phase, observation = result.phases["pulse"]
-                step = step_outcome(PULSE, phase, observation)
-                if step.status == "pass":  # WisKey acknowledged the command; the door itself is the witness's to confirm
-                    outcome = Outcome("pending", "awaiting_witness", {**base, "wiskey": "acknowledged"})
+        try:
+            with db.connection(label="wiskey validation pulse send") as conn:
+                result = run_native(conn, features, principal=principal, run_id=rid, station_id=sid, steps=[("pulse", PULSE, match[0])],
+                                    required={RUN_PERMISSION, STEP_PERMISSION[PULSE]}, ttl_s=PULSE_TTL_S, **native_kw)
+                if result.whole is not None:
+                    outcome = Outcome(result.whole.status, result.whole.reason, {**base, **dict(result.whole.detail)})
                 else:
-                    outcome = Outcome(step.status, step.reason, {**base, "wiskey": phase})
-            save_outcome(conn, rid, sid, PULSE, outcome)
-            finish_run(conn, rid, "done")
+                    phase, observation = result.phases["pulse"]
+                    step = step_outcome(PULSE, phase, observation)
+                    if step.status == "pass":  # WisKey acknowledged the command; the door itself is the witness's to confirm
+                        outcome = Outcome("pending", "awaiting_witness", {**base, "wiskey": "acknowledged"})
+                    else:
+                        outcome = Outcome(step.status, step.reason, {**base, "wiskey": phase})
+                save_outcome(conn, rid, sid, PULSE, outcome)
+                finish_run(conn, rid, "done")
+        except Exception as exc:  # noqa: BLE001 - WA4-2580 (WA4-04): the command may have been sent; the result is unknown, never retried
+            log.warning("wiskey validation: the pulse of run %s ended without a recorded result (%s)", rid, type(exc).__name__)
+            try:
+                with db.connection(label="wiskey validation pulse unknown") as conn:
+                    close_pulse_unknown(conn, rid, "error:" + type(exc).__name__[:40], audited=False)  # the route audits the result
+            except Exception:  # noqa: BLE001 - still `running`: reconcile_db closes it the same way once this request is gone
+                log.warning("wiskey validation: the unknown pulse result of run %s could not be recorded now", rid, exc_info=True)
         return rid
     finally:
         with _LOCK:
@@ -1015,7 +1062,8 @@ def record_witness(conn: sqlite3.Connection, run_id: str, verdict: str, witness_
     if row is None:
         raise ValidationError("not_found", 404)
     sid, status, reason, detail_json = row
-    if status != "pending" or reason != "awaiting_witness":
+    # WA4-2580 (WA4-04): an interrupted pulse (`result_unknown`) may have opened the door - the witness's verdict is what settles it
+    if status != "pending" or reason not in ("awaiting_witness", "result_unknown"):
         raise ValidationError("witness_not_expected", 409)
     detail = json.loads(detail_json) if detail_json else {}
     if witness_name:
@@ -1031,6 +1079,18 @@ def pulse_done_for(conn: sqlite3.Connection, parent_run_id: str, station_id: str
     """Whether this station already had its ONE pulse attempt in this check run (any outcome: nothing is retried)."""
     return conn.execute("SELECT 1 FROM wiskey_validation_runs u JOIN wiskey_validation_results r ON r.run_id=u.id "
                         "WHERE u.parent_run_id=? AND u.kind='pulse' AND r.station_id=? LIMIT 1", (parent_run_id, station_id)).fetchone() is not None
+
+
+STANDALONE_PULSE_WINDOW_S = 600  # FIX-SA4-2572 (SA3-06 server part): one door pulse per station per 10 minutes outside a check run
+
+
+def standalone_pulse_recent(conn: sqlite3.Connection, station_id: str, window_s: int = STANDALONE_PULSE_WINDOW_S) -> bool:
+    """Whether this station had a door pulse WITHOUT a check run (any outcome: nothing is retried) within the last `window_s` -
+    the one-attempt rule of a check run (`pulse_done_for`) for pulses that have no run to count in."""
+    since = _iso(_now() - timedelta(seconds=window_s))
+    return conn.execute("SELECT 1 FROM wiskey_validation_runs u JOIN wiskey_validation_results r ON r.run_id=u.id "
+                        "WHERE u.parent_run_id IS NULL AND u.kind='pulse' AND r.station_id=? AND u.created_at >= ? LIMIT 1",
+                        (station_id, since)).fetchone() is not None
 
 
 def _reset_for_tests() -> None:

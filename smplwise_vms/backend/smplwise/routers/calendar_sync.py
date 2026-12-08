@@ -3,7 +3,9 @@
 
 Who: `calendar.connect` (the grant the owner hands out, C10), at installation scope. A connection is changed, authorised, paused, synced
 or removed by its owner or a system administrator (owner answer 19); every connect holder sees the list. Binding a calendar needs, on
-top, an `edit`+ role in that calendar (owner answer 17: a connection holder cannot publish a calendar he cannot edit). All under the
+top, an `edit`+ role in that calendar (owner answer 17: a connection holder cannot publish a calendar he cannot edit). FIX-CALENDAR-2570
+(CU2-03, owner decision a): a binding uses only the caller's OWN connection (or any, for a system administrator), and only the owner or
+an administrator lists a connection's external calendars - nobody reads or writes another person's account through his connection. All under the
 module gate; every write is audited with ids only (never labels of external accounts, never tokens, never an address).
 
 The connect flow (CALCONNECT-2330, oauth.py): the owner pastes HIS OWN client id (and Google's client secret) - `PUT .../client`; then
@@ -110,13 +112,15 @@ def _owned(conn: sqlite3.Connection, principal: Principal, request: Request, cid
     return row
 
 
-def _out(conn: sqlite3.Connection, row: sqlite3.Row, data_dir: Any = None) -> dict[str, Any]:
+def _out(conn: sqlite3.Connection, row: sqlite3.Row, data_dir: Any = None, principal: Principal | None = None) -> dict[str, Any]:
     bs = store.connection_bindings(conn, row["id"])
     out = {"id": row["id"], "provider": row["provider"], "label": row["label"], "scope": row["scope"], "state": row["state"], "owner": cals.user_label(conn, row["owner_user_id"]),
            "last_sync_at": row["last_sync_at"], "next_sync_at": row["next_sync_at"], "error_code": row["error_code"], "adapter_available": row["provider"] in registry.available(),
            "account_hint": row["account_hint"],
            "bindings": [{"id": b["id"], "calendar_id": b["calendar_id"], "direction": b["direction"], "detail": b["detail"], "dedicated": bool(b["dedicated"])} for b in bs],
            "revision": row["revision"]}
+    if principal is not None:  # CAL-MINE-SPECS-2580: may the caller act as the owner (link calendars)? Same rule as `_own`.
+        out["mine"] = bool(Ctx(conn, principal).admin or row["owner_user_id"] == principal.user_id)
     if data_dir is not None:
         st = credentials.status(conn, data_dir, row["id"])
         needs_client = row["provider"] in ("google", "microsoft")
@@ -131,7 +135,7 @@ def _out(conn: sqlite3.Connection, row: sqlite3.Row, data_dir: Any = None) -> di
 def list_connections(request: Request, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     _need_connect(conn, principal)
     d = settings_of(request).data_dir
-    return {"connections": [_out(conn, r, d) for r in store.connections(conn)],
+    return {"connections": [_out(conn, r, d, principal) for r in store.connections(conn)],
             "providers": [{"provider": p, "adapter_available": p in registry.available()} for p in PROVIDERS], "setup_steps": SETUP_STEPS,
             "google_redirect": oauth.GOOGLE_REDIRECT}
 
@@ -153,7 +157,7 @@ def add_connection(body: Body, request: Request, principal: Principal = Depends(
         cid = cals.new_id("con")
         store.insert_connection(conn, cid, provider, label, principal.user_id, scope, cid if provider != "ics_out" else None, model.iso(_now()))
         _audit(conn, principal, request, "calendar.connection.add", "calendar_connection", cid, provider=provider, scope=scope)
-        return {"connection": _out(conn, _connection(conn, cid), settings_of(request).data_dir), "setup_steps": SETUP_STEPS[provider]}
+        return {"connection": _out(conn, _connection(conn, cid), settings_of(request).data_dir, principal), "setup_steps": SETUP_STEPS[provider]}
 
 
 # ---------------------------------------------------------------- the connect flow (CALCONNECT-2330)
@@ -189,7 +193,7 @@ def put_client(cid: str, body: Body, request: Request, principal: Principal = De
         oauth.cancel(cid)
     store.bump_connection(conn, cid)
     _audit(conn, principal, request, "calendar.connection.client", "calendar_connection", cid, secret_set=isinstance(secret, str), authorization_dropped=changed)
-    return {"connection": _out(conn, _connection(conn, cid), data_dir)}
+    return {"connection": _out(conn, _connection(conn, cid), data_dir, principal)}
 
 
 @router.put("/calendar/connections/{cid}/feed", **wire(W.CalSyncConnectionOut))
@@ -212,7 +216,7 @@ def put_feed_url(cid: str, body: Body, request: Request, principal: Principal = 
     host = ics.host_hint(url)
     store.set_feed_host(conn, cid, host)
     _audit(conn, principal, request, "calendar.connection.feed", "calendar_connection", cid)
-    return {"connection": _out(conn, _connection(conn, cid), data_dir)}
+    return {"connection": _out(conn, _connection(conn, cid), data_dir, principal)}
 
 
 @router.post("/calendar/connections/{cid}/authorize", **wire(W.CalSyncAuthorizeStart))
@@ -244,7 +248,7 @@ def _connected(request: Request, principal: Principal, cid: str, token: str) -> 
         store.mark_authorized(c, cid)
         audit(c, actor=principal, action="calendar.connection.authorize", decision="allowed", resource_type="calendar_connection", resource_id=cid,
               request_id=cal_mod._rid(request))
-        return {"state": "connected", "connection": _out(c, _connection(c, cid), data_dir)}
+        return {"state": "connected", "connection": _out(c, _connection(c, cid), data_dir, principal)}
 
 
 @router.post("/calendar/connections/{cid}/authorize/complete", **wire(W.CalSyncAuthorizeResult))
@@ -296,6 +300,8 @@ def authorize_cancel(cid: str, request: Request, principal: Principal = Depends(
 def connection_calendars(cid: str, request: Request, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     _need_connect(conn, principal)
     row = _connection(conn, cid)
+    with _errors(conn, principal, request):  # CU2-03: the owner's account is listed for the owner (or an administrator) only - audited 403
+        _own(Ctx(conn, principal), row)
     ad = registry.get(row["provider"])
     if ad is None:
         raise ApiError(409, "adapter_unavailable", "אין עדיין מתאם לספק הזה.", details={"provider": row["provider"]})
@@ -319,7 +325,7 @@ def _set_state(conn: sqlite3.Connection, principal: Principal, request: Request,
         nxt = None if to == "paused" else model.iso(_now())
         store.set_connection_state(conn, cid, to, nxt)
         _audit(conn, principal, request, action, "calendar_connection", cid)
-        return {"connection": _out(conn, _connection(conn, cid), settings_of(request).data_dir)}
+        return {"connection": _out(conn, _connection(conn, cid), settings_of(request).data_dir, principal)}
 
 
 @router.post("/calendar/connections/{cid}/pause", **wire(W.CalSyncConnectionOut))
@@ -349,7 +355,8 @@ def remove_connection(cid: str, request: Request, principal: Principal = Depends
         except Exception:  # noqa: BLE001 - revoking is best effort; the local delete always happens
             pass
     with _db(request).write_aside(label="calendar.connection.remove") as c:
-        bindings = store.remove_connection(c, cid, engine._lease_key(cid), credentials.clear_all)
+        bindings = store.remove_connection(c, cid, engine._lease_key(cid), credentials.clear_all, model.iso(_now()))
+        credentials.purge_orphans(c)  # CU2-13: credentials an older build left behind for connections that no longer exist
         audit(c, actor=principal, action="calendar.connection.remove", decision="allowed", resource_type="calendar_connection", resource_id=cid,
               request_id=cal_mod._rid(request), details={"bindings": bindings})
     return Response(status_code=204)
@@ -376,7 +383,7 @@ def sync_now(cid: str, request: Request, principal: Principal = Depends(current_
     report = engine.run_connection(_db(request), data_dir, row["id"], now)
     _audit_aside(request, principal, "calendar.connection.sync", cid, **{k: v for k, v in report.items() if isinstance(v, (int, str))})
     with _db(request).connection(mode="read", label="calendar.connection.sync") as c:
-        return {"report": report, "connection": _out(c, _connection(c, cid), data_dir)}
+        return {"report": report, "connection": _out(c, _connection(c, cid), data_dir, principal)}
 
 
 @router.put("/calendar/calendars/{cid}/binding", **wire(W.CalSyncBindingOut))
@@ -393,13 +400,14 @@ def put_binding(cid: str, body: Body, request: Request, principal: Principal = D
         old = store.calendar_binding(conn, cid)
         if d.get("connection_id") is None:
             if old is not None:
-                store.drop_binding(conn, old["id"])
+                store.drop_binding(conn, old["id"], model.iso(_now()))
                 store.unlink_calendar(conn, cid)
                 _audit(conn, principal, request, "calendar.binding.set", "calendar", cid, removed=True)
             return {"binding": None}
         if set(d) - {"connection_id", "external_calendar_ref", "direction", "detail", "dedicated"}:
             raise model.Invalid("unknown binding field", "connection_id")
         crow = _connection(conn, str(d["connection_id"]))
+        _own(ctx, crow)  # CU2-03: only the caller's own connection (or any, for a system administrator) - an audited 403 otherwise
         ref = model._text(d.get("external_calendar_ref"), "external_calendar_ref", 1, 300)
         direction = d.get("direction", "export")
         detail = d.get("detail", "busy")
@@ -415,7 +423,7 @@ def put_binding(cid: str, body: Body, request: Request, principal: Principal = D
             bid = old["id"]
         else:
             if old is not None:  # another external calendar: nothing of the old link is trusted
-                store.drop_binding(conn, old["id"])
+                store.drop_binding(conn, old["id"], model.iso(_now()))
             bid = cals.new_id("bnd")
             store.insert_binding(conn, bid, crow["id"], cid, connection_store.seal_calendar_sync(settings_of(request).data_dir, bid, "ref", ref), direction, detail, int(dedicated),
                                  principal.user_id)
@@ -437,7 +445,8 @@ def sync_flags(principal: Principal = Depends(current_principal_ro), conn: sqlit
         if role is None or model.ROLE_RANK[role] < model.ROLE_RANK["edit"]:
             continue
         out.append({"event_id": ev["id"], "calendar": {"id": cal["id"], "name": cal["name"], "color": cal["color"]}, "title": ev["title"], "start": ev["starts_at"],
-                    "end": ev["ends_at"], "flag": ev["sync_flag"], "source": ev["source"], "state": ev["state"], "revision": ev["revision"]})
+                    "end": ev["ends_at"], "flag": ev["sync_flag"], "source": ev["source"], "state": ev["state"], "revision": ev["revision"],
+                    "reason": engine.refusal_code(ev) if ev["sync_flag"] in engine.REFUSAL_FLAGS else None})  # CU4-02 / R6RB-01: what the provider answered
     return {"flags": out}
 
 

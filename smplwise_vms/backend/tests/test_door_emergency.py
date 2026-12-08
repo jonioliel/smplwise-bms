@@ -304,7 +304,8 @@ def test_open_over_lock_in_one_step(open_on):
 
 def test_dw09_an_unknown_open_is_not_retried_in_the_shipped_build(open_on):
     """WKADAPT-295 / WisKey DW-09 (owner decision 2026-10-23): the OPEN-after-UNKNOWN retry is OFF until the four DW-09 conditions are proven.
-    The live engine being built (switched on in this test world) does not enable it; the LOCK retry and the OPEN release retry are unchanged."""
+    The live engine being built (switched on in this test world) does not enable it; the LOCK retry is unchanged (SMALLFIX-SAFETY-2580:
+    the OPEN release retry, which never ran, was removed)."""
     assert de.DW09_OPEN_RETRY_AFTER_UNKNOWN is False
     pw = open_on
     assert de.live_ok() is True, "the test world has the live engine on: the flag alone decides"
@@ -319,7 +320,7 @@ def test_dw09_an_unknown_open_is_not_retried_in_the_shipped_build(open_on):
     assert row["state"] == "unknown" and row["next_at"] is None and row["settled_at"] is not None
     assert incident(pw, inc["id"])["state"] == "in_effect_partial"
     assert de._retryable({"kind": "lock_secure"}, "apply") is True
-    assert de._retryable({"kind": "open"}, "release") is True
+    assert de._retryable({"kind": "open"}, "release") is False  # SMALLFIX-SAFETY-2580: a release is never retried (no automatic retry)
     assert de._retryable({"kind": "lock_secure"}, "release") is False
     assert de._retryable({"kind": "open"}, "apply") is False
 

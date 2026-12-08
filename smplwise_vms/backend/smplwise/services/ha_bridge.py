@@ -109,6 +109,10 @@ def ensure_pairing(conn: sqlite3.Connection, regenerate: bool = False) -> str | 
         secret = secrets.token_urlsafe(24)
         set_setting(conn, "bridge.secret", secret)
         set_setting(conn, "bridge.paired_at", "")
+        if regenerate:  # WA4-2580 (WA4-02): WisKey's verdict on the old key says nothing about the new one (every caller of a regenerate)
+            from . import wiskey_pairing
+
+            wiskey_pairing.forget_probe()
     return secret
 
 

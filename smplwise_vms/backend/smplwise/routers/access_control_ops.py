@@ -10,7 +10,7 @@ Permissions (installation scope - WisKey serves every one of these views install
   `access.admin.read` - each unrestricted; a free-text search of the timeline (WisKey matches it on names and employee numbers)
   needs `access.people.read` unrestricted (an audited 403 otherwise, never a silent oracle).
 - the exports (fleet inventory, the intercom's own change log, a job's error rows) and the job cancel: `access.admin.read` unrestricted
-  at the installation (the access-control administrator). Every export leaves an audit row (filters, row count, columns - never a row);
+  at the installation (the access-control administrator); the cancel (a write) also `access.people.manage` unrestricted (WA4-2580). Every export leaves an audit row (filters, row count, columns - never a row);
   every CSV is written by Arx with the formula guard (wiskey_ops_views.csv_bytes).
 - the cancel is a write: the command envelope (`client_request_id`, `expires_at` at most 60 s ahead), `confirmed: true`, the job's
   `revision` (WisKey compares it), an attempt row committed before the send and an outcome row after; sent ONCE - a refusal says nothing
@@ -65,11 +65,18 @@ def _admin(request: Request, principal: Principal = Depends(current_principal_ro
     return _require_installation(conn, principal, ia.ADMIN_READ, _rid(request))
 
 
-def _admin_check(conn: sqlite3.Connection, principal: Principal) -> None:
+def _cancel_check(conn: sqlite3.Connection, principal: Principal) -> None:
+    """WA4-2580 (WA4-06, owner decision a): the cancel is a WRITE - it drops the job's unsaved rows - so besides the administrator's read
+    it needs the permission that may start such a job, `access.people.manage`, unrestricted at the installation (audited 403 otherwise)."""
     _require_installation(conn, principal, ia.ADMIN_READ, None)
+    _require_installation(conn, principal, ia.PEOPLE_MANAGE, None)
 
 
-admin_gate = read_gate(_admin_check)  # the cancel: the permission before the raw body is read
+def _may_cancel(auth: ia.Authority) -> bool:
+    return auth.unrestricted(ia.ADMIN_READ) and auth.unrestricted(ia.PEOPLE_MANAGE)
+
+
+cancel_gate = read_gate(_cancel_check)  # the cancel: both permissions before the raw body is read
 
 
 def _instant(name: str, value: str | None) -> str | None:
@@ -128,7 +135,7 @@ def overview(request: Request, auth: ia.Authority = Depends(_viewer)) -> dict[st
     except ApiError as exc:
         part = {"state": "error", "code": exc.code, "message": exc.user_message, "details": exc.details}
     admin = auth.unrestricted(ia.ADMIN_READ)
-    return {"summary": part, "views": ov.listed(settings), "can": {"admin": admin, "export": admin, "cancel": admin, **_person_view(auth)}}
+    return {"summary": part, "views": ov.listed(settings), "can": {"admin": admin, "export": admin, "cancel": _may_cancel(auth), **_person_view(auth)}}
 
 
 # ---------------------------------------------------------------- operations and investigations
@@ -200,7 +207,7 @@ def jobs(request: Request, auth: ia.Authority = Depends(_viewer)) -> dict[str, A
     """WisKey's resumable bulk / CSV jobs with their failed rows (row number and WisKey's code - no person). WisKey lists the jobs of
     the identity that created them: Arx sees the jobs created through Arx's own WisKey identity (the panel's own jobs are not listed)."""
     reply = ov.run_read(settings_of(request), "jobs", {}, _who(auth))
-    reply["can_cancel"] = auth.unrestricted(ia.ADMIN_READ)
+    reply["can_cancel"] = _may_cancel(auth)
     return reply
 
 
@@ -224,7 +231,7 @@ class CancelBody(CommandEnvelope):
 def cancel_job(
     request: Request,
     job_id: str = Path(min_length=1, max_length=128, pattern=ID_PATTERN),
-    principal: Principal = Depends(admin_gate),
+    principal: Principal = Depends(cancel_gate),
     raw: bytes = Depends(_raw_body),
     conn: sqlite3.Connection = Depends(get_conn),
 ) -> dict[str, Any]:

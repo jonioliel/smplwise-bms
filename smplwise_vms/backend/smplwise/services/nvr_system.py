@@ -20,8 +20,9 @@ from ..audit import audit
 from ..config import Settings
 from ..errors import ApiError
 from .nvr import _client, _get
-from .nvr_write import _put, _record, apply_change
+from .nvr_write import NOT_SENT_TRANSPORT_ERRORS as NOT_SENT_TRANSPORT_ERRORS, _put, _record, apply_change, put_outcome_unknown  # re-exported (FIX-NVR-PULSE-2560 name)
 from ..error_text import tpl
+from ..recorder_scope import PRIMARY
 from ..test_reset import register_reset
 
 TIME_PATH = "/ISAPI/System/time"
@@ -276,8 +277,8 @@ PULSE_XML = f'<IOPortData version="2.0" {XMLNS}><outputState>high</outputState><
 
 
 # FIX-NVR-PULSE-2560 (deep review VD-02): a transport failure before the request left the host (no connection) is a refusal;
-# any other one (a read time-out, a dropped connection after the body) may follow a delivered command (services/ha.py reads the same names)
-NOT_SENT_TRANSPORT_ERRORS = frozenset({"ConnectError", "ConnectTimeout", "PoolTimeout"})
+# any other one (a read time-out, a dropped connection after the body) may follow a delivered command. FIX-VIDEO-2570: the one rule
+# (NOT_SENT_TRANSPORT_ERRORS, put_outcome_unknown) lives in services/nvr_write.py and is shared with every settings write.
 PULSE_UNKNOWN_TEXT = "לא ידוע אם היציאה הופעלה: הקשר עם ה־NVR נפסק אחרי שהפקודה נשלחה. בדקו במקום לפני הפעלה חוזרת."
 PULSE_UNKNOWN_TEXT_EN = "It is not known whether the output was triggered: the link to the NVR dropped after the command was sent. Check on site before triggering it again."
 
@@ -285,12 +286,7 @@ PULSE_UNKNOWN_TEXT_EN = "It is not known whether the output was triggered: the l
 def pulse_outcome_unknown(exc: ApiError) -> bool:
     """True when the pulse may have reached the recorder although no good answer came back: a transport failure other than
     'could not connect', or a 5xx from the recorder itself. A refusal (401/403, an ISAPI rejection, a connect error) is False."""
-    if exc.code in ("source_unavailable", "source_timeout"):
-        return (exc.details or {}).get("error") not in NOT_SENT_TRANSPORT_ERRORS
-    if exc.code == "nvr_rejected":
-        status = (exc.details or {}).get("status")
-        return isinstance(status, int) and status >= 500
-    return False
+    return put_outcome_unknown(exc)
 
 
 # VD-04: a repeated (user, recorder, client request id) within this window answers the first result and never pulses again
@@ -302,9 +298,11 @@ _PULSE_SEEN: dict[tuple[str, str, int, str], tuple[float, dict[str, Any] | ApiEr
 def _reset_pulse_seen() -> None:
     with _PULSE_LOCK:
         _PULSE_SEEN.clear()
+    with _COMMAND_LOCKS_GUARD:
+        _COMMAND_LOCKS.clear()  # FIX-VD4-2572: the per-recorder command locks (none is held between tests)
 
 
-register_reset(__name__, ("_PULSE_SEEN",), _reset_pulse_seen)  # tests/test_singletons_registered.py: the VD-04 dedupe table
+register_reset(__name__, ("_PULSE_SEEN", "_COMMAND_LOCKS"), _reset_pulse_seen)  # tests/test_singletons_registered.py: the VD-04 dedupe table
 
 
 def _pulse_key(principal: Any, settings: Settings, output_id: int, request_id: str) -> tuple[str, str, int, str]:
@@ -392,6 +390,79 @@ def hdd_list(settings: Settings, *, client: httpx.Client | None = None) -> list[
             c.close()
 
 
+# FIX-VIDEO-2570 (second review: VD-02 still open for the disk check and the NVR reboot): a command that was sent but got no good
+# answer is recorded "unknown" and audited "allowed" with outcome "unknown" - never failed / denied, never re-sent. The NVR reboot is the
+# case where this is the rule rather than the exception: the recorder often drops the link while it restarts.
+COMMAND_UNKNOWN_TEXT = "לא ידוע אם ה־NVR ביצע את הפקודה: הקשר נפסק אחרי שהיא נשלחה. בדקו את מצב ה־NVR לפני שליחה חוזרת."
+REBOOT_UNKNOWN_TEXT = "לא ידוע אם ה־NVR מופעל מחדש: הקשר נפסק אחרי שהפקודה נשלחה (בזמן הפעלה מחדש זה צפוי). חכו כמה דקות ובדקו שהוא חזר, לפני שליחה חוזרת."
+
+
+def _command_failed(conn: sqlite3.Connection, principal: Any, exc: ApiError, *, kind: str, permission: str, target: str, path: str, after: str | None,
+                    note: str, request_id: str | None, unknown_text: str, recorder_id: str = PRIMARY) -> ApiError:
+    """The change-log row and the audit row of a device command whose PUT raised; the error to raise. Sent with no good answer
+    (`put_outcome_unknown`): `unknown` / `allowed` + outcome unknown, 504 `action_outcome_unknown`. Otherwise `failed` / `denied`."""
+    if put_outcome_unknown(exc):
+        rec = _record(conn, principal, kind=kind, permission=permission, target=target, path=path, before=None, after=after, status="unknown", error=exc.code,
+                      note=f"{note} - לא ידוע, לבדוק", recorder_id=recorder_id)
+        audit(conn, actor=principal, action="nvr.write", decision="allowed", resource_type="nvr", resource_id=target, reason=exc.code, request_id=request_id,
+              details={"kind": kind, "path": path, "change_id": rec["id"], "outcome": "unknown"})
+        return ApiError(504, "action_outcome_unknown", unknown_text, retryable=False,
+                        details={**(exc.details or {}), "cause": exc.code, "change_id": rec["id"], "outcome": "unknown"})
+    _record(conn, principal, kind=kind, permission=permission, target=target, path=path, before=None, after=after, status="failed", error=exc.code, note=note,
+            recorder_id=recorder_id)
+    audit(conn, actor=principal, action="nvr.write", decision="denied", resource_type="nvr", resource_id=target, reason=exc.code, request_id=request_id,
+          details={"kind": kind, "path": path, "outcome": "refused"})
+    return exc
+
+
+# FIX-VIDEO3-2571 (VD3-08): a hold before a second press. A reboot the recorder took - or may have taken (`unknown`) - holds the next
+# reboot of the same recorder for REBOOT_HOLD_S (the camera reboot holds 5 minutes the same way); a disk check whose answer was lost
+# holds the next check of that disk for SMART_HOLD_S. Refused with 429 `rate_limited` (retry_after_s, scope recorder / disk), audited,
+# nothing sent. One lock spans the check, the send and the record, so two presses at once cannot both pass.
+REBOOT_HOLD_S = 300
+SMART_HOLD_S = 120
+REBOOT_HOLD_TEXT = "ה־NVR קיבל פקודת הפעלה מחדש לפני רגע, או שלא ידוע אם קיבל אותה. חכו כמה דקות ובדקו שהוא חזר לפני לחיצה חוזרת."
+SMART_HOLD_TEXT = "לא ידוע אם בדיקת הדיסק הקודמת התחילה. חכו כשתי דקות ובדקו את מצב הדיסק לפני לחיצה חוזרת."
+# FIX-VD4-2572 (VD4-12): one lock PER RECORDER spans the hold check, the send and the record - a reboot of one recorder whose PUT hangs
+# for the device time-out no longer holds the disk check or the reboot of another recorder
+_COMMAND_LOCKS_GUARD = threading.Lock()
+_COMMAND_LOCKS: dict[str, threading.Lock] = {}
+
+
+def command_lock(recorder_id: str) -> threading.Lock:
+    """The command lock of one recorder (created on first use)."""
+    with _COMMAND_LOCKS_GUARD:
+        return _COMMAND_LOCKS.setdefault(recorder_id, threading.Lock())
+
+
+def _recorder_of(settings: Settings) -> str:
+    return str(getattr(settings, "nvr_recorder_id", "") or PRIMARY)
+
+
+def hold_left(conn: sqlite3.Connection, kind: str, recorder_id: str, target: str, statuses: tuple[str, ...], hold_s: int) -> int:
+    """Seconds until this command may be sent again to this recorder / target (0 = now)."""
+    marks = ",".join("?" * len(statuses))
+    r = conn.execute(f"SELECT created_at FROM nvr_changes WHERE kind = ? AND recorder_id = ? AND target = ? AND status IN ({marks}) ORDER BY created_at DESC LIMIT 1",
+                     (kind, recorder_id, target, *statuses)).fetchone()
+    if r is None:
+        return 0
+    try:
+        at = dt.datetime.fromisoformat(str(r["created_at"]).replace("Z", "+00:00"))
+    except ValueError:
+        return 0
+    return max(0, hold_s - int((dt.datetime.now(dt.timezone.utc) - at).total_seconds()))
+
+
+def _hold(conn: sqlite3.Connection, principal: Any, *, kind: str, recorder_id: str, target: str, statuses: tuple[str, ...], hold_s: int, text: str,
+          scope: str, request_id: str | None) -> None:
+    left = hold_left(conn, kind, recorder_id, target, statuses, hold_s)
+    if left <= 0:
+        return
+    audit(conn, actor=principal, action="nvr.write", decision="denied", resource_type="nvr", resource_id=target, reason="cooldown", request_id=request_id,
+          details={"kind": kind, "recorder_id": recorder_id, "retry_after_s": left})
+    raise ApiError(429, "rate_limited", text, retryable=True, details={"retry_after_s": left, "scope": scope, "recorder_id": recorder_id})
+
+
 def smart_test_xml(hdd_id: int, kind: str) -> str:
     return f'<SMARTTest version="2.0" {XMLNS}><hddID>{hdd_id}</hddID><selfTestType>{kind}</selfTestType></SMARTTest>'
 
@@ -400,19 +471,26 @@ def start_smart_test(settings: Settings, conn: sqlite3.Connection, principal: An
                      client: httpx.Client | None = None) -> dict[str, Any]:
     path = f"{HDD_LIST}/{hdd_id}/SMARTTest"
     xml = smart_test_xml(hdd_id, kind)
-    own = client is None
-    c = client or _client(settings)
-    try:
+    rid = _recorder_of(settings)
+    with command_lock(rid):
+        _hold(conn, principal, kind="storage_test", recorder_id=rid, target=f"hdd-{hdd_id}", statuses=("unknown",), hold_s=SMART_HOLD_S, text=SMART_HOLD_TEXT,
+              scope="disk", request_id=request_id)
+        own = client is None
+        c = client or _client(settings)
         try:
-            _put(c, path, xml)
-        except ApiError as exc:
-            _record(conn, principal, kind="storage_test", permission="nvr.storage.test", target=f"hdd-{hdd_id}", path=path, before=None, after=xml, status="failed", error=exc.code, note=f"בדיקת SMART {kind}")
-            audit(conn, actor=principal, action="nvr.write", decision="denied", resource_type="nvr", resource_id=f"hdd-{hdd_id}", reason=exc.code, request_id=request_id, details={"kind": "storage_test", "path": path})
-            raise
-    finally:
-        if own:
-            c.close()
-    rec = _record(conn, principal, kind="storage_test", permission="nvr.storage.test", target=f"hdd-{hdd_id}", path=path, before=None, after=xml, status="applied", note=f"בדיקת SMART {kind}")
+            try:
+                _put(c, path, xml)
+            except ApiError as exc:
+                out = _command_failed(conn, principal, exc, kind="storage_test", permission="nvr.storage.test", target=f"hdd-{hdd_id}", path=path, after=xml,
+                                      note=f"בדיקת SMART {kind}", request_id=request_id, unknown_text=COMMAND_UNKNOWN_TEXT, recorder_id=rid)
+                if out is exc:
+                    raise
+                raise out from exc
+        finally:
+            if own:
+                c.close()
+        rec = _record(conn, principal, kind="storage_test", permission="nvr.storage.test", target=f"hdd-{hdd_id}", path=path, before=None, after=xml, status="applied",
+                      note=f"בדיקת SMART {kind}", recorder_id=rid)
     audit(conn, actor=principal, action="nvr.write", decision="allowed", resource_type="nvr", resource_id=f"hdd-{hdd_id}", request_id=request_id, details={"kind": "storage_test", "path": path, "change_id": rec["id"]})
     return rec
 
@@ -421,19 +499,26 @@ def start_smart_test(settings: Settings, conn: sqlite3.Connection, principal: An
 
 def reboot(settings: Settings, conn: sqlite3.Connection, principal: Any, *, request_id: str | None = None, client: httpx.Client | None = None) -> dict[str, Any]:
     """PUT /ISAPI/System/reboot: no live video and no recording for a minute or two; recorded and audited first."""
-    own = client is None
-    c = client or _client(settings)
-    try:
+    rid = _recorder_of(settings)
+    with command_lock(rid):
+        _hold(conn, principal, kind="reboot", recorder_id=rid, target="system", statuses=("applied", "unknown"), hold_s=REBOOT_HOLD_S, text=REBOOT_HOLD_TEXT,
+              scope="recorder", request_id=request_id)
+        own = client is None
+        c = client or _client(settings)
         try:
-            _put(c, REBOOT_PATH, "")
-        except ApiError as exc:
-            _record(conn, principal, kind="reboot", permission="nvr.system.reboot", target="system", path=REBOOT_PATH, before=None, after=None, status="failed", error=exc.code, note="הפעלה מחדש")
-            audit(conn, actor=principal, action="nvr.write", decision="denied", resource_type="nvr", resource_id="system", reason=exc.code, request_id=request_id, details={"kind": "reboot"})
-            raise
-    finally:
-        if own:
-            c.close()
-    rec = _record(conn, principal, kind="reboot", permission="nvr.system.reboot", target="system", path=REBOOT_PATH, before=None, after=None, status="applied", note="הפעלה מחדש של ה־NVR")
+            try:
+                _put(c, REBOOT_PATH, "")
+            except ApiError as exc:
+                out = _command_failed(conn, principal, exc, kind="reboot", permission="nvr.system.reboot", target="system", path=REBOOT_PATH, after=None,
+                                      note="הפעלה מחדש", request_id=request_id, unknown_text=REBOOT_UNKNOWN_TEXT, recorder_id=rid)
+                if out is exc:
+                    raise
+                raise out from exc
+        finally:
+            if own:
+                c.close()
+        rec = _record(conn, principal, kind="reboot", permission="nvr.system.reboot", target="system", path=REBOOT_PATH, before=None, after=None, status="applied",
+                      note="הפעלה מחדש של ה־NVR", recorder_id=rid)
     audit(conn, actor=principal, action="nvr.write", decision="allowed", resource_type="nvr", resource_id="system", request_id=request_id, details={"kind": "reboot", "change_id": rec["id"]})
     return rec
 

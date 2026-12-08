@@ -21,7 +21,9 @@ permissions of the person who enabled the delivery (who must still hold `reports
 hours are the same as every other sender (the use `insights.reports` inherits the notifications account).
 
 Idempotent: `insights_report_sends` has one row per (month, channel, recipient), unique, so a month goes out once however often the worker runs and
-whatever the restarts. A row that cannot leave is retried a few times (`MAX_ATTEMPTS`), then `failed`. No phone number, address or message text is
+whatever the restarts. A row that cannot leave is retried a few times (`MAX_ATTEMPTS`), then `failed`; a row that was never tried because the
+WhatsApp channel is down or the shared account's pacing says "not now" is HELD (CU2-20: no attempt counted, a bounded back-off of 5 to 60 minutes)
+and settled `failed` with that reason only after HOLD_MAX_S. No phone number, address or message text is
 stored or audited: a row keeps the user id (or a short hash of an address), the month and the outcome."""
 from __future__ import annotations
 
@@ -40,7 +42,7 @@ from . import insights_common as ic
 from . import messaging_accounts as ma
 from . import messaging_runtime as mr
 from .janitors import Every
-from .timeutil import iso_utc
+from .timeutil import epoch_or_none, iso_utc
 from ..test_reset import register_reset
 
 log = logging.getLogger("smplwise.insights.delivery")
@@ -51,6 +53,12 @@ CONFIG_KEY = "insights.delivery"
 STATE_KEY = "insights.delivery.state"
 MAX_USERS = 30
 MAX_ATTEMPTS = 4
+CLAIM_STALE_S = 15 * 60  # FIX-UTIL3-2571 (CU3-09): a row still `claimed` this long after the claim was left by a restart before the send
+# CU2-20: a state in which nothing was tried (the channel is down, the shared account's pacing holds the send) is a hold, never an attempt
+HOLD_REASONS = frozenset({"channel_down", "rate_limited"})
+HOLD_STEP_MIN_S = 300.0  # the bounded back-off of a hold: half the row's age, between 5 and 60 minutes
+HOLD_STEP_MAX_S = 3600.0
+HOLD_MAX_S = 3 * 86400.0  # a row held this long after it was planned is settled `failed` with the hold's reason (nothing left)
 PER_PASS = 5
 THROTTLE_S = 55.0
 _HHMM = (0, 23, 0, 59)
@@ -205,9 +213,13 @@ def view(conn: sqlite3.Connection) -> dict[str, Any]:
     cfg = load(conn)
     st = _state(conn)
     last = conn.execute("SELECT month, status, COUNT(*) AS n FROM insights_report_sends WHERE month = (SELECT MAX(month) FROM insights_report_sends) GROUP BY month, status").fetchall()
-    return {"config": {k: cfg[k] for k in (*EDITABLE, "enabled", "enabled_at")}, "problems": setup_problems(conn, cfg), "email_ready": mail_ready(conn),
-            "recipients": recipients(conn), "planned_month": st.get("planned"),
-            "last": {"month": last[0]["month"], "counts": {r["status"]: r["n"] for r in last}} if last else None}
+    out = {"config": {k: cfg[k] for k in (*EDITABLE, "enabled", "enabled_at")}, "problems": setup_problems(conn, cfg), "email_ready": mail_ready(conn),
+           "recipients": recipients(conn), "planned_month": st.get("planned"),
+           "last": {"month": last[0]["month"], "counts": {r["status"]: r["n"] for r in last}} if last else None}
+    if last:  # FIX-UTIL3-2571 (CU3-09): the rows that may not have arrived (never resent automatically) - for a manual check and send
+        out["last"]["unknown"] = int(conn.execute("SELECT COUNT(*) FROM insights_report_sends WHERE month = ? AND status = 'failed' AND reason = 'unknown_outcome'",
+                                                  (last[0]["month"],)).fetchone()[0])
+    return out
 
 
 def save(conn: sqlite3.Connection, edit: dict[str, Any], enable: bool | None, user_id: str | None, now_ts: float) -> dict[str, Any]:
@@ -340,10 +352,50 @@ def _finish(db: Database, sid: str, status: str, reason: str | None, now_ts: flo
     stamp = iso_utc(dt.datetime.fromtimestamp(now_ts, dt.timezone.utc))
     with db.connection(label="insights.delivery.finish") as conn:
         if status in ("held", "retry"):
-            conn.execute("UPDATE insights_report_sends SET status = ?, reason = ?, not_before = COALESCE(?, not_before), attempts = COALESCE(?, attempts) WHERE id = ?",
+            conn.execute("UPDATE insights_report_sends SET status = ?, reason = ?, finished_at = NULL, not_before = COALESCE(?, not_before), attempts = COALESCE(?, attempts) WHERE id = ?",
                          (status, reason, not_before, attempts, sid))
         else:
             conn.execute("UPDATE insights_report_sends SET status = ?, reason = ?, finished_at = ?, attempts = COALESCE(?, attempts) WHERE id = ?", (status, reason, stamp, attempts, sid))
+
+
+def _claim(db: Database, sid: str, now_ts: float) -> bool:
+    """CU2-19: take the row BEFORE anything leaves, in its own committed transaction (the table has no `sending` state, so a claimed row
+    reads `failed`). FIX-UTIL3-2571 (CU3-09): the claim's reason is `claimed` - nothing has left yet; `_begin_send` turns it into
+    `unknown_outcome` (committed) right before the hand-over. A restart in between leaves `claimed`, which `_recover` requeues: the
+    report is never lost to a restart and never sent twice. `_finish` overwrites it with the real result."""
+    stamp = iso_utc(dt.datetime.fromtimestamp(now_ts, dt.timezone.utc))
+    with db.connection(label="insights.delivery.claim") as conn:
+        return conn.execute("UPDATE insights_report_sends SET status = 'failed', reason = 'claimed', finished_at = ? WHERE id = ? AND status IN ('queued','held','retry')",
+                            (stamp, sid)).rowcount == 1
+
+
+class _ClaimLost(Exception):
+    """The row is no longer this pass's claim (requeued by `_recover` meanwhile): nothing is sent and the row is not touched."""
+
+
+def _begin_send(db: Database, row: dict[str, Any], now_ts: float) -> None:
+    """CU3-09: the last step before the message is handed over - committed first, so from here on a restart reads "may have left"
+    (`unknown_outcome`, never resent). Conditional on this pass's claim: a lost claim raises `_ClaimLost` and nothing leaves."""
+    stamp = iso_utc(dt.datetime.fromtimestamp(now_ts, dt.timezone.utc))
+    with db.connection(label="insights.delivery.begin") as conn:
+        ok = conn.execute("UPDATE insights_report_sends SET reason = 'unknown_outcome', finished_at = ? WHERE id = ? AND status = 'failed' AND reason = 'claimed'",
+                          (stamp, row["id"])).rowcount == 1
+    if not ok:
+        raise _ClaimLost(row["id"])
+    row["_send_begun"] = True  # CU2-19: from here on an exception means "may have left", never a retry
+
+
+def _recover(conn: sqlite3.Connection, now_ts: float) -> int:
+    """CU3-09: rows a restart left between the claim and the hand-over (`claimed`, older than CLAIM_STALE_S) provably did not leave -
+    they go back to `retry` (one attempt counted; after MAX_ATTEMPTS they are `failed` / `internal`). `unknown_outcome` rows are never
+    touched: they may have left; the delivery card counts them for a manual check."""
+    cutoff = iso_utc(dt.datetime.fromtimestamp(now_ts - CLAIM_STALE_S, dt.timezone.utc))
+    stamp = iso_utc(dt.datetime.fromtimestamp(now_ts, dt.timezone.utc))
+    n = conn.execute("UPDATE insights_report_sends SET status = 'retry', reason = 'restart_before_send', finished_at = NULL, not_before = ?, attempts = attempts + 1 "
+                     "WHERE status = 'failed' AND reason = 'claimed' AND finished_at < ? AND attempts + 1 < ?", (stamp, cutoff, MAX_ATTEMPTS)).rowcount
+    n += conn.execute("UPDATE insights_report_sends SET reason = 'internal', finished_at = ?, attempts = attempts + 1 "
+                      "WHERE status = 'failed' AND reason = 'claimed' AND finished_at < ?", (stamp, cutoff)).rowcount
+    return n
 
 
 def _send_whatsapp(db: Database, row: dict[str, Any], digits: str, text: str, now: dt.datetime) -> tuple[str, str | None]:
@@ -357,20 +409,25 @@ def _send_whatsapp(db: Database, row: dict[str, Any], digits: str, text: str, no
     if account is None or not account.value:
         return "failed", "channel_unavailable"
     if not svc.status(account.key).sendable:
-        return "retry", "channel_down"
+        return "held", "channel_down"  # CU2-20: nothing was tried - a hold, not an attempt
     gate = ma.PacingGate(mr.DbSendLedger(db))
     rkey = mr.recipient_key(_messaging_key(db), digits)
-    decision = gate.check(account_key=account.key, pacing=svc.pacing(account.key), recipient_key=rkey, kind="message", now=now)
+    decision, held = gate.reserve(account_key=account.key, pacing=svc.pacing(account.key), use_key=USE_KEY, recipient_key=rkey, kind="message",
+                                  now=now)  # CAL-BILL-2580 (CU4-16): check + ledger row in one step, before the send
     if not decision.allowed:
-        return "retry", "rate_limited"
+        return "held", "rate_limited"  # CU2-20: the shared pacing says "not now" - a hold, not an attempt
     msg = OutboundMessage(outbox_id=row["id"], channel="whatsapp", purpose="notify", recipient=Recipient(None, phone=digits), text=text, account=account)
+    _begin_send(db, row, now.timestamp())  # CU3-09: committed "may have left" before the hand-over (raises _ClaimLost: nothing sent)
     result = WhatsAppChannel(transport(), svc).send(msg)
-    svc.note_result(account.key, result)
-    if result.may_have_left:
+    try:
+        svc.note_result(account.key, result)
+    except Exception:  # noqa: BLE001 - bookkeeping after the message left must not turn it into a retry
+        log.warning("insights report send result note failed")
+    if not result.may_have_left:
         try:
-            gate.record(account_key=account.key, use_key=USE_KEY, recipient_key=rkey, kind="message", now=now)
+            gate.release(held)  # CU4-16: provably not sent - the reserved slot no longer counts
         except Exception:  # noqa: BLE001
-            log.warning("insights report send ledger row failed")
+            log.warning("insights report send ledger release failed")
     if result.outcome == SENT:
         return "sent", None
     if result.outcome == REFUSED:
@@ -388,6 +445,21 @@ def _retry_or_fail(db: Database, row: dict[str, Any], reason: str | None, ts: fl
     else:
         _finish(db, row["id"], "failed", reason, ts, attempts=attempts)
         out["failed"] += 1
+
+
+def _hold_or_fail(db: Database, row: dict[str, Any], reason: str | None, ts: float, now: dt.datetime, out: dict[str, int]) -> None:
+    """CU2-20: the WhatsApp channel is down or the account's pacing holds the send - nothing was tried, so no attempt is counted. The row waits
+    half its age (5 to 60 minutes) and is tried again; once it has waited HOLD_MAX_S since it was planned it is settled `failed` with the hold's
+    reason (honest: the report did not leave), never retried forever and never "unknown" (nothing was sent)."""
+    born = epoch_or_none(row.get("created_at")) or epoch_or_none(row.get("not_before"))
+    age = max(0.0, ts - born) if born is not None else HOLD_MAX_S  # no readable plan time: never held without a bound
+    if age >= HOLD_MAX_S:
+        _finish(db, row["id"], "failed", reason, ts)
+        out["failed"] += 1
+        return
+    wait = min(HOLD_STEP_MAX_S, max(HOLD_STEP_MIN_S, age / 2))
+    _finish(db, row["id"], "held", reason, ts, not_before=iso_utc(now + dt.timedelta(seconds=wait)))
+    out["held"] += 1
 
 
 def _deliver_email(db: Database, row: dict[str, Any], ts: float, now: dt.datetime, out: dict[str, int], store: Any) -> None:
@@ -413,6 +485,7 @@ def _deliver_email(db: Database, row: dict[str, Any], ts: float, now: dt.datetim
         _finish(db, row["id"], "skipped", "not_permitted", ts)
         out["skipped"] += 1
         return
+    _begin_send(db, row, ts)  # CU3-09: committed "may have left" before the hand-over (raises _ClaimLost: nothing sent)
     try:
         ne.smtp_send(cfg, target, mail)
     except ne.MailError as e:
@@ -452,11 +525,43 @@ def _deliver_whatsapp(db: Database, row: dict[str, Any], ts: float, now: dt.date
         out["skipped"] += 1
         return
     status, reason = _send_whatsapp(db, row, found.digits, text, now)  # type: ignore[union-attr]
+    if status == "held":
+        _hold_or_fail(db, row, reason, ts, now, out)
+        return
     if status == "retry":
         _retry_or_fail(db, row, reason, ts, now, out)
         return
     _finish(db, row["id"], status, reason, ts, attempts=int(row["attempts"] or 0) + 1)
     out["sent" if status == "sent" else "failed"] += 1
+
+
+def _still_wanted(db: Database, rows: list[dict[str, Any]], cfg: dict[str, Any] | None, ts: float, out: dict[str, int],
+                  report_off: bool = False) -> list[dict[str, Any]]:
+    """Review CD2-15: a planned row leaves only while the delivery is still ON and its channel still chosen (a WhatsApp row: its user still
+    on the list). Anything else is settled `skipped` - not kept for later, so turning the delivery on again never sends an old month
+    retroactively (the `enabled_at` rule)."""
+    if not rows or cfg is None:
+        return rows
+    keep: list[dict[str, Any]] = []
+    users = {str(u) for u in (cfg.get("users") or [])}
+    for r in rows:
+        why = None
+        if report_off:
+            why = "report_off"  # FIX-CORE3-2571 (CD3-15): the report switch is off - settled, not kept for a later month
+        elif not cfg["enabled"]:
+            why = "delivery_off"
+        elif r["channel"] == "email" and not cfg.get("email"):
+            why = "channel_off"
+        elif r["channel"] == "whatsapp" and not cfg.get("whatsapp"):
+            why = "channel_off"
+        elif r["channel"] == "whatsapp" and str(r.get("user_id") or "") not in users:
+            why = "not_chosen"
+        if why:
+            _finish(db, r["id"], "skipped", why, ts)
+            out["skipped"] += 1
+        else:
+            keep.append(r)
+    return keep
 
 
 def process(db: Database, now_ts: float | None = None, store: Any = None) -> dict[str, int]:
@@ -470,26 +575,36 @@ def process(db: Database, now_ts: float | None = None, store: Any = None) -> dic
     out = {"planned": 0, "sent": 0, "held": 0, "skipped": 0, "failed": 0, "retry": 0}
     with db.connection(label="insights.delivery.plan") as conn:
         try:
+            out["recovered"] = _recover(conn, ts)  # CU3-09: a restart between the claim and the send is retried, never lost
             month = due(conn, ts)
             if month is not None:
                 out["planned"] = plan(conn, month, ts)
             rows = [dict(r) for r in conn.execute("SELECT * FROM insights_report_sends WHERE status IN ('queued','held','retry') AND not_before <= ? ORDER BY not_before LIMIT ?",
                                                   (stamp, PER_PASS)).fetchall()]
             window, tz = tmsg.send_window(conn, None), tmsg.time_zone(conn)
-            if rows and not ic.switch_on(conn, ic.SW_REPORT):
-                rows = []  # the report was switched off after the plan: nothing leaves
+            report_off = bool(rows) and not ic.switch_on(conn, ic.SW_REPORT)  # FIX-CORE3-2571 (CD3-15): off after the plan - the rows are settled below, not kept
+            cfg = load(conn) if rows else None
         except sqlite3.Error:
             return out
+    rows = _still_wanted(db, rows, cfg, ts, out, report_off)
     for r in rows:
         if r["channel"] == "whatsapp" and not hours.in_window(now, window, tz):
             _finish(db, r["id"], "held", "send_hours", ts, not_before=iso_utc(hours.next_opening(now, window, tz)))
             out["held"] += 1
             continue
+        if not _claim(db, r["id"], ts):
+            continue  # another pass took it, or it left the due states meanwhile
         try:
             (_deliver_email if r["channel"] == "email" else _deliver_whatsapp)(db, r, ts, now, out, store)
-        except Exception:  # noqa: BLE001 - one bad row never stops the others; it is retried, then failed
+        except _ClaimLost:
+            continue  # CU3-09: another pass owns the row now; nothing left from here
+        except Exception:  # noqa: BLE001 - one bad row never stops the others; before the send it is retried, then failed
             log.warning("insights report delivery row failed", exc_info=True)
-            _retry_or_fail(db, r, "internal", ts, now, out)
+            if r.get("_send_begun"):  # CU2-19: the message may have left - unknown, never resent
+                _finish(db, r["id"], "failed", "unknown_outcome", ts, attempts=int(r["attempts"] or 0) + 1)
+                out["failed"] += 1
+            else:
+                _retry_or_fail(db, r, "internal", ts, now, out)
     return out
 
 
@@ -500,7 +615,8 @@ def janitor(db: Database, settings: Any = None, now_ts: float | None = None) -> 
         return None
     with db.connection(mode="read", label="insights.delivery.peek") as conn:
         try:
-            busy = load(conn)["enabled"] or conn.execute("SELECT 1 FROM insights_report_sends WHERE status IN ('queued','held','retry') LIMIT 1").fetchone() is not None
+            busy = load(conn)["enabled"] or conn.execute("SELECT 1 FROM insights_report_sends WHERE status IN ('queued','held','retry') "
+                                                         "OR (status = 'failed' AND reason = 'claimed') LIMIT 1").fetchone() is not None
         except sqlite3.Error:
             return None
     if not busy:

@@ -32,7 +32,7 @@ from ..rbac import INSTALLATION, Decision, Principal, authorize, note_grant, per
 from ..services import alarm as svc
 from ..services import alarm_codes as codes
 from ..services import alarm_store as store
-from ..services import ha_actions, ha_bridge, ha_client, ha_scope, ha_sync, service_identity, step_up
+from ..services import ha_actions, ha_bridge, ha_client, ha_scope, ha_sync, media_commands, service_identity, step_up
 from ..services.timeutil import parse_utc
 from ._common import is_json as _is_json, raw_body as _raw_body, rid as _rid
 from ..wire import alarm as W
@@ -44,6 +44,8 @@ router = APIRouter()
 
 VIEW, ARM, DISARM, BYPASS = "alarm.view", "alarm.arm", "alarm.disarm", "alarm.bypass"
 CODE_REFUSALS = {"invalid_code", "code_required", "ServiceValidationError"}
+# FIX-VD4-2572 (VD4-10): a command that left and whose answer was lost
+OUTCOME_UNKNOWN_TEXT = "לא ידוע אם הפקודה הגיעה ללוח האזעקה: הקשר נפסק אחרי שהיא נשלחה. מצב הלוח יתעדכן בעוד רגע - בדקו אותו לפני לחיצה חוזרת."
 
 
 # ---------------------------------------------------------------- scope
@@ -194,6 +196,9 @@ def _parse(request: Request, raw: bytes, model: type[BaseModel], secret_fields: 
     return body, secrets_
 
 
+EXPIRY_MAX_S = 300.0  # an arm / disarm / bypass may be stamped at most 5 minutes ahead (server clock)
+
+
 def _envelope(client_request_id: str, expires_at: str) -> None:
     try:
         expires = parse_utc(expires_at)
@@ -202,8 +207,9 @@ def _envelope(client_request_id: str, expires_at: str) -> None:
     now = dt.datetime.now(dt.timezone.utc)
     if expires < now:
         raise ApiError(409, "expired", "הבקשה פגה; נסו שוב.")
-    if expires > now + dt.timedelta(minutes=5):
-        raise ApiError(422, "validation", "expires_at רחוק מדי (עד 5 דקות).")
+    if expires > now + dt.timedelta(seconds=EXPIRY_MAX_S):
+        # FIX-VIDEO-2570: the same code and text as every other command route (routers/ha.py, devices, WisKey); `fields` kept for old readers
+        raise ApiError(422, "expires_too_far", tpl("תוקף הבקשה חייב להסתיים תוך {expiry_max_s} שניות.", expiry_max_s=int(EXPIRY_MAX_S)), details={"fields": ["expires_at"]})
 
 
 class ActionBody(BaseModel):
@@ -498,6 +504,14 @@ def _send(act: _Act, request: Request, entity_id: str, action_id: str, args: dic
         with unlocked(conn):
             result = ha_client.call_bridge_execute(settings, payload)
     except ApiError as exc:
+        if media_commands.maybe_sent(exc):
+            # FIX-VD4-2572 (VD4-10): the command left and its answer was lost (a read time-out, a dropped link, a 5xx status after the
+            # request left): the panel may have armed / disarmed - `unknown`, never "failed", not retryable (the mirror shows the truth;
+            # a repeat of the same request id answers this row and sends nothing)
+            store.answer_action(conn, aid, "unknown", exc.code, now_iso())
+            act.audit("allowed", exc.code, status="unknown", outcome="unknown")
+            raise ApiError(504, "action_outcome_unknown", OUTCOME_UNKNOWN_TEXT, retryable=False,
+                           details={"outcome": "unknown", "action_id": aid, "error": (exc.details or {}).get("error") or (exc.details or {}).get("status")}) from None
         store.fail_action(conn, aid, exc.code, now_iso())
         act.audit("allowed", exc.code, status="failed")
         # the bridge's own text never travels on (it could in principle quote the request): its code and a fixed message

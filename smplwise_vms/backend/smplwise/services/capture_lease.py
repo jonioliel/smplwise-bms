@@ -207,7 +207,9 @@ def emergency_open_in_effect(conn: sqlite3.Connection) -> str | None:
     """CAPEMERGENCY2-295: the id of a real (not drill) emergency OPEN incident that is in effect, else None. "In effect" is the
     incident's own state, nothing else: the states in which its apply phase holds (door_emergency.PHASE_STATES["apply"]:
     `applying`, `in_effect`, `in_effect_partial`). From `releasing` on, the OPEN is being undone and no longer holds. A read error
-    raises (the caller fails closed)."""
+    raises (the caller fails closed). An OPEN only: CAPEMERGENCY2-295 decided that a LOCK revokes the live leases but does not refuse new
+    ones (tests/test_capemergency2_295.py pins it). DEEP-REVIEW-2571 WA3-09 asks for the LOCK too - an owner decision, open (FIX-WA3-2572
+    report); the route is dormant (GO_LIVE_PERMITTED False) and the go-live guard test names it."""
     from .door_emergency import PHASE_STATES
 
     states = PHASE_STATES["apply"]
@@ -494,11 +496,14 @@ def on_emergency_open(conn: sqlite3.Connection, incident_id: str, kind: str = "o
         with REG.lock:
             if incident_id in REG.emergency_done:
                 return 0
-            REG.emergency_done.add(incident_id)
         if conn.execute("SELECT 1 FROM audit_log WHERE action = ? AND resource_id = ? LIMIT 1", (EMERGENCY_AUDIT, resource)).fetchone():
+            with REG.lock:
+                REG.emergency_done.add(incident_id)
             return 0
         live = len(live_refs())
         queued = on_authority_change("emergency", all=True)
+        with REG.lock:  # FIX-WA3-2572 / WA3-09: marked done only once the revoke ran (a failure above leaves it to the next call / the sweep)
+            REG.emergency_done.add(incident_id)
         if queued:
             _audit(conn, EMERGENCY_AUDIT, resource, {"incident_id": incident_id, "kind": kind, "live_leases": live, "scope": "all", "triggers": queued},
                    reason="emergency")

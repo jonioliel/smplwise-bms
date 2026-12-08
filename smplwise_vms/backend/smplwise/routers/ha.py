@@ -23,7 +23,7 @@ from ..auth import conn_after, current_principal, current_principal_ro, get_conn
 from ..config import Settings
 from ..db import Database, bump_permission_revision, get_setting, is_storage_full, now_iso, retry_locked, set_setting
 from ..errors import ApiError
-from ..rbac import INSTALLATION, Principal, authorize, note_grant, permissions_anywhere, require
+from ..rbac import INSTALLATION, Principal, audited_refusal, authorize, note_grant, permissions_anywhere, require
 from ..services import bridge_install, bridge_rotation_peer as peer_mod, building_scope, device_activity, door_authority, door_path_guard, ha_actions, ha_bridge, ha_client, ha_scope, ha_sync, intercom_doors, media_store
 from ..services import bridge_discovery, building_filter, push_queue, service_identity, step_up
 from ..services import ha_store as store
@@ -71,7 +71,10 @@ def status(request: Request, principal: Principal = Depends(current_principal_ro
     return {
         "configured": ha_client.configured(settings),
         "sync": ha_sync.STATE.as_dict(),
-        "bridge": {"paired": ha_bridge.is_paired_secret(conn) and bool(paired_at), "paired_at": paired_at, "directory_users": store.directory_user_count(conn), "last_directory_at": get_setting(conn, "bridge.directory_at") or None},
+        "bridge": {"paired": ha_bridge.is_paired_secret(conn) and bool(paired_at), "paired_at": paired_at, "directory_users": store.directory_user_count(conn), "last_directory_at": get_setting(conn, "bridge.directory_at") or None,
+                   # FIX-FE2-2570 (review FE2-13): the version the bridge itself reported (stored, never sent before) - the support card
+                   # shows it when the add-on's own integration copy is not the active one (a bridge installed by hand)
+                   "integration_version": get_setting(conn, "bridge.integration_version") or None},
         "integration": bridge_install.status(conn=conn),
         "can_configure": authorize(conn, principal, "system.configure", INSTALLATION).allowed,
     }
@@ -88,8 +91,12 @@ def list_entities(
     include_disabled: bool = False,
     limit: int = Query(500, ge=1, le=2000),
     building: str | None = Query(None, max_length=120),
+    area_buildings: bool = False,
 ) -> dict[str, Any]:
     """The catalogue: everything for installation-wide readers, only placed entities on visible floors otherwise.
+    FIX-MAPS2-2570 (deep review 2.57 MH2-04): `area_buildings=true` adds each listed area's `building_id` - the building the building cut
+    puts it in (services/building_scope.area_buildings), null = no building yet - so the plan wizard links a room only to an area of its
+    own building. Read-only, the areas the caller already sees; without the parameter the answer is as before.
     MULTI-BUILDING-NEXT-2500: on a multi-building site `building` keeps the entities whose area serves that building (the plan editor's
     device search; services/building_filter - display only, after the visibility rule above, never widens)."""
     wide, floors = _visible_floors(conn, principal, "entity.state.read")
@@ -135,6 +142,9 @@ def list_entities(
             if r["area_id"] is not None:
                 seen_areas[r["area_id"]] = {"area_id": r["area_id"], "area_name": r["area_name"]}
         areas = sorted(seen_areas.values(), key=lambda a: a["area_name"] or "")
+    if area_buildings and areas:
+        where = building_scope.area_buildings(conn)
+        areas = [{**a, "building_id": where.get(a["area_id"])} for a in areas]
     answer: dict[str, Any] = {"entities": out, "domains": domains, "areas": areas, "sync": ha_sync.STATE.as_dict(), "can_control": authorize(conn, principal, "ha.entity.control", INSTALLATION).allowed or bool(_visible_floors(conn, principal, "ha.entity.control")[1])}
     bf = building_filter.prepare(conn, building)
     if bf is not None:
@@ -280,6 +290,7 @@ def _run_action(entity_id: str, body: ActionBody, request: Request, principal: P
     _refuse_scheduler_switch(conn, principal, request, entity_id, body.allowed_action_id)
     _refuse_media_managed(conn, principal, request, entity_id, body.allowed_action_id)
     _refuse_door_chain(conn, principal, request, entity_id, body.allowed_action_id)
+    scene_steps = _scene_member_gate(conn, principal, request, entity_id, body.allowed_action_id)
     e = _entity(conn, entity_id)
     if e["removed_at"] or e["disabled"]:
         raise ApiError(409, "entity_unavailable", "ההתקן אינו זמין.")
@@ -310,6 +321,13 @@ def _run_action(entity_id: str, body: ActionBody, request: Request, principal: P
         # MFA-STEPUP-GATES-2490: an unlock, a disarm or a bypass arming needs a fresh step-up proof - after its grant and confirmation,
         # before anything is recorded or sent
         step_up.guard_action(conn, request, principal, su_action)
+    if scene_steps:
+        from ..services import automation_ops
+
+        # CD2-02: a scene that disarms / bypass-arms / unlocks asks the step-up proof of that manual action (after the grants and the confirmation)
+        # FIX-AUTOMATION3-2571 (VD4-05): the shared table - a zone bypass control asks alarm.bypass, an unknown target the disarm's and the door's
+        for su in automation_ops.step_up_actions(scene_steps):
+            step_up.guard_action(conn, request, principal, su)
     if not service_identity.identity_ok(principal, settings):  # CR-008: the Arx remote channel is the same HA user; USR2 P3: a local one, the service identity
         raise ApiError(403, "identity_unmapped", "לא ניתן למפות את הזהות לפעולת ההתקן.")
     if (spec["domain"], spec["service"]) == ("script", "turn_on") and service_identity.is_local(principal) and service_identity.extended_on(conn):
@@ -396,6 +414,9 @@ def _run_action(entity_id: str, body: ActionBody, request: Request, principal: P
             # delivered command - the record says `unknown`, never `failed`, and the answer is not retryable, so nobody presses
             # again on a door that may already be open (the bulk path and the door path read the same transport names)
             maybe_sent = exc.code == "ha_unavailable" and (exc.details or {}).get("error") not in NOT_SENT_TRANSPORT_ERRORS
+            # FIX-AUTOMATION3-2571 (VD3-07): a 5xx STATUS answered after the request left (a proxy 502 / 504 while Home Assistant restarts,
+            # HA's own 500 from inside the service) proves nothing about the device - unknown, never "failed"
+            maybe_sent = maybe_sent or (exc.code == "bridge_error" and int((exc.details or {}).get("status") or 0) >= 500)
             row_status = "unknown" if maybe_sent else "failed"
             err_code = exc.code  # bound here: `exc` is unbound when the except block ends, a closure must not read it
 
@@ -516,6 +537,31 @@ def _refuse_door_chain(conn: sqlite3.Connection, principal: Principal, request: 
         raise
 
 
+def _scene_member_gate(conn: sqlite3.Connection, principal: Principal, request: Request, entity_id: str, action_id: str) -> list[dict[str, Any]]:
+    """CD2-02: `scene.turn_on` from a tile or a map card checked control of the scene entity only, so a scene holding an alarm panel (or a lock, a
+    siren, a door-class cover) ran without the panel's arm / disarm grant. Every sensitive member now needs what its own manual action needs
+    (services/automation_scope.scene_member_reasons); refused = the audited 403 (`grant_required`, `entity_not_controllable` or the remote
+    channel's alarm code), before anything is recorded or sent. The confirmation is the route's own (`confirmation_grant: "confirmed"`, every
+    scene is an "attention" action). Returns the sensitive member steps (their step-up is asked after the confirmation).
+    FIX-AUTOMATION2-2570: `script.turn_on` the same way - the script's own sensitive steps and those of every scene / script it calls
+    (services/automation_scope.item_closure_reasons); a CALL whose content cannot be read is the VD2-01 unknown rule (a script the
+    mirror does not hold keeps control of the script entity)."""
+    if action_id not in ("scene.turn_on", "script.turn_on"):
+        return []
+    from ..services import automation_ops, automation_scope
+
+    if action_id == "script.turn_on":
+        steps, reasons = automation_scope.item_closure_reasons(conn, principal, "script", entity_id)
+    else:
+        steps, reasons = automation_scope.scene_member_reasons(conn, principal, entity_id)
+    if reasons:
+        err = automation_ops.reason_error(reasons[0])
+        audit(conn, actor=principal, action="ha.action", decision="denied", resource_type="ha_entity", resource_id=entity_id, reason=err.code,
+              request_id=_rid(request), details={"action": action_id, "member": reasons[0].get("entity_id"), "grant": reasons[0].get("grant")})
+        raise err
+    return steps
+
+
 def _refuse_media_managed(conn: sqlite3.Connection, principal: Principal, request: Request, entity_id: str, action_id: str) -> None:
     """CR-015 (MEDIA_API.md 5.2): a `route: "media"` action - a key, a typed text, a source or app pick, a step, a sound output - is sent
     only by the multimedia commands route, and every media_player / remote entity that is an endpoint of an APPROVED screen is
@@ -538,7 +584,8 @@ def get_action(action_id: str, request: Request, principal: Principal = Depends(
     """Poll a pending action: confirmed when the entity reached the expected state after the request, unknown after 20 s."""
     a = _action_row(conn, action_id)
     if a["principal_user_id"] != principal.user_id and not authorize(conn, principal, "system.configure", INSTALLATION).allowed:
-        raise ApiError(403, "forbidden", "הפעולה שייכת למשתמש אחר.")
+        raise audited_refusal(conn, principal, ApiError(403, "forbidden", "הפעולה שייכת למשתמש אחר."), action="ha.action",  # SA2-04 (RELEASE-2570-TRAIN)
+                              resource_type="ha_action", resource_id=action_id, reason="not_owner", request_id=_rid(request))
     if ha_actions.refresh(conn, a):  # the confirmation rules live in services/ha_actions.py (shared with bulk actions)
         a = _action_row(conn, action_id)
         if a["status"] == "confirmed":

@@ -177,6 +177,46 @@ def stale_after(conn: sqlite3.Connection) -> dt.timedelta:
         return dt.timedelta(minutes=120)
 
 
+def billed_through(conn: sqlite3.Connection, meter_id: str) -> int | None:
+    """FIX-UTIL3-2571 (review CU4-10): the point up to which the issued / sent / paid water bills billed THIS meter (the latest
+    `meters[].end.at` of the meter in their snapshots); None = never billed. A meter silent before a period end was billed to its last report."""
+    marks = ",".join("?" * len(ISSUED_STATES))
+    try:
+        row = conn.execute(
+            f"""SELECT MAX(json_extract(j.value, '$.end.at')) FROM water_bills b, json_each(b.snapshot_json, '$.meters') j
+                WHERE b.state IN ({marks}) AND json_extract(j.value, '$.meter_id') = ?""", (*ISSUED_STATES, meter_id)).fetchone()
+    except sqlite3.Error:
+        return None
+    if not row or not row[0]:
+        return None
+    from .timeutil import epoch_or_none
+
+    ts = epoch_or_none(row[0])
+    return int(ts) if ts is not None else None
+
+
+def billed_until(conn: sqlite3.Connection, meter_id: str) -> int | None:
+    """FIX-UTIL-A-2570 (review CU2-07): electricity's billed guard for water (energy_calibration.billed_until). The end (UTC epoch seconds) of
+    the last issued / sent / paid water bill whose sealed snapshot contains the meter; None = never billed. A manual reading may not move
+    volume between quarter-hours before it, and an undo that would do so is refused: an issued bill stays reproducible."""
+    marks = ",".join("?" * len(ISSUED_STATES))
+    try:
+        row = conn.execute(
+            f"""SELECT MAX(json_extract(b.snapshot_json, '$.period.end_utc')) FROM water_bills b
+                WHERE b.state IN ({marks})
+                  AND EXISTS (SELECT 1 FROM json_each(b.snapshot_json, '$.meters') j WHERE json_extract(j.value, '$.meter_id') = ?)""",
+            (*ISSUED_STATES, meter_id),
+        ).fetchone()
+    except sqlite3.Error:
+        return None
+    if not row or not row[0]:
+        return None
+    from .timeutil import epoch_or_none
+
+    ts = epoch_or_none(row[0])
+    return int(ts) if ts is not None else None
+
+
 # ====================================================================== customers (the shared card, water's view of it)
 
 def water_accounts_of(conn: sqlite3.Connection, cid: str) -> list[sqlite3.Row]:
@@ -245,9 +285,11 @@ def _inc_vat(water: Decimal, sewage: Decimal, mode: str, rate: Decimal | None) -
     return str(px.r2(unit if mode == "inc_vat" else unit * (1 + rate / px.HUNDRED)))
 
 
-def tariff_dict(conn: sqlite3.Connection, row: sqlite3.Row, today: dt.date) -> dict[str, Any]:
+def tariff_dict(conn: sqlite3.Connection, row: sqlite3.Row, today: dt.date, sealed: set[str] | None = None) -> dict[str, Any]:
+    """`sealed`: the locked version ids when the caller lists many tariffs (FIX-UTIL-A-2570, review CU2-27 c: computed once per request,
+    not once per tariff - 20 tariffs x 2,000 bills was 40,000 JSON parses per listing)."""
     vat = px.in_force(vat_rates(conn), today)
-    sealed = _sealed_version_ids(conn)
+    sealed = _sealed_version_ids(conn) if sealed is None else sealed
     vs = [{"id": v.id, "effective_from": v.effective_from.isoformat(), "water_price": str(v.water), "sewage_price": str(v.sewage), "price_mode": v.mode,
            "price_inc_vat": _inc_vat(v.water, v.sewage, v.mode, vat.rate if vat else None), "locked": v.id in sealed}
           for v in price_versions(conn, row["id"])]
@@ -258,6 +300,10 @@ def tariff_dict(conn: sqlite3.Connection, row: sqlite3.Row, today: dt.date) -> d
     used = conn.execute("SELECT COUNT(*) FROM water_accounts WHERE tariff_id = ? AND deleted_at IS NULL", (row["id"],)).fetchone()[0]
     return {"id": row["id"], "name": row["name"], "currency": row["currency"], "versions": vs, "current": cur, "used_by": used,
             "vat_rate_percent": px.pct_str(vat.rate) if vat else None}
+
+
+def sealed_version_ids(conn: sqlite3.Connection) -> set[str]:
+    return _sealed_version_ids(conn)
 
 
 def _sealed_version_ids(conn: sqlite3.Connection) -> set[str]:
@@ -295,12 +341,27 @@ def _version_row(conn: sqlite3.Connection, tid: str, vid: str) -> sqlite3.Row:
     return row
 
 
-def update_version(conn: sqlite3.Connection, tid: str, vid: str, effective_from: dt.date, water: Decimal, sewage: Decimal, mode: str) -> int:
+def update_version(conn: sqlite3.Connection, tid: str, vid: str, effective_from: dt.date, water: Decimal, sewage: Decimal, mode: str,
+                   base: dict[str, Any] | None = None) -> int:
     """Correct a version no issued bill used (a sealed bill never changes: such a version is locked; add a later version instead).
-    Returns the number of draft bills that should be recalculated (the caller recomputes them)."""
-    _version_row(conn, tid, vid)
+    Returns the number of draft bills that should be recalculated (the caller recomputes them).
+
+    FIX-UTIL-A-2570 (review CU2-24), electricity's two other guards: (1) moving the date EARLIER reprices days that the previous version
+    priced - refused when an issued bill of the tariff covers any of them (its later corrections would be repriced silently); (2) `base` =
+    the values the editor saw - a mismatch is a `revision_conflict` (two managers editing the same version: no silent last write)."""
+    row = _version_row(conn, tid, vid)
     if vid in _sealed_version_ids(conn):
         raise conflict("tariff_period_sealed", "חיובים שכבר הונפקו נשענים על המחיר הזה ולא ניתן לתקן אותו. הוסיפו מחיר חדש מתאריך מאוחר יותר.")
+    if base is not None and (base.get("effective_from") != row["effective_from"] or base.get("price_mode") != row["price_mode"]
+                             or _dec_or_none(base.get("water_price")) != Decimal(row["water_price"])
+                             or _dec_or_none(base.get("sewage_price")) != Decimal(row["sewage_price"])):
+        raise conflict("revision_conflict", "המחיר שונה בינתיים. יש לרענן ולנסות שוב.")
+    old_from = row["effective_from"]
+    if effective_from.isoformat() < old_from:
+        sealed = conn.execute("""SELECT 1 FROM water_bills WHERE number IS NOT NULL AND json_extract(snapshot_json, '$.account.tariff.id') = ?
+                                 AND period_start < ? AND period_end > ? LIMIT 1""", (tid, old_from, effective_from.isoformat())).fetchone()
+        if sealed:
+            raise conflict("tariff_period_sealed", "חיובים שכבר הונפקו נשענים על המחיר הזה ולא ניתן לתקן אותו. הוסיפו מחיר חדש מתאריך מאוחר יותר.")
     clash = conn.execute("SELECT 1 FROM water_tariff_versions WHERE tariff_id = ? AND effective_from = ? AND id != ?", (tid, effective_from.isoformat(), vid)).fetchone()
     if clash:
         raise conflict("version_exists", "כבר קיים מחיר מהתאריך הזה. יש לערוך אותו במקום.")
@@ -308,6 +369,13 @@ def update_version(conn: sqlite3.Connection, tid: str, vid: str, effective_from:
                  (effective_from.isoformat(), str(water), str(sewage), mode, vid))
     conn.execute("UPDATE water_tariffs SET updated_at = ? WHERE id = ?", (now_iso(), tid))
     return len(drafts_on_tariff(conn, tid))
+
+
+def _dec_or_none(v: Any) -> Decimal | None:
+    try:
+        return Decimal(str(v).strip()) if v is not None else None
+    except InvalidOperation:
+        return None
 
 
 def drafts_on_tariff(conn: sqlite3.Connection, tid: str) -> list[sqlite3.Row]:
@@ -566,7 +634,12 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
     w_start, w_end = bounds[0], bounds[-1]
     carried = _carried_from(conn, account["id"], period, w_start)
     caps = _end_caps(conn, account["id"], period, replaces, w_end)
-    windows: dict[str, MeterWindow] = {mid: meter_window(provider, mid, bounds, carried.get(mid), caps.get(mid)) for mid in comp.meter_ids}
+    windows: dict[str, MeterWindow] = {}
+    for mid in comp.meter_ids:
+        try:
+            windows[mid] = meter_window(provider, mid, bounds, carried.get(mid), caps.get(mid))
+        except ValueError:
+            raise eb.edge_needs_intervals(mid) from None  # CAL-BILL-2580 (CU4-09): a clear 422, never an unhandled 500
     lines: list[dict[str, Any]] = []
     for i, piece in enumerate(pieces):
         exact = m3(comp.evaluate({mid: windows[mid].pieces_wh[i] for mid in comp.meter_ids}))
@@ -600,7 +673,9 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
             "resets": [{"at": _iso(r)} for r in w.resets], "last_report_at": _iso(last_report),
             "reported_to_end": bool(known_to is not None and known_to >= w_end - stale),
         })
-        if w.start.kind == "first_reading":
+        if w.start.kind == "pruned":  # CAL-BILL-2580 (CU4-04): raw readings pruned; the measured quarter-hour data are billed
+            notes.append(eb.pruned_note(mid, name))
+        elif w.start.kind == "first_reading":
             notes.append({"code": "opening_first_reading", "meter_id": mid, "at": _iso(w.start.at),
                           "text_he": f"קריאת הפתיחה של המונה {name} היא הקריאה הראשונה שנקלטה במערכת, ב-{_fmt_local(w.start.at, tz)}. צריכה שלפניה לא נמדדה ולא חויבה."})
         if known_to is None or known_to < w_end - stale:
@@ -684,8 +759,29 @@ def account_status(conn: sqlite3.Connection, provider: WaterReadings, acc: sqlit
         cur = _in_force(price_versions(conn, acc["tariff_id"]), today)
         vat = px.in_force(vat_rates(conn), today)
         if cur and vat:
-            out["amount_so_far"] = str(px.r2(Decimal(out["m3_so_far"]) * Decimal(_inc_vat(cur.water, cur.sewage, cur.mode, vat.rate) or "0")))
+            out["amount_so_far"] = _amount_like_bill(Decimal(out["m3_so_far"]), cur, vat.rate)  # CU4-17: the bill's own rounding
+            # UTIL-FOLLOWUPS-2580 (review CU2-28 d): the running amount is an ESTIMATE - today's price and VAT on the volume so far - and this
+            # is the open period, which no bill covers yet (a bill is issued only after its period ended). The screens label it so; the bill
+            # gives the amount.
+            out["amount_estimate"] = True
     return out
+
+
+def _amount_like_bill(m3_so_far: Decimal, price: WaterPrice, rate: Decimal) -> str:
+    """CAL-BILL-2580 (CU4-17): the running "amount so far" rounded the way the bill rounds (`_line`: per component, the amount and its
+    VAT each to agorot) - the old product of the volume and a unit price already rounded to agorot could be 0.50 ILS off the bill at
+    100 m3. Still today's price and VAT on the volume so far (the screens call it an estimate)."""
+    qty = px.r3(m3_so_far)
+    total = Decimal("0.00")
+    for p in (price.water, price.sewage):
+        if p <= 0:
+            continue
+        if price.mode == "ex_vat":
+            amount = px.r2(qty * p)
+            total += amount + px.r2(amount * rate / px.HUNDRED)
+        else:
+            total += px.r2(qty * p)
+    return str(px.r2(total))
 
 
 def period_m3(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.Row, p: per.Period, comp: fx.Compiled,

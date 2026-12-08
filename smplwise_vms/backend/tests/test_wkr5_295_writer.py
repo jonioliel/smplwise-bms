@@ -34,8 +34,10 @@ ACTOR = nw.WriteActor(user_id="arx-user-1", display_name="Operator One", session
 PIN_MARK = "MRKPIN-WKR5-9917"
 
 
-class Crash(Exception):
-    """The first process dies here: nothing after this point is recorded by it."""
+class Crash(BaseException):
+    """The first process dies here: nothing after this point is recorded by it.
+    GATE-RUN1-FIX-2571: a BaseException, as a dying process is - no `except Exception` handler of the writer runs after this point (since
+    FIX-WISKEY2-2570 / WA2-04 the writer settles an unexpected Exception at the send marker as not_sent in-process; a real crash does not)."""
 
 
 @pytest.fixture(autouse=True)

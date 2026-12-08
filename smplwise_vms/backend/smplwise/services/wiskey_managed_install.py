@@ -91,6 +91,9 @@ REGISTRY_FILES = ("core.config_entries", "core.device_registry", "core.entity_re
 BACKUP_MAX_AGE_S = 24 * 3600     # owner decision 04.11 Q4 = A: at most 24 h (the owner takes it - Q5 = A; Arx never creates one)
 STOP_CONFIRM_S = 90.0            # the core API must stop answering within this after the stop call
 STOP_TIMEOUT_S = 300.0           # the Supervisor answers the stop call once the container is down
+# FIX-WA3-2572 / WA3-04: after an ACCEPTED stop that the core API did not confirm within STOP_CONFIRM_S, the run waits at most this
+# much longer for Core to go down (a slow shutdown: the Supervisor's own stop call may take up to STOP_TIMEOUT_S), then asks ONE start
+STOP_LATE_S = STOP_TIMEOUT_S - STOP_CONFIRM_S
 START_TIMEOUT_S = 600.0
 START_DEADLINE_S = 600.0         # the core API must answer again within this
 SETTLE_DEADLINE_S = 240.0        # the WisKey entries must be back (same ids, loaded) within this
@@ -394,7 +397,9 @@ def rollback_target(conn: Any, cfg: Path | None, installed: dict[str, Any]) -> d
     """The last finished forward run whose previous tree is still in its stage directory, while the installed tree is still exactly what
     that run installed. None = no owner rollback is possible."""
     job = _get_json(conn, K_JOB)
-    if (cfg is None or not job or job.get("kind") not in ("install", "upgrade", "convert") or job.get("state") not in ("succeeded", "interrupted")
+    # FIX-WA3-2572 / WA3-05: a run that crashed after its swap (`failed / run_crashed`) with its new tree still in place offers the rollback too
+    crashed = job is not None and job.get("state") == "failed" and job.get("code") == "run_crashed"
+    if (cfg is None or not job or job.get("kind") not in ("install", "upgrade", "convert") or (job.get("state") not in ("succeeded", "interrupted") and not crashed)
             or not JOB_ID_RE.match(str(job.get("id"))) or installed.get("digest") != job.get("to_digest")):
         return None
     if job.get("from_digest") and not (Path(cfg) / STAGE_ROOT / job["id"] / "previous").is_dir():
@@ -793,6 +798,9 @@ def _job_update(db: Any, job: dict[str, Any]) -> None:
 class _Run:
     def __init__(self, db: Any, settings: Any, job: dict[str, Any], platform: Any) -> None:
         self.db, self.settings, self.job, self.p = db, settings, job, platform
+        # FIX-WISKEY2-2570 / WA2-02: True from the moment the Supervisor accepted a stop of Core until a start was asked again; `run`
+        # asks for one start when anything unexpected escapes while it is True
+        self.core_down = False
 
     # step bookkeeping
     def step(self, name: str) -> None:
@@ -830,14 +838,22 @@ class _Run:
         if kind not in ("ok", "dropped"):
             self.fail("core_stop_refused")
             raise StepFailed("core_stop_refused")
+        self.core_down = True
         if not self.wait(lambda: not self.p.core_api_up(), STOP_CONFIRM_S):
             self.fail("core_did_not_stop")
+            # FIX-WA3-2572 / WA3-04: the stop was ACCEPTED ("ok", or "dropped" = it may have been acted upon): its outcome is unknown, and
+            # Core may still go down a little later and then stay down. Nothing else is done to the tree; the run waits a bounded while
+            # for that late stop and asks for ONE start either way (a start of a running Core is a no-op at the Supervisor). Recorded as
+            # its own step; no retry.
+            self.wait(lambda: not self.p.core_api_up(), STOP_LATE_S)
+            self.start_core("start_core_after_unconfirmed_stop")
             raise StepFailed("core_did_not_stop")
         self.done()
 
     def start_core(self, name: str = "start_core") -> bool:
         self.step(name)
         kind = self.p.start_core()
+        self.core_down = False  # the start was asked: from here on the normal path judges and records it
         if kind not in ("ok", "dropped", "unreachable") and not self.p.core_api_up():
             self.fail("core_start_refused")
             return False
@@ -898,9 +914,17 @@ def _swap(cfg: Path, job_id: str, source: Path, expect_from: str | None, expect_
             previous.rename(target)
         raise StepFailed("installed_verification_failed") from None
     marker = Path(cfg) / CONFIG_MARKER
-    if os.path.lexists(marker):
-        _private_dir(stage / "markers")
-        os.replace(marker, stage / "markers" / CONFIG_MARKER)
+    try:
+        if os.path.lexists(marker):
+            _private_dir(stage / "markers")
+            os.replace(marker, stage / "markers" / CONFIG_MARKER)
+    except OSError:
+        # FIX-WA3-2572 / WA3-06: the tree WAS swapped - undo it before reporting `swap_failed` (Core is stopped): the previous tree back,
+        # the candidate aside; the marker never left (os.replace is atomic)
+        target.rename(stage / "failed_candidate")
+        if previous.exists():
+            previous.rename(target)
+        raise StepFailed("swap_failed") from None
 
 
 def _restore(settings: Any, cfg: Path, stage_id: str, backup_id: str | None, expect_from: str | None, restore_storage: bool) -> None:
@@ -973,6 +997,13 @@ def start(db: Any, settings: Any, kind: str, *, actor: Any = None, request_id: s
             if job.get("state") == "running":
                 job.update(state="failed", code="run_crashed", finished_at=_now_iso())
                 _job_update(db, job)
+                # FIX-WISKEY2-2570 / WA2-02: the crash is audited with what the run did about Core (best effort: the database may be the cause)
+                try:
+                    _audit(db, "wiskey.managed.run", "denied", reason="run_crashed",
+                           details={"job": job["id"], "kind": job.get("kind"), "state": "failed", "error": type(exc).__name__,
+                                    "core_rescue": job.get("core_rescue")})
+                except Exception:  # noqa: BLE001
+                    log.warning("wiskey managed crash audit failed")
         finally:
             _RUN_LOCK.release()
 
@@ -980,8 +1011,76 @@ def start(db: Any, settings: Any, kind: str, *, actor: Any = None, request_id: s
     return _public_job(job) or {}
 
 
+def _previous_back(cfg: Path | None, job: dict[str, Any]) -> list[str]:
+    """Core is stopped and the run is over: when the installed tree is missing (a crash between the two renames of a swap or a restore)
+    and the stage still holds the previous tree, put it back. Never swaps forward, never touches a tree that is there."""
+    if cfg is None:
+        return []
+    target = Path(cfg) / "custom_components" / DOMAIN
+    stage_id = job.get("rollback_of") if job.get("kind") == "rollback" else job["id"]
+    previous = _stage(cfg, str(stage_id)) / "previous"
+    if not os.path.lexists(target) and previous.is_dir():
+        try:
+            previous.rename(target)
+            return ["previous_restored"]
+        except OSError:
+            return ["previous_restore_failed"]
+    return []
+
+
+def _unverified_back(cfg: Path | None, job: dict[str, Any]) -> list[str]:
+    """FIX-WA3-2572 / WA3-05: Core is stopped and a FORWARD run is ending by an unexpected error after its swap finished: the tree in place
+    is the new one, never started nor verified. Put the stage's previous tree back (the same `_restore` the automatic rollback uses; a
+    fresh install's tree is set aside) so Core starts on the tree that ran before. Never touches a tree that is not exactly the run's new
+    one. A rollback run is left alone: the tree it put back is one that ran here before."""
+    if cfg is None or job.get("kind") == "rollback" or not job.get("swapped"):
+        return []
+    # review 6 R6AD-10: once Core was asked to start on the new tree (the run's start, or the automatic rollback that follows it), the tree
+    # may have migrated WisKey's storage - putting the old tree back here would skip the storage restore. Left in place: the run ends
+    # `failed / run_crashed` and the owner's rollback (with the storage rule) is offered (rollback_target)
+    steps = [str(s.get("name") or "") for s in job.get("steps") or () if isinstance(s, dict)]
+    if "swap" in steps and any(n.startswith("start_core") for n in steps[len(steps) - steps[::-1].index("swap"):]):
+        return []
+    installed = classify(cfg)
+    if installed.get("state") != "present" or installed.get("digest") != job.get("to_digest") or job.get("to_digest") == job.get("from_digest"):
+        return []
+    _restore(None, cfg, job["id"], None, job.get("from_digest"), False)
+    job["swap_undone"] = True
+    return ["swapped_tree_restored"]
+
+
+def _rescue_core(r: _Run, cfg: Path, job: dict[str, Any]) -> list[str]:
+    """FIX-WISKEY2-2570 / WA2-02: an unexpected error escaped while this run had Core stopped. ONE start request (no retry, no wait loop),
+    after the previous tree is back when the target is missing; no bookkeeping write before it (the database may be what failed).
+    Returns what was done, for the job record and the audit row."""
+    actions: list[str] = []
+    try:
+        actions += _previous_back(cfg, job)
+    except Exception:  # noqa: BLE001 - the start below must still be asked
+        actions.append("previous_restore_failed")
+    try:
+        actions += _unverified_back(cfg, job)
+    except Exception:  # noqa: BLE001 - the start below must still be asked; the owner's rollback stays offered (rollback_target)
+        actions.append("swapped_tree_restore_failed")
+    try:
+        actions.append("core_start_requested" if r.p.start_core() in ("ok", "dropped") else "core_start_refused")
+    except Exception:  # noqa: BLE001
+        actions.append("core_start_failed")
+    r.core_down = False
+    return actions
+
+
 def run(db: Any, settings: Any, job: dict[str, Any], cfg: Path) -> None:
     r = _Run(db, settings, job, PLATFORM(settings))
+    try:
+        return _run(r, db, settings, job, cfg)
+    except BaseException:
+        if r.core_down:  # never leave Core stopped behind an unexpected error (WA2-02); the worker body records the crash
+            job["core_rescue"] = _rescue_core(r, cfg, job)
+        raise
+
+
+def _run(r: _Run, db: Any, settings: Any, job: dict[str, Any], cfg: Path) -> None:
     rollback = job["kind"] == "rollback"
     stage_id = job["rollback_of"] if rollback else job["id"]
 
@@ -1040,6 +1139,7 @@ def run(db: Any, settings: Any, job: dict[str, Any], cfg: Path) -> None:
             if source is None or bundle_info(source).get("digest") != job["to_digest"]:
                 raise StepFailed("bundle_changed")
             _swap(cfg, job["id"], source, job["from_digest"], job["to_digest"])
+            job["swapped"] = True  # FIX-WA3-2572 / WA3-05: in memory before any bookkeeping write that could fail (the rescue reads it)
     except StepFailed as exc:
         r.fail(exc.code)
         r.start_core()
@@ -1107,32 +1207,54 @@ def _restore_from_backup(settings: Any, cfg: Path, backup_id: str, stage_id: str
 
 def recover_interrupted(db: Any, settings: Any) -> str | None:
     """An Arx restart while a run was active: mark it `interrupted`; put the previous tree back if the target is missing; start Core if
-    it is not answering. Never swaps forward. Returns the outcome or None (nothing to recover)."""
+    it is not answering. Never swaps forward. Returns the outcome or None (nothing to recover). Since FIX-WISKEY2-2570 (WA2-02) also a
+    run marked `failed / run_crashed` while Core was stopped: the same two actions, recorded once as `crash_recovered`."""
     job = _read(db, lambda c: _get_json(c, K_JOB))
-    if not job or job.get("state") != "running" or not JOB_ID_RE.match(str(job.get("id"))):
+    if not job or not JOB_ID_RE.match(str(job.get("id"))):
+        return None
+    crashed = _crashed_with_core_stopped(job)
+    if job.get("state") != "running" and not crashed:
         return None
     cfg = _config_dir()
-    actions: list[str] = []
-    if cfg is not None:
-        target = Path(cfg) / "custom_components" / DOMAIN
-        stage_id = job.get("rollback_of") if job.get("kind") == "rollback" else job["id"]
-        previous = _stage(cfg, str(stage_id)) / "previous"
-        if not os.path.lexists(target) and previous.is_dir():
-            try:
-                previous.rename(target)
-                actions.append("previous_restored")
-            except OSError:
-                actions.append("previous_restore_failed")
+    actions: list[str] = list(_previous_back(cfg, job))
     platform = PLATFORM(settings)
     try:
         if platform.configured() and not platform.core_api_up():
             actions.append("core_started" if platform.start_core() in ("ok", "dropped") else "core_start_refused")
     except Exception:  # noqa: BLE001
         actions.append("core_start_failed")
+    if crashed:  # FIX-WISKEY2-2570 / WA2-02: the run keeps its status (honest); the recovery is recorded once and never repeated
+        job["crash_recovered"] = {"at": _now_iso(), "actions": actions}
+        _job_update(db, job)
+        _audit(db, "wiskey.managed.run", "denied", reason="run_crashed_recovered" if job.get("state") == "failed" else "core_stopped_recovered",
+               details={"job": job["id"], "kind": job.get("kind"), "state": job.get("state"), "actions": actions})
+        return "crash_recovered"
     job.update(state="interrupted", code="arx_restarted", finished_at=_now_iso())
     _job_update(db, job)
     _audit(db, "wiskey.managed.run", "denied", reason="arx_restarted", details={"job": job["id"], "kind": job.get("kind"), "actions": actions})
     return "interrupted"
+
+
+def _crashed_with_core_stopped(job: dict[str, Any]) -> bool:
+    """FIX-WISKEY2-2570 / WA2-02: a run marked `failed / run_crashed` whose recorded steps end with Core stopped - a `stop_core` step that
+    was asked (`running` or `done`) with no later `start_core*` step that verifiably finished (`done`) - and no recovery recorded yet. A
+    start the crash rescue asked for is not trusted to have worked: the recovery asks the platform whether Core answers before it starts
+    anything, once. FIX-WA3-2572 / WA3-04: also a run that ENDED (`aborted` / `rollback_failed`) the same way, and a stop that was
+    accepted but not confirmed (`core_did_not_stop`: its outcome is unknown) counts as a stop."""
+    if job.get("crash_recovered"):
+        return False
+    if not ((job.get("state") == "failed" and job.get("code") == "run_crashed") or job.get("state") in ("aborted", "rollback_failed")):
+        return False
+    stopped = False
+    for s in job.get("steps") or ():
+        if not isinstance(s, dict):
+            continue
+        name = str(s.get("name") or "")
+        if name == "stop_core" and (s.get("state") in ("running", "done") or (s.get("state") == "failed" and s.get("code") == "core_did_not_stop")):
+            stopped = True
+        elif name.startswith("start_core") and s.get("state") == "done":
+            stopped = False
+    return stopped
 
 
 def recover_interrupted_safe(db: Any, settings: Any) -> None:

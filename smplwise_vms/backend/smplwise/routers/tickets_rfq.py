@@ -1,7 +1,8 @@
 """TKRFQ1 - requests for quotation, stage C1: the manager API (docs/tickets/RFQ_BACKEND_CONTRACT.md section 9).
 
     GET    /tickets/rfqs/meta                                          tickets.view: settings, departments, vendor page readiness
-    GET    /tickets/rfqs                                               visible requests (board / list data)
+    GET    /tickets/rfqs                                               visible requests (board / list data); ?state= ?department_id= ?q= ?cursor= ?limit=
+    GET    /tickets/rfqs/counts                                        RFQ-SERVER-LIST-2580: strip / tile / question counts over every visible request
     POST   /tickets/rfqs                                               create a draft (idempotent by client_request_id)
     PUT    /tickets/rfqs/departments/{dept_id}                         tickets.configure: the second-approval threshold
     GET    /tickets/rfqs/{id}                                          the detail (vendors, KPIs, awards, timeline)
@@ -11,6 +12,7 @@
     POST   /tickets/rfqs/{id}/vendors/{rv}/remove                      RFQ manager
     POST   /tickets/rfqs/{id}/vendors/{rv}/options                     RFQ manager: the verification code / channel of one vendor (C2)
     POST   /tickets/rfqs/{id}/vendors/{rv}/link/revoke                 RFQ manager
+    POST   /tickets/rfqs/{id}/vendors/{rv}/link/new                    RFQ manager: a new personal link for an invited vendor (FIX-TK5-2573)
     POST   /tickets/rfqs/{id}/vendors/{rv}/quotes                      on behalf (tickets.costs + view)
     POST   /tickets/rfqs/{id}/vendors/{rv}/quotes/{quote_id}/withdraw  on behalf
     POST   /tickets/rfqs/{id}/vendors/{rv}/decline                     on behalf
@@ -56,26 +58,35 @@ from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn, settings_of
 from ..db import commit_now, unlocked
 from ..errors import ApiError
-from ..rbac import Principal
+from ..rbac import Principal, audited_refusal
 from ..services.tickets import access, attachments, model, rfq, rfq_attach, rfq_award_notice, rfq_files, rfq_orders, rfq_postpone, rfq_questions, rfq_terms, rfq_vendor_files, store, store_rfq
 from ..services.tickets.image_intake import IntakeError, StorePathError
 from ..services.tickets.access import Viewer, text
+from ..wire import tickets_rfq as W
+from ..wire import wire
 from ._common import rid as _rid
 from .tickets import ID, module_gate
 from .tickets_detail import QuoteLine, quote_payload
 
 router = APIRouter(dependencies=[Depends(module_gate)])
 
-STATE_FILTER = r"^(open|all|draft|sent|collecting|due_passed|awarded|ordered|closed|cancelled)$"
+STATE_FILTER = r"^(open|all|waiting|draft|sent|collecting|due_passed|awarded|ordered|closed|cancelled)$"
 
 
 def _detail(conn: sqlite3.Connection, viewer: Viewer, rfq_id: str) -> dict[str, Any]:
     return rfq.detail(conn, viewer, rfq.require_visible(viewer, rfq_id))
 
 
-def _need_view(conn: sqlite3.Connection, viewer: Viewer) -> None:
-    if access.VIEW not in viewer.anywhere:
-        raise ApiError(403, "forbidden", text(conn, "אין הרשאה לפעולה הזו."), details={"permission": access.VIEW})
+def _need_view(conn: sqlite3.Connection, viewer: Viewer, *, automatic: bool = False) -> None:
+    """tickets.view at some scope, else the 403. A person's read is an audited refusal (SA2-04, RELEASE-2570-TRAIN). FIX-TK3-2571 (deep
+    review TK3-04): `automatic` = a read the app makes by itself for every signed-in user (the navigation badge poll) - the same 403,
+    WITHOUT a `denied` audit row, so a user without ticket rights does not fill the security log with refusals nobody caused."""
+    if access.VIEW in viewer.anywhere:
+        return
+    exc = ApiError(403, "forbidden", text(conn, "אין הרשאה לפעולה הזו."), details={"permission": access.VIEW})
+    if automatic:
+        raise exc  # not a person's action: the badge store reads the 403 as "no badge" (tests/test_audited_refusals_sa2_04.BASELINE)
+    raise audited_refusal(conn, viewer.principal, exc, action=access.VIEW)
 
 
 # ---------------------------------------------------------------- list, meta, create
@@ -97,6 +108,15 @@ def list_rfqs(state: str = Query("open", pattern=STATE_FILTER), department_id: s
     now = rfq.now_utc()
     areas = rfq.plan_areas(conn, viewer, page)  # ORGPLAN2-291: the whole page's map links in a fixed number of reads
     return {"items": [rfq.summary(conn, viewer, s, now, areas) for s in page], "next_cursor": nxt}
+
+
+@router.get("/tickets/rfqs/counts", **wire(W.TicketsRfqCounts))  # RFQ-FIX6-2580 (R6RA-01): a new route never adds to the ratchet
+def get_counts(department_id: str | None = Query(None, pattern=ID), principal: Principal = Depends(current_principal_ro),
+               conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    """RFQ-SERVER-LIST-2580: the strip / tile / question numbers over every request the caller may see (the list's rules, no paging)."""
+    viewer = Viewer(conn, principal)
+    _need_view(conn, viewer)
+    return rfq.counts(conn, viewer, department_id=department_id)
 
 
 Channel = Literal["auto", "whatsapp", "email", "manual"]
@@ -155,7 +175,7 @@ class ThresholdBody(BaseModel):
 def get_questions_summary(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """RFQQUESTIONS: the navigation badge - unanswered vendor questions of the open requests the caller manages."""
     viewer = Viewer(conn, principal)
-    _need_view(conn, viewer)
+    _need_view(conn, viewer, automatic=True)  # TK3-04: the shell polls it for every user - refused, not audited
     return rfq_questions.nav_summary(conn, viewer)
 
 
@@ -278,6 +298,19 @@ def post_link_revoke(request: Request, rfq_id: str = Path(..., pattern=ID), vend
     revoked = rfq.revoke_link(conn, viewer, seen, vendor_id, _rid(request))
     out = _detail(conn, viewer, rfq_id)
     out["revoked"] = revoked
+    return out
+
+
+@router.post("/tickets/rfqs/{rfq_id}/vendors/{vendor_id}/link/new")
+def post_link_new(request: Request, rfq_id: str = Path(..., pattern=ID), vendor_id: str = Path(..., pattern=ID),
+                  principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """FIX-TK5-2573 (deep review TK5-03): a new personal link (a new generation + the invitation again) for an invited vendor whose link
+    died - revoked by hand or by a phone / e-mail correction, or expired. The detail, plus `new_link` {generation, channel}."""
+    viewer = Viewer(conn, principal)
+    seen = rfq.require_visible(viewer, rfq_id)
+    res = rfq.new_link(conn, viewer, seen, vendor_id, _rid(request))
+    out = _detail(conn, viewer, rfq_id)
+    out["new_link"] = res
     return out
 
 

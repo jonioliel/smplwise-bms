@@ -200,6 +200,10 @@ SOURCES: tuple[Source, ...] = (
     _s("door.emergency.link_lost", "חירום: אין קשר עם מערכת הכניסה", "doors", "critical", "אין קשר עם מערכת הכניסה בזמן מצב חירום",
        "{kind} ({scope}): אין קשר עם מערכת הכניסה, לא ניתן לאשר או לשחרר. יש לפעול ידנית בדלתות.", who="managers", subject="door",
        resolve_text="הקשר חזר"),
+    # SMALLFIX-SAFETY-2580 (FIX-SA5-2573 Q3 = a): a release whose command reached no door - the incident stays in effect; resolved by its release
+    _s("door.emergency.release_failed", "חירום: השחרור נכשל", "doors", "critical", "חירום: השחרור נכשל",
+       "{kind} ({scope}): פקודת השחרור לא נשלחה לאף דלת. מצב החירום עדיין בתוקף - יש לשחרר שוב.", who="managers", subject="door",
+       resolve_text="מצב החירום הסתיים"),
     _s("door.emergency.released", "מצב חירום הסתיים", "doors", "alert", "מצב החירום הסתיים", "{kind} שוחרר ({scope}).", who="managers",
        subject="door", resolves=False),
     _s("door.emergency.drill", "תרגיל חירום בדלתות", "doors", "info", "תרגיל חירום", "תרגיל {kind} ({scope}) - ללא פעולה אמיתית.",

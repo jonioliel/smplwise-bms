@@ -640,6 +640,9 @@ class Outbox:
         msg, problem = self._message(row, recipient, account, now)
         if msg is None:
             return self._fail_before_claim(row, problem or "render_too_long", now)
+        # CAL-BILL-2580 (CU4-16): the slot is reserved in the same write transaction as the check and the claim, BEFORE the provider call
+        # (the lock is released around it): another sender of the account sees this row and waits its gap; removed if nothing left
+        held = self.p.gate.hold(account_key=account.key, use_key=row.use_key, recipient_key=rkey, kind=ledger_kind(row.purpose), now=now)
         claimed = self._claim(row, now, account.key)
         busy.add(account.key)
         channel = self.p.channels["whatsapp"]
@@ -648,8 +651,8 @@ class Outbox:
                 result = channel.send(msg)
         except Exception:  # noqa: BLE001 - the adapter never raises for an outcome; anything else may have left
             result = SendResult(UNKNOWN, "adapter_error")
-        if result.may_have_left:
-            self.p.gate.record(account_key=account.key, use_key=row.use_key, recipient_key=rkey, kind=ledger_kind(row.purpose), now=now)
+        if not result.may_have_left:
+            self.p.gate.release(held)  # CU4-16: provably not sent - the reserved row no longer counts
         self.p.accounts.note_result(account.key, result)
         if self.p.pacer is not None:
             until = self.p.pacer.on_result(account_key=account.key, recipient_key=rkey, klass=klass, outcome=result.outcome,

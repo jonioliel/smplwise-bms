@@ -409,6 +409,8 @@ class AutomationsItemReadOnly(ExactModel):
 class AutomationsItemWarning(ExactModel):
     code: str
     message: str
+    path: str | None = None  # a write's own warning (`not_disabled`, `callers_reach_sensitive`)
+    entities: list[str] | None = None  # FIX-AUTOMATION3-2571 (VD4-09): `callers_reach_sensitive` - the items that run this one
 
 
 class AutomationsItem(ExactModel):

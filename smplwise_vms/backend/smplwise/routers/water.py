@@ -17,6 +17,7 @@ import csv
 import datetime as dt
 import io
 import json
+import re
 import sqlite3
 import threading
 import time
@@ -34,6 +35,8 @@ from ..rbac import INSTALLATION, Principal, authorize, require
 from ..services import energy_counter as ec
 from ..services import energy_store as st
 from ..services import water_alerts as wa
+from ..services import water_billing as wb
+from ..services.energy_calibration import UNDO_WINDOW_S
 from ..services import water_meters as wm
 from ..services import water_meters_store as wstore
 from ..services import water_runtime as wr
@@ -218,7 +221,31 @@ def status(principal: Principal = Depends(current_principal_ro), conn: sqlite3.C
         except sqlite3.OperationalError:
             n = 0
     return {"enabled": on, "can_view": can_view, "can_manage": _can(conn, principal, ws.MANAGE), "can_configure": _can(conn, principal, ws.CONFIGURE),
-            "can_ack": _can(conn, principal, ws.ACK), "can_bills": _can(conn, principal, "water.bills"), "meters": n}
+            "can_ack": _can(conn, principal, ws.ACK), "can_bills": _can(conn, principal, "water.bills"), "meters": n, "time_zone": _zone(conn),
+            **_night(conn, on and can_view)}
+
+
+def _night(conn: sqlite3.Connection, shown: bool) -> dict[str, str | None]:
+    """FIX-FE4-2572 (FE4-08): the stored night window of the leak rule for a viewer of the meters (not sensitive; the rest of the rules
+    stays water.manage) - a viewer without water.manage was shown the built-in 01:00-05:00 as the installation's. None when not shown
+    or not readable (the screen then names and shades no window)."""
+    if not shown:
+        return {"night_from": None, "night_to": None}
+    try:
+        rules = wa.load(conn)["rules"]
+        return {"night_from": str(rules["night_from"]), "night_to": str(rules["night_to"])}
+    except (KeyError, TypeError, sqlite3.Error):  # the tab gate never fails over a display hint
+        return {"night_from": None, "night_to": None}
+
+
+def _zone(conn: sqlite3.Connection) -> str | None:
+    """FIX-FE3-2571 (FE3-12): the installation's zone for the water screens (None when it cannot be read - the screen keeps its default)."""
+    from ..services.settings_store import setting_value
+
+    try:
+        return str(setting_value(conn, "time.zone") or "") or None
+    except (KeyError, sqlite3.Error):  # the tab gate never fails over a display hint
+        return None
 
 
 # ---------------------------------------------------------------- candidates and meters
@@ -325,25 +352,116 @@ class MeterReplace(_Body):
     new_start_reading_l: float | None = Field(None, ge=0, le=1e12)
     new_source_ref: str | None = Field(None, min_length=3, max_length=255, pattern=REF_PATTERN)
     note: str | None = Field(None, max_length=500)
+    # FIX-UTIL3-2571 (review CU3-03): the replacement goes through although the preview warned (outlier / recent counter reset)
+    confirm: bool = False
 
 
-@router.post(f"{API}/meters/{{meter_id}}/replace", **wire(W.WaterMeter))
-def replace_meter(meter_id: str, request: Request, principal: Principal = Depends(_manager), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
-    """Meter replacement or a new source sensor: closes the counter life and starts a new one (water.manage)."""
-    body: MeterReplace = _parse(request, raw, MeterReplace)
-    _manage_check(conn, principal)
+REPLACEMENT_REASONS = ("replacement_final", "replacement_kept")
+
+
+def _replace_prepare(request: Request, conn: sqlite3.Connection, meter_id: str, body: MeterReplace) -> dict[str, Any]:
+    """FIX-UTIL3-2571 (CU3-03 / CU3-16): the checks a replacement and its preview share (electricity's rules on litres): never inside a
+    billed span, an explicit `at` never at or before the counter's latest reading, the final reading never above the meter's flow cap over
+    the gap since the last report (422 `implausible`), and judged against the recent daily use (`plan.warnings`)."""
     now = int(time.time())
     at = _instant(body.at, "at", now)
     if at > now + 300:
         raise _err(422, "validation", "מועד ההחלפה בעתיד.", "The replacement time is in the future.", fields=["at"])
+    row = wm.require_row(conn, meter_id)
+    wm._check_revision(row, body.revision)  # a stale screen is told so first (the checks below read the current counter life)
+    if row["status"] == "retired":
+        raise _err(409, "meter_retired", "המונה הוצא משימוש.", "The meter is retired.")
     final_ml = None if body.old_final_reading_l is None else int(round(body.old_final_reading_l * 1000))
     start_ml = None if body.new_start_reading_l is None else int(round(body.new_start_reading_l * 1000))
+    cur = wm.current_epoch(conn, meter_id)
+    if cur is not None and int(parse_utc(cur["started_at"]).timestamp()) >= at:
+        raise _err(422, "validation", "מועד ההחלפה חייב להיות אחרי תחילת המונה הנוכחי.", "The replacement must be after the current counter life began.", fields=["at"])
+    lo = int(parse_utc(cur["started_at"]).timestamp()) if cur is not None else 0
+    billed = wb.billed_until(conn, meter_id)
+    if billed is not None and at < billed:
+        raise _err(409, "replace_billed", "מועד ההחלפה בתוך תקופה שכבר חויבה. אפשר להחליף רק אחרי סוף החיוב האחרון.",
+                   "The replacement time is inside a period that was already billed. Replace only after the end of the last bill.", fields=["at"], billed_until=_iso(billed))
+    store = wm.store_for(settings_of(request))
+    tz = wm.tz_of(conn)
+    last = store.last_reading_ts(meter_id)
+    if body.at is not None and last is not None and at <= last:
+        raise _err(422, "replace_before_last_reading", "מועד ההחלפה לפני הקריאה האחרונה של המונה במערכת.",
+                   "The replacement time is before the meter's latest reading in the system.", fields=["at"], last_reading_at=_iso(last))
+    plan = None
+    if final_ml is not None:
+        plan = store.plan_final(meter_id, at=at, final_wh=final_ml, max_kw=float(row["max_flow_lph"]), epoch_lo=lo, tz=tz)
+        if plan.effect == "refuse":
+            raise _err(422, "implausible", "הקריאה הסופית גבוהה מהסביר לספיקה המרבית של המונה מאז הדיווח האחרון. בדקו את הקריאה.",
+                       "The final reading is higher than the meter's maximum flow allows since its last report. Check the reading.",
+                       fields=["old_final_reading_l"], added_l=wm.litres(plan.wh), **{"from": _iso(plan.t0)})
+    return {"at": at, "row": row, "epoch": cur, "lo": lo, "final_ml": final_ml, "start_ml": start_ml, "store": store, "tz": tz, "plan": plan}
+
+
+def _replace_preview_out(c: dict[str, Any]) -> dict[str, Any]:
+    plan: st.FinalPlan | None = c["plan"]
+    final = None
+    if plan is not None:
+        alloc = plan.effect == "allocation"
+        final = {"effect": plan.effect, "reason": plan.reason, "from": _iso(plan.t0), "to": _iso(c["at"]), "last_reading_l": wm.litres(plan.v0),
+                 "added_l": wm.litres(plan.wh if alloc else 0), "typical_daily_l": wm.litres(plan.typical_daily_wh), "expected_l": wm.litres(plan.expected_wh)}
+    warnings = [{"code": code, "at": _iso(t)} for code, t in (plan.warnings if plan is not None else ())]
+    return {"at": _iso(c["at"]), "final": final, "warnings": warnings, "needs_confirm": bool(warnings), "undo_window_hours": UNDO_WINDOW_S // 3600}
+
+
+@router.post(f"{API}/meters/{{meter_id}}/replace/preview", **wire(W.WaterReplacePreview))
+def replace_preview(meter_id: str, request: Request, principal: Principal = Depends(_manager), raw: bytes = Depends(_raw_body),
+                    conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    """FIX-UTIL3-2571 (review CU3-03): what a replacement with this body would do - the volume the typed final reading adds, the recent
+    daily use it is judged against and the warnings that need `confirm` - without saving anything (water.manage)."""
+    body: MeterReplace = _parse(request, raw, MeterReplace)
+    _manage_check(conn, principal)
+    return _replace_preview_out(_replace_prepare(request, conn, meter_id, body))
+
+
+@router.post(f"{API}/meters/{{meter_id}}/replace", **wire(W.WaterMeter))
+def replace_meter(meter_id: str, request: Request, principal: Principal = Depends(_manager), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """Meter replacement or a new source sensor: closes the counter life and starts a new one (water.manage). FIX-UTIL3-2571 (CU3-03): a
+    final reading far above the recent daily use, or after a recent counter reset, needs `confirm` (409 `replacement_needs_confirm` with the
+    preview); one above the flow cap is refused (422 `implausible`); the final reading is kept in the meter's manual readings, where it can
+    be undone within 24 hours while nothing billed depends on it."""
+    body: MeterReplace = _parse(request, raw, MeterReplace)
+    _manage_check(conn, principal)
+    c = _replace_prepare(request, conn, meter_id, body)
+    at, final_ml, start_ml, plan = c["at"], c["final_ml"], c["start_ml"], c["plan"]
+    if plan is not None and plan.warnings and not body.confirm:
+        raise _err(409, "replacement_needs_confirm", "הקריאה הסופית חריגה לעומת הצריכה בימים האחרונים. בדקו אותה ואשרו את ההחלפה במפורש.",
+                   "The final reading is far from the recent daily use. Check it and confirm the replacement explicitly.", preview=_replace_preview_out(c))
     epoch_id, reason = wm.replace(conn, meter_id, body.revision, at=_iso(at) or "", final_ml=final_ml, start_ml=start_ml, new_ref=body.new_source_ref,
                                   note=body.note, actor=principal.user_id)
-    res = wm.store_for(settings_of(request)).start_epoch(meter_id, at=at, epoch_id=epoch_id, tz=wm.tz_of(conn), final_wh=final_ml, start_wh=start_ml)
+    store = c["store"]
+    res = store.start_epoch(meter_id, at=at, epoch_id=epoch_id, tz=c["tz"], final_wh=final_ml, start_wh=start_ml,
+                            max_kw=float(c["row"]["max_flow_lph"]), epoch_lo=c["lo"])
+    plan = res["plan"]
+    rid = None
+    if final_ml is not None and plan is not None and c["epoch"] is not None:
+        alloc = plan.effect == "allocation"
+        rid = new_id()
+        try:
+            wstore.insert_manual_reading(conn, reading_id=rid, meter_id=meter_id, epoch_id=c["epoch"]["id"], read_at=_iso(at - 1), value_ml=final_ml,
+                                         typed_value=_typed(body.old_final_reading_l), typed_unit="L", effect="allocation" if alloc else "record",
+                                         effect_reason=REPLACEMENT_REASONS[0] if alloc else REPLACEMENT_REASONS[1], note=None, created_by=principal.user_id,
+                                         created_at=now_iso())
+        except sqlite3.Error:
+            if res["manual_wh"]:  # keep water.db and the main database in step
+                store.undo_epoch_final(meter_id, ts=at - 1, raw_wh=final_ml, epoch_lo=c["lo"], tz=c["tz"])
+            raise
     audit(conn, actor=principal, action="infra.water.meter.replace", decision="allowed", resource_type="water_meter", resource_id=meter_id, request_id=_rid(request),
-          details={"reason": reason, "manual_ml": res["manual_wh"], "typed_final": final_ml is not None, "typed_start": start_ml is not None})
+          details={"reason": reason, "manual_ml": res["manual_wh"], "typed_final": final_ml is not None, "typed_start": start_ml is not None,
+                   "final_reading_id": rid, "final_effect": plan.reason if plan is not None else None,
+                   "confirmed": [code for code, _t in plan.warnings] if plan is not None and body.confirm else []})
     return _one(request, conn, principal, wm.require_row(conn, meter_id))
+
+
+def _typed(v: float | None) -> str:
+    """The typed litres as decimal text (the manual-reading log keeps what was typed)."""
+    from decimal import Decimal
+
+    return "" if v is None else format(Decimal(repr(v)).normalize(), "f")
 
 
 # ---------------------------------------------------------------- series, readings, consumption
@@ -403,6 +521,35 @@ def meter_readings(meter_id: str, request: Request, frm: str | None = Query(None
     return {"meter_id": meter_id, "items": items, "truncated": len(rows) > limit}
 
 
+def _local_shift(ts: int, tz: Any, *, days: int = 0, months: int = 0) -> int:
+    """The same local wall-clock time `days` / `months` back (a month end is clamped: 31 March -> 28/29 February)."""
+    loc = dt.datetime.fromtimestamp(ts, dt.timezone.utc).astimezone(tz)
+    y, m = loc.year, loc.month - months
+    while m < 1:
+        y, m = y - 1, m + 12
+    last = (dt.date(y + (m == 12), m % 12 + 1, 1) - dt.timedelta(days=1)).day
+    d = dt.datetime(y, m, min(loc.day, last), loc.hour, loc.minute, loc.second, tzinfo=tz) - dt.timedelta(days=days)
+    return int(d.astimezone(dt.timezone.utc).timestamp())
+
+
+def previous_range(a: int, b: int, tz: Any) -> tuple[int, int]:
+    """FIX-CU5-2573 (review CU5-09): the range "compared with the previous period" - a range that starts at local midnight and lasts at
+    most one day (today so far) compares with the day before up to the same hour; a range that starts on the 1st of a month at midnight
+    (a calendar month, or the month so far) with the month before (the same days, a whole calendar month for a whole month); any other
+    range with the range of the same length just before it (the last 7 / 30 days)."""
+    loc = dt.datetime.fromtimestamp(a, dt.timezone.utc).astimezone(tz)
+    midnight = (loc.hour, loc.minute, loc.second) == (0, 0, 0)
+    day1 = st.day_bounds(loc.date(), tz)[1]
+    if midnight and b <= day1:
+        return _local_shift(a, tz, days=1), _local_shift(b, tz, days=1)
+    if midnight and loc.day == 1:
+        nxt = st.day_bounds((loc.replace(day=28) + dt.timedelta(days=4)).replace(day=1).date(), tz)[0]  # the 1st of the next month
+        if b <= nxt:
+            pa = _local_shift(a, tz, months=1)
+            return pa, (a if b == nxt else min(a, _local_shift(b, tz, months=1)))
+    return a - (b - a), a
+
+
 def _consumption_rows(request: Request, conn: sqlite3.Connection, principal: Principal, meter_ids: str | None, a: int, b: int) -> list[dict[str, Any]]:
     reach = wm.Reach(conn, principal)
     if meter_ids:
@@ -415,12 +562,12 @@ def _consumption_rows(request: Request, conn: sqlite3.Connection, principal: Pri
     store = wm.store_for(settings_of(request))
     tz = wm.tz_of(conn)
     floor = wm.interval_floor(conn, int(time.time()))
-    span = b - a
+    pa, pb = previous_range(a, b, tz)
     out = []
     for r in rows:
         c = _consumption(conn, store, tz, r["id"], a, b, floor)
         try:
-            prev = store.consumption(r["id"], a - span, a, tz=tz, interval_floor=floor)["wh"]
+            prev = store.consumption(r["id"], pa, pb, tz=tz, interval_floor=floor)["wh"]
         except ValueError:
             prev = None
         out.append({"meter_id": r["id"], "display_name": r["display_name"], "kind": r["kind"], "area_name": r["area_name"], "floor_name": r["floor_name"],
@@ -563,7 +710,10 @@ def add_manual(meter_id: str, request: Request, principal: Principal = Depends(_
     tz = wm.tz_of(conn)
     if not body.dry_run:
         MANUAL_LIMIT.check(principal.user_id or principal.username or "-")
-    plan = store.manual_reading(meter_id, ts=ts, raw_wh=ml, max_kw=float(row["max_flow_lph"]), epoch_lo=lo, epoch_hi=hi, billed_until=None, tz=tz, dry_run=body.dry_run)
+    # FIX-UTIL-A-2570 (review CU2-07): electricity's billed guard - inside an issued / sent / paid bill's span the reading is recorded only
+    # (`record` / `billed`), never allocated, so an issued bill and the next one always add up to the counter
+    billed = wb.billed_until(conn, meter_id)
+    plan = store.manual_reading(meter_id, ts=ts, raw_wh=ml, max_kw=float(row["max_flow_lph"]), epoch_lo=lo, epoch_hi=hi, billed_until=billed, tz=tz, dry_run=body.dry_run)
     out ={"effect": plan.effect, "reason": plan.reason, "litres": wm.litres(ml), "dry_run": body.dry_run}
     if body.dry_run:
         return out
@@ -587,13 +737,29 @@ def undo_manual(meter_id: str, reading_id: str, request: Request, principal: Pri
         raise wm.not_found()
     if r["voided_at"]:
         raise _err(409, "reading_voided", "הקריאה כבר בוטלה.", "The reading was already undone.")
+    # FIX-UTIL-A-2570 (review CU2-07): electricity's two undo guards - the 24-hour window and "already billed"
+    if int(time.time()) > int(parse_utc(r["created_at"]).timestamp()) + UNDO_WINDOW_S:
+        raise _err(409, "undo_window_passed", "עבר הזמן שבו אפשר לבטל את הקריאה (24 שעות).", "The time to undo the reading has passed (24 hours).")
     if r["effect"] == "allocation":
         ts = int(parse_utc(r["read_at"]).timestamp())
         _e, lo, hi = _epoch_bounds(conn, meter_id, ts)
-        why = wm.store_for(settings_of(request)).undo_manual_reading(meter_id, ts=ts, raw_wh=int(r["value_ml"]), epoch_lo=lo, epoch_hi=hi, tz=wm.tz_of(conn))
+        store = wm.store_for(settings_of(request))
+        # FIX-UTIL3-2571 (review CU4-10): a replaced meter's final reading is judged by what the sealed bills billed of THIS meter
+        billed = wb.billed_through(conn, meter_id) if r["effect_reason"] == REPLACEMENT_REASONS[0] else wb.billed_until(conn, meter_id)
+        if billed is not None:
+            before, _after = store.reading_around(meter_id, ts - 1)  # the span the reading split starts at the reading before it
+            if billed > (before[0] if before is not None and before[0] >= lo else ts):
+                raise _err(409, "reading_billed", "הצריכה שהקריאה שינתה כבר חויבה, ולכן אי אפשר לבטל אותה.",
+                           "The consumption this reading changed is already billed, so it cannot be undone.")
+        if r["effect_reason"] == REPLACEMENT_REASONS[0]:  # FIX-UTIL3-2571 (CU3-03): the volume a replaced meter's final reading added
+            why = store.undo_epoch_final(meter_id, ts=ts, raw_wh=int(r["value_ml"]), epoch_lo=lo, tz=wm.tz_of(conn))
+        else:
+            why = store.undo_manual_reading(meter_id, ts=ts, raw_wh=int(r["value_ml"]), epoch_lo=lo, epoch_hi=hi, tz=wm.tz_of(conn))
         if why is not None:
             raise _err(409, "reading_undo_refused", "אי אפשר לבטל את הקריאה: המונה המשיך מאז.", "The reading cannot be undone: the counter moved on.", reason=why)
     wstore.void_manual_reading(conn, reading_id, at=now_iso(), by=principal.user_id, reason=body.reason)
+    if r["effect_reason"] in REPLACEMENT_REASONS:  # the closed counter life no longer shows the undone final reading
+        wstore.clear_epoch_end(conn, r["epoch_id"], meter_id)
     audit(conn, actor=principal, action="infra.water.reading.undo", decision="allowed", resource_type="water_meter", resource_id=meter_id, request_id=_rid(request),
           details={"reading_id": reading_id})
     return _reading_out(wstore.manual_reading(conn, reading_id))
@@ -735,17 +901,48 @@ def _event_out(r: sqlite3.Row, can_ack: bool) -> dict[str, Any]:
             "can_snooze": can_ack and r["closed_at"] is None}
 
 
+_CURSOR = re.compile(r"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z)\|([A-Za-z0-9_-]{1,80})$")
+_EVENTS_CHUNK = 500
+
+
+def _event_cursor(raw: str | None) -> tuple[str, str] | None:
+    if raw is None or raw == "":
+        return None
+    m = _CURSOR.match(raw)
+    if not m:
+        raise _err(422, "validation", "סמן הדף אינו תקין.", "The page cursor is not valid.", fields=["before"])
+    return m.group(1), m.group(2)
+
+
+def _visible_events(conn: sqlite3.Connection, reach: Any, *, open_only: bool, kind: str | None, meter_id: str | None, before: tuple[str, str] | None,
+                    want: int) -> list[sqlite3.Row]:
+    """UTIL-FOLLOWUPS-2580 (review CU2-27 b): up to `want` rows the caller may see, read from SQL in keyset chunks (never the whole log)."""
+    out: list[sqlite3.Row] = []
+    cur = before
+    while len(out) < want:
+        chunk = wstore.events(conn, open_only=open_only, kind=kind, meter_id=meter_id, before=cur, limit=_EVENTS_CHUNK)
+        out.extend(r for r in chunk if reach.sees(r))
+        if len(chunk) < _EVENTS_CHUNK:
+            break
+        cur = (chunk[-1]["opened_at"], chunk[-1]["id"])
+    return out[:want]
+
+
 @router.get(f"{API}/events", **wire(W.WaterEvents))
 def list_events(state: Literal["open", "all"] = Query("open"), kind: Literal["night_flow", "abnormal", "burst", "offline"] | None = Query(None),
-                meter_id: str | None = Query(None, max_length=80), limit: int = Query(200, ge=1, le=1000),
+                meter_id: str | None = Query(None, max_length=80), limit: int = Query(200, ge=1, le=1000), before: str | None = Query(None, max_length=120),
                 principal: Principal = Depends(_viewer), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
-    """The water alert log of the meters the caller may see (water.view, floor-scoped): open rows by default, newest first, with the KPI row."""
+    """The water alert log of the meters the caller may see (water.view, floor-scoped): open rows by default, newest first, with the KPI row.
+    UTIL-FOLLOWUPS-2580 (additive): one page of `limit` rows; `next_cursor` (null on the last page) is passed back as `before` for the next."""
     reach = wm.Reach(conn, principal)
     if meter_id:
         reach.require(conn, meter_id)
-    rows = [r for r in wstore.events(conn, open_only=state == "open", kind=kind, meter_id=meter_id) if reach.sees(r)][:limit]
+    rows = _visible_events(conn, reach, open_only=state == "open", kind=kind, meter_id=meter_id, before=_event_cursor(before), want=limit + 1)
+    more = len(rows) > limit
+    rows = rows[:limit]
     acker = _AckReach(conn, principal)
-    return {"items": [_event_out(r, acker.allows(r)) for r in rows], "summary": wr.summary(conn, reach.sees, wr.clock())}
+    return {"items": [_event_out(r, acker.allows(r)) for r in rows], "summary": wr.summary(conn, reach.sees, wr.clock()),
+            "next_cursor": f"{rows[-1]['opened_at']}|{rows[-1]['id']}" if more and rows else None}
 
 
 @router.get(f"{API}/events/summary", **wire(W.WaterEventsSummary))

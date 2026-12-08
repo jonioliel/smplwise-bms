@@ -82,6 +82,8 @@ def get_readiness(principal: Principal = Depends(current_principal_ro), conn: sq
 
     viewer = Viewer(conn, principal)
     if not (contacts.may_edit_directory(viewer) or access.MANAGE in viewer.anywhere):
+        # FIX-TK3-2571 (TK3-04, same class): the page reads this strip by itself on every opening - the same 403, no `denied` audit row
+        # (tests/test_audited_refusals_sa2_04.BASELINE); the directory's own reads and every write keep their audited refusals
         raise ApiError(403, "forbidden", text(conn, "אין הרשאה לפעולה הזו."), details={"permission": access.CONFIGURE})
     return readiness.readiness(conn, department_id)
 

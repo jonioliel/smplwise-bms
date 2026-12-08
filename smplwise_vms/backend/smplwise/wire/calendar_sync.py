@@ -57,6 +57,8 @@ class CalSyncConnection(WireModel):
     account_hint: str | None
     bindings: list[CalSyncConnectionBinding]
     revision: int
+    mine: bool = None
+    """CAL-MINE-SPECS-2580 (additive): the caller owns the connection or is a system administrator (may link calendars through it)."""
     setup: CalSyncSetup = None
     """Absent only where a route builds the connection without the data folder (every route of this router gives it)."""
 
@@ -150,6 +152,10 @@ class CalSyncFlag(WireModel):
     source: str
     state: str
     revision: int
+    reason: str | None = None
+    """CAL-BILL-2580 (additive): for `flag = push_failed` (and CAL-BILL-FIX6-2580: `delete_failed`, a refused delete of an entry gone in
+    Arx - `state` is then cancelled / rejected / ...), the provider's short refusal code (`provider_error`, `provider_answer_unreadable`);
+    else null. `flag` values: conflict, deleted_external, unsynced, push_failed, delete_failed (a plain string: additive)."""
 
 
 class CalSyncFlags(WireModel):

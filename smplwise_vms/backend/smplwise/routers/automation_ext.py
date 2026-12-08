@@ -24,6 +24,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from ..audit import audit
 from ..auth import current_principal, get_conn, settings_of
+from ..db import unlocked
 from ..errors import ApiError
 from ..rbac import INSTALLATION, Principal, require
 from ..services import automation_ext as ext
@@ -87,9 +88,20 @@ def _ctx(request: Request, conn: sqlite3.Connection, principal: Principal) -> sc
 
 
 def _require_any(conn: sqlite3.Connection, principal: Principal, perms: tuple[str, ...]) -> None:
+    """Any of `perms` anywhere (installation-wide or on a floor), else the audited 403. SMALLFIX-SAFETY-2580 (FIX-CD5-2573 Q1 = a): a
+    permission outside the automation module's own list (`scope.PERMS`: the schedule permissions) is read by its own reach, as the
+    restore route already does - a floor-scoped schedule grant counts like an installation-wide one."""
+    from ..services import ha_scope
+
     a = scope.Access(conn, principal)
-    if not a.any_of(perms):
-        require(conn, principal, perms[0], INSTALLATION)  # the audited 403
+    if a.any_of(perms):
+        return
+    for p in perms:
+        if p not in a.reach:
+            wide, floors = ha_scope.visible_floors(conn, principal, p)
+            if wide or floors:
+                return
+    require(conn, principal, perms[0], INSTALLATION)  # the audited 403
 
 
 def _manage(conn: sqlite3.Connection, principal: Principal) -> None:
@@ -175,10 +187,14 @@ def detect(request: Request, device_id: str = DEVICE_ID, principal: Principal = 
     ctx = _ctx(request, conn, principal)
     _flag(ctx, "automations.wall_buttons_editable")
     _device_or_404(ctx, device_id)
-    info = ext.device_buttons(ctx, device_id, None, _list_triggers)
-    if not info["buttons"]:
-        raise ApiError(409, "no_buttons", "לא נמצאו כפתורים במפסק.")
-    out = ext.detect_press(ctx, device_id, info["buttons"])
+    # FIX-VIDEO2-2570 (VD2-02): the device's trigger list (a WebSocket call) and the listen (up to `automations.wall_listen_s`)
+    # run with the request's write lock released - a 30 s hold made every other write of the add-on fail with "database is
+    # locked" (an alarm disarm, a door command's audit row); only the audit row below is written, in a short transaction
+    with unlocked(conn):
+        info = ext.device_buttons(ctx, device_id, None, _list_triggers)
+        if not info["buttons"]:
+            raise ApiError(409, "no_buttons", "לא נמצאו כפתורים במפסק.")
+        out = ext.detect_press(ctx, device_id, info["buttons"])
     audit(conn, actor=principal, action="automation.button_detect", decision="allowed", resource_type="ha_device", resource_id=device_id,
           request_id=_rid(request), details={"detected": out["detected"]})
     return _out(conn, principal, out)
@@ -250,7 +266,14 @@ def schedule_device_test(request: Request, schedule_id: str = Path(min_length=1,
 
 @router.post("/automations-ext/device-test/restore")
 def device_test_restore(request: Request, raw: bytes = Depends(_raw), principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
-    _manage(conn, principal)
+    """The actions that put the devices of an on-device test back (a PLAN from the caller's own snapshot, limited to entities the caller can
+    read; every action still goes through the device-control route). FIX-CD5-2573 (CD5-05): whoever may start a test may restore it - the
+    automation test needs automation.manage, the schedule test schedule.manage, so either right (anywhere) is enough here."""
+    from ..services import ha_scope
+
+    wide, floors = ha_scope.visible_floors(conn, principal, "schedule.manage")  # not among the automation module's own permissions (scope.PERMS)
+    if not (wide or floors):
+        _manage(conn, principal)
     body = _parse(request, raw, RestoreBody)
     ctx = _ctx(request, conn, principal)
     _flag(ctx, "automations.device_test_enabled")

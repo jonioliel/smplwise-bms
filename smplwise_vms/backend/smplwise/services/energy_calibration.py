@@ -53,6 +53,11 @@ EFFECT_TEXT = {
     "counter_events": "בזמן הזה היה איפוס או קפיצה במונה. הקריאה נשמרה להשוואה בלבד.",
     "implausible": "הקריאה גבוהה מהסביר להספק המרבי של המונה. היא נשמרה להשוואה בלבד.",
     "billed": "התקופה הזו כבר חויבה. הקריאה נשמרה להשוואה בלבד.",
+    # FIX-UTIL3-2571 (CU3-03): the final reading typed at a meter replacement is kept here too, so it can be undone like a manual reading
+    "replacement_final": "הקריאה הסופית של המונה שהוחלף. הצריכה מהדיווח האחרון עד ההחלפה נוספה לפי זמן.",
+    "replacement_kept": "הקריאה הסופית של המונה שהוחלף נשמרה להשוואה בלבד. לא נוספה צריכה.",
+    # FIX-CU5-2573 (CU5-01): a reading older than the raw readings still kept, while the measured energy of that time is kept
+    "already_measured": "הצריכה של הזמן הזה כבר נמדדה ונשמרה במערכת (הקריאות הגולמיות שלו כבר לא נשמרות). הקריאה נשמרת להשוואה בלבד ולא מוסיפה צריכה.",
 }
 UNDO_REFUSED = {
     "counter_events": "אחרי הקריאה היה איפוס או קפיצה במונה, ולכן אי אפשר לבטל אותה.",
@@ -242,6 +247,19 @@ def billed_until(conn: sqlite3.Connection, meter_id: str) -> int | None:
     return _ts(row[0]) if row and row[0] else None
 
 
+def billed_through(conn: sqlite3.Connection, meter_id: str) -> int | None:
+    """FIX-UTIL3-2571 (review CU4-10): the point up to which the issued / sent / paid bills billed THIS meter - the latest `meters[].end.at`
+    of the meter in their sealed snapshots (what `carried_from` uses); None = never billed. A meter that stopped reporting before a period
+    end was billed only to its last report; the rest is carried by the next bill."""
+    try:
+        row = conn.execute(
+            """SELECT MAX(json_extract(j.value, '$.end.at')) FROM energy_bills b, json_each(b.snapshot_json, '$.meters') j
+               WHERE b.state IN ('issued', 'sent', 'paid') AND json_extract(j.value, '$.meter_id') = ?""", (meter_id,)).fetchone()
+    except sqlite3.Error:
+        return None
+    return _ts(row[0]) if row and row[0] else None
+
+
 # ---------------------------------------------------------------- reading side helpers
 
 def epoch_of(conn: sqlite3.Connection, meter_id: str, ts: int) -> tuple[sqlite3.Row | None, int, int | None]:
@@ -395,17 +413,97 @@ def undo_reading(conn: sqlite3.Connection, store: st.EnergyStore, tz: ZoneInfo, 
     if anchored:
         raise conflict("reading_anchors_calibration", "כיול מבוסס על הקריאה הזו. בטלו קודם את הכיול.")
     if r["effect"] == "allocation":
-        billed = billed_until(conn, meter["id"])
+        # FIX-UTIL3-2571 (review CU4-10): a replaced meter's final reading is judged by what the sealed bills billed of THIS meter (its own
+        # end point), not by their period end - a meter silent since before the last period end was billed only up to its last report
+        billed = billed_through(conn, meter["id"]) if r["effect_reason"] == "replacement_final" else billed_until(conn, meter["id"])
         start = _ts(r["span_from"]) or 0
         if billed is not None and billed > start:
             raise conflict("reading_billed", "הצריכה שהקריאה שינתה כבר חויבה, ולכן אי אפשר לבטל אותה.")
         _e, lo, hi = epoch_of(conn, meter["id"], int(parse_utc(r["read_at"]).timestamp()))
-        refused = store.undo_manual_reading(meter["id"], ts=int(parse_utc(r["read_at"]).timestamp()), raw_wh=int(r["counter_wh"]), epoch_lo=lo, epoch_hi=hi, tz=tz)
+        if r["effect_reason"] == "replacement_final":  # FIX-UTIL3-2571 (CU3-03): the energy the replaced meter's final reading added
+            hint = (start, int(r["system_raw_wh"])) if r["span_from"] and r["system_raw_wh"] is not None else None
+            refused = store.undo_epoch_final(meter["id"], ts=int(parse_utc(r["read_at"]).timestamp()), raw_wh=int(r["counter_wh"]), epoch_lo=lo, tz=tz,
+                                             prev_hint=hint)
+        else:
+            refused = store.undo_manual_reading(meter["id"], ts=int(parse_utc(r["read_at"]).timestamp()), raw_wh=int(r["counter_wh"]), epoch_lo=lo, epoch_hi=hi, tz=tz)
         if refused:
             raise conflict("undo_refused", UNDO_REFUSED.get(refused, UNDO_REFUSED["counter_changed"]), reason=refused)
     conn.execute("UPDATE energy_meter_manual_readings SET voided_at = ?, voided_by = ?, void_reason = ? WHERE id = ?",
                  (_iso(now), actor, (reason or "").strip()[:300] or None, reading_id))
+    if r["effect_reason"] in REPLACEMENT_REASONS:  # the closed counter life no longer shows the undone final reading
+        conn.execute("UPDATE energy_meter_epochs SET end_reading_wh = NULL WHERE id = ? AND meter_id = ?", (r["epoch_id"], meter["id"]))
     return conn.execute("SELECT * FROM energy_meter_manual_readings WHERE id = ?", (reading_id,)).fetchone()
+
+
+# ---------------------------------------------------------------- FIX-UTIL3-2571 (review CU3-03 / CU3-16): a meter replacement's final reading
+
+REPLACEMENT_REASONS = ("replacement_final", "replacement_kept")
+
+
+def replacement_checks(conn: sqlite3.Connection, store: st.EnergyStore, tz: ZoneInfo, meter: sqlite3.Row, *, at: int, final_wh: int | None,
+                       explicit_at: bool) -> dict[str, Any]:
+    """The checks a replacement and its preview share (raises the refusals) and what the typed final reading does.
+    - CU3-16: never inside a billed span, and an explicit `at` never at or before the counter's latest reading (the screens never send it);
+    - CU3-03: the final reading is never lower than an earlier manual reading of the same counter life, never above the meter's power cap
+      over the gap since the last report (422 `implausible`), and is judged against the recent daily use (`plan.warnings`).
+    Returns {epoch, lo, seg, counter_final, plan} (plan None without a typed final reading)."""
+    if meter["status"] == "retired":
+        raise conflict("meter_retired", "המונה הוצא משימוש.")
+    epoch, lo, hi = epoch_of(conn, meter["id"], at)
+    if epoch is None or hi is not None or int(_ts(epoch["started_at"]) or 0) >= at:
+        raise ApiError(422, "validation", "מועד ההחלפה חייב להיות אחרי תחילת המונה הנוכחי.", details={"fields": ["at"]})
+    billed = billed_until(conn, meter["id"])
+    if billed is not None and at < billed:
+        raise conflict("replace_billed", "מועד ההחלפה בתוך תקופה שכבר חויבה. אפשר להחליף רק אחרי סוף החיוב האחרון.", fields=["at"], billed_until=_iso(billed))
+    last = store.last_reading_ts(meter["id"])
+    if explicit_at and last is not None and at <= last:
+        raise ApiError(422, "replace_before_last_reading", "מועד ההחלפה לפני הקריאה האחרונה של המונה במערכת.",
+                       details={"fields": ["at"], "last_reading_at": _iso(last)})
+    seg = segment_at(segments(conn, meter["id"]), at - 1)
+    if final_wh is None:
+        return {"epoch": epoch, "lo": lo, "seg": seg, "counter_final": None, "plan": None}
+    _monotonic(conn, meter["id"], epoch["id"], at - 1, final_wh)
+    counter_final = seg.counter(final_wh)
+    plan = store.plan_final(meter["id"], at=at, final_wh=counter_final, max_kw=float(meter["max_kw"]), epoch_lo=lo, tz=tz)
+    if plan.effect == "refuse":
+        raise ApiError(422, "implausible", "הקריאה הסופית גבוהה מהסביר להספק המרבי של המונה מאז הדיווח האחרון. בדקו את הקריאה.",
+                       details={"fields": ["old_final_reading_kwh"], "added_kwh": _kwh(round_int(seg.energy(plan.wh))), "from": _iso(plan.t0)})
+    return {"epoch": epoch, "lo": lo, "seg": seg, "counter_final": counter_final, "plan": plan}
+
+
+def replacement_preview(chk: dict[str, Any], *, at: int) -> dict[str, Any]:
+    """The preview's answer: what the final reading adds (physical kWh, through the calibration in force before the replacement), the
+    recent daily use it was judged against, and the warnings that need an explicit confirmation."""
+    plan: st.FinalPlan | None = chk["plan"]
+    seg: Segment = chk["seg"]
+    final = None
+    if plan is not None:
+        alloc = plan.effect == "allocation"
+        final = {
+            "effect": plan.effect, "reason": plan.reason, "from": _iso(plan.t0), "to": _iso(at),
+            "last_reading_kwh": _kwh(seg.physical(plan.v0)), "added_kwh": _kwh(round_int(seg.energy(plan.wh)) if alloc else 0),
+            "typical_daily_kwh": None if plan.typical_daily_wh is None else _kwh(round_int(seg.energy(plan.typical_daily_wh))),
+            "expected_kwh": None if plan.expected_wh is None else _kwh(round_int(seg.energy(plan.expected_wh))),
+        }
+    warnings = [{"code": c, "at": _iso(t)} for c, t in (plan.warnings if plan is not None else ())]
+    return {"at": _iso(at), "final": final, "warnings": warnings, "needs_confirm": bool(warnings), "undo_window_hours": UNDO_WINDOW_S // 3600}
+
+
+def record_replacement_final(conn: sqlite3.Connection, meter: sqlite3.Row, chk: dict[str, Any], plan: st.FinalPlan | None, *, at: int, final_wh: int,
+                             typed: str, actor: str | None, now: int) -> str | None:
+    """Keep the typed final reading as a manual reading of the closed counter life (read_at = the replacement - 1 s, where the store holds
+    it), so the log shows it and `undo_reading` can take its energy back within UNDO_WINDOW_S while nothing billed depends on it."""
+    if plan is None:
+        return None
+    alloc = plan.effect == "allocation"
+    rid = new_id()
+    conn.execute(
+        """INSERT INTO energy_meter_manual_readings(id, meter_id, epoch_id, read_at, value_wh, typed_value, typed_unit, counter_wh, system_raw_wh,
+           system_exact, effect, effect_reason, span_from, span_to, note, created_by, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+        (rid, meter["id"], chk["epoch"]["id"], _iso(at - 1), final_wh, typed, "kWh", chk["counter_final"], plan.v0, 0,
+         "allocation" if alloc else "record", "replacement_final" if alloc else "replacement_kept",
+         _iso(plan.t0) if alloc else None, _iso(at) if alloc else None, None, actor, _iso(now)))
+    return rid
 
 
 # ---------------------------------------------------------------- calibrations

@@ -253,7 +253,10 @@ def view(row: sqlite3.Row, conn: sqlite3.Connection | None = None) -> dict[str, 
     """What the API may say about a key: never the public key, never the full fingerprint, never a certificate. `counts` (with a
     connection): whether the key is usable under the current `security.device_key_attestation` (False: re-register under required)."""
     out = {"id": row["id"], "label": row["label"] or "", "auth_kind": row["auth_kind"], "platform": row["platform"],
-           "created_at": row["created_at"], "last_used_at": row["last_used_at"], "attested": attested_of(row)}
+           "created_at": row["created_at"], "last_used_at": row["last_used_at"], "attested": attested_of(row),
+           # FIX-SA3-2571 (SA3-01): the 16-hex fingerprint prefix (what an audit row carries) - the app matches the key it is waiting
+           # for after a registration whose answer was lost, before it replaces anything on the phone
+           "fp": fingerprint_prefix(row)}
     if conn is not None:
         out["counts"] = dka.counts(conn, attested_of(row))
     return out

@@ -244,8 +244,12 @@ class BoundSendLedger:
     def __init__(self, db: Any | None = None) -> None:
         self._io = Access(db)
 
-    def record(self, *, account_key: str, use_key: str, recipient_key: str, kind: str, at: dt.datetime) -> None:
-        ma.SqliteSendLedger(self._io.write()).record(account_key=account_key, use_key=use_key, recipient_key=recipient_key, kind=kind, at=at)
+    def record(self, *, account_key: str, use_key: str, recipient_key: str, kind: str, at: dt.datetime) -> int | None:
+        return ma.SqliteSendLedger(self._io.write()).record(account_key=account_key, use_key=use_key, recipient_key=recipient_key, kind=kind, at=at)
+
+    def forget(self, row_id: int) -> None:
+        """CAL-BILL-2580 (CU4-16): the reservation of a send that provably did not leave (on the bound connection)."""
+        ma.SqliteSendLedger(self._io.write()).forget(row_id)
 
     def times(self, *, since: dt.datetime, account_key: str | None = None, recipient_key: str | None = None,
               kinds: Iterable[str] | None = None) -> list[dt.datetime]:

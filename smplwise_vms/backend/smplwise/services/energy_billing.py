@@ -610,12 +610,34 @@ def add_vat(conn: sqlite3.Connection, actor_id: str | None, effective_from: dt.d
     return vid
 
 
-def delete_vat(conn: sqlite3.Connection, vid: str) -> None:
-    if not conn.execute("SELECT 1 FROM energy_vat_rates WHERE id = ?", (vid,)).fetchone():
+def vat_ids_used(conn: sqlite3.Connection) -> set[str]:
+    """UTIL-FOLLOWUPS-2580 (review CU2-28 b): the VAT rates a numbered bill used (electricity: issued / sent / paid / void; water: every
+    numbered bill - the table is shared, LOWS-BACKEND-2550 D-06). Each snapshot is parsed once for the whole list."""
+    used: set[str] = set()
+    rows = list(conn.execute("SELECT snapshot_json FROM energy_bills WHERE state IN ('issued','sent','paid','void') AND number IS NOT NULL").fetchall())
+    try:
+        rows += conn.execute("SELECT snapshot_json FROM water_bills WHERE number IS NOT NULL").fetchall()
+    except sqlite3.OperationalError:  # a database before the water billing tables
+        pass
+    for (snap,) in rows:
+        try:
+            lines = json.loads(snap).get("lines") or []
+        except (ValueError, AttributeError):
+            continue
+        used.update(str(ln["vat_rate_id"]) for ln in lines if isinstance(ln, dict) and ln.get("vat_rate_id"))
+    return used
+
+
+def delete_vat(conn: sqlite3.Connection, vid: str) -> sqlite3.Row:
+    """Delete a VAT rate no numbered bill used (a wrongly typed rate, a scheduled rate that will not come); returns the deleted row for
+    the audit. A rate a bill used is refused (`tariff_in_use`, kept for the existing clients) - the bill is the record of it."""
+    row = conn.execute("SELECT * FROM energy_vat_rates WHERE id = ?", (vid,)).fetchone()
+    if not row:
         raise not_found("שיעור המע״מ לא נמצא.")
     if _version_used(conn, vid, "vat_rate_id") or _water_vat_used(conn, vid):
         raise conflict("tariff_in_use", "שיעור המע״מ שימש בחיוב שהונפק ואינו ניתן למחיקה.")
     conn.execute("DELETE FROM energy_vat_rates WHERE id = ?", (vid,))
+    return row
 
 
 # ====================================================================== accounts
@@ -799,11 +821,34 @@ def _end_caps(conn: sqlite3.Connection, aid: str, period: per.Period, replaces: 
     return bl.end_caps(KIND, conn, aid, period, replaces, w_end)
 
 
+EDGE_NEEDS_INTERVALS_HE = ("לחישוב החיוב נדרשים נתוני רבע שעה, כי התקופה מתחילה או מסתיימת שלא בחצות (דיווח מאוחר, תיקון או אזור זמן אחר), "
+                           "ולתקופה זו נשמרים כבר רק סיכומים יומיים. אפשר להאריך את שמירת נתוני רבע השעה בהגדרות.")
+
+
+def edge_needs_intervals(mid: str) -> ApiError:
+    """CAL-BILL-2580 (CU4-09): a fixed-price (or water) bill window older than the quarter-hour retention whose edge is not a local
+    midnight of the site (a carried late report, a correction capped at its successor, an account in another zone): the daily totals
+    cannot answer it (`edge_not_day_aligned`). A clear 422 - the automatic pass records the code - never an unhandled 500."""
+    return _err(422, "needs_interval_data", EDGE_NEEDS_INTERVALS_HE, meter_id=mid)
+
+
+def pruned_note(mid: str, name: str) -> dict[str, Any]:
+    """CAL-BILL-2580 (CU4-04, owner decision a): the bill of a period whose raw readings were pruned (`raw_retention_days`) before it was
+    computed or corrected - the opening reading is not known any more, the consumption is the measured quarter-hour data (complete).
+    Shared by the electricity and the water bill (the unit is not part of the sentence)."""
+    return {"code": "readings_pruned", "meter_id": mid,
+            "text_he": f"הקריאות הגולמיות של המונה {name} מתקופה זו כבר לא נשמרות במערכת, ולכן קריאת הפתיחה לא מוצגת. הצריכה מחושבת מנתוני רבע השעה שנמדדו.",
+            "text_en": f"The raw readings of meter {name} for this period are no longer kept, so the opening reading is not shown. "
+                       "The consumption is calculated from the measured quarter-hour data."}
+
+
 def _opening_notes(mid: str, name: str, w: MeterWindow, start_kind: str, cons: Decimal, tz: str) -> list[dict[str, Any]]:
     """BILL-start-reading: say where the opening reading of a meter comes from when it is not a plain reading at the period start,
     and say so when the consumption is not simply the end reading minus the opening reading."""
     out: list[dict[str, Any]] = []
-    if w.start.reading_wh is None and (w.end.reading_wh is not None or cons != 0):  # a meter with no reading at all has its not-reporting note
+    if start_kind == "pruned":  # CAL-BILL-2580 (CU4-04): the raw readings are gone, the measured quarter-hour data are billed
+        out.append(pruned_note(mid, name))
+    elif w.start.reading_wh is None and (w.end.reading_wh is not None or cons != 0):  # a meter with no reading at all has its not-reporting note
         out.append({"code": "opening_unknown", "meter_id": mid,
                     "text_he": f"קריאת הפתיחה של המונה {name} לא נקלטה. מנהל יכול להזין אותה ידנית; עד אז החיוב כולל רק צריכה שנמדדה."})
     elif start_kind == "first_reading":
@@ -851,7 +896,10 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
         raise _err(422, "tariff_kind_mixed", "בתקופה יש גם מחיר קבוע וגם תעריף לפי שעות. יש לתקן את גרסאות התעריף.")
     else:
         for mid in comp.meter_ids:
-            windows[mid] = meter_window(provider, mid, bounds, carried.get(mid), caps.get(mid))
+            try:
+                windows[mid] = meter_window(provider, mid, bounds, carried.get(mid), caps.get(mid))
+            except ValueError:
+                raise edge_needs_intervals(mid) from None  # CAL-BILL-2580 (CU4-09): a clear 422, never an unhandled 500
         # lines: the formula per piece
         for i, piece in enumerate(pieces):
             values = {mid: windows[mid].pieces_wh[i] for mid in comp.meter_ids}

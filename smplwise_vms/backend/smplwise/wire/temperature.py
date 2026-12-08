@@ -319,6 +319,9 @@ class TempSettings(WireModel):
     code_defaults: dict[str, Any]
     row_version: int
     rule_specs: dict[str, TempRuleSpec]
+    configure_keys: list[str] = []
+    """UTIL-FOLLOWUPS-2580 (additive): keys only the system administrator (system.configure) may change."""
+    can_configure: bool = False
 
 
 class TempRoleLabel(WireModel):

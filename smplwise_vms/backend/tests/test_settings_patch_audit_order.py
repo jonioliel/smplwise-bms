@@ -289,7 +289,9 @@ def test_the_tables_are_in_the_order_of_the_one_long_function():
     ]
     assert [f"{step.__module__.rsplit('.', 1)[-1]}.{step.__name__}" for step in settings_patch.AFTER] == [
         "effects.store", "effects.schedules_switched_on", "effects.automations_switched_on", "effects.remote_csp",
-        "effects.station_media_provider", "effects.microphone_policy", "identity.local_identity_changed", "identity.local_switch_applied",
+        "effects.station_media_provider", "effects.microphone_policy",
+        "effects.multimedia_switched_off",  # SMALLFIX-SAFETY-2580: the module off ends the running casts in the request
+        "identity.local_identity_changed", "identity.local_switch_applied",
         "identity.disarm_changed", "modules.update_changed", "modules.tickets_changed", "modules.emergency_changed",
         "modules.maintenance_changed", "modules.docread_changed", "effects.settings_updated",
     ]

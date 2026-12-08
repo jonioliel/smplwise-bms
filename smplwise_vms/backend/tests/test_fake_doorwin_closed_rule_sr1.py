@@ -72,6 +72,14 @@ PINNED_HA_LOCK = frozenset({
     ("smplwise/services/door_path_guard.py", "lock.open"),  # the editor block
     ("smplwise/services/door_path_guard.py", "lock.unlock"),
     ("smplwise/services/ha_bridge.py", "lock.unlock"),
+    # GATE-RUN1-FIX-2571 (reviewed against CR-033 / SR-1): CD2-02 (FIX-AUTOMATION-2570) SCENE_STEP_UP maps a scene / run member's lock.unlock to the
+    # step-up action it asks (door.open) - a key of a guard table that ADDS a check, never a call; nothing is sent from that module by this name
+    ("smplwise/services/automation_ops.py", "lock.unlock"),
+    # GATE-RUN2-FIX-2570 (reviewed against CR-033 / SR-1): FIX-AUTOMATION3-2571 (CD3-20) added lock.open as a KEY of two guard tables that ADD a
+    # check - SCENE_STEP_UP (a scene member's lock.open asks the door.open step-up) and automation_scope.GRANT_FOR (a lock.open step needs
+    # door.unlock); never a call, nothing is sent from either module by this name
+    ("smplwise/services/automation_ops.py", "lock.open"),
+    ("smplwise/services/automation_scope.py", "lock.open"),
     ("smplwise/services/schedule_policy.py", "lock.unlock"),
     ("smplwise/services/schedule_view.py", "lock.open"),
     ("smplwise/services/schedule_view.py", "lock.unlock"),

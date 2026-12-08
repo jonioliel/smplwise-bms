@@ -97,6 +97,9 @@ RULES: dict[str, tuple[str, Any, float | None, float | None]] = {
 # installation-only settings (not per unit)
 INSTALLATION: dict[str, tuple[str, Any, float | None, float | None]] = {
     "retention_days": ("int", 400, 35, 3650),             # the five-minute history (a year of audits by default)
+    # UTIL-FOLLOWUPS-2580 (review CU2-14 follow-up): the HACCP report day verdict - a day in band whose data covers less than this share
+    # (percent) is "partial", not "OK". Changed only with system.configure (CONFIGURE_KEYS; the PUT refuses others, audited).
+    "haccp_min_coverage": ("int", 90, 50, 100),
     # phase 2 (owner TODO): what a WhatsApp report carries besides its text summary. Only "none" until a transport can send a document
     # (services/temperature_whatsapp.ATTACHMENT_MODES / attachment_for); "link" = a vendor gets the PDF by a temporary link (TEMPVENDOR-295); future: "pdf" | "html"
     "report_attachment": ("choice", "none", None, None),
@@ -144,6 +147,8 @@ INSTALLATION: dict[str, tuple[str, Any, float | None, float | None]] = {
     "explain_neighbor_scope": ("choice", "area", None, None),  # area = the units of the same area; all = every unit
     "explain_min_score": ("int", 30, 0, 100),              # factors scored below this are left out
 }
+# UTIL-FOLLOWUPS-2580: installation keys that only the system administrator (system.configure) may change through PUT /settings
+CONFIGURE_KEYS: frozenset[str] = frozenset({"haccp_min_coverage"})
 CHOICES: dict[str, tuple[str, ...]] = {"report_attachment": ("none", "link"), "grid_grouping": ("area", "none"), "explain_neighbor_scope": ("area", "all")}
 RAW_KEEP_S = 35 * 86400
 BUCKET_S = 300
@@ -433,6 +438,11 @@ def window_intervals(windows: list[tuple[int, int]], lo: float, hi: float, tz: Z
 
 # ---------------------------------------------------------------- live readings
 
+def is_fahrenheit(unit: str | None) -> bool:
+    """The units the sensor catalogue accepts as Fahrenheit: °F, F, ℉ (any case, surrounding spaces ignored)."""
+    return (unit or "").strip().replace("℉", "°F").upper() in ("°F", "F")
+
+
 def temp_of(state: Any, *, unit: str | None = None, available: Any = 1, removed: Any = None, disabled: Any = 0, connected: bool = True) -> float | None:
     """Degrees C for a live numeric reading; None for anything that is not one (°F is converted)."""
     if not connected or removed or disabled or not available or state is None:
@@ -446,7 +456,7 @@ def temp_of(state: Any, *, unit: str | None = None, available: Any = 1, removed:
         return None
     if not math.isfinite(v):
         return None
-    if unit and "f" in unit.lower() and "°" in unit:
+    if is_fahrenheit(unit):  # FIX-UTIL3-2571 (review CU3-24): "F" and "℉" are Fahrenheit too (only "°F" was converted)
         v = (v - 32) * 5 / 9
     return round(v, 2)
 

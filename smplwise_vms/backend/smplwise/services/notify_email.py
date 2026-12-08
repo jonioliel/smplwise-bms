@@ -67,6 +67,7 @@ from .notify_delivery_lang import address_langs, note_in, resolve_text_in, sever
 from .notify_policy import BY_KEY
 from .notify_visibility import Reach, is_manager, principal_of
 from .timeutil import iso_utc, parse_utc, zone
+from ..db import now_iso
 from ..test_reset import register_reset
 
 log = logging.getLogger("smplwise.notify.email")
@@ -74,6 +75,8 @@ log = logging.getLogger("smplwise.notify.email")
 # ---------------------------------------------------------------- limits and tuning (tests patch these)
 
 TIMEOUT_S = 10.0                                   # connect and every SMTP step
+CONNECT_FLOOR_S = 2.5                              # FIX-CD5-2573 (CD5-02): the least TCP connect time one address of a host gets
+MAX_PINNED_ADDRESSES = 4                           # FIX-CD5-2573 (CD5-02): the addresses of one host tried per session (both families kept)
 RETRY_DELAYS_S: tuple[float, ...] = (120.0, 600.0, 1080.0)   # three retries over 30 minutes (2 + 10 + 18 min)
 MAX_MAILS_PER_MIN = 6                              # per installation; the rest is folded into a digest
 RATE_WINDOW_S = 60.0
@@ -90,10 +93,11 @@ WORKER_QUEUE_MAX = 200                             # dispatches waiting for the 
 ALLOW_LOOPBACK_HOST = False                        # tests only: the validator refuses loopback / link-local hosts
 CHANNEL_DOWN_AFTER_S = 15 * 60
 TEST_BURST, TEST_PER_MIN = 3, 3.0                  # POST /notify/email/test: 3 a minute
+TEST_DEADLINE_S = 30.0                             # POST /notify/email/test: the whole test (every recipient) within this time
 HELO_NAME = "arx.local"
 PERSONAL_KINDS = ("session", "bulk_job")           # another user's sign-in / job: never mailed to an installation address
 SERVER_FAILURES = ("dns", "connect", "tls", "auth", "timeout")   # kinds that say "the mail server is unusable" (channel-down tracking)
-FAILURE_CLASSES = ("dns", "connect", "tls", "auth", "refused", "timeout", "invalid", "too_large", "unavailable")
+FAILURE_CLASSES = ("dns", "connect", "tls", "auth", "refused", "timeout", "invalid", "too_large", "unavailable", "host_refused")
 SEVERITY_COLOR = {"info": "#2563eb", "alert": "#d97706", "critical": "#dc2626"}
 
 _mono: Callable[[], float] = time.monotonic        # the clock of the rate limiters (tests replace it)
@@ -185,6 +189,160 @@ def refused_host(host: str) -> bool:
             return True  # a non-canonical numeric spelling: refused rather than guessed at
         return ip.is_loopback or ip.is_link_local or ip.is_unspecified or ip.is_multicast
     return False
+
+
+def _resolve(host: str, port: int) -> list[str]:
+    """The addresses a host name resolves to (a seam: tests replace it)."""
+    return [str(info[4][0]) for info in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)]
+
+
+def _address_refused(a: str) -> bool:
+    """FIX-CORE3-2571 (CD3-14): one resolved address; an IPv4-mapped IPv6 address (`::ffff:127.0.0.1`) is judged as the IPv4 address it wraps
+    (Python 3.12 does not call it loopback)."""
+    try:
+        ip = ipaddress.ip_address(a.split("%", 1)[0])
+    except ValueError:
+        return True
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
+    return ip.is_loopback or ip.is_link_local or ip.is_unspecified or ip.is_multicast
+
+
+def refused_target(host: str, port: int) -> bool:
+    """Review CD2-17: `refused_host` judges the text an administrator typed; a NAME that resolves to this machine or to a link-local
+    address (127.0.0.0/8, ::1, 169.254.0.0/16, fe80::/10, unspecified, multicast) is refused at send time as well. Raises OSError when
+    the name does not resolve (the caller classifies it as `dns`)."""
+    if refused_host(host):
+        return True
+    return any(_address_refused(a) for a in _resolve(host, port))
+
+
+def vetted_addresses(host: str, port: int, timeout: float) -> list[str]:
+    """FIX-CORE3-2571 (CD3-14): resolve the host ONCE, inside `timeout` (the lookup runs on a helper thread: getaddrinfo has no time limit
+    of its own), judge every address, and return the one to connect to - the connection goes to that address, never to a second lookup of the
+    name (a name with a zero TTL could answer differently). Raises MailError("host_refused") for a refused target, MailError("timeout") when
+    the lookup is too slow, OSError (gaierror) when the name does not resolve.
+    FIX-CD4-2572 (CD4-01): returns EVERY vetted address in resolver order (the connection tries them in turn, as smtplib did before
+    CD3-14); one refused address still refuses the whole name."""
+    if refused_host(host):
+        raise MailError("host_refused")
+    box: dict[str, Any] = {}
+
+    def look() -> None:
+        try:
+            box["addrs"] = _resolve(host, port)
+        except BaseException as exc:  # noqa: BLE001 - handed to the caller's thread
+            box["exc"] = exc
+
+    t = threading.Thread(target=look, name="smtp-resolve", daemon=True)
+    t.start()
+    t.join(max(0.1, timeout))
+    if t.is_alive():
+        raise MailError("timeout", True)
+    if "exc" in box:
+        raise box["exc"]
+    addrs = box.get("addrs") or []
+    if not addrs:
+        raise socket.gaierror(socket.EAI_NONAME, "no address")
+    if any(_address_refused(a) for a in addrs):
+        raise MailError("host_refused")
+    out: list[str] = []
+    for a in addrs:
+        a = a.split("%", 1)[0]
+        if a not in out:
+            out.append(a)
+    return out
+
+
+def vetted_address(host: str, port: int, timeout: float) -> str:
+    """The first vetted address (kept for callers that need one)."""
+    return vetted_addresses(host, port, timeout)[0]
+
+
+def pick_addresses(addrs: list[str], cap: int | None = None) -> tuple[str, ...]:
+    """FIX-CD5-2573 (CD5-02): the addresses one session tries - the first `cap` in resolver order, and when that leaves out a family
+    (IPv4 / IPv6) the resolver listed, its first address takes the last place (a host with many AAAA records still gets an IPv4 try)."""
+    cap = MAX_PINNED_ADDRESSES if cap is None else cap
+    out = list(addrs[:cap])
+    if len(addrs) > cap and cap > 1:
+        fams = {":" in a for a in out}
+        for a in addrs[cap:]:
+            if (":" in a) not in fams:
+                out[-1] = a
+                break
+    return tuple(out)
+
+
+class _Pinned:
+    """Connect to a vetted address while the TLS name check and EHLO keep the configured host name. FIX-CD4-2572 (CD4-01): every vetted
+    address is tried in order inside one bound.
+    FIX-CD5-2573 (CD5-02): an attempt is the TCP connect, the TLS handshake (implicit TLS) AND the 220 greeting - a timeout or a failure of
+    any of them moves on to the next address. Only the TCP connect gets a share of the time left (never less than CONNECT_FLOOR_S); the
+    handshake and the greeting get the full step timeout (TIMEOUT_S, bounded by the time left), and that is the socket's timeout from then
+    on, so a share never becomes the timeout of the session. The whole connect phase stays inside 2 x TIMEOUT_S (the one-address worst case:
+    a full connect plus a full greeting) and inside the caller's deadline. The first TLS error is the one reported (a certificate failure is
+    never reported as the `timeout` of a later address)."""
+    _pins: tuple[str, ...] = ()
+    _deadline: float | None = None
+    _addr: str | None = None
+    _slice: float | None = None
+    _step: float | None = None
+
+    def connect(self, host: str = "localhost", port: int = 0, source_address: Any = None) -> tuple[int, bytes]:
+        pins = self._pins or (host,)
+        end = time.monotonic() + 2 * TIMEOUT_S
+        if self._deadline is not None:
+            end = min(end, self._deadline)
+        last: BaseException | None = None
+        tls: BaseException | None = None
+        for i, addr in enumerate(pins):
+            left = end - time.monotonic()
+            if left <= 0:
+                break
+            self._addr = addr
+            self._slice = min(TIMEOUT_S, left, max(CONNECT_FLOOR_S, left / (len(pins) - i)))
+            self._step = min(TIMEOUT_S, left)
+            try:
+                code, msg = super().connect(host, port, source_address)  # type: ignore[misc]
+            except OSError as exc:
+                self.close()  # type: ignore[attr-defined]
+                last = exc
+                if tls is None and isinstance(exc, ssl.SSLError):
+                    tls = exc
+                continue
+            if code == 220:
+                return code, msg
+            self.close()  # type: ignore[attr-defined]
+            last = smtplib.SMTPConnectError(code, msg)
+        if tls is not None:
+            raise tls
+        if last is not None:
+            raise last
+        raise TimeoutError("deadline")
+
+    def _get_socket(self, host: str, port: int, timeout: float) -> Any:
+        addr = self._addr or host
+        sock = smtplib.SMTP._get_socket(self, addr, port, self._slice or timeout)  # type: ignore[arg-type]  # the TCP connect only
+        try:
+            sock.settimeout(self._step or timeout)
+            if isinstance(self, smtplib.SMTP_SSL):
+                sock = self.context.wrap_socket(sock, server_hostname=self._host)  # type: ignore[attr-defined]
+        except BaseException:
+            sock.close()
+            raise
+        return sock
+
+
+class _PinnedSMTP(_Pinned, smtplib.SMTP):
+    def __init__(self, *a: Any, pins: tuple[str, ...] = (), deadline: float | None = None, **kw: Any) -> None:
+        self._pins, self._deadline = pins, deadline
+        super().__init__(*a, **kw)
+
+
+class _PinnedSMTPSSL(_Pinned, smtplib.SMTP_SSL):
+    def __init__(self, *a: Any, pins: tuple[str, ...] = (), deadline: float | None = None, **kw: Any) -> None:
+        self._pins, self._deadline = pins, deadline
+        super().__init__(*a, **kw)
 
 
 def valid_address(a: Any) -> bool:
@@ -532,10 +690,9 @@ def build_message(cfg: MailConfig, to: str, r: Rendered) -> EmailMessage:
 # ---------------------------------------------------------------- the SMTP session
 
 def _arm(client: Any, deadline: float | None) -> None:
-    """Before an SMTP step: the socket's timeout is the smaller of the per-step timeout and what is left of the budget; none left = a timeout."""
-    if deadline is None:
-        return
-    left = deadline - time.monotonic()
+    """Before an SMTP step: the socket's timeout is the smaller of the per-step timeout and what is left of the budget; none left = a timeout.
+    FIX-CD5-2573 (CD5-02): without a deadline (a retry, a digest) the step still gets TIMEOUT_S - never what the connect left on the socket."""
+    left = TIMEOUT_S if deadline is None else deadline - time.monotonic()
     if left <= 0:
         raise MailError("timeout", True)
     sock = getattr(client, "sock", None)
@@ -557,7 +714,16 @@ def smtp_send(cfg: MailConfig, to: str, r: Rendered, deadline: float | None = No
     stage = "connect"
     ok = False
     try:
-        if cfg.security == "tls":
+        pins: tuple[str, ...] = ()
+        if not ALLOW_LOOPBACK_HOST:
+            # never a connection to this machine or a link-local address, whatever the name resolves to (CD3-14: one lookup, in time)
+            pins = pick_addresses(vetted_addresses(cfg.host, cfg.port, first))  # CD5-02: at most MAX_PINNED_ADDRESSES, both families
+        if pins:
+            if cfg.security == "tls":
+                client = _PinnedSMTPSSL(cfg.host, cfg.port, local_hostname=HELO_NAME, timeout=first, context=tls_context(), pins=pins, deadline=deadline)
+            else:
+                client = _PinnedSMTP(cfg.host, cfg.port, local_hostname=HELO_NAME, timeout=first, pins=pins, deadline=deadline)
+        elif cfg.security == "tls":
             client = smtplib.SMTP_SSL(cfg.host, cfg.port, local_hostname=HELO_NAME, timeout=first, context=tls_context())
         else:
             client = smtplib.SMTP(cfg.host, cfg.port, local_hostname=HELO_NAME, timeout=first)
@@ -611,22 +777,25 @@ class RateGate:
         while self.stamps and now - self.stamps[0] >= RATE_WINDOW_S:
             self.stamps.popleft()
 
-    def allow(self) -> bool:
-        """Take a slot if one is free."""
+    def allow(self, n: int = 1) -> bool:
+        """Take `n` slots (one per mail: a notification to five addresses is five mails, review CD2-14) if they are free. A batch larger
+        than the whole window passes only on an empty window (and fills it), so it is never held for ever."""
+        n = max(1, int(n))
         with self.lock:
             now = _mono()
             self._trim(now)
-            if len(self.stamps) >= MAX_MAILS_PER_MIN:
+            used = len(self.stamps)
+            if used + n > MAX_MAILS_PER_MIN and not (used == 0 and n > MAX_MAILS_PER_MIN):
                 return False
-            self.stamps.append(now)
+            self.stamps.extend([now] * n)
             return True
 
-    def force(self) -> None:
-        """Count a send that may not be held back (an escalation) against the window."""
+    def force(self, n: int = 1) -> None:
+        """Count sends that may not be held back (an escalation) against the window - one slot per mail."""
         with self.lock:
             now = _mono()
             self._trim(now)
-            self.stamps.append(now)
+            self.stamps.extend([now] * max(1, int(n)))
 
 
 class _TestBucket:
@@ -660,32 +829,52 @@ _HELD: dict[str, list[HeldItem]] = {}
 _DIGEST: dict[str, Any] = {"job": None, "notifier": None}
 
 
-_LIVE: set[str] = set()   # delivery rows in `retry` whose job is alive in THIS process (the retry heap or the held digest)
+_LIVE: set[str] = set()   # delivery rows in `queued` / `retry` whose work is alive in THIS process (the worker's queue, the retry heap or the held digest)
 
 
 def _record(db: Any, ids: list[str], status: str, reason: str | None, attempt: int, **kw: Any) -> None:
     """record_outcome, plus the bookkeeping of which `retry` rows still have a job behind them."""
-    with _LOCK:
-        for i in ids:
-            (_LIVE.add if status == "retry" else _LIVE.discard)(i)
-    record_outcome(db, ids, status, reason, attempt, **kw)
+    if status == "retry":
+        with _LOCK:
+            _LIVE.update(ids)
+    try:
+        record_outcome(db, ids, status, reason, attempt, **kw)
+    finally:
+        if status != "retry":
+            # FIX-CORE3-2571 (CD3-12): leave the live set AFTER the outcome is written - the orphan sweep matches `queued` rows that
+            # are not live, and a mail just sent must not be settled `failed / interrupted` between the two steps
+            with _LOCK:
+                _LIVE.difference_update(ids)
 
 
 ORPHAN_GRACE_S = 60.0
 
 
 def recover_orphans(db: Any) -> int:
-    """Delivery rows left in `retry` by a process that no longer exists (a restart drops the retry heap and the held digest) have no job
-    behind them: each is marked `failed` / `unavailable` - honest, and the failures panel shows it. Runs from the notifier's housekeeping (the first
-    pass comes shortly after start-up); a row whose job is alive here, or that is younger than a minute, is left alone. Returns how many."""
+    """Delivery rows left `queued` or `retry` by a process that no longer exists (a restart - an add-on update - drops the worker's queue,
+    the retry heap and the held digest) have no work behind them: each is marked `failed`, never re-sent (review CD2-06: a `queued` row may
+    have been in the middle of its SMTP session when the process died, so sending it again could mail it twice). A `queued` row says
+    `interrupted`, a `retry` row `unavailable`; both reach the failures panel and the notification's timeline. Runs from the notifier's
+    housekeeping (the first pass comes shortly after start-up); a row whose work is alive here, or that is younger than a minute, is left
+    alone. The UPDATE is conditional (review CD2-12): a row the worker settled meanwhile (`sent`, `failed`) is never overwritten. Returns
+    how many."""
     cutoff = iso_utc(notify.now_utc() - dt.timedelta(seconds=ORPHAN_GRACE_S))
     with db.connection(mode="read", label="notify.email.orphans") as conn:
-        rows = conn.execute("SELECT id, notification_id, attempt FROM notification_deliveries WHERE channel = 'email' AND status = 'retry' AND created_at <= ?", (cutoff,)).fetchall()
+        rows = conn.execute("SELECT id, notification_id, attempt, status FROM notification_deliveries WHERE channel = 'email' AND status IN ('queued', 'retry') "
+                            "AND created_at <= ?", (cutoff,)).fetchall()
     with _LOCK:
         dead = [r for r in rows if r["id"] not in _LIVE]
+    n = 0
     for r in dead:
-        _record(db, [r["id"]], "failed", "unavailable", int(r["attempt"] or 0), notification_id=r["notification_id"], channel="email")
-    return len(dead)
+        reason = "interrupted" if r["status"] == "queued" else "unavailable"
+        attempt = int(r["attempt"] or 0) + (1 if r["status"] == "queued" else 0)
+        with db.connection(label="notify.email.orphans") as conn:
+            changed = conn.execute("UPDATE notification_deliveries SET status = 'failed', reason = ?, attempt = ? WHERE id = ? AND status = ?",
+                                   (reason, attempt, r["id"], r["status"])).rowcount
+            if changed:
+                conn.execute("INSERT INTO notification_events(notification_id, at, kind, channel) VALUES (?,?,?,?)", (r["notification_id"], now_iso(), "delivery_failed", "email"))
+                n += 1
+    return n
 
 
 # test-only: test seam / test double - product code never calls it; the name is read only by tests: tests/test_infra_temperature_report.py, tests/test_notify_email.py (+2 more). Kept (owner decision O10 a, CR-BE-DEAD-CODE-2442).
@@ -739,7 +928,18 @@ class EmailWorker(DelayedWorker):
             job.run_retry(self)
 
     def _job_failed(self, job: Any) -> None:
+        """A retry / digest job raised (review CD2-13): its rows have no work behind them any more. They leave the live set, so the
+        housekeeping's orphan sweep settles them as `failed` (never re-sent) instead of leaving them `retry` for good."""
         log.exception("e-mail retry failed")
+        with _LOCK:
+            _LIVE.difference_update(_job_ids(job))
+
+
+def _job_ids(job: Any) -> list[str]:
+    """The delivery rows a retry-heap job stands for: a mail job's items, or the rows a digest took from the held list."""
+    if isinstance(job, MailJob):
+        return [did for did, _nid in job.items]
+    return list(getattr(job, "ids", ()) or ())
 
 
 _WORKER: EmailWorker | None = None
@@ -756,6 +956,16 @@ def worker_for(db: Any) -> EmailWorker:
         new = _WORKER
     if w is not None:
         w.stop()
+        stale: list[str] = []
+        with w.lock:
+            stale += [did for _t, _s, j in w.heap for did in _job_ids(j)]
+        with w.q.mutex:
+            for fn in list(w.q.queue):
+                b = getattr(fn, "keywords", {}).get("batch") if isinstance(fn, functools.partial) else None
+                if b is not None:
+                    stale += [did for did, _a, _f in b.targets]
+        with _LOCK:  # CD2-06: the replaced worker's work is gone - its rows become orphans the housekeeping settles
+            _LIVE.difference_update(stale)
     return new
 
 
@@ -782,6 +992,7 @@ class DigestJob:
             held = {a: list(v) for a, v in _HELD.items()}
             _HELD.clear()
             _DIGEST.update(job=None, notifier=None)
+        self.ids = [it.delivery_id for items in held.values() for it in items]  # CD2-13: what _job_failed gives back if this pass raises
         if not held:
             return
         db = notifier.db
@@ -797,9 +1008,13 @@ class DigestJob:
             try:
                 with db.connection(mode="read", label="notify.email.digest.recheck") as conn:
                     verdict = {it.delivery_id: _wanted(conn, it.nid, "new", None) for items in fresh.values() for it in items}
-            except Exception:  # noqa: BLE001 - a database hiccup: keep them, the next pass checks again
+            except Exception:  # noqa: BLE001 - a database hiccup: FIX-CD4-2572 (CD4-07) nothing is mailed unchecked - re-hold them, the next pass checks again
                 log.exception("e-mail digest re-check failed")
-                verdict = {}
+                for address, items in fresh.items():
+                    for it in items:
+                        _hold(notifier, address, it, DIGEST_RETRY_S)
+                self.ids = []
+                return
             for address in list(fresh):
                 keep = []
                 for it in fresh[address]:
@@ -814,10 +1029,20 @@ class DigestJob:
                     del fresh[address]
         if not fresh:
             return
-        if not GATE.allow():  # still saturated: wait for the next window (the items keep their original hold time)
-            for address, items in fresh.items():
-                for it in items:
-                    _hold(notifier, address, it, DIGEST_RETRY_S)
+        # FIX-CORE3-2571 (CD3-16): one slot per address, taken address by address - a digest to several addresses no longer waits for an
+        # (almost) empty window all-or-nothing, which a steady stream of other mails could keep from ever coming. The addresses without a
+        # slot wait for the next window (their items keep their original hold time)
+        waiting: dict[str, list[HeldItem]] = {}
+        for address in list(fresh):
+            if not GATE.allow(1):
+                waiting[address] = fresh.pop(address)
+        for address, items in waiting.items():
+            for it in items:
+                _hold(notifier, address, it, DIGEST_RETRY_S)
+        # FIX-CD4-2572 (CD4-07): the re-held items belong to the new job now - a raise later in this pass must not give them back as failed
+        reheld = {it.delivery_id for items in waiting.values() for it in items}
+        self.ids = [i for i in self.ids if i not in reheld]
+        if not fresh:
             return
         try:
             with db.connection(mode="read", label="notify.email.digest") as conn:
@@ -831,6 +1056,8 @@ class DigestJob:
             rendered = compose_digest(items, tz_name=tz_name, link_base=cfg.link_base if cfg else "", lang=items[-1].lang)  # the address's language when it was last held
             job = MailJob(address, [(it.delivery_id, it.nid) for it in items], rendered, "digest", "new", 0)
             err = run_job(notifier, job, cfg=cfg, known=server_down)
+            handed = {did for did, _nid in job.items}  # FIX-CORE3-2571 (CD3-13): settled, or now owned by its own retry job
+            self.ids = [i for i in self.ids if i not in handed]
             if err is not None and err.kind in SERVER_FAILURES:
                 server_down = err
 
@@ -1026,8 +1253,8 @@ class EmailChannel(Channel):
             return [Target(self.name, None, mask_address(a), "skipped", d.held_reason(self.name)) for a in cfg.recipients]
         fold = False
         if d.mode == "escalate":
-            GATE.force()
-        elif not GATE.allow():
+            GATE.force(len(cfg.recipients))
+        elif not GATE.allow(len(cfg.recipients)):  # CD2-14: one slot per mail (per address), not per notification
             if d.mode == "resolved":
                 return [Target(self.name, None, mask_address(a), "skipped", "rate_limited") for a in cfg.recipients]
             fold = True
@@ -1039,6 +1266,8 @@ class EmailChannel(Channel):
                        d.scratch.get("email_langs") or {})
         if not batch.targets:
             return
+        with _LOCK:  # CD2-06: handed over = alive in this process; the orphan sweep settles only rows nobody here still holds
+            _LIVE.update(did for did, _a, _f in batch.targets)
         if not worker_for(notifier.db).submit(functools.partial(_run_batch, batch=batch)):  # the worker's queue is full: say so, honestly
             for did, _a, _f in batch.targets:
                 _record(notifier.db, [did], "failed", "unavailable", 1, notification_id=d.nid, channel="email")
@@ -1060,7 +1289,19 @@ class _Batch:
 
 
 def _run_batch(worker: EmailWorker, *, batch: _Batch) -> None:
-    """On the worker thread: one dispatch - held ones to the digest, the rest one message per address within the notification's time budget."""
+    """On the worker thread: one dispatch - held ones to the digest, the rest one message per address within the notification's time budget.
+    If the hand-over raises (a database error), the rows it did not settle leave the live set (review CD2-06): the orphan sweep then marks
+    them `failed / interrupted` - never sent a second time, never left `queued` for good."""
+    done: set[str] = set()
+    try:
+        _run_batch_rows(worker, batch, done)
+    except Exception:
+        with _LOCK:
+            _LIVE.difference_update(did for did, _a, _f in batch.targets if did not in done)
+        raise
+
+
+def _run_batch_rows(worker: EmailWorker, batch: _Batch, done: set[str]) -> None:
     with worker.db.connection(mode="read", label="notify.email.config") as conn:
         cfg = load_config(conn, Path(worker.db.path).parent)
     deadline = time.monotonic() + MAX_NOTIFICATION_S
@@ -1071,10 +1312,12 @@ def _run_batch(worker: EmailWorker, *, batch: _Batch) -> None:
         if fold:  # over the rate limit: held for the digest, which names it with a count
             _record(worker.db, [did], "retry", "rate_limited", 0)
             _hold(worker, address, HeldItem(did, batch.nid, it.title, it.place, it.severity, it.count, _mono(), it.lang))
+            done.add(did)
             continue
         job = MailJob(address, [(did, batch.nid)], batch.rendered[lang], "single", batch.mode, 0, batch.source)
         known = server_down or (MailError("timeout", True) if time.monotonic() >= deadline else None)
         err = run_job(worker, job, cfg=cfg, known=known, deadline=deadline)
+        done.add(did)  # its outcome is recorded (sent / failed, or `retry` with a live job on the heap)
         if err is not None and err.kind in SERVER_FAILURES:
             server_down = err
 
@@ -1094,12 +1337,13 @@ def send_test(cfg: MailConfig, tz_name: str, to: str | None = None, langs: dict[
         return False, "unavailable", 0, 0
     rendered: dict[str, Rendered] = {}
     delivered, first = 0, None
+    deadline = time.monotonic() + TEST_DEADLINE_S  # review CD2-17: one overall deadline for the whole test, not ~10 s per step per recipient
     for a in targets:
         lang = (langs or {}).get(a, "he")
         if lang not in rendered:
             rendered[lang] = compose_test(tz_name, lang)
         try:
-            smtp_send(cfg, a, rendered[lang])
+            smtp_send(cfg, a, rendered[lang], deadline)
             delivered += 1
         except MailError as e:
             first = first or e.kind

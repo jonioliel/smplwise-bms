@@ -37,6 +37,9 @@ MESSAGES = {
     "out_of_range": "הערך מחוץ לטווח המותר.",
     "departments_required": "יש לבחור לפחות מחלקה אחת לפתיחת קריאות.",
     "creator_lacks_permission": "אין לך את ההרשאה הזו על כל התחום שנבחר.",
+    # FIX-SA4-2572 (SA4-05): a token never reads departments its creator may not read
+    "creator_lacks_departments": "אסימון לקריאת קריאות יכול לכלול רק מחלקות שאתה חבר בהן. בלי רשימת מחלקות נדרשת הרשאת כל המחלקות.",
+    "creator_inactive": "החשבון שלך אינו פעיל.",
     "partner_disabled": "השותף מושבת.",
     "token_not_active": "האסימון אינו פעיל.",
     "too_many_endpoints": "הגעתם למספר היעדים המרבי.",

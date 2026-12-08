@@ -303,6 +303,20 @@ def test_door_automation_settings_granted_without_require_are_gated(arx, clock):
     assert r2.json().get("code") != "step_up_required"  # the emergency stop is never gated
 
 
+def test_temperature_system_key_is_gated_and_the_other_defaults_are_not(arx, clock):
+    """UTIL-FOLLOWUPS-2580: the HACCP coverage threshold changes only through require(system.configure) - the hook gates it; saving
+    the other temperature defaults (infra.temperature.manage) with the threshold unchanged is never gated."""
+    owner_enrolled_and_stale(arx, clock)
+    url = "/arx/api/v1/infra/temperature/settings"
+    g = arx.client.get(url)
+    assert g.status_code == 200 and g.json()["can_configure"] is True, g.text  # a read is never gated
+    rules = g.json()["rules"]
+    r = arx.client.put(url, json={"rules": {**rules, "haccp_min_coverage": 80}})
+    assert r.status_code == 403 and r.json()["code"] == "step_up_required" and r.json()["details"]["action"] == "system.configure", r.text
+    r = arx.client.put(url, json={"rules": {**rules, "high_alarm_min": rules["high_alarm_min"] + 1}})
+    assert r.status_code == 200, r.text
+
+
 def test_a_full_request_through_the_app_finds_its_request_context(arx, clock):
     """End to end through the middleware: the request context is set for the handler and gone after the response."""
     owner_enrolled_and_stale(arx, clock)
@@ -329,6 +343,8 @@ ALLOWED_REFERENCES: dict[str, str] = {
     "routers.insights._settings_out": "view: the can_switch flag of the answer",
     "routers.insights._delivery_out": "view: the flags of the answer",
     "routers.water.status": "view: the water tab capability flags (water writes use the water permissions)",
+    "routers.temperature.get_settings": "view: the can_configure flag of the answer (PUT /infra/temperature/settings changes a system key only "
+                                        "through require(system.configure), which the hook gates)",
     "services.incidents.serialize": "view: what an incident shows a configurer",
     "services.home_interface.is_admin": "the home-interface default of an administrator (a view mode)",
     "routers.notices._can": "an administrator may mark any notice read",
@@ -349,8 +365,7 @@ ALLOWED_REFERENCES: dict[str, str] = {
     "routers.access_control_messaging._may_clear_opt_out": "the messaging consent of a person: operational",
     "routers.access_control_messaging.person_optout": "the messaging consent of a person: operational",
     "services.automation_ops.put_meta": "hiding a scene from lists (automation management, slice-1 open question 5)",
-    "services.automation_scope.grant_reasons": "the permission a STORED automation step needs - judging the step, not performing it (open question 4)",
-    "services.automation_scope.sensitive_steps_view": "the sensitive steps of an automation, for display (open question 4)",
+    "services.automation_scope.step_grants": "which grants a STORED automation step needs (FIX-AUTOMATION3-2571) - judging the step, not performing it (open question 4)",
     "services.schedule_view.action_reasons": "the permission a STORED schedule step needs - judging the step, not performing it (open question 4)",
     "services.door_automation.set_kill": "the door-automation emergency stop: never gated (owner 18.10, design 4.2)",
     "services.door_automation.status": "view: the door-automation switches",

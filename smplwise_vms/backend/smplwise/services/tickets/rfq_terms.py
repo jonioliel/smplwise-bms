@@ -33,7 +33,7 @@ import json
 import re
 from typing import Any, Mapping
 
-from . import money, rfq_notify, settings_doc, store, store_quotes, store_rfq
+from . import money, rfq_notify, settings_doc, store, store_dash_extra, store_quotes, store_rfq
 from .costs import CostRefused, iso, now_utc, parse
 from .timeutil import zone_of
 
@@ -405,9 +405,11 @@ def present(conn, award: Mapping[str, Any], *, amounts: bool, manager: bool, cos
     sched = schedule_of(t)
     q = store_quotes.quote(conn, award["quote_id"]) or {}
     demands = store_rfq.demands_of_quote(conn, q.get("id"))
+    claims = claims_of_quote(conn, q.get("id"))  # TK3-02: the vendor's settled demands settle their instalments too
     completed = _completed(conn, q)
     today_ = today(conn, now_utc())
-    overdue = set(_overdue(sched, demands, completed, today_))
+    gone = no_longer_payable(conn, q.get("id"))  # TK5-02 / R6MT-01: the shared payable rule
+    overdue = set(_overdue(sched, demands, completed, today_, claims, gone))
     items = []
     for it in sched["items"]:
         day = _due_day(conn, it, completed)
@@ -416,9 +418,10 @@ def present(conn, award: Mapping[str, Any], *, amounts: bool, manager: bool, cos
                       "amount_minor": it["amount_minor"] if amounts else None, "percent_bp": it.get("percent_bp") if amounts else None,
                       "agreed_date": it.get("agreed_date"), "date_changed_at": it.get("date_changed_at"),
                       "due_date": day.isoformat() if day else None, "overdue": int(it["index"]) in overdue,
-                      "demand": _present_demand(d, amounts)})
+                      "demand": _present_demand(d, amounts), "settled": settled(d, claims, it["index"])})
     payable = costs and award["state"] == "approved" and (rfq_state or "") in PAYMENT_RFQ
-    out = {"schedule": {"currency": sched.get("currency"), "total_minor": sched.get("total_minor") if amounts else None,
+    out = {"gone": gone,  # FIX-TK5-2573 (R6MT-01, additive): the work order moved to another vendor / was cancelled - shown on the schedule
+           "schedule": {"currency": sched.get("currency"), "total_minor": sched.get("total_minor") if amounts else None,
                         "rounding": sched.get("rounding", ROUNDING), "items": items, "source": t["schedule_source"]},
            "proposal": present_plan(loads(q.get("payment_plan_json"))) if amounts else None,
            "arrival": _arrival(t), "revision": t["revision"],
@@ -438,6 +441,40 @@ def _present_demand(d: Mapping[str, Any] | None, amounts: bool) -> dict[str, Any
     return {"id": d["id"], "status": d["status"], "amount_minor": d["amount_minor"] if amounts else None, "currency": d["currency"],
             "due_date": d.get("due_date"), "created_at": d["created_at"], "paid_at": d.get("paid_at"), "cancelled_at": d.get("cancelled_at"),
             "revision": d["revision"]}
+
+
+def claims_of_quote(conn, quote_id: str | None) -> dict[int | None, str]:
+    """FIX-TK3-2571 (deep review TK3-02, owner decision a): the vendor's settled payment demands of the work order the quote became -
+    {instalment index (None = a whole-quote demand): `approved` | `paid`}. Read only; nothing is written to settle an instalment."""
+    if not quote_id:
+        return {}
+    return store_dash_extra.settled_claims_of_quotes(conn, [quote_id]).get(quote_id, {})
+
+
+def claim_state(claims: Mapping[int | None, str] | None, index: Any) -> str | None:
+    """The vendor's claim on one instalment: `paid` (marked paid), `approved` (approved, waiting for the payment - "in payment") or None.
+    A settled whole-quote demand (no instalment index) covers every instalment."""
+    if not claims:
+        return None
+    own, whole = claims.get(int(index)), claims.get(None)
+    if "paid" in (own, whole):
+        return "paid"
+    return own or whole
+
+
+def settled(d: Mapping[str, Any] | None, claims: Mapping[int | None, str] | None, index: Any) -> str | None:
+    """FIX-TK4-2572 (deep review TK4-04): what the screens show of the paid rule - `paid` (is_paid: the manager's demand or the vendor's
+    demand on it marked paid), `in_payment` (the vendor's demand on it approved, not paid yet) or None. The request's schedule hides
+    "create demand" / "paid" for a settled instalment and "change date" for a paid one (the server refuses it: 409 `instalment_paid`)."""
+    if is_paid(d, claims, index):
+        return "paid"
+    return "in_payment" if claim_state(claims, index) == "approved" else None
+
+
+def is_paid(d: Mapping[str, Any] | None, claims: Mapping[int | None, str] | None, index: Any) -> bool:
+    """THE paid rule of an instalment (TK3-02, owner decision a): its manager demand is marked paid, OR the vendor's payment demand on it
+    is marked paid. Used by the overdue signal, the request's schedule, the ticket's Costs tab and the payments board alike."""
+    return (d is not None and d.get("status") == "paid") or claim_state(claims, index) == "paid"
 
 
 SOON_DAYS = 14  # "due soon": a due day today .. today + 13 (the manager dashboard's "next two weeks" window)
@@ -467,6 +504,7 @@ def ticket_demands(conn, ticket_row: Mapping[str, Any], viewer: Any = None, now:
     if q is None:
         return []
     demands = store_rfq.demands_of_quote(conn, q["id"])
+    claims = claims_of_quote(conn, q["id"])  # TK3-02
     today_ = today(conn, now or now_utc())
     t = store_rfq.approved_terms_of_quote(conn, q["id"]) if enabled(conn) else None
     if t is None:
@@ -474,7 +512,8 @@ def ticket_demands(conn, ticket_row: Mapping[str, Any], viewer: Any = None, now:
                  "currency": d["currency"] if amounts else None,
                  "due_date": d.get("due_date"), "created_at": d["created_at"], "paid_at": d.get("paid_at"), "cancelled_at": d.get("cancelled_at"),
                  "award_id": d.get("award_id") if amounts else None, "rfq_id": d.get("rfq_id") if amounts else None, "moved": False, "can_pay": False,
-                 "timing": timing(dt.date.fromisoformat(d["due_date"]) if d.get("due_date") else None, d["status"] == "paid", today_)}
+                 "timing": timing(dt.date.fromisoformat(d["due_date"]) if d.get("due_date") else None, is_paid(d, claims, i), today_),
+                 "settled": settled(d, claims, i)}
                 for i, d in sorted(demands.items())]
     sched = schedule_of(t)
     completed = _completed(conn, q)
@@ -491,7 +530,7 @@ def ticket_demands(conn, ticket_row: Mapping[str, Any], viewer: Any = None, now:
         i = int(it["index"])
         d = demands.get(i)
         day = _due_day(None, it, completed)
-        paid = d is not None and d["status"] == "paid"
+        paid = is_paid(d, claims, i)  # TK3-02: also when the vendor's demand on it was marked paid
         out.append({"id": d["id"] if d else f"{t['award_id']}:{i}", "index": i, "kind": it["kind"], "status": d["status"] if d else "none",
                     "amount_minor": int(it["amount_minor"]) if amounts else None,
                     "currency": (sched.get("currency") or t["currency"]) if amounts else None,
@@ -499,7 +538,7 @@ def ticket_demands(conn, ticket_row: Mapping[str, Any], viewer: Any = None, now:
                     "paid_at": d.get("paid_at") if d else None, "cancelled_at": d.get("cancelled_at") if d else None,
                     "award_id": t["award_id"] if amounts else None, "rfq_id": t["rfq_id"] if amounts else None,
                     "moved": bool(it.get("date_changed_at")), "can_pay": can_pay and not paid,
-                    "timing": timing(day, paid, today_)})
+                    "timing": timing(day, paid, today_), "settled": settled(d, claims, i)})
     return out
 
 
@@ -753,7 +792,7 @@ def _remind(conn, row: Mapping[str, Any], v: Mapping[str, Any], t: Mapping[str, 
     queued = False
     link = store_rfq.link_of_vendor(conn, v["id"])
     if link is not None and rfq_links.state(link, now) == "live" and rfq.vendor_page_ready(conn) and not contact.get("erased_at"):
-        planned = rfq._plan(conn, contact)
+        planned = rfq.plan_for(conn, v, contact)  # FIX-TK5-2573 (TK5-08): the manager's channel choice for the vendor
         if planned != "manual":
             oid = rfq._enqueue(conn, purpose="rfq_update", row=row, vendor=v, contact=contact, channel=planned, link_id=link["id"],
                                requested_by="system", idempotency_key=f"rfqarr:{t['award_id']}:{int(t.get('reminders') or 0) + 1}")
@@ -839,9 +878,14 @@ def _completed(conn, q: Mapping[str, Any] | None) -> dt.date | None:
     return local_day(conn, (store_costs.ticket_row(conn, q["ticket_id"]) or {}).get("done_at"))
 
 
-def _overdue(sched: Mapping[str, Any], demands: Mapping[int, Mapping[str, Any]], completed: dt.date | None, today_: dt.date) -> list[int]:
-    """The indexes of the instalments past their due day (strictly before today) that are not marked paid. A cancelled demand does not
-    settle the instalment (the demand was withdrawn; the money is still owed); an instalment of 0 is never overdue."""
+def _overdue(sched: Mapping[str, Any], demands: Mapping[int, Mapping[str, Any]], completed: dt.date | None, today_: dt.date,
+             claims: Mapping[int | None, str] | None = None, gone: bool = False) -> list[int]:
+    """The indexes of the instalments past their due day (strictly before today) that are not paid (`is_paid`: the manager's demand or
+    the vendor's claim on it marked paid). FIX-TK4-2572 (deep review TK4-02, owner decision a): an instalment "in payment" (the vendor's
+    claim on it approved, not paid yet) IS overdue once its day has passed - approving the demand must not switch the payment-date
+    control off; the payments board still lists it once (under the demands, with its due day). A cancelled demand does not settle the
+    instalment (the demand was withdrawn; the money is still owed); an instalment of 0 is never overdue. FIX-TK5-2573 (TK5-02): `gone` =
+    the award is no longer payable (store_budgets.gone_sql) - only an instalment "in payment" (an approved vendor demand) can be overdue."""
     out: list[int] = []
     for it in sched.get("items") or []:
         if int(it.get("amount_minor") or 0) <= 0:
@@ -850,10 +894,18 @@ def _overdue(sched: Mapping[str, Any], demands: Mapping[int, Mapping[str, Any]],
         if day is None or day >= today_:
             continue
         d = demands.get(int(it["index"]))
-        if d is not None and d["status"] == "paid":
+        if is_paid(d, claims, it["index"]):
             continue
+        if gone and claim_state(claims, it["index"]) != "approved" and (d is None or d.get("status") != "open"):
+            continue  # R6MT-01: an approved vendor demand or an open manager demand is still owed
         out.append(int(it["index"]))
     return out
+
+
+def no_longer_payable(conn, quote_id: str | None) -> bool:
+    """FIX-TK5-2573 (TK5-02): the award's quote is no longer payable (store_budgets.gone_sql - its work order cancelled or handed to
+    another vendor)."""
+    return bool(quote_id) and quote_id in store_dash_extra.gone_quotes(conn, [quote_id])
 
 
 def _payable(conn, viewer: Any, seen: Any, award_id: str, action: str, rid: str | None) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
@@ -984,7 +1036,7 @@ def reschedule(conn, viewer: Any, seen: Any, award_id: str, index: int, date: An
     if it["due"] != "date":
         raise rfq._err(conn, 409, "instalment_not_dated")
     d = store_rfq.demand(conn, q["id"], index)
-    if d is not None and d["status"] == "paid":
+    if is_paid(d, claims_of_quote(conn, q["id"]), index):  # TK3-02: also an instalment whose vendor demand was marked paid
         raise rfq._err(conn, 409, "instalment_paid")
     try:
         new = _date(date, "date", today(conn, now))
@@ -1165,7 +1217,11 @@ def overdue_sync(conn, row: Mapping[str, Any] | None, t: Mapping[str, Any], now:
     idx: list[int] = []
     if enabled(conn) and a is not None and a["state"] == "approved" and row is not None and row["state"] in PAYMENT_RFQ:
         q = store_quotes.quote(conn, a["quote_id"]) or {}
-        idx = _overdue(schedule_of(t), store_rfq.demands_of_quote(conn, q.get("id")), _completed(conn, q), today(conn, now))
+        gone = no_longer_payable(conn, q.get("id"))  # TK5-02 / R6MT-01: an order that moved to another vendor / was cancelled resolves
+        if gone:
+            _record_release(conn, row, t, now)
+        idx = _overdue(schedule_of(t), store_rfq.demands_of_quote(conn, q.get("id")), _completed(conn, q), today(conn, now),
+                       claims_of_quote(conn, q.get("id")), gone)
     key = ",".join(str(i) for i in idx) or None
     prev = {int(x) for x in (t.get("overdue_key") or "").split(",") if x.strip().isdigit()}
     if not idx:
@@ -1183,6 +1239,19 @@ def overdue_sync(conn, row: Mapping[str, Any] | None, t: Mapping[str, Any], now:
     if key != t.get("overdue_key"):
         store_rfq.set_overdue_key(conn, t["award_id"], key)
     return False
+
+
+def _record_release(conn, row: Mapping[str, Any], t: Mapping[str, Any], now: dt.datetime) -> None:
+    """FIX-TK5-2573 (review R6MT-01, owner decision a): the FIRST time an award is found no longer payable (its work order moved to
+    another vendor or was cancelled) one timeline row `award_released` on the request and one audit row `ticket.rfq.award_released`
+    (system actor; ids only, never an amount) - the unpaid instalments leave the payments board and the alerts visibly, not silently."""
+    if store_rfq.event_of_award(conn, row["id"], "award_released", t["award_id"]):
+        return
+    from ...audit import audit
+
+    store_rfq.insert_event(conn, row["id"], "award_released", rfq_vendor_id=t["rfq_vendor_id"], data={"award_id": t["award_id"]}, at=iso(now))
+    audit(conn, actor=None, action="ticket.rfq.award_released", decision="allowed", resource_type="ticket_rfq", resource_id=row["id"],
+          details={"number": row.get("number"), "award_id": t["award_id"], "vendor_id": t["rfq_vendor_id"]})
 
 
 def overdue_tick(conn, now: dt.datetime) -> int:

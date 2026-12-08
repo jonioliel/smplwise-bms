@@ -37,6 +37,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from ..db import Database, get_setting
+from ..test_reset import register_reset
 from . import intercom_messaging as M
 
 log = logging.getLogger("smplwise.intercom")
@@ -412,34 +413,113 @@ def release_due(db: Database, settings: Any, *, limit: int = RELEASE_BATCH) -> d
     from .intercom_messaging_adapter import MESSAGING
 
     counts = {"released": 0, "dropped": 0, "retry": 0}
+    recover_interrupted(db)  # FIX-WA3-2572 / WA3-12: a row a dead pass left in `releasing` is settled honestly first
     with db.connection(mode="read", label="intercom consent due") as conn:
         due = [dict(r) for r in conn.execute("SELECT * FROM intercom_held_messages WHERE state = 'due' ORDER BY created_at LIMIT ?", (limit,)).fetchall()]
     for row in due:
         with db.write_aside() as w:
             if w.execute("UPDATE intercom_held_messages SET state = 'releasing' WHERE id = ? AND state = 'due'", (row["id"],)).rowcount != 1:
                 continue
-        outcome, reason, message_id = _release_one(db, settings, row, ApiError, Principal, ia, MESSAGING)
-        now = utc()
-        with db.write_aside() as w:
-            if outcome == "retry":
-                w.execute("UPDATE intercom_held_messages SET state = 'due' WHERE id = ? AND state = 'releasing'", (row["id"],))
-                counts["retry"] += 1
-                stale = _age_days(row["created_at"], now) > M.read_settings(w)["consent_wait_days"] + RESEND_DAYS
-                if not stale:
-                    continue
-                outcome, reason = "dropped", reason or "service_unavailable"
-            if outcome == "released":
-                w.execute("UPDATE intercom_held_messages SET state = 'released', reason = ?, message_id = ?, done_at = ? WHERE id = ?", (reason, message_id, iso(now), row["id"]))
-                _audit(w, AUDIT_HELD, row["person_id"], {"held_id": row["id"], "outcome": "released", "message_id": message_id, "reason": reason,
-                                                          "template_id": row["template_id"]}, actor_user_id=row["actor_user_id"])
-                counts["released"] += 1
-            else:
-                w.execute("UPDATE intercom_held_messages SET state = 'dropped', reason = ?, done_at = ? WHERE id = ?", (reason, iso(now), row["id"]))
-                _audit(w, AUDIT_HELD, row["person_id"], {"held_id": row["id"], "outcome": "dropped", "reason": reason, "template_id": row["template_id"]},
-                       actor_user_id=row["actor_user_id"])
-                notify_dropped(w, [{**row, "reason": reason}])
-                counts["dropped"] += 1
+        with _RELEASING_LOCK:
+            _RELEASING.add(row["id"])
+        try:
+            _release_and_record(db, settings, row, counts, ApiError, Principal, ia, MESSAGING)
+        except Exception:  # noqa: BLE001 - WA3-12: never leave the row `releasing`; what happened is read back from the message record
+            log.exception("intercom consent: releasing held message %s failed", str(row.get("id"))[:8])
+            _settle_interrupted(db, row, "release_error")
+        finally:
+            with _RELEASING_LOCK:
+                _RELEASING.discard(row["id"])
     return counts
+
+
+# FIX-WA3-2572 / WA3-12: the held messages this process is releasing right now; any other row in `releasing` was left by a pass that died
+# (an add-on restart during the send wait, an exception) and is settled by `recover_interrupted`.
+_RELEASING: set[str] = set()
+_RELEASING_LOCK = threading.Lock()
+
+
+def _reset_releasing() -> None:
+    """Test seam: a fresh process has no release in flight (smplwise.test_reset; product code never calls it)."""
+    with _RELEASING_LOCK:
+        _RELEASING.clear()
+
+
+register_reset(__name__, ("_RELEASING",), _reset_releasing)
+
+
+def recover_interrupted(db: Database) -> int:
+    """WA3-12: settle every held message left in `releasing` by a pass that is no longer running. Returns how many were settled."""
+    with db.connection(mode="read", label="intercom consent releasing") as conn:
+        rows = [dict(r) for r in conn.execute("SELECT * FROM intercom_held_messages WHERE state = 'releasing' ORDER BY created_at").fetchall()]
+    n = 0
+    for row in rows:
+        with _RELEASING_LOCK:
+            if row["id"] in _RELEASING:
+                continue
+        try:
+            _settle_interrupted(db, row, "interrupted")
+            n += 1
+        except Exception:  # noqa: BLE001 - the next pass tries again
+            log.exception("intercom consent: recovering held message %s failed", str(row.get("id"))[:8])
+    return n
+
+
+def _settle_interrupted(db: Database, row: dict[str, Any], why: str) -> None:
+    """A release that did not finish. The message record (`held-<id>`) is written BEFORE anything is sent, so: no record = nothing was sent
+    -> the row is due again and the normal rules decide (a row past its resend age is dropped, audited, the sender told); a record -> its
+    outcome is the truth: sent -> released; refused -> dropped; pending / unknown -> released `uncertain` (never sent twice)."""
+    now = utc()
+    with db.write_aside() as w:
+        current = w.execute("SELECT state FROM intercom_held_messages WHERE id = ?", (row["id"],)).fetchone()
+        if current is None or current[0] != "releasing":
+            return
+        msg = w.execute("SELECT id, outcome FROM intercom_messages WHERE actor_user_id = ? AND client_request_id = ?",
+                        (row["actor_user_id"], f"held-{row['id']}")).fetchone()
+        if msg is None:
+            if _age_days(row["created_at"], now) <= M.read_settings(w)["consent_wait_days"] + RESEND_DAYS:
+                w.execute("UPDATE intercom_held_messages SET state = 'due' WHERE id = ? AND state = 'releasing'", (row["id"],))
+                log.warning("intercom consent: held message %s returned to due after an unfinished release (%s)", str(row["id"])[:8], why)
+                return
+            outcome, reason, message_id = "dropped", why, None
+        elif msg[1] == "refused":
+            outcome, reason, message_id = "dropped", "refused", None
+        else:
+            outcome, reason, message_id = "released", None if msg[1] == "sent" else "uncertain", msg[0]
+        if outcome == "released":
+            w.execute("UPDATE intercom_held_messages SET state = 'released', reason = ?, message_id = ?, done_at = ? WHERE id = ?", (reason, message_id, iso(now), row["id"]))
+            _audit(w, AUDIT_HELD, row["person_id"], {"held_id": row["id"], "outcome": "released", "message_id": message_id, "reason": reason,
+                                                      "template_id": row["template_id"], "recovered": why}, actor_user_id=row["actor_user_id"])
+        else:
+            w.execute("UPDATE intercom_held_messages SET state = 'dropped', reason = ?, done_at = ? WHERE id = ?", (reason, iso(now), row["id"]))
+            _audit(w, AUDIT_HELD, row["person_id"], {"held_id": row["id"], "outcome": "dropped", "reason": reason, "template_id": row["template_id"],
+                                                      "recovered": why}, actor_user_id=row["actor_user_id"])
+            notify_dropped(w, [{**row, "reason": reason}])
+
+
+def _release_and_record(db: Database, settings: Any, row: dict[str, Any], counts: dict[str, int], ApiError: Any, Principal: Any, ia: Any, MESSAGING: Any) -> None:
+    """One held message: the release and its record (the body of the former loop)."""
+    outcome, reason, message_id = _release_one(db, settings, row, ApiError, Principal, ia, MESSAGING)
+    now = utc()
+    with db.write_aside() as w:
+        if outcome == "retry":
+            w.execute("UPDATE intercom_held_messages SET state = 'due' WHERE id = ? AND state = 'releasing'", (row["id"],))
+            counts["retry"] += 1
+            stale = _age_days(row["created_at"], now) > M.read_settings(w)["consent_wait_days"] + RESEND_DAYS
+            if not stale:
+                return
+            outcome, reason = "dropped", reason or "service_unavailable"
+        if outcome == "released":
+            w.execute("UPDATE intercom_held_messages SET state = 'released', reason = ?, message_id = ?, done_at = ? WHERE id = ?", (reason, message_id, iso(now), row["id"]))
+            _audit(w, AUDIT_HELD, row["person_id"], {"held_id": row["id"], "outcome": "released", "message_id": message_id, "reason": reason,
+                                                      "template_id": row["template_id"]}, actor_user_id=row["actor_user_id"])
+            counts["released"] += 1
+        else:
+            w.execute("UPDATE intercom_held_messages SET state = 'dropped', reason = ?, done_at = ? WHERE id = ?", (reason, iso(now), row["id"]))
+            _audit(w, AUDIT_HELD, row["person_id"], {"held_id": row["id"], "outcome": "dropped", "reason": reason, "template_id": row["template_id"]},
+                   actor_user_id=row["actor_user_id"])
+            notify_dropped(w, [{**row, "reason": reason}])
+            counts["dropped"] += 1
 
 
 def _age_days(stamp: str, now: datetime) -> float:
@@ -595,5 +675,6 @@ def tick(db: Database, settings: Any) -> None:
         prune(w, now)
     RELEASER.configure(db, settings)
     with db.connection(mode="read", label="intercom consent due?") as conn:
-        if conn.execute("SELECT 1 FROM intercom_held_messages WHERE state = 'due' LIMIT 1").fetchone() is not None:
+        # FIX-WA3-2572 / WA3-12: a row left `releasing` also wakes the releaser (its pass settles it first)
+        if conn.execute("SELECT 1 FROM intercom_held_messages WHERE state IN ('due', 'releasing') LIMIT 1").fetchone() is not None:
             RELEASER.kick()

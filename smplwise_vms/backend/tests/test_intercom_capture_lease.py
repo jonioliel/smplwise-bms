@@ -171,7 +171,10 @@ def test_start_refused_by_the_host_destroys_the_row(route):
     assert r.status_code == 409 and r.json()["details"]["outcome"] == "refused"
     with w.db.connection(mode="read") as conn:
         assert tuple(conn.execute("SELECT state, reason FROM capture_leases").fetchone()) == ("destroyed", "start_refused")
-    assert start(w).status_code == 409 or True  # the station's reservation was released (no hold for a refusal)
+    # FIX-WISKEY2-2570 / WA2-06: the station's reservation was released (no hold for a refusal) - a new start is admitted
+    w.host.start_outcome = "ok"
+    r = start(w)
+    assert r.status_code == 200 and r.json()["capture"]["session_id"], r.text
 
 
 def test_confirm_sent_unknown_ends_destroyed_confirm_unknown(route):
@@ -203,7 +206,8 @@ def test_t5_abandoned_dialog_revokes_the_lease(route):
     cap = intercom_capture.CAPTURES.owned(sid, "dev-joni", touch=False)
     cap.last_seen = time.monotonic() - intercom_capture.ABANDON_S - 1
     intercom_capture.CAPTURES._tick(cap, time.monotonic())
-    assert cap.state == "cancelled" and cap.reason == "abandoned"
+    # FIX-WA3-2572 / WA3-10: the revoke is only queued here - not "cancelled / ok" before the station knows (the station stays held)
+    assert cap.state == "cancel_unknown" and cap.reason == "abandoned"
     w.step(0.25)
     assert w.row(ref)["state"] == "revoked" and w.row(ref)["reason"] == "abandoned" and ref not in w.host.leases
 

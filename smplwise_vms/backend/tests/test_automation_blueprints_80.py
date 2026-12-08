@@ -248,6 +248,10 @@ def test_instantiation_is_idempotent_and_rate_limited_like_the_editor(bp_app):
 ])
 def test_every_library_blueprint_instantiates_through_the_create_path(bp_app, bp_id, params):
     app, s, c, fake, tr = bp_app
+    if bp_id == "scheduled_scene":
+        # FIX-AUTOMATION3-2571 (CD3-21): saving an automation that runs a scene whose members are unknown asks the strongest rights (VD2-01) -
+        # door.unlock among them, which the administrator roles never imply: granted by name here
+        _raw_grant(c, "joni", "Unlock", [], ["door.unlock"], "installation", "*")
     prev = c.post(f"{BP}/{bp_id}/preview", json={"params": params})
     assert prev.status_code == 200 and prev.json()["ok"] is True, prev.text
     if bp_id == "scheduled_scene":  # a scene whose members are unknown asks for the editor's explicit confirmation, and nothing is written without it

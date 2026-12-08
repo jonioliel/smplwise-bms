@@ -116,15 +116,42 @@ def _entity_list(v: Any) -> list[str] | None:
     return arr if all(is_entity_id(x) for x in arr) else None
 
 
+# FIX-AUTOMATION3-2571 (CD3-19): the keys by which a service call names what Home Assistant acts on, besides `entity_id`. HA merges the
+# top-level keys and `data`'s into the call's target, so every one of these places counts; an area / device / floor / label is resolved by
+# Home Assistant at run time and is never known statically here.
+_TARGET_SELECTORS = ("device_id", "area_id", "floor_id", "label_id")
+
+
+def step_entity_union(raw: Any) -> list[str] | None:
+    """FIX-AUTOMATION3-2571 (CD3-19): EVERY entity a service step can act on - `target.entity_id`, a top-level `entity_id` and
+    `data.entity_id` together (Home Assistant merges them) - or None when that cannot be known statically: an area / device / floor /
+    label selector anywhere, an `entity_id` that is not a literal list of entity ids (`all`, a template), a `target` / `data` that is not a
+    mapping, or no entity at all."""
+    if not isinstance(raw, dict) or not isinstance(_service_of(raw), str):
+        return None
+    places: list[Mapping[str, Any]] = [raw]
+    for key in ("target", "data"):
+        if key in raw:
+            if not isinstance(raw[key], dict):
+                return None
+            places.append(raw[key])
+    ids: list[str] = []
+    for place in places:
+        if any(k in place for k in _TARGET_SELECTORS):
+            return None
+        if "entity_id" in place:
+            lst = _entity_list(place["entity_id"])
+            if not lst:
+                return None
+            ids.extend(lst)
+    return list(dict.fromkeys(ids)) or None
+
+
 def _static_effects(raw: Any, reason: str) -> Any:
     if reason in ("template", "device", "custom_service", "unknown"):
         return "unknown"
-    if isinstance(raw, dict) and isinstance(_service_of(raw), str):
-        tgt = raw["target"].get("entity_id") if isinstance(raw.get("target"), dict) else raw.get("entity_id")
-        ids = _entity_list(tgt)
-        if ids:
-            return ids
-    return "unknown"
+    ids = step_entity_union(raw)
+    return ids if ids else "unknown"
 
 
 def mk_locked(raw: Any, reason: str, section: str, ctx: ModelContext) -> Block:
@@ -607,6 +634,8 @@ def _action_service(raw: Any, r: Raw, ctx: ModelContext, bad: Callable[..., Bloc
     if not cls.ok:
         return mk_locked(raw, cls.reason or "unknown", "action", ctx)
     ids: list[str] | None = []
+    if "target" in r and "entity_id" in r:
+        return bad()  # FIX-AUTOMATION3-2571 (CD3-19): HA acts on both (the top-level key joins the target) - never typed as the target alone
     if "target" in r:
         if not isinstance(r["target"], dict) or any(k != "entity_id" for k in r["target"]):
             return bad()

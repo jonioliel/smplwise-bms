@@ -29,7 +29,7 @@ from ..db import commit_now, rollback_and_restart
 from ..errors import ApiError
 from ..remote_channel import is_remote
 from ..i18n import localize_for
-from ..rbac import INSTALLATION, Principal, authorize, permissions_anywhere, require
+from ..rbac import INSTALLATION, Principal, audited_refusal, authorize, permissions_anywhere, require
 from ..services import door_emergency as de
 from ..services import door_emergency_grants as deg
 from ..services import door_window_triggers as dwt
@@ -94,10 +94,18 @@ def _occ_view(r: sqlite3.Row, labels: dict[str, dw.Door], rule_names: dict[str, 
             "unconfirmed_at": r["unconfirmed_at"], "last_reason": r["last_reason"], "resolution": r["resolution"], "resolved_at": r["resolved_at"]}
 
 
+WINDOWS_READERS = frozenset({dw.READ, dw.MANAGE, dw.CANCEL, CONFIGURE})  # SA5-05: who may read the door-windows state at all
+
+
 @router.get("/doors/windows/state", **wire(W.DwState))
 def windows_state(request: Request, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """Everything the door-windows screen shows to this person: the switch and tier, the doors they may see (and which they may manage or
-    override), the rules touching those doors, and the occurrences of the next 7 days plus every open alarm on them."""
+    override), the rules touching those doors, and the occurrences of the next 7 days plus every open alarm on them.
+    FIX-SA5-2573 / SA5-05: a person without any door permission (to see, cancel or manage doors) and without `system.configure` gets the
+    audited 403 - not the switches, the tier and the settings block with empty lists."""
+    if WINDOWS_READERS.isdisjoint(permissions_anywhere(conn, principal)):
+        raise audited_refusal(conn, principal, ApiError(403, "forbidden", "אין הרשאה."), action=dw.READ, resource_type="door_windows", resource_id="state",
+                              request_id=_rid(request))
     visible = dw.visible_doors(conn, principal)
     manage = {d.key for d in dw.visible_doors(conn, principal, dw.MANAGE)}
     cancel = {d.key for d in dw.visible_doors(conn, principal, dw.CANCEL)} | manage
@@ -121,7 +129,9 @@ def windows_state(request: Request, principal: Principal = Depends(current_princ
     return {
         "enabled": dw.enabled(conn), "tier": engine_tier if dw.enabled(conn) else "prepared", "go_live_permitted": dwe.program_ready(),
         "settings": {k.split(".")[-1]: v for k, v in dw.settings_view(conn).items()},
-        "can": {"manage": bool(manage), "cancel": bool(cancel), "configure": authorize(conn, principal, CONFIGURE, INSTALLATION).allowed},
+        "can": {"manage": bool(manage), "cancel": bool(cancel), "configure": authorize(conn, principal, CONFIGURE, INSTALLATION).allowed,
+                # FE5-01 (FE5-2580): the holiday calendar is installation-wide (`put_calendar` asks dw.MANAGE at the installation), not "one door"
+                "calendar": authorize(conn, principal, dw.MANAGE, INSTALLATION).allowed},
         "automation_actor": dw.automation_actor_on(conn),
         "foreign_paused": [f | {"label": labels[f["door"]].label if f["door"] in labels else f["door"]} for f in dw.foreign_paused_list(conn) if f["door"] in vis_keys],
         "triggers": [{"at": t["at"], "source": t["source"], "door": dw.door_key(t["station_id"], t["relay"]), "decision": t["decision"], "reason": t["reason"],
@@ -463,8 +473,8 @@ def program_apply(body: ProgramApplyBody, request: Request, station_id: str = Pa
 
 @router.get("/doors/windows/calendar", **wire(W.DwCalendar))
 def get_calendar(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
-    if not dw.visible_doors(conn, principal) and not authorize(conn, principal, dw.MANAGE, INSTALLATION).allowed:
-        raise ApiError(403, "forbidden", "אין הרשאה.")
+    if not dw.visible_doors(conn, principal) and not authorize(conn, principal, dw.MANAGE, INSTALLATION).allowed:  # SA2-04: the audited refusal
+        raise audited_refusal(conn, principal, ApiError(403, "forbidden", "אין הרשאה."), action=dw.MANAGE, resource_type="door", resource_id="calendar")
     start = (now_utc() - dt.timedelta(days=1)).date()
     rows = store.calendar_days(conn, start.isoformat())
     overrides = {r["on_date"]: dict(r) for r in rows if r["scope_key"] == "*"}
@@ -556,8 +566,9 @@ def emergency_state(request: Request, principal: Principal = Depends(current_pri
     """The visible state (CR-039 8.1): the active incident (the red strip) for everyone who sees doors, and - for the holders of an
     emergency permission - the switches, the scopes they may press in and the recent history."""
     perms = permissions_anywhere(conn, principal)
-    if "access.read" not in perms and de.LOCK not in perms and de.OPEN not in perms and deg.GRANT not in perms:
-        raise ApiError(403, "forbidden", "אין הרשאה.")
+    if "access.read" not in perms and de.LOCK not in perms and de.OPEN not in perms and deg.GRANT not in perms:  # SA2-04: the audited refusal
+        raise audited_refusal(conn, principal, ApiError(403, "forbidden", "אין הרשאה."), action="access.read", resource_type="door_emergency", resource_id="state",
+                              request_id=_rid(request))
     settings = settings_of(request)
     can_lock, can_open = de.LOCK in perms, de.OPEN in perms
     lock_live = de.lock_available(settings, conn)  # DOORLIVE-2310: the LOCK control is hidden while no WisKey command exists for it
@@ -572,6 +583,12 @@ def emergency_state(request: Request, principal: Principal = Depends(current_pri
                                                               "can_retry_open": active["kind"] == "open" and not active["drill"] and de.retry_open_basis(conn, principal) is not None}
         if active is not None else None,
     }
+    if active is None and (again := de.release_again_candidate(conn)) is not None:
+        # FIX-WA3-2572 / WA3-02: a release that left doors held (refused / unknown) is offered again - a fresh confirmation, authorized
+        # against the person who presses it; the door screens show it in place of the red strip
+        out["release_again"] = de.incident_view(conn, again, with_doors=can_lock or can_open) | {
+            "can_release": authorize(conn, principal, de.PERMISSION[again["kind"]], de.scope_target(again["scope_type"], again["scope_id"])).allowed,
+            "held_doors": len(de.release_again_doors(conn, again))}
     if active is not None:
         from ..services import door_engine_live
 
@@ -582,8 +599,48 @@ def emergency_state(request: Request, principal: Principal = Depends(current_pri
         out["drill"] = de.incident_view(conn, drill) if drill is not None and drill["requested_by"] == principal.user_id else None
         labels = dw.doors_by_key(conn)
         out["foreign_paused"] = [f | {"label": labels[f["door"]].label if f["door"] in labels else f["door"]} for f in dw.foreign_paused_list(conn)]
-        out["recent"] = [de.incident_view(conn, r, with_doors=False) for r in store.recent_incidents(conn)]
+        out["recent"] = [de.incident_view(conn, r, with_doors=False) for r in store.recent_incidents(conn) if _incident_in_reach(conn, principal, r)]
+    _scope_emergency_state(out, _emergency_visible_keys(conn, principal))  # FIX-SA5-2573 / SA5-05
     return localize_for(conn, principal, out)  # I18N-BACKEND-2490 (third pass): role / scope names in the reader's language
+
+
+def _emergency_visible_keys(conn: sqlite3.Connection, principal: Principal) -> set[str]:
+    """FIX-SA5-2573 / SA5-05: the doors whose names an emergency read may show this reader - those he sees (`access.stations.read`) and
+    those he may lock or open (an emergency holder names the doors he acts on). Deny wins per station (`dw.visible_doors`)."""
+    keys: set[str] = set()
+    for perm in (dw.READ, de.LOCK, de.OPEN):
+        keys |= {d.key for d in dw.visible_doors(conn, principal, perm)}
+    return keys
+
+
+def _scoped_incident(view: dict[str, Any], visible: set[str]) -> dict[str, Any]:
+    """An incident view without the doors (and paused programs) outside `visible`; the doors left out are counted in `hidden_doors`."""
+    out = dict(view)
+    if "doors" in out:
+        shown = [d for d in out["doors"] if d["door"] in visible]
+        out["hidden_doors"] = len({d["door"] for d in out["doors"]}) - len({d["door"] for d in shown})
+        out["doors"] = shown
+    out["foreign_paused"] = [f for f in out.get("foreign_paused") or [] if f["door"] in visible]
+    return out
+
+
+def _scope_emergency_state(out: dict[str, Any], visible: set[str]) -> None:
+    for key in ("active", "drill", "release_again"):
+        if out.get(key):
+            out[key] = _scoped_incident(out[key], visible)
+    if "foreign_paused" in out:
+        out["foreign_paused"] = [f for f in out["foreign_paused"] if f["door"] in visible]
+    if "recent" in out:
+        out["recent"] = [_scoped_incident(v, visible) for v in out["recent"]]
+
+
+def _incident_in_reach(conn: sqlite3.Connection, principal: Principal, row: sqlite3.Row) -> bool:
+    """SA5-05: an incident of the history (or the single read) belongs to a reader who holds an emergency permission at ITS scope, or to the
+    system administrator - a building-scoped holder does not read the incidents of the other buildings."""
+    if authorize(conn, principal, CONFIGURE, INSTALLATION).allowed:
+        return True
+    target = de.scope_target(row["scope_type"], row["scope_id"])
+    return any(authorize(conn, principal, perm, target).allowed for perm in (de.LOCK, de.OPEN))
 
 
 class PrepareBody(BaseModel):
@@ -649,8 +706,14 @@ def emergency_release(body: ReleaseBody, request: Request, incident_id: str = Pa
                       conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     rid = _request_id(body.client_request_id)
     settings = settings_of(request)
+    if body.confirmed is True:
+        de.check_release_target(conn, principal, body.confirm_token, incident_id)  # FIX-SA5-2573 / SA5-02: the path's incident BEFORE any write
     released = de.release(conn, settings, principal, token=body.confirm_token, confirmed=body.confirmed, client_request_id=rid, now=now_utc(), dev_mode=_dev(request))
     if released != incident_id:
+        # SA5-02: not reachable after the check above; should it ever happen, nothing of the release is kept (a refusal commits what is left)
+        rollback_and_restart(conn)
+        audit(conn, actor=principal, action="door.emergency.released", decision="denied", resource_type="door_emergency", resource_id=incident_id,
+              reason="confirmation_invalid", request_id=_rid(request), details={"reason": "incident_mismatch"})
         raise ApiError(409, "confirmation_invalid", "האישור אינו תקף.")
     commit_now(conn)
     db = request.app.state.db
@@ -718,12 +781,16 @@ def emergency_grant_revoke(body: RevokeGrantBody, request: Request, binding_id: 
 def emergency_incident(incident_id: str = Path(min_length=1, max_length=64), principal: Principal = Depends(current_principal_ro),
                        conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     perms = permissions_anywhere(conn, principal)
-    if de.LOCK not in perms and de.OPEN not in perms:
-        raise ApiError(403, "forbidden", "אין הרשאה.")
+    if de.LOCK not in perms and de.OPEN not in perms:  # SA2-04: the audited refusal
+        raise audited_refusal(conn, principal, ApiError(403, "forbidden", "אין הרשאה."), action=de.LOCK, resource_type="door_emergency_incident", resource_id=incident_id)
     row = de.incident_row(conn, incident_id)
     if row is None or (row["drill"] and row["requested_by"] != principal.user_id and not authorize(conn, principal, CONFIGURE, INSTALLATION).allowed):
         raise ApiError(404, "not_found", "לא נמצא.")
-    return localize_for(conn, principal, {"incident": de.incident_view(conn, row)})  # I18N-BACKEND-2490 (third pass): role / scope names in the reader's language
+    if not row["drill"] and row["requested_by"] != principal.user_id and not _incident_in_reach(conn, principal, row):
+        # FIX-SA5-2573 / SA5-05: an incident of a scope the reader holds no emergency permission at - the same answer as an absent one, audited
+        raise audited_refusal(conn, principal, ApiError(404, "not_found", "לא נמצא."), action=de.LOCK, resource_type="door_emergency_incident",
+                              resource_id=incident_id, reason="out_of_scope")
+    return localize_for(conn, principal, {"incident": _scoped_incident(de.incident_view(conn, row), _emergency_visible_keys(conn, principal))})  # I18N-BACKEND-2490 (third pass): role / scope names in the reader's language
 
 
 @router.get("/doors/emergency/settings", **wire(W.DwEmergencySettingsOne))

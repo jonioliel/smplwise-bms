@@ -45,14 +45,18 @@ STATES = ("draft", "sent", "collecting", "due_passed", "awarded", "ordered", "cl
 OPEN = frozenset({"sent", "collecting", "due_passed"})  # invited vendors may answer / the manager may award
 ENDED = frozenset({"closed", "cancelled"})
 LIST_FILTERS = {"open": ("draft", "sent", "collecting", "due_passed", "awarded", "ordered"), "all": None,
-                **{s: (s,) for s in STATES}}
+                **{s: (s,) for s in STATES}, "waiting": ("sent", "collecting")}
+# RFQ-SERVER-LIST-2580: a stored `sent` / `collecting` row whose deadline passed READS `due_passed` before the janitor writes it, so these
+# filters read the superset from the table and decide on the effective state (the one the row shows); `waiting` = sent + collecting
+_LATE_FILTERS = {"sent": {"sent"}, "collecting": {"collecting"}, "waiting": {"sent", "collecting"}, "due_passed": {"due_passed"}}
+_LATE_SUPERSET = ("sent", "collecting", "due_passed")
 VENDOR_STATES = ("draft", "sent", "opened", "quoted", "declined", "expired", "withdrawn", "awarded", "not_awarded", "removed")
 LIVE_QUOTE = frozenset({"submitted", "approved", "partially_approved"})
 TITLE_MAX, DESCRIPTION_MAX, PLACE_MAX, REASON_MAX, MESSAGE_MAX, DECLINE_MAX = 120, 4000, 200, 500, 2000, 200
 DUE_HORIZON_DAYS = 366
 THRESHOLD_MAX = 99_999_999_999
 FLEXIBLE = {"he": "גמיש", "en": "flexible", "ar": "مرن", "ru": "гибко"}
-_NUMBER_Q = re.compile(r"^(?:rfq-?)?0*(\d{1,9})$", re.I)
+_NUMBER_Q = re.compile(r"^(?:rfq-?|#)?0*(\d{1,9})$", re.I)
 
 MESSAGES = {
     "rfq_not_found": "הבקשה להצעת מחיר לא נמצאה.",
@@ -258,6 +262,10 @@ def visible_page(viewer: Viewer, *, state: str = "open", department_id: str | No
     conn = viewer.conn
     limit = max(1, min(int(limit), 200))
     states = LIST_FILTERS.get(state, LIST_FILTERS["open"])
+    effective = _LATE_FILTERS.get(state)
+    if effective is not None:
+        states = _LATE_SUPERSET
+    now = now_utc()
     dept_ids = None if ALL_DEPARTMENTS in viewer.anywhere else list(viewer.roles)
     after = store.decode_cursor(cursor)
     m = _NUMBER_Q.match(query.strip()) if query else None
@@ -273,7 +281,7 @@ def visible_page(viewer: Viewer, *, state: str = "open", department_id: str | No
             scanned += 1
             after = (row["updated_at"], row["id"])
             seen = _decide(viewer, row) if on else None
-            if seen is not None:
+            if seen is not None and (effective is None or effective_state(row, now) in effective):
                 out.append(seen)
                 if len(out) >= limit:
                     break
@@ -281,6 +289,45 @@ def visible_page(viewer: Viewer, *, state: str = "open", department_id: str | No
             exhausted = not batch or after == (batch[-1]["updated_at"], batch[-1]["id"])
             break
     return out, (None if exhausted or after is None else store.encode_cursor(*after))
+
+
+def counts(conn, viewer: Viewer, *, department_id: str | None = None) -> dict[str, Any]:
+    """RFQ-SERVER-LIST-2580: the list screen's numbers over EVERY request the caller may see (the list's own visibility decision and
+    department scope; paging does not matter): the state strip (`filters`, on the effective state; `waiting` = sent + collecting, the strip's
+    "out, waiting for quotes" chip), the KPI tiles over the open requests and the questions waiting."""
+    now = now_utc()
+    filters = {k: 0 for k in ("open", "all", "waiting", *STATES)}
+    tiles = {"open": 0, "collecting": 0, "decide": 0, "quotes": 0, "no_reply": 0}
+    questions = 0
+    if access.module_on(conn):
+        dept_ids = None if ALL_DEPARTMENTS in viewer.anywhere else list(viewer.roles)
+        after = None
+        while True:
+            batch = store_rfq.rfq_candidates_unchecked(conn, department_ids=dept_ids, user_id=viewer.uid, states=None, department_id=department_id,
+                                                       query="", after=after, limit=500)
+            for row in batch:
+                after = (row["updated_at"], row["id"])
+                if _decide(viewer, row) is None:
+                    continue
+                st = effective_state(row, now)
+                filters["all"] += 1
+                filters[st] += 1
+                if st in ("sent", "collecting"):
+                    filters["waiting"] += 1
+                questions += int(_questions().counts(conn, row, now)[0]["pending"])
+                if st in ("closed", "cancelled"):
+                    continue
+                filters["open"] += 1
+                vendors = store_rfq.vendors_of(conn, row["id"])
+                k = kpis(conn, row, vendors, _live_by_vendor(conn, vendors), now, False)
+                tiles["open"] += 1
+                tiles["collecting"] += st in ("sent", "collecting")
+                tiles["decide"] += st == "due_passed" or (st in ("sent", "collecting") and k["quoted"] > 0)
+                tiles["quotes"] += k["quoted"]
+                tiles["no_reply"] += k["no_response"]
+            if len(batch) < 500:
+                break
+    return {"filters": filters, "tiles": tiles, "questions": questions}
 
 
 # ---------------------------------------------------------------- time, states
@@ -547,7 +594,15 @@ def edit(conn, viewer: Viewer, seen: RfqSeen, patch: Mapping[str, Any], revision
     if "place_text" in patch:
         fields["place_text"] = _text_field(conn, patch["place_text"], "place_text", PLACE_MAX) or None
     if "floor_id" in patch:
-        fields.update(_place(conn, patch["floor_id"]))
+        place = _place(conn, patch["floor_id"])
+        if place["floor_id"] and place["floor_id"] != row.get("floor_id"):
+            # FIX-TK4-2572 (deep review TK4-07): the new place needs what creating the request there needs (create's own checks)
+            probe = {**place, "department_id": row["department_id"]}
+            if not viewer.holds(EXTERNAL, probe):
+                raise refuse(conn, viewer, "ticket.rfq.edit", row, "external_permission_missing", rid, permission=EXTERNAL)
+            if not viewer.holds(CREATE, probe):
+                raise refuse(conn, viewer, "ticket.rfq.edit", row, "create_not_allowed", rid, department_id=row["department_id"])
+        fields.update(place)
     if "location_id" in patch:
         fields.update(_location(conn, patch["location_id"]))  # a new snapshot only while the request is a draft
     if "location_nav" in patch:
@@ -720,6 +775,19 @@ def _plan(conn, contact: Mapping[str, Any]) -> str:
     return plan_channel(conn, contact, RUNTIME.data_dir)
 
 
+def plan_for(conn, v: Mapping[str, Any], contact: Mapping[str, Any] | None) -> str:
+    """FIX-TK5-2573 (deep review TK5-08): the channel of every message to an invited vendor - the manager's per-vendor choice
+    (`channel_choice`: whatsapp / email override the contact's preference, under the channel rules; manual = by hand), else the contact's
+    own preference. The invitation, the reminder (which carries the personal link), the new link, the message / answer / cancel / award
+    notices and the arrival reminder all plan with it, so the choice made for the invitation also holds for what follows."""
+    choice = v.get("channel_choice") or "auto"
+    if choice == "manual":
+        return "manual"
+    if choice in ("whatsapp", "email"):
+        return _plan(conn, {**(contact or {}), "preferred_channel": choice})
+    return _plan(conn, contact or {})
+
+
 def _code_channel(conn, contact: Mapping[str, Any], sent_via: str) -> str | None:
     from .code_flow import code_channel_for
 
@@ -748,13 +816,7 @@ def send(conn, viewer: Viewer, seen: RfqSeen, revision: int, channel: str = "aut
         problem = vendor_problem(conn, contact, row["department_id"])
         if problem:
             raise _err(conn, 409, "vendor_not_allowed", reason=problem, vendor_id=v["id"])
-        choice = v.get("channel_choice") or "auto"
-        if channel == "manual" or choice == "manual":
-            planned = "manual"
-        elif choice in ("whatsapp", "email"):
-            planned = _plan(conn, {**(contact or {}), "preferred_channel": choice})  # the manager's choice, under the channel rules
-        else:
-            planned = _plan(conn, contact or {})
+        planned = "manual" if channel == "manual" else plan_for(conn, v, contact)  # the manager's choice, under the channel rules
         if planned != "manual" and not vendor_page_ready(conn):
             raise _err(conn, 409, "rfq_vendor_page_unavailable", vendor_id=v["id"])
         if planned != "manual" and v["require_code"] and _code_channel(conn, contact or {}, planned) is None:
@@ -769,7 +831,9 @@ def send(conn, viewer: Viewer, seen: RfqSeen, revision: int, channel: str = "aut
     for v, contact, planned in plans:
         if planned != "manual":
             try:
-                link = rfq_links.mint(conn, rfq=row, vendor=v, now=now)
+                old = store_rfq.link_of_vendor(conn, v["id"])  # TK5-03: a vendor row can already carry a (dead) link row
+                link = (rfq_links.new_generation(conn, rfq=row, link_row=old, vendor=v, now=now) if old is not None
+                        else rfq_links.mint(conn, rfq=row, vendor=v, now=now))
             except Exception:  # noqa: BLE001 - ModuleKeyError / no public address: nothing was sent (the transaction rolls back)
                 raise _err(conn, 409, "public_link_unavailable") from None
             _enqueue(conn, purpose="rfq_invite", row=row, vendor=v, contact=contact, channel=planned, link_id=link["id"], requested_by=viewer.uid,
@@ -788,7 +852,10 @@ def send(conn, viewer: Viewer, seen: RfqSeen, revision: int, channel: str = "aut
 
 def remind(conn, viewer: Viewer, seen: RfqSeen, vendor_ids: Sequence[str] | None, rid: str | None = None) -> dict[str, int]:
     """A manual reminder (template `rfq_reminder`) to vendors who did not answer; one per vendor per hour (a repeat in the same hour
-    returns the queued row - the outbox idempotency key). Vendors reached by hand are counted, never messaged."""
+    returns the queued row - the outbox idempotency key). Vendors reached by hand are counted, never messaged. FIX-TK5-2573 (TK5-03):
+    a vendor invited by a message whose personal link is no longer live (revoked, expired) is counted under `no_link` (additive) - he
+    needs a new link (`new_link`), not "by hand"; TK5-08: the reminder goes by the manager's channel choice for the vendor, and a
+    code-protected link is reminded only on a channel that can carry its code (the invitation's rule) - else `no_link` too."""
     now = now_utc()
     need_manager(conn, viewer, seen, "ticket.rfq.remind", rid)
     row = apply_due(conn, dict(seen.row), now)
@@ -800,7 +867,7 @@ def remind(conn, viewer: Viewer, seen: RfqSeen, vendor_ids: Sequence[str] | None
         if any(vid not in known for vid in vendor_ids):
             raise _err(conn, 404, "vendor_not_found")
         vendors = [v for v in vendors if v["id"] in set(vendor_ids)]
-    out = {"queued": 0, "manual": 0, "skipped": 0}
+    out = {"queued": 0, "manual": 0, "skipped": 0, "no_link": 0}
     bucket = now.strftime("%Y%m%d%H")
     for v in vendors:
         if v["state"] not in ("sent", "opened"):
@@ -808,12 +875,18 @@ def remind(conn, viewer: Viewer, seen: RfqSeen, vendor_ids: Sequence[str] | None
             continue
         link = store_rfq.link_of_vendor(conn, v["id"])
         contact = store_links.contact(conn, v["contact_id"]) or {}
-        if v["channel"] == "manual" or link is None or rfq_links.state(link, now) != "live" or not vendor_page_ready(conn):
+        if v["channel"] == "manual" or not vendor_page_ready(conn):
             out["manual"] += 1
             continue
-        planned = _plan(conn, contact)
+        if link is None or rfq_links.state(link, now) != "live":
+            out["no_link"] += 1
+            continue
+        planned = plan_for(conn, v, contact)
         if planned == "manual":
             out["manual"] += 1
+            continue
+        if v["require_code"] and _code_channel(conn, contact, planned) is None:
+            out["no_link"] += 1  # never a code-protected link nobody can open (the invitation's 15.2 rule)
             continue
         _enqueue(conn, purpose="rfq_reminder", row=row, vendor=v, contact=contact, channel=planned, link_id=link["id"], requested_by=viewer.uid,
                  idempotency_key=f"rfqrem:{v['id']}:{bucket}")
@@ -834,6 +907,67 @@ def revoke_link(conn, viewer: Viewer, seen: RfqSeen, rfq_vendor_id: str, rid: st
                                rfq_vendor_id=v["id"], data={"reason": "manual"}, at=iso(now))
     _audit(conn, viewer, "ticket.rfq.link_revoke", seen.row, rid, vendor_id=v["id"], revoked=done)
     return done
+
+
+NEW_LINK_VENDOR = ("sent", "opened", "quoted")  # invited, not declined / removed / awarded
+
+
+def new_link_allowed(state: str, v: Mapping[str, Any], link: Mapping[str, Any] | None, now: dt.datetime) -> bool:
+    """FIX-TK5-2573 (TK5-03): "new link" is offered for a vendor invited by a message (not by hand) of an open request (sent /
+    collecting) whose personal link is not live."""
+    return (state in ("sent", "collecting") and v["state"] in NEW_LINK_VENDOR and v["channel"] != "manual"
+            and rfq_links.state(link, now) != "live")
+
+
+def new_link(conn, viewer: Viewer, seen: RfqSeen, rfq_vendor_id: str, rid: str | None = None) -> dict[str, Any]:
+    """FIX-TK5-2573 (deep review TK5-03, owner decision a): POST /tickets/rfqs/{id}/vendors/{rv}/link/new - a manager gives an invited
+    vendor whose link died (revoked by hand or because his phone / e-mail was corrected, expired) a NEW personal link: a new generation
+    on his link row (rfq_links.new_generation) and the invitation again (`rfq_invite` through the outbox, one per generation), by the
+    manager's channel choice for him under the channel rules. Every check before the first write: RFQ manager (audited 403), the
+    request open (409 `rfq_due_passed` / the state refusal), the vendor invited by a message (409 `vendor_state` / `vendor_manual`), his
+    link not live (409 `link_live` - a second press after a success is refused, nothing is sent twice), the vendor still allowed, a
+    channel (409 `link_no_channel`), the vendor page (409 `rfq_vendor_page_unavailable`), a code channel for a code-protected link (409
+    `code_channel_unavailable`), a key / public address (409 `public_link_unavailable`, nothing written). Timeline `link_new`, audit
+    `ticket.rfq.link_new` (ids, generation and channel - never a token or a URL)."""
+    now = now_utc()
+    need_manager(conn, viewer, seen, "ticket.rfq.link_new", rid)
+    row = apply_due(conn, dict(seen.row), now)
+    if row["state"] not in ("sent", "collecting"):
+        raise (_err(conn, 409, "rfq_due_passed") if row["state"] == "due_passed" else _bad_move(conn, row, "new_link", now))
+    if _due_passed(row, now):
+        raise _err(conn, 409, "rfq_due_passed")
+    v = vendor_of(conn, seen, rfq_vendor_id)
+    if v["state"] not in NEW_LINK_VENDOR:
+        raise _err(conn, 409, "vendor_state", state=v["state"])
+    if v["channel"] == "manual":
+        raise _err(conn, 409, "vendor_manual")
+    old = store_rfq.link_of_vendor(conn, v["id"])
+    if rfq_links.state(old, now) == "live":
+        raise _err(conn, 409, "link_live")
+    contact = store_links.contact(conn, v["contact_id"])
+    problem = vendor_problem(conn, contact, row["department_id"])
+    if problem:
+        raise _err(conn, 409, "vendor_not_allowed", reason=problem, vendor_id=v["id"])
+    planned = plan_for(conn, v, contact)
+    if planned == "manual":
+        raise _err(conn, 409, "link_no_channel", vendor_id=v["id"])
+    if not vendor_page_ready(conn):
+        raise _err(conn, 409, "rfq_vendor_page_unavailable", vendor_id=v["id"])
+    if v["require_code"] and _code_channel(conn, contact or {}, planned) is None:
+        raise _err(conn, 409, "code_channel_unavailable", vendor_id=v["id"])
+    try:
+        link = (rfq_links.new_generation(conn, rfq=row, link_row=old, vendor=v, now=now) if old is not None
+                else rfq_links.mint(conn, rfq=row, vendor=v, now=now))
+    except Exception:  # noqa: BLE001 - ModuleKeyError / no public address: nothing was sent (the transaction rolls back)
+        raise _err(conn, 409, "public_link_unavailable") from None
+    _enqueue(conn, purpose="rfq_invite", row=row, vendor=v, contact=contact or {}, channel=planned, link_id=link["id"], requested_by=viewer.uid,
+             idempotency_key=f"rfqinv:{v['id']}:{link['generation']}")
+    at = iso(now)
+    store_rfq.update_vendor(conn, v["id"], {"channel": planned, "updated_at": at})
+    store_rfq.insert_event(conn, row["id"], "link_new", actor_kind="user", actor_user_id=viewer.uid, actor_name=actor_name(viewer),
+                           rfq_vendor_id=v["id"], data={"generation": int(link["generation"]), "channel": planned}, at=at)
+    _audit(conn, viewer, "ticket.rfq.link_new", row, rid, vendor_id=v["id"], generation=int(link["generation"]), channel=planned)
+    return {"generation": int(link["generation"]), "channel": planned}
 
 
 # ---------------------------------------------------------------- quotes (an RFQ quote is a ticket_quotes row with rfq_vendor_id)
@@ -1234,7 +1368,7 @@ def cancel(conn, viewer: Viewer, seen: RfqSeen, revision: int, reason: Any, noti
         if not (notify and v["channel"] in ("whatsapp", "email") and live_quote(conn, v["id"]) is not None):
             continue
         contact = store_links.contact(conn, v["contact_id"]) or {}
-        planned = _plan(conn, contact) if contact and not contact.get("erased_at") else "manual"
+        planned = plan_for(conn, v, contact) if contact and not contact.get("erased_at") else "manual"  # TK5-08
         if planned == "manual":
             continue
         link = store_rfq.link_of_vendor(conn, v["id"])
@@ -1326,7 +1460,7 @@ def store_out_message(conn, viewer: Viewer, seen: RfqSeen, v: Mapping[str, Any],
     link = store_rfq.link_of_vendor(conn, v["id"])
     contact = store_links.contact(conn, v["contact_id"]) or {}
     if notify and link is not None and rfq_links.state(link, now) == "live" and vendor_page_ready(conn) and not contact.get("erased_at"):
-        planned = _plan(conn, contact)
+        planned = plan_for(conn, v, contact)  # TK5-08: the manager's channel choice for the vendor
         notified["channel"] = planned
         if planned != "manual":
             oid = _enqueue(conn, purpose="rfq_update", row=seen.row, vendor=v, contact=contact, channel=planned, link_id=link["id"],
@@ -1677,7 +1811,9 @@ def detail(conn, viewer: Viewer, seen: RfqSeen) -> dict[str, Any]:
                     "quote_on_behalf": manager and decide and (open_ or state == "awarded") and vs not in ("draft", "removed", "awarded", "not_awarded"),
                     "decline_on_behalf": manager and decide and state not in ENDED and state != "draft" and vs in ("sent", "opened", "expired", "withdrawn"),
                     "message": manager and vs not in ("draft", "removed"),
-                    "options": manager and state not in ENDED and vs not in ("removed", "awarded", "not_awarded")},
+                    "options": manager and state not in ENDED and vs not in ("removed", "awarded", "not_awarded"),
+                    # FIX-TK5-2573 (TK5-03, additive): a new personal link for an invited vendor whose link died
+                    "new_link": manager and not due and new_link_allowed(state, v, link, now)},
         })
     dept = store.department_any(conn, row["department_id"]) or {}
     source = None

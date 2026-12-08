@@ -98,9 +98,12 @@ class CommandRefused(RuntimeError):
 class MaError(Exception):
     """`state` is one of STATES (or `refused`: MA answered the command with an error); `ma_code` MA's numeric error code when it sent one."""
 
-    def __init__(self, state: str, ma_code: int | None = None) -> None:
+    def __init__(self, state: str, ma_code: int | None = None, *, sent: bool = False) -> None:
         super().__init__(state)
         self.state, self.ma_code = state, ma_code
+        # FIX-VD4-2572 (VD4-10): True when the command may have reached the server and its answer was lost or unclear (a read time-out or
+        # a dropped link after the request was written, a 5xx status, an unreadable answer): its outcome is unknown, never "not done"
+        self.sent = sent
 
 
 # ------------------------------------------------------------------------------------------------ the transport
@@ -153,12 +156,20 @@ def _bounded(method: str, base: str, path: str, **kw: Any) -> tuple[int, bytes]:
                 for chunk in r.iter_bytes():
                     buf += chunk
                     if len(buf) > ANSWER_MAX:
-                        raise MaError("error")
+                        raise MaError("error", sent=True)  # the server is answering: the request reached it
                     if _left() <= 0:  # a trickling answer cannot hold the call past its budget
-                        raise MaError("unreachable")
+                        raise MaError("unreachable", sent=True)
                 return r.status_code, bytes(buf)
+    except NOT_SENT_HTTP_ERRORS as exc:
+        raise MaError("unreachable") from exc  # no connection: nothing left
     except httpx.HTTPError as exc:
-        raise MaError("unreachable") from exc
+        # FIX-VD4-2572 (VD4-10): a read time-out, a closed socket or a protocol error after the connection was made may follow a request
+        # the server already carried out
+        raise MaError("unreachable", sent=True) from exc
+
+
+# FIX-VD4-2572 (VD4-10): the transport errors that prove the request never left (the rule of the bridge calls)
+NOT_SENT_HTTP_ERRORS = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
 
 
 class HttpTransport:
@@ -184,10 +195,11 @@ class HttpTransport:
         try:
             body = json.loads(content) if content else None
         except ValueError:
-            raise MaError("error") from None
+            raise MaError("error", sent=status < 400 or status >= 500) from None  # FIX-VD4-2572: an unreadable answer to a taken request
         if status >= 400:
             code = body.get("error_code") if isinstance(body, dict) else None
-            raise MaError("refused" if status == 400 else "error", code if isinstance(code, int) and not isinstance(code, bool) else None)
+            # FIX-VD4-2572 (VD4-10): a 5xx status (the server failing inside the command, a proxy in front of it) proves nothing either way
+            raise MaError("refused" if status == 400 else "error", code if isinstance(code, int) and not isinstance(code, bool) else None, sent=status >= 500)
         if isinstance(body, dict) and "error_code" in body and "result" not in body:
             code = body.get("error_code")
             raise MaError("refused", code if isinstance(code, int) and not isinstance(code, bool) else None)
@@ -515,11 +527,15 @@ def call(conn: sqlite3.Connection, command: str, args: dict[str, Any]) -> Any:
     token = token_of(conn, cfg)[0] or ""
     end_t = _END.set(time.monotonic() + BUDGET_S)
     pin_t = _PINNED.set(None)
+    leg = "check"  # FIX-VD4-2572: only a failure of the command's own request can have carried the command out
     try:
         _PINNED.set(_pin(cfg["url"]))
         _schema_gate(cfg["url"])
+        leg = "command"
         result = TRANSPORT[0].call(cfg["url"], token, command, args)
     except MaError as exc:
+        if leg != "command":
+            exc.sent = False  # the address check or the schema read failed: the command never left
         if exc.state != "refused":
             _note(exc.state)
             log.warning("music assistant %s failed: %s", command, exc.state)
@@ -527,7 +543,7 @@ def call(conn: sqlite3.Connection, command: str, args: dict[str, Any]) -> Any:
     except Exception as exc:  # noqa: BLE001 - class name only
         _note("error")
         log.warning("music assistant %s failed: %s", command, type(exc).__name__)
-        raise MaError("error") from None
+        raise MaError("error", sent=leg == "command") from None
     finally:
         _PINNED.reset(pin_t)
         _END.reset(end_t)

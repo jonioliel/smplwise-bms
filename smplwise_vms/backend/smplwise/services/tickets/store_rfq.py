@@ -109,8 +109,8 @@ def rfq_candidates_unchecked(conn: sqlite3.Connection, *, department_ids: list[s
         args.append(department_id)
     if query:
         like = "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-        where.append("(title LIKE ? ESCAPE '\\' OR number = ?)")
-        args.extend([like, number if number is not None else -1])
+        where.append("(title LIKE ? ESCAPE '\\' OR number = ? OR department_id IN (SELECT id FROM ticket_departments WHERE name LIKE ? ESCAPE '\\'))")  # RFQ-SERVER-LIST-2580: + the department name
+        args.extend([like, number if number is not None else -1, like])
     if after is not None:
         where.append("(updated_at < ? OR (updated_at = ? AND id < ?))")
         args.extend([after[0], after[0], after[1]])
@@ -331,6 +331,17 @@ def live_links(conn: sqlite3.Connection) -> list[dict[str, Any]]:
 
 def update_link(conn: sqlite3.Connection, link_id: str, fields: Mapping[str, Any]) -> None:
     _update(conn, "ticket_rfq_links", LINK_COLUMNS, link_id, fields, bump=False)
+
+
+def event_of_award(conn: sqlite3.Connection, rfq_id: str, kind: str, award_id: str) -> bool:
+    """FIX-TK5-2573 (R6MT-01): whether the request's timeline already has a `kind` row about this award (the once-only memory)."""
+    return conn.execute("SELECT 1 FROM ticket_rfq_events WHERE rfq_id = ? AND kind = ? AND json_extract(data_json, '$.award_id') = ? LIMIT 1",
+                        (rfq_id, kind, award_id)).fetchone() is not None
+
+
+def drop_link_sessions(conn: sqlite3.Connection, link_id: str) -> None:
+    """FIX-TK5-2573 (TK5-03): a new generation ends every code session of the link (handler_links.new_generation's rule)."""
+    conn.execute("DELETE FROM ticket_rfq_link_sessions WHERE link_id = ?", (link_id,))
 
 
 def revoke_link(conn: sqlite3.Connection, link_id: str, reason: str, at: str) -> bool:

@@ -41,6 +41,7 @@ from .core import PartnerError, iso, parse_iso, utcnow
 from ...test_reset import register_reset
 
 log = logging.getLogger("smplwise.partner.webhooks")
+SUSPENDED_RECHECK_S = 60  # FIX-SA5-2573 / SA5-04: a queued row of a suspended endpoint is asked again after this long (never sent meanwhile)
 
 SECRET_KIND = "partner_webhook"
 SECRET_PREFIX = "whsec_"
@@ -190,6 +191,32 @@ def check_url(conn: sqlite3.Connection, principal: Principal | None, url: Any, s
     return target
 
 
+def scopes_of(events: Iterable[str]) -> list[str]:
+    """FIX-SA5-2573 / SA5-04: the token scope whose data an endpoint's events carry (a ticket event = what `tickets.read` reads ...)."""
+    out = []
+    for prefix, scope in (("ticket.", "tickets.read"), ("temperature.", "temperature.read"), ("elevator.", "elevators.read")):
+        if any(str(e).startswith(prefix) for e in events):
+            out.append(scope)
+    return out
+
+
+def _creator_refusal(conn: sqlite3.Connection, principal: Principal, action: str, resource_id: str, gap: str, kind: str, departments: list[str],
+                     rid: str | None) -> PartnerError:
+    audit(conn, actor=principal, action=action, decision="denied", resource_type="partner_endpoint", resource_id=resource_id, reason=gap, request_id=rid,
+          details={"restriction": kind, "departments": len(departments)})
+    return PartnerError(403, gap, "departments" if gap == "creator_lacks_departments" else "events")
+
+
+def endpoint_gap(conn: sqlite3.Connection, row: sqlite3.Row) -> str | None:
+    """FIX-SA5-2573 / SA5-04: the token rule of FIX-SA4-2572 for the push side - None when the endpoint's creator still covers what it
+    receives (the place, the departments, an active account), else why not (`core.creator_gap`). An endpoint whose creator does not is
+    SUSPENDED: nothing is queued for it and nothing queued is sent, until the creator covers it again (the janitor pauses it and tells)."""
+    if not row["created_by"]:
+        return "creator_inactive"
+    return core.creator_gap(conn, core.creator_principal(row["created_by"]), scopes_of(json.loads(row["events_json"] or "[]")), row["restriction_kind"],
+                            json.loads(row["restriction_ids_json"] or "[]"), json.loads(row["departments_json"] or "[]"))
+
+
 def create_endpoint(conn: sqlite3.Connection, principal: Principal, client_id: str, body: dict[str, Any], settings: Any, rid: str | None = None) -> dict[str, Any]:
     client = core.client_row(conn, client_id)
     if client is None:
@@ -207,6 +234,9 @@ def create_endpoint(conn: sqlite3.Connection, principal: Principal, client_id: s
     skip_own = body.get("skip_own", True)
     if not isinstance(skip_own, bool):
         raise PartnerError(422, "invalid", "skip_own")
+    gap = core.creator_gap(conn, principal, scopes_of(events), kind, ids, departments)  # FIX-SA5-2573 / SA5-04: never wider than its creator
+    if gap is not None:
+        raise _creator_refusal(conn, principal, "partner.endpoint.created", client_id, gap, kind, departments, rid)
     target = check_url(conn, principal, body.get("url"), settings, resolve=True, rid=rid)
     eid = core.new_ident("pep")
     secret = new_secret()
@@ -250,12 +280,43 @@ def update_endpoint(conn: sqlite3.Connection, principal: Principal, endpoint_id:
         sets["state"] = "pending"  # a new target needs a successful ping again
     if not sets:
         raise PartnerError(422, "invalid", "body")
+    # FIX-SA5-2573 / SA5-04: the endpoint as it will be is never wider than the person who changes it
+    events_new = json.loads(sets.get("events_json", row["events_json"]) or "[]")
+    kind_new = sets.get("restriction_kind", row["restriction_kind"])
+    depts_new = json.loads(sets.get("departments_json", row["departments_json"]) or "[]")
+    gap = core.creator_gap(conn, principal, scopes_of(events_new), kind_new, json.loads(sets.get("restriction_ids_json", row["restriction_ids_json"]) or "[]"), depts_new)
+    if gap is not None:
+        raise _creator_refusal(conn, principal, "partner.endpoint.updated", endpoint_id, gap, kind_new, depts_new, rid)
     changed = sorted(k.replace("_json", "").replace("_enc", "") for k in sets)
     sets["updated_at"] = iso(utcnow())
     conn.execute(f"UPDATE partner_endpoints SET {', '.join(f'{k} = ?' for k in sets)} WHERE id = ?", (*sets.values(), endpoint_id))
+    refiltered = _refilter_waiting(conn, endpoint_id) if "personal_json" in sets else 0
     audit(conn, actor=principal, action="partner.endpoint.updated", decision="allowed", resource_type="partner_endpoint", resource_id=endpoint_id,
-          request_id=rid, details={"changed": changed})
+          request_id=rid, details={"changed": changed, **({"refiltered": refiltered} if refiltered else {})})
     return endpoint_view(conn, _endpoint(conn, endpoint_id))
+
+
+def _refilter_waiting(conn: sqlite3.Connection, endpoint_id: str) -> int:
+    """FIX-SA5-2573 / SA5-04: after the personal-data setting of an endpoint changed, the events still waiting for it (queued, and dead ones
+    a person may redeliver) lose the personal fields the setting no longer allows - they were filtered when queued, by the setting of then.
+    A row being delivered right now keeps its body (it is on the wire). Returns how many rows changed."""
+    ep = _endpoint(conn, endpoint_id)
+    if ep is None:
+        return 0
+    personal = {**core.PERSONAL_DEFAULTS, **json.loads(ep["personal_json"] or "{}")}
+    drop = [k for flag, fields in (("ticket_text", TEXT_FIELDS), ("ticket_people", PEOPLE_FIELDS)) if not personal.get(flag) for k in fields]
+    if not drop:
+        return 0
+    n = 0
+    for r in conn.execute("SELECT id, payload_json FROM partner_outbox WHERE endpoint_id = ? AND state IN ('queued', 'dead')", (endpoint_id,)).fetchall():
+        payload = json.loads(r["payload_json"])
+        data = payload.get("data")
+        if isinstance(data, dict) and any(k in data for k in drop):
+            payload["data"] = {k: v for k, v in data.items() if k not in drop}
+            conn.execute("UPDATE partner_outbox SET payload_json = ? WHERE id = ?",
+                         (json.dumps(payload, ensure_ascii=False, separators=(",", ":"), sort_keys=True), r["id"]))
+            n += 1
+    return n
 
 
 def delete_endpoint(conn: sqlite3.Connection, principal: Principal, endpoint_id: str, rid: str | None = None) -> None:
@@ -483,6 +544,8 @@ def enqueue(conn: sqlite3.Connection, event_type: str, data: dict[str, Any], *, 
     for ep in endpoints:
         if partner_client and ep["skip_own"] and ep["client_id"] == partner_client:
             continue  # owner answer 172: the loop guard
+        if endpoint_gap(conn, ep) is not None:
+            continue  # FIX-SA5-2573 / SA5-04: suspended - its creator no longer covers it; nothing is queued (the janitor tells the managers)
         reach = core.reach_of(conn, ep["restriction_kind"], json.loads(ep["restriction_ids_json"] or "[]"))
         if entity_ids is not None:
             if not reach.wide:
@@ -761,6 +824,10 @@ def attempt_one(db: Database, data_dir: Path, settings: Any, event_id: str, *, p
     with db.connection(label="partner.deliver.claim") as conn:
         row = conn.execute("SELECT * FROM partner_outbox WHERE id = ?", (event_id,)).fetchone()
         ep = _endpoint(conn, row["endpoint_id"]) if row else None
+        if row is not None and ep is not None and not ping and row["state"] == "queued" and endpoint_gap(conn, ep) is not None:
+            # FIX-SA5-2573 / SA5-04: suspended - the row waits (not sent, no attempt counted) and is asked again in a minute
+            conn.execute("UPDATE partner_outbox SET next_at = ? WHERE id = ?", (iso(now + dt.timedelta(seconds=SUSPENDED_RECHECK_S)), event_id))
+            return {"state": "queued", "http_status": None, "error": "creator_suspended"}
         if row is None or ep is None or row["state"] not in ("queued",):
             return {"state": row["state"] if row else "missing"}
         if ep["state"] == "disabled":
@@ -808,7 +875,9 @@ def attempt_one(db: Database, data_dir: Path, settings: Any, event_id: str, *, p
         if ok:
             conn.execute("UPDATE partner_outbox SET state = 'delivered', delivered_at = ?, ended_at = ? WHERE id = ?", (iso(now2), iso(now2), event_id))
             conn.execute("UPDATE partner_endpoints SET fail_streak = 0, first_fail_at = NULL, last_success_at = ?, last_attempt_at = ?, "
-                         "state = CASE WHEN state IN ('pending', 'paused') AND ? THEN 'active' ELSE state END WHERE id = ?",
+                         # FIX-SA5-2573 / SA5-04: a ping activates a PENDING endpoint only - a paused one (by a person, the circuit, a 410, its
+                         # creator) is resumed by `set_paused(False)` (audited), then a ping
+                         "state = CASE WHEN state = 'pending' AND ? THEN 'active' ELSE state END WHERE id = ?",
                          (iso(now2), iso(now2), 1 if ping else 0, ep["id"]))
             return {"state": "delivered", "http_status": res.status}
         conn.execute("UPDATE partner_endpoints SET fail_streak = fail_streak + 1, first_fail_at = COALESCE(first_fail_at, ?), last_attempt_at = ? WHERE id = ?",
@@ -816,7 +885,13 @@ def attempt_one(db: Database, data_dir: Path, settings: Any, event_id: str, *, p
         dead_reason = None
         if res.status == 410:
             dead_reason = "gone"
-            conn.execute("UPDATE partner_endpoints SET state = 'disabled', state_reason = 'gone', updated_at = ? WHERE id = ?", (iso(now2), ep["id"]))
+            # FIX-SA5-2573 / SA5-04 (owner decision a): the receiver said "gone" - the endpoint is PAUSED (reversible: resume + a ping), with
+            # an audit row and the managers' notice; never the silent `disabled` (the deleted state, out of every list) with its secrets kept
+            if conn.execute("UPDATE partner_endpoints SET state = 'paused', state_reason = 'gone', updated_at = ? WHERE id = ? AND state != 'disabled'",
+                            (iso(now2), ep["id"])).rowcount:
+                audit(conn, actor=None, action="partner.endpoint.paused", decision="allowed", resource_type="partner_endpoint", resource_id=ep["id"],
+                      reason="gone", details={"reason": "gone", "http_status": 410})
+                _notice_paused(conn, ep["id"], ep_label)
         elif res.status is not None and 400 <= res.status < 500 and res.status not in RETRY_STATUSES:
             dead_reason = "client_error"
         elif ping or attempt_no > len(BACKOFF_S):
@@ -892,12 +967,39 @@ def janitor(conn: sqlite3.Connection, now: dt.datetime | None = None) -> dict[st
                                  (iso(now - dt.timedelta(days=KEEP_DEAD_DAYS)),)).rowcount
     out["secrets"] = conn.execute("UPDATE partner_endpoints SET secret_prev_enc = NULL, secret_prev_until = NULL WHERE secret_prev_until IS NOT NULL AND secret_prev_until <= ?",
                                   (iso(now),)).rowcount
+    out["suspended"], out["resumed"] = _suspend_by_creator(conn, now)
     for r in conn.execute("SELECT id, label, first_fail_at FROM partner_endpoints WHERE state = 'active' AND first_fail_at IS NOT NULL").fetchall():
         first = parse_iso(r["first_fail_at"])
         if first and (now - first).total_seconds() >= CIRCUIT_SILENCE_S:
             conn.execute("UPDATE partner_endpoints SET state = 'paused', state_reason = 'circuit', updated_at = ? WHERE id = ?", (iso(now), r["id"]))
             _notice_paused(conn, r["id"], r["label"])
     return out
+
+
+CREATOR_REASONS = {"active": "creator", "pending": "creator_pending"}  # the state a suspended endpoint goes back to, by its state_reason
+
+
+def _suspend_by_creator(conn: sqlite3.Connection, now: dt.datetime) -> tuple[int, int]:
+    """FIX-SA5-2573 / SA5-04 (owner decision: the token rules for the push side too): an endpoint whose creator no longer covers it
+    (disabled, the place, the departments) is paused with the reason `creator` (audited, the managers told once); when the creator covers it
+    again it goes back to the state it had - not revoked, like a suspended token."""
+    suspended = resumed = 0
+    for r in conn.execute("SELECT * FROM partner_endpoints WHERE state IN ('active', 'pending')").fetchall():
+        gap = endpoint_gap(conn, r)
+        if gap is not None:
+            conn.execute("UPDATE partner_endpoints SET state = 'paused', state_reason = ?, updated_at = ? WHERE id = ?", (CREATOR_REASONS[r["state"]], iso(now), r["id"]))
+            audit(conn, actor=None, action="partner.endpoint.paused", decision="allowed", resource_type="partner_endpoint", resource_id=r["id"], reason=gap,
+                  details={"reason": "creator", "gap": gap})
+            _notice_paused(conn, r["id"], r["label"])
+            suspended += 1
+    back = {v: k for k, v in CREATOR_REASONS.items()}
+    for r in conn.execute(f"SELECT * FROM partner_endpoints WHERE state = 'paused' AND state_reason IN ({','.join('?' * len(back))})", tuple(back)).fetchall():
+        if endpoint_gap(conn, r) is None:
+            conn.execute("UPDATE partner_endpoints SET state = ?, state_reason = NULL, updated_at = ? WHERE id = ?", (back[r["state_reason"]], iso(now), r["id"]))
+            audit(conn, actor=None, action="partner.endpoint.resumed", decision="allowed", resource_type="partner_endpoint", resource_id=r["id"],
+                  reason="creator_back", details={"reason": "creator_back"})
+            resumed += 1
+    return suspended, resumed
 
 
 async def worker_loop(db: Database, settings: Any, every_s: float = 5.0) -> None:

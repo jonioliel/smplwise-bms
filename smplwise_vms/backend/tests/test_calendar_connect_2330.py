@@ -539,7 +539,7 @@ def test_outgoing_mappers_all_day_and_recurrence():
                   rrule="FREQ=WEEKLY;BYDAY=TU,TH;COUNT=4", exdates=("2026-11-11T00:00",))
     g = google.to_body(ev)
     assert g["start"] == {"date": "2026-11-04"} and g["end"] == {"date": "2026-11-05"}
-    assert g["recurrence"] == ["RRULE:FREQ=WEEKLY;BYDAY=TU,TH;COUNT=4", "EXDATE;TZID=Asia/Jerusalem:20261111T000000"]
+    assert g["recurrence"] == ["RRULE:FREQ=WEEKLY;BYDAY=TU,TH;COUNT=4", "EXDATE;VALUE=DATE:20261111"]  # CAL-BILL-2580 (CU4-08): an all-day series excludes dates
     assert g["extendedProperties"] == {"private": {"arx_id": "evt_1"}}
     m = microsoft.to_body(ev)
     assert m["isAllDay"] and m["start"]["dateTime"] == "2026-11-04T00:00:00" and m["recurrence"]["pattern"]["daysOfWeek"] == ["tuesday", "thursday"]

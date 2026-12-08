@@ -266,6 +266,8 @@ STEPS: tuple[Step, ...] = (
     Step("manual recordings stop", "services.nvr_write:stop_expired_manual", ("db", "settings"), None, nvr_only=True),  # A1: manual recordings past their planned stop
     # CR-020 S2: stream changes left pending (crash, busy database, unknown device answer) - settled by a read, never a write
     Step("nvr stream settle", "services.nvr_settings:settle_pending", ("db", "settings"), "nvr stream janitor failed", nvr_only=True),
+    # FIX-VIDEO3-2571 (VD3-08): a settings change whose answer was lost - settled from one read, or closed as unknown; never a write
+    Step("nvr unknown settle", "services.nvr_write:settle_unknown", ("db", "settings"), "nvr unknown settle failed", nvr_only=True),
     # CR-020 S2C: a multi-camera batch whose runner is gone (stale heartbeat) ends `interrupted` - never resumed
     Step("nvr batch recovery", "services.nvr_batch:recover_batches", ("db", "settings"), "nvr batch recovery failed", nvr_only=True),
     Step("checkpoint", _checkpoint, (), None),  # never guarded

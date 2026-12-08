@@ -127,6 +127,25 @@ def _contact_pair(conn, contact_id: str) -> tuple[dict[str, Any], dict[str, Any]
     return contact, vendor
 
 
+def vat_profile(contact: Mapping[str, Any], vendor: Mapping[str, Any] | None) -> tuple[bool, str]:
+    """FIX-TK3-2571 (deep review TK3-01): the ONE VAT rule of a contact and the company it works for - (exempt, default mode). Exempt when
+    the contact OR its company is marked exempt (עוסק פטור); `none` for an exempt vendor. FIX-TK4-2572 (deep review TK4-01, owner decision
+    a): the default of a contact that works for a company is the COMPANY's ("prices include VAT" set once on the company reaches every
+    technician of it); a contact without a company keeps its own; `excluded` when nothing is stored. (`vat_default` is NOT NULL with the
+    column default `excluded`, so "the contact's, else the company's" never reached the company.) Every quote / claim form and the
+    server's computation read this one rule (costs.draft, quotes._vat_mode, the quote form, the RFQ vendor form).
+    FIX-TK5-2573 (deep review TK5-01, owner decision a, no DB change): `included` is the only value that can be an explicit choice (the
+    column cannot say "not set"), so the default is `included` when the contact's own row OR the company's row says so - the technician
+    whose own row says "prices include VAT" keeps it (the TK4-01 change had silently switched it off), and a company's choice still reaches
+    its technicians. Else `excluded`."""
+    exempt = bool(contact.get("vat_exempt") or (vendor or {}).get("vat_exempt"))
+    if exempt:
+        return True, "none"
+    if "included" in (contact.get("vat_default"), (vendor or {}).get("vat_default")):
+        return False, "included"
+    return False, "excluded"
+
+
 def assignment_mode(conn, ticket: Mapping[str, Any], assignment: Mapping[str, Any]) -> str:
     """The assignment's requirement: what the manager chose (`ticket_assignments.cost_claim`), else the preselection chain."""
     if assignment.get("cost_claim") in MODES:
@@ -447,11 +466,11 @@ def _text(value: Any, field: str, max_len: int, *, multiline: bool = False) -> s
     return fields.text(value, field, max_len, refuse=_refused, multiline=multiline)  # CR-TK-MONEY-UTILS (01:F-15): the shared check
 
 
-def draft(conn, claim: Mapping[str, Any], body: Mapping[str, Any], *, vat_mode: str | None = None) -> Draft:
+def draft(conn, claim: Mapping[str, Any], body: Mapping[str, Any], *, vat_mode: str | None = None, vat_rate_bp: int | None = None) -> Draft:
     """Validate a claim body against the settings and the vendor record; the server computes every figure. `vat_mode` forces the
-    mode (an adjustment keeps the corrected revision's mode)."""
+    mode and `vat_rate_bp` the rate (an adjustment keeps the corrected revision's mode AND its frozen rate, TK2-01)."""
     s = cost_settings(conn)
-    contact, _vendor = _contact_pair(conn, claim["contact_id"])
+    contact, vendor = _contact_pair(conn, claim["contact_id"])
     currency = body.get("currency") or claim.get("currency") or s.currencies[0]
     if currency not in s.currencies:
         raise CostRefused(422, "unknown", "currency")
@@ -468,11 +487,12 @@ def draft(conn, claim: Mapping[str, Any], body: Mapping[str, Any], *, vat_mode: 
         include = body.get("amounts_include_vat")
         if include is not None and not isinstance(include, bool):
             raise CostRefused(422, "type", "amounts_include_vat")
+        exempt, default = vat_profile(contact, vendor)  # TK3-01: the company's exemption / default count, as on the pages
         if include is None:
-            include = contact.get("vat_default") == "included"
-        vat_mode = money.vat_mode_for(vat_exempt=bool(contact.get("vat_exempt")), amounts_include_vat=include, no_charge=no_charge)
+            include = default == "included"
+        vat_mode = money.vat_mode_for(vat_exempt=exempt, amounts_include_vat=include, no_charge=no_charge)
     try:
-        computed = money.compute(lines, vat_mode, s.vat_rate_bp, max_total_minor=s.max_claim_total_minor)
+        computed = money.compute(lines, vat_mode, s.vat_rate_bp if vat_rate_bp is None else vat_rate_bp, max_total_minor=s.max_claim_total_minor)
     except money.MoneyError as exc:
         raise CostRefused(422, exc.code, exc.field) from None
     return Draft(computed=computed, currency=currency, no_charge=no_charge,
@@ -709,7 +729,8 @@ def adjust(conn, claim: Mapping[str, Any], body: Mapping[str, Any], *, by: str, 
     why = _reason(reason)
     inote = _internal_note(internal_note)
     base = store_costs.revision(conn, revision_id) or {}
-    d = draft(conn, claim, {**body, "currency": base.get("currency")}, vat_mode=base.get("vat_mode"))
+    d = draft(conn, claim, {**body, "currency": base.get("currency")}, vat_mode=base.get("vat_mode"),
+              vat_rate_bp=int(base["vat_rate_bp"]) if base.get("vat_rate_bp") is not None else None)
     from . import quotes
 
     exceptional, _base_quote = quotes.analyse_demand(conn, claim, d.computed.lines)
@@ -1048,7 +1069,7 @@ def present_claim(conn, claim: Mapping[str, Any], *, full: bool, now: dt.datetim
         "total_minor": counted, "high_amount": counted is not None and counted > s.review_flag_above_minor,
         "vendor": snap.get("vendor") or "", "contact_name": snap.get("contact_name") or "",
         "labor_rate_minor": contact.get("labor_rate_minor"), "rate_currency": contact.get("rate_currency"),
-        "vat_exempt": bool(contact.get("vat_exempt") or (vendor or {}).get("vat_exempt")),
+        "vat_exempt": vat_profile(contact, vendor)[0],
         "revisions": [present_revision(conn, r, claim=claim, approved_rev=approved_rev) for r in revs], "decisions": decisions,
         "reopen_used": any(d["action"] == "reopen_window" for d in decisions),
     })
@@ -1066,7 +1087,7 @@ def public_claim(conn, link_assignment_id: str, now: dt.datetime) -> dict[str, A
         return {"status": "none"}
     s = cost_settings(conn)
     contact, vendor = _contact_pair(conn, claim["contact_id"])
-    exempt = bool(contact.get("vat_exempt") or (vendor or {}).get("vat_exempt"))
+    exempt, vat_default = vat_profile(contact, vendor)
     revs = store_costs.revisions(conn, claim["id"])
     decisions = store_costs.decisions(conn, claim["id"])
     last_reject = next((d for d in reversed(decisions) if d["action"] == "reject"), None)
@@ -1095,7 +1116,7 @@ def public_claim(conn, link_assignment_id: str, now: dt.datetime) -> dict[str, A
         "revisions": [present_revision(conn, r, for_vendor=True, claim=claim, approved_rev=approved) for r in revs if r["source"] == "vendor"],
         "form": {
             "currencies": list(s.currencies), "vat": {"exempt": exempt, "rate_bp": s.vat_rate_bp,
-                                                       "default": "none" if exempt else (contact.get("vat_default") or (vendor or {}).get("vat_default") or "excluded")},
+                                                       "default": vat_default},
             "labor_rate_minor": rate if rate_currency in (None, claim["currency"]) else None,
             "require_invoice": s.require_invoice,
             "limits": {"lines": money.MAX_LINES, "description": money.DESC_MAX, "vendor_ref": VENDOR_REF_MAX, "notes": NOTES_MAX, "documents": 3,

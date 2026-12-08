@@ -110,15 +110,32 @@ def get_settings(principal: Principal = Depends(current_principal_ro), conn: sql
     anywhere = set(permissions_anywhere(conn, principal))
     if model.PERM_VIEW not in anywhere and model.PERM_CONFIGURE not in anywhere:
         require(conn, principal, model.PERM_CONFIGURE, INSTALLATION)
-    return {"settings": model.read_settings(conn), "can_configure": model.PERM_CONFIGURE in anywhere}
+    # FE5-01 (FE5-2580): the edit controls follow the write, which asks installation scope (`put_settings` below), not "held anywhere"
+    return {"settings": model.read_settings(conn), "can_configure": authorize(conn, principal, model.PERM_CONFIGURE, INSTALLATION).allowed, "revision": model.settings_revision(conn)}
+
+
+SETTINGS_STALE = "הגדרות היומנים שונו בינתיים על ידי מישהו אחר. ההגדרות נטענו מחדש - יש לבצע את השינוי שוב."
 
 
 @open_router.put("/calendar/settings", **wire(W.CalSettingsSaved))
-def put_settings(body: Body, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+def put_settings(body: Body, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn),
+                 merge: bool = Query(False, description="FIX-CALENDAR-2570 (CU2-30): true = the body holds only the changed keys; the others keep their stored value")) -> dict[str, Any]:
+    """The whole settings document (missing keys read as defaults), or - `?merge=true` - only the keys the screen changed, laid over the stored
+    document, so one administrator's save never reverts another one's earlier change (the settings screens send changed keys only).
+    FIX-CALENDAR-2570 (SA2-06, owner decision a): an optional `base_revision` (the `revision` the screen loaded) makes a stale save a 409
+    `revision_conflict` - nothing is stored, so a screen left open never rolls back a change made meanwhile (the guest retention among them)."""
     require(conn, principal, model.PERM_CONFIGURE, INSTALLATION)
     with _errors(conn, principal, request):
         old = model.read_settings(conn)
-        new = model.settings_doc(_body(body))
+        doc = _body(body)
+        current = model.settings_revision(conn)
+        if "base_revision" in doc:
+            base = doc.pop("base_revision")
+            if isinstance(base, bool) or not isinstance(base, int) or base < 0:
+                raise model.Invalid("base_revision: the revision the screen loaded", "base_revision")
+            if base != current:
+                raise ApiError(409, "revision_conflict", SETTINGS_STALE, details={"revision": current})
+        new = model.settings_doc({**old, **doc} if merge else doc)
         now = _now()
         changed = sorted(k for k in new if new[k] != old.get(k))
         preview = guests.erase_preview(conn, new, now) if "guest_retention_days" in changed else 0
@@ -126,12 +143,14 @@ def put_settings(body: Body, request: Request, principal: Principal = Depends(cu
             from ..db import set_setting  # noqa: PLC0415
 
             set_setting(conn, model.SETTINGS_KEY, json.dumps(new, ensure_ascii=False, sort_keys=True))
+            current += 1
+            set_setting(conn, model.SETTINGS_REVISION_KEY, str(current))
             if "guest_retention_days" in changed:
                 guests.recompute_all(conn, new, now)
             if "enabled" in changed:
                 _audit(conn, principal, request, "calendar.module.enable" if new["enabled"] else "calendar.module.disable", "installation", "calendar")
             _audit(conn, principal, request, "calendar.settings.update", "installation", "calendar", keys=changed)
-    return {"settings": new, "erase_preview": preview}
+    return {"settings": new, "erase_preview": preview, "revision": current}
 
 
 @open_router.post("/calendar/guests/purge", **wire(W.CalGuestsPurged))
@@ -315,13 +334,42 @@ def availability(body: Body, principal: Principal = Depends(current_principal_ro
     return {"free": free[:20], "nearest": nearest[:20]}
 
 
+def _request_key(request: Request, principal: Principal, data: dict[str, Any], route: str) -> tuple[Any, Any] | tuple[None, None]:
+    """FIX-MH5-2573 (fifth deep review MH5-11): the optional `client_request_id` of a new entry (taken out of the body): the same id again
+    from the same person - a lost answer, a second press - answers the first entry instead of adding a second one (for a booking: instead
+    of "taken" by the person's own first booking). Returns (memory, key), or (None, None) without an id."""
+    from ..services import recent_requests
+
+    cid = data.pop("client_request_id", None)
+    if cid is None:
+        return None, None
+    if not isinstance(cid, str) or not 1 <= len(cid) <= 80:
+        raise field_error("client_request_id: 1..80 characters", ["client_request_id"], legacy={"field": "client_request_id"})
+    return recent_requests.of(request.app), (route, principal.user_id, cid)
+
+
 @router.post("/calendar/events", status_code=201, **wire(W.CalEventCreated))
 def create_event(body: Body, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    data = _body(body)
+    memo, key = _request_key(request, principal, data, "calendar.events.create")
+    if memo is not None and (earlier := memo.begin(key)) is not None:
+        return earlier
+    try:
+        out = _create_event(data, request, principal, conn)
+    except BaseException:
+        if memo is not None:
+            memo.failed(key)  # refused: nothing was added, a later press with the id is a new attempt
+        raise
+    if memo is not None:
+        memo.done(key, out)
+    return out
+
+
+def _create_event(data: dict[str, Any], request: Request, principal: Principal, conn: sqlite3.Connection) -> dict[str, Any]:
     ctx = _ctx(request, conn, principal)
     with _errors(conn, principal, request):
         from . import calendar_attendees as ca  # noqa: PLC0415 - CAL-ATTENDEES-2343: `attendees` may come with a new entry
 
-        data = _body(body)
         items, _keep = ca.take_items(conn, data)
         ca.precheck_create(ctx, data, items)
         out = events.create(ctx, model.read_settings(conn), data, _now())

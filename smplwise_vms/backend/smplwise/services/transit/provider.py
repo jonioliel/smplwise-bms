@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import datetime as dt
 import logging
+import time
 from typing import Any, Protocol
 from zoneinfo import ZoneInfo
 
@@ -25,6 +26,9 @@ log = logging.getLogger("smplwise.transit")
 
 Arrival = dict[str, Any]
 DEST_LOOKUPS_PER_PASS = 10
+LATE_RIDES_H = 3  # CU4-15: until this local hour the previous service day's night rides may still stop here
+EMPTY_RETRY_S = 600.0  # CU4-15: an adjacent day without a stop snapshot (not loaded yet) is asked again after this long
+MONO = time.monotonic  # test seam
 
 
 class UnknownStop(Exception):
@@ -36,12 +40,14 @@ class ArrivalProvider(Protocol):
 
 
 class ScheduledProvider:
-    """Planned arrivals from Open Bus Stride (`gtfs_ride_stops`). Stop ids are a daily snapshot: resolved once per code per local day."""
+    """Planned arrivals from Open Bus Stride (`gtfs_ride_stops`). Stop ids are a daily snapshot: resolved once per code per local day.
+    CAL-BILL-2580 (CU4-15): a window around local midnight asks with the ids of every service day it touches (`service_days`)."""
 
     def __init__(self, fetch: stride.Fetch, tz: ZoneInfo | None = None) -> None:
         self.fetch = fetch
         self.tz = tz or ZoneInfo("Asia/Jerusalem")
         self._ids: dict[tuple[int, str], list[int]] = {}
+        self._empty_at: dict[tuple[int, str], float] = {}  # CU4-15: (code, day) asked without a snapshot, and when
         self._dest: dict[int, str] = {}  # ride id -> last stop name (the destination fallback)
         self._lookups = 0
 
@@ -50,14 +56,41 @@ class ScheduledProvider:
         if len(self._dest) > 2000:
             self._dest.clear()
 
+    def service_days(self, window_start: dt.datetime, window_end: dt.datetime) -> list[dt.date]:
+        """CAL-BILL-2580 (CU4-15): the service days whose stop snapshot a window needs. A ride belongs to the GTFS day it started on and
+        names that day's stop ids: before midnight the next day's rides inside the window, after midnight the previous day's late rides
+        (night lines run to about LATE_RIDES_H) are asked with their own day's ids - not only the ids of the window start's day."""
+        a, b = window_start.astimezone(self.tz), window_end.astimezone(self.tz)
+        days = [a.date()]
+        if a.hour < LATE_RIDES_H:
+            days.insert(0, a.date() - dt.timedelta(days=1))
+        d = a.date() + dt.timedelta(days=1)
+        while d <= b.date() and len(days) < 4:
+            days.append(d)
+            d += dt.timedelta(days=1)
+        return days
+
     def arrivals(self, stop_code: int, window_start: dt.datetime, window_end: dt.datetime) -> list[Arrival]:
-        day = window_start.astimezone(self.tz).date()
-        for key in [k for k in self._ids if k[1] != day.isoformat()]:
+        days = self.service_days(window_start, window_end)
+        keep = {d.isoformat() for d in days}
+        for key in [k for k in self._ids if k[1] not in keep]:
             del self._ids[key]
-        ids = self._ids.get((stop_code, day.isoformat())) or stride.stop_ids(self.fetch, stop_code, day)
+        for key in [k for k in self._empty_at if k[1] not in keep]:
+            del self._empty_at[key]
+        main = window_start.astimezone(self.tz).date()
+        ids: list[int] = []
+        for day in days:
+            key = (stop_code, day.isoformat())
+            got = self._ids.get(key)
+            if not got and (day == main or MONO() - self._empty_at.get(key, -EMPTY_RETRY_S) >= EMPTY_RETRY_S):
+                got = stride.stop_ids(self.fetch, stop_code, day)
+                if got:
+                    self._ids[key] = got
+                elif day != main:
+                    self._empty_at[key] = MONO()  # the other day's snapshot may not be loaded yet: asked again every EMPTY_RETRY_S, not every pass
+            ids += [i for i in (got or []) if i not in ids]
         if not ids:
             raise UnknownStop(str(stop_code))
-        self._ids[(stop_code, day.isoformat())] = ids
         rows = stride.normalize_arrivals(stride.fetch_arrivals(self.fetch, ids, window_start, window_end))
         for row in rows:
             if not row["dest"] and row["ride"] is not None:
@@ -70,6 +103,7 @@ class ScheduledProvider:
 
 
 PLAN_LOOKUPS_PER_PASS = 12  # rides whose planned stop list is read per pass (cached for the day afterwards): a first pass never becomes a burst
+PLAN_NEW_LOOKBACK_S = 900   # FIX-CU5-2573 (CU5-08): a ride planned further back gets a FIRST plan lookup no more (it was followed before, or not at all)
 
 
 class RealtimeProvider:
@@ -122,8 +156,10 @@ class RealtimeProvider:
             if at is None or r.get("ride") is None or r.get("line_ref") is None:
                 continue
             if not self.plans.has(r["ride"]):
-                if at > horizon or self._budget <= 0:
-                    continue  # beyond the horizon or over this pass's budget: scheduled until a later pass reads its plan
+                if at > horizon or self._budget <= 0 or at < now - dt.timedelta(seconds=PLAN_NEW_LOOKBACK_S):
+                    # beyond the horizon or over this pass's budget: scheduled until a later pass reads its plan; FIX-CU5-2573 (CU5-08): a
+                    # ride planned long ago is followed only when its plan is already known (the budget stays for the coming rides)
+                    continue
                 self._budget -= 1
             try:
                 rp = self.plans.ride(r["ride"], stop_code)

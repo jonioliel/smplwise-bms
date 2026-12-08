@@ -21,7 +21,7 @@ RESET_KINDS = ("reset", "replaced")
 class Anchor:
     at: dt.datetime
     reading_wh: Decimal | None
-    kind: str  # reading | interpolated | carried | last_report | first_reading | manual (set by the bill) | none
+    kind: str  # reading | interpolated | carried | last_report | first_reading | manual (set by the bill) | none | pruned (CU4-04: raw readings no longer kept)
 
 
 @dataclass
@@ -59,6 +59,32 @@ def _gap(br: Any) -> tuple[dt.datetime, dt.datetime] | None:
     if b is not None and a is not None and a - b >= LONG_GAP:
         return (b, a)
     return None
+
+
+PRUNE_MARGIN = dt.timedelta(hours=1)  # CU4-04: data this close before the first raw row may be that row's own edge bucket
+
+
+def _measured_before(provider: BillingReadings, meter_id: str, start: dt.datetime, first_at: dt.datetime) -> bool:
+    """CU4-04: is there measured consumption between the window start and the meter's oldest raw reading still kept? Yes = the raw
+    readings were pruned (the quarter-hour buckets live 26 months, the raw rows `raw_retention_days`), not a meter added during the
+    period. Read from the consumption data up to PRUNE_MARGIN before that row (its own edge bucket is prorated by time); a window
+    older than the quarter-hour retention answers only for local-midnight edges (ValueError) - then the meter's counter life decides
+    (it began before the window = it existed and its readings are gone). Anything that cannot be told counts as "not pruned"."""
+    to = first_at - PRUNE_MARGIN
+    if to <= start:
+        return False  # the first kept row is at the very start: nothing worth a different note
+    try:
+        c = provider.consumption(meter_id, start, to)
+        return getattr(c, "wh", None) is not None and getattr(c, "coverage", "none") != "none"
+    except ValueError:
+        pass
+    epochs = getattr(provider, "epochs", None)
+    if epochs is None:
+        return False
+    try:
+        return any(e.started_at < start for e in epochs(meter_id, None, first_at))
+    except Exception:  # noqa: BLE001 - see the docstring
+        return False
 
 
 def data_until(provider: BillingReadings, meter_id: str) -> dt.datetime | None:
@@ -142,6 +168,11 @@ def meter_window(provider: BillingReadings, meter_id: str, bounds: list[dt.datet
             # was measured before it, so the energy billed starts there: the opening reading IS that first reading, at its own
             # instant - end - start then equals the consumption, instead of an empty start column.
             start = Anchor(first_at, Decimal(int(first_wh)), "first_reading")
+            if _measured_before(provider, meter_id, w_start, first_at):
+                # CAL-BILL-2580 (CU4-04): the raw readings around the period start were pruned (`raw_retention_days`), not missing:
+                # the quarter-hour / daily data hold consumption before that "first" row, and the bill charges it. No opening reading
+                # then - kind `pruned` (a note of its own on the bill), never "consumption before it was not measured and not billed".
+                start = Anchor(w_start, None, "pruned")
         g = _gap(br)
         if g:
             gaps.append(g)

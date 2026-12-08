@@ -415,6 +415,8 @@ class EnergyVatRate(WireModel):
     id: str
     effective_from: str
     rate_percent: str
+    used: bool = False
+    """UTIL-FOLLOWUPS-2580 (additive): a numbered bill used this rate - it can no longer be deleted."""
 
 
 class EnergyVatRates(WireModel):

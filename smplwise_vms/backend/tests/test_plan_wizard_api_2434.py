@@ -197,9 +197,10 @@ def test_a_camera_the_editor_does_not_reach_is_refused_and_counted(settings):
         {"resource_type": "ha_entity", "resource_id": "light.living", "x": 0.5, "y": 0.5},
         {"resource_type": "camera", "resource_id": "cam-yard", "x": 0.5, "y": 0.6},
     ], headers=as_user("ella"))
-    # a floor editor places devices; a camera it does not already reach would widen who sees it (T055 B1): 403, counted
-    assert [a["resource_id"] for a in out["placed"]] == ["light.living"]
-    assert [(rid, st) for rid, st, _code in out["refused"]] == [("cam-yard", 403)]
+    # a camera it does not already reach would widen who sees it (T055 B1): 403, counted. FIX-SA4-2572 (SA4-01, owner decision a):
+    # a device placed nowhere yet widens reach the same way - placed by an installation-wide placement editor only, 403 and counted too
+    assert [a["resource_id"] for a in out["placed"]] == []
+    assert [(rid, st) for rid, st, _code in out["refused"]] == [("light.living", 403), ("cam-yard", 403)]
 
 
 def test_back_to_upload_an_abandoned_draft_would_take_the_anchors_so_the_wizard_discards_it(settings):

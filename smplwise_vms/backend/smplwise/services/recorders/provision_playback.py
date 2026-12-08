@@ -52,6 +52,9 @@ from ...errors import ApiError, field_error
 from ..child_env import minimal_env
 from ..recordings import SearchResult, Segment, merge
 from ..timeutil import iso_utc
+from .. import video_text  # noqa: F401 - registers `recordings.*` (FIX-VD4-2572: the notes of the search)
+from ...i18n import join as _join
+from ...i18n import t as _t
 from . import provision_isr as pisr
 from . import provision_isr_xml as px
 from . import provision_time as pt
@@ -343,6 +346,14 @@ class ProvisionPlayback:
         """Recording segments of `channel` overlapping the UTC window [start, end), as Arx `Segment`s (track_id = channel,
         raw device strings kept; end_raw = the device's endtime or `<start_raw>+<seconds>s`). Paged by cursor past the
         1000-item cap; `coverage` is `partial` when MAX_REQUESTS ran out, never "no recordings"."""
+        return self._search(channel, start, end, kinds)[0]
+
+    def _search(self, channel: int, start: dt.datetime, end: dt.datetime, kinds: Iterable[str] | None = None
+                ) -> tuple[SearchResult, list[tuple[dt.datetime, dt.datetime]]]:
+        """`search` plus the UTC spans of the segments placed by a guess in the repeated autumn hour (the export marks a file cut from
+        one of them). FIX-VD4-2572 (VD4-11): such a segment makes the answer `partial` - its occurrence is a guess, as on the Hikvision
+        path - and so does a guessed segment whose OTHER reading would fall inside the window (it may be missing), and a full page whose
+        last item cannot move the cursor (the rest of the window was never read)."""
         ch = _channel(channel)
         if start.tzinfo is None or end.tzinfo is None:
             raise ApiError(422, "validation", "זמן בלי אזור זמן.")
@@ -355,13 +366,14 @@ class ProvisionPlayback:
         tz, source = self.zone()
         ws, we, widened = pt.wall_window(start, end, tz)
         if not types:  # the device records none of the asked kinds
-            return SearchResult([], "complete", 0, 0, iso_utc(dt.datetime.now(pt.UTC)), _zone_label(tz, source, self.tz_name), "no such record type on the device")
+            return SearchResult([], "complete", 0, 0, iso_utc(dt.datetime.now(pt.UTC)), _zone_label(tz, source, self.tz_name), "no such record type on the device"), []
         with _CACHE_LOCK:
             lock = _SEARCH_LOCKS.setdefault(self.adapter.device_key, threading.Lock())
         sections: list[pt.Section] = []
         requests = 0
         coverage = "complete"
         cursor = ws
+        stuck = False
         with lock:
             while True:
                 if requests >= MAX_REQUESTS:
@@ -378,31 +390,48 @@ class ProvisionPlayback:
                 except ValueError:
                     coverage = "partial"
                     break
-                if nxt <= cursor or nxt >= we:
+                if nxt <= cursor:
+                    coverage, stuck = "partial", True  # FIX-VD4-2572 (VD4-11): a full page that cannot move the cursor - the rest is unread
+                    break
+                if nxt >= we:
                     break
                 cursor = nxt
         resolved = pt.resolve_sections(_dedupe(sections), tz)
         segments: list[Segment] = []
         ambiguous = 0
+        guessed: list[tuple[dt.datetime, dt.datetime]] = []
+        maybe_missing = 0
         for r in resolved:
-            if r.end <= start or r.start >= end or r.end <= r.start:
-                continue
             kind = kind_of(r.section.rec_type)
             if wanted is not None and kind not in wanted:
                 continue
+            if r.end <= start or r.start >= end or r.end <= r.start:
+                if r.ambiguous and r.end > r.start:
+                    # FIX-VD4-2572 (VD4-11): the guess put it outside the window - the other occurrence of its digits may lie inside
+                    other = pt.wall_to_utc(r.section.start_raw, tz, 1)
+                    if other != r.start and other < end and other + (r.end - r.start) > start:
+                        maybe_missing += 1
+                continue
             ambiguous += r.ambiguous
+            if r.ambiguous:
+                guessed.append((max(r.start, start), min(r.end, end)))
             end_raw = r.section.end_raw or f"{r.section.start_raw}+{r.section.seconds}s"
             segments.append(Segment(start_at=iso_utc(max(r.start, start)), end_at=iso_utc(min(r.end, end)), kind=kind,
                                     track_id=ch, start_raw=r.section.start_raw, end_raw=end_raw))
-        notes = []
-        if coverage == "partial":
+        notes: list[Any] = []
+        if stuck:
+            notes.append(_t("recordings.stuck_page"))
+        elif coverage == "partial":
             notes.append(f"request cap ({MAX_REQUESTS} x {DEVICE_CAP}) reached")
         if ambiguous:
             notes.append(f"{ambiguous} segment(s) in the repeated DST hour placed by assumption")
+        if ambiguous or maybe_missing:
+            coverage = "partial"  # FIX-VD4-2572 (VD4-11): as the Hikvision path - a guessed occurrence is never "complete"
+            notes.append(_t("recordings.repeated_hour"))
         if widened:
             notes.append("query widened around a DST change")
         return SearchResult(segments=merge(segments), coverage=coverage, matches=len(sections), pages=requests,
-                            searched_at=iso_utc(dt.datetime.now(pt.UTC)), timezone=_zone_label(tz, source, self.tz_name), note="; ".join(notes))
+                            searched_at=iso_utc(dt.datetime.now(pt.UTC)), timezone=_zone_label(tz, source, self.tz_name), note=_join("; ", notes)), guessed
 
     # ---------------------------------------------------------------- playback
 
@@ -475,7 +504,7 @@ class ProvisionPlayback:
         (server-side only; `rtsp_download` is the matching Worker.downloader). Sizes are unknown (None)."""
         from ..exports import ExportFile
 
-        result = self.search(channel, start, end)
+        result, guessed = self._search(channel, start, end)
         files = []
         for seg in result.segments:
             s, e = _parse_iso(seg.start_at), _parse_iso(seg.end_at)
@@ -485,9 +514,12 @@ class ProvisionPlayback:
                 req = self.playback_request(channel, pos, part_end, stream=stream, action="backup")
                 # security review HIGH (2026-10-04): only the device-side request is stored (export_jobs.payload_json must hold
                 # no credentials, migration 0002); the download rebuilds the URL from the camera's CURRENT recorder connection
+                # FIX-VD4-2572 (VD4-11): a file cut from a segment placed by a guess, or whose RTSP request starts at wall-clock digits the
+                # repeated hour names twice (the recorder may send the other occurrence), carries guessed times - the manifest says so
+                guess = req.ambiguous or any(g0 < part_end and pos < g1 for g0, g1 in guessed)
                 files.append(ExportFile(name=f"ch{req.channel}_{req.wall_date}_{req.wall_time.replace(':', '')}", start_at=iso_utc(pos),
                                         end_at=iso_utc(part_end), start_raw=seg.start_raw, end_raw=seg.end_raw, size=None,
-                                        playback_uri=device_request(req.url)))
+                                        ambiguous=guess, playback_uri=device_request(req.url)))
                 pos = part_end
         return files, result.coverage
 

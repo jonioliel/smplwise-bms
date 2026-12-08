@@ -233,6 +233,8 @@ class _Ctx:
         rows = store.areas_with_floor(conn)
         self.areas = {r["area_id"]: r["name"] for r in rows}
         self.floors = {r["area_id"]: (r["floor_id"], r["floor_name"], r["floor_level"]) for r in rows}
+        # FIX-SA5-2573 / SA5-06: the caller's sensor scope, for the power part (a unit's plug is judged like its door sensor)
+        self.scope = ta.Scope(conn, principal) if principal is not None else None
 
 
 def _phase3(ctx: _Ctx, u: sqlite3.Row, rules: dict[str, Any], te: sqlite3.Row | None, reading: dict[str, Any], ents: dict[str, sqlite3.Row],
@@ -256,10 +258,12 @@ def _phase3(ctx: _Ctx, u: sqlite3.Row, rules: dict[str, Any], te: sqlite3.Row | 
     hl = ti.health(conn, u["id"], te, reading["source"], rules, ts, connected=ctx.connected)
     ins = ctx.insights.get(u["id"]) or {}
     dins = ins.get("door") if door_visible and u["door_entity_id"] else None
-    duty = ins.get("duty") if u["power_entity_id"] else None
+    # FIX-SA5-2573 / SA5-06: the power part (watts, on / off, the plug's name, the duty cycle) only for a caller who sees the power sensor
+    power_visible = bool(u["power_entity_id"]) and (ctx.scope is None or ctx.scope.sees(u["power_entity_id"]))
+    duty = ins.get("duty") if power_visible else None
     out["health"] = {**hl, "issues": hl["issues"] + (["recovery"] if dins and dins.get("slow") else []) + (["duty"] if duty and duty.get("rising") else [])}
     out["insights"] = {"door": dins, "duty": duty, "computed_at": ins.get("computed_at")}
-    if u["power_entity_id"]:
+    if power_visible:
         pe = ents.get(u["power_entity_id"])
         w = t.power_of(pe, connected=ctx.connected)
         out["power"] = {"w": w, "on": None if w is None else w >= float(rules["compressor_on_w"]), "sensor_name": t.friendly(pe, u["name"])}
@@ -301,6 +305,8 @@ def _unit_out(ctx: _Ctx, u: sqlite3.Row, door_visible: bool, ents: dict[str, sql
     dstate = learner.state_of(conn, u["id"]) if u["defrost_mode"] == "learn" else None
     lo = int(ts - 86400)
     st24 = t.stats(conn, u, rules, lo, int(ts), ts)
+    if not door_visible:  # FIX-SA5-2573 / SA5-06: the door numbers of the last 24 h follow the door sensor, as in the history route
+        st24.update(door_opens=0, door_total_min=0, door_longest_min=0)
     out: dict[str, Any] = {
         "id": u["id"], "name": u["name"], "kind": u["kind"], "area_id": u["area_id"], "area_name": ctx.areas.get(u["area_id"] or ""),
         "low": low, "high": high, "hard_max": round(high + float(rules["defrost_hard_margin"]), 2), "band_mode": u["band_mode"],
@@ -445,6 +451,20 @@ def _report_units(conn: sqlite3.Connection, principal: Principal, ids: list[str]
     return rows, {i for i in ids if vis[i][1]}
 
 
+HACCP_MAX_UNIT_DAYS = 3000  # FIX-UTIL-A-2570 (review CU2-22): one HACCP report is at most units x days = 3,000 (30 units for 100 days)
+
+
+def _haccp_cap(layout: str, rows: list[sqlite3.Row], lo: int, hi: int) -> None:
+    """The HACCP layout computes a verdict per unit per day (several queries each): bounded, an honest 422 above the cap."""
+    if layout != "haccp":
+        return
+    days = max(1, -(-(int(hi) - int(lo)) // 86400))
+    if len(rows) * days > HACCP_MAX_UNIT_DAYS:
+        raise ApiError(422, "report_too_large", "הדוח גדול מדי; יש לצמצם טווח או יחידות.",
+                       details={"fields": ["range", "units"], "max_unit_days": HACCP_MAX_UNIT_DAYS, "unit_days": len(rows) * days,
+                                "message_en": "The report is too large; narrow the range or the units."})
+
+
 def _wa_error(e: Any) -> ApiError:
     return ApiError(422, e.code, e.message, details={"fields": e.fields, "message_en": e.message_en})
 
@@ -461,6 +481,7 @@ def report_preview(units: str = Query(..., max_length=2000), range: str = Query(
     ts = now_ts()
     lo, hi = _report_range(conn, range, start, end, ts)
     rows, doors = _report_units(conn, principal, [u for u in units.split(",") if u])
+    _haccp_cap(layout, rows, lo, hi)
     model = rep.build(conn, rows, doors, lo, hi, lang, ts, chart=bool(chart), events=bool(events), signature=bool(signature), layout=layout, samples=bool(samples))
     return {**rep.preview_trim(model), "range_text": rep.range_text(model), "text_summary": rep.text_summary(model, external=bool(external)), "filename": rep.filename(model)}
 
@@ -474,6 +495,7 @@ def _render_pdf(conn: sqlite3.Connection, principal: Principal, units: str, rang
     ts = now_ts()
     lo, hi = _report_range(conn, range, start, end, ts)
     rows, doors = _report_units(conn, principal, [u for u in units.split(",") if u])
+    _haccp_cap(layout, rows, lo, hi)
     model = rep.build(conn, rows, doors, lo, hi, lang, ts, chart=bool(chart), events=bool(events), signature=bool(signature), layout=layout, samples=bool(samples),
                       people=people)
     try:
@@ -793,7 +815,9 @@ def get_settings(principal: Principal = Depends(_manage_ro), conn: sqlite3.Conne
     r = store.settings_version(conn)
     return {"rules": t.load_defaults(conn), "code_defaults": t.code_defaults(), "row_version": r["row_version"] if r else 0,
             "rule_specs": {k: {"type": s[0], "min": s[2], "max": s[3], **({"choices": list(t.CHOICES[k])} if k in t.CHOICES else {})}
-                           for k, s in {**t.RULES, **t.INSTALLATION}.items()}}
+                           for k, s in {**t.RULES, **t.INSTALLATION}.items()},
+            # UTIL-FOLLOWUPS-2580 (additive): the keys only the system administrator changes, and whether this caller may change them
+            "configure_keys": sorted(t.CONFIGURE_KEYS), "can_configure": authorize(conn, principal, CONFIGURE, INSTALLATION).allowed}
 
 
 @router.put(f"{API}/settings", **wire(W.TempSettings))
@@ -806,9 +830,15 @@ def put_settings(body: SettingsIn, principal: Principal = Depends(_manage_w), co
         new = t.validate_rules(body.rules, installation=True)
     except t.Invalid as e:
         raise _invalid(e) from None
+    # UTIL-FOLLOWUPS-2580: a system-administrator key (the HACCP coverage threshold) changes only with system.configure - the audited 403
+    # of `require`; a manager saving the other defaults sends it unchanged (or not at all) and is not refused
+    before, defaults = t.load_defaults(conn), t.code_defaults()
+    moved = {k: (before.get(k), new.get(k, defaults[k])) for k in t.CONFIGURE_KEYS if before.get(k) != new.get(k, defaults[k])}
+    if moved:
+        require(conn, principal, CONFIGURE, INSTALLATION)
     store.put_settings(conn, json.dumps(new), principal.user_id, now_iso())
     audit(conn, actor=principal, action="infra.temperature.settings.update", decision="allowed", resource_type="infra_temperature_settings", resource_id="settings",
-          details={"keys": sorted(new)})
+          details={"keys": sorted(new), **({"configure": {k: {"from": a, "to": b} for k, (a, b) in sorted(moved.items())}} if moved else {})})
     return get_settings(principal, conn)
 
 

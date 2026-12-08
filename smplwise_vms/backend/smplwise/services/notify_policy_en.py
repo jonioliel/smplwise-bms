@@ -76,6 +76,7 @@ TEMPLATES_EN: dict[str, tuple[str, str, str]] = {
     'door.emergency.partial': ('Emergency: not all doors confirmed', '{failed} of {count} doors did not confirm.', 'Emergency mode ended'),
     'door.emergency.verify': ('Emergency mode active after restart', '{kind} for {count} doors ({scope}) is still in effect in the system. Verify the door state in the access system and release if needed.', 'Emergency mode ended'),
     'door.emergency.link_lost': ('No link to the access system during emergency mode', '{kind} ({scope}): no link to the access system, so it cannot be confirmed or released. Act manually at the doors.', 'Link restored'),
+    'door.emergency.release_failed': ('Emergency: release failed', '{kind} ({scope}): the release command reached no door. Emergency mode is still in effect - release again.', 'Emergency mode ended'),
     'door.emergency.released': ('Emergency mode ended', '{kind} released ({scope}).', 'Ended'),
     'door.emergency.drill': ('Emergency drill', '{kind} drill ({scope}) - no real action.', 'Ended'),
     'incident.opened': ('Live incident', '{name} · {place}.', 'Incident closed'),
