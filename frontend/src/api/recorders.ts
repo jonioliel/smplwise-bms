@@ -52,6 +52,11 @@ export const recorderWrites = (id: string) => get<RecorderWrites>(`recorders/${e
 export const setRecorderWrites = (id: string, enabled: boolean, confirm = false) =>
   patch<RecorderWrites>(`recorders/${enc(id)}/writes`, enabled ? { enabled, confirm } : { enabled });
 export const recorderHealth = (id: string) => get<Wire.RecorderHealth>(`recorders/${enc(id)}/health`);
+/** PROVISION-V2-2590: what to type into a Provision-ISR NVR's alarm-server page (address, port, the url path with this recorder's push
+ * token, heartbeat), whether it fits that form and whether the add-on's 18091/tcp is mapped. `system.configure`; the path is a secret
+ * (never stored by the browser: `no-store`). Read-only: nothing is sent to the device. 409 for another vendor. */
+export type RecorderPushSetup = Wire.RecorderPushSetup;
+export const recorderPushSetup = (id: string) => get<RecorderPushSetup>(`recorders/${enc(id)}/push-setup`);
 
 /** Operator wording of a recorder's state (one short word or phrase; no infrastructure names). */
 export const STATE_TEXT: Record<RecorderState, string> = {

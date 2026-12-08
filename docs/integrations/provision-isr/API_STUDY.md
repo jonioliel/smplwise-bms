@@ -333,7 +333,7 @@ Basic; Arx connects over HTTPS 443 with a pinned certificate. What the live log 
 both units with `source_error`** (a device error that is not one of the codes 1 / 4 / 7 / 9 / 10 / 11 / 12; the log did not
 name it). The owner's first raw capture (2026-12-08, `private-evidence/nmc-provision/`) holds no device document: one NVR answered
 every command (`GetDeviceInfo` included, which Arx reads fine) with an empty `HTTP 404`, the other was not reachable from
-the capture host - runs 1 and 2 used plain HTTP on port 80, while Arx uses HTTPS 443 with a pinned certificate. So the parsers are built from the v2.1 guide and made
+the capture host - runs 1 and 2 used plain HTTP on port 80, while Arx uses HTTPS 443 with a pinned certificate (run 3 over HTTPS: section 6.6). So the parsers are built from the v2.1 guide and made
 tolerant, and the fixtures in `smplwise_vms/backend/tests/fixtures/provision_v2/` are synthetic. Note: an empty `404` is
 what Arx logs as `source_error` without an errorCode, which fits the `GetAlarmStatus` symptom; the fallback covers it.
 
@@ -347,6 +347,33 @@ what Arx logs as `source_error` without an errorCode, which fits the `GetAlarmSt
 | Health | the disk alarms of `deviceAlarmStatus` feed the existing "recorder reports a disk fault" condition; `details.provision_api` = level, apiVersion, number of listed commands, v2 reads in use, the alarm read that answered last (JSON only). |
 | Logging | every device failure line carries the command, HTTP status and errorCode with its name (`source_error (GetAlarmStatus, HTTP 400, errorCode 3 invalid_xml_content)`), never the device's `errorDesc`, an address or a credential. The v2.1 error table (6, 8, 13-16, 18-21, 23, 79) is named; errorCode 8 (password expired) is a credentials refusal. |
 | Writes | unchanged and frozen: no new `Set*` path; `GetChannelInfo` / `GetAlarmStatusInfo` are reads in `READ_COMMANDS`. |
+
+### 6.6 The first v2 site answers no alarm-status read: events by push only (capture run 3, 2026-12-08)
+
+Run 3 of the owner's read-only capture (HTTPS 443 with the pinned certificate, the way Arx connects; raw files stay in
+`private-evidence/`, never in git) corrected section 6.5:
+
+- `GetSupportedAPIs` answers on both 1.4.12 units (`config version="2.0.0"`, `applicationInterfaces` with an `itemType` row and
+  CDATA items; 142 and 143 names: 140 and 141 commands plus `channel_talk` and `profile_talk`). It lists **neither `GetAlarmStatus` nor `GetAlarmStatusInfo`** (nor `GetDeviceDetail`), and
+  all three answer `HTTP 400` with an empty body. So short polling has no command on these units, and the 6.5 fallback
+  between the two reads cannot help there. `GetChannelInfo`, `GetChannelList`, `GetAlarmServerConfig` and
+  `SetAlarmServerConfig` are listed.
+- `GetChannelInfo` there: a `types/channelStatus` enum block (`online`, `offline`, `videoOn`, `videoLoss`), an `itemType` row,
+  then items whose `channelId` is a CHILD ELEMENT (not an attribute), `name` (maxLen 20) and `status` in CDATA; no `ip`, no
+  `attribute` on an NVR.
+- `GetAlarmServerConfig` (the alarm-server form): `switch` (false), `serverAddr` (string, maxLen 15: IPv4 only), `serverPort`
+  (10-65535, factory 80), `url` (maxLen 60), `enableHeartbeat` (false), `heartbeatInterval` (min 5, factory 10).
+
+So events on these units are **push only**: the NVR posts to `http://<serverAddr>:<serverPort><url>`. The adapter's token path
+`/<32 hex>/SendAlarmStatus` is 49 characters (fits 60); `serverAddr` must be the HA host's IPv4 address (a host name does not fit).
+
+| Need | Adapter behaviour (PROVISION-V2-2590, second part) |
+|---|---|
+| No alarm-status read listed | `push_only()`: the device's own list is known and names neither read. `alarm_levels()` then returns no levels WITHOUT a request (one info line: `GetSupportedAPIs lists no alarm-status read; alarms arrive only by push (alarm server)`), so the 2-second poll never sends the 400 reads. `poll_events` still reads `GetChannelInfo`: camera offline / back online events keep working. The stale fallback of push mode calls the same `poll_events`, so it never polls the alarm reads either. An unknown list (v1, or not answered) is not push-only: the v1 path is unchanged. |
+| Connection test / health | warning `events_push_only` (from the cached list only, no extra request); health `details.provision_api.events = "push"`, `alarm_read = "none"`, no `alarms` error; the health card shows "קבלת התראות: בדחיפה בלבד" with the next step. |
+| Push target for the owner | `GET /api/v1/recorders/{id}/push-setup` (system.configure, `Cache-Control: private, no-store`, read-only): host (configured `push_advertise_host`, else the HA host interface on the NVR's network from the Supervisor's `/network/info`), port (configured `push_advertise_port`, else the host port the Supervisor reports for `18091/tcp`, else 18091), the url path with the token, heartbeat, the form's limits (`host_fits` IPv4 <= 15, `path_fits` <= 60), `port_mapping` (`mapped` / `not_mapped` / `unknown`, from `GET /addons/self/info` `network`), whether the listener runs and what it received. Shown in the NVR connection settings ("יעד דחיפת התראות", the path masked until "הצג"). |
+| Push receiver | tolerant: a v2 `messageType alarmStatus` whose items sit beside `messageType` (no `alarmStatusInfo` wrapper) is read; `keepalive` / `heartbeat` are heartbeats; an XML body of an unknown shape is counted (`unknown`) and its element NAMES (never a value, attribute, address or token) are logged once per shape; an authenticated post to an unknown path is still 404, counted (`unknown_paths`) and its name logged once (token stripped). The first real post therefore teaches the format. |
+| Writes | unchanged: pointing the NVR at the add-on stays a manual step on the NVR's page, or the existing `configure_push` behind the per-recorder writes switch (no new button in this change). |
 
 ## 7. Mapping to Arx (adapter seam)
 

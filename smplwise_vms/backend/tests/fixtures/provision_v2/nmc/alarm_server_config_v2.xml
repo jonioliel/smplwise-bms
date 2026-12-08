@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<config version="2.0.0" xmlns="http://www.ipc.com/ver10">
+	<alarmServer>
+		<switch type="boolean">false</switch>
+		<serverAddr type="string" maxLen="15"><![CDATA[]]></serverAddr>
+		<serverPort type="uint16" min="10" max="65535">80</serverPort>
+		<url type="string" maxLen="60"><![CDATA[]]></url>
+		<enableHeartbeat type="boolean">false</enableHeartbeat>
+		<heartbeatInterval type="uint16" min="5" max="65535">10</heartbeatInterval>
+	</alarmServer>
+</config>

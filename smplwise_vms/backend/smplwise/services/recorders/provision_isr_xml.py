@@ -808,18 +808,54 @@ def alarm_server_restore_document(values: dict[str, str]) -> str:
             + "".join(parts) + "</alarmServer></config>")
 
 
+KEEPALIVE_TYPES = ("", "keepalive", "heartbeat")
+STATUS_TYPES = ("alarmstatus", "alarmstatusinfo")
+PUSH_ENVELOPE = frozenset({"messageType", "deviceInfo", "dataTime", "alarmOutStatusInfo"})
+
+
 def parse_push(body: str | bytes) -> dict[str, Any]:
     """A message the device posts to the alarm server (v1 guide 5.3.2 tips; v2 long-polling / HTTP POST guide):
-    `{"kind": "status" | "heartbeat", "status": {(kind, id): bool}, "data_time": str | None, "channel": int | None}`.
-    v1: `<alarmStatusInfo>` + `<dataTime>` + `<deviceInfo>`; heartbeat = `<deviceInfo>` only. v2: `<messageType>alarmStatus |
-    keepalive` with `deviceInfo/channelId`. The device identity (name, serial, IP, MAC) is dropped."""
+    `{"kind": "status" | "heartbeat", "status": {(kind, id): bool}, "data_time": str | None, "channel": int | None,
+    "known": bool}`. v1: `<alarmStatusInfo>` + `<dataTime>` + `<deviceInfo>`; heartbeat = `<deviceInfo>` only. v2:
+    `<messageType>alarmStatus | keepalive` with `deviceInfo/channelId`. PROVISION-V2-2590 (tolerant until the first real
+    v2 post is seen): a v2 alarmStatus whose items sit beside `messageType` (no `<alarmStatusInfo>` wrapper) is read the same
+    way; an alarmStatus message with nothing readable is a status message with no levels and `known: False`, so the receiver
+    logs its element names once. The device identity (name, serial, IP, MAC) is dropped. Raises ET.ParseError for a document
+    that is not XML or not an alarm push at all."""
     root = parse(body)
     mtype = (text(root, "messageType") or "").lower()
     info = child(root, "alarmStatusInfo")
     dev = child(root, "deviceInfo")
     channel = to_int(text(dev, "channelId")) if dev is not None else None
     if info is not None:
-        return {"kind": "status", "status": parse_alarm_status_info(info), "data_time": text(root, "dataTime"), "channel": channel}
-    if mtype == "keepalive" or (dev is not None and mtype in ("", "keepalive")):
-        return {"kind": "heartbeat", "status": {}, "data_time": None, "channel": channel}
+        return {"kind": "status", "status": parse_alarm_status_info(info), "data_time": text(root, "dataTime"), "channel": channel, "known": True}
+    if mtype in STATUS_TYPES:
+        bare = [e for e in root if _local(e.tag) not in PUSH_ENVELOPE]
+        status = parse_alarm_status_info(_wrap(bare)) if bare else {}
+        return {"kind": "status", "status": status, "data_time": text(root, "dataTime"), "channel": channel, "known": bool(status)}
+    if mtype in KEEPALIVE_TYPES and (dev is not None or mtype):
+        return {"kind": "heartbeat", "status": {}, "data_time": None, "channel": channel, "known": True}
     raise ET.ParseError("not an alarm push message")
+
+
+def _wrap(elements: list[ET.Element]) -> ET.Element:
+    holder = ET.Element("alarmStatusInfo")
+    holder.extend(elements[:MAX_ITEMS])
+    return holder
+
+
+def element_names(body: str | bytes, limit: int = 40) -> list[str] | None:
+    """The distinct element names of a document, in document order, at most `limit` (each capped at 32 characters) - for
+    logging an unknown push shape once. Never a value, an attribute or text. None when the body is not XML."""
+    try:
+        root = parse(body)
+    except ET.ParseError:
+        return None
+    out: list[str] = []
+    for el in root.iter():
+        name = _local(el.tag)[:32]
+        if name and name not in out:
+            out.append(name)
+            if len(out) >= limit:
+                break
+    return out

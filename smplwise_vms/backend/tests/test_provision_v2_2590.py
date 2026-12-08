@@ -102,7 +102,7 @@ def test_v1_device_keeps_its_v1_reads(settings, fake):
     assert sent(fake, "GetSupportedAPIs") == 1
     assert sent(fake, "GetAlarmStatus") == 2 and sent(fake, "GetChannelList") == 2
     assert sent(fake, "GetAlarmStatusInfo") == 0 and sent(fake, "GetChannelInfo") == 0
-    assert a.api_facts() == {"level": "v1", "api_version": "1.7", "commands": None, "v2_reads": [], "alarm_read": "GetAlarmStatus"}
+    assert a.api_facts() == {"level": "v1", "api_version": "1.7", "commands": None, "v2_reads": [], "alarm_read": "GetAlarmStatus", "events": "poll"}
     assert fake.writes == []
 
 
@@ -316,7 +316,7 @@ def test_health_disk_alarms_from_device_alarm_status(settings, fake):
     r = a.read_health()
     assert r.disk_alarms == ("diskFull", "diskRWError"), "only disk alarms; illegal access is an event, not a disk state"
     assert r.details == {"provision_api": {"level": "v2", "api_version": "1.7", "commands": 16,
-                                           "v2_reads": ["GetAlarmStatusInfo", "GetChannelInfo"], "alarm_read": "GetAlarmStatusInfo"}}
+                                           "v2_reads": ["GetAlarmStatusInfo", "GetChannelInfo"], "alarm_read": "GetAlarmStatusInfo", "events": "poll"}}
     assert {c.channel: c.connected for c in r.channels}[3] is False and "alarms" not in r.errors
     assert sent(fake, "GetAlarmStatus") == 0 and fake.writes == []
 

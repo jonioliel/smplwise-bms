@@ -324,6 +324,10 @@ class ProvisionIsrAdapter:
         if challenge.get("auth_version") and info["auth"] != "vendor_v1_1":
             out.append({"code": "vendor_auth_version", "severity": "info", "dismissible": True,
                         "message": "ה־NVR מבקש גרסת אימות של היצרן שעדיין לא מומשה; אם הכניסה נכשלת, החליפו בשרת ה־API של המכשיר את סוג ההצפנה."})
+        if self.push_only_cached():  # PROVISION-V2-2590: no alarm-status read on this device - events only by push
+            out.append({"code": "events_push_only", "severity": "info", "dismissible": False,
+                        "message": "ה־NVR הזה שולח התראות רק בדחיפה (שרת התראות). הגדירו במכשיר את יעד הדחיפה שמוצג במסך החיבור, "
+                                   "ומפו את פורט TCP 18091 בהגדרות הרשת של התוסף."})
         return out
     def _base_url(self, port: int | None = None) -> str:
         if self.scheme == "https":
@@ -781,6 +785,26 @@ class ProvisionIsrAdapter:
         apis = self.supported_apis()
         return apis is not None and command in apis
 
+    def push_only(self) -> bool:
+        """True when the device's own GetSupportedAPIs is known and lists neither GetAlarmStatus nor GetAlarmStatusInfo (the
+        NMC units, 2026-12-08: 140/141 commands, both reads answer HTTP 400). Such a device sends alarms only by push (its
+        alarm-server page); polling it has no command. Unknown list (v1, or not answered) = False: the v1 path is unchanged."""
+        apis = self.supported_apis()
+        return apis is not None and not any(c in apis for c in ALARM_READS)
+
+    def push_only_known(self) -> bool | None:
+        """push_only() from the cache only (no request): None when the API list was never read for this device (or it expired)."""
+        with _AUTH_LOCK:
+            hit = _SUPPORT.get(self.device_key)
+        if hit is None or hit[0] <= _monotonic():
+            return None
+        apis = hit[1]
+        return apis is not None and not any(c in apis for c in ALARM_READS)
+
+    def push_only_cached(self) -> bool:
+        """push_only() from the cache only (no request): for the settings-screen warnings."""
+        return self.push_only_known() is True
+
     def api_level(self) -> str:
         """`v2` when the device answers GetSupportedAPIs (v2.1 firmware: NVR 1.4.12+, IPC 5.3.0+), else `v1`. Never guessed from
         the model or the firmware string."""
@@ -794,7 +818,8 @@ class ProvisionIsrAdapter:
             memo = _ALARM_READ.get(self.device_key)
         return {"level": "v2" if apis is not None else "v1", "api_version": (self._info or {}).get("api_version"),
                 "commands": len(apis) if apis is not None else None, "v2_reads": sorted(c for c in V2_READS if apis and c in apis),
-                "alarm_read": memo[1] if memo and memo[0] > _monotonic() else None}
+                "alarm_read": memo[1] if memo and memo[0] > _monotonic() else None,
+                "events": "push" if apis is not None and not any(c in apis for c in ALARM_READS) else "poll"}
 
     def channel_info_v2(self) -> list[dict[str, Any]] | None:
         """v2 GetChannelInfo (names, status and type in one call), or None when the device does not list it, answers an empty
@@ -1060,6 +1085,13 @@ class ProvisionIsrAdapter:
         tried in the same round, and the refused one is skipped for SUPPORT_SOFT_TTL_S. Both refused: the FIRST refusal is
         raised (with its device errorCode), so the log names the read the device was expected to answer, and the next round
         tries both again in the same order."""
+        if self.push_only():  # NMC run 3: the list names neither read and both answer HTTP 400 - never ask (no 400 every round)
+            with _AUTH_LOCK:
+                before = _ALARM_READ.get(self.device_key)
+                _ALARM_READ[self.device_key] = (_monotonic() + SUPPORT_TTL_S, "none")
+            if before is None or before[1] != "none":
+                _log.info("provision (%s): GetSupportedAPIs lists no alarm-status read; alarms arrive only by push (alarm server)", self.recorder_id)
+            return {}
         reads = {"GetAlarmStatus": self.alarm_status, "GetAlarmStatusInfo": self.alarm_status_v2}
         order = list(ALARM_READS)
         if self.has_api("GetAlarmStatusInfo"):

@@ -7,6 +7,7 @@ import './sw-field';
 import './sw-state-panel';
 import './frigate-summary';
 import './nvr-writes-switch';
+import './nvr-push-setup';
 import { he } from '../i18n/he';
 import { capabilitiesOfTest } from '../api/frigate';
 import { ApiError, describeError, fieldsOf } from '../api/client';
@@ -62,6 +63,8 @@ const WARNING_TEXT: Record<string, string> = {
   basic_over_http: tr('הסיסמה נשלחת בלי הצפנה (Basic על HTTP). מומלץ לבחור HTTPS.'),
   tls_trust_any: tr('תעודת ה־HTTPS אינה נבדקת. מומלץ לנעוץ את תעודת המכשיר.'),
   vendor_auth_version: tr('המכשיר מבקש גרסת אימות של היצרן שאינה נתמכת. אם הכניסה נכשלת, החליפו בשרת ה־API של המכשיר את סוג ההצפנה.'),
+  // PROVISION-V2-2590: the NVR lists no alarm-status read (the NMC units): its alarms arrive only by push
+  events_push_only: tr('ה־NVR הזה שולח התראות רק בדחיפה. אחרי השמירה הגדירו בו את יעד הדחיפה שמוצג כאן, ובחרו „אירועים: דחיפה מהמכשיר”.'),
 };
 /** 422 answers that name one field (`details.fields`, read through `fieldsOf`): the line is short and the field is marked invalid. */
 const FIELD_CODES = new Set(['host_refused', 'host_invalid', 'port_refused', 'port_invalid', 'username_invalid', 'username_required', 'password_required']);
@@ -500,6 +503,7 @@ export class NvrConnectionForm extends LitElement {
     return html`<div class="wrap" data-conn-form-root data-conn-state=${v.state}>
       ${!this.editing && hasConnection ? this.summary(v) : nothing}
       ${!this.editing && hasConnection && this.context === 'settings' && (v.vendor === 'hikvision' || v.vendor === 'provision_isr') ? html`<nvr-writes-switch recorder-id=${this.recorderId}></nvr-writes-switch>` : nothing}
+      ${!this.editing && hasConnection && this.context === 'settings' && v.vendor === 'provision_isr' ? html`<nvr-push-setup recorder-id=${this.recorderId}></nvr-push-setup>` : nothing}
       ${v.legacy_options_differ && !this.editing ? html`<div class="note" data-conn-legacy>${tr('פרטי חיבור ישנים בתשתית המערכת אינם בשימוש')}</div>` : nothing}
       ${this.editing ? this.form(v) : html`<div class="actions">
           <sw-button size=${this.btn} icon="edit" data-conn-edit @click=${() => { this.seed(); this.editing = true; this.msg = null; }}>${tr('עריכה')}</sw-button>
