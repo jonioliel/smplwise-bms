@@ -156,7 +156,9 @@ test('an older version needs the explicit approval box', async ({ page }) => {
   await c.locator('[data-wp-package="2.0.1-rc.10"] [data-wp-install-older]').click();
   const dlg = c.locator('sw-dialog[data-wp-dialog="install"]');
   await expect(dlg.locator('[data-wp-confirm]')).toHaveAttribute('disabled', '');
-  await dlg.locator('[data-wp-older-ack]').check();
+  // the approval is the shared switch (sw-toggle), not a hand-made check box
+  await dlg.locator('[data-wp-older-ack] [role="switch"]').click();
+  await expect(dlg.locator('[data-wp-older-ack] [role="switch"]')).toHaveAttribute('aria-checked', 'true');
   await dlg.locator('[data-wp-confirm]').click();
   await expect.poll(() => sent).toEqual([{ method: 'POST', path: '/install', body: { version: '2.0.1-rc.10', allow_downgrade: true } }]);
 });
