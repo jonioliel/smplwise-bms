@@ -31,16 +31,17 @@ export class SwWebrtcReach extends LitElement {
   @state() private loading = false;
   @state() private error = '';
 
+  // RELEASE-2590-ALL: every size on the design tokens (design ratchet: no px literal); the hairlines are 'thin'
   static styles = css`
-    :host { display: block; direction: rtl; font: inherit; color: inherit; margin-block-start: 12px; padding-block-start: 10px; border-block-start: 1px solid var(--sw-border); }
-    .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-block-end: 6px; }
-    .title { font-weight: 600; display: flex; align-items: center; gap: 8px; }
-    .text { font-size: var(--sw-fs-base); margin-block-end: 6px; }
+    :host { display: block; direction: rtl; font: inherit; color: inherit; margin-block-start: var(--sw-s-3); padding-block-start: calc(var(--sw-s-5) / 2); border-block-start: thin solid var(--sw-border); }
+    .head { display: flex; align-items: center; justify-content: space-between; gap: var(--sw-s-2); flex-wrap: wrap; margin-block-end: var(--sw-s-1h); }
+    .title { font-weight: 600; display: flex; align-items: center; gap: var(--sw-s-2); }
+    .text { font-size: var(--sw-fs-base); margin-block-end: var(--sw-s-1h); }
     .muted { color: var(--sw-text-2); font-size: var(--sw-fs-xs); }
-    .classes { display: flex; flex-wrap: wrap; gap: 6px; margin-block: 6px; }
-    .cls { padding: 2px 8px; border-radius: var(--sw-r-md); background: var(--sw-surface-2); font-size: var(--sw-fs-xs); }
-    .cls[data-outside] { outline: 1px solid var(--sw-success-text); }
-    ol { margin: 6px 0 0; padding-inline-start: 20px; display: grid; gap: 4px; font-size: var(--sw-fs-base); }
+    .classes { display: flex; flex-wrap: wrap; gap: var(--sw-s-1h); margin-block: var(--sw-s-1h); }
+    .cls { padding: calc(var(--sw-s-1) / 2) var(--sw-s-2); border-radius: var(--sw-r-md); background: var(--sw-surface-2); font-size: var(--sw-fs-xs); }
+    .cls[data-outside] { outline: thin solid var(--sw-success-text); }
+    ol { margin: var(--sw-s-1h) 0 0; padding-inline-start: var(--sw-s-5); display: grid; gap: var(--sw-s-1); font-size: var(--sw-fs-base); }
     .err { color: var(--sw-danger-text); font-size: var(--sw-fs-base); }
   `;
 

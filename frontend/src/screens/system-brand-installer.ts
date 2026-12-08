@@ -67,7 +67,7 @@ export class SystemBrandInstaller extends LitElement {
   @state() private warnings: string[] = [];
 
   static styles = [settingsStyles, css`
-    :host { display: block; --bi-dark-ink: #e8edf7; /* COLOR-LITERAL-A-2480: the dark preview's ink, written once */ --bi-stub: #8a93a6; }
+    :host { display: block; --bi-dark-ink: #e8edf7; /* COLOR-LITERAL-A-2480: the dark preview's ink, written once */ --bi-light-ink: #1d2433; /* the light preview's ink, written once (RELEASE-2590-ALL) */ --bi-stub: color-mix(in srgb, var(--bi-light-ink) 55%, transparent); }
     .bcard { display: flex; flex-direction: column; gap: 10px; }
     .top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .tabs { display: inline-flex; align-self: flex-start; gap: 2px; padding: 3px; border-radius: var(--sw-r-md); background: var(--sw-surface-3); max-inline-size: 100%; overflow-x: auto; scrollbar-width: none; }
@@ -106,11 +106,11 @@ export class SystemBrandInstaller extends LitElement {
     .lbox .lt .sp { flex: 1; }
     .acts { display: flex; gap: 6px; flex-wrap: wrap; }
     .tile { display: grid; place-items: center; min-block-size: 84px; border: 1px solid var(--sw-border-strong); border-radius: var(--sw-r-md); padding: 12px; }
-    .tile.light, .mini.l { background: #ffffff; }
+    .tile.light, .mini.l, .hbar { background: #ffffff; }
     .tile.dark, .mini.d { background: #0d1220; color: var(--bi-dark-ink); }
     .drop { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-block-size: 84px; padding: 8px; border: 1.5px dashed var(--sw-border-strong); border-radius: var(--sw-r-md); color: var(--sw-text-2); font-size: var(--sw-fs-sm); text-align: center; }
     .meta { font-size: var(--sw-fs-xs); color: var(--sw-text-3); }
-    .mini { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px 10px; border-radius: var(--sw-r-md); border: 1px solid var(--sw-border-strong); text-align: center; color: #1d2433; }
+    .mini { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px 10px; border-radius: var(--sw-r-md); border: 1px solid var(--sw-border-strong); text-align: center; color: var(--bi-light-ink); }
     .mini.d { color: var(--bi-dark-ink); }
     .mini b { font-size: var(--sw-fs-sm); overflow-wrap: anywhere; unicode-bidi: plaintext; }
     .mini span.c { font-size: var(--sw-fs-xs); opacity: 0.8; overflow-wrap: anywhere; unicode-bidi: plaintext; }
@@ -123,18 +123,19 @@ export class SystemBrandInstaller extends LitElement {
     input[type='file'] { display: none; }
     /* LOGO-INSTALLER-2590: the two choices are sw-segmented keys, as on the developer-logo card; a phone fills the row evenly */
     sw-segmented { align-self: flex-start; }
-    @media (max-width: 599px) { sw-segmented { display: flex; align-self: stretch; --sw-seg-key-flex: 1 1 auto; } }
+    @media (max-width: 37.4375em) { sw-segmented { display: flex; align-self: stretch; --sw-seg-key-flex: 1 1 auto; } }
     .fld .now { font-size: var(--sw-fs-sm); color: var(--sw-text-2); }
     /* the top-row preview: a fixed light surface (as the sign-in minis), the page title and the search pill as stubs */
-    .hdemo { display: flex; flex-direction: column; gap: 8px; min-inline-size: 0; }
+    .hdemo { display: flex; flex-direction: column; gap: var(--sw-s-2); min-inline-size: 0; }
     .pnl .hdemo { display: none; }
-    @media (max-width: 899px) { .pnl .hdemo { display: flex; } }
-    .hrow { display: flex; flex-direction: column; gap: 3px; min-inline-size: 0; }
-    .hbar { display: flex; align-items: center; gap: 8px; min-block-size: 38px; padding: 5px 10px; border: 1px solid var(--sw-border-strong); border-radius: var(--sw-r-md); background: #ffffff; color: #1d2433; overflow: hidden; }
-    .hbar .ttl { flex: none; inline-size: 30px; block-size: 7px; border-radius: var(--sw-r-pill); background: var(--bi-stub); opacity: 0.45; }
+    @media (max-width: 56.1875em) { .pnl .hdemo { display: flex; } }
+    .hrow { display: flex; flex-direction: column; gap: calc(var(--sw-s-1h) / 2); min-inline-size: 0; }
+    /* RELEASE-2590-ALL: the preview's sizes on the design tokens (design ratchet); its light surface shares the `.tile.light` rule above */
+    .hbar { display: flex; align-items: center; gap: var(--sw-s-2); min-block-size: calc(var(--sw-s-4h) + var(--sw-s-5)); padding: calc(var(--sw-s-5) / 4) calc(var(--sw-s-5) / 2); border: thin solid var(--sw-border-strong); border-radius: var(--sw-r-md); color: var(--bi-light-ink); overflow: hidden; }
+    .hbar .ttl { flex: none; inline-size: calc(var(--sw-s-5) * 1.5); block-size: calc(var(--sw-s-3h) / 2); border-radius: var(--sw-r-pill); background: var(--bi-stub); opacity: 0.45; }
     .hbar .sp { flex: 1; }
-    .hbar .pill { flex: none; inline-size: 38px; block-size: 18px; border-radius: var(--sw-r-pill); border: 1px solid var(--bi-stub); opacity: 0.5; }
-    .hbar .iph { flex: none; display: inline-flex; align-items: center; max-inline-size: 72px; block-size: 18px; padding: 0 6px; border: 1px dashed var(--bi-stub); border-radius: var(--sw-r-xs); font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; unicode-bidi: plaintext; }
+    .hbar .pill { flex: none; inline-size: calc(var(--sw-s-4h) + var(--sw-s-5)); block-size: var(--sw-s-4h); border-radius: var(--sw-r-pill); border: thin solid var(--bi-stub); opacity: 0.5; }
+    .hbar .iph { flex: none; display: inline-flex; align-items: center; max-inline-size: calc(var(--sw-s-6) * 3); block-size: var(--sw-s-4h); padding: 0 var(--sw-s-1h); border: thin dashed var(--bi-stub); border-radius: var(--sw-r-xs); font-size: var(--sw-fs-2xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; unicode-bidi: plaintext; }
     .hrow .cap { margin: 0; text-align: start; }
   `];
 
