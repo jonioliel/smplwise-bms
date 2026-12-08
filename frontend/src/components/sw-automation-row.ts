@@ -11,6 +11,7 @@ import { SkinController } from '../design/skin';
 import { bubbleChrome } from '../styles/bubble-chrome';
 import { tr } from '../i18n/msg/components';
 import './sw-toggle';
+import './sw-checkbox';
 import { switchPress } from './sw-toggle';
 import { live } from 'lit/directives/live.js';
 
@@ -28,6 +29,10 @@ export class AutomationRow extends LitElement {
   @property() href = '';
   @property({ attribute: false }) now: Date = new Date();
   @property({ type: Boolean }) busy = false;
+  /** AUTOMATION-HA2612-2590: the list is picking rows for a bulk action - a check box instead of the switch, a press on the row picks it
+   * (event `select` {item, selected}), no menu. */
+  @property({ type: Boolean }) selecting = false;
+  @property({ type: Boolean }) selected = false;
   @state() private menu = false;
 
   static styles = [bubbleChrome, ...automationsStyles, css`
@@ -65,6 +70,11 @@ export class AutomationRow extends LitElement {
     .ar.off {
       background: var(--dv-surface-3);
     }
+    /* AUTOMATION-HA2612-2590: a row picked for a bulk action carries the accent ring (the card's picked look) */
+    .ar.sel {
+      background: var(--dv-accent-soft, var(--dv-surface-3));
+      box-shadow: inset 0 0 0 2px var(--dv-accent);
+    }
     .ar:active {
       transform: scale(var(--sw-press-scale, 1));
       background: var(--sw-pressed-wash, var(--dv-surface-3));
@@ -79,7 +89,7 @@ export class AutomationRow extends LitElement {
         transition-duration: 0.01ms;
       }
     }
-    a.name {
+    .name {
       display: block;
       font-weight: 700;
       font-size: var(--sw-fs-lg);
@@ -90,15 +100,27 @@ export class AutomationRow extends LitElement {
       text-overflow: ellipsis;
       white-space: nowrap;
     }
-    a.name::after {
+    button.name {
+      appearance: none;
+      inline-size: 100%;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      background: none;
+      font-family: inherit;
+      line-height: inherit;
+      text-align: start;
+      cursor: pointer;
+    }
+    .name::after {
       content: '';
       position: absolute;
       inset: 0;
     }
-    a.name:focus-visible {
+    .name:focus-visible {
       outline: none;
     }
-    a.name:focus-visible::after {
+    .name:focus-visible::after {
       outline: var(--sw-focus-w) solid var(--dv-focus);
       outline-offset: -2px;
     }
@@ -227,7 +249,7 @@ export class AutomationRow extends LitElement {
       .who {
         display: contents;
       }
-      a.name {
+      .name {
         grid-area: name;
         min-inline-size: 0;
       }
@@ -275,6 +297,9 @@ export class AutomationRow extends LitElement {
   private fire<T>(name: string, detail: T) {
     this.dispatchEvent(new CustomEvent(name, { detail, bubbles: true, composed: true }));
   }
+  private pick(selected = !this.selected) {
+    this.fire('select', { item: this.item, selected });
+  }
   private act(action: CardAction) {
     this.setMenu(false);
     this.fire('action', { item: this.item, action });
@@ -306,14 +331,19 @@ export class AutomationRow extends LitElement {
     const on = i.state === 'on' || i.state === 'running';
     const canToggle = i.can.toggle && i.state !== 'invalid' && i.state !== 'unavailable';
     const hasMenu = i.can.edit || i.can.run || i.can.copy || i.can.delete || !!i.last_run || i.source === 'ui';
-    return html`<div class=${`ar ${on ? 'on' : 'off'}`} role="row" data-automation=${i.id} data-state=${i.state} aria-label=${i.name}>
-      <span class="ctl" role="cell">${canToggle
+    const sel = this.selecting;
+    return html`<div class=${`ar ${on ? 'on' : 'off'}${sel && this.selected ? ' sel' : ''}`} role="row" data-automation=${i.id} ?data-selected=${sel && this.selected} data-state=${i.state} aria-label=${i.name}>
+      <span class="ctl" role="cell">${sel
+        ? html`<sw-checkbox .checked=${this.selected} label=${`${tr('בחירה')} · ${i.name}`} labelHidden data-card-select @change=${(e: CustomEvent<{ checked: boolean }>) => { e.stopPropagation(); this.pick(e.detail.checked); }}></sw-checkbox>`
+        : canToggle
         ? html`<sw-toggle .checked=${live(on)} label=${`${on ? tr('כיבוי') : tr('הפעלה')} · ${i.name}`} labelHidden data-card-toggle ?disabled=${this.busy} @change=${switchPress(on, () => this.fire('toggle', { item: i, enabled: !on }))}></sw-toggle>`
         : nothing}</span>
-      <span class="who" role="cell"><a class="name" href=${this.href || '#'} data-card-open>${bidi(i.name)}</a><span class="where"><b>${bidi(floorLine(i))}</b>${areas ? html` · ${bidi(areas)}` : nothing}</span></span>
+      <span class="who" role="cell">${sel
+        ? html`<button type="button" class="name" aria-pressed=${String(this.selected)} data-card-pick @click=${() => this.pick()}>${bidi(i.name)}</button>`
+        : html`<a class="name" href=${this.href || '#'} data-card-open>${bidi(i.name)}</a>`}<span class="where"><b>${bidi(floorLine(i))}</b>${areas ? html` · ${bidi(areas)}` : nothing}</span></span>
       <span class="sent" role="cell" data-card-sentence title=${i.sentence}>${i.sentence ? html`${aIcon('bolt')}<span>${i.sentence}</span>` : nothing}</span>
       <span class=${`run${fault || run.tone === 'bad' ? ' bad' : ''}`} role="cell" data-card-run title=${fault ? fault.label : run.title}>${fault ? html`${aIcon('warning')}<span data-chip=${fault.id}>${fault.label}</span>` : html`<i class=${`dot ${run.tone === 'none' ? '' : run.tone}`}></i>${run.text}`}</span>
-      <span class="ops" role="cell">${hasMenu ? html`<button type="button" class="more" aria-haspopup="menu" aria-expanded=${String(this.menu)} aria-label=${`${tr('עוד')} · ${i.name}`} data-card-menu @click=${() => this.setMenu(!this.menu)}>${aIcon('dots')}</button>` : nothing}${this.menu ? this.menuItems() : nothing}</span>
+      <span class="ops" role="cell">${hasMenu && !sel ? html`<button type="button" class="more" aria-haspopup="menu" aria-expanded=${String(this.menu)} aria-label=${`${tr('עוד')} · ${i.name}`} data-card-menu @click=${() => this.setMenu(!this.menu)}>${aIcon('dots')}</button>` : nothing}${this.menu && !sel ? this.menuItems() : nothing}</span>
     </div>`;
   }
 }

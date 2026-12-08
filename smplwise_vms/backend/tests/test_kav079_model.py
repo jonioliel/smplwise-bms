@@ -56,7 +56,7 @@ def test_a_changed_press_and_button_keep_the_integrations_own_words():
 
 def test_unknown_vocabularies_and_extra_keys_stay_locked():
     for raw in ({"trigger": "device", "domain": "wall_switch", "device_id": "2f1c9a07", "type": "button_1_short", "id": "short"},  # the seed's words: not a family
-                zha(sub="turn_on"),  # not a numbered button
+                zha(press="device_offline", sub="device_offline"),  # not a press (AUTOMATION-HA2612-2590: a named button such as `turn_on` is typed now)
                 zha(entity_id="sensor.x"),  # a key the typed block cannot hold
                 zha(sub="button_99")):  # out of range
         assert model.parse_trigger(copy.deepcopy(raw), ON)["kind"] == "locked", raw
@@ -70,7 +70,7 @@ def test_button_sentence_and_validation():
          "actions": [{"uid": "a", "kind": "typed", "type": "delay", "delay": {"minutes": 1}, "raw": None}]}
     assert not [i for i in model.validate_draft("automation", d, wall_buttons=True) if i["path"].startswith("triggers")]
     bad = copy.deepcopy(d)
-    bad["triggers"][0].update(press="triple", raw=None)
+    bad["triggers"][0].update(press="quintuple", raw=None)  # AUTOMATION-HA2612-2590: triple is a known press now
     codes = {i["code"] for i in model.validate_draft("automation", bad, wall_buttons=True)}
     assert "press_invalid" in codes
     new = copy.deepcopy(d)
@@ -133,7 +133,7 @@ def test_the_bridge_accepts_exactly_what_the_add_on_types():
 
     bp = load("config_policy")
     assert bp.CRITICAL_NOTIFY_DATA == model.CRITICAL_DATA
-    assert tuple(tuple(f[p] for p in wb.PRESSES) for f in wb.FAMILIES) == bp.BUTTON_FAMILIES
+    assert wb.FAMILIES == bp.BUTTON_FAMILIES  # AUTOMATION-HA2612-2590: a family has only the presses its integration reports (dicts)
     assert set(bp.BUTTON_KEYS) == set(wb.TRIGGER_KEYS)
     for raw in (zha(), zha(id="x", metadata={}, discovery_id="d"), zha(sub="turn_on"), zha(entity_id="sensor.x"), zha(sub="button_99"), zha(device_id=""),
                 zha(press="remote_button_triple_press"), zha(id=3), {"trigger": "device", "device_id": "d", "domain": "zha", "type": "single", "subtype": "{{ x }}1"}):

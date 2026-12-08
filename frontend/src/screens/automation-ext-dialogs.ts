@@ -1,6 +1,6 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { PRESS_WORD, type AnyDraft, type AutomationDraft, type DryRunResult, type ExtFlags, type ModelContext } from '../api/automations';
+import { PRESS_WORD, buttonLabel, pressLabel, type AnyDraft, type AutomationDraft, type DryRunResult, type ExtFlags, type ModelContext } from '../api/automations';
 import {
   applyMerge, detectPress, deviceTestPlan, mergeCounts, mergeParts, restorePlan, scheduleDeviceTestPlan,
   type MergePart, type MergeSide, type TestPlan,
@@ -84,8 +84,10 @@ export class KavDeviceTest extends LitElement {
     try {
       const r = await detectPress(t.device_id);
       if (!r.detected) { this.heard = { st: 'error', text: tr('לא זוהתה לחיצה') }; return; }
-      const match = r.button === t.button && r.press === t.press;
-      this.heard = { st: match ? 'done' : 'error', text: `${tr('נקלטה {press} על כפתור {button}', { press: r.press ? PRESS_WORD[r.press] : tr('לחיצה'), button: r.button ?? '?' })}${match ? ` – ${tr('תואם לטריגר')}` : ` – ${tr('לא תואם לטריגר')}`}` };
+      // AUTOMATION-HA2612-2590: the trigger's own words when the plan has them (a press in no family, a named button), else button + press
+      const match = t.ha_type && t.ha_subtype ? r.ha_type === t.ha_type && r.ha_subtype === t.ha_subtype : r.button === t.button && r.press === t.press;
+      const button = r.button ?? (r.ha_subtype ? buttonLabel(r.ha_subtype) : '?');
+      this.heard = { st: match ? 'done' : 'error', text: `${tr('נקלטה {press} על כפתור {button}', { press: r.press ? pressLabel(r.press, r.ha_type) : PRESS_WORD.other, button })}${match ? ` – ${tr('תואם לטריגר')}` : ` – ${tr('לא תואם לטריגר')}`}` };
     } catch (e) { this.heard = { st: 'error', text: describeError(e) }; }
   }
 

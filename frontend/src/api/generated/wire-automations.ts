@@ -88,6 +88,23 @@ export interface AutomationsAutomationsStatusUiExtWallTiming {
   listen_s: number;
 }
 
+/** AUTOMATION-HA2612-2590: "מחק נבחרים" - one result per item (a refused item carries its error code and message). */
+export interface AutomationsBulkDelete {
+  results: AutomationsBulkDeleteResult[];
+  deleted: number;
+  skipped: number;
+}
+
+export interface AutomationsBulkDeleteResult {
+  kind: string;
+  id: string;
+  ok: boolean;
+  trash_id?: string;
+  expires_at?: string;
+  error?: string;
+  message?: string;
+}
+
 /** §3.1 row 16 - the members of the selected entities as their states are now (no write): scene.manage + control of each, the lock grants for a lock. */
 export interface AutomationsCaptureScene {
   members: AutomationsCaptureSceneMember[];
@@ -468,6 +485,23 @@ export interface AutomationsPutMetaTarget {
   missing: boolean;
 }
 
+/** AUTOMATION-HA2612-2590: "שחזר הכל" - one result per trash row. */
+export interface AutomationsRestoreAll {
+  results: AutomationsRestoreAllResult[];
+  restored: number;
+  skipped: number;
+}
+
+export interface AutomationsRestoreAllResult {
+  trash_id: string;
+  ok: boolean;
+  status?: string;
+  restored_id?: string;
+  id_changed?: boolean;
+  error?: string;
+  message?: string;
+}
+
 /** §3.1 row 22 - the administrator's review list (installation-wide automation.manage). */
 export interface AutomationsReview {
   items: AutomationsReviewItem[];
@@ -584,6 +618,8 @@ export interface AutomationsRoutes {
   "GET /api/v1/automations/templates": AutomationsTemplates;
   "GET /api/v1/automations/trash": AutomationsTrash;
   "POST /api/v1/automations/trash/{trash_id}/purge": AutomationsPurgeTrash;
+  "POST /api/v1/automations/trash/restore-all": AutomationsRestoreAll;
+  "POST /api/v1/automations/bulk-delete": AutomationsBulkDelete;
   "GET /api/v1/automations/review": AutomationsReview;
   "GET /api/v1/automations/compat": AutomationsCompat;
   "POST /api/v1/automations/preview": AutomationsPreview;
