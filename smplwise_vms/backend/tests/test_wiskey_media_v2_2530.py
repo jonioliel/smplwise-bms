@@ -305,7 +305,7 @@ def talk_channel(provider: im.WiskeyBridgeProvider, settings: Any, **kw: Any) ->
 
 @pytest.mark.parametrize("gate,version,on", [
     (None, None, False), (None, "0.10.9", False), ("off", "0.10.9", False), ("on", None, False), ("on", "", False), ("on", "0.10.8", False),
-    ("on", "0.9.99", False), ("on", "0.10.9", True), ("on", "0.10.10", True), ("on", "0.11.0", True), ("on", "1.0.0", True),
+    ("on", "0.9.99", False), ("on", "0.10.9", True), ("on", "0.10.11", True), ("on", "0.11.0", True), ("on", "1.0.0", True),
     ("yes", "0.10.9", False), ("ON", "0.10.9", False),
 ])
 def test_the_gate_is_the_switch_and_bridge_0_10_9_or_newer_and_nothing_else(gate, version, on):

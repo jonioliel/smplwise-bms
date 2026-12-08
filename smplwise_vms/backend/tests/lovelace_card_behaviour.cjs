@@ -115,15 +115,34 @@ function unescapeHtml(s) {
 vm.runInThisContext(fs.readFileSync(CARD, 'utf8'), { filename: CARD });
 
 // ---- fake hass ---------------------------------------------------------------------------------------------------
-function makeHass({ panels = {}, ws = {} } = {}) {
+// modern: false (default) = Home Assistant before 2026.12, the supervisor/ingress/* commands are unknown and supervisor/api
+// is open to every user. modern: true = 2026.12+, the ingress commands answer from ws['ingress/info'|'ingress/session'|
+// 'ingress/validate_session'] and supervisor/api refuses a non-admin (admin: false).
+function makeHass({ panels = {}, ws = {}, modern = false, admin = true } = {}) {
   const calls = [];
+  const attempts = [];
   return {
     calls,
+    attempts,
     panels,
     ws,
+    connection: {},
     callApi: () => Promise.reject(new Error('the card must not use the REST proxy')),
     callWS: (msg) => {
+      if (typeof msg.type === 'string' && msg.type.startsWith('supervisor/ingress/')) {
+        attempts.push(msg.type);
+        if (!modern) return Promise.reject({ code: 'unknown_command', message: 'Unknown command.' });
+        const name = msg.type.slice('supervisor/'.length);
+        calls.push(`ws ${name} ${msg.slug !== undefined ? msg.slug : msg.session}`);
+        const handler = ws[name];
+        if (!handler) return Promise.reject({ code: 'unknown_error', message: `no fake for ${name}` });
+        return Promise.resolve().then(() => handler(msg));
+      }
       if (msg.type !== 'supervisor/api') return Promise.reject({ code: 'invalid_format', message: msg.type });
+      if (modern && !admin) {
+        calls.push(`refused ${msg.method} ${msg.endpoint}`);
+        return Promise.reject({ code: 'unauthorized', message: 'Unauthorized' });
+      }
       calls.push(`${msg.method} ${msg.endpoint}`);
       const handler = ws[msg.endpoint];
       if (!handler) return Promise.reject({ code: 'unknown_error', message: `no fake for ${msg.endpoint}` });
@@ -320,6 +339,77 @@ test('keep-alive failure on screen takes a fresh session without reloading the i
   intervals.get(el._timer).fn();
   await settle();
   expect(el._session === 'k2' && intervals.has(el._timer) && shown(el).phase === 'ready', 'a failed renewal keeps the card and retries on the next tick');
+  detach(el);
+});
+
+// ---- Home Assistant 2026.12: supervisor/api is admin-only, the dedicated ingress commands carry non-admins -------------
+test('2026.12 non-admin: info and session through supervisor/ingress/*, never supervisor/api', async () => {
+  const hass = makeHass({ modern: true, admin: false, panels: PANEL_NEW, ws: { 'ingress/info': ok({ name: 'SmplWise Arx', slug: '1a2b3c4d_smplwise_vms', state: 'started', ingress_url: '/api/hassio_ingress/n/' }), 'ingress/session': ok({ session: 'n1' }), 'ingress/validate_session': ok(null) } });
+  const el = await mount({ view: 'wall' }, hass);
+  const v = shown(el);
+  expect(v.phase === 'ready' && v.src === '/api/hassio_ingress/n/#/live/wall?embed=1', JSON.stringify(v));
+  expect(hass.calls.join(',') === 'ws ingress/info 1a2b3c4d_smplwise_vms,ws ingress/session 1a2b3c4d_smplwise_vms', hass.calls.join(','));
+  expect(cookies[cookies.length - 1].startsWith('ingress_session=n1; path=/api/hassio_ingress/;'), cookies[cookies.length - 1]);
+  intervals.get(el._timer).fn();
+  await settle();
+  expect(hass.calls[hass.calls.length - 1] === 'ws ingress/validate_session n1', hass.calls.join(','));
+  expect(!hass.calls.some((c) => c.startsWith('refused ')), 'supervisor/api is never tried for a non-admin');
+  detach(el);
+});
+
+test('2026.12: a failed keep-alive renews through supervisor/ingress/session with the slug; a nested session object is read', async () => {
+  let n = 0;
+  const hass = makeHass({ modern: true, admin: false, panels: PANEL_NEW, ws: { 'ingress/info': ok({ ingress_url: '/api/hassio_ingress/w/' }), 'ingress/session': () => ({ session: { session: `w${++n}` } }), 'ingress/validate_session': ok(null) } });
+  const el = await mount({ view: 'events' }, hass);
+  expect(el._session === 'w1', `nested session object: ${el._session}`);
+  hass.ws['ingress/validate_session'] = fail({ code: 'unknown_error', message: 'Session is not valid' });
+  intervals.get(el._timer).fn();
+  await settle();
+  expect(el._session === 'w2' && cookies[cookies.length - 1].startsWith('ingress_session=w2;'), el._session);
+  expect(hass.calls.includes('ws ingress/session 1a2b3c4d_smplwise_vms') && !hass.calls.some((c) => c.startsWith('refused ')), hass.calls.join(','));
+  // re-attach after the session expired: validate refuses, a fresh one is opened through the new command
+  detach(el);
+  attach(el);
+  await settle();
+  expect(el._session === 'w3' && shown(el).phase === 'ready', el._session);
+  detach(el);
+});
+
+test('2026.12: a refusal of the new command is shown, with no fallback to supervisor/api', async () => {
+  const hass = makeHass({ modern: true, admin: false, panels: PANEL_NEW, ws: { 'ingress/info': fail({ code: 'unauthorized', message: 'Unauthorized' }) } });
+  const v = shown(await mount({ view: 'events' }, hass));
+  expect(v.phase === 'error' && v.text.includes('unauthorized: Unauthorized'), v.text);
+  expect(hass.calls.join(',') === 'ws ingress/info 1a2b3c4d_smplwise_vms', hass.calls.join(','));
+});
+
+test('2026.12 admin without the sidebar panel: the add-on list stays on supervisor/api, the rest uses the new commands', async () => {
+  const hass = makeHass({ modern: true, admin: true, ws: { '/addons': ok({ addons: [{ slug: 'core_ssh' }, { slug: 'abcd_smplwise_vms' }] }), 'ingress/info': ok({ ingress_url: '/api/hassio_ingress/adm/' }), 'ingress/session': ok({ session: 'a1' }) } });
+  const v = shown(await mount({ view: 'health' }, hass));
+  expect(v.src === '/api/hassio_ingress/adm/#/system?embed=1', JSON.stringify(v));
+  expect(hass.calls.join(',') === 'get /addons,ws ingress/info abcd_smplwise_vms,ws ingress/session abcd_smplwise_vms', hass.calls.join(','));
+});
+
+test('2026.12 ingress_url override: the session uses the slug from the sidebar panel', async () => {
+  const hass = makeHass({ modern: true, admin: false, panels: PANEL_NEW, ws: { 'ingress/session': ok({ session: 'o1' }) } });
+  const v = shown(await mount({ ingress_url: '/api/hassio_ingress/own/' }, hass));
+  expect(v.phase === 'ready' && v.src === '/api/hassio_ingress/own/#/investigate/events?embed=1', JSON.stringify(v));
+  expect(hass.calls.join(',') === 'ws ingress/session 1a2b3c4d_smplwise_vms', hass.calls.join(','));
+});
+
+test('older Home Assistant: one unknown_command, then supervisor/api for the rest of the connection', async () => {
+  let n = 0;
+  const hass = makeHass({ panels: PANEL_NEW, ws: { '/addons/1a2b3c4d_smplwise_vms/info': info('/api/hassio_ingress/old/'), '/ingress/session': () => ({ session: `o${++n}` }), '/ingress/validate_session': ok({}) } });
+  const el = await mount({ view: 'events' }, hass);
+  expect(shown(el).src === '/api/hassio_ingress/old/#/investigate/events?embed=1', JSON.stringify(shown(el)));
+  expect(hass.attempts.join(',') === 'supervisor/ingress/info', `the new commands are tried once per connection: ${hass.attempts.join(',')}`);
+  intervals.get(el._timer).fn();
+  await settle();
+  expect(hass.attempts.length === 1 && hass.calls.join(',') === 'get /addons/1a2b3c4d_smplwise_vms/info,post /ingress/session,post /ingress/validate_session', hass.calls.join(','));
+  // a new hass object on the same connection (every state change) keeps the choice
+  el.hass = { ...hass, callWS: hass.callWS };
+  intervals.get(el._timer).fn();
+  await settle();
+  expect(hass.attempts.length === 1, hass.attempts.join(','));
   detach(el);
 });
 

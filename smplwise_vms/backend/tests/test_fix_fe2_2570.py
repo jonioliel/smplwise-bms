@@ -41,5 +41,5 @@ def test_ha_status_sends_the_bridge_reported_version(settings):
     st = c.get(f"{API}/ha/status").json()
     assert st["bridge"]["integration_version"] is None  # never reported: unknown, not invented
     with app.state.db.connection() as conn:
-        set_setting(conn, "bridge.integration_version", "0.10.10")
-    assert c.get(f"{API}/ha/status").json()["bridge"]["integration_version"] == "0.10.10"
+        set_setting(conn, "bridge.integration_version", "0.10.11")
+    assert c.get(f"{API}/ha/status").json()["bridge"]["integration_version"] == "0.10.11"
