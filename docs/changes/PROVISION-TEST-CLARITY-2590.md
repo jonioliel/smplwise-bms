@@ -81,17 +81,35 @@ PC (Windows, Python 3.12, one file at a time):
 | `ruff check` on the changed backend files | PASS |
 | `scripts/gen_wire_types.py` (regenerated `wire-recorders.ts`) | written |
 
-Runner (slot B): NOT_RUN as of 2026-12-08 17:30 UTC. The two jobs (`p2590_pclarity_be.sh`, then
-`p2590_pclarity_fe.sh`) are queued on slot B behind the running 2.58 release gate and about ten earlier
-slot-B jobs. They stay queued and write `~/work/p2590_pclarity_out/summary_be.txt` and
-`~/work/p2590_pclarity_fe_out/summary.txt` when they run. Their scope:
+Runner (slot B), 2026-12-08:
 
-- Backend: the new test file before (expected red) and after, seven related shards, `gen_wire_types.py --check`,
-  the wire ratchet, the backend error-text i18n check, `lint_backend --strict`, and ruff.
-- Frontend: tsc, eslint, lazy-tags, unused-exports, the i18n split, the build, the unit specs, the evidence spec
-  (before and after, light and dark, desktop and phone), and the neighbouring connection-form specs.
+Run 1 at 601ed829f (backend + frontend):
 
-The before/after compare page is not built yet: it needs those screenshots.
+| Check | Result |
+|---|---|
+| New backend test file at the base f5fdc9197 (fail-before) | 33 failed, 2 passed (expected red) |
+| New backend test file at head | 35 passed |
+| Seven related backend shards | 116, 185, 164, 98, 215 (+1 failed, see below), 62, 449 passed |
+| `gen_wire_types.py --check`, wire ratchet, backend error-text i18n, `lint_backend` (ruff F) | all exit 0 |
+| `ruff` on the changed files | NOT_RUN on the runner (no `ruff` on its PATH); PASS on the PC; `lint_backend` ruff F found 0 |
+| design ratchet | FAILED: px-literal 19 -> 27 in `nvr-connection-form.ts` (fixed in 1e25d1658, see below) |
+| tsc (tests), eslint, lazy-tags, unused-exports, i18n split --dry, build | all rc=0 |
+| Unit specs (12 files) | 93 passed, 1 failed: this row's own check sliced into the next method's doc comment (fixed in 1e25d1658) |
+| Row evidence spec, desktop + tablet + mobile | 18 passed |
+| Neighbouring connection evidence + layout specs | 102 passed, 28 skipped |
+| Row unit spec at the base (fail-before) | fails: the module does not exist |
+| Row evidence spec at the base (fail-before) | 12 failed |
+
+The one backend failure, `test_capmap_295.py::test_the_receiver_source_is_the_one_the_vectors_were_made_from`,
+is a provenance hash of `services/ha_bridge.py`. This branch does not touch that file; the file is identical to
+the base f5fdc9197, so the failure comes from the base and not from this row.
+
+Run 2 at 52f385e2f (after the two fixes and the dark-theme capture fix): build rc=0, row evidence spec
+18 passed, captures after 12 passed and before 12 passed (28 pictures). The design ratchet at 1e25d1658 was run
+on the PC: no count above its baseline (px-literal 25510 against 25513).
+NOT_RUN at 52f385e2f: the unit specs and eslint (that job was cancelled to free the runner for 2.59).
+
+Compare page (private): `private/planning/provision_clarity_2590_compare_2026-11-28.html`.
 
 Existing assertions adapted (additive key): `test_nvr_connection.py` (401 answer now carries `reason: credentials_refused`),
 `test_cr022_security_review.py` (unresolved name now carries `reason: name_not_resolved`).
