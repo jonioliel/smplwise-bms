@@ -3,6 +3,7 @@ import {
   mseFirst,
   nextMseIndex,
   noteWebrtcUnreachable,
+  noteWebrtcWorked,
   planMseFirst,
   transportFallbackReason,
   webrtcConnectBound,
@@ -70,6 +71,9 @@ test.describe('the remembered miss on a remote plan', () => {
 
   test('the memory is the tab memory the LAN already uses', () => {
     const store = new MemStore();
+    // RELEASE-2590-ALL: CAMWALL-SCALE-2590's "WebRTC played here lately" mark (WEBRTC_WORKED_MS) is module state; a spec that ran
+    // earlier in the same worker (unit-camwall-scale-2590) may have set it. 0 clears it: no WebRTC played in this tab
+    noteWebrtcWorked(0);
     expect(webrtcUnreachable(1000, store)).toBe(false);
     noteWebrtcUnreachable(true, 1000, store);
     expect(webrtcUnreachable(2000, store)).toBe(true);
