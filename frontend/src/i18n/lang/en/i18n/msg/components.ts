@@ -1042,4 +1042,6 @@ export const en = {
   'כיבוי של חדר אחר עדיין רץ - לא נשלח דבר. אפשר ללחוץ שוב כשיסתיים': 'Another room is still being turned off - nothing was sent. Tap again when it finishes',
   // FIX-MH3-2571 (FE3-09)
   'לא ידוע אם {unknown} מתוך {total} כובו - בדקו במקום לפני שליחה נוספת': 'Not known whether {unknown} of {total} turned off - check on site before sending again',
+  // AUTOMATION-HA2612-2590
+  'בחירה': 'Select',
 };

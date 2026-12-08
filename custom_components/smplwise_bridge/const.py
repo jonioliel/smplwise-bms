@@ -1,6 +1,9 @@
 """Constants for the SMPLWISE bridge."""
 DOMAIN = "smplwise_bridge"
-VERSION = "0.10.11"
+VERSION = "0.10.12"
+# 0.10.12 (AUTOMATION-HA2612-2590, Home Assistant 2026.12: ZHA / Zigbee buttons report triple, quadruple and "release after hold"):
+# config_policy.button_trigger_authorable types those presses too, any other press word a device reports and a named button
+# (`turn_on`), as the add-on's services/wall_buttons.py does (the drift test compares both). Triggers only: no effect is widened.
 # 0.10.11 (HA2612-COMPAT-2580): Home Assistant 2026.12 made the websocket command supervisor/api admin-only, so the Lovelace card
 # (www/smplwise-card.js) failed for non-admin users. The card now finds the add-on and opens and keeps its ingress session through the
 # dedicated commands supervisor/ingress/info, supervisor/ingress/session and supervisor/ingress/validate_session (allowed for a

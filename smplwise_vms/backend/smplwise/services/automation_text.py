@@ -238,7 +238,26 @@ def locked_label(raw: Any, reason: str, section: str, ctx: ModelContext | None =
 
 # ---------------------------------------------------------------- sentences
 
-PRESS_WORD = {p: t(f"auto.press.{p}") for p in ("short", "double", "long")}  # KAV079-295
+PRESS_WORD = {p: t(f"auto.press.{p}") for p in ("short", "double", "triple", "quadruple", "long", "release")}  # KAV079-295, AUTOMATION-HA2612-2590
+# AUTOMATION-HA2612-2590: an integration's own press word with a readable label (the ZHA `remote_button_` prefix is ignored); any other word
+# is shown as it is
+RAW_PRESS_WORDS = ("short_release", "initial_press", "repeat", "quintuple_press", "hold", "release", "btn_down", "btn_up", "single_long", "long_single")
+BUTTON_NAMES = ("turn_on", "turn_off", "on", "off", "dim_up", "dim_down", "left", "right", "up", "down", "open", "close", "stop", "toggle", "both_buttons")
+
+
+def press_label(press: Any, ha_type: Any) -> Any:
+    """The words of a wall-button press: a known kind, else the integration's word (with its label when known)."""
+    if press in PRESS_WORD:
+        return PRESS_WORD[press]
+    if isinstance(ha_type, str) and ha_type:
+        bare = ha_type[len("remote_button_"):] if ha_type.startswith("remote_button_") else ha_type
+        return t(f"auto.press_word.{bare}") if bare in RAW_PRESS_WORDS else ha_type
+    return t("auto.press")
+
+
+def button_label(ha_subtype: Any) -> Any:
+    """A named button (`turn_on`): its label when known, else the subtype as it is."""
+    return t(f"auto.button_name.{ha_subtype}") if ha_subtype in BUTTON_NAMES else (ha_subtype if isinstance(ha_subtype, str) else "")
 
 
 def service_sentence(b: Block, ctx: ModelContext) -> Any:
@@ -324,7 +343,10 @@ def trigger_sentence(b: Block, ctx: ModelContext | None = None) -> Any:
     if kind == "button":  # KAV079-295: a wall button / switch press
         did = b.get("device_id")
         name = (ctx.device_name(did) if ctx.device_name and isinstance(did, str) else None) or t("auto.switch")
-        return t("auto.press_on_button", v=PRESS_WORD.get(b.get("press")) or t("auto.press"), button=b.get("button"), v2=name)
+        press = press_label(b.get("press"), b.get("ha_type"))
+        if b.get("button") is None and b.get("ha_subtype"):  # AUTOMATION-HA2612-2590: a named button (`turn_on`)
+            return t("auto.press_on_named", v=press, button=button_label(b.get("ha_subtype")), v2=name)
+        return t("auto.press_on_button", v=press, button=b.get("button"), v2=name)
     return b.get("label", "")
 
 

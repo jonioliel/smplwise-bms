@@ -37,7 +37,7 @@ import { tr } from '../i18n/msg/devices';
 import { decodeSegment, onRouteChange, navigate, pushRoute, replaceRoute, type RouteState } from '../router';
 import { registerScreenEdit } from '../shell/screen-edit';
 import {
-  mapAutomationError, needsConfirmation, toggleAutomation, visibleKinds,
+  deleteMany, mapAutomationError, needsConfirmation, restoreMany, toggleAutomation, visibleKinds,
   type AnyDraft, type AutomationsStatus, type Item, type ItemDetail, type ItemKind, type ScriptDraft,
 } from '../api/automations';
 import {
@@ -87,6 +87,10 @@ function writeView(v: AutoView) {
 
 /** FIX-FE2-2570 (VD2-05): `warn` = the outcome of a run is not known (amber, never "failed"). */
 interface Note { text: string; tone: 'ok' | 'error' | 'warn'; action?: { label: string; run: () => void } }
+/** AUTOMATION-HA2612-2590: what a bulk delete did - the items it skipped are listed with their reason (never silently), and what it moved
+ * to the recycle bin can be brought back from the same report. */
+interface BulkReport { done: number; skipped: Array<{ name: string; message: string }>; trashed: Array<{ trash_id: string; name: string }> }
+const pickKey = (i: Pick<Item, 'kind' | 'id'>) => `${i.kind}:${i.id}`;
 
 /**
  * CR-017 "אוטומציות": the third tab of the home area (`#/devices/automations`, mockup `docs/design/mockups/automations/index.html`, always the glass
@@ -128,6 +132,14 @@ export class DevicesAutomations extends LitElement {
   @state() private fieldScripts: ReadonlySet<string> = new Set();
   @state() private now: Date = new Date();
   @state() private cardAction = '';
+  /** AUTOMATION-HA2612-2590: picking automations for "מחק נבחרים" (the toolbar's selection bar replaces the search and "+ חדש"). */
+  @state() private selecting = false;
+  @state() private picked: ReadonlyMap<string, Item> = new Map();
+  @state() private bulkAsk = false;
+  @state() private bulkBusy = false;
+  @state() private bulkReport: BulkReport | null = null;
+  /** The automations of the page on screen (what "בחר הכל בעמוד" picks); written while the list draws, read on a press. */
+  private pageItems: Item[] = [];
   /** The raw query of the address (the editor route reads `kind` / `template` from it). */
   @state() private rawParams = new URLSearchParams();
   /** A gallery template the editor route named (`?template= `): its draft once loaded, null while loading or when unknown. */
@@ -231,6 +243,48 @@ export class DevicesAutomations extends LitElement {
     }
     .newbtn[disabled] {
       opacity: 0.5;
+    }
+    /* AUTOMATION-HA2612-2590: the selection bar sits in the toolbar's line (where the search and "+ חדש" were) */
+    /* "בחירה" is one icon key (named by its aria-label and tooltip): the toolbar keeps its width at every size */
+    .pickbtn {
+      flex: none;
+      inline-size: 40px;
+      padding: 0;
+      justify-content: center;
+    }
+    .selbar {
+      display: flex;
+      align-items: center;
+      gap: var(--sw-s-2);
+      min-inline-size: 0;
+    }
+    .selcount {
+      font-weight: 700;
+      color: var(--dv-text);
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+      padding-inline: var(--sw-s-1h);
+    }
+    .bulklist {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-block-size: 40vh;
+      overflow: auto;
+    }
+    .bulklist li {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      padding: 8px 12px;
+      border-radius: var(--sw-r-md);
+      background: var(--dv-surface-2);
+    }
+    .bulklist small {
+      color: var(--dv-text-2);
     }
     .cgrid {
       display: grid;
@@ -423,6 +477,24 @@ export class DevicesAutomations extends LitElement {
       .dh-det .newbtn {
         order: 3;
       }
+      /* AUTOMATION-HA2612-2590: on a phone the selection keys keep their icons (named by aria-label) - the bar stays in one line */
+      .dh-det .pickbtn,
+      .dh-det .selbar {
+        order: 3;
+      }
+      .dh-det .selbar {
+        flex: 1 1 0;
+        justify-content: flex-end;
+      }
+      .dh-det .selbar .lbl {
+        display: none;
+      }
+      .dh-det .pickbtn {
+        flex: none;
+        inline-size: 44px;
+        padding: 0;
+        justify-content: center;
+      }
       :host([data-phone-filter='fold']) .stf {
         display: none;
       }
@@ -492,6 +564,8 @@ export class DevicesAutomations extends LitElement {
   /** PAGING-SETTING-2439: the list panel scrolls, not the screen (the lists scroll; the automations and scripts lists). */
   protected willUpdate() {
     const seg = this.scenView ? '' : this.segment();
+    // AUTOMATION-HA2612-2590: picking belongs to the automations list; another kind, the scenarios, the drawer or the editor end it
+    if (this.selecting && (seg !== 'automations' || !!this.route.id || this.route.trash || this.route.edit)) this.endSelect();
     this.toggleAttribute('data-list-panel', !this.lists.paged && (seg === 'automations' || seg === 'scripts') && !!this.items?.length);
   }
 
@@ -882,6 +956,9 @@ export class DevicesAutomations extends LitElement {
     const sv = this.scenView;
     // POLISH2-295: rows · cards, where the schedules keep their view switch (the end of the title row; on a phone, in the toolbar)
     const showViews = tools && !sv && def.kind === 'automation' && all.length > 0;
+    // AUTOMATION-HA2612-2590: "בחירה" where at least one automation may be deleted by this caller
+    const canPick = tools && !sv && def.kind === 'automation' && all.some((i) => i.can.delete);
+    const picking = canPick && this.selecting;
     const rooms = tools && floors.length && !sv ? html`<div class="rooms" role="group" aria-label=${tr('קומות')}>
           <button type="button" class="rc" aria-pressed=${String(!f.floor)} data-floor="" @click=${() => this.setFilter({ floor: '' })}>${tr('הכל')}</button>
           ${floors.map((x) => html`<button type="button" class="rc" aria-pressed=${String(f.floor === x.id)} data-floor=${x.id} @click=${() => this.setFilter({ floor: x.id })}>${bidi(x.name)}</button>`)}
@@ -891,15 +968,81 @@ export class DevicesAutomations extends LitElement {
       ${this.phone && rooms !== nothing ? html`<div class="dh-row fl">${rooms}</div>` : nothing}
       ${tools || (sv && scenOk) ? html`<div class="dh-det">
         ${kinds.length > 1 || scenOk || (this.kavarnit.schedules && kinds.length) ? this.kindTabs(kinds, counts, seg, sv, scenOk) : nothing}
-        ${def.kind === 'automation' && all.length && !sv ? html`<sw-segmented class="stf" radio size="sm" label=${tr('סינון לפי מצב')} ?data-open=${this.filtersOpen} value=${f.state} @change=${(e: CustomEvent<SegmentedChange>) => this.setFilter({ state: e.detail.value as StateFilter })}
+        ${def.kind === 'automation' && all.length && !sv && !picking ? html`<sw-segmented class="stf" radio size="sm" label=${tr('סינון לפי מצב')} ?data-open=${this.filtersOpen} value=${f.state} @change=${(e: CustomEvent<SegmentedChange>) => this.setFilter({ state: e.detail.value as StateFilter })}
           .options=${STATE_FILTERS_OF(extFlags(this.status?.ui ?? null).precheck).map((s) => ({ value: s.id, label: s.label, count: String(sc[s.id]), attrs: { 'data-state-filter': s.id } }))}></sw-segmented>` : nothing}
-        ${def.kind === 'automation' && all.length && !sv ? html`<button type="button" class="btn foldbtn" data-fold-toggle aria-expanded=${String(this.filtersOpen)} @click=${() => (this.filtersOpen = !this.filtersOpen)}>${aIcon('filter')}${tr('סינון')}${active ? html` <small>${active}</small>` : nothing}</button>` : nothing}
+        ${def.kind === 'automation' && all.length && !sv && !picking ? html`<button type="button" class="btn foldbtn" data-fold-toggle aria-expanded=${String(this.filtersOpen)} @click=${() => (this.filtersOpen = !this.filtersOpen)}>${aIcon('filter')}${tr('סינון')}${active ? html` <small>${active}</small>` : nothing}</button>` : nothing}
         <span class="grow"></span>
-        ${showViews && this.phone ? this.viewToggle() : nothing}
-        ${sv ? (this.scen?.can.manage ? html`<button type="button" class="btn primary newbtn" data-scen-new @click=${() => navigate('/devices/automations/scenarios/new')}>${aIcon('plus')}${sct('new')}</button>` : nothing) : html`<label class="search">${aIcon('search')}<span class="sr-only">${tr('חיפוש')}</span><input type="search" data-search placeholder=${this.phone ? tr('חיפוש') : def.searchLabel} .value=${f.q} @input=${(e: Event) => this.setFilter({ q: (e.target as HTMLInputElement).value }, 250)} /></label>
+        ${showViews && this.phone && !picking ? this.viewToggle() : nothing}
+        ${picking ? this.selectBar() : sv ? (this.scen?.can.manage ? html`<button type="button" class="btn primary newbtn" data-scen-new @click=${() => navigate('/devices/automations/scenarios/new')}>${aIcon('plus')}${sct('new')}</button>` : nothing) : html`<label class="search">${aIcon('search')}<span class="sr-only">${tr('חיפוש')}</span><input type="search" data-search placeholder=${this.phone ? tr('חיפוש') : def.searchLabel} .value=${f.q} @input=${(e: Event) => this.setFilter({ q: (e.target as HTMLInputElement).value }, 250)} /></label>
+        ${canPick ? html`<button type="button" class="btn pickbtn" data-bulk-start aria-label=${tr('בחירה')} title=${tr('בחירה')} @click=${() => (this.selecting = true)}>${aIcon('check')}</button>` : nothing}
         ${nb.shown ? html`<button type="button" class="btn primary newbtn" data-auto-new ?disabled=${nb.disabled} title=${nb.reason} @click=${() => this.newItem()}>${aIcon(seg === 'scenes' ? 'camera' : 'plus')}${def.newLabel}</button>` : nothing}`}
       </div>` : nothing}
     </header>`;
+  }
+
+  /** AUTOMATION-HA2612-2590: the selection bar - in the toolbar's own line, where the search and "+ חדש" were (no new row: a control
+   * screen never scrolls). */
+  private selectBar(): TemplateResult {
+    const n = this.picked.size;
+    const pageAll = this.pageItems.length > 0 && this.pageItems.every((i) => this.picked.has(pickKey(i)));
+    return html`<div class="selbar" role="group" aria-label=${tr('בחירה מרובה')} data-bulk-bar>
+      <span class="selcount" role="status" data-bulk-count>${tr('{n} נבחרו', { n })}</span>
+      <button type="button" class="btn" data-bulk-page aria-label=${pageAll ? tr('בטל בחירה בעמוד') : tr('בחר הכל בעמוד')} title=${pageAll ? tr('בטל בחירה בעמוד') : tr('בחר הכל בעמוד')} ?disabled=${!this.pageItems.length} @click=${() => this.pickPage(!pageAll)}>${aIcon(pageAll ? 'minus' : 'check')}<span class="lbl">${pageAll ? tr('בטל בחירה בעמוד') : tr('בחר הכל בעמוד')}</span></button>
+      <button type="button" class="btn danger" data-bulk-delete ?disabled=${!n || this.bulkBusy} @click=${() => (this.bulkAsk = true)}>${aIcon('trash')}${tr('מחק נבחרים')}</button>
+      <button type="button" class="btn" data-bulk-cancel aria-label=${tr('סיום בחירה')} title=${tr('סיום בחירה')} @click=${() => this.endSelect()}>${aIcon('close')}<span class="lbl">${tr('ביטול')}</span></button>
+    </div>`;
+  }
+
+  private endSelect() {
+    this.selecting = false;
+    this.bulkAsk = false;
+    if (this.picked.size) this.picked = new Map();
+  }
+  private onSelect = (e: CustomEvent<{ item: Item; selected: boolean }>) => {
+    const { item, selected } = e.detail;
+    const next = new Map(this.picked);
+    if (selected) next.set(pickKey(item), item);
+    else next.delete(pickKey(item));
+    this.picked = next;
+  };
+  private pickPage(on: boolean) {
+    const next = new Map(this.picked);
+    for (const i of this.pageItems) {
+      if (on) next.set(pickKey(i), i);
+      else next.delete(pickKey(i));
+    }
+    this.picked = next;
+  }
+
+  /** "מחק נבחרים": one bulk request (per 25), the same rules as one delete - to the recycle bin, audited, the caller's own permission per
+   * item; what the server skipped is reported with its reason. */
+  private async bulkDelete() {
+    if (this.bulkBusy) return;
+    const items = [...this.picked.values()];
+    this.bulkBusy = true;
+    try {
+      const r = await deleteMany(autoApi(), items);
+      const trashed = r.rows.filter((x) => x.ok && x.trash_id).map((x) => ({ trash_id: x.trash_id!, name: x.name }));
+      this.bulkAsk = false;
+      this.endSelect();
+      await this.loadList();
+      void this.refreshStatus();
+      if (r.skipped.length) {
+        this.bulkReport = { done: r.done, skipped: r.skipped.map((x) => ({ name: x.name, message: x.message ?? '' })), trashed };
+      } else {
+        this.say(tr('{n} פריטים הועברו לסל המחזור', { n: r.done }), 'ok', trashed.length ? { label: tr('שחזור'), run: () => void this.undoBulk(trashed) } : undefined);
+      }
+    } finally {
+      this.bulkBusy = false;
+    }
+  }
+  private async undoBulk(trashed: BulkReport['trashed']) {
+    this.bulkReport = null;
+    const r = await restoreMany(autoApi(), trashed);
+    await this.loadList();
+    void this.refreshStatus();
+    if (r.skipped.length) this.say(tr('שוחזרו {n}, {k} לא שוחזרו: {why}', { n: r.done, k: r.skipped.length, why: r.skipped[0].message ?? '' }), 'error');
+    else this.say(tr('{n} פריטים שוחזרו. הם כבויים עד שתפעילו אותם.', { n: r.done }));
   }
 
   /** POLISH2-295: rows · cards (the cards carry the explanatory sentence); the same segmented icons as the schedules' view switch. */
@@ -984,11 +1127,13 @@ export class DevicesAutomations extends LitElement {
       const pages = pageCount(rows.length, per);
       const page = clampPage(this.page, rows.length, per);
       const shown = pageSlice(rows, page, per);
+      this.pageItems = shown;
+      const sel = this.selecting;
       const onToggle = (e: CustomEvent<{ item: Item; enabled: boolean }>) => void this.toggle(e.detail.item, e.detail.enabled);
       const list = this.view === 'cards'
         ? html`<div class="cgrid" data-auto-grid>${repeat(shown, (i) => i.id, (i) => html`<automation-card .item=${i} .now=${this.now} .href=${this.hrefOf('automations', i.id)} .traceHref=${this.hrefOf('automations', i.id, { view: 'trace' })}
-            .sensitiveWarning=${this.status?.ui.sensitive_warning !== false} .busy=${this.toggling.has(i.id)} @toggle=${onToggle} @action=${this.onAction}></automation-card>`)}</div>`
-        : html`<div class="rlist glass" role="table" aria-label=${def.label} data-auto-grid data-auto-rows>${repeat(shown, (i) => i.id, (i) => html`<automation-row .item=${i} .now=${this.now} .href=${this.hrefOf('automations', i.id)} .busy=${this.toggling.has(i.id)} @toggle=${onToggle} @action=${this.onAction}></automation-row>`)}</div>`;
+            .sensitiveWarning=${this.status?.ui.sensitive_warning !== false} .busy=${this.toggling.has(i.id)} .selecting=${sel} .selected=${this.picked.has(pickKey(i))} @select=${this.onSelect} @toggle=${onToggle} @action=${this.onAction}></automation-card>`)}</div>`
+        : html`<div class="rlist glass" role="table" aria-label=${def.label} data-auto-grid data-auto-rows>${repeat(shown, (i) => i.id, (i) => html`<automation-row .item=${i} .now=${this.now} .href=${this.hrefOf('automations', i.id)} .busy=${this.toggling.has(i.id)} .selecting=${sel} .selected=${this.picked.has(pickKey(i))} @select=${this.onSelect} @toggle=${onToggle} @action=${this.onAction}></automation-row>`)}</div>`;
       content = html`<div class="lwrap">${list}${pages > 1 ? html`<div class="lfoot" data-auto-pager><sw-pager .page=${page} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => (this.page = e.detail.page)}></sw-pager></div>` : nothing}</div>`;
     }
     return html`${this.bannerRow(seg)}${content}`;
@@ -1005,6 +1150,22 @@ export class DevicesAutomations extends LitElement {
   }
 
   private dialogs(): TemplateResult | typeof nothing {
+    if (this.bulkReport) {
+      const b = this.bulkReport;
+      return html`<sw-dialog open heading=${tr('תוצאת המחיקה')} data-dialog="bulk-report" @close=${() => (this.bulkReport = null)}><div class="dlgform">
+        <p>${tr('{n} פריטים הועברו לסל המחזור. {k} לא נמחקו:', { n: b.done, k: b.skipped.length })}</p>
+        <ul class="bulklist" data-bulk-skipped>${b.skipped.map((x) => html`<li><b>${bidi(x.name)}</b><small>${x.message}</small></li>`)}</ul>
+        <div class="dlgrow">${b.trashed.length ? html`<button type="button" class="btn" data-bulk-undo @click=${() => void this.undoBulk(b.trashed)}>${aIcon('restore')}${tr('שחזור')}</button>` : nothing}<button type="button" class="btn primary" data-dialog-ok @click=${() => (this.bulkReport = null)}>${tr('סגירה')}</button></div></div></sw-dialog>`;
+    }
+    if (this.bulkAsk && this.picked.size) {
+      const items = [...this.picked.values()];
+      const blocked = items.filter((i) => !i.can.delete);
+      const n = items.length - blocked.length;
+      return html`<sw-dialog open heading=${tr('למחוק {n} פריטים?', { n })} data-dialog="bulk-delete" @close=${() => (this.bulkAsk = false)}><div class="dlgform">
+        <p>${tr('הפריטים יישמרו בסל המחזור וניתן לשחזר אותם.')}</p>
+        ${blocked.length ? html`<p>${tr('{k} פריטים ידולגו כי אין הרשאה למחוק אותם:', { k: blocked.length })}</p><ul class="bulklist" data-bulk-blocked>${blocked.map((i) => html`<li><b>${bidi(i.name)}</b></li>`)}</ul>` : nothing}
+        <div class="dlgrow"><button type="button" class="btn" @click=${() => (this.bulkAsk = false)}>${tr('ביטול')}</button><button type="button" class="btn danger" data-dialog-ok ?disabled=${this.bulkBusy || !n} @click=${() => void this.bulkDelete()}>${tr('מחק נבחרים')}</button></div></div></sw-dialog>`;
+    }
     if (this.confirm) {
       const c = this.confirm;
       return html`<sw-dialog open heading=${tr('להפעיל?')} data-dialog="enable" @close=${() => (this.confirm = null)}><div class="dlgform">${confirmLine(c.item) ? html`<p>${confirmLine(c.item)}</p>` : nothing}<div class="dlgrow"><button type="button" class="btn" @click=${() => (this.confirm = null)}>${tr('ביטול')}</button><button type="button" class="btn primary" data-dialog-ok @click=${() => void this.toggle(c.item, true, true)}>${tr('הפעל')}</button></div></div></sw-dialog>`;

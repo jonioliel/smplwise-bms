@@ -1014,4 +1014,11 @@ export const en = {
   'הבקשה להפעלת האוטומציה נשלחה': 'The request to run the automation was sent',
   'הבקשה נשלחה · האוטומציה תופעל אם התנאים מתקיימים': 'The request was sent · the automation runs if its conditions are met',
   'לא ידוע אם האוטומציה הופעלה · בדקו במקום': 'Not known whether the automation ran · check on site',
+  // AUTOMATION-HA2612-2590
+  '{k} פריטים לא שוחזרו': '{k} items were not restored',
+  '{n} פריטים שוחזרו. הם כבויים עד שתפעילו אותם.': '{n} items restored. They stay off until you turn them on.',
+  'שוחזרו {n}, {k} לא שוחזרו': '{n} restored, {k} not restored',
+  'שחזר הכל': 'Restore all',
+  'כפי שהמכשיר מדווח': 'As the device reports it',
+  'כשעוזבים את הכפתור': 'When the button is let go',
 };

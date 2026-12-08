@@ -1009,6 +1009,87 @@ def purge_trash(w: W, trash_id: str, confirm: bool) -> dict[str, Any]:
         return {"ok": True}
 
 
+# ================================================================ AUTOMATION-HA2612-2590: bulk delete, restore all
+
+# One bulk request handles at most this many items (each is one bridge call; the request's write lock is released around each call, as in the
+# single routes); a larger selection is sent by the client in turns.
+BULK_MAX = 25
+
+
+def _bulk_one(w: W, fn: Any) -> tuple[tuple[int, dict[str, Any]] | None, ApiError | None]:
+    """One item of a bulk request, exactly as its single route runs it, with its own audit details. A refusal (ApiError) keeps what the single
+    route keeps on one (the denied audit row, a settled op - the single route commits on an ApiError, and the bridge call commits what came
+    before it) and the next item goes on; any other failure ends the request as it ends the single route."""
+    w.details = {}
+    try:
+        return fn(), None
+    except ApiError as exc:
+        return None, exc
+
+
+def _bulk_rid(client_request_id: str, i: int) -> str:
+    """The item's own request id: a repeated bulk request (same id, same items) answers each item as the first did."""
+    return f"{client_request_id}#{i}"
+
+
+def _bulk_delete_one(w: W, kind: str, item_id: str, base_revision: str, rid: str) -> tuple[int, dict[str, Any]]:
+    """The single delete; a repeated bulk request (a retry after a lost answer) answers an item it already moved as the first time (the single
+    route reads the item first, so its own retry of a finished delete is a 404)."""
+    prev = _prev(w, rid)
+    if prev is not None:
+        w.require_manage(kind)
+        return replay(w, prev, "delete", "delete", kind, item_id)
+    return delete(w, kind, item_id, base_revision, True, rid)
+
+
+def bulk_delete(w: W, items: list[dict[str, Any]], confirm: bool, client_request_id: str, render: Any) -> dict[str, Any]:
+    """Moves each item to the trash through the single delete (its permission, scope, editable, revision, rate and audit rules - step-up is
+    not asked by a delete). An item that is refused is reported with its code and message, never dropped; the rest go on. `render` gives
+    an ApiError's message in the caller's language."""
+    if confirm is not True:
+        with w.audited("automation.bulk_delete"):
+            raise ApiError(409, "confirmation_required", "פעולה זו דורשת אישור מפורש.")
+    results: list[dict[str, Any]] = []
+    seen: set[tuple[str, str]] = set()
+    for i, it in enumerate(items):
+        kind, item_id = it["kind"], it["id"]
+        if (kind, item_id) in seen:
+            continue
+        seen.add((kind, item_id))
+        out, err = _bulk_one(w, lambda k=kind, iid=item_id, rev=it["base_revision"], n=i: _bulk_delete_one(w, k, iid, rev, _bulk_rid(client_request_id, n)))
+        row: dict[str, Any] = {"kind": kind, "id": item_id}
+        if err is not None:
+            row.update(ok=False, error=err.code, message=render(err))
+        elif out is not None and isinstance(out[1].get("trash_id"), str):
+            row.update(ok=True, trash_id=out[1]["trash_id"], expires_at=out[1].get("expires_at") or "")
+        else:  # a repeated request whose first answer is not known yet
+            row.update(ok=False, error="unknown", message=(out[1].get("message") if out else None) or "")
+        results.append(row)
+    done = sum(1 for r in results if r["ok"])
+    return {"results": results, "deleted": done, "skipped": len(results) - done}
+
+
+def restore_all(w: W, trash_ids: list[str], client_request_id: str, render: Any) -> dict[str, Any]:
+    """"שחזר הכל": each trash row through the single restore (a restored automation comes back switched off); per row the result, a row the
+    caller may not restore (masked values, no permission, expired) reported with its code."""
+    results: list[dict[str, Any]] = []
+    for i, tid in enumerate(dict.fromkeys(trash_ids)):
+        out, err = _bulk_one(w, lambda t=tid, n=i: restore_trash(w, t, _bulk_rid(client_request_id, n)))
+        row: dict[str, Any] = {"trash_id": tid}
+        if err is not None:
+            row.update(ok=False, error=err.code, message=render(err))
+        else:
+            body = out[1] if out else {}
+            status = body.get("status") if isinstance(body.get("status"), str) else "ok"
+            row.update(ok=True, status=status)
+            if isinstance(body.get("restored_id"), str):
+                row["restored_id"] = body["restored_id"]
+                row["id_changed"] = bool(body.get("id_changed"))
+        results.append(row)
+    done = sum(1 for r in results if r["ok"])
+    return {"results": results, "restored": done, "skipped": len(results) - done}
+
+
 # ================================================================ versions
 
 def versions_list(w: W, kind: str, item_id: str) -> dict[str, Any]:

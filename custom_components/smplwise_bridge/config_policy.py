@@ -389,29 +389,56 @@ def _preflight(raw: Any, deep: bool) -> bool:
 
 # KAV079-295: a wall-button press (a DEVICE trigger in one of the closed press families, a numbered button) is inside the builder's schema - the
 # add-on's twin is services/wall_buttons.py (the drift test compares both). Anything else of `trigger: device` stays outside, as before.
-BUTTON_FAMILIES = (
+# 0.10.12 (AUTOMATION-HA2612-2590, Home Assistant 2026.12: ZHA / Zigbee buttons report triple, quadruple and "release after hold"): the
+# families have those presses too, and any other PRESS trigger a device reports is inside as well - a press word in no family (its word is
+# an integration's word: letters, digits, `_`, `-`) and a named button (`turn_on`). What is a press: a family word, or a press word in the type
+# or the subtype; `device_offline` stays outside. Triggers never act, so this widens no effect - only what a delegated user may author.
+LEGACY_BUTTON_FAMILIES = (
     ("remote_button_short_press", "remote_button_double_press", "remote_button_long_press"),
     ("single", "double", "long"),
     ("single_push", "double_push", "long_push"),
     ("short_press", "double_press", "long_press"),
     ("button_short_press", "button_double_press", "button_long_press"),
 )
-BUTTON_WORDS = frozenset(w for fam in BUTTON_FAMILIES for w in fam)
+BUTTON_FAMILIES = (
+    {"short": "remote_button_short_press", "double": "remote_button_double_press", "triple": "remote_button_triple_press",
+     "quadruple": "remote_button_quadruple_press", "long": "remote_button_long_press", "release": "remote_button_long_release"},
+    {"short": "single", "double": "double", "triple": "triple", "long": "long"},
+    {"short": "single_push", "double": "double_push", "triple": "triple_push", "long": "long_push"},
+    {"short": "short_press", "double": "double_press", "triple": "triple_press", "quadruple": "quadruple_press", "long": "long_press", "release": "long_release"},
+    {"short": "button_short_press", "double": "button_double_press", "triple": "button_triple_press", "quadruple": "button_quadruple_press",
+     "long": "button_long_press", "release": "button_long_release"},
+)
+BUTTON_WORDS = frozenset(w for fam in BUTTON_FAMILIES for w in fam.values())
 BUTTON_KEYS = ("trigger", "platform", "device_id", "domain", "type", "subtype", "id", "discovery_id", "metadata", "alias")
 _BUTTON_SUBTYPE_RE = re.compile(r"^(.*?)(\d{1,2})$")
+_BUTTON_WORD_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+_BUTTON_NUMBERED_RE = re.compile(r"\d+$")
+_PRESS_LIKE_RE = re.compile(r"press|release|push|click|hold|tap|single|double|triple|quadruple|quintuple|long|short|repeat|btn_", re.IGNORECASE)
+
+
+def _button_subtype_ok(sub: Any) -> bool:
+    if not (_is_str(sub) and _BUTTON_WORD_RE.match(sub)):
+        return False
+    m = _BUTTON_SUBTYPE_RE.match(sub)
+    if m:
+        return 1 <= int(m.group(2)) <= 12
+    return not _BUTTON_NUMBERED_RE.search(sub)
 
 
 def button_trigger_authorable(raw: Mapping[str, Any]) -> bool:
     if not all(k in BUTTON_KEYS for k in raw):
         return False
-    if not (_is_str(raw.get("device_id")) and raw["device_id"]) or not (_is_str(raw.get("domain")) and raw["domain"]) or raw.get("type") not in BUTTON_WORDS:
+    if not (_is_str(raw.get("device_id")) and raw["device_id"]) or not (_is_str(raw.get("domain")) and raw["domain"]):
         return False
     if "id" in raw and not isinstance(raw["id"], str):
         return False
     if "discovery_id" in raw and not isinstance(raw["discovery_id"], str):
         return False
-    m = _BUTTON_SUBTYPE_RE.match(raw["subtype"]) if isinstance(raw.get("subtype"), str) else None
-    return bool(m) and 1 <= int(m.group(2)) <= 12
+    typ, sub = raw.get("type"), raw.get("subtype")
+    if not (_is_str(typ) and _BUTTON_WORD_RE.match(typ)) or not _button_subtype_ok(sub):
+        return False
+    return typ in BUTTON_WORDS or bool(_PRESS_LIKE_RE.search(typ)) or bool(_PRESS_LIKE_RE.search(sub))
 
 
 def trigger_authorable(raw: Any) -> bool:

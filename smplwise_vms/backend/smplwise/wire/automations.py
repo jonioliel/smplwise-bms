@@ -191,6 +191,40 @@ class AutomationsPurgeTrash(ExactModel):
     ok: bool
 
 
+class AutomationsBulkDeleteResult(ExactModel):
+    kind: str
+    id: str
+    ok: bool
+    trash_id: str = None
+    expires_at: str = None
+    error: str = None
+    message: str = None
+
+
+class AutomationsBulkDelete(ExactModel):
+    """AUTOMATION-HA2612-2590: "מחק נבחרים" - one result per item (a refused item carries its error code and message)."""
+    results: list[AutomationsBulkDeleteResult]
+    deleted: int
+    skipped: int
+
+
+class AutomationsRestoreAllResult(ExactModel):
+    trash_id: str
+    ok: bool
+    status: str = None
+    restored_id: str = None
+    id_changed: bool = None
+    error: str = None
+    message: str = None
+
+
+class AutomationsRestoreAll(ExactModel):
+    """AUTOMATION-HA2612-2590: "שחזר הכל" - one result per trash row."""
+    results: list[AutomationsRestoreAllResult]
+    restored: int
+    skipped: int
+
+
 class AutomationsReviewItem(ExactModel):
     kind: str
     id: str
