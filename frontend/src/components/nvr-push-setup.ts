@@ -76,17 +76,17 @@ export class NvrPushSetup extends LitElement {
     ${hostBlockStyles}
     .box {
       display: grid;
-      gap: 6px;
-      padding-block: 8px;
-      border-block-start: 1px solid var(--sw-border);
+      gap: calc(var(--sw-s-1) * 1.5);
+      padding-block: var(--sw-s-2);
+      border-block-start: thin solid var(--sw-border);
       min-inline-size: 0;
     }
     .head {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
-      min-block-size: 44px;
+      gap: var(--sw-s-3);
+      min-block-size: calc(var(--sw-s-10) + var(--sw-s-1));
     }
     .label {
       font-size: var(--sw-fs-sm);
@@ -101,8 +101,8 @@ export class NvrPushSetup extends LitElement {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      gap: 8px;
-      padding-block: 6px;
+      gap: var(--sw-s-2);
+      padding-block: calc(var(--sw-s-1) * 1.5);
       font-size: var(--sw-fs-sm);
     }
     .k {
@@ -111,7 +111,7 @@ export class NvrPushSetup extends LitElement {
     .v {
       display: inline-flex;
       align-items: center;
-      gap: 8px;
+      gap: var(--sw-s-2);
       min-inline-size: 0;
       overflow-wrap: anywhere;
       color: var(--sw-text);
@@ -122,16 +122,16 @@ export class NvrPushSetup extends LitElement {
     .linkbtn {
       background: none;
       border: 0;
-      padding: 4px;
-      min-block-size: 32px;
+      padding: var(--sw-s-1);
+      min-block-size: var(--sw-s-8);
       color: var(--sw-accent-text, var(--sw-accent));
       font: inherit;
       cursor: pointer;
     }
     .note {
       font-size: var(--sw-fs-sm);
-      padding: 8px 10px;
-      border-radius: var(--sw-radius-sm, 6px);
+      padding: var(--sw-s-2) calc(var(--sw-s-1) * 2.5);
+      border-radius: var(--sw-r-xs);
       background: var(--sw-surface-2);
       color: var(--sw-text);
     }
