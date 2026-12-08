@@ -146,6 +146,9 @@ export interface RecorderList {
 export interface RecorderProbe {
   ok: boolean;
   code: string;
+  reason?: string;
+  tls_error?: string;
+  tls_compat_available?: boolean;
   model?: string | null;
   firmware?: string | null;
   channels?: number | null;

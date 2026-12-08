@@ -22,6 +22,9 @@ import { announceRestartPending } from './nvr-restart-banner';
 import { tr } from '../i18n/msg/components';
 import { confirmWord, confirmWordMatches } from '../i18n/confirm-words';
 import { hostBlockStyles, ltrStyles } from '../styles/fragments';
+import {
+  FIELD_PLACEHOLDER, PROMINENT_REASONS, TEST_TEXT, TLS_COMPAT_BUTTON, TLS_COMPAT_OFFER, VENDOR_AUTH_BOX, reasonText, testLineText, tlsDetail,
+} from './nvr-connection-test-text';
 
 /** ONVIF-UI-2500: what the camera search hands the add form (the wire `RecorderPrefill`). */
 type RecorderPrefill = { host: string; http_port: number; vendor?: string; name?: string };
@@ -41,21 +44,6 @@ interface Draft {
 
 const EMPTY: Draft = { vendor: '', host: '', http_port: '', rtsp_port: '', username: '', password: '', extra: {} };
 
-/** The one-line answers of the connection test (CR-022 section 11). */
-const TEST_TEXT: Record<string, string> = {
-  source_forbidden: tr('שם משתמש או סיסמה שגויים'),
-  source_unavailable: tr('לא ניתן להתחבר'),
-  timeout: tr('לא ניתן להתחבר'),
-  source_error: tr('לא ניתן להתחבר'),
-  host_refused: tr('כתובת לא מותרת'),
-  port_refused: tr('פורט לא מותר'),
-  username_invalid: tr('שם משתמש לא תקין'),
-  password_required: tr('יש להזין את הסיסמה מחדש'),
-  tls_pin_mismatch: tr('תעודת ה־NVR אינה התעודה שננעצה'),
-  tls_pin_required: tr('יש לנעוץ את תעודת ה־NVR לפני השמירה'),
-  auth_scheme_unsupported: tr('שיטת האימות של ה־NVR אינה נתמכת'),
-  auth_downgrade_refused: tr('ה־NVR ביקש שיטת אימות חלשה מבעבר. בחרו את שיטת האימות במפורש'),
-};
 /** CR-025: the warnings a connection test can return; each can be closed for this session (suppressing it for good is a
  * checkbox under "הגדרות מתקדמות"). */
 const WARNING_TEXT: Record<string, string> = {
@@ -282,10 +270,9 @@ export class NvrConnectionForm extends LitElement {
     return true;
   }
 
+  /** PROVISION-TEST-CLARITY-2590: the reason's sentence (cause + next step) when the server names one, else the code's line. */
   private testText(r: TestResult): string {
-    if (r.ok) return [tr('מחובר'), r.model, r.channels != null ? tr('{n} ערוצים', { n: r.channels }) : null].filter(Boolean).join(' · ');
-    if (r.code === 'nvr_not_supported') return `${tr('גרסת Frigate {version} אינה נתמכת', { version: r.firmware ?? '' })}${r.min_version ? ` ${tr('(נדרשת {version} ומעלה)', { version: r.min_version })}` : ''}`.replace('  ', ' ');
-    return TEST_TEXT[r.code] ?? tr('לא ניתן להתחבר');
+    return testLineText(r);
   }
 
   private async runTest() {
@@ -362,7 +349,10 @@ export class NvrConnectionForm extends LitElement {
         this.msg = { tone: 'err', text: fieldLine };
       } else {
         if (err instanceof ApiError && err.code === 'remove_first') this.lockedByServer = true;
-        this.msg = { tone: 'err', text: describeError(err) };
+        // PROVISION-TEST-CLARITY-2590: a save refused by its test names the cause (`details.reason`) - the form's own sentence
+        const why: unknown = err instanceof ApiError ? err.body.details?.reason : undefined;
+        const reason = typeof why === 'string' ? reasonText(why) : null;
+        this.msg = { tone: 'err', text: reason ?? describeError(err) };
         this.offerUntested = err instanceof ApiError && err.body.details?.can_save_untested === true;
       }
     } finally {
@@ -426,7 +416,8 @@ export class NvrConnectionForm extends LitElement {
     const isPort = f.kind === 'port';
     const value = key === 'host' ? d.host : key === 'http_port' ? d.http_port : key === 'rtsp_port' ? d.rtsp_port : key === 'username' ? d.username : String(d.extra[key] ?? '');
     const set = (s: string) => this.setDraft(key === 'host' ? { host: s } : key === 'http_port' ? { http_port: s } : key === 'rtsp_port' ? { rtsp_port: s } : key === 'username' ? { username: s } : { extra: { ...d.extra, [key]: s } });
-    return html`<sw-field label=${f.label}><input data-ltr data-conn-field=${key} aria-invalid=${this.invalidField === key ? 'true' : 'false'} type=${isPort ? 'number' : 'text'} inputmode=${isPort ? 'numeric' : 'text'} autocomplete="off" autocapitalize="off" spellcheck="false" .value=${value} @input=${(e: Event) => set((e.target as HTMLInputElement).value)} /></sw-field>`;
+    // PROVISION-TEST-CLARITY-2590: an empty HTTPS port means 443 - the placeholder says so
+    return html`<sw-field label=${f.label}><input data-ltr data-conn-field=${key} aria-invalid=${this.invalidField === key ? 'true' : 'false'} type=${isPort ? 'number' : 'text'} inputmode=${isPort ? 'numeric' : 'text'} placeholder=${FIELD_PLACEHOLDER[key] ?? ''} autocomplete="off" autocapitalize="off" spellcheck="false" .value=${value} @input=${(e: Event) => set((e.target as HTMLInputElement).value)} /></sw-field>`;
   }
 
   /** Write-only: a stored password is "הוגדרה סיסמה" with "שנה"; the input only ever holds what is being typed now. */
@@ -440,19 +431,41 @@ export class NvrConnectionForm extends LitElement {
   /** CR-025: fields that do not apply to the current choices are hidden (HTTPS port / certificate only over HTTPS). */
   private visibleFields(spec: Vendor) {
     const https = this.draft.extra.scheme === 'https';
-    return spec.fields.filter((f) => https || !['https_port', 'tls_mode', 'tls_pin', 'suppress_tls_warning'].includes(f.key));
+    return spec.fields.filter((f) => https || !['https_port', 'tls_mode', 'tls_pin', 'tls_legacy', 'suppress_tls_warning'].includes(f.key));
+  }
+
+  /** PROVISION-TEST-CLARITY-2590: turn on the TLS compatibility level for an old device - always together with pinning the certificate
+   * the compatibility handshake read (the server ignores `tls_legacy` outside pin mode). The next test sends credentials over the pin. */
+  private enableTlsCompat(sha256: string) {
+    this.setDraft({ extra: { ...this.draft.extra, tls_mode: 'pin', tls_pin: sha256, tls_legacy: true } });
+    this.advancedOpen = true;
+  }
+
+  /** PROVISION-TEST-CLARITY-2590: the outcome that needs work on the device itself, as a box with steps that cannot be closed. */
+  private outcomeBox() {
+    const r = this.lastTest;
+    if (!r || r.ok || !r.reason || !PROMINENT_REASONS.has(r.reason)) return nothing;
+    return html`<div class="note alertbox" role="alert" data-conn-outcome=${r.reason}>
+      <b>${VENDOR_AUTH_BOX.heading}</b>
+      <ol>${VENDOR_AUTH_BOX.steps.map((s) => html`<li>${s}</li>`)}</ol>
+    </div>`;
   }
 
   /** CR-025: what the last test learned - dismissible warnings and the certificate to pin. */
   private testExtras() {
     const r = this.lastTest;
     if (!r) return nothing;
-    const warnings = (r.warnings ?? []).filter((w) => WARNING_TEXT[w] && !this.dismissed.includes(w));
+    // the vendor-auth box replaces its own info warning (one message, the prominent one)
+    const boxed = !r.ok && r.reason === 'vendor_auth_unsupported';
+    const warnings = (r.warnings ?? []).filter((w) => WARNING_TEXT[w] && !this.dismissed.includes(w) && !(boxed && w === 'vendor_auth_version'));
     const cert = r.certificate;
     const pinned = this.draft.extra.tls_pin && cert && this.draft.extra.tls_pin === cert.sha256;
-    return html`${this.draft.vendor === 'frigate' && r.ok ? html`<frigate-summary .caps=${r.capabilities ?? capabilitiesOfTest(r)}></frigate-summary>` : nothing}${warnings.map((w) => html`<div class="note warn warnrow" role="note" data-conn-warning=${w}><span>${WARNING_TEXT[w]}</span>
+    const detail = r.ok ? '' : tlsDetail(r);
+    const compat: string | null = !r.ok && r.tls_compat_available === true && cert ? cert.sha256 : null; // the certificate to pin with it
+    return html`${this.draft.vendor === 'frigate' && r.ok ? html`<frigate-summary .caps=${r.capabilities ?? capabilitiesOfTest(r)}></frigate-summary>` : nothing}${this.outcomeBox()}${detail ? html`<div class="note" data-conn-tls-error><span class="ltr mono">${detail}</span></div>` : nothing}${compat ? html`<div class="note warn warnrow" data-conn-tls-compat><span>${TLS_COMPAT_OFFER}</span>
+        <button type="button" class="linkbtn" data-conn-tls-compat-enable @click=${() => this.enableTlsCompat(compat)}>${TLS_COMPAT_BUTTON}</button></div>` : nothing}${warnings.map((w) => html`<div class="note warn warnrow" role="note" data-conn-warning=${w}><span>${WARNING_TEXT[w]}</span>
         <button type="button" class="linkbtn" aria-label=${tr('סגור')} data-conn-warning-dismiss=${w} @click=${() => (this.dismissed = [...this.dismissed, w])}>×</button></div>`)}
-      ${cert ? html`<div class="note cert" data-conn-certificate>
+      ${cert && !compat ? html`<div class="note cert" data-conn-certificate>
           <span>${tr('תעודת המכשיר')}${cert.self_signed ? ` ${tr('(חתומה עצמית)')}` : ''}: <span class="ltr mono">${cert.sha256.slice(0, 16)}…</span>${cert.matches_pin === false ? html` · <b>${tr('שונה מהתעודה שננעצה')}</b>` : nothing}</span>
           ${pinned ? html`<span class="ok">${tr('ננעצה')}</span>` : html`<button type="button" class="linkbtn" data-conn-pin @click=${() => this.setDraft({ extra: { ...this.draft.extra, tls_mode: 'pin', tls_pin: cert.sha256 } })}>${tr('נעץ תעודה זו')}</button>`}
         </div>` : nothing}`;
@@ -629,6 +642,24 @@ export class NvrConnectionForm extends LitElement {
     }
     .mono {
       font-family: var(--sw-font-mono, monospace);
+    }
+    /* PROVISION-TEST-CLARITY-2590: an outcome that needs work on the device - prominent, not dismissible */
+    .alertbox {
+      color: var(--sw-text);
+      background: var(--sw-danger-soft, transparent);
+      border: 1px solid var(--sw-danger);
+      border-inline-start-width: 3px;
+      border-radius: var(--sw-r-sm, 8px);
+      padding: 10px 12px;
+    }
+    .alertbox b {
+      color: var(--sw-danger-text, var(--sw-danger));
+    }
+    .alertbox ol {
+      margin: 6px 0 0;
+      padding-inline-start: 20px;
+      display: grid;
+      gap: 4px;
     }
     .chk {
       display: flex;
