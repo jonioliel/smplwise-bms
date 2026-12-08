@@ -67,7 +67,8 @@ test.describe('a standalone camera shown live (source)', () => {
     expect(card).toMatch(/HA_LIVE_RETRY_MS/);
     expect(card).toMatch(/haFailedAt/);
     expect(player).toMatch(/@property\(\) livePath = ''/);
-    expect(player).toMatch(/relayWsUrl\(this\.livePath\)/);
+    // WEBRTC-REACH-2590: the same server-named path, plus the audit reason of an MSE fallback (`transport_fallback`)
+    expect(player).toMatch(/relayWsUrl\(this\.livePath, this\.transportWhy\)/);
   });
 
   test('the toggle is offered only to who may configure sources, per camera', () => {
