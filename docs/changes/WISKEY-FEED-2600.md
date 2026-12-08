@@ -132,3 +132,13 @@ other rows; regenerate at the train cleanup).
 - No real source exists yet: nothing was tested against a hosted feed, only against the in-process fake.
 - No hand-made screenshot / Playwright evidence of the new panel (NOT_RUN, PC only for this row).
 - The bundled-package path and manual upload stay as in 2.59.
+
+## Owner update 08.12 night (supersedes the "nobody uploads by hand" line above, recorded, not silently resolved)
+
+- Hosting: GitHub (decision 1 = b).
+- Licenses: none at this stage, for simplicity; added later. Until then the feed stays unconfigured (idle: no address, no license) and
+  WisKey packages reach a site through the 2.59 path: the administrator uploads the signed zip in the WisKey package panel, Arx verifies
+  it against the pinned key and installs with a backup. The feed code ships but is not used until the license step is decided.
+- Consequence for the later license step: GitHub's own tokens are still not placed at customer sites (see option b above); the license
+  step will be a small proxy or a service of our own, decided when it is picked up.
+- Index signing (decision 3): WisKey's publisher with `wiskey-2026-12` (owner approved signing). Not needed for package 1.
