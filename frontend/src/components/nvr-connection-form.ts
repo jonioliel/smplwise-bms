@@ -350,7 +350,8 @@ export class NvrConnectionForm extends LitElement {
       } else {
         if (err instanceof ApiError && err.code === 'remove_first') this.lockedByServer = true;
         // PROVISION-TEST-CLARITY-2590: a save refused by its test names the cause (`details.reason`) - the form's own sentence
-        const reason = err instanceof ApiError && typeof err.body.details?.reason === 'string' ? reasonText(err.body.details.reason) : null;
+        const why: unknown = err instanceof ApiError ? err.body.details?.reason : undefined;
+        const reason = typeof why === 'string' ? reasonText(why) : null;
         this.msg = { tone: 'err', text: reason ?? describeError(err) };
         this.offerUntested = err instanceof ApiError && err.body.details?.can_save_untested === true;
       }
@@ -460,9 +461,9 @@ export class NvrConnectionForm extends LitElement {
     const cert = r.certificate;
     const pinned = this.draft.extra.tls_pin && cert && this.draft.extra.tls_pin === cert.sha256;
     const detail = r.ok ? '' : tlsDetail(r);
-    const compat = !r.ok && r.tls_compat_available === true && cert;
+    const compat: string | null = !r.ok && r.tls_compat_available === true && cert ? cert.sha256 : null; // the certificate to pin with it
     return html`${this.draft.vendor === 'frigate' && r.ok ? html`<frigate-summary .caps=${r.capabilities ?? capabilitiesOfTest(r)}></frigate-summary>` : nothing}${this.outcomeBox()}${detail ? html`<div class="note" data-conn-tls-error><span class="ltr mono">${detail}</span></div>` : nothing}${compat ? html`<div class="note warn warnrow" data-conn-tls-compat><span>${TLS_COMPAT_OFFER}</span>
-        <button type="button" class="linkbtn" data-conn-tls-compat-enable @click=${() => this.enableTlsCompat(cert.sha256)}>${TLS_COMPAT_BUTTON}</button></div>` : nothing}${warnings.map((w) => html`<div class="note warn warnrow" role="note" data-conn-warning=${w}><span>${WARNING_TEXT[w]}</span>
+        <button type="button" class="linkbtn" data-conn-tls-compat-enable @click=${() => this.enableTlsCompat(compat)}>${TLS_COMPAT_BUTTON}</button></div>` : nothing}${warnings.map((w) => html`<div class="note warn warnrow" role="note" data-conn-warning=${w}><span>${WARNING_TEXT[w]}</span>
         <button type="button" class="linkbtn" aria-label=${tr('סגור')} data-conn-warning-dismiss=${w} @click=${() => (this.dismissed = [...this.dismissed, w])}>×</button></div>`)}
       ${cert && !compat ? html`<div class="note cert" data-conn-certificate>
           <span>${tr('תעודת המכשיר')}${cert.self_signed ? ` ${tr('(חתומה עצמית)')}` : ''}: <span class="ltr mono">${cert.sha256.slice(0, 16)}…</span>${cert.matches_pin === false ? html` · <b>${tr('שונה מהתעודה שננעצה')}</b>` : nothing}</span>

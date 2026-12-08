@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   FIELD_PLACEHOLDER, PROMINENT_REASONS, REASON_TEXT, TEST_TEXT, TLS_COMPAT_BUTTON, TLS_COMPAT_OFFER, VENDOR_AUTH_BOX, VENDOR_AUTH_LINE,
-  reasonText, testLineText, tlsDetail,
+  reasonText, testLineText, tlsDetail, type TestAnswer,
 } from '../src/components/nvr-connection-test-text';
 
 // PROVISION-TEST-CLARITY-2590: the NVR connection test says WHY it failed and what to do next (NMC site, 08.12: HTTPS chosen while
@@ -32,7 +32,7 @@ function routerMessages(): Record<string, string> {
   return Object.fromEntries([...block.matchAll(/"([a-z_]+)": "([^"]+)"/g)].map((m) => [m[1], m[2]]));
 }
 
-const fail = (code: string, extra: Record<string, unknown> = {}) => ({ ok: false, code, ...extra });
+const fail = (code: string, extra: Partial<TestAnswer> = {}): TestAnswer => ({ ok: false, code, ...extra });
 
 test('every backend reason has its sentence, and the same sentence as the server save refusal', () => {
   const reasons = pyTuple(PROBE, 'REASONS');
@@ -98,7 +98,8 @@ test('the form: the vendor-auth box is an alert without a close button; compat p
   expect(compat).toContain('tls_pin: sha256');
   expect(compat).toContain('tls_legacy: true');
   expect(FORM).toContain("'tls_legacy', 'suppress_tls_warning'].includes(f.key)"); // hidden over plain HTTP
-  expect(FORM).toContain('reasonText(err.body.details.reason)'); // a refused save names the cause too
+  expect(FORM).toContain('err.body.details?.reason'); // a refused save names the cause too
+  expect(FORM).toContain('reasonText(why)');
 });
 
 test('every new sentence has its English', () => {
