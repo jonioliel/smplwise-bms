@@ -50,6 +50,7 @@ ADDED_AFTER_CLEANUP = (
     "system_status",  # WISKEY-RESYNC-2520: system/status_v1 + jobs/status_v1 (WisKey rc.19 READs)
     "relay_inventory",  # WISKEY-RELAY-INV-2520: stations/relay_inventory_v1 (READ; services/wiskey_relay_inventory.py)
     "station_sync_v1",  # WISKEY-SYNC-V1-2520: sync/station_v1 (services/wiskey_station_ops.py)
+    "station_capabilities",  # STATION-CAPS-2600: stations/capabilities (READ; services/wiskey_station_caps.py)
 )
 
 

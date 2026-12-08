@@ -1,0 +1,462 @@
+"""STATION-CAPS-2600: Arx's READ-ONLY consumer of WisKey's per-station capabilities (`stations/capabilities`, schema 1) and the gate
+`can(station, capability)` the door / intercom screens use to show only what a station supports. No station is assumed to be a
+Hikvision station any more: a second vendor (Akuvox) is coming, and every action of a station is offered only when WisKey reports it.
+
+The contract is Arx's decision, sent to WisKey on 08.12 (consolidated reply section 5, R2 reply section 4):
+
+| WisKey command          | parameters      | answer                                                    | WisKey permission                      |
+|-------------------------|-----------------|-----------------------------------------------------------|----------------------------------------|
+| `stations/capabilities` | exactly `{}`    | `{station_capabilities: [station, ...]}` - the stations   | READ, the same station scope as the    |
+|                         |                 | in the reader's scope only; the object describes the      | station list (the object is identical  |
+|                         |                 | station, not the reader                                   | for every reader who sees the station) |
+
+It is offered on Home Assistant's WebSocket (the feed's session, which is what Arx uses) and, on the direct channel, only when listed in
+`direct/capabilities_v3`. It leaves Arx on its own closed channel (`station_capabilities`, services/wiskey_channels.py), as ONE frame
+`{type, id}` (a READ command: no `api_contract`, no parameter), only when WisKey lists it for the add-on's identity in
+`overview.api.commands`; never queued, never retried.
+
+The reader's rules (the contract's "unknown rules"; Arx is the reader, so they are Arx's to keep):
+- a missing field is unknown; a `state` or `source` value this reader does not know is unknown;
+- `provider` is a string `^[a-z][a-z0-9_]{1,31}$`; a provider this reader does not know (today: hikvision, akuvox) makes EVERY
+  capability of the station unknown - the station's identity is still shown, its actions are not;
+- a `schema_version` other than 1 makes every capability unknown too (a new `limits` field means a new schema version);
+- `limits` is closed: `requires_call` (boolean) only; anything else is ignored;
+- an event type this reader does not know (`events.types`) is ignored;
+- Arx never offers an action whose state is not `supported`.
+
+Offline: a station keeps its last verified capabilities; "offline" belongs to the station's health (the feed's `online`), never to this
+document, and nothing here reads or changes it. A firmware change: WisKey answers `unknown` for what it did not verify on the new
+combination; Arx in addition drops its cached entry for a station whose model or firmware changed in the overview, until it is read again.
+
+An old WisKey (the command not listed, or answered `unknown_command`): Arx keeps today's behaviour - the Hikvision assumptions of the
+screens - and marks the capabilities "not reported" (mode `not_reported`; the gate allows, with reason `not_reported`).
+
+The cache (one per process; the document is the add-on identity's, and Arx filters it by each caller's station scope): a read document
+is trusted `TTL_S`; a failed read is not retried before `FAIL_TTL_S` and keeps the last verified stations. It is invalidated when the
+stations change (a station added or removed, a station's model or firmware changed, another WisKey version) and by `invalidate()`.
+
+Tests: tests/test_station_caps_2600.py (fake SYNC; synthetic vectors modelled on WisKey's four contract vectors plus the reader vectors
+Arx asked for: unknown provider, missing field, unknown state / source, a future event type). NOT run against a real WisKey."""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import threading
+import time
+from dataclasses import dataclass, field, replace
+from datetime import datetime, timezone
+from typing import Any
+
+from ..config import Settings
+from ..errors import ApiError
+from ..test_reset import register_reset
+from . import intercom_client, intercom_sync
+from .intercom_client import IntercomError
+
+COMMAND = "stations/capabilities"
+CHANNEL = "station_capabilities"  # services/wiskey_channels.py STATION_CAPABILITIES
+KEY = "station_capabilities"  # the reply key of intercom_sync.command, and the document's own list key
+SCHEMA_VERSION = 1
+READ_TIMEOUT_S = 25.0  # WisKey answers from its loaded profiles (no device read); the feed's ordinary read limit
+TTL_S = 300.0  # a read document is trusted this long
+FAIL_TTL_S = 60.0  # a failed read is not tried again before this (no hammering)
+LOCK_WAIT_S = READ_TIMEOUT_S + 2.0
+
+PROVIDER = re.compile(r"^[a-z][a-z0-9_]{1,31}$")
+KNOWN_PROVIDERS = frozenset({"hikvision", "akuvox"})
+SUPPORTED, UNSUPPORTED, UNKNOWN = "supported", "unsupported", "unknown"
+STATES = frozenset({SUPPORTED, UNSUPPORTED, UNKNOWN})
+SOURCES = frozenset({"observed", "profile", "configured"})
+EVENT_TYPES = frozenset({
+    "access_granted", "access_denied", "attempt_limit", "door_unlocked", "door_locked", "contact_open", "contact_closed",
+    "unlock_exception", "unlock_record", "door_not_opened", "door_not_closed", "ring", "unknown",
+})
+ISO_UTC = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z$")
+ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$")
+CODE = re.compile(r"[a-z0-9][a-z0-9_.:/-]{0,95}")
+TEXT_MAX = 128
+
+# Arx's capability names -> where they sit in the document. `relays` is the relays' control; a relay's own index is checked against
+# `relays.count` by `can(..., index=)`.
+CAPABILITIES: dict[str, tuple[str, ...]] = {
+    "video": ("video",),
+    "snapshot": ("snapshot",),
+    "audio_receive": ("audio_receive",),
+    "talk": ("talk",),
+    "relays": ("relays", "control"),
+    "writes_users": ("writes", "users"),
+    "writes_cards": ("writes", "cards"),
+    "writes_pin": ("writes", "pin"),
+    "writes_qr": ("writes", "qr"),
+    "writes_schedules": ("writes", "schedules"),
+    "events": ("events", "state"),
+}
+
+# the modes of the whole answer
+REPORTED = "reported"  # WisKey reported capabilities: the gate allows `supported` only
+NOT_REPORTED = "not_reported"  # an old WisKey: today's behaviour, the gate allows (reason `not_reported`)
+UNAVAILABLE = "unavailable"  # WisKey offers the read but it could not be read (yet): the gate allows nothing
+
+# the gate's reasons (the screens turn them into Hebrew)
+R_NOT_REPORTED = "not_reported"
+R_NOT_READ = "not_read"
+R_STATION = "station_not_reported"
+R_PROVIDER = "provider_unknown"
+R_SCHEMA = "schema_unknown"
+R_UNSUPPORTED = "unsupported"
+R_UNKNOWN = "unknown"
+R_RELAY_COUNT = "relay_count_unknown"
+R_RELAY_MISSING = "relay_missing"
+REASONS = (R_NOT_REPORTED, R_NOT_READ, R_STATION, R_PROVIDER, R_SCHEMA, R_UNSUPPORTED, R_UNKNOWN, R_RELAY_COUNT, R_RELAY_MISSING)
+
+
+class ContractMismatch(ValueError):
+    """The answer is not a `{station_capabilities: [...]}` document at all: refused as a whole (a single station's bad field is not
+    a mismatch - the reader's rules turn it into unknown)."""
+
+
+# ---------------------------------------------------------------- the reader
+
+def _unknown() -> dict[str, Any]:
+    return {"state": UNKNOWN, "source": None, "requires_call": None}
+
+
+def read_capability(raw: Any) -> dict[str, Any]:
+    """One capability object -> `{state, source, requires_call}` under the reader's rules (missing / unknown -> unknown)."""
+    if not isinstance(raw, dict) or "state" not in raw or "source" not in raw:
+        return _unknown()
+    state, source = raw["state"], raw["source"]
+    if not isinstance(state, str) or state not in STATES:
+        return _unknown()
+    if source is not None and (not isinstance(source, str) or source not in SOURCES):
+        return _unknown()  # an unknown source: the whole capability is unknown, never a guess at its state
+    limits = raw.get("limits")
+    requires_call = limits.get("requires_call") if isinstance(limits, dict) else None
+    return {"state": state, "source": source, "requires_call": requires_call if isinstance(requires_call, bool) else None}
+
+
+def _at(raw: Any, path: tuple[str, ...]) -> Any:
+    for part in path:
+        if not isinstance(raw, dict) or part not in raw:
+            return None
+        raw = raw[part]
+    return raw
+
+
+def _text(v: Any) -> str | None:
+    return v if isinstance(v, str) and 0 < len(v) <= TEXT_MAX and not any(ord(c) < 32 for c in v) else None
+
+
+def _count(v: Any) -> int | None:
+    return v if isinstance(v, int) and not isinstance(v, bool) and v >= 0 else None
+
+
+def read_station(raw: Any) -> dict[str, Any] | None:
+    """One `station_capabilities` item -> Arx's model, or None when it names no usable station id (it cannot be matched to a station)."""
+    if not isinstance(raw, dict):
+        return None
+    sid = raw.get("station_id")
+    if not isinstance(sid, str) or not ID.fullmatch(sid):
+        return None
+    provider = raw.get("provider")
+    provider = provider if isinstance(provider, str) and PROVIDER.fullmatch(provider) else None
+    provider_known = provider in KNOWN_PROVIDERS
+    version = raw.get("schema_version")
+    schema_known = type(version) is int and version == SCHEMA_VERSION
+    trusted = provider_known and schema_known  # an unknown provider or schema: EVERY capability is unknown
+    caps = {name: (read_capability(_at(raw, path)) if trusted else _unknown()) for name, path in CAPABILITIES.items()}
+    checked = raw.get("checked_at")
+    types = _at(raw, ("events", "types"))
+    return {
+        "station_id": sid,
+        "provider": provider,
+        "provider_known": provider_known,
+        "schema_known": schema_known,
+        "model": _text(raw.get("model")),
+        "firmware": _text(raw.get("firmware")),
+        "checked_at": checked if isinstance(checked, str) and ISO_UTC.fullmatch(checked) else None,
+        "relay_count": _count(_at(raw, ("relays", "count"))) if trusted else None,
+        # a future event type is ignored; a missing / malformed list is null (unknown), never "no events"
+        "event_types": (sorted({t for t in types if isinstance(t, str) and t in EVENT_TYPES}) if isinstance(types, list) else None) if trusted else None,
+        "capabilities": caps,
+    }
+
+
+def project(raw: Any) -> dict[str, Any]:
+    """`stations/capabilities` -> `{stations: {station_id: model}}`. A station named twice is dropped (both copies: neither is trusted).
+    Raises ContractMismatch when the answer is not the document."""
+    if not isinstance(raw, dict) or not isinstance(raw.get(KEY), list):
+        raise ContractMismatch("result")
+    out: dict[str, dict[str, Any]] = {}
+    twice: set[str] = set()
+    for item in raw[KEY]:
+        st = read_station(item)
+        if st is None:
+            continue
+        sid = st["station_id"]
+        if sid in out:
+            twice.add(sid)
+        out[sid] = st
+    return {"stations": {k: v for k, v in out.items() if k not in twice}}
+
+
+# ---------------------------------------------------------------- the gate
+
+def can(mode: str, station: dict[str, Any] | None, capability: str, *, index: int | None = None) -> dict[str, Any]:
+    """Whether `capability` of one station may be offered: `{allowed, reason}`. `station` is the station's model (read_station) or None.
+    `index` (relays only): the relay's physical index, checked against the reported relay count. An unknown capability name raises."""
+    if capability not in CAPABILITIES:
+        raise ValueError(f"unknown capability {capability!r}")
+    if mode == NOT_REPORTED:
+        return {"allowed": True, "reason": R_NOT_REPORTED}  # an old WisKey: today's behaviour
+    if mode != REPORTED:
+        return {"allowed": False, "reason": R_NOT_READ}
+    if station is None:
+        return {"allowed": False, "reason": R_STATION}
+    if not station.get("provider_known"):
+        return {"allowed": False, "reason": R_PROVIDER}
+    if not station.get("schema_known"):
+        return {"allowed": False, "reason": R_SCHEMA}
+    state = (station.get("capabilities") or {}).get(capability, {}).get("state", UNKNOWN)
+    if state == UNSUPPORTED:
+        return {"allowed": False, "reason": R_UNSUPPORTED}
+    if state != SUPPORTED:
+        return {"allowed": False, "reason": R_UNKNOWN}
+    if capability == "relays" and index is not None:
+        count = station.get("relay_count")
+        if count is None:
+            return {"allowed": False, "reason": R_RELAY_COUNT}
+        if index < 1 or index > count:
+            return {"allowed": False, "reason": R_RELAY_MISSING}
+    return {"allowed": True, "reason": None}
+
+
+# ---------------------------------------------------------------- the read
+
+async def send(call: intercom_client.Call) -> Any:
+    """ONE frame: `{type}` (+ the id ha_client sets) - parameters exactly `{}`, a READ: no `api_contract`, no other key."""
+    frame = await call(intercom_client.command_type(COMMAND))
+    if isinstance(frame, dict) and frame.get("success") is True:
+        return frame.get("result")
+    if isinstance(frame, dict) and frame.get("success") is False:
+        error = frame.get("error") if isinstance(frame.get("error"), dict) else {}
+        code = error.get("code")
+        raise IntercomError(code if isinstance(code, str) and CODE.fullmatch(code) else "other", COMMAND)
+    raise IntercomError("invalid_response", COMMAND)
+
+
+def availability(settings: Settings) -> tuple[bool, str | None]:
+    """(listed, reason) from the served copy's `api` facts. Not listed / no command list / a WisKey that needs a newer client: nothing
+    is sent (an old WisKey - not reported). No served copy: nothing is known."""
+    facts = intercom_sync.SYNC.api_facts(settings)
+    if facts is None:
+        return False, "no_copy"
+    min_client = facts.get("min_client")
+    if isinstance(min_client, int) and not isinstance(min_client, bool) and min_client > intercom_client.API_CONTRACT:
+        return False, "api_incompatible"
+    names = facts.get("commands")
+    if not isinstance(names, (list, set, frozenset, tuple)):
+        return False, "commands_unknown"
+    return (True, None) if COMMAND in names else (False, "not_listed")
+
+
+Marks = dict[str, tuple[str | None, str | None]]
+
+
+def station_marks(settings: Settings) -> tuple[str | None, Marks]:
+    """(WisKey version, {station id: (model, firmware)}) of the served copy - what tells a station change. Empty without a copy."""
+    try:
+        sup = intercom_sync.SYNC.stations_superset(settings)
+    except Exception:  # noqa: BLE001 - a feed without the superset (a test double): no marks, the TTL still applies
+        return None, {}
+    marks: Marks = {}
+    for s in sup.get("stations") or []:
+        if not isinstance(s, dict) or not isinstance(s.get("id"), str):
+            continue
+        tech = s.get("technical") if isinstance(s.get("technical"), dict) else {}
+        marks[s["id"]] = (tech.get("model") if isinstance(tech.get("model"), str) else None,
+                          tech.get("firmware") if isinstance(tech.get("firmware"), str) else None)
+    return getattr(intercom_sync.STATE, "wiskey_version", None), marks
+
+
+def changed_stations(before: Marks, after: Marks) -> set[str]:
+    """The stations whose cached entry is no longer trusted: gone from the copy, or a model / firmware that both copies know and that
+    differs. A value the copy does not show right now (an offline station's technical part withheld) is NOT a change: an offline
+    station keeps its last verified capabilities."""
+    out = {sid for sid in before if sid not in after}
+    for sid, (model, firmware) in after.items():
+        if sid not in before:
+            continue
+        old_model, old_firmware = before[sid]
+        if (model and old_model and model != old_model) or (firmware and old_firmware and firmware != old_firmware):
+            out.add(sid)
+    return out
+
+
+@dataclass(frozen=True)
+class Snapshot:
+    """The cached answer: `mode`, why (`reason`: a rule name or WisKey's code, never a value), the stations' models, when they were
+    read (`fetched_at`), whether the last read failed and these are the last verified ones (`stale`)."""
+
+    mode: str
+    reason: str | None
+    stations: dict[str, dict[str, Any]] = field(default_factory=dict)
+    fetched_at: str | None = None
+    stale: bool = False
+    mono: float = 0.0
+    ok: bool = True  # the read behind it succeeded (TTL_S) or not (FAIL_TTL_S)
+    version: str | None = None
+    marks: Marks = field(default_factory=dict)
+
+    def expired(self, now_mono: float) -> bool:
+        return now_mono - self.mono >= (TTL_S if self.ok else FAIL_TTL_S)
+
+    def public(self) -> dict[str, Any]:
+        return {"mode": self.mode, "reason": self.reason, "fetched_at": self.fetched_at, "stale": self.stale}
+
+
+def _mono() -> float:
+    return time.monotonic()
+
+
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+_LOCK = threading.Lock()  # one read at a time per process
+_STATE_LOCK = threading.Lock()
+_ENTRY: Snapshot | None = None
+READS = {"started": 0}  # counters for tests and diagnostics
+
+
+def invalidate(station_id: str | None = None) -> None:
+    """Drop the cache (or one station's entry) so the next caller reads afresh."""
+    global _ENTRY
+    with _STATE_LOCK:
+        if _ENTRY is None:
+            return
+        if station_id is None:
+            _ENTRY = None
+        else:
+            rest = {k: v for k, v in _ENTRY.stations.items() if k != station_id}
+            _ENTRY = replace(_ENTRY, stations=rest, mono=-1e18)  # expired at once: the next caller reads
+
+
+def _reset_for_tests() -> None:
+    global _ENTRY
+    with _STATE_LOCK:
+        _ENTRY = None
+    READS["started"] = 0
+
+
+register_reset(__name__, ("_ENTRY", "READS"), _reset_for_tests)
+
+
+def _store(entry: Snapshot) -> Snapshot:
+    global _ENTRY
+    with _STATE_LOCK:
+        _ENTRY = entry
+    return entry
+
+
+def _current() -> Snapshot | None:
+    with _STATE_LOCK:
+        return _ENTRY
+
+
+def _carried(prev: Snapshot | None, version: str | None, marks: Marks) -> dict[str, dict[str, Any]]:
+    """The last verified stations still trusted under the current copy (none after another WisKey version)."""
+    if prev is None or prev.mode != REPORTED or (prev.version is not None and version is not None and prev.version != version):
+        return {}
+    drop = changed_stations(prev.marks, marks) if marks else set()
+    return {k: v for k, v in prev.stations.items() if k not in drop}
+
+
+def snapshot(settings: Settings, who: str = "") -> Snapshot:
+    """The capabilities as Arx uses them now: from the cache while it is current, else ONE read (never on an event loop thread; one at
+    a time - a caller that cannot get the read slot gets what is cached)."""
+    listed, why = availability(settings)
+    if not listed:
+        if why == "no_copy":  # nothing is known about this WisKey right now: keep what was verified, offer nothing new
+            prev = _current()
+            return Snapshot(UNAVAILABLE, "no_copy", dict(prev.stations) if prev and prev.mode == REPORTED else {}, prev.fetched_at if prev else None,
+                            stale=bool(prev and prev.mode == REPORTED), mono=_mono())
+        return _store(Snapshot(NOT_REPORTED, why, mono=_mono()))
+    version, marks = station_marks(settings)
+    prev = _current()
+    if prev is not None and _usable(prev, version, marks):
+        return prev
+    if not _LOCK.acquire(timeout=LOCK_WAIT_S):
+        return prev if prev is not None else Snapshot(UNAVAILABLE, "busy", mono=_mono(), ok=False)
+    try:
+        prev = _current()
+        if prev is not None and _usable(prev, version, marks):
+            return prev  # another caller read it while this one waited
+        return _store(_read(settings, who, prev, version, marks))
+    finally:
+        _LOCK.release()
+
+
+def _usable(prev: Snapshot, version: str | None, marks: Marks) -> bool:
+    """The cached snapshot answers this caller: it came from a read (a "not listed" or "no copy" answer says nothing once WisKey lists
+    the command), it is within its TTL, and the stations did not change since."""
+    if (prev.mode == NOT_REPORTED and prev.reason != "wiskey_unknown_command") or prev.reason == "no_copy":
+        return False
+    return not prev.expired(_mono()) and not _invalidated(prev, version, marks)
+
+
+def _invalidated(prev: Snapshot, version: str | None, marks: Marks) -> bool:
+    if prev.version is not None and version is not None and prev.version != version:
+        return True
+    if not marks:
+        return False
+    return bool(changed_stations(prev.marks, marks)) or any(sid not in prev.marks for sid in marks)
+
+
+def _read(settings: Settings, who: str, prev: Snapshot | None, version: str | None, marks: Marks) -> Snapshot:
+    READS["started"] += 1
+    mismatch: list[str] = []
+
+    def projected(raw: Any) -> Any:
+        try:
+            return project(raw)
+        except ContractMismatch:
+            mismatch.append("contract_mismatch")
+            raise
+
+    try:
+        reply = intercom_sync.SYNC.command(settings, KEY, send, projected, who=who, timeout=READ_TIMEOUT_S, channel=CHANNEL)
+    except ApiError as exc:  # a request-level refusal: nothing else is tried
+        code = exc.details.get("wiskey_code") if isinstance(exc.details, dict) else None
+        return _failed(prev, version, marks, code if isinstance(code, str) and CODE.fullmatch(code) else exc.code)
+    data = reply.get(KEY)
+    state, code = str(reply.get("state") or "error"), reply.get("last_error")
+    code = code if isinstance(code, str) and CODE.fullmatch(code) else None
+    if state == "ready" and isinstance(data, dict):
+        fetched = reply.get("fetched_at") if isinstance(reply.get("fetched_at"), str) else _now_iso()
+        return Snapshot(REPORTED, None, dict(data["stations"]), fetched, mono=_mono(), version=version, marks=dict(marks))
+    if not mismatch and (state == "unsupported" or code in ("unknown_command", "not_listed")):
+        # an old WisKey after all (it lists the command but does not know it): retried after FAIL_TTL_S, not on every request
+        return Snapshot(NOT_REPORTED, "wiskey_unknown_command", mono=_mono(), ok=False, version=version, marks=dict(marks))
+    return _failed(prev, version, marks, "contract_mismatch" if mismatch else (code or state))
+
+
+def _failed(prev: Snapshot | None, version: str | None, marks: Marks, reason: str) -> Snapshot:
+    """A failed read keeps the last verified stations (still trusted under the current copy) and is retried after FAIL_TTL_S."""
+    kept = _carried(prev, version, marks)
+    if kept:
+        return Snapshot(REPORTED, reason, kept, prev.fetched_at if prev else None, stale=True, mono=_mono(), ok=False, version=version,
+                        marks=dict(marks))
+    return Snapshot(UNAVAILABLE, reason, mono=_mono(), ok=False, version=version, marks=dict(marks))
+
+
+def fingerprint(entry: Snapshot) -> str:
+    """A digest of what the screens are told (tests and diagnostics: the same document gives the same digest)."""
+    body = json.dumps({"mode": entry.mode, "stations": entry.stations}, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(body.encode("utf-8")).hexdigest()
+
+
+def view(entry: Snapshot, visible: Any) -> dict[str, Any]:
+    """The answer for one caller: the head plus the stations `visible(station_id)` admits, in id order."""
+    return {**entry.public(), "stations": [entry.stations[k] for k in sorted(entry.stations) if visible(k)]}

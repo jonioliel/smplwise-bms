@@ -188,6 +188,10 @@ ASKED_NOT_IN_RC10: dict[str, tuple[str, str]] = {
                                     "for WISKEY-RELAY-INV-2520, no module sends on it yet"),
     "sync/station_v1": ("station_sync_v1", "WISKEY-RESYNC-2520: rc.19 contract docs/contracts/station-sync-request-v1; channel reserved "
                         "for WISKEY-SYNC-V1-2520, no module sends on it yet"),
+    # STATION-CAPS-2600: Arx's capabilities contract to WisKey (08.12): a READ with parameters exactly {}, on its own unpinned channel,
+    # sent only when WisKey's discovery lists it (an rc.10 install is "not reported": today's behaviour, nothing is sent)
+    "stations/capabilities": ("station_capabilities", "STATION-CAPS-2600: per-station capabilities READ (schema 1); "
+                              "services/wiskey_station_caps.py, discovery-gated"),
 }
 
 

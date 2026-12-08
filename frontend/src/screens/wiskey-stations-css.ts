@@ -686,6 +686,13 @@ export const stationsCss = css`
     font-weight: var(--sw-fw-semibold);
     color: var(--sw-text);
   }
+  /* STATION-CAPS-2600: the station's capability chips (they wrap; never a scroll) */
+  .capchips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sw-s-1) var(--sw-s-2);
+    margin-block-start: var(--sw-s-2);
+  }
   .toggle {
     display: flex;
     align-items: center;

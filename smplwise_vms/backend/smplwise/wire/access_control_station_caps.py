@@ -1,0 +1,59 @@
+"""Response models of routers/access_control_station_caps.py (STATION-CAPS-2600)."""
+from __future__ import annotations
+
+from typing import Literal
+
+from . import ExactModel
+
+# routes without a JSON body
+NO_JSON: frozenset[str] = frozenset()
+# JSON routes without a model yet (scripts/wire_ratchet.py): none
+UNMODELLED: frozenset[str] = frozenset()
+
+CapabilityState = Literal["supported", "unsupported", "unknown"]
+
+
+class StationCapability(ExactModel):
+    """One capability under the reader's rules: a missing field or an unknown state / source is `unknown` (source null)."""
+    state: CapabilityState
+    source: str | None
+    requires_call: bool | None
+
+
+class StationCapabilitySet(ExactModel):
+    """Arx's capability names (services/wiskey_station_caps.py CAPABILITIES)."""
+    video: StationCapability
+    snapshot: StationCapability
+    audio_receive: StationCapability
+    talk: StationCapability
+    relays: StationCapability
+    writes_users: StationCapability
+    writes_cards: StationCapability
+    writes_pin: StationCapability
+    writes_qr: StationCapability
+    writes_schedules: StationCapability
+    events: StationCapability
+
+
+class StationCapabilities(ExactModel):
+    """One station's capabilities as WisKey reported them (an unknown provider or schema: every capability unknown)."""
+    station_id: str
+    provider: str | None
+    provider_known: bool
+    schema_known: bool
+    model: str | None
+    firmware: str | None
+    checked_at: str | None
+    relay_count: int | None
+    event_types: list[str] | None
+    capabilities: StationCapabilitySet
+
+
+class AccessControlStationCaps(ExactModel):
+    """`mode`: reported (the gate allows `supported` only) / not_reported (an old WisKey: today's behaviour) / unavailable (offered but
+    not read: nothing is allowed); `stale`: the last read failed and these are the last verified stations."""
+    mode: Literal["reported", "not_reported", "unavailable"]
+    reason: str | None
+    fetched_at: str | None
+    stale: bool
+    stations: list[StationCapabilities]

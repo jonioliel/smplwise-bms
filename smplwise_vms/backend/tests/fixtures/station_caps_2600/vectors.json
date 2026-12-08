@@ -1,0 +1,650 @@
+{
+  "format": "arx-station-capabilities-reader.v1",
+  "note": "SYNTHETIC. Arx's own reader vectors, modelled on the four contract vectors of Arx's capabilities contract to WisKey (08.12): legacy reader, restricted reader, offline station, firmware replaced; plus the reader vectors Arx asked for (unknown provider, missing field, unknown state / source, future event type, another schema version). No real station, address, serial or firmware.",
+  "command": "stations/capabilities",
+  "parameters": {},
+  "vectors": {
+    "legacy_reader": {
+      "overview_commands": [
+        "overview",
+        "stations/get"
+      ],
+      "unknown_command_error": {
+        "code": "unknown_command",
+        "message": "synthetic"
+      }
+    },
+    "restricted_reader": {
+      "copy_station_ids": [
+        "example-a",
+        "example-b"
+      ],
+      "result": {
+        "station_capabilities": [
+          {
+            "schema_version": 1,
+            "station_id": "example-a",
+            "provider": "akuvox",
+            "model": "example-model",
+            "firmware": "demo-fw-1",
+            "checked_at": "2026-12-08T10:00:00Z",
+            "video": {
+              "state": "supported",
+              "source": "observed"
+            },
+            "snapshot": {
+              "state": "unknown",
+              "source": null
+            },
+            "audio_receive": {
+              "state": "unknown",
+              "source": null
+            },
+            "talk": {
+              "state": "unknown",
+              "source": null
+            },
+            "relays": {
+              "count": 1,
+              "control": {
+                "state": "unknown",
+                "source": null
+              }
+            },
+            "writes": {
+              "users": {
+                "state": "unknown",
+                "source": null
+              },
+              "cards": {
+                "state": "unknown",
+                "source": null
+              },
+              "pin": {
+                "state": "unknown",
+                "source": null
+              },
+              "qr": {
+                "state": "unknown",
+                "source": null
+              },
+              "schedules": {
+                "state": "unknown",
+                "source": null
+              }
+            },
+            "events": {
+              "state": {
+                "state": "supported",
+                "source": "observed"
+              },
+              "types": [
+                "ring"
+              ]
+            }
+          },
+          {
+            "schema_version": 1,
+            "station_id": "example-b",
+            "provider": "hikvision",
+            "model": "synthetic-hik",
+            "firmware": "synthetic-fw-9",
+            "checked_at": "2026-12-08T10:00:00Z",
+            "video": {
+              "state": "supported",
+              "source": "profile"
+            },
+            "snapshot": {
+              "state": "supported",
+              "source": "profile"
+            },
+            "audio_receive": {
+              "state": "supported",
+              "source": "profile"
+            },
+            "talk": {
+              "state": "supported",
+              "source": "observed",
+              "limits": {
+                "requires_call": true
+              }
+            },
+            "relays": {
+              "count": 2,
+              "control": {
+                "state": "supported",
+                "source": "configured"
+              }
+            },
+            "writes": {
+              "users": {
+                "state": "supported",
+                "source": "profile"
+              },
+              "cards": {
+                "state": "supported",
+                "source": "profile"
+              },
+              "pin": {
+                "state": "unsupported",
+                "source": "profile"
+              },
+              "qr": {
+                "state": "unsupported",
+                "source": "profile"
+              },
+              "schedules": {
+                "state": "supported",
+                "source": "profile"
+              }
+            },
+            "events": {
+              "state": {
+                "state": "supported",
+                "source": "observed"
+              },
+              "types": [
+                "access_granted",
+                "door_unlocked",
+                "ring"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "offline_station": {
+      "copy": [
+        {
+          "id": "example-a",
+          "online": false
+        }
+      ],
+      "result": {
+        "station_capabilities": [
+          {
+            "schema_version": 1,
+            "station_id": "example-a",
+            "provider": "akuvox",
+            "model": "example-model",
+            "firmware": "demo-fw-1",
+            "checked_at": "2026-12-08T10:00:00Z",
+            "video": {
+              "state": "supported",
+              "source": "observed"
+            },
+            "snapshot": {
+              "state": "unknown",
+              "source": null
+            },
+            "audio_receive": {
+              "state": "unknown",
+              "source": null
+            },
+            "talk": {
+              "state": "unknown",
+              "source": null
+            },
+            "relays": {
+              "count": 1,
+              "control": {
+                "state": "unknown",
+                "source": null
+              }
+            },
+            "writes": {
+              "users": {
+                "state": "unknown",
+                "source": null
+              },
+              "cards": {
+                "state": "unknown",
+                "source": null
+              },
+              "pin": {
+                "state": "unknown",
+                "source": null
+              },
+              "qr": {
+                "state": "unknown",
+                "source": null
+              },
+              "schedules": {
+                "state": "unknown",
+                "source": null
+              }
+            },
+            "events": {
+              "state": {
+                "state": "supported",
+                "source": "observed"
+              },
+              "types": [
+                "ring"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "firmware_replaced": {
+      "before": {
+        "station_capabilities": [
+          {
+            "schema_version": 1,
+            "station_id": "example-a",
+            "provider": "akuvox",
+            "model": "example-model",
+            "firmware": "demo-fw-1",
+            "checked_at": "2026-12-08T10:00:00Z",
+            "video": {
+              "state": "supported",
+              "source": "observed"
+            },
+            "snapshot": {
+              "state": "unknown",
+              "source": null
+            },
+            "audio_receive": {
+              "state": "unknown",
+              "source": null
+            },
+            "talk": {
+              "state": "unknown",
+              "source": null
+            },
+            "relays": {
+              "count": 1,
+              "control": {
+                "state": "unknown",
+                "source": null
+              }
+            },
+            "writes": {
+              "users": {
+                "state": "unknown",
+                "source": null
+              },
+              "cards": {
+                "state": "unknown",
+                "source": null
+              },
+              "pin": {
+                "state": "unknown",
+                "source": null
+              },
+              "qr": {
+                "state": "unknown",
+                "source": null
+              },
+              "schedules": {
+                "state": "unknown",
+                "source": null
+              }
+            },
+            "events": {
+              "state": {
+                "state": "supported",
+                "source": "observed"
+              },
+              "types": [
+                "ring"
+              ]
+            }
+          }
+        ]
+      },
+      "after": {
+        "station_capabilities": [
+          {
+            "schema_version": 1,
+            "station_id": "example-a",
+            "provider": "akuvox",
+            "model": "example-model",
+            "firmware": "demo-fw-2",
+            "checked_at": "2026-12-08T10:30:00Z",
+            "video": {
+              "state": "unknown",
+              "source": null
+            },
+            "snapshot": {
+              "state": "unknown",
+              "source": null
+            },
+            "audio_receive": {
+              "state": "unknown",
+              "source": null
+            },
+            "talk": {
+              "state": "unknown",
+              "source": null
+            },
+            "relays": {
+              "count": null,
+              "control": {
+                "state": "unknown",
+                "source": null
+              }
+            },
+            "writes": {
+              "users": {
+                "state": "unknown",
+                "source": null
+              },
+              "cards": {
+                "state": "unknown",
+                "source": null
+              },
+              "pin": {
+                "state": "unknown",
+                "source": null
+              },
+              "qr": {
+                "state": "unknown",
+                "source": null
+              },
+              "schedules": {
+                "state": "unknown",
+                "source": null
+              }
+            },
+            "events": {
+              "state": {
+                "state": "unknown",
+                "source": null
+              },
+              "types": null
+            }
+          }
+        ]
+      },
+      "marks_before": {
+        "example-a": [
+          "example-model",
+          "demo-fw-1"
+        ]
+      },
+      "marks_after": {
+        "example-a": [
+          "example-model",
+          "demo-fw-2"
+        ]
+      }
+    },
+    "unknown_provider": {
+      "result": {
+        "station_capabilities": [
+          {
+            "schema_version": 1,
+            "station_id": "example-c",
+            "provider": "vendor_x",
+            "model": "synthetic-hik",
+            "firmware": "synthetic-fw-9",
+            "checked_at": "2026-12-08T10:00:00Z",
+            "video": {
+              "state": "supported",
+              "source": "profile"
+            },
+            "snapshot": {
+              "state": "supported",
+              "source": "profile"
+            },
+            "audio_receive": {
+              "state": "supported",
+              "source": "profile"
+            },
+            "talk": {
+              "state": "supported",
+              "source": "observed",
+              "limits": {
+                "requires_call": true
+              }
+            },
+            "relays": {
+              "count": 2,
+              "control": {
+                "state": "supported",
+                "source": "configured"
+              }
+            },
+            "writes": {
+              "users": {
+                "state": "supported",
+                "source": "profile"
+              },
+              "cards": {
+                "state": "supported",
+                "source": "profile"
+              },
+              "pin": {
+                "state": "unsupported",
+                "source": "profile"
+              },
+              "qr": {
+                "state": "unsupported",
+                "source": "profile"
+              },
+              "schedules": {
+                "state": "supported",
+                "source": "profile"
+              }
+            },
+            "events": {
+              "state": {
+                "state": "supported",
+                "source": "observed"
+              },
+              "types": [
+                "access_granted",
+                "door_unlocked",
+                "ring"
+              ]
+            }
+          },
+          {
+            "schema_version": 1,
+            "station_id": "example-d",
+            "provider": "Vendor X",
+            "model": "synthetic-hik",
+            "firmware": "synthetic-fw-9",
+            "checked_at": "2026-12-08T10:00:00Z",
+            "video": {
+              "state": "supported",
+              "source": "profile"
+            },
+            "snapshot": {
+              "state": "supported",
+              "source": "profile"
+            },
+            "audio_receive": {
+              "state": "supported",
+              "source": "profile"
+            },
+            "talk": {
+              "state": "supported",
+              "source": "observed",
+              "limits": {
+                "requires_call": true
+              }
+            },
+            "relays": {
+              "count": 2,
+              "control": {
+                "state": "supported",
+                "source": "configured"
+              }
+            },
+            "writes": {
+              "users": {
+                "state": "supported",
+                "source": "profile"
+              },
+              "cards": {
+                "state": "supported",
+                "source": "profile"
+              },
+              "pin": {
+                "state": "unsupported",
+                "source": "profile"
+              },
+              "qr": {
+                "state": "unsupported",
+                "source": "profile"
+              },
+              "schedules": {
+                "state": "supported",
+                "source": "profile"
+              }
+            },
+            "events": {
+              "state": {
+                "state": "supported",
+                "source": "observed"
+              },
+              "types": [
+                "access_granted",
+                "door_unlocked",
+                "ring"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "missing_field": {
+      "result": {
+        "station_capabilities": [
+          {
+            "schema_version": 1,
+            "station_id": "example-e",
+            "provider": "hikvision",
+            "model": "synthetic-hik",
+            "firmware": "synthetic-fw-9",
+            "checked_at": "2026-12-08T10:00:00Z",
+            "snapshot": {
+              "state": "maybe",
+              "source": "profile"
+            },
+            "audio_receive": {
+              "state": "supported",
+              "source": "guessed"
+            },
+            "talk": {
+              "state": "supported",
+              "limits": {
+                "requires_call": true
+              }
+            },
+            "relays": {
+              "control": {
+                "state": "supported",
+                "source": "configured"
+              }
+            },
+            "writes": {
+              "users": {
+                "state": "supported",
+                "source": "profile"
+              },
+              "cards": {
+                "state": "supported",
+                "source": "profile"
+              },
+              "pin": {
+                "state": "unsupported",
+                "source": "profile"
+              },
+              "qr": {
+                "state": "unsupported",
+                "source": "profile"
+              }
+            },
+            "events": {
+              "state": {
+                "state": "supported",
+                "source": "observed"
+              },
+              "types": [
+                "ring",
+                "tamper_v2"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "schema_version": {
+      "result": {
+        "station_capabilities": [
+          {
+            "schema_version": 2,
+            "station_id": "example-f",
+            "provider": "hikvision",
+            "model": "synthetic-hik",
+            "firmware": "synthetic-fw-9",
+            "checked_at": "2026-12-08T10:00:00Z",
+            "video": {
+              "state": "supported",
+              "source": "profile"
+            },
+            "snapshot": {
+              "state": "supported",
+              "source": "profile"
+            },
+            "audio_receive": {
+              "state": "supported",
+              "source": "profile"
+            },
+            "talk": {
+              "state": "supported",
+              "source": "observed",
+              "limits": {
+                "requires_call": true
+              }
+            },
+            "relays": {
+              "count": 2,
+              "control": {
+                "state": "supported",
+                "source": "configured"
+              }
+            },
+            "writes": {
+              "users": {
+                "state": "supported",
+                "source": "profile"
+              },
+              "cards": {
+                "state": "supported",
+                "source": "profile"
+              },
+              "pin": {
+                "state": "unsupported",
+                "source": "profile"
+              },
+              "qr": {
+                "state": "unsupported",
+                "source": "profile"
+              },
+              "schedules": {
+                "state": "supported",
+                "source": "profile"
+              }
+            },
+            "events": {
+              "state": {
+                "state": "supported",
+                "source": "observed"
+              },
+              "types": [
+                "access_granted",
+                "door_unlocked",
+                "ring"
+              ]
+            }
+          }
+        ]
+      }
+    }
+  }
+}
