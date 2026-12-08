@@ -30,8 +30,8 @@ Row 3 changes no product file.
 |---|---|
 | pytest, one process, `SW_WIRE_STRICT=1`: `test_provision_push_only_2590`, `test_provision_v2_2590`, `test_provision_test_clarity_2590`, every `test_*provision*`, every `test_wire*`, `test_route*`, `test_nvr_connection`, `test_cr022_security_review`, `test_i18n_errors_en_2520` (49 files; no `*authz*` or `test_api_inventory*` file exists) | all passed, exit 0 (run before the docs-only follow-up merge) |
 | after the follow-up merge (head `ccf4aa63c`): `test_provision_test_clarity_2590` 35 passed, `test_provision_tls_pin` 4, `test_provision_wiring` 22, `test_cr022_security_review` 34, `test_provision_push_only_2590` 29, `test_provision_v2_2590` 29 | all passed |
-| `npm run typecheck`, `npm run lint` (eslint src) after the follow-up merge | exit 0, exit 0 |
-| node unit specs (`playwright.unit.config.ts`): `unit-provision-push-setup-2590`, `unit-provision-test-clarity-2590`, `unit-i18n-en-ratchet-2490` | 24 passed, **1 failed**: `unit-provision-test-clarity-2590.spec.ts:91` (see below) |
+| `npm run typecheck`, `npm run lint` | exit 0, exit 0 (also after the train fixes below) |
+| node unit specs (`playwright.unit.config.ts`): `unit-provision-push-setup-2590`, `unit-provision-test-clarity-2590`, `unit-i18n-en-ratchet-2490` | the one failure of the first run is fixed (train fixes below); the two Provision specs: 19 passed, 0 failed |
 | `scripts/gen_wire_types.py --check` | exit 0 |
 | `scripts/wire_ratchet.py` | ok, 897 unmodelled = baseline 897 |
 | `scripts/i18n_backend_errors.py` | exit 0, 0 without English |
@@ -41,23 +41,26 @@ Row 3 changes no product file.
 | Gate selftests: `selftest_gate_oom_2590` | 71 OK, 0 BROKEN, PASSED |
 | `selftest_gate_engine_2580` | 32 OK, 0 BROKEN, PASSED |
 | `selftest_engine_sync` | 36 OK, 0 BROKEN, PASSED |
-| `scripts/release_check.py` | NOT ready, expected: tag `v2.58.0` absent; green nightly NOT_CHECKED (no results dir on the PC); shipped UI stamp differs (frontend sources changed, the UI is rebuilt for the release); **design-debt ratchet FAIL, see below** |
+| `scripts/release_check.py` | NOT ready, expected: tag `v2.58.0` absent; green nightly NOT_CHECKED (no results dir on the PC); shipped UI stamp differs (frontend sources changed, the UI is rebuilt for the release); design-debt ratchet failed at first (+18), fixed below, now no count above the baseline |
 
-### Failing unit spec (row defect, also on the row's own head)
+### Train fixes (both blockers of the first assembly, fixed on this branch)
 
-`unit-provision-test-clarity-2590.spec.ts:91` slices `nvr-connection-form.ts` from `private outcomeBox()` to `private testExtras()` and
-expects no `dismiss` in it, but the slice ends with the doc comment of `testExtras` ("dismissible warnings"), so `not.toContain('dismiss')`
-fails. The same slice fails on `origin/pilot/PROVISION-TEST-CLARITY-2590` alone (comment at line 454 there), so it is not a merge
-effect. Test-only fix for the row: end the slice at `/** CR-025: what the last test learned`. Not changed in this branch.
+1. `87070af14` design-debt ratchet: the px literals of `components/nvr-push-setup.ts` (13) and of the new `.alertbox` rules in
+   `components/nvr-connection-form.ts` (8) now use tokens. `release_check` ratchet after the fix: px-literal 25510 (baseline file 25513,
+   base tree 25510), every other metric equal to the base (color-literal 1984, undefined-token 0, native-dialog 3, native-select 262,
+   native-table 58, hand-switch 160, scroll-container 13); "no count above the baseline". The baseline file is not touched (it could be
+   lowered to 25510 with `--update`). Mapping: 4px = `--sw-s-1`, 8px = `--sw-s-2`, 12px = `--sw-s-3`, 20px = `--sw-s-5`, 32px = `--sw-s-8`,
+   1px border = `thin`, 3px border = `medium` (both already used as `thin` elsewhere; Chromium: 1px / 3px), the fallback in `var(--sw-r-sm, 8px)` dropped
+   (the token is always defined). No exact token exists for 6px, 10px and 44px, so they are exact expressions of tokens, not a
+   nearest value: 6px = `calc(var(--sw-s-1) * 1.5)`, 10px = `calc(var(--sw-s-1) * 2.5)`, 44px = `calc(var(--sw-s-10) + var(--sw-s-1))`
+   (`--sw-touch-desktop` was not used: the look setting makes it 36 or 44). One approximation: the note's radius `var(--sw-radius-sm, 6px)`
+   (an undefined token, always its 6px fallback) is now `var(--sw-r-xs)` = 6px in the classic skin; a skin that sets `--sw-r-xs` to pill
+   would now round that small note. Pixel specs were not run for this change (NOT_RUN on the PC).
+2. `e2ef6fcac` (test only): `unit-provision-test-clarity-2590.spec.ts` slice now ends at `/** CR-025: what the last test learned`
+   (the old end caught the word "dismissible" in a doc comment, also on the row's own head). Both Provision unit specs: 19 passed, 0 failed.
 
-### Design-debt ratchet (blocking before the 2.58.1 gate)
-
-`px-literal`: `origin/release/2580-train` actual 25510 (baseline file 25513); this branch 25531, i.e. +21 versus the base tree and
-+18 above the baseline, so the check fails. The increase is entirely in two files: `components/nvr-push-setup.ts` 0 -> 13 (new, V2 row)
-and `components/nvr-connection-form.ts` 19 -> 27 (V2 + test-clarity). All other metrics equal the base (color-literal 1984,
-native-select 262, native-dialog 3, native-table 58, hand-switch 160, scroll-container 13). Not fixed here (a product-style change, and
-the baseline is not raised without the owner): replace those px values with size / spacing tokens in a train-fix commit, as the 2.58.0
-train did in `c2904346c`.
+After both: `npm run typecheck` exit 0, `npm run lint` exit 0, the six Provision pytest files passed (clarity 35, tls_pin 4, wiring 22,
+cr022 34, push_only 29, v2 29).
 
 ## Targeted runner gate, to run after 2.58.0 is published and the branch is re-based
 
