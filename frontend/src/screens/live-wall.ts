@@ -115,6 +115,8 @@ export class LiveWall extends LitElement {
   private capNote: { live: number; of: number; where: string } | null = null;
   private io: IntersectionObserver | undefined;
   private ioMargin = -1;
+  /** the full-wall mode the observer was made for (its root differs) */
+  private ioFull = false;
   private observed = new WeakSet<Element>();
   @state() private view = 'all';
   /** CAMWALL-SCALE-2590 (owner 08.12): the page of the wall shown now (0-based). A layout of N shows N cameras a page; every camera is
@@ -957,11 +959,14 @@ export class LiveWall extends LitElement {
     const tiles = Array.from(this.renderRoot.querySelectorAll<HTMLElement>('sw-camera-tile[data-cam]'));
     if (!tiles.length) return;
     const margin = Math.round(tiles[0].getBoundingClientRect().height) || 180;
-    if (!this.io || Math.abs(margin - this.ioMargin) > 40) {
+    // CAMWALL-SCALE-2590: in the full-wall mode the host is position: fixed - it leaves the page scroller's containing block, so an observer
+    // rooted on that scroller reports no tile as visible (every tile fell back to a still). The viewport is the root there.
+    if (!this.io || Math.abs(margin - this.ioMargin) > 40 || this.ioFull !== this.full) {
       this.io?.disconnect();
       this.observed = new WeakSet();
       this.ioMargin = margin;
-      this.io = new IntersectionObserver((entries) => this.onIntersect(entries), { root: this.scrollRoot(), rootMargin: `${margin}px 0px ${margin}px 0px` });
+      this.ioFull = this.full;
+      this.io = new IntersectionObserver((entries) => this.onIntersect(entries), { root: this.full ? null : this.scrollRoot(), rootMargin: `${margin}px 0px ${margin}px 0px` });
     }
     for (const t of tiles) {
       if (this.observed.has(t)) continue;

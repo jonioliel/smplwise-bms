@@ -316,6 +316,9 @@ test.describe('camera wall: 120 / 200 cameras in pages', () => {
     expect(grid.y).toBeLessThanOrEqual(12);
     expect(grid.y + grid.height).toBeLessThanOrEqual(vp.height);
     expect(grid.height, 'the grid has (almost) the whole height').toBeGreaterThan(vp.height * 0.85);
+    // the tiles still stream in the full wall (the host is position: fixed - an observer rooted on the page scroller saw no tile, every
+    // tile fell back to a still: found on the compare-page capture, 08.12)
+    await expect.poll(async () => tiles(page).evaluateAll((ts) => ts.filter((t) => t.hasAttribute('live')).length), { timeout: 10000 }).toBe(16);
     await page.locator('live-wall [data-wall-fullbar] [data-wall-page-next]').click();
     expect(await tileIds(page)).toEqual(range(17, 32));
     await page.keyboard.press('Escape');
