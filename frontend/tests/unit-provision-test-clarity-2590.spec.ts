@@ -89,7 +89,7 @@ test('the HTTPS port field shows 443 as its placeholder', () => {
 });
 
 test('the form: the vendor-auth box is an alert without a close button; compat pins the certificate it read', () => {
-  const box = FORM.slice(FORM.indexOf('private outcomeBox()'), FORM.indexOf('private testExtras()'));
+  const box = FORM.slice(FORM.indexOf('private outcomeBox()'), FORM.indexOf('/** CR-025: what the last test learned'));
   expect(box).toContain('role="alert"');
   expect(box).not.toContain('dismiss');
   expect(FORM).toContain("!(boxed && w === 'vendor_auth_version')"); // its info warning is not shown twice
