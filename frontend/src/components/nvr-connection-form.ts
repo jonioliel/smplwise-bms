@@ -647,19 +647,19 @@ export class NvrConnectionForm extends LitElement {
     .alertbox {
       color: var(--sw-text);
       background: var(--sw-danger-soft, transparent);
-      border: 1px solid var(--sw-danger);
-      border-inline-start-width: 3px;
-      border-radius: var(--sw-r-sm, 8px);
-      padding: 10px 12px;
+      border: thin solid var(--sw-danger); /* keyword widths: thin hairline, medium accent edge */
+      border-inline-start-width: medium;
+      border-radius: var(--sw-r-sm);
+      padding: var(--sw-s-2) var(--sw-s-3);
     }
     .alertbox b {
       color: var(--sw-danger-text, var(--sw-danger));
     }
     .alertbox ol {
-      margin: 6px 0 0;
-      padding-inline-start: 20px;
+      margin: var(--sw-s-1h) 0 0;
+      padding-inline-start: var(--sw-s-5);
       display: grid;
-      gap: 4px;
+      gap: var(--sw-s-1);
     }
     .chk {
       display: flex;
