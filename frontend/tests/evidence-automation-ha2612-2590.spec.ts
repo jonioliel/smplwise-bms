@@ -84,12 +84,14 @@ for (const view of ['rows', 'cards'] as const) {
       await expect(first.locator('[data-card-select]')).toHaveCount(1);
       await expect(first.locator('[data-card-toggle]')).toHaveCount(0);
       await expect(first.locator('[data-card-menu]')).toHaveCount(0);
-      await pick(page, view, 2);
-      await expect(scr(page).locator('[data-bulk-count]')).toContainText('2');
+      // two where the page shows two deletable items (the cards view on a phone shows one card a page)
+      const n = Math.min(2, await deletable(page, view).count());
+      await pick(page, view, n);
+      await expect(scr(page).locator('[data-bulk-count]')).toContainText(String(n));
       await expect(first.locator('[data-card-pick]')).toHaveAttribute('aria-pressed', 'true');
       // a press on a picked item un-picks it; the page's "select all" picks every item of the page
       await first.locator('[data-card-pick]').click();
-      await expect(scr(page).locator('[data-bulk-count]')).toContainText('1');
+      await expect(scr(page).locator('[data-bulk-count]')).toContainText(String(n - 1));
       await scr(page).locator('[data-bulk-page]').click();
       const onPage = await scr(page).locator(tag(view)).count();
       await expect(scr(page).locator('[data-bulk-count]')).toContainText(String(onPage));
