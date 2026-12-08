@@ -1,0 +1,206 @@
+/**
+ * CAMWALL-SCALE-2590 (owner 08.12, a site with 60+ cameras that grows to 120+): the camera wall and the kiosk show any number of
+ * cameras one PAGE at a time - control screens never scroll (owner rule), so many cameras mean pages. Pure logic, no DOM and no
+ * Lit, unit-tested in node (tests/unit-camwall-scale-2590.spec.ts):
+ *   - paging: the page count, the slice a page shows, a step forward / back (wrapping), the keyboard and the swipe that step it;
+ *   - the transport a wall tile plays: an explicit "WebRTC only" choice still falls back to MSE on the wall when the installation
+ *     allows it (`media.wall_mse_fallback`, on by default) - a wall of spinners is never the answer where WebRTC cannot connect;
+ *   - how the picture fills a tile (`media.wall_fit`: cover = the whole tile, cropped at the edges - the default; contain = the
+ *     whole frame with bands); a tile that spans several columns keeps `fill` (owner decision 2026-09-27).
+ */
+import type { Transport } from '../api/media';
+import { COUNT_STEPS } from './wall-count';
+
+/** How many pages `total` items make at `size` per page (always at least one page; size <= 0 = everything on one page). */
+export function pageCount(total: number, size: number): number {
+  if (!(size > 0) || !(total > 0)) return 1;
+  return Math.max(1, Math.ceil(total / size));
+}
+
+/** A page index brought into 0..pages-1. Review 08.12: clamped, not wrapped - a list that shrank under the page shown (cameras went
+ * away, a filter) shows its last page, not some page from the start. */
+export function clampPage(page: number, pages: number): number {
+  const n = Math.max(1, Math.floor(pages) || 1);
+  const p = Math.floor(Number.isFinite(page) ? page : 0);
+  return Math.min(n - 1, Math.max(0, p));
+}
+
+/** The items of one page, with the page actually shown (clamped) and the 1-based range it covers. */
+export function pageSlice<T>(items: readonly T[], size: number, page: number): { items: T[]; page: number; pages: number; from: number; to: number } {
+  const pages = pageCount(items.length, size);
+  const p = clampPage(page, pages);
+  if (!(size > 0)) return { items: items.slice(), page: 0, pages: 1, from: items.length ? 1 : 0, to: items.length };
+  const start = p * size;
+  const slice = items.slice(start, start + size);
+  return { items: slice, page: p, pages, from: slice.length ? start + 1 : 0, to: start + slice.length };
+}
+
+/** One step forward (+1) or back (-1), wrapping at both ends. */
+export function stepPage(page: number, pages: number, dir: number): number {
+  const n = Math.max(1, Math.floor(pages) || 1);
+  const p = clampPage(page, n) + (dir > 0 ? 1 : dir < 0 ? -1 : 0);
+  return ((p % n) + n) % n;
+}
+
+/** A key's page step. In a right-to-left page the arrow pointing LEFT goes forward (the reading direction); Page Down / Page Up
+ * and Home / End work in both. 0 = not a paging key. `'first'` / `'last'` for Home / End. */
+export function keyPageStep(key: string, rtl: boolean): 1 | -1 | 0 | 'first' | 'last' {
+  if (key === 'PageDown') return 1;
+  if (key === 'PageUp') return -1;
+  if (key === 'Home') return 'first';
+  if (key === 'End') return 'last';
+  if (key === 'ArrowLeft') return rtl ? 1 : -1;
+  if (key === 'ArrowRight') return rtl ? -1 : 1;
+  return 0;
+}
+
+/** The smallest horizontal travel (px) that counts as a swipe. */
+export const SWIPE_MIN_PX = 60;
+
+/** A finished touch / pen drag as a page step: mostly horizontal and at least SWIPE_MIN_PX. In a right-to-left page a finger moving
+ * to the RIGHT brings the next page (the mirror of a left-to-right carousel). */
+export function swipeStep(dx: number, dy: number, rtl: boolean, min = SWIPE_MIN_PX): 1 | -1 | 0 {
+  if (Math.abs(dx) < min || Math.abs(dx) < Math.abs(dy) * 1.5) return 0;
+  const forward = rtl ? dx > 0 : dx < 0;
+  return forward ? 1 : -1;
+}
+
+/** `media.wall_mse_fallback` as stored ('true' / 'false', or a boolean); anything else = on (the default). */
+export function wallMseFallback(raw: unknown): boolean {
+  return !(raw === false || String(raw ?? '').trim().toLowerCase() === 'false');
+}
+
+/** The transport a wall / kiosk tile plays. `auto` and `mse` stay as they are; an explicit `webrtc` plays `auto` on the wall when the
+ * installation allows the fallback - WebRTC first, MSE when WebRTC gives no media within a few seconds (sw-live-player: the connect
+ * bound and the tab's memory that WebRTC is unreachable). The camera page and every other player keep the viewer's choice. */
+export function wallTransport(choice: Transport, fallback: unknown): Transport {
+  return choice === 'webrtc' && wallMseFallback(fallback) ? 'auto' : choice;
+}
+
+/** `media.wall_fit`: cover (default) | contain. */
+export function wallFitSetting(raw: unknown): 'cover' | 'contain' {
+  return raw === 'contain' ? 'contain' : 'cover';
+}
+
+/** The picture framing of one wall tile: a tile spanning several columns stretches the whole frame (owner 2026-09-27), every other
+ * tile follows the installation's choice. */
+export function wallTileFit(raw: unknown, span: number): 'cover' | 'contain' | 'fill' {
+  return span > 1 ? 'fill' : wallFitSetting(raw);
+}
+
+// ---------- CAMWALL-SCALE-2590 part 2: the page maximum, the per-page live budget, the stills-only rule, the kiosk rotation ----------
+
+/** A stored numeric setting (a number or its string) clamped to [min, max]; anything unusable = `def`. */
+export function settingInt(raw: unknown, def: number, min: number, max: number): number {
+  const n = typeof raw === 'number' ? raw : Number(String(raw ?? '').trim() || NaN);
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : def;
+}
+
+/** `ui.wall_layout_max`: the most tiles one wall page shows ("all cameras" included); more cameras = more pages. */
+const WALL_LAYOUT_MAX_DEFAULT = 48;
+/** Snapped down to a step of the wall's per-page ladder (4 ... 100), so the largest choice is always one the browser can keep. */
+export function wallLayoutMax(raw: unknown): number {
+  const n = settingInt(raw, WALL_LAYOUT_MAX_DEFAULT, 4, 100);
+  return [...COUNT_STEPS].reverse().find((s) => s <= n) ?? 4;
+}
+
+/** `media.wall_live_per_page` (0 = follow the channel's cap: a site that raised media.max_live_sessions keeps it - review 08.12) and
+ * `media.wall_stills_above` (0 = never) as the wall and the kiosk read them. */
+const PAGE_LIVE_DEFAULT = 0;
+const STILLS_ABOVE_DEFAULT = 48;
+
+/** The live tiles one page may hold: the channel's cap (media.max_live_sessions, remote.max_live_streams - effectiveLiveCap) and the
+ * per-page budget when one is set, the smaller wins; 0 when the page has more tiles than `media.wall_stills_above` (stills only). */
+export function pageLiveCap(channelCap: number, perPageRaw: unknown, tiles: number, stillsAboveRaw: unknown): number {
+  const stillsAbove = settingInt(stillsAboveRaw, STILLS_ABOVE_DEFAULT, 0, 100);
+  if (stillsAbove > 0 && tiles > stillsAbove) return 0;
+  const perPage = settingInt(perPageRaw, PAGE_LIVE_DEFAULT, 0, 64);
+  return Math.max(0, perPage > 0 ? Math.min(channelCap, perPage) : channelCap);
+}
+
+/** A page of more tiles than this never plays the main (high) profile, whatever the choice: 48 tiles are 48 sub streams, not 48 main. */
+export const MAIN_MAX_TILES = 16;
+export const pageProfile = (profile: 'sub' | 'main', tiles: number): 'sub' | 'main' => (tiles > MAIN_MAX_TILES ? 'sub' : profile);
+
+/** The shortest rotation the installation setting allows (the server refuses 1-14): a page needs time to start its streams. */
+export const KIOSK_ROTATE_MIN_S = 15;
+
+/** Seconds a kiosk page stays: the address's `rotate` when it carries one (0 included), else `ui.kiosk_rotate_s` (0 = no rotation; a stored
+ * 1-14 reads as 15). */
+export function kioskRotateS(urlRaw: string | null, settingRaw: unknown): number {
+  if (urlRaw != null && urlRaw.trim() !== '') return settingInt(urlRaw, 0, 0, 3600);
+  const s = settingInt(settingRaw, 0, 0, 3600);
+  return s > 0 ? Math.max(KIOSK_ROTATE_MIN_S, s) : 0;
+}
+
+/** Review 08.12: the rotation is armed only with something to rotate - a single page never restarts its streams on every interval. */
+export const rotationArmed = (rotateS: number, pages: number): boolean => rotateS > 0 && pages > 1;
+
+/** The space measure() keeps under the grid: the lowest bottom of the elements after it in the flow. An absolutely / fixed placed element
+ * (the full wall's floating bar) is over the grid, not under it - counting it made the grid shrink, the bar move, the grid shrink again. */
+export function reserveBelow(gridBottom: number, after: readonly { bottom: number; position: string }[]): number {
+  let last = gridBottom;
+  for (const el of after) if (el.position !== 'absolute' && el.position !== 'fixed') last = Math.max(last, el.bottom);
+  return last - gridBottom;
+}
+
+/** The full-wall mode and the browser's full screen. `exit` (the X key, Escape): leave the mode, and leave the browser's full screen
+ * whenever there is one - <live-wall> sits in the app's shadow root, so document.fullscreenElement is the app, never the wall itself.
+ * `change` (the browser left full screen by itself): leave the mode once the wall is no longer the full-screen element. */
+export function fullscreenStep(event: 'exit' | 'change', full: boolean, wallIsFullscreen: boolean, anyFullscreen: boolean): { leaveMode: boolean; exitBrowser: boolean } {
+  if (event === 'exit') return { leaveMode: full, exitBrowser: anyFullscreen };
+  return { leaveMode: full && !wallIsFullscreen && !anyFullscreen, exitBrowser: false };
+}
+
+/** Still refreshes spread over a few seconds instead of one tick for every tile: a stable delay per camera, in steps of `step` ms (so a
+ * page of 32 stills re-renders a handful of times, and asks the recorders a few at a time). */
+export function jitterMs(id: string, spreadMs: number, step = 250): number {
+  let h = 2166136261;
+  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
+  const slots = Math.max(1, Math.floor(spreadMs / step));
+  return ((h >>> 0) % slots) * step;
+}
+
+/** Review 08.12: the stills of a page refresh spread over `spreadMs` instead of all at one tick - one timer per delay slot (not per tile),
+ * each giving its cameras a new cache-buster. `bust(id, first)` is the value a tile's still URL carries. */
+export class StillBusts {
+  private busts = new Map<string, number>();
+  private pending: unknown[] = [];
+  constructor(
+    private readonly onChange: () => void,
+    private readonly spreadMs = 4000,
+    private readonly timers: { set: (f: () => void, ms: number) => unknown; clear: (h: unknown) => void } = {
+      set: (f, t) => setTimeout(f, t),
+      clear: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
+    },
+  ) {}
+
+  bust(id: string, first: number): number {
+    return this.busts.get(id) ?? first;
+  }
+
+  tick(ids: readonly string[], now = Date.now()): void {
+    this.cancel();
+    const slots = new Map<number, string[]>();
+    for (const id of ids) {
+      const d = jitterMs(id, this.spreadMs);
+      const group = slots.get(d);
+      if (group) group.push(id);
+      else slots.set(d, [id]);
+    }
+    for (const [d, group] of slots) {
+      this.pending.push(this.timers.set(() => {
+        for (const id of group) this.busts.set(id, now + d);
+        this.onChange();
+      }, d));
+    }
+  }
+
+  cancel(): void {
+    for (const h of this.pending) this.timers.clear(h);
+    this.pending = [];
+  }
+}
+
+/** A saved view that could not be READ (not "not found") is read again after 2, 4, 8 ... s, at most a minute apart. */
+export const viewRetryMs = (attempt: number): number => Math.min(60_000, 2000 * 2 ** Math.max(0, Math.min(5, attempt)));

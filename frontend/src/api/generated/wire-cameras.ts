@@ -28,10 +28,17 @@ export interface CameraCapabilities {
   video: Record<string, unknown> | null;
 }
 
+/** CAMWALL-SCALE-2590: a floor of the visible cameras, for the wall's area filter (the building's name leads when there are 2+). */
+export interface CameraFloorRef {
+  id: string;
+  name: string;
+}
+
 export interface CameraList {
   cameras: CameraListed[];
   recorders: CameraRecorderRef[];
   recorder: CameraRecorder | null;
+  floors?: CameraFloorRef[];
   can_sync: boolean;
   media: Record<string, unknown>;
 }
@@ -61,6 +68,7 @@ export interface CameraListed {
   video_source: "manual" | "nvr";
   standalone: boolean;
   area_id?: string | null;
+  floor_ids?: string[];
 }
 
 export interface CameraPreset {

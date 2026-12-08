@@ -45,12 +45,20 @@ class CameraListed(CameraRow):
     standalone: bool
     area_id: str | None = None
     """Only for a camera without a recorder: its home-platform area (null when none was chosen)."""
+    floor_ids: list[str] = None
+    """CAMWALL-SCALE-2590: the floors (of `CameraList.floors`) the camera is placed on - absent when it is on no floor the caller reads."""
 
 
 class CameraRecorderRef(WireModel):
     id: str
     name: str
     vendor: str | None
+
+
+class CameraFloorRef(WireModel):
+    """CAMWALL-SCALE-2590: a floor of the visible cameras, for the wall's area filter (the building's name leads when there are 2+)."""
+    id: str
+    name: str
 
 
 class CameraRecorder(WireModel):
@@ -67,6 +75,8 @@ class CameraList(WireModel):
     recorders: list[CameraRecorderRef]
     """The recorders of the visible cameras (the operator screens show a recorder filter with two or more)."""
     recorder: CameraRecorder | None
+    floors: list[CameraFloorRef] = None
+    """CAMWALL-SCALE-2590: the floors the visible cameras are placed on (map anchors), the caller's readable floors only; absent when none."""
     can_sync: bool
     media: dict[str, Any]
     """The media settings document (routers/settings.read_settings)."""
