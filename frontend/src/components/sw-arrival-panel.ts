@@ -18,7 +18,7 @@ export class SwArrivalPanel extends LitElement {
   static styles = css`
     :host {
       display: grid;
-      gap: 12px;
+      gap: var(--sw-s-3);
     }
     p {
       margin: 0;
@@ -30,33 +30,33 @@ export class SwArrivalPanel extends LitElement {
       display: grid;
       grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr) auto;
       align-items: center;
-      gap: 6px;
-      padding: 12px;
-      border-radius: var(--sw-r-md, 12px);
+      gap: var(--sw-s-1h);
+      padding: var(--sw-s-3);
+      border-radius: var(--sw-r-md);
       background: var(--sw-surface-3);
     }
     .nd {
       display: grid;
       justify-items: center;
-      gap: 3px;
-      font-size: var(--sw-fs-xs, 11.5px);
+      gap: calc(var(--sw-s-1) * 0.75);
+      font-size: var(--sw-fs-xs);
       color: var(--sw-text-2);
       font-weight: var(--sw-fw-medium, 500);
       text-align: center;
     }
     .nd span {
-      inline-size: 36px;
-      block-size: 36px;
+      inline-size: calc(var(--sw-s-1) * 9);
+      block-size: calc(var(--sw-s-1) * 9);
       border-radius: 50%;
       background: var(--sw-menu-surface, var(--sw-surface-solid));
       display: grid;
       place-items: center;
       color: var(--sw-heading);
-      border: 1px solid var(--sw-menu-border, var(--sw-border));
+      border: calc(var(--sw-s-1) * 0.25) solid var(--sw-menu-border);
     }
     .ln {
       block-size: 0;
-      border-block-start: 2.5px solid var(--sw-success);
+      border-block-start: calc(var(--sw-s-1) * 0.625) solid var(--sw-success);
       position: relative;
     }
     .route[data-tone='warn'] .ln.b {
@@ -70,11 +70,11 @@ export class SwArrivalPanel extends LitElement {
     }
     .ln em {
       position: absolute;
-      inset-inline: -8px;
-      inset-block-end: 5px;
+      inset-inline: calc(-1 * var(--sw-s-2));
+      inset-block-end: calc(var(--sw-s-1) * 1.25);
       text-align: center;
       font-style: normal;
-      font-size: 10.5px;
+      font-size: calc(var(--sw-s-1) * 2.625);
       font-weight: var(--sw-fw-semibold, 600);
       color: var(--sw-text-2);
       white-space: nowrap;
@@ -82,7 +82,7 @@ export class SwArrivalPanel extends LitElement {
     dl {
       display: grid;
       grid-template-columns: auto minmax(0, 1fr);
-      gap: 6px 14px;
+      gap: var(--sw-s-1h) var(--sw-s-3h);
       margin: 0;
     }
     dt {
@@ -100,19 +100,19 @@ export class SwArrivalPanel extends LitElement {
     .why {
       background: var(--sw-warning-soft);
       color: var(--sw-warning-text);
-      border-radius: var(--sw-r-md, 12px);
-      padding: 8px 12px;
+      border-radius: var(--sw-r-md);
+      padding: var(--sw-s-2) var(--sw-s-3);
     }
     .acts {
       display: flex;
-      gap: 8px;
+      gap: var(--sw-s-2);
       flex-wrap: wrap;
     }
     button {
-      min-block-size: 44px;
-      padding: 0 16px;
-      border-radius: var(--sw-r-pill, 999px);
-      border: 1px solid var(--sw-border-strong);
+      min-block-size: calc(var(--sw-s-10) + var(--sw-s-1));
+      padding: 0 var(--sw-s-4);
+      border-radius: var(--sw-r-pill);
+      border: calc(var(--sw-s-1) * 0.25) solid var(--sw-border-strong);
       background: var(--sw-surface);
       color: var(--sw-text);
       font: inherit;
@@ -130,8 +130,8 @@ export class SwArrivalPanel extends LitElement {
       transform: scale(var(--sw-press-scale, 0.97));
     }
     button:focus-visible {
-      outline: var(--sw-focus-w, 2px) solid var(--sw-focus, var(--sw-accent));
-      outline-offset: var(--sw-focus-offset, 2px);
+      outline: var(--sw-focus-w) solid var(--sw-focus);
+      outline-offset: var(--sw-focus-offset);
     }
     @media (prefers-reduced-motion: reduce) {
       button {

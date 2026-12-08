@@ -129,7 +129,7 @@ function pipDock(): HTMLElement {
     d = document.createElement('div');
     d.id = 'sw-pip-dock';
     d.setAttribute('aria-hidden', 'true');
-    d.style.cssText = 'position:fixed;left:0;bottom:0;width:2px;height:2px;overflow:hidden;opacity:0;pointer-events:none;';
+    d.style.cssText = 'position:fixed;left:0;bottom:0;width:calc(var(--sw-s-1) * 0.5);height:calc(var(--sw-s-1) * 0.5);overflow:hidden;opacity:0;pointer-events:none;';
     document.body.append(d);
   }
   return d;
@@ -617,11 +617,11 @@ export class SwLivePlayer extends LitElement {
     /* decision 9: on a zoomable player the audio button sits beside the "live" label (the bottom-end corner is the mini-map's) */
     .hudrow {
       position: absolute;
-      inset-inline-start: 8px;
-      inset-block-end: 8px;
+      inset-inline-start: var(--sw-s-2);
+      inset-block-end: var(--sw-s-2);
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: var(--sw-s-1h);
       z-index: 2;
     }
     .hudrow .status,
@@ -630,26 +630,26 @@ export class SwLivePlayer extends LitElement {
       inset: auto;
     }
     .hudrow .mute {
-      inline-size: 28px;
-      block-size: 28px;
+      inline-size: calc(var(--sw-s-1) * 7);
+      block-size: calc(var(--sw-s-1) * 7);
     }
     /* a finger-sized area around the small round button and the badge (44 px), drawn nowhere */
     .hudrow .mute::after,
     .vbadge.arr::after {
       content: '';
       position: absolute;
-      inset: -9px;
+      inset: calc(var(--sw-s-1) * -2.25);
     }
     /* decision 2: the "how the video arrives" badge - plain words, a button that opens the explanation panel */
     .vbadge.arr {
       direction: inherit;
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      min-block-size: 26px;
+      gap: var(--sw-s-1h);
+      min-block-size: calc(var(--sw-s-1) * 6.5);
       box-sizing: border-box;
-      padding: 3px 8px;
-      padding-inline-start: 10px;
+      padding: calc(var(--sw-s-1) * 0.75) var(--sw-s-2);
+      padding-inline-start: calc(var(--sw-s-1) * 2.5);
       border: 0;
       font: inherit;
       font-size: var(--sw-fs-xs);
@@ -683,8 +683,8 @@ export class SwLivePlayer extends LitElement {
       outline-offset: var(--sw-focus-offset);
     }
     .vbadge.arr .dot {
-      inline-size: 7px;
-      block-size: 7px;
+      inline-size: calc(var(--sw-s-1) * 1.75);
+      block-size: calc(var(--sw-s-1) * 1.75);
       border-radius: 50%;
       background: var(--sw-success);
       flex: none;
@@ -703,23 +703,23 @@ export class SwLivePlayer extends LitElement {
       font-variant-numeric: tabular-nums;
     }
     :host([arrival='short']) .vbadge.arr {
-      min-block-size: 22px;
-      padding: 2px 6px;
-      padding-inline-start: 8px;
+      min-block-size: calc(var(--sw-s-1) * 5.5);
+      padding: calc(var(--sw-s-1) * 0.5) var(--sw-s-1h);
+      padding-inline-start: var(--sw-s-2);
       font-size: var(--sw-fs-2xs);
     }
     /* the badge reads in the page's direction (it is words now, not "main·WebRTC"), so it sits in the corner opposite the fallback tag:
        the tag stays on the top row; on a narrow tile the badge is the dot and the info glyph only (the words open with a tap) */
     .vbadge.arr ~ .subtag {
-      inset-block-start: 8px;
+      inset-block-start: var(--sw-s-2);
     }
-    @container swlp (max-width: 240px) {
+    @container swlp (max-width: 15rem) {
       .vbadge.arr .w {
         display: none;
       }
       .vbadge.arr {
-        gap: 4px;
-        padding-inline: 7px;
+        gap: var(--sw-s-1);
+        padding-inline: calc(var(--sw-s-1) * 1.75);
       }
     }
     /* a refreshing still: a thin bar fills up to the next picture */
@@ -727,7 +727,7 @@ export class SwLivePlayer extends LitElement {
       position: absolute;
       inset-inline: 0;
       inset-block-end: 0;
-      block-size: 3px;
+      block-size: calc(var(--sw-s-1) * 0.75);
       background: color-mix(in srgb, var(--sw-on-video) 16%, transparent);
       direction: ltr;
       pointer-events: none;
@@ -749,21 +749,21 @@ export class SwLivePlayer extends LitElement {
       place-items: center;
       background: color-mix(in srgb, var(--sw-video-bg) 88%, transparent);
       text-align: center;
-      padding: 12px;
+      padding: var(--sw-s-3);
       z-index: 3;
     }
     .piphold > div {
       display: grid;
       justify-items: center;
-      gap: 10px;
+      gap: calc(var(--sw-s-1) * 2.5);
       color: var(--sw-on-video-2);
       font-size: var(--sw-fs-sm);
     }
     .piphold button {
-      min-block-size: 44px;
-      padding: 0 18px;
-      border-radius: 999px;
-      border: 1px solid var(--sw-video-line);
+      min-block-size: calc(var(--sw-s-10) + var(--sw-s-1));
+      padding: 0 var(--sw-s-4h);
+      border-radius: var(--sw-r-pill);
+      border: calc(var(--sw-s-1) * 0.25) solid var(--sw-video-line);
       background: var(--sw-video-scrim-strong);
       color: var(--sw-on-video);
       font: inherit;

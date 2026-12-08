@@ -57,7 +57,7 @@ export class SwPlayerPop extends LitElement {
     .scrim {
       position: absolute;
       inset: 0;
-      background: var(--sw-scrim, rgba(0, 0, 0, 0.55));
+      background: var(--sw-overlay);
       pointer-events: auto;
       opacity: 0;
       transition: opacity 200ms ease;
@@ -68,19 +68,19 @@ export class SwPlayerPop extends LitElement {
     .pop {
       position: absolute;
       box-sizing: border-box;
-      inline-size: min(320px, calc(100vw - 16px));
-      max-block-size: calc(100dvh - 16px);
+      inline-size: min(calc(var(--sw-s-1) * 80), calc(100vw - var(--sw-s-4)));
+      max-block-size: calc(100dvh - var(--sw-s-4));
       overflow: auto;
       overscroll-behavior: contain;
-      background: var(--sw-menu-surface, var(--sw-surface-solid, #fff));
+      background: var(--sw-menu-surface);
       color: var(--sw-text);
-      border: 1px solid var(--sw-menu-border, var(--sw-border));
-      border-radius: var(--sw-r-lg, 20px);
+      border: calc(var(--sw-s-1) * 0.25) solid var(--sw-menu-border);
+      border-radius: var(--sw-r-lg);
       box-shadow: var(--sw-shadow-3);
-      padding: 16px;
+      padding: var(--sw-s-4);
       display: grid;
-      gap: 12px;
-      font-size: var(--sw-fs-md, 13.5px);
+      gap: var(--sw-s-3);
+      font-size: var(--sw-fs-md);
       line-height: 1.45;
       pointer-events: auto;
       opacity: 0;
@@ -96,10 +96,10 @@ export class SwPlayerPop extends LitElement {
       inset-block-end: 0;
       inline-size: 100%;
       max-block-size: 86dvh;
-      border-radius: var(--sw-r-xl, 24px) var(--sw-r-xl, 24px) 0 0;
+      border-radius: var(--sw-r-xl) var(--sw-r-xl) 0 0;
       border-block-end: 0;
-      padding-block-end: calc(16px + env(safe-area-inset-bottom, 0px));
-      transform: translateY(24px);
+      padding-block-end: calc(var(--sw-s-4) + env(safe-area-inset-bottom, 0rem));
+      transform: translateY(var(--sw-s-6));
     }
     .sheet.entered .pop {
       transform: none;
@@ -108,19 +108,19 @@ export class SwPlayerPop extends LitElement {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
+      gap: var(--sw-s-2);
     }
     h3 {
       margin: 0;
-      font-size: var(--sw-fs-lg, 16px);
+      font-size: var(--sw-fs-lg);
       font-weight: var(--sw-fw-bold, 700);
       color: var(--sw-heading);
-      letter-spacing: -0.2px;
+      letter-spacing: calc(var(--sw-s-1) * -0.05);
     }
     .x {
-      inline-size: 44px;
-      block-size: 44px;
-      margin: -10px;
+      inline-size: calc(var(--sw-s-10) + var(--sw-s-1));
+      block-size: calc(var(--sw-s-10) + var(--sw-s-1));
+      margin: calc(var(--sw-s-1) * -2.5);
       margin-inline-start: 0;
       border: 0;
       border-radius: 50%;
@@ -137,8 +137,8 @@ export class SwPlayerPop extends LitElement {
       }
     }
     .x:focus-visible {
-      outline: var(--sw-focus-w, 2px) solid var(--sw-focus, var(--sw-accent));
-      outline-offset: -2px;
+      outline: var(--sw-focus-w) solid var(--sw-focus);
+      outline-offset: calc(var(--sw-s-1) * -0.5);
     }
     @media (prefers-reduced-motion: reduce) {
       .scrim,

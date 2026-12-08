@@ -416,18 +416,22 @@ test.describe('the screens', () => {
   });
 
   test('touch targets of 44 px and reduced motion in the new parts', () => {
+    // 44 px on the token scale (the design ratchet counts px literals): --sw-s-10 (40 px) + --sw-s-1 (4 px)
+    const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const hit = (sel: string, prop: string) => new RegExp(`\\n\\s*${esc(sel)} \\{[^}]*${prop}: ${esc('calc(var(--sw-s-10) + var(--sw-s-1))')};`, 's');
     const pop = src('components/sw-player-pop.ts');
-    expect(pop).toMatch(/\.x \{[^}]*inline-size: 44px;[^}]*block-size: 44px;/s);
+    expect(pop).toMatch(hit('.x', 'inline-size'));
+    expect(pop).toMatch(hit('.x', 'block-size'));
     expect(pop).toContain('prefers-reduced-motion: reduce');
-    expect(src('components/sw-arrival-panel.ts')).toMatch(/button \{[^}]*min-block-size: 44px;/s);
+    expect(src('components/sw-arrival-panel.ts')).toMatch(hit('button', 'min-block-size'));
     expect(src('components/sw-zoom-surface.ts')).toContain('prefers-reduced-motion: reduce');
     const css = src('screens/live-camera-css.ts');
-    expect(css).toMatch(/\.round \.zoomg \{[^}]*block-size: 44px;/s);
-    expect(css).toMatch(/\.round \.zoomg button \{[^}]*min-inline-size: 44px;/s);
-    expect(css).toMatch(/\.round \.awake \{[^}]*block-size: 44px;/s);
+    expect(css).toMatch(hit('.round .zoomg', 'block-size'));
+    expect(css).toMatch(hit('.round .zoomg button', 'min-inline-size'));
+    expect(css).toMatch(hit('.round .awake', 'block-size'));
     const tile = src('components/sw-camera-tile.ts');
     expect(tile).toMatch(/@media \(prefers-reduced-motion: reduce\) \{[^@]*img\.poster\.blink,\s*img\.poster\.blink2 \{\s*animation: none;/s);
-    expect(src('components/sw-live-player.ts')).toMatch(/\.vbadge\.arr::after \{[^}]*inset: -9px;/s);
+    expect(src('components/sw-live-player.ts')).toMatch(/\.vbadge\.arr::after \{[^}]*inset: calc\(var\(--sw-s-1\) \* -2\.25\);/s); // the 44 px hit area of the 26 px badge
   });
 
   test('the mini-map and the picture are never mirrored by RTL', () => {

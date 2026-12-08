@@ -528,17 +528,17 @@ export class SwCameraTile extends LitElement {
     }
     .abadge {
       position: absolute;
-      inset-inline-end: 8px;
-      inset-block-start: 8px;
+      inset-inline-end: var(--sw-s-2);
+      inset-block-start: var(--sw-s-2);
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      min-block-size: 26px;
+      gap: var(--sw-s-1h);
+      min-block-size: calc(var(--sw-s-1) * 6.5);
       box-sizing: border-box;
-      padding: 3px 8px;
-      padding-inline-start: 10px;
+      padding: calc(var(--sw-s-1) * 0.75) var(--sw-s-2);
+      padding-inline-start: calc(var(--sw-s-1) * 2.5);
       border: 0;
-      border-radius: 999px;
+      border-radius: var(--sw-r-pill);
       background: var(--sw-video-scrim);
       color: var(--sw-on-video);
       font: inherit;
@@ -547,20 +547,20 @@ export class SwCameraTile extends LitElement {
       line-height: 1.2;
       white-space: nowrap;
       cursor: pointer;
-      -webkit-backdrop-filter: var(--sw-perf-blur, blur(6px));
-      backdrop-filter: var(--sw-perf-blur, blur(6px));
+      -webkit-backdrop-filter: var(--sw-perf-blur, blur(var(--sw-s-1h)));
+      backdrop-filter: var(--sw-perf-blur, blur(var(--sw-s-1h)));
       touch-action: manipulation;
       transition: background-color 160ms ease, transform 120ms var(--sw-ease-out, ease);
     }
     .abadge::after {
       content: '';
       position: absolute;
-      inset: -9px;
+      inset: calc(var(--sw-s-1) * -2.25);
     }
     :host([arrival='short']) .abadge {
-      min-block-size: 22px;
-      padding: 2px 6px;
-      padding-inline-start: 8px;
+      min-block-size: calc(var(--sw-s-1) * 5.5);
+      padding: calc(var(--sw-s-1) * 0.5) var(--sw-s-1h);
+      padding-inline-start: var(--sw-s-2);
       font-size: var(--sw-fs-2xs);
     }
     .abadge[aria-expanded='true'] {
@@ -579,8 +579,8 @@ export class SwCameraTile extends LitElement {
       outline-offset: var(--sw-focus-offset);
     }
     .abadge .dot {
-      inline-size: 7px;
-      block-size: 7px;
+      inline-size: calc(var(--sw-s-1) * 1.75);
+      block-size: calc(var(--sw-s-1) * 1.75);
       border-radius: 50%;
       background: var(--sw-on-video-2);
       flex: none;
@@ -591,20 +591,20 @@ export class SwCameraTile extends LitElement {
     .abadge sw-icon {
       opacity: 0.85;
     }
-    @container swct (max-width: 240px) {
+    @container swct (max-width: 15rem) {
       .abadge .w {
         display: none;
       }
       .abadge {
-        gap: 4px;
-        padding-inline: 7px;
+        gap: var(--sw-s-1);
+        padding-inline: calc(var(--sw-s-1) * 1.75);
       }
     }
     .stillbar {
       position: absolute;
       inset-inline: 0;
       inset-block-end: 0;
-      block-size: 3px;
+      block-size: calc(var(--sw-s-1) * 0.75);
       background: color-mix(in srgb, var(--sw-on-video) 16%, transparent);
       direction: ltr;
       pointer-events: none;

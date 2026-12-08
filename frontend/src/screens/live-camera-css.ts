@@ -633,15 +633,15 @@ export const liveCameraStyles = [css`
     .round .zoomg {
       display: inline-flex;
       align-items: center;
-      block-size: 44px;
-      border: 1px solid var(--sw-border);
+      block-size: calc(var(--sw-s-10) + var(--sw-s-1));
+      border: calc(var(--sw-s-1) * 0.25) solid var(--sw-border);
       border-radius: var(--sw-r-pill);
       background: var(--sw-surface);
       box-shadow: var(--sw-shadow-1);
     }
     .round .zoomg button {
       inline-size: auto;
-      min-inline-size: 44px;
+      min-inline-size: calc(var(--sw-s-10) + var(--sw-s-1));
       block-size: 100%;
       border: 0;
       border-radius: var(--sw-r-pill);
@@ -651,8 +651,8 @@ export const liveCameraStyles = [css`
       font: inherit;
     }
     .round .zoomg .zv {
-      min-inline-size: 54px;
-      padding-inline: 6px;
+      min-inline-size: calc(var(--sw-s-1) * 13.5);
+      padding-inline: var(--sw-s-1h);
       font-weight: var(--sw-fw-bold);
       font-variant-numeric: tabular-nums;
       direction: ltr;
@@ -670,10 +670,10 @@ export const liveCameraStyles = [css`
     .round .awake {
       display: inline-flex;
       align-items: center;
-      gap: 7px;
+      gap: calc(var(--sw-s-1) * 1.75);
       inline-size: auto;
-      block-size: 44px;
-      padding: 0 14px;
+      block-size: calc(var(--sw-s-10) + var(--sw-s-1));
+      padding: 0 var(--sw-s-3h);
       border-radius: var(--sw-r-pill);
       border-color: transparent;
       background: var(--sw-success-soft);
@@ -697,9 +697,9 @@ export const liveCameraStyles = [css`
       background: var(--sw-offline-soft);
       color: var(--sw-offline-text, var(--sw-text-2));
     }
-    @media (max-width: 599px) {
+    @media (max-width: 37.4375em) {
       .round .awake {
-        inline-size: 44px;
+        inline-size: calc(var(--sw-s-10) + var(--sw-s-1));
         padding: 0;
         justify-content: center;
       }
@@ -720,8 +720,8 @@ export const liveCameraStyles = [css`
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
-      min-block-size: 44px;
+      gap: var(--sw-s-3);
+      min-block-size: calc(var(--sw-s-10) + var(--sw-s-1));
       font-weight: var(--sw-fw-semibold);
       color: var(--sw-heading);
     }

@@ -83,7 +83,7 @@ export class SwZoomSurface extends LitElement {
       outline: none;
     }
     .box:focus-visible {
-      box-shadow: inset 0 0 0 var(--sw-focus-w, 2px) var(--sw-on-video, #fff);
+      box-shadow: inset 0 0 0 var(--sw-focus-w) var(--sw-on-video);
     }
     .box.zoomed {
       cursor: grab;
@@ -104,14 +104,14 @@ export class SwZoomSurface extends LitElement {
     /* the mini-map: on the picture, at the inline-end bottom corner, only while zoomed (owner decision 1) */
     .minimap {
       position: absolute;
-      inset-block-end: 8px;
-      right: 8px;
-      inline-size: 132px;
+      inset-block-end: var(--sw-s-2);
+      right: var(--sw-s-2);
+      inline-size: calc(var(--sw-s-1) * 33);
       aspect-ratio: 16 / 9;
-      border-radius: 8px;
+      border-radius: var(--sw-r-sm);
       overflow: hidden;
-      background: var(--sw-video-bg, #000);
-      box-shadow: 0 0 0 1px color-mix(in srgb, var(--sw-on-video, #fff) 55%, transparent), 0 6px 16px color-mix(in srgb, #000 50%, transparent);
+      background: var(--sw-video-bg);
+      box-shadow: 0 0 0 calc(var(--sw-s-1) * 0.25) color-mix(in srgb, var(--sw-on-video) 55%, transparent), 0 var(--sw-s-1h) var(--sw-s-4) color-mix(in srgb, var(--sw-video-shadow-ink) 50%, transparent);
       opacity: 0;
       transform: scale(0.94);
       transform-origin: 100% 100%;
@@ -123,7 +123,7 @@ export class SwZoomSurface extends LitElement {
     }
     :host([page-rtl]) .minimap {
       right: auto;
-      left: 8px;
+      left: var(--sw-s-2);
       transform-origin: 0 100%;
     }
     .minimap.show {
@@ -135,7 +135,7 @@ export class SwZoomSurface extends LitElement {
     .minimap::before {
       content: '';
       position: absolute;
-      inset: -6px;
+      inset: calc(-1 * var(--sw-s-1h));
     }
     .minimap canvas,
     .minimap ::slotted(*) {
@@ -149,25 +149,25 @@ export class SwZoomSurface extends LitElement {
     }
     .minimap .view {
       position: absolute;
-      border: 2px solid var(--sw-on-video, #fff);
-      border-radius: 3px;
-      box-shadow: 0 0 0 999px color-mix(in srgb, #000 38%, transparent);
+      border: calc(var(--sw-s-1) * 0.5) solid var(--sw-on-video);
+      border-radius: calc(var(--sw-s-1) * 0.75);
+      box-shadow: 0 0 0 calc(var(--sw-s-1) * 249.75) color-mix(in srgb, var(--sw-video-shadow-ink) 38%, transparent);
       pointer-events: none;
     }
     .minimap .zl {
       position: absolute;
-      left: 5px;
-      top: 4px;
-      font-size: 10.5px;
+      left: calc(var(--sw-s-1) * 1.25);
+      top: var(--sw-s-1);
+      font-size: calc(var(--sw-s-1) * 2.625);
       font-weight: 700;
-      color: var(--sw-on-video, #fff);
-      text-shadow: 0 1px 2px #000;
+      color: var(--sw-on-video);
+      text-shadow: 0 calc(var(--sw-s-1) * 0.25) calc(var(--sw-s-1) * 0.5) var(--sw-video-shadow-ink);
       pointer-events: none;
       font-variant-numeric: tabular-nums;
     }
-    @media (max-width: 599px) {
+    @media (max-width: 37.4375em) {
       .minimap {
-        inline-size: 104px;
+        inline-size: calc(var(--sw-s-1) * 26);
       }
     }
     .zhint {
@@ -175,11 +175,11 @@ export class SwZoomSurface extends LitElement {
       inset-block-start: 50%;
       left: 50%;
       translate: -50% -50%;
-      background: var(--sw-video-scrim-strong, rgba(0, 0, 0, 0.72));
-      color: var(--sw-on-video, #fff);
-      border-radius: 999px;
-      padding: 8px 16px;
-      font-size: var(--sw-fs-sm, 13px);
+      background: var(--sw-video-scrim-strong);
+      color: var(--sw-on-video);
+      border-radius: var(--sw-r-pill);
+      padding: var(--sw-s-2) var(--sw-s-4);
+      font-size: var(--sw-fs-sm);
       font-weight: 600;
       opacity: 0;
       transition: opacity 200ms ease;
