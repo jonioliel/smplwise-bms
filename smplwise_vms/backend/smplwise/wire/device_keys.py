@@ -49,6 +49,7 @@ class DeviceKeyRow(WireModel):
     platform: Literal["android"]
     created_at: str
     last_used_at: str | None
+    last_used_addr: str | None  # TOKENS-LASTUSED-2590: the network the key was last used from, masked (/24, /48); never a full address
     attested: Attested
     counts: bool
     # FIX-SA3-2571 (third deep review SA3-01): the first 16 hex characters of SHA-256(SPKI DER) - never the whole fingerprint, never the

@@ -23,6 +23,7 @@ class Passkey(WireModel):
     label: str | None
     created_at: str
     last_used_at: str | None
+    last_used_addr: str | None  # TOKENS-LASTUSED-2590: the network the passkey was last used from, masked (/24, /48); never a full address
     synced: bool
     backed_up: bool
     transports: list[str]

@@ -122,7 +122,7 @@ def test_register_stores_the_public_key_only_audits_and_tells_the_user(arx):
                                     "label": "Pixel 8", "auth_kind": "biometric_or_screen_lock"})
     assert r.status_code == 200, r.text
     row = r.json()
-    assert set(row) == {"id", "label", "auth_kind", "platform", "created_at", "last_used_at", "attested", "counts", "fp"}  # fp: FIX-SA3-2571
+    assert set(row) == {"id", "label", "auth_kind", "platform", "created_at", "last_used_at", "last_used_addr", "attested", "counts", "fp"}  # fp: FIX-SA3-2571; last_used_addr: TOKENS-LASTUSED-2590
     # MFA-DEVICEKEY-ATTEST-2490: the default attestation mode `preferred` records `none` for a key sent without a chain, never refuses
     assert row["label"] == "Pixel 8" and row["platform"] == "android" and row["attested"] == "none" and row["counts"] is True and row["id"].startswith("dk_")
     stored = key_row(arx, row["id"])

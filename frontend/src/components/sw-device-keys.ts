@@ -213,6 +213,9 @@ export class SwDeviceKeys extends LitElement {
           <span>${k.auth_kind === 'biometric' ? tr('טביעת אצבע או פנים') : tr('טביעת אצבע, פנים או נעילת מסך')}</span>
           <span>· ${tr('נוסף {when}', { when: whenLabel(k.created_at) })}</span>
           ${k.last_used_at ? html`<span>· ${tr('בשימוש {when}', { when: whenLabel(k.last_used_at) })}</span>` : nothing}
+          ${k.last_used_at && k.last_used_addr
+            ? html`<span class="ltr-iso" data-last-used-addr title=${tr('כתובת חלקית (רשת בלבד)')}>· ${k.last_used_addr}</span>`
+            : nothing}
         </div>
       </div>
       <span class="acts">
@@ -279,6 +282,9 @@ export class SwDeviceKeys extends LitElement {
     }
     .name {
       overflow-wrap: anywhere;
+      unicode-bidi: isolate;
+    }
+    .ltr-iso {
       unicode-bidi: isolate;
     }
     .sub {

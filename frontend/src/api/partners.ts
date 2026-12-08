@@ -51,7 +51,7 @@ export interface PartnerToken {
   created_at: string;
   expires_at: string;
   last_used_at: string | null;
-  last_used_addr: string | null;
+  last_used_addr: string | null; // TOKENS-LASTUSED-2590: the masked network (/24, /48), never a full address
   request_count: number;
   revoked_at: string | null;
   state: 'active' | 'expired' | 'revoked';

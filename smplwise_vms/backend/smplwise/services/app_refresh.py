@@ -464,9 +464,35 @@ def _anchor_revoked(conn: sqlite3.Connection, fam: sqlite3.Row) -> bool:
         return False
 
 
+def _addr_of(r: sqlite3.Row) -> str | None:
+    """TOKENS-LASTUSED-2590: the masked network the saved sign-in was last used (issued / refreshed) from; None before migration 0230."""
+    from .redact import stored_network
+
+    try:
+        value = r["last_used_addr"]
+    except (IndexError, KeyError):
+        return None
+    return stored_network(value) or None
+
+
+def _note_address(conn: sqlite3.Connection, family_id: str, address: str | None) -> None:
+    """TOKENS-LASTUSED-2590: keep the caller's masked address on the family, in the transaction of the issue / rotation that already
+    writes the family (no extra commit). Cut again by redact.ip_network: a full address is never stored. Before migration 0230: skipped."""
+    from .redact import stored_network
+
+    masked = stored_network(address)
+    if not masked:
+        return
+    try:
+        conn.execute("UPDATE app_refresh_families SET last_used_addr = ? WHERE family_id = ?", (masked, family_id))
+    except sqlite3.OperationalError as exc:
+        if "last_used_addr" not in str(exc):
+            raise
+
+
 def _family_out(r: sqlite3.Row, device_name: str | None = None) -> dict[str, Any]:
     return {"family_id": r["family_id"], "device_id": r["device_id"], "device_name": device_name, "platform": r["platform"], "channel": r["channel"],
-            "created_at": r["created_at"], "last_used_at": r["last_used_at"], "idle_expires_at": r["idle_expires_at"],
+            "created_at": r["created_at"], "last_used_at": r["last_used_at"], "last_used_addr": _addr_of(r), "idle_expires_at": r["idle_expires_at"],
             "absolute_expires_at": r["absolute_expires_at"], "admin_capped": bool(r["admin_capped"]), "device_key_bound": bool(r["device_key_fp"])}
 
 
@@ -916,7 +942,8 @@ def _check_proof(conn: sqlite3.Connection, fam: sqlite3.Row, token: str, device_
 # ---------------------------------------------------------------- issue
 
 def issue(conn: sqlite3.Connection, principal: Principal, device_id: str, install_id: str, *, anchor_kind: str, anchor_hash: str, channel: str,
-          request_id: str | None, device_key: dict[str, Any] | None = None, ha_mfa: bool | None = None, factor: bool = False) -> dict[str, Any]:
+          request_id: str | None, device_key: dict[str, Any] | None = None, ha_mfa: bool | None = None, factor: bool = False,
+          address: str | None = None) -> dict[str, Any]:
     """Mint a family for the caller's own device `device_id` (the install_id must be the one the registration holds). A previous live
     family of that device is replaced. Raises Refused (the router audits nothing more: every refusal here is audited)."""
     dev = conn.execute("SELECT * FROM mobile_devices WHERE id = ?", (device_id,)).fetchone()
@@ -955,6 +982,7 @@ def issue(conn: sqlite3.Connection, principal: Principal, device_id: str, instal
            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,1)""",
         (fam_id, principal.user_id, device_id, install_hash(install_id), dev["platform"], anchor_kind, anchor_hash or "", channel, int(admin),
          iso(now), iso(now), iso(abs_exp), iso(idle_exp)))
+    _note_address(conn, fam_id, address)  # TOKENS-LASTUSED-2590: masked
     if key is not None:
         conn.execute("UPDATE app_refresh_families SET device_key_spki = ?, device_key_fp = ?, device_key_alg = ?, device_key_bound_at = ? WHERE family_id = ?",
                      (key[0], key[1], dk.ALG, iso(now), fam_id))
@@ -1041,7 +1069,7 @@ def _end(conn: sqlite3.Connection, fam: sqlite3.Row, reason: str, request_id: st
 
 
 def refresh(conn: sqlite3.Connection, token: str, device_id: str, install_id: str, request_id: str | None,
-            proof: dict[str, Any] | None = None) -> dict[str, Any]:
+            proof: dict[str, Any] | None = None, address: str | None = None) -> dict[str, Any]:
     """Rotate: on the request's WRITE connection (one transaction, so two racing refreshes of one token serialise and the second is a
     retry or a reuse). Raises Refused 401 `app_refresh_invalid` / `app_refresh_expired`; every family-ending refusal is audited and
     committed (the caller must not roll back on a Refused - see routers/app_refresh)."""
@@ -1093,6 +1121,7 @@ def refresh(conn: sqlite3.Connection, token: str, device_id: str, install_id: st
     conn.execute("UPDATE app_refresh_tokens SET state = 'used', used_at = COALESCE(used_at, ?) WHERE token_hash = ?", (iso(now), parent))
     conn.execute("UPDATE app_refresh_families SET generation = ?, last_used_at = ?, idle_expires_at = ?, absolute_expires_at = ?, admin_capped = ? WHERE family_id = ?",
                  (gen, iso(now), iso(new_idle), iso(abs_exp), int(admin or fam["admin_capped"]), fam["family_id"]))
+    _note_address(conn, fam["family_id"], address)  # TOKENS-LASTUSED-2590: masked, with the rotation's own write
     refresh_token, access, access_exp = _mint_pair(conn, fam["family_id"], fam["user_id"], device_id, gen, parent, now)
     fam = conn.execute("SELECT * FROM app_refresh_families WHERE family_id = ?", (fam["family_id"],)).fetchone()
     return _answer(fam, refresh_token, access, access_exp, new_idle)

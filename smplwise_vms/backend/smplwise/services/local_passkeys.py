@@ -48,6 +48,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import secrets
+import sqlite3
 import threading
 import time
 from dataclasses import dataclass
@@ -197,9 +198,21 @@ def recovery_path_exists(conn: Any, user_id: str) -> bool:
     return False
 
 
+def last_used_addr_of(row: Any) -> str | None:
+    """TOKENS-LASTUSED-2590: the masked network the passkey was last used from (None: never, or a schema before migration 0230)."""
+    from .redact import stored_network
+
+    try:
+        value = row["last_used_addr"]
+    except (IndexError, KeyError):
+        return None
+    return stored_network(value) or None
+
+
 def view(row: Any, rp_id: str | None, admin: bool = False) -> dict[str, Any]:
     """What the lists show: never the credential id or the public key."""
     return {"id": row["id"], "label": row["label"], "created_at": row["created_at"], "last_used_at": row["last_used_at"],
+            "last_used_addr": last_used_addr_of(row),
             "synced": bool(row["backup_eligible"]), "backed_up": bool(row["backup_state"]), "transports": [t for t in (row["transports"] or "").split(",") if t],
             "usable": _counts(row, rp_id, admin), "user_verifying": bool(row["uv_registered"])}
 
@@ -551,9 +564,10 @@ def passwordless_options(db: Any, addr: str | None = None) -> dict[str, Any]:
     return {"publicKey": {"challenge": wa.b64url(challenge), "rpId": relying[0], "timeout": TIMEOUT_MS, "userVerification": "required", "allowCredentials": []}}
 
 
-def _check(conn: Any, row: Any, cred: _Cred, rec: _Challenge, require_uv: bool) -> wa.Asserted:
+def _check(conn: Any, row: Any, cred: _Cred, rec: _Challenge, require_uv: bool, address: str | None = None) -> wa.Asserted:
     """Verify an assertion against a stored credential and record the new counter (conditionally: a concurrent use of the same
-    counter value loses). WebAuthnError on any failure."""
+    counter value loses). WebAuthnError on any failure. `address` (TOKENS-LASTUSED-2590): the caller's masked address, kept as the
+    passkey's "last used from" with the same update (no extra write) and cut again by redact.ip_network - never a full address."""
     if row["rp_id"] != rec.rp_id:
         raise wa.WebAuthnError("wrong_rp_id")
     if rp(conn) != (rec.rp_id, rec.origin):  # review F5: the address changed since the options were issued (registration does the same)
@@ -563,10 +577,27 @@ def _check(conn: Any, row: Any, cred: _Cred, rec: _Challenge, require_uv: bool) 
                               require_uv=require_uv, stored_sign_count=int(row["sign_count"] or 0))
     if out.backup_eligible != bool(row["backup_eligible"]):  # review F7 (WebAuthn L3 6.1.3): BE never changes for a credential
         raise wa.WebAuthnError("backup_eligibility_changed")
-    if conn.execute("UPDATE auth_webauthn_credentials SET sign_count = ?, backup_state = ?, last_used_at = ? WHERE id = ? AND sign_count = ?",
-                    (out.sign_count, int(out.backup_state), _now_iso(), row["id"], int(row["sign_count"] or 0))).rowcount != 1:
+    if _record_use(conn, row, out, address) != 1:
         raise wa.WebAuthnError("counter_regression")
     return out
+
+
+def _record_use(conn: Any, row: Any, out: wa.Asserted, address: str | None) -> int:
+    """The conditional counter update of `_check`, with the masked address (TOKENS-LASTUSED-2590) when the schema has the column
+    (migration 0230); before it, the update without it. Returns the number of rows updated."""
+    from .redact import stored_network
+
+    args = (out.sign_count, int(out.backup_state), _now_iso())
+    where = (row["id"], int(row["sign_count"] or 0))
+    try:
+        return conn.execute("UPDATE auth_webauthn_credentials SET sign_count = ?, backup_state = ?, last_used_at = ?, "
+                            "last_used_addr = COALESCE(?, last_used_addr) WHERE id = ? AND sign_count = ?",
+                            (*args, stored_network(address) or None, *where)).rowcount
+    except sqlite3.OperationalError as exc:
+        if "last_used_addr" not in str(exc):
+            raise
+        return conn.execute("UPDATE auth_webauthn_credentials SET sign_count = ?, backup_state = ?, last_used_at = ? WHERE id = ? AND sign_count = ?",
+                            (*args, *where)).rowcount
 
 
 def _failed(conn: Any, row: Any, reason: str, *, step: str, ip_masked: str, request_id: str | None) -> None:
@@ -622,7 +653,7 @@ def second_factor_sign_in(db: Any, settings: Any, conn_like: Any, pid: str | Non
             reason = "user_handle_mismatch"
         if reason is None:
             try:
-                _check(conn, row, cred, rec, rec.uv_required or li.holds_admin(conn, p.user_id))
+                _check(conn, row, cred, rec, rec.uv_required or li.holds_admin(conn, p.user_id), masked or None)
             except wa.WebAuthnError as exc:
                 reason = exc.reason
         if reason is not None:
@@ -689,7 +720,7 @@ def passwordless_sign_in(db: Any, settings: Any, conn_like: Any, body: Any, requ
                 reason = "user_handle_mismatch"
             else:
                 try:
-                    _check(conn, row, cred, rec, True)
+                    _check(conn, row, cred, rec, True, masked or None)
                 except wa.WebAuthnError as exc:
                     reason = exc.reason
         if reason is None:

@@ -43,6 +43,7 @@ from ..errors import ApiError
 from . import app_refresh_key as ark
 from . import device_key_attestation as dka
 from . import second_factor as sf
+from .redact import stored_network
 
 TABLE = "auth_device_keys"
 ID_PREFIX = "dk_"
@@ -249,11 +250,20 @@ def attested_of(row: sqlite3.Row) -> str:
     return value if value in dka.VERDICTS else dka.NOT_CHECKED
 
 
+def last_used_addr_of(row: sqlite3.Row) -> str | None:
+    """TOKENS-LASTUSED-2590: the masked network the key was last used from (None: never, or a schema before migration 0230)."""
+    try:
+        value = row["last_used_addr"]
+    except (IndexError, KeyError):
+        return None
+    return stored_network(value) or None
+
+
 def view(row: sqlite3.Row, conn: sqlite3.Connection | None = None) -> dict[str, Any]:
     """What the API may say about a key: never the public key, never the full fingerprint, never a certificate. `counts` (with a
     connection): whether the key is usable under the current `security.device_key_attestation` (False: re-register under required)."""
     out = {"id": row["id"], "label": row["label"] or "", "auth_kind": row["auth_kind"], "platform": row["platform"],
-           "created_at": row["created_at"], "last_used_at": row["last_used_at"], "attested": attested_of(row),
+           "created_at": row["created_at"], "last_used_at": row["last_used_at"], "last_used_addr": last_used_addr_of(row), "attested": attested_of(row),
            # FIX-SA3-2571 (SA3-01): the 16-hex fingerprint prefix (what an audit row carries) - the app matches the key it is waiting
            # for after a registration whose answer was lost, before it replaces anything on the phone
            "fp": fingerprint_prefix(row)}
@@ -309,9 +319,11 @@ def register(conn: sqlite3.Connection, user_id: str, *, challenge_id: Any, publi
 # ---------------------------------------------------------------- verification (step-up, sign-in)
 
 def check(conn: sqlite3.Connection, user_id: str, challenge_id: Any, signature: Any, *, purpose: str, origin: str, key_id: Any = None,
-          session: str | None = None, action: str | None = None) -> sqlite3.Row:
+          session: str | None = None, action: str | None = None, address: str | None = None) -> sqlite3.Row:
     """Verify one signature of `user_id`'s active key over a challenge of `purpose`. The challenge is spent whatever the outcome.
-    Returns the key row (its use is recorded). Raises DeviceKeyError (`locked` | `invalid`); a refusal counts towards the lockout."""
+    Returns the key row (its use is recorded). Raises DeviceKeyError (`locked` | `invalid`); a refusal counts towards the lockout.
+    `address` (TOKENS-LASTUSED-2590): the caller's MASKED address (ha_user_auth.masked_client) - kept as the key's "last used from",
+    cut again by redact.ip_network on the way in, so a full address is never stored even when a caller passes one."""
     fail_key = FAIL_PREFIX + user_id
     if sf.FAILURES.locked(conn, fail_key):
         take(challenge_id)  # spent all the same
@@ -340,9 +352,22 @@ def check(conn: sqlite3.Connection, user_id: str, challenge_id: Any, signature: 
         raise DeviceKeyError("invalid", dka.KEY_NOT_ATTESTED_HE, "attestation_required")
     if not isinstance(signature, str) or not ark.verify(row["spki"], signature, ch.message()):
         raise wrong("signature")
-    conn.execute(f"UPDATE {TABLE} SET last_used_at = ?, sign_count = sign_count + 1 WHERE id = ?", (_iso(_now()), row["id"]))
+    # TOKENS-LASTUSED-2590: the masked address rides on the update every successful use already makes (no extra write); a database
+    # before migration 0230 has no column - the use is recorded without it
+    _record_use(conn, row["id"], address)
     sf.FAILURES.clear(conn, fail_key)
     return row
+
+
+def _record_use(conn: sqlite3.Connection, key_id: str, address: str | None) -> None:
+    masked = stored_network(address) or None
+    try:
+        conn.execute(f"UPDATE {TABLE} SET last_used_at = ?, sign_count = sign_count + 1, last_used_addr = COALESCE(?, last_used_addr) WHERE id = ?",
+                     (_iso(_now()), masked, key_id))
+    except sqlite3.OperationalError as exc:
+        if "last_used_addr" not in str(exc):
+            raise
+        conn.execute(f"UPDATE {TABLE} SET last_used_at = ?, sign_count = sign_count + 1 WHERE id = ?", (_iso(_now()), key_id))
 
 
 def is_answer(text: Any) -> bool:
@@ -359,7 +384,7 @@ def parse_answer(text: str) -> tuple[str, str] | None:
     return parts[0], parts[1]
 
 
-def check_sign_in_answer(conn: sqlite3.Connection, user_id: str, answer: str, origin: str) -> sqlite3.Row:
+def check_sign_in_answer(conn: sqlite3.Connection, user_id: str, answer: str, origin: str, address: str | None = None) -> sqlite3.Row:
     """Owner Q51: the phone key as the second factor of a sign-in (after the password / the HA token identified the user)."""
     parsed = parse_answer(answer)
     if parsed is None:
@@ -367,7 +392,7 @@ def check_sign_in_answer(conn: sqlite3.Connection, user_id: str, answer: str, or
         if sf.FAILURES.locked(conn, fail_key):
             raise DeviceKeyError("locked", LOCKED_HE, "locked")
         raise DeviceKeyError("locked", LOCKED_HE, "malformed") if sf.FAILURES.fail(conn, fail_key) else DeviceKeyError("invalid", INVALID_HE, "malformed")
-    return check(conn, user_id, parsed[0], parsed[1], purpose=PURPOSE_SIGN_IN, origin=origin)
+    return check(conn, user_id, parsed[0], parsed[1], purpose=PURPOSE_SIGN_IN, origin=origin, address=address)
 
 
 # ---------------------------------------------------------------- revocation

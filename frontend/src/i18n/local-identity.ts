@@ -196,6 +196,7 @@ const he = {
   passkeySynced: 'מסונכרן',
   passkeyNotUsable: 'לא פעיל בכתובת הנוכחית',
   passkeyLastUsed: 'שימוש אחרון',
+  passkeyAddrMasked: 'כתובת חלקית (רשת בלבד)', // TOKENS-LASTUSED-2590
   passkeyFirst: 'כניסה עם מפתח גישה בלבד (בלי סיסמה)',
   passkeyFirstHelp: 'בדף הכניסה תוכל להיכנס עם מפתח הגישה וטביעת אצבע / קוד המכשיר, בלי להקליד סיסמה. הסיסמה נשארת פעילה ואפשר תמיד להיכנס גם איתה.',
   passkeyFirstOff: 'כניסה במפתח גישה בלבד כבויה במערכת הזו.',

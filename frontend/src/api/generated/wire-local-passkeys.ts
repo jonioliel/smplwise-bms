@@ -117,6 +117,7 @@ export interface Passkey {
   label: string | null;
   created_at: string;
   last_used_at: string | null;
+  last_used_addr: string | null;
   synced: boolean;
   backed_up: boolean;
   transports: string[];
