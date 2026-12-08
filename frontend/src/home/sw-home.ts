@@ -61,6 +61,7 @@ import { accountMenuRow } from './home-account'; // HOME-T120-REST-2530: "החש
 import { moreChild, moreTiles } from './more-registry';
 import './home-v3-p1';
 import './home-p3-ext'; // RELEASE-2430-TRAIN: phase 3's screens and hub tiles join the registry
+import { homeShadesStyles } from './home-shades'; // SHADES-HOME-2590: the shades screen (card, panel, favourite positions) joins the registry
 // HOME-V3-P3-2432: phase 3 (media + systems) lives in its own files; these few hooks are the only edits here
 import { P3, type P3Host, type P3Ovl } from './home-p3';
 // MULTI-BUILDING-HOME-2500 (owner Q64-Q67): the building level (display only; the server cuts "כבה הכל" of one building)
@@ -136,7 +137,7 @@ type OwnAct = { [K in keyof SwHome]-?: K extends `a_${infer N}` ? N : never }[ke
 
 @customElement('sw-home')
 export class SwHome extends LitElement implements P3Host {
-  static styles = [homeMockupStyles, homeV3Styles, homeExtraStyles, homeP3Styles, homeWallRestStyles]; // HOME-V3-P3-2432: its rules refine the shared v3 ones
+  static styles = [homeMockupStyles, homeV3Styles, homeExtraStyles, homeP3Styles, homeWallRestStyles, homeShadesStyles]; // HOME-V3-P3-2432: its rules refine the shared v3 ones
 
   /** The route below #/home (e.g. "r/living", "lights", "settings/themes"). */
   @property() path = '';
@@ -158,7 +159,7 @@ export class SwHome extends LitElement implements P3Host {
   @state() private edit = false;
   @state() private roomsEdit = false;
   @state() private doorsOnly = false;
-  @state() private shadesOnly = false;
+  @state() shadesOnly = false; // SHADES-HOME-2590: read by home-shades.ts
   @state() private floor = '';
   /** MULTI-BUILDING-HOME-2500: the chosen building ('' = no building level, ALL = "כל הבניינים" where the installation offers it) */
   @state() bld = '';
@@ -292,7 +293,7 @@ export class SwHome extends LitElement implements P3Host {
     if (t !== this.tab4) this.tab4 = t;
   };
 
-  private scheduleRefresh(ms = PUSH_QUIET_MS) {
+  scheduleRefresh(ms = PUSH_QUIET_MS) {
     this.refresher.poke(ms);
   }
 
@@ -617,7 +618,7 @@ export class SwHome extends LitElement implements P3Host {
     return this.room === 'home' ? null : this.roomById(this.room) ?? null;
   }
 
-  private scopeRooms(): HRoom[] {
+  scopeRooms(): HRoom[] {
     const r = this.ctx();
     if (!r || this.scope === 'house') return this.houseRooms();
     if (this.scope === 'floor') return this.visRooms().filter((x) => x.floor === r.floor);
@@ -1229,7 +1230,7 @@ export class SwHome extends LitElement implements P3Host {
     return this.ctx() ? this.seg('scope', [['room', tr('החדר הזה')], ['floor', tr('הקומה')], ['house', tr('כל הבית')]], this.scope, tr('איפה')) : nothing;
   }
 
-  private onlySeg(a: string, cur: boolean, word: string) {
+  onlySeg(a: string, cur: boolean, word: string) {
     return this.seg(a, [['0', tr('הכל')], ['1', word]], cur ? '1' : '0', tr('סינון'));
   }
 
@@ -1254,7 +1255,7 @@ export class SwHome extends LitElement implements P3Host {
     return html`<div class="empty">${hi(icon)}<h2>${title}</h2><p>${text}</p></div>`;
   }
 
-  private star(f: Fav) {
+  star(f: Fav) {
     const on = this.favs(this.room).some((x) => sameFav(x, f));
     return html`<button class="rb star" data-act="star" data-ft=${f.t} data-fid=${f.id ?? ''} aria-pressed=${String(on)} aria-label=${on ? tr('הסר מהמועדפים') : tr('הוסף למועדפים')}>${hi('star')}</button>`;
   }
@@ -1595,16 +1596,7 @@ export class SwHome extends LitElement implements P3Host {
         ${this.seg('modeSeg', modes as [string, string][], z.mode === 'heat_cool' ? 'auto' : z.mode, tr('מצב'))}</section>${side}</div>`;
   }
 
-  private sShades() {
-    const rs = this.scopeRooms();
-    let list = rs.flatMap((r) => r.shades);
-    const open = list.filter((s) => (s.pos ?? 0) > 0).length;
-    if (this.shadesOnly) list = list.filter((s) => (s.pos ?? 0) > 0);
-    const pg = paged(list, this.phone ? 4 : 8, this.pg('shades'));
-    return html`${this.head(open === 0 ? tr('כל התריסים סגורים') : open === 1 ? tr('תריס אחד פתוח') : tr('{open} תריסים פתוחים', { open }), this.scopeWord(), html`<button class="hbtn" data-act="shadesAll" data-v="open">${hi('up')}<span class="bt">${tr('פתח הכל')}</span></button><button class="hbtn" data-act="shadesAll" data-v="close">${hi('down')}<span class="bt">${tr('סגור הכל')}</span></button>`)}
-      <div class="bar wrap">${this.scopeSeg()}${this.onlySeg('shadesOnly', this.shadesOnly, tr('פתוחים'))}</div><div class="card-grid">${pg.items.length ? pg.items.map((s) => html`<div class="tile lcard sh" data-ft="shade" data-fid=${s.id}><span class="ln"><b class="clamp1">${s.name}</b><span class="muted clamp1">${this.armed?.startsWith(s.id + ':') ? tr('לחצו שוב לאישור') : shadeText(s.pos, s.moving, s.state)}${rs.length > 1 ? ' · ' + (this.roomById(s.room)?.name ?? '') : ''}</span></span>${this.trio(s)}${this.star({ t: 'shade', id: s.id })}</div>`)
-        : this.empty('shade', this.shadesOnly ? tr('אין תריס פתוח ') + this.scopeWord() : tr('אין תריסים ') + this.scopeWord(), tr('בחרו "כל הבית" או "הכל" כדי לראות עוד.'))}</div>${this.pager('shades', pg.pages)}`;
-  }
+
 
   // ---------------------------------------------------------------- doors, cameras, energy, alerts, scenes, active
 
@@ -1910,7 +1902,7 @@ export class SwHome extends LitElement implements P3Host {
     if (name === 'settings' && pol?.kiosk && this.kioskLocked()) name = 'r';
     const cur = name === 'r' ? (this.room === 'home' ? 'home' : '') : name;
     const extScreen = this.extFor(name);
-    const screen = extScreen ? extScreen.render(name, r.arg) : name === 'r' ? this.sRoom() : name === 'rooms' ? this.sRooms() : name === 'lights' ? this.sLights() : name === 'climate' ? this.sClimate() : name === 'shades' ? this.sShades()
+    const screen = extScreen ? extScreen.render(name, r.arg) : name === 'r' ? this.sRoom() : name === 'rooms' ? this.sRooms() : name === 'lights' ? this.sLights() : name === 'climate' ? this.sClimate()
       : name === 'doors' ? this.sDoors() : name === 'cameras' ? this.sCameras() : name === 'energy' ? this.sEnergy() : name === 'alerts' ? this.sAlerts() : name === 'scenes' ? this.sScenes()
       : name === 'active' ? this.sActive() : this.sSettings(r.arg); // 'security' is the v3 alarm screen (home-alarm.ts)
     // HOME-R32-ANSWERS-2438 (owner Q-HOME-6 a): a screen change fades in place (opacity only); the rise stays where it explains

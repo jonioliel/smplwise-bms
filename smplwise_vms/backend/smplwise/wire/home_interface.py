@@ -120,7 +120,15 @@ class HomeClimate(WireModel):
     unit: Any
 
 
+class HomeShadeFavourite(WireModel):
+    """SHADES-HOME-2590: one favourite position of a shade - the percent, and the name given to it (absent = no name)."""
+    v: int
+    n: str | None = None
+
+
 class HomeShade(WireModel):
+    """SHADES-HOME-2590: `kind` = the drawing (roller / window / gate), `has_position` / `has_tilt` = the cover reports or supports a
+    position / slat tilt (the slider / the tilt slider), `tilt` = the reported slat tilt, `favourites` = the shade's favourite positions."""
     entity_id: str
     name: Any
     domain: str
@@ -130,6 +138,17 @@ class HomeShade(WireModel):
     can_control: bool
     position: Any
     moving: Any
+    tilt: Any
+    kind: Literal["roller", "window", "gate"]
+    has_position: bool
+    has_tilt: bool
+    favourites: list[HomeShadeFavourite]
+
+
+class HomeShadeFavourites(WireModel):
+    """SHADES-HOME-2590: PUT /home/shades/{entity_id}/favourites - the shade's favourite positions as saved."""
+    entity_id: str
+    favourites: list[HomeShadeFavourite]
 
 
 class HomeLock(WireModel):
