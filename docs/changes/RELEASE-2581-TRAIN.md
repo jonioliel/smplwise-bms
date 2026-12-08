@@ -1,6 +1,6 @@
-# RELEASE-2581-TRAIN - 2.58.1 (Provision only) release branch
+# RELEASE-2581-TRAIN - 2.58.1 (Provision, camera wall at scale, dropdown follow-on-scroll) release branch
 
-Branch `release/2581-train`, cut from `origin/release/2580-train` at `5f38a480f` (the head under the 2.58.0 gate). When 2.58.0 is
+Owner decision 08.12: 2.58.1 and 2.58.2 are one release with one gate. Branch `release/2581-train`, cut from `origin/release/2580-train` at `5f38a480f` (the head under the 2.58.0 gate). When 2.58.0 is
 published the branch is re-based onto the v2.58.0 release commit. No version bump, no tag, `main` untouched.
 
 ## Contents
@@ -9,6 +9,7 @@ published the branch is re-based onto the v2.58.0 release commit. No version bum
 |---|---|---|---|
 | 1 | `PROVISION-TEST-CLARITY-2590` | `d48836ce3`, then follow-up `601ed829f` (change note only) | The NVR connection test names why it failed and the next step (typed reasons, TLS compatibility level, Frigate's bare handshake reason) |
 | 2 | `PROVISION-V2-2590` | `6b55c7c4f` | Push-only Provision NVRs: unlisted alarm reads are never polled, the "יעד דחיפת התראות" panel shows the push target |
+| 4 | `STICKY-BAR-2582` (head `2e8cb7c75`, contains `CAMWALL-SCALE-2590` @ `5ec7ddf27`) | `2e8cb7c75` | Camera wall at scale (120+ cameras: paging, per-page stream budget, filter by recorder / area / name, kiosk saved views, four Settings > Video & media rows) and the dropdown list that follows its chip on scroll (`components/anchor-follow.ts`) |
 | 3 | `GATE-OOM-2590` | `cf1711086` | Gate engine only (`scripts/gate/*` and docs): a shard killed by the OOM killer is re-run alone, memory-aware slots. In this tree because the 2.58.1 targeted gate runs with this engine installed and `engine_sync.py check` refuses a gate whose installed engine differs from the release branch tree |
 
 Row 3 changes no product file.
@@ -61,6 +62,43 @@ Row 3 changes no product file.
 
 After both: `npm run typecheck` exit 0, `npm run lint` exit 0, the six Provision pytest files passed (clarity 35, tls_pin 4, wiring 22,
 cr022 34, push_only 29, v2 29).
+
+### Merge of STICKY-BAR-2582 + CAMWALL-SCALE-2590 (08.12, one release with one gate)
+
+- No conflicts. Migrations: none added, the last is `0229_cal_sync_error.sql` on every branch (no collision).
+- `error_text_en.json` parses (2395 keys, no duplicate key); `i18n_backend_errors.py` exit 0, 0 without English. `api_inventory.py`: 1969 routes, no diff.
+- PC after the merge: `gen_wire_types --check` exit 0; `wire_ratchet` 897 = baseline; `npm run typecheck` and `npm run lint` exit 0; node unit specs
+  `unit-provision-push-setup-2590`, `unit-provision-test-clarity-2590`, `unit-camwall-scale-2590`, `unit-wall-count`: 47 passed, 0 failed
+  (`sticky-bar-2582.spec.ts` needs a dev server: not run on the PC here, it is a runner step); pytest passed for the six Provision files
+  (35 / 4 / 22 / 34 / 29 / 29), `test_camwall_scale_2590` 9, `test_lows_backend_2550_video` 6, `test_singletons_registered` 4.
+- Design ratchet: the merge raised px-literal to 25536 (`live-wall.ts` +20, `kiosk-wall.ts` +4, `live-views.ts` +2) and native-select to 263.
+  The px literals of the new CSS lines were turned into the same exact token expressions as above (`--sw-s-1/2`, `--sw-s-10`, `--sw-touch` = 36,
+  `thin`, `calc(...)` for 2 / 6 / 14 / 44 / 92 / 150 / 200 px); px-literal is now 25509 (baseline 25513). **native-select stays 263 against a
+  baseline of 262 (open)**: `areaControl()` in `screens/live-wall.ts` (the new area filter, CAMWALL-SCALE-2590) is a `<select>` outside
+  an `<sw-field>`, like its sibling `recorderControl()`. Options: the owner accepts a baseline of 263 (`design_ratchet.py --update --allow-raise`), or the row
+  is changed to an `sw-dropdown` / a field-wrapped select. Not changed here.
+- Pixel specs were not run for the token change in the three wall files (NOT_RUN on the PC).
+
+### Runner steps added by the wall and the sticky bar (in the 2.58.1 gate, after the engine install)
+
+- Specs: `evidence-camwall-scale-2590.spec.ts`, `sticky-bar-2582.spec.ts` (`--project=desktop --workers=2`, dev server), the updated `wall-live-count.spec.ts`
+  and `evidence-wall-hide.spec.ts` (the layout is a dropdown now), the saved-view / kiosk specs `evidence-multiselect-box`, `evidence-review-fixes`,
+  `evidence-kiosk`, the dropdown / tab-row specs (`dropdown-*`, `evidence-tabs-*`, `layout-dd-*`, `unit-recorded-month`), tsc (all tsconfigs), eslint, vite build.
+- Pixel refresh on the runner, in this branch, before the gate: the camera wall and the kiosk (`pixel-skin-qa-2403`, `pixel-medium-rest-2540`), the
+  Settings > Video & media page (four new rows), and the push-setup panel / connection form of the Provision row. The dropdown chip screens (settings,
+  security, infrastructure, tickets, WisKey, devices) are expected unchanged.
+- The compare page and screenshots of the wall (desktop + phone, light + dark) were open items of the wall row.
+
+### The owner's checks of the wall on the NMC site (read-only, after the install)
+
+1. Settings > Video & media: wall profile "משני"; cameras per page 16 (4x4) for a control desk; page maximum 48 (default); live streams in the installation
+   (`media.max_live_sessions`) about 48 + 10% for three screens; remote streams per entry 9-16.
+2. Open the wall with the 62 cameras: one slim toolbar row, no dark side bands, paging by arrows / swipe / keys; pages above 16 tiles play the sub stream;
+   tiles over the page budget show refreshing stills, not "connecting".
+3. Filter by recorder (three recorders), by area (needs the cameras placed on maps) and by name search (appears from 13 cameras).
+4. Kiosk: save a view (up to 200 cameras, layout up to 8x6), open it from the kiosk button (`#/kiosk/all?view=<id>`), page rotation every 20 s on an unattended screen.
+5. Scroll the infrastructure and security pages with a list open: the dropdown list follows its chip and closes when the chip leaves the view.
+6. Camera streams in go2rtc: sub stream H.264 direct from the NVR (see `docs/changes/CAMWALL-SCALE-2590.md` for the NVR / go2rtc settings and the bandwidth numbers).
 
 ## Targeted runner gate, to run after 2.58.0 is published and the branch is re-based
 
