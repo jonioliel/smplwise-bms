@@ -123,10 +123,7 @@ def _camera_floors(conn: sqlite3.Connection, principal: Principal, cam_ids: set[
     from ..services.access import floor_reach
 
     try:
-        rows = conn.execute(
-            "SELECT a.resource_id, f.id AS floor_id, f.name AS floor_name, f.level, f.sort_order, f.building_id, b.name AS building_name, b.sort_order AS b_order "
-            "FROM map_anchors a JOIN floors f ON f.id = a.floor_id LEFT JOIN buildings b ON b.id = f.building_id "
-            "WHERE a.resource_type = 'camera' AND a.effective_to IS NULL AND f.deleted_at IS NULL").fetchall()
+        rows = store.camera_floor_anchors(conn)  # CR-ROUTER-SQL-2450: the statement lives in the store module
     except sqlite3.OperationalError:
         return {}, []
     rows = [r for r in rows if r["resource_id"] in cam_ids]
