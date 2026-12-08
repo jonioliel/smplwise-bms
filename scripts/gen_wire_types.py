@@ -181,6 +181,7 @@ FAMILIES_E: dict[str, tuple[str, tuple[str, ...]]] = {
     "WiskeyInstallerTechnical": ("wire-wiskey-installer-technical.ts", ("wiskey_installer_technical",)),
     "WiskeyLineage": ("wire-wiskey-lineage.ts", ("wiskey_lineage",)),
     "WiskeyManaged": ("wire-wiskey-managed.ts", ("wiskey_managed",)),
+    "WiskeyPackage": ("wire-wiskey-package.ts", ("wiskey_package",)),  # WISKEY-PKG-2590
     "WiskeyPairing": ("wire-wiskey-pairing.ts", ("wiskey_pairing",)),
     "WiskeyRelayMap": ("wire-wiskey-relay-map.ts", ("wiskey_relay_map",)),
     "WiskeySwitches": ("wire-wiskey-switches.ts", ("wiskey_switches",)),
