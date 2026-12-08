@@ -1,4 +1,12 @@
 {
  "about": "WISKEY-PKG-2590: the pinned ed25519 PUBLIC keys that sign WisKey packages (docs/wiskey/PACKAGE_CONTRACT_v1.md section 4). Empty until WisKey sends its public key; a key is added here only with the owner's approval, by a reviewed commit. Row: {\"key_id\": \"wiskey-2026-12\", \"public_key\": \"<raw 32-byte key, base64>\", \"pinned_at\": \"YYYY-MM-DD\", \"approved_by\": \"owner\"}; a row with \"revoked\": true pins nothing. Never a private key.",
- "keys": []
+ "keys": [
+  {
+   "key_id": "wiskey-2026-12",
+   "public_key": "lR+i8MTbmyDcJCmp/3pKHOWHnaq36+y2J7h3kFuaiCY=",
+   "pem_sha256": "57cab321be90abe252037dbc016da7381d7e02e15a557118609313f360cd983e",
+   "pinned_at": "2026-12-08",
+   "approved_by": "owner"
+  }
+ ]
 }

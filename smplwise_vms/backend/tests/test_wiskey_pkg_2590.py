@@ -331,10 +331,17 @@ def test_the_file_name_must_carry_the_version(tmp_path, key):
     assert codes(ok_verify(p, key, file_name="wiskey-ha-latest.zip")) == {"file_name_mismatch"}
 
 
-def test_the_pinned_key_file_ships_empty_and_the_loader_is_strict(tmp_path, key):
+# the one WisKey key the owner approved on 08.12.2026 (public part only; PEM sha256 57cab321...cd983e)
+WISKEY_2026_12 = "lR+i8MTbmyDcJCmp/3pKHOWHnaq36+y2J7h3kFuaiCY="
+
+
+def test_the_pinned_key_file_pins_only_the_approved_key_and_the_loader_is_strict(tmp_path, key):
     shipped = json.loads(wp.PINNED_KEYS_PATH.read_text(encoding="utf-8"))
-    assert shipped["keys"] == [], "no real WisKey key is pinned in this build"
-    assert pv.load_pinned_keys(wp.PINNED_KEYS_PATH) == {}
+    assert [k["key_id"] for k in shipped["keys"]] == ["wiskey-2026-12"], "only the owner-approved WisKey key is pinned"
+    assert all("private" not in k and "d" not in k for k in shipped["keys"]), "never a private key"
+    loaded = pv.load_pinned_keys(wp.PINNED_KEYS_PATH)
+    assert list(loaded) == ["wiskey-2026-12"]
+    assert pv.public_key_b64(loaded["wiskey-2026-12"]) == WISKEY_2026_12
     other = Ed25519PrivateKey.generate()
     f = tmp_path / "keys.json"
     f.write_text(json.dumps({"keys": [{"key_id": KID, "public_key": pv.public_key_b64(key.public_key())},
@@ -584,7 +591,7 @@ def _zip_bytes(site: dict[str, Any], version: str, **over: Any) -> bytes:
 def test_api_upload_install_rollback_and_audit(client, site, settings):
     r = client.get(API)
     assert r.status_code == 200, r.text
-    assert r.json()["installed"]["state"] == "absent" and r.json()["keys_pinned"] == 1 and r.json()["lab_site"] is False
+    assert r.json()["installed"]["state"] == "absent" and r.json()["keys_pinned"] == 2 and r.json()["lab_site"] is False
     r = client.post(API + "/upload", files={"file": ("wiskey-ha-2.0.1-rc.12.zip", _zip_bytes(site, "2.0.1-rc.12"), "application/zip")})
     assert r.status_code == 200, r.text
     assert r.json()["packages"][0]["version"] == "2.0.1-rc.12" and r.json()["last_result"]["code"] == "stored"
