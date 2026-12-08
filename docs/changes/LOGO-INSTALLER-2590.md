@@ -64,7 +64,11 @@ Run on the workstation (PC), one file at a time:
 | `python scripts/gen_wire_types.py --check` | exit 0 (generated types current) |
 | `npx playwright test -c playwright.unit.config.ts tests/unit-logo-installer-2590.spec.ts tests/unit-white-label.spec.ts tests/unit-brand-logo.spec.ts` | 22 passed |
 
-NOT_RUN on the PC (memory rule; runner work, queued behind the release gate):
+NOT_RUN (memory rule on the PC; runner work). A runner job that runs all of the following is prepared on the runner
+(`~/work/p2590_logoinst_run.sh` + `~/work/p2590-logoinst-shots.spec.ts`, results to `~/work/logoinst2590-out/summary.txt`) but was NOT
+started (starting a background job on the runner was not permitted to this agent); start it with
+`nohup ~/work/slotb.sh ~/work/p2590_logoinst_run.sh > ~/work/p2590_logoinst_nohup.log 2>&1 &`. It leaves its two worktrees
+(`~/work/logoinst2590`, `~/work/logoinst2590-base`) for removal afterwards.
 - `tsc` / eslint of the frontend, `vite build`.
 - `tests/evidence-logo-installer-2590.spec.ts` (new: shell placement on desktop / tablet, phone home row, settings card tab without
   scroll, live preview and demo save), `tests/evidence-white-label.spec.ts`, `tests/unit-brand-load-2570.spec.ts` (page spec).
