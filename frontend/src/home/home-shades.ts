@@ -369,19 +369,19 @@ export const homeShadesStyles = css`
 .shd-lb {display: flex; justify-content: space-between; align-items: baseline; font-size: var(--f-sm); color: var(--hs-text-2); font-weight: 500; margin-block-end: -.25rem;}
 .shd-lb button {color: var(--hs-accent-text); font-weight: 600; min-block-size: 2.75rem; padding: 0 .25rem; margin-block: -.375rem;}
 .shd-favs {display: flex; gap: .5rem; flex-wrap: wrap; align-items: center;}
-.shd-sheet .chip2.sm {min-block-size: 2.75rem; padding: 0 1rem !important; border-radius: 999px; font-size: var(--f-sm); background: var(--hs-surface-3); color: var(--hs-heading); gap: .375rem; max-inline-size: 100%;}
+.shd-sheet .chip2.sm {min-block-size: 2.75rem; padding: 0 1rem !important; border-radius: 62.4375rem; font-size: var(--f-sm); background: var(--hs-surface-3); color: var(--hs-heading); gap: .375rem; max-inline-size: 100%;}
 .shd-sheet .chip2.sm[aria-pressed="true"] {background: var(--hs-accent-soft); color: var(--hs-accent-text); font-weight: 600;}
 .shd-sheet .chip2 .hi {inline-size: 1.125rem; block-size: 1.125rem;}
 .shd-fav.edit {padding-block: 0 !important; padding-inline: .75rem .25rem !important; display: inline-flex; align-items: center;}
 .shd-fav.edit button {min-block-size: 2.75rem; display: inline-flex; align-items: center; gap: .375rem; min-inline-size: 0;}
 .shd-fav.edit .shd-rm {inline-size: 2.75rem; justify-content: center; border-radius: 50%;}
 .shd-name {display: flex; gap: .5rem; align-items: center;}
-.shd-name input {flex: 1; min-inline-size: 0; min-block-size: 2.75rem; border-radius: var(--r-ctl); border: 1px solid var(--hs-border-strong); background: var(--hs-surface-2); color: var(--hs-text); padding: 0 .875rem; font-size: 1rem;}
+.shd-name input {flex: 1; min-inline-size: 0; min-block-size: 2.75rem; border-radius: var(--r-ctl); border: .0625rem solid var(--hs-border-strong); background: var(--hs-surface-2); color: var(--hs-text); padding: 0 .875rem; font-size: 1rem;}
 .shd-foot {display: flex; gap: .625rem; align-items: center; margin-block-start: .375rem;}
 .shd-foot .hbtn {flex: 1; padding: 0 .75rem; min-inline-size: 0;}
 .shd-foot .hbtn.strong {flex: 2;}
 .sheet.bottom .shd-foot .hbtn {min-block-size: 3.25rem; font-size: var(--f-sm);}
-@media (max-width: 700px), (max-width: 899px) and (orientation: portrait) {
+@media (max-width: 43.75em), (max-width: 56.1875em) and (orientation: portrait) {
 .lcard.shd {grid-template-columns: 2.75rem minmax(0, 1fr) 2.75rem 2.75rem; grid-template-rows: auto auto; gap: .375rem .625rem; padding: .375rem .75rem; align-content: center;}
 .lcard.shd .shd-dim {grid-column: 1 / -1; grid-row: 2; block-size: 2.75rem;}
 .lcard.shd .ln {min-block-size: 2.75rem;}
