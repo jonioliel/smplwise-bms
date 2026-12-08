@@ -317,6 +317,44 @@ def test_temperature_system_key_is_gated_and_the_other_defaults_are_not(arx, clo
     assert r.status_code == 200, r.text
 
 
+def test_shade_favourites_are_not_gated_and_open_nothing(arx, clock, monkeypatch):
+    """SHADES-HOME-2590 (listed in ALLOWED_ROUTES at RELEASE-2590-ALL): saving a shade's favourite positions reads the caller's home
+    overview only to find the shade and its can_control - the door tiles of that overview are where door.unlock / access.doors.open
+    appear (view flags). A stale session saves them without a step-up, nothing is sent to Home Assistant, no door is audited; the same
+    stale session is still refused a gated change (the session really is stale)."""
+    import test_home_shades_2590 as shades
+    from smplwise.services import ha_client, ha_sync
+    from smplwise.services import home_interface as hi
+
+    hi.reset_state_for_tests()
+    monkeypatch.setattr(ha_client, "get_states", lambda _s: shades.STATES)
+    sent: list = []
+    monkeypatch.setattr(ha_client, "call_service", lambda *a, **k: sent.append(a) or {})
+    monkeypatch.setattr(ha_sync.STATE, "connected", True)
+    ha_sync.snapshot(arx.db, arx.settings)
+    with arx.db.connection() as conn:
+        ha_sync.apply_registry(conn, ha_client.registry_maps(shades.REGISTRY, [], shades.AREAS, shades.FLOORS))
+        ha_sync.apply_structure(conn, shades.AREAS, shades.FLOORS)
+    owner_enrolled_and_stale(arx, clock)
+    try:
+        r = arx.client.put("/arx/api/v1/home/shades/cover.living_big/favourites", json={"favourites": [{"v": 30, "n": "Half"}]})
+        assert r.status_code == 200, r.text
+        assert r.json() == {"entity_id": "cover.living_big", "favourites": [{"v": 30, "n": "Half"}]}
+        assert arx.audit("auth.step_up.required") == []
+        assert sent == []  # nothing reached Home Assistant: no door, no cover moved
+        with arx.db.connection(mode="read") as conn:
+            doors = conn.execute("SELECT action FROM audit_log WHERE action LIKE 'door%' OR action LIKE 'access.door%' OR action LIKE '%unlock%'").fetchall()
+        assert [d["action"] for d in doors] == []
+        assert [a["decision"] for a in arx.audit("home_interface.shade_positions.set")] == ["allowed"]
+        # the same stale session: a gated change still needs the step-up
+        url = "/arx/api/v1/infra/temperature/settings"
+        rules = arx.client.get(url).json()["rules"]
+        g = arx.client.put(url, json={"rules": {**rules, "haccp_min_coverage": 80}})
+        assert g.status_code == 403 and g.json()["code"] == "step_up_required", g.text
+    finally:
+        hi.reset_state_for_tests()
+
+
 def test_a_full_request_through_the_app_finds_its_request_context(arx, clock):
     """End to end through the middleware: the request context is set for the handler and gone after the response."""
     owner_enrolled_and_stale(arx, clock)
@@ -418,6 +456,10 @@ ALLOWED_ROUTES: dict[tuple[str, str], str] = {
     ("POST", "/door-automations/{block_id}/arm"): "arming a door-automation block: its later openings are background runs (open question 2)",
     ("POST", "/door-automations/{block_id}/simulate"): "a simulation: nothing is sent",
     ("POST", "/intercom/door-path-conversion/actions"): "converting a door step to the door path: judged, nothing opens",
+    # SHADES-HOME-2590 (listed at RELEASE-2590-ALL): the route finds the shade in the caller's own home overview
+    ("PUT", "/home/shades/{entity_id}/favourites"): "saving a shade's favourite positions: the caller's home overview (build_overview, whose "
+                                                   "door tiles carry the door.unlock / access.doors.open view flags) is read only to find "
+                                                   "the shade and its can_control; no door is touched, nothing opens",
 }
 
 # the routes this slice gates explicitly: each must reach guard_action / on_grant
