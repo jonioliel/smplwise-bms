@@ -130,7 +130,7 @@ export class SystemBrandInstaller extends LitElement {
     .pnl .hdemo { display: none; }
     @media (max-width: 56.1875em) { .pnl .hdemo { display: flex; } }
     .hrow { display: flex; flex-direction: column; gap: calc(var(--sw-s-1h) / 2); min-inline-size: 0; }
-    /* RELEASE-2590-ALL: the preview's sizes on the design tokens (design ratchet); its light surface shares the `.tile.light` rule above */
+    /* RELEASE-2590-ALL: the preview's sizes on the design tokens (design ratchet); its light surface shares the .tile.light rule above */
     .hbar { display: flex; align-items: center; gap: var(--sw-s-2); min-block-size: calc(var(--sw-s-4h) + var(--sw-s-5)); padding: calc(var(--sw-s-5) / 4) calc(var(--sw-s-5) / 2); border: thin solid var(--sw-border-strong); border-radius: var(--sw-r-md); color: var(--bi-light-ink); overflow: hidden; }
     .hbar .ttl { flex: none; inline-size: calc(var(--sw-s-5) * 1.5); block-size: calc(var(--sw-s-3h) / 2); border-radius: var(--sw-r-pill); background: var(--bi-stub); opacity: 0.45; }
     .hbar .sp { flex: 1; }
