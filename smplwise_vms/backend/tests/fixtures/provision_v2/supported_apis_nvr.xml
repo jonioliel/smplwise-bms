@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<config version="2.0.0" xmlns="http://www.ipc.com/ver10">
+    <applicationInterfaces type="list" count="16">
+        <itemType type="string" maxLen="63"/>
+        <item><![CDATA[GetSupportedAPIs]]></item>
+        <item><![CDATA[GetDeviceInfo]]></item>
+        <item><![CDATA[GetChannelInfo]]></item>
+        <item><![CDATA[GetChannelList]]></item>
+        <item><![CDATA[GetDiskInfo]]></item>
+        <item><![CDATA[GetRecordStatusInfo]]></item>
+        <item><![CDATA[GetDateAndTime]]></item>
+        <item><![CDATA[GetStreamCaps]]></item>
+        <item><![CDATA[GetVideoStreamConfig]]></item>
+        <item><![CDATA[SetVideoStreamConfig]]></item>
+        <item><![CDATA[GetImageOsdConfig]]></item>
+        <item><![CDATA[GetSnapshot]]></item>
+        <item><![CDATA[GetAlarmStatus]]></item>
+        <item><![CDATA[GetAlarmStatusInfo]]></item>
+        <item><![CDATA[GetAlarmServerConfig]]></item>
+        <item><![CDATA[SetAlarmServerConfig]]></item>
+    </applicationInterfaces>
+</config>

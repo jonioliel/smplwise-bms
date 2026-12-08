@@ -321,6 +321,31 @@ Codec facts for the player (`webrtc_verdict`): v1 names `h264`, `h264plus`, `h26
 | Capability probe | none (trial + errorCode 1) | `GetSupportedAPIs` | v2 when present |
 | Auth | Basic | Basic or Digest | detect from challenge (both) |
 
+Update 2026-12-08 (PROVISION-V2-2590): the "Choice" column for channels, channel names, motion / smart events, camera
+offline and disk errors is now **v2 when the device's own `GetSupportedAPIs` lists the command, v1 otherwise** (section 6.5).
+
+### 6.5 v2 in the adapter (PROVISION-V2-2590, 2026-12-08)
+
+First real v2 site (owner's NMC installation, Arx 2.56.0): two NVRs, NVR8-16400AN(1U)-V2 and NVR12-32800FAN(1U), firmware
+1.4.12 builds of 2025-06, API server switched by the owner from the vendor's default Digest `AuthVersion="1.1"` to
+Basic over HTTP. What the live log proved before this change: `GetDeviceInfo` and `GetChannelList` answer on both units
+(15 and 31 cameras discovered), so the v1 names really are "hidden but callable"; **`GetAlarmStatus` failed every 60 s on
+both units with `source_error`** (a device error that is not one of the codes 1 / 4 / 7 / 9 / 10 / 11 / 12; the log did not
+name it). The raw answers (GetSupportedAPIs, GetAlarmStatus, GetAlarmStatusInfo, GetChannelInfo, GetDiskInfo) were not yet
+in `private-evidence/nmc-provision/` when this was written; the parsers are built from the v2.1 guide and made tolerant, and
+the fixtures in `smplwise_vms/backend/tests/fixtures/provision_v2/` are synthetic.
+
+| Need | Adapter behaviour |
+|---|---|
+| Capability probe | `GetSupportedAPIs` once per connection: a list or "unknown command" (errorCode 1 = v1) is kept 6 h, dropped when the event loop loses the connection or `GetDeviceInfo` reports another firmware; any other device error = v1 for 5 min, then asked again. Refused credentials / unreachable device still fail the read. Logged once per change: `provision (<id>): API v2 (<n> commands listed; v2 reads: ...)`. |
+| Alarm levels (events + health) | `GetAlarmStatusInfo` first when listed, else `GetAlarmStatus` (exactly the v1 path). A read refused softly (device error, unsupported, unreadable document, errorCode 4, a bare HTTP 404 / 500) is followed by the other read in the same round, and skipped for 5 min; both refused = the first error is raised. Credentials (401, errorCode 9 / 10) never fall back. |
+| `GetAlarmStatusInfo` shape | `alarmStatusInfo` is optional (nothing active = no element: an empty reading, not an error); only active alarms are listed; `deviceAlarmStatus` = `diskFull`, `noDisk`, `hddPullOut`, `diskRWError` (items `<sn>` + `<status>`; the serial is never read, the position is the id), `illegalAccess`; `chlOfflineAlarm` / `chlVideoLoss` per channel (NVR); `alarmOutStatusInfo` ignored. |
+| Event vocabulary | `chlVideoLoss` -> `IPCDisconnect` (offline); `diskFull` -> `diskfull`, `noDisk` / `hddPullOut` / `diskRWError` -> `diskerror` (storage, critical); `illegalAccess` -> `illaccess`, `ipConflict` -> `ipconflict` (system). Device-level kinds never get a channel (not channel 1 on a camera). |
+| Channels | `GetChannelInfo` (names, status, IPC type) when listed: one call instead of one OSD read per channel; the `ip` element is never read. Refused or empty -> the v1 `GetChannelList`, and `GetChannelInfo` is skipped for 5 min. |
+| Health | the disk alarms of `deviceAlarmStatus` feed the existing "recorder reports a disk fault" condition; `details.provision_api` = level, apiVersion, number of listed commands, v2 reads in use, the alarm read that answered last (JSON only). |
+| Logging | every device failure line carries the command, HTTP status and errorCode with its name (`source_error (GetAlarmStatus, HTTP 400, errorCode 3 invalid_xml_content)`), never the device's `errorDesc`, an address or a credential. The v2.1 error table (6, 8, 13-16, 18-21, 23, 79) is named; errorCode 8 (password expired) is a credentials refusal. |
+| Writes | unchanged and frozen: no new `Set*` path; `GetChannelInfo` / `GetAlarmStatusInfo` are reads in `READ_COMMANDS`. |
+
 ## 7. Mapping to Arx (adapter seam)
 
 | Arx surface | Adapter method (P1) | Device command(s) |

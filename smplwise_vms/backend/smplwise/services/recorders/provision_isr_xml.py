@@ -100,6 +100,19 @@ ERROR_CODES: dict[int, str] = {
     11: "unsupported_function",
     12: "channel_error",
     17: "service_not_enabled",
+    # PROVISION-V2-2590: the rest of the v2.1 table (short-polling guide 1.3.6), so a v2 device's refusal is named in the log
+    6: "sensor_id_error",
+    8: "password_expired",
+    13: "sd_error",
+    14: "action_error",
+    15: "missing_parameters",
+    16: "range_error",
+    18: "modification_not_allowed",
+    19: "over_specifications",
+    20: "resource_not_exist",
+    21: "resource_already_exist",
+    23: "password_requirements",
+    79: "internal_error",
 }
 
 
@@ -523,6 +536,32 @@ def parse_supported_apis(xml: str | bytes) -> frozenset[str]:
     return frozenset(v for v in ((it.text or "").strip()[:64] for it in children(lst, "item")) if v)
 
 
+# v2 GetChannelInfo `attribute` (IPC only per the guide) -> Arx words
+CHANNEL_TYPES = {"normal": "normal", "thermal": "thermal", "fisheye": "fisheye", "panoramic": "panoramic", "ptz": "ptz", "4ptzfusion": "ptz_fusion"}
+
+
+def parse_channel_info(xml: str | bytes) -> list[dict[str, Any]]:
+    """v2 `GetChannelInfo` (2.1.4, NVR 1.4.12+ / IPC 5.3.0+): every channel's id, name, status and (IPC) type in one call
+    -> [{"channel", "name", "status", "type"}] in document order. Tolerant: an item without a usable `channelId` is skipped, a
+    missing name / status / attribute is None. The `ip` element (v2.1) is never read (no address leaves the adapter)."""
+    root = parse(xml)
+    lst = child(root, "channelList")
+    if lst is None:
+        raise ET.ParseError("not a channelList document")
+    out: list[dict[str, Any]] = []
+    seen: set[int] = set()
+    for it in children(lst, "item"):
+        ch = to_int(text(it, "channelId"))
+        if ch is None or ch < 1 or ch > 4096 or ch in seen:
+            continue
+        seen.add(ch)
+        kind = (text(it, "attribute", cap=16) or "").lower()
+        status = text(it, "status", cap=16)
+        out.append({"channel": ch, "name": text(it, "name", cap=TEXT_CAP), "status": status,
+                    "type": CHANNEL_TYPES.get(kind, "other") if kind else None})
+    return out
+
+
 def parse_video_stream_config(xml: str | bytes, channel: int) -> list[dict[str, Any]]:
     """`GetVideoStreamConfig/{ch}` -> one dict per stream: `stream_ref`, `stream_id`, `channel`, `role`, `name`, the
     normalized encoding (`codec`, `codec_raw`, `codec_plus`, `profile`, `resolution`, `fps`, `bitrate_mode`, `bitrate_kbps`,
@@ -577,11 +616,23 @@ def parse_alarm_status_info(info: ET.Element | None) -> dict[tuple[str, int | No
     out: dict[tuple[str, int | None], bool] = {}
     if info is None:
         return out
-    for el in list(info)[:MAX_ITEMS]:
+    elements = list(info)[:MAX_ITEMS]
+    # v2.1 GetAlarmStatusInfo groups the device-level alarms in <deviceAlarmStatus> (diskFull, noDisk, hddPullOut, diskRWError,
+    # illegalAccess, ...): they are read as kinds of their own, beside the per-channel ones
+    dev = child(info, "deviceAlarmStatus")
+    if dev is not None:
+        elements = [e for e in elements if e is not dev] + list(dev)[:MAX_ITEMS]
+    for el in elements:
         kind = _local(el.tag)[:32]
         items = [i for i in el if _local(i.tag) == "item"]
         if items:
-            for i in items[:MAX_ITEMS]:
+            for n, i in enumerate(items[:MAX_ITEMS], start=1):
+                if child(i, "status") is not None:
+                    # v2 diskRWError: <item><sn/><status>true</status></item> - the serial is never read; the position is the id
+                    state = to_bool(text(i, "status"))
+                    if state is not None:
+                        out[(kind, n)] = state
+                    continue
                 state = to_bool(i.text)
                 if state is not None:
                     out[(kind, to_int(i.attrib.get("id")))] = state
@@ -599,6 +650,16 @@ def parse_alarm_status(xml: str | bytes) -> dict[tuple[str, int | None], bool]:
     if info is None:
         raise ET.ParseError("not an alarm status document")
     return parse_alarm_status_info(info)
+
+
+def parse_alarm_status_v2(xml: str | bytes) -> dict[tuple[str, int | None], bool]:
+    """v2 `GetAlarmStatusInfo` (5.3.1, NVR 1.4.12+ / IPC 5.3.0+). The guide makes `<alarmStatusInfo>` optional and reports
+    only the alarms that are on, so a `<config>` answer without it (nothing active, or only `<alarmOutStatusInfo>`) is an
+    empty reading, not a broken document. `<alarmOutStatusInfo>` (outputs the device itself drives) is not read."""
+    root = parse(xml)
+    if _local(root.tag) != "config":
+        raise ET.ParseError("not a config document")
+    return parse_alarm_status_info(child(root, "alarmStatusInfo"))
 
 
 def parse_subscribe(xml: str | bytes) -> dict[str, Any]:

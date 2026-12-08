@@ -5,7 +5,9 @@
 its reader is `run_loop` below instead of the ISAPI alert stream:
 
 - `event_mode = poll` (default): GetAlarmStatus (+ channel status when the device does not report chlOfflineAlarm) every
-  `poll_interval_s` (default 2 s, never below 1 s), edges by `AlarmTracker`;
+  `poll_interval_s` (default 2 s, never below 1 s), edges by `AlarmTracker`; PROVISION-V2-2590: GetAlarmStatusInfo /
+  GetChannelInfo on a device whose GetSupportedAPIs lists them, and GetAlarmStatusInfo as the fallback when GetAlarmStatus is
+  refused (`ProvisionIsrAdapter.alarm_levels`). The API list is asked again after a lost connection;
 - `event_mode = push`: the device posts to the add-on's `PushListener` (one per process, `push_port`, default 18091,
   answering only the configured recorders' addresses). While the push path is healthy no polling happens; when it is stale
   (no message for three heartbeat intervals) the loop polls, so choosing push never loses events. Pointing the device at
@@ -21,7 +23,7 @@ import time
 from typing import TYPE_CHECKING, Any
 
 from ...errors import ApiError
-from .provision_isr import AlarmTracker, ProvisionIsrAdapter
+from .provision_isr import AlarmTracker, ProvisionIsrAdapter, error_summary
 from .provision_push import PushListener, PushReceiver
 from ...test_reset import register_reset
 
@@ -30,6 +32,8 @@ if TYPE_CHECKING:
 
 log = logging.getLogger("smplwise.provision_events")
 DEFAULT_PUSH_PORT = 18091
+# a lost connection (not a refused read): the device may come back with another firmware, so its API list is asked again
+RECONNECT_CODES = frozenset({"source_unavailable", "source_timeout", "deadline_exceeded"})
 
 _PUSH_LOCK = threading.Lock()
 _PUSH: PushListener | None = None
@@ -255,7 +259,10 @@ def run_loop(listener: "AlertStreamListener", *, adapter: ProvisionIsrAdapter | 
             st.connected = False
             if st.disconnected_since is None:
                 st.disconnected_since = time.time()
-            log.warning("provision events (%s): %s (retry in %.0fs)", listener.recorder_id, exc.code, backoff)
+            if exc.code in RECONNECT_CODES and hasattr(ad, "invalidate_support"):
+                ad.invalidate_support()
+            # PROVISION-V2-2590: the command, HTTP status and device errorCode with its name (never errorDesc, an address or a secret)
+            log.warning("provision events (%s): %s (retry in %.0fs)", listener.recorder_id, error_summary(exc), backoff)
             wait(backoff)
             backoff = min(60.0, backoff * 2)
             continue
