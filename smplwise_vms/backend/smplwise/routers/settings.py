@@ -79,6 +79,10 @@ class SettingsPatch(BaseModel):
     media_transport_default: str | None = Field(default=None, pattern="^(auto|webrtc|mse)$", alias="media.transport_default")
     media_max_live_sessions: int | None = Field(default=None, ge=1, le=128, alias="media.max_live_sessions")
     media_wall_profile: str | None = Field(default=None, pattern="^(sub|main)$", alias="media.wall_profile")
+    # CAMWALL-SCALE-2590 (owner 08.12): the picture of a wall / kiosk tile fills the tile (cover, default) or keeps bands (contain);
+    # an explicit WebRTC choice still moves to MSE on the wall and the kiosk when WebRTC gives no media (true, default)
+    media_wall_fit: str | None = Field(default=None, pattern="^(cover|contain)$", alias="media.wall_fit")
+    media_wall_mse_fallback: str | None = Field(default=None, pattern="^(true|false)$", alias="media.wall_mse_fallback")
     media_video_notices: str | None = Field(default=None, pattern="^(true|false)$", alias="media.video_notices")
     # HEALTH-GO2RTC-FOLLOWUP-2431: minutes before the "video service unavailable" administrators' notice (1 / 5 / 15 / 30 / 60)
     media_video_notice_after_min: Literal[1, 5, 15, 30, 60] | None = Field(default=None, alias="media.video_notice_after_min")

@@ -65,6 +65,10 @@ const WEBRTC_TIMEOUT_MS = 12000;
  * CGNAT) the browser only reports `failed` after its own ~15-30 s ICE timeout, which is what this bound cuts short. Once
  * connected, the wait for media keeps WEBRTC_TIMEOUT_MS and the GOP-sized decode grace. */
 export const WEBRTC_CONNECT_MS = 5000;
+/** CAMWALL-SCALE-2590 (owner 08.12): the same connect bound for a camera-wall / kiosk tile on the remote channel (`fastFallback`): a little
+ * longer than the LAN bound (a mobile link), far shorter than the remote plan's FIRST_FRAME_CAP_MS - a wall of tiles waiting 30 s each on
+ * "מתחבר…" where WebRTC cannot reach the video server was the owner's report. */
+export const WEBRTC_CONNECT_WALL_REMOTE_MS = 8000;
 /** CR-008 review M2 (a WebRTC step under a remote plan): the first-frame watch polls the RTP statistics this often,
  * waits at most FIRST_FRAME_CAP_MS for media to arrive at all, and calls a stream undecodable when bytes arrive but no
  * frame decodes for DECODE_GRACE_MS (or the stream's GOP + 3 s, bounded, when the registry knows the GOP). */
@@ -155,6 +159,13 @@ export class SwLivePlayer extends LitElement {
   /** LAN / Ingress: the profile is not the viewer's own choice (the wall's default quality) - a stream proven
    * undecodable may fall back to the other profile. Never set where the viewer picked the profile. */
   @property({ type: Boolean }) autoProfile = false;
+  /** CAMWALL-SCALE-2590: a tile of the camera wall or the kiosk. Under a remote plan whose transport is automatic it gets the WebRTC
+   * connect bound too (WEBRTC_CONNECT_WALL_REMOTE_MS: no ICE connection and no byte -> the plan's MSE step at once), the miss is
+   * remembered for the tab (`webrtcUnreachable`) and the next tiles start on MSE. Off for every other player (the remote plan keeps its
+   * own first-frame cap there). */
+  @property({ type: Boolean }) fastFallback = false;
+  /** CAMWALL-SCALE-2590: decided once per walk of the plan (reconnect), so a miss noted half-way does not reorder the steps under `step` */
+  private wallMseFirst = false;
   /** LIVE-H265-2341: the camera's stream encodings (the registry). An H.265 stream that this browser decodes over MSE only
    * starts on MSE (api/h265-support `orderForH265`); the server picks the fallback stream per attempt either way. */
   @property({ attribute: false }) encoding: CameraEncoding | null = null;
@@ -730,6 +741,7 @@ export class SwLivePlayer extends LitElement {
   reconnect() {
     this.disconnect();
     this.step = 0;
+    this.wallMseFirst = this.fastFallback && this.mode === 'auto' && webrtcUnreachable();
     this.decodeFailed = false;
     this.lastGood = null; // a new camera / profile / choice (or the viewer's own "reconnect"): the plan starts from its top
     this.freezes = 0;
@@ -848,7 +860,9 @@ export class SwLivePlayer extends LitElement {
     const steps = decodeLadder(this.plan);
     // an explicit choice never plays the other transport, whatever plan a screen handed over (owner bug 2026-10-01: WebRTC only;
     // VIDEO-TRANSPORT-2400: MSE only too)
-    const own = this.mode === 'webrtc' || this.mode === 'mse' ? steps.filter((s) => s.transport === this.mode) : orderForH265(steps, this.encoding, h265Support(), this.mode, this.h265Policy);
+    let own = this.mode === 'webrtc' || this.mode === 'mse' ? steps.filter((s) => s.transport === this.mode) : orderForH265(steps, this.encoding, h265Support(), this.mode, this.h265Policy);
+    // CAMWALL-SCALE-2590: a wall / kiosk tile of an automatic plan starts on MSE while this tab knows WebRTC is unreachable
+    if (this.wallMseFirst) own = mseFirst(own);
     return this.subRemembered ? mainFirst(own) : own; // VIDEO-SUB-FALLBACK-2402: no sub attempt while it is remembered dead
   }
 
@@ -1299,7 +1313,9 @@ export class SwLivePlayer extends LitElement {
     const cap = this.laddered ? FIRST_FRAME_CAP_MS : WEBRTC_TIMEOUT_MS;
     // owner 2026-10-05: an `auto` player outside the remote plan gives ICE WEBRTC_CONNECT_MS; the remote plan keeps its
     // own cap (a mobile link), `webrtc` only has nothing to fall back to and keeps the full wait
-    const connectCap = !this.laddered && this.mode === 'auto' ? WEBRTC_CONNECT_MS : 0;
+    // CAMWALL-SCALE-2590: a wall / kiosk tile of an automatic remote plan with an MSE step after this one gets its own connect bound
+    const wallRemote = this.laddered && this.fastFallback && this.mode === 'auto' && this.steps().slice(this.step + 1).some((s) => s.transport === 'mse');
+    const connectCap = !this.laddered && this.mode === 'auto' ? WEBRTC_CONNECT_MS : wallRemote ? WEBRTC_CONNECT_WALL_REMOTE_MS : 0;
     let firstBytesAt = 0;
     let lastTickAt = performance.now();
     // re-review: a background tab defers play() and throttles timers - no judgement while hidden, and a fresh clock
@@ -1366,6 +1382,7 @@ export class SwLivePlayer extends LitElement {
       // no ICE connection and no byte within the connect bound: WebRTC is unreachable from here - MSE, now
       if (connectCap && now - started >= connectCap && bytes <= 0 && pc.connectionState !== 'connected' && !this.webrtcConnected) {
         stop();
+        if (wallRemote) noteWebrtcUnreachable(); // the LAN chain notes it in chainNext; the remote plan of a wall tile here
         this.webrtcFailed(tr('WebRTC לא התחבר (ייתכן ש-UDP חסום)'));
         return;
       }

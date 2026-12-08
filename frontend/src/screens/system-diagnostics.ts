@@ -1235,6 +1235,14 @@ export class SystemDiagnostics extends LitElement {
           <sw-field class="ctl"><select ?disabled=${!api || !this.canEdit} @change=${(e: Event) => this.set('media.wall_profile', (e.target as HTMLSelectElement).value as 'sub' | 'main')}>
             <option value="sub" ?selected=${(this.value('media.wall_profile') ?? 'sub') === 'sub'}>${tr('משני')}</option><option value="main" ?selected=${this.value('media.wall_profile') === 'main'}>${tr('ראשי')}</option>
           </select></sw-field></div>
+        <div class="row" data-set-wall-fit-row><span class="lbl">${tr('מילוי האריח בקיר ובקיוסק')}<span class="muted">${tr('ממלא: התמונה מכסה את כל האריח והשוליים שלה נחתכים מעט (זרם משני של 4:3 לא משאיר פסים כהים). כל התמונה: בלי חיתוך, עם פסים כשצורת הזרם שונה מהאריח')}</span></span>
+          <sw-field class="ctl"><select data-set-wall-fit ?disabled=${!api || !this.canEdit} @change=${(e: Event) => this.set('media.wall_fit', (e.target as HTMLSelectElement).value as 'cover' | 'contain')}>
+            <option value="cover" ?selected=${this.value('media.wall_fit') !== 'contain'}>${tr('ממלא את האריח (מומלץ)')}</option><option value="contain" ?selected=${this.value('media.wall_fit') === 'contain'}>${tr('כל התמונה, עם פסים')}</option>
+          </select></sw-field></div>
+        <div class="row" data-set-wall-mse-row><span class="lbl">${tr('קיר: מעבר אוטומטי ל־MSE')}<span class="muted">${tr('גם כשנבחר WebRTC בלבד: אריח בקיר או בקיוסק שלא מקבל וידאו ב־WebRTC תוך כמה שניות עובר ל־MSE, והדפדפן זוכר זאת לעשר דקות (אין אריחים תקועים על "מתחבר"). במסך של מצלמה אחת הבחירה נשמרת כמו שהיא')}</span></span>
+          <sw-field class="ctl"><select data-set-wall-mse-fallback ?disabled=${!api || !this.canEdit} @change=${(e: Event) => this.set('media.wall_mse_fallback', (e.target as HTMLSelectElement).value as 'true' | 'false')}>
+            <option value="true" ?selected=${String(this.value('media.wall_mse_fallback') ?? 'true') !== 'false'}>${tr('פעיל (מומלץ)')}</option><option value="false" ?selected=${String(this.value('media.wall_mse_fallback') ?? 'true') === 'false'}>${tr('כבוי')}</option>
+          </select></sw-field></div>
         <div class="row"><span class="lbl">${tr('מצלמות בקיר כברירת מחדל')}<span class="muted">${tr('כל דפדפן זוכר את הבחירה האחרונה שלו; זו נקודת הפתיחה. מעל מכסת הזרמים החיים האריחים מציגים צילום')}</span></span>
           <sw-field class="ctl"><select data-set-wall-count ?disabled=${!api || !this.canEdit} @change=${(e: Event) => this.set('ui.wall_count', Number((e.target as HTMLSelectElement).value))}>
             ${[1, 2, 4, 6, 8, 9, 12, 16, 20, 25, 32].map((n) => html`<option value=${n} ?selected=${Number(this.value('ui.wall_count') ?? 4) === n}>${n}</option>`)}

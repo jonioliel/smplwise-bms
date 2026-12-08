@@ -26,6 +26,13 @@ DEFAULTS: dict[str, str] = {
     "media.transport_default": "auto",
     "media.max_live_sessions": "16",
     "media.wall_profile": "sub",  # sub | main — profile used by the camera wall
+    # CAMWALL-SCALE-2590 (owner 08.12): cover (default) = the picture fills the wall / kiosk tile, the edges cropped (a 4:3 sub stream
+    # left bands on both sides) | contain = the whole frame with bands. A tile spanning several columns keeps its stretched picture.
+    "media.wall_fit": "cover",
+    # CAMWALL-SCALE-2590: "true" (default) = on the camera wall and the kiosk an explicit "WebRTC only" choice still moves to MSE when
+    # WebRTC gives no media within a few seconds (a site whose WebRTC port is not reachable showed a wall of spinners); "false" = the
+    # wall follows the choice strictly, as every other player does.
+    "media.wall_mse_fallback": "true",
     # owner 2026-10-01: the notes the live player draws about HOW it plays (the banner "WebRTC לא זמין לזרם הזה · MSE דרך המנהרה", the
     # remote-policy hint and the "מנגן דרך MSE" line). "false" (default) keeps the screen clean - the badge stays and carries the same
     # text as its tooltip; "true" shows them (an installer chasing a transport problem).

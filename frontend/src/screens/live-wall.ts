@@ -12,7 +12,7 @@ import '../components/sw-dialog';
 import '../components/sw-dropdown';
 import type { DropdownChange, DropdownItem } from '../components/sw-dropdown';
 import { TabsModeController } from '../shell/tabs-mode';
-import { COLUMN_CHOICES, COUNT_ALL, COUNT_ALL_ID, countChoiceId, countLadder, effectiveCount, parseCountId, parseStoredCount, storeCount } from './wall-count';
+import { COLUMN_CHOICES, COUNT_ALL_ID, countChoiceId, countLadder, effectiveCount, parseCountId, parseStoredCount, storeCount } from './wall-count';
 import { demoScene, demoWall } from '../fixtures/catalog';
 import { navigate } from '../router';
 import { registerScreenEdit } from '../shell/screen-edit';
@@ -36,6 +36,7 @@ import { t as vt } from '../i18n/he';
 import { PollController } from '../components/poll-controller';
 import { CAMERA_REFRESH_MS, mergeById } from './wall-refresh';
 import { tr } from '../i18n/msg/live';
+import { keyPageStep, pageSlice, stepPage, swipeStep, wallTileFit, wallTransport } from './wall-paging';
 
 /** The wall's quality choice of THIS device (`sub` = רגילה, `main` = גבוהה); unset = follow the installation setting.
  * CR-FE-NITS-2442 (06:STORE-1): was named WALL_QUALITY_KEY, the name map/wall-plan-mode.ts gives ANOTHER key (the wall plan's 3D
@@ -53,13 +54,15 @@ function storedQuality(): 'auto' | 'main' | 'sub' {
 /** The wall grid's own CSS gap on desktop (R5-LIVE-297: `.grid { gap: 14px }` from 768 px, below); the fit maths
  * uses the same value. WALL-OVERFLOW-2270: R5 widened the CSS gap to 14 px but this stayed 12, so every row gap
  * after the first made the fitted wall 2 px taller than the room measured for it (a page scroll of 2-8 px). */
-const WALL_GAP = 14;
+const WALL_GAP = 8; // CAMWALL-SCALE-2590 (owner 08.12, "no wasted gaps"): 8 px between tiles on every width (was 14 from 768 px)
 /** The phone wall grid's CSS gap (`@media (max-width: 767px) { .grid { gap: 8px } }`, below). */
 const WALL_GAP_PHONE = 8;
 /** GATE-FIX2-2270: the gap the fit maths uses is the one the grid really renders at this width - 8 px below
  * 768 px, 14 px from 768 px (WALL-OVERFLOW-2270 moved the desktop constant to 14 and the phone column maths with
  * it, so a manual 3-column phone wall came out 4.7 px narrower per tile than the width it fills). */
 const wallGap = () => (window.innerWidth < 768 ? WALL_GAP_PHONE : WALL_GAP);
+/** CAMWALL-SCALE-2590: the padding around the grid in the full-wall mode (the fit maths reserves it under the grid). */
+const FULL_PAD = 8;
 const COUNT_KEY = 'sw.wall.count';
 const VIEWS = [
   { id: 'all', label: tr('כל המצלמות') },
@@ -107,6 +110,17 @@ export class LiveWall extends LitElement {
   private ioMargin = -1;
   private observed = new WeakSet<Element>();
   @state() private view = 'all';
+  /** CAMWALL-SCALE-2590 (owner 08.12): the page of the wall shown now (0-based). A layout of N shows N cameras a page; every camera is
+   * reachable through the pager, the keyboard arrows and a swipe. Reset when the layout, the recorder or the selection changes. */
+  @state() private page = 0;
+  /** CAMWALL-SCALE-2590: the full-wall mode - no page header, no toolbar, the tiles take the whole window (and the screen, where the
+   * browser allows full screen); a small floating bar keeps the pager and the way out. */
+  @state() private full = false;
+  /** what renderApi() worked out for the toolbar's pager (the page shown, how many, the range of cameras) */
+  private pageInfo = { page: 0, pages: 1, from: 0, to: 0, total: 0 };
+  /** a touch / pen drag on the grid (its start), and a swipe that just turned a page (its click is not a tile press) */
+  private swipeFrom: { x: number; y: number; id: number } | null = null;
+  private swiped = false;
   @state() private cams: Camera[] | null = null;
   /** CR-024: the recorders of the visible cameras and the wall's recorder filter ('' = all; kept in this browser). */
   @state() private recorders: { id: string; name: string }[] = [];
@@ -516,11 +530,167 @@ export class LiveWall extends LitElement {
     }
     @media (min-width: 768px) {
       .grid {
-        gap: 14px;
+        gap: 8px; /* CAMWALL-SCALE-2590: was 14 px (keep in step with WALL_GAP) */
       }
     }
     .settings-row {
       padding: 10px 12px;
+    }
+    /* ---- CAMWALL-SCALE-2590 (owner 08.12): one slim toolbar row, the pager, the full-wall mode ---- */
+    /* the pager: the same raised tray as the old tile-count row, a 36 px key at each end and "עמוד x מתוך y" between them */
+    .pager {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 4px;
+      border-radius: var(--sw-r-lg);
+      background: var(--sw-surface);
+      box-shadow: var(--sw-shadow-1);
+    }
+    .pager .pg {
+      display: grid;
+      place-items: center;
+      inline-size: 36px;
+      block-size: 36px;
+      padding: 0;
+      border: 0;
+      border-radius: var(--sw-r-md);
+      background: transparent;
+      color: var(--sw-heading);
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+      transition: background-color var(--sw-t-fast) var(--sw-ease), transform var(--sw-t-press) var(--sw-ease-out);
+    }
+    @media (hover: hover) and (pointer: fine) {
+      .pager .pg:hover {
+        background: var(--sw-surface-2);
+      }
+    }
+    .pager .pg:active {
+      transform: scale(var(--sw-press-scale, 0.94));
+    }
+    .pager .pg:focus-visible,
+    .tbkey:focus-visible,
+    .fullbar button:focus-visible {
+      outline: var(--sw-focus-w) solid var(--sw-focus);
+      outline-offset: var(--sw-focus-offset);
+    }
+    .pager .pgtext {
+      min-inline-size: 92px;
+      padding-inline: 6px;
+      text-align: center;
+      font-size: var(--sw-fs-sm);
+      font-weight: var(--sw-fw-semibold);
+      color: var(--sw-heading);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    /* the phone: the pager is its own row under the grid (the phone's toolbar is one row of keys already) */
+    .pager[data-place='below'] {
+      align-self: center;
+    }
+    .pager[data-place='below'] .pg {
+      inline-size: 44px;
+      block-size: 44px;
+    }
+    /* the full-wall key and the kiosk key of the desktop toolbar: 40 px icon keys */
+    .tbkey {
+      display: grid;
+      place-items: center;
+      inline-size: 40px;
+      block-size: 40px;
+      padding: 0;
+      border: 1px solid var(--sw-border);
+      border-radius: var(--sw-r-md);
+      background: var(--sw-surface);
+      color: var(--sw-heading);
+      box-shadow: var(--sw-shadow-1);
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+      transition: transform var(--sw-t-press) var(--sw-ease-out), background-color var(--sw-t-fast) var(--sw-ease);
+    }
+    @media (hover: hover) and (pointer: fine) {
+      .tbkey:hover {
+        background: var(--sw-surface-2);
+      }
+    }
+    .tbkey:active {
+      transform: scale(var(--sw-press-scale, 0.95));
+    }
+    /* a wall of several pages takes the horizontal swipe itself (the page still scrolls vertically on a phone) */
+    .grid[data-paged] {
+      touch-action: pan-y;
+    }
+    /* the full-wall mode: the wall covers the window (and the screen when the browser grants full screen), dark like the kiosk */
+    :host([data-full]) {
+      position: fixed;
+      inset: 0;
+      z-index: calc(var(--sw-z-modal) - 1);
+      background: var(--sw-video-bg);
+    }
+    .full {
+      position: relative;
+      box-sizing: border-box;
+      block-size: 100%;
+      padding: 8px; /* FULL_PAD */
+      display: flex;
+      flex-direction: column;
+    }
+    .full .note {
+      display: none;
+    }
+    .fullbar {
+      position: absolute;
+      inset-block-end: 14px;
+      inset-inline: 0;
+      margin-inline: auto;
+      inline-size: max-content;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px;
+      border-radius: var(--sw-r-pill);
+      background: color-mix(in srgb, var(--sw-video-bg) 78%, transparent);
+      color: var(--sw-on-video);
+      box-shadow: var(--sw-shadow-2);
+      opacity: 0.6;
+      transition: opacity var(--sw-t-fast) var(--sw-ease);
+      z-index: 2;
+    }
+    .fullbar:hover,
+    .fullbar:focus-within {
+      opacity: 1;
+    }
+    .fullbar button {
+      display: grid;
+      place-items: center;
+      inline-size: 44px;
+      block-size: 44px;
+      padding: 0;
+      border: 0;
+      border-radius: var(--sw-r-pill);
+      background: transparent;
+      color: inherit;
+      cursor: pointer;
+    }
+    @media (hover: hover) and (pointer: fine) {
+      .fullbar button:hover {
+        background: var(--sw-video-hover);
+      }
+    }
+    .fullbar .pgtext {
+      padding-inline: 8px;
+      font-size: var(--sw-fs-sm);
+      font-weight: var(--sw-fw-semibold);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .pager .pg:active,
+      .tbkey:active {
+        transform: none;
+      }
     }
   `, bubbleChrome];
 
@@ -618,8 +788,9 @@ export class LiveWall extends LitElement {
       lastBottom = Math.max(lastBottom, el.getBoundingClientRect().bottom);
     }
     const reserveBelow = lastBottom - gridBox.bottom;
-    const hostBottomPad = 24; // sw-page's own static padding-block-end (src/components/sw-page.ts) - a fixed,
-    // known constant, not a guess about content that can vary.
+    // sw-page's own static padding-block-end (src/components/sw-page.ts) - a fixed, known constant, not a guess about content that can
+    // vary; the full-wall mode has no sw-page, only its own padding (CAMWALL-SCALE-2590)
+    const hostBottomPad = this.full ? FULL_PAD : 24;
     const h = Math.round(window.innerHeight - gridBox.top - reserveBelow - hostBottomPad);
     if (w !== this.box.w || h !== this.box.h) this.box = { w, h };
   };
@@ -665,6 +836,11 @@ export class LiveWall extends LitElement {
     const rows = simulateStrictRows(spans.map((s) => Math.min(s, cols)), cols);
     const byHeight = ((h - gap * Math.max(0, rows - 1)) / rows) * (16 / 9);
     return Math.min(byWidth, byHeight);
+  }
+
+  protected willUpdate(changed: Map<PropertyKey, unknown>) {
+    this.toggleAttribute('data-full', this.full); // CAMWALL-SCALE-2590: the host covers the window in the full-wall mode
+    if (changed.has('cameras') && changed.get('cameras') !== undefined) this.setPage(0); // another selection from the map starts on its first page
   }
 
   updated() {
@@ -803,6 +979,8 @@ export class LiveWall extends LitElement {
     this.ro = new ResizeObserver(() => this.measure());
     this.ro.observe(this);
     window.addEventListener('resize', this.measure);
+    window.addEventListener('keydown', this.onKeyDown); // CAMWALL-SCALE-2590: the page keys
+    document.addEventListener('fullscreenchange', this.onFullscreenChange);
     this.offScreenEdit = registerScreenEdit({ id: 'wall-arrange', label: tr('סידור הקיר'), icon: 'grid', can: () => isApi() && this.canManage && !!this.cams?.length && !phoneRestricted('wall_arrange'), run: () => this.openSettings() }); // hidden on a phone with the option "הסתרת סידור קיר המצלמות בנייד" (UX guard, not security)
     void this.load();
     this.poller.every('poster', 60_000, () => {
@@ -835,6 +1013,10 @@ export class LiveWall extends LitElement {
     this.ro?.disconnect();
     this.ro = undefined;
     window.removeEventListener('resize', this.measure);
+    window.removeEventListener('keydown', this.onKeyDown);
+    document.removeEventListener('fullscreenchange', this.onFullscreenChange);
+    if (this.full) this.full = false; // a wall that left the page is not in the full-wall mode when it comes back
+    this.swipeFrom = null;
     window.clearTimeout(this.hintTimer);
     window.clearTimeout(this.hintHideTimer);
     this.keyHintText = '';
@@ -844,6 +1026,7 @@ export class LiveWall extends LitElement {
   /** The layout the wall opens with: this browser's last choice, else the owner's default (הגדרות › כללי). */
   private setCount(n: number) {
     this.count = n;
+    this.setPage(0);
     try {
       localStorage.setItem(COUNT_KEY, storeCount(n));
     } catch {
@@ -995,6 +1178,7 @@ export class LiveWall extends LitElement {
 
   private setRecorder(id: string) {
     this.recorderFilter = id;
+    this.setPage(0);
     try {
       localStorage.setItem('sw.wall.recorder', id);
     } catch {
@@ -1029,9 +1213,16 @@ export class LiveWall extends LitElement {
     // a selection from the map is an explicit choice: it still shows a camera hidden in the wall
     const pool = wanted.length ? enabled.filter((c) => wanted.includes(c.id)) : cams;
     const n = wanted.length ? Math.max(1, pool.length) : effectiveCount(this.count, pool.length);
-    const shown = pool.slice(0, n);
+    // CAMWALL-SCALE-2590 (owner 08.12): a layout of N is N cameras a PAGE - every camera is reachable (pager, arrows, swipe); only the page
+    // shown has tiles, so only its cameras stream (a page left behind closes its streams at once: its tiles leave the page)
+    const paged = pageSlice(pool, n, this.page);
+    const shown = paged.items;
+    this.pageInfo = { page: paged.page, pages: paged.pages, from: paged.from, to: paged.to, total: pool.length };
     // A span is capped at 4 columns server-side already (CameraPatch), clamped again here defensively.
     const spanOf = (c: Camera) => Math.max(1, Math.min(c.grid_col_span, 4));
+    // the fit is worked out for a FULL page (a short last page keeps the tile size of the others: nothing jumps between pages)
+    const fitSpans = shown.map(spanOf);
+    if (paged.pages > 1) while (fitSpans.length < n) fitSpans.push(1);
     // owner round 4 (1.7): "עמודות" only ever adjusted `bestFit`'s own column count, so on any screen narrower
     // than 768px - or before the grid's box was first measured - bestFit never ran and the buttons did nothing.
     // Columns are chosen first (override beats auto-fit beats the static ladder); fit only sizes the tiles after.
@@ -1039,8 +1230,8 @@ export class LiveWall extends LitElement {
     // instead of a flat tile count. The spans are passed UNclamped on purpose: fitTile() clamps each one to the
     // column count being tried at that moment (a span-3 camera occupies 3 columns at 4 columns but only 2 at 2),
     // so a single pre-clamped list could not serve every candidate column count of the search.
-    const autoFit = window.innerWidth >= 768 ? this.bestFit(shown.map(spanOf)) : null;
-    const cols = this.colsOverride ? Math.min(this.colsOverride, Math.max(1, shown.length)) : autoFit ? autoFit.cols : n === 1 ? 1 : n === 2 ? 2 : n <= 4 ? 2 : n <= 9 ? 3 : n <= 16 ? 4 : n <= 25 ? 5 : 6;
+    const autoFit = window.innerWidth >= 768 ? this.bestFit(fitSpans) : null;
+    const cols = this.colsOverride ? Math.min(this.colsOverride, Math.max(1, fitSpans.length)) : autoFit ? autoFit.cols : n === 1 ? 1 : n === 2 ? 2 : n <= 4 ? 2 : n <= 9 ? 3 : n <= 16 ? 4 : n <= 25 ? 5 : 6;
     // S1: below 768px without a manual override, the phone media query further caps the RENDERED grid at
     // min(cols, 2) columns (see `.grid:not([data-wall-cols-manual])` below) - a span (and the fit-sizing
     // math below, T091 re-review nit) must both use what CSS actually renders, or a span of 3-4 adds extra
@@ -1051,7 +1242,7 @@ export class LiveWall extends LitElement {
       // the same sizing as bestFit()'s own search (fitTile), only at the column count chosen above
       // a phone scrolls: with a manual column choice the tile is sized by WIDTH only (fitting the whole wall into the
       // viewport height made a one-column wall of 11 cameras render as a narrow strip of small tiles - owner 2026-09-30)
-      const tile = this.fitTile(shown.map((c) => Math.min(spanOf(c), gridCols)), cols, this.box.w, window.innerWidth < 768 ? 0 : this.box.h);
+      const tile = this.fitTile(fitSpans.map((s) => Math.min(s, gridCols)), cols, this.box.w, window.innerWidth < 768 ? 0 : this.box.h);
       if (tile > 80 && Number.isFinite(tile)) fit = { cols, tile: Math.floor(tile) };
     }
     // The fitted tile width is what the browser really renders only when `.grid.fit`'s fixed columns apply - on a
@@ -1068,14 +1259,18 @@ export class LiveWall extends LitElement {
     this.liveOrder = shown.filter((c) => streamable(c) && !isStill(c)).map((c) => c.id);
     this.liveCap = cap;
     const profile = this.wallProfile();
-    const transport: Transport = effectiveTransport(this.settings);
+    // CAMWALL-SCALE-2590: an explicit WebRTC choice still moves to MSE on the wall when WebRTC gives no media (media.wall_mse_fallback)
+    const transport: Transport = wallTransport(effectiveTransport(this.settings), this.settings?.['media.wall_mse_fallback']);
+    const fitSetting = this.settings?.['media.wall_fit'];
     // the toolbar note when the BUDGET (not the window) turns tiles into snapshots, naming the setting that binds
     const mediaCap = Number(this.settings?.['media.max_live_sessions'] ?? 16);
     this.capNote = this.liveOrder.length > cap
       ? { live: cap, of: this.liveOrder.length, where: remoteCap != null && remoteCap <= mediaCap ? tr('גישה מרחוק') : tr('מדיה') }
       : null;
     return html`
-      <div class="grid ${fit ? 'fit' : ''}" style="--cols:${cols};--tile:${fit ? `${fit.tile}px` : 'auto'}" data-wall-cols=${cols} ?data-wall-cols-manual=${!!this.colsOverride}>
+      <div class="grid ${fit ? 'fit' : ''}" style="--cols:${cols};--tile:${fit ? `${fit.tile}px` : 'auto'}" data-wall-cols=${cols} ?data-wall-cols-manual=${!!this.colsOverride}
+        ?data-paged=${paged.pages > 1} data-wall-page-index=${paged.page}
+        @pointerdown=${this.onSwipeStart} @pointerup=${this.onSwipeEnd} @pointercancel=${this.onSwipeCancel} @click=${this.onSwipeClick}>
         ${repeat(shown, (c) => c.id, (c) => {
           const isLive = streamable(c) && !isStill(c) && this.liveSet.has(c.id);
           const span = Math.min(spanOf(c), gridCols);
@@ -1098,18 +1293,20 @@ export class LiveWall extends LitElement {
             cameraId=${c.id}
             profile=${profile}
             ?autoProfile=${this.stream === 'auto'}
+            fastFallback
             transport=${transport}
             .encoding=${c.encoding ?? null}
             poster=${c.status === 'offline' ? '' : snapshotUrl(c.id, isStill(c) ? undefined : streamable(c) && !isLive && this.inView.has(c.id) ? this.snapBust : this.posterBust)}
             ?compact=${n >= 9}
             @player-status=${(e: Event) => this.onPlayerStatus(e)}
-            fit=${span > 1 ? 'fill' : 'contain'}
+            fit=${wallTileFit(fitSetting, span)}
             style=${`grid-column: span ${span}${ratio ? `; aspect-ratio: ${ratio}` : ''}`}
             @click=${() => navigate(`/live/cameras/${c.id}`)}></sw-camera-tile>`;
         })}
       </div>
+      ${this.phone.matches && !this.full ? this.renderPager('below') : nothing}
       ${wanted.length ? html`<div class="note" data-wall-picked>${tr('מפה: {n} מצלמות שנבחרו', { n: shown.length })}${shown.length < wanted.length ? ` ${tr('({n} לא זמינות)', { n: wanted.length - shown.length })}` : ''} ·<a href="#/live/wall">${tr('כל המצלמות')}</a>${this.fromMap ? html` · <a href="#" data-back-to-map @click=${(e: Event) => { e.preventDefault(); history.back(); }}>${tr('חזרה למפה')}</a>` : nothing}</div>` : nothing}
-      <div class="note">${wallFooterCount(shown.length, cams.length)} · ${tr('פרופיל {profile}', { profile: profile === 'sub' ? tr('משני') : tr('ראשי') })} · ${tr('תעבורה {transport}', { transport })} · ${tr('מכסת זרמים {n}', { n: cap })}${shown.length > cap ? ` — ${tr('מעבר למכסה מוצג צילום בלבד')}` : ''} · ${tr('צילומים מתרעננים כל דקה')}${this.phone.matches && this.capNote ? html`<br /><span data-wall-cap-note>${tr('מוצגות {live} מצלמות חיות מתוך {of}', { live: this.capNote.live, of: this.capNote.of })} · ${tr('המכסה: הגדרות ‹ {where}', { where: this.capNote.where })}</span>` : nothing}</div>
+      <div class="note">${wallFooterCount(shown.length, cams.length)} · ${tr('פרופיל {profile}', { profile: profile === 'sub' ? tr('משני') : tr('ראשי') })} · ${tr('תעבורה {transport}', { transport })} · ${tr('מכסת זרמים {n}', { n: cap })}${shown.length > cap ? ` — ${tr('מעבר למכסה מוצג צילום בלבד')}` : ''} · ${tr('צילומים מתרעננים כל דקה')}${this.capNote ? html`${this.phone.matches ? html`<br />` : ' · '}<span data-wall-cap-note>${tr('מוצגות {live} מצלמות חיות מתוך {of}', { live: this.capNote.live, of: this.capNote.of })} · ${tr('המכסה: הגדרות ‹ {where}', { where: this.capNote.where })}</span>` : nothing}</div>
     `;
   }
 
@@ -1125,6 +1322,142 @@ export class LiveWall extends LitElement {
       </div>
       <div class="note">${tr('נתוני הדגמה: קיר של {n} אריחים אינו פותח {n} זרמים ראשיים במקביל; במצב אוטומטי מוצג הזרם המשני במטריצה והראשי במיקוד.', { n: count })}</div>
     `;
+  }
+
+  // ---------- CAMWALL-SCALE-2590 (owner 08.12): pages, keyboard, swipe, the full-wall mode ----------
+
+  /** Shows page `n` (0-based, wrapping). A new page is a new set of tiles: the observer of the old ones is dropped with them. */
+  private setPage(n: number) {
+    const next = Math.max(0, Math.floor(n) || 0);
+    if (next === this.page) return;
+    this.page = next;
+    this.io?.disconnect();
+    this.io = undefined;
+    this.ioMargin = -1;
+    this.observed = new WeakSet();
+    this.inView.clear();
+  }
+
+  private turnPage(dir: 1 | -1) {
+    this.setPage(stepPage(this.pageInfo.page, this.pageInfo.pages, dir));
+  }
+
+  private get rtl(): boolean {
+    try {
+      return getComputedStyle(this).direction !== 'ltr';
+    } catch {
+      return true;
+    }
+  }
+
+  /** The arrows (in the reading direction), Page Up / Down, Home / End turn the page; Escape leaves the full-wall mode. Never while
+   * typing, inside a dialog or an open list, or with a modifier key. */
+  private onKeyDown = (e: KeyboardEvent) => {
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+    const path = e.composedPath();
+    const busy = path.some((n) => n instanceof HTMLElement && (/^(INPUT|SELECT|TEXTAREA)$/.test(n.tagName) || n.isContentEditable || n.tagName === 'SW-DIALOG' || n.getAttribute('role') === 'listbox'));
+    if (busy || this.editingRows) return;
+    if (e.key === 'Escape' && this.full) {
+      e.preventDefault();
+      this.setFull(false);
+      return;
+    }
+    const pages = this.pageInfo.pages;
+    if (pages <= 1) return;
+    const step = keyPageStep(e.key, this.rtl);
+    if (!step) return;
+    e.preventDefault();
+    if (step === 'first') this.setPage(0);
+    else if (step === 'last') this.setPage(pages - 1);
+    else this.turnPage(step);
+  };
+
+  private onSwipeStart = (e: PointerEvent) => {
+    this.swiped = false;
+    this.swipeFrom = e.pointerType === 'mouse' || this.pageInfo.pages <= 1 ? null : { x: e.clientX, y: e.clientY, id: e.pointerId };
+  };
+
+  private onSwipeEnd = (e: PointerEvent) => {
+    const from = this.swipeFrom;
+    this.swipeFrom = null;
+    if (!from || from.id !== e.pointerId) return;
+    const step = swipeStep(e.clientX - from.x, e.clientY - from.y, this.rtl);
+    if (!step) return;
+    this.swiped = true; // the release of a swipe is not a tile press
+    window.setTimeout(() => (this.swiped = false), 400);
+    this.turnPage(step);
+  };
+
+  private onSwipeCancel = () => {
+    this.swipeFrom = null;
+  };
+
+  /** capture phase: the click that ends a swipe does not open the camera under the finger */
+  private onSwipeClick = {
+    handleEvent: (e: Event) => {
+      if (!this.swiped) return;
+      this.swiped = false;
+      e.preventDefault();
+      e.stopPropagation();
+    },
+    capture: true,
+  };
+
+  /** The full-wall mode on / off. On: the wall covers the window and asks the browser for full screen (a TV, a control-room screen);
+   * where full screen is refused (an iPhone) the wall still covers the window. Off: back to the page, and out of full screen. */
+  private setFull(on: boolean) {
+    this.full = on;
+    if (on) {
+      try {
+        void this.requestFullscreen?.()?.catch(() => undefined);
+      } catch {
+        /* no full screen here: the window-sized wall is enough */
+      }
+    } else if (document.fullscreenElement === this) {
+      void document.exitFullscreen?.()?.catch(() => undefined);
+    }
+  }
+
+  /** The browser left full screen (Escape, the system gesture): the wall leaves the full-wall mode with it. */
+  private onFullscreenChange = () => {
+    if (this.full && document.fullscreenElement !== this && !document.fullscreenElement) this.setFull(false);
+  };
+
+  /** The pager: "‹ עמוד x מתוך y ›". In the toolbar on a desktop, its own row under the grid on a phone; nothing with one page. */
+  private renderPager(place: 'toolbar' | 'below') {
+    const { page, pages, from, to, total } = this.pageInfo;
+    if (pages <= 1) return nothing;
+    const range = tr('מצלמות {from}–{to} מתוך {total}', { from, to, total });
+    return html`<div slot=${place === 'toolbar' ? 'actions' : nothing} class="pager" role="group" aria-label=${tr('עמודים')} data-wall-pager data-place=${place}>
+      <button type="button" class="pg" data-wall-page-prev aria-label=${tr('העמוד הקודם')} title=${tr('העמוד הקודם')} @click=${() => this.turnPage(-1)}><sw-icon name="chevronBack" size=${18}></sw-icon></button>
+      <span class="pgtext" data-wall-page aria-live="polite" title=${range}>${tr('עמוד {page} מתוך {pages}', { page: page + 1, pages })}</span>
+      <button type="button" class="pg" data-wall-page-next aria-label=${tr('העמוד הבא')} title=${tr('העמוד הבא')} @click=${() => this.turnPage(1)}><sw-icon name="chevron" size=${18}></sw-icon></button>
+    </div>`;
+  }
+
+  /** The full-wall mode's only chrome: a small floating bar - the pager (several pages) and the way back. */
+  private renderFullBar() {
+    const { page, pages } = this.pageInfo;
+    return html`<div class="fullbar" role="toolbar" aria-label=${tr('קיר מלא')} data-wall-fullbar>
+      ${pages > 1
+        ? html`<button type="button" data-wall-page-prev aria-label=${tr('העמוד הקודם')} title=${tr('העמוד הקודם')} @click=${() => this.turnPage(-1)}><sw-icon name="chevronBack" size=${20}></sw-icon></button>
+          <span class="pgtext" data-wall-page aria-live="polite">${tr('עמוד {page} מתוך {pages}', { page: page + 1, pages })}</span>
+          <button type="button" data-wall-page-next aria-label=${tr('העמוד הבא')} title=${tr('העמוד הבא')} @click=${() => this.turnPage(1)}><sw-icon name="chevron" size=${20}></sw-icon></button>`
+        : nothing}
+      <button type="button" data-wall-full-exit aria-label=${tr('יציאה מקיר מלא')} title=${tr('יציאה מקיר מלא (Esc)')} @click=${() => this.setFull(false)}><sw-icon name="close" size=${20}></sw-icon></button>
+    </div>`;
+  }
+
+  /** The layout (cameras a page) as one compact dropdown in the toolbar - it replaces the row of 16 number keys (owner 08.12). */
+  private countDropdown(total: number) {
+    const items: DropdownItem[] = [
+      ...countLadder(total).map((n) => ({ id: String(n), label: tr('{n} בעמוד', { n }) })),
+      { id: COUNT_ALL_ID, label: tr('כל המצלמות ({n})', { n: total }) },
+    ];
+    const value = this.cameras ? '' : countChoiceId(this.count, total);
+    return html`<sw-dropdown slot="actions" data-wall-count-dd tall label=${tr('מצלמות בעמוד')} icon="grid" placeholder=${tr('נבחרו במפה')}
+      dd-style=${this.tabsMode.ddStyle} dd-size=${this.tabsMode.ddSize} dd-ring=${this.tabsMode.ddRing} dd-panel=${this.tabsMode.ddPanel}
+      .items=${items} .value=${value} @change=${(e: CustomEvent<DropdownChange>) => { this.setCount(parseCountId(e.detail.id)); if (this.cameras) navigate('/live/wall'); }}></sw-dropdown>`;
   }
 
   /** Owner round 4 (5.1): a plain `href="#/kiosk/all"` opened a new tab that landed outside HA's Ingress path
@@ -1215,21 +1548,24 @@ export class LiveWall extends LitElement {
     const api = isApi();
     const pool = this.cams && this.recorderFilter ? this.cams.filter((c) => c.recorder_id === this.recorderFilter) : this.cams;
     const total = api ? (pool ? wallCameras(pool).length : 0) : demoWall.length;
-    const choice = countChoiceId(this.count, total);
-    const body = api ? this.renderApi() : this.renderDemo(); // first: it works out the budget note the toolbar shows
+    if (!api) this.pageInfo = { page: 0, pages: 1, from: 0, to: 0, total };
+    const body = api ? this.renderApi() : this.renderDemo(); // first: it works out the budget note and the pager the toolbar shows
+    // CAMWALL-SCALE-2590: the full-wall mode - the grid alone over the window, a small floating bar for the pages and the way back
+    if (this.full) return html`<div class="full" data-wall-full>${body}${this.renderFullBar()}</div>${this.renderSettingsDialog()}`;
+    // CAMWALL-SCALE-2590 (owner 08.12, "the toolbar eats a quarter of the screen"): ONE slim row on a desktop - the pager, the layout and
+    // the columns as compact dropdowns (the row of 16 number keys is gone), quality, recorder, the full-wall key and the kiosk key; the
+    // live-budget note moved to the footer line; no subheading (the count is in the pager and the footer)
     return html`
-      <sw-page heading=${tr('כל המצלמות')} subheading=${`${tr('{n} מצלמות', { n: total })}${api ? '' : ` · ${tr('תצוגה: {view}', { view: VIEWS.find((v) => v.id === this.view)?.label ?? '' })} · ${tr('נתוני הדגמה')}`}`} wide>
+      <sw-page heading=${tr('כל המצלמות')} subheading=${api ? '' : `${tr('{n} מצלמות', { n: total })} · ${tr('תצוגה: {view}', { view: VIEWS.find((v) => v.id === this.view)?.label ?? '' })} · ${tr('נתוני הדגמה')}`} wide>
         ${this.phone.matches ? this.renderPhoneBar(api, total) : nothing}
+        ${this.phone.matches ? nothing : this.renderPager('toolbar')}
+        ${this.phone.matches ? nothing : this.countDropdown(total)}
+        ${api && !this.phone.matches ? this.columnsDropdown(false) : nothing}
         ${api || this.phone.matches ? nothing : html`<sw-field slot="actions" ?capsule=${this.capsuleField} dd-size=${this.tabsMode.ddSize} icon="grid"><select aria-label=${tr('תצוגה')} @change=${(e: Event) => (this.view = (e.target as HTMLSelectElement).value)}>${VIEWS.map((v) => html`<option value=${v.id} ?selected=${v.id === this.view}>${v.label}</option>`)}</select></sw-field>`}
-        ${this.phone.matches ? nothing : html`<sw-field slot="actions" ?capsule=${this.capsuleField} dd-size=${this.tabsMode.ddSize} icon="camera"><select aria-label=${tr('איכות')} data-wall-quality title=${tr('איכות הקיר במכשיר הזה (נשמרת בדפדפן)')} @change=${(e: Event) => this.setQuality((e.target as HTMLSelectElement).value)}><option value="auto" ?selected=${this.stream === 'auto'}>${tr('איכות: ברירת מחדל ({q})', { q: this.stream === 'auto' ? (this.wallProfile() === 'sub' ? tr('רגילה') : tr('גבוהה')) : this.defaultProfile() === 'sub' ? tr('רגילה') : tr('גבוהה') })}</option>${(['sub', 'main'] as const).map((p) => html`<option value=${p} ?selected=${this.stream === p}>${tr('איכות: {q}', { q: p === 'sub' ? tr('רגילה') : tr('גבוהה') })}</option>`)}</select></sw-field>`}
+        ${this.phone.matches ? nothing : html`<sw-field slot="actions" ?capsule=${this.capsuleField} dd-size=${this.tabsMode.ddSize} icon="camera"><select aria-label=${tr('איכות')} data-wall-quality title=${tr('איכות הקיר במכשיר הזה (נשמרת בדפדפן)')} @change=${(e: Event) => this.setQuality((e.target as HTMLSelectElement).value)}><option value="auto" ?selected=${this.stream === 'auto'}>${tr('איכות: אוטו ({q})', { q: this.stream === 'auto' ? (this.wallProfile() === 'sub' ? tr('רגילה') : tr('גבוהה')) : this.defaultProfile() === 'sub' ? tr('רגילה') : tr('גבוהה') })}</option>${(['sub', 'main'] as const).map((p) => html`<option value=${p} ?selected=${this.stream === p}>${tr('איכות: {q}', { q: p === 'sub' ? tr('רגילה') : tr('גבוהה') })}</option>`)}</select></sw-field>`}
         ${api && !this.phone.matches ? this.recorderSelect(false) : nothing}
-        ${api && this.capNote && !this.phone.matches ? html`<span slot="actions" class="note" data-wall-cap-note>${tr('מוצגות {live} מצלמות חיות מתוך {of}', { live: this.capNote.live, of: this.capNote.of })} · ${tr('המכסה: הגדרות ‹ {where}', { where: this.capNote.where })}</span>` : nothing}
-        ${this.phone.matches ? nothing : html`<div slot="actions" class="layouts" role="group" aria-label=${tr('פריסה')} data-wall-count>
-          ${countLadder(total).map((n) => html`<button class=${String(n) === choice && !this.cameras ? 'on' : ''} data-count=${n} @click=${() => { this.setCount(n); if (this.cameras) navigate('/live/wall'); }} aria-pressed=${String(n) === choice && !this.cameras}>${n}</button>`)}
-          <button class=${choice === COUNT_ALL_ID && !this.cameras ? 'on' : ''} data-count=${COUNT_ALL_ID} @click=${() => { this.setCount(COUNT_ALL); if (this.cameras) navigate('/live/wall'); }} aria-pressed=${choice === COUNT_ALL_ID && !this.cameras}>${tr('הכול')}</button>
-        </div>
-        ${api ? this.columnsDropdown(false) : nothing}
-        <sw-button slot="actions" variant="ghost" icon="expand" data-open-kiosk title=${tr('פותח את הקיוסק בלשונית חדשה')} @click=${() => this.openKiosk()}>${tr('קיוסק')}</sw-button>`}
+        ${this.phone.matches ? nothing : html`<button slot="actions" type="button" class="tbkey" data-wall-full-open aria-label=${tr('קיר מלא')} title=${tr('קיר מלא: בלי סרגל, האריחים על כל המסך (יציאה: Esc)')} @click=${() => this.setFull(true)}><sw-icon name="fit" size=${18}></sw-icon></button>
+        <button slot="actions" type="button" class="tbkey" data-open-kiosk aria-label=${tr('קיוסק')} title=${tr('פותח את הקיוסק בלשונית חדשה')} @click=${() => this.openKiosk()}><sw-icon name="expand" size=${18}></sw-icon></button>`}
         ${body}
         ${this.renderSettingsDialog()}
       </sw-page>

@@ -1709,4 +1709,12 @@ export const en = {
   'השוואת מצבים אחרונה ({at}): דולגה': 'Last state reconcile ({at}): skipped',
   'השוואת מצבים אחרונה ({at}): {read} נקראו · {repaired} תוקנו · {older} חדשים יותר נשמרו · {live} עודכנו בזמן אמת · {failed} לא נכתבו': 'Last state reconcile ({at}): {read} read · {repaired} repaired · {older} newer kept · {live} updated live · {failed} not written',
   'התראות של כללים: {queued} נשלחו לתור · {waiting} ממתינות · {dropped} נזרקו כשהתור היה מלא · {skipped} דולגו כי התיישנו': 'Rule notifications: {queued} queued · {waiting} waiting · {dropped} dropped (queue full) · {skipped} skipped (too old)',
+  // CAMWALL-SCALE-2590
+  'מילוי האריח בקיר ובקיוסק': 'Tile fill on the wall and the kiosk',
+  'ממלא: התמונה מכסה את כל האריח והשוליים שלה נחתכים מעט (זרם משני של 4:3 לא משאיר פסים כהים). כל התמונה: בלי חיתוך, עם פסים כשצורת הזרם שונה מהאריח': 'Fill: the picture covers the whole tile and its edges are cropped slightly (a 4:3 sub stream leaves no dark bands). Whole picture: nothing cropped, with bands when the stream shape differs from the tile',
+  'ממלא את האריח (מומלץ)': 'Fill the tile (recommended)',
+  'כל התמונה, עם פסים': 'Whole picture, with bands',
+  'קיר: מעבר אוטומטי ל־MSE': 'Wall: automatic move to MSE',
+  'גם כשנבחר WebRTC בלבד: אריח בקיר או בקיוסק שלא מקבל וידאו ב־WebRTC תוך כמה שניות עובר ל־MSE, והדפדפן זוכר זאת לעשר דקות (אין אריחים תקועים על "מתחבר"). במסך של מצלמה אחת הבחירה נשמרת כמו שהיא': 'Even when WebRTC only is chosen: a wall or kiosk tile that gets no WebRTC video within a few seconds moves to MSE, and the browser remembers it for ten minutes (no tiles stuck on "connecting"). The single-camera screen keeps the choice as it is',
+  'פעיל (מומלץ)': 'On (recommended)',
 };

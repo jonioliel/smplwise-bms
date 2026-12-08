@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { inPageCheck, summarize, type Finding } from './layout-guard';
 import { mockWall, openWall, R1, VISIBLE } from './wall-count-mock';
-import { pickCols } from './wall-count-helpers';
+import { countOptions, pickCols, pickCount } from './wall-count-helpers';
 
 // LV1 (owner request 2026-10-05): the live wall chooses HOW MANY cameras it shows - a ladder cut off at the cameras the user may see
 // (all recorders; a disabled camera and a disabled recorder's cameras do not count) plus "הכול" - and the columns picker is the shared
@@ -15,22 +15,22 @@ const LADDER = ['1', '2', '4', '6', '8', '9', '12', '16', '20', 'all'];
 const tiles = (page: Page) => page.locator('live-wall sw-camera-tile[data-cam]');
 const isPhone = (page: Page) => page.viewportSize()!.width < 768;
 
-/** The ids offered by the count control of this width (a native select on a phone, the button row elsewhere). */
+/** The ids offered by the count control of this width (a native select on a phone, the layout dropdown elsewhere - CAMWALL-SCALE-2590). */
 async function offered(page: Page): Promise<string[]> {
   if (isPhone(page)) return page.locator('live-wall [data-wall-count-select] option').evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value));
-  return page.locator('live-wall [data-wall-count] button').evaluateAll((bs) => bs.map((b) => b.getAttribute('data-count') ?? ''));
+  return countOptions(page);
 }
 
 async function chooseCount(page: Page, id: string) {
   if (isPhone(page)) await page.locator('live-wall [data-wall-count-select]').selectOption(id);
-  else await page.locator(`live-wall [data-wall-count] button[data-count="${id}"]`).click();
+  else await pickCount(page, id);
 }
 
 test('the ladder stops below the visible total and ends with "all"; the count is remembered', async ({ page }, info) => {
   await mockWall(page, { count: '6' });
   await openWall(page, 6);
   expect(await offered(page), 'steps below 24 (the disabled camera and the disabled recorder are not counted) + all').toEqual(LADDER);
-  if (!isPhone(page)) await expect(page.locator('live-wall [data-wall-count] button.on')).toHaveAttribute('data-count', '6');
+  if (!isPhone(page)) await expect(page.locator('live-wall sw-dropdown[data-wall-count-dd]')).toHaveJSProperty('value', '6');
   await chooseCount(page, '12');
   await expect(tiles(page)).toHaveCount(12);
   expect(await page.evaluate(() => localStorage.getItem('sw.wall.count'))).toBe('12');
@@ -58,7 +58,7 @@ test('a stored count above the total means "all"', async ({ page }) => {
   await mockWall(page, { count: '40' });
   await openWall(page, VISIBLE);
   if (isPhone(page)) await expect(page.locator('live-wall [data-wall-count-select]')).toHaveValue('all');
-  else await expect(page.locator('live-wall [data-wall-count] button.on')).toHaveAttribute('data-count', 'all');
+  else await expect(page.locator('live-wall sw-dropdown[data-wall-count-dd]')).toHaveJSProperty('value', 'all');
 });
 
 test('the recorder filter re-cuts the ladder to that recorder', async ({ page }) => {

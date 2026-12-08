@@ -1311,4 +1311,8 @@ export const en = {
   'לא ידוע אם הפקודה בוצעה · בדקו את מצב הלוח לפני שליחה חוזרת': 'Not known whether the command was carried out · check the panel before sending it again',
   // FIX-VD4-2572
   'לא ידוע · לבדוק במקום': 'Unknown · check on site',
+  // CAMWALL-SCALE-2590
+  'עמודים': 'Pages',
+  'העמוד הקודם': 'Previous page',
+  'העמוד הבא': 'Next page',
 };

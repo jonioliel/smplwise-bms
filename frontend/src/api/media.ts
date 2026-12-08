@@ -65,6 +65,10 @@ export interface ProductSettings {
   'media.transport_default': Transport;
   'media.max_live_sessions': number;
   'media.wall_profile': 'sub' | 'main';
+  /** CAMWALL-SCALE-2590: how the picture fills a wall / kiosk tile - cover (default: the whole tile, edges cropped) | contain (bands). */
+  'media.wall_fit'?: 'cover' | 'contain';
+  /** CAMWALL-SCALE-2590: 'true' (default) - on the wall and the kiosk an explicit WebRTC choice still moves to MSE when WebRTC gives no media. */
+  'media.wall_mse_fallback'?: 'true' | 'false';
   /** Owner 2026-10-01: 'true' shows the live player's notes about how it plays (banner, remote-policy hint, "מנגן דרך" line); default 'false'. */
   'media.video_notices'?: 'true' | 'false';
   /** HEALTH-GO2RTC-FOLLOWUP-2431 (owner 11.11): minutes the video service must stay unreachable before the administrators' notice - 1 | 5 | 15 | 30 | 60, default 15. */

@@ -19,6 +19,9 @@ import '../components/sw-brand';
 import { tr } from '../i18n/msg/media';
 import { PollController } from '../components/poll-controller';
 import { CAMERA_REFRESH_MS, mergeById, systemTile } from './wall-refresh';
+import { clampPage, keyPageStep, pageCount, stepPage, swipeStep, wallTileFit, wallTransport } from './wall-paging';
+import { effectiveLiveCap, snapshotRefreshMs } from '../api/live-budget';
+import { remoteVideo } from '../api/video-policy';
 
 /** Saved view = the URL: #/kiosk/all?cameras=a,b,c&cols=3&rows=2&rotate=30 (seconds per page; 0 = no rotation).
  * Default 3×2: with nine sub streams at once the lab NVR / relay let the last tiles stall (live review F15). */
@@ -268,6 +271,43 @@ export class KioskWall extends LitElement {
     }
     .pill[data-kiosk-page]::before {
       display: none;
+    }
+    /* CAMWALL-SCALE-2590 (owner 08.12): every page is reachable by hand - a 44 px key on each side of the page pill (and the arrow keys,
+       a swipe); the rotation keeps running and restarts its count from the page chosen */
+    .kpager {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .kpager button {
+      display: grid;
+      place-items: center;
+      inline-size: 44px;
+      block-size: 44px;
+      padding: 0;
+      border: 1px solid var(--k-line);
+      border-radius: var(--sw-r-md);
+      background: var(--k-wash);
+      color: var(--sw-on-video);
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+      transition: background-color var(--sw-t-fast) ease, transform var(--sw-t-press) var(--sw-ease-out);
+    }
+    @media (hover: hover) and (pointer: fine) {
+      .kpager button:hover {
+        background: color-mix(in srgb, var(--sw-on-video) 16%, transparent);
+      }
+    }
+    .kpager button:active {
+      transform: scale(var(--sw-press-scale, 0.97));
+    }
+    .kpager button:focus-visible {
+      outline: var(--sw-focus-w) solid var(--sw-focus);
+      outline-offset: var(--sw-focus-offset);
+    }
+    .grid[data-paged] {
+      touch-action: pan-y;
     }
     header select.layout {
       min-block-size: 44px;
@@ -570,12 +610,53 @@ export class KioskWall extends LitElement {
       else if (s.mode !== 'loading') this.requestUpdate();
     });
     window.addEventListener('hashchange', this.onHash);
+    window.addEventListener('keydown', this.onKeyDown); // CAMWALL-SCALE-2590: the page keys
     this.addEventListener('pointerdown', this.onTouch);
     this.startRotation();
     void this.pollHealth();
     this.healthTimer = window.setInterval(() => void this.pollHealth(), 15000);
     this.poller.every('cameras', CAMERA_REFRESH_MS, () => this.refreshCameras(), { when: () => this.cams !== null && !this.disconnected });
+    this.restartSnapTimer();
   }
+
+  /** CAMWALL-SCALE-2590: the stills of the tiles beyond the live budget refresh every max(10 s, snapshots.max_age_s) - never a frozen
+   * picture on a wall that runs for days (the shared poll: nothing while the page is hidden). */
+  @state() private snapBust = Date.now();
+  private restartSnapTimer() {
+    if (!this.isConnected) return;
+    this.poller.every('snap', snapshotRefreshMs(Number(this.settings?.['snapshots.max_age_s'] ?? 60)), () => {
+      this.snapBust = Date.now();
+    });
+  }
+
+  /** CAMWALL-SCALE-2590: a page chosen by hand (key, swipe, arrow key): it shows at once, its streams start one after another, and the
+   * rotation counts its interval again from here. */
+  private turnPage(dir: 1 | -1 | 'first' | 'last') {
+    const next = dir === 'first' ? 0 : dir === 'last' ? this.pages - 1 : stepPage(clampPage(this.page, this.pages), this.pages, dir);
+    this.setPage(next);
+    this.startRotation();
+  }
+
+  private onKeyDown = (e: KeyboardEvent) => {
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || this.pages <= 1) return;
+    if (e.composedPath().some((n) => n instanceof HTMLElement && /^(INPUT|SELECT|TEXTAREA)$/.test(n.tagName))) return;
+    const step = keyPageStep(e.key, getComputedStyle(this).direction !== 'ltr');
+    if (!step) return;
+    e.preventDefault();
+    this.turnPage(step);
+  };
+
+  private swipeFrom: { x: number; y: number; id: number } | null = null;
+  private onSwipeStart = (e: PointerEvent) => {
+    this.swipeFrom = e.pointerType === 'mouse' || this.pages <= 1 ? null : { x: e.clientX, y: e.clientY, id: e.pointerId };
+  };
+  private onSwipeEnd = (e: PointerEvent) => {
+    const from = this.swipeFrom;
+    this.swipeFrom = null;
+    if (!from || from.id !== e.pointerId) return;
+    const step = swipeStep(e.clientX - from.x, e.clientY - from.y, getComputedStyle(this).direction !== 'ltr');
+    if (step) this.turnPage(step);
+  };
 
   disconnectedCallback() {
     window.clearTimeout(this.staggerTimer);
@@ -584,6 +665,7 @@ export class KioskWall extends LitElement {
     window.clearInterval(this.rotateTimer);
     window.clearInterval(this.healthTimer);
     window.removeEventListener('hashchange', this.onHash);
+    window.removeEventListener('keydown', this.onKeyDown);
     this.removeEventListener('pointerdown', this.onTouch);
     this.unsubscribe?.();
   }
@@ -642,7 +724,7 @@ export class KioskWall extends LitElement {
   }
 
   private get pages() {
-    return Math.max(1, Math.ceil(this.selected.length / this.pageSize));
+    return pageCount(this.selected.length, this.pageSize);
   }
 
   private tick() {
@@ -660,6 +742,7 @@ export class KioskWall extends LitElement {
       const [list, settings] = await Promise.all([listCameras(), productSettings()]);
       this.cams = list.cameras.filter((c) => c.enabled && c.recorder_enabled !== false); // CR-024: a disabled recorder leaves the kiosk wall too
       this.settings = settings;
+      this.restartSnapTimer();
       this.view = viewParams(defaultLayout(settings));
     } catch {
       this.cams = [];
@@ -692,7 +775,11 @@ export class KioskWall extends LitElement {
     const real = api ? this.selected.slice(pageIndex * this.pageSize, (pageIndex + 1) * this.pageSize) : [];
     const demo = demoWall.filter((c) => c.state !== 'forbidden').slice(0, 9);
     const online = api ? real.filter((c) => c.status === 'online').length : 7;
-    const cap = this.settings?.['media.max_live_sessions'] ?? 16;
+    // CAMWALL-SCALE-2590: the same budget as the wall - on the remote channel also the sign-in's remote.max_live_streams
+    const remoteCap = remoteVideo() ? Number(this.settings?.['remote.max_live_streams'] ?? 16) : null;
+    const cap = effectiveLiveCap(Number(this.settings?.['media.max_live_sessions'] ?? 16), remoteCap);
+    const transport = wallTransport(effectiveTransport(this.settings), this.settings?.['media.wall_mse_fallback']);
+    const fit = wallTileFit(this.settings?.['media.wall_fit'], 1);
     return html`
       <header>
         <sw-brand kind="product" scheme="dark" .h=${24} data-kiosk-product-logo></sw-brand>
@@ -700,7 +787,11 @@ export class KioskWall extends LitElement {
         <sw-brand kind="company" scheme="dark" .h=${24} .maxw=${120} data-kiosk-company-logo></sw-brand>
         <span class="spacer"></span>
         <sw-badge kind="live" label=${tr('{n} מצלמות · {online} חיות', { n: api ? this.selected.length : demo.length, online })}></sw-badge>
-        ${api && this.pages > 1 ? html`<span class="pill" data-kiosk-page>${tr('עמוד {page}/{pages}', { page: pageIndex + 1, pages: this.pages })}${this.view.rotate ? tr(' · כל {rotate} שנ׳', { rotate: this.view.rotate }) : ''}</span>` : nothing}
+        ${api && this.pages > 1 ? html`<span class="kpager" role="group" aria-label=${tr('עמודים')} data-kiosk-pager>
+          <button type="button" data-kiosk-page-prev aria-label=${tr('העמוד הקודם')} title=${tr('העמוד הקודם')} @click=${() => this.turnPage(-1)}><sw-icon name="chevronBack" size=${20}></sw-icon></button>
+          <span class="pill" data-kiosk-page>${tr('עמוד {page}/{pages}', { page: pageIndex + 1, pages: this.pages })}${this.view.rotate ? tr(' · כל {rotate} שנ׳', { rotate: this.view.rotate }) : ''}</span>
+          <button type="button" data-kiosk-page-next aria-label=${tr('העמוד הבא')} title=${tr('העמוד הבא')} @click=${() => this.turnPage(1)}><sw-icon name="chevron" size=${20}></sw-icon></button>
+        </span>` : nothing}
         ${api ? html`<select class="layout" data-kiosk-layout aria-label=${tr('פריסה')} @change=${(e: Event) => this.setLayout((e.target as HTMLSelectElement).value)}>
           ${this.layoutChoices().map(([c, r]) => html`<option value=${`${c}x${r}`} ?selected=${c === this.view.cols && r === this.view.rows}>${c}×${r} · ${tr('{n} מצלמות בעמוד', { n: c * r })}</option>`)}
         </select>` : nothing}
@@ -709,9 +800,9 @@ export class KioskWall extends LitElement {
         <a class="exit" href="#/live/wall" data-kiosk-exit title=${tr('חזרה למערכת (משתמש קיוסק בלבד נשאר כאן)')}>${tr('יציאה')}</a>
       </header>
       ${this.disconnected ? html`<div class="overlay" data-kiosk-disconnected><span class="mark"><sw-icon name="warning" size=${28}></sw-icon></span><b>${tr('אין קשר לשרת Arx')}</b><span>${tr('הזרמים אינם חיים · מנסה להתחבר מחדש')}</span></div>` : nothing}
-      <div class="grid" style=${`--cols:${api ? this.view.cols : 3}`}>
+      <div class="grid" style=${`--cols:${api ? this.view.cols : 3}`} ?data-paged=${api && this.pages > 1} @pointerdown=${this.onSwipeStart} @pointerup=${this.onSwipeEnd} @pointercancel=${() => (this.swipeFrom = null)}>
         ${api
-          ? real.map((c, i) => html`<div class="cell"><sw-camera-tile dark data-kiosk-tile name=${c.name} state=${this.disconnected ? 'unknown' : c.status === 'online' ? 'live' : c.status === 'offline' ? 'offline' : 'unknown'} ?live=${!this.disconnected && c.status !== 'offline' && c.live_kind !== 'still' && i < cap && i < this.started} .stillRefresh=${c.live_kind === 'still' && c.status !== 'offline' ? c.still_refresh_s ?? 10 : 0} cameraId=${c.id} profile="sub" autoProfile transport=${effectiveTransport(this.settings)} poster=${c.status === 'offline' ? '' : snapshotUrl(c.id)} noDemo></sw-camera-tile></div>`)
+          ? real.map((c, i) => html`<div class="cell"><sw-camera-tile dark data-kiosk-tile data-cam=${c.id} name=${c.name} state=${this.disconnected ? 'unknown' : c.status === 'online' ? 'live' : c.status === 'offline' ? 'offline' : 'unknown'} ?live=${!this.disconnected && c.status !== 'offline' && c.live_kind !== 'still' && i < cap && i < this.started} ?snapshotOnly=${!this.disconnected && c.status !== 'offline' && c.live_kind !== 'still' && i >= cap} .stillRefresh=${c.live_kind === 'still' && c.status !== 'offline' ? c.still_refresh_s ?? 10 : 0} cameraId=${c.id} profile="sub" autoProfile fastFallback transport=${transport} fit=${fit} poster=${c.status === 'offline' ? '' : snapshotUrl(c.id, c.live_kind === 'still' ? undefined : i >= cap ? this.snapBust : undefined)} noDemo></sw-camera-tile></div>`)
           : demo.map((c) => html`<div class="cell"><sw-camera-tile dark name=${c.name} state=${c.state} scene=${demoScene[c.id] ?? 'lobby'} noDemo></sw-camera-tile></div>`)}
       </div>
       <div class="stats">

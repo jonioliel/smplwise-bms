@@ -432,4 +432,17 @@ export const en = {
   'יוסי': 'Yossi',
   'לילה': 'Night',
   'דנה': 'Dana',
+  // CAMWALL-SCALE-2590
+  'מצלמות {from}–{to} מתוך {total}': 'Cameras {from}–{to} of {total}',
+  'עמודים': 'Pages',
+  'העמוד הקודם': 'Previous page',
+  'העמוד הבא': 'Next page',
+  'עמוד {page} מתוך {pages}': 'Page {page} of {pages}',
+  'קיר מלא': 'Full wall',
+  'יציאה מקיר מלא': 'Exit full wall',
+  'יציאה מקיר מלא (Esc)': 'Exit full wall (Esc)',
+  '{n} בעמוד': '{n} per page',
+  'מצלמות בעמוד': 'Cameras per page',
+  'איכות: אוטו ({q})': 'Quality: auto ({q})',
+  'קיר מלא: בלי סרגל, האריחים על כל המסך (יציאה: Esc)': 'Full wall: no toolbar, the tiles fill the screen (exit: Esc)',
 };
