@@ -389,10 +389,56 @@ export interface HealthHealthVideoCodecsMain {
   unknown: number;
 }
 
+/** LIVE-LOGS-2610: the newest lines first, the per-component counts, the ring's state and the filters as applied. */
+export interface HealthLogsLive {
+  records: HealthLogsLiveRecord[];
+  matched: number;
+  last_seq: number;
+  components: HealthLogsLiveComponent[];
+  totals: HealthLogsLiveTotals;
+  ring: HealthLogsLiveRing;
+  filters: HealthLogsLiveFilters;
+}
+
+export interface HealthLogsLiveComponent {
+  component: string;
+  errors: number;
+  warnings: number;
+}
+
+export interface HealthLogsLiveFilters {
+  min_level: string;
+  component: string | null;
+  query: string | null;
+  after: number | null;
+  limit: number;
+}
+
+export interface HealthLogsLiveRecord {
+  seq: number;
+  at: string;
+  level: string;
+  component: string;
+  correlation_id: string | null;
+  message: string;
+}
+
+export interface HealthLogsLiveRing {
+  capacity: number;
+  held: number;
+  dropped_since_start: number;
+}
+
+export interface HealthLogsLiveTotals {
+  errors: number;
+  warnings: number;
+}
+
 /** The answer of every modelled route of this family: `'METHOD path'` -> type. */
 export interface HealthRoutes {
   "GET /api/v1/health": HealthHealth;
   "GET /api/v1/health/video": HealthHealthMedia;
   "GET /api/v1/health/report": HealthHealthReport;
   "GET /api/v1/health/summary": HealthHealthSummary;
+  "GET /api/v1/health/logs/live": HealthLogsLive;
 }

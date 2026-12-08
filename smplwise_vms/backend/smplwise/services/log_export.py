@@ -130,6 +130,7 @@ class LogRing(logging.Handler):
         self._lines: collections.deque[tuple[float, int, str, str | None, str]] = collections.deque(maxlen=capacity)
         self._mutex = threading.Lock()
         self.dropped = 0  # lines pushed out of the ring since start (it is a ring, not a file)
+        self.appended = 0  # LIVE-LOGS-2610: every line ever appended; the line i of a snapshot is number `appended - len + 1 + i`
 
     def emit(self, record: logging.LogRecord) -> None:
         try:
@@ -138,6 +139,7 @@ class LogRing(logging.Handler):
                 if len(self._lines) == self._lines.maxlen:
                     self.dropped += 1
                 self._lines.append(line)
+                self.appended += 1
         except Exception:  # noqa: BLE001 - logging must never fail the caller
             self.handleError(record)
 
@@ -149,10 +151,17 @@ class LogRing(logging.Handler):
         with self._mutex:
             return list(self._lines)
 
+    def snapshot_seq(self) -> tuple[int, list[tuple[float, int, str, str | None, str]]]:
+        """LIVE-LOGS-2610: (the number of the first line held, the lines) - one consistent read, so the live screen can ask for the
+        lines after the newest one it has (`after`). Numbers start at 1 and only grow for the life of the process."""
+        with self._mutex:
+            return self.appended - len(self._lines) + 1, list(self._lines)
+
     def clear(self) -> None:
         with self._mutex:
             self._lines.clear()
             self.dropped = 0
+            self.appended = 0
 
 
 RING = LogRing()

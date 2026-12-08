@@ -159,6 +159,7 @@ import * as t154 from './en/tickets/text-ui6';
 import * as t155 from './en/tickets/visits-settings-text';
 import * as t156 from './en/tickets/work-calendar-text';
 import * as t157 from './en/water/i18n';
+import * as t159 from './en/i18n/live-logs'; // LIVE-LOGS-2610 (t158: MODULE-HEALTH-2610)
 
 export const PACK: LangPack = {
   'api/closed-errors': t0,
@@ -319,4 +320,5 @@ export const PACK: LangPack = {
   'tickets/visits-settings-text': t155,
   'tickets/work-calendar-text': t156,
   'water/i18n': t157,
+  'i18n/live-logs': t159,
 };

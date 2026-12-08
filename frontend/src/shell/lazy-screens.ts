@@ -98,6 +98,7 @@ export const LAZY_SCREENS: Readonly<Record<string, Loader>> = {
   'tickets-vendor-accounts': () => import('../tickets/vendor-accounts'),
   'system-tickets': () => import('../screens/system-tickets'),
   'system-fleet-report': () => import('../screens/system-fleet-report'),
+  'system-live-logs': () => import('../screens/system-live-logs'), // LIVE-LOGS-2610
   'system-intercom-installer': () => import('../screens/system-intercom-installer'), // WISKEY-INSTALLER-NATIVE-2400
   'system-intercom-ops': () => import('../screens/system-intercom-ops'), // WISKEY-OPS-VIEWS-2400
   'system-messaging-accounts': () => import('../screens/system-messaging-accounts'),

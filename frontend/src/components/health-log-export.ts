@@ -9,6 +9,7 @@ import { confirmDialog } from './confirm-dialog';
 import { ToastController } from './toast-controller';
 import { liftRef, liftedReset } from './top-layer';
 import { lxt } from '../i18n/log-export';
+import { llt } from '../i18n/live-logs';
 import { SkinController } from '../design/skin';
 
 /**
@@ -124,6 +125,7 @@ export class HealthLogExport extends LitElement {
       <div class="hidden">${lxt('hidden')}</div>
       <div class="actions">
         <sw-button size="sm" icon="download" data-log-export-go ?disabled=${this.busy} @click=${() => void this.run()}>${this.busy ? lxt('exporting') : lxt('export')}</sw-button>
+        <sw-button size="sm" variant="ghost" icon="list" data-log-live-open title=${llt('openLiveHint')} @click=${() => { location.hash = '#/system/logs'; }}>${llt('openLive')}</sw-button>
         ${this.error ? html`<span class="err" role="alert" data-log-export-error>${this.error}</span><sw-button size="sm" variant="ghost" data-log-export-retry @click=${() => void this.run()}>${lxt('retry')}</sw-button>` : nothing}
       </div>
       ${this.toast.text ? html`<div class="toast" role="status" data-log-export-toast ${liftRef()}>${this.toast.text}</div>` : nothing}

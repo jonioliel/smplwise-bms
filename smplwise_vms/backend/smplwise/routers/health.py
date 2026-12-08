@@ -6,7 +6,7 @@ import os
 import sqlite3
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
@@ -18,11 +18,12 @@ from ..db import database_of, lock_stats, permission_revision, pool_stats, unloc
 from ..errors import ApiError
 from ..i18n import lang_of, localize
 from ..mode import describe as describe_mode
-from ..rbac import INSTALLATION, Principal, authorize, permissions_anywhere, require
+from ..rbac import INSTALLATION, Principal, authorize, permissions_anywhere, require, require_system_admin
 from ..services import autosync, connection_store, events_cache, events_derive, events_ingest, ha_client, ha_sync, stream_codecs
 from ..services import health_report as health_report_svc
 from ..services import health_store as store
 from ..services import log_export
+from ..services import log_live
 from ..services import media_reach
 from ..services import process_stats
 from ..services.ttl_cache import TtlCache
@@ -189,6 +190,30 @@ def health_summary(request: Request, principal: Principal = Depends(current_prin
     """What the top bar shows every signed-in user: cached states only, no device probes, no details that a
     non-administrator should not see (labels are operator wording, never addresses or credentials)."""
     return localize(health_report_svc.summary(settings_of(request), conn), lang_of(conn, principal))  # I18N-BACKEND-2490
+
+
+@router.get("/health/logs/live", **wire(W.HealthLogsLive))
+def health_logs_live(request: Request, response: Response, principal: Principal = Depends(current_principal_ro),
+                     conn: sqlite3.Connection = Depends(get_read_conn),
+                     level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO",
+                     q: str | None = Query(default=None, max_length=log_live.MAX_QUERY),
+                     component: str | None = Query(default=None, max_length=log_live.MAX_COMPONENT),
+                     after: int | None = Query(default=None, ge=0),
+                     limit: int = Query(default=log_live.DEFAULT_LIMIT, ge=1, le=log_live.MAX_LIMIT)) -> dict[str, Any]:
+    """LIVE-LOGS-2610 (owner plan 2026-12-07 item 9): the live log screen - the add-on's recent log lines (the export's in-memory ring),
+    newest first, filtered by level, component and a search on the REDACTED text, with the error / warning counts per component.
+    A system administrator only (require_system_admin: system.configure AND the system_admin role). Everything goes through the export's
+    redaction (services/log_live.py). Audited once per look - the first page of a filter (`after` absent) - with what was filtered by,
+    never the search text; the screen's polling (`after` set) is not audited. Never cached by the browser."""
+    require_system_admin(conn, principal, action="health.logs.view", request_id=_rid(request),
+                         text="רק מנהל מערכת יכול לצפות ביומן החי.")
+    doc = log_live.view(min_level=level, query=q, component=component, after=after, limit=limit)
+    if after is None:
+        audit(conn, actor=principal, action="health.logs.view", decision="allowed", resource_type="installation", resource_id="*",
+              request_id=_rid(request), details={"level": level, "component": bool(component), "query": bool((q or "").strip()),
+                                                 "records": doc["matched"]})
+    response.headers["Cache-Control"] = "no-store"
+    return doc
 
 
 class LogExportBody(BaseModel):
