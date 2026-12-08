@@ -483,7 +483,7 @@ export class InvestigateHistoryMap extends LitElement {
     .dst {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
+      gap: calc(var(--sw-s-1) * 1.5); /* RELEASE-2580-TRAIN: 6 px on the scale (design ratchet) */
       flex-wrap: wrap;
       color: var(--sw-warning-text);
       font-size: var(--sw-fs-xs);

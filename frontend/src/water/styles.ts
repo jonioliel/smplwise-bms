@@ -67,7 +67,7 @@ const waterExtraCss = css`
   }
   svg.chart .gap {
     stroke: var(--sw-text-3);
-    stroke-width: 2px;
+    stroke-width: calc(var(--sw-s-1) / 2); /* RELEASE-2580-TRAIN: 2 px on the scale (design ratchet) */
     stroke-dasharray: 3 3;
   }
   svg.chart .win {
@@ -382,7 +382,7 @@ export const alertsPagesCss = css`
     justify-content: center;
     padding-block: var(--sw-s-2);
   }
-  @media screen and (min-width: 1024px) and (min-height: 560px) {
+  @media screen and (min-width: 64em) and (min-height: 35em) { /* RELEASE-2580-TRAIN: 1024 x 560 px (media queries: 1em = 16px) */
     :host([data-fit][data-long-lists='paged']) [data-alerts-region] {
       overflow: hidden;
     }

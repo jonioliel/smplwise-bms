@@ -164,12 +164,12 @@ export class WaterSettingsPage extends LitElement {
     const changed = this.keepDays !== String(v);
     return html`<div class="card" data-card="alert-log"><div class="hd"><b>${wt('logCard')}</b></div>
       <div class="fld"><label for="log-keep">${wt('logKeep')}</label>
-        <input id="log-keep" type="number" inputmode="numeric" min=${range.min ?? ''} max=${range.max ?? ''} style="inline-size:110px" class="ltr" data-log-keep
+        <input id="log-keep" type="number" inputmode="numeric" min=${range.min ?? ''} max=${range.max ?? ''} style="inline-size:calc(var(--sw-s-10) * 2.75)" class="ltr" data-log-keep
           aria-invalid=${this.keepErr ? 'true' : 'false'} ?disabled=${!edit} .value=${this.keepDays} @input=${(e: Event) => { this.keepDays = (e.target as HTMLInputElement).value.trim(); this.keepErr = ''; }} /></div>
-      <div class="mut" style="margin-block-start:6px">${wt('logKeepHint', { min: range.min ?? '', max: range.max ?? '' })}</div>
+      <div class="mut" style="margin-block-start:calc(var(--sw-s-1) * 1.5)">${wt('logKeepHint', { min: range.min ?? '', max: range.max ?? '' })}</div>
       ${this.keepErr ? html`<div class="msg" role="alert" data-log-keep-error>${this.keepErr}</div>` : nothing}
-      ${edit ? html`<div class="row" style="margin-block-start:12px"><sw-button variant="primary" data-log-keep-save ?disabled=${this.busy || !changed} @click=${() => void this.saveKeep()}>${wt('save')}</sw-button></div>`
-        : html`<div class="mut" style="margin-block-start:10px">${wt('noConfigure')}</div>`}</div>`;
+      ${edit ? html`<div class="row" style="margin-block-start:var(--sw-s-3)"><sw-button variant="primary" data-log-keep-save ?disabled=${this.busy || !changed} @click=${() => void this.saveKeep()}>${wt('save')}</sw-button></div>`
+        : html`<div class="mut" style="margin-block-start:calc(var(--sw-s-1) * 2.5)">${wt('noConfigure')}</div>`}</div>`;
   }
 
   // ---------------------------------------------------------------- tariffs
@@ -361,11 +361,11 @@ export class WaterSettingsPage extends LitElement {
           <div class="fld"><label for="sn-max">${wt('snoozeMax')}</label><select id="sn-max" data-sn-max ?disabled=${!edit} @change=${(e: Event) => this.setSnooze({ ...s, max: Number((e.target as HTMLSelectElement).value) })}>${maxes.map((m) => html`<option value=${m} ?selected=${m === s.max}>${snoozeLabel(m)}</option>`)}</select></div>
         </div>
         ${this.snoozeErr ? html`<div class="msg" role="alert" data-sn-error>${this.snoozeErr}</div>` : nothing}
-        ${edit ? html`<div class="row" style="margin-block-start:12px"><sw-button variant="primary" data-sn-save ?disabled=${this.busy || !changed || !!snoozeProblem(s)} @click=${() => void this.saveSnooze()}>${wt('save')}</sw-button></div>` : html`<div class="mut" style="margin-block-start:10px">${wt('noConfigure')}</div>`}
+        ${edit ? html`<div class="row" style="margin-block-start:12px"><sw-button variant="primary" data-sn-save ?disabled=${this.busy || !changed || !!snoozeProblem(s)} @click=${() => void this.saveSnooze()}>${wt('save')}</sw-button></div>` : html`<div class="mut" style="margin-block-start:calc(var(--sw-s-1) * 2.5)">${wt('noConfigure')}</div>`}
       </div></div>
       <div class="col"><div class="card" data-card="rules"><div class="hd"><b>${wt('rulesCard')}</b></div><dl class="kv">
         <dt>${wt('rWindow')}</dt><dd class="num">${r.night_from}-${r.night_to}</dd><dt>${wt('rThreshold')}</dt><dd>${r.night_min_lph} ${wt('lph')}</dd><dt>${wt('rDuration')}</dt><dd>${durationWords(r.night_min_intervals * 15)}</dd></dl>
-        <div class="mut" style="margin-block-start:8px">${wt('rulesReadonly')}</div></div>${this.renderLogCard()}</div></div>`;
+        <div class="mut" style="margin-block-start:var(--sw-s-2)">${wt('rulesReadonly')}</div></div>${this.renderLogCard()}</div></div>`;
   }
 
   render() {
