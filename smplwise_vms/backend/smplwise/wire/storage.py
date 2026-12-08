@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from pydantic import Field
+
 from . import ExactModel, Num
 
 # routes without a JSON body
@@ -158,3 +160,80 @@ class StorageResumeExports(ExactModel):
     exports: StorageStorageLocalExports
     ingest_queue: StorageStorageLocalIngestQueue
     portal_start: StorageStorageLocalPortalStart
+
+
+# RECDB-CARD-2600: the database and storage card, and the recording storage per camera
+class StorageDatabaseTable(ExactModel):
+    table: str
+    bytes: Num | None
+    rows: Num | None
+
+
+class StorageDatabaseOther(ExactModel):
+    tables: Num
+    bytes: Num | None
+    rows: Num | None
+
+
+class StorageDatabaseFolder(ExactModel):
+    name: str
+    bytes: Num
+
+
+class StorageDatabaseTop(ExactModel):
+    kind: str
+    name: str
+    bytes: Num
+
+
+class StorageDatabase(ExactModel):
+    """The database file, its unused pages and the kept breakdown by table and data folder (RECDB-CARD-2600)."""
+    generated_at: str
+    db_bytes: Num
+    wal_bytes: Num
+    page_size: Num
+    page_count: Num
+    free_pages: Num
+    unused_bytes: Num
+    unused_pct: Num
+    method: str
+    computed_at: str
+    tables: list[StorageDatabaseTable]
+    tables_total: Num
+    other: StorageDatabaseOther
+    folders: list[StorageDatabaseFolder]
+    top: list[StorageDatabaseTop]
+
+
+class StorageRecordingsCamera(ExactModel):
+    camera_id: str
+    name: str
+    channel: Num
+    recorder_id: str | None
+    status: str
+    reason: str | None
+    files: Num
+    missing_size: Num
+    bytes: Num | None
+    recorded_s: Num
+    coverage: str
+    retention_days: Num | None
+    held_estimate_bytes: Num | None
+
+
+class StorageRecordingsWindow(ExactModel):
+    from_: str = Field(alias="from")
+    to: str
+
+
+class StorageRecordingsByCamera(ExactModel):
+    """Yesterday's recording files per camera, measured from the recorder's file list (RECDB-CARD-2600)."""
+    generated_at: str
+    cached: bool
+    day: str
+    timezone: str
+    window: StorageRecordingsWindow
+    cameras: list[StorageRecordingsCamera]
+    measured_cameras: Num
+    total_bytes: Num
+    partial: bool
