@@ -51,7 +51,8 @@ test.describe('UTIL-FOLLOWUPS-2580', () => {
         } else {
           const pager = page.locator('[data-alerts-pager]');
           await expect(pager).toBeVisible();
-          expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(2);
+          // RELEASE-2580-TRAIN gate run 1 (spec lint): polled - the layout settles after the pager appears (no page scroll)
+          await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(2);
         }
       }
     });

@@ -67,7 +67,8 @@
   "test_wiskey_service_grants_v3_2520.py": "package walk: no module but the refusal table names an owner-only service-grant command (WISKEY-R8-2520; listed by RELEASE-2520-TRAIN)",
   "test_secfix_restore_settings_2520.py": "package walk: every security / remote setting the code reads is classified keep-or-travel for a restore (SEC-FIX-2520 SEC-3; listed by RELEASE-2520-TRAIN)",
   "test_fix_wiskey2_2570.py": "package walk: no product module builds the WisKey service-write journal client until a bounded close exists (FIX-WISKEY2-2570 WA2-05; listed by RELEASE-2570-TRAIN)",
-  "test_audited_refusals_sa2_04.py": "package walk: the hand-written 403s of every router module that carry no audit row may only go down (FIX-SECURITY2-2570 SA2-04; listed by RELEASE-2570-TRAIN)"
+  "test_audited_refusals_sa2_04.py": "package walk: the hand-written 403s of every router module that carry no audit row may only go down (FIX-SECURITY2-2570 SA2-04; listed by RELEASE-2570-TRAIN)",
+  "test_wire_access_2580.py": "app routes walk: the door release route of routers/access_control_door.py carries its response model (WIRE-ACCESS-2580; listed by RELEASE-2580-TRAIN)"
  },
  "not_scanners": {
   "test_gate2_select.py": "names 'ls-files' inside a unit-test string; a gate-2 core file anyway",
