@@ -84,7 +84,8 @@ class SettingsPatch(BaseModel):
     media_wall_fit: str | None = Field(default=None, pattern="^(cover|contain)$", alias="media.wall_fit")
     media_wall_mse_fallback: str | None = Field(default=None, pattern="^(true|false)$", alias="media.wall_mse_fallback")
     # CAMWALL-SCALE-2590: live tiles on one wall / kiosk page; a page of more tiles than `wall_stills_above` is stills only (0 = never)
-    media_wall_live_per_page: int | None = Field(default=None, ge=1, le=64, alias="media.wall_live_per_page")
+    # 0 (the default) = follow the channel's cap (media.max_live_sessions / remote.max_live_streams), so a site that raised that keeps it
+    media_wall_live_per_page: int | None = Field(default=None, ge=0, le=64, alias="media.wall_live_per_page")
     media_wall_stills_above: int | None = Field(default=None, ge=0, le=100, alias="media.wall_stills_above")
     media_video_notices: str | None = Field(default=None, pattern="^(true|false)$", alias="media.video_notices")
     # HEALTH-GO2RTC-FOLLOWUP-2431: minutes before the "video service unavailable" administrators' notice (1 / 5 / 15 / 30 / 60)
@@ -135,7 +136,16 @@ class SettingsPatch(BaseModel):
     ui_kiosk_cols: int | None = Field(default=None, ge=1, le=8, alias="ui.kiosk_cols")
     ui_kiosk_rows: int | None = Field(default=None, ge=1, le=6, alias="ui.kiosk_rows")
     ui_wall_layout_max: int | None = Field(default=None, ge=4, le=100, alias="ui.wall_layout_max")
+    # review 08.12: 0 = no rotation, else at least 15 s (a page needs that long to start its streams)
     ui_kiosk_rotate_s: int | None = Field(default=None, ge=0, le=3600, alias="ui.kiosk_rotate_s")
+
+    @field_validator("ui_kiosk_rotate_s")
+    @classmethod
+    def _kiosk_rotate_not_too_fast(cls, v: int | None) -> int | None:
+        if v is not None and 0 < v < 15:
+            raise ValueError("a kiosk page stays at least 15 seconds (0 turns the rotation off)")
+        return v
+
     ui_wall_phone_bar: str | None = Field(default=None, pattern="^(icons|labels)$", alias="ui.wall_phone_bar")  # WALL-PHONE-TOOLBAR-2401
     ui_hide_search: str | None = Field(default=None, pattern="^(true|false)$", alias="ui.hide_search")
     ui_global_search: str | None = Field(default=None, pattern="^(off|admins|roles|all)$", alias="ui.global_search")

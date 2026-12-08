@@ -4,10 +4,17 @@ media.wall_fit          cover (default: the picture fills the wall / kiosk tile,
 media.wall_mse_fallback true (default: an explicit WebRTC choice still moves to MSE on the wall / kiosk when WebRTC gives nothing) | false
 
 Installation-wide: read by any signed-in user (every wall follows them), written only with system.configure, only the listed values."""
+import contextlib
+import dataclasses
+import os
+import threading
+import time
+
 from conftest import as_user, bind, png_bytes, seed_tree
 from fastapi.testclient import TestClient
 
 from smplwise.main import create_app
+from smplwise.routers import cameras as cameras_router
 from smplwise.routers.settings import DEFAULTS, SettingsPatch
 
 URL = "/api/v1/settings"
@@ -59,9 +66,11 @@ def test_read_by_a_viewer_written_only_with_system_configure(settings):
 
 INTS = {  # key: (default, accepted, refused)
     "ui.wall_layout_max": (48, [4, 100, 48], [3, 101, 0]),
-    "media.wall_live_per_page": (16, [1, 64, 16], [0, 65]),
+    # review 08.12: 0 (default) = follow media.max_live_sessions / remote.max_live_streams - a site that raised those keeps them
+    "media.wall_live_per_page": (0, [1, 64, 16, 0], [-1, 65]),
     "media.wall_stills_above": (48, [0, 100, 48], [-1, 101]),
-    "ui.kiosk_rotate_s": (0, [3600, 20, 0], [-1, 3601]),
+    # review 08.12: 0 = no rotation, else 15 s or more (1-14 refused: a page needs that long to start its streams)
+    "ui.kiosk_rotate_s": (0, [3600, 15, 20, 0], [-1, 1, 10, 14, 3601]),
     "ui.wall_count": (4, [100, 48, 4], [0, 101]),
     "ui.kiosk_cols": (3, [8, 3], [0, 9]),
     "ui.kiosk_rows": (2, [6, 2], [0, 7]),
@@ -129,3 +138,73 @@ def test_camera_list_names_the_floors_for_the_area_filter(settings):
         assert by_id[cams[0]]["floor_ids"] == [ids["floor2"]]
         assert sorted(by_id[cams[1]]["floor_ids"]) == sorted([ids["floor2"], ids["floor3"]])
         assert "floor_ids" not in by_id[cams[2]]
+
+
+# ---------- review 08.12: snapshot fetches per recorder are bounded (a page of 48 stills is a queue of a few, not 48 requests at once) ----------
+
+
+def test_snapshot_fetches_from_one_recorder_are_bounded():
+    cameras_router._reset_for_tests()
+    active = peak = 0
+    guard = threading.Lock()
+
+    def fetch() -> None:
+        nonlocal active, peak
+        with cameras_router._recorder_slot("r1"):
+            with guard:
+                active += 1
+                peak = max(peak, active)
+            time.sleep(0.05)
+            with guard:
+                active -= 1
+
+    threads = [threading.Thread(target=fetch) for _ in range(12)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(10)
+    assert peak == cameras_router.SNAP_PER_RECORDER == 4
+    # another recorder has its own slots; a camera with its own address (no recorder) waits for none
+    assert cameras_router._recorder_slot("r2") is not cameras_router._recorder_slot("r1")
+    assert isinstance(cameras_router._recorder_slot(None), contextlib.nullcontext)
+    cameras_router._reset_for_tests()
+    assert not cameras_router._SNAP_RECORDER
+
+
+def test_the_snapshot_route_fetches_inside_the_recorder_slot(settings, monkeypatch):
+    cameras_router._reset_for_tests()
+    s = dataclasses.replace(settings, nvr_host="nvr.example.invalid", nvr_user="viewer", nvr_password="x")
+    with TestClient(create_app(s)) as c:
+        c.headers.update(as_user("joni"))
+        c.get("/api/v1/me")
+        cams = _cams(c, 6)
+        held: list[int] = []
+        gate = threading.Event()
+
+        def slow(_settings, cam, *_a):
+            sem = cameras_router._SNAP_RECORDER[cam["recorder_id"]]
+            held.append(cameras_router.SNAP_PER_RECORDER - sem._value)  # slots taken while this fetch runs
+            gate.wait(5)
+            return b"jpg"
+
+        monkeypatch.setattr(cameras_router, "_fetch_snapshot", slow)
+        got: list[int] = []
+
+        def one(cam_id: str) -> None:
+            got.append(c.get(f"/api/v1/cameras/{cam_id}/snapshot.jpg").status_code)
+
+        threads = [threading.Thread(target=one, args=(x,)) for x in cams]
+        for t in threads:
+            t.start()
+        deadline = time.monotonic() + 5
+        while len(held) < cameras_router.SNAP_PER_RECORDER and time.monotonic() < deadline:
+            time.sleep(0.02)
+        time.sleep(0.2)
+        assert len(held) == cameras_router.SNAP_PER_RECORDER  # six cameras of one recorder: four fetch, two wait
+        gate.set()
+        for t in threads:
+            t.join(10)
+        assert got == [200] * 6 and len(held) == 6 and max(held) <= cameras_router.SNAP_PER_RECORDER
+        for x in cams:
+            assert os.path.exists(s.data_dir / "snapshots" / f"{x}.jpg")
+    cameras_router._reset_for_tests()

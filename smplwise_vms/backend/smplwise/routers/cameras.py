@@ -8,6 +8,7 @@ CR-024 (multi-NVR): every camera carries its `recorder_id`; device calls use the
 (default: every active recorder / the first recorder)."""
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 import sqlite3
 import threading
@@ -238,7 +239,10 @@ def snapshot(camera_id: str, request: Request, principal: Principal = Depends(cu
                         raise done[1]  # the fetch this request waited for was refused: never ask again in a row
                     else:
                         try:
-                            data = _fetch_snapshot(settings, cam, rs, manual)
+                            # CAMWALL-SCALE-2590 review 08.12: at most SNAP_PER_RECORDER fetches from one recorder at a time - a page of 48
+                            # stills (or several walls) is a queue of a few, not 48 requests to one NVR at once
+                            with _recorder_slot(None if manual else cam["recorder_id"]):
+                                data = _fetch_snapshot(settings, cam, rs, manual)
                         except ApiError as exc:
                             _SNAP_LAST[camera_id] = (time.monotonic(), exc)
                             raise
@@ -265,6 +269,21 @@ def _snapshot_lock(camera_id: str) -> threading.Lock:
         if lock is None:
             lock = _SNAP_LOCKS[camera_id] = threading.Lock()
         return lock
+
+
+# CAMWALL-SCALE-2590 review 08.12: snapshot fetches in flight per recorder (a camera with its own address has no recorder to protect)
+SNAP_PER_RECORDER = 4
+_SNAP_RECORDER: dict[str, threading.BoundedSemaphore] = {}
+
+
+def _recorder_slot(recorder_id: str | None) -> Any:
+    if not recorder_id:
+        return contextlib.nullcontext()
+    with _SNAP_GUARD:
+        sem = _SNAP_RECORDER.get(recorder_id)
+        if sem is None:
+            sem = _SNAP_RECORDER[recorder_id] = threading.BoundedSemaphore(SNAP_PER_RECORDER)
+        return sem
 
 
 def _fetch_snapshot(settings: Any, cam: Any, rs: Any, manual: bool) -> bytes:
@@ -511,6 +530,7 @@ def _reset_for_tests() -> None:
     _ZONES_CACHE.clear()
     _SNAP_LOCKS.clear()
     _SNAP_LAST.clear()
+    _SNAP_RECORDER.clear()
 
 
-register_reset(__name__, ("_CAPS_CACHE", "_ZONES_CACHE", "_SNAP_LOCKS", "_SNAP_LAST"), _reset_for_tests)  # CR-SINGLETONS-REST-2480: module-level tables (tests/test_singletons_registered.py)
+register_reset(__name__, ("_CAPS_CACHE", "_ZONES_CACHE", "_SNAP_LOCKS", "_SNAP_LAST", "_SNAP_RECORDER"), _reset_for_tests)  # CR-SINGLETONS-REST-2480: module-level tables (tests/test_singletons_registered.py)

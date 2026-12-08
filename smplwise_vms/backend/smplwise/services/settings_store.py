@@ -34,8 +34,9 @@ DEFAULTS: dict[str, str] = {
     # wall follows the choice strictly, as every other player does.
     "media.wall_mse_fallback": "true",
     # CAMWALL-SCALE-2590: live tiles on ONE wall / kiosk page (the rest of the page shows refreshing stills); media.max_live_sessions and,
-    # on the remote channel, remote.max_live_streams still cap it.
-    "media.wall_live_per_page": "16",
+    # on the remote channel, remote.max_live_streams still cap it. 0 (default, review 08.12) = no page budget of its own: the page follows
+    # those caps, so a site that raised media.max_live_sessions is not silently lowered by the upgrade.
+    "media.wall_live_per_page": "0",
     # CAMWALL-SCALE-2590: a page with MORE tiles than this shows refreshing stills only - no live stream at all (a tap opens the camera);
     # 0 = never. With the default layout maximum (48) it only applies when that maximum is raised.
     "media.wall_stills_above": "48",

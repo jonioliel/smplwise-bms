@@ -348,8 +348,20 @@ export function webrtcUnreachable(now = Date.now(), store: WorksStore | null = s
   }
 }
 
-/** Remembers (or with `down` false forgets) that WebRTC could not connect from this tab. */
+/** CAMWALL-SCALE-2590 review 08.12: a WebRTC stream that played in this tab within WEBRTC_WORKED_MS - one tile that misses its ICE bound
+ * (a busy recorder, a slow candidate) while another tile of the page plays WebRTC is not "WebRTC unreachable from here", and must not
+ * send every other `auto` tile of the tab to MSE. */
+export const WEBRTC_WORKED_MS = 2 * 60 * 1000;
+let webrtcWorkedAt = 0;
+
+/** A WebRTC stream plays in this tab (any channel, any tile). */
+export function noteWebrtcWorked(now = Date.now()): void {
+  webrtcWorkedAt = now;
+}
+
+/** Remembers (or with `down` false forgets) that WebRTC could not connect from this tab - not while a WebRTC stream played here lately. */
 export function noteWebrtcUnreachable(down = true, now = Date.now(), store: WorksStore | null = sessionStore()): void {
+  if (down && webrtcWorkedAt > 0 && now - webrtcWorkedAt <= WEBRTC_WORKED_MS) return;
   try {
     if (down) store?.setItem(WEBRTC_DOWN_KEY, String(now));
     else store?.removeItem(WEBRTC_DOWN_KEY);

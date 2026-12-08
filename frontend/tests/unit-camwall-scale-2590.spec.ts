@@ -1,9 +1,10 @@
 import { expect, test } from '@playwright/test';
 import { clampPage, keyPageStep, pageCount, pageSlice, stepPage, swipeStep, SWIPE_MIN_PX, wallFitSetting, wallMseFallback, wallTileFit, wallTransport } from '../src/screens/wall-paging';
 import { allocateLive, effectiveLiveCap } from '../src/api/live-budget';
-import { MAIN_MAX_TILES, kioskRotateS, pageLiveCap, pageProfile, settingInt, wallLayoutMax } from '../src/screens/wall-paging';
-import { COLUMN_CHOICES, COUNT_ALL, COUNT_ALL_ID, pageChoiceId, pageChoices, pageSize } from '../src/screens/wall-count';
-import { NO_FILTER, filterActive, filterFromParams, filterParams, filterWallCameras, matchesQuery, normalizeText } from '../src/screens/wall-filter';
+import { KIOSK_ROTATE_MIN_S, MAIN_MAX_TILES, StillBusts, fullscreenStep, jitterMs, kioskRotateS, pageLiveCap, pageProfile, reserveBelow, rotationArmed, settingInt, viewRetryMs, wallLayoutMax } from '../src/screens/wall-paging';
+import { WEBRTC_WORKED_MS, noteWebrtcUnreachable, noteWebrtcWorked, webrtcUnreachable } from '../src/api/video-policy';
+import { COLUMN_CHOICES, COUNT_ALL, COUNT_ALL_ID, pageChoiceId, pageChoices, pageSize, viewCount } from '../src/screens/wall-count';
+import { NO_FILTER, SEARCH_DEBOUNCE_MS, debounced, filterActive, filterFromParams, filterParams, filterWallCameras, matchesQuery, normalizeText } from '../src/screens/wall-filter';
 
 // CAMWALL-SCALE-2590 (owner 08.12, a site with 62 cameras that grows to 120+): the wall and the kiosk page through any number of cameras,
 // only the page shown streams (within the live budget), and a wall tile falls back from WebRTC to MSE. Pure logic, node only:
@@ -24,14 +25,14 @@ test('page count: every camera is on some page (120 and 200 cameras, every layou
   expect(pageCount(120, 0), 'no page size = everything on one page').toBe(1);
 });
 
-test('page slice: the range, the last short page, a page past the end wraps', () => {
+test('page slice: the range, the last short page, a page past the end is the last page', () => {
   const all = ids(62);
   expect(pageSlice(all, 16, 0)).toMatchObject({ page: 0, pages: 4, from: 1, to: 16 });
   const last = pageSlice(all, 16, 3);
   expect(last).toMatchObject({ page: 3, pages: 4, from: 49, to: 62 });
   expect(last.items).toHaveLength(14);
-  expect(pageSlice(all, 16, 4).page, 'one past the end is the first page').toBe(0);
-  expect(pageSlice(all, 16, -1).page, 'one before the first is the last page').toBe(3);
+  expect(pageSlice(all, 16, 4).page, 'past the end (the list shrank) is the last page').toBe(3);
+  expect(pageSlice(all, 16, -1).page, 'before the first is the first page').toBe(0);
   expect(pageSlice(ids(200), 48, 4)).toMatchObject({ page: 4, pages: 5, from: 193, to: 200 });
   expect(pageSlice([], 16, 2)).toMatchObject({ page: 0, pages: 1, from: 0, to: 0 });
   expect(pageSlice(all, 0, 3)).toMatchObject({ page: 0, pages: 1, from: 1, to: 62 });
@@ -43,7 +44,9 @@ test('stepping wraps at both ends; clamp handles junk', () => {
   expect(stepPage(0, 8, -1)).toBe(7);
   expect(stepPage(3, 1, 1)).toBe(0);
   expect(clampPage(Number.NaN, 5)).toBe(0);
-  expect(clampPage(12, 5)).toBe(2);
+  expect(clampPage(12, 5), 'clamped to the last page, not wrapped').toBe(4);
+  expect(clampPage(-3, 5)).toBe(0);
+  expect(stepPage(12, 5, 1), 'a step from past the end starts at the last page').toBe(0);
   expect(clampPage(2.7, 5)).toBe(2);
   expect(clampPage(1, 0)).toBe(0);
 });
@@ -149,7 +152,11 @@ test('per-page choices: "all" only while every camera fits one page; 120 cameras
 });
 
 test('live budget per page: the smaller of the channel cap and the page budget; above the stills threshold no live at all', () => {
-  expect(pageLiveCap(16, undefined, 48, undefined)).toBe(16); // defaults: 16 a page, stills only above 48
+  // review 08.12: the default page budget is 0 = the channel's cap (a site that raised media.max_live_sessions keeps it)
+  expect(pageLiveCap(16, undefined, 48, undefined)).toBe(16);
+  expect(pageLiveCap(32, undefined, 48, undefined)).toBe(32);
+  expect(pageLiveCap(40, 0, 48, 48)).toBe(40);
+  expect(pageLiveCap(40, 'junk', 48, 48)).toBe(40);
   expect(pageLiveCap(32, '16', 48, '48')).toBe(16);
   expect(pageLiveCap(8, 16, 48, 48)).toBe(8); // the remote / installation cap binds
   expect(pageLiveCap(64, 24, 25, 48)).toBe(24);
@@ -173,6 +180,138 @@ test('kiosk rotation: the address wins (0 included), else the installation setti
   expect(kioskRotateS('0', '20')).toBe(0);
   expect(kioskRotateS('', 20)).toBe(20);
   expect(kioskRotateS('99999', 0)).toBe(3600);
+  // review 08.12: the installation setting is 0 or at least 15 s (the server refuses 1-14; an old stored value reads as 15)
+  expect(KIOSK_ROTATE_MIN_S).toBe(15);
+  expect(kioskRotateS(null, 10)).toBe(15);
+  expect(kioskRotateS(null, '1')).toBe(15);
+  expect(kioskRotateS(null, 15)).toBe(15);
+});
+
+test('kiosk rotation is armed only with more than one page (a single page never restarts its streams)', () => {
+  expect(rotationArmed(20, 2)).toBe(true);
+  expect(rotationArmed(20, 1)).toBe(false);
+  expect(rotationArmed(20, 0)).toBe(false);
+  expect(rotationArmed(0, 5)).toBe(false);
+});
+
+test('a saved view pages by its own cols x rows; a choice made for it in the visit wins', () => {
+  expect(viewCount(0, 8, 6)).toBe(48);
+  expect(viewCount(0, 3, 2)).toBe(6);
+  expect(viewCount(16, 8, 6)).toBe(16);
+  expect(viewCount(0, 0, 0)).toBe(COUNT_ALL);
+  // 60 cameras of an 8 x 6 view: pages of 48 (2 pages), capped by the page maximum
+  expect(pageSize(viewCount(0, 8, 6), 60, 48)).toBe(48);
+  expect(pageSize(viewCount(0, 8, 6), 60, 32)).toBe(32);
+  expect(pageSize(viewCount(0, 0, 0), 20, 48)).toBe(20);
+});
+
+test('name search: debounced - one filter run after a pause in the typing, the clear key at once', () => {
+  expect(SEARCH_DEBOUNCE_MS).toBe(300);
+  const timers: { f: () => void; ms: number; live: boolean }[] = [];
+  const fake = {
+    set: (f: () => void, ms: number) => {
+      const t = { f, ms, live: true };
+      timers.push(t);
+      return t;
+    },
+    clear: (h: unknown) => {
+      (h as { live: boolean }).live = false;
+    },
+  };
+  const runs: string[] = [];
+  const d = debounced<string>((q) => runs.push(q), SEARCH_DEBOUNCE_MS, fake);
+  for (const q of ['מ', 'מצ', 'מצל', 'מצלמה 1']) d.call(q);
+  expect(runs).toEqual([]);
+  expect(timers.filter((t) => t.live)).toHaveLength(1);
+  expect(timers.find((t) => t.live)?.ms).toBe(300);
+  const due = timers.find((t) => t.live);
+  if (due) due.live = false; // it fires
+  due?.f();
+  expect(runs).toEqual(['מצלמה 1']);
+  d.call('x');
+  d.flush('');
+  expect(runs, 'the clear key runs at once and drops the pending "x"').toEqual(['מצלמה 1', '']);
+  expect(timers.some((t) => t.live)).toBe(false);
+  d.call('y');
+  d.cancel();
+  expect(timers.some((t) => t.live)).toBe(false);
+});
+
+test('measure: an absolutely / fixed placed sibling (the full wall bar) takes no room under the grid', () => {
+  expect(reserveBelow(800, [])).toBe(0);
+  expect(reserveBelow(800, [{ bottom: 840, position: 'static' }, { bottom: 870, position: 'relative' }])).toBe(70);
+  expect(reserveBelow(800, [{ bottom: 1040, position: 'absolute' }])).toBe(0);
+  expect(reserveBelow(800, [{ bottom: 830, position: 'static' }, { bottom: 1040, position: 'fixed' }])).toBe(30);
+  expect(reserveBelow(800, [{ bottom: 790, position: 'static' }])).toBe(0);
+});
+
+test('full wall: the X and Escape leave the browser full screen whatever element holds it (the app shell in a shadow root)', () => {
+  // the wall inside sw-app's shadow root: document.fullscreenElement is the app, never the wall - the X must still exit
+  expect(fullscreenStep('exit', true, false, true)).toEqual({ leaveMode: true, exitBrowser: true });
+  expect(fullscreenStep('exit', true, true, true)).toEqual({ leaveMode: true, exitBrowser: true });
+  // full screen refused (an iPhone): the mode ends, nothing to exit
+  expect(fullscreenStep('exit', true, false, false)).toEqual({ leaveMode: true, exitBrowser: false });
+  // the browser left full screen by itself (Escape, the system gesture): the mode follows
+  expect(fullscreenStep('change', true, false, false)).toEqual({ leaveMode: true, exitBrowser: false });
+  // entering: the wall (or the app around it) is now full screen - the mode stays
+  expect(fullscreenStep('change', true, true, true).leaveMode).toBe(false);
+  expect(fullscreenStep('change', true, false, true).leaveMode).toBe(false);
+  expect(fullscreenStep('change', false, false, false).leaveMode).toBe(false);
+});
+
+test('stills refresh spread over a few seconds per camera, one timer per delay slot', () => {
+  expect(jitterMs('c1', 4000)).toBe(jitterMs('c1', 4000)); // stable per camera
+  for (const id of ids(120)) {
+    const d = jitterMs(id, 4000);
+    expect(d % 250).toBe(0);
+    expect(d).toBeGreaterThanOrEqual(0);
+    expect(d).toBeLessThan(4000);
+  }
+  expect(new Set(ids(120).map((id) => jitterMs(id, 4000))).size).toBeGreaterThan(8); // spread, not one tick
+  expect(jitterMs('c1', 0)).toBe(0);
+  const timers: { f: () => void; ms: number; live: boolean }[] = [];
+  const fake = {
+    set: (f: () => void, ms: number) => {
+      const t = { f, ms, live: true };
+      timers.push(t);
+      return t;
+    },
+    clear: (h: unknown) => {
+      (h as { live: boolean }).live = false;
+    },
+  };
+  let renders = 0;
+  const b = new StillBusts(() => (renders += 1), 4000, fake);
+  expect(b.bust('c1', 7)).toBe(7);
+  b.tick(ids(48), 1000);
+  const slots = new Set(ids(48).map((id) => jitterMs(id, 4000)));
+  expect(timers).toHaveLength(slots.size);
+  expect(timers.length).toBeLessThan(48);
+  for (const t of timers) t.f();
+  expect(renders).toBe(slots.size);
+  for (const id of ids(48)) expect(b.bust(id, 7)).toBe(1000 + jitterMs(id, 4000));
+  b.tick(ids(4), 2000);
+  expect(timers.slice(0, slots.size).every((t) => !t.live)).toBe(true); // a new tick cancels what was pending
+  b.cancel();
+  expect(timers.every((t) => !t.live)).toBe(true);
+});
+
+test('a saved view that could not be read is read again after 2, 4, 8 ... s, at most a minute apart', () => {
+  expect([0, 1, 2, 3, 4, 5, 6, 20].map(viewRetryMs)).toEqual([2000, 4000, 8000, 16000, 32000, 60000, 60000, 60000]);
+  expect(viewRetryMs(-1)).toBe(2000);
+});
+
+test('WebRTC that played in this tab lately: one tile missing its ICE bound does not mark WebRTC unreachable', () => {
+  const mem = new Map<string, string>();
+  const store = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k) };
+  noteWebrtcUnreachable(true, 1000, store); // nothing played yet: noted
+  expect(webrtcUnreachable(1000, store)).toBe(true);
+  noteWebrtcUnreachable(false, 1000, store);
+  noteWebrtcWorked(10_000);
+  noteWebrtcUnreachable(true, 10_000 + WEBRTC_WORKED_MS - 1, store); // another tile played WebRTC lately: not noted
+  expect(webrtcUnreachable(10_000 + WEBRTC_WORKED_MS - 1, store)).toBe(false);
+  noteWebrtcUnreachable(true, 10_000 + WEBRTC_WORKED_MS + 1, store); // long ago: noted
+  expect(webrtcUnreachable(10_000 + WEBRTC_WORKED_MS + 1, store)).toBe(true);
 });
 
 const fcams = [
