@@ -211,4 +211,15 @@ for (const scheme of ['light', 'dark'] as const) {
     const vp = (page.viewportSize()?.width ?? 1440) < 768 ? 'phone' : 'desktop';
     await page.screenshot({ path: path.join(SHOTS, `after-page-${vp}-${scheme}.png`), fullPage: true });
   });
+  // "Before": the same screen without the card (the routes answer 403, the card stays out) - the screen as it was before this change.
+  test(`compare shots, before (${scheme})`, async ({ page }) => {
+    test.skip(!SHOTS, 'WP_SHOTS not set');
+    await boot(page, { get: 'forbidden' }, scheme);
+    await expect(page.locator(`${SCREEN} [data-wiskey-switches]`)).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator(`${CARD} [data-wp-card]`)).toHaveCount(0);
+    await page.waitForTimeout(600);
+    const vp = (page.viewportSize()?.width ?? 1440) < 768 ? 'phone' : 'desktop';
+    fs.mkdirSync(SHOTS, { recursive: true });
+    await page.screenshot({ path: path.join(SHOTS, `before-page-${vp}-${scheme}.png`), fullPage: true });
+  });
 }
