@@ -328,12 +328,12 @@ offline and disk errors is now **v2 when the device's own `GetSupportedAPIs` lis
 
 First real v2 site (owner's NMC installation, Arx 2.56.0): two NVRs, NVR8-16400AN(1U)-V2 and NVR12-32800FAN(1U), firmware
 1.4.12 builds of 2025-06, API server switched by the owner from the vendor's default Digest `AuthVersion="1.1"` to
-Basic over HTTP. What the live log proved before this change: `GetDeviceInfo` and `GetChannelList` answer on both units
+Basic; Arx connects over HTTPS 443 with a pinned certificate. What the live log proved before this change: `GetDeviceInfo` and `GetChannelList` answer on both units
 (15 and 31 cameras discovered), so the v1 names really are "hidden but callable"; **`GetAlarmStatus` failed every 60 s on
 both units with `source_error`** (a device error that is not one of the codes 1 / 4 / 7 / 9 / 10 / 11 / 12; the log did not
 name it). The owner's first raw capture (2026-12-08, `private-evidence/nmc-provision/`) holds no device document: one NVR answered
 every command (`GetDeviceInfo` included, which Arx reads fine) with an empty `HTTP 404`, the other was not reachable from
-the capture host - the capture used another port / method than Arx. So the parsers are built from the v2.1 guide and made
+the capture host - runs 1 and 2 used plain HTTP on port 80, while Arx uses HTTPS 443 with a pinned certificate. So the parsers are built from the v2.1 guide and made
 tolerant, and the fixtures in `smplwise_vms/backend/tests/fixtures/provision_v2/` are synthetic. Note: an empty `404` is
 what Arx logs as `source_error` without an errorCode, which fits the `GetAlarmStatus` symptom; the fallback covers it.
 

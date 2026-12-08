@@ -5,7 +5,7 @@ Branch `pilot/PROVISION-V2-2590` from `origin/release/2580-train`. Backend only;
 ## Why
 
 The owner's NMC site (Arx 2.56.0) is the first real v2 installation: NVR8-16400AN(1U)-V2 and NVR12-32800FAN(1U), firmware
-1.4.12 (2025-06 builds), API server on Basic over HTTP. `GetDeviceInfo` and `GetChannelList` work on both (15 + 31 cameras),
+1.4.12 (2025-06 builds); Arx reaches both over HTTPS 443 with a pinned certificate (`scheme: https`, `tls_mode: pin`), Basic credentials. `GetDeviceInfo` and `GetChannelList` work on both (15 + 31 cameras),
 but the event poll `GetAlarmStatus` failed every 60 s on both with `source_error`, and the log did not say which device
 error it was. Result: no motion / smart / offline events from that site, and no disk alarms in health.
 
@@ -78,9 +78,9 @@ NOT_RUN: the full backend suite in shards on the runner (queued behind the 2.58 
 
 The owner's capture arrived at 15:32 (`private-evidence/nmc-provision/`, not copied into git): 18 commands per NVR, and
 **no device document in it**. NVR 1 answered every command - `GetDeviceInfo` included, which works for Arx - with
-`HTTP 404`, an empty body and no `WWW-Authenticate`; NVR 2 gave `HTTP 000` (no connection) for every command. So the
-capture tool reached the devices on a different port / method / path than Arx uses (Arx: `POST http://<host>:<http port>/<Command>`
-with Basic), or from a host that cannot reach NVR 2. No fixture was taken from it; the fixtures stay synthetic.
+`HTTP 404`, an empty body and no `WWW-Authenticate`; NVR 2 gave `HTTP 000` (no connection) for every command. The lead
+confirmed why: capture runs 1 and 2 used plain HTTP on port 80, while Arx talks HTTPS 443 with a pinned certificate to both
+NVRs. A capture over HTTPS (run 3) is with the owner. No fixture was taken from it; the fixtures stay synthetic.
 One useful fact: an empty-body `404` is exactly what Arx reports as `source_error` without an errorCode, so if
 `GetAlarmStatus` really answers 404 on 1.4.12 the new fallback covers it (`test_an_http_error_without_a_body_falls_back_too[404]`).
 A repeat capture with the same method Arx uses is an open question in the report.
