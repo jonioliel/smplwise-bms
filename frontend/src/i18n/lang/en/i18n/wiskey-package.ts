@@ -95,6 +95,7 @@ export const en = {
   f_unknown_key_id: 'The signing key is not known',
   f_signature_missing: 'The signature is missing',
   f_lab_package_at_customer_site: 'A lab package at a customer site',
+  f_lab_file_in_stable_package: 'A lab-only file in a stable package',
   f_acceptance_failed: 'The acceptance tests failed',
   f_hash_mismatch: 'A file does not match',
   f_file_missing: 'A file is missing',

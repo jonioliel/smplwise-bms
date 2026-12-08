@@ -261,6 +261,98 @@ def test_a_lab_package_is_refused_at_a_customer_site(tmp_path, key):
     assert ok_verify(build(tmp_path / "s", key), key, site_is_lab=False).ok, "a stable package goes anywhere"
 
 
+def build_with(tmp: Path, key: Ed25519PrivateKey, extra: dict[str, bytes], version: str = "2.0.1-rc.12", **meta_over: Any) -> Path:
+    src = component(tmp, version, extra=extra)
+    name, data = pv.build_package(src, meta(**meta_over), key)
+    out = tmp / "out-extra" / hashlib.sha256(repr(sorted(extra)).encode()).hexdigest()[:8] / name
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_bytes(data)
+    return out
+
+
+LAB_BODY = b"def run():\n    return 'synthetic lab helper'\n"
+
+
+@pytest.mark.parametrize("rel", ["akuvox_lab_service.py", "client/akuvox_lab.py", "tools/akuvox_lab_write.py",
+                                 "vendor/akuvox/akuvox_lab_service.py", "sub/client/akuvox_lab.py", "x/tools/akuvox_lab_write.py"])
+def test_a_stable_package_with_a_lab_only_file_is_refused(tmp_path, key, rel):
+    """Arx's promise to WisKey (08.12): channel=stable + a lab-only path (suffix below custom_components/hikvision_intercom/) is refused,
+    by the verifier the tool and the service share. The same files in a lab package are allowed at the lab."""
+    p = build_with(tmp_path, key, {rel: LAB_BODY})
+    r = ok_verify(p, key, site_is_lab=False, file_name=p.name)
+    assert codes(r) == {"lab_file_in_stable_package"}
+    assert [f.detail for f in r.findings if f.code == "lab_file_in_stable_package"] == [pv.COMPONENT_PREFIX + rel]
+    assert codes(ok_verify(p, key, site_is_lab=True)) == {"lab_file_in_stable_package"}, "a stable package is refused at the lab too"
+    lab = build_with(tmp_path / "lab", key, {rel: LAB_BODY}, channel="lab")
+    assert ok_verify(lab, key, site_is_lab=True).ok, "a lab package may carry the lab files (at the lab only)"
+
+
+@pytest.mark.parametrize("rel", ["my_akuvox_lab_service.py", "client/akuvox_lab.py.txt", "akuvox_lab.py", "client/akuvox_lab_v2.py",
+                                 "tools/akuvox_lab_write.pyc.md", "clientx/akuvox_lab.py"])
+def test_a_similar_name_is_not_a_lab_only_file(tmp_path, key, rel):
+    p = build_with(tmp_path, key, {rel: LAB_BODY})
+    assert ok_verify(p, key, site_is_lab=False).ok, rel
+
+
+def test_the_lab_only_file_list_and_the_suffix_rule():
+    assert pv.LAB_ONLY_FILES == ("akuvox_lab_service.py", "client/akuvox_lab.py", "tools/akuvox_lab_write.py")
+    assert pv.is_lab_only_file(pv.COMPONENT_PREFIX + "client/akuvox_lab.py")
+    assert not pv.is_lab_only_file("akuvox_lab_service.py"), "only below the integration's folder"
+    assert not pv.is_lab_only_file("custom_components/other/akuvox_lab_service.py")
+
+
+def test_the_verify_tool_and_the_service_refuse_a_lab_only_file_in_a_stable_package(site, capsys):
+    p = build_with(site["tmp"] / "tool", site["key"], {"client/akuvox_lab.py": LAB_BODY})
+    verify_tool = _script("wiskey_pkg_verify")
+    assert verify_tool.main([str(p), "--pubkey", pv.public_key_b64(site["key"].public_key())]) == 1
+    out = capsys.readouterr().out.strip().splitlines()
+    assert out[-1] == "REFUSED" and any("lab_file_in_stable_package" in line for line in out)
+    with pytest.raises(wp.PackageRefused) as exc:
+        wp.accept(site["settings"], p, site_is_lab=False, source="upload")
+    assert exc.value.code == "package_refused" and {f["code"] for f in exc.value.findings} == {"lab_file_in_stable_package"}
+    assert not site["target"].exists(), "nothing installed"
+
+
+def test_the_lab_only_finding_has_a_hebrew_and_an_english_text():
+    he = (REPO / "frontend" / "src" / "i18n" / "wiskey-package.ts").read_text(encoding="utf-8")
+    en = (REPO / "frontend" / "src" / "i18n" / "lang" / "en" / "i18n" / "wiskey-package.ts").read_text(encoding="utf-8")
+    assert "f_lab_file_in_stable_package: 'קובץ מעבדה בחבילה יציבה'" in he
+    assert "f_lab_file_in_stable_package: 'A lab-only file in a stable package'" in en
+
+
+def test_arx_never_calls_the_akuvox_lab_test_service(settings, monkeypatch):
+    """Arx's promise to WisKey (08.12): hikvision_intercom.akuvox_lab_test is never called. ha_client.call_service is the add-on's one
+    generic service-by-name path: the name is in DENIED_SERVICES and refused before any request (the bridge's execute and builder paths
+    are allow-lists without it)."""
+    from smplwise.errors import ApiError
+    from smplwise.services import ha_client
+
+    assert ("hikvision_intercom", "akuvox_lab_test") in ha_client.DENIED_SERVICES
+    sent: list[str] = []
+
+    class _Client:
+        def post(self, url: str, **kw: Any) -> Any:
+            sent.append(url)
+            raise AssertionError("no request may leave for a denied service")
+
+    monkeypatch.setattr(ha_client, "_rest_client", lambda s: _Client())
+    monkeypatch.setattr(ha_client, "configured", lambda s: True)
+    for domain, service in (("hikvision_intercom", "akuvox_lab_test"), ("HIKVISION_INTERCOM", " akuvox_lab_test ")):
+        with pytest.raises(ApiError) as exc:
+            ha_client.call_service(settings, domain, service, {})
+        assert exc.value.status == 403 and exc.value.code == "service_denied"
+    assert sent == []
+    en = json.loads((REPO / "smplwise_vms" / "backend" / "smplwise" / "error_text_en.json").read_text(encoding="utf-8"))
+    assert en["השירות חסום ואינו נקרא מהמערכת."] == "This service is blocked and is never called by the system."
+    # the bridge: its execute allow-list and the automation builder's service rule never admit the name; no bridge source names it
+    from bridge_loader import MIRROR, SRC, init_allowed_services, load
+    assert ("hikvision_intercom", "akuvox_lab_test") not in init_allowed_services()
+    assert load("config_policy").classify_service("hikvision_intercom.akuvox_lab_test") == (None, "service_not_allowed")
+    for root in (SRC, MIRROR):
+        for f in sorted(root.rglob("*.py")):
+            assert "akuvox_lab_test" not in f.read_text(encoding="utf-8"), f"{f}: the bridge never names the service"
+
+
 def test_oversize_and_zip_bomb_are_refused(tmp_path, key, monkeypatch):
     big = tmp_path / "big.zip"
     with open(big, "wb") as fh:

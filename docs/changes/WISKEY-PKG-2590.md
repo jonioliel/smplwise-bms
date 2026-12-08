@@ -28,6 +28,7 @@ site_is_lab=...)` returns closed finding codes (`level`, `code`, `detail`); a pa
 | §3 component | `manifest.json` of the integration present, its `version` equals the package version (`version_mismatch`), its `requirements` equal the package's (`requirements_mismatch`) |
 | §4 signature | `.sig` present, base64 of 64 bytes, key looked up by `key_id` in the PINNED keys only (`unknown_key_id`), ed25519 over the exact manifest bytes (`signature_bad`) |
 | §5 channel | `lab` package refused at a customer site (`lab_package_at_customer_site`) |
+| §5 lab-only files | a `stable` package that carries `akuvox_lab_service.py`, `client/akuvox_lab.py` or `tools/akuvox_lab_write.py` is refused (`lab_file_in_stable_package`, detail = the path). Matched by path suffix below `custom_components/hikvision_intercom/` on whole segments (`x/client/akuvox_lab.py` matches, `my_akuvox_lab_service.py` does not), over the zip entries and the manifest's files list. Arx's promise to WisKey, 08.12 (`LAB_ONLY_FILES`, `is_lab_only_file`). A `lab` package may carry them (and is refused at a customer site anyway). The tool, the upload and the install all run this one verifier. Texts: `f_lab_file_in_stable_package` in the Hebrew catalogue and the English pack |
 | §2 secrets | text files scanned for private keys, private IPv4 and MAC addresses (`secret_pattern`) |
 
 `extract_component()` writes only the listed files (exclusive create) and re-checks size and sha256 while writing.
@@ -91,6 +92,12 @@ box (TRAIN-2590-CLEANUP: the 2.59 train's design-debt ratchet went up by 56 px l
 
 ### Guards
 
+- `hikvision_intercom.akuvox_lab_test` is never called (Arx's promise to WisKey, 08.12). The add-on's one generic "service by name" path,
+  `ha_client.call_service`, refuses every name in `ha_client.DENIED_SERVICES` (this one; case and spaces ignored) with 403
+  `service_denied` ("השירות חסום ואינו נקרא מהמערכת." / English in `error_text_en.json`) before any request leaves. The bridge was not
+  changed (no version bump, no restart): its service paths are allow-lists - `execute` (`ALLOWED_SERVICES`) and the automation
+  builder (`config_policy.classify_service`) - and neither admits the name; a test holds both, and that no bridge source names it.
+
 - `.gitignore`: `smplwise_vms/vendor/wiskey/*` (README kept). `scripts/release_check.py`: a release fails if anything under
   `smplwise_vms/vendor/` other than the README is tracked. `Dockerfile`: `COPY vendor/ /app/vendor/`.
 - Pinned keys: `smplwise_vms/backend/smplwise/services/wiskey_package_keys.json` - one row, `key_id` `wiskey-2026-12` (public key,
@@ -99,6 +106,11 @@ box (TRAIN-2590-CLEANUP: the 2.59 train's design-debt ratchet went up by 56 px l
 ## Tests
 
 Run so far (real):
+
+- PC, after the lab-only file rule and the denied service (WisKey promise, 08.12): `tests/test_wiskey_pkg_2590.py` - 70 passed
+  (54 + 16 new: the three lab-only files and three nested suffixes refused in a stable package and allowed in a lab one; six similar names
+  accepted; the suffix rule; the verify tool REFUSED and the service upload refused with `lab_file_in_stable_package`; the Hebrew / English
+  texts; `call_service` refuses `hikvision_intercom.akuvox_lab_test` with no request sent, and the bridge allow-lists refuse it).
 
 - PC (Windows, one file): `tests/test_wiskey_pkg_2590.py` - 54 passed. Covers good install; zip-slip, symlink, absolute path, backslash,
   extra / missing file, bad hash, bad size, bad signature, unknown key_id, wrong domain, version mismatch, requirements mismatch,
