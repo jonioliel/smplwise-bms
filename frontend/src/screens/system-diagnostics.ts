@@ -1387,7 +1387,7 @@ export class SystemDiagnostics extends LitElement {
       <sw-card heading=${tr('שירות וידאו')} subheading=${tr('שירותי הווידאו שנמצאו בהתקנה, מצבם, ובאיזה מהם המערכת משתמשת')} data-video-services-card>
         ${!api || !this.canEdit
           ? html`<div class="muted">${api ? tr('נדרשת הרשאת מנהל מערכת.') : tr('נתוני הדגמה.')}</div>`
-          : html`<sw-video-service-picker @video-service-changed=${() => this.loadMedia()}></sw-video-service-picker>`}
+          : html`<sw-video-service-picker @video-service-changed=${() => this.loadMedia()}></sw-video-service-picker><sw-webrtc-reach></sw-webrtc-reach>`}
       </sw-card>
       <sw-card heading="go2rtc" subheading=${tr('זרמים של המוצר בשרת החיצוני (קריאה); זרמים זרים אינם מוצגים ואינם משתנים')}>
         ${!api || !this.canEdit
