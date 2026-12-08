@@ -23,6 +23,7 @@ const PROVISION = {
     F('https_port', 'פורט HTTPS', 'port'),
     F('tls_mode', 'תעודת HTTPS', 'select', false, { options: [['pin', 'נעיצת תעודת המכשיר'], ['verify', 'אימות רגיל'], ['trust', 'לסמוך על כל תעודה']] }),
     F('tls_pin', 'טביעת אצבע של התעודה (SHA-256)', 'text', false, { advanced: true }),
+    F('tls_legacy', 'תאימות TLS למכשיר ישן (רק עם נעיצת תעודה)', 'bool', false, { advanced: true }),
     F('auth', 'שיטת אימות', 'select', false, { options: [['', 'אוטומטי'], ['basic', 'Basic'], ['digest', 'Digest']] }),
     F('event_mode', 'אירועים', 'select', false, { options: [['poll', 'דגימה כל 2 שניות'], ['push', 'דחיפה מהמכשיר']] }),
     F('time_basis', 'זמני ההקלטות', 'select', false, { options: [['device', 'לפי שעון המכשיר'], ['iana', 'תמיד שעון ישראל']] }),
@@ -127,6 +128,41 @@ test('CR-025: Basic over plain HTTP - the warning appears after the test and can
   await form.locator('[data-conn-advanced] summary').click();
   await expect(form.locator('[data-conn-field="suppress_insecure_warning"]')).toBeVisible();
   await shot(page, 'provision-advanced');
+  await noOverflow(page);
+});
+
+test('PROVISION-CATALOG-I18N-2600: an English session - the catalogue\'s labels and choices in English, the technical names as they are', async ({ page }) => {
+  const m: Mock = { tests: [], st: null, testAnswer: () => ({ ok: true, code: 'ok' }) };
+  await mockBackend(page, m);
+  await page.addInitScript(() => { try { localStorage.setItem('sw.ui.lang', 'en'); } catch { /* about:blank has no storage */ } });
+  // registered after the mock layer so it wins: the user's stored language is English too (no reload back to Hebrew)
+  await page.route('**/api/v1/me/prefs', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ prefs: { 'ui.lang': 'en' }, stored: ['ui.lang'], updated_at: null }) }));
+  await open(page);
+  expect(await page.evaluate(() => document.documentElement.lang)).toBe('en');
+  const form = await fill(page);
+  await expect(form.locator('[data-conn-vendor] option[value="none"]')).toHaveCount(0); // "add": no "no NVR" choice
+  await expect(form.locator('[data-conn-field="scheme"] option[value="https"]')).toHaveText('HTTPS (encrypted)');
+  await expect(form.locator('[data-conn-field="scheme"] option[value="http"]')).toHaveText('HTTP');
+  await expect(form.locator('[data-conn-field="tls_mode"] option[value="pin"]')).toHaveText('Pin the device certificate');
+  await expect(form.locator('[data-conn-field="auth"] option[value=""]')).toHaveText('Automatic');
+  await expect(form.locator('[data-conn-field="auth"] option[value="digest"]')).toHaveText('Digest');
+  await expect(form.locator('[data-conn-field="event_mode"] option[value="push"]')).toHaveText('Push from the device');
+  await expect(form.locator('sw-field[label="HTTPS port"]')).toHaveCount(1);
+  await expect(form.locator('sw-field[label="Authentication method"]')).toHaveCount(1);
+  await form.locator('[data-conn-advanced] summary').click();
+  await expect(form.locator('label.chk', { hasText: 'TLS compatibility for an older device (pinned certificate only)' })).toBeVisible();
+  // no Hebrew letters in any field label or choice of the catalogue
+  const texts = await form.evaluate((el) => {
+    const root = el.shadowRoot!;
+    return [
+      ...[...root.querySelectorAll('sw-field')].map((f) => f.getAttribute('label') ?? ''),
+      ...[...root.querySelectorAll('[data-conn-field] option, [data-conn-vendor] option')].map((o) => o.textContent ?? ''),
+      ...[...root.querySelectorAll('label.chk')].map((l) => l.textContent ?? ''),
+    ];
+  });
+  expect(texts.length).toBeGreaterThan(15);
+  expect(texts.filter((t) => /[֐-׿]/.test(t)), 'catalogue texts still in Hebrew').toEqual([]);
+  await shot(page, 'provision-catalog-english');
   await noOverflow(page);
 });
 

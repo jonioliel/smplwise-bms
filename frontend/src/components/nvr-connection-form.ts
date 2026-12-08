@@ -9,6 +9,7 @@ import './frigate-summary';
 import './nvr-writes-switch';
 import './nvr-push-setup';
 import { he } from '../i18n/he';
+import { fieldLabel, optionLabel, vendorLabel } from '../i18n/nvr-fields';
 import { capabilitiesOfTest } from '../api/frigate';
 import { ApiError, describeError, fieldsOf } from '../api/client';
 import {
@@ -185,7 +186,8 @@ export class NvrConnectionForm extends LitElement {
 
   private label(id: string | null | undefined): string {
     if (!id) return '—';
-    return this.vendors.find((v) => v.id === id)?.label ?? id;
+    const v = this.vendors.find((x) => x.id === id);
+    return v ? vendorLabel(v.id, v.label) : id;
   }
 
   private setDraft(patch: Partial<Draft>) {
@@ -407,28 +409,31 @@ export class NvrConnectionForm extends LitElement {
     const d = this.draft;
     const key = f.key;
     if (key === 'password') return this.passwordField(f);
+    // PROVISION-CATALOG-I18N-2600: the server's (Hebrew) label in the interface language, by the field's key
+    const label = fieldLabel(d.vendor, f);
     if (f.kind === 'select') {
       const cur = String(d.extra[key] ?? f.options?.[0]?.[0] ?? '');
-      return html`<sw-field label=${f.label}><select data-conn-field=${key} @change=${(e: Event) => this.setDraft({ extra: { ...d.extra, [key]: (e.target as HTMLSelectElement).value } })}>
-        ${(f.options ?? []).map(([val, lab]) => html`<option value=${val} ?selected=${val === cur}>${lab}</option>`)}
+      return html`<sw-field label=${label}><select data-conn-field=${key} @change=${(e: Event) => this.setDraft({ extra: { ...d.extra, [key]: (e.target as HTMLSelectElement).value } })}>
+        ${(f.options ?? []).map(([val, lab]) => html`<option value=${val} ?selected=${val === cur}>${optionLabel(key, val, lab)}</option>`)}
       </select></sw-field>`;
     }
     if (f.kind === 'bool') {
-      return html`<label class="chk"><sw-toggle size="sm" labelHidden in-label label=${f.label} data-conn-field=${key} .checked=${d.extra[key] === true} @change=${(e: Event) => this.setDraft({ extra: { ...d.extra, [key]: toggled(e) } })}></sw-toggle>${f.label}</label>`;
+      return html`<label class="chk"><sw-toggle size="sm" labelHidden in-label label=${label} data-conn-field=${key} .checked=${d.extra[key] === true} @change=${(e: Event) => this.setDraft({ extra: { ...d.extra, [key]: toggled(e) } })}></sw-toggle>${label}</label>`;
     }
     const isPort = f.kind === 'port';
     const value = key === 'host' ? d.host : key === 'http_port' ? d.http_port : key === 'rtsp_port' ? d.rtsp_port : key === 'username' ? d.username : String(d.extra[key] ?? '');
     const set = (s: string) => this.setDraft(key === 'host' ? { host: s } : key === 'http_port' ? { http_port: s } : key === 'rtsp_port' ? { rtsp_port: s } : key === 'username' ? { username: s } : { extra: { ...d.extra, [key]: s } });
     // PROVISION-TEST-CLARITY-2590: an empty HTTPS port means 443 - the placeholder says so
-    return html`<sw-field label=${f.label}><input data-ltr data-conn-field=${key} aria-invalid=${this.invalidField === key ? 'true' : 'false'} type=${isPort ? 'number' : 'text'} inputmode=${isPort ? 'numeric' : 'text'} placeholder=${FIELD_PLACEHOLDER[key] ?? ''} autocomplete="off" autocapitalize="off" spellcheck="false" .value=${value} @input=${(e: Event) => set((e.target as HTMLInputElement).value)} /></sw-field>`;
+    return html`<sw-field label=${label}><input data-ltr data-conn-field=${key} aria-invalid=${this.invalidField === key ? 'true' : 'false'} type=${isPort ? 'number' : 'text'} inputmode=${isPort ? 'numeric' : 'text'} placeholder=${FIELD_PLACEHOLDER[key] ?? ''} autocomplete="off" autocapitalize="off" spellcheck="false" .value=${value} @input=${(e: Event) => set((e.target as HTMLInputElement).value)} /></sw-field>`;
   }
 
   /** Write-only: a stored password is "הוגדרה סיסמה" with "שנה"; the input only ever holds what is being typed now. */
   private passwordField(f: Vendor['fields'][number]) {
+    const label = fieldLabel(this.draft.vendor, f);
     if (this.keepsStoredPassword) {
-      return html`<div class="pwset" data-conn-password-set><span>${f.label}: ${tr('הוגדרה סיסמה')}</span><button type="button" class="linkbtn" data-conn-password-change @click=${() => (this.changePassword = true)}>${tr('שנה')}</button></div>`;
+      return html`<div class="pwset" data-conn-password-set><span>${label}:${tr('הוגדרה סיסמה')}</span><button type="button" class="linkbtn" data-conn-password-change @click=${() => (this.changePassword = true)}>${tr('שנה')}</button></div>`;
     }
-    return html`<sw-field label=${f.label}><input type="password" data-ltr data-conn-field="password" data-conn-password aria-invalid=${this.invalidField === 'password' ? 'true' : 'false'} autocomplete="new-password" .value=${this.draft.password} @input=${(e: Event) => this.setDraft({ password: (e.target as HTMLInputElement).value })} /></sw-field>`;
+    return html`<sw-field label=${label}><input type="password" data-ltr data-conn-field="password" data-conn-password aria-invalid=${this.invalidField === 'password' ? 'true' : 'false'} autocomplete="new-password" .value=${this.draft.password} @input=${(e: Event) => this.setDraft({ password: (e.target as HTMLInputElement).value })} /></sw-field>`;
   }
 
   /** CR-025: fields that do not apply to the current choices are hidden (HTTPS port / certificate only over HTTPS). */
@@ -485,7 +490,7 @@ export class NvrConnectionForm extends LitElement {
       <sw-field label=${tr('סוג NVR')}>
         <select data-conn-vendor ?disabled=${v.vendor_locked || this.busy !== ''} @change=${(e: Event) => this.chooseVendor((e.target as HTMLSelectElement).value)}>
           <option value="" disabled ?selected=${!d.vendor}>${tr('בחרו סוג NVR')}</option>
-          ${this.vendors.filter((x) => this.primary || x.id !== 'none').map((x) => html`<option value=${x.id} ?disabled=${x.status !== 'available'} ?selected=${x.id === d.vendor}>${x.label}${x.status !== 'available' ? ` · ${tr('בקרוב')}` : ''}</option>`)}
+          ${this.vendors.filter((x) => this.primary || x.id !== 'none').map((x) => html`<option value=${x.id} ?disabled=${x.status !== 'available'} ?selected=${x.id === d.vendor}>${vendorLabel(x.id, x.label)}${x.status !== 'available' ? ` · ${tr('בקרוב')}` : ''}</option>`)}
         </select>
       </sw-field>
       ${locked ? html`<div class="note" data-conn-vendor-locked>${tr('יש להסיר את ה־NVR לפני החלפת סוג')}</div>` : nothing}
