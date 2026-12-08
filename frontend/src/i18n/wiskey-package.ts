@@ -118,7 +118,6 @@ const en: Record<Key, string> = packTable<typeof import('./lang/en/i18n/wiskey-p
 
 type WpLang = 'he' | 'en';
 const TABLES: Record<WpLang, Record<Key, string>> = { he, en };
-export type WpKey = Key;
 
 function wpLang(): WpLang {
   return docLang(['en']);
@@ -135,8 +134,5 @@ export function wptOf(prefix: 'int_' | 'ch_' | 'src_' | 'ref_' | 'done_' | 'code
   const k = `${prefix}${code}`;
   return k in he ? wpt(k as Key, undefined, lang) : null;
 }
-
-export const WP_KEYS = Object.keys(he) as Key[];
-export const WP_TABLES = TABLES;
 
 registerCatalogue('i18n/wiskey-package', { he, en });
