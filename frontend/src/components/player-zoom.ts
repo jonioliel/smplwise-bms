@@ -13,13 +13,13 @@ export const ZOOM_MIN = 1;
 /** a press on + / - of the zoom group */
 export const ZOOM_BUTTON_STEP = 1.5;
 /** the + / - keys while the picture has the focus */
-export const ZOOM_KEY_STEP = 1.35;
+const ZOOM_KEY_STEP = 1.35;
 /** a double click / double tap on a whole picture zooms in to this level at the point pressed */
 export const ZOOM_DOUBLE_TAP = 2.5;
 /** an arrow key pans by this many CSS px */
-export const PAN_KEY_STEP = 60;
+const PAN_KEY_STEP = 60;
 /** a drag past the picture's edge moves this fraction of the finger's way (the edge resistance), then springs back */
-export const EDGE_RESISTANCE = 0.35;
+const EDGE_RESISTANCE = 0.35;
 /** two presses closer than this (ms, CSS px) are a double click / double tap */
 export const DOUBLE_TAP_MS = 340;
 export const DOUBLE_TAP_PX = 30;
