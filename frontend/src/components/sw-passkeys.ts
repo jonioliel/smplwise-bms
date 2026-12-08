@@ -333,7 +333,7 @@ export class SwPasskeys extends LitElement {
         ? html`<ul data-pk-list>
             ${d.credentials.map((c) => html`<li data-pk-item=${c.id}>
               <span>${c.label || lit('passkeys')}
-                <small>${when(c.created_at)}${c.synced ? html` · ${lit('passkeySynced')}` : nothing}${c.last_used_at ? html` · ${lit('passkeyLastUsed')} ${when(c.last_used_at)}` : nothing}${c.usable ? nothing : html` · ${lit('passkeyNotUsable')}`}</small></span>
+                <small>${when(c.created_at)}${c.synced ? html` · ${lit('passkeySynced')}` : nothing}${c.last_used_at ? html` · ${lit('passkeyLastUsed')} ${when(c.last_used_at)}` : nothing}${c.last_used_at && c.last_used_addr ? html` · <bdi data-last-used-addr title=${lit('passkeyAddrMasked')}>${c.last_used_addr}</bdi>` : nothing}${c.usable ? nothing : html` · ${lit('passkeyNotUsable')}`}</small></span>
               ${this.renaming === c.id
                 ? html`<form class="actions" @submit=${(e: Event) => { e.preventDefault(); this.rename(c.id); }} data-pk-rename-form>
                     <input type="text" maxlength="40" aria-label=${lit('passkeyLabel')} .value=${this.renameValue} ?disabled=${this.busy} data-pk-rename-input

@@ -17,12 +17,17 @@ const KIND_LABEL: Record<TokenRow['kind'], () => string> = {
 };
 const KIND_ICON: Record<TokenRow['kind'], string> = { long_lived: 'lock', short_lived: 'link', unknown: 'link', app: 'sensor' };
 
+/** TOKENS-LASTUSED-2590: "where from" - always the masked network the server sends (/24, /48), never a full address. */
+const addrSpan = (addr: string) =>
+  html`<span class="ltr-iso" data-last-used-addr title=${tr('כתובת חלקית (רשת בלבד)')}>· ${addr}</span>`;
+
 /**
  * MFA-TOKENS-2490 (slice 6 of the MFA train): החשבון שלי › אסימוני גישה - the caller's own access tokens. Home Assistant's long-lived
  * tokens and sign-ins are listed read-only, with when and from where (masked) Arx saw them used from outside; Arx never revokes or
  * changes them, so the list says where to revoke them (Home Assistant › Profile › Security). The tokens Arx issued itself (the phone
  * app's saved sign-ins) have a revoke button, and "revoke all" asks once more before it acts. A long-lived token skips the repeated
- * identity check (owner decision Q48), which the list says next to it.
+ * identity check (owner decision Q48), which the list says next to it. TOKENS-LASTUSED-2590: a saved sign-in shows the masked network
+ * it was last used from, in the same form as the Home Assistant tokens' "from outside" address.
  */
 @customElement('sw-access-tokens')
 export class SwAccessTokens extends LitElement {
@@ -102,10 +107,10 @@ export class SwAccessTokens extends LitElement {
         </div>
         <div class="sub">
           ${t.created_at ? html`<span>${tr('נוצר {when}', { when: whenLabel(t.created_at) })}</span>` : nothing}
-          ${used ? html`<span>· ${tr('בשימוש {when}', { when: whenLabel(used) })}</span>` : nothing}
+          ${used ? html`<span>· ${tr('בשימוש {when}', { when: whenLabel(used) })}</span>${t.last_used_addr ? addrSpan(t.last_used_addr) : nothing}` : nothing}
           ${t.used_in_arx && t.arx_last_seen_at
             ? html`<span data-used-in-arx>· ${tr('ב־Arx מבחוץ {when}', { when: whenLabel(t.arx_last_seen_at) })}</span>${t.arx_address
-                  ? html`<span class="ltr-iso">· ${t.arx_address}</span>`
+                  ? addrSpan(t.arx_address)
                   : nothing}`
             : t.source === 'ha'
               ? html`<span>· ${tr('לא שימש מבחוץ ב־Arx')}</span>`

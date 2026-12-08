@@ -265,7 +265,9 @@ export class SwPartnerApiCard extends LitElement {
       </div>
       <div class="list">${this.tokens.length ? this.tokens.map((t) => html`<div class="row" data-partner-token=${t.id}>
         <span class="lbl">${this.clientName(t.client_id)}${t.label ? ` · ${t.label}` : ''} <span class="val ltr">…${t.last4}</span></span>
-        <span class="val">${t.scopes.map((x) => ptCode('sc_', x)).join(', ')} · ${ptCode('rk_', t.restriction_kind)} · ${pt('expires')} ${when(t.expires_at)}${t.last_used_at ? ` · ${pt('lastUsed')} ${when(t.last_used_at)}` : ''}</span>
+        <span class="val">${t.scopes.map((x) => ptCode('sc_', x)).join(', ')} · ${ptCode('rk_', t.restriction_kind)} · ${pt('expires')} ${when(t.expires_at)}${t.last_used_at ? ` · ${pt('lastUsed')} ${when(t.last_used_at)}` : ''}${t.last_used_at && t.last_used_addr
+          ? html` · <bdi data-last-used-addr title=${pt('addrMasked')}>${t.last_used_addr}</bdi>`
+          : nothing}</span>
         <span class="acts">
           <sw-badge kind=${stateKind(t.state)} label=${ptCode('st_', t.state)}></sw-badge>
           ${t.owner_gone ? html`<sw-badge kind="stale" label=${pt('ownerGone')}></sw-badge>` : nothing}

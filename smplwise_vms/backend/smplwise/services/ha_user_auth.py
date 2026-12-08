@@ -151,6 +151,15 @@ def mask_address(ip: str) -> str:
     return redact.ip_network(ip)
 
 
+def masked_client(conn: Any) -> str | None:
+    """TOKENS-LASTUSED-2590: the request's client address masked like `mask_address` (None when there is none) - what a key's
+    "last used from" column keeps. Never raises: a request-like object without headers or a client answers None."""
+    try:
+        return mask_address(client_ip(conn)) or None
+    except Exception:  # noqa: BLE001 - "where from" is information only; it never decides a sign-in
+        return None
+
+
 def agent_family(ua: str) -> str:
     """"Chrome · Android"-style family of a User-Agent (the list shows no full strings)."""
     ua = ua or ""
@@ -1342,9 +1351,10 @@ def _check_second_factor_sync(db: Any, settings: Settings, conn_like: Any, princ
     with db.connection(label="auth/session second factor") as conn:
         try:
             if method == device_keys.METHOD:
-                device_keys.check_sign_in_answer(conn, principal.user_id, code, device_keys.origin_of(settings, conn_like))
+                device_keys.check_sign_in_answer(conn, principal.user_id, code, device_keys.origin_of(settings, conn_like),
+                                                 masked_client(conn_like))
             elif method == passkey_sign_in.METHOD:
-                passkey_sign_in.check_answer(conn, principal, code, token)
+                passkey_sign_in.check_answer(conn, principal, code, token, address=masked_client(conn_like))
             # MFA-RECOVERY-CODES-2490: a one-time recovery code is accepted in place of the authenticator code (spent on success)
             elif rc.verify_factor(conn, settings, principal.user_id, code, "sign_in") == rc.METHOD:
                 rc.audit_use(conn, principal, "sign_in")

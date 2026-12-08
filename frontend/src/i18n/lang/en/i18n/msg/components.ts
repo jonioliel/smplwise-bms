@@ -625,6 +625,7 @@ export const en = {
   'ללא אימות חוזר': 'No repeated check',
   'נוצר {when}': 'Created {when}',
   'בשימוש {when}': 'Used {when}',
+  'כתובת חלקית (רשת בלבד)': 'Partial address (network only)',
   'ב־Arx מבחוץ {when}': 'In Arx from outside {when}',
   'לא שימש מבחוץ ב־Arx': 'Not used in Arx from outside',
   'בתוקף עד {when}': 'Valid until {when}',

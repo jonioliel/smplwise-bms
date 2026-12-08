@@ -103,6 +103,13 @@ def _admin(conn: sqlite3.Connection, user_id: str) -> bool:
     return holds_admin(conn, user_id)
 
 
+def _masked(request: Any) -> str | None:
+    """TOKENS-LASTUSED-2590: the caller's masked address for the passkey's "last used from"."""
+    from .ha_user_auth import masked_client
+
+    return masked_client(request)
+
+
 def _bind(session_key: str, action: str) -> str:
     """What a challenge is bound to besides the user: a hash of the session (never the session key itself) and the action."""
     return hashlib.sha256(("passkey-session|" + session_key).encode("utf-8")).hexdigest()[:32] + "|" + action
@@ -415,7 +422,7 @@ def check_assertion(conn: sqlite3.Connection, request: Any, principal: Any, cid:
     if not counts(conn, uid) or row["id"] not in {r["id"] for r in lpk.usable_rows(conn, uid)}:
         raise Refused("not_usable", row)
     try:
-        lpk._check(conn, row, cred, rec, rec.uv_required or _admin(conn, uid))
+        lpk._check(conn, row, cred, rec, rec.uv_required or _admin(conn, uid), _masked(request))  # TOKENS-LASTUSED-2590
     except wa.WebAuthnError as exc:
         raise Refused(exc.reason, row) from None
     return row["id"]

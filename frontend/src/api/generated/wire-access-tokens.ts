@@ -30,6 +30,7 @@ export interface TokenRow {
   client: string | null;
   created_at: string | null;
   last_used_at: string | null;
+  last_used_addr: string | null;
   expires_at: string | null;
   current: boolean;
   revocable: boolean;

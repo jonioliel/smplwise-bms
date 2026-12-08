@@ -46,6 +46,7 @@ export const en = {
   'יצטרכו להפעיל אימות דו־שלבי': 'Will have to set up two-step verification',
   'כבוי כברירת מחדל: האימות הדו־שלבי נשאל רק בכניסה': 'Off by default: two-step verification is asked only at sign-in',
   'כבוי: ברשת המקומית לא נשאלים, כדרך חזרה למערכת': 'Off: not asked on the local network, as a way back in',
+  'כתובת חלקית (רשת בלבד)': 'Partial address (network only)',
   'לא נספר': 'Not counted',
   'לבטל?': 'Revoke?',
   'לבקש אישור לפני שינויים': 'Ask to confirm before changes',

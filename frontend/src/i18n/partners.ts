@@ -54,6 +54,7 @@ const he = {
   close: 'סגירה',
   expires: 'בתוקף עד',
   lastUsed: 'שימוש אחרון',
+  addrMasked: 'כתובת חלקית (רשת בלבד)', // TOKENS-LASTUSED-2590
   st_active: 'פעיל',
   st_expired: 'פג תוקף',
   st_revoked: 'בוטל',

@@ -102,3 +102,20 @@ def ip_network(ip: str | None) -> str:
     if addr.version == 4:
         return str(ipaddress.ip_network(f"{addr}/24", strict=False))
     return str(ipaddress.ip_network(f"{addr}/48", strict=False))
+
+
+def stored_network(value: str | None) -> str:
+    """TOKENS-LASTUSED-2590: a "last used from" value read back from the database, as it may leave the server. A masked network
+    (IPv4 /24 or wider, IPv6 /48 or wider - what `ip_network` writes) is kept; a FULL address (a row written before the column was
+    masked) or a narrower network (`/32`) is cut by `ip_network`; anything else is dropped (`""`). So no full address is ever
+    answered, whatever an older version stored."""
+    text = (value or "").strip()
+    if "/" not in text:
+        return ip_network(text)
+    try:
+        net = ipaddress.ip_network(text, strict=False)
+    except ValueError:
+        return ""
+    if net.prefixlen <= (24 if net.version == 4 else 48):
+        return str(net)  # canonical text, host bits cleared
+    return ip_network(str(net.network_address))

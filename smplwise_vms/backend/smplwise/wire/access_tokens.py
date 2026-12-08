@@ -24,6 +24,9 @@ class TokenRow(WireModel):
     client: str | None
     created_at: str | None
     last_used_at: str | None
+    # TOKENS-LASTUSED-2590: where a token Arx issued (`kind` app) was last used from, MASKED (/24, /48); null for Home Assistant's
+    # tokens (their "from outside" address is `arx_address`) and when never recorded
+    last_used_addr: str | None
     expires_at: str | None
     current: bool
     revocable: bool

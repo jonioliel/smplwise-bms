@@ -44,6 +44,7 @@ export interface DeviceKeyRow {
   platform: "android";
   created_at: string;
   last_used_at: string | null;
+  last_used_addr: string | null;
   attested: "failed" | "hardware" | "none" | "not_checked" | "software";
   counts: boolean;
   fp?: string | null;

@@ -51,6 +51,7 @@ export const en = {
   close: 'Close',
   expires: 'Valid until',
   lastUsed: 'Last used',
+  addrMasked: 'Partial address (network only)',
   st_active: 'Active',
   st_expired: 'Expired',
   st_revoked: 'Revoked',
