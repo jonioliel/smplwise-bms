@@ -1,5 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
+import fs from 'node:fs';
+import path from 'node:path';
 import { FAKE_MEDIA } from './live-fake-media';
+import { settlePage } from './pixel-settle';
 
 // PLAYER-HA2612-2590 (owner decisions 08.12; the approved mockup private/planning/mockup_player_shades_2026-12-08.html, tab "נגן מצלמה"):
 // the camera screen's digital zoom (the zoom group, double click, Ctrl + wheel, the hint of a plain wheel, the keys, drag, the mini-map
@@ -361,4 +364,65 @@ test.describe('PLAYER-HA2612-2590: the camera player', () => {
     await expect(zoomValue(page)).toHaveText('1.5×');
     await expect(cam(page).locator('sw-zoom-surface[data-demo-zoom] [data-zoom-box]')).toHaveAttribute('data-zoom', '1.50');
   });
+});
+
+// The before / after captures of the compare page (private/planning/player_ha2612_compare_2026-11-28.html). Only with SW_SHOTS=1; the
+// same block runs on the train base (copied there), so every step that needs the new player is optional:
+//   SW_SHOTS=1 SW_SHOTS_PHASE=before|after SW_SHOTS_DIR=<dir> npx playwright test tests/evidence-player-ha2612-2590.spec.ts -g "compare captures"
+test.describe('PLAYER-HA2612-2590 compare captures', () => {
+  const DIR = process.env.SW_SHOTS_DIR ?? 'test-results/player-ha2612-2590-shots';
+  const PHASE = process.env.SW_SHOTS_PHASE ?? 'after';
+  test.beforeEach(async ({ page }, info) => {
+    test.skip(process.env.SW_SHOTS !== '1', 'captures only on request');
+    test.skip(info.project.name === 'tablet', 'desktop and phone only');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+  });
+  const shot = async (page: Page, name: string, scheme: string) => {
+    await settlePage(page, { timeout: 6_000 });
+    await page.waitForTimeout(400);
+    fs.mkdirSync(DIR, { recursive: true });
+    await page.screenshot({ path: path.join(DIR, `${PHASE}-${name}-${test.info().project.name}-${scheme}.png`) });
+  };
+  const playing = (page: Page) => expect.poll(() => player(page).evaluate((p) => (p as unknown as { status: string }).status), { timeout: 20_000 }).toBe('playing');
+  for (const scheme of ['light', 'dark'] as const) {
+    test(`camera screen ${scheme}`, async ({ page }) => {
+      await setup(page);
+      await page.goto(`/?design=a&scheme=${scheme}#/live/cameras/c1`);
+      await page.waitForSelector('sw-app');
+      await playing(page);
+      await page.mouse.move(0, 0);
+      await shot(page, 'camera', scheme);
+      const plus = cam(page).locator('[data-zoom-in]');
+      if ((await plus.count()) && (await plus.isVisible())) {
+        for (let i = 0; i < 3; i++) await plus.click();
+        await page.mouse.move(0, 0);
+        await shot(page, 'camera-zoom', scheme);
+        await zoomValue(page).click();
+      }
+      const badge = player(page).locator('.vbadge.arr');
+      if (await badge.count()) {
+        await badge.click();
+        await shot(page, 'camera-panel', scheme);
+        await page.keyboard.press('Escape');
+      }
+    });
+
+    test(`still camera ${scheme}`, async ({ page }) => {
+      await setup(page);
+      await page.goto(`/?design=a&scheme=${scheme}#/live/cameras/c2`);
+      await page.waitForSelector('live-camera');
+      await page.waitForTimeout(1_500);
+      await page.mouse.move(0, 0);
+      await shot(page, 'camera-still', scheme);
+    });
+
+    test(`camera wall ${scheme}`, async ({ page }) => {
+      await setup(page);
+      await page.goto(`/?design=a&scheme=${scheme}#/live/wall`);
+      await page.waitForSelector('live-wall');
+      await expect.poll(() => page.locator('live-wall sw-camera-tile[data-cam="c1"] sw-live-player').evaluate((p) => (p as unknown as { status: string }).status), { timeout: 20_000 }).toBe('playing');
+      await page.mouse.move(0, 0);
+      await shot(page, 'wall', scheme);
+    });
+  }
 });
