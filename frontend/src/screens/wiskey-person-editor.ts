@@ -47,6 +47,9 @@ import { checkPin } from '../api/station-people';
 import { pinWorthChecking } from '../access-control/station-people-logic';
 import { st } from '../i18n/station-people';
 import { tr } from '../i18n/msg/wiskey';
+// STATION-CAPS-2600: users, cards and PIN are offered only on the stations that report them (today's behaviour while not reported)
+import { loadStationCaps } from '../api/station-capabilities';
+import { blockedText, can, capsView, LEGACY_VIEW, type CapsView } from '../access-control/station-caps-logic';
 
 /** The browser's own check of an IANA zone name (the server checks it again with the zone database). */
 function validZone(zone: string): boolean {
@@ -143,6 +146,8 @@ export class WiskeyPersonEditor extends LitElement {
   @property() userId = '';
 
   @state() private ctx: IntercomEditorContext | null = null;
+  /** STATION-CAPS-2600: the stations' capabilities (today's behaviour until read, and for good with an older WisKey). */
+  @state() private caps: CapsView = LEGACY_VIEW;
   @state() private ctxNote = '';
   @state() private original: IntercomEditorPerson | null = null;
   @state() private draft: Draft | null = null;
@@ -203,6 +208,7 @@ export class WiskeyPersonEditor extends LitElement {
     this.loading = true;
     this.loadError = '';
     try {
+      void loadStationCaps().then((r) => (this.caps = capsView(r)));
       const [ctx, person] = await Promise.all([getIntercomEditorContext(), this.isNew ? null : getIntercomPersonForEdit(this.userId)]);
       if (generation !== this.generation) return;
       if (ctx.context) this.ctx = ctx.context;
@@ -283,10 +289,11 @@ export class WiskeyPersonEditor extends LitElement {
 
   // ------------------------------------------------------------------ PIN
 
-  /** WisKey `pinBlocked()`: a selected station whose keypad PIN cannot be written blocks PIN edits. */
+  /** WisKey `pinBlocked()`: a selected station whose keypad PIN cannot be written blocks PIN edits. STATION-CAPS-2600: so does a selected
+   * station that does not report PIN writes as supported (no Hikvision assumption once WisKey reports capabilities). */
   private pinBlocked(): boolean {
     if (!this.draft || !this.ctx) return false;
-    return this.ctx.stations.some((s) => this.draft!.assignments[s.id]?.enabled && s.pin_writable === false);
+    return this.ctx.stations.some((s) => this.draft!.assignments[s.id]?.enabled && (s.pin_writable === false || !can(this.caps, s.id, 'writes_pin').allowed));
   }
 
   private async generatePin() {
@@ -568,6 +575,7 @@ export class WiskeyPersonEditor extends LitElement {
     const overrides = { ...this.draft.overrides };
     for (const s of this.ctx.stations) {
       if (!s.lock_enabled) continue;
+      if (enabled && !next[s.id]?.enabled && !can(this.caps, s.id, 'writes_users').allowed) continue; // STATION-CAPS-2600: not offered there
       const current = next[s.id];
       next[s.id] = { enabled, allowed_locks: current?.allowed_locks.length ? current.allowed_locks : [1], sync_state: current?.sync_state ?? null };
       overrides[s.id] = enabled ? 'allow' : 'deny';
@@ -861,7 +869,8 @@ export class WiskeyPersonEditor extends LitElement {
    * `access.cards.capture` in addition to people management; without it the block says so instead of offering it. */
   private captureStations() {
     const allowed = this.ctx?.capture_stations;
-    return (this.ctx?.stations ?? []).filter((s) => allowed === undefined || allowed.includes(s.id));
+    // STATION-CAPS-2600: a card is read only from a station that reports card writes
+    return (this.ctx?.stations ?? []).filter((s) => (allowed === undefined || allowed.includes(s.id)) && can(this.caps, s.id, 'writes_cards').allowed);
   }
 
   private renderCapture() {
@@ -923,9 +932,11 @@ export class WiskeyPersonEditor extends LitElement {
         const a = d.assignments[s.id];
         const enabled = !!a?.enabled;
         const badge = enabled && a ? syncBadge(a.sync_state ?? 'pending') : null;
+        // STATION-CAPS-2600: a person is added only to a station that reports user writes (an existing assignment can still be removed)
+        const users = can(this.caps, s.id, 'writes_users');
         return html`<div class="station" data-wiskey-editor-station=${s.id} data-wiskey-editor-station-enabled=${String(enabled)}>
           <label class="check">
-            <sw-toggle size="sm" labelHidden in-label label=${s.name} data-wiskey-editor-station-toggle .checked=${live(enabled)} ?disabled=${!s.lock_enabled} @change=${(e: Event) => this.setStation(s.id, toggled(e))}></sw-toggle>
+            <sw-toggle size="sm" labelHidden in-label label=${s.name} data-wiskey-editor-station-toggle .checked=${live(enabled)} ?disabled=${!s.lock_enabled || (!enabled && !users.allowed)} @change=${(e: Event) => this.setStation(s.id, toggled(e))}></sw-toggle>
             <b>${s.name}</b>
           </label>
           <sw-badge kind=${s.online ? 'recorded' : 'offline'} label=${t(s.online ? 'online' : 'offline')}></sw-badge>
@@ -936,6 +947,7 @@ export class WiskeyPersonEditor extends LitElement {
               </div>`
             : nothing}
           ${badge ? html`<sw-badge kind=${badge.kind} label=${badge.label}></sw-badge>` : nothing}
+          ${users.allowed ? nothing : html`<span class="muted" data-wk-cap-blocked="users" data-reason=${users.reason ?? ''}>${blockedText('users', users)}</span>`}
         </div>`;
       })}
     </fieldset>`;

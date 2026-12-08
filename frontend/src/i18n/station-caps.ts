@@ -1,0 +1,69 @@
+/**
+ * STATION-CAPS-2600: the strings of a door station's capabilities - why an action is not offered at a station, and the capability row
+ * of the station's details. Hebrew is the product language; English is used when the document language is English (a key missing there
+ * falls back to the Hebrew). UI_COPY_RULES: plain words, no internal code, no protocol name.
+ */
+import { docLang, registerCatalogue } from './core';
+import { packTable } from './lang-packs';
+const he = {
+  /** Why an action is not offered (services/wiskey_station_caps.py REASONS). */
+  reasons: {
+    not_reported: 'מערכת האינטרקום המותקנת לא מדווחת על יכולות העמדה',
+    not_read: 'יכולות העמדה עוד לא נקראו',
+    station_not_reported: 'אין דיווח על יכולות העמדה הזו',
+    provider_unknown: 'יצרן העמדה לא מוכר לגרסה הזו',
+    schema_unknown: 'הדיווח על העמדה בפורמט חדש שהגרסה הזו לא קוראת',
+    unsupported: 'העמדה לא תומכת בפעולה הזו',
+    unknown: 'עוד לא אומת שהעמדה תומכת בפעולה הזו',
+    relay_count_unknown: 'מספר הממסרים של העמדה לא ידוע',
+    relay_missing: 'לעמדה אין ממסר כזה',
+  },
+  /** The actions, as the "not offered" line names them. */
+  actions: {
+    door: 'פתיחת דלת',
+    relay2: 'ממסר 2',
+    talk: 'דיבור',
+    video: 'וידאו חי',
+    snapshot: 'תמונה מהעמדה',
+    listen: 'האזנה',
+    users: 'משתמשים בעמדה',
+    cards: 'כרטיסים',
+    pin: 'קוד PIN',
+    qr: 'קוד QR',
+    schedules: 'לוחות זמנים',
+    events: 'אירועים',
+  },
+  /** "<action> לא זמין כאן: <reason>" */
+  blocked: '{action} לא זמין בעמדה הזו: {reason}',
+  /** The capability row of the station's details. */
+  row: {
+    title: 'יכולות העמדה',
+    provider: 'יצרן',
+    checked: 'נבדק',
+    stale: 'הנתונים מהבדיקה האחרונה שהצליחה',
+    notReported: 'לא מדווח',
+    notRead: 'עוד לא נקרא',
+    supported: 'נתמך',
+    unsupported: 'לא נתמך',
+    unknown: 'לא ידוע',
+    providerUnknown: 'יצרן לא מוכר',
+    relays: 'ממסרים',
+  },
+  providers: {
+    hikvision: 'Hikvision',
+    akuvox: 'Akuvox',
+  },
+};
+
+type Widen<T> = { [K in keyof T]: T[K] extends string ? string : Widen<T[K]> };
+export type StationCapsText = Widen<typeof he>;
+
+const en: StationCapsText = packTable<typeof import('./lang/en/i18n/station-caps').en>('en', 'i18n/station-caps', 'en');
+
+export function sct(): StationCapsText {
+  return docLang(['en']) === 'en' ? en : he;
+}
+
+export const heStationCapsText: StationCapsText = he;
+
+registerCatalogue('i18n/station-caps', { he, en });

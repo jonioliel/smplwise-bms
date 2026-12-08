@@ -51,6 +51,9 @@ import { wkIcon } from './wiskey-stations-icons';
 import { canAnywhere } from '../api/session';
 import { WISKEY_UI } from '../shell/nav';
 import { pt } from '../i18n/access-parity';
+// STATION-CAPS-2600: only what the station supports is offered (the gate; `not_reported` keeps today's behaviour)
+import { blockedText, can, canDoor, capsRow, LEGACY_VIEW, type ActionWord, type CapsView, type Gate } from '../access-control/station-caps-logic';
+import { sct } from '../i18n/station-caps';
 
 export interface Fetch<T> {
   state: 'idle' | 'loading' | 'ready' | 'unsupported' | 'busy' | 'error';
@@ -87,6 +90,8 @@ export interface ViewCtx {
   detailOpen: boolean;
   /** Per feature: whether the installed WisKey offers it (null = not known yet, treated as available). */
   features: Readonly<Record<string, boolean | null>>;
+  /** STATION-CAPS-2600: the stations' capabilities as WisKey reports them (absent = not reported: today's behaviour). */
+  caps?: CapsView;
   open(id: string): void;
   door(s: AccessStation, lock: number): void;
   call(s: AccessStation, command: IntercomCallCommand, ev: MouseEvent): void;
@@ -104,6 +109,13 @@ export interface ViewCtx {
 }
 
 const zoneOf = (v: ViewCtx, s: AccessStation): DisplayZone | null => s.zone ?? v.defaultZone;
+const capsOf = (v: ViewCtx): CapsView => v.caps ?? LEGACY_VIEW;
+/** STATION-CAPS-2600: the doors of a station the gate offers (a relay the station does not report is not offered). */
+const offeredDoors = (v: ViewCtx, s: AccessStation) => stationDoors(s).filter((l) => canDoor(capsOf(v), s.id, l.physical_index).allowed);
+/** A muted line saying why an action is not offered at this station (the drawer only: a card or a row just leaves it out). */
+function blockedLine(action: ActionWord, gate: Gate, data: string): TemplateResult {
+  return html`<span class="muted" role="note" data-wk-cap-blocked=${data} data-reason=${gate.reason ?? ''}>${blockedText(action, gate)}</span>`;
+}
 const seenOf = (v: ViewCtx, s: AccessStation): string => seenText(s.last_seen, v.now, zoneOf(v, s), v.text);
 const stop = (fn: () => void) => (e: Event) => {
   e.stopPropagation();
@@ -112,10 +124,11 @@ const stop = (fn: () => void) => (e: Event) => {
 
 // ---------------------------------------------------------------- the still
 
-type StillState = 'nocam' | 'none' | 'image' | 'failed';
+type StillState = 'nocam' | 'none' | 'image' | 'failed' | 'nocap';
 
 function stillStateOf(v: ViewCtx, s: AccessStation): StillState {
   if (!s.camera_entity) return s.has_camera ? 'none' : 'nocam';
+  if (!can(capsOf(v), s.id, 'snapshot').allowed) return 'nocap'; // STATION-CAPS-2600: no picture is asked of a station that does not report one
   if (!v.media) return 'none';
   return v.failed[s.id] === v.poster ? 'failed' : 'image';
 }
@@ -124,6 +137,10 @@ const stillSrc = (v: ViewCtx, s: AccessStation): string => intercomSnapshotUrl(s
 
 function noPicture(v: ViewCtx, s: AccessStation, st: StillState): TemplateResult {
   const t = v.text.still;
+  if (st === 'nocap') {
+    const gate = can(capsOf(v), s.id, 'snapshot');
+    return html`<div class="none" role="status" data-wk-cap-blocked="snapshot" data-reason=${gate.reason ?? ''} title=${blockedText('snapshot', gate)}><sw-icon name="camera" size=${20}></sw-icon><span>${t.none}</span></div>`;
+  }
   const word = st === 'nocam' ? t.none : st === 'failed' ? t.failed : t.offline;
   return html`<div class="none" role="status"><sw-icon name=${st === 'nocam' ? 'camera' : 'offline'} size=${20}></sw-icon><span>${s.online || st === 'nocam' ? word : t.offline}</span></div>`;
 }
@@ -185,6 +202,7 @@ function talkLink(v: ViewCtx, large = false): TemplateResult {
 
 /** The talk control of a place: the screen's native one when it has one (CR-036 S18), else the classic-panel link. */
 function talkSlot(v: ViewCtx, s: AccessStation, large: boolean): TemplateResult | typeof nothing {
+  if (!can(capsOf(v), s.id, 'talk').allowed) return nothing; // STATION-CAPS-2600: no talk is offered at a station that does not report it
   const own = v.talkControl?.(s, large);
   if (own !== undefined) return own;
   return v.rights.talk ? talkLink(v, large) : nothing;
@@ -212,7 +230,7 @@ function callRow(v: ViewCtx, s: AccessStation, big = false): TemplateResult | ty
 export function doorButtons(v: ViewCtx, s: AccessStation): TemplateResult | typeof nothing {
   if (!v.rights.door) return nothing;
   const t = v.text.door;
-  return html`${stationDoors(s).map((lock) => {
+  return html`${offeredDoors(v, s).map((lock) => {
     const key = `${s.id}/${lock.physical_index}`;
     const held = v.actions.isHeld(key);
     const sending = v.actions.releasing.has(key);
@@ -263,7 +281,7 @@ function techRow(v: ViewCtx, s: AccessStation): TemplateResult | typeof nothing 
 export function card(v: ViewCtx, s: AccessStation): TemplateResult {
   const t = v.text;
   const status = statusOf(s);
-  const hasActions = (v.rights.door && stationDoors(s).length > 0) || (v.rights.announce && s.online);
+  const hasActions = (v.rights.door && offeredDoors(v, s).length > 0) || (v.rights.announce && s.online);
   return html`<sw-card flush interactive class="card ${status === 'ringing' ? 'ringing' : ''}" data-wk-station=${s.id} data-status=${status} @click=${(e: Event) => cardClick(v, e, s.id)}>
     ${media(v, s)}
     <div class="cb">
@@ -467,7 +485,37 @@ function doorSettings(v: ViewCtx, s: AccessStation): TemplateResult | typeof not
       <sw-icon name="chevronDown" size=${14}></sw-icon><span>${t.drawer.doorSettings}</span>
     </button>
     ${v.detailOpen ? html`${programs && stationDoors(s).length ? programRows(v, s, d) : nothing}${codes ? codesRows(v, d) : nothing}` : nothing}
-    ${v.detailOpen ? html`<wk-door-tech .station=${s} ?live=${v.live} @door-tech-changed=${() => v.retryDetail()}></wk-door-tech>` : nothing}
+    ${v.detailOpen ? doorTech(v, s) : nothing}
+  </section>`;
+}
+
+/** STATION-CAPS-2600: the door technical writes (hold-open schedules, programs, door codes) only where the station reports schedules. */
+function doorTech(v: ViewCtx, s: AccessStation): TemplateResult {
+  const gate = can(capsOf(v), s.id, 'writes_schedules');
+  if (!gate.allowed) return html`<div class="prog">${blockedLine('schedules', gate, 'schedules')}</div>`;
+  return html`<wk-door-tech .station=${s} ?live=${v.live} @door-tech-changed=${() => v.retryDetail()}></wk-door-tech>`;
+}
+
+/** STATION-CAPS-2600: the station's capabilities as WisKey reports them - the manufacturer, when they were checked, one chip each.
+ * Nothing at all while they are not reported (an older WisKey): the drawer is then exactly what it was. */
+function capsSection(v: ViewCtx, s: AccessStation): TemplateResult | typeof nothing {
+  const t = sct().row;
+  const r = capsRow(capsOf(v), s.id);
+  if (r.status === 'not_reported') return nothing;
+  const checked = r.checkedAt && /Z$/.test(r.checkedAt) ? shortStamp(Date.parse(r.checkedAt), v.now, zoneOf(v, s) ?? undefined, v.text) : '';
+  return html`<section class="dsec" data-wk-dsec="caps" data-caps-status=${r.status}>
+    <h4><sw-icon name="cpu" size=${14}></sw-icon>${t.title}</h4>
+    ${r.status !== 'chips'
+      ? html`<span class="muted" data-wk-caps-note>${r.note}</span>`
+      : html`<dl class="kv">
+            <dt>${t.provider}</dt><dd data-wk-caps-provider><bdi>${r.provider}</bdi></dd>
+            ${checked ? html`<dt>${t.checked}</dt><dd><bdi>${checked}</bdi></dd>` : nothing}
+            ${r.relays !== null ? html`<dt>${t.relays}</dt><dd data-wk-caps-relays>${r.relays}</dd>` : nothing}
+          </dl>
+          <div class="capchips" data-wk-caps-chips>${r.chips.map(
+            (c) => html`<sw-badge kind=${c.kind === 'supported' ? 'live' : c.kind === 'unsupported' ? 'offline' : 'unknown'} label=${`${c.label} · ${c.state}`} data-wk-cap=${c.cap} data-cap-state=${c.kind}></sw-badge>`,
+          )}</div>
+          ${r.note ? html`<span class="muted" data-wk-caps-stale>${r.note}</span>` : nothing}`}
   </section>`;
 }
 
@@ -496,7 +544,8 @@ export function drawerBody(v: ViewCtx, s: AccessStation): TemplateResult {
   const ttsState = tts ? ttsStateText(tts, t) : '';
   const own = v.liveArea?.(s) ?? null;
   // WISKEY-TALK-DIAL-2382: one position in the call section whatever the call state, so an open talk survives a ringing / in-call change
-  const dial = v.rights.call && s.online ? v.dialControl?.(s, active) : undefined;
+  const talkGate = can(capsOf(v), s.id, 'talk');
+  const dial = v.rights.call && s.online && talkGate.allowed ? v.dialControl?.(s, active) : undefined;
   return html`
     ${own ?? html`<div class="live ${s.online ? '' : 'off'}" data-wk-live data-still-state=${st}>
       ${st === 'image' ? html`<img src=${stillSrc(v, s)} alt=${fill(t.still.alt, { name: s.name })} decoding="async" @error=${() => v.stillError(s.id, v.poster)} />` : noPicture(v, s, st)}
@@ -511,7 +560,8 @@ export function drawerBody(v: ViewCtx, s: AccessStation): TemplateResult {
           <h4>${wkIcon('phone', 14)}${t.drawer.call}</h4>
           ${active
             ? html`${callRow(v, s, true)}${s.call_state === 'in_call' ? talkSlot(v, s, true) : nothing}`
-            : html`<div class="callrow"><span class="cs muted">${t.call.none}</span>${v.rights.call && s.online && dial === undefined ? html`<wk-action-button tone="dashed" icon="phone" href=${classicPanelHref()} data-wk-dial>${t.call.dial}</wk-action-button>` : nothing}</div>`}
+            : html`<div class="callrow"><span class="cs muted">${t.call.none}</span>${v.rights.call && s.online && dial === undefined && talkGate.allowed ? html`<wk-action-button tone="dashed" icon="phone" href=${classicPanelHref()} data-wk-dial>${t.call.dial}</wk-action-button>` : nothing}</div>`}
+          ${v.rights.call && s.online && !talkGate.allowed ? blockedLine('talk', talkGate, 'talk') : nothing}
           ${dial ?? nothing}
         </section>`
       : nothing}
@@ -525,7 +575,9 @@ export function drawerBody(v: ViewCtx, s: AccessStation): TemplateResult {
                 return html`<div class="doorrow" data-wk-doorrow=${lock.physical_index}>
                   <span class="dn">${doorName(lock, t)}</span>
                   <span class="ds">${holding ? html`<sw-icon name="clock" size=${12}></sw-icon>${t.prog.state.held_acknowledged}` : nothing}</span>
-                  ${v.rights.door
+                  ${v.rights.door && !canDoor(capsOf(v), s.id, lock.physical_index).allowed
+                    ? blockedLine(lock.physical_index === 2 ? 'relay2' : 'door', canDoor(capsOf(v), s.id, lock.physical_index), `door-${lock.physical_index}`)
+                    : v.rights.door
                     ? html`<wk-action-button
                         icon="unlock"
                         data-wk-door=${`${s.id}/${lock.physical_index}`}
@@ -541,6 +593,7 @@ export function drawerBody(v: ViewCtx, s: AccessStation): TemplateResult {
             : html`<span class="muted">${t.door.none}</span>`}
         </section>`
       : nothing}
+    ${capsSection(v, s)}
     ${v.rights.announce
       ? html`<section class="dsec" data-wk-dsec="announce">
           <h4><sw-icon name="volume" size=${14}></sw-icon>${t.drawer.announce}</h4>

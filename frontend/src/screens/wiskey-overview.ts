@@ -45,6 +45,9 @@ import { TTS_FIXED_NONE, languageFor, languageName, parseTtsFixed, resolveTtsPic
 import { fill as tfill, ttt } from '../i18n/tts-default';
 import { timeText } from '../api/day-format';
 import { tr } from '../i18n/msg/wiskey';
+// STATION-CAPS-2600: a door is offered only when the station reports its relay (today's behaviour while not reported)
+import { loadStationCaps } from '../api/station-capabilities';
+import { canDoor, capsView, LEGACY_VIEW, type CapsView } from '../access-control/station-caps-logic';
 
 /** WisKey's door filter (wiskey-v4-overview.ts `WiskeyDoorFilter`). */
 type DoorFilter = 'all' | 'online' | 'attention';
@@ -188,6 +191,7 @@ function feedBadge(state: IntercomFeedState, version?: string | null): { kind: S
 @customElement('wiskey-overview')
 export class WiskeyOverview extends LitElement {
   @state() private feed: IntercomFeed | null = null;
+  @state() private caps: CapsView = LEGACY_VIEW;
   @state() private error = '';
   @state() private forbidden = false;
   @state() private query = '';
@@ -281,6 +285,7 @@ export class WiskeyOverview extends LitElement {
         this.loadAgain = false;
         try {
           this.feed = await getIntercomOverview();
+          void loadStationCaps().then((r) => (this.caps = capsView(r)));
           this.error = '';
           this.dropStaleArm();
         } catch (err) {
@@ -692,7 +697,7 @@ export class WiskeyOverview extends LitElement {
    * (answer / reject) or in a call (hang up), as in WisKey's compact call controls. */
   private renderActions(s: IntercomStation) {
     const live = this.feed?.state === 'ready';
-    const locks = s.lock_enabled ? s.locks : [];
+    const locks = s.lock_enabled ? s.locks.filter((l) => canDoor(this.caps, s.id, l.physical_index).allowed) : [];
     const ringing = s.online && s.call_state === 'ringing';
     const inCall = s.online && s.call_state === 'in_call';
     const result = this.results[s.id];

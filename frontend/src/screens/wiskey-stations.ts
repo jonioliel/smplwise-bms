@@ -69,6 +69,8 @@ import {
   type TableTier,
 } from './wiskey-stations-logic';
 import { drawerBody, grid, rows, tableColumns, type Fetch, type StationDetail, type ViewCtx } from './wiskey-stations-views';
+import { loadStationCaps } from '../api/station-capabilities'; // STATION-CAPS-2600
+import { can as capCan, capsView, LEGACY_VIEW, type CapsView } from '../access-control/station-caps-logic';
 import { timeText } from '../api/day-format';
 import { LongListsController } from '../api/long-lists';
 
@@ -146,6 +148,9 @@ export class WiskeyStations extends LitElement {
   @state() private announceFor = '';
   @state() private policy: StationsPolicy = POLICY_DEFAULTS;
   @state() private features: Record<string, boolean | null> = {};
+  /** STATION-CAPS-2600: the stations' capabilities (today's behaviour until read, and for good with an older WisKey). */
+  @state() private caps: CapsView = LEGACY_VIEW;
+  private capsKey = '';
   @state() private detail: Record<string, StationDetail> = {};
   @state() private detailOpen = false;
   @state() private now = Date.now();
@@ -378,6 +383,7 @@ export class WiskeyStations extends LitElement {
     this.clock.observe(r.stations ?? [], this.now);
     this.actions.dropStaleArm();
     void this.readPolicy();
+    void this.readCaps(r.stations ?? []);
     void this.ensurePlaces(r.stations ?? []);
     this.maybeLoadMedia();
     this.schedule();
@@ -400,6 +406,15 @@ export class WiskeyStations extends LitElement {
     } catch {
       /* unknown: treated as available; the reads then answer "unsupported" on their own */
     }
+  }
+
+  /** STATION-CAPS-2600: the capabilities, read again (past the page's short cache) when the set of stations or a station's model /
+   * firmware changed - the backend invalidates its own cache on the same change. Never blocks the screen; a failure keeps today's behaviour. */
+  private async readCaps(stations: readonly AccessStation[]) {
+    const key = stations.map((s) => `${s.id}:${s.technical?.model ?? ''}:${s.technical?.firmware ?? ''}`).sort().join('|');
+    const force = this.capsKey !== '' && key !== this.capsKey;
+    this.capsKey = key;
+    this.caps = capsView(await loadStationCaps(force));
   }
 
   /** Places come from Arx's own floors and areas: the area of each station's camera entity (the authoritative station placement,
@@ -491,17 +506,19 @@ export class WiskeyStations extends LitElement {
     if (this.mediaMode === 'off') return null;
     const m = this.media[s.id];
     if (!m || m.state !== 'ready') return null;
-    const video = !!m.video?.allowed && Object.keys(m.video.paths).length > 0;
-    if (!video && !m.talk?.available) return null;
+    // STATION-CAPS-2600: video and talk only where the station reports them (today's behaviour while not reported)
+    const video = !!m.video?.allowed && Object.keys(m.video.paths).length > 0 && capCan(this.caps, s.id, 'video').allowed;
+    const talkOk = !!m.talk?.available && capCan(this.caps, s.id, 'talk').allowed;
+    if (!video && !talkOk) return null;
     // WISKEY-TALK-DIAL-2382: the talk control (or why not, with the classic panel) is the call section's "dial the station" for a caller
     // who may call; the live area keeps it only where that section draws no dial (no call permission anywhere: nothing to offer anyway)
     const here = !v.rights.call;
-    const classic = here && v.rights.talk && !m.talk?.available;
+    const classic = here && v.rights.talk && !talkOk && capCan(this.caps, s.id, 'talk').allowed;
     return html`<wk-station-live
       data-wk-live-native
       .stationId=${s.id}
       .stationName=${s.name}
-      .media=${video ? m : { ...m, video: null }}
+      .media=${{ ...m, video: video ? m.video : null, talk: talkOk ? m.talk : m.talk ? { ...m.talk, available: false } : m.talk }}
       .poster=${this.posterOf(s)}
       .live=${v.live && s.online}
       .talkHere=${here}
@@ -620,6 +637,7 @@ export class WiskeyStations extends LitElement {
       detail: this.detail,
       detailOpen: this.detailOpen,
       features,
+      caps: this.caps,
       open: (id) => this.open(id),
       door: (s, lock) => void this.actions.askRelease(s.id, lock),
       call: (s, command: IntercomCallCommand, ev) => this.actions.tapCall(s.id, command, ev.detail),
