@@ -924,8 +924,12 @@ def _probe_frigate(cand: Settings, budget: float, backends: list) -> dict[str, A
             certificate = pisr.PEER_CERTIFICATE(cand.nvr_host or "", int(cand.nvr_http_port), min(CONNECT_S, _budget_left(budget)))
         except TimeoutError:
             return {"ok": False, "code": "timeout"}   # the TLS handshake did not complete in time: say so, not "unavailable"
-        except OSError:
-            return {"ok": False, "code": "source_unavailable"}
+        except OSError as exc:  # PROVISION-TEST-CLARITY-2590: the same finer reason as Provision-ISR's (closed port, TLS refused, ...)
+            out = _failed("source_unavailable", connect_reason(exc, tls=True))
+            token = tls_error(exc)
+            if token and out.get("reason") in TLS_REASONS:
+                out["tls_error"] = token
+            return out
         pin = str(extra.get("tls_pin") or "").lower().replace(":", "")
         certificate["matches_pin"] = (certificate["sha256"] == pin) if pin else None
     pin_value = str(extra.get("tls_pin") or "").strip().lower().replace(":", "")

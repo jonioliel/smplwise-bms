@@ -410,6 +410,12 @@ def test_hikvision_probe_reasons(settings, monkeypatch):
     assert connection_probe.probe(_hik(settings)) == {"ok": False, "code": "source_forbidden", "reason": "permission_denied"}
 
 
+def test_frigate_bare_handshake_gets_the_same_reason(settings, monkeypatch):
+    _cert_raises(monkeypatch, ConnectionRefusedError(errno.ECONNREFUSED, "refused"))
+    cand = dataclasses.replace(settings, nvr_vendor="frigate", nvr_host=HOST, nvr_http_port=8971, nvr_user="u", nvr_password="p", nvr_extra={})
+    assert connection_probe._probe_frigate(cand, 5.0, []) == {"ok": False, "code": "source_unavailable", "reason": "https_port_closed"}
+
+
 def test_reason_is_never_free_text():
     assert connection_probe._failed("source_unavailable", "10.0.0.1 refused") == {"ok": False, "code": "source_unavailable"}
     assert connection_probe._failed("source_error", "port_closed") == {"ok": False, "code": "source_error"}
