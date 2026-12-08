@@ -1,4 +1,4 @@
-import { test, expect, type Page, type Route } from '@playwright/test';
+import { test, expect, type Locator, type Page, type Route } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ADMIN, installFrigate, newFrigateMock } from './frigate-mocks';
@@ -76,6 +76,14 @@ async function partnerCard(page: Page) {
   return card;
 }
 
+/** The element that holds the network text (the `<bdi>` inside the marker, or the marker itself): its direction and bidi isolation. */
+const netDir = (row: Locator) =>
+  row.locator('[data-last-used-addr]').evaluate((el) => {
+    const net = el.tagName === 'BDI' ? el : el.querySelector('bdi');
+    const cs = net ? getComputedStyle(net) : null;
+    return [cs?.direction, cs?.unicodeBidi];
+  });
+
 test('My Account › Security: every key list shows "last used" with the masked network, in the same form', async ({ page }) => {
   skipTablet();
   await installMfaMock(page);
@@ -99,9 +107,8 @@ test('My Account › Security: every key list shows "last used" with the masked 
   await expect(pk.locator('[data-last-used-addr]')).toHaveAttribute('title', 'כתובת חלקית (רשת בלבד)');
   await expect(pk).toContainText('שימוש אחרון');
 
-  // a network is never mirrored: the address reads left to right inside the RTL row
-  const dir = await dk.locator('[data-last-used-addr]').evaluate((el) => getComputedStyle(el).unicodeBidi);
-  expect(dir).toBe('isolate');
+  // a network is never reordered: the address itself is laid out left to right inside the RTL row (an IPv6 /48 was not)
+  for (const loc of [app, tokens.locator('[data-kind="long_lived"]'), dk, pk]) expect(await netDir(loc)).toEqual(['ltr', 'isolate']);
 });
 
 test('My Account › Security: a key never used shows no address', async ({ page }) => {
@@ -120,6 +127,7 @@ test('Settings › Connections › Partner interface: a token shows "last used" 
   await expect(row.locator('[data-last-used-addr]')).toHaveText(NET_PARTNER);
   await expect(row.locator('[data-last-used-addr]')).toHaveAttribute('title', 'כתובת חלקית (רשת בלבד)');
   await expect(row).toContainText('שימוש אחרון');
+  expect(await netDir(row)).toEqual(['ltr', 'isolate']);
 });
 
 // ---------------------------------------------------------------- compare-page pictures (SW_SHOTS_DIR only; before and after builds)
