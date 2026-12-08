@@ -379,7 +379,7 @@ test.describe('PLAYER-HA2612-2590 compare captures', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
   });
   const shot = async (page: Page, name: string, scheme: string) => {
-    await settlePage(page, { timeout: 6_000 });
+    await settlePage(page, { timeout: 6_000 }).catch(() => undefined); // live video and a countdown never settle: best effort
     await page.waitForTimeout(400);
     fs.mkdirSync(DIR, { recursive: true });
     await page.screenshot({ path: path.join(DIR, `${PHASE}-${name}-${test.info().project.name}-${scheme}.png`) });
