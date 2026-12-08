@@ -7,14 +7,18 @@ import sqlite3
 from typing import Any
 
 from fastapi import APIRouter, Depends, Request
+from pydantic import BaseModel, ConfigDict, Field
 
 from ..audit import audit
-from ..auth import current_principal_ro, get_read_conn, settings_of
+from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn, settings_of
 from ..db import unlocked
 from ..errors import ApiError, not_found
 from ..i18n import lang_of, localize, t
 from ..rbac import INSTALLATION, Principal, require
 from ..services import setup_wizard as wizard
+from ..services import unmapped
+from ..wire import unmapped as W
+from ..wire import wire
 from ._common import rid as _rid
 
 router = APIRouter()
@@ -54,3 +58,34 @@ def setup_check(step: str, request: Request, principal: Principal = Depends(curr
           request_id=_rid(request),
           details={"step": step, "status": result["status"], "source": result["source"], "problem": (result["problem"] or {}).get("code")})
     return localize({**state, "checked": step}, lang_of(conn, principal))
+
+
+# ---------------------------------------------------------------- UNMAPPED-2610: found but not yet mapped
+
+@router.get("/setup/unmapped", **wire(W.UnmappedList))
+def setup_unmapped(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    """What the modules' candidate lists found that no module uses yet, in one list (services/unmapped.py), with the ignored ones
+    flagged and the open count the getting-started list shows. Reads only (system.configure at the installation)."""
+    require(conn, principal, "system.configure", INSTALLATION)
+    return unmapped.collect(conn)
+
+
+class IgnoreBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    keys: list[str] = Field(min_length=1, max_length=200)
+    ignored: bool = True
+
+
+@router.put("/setup/unmapped/ignored", **wire(W.UnmappedIgnored))
+def setup_unmapped_ignore(body: IgnoreBody, request: Request, principal: Principal = Depends(current_principal),
+                          conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """Ignore (or restore) found items by key ("<kind>:<ref>"); audited as `setup.unmapped.ignore` with the kinds and the count."""
+    require(conn, principal, "system.configure", INSTALLATION)
+    keys = list(dict.fromkeys(k.strip() for k in body.keys))
+    bad = [k for k in keys if len(k) > 300 or ":" not in k or k.split(":", 1)[0] not in unmapped.KINDS or not k.split(":", 1)[1]]
+    if bad:
+        raise ApiError(422, "validation", t("unmapped.bad_key"), details={"fields": ["keys"]})
+    out = unmapped.set_ignored(conn, keys, body.ignored)
+    audit(conn, actor=principal, action="setup.unmapped.ignore", decision="allowed", resource_type="installation", resource_id="*",
+          request_id=_rid(request), details={"ignored": body.ignored, "count": len(keys), "kinds": sorted({k.split(":", 1)[0] for k in keys})})
+    return out
