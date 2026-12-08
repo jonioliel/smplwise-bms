@@ -372,3 +372,18 @@ def test_a_device_refusing_both_alarm_reads_keeps_naming_get_alarm_status(settin
     del fake.fail["GetAlarmStatus"]
     fake.alarms = {("motionAlarm", 1): True}
     assert ("VMD", 1) in {(x.raw_type, x.channel) for x in a.poll_events(pisr.AlarmTracker())}, "recovers as soon as it answers"
+
+
+def test_a_probe_made_before_the_firmware_was_read_is_stamped_later(settings, fake):
+    """The event loop probes before it reads GetDeviceInfo; the health monitor's refresh stamps the firmware on that answer, so a
+    later firmware change is still noticed (and a refresh with the same firmware asks nothing)."""
+    v2_device(fake)
+    make(settings, fake).api_level()  # no device info read yet
+    h = make(settings, fake)
+    h.device_info(refresh=True)
+    assert h.api_level() == "v2" and sent(fake, "GetSupportedAPIs") == 1
+    h.device_info(refresh=True)
+    assert h.api_level() == "v2" and sent(fake, "GetSupportedAPIs") == 1
+    fake.firmware = "1.4.13.99999B260101"
+    h.device_info(refresh=True)
+    assert h.api_level() == "v2" and sent(fake, "GetSupportedAPIs") == 2

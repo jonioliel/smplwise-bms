@@ -532,9 +532,15 @@ class ProvisionIsrAdapter:
         if self._info is None or refresh:
             self._info = self._xml("GetDeviceInfo", None, px.parse_device_info, timeout=HEALTH_TIMEOUT_S)
             firmware = self._info.get("firmware")
+            changed = False
             with _AUTH_LOCK:
                 hit = _SUPPORT.get(self.device_key)
-            if hit is not None and hit[2] is not None and firmware and hit[2] != firmware:
+                if hit is not None and firmware:
+                    if hit[2] is None:  # probed before the firmware was known (an adapter that had not read the device yet)
+                        _SUPPORT[self.device_key] = (hit[0], hit[1], firmware)
+                    else:
+                        changed = hit[2] != firmware
+            if changed:
                 self.invalidate_support()  # PROVISION-V2-2590: another firmware may speak another API generation
         return self._info
 
