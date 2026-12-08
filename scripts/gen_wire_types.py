@@ -175,6 +175,7 @@ FAMILIES_E: dict[str, tuple[str, tuple[str, ...]]] = {
     "IntercomMedia": ("wire-intercom-media.ts", ("intercom_media",)),
     "Quiet": ("wire-quiet.ts", ("quiet",)),
     "Settings": ("wire-settings.ts", ("settings",)),
+    "VideoServices": ("wire-video-services.ts", ("video_services",)),  # RELEASE-2590-ALL: the WEBRTC-REACH-2590 route
     "WiskeyInstallerClock": ("wire-wiskey-installer-clock.ts", ("wiskey_installer_clock",)),
     "WiskeyInstallerLifecycle": ("wire-wiskey-installer-lifecycle.ts", ("wiskey_installer_lifecycle",)),
     "WiskeyInstallerPlatform": ("wire-wiskey-installer-platform.ts", ("wiskey_installer_platform",)),

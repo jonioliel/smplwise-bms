@@ -26,6 +26,8 @@ from ..rbac import INSTALLATION, Principal, require
 from ..services import media_reach
 from ..services import video_services as vs
 from ..services import webrtc_reach
+from ..wire import video_services as W
+from ..wire import wire
 from ._common import rid as _rid  # CR-ROUTER-COMMON (review D5): the shared request helper
 
 router = APIRouter()
@@ -52,7 +54,7 @@ def list_video_services(request: Request, fresh: bool = False, principal: Princi
     return _view(request, conn, fresh)
 
 
-@router.get("/system/video-services/webrtc-reach")
+@router.get("/system/video-services/webrtc-reach", **wire(W.VideoServicesWebrtcReach))
 def webrtc_reach_check(request: Request, fresh: bool = False, principal: Principal = Depends(_admin_ro),
                        conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """WEBRTC-REACH-2590: whether live video over WebRTC can reach a viewer outside the site network, and the next step (administrators)."""
