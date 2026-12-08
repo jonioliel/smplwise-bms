@@ -12,11 +12,11 @@ import { tr } from '../i18n/msg/components';
  *   trying    not playing yet (connecting)                                             neutral
  */
 export type ArrivalMode = 'direct' | 'server' | 'switched' | 'still' | 'trying';
-export type ArrivalTone = 'ok' | 'warn' | 'still' | 'idle';
+type ArrivalTone = 'ok' | 'warn' | 'still' | 'idle';
 export type ArrivalWhy = 'network' | 'decode' | 'frozen' | '';
 export type ArrivalAction = 'retry-direct' | 'refresh' | 'economy';
 
-export interface ArrivalInput {
+interface ArrivalInput {
   status: string;
   transport: '' | 'webrtc' | 'mse';
   /** the player's viewer-facing transport choice (auto | webrtc | mse) */

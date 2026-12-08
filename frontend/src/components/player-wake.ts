@@ -20,7 +20,7 @@ export interface WakeDocumentLike {
   addEventListener(type: 'visibilitychange', fn: () => void): void;
   removeEventListener(type: 'visibilitychange', fn: () => void): void;
 }
-export interface WakeStorageLike {
+interface WakeStorageLike {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
 }
@@ -58,7 +58,7 @@ export function wakeSupported(nav: WakeNavigatorLike | null | undefined = typeof
 
 /** What the camera screen shows: `on` the lock is held (or will be while the video plays), `off` the viewer switched it off,
  * `unavailable` the browser has no API or refused the lock. */
-export type WakeView = 'on' | 'off' | 'unavailable';
+type WakeView = 'on' | 'off' | 'unavailable';
 
 /**
  * One holder of the screen lock for one screen. `set(true)` while the video plays (and the device's choice is on), `set(false)` when it
@@ -70,6 +70,8 @@ export class WakeKeeper {
   private sentinel: WakeSentinelLike | null = null;
   private pending: Promise<void> | null = null;
   private attached = false;
+  /** detach() was called: the screen is gone, nothing is asked any more (a late update of the gone screen must not take the lock back) */
+  private gone = false;
   /** the last request was refused (a battery saver, a permission policy) */
   refused = false;
 
@@ -89,6 +91,7 @@ export class WakeKeeper {
   }
 
   attach(): void {
+    this.gone = false;
     if (this.attached || !this.doc) return;
     this.doc.addEventListener('visibilitychange', this.onVisibility);
     this.attached = true;
@@ -97,12 +100,13 @@ export class WakeKeeper {
   detach(): void {
     if (this.attached && this.doc) this.doc.removeEventListener('visibilitychange', this.onVisibility);
     this.attached = false;
+    this.gone = true;
     void this.set(false);
   }
 
   /** Want the lock (true) or not (false); quiet when nothing changes. */
   set(want: boolean): Promise<void> {
-    this.want = want;
+    this.want = want && !this.gone;
     return this.sync();
   }
 
