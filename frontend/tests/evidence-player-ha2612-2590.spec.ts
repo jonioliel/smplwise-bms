@@ -1,0 +1,364 @@
+import { expect, test, type Page } from '@playwright/test';
+import { FAKE_MEDIA } from './live-fake-media';
+
+// PLAYER-HA2612-2590 (owner decisions 08.12; the approved mockup private/planning/mockup_player_shades_2026-12-08.html, tab "נגן מצלמה"):
+// the camera screen's digital zoom (the zoom group, double click, Ctrl + wheel, the hint of a plain wheel, the keys, drag, the mini-map
+// only while zoomed, x6 at most), the "how the video arrives" badge in plain words with its opaque explanation panel, the audio button
+// beside the "live" label, the screen kept on while watching (the Wake Lock API, stubbed here so its requests can be counted), the
+// floating window (stubbed: headless Chromium has no real one), and the camera wall's per-tile badge, the refreshing still and the offline
+// tile. Mocked backend and the drawn video of tests/live-fake-media.ts - nothing real is contacted.
+//   SW_BASE_URL=http://127.0.0.1:4791/ npx playwright test tests/evidence-player-ha2612-2590.spec.ts --workers=2
+
+const GIF = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
+const ENCODING = { main: { codec: 'H.264', webrtc: 'ok', gov_length: 50, fps: 25 }, sub: { codec: 'H.264', webrtc: 'ok', gov_length: 50, fps: 25 } };
+const CAMS = [
+  { id: 'c1', name: 'כניסה ראשית', status: 'online' },
+  { id: 'c2', name: 'שער אחורי', status: 'online', live_kind: 'still', still_refresh_s: 10 },
+  { id: 'c3', name: 'מחסן', status: 'offline' },
+  { id: 'c4', name: 'חניון', status: 'online' },
+];
+
+/** The Wake Lock and picture-in-picture stand-ins: every request / release is logged in `window.__wake` / `window.__pip`. */
+const STUBS = () => {
+  const w = window as unknown as Record<string, unknown>;
+  const wake: string[] = [];
+  w.__wake = wake;
+  if (!(w as { __noWake?: boolean }).__noWake) {
+    Object.defineProperty(navigator, 'wakeLock', {
+      configurable: true,
+      value: {
+        request: async (type: string) => {
+          wake.push(`request ${type}`);
+          const fns: (() => void)[] = [];
+          const s = {
+            released: false,
+            release: async () => {
+              if (s.released) return;
+              s.released = true;
+              wake.push('release');
+              fns.forEach((f) => f());
+            },
+            addEventListener: (_t: string, f: () => void) => fns.push(f),
+          };
+          return s;
+        },
+      },
+    });
+  }
+  const pip: string[] = [];
+  w.__pip = pip;
+  let floating: HTMLVideoElement | null = null;
+  Object.defineProperty(Document.prototype, 'pictureInPictureEnabled', { configurable: true, get: () => true });
+  Object.defineProperty(Document.prototype, 'pictureInPictureElement', { configurable: true, get: () => floating });
+  (Document.prototype as unknown as { exitPictureInPicture: () => Promise<void> }).exitPictureInPicture = async function () {
+    const v = floating;
+    floating = null;
+    pip.push('exit');
+    v?.dispatchEvent(new Event('leavepictureinpicture'));
+  };
+  (HTMLVideoElement.prototype as unknown as { requestPictureInPicture: () => Promise<unknown> }).requestPictureInPicture = async function (this: HTMLVideoElement) {
+    floating = this;
+    pip.push('request');
+    this.dispatchEvent(new Event('enterpictureinpicture'));
+    return {};
+  };
+};
+
+async function setup(page: Page, o: { noWake?: boolean } = {}) {
+  await page.addInitScript((x) => {
+    const w = window as unknown as Record<string, unknown>;
+    w.__rtc = { main: 'ok', sub: 'ok' };
+    if (x.noWake) w.__noWake = true;
+    try {
+      localStorage.setItem('sw.wall.count', '4');
+      localStorage.removeItem('sw.wall.quality');
+      localStorage.removeItem('sw.wall.cols');
+      localStorage.removeItem('sw.live.works');
+      localStorage.removeItem('sw.player.keep_awake');
+    } catch {
+      /* storage unavailable */
+    }
+  }, { noWake: !!o.noWake });
+  await page.addInitScript(FAKE_MEDIA);
+  await page.addInitScript(STUBS);
+  await page.route('**/api/v1/**', async (route) => {
+    const p = new URL(route.request().url()).pathname.replace(/^.*\/api\/v1\//, '');
+    const json = (body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+    if (p === 'me') {
+      const perms = ['video.live'];
+      return json({ user: { id: 'u', username: 'dana', display_name: 'Dana', source: 'ingress' }, channel: 'local', remote: null, bindings: [], permissions_installation: perms, permissions_any: perms, has_access: true, permission_revision: 1, bootstrap_state: 'done' });
+    }
+    if (p === 'me/prefs') return json({ prefs: {}, stored: [], updated_at: null });
+    if (p === 'media/video-policy') return json({ choice: 'webrtc', source: 'installation', explicit: true, installation: 'webrtc', personal: null, channel: 'local', order: ['webrtc'], remote: null });
+    if (p === 'cameras') {
+      const cameras = CAMS.map((c, i) => ({ recorder_id: 'r', channel: i + 1, name_source: 'nvr', alias: null, enabled: true, sort_order: i, grid_col_span: 1, main_track: 1, sub_track: 2, last_seen_at: null, can_view_live: true, encoding: ENCODING, ...c }));
+      return json({ cameras, recorder: null, can_sync: false, media: {} });
+    }
+    if (p === 'settings') return json({ settings: { 'media.transport_default': 'webrtc', 'media.max_live_sessions': 16, 'media.wall_profile': 'sub', 'media.video_notices': 'false', 'snapshots.max_age_s': 60, 'ui.wall_phone_bar': 'icons' }, can_edit: false });
+    if (p === 'health/summary') return json({ status: 'ok', items: [], checked_at: '2026-12-08T00:00:00Z', version: 'test' });
+    if (/^cameras\/[^/]+\/snapshot\.jpg$/.test(p)) return route.fulfill({ status: 200, contentType: 'image/jpeg', body: GIF });
+    return json({ code: 'not_found', user_message: 'לא נמצא', retryable: false, correlation_id: '', details: {} }, 404);
+  });
+}
+
+const cam = (page: Page) => page.locator('live-camera');
+const player = (page: Page) => cam(page).locator('sw-live-player');
+const zoomBox = (page: Page) => player(page).locator('[data-zoom-box]');
+const zoomValue = (page: Page) => cam(page).locator('[data-zoom-value]');
+const level = async (page: Page) => Number(await zoomBox(page).getAttribute('data-zoom'));
+
+async function openCamera(page: Page, id = 'c1') {
+  await page.goto(`/?design=a#/live/cameras/${id}`);
+  await page.waitForSelector('sw-app');
+  if (id === 'c1' || id === 'c4') await expect.poll(() => player(page).evaluate((p) => (p as unknown as { status: string }).status), { timeout: 20_000 }).toBe('playing');
+}
+
+test.describe('PLAYER-HA2612-2590: the camera player', () => {
+  test.skip(process.env.SW_LIVE === '1', 'mocked-backend spec');
+
+  test('the badge says how the video arrives in plain words; a press opens the opaque panel (the technical name only there); Escape closes it', async ({ page }, info) => {
+    await setup(page);
+    await openCamera(page);
+    const badge = player(page).locator('.vbadge.arr');
+    await expect(badge).toHaveAttribute('data-arrival', 'direct');
+    await expect(badge.locator('[data-arrival-words]')).toHaveText('קו ישיר · איכות גבוהה');
+    await expect(badge).not.toContainText('WebRTC');
+    await expect(badge).toHaveAttribute('aria-expanded', 'false');
+    // the live label no longer carries the technical name, and the audio button sits beside it (decision 9)
+    await expect(player(page).locator('.hudrow .status')).toHaveText('חי');
+    await expect(player(page).locator('.hudrow .mute')).toBeVisible();
+    await badge.click();
+    const pop = player(page).locator('[data-arrival-pop] .pop');
+    await expect(pop).toBeVisible();
+    await expect(badge).toHaveAttribute('aria-expanded', 'true');
+    await expect(pop).toHaveAttribute('role', 'dialog');
+    await expect(player(page).locator('sw-arrival-panel [data-arrival-method]')).toHaveText('WebRTC · main');
+    await expect(player(page).locator('sw-arrival-panel [data-arrival-quality]')).toHaveText('גבוהה (הזרם הראשי)');
+    // opaque: the panel's background has no transparency
+    const bg = await pop.evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(bg, `panel background ${bg}`).not.toMatch(/rgba\([^)]*,\s*0(\.\d+)?\)$/);
+    await page.screenshot({ path: info.outputPath(`arrival-panel-${info.project.name}.png`) });
+    await page.keyboard.press('Escape');
+    await expect(pop).toBeHidden();
+    await expect(badge).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  test('digital zoom: the group (+, the level, -), up to x6; the mini-map only while zoomed; a press on the level goes back', async ({ page }, info) => {
+    test.skip(info.project.name === 'mobile', 'the gestures of a phone: the next test');
+    await setup(page);
+    await openCamera(page);
+    const mm = player(page).locator('[data-minimap]');
+    await expect(zoomValue(page)).toHaveText('1.0×');
+    await expect(cam(page).locator('[data-zoom-out]')).toBeDisabled();
+    await expect(mm).not.toHaveClass(/show/);
+    await cam(page).locator('[data-zoom-in]').click();
+    await expect(zoomValue(page)).toHaveText('1.5×');
+    await expect(mm).toHaveClass(/show/);
+    for (let i = 0; i < 6; i++) if (await cam(page).locator('[data-zoom-in]').isEnabled()) await cam(page).locator('[data-zoom-in]').click();
+    await expect(zoomValue(page)).toHaveText('6.0×');
+    await expect(cam(page).locator('[data-zoom-in]')).toBeDisabled();
+    expect(await level(page)).toBe(6);
+    // the mini-map's frame is a sixth of the picture
+    const view = await player(page).locator('[data-minimap-view]').evaluate((el) => (el as HTMLElement).style.width);
+    expect(parseFloat(view)).toBeCloseTo(100 / 6, 1);
+    await page.screenshot({ path: info.outputPath(`zoom-x6-${info.project.name}.png`) });
+    await zoomValue(page).click();
+    await expect(zoomValue(page)).toHaveText('1.0×');
+    await expect(mm).not.toHaveClass(/show/);
+  });
+
+  test('digital zoom: double click, Ctrl + wheel, a plain wheel only shows the hint, the keys, drag with edge resistance, the mini-map jumps', async ({ page }, info) => {
+    test.skip(info.project.name === 'mobile', 'mouse and keyboard');
+    await setup(page);
+    await openCamera(page);
+    const box = zoomBox(page);
+    const r = (await box.boundingBox())!;
+    // a plain wheel: the hint, no zoom
+    await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
+    await page.mouse.wheel(0, 120);
+    await expect(player(page).locator('[data-zoom-hint]')).toHaveClass(/show/);
+    expect(await level(page)).toBe(1);
+    // Ctrl + wheel up: in
+    await page.keyboard.down('Control');
+    await page.mouse.wheel(0, -300);
+    await page.keyboard.up('Control');
+    await expect.poll(() => level(page)).toBeGreaterThan(1.5);
+    await zoomValue(page).click();
+    await expect.poll(() => level(page)).toBe(1);
+    // double click: x2.5 at the point; again: back
+    await page.mouse.click(r.x + r.width * 0.25, r.y + r.height * 0.25);
+    await page.mouse.click(r.x + r.width * 0.25, r.y + r.height * 0.25);
+    await expect.poll(() => level(page)).toBe(2.5);
+    // drag: the picture follows; past the edge it springs back inside
+    const before = await player(page).locator('[data-zoom-pic]').evaluate((el) => (el as HTMLElement).style.transform);
+    await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(r.x + r.width / 2 - 120, r.y + r.height / 2 - 60, { steps: 6 });
+    await page.mouse.up();
+    const after = await player(page).locator('[data-zoom-pic]').evaluate((el) => (el as HTMLElement).style.transform);
+    expect(after).not.toBe(before);
+    await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(r.x + r.width / 2 + 600, r.y + r.height / 2 + 600, { steps: 8 });
+    await page.mouse.up();
+    await expect.poll(() => player(page).locator('[data-zoom-pic]').evaluate((el) => (el as HTMLElement).style.transform)).toBe('translate(0px, 0px) scale(2.5)');
+    // the mini-map: a press in its bottom-right corner moves the view there
+    const mm = (await player(page).locator('[data-minimap]').boundingBox())!;
+    await page.mouse.click(mm.x + mm.width - 2, mm.y + mm.height - 2);
+    const frame = await player(page).locator('[data-minimap-view]').evaluate((el) => ({ l: parseFloat((el as HTMLElement).style.left), t: parseFloat((el as HTMLElement).style.top) }));
+    expect(frame.l).toBeCloseTo(60, 0);
+    expect(frame.t).toBeCloseTo(60, 0);
+    // keys on the focused picture: 0 back, + in, Escape back
+    await box.focus();
+    await page.keyboard.press('0');
+    await expect.poll(() => level(page)).toBe(1);
+    await page.keyboard.press('+');
+    await expect.poll(() => level(page)).toBeCloseTo(1.35, 2);
+    await page.keyboard.press('Escape');
+    await expect.poll(() => level(page)).toBe(1);
+  });
+
+  test('phone: pinch zooms (two touch pointers), double tap zooms, the panel rises from the bottom', async ({ page }, info) => {
+    test.skip(info.project.name !== 'mobile', 'a phone');
+    await setup(page);
+    await openCamera(page);
+    const box = zoomBox(page);
+    const r = (await box.boundingBox())!;
+    const cx = r.x + r.width / 2;
+    const cy = r.y + r.height / 2;
+    // a pinch: two pointers moving apart (dispatched as pointer events - the surface follows pointer events, as a touch screen sends them)
+    await box.evaluate((el, p) => {
+      const ev = (type: string, id: number, x: number, y: number) => el.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', clientX: x, clientY: y, bubbles: true, composed: true, isPrimary: id === 1 }));
+      ev('pointerdown', 1, p.cx - 20, p.cy);
+      ev('pointerdown', 2, p.cx + 20, p.cy);
+      for (let i = 1; i <= 5; i++) {
+        ev('pointermove', 1, p.cx - 20 - i * 12, p.cy);
+        ev('pointermove', 2, p.cx + 20 + i * 12, p.cy);
+      }
+      ev('pointerup', 1, p.cx - 80, p.cy);
+      ev('pointerup', 2, p.cx + 80, p.cy);
+    }, { cx, cy });
+    await expect.poll(() => level(page)).toBeGreaterThan(3.5);
+    await zoomValue(page).click();
+    await expect.poll(() => level(page)).toBe(1);
+    await page.mouse.click(cx, cy);
+    await page.mouse.click(cx, cy);
+    await expect.poll(() => level(page)).toBe(2.5);
+    await page.screenshot({ path: info.outputPath('zoom-phone.png') });
+    await player(page).locator('.vbadge.arr').click();
+    const pop = player(page).locator('[data-arrival-pop] .pop');
+    await expect(pop).toBeVisible();
+    const pb = (await pop.boundingBox())!;
+    const vh = page.viewportSize()!.height;
+    expect(Math.round(pb.y + pb.height)).toBeGreaterThanOrEqual(vh - 1); // a bottom sheet
+    await page.screenshot({ path: info.outputPath('arrival-sheet-phone.png') });
+    await player(page).locator('[data-pop-scrim]').click({ position: { x: 10, y: 10 } });
+    await expect(pop).toBeHidden();
+  });
+
+  test('the screen stays on while the video plays (decision 5): requested once, released by the off switch and when leaving the camera', async ({ page }) => {
+    await setup(page);
+    await openCamera(page);
+    const wake = () => page.evaluate(() => (window as unknown as { __wake: string[] }).__wake.slice());
+    await expect.poll(wake).toEqual(['request screen']);
+    const mark = cam(page).locator('[data-awake]');
+    await expect(mark).toHaveAttribute('data-awake', 'on');
+    await mark.click();
+    const sw = cam(page).locator('[data-awake-pop] [data-awake-switch]');
+    await expect(sw).toBeVisible();
+    await sw.click();
+    await expect.poll(wake).toEqual(['request screen', 'release']);
+    await expect(mark).toHaveAttribute('data-awake', 'off');
+    expect(await page.evaluate(() => localStorage.getItem('sw.player.keep_awake'))).toBe('false');
+    await sw.click();
+    await expect.poll(wake).toEqual(['request screen', 'release', 'request screen']);
+    await page.keyboard.press('Escape');
+    await page.goto('/?design=a#/live/wall');
+    await expect.poll(wake).toEqual(['request screen', 'release', 'request screen', 'release']);
+  });
+
+  test('a browser without the Wake Lock API: the mark is grey ("may turn off"), nothing breaks', async ({ page }) => {
+    await setup(page, { noWake: true });
+    await page.addInitScript(() => {
+      try {
+        Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: undefined });
+      } catch {
+        /* not redefinable */
+      }
+    });
+    await openCamera(page);
+    await expect(cam(page).locator('[data-awake]')).toHaveAttribute('data-awake', 'unavailable');
+  });
+
+  test('picture-in-picture: the key floats the video, the player says where it went, "bring it back here" returns it', async ({ page }) => {
+    await setup(page);
+    await openCamera(page);
+    const key = cam(page).locator('[data-pip-button]');
+    await expect(key).toBeVisible();
+    await expect(key).toHaveAttribute('aria-pressed', 'false');
+    await key.click();
+    await expect(player(page).locator('[data-pip-hold]')).toBeVisible();
+    await expect(key).toHaveAttribute('aria-pressed', 'true');
+    await player(page).locator('[data-pip-return]').click();
+    await expect(player(page).locator('[data-pip-hold]')).toHaveCount(0);
+    expect(await page.evaluate(() => (window as unknown as { __pip: string[] }).__pip)).toEqual(['request', 'exit']);
+  });
+
+  test('a browser without picture-in-picture draws no floating-window key', async ({ page }) => {
+    await setup(page);
+    await page.addInitScript(() => {
+      Object.defineProperty(Document.prototype, 'pictureInPictureEnabled', { configurable: true, get: () => false });
+    });
+    await openCamera(page);
+    await expect(cam(page).locator('[data-zoom-group]')).toBeVisible();
+    await expect(cam(page).locator('[data-pip-button]')).toHaveCount(0);
+  });
+
+  test('a camera with stills only: the refreshing-picture badge with its countdown and bar, the zoom works on the still', async ({ page }, info) => {
+    await setup(page);
+    await openCamera(page, 'c2');
+    const tile = cam(page).locator('sw-camera-tile[data-live-still]');
+    const badge = tile.locator('[data-arrival="still"]');
+    await expect(badge.locator('[data-arrival-words]')).toHaveText('תמונה מתרעננת');
+    await expect(badge.locator('[data-arrival-countdown]')).toContainText(/עוד \d+ שנ׳/);
+    await expect(tile.locator('[data-still-bar]')).toBeAttached();
+    await cam(page).locator('[data-zoom-in]').click();
+    await expect(zoomValue(page)).toHaveText('1.5×');
+    await expect(tile.locator('[data-minimap]')).toHaveClass(/show/);
+    await badge.click();
+    await expect(tile.locator('sw-arrival-panel [data-arrival-action="refresh"]')).toBeVisible();
+    await page.screenshot({ path: info.outputPath(`still-panel-${info.project.name}.png`) });
+  });
+
+  test('the camera wall: a short badge per live tile, the refreshing still, the offline tile without a badge; a badge press does not open the camera', async ({ page }, info) => {
+    await setup(page);
+    await page.goto('/?design=a#/live/wall');
+    await page.waitForSelector('live-wall');
+    const tile = (id: string) => page.locator(`live-wall sw-camera-tile[data-cam="${id}"]`);
+    await expect(tile('c1').locator('sw-live-player .vbadge.arr')).toHaveAttribute('data-arrival', 'direct', { timeout: 20_000 });
+    const words = tile('c1').locator('sw-live-player [data-arrival-words]');
+    if (info.project.name === 'mobile') await expect(words).toBeHidden(); // a narrow tile: the dot and the glyph only
+    else await expect(words).toHaveText('ישיר');
+    await expect(tile('c2').locator('[data-arrival="still"] [data-arrival-words]')).toHaveText('תמונה מתרעננת');
+    await expect(tile('c2').locator('[data-still-bar]')).toBeAttached();
+    await expect(tile('c3')).toHaveAttribute('state', 'offline');
+    await expect(tile('c3').locator('[data-arrival]')).toHaveCount(0);
+    await page.screenshot({ path: info.outputPath(`wall-${info.project.name}.png`) });
+    await tile('c1').locator('sw-live-player .vbadge.arr').click();
+    await expect(tile('c1').locator('sw-live-player [data-arrival-pop] .pop')).toBeVisible();
+    await expect(page).toHaveURL(/#\/live\/wall/);
+    await page.screenshot({ path: info.outputPath(`wall-panel-${info.project.name}.png`) });
+    await page.keyboard.press('Escape');
+    await expect(page).toHaveURL(/#\/live\/wall/);
+  });
+
+  test('the demo camera has no dead PTZ zoom keys: its zoom group zooms the scene', async ({ page }, info) => {
+    test.skip(info.project.name !== 'desktop', 'one size is enough');
+    await page.goto('/?design=a#/live/cameras/cam-1');
+    await page.waitForSelector('live-camera');
+    await expect(cam(page).locator('[aria-label="זום פנימה"], [aria-label="זום החוצה"]')).toHaveCount(0);
+    await cam(page).locator('[data-zoom-in]').click();
+    await expect(zoomValue(page)).toHaveText('1.5×');
+    await expect(cam(page).locator('sw-zoom-surface[data-demo-zoom] [data-zoom-box]')).toHaveAttribute('data-zoom', '1.50');
+  });
+});

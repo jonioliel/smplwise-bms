@@ -128,6 +128,11 @@ export const ICON_PATHS: Record<string, string> = {
   qr: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3M21 14v3h-3M14 21h3M21 21h.01"/>',
   // CR-WATER78: the water meters' empty state (the mockup's drop)
   drop: '<path d="M12 3.5C9 7.5 6 10.6 6 14a6 6 0 0 0 12 0c0-3.4-3-6.5-6-10.5z"/>',
+  // PLAYER-HA2612-2590 (the approved player mockup of 08.12): the floating window, a screen (the route drawing's "this screen") and the
+  // screen kept on while watching
+  pip: '<rect x="3" y="5" width="18" height="14" rx="1.5"/><rect x="12" y="12" width="7" height="5" rx="0.8"/>',
+  screen: '<rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M9 20h6M12 16v4"/>',
+  awake: '<rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M9 20h6M12 16v4"/><circle cx="12" cy="10.5" r="2"/>',
 };
 
 

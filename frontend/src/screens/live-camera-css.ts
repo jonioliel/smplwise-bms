@@ -628,4 +628,101 @@ export const liveCameraStyles = [css`
       border-color: transparent;
       box-shadow: var(--sw-shadow-2);
     }
+    /* PLAYER-HA2612-2590 (the approved player mockup of 08.12): the digital zoom group (minus, the level, plus), the floating-window key
+       pressed while the video floats, the "screen stays on" mark and its panel's content. The keys keep the deck's own look. */
+    .round .zoomg {
+      display: inline-flex;
+      align-items: center;
+      block-size: 44px;
+      border: 1px solid var(--sw-border);
+      border-radius: var(--sw-r-pill);
+      background: var(--sw-surface);
+      box-shadow: var(--sw-shadow-1);
+    }
+    .round .zoomg button {
+      inline-size: auto;
+      min-inline-size: 44px;
+      block-size: 100%;
+      border: 0;
+      border-radius: var(--sw-r-pill);
+      background: transparent;
+      box-shadow: none;
+      color: var(--sw-heading);
+      font: inherit;
+    }
+    .round .zoomg .zv {
+      min-inline-size: 54px;
+      padding-inline: 6px;
+      font-weight: var(--sw-fw-bold);
+      font-variant-numeric: tabular-nums;
+      direction: ltr;
+    }
+    .round .zoomg button:disabled {
+      opacity: var(--sw-disabled-opacity, 0.45);
+      cursor: default;
+      box-shadow: none;
+    }
+    .round button[aria-pressed='true'] {
+      background: var(--sw-accent);
+      border-color: var(--sw-accent);
+      color: var(--sw-text-inverse);
+    }
+    .round .awake {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      inline-size: auto;
+      block-size: 44px;
+      padding: 0 14px;
+      border-radius: var(--sw-r-pill);
+      border-color: transparent;
+      background: var(--sw-success-soft);
+      color: var(--sw-success-text);
+      box-shadow: none;
+      font: inherit;
+      font-size: var(--sw-fs-sm);
+      font-weight: var(--sw-fw-semibold);
+      white-space: nowrap;
+    }
+    .round .awake:not([data-awake='on']) {
+      background: var(--sw-offline-soft);
+      color: var(--sw-offline-text, var(--sw-text-2));
+    }
+    /* the deck's key hover (surface, shadow) does not repaint the mark */
+    .round .awake:hover {
+      background: var(--sw-success-soft);
+      color: var(--sw-success-text);
+    }
+    .round .awake:not([data-awake='on']):hover {
+      background: var(--sw-offline-soft);
+      color: var(--sw-offline-text, var(--sw-text-2));
+    }
+    @media (max-width: 599px) {
+      .round .awake {
+        inline-size: 44px;
+        padding: 0;
+        justify-content: center;
+      }
+      .round .awake .tx {
+        display: none;
+      }
+    }
+    .pop-lead,
+    .pop-fine {
+      margin: 0;
+      color: var(--sw-text-2);
+    }
+    .pop-fine {
+      font-size: var(--sw-fs-xs);
+      color: var(--sw-text-3);
+    }
+    .pop-switch {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-block-size: 44px;
+      font-weight: var(--sw-fw-semibold);
+      color: var(--sw-heading);
+    }
   `, bubbleChrome];
