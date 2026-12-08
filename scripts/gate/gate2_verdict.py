@@ -160,6 +160,29 @@ def side_records(rpath: Path) -> list[str]:
     return out
 
 
+def env_tag(i: dict) -> str:
+    """GATE-OOM-2590: "[environment: oom] " for an item the engine marked as the machine's (a process the OOM killer took)."""
+    return f"[environment: {i['environment']}] " if i.get("environment") else ""
+
+
+def environment_lines(report: dict) -> list[str]:
+    """GATE-OOM-2590: the shards the engine re-ran alone after a kill (RECOVERED - not failures), the OOM kills of the run and the
+    memory plan, so the reader sees at once whether a red came from the machine or from the product."""
+    env = report.get("environment") or {}
+    rec = [i for i in report.get("items", []) if i.get("status") == "RECOVERED"]
+    if not env and not rec:
+        return []
+    out = ["", "## Environment (memory / OOM; not product results)", ""]
+    mp = env.get("memory_plan") or {}
+    if mp.get("note"):
+        out.append(f"- memory plan: {mp['note']}")
+    if "kernel_log" in env:
+        out.append(f"- OOM kills in the kernel log ({env['kernel_log']}): {len(env.get('oom_events') or [])}"
+                   + (f"; the gate cgroup's oom_kill counter +{env['cgroup_oom_kills']}" if env.get("cgroup_oom_kills") is not None else ""))
+    out += [f"- [{i['category']}] {i['id']}: {i.get('reason', '')[:220]}" for i in rec]
+    return out
+
+
 def summary_md(report: dict, sel: dict | None, c: dict, probs: list[str], branch: str, rpath: Path, second: bool,
                qsection: list[str] | None = None) -> str:
     v = report.get("verdict")
@@ -186,8 +209,9 @@ def summary_md(report: dict, sel: dict | None, c: dict, probs: list[str], branch
     else:
         lines.append("- selection: none (full tier)")
     lines += side_records(rpath)
-    lines += ["", f"## Hard failures ({len(c['hard'])})", ""] + [f"- [{i['category']}] {i['id']} {i.get('reason', '')[:160]}" for i in c["hard"]] + ["- (none)"] * (not c["hard"])
-    lines += ["", f"## Test failures ({len(c['real'])})", ""] + [f"- [{i['category']}] {i['id'][:160]} - {i.get('reason', '')[:120]}" for i in c["real"]] + ["- (none)"] * (not c["real"])
+    lines += environment_lines(report)
+    lines += ["", f"## Hard failures ({len(c['hard'])})", ""] + [f"- [{i['category']}] {i['id']} {env_tag(i)}{i.get('reason', '')[:160]}" for i in c["hard"]] + ["- (none)"] * (not c["hard"])
+    lines += ["", f"## Test failures ({len(c['real'])})", ""] + [f"- [{i['category']}] {i['id'][:160]} - {env_tag(i)}{i.get('reason', '')[:120]}" for i in c["real"]] + ["- (none)"] * (not c["real"])
     lines += ["", f"## Quarantined failures ({len(c['quarantined'])})", ""] + \
              [f"- [{i['category']}] {i['id'][:150]} - ticket {e['ticket']}, expires {e['expires']}" for i, e in c["quarantined"]] + ["- (none)"] * (not c["quarantined"])
     lines += ["", f"## Flaky (failed once, passed alone): {len(c['flaky'])}", ""] + [f"- [{i['category']}] {i['id'][:160]}" for i in c["flaky"][:40]] + ["- (none)"] * (not c["flaky"])
