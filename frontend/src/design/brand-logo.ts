@@ -21,6 +21,11 @@ export type LogoSide = 'start' | 'end';
 /** LOGOSIDE-295: the company / installer logo's own scale; `same` follows the general scale. */
 export type CompanySize = 'same' | LogoSize;
 export type TitleMode = 'both' | 'dev' | 'project';
+/** LOGO-INSTALLER-2590: where the installer logo sits - beside the developer logo (on the side chosen for it; the behaviour before 2.59)
+ * or beside the SmplWise logo in the corner row. */
+export type InstallerPlacement = 'with_company' | 'with_product';
+/** LOGO-INSTALLER-2590: on which screens the installer logo shows - every screen, or the sign-in page and the main / home screen only. */
+export type InstallerScreens = 'all' | 'signin_home';
 export type CompanyKind = 'developer' | 'management' | 'other';
 
 export const LOGO_SIZES: readonly LogoSize[] = ['s', 'm', 'l', 'xl'];
@@ -29,6 +34,8 @@ export const COMPANY_SIZES: readonly CompanySize[] = ['same', 's', 'm', 'l', 'xl
 export const DARK_MODES: readonly DarkMode[] = ['plate', 'file', 'invert'];
 export const TITLE_MODES: readonly TitleMode[] = ['both', 'dev', 'project'];
 export const COMPANY_KINDS: readonly CompanyKind[] = ['developer', 'management', 'other'];
+export const INSTALLER_PLACEMENTS: readonly InstallerPlacement[] = ['with_company', 'with_product'];
+export const INSTALLER_SCREENS: readonly InstallerScreens[] = ['all', 'signin_home'];
 const TITLE_PREFIX_DEFAULT = 'Smplwise Arx';
 
 /** The brand block as the backend sends it (`/me.brand`, `GET /brand`; `GET /brand/public` has the first three fields only). */
@@ -41,7 +48,7 @@ export interface BrandView {
   title?: { prefix: string; mode: TitleMode };
   project?: { name: string };
   /** WHITELABEL097-295: the installer company's profile; the backend sends `{ enabled: false }` and nothing else while it is off. */
-  installer?: { enabled: boolean; name?: string; contact?: string; accent?: string; logo_file?: Record<LogoVariant, string | null> };
+  installer?: { enabled: boolean; name?: string; contact?: string; accent?: string; placement?: string; screens?: string; logo_file?: Record<LogoVariant, string | null> };
 }
 
 /** The installer (white-label) profile as the placements read it; `enabled` false = the SmplWise branding only. */
@@ -51,6 +58,9 @@ export interface InstallerState {
   contact: string;
   /** a preset id of design/brand.ts, or 'default' */
   accent: string;
+  /** LOGO-INSTALLER-2590 */
+  placement: InstallerPlacement;
+  screens: InstallerScreens;
   files: Record<LogoVariant, string | null>;
 }
 
@@ -69,7 +79,7 @@ export interface BrandLogoState {
   wl: InstallerState;
 }
 
-export const EMPTY_INSTALLER: InstallerState = { enabled: false, name: '', contact: '', accent: 'default', files: { light: null, dark: null } };
+export const EMPTY_INSTALLER: InstallerState = { enabled: false, name: '', contact: '', accent: 'default', placement: 'with_company', screens: 'all', files: { light: null, dark: null } };
 
 const CACHE_KEY = 'sw.ui.brandlogo';
 
@@ -101,9 +111,23 @@ export function installerFromView(v: BrandView['installer'] | null | undefined):
     name: typeof v.name === 'string' ? v.name : '',
     contact: typeof v.contact === 'string' ? v.contact : '',
     accent,
+    placement: oneOf(INSTALLER_PLACEMENTS, v.placement, EMPTY_INSTALLER.placement),
+    screens: oneOf(INSTALLER_SCREENS, v.screens, EMPTY_INSTALLER.screens),
     files: { light: file(v.logo_file?.light), dark: file(v.logo_file?.dark) },
   };
 }
+
+/** LOGO-INSTALLER-2590: where the shell draws the installer logo on a screen - beside the developer logo (`company`), beside the SmplWise
+ * logo (`product`) or nowhere (`null`: the profile is off, or it shows on the sign-in page and the home screen only and this is another
+ * screen). `home` = the main / home screen. The sign-in card is not a shell screen: it always shows the installer block while the profile is on. */
+export function installerSlot(w: InstallerState, home: boolean): 'company' | 'product' | null {
+  if (!w.enabled) return null;
+  if (w.screens === 'signin_home' && !home) return null;
+  return w.placement === 'with_product' ? 'product' : 'company';
+}
+
+/** The installer profile has at least one logo file (the shell keeps no row / separator for a logo that is not drawn). */
+export const installerHasLogo = (w: InstallerState): boolean => w.enabled && !!(w.files.light || w.files.dark);
 
 /** A server (or cached) brand block as state; anything unknown reads as the default, so a corrupt value never reaches the page. */
 export function brandFromView(v: Partial<BrandView> | null | undefined, base: BrandLogoState = EMPTY_BRAND): BrandLogoState {
@@ -155,7 +179,7 @@ export function setBrandView(view: Partial<BrandView> | null | undefined, opts: 
   }
   state = next;
   try {
-    localStorage.setItem(CACHE_KEY, JSON.stringify({ company: { name: next.companyName, kind: next.kind, logo_file: next.files, logo: next.files }, size: next.size, logo_side: next.logoSide, company_logo_size: next.companySize, dark_mode: next.darkMode, title: { prefix: next.titlePrefix, mode: next.titleMode }, project: { name: next.projectName }, installer: { enabled: next.wl.enabled, name: next.wl.name, contact: next.wl.contact, accent: next.wl.accent, logo_file: next.wl.files } }));
+    localStorage.setItem(CACHE_KEY, JSON.stringify({ company: { name: next.companyName, kind: next.kind, logo_file: next.files, logo: next.files }, size: next.size, logo_side: next.logoSide, company_logo_size: next.companySize, dark_mode: next.darkMode, title: { prefix: next.titlePrefix, mode: next.titleMode }, project: { name: next.projectName }, installer: { enabled: next.wl.enabled, name: next.wl.name, contact: next.wl.contact, accent: next.wl.accent, placement: next.wl.placement, screens: next.wl.screens, logo_file: next.wl.files } }));
   } catch {
     /* private window / blocked storage: the cache is a convenience */
   }

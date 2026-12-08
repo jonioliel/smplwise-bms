@@ -3,7 +3,7 @@
 | Route | Who |
 |---|---|
 | `GET /brand/white-label` | any session: the full profile (also while off) and the facts of the stored logos |
-| `PUT /brand/white-label` | system.configure: enabled, name, contact, accent (a preset id) |
+| `PUT /brand/white-label` | system.configure: enabled, name, contact, accent (a preset id), placement, screens (LOGO-INSTALLER-2590) |
 | `POST /brand/white-label/logo/{variant}` | system.configure: multipart `file`; PNG / SVG / WebP / JPEG by content, <= 2 MB |
 | `DELETE /brand/white-label/logo/{variant}` | system.configure |
 | `GET /brand/white-label/logo/{variant}` | any session: the current image, no-store (the preview in Settings, also while off) |
@@ -35,8 +35,11 @@ from ..error_text import tpl
 router = APIRouter()
 
 _STAMPED = re.compile(r"^([0-9a-f]{16})\.(png|svg)$")
-_FIELD_KEY = {"enabled": wl.K_ENABLED, "name": wl.K_NAME, "contact": wl.K_CONTACT, "accent": wl.K_ACCENT}
-_FIELD_TEXT = {"enabled": "מתג המיתוג", "name": "שם המתקין", "contact": "שורת יצירת קשר", "accent": "צבע הדגשה"}
+_FIELD_KEY = {"enabled": wl.K_ENABLED, "name": wl.K_NAME, "contact": wl.K_CONTACT, "accent": wl.K_ACCENT, "placement": wl.K_PLACEMENT, "screens": wl.K_SCREENS}
+_FIELD_TEXT = {"enabled": "מתג המיתוג", "name": "שם המתקין", "contact": "שורת יצירת קשר", "accent": "צבע הדגשה", "placement": "מיקום הלוגו",
+               "screens": "מסכים שבהם הלוגו מוצג"}
+# LOGO-INSTALLER-2590: the audit names the new value of these choices (not free text, nothing personal in them)
+_AUDIT_VALUE = {wl.K_PLACEMENT: "placement", wl.K_SCREENS: "screens"}
 
 
 @router.get("/brand/white-label")
@@ -50,6 +53,8 @@ class WhiteLabelBody(BaseModel):
     name: str | None = Field(default=None, max_length=200)
     contact: str | None = Field(default=None, max_length=400)
     accent: str | None = Field(default=None, max_length=40)
+    placement: str | None = Field(default=None, max_length=40)
+    screens: str | None = Field(default=None, max_length=40)
 
 
 @router.put("/brand/white-label")
@@ -65,7 +70,8 @@ def wl_put(body: WhiteLabelBody, request: Request, principal: Principal = Depend
         set_setting(conn, key, value)
     if changes:
         audit(conn, actor=principal, action="brand.installer.update", decision="allowed", resource_type="installation", resource_id="*", request_id=_rid(request),
-              details={"keys": sorted(changes), **({"enabled": changes[wl.K_ENABLED] == "1"} if wl.K_ENABLED in changes else {})})
+              details={"keys": sorted(changes), **({"enabled": changes[wl.K_ENABLED] == "1"} if wl.K_ENABLED in changes else {}),
+                       **{name: changes[key] for key, name in _AUDIT_VALUE.items() if key in changes}})
     return wl.full_view(conn)
 
 
@@ -142,5 +148,6 @@ def wl_pack_import(request: Request, file: UploadFile = File(...), principal: Pr
         pack = wl.parse_pack(data)
     wl.apply_pack(conn, pack, principal.username or principal.user_id)
     audit(conn, actor=principal, action="brand.installer.pack.import", decision="allowed", resource_type="installation", resource_id="*", request_id=_rid(request),
-          details={"bytes": len(data), "variants": sorted(pack.logos)})
+          details={"bytes": len(data), "variants": sorted(pack.logos),
+                   **{name: value for name, value in (("placement", pack.placement), ("screens", pack.screens)) if value is not None}})
     return wl.full_view(conn)

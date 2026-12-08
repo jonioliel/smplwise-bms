@@ -30,6 +30,8 @@ class BrandBrandPublicInstaller(ExactModel):
     logo: Any = None
     logo_file: Any = None
     name: Any = None
+    placement: Any = None  # LOGO-INSTALLER-2590: with_company | with_product (only while the profile is on)
+    screens: Any = None  # LOGO-INSTALLER-2590: all | signin_home
 
 
 class BrandBrandPublic(ExactModel):

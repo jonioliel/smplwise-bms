@@ -78,7 +78,8 @@ def test_profile_is_public_only_while_enabled(settings):
         assert c.get("/api/v1/brand/white-label/logo/light").status_code == 200, "the Settings preview works while off"
         assert c.put("/api/v1/brand/white-label", json={"enabled": True}).status_code == 200
         inst = c.get("/api/v1/brand/public").json()["installer"]
-        assert inst == {"enabled": True, "name": "מתקין א", "contact": "support@example.test", "accent": "orange", "logo": {"light": st, "dark": None},
+        assert inst == {"enabled": True, "name": "מתקין א", "contact": "support@example.test", "accent": "orange",
+                        "placement": "with_company", "screens": "all", "logo": {"light": st, "dark": None},
                         "logo_file": {"light": f"{st}.png", "dark": None}}
         got = c.get(f"/api/v1/brand/white-label/logo/light/{st}.png")
         assert got.status_code == 200 and got.headers["cache-control"] == "public, max-age=31536000, immutable" and got.headers["x-content-type-options"] == "nosniff"
@@ -168,7 +169,7 @@ def test_export_content(settings):
         z = zipfile.ZipFile(io.BytesIO(r.content))
         assert sorted(z.namelist()) == ["README_HE.txt", "brand-profile.json", "logos/dark.svg", "logos/light.png"]
         doc = json.loads(z.read("brand-profile.json"))
-        assert doc["schema"] == wl.SCHEMA and doc["version"] == 1 and doc["name"] == "מתקין" and doc["contact"] == "03-1" and doc["accent"] == "purple"
+        assert doc["schema"] == wl.SCHEMA and doc["version"] == 2 and doc["name"] == "מתקין" and doc["contact"] == "03-1" and doc["accent"] == "purple"
         assert "enabled" not in doc, "the master switch is not part of a pack"
         assert doc["logos"]["light"]["sha256"] == hashlib.sha256(z.read("logos/light.png")).hexdigest()
         readme = z.read("README_HE.txt").decode("utf-8")
@@ -238,7 +239,7 @@ def test_import_refusals(settings):
         _expect_refused(c, _zip({"README_HE.txt": b"x"}))  # no profile
         _expect_refused(c, _zip({wl.PROFILE_NAME: b"{not json"}))
         _expect_refused(c, _zip({wl.PROFILE_NAME: _pj(_profile(schema="other"))}))
-        _expect_refused(c, _zip({wl.PROFILE_NAME: _pj(_profile(version=2))}))
+        _expect_refused(c, _zip({wl.PROFILE_NAME: _pj(_profile(version=3))}))  # LOGO-INSTALLER-2590: 1 and 2 are read, a later one is not
         _expect_refused(c, _zip({wl.PROFILE_NAME: _pj(_profile(accent="#ff0000"))}))  # a free colour
         _expect_refused(c, _zip({wl.PROFILE_NAME: _pj(_profile(name="x" * 61))}))
         _expect_refused(c, _zip({wl.PROFILE_NAME: _pj(_profile(name=5))}))
