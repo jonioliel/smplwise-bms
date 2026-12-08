@@ -1079,7 +1079,8 @@ class ProvisionIsrAdapter:
                 _ALARM_READ[self.device_key] = (_monotonic() + SUPPORT_TTL_S, command)
                 _READ_OFF.get(self.device_key, {}).pop(command, None)  # it answers (again)
             return got
-        assert first is not None
+        if first is None:  # unreachable: `live` is never empty
+            raise _invalid("alarms")
         raise first
 
     def channel_states(self) -> dict[int, bool | None]:

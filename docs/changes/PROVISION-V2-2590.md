@@ -43,7 +43,7 @@ error it was. Result: no motion / smart / offline events from that site, and no 
 `provision_events.py`: the poll warning uses `error_summary` (before: only the code); `RECONNECT_CODES` (unavailable,
 timeout, deadline) drop the cached API list.
 
-Tests: `tests/test_provision_v2_2590.py` (28 tests), synthetic fixtures `tests/fixtures/provision_v2/*.xml` (typed from the
+Tests: `tests/test_provision_v2_2590.py` (29 tests), synthetic fixtures `tests/fixtures/provision_v2/*.xml` (typed from the
 v2.1 guide's structure; invented values only), fake device knobs `v2`, `device_alarms`, `answers`, `fail_http`, `firmware`.
 
 Docs: `docs/integrations/provision-isr/API_STUDY.md` section 6.4 note + new 6.5.
@@ -59,7 +59,7 @@ errorCode 1; logged at info level) and the raised error is still the `GetAlarmSt
 
 | File | Before (base `5f38a480f` source, new tests) | After |
 |---|---|---|
-| `tests/test_provision_v2_2590.py` | 22 failed, 6 passed (the 6 are guards that must hold on both: credentials never fall back, v1 names unchanged, ...) | 28 passed |
+| `tests/test_provision_v2_2590.py` | 22 failed, 6 passed on the first 28 tests (the 6 are guards that must hold on both: credentials never fall back, v1 names unchanged, ...) | 29 passed |
 | `tests/test_provision_isr.py` | - | 31 passed |
 | `tests/test_provision_isr_live_shape.py` | - | 10 passed |
 | `tests/test_provision_isr_p2.py` | - | 27 passed |
