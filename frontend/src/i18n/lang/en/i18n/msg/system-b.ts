@@ -74,6 +74,7 @@ export const en = {
   'ערוץ ההודעות': 'Message channel',
   'דיווח בריאות': 'Health reporting',
   'יומן חי': 'Live log',
+  'נמצא ולא ממופה': 'Found, not mapped',
   'בריאות ועבודות': 'Health and jobs',
   'גיבוי ושחזור': 'Backup and restore',
   'אחסון': 'Storage',

@@ -17,9 +17,11 @@ import { isApi } from './session';
 import type { ReadinessReport } from './readiness';
 import type { SetupSummary } from '../shell/setup-hint';
 import { tr } from '../i18n/msg/api-system';
+import { umt } from '../i18n/unmapped';
 
 export const ONBOARDING_HREF = '#/system/onboarding';
 export const SUPPORT_HREF = '#/system/diagnostics?tab=support';
+const UNMAPPED_LINK = '#/system/unmapped'; // UNMAPPED-2610 (api/unmapped.ts UNMAPPED_HREF; not imported, so the checklist stays a leaf)
 
 // ---------------------------------------------------------------- the installation switch (setting onboarding.enabled)
 
@@ -119,6 +121,8 @@ export interface OnboardingItem {
   optional: boolean;
   href: string;
   linkLabel: string;
+  /** UNMAPPED-2610: a number shown next to the title (the found items still waiting); absent = none. */
+  count?: number;
 }
 
 /** The readiness checks a new installation goes through after the wizard, in that order. The camera and connection checks are the
@@ -142,7 +146,7 @@ const FALLBACK: Record<(typeof READINESS_STEPS)[number], { href: string; label: 
  * item stays open and leads to the wizard); `readiness` null = the report was not read (only the wizard item and the support item).
  * A check the installation does not need (`not_applicable`) is left out.
  */
-export function buildChecklist(setup: SetupSummary | null, readiness: ReadinessReport | null): OnboardingItem[] {
+export function buildChecklist(setup: SetupSummary | null, readiness: ReadinessReport | null, unmapped?: number | null): OnboardingItem[] {
   const items: OnboardingItem[] = [{
     id: 'connect',
     title: tr('חיבור המערכת'),
@@ -167,6 +171,20 @@ export function buildChecklist(setup: SetupSummary | null, readiness: ReadinessR
       optional: id === 'handover',
       href: c.next?.href ?? FALLBACK[id].href,
       linkLabel: c.next?.label ?? FALLBACK[id].label(),
+    });
+  }
+  // UNMAPPED-2610: what the system found that no module uses yet - a counter, never part of the progress (found things come and go);
+  // `null` = the list could not be read, `undefined` = the caller does not know about it (the line is left out)
+  if (unmapped !== undefined) {
+    items.push({
+      id: 'unmapped',
+      title: umt('obTitle'),
+      detail: unmapped == null ? umt('obUnknown') : unmapped > 0 ? umt('obDetail', { n: unmapped }) : umt('obDone'),
+      state: unmapped ? 'open' : unmapped === 0 ? 'done' : 'info',
+      optional: true,
+      href: UNMAPPED_LINK,
+      linkLabel: umt('obLink'),
+      ...(unmapped ? { count: unmapped } : {}),
     });
   }
   items.push({

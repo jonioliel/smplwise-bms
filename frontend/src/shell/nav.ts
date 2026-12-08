@@ -619,6 +619,7 @@ export const ACCESS_CONTROL_SETTINGS_HREF = '#/system/access-control';
 /** WISKEY-OPS-VIEWS-2400: Settings › תפעול האינטרקום (screens/system-intercom-ops.ts). */
 export const INTERCOM_OPS_HREF = '#/system/intercom-operations';
 export const LIVE_LOGS_HREF = '#/system/logs'; // LIVE-LOGS-2610: הגדרות › יומן חי
+export const UNMAPPED_SETTINGS_HREF = '#/system/unmapped'; // UNMAPPED-2610: הגדרות › נמצא ולא ממופה
 /** CR-017: the automations screen (the third tab of the home area: automations, scenes, scripts) and its settings page. */
 export const AUTOMATIONS_HREF = '#/devices/automations';
 export const AUTOMATIONS_SETTINGS_HREF = '#/system/automations';
@@ -1286,6 +1287,8 @@ export const AREA_TABS: Record<AreaId, TabItem[]> = {
     { id: 'intercom-operations', label: tr('תפעול האינטרקום'), href: INTERCOM_OPS_HREF },
     // LIVE-LOGS-2610: the system's recent log lines, redacted (system.configure at the installation; the server also requires a system administrator)
     { id: 'logs', label: tr('יומן חי'), href: LIVE_LOGS_HREF },
+    // UNMAPPED-2610: what the modules found that none uses yet, with "add as..." and "ignore" (system.configure at the installation)
+    { id: 'unmapped', label: tr('נמצא ולא ממופה'), href: UNMAPPED_SETTINGS_HREF },
   ],
 };
 
@@ -1550,6 +1553,7 @@ export const TAB_PERMISSIONS: Record<string, string[]> = {
   [DOOR_WINDOWS_HREF]: ['access.stations.read', 'access.windows.manage', 'access.windows.cancel', 'access.emergency.lock', 'access.emergency.open'],
   '#/system/messaging-accounts': ['system.configure', 'messaging.accounts.manage'], // CR-038 S5a (installation scope)
   [LIVE_LOGS_HREF]: ['system.configure'], // LIVE-LOGS-2610 (installation scope; the server also requires a system administrator)
+  [UNMAPPED_SETTINGS_HREF]: ['system.configure'], // UNMAPPED-2610 (installation scope)
   '#/system/fleet-report': ['system.configure'], // CR-FLEET215 (installation scope; the server also requires a system administrator)
   '#/system/intercom-installer': ['system.configure'], // WISKEY-INSTALLER-NATIVE-2400 (installation scope; every call checks it again)
   [INTERCOM_OPS_HREF]: ['access.read'], // WISKEY-OPS-VIEWS-2400 (installation scope; every call checks it again)
@@ -1608,7 +1612,7 @@ export const NATIVE_WISKEY_TABS: Record<string, { screen: WiskeyScreen; need: st
 /** Tabs whose permission counts only when held at installation scope, because the screen and its API check it there
  * and nowhere else: WisKey stations are not mapped to sites or floors, so access.read is installation-wide by design
  * (CR-005). A floor-scoped viewer or a site-scoped site_admin would otherwise see the tab and land on "no permission". */
-export const INSTALLATION_ONLY_HREFS = new Set<string>([...STATIC_WISKEY_TABS.map((t) => t.href ?? ''), '#/system/wizard', '#/system/readiness', '#/system/onboarding', '#/system/security/manage', SECURITY_CAMERAS_HREF, SECURITY_PUBLIC_HREF, SECURITY_WISKEY_HREF, SECURITY_PRIVACY_MASKS_HREF, ENTITIES_SETTINGS_HREF, SCHEDULES_SETTINGS_HREF, WALL_SETTINGS_HREF, AUTOMATIONS_SETTINGS_HREF, MULTIMEDIA_SETTINGS_HREF, UPDATE_SETTINGS_HREF, INFRA_METERS_HREF, INFRA_SETTINGS_HREF, TICKETS_SETTINGS_HREF, '#/system/messaging-accounts', '#/system/fleet-report', LIVE_LOGS_HREF, '#/system/intercom-installer', INTERCOM_OPS_HREF, INCIDENTS_SETTINGS_HREF,
+export const INSTALLATION_ONLY_HREFS = new Set<string>([...STATIC_WISKEY_TABS.map((t) => t.href ?? ''), '#/system/wizard', '#/system/readiness', '#/system/onboarding', '#/system/security/manage', SECURITY_CAMERAS_HREF, SECURITY_PUBLIC_HREF, SECURITY_WISKEY_HREF, SECURITY_PRIVACY_MASKS_HREF, ENTITIES_SETTINGS_HREF, SCHEDULES_SETTINGS_HREF, WALL_SETTINGS_HREF, AUTOMATIONS_SETTINGS_HREF, MULTIMEDIA_SETTINGS_HREF, UPDATE_SETTINGS_HREF, INFRA_METERS_HREF, INFRA_SETTINGS_HREF, TICKETS_SETTINGS_HREF, '#/system/messaging-accounts', '#/system/fleet-report', LIVE_LOGS_HREF, UNMAPPED_SETTINGS_HREF, '#/system/intercom-installer', INTERCOM_OPS_HREF, INCIDENTS_SETTINGS_HREF,
   // FIX-FE4-2572 (FE4-05): every route of these screens asks installation scope (routers/announcements.py `svc.PERM`, routers/generator.py
   // `_view_ro`, routers/transit.py `_read`) - a site / building / floor holder was offered a tab whose every call is refused
   ANNOUNCE_HREF, INFRA_GENERATOR_HREF, TRANSIT_SETTINGS_HREF]); // the alarm management: routers/alarm.py `_configurer` checks system.configure at installation scope

@@ -11,6 +11,7 @@ import { describeError } from '../api/client';
 import { can, isApi } from '../api/session';
 import { demoSetupState, setupState } from '../api/setup';
 import { demoReadiness, getReadiness } from '../api/readiness';
+import { loadUnmapped } from '../api/unmapped'; // UNMAPPED-2610: the found-but-not-mapped counter
 import {
   buildChecklist,
   checklistProgress,
@@ -72,20 +73,21 @@ export class SystemOnboarding extends LitElement {
 
   private async load() {
     if (!isApi()) {
-      this.items = buildChecklist(summarizeSetup(demoSetupState(false)), demoReadiness());
+      this.items = buildChecklist(summarizeSetup(demoSetupState(false)), demoReadiness(), (await loadUnmapped()).open);
       return;
     }
     if (this.forbidden) return;
     this.busy = true;
     try {
-      const [setup, readiness] = await Promise.allSettled([setupState(), getReadiness()]);
+      const [setup, readiness, found] = await Promise.allSettled([setupState(), getReadiness(), loadUnmapped()]);
       if (setup.status === 'rejected' && readiness.status === 'rejected') {
         this.error = describeError(setup.reason);
         return;
       }
       this.error = '';
       this.partial = readiness.status === 'rejected';
-      this.items = buildChecklist(setup.status === 'fulfilled' ? summarizeSetup(setup.value) : null, readiness.status === 'fulfilled' ? readiness.value : null);
+      this.items = buildChecklist(setup.status === 'fulfilled' ? summarizeSetup(setup.value) : null, readiness.status === 'fulfilled' ? readiness.value : null,
+        found.status === 'fulfilled' ? found.value.open : null); // UNMAPPED-2610: the found-but-not-mapped counter
     } finally {
       this.busy = false;
     }
@@ -113,7 +115,7 @@ export class SystemOnboarding extends LitElement {
     return html`<li class="item" data-onboarding-item=${item.id} data-state=${item.state}>
       <span class="disc" data-state=${item.state} aria-hidden="true">${item.state === 'done' ? html`<sw-icon name="check" size=${14}></sw-icon>` : item.state === 'info' ? html`<sw-icon name="info" size=${14}></sw-icon>` : index}</span>
       <div class="main">
-        <div class="t"><h3>${item.title}</h3><sw-badge kind=${STATE_KIND[item.state]} label=${STATE_TEXT[item.state]()} data-onboarding-state></sw-badge>${item.optional && item.state !== 'info' ? html`<span class="opt">${tr('רשות')}</span>` : nothing}</div>
+        <div class="t"><h3>${item.title}</h3>${item.count ? html`<sw-badge kind="stale" label=${String(item.count)} data-onboarding-count></sw-badge>` : nothing}<sw-badge kind=${STATE_KIND[item.state]} label=${STATE_TEXT[item.state]()} data-onboarding-state></sw-badge>${item.optional && item.state !== 'info' ? html`<span class="opt">${tr('רשות')}</span>` : nothing}</div>
         <p class="sum">${item.detail}</p>
       </div>
       <a class="go" href=${item.href} data-onboarding-link>${item.linkLabel} ‹</a>
