@@ -10,10 +10,10 @@
 import { get } from './client';
 import { tr } from '../i18n/msg/api-video';
 
-export type ReachVerdict = 'outside_relay' | 'outside_ok' | 'outside_failing' | 'inside_only' | 'unknown';
-export type ReachStep = 'forward_port' | 'add_candidate' | 'turn_relay' | 'check_forward' | 'open_live_once';
+type ReachVerdict = 'outside_relay' | 'outside_ok' | 'outside_failing' | 'inside_only' | 'unknown';
+type ReachStep = 'forward_port' | 'add_candidate' | 'turn_relay' | 'check_forward' | 'open_live_once';
 export type CandidateClass = 'private' | 'cgnat_vpn' | 'mdns' | 'relay' | 'public_fixed' | 'public_random';
-export type ConfigState = 'read' | 'no_file' | 'forbidden' | 'unreachable' | 'not_configured' | 'unknown';
+type ConfigState = 'read' | 'no_file' | 'forbidden' | 'unreachable' | 'not_configured' | 'unknown';
 
 export interface WebrtcReach {
   verdict: ReachVerdict;
