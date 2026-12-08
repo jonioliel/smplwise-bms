@@ -151,11 +151,14 @@ test('a household editor: what may not be deleted is named before, and reported 
   await scr(page).locator('[data-bulk-delete]').click();
   const dlg = scr(page).locator('[data-dialog="bulk-delete"]');
   await expect(dlg.locator('[data-dialog-ok]')).toBeVisible();
-  const blocked = await dlg.locator('[data-bulk-blocked] li').count();
+  // the names are paged (never a scrolling list): the whole count is the list's data-bulk-total
+  const blockedList = dlg.locator('[data-bulk-blocked]');
+  const blocked = (await blockedList.count()) ? Number(await blockedList.getAttribute('data-bulk-total')) : 0;
   await dlg.locator('[data-dialog-ok]').click();
   if (blocked > 0) {
     const rep = scr(page).locator('[data-dialog="bulk-report"]');
-    await expect(rep.locator('[data-bulk-skipped] li')).toHaveCount(blocked);
+    await expect(rep.locator('[data-bulk-skipped]')).toHaveAttribute('data-bulk-total', String(blocked));
+    await expect(rep.locator('[data-bulk-skipped] li')).toHaveCount(Math.min(blocked, 8)); // one page of names (8 wide)
     await expect(rep.locator('[data-bulk-skipped] small').first()).not.toBeEmpty();
   } else {
     await expect(scr(page).locator('[data-auto-note]')).toContainText('הועברו לסל המחזור');

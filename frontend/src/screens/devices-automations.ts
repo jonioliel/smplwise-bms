@@ -91,6 +91,9 @@ interface Note { text: string; tone: 'ok' | 'error' | 'warn'; action?: { label: 
  * to the recycle bin can be brought back from the same report. */
 interface BulkReport { done: number; skipped: Array<{ name: string; message: string }>; trashed: Array<{ trash_id: string; name: string }> }
 const pickKey = (i: Pick<Item, 'kind' | 'id'>) => `${i.kind}:${i.id}`;
+/** Names per page in the bulk dialogs (the sizes of the paged settings-card lists, sw-legacy-import: 8 wide, 5 on a phone). */
+const BULK_PAGE_WIDE = 8;
+const BULK_PAGE_PHONE = 5;
 
 /**
  * CR-017 "אוטומציות": the third tab of the home area (`#/devices/automations`, mockup `docs/design/mockups/automations/index.html`, always the glass
@@ -138,6 +141,8 @@ export class DevicesAutomations extends LitElement {
   @state() private bulkAsk = false;
   @state() private bulkBusy = false;
   @state() private bulkReport: BulkReport | null = null;
+  /** The page of the names list in the bulk dialog on screen (the list is paged, never scrolled). */
+  @state() private bulkPage = 1;
   /** The automations of the page on screen (what "בחר הכל בעמוד" picks); written while the list draws, read on a press. */
   private pageItems: Item[] = [];
   /** The raw query of the address (the editor route reads `kind` / `template` from it). */
@@ -248,7 +253,7 @@ export class DevicesAutomations extends LitElement {
     /* "בחירה" is one icon key (named by its aria-label and tooltip): the toolbar keeps its width at every size */
     .pickbtn {
       flex: none;
-      inline-size: 40px;
+      inline-size: var(--sw-s-10);
       padding: 0;
       justify-content: center;
     }
@@ -265,21 +270,20 @@ export class DevicesAutomations extends LitElement {
       font-variant-numeric: tabular-nums;
       padding-inline: var(--sw-s-1h);
     }
+    /* the names in the two bulk dialogs are paged (BULK_PAGE_*, sw-pager), never scrolled: a control screen never scrolls */
     .bulklist {
       margin: 0;
       padding: 0;
       list-style: none;
       display: flex;
       flex-direction: column;
-      gap: 6px;
-      max-block-size: 40vh;
-      overflow: auto;
+      gap: var(--sw-s-1h);
     }
     .bulklist li {
       display: flex;
       flex-direction: column;
-      gap: 2px;
-      padding: 8px 12px;
+      gap: calc(var(--sw-s-1) / 2);
+      padding: var(--sw-s-2) var(--sw-s-3);
       border-radius: var(--sw-r-md);
       background: var(--dv-surface-2);
     }
@@ -491,7 +495,7 @@ export class DevicesAutomations extends LitElement {
       }
       .dh-det .pickbtn {
         flex: none;
-        inline-size: 44px;
+        inline-size: var(--sw-touch-desktop);
         padding: 0;
         justify-content: center;
       }
@@ -988,7 +992,7 @@ export class DevicesAutomations extends LitElement {
     return html`<div class="selbar" role="group" aria-label=${tr('בחירה מרובה')} data-bulk-bar>
       <span class="selcount" role="status" data-bulk-count>${tr('{n} נבחרו', { n })}</span>
       <button type="button" class="btn" data-bulk-page aria-label=${pageAll ? tr('בטל בחירה בעמוד') : tr('בחר הכל בעמוד')} title=${pageAll ? tr('בטל בחירה בעמוד') : tr('בחר הכל בעמוד')} ?disabled=${!this.pageItems.length} @click=${() => this.pickPage(!pageAll)}>${aIcon(pageAll ? 'minus' : 'check')}<span class="lbl">${pageAll ? tr('בטל בחירה בעמוד') : tr('בחר הכל בעמוד')}</span></button>
-      <button type="button" class="btn danger" data-bulk-delete ?disabled=${!n || this.bulkBusy} @click=${() => (this.bulkAsk = true)}>${aIcon('trash')}${tr('מחק נבחרים')}</button>
+      <button type="button" class="btn danger" data-bulk-delete ?disabled=${!n || this.bulkBusy} @click=${() => { this.bulkPage = 1; this.bulkAsk = true; }}>${aIcon('trash')}${tr('מחק נבחרים')}</button>
       <button type="button" class="btn" data-bulk-cancel aria-label=${tr('סיום בחירה')} title=${tr('סיום בחירה')} @click=${() => this.endSelect()}>${aIcon('close')}<span class="lbl">${tr('ביטול')}</span></button>
     </div>`;
   }
@@ -1028,6 +1032,7 @@ export class DevicesAutomations extends LitElement {
       await this.loadList();
       void this.refreshStatus();
       if (r.skipped.length) {
+        this.bulkPage = 1;
         this.bulkReport = { done: r.done, skipped: r.skipped.map((x) => ({ name: x.name, message: x.message ?? '' })), trashed };
       } else {
         this.say(tr('{n} פריטים הועברו לסל המחזור', { n: r.done }), 'ok', trashed.length ? { label: tr('שחזור'), run: () => void this.undoBulk(trashed) } : undefined);
@@ -1149,12 +1154,22 @@ export class DevicesAutomations extends LitElement {
       @open-scenario=${(e: CustomEvent<{ id: string }>) => navigate(`/devices/automations/scenarios/${encodeURIComponent(e.detail.id)}`)} @close-scenario=${() => navigate('/devices/automations/scenarios')}></scenarios-panel>`;
   }
 
+  /** AUTOMATION-HA2612-2590: the names of a bulk dialog (the ones skipped, or reported), paged with sw-pager - never a scrolling list
+   * (owner rule: a control screen never scrolls). `data-bulk-total` carries the whole count; the list shows one page. */
+  private bulkList(rows: ReadonlyArray<{ name: string; message?: string }>, attr: 'data-bulk-blocked' | 'data-bulk-skipped'): TemplateResult {
+    const per = this.phone ? BULK_PAGE_PHONE : BULK_PAGE_WIDE;
+    const pages = pageCount(rows.length, per);
+    const page = clampPage(this.bulkPage, rows.length, per);
+    return html`<ul class="bulklist" ?data-bulk-blocked=${attr === 'data-bulk-blocked'} ?data-bulk-skipped=${attr === 'data-bulk-skipped'} data-bulk-total=${rows.length}>${pageSlice(rows, page, per).map((x) => html`<li><b>${bidi(x.name)}</b>${x.message !== undefined ? html`<small>${x.message}</small>` : nothing}</li>`)}</ul>
+      ${pages > 1 ? html`<div class="dlgrow" data-bulk-pager><sw-pager .page=${page} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => (this.bulkPage = e.detail.page)}></sw-pager></div>` : nothing}`;
+  }
+
   private dialogs(): TemplateResult | typeof nothing {
     if (this.bulkReport) {
       const b = this.bulkReport;
       return html`<sw-dialog open heading=${tr('תוצאת המחיקה')} data-dialog="bulk-report" @close=${() => (this.bulkReport = null)}><div class="dlgform">
         <p>${tr('{n} פריטים הועברו לסל המחזור. {k} לא נמחקו:', { n: b.done, k: b.skipped.length })}</p>
-        <ul class="bulklist" data-bulk-skipped>${b.skipped.map((x) => html`<li><b>${bidi(x.name)}</b><small>${x.message}</small></li>`)}</ul>
+        ${this.bulkList(b.skipped, 'data-bulk-skipped')}
         <div class="dlgrow">${b.trashed.length ? html`<button type="button" class="btn" data-bulk-undo @click=${() => void this.undoBulk(b.trashed)}>${aIcon('restore')}${tr('שחזור')}</button>` : nothing}<button type="button" class="btn primary" data-dialog-ok @click=${() => (this.bulkReport = null)}>${tr('סגירה')}</button></div></div></sw-dialog>`;
     }
     if (this.bulkAsk && this.picked.size) {
@@ -1163,7 +1178,7 @@ export class DevicesAutomations extends LitElement {
       const n = items.length - blocked.length;
       return html`<sw-dialog open heading=${tr('למחוק {n} פריטים?', { n })} data-dialog="bulk-delete" @close=${() => (this.bulkAsk = false)}><div class="dlgform">
         <p>${tr('הפריטים יישמרו בסל המחזור וניתן לשחזר אותם.')}</p>
-        ${blocked.length ? html`<p>${tr('{k} פריטים ידולגו כי אין הרשאה למחוק אותם:', { k: blocked.length })}</p><ul class="bulklist" data-bulk-blocked>${blocked.map((i) => html`<li><b>${bidi(i.name)}</b></li>`)}</ul>` : nothing}
+        ${blocked.length ? html`<p>${tr('{k} פריטים ידולגו כי אין הרשאה למחוק אותם:', { k: blocked.length })}</p>${this.bulkList(blocked.map((i) => ({ name: i.name })), 'data-bulk-blocked')}` : nothing}
         <div class="dlgrow"><button type="button" class="btn" @click=${() => (this.bulkAsk = false)}>${tr('ביטול')}</button><button type="button" class="btn danger" data-dialog-ok ?disabled=${this.bulkBusy || !n} @click=${() => void this.bulkDelete()}>${tr('מחק נבחרים')}</button></div></div></sw-dialog>`;
     }
     if (this.confirm) {

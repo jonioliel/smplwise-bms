@@ -121,6 +121,11 @@ test('the screens: selection in the list, the confirmation lists the skipped, re
   expect(screen).toMatch(/blocked = items\.filter\(\(i\) => !i\.can\.delete\)[^]*?data-bulk-blocked/);
   expect(screen).toMatch(/bulkDelete\(\)[^]*?deleteMany\(autoApi\(\), items\)[^]*?r\.skipped\.length[^]*?this\.bulkReport =/);
   expect(screen).toContain('data-bulk-skipped');
+  // the names lists of both bulk dialogs are paged with sw-pager, never a scrolling list (owner rule: control screens never scroll)
+  expect(screen).toMatch(/private bulkList\([^]*?pageSlice\(rows, page, per\)[^]*?<sw-pager/);
+  const bulkCss = /\.bulklist \{[^}]*\}/.exec(screen)?.[0] ?? '';
+  expect(bulkCss).not.toBe('');
+  expect(bulkCss).not.toMatch(/overflow|max-block-size/);
   for (const c of [row, card]) {
     expect(c).toMatch(/@property\(\{ type: Boolean \}\) selecting = false;/);
     expect(c).toContain("this.fire('select', { item: this.item, selected })");

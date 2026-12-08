@@ -261,12 +261,12 @@ export const extFormStyles = css`
   .kav-press small { font-size: var(--sw-fs-xs); font-weight: var(--sw-fw-regular); color: var(--dv-text-2); }
   .kav-press .pi { display: inline-flex; gap: 3px; block-size: 10px; align-items: center; }
   .kav-press .pi i { inline-size: 10px; block-size: 10px; border-radius: 50%; background: currentColor; }
-  .kav-press .pi.long i { inline-size: 26px; border-radius: var(--sw-r-xs); }
-  /* AUTOMATION-HA2612-2590: "release after hold" is the long bar left open; a press in no family is a ring; a named button's key fits its word */
-  .kav-press .pi.release i { inline-size: 26px; border-radius: var(--sw-r-xs); background: transparent; box-shadow: inset 0 0 0 2px currentColor; }
-  .kav-press .pi.other i { background: transparent; box-shadow: inset 0 0 0 2px currentColor; }
+  .kav-press .pi.long i, .kav-press .pi.release i { inline-size: 26px; border-radius: var(--sw-r-xs); }
+  /* AUTOMATION-HA2612-2590: "release after hold" is the long bar left open (the long bar's size, above); a press in no family is a ring
+     (the check box's ring weight); a named button's key fits its word */
+  .kav-press .pi.release i, .kav-press .pi.other i { background: transparent; box-shadow: inset 0 0 0 var(--sw-check-border-w) currentColor; }
   .kav-press small bdi { font-family: var(--sw-font-mono, ui-monospace, monospace); overflow-wrap: anywhere; }
-  .kav-btns button.named { padding-inline: 12px; font-weight: var(--sw-fw-semibold); }
+  .kav-btns button.named { padding-inline: var(--sw-s-3); font-weight: var(--sw-fw-semibold); }
   .kav-note { font-size: var(--sw-fs-xs); color: var(--dv-text-2); }
   .kav-note a { color: var(--dv-accent); }
   .kav-srcs { display: flex; gap: 8px; flex-wrap: wrap; }
