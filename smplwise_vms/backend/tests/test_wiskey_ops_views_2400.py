@@ -241,6 +241,11 @@ def test_jobs_list_with_errors_and_cancellable(ox):
 
 def test_capacity_stores_samples_once_and_serves_the_trend(ox):
     fake, c, s = ox
+    # RELEASE-2580-TRAIN gate run 1: the trend keeps the samples of the last 30 days from the real clock; the fixed 2026-11-03 sample
+    # times fell out of that window on 2026-12-03 (time bomb). The samples are now taken a few hours before the run.
+    base = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0) - timedelta(hours=3)
+    at = lambda h: (base + timedelta(hours=h)).isoformat()  # noqa: E731 - "2026-..T10:00:00+00:00" like the fake's own value
+    fake.capacity_at = at(0)
     r = c.get(f"{API}/capacity", headers=as_user("otto"))
     assert r.status_code == 200, r.text
     body = r.json()
@@ -248,11 +253,11 @@ def test_capacity_stores_samples_once_and_serves_the_trend(ox):
     assert rows["entry-c"]["users"]["alert"] == "near_limit" and rows["entry-c"]["users"]["used_percent"] == 92.0
     assert body["trend"]["stored_now"] == 2 and [p["users"] for p in body["trend"]["series"]["entry-c"]] == [460]
     assert c.get(f"{API}/capacity", headers=as_user("otto")).json()["trend"]["stored_now"] == 0  # the same WisKey sample: not stored again
-    fake.capacity_at = "2026-11-03T11:00:00+00:00"
+    fake.capacity_at = at(1)
     again = c.get(f"{API}/capacity", params={"days": 365}, headers=as_user("otto")).json()
     assert again["trend"]["stored_now"] == 2 and len(again["trend"]["series"]["entry-a"]) == 2 and again["trend"]["days"] == 365
     fake.capacity_fresh = False
-    fake.capacity_at = "2026-11-03T12:00:00+00:00"
+    fake.capacity_at = at(2)
     assert c.get(f"{API}/capacity", headers=as_user("otto")).json()["trend"]["stored_now"] == 0  # a stale report repeats nothing
     assert c.get(f"{API}/capacity", params={"days": 3}, headers=as_user("otto")).status_code == 422
 
