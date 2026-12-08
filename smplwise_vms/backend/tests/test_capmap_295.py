@@ -208,6 +208,13 @@ REVIEWED_SUCCESSORS: tuple[tuple[str, str, str, str], ...] = (
      "generic device route changed - ten f-strings became tpl(...) with the same Hebrew (Hebrew output byte-identical; English via "
      "error_text_tpl_en.json) - and `from ..error_text import tpl` was added. The ACTIONS rows, the signing and verify paths and the "
      "capability projection these vectors pin are unchanged (git diff a7ba23483 33e121b63 -- services/ha_bridge.py)."),
+    ("smplwise_vms/backend/smplwise/services/ha_bridge.py",
+     "3a7ee1f8a6501407c9a28746f605817ab7b523659f198b16217698131a99f886",
+     "c8b99b4514c70e7d9bde6366508761c6b3c64beb51b7c95f54482d681bacd8f6",
+     "WA4-2580 (WA4-02), reviewed in RELEASE-2580-TRAIN gate run 3: ensure_pairing(regenerate=True) also calls "
+     "wiskey_pairing.forget_probe() after the new secret is stored (WisKey's pairing verdict on the old key says nothing about the "
+     "new one) - four added lines, a lazy import. The ACTIONS rows, the signing and verify paths and the capability projection these "
+     "vectors pin are unchanged (git diff 33e121b63 a9043c1ee -- services/ha_bridge.py)."),
 )
 
 
