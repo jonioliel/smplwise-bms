@@ -81,7 +81,17 @@ PC (Windows, Python 3.12, one file at a time):
 | `ruff check` on the changed backend files | PASS |
 | `scripts/gen_wire_types.py` (regenerated `wire-recorders.ts`) | written |
 
-Runner (slot B, after the 2.58 release gate): RESULTS PENDING - filled in below when the jobs end.
+Runner (slot B): NOT_RUN as of 2026-12-08 17:30 UTC. The two jobs (`p2590_pclarity_be.sh`, then
+`p2590_pclarity_fe.sh`) are queued on slot B behind the running 2.58 release gate and about ten earlier
+slot-B jobs. They stay queued and write `~/work/p2590_pclarity_out/summary_be.txt` and
+`~/work/p2590_pclarity_fe_out/summary.txt` when they run. Their scope:
+
+- Backend: the new test file before (expected red) and after, seven related shards, `gen_wire_types.py --check`,
+  the wire ratchet, the backend error-text i18n check, `lint_backend --strict`, and ruff.
+- Frontend: tsc, eslint, lazy-tags, unused-exports, the i18n split, the build, the unit specs, the evidence spec
+  (before and after, light and dark, desktop and phone), and the neighbouring connection-form specs.
+
+The before/after compare page is not built yet: it needs those screenshots.
 
 Existing assertions adapted (additive key): `test_nvr_connection.py` (401 answer now carries `reason: credentials_refused`),
 `test_cr022_security_review.py` (unresolved name now carries `reason: name_not_resolved`).
