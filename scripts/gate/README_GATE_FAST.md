@@ -166,3 +166,28 @@ Knobs (environment of the engine; defaults in brackets): `GATE_MEM_PER_SHARD_MB`
 `GATE_MEM_RESERVE_MB` (1200), `GATE_PW_MIN_SLOTS` (2), `GATE_MEM_SIZING` (1; 0 = slots as requested), `GATE_SHARD_RERUN` (1; 0 = the old
 FAIL at once), `GATE_RENDERER_OOM_SCORE_ADJ` (1000; `off`), `GATE_OOM_GUARD_SECS` (5), `GATE_SETTLE_RESERVE_SECS` (derived).
 Self-test (Windows PC and runner): `python3 scripts/gate/selftest_gate_oom_2590.py` (installed as `~/gate2/selftest_gate_oom_2590.py`).
+
+### The plan sees the memory cap (GATE-PLAN-MEM-2600)
+
+The slot cap above binds for as long as enough shards run; the planners assumed the full slot count, so such a run took longer than
+planned and the deadline could cut the retries (`docs/changes/GATE-PLAN-MEM-2600.md`).
+
+- `gate2_select.py plan` (and `release_gate.py --plan`, v2) simulate the pool under the cap OVER TIME: `cap_profile()` = the cap per
+  moment from the v2 shard schedule (each shard's expected seconds, all started `GATE_PLAN_SHARD_HEAD_SECS` = 180 s before the pool)
+  and the `GATE_MEM_*` model. The memory budget is the machine's (`MemAvailable` / the cgroup's headroom, as the engine reads it) or
+  `GATE_PLAN_MEM_BUDGET_MB`; none (the Windows PC) = the old full-slot plan. The plan prints a `memory:` line (the cap over time,
+  effective slots, the pool with and without the cap, the start order). Its `ESTIMATE gate2:` line - which `gate_budget.py limit`
+  turns into the time limit - now includes the cap, so the derived limit follows it.
+- The shard-count search only tries counts whose reservation fits the budget (`GATE_MEM_RESERVE_MB` + n x `GATE_MEM_PER_SHARD_MB` +
+  `GATE_PW_MIN_SLOTS` workers); none fits -> 4.
+- Start order (`pool_order()`; the engine's main pool uses the same function on the live profile): a cap that never binds keeps
+  "largest area first"; a binding cap takes the order with the shortest simulated pool of `area`, `longest` (longest first: the long
+  chains start at once, short and wide jobs fill in as the cap rises) and `longest-narrow` (the jobs that fit the starting cap first,
+  the wider ones once the cap has risen). The choice and the planned profile are logged (`memory plan: pool cap ...`) and kept in the
+  report's pool memory section (`pool_plan`).
+- `time WARNING: ...` in the plan when the expected wall (the estimate's high end; `--plan`: the critical path) exceeds the time limit
+  (`GATE_TOTAL_SECS` when set, else the limit `gate_budget.py` derives from this plan) minus the retry reserve (`GATE_SETTLE_RESERVE_SECS`,
+  default 6 % of the limit, 300..1200 s). With a derived limit (>= estimate x 1.25) it fires only through an explicit `GATE_TOTAL_SECS`;
+  the engine logs the same check before its main pool (elapsed + planned pool).
+
+Self-test: `python3 scripts/gate/selftest_gate_plan_mem_2600.py` (installed as `~/gate2/selftest_gate_plan_mem_2600.py`).
