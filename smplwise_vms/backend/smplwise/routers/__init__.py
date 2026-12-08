@@ -263,6 +263,7 @@ ROUTERS: tuple[Mount | Load | Step, ...] = (
     Mount("access_wiskey_visits", "access"),  # WISKEY-VISITS-2407: WisKey visits / guest templates / the record of an Arx invitation (its own line)
     Mount("wiskey_switches", "access"),  # SMALLFIXA-295 (review 3 G-01/G-03): the wiskey.acr5_* switch writer (system administrator)
     Mount("wiskey_managed", "access"),  # WISKEY-MANAGED-INSTALL-2382: WisKey installs and upgrades through Arx (owner-started, system administrator)
+    Mount("wiskey_package", "access"),  # WISKEY-PKG-2590: signed WisKey packages - verify, store, install, rollback (system administrator)
     Load("fleet"),
     # CR-FLEET215: the signed daily fleet report (switch OFF; system administrator). Its readiness block comes from CR-READY96's
     # services/readiness.evaluate() (READYFLEET-295: one readiness, one screen); /readiness and /demo are CR-READY96's routers above.

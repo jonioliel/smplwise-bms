@@ -2387,5 +2387,20 @@
 "התריס אינו תקין.": "The shade is not valid.",
 "יותר מדי תריסים עם מיקומים מועדפים.": "Too many shades with favourite positions.",
 "התריס לא נמצא בממשק הביתי שלך.": "The shade is not in your home interface.",
-"אין לך הרשאה להזיז את התריס הזה, ולכן גם לא לשמור לו מיקומים.": "You may not move this shade, so you cannot save positions for it either."
+"אין לך הרשאה להזיז את התריס הזה, ולכן גם לא לשמור לו מיקומים.": "You may not move this shade, so you cannot save positions for it either.",
+"החבילה נדחתה: היא אינה עומדת בחוזה החבילות של WisKey.": "The package was refused: it does not meet the WisKey package contract.",
+"הקובץ גדול מהמותר לחבילת WisKey.": "The file is larger than a WisKey package may be.",
+"גרסה זו כבר התקבלה עם תוכן אחר. גרסה שנמסרה אינה מוחלפת: תיקון הוא גרסה חדשה.": "This version was already received with different content. A delivered version is never replaced: a fix is a new version.",
+"שמירת החבילה נכשלה.": "Saving the package failed.",
+"פעולה על חבילות WisKey כבר רצה. יש להמתין לסיומה.": "A WisKey package action is already running. Wait for it to finish.",
+"החבילה המבוקשת אינה זמינה.": "The requested package is not available.",
+"תיקיית ההגדרות של תשתית המערכת אינה זמינה לתוסף.": "The platform's configuration folder is not available to the add-on.",
+"הרכיב המותקן אינו תיקייה רגילה. לא בוצע שינוי ונדרשת בדיקה ידנית.": "The installed component is not a regular folder. Nothing was changed; a manual check is needed.",
+"מספר הגרסה של הרכיב המותקן אינו מזוהה. לא בוצע שינוי.": "The version number of the installed component is not recognised. Nothing was changed.",
+"הגרסה המבוקשת ישנה מהמותקנת. התקנה לאחור דורשת אישור מפורש.": "The requested version is older than the installed one. Installing an older version needs explicit approval.",
+"החבילה המותקנת אינה מתירה חזרה לגרסה זו בלי אובדן נתונים.": "The installed package does not allow going back to this version without data loss.",
+"פריסת החבילה נכשלה. הגרסה הקודמת נשארה כפי שהייתה.": "Unpacking the package failed. The previous version was left as it was.",
+"החלפת התיקייה נכשלה. הגרסה הקודמת נשארה כפי שהייתה.": "Replacing the folder failed. The previous version was left as it was.",
+"אין גיבוי של גרסה קודמת שאפשר לחזור אליו.": "There is no backup of an earlier version to go back to.",
+"החבילה המותקנת אינה מתירה חזרה לגרסת הגיבוי בלי אובדן נתונים.": "The installed package does not allow going back to the backup's version without data loss."
 }

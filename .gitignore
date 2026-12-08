@@ -58,3 +58,7 @@ exports/
 *.p12
 *.mobileprovision
 ExportOptions*.plist
+
+# WISKEY-PKG-2590: bundled WisKey packages are placed here by the release step only - never committed (public repository)
+smplwise_vms/vendor/wiskey/*
+!smplwise_vms/vendor/wiskey/README.txt

@@ -715,6 +715,14 @@ def run_checks(root: Path, require_green: bool = False, green_dirs: list[Path] |
         tracked = []
     bad = [t for t in tracked if not t.endswith("downloads/README.txt")]
     check("no APK or signing key tracked in git", not bad, ", ".join(bad) if bad else "none")
+    # WISKEY-PKG-2590: the public repository never carries a WisKey package (bundled packages are placed by the release step only)
+    try:
+        vendored = subprocess.run(["git", "-C", str(root), "ls-files", "smplwise_vms/vendor"],
+                                  capture_output=True, text=True, timeout=20).stdout.split()
+    except (OSError, subprocess.SubprocessError):
+        vendored = []
+    bad_vendor = [t for t in vendored if not t.endswith("vendor/wiskey/README.txt")]
+    check("no WisKey package tracked in git", not bad_vendor, ", ".join(bad_vendor[:4]) if bad_vendor else "none")
 
     for name, ok, detail in supervisor_build_checks(addon):   # SUPERVISOR-BUILD-GATE-2341 (the 2.31.0 digest pin)
         check(name, ok, detail)
