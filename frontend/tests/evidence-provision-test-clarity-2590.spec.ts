@@ -55,8 +55,9 @@ const noOverflow = async (page: Page) => expect(await page.evaluate(() => docume
 async function open(page: Page, scheme: 'light' | 'dark') {
   await page.emulateMedia({ colorScheme: scheme });
   await page.goto('about:blank');
-  await page.goto('/?design=a#/system/setup');
+  await page.goto(`/?design=a&scheme=${scheme}#/system/setup`); // the app's own scheme switch (the media query alone keeps the saved theme)
   await page.waitForSelector('sw-app');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', scheme);
   await page.waitForTimeout(600);
 }
 
@@ -65,7 +66,11 @@ async function shot(page: Page, name: string, scheme: string) {
   fs.mkdirSync(OUT, { recursive: true });
   const form = page.locator(FORM);
   await form.evaluate((el) => el.scrollIntoView({ block: 'start' }));
-  await page.screenshot({ path: path.join(OUT, `${BEFORE ? 'before' : 'after'}-${name}-${scheme}-${test.info().project.name}.png`), fullPage: true });
+  const phone = test.info().project.name === 'mobile';
+  // on the phone the form is a sheet that scrolls inside: bring the test answer (and the box under it) into the picture
+  if (phone) await page.locator('[data-conn-test-result]').first().evaluate((el) => el.scrollIntoView({ block: 'start' })).catch(() => undefined);
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: path.join(OUT, `${BEFORE ? 'before' : 'after'}-${name}-${scheme}-${test.info().project.name}.png`), fullPage: !phone });
 }
 
 async function fill(page: Page, scheme: 'https' | 'http') {
