@@ -5,6 +5,7 @@ import '../components/sw-button';
 import '../components/sw-icon';
 import '../components/sw-dialog';
 import '../components/sw-state-panel';
+import { toggled } from '../components/sw-toggle';
 import { describeError } from '../api/client';
 import {
   findingsOf, getPackages, installPackage, integrityTone, megabytes, offerOf, packageRefusal, putLabSite, refusalCode, restartDone,
@@ -55,45 +56,47 @@ export class SystemSecurityWiskeyPackage extends LitElement {
   static styles = [
     statusStyles,
     css`
-      :host { display: block; margin-block-start: 16px; }
-      .hd { margin: 0; padding: 14px 14px 0; color: var(--sw-heading); font-size: var(--sw-fs-lg); font-weight: var(--sw-fw-bold); }
-      .lead { margin: 4px 0 0; padding: 0 14px 14px; color: var(--sw-text-2); font-size: var(--sw-fs-sm); }
-      .facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-block-start: 1px solid var(--sw-border); }
-      .fact { padding: 12px 14px; min-inline-size: 0; }
-      .fact + .fact { border-inline-start: 1px solid var(--sw-border); }
+      /* TRAIN-2590-CLEANUP: every size on the design tokens (no px literal); hairlines are 'thin'; the phone width is 47.9375em (767px) */
+      :host { display: block; margin-block-start: var(--sw-s-4); }
+      .hd { margin: 0; padding: var(--sw-s-3h) var(--sw-s-3h) 0; color: var(--sw-heading); font-size: var(--sw-fs-lg); font-weight: var(--sw-fw-bold); }
+      .lead { margin: var(--sw-s-1) 0 0; padding: 0 var(--sw-s-3h) var(--sw-s-3h); color: var(--sw-text-2); font-size: var(--sw-fs-sm); }
+      .facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-block-start: thin solid var(--sw-border); }
+      .fact { padding: var(--sw-s-3) var(--sw-s-3h); min-inline-size: 0; }
+      .fact + .fact { border-inline-start: thin solid var(--sw-border); }
       .fact .l { margin: 0; color: var(--sw-text-3); font-size: var(--sw-fs-xs); }
-      .fact .v { margin: 4px 0 0; color: var(--sw-heading); font-size: var(--sw-fs-lg); font-weight: var(--sw-fw-bold); overflow-wrap: anywhere; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-      .fact .s { margin: 4px 0 0; color: var(--sw-text-2); font-size: var(--sw-fs-sm); overflow-wrap: anywhere; }
+      .fact .v { margin: var(--sw-s-1) 0 0; color: var(--sw-heading); font-size: var(--sw-fs-lg); font-weight: var(--sw-fw-bold); overflow-wrap: anywhere; display: flex; gap: var(--sw-s-2); align-items: center; flex-wrap: wrap; }
+      .fact .s { margin: var(--sw-s-1) 0 0; color: var(--sw-text-2); font-size: var(--sw-fs-sm); overflow-wrap: anywhere; }
       .ver, .code { font-family: var(--sw-font-mono, monospace); direction: ltr; unicode-bidi: isolate; }
-      .pill { display: inline-flex; align-items: center; min-block-size: 24px; padding: 0 10px; border-radius: var(--sw-r-pill); font-size: var(--sw-fs-sm); font-weight: var(--sw-fw-bold); background: var(--sw-surface-3, var(--sw-border)); color: var(--sw-text-2); }
+      .pill { display: inline-flex; align-items: center; min-block-size: var(--sw-s-6); padding: 0 calc(var(--sw-s-5) / 2); border-radius: var(--sw-r-pill); font-size: var(--sw-fs-sm); font-weight: var(--sw-fw-bold); background: var(--sw-surface-3, var(--sw-border)); color: var(--sw-text-2); }
       .pill[data-tone='ok'] { background: var(--sw-success-bg, var(--sw-toggle-on)); color: var(--sw-success-text, var(--sw-text)); }
       .pill[data-tone='warn'] { background: var(--sw-warning-soft, var(--sw-surface-3)); color: var(--sw-text); }
       .pill[data-tone='danger'] { background: var(--sw-danger-soft); color: var(--sw-danger-text); }
-      .sec { padding: 12px 14px; border-block-start: 1px solid var(--sw-border); }
-      .sec h4 { margin: 0 0 8px; color: var(--sw-text-2); font-size: var(--sw-fs-sm); font-weight: var(--sw-fw-bold); }
-      .pkg { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 14px; align-items: center; padding: 10px 0; }
-      .pkg + .pkg { border-block-start: 1px solid var(--sw-border); }
-      .pkg .t { margin: 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; color: var(--sw-heading); font-size: var(--sw-fs-md); font-weight: var(--sw-fw-bold); }
-      .pkg .x { margin: 2px 0 0; color: var(--sw-text-2); font-size: var(--sw-fs-sm); }
+      .sec { padding: var(--sw-s-3) var(--sw-s-3h); border-block-start: thin solid var(--sw-border); }
+      .sec h4 { margin: 0 0 var(--sw-s-2); color: var(--sw-text-2); font-size: var(--sw-fs-sm); font-weight: var(--sw-fw-bold); }
+      .pkg { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sw-s-1h) var(--sw-s-3h); align-items: center; padding: calc(var(--sw-s-5) / 2) 0; }
+      .pkg + .pkg { border-block-start: thin solid var(--sw-border); }
+      .pkg .t { margin: 0; display: flex; gap: var(--sw-s-2); align-items: center; flex-wrap: wrap; color: var(--sw-heading); font-size: var(--sw-fs-md); font-weight: var(--sw-fw-bold); }
+      .pkg .x { margin: calc(var(--sw-s-1) / 2) 0 0; color: var(--sw-text-2); font-size: var(--sw-fs-sm); }
       .pkg details { grid-column: 1 / -1; font-size: var(--sw-fs-sm); color: var(--sw-text); }
       .pkg details summary { cursor: pointer; color: var(--sw-text-2); }
-      .pkg details p { margin: 6px 0 0; white-space: pre-line; }
-      .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 14px; border-block-start: 1px solid var(--sw-border); }
+      .pkg details p { margin: var(--sw-s-1h) 0 0; white-space: pre-line; }
+      .actions { display: flex; flex-wrap: wrap; gap: var(--sw-s-2); align-items: center; padding: var(--sw-s-3h); border-block-start: thin solid var(--sw-border); }
       .actions .hint { color: var(--sw-text-3); font-size: var(--sw-fs-xs); }
-      .upl input[type='file'] { position: absolute; inline-size: 1px; block-size: 1px; opacity: 0; pointer-events: none; }
-      .msg { padding: 0 14px 14px; }
-      .flist { margin: 6px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: var(--sw-fs-sm); }
+      .upl input[type='file'] { position: absolute; inline-size: 0; block-size: 0; opacity: 0; pointer-events: none; }
+      .msg { padding: 0 var(--sw-s-3h) var(--sw-s-3h); }
+      .msg.top { padding-block-start: var(--sw-s-3h); }
+      .flist { margin: var(--sw-s-1h) 0 0; padding: 0; list-style: none; display: grid; gap: var(--sw-s-1); font-size: var(--sw-fs-sm); }
       .flist .code { color: var(--sw-text-3); font-size: var(--sw-fs-xs); overflow-wrap: anywhere; }
-      .restart { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 14px; align-items: center; padding: 12px 14px; border-block-start: 1px solid var(--sw-border); background: var(--sw-warning-soft, var(--sw-surface-2)); }
-      .restart .t { margin: 0; color: var(--sw-heading); font-weight: var(--sw-fw-bold); font-size: var(--sw-fs-md); display: flex; gap: 8px; align-items: center; }
-      .restart .x { margin: 2px 0 0; color: var(--sw-text-2); font-size: var(--sw-fs-sm); }
-      .foot-note { margin: 0; padding: 10px 14px 14px; color: var(--sw-text-3); font-size: var(--sw-fs-xs); border-block-start: 1px solid var(--sw-border); }
-      .ack { display: flex; gap: 8px; align-items: center; margin-block-start: 12px; font-size: var(--sw-fs-sm); color: var(--sw-text); }
-      .err-line { margin: 10px 0 0; color: var(--sw-danger-text, var(--sw-danger)); font-size: var(--sw-fs-sm); }
-      .foot { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; margin-block-start: 14px; }
-      @media (max-width: 767px) {
+      .restart { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sw-s-2) var(--sw-s-3h); align-items: center; padding: var(--sw-s-3) var(--sw-s-3h); border-block-start: thin solid var(--sw-border); background: var(--sw-warning-soft, var(--sw-surface-2)); }
+      .restart .t { margin: 0; color: var(--sw-heading); font-weight: var(--sw-fw-bold); font-size: var(--sw-fs-md); display: flex; gap: var(--sw-s-2); align-items: center; }
+      .restart .x { margin: calc(var(--sw-s-1) / 2) 0 0; color: var(--sw-text-2); font-size: var(--sw-fs-sm); }
+      .foot-note { margin: 0; padding: calc(var(--sw-s-5) / 2) var(--sw-s-3h) var(--sw-s-3h); color: var(--sw-text-3); font-size: var(--sw-fs-xs); border-block-start: thin solid var(--sw-border); }
+      .ack { display: flex; gap: var(--sw-s-2); align-items: center; margin-block-start: var(--sw-s-3); font-size: var(--sw-fs-sm); color: var(--sw-text); }
+      .err-line { margin: calc(var(--sw-s-5) / 2) 0 0; color: var(--sw-danger-text, var(--sw-danger)); font-size: var(--sw-fs-sm); }
+      .foot { display: flex; gap: var(--sw-s-2); justify-content: flex-end; flex-wrap: wrap; margin-block-start: var(--sw-s-3h); }
+      @media (max-width: 47.9375em) {
         .facts { grid-template-columns: minmax(0, 1fr); }
-        .fact + .fact { border-inline-start: 0; border-block-start: 1px solid var(--sw-border); }
+        .fact + .fact { border-inline-start: 0; border-block-start: thin solid var(--sw-border); }
         .pkg, .restart { grid-template-columns: minmax(0, 1fr); }
         .actions sw-button, .actions .upl { flex: 1 1 100%; }
       }
@@ -271,9 +274,9 @@ export class SystemSecurityWiskeyPackage extends LitElement {
     const lastBad = !this.error && !this.notice && last && !last.ok;
     const bundledBad = v.bundled.filter((b) => !b.ok).length;
     return html`
-      ${this.error ? html`<div class="msg" style="padding-block-start:14px"><div class="note err" role="alert" data-wp-error><sw-icon name="warning" size="16"></sw-icon><span>${this.error}${this.findingList(this.errorFindings)}</span></div></div>` : nothing}
-      ${this.notice && !this.error ? html`<div class="msg" style="padding-block-start:14px"><div class="note info" role="status" data-wp-notice><sw-icon name="check" size="16"></sw-icon><span>${this.notice}</span></div></div>` : nothing}
-      ${lastBad ? html`<div class="msg" style="padding-block-start:14px"><div class="note stale" data-wp-last=${last.code}><sw-icon name="info" size="16"></sw-icon>
+      ${this.error ? html`<div class="msg top"><div class="note err" role="alert" data-wp-error><sw-icon name="warning" size="16"></sw-icon><span>${this.error}${this.findingList(this.errorFindings)}</span></div></div>` : nothing}
+      ${this.notice && !this.error ? html`<div class="msg top"><div class="note info" role="status" data-wp-notice><sw-icon name="check" size="16"></sw-icon><span>${this.notice}</span></div></div>` : nothing}
+      ${lastBad ? html`<div class="msg top"><div class="note stale" data-wp-last=${last.code}><sw-icon name="info" size="16"></sw-icon>
         <span>${wpt('lastFailed')}: ${wptOf('code_', last.code) ?? last.code}${last.version ? html` <span class="ver">${last.version}</span>` : nothing}${this.findingList(findingsOf(last.findings))}</span></div></div>` : nothing}
       ${bundledBad ? html`<p class="foot-note" data-wp-bundled-refused>${wpt('bundledRefused', { n: bundledBad })}</p>` : nothing}
       ${v.keys_pinned === 0 ? html`<p class="foot-note" data-wp-no-key>${wpt('noKey')}</p>` : nothing}`;
@@ -302,8 +305,8 @@ export class SystemSecurityWiskeyPackage extends LitElement {
     const label = p.kind === 'install' ? wpt(older ? 'installOlder' : 'install') : p.kind === 'rollback' ? wpt('rollback') : wpt('confirm');
     return html`<sw-dialog open heading=${heading} data-wp-dialog=${p.kind} @close=${() => { if (!this.busy) this.pending = null; }}>
       <p style="margin:0">${text}</p>
-      ${older ? html`<label class="ack"><input type="checkbox" data-wp-older-ack .checked=${this.olderAck}
-        @change=${(e: Event) => { this.olderAck = (e.target as HTMLInputElement).checked; }} />${wpt('downgradeAck')}</label>` : nothing}
+      ${older ? html`<label class="ack"><sw-toggle size="sm" labelHidden in-label label=${wpt('downgradeAck')} data-wp-older-ack .checked=${this.olderAck}
+        @change=${(e: Event) => { this.olderAck = toggled(e); }}></sw-toggle><span>${wpt('downgradeAck')}</span></label>` : nothing}
       ${this.dlgError ? html`<p class="err-line" role="alert" data-wp-dialog-error>${this.dlgError}</p>` : nothing}
       <div class="foot"><sw-button variant="ghost" data-wp-cancel ?disabled=${this.busy} @click=${() => (this.pending = null)}>${wpt('cancel')}</sw-button>
         <sw-button variant=${older ? 'danger' : 'primary'} data-wp-confirm ?disabled=${this.busy || !ok} @click=${() => void this.confirm()}>${label}</sw-button></div>
