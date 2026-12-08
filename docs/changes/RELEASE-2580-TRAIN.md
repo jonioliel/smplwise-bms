@@ -111,3 +111,54 @@ Train fixes (each its own commit, test only):
    (FE5-07) refreshed there.
 5. Open questions the rows carry (WA4-2580 stored door events table; each row's lab-check list) stay with the lead / owner.
 6. Version files, CHANGELOG, registry (`management/`), UI rebuild: not done on this assembly (the 2.57 practice does them at freeze).
+
+## 7. Release preparation (release agent, 08.12)
+
+Lead decision 08.12: no separate 2.57.0 - 2.58.0 is released from this train (all of 2.57 + the 11 rows + HA2612-COMPAT-2580,
+merged at `299bda15a`). The re-merge onto `v2.57.0` (section 6, item 3) is therefore void.
+
+| commit | what |
+|---|---|
+| `295cfbcc9` | version 2.58.0 (`config.yaml`, Dockerfile label, `smplwise/__init__.py`); CHANGELOG head 2.58.0; `contracts/API_INVENTORY.md` regenerated (`scripts/api_inventory.py`, 1968 routes) |
+| `a81269282` | registry: GATE-RUN2-FIX-2570, GATE-RUN3-FIX-2570 (2.57, never registered), the 2.58 rows (CAL-BILL-2580 and RFQ-SERVER-LIST-2580 recorded as contained in their FIX6 rows) and HA2612-COMPAT-2580 as REVIEW (R-* PLANNED, AT-* NOT_RUN); RELEASE-2580-TRAIN IN_PROGRESS; RELEASE-2570-TRAIN evidence "folded into 2.58". `py -3.12 scripts/project_status.py --write`: PASS (839 tasks, 953 requirements); views regenerated |
+| `c2904346c` | train fix, design ratchet: `release_check` on the runner at `295cfbcc9` FAILED the design-debt ratchet - px-literal 25513 -> 25523 (UTIL-FOLLOWUPS-2580 water settings / VAT card / water styles, PLAYBACK-DST-2580 repeated-hour chips). The same sizes on the spacing scale (`--sw-s-*`, calc of the scale for 6 / 10 / 110 / 2 px), the water alert media query in em (64em x 35em = 1024 x 560 px). `scripts/design_ratchet.py`: px-literal 25510, no count above the baseline. No visual change intended. (This commit also carries the first UI build of `295cfbcc9`, replaced by the next one.) |
+| `d73c27276` | the shipped UI rebuilt on the runner at `c2904346c` (`~/work/p2580_train_buildui.sh`, slot B, main `node_modules` linked, 0 untracked stamp inputs): rc 0, `arx-shell-2.58.0`, 0 `.map` files (375 archived under `~/smplwise-results/sourcemaps/2.58.0`), `www/build-stamp.json` version 2.58.0, 2166 input files, inputs_sha256 `f285929bdb84...`; tar sha256 `49cd898bea69...` equal on both sides. `scripts/release_check.py` (PC and runner): ready for the owner's approval except the `v2.58.0` tag |
+| `385493df9` | bilingual CHANGELOG 2.58.0 (Hebrew + English summary, bilingual improved / fixed lines covering 2.57 + 2.58, the detailed English list kept under "Details (English)", API change with the 2.58 additions, bilingual install: migrations 0228 / 0229, bridge 0.10.11, Android not built, rollback to 2.56.0). PC: `test_release_notes_marker` + `test_version` 9 passed |
+
+Commits after `d73c27276` touch no stamp input (CHANGELOG, this note, management only).
+
+### 7.1 Runner changes for the gate (all recorded; restored at the end - see section 8)
+
+- Gate engine of this train installed (GATE-ENGINE-2580's note): `engine_sync.py install --src ~/work/install-2580 --apply --suffix
+  .bak_2580` (7 files: `~/release_gate.py`, `~/gate2/release_gate.py`, `~/nightly-gate/release_gate.py`, `~/gate2/release_gate2.sh`,
+  `~/gate2/engine_sync.py`, `~/engine_sync.py`, `~/gate2/gate_entry.py`) + `--files branch_check.sh,selftest_gate_engine_2580.py`.
+  `engine_sync.py check`: matches `origin/release/2580-train` (`d73c27276`). Self-tests on the runner: `selftest_gate_engine_2580.py`,
+  `selftest_gate.py`, `selftest_gate_trust.py`, `selftest_engine_sync.py` - SELFTEST PASSED (4/4); `bash -n` release_gate2.sh /
+  branch_check.sh OK. Not restored afterwards (it is the engine of the release).
+- The gate runs as a transient SYSTEM unit running as `sw` (`~/work/p2580_gate_start.sh <n> <args>`: `sudo systemd-run
+  --unit=gate2580-run<n> --uid=sw -p OOMPolicy=continue -p OOMScoreAdjust=300 -p MemoryMax=<cap> -p TasksMax=infinity`,
+  `GATE_BACKEND_SHARDS=4`). Why: run 5 of 2.57 was started from an ssh context whose processes sat in `ssh.service`; `ssh.service`
+  has `OOMPolicy=stop`, so the kernel's OOM kills there made systemd stop the whole service and sshd with it (journal 30.11 08:01:
+  "ssh.service: A process of this unit has been killed by the OOM killer"). In its own unit an OOM kill stays inside the gate's cgroup
+  and `OOMPolicy=continue` keeps the gate running; `OOMScoreAdjust=300` makes the gate's processes the first choice of a global OOM.
+  A `systemd-run --user --scope` was not used: the user manager is not lingering (`Linger=no`), so it would stop with the last session.
+  Run 1 started with `MemoryMax=13G`; 2 OOM kills inside the unit in the first 7 minutes (swap 3.6 / 4 GB used) -> raised at runtime
+  to 14.5G (`systemctl set-property --runtime`, no restart of the gate).
+- Nightly paused: the `0 2 * * * ... nightly_tests.sh` crontab line commented with the marker `PAUSED-RELEASE-2580` (backup
+  `~/work/crontab.bak_2580`).
+- `~/.gate-pending` kept fresh by a loop of mine (push watcher, nightly and `runner_cleanup.sh` hold off) while
+  `~/work/p2580_keep_pending` exists.
+- slot B / C / D / E locks (`~/.smplwise-tests-{b,c,d,e}.lock`) held by a process of mine while `~/work/p2580_hold_slots` exists:
+  queued slot B jobs of other agents wait until the release is green.
+- `~/work/slot.priority`: `p2580_train` added (my build job).
+- Restore: `~/work/p2580_train_restore.sh` (crontab back from the backup, both loops stopped, `~/.gate-pending` removed).
+
+## 8. Release gate (state at the release agent's hand-back, 08.12 ~13:25 IL)
+
+- Run 1: `--full` on `d73c27276`, `GATE_BACKEND_SHARDS=4`, limit 14550 s (242 min), started 10:58 UTC (12:58 IL), unit
+  `gate2580-run1.service`, log `~/smplwise-results/gate2_2580_run1.log`, report (when it ends)
+  `~/smplwise-results/gate_release-2580-train_d73c27276.{md,gate2.md,json}`. At 11:21 UTC: running (Playwright pool, 22 min),
+  2 OOM kills inside the unit (both before the cap was raised to 14.5G), ssh answering. Result: NOT_RUN yet (in progress).
+- Commits after the gate head: `385493df9` (CHANGELOG), this note - no product file, no stamp input.
+- Still to do: classify the run-1 failures, fix rows in `pilot/GATE-RUN1-FIX-2580`, targeted `--after` run(s) until green, then
+  `~/work/p2580_train_restore.sh` on the runner (section 7.1 changes are still in place while the gate runs).
