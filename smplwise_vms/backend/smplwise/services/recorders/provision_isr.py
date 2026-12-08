@@ -301,11 +301,22 @@ class ProvisionIsrAdapter:
             raise ApiError(409, "tls_pin_missing", "לא נשמרה טביעת אצבע של תעודת ה־NVR. בצעו בדיקת חיבור ושמרו.", details={"op": "tls"})
         return pin
 
+    def tls_legacy(self) -> bool:
+        """PROVISION-TEST-CLARITY-2590: the TLS compatibility level for an old device (`tls_compat`) - only with HTTPS AND a pinned
+        certificate AND `nvr_extra.tls_legacy` true. Any other mode ignores the switch."""
+        return self.scheme == "https" and self.tls_mode() == "pin" and self._extra.get("tls_legacy") is True
+
+    def _peer_certificate(self, timeout: float) -> dict[str, Any]:
+        port = int(self._extra.get("https_port") or 443)
+        if self.tls_legacy():
+            return PEER_CERTIFICATE(self._settings.nvr_host or "", port, timeout, compat=True)
+        return PEER_CERTIFICATE(self._settings.nvr_host or "", port, timeout)
+
     def _verify(self) -> Any:
         if self.scheme == "https" and self.tls_mode() == "pin":
             # security review (2026-10-04): the pin is checked on the SAME connection that carries the request, right after the
             # handshake and before any request byte (PinnedContext), not on a separate handshake
-            return pinned_context(self._pin())
+            return pinned_context(self._pin(), compat=self.tls_legacy())
         if self.scheme == "https" and self.tls_mode() == "trust":
             return False
         return nvr._ssl_context()
@@ -323,7 +334,7 @@ class ProvisionIsrAdapter:
         if ok_until and ok_until > _monotonic():
             return
         try:
-            got = PEER_CERTIFICATE(self._settings.nvr_host or "", int(self._extra.get("https_port") or 443), HEALTH_TIMEOUT_S)
+            got = self._peer_certificate(HEALTH_TIMEOUT_S)
         except OSError as exc:
             raise _unavailable("tls", exc) from exc
         if got.get("sha256") != pin:
@@ -981,10 +992,10 @@ class ProvisionIsrAdapter:
         if hit and hit[0] > _monotonic():
             return dict(hit[1])
         try:
-            got = PEER_CERTIFICATE(self._settings.nvr_host or "", int(self._extra.get("https_port") or 443), HEALTH_TIMEOUT_S)
+            got = self._peer_certificate(HEALTH_TIMEOUT_S)
         except OSError as exc:
             raise _unavailable("tls", exc) from exc
-        facts = {"not_after": got.get("not_after"), "self_signed": got.get("self_signed")}
+        facts ={"not_after": got.get("not_after"), "self_signed": got.get("self_signed")}
         with _AUTH_LOCK:
             _CERTS[key] = (_monotonic() + CERT_TTL_S, facts)
         return dict(facts)
@@ -1251,6 +1262,8 @@ def register(*, selectable: bool = False) -> Callable[[], None] | None:
         VF("https_port", "פורט HTTPS", "port", False),
         sel("tls_mode", "תעודת HTTPS", (("pin", "נעיצת תעודת המכשיר"), ("verify", "אימות רגיל"), ("trust", "לסמוך על כל תעודה"))),
         adv("tls_pin", "טביעת אצבע של התעודה (SHA-256)", "text"),
+        # PROVISION-TEST-CLARITY-2590: an old device TLS stack (TLS 1.2 still; pinned certificate only, see tls_compat)
+        adv("tls_legacy", "תאימות TLS למכשיר ישן (רק עם נעיצת תעודה)", "bool"),
         sel("auth", "שיטת אימות", (("", "אוטומטי"), ("basic", "Basic"), ("digest", "Digest"))),
         sel("event_mode", "אירועים", (("poll", "דגימה כל 2 שניות"), ("push", "דחיפה מהמכשיר"))),
         sel("time_basis", "זמני ההקלטות", (("device", "לפי שעון המכשיר"), ("iana", "תמיד שעון ישראל"))),
@@ -1270,17 +1283,83 @@ def register(*, selectable: bool = False) -> Callable[[], None] | None:
     return reg(spec, ProvisionIsrAdapter)
 
 
-def peer_certificate(host: str, port: int, timeout: float) -> dict[str, Any]:
+# PROVISION-TEST-CLARITY-2590: OpenSSL's reason tokens of a failed handshake, by what the installer can do about it. The NMC site's
+# NVR (08.12) serves its web client over HTTPS 443 to a browser, yet our bare handshake failed: an embedded TLS stack that a
+# browser still accepts but OpenSSL 3's defaults (TLS 1.2+, security level 2, RFC 5746 secure renegotiation) refuse.
+TLS_TOO_OLD = frozenset({"UNSUPPORTED_PROTOCOL", "TLSV1_ALERT_PROTOCOL_VERSION", "NO_PROTOCOLS_AVAILABLE", "VERSION_TOO_LOW",
+                         "WRONG_SSL_VERSION", "UNKNOWN_PROTOCOL"})
+TLS_LEGACY_RENEGOTIATION = frozenset({"UNSAFE_LEGACY_RENEGOTIATION_DISABLED"})
+TLS_WEAK = frozenset({"DH_KEY_TOO_SMALL", "EE_KEY_TOO_SMALL", "CA_KEY_TOO_SMALL", "CA_MD_TOO_WEAK", "KEY_TOO_SMALL", "BAD_DH_VALUE",
+                      "NO_SHARED_CIPHER", "NO_CIPHERS_AVAILABLE", "NO_CIPHER_MATCH", "SSLV3_ALERT_HANDSHAKE_FAILURE",
+                      "TLSV1_ALERT_INSUFFICIENT_SECURITY", "INSUFFICIENT_SECURITY", "LEGACY_SIGALG_DISALLOWED_OR_UNSUPPORTED",
+                      "NO_SUITABLE_SIGNATURE_ALGORITHM", "WRONG_SIGNATURE_TYPE", "NO_SUITABLE_KEY_SHARE"})
+_TLS_TOKEN = re.compile(r"^[A-Z0-9_]{1,64}$")
+# the compatibility level (`nvr_extra.tls_legacy`, pinned certificates only): security level 1 (1024-bit DH / RSA, SHA-1 MACs) and
+# servers without RFC 5746 secure renegotiation. NEVER below TLS 1.2: TLS 1.0 / 1.1 stays refused (an open question to the owner).
+TLS_COMPAT_CIPHERS = "DEFAULT:!aNULL:!eNULL:@SECLEVEL=1"
+
+
+def tls_token(exc: BaseException | None) -> str | None:
+    """OpenSSL's fixed reason token of an ssl.SSLError (e.g. DH_KEY_TOO_SMALL), never free text; None otherwise."""
+    token = str(getattr(exc, "reason", "") or "").upper()
+    return token if _TLS_TOKEN.match(token) else None
+
+
+def tls_category(token: str | None) -> str:
+    """The connection test's `reason` for a failed handshake with this OpenSSL token."""
+    if token in TLS_TOO_OLD:
+        return "tls_protocol_too_old"
+    if token in TLS_LEGACY_RENEGOTIATION:
+        return "tls_legacy_renegotiation"
+    if token in TLS_WEAK:
+        return "tls_weak_crypto"
+    return "tls_handshake_failed"  # incl. WRONG_VERSION_NUMBER: the port answers, but not with TLS (plain HTTP there)
+
+
+def tls_compat(ctx: ssl.SSLContext) -> ssl.SSLContext:
+    """The narrow compatibility level for an old NVR TLS stack. Applied ONLY with a pinned certificate (the pin, not the chain, is
+    the device's identity there) and only when the installer turned on `tls_legacy`: TLS 1.2 minimum (unchanged), security level
+    1, and legacy servers without secure renegotiation are accepted."""
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+    ctx.set_ciphers(TLS_COMPAT_CIPHERS)
+    ctx.options |= getattr(ssl, "OP_LEGACY_SERVER_CONNECT", 0x4)
+    return ctx
+
+
+class TlsHandshakeFailed(OSError):
+    """PROVISION-TEST-CLARITY-2590: the TCP connection to the HTTPS port was accepted, but the TLS handshake failed. `token` is
+    OpenSSL's reason (None for a reset / EOF), `category` the test's `reason`. An OSError, so every existing `except OSError`
+    keeps its behaviour."""
+
+    def __init__(self, message: str, token: str | None = None) -> None:
+        super().__init__(message)
+        self.token = token
+        self.category = tls_category(token)
+
+
+def peer_certificate(host: str, port: int, timeout: float, *, compat: bool = False) -> dict[str, Any]:
     """One TLS handshake without verification (no HTTP request, no credentials): the certificate's SHA-256 (hex) and whether
-    it is self-signed. Used to record a pin at the connection test and to check it before every client."""
+    it is self-signed. Used to record a pin at the connection test and to check it before every client. `compat`: the
+    compatibility level of `tls_compat` (pinned certificates with `tls_legacy` only)."""
     import socket
     import ssl
 
     ctx = ssl.create_default_context()
     ctx.check_hostname = False
     ctx.verify_mode = ssl.CERT_NONE
-    with socket.create_connection((host, port), timeout=timeout) as sock, ctx.wrap_socket(sock, server_hostname=host) as tls:
-        der = tls.getpeercert(binary_form=True) or b""
+    if compat:
+        tls_compat(ctx)
+    with socket.create_connection((host, port), timeout=timeout) as sock:
+        # PROVISION-TEST-CLARITY-2590: the TCP connection is up; a failure from here on is the TLS handshake itself (the port
+        # answers but does not speak HTTPS), told apart from a closed port. A timeout stays a timeout (callers map it).
+        try:
+            tls = ctx.wrap_socket(sock, server_hostname=host)
+        except TimeoutError:
+            raise
+        except (ssl.SSLError, ConnectionResetError, ConnectionAbortedError, BrokenPipeError, EOFError) as exc:
+            raise TlsHandshakeFailed("the TLS handshake failed", tls_token(exc)) from exc
+        with tls:
+            der = tls.getpeercert(binary_form=True) or b""
     self_signed: bool | None = None
     not_after: str | None = None
     try:
@@ -1318,11 +1397,14 @@ class PinnedContext(ssl.SSLContext):
         return tls
 
 
-def pinned_context(pin: str) -> PinnedContext:
+def pinned_context(pin: str, *, compat: bool = False) -> PinnedContext:
+    """`compat` (PROVISION-TEST-CLARITY-2590): the `tls_compat` level for an old NVR TLS stack - only ever on a pinned context."""
     ctx = PinnedContext(ssl.PROTOCOL_TLS_CLIENT)
     ctx.check_hostname = False
     ctx.verify_mode = ssl.CERT_NONE
     ctx.pin = pin
+    if compat:
+        tls_compat(ctx)
     return ctx
 
 

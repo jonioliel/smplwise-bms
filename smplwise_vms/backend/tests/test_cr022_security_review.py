@@ -139,7 +139,7 @@ def test_f3_an_unresolved_name_is_not_connected(world, fake, settings, monkeypat
     seen = _recording_probe(monkeypatch)
     assert connection_probe.connect_target("rebind.test", settings) is None
     r = j(c, "post", API + "/test", json={**GOOD, "host": "rebind.test"})
-    assert r.status_code == 200 and r.json() == {"ok": False, "code": "source_unavailable"}
+    assert r.status_code == 200 and r.json() == {"ok": False, "code": "source_unavailable", "reason": "name_not_resolved"}  # + reason (2590)
     r = j(c, "put", json={**GOOD, "host": "rebind.test"})
     assert r.status_code == 503 and r.json()["code"] == "source_unavailable" and r.json()["details"]["can_save_untested"] is True
     assert seen == [] and fake.hits == [], "no connection to a name the policy could not check"

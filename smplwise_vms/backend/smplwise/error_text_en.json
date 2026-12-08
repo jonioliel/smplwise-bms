@@ -2377,5 +2377,20 @@
 "הקריאה הסופית גבוהה מהסביר לספיקה המרבית של המונה מאז הדיווח האחרון. בדקו את הקריאה.": "The final reading is higher than the meter's maximum flow allows since its last report. Check the reading.",
 "בטיוטת המבנה יש שינויים שלא פורסמו. השחזור ימחק אותם, והם לא נשמרים בהיסטוריה.": "The structure draft has unpublished changes. Restoring deletes them, and they are not kept in the history.",
 "הבקשה הקודמת עדיין מטופלת. חכו רגע ובדקו את התוצאה לפני ששולחים שוב.": "The previous request is still being handled. Wait a moment and check the result before sending again.",
-"לא ידוע אם ההרצה הקודמת בוצעה. בדקו את מצב ההתקנים ואשרו הרצה נוספת.": "It is not known whether the previous run was carried out. Check the devices and confirm another run."
+"לא ידוע אם ההרצה הקודמת בוצעה. בדקו את מצב ההתקנים ואשרו הרצה נוספת.": "It is not known whether the previous run was carried out. Check the devices and confirm another run.",
+"שם המארח של ה־NVR אינו מוכר ברשת. בדקו את הכתובת או הזינו כתובת IP.": "The NVR host name is not known on the network. Check the address or enter an IP address.",
+"תרגום שם המארח של ה־NVR לא הסתיים בזמן. נסו שוב או הזינו כתובת IP.": "Looking up the NVR host name did not finish in time. Try again or enter an IP address.",
+"ה־NVR אינו נגיש ברשת. בדקו שהוא דולק, מחובר לרשת ושהכתובת נכונה.": "The NVR cannot be reached on the network. Check that it is on, connected and that the address is right.",
+"פורט ה־HTTP של ה־NVR סגור. בדקו את מספר הפורט בהגדרות הרשת של ה־NVR.": "The NVR's HTTP port is closed. Check the port number in the NVR's network settings.",
+"פורט ה־HTTPS של ה־NVR סגור. הפעילו HTTPS ב־NVR או עברו ל־HTTP.": "The NVR's HTTPS port is closed. Turn on HTTPS on the NVR or switch to HTTP.",
+"ה־NVR עונה בפורט ה־HTTPS אבל לא ב־HTTPS. הפעילו HTTPS ב־NVR, בדקו את מספר הפורט, או עברו ל־HTTP.": "The NVR answers on the HTTPS port but not with HTTPS. Turn on HTTPS on the NVR, check the port number, or switch to HTTP.",
+"תעודת ה־HTTPS של ה־NVR אינה מאושרת. בחרו נעיצת תעודה ובדקו שוב.": "The NVR's HTTPS certificate is not trusted. Choose certificate pinning and test again.",
+"ה־NVR לא ענה בזמן. בדקו את הכתובת, את הפורט ושה־NVR נגיש מהשרת.": "The NVR did not answer in time. Check the address, the port and that the NVR can be reached from the server.",
+"ה־NVR דחה את שם המשתמש או הסיסמה. בדקו אותם ונסו שוב.": "The NVR refused the username or the password. Check them and try again.",
+"למשתמש הזה אין הרשאה לשרת ה־API של ה־NVR. תנו לו הרשאה או השתמשו במשתמש מנהל.": "This user has no permission for the NVR's API server. Give it the permission or use an administrator user.",
+"המשתמש ננעל ב־NVR אחרי ניסיונות כניסה כושלים. המתינו לשחרור הנעילה ונסו שוב.": "The user is locked on the NVR after failed sign-in attempts. Wait for the lock to clear and try again.",
+"ה־NVR משתמש בשיטת אימות של היצרן שהמערכת עדיין לא תומכת בה, ולכן הכניסה נדחתה. בממשק הווב של ה־NVR שנו את „שרת API > סוג הצפנה” ל־Base64 (אימות Basic), ועדיף להפעיל גם HTTPS, ואז בדקו שוב.": "The NVR uses a vendor authentication method the system does not support yet, so the sign-in was refused. In the NVR's web interface change \"API server > Encryption type\" to Base64 (Basic authentication), preferably turn on HTTPS too, then test again.",
+"ה־HTTPS של ה־NVR משתמש בגרסת TLS ישנה מ־1.2, והמערכת אינה מתחברת בה. עדכנו את קושחת ה־NVR או הפעילו בו TLS 1.2, או עברו ל־HTTP.": "The NVR's HTTPS uses a TLS version older than 1.2, which the system does not connect with. Update the NVR firmware or turn on TLS 1.2 there, or switch to HTTP.",
+"ה־HTTPS של ה־NVR ישן ואינו תומך בחידוש חיבור מאובטח. בחרו נעיצת תעודה והפעילו את תאימות ה־TLS למכשיר ישן, ואז בדקו שוב.": "The NVR's HTTPS is old and does not support secure renegotiation. Choose certificate pinning, turn on TLS compatibility for an old device, then test again.",
+"ה־HTTPS של ה־NVR משתמש בהצפנה חלשה שהמערכת דוחה כברירת מחדל. בחרו נעיצת תעודה והפעילו את תאימות ה־TLS למכשיר ישן, ואז בדקו שוב.": "The NVR's HTTPS uses weak encryption that the system refuses by default. Choose certificate pinning, turn on TLS compatibility for an old device, then test again."
 }
