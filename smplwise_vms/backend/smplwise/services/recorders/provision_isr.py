@@ -55,7 +55,12 @@ READ_COMMANDS = frozenset({
     "GetDeviceInfo", "GetChannelList", "GetDiskInfo", "GetRecordStatusInfo", "GetPortConfig", "GetDateAndTime",
     "GetStreamCaps", "GetVideoStreamConfig", "GetImageOsdConfig", "GetSnapshot", "GetAlarmStatus", "GetAlarmServerConfig",
     "GetSupportedAPIs",  # v2 2.1.1; a v1 device answers errorCode 1 (NN2A: decides whether a push write is possible; NN2B: whole-streams v1 vs partial v2 write)
+    # PROVISION-V2-2590: the v2 reads, sent only when the device's own GetSupportedAPIs lists them (or, for the alarm read, as the
+    # fallback when GetAlarmStatus is refused); a v1 device keeps its v1 path
+    "GetChannelInfo", "GetAlarmStatusInfo",
 })
+V2_READS = frozenset({"GetChannelInfo", "GetAlarmStatusInfo"})
+ALARM_READS = ("GetAlarmStatus", "GetAlarmStatusInfo")  # v1 short polling, v2 short polling
 # The long-polling session commands: named Set*, but they manage this client's own subscription, not the device's
 # configuration (v1 long-polling guide 2.1-2.4).
 EVENT_SESSION_COMMANDS = frozenset({"SetSubscribe", "SetRenew", "SetUnSubscribe", "GetPullMessages"})
@@ -81,9 +86,17 @@ _monotonic = time.monotonic
 _CERTS: dict[str, tuple[float, dict[str, Any]]] = {}  # device_key -> (expires at, certificate facts) - CR-026
 CERT_TTL_S = 6 * 3600.0
 # NN2B: v2 capability discovery per device (GetSupportedAPIs; None = the device does not answer it = v1) and the channels whose
-# encoding writes the device refused (R2: an NVR may not pass writes to some cameras) - both per device_key, both short-lived.
-_SUPPORT: dict[str, tuple[float, frozenset[str] | None]] = {}
-SUPPORT_TTL_S = 600.0
+# encoding writes the device refused (R2: an NVR may not pass writes to some cameras) - both per device_key.
+# PROVISION-V2-2590: a definite answer (the list, or "unknown command" = v1) holds for SUPPORT_TTL_S or until the event loop
+# reconnects or the device reports another firmware (device_info); an inconclusive one (a device error) is asked again sooner.
+_SUPPORT: dict[str, tuple[float, frozenset[str] | None, str | None]] = {}  # device_key -> (expires at, commands, firmware)
+SUPPORT_TTL_S = 6 * 3600.0
+SUPPORT_SOFT_TTL_S = 300.0
+# PROVISION-V2-2590: the alarm read that last answered, per device_key (GetAlarmStatus or GetAlarmStatusInfo), and the reads a
+# device refused recently (device_key -> {command: not before}), so a refusing device is not asked twice every poll round and
+# the log names the refusal once, not every 2 s
+_ALARM_READ: dict[str, tuple[float, str]] = {}
+_READ_OFF: dict[str, dict[str, float]] = {}
 _WRITE_REFUSED: dict[str, dict[int, float]] = {}  # device_key -> {channel: refused until (monotonic)}
 WRITE_REFUSED_TTL_S = 600.0
 # AZIA-LIVE-2331: the stream capabilities a live source path is read from, per device_key and channel, across requests. A live
@@ -102,6 +115,7 @@ DISK_STATE = {"read/write": "ok", "readwrite": "ok", "normal": "ok", "read": "re
               "abnormal": "error", "nodisk": "missing"}
 RECORD_STATE = {"recording": "recording", "norecording": "idle", "exception": "exception"}
 OFFLINE_ALARMS = frozenset({"chlOfflineAlarm", "videoLossAlarm", "chlVideoLoss"})
+NATIVE_OFFLINE = OFFLINE_ALARMS  # the device reports camera offline itself: no channel-list derivation (no double event)
 DISK_ALARM = re.compile(r"disk|hdd", re.IGNORECASE)
 # a health read stops at these (the recorder is not answering, or must not be asked again now); other part failures are recorded
 STOP_CODES = frozenset({"source_forbidden", "source_unavailable", "source_timeout", "deadline_exceeded", "nvr_not_configured", "recorder_unavailable",
@@ -145,6 +159,8 @@ def clear_auth_cache() -> None:
         _SUPPORT.clear()
         _WRITE_REFUSED.clear()
         _LIVE_CAPS.clear()
+        _ALARM_READ.clear()
+        _READ_OFF.clear()
 
 
 AUTH_FLOOR_NAME = "provision_auth_floor.json"  # device_key -> strongest scheme seen in auto mode (no address, no secret)
@@ -209,13 +225,43 @@ def _device_error(op: str, status: int, body: str) -> ApiError:
     _st, code, _desc = px.response_status(body or "")
     name = px.ERROR_CODES.get(code or -1)
     details: dict[str, Any] = {"op": op, "status": status, "device_code": code}
-    if code in (4, 9, 10) or status == 403:
+    if code in (4, 8, 9, 10) or status == 403:  # 8 (v2): the account's password expired
         return ApiError(503, "source_forbidden", "ה־NVR דחה את הבקשה (הרשאות המשתמש ב־NVR).", details={**details, "reason": name})
     if code in (1, 11, 12):
         return ApiError(409, "nvr_not_supported", "ה־NVR אינו תומך בבקשה הזו.", details={**details, "reason": name})
     if code == 7:
         return ApiError(409, "nvr_busy", "ה־NVR עסוק כרגע.", retryable=True, details={**details, "reason": name})
     return ApiError(503, "source_error", "ה־NVR החזיר שגיאה.", retryable=True, details={**details, "reason": name})
+
+
+def error_summary(exc: ApiError) -> str:
+    """One log-safe line for a device failure: the ApiError code plus, when known, the command, the HTTP status, the vendor
+    errorCode and its name (PROVISION-V2-2590: the live NMC log said only `source_error`). Never the device's own errorDesc
+    text, an address or a credential - only our own words and integers."""
+    d = exc.details if isinstance(exc.details, dict) else {}
+    bits = []
+    if isinstance(d.get("op"), str):
+        bits.append(d["op"][:40])
+    if isinstance(d.get("status"), int):
+        bits.append(f"HTTP {d['status']}")
+    if isinstance(d.get("device_code"), int):
+        name = px.ERROR_CODES.get(d["device_code"])
+        bits.append(f"errorCode {d['device_code']}" + (f" {name}" if name else ""))
+    elif isinstance(d.get("error"), str):
+        bits.append(d["error"][:40])
+    return f"{exc.code} ({', '.join(bits)})" if bits else str(exc.code)
+
+
+def _soft_read_error(exc: ApiError) -> bool:
+    """A refusal of ONE read by a device that answered and accepted the credentials: unsupported, a device error, a document we
+    cannot read, or an API permission refusal (errorCode 4) - another read may still work. Not the credentials (401,
+    errorCode 9 / 10), not an unreachable or busy device."""
+    if exc.code in ("nvr_not_supported", "source_error", "source_invalid"):
+        return True
+    return exc.code == "source_forbidden" and exc.details.get("device_code") == 4
+
+
+_log = logging.getLogger("smplwise.provision")
 
 
 class ProvisionIsrAdapter:
@@ -278,6 +324,10 @@ class ProvisionIsrAdapter:
         if challenge.get("auth_version") and info["auth"] != "vendor_v1_1":
             out.append({"code": "vendor_auth_version", "severity": "info", "dismissible": True,
                         "message": "ה־NVR מבקש גרסת אימות של היצרן שעדיין לא מומשה; אם הכניסה נכשלת, החליפו בשרת ה־API של המכשיר את סוג ההצפנה."})
+        if self.push_only_cached():  # PROVISION-V2-2590: no alarm-status read on this device - events only by push
+            out.append({"code": "events_push_only", "severity": "info", "dismissible": False,
+                        "message": "ה־NVR הזה שולח התראות רק בדחיפה (שרת התראות). הגדירו במכשיר את יעד הדחיפה שמוצג במסך החיבור, "
+                                   "ומפו את פורט TCP 18091 בהגדרות הרשת של התוסף."})
         return out
     def _base_url(self, port: int | None = None) -> str:
         if self.scheme == "https":
@@ -496,6 +546,17 @@ class ProvisionIsrAdapter:
     def device_info(self, *, refresh: bool = False) -> dict[str, Any]:
         if self._info is None or refresh:
             self._info = self._xml("GetDeviceInfo", None, px.parse_device_info, timeout=HEALTH_TIMEOUT_S)
+            firmware = self._info.get("firmware")
+            changed = False
+            with _AUTH_LOCK:
+                hit = _SUPPORT.get(self.device_key)
+                if hit is not None and firmware:
+                    if hit[2] is None:  # probed before the firmware was known (an adapter that had not read the device yet)
+                        _SUPPORT[self.device_key] = (hit[0], hit[1], firmware)
+                    else:
+                        changed = hit[2] != firmware
+            if changed:
+                self.invalidate_support()  # PROVISION-V2-2590: another firmware may speak another API generation
         return self._info
 
     def kind(self) -> str:
@@ -512,6 +573,14 @@ class ProvisionIsrAdapter:
         return RecorderHealth(online=True, model=info.get("model"), firmware=info.get("firmware"), error=None)
 
     def list_channels(self) -> list[ChannelInfo]:
+        v2 = self.channel_info_v2()
+        if v2:  # PROVISION-V2-2590: names, status and type in one call (no OSD read per channel)
+            out = []
+            for c in v2:
+                online = px.CHANNEL_ONLINE.get(c["status"] or "")
+                name = c["name"] or (self._channel_name(c["channel"]) if online is not False else None)
+                out.append(ChannelInfo(source_ref=str(c["channel"]), channel=c["channel"], name=name or f"ערוץ {c['channel']}", online=online))
+            return out
         if self.kind() == "ipc":
             return [ChannelInfo(source_ref="1", channel=1, name=self._channel_name(1) or "ערוץ 1", online=True)]
         out = []
@@ -672,21 +741,110 @@ class ProvisionIsrAdapter:
     # -- NN2B: support gate, write mode, value validation
 
     def supported_apis(self) -> frozenset[str] | None:
-        """v2 GetSupportedAPIs, or None when the device does not answer it (every v1 firmware: errorCode 1). Cached per device."""
+        """v2 GetSupportedAPIs, or None when the device does not answer it (every v1 firmware: errorCode 1). Cached per device
+        (PROVISION-V2-2590: once per connection - SUPPORT_TTL_S, dropped when the event loop reconnects or the firmware changes;
+        an inconclusive answer for SUPPORT_SOFT_TTL_S). An unreachable device or refused credentials still raise."""
         now = _monotonic()
+        firmware = (self._info or {}).get("firmware")
         with _AUTH_LOCK:
             hit = _SUPPORT.get(self.device_key)
-        if hit is not None and hit[0] > now:
+        if hit is not None and hit[0] > now and not (firmware and hit[2] and firmware != hit[2]):
             return hit[1]
+        ttl = SUPPORT_TTL_S
         try:
             got: frozenset[str] | None = self._xml("GetSupportedAPIs", None, px.parse_supported_apis)
         except ApiError as exc:
-            if exc.code not in ("nvr_not_supported", "source_error", "source_invalid"):
+            if not _soft_read_error(exc):
                 raise
             got = None
+            if exc.code != "nvr_not_supported":  # a device error, not "unknown command": not proof of a v1 device
+                ttl = SUPPORT_SOFT_TTL_S
+                _log.warning("provision (%s): GetSupportedAPIs failed: %s; v1 reads until it is asked again", self.recorder_id, error_summary(exc))
         with _AUTH_LOCK:
-            _SUPPORT[self.device_key] = (now + SUPPORT_TTL_S, got)
+            before = _SUPPORT.get(self.device_key)
+            _SUPPORT[self.device_key] = (now + ttl, got, firmware)
+        if before is None or before[1] != got:
+            used = sorted(c for c in V2_READS if got and c in got)
+            _log.info("provision (%s): API %s (%s commands listed; v2 reads: %s)", self.recorder_id, "v2" if got is not None else "v1",
+                      len(got) if got is not None else "no", ", ".join(used) or "none")
         return got
+
+    def invalidate_support(self) -> None:
+        """Forget this device's API list and alarm-read choice (a reconnect or a firmware change): the next read asks again."""
+        with _AUTH_LOCK:
+            _SUPPORT.pop(self.device_key, None)
+            _ALARM_READ.pop(self.device_key, None)
+            _READ_OFF.pop(self.device_key, None)
+
+    def _read_off(self, command: str) -> bool:
+        with _AUTH_LOCK:
+            return _READ_OFF.get(self.device_key, {}).get(command, 0.0) > _monotonic()
+
+    def _refused_read(self, command: str, exc: ApiError, then: str) -> None:
+        """Remember a soft refusal of `command` for SUPPORT_SOFT_TTL_S; the warning (with the device's errorCode) is logged
+        when the refusal starts, not on every round."""
+        with _AUTH_LOCK:
+            offs = _READ_OFF.setdefault(self.device_key, {})
+            fresh = offs.get(command, 0.0) <= _monotonic()
+            offs[command] = _monotonic() + SUPPORT_SOFT_TTL_S
+        if fresh:  # "unknown command" is what a v1 device says to a v2 read: worth a line, not a warning
+            _log.log(logging.INFO if exc.code == "nvr_not_supported" else logging.WARNING, "provision (%s): %s refused: %s; %s",
+                     self.recorder_id, command, error_summary(exc), then)
+
+    def has_api(self, command: str) -> bool:
+        """True only when the device's own GetSupportedAPIs lists `command` (a v1 device lists nothing: always False)."""
+        apis = self.supported_apis()
+        return apis is not None and command in apis
+
+    def push_only(self) -> bool:
+        """True when the device's own GetSupportedAPIs is known and lists neither GetAlarmStatus nor GetAlarmStatusInfo (the
+        NMC units, 2026-12-08: 140/141 commands, both reads answer HTTP 400). Such a device sends alarms only by push (its
+        alarm-server page); polling it has no command. Unknown list (v1, or not answered) = False: the v1 path is unchanged."""
+        apis = self.supported_apis()
+        return apis is not None and not any(c in apis for c in ALARM_READS)
+
+    def push_only_known(self) -> bool | None:
+        """push_only() from the cache only (no request): None when the API list was never read for this device (or it expired)."""
+        with _AUTH_LOCK:
+            hit = _SUPPORT.get(self.device_key)
+        if hit is None or hit[0] <= _monotonic():
+            return None
+        apis = hit[1]
+        return apis is not None and not any(c in apis for c in ALARM_READS)
+
+    def push_only_cached(self) -> bool:
+        """push_only() from the cache only (no request): for the settings-screen warnings."""
+        return self.push_only_known() is True
+
+    def api_level(self) -> str:
+        """`v2` when the device answers GetSupportedAPIs (v2.1 firmware: NVR 1.4.12+, IPC 5.3.0+), else `v1`. Never guessed from
+        the model or the firmware string."""
+        return "v2" if self.supported_apis() is not None else "v1"
+
+    def api_facts(self) -> dict[str, Any]:
+        """For the health card's vendor details (JSON only, no screen): the API level, the device's `apiVersion`, how many
+        commands it lists, which v2 reads are in use and which alarm read answered last. No address, no secret."""
+        apis = self.supported_apis()
+        with _AUTH_LOCK:
+            memo = _ALARM_READ.get(self.device_key)
+        return {"level": "v2" if apis is not None else "v1", "api_version": (self._info or {}).get("api_version"),
+                "commands": len(apis) if apis is not None else None, "v2_reads": sorted(c for c in V2_READS if apis and c in apis),
+                "alarm_read": memo[1] if memo and memo[0] > _monotonic() else None,
+                "events": "push" if apis is not None and not any(c in apis for c in ALARM_READS) else "poll"}
+
+    def channel_info_v2(self) -> list[dict[str, Any]] | None:
+        """v2 GetChannelInfo (names, status and type in one call), or None when the device does not list it, answers an empty
+        list or refuses the read - the caller then takes the v1 path, so a v2 quirk never costs the channel list."""
+        if not self.has_api("GetChannelInfo") or self._read_off("GetChannelInfo"):
+            return None
+        try:
+            got = self._xml("GetChannelInfo", None, px.parse_channel_info)
+        except ApiError as exc:
+            if not _soft_read_error(exc):
+                raise
+            self._refused_read("GetChannelInfo", exc, "using the v1 channel list")
+            return None
+        return got or None
 
     def write_mode(self) -> str:
         """`whole` (v1: SetVideoStreamConfig carries every stream of the channel) or `partial` (v2: only the target item with the
@@ -924,7 +1082,54 @@ class ProvisionIsrAdapter:
     def alarm_status(self) -> dict[tuple[str, int | None], bool]:
         return self._xml("GetAlarmStatus", None, px.parse_alarm_status)
 
+    def alarm_status_v2(self) -> dict[tuple[str, int | None], bool]:
+        """v2 GetAlarmStatusInfo: the per-channel alarms plus `deviceAlarmStatus` (diskFull, noDisk, hddPullOut, diskRWError,
+        illegalAccess, ...) and, on an NVR, chlOfflineAlarm / chlVideoLoss. Only active alarms are reported (guide tip 2)."""
+        return self._xml("GetAlarmStatusInfo", None, px.parse_alarm_status_v2)
+
+    def alarm_levels(self) -> dict[tuple[str, int | None], bool]:
+        """The alarm read of one poll round and of the health read (PROVISION-V2-2590).
+
+        Order: GetAlarmStatusInfo first when the device's own GetSupportedAPIs lists it, else GetAlarmStatus (every v1 device,
+        and any device whose list is unknown - exactly the v1 behaviour). When a read is refused softly (a device error,
+        unsupported, an unreadable document, errorCode 4 - never the credentials or an unreachable device) the other read is
+        tried in the same round, and the refused one is skipped for SUPPORT_SOFT_TTL_S. Both refused: the FIRST refusal is
+        raised (with its device errorCode), so the log names the read the device was expected to answer, and the next round
+        tries both again in the same order."""
+        if self.push_only():  # NMC run 3: the list names neither read and both answer HTTP 400 - never ask (no 400 every round)
+            with _AUTH_LOCK:
+                before = _ALARM_READ.get(self.device_key)
+                _ALARM_READ[self.device_key] = (_monotonic() + SUPPORT_TTL_S, "none")
+            if before is None or before[1] != "none":
+                _log.info("provision (%s): GetSupportedAPIs lists no alarm-status read; alarms arrive only by push (alarm server)", self.recorder_id)
+            return {}
+        reads = {"GetAlarmStatus": self.alarm_status, "GetAlarmStatusInfo": self.alarm_status_v2}
+        order = list(ALARM_READS)
+        if self.has_api("GetAlarmStatusInfo"):
+            order.reverse()
+        live = [c for c in order if not self._read_off(c)] or order
+        first: ApiError | None = None
+        for n, command in enumerate(live):
+            try:
+                got = reads[command]()
+            except ApiError as exc:
+                if not _soft_read_error(exc):
+                    raise
+                first = first or exc
+                self._refused_read(command, exc, f"trying {live[n + 1]}" if n + 1 < len(live) else "no other alarm read left")
+                continue
+            with _AUTH_LOCK:
+                _ALARM_READ[self.device_key] = (_monotonic() + SUPPORT_TTL_S, command)
+                _READ_OFF.get(self.device_key, {}).pop(command, None)  # it answers (again)
+            return got
+        if first is None:  # unreachable: `live` is never empty
+            raise _invalid("alarms")
+        raise first
+
     def channel_states(self) -> dict[int, bool | None]:
+        v2 = self.channel_info_v2()
+        if v2:  # PROVISION-V2-2590: GetChannelInfo when the device lists it (GetChannelList is "hidden" in v2)
+            return {c["channel"]: px.CHANNEL_ONLINE.get(c["status"] or "") for c in v2}
         if self.kind() == "ipc":
             return {1: True}
         return {ch: px.CHANNEL_ONLINE.get(st or "") for ch, st in self._xml("GetChannelList", None, px.parse_channel_list)}
@@ -934,7 +1139,9 @@ class ProvisionIsrAdapter:
     def read_health(self) -> HealthReading:
         """Disks, recording state, channel connectivity, disk alarms, clock drift and (pinned HTTPS) the certificate's expiry:
         GetDiskInfo, GetRecordStatusInfo, GetChannelList (NVR), GetAlarmStatus, GetDateAndTime, plus at most one TLS handshake per
-        CERT_TTL_S. Each part is read on its own; a failed part is named in `errors`, but a refusal of the credentials or an
+        CERT_TTL_S. PROVISION-V2-2590: on a v2 device the channel and alarm parts are GetChannelInfo / GetAlarmStatusInfo
+        (`deviceAlarmStatus` gives the disk alarms: diskFull, noDisk, hddPullOut, diskRWError), and `details.provision_api`
+        names the API level in use (JSON only). Each part is read on its own; a failed part is named in `errors`, but a refusal of the credentials or an
         unreachable device stops the read (STOP_CODES: the caller reports the recorder as not answering)."""
         errors: dict[str, str] = {}
 
@@ -956,7 +1163,7 @@ class ProvisionIsrAdapter:
                 disks = (DiskReading(ref="0", state="missing", raw=None, total_mb=None, free_mb=None),)
         record = part("recording", self.record_status)
         states = part("channels", self.channel_states)
-        alarms = part("alarms", self.alarm_status) or {}
+        alarms = part("alarms", self.alarm_levels) or {}
         offline_by_alarm = {i for (k, i), on in alarms.items() if on and i is not None and k in OFFLINE_ALARMS}
         disk_alarms = tuple(sorted({k for (k, _i), on in alarms.items() if on and DISK_ALARM.search(k)}))
         channels: tuple[ChannelReading, ...] | None = None
@@ -979,8 +1186,9 @@ class ProvisionIsrAdapter:
             if drift is None:
                 errors["clock"] = "unparsable"
         cert = part("certificate", self.certificate_facts)
+        api = part("api", self.api_facts)
         return HealthReading(disks=disks, channels=channels, clock_drift_s=drift, clock_sync=sync, disk_alarms=disk_alarms,
-                             certificate=cert, errors=errors)
+                             certificate=cert, errors=errors, details={"provision_api": api} if api else None)
 
     def certificate_facts(self) -> dict[str, Any] | None:
         """Pinned HTTPS only: the device certificate's expiry (one TLS handshake, no credentials), cached CERT_TTL_S per device."""
@@ -1001,11 +1209,13 @@ class ProvisionIsrAdapter:
         return dict(facts)
 
     def poll_events(self, tracker: "AlarmTracker", *, channels: bool = True) -> list[ParsedAlert]:
-        """One short-polling round: GetAlarmStatus (+ GetChannelList on an NVR for camera offline / back online), turned
-        into edge events by `tracker`. The caller decides the interval (CR-025: 2 s default, never below 1 s)."""
-        status = self.alarm_status()
+        """One short-polling round: the alarm levels (`alarm_levels`: GetAlarmStatus, or GetAlarmStatusInfo on a v2 device or
+        when GetAlarmStatus is refused) + the channel states on an NVR for camera offline / back online (GetChannelList, or
+        GetChannelInfo on a v2 device), turned into edge events by `tracker`. The caller decides the interval (CR-025: 2 s
+        default, never below 1 s)."""
+        status = self.alarm_levels()
         alerts = tracker.update(status, ipc=self.kind() == "ipc")
-        native_offline = any(k in ("chlOfflineAlarm", "videoLossAlarm") for k, _i in status)  # live 1.4.7 reports it in v1
+        native_offline = any(k in NATIVE_OFFLINE for k, _i in status)  # live 1.4.7 reports chlOfflineAlarm in v1
         if channels and self.kind() == "nvr" and not native_offline and not tracker.native_offline:
             alerts += tracker.update_channels(self.channel_states())
         return alerts
@@ -1052,7 +1262,18 @@ ALARM_TYPES: dict[str, str] = {
     "soundAbruptDownAlarm": "audioException",
     "chlOfflineAlarm": "IPCDisconnect",
     "videoLossAlarm": "IPCDisconnect",
+    # PROVISION-V2-2590: v2 GetAlarmStatusInfo (chlVideoLoss on an NVR; deviceAlarmStatus = device-level alarms, no channel) ->
+    # the Hikvision event words events_ingest.TYPE_MAP already files as offline / storage / system
+    "chlVideoLoss": "IPCDisconnect",
+    "diskFull": "diskfull",
+    "noDisk": "diskerror",
+    "hddPullOut": "diskerror",
+    "diskRWError": "diskerror",
+    "illegalAccess": "illaccess",
+    "ipConflict": "ipconflict",
 }
+# kinds that belong to the device, not to a channel: never channel 1 on a camera; diskRWError's id is the disk's position
+DEVICE_KINDS = frozenset({"diskFull", "noDisk", "hddPullOut", "diskRWError", "illegalAccess", "ipConflict"})
 INPUT_KINDS = {"sensorAlarmIn"}  # ids are alarm-input numbers, not channels (guide 5.3.1 tip)
 
 # GetDeviceInfo / GetDeviceDetail support flag (lower-case) -> the alarm-status kind it produces
@@ -1089,7 +1310,7 @@ class AlarmTracker:
 
     def update(self, status: dict[tuple[str, int | None], bool], *, ipc: bool = False, device_time: str = "") -> list[ParsedAlert]:
         out: list[ParsedAlert] = []
-        if any(k in ("chlOfflineAlarm", "videoLossAlarm") for k, _i in status):
+        if any(k in NATIVE_OFFLINE for k, _i in status):
             self.native_offline = True
         keys = set(status) | {k for k, v in self._last.items() if v}
         for key in sorted(keys, key=lambda k: (k[0], k[1] if k[1] is not None else -1)):
@@ -1128,9 +1349,13 @@ class AlarmTracker:
             channel = None
         else:
             channel = ident if ident is not None else (1 if ipc else None)
+        if kind in DEVICE_KINDS:
+            channel = None
         tags = {"vendor": VENDOR, "kind": kind}
         if kind in INPUT_KINDS and ident is not None:
             tags["input"] = str(ident)
+        if kind in DEVICE_KINDS and ident is not None:
+            tags["disk"] = str(ident)
         return ParsedAlert(raw_type=raw, state="active" if active else "inactive", channel=channel, dyn_channel=None,
                            device_time=device_time, description=kind, target="", active_post_count=0, raw_tags=tags)
 
@@ -1408,4 +1633,4 @@ def pinned_context(pin: str, *, compat: bool = False) -> PinnedContext:
     return ctx
 
 
-register_reset(__name__, ("_AUTH", "_REFUSED", "_CHALLENGE", "_PINNED", "_CERTS", "_SUPPORT", "_WRITE_REFUSED", "_LIVE_CAPS"), clear_auth_cache)  # CR-BE-COMPLEXITY-B-2450: module-level tables (tests/test_singletons_registered.py)
+register_reset(__name__, ("_AUTH", "_REFUSED", "_CHALLENGE", "_PINNED", "_CERTS", "_SUPPORT", "_WRITE_REFUSED", "_LIVE_CAPS", "_ALARM_READ", "_READ_OFF"), clear_auth_cache)  # CR-BE-COMPLEXITY-B-2450: module-level tables (tests/test_singletons_registered.py)

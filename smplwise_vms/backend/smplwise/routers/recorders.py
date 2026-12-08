@@ -21,7 +21,7 @@ import time
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..audit import audit
@@ -354,6 +354,24 @@ def test_recorder_connection(recorder_id: str, request: Request, principal: Prin
     require(conn, principal, PERMISSION, INSTALLATION)
     _known(conn, recorder_id)
     return nc.do_test(request, principal, raw, conn, recorder_id)
+
+
+@router.get("/recorders/{recorder_id}/push-setup", **wire(W.RecorderPushSetup))
+def recorder_push_setup(recorder_id: str, request: Request, response: Response, principal: Principal = Depends(_admin_ro),
+                        conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    """PROVISION-V2-2590: what to type into a Provision-ISR NVR's alarm-server page (address, port, the url path with this
+    recorder's push token, heartbeat), whether it fits that form, and whether the add-on's push port is mapped. Administrators
+    only (the path carries a secret; `no-store`); read-only - nothing is sent to the device. 409 for another vendor."""
+    require(conn, principal, PERMISSION, INSTALLATION)
+    settings = recorder_settings(request, conn, recorder_id)
+    if settings.nvr_vendor != "provision_isr":
+        raise ApiError(409, "nvr_not_supported", "הגדרת דחיפת התראות קיימת רק ל־NVR של Provision-ISR.", details={"op": "push_setup"})
+    from ..services.recorders import provision_events as pe
+    from ..services.recorders.provision_isr import ProvisionIsrAdapter
+
+    response.headers["Cache-Control"] = "private, no-store"
+    push_only = ProvisionIsrAdapter(recorder_id, settings).push_only_known()
+    return pe.push_setup(settings, recorder_id, push_only=push_only)
 
 
 @router.put("/recorders/{recorder_id}/connection", **wire(W.RecorderConnectionSaved))

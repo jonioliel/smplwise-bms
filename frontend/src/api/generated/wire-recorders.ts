@@ -165,6 +165,45 @@ export interface RecorderProbeTransport {
   insecure: boolean;
 }
 
+/** What the add-on's push listener has received from this recorder since the process started (counts only). */
+export interface RecorderPushReceived {
+  messages: number;
+  invalid: number;
+  unknown: number;
+  unknown_paths: number;
+  timeouts: number;
+  last_message_age_s: number | null;
+}
+
+/**
+ * PROVISION-V2-2590: the values the owner types into a Provision-ISR NVR's alarm-server page by hand
+ * (services/recorders/provision_events.push_setup). `path` carries the recorder's push token (a secret: administrators only).
+ * Nothing is written to the device.
+ */
+export interface RecorderPushSetup {
+  recorder_id: string;
+  event_mode: "poll" | "push";
+  push_only: boolean | null;
+  host: string | null;
+  host_source: "configured" | "detected" | "host_network" | "unknown";
+  host_fits: boolean;
+  host_max: number;
+  port: number;
+  port_source: "configured" | "default" | "mapping";
+  port_fits: boolean;
+  path: string;
+  path_length: number;
+  path_fits: boolean;
+  path_max: number;
+  auth: "address" | "token" | "token_and_address";
+  heartbeat_s: number;
+  listen_port: number;
+  port_mapping: "mapped" | "not_mapped" | "unknown";
+  mapped_port: number | null;
+  listening: boolean;
+  received: RecorderPushReceived | null;
+}
+
 export interface RecorderRemoved {
   removed: boolean;
   restart_required: boolean;
@@ -213,6 +252,7 @@ export interface RecordersRoutes {
   "DELETE /api/v1/recorders/{recorder_id}": RecorderRemoved;
   "GET /api/v1/recorders/{recorder_id}/connection": RecorderConnection;
   "POST /api/v1/recorders/{recorder_id}/connection/test": RecorderProbe;
+  "GET /api/v1/recorders/{recorder_id}/push-setup": RecorderPushSetup;
   "PUT /api/v1/recorders/{recorder_id}/connection": RecorderConnectionSaved;
   "GET /api/v1/recorders/{recorder_id}/writes": RecorderWrites;
   "PATCH /api/v1/recorders/{recorder_id}/writes": RecorderWrites;

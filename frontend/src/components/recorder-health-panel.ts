@@ -12,6 +12,7 @@ import { SkinController } from '../design/skin';
 import { cameraHealthText, detectorOverloaded, frigateHealthFor, hoursLeftState, hoursLeftText, type FrigateHealth } from '../api/frigate';
 import { he } from '../i18n/he';
 import { tr } from '../i18n/msg/components';
+import { pushOnly } from './nvr-push-setup-logic';
 import { ltrStyles } from '../styles/fragments';
 
 const KIND: Record<HealthState, StateKind> = { ok: 'live', warn: 'stale', error: 'offline', unknown: 'unknown', off: 'neutral' };
@@ -441,6 +442,8 @@ export class RecorderHealthPanel extends LitElement {
       ${this.row('clock', tr('שעון'), k, clock)}
       ${t ? this.row('certificate', tr('תעודה'), t, cert) : nothing}
       ${this.frigate[c.id] ? this.frigateRows(this.frigate[c.id]!) : nothing}
+      ${pushOnly(c) ? html`${this.row('events', tr('קבלת התראות'), { state: 'ok' }, tr('בדחיפה בלבד'))}
+        <div class="fix" data-rh-push-only role="note">${tr('ה־NVR הזה לא עונה לבקשות מצב התראות; ההתראות מגיעות רק כשהמכשיר דוחף אותן. הגדירו בו את יעד הדחיפה שמוצג במסך החיבור.')}</div>` : nothing}
     </div>`;
   }
 
