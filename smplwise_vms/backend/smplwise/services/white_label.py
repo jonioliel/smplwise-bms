@@ -11,6 +11,12 @@ Storage: `brand.wl.*` settings rows (carried by the project backup like every se
 in `brand_assets` (migration 0167), written through the same content-validating normaliser as the company logo
 (PNG / JPEG / WebP re-encoded, SVG rebuilt by services/svg_sanitize.py).
 
+LOGO-INSTALLER-2590 (owner 2026-12-08): the installer logo has its own placement and its own screens, independent of the developer
+(company) logo: `brand.wl.placement` = `with_company` (beside the developer logo, on its side - the behaviour before 2.59, default) |
+`with_product` (beside the SmplWise logo in the corner row), and `brand.wl.screens` = `all` (default) | `signin_home` (the sign-in page
+and the main / home screen only; inner screens draw no installer logo). Both travel in the public view (only while the profile is on)
+and in the customer pack (schema version 2; a version 1 pack is still accepted and leaves both settings as they are).
+
 The customer pack is one zip: `brand-profile.json`, `logos/light.(png|svg)`, `logos/dark.(png|svg)` and `README_HE.txt`. An import is
 judged before anything is written: at most MAX_PACK_BYTES, an exact allowlist of entry names (no paths, no extra files), bounded
 reads (a zip bomb is cut at the declared limit), a schema marker and version, every field through the same validators as the
@@ -35,13 +41,18 @@ K_ENABLED = "brand.wl.enabled"
 K_NAME = "brand.wl.name"
 K_CONTACT = "brand.wl.contact"
 K_ACCENT = "brand.wl.accent"
+K_PLACEMENT = "brand.wl.placement"
+K_SCREENS = "brand.wl.screens"
+PLACEMENTS = ("with_company", "with_product")
+SCREENS = ("all", "signin_home")
 NAME_MAX = 60
 CONTACT_MAX = 120
-DEFAULTS = {K_ENABLED: "0", K_NAME: "", K_CONTACT: "", K_ACCENT: brand_colors.DEFAULT}
+DEFAULTS = {K_ENABLED: "0", K_NAME: "", K_CONTACT: "", K_ACCENT: brand_colors.DEFAULT, K_PLACEMENT: PLACEMENTS[0], K_SCREENS: SCREENS[0]}
 KEYS = tuple(DEFAULTS)
 
 SCHEMA = "smplwise.brand-pack"
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2  # LOGO-INSTALLER-2590: + placement, screens
+READ_VERSIONS = (1, 2)  # what an import accepts: a version 1 pack (before 2.59) carries neither and leaves both as they are
 PROFILE_NAME = "brand-profile.json"
 README_NAME = "README_HE.txt"
 MAX_PACK_BYTES = 5 * 1024 * 1024
@@ -52,7 +63,8 @@ README_HE = """חבילת מותג ללקוח - SmplWise Arx
 =================================
 
 מה בתוך הקובץ
-- brand-profile.json: שם המתקין, שורת יצירת קשר וצבע ההדגשה (שם של צבע מוכן במערכת, לא קוד חופשי).
+- brand-profile.json: שם המתקין, שורת יצירת קשר, צבע ההדגשה (שם של צבע מוכן במערכת, לא קוד חופשי), מיקום הלוגו
+  (ליד לוגו המפתח או ליד הלוגו של SmplWise) ובאילו מסכים הוא מוצג (בכל המסכים או רק בכניסה ובמסך הבית).
 - logos/: הלוגו של המתקין לרקע בהיר (light) ולרקע כהה (dark), אם הוגדרו.
 
 איך מייבאים בהתקנה אחרת
@@ -89,6 +101,14 @@ def normalise_field(key: str, value: Any) -> str:
         if value == brand_colors.DEFAULT or (isinstance(value, str) and value in brand_colors.PRESETS):
             return str(value)
         raise ValueError("accent")  # a preset id only: no free colour in a white-label profile
+    if key == K_PLACEMENT:
+        if isinstance(value, str) and value in PLACEMENTS:
+            return value
+        raise ValueError("placement")
+    if key == K_SCREENS:
+        if isinstance(value, str) and value in SCREENS:
+            return value
+        raise ValueError("screens")
     raise ValueError("key")
 
 
@@ -101,12 +121,25 @@ def enabled(conn: sqlite3.Connection) -> bool:
     return _stored(conn, K_ENABLED) == "1"
 
 
+def _choice(conn: sqlite3.Connection, key: str, allowed: tuple[str, ...]) -> str:
+    v = _stored(conn, key)
+    return v if v in allowed else DEFAULTS[key]  # a corrupt stored value reads as the default (today's behaviour)
+
+
+def placement(conn: sqlite3.Connection) -> str:
+    return _choice(conn, K_PLACEMENT, PLACEMENTS)
+
+
+def screens(conn: sqlite3.Connection) -> str:
+    return _choice(conn, K_SCREENS, SCREENS)
+
+
 def profile(conn: sqlite3.Connection) -> dict[str, Any]:
     accent = _stored(conn, K_ACCENT)
     if accent != brand_colors.DEFAULT and accent not in brand_colors.PRESETS:
         accent = brand_colors.DEFAULT  # a corrupt stored value reads as the default
     return {"enabled": enabled(conn), "name": _stored(conn, K_NAME), "contact": _stored(conn, K_CONTACT), "accent": accent,
-            "logo": ba.stamps(conn, KIND), "logo_file": ba.logo_files(conn, KIND)}
+            "placement": placement(conn), "screens": screens(conn), "logo": ba.stamps(conn, KIND), "logo_file": ba.logo_files(conn, KIND)}
 
 
 def public_view(conn: sqlite3.Connection) -> dict[str, Any]:
@@ -133,7 +166,7 @@ def email_line(conn: sqlite3.Connection) -> tuple[str, str] | None:
 # ---------------------------------------------------------------- the customer pack
 
 def build_pack(conn: sqlite3.Connection) -> bytes:
-    """The zip of the current profile (name, contact, accent) and its logos. The master switch is not part of it."""
+    """The zip of the current profile (name, contact, accent, placement, screens) and its logos. The master switch is not part of it."""
     logos: dict[str, Any] = {}
     files: dict[str, bytes] = {}
     for variant in ba.VARIANTS:
@@ -145,7 +178,8 @@ def build_pack(conn: sqlite3.Connection) -> bytes:
         files[path] = data
         logos[variant] = {"file": path, "mime": mime, "sha256": hashlib.sha256(data).hexdigest()}
     p = profile(conn)
-    doc = {"schema": SCHEMA, "version": SCHEMA_VERSION, "name": p["name"], "contact": p["contact"], "accent": p["accent"], "logos": logos}
+    doc = {"schema": SCHEMA, "version": SCHEMA_VERSION, "name": p["name"], "contact": p["contact"], "accent": p["accent"],
+           "placement": p["placement"], "screens": p["screens"], "logos": logos}
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as z:
         for name, data in (
@@ -161,8 +195,11 @@ def build_pack(conn: sqlite3.Connection) -> bytes:
 
 
 class Pack:
-    def __init__(self, name: str, contact: str, accent: str, logos: dict[str, ba.Normalised]) -> None:
+    def __init__(self, name: str, contact: str, accent: str, logos: dict[str, ba.Normalised],
+                 placement: str | None = None, screens: str | None = None) -> None:
         self.name, self.contact, self.accent, self.logos = name, contact, accent, logos
+        # LOGO-INSTALLER-2590: None = the pack does not carry it (a version 1 pack): the installation's own value stays
+        self.placement, self.screens = placement, screens
 
 
 def _bad(reason: str, **details: Any) -> ApiError:
@@ -209,12 +246,18 @@ def parse_pack(data: bytes) -> Pack:
             raise _bad("profile_json") from exc
         if not isinstance(doc, dict) or doc.get("schema") != SCHEMA:
             raise _bad("schema")
-        if doc.get("version") != SCHEMA_VERSION:
-            raise _bad("version", version=doc.get("version") if isinstance(doc.get("version"), int) else None)
+        version = doc.get("version")
+        is_int = isinstance(version, int) and not isinstance(version, bool)  # `true` is not version 1
+        if not is_int or version not in READ_VERSIONS:
+            raise _bad("version", version=version if is_int else None)
         try:
             name = normalise_field(K_NAME, doc.get("name", ""))
             contact = normalise_field(K_CONTACT, doc.get("contact", ""))
             accent = normalise_field(K_ACCENT, doc.get("accent", brand_colors.DEFAULT))
+            # LOGO-INSTALLER-2590: version 2 may carry the placement and the screens (absent = the installation keeps its own);
+            # a version 1 pack never applies them, whatever it carries
+            place = normalise_field(K_PLACEMENT, doc["placement"]) if version >= 2 and "placement" in doc else None
+            scr = normalise_field(K_SCREENS, doc["screens"]) if version >= 2 and "screens" in doc else None
         except ValueError as exc:
             raise _bad("field", field=str(exc)) from exc
         declared = doc.get("logos", {})
@@ -235,14 +278,19 @@ def parse_pack(data: bytes) -> Pack:
         stray = [n for n in names if n.startswith("logos/") and n not in {s.get("file") for s in declared.values() if isinstance(s, dict)}]
         if stray:
             raise _bad("undeclared_logo", entry=stray[0])
-    return Pack(name, contact, accent, logos)
+    return Pack(name, contact, accent, logos, place, scr)
 
 
 def apply_pack(conn: sqlite3.Connection, pack: Pack, actor: str | None) -> None:
-    """Replace the profile and the logos with the pack's (a variant the pack does not carry is removed). The master switch is untouched."""
+    """Replace the profile and the logos with the pack's (a variant the pack does not carry is removed). The master switch is untouched,
+    and so are the placement and the screens when the pack does not carry them (a version 1 pack)."""
     set_setting(conn, K_NAME, pack.name)
     set_setting(conn, K_CONTACT, pack.contact)
     set_setting(conn, K_ACCENT, pack.accent)
+    if pack.placement is not None:
+        set_setting(conn, K_PLACEMENT, pack.placement)
+    if pack.screens is not None:
+        set_setting(conn, K_SCREENS, pack.screens)
     for variant in ba.VARIANTS:
         if variant in pack.logos:
             ba.put(conn, variant, pack.logos[variant], actor, kind=KIND)

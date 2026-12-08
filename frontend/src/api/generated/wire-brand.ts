@@ -61,6 +61,8 @@ export interface BrandBrandPublicInstaller {
   logo?: unknown;
   logo_file?: unknown;
   name?: unknown;
+  placement?: unknown;
+  screens?: unknown;
 }
 
 export interface BrandBrandPut {
