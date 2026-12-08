@@ -24,7 +24,7 @@ const pkg = (version: string, channel: 'lab' | 'stable', o: Partial<Record<strin
   key_id: 'wiskey-2026-12', zip_sha256: 'a'.repeat(64), size: 4_400_000, files: 169, ha_min: '2026.11.0', arx_min: '2.59.0',
   bridge_min: '0.10.11', rollback_safe_to: '2.0.1-rc.10', migrations: 'none',
   changelog_he: 'תיקון הרשאות דלת לאורחים.\nשיפור זמני תגובה של התחנות.', changelog_en: 'Guest door permission fix.\nFaster station responses.',
-  acceptance: { suite: 'wiskey-acceptance', passed: 412, failed: 0, not_run: 3 }, installed: false, refused: null, ...o,
+  acceptance: { suite: 'wiskey-acceptance', passed: 412, failed: 0, not_run: 3 }, installed: false, refused: null as string | null, ...o,
 });
 
 interface Opts {
