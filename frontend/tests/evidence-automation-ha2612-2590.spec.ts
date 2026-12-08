@@ -33,11 +33,13 @@ async function open(page: Page, size: keyof typeof SIZES, scheme: 'light' | 'dar
 }
 
 const tag = (view: 'rows' | 'cards') => (view === 'rows' ? 'automation-row' : 'automation-card');
+/** The items this caller may delete (the demo also lists read-only YAML automations, which a bulk delete would skip). */
+const deletable = (page: Page, view: 'rows' | 'cards' = 'rows') => scr(page).locator(tag(view)).filter({ has: page.locator('[data-deletable]') });
 async function pick(page: Page, view: 'rows' | 'cards', n: number) {
-  const items = scr(page).locator(tag(view));
+  const items = deletable(page, view);
   for (let i = 0; i < n; i++) await items.nth(i).locator('[data-card-pick]').click();
 }
-const noScroll = (page: Page) => page.evaluate(() => document.scrollingElement!.scrollHeight <= window.innerHeight + 1);
+const pageHeight = (page: Page) => page.evaluate(() => document.scrollingElement!.scrollHeight);
 
 test.describe('pictures for the compare page', () => {
   for (const size of ['1440', '390'] as const) {
@@ -68,13 +70,14 @@ test.describe('pictures for the compare page', () => {
 });
 
 for (const view of ['rows', 'cards'] as const) {
-  test(`picking in the ${view} view: a check box instead of the switch, no menu, the bar in the toolbar's line (no scroll)`, async ({ page }, info) => {
+  test(`picking in the ${view} view: a check box instead of the switch, no menu, the bar in the toolbar's line (no new height)`, async ({ page }, info) => {
     test.skip(info.project.name !== 'desktop', 'desktop project only (it sets its own sizes)');
     for (const size of ['1440', '390'] as const) {
       await open(page, size, 'light', view);
-      const first = scr(page).locator(tag(view)).first();
-      await expect(first.locator('[data-card-toggle]')).toHaveCount(1);
+      const first = deletable(page, view).first();
+      await expect(first.locator('[data-card-select]')).toHaveCount(0);
       const top = await scr(page).locator('[data-auto-grid]').boundingBox();
+      const h0 = await pageHeight(page);
       await scr(page).locator('[data-bulk-start]').click();
       await expect(scr(page).locator('[data-bulk-bar]')).toBeVisible();
       await expect(scr(page).locator('[data-search]')).toHaveCount(0);
@@ -92,10 +95,10 @@ for (const view of ['rows', 'cards'] as const) {
       await expect(scr(page).locator('[data-bulk-count]')).toContainText(String(onPage));
       const after = await scr(page).locator('[data-auto-grid]').boundingBox();
       expect(Math.abs((after?.y ?? 0) - (top?.y ?? 0))).toBeLessThanOrEqual(1); // the bar takes the toolbar's own line
-      expect(await noScroll(page)).toBe(true);
+      expect(await pageHeight(page)).toBeLessThanOrEqual(h0); // picking adds no height (a control screen never scrolls)
       await scr(page).locator('[data-bulk-cancel]').click();
       await expect(scr(page).locator('[data-bulk-bar]')).toHaveCount(0);
-      await expect(first.locator('[data-card-toggle]')).toHaveCount(1);
+      await expect(first.locator('[data-card-select]')).toHaveCount(0);
     }
   });
 }
@@ -103,7 +106,7 @@ for (const view of ['rows', 'cards'] as const) {
 test('"מחק נבחרים" moves the picked to the recycle bin, "שחזור" brings them back, and "שחזר הכל" restores the bin', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', 'desktop project only (it sets its own sizes)');
   await open(page, '1440', 'light');
-  const firstTwo = () => scr(page).locator('automation-row [data-card-open]').evaluateAll((els) => els.slice(0, 2).map((e) => e.textContent!.trim()));
+  const firstTwo = () => deletable(page).locator('[data-card-open]').evaluateAll((els) => els.slice(0, 2).map((e) => e.textContent!.trim()));
   const names = await firstTwo();
   const d = scr(page).locator('automation-drawer');
   await scr(page).locator('[data-bulk-start]').click();

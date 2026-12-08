@@ -323,7 +323,7 @@ export class AutomationCard extends LitElement {
     const canToggle = i.can.toggle && i.state !== 'invalid' && i.state !== 'unavailable';
     const hasMenu = i.can.edit || i.can.run || i.can.copy || i.can.delete || !!i.last_run || i.source === 'ui';
     const sel = this.selecting;
-    return html`<article class=${`acard ${on ? 'on' : 'off'}${sel && this.selected ? ' sel' : ''}`} ?data-selected=${sel && this.selected} data-automation=${i.id} data-state=${i.state} aria-label=${i.name}>
+    return html`<article class=${`acard ${on ? 'on' : 'off'}${sel && this.selected ? ' sel' : ''}`} ?data-selected=${sel && this.selected} data-automation=${i.id} ?data-deletable=${i.can.delete} data-state=${i.state} aria-label=${i.name}>
       <header>
         <div class="ttl">
           <h3>${sel

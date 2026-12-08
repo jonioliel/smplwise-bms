@@ -987,9 +987,9 @@ export class DevicesAutomations extends LitElement {
     const pageAll = this.pageItems.length > 0 && this.pageItems.every((i) => this.picked.has(pickKey(i)));
     return html`<div class="selbar" role="group" aria-label=${tr('בחירה מרובה')} data-bulk-bar>
       <span class="selcount" role="status" data-bulk-count>${tr('{n} נבחרו', { n })}</span>
-      <button type="button" class="btn sm" data-bulk-page aria-label=${pageAll ? tr('בטל בחירה בעמוד') : tr('בחר הכל בעמוד')} title=${pageAll ? tr('בטל בחירה בעמוד') : tr('בחר הכל בעמוד')} ?disabled=${!this.pageItems.length} @click=${() => this.pickPage(!pageAll)}>${aIcon(pageAll ? 'minus' : 'check')}<span class="lbl">${pageAll ? tr('בטל בחירה בעמוד') : tr('בחר הכל בעמוד')}</span></button>
-      <button type="button" class="btn sm danger" data-bulk-delete ?disabled=${!n || this.bulkBusy} @click=${() => (this.bulkAsk = true)}>${aIcon('trash')}${tr('מחק נבחרים')}</button>
-      <button type="button" class="btn sm" data-bulk-cancel aria-label=${tr('סיום בחירה')} title=${tr('סיום בחירה')} @click=${() => this.endSelect()}>${aIcon('close')}<span class="lbl">${tr('ביטול')}</span></button>
+      <button type="button" class="btn" data-bulk-page aria-label=${pageAll ? tr('בטל בחירה בעמוד') : tr('בחר הכל בעמוד')} title=${pageAll ? tr('בטל בחירה בעמוד') : tr('בחר הכל בעמוד')} ?disabled=${!this.pageItems.length} @click=${() => this.pickPage(!pageAll)}>${aIcon(pageAll ? 'minus' : 'check')}<span class="lbl">${pageAll ? tr('בטל בחירה בעמוד') : tr('בחר הכל בעמוד')}</span></button>
+      <button type="button" class="btn danger" data-bulk-delete ?disabled=${!n || this.bulkBusy} @click=${() => (this.bulkAsk = true)}>${aIcon('trash')}${tr('מחק נבחרים')}</button>
+      <button type="button" class="btn" data-bulk-cancel aria-label=${tr('סיום בחירה')} title=${tr('סיום בחירה')} @click=${() => this.endSelect()}>${aIcon('close')}<span class="lbl">${tr('ביטול')}</span></button>
     </div>`;
   }
 

@@ -332,7 +332,7 @@ export class AutomationRow extends LitElement {
     const canToggle = i.can.toggle && i.state !== 'invalid' && i.state !== 'unavailable';
     const hasMenu = i.can.edit || i.can.run || i.can.copy || i.can.delete || !!i.last_run || i.source === 'ui';
     const sel = this.selecting;
-    return html`<div class=${`ar ${on ? 'on' : 'off'}${sel && this.selected ? ' sel' : ''}`} role="row" data-automation=${i.id} ?data-selected=${sel && this.selected} data-state=${i.state} aria-label=${i.name}>
+    return html`<div class=${`ar ${on ? 'on' : 'off'}${sel && this.selected ? ' sel' : ''}`} role="row" data-automation=${i.id} ?data-selected=${sel && this.selected} ?data-deletable=${i.can.delete} data-state=${i.state} aria-label=${i.name}>
       <span class="ctl" role="cell">${sel
         ? html`<sw-checkbox .checked=${this.selected} label=${`${tr('בחירה')} · ${i.name}`} labelHidden data-card-select @change=${(e: CustomEvent<{ checked: boolean }>) => { e.stopPropagation(); this.pick(e.detail.checked); }}></sw-checkbox>`
         : canToggle
