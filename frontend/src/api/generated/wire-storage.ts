@@ -3,6 +3,82 @@
 // sent as null instead); `unknown` is a value the backend passes through as stored. Code review 07:F8 step 2.
 /* eslint-disable */
 
+/** The database file, its unused pages and the kept breakdown by table and data folder (RECDB-CARD-2600). */
+export interface StorageDatabase {
+  generated_at: string;
+  db_bytes: number;
+  wal_bytes: number;
+  page_size: number;
+  page_count: number;
+  free_pages: number;
+  unused_bytes: number;
+  unused_pct: number;
+  method: string;
+  computed_at: string;
+  tables: StorageDatabaseTable[];
+  tables_total: number;
+  other: StorageDatabaseOther;
+  folders: StorageDatabaseFolder[];
+  top: StorageDatabaseTop[];
+}
+
+export interface StorageDatabaseFolder {
+  name: string;
+  bytes: number;
+}
+
+export interface StorageDatabaseOther {
+  tables: number;
+  bytes: number | null;
+  rows: number | null;
+}
+
+export interface StorageDatabaseTable {
+  table: string;
+  bytes: number | null;
+  rows: number | null;
+}
+
+export interface StorageDatabaseTop {
+  kind: string;
+  name: string;
+  bytes: number;
+}
+
+/** Yesterday's recording files per camera, measured from the recorder's file list (RECDB-CARD-2600). */
+export interface StorageRecordingsByCamera {
+  generated_at: string;
+  cached: boolean;
+  day: string;
+  timezone: string;
+  window: StorageRecordingsWindow;
+  cameras: StorageRecordingsCamera[];
+  measured_cameras: number;
+  total_bytes: number;
+  partial: boolean;
+}
+
+export interface StorageRecordingsCamera {
+  camera_id: string;
+  name: string;
+  channel: number;
+  recorder_id: string | null;
+  status: string;
+  reason: string | null;
+  files: number;
+  missing_size: number;
+  bytes: number | null;
+  recorded_s: number;
+  coverage: string;
+  retention_days: number | null;
+  held_estimate_bytes: number | null;
+}
+
+export interface StorageRecordingsWindow {
+  from: string;
+  to: string;
+}
+
 /** Resume the exports paused by a full disk now (they also resume on their own once there is room): 507 while free space is still under the minimum. */
 export interface StorageResumeExports {
   resumed: number;
@@ -156,4 +232,7 @@ export interface StorageRoutes {
   "GET /api/v1/storage": StorageStorageReport;
   "GET /api/v1/storage/local": StorageStorageLocal;
   "POST /api/v1/storage/exports/resume": StorageResumeExports;
+  "GET /api/v1/storage/database": StorageDatabase;
+  "POST /api/v1/storage/database/recompute": StorageDatabase;
+  "GET /api/v1/storage/recordings-by-camera": StorageRecordingsByCamera;
 }
