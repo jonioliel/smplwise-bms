@@ -26,7 +26,7 @@ test.describe('cameraCardDefinition (source)', () => {
     const key = /isLayoutKey: \(key\) => \/(.+)\/\.test\(key\)/.exec(card)?.[1];
     const serverKey = /CAMERA_KEY_RE = re\.compile\(r"(.+)"\)/.exec(layouts)?.[1];
     expect(key).toBe(serverKey);
-    expect(layouts).toMatch(/MAX_CAMERA_CARDS = 12/);
+    expect(layouts).toMatch(/MAX_CAMERA_CARDS = 128 /);
     expect(layouts).toMatch(/kind: Literal\["nvr"\]/);
     expect(layouts).toMatch(/kind: Literal\["ha"\]/);
     expect(layouts).toMatch(/LAYOUT_VERSION = 2/);
