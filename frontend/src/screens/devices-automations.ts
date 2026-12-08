@@ -245,6 +245,13 @@ export class DevicesAutomations extends LitElement {
       opacity: 0.5;
     }
     /* AUTOMATION-HA2612-2590: the selection bar sits in the toolbar's line (where the search and "+ חדש" were) */
+    /* "בחירה" is one icon key (named by its aria-label and tooltip): the toolbar keeps its width at every size */
+    .pickbtn {
+      flex: none;
+      inline-size: 40px;
+      padding: 0;
+      justify-content: center;
+    }
     .selbar {
       display: flex;
       align-items: center;
@@ -479,7 +486,6 @@ export class DevicesAutomations extends LitElement {
         flex: 1 1 0;
         justify-content: flex-end;
       }
-      .dh-det .pickbtn .lbl,
       .dh-det .selbar .lbl {
         display: none;
       }
@@ -968,7 +974,7 @@ export class DevicesAutomations extends LitElement {
         <span class="grow"></span>
         ${showViews && this.phone && !picking ? this.viewToggle() : nothing}
         ${picking ? this.selectBar() : sv ? (this.scen?.can.manage ? html`<button type="button" class="btn primary newbtn" data-scen-new @click=${() => navigate('/devices/automations/scenarios/new')}>${aIcon('plus')}${sct('new')}</button>` : nothing) : html`<label class="search">${aIcon('search')}<span class="sr-only">${tr('חיפוש')}</span><input type="search" data-search placeholder=${this.phone ? tr('חיפוש') : def.searchLabel} .value=${f.q} @input=${(e: Event) => this.setFilter({ q: (e.target as HTMLInputElement).value }, 250)} /></label>
-        ${canPick ? html`<button type="button" class="btn pickbtn" data-bulk-start aria-label=${tr('בחירה')} title=${tr('בחירה')} @click=${() => (this.selecting = true)}>${aIcon('check')}<span class="lbl">${tr('בחירה')}</span></button>` : nothing}
+        ${canPick ? html`<button type="button" class="btn pickbtn" data-bulk-start aria-label=${tr('בחירה')} title=${tr('בחירה')} @click=${() => (this.selecting = true)}>${aIcon('check')}</button>` : nothing}
         ${nb.shown ? html`<button type="button" class="btn primary newbtn" data-auto-new ?disabled=${nb.disabled} title=${nb.reason} @click=${() => this.newItem()}>${aIcon(seg === 'scenes' ? 'camera' : 'plus')}${def.newLabel}</button>` : nothing}`}
       </div>` : nothing}
     </header>`;
