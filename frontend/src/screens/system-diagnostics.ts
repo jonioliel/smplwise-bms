@@ -1909,10 +1909,17 @@ export class SystemDiagnostics extends LitElement {
         <div class="hgrid">${r.checks.map((c) => html`<div class="hcard ${c.status}" data-health-card=${c.id}><div class="hh"><span>${c.label}</span><sw-badge kind=${STATUS_KIND[c.status]} label=${STATUS_LABEL[c.status]}></sw-badge></div><div class="hd">${c.detail}</div>${this.renderVideoHints(c)}${this.renderFeedCounters(c)}</div>`)}</div>
         <div class="muted" style="margin-block-start:10px">${tr('בדיקות המכשירים (NVR, go2rtc) נשמרות {probe_ttl_s} שניות; "בדוק עכשיו" מריץ אותן מחדש. זרמים זרים ב־go2rtc לעולם אינם נוגעים.', { probe_ttl_s: r.probe_ttl_s })}</div>
       </sw-card>
+      ${this.renderModuleHealth()}
       ${r.mode !== 'ha_only' ? html`<recorder-health-panel ?manage=${this.canEdit}></recorder-health-panel>` : nothing}
       ${r.mode !== 'ha_only' && this.canEdit ? html`<camera-image-health-settings></camera-image-health-settings>` : nothing}
       ${this.renderLogExport()}
     </div>`;
+  }
+
+  /** MODULE-HEALTH-2610: health by module, the start-up times and the home system components - for a user who may edit the system
+   * settings (the server also checks system.configure); in the static demo too, from its demo answer. */
+  private renderModuleHealth() {
+    return this.canEdit || !isApi() ? html`<module-health-panel></module-health-panel>` : nothing;
   }
 
   /** CR-FE-LOGEXPORT-TARIFF-EN-2440 (T033): the redacted log export - for a user who may edit the system settings (the server also
@@ -1962,6 +1969,7 @@ export class SystemDiagnostics extends LitElement {
         <div class="row"><span class="lbl">${tr('הקלטה ב־NVR')}<span class="muted">${tr('5/10 ערוצים מקליטים כרגע (לפי תצורה)')}</span></span><sw-badge kind="live"></sw-badge></div>
         <div class="row"><span class="lbl">${tr('זרמים פעילים')}<span class="muted">${tr('4 חיים · 1 ניגון · 0 יתומים')}</span></span><sw-badge kind="live"></sw-badge></div>
       </sw-card>
+      ${this.renderModuleHealth()}
       <sw-card heading=${tr('תור עבודות')}>${demoJobs.map((j) => html`<div class="row"><span class="lbl">${j.title}<span class="muted">${j.status}</span></span><span style="display:flex;align-items:center;gap:10px"><span class="bar ${j.status.startsWith('נכשל' /* i18n-keep: compared against the server's Hebrew status text */) ? 'fail' : ''}"><i style="--p:${j.progress}%"></i></span><span class="ltr">${j.progress}%</span></span></div>`)}</sw-card>
     </div>`;
   }

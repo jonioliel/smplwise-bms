@@ -76,6 +76,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     logging.getLogger("PIL").setLevel(logging.INFO)
     # T033: the in-memory ring of recent log lines (with their request's correlation id) behind the redacted log export
     log_export.install()
+    from .services import module_health  # MODULE-HEALTH-2610: the start-up phases, timed (this start's clock starts here)
+
+    module_health.BOOT.reset()
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     settings.plans_dir.mkdir(parents=True, exist_ok=True)
 
@@ -84,7 +87,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # CR-MAIN-ROUTERS-TABLE-2440 (review 05:P3-01): the two former `@app.on_event` handlers (deprecated) as one lifespan
         # context - the same two functions, defined further down, in the same order; like the event handlers, the stop does
         # not run when the start raised.
-        await _start_janitor()
+        with module_health.BOOT.phase("workers"):  # MODULE-HEALTH-2610: the start-up handler (every background worker started)
+            await _start_janitor()
+        module_health.BOOT.ready()
+        if getattr(_app.state, "startup_warmup", None) is None:  # no warm-up thread: this start is settled now
+            module_health.BOOT.settle(_app.state.db)
         yield
         await _stop_janitor()
 
@@ -115,10 +122,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     from .services import update_runs  # CR-021 S3 review: a start of an update's target version counts even if a migration crashes next
 
     update_runs.early_boot(app.state.db)
-    applied = app.state.db.migrate()
+    with module_health.BOOT.phase("migrations"):
+        applied = app.state.db.migrate()
     if applied:
         log.info("applied migrations %s", applied)
-    startup_steps.after_migrate(app, settings, applied)  # CR-MAIN-ROUTERS-TABLE-2440: the guards and one-time repairs, in their old order
+    with module_health.BOOT.phase("repairs"):
+        startup_steps.after_migrate(app, settings, applied)  # CR-MAIN-ROUTERS-TABLE-2440: the guards and one-time repairs, in their old order
     # CR-022: the NVR connection stored in Arx (recorder_connections), overlaid ONCE here - after the migrations, before any
     # background worker - and the one-time import of the add-on options. Every later reader sees the effective settings; a
     # save or a removal waits for the next start (connection_pending_restart).
@@ -126,6 +135,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     # TKSECRETS2: the in-app secrets store (go2rtc / WisKey / OpenAI / push relay secrets): the one-time move of legacy add-on
     # options into it, then its values overlaid - before the NVR overlay, so every recorder's settings inherit them
+    connections_phase = module_health.BOOT.begin("connections")  # MODULE-HEALTH-2610: the stored settings overlaid on the add-on options
     settings = secrets_store.apply_at_startup(app.state.db, settings)
     from .services import video_services
 
@@ -145,6 +155,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         log.warning("nvr writes switch load failed", exc_info=True)
     # 2.6.3 transitional (delta review S-1): empty the deprecated secret options whose values the stores now hold (names-only logs)
     secrets_store.clear_lingering_options(app.state.db, settings)
+    module_health.BOOT.end(connections_phase)
     app.state.settings = settings
     app.state.legacy_options_differ = legacy_differ
     app.state.connection_probe_limiter = connection_probe.probe_limiter()
@@ -210,6 +221,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     # CR-MAIN-ROUTERS-TABLE-2440 (review 05:P2-05): the routers are mounted from the ordered table routers.ROUTERS - the order is
     # behaviour (see that module); the wiring that always ran between two includes runs at its place as a Step.
+    routes_phase = module_health.BOOT.begin("routes")  # MODULE-HEALTH-2610
     for entry in routers_pkg.ROUTERS:
         if isinstance(entry, routers_pkg.Step):
             startup_steps.WIRING[entry.name](app, settings)
@@ -221,6 +233,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             app.include_router(getattr(module, entry.attr), prefix=routers_pkg.API_PREFIX, tags=[entry.tag])
         else:
             app.include_router(getattr(module, entry.attr))
+    module_health.BOOT.end(routes_phase)
     from .services.tickets.messaging import RUNTIME as tickets_messaging  # started and stopped by the lifespan below
     from .services.tickets.public_runtime import RUNTIME as tickets_public
 
@@ -273,6 +286,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         ha_only = is_ha_only(settings) and not recorder_scope.loaded_any(settings)
         if not ha_only:
             ex.WORKER.start(app.state.db, settings)
+            module_health.BOOT.started("video")  # MODULE-HEALTH-2610: "active since" of each module
         from .services import autosync, events_derive, events_ingest
 
         def _tz() -> str:
@@ -280,6 +294,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 return setting_value(conn, "time.zone")  # per NVR alert (events_ingest): one key, as read_settings()["time.zone"]
 
         async def discover(reason: str) -> None:
+            if reason == "startup":  # MODULE-HEALTH-2610: the first discovery is "loading now" on the module health page
+                phase = module_health.BOOT.begin("discovery", "background")
+                try:
+                    await _discover(reason)
+                finally:
+                    module_health.BOOT.end(phase)
+                return
+            await _discover(reason)
+
+        async def _discover(reason: str) -> None:
             await run_in_threadpool(autosync.run_once, app.state.db, settings, reason)
             autosync.PERIODIC.mark()
             # recording-derived events for today follow every discovery (same NVR search cache)
@@ -312,9 +336,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             for rid in recorder_scope.ready_ids(settings):
                 if rid != recorder_scope.PRIMARY:
                     events_ingest.start_extra_one(app.state.db, settings, rid, _tz_of(rid))
+            module_health.BOOT.started("events")
         from .services import ha_sync
 
         ha_sync.SYNC.start(app.state.db, settings)
+        module_health.BOOT.started("home")
         from .services import lease_events
 
         # CR-WISKEY-LEASE-REVOCATION-EVENT T11 / F4: Arx holds no capture lease after a restart (every live row -> revoked(startup));
@@ -338,6 +364,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # earlier process holds the next write to that person until a fresh readback) - installed before the feed can send anything
         intercom_sync.SYNC.journal = intercom_write_journal.WriteJournal(app.state.db)
         intercom_sync.SYNC.start(settings)  # CR-005: WisKey entry-center feed (read-only)
+        module_health.BOOT.started("access")
 
         # WKINT-295: WisKey's direct API behind the people-write / capture / template ports - installed ONLY when the installation chose
         # `access.station_media_provider = auto` AND the pairing key signs (else nothing at all: no lineage, no transport, no thread);
@@ -367,18 +394,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         from .services import water_sampler
 
         water_sampler.SAMPLER.start(app.state.db, settings)  # CR-WATER78: the water meters' poll - only while the module is on (read-only)
+        module_health.BOOT.started("energy")
         from .services import generator_runtime
 
         generator_runtime.RUNNER.start(app.state.db, settings)  # CR-031: generator detection, history samples and alerts from the state mirror (read-only)
+        module_health.BOOT.started("generator")
         from .services import elevators_runtime
 
         elevators_runtime.RUNNER.start(app.state.db)  # CR-INFRA-ELEVATORS 2.8.0: elevator state history and notifications from the state mirror (read-only)
+        module_health.BOOT.started("elevators")
         from .services import temperature_runtime
 
         temperature_runtime.RUNNER.start(app.state.db)  # CR-INFRA-TEMPERATURE 2.9.1: temperature history, status and alerts from the state mirror (read-only)
+        module_health.BOOT.started("temperature")
         from .services import scenarios as scenarios_svc
 
         scenarios_svc.RUNNER.start(app.state.db)  # XSCENARIO109-295: the scenario engine tick (reads nothing while the module is off)
+        module_health.BOOT.started("scenarios")
         if os.environ.get("SW_BILL_PDF_SELFCHECK", "1") != "0":  # CR-023: log and expose which bill PDF engine really works here
             from .services import bill_pdf
 
@@ -430,6 +462,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         from .services import notify_sources
 
         notify_sources.start(app.state.db, settings)  # CR-018 S2: the source monitors (health, faults, sensors) and the writer of queued signals
+        module_health.BOOT.started("notifications")
         from .services import intercom_calls
 
         intercom_calls.WRITER.start(app.state.db)  # WISKEY-INBOUND-CALLS-2382: the writer of the door-station call log (closes calls left open first)
@@ -449,6 +482,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         from .services.transit import poller as transit_poller
 
         transit_poller.POLLER.start(app.state.db, settings)  # BUSTIMES-295: idle until the module is on and a board shows transit; the only caller of the third party
+        module_health.BOOT.started("transit")
         await run_in_threadpool(bridge_install.run_startup, app.state.db, settings)
         from .services import wiskey_managed_install as _wmi
 
@@ -469,6 +503,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if settings.tickets_public:  # CR-038 S4: the handler page's listener - on the add-on option alone; its own thread, loop and pool
             await run_in_threadpool(tickets_public.start, app.state.db, settings)  # start() waits up to 5 s: never on the main loop (W14)
         await run_in_threadpool(tickets_messaging.start)  # CR-038 S5b: the `tickets-outbox` worker (idle while the module is off)
+        module_health.BOOT.started("tickets")
+        module_health.BOOT.started("notices")
 
         async def loop() -> None:
             while True:

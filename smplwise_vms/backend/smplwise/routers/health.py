@@ -191,6 +191,25 @@ def health_summary(request: Request, principal: Principal = Depends(current_prin
     return localize(health_report_svc.summary(settings_of(request), conn), lang_of(conn, principal))  # I18N-BACKEND-2490
 
 
+@router.get("/health/modules", **wire(W.HealthModules))
+def health_modules(request: Request, fresh: bool = False, principal: Principal = Depends(current_principal_ro),
+                   conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    """MODULE-HEALTH-2610 (owner plan 2026-12-07 item 8): a health page per module - the health report's checks grouped by module with
+    each module's workers and "active since", this start's phases ("loading now", "slowest") with the last starts, and the state of the
+    Home Assistant components Arx depends on (read only). system.configure, like the report. Cached device probes and a cached Home
+    Assistant read (services/module_health.HA_TTL_S) unless `fresh=1`; never a write anywhere."""
+    require(conn, principal, "system.configure", INSTALLATION)
+    from ..services import module_health
+
+    settings = settings_of(request)
+    if fresh:
+        health_report_svc.invalidate()
+    with unlocked(conn):  # the probes (fresh only) and the Home Assistant read are network calls
+        report = health_report_svc.build(settings, conn, probe=fresh)
+        doc = module_health.build(settings, conn, report, fresh=fresh)
+    return localize(doc, lang_of(conn, principal))
+
+
 class LogExportBody(BaseModel):
     """T033 acceptance 2: the administrator's explicit request for the redacted log file (`consent` must be true - the master spec's
     "diagnostic bundle ... created with consent")."""

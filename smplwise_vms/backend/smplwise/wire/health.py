@@ -394,3 +394,93 @@ class HealthHealthSummary(ExactModel):
     items: list[HealthHealthSummaryItem]
     checked_at: str
     version: str
+
+
+# MODULE-HEALTH-2610: GET /health/modules - a health page per module, the start-up times and the Home Assistant components we depend on
+
+class HealthModulesCheck(ExactModel):
+    id: str
+    label: str
+    status: str
+    detail: str
+
+
+class HealthModulesWorker(ExactModel):
+    id: str
+    state: str
+    since: str | None
+
+
+class HealthModulesModule(ExactModel):
+    id: str
+    status: str
+    on: bool | None
+    active_since: str | None
+    since_kind: str | None
+    checks: list[HealthModulesCheck]
+    workers: list[HealthModulesWorker]
+
+
+class HealthModulesBootLoading(ExactModel):
+    id: str
+    group: str
+    running_ms: Num
+
+
+class HealthModulesBootPhase(ExactModel):
+    id: str
+    group: str
+    at_ms: Num
+    ms: Num | None
+    state: str
+
+
+class HealthModulesBootSlowest(ExactModel):
+    id: str
+    ms: Num
+
+
+class HealthModulesBootHistory(ExactModel):
+    at: str
+    ready_ms: Num | None
+    total_ms: Num
+    phases: dict[str, Num]
+    slowest: HealthModulesBootSlowest | None
+
+
+class HealthModulesBoot(ExactModel):
+    started_at: str
+    ready_at: str | None
+    ready_ms: Num | None
+    loading: list[HealthModulesBootLoading]
+    slowest: list[HealthModulesBootPhase]
+    phases: list[HealthModulesBootPhase]
+    history: list[HealthModulesBootHistory]
+
+
+class HealthModulesHaComponent(ExactModel):
+    domain: str
+    required: bool
+    state: str
+    status: str
+    entries: Num
+    loaded: Num
+    setup_s: Num | None
+    seen_up_since: str | None
+
+
+class HealthModulesHa(ExactModel):
+    available: bool
+    reason: str | None
+    checked_at: str | None
+    components: list[HealthModulesHaComponent]
+
+
+class HealthModules(ExactModel):
+    """MODULE-HEALTH-2610: one row per module, this start's phases (+ the last starts) and the Home Assistant components."""
+    checked_at: str
+    uptime_s: Num
+    status: str
+    modules: list[HealthModulesModule]
+    boot: HealthModulesBoot
+    ha: HealthModulesHa

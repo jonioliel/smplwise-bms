@@ -146,16 +146,37 @@ def run(db: Any, *, app: Any = None, budget_s: float = BUDGET_S, pause_s: float 
 
 
 def _thread(db: Any, app: Any, delay_s: float) -> None:
+    from . import module_health  # MODULE-HEALTH-2610: the warm-up is the last phase of a start; its end settles the start's times
+
     try:
         if delay_s:
             time.sleep(delay_s)
         if not enabled(db):
             log.info("startup warm-up is off")
             return
-        result = run(db, app=app)
+        phase = module_health.BOOT.begin("warmup", "background")
+        try:
+            result = run(db, app=app)
+        finally:
+            module_health.BOOT.end(phase)
         log.info("startup warm-up done: %s", result)
+        note(result)
     except Exception:  # noqa: BLE001 - never let the thread raise
         log.debug("startup warm-up failed", exc_info=True)
+    finally:
+        module_health.BOOT.settle(db)
+
+
+def note(result: dict[str, Any]) -> None:
+    """MODULE-HEALTH-2610: the warm-up's step times into the start-up clock (`warmup.<step>`; a skipped or failed step has no time)."""
+    from . import module_health
+
+    for name, value in result.items():
+        if name in ("routes", "total_ms"):
+            continue
+        step = name[:-3] if name.endswith("_ms") else name
+        ms = value if isinstance(value, (int, float)) else None
+        module_health.BOOT.record(f"warmup.{step}", "background", ms, "done" if ms is not None else "skipped")
 
 
 def start(db: Any, app: Any = None, delay_s: float = START_DELAY_S) -> threading.Thread | None:
