@@ -153,12 +153,39 @@ Commits after `d73c27276` touch no stamp input (CHANGELOG, this note, management
 - `~/work/slot.priority`: `p2580_train` added (my build job).
 - Restore: `~/work/p2580_train_restore.sh` (crontab back from the backup, both loops stopped, `~/.gate-pending` removed).
 
-## 8. Release gate (state at the release agent's hand-back, 08.12 ~13:25 IL)
+## 8. Release gate and publish (08.12)
 
-- Run 1: `--full` on `d73c27276`, `GATE_BACKEND_SHARDS=4`, limit 14550 s (242 min), started 10:58 UTC (12:58 IL), unit
-  `gate2580-run1.service`, log `~/smplwise-results/gate2_2580_run1.log`, report (when it ends)
-  `~/smplwise-results/gate_release-2580-train_d73c27276.{md,gate2.md,json}`. At 11:21 UTC: running (Playwright pool, 22 min),
-  2 OOM kills inside the unit (both before the cap was raised to 14.5G), ssh answering. Result: NOT_RUN yet (in progress).
-- Commits after the gate head: `385493df9` (CHANGELOG), this note - no product file, no stamp input.
-- Still to do: classify the run-1 failures, fix rows in `pilot/GATE-RUN1-FIX-2580`, targeted `--after` run(s) until green, then
-  `~/work/p2580_train_restore.sh` on the runner (section 7.1 changes are still in place while the gate runs).
+### 8.1 Gate runs (`release_gate2.sh`, transient units `gate2580-run<n>`, `GATE_BACKEND_SHARDS=4`)
+
+| Run | Head | Mode | Wall | Verdict |
+|---|---|---|---|---|
+| 1 | `d73c27276` | full, `MemoryMax` 13G -> 14.5G | 79 min (stopped early) | FAIL - 6 hard (tsc / ESLint heap aborts and the count baselines: run faults of the capped unit), 6 tests (3 backend shards and the preview pool OOM-killed; 2 stale tests; 1 spec lint item), 4 flaky. Classified and fixed test-only in GATE-RUN1-FIX-2580 (`20ddae29c`, merged `5f38a480f`) |
+| 2 | `5f38a480f` | full, no memory cap | 229 min | FAIL - backend shards 2-4 without a pytest summary (run fault) and so the backend count baseline (13612 vs 44902); 33 flaky. Report kept as `gate_release-2580-train_5f38a480f.pre-gate2.{md,json}` |
+| 3 | `5f38a480f` | `--after` its own head -> full tier | 182 min | FAIL - 0 hard, 2 test failures (both "failed twice"), 29 flaky: `test_capmap_295::test_the_receiver_source_is_the_one_the_vectors_were_made_from` (WA4-2580 changed `ha_bridge.py`; reviewed successor hash added, `fe68f97db`) and `test_mfa_stepup_gates_2490::test_every_write_route_that_uses_a_gated_permission_is_gated_or_listed` (UTIL-FOLLOWUPS-2580's HACCP threshold on `PUT /infra/temperature/settings`; listed with its reason plus a new step-up test, `1d13955b8`) |
+| 4 | `1d13955b8` | targeted `--after` run 3 (coverage anchor OK: 2 commits, 0 product source files since) | 10 min | **PASS** - 0 hard, 0 test failures, 0 flaky; backend 160 / 1236 files, frontend 50 / 1416 specs selected |
+
+No product defect was found by the gate; every fix was test-only or a test registry entry. The shipped UI is the build of `d73c27276`
+(stamp inputs unchanged after it: `release_check` "built from these sources" OK at `1d13955b8`), so it was not rebuilt again.
+
+### 8.2 `scripts/release_check.py` at `1d13955b8`
+
+- PC (`py -3.12`): every row ok except the expected two - `[FAIL] git tag` (v2.58.0 not yet) and `[WARN]` TR-03 green nightly /
+  full gate NOT_CHECKED (no results directory on the PC). RESULT: ready for the owner's approval.
+- Runner (`~/work/gate-release-2580-train`, `--tag`): the same rows ok; `[FAIL] git tag` (not yet) and `[FAIL]` TR-03 "no green tier-L
+  report at HEAD or an ancestor within 7 days / 150 commits" - the only green report is run 4, a targeted re-run, and the nightly has
+  been paused for the train (and runs on `main`, 461 commits behind the train). Accepted as in 2.55.0 and 2.56.0, which were published
+  on a full run plus a green targeted `--after` run the same way. The nightly of 09.12 02:00 on the new `main` is the first full run of the
+  released head.
+
+### 8.3 Publish (owner pre-approval: publish after a green gate; no lab install - the lab is unavailable; the owner installs at NMC)
+
+- `main` fast-forwarded `6ea807b2e..1d13955b8`; annotated tag `v2.58.0` ("SmplWise Arx 2.58.0") on `1d13955b8`; both pushed.
+- `addon` branch (`C:\cloude\smplwise-addonbr`): `git rm smplwise_vms repository.yaml`, `git checkout v2.58.0 -- smplwise_vms
+  repository.yaml`, index equal to the tag for both paths, 0 `.map` files and 0 `sourceMappingURL`; commit "addon: 2.58.0"
+  `cc6b2d23f` (parent `3a155e3e5`, 2.56.0), pushed. Its `config.yaml` version: 2.58.0.
+- No lab install, no Home Assistant restart, no device contact.
+- Runner restored (`~/work/p2580_train_restore.sh`): crontab back from `~/work/crontab.bak_2580` (the `0 2 * * *` nightly line active
+  again), `p2580_keep_pending` / `p2580_hold_slots` removed, slot holds "released" 20:22:52 UTC, `~/.gate-pending` removed (its keeper
+  loop ends at its next 10-minute wake-up). The script's last `ls` of `~/.gate-pending` exits 2 because the file is gone (expected).
+  Not restored: the 2.58 gate engine (it is the engine of the release, section 7.1); the failed transient units `gate2580-run2` /
+  `run3` stay listed until a `systemctl reset-failed`.
