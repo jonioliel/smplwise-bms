@@ -89,7 +89,7 @@ TileSize = Literal["s", "m", "l"]
 # frontend/src/screens/devices-layout.ts (tests/test_device_layouts.py compares the two).
 TILE_COLS = {"lighting": 2, "switches": 2, "climate": 2, "heating": 2, "covers": 2, "security": 2, "media": 2, "sensors": 2}
 MAX_TILES = 200
-MAX_CAMERA_CARDS = 12  # per area screen: more than a screen can stream anyway (media.max_live_sessions)
+MAX_CAMERA_CARDS = 128  # per area screen (owner 09.12: was 12). Only the cards in view stream, within media.max_live_sessions (api/camera-card.ts cardBudget); the rest show their snapshot.
 CAMERA_KEY_RE = re.compile(r"^camera:[A-Za-z0-9_-]{1,32}$")
 MAX_TILE_ORDER = 999
 LAYOUT_VERSION = 2  # the schema version this server writes tiles with; 1 = the 6b layout (no tiles)
