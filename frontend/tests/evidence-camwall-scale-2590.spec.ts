@@ -239,11 +239,18 @@ test.describe('camera wall: 120 / 200 cameras in pages', () => {
     test.setTimeout(90000);
     await mockSite(page);
     await openWall(page, 16);
-    await expect.poll(async () => (await activeSocks(page)).length, { timeout: 20000 }).toBe(16);
+    // a desktop shows the whole page, so all 16 stream; a phone streams only the tiles on its screen (the wall's IntersectionObserver,
+    // live-cap hotfix) - 16 tiles do not fit a 390 x 844 phone screen, so there it is "some, all of this page" (14 on the runner)
+    const live = async (n: number) => {
+      if (!isPhone(page)) return expect.poll(async () => (await activeSocks(page)).length, { timeout: 20000 }).toBe(n);
+      await expect.poll(async () => (await activeSocks(page)).length, { timeout: 20000 }).toBeGreaterThan(0);
+      await page.waitForTimeout(1500);
+    };
+    await live(16);
     expect((await activeSocks(page)).every((s) => range(1, 16).includes(s.camera))).toBe(true);
     await page.locator('live-wall [data-wall-page-next]').first().click();
     await expect.poll(async () => (await activeSocks(page)).filter((s) => range(1, 16).includes(s.camera)).length, { timeout: 3000 }).toBe(0);
-    await expect.poll(async () => (await activeSocks(page)).length, { timeout: 20000 }).toBe(16);
+    await live(16);
     expect((await activeSocks(page)).every((s) => range(17, 32).includes(s.camera))).toBe(true);
     expect((await socks(page)).every((s) => s.profile === 'sub'), 'the wall plays the sub stream').toBe(true);
   });
