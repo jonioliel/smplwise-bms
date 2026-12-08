@@ -243,12 +243,12 @@ export class LiveViews extends LitElement {
       color: var(--sw-text-3);
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: var(--sw-s-2);
     }
     /* CAMWALL-SCALE-2590: "select all" / "clear" for a view of many cameras */
     .form .lbl .bulk {
       display: inline-flex;
-      gap: 4px;
+      gap: var(--sw-s-1);
       margin-inline-start: auto;
     }
     .chips {

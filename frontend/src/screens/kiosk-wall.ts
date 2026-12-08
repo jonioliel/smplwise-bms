@@ -334,15 +334,15 @@ export class KioskWall extends LitElement {
     .kpager {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
+      gap: calc(var(--sw-s-1) * 1.5);
     }
     .kpager button {
       display: grid;
       place-items: center;
-      inline-size: 44px;
-      block-size: 44px;
+      inline-size: calc(var(--sw-s-10) + var(--sw-s-1));
+      block-size: calc(var(--sw-s-10) + var(--sw-s-1));
       padding: 0;
-      border: 1px solid var(--k-line);
+      border: thin solid var(--k-line);
       border-radius: var(--sw-r-md);
       background: var(--k-wash);
       color: var(--sw-on-video);

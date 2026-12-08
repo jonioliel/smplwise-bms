@@ -549,7 +549,7 @@ export class LiveWall extends LitElement {
     }
     @media (min-width: 768px) {
       .grid {
-        gap: 8px; /* CAMWALL-SCALE-2590: was 14 px (keep in step with WALL_GAP) */
+        gap: var(--sw-s-2); /* CAMWALL-SCALE-2590: was 14 px (keep in step with WALL_GAP) */
       }
     }
     .settings-row {
@@ -560,8 +560,8 @@ export class LiveWall extends LitElement {
     .pager {
       display: inline-flex;
       align-items: center;
-      gap: 2px;
-      padding: 4px;
+      gap: calc(var(--sw-s-1) / 2);
+      padding: var(--sw-s-1);
       border-radius: var(--sw-r-lg);
       background: var(--sw-surface);
       box-shadow: var(--sw-shadow-1);
@@ -569,8 +569,8 @@ export class LiveWall extends LitElement {
     .pager .pg {
       display: grid;
       place-items: center;
-      inline-size: 36px;
-      block-size: 36px;
+      inline-size: var(--sw-touch);
+      block-size: var(--sw-touch);
       padding: 0;
       border: 0;
       border-radius: var(--sw-r-md);
@@ -596,8 +596,8 @@ export class LiveWall extends LitElement {
       outline-offset: var(--sw-focus-offset);
     }
     .pager .pgtext {
-      min-inline-size: 92px;
-      padding-inline: 6px;
+      min-inline-size: calc(var(--sw-s-10) * 2.3);
+      padding-inline: calc(var(--sw-s-1) * 1.5);
       text-align: center;
       font-size: var(--sw-fs-sm);
       font-weight: var(--sw-fw-semibold);
@@ -610,25 +610,25 @@ export class LiveWall extends LitElement {
       align-self: center;
     }
     .pager[data-place='below'] .pg {
-      inline-size: 44px;
-      block-size: 44px;
+      inline-size: calc(var(--sw-s-10) + var(--sw-s-1));
+      block-size: calc(var(--sw-s-10) + var(--sw-s-1));
     }
     /* CAMWALL-SCALE-2590 part 2: the camera search of the desktop toolbar - short, it grows a little while in use */
     sw-field.wsearch {
-      inline-size: 150px;
+      inline-size: calc(var(--sw-s-10) * 3.75);
       transition: inline-size var(--sw-t-fast) var(--sw-ease);
     }
     sw-field.wsearch:focus-within {
-      inline-size: 200px;
+      inline-size: calc(var(--sw-s-10) * 5);
     }
     /* the full-wall key and the kiosk key of the desktop toolbar: 40 px icon keys */
     .tbkey {
       display: grid;
       place-items: center;
-      inline-size: 40px;
-      block-size: 40px;
+      inline-size: var(--sw-s-10);
+      block-size: var(--sw-s-10);
       padding: 0;
-      border: 1px solid var(--sw-border);
+      border: thin solid var(--sw-border);
       border-radius: var(--sw-r-md);
       background: var(--sw-surface);
       color: var(--sw-heading);
@@ -660,7 +660,7 @@ export class LiveWall extends LitElement {
       position: relative;
       box-sizing: border-box;
       block-size: 100%;
-      padding: 8px; /* FULL_PAD */
+      padding: var(--sw-s-2); /* FULL_PAD */
       display: flex;
       flex-direction: column;
     }
@@ -669,14 +669,14 @@ export class LiveWall extends LitElement {
     }
     .fullbar {
       position: absolute;
-      inset-block-end: 14px;
+      inset-block-end: calc(var(--sw-s-1) * 3.5);
       inset-inline: 0;
       margin-inline: auto;
       inline-size: max-content;
       display: flex;
       align-items: center;
-      gap: 4px;
-      padding: 4px;
+      gap: var(--sw-s-1);
+      padding: var(--sw-s-1);
       border-radius: var(--sw-r-pill);
       background: color-mix(in srgb, var(--sw-video-bg) 78%, transparent);
       color: var(--sw-on-video);
@@ -692,8 +692,8 @@ export class LiveWall extends LitElement {
     .fullbar button {
       display: grid;
       place-items: center;
-      inline-size: 44px;
-      block-size: 44px;
+      inline-size: calc(var(--sw-s-10) + var(--sw-s-1));
+      block-size: calc(var(--sw-s-10) + var(--sw-s-1));
       padding: 0;
       border: 0;
       border-radius: var(--sw-r-pill);
@@ -707,7 +707,7 @@ export class LiveWall extends LitElement {
       }
     }
     .fullbar .pgtext {
-      padding-inline: 8px;
+      padding-inline: var(--sw-s-2);
       font-size: var(--sw-fs-sm);
       font-weight: var(--sw-fw-semibold);
       font-variant-numeric: tabular-nums;
