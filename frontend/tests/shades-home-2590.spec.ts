@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { settle } from './helpers/settle';
-import { mockHome, overview, type HomeMock } from './home-simple-mocks';
+import type { HomeMock } from './home-simple-mocks';
+import { openShades as open } from './shades-home-2590-mocks';
 
 // SHADES-HOME-2590: the shades screen of the home interface as the owner approved it (mockup_player_shades_2026-12-08, tab "תריסים בממשק
 // הבית", states 1-4). Mocked backend (home-simple-mocks.ts) with the mockup's eight shades: a card per shade (drawing, name, the light
@@ -9,50 +10,6 @@ import { mockHome, overview, type HomeMock } from './home-simple-mocks';
 // Screenshots of the four states (desktop + phone, light + dark) for the compare page: test-results/shades-home-2590/.
 
 const SHOTS = 'test-results/shades-home-2590';
-
-type Fav = { v: number; n?: string };
-const shade = (id: string, name: string, pos: number | null, o: { kind?: string; tilt?: number | null; hasPos?: boolean; favs?: Fav[]; can?: boolean; ok?: boolean; state?: string } = {}) => ({
-  entity_id: `cover.${id}`, name, domain: 'cover', state: o.state ?? ((pos ?? 0) > 0 ? 'open' : 'closed'), available: o.ok ?? true, active: (pos ?? 0) > 0,
-  can_control: o.can ?? true, position: o.hasPos === false ? null : pos, moving: false, tilt: o.tilt ?? null, kind: o.kind ?? 'roller',
-  has_position: o.hasPos ?? true, has_tilt: o.tilt != null, favourites: o.favs ?? [],
-});
-
-/** The mockup's eight shades, placed in the demo house's rooms. */
-function shadesOverview(can = true) {
-  const ov = overview('demo');
-  const by: Record<string, unknown[]> = {
-    living: [shade('big', 'תריס גדול', 70, { tilt: 40, favs: [{ v: 20, n: 'אוורור' }, { v: 50, n: 'חצי' }, { v: 85, n: 'בוקר' }], can }),
-      shade('balcony', 'תריס מרפסת', 0, { favs: [{ v: 50, n: 'חצי' }], can })],
-    kitchen: [shade('kwin', 'חלון מטבח', 30, { kind: 'window', favs: [{ v: 15, n: 'אוורור' }], can })],
-    master: [shade('bed', 'תריס חדר שינה', 100, { tilt: 100, can })],
-    yuval: [shade('kids', 'תריס חדר ילדים', 0, { can })],
-    parking: [shade('drive', 'שער חניה', 0, { kind: 'gate', hasPos: false, can })],
-    office: [shade('study', 'חלון חדר עבודה', 0, { kind: 'window', can })],
-    maya: [shade('util', 'תריס מרפסת שירות', 45, { ok: false, can: false })],
-  };
-  for (const r of ov.rooms as { id: string; shades: unknown[] }[]) r.shades = by[r.id] ?? [];
-  return ov;
-}
-
-async function open(page: Page, o: { can?: boolean; scheme?: 'light' | 'dark'; lang?: 'en' } = {}): Promise<HomeMock & { favs: { id: string; body: unknown }[] }> {
-  const m = await mockHome(page, { layout: o.scheme ? { scheme: o.scheme } : {} });
-  const ov = shadesOverview(o.can ?? true);
-  const favs: { id: string; body: unknown }[] = [];
-  await page.route('**/api/v1/home/overview', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(ov) }));
-  if (o.lang) await page.route('**/api/v1/me/prefs', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ prefs: { 'ui.lang': o.lang }, stored: ['ui.lang'], updated_at: null }) }));
-  await page.route('**/api/v1/home/shades/*/favourites', (r) => {
-    const id = decodeURIComponent(new URL(r.request().url()).pathname.split('/').slice(-2)[0]);
-    const body = r.request().postDataJSON() as { favourites: Fav[] };
-    favs.push({ id, body });
-    for (const room of ov.rooms as { shades: { entity_id: string; favourites: Fav[] }[] }[]) for (const s of room.shades) if (s.entity_id === id) s.favourites = body.favourites;
-    return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ entity_id: id, favourites: body.favourites }) });
-  });
-  await page.goto('/#/home/shades');
-  await page.locator('sw-home').waitFor();
-  await expect.poll(() => page.evaluate(() => !!document.querySelector('sw-app')?.shadowRoot?.querySelector('sw-home')?.shadowRoot?.querySelector('.hs.v2 .lcard.shd'))).toBe(true);
-  await settle(page);
-  return Object.assign(m, { favs });
-}
 
 const home = (page: Page) => page.locator('sw-home');
 const card = (page: Page, name: string) => home(page).locator('.lcard.shd', { has: page.locator('.ln b', { hasText: new RegExp(`^${name}$`) }) });
@@ -242,8 +199,11 @@ test.describe('SHADES-HOME-2590 the shades screen', () => {
     for (const dev of [{ id: 'desktop', width: 1440, height: 900 }, { id: 'phone', width: 390, height: 844 }]) {
       test(`compare shots: ${dev.id} ${scheme}`, async ({ page }) => {
         await page.setViewportSize({ width: dev.width, height: dev.height });
-        await open(page, { scheme });
-        await page.screenshot({ path: `${SHOTS}/${dev.id}-${scheme}-s1.png` });
+        // SW_SHADES_BEFORE=1 on the base tree: the old shades screen with the same eight shades, the "before" picture of the compare page
+        const before = process.env.SW_SHADES_BEFORE === '1';
+        await open(page, { scheme, before });
+        await page.screenshot({ path: `${SHOTS}/${before ? 'before-' : ''}${dev.id}-${scheme}-s1.png` });
+        if (before) return;
         const big = card(page, 'תריס גדול');
         await drag(big.locator('.shd-dim'), 85);
         await page.screenshot({ path: `${SHOTS}/${dev.id}-${scheme}-s2.png` });
