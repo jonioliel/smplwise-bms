@@ -1,6 +1,7 @@
 import { AREA_TABS, SECURITY_SETTINGS_TABS, visibleTabs } from '../shell/nav';
 import { tt } from '../tickets/text';
 import { tr } from '../i18n/msg/system-b';
+import { llt } from '../i18n/live-logs'; // LIVE-LOGS-2610: the live log screen's search words
 import type { IconName } from '../components/sw-icon';
 import type { RouteState } from '../router';
 
@@ -161,6 +162,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       { tab: 'tickets', get label() { return tt('setTabPermissions'); }, href: '#/system/tickets?tab=permissions', keywordsEn: 'tickets permissions who can open handle', sub: true },
       { tab: 'messaging-accounts', label: tr('ערוץ ההודעות'), href: '#/system/messaging-accounts', keywords: 'וואטסאפ whatsapp חשבון חשבונות מספר שולח קוד אימות שימושים קצב שליחה sms', keywordsEn: 'message channel whatsapp account accounts sender number verification code uses sending rate sms' }, // CR-038 S5a
       { tab: 'fleet-report', label: tr('דיווח בריאות'), href: '#/system/fleet-report', keywords: 'דוח יומי smplwise fleet צי קוד רישום חתימה שקט לא מדווחת מה נשלח', keywordsEn: 'health reporting daily report smplwise fleet code registration signature quiet not reporting what was sent' }, // CR-FLEET215 (readiness and demo mode: the readiness tab, READYFLEET-295)
+      { tab: 'logs', label: tr('יומן חי'), href: '#/system/logs', get keywords() { return llt('keywords'); }, keywordsEn: 'live log logs errors warnings search component system administrator' }, // LIVE-LOGS-2610
       { tab: 'general', label: tr('בריאות ועבודות'), href: `${GEN}?tab=health`, keywords: 'דיאגנוסטיקה מצב רכיבים תור', keywordsEn: 'health and jobs diagnostics component status queue' },
       { tab: 'general', label: tr('גיבוי ושחזור'), href: `${GEN}?tab=backup`, keywords: 'backup restore שחזור קובץ zip ייבוא מערכת ישנה legacy', keywordsEn: 'backup restore file zip legacy import migration' },
       { tab: 'storage', label: tr('אחסון'), href: '#/system/storage', keywords: 'דיסק הקלטות נפח', keywordsEn: 'storage disk recordings capacity space' },

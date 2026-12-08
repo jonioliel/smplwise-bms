@@ -191,6 +191,7 @@ class PrefsPatch(BaseModel):
     devices_area_row: dict[str, Any] | None = Field(default=None, alias="devices.area_row")  # release 0.1.149: what shows next to an area name; needs screen.personalize (services/area_row.py)
     home_personal: dict[str, Any] | None = Field(default=None, alias="home.personal")  # home redesign: needs screen.personalize (validated by services/home_config.py)
     multimedia_personal: dict[str, Any] | None = Field(default=None, alias="multimedia.personal")  # CR-015: needs screen.personalize (validated by services/media_layout.py)
+    logs_searches: list[dict[str, Any]] | None = Field(default=None, alias="logs.searches")  # LIVE-LOGS-2610: the live log screen's saved searches (services/user_prefs.py); null = none
 
 
 PERSONALIZE = "screen.personalize"

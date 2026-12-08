@@ -73,6 +73,7 @@ export const en = {
   'תשתיות': 'Infrastructure',
   'ערוץ ההודעות': 'Message channel',
   'דיווח בריאות': 'Health reporting',
+  'יומן חי': 'Live log',
   'בריאות ועבודות': 'Health and jobs',
   'גיבוי ושחזור': 'Backup and restore',
   'אחסון': 'Storage',
