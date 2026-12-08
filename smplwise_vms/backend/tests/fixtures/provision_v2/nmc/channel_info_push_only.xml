@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<config version="2.0.0" xmlns="http://www.ipc.com/ver10">
+	<types>
+		<channelStatus>
+			<enum>online</enum>
+			<enum>offline</enum>
+			<enum>videoOn</enum>
+			<enum>videoLoss</enum>
+		</channelStatus>
+	</types>
+	<channelList type="list" count="4">
+		<itemType>
+			<channelId type="uint32"></channelId>
+			<name type="string" maxLen="20"></name>
+			<status type="channelStatus"></status>
+		</itemType>
+		<item><channelId>1</channelId>
+			<name><![CDATA[Gate East]]></name>
+			<status><![CDATA[online]]></status>
+		</item>
+		<item><channelId>2</channelId>
+			<name><![CDATA[Lobby]]></name>
+			<status><![CDATA[offline]]></status>
+		</item>
+		<item><channelId>3</channelId>
+			<name><![CDATA[Parking Ramp B]]></name>
+			<status><![CDATA[online]]></status>
+		</item>
+		<item><channelId>10</channelId>
+			<name><![CDATA[Roof Plant]]></name>
+			<status><![CDATA[online]]></status>
+		</item>
+	</channelList>
+</config>

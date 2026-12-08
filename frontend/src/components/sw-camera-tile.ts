@@ -60,6 +60,8 @@ export class SwCameraTile extends LitElement {
    * never connects (the main stream on the same transport), on both channels. VIDEO-2403 (owner round 21, Q1 = a): the kiosk and the display
    * wall set it too (they have no quality choice: automatic). */
   @property({ type: Boolean }) autoProfile = false;
+  /** CAMWALL-SCALE-2590: a camera-wall / kiosk tile - the player's quick WebRTC -> MSE move on the remote channel too (sw-live-player). */
+  @property({ type: Boolean }) fastFallback = false;
   /** NN5-F1B: seconds between refreshes of a camera that has no live stream (a Frigate recorder in F1): the tile re-reads its `poster`
    * itself, never faster than 5 s, never while the tab is hidden or the tile is out of view, and says so ("תמונה מתעדכנת"). 0 = off. */
   @property({ type: Number }) stillRefresh = 0;
@@ -774,7 +776,7 @@ export class SwCameraTile extends LitElement {
     const plan = real === 'live' ? playerPlan(this.profile, this.encoding, this.transport, undefined, this.autoProfile) : { plan: '', preferred: '' as const, gop: '' };
     return html`
       ${real === 'live'
-        ? html`<sw-live-player .cameraId=${this.cameraId} .livePath=${this.livePath} .profile=${this.profile} .mode=${this.transport} .plan=${plan.plan} .preferred=${plan.preferred} .gop=${plan.gop || encodeGop(this.encoding)} .encoding=${this.encoding} .autoProfile=${this.autoProfile} .poster=${this.poster} .fit=${this.fit} arrival=${this.arrival} compact></sw-live-player>`
+        ? html`<sw-live-player .cameraId=${this.cameraId} .livePath=${this.livePath} .profile=${this.profile} .mode=${this.transport} .plan=${plan.plan} .preferred=${plan.preferred} .gop=${plan.gop || encodeGop(this.encoding)} .encoding=${this.encoding} .autoProfile=${this.autoProfile} .fastFallback=${this.fastFallback} .poster=${this.poster} .fit=${this.fit} arrival=${this.arrival} compact></sw-live-player>`
         : real === 'poster'
           ? this.renderPoster()
           : html`<sw-scene kind=${this.scene}></sw-scene>`}

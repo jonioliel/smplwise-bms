@@ -57,7 +57,11 @@ class PushReceiver:
         self.last_message: float | None = None
         self.messages = 0
         self.invalid = 0
+        self.unknown = 0  # PROVISION-V2-2590: XML of a shape this reader does not know (element names logged once)
+        self.unknown_paths = 0
         self.timeouts = 0
+        self._shapes_logged: set[tuple[str, ...]] = set()
+        self._paths_logged: set[str] = set()
         self._lock = threading.Lock()
 
     def handle(self, path: str, body: bytes) -> list[ParsedAlert]:
@@ -72,8 +76,16 @@ class PushReceiver:
             try:
                 msg = px.parse_push(body)
             except ET.ParseError:
-                self.invalid += 1
+                names = px.element_names(body)
+                if names is None:  # not XML at all
+                    self.invalid += 1
+                    return []
+                self.unknown += 1
+                self._log_shape(path, names)
                 return []
+            if not msg.get("known", True):  # a v2 alarmStatus message with nothing this reader understood
+                self.unknown += 1
+                self._log_shape(path, px.element_names(body) or [])
             if msg["kind"] != "status":
                 return []
             status = msg["status"]
@@ -82,6 +94,28 @@ class PushReceiver:
             # a push carries the kinds that changed (or only the active ones on v2): unlisted kinds keep their last level
             merged = {**{k: True for k in self.tracker.active()}, **status}
             return self.tracker.update(merged, ipc=self.ipc, device_time=msg["data_time"] or "")
+
+    def _log_shape(self, path: str, names: list[str]) -> None:
+        """Log an unknown body shape ONCE per shape (element names only: never a value, an attribute, an address or the token),
+        so the first real v2 post teaches the format. At most 8 shapes per receiver."""
+        key = (path, *names)
+        if key in self._shapes_logged or len(self._shapes_logged) >= 8:
+            return
+        self._shapes_logged.add(key)
+        log.warning("provision push (%s): unknown message shape on %s; elements: %s", self.recorder_id, path, ", ".join(names) or "none")
+
+    def unknown_path(self, path: str) -> None:
+        """An authenticated post to a path the listener does not serve (answered 404): counted, its name logged once (the
+        token is already stripped; only letters, digits and `/._-`, at most 48 characters)."""
+        clean = "".join(ch for ch in path if ch.isalnum() or ch in "/._-")[:48]
+        with self._lock:
+            self.last_message = self._clock()  # the device is talking to us: the push path is alive
+            self.unknown_paths += 1
+            fresh = clean not in self._paths_logged and len(self._paths_logged) < 8
+            if fresh:
+                self._paths_logged.add(clean)
+        if fresh:
+            log.warning("provision push (%s): post to an unknown path %s (answered 404)", self.recorder_id, clean or "/")
 
     def stale(self) -> bool:
         """No message (alarm or heartbeat) for three heartbeat intervals: the push path is down; the caller falls back to
@@ -92,7 +126,8 @@ class PushReceiver:
     def state(self) -> dict[str, Any]:
         with self._lock:
             age = None if self.last_message is None else round(self._clock() - self.last_message, 1)
-            return {"messages": self.messages, "invalid": self.invalid, "timeouts": self.timeouts, "last_message_age_s": age}
+            return {"messages": self.messages, "invalid": self.invalid, "unknown": self.unknown, "unknown_paths": self.unknown_paths,
+                    "timeouts": self.timeouts, "last_message_age_s": age}
 
 
 class PushListener:
@@ -148,6 +183,8 @@ class PushListener:
                     return
                 length = self.headers.get("Content-Length", "")
                 if path not in PATHS or not length.isdigit():
+                    if path not in PATHS:
+                        receiver.unknown_path(path)
                     self._answer(404 if path not in PATHS else 411)
                     return
                 n = int(length)
