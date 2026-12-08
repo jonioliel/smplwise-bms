@@ -58,3 +58,38 @@ export function filterParams(f: WallFilter): URLSearchParams {
 export function filterFromParams(p: URLSearchParams): WallFilter {
   return { recorder: (p.get('recorder') ?? '').trim(), area: (p.get('area') ?? '').trim(), query: (p.get('q') ?? '').slice(0, 80) };
 }
+
+/** Review 08.12: the search re-pages after a pause in the typing, not on every key. `timers` is injectable for the unit test. */
+export const SEARCH_DEBOUNCE_MS = 300;
+
+interface Debounced<T> {
+  call(value: T): void;
+  /** runs the pending call now (the clear key, Escape) */
+  flush(value: T): void;
+  cancel(): void;
+}
+
+export function debounced<T>(fn: (value: T) => void, ms: number, timers: { set: (f: () => void, ms: number) => unknown; clear: (h: unknown) => void } = {
+  set: (f, t) => setTimeout(f, t),
+  clear: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
+}): Debounced<T> {
+  let handle: unknown = null;
+  const cancel = () => {
+    if (handle !== null) timers.clear(handle);
+    handle = null;
+  };
+  return {
+    call(value) {
+      cancel();
+      handle = timers.set(() => {
+        handle = null;
+        fn(value);
+      }, ms);
+    },
+    flush(value) {
+      cancel();
+      fn(value);
+    },
+    cancel,
+  };
+}

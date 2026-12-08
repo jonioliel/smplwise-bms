@@ -316,6 +316,9 @@ test.describe('camera wall: 120 / 200 cameras in pages', () => {
     expect(grid.y).toBeLessThanOrEqual(12);
     expect(grid.y + grid.height).toBeLessThanOrEqual(vp.height);
     expect(grid.height, 'the grid has (almost) the whole height').toBeGreaterThan(vp.height * 0.85);
+    // the tiles still stream in the full wall (the host is position: fixed - an observer rooted on the page scroller saw no tile, every
+    // tile fell back to a still: found on the compare-page capture, 08.12)
+    await expect.poll(async () => tiles(page).evaluateAll((ts) => ts.filter((t) => t.hasAttribute('live')).length), { timeout: 10000 }).toBe(16);
     await page.locator('live-wall [data-wall-fullbar] [data-wall-page-next]').click();
     expect(await tileIds(page)).toEqual(range(17, 32));
     await page.keyboard.press('Escape');
@@ -452,15 +455,21 @@ test.describe('camera wall part 2: filter, page maximum, stills rule', () => {
     await expect(tiles(page).first()).toHaveAttribute('poster', /snapshot\.jpg/);
   });
 
-  test('a saved view opens by its id: 60 cameras, its own order, the per-page choice applies', async ({ page }) => {
+  test('a saved view opens by its id: 60 cameras, its own order, pages of its own 8 x 6; a choice for it is not stored', async ({ page }) => {
     test.setTimeout(60000);
     const cams = range(61, 120);
     await mockSite(page, { views: [{ id: 'v1', name: 'כל הקומה', cameras: cams, cols: 8, rows: 6 }] });
     await page.goto('/?design=a#/live/wall?view=v1');
-    await expect(tiles(page)).toHaveCount(16, { timeout: 20000 });
-    expect(await tileIds(page)).toEqual(range(61, 76));
+    // review 08.12: the view's own layout (8 x 6 = 48), not this browser's per-page count (16)
+    await expect(tiles(page)).toHaveCount(48, { timeout: 20000 });
+    expect(await tileIds(page)).toEqual(range(61, 108));
     await expect(page.locator('live-wall [data-wall-picked]')).toContainText('כל הקומה');
-    await expect(page.locator('live-wall [data-wall-page]')).toHaveText('עמוד 1 מתוך 4');
+    await expect(page.locator('live-wall [data-wall-page]')).toHaveText('עמוד 1 מתוך 2');
+    const dd = page.locator('live-wall sw-dropdown[data-wall-count-dd]');
+    await dd.locator('[data-dropdown-chip]').click();
+    await dd.locator('[role="option"][data-id="20"]').click();
+    await expect(page.locator('live-wall [data-wall-page]')).toHaveText('עמוד 1 מתוך 3');
+    expect(await page.evaluate(() => localStorage.getItem('sw.wall.count')), 'the browser count of "all cameras" is left alone').toBe('16');
   });
 
   test('the kiosk key carries the filter as references, never a list of camera ids', async ({ page, context }) => {
@@ -482,13 +491,13 @@ test.describe('kiosk part 2: views by id, references, 8 x 6, rotation', () => {
 
   test('view=<id>: the saved view of 60 cameras at 8 x 6 - 48 tiles, 2 pages, its name in the header, 16 live', async ({ page }) => {
     test.setTimeout(60000);
-    await mockSite(page, { mediaCap: 64, views: [{ id: 'v1', name: 'קיר אבטחה', cameras: range(61, 120), cols: 8, rows: 6 }] });
+    await mockSite(page, { mediaCap: 64, views: [{ id: 'v1', name: 'קיר אבטחה', cameras: range(61, 120), cols: 8, rows: 6 }], extra: { 'media.wall_live_per_page': 16 } });
     await page.goto('/?design=a#/kiosk/all?view=v1');
     await expect(kt(page)).toHaveCount(48, { timeout: 20000 });
     await expect(page.locator('kiosk-wall [data-kiosk-page]')).toHaveText('עמוד 1/2');
     await expect(page.locator('kiosk-wall [data-kiosk-title]')).toHaveText('קיר אבטחה');
     expect(await kt(page).evaluateAll((ts) => ts.map((t) => t.getAttribute('data-cam')))).toEqual(range(61, 108));
-    await expect.poll(async () => (await activeSocks(page)).length, { timeout: 30000 }).toBe(16); // media.wall_live_per_page (default 16)
+    await expect.poll(async () => (await activeSocks(page)).length, { timeout: 30000 }).toBe(16); // media.wall_live_per_page 16 (the default 0 follows the installation cap, 64 here)
   });
 
   test('view=<id> that does not exist: a clear notice, no tiles', async ({ page }) => {
@@ -506,13 +515,13 @@ test.describe('kiosk part 2: views by id, references, 8 x 6, rotation', () => {
     expect(await kt(page).first().getAttribute('data-cam')).toBe('c2');
   });
 
-  test('the installation rotation (ui.kiosk_rotate_s) turns the page when the address has no rotate', async ({ page }) => {
+  test('the installation rotation (ui.kiosk_rotate_s) turns the page when the address has no rotate; a stored 2 s reads as 15 s', async ({ page }) => {
     test.setTimeout(60000);
     await mockSite(page, { extra: { 'ui.kiosk_rotate_s': 2 } });
     await page.goto('/?design=a#/kiosk/all?cols=4&rows=3');
     await expect(kt(page)).toHaveCount(12, { timeout: 20000 });
-    await expect(page.locator('kiosk-wall [data-kiosk-page]')).toContainText('כל 2 שנ׳');
-    await expect(page.locator('kiosk-wall [data-kiosk-page]')).toContainText('עמוד 2/10', { timeout: 8000 });
+    await expect(page.locator('kiosk-wall [data-kiosk-page]')).toContainText('כל 15 שנ׳');
+    await expect(page.locator('kiosk-wall [data-kiosk-page]')).toContainText('עמוד 2/10', { timeout: 20000 });
   });
 });
 

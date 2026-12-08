@@ -56,3 +56,10 @@ export function pageChoiceId(count: number, total: number, max: number): string 
 
 /** Tiles a page shows: the choice capped by what exists and by the page maximum. */
 export const pageSize = (count: number, total: number, max: number): number => Math.min(effectiveCount(count, total), Math.max(1, max));
+
+/** Review 08.12: the per-page count a saved view uses on the wall - a choice made for it in this visit (never stored: the browser's own
+ * count belongs to "all cameras"), else the view's own cols x rows, else every camera (capped by the page maximum where it is used). */
+export function viewCount(choice: number, cols: number, rows: number): number {
+  if (choice > 0) return choice;
+  return cols > 0 && rows > 0 ? cols * rows : COUNT_ALL;
+}

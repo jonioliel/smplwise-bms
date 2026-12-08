@@ -1720,7 +1720,8 @@ export const en = {
   'כשיש יותר מצלמות, הקיר מתחלק לעמודים (חיצים, החלקה, מקשי המקלדת) - גם בבחירה "כל המצלמות". 48 = ‏8×6 למסך גדול. מומלץ: 48': 'With more cameras the wall is split into pages (arrows, swipe, keyboard keys) - "All cameras" too. 48 = 8×6 for a large screen. Recommended: 48',
   '{n} (מומלץ)': '{n} (recommended)',
   'וידאו חי בעמוד': 'Live video per page',
-  'כמה אריחים בעמוד אחד של הקיר או הקיוסק מנגנים וידאו חי; שאר האריחים מציגים תמונה שמתרעננת. גם המקסימום של ההתקנה כולה (למטה) חל. מומלץ: 16': 'How many tiles on one wall or kiosk page play live video; the other tiles show a refreshing picture. The installation-wide maximum (below) applies too. Recommended: 16',
+  'לפי המקסימום של ההתקנה (מומלץ)': 'Follow the installation maximum (recommended)',
+  'כמה אריחים בעמוד אחד של הקיר או הקיוסק מנגנים וידאו חי; שאר האריחים מציגים תמונה שמתרעננת. ברירת המחדל: לפי המקסימום של ההתקנה כולה (למטה), שחל תמיד. מספר כאן מגביל עמוד אחד עוד יותר': 'How many tiles on one wall or kiosk page play live video; the other tiles show a refreshing picture. Default: the installation-wide maximum (below), which always applies. A number here limits one page further',
   'עמוד גדול: תמונות בלבד': 'Large page: stills only',
   'עמוד שיש בו יותר אריחים מהמספר הזה מציג רק תמונות מתרעננות, בלי וידאו חי (לחיצה על אריח פותחת את המצלמה). מומלץ: 48': 'A page with more tiles than this shows refreshing stills only, no live video (a tap on a tile opens the camera). Recommended: 48',
   'אף פעם': 'Never',
@@ -1731,6 +1732,6 @@ export const en = {
   'בלי החלפה': 'No change',
   '{n} שניות (מומלץ למסך לא מאויש)': '{n} seconds (recommended for an unattended screen)',
   '{n} שניות': '{n} seconds',
-  'לכל ההתקנה יחד - כל המסכים וכל המשתמשים. מגן על המקליטים ועל שרת הווידאו; מעבר למכסה מוצג צילום מתרענן. מומלץ: 16 לכל מסך קיר שפתוח בו־זמנית (למשל 32 לשני מסכים), בגבול מה שהמקליטים מחזיקים': 'For the whole installation - every screen and every user. Protects the recorders and the video server; beyond it a refreshing still is shown. Recommended: 16 for each wall screen open at once (e.g. 32 for two screens), within what the recorders can carry',
-  'מומלץ: לפחות כמו "וידאו חי בעמוד" (16) - כמה אריחים בעמוד מנגנים וידאו חי': 'Recommended: at least "Live video per page" (16) - how many tiles on a page play live video',
+  'לכל ההתקנה יחד - כל המסכים וכל המשתמשים. מגן על המקליטים ועל שרת הווידאו; מעבר למכסה מוצג צילום מתרענן. מומלץ: 16 לכל מסך קיר שפתוח בו־זמנית ועוד כ־10% מרווח לצפייה במצלמה בודדת ולהשמעה (למשל 36 לשני מסכים), בגבול מה שהמקליטים מחזיקים': 'For the whole installation - every screen and every user. Protects the recorders and the video server; beyond it a refreshing still is shown. Recommended: 16 for each wall screen open at once plus about 10% headroom for single-camera viewing and playback (e.g. 36 for two screens), within what the recorders can carry',
+  'מומלץ: 16 לפחות - כמה אריחים בעמוד של הקיר מנגנים וידאו חי': 'Recommended: at least 16 - how many tiles on a wall page play live video',
 };

@@ -17,11 +17,12 @@ export function pageCount(total: number, size: number): number {
   return Math.max(1, Math.ceil(total / size));
 }
 
-/** A page index brought into 0..pages-1 (wrapping, so a page past the end is the first one again). */
+/** A page index brought into 0..pages-1. Review 08.12: clamped, not wrapped - a list that shrank under the page shown (cameras went
+ * away, a filter) shows its last page, not some page from the start. */
 export function clampPage(page: number, pages: number): number {
   const n = Math.max(1, Math.floor(pages) || 1);
   const p = Math.floor(Number.isFinite(page) ? page : 0);
-  return ((p % n) + n) % n;
+  return Math.min(n - 1, Math.max(0, p));
 }
 
 /** The items of one page, with the page actually shown (clamped) and the 1-based range it covers. */
@@ -36,7 +37,9 @@ export function pageSlice<T>(items: readonly T[], size: number, page: number): {
 
 /** One step forward (+1) or back (-1), wrapping at both ends. */
 export function stepPage(page: number, pages: number, dir: number): number {
-  return clampPage(page + (dir > 0 ? 1 : dir < 0 ? -1 : 0), pages);
+  const n = Math.max(1, Math.floor(pages) || 1);
+  const p = clampPage(page, n) + (dir > 0 ? 1 : dir < 0 ? -1 : 0);
+  return ((p % n) + n) % n;
 }
 
 /** A key's page step. In a right-to-left page the arrow pointing LEFT goes forward (the reading direction); Page Down / Page Up
@@ -101,24 +104,103 @@ export function wallLayoutMax(raw: unknown): number {
   return [...COUNT_STEPS].reverse().find((s) => s <= n) ?? 4;
 }
 
-/** `media.wall_live_per_page` and `media.wall_stills_above` (0 = never) as the wall and the kiosk read them. */
-const PAGE_LIVE_DEFAULT = 16;
+/** `media.wall_live_per_page` (0 = follow the channel's cap: a site that raised media.max_live_sessions keeps it - review 08.12) and
+ * `media.wall_stills_above` (0 = never) as the wall and the kiosk read them. */
+const PAGE_LIVE_DEFAULT = 0;
 const STILLS_ABOVE_DEFAULT = 48;
 
 /** The live tiles one page may hold: the channel's cap (media.max_live_sessions, remote.max_live_streams - effectiveLiveCap) and the
- * per-page budget, the smaller wins; 0 when the page has more tiles than `media.wall_stills_above` (refreshing stills only). */
+ * per-page budget when one is set, the smaller wins; 0 when the page has more tiles than `media.wall_stills_above` (stills only). */
 export function pageLiveCap(channelCap: number, perPageRaw: unknown, tiles: number, stillsAboveRaw: unknown): number {
   const stillsAbove = settingInt(stillsAboveRaw, STILLS_ABOVE_DEFAULT, 0, 100);
   if (stillsAbove > 0 && tiles > stillsAbove) return 0;
-  return Math.max(0, Math.min(channelCap, settingInt(perPageRaw, PAGE_LIVE_DEFAULT, 1, 64)));
+  const perPage = settingInt(perPageRaw, PAGE_LIVE_DEFAULT, 0, 64);
+  return Math.max(0, perPage > 0 ? Math.min(channelCap, perPage) : channelCap);
 }
 
 /** A page of more tiles than this never plays the main (high) profile, whatever the choice: 48 tiles are 48 sub streams, not 48 main. */
 export const MAIN_MAX_TILES = 16;
 export const pageProfile = (profile: 'sub' | 'main', tiles: number): 'sub' | 'main' => (tiles > MAIN_MAX_TILES ? 'sub' : profile);
 
-/** Seconds a kiosk page stays: the address's `rotate` when it carries one (0 included), else `ui.kiosk_rotate_s` (0 = no rotation). */
+/** The shortest rotation the installation setting allows (the server refuses 1-14): a page needs time to start its streams. */
+export const KIOSK_ROTATE_MIN_S = 15;
+
+/** Seconds a kiosk page stays: the address's `rotate` when it carries one (0 included), else `ui.kiosk_rotate_s` (0 = no rotation; a stored
+ * 1-14 reads as 15). */
 export function kioskRotateS(urlRaw: string | null, settingRaw: unknown): number {
   if (urlRaw != null && urlRaw.trim() !== '') return settingInt(urlRaw, 0, 0, 3600);
-  return settingInt(settingRaw, 0, 0, 3600);
+  const s = settingInt(settingRaw, 0, 0, 3600);
+  return s > 0 ? Math.max(KIOSK_ROTATE_MIN_S, s) : 0;
 }
+
+/** Review 08.12: the rotation is armed only with something to rotate - a single page never restarts its streams on every interval. */
+export const rotationArmed = (rotateS: number, pages: number): boolean => rotateS > 0 && pages > 1;
+
+/** The space measure() keeps under the grid: the lowest bottom of the elements after it in the flow. An absolutely / fixed placed element
+ * (the full wall's floating bar) is over the grid, not under it - counting it made the grid shrink, the bar move, the grid shrink again. */
+export function reserveBelow(gridBottom: number, after: readonly { bottom: number; position: string }[]): number {
+  let last = gridBottom;
+  for (const el of after) if (el.position !== 'absolute' && el.position !== 'fixed') last = Math.max(last, el.bottom);
+  return last - gridBottom;
+}
+
+/** The full-wall mode and the browser's full screen. `exit` (the X key, Escape): leave the mode, and leave the browser's full screen
+ * whenever there is one - <live-wall> sits in the app's shadow root, so document.fullscreenElement is the app, never the wall itself.
+ * `change` (the browser left full screen by itself): leave the mode once the wall is no longer the full-screen element. */
+export function fullscreenStep(event: 'exit' | 'change', full: boolean, wallIsFullscreen: boolean, anyFullscreen: boolean): { leaveMode: boolean; exitBrowser: boolean } {
+  if (event === 'exit') return { leaveMode: full, exitBrowser: anyFullscreen };
+  return { leaveMode: full && !wallIsFullscreen && !anyFullscreen, exitBrowser: false };
+}
+
+/** Still refreshes spread over a few seconds instead of one tick for every tile: a stable delay per camera, in steps of `step` ms (so a
+ * page of 32 stills re-renders a handful of times, and asks the recorders a few at a time). */
+export function jitterMs(id: string, spreadMs: number, step = 250): number {
+  let h = 2166136261;
+  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
+  const slots = Math.max(1, Math.floor(spreadMs / step));
+  return ((h >>> 0) % slots) * step;
+}
+
+/** Review 08.12: the stills of a page refresh spread over `spreadMs` instead of all at one tick - one timer per delay slot (not per tile),
+ * each giving its cameras a new cache-buster. `bust(id, first)` is the value a tile's still URL carries. */
+export class StillBusts {
+  private busts = new Map<string, number>();
+  private pending: unknown[] = [];
+  constructor(
+    private readonly onChange: () => void,
+    private readonly spreadMs = 4000,
+    private readonly timers: { set: (f: () => void, ms: number) => unknown; clear: (h: unknown) => void } = {
+      set: (f, t) => setTimeout(f, t),
+      clear: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
+    },
+  ) {}
+
+  bust(id: string, first: number): number {
+    return this.busts.get(id) ?? first;
+  }
+
+  tick(ids: readonly string[], now = Date.now()): void {
+    this.cancel();
+    const slots = new Map<number, string[]>();
+    for (const id of ids) {
+      const d = jitterMs(id, this.spreadMs);
+      const group = slots.get(d);
+      if (group) group.push(id);
+      else slots.set(d, [id]);
+    }
+    for (const [d, group] of slots) {
+      this.pending.push(this.timers.set(() => {
+        for (const id of group) this.busts.set(id, now + d);
+        this.onChange();
+      }, d));
+    }
+  }
+
+  cancel(): void {
+    for (const h of this.pending) this.timers.clear(h);
+    this.pending = [];
+  }
+}
+
+/** A saved view that could not be READ (not "not found") is read again after 2, 4, 8 ... s, at most a minute apart. */
+export const viewRetryMs = (attempt: number): number => Math.min(60_000, 2000 * 2 ** Math.max(0, Math.min(5, attempt)));

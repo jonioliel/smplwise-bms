@@ -8,7 +8,7 @@ import './sw-video-service-picker';
 import { productSettings } from '../api/prefs';
 import { PollController } from './poll-controller';
 import { LIVE_ICE_SERVERS } from '../api/video-conn-test';
-import { badgeLabel, decodeLadder, FREEZE_FALLBACK_AFTER, FREEZE_POLL_MS, freezeFallback, freezeStep, lanLadder, mainFirst, mseFirst, noteSubDown, noteWebrtcUnreachable, orderLadder, rememberStep, rememberedStep, retryIndex, sameStep, subDown, subFallbackStep, undecodableMessage, webrtcUnreachable, type FreezeMark, type Profile, type StepTransport, type SubFallbackReason, type VideoStep } from '../api/video-policy';
+import { badgeLabel, decodeLadder, FREEZE_FALLBACK_AFTER, FREEZE_POLL_MS, freezeFallback, freezeStep, lanLadder, mainFirst, mseFirst, noteSubDown, noteWebrtcUnreachable, noteWebrtcWorked, orderLadder, rememberStep, rememberedStep, retryIndex, sameStep, subDown, subFallbackStep, undecodableMessage, webrtcUnreachable, type FreezeMark, type Profile, type StepTransport, type SubFallbackReason, type VideoStep } from '../api/video-policy';
 import { frameSaysReplaced, replacedCloseCode } from '../api/socket-replaced';
 import { H265_ALTERNATE_HE, H265_REFUSAL_CLOSE, H265_UNSUPPORTED_HE, h265Param, h265Reaction, h265Support, normalizePolicy, orderForH265, parseServed, servedTag, streamCodec, transcodeCapHe, type H265Policy, type H265Refusal, type ServedStream } from '../api/h265-support';
 import type { CameraEncoding } from '../api/types';
@@ -68,7 +68,7 @@ export const WEBRTC_CONNECT_MS = 5000;
 /** CAMWALL-SCALE-2590 (owner 08.12): the same connect bound for a camera-wall / kiosk tile on the remote channel (`fastFallback`): a little
  * longer than the LAN bound (a mobile link), far shorter than the remote plan's FIRST_FRAME_CAP_MS - a wall of tiles waiting 30 s each on
  * "מתחבר…" where WebRTC cannot reach the video server was the owner's report. */
-export const WEBRTC_CONNECT_WALL_REMOTE_MS = 8000;
+const WEBRTC_CONNECT_WALL_REMOTE_MS = 8000;
 /** CR-008 review M2 (a WebRTC step under a remote plan): the first-frame watch polls the RTP statistics this often,
  * waits at most FIRST_FRAME_CAP_MS for media to arrive at all, and calls a stream undecodable when bytes arrive but no
  * frame decodes for DECODE_GRACE_MS (or the stream's GOP + 3 s, bounded, when the registry knows the GOP). */
@@ -1681,6 +1681,12 @@ export class SwLivePlayer extends LitElement {
       const network = this.chainWebrtcDown || this.chainConnectFailed;
       rememberStep(this.cameraId, this.profile, this.mode, step && !network && !sameStep(step, first) ? step : null);
       if (step?.transport === 'webrtc' && this.mode === 'auto') noteWebrtcUnreachable(false); // WebRTC works again: forget
+    }
+    // CAMWALL-SCALE-2590 review 08.12: WebRTC plays in this tab - on the remote plan too: the tab's "unreachable" memory is wrong (forget it),
+    // and one tile's ICE miss on this page does not set it again for a while (noteWebrtcUnreachable)
+    if (this.transport === 'webrtc') {
+      noteWebrtcWorked();
+      noteWebrtcUnreachable(false);
     }
     this.dispatchEvent(new CustomEvent('player-status', { detail: { status: 'playing', transport: this.transport, profile: this.served?.profile ?? this.effectiveProfile, ...(this.served && this.served.kind !== 'native' ? { fallback: this.served.kind } : {}) }, bubbles: true, composed: true }));
   }
