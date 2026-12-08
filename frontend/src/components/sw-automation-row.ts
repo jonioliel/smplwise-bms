@@ -73,7 +73,7 @@ export class AutomationRow extends LitElement {
     /* AUTOMATION-HA2612-2590: a row picked for a bulk action carries the accent ring (the card's picked look) */
     .ar.sel {
       background: var(--dv-accent-soft, var(--dv-surface-3));
-      box-shadow: inset 0 0 0 2px var(--dv-accent);
+      box-shadow: inset 0 0 0 var(--sw-focus-w) var(--dv-accent);
     }
     .ar:active {
       transform: scale(var(--sw-press-scale, 1));
