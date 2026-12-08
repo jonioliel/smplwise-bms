@@ -31,6 +31,7 @@ from ..services import door_authority, intercom_doors
 from ..services import ha_scope
 from ..services import home_buildings as hb
 from ..services import home_interface as hi
+from ..services import home_shades
 from ..services import switch_protection
 from ._common import rid as _rid
 from ..wire import home_interface as W
@@ -68,7 +69,7 @@ def switch_interface(body: InterfaceBody, request: Request, principal: Principal
 LIGHT_FIELDS = ("entity_id", "name", "domain", "state", "available", "active", "can_control", "brightness_pct", "dimmable")
 CLIMATE_FIELDS = ("entity_id", "name", "domain", "state", "available", "active", "can_control", "climate_kind", "hvac_mode", "hvac_modes", "hvac_action",
                   "current_temperature", "target_temperature", "min_temp", "max_temp", "target_temp_step", "preset_mode", "preset_modes", "unit")
-COVER_FIELDS = ("entity_id", "name", "domain", "state", "available", "active", "can_control", "position", "moving")
+COVER_FIELDS = ("entity_id", "name", "domain", "state", "available", "active", "can_control", "position", "moving", "tilt")
 LOCK_FIELDS = ("entity_id", "name", "domain", "state", "available", "active", "can_control", "locked", "wiskey_door", "alarm_managed")
 
 
@@ -95,6 +96,7 @@ def build_overview(conn: sqlite3.Connection, principal: Principal) -> dict[str, 
         allowed_rooms.add(pol["kiosk_area_id"])
     modules = set(pol["modules"]) if pol["modules"] is not None else set(hi.MODULES)
     rooms: dict[str, dict[str, Any]] = {}
+    shade_favs: dict[str, list[dict[str, Any]]] | None = None
     unlock_scope = None
     wiskey_ids: set[str] = set()
     floors = []
@@ -132,7 +134,10 @@ def build_overview(conn: sqlite3.Connection, principal: Principal) -> dict[str, 
                 r["climate"].append(_pick(row, CLIMATE_FIELDS))
         elif domain == "cover" and not row.get("door_class"):
             if "shades" in modules:
-                r["shades"].append(_pick(row, COVER_FIELDS))
+                # SHADES-HOME-2590: the shade card's drawing, slider and tilt (what the cover reports) and its favourite positions
+                if shade_favs is None:
+                    shade_favs = home_shades.stored(conn)
+                r["shades"].append({**_pick(row, COVER_FIELDS), **home_shades.shade_info(e, row), "favourites": shade_favs.get(eid, [])})
         elif domain == "lock":
             if "doors" in modules:
                 lk = _pick(row, LOCK_FIELDS)
@@ -193,6 +198,41 @@ def _weather(conn: sqlite3.Connection) -> dict[str, Any] | None:
 def overview(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """The home interface's rooms (floors -> rooms with lights, on/off switches, climate, shutters and locks), as the caller may see them."""
     return build_overview(conn, principal)
+
+
+# ---------------------------------------------------------------- SHADES-HOME-2590: a shade's favourite positions
+
+class ShadeFavouritesBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    favourites: list[dict[str, Any]] = Field(..., max_length=home_shades.MAX_FAVS)
+
+
+def _home_shade(conn: sqlite3.Connection, principal: Principal, entity_id: str) -> dict[str, Any] | None:
+    """The shade as the caller's own home interface shows it (the overview's own rooms, categories, visibility and `can_control`), or
+    None when it is not there. The same projection the screen reads - no second permission rule."""
+    for r in build_overview(conn, principal)["rooms"]:
+        for s in r["shades"]:
+            if s["entity_id"] == entity_id:
+                return s
+    return None
+
+
+@router.put("/home/shades/{entity_id}/favourites", **wire(W.HomeShadeFavourites))
+def put_shade_favourites(entity_id: str, body: ShadeFavouritesBody, request: Request, principal: Principal = Depends(current_principal),
+                         conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """Replace one shade's favourite positions (up to 4, the percent and an optional name; shared by everyone who sees the shade).
+    The caller must be able to move the shade in their own home interface; 404 when it is not in it. Audited."""
+    shade = _home_shade(conn, principal, entity_id)
+    if shade is None:
+        raise home_shades.ShadeError(404, "not_found", "התריס לא נמצא בממשק הביתי שלך.")
+    if not shade.get("can_control"):
+        audit(conn, actor=principal, action="home_interface.shade_positions.set", decision="denied", resource_type="entity", resource_id=entity_id,
+              reason="no_control", request_id=_rid(request))
+        raise home_shades.ShadeError(403, "forbidden", "אין לך הרשאה להזיז את התריס הזה, ולכן גם לא לשמור לו מיקומים.")
+    before, after = home_shades.set_favourites(conn, entity_id, body.favourites)
+    audit(conn, actor=principal, action="home_interface.shade_positions.set", decision="allowed", resource_type="entity", resource_id=entity_id,
+          request_id=_rid(request), details={"before": before, "after": after})
+    return {"entity_id": entity_id, "favourites": after}
 
 
 # ---------------------------------------------------------------- the person's own favourites and layout

@@ -2377,5 +2377,15 @@
 "הקריאה הסופית גבוהה מהסביר לספיקה המרבית של המונה מאז הדיווח האחרון. בדקו את הקריאה.": "The final reading is higher than the meter's maximum flow allows since its last report. Check the reading.",
 "בטיוטת המבנה יש שינויים שלא פורסמו. השחזור ימחק אותם, והם לא נשמרים בהיסטוריה.": "The structure draft has unpublished changes. Restoring deletes them, and they are not kept in the history.",
 "הבקשה הקודמת עדיין מטופלת. חכו רגע ובדקו את התוצאה לפני ששולחים שוב.": "The previous request is still being handled. Wait a moment and check the result before sending again.",
-"לא ידוע אם ההרצה הקודמת בוצעה. בדקו את מצב ההתקנים ואשרו הרצה נוספת.": "It is not known whether the previous run was carried out. Check the devices and confirm another run."
+"לא ידוע אם ההרצה הקודמת בוצעה. בדקו את מצב ההתקנים ואשרו הרצה נוספת.": "It is not known whether the previous run was carried out. Check the devices and confirm another run.",
+"המיקום המועדף אינו תקין.": "The favourite position is not valid.",
+"מיקום מועדף הוא מספר שלם בין 0 ל-100.": "A favourite position is a whole number from 0 to 100.",
+"שם המיקום אינו תקין.": "The position's name is not valid.",
+"שם המיקום ארוך מדי או אינו תקין.": "The position's name is too long or not valid.",
+"עד 4 מיקומים מועדפים לכל תריס.": "Up to 4 favourite positions per shade.",
+"אותו מיקום נשמר פעמיים.": "The same position was saved twice.",
+"התריס אינו תקין.": "The shade is not valid.",
+"יותר מדי תריסים עם מיקומים מועדפים.": "Too many shades with favourite positions.",
+"התריס לא נמצא בממשק הביתי שלך.": "The shade is not in your home interface.",
+"אין לך הרשאה להזיז את התריס הזה, ולכן גם לא לשמור לו מיקומים.": "You may not move this shade, so you cannot save positions for it either."
 }

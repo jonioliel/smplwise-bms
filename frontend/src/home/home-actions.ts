@@ -13,6 +13,7 @@ import { makeTargetSender } from './home-target';
 import { runHomeScene, type SceneOutcome } from './home-scene-run';
 import type { RunAsk } from '../api/run-confirm';
 import type { HLight, HLoad, HRoom, HShade, HZone, HDoor, HScene } from './home-api';
+import type { ShadeCmd } from './home-shades-logic';
 
 /** `unknown`: the command may have left and its result is not known (amber, "check before sending again" - never "failed", never
  * "done"). `superseded`: a newer command for the same control replaced it (only `run(..., settleSuperseded)` reports it). */
@@ -165,6 +166,12 @@ export const setMode = (z: HZone, mode: string) => {
 /** A shutter: open / close are movements the server asks to confirm (the screen asks for a second tap first); stop never waits. */
 export const moveShade = (s: HShade, v: 'open' | 'close' | 'stop') =>
   run(`home:${s.id}`, s.id, v === 'open' ? 'cover.open_cover' : v === 'close' ? 'cover.close_cover' : 'cover.stop_cover', {}, v !== 'stop');
+
+/** SHADES-HOME-2590: one command of the shade card (home-shades-logic.ts `step`): a position, an end, a tilt or stop - the same route,
+ * permission and audit as the devices screen's cover controls. Every movement was confirmed on screen first (`confirmed`); stop never
+ * waits. Position / open / close / stop share one key (a stop supersedes the movement it ends), the tilt has its own. */
+export const shadeCommand = (s: HShade, cmd: ShadeCmd) =>
+  run(`home:${s.id}${cmd.action === 'cover.set_cover_tilt_position' ? ':tilt' : ''}`, s.id, cmd.action, cmd.args, cmd.action !== 'cover.stop_cover');
 
 /** Open a door: the person already confirmed on screen; the server checks the door permission itself and audits the attempt. */
 export const openDoor = (d: HDoor) => run(`home:${d.id}`, d.id, 'lock.unlock', {}, true);

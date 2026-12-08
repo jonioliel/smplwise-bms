@@ -126,15 +126,16 @@ test.describe('HOME-SIMPLE-2420 behaviour', () => {
   });
 
   test('a shutter moves on the second tap (the movement confirmation), stop at once', async ({ page }) => {
+    // SHADES-HOME-2590 (owner decision 3): the card's one button - close is marked first, the second tap confirms it, then it stops
     const m = await open(page, 'shades');
     const card = inHome(page).locator('.lcard', { hasText: 'וילון חלון גדול' });
-    await card.locator('[data-v="stop"]').click();
-    await expect.poll(() => actionsOf(m)).toEqual(['cover.l_win cover.stop_cover']);
-    await card.locator('[data-v="close"]').click();
-    await expect(card).toContainText('לחצו שוב לאישור');
-    expect(actionsOf(m)).toHaveLength(1);
-    await card.locator('[data-v="close"]').click();
-    await expect.poll(() => actionsOf(m)).toContain('cover.l_win cover.close_cover confirmed');
+    await card.locator('[data-act="shdCtx"]').click();
+    await expect(card).toContainText('ממתין לאישור');
+    expect(actionsOf(m)).toEqual([]);
+    await card.locator('[data-act="shdCtx"]').click();
+    await expect.poll(() => actionsOf(m)).toEqual(['cover.l_win cover.close_cover confirmed']);
+    await card.locator('[data-act="shdCtx"]').click();
+    await expect.poll(() => actionsOf(m)).toEqual(['cover.l_win cover.close_cover confirmed', 'cover.l_win cover.stop_cover']);
   });
 
   test('a favourite and a theme are saved as the person own choice', async ({ page }) => {
