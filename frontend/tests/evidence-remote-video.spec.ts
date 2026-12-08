@@ -220,11 +220,13 @@ const status = (page: Page) => player(page).evaluate((p) => (p as unknown as { s
 const watchListeners = (page: Page) => page.evaluate(() => (window as unknown as { __watchListeners: () => number }).__watchListeners());
 const sockets = (page: Page) => page.evaluate(() => (window as unknown as { __liveSockets: SocketEntry[] }).__liveSockets.map(({ profile, kind }) => ({ profile, kind })));
 
-/** The badge says what PLAYS only while it plays; before that "מנסה <step>…". */
+/** The badge says what PLAYS only while it plays; before that it says it connects. PLAYER-HA2612-2590 (owner decision 2, 08.12): its words
+ * are plain ("the direct line, high quality"); the technical step stays in `data-step` and appears in words only inside its explanation panel. */
 async function expectPlaying(page: Page, step: string, timeout = 15000) {
   await expect(badge(page)).toHaveAttribute('data-state', 'playing', { timeout });
   await expect(badge(page)).toHaveAttribute('data-step', step);
-  await expect(badge(page)).toHaveText(step);
+  const q = step.startsWith('main') ? 'גבוהה' : 'חסכונית';
+  await expect(badge(page).locator('[data-arrival-words]')).toHaveText(step.endsWith('WebRTC') ? `קו ישיר · איכות ${q}` : new RegExp(`^(דרך השרת · איכות ${q}|עבר לערוץ הרגיל)$`));
 }
 
 test.describe('remote video policy against the fixture backend (fake NVR / go2rtc)', () => {
@@ -289,7 +291,7 @@ test.describe('remote video policy against the fixture backend (fake NVR / go2rt
     await remoteMe(page, { profile: 'main', mse: true });
     await openCamera(page, h264Camera, { main: 'fail', sub: 'ok' });
     await expect(badge(page)).toHaveAttribute('data-step', 'main·MSE', { timeout: 15000 });
-    await expect(badge(page)).toHaveText('מנסה main·MSE…'); // no fMP4 in this fake: it never claims to play
+    await expect(badge(page)).toHaveText('מתחבר…'); // no fMP4 in this fake: it never claims to play
     await expect(player(page).locator('[data-video-notice]')).toContainText('MSE דרך המנהרה');
     await expect.poll(() => sockets(page)).toEqual([{ profile: 'main', kind: 'webrtc' }, { profile: 'main', kind: 'mse' }]);
     expect(await watchListeners(page), 're-review F1: the failed WebRTC step left no listener behind').toBe(0);
@@ -301,7 +303,8 @@ test.describe('remote video policy against the fixture backend (fake NVR / go2rt
     await remoteMe(page, { profile: 'main', mse: true });
     await openCamera(page, h264Camera, { main: 'slow', sub: 'ok' });
     await page.waitForTimeout(12500);
-    await expect(badge(page)).toHaveText('מנסה main·WebRTC…');
+    await expect(badge(page)).toHaveText('מתחבר…');
+    await expect(badge(page)).toHaveAttribute('data-step', 'main·WebRTC');
     await expectPlaying(page, 'main·WebRTC', 10000);
     expect(await sockets(page)).toEqual([{ profile: 'main', kind: 'webrtc' }]);
   });
@@ -384,7 +387,8 @@ test.describe('remote video policy against the fixture backend (fake NVR / go2rt
     test.setTimeout(60000);
     await remoteMe(page, { profile: 'main', mse: false });
     await openCamera(page, h264Camera, { main: 'nodecode', sub: 'ok' });
-    await expect(badge(page)).toHaveText('מנסה main·WebRTC…');
+    await expect(badge(page)).toHaveText('מתחבר…');
+    await expect(badge(page)).toHaveAttribute('data-step', 'main·WebRTC');
     await expectPlaying(page, 'sub·WebRTC', 25000);
     await expect(player(page).locator('[data-video-notice]')).toContainText(MAIN_UNDECODABLE);
     expect((await sockets(page)).every((s) => s.kind !== 'mse')).toBe(true);

@@ -1102,6 +1102,7 @@ export class LiveWall extends LitElement {
             .encoding=${c.encoding ?? null}
             poster=${c.status === 'offline' ? '' : snapshotUrl(c.id, isStill(c) ? undefined : streamable(c) && !isLive && this.inView.has(c.id) ? this.snapBust : this.posterBust)}
             ?compact=${n >= 9}
+            arrival="short"
             @player-status=${(e: Event) => this.onPlayerStatus(e)}
             fit=${span > 1 ? 'fill' : 'contain'}
             style=${`grid-column: span ${span}${ratio ? `; aspect-ratio: ${ratio}` : ''}`}

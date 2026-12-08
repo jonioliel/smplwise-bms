@@ -14,6 +14,12 @@ import { H265_ALTERNATE_HE, H265_REFUSAL_CLOSE, H265_UNSUPPORTED_HE, h265Param, 
 import type { CameraEncoding } from '../api/types';
 import { tr } from '../i18n/msg/components';
 import { DENIAL_CODES, streamErrorHint, streamErrorText, type StreamKind } from '../api/stream-errors';
+import './sw-zoom-surface';
+import './sw-player-pop';
+import './sw-arrival-panel';
+import type { SwZoomSurface } from './sw-zoom-surface';
+import { arrivalFacts, arrivalLabel, arrivalMode, arrivalTone, stillCountdown, type ArrivalAction, type ArrivalMode, type ArrivalWhy } from './player-arrival';
+import { pipActive, pipAvailable, togglePip, type PipDocumentLike } from './player-pip';
 
 /**
  * Live player over the add-on's WebSocket relay (go2rtc signalling behind it).
@@ -116,6 +122,19 @@ const FROZEN_HE = tr('הווידאו נעצר · מתחבר מחדש');
 /** Recorded playback: how much media may wait ahead of a paused or slowed playhead before fragments are dropped. */
 const MAX_AHEAD_S = 25;
 
+/** PLAYER-HA2612-2590: the page's hidden holder of a player whose video floats after its screen went away (see disconnectedCallback). */
+function pipDock(): HTMLElement {
+  let d = document.getElementById('sw-pip-dock');
+  if (!d) {
+    d = document.createElement('div');
+    d.id = 'sw-pip-dock';
+    d.setAttribute('aria-hidden', 'true');
+    d.style.cssText = 'position:fixed;left:0;bottom:0;width:calc(var(--sw-s-1) * 0.5);height:calc(var(--sw-s-1) * 0.5);overflow:hidden;opacity:0;pointer-events:none;';
+    document.body.append(d);
+  }
+  return d;
+}
+
 @customElement('sw-live-player')
 export class SwLivePlayer extends LitElement {
   @property() cameraId = '';
@@ -158,6 +177,16 @@ export class SwLivePlayer extends LitElement {
   /** LIVE-H265-2341: the camera's stream encodings (the registry). An H.265 stream that this browser decodes over MSE only
    * starts on MSE (api/h265-support `orderForH265`); the server picks the fallback stream per attempt either way. */
   @property({ attribute: false }) encoding: CameraEncoding | null = null;
+  /** PLAYER-HA2612-2590 (owner decisions 08.12): digital zoom of the picture (pinch, double click / tap, Ctrl + wheel, drag, mini-map,
+   * keyboard; components/sw-zoom-surface.ts) - the camera's own screen. The audio button then sits beside the "live" label (decision 9),
+   * leaving the bottom-end corner to the mini-map. Off: the player is drawn exactly as before. */
+  @property({ type: Boolean, reflect: true }) zoomable = false;
+  /** PLAYER-HA2612-2590 (owner decision 2): the "how the video arrives" badge in plain words, a button that opens its explanation panel.
+   * `full` on a camera's own screen ("קו ישיר · איכות גבוהה"), `short` on a wall tile ("ישיר"; a dot only on a narrow tile); '' = none
+   * (the remote plan's technical badge as before). */
+  @property({ reflect: true }) arrival: '' | 'full' | 'short' = '';
+  /** the screen can switch this camera to its economy stream (the explanation panel then offers it after a fallback) */
+  @property({ type: Boolean }) canEconomy = false;
   /** LIVE-H265-2341: the installation's `media.h265_policy` (read with the product settings) */
   private h265Policy: H265Policy = 'auto';
   /** what the server chose for the current socket (its `arx/stream` frame); a fallback shows a tag on the picture */
@@ -207,6 +236,18 @@ export class SwLivePlayer extends LitElement {
   /** frames decode but the browser refused autoplay: the picture asks for a tap (re-review F2) */
   @state() needsTap = false;
   private webrtcConnected = false;
+  /** PLAYER-HA2612-2590: the explanation panel of the arrival badge is open */
+  @state() private arrivalOpen = false;
+  /** PLAYER-HA2612-2590: this player's video floats in the browser's picture-in-picture window */
+  @state() pip = false;
+  /** PLAYER-HA2612-2590: seconds to the next refresh of the still (the transcode cap's refreshing snapshot) */
+  @state() private stillLeft = 0;
+  private stillSince = 0;
+  private stillClock = 0;
+  /** PLAYER-HA2612-2590: the player was moved to the page's picture-in-picture dock when its screen went away while it floated */
+  private docked = false;
+  @query('sw-zoom-surface') private surface?: SwZoomSurface;
+  @query('.vbadge.arr') private badgeEl?: HTMLElement;
 
   @query('video') private video!: HTMLVideoElement;
   private ws: WebSocket | null = null;
@@ -572,6 +613,180 @@ export class SwLivePlayer extends LitElement {
       padding: 4px 8px;
       text-align: start;
     }
+    /* ---------- PLAYER-HA2612-2590 (the approved player mockup of 08.12) ---------- */
+    /* decision 9: on a zoomable player the audio button sits beside the "live" label (the bottom-end corner is the mini-map's) */
+    .hudrow {
+      position: absolute;
+      inset-inline-start: var(--sw-s-2);
+      inset-block-end: var(--sw-s-2);
+      display: flex;
+      align-items: center;
+      gap: var(--sw-s-1h);
+      z-index: 2;
+    }
+    .hudrow .status,
+    .hudrow .mute {
+      position: relative;
+      inset: auto;
+    }
+    .hudrow .mute {
+      inline-size: calc(var(--sw-s-1) * 7);
+      block-size: calc(var(--sw-s-1) * 7);
+    }
+    /* a finger-sized area around the small round button and the badge (44 px), drawn nowhere */
+    .hudrow .mute::after,
+    .vbadge.arr::after {
+      content: '';
+      position: absolute;
+      inset: calc(var(--sw-s-1) * -2.25);
+    }
+    /* decision 2: the "how the video arrives" badge - plain words, a button that opens the explanation panel */
+    .vbadge.arr {
+      direction: inherit;
+      display: inline-flex;
+      align-items: center;
+      gap: var(--sw-s-1h);
+      min-block-size: calc(var(--sw-s-1) * 6.5);
+      box-sizing: border-box;
+      padding: calc(var(--sw-s-1) * 0.75) var(--sw-s-2);
+      padding-inline-start: calc(var(--sw-s-1) * 2.5);
+      border: 0;
+      font: inherit;
+      font-size: var(--sw-fs-xs);
+      font-weight: 600;
+      line-height: 1.2;
+      white-space: nowrap;
+      cursor: pointer;
+      z-index: 2;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+      transition: background-color 160ms ease, transform 120ms var(--sw-ease-out, ease);
+    }
+    .vbadge.arr.mse,
+    .vbadge.arr.trying {
+      background: var(--sw-video-scrim);
+      opacity: 1;
+    }
+    .vbadge.arr[aria-expanded='true'] {
+      background: var(--sw-video-scrim-strong);
+    }
+    @media (hover: hover) and (pointer: fine) {
+      .vbadge.arr:hover {
+        background: var(--sw-video-scrim-strong);
+      }
+    }
+    .vbadge.arr:active {
+      transform: scale(0.97);
+    }
+    .vbadge.arr:focus-visible {
+      outline: var(--sw-focus-w) solid var(--sw-on-video);
+      outline-offset: var(--sw-focus-offset);
+    }
+    .vbadge.arr .dot {
+      inline-size: calc(var(--sw-s-1) * 1.75);
+      block-size: calc(var(--sw-s-1) * 1.75);
+      border-radius: 50%;
+      background: var(--sw-success);
+      flex: none;
+    }
+    .vbadge.arr[data-tone='warn'] .dot {
+      background: var(--sw-warning);
+    }
+    .vbadge.arr[data-tone='still'] .dot,
+    .vbadge.arr[data-tone='idle'] .dot {
+      background: var(--sw-on-video-2);
+    }
+    .vbadge.arr sw-icon {
+      opacity: 0.85;
+    }
+    .vbadge.arr .num {
+      font-variant-numeric: tabular-nums;
+    }
+    :host([arrival='short']) .vbadge.arr {
+      min-block-size: calc(var(--sw-s-1) * 5.5);
+      padding: calc(var(--sw-s-1) * 0.5) var(--sw-s-1h);
+      padding-inline-start: var(--sw-s-2);
+      font-size: var(--sw-fs-2xs);
+    }
+    /* the badge reads in the page's direction (it is words now, not "main·WebRTC"), so it sits in the corner opposite the fallback tag:
+       the tag stays on the top row; on a narrow tile the badge is the dot and the info glyph only (the words open with a tap) */
+    .vbadge.arr ~ .subtag {
+      inset-block-start: var(--sw-s-2);
+    }
+    @container swlp (max-width: 15rem) {
+      .vbadge.arr .w {
+        display: none;
+      }
+      .vbadge.arr {
+        gap: var(--sw-s-1);
+        padding-inline: calc(var(--sw-s-1) * 1.75);
+      }
+    }
+    /* a refreshing still: a thin bar fills up to the next picture */
+    .stillbar {
+      position: absolute;
+      inset-inline: 0;
+      inset-block-end: 0;
+      block-size: calc(var(--sw-s-1) * 0.75);
+      background: color-mix(in srgb, var(--sw-on-video) 16%, transparent);
+      direction: ltr;
+      pointer-events: none;
+      z-index: 1;
+    }
+    .stillbar i {
+      display: block;
+      block-size: 100%;
+      background: var(--sw-on-video);
+      opacity: 0.8;
+      transform-origin: 0 50%;
+      transition: transform 1s linear;
+    }
+    /* picture-in-picture: the place of the floating video */
+    .piphold {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      background: color-mix(in srgb, var(--sw-video-bg) 88%, transparent);
+      text-align: center;
+      padding: var(--sw-s-3);
+      z-index: 3;
+    }
+    .piphold > div {
+      display: grid;
+      justify-items: center;
+      gap: calc(var(--sw-s-1) * 2.5);
+      color: var(--sw-on-video-2);
+      font-size: var(--sw-fs-sm);
+    }
+    .piphold button {
+      min-block-size: calc(var(--sw-s-10) + var(--sw-s-1));
+      padding: 0 var(--sw-s-4h);
+      border-radius: var(--sw-r-pill);
+      border: calc(var(--sw-s-1) * 0.25) solid var(--sw-video-line);
+      background: var(--sw-video-scrim-strong);
+      color: var(--sw-on-video);
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .piphold button:focus-visible {
+      outline: var(--sw-focus-w) solid var(--sw-on-video);
+      outline-offset: var(--sw-focus-offset);
+    }
+    sw-zoom-surface {
+      position: absolute;
+      inset: 0;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .vbadge.arr,
+      .stillbar i {
+        transition: none;
+      }
+      .vbadge.arr:active {
+        transform: none;
+      }
+    }
   `;
 
   /** Owner 2026-10-01: the notes about how the stream plays (media.video_notices, default off); the badge keeps the same text as its tooltip. */
@@ -587,6 +802,7 @@ export class SwLivePlayer extends LitElement {
 
   connectedCallback() {
     super.connectedCallback();
+    this.sizeRo?.disconnect(); // a player moved to the picture-in-picture dock connects again
     if (typeof ResizeObserver === 'function') {
       this.sizeRo = new ResizeObserver(() => {
         const narrow = this.getBoundingClientRect().width < SUB_CHIP_MAX;
@@ -608,6 +824,14 @@ export class SwLivePlayer extends LitElement {
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    // PLAYER-HA2612-2590: the video floats (picture-in-picture) and its screen went away - the player moves at once (the same task, so
+    // the media element is not paused) to a hidden dock on the page and keeps its stream; it ends when the floating window closes.
+    // A browser that closes the window on the move fires `leavepictureinpicture`, which ends the docked player the same way.
+    if (!this.docked && this.pip && pipActive(document as PipDocumentLike, this.video) && document.body) {
+      this.docked = true;
+      pipDock().append(this);
+      return;
+    }
     this.sizeRo?.disconnect();
     this.sizeRo = null;
     this.endHintPress();
@@ -660,6 +884,8 @@ export class SwLivePlayer extends LitElement {
   protected updated(changed: Map<string, unknown>) {
     this.toggleAttribute('data-subchip', this.subChip);
     if (!this.subChip && this.subHint) this.subHint = false;
+    // PLAYER-HA2612-2590: the panel closes with its badge (an error, the end of the stream)
+    if (this.arrivalOpen && !this.badgeEl) this.arrivalOpen = false;
     if (changed.has('active') || changed.has('cameraId') || changed.has('livePath') || changed.has('profile') || changed.has('mode') || changed.has('wsUrl') || changed.has('plan') || changed.has('preferred') || changed.has('autoProfile')) {
       this.endStill();
       if (!this.active || (!this.cameraId && !this.wsUrl && !this.livePath)) this.disconnect();
@@ -1103,12 +1329,14 @@ export class SwLivePlayer extends LitElement {
       return;
     }
     this.stillNotice = message || transcodeCapHe(Number(max) || 0);
-    if (!this.stillPoll.has('still')) this.stillPoll.every('still', STILL_REFRESH_MS, () => void (this.posterTick += 1));
+    if (!this.stillPoll.has('still')) this.stillPoll.every('still', STILL_REFRESH_MS, () => this.stillTick());
+    this.startStillClock();
     this.fail(this.stillNotice, true, refusal);
   }
 
   private endStill() {
     this.stillPoll.cancel('still');
+    this.stopStillClock();
     this.stillNotice = '';
   }
 
@@ -1123,7 +1351,7 @@ export class SwLivePlayer extends LitElement {
     const s = this.served;
     if (!s || s.kind === 'native' || this.status === 'error') return nothing;
     const text = s.message || H265_ALTERNATE_HE;
-    return html`<span class="h265tag ${this.laddered ? 'below' : ''}" data-h265-fallback=${s.kind} title=${text} aria-label=${text}>${servedTag(s)}</span>
+    return html`<span class="h265tag ${this.laddered || this.arrival ? 'below' : ''}" data-h265-fallback=${s.kind} title=${text} aria-label=${text}>${servedTag(s)}</span>
       ${this.showNotices && !this.compact && !this.laddered ? html`<div class="vnotice" data-h265-notice role="status">${text}</div>` : nothing}`;
   }
 
@@ -1739,11 +1967,174 @@ export class SwLivePlayer extends LitElement {
     void (this.video.requestFullscreen?.() ?? Promise.resolve());
   }
 
+  // ------------------------------------------------------------------ PLAYER-HA2612-2590
+
+  /** The zoom group of the camera screen: a factor around the middle (1.5 = one press of +). */
+  zoomBy(factor: number) {
+    this.surface?.zoomBy(factor);
+  }
+
+  /** Back to the whole picture. */
+  zoomReset() {
+    this.surface?.reset();
+  }
+
+  /** The digital zoom level now (1 when the player is not zoomable). */
+  get zoomLevel(): number {
+    return this.surface?.level ?? 1;
+  }
+
+  /** The browser can float this player's video now (its button is drawn only then). */
+  get canPip(): boolean {
+    return this.status === 'playing' && !!this.video && pipAvailable(document as PipDocumentLike, this.video);
+  }
+
+  /** Float the video in the browser's picture-in-picture window, or bring it back. */
+  async togglePip(): Promise<'entered' | 'left' | 'failed'> {
+    if (!this.video) return 'failed';
+    return togglePip(document as PipDocumentLike, this.video);
+  }
+
+  private onPipEnter = () => {
+    this.pip = true;
+    this.dispatchEvent(new CustomEvent('player-pip', { detail: { active: true }, bubbles: true, composed: true }));
+  };
+
+  private onPipLeave = () => {
+    this.pip = false;
+    this.dispatchEvent(new CustomEvent('player-pip', { detail: { active: false }, bubbles: true, composed: true }));
+    // a player kept alive in the dock only for its floating window: its window closed, so the stream ends now
+    if (this.docked) {
+      this.docked = false;
+      this.remove();
+    }
+  };
+
+  /** A WebRTC attempt of this player failed (or was skipped because the tab knows WebRTC is unreachable) before MSE played. */
+  private get directFailed(): boolean {
+    if (this.transport !== 'mse' || this.mode !== 'auto') return false;
+    if (this.laddered) return this.steps().slice(0, this.step).some((x) => x.transport === 'webrtc');
+    if (this.lanChained) {
+      if (this.chainWebrtcDown) return true;
+      if (this.chainRemembered && this.chainIndex === 0) return true; // the camera is remembered as not playing over WebRTC
+      return this.chain.slice(0, this.chainIndex).some((x) => x.transport === 'webrtc');
+    }
+    return this.lastPreferMse;
+  }
+
+  private get arrivalWhy(): ArrivalWhy {
+    if (this.chainWebrtcDown || this.chainConnectFailed) return 'network';
+    if (this.decodeFailed || this.chainRemembered) return 'decode';
+    return 'network';
+  }
+
+  private get stillShown(): boolean {
+    return !!this.stillNotice && this.status !== 'playing';
+  }
+
+  get arrivalNow(): ArrivalMode {
+    return arrivalMode({ status: this.status, transport: this.transport, mode: this.mode, directFailed: this.directFailed, still: this.stillShown });
+  }
+
+  private onArrivalClick = (e: Event) => {
+    e.preventDefault();
+    e.stopPropagation(); // a wall tile opens its camera on a click: the badge's own press must not
+    this.arrivalOpen = !this.arrivalOpen;
+  };
+
+  /** Enter / Space on the badge or inside its panel belong to them, not to a tile around the player. */
+  private keepKeys = (e: KeyboardEvent) => {
+    if (e.key === 'Enter' || e.key === ' ') e.stopPropagation();
+  };
+
+  private onArrivalAction = (e: CustomEvent<{ action: ArrivalAction }>) => {
+    e.stopPropagation();
+    this.arrivalOpen = false;
+    const a = e.detail.action;
+    if (a === 'retry-direct') {
+      noteWebrtcUnreachable(false);
+      if (this.cameraId) rememberStep(this.cameraId, this.profile, this.mode, null);
+      this.reconnect();
+    } else if (a === 'refresh') {
+      this.stillTick();
+    } else if (a === 'economy') {
+      this.dispatchEvent(new CustomEvent('player-economy', { bubbles: true, composed: true }));
+    }
+  };
+
+  /** The refreshing still: a new snapshot now (the transcode cap's poll, or the panel's "refresh now"). */
+  private stillTick() {
+    this.posterTick += 1;
+    this.stillSince = Date.now();
+    this.stillLeft = Math.round(STILL_REFRESH_MS / 1000);
+  }
+
+  private startStillClock() {
+    if (this.stillClock) return;
+    this.stillSince = Date.now();
+    this.stillLeft = Math.round(STILL_REFRESH_MS / 1000);
+    this.stillClock = window.setInterval(() => {
+      this.stillLeft = Math.max(0, Math.ceil((this.stillSince + STILL_REFRESH_MS - Date.now()) / 1000));
+    }, 1000);
+  }
+
+  private stopStillClock() {
+    window.clearInterval(this.stillClock);
+    this.stillClock = 0;
+  }
+
+  private renderArrival() {
+    if (!this.arrival || this.wsUrl) return nothing;
+    const still = this.stillShown;
+    if (!still && (this.status === 'error' || this.status === 'idle' || this.status === 'ended')) return nothing;
+    const m = this.arrivalNow;
+    const short = this.arrival === 'short';
+    const profile = this.served?.profile ?? this.effectiveProfile;
+    const words = arrivalLabel(m, profile, short ? 'short' : 'full');
+    const full = arrivalLabel(m, profile, 'full');
+    const step = this.laddered ? this.currentStep : null;
+    const playing = this.status === 'playing';
+    const facts = arrivalFacts(m, { profile, why: this.arrivalWhy, stillSeconds: STILL_REFRESH_MS / 1000, mode: this.mode, canEconomy: this.canEconomy });
+    // the remote plan's step stays readable for the evidence (data-step / data-state), the words are the plain ones
+    return html`<button
+        type="button"
+        class="vbadge arr ${this.transport === 'mse' ? 'mse' : ''} ${playing || still ? '' : 'trying'}"
+        data-arrival=${m}
+        data-tone=${arrivalTone(m)}
+        ?data-video-badge=${!!step}
+        data-step=${step ? badgeLabel(step) : nothing}
+        data-state=${playing ? 'playing' : 'trying'}
+        aria-haspopup="dialog"
+        aria-expanded=${this.arrivalOpen ? 'true' : 'false'}
+        aria-label=${`${tr('איך הווידאו מגיע')}: ${full}`}
+        @click=${this.onArrivalClick}
+        @keydown=${this.keepKeys}
+        @pointerdown=${(e: Event) => e.stopPropagation()}
+      ><span class="dot"></span><span class="w" data-arrival-words>${words}</span>${m === 'still' && !short ? html`<span class="w num" data-arrival-countdown>· ${stillCountdown(this.stillLeft)}</span>` : nothing}<sw-icon name="info" size=${13} aria-hidden="true"></sw-icon></button
+      >${step && this.showNotices && this.fallbackNotice(step) ? html`<div class="vnotice" data-video-notice role="status">${this.fallbackNotice(step)}</div>` : nothing}
+      <sw-player-pop
+        .open=${this.arrivalOpen}
+        .anchor=${this.badgeEl ?? null}
+        heading=${tr('איך הווידאו מגיע')}
+        data-arrival-pop
+        @pop-close=${() => (this.arrivalOpen = false)}
+        @click=${(e: Event) => e.stopPropagation()}
+        @pointerdown=${(e: Event) => e.stopPropagation()}
+        @keydown=${this.keepKeys}
+        >${this.arrivalOpen ? html`<sw-arrival-panel .facts=${facts} @arrival-action=${this.onArrivalAction}></sw-arrival-panel>` : nothing}</sw-player-pop
+      >`;
+  }
+
   render() {
     const showPoster = this.status !== 'playing';
+    const poster = this.poster && showPoster ? html`<img class="poster" src=${this.posterSrc()} alt="" />` : nothing;
+    const video = html`<video class=${showPoster ? 'hidden' : ''} autoplay playsinline muted @playing=${this.onPlaying} @timeupdate=${this.onTimeUpdate} @enterpictureinpicture=${this.onPipEnter} @leavepictureinpicture=${this.onPipLeave}></video>`;
+    const statusPill = html`<span class="status ${this.status}"><i></i><span class="t">${this.status === 'playing' ? (this.arrival ? (this.wsUrl ? tr('הקלטה') : tr('חי')) : `${this.wsUrl ? tr('הקלטה') : tr('חי')} · ${this.transport === 'webrtc' ? 'WebRTC' : 'MSE'}`) : this.status === 'connecting' ? tr('מתחבר') : this.status === 'error' ? (this.stillShown && this.arrival ? tr('תמונה') : this.capped ? tr('מכסה') : tr('לא זמין')) : this.status === 'ended' ? tr('הסתיים') : tr('תמונה')}</span></span>`;
+    const mute = this.status === 'playing' ? html`<button class="mute" title=${this.muted ? tr('הפעל שמע') : tr('השתק')} aria-label=${this.muted ? tr('הפעל שמע') : tr('השתק')} @click=${this.toggleMute}><sw-icon name=${this.muted ? 'volume' : 'mic'} size=${13}></sw-icon></button>` : nothing;
     return html`
-      ${this.poster && showPoster ? html`<img class="poster" src=${this.posterSrc()} alt="" />` : nothing}
-      <video class=${showPoster ? 'hidden' : ''} autoplay playsinline muted @playing=${this.onPlaying} @timeupdate=${this.onTimeUpdate}></video>
+      ${this.zoomable
+        ? html`<sw-zoom-surface .thumb=${showPoster ? (this.renderRoot?.querySelector?.('img.poster') as HTMLImageElement | null) ?? null : this.video ?? null} label=${tr('תמונת המצלמה')} data-player-zoom>${poster}${video}</sw-zoom-surface>`
+        : html`${poster}${video}`}
       ${this.stillNotice && this.status !== 'playing'
         ? html`<div class="stillnote" data-h265-still role="status"><sw-icon name="camera" size=${12}></sw-icon><span data-player-error>${this.stillNotice}</span></div>`
         : this.status === 'connecting' ? html`<div class="center"><div><span class="spin"></span><span>${tr('מתחבר{v}…', { v: this.transport ? ` · ${this.transport === 'webrtc' ? 'WebRTC' : 'MSE'}` : '' })}</span></div></div>` : nothing}
@@ -1754,8 +2145,8 @@ export class SwLivePlayer extends LitElement {
           : nothing}
       ${this.status === 'ended' ? html`<div class="center"><div><sw-icon name="history" size=${22}></sw-icon><span>${tr('הקטע הסתיים')}</span></div></div>` : nothing}
       ${this.status === 'idle' && !this.poster ? html`<div class="center"><div><sw-icon name="camera" size=${22}></sw-icon><span>${tr('לא מחובר')}</span></div></div>` : nothing}
-      <span class="status ${this.status}"><i></i><span class="t">${this.status === 'playing' ? `${this.wsUrl ? tr('הקלטה') : tr('חי')} · ${this.transport === 'webrtc' ? 'WebRTC' : 'MSE'}` : this.status === 'connecting' ? tr('מתחבר') : this.status === 'error' ? (this.capped ? tr('מכסה') : tr('לא זמין')) : this.status === 'ended' ? tr('הסתיים') : tr('תמונה')}</span></span>
-      ${this.laddered ? this.renderPlan() : nothing}
+      ${this.zoomable ? html`<div class="hudrow">${statusPill}${mute}</div>` : statusPill}
+      ${this.arrival ? this.renderArrival() : this.laddered ? this.renderPlan() : nothing}
       ${this.renderServed()}
       ${this.subFellBack && this.status !== 'error'
         ? html`<span class="subtag" data-sub-fallback=${this.fallbackWhy || 'sub_error'} title=${SUB_FALLBACK_HE} @pointerdown=${this.onChipDown} @pointermove=${this.onChipMove}
@@ -1764,7 +2155,11 @@ export class SwLivePlayer extends LitElement {
             >${this.subHint && this.subChip ? html`<span class="subhint" role="status" data-sub-fallback-hint>${SUB_FALLBACK_HE}</span>` : nothing}`
         : nothing}
       ${this.needsTap && this.status !== 'playing' ? html`<button class="tap" data-tap-to-play @click=${this.tapToPlay}><sw-icon name="live" size=${18}></sw-icon>${tr('הקש להפעלה')}</button>` : nothing}
-      ${this.status === 'playing' ? html`<button class="mute" title=${this.muted ? tr('הפעל שמע') : tr('השתק')} aria-label=${this.muted ? tr('הפעל שמע') : tr('השתק')} @click=${this.toggleMute}><sw-icon name=${this.muted ? 'volume' : 'mic'} size=${13}></sw-icon></button>` : nothing}
+      ${this.zoomable ? nothing : mute}
+      ${this.arrival && this.stillShown ? html`<div class="stillbar" data-still-bar aria-hidden="true"><i style="transform:scaleX(${Math.min(1, Math.max(0, 1 - this.stillLeft / (STILL_REFRESH_MS / 1000)))})"></i></div>` : nothing}
+      ${this.pip && !this.docked
+        ? html`<div class="piphold" data-pip-hold><div><sw-icon name="pip" size=${30}></sw-icon><span>${tr('הווידאו מוצג בחלון צף')}</span><button type="button" data-pip-return @click=${() => void this.togglePip()}>${tr('החזר לכאן')}</button></div></div>`
+        : nothing}
     `;
   }
 }

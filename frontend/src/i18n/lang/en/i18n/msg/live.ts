@@ -392,8 +392,6 @@ export const en = {
   'למטה': 'Down',
   'שמאלה': 'Left',
   'ימינה': 'Right',
-  'זום פנימה': 'Zoom in',
-  'זום החוצה': 'Zoom out',
   'מעקב אוטומטי': 'Auto tracking',
   'סיור': 'Patrol',
   'PTZ ושמע אינם מוצגים במצלמה זו: היכולת לא אומתה. פקד שלא נתמך מוסתר או מוסבר, לא מדומה.':
@@ -432,4 +430,16 @@ export const en = {
   'יוסי': 'Yossi',
   'לילה': 'Night',
   'דנה': 'Dana',
+  // PLAYER-HA2612-2590 (the camera player upgrades of 08.12)
+  'הגדלה': 'Zoom',
+  'הקטן': 'Zoom out',
+  'הגדל': 'Zoom in',
+  'חזרה לתמונה המלאה': 'Back to the full picture',
+  'חלון צף': 'Floating window',
+  'המסך נשאר דלוק': 'The screen stays on',
+  'המסך עלול לכבות': 'Screen may turn off',
+  'כל עוד הווידאו מנגן, המסך לא יכבה ולא יינעל. כשעוצרים את הווידאו או עוברים למסך אחר, המסך חוזר להתנהג כרגיל.': 'While the video is playing, the screen will not turn off or lock. When the video stops or you move to another screen, the screen behaves as usual again.',
+  'להשאיר את המסך דלוק בזמן צפייה': 'Keep the screen on while watching',
+  'בדפדפן שלא תומך בזה הסימון מוצג באפור: "המסך עלול לכבות".': 'In a browser without support the mark is grey: "Screen may turn off".',
+  'הדפדפן הזה לא מאפשר להשאיר את המסך דלוק, ולכן הסימון אפור.': 'This browser cannot keep the screen on, so the mark is grey.',
 };

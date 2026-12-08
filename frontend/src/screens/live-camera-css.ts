@@ -628,4 +628,101 @@ export const liveCameraStyles = [css`
       border-color: transparent;
       box-shadow: var(--sw-shadow-2);
     }
+    /* PLAYER-HA2612-2590 (the approved player mockup of 08.12): the digital zoom group (minus, the level, plus), the floating-window key
+       pressed while the video floats, the "screen stays on" mark and its panel's content. The keys keep the deck's own look. */
+    .round .zoomg {
+      display: inline-flex;
+      align-items: center;
+      block-size: calc(var(--sw-s-10) + var(--sw-s-1));
+      border: calc(var(--sw-s-1) * 0.25) solid var(--sw-border);
+      border-radius: var(--sw-r-pill);
+      background: var(--sw-surface);
+      box-shadow: var(--sw-shadow-1);
+    }
+    .round .zoomg button {
+      inline-size: auto;
+      min-inline-size: calc(var(--sw-s-10) + var(--sw-s-1));
+      block-size: 100%;
+      border: 0;
+      border-radius: var(--sw-r-pill);
+      background: transparent;
+      box-shadow: none;
+      color: var(--sw-heading);
+      font: inherit;
+    }
+    .round .zoomg .zv {
+      min-inline-size: calc(var(--sw-s-1) * 13.5);
+      padding-inline: var(--sw-s-1h);
+      font-weight: var(--sw-fw-bold);
+      font-variant-numeric: tabular-nums;
+      direction: ltr;
+    }
+    .round .zoomg button:disabled {
+      opacity: var(--sw-disabled-opacity, 0.45);
+      cursor: default;
+      box-shadow: none;
+    }
+    .round button[aria-pressed='true'] {
+      background: var(--sw-accent);
+      border-color: var(--sw-accent);
+      color: var(--sw-text-inverse);
+    }
+    .round .awake {
+      display: inline-flex;
+      align-items: center;
+      gap: calc(var(--sw-s-1) * 1.75);
+      inline-size: auto;
+      block-size: calc(var(--sw-s-10) + var(--sw-s-1));
+      padding: 0 var(--sw-s-3h);
+      border-radius: var(--sw-r-pill);
+      border-color: transparent;
+      background: var(--sw-success-soft);
+      color: var(--sw-success-text);
+      box-shadow: none;
+      font: inherit;
+      font-size: var(--sw-fs-sm);
+      font-weight: var(--sw-fw-semibold);
+      white-space: nowrap;
+    }
+    .round .awake:not([data-awake='on']) {
+      background: var(--sw-offline-soft);
+      color: var(--sw-offline-text, var(--sw-text-2));
+    }
+    /* the deck's key hover (surface, shadow) does not repaint the mark */
+    .round .awake:hover {
+      background: var(--sw-success-soft);
+      color: var(--sw-success-text);
+    }
+    .round .awake:not([data-awake='on']):hover {
+      background: var(--sw-offline-soft);
+      color: var(--sw-offline-text, var(--sw-text-2));
+    }
+    @media (max-width: 37.4375em) {
+      .round .awake {
+        inline-size: calc(var(--sw-s-10) + var(--sw-s-1));
+        padding: 0;
+        justify-content: center;
+      }
+      .round .awake .tx {
+        display: none;
+      }
+    }
+    .pop-lead,
+    .pop-fine {
+      margin: 0;
+      color: var(--sw-text-2);
+    }
+    .pop-fine {
+      font-size: var(--sw-fs-xs);
+      color: var(--sw-text-3);
+    }
+    .pop-switch {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--sw-s-3);
+      min-block-size: calc(var(--sw-s-10) + var(--sw-s-1));
+      font-weight: var(--sw-fw-semibold);
+      color: var(--sw-heading);
+    }
   `, bubbleChrome];
