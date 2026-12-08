@@ -206,10 +206,12 @@ test.describe('PLAYER-HA2612-2590: the camera player', () => {
     await page.mouse.up();
     await expect.poll(() => player(page).locator('[data-zoom-pic]').evaluate((el) => (el as HTMLElement).style.transform)).toBe('translate(0px, 0px) scale(2.5)');
     // the mini-map: a press in its bottom-right corner moves the view there
-    // (a locator click: it fails, naming the element, if anything on the screen covers the mini-map)
+    // (a locator click: it fails, naming the element, if anything on the screen covers the mini-map). The mini-map is rounded
+    // (border-radius 12 px, overflow hidden): a point 3 px from the box corner is outside its shape (the video gets it), 8 px is inside
+    // and still past 80 % of both sides, the press that puts the view at its far corner.
     const map = player(page).locator('[data-minimap]');
     const mm = (await map.boundingBox())!;
-    await map.click({ position: { x: mm.width - 3, y: mm.height - 3 } });
+    await map.click({ position: { x: mm.width - 8, y: mm.height - 8 } });
     const frame = () => player(page).locator('[data-minimap-view]').evaluate((el) => [Math.round(parseFloat((el as HTMLElement).style.left)), Math.round(parseFloat((el as HTMLElement).style.top))]);
     await expect.poll(frame).toEqual([60, 60]);
     // keys on the focused picture: 0 back, + in, Escape back
