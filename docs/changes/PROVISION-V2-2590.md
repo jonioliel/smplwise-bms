@@ -68,7 +68,7 @@ errorCode 1; logged at info level) and the raised error is still the `GetAlarmSt
 | `tests/test_provision_push_addon.py` | - | 13 passed |
 | `tests/test_provision_nvr_write_script.py` | - | 37 passed |
 | `tests/test_provision_vendor_guard.py` | - | 11 passed |
-| `tests/test_singletons_registered.py` | - | RESULT_SINGLETONS |
+| `tests/test_singletons_registered.py` | - | 4 passed |
 | ruff (changed Python files) | - | all checks passed |
 
 NOT_RUN: the full backend suite in shards on the runner (queued behind the 2.58 gate: RUNNER_STATUS); no live device
@@ -76,7 +76,14 @@ NOT_RUN: the full backend suite in shards on the runner (queued behind the 2.58 
 
 ## Live capture
 
-RESULT_CAPTURE
+The owner's capture arrived at 15:32 (`private-evidence/nmc-provision/`, not copied into git): 18 commands per NVR, and
+**no device document in it**. NVR 1 answered every command - `GetDeviceInfo` included, which works for Arx - with
+`HTTP 404`, an empty body and no `WWW-Authenticate`; NVR 2 gave `HTTP 000` (no connection) for every command. So the
+capture tool reached the devices on a different port / method / path than Arx uses (Arx: `POST http://<host>:<http port>/<Command>`
+with Basic), or from a host that cannot reach NVR 2. No fixture was taken from it; the fixtures stay synthetic.
+One useful fact: an empty-body `404` is exactly what Arx reports as `source_error` without an errorCode, so if
+`GetAlarmStatus` really answers 404 on 1.4.12 the new fallback covers it (`test_an_http_error_without_a_body_falls_back_too[404]`).
+A repeat capture with the same method Arx uses is an open question in the report.
 
 ## To verify at the NMC site after the release (read-only)
 

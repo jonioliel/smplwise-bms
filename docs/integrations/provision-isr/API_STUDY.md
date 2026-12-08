@@ -331,9 +331,11 @@ First real v2 site (owner's NMC installation, Arx 2.56.0): two NVRs, NVR8-16400A
 Basic over HTTP. What the live log proved before this change: `GetDeviceInfo` and `GetChannelList` answer on both units
 (15 and 31 cameras discovered), so the v1 names really are "hidden but callable"; **`GetAlarmStatus` failed every 60 s on
 both units with `source_error`** (a device error that is not one of the codes 1 / 4 / 7 / 9 / 10 / 11 / 12; the log did not
-name it). The raw answers (GetSupportedAPIs, GetAlarmStatus, GetAlarmStatusInfo, GetChannelInfo, GetDiskInfo) were not yet
-in `private-evidence/nmc-provision/` when this was written; the parsers are built from the v2.1 guide and made tolerant, and
-the fixtures in `smplwise_vms/backend/tests/fixtures/provision_v2/` are synthetic.
+name it). The owner's first raw capture (2026-12-08, `private-evidence/nmc-provision/`) holds no device document: one NVR answered
+every command (`GetDeviceInfo` included, which Arx reads fine) with an empty `HTTP 404`, the other was not reachable from
+the capture host - the capture used another port / method than Arx. So the parsers are built from the v2.1 guide and made
+tolerant, and the fixtures in `smplwise_vms/backend/tests/fixtures/provision_v2/` are synthetic. Note: an empty `404` is
+what Arx logs as `source_error` without an errorCode, which fits the `GetAlarmStatus` symptom; the fallback covers it.
 
 | Need | Adapter behaviour |
 |---|---|
