@@ -134,7 +134,7 @@ const he = {
   s_unload_in_progress: 'נכבה',
 } as const;
 
-export type ModuleHealthKey = keyof typeof he;
+type ModuleHealthKey = keyof typeof he;
 
 const en: Record<ModuleHealthKey, string> = packTable<typeof import('./lang/en/i18n/module-health').en>('en', 'i18n/module-health', 'en');
 

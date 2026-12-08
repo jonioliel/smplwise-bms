@@ -72,7 +72,7 @@ export const megabytes = (bytes: number): string => (bytes / (1024 * 1024)).toFi
 // ---------------------------------------------------------------- WISKEY-FEED-2600: the updates source
 
 /** What PUT /wiskey/package/feed takes: only the fields that changed (the license only when one was typed). */
-export interface FeedChanges {
+interface FeedChanges {
   url?: string;
   license?: string;
   clear_license?: boolean;

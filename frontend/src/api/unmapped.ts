@@ -18,7 +18,7 @@ export const ROWS_PER_PAGE = 8;
 export const UNMAPPED_HREF = '#/system/unmapped';
 
 /** How an item is added: `call` = one request from this screen; `open` = the module's screen (a choice is needed there). */
-export interface AddWay { how: 'call' | 'open'; href: string }
+interface AddWay { how: 'call' | 'open'; href: string }
 const MODULE_HREF: Record<FoundKind, string> = {
   meter: '#/infra/electricity/meters',
   water_meter: '#/infra/water/meters',

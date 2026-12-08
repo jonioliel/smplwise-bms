@@ -22,7 +22,7 @@ export function barPct(value: number | null | undefined, max: number): number {
   return Math.min(100, Math.max(2, Math.round((value / max) * 1000) / 10));
 }
 
-export interface UsageBar {
+interface UsageBar {
   name: string;
   /** bytes (dbstat) or rows (the fallback) */
   value: number | null;
@@ -49,7 +49,7 @@ export function rowsText(n: number | null | undefined): string {
 /** Recorded time inside the day, in hours with one decimal ("23.5"). */
 export const hoursText = (seconds: number): string => (Math.round((seconds / 3600) * 10) / 10).toFixed(1);
 
-export interface CameraUsage {
+interface CameraUsage {
   /** the measured cameras, largest first, each with its bar */
   measured: (StorageRecordingsCamera & { pct: number })[];
   /** the cameras that were not measured (skipped or failed), in the server's order */

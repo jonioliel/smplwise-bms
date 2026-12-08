@@ -62,7 +62,7 @@ const he = {
   obLink: 'למסך הממתינים',
 } as const;
 
-export type UnmappedKey = keyof typeof he;
+type UnmappedKey = keyof typeof he;
 
 const en: Record<UnmappedKey, string> = packTable<typeof import('./lang/en/i18n/unmapped').en>('en', 'i18n/unmapped', 'en');
 

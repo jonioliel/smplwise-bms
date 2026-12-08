@@ -10,8 +10,8 @@ import type { HealthModules, HealthModulesBootPhase, HealthModulesModule } from 
 
 export type ModuleHealth = HealthModules;
 export type ModuleRow = HealthModulesModule;
-export type BootPhase = HealthModulesBootPhase;
-export type ModuleStatus = 'ok' | 'warn' | 'error' | 'off';
+type BootPhase = HealthModulesBootPhase;
+type ModuleStatus = 'ok' | 'warn' | 'error' | 'off';
 
 /** The module tiles shown per page (owner rule: the health page pages, it does not grow a long list). */
 export const MODULES_PER_PAGE = 8;
@@ -51,7 +51,7 @@ export function phaseBars(phases: readonly BootPhase[], limit = 6): { id: string
 }
 
 /** The unit words of a duration (`{n}` is the number); English by default, the card passes its catalogue's words. */
-export interface DurUnits { ms: string; s: string; min: string }
+interface DurUnits { ms: string; s: string; min: string }
 const EN_UNITS: DurUnits = { ms: '{n} ms', s: '{n} s', min: '{n} min' };
 
 /** A duration in ms as the page writes it: "850 ms", "4.2 s", "2:05 min" (an unknown or negative value: "—"). */

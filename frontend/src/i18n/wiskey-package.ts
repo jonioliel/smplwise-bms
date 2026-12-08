@@ -206,7 +206,6 @@ const en: Record<Key, string> = packTable<typeof import('./lang/en/i18n/wiskey-p
 
 type WpLang = 'he' | 'en';
 const TABLES: Record<WpLang, Record<Key, string>> = { he, en };
-export type WpKey = Key;
 
 function wpLang(): WpLang {
   return docLang(['en']);
