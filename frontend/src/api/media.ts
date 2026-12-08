@@ -358,8 +358,10 @@ export function snapshotUrl(cameraId: string, bust?: number): string {
 /** `h265` (LIVE-H265-2341): whether this browser decodes H.265 over the transport of this attempt (api/h265-support.ts);
  * '' = not said (the server plays the stream as it is). `fallback` (VIDEO-SUB-FALLBACK-2402): why this main socket replaces the sub stream
  * (sw-live-player; recorded on the session's audit rows). */
-export function liveWsUrl(cameraId: string, profile: 'sub' | 'main', h265: '' | '0' | '1' = '', fallback = ''): string {
-  const u = new URL(apiUrl(path`media/live/${cameraId}/ws` + query({ profile, h265: h265 || undefined, fallback: fallback || undefined })));
+/** WEBRTC-REACH-2590: `transportFallback` (`ice_timeout` | `ice_remembered`) - this MSE socket replaces a WebRTC attempt whose ICE never
+ * connected, for the session's audit rows (routers/media.py `transport_fallback`). */
+export function liveWsUrl(cameraId: string, profile: 'sub' | 'main', h265: '' | '0' | '1' = '', fallback = '', transportFallback = ''): string {
+  const u = new URL(apiUrl(path`media/live/${cameraId}/ws` + query({ profile, h265: h265 || undefined, fallback: fallback || undefined, transport_fallback: transportFallback || undefined })));
   u.protocol = u.protocol === 'https:' ? 'wss:' : 'ws:';
   return u.toString();
 }
@@ -368,10 +370,11 @@ export function liveWsUrl(cameraId: string, profile: 'sub' | 'main', h265: '' | 
  * Two server conventions exist: the camera card names a path under the API base (`media/live-ha/<id>/ws`), the station
  * live / listen / talk routes name it from the page dir (`api/v1/access-control/...`). STATION-WS-PATH-2381: the second
  * went through `apiUrl` and doubled the prefix (`api/v1/api/v1/...`, a 403 in the add-on), so no station socket ever opened. */
-export function relayWsUrl(path: string): string {
+export function relayWsUrl(path: string, transportFallback = ''): string {
   const rel = path.replace(/^\/+/, '');
   const u = new URL(rel.startsWith('api/v1/') ? resourceUrl(rel) : apiUrl(rel));
   u.protocol = u.protocol === 'https:' ? 'wss:' : 'ws:';
+  if (transportFallback) u.searchParams.set('transport_fallback', transportFallback); // WEBRTC-REACH-2590 (a standalone camera's live socket)
   return u.toString();
 }
 

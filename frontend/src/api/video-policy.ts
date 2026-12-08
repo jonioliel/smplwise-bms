@@ -370,6 +370,47 @@ export function noteWebrtcUnreachable(down = true, now = Date.now(), store: Work
   }
 }
 
+/**
+ * WEBRTC-REACH-2590 (field case 08.12: a site reached through a Cloudflare tunnel, go2rtc offering no candidate a viewer outside can
+ * reach - ICE stays "checking"): the remote plan (CR-008 D7) gave a WebRTC step its full first-frame cap (30 s) before its MSE step,
+ * and every new player waited again. An `auto` player now gives ICE a short bound on BOTH channels whenever an MSE step can follow:
+ * WEBRTC_CONNECT_REMOTE_MS on the remote plan (a mobile link needs a little longer than the LAN), the player's own LAN bound outside a
+ * plan. A miss is remembered for the tab (`noteWebrtcUnreachable`, the same memory as the LAN) and an `auto` remote plan then starts on
+ * its MSE step (`planMseFirst`). An explicit `webrtc` / `mse` choice never falls back (owner 2026-11-04) and gets no bound (0).
+ */
+export const WEBRTC_CONNECT_REMOTE_MS = 8000;
+
+/** The ICE connect bound (ms) of a WebRTC attempt: 0 = none (the attempt keeps its first-frame cap). `later` = the plan's steps after
+ * the current one (a remote plan bounds ICE only when one of them is MSE); `localMs` = the LAN / Ingress bound of the player. */
+export function webrtcConnectBound(mode: string, laddered: boolean, later: VideoStep[], localMs: number): number {
+  if (mode !== 'auto') return 0;
+  if (!laddered) return localMs;
+  return later.some((s) => s.transport === 'mse') ? WEBRTC_CONNECT_REMOTE_MS : 0;
+}
+
+/** The index of the first MSE step after `from` (-1: none) - where a plan goes once a WebRTC step's ICE never connected (every
+ * WebRTC step of the plan would wait for the same network). */
+export function nextMseIndex(steps: VideoStep[], from: number): number {
+  return steps.findIndex((s, i) => i > from && s.transport === 'mse');
+}
+
+/** Does an `auto` remote plan start on its MSE step because this tab remembers WebRTC as unreachable? Only when the plan starts on
+ * WebRTC and holds an MSE step (with `remote.mse_fallback` off there is none: the plan stays as the server built it). */
+export function planMseFirst(mode: string, steps: VideoStep[], webrtcDown: boolean): boolean {
+  return mode === 'auto' && webrtcDown && steps[0]?.transport === 'webrtc' && steps.some((s) => s.transport === 'mse');
+}
+
+/** Why an MSE socket replaces WebRTC, for the live session's audit rows (the socket's `transport_fallback`; routers/media.py):
+ * `ice_timeout` - this player's WebRTC attempt reached no ICE connection within its bound; `ice_remembered` - it started on MSE because
+ * the tab remembers such a miss; '' - anything else (an explicit MSE choice, a decode failure, a WebRTC socket). */
+export type TransportFallback = '' | 'ice_timeout' | 'ice_remembered';
+
+export function transportFallbackReason(transport: StepTransport, iceMissed: boolean, onMemory: boolean): TransportFallback {
+  if (transport !== 'mse') return '';
+  if (iceMissed) return 'ice_timeout';
+  return onMemory ? 'ice_remembered' : '';
+}
+
 /** The chain with its first MSE step moved to the front (what an `auto` player walks while WebRTC is known unreachable);
  * a chain without an MSE step (WebRTC only) is returned as it is. */
 export function mseFirst(steps: VideoStep[]): VideoStep[] {
