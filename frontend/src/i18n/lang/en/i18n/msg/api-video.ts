@@ -66,6 +66,9 @@ export const en = {
   'אירוע NVR': 'NVR event',
   'נגזר מהקלטה': 'Inferred from recording',
   'חיישן התקן': 'Device sensor',
+  'אירוע מצלמה': 'Camera event',
+  'שויך למצלמה לפי המכשיר': 'Camera named by the device',
+  'שויך למצלמה לפי האזור': 'Camera named by the area',
   // api/h265-support.ts
   'הדפדפן לא תומך בקידוד H.265 של המצלמה; אין זרם חלופי': 'The browser does not support the H.265 encoding of the camera; there is no alternative stream',
   'הדפדפן לא תומך בקידוד H.265 של המצלמה; מוצג זרם חלופי': 'The browser does not support the H.265 encoding of the camera; an alternative stream is shown',

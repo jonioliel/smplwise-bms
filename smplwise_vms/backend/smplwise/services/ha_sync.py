@@ -100,6 +100,9 @@ ATTR_ALLOW = {
     "message", "start_time", "end_time", "all_day", "location",
     # CARD1 (2026-10-07, the robot vacuum card of the activity window): the suction level and the vendor's status word
     "fan_speed", "status",
+    # EVENTS-NONHIK-2600 (HA 2026.12 plan item 5): an `event.*` entity's last event type and the types it can report - how the
+    # correlation view tells a camera's event entity (line crossing, intrusion, ...) from a remote's buttons (services/correlation.py)
+    "event_type", "event_types",
 }
 AUTOMATION_PREFIXES = ("automation.", "script.", "scene.")  # CR-017
 AUTOMATION_EVENTS = ("automation_reloaded", "scene_reloaded", "automation_triggered", "script_started")

@@ -202,6 +202,31 @@ export type EventFacets = Wire.EventFacets;
 export const getEventFacets = (days = 90) => get<EventFacets>(`events/facets?days=${days}`);
 export const SOURCE_LABEL: Record<string, string> = { alertstream: tr('אירוע NVR'), recording: tr('נגזר מהקלטה'), system: tr('מערכת'), ha: tr('חיישן התקן') };
 
+/** EVENTS-NONHIK-2600: a home-platform event entity's occurrence (a camera's line crossing, intrusion, person - of any maker) is a
+ * camera event, not a device sensor's state change. The server marks it `details.domain === 'event'`. */
+export const CAMERA_EVENT_SOURCE = tr('אירוע מצלמה');
+/** Why the server named this event's camera: the camera of the event's own device, or the only camera of its area. */
+export const CAMERA_LINK_LABEL: Record<'device' | 'area', string> = { device: tr('שויך למצלמה לפי המכשיר'), area: tr('שויך למצלמה לפי האזור') };
+
+type SourceOf = Pick<VmsEvent, 'source' | 'details'>;
+const detailOf = (ev: SourceOf, key: string): unknown => (ev.details && typeof ev.details === 'object' ? (ev.details as Record<string, unknown>)[key] : undefined);
+
+/** True for the occurrence of a home-platform event entity (EVENTS-NONHIK-2600). */
+export const isCameraEventEntity = (ev: SourceOf): boolean => ev.source === 'ha' && detailOf(ev, 'domain') === 'event';
+
+/** The source line of an event: the screen's own label for its source, or "camera event" for an event entity's occurrence. */
+export function eventSourceText(ev: SourceOf, labels: Record<string, string> = SOURCE_LABEL): string {
+  if (isCameraEventEntity(ev)) return CAMERA_EVENT_SOURCE;
+  return labels[ev.source] ?? ev.source;
+}
+
+/** How the camera of a home-platform event was named (`details.camera_link`), or null (no camera, or the recorder's own names). */
+export function cameraLinkText(ev: SourceOf): string | null {
+  if (ev.source !== 'ha') return null;
+  const how = detailOf(ev, 'camera_link');
+  return how === 'device' || how === 'area' ? CAMERA_LINK_LABEL[how] : null;
+}
+
 /** Suggested next cameras after an event (T064): topology only, always hypothetical, never an action. M064: the
  * floors reached through the published stairs / elevators near the camera rank last, each naming its connector. */
 type RouteRelation = Wire.EventRouteSuggestion['relation'];
