@@ -200,13 +200,18 @@ test.describe('an explicit WebRTC choice never opens an MSE stream (owner bug 20
     await expect(page.locator('live-camera [data-remote-video-policy]')).toContainText('MSE רק כמוצא אחרון');
   });
 
-  test('the notes about how the stream plays are hidden by default; the badge stays and explains itself in its tooltip (owner 2026-10-01)', async ({ page }) => {
+  // PLAYER-HA2612-2590 (owner decision 2, 08.12): the badge explains itself in the panel a press opens, not in a hover tooltip
+  test('the notes about how the stream plays are hidden by default; the badge stays and explains itself in its panel (owner 2026-10-01, 08.12)', async ({ page }) => {
     await setup(page, { channel: 'remote', transport: 'auto', mseFallback: true, rtc: { main: 'fail', sub: 'fail' } });
     await cameraPage(page);
     await expect.poll(() => kinds(page), { timeout: 20000 }).toContain('mse');
     const live = page.locator('live-camera');
-    await expect(live.locator('sw-live-player [data-video-badge]')).toBeVisible({ timeout: 20000 });
-    await expect(live.locator('sw-live-player [data-video-badge]')).toHaveAttribute('title', /MSE דרך המנהרה/);
+    const badge = live.locator('sw-live-player [data-video-badge]');
+    await expect(badge).toBeVisible({ timeout: 20000 });
+    await expect(badge).not.toHaveAttribute('title', /./);
+    await badge.click();
+    await expect(live.locator('sw-live-player [data-arrival-pop] [data-arrival-note]')).toContainText('MSE דרך המנהרה');
+    await page.keyboard.press('Escape');
     await expect(live.locator('[data-video-notice]')).toHaveCount(0);
     await expect(live.locator('[data-remote-video-policy]')).toHaveCount(0);
     await expect(live).not.toContainText('מנגן דרך');

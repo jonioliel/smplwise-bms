@@ -14,6 +14,8 @@ import { tr } from '../i18n/msg/components';
 @customElement('sw-arrival-panel')
 export class SwArrivalPanel extends LitElement {
   @property({ attribute: false }) facts: ArrivalFacts | null = null;
+  /** the player's own fallback sentence of a remote plan (the badge's former tooltip, owner 2026-10-01): technical words, so only here */
+  @property() note = '';
 
   static styles = css`
     :host {
@@ -103,6 +105,11 @@ export class SwArrivalPanel extends LitElement {
       border-radius: var(--sw-r-md);
       padding: var(--sw-s-2) var(--sw-s-3);
     }
+    .note {
+      margin: 0;
+      color: var(--sw-text-2);
+      font-size: var(--sw-fs-sm);
+    }
     .acts {
       display: flex;
       gap: var(--sw-s-2);
@@ -164,6 +171,7 @@ export class SwArrivalPanel extends LitElement {
         <dt>${tr('שיטה')}</dt><dd><span class="ltr" data-arrival-method>${f.method}</span></dd>
       </dl>
       ${f.why ? html`<p class="why" data-arrival-why>${f.why}</p>` : nothing}
+      ${this.note ? html`<p class="note" data-arrival-note>${this.note}</p>` : nothing}
       ${f.actions.length
         ? html`<div class="acts">${f.actions.map((a) => html`<button type="button" class=${a.primary ? 'pri' : ''} data-arrival-action=${a.action} @click=${() => this.act(a.action)}>${a.label}</button>`)}</div>`
         : nothing}`;

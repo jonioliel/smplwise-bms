@@ -206,11 +206,12 @@ test.describe('PLAYER-HA2612-2590: the camera player', () => {
     await page.mouse.up();
     await expect.poll(() => player(page).locator('[data-zoom-pic]').evaluate((el) => (el as HTMLElement).style.transform)).toBe('translate(0px, 0px) scale(2.5)');
     // the mini-map: a press in its bottom-right corner moves the view there
-    const mm = (await player(page).locator('[data-minimap]').boundingBox())!;
-    await page.mouse.click(mm.x + mm.width - 2, mm.y + mm.height - 2);
-    const frame = await player(page).locator('[data-minimap-view]').evaluate((el) => ({ l: parseFloat((el as HTMLElement).style.left), t: parseFloat((el as HTMLElement).style.top) }));
-    expect(frame.l).toBeCloseTo(60, 0);
-    expect(frame.t).toBeCloseTo(60, 0);
+    // (a locator click: it fails, naming the element, if anything on the screen covers the mini-map)
+    const map = player(page).locator('[data-minimap]');
+    const mm = (await map.boundingBox())!;
+    await map.click({ position: { x: mm.width - 3, y: mm.height - 3 } });
+    const frame = () => player(page).locator('[data-minimap-view]').evaluate((el) => [Math.round(parseFloat((el as HTMLElement).style.left)), Math.round(parseFloat((el as HTMLElement).style.top))]);
+    await expect.poll(frame).toEqual([60, 60]);
     // keys on the focused picture: 0 back, + in, Escape back
     await box.focus();
     await page.keyboard.press('0');
@@ -378,7 +379,7 @@ test.describe('PLAYER-HA2612-2590 compare captures', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
   });
   const shot = async (page: Page, name: string, scheme: string) => {
-    await settlePage(page, { timeout: 6_000 });
+    await settlePage(page, { timeout: 6_000 }).catch(() => undefined); // live video and a countdown never settle: best effort
     await page.waitForTimeout(400);
     fs.mkdirSync(DIR, { recursive: true });
     await page.screenshot({ path: path.join(DIR, `${PHASE}-${name}-${test.info().project.name}-${scheme}.png`) });

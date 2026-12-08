@@ -2177,7 +2177,7 @@ export class SwLivePlayer extends LitElement {
         @click=${(e: Event) => e.stopPropagation()}
         @pointerdown=${(e: Event) => e.stopPropagation()}
         @keydown=${this.keepKeys}
-        >${this.arrivalOpen ? html`<sw-arrival-panel .facts=${facts} @arrival-action=${this.onArrivalAction}></sw-arrival-panel>` : nothing}</sw-player-pop
+        >${this.arrivalOpen ? html`<sw-arrival-panel .facts=${facts} note=${step ? this.fallbackNotice(step) : ''} @arrival-action=${this.onArrivalAction}></sw-arrival-panel>` : nothing}</sw-player-pop
       >`;
   }
 
