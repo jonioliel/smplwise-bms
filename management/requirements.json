@@ -16007,5 +16007,277 @@
     "test_ids": [
       "AT-FIX-MH5-2573-1"
     ]
+  },
+  {
+    "id": "R-GATE-RUN2-FIX-2570-1",
+    "title": "Gate run 2 fixes of the 2.57 train: wire ratchet after FIX-TK5-2573 and stale tests after AUTOMATION3 / SA5 / VD4 / CORE3 / TK4 / FE-02 (test only)",
+    "statement": "Gate run 2 fixes of the 2.57 train: wire ratchet after FIX-TK5-2573 and stale tests after AUTOMATION3 / SA5 / VD4 / CORE3 / TK4 / FE-02 (test only); merged into the 2.58.0 train, change note docs/changes/GATE-RUN2-FIX-2570.md.",
+    "task_ids": [
+      "GATE-RUN2-FIX-2570"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-GATE-RUN2-FIX-2570-1"
+    ]
+  },
+  {
+    "id": "R-GATE-RUN3-FIX-2570-1",
+    "title": "Gate run 3 fixes of the 2.57 train: MH4-05 guest-window time bomb and the second-factor fixture spec under load (test only)",
+    "statement": "Gate run 3 fixes of the 2.57 train: MH4-05 guest-window time bomb and the second-factor fixture spec under load (test only); merged into the 2.58.0 train, change note docs/changes/GATE-RUN3-FIX-2570.md.",
+    "task_ids": [
+      "GATE-RUN3-FIX-2570"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-GATE-RUN3-FIX-2570-1"
+    ]
+  },
+  {
+    "id": "R-GATE-ENGINE-2580-1",
+    "title": "Release-gate engine: the --after anchor hole (CD5-01), heavy backend files in their own process, the engine install set (CD5-07)",
+    "statement": "Release-gate engine: the --after anchor hole (CD5-01), heavy backend files in their own process, the engine install set (CD5-07); merged into the 2.58.0 train, change note docs/changes/GATE-ENGINE-2580.md.",
+    "task_ids": [
+      "GATE-ENGINE-2580"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-GATE-ENGINE-2580-1"
+    ]
+  },
+  {
+    "id": "R-WIRE-ACCESS-2580-1",
+    "title": "Access-control, intercom and WisKey screens on the generated wire types (review FE2-14)",
+    "statement": "Access-control, intercom and WisKey screens on the generated wire types (review FE2-14); merged into the 2.58.0 train, change note docs/changes/WIRE-ACCESS-2580.md.",
+    "task_ids": [
+      "WIRE-ACCESS-2580"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-WIRE-ACCESS-2580-1"
+    ]
+  },
+  {
+    "id": "R-CAL-MINE-SPECS-2580-1",
+    "title": "Calendar connections hide 'link calendar' on another person's connection; sessions / remote sign-in specs get their own data",
+    "statement": "Calendar connections hide 'link calendar' on another person's connection; sessions / remote sign-in specs get their own data; merged into the 2.58.0 train, change note docs/changes/CAL-MINE-SPECS-2580.md.",
+    "task_ids": [
+      "CAL-MINE-SPECS-2580"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-CAL-MINE-SPECS-2580-1"
+    ]
+  },
+  {
+    "id": "R-CAL-BILL-2580-1",
+    "title": "Calendar sync, billing, bus times and WhatsApp pacing (fourth deep review of 2.57)",
+    "statement": "Calendar sync, billing, bus times and WhatsApp pacing (fourth deep review of 2.57); merged into the 2.58.0 train, change note docs/changes/CAL-BILL-2580.md.",
+    "task_ids": [
+      "CAL-BILL-2580"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-CAL-BILL-2580-1"
+    ]
+  },
+  {
+    "id": "R-CAL-BILL-FIX6-2580-1",
+    "title": "Calendar sync fixes of the sixth deep review (group R258B) on top of CAL-BILL-2580; migration 0229",
+    "statement": "Calendar sync fixes of the sixth deep review (group R258B) on top of CAL-BILL-2580; migration 0229; merged into the 2.58.0 train, change note docs/changes/CAL-BILL-FIX6-2580.md.",
+    "task_ids": [
+      "CAL-BILL-FIX6-2580"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-CAL-BILL-FIX6-2580-1"
+    ]
+  },
+  {
+    "id": "R-FE5-2580-1",
+    "title": "Low findings of the fifth frontend-core review (FE5-01 .. FE5-07)",
+    "statement": "Low findings of the fifth frontend-core review (FE5-01 .. FE5-07); merged into the 2.58.0 train, change note docs/changes/FE5-2580.md.",
+    "task_ids": [
+      "FE5-2580"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-FE5-2580-1"
+    ]
+  },
+  {
+    "id": "R-WA4-2580-1",
+    "title": "Fourth deep review of the WisKey access area (WA4-01..04, 06..11)",
+    "statement": "Fourth deep review of the WisKey access area (WA4-01..04, 06..11); merged into the 2.58.0 train, change note docs/changes/WA4-2580.md.",
+    "task_ids": [
+      "WA4-2580"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-WA4-2580-1"
+    ]
+  },
+  {
+    "id": "R-PLAYBACK-DST-2580-1",
+    "title": "Playback across the clock change: follow-ups of FIX-VIDEO2-2570 VD2-04 / VD2-10",
+    "statement": "Playback across the clock change: follow-ups of FIX-VIDEO2-2570 VD2-04 / VD2-10; merged into the 2.58.0 train, change note docs/changes/PLAYBACK-DST-2580.md.",
+    "task_ids": [
+      "PLAYBACK-DST-2580"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-PLAYBACK-DST-2580-1"
+    ]
+  },
+  {
+    "id": "R-UTIL-FOLLOWUPS-2580-1",
+    "title": "Water alert log retention and pages, VAT card scheduled rate and delete, water estimate label, HACCP threshold setting",
+    "statement": "Water alert log retention and pages, VAT card scheduled rate and delete, water estimate label, HACCP threshold setting; merged into the 2.58.0 train, change note docs/changes/UTIL-FOLLOWUPS-2580.md.",
+    "task_ids": [
+      "UTIL-FOLLOWUPS-2580"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-UTIL-FOLLOWUPS-2580-1"
+    ]
+  },
+  {
+    "id": "R-SCHED-NESTED-2580-1",
+    "title": "A schedule's run-now judged for what its script / scene reaches; insights holds (CU2-20)",
+    "statement": "A schedule's run-now judged for what its script / scene reaches; insights holds (CU2-20); merged into the 2.58.0 train, change note docs/changes/SCHED-NESTED-2580.md.",
+    "task_ids": [
+      "SCHED-NESTED-2580"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SCHED-NESTED-2580-1"
+    ]
+  },
+  {
+    "id": "R-RFQ-SERVER-LIST-2580-1",
+    "title": "Requests-for-quote list paged and counted on the server",
+    "statement": "Requests-for-quote list paged and counted on the server; merged into the 2.58.0 train, change note docs/changes/RFQ-SERVER-LIST-2580.md.",
+    "task_ids": [
+      "RFQ-SERVER-LIST-2580"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RFQ-SERVER-LIST-2580-1"
+    ]
+  },
+  {
+    "id": "R-RFQ-FIX6-2580-1",
+    "title": "RFQ server list after the sixth deep review (R6RA-01, 03, 04, 05, 09, 10, 11, 15)",
+    "statement": "RFQ server list after the sixth deep review (R6RA-01, 03, 04, 05, 09, 10, 11, 15); merged into the 2.58.0 train, change note docs/changes/RFQ-FIX6-2580.md.",
+    "task_ids": [
+      "RFQ-FIX6-2580"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RFQ-FIX6-2580-1"
+    ]
+  },
+  {
+    "id": "R-SMALLFIX-SAFETY-2580-1",
+    "title": "Six small safety fixes for 2.58",
+    "statement": "Six small safety fixes for 2.58; merged into the 2.58.0 train, change note docs/changes/SMALLFIX-SAFETY-2580.md.",
+    "task_ids": [
+      "SMALLFIX-SAFETY-2580"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SMALLFIX-SAFETY-2580-1"
+    ]
+  },
+  {
+    "id": "R-HA2612-COMPAT-2580-1",
+    "title": "Home Assistant 2026.12 compatibility: the Lovelace card for non-admin users (bridge 0.10.11), X-Forwarded-Prefix dropped on the remote channel",
+    "statement": "Home Assistant 2026.12 compatibility: the Lovelace card for non-admin users (bridge 0.10.11), X-Forwarded-Prefix dropped on the remote channel; merged into the 2.58.0 train, change note docs/changes/HA2612-COMPAT-2580.md.",
+    "task_ids": [
+      "HA2612-COMPAT-2580"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-HA2612-COMPAT-2580-1"
+    ]
+  },
+  {
+    "id": "R-RELEASE-2580-TRAIN-1",
+    "title": "RELEASE-2580-TRAIN - the 2.58.0 train (carries the never-released 2.57 content)",
+    "statement": "The 2.58.0 train on release/2580-train (cut from release/2570-train 703b0f898, the 2.57 content never released on its own) passes ONE release gate with targeted re-runs, then is tagged, pushed and installed in the lab only after the owner's approval.",
+    "task_ids": [
+      "RELEASE-2580-TRAIN"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RELEASE-2580-TRAIN-1"
+    ]
   }
 ]

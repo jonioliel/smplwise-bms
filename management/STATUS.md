@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-11-29T12:01:04.452728+00:00
+Generated: 2026-12-08T10:48:04.550747+00:00
 
-Tasks: 822 | Requirements: 936 | Tests: 953 | Screens: 32
+Tasks: 839 | Requirements: 953 | Tests: 970 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -12,14 +12,14 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BACKLOG: 12
 - BLOCKED: 27
 - DONE: 517
-- IN_PROGRESS: 7
-- REVIEW: 259
+- IN_PROGRESS: 8
+- REVIEW: 275
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 35
-- V1: 727
+- V1: 744
 - V2: 29
 - V3: 3
 
@@ -877,3 +877,20 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [FIX-TK5-2573](tasks/FIX-TK5-2573.md) | V1 | REVIEW | Fifth deep review tickets fixes TK5-01..TK5-11, R6MT-01, R6MT-06: technician VAT default regression, budget release only when the work left the order, smaller ticket and directory fixes | — |
 | [FIX-CU5-2573](tasks/FIX-CU5-2573.md) | V1 | REVIEW | Fifth deep review comms / utilities fixes CU5-01..13 and R6MT-02: opening reading double charge, restored days, water night rule measured only, period comparisons, late bus rows, elevator bar shares | — |
 | [FIX-MH5-2573](tasks/FIX-MH5-2573.md) | V1 | REVIEW | Fifth deep review maps / home fixes MH5-01..MH5-11, MH4-01 remainder, R6SM-02: circuit switches are placements (no cross-building control), restore / publish paths checked | — |
+| [GATE-RUN2-FIX-2570](tasks/GATE-RUN2-FIX-2570.md) | V1 | REVIEW | Gate run 2 fixes of the 2.57 train: wire ratchet after FIX-TK5-2573 and stale tests after AUTOMATION3 / SA5 / VD4 / CORE3 / TK4 / FE-02 (test only) | — |
+| [GATE-RUN3-FIX-2570](tasks/GATE-RUN3-FIX-2570.md) | V1 | REVIEW | Gate run 3 fixes of the 2.57 train: MH4-05 guest-window time bomb and the second-factor fixture spec under load (test only) | — |
+| [GATE-ENGINE-2580](tasks/GATE-ENGINE-2580.md) | V1 | REVIEW | Release-gate engine: the --after anchor hole (CD5-01), heavy backend files in their own process, the engine install set (CD5-07) | — |
+| [WIRE-ACCESS-2580](tasks/WIRE-ACCESS-2580.md) | V1 | REVIEW | Access-control, intercom and WisKey screens on the generated wire types (review FE2-14) | — |
+| [CAL-MINE-SPECS-2580](tasks/CAL-MINE-SPECS-2580.md) | V1 | REVIEW | Calendar connections hide 'link calendar' on another person's connection; sessions / remote sign-in specs get their own data | — |
+| [CAL-BILL-2580](tasks/CAL-BILL-2580.md) | V1 | REVIEW | Calendar sync, billing, bus times and WhatsApp pacing (fourth deep review of 2.57) | — |
+| [CAL-BILL-FIX6-2580](tasks/CAL-BILL-FIX6-2580.md) | V1 | REVIEW | Calendar sync fixes of the sixth deep review (group R258B) on top of CAL-BILL-2580; migration 0229 | — |
+| [FE5-2580](tasks/FE5-2580.md) | V1 | REVIEW | Low findings of the fifth frontend-core review (FE5-01 .. FE5-07) | — |
+| [WA4-2580](tasks/WA4-2580.md) | V1 | REVIEW | Fourth deep review of the WisKey access area (WA4-01..04, 06..11) | — |
+| [PLAYBACK-DST-2580](tasks/PLAYBACK-DST-2580.md) | V1 | REVIEW | Playback across the clock change: follow-ups of FIX-VIDEO2-2570 VD2-04 / VD2-10 | — |
+| [UTIL-FOLLOWUPS-2580](tasks/UTIL-FOLLOWUPS-2580.md) | V1 | REVIEW | Water alert log retention and pages, VAT card scheduled rate and delete, water estimate label, HACCP threshold setting | — |
+| [SCHED-NESTED-2580](tasks/SCHED-NESTED-2580.md) | V1 | REVIEW | A schedule's run-now judged for what its script / scene reaches; insights holds (CU2-20) | — |
+| [RFQ-SERVER-LIST-2580](tasks/RFQ-SERVER-LIST-2580.md) | V1 | REVIEW | Requests-for-quote list paged and counted on the server | — |
+| [RFQ-FIX6-2580](tasks/RFQ-FIX6-2580.md) | V1 | REVIEW | RFQ server list after the sixth deep review (R6RA-01, 03, 04, 05, 09, 10, 11, 15) | — |
+| [SMALLFIX-SAFETY-2580](tasks/SMALLFIX-SAFETY-2580.md) | V1 | REVIEW | Six small safety fixes for 2.58 | — |
+| [HA2612-COMPAT-2580](tasks/HA2612-COMPAT-2580.md) | V1 | REVIEW | Home Assistant 2026.12 compatibility: the Lovelace card for non-admin users (bridge 0.10.11), X-Forwarded-Prefix dropped on the remote channel | — |
+| [RELEASE-2580-TRAIN](tasks/RELEASE-2580-TRAIN.md) | V1 | IN_PROGRESS | RELEASE-2580-TRAIN - the 2.58.0 train (carries the never-released 2.57 content) | — |

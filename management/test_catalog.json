@@ -24701,5 +24701,430 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-GATE-RUN2-FIX-2570-1",
+    "requirement_ids": [
+      "R-GATE-RUN2-FIX-2570-1"
+    ],
+    "task_ids": [
+      "GATE-RUN2-FIX-2570"
+    ],
+    "title": "Gate run 2 fixes of the 2.57 train: wire ratchet after FIX-TK5-2573 and stale tests after AUTOMATION3 / SA5 / VD4 / CORE3 / TK4 / FE-02 (test only)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Gate run 2 fixes of the 2.57 train: wire ratchet after FIX-TK5-2573 and stale tests after AUTOMATION3 / SA5 / VD4 / CORE3 / TK4 / FE-02 (test only); merged into the 2.58.0 train, change note docs/changes/GATE-RUN2-FIX-2570.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-08 (RELEASE-2580-TRAIN); NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-GATE-RUN3-FIX-2570-1",
+    "requirement_ids": [
+      "R-GATE-RUN3-FIX-2570-1"
+    ],
+    "task_ids": [
+      "GATE-RUN3-FIX-2570"
+    ],
+    "title": "Gate run 3 fixes of the 2.57 train: MH4-05 guest-window time bomb and the second-factor fixture spec under load (test only)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Gate run 3 fixes of the 2.57 train: MH4-05 guest-window time bomb and the second-factor fixture spec under load (test only); merged into the 2.58.0 train, change note docs/changes/GATE-RUN3-FIX-2570.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-08 (RELEASE-2580-TRAIN); NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-GATE-ENGINE-2580-1",
+    "requirement_ids": [
+      "R-GATE-ENGINE-2580-1"
+    ],
+    "task_ids": [
+      "GATE-ENGINE-2580"
+    ],
+    "title": "Release-gate engine: the --after anchor hole (CD5-01), heavy backend files in their own process, the engine install set (CD5-07)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Release-gate engine: the --after anchor hole (CD5-01), heavy backend files in their own process, the engine install set (CD5-07); merged into the 2.58.0 train, change note docs/changes/GATE-ENGINE-2580.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-08 (RELEASE-2580-TRAIN); NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-WIRE-ACCESS-2580-1",
+    "requirement_ids": [
+      "R-WIRE-ACCESS-2580-1"
+    ],
+    "task_ids": [
+      "WIRE-ACCESS-2580"
+    ],
+    "title": "Access-control, intercom and WisKey screens on the generated wire types (review FE2-14)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Access-control, intercom and WisKey screens on the generated wire types (review FE2-14); merged into the 2.58.0 train, change note docs/changes/WIRE-ACCESS-2580.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-08 (RELEASE-2580-TRAIN); NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-CAL-MINE-SPECS-2580-1",
+    "requirement_ids": [
+      "R-CAL-MINE-SPECS-2580-1"
+    ],
+    "task_ids": [
+      "CAL-MINE-SPECS-2580"
+    ],
+    "title": "Calendar connections hide 'link calendar' on another person's connection; sessions / remote sign-in specs get their own data",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Calendar connections hide 'link calendar' on another person's connection; sessions / remote sign-in specs get their own data; merged into the 2.58.0 train, change note docs/changes/CAL-MINE-SPECS-2580.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-08 (RELEASE-2580-TRAIN); NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-CAL-BILL-2580-1",
+    "requirement_ids": [
+      "R-CAL-BILL-2580-1"
+    ],
+    "task_ids": [
+      "CAL-BILL-2580"
+    ],
+    "title": "Calendar sync, billing, bus times and WhatsApp pacing (fourth deep review of 2.57)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Calendar sync, billing, bus times and WhatsApp pacing (fourth deep review of 2.57); merged into the 2.58.0 train, change note docs/changes/CAL-BILL-2580.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-08 (RELEASE-2580-TRAIN); NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-CAL-BILL-FIX6-2580-1",
+    "requirement_ids": [
+      "R-CAL-BILL-FIX6-2580-1"
+    ],
+    "task_ids": [
+      "CAL-BILL-FIX6-2580"
+    ],
+    "title": "Calendar sync fixes of the sixth deep review (group R258B) on top of CAL-BILL-2580; migration 0229",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Calendar sync fixes of the sixth deep review (group R258B) on top of CAL-BILL-2580; migration 0229; merged into the 2.58.0 train, change note docs/changes/CAL-BILL-FIX6-2580.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-08 (RELEASE-2580-TRAIN); NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-FE5-2580-1",
+    "requirement_ids": [
+      "R-FE5-2580-1"
+    ],
+    "task_ids": [
+      "FE5-2580"
+    ],
+    "title": "Low findings of the fifth frontend-core review (FE5-01 .. FE5-07)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Low findings of the fifth frontend-core review (FE5-01 .. FE5-07); merged into the 2.58.0 train, change note docs/changes/FE5-2580.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-08 (RELEASE-2580-TRAIN); NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-WA4-2580-1",
+    "requirement_ids": [
+      "R-WA4-2580-1"
+    ],
+    "task_ids": [
+      "WA4-2580"
+    ],
+    "title": "Fourth deep review of the WisKey access area (WA4-01..04, 06..11)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Fourth deep review of the WisKey access area (WA4-01..04, 06..11); merged into the 2.58.0 train, change note docs/changes/WA4-2580.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-08 (RELEASE-2580-TRAIN); NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-PLAYBACK-DST-2580-1",
+    "requirement_ids": [
+      "R-PLAYBACK-DST-2580-1"
+    ],
+    "task_ids": [
+      "PLAYBACK-DST-2580"
+    ],
+    "title": "Playback across the clock change: follow-ups of FIX-VIDEO2-2570 VD2-04 / VD2-10",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Playback across the clock change: follow-ups of FIX-VIDEO2-2570 VD2-04 / VD2-10; merged into the 2.58.0 train, change note docs/changes/PLAYBACK-DST-2580.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-08 (RELEASE-2580-TRAIN); NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-UTIL-FOLLOWUPS-2580-1",
+    "requirement_ids": [
+      "R-UTIL-FOLLOWUPS-2580-1"
+    ],
+    "task_ids": [
+      "UTIL-FOLLOWUPS-2580"
+    ],
+    "title": "Water alert log retention and pages, VAT card scheduled rate and delete, water estimate label, HACCP threshold setting",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Water alert log retention and pages, VAT card scheduled rate and delete, water estimate label, HACCP threshold setting; merged into the 2.58.0 train, change note docs/changes/UTIL-FOLLOWUPS-2580.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-08 (RELEASE-2580-TRAIN); NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-SCHED-NESTED-2580-1",
+    "requirement_ids": [
+      "R-SCHED-NESTED-2580-1"
+    ],
+    "task_ids": [
+      "SCHED-NESTED-2580"
+    ],
+    "title": "A schedule's run-now judged for what its script / scene reaches; insights holds (CU2-20)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "A schedule's run-now judged for what its script / scene reaches; insights holds (CU2-20); merged into the 2.58.0 train, change note docs/changes/SCHED-NESTED-2580.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-08 (RELEASE-2580-TRAIN); NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-RFQ-SERVER-LIST-2580-1",
+    "requirement_ids": [
+      "R-RFQ-SERVER-LIST-2580-1"
+    ],
+    "task_ids": [
+      "RFQ-SERVER-LIST-2580"
+    ],
+    "title": "Requests-for-quote list paged and counted on the server",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Requests-for-quote list paged and counted on the server; merged into the 2.58.0 train, change note docs/changes/RFQ-SERVER-LIST-2580.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-08 (RELEASE-2580-TRAIN); NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-RFQ-FIX6-2580-1",
+    "requirement_ids": [
+      "R-RFQ-FIX6-2580-1"
+    ],
+    "task_ids": [
+      "RFQ-FIX6-2580"
+    ],
+    "title": "RFQ server list after the sixth deep review (R6RA-01, 03, 04, 05, 09, 10, 11, 15)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "RFQ server list after the sixth deep review (R6RA-01, 03, 04, 05, 09, 10, 11, 15); merged into the 2.58.0 train, change note docs/changes/RFQ-FIX6-2580.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-08 (RELEASE-2580-TRAIN); NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-SMALLFIX-SAFETY-2580-1",
+    "requirement_ids": [
+      "R-SMALLFIX-SAFETY-2580-1"
+    ],
+    "task_ids": [
+      "SMALLFIX-SAFETY-2580"
+    ],
+    "title": "Six small safety fixes for 2.58",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Six small safety fixes for 2.58; merged into the 2.58.0 train, change note docs/changes/SMALLFIX-SAFETY-2580.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-08 (RELEASE-2580-TRAIN); NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-HA2612-COMPAT-2580-1",
+    "requirement_ids": [
+      "R-HA2612-COMPAT-2580-1"
+    ],
+    "task_ids": [
+      "HA2612-COMPAT-2580"
+    ],
+    "title": "Home Assistant 2026.12 compatibility: the Lovelace card for non-admin users (bridge 0.10.11), X-Forwarded-Prefix dropped on the remote channel",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Home Assistant 2026.12 compatibility: the Lovelace card for non-admin users (bridge 0.10.11), X-Forwarded-Prefix dropped on the remote channel; merged into the 2.58.0 train, change note docs/changes/HA2612-COMPAT-2580.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-08 (RELEASE-2580-TRAIN); NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-RELEASE-2580-TRAIN-1",
+    "requirement_ids": [
+      "R-RELEASE-2580-TRAIN-1"
+    ],
+    "task_ids": [
+      "RELEASE-2580-TRAIN"
+    ],
+    "title": "RELEASE-2580-TRAIN - the 2.58.0 train (carries the never-released 2.57 content)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The 2.58.0 train on release/2580-train (cut from release/2570-train 703b0f898, the 2.57 content never released on its own) passes ONE release gate with targeted re-runs, then is tagged, pushed and installed in the lab only after the owner's approval.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-08 (RELEASE-2580-TRAIN); NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]

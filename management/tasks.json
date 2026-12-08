@@ -33598,7 +33598,8 @@
     ],
     "evidence": [
       "2026-11-28 (RELEASE-2570-TRAIN): release/2570-train at v2.56.0 6ea807b2e. Merged: FIX-WISKEY-2570, FIX-COMMS-2570, FIX-FE-2570, FIX-HOME-MAPS-2570 (no conflicts; m5.txt stray file dropped); version 2.57.0, DRAFT changelog. Checks in docs/changes/RELEASE-2570-TRAIN.md. More fix rows to come from the lead. UI NOT rebuilt; gate NOT_RUN; nothing released.",
-      "2026-11-28 (RELEASE-2570-TRAIN): all 20 rows merged (lead: all rows in); train fixes, checks and install steps in docs/changes/RELEASE-2570-TRAIN.md. UI rebuild next; gate NOT_RUN (the lead's)."
+      "2026-11-28 (RELEASE-2570-TRAIN): all 20 rows merged (lead: all rows in); train fixes, checks and install steps in docs/changes/RELEASE-2570-TRAIN.md. UI rebuild next; gate NOT_RUN (the lead's).",
+      "2026-12-08 (RELEASE-2580-TRAIN): 2.57.0 was never tagged. Gate runs 2-5 on release/2570-train (run 4 FULL at 703b0f898: 0 real test failures, one crashed preview chunk; run 5 cut short by the runner's ssh outage). Lead decision 08.12: no separate 2.57.0 - the train is folded into RELEASE-2580-TRAIN (release/2580-train, version 2.58.0) and released there."
     ],
     "owner": null,
     "commit": null,
@@ -35239,6 +35240,652 @@
     ],
     "owner": null,
     "commit": "9f7449395",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "GATE-RUN2-FIX-2570",
+    "title": "Gate run 2 fixes of the 2.57 train: wire ratchet after FIX-TK5-2573 and stale tests after AUTOMATION3 / SA5 / VD4 / CORE3 / TK4 / FE-02 (test only)",
+    "epic": "QA",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Gate run 2 fixes of the 2.57 train: wire ratchet after FIX-TK5-2573 and stale tests after AUTOMATION3 / SA5 / VD4 / CORE3 / TK4 / FE-02 (test only); merged into the 2.58.0 train, change note docs/changes/GATE-RUN2-FIX-2570.md."
+    ],
+    "requirement_ids": [
+      "R-GATE-RUN2-FIX-2570-1"
+    ],
+    "test_ids": [
+      "AT-GATE-RUN2-FIX-2570-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/GATE-RUN2-FIX-2570, change note docs/changes/GATE-RUN2-FIX-2570.md, tests"
+    ],
+    "evidence": [
+      "2026-12-08 (RELEASE-2580-TRAIN): Registered at the 2.58 cut. pilot/GATE-RUN2-FIX-2570 head 5bb6fd6a9 merged c3a352e63 into release/2570-train (folded into release/2580-train: 2.57.0 was never released). Change note docs/changes/GATE-RUN2-FIX-2570.md. Target 2.58.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks and the release gate are in docs/changes/RELEASE-2580-TRAIN.md)."
+    ],
+    "owner": null,
+    "commit": "5bb6fd6a9",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "GATE-RUN3-FIX-2570",
+    "title": "Gate run 3 fixes of the 2.57 train: MH4-05 guest-window time bomb and the second-factor fixture spec under load (test only)",
+    "epic": "QA",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Gate run 3 fixes of the 2.57 train: MH4-05 guest-window time bomb and the second-factor fixture spec under load (test only); merged into the 2.58.0 train, change note docs/changes/GATE-RUN3-FIX-2570.md."
+    ],
+    "requirement_ids": [
+      "R-GATE-RUN3-FIX-2570-1"
+    ],
+    "test_ids": [
+      "AT-GATE-RUN3-FIX-2570-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/GATE-RUN3-FIX-2570, change note docs/changes/GATE-RUN3-FIX-2570.md, tests"
+    ],
+    "evidence": [
+      "2026-12-08 (RELEASE-2580-TRAIN): Registered at the 2.58 cut. pilot/GATE-RUN3-FIX-2570 head 682f269ef merged 703b0f898 into release/2570-train (folded into release/2580-train: 2.57.0 was never released). Change note docs/changes/GATE-RUN3-FIX-2570.md. Target 2.58.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks and the release gate are in docs/changes/RELEASE-2580-TRAIN.md)."
+    ],
+    "owner": null,
+    "commit": "682f269ef",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "GATE-ENGINE-2580",
+    "title": "Release-gate engine: the --after anchor hole (CD5-01), heavy backend files in their own process, the engine install set (CD5-07)",
+    "epic": "QA",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Release-gate engine: the --after anchor hole (CD5-01), heavy backend files in their own process, the engine install set (CD5-07); merged into the 2.58.0 train, change note docs/changes/GATE-ENGINE-2580.md."
+    ],
+    "requirement_ids": [
+      "R-GATE-ENGINE-2580-1"
+    ],
+    "test_ids": [
+      "AT-GATE-ENGINE-2580-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/GATE-ENGINE-2580, change note docs/changes/GATE-ENGINE-2580.md, tests"
+    ],
+    "evidence": [
+      "2026-12-08 (RELEASE-2580-TRAIN): Registered at the 2.58 cut. pilot/GATE-ENGINE-2580 head 2e92a1aee merged 9c8f7a1eb into release/2580-train. Change note docs/changes/GATE-ENGINE-2580.md. Target 2.58.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks and the release gate are in docs/changes/RELEASE-2580-TRAIN.md)."
+    ],
+    "owner": null,
+    "commit": "2e92a1aee",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "WIRE-ACCESS-2580",
+    "title": "Access-control, intercom and WisKey screens on the generated wire types (review FE2-14)",
+    "epic": "ACCESS",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Access-control, intercom and WisKey screens on the generated wire types (review FE2-14); merged into the 2.58.0 train, change note docs/changes/WIRE-ACCESS-2580.md."
+    ],
+    "requirement_ids": [
+      "R-WIRE-ACCESS-2580-1"
+    ],
+    "test_ids": [
+      "AT-WIRE-ACCESS-2580-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/WIRE-ACCESS-2580, change note docs/changes/WIRE-ACCESS-2580.md, tests"
+    ],
+    "evidence": [
+      "2026-12-08 (RELEASE-2580-TRAIN): Registered at the 2.58 cut. pilot/WIRE-ACCESS-2580 head 64a1b445d merged 761eef1ee into release/2580-train. Change note docs/changes/WIRE-ACCESS-2580.md. Target 2.58.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks and the release gate are in docs/changes/RELEASE-2580-TRAIN.md)."
+    ],
+    "owner": null,
+    "commit": "64a1b445d",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "CAL-MINE-SPECS-2580",
+    "title": "Calendar connections hide 'link calendar' on another person's connection; sessions / remote sign-in specs get their own data",
+    "epic": "TIME",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Calendar connections hide 'link calendar' on another person's connection; sessions / remote sign-in specs get their own data; merged into the 2.58.0 train, change note docs/changes/CAL-MINE-SPECS-2580.md."
+    ],
+    "requirement_ids": [
+      "R-CAL-MINE-SPECS-2580-1"
+    ],
+    "test_ids": [
+      "AT-CAL-MINE-SPECS-2580-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/CAL-MINE-SPECS-2580, change note docs/changes/CAL-MINE-SPECS-2580.md, tests"
+    ],
+    "evidence": [
+      "2026-12-08 (RELEASE-2580-TRAIN): Registered at the 2.58 cut. pilot/CAL-MINE-SPECS-2580 head 394a9dcba merged 0de3a6aaf into release/2580-train. Change note docs/changes/CAL-MINE-SPECS-2580.md. Target 2.58.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks and the release gate are in docs/changes/RELEASE-2580-TRAIN.md)."
+    ],
+    "owner": null,
+    "commit": "394a9dcba",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "CAL-BILL-2580",
+    "title": "Calendar sync, billing, bus times and WhatsApp pacing (fourth deep review of 2.57)",
+    "epic": "TIME",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Calendar sync, billing, bus times and WhatsApp pacing (fourth deep review of 2.57); merged into the 2.58.0 train, change note docs/changes/CAL-BILL-2580.md."
+    ],
+    "requirement_ids": [
+      "R-CAL-BILL-2580-1"
+    ],
+    "test_ids": [
+      "AT-CAL-BILL-2580-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/CAL-BILL-2580, change note docs/changes/CAL-BILL-2580.md, tests"
+    ],
+    "evidence": [
+      "2026-12-08 (RELEASE-2580-TRAIN): Registered at the 2.58 cut. pilot/CAL-BILL-2580 head 684039c8a contained in pilot/CAL-BILL-FIX6-2580 (merge 085c9daa4) into release/2580-train. Change note docs/changes/CAL-BILL-2580.md. Target 2.58.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks and the release gate are in docs/changes/RELEASE-2580-TRAIN.md)."
+    ],
+    "owner": null,
+    "commit": "684039c8a",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "CAL-BILL-FIX6-2580",
+    "title": "Calendar sync fixes of the sixth deep review (group R258B) on top of CAL-BILL-2580; migration 0229",
+    "epic": "TIME",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Calendar sync fixes of the sixth deep review (group R258B) on top of CAL-BILL-2580; migration 0229; merged into the 2.58.0 train, change note docs/changes/CAL-BILL-FIX6-2580.md."
+    ],
+    "requirement_ids": [
+      "R-CAL-BILL-FIX6-2580-1"
+    ],
+    "test_ids": [
+      "AT-CAL-BILL-FIX6-2580-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/CAL-BILL-FIX6-2580, change note docs/changes/CAL-BILL-FIX6-2580.md, tests"
+    ],
+    "evidence": [
+      "2026-12-08 (RELEASE-2580-TRAIN): Registered at the 2.58 cut. pilot/CAL-BILL-FIX6-2580 head 684039c8a merged 085c9daa4 into release/2580-train. Change note docs/changes/CAL-BILL-FIX6-2580.md. Target 2.58.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks and the release gate are in docs/changes/RELEASE-2580-TRAIN.md)."
+    ],
+    "owner": null,
+    "commit": "684039c8a",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "FE5-2580",
+    "title": "Low findings of the fifth frontend-core review (FE5-01 .. FE5-07)",
+    "epic": "UX",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Low findings of the fifth frontend-core review (FE5-01 .. FE5-07); merged into the 2.58.0 train, change note docs/changes/FE5-2580.md."
+    ],
+    "requirement_ids": [
+      "R-FE5-2580-1"
+    ],
+    "test_ids": [
+      "AT-FE5-2580-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/FE5-2580, change note docs/changes/FE5-2580.md, tests"
+    ],
+    "evidence": [
+      "2026-12-08 (RELEASE-2580-TRAIN): Registered at the 2.58 cut. pilot/FE5-2580 head 7248fd41f merged 4bcb1143e into release/2580-train. Change note docs/changes/FE5-2580.md. Target 2.58.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks and the release gate are in docs/changes/RELEASE-2580-TRAIN.md)."
+    ],
+    "owner": null,
+    "commit": "7248fd41f",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "WA4-2580",
+    "title": "Fourth deep review of the WisKey access area (WA4-01..04, 06..11)",
+    "epic": "ACCESS",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Fourth deep review of the WisKey access area (WA4-01..04, 06..11); merged into the 2.58.0 train, change note docs/changes/WA4-2580.md."
+    ],
+    "requirement_ids": [
+      "R-WA4-2580-1"
+    ],
+    "test_ids": [
+      "AT-WA4-2580-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/WA4-2580, change note docs/changes/WA4-2580.md, tests"
+    ],
+    "evidence": [
+      "2026-12-08 (RELEASE-2580-TRAIN): Registered at the 2.58 cut. pilot/WA4-2580 head 8e08a030a merged 53449e401 into release/2580-train. Change note docs/changes/WA4-2580.md. Target 2.58.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks and the release gate are in docs/changes/RELEASE-2580-TRAIN.md)."
+    ],
+    "owner": null,
+    "commit": "8e08a030a",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "PLAYBACK-DST-2580",
+    "title": "Playback across the clock change: follow-ups of FIX-VIDEO2-2570 VD2-04 / VD2-10",
+    "epic": "RECORDINGS",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Playback across the clock change: follow-ups of FIX-VIDEO2-2570 VD2-04 / VD2-10; merged into the 2.58.0 train, change note docs/changes/PLAYBACK-DST-2580.md."
+    ],
+    "requirement_ids": [
+      "R-PLAYBACK-DST-2580-1"
+    ],
+    "test_ids": [
+      "AT-PLAYBACK-DST-2580-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/PLAYBACK-DST-2580, change note docs/changes/PLAYBACK-DST-2580.md, tests"
+    ],
+    "evidence": [
+      "2026-12-08 (RELEASE-2580-TRAIN): Registered at the 2.58 cut. pilot/PLAYBACK-DST-2580 head 5e3888dcd merged 9488e69d6 into release/2580-train. Change note docs/changes/PLAYBACK-DST-2580.md. Target 2.58.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks and the release gate are in docs/changes/RELEASE-2580-TRAIN.md)."
+    ],
+    "owner": null,
+    "commit": "5e3888dcd",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "UTIL-FOLLOWUPS-2580",
+    "title": "Water alert log retention and pages, VAT card scheduled rate and delete, water estimate label, HACCP threshold setting",
+    "epic": "OPS",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Water alert log retention and pages, VAT card scheduled rate and delete, water estimate label, HACCP threshold setting; merged into the 2.58.0 train, change note docs/changes/UTIL-FOLLOWUPS-2580.md."
+    ],
+    "requirement_ids": [
+      "R-UTIL-FOLLOWUPS-2580-1"
+    ],
+    "test_ids": [
+      "AT-UTIL-FOLLOWUPS-2580-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/UTIL-FOLLOWUPS-2580, change note docs/changes/UTIL-FOLLOWUPS-2580.md, tests"
+    ],
+    "evidence": [
+      "2026-12-08 (RELEASE-2580-TRAIN): Registered at the 2.58 cut. pilot/UTIL-FOLLOWUPS-2580 head c18d74193 merged 0d763e4be into release/2580-train. Change note docs/changes/UTIL-FOLLOWUPS-2580.md. Target 2.58.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks and the release gate are in docs/changes/RELEASE-2580-TRAIN.md)."
+    ],
+    "owner": null,
+    "commit": "c18d74193",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "SCHED-NESTED-2580",
+    "title": "A schedule's run-now judged for what its script / scene reaches; insights holds (CU2-20)",
+    "epic": "AUTOMATION",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "A schedule's run-now judged for what its script / scene reaches; insights holds (CU2-20); merged into the 2.58.0 train, change note docs/changes/SCHED-NESTED-2580.md."
+    ],
+    "requirement_ids": [
+      "R-SCHED-NESTED-2580-1"
+    ],
+    "test_ids": [
+      "AT-SCHED-NESTED-2580-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/SCHED-NESTED-2580, change note docs/changes/SCHED-NESTED-2580.md, tests"
+    ],
+    "evidence": [
+      "2026-12-08 (RELEASE-2580-TRAIN): Registered at the 2.58 cut. pilot/SCHED-NESTED-2580 head 5fed5a982 merged 1f01167e3 into release/2580-train. Change note docs/changes/SCHED-NESTED-2580.md. Target 2.58.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks and the release gate are in docs/changes/RELEASE-2580-TRAIN.md)."
+    ],
+    "owner": null,
+    "commit": "5fed5a982",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "RFQ-SERVER-LIST-2580",
+    "title": "Requests-for-quote list paged and counted on the server",
+    "epic": "TICKETS",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Requests-for-quote list paged and counted on the server; merged into the 2.58.0 train, change note docs/changes/RFQ-SERVER-LIST-2580.md."
+    ],
+    "requirement_ids": [
+      "R-RFQ-SERVER-LIST-2580-1"
+    ],
+    "test_ids": [
+      "AT-RFQ-SERVER-LIST-2580-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/RFQ-SERVER-LIST-2580, change note docs/changes/RFQ-SERVER-LIST-2580.md, tests"
+    ],
+    "evidence": [
+      "2026-12-08 (RELEASE-2580-TRAIN): Registered at the 2.58 cut. pilot/RFQ-SERVER-LIST-2580 head c80d3260a contained in pilot/RFQ-FIX6-2580 (merge 48a23e9a0) into release/2580-train. Change note docs/changes/RFQ-SERVER-LIST-2580.md. Target 2.58.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks and the release gate are in docs/changes/RELEASE-2580-TRAIN.md)."
+    ],
+    "owner": null,
+    "commit": "c80d3260a",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "RFQ-FIX6-2580",
+    "title": "RFQ server list after the sixth deep review (R6RA-01, 03, 04, 05, 09, 10, 11, 15)",
+    "epic": "TICKETS",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "RFQ server list after the sixth deep review (R6RA-01, 03, 04, 05, 09, 10, 11, 15); merged into the 2.58.0 train, change note docs/changes/RFQ-FIX6-2580.md."
+    ],
+    "requirement_ids": [
+      "R-RFQ-FIX6-2580-1"
+    ],
+    "test_ids": [
+      "AT-RFQ-FIX6-2580-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/RFQ-FIX6-2580, change note docs/changes/RFQ-FIX6-2580.md, tests"
+    ],
+    "evidence": [
+      "2026-12-08 (RELEASE-2580-TRAIN): Registered at the 2.58 cut. pilot/RFQ-FIX6-2580 head c80d3260a merged 48a23e9a0 into release/2580-train. Change note docs/changes/RFQ-FIX6-2580.md. Target 2.58.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks and the release gate are in docs/changes/RELEASE-2580-TRAIN.md)."
+    ],
+    "owner": null,
+    "commit": "c80d3260a",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "SMALLFIX-SAFETY-2580",
+    "title": "Six small safety fixes for 2.58",
+    "epic": "SECURITY",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Six small safety fixes for 2.58; merged into the 2.58.0 train, change note docs/changes/SMALLFIX-SAFETY-2580.md."
+    ],
+    "requirement_ids": [
+      "R-SMALLFIX-SAFETY-2580-1"
+    ],
+    "test_ids": [
+      "AT-SMALLFIX-SAFETY-2580-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/SMALLFIX-SAFETY-2580, change note docs/changes/SMALLFIX-SAFETY-2580.md, tests"
+    ],
+    "evidence": [
+      "2026-12-08 (RELEASE-2580-TRAIN): Registered at the 2.58 cut. pilot/SMALLFIX-SAFETY-2580 head 6ed887162 merged be3bc43da into release/2580-train. Change note docs/changes/SMALLFIX-SAFETY-2580.md. Target 2.58.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks and the release gate are in docs/changes/RELEASE-2580-TRAIN.md)."
+    ],
+    "owner": null,
+    "commit": "6ed887162",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "HA2612-COMPAT-2580",
+    "title": "Home Assistant 2026.12 compatibility: the Lovelace card for non-admin users (bridge 0.10.11), X-Forwarded-Prefix dropped on the remote channel",
+    "epic": "HA",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Home Assistant 2026.12 compatibility: the Lovelace card for non-admin users (bridge 0.10.11), X-Forwarded-Prefix dropped on the remote channel; merged into the 2.58.0 train, change note docs/changes/HA2612-COMPAT-2580.md."
+    ],
+    "requirement_ids": [
+      "R-HA2612-COMPAT-2580-1"
+    ],
+    "test_ids": [
+      "AT-HA2612-COMPAT-2580-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/HA2612-COMPAT-2580, change note docs/changes/HA2612-COMPAT-2580.md, tests"
+    ],
+    "evidence": [
+      "2026-12-08 (RELEASE-2580-TRAIN): Registered at the 2.58 cut. pilot/HA2612-COMPAT-2580 head bfb597570 merged 299bda15a into release/2580-train. Change note docs/changes/HA2612-COMPAT-2580.md. Target 2.58.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks and the release gate are in docs/changes/RELEASE-2580-TRAIN.md)."
+    ],
+    "owner": null,
+    "commit": "bfb597570",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "RELEASE-2580-TRAIN",
+    "title": "RELEASE-2580-TRAIN - the 2.58.0 train (carries the never-released 2.57 content)",
+    "epic": "SECURITY",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "release",
+    "requires_hardware": false,
+    "acceptance": [
+      "The 2.58.0 train on release/2580-train (cut from release/2570-train 703b0f898, the 2.57 content never released on its own) passes ONE release gate with targeted re-runs, then is tagged, pushed and installed in the lab only after the owner's approval."
+    ],
+    "requirement_ids": [
+      "R-RELEASE-2580-TRAIN-1"
+    ],
+    "test_ids": [
+      "AT-RELEASE-2580-TRAIN-1"
+    ],
+    "status": "IN_PROGRESS",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Train merges (2.57 train + 11 rows of 2.58 + HA2612-COMPAT-2580), version 2.58.0, bilingual changelog, registry, the UI rebuild, the release gate on the runner; the tag and the publish are the lead's after the owner's approval"
+    ],
+    "evidence": [
+      "2026-12-08 (RELEASE-2580-TRAIN): release/2580-train cut from release/2570-train 703b0f898 (2.57.0 never tagged; lead decision 08.12: no separate 2.57.0). 11 rows + HA2612-COMPAT-2580 merged (head 299bda15a); version 2.58.0; registry; UI rebuild and the release gate on the runner - results in docs/changes/RELEASE-2580-TRAIN.md."
+    ],
+    "owner": null,
+    "commit": null,
     "actual_cost_usd": null
   }
 ]
