@@ -3,7 +3,7 @@
  * cameras the user may see on the wall (every recorder, camera scope and disabled recorders already applied by the caller), plus a
  * final "all" option. Pure logic: unit-tested without a page.
  */
-const COUNT_STEPS: readonly number[] = [1, 2, 4, 6, 8, 9, 12, 16, 20, 25, 32, 40, 48, 64, 80, 100];
+export const COUNT_STEPS: readonly number[] = [1, 2, 4, 6, 8, 9, 12, 16, 20, 25, 32, 40, 48, 64, 80, 100];
 /** The stored / in-memory value of "all". */
 export const COUNT_ALL = 9999;
 export const COUNT_ALL_ID = 'all';
@@ -37,4 +37,22 @@ export function parseStoredCount(raw: string | null | undefined): number {
 
 export const storeCount = (n: number): string => (n === COUNT_ALL ? COUNT_ALL_ID : String(n));
 
-export const COLUMN_CHOICES: readonly number[] = [0, 1, 2, 3, 4, 5, 6];
+/** CAMWALL-SCALE-2590 (owner 08.12): up to 8 columns - an 8 x 6 page of 48 tiles on a large TV. */
+export const COLUMN_CHOICES: readonly number[] = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+
+/** CAMWALL-SCALE-2590: the per-page choices under the page maximum (`ui.wall_layout_max`, a ladder step). "all" is offered only while every
+ * camera fits one page; above it the maximum itself is the largest choice and the cameras page. */
+export function pageChoices(total: number, max: number): { steps: number[]; all: boolean } {
+  const steps = countLadder(total).filter((n) => n <= max);
+  if (total > max && !steps.includes(max)) steps.push(max);
+  return { steps, all: total <= max };
+}
+
+/** The option the per-page dropdown marks: as countChoiceId while all cameras fit one page, else the choice capped at the maximum. */
+export function pageChoiceId(count: number, total: number, max: number): string {
+  if (total <= max) return countChoiceId(count, total);
+  return String(count === COUNT_ALL ? max : Math.min(count, max));
+}
+
+/** Tiles a page shows: the choice capped by what exists and by the page maximum. */
+export const pageSize = (count: number, total: number, max: number): number => Math.min(effectiveCount(count, total), Math.max(1, max));

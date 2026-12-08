@@ -9,6 +9,7 @@
  *     whole frame with bands); a tile that spans several columns keeps `fill` (owner decision 2026-09-27).
  */
 import type { Transport } from '../api/media';
+import { COUNT_STEPS } from './wall-count';
 
 /** How many pages `total` items make at `size` per page (always at least one page; size <= 0 = everything on one page). */
 export function pageCount(total: number, size: number): number {
@@ -82,4 +83,42 @@ export function wallFitSetting(raw: unknown): 'cover' | 'contain' {
  * tile follows the installation's choice. */
 export function wallTileFit(raw: unknown, span: number): 'cover' | 'contain' | 'fill' {
   return span > 1 ? 'fill' : wallFitSetting(raw);
+}
+
+// ---------- CAMWALL-SCALE-2590 part 2: the page maximum, the per-page live budget, the stills-only rule, the kiosk rotation ----------
+
+/** A stored numeric setting (a number or its string) clamped to [min, max]; anything unusable = `def`. */
+export function settingInt(raw: unknown, def: number, min: number, max: number): number {
+  const n = typeof raw === 'number' ? raw : Number(String(raw ?? '').trim() || NaN);
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : def;
+}
+
+/** `ui.wall_layout_max`: the most tiles one wall page shows ("all cameras" included); more cameras = more pages. */
+const WALL_LAYOUT_MAX_DEFAULT = 48;
+/** Snapped down to a step of the wall's per-page ladder (4 ... 100), so the largest choice is always one the browser can keep. */
+export function wallLayoutMax(raw: unknown): number {
+  const n = settingInt(raw, WALL_LAYOUT_MAX_DEFAULT, 4, 100);
+  return [...COUNT_STEPS].reverse().find((s) => s <= n) ?? 4;
+}
+
+/** `media.wall_live_per_page` and `media.wall_stills_above` (0 = never) as the wall and the kiosk read them. */
+const PAGE_LIVE_DEFAULT = 16;
+const STILLS_ABOVE_DEFAULT = 48;
+
+/** The live tiles one page may hold: the channel's cap (media.max_live_sessions, remote.max_live_streams - effectiveLiveCap) and the
+ * per-page budget, the smaller wins; 0 when the page has more tiles than `media.wall_stills_above` (refreshing stills only). */
+export function pageLiveCap(channelCap: number, perPageRaw: unknown, tiles: number, stillsAboveRaw: unknown): number {
+  const stillsAbove = settingInt(stillsAboveRaw, STILLS_ABOVE_DEFAULT, 0, 100);
+  if (stillsAbove > 0 && tiles > stillsAbove) return 0;
+  return Math.max(0, Math.min(channelCap, settingInt(perPageRaw, PAGE_LIVE_DEFAULT, 1, 64)));
+}
+
+/** A page of more tiles than this never plays the main (high) profile, whatever the choice: 48 tiles are 48 sub streams, not 48 main. */
+export const MAIN_MAX_TILES = 16;
+export const pageProfile = (profile: 'sub' | 'main', tiles: number): 'sub' | 'main' => (tiles > MAIN_MAX_TILES ? 'sub' : profile);
+
+/** Seconds a kiosk page stays: the address's `rotate` when it carries one (0 included), else `ui.kiosk_rotate_s` (0 = no rotation). */
+export function kioskRotateS(urlRaw: string | null, settingRaw: unknown): number {
+  if (urlRaw != null && urlRaw.trim() !== '') return settingInt(urlRaw, 0, 0, 3600);
+  return settingInt(settingRaw, 0, 0, 3600);
 }

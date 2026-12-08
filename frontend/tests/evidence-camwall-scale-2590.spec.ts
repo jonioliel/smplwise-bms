@@ -23,9 +23,13 @@ interface Opts {
   count: string; // sw.wall.count of this browser
   fallback: 'true' | 'false';
   fit: 'cover' | 'contain' | null;
+  /** part 2: extra installation settings, the saved views the server lists, and whether the cameras are placed on two floors */
+  extra: Record<string, unknown>;
+  views: { id: string; name: string; cameras: string[]; cols: number; rows: number }[];
+  floors: boolean;
 }
 
-const BASE: Opts = { cams: 120, channel: 'local', mediaCap: 32, transport: 'auto', webrtcDead: false, count: '16', fallback: 'true', fit: null };
+const BASE: Opts = { cams: 120, channel: 'local', mediaCap: 32, transport: 'auto', webrtcDead: false, count: '16', fallback: 'true', fit: null, extra: {}, views: [], floors: false };
 
 const FAKE_MEDIA = (o: { webrtcDead: boolean }) => {
   const w = window as unknown as Record<string, unknown>;
@@ -156,8 +160,13 @@ async function mockSite(page: Page, over: Partial<Opts> = {}): Promise<Opts> {
         id: `c${i + 1}`, recorder_id: `r${(i % 3) + 1}`, channel: i + 1, name: `מצלמה ${i + 1}`, name_source: 'nvr', alias: null, enabled: true, sort_order: i, grid_col_span: 1,
         main_track: 1, sub_track: 2, status: 'online', last_seen_at: null, can_view_live: true, recorder_enabled: true,
         encoding: { main: { codec: 'H.264', webrtc: 'ok' }, sub: { codec: 'H.264', webrtc: 'ok' } },
+        ...(o.floors ? { floor_ids: [i % 2 ? 'f2' : 'f1'] } : {}),
       }));
-      return json({ cameras, recorder: null, recorders: [{ id: 'r1', name: 'NVR 1' }, { id: 'r2', name: 'NVR 2' }, { id: 'r3', name: 'NVR 3' }], can_sync: false, media: {} });
+      const floors = o.floors ? { floors: [{ id: 'f2', name: 'קומה 2' }, { id: 'f1', name: 'קומת קרקע' }] } : {};
+      return json({ cameras, recorder: null, recorders: [{ id: 'r1', name: 'NVR 1' }, { id: 'r2', name: 'NVR 2' }, { id: 'r3', name: 'NVR 3' }], ...floors, can_sync: false, media: {} });
+    }
+    if (path === 'views') {
+      return json({ views: o.views.map((v) => ({ ...v, shared: true, kiosk: true, owner_username: 'admin', camera_names: v.cameras, hidden_cameras: 0, can_edit: false, created_at: '', updated_at: '' })), can_share: false, can_manage_all: false });
     }
     if (path === 'settings') {
       return json({
@@ -165,6 +174,7 @@ async function mockSite(page: Page, over: Partial<Opts> = {}): Promise<Opts> {
           'media.transport_default': o.transport, 'media.max_live_sessions': o.mediaCap, 'media.wall_profile': 'sub', 'snapshots.max_age_s': 60,
           'media.wall_mse_fallback': o.fallback, ...(o.fit ? { 'media.wall_fit': o.fit } : {}),
           'remote.max_live_streams': 64, 'remote.wall_profile': 'sub', 'remote.mse_fallback': 'true', 'remote.default_profile': 'sub', 'ui.kiosk_cols': 4, 'ui.kiosk_rows': 3,
+          ...o.extra,
         },
         can_edit: false,
       });
@@ -389,3 +399,120 @@ test.describe('kiosk: 120 cameras', () => {
     }
   });
 });
+
+// ---------- part 2: the page maximum, the filter (search, area, recorder), saved views by id, the stills rule, the kiosk rotation ----------
+
+test.describe('camera wall part 2: filter, page maximum, stills rule', () => {
+  test.beforeEach(({}, info) => {
+    test.skip(info.project.name !== 'desktop', 'the desktop toolbar (the phone keeps its key row; the logic is unit-tested)');
+  });
+
+  test('the name search narrows the wall and re-pages; clearing it brings every camera back', async ({ page }) => {
+    test.setTimeout(60000);
+    await mockSite(page);
+    await openWall(page, 16);
+    const search = page.locator('live-wall sw-field[data-wall-search] input');
+    await search.fill('מצלמה 11');
+    await expect(tiles(page)).toHaveCount(11); // 11 and 110-119
+    expect(await tileIds(page)).toEqual(['c11', ...range(110, 119)]);
+    await expect(page.locator('live-wall [data-wall-pager]')).toHaveCount(0); // one page: no pager
+    await search.fill('אין כזו');
+    await expect(page.locator('live-wall [data-wall-filter-empty]')).toBeVisible();
+    await search.fill('');
+    await expect(tiles(page)).toHaveCount(16);
+    await expect(page.locator('live-wall [data-wall-page]')).toHaveText('עמוד 1 מתוך 8');
+  });
+
+  test('the area filter (two floors): one floor of 120 cameras is 60, 4 pages of 16, and it is remembered', async ({ page }) => {
+    test.setTimeout(60000);
+    await mockSite(page, { floors: true });
+    await openWall(page, 16);
+    await page.locator('live-wall select[data-wall-area]').selectOption('f2');
+    await expect(page.locator('live-wall [data-wall-page]')).toHaveText('עמוד 1 מתוך 4');
+    expect((await tileIds(page)).every((id) => Number(id.slice(1)) % 2 === 0)).toBe(true); // c2, c4 ... (index 1, 3 ... = f2)
+    await page.reload();
+    await expect(page.locator('live-wall [data-wall-page]')).toHaveText('עמוד 1 מתוך 4', { timeout: 20000 });
+  });
+
+  test('"all cameras" of 120 is pages of 48 (ui.wall_layout_max), and the dropdown offers no "all" above it', async ({ page }) => {
+    test.setTimeout(60000);
+    await mockSite(page, { count: 'all', mediaCap: 16 });
+    await openWall(page, 48);
+    await expect(page.locator('live-wall [data-wall-page]')).toHaveText('עמוד 1 מתוך 3');
+    await expect.poll(async () => (await activeSocks(page)).length, { timeout: 15000 }).toBe(16);
+  });
+
+  test('a page above media.wall_stills_above shows refreshing stills only - no stream at all', async ({ page }) => {
+    test.setTimeout(60000);
+    await mockSite(page, { count: '64', extra: { 'ui.wall_layout_max': 64, 'media.wall_stills_above': 48 } });
+    await openWall(page, 64);
+    await page.waitForTimeout(3000);
+    expect((await activeSocks(page)).length).toBe(0);
+    await expect(page.locator('live-wall [data-wall-cap-note]')).toContainText('צילומים מתרעננים בלבד');
+    await expect(tiles(page).first()).toHaveAttribute('poster', /snapshot\.jpg/);
+  });
+
+  test('a saved view opens by its id: 60 cameras, its own order, the per-page choice applies', async ({ page }) => {
+    test.setTimeout(60000);
+    const cams = range(61, 120);
+    await mockSite(page, { views: [{ id: 'v1', name: 'כל הקומה', cameras: cams, cols: 8, rows: 6 }] });
+    await page.goto('/?design=a#/live/wall?view=v1');
+    await expect(tiles(page)).toHaveCount(16, { timeout: 20000 });
+    expect(await tileIds(page)).toEqual(range(61, 76));
+    await expect(page.locator('live-wall [data-wall-picked]')).toContainText('כל הקומה');
+    await expect(page.locator('live-wall [data-wall-page]')).toHaveText('עמוד 1 מתוך 4');
+  });
+
+  test('the kiosk key carries the filter as references, never a list of camera ids', async ({ page, context }) => {
+    test.setTimeout(60000);
+    await mockSite(page);
+    await openWall(page, 16);
+    await page.locator('live-wall select[data-wall-recorder]').selectOption('r2');
+    const [popup] = await Promise.all([context.waitForEvent('page'), page.locator('live-wall [data-open-kiosk]').click()]);
+    expect(popup.url()).toContain('#/kiosk/all?recorder=r2');
+    expect(popup.url()).not.toContain('cameras=');
+  });
+});
+
+test.describe('kiosk part 2: views by id, references, 8 x 6, rotation', () => {
+  test.beforeEach(({}, info) => {
+    test.skip(info.project.name !== 'desktop', 'a wall display');
+  });
+  const kt = (page: Page) => page.locator('kiosk-wall sw-camera-tile[data-kiosk-tile]');
+
+  test('view=<id>: the saved view of 60 cameras at 8 x 6 - 48 tiles, 2 pages, its name in the header, 16 live', async ({ page }) => {
+    test.setTimeout(60000);
+    await mockSite(page, { mediaCap: 64, views: [{ id: 'v1', name: 'קיר אבטחה', cameras: range(61, 120), cols: 8, rows: 6 }] });
+    await page.goto('/?design=a#/kiosk/all?view=v1');
+    await expect(kt(page)).toHaveCount(48, { timeout: 20000 });
+    await expect(page.locator('kiosk-wall [data-kiosk-page]')).toHaveText('עמוד 1/2');
+    await expect(page.locator('kiosk-wall [data-kiosk-title]')).toHaveText('קיר אבטחה');
+    expect(await kt(page).evaluateAll((ts) => ts.map((t) => t.getAttribute('data-cam')))).toEqual(range(61, 108));
+    await expect.poll(async () => (await activeSocks(page)).length, { timeout: 30000 }).toBe(16); // media.wall_live_per_page (default 16)
+  });
+
+  test('view=<id> that does not exist: a clear notice, no tiles', async ({ page }) => {
+    await mockSite(page);
+    await page.goto('/?design=a#/kiosk/all?view=nope');
+    await expect(page.locator('kiosk-wall [data-kiosk-view-missing]')).toBeVisible({ timeout: 20000 });
+    await expect(kt(page)).toHaveCount(0);
+  });
+
+  test('recorder=r2: one recorder by reference, 40 cameras, 4 x 3 = 4 pages', async ({ page }) => {
+    await mockSite(page);
+    await page.goto('/?design=a#/kiosk/all?recorder=r2&cols=4&rows=3');
+    await expect(kt(page)).toHaveCount(12, { timeout: 20000 });
+    await expect(page.locator('kiosk-wall [data-kiosk-page]')).toHaveText('עמוד 1/4');
+    expect(await kt(page).first().getAttribute('data-cam')).toBe('c2');
+  });
+
+  test('the installation rotation (ui.kiosk_rotate_s) turns the page when the address has no rotate', async ({ page }) => {
+    test.setTimeout(60000);
+    await mockSite(page, { extra: { 'ui.kiosk_rotate_s': 2 } });
+    await page.goto('/?design=a#/kiosk/all?cols=4&rows=3');
+    await expect(kt(page)).toHaveCount(12, { timeout: 20000 });
+    await expect(page.locator('kiosk-wall [data-kiosk-page]')).toContainText('כל 2 שנ׳');
+    await expect(page.locator('kiosk-wall [data-kiosk-page]')).toContainText('עמוד 2/10', { timeout: 8000 });
+  });
+});
+

@@ -33,6 +33,12 @@ DEFAULTS: dict[str, str] = {
     # WebRTC gives no media within a few seconds (a site whose WebRTC port is not reachable showed a wall of spinners); "false" = the
     # wall follows the choice strictly, as every other player does.
     "media.wall_mse_fallback": "true",
+    # CAMWALL-SCALE-2590: live tiles on ONE wall / kiosk page (the rest of the page shows refreshing stills); media.max_live_sessions and,
+    # on the remote channel, remote.max_live_streams still cap it.
+    "media.wall_live_per_page": "16",
+    # CAMWALL-SCALE-2590: a page with MORE tiles than this shows refreshing stills only - no live stream at all (a tap opens the camera);
+    # 0 = never. With the default layout maximum (48) it only applies when that maximum is raised.
+    "media.wall_stills_above": "48",
     # owner 2026-10-01: the notes the live player draws about HOW it plays (the banner "WebRTC לא זמין לזרם הזה · MSE דרך המנהרה", the
     # remote-policy hint and the "מנגן דרך MSE" line). "false" (default) keeps the screen clean - the badge stays and carries the same
     # text as its tooltip; "true" shows them (an installer chasing a transport problem).
@@ -59,6 +65,11 @@ DEFAULTS: dict[str, str] = {
     "ui.wall_count": "4",  # tiles the camera wall opens with (a browser can override it for itself)
     "ui.kiosk_cols": "3",  # kiosk page layout when the URL carries none
     "ui.kiosk_rows": "2",
+    # CAMWALL-SCALE-2590 (owner 08.12, a site of 120+ cameras): the most tiles ONE page of the camera wall shows (the layout "all cameras"
+    # included); more cameras = more pages (pager, arrows, swipe). 48 = an 8x6 page on a 4K / large TV.
+    "ui.wall_layout_max": "48",
+    # CAMWALL-SCALE-2590: seconds a kiosk page stays before the next one when the kiosk address carries no `rotate` (0 = no rotation).
+    "ui.kiosk_rotate_s": "0",
     # WALL-PHONE-TOOLBAR-2401 (owner 04.11 evening): the camera wall's toolbar on a phone (under 768 px). icons (default) = ONE row of
     # icon keys, each control's full name on a long press / as its tooltip and accessible name; labels = the earlier two rows with the
     # full labels (each control a 150 px basis). Installation-wide; the desktop toolbar is the same in both.
@@ -634,7 +645,7 @@ DEFAULTS: dict[str, str] = {
 }
 
 SCHEDULE_CLASSES = ("light", "switch", "cover", "climate", "fan", "alarm", "lock", "door", "script", "scene", "helper", "humidifier", "vacuum", "siren", "media", "number", "select")
-INT_KEYS = ("media.video_notice_after_min", "ha.state_reconcile_min", "privacy.local_purge_days", "security.local_admin_session_days", "security.local_password_min", "security.step_up_minutes", "backup.password_min", "security.local_link_ttl_h", "media.max_live_sessions", "media.h265_max_transcodes", "access.station_media_max_talk_s", "snapshots.max_age_s", "playback.max_sessions", "playback.lease_s", "playback.max_seeks_per_min", "playback.stall_s", "playback.auto_resume_attempts", "exports.max_mb", "exports.retention_days", "events.retention_days", "audit.retention_days", "cases.import_max_mb", "storage.min_free_mb", "ai.budget_daily", "skins.budget_renders_per_floor", "skins.budget_monthly", "remote.idle_lock_minutes", "remote.max_live_streams", "schedules.runs_retention_days", "device_activity.retention_days", "history.range_max_days", "history.presence_retention_days", "ui.page_size.schedules", "ui.page_size.schedules_phone", "ui.page_size.automations", "ui.page_size.automations_phone", "ui.page_size.automations_cards", "ui.page_size.automations_cards_phone", *automation_settings.INT_KEYS)
+INT_KEYS = ("media.wall_live_per_page", "media.wall_stills_above", "ui.wall_layout_max", "ui.kiosk_rotate_s", "media.video_notice_after_min", "ha.state_reconcile_min", "privacy.local_purge_days", "security.local_admin_session_days", "security.local_password_min", "security.step_up_minutes", "backup.password_min", "security.local_link_ttl_h", "media.max_live_sessions", "media.h265_max_transcodes", "access.station_media_max_talk_s", "snapshots.max_age_s", "playback.max_sessions", "playback.lease_s", "playback.max_seeks_per_min", "playback.stall_s", "playback.auto_resume_attempts", "exports.max_mb", "exports.retention_days", "events.retention_days", "audit.retention_days", "cases.import_max_mb", "storage.min_free_mb", "ai.budget_daily", "skins.budget_renders_per_floor", "skins.budget_monthly", "remote.idle_lock_minutes", "remote.max_live_streams", "schedules.runs_retention_days", "device_activity.retention_days", "history.range_max_days", "history.presence_retention_days", "ui.page_size.schedules", "ui.page_size.schedules_phone", "ui.page_size.automations", "ui.page_size.automations_phone", "ui.page_size.automations_cards", "ui.page_size.automations_cards_phone", *automation_settings.INT_KEYS)
 # BUBBLE-FREEZE-295 (owner 2026-10-26): skins that are frozen - kept in the code, rejected by new writes, and a stored value is read as the fallback.
 # Keep in step with FROZEN_SKINS / FROZEN_FALLBACK_SKIN in frontend/src/design/skins/index.ts. Unfreeze = empty FROZEN_SKINS.
 FROZEN_SKINS = ("bubble",)

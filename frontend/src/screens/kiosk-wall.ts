@@ -19,14 +19,20 @@ import '../components/sw-brand';
 import { tr } from '../i18n/msg/media';
 import { PollController } from '../components/poll-controller';
 import { CAMERA_REFRESH_MS, mergeById, systemTile } from './wall-refresh';
-import { clampPage, keyPageStep, pageCount, stepPage, swipeStep, wallTileFit, wallTransport } from './wall-paging';
+import { clampPage, keyPageStep, kioskRotateS, pageCount, pageLiveCap, stepPage, swipeStep, wallTileFit, wallTransport } from './wall-paging';
+import { filterActive, filterFromParams, filterParams, filterWallCameras, type WallFilter } from './wall-filter';
+import { listViews } from '../api/views';
 import { effectiveLiveCap, snapshotRefreshMs } from '../api/live-budget';
 import { remoteVideo } from '../api/video-policy';
 
 /** Saved view = the URL: #/kiosk/all?cameras=a,b,c&cols=3&rows=2&rotate=30 (seconds per page; 0 = no rotation).
+ * CAMWALL-SCALE-2590 (owner 08.12): or by reference - `view=<id>` (a saved view: its cameras and layout come from the server),
+ * `recorder=<id>`, `area=<floor id>`, `q=<words>` (the wall's filter) - so a kiosk of 120 cameras never carries 120 ids; without `rotate`
+ * the installation's ui.kiosk_rotate_s applies.
  * Default 3×2: with nine sub streams at once the lab NVR / relay let the last tiles stall (live review F15). */
 const LAYOUT_KEY = 'sw.kiosk.layout';
-const LAYOUTS = [[2, 2], [3, 2], [3, 3], [4, 3], [4, 4], [5, 4], [6, 4]] as const;
+// CAMWALL-SCALE-2590: up to 8 x 6 (48 tiles) on a large TV
+const LAYOUTS = [[2, 2], [3, 2], [3, 3], [4, 3], [4, 4], [5, 4], [6, 4], [6, 5], [7, 5], [8, 5], [8, 6]] as const;
 /** The choices on a phone (mobile audit 2026-09-30): a single column at the tile's own 16:9 height is the natural phone view. */
 const PHONE_LAYOUTS = [[1, 1], [1, 2], [1, 3], [1, 4], [2, 2], [2, 3]] as const;
 /** What a phone opens with when this browser has not chosen a layout and the address carries none: one column, three tiles
@@ -52,11 +58,21 @@ function defaultLayout(settings?: { 'ui.kiosk_cols'?: number | string; 'ui.kiosk
   return { cols: c >= 1 ? c : 3, rows: r >= 1 ? r : 2 };
 }
 
-function viewParams(def = defaultLayout()) {
+/** The address: cols x rows (the address, then a saved view's own layout, then this browser's / the installation's), the cameras (ids, a
+ * saved view or the filter's references) and the rotation (the address, else ui.kiosk_rotate_s). */
+function viewParams(def = defaultLayout(), settings?: ProductSettings | null, saved?: { cols: number; rows: number } | null) {
   const p = parseRoute().params;
-  const cols = Math.min(6, Math.max(1, Number(p.get('cols') ?? def.cols) || def.cols));
-  const rows = Math.min(5, Math.max(1, Number(p.get('rows') ?? def.rows) || def.rows));
-  return { cameras: (p.get('cameras') ?? '').split(',').map((s) => s.trim()).filter(Boolean), cols, rows, rotate: Math.max(0, Number(p.get('rotate') ?? 0) || 0) };
+  const base = saved ?? def;
+  const cols = Math.min(8, Math.max(1, Number(p.get('cols') ?? base.cols) || base.cols));
+  const rows = Math.min(6, Math.max(1, Number(p.get('rows') ?? base.rows) || base.rows));
+  return {
+    cameras: (p.get('cameras') ?? '').split(',').map((s) => s.trim()).filter(Boolean),
+    cols,
+    rows,
+    rotate: kioskRotateS(p.get('rotate'), settings?.['ui.kiosk_rotate_s']),
+    view: (p.get('view') ?? '').trim(),
+    filter: filterFromParams(p) as WallFilter,
+  };
 }
 
 /** SC31 — wall display / kiosk (board 3 screen 24): dark navy, 3×3 tiles (real sub streams when a backend exists), big stat tiles, no admin controls. */
@@ -83,11 +99,38 @@ export class KioskWall extends LitElement {
   private unsubscribe: (() => void) | undefined;
   /** MEDIUM-REST-2540 (SCR-26): the kiosk runs for days - the camera list is re-read through the shared poll (visible page only) */
   private poller = new PollController(this);
+  /** CAMWALL-SCALE-2590: the saved view named by the address (`view=<id>`), read from the server; null while none / not loaded. */
+  @state() private saved: { id: string; name: string; cameras: string[]; cols: number; rows: number } | null = null;
+  @state() private savedMissing = false;
   private onHash = () => {
-    this.view = viewParams();
+    const before = this.view.view;
+    this.view = viewParams(defaultLayout(this.settings), this.settings, this.view.view && this.saved?.id === this.view.view ? this.saved : null);
+    if (this.view.view !== before) void this.loadView();
     this.page = this.restorePage();
     this.startRotation();
   };
+
+  private async loadView() {
+    const id = this.view.view;
+    this.savedMissing = false;
+    if (!id || !isApi()) {
+      this.saved = null;
+      return;
+    }
+    try {
+      const v = (await listViews()).views.find((x) => x.id === id);
+      if (this.view.view !== id) return;
+      this.saved = v ? { id: v.id, name: v.name, cameras: v.cameras, cols: v.cols, rows: v.rows } : null;
+      this.savedMissing = !v;
+    } catch {
+      if (this.view.view !== id) return;
+      this.saved = null;
+      this.savedMissing = true;
+    }
+    this.view = viewParams(defaultLayout(this.settings), this.settings, this.saved);
+    this.page = this.restorePage();
+    this.startRotation();
+  }
 
   /** The page shown for this exact view (cameras + layout), kept in the browser so a reload, a power cycle or a
    * reconnect brings the wall back to the same page (T057). */
@@ -107,7 +150,8 @@ export class KioskWall extends LitElement {
   }
 
   private get pageKey(): string {
-    return `sw.kiosk.page:${this.view.cameras.join(',')}|${this.view.cols}x${this.view.rows}`;
+    const ref = this.view.view ? `view:${this.view.view}` : this.view.cameras.join(',');
+    return `sw.kiosk.page:${ref}${filterActive(this.view.filter) ? `|${filterParams(this.view.filter).toString()}` : ''}|${this.view.cols}x${this.view.rows}`;
   }
 
   private restorePage(): number {
@@ -719,8 +763,13 @@ export class KioskWall extends LitElement {
   private get selected(): Camera[] {
     // the address's own camera list (a saved view, a map selection) is an explicit choice and shows a camera hidden in the wall
     // ("לא להציג" in סידור הקיר); "all" follows the wall arrangement and leaves those out
-    const all = (this.cams ?? []).filter((c) => (this.view.cameras.length === 0 ? isOnWall(c) : this.view.cameras.includes(c.id)));
-    return this.view.cameras.length ? this.view.cameras.map((id) => all.find((c) => c.id === id)).filter((c): c is Camera => !!c) : all;
+    // CAMWALL-SCALE-2590: a saved view (`view=`) is such a list too, read from the server; the filter (recorder / area / words) narrows any
+    const ids = this.view.view ? this.saved?.cameras ?? [] : this.view.cameras;
+    const cams = filterWallCameras(this.cams ?? [], this.view.filter);
+    if (this.view.view && !this.saved) return [];
+    if (!ids.length) return cams.filter((c) => isOnWall(c));
+    const byId = new Map(cams.map((c) => [c.id, c]));
+    return ids.map((id) => byId.get(id)).filter((c): c is Camera => !!c);
   }
 
   private get pages() {
@@ -743,7 +792,9 @@ export class KioskWall extends LitElement {
       this.cams = list.cameras.filter((c) => c.enabled && c.recorder_enabled !== false); // CR-024: a disabled recorder leaves the kiosk wall too
       this.settings = settings;
       this.restartSnapTimer();
-      this.view = viewParams(defaultLayout(settings));
+      this.view = viewParams(defaultLayout(settings), settings, this.saved);
+      if (this.view.view && this.saved?.id !== this.view.view) await this.loadView();
+      else this.startRotation();
     } catch {
       this.cams = [];
     }
@@ -777,13 +828,14 @@ export class KioskWall extends LitElement {
     const online = api ? real.filter((c) => c.status === 'online').length : 7;
     // CAMWALL-SCALE-2590: the same budget as the wall - on the remote channel also the sign-in's remote.max_live_streams
     const remoteCap = remoteVideo() ? Number(this.settings?.['remote.max_live_streams'] ?? 16) : null;
-    const cap = effectiveLiveCap(Number(this.settings?.['media.max_live_sessions'] ?? 16), remoteCap);
+    // and the per-page budget (media.wall_live_per_page); a page of more tiles than media.wall_stills_above shows refreshing stills only
+    const cap = pageLiveCap(effectiveLiveCap(Number(this.settings?.['media.max_live_sessions'] ?? 16), remoteCap), this.settings?.['media.wall_live_per_page'], this.pageSize, this.settings?.['media.wall_stills_above']);
     const transport = wallTransport(effectiveTransport(this.settings), this.settings?.['media.wall_mse_fallback']);
     const fit = wallTileFit(this.settings?.['media.wall_fit'], 1);
     return html`
       <header>
         <sw-brand kind="product" scheme="dark" .h=${24} data-kiosk-product-logo></sw-brand>
-        <h1>${tr('ניטור חי')}</h1>
+        <h1 data-kiosk-title>${this.saved?.name || tr('ניטור חי')}</h1>
         <sw-brand kind="company" scheme="dark" .h=${24} .maxw=${120} data-kiosk-company-logo></sw-brand>
         <span class="spacer"></span>
         <sw-badge kind="live" label=${tr('{n} מצלמות · {online} חיות', { n: api ? this.selected.length : demo.length, online })}></sw-badge>
@@ -799,6 +851,7 @@ export class KioskWall extends LitElement {
         <span class="clock" data-kiosk-clock><b>${this.clock.time || '—'}</b><span>${this.clock.date}</span></span>
         <a class="exit" href="#/live/wall" data-kiosk-exit title=${tr('חזרה למערכת (משתמש קיוסק בלבד נשאר כאן)')}>${tr('יציאה')}</a>
       </header>
+      ${api && this.savedMissing ? html`<div class="overlay" data-kiosk-view-missing><span class="mark"><sw-icon name="warning" size=${28}></sw-icon></span><b>${tr('התצוגה השמורה לא נמצאה')}</b><span>${tr('ייתכן שנמחקה, או שאינה משותפת איתך.')}</span></div>` : nothing}
       ${this.disconnected ? html`<div class="overlay" data-kiosk-disconnected><span class="mark"><sw-icon name="warning" size=${28}></sw-icon></span><b>${tr('אין קשר לשרת Arx')}</b><span>${tr('הזרמים אינם חיים · מנסה להתחבר מחדש')}</span></div>` : nothing}
       <div class="grid" style=${`--cols:${api ? this.view.cols : 3}`} ?data-paged=${api && this.pages > 1} @pointerdown=${this.onSwipeStart} @pointerup=${this.onSwipeEnd} @pointercancel=${() => (this.swipeFrom = null)}>
         ${api

@@ -445,4 +445,17 @@ export const en = {
   'מצלמות בעמוד': 'Cameras per page',
   'איכות: אוטו ({q})': 'Quality: auto ({q})',
   'קיר מלא: בלי סרגל, האריחים על כל המסך (יציאה: Esc)': 'Full wall: no toolbar, the tiles fill the screen (exit: Esc)',
+  // CAMWALL-SCALE-2590 part 2
+  'התצוגה השמורה לא נמצאה': 'The saved view was not found',
+  'ייתכן שנמחקה, או שאינה משותפת איתך.': 'It may have been deleted, or it is not shared with you.',
+  'אין מצלמות שמתאימות לסינון': 'No cameras match the filter',
+  'נקה סינון': 'Clear filter',
+  'תצוגה שמורה "{name}": {n} מצלמות': 'Saved view "{name}": {n} cameras',
+  'עמוד של {n} אריחים: צילומים מתרעננים בלבד': 'A page of {n} tiles: refreshing stills only',
+  'אזור': 'Area',
+  'כל האזורים': 'All areas',
+  'אזור: הכול': 'Area: all',
+  'חיפוש מצלמה': 'Search camera',
+  'בחר הכול': 'Select all',
+  'נקה בחירה': 'Clear selection',
 };

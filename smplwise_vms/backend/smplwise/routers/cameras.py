@@ -115,6 +115,39 @@ def frigate_live_kinds(settings: Any, rows: list[sqlite3.Row]) -> dict[str, str]
     return out
 
 
+def _camera_floors(conn: sqlite3.Connection, principal: Principal, cam_ids: set[str], everything: bool) -> tuple[dict[str, list[str]], list[dict[str, str]]]:
+    """CAMWALL-SCALE-2590 (owner 08.12): the wall's area filter - camera id -> the floors it is placed on (its own map anchors), and those
+    floors in building / level order. A caller who does not read every camera gets only the floors he reads (a binding on the floor, or
+    through his cameras): the name of another floor is not his. Never fails the list."""
+    from ..services.access import floor_reach
+
+    try:
+        rows = conn.execute(
+            "SELECT a.resource_id, f.id AS floor_id, f.name AS floor_name, f.level, f.sort_order, f.building_id, b.name AS building_name, b.sort_order AS b_order "
+            "FROM map_anchors a JOIN floors f ON f.id = a.floor_id LEFT JOIN buildings b ON b.id = f.building_id "
+            "WHERE a.resource_type = 'camera' AND a.effective_to IS NULL AND f.deleted_at IS NULL").fetchall()
+    except sqlite3.OperationalError:
+        return {}, []
+    rows = [r for r in rows if r["resource_id"] in cam_ids]
+    ok: dict[str, bool] = {}
+    for r in rows:
+        fid = r["floor_id"]
+        if fid not in ok:
+            ok[fid] = everything or floor_reach(conn, principal, fid) is not None
+    by_cam: dict[str, list[str]] = {}
+    floors: dict[str, Any] = {}
+    for r in rows:
+        if not ok[r["floor_id"]]:
+            continue
+        ids = by_cam.setdefault(r["resource_id"], [])
+        if r["floor_id"] not in ids:
+            ids.append(r["floor_id"])
+        floors[r["floor_id"]] = r
+    multi = len({r["building_id"] for r in floors.values()}) > 1
+    order = sorted(floors.values(), key=lambda r: (r["b_order"] or 0, r["building_name"] or "", -(r["level"] or 0), r["sort_order"] or 0, r["floor_name"]))
+    return by_cam, [{"id": r["floor_id"], "name": f"{r['building_name']} · {r['floor_name']}" if multi and r["building_name"] else r["floor_name"]} for r in order]
+
+
 @router.get("/cameras", **wire(W.CameraList))
 def list_cameras(request: Request, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn),
                  recorder_id: str | None = Query(None, max_length=40)) -> dict[str, Any]:
@@ -141,15 +174,18 @@ def list_cameras(request: Request, principal: Principal = Depends(current_princi
 
     manual = camera_sources.manual_ids(conn)  # CAMERA-STREAM-SOURCES-2410: `video_source` and `standalone` are added, nothing renamed
     areas = camera_sources.areas(conn)
+    floor_of, floors = _camera_floors(conn, principal, {r["id"] for r in visible}, ids is None)
     return {
         "cameras": disambiguate([dict(camera_row(r), can_view_live=live_ok[r["id"]] and r["recorder_id"] not in off, recorder_enabled=r["recorder_id"] not in off,
                                       recorder_name=names.get(r["recorder_id"]) if multi else None, **({"live_kind": kinds[r["id"]] if r["id"] not in manual else "stream"} if r["id"] in kinds else {}),
                                       video_source="manual" if r["id"] in manual else "nvr", standalone=r["recorder_id"] == camera_sources.STANDALONE,
-                                      **({"area_id": areas.get(r["id"])} if r["recorder_id"] == camera_sources.STANDALONE else {}))
+                                      **({"area_id": areas.get(r["id"])} if r["recorder_id"] == camera_sources.STANDALONE else {}),
+                                      **({"floor_ids": floor_of[r["id"]]} if r["id"] in floor_of else {}))
                                  for r in visible], names),
         # TKFRIGLIVE: `vendor` lets a screen skip what a recorder cannot answer (the NVR system card never asks a Frigate recorder)
         "recorders": [{"id": rid, "name": names.get(rid) or rid, "vendor": vendors.get(rid) or None} for rid in present],
         "recorder": {"id": recorder["id"], "name": recorder["name"], "model": recorder["model"], "firmware": recorder["firmware"], "last_seen_at": recorder["last_seen_at"]} if recorder else None,
+        **({"floors": floors} if floors else {}),
         "can_sync": authorize(conn, principal, "sources.configure", INSTALLATION).allowed,
         "media": read_settings(conn),
     }

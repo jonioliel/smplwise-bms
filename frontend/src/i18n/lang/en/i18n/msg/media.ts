@@ -1315,4 +1315,7 @@ export const en = {
   'עמודים': 'Pages',
   'העמוד הקודם': 'Previous page',
   'העמוד הבא': 'Next page',
+  // CAMWALL-SCALE-2590 part 2
+  'התצוגה השמורה לא נמצאה': 'The saved view was not found',
+  'ייתכן שנמחקה, או שאינה משותפת איתך.': 'It may have been deleted, or it is not shared with you.',
 };

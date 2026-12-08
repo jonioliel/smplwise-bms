@@ -12,7 +12,7 @@ import '../components/sw-dialog';
 import '../components/sw-dropdown';
 import type { DropdownChange, DropdownItem } from '../components/sw-dropdown';
 import { TabsModeController } from '../shell/tabs-mode';
-import { COLUMN_CHOICES, COUNT_ALL_ID, countChoiceId, countLadder, effectiveCount, parseCountId, parseStoredCount, storeCount } from './wall-count';
+import { COLUMN_CHOICES, COUNT_ALL_ID, effectiveCount, pageChoiceId, pageChoices, pageSize, parseCountId, parseStoredCount, storeCount } from './wall-count';
 import { demoScene, demoWall } from '../fixtures/catalog';
 import { navigate } from '../router';
 import { registerScreenEdit } from '../shell/screen-edit';
@@ -36,7 +36,9 @@ import { t as vt } from '../i18n/he';
 import { PollController } from '../components/poll-controller';
 import { CAMERA_REFRESH_MS, mergeById } from './wall-refresh';
 import { tr } from '../i18n/msg/live';
-import { keyPageStep, pageSlice, stepPage, swipeStep, wallTileFit, wallTransport } from './wall-paging';
+import { keyPageStep, pageLiveCap, pageProfile, pageSlice, stepPage, swipeStep, wallLayoutMax, wallTileFit, wallTransport } from './wall-paging';
+import { SEARCH_FROM, filterActive, filterParams, filterWallCameras, type WallFilter } from './wall-filter';
+import { listViews } from '../api/views';
 
 /** The wall's quality choice of THIS device (`sub` = רגילה, `main` = גבוהה); unset = follow the installation setting.
  * CR-FE-NITS-2442 (06:STORE-1): was named WALL_QUALITY_KEY, the name map/wall-plan-mode.ts gives ANOTHER key (the wall plan's 3D
@@ -84,6 +86,11 @@ export class LiveWall extends LitElement {
   @property() cameras = '';
   /** M043: opened from the map's selection (`from=map`) - "חזרה למפה" is the browser's Back: the map restores its picks and place. */
   @property({ type: Boolean }) fromMap = false;
+  /** CAMWALL-SCALE-2590 (owner 08.12): a saved view by its id (`#/live/wall?view=<id>`) - its cameras come from the server, never as a list
+   * of 120 ids in the address. */
+  @property() savedView = '';
+  @state() private viewCams: { name: string; cameras: string[] } | null = null;
+  @state() private viewMissing = false;
   @state() private count = 4;
   @state() private stream: 'auto' | 'main' | 'sub' = storedQuality();
   /** Hotfix (remote live cap): the tiles that hold a live stream right now - in view (plus a tile of margin), within the
@@ -125,6 +132,11 @@ export class LiveWall extends LitElement {
   /** CR-024: the recorders of the visible cameras and the wall's recorder filter ('' = all; kept in this browser). */
   @state() private recorders: { id: string; name: string }[] = [];
   @state() private recorderFilter = (() => { try { return localStorage.getItem('sw.wall.recorder') ?? ''; } catch { return ''; } })();
+  /** CAMWALL-SCALE-2590: the area filter (a floor of the maps the cameras are placed on; kept in this browser), the floors offered, and
+   * the name search (this visit only). */
+  @state() private areaFilter = (() => { try { return localStorage.getItem('sw.wall.area') ?? ''; } catch { return ''; } })();
+  @state() private floors: { id: string; name: string }[] = [];
+  @state() private query = '';
   @state() private settings: ProductSettings | null = null;
   @state() private error = '';
   @state() private posterBust = Date.now();
@@ -594,6 +606,14 @@ export class LiveWall extends LitElement {
       inline-size: 44px;
       block-size: 44px;
     }
+    /* CAMWALL-SCALE-2590 part 2: the camera search of the desktop toolbar - short, it grows a little while in use */
+    sw-field.wsearch {
+      inline-size: 150px;
+      transition: inline-size var(--sw-t-fast) var(--sw-ease);
+    }
+    sw-field.wsearch:focus-within {
+      inline-size: 200px;
+    }
     /* the full-wall key and the kiosk key of the desktop toolbar: 40 px icon keys */
     .tbkey {
       display: grid;
@@ -841,6 +861,74 @@ export class LiveWall extends LitElement {
   protected willUpdate(changed: Map<PropertyKey, unknown>) {
     this.toggleAttribute('data-full', this.full); // CAMWALL-SCALE-2590: the host covers the window in the full-wall mode
     if (changed.has('cameras') && changed.get('cameras') !== undefined) this.setPage(0); // another selection from the map starts on its first page
+    if (changed.has('savedView')) {
+      if (changed.get('savedView') !== undefined) this.setPage(0);
+      void this.loadView();
+    }
+  }
+
+  /** CAMWALL-SCALE-2590: the saved view named by the address, read from the server (own and shared views, the cameras this user sees). */
+  private async loadView() {
+    const id = this.savedView;
+    this.viewMissing = false;
+    if (!id || !isApi()) {
+      this.viewCams = null;
+      return;
+    }
+    try {
+      const v = (await listViews()).views.find((x) => x.id === id);
+      if (this.savedView !== id) return;
+      this.viewCams = v ? { name: v.name, cameras: v.cameras } : null;
+      this.viewMissing = !v;
+    } catch {
+      if (this.savedView !== id) return;
+      this.viewCams = null;
+      this.viewMissing = true;
+    }
+  }
+
+  private get filter(): WallFilter {
+    return { recorder: this.recorderFilter, area: this.areaFilter, query: this.query };
+  }
+
+  /** The ids an explicit selection names: the map's (in the address) or the saved view's (from the server); [] = the whole wall. */
+  private get picked(): string[] {
+    if (this.cameras) return this.cameras.split(',').filter(Boolean);
+    return this.savedView ? this.viewCams?.cameras ?? [] : [];
+  }
+
+  /** The wall's cameras after the filter: a map selection in the wall's order, a saved view in its own order (both show a camera hidden
+   * in the wall), else the wall's arrangement. */
+  private filteredPool(): Camera[] | null {
+    if (!this.cams) return null;
+    const picked = this.picked;
+    const cams = filterWallCameras(this.cams, this.filter);
+    if (!picked.length) return wallCameras(cams);
+    if (this.cameras) return cams.filter((c) => picked.includes(c.id));
+    const byId = new Map(cams.map((c) => [c.id, c]));
+    return picked.map((id) => byId.get(id)).filter((c): c is Camera => !!c);
+  }
+
+  private setArea(id: string) {
+    this.areaFilter = id;
+    this.setPage(0);
+    try {
+      localStorage.setItem('sw.wall.area', id);
+    } catch {
+      /* private mode */
+    }
+  }
+
+  private setQuery(q: string) {
+    if (q === this.query) return;
+    this.query = q.slice(0, 80);
+    this.setPage(0);
+  }
+
+  private clearFilter() {
+    this.setRecorder('');
+    this.setArea('');
+    this.query = '';
   }
 
   updated() {
@@ -1044,6 +1132,8 @@ export class LiveWall extends LitElement {
       this.cams = list.cameras.filter((c) => c.enabled && c.recorder_enabled !== false); // CR-024: a disabled recorder leaves the wall at once
       this.recorders = list.recorders ?? [];
       if (this.recorderFilter && !this.recorders.some((r) => r.id === this.recorderFilter)) this.recorderFilter = '';
+      this.floors = list.floors ?? [];
+      if (this.areaFilter && !this.floors.some((f) => f.id === this.areaFilter)) this.areaFilter = '';
       this.canManage = list.can_sync;
       this.settings = settings;
       this.restartSnapTimer();
@@ -1192,6 +1282,26 @@ export class LiveWall extends LitElement {
     return html`<sw-field slot=${phone ? '' : 'actions'} ?capsule=${this.capsuleField} dd-size=${this.tabsMode.ddSize} icon="layers">${this.recorderControl(phone)}</sw-field>`;
   }
 
+  /** CAMWALL-SCALE-2590: the area filter - the floors of the maps the visible cameras are placed on, only with two or more. */
+  private areaSelect(phone: boolean) {
+    if (this.floors.length < 2) return nothing;
+    return html`<sw-field slot=${phone ? '' : 'actions'} ?capsule=${this.capsuleField} dd-size=${this.tabsMode.ddSize} icon="map">${this.areaControl(phone)}</sw-field>`;
+  }
+
+  private areaControl(phone: boolean, title = '') {
+    return html`<select aria-label=${tr('אזור')} data-wall-area title=${title || nothing} @change=${(e: Event) => this.setArea((e.target as HTMLSelectElement).value)}>
+      <option value="" ?selected=${!this.areaFilter}>${phone ? tr('כל האזורים') : tr('אזור: הכול')}</option>
+      ${this.floors.map((f) => html`<option value=${f.id} ?selected=${f.id === this.areaFilter}>${f.name}</option>`)}
+    </select>`;
+  }
+
+  /** CAMWALL-SCALE-2590: the name search - from SEARCH_FROM cameras on (a small site needs none); every word must appear in the name. */
+  private searchField(all: number) {
+    if (all < SEARCH_FROM && !this.query) return nothing;
+    return html`<sw-field slot="actions" type="search" class="wsearch" data-wall-search placeholder=${tr('חיפוש מצלמה')} .value=${this.query}
+      @input=${(e: Event) => this.setQuery((e.target as HTMLElement & { value: string }).value ?? '')} @search-clear=${() => this.setQuery('')}></sw-field>`;
+  }
+
   private recorderControl(phone: boolean, title = '') {
     return html`<select aria-label=${vt('videoCopy.recorder')} data-wall-recorder title=${title || nothing} @change=${(e: Event) => this.setRecorder((e.target as HTMLSelectElement).value)}>
       <option value="" ?selected=${!this.recorderFilter}>${phone ? tr('כל המקליטים') : tr('מקליט: הכול')}</option>
@@ -1200,19 +1310,25 @@ export class LiveWall extends LitElement {
   }
 
   private renderApi() {
-    const enabled = this.cams && this.recorderFilter ? this.cams.filter((c) => c.recorder_id === this.recorderFilter) : this.cams;
+    // CAMWALL-SCALE-2590: the filter (recorder, area, name search) narrows the wall and an explicit selection alike
+    const enabled = this.cams ? filterWallCameras(this.cams, this.filter) : this.cams;
     const cams = enabled ? wallCameras(enabled) : enabled; // "לא להציג" cameras are out of the wall grid, its stream budget and its footer count
     const hiddenCount = enabled && cams ? enabled.length - cams.length : 0;
     if (this.error) return html`<sw-state-panel state="error" hint=${this.error} actionLabel=${tr('נסה שוב')} @action=${() => this.load()}></sw-state-panel>`;
-    if (!cams || !enabled) return html`<sw-state-panel state="loading"></sw-state-panel>`;
+    if (this.savedView && this.viewMissing) return html`<sw-state-panel icon="camera" state="empty" heading=${tr('התצוגה השמורה לא נמצאה')} hint=${tr('ייתכן שנמחקה, או שאינה משותפת איתך.')} actionLabel=${tr('כל המצלמות')} data-wall-view-missing @action=${() => navigate('/live/wall')}></sw-state-panel>`;
+    if (!cams || !enabled || (this.savedView && !this.viewCams)) return html`<sw-state-panel state="loading"></sw-state-panel>`;
+    if (!cams.length && filterActive(this.filter) && this.cams?.length) return html`<sw-state-panel icon="camera" state="empty" heading=${tr('אין מצלמות שמתאימות לסינון')} actionLabel=${tr('נקה סינון')} data-wall-filter-empty @action=${() => this.clearFilter()}></sw-state-panel>`;
     if (!cams.length && hiddenCount) return html`<sw-state-panel icon="camera" state="empty" heading=${tr('כל המצלמות מוסתרות בקיר')} data-wall-all-hidden></sw-state-panel>`; // the arrangement dialog (user menu) brings them back
     if (!cams.length) return html`<sw-state-panel icon="camera" state="empty" heading=${tr('אין מצלמות זמינות')} hint=${tr('המצלמות מתגלות אוטומטית מהמקליט בהפעלה ובכל 10 דקות. אם הרשימה ריקה: בדקו את פרטי המקליט בהגדרות ‹ חיבורים, או הריצו סנכרון ידני; ייתכן גם שאין לך הרשאה למצלמות.')}><div style="margin-block-start:10px"><sw-button @click=${() => navigate('/system/devices')}>${tr('למצלמות')}</sw-button></div></sw-state-panel>`;
     // NVRLESS-CAMERAS-2411 (owner, 08.11): no video server - a clear notice instead of a wall of broken players
     if (!webrtcServer()) return html`<sw-state-panel icon="camera" state="empty" heading=${WEBRTC_REQUIRED_SHORT} hint=${WEBRTC_REQUIRED_TEXT} actionLabel=${WEBRTC_SETTINGS_LABEL} data-webrtc-required @action=${() => (window.location.hash = WEBRTC_SETTINGS_HREF)}></sw-state-panel>`;
-    const wanted = this.cameras ? this.cameras.split(',').filter(Boolean) : [];
-    // a selection from the map is an explicit choice: it still shows a camera hidden in the wall
-    const pool = wanted.length ? enabled.filter((c) => wanted.includes(c.id)) : cams;
-    const n = wanted.length ? Math.max(1, pool.length) : effectiveCount(this.count, pool.length);
+    const wanted = this.picked;
+    // a selection from the map or a saved view is an explicit choice: it still shows a camera hidden in the wall
+    const pool = this.filteredPool() ?? [];
+    // CAMWALL-SCALE-2590: a page never holds more than ui.wall_layout_max tiles ("all cameras" of 120 = pages of 48); a map selection is one
+    // page as before (up to the maximum), a saved view follows the per-page choice
+    const max = wallLayoutMax(this.settings?.['ui.wall_layout_max']);
+    const n = this.cameras ? Math.min(Math.max(1, pool.length), max) : pageSize(this.count, pool.length, max);
     // CAMWALL-SCALE-2590 (owner 08.12): a layout of N is N cameras a PAGE - every camera is reachable (pager, arrows, swipe); only the page
     // shown has tiles, so only its cameras stream (a page left behind closes its streams at once: its tiles leave the page)
     const paged = pageSlice(pool, n, this.page);
@@ -1253,19 +1369,22 @@ export class LiveWall extends LitElement {
     const gapPx = wallGap();
     // hotfix: on the remote channel the budget is min(installation cap, remote.max_live_streams of this sign-in)
     const remoteCap = remoteVideo() ? Number(this.settings?.['remote.max_live_streams'] ?? 16) : null;
-    const cap = effectiveLiveCap(this.settings?.['media.max_live_sessions'] ?? 16, remoteCap);
+    const channelCap = effectiveLiveCap(this.settings?.['media.max_live_sessions'] ?? 16, remoteCap);
+    // CAMWALL-SCALE-2590: and the per-page budget (media.wall_live_per_page); a page of more tiles than media.wall_stills_above = stills only
+    const cap = pageLiveCap(channelCap, this.settings?.['media.wall_live_per_page'], n, this.settings?.['media.wall_stills_above']);
     const streamable = (c: Camera) => c.status !== 'offline' && c.can_view_live !== false;
     const isStill = (c: Camera) => c.live_kind === 'still'; // NN5-F1B: a refreshing snapshot, never a stream, never counted in the live budget
     this.liveOrder = shown.filter((c) => streamable(c) && !isStill(c)).map((c) => c.id);
     this.liveCap = cap;
-    const profile = this.wallProfile();
+    // CAMWALL-SCALE-2590: a page of more than 16 tiles plays the sub profile whatever the choice (48 tiles are never 48 main streams)
+    const profile = pageProfile(this.wallProfile(), n);
     // CAMWALL-SCALE-2590: an explicit WebRTC choice still moves to MSE on the wall when WebRTC gives no media (media.wall_mse_fallback)
     const transport: Transport = wallTransport(effectiveTransport(this.settings), this.settings?.['media.wall_mse_fallback']);
     const fitSetting = this.settings?.['media.wall_fit'];
     // the toolbar note when the BUDGET (not the window) turns tiles into snapshots, naming the setting that binds
     const mediaCap = Number(this.settings?.['media.max_live_sessions'] ?? 16);
     this.capNote = this.liveOrder.length > cap
-      ? { live: cap, of: this.liveOrder.length, where: remoteCap != null && remoteCap <= mediaCap ? tr('גישה מרחוק') : tr('מדיה') }
+      ? { live: cap, of: this.liveOrder.length, where: remoteCap != null && remoteCap <= mediaCap && cap === remoteCap ? tr('גישה מרחוק') : tr('מדיה') }
       : null;
     return html`
       <div class="grid ${fit ? 'fit' : ''}" style="--cols:${cols};--tile:${fit ? `${fit.tile}px` : 'auto'}" data-wall-cols=${cols} ?data-wall-cols-manual=${!!this.colsOverride}
@@ -1305,8 +1424,8 @@ export class LiveWall extends LitElement {
         })}
       </div>
       ${this.phone.matches && !this.full ? this.renderPager('below') : nothing}
-      ${wanted.length ? html`<div class="note" data-wall-picked>${tr('מפה: {n} מצלמות שנבחרו', { n: shown.length })}${shown.length < wanted.length ? ` ${tr('({n} לא זמינות)', { n: wanted.length - shown.length })}` : ''} ·<a href="#/live/wall">${tr('כל המצלמות')}</a>${this.fromMap ? html` · <a href="#" data-back-to-map @click=${(e: Event) => { e.preventDefault(); history.back(); }}>${tr('חזרה למפה')}</a>` : nothing}</div>` : nothing}
-      <div class="note">${wallFooterCount(shown.length, cams.length)} · ${tr('פרופיל {profile}', { profile: profile === 'sub' ? tr('משני') : tr('ראשי') })} · ${tr('תעבורה {transport}', { transport })} · ${tr('מכסת זרמים {n}', { n: cap })}${shown.length > cap ? ` — ${tr('מעבר למכסה מוצג צילום בלבד')}` : ''} · ${tr('צילומים מתרעננים כל דקה')}${this.capNote ? html`${this.phone.matches ? html`<br />` : ' · '}<span data-wall-cap-note>${tr('מוצגות {live} מצלמות חיות מתוך {of}', { live: this.capNote.live, of: this.capNote.of })} · ${tr('המכסה: הגדרות ‹ {where}', { where: this.capNote.where })}</span>` : nothing}</div>
+      ${wanted.length ? html`<div class="note" data-wall-picked>${this.cameras ? tr('מפה: {n} מצלמות שנבחרו', { n: pool.length }) : tr('תצוגה שמורה "{name}": {n} מצלמות', { name: this.viewCams?.name ?? '', n: pool.length })}${pool.length < wanted.length && !filterActive(this.filter) ? ` ${tr('({n} לא זמינות)', { n: wanted.length - pool.length })}` : ''} ·<a href="#/live/wall">${tr('כל המצלמות')}</a>${this.fromMap ? html` · <a href="#" data-back-to-map @click=${(e: Event) => { e.preventDefault(); history.back(); }}>${tr('חזרה למפה')}</a>` : nothing}</div>` : nothing}
+      <div class="note">${wallFooterCount(shown.length, cams.length)} · ${tr('פרופיל {profile}', { profile: profile === 'sub' ? tr('משני') : tr('ראשי') })} · ${tr('תעבורה {transport}', { transport })} · ${tr('מכסת זרמים {n}', { n: cap })}${shown.length > cap ? ` — ${tr('מעבר למכסה מוצג צילום בלבד')}` : ''} · ${tr('צילומים מתרעננים כל דקה')}${this.capNote ? html`${this.phone.matches ? html`<br />` : ' · '}<span data-wall-cap-note>${this.capNote.live === 0 ? tr('עמוד של {n} אריחים: צילומים מתרעננים בלבד', { n }) : tr('מוצגות {live} מצלמות חיות מתוך {of}', { live: this.capNote.live, of: this.capNote.of })} · ${tr('המכסה: הגדרות ‹ {where}', { where: this.capNote.where })}</span>` : nothing}</div>
     `;
   }
 
@@ -1450,11 +1569,14 @@ export class LiveWall extends LitElement {
 
   /** The layout (cameras a page) as one compact dropdown in the toolbar - it replaces the row of 16 number keys (owner 08.12). */
   private countDropdown(total: number) {
+    // CAMWALL-SCALE-2590: up to the page maximum (ui.wall_layout_max); "all" only while every camera fits one page
+    const max = wallLayoutMax(this.settings?.['ui.wall_layout_max']);
+    const { steps, all } = pageChoices(total, max);
     const items: DropdownItem[] = [
-      ...countLadder(total).map((n) => ({ id: String(n), label: tr('{n} בעמוד', { n }) })),
-      { id: COUNT_ALL_ID, label: tr('כל המצלמות ({n})', { n: total }) },
+      ...steps.map((n) => ({ id: String(n), label: tr('{n} בעמוד', { n }) })),
+      ...(all ? [{ id: COUNT_ALL_ID, label: tr('כל המצלמות ({n})', { n: total }) }] : []),
     ];
-    const value = this.cameras ? '' : countChoiceId(this.count, total);
+    const value = this.cameras ? '' : pageChoiceId(this.count, total, max);
     return html`<sw-dropdown slot="actions" data-wall-count-dd tall label=${tr('מצלמות בעמוד')} icon="grid" placeholder=${tr('נבחרו במפה')}
       dd-style=${this.tabsMode.ddStyle} dd-size=${this.tabsMode.ddSize} dd-ring=${this.tabsMode.ddRing} dd-panel=${this.tabsMode.ddPanel}
       .items=${items} .value=${value} @change=${(e: CustomEvent<DropdownChange>) => { this.setCount(parseCountId(e.detail.id)); if (this.cameras) navigate('/live/wall'); }}></sw-dropdown>`;
@@ -1465,7 +1587,13 @@ export class LiveWall extends LitElement {
    * Reusing this page's own origin+path - proven to work, since it's what's rendering right now - keeps the
    * new tab under the same Ingress session instead of guessing at URL resolution. */
   private openKiosk() {
-    const url = `${window.location.origin}${window.location.pathname}${window.location.search}#/kiosk/all`;
+    // CAMWALL-SCALE-2590: the kiosk opens on what the wall shows - a saved view by its id, a map selection, the filter as references
+    // (recorder / area id, the search words); never a list of every camera id
+    const p = filterParams(this.filter);
+    if (this.savedView) p.set('view', this.savedView);
+    else if (this.cameras) p.set('cameras', this.cameras);
+    const q = p.toString();
+    const url = `${window.location.origin}${window.location.pathname}${window.location.search}#/kiosk/all${q ? `?${q}` : ''}`;
     window.open(url, '_blank', 'noopener');
   }
 
@@ -1490,11 +1618,19 @@ export class LiveWall extends LitElement {
       </select>`;
   }
 
+  /** The phone's per-page options (the same ladder and maximum as the desktop dropdown). */
+  private pageOptions(total: number) {
+    const max = wallLayoutMax(this.settings?.['ui.wall_layout_max']);
+    const { steps, all } = pageChoices(total, max);
+    const id = pageChoiceId(this.count, total, max);
+    return html`${steps.map((n) => html`<option value=${n} ?selected=${String(n) === id && !this.cameras}>${tr('{n} מצלמות', { n })}</option>`)}
+      ${all ? html`<option value=${COUNT_ALL_ID} ?selected=${id === COUNT_ALL_ID && !this.cameras}>${tr('כל המצלמות ({n})', { n: total })}</option>` : nothing}`;
+  }
+
   private countControl(total: number, title = '') {
     return html`<select aria-label=${tr('מספר מצלמות')} data-wall-count-select title=${title || nothing} @change=${(e: Event) => { this.setCount(parseCountId((e.target as HTMLSelectElement).value)); if (this.cameras) navigate('/live/wall'); }}>
         ${this.cameras ? html`<option value="" selected disabled>${tr('נבחרו במפה')}</option>` : nothing}
-        ${countLadder(total).map((n) => html`<option value=${n} ?selected=${String(n) === countChoiceId(this.count, total) && !this.cameras}>${tr('{n} מצלמות', { n })}</option>`)}
-        <option value=${COUNT_ALL_ID} ?selected=${countChoiceId(this.count, total) === COUNT_ALL_ID && !this.cameras}>${tr('כל המצלמות ({n})', { n: total })}</option>
+        ${this.pageOptions(total)}
       </select>`;
   }
 
@@ -1516,6 +1652,7 @@ export class LiveWall extends LitElement {
       <sw-field ?capsule=${this.capsuleField} dd-size=${this.tabsMode.ddSize} icon="grid">${this.countControl(total)}</sw-field>
       ${api ? this.columnsDropdown(true) : nothing}
       ${api ? this.recorderSelect(true) : nothing}
+      ${api ? this.areaSelect(true) : nothing}
       ${this.kioskKey('')}
     </div>`;
   }
@@ -1530,15 +1667,17 @@ export class LiveWall extends LitElement {
    * of 44 px keys; each key's full name on a long press, as its tooltip and as its accessible name. */
   private renderPhoneBarIcons(api: boolean, total: number) {
     const quality = keyHint(tr('איכות'), this.stream === 'auto' ? tr('אוטו') : this.stream === 'sub' ? tr('רגילה') : tr('גבוהה'));
-    const choice = countChoiceId(this.count, total);
+    const choice = pageChoiceId(this.count, total, wallLayoutMax(this.settings?.['ui.wall_layout_max']));
     const count = keyHint(tr('מספר מצלמות'), this.cameras ? tr('נבחרו במפה') : choice === COUNT_ALL_ID ? tr('כל המצלמות ({n})', { n: total }) : tr('{n} מצלמות', { n: choice }));
     const recorder = keyHint(vt('videoCopy.recorder'), this.recorders.find((r) => r.id === this.recorderFilter)?.name ?? vt('videoCopy.recorderAll'));
+    const area = keyHint(tr('אזור'), this.floors.find((f) => f.id === this.areaFilter)?.name ?? tr('כל האזורים'));
     return html`<div slot="actions" class="pbar" data-wall-phone-bar data-mode="icons"
       @pointerdown=${this.onKeyPress} @pointermove=${this.onKeyMove} @pointerup=${this.onKeyRelease} @pointercancel=${this.onKeyRelease} @click=${this.onKeyClick} @contextmenu=${this.onKeyMenu}>
       ${this.iconKey('aperture', quality, '', this.qualityControl(quality))}
       ${this.iconKey('camera', count, countBadge(this.count, total, !!this.cameras), this.countControl(total, count))}
       ${api ? this.columnsDropdown(true, true) : nothing}
       ${api && this.recorders.length >= 2 ? this.iconKey('layers', recorder, '', this.recorderControl(true, recorder)) : nothing}
+      ${api && this.floors.length >= 2 ? this.iconKey('map', area, '', this.areaControl(true, area)) : nothing}
       ${this.kioskKey(tr('קיוסק: פותח את הקיוסק בלשונית חדשה'))}
       ${this.keyHintText ? html`<div class="khint" role="status" data-wall-key-hint>${this.keyHintText}</div>` : nothing}
     </div>`;
@@ -1546,8 +1685,8 @@ export class LiveWall extends LitElement {
 
   render() {
     const api = isApi();
-    const pool = this.cams && this.recorderFilter ? this.cams.filter((c) => c.recorder_id === this.recorderFilter) : this.cams;
-    const total = api ? (pool ? wallCameras(pool).length : 0) : demoWall.length;
+    const pool = this.filteredPool();
+    const total = api ? (pool ? pool.length : 0) : demoWall.length;
     if (!api) this.pageInfo = { page: 0, pages: 1, from: 0, to: 0, total };
     const body = api ? this.renderApi() : this.renderDemo(); // first: it works out the budget note and the pager the toolbar shows
     // CAMWALL-SCALE-2590: the full-wall mode - the grid alone over the window, a small floating bar for the pages and the way back
@@ -1564,6 +1703,8 @@ export class LiveWall extends LitElement {
         ${api || this.phone.matches ? nothing : html`<sw-field slot="actions" ?capsule=${this.capsuleField} dd-size=${this.tabsMode.ddSize} icon="grid"><select aria-label=${tr('תצוגה')} @change=${(e: Event) => (this.view = (e.target as HTMLSelectElement).value)}>${VIEWS.map((v) => html`<option value=${v.id} ?selected=${v.id === this.view}>${v.label}</option>`)}</select></sw-field>`}
         ${this.phone.matches ? nothing : html`<sw-field slot="actions" ?capsule=${this.capsuleField} dd-size=${this.tabsMode.ddSize} icon="camera"><select aria-label=${tr('איכות')} data-wall-quality title=${tr('איכות הקיר במכשיר הזה (נשמרת בדפדפן)')} @change=${(e: Event) => this.setQuality((e.target as HTMLSelectElement).value)}><option value="auto" ?selected=${this.stream === 'auto'}>${tr('איכות: אוטו ({q})', { q: this.stream === 'auto' ? (this.wallProfile() === 'sub' ? tr('רגילה') : tr('גבוהה')) : this.defaultProfile() === 'sub' ? tr('רגילה') : tr('גבוהה') })}</option>${(['sub', 'main'] as const).map((p) => html`<option value=${p} ?selected=${this.stream === p}>${tr('איכות: {q}', { q: p === 'sub' ? tr('רגילה') : tr('גבוהה') })}</option>`)}</select></sw-field>`}
         ${api && !this.phone.matches ? this.recorderSelect(false) : nothing}
+        ${api && !this.phone.matches ? this.areaSelect(false) : nothing}
+        ${api && !this.phone.matches ? this.searchField(this.cams ? wallCameras(this.cams).length : 0) : nothing}
         ${this.phone.matches ? nothing : html`<button slot="actions" type="button" class="tbkey" data-wall-full-open aria-label=${tr('קיר מלא')} title=${tr('קיר מלא: בלי סרגל, האריחים על כל המסך (יציאה: Esc)')} @click=${() => this.setFull(true)}><sw-icon name="fit" size=${18}></sw-icon></button>
         <button slot="actions" type="button" class="tbkey" data-open-kiosk aria-label=${tr('קיוסק')} title=${tr('פותח את הקיוסק בלשונית חדשה')} @click=${() => this.openKiosk()}><sw-icon name="expand" size=${18}></sw-icon></button>`}
         ${body}
