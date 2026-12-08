@@ -59,6 +59,11 @@ BANNED_DIRS = frozenset({"__pycache__", "tests", "test", "probes", "probe", "pri
                          "node_modules"})
 BANNED_NAMES = frozenset({".DS_Store", "Thumbs.db", "desktop.ini", ".gitignore", ".gitattributes"})
 BANNED_SUFFIXES = (".pyc", ".pyo", ".map", ".pem", ".key", ".p12", ".pfx", ".jks", ".keystore", ".der", ".crt", ".log", ".zip")
+# Lab-only WisKey files (Arx's promise to WisKey, 08.12): a `stable` package that carries any of them is refused
+# (`lab_file_in_stable_package`). Matched by path suffix below custom_components/hikvision_intercom/, on whole path segments: the
+# path is one of these, or ends with "/" + one of these (`x/client/akuvox_lab.py` matches, `my_akuvox_lab_service.py` does not).
+# A `lab` package may carry them (it is refused at a customer site anyway).
+LAB_ONLY_FILES = ("akuvox_lab_service.py", "client/akuvox_lab.py", "tools/akuvox_lab_write.py")
 TEXT_SUFFIXES = (".py", ".js", ".mjs", ".json", ".yaml", ".yml", ".txt", ".md", ".html", ".htm", ".css", ".svg", ".toml", ".cfg", ".ini")
 _RESERVED = {"CON", "PRN", "AUX", "NUL"} | {p + str(i) for p in ("COM", "LPT") for i in range(1, 10)}
 
@@ -617,8 +622,21 @@ def _verify_open(zf: zipfile.ZipFile, r: Result, *, keys: Mapping[str, Ed25519Pu
         r.error("lab_package_at_customer_site", "a lab package is refused at a site that is not marked as lab")
     elif channel in CHANNELS and site_is_lab is None:
         r.info("channel", str(channel))
+    if channel == "stable":
+        listed_paths = {x["path"] for x in rows if isinstance(x, dict) and isinstance(x.get("path"), str)} if rows is not None else set()
+        for path in sorted(set(component) | listed_paths):
+            if is_lab_only_file(path):
+                r.error("lab_file_in_stable_package", path[:MAX_PATH_CHARS])
     if file_name is not None and version and semver_key(version) is not None and file_name != file_name_for(version):
         r.error("file_name_mismatch", f"expected {file_name_for(version)}")
+
+
+def is_lab_only_file(path: str) -> bool:
+    """A path of the package (custom_components/hikvision_intercom/...) that is one of LAB_ONLY_FILES, matched on whole segments."""
+    if not path.startswith(COMPONENT_PREFIX):
+        return False
+    rel = path[len(COMPONENT_PREFIX):]
+    return any(rel == s or rel.endswith("/" + s) for s in LAB_ONLY_FILES)
 
 
 def _signature(raw: bytes) -> bytes | None:

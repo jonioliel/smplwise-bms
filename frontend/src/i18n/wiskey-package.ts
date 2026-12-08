@@ -100,6 +100,7 @@ const he = {
   f_unknown_key_id: 'מפתח החתימה אינו מוכר',
   f_signature_missing: 'חסרה חתימה',
   f_lab_package_at_customer_site: 'חבילת מעבדה באתר לקוח',
+  f_lab_file_in_stable_package: 'קובץ מעבדה בחבילה יציבה',
   f_acceptance_failed: 'בדיקות הקבלה נכשלו',
   f_hash_mismatch: 'תוכן קובץ אינו תואם',
   f_file_missing: 'קובץ חסר',

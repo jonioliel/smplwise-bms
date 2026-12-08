@@ -1077,6 +1077,7 @@
 "השינוי משאיר את ההתקנה בלי מנהל מערכת פעיל; הקצה מנהל אחר קודם.": "The change would leave the installation without an active system administrator. Assign another administrator first.",
 "השיר הזה כבר מתנגן.": "This song is already playing.",
 "השירות אינו רשום בתשתית המערכת (האינטגרציה חסרה או ישנה).": "The service is not registered in the platform (the integration is missing or outdated).",
+"השירות חסום ואינו נקרא מהמערכת.": "This service is blocked and is never called by the system.",
 "השיתוף השתנה בינתיים; טען מחדש.": "The sharing changed in the meantime; reload.",
 "השכבות שנבחרו אינן מכילות גאומטריה שניתן לצייר.": "The selected layers contain no geometry that can be drawn.",
 "השם אינו תקין.": "The name is invalid.",
