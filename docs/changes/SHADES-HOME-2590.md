@@ -29,5 +29,26 @@ Windows 11 PC, Python 3.12 (`.venv`), Node 24.21.0; backend counts from `--junit
   `test_error_contract_inventory_2490.py` 36 passed; `unit-shades-home-2590.spec.ts` 14 passed; `npm run typecheck` / `npm run lint`
   green; design ratchet: no count added by this row (`037e3dc87` moved the shades styles off px literals).
 
-NOT_RUN (Playwright with the preview server / runner): `shades-home-2590.spec.ts`, `home-simple-2420`; `pixel-shades-home-2590.spec.ts`
-skips without a Linux baseline - the baselines are made on the runner (`--update-snapshots`), none committed.
+Runner (Linux, `vite preview`, slot B; 08-09.12; the first run at `5fb74ecf2`, the re-run at `f83fc3b65`):
+
+| Run | Result |
+|---|---|
+| Backend fail-before: `test_home_shades_2590.py` on the base `d73c27276` (PC and runner) | collection error: `smplwise.services.home_shades` does not exist (6 of 6 not run) |
+| Backend on the branch, shard A (shades + home interface + doors + perms-warn + v3 p1 / p2 + home screen + multi-building home, 8 files) | 132 passed |
+| Backend shard B (i18n errors, wire ratchet / drift / route coverage, routers table, route scans, capabilities, error envelopes, backend safety, MFA step-up gates; 16 files) | 886 passed, 1 failed: `test_mfa_stepup_gates_2490` wanted the new PUT route listed (and `PUT /infra/temperature/settings`, not this row) - fixed on `release/2590-all` by the train (the route is listed with its reason) |
+| `ruff` on the changed Python files | all checks passed |
+| `tsc` app + tests, ESLint on the changed source files, `lazy-tags`, `api-client-check`, `gen_wire_types.py --check`, design ratchet, build | 0 errors, exit 0; design ratchet: no count above the baseline |
+| `unused-exports --enforce` | first run: 5 new file-local exports (`ShadeKind`, `ShadeFav`, `ShadePhase`, `ARRIVE_TOL`, `SNAP_TOL`) - un-exported in `f83fc3b65`; re-run exit 0 |
+| Unit specs (first run: shades, i18n home / en ratchet / packs / ar-ru, home logic, favourites, honest states, medium rest, FE4 UI, home screen, lazy, wire access, branding, native dialogs) | 131 passed, 4 skipped |
+| Unit spec fail-before (`unit-shades-home-2590` on the base) | fails: `home-shades-logic` module not found |
+| Row page spec `shades-home-2590.spec.ts` (desktop project, sizes per test) | first run 3 failed / 9 passed: the spec read `args` instead of the body's `arguments` (2 tests - spec bug) and the phone card controls measured under 44 px (rem); fixed in `f83fc3b65` (phone controls use the home `--hit` size, 48 px on a phone). Re-run: 12 passed |
+| Row page spec on the base (fail-before) | 12 failed of 12 |
+| Neighbouring home specs (first run: `home-simple-2420`, `home-favorites-2500`, `home-v3-followup-a`, `home-v3-p2`, `home-v3-p3`, `home-perms-warn-2550`, desktop + phone; re-run: `home-simple-2420`, `home-favorites-2500`, `home-v3-p2`, desktop + tablet + phone) | 87 passed / 91 skipped; re-run 48 passed / 96 skipped, 0 failed |
+| New pixel spec `pixel-shades-home-2590.spec.ts` (cards + panel, light + dark, 1440 + 390) | baselines generated (`-u`, 8) and checked: 8 passed. The 8 Linux baselines are committed on `pilot/SHADES-HOME-2600` (the 2.59 content freeze closed `pilot/SHADES-HOME-2590` at `f83fc3b65`) |
+| Existing home pixel specs (no update): home account, audit fix, fb, gaps, home next, honest states, area count, perms warn | first run 60 passed / 5 failed; the failures re-run on the head AND the base: the same 4 `pixel-home-account-2530` "security" sheet shots fail on the base too (not this row); `home-next` wall board dark passed on the re-run (flaky once) |
+
+Compare page: `private/planning/shades_home_2590_compare_2026-11-28.html` (before = the 2.58.0 shades screen with the same eight shades; after =
+states 1-4, desktop + phone, light + dark, and English).
+
+NOT_RUN: a live Home Assistant / real cover (no lab access in this task); tablet project for the row spec itself (its tests set their own sizes;
+the tablet audit of `home-simple-2420` ran and passed).
