@@ -1,4 +1,5 @@
-"""Response models of routers/wiskey_package.py (WISKEY-PKG-2590): every route answers the same view."""
+"""Response models of routers/wiskey_package.py (WISKEY-PKG-2590): every package route answers the same view; the updates-source routes
+(WISKEY-FEED-2600, `/wiskey/package/feed...`) answer WiskeyPackageFeedView."""
 from __future__ import annotations
 
 from . import ExactModel
@@ -102,3 +103,59 @@ class WiskeyPackageView(ExactModel):
     keys_pinned: int
     limits: WiskeyPackageLimits
 
+
+
+# ---------------------------------------------------------------- WISKEY-FEED-2600: the updates source
+
+
+class WiskeyPackageFeedError(ExactModel):
+    code: str
+    at: str
+    http_status: int | None
+
+
+class WiskeyPackageFeedIndex(ExactModel):
+    sequence: int
+    generated_at: str
+    expires_at: str
+
+
+class WiskeyPackageFeedEntry(ExactModel):
+    version: str
+    channel: str
+    size: int
+    min_arx: str
+    rollback_safe_to: str
+    status: str  # installed | downloaded | conflict | older | wrong_channel | too_large | needs_newer_arx | rejected | available
+    rejected_code: str | None
+
+
+class WiskeyPackageFeedLimits(ExactModel):
+    interval_max_h: int
+    interval_default_h: int
+    max_zip_bytes: int
+
+
+class WiskeyPackageFeedView(ExactModel):
+    """WISKEY-FEED-2600: the WisKey updates source - settings (the license only as set + last 4), state, last / next check, the index."""
+    state: str  # running | not_configured | off | never | ok | error
+    url: str | None
+    license_set: bool
+    license_unreadable: bool
+    license_last4: str | None
+    channel: str
+    channel_effective: str
+    lab_site: bool
+    interval_h: int
+    auto_download: bool
+    auto_install: bool
+    running: bool
+    last_check_at: str | None
+    last_ok_at: str | None
+    next_check_at: str | None
+    last_code: str | None
+    last_http_status: int | None
+    last_error: WiskeyPackageFeedError | None
+    index: WiskeyPackageFeedIndex | None
+    entries: list[WiskeyPackageFeedEntry]
+    limits: WiskeyPackageFeedLimits

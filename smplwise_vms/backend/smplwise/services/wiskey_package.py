@@ -3,7 +3,8 @@
 
 What this module does, and nothing more:
 - accepts a package from two sources: (a) the add-on's bundled folder (`/app/vendor/wiskey`, git-ignored and empty in the public
-  repository; the add-on build copies whatever is there), (b) an administrator's upload through the API;
+  repository; the add-on build copies whatever is there), (b) an administrator's upload through the API, (c) the updates source
+  (services/wiskey_feed.py, WISKEY-FEED-2600: downloaded by Arx, then `accept`ed here with the signed index's word as `expect`);
 - verifies every package with services/wiskey_package_verify.py (contract sections 2-4: paths, sizes, manifest, files, the ed25519
   signature with a PINNED key looked up by key_id, the channel rule, acceptance) plus the Arx-side minimums (arx_min, bridge_min);
 - stores accepted packages under `<data>/wiskey/packages/<version>/` (the newest 3 by version, never the installed one);
@@ -35,7 +36,7 @@ import threading
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable, Iterator
+from typing import Any, Callable, Iterator, Mapping
 
 from .. import __version__
 from ..config import Settings
@@ -325,20 +326,30 @@ def _store(settings: Settings, src: Path, r: pv.Result, source: str) -> tuple[st
     return "stored", meta
 
 
-def accept(settings: Settings, path: Path, *, site_is_lab: bool, source: str, file_name: str | None = None) -> dict[str, Any]:
-    """Verify a package file and store it. Raises PackageRefused (with the findings) when it is not accepted."""
+def expect_findings(manifest: dict[str, Any], expect: Mapping[str, Any]) -> list[pv.Finding]:
+    """WISKEY-FEED-2600: the package must say what the signed feed index said about it (a field per finding, `index_mismatch`)."""
+    return [pv.Finding("error", "index_mismatch", field) for field, want in expect.items() if manifest.get(field) != want]
+
+
+def accept(settings: Settings, path: Path, *, site_is_lab: bool, source: str, file_name: str | None = None,
+           expect: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    """Verify a package file and store it. Raises PackageRefused (with the findings) when it is not accepted. `expect` (the updates
+    source, WISKEY-FEED-2600): manifest fields the package must carry (version, channel, arx_min, rollback_safe_to of the signed index)."""
+    action = "download" if source == "feed" else "upload"
     with _busy():
         r = check(path, site_is_lab=site_is_lab, file_name=file_name)
+        if r.ok and expect and r.manifest is not None:
+            r.findings.extend(expect_findings(r.manifest, expect))
         if not r.ok:
-            _result(settings, "upload", False, "package_refused", r.version, _findings(r))
+            _result(settings, action, False, "package_refused", r.version, _findings(r))
             raise PackageRefused("package_refused", 422, _findings(r), r.version)
         try:
             state, meta = _store(settings, path, r, source)
         except PackageRefused as exc:
-            _result(settings, "upload", False, exc.code, exc.version, exc.findings)
+            _result(settings, action, False, exc.code, exc.version, exc.findings)
             raise
         _prune_store(settings, _installed_record(settings).get("version"))
-        return _result(settings, "upload", True, state, r.version, _findings(r), zip_sha256=r.zip_sha256)
+        return _result(settings, action, True, state, r.version, _findings(r), zip_sha256=r.zip_sha256)
 
 
 def receive_upload(settings: Settings, stream: Any, *, site_is_lab: bool) -> dict[str, Any]:

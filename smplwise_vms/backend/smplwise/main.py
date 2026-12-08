@@ -418,6 +418,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             # CR-FLEET215: the daily fleet report - the loop only reads its two keys (the `fleet_report_url` add-on option and the
             # `fleet.report_enabled` switch, OFF by default); while either is off it builds, signs and sends nothing
             app.state.fleet_report_task = asyncio.create_task(fleet_report.worker_loop(app.state.db, settings))
+        if os.environ.get("SW_WISKEY_FEED_WORKER", "1") != "0":
+            from .services import wiskey_feed
+
+            # WISKEY-FEED-2600: the WisKey updates source - looks once a minute whether a check is due; idle while no source address
+            # and license are set or the interval is 0. Never installs unless the administrator switched automatic installation on.
+            app.state.wiskey_feed_task = asyncio.create_task(wiskey_feed.worker_loop(app.state.db, settings))
         from .services import push as push_svc
 
         push_svc.NOTIFIER.start(app.state.db)  # CR-008 P3: Web Push for rule alerts (only to subscribed users in scope)
@@ -522,7 +528,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # ASGI-295 F2: the daily backup loop is cancelled too, and every cancelled task is awaited (bounded; their own errors are not raised).
         # CR-MAIN-RUNTIME-2438: the start-up NVR discovery task is cancelled with them (a shutdown during start-up no longer leaves it running)
         stopping = []
-        for name in ("janitor", "remote_revalidation", "backup_drill_task", "bridge_rotation_task", "fleet_report_task", "partner_webhooks_task",
+        for name in ("janitor", "remote_revalidation", "backup_drill_task", "bridge_rotation_task", "fleet_report_task", "wiskey_feed_task", "partner_webhooks_task",
                      "backup_task", "discovery"):
             task = getattr(app.state, name, None)
             if task and not task.done():

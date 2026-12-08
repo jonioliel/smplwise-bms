@@ -8,6 +8,12 @@
 - PUT  /wiskey/package/site            `{lab: bool}`: whether this installation is the lab (lab packages are refused elsewhere)
 - POST /wiskey/package/restart-done    the administrator confirms Home Assistant was restarted (clears the notice)
 
+WISKEY-FEED-2600, the updates source (services/wiskey_feed.py, docs/wiskey/FEED_PROTOCOL_v1.md):
+- GET  /wiskey/package/feed            the source's settings (license: set + last 4 only), state, last / next check, what the index offers
+- PUT  /wiskey/package/feed            change the settings (license write-only; `clear_license`); one `settings.changed` row per key
+- POST /wiskey/package/feed/check      check now (index + automatic download); answers when done, or after 25 s with `running`
+- POST /wiskey/package/feed/download   `{version}`: download one offered package now (also when automatic download is off)
+
 All need `system.configure` at the installation AND a system administrator (require_system_admin: audited refusal, and the step-up gate
 of a write route through require()). Every action and every refusal after the permission check is audited with closed codes only
 (version, zip sha256, finding codes)."""
@@ -23,6 +29,7 @@ from ..audit import audit
 from ..auth import current_principal_ro, get_read_conn
 from ..errors import ApiError
 from ..rbac import Principal, require_system_admin
+from ..services import wiskey_feed as wf
 from ..services import wiskey_package as wp
 from ..wire import wiskey_package as W
 from ..wire import wire
@@ -48,6 +55,14 @@ _TEXT = {
     "swap_failed": "החלפת התיקייה נכשלה. הגרסה הקודמת נשארה כפי שהייתה.",
     "no_backup": "אין גיבוי של גרסה קודמת שאפשר לחזור אליו.",
     "rollback_not_safe": "החבילה המותקנת אינה מתירה חזרה לגרסת הגיבוי בלי אובדן נתונים.",
+    # WISKEY-FEED-2600: the updates source
+    "feed_busy": "בדיקה של מקור העדכונים כבר רצה. יש להמתין לסיומה.",
+    "feed_url_invalid": "כתובת מקור העדכונים חייבת להיות כתובת https מלאה, בלי שם משתמש, פרמטרים או עוגן.",
+    "license_invalid_format": "מפתח הרישיון אינו בפורמט תקין.",
+    "license_store_failed": "שמירת מפתח הרישיון נכשלה.",
+    "channel_invalid": "ערוץ העדכונים אינו מוכר.",
+    "channel_needs_lab_site": "ערוץ המעבדה זמין רק באתר שמסומן כמעבדה.",
+    "interval_invalid": "מרווח הבדיקה חייב להיות מספר שלם של שעות בין 0 ל־168.",
 }
 
 
@@ -163,3 +178,78 @@ def restart_done(request: Request, principal: Principal = Depends(current_princi
         raise _refused(request, principal, "wiskey.package.restart_acknowledged", exc) from None
     _audit(request, principal, "wiskey.package.restart_acknowledged", "allowed", details={"was_pending": was})
     return _view(request, lab)
+
+
+# ---------------------------------------------------------------- WISKEY-FEED-2600: the updates source
+
+class FeedIn(BaseModel):
+    """Every field optional: only what is sent changes. `license` is write-only and checked by the service (a refusal never echoes it)."""
+    model_config = ConfigDict(extra="forbid")
+    url: str | None = Field(default=None, max_length=wf.URL_MAX)
+    license: str | None = None
+    clear_license: bool = False
+    channel: str | None = Field(default=None, max_length=16)
+    interval_h: int | None = None
+    auto_download: bool | None = None
+    auto_install: bool | None = None
+
+
+class FeedDownloadIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    version: str = Field(min_length=1, max_length=64)
+
+
+def _feed_view(request: Request, conn: sqlite3.Connection | None = None) -> dict[str, Any]:
+    return wf.view(request.app.state.db, request.app.state.settings, conn)
+
+
+def _feed_refused(request: Request, principal: Principal, action: str, exc: wf.FeedError, details: dict[str, Any]) -> ApiError:
+    _audit(request, principal, action, "denied", reason=exc.code, details=details)
+    return ApiError(exc.status, exc.code, _TEXT.get(exc.code, _TEXT["package_refused"]), details={})
+
+
+@router.get(BASE + "/feed", **wire(W.WiskeyPackageFeedView))
+def get_feed(request: Request, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    """WISKEY-FEED-2600: the WisKey updates source - settings (license as set + last 4), state, last / next check, offered versions."""
+    _admin(conn, principal, request, "settings.read")
+    return _feed_view(request, conn)
+
+
+@router.put(BASE + "/feed", **wire(W.WiskeyPackageFeedView))
+def put_feed(body: FeedIn, request: Request, principal: Principal = Depends(current_principal_ro)) -> dict[str, Any]:
+    """WISKEY-FEED-2600: change the updates source's settings (system administrator; one audited row per changed key, never the license)."""
+    _gate(request, principal, "settings.changed")
+    changes = body.model_dump(exclude_unset=True)
+    named = sorted(k for k in changes if k != "license") + (["license"] if "license" in changes else [])
+    try:
+        with request.app.state.db.connection(label="wiskey.package.feed") as conn:
+            rows = wf.update_settings(conn, request.app.state.settings.data_dir, changes)
+            for row in rows:
+                audit(conn, actor=principal, action="settings.changed", decision="allowed", resource_type="installation", resource_id=wf.RID,
+                      request_id=_rid(request), details=row)
+    except wf.FeedError as exc:
+        raise _feed_refused(request, principal, "settings.changed", exc, {"fields": named}) from None
+    return _feed_view(request)
+
+
+@router.post(BASE + "/feed/check", **wire(W.WiskeyPackageFeedView))
+def check_feed(request: Request, principal: Principal = Depends(current_principal_ro)) -> dict[str, Any]:
+    """WISKEY-FEED-2600: check the updates source now (index, automatic download; system administrator; audited)."""
+    _gate(request, principal, "wiskey.feed.checked")
+    try:
+        wf.start_run(request.app.state.db, request.app.state.settings, trigger="manual", actor=principal, request_id=_rid(request))
+    except wf.FeedError as exc:
+        raise _feed_refused(request, principal, "wiskey.feed.checked", exc, {"trigger": "manual"}) from None
+    return _feed_view(request)
+
+
+@router.post(BASE + "/feed/download", **wire(W.WiskeyPackageFeedView))
+def download_feed(body: FeedDownloadIn, request: Request, principal: Principal = Depends(current_principal_ro)) -> dict[str, Any]:
+    """WISKEY-FEED-2600: download one version the updates source offers, now (system administrator; audited)."""
+    _gate(request, principal, "wiskey.feed.downloaded")
+    try:
+        wf.start_run(request.app.state.db, request.app.state.settings, trigger="manual_download", actor=principal, request_id=_rid(request),
+                     download_version=body.version)
+    except wf.FeedError as exc:
+        raise _feed_refused(request, principal, "wiskey.feed.downloaded", exc, {"version": body.version}) from None
+    return _feed_view(request)

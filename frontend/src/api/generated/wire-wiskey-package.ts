@@ -22,6 +22,59 @@ export interface WiskeyPackageBundled {
   codes: string[];
 }
 
+export interface WiskeyPackageFeedEntry {
+  version: string;
+  channel: string;
+  size: number;
+  min_arx: string;
+  rollback_safe_to: string;
+  status: string;
+  rejected_code: string | null;
+}
+
+export interface WiskeyPackageFeedError {
+  code: string;
+  at: string;
+  http_status: number | null;
+}
+
+export interface WiskeyPackageFeedIndex {
+  sequence: number;
+  generated_at: string;
+  expires_at: string;
+}
+
+export interface WiskeyPackageFeedLimits {
+  interval_max_h: number;
+  interval_default_h: number;
+  max_zip_bytes: number;
+}
+
+/** WISKEY-FEED-2600: the WisKey updates source - settings (the license only as set + last 4), state, last / next check, the index. */
+export interface WiskeyPackageFeedView {
+  state: string;
+  url: string | null;
+  license_set: boolean;
+  license_unreadable: boolean;
+  license_last4: string | null;
+  channel: string;
+  channel_effective: string;
+  lab_site: boolean;
+  interval_h: number;
+  auto_download: boolean;
+  auto_install: boolean;
+  running: boolean;
+  last_check_at: string | null;
+  last_ok_at: string | null;
+  next_check_at: string | null;
+  last_code: string | null;
+  last_http_status: number | null;
+  last_error: WiskeyPackageFeedError | null;
+  index: WiskeyPackageFeedIndex | null;
+  entries: WiskeyPackageFeedEntry[];
+  limits: WiskeyPackageFeedLimits;
+}
+
 export interface WiskeyPackageFinding {
   level: string;
   code: string;
@@ -105,4 +158,8 @@ export interface WiskeyPackageRoutes {
   "POST /api/v1/wiskey/package/rollback": WiskeyPackageView;
   "PUT /api/v1/wiskey/package/site": WiskeyPackageView;
   "POST /api/v1/wiskey/package/restart-done": WiskeyPackageView;
+  "GET /api/v1/wiskey/package/feed": WiskeyPackageFeedView;
+  "PUT /api/v1/wiskey/package/feed": WiskeyPackageFeedView;
+  "POST /api/v1/wiskey/package/feed/check": WiskeyPackageFeedView;
+  "POST /api/v1/wiskey/package/feed/download": WiskeyPackageFeedView;
 }
