@@ -16,6 +16,7 @@ import { ltrIsolate } from '../i18n/bidi';
 import { can, isApi } from '../api/session';
 import { statusStyles } from '../access-control/status-css';
 import { wpt, wptOf } from '../i18n/wiskey-package';
+import './system-security-wiskey-feed';
 
 type Pending =
   | { kind: 'install'; version: string; older: boolean }
@@ -37,6 +38,8 @@ function when(iso: string | null | undefined): string {
  * acceptance, the Hebrew changelog), upload, install (confirmation; an older version needs an explicit approval), rollback, the site
  * type (lab / customer) and the "restart needed" notice. The server verifies and decides everything; a refusal is worded from its
  * closed code and the verifier's finding codes. Hidden for a non-administrator (the screen above already shows the forbidden panel).
+ * WISKEY-FEED-2600: below the packages, the updates source (system-security-wiskey-feed): its install buttons open this card's own
+ * install dialog, and a run that stored a package reloads the list here.
  */
 @customElement('system-security-wiskey-package')
 export class SystemSecurityWiskeyPackage extends LitElement {
@@ -118,6 +121,15 @@ export class SystemSecurityWiskeyPackage extends LitElement {
       else this.failed = describeError(err);
     } finally {
       this.loading = false;
+    }
+  }
+
+  /** The list again without the loading panel (the updates source below keeps its own state). */
+  private async refresh(): Promise<void> {
+    try {
+      this.view = await getPackages();
+    } catch {
+      // the next action or visit shows the error; the card keeps what it has
     }
   }
 
@@ -327,6 +339,8 @@ export class SystemSecurityWiskeyPackage extends LitElement {
       ${this.facts(v)}
       ${this.restart(v)}
       ${this.packages(v)}
+      <system-security-wiskey-feed .packages=${v} ?editable=${this.canEdit} @wp-feed-changed=${() => void this.refresh()}
+        @wp-feed-install=${(e: CustomEvent<{ version: string }>) => this.ask({ kind: 'install', version: e.detail.version, older: false })}></system-security-wiskey-feed>
       ${this.actions(v)}
       ${this.messages(v)}
     </sw-card>
