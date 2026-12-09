@@ -221,3 +221,44 @@ def test_one_new_line_costs_one_redaction_not_the_whole_ring(monkeypatch):
     assert calls["n"] == 0
     assert len(log_live._CACHE) <= 2000
     assert min(k[0] for k in log_live._CACHE) == ring.snapshot_seq()[0]
+
+
+def test_after_exactly_the_first_held_line_is_audited(settings):
+    """Coordinator decision 09.12 (closes the bypass left by finding 4): `after` = the first held line returns the newest lines of the
+    ring - lines the last audited read already covered - so it writes a row, although it is not below the ring."""
+    app = create_app(settings)
+    c = TestClient(app)
+    lx.RING.clear()
+    _noise()
+    views = lambda: [r for r in _audit(app) if r["action"] == "health.logs.view"]  # noqa: E731
+    page = c.get(URL).json()
+    assert len(views()) == 1 and page["last_seq"] > 1
+    first = lx.RING.first_seq()
+    r = c.get(URL, params={"after": first, "level": "DEBUG"})
+    assert r.status_code == 200 and r.json()["records"] and min(x["seq"] for x in r.json()["records"]) <= page["last_seq"]
+    assert len(views()) == 2, "after = the first held line re-read the ring without an audit row"
+
+
+def test_a_user_reading_the_log_is_audited_at_least_every_five_minutes(settings, monkeypatch):
+    """Coordinator decision 09.12: whatever `after` is, a user's reads write a row when his last row is 5 minutes old; the screen's
+    poll inside the 5 minutes, with only newer lines, writes none."""
+    clock = {"t": 10_000.0}
+    monkeypatch.setattr(log_live, "_clock", lambda: clock["t"])
+    app = create_app(settings)
+    c = TestClient(app)
+    lx.RING.clear()
+    _noise()
+    views = lambda: [r for r in _audit(app) if r["action"] == "health.logs.view"]  # noqa: E731
+    last = c.get(URL).json()["last_seq"]
+    assert len(views()) == 1
+    clock["t"] += 10
+    logging.getLogger("smplwise.services.push").warning("push queue full")
+    last = c.get(URL, params={"after": last}).json()["last_seq"]
+    assert len(views()) == 1  # a poll inside the 5 minutes
+    clock["t"] += log_live.AUDIT_EVERY_S
+    logging.getLogger("smplwise.services.push").warning("push queue full again")
+    last = c.get(URL, params={"after": last}).json()["last_seq"]
+    assert len(views()) == 2, "5 minutes of polling without an audit row"
+    clock["t"] += 10
+    c.get(URL, params={"after": last})
+    assert len(views()) == 2

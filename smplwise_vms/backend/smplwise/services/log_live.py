@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import logging
 import threading
+import time
 from typing import Any
 
 from ..test_reset import register_reset
@@ -34,7 +35,11 @@ MAX_COMPONENT = 120
 MAX_COMPONENTS = 40
 PREFIX = "smplwise."
 
+AUDIT_EVERY_S = 300.0  # a user reading the log writes a `health.logs.view` row at least this often, whatever `after` is
+
 _LOCK = threading.Lock()
+# user id -> (when his last `health.logs.view` row was written, the ring's newest line number at that read)
+_AUDITED: dict[str, tuple[float, int]] = {}
 _CACHE: dict[tuple[int, float], tuple[str, str]] = {}  # (seq, created) -> (component, message), redacted
 
 
@@ -111,9 +116,30 @@ def view(*, min_level: str = "INFO", query: str | None = None, component: str | 
     }
 
 
+def _clock() -> float:
+    return time.monotonic()
+
+
+def audit_due(user_id: str, *, after: int | None, first: int, doc: dict[str, Any], now: float | None = None) -> bool:
+    """Does this read write a `health.logs.view` row? (LIVE-LOGS-2610 review fixes, finding 4 and the coordinator's decision of
+    09.12.) Yes for a full read - `after` absent or below the ring's first held line `first` -, when the user has no row in the last
+    AUDIT_EVERY_S seconds (whatever `after` is), and when the read returns a line that is not newer than the user's last audited read
+    (`after` set low to re-read the ring - `after` = the first held line included). The screen's own poll returns only newer lines
+    and writes no row inside the interval. When it answers yes the read is remembered as the user's last audited one."""
+    now = _clock() if now is None else now
+    with _LOCK:
+        last = _AUDITED.get(user_id)
+        due = (after is None or after < first or last is None or now - last[0] >= AUDIT_EVERY_S
+               or any(r["seq"] <= last[1] for r in doc["records"]))
+        if due:
+            _AUDITED[user_id] = (now, int(doc["last_seq"]))
+    return due
+
+
 def _reset() -> None:
     with _LOCK:
         _CACHE.clear()
+        _AUDITED.clear()
 
 
-register_reset(__name__, ("_CACHE",), _reset)
+register_reset(__name__, ("_CACHE", "_AUDITED"), _reset)
