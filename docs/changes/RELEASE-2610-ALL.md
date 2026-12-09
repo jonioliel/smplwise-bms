@@ -147,3 +147,32 @@ merge at `aafd075e0`. The table gives the final run.
 | `lint_spec_waits.py --new-since v2.60.0` | 0 findings in 6 files (5 before the offer switch); `--all`: 109 old findings, **0** in the 14 specs changed since v2.60.0 |
 
 NOT_RUN on the PC: the runner (build:addon, pixel lane, the gate), the full backend suite, Playwright evidence / layout / pixel suites.
+
+## 8. Runner: rebuild, pixel baselines, gate (10.12)
+
+- `~/gate_clean.sh` first (skipped after the 2.60 gate): removed `gate-release-2600-all`, 3.2 GB freed, 110 GB free.
+- **Rebuild** (`~/work/r2610b.sh`, detached worktree of `aafd075e0`): `npm run build:addon` rc 0, 398 source maps archived to
+  `~/smplwise-results/sourcemaps/2.61.0` (none shipped), build stamp 2230 input files (sha256 e6837723bde1, version 2.61.0); entry
+  642,859 B gzip (www, `--enforce` OK); `release_check.py` "ready for the owner's approval", the only FAIL the v2.61.0 tag. The www
+  patch (18,796,556 B, sha256 b493aa617b42) applied on the PC: `056dcc89d` "release: 2.61.0 - rebuilt UI at aafd075e0". Trees
+  equal: www `dfb6affc660c`, www-public `f2ad708f558a`, and after the push `origin/release/2610-all^{tree}` = `0411d02eb` on both
+  sides. PC `release_check.py` at `056dcc89d`: ready (build stamp matches the PC sources), only the tag pending.
+- **Pixel lane** (`-g pixel-stable`, desktop + mobile, workers 3, dist of `aafd075e0`):
+  - first run on the runner's LAN address by mistake (2.60 used 127.0.0.1): not a secure context, so no WebAuthn and no
+    microphone - 50 failed, among them false ones (`pixel-home-account-2530` "this browser does not support passkeys",
+    `pixel-wiskey-station-media` / `pixel-wiskey-talk-dial-2382` "microphone only on a secure connection", 4 talk-state attribute
+    failures). Not refreshed.
+  - re-run on 127.0.0.1 (`~/work/r2610p.sh`): 663 tests, 542 passed, 89 skipped, **32 failed** - every one a desktop settings shot
+    whose diff lies inside the settings column (x 1061-1316 of 1366 / 1440): the new group row "תחזוקה ואבחון", and with a group
+    open the system group's rows moving into it (calendars behaviour tab, audit30c settings, onboarding row, Support).
+  - refresh (`~/work/r2610u.sh`, `--update-snapshots=changed`, the 14 spec files only): 45 baselines (the 32 failing tests and
+    the later shots of the same tests). Each old / new pair compared on the PC: all differences inside the column except
+    `accordion-display-1366` (anti-aliasing at two card corners next to the new row) and `wkstatus-classic-refused` (a scrolled shot;
+    the taller column shifts). Re-run without `-u`: 112 passed, 10 skipped. Committed as `37b986ac9`; the 45 blobs equal the
+    runner's files. Diffs kept in `private-evidence/release-2610-pixel/`.
+  - The Akuvox switch row, the settings Android "older version" line and the acceptance read-only line appear in no pixel shot of
+    these fixtures (`lv-empty` / `lv-run-all` changed only in the column); nothing else moved.
+- **Gate**: the `--after gate_release-2600-all_1ff517684.json` dry-run refused the anchor ("no full run and no green nightly behind
+  the head within 20 commits / 36 h / 40 product files"), so the FULL tier: `GATE_BACKEND_SHARDS=3 GATE_PW_SLOTS=6
+  ~/gate2/release_gate2.sh release/2610-all --full` at `37b986ac9`, started 23:03 runner time, limit 300 min, estimate 164-194 min.
+  Log `~/smplwise-results/gate2_2610_run2610r1.log`, reports `gate_release-2610-all_37b986ac9.{json,md,gate2.md}`.
