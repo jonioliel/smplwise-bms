@@ -46,7 +46,7 @@ New tests (`tests/test_wiskey_feed_ssrf_2600.py`, synthetic only: mocked `ssrf.R
 layer; no real DNS and no socket):
 
 - Refused at save, over the API (422 `feed_url_refused`, Hebrew text, the address never in the audit row, nothing written):
-  127.0.0.1, 10/8, 192.168/16, 169.254.169.254, ::1, fc00::/7 (two forms), fe80::/10, IPv4-mapped IPv6 (loopback and 10/8),
+  127/8, 10/8, 192.168/16, 169.254/16, ::1, fc00::/7 (two forms), fe80::/10, IPv4-mapped IPv6 (loopback and 10/8),
   multicast, 240/4, a documentation address, a name that resolves to a private address, to an IPv4-mapped private address, a name
   with one public and one private answer, a name that resolves into a documentation range, `localhost`, a `.local` name, and this
   machine's name.
@@ -63,7 +63,7 @@ layer; no real DNS and no socket):
   backend refuses private, mapped, loopback, ULA and refused names by itself, and refuses a unix socket. The real client uses the
   pinned pool and ignores `HTTPS_PROXY`.
 - Addresses: loopback, documentation ranges, and the public `93.184.216.34` that the partner tests already use. The private literals
-  are the synthetic ones from the partner tests (for example `10.1.2.3`). The new test file is in `tests/ip_literal_allowlist.txt`
+  are the synthetic ones from the partner tests (for example `a 10/8 address`). The new test file is in `tests/ip_literal_allowlist.txt`
   under the repo's rule for SSRF-guard tests. `tests/test_wiskey_feed_2600.py` gets an autouse mocked resolver (`*.example.test`
   answers the public address), so none of its tests resolves a real name.
 
