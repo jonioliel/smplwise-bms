@@ -209,6 +209,22 @@ export class ScenesPanel extends LitElement {
       color: var(--dv-text-2);
       min-block-size: 1.3em;
     }
+    /* FOLLOWUPS-2610 (AKUVOX-READONLY-2610 open question 2): the scene would open a lock of a read-only station - Arx refuses to apply it */
+    .rolock {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--sw-s-1);
+      align-self: flex-start;
+      padding: var(--sw-s-1) var(--sw-s-3);
+      border-radius: var(--sw-r-pill);
+      background: var(--dv-danger-soft);
+      color: var(--dv-danger);
+      font-size: var(--sw-fs-sm);
+      font-weight: var(--sw-fw-bold);
+    }
+    .rolock .ic {
+      font-size: var(--sw-fs-sm);
+    }
     .acts {
       display: flex;
       gap: 8px;
@@ -320,6 +336,7 @@ export class ScenesPanel extends LitElement {
       </div>
       <h3>${bidi(i.name)}</h3>
       <div class="sub" data-scene-sub>${sceneLine(i, this.now, undefined, native ? i.targets.length || undefined : undefined)}</div>
+      ${i.warnings.some((w) => w.code === 'station_read_only') ? html`<div class="rolock" role="note" data-scene-read-only-lock>${aIcon('warning')}<span>${tr('פותח מנעול של עמדה בקריאה בלבד – לא יופעל')}</span></div>` : nothing}
       <div class="acts">
         <button type="button" class=${`btn primary${done ? ' ok' : ''}`} data-scene-activate ?disabled=${this.busy.has(i.id) || hidden} @click=${() => void this.activate(i)}>${done ? aIcon('check') : aIcon('play')}${done ? tr('נשלחה') : tr('הפעל')}</button>
         ${native && i.can.edit ? html`<button type="button" class="btn" data-scene-edit @click=${() => this.fire('open-scene', { id: i.id })}>${aIcon('edit')}${tr('עריכה')}</button>` : nothing}

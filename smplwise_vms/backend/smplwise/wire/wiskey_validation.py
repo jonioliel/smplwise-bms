@@ -18,6 +18,7 @@ class WiskeyValidationOverviewStation(ExactModel):
     online: bool
     doors: list[dict[str, Any]]
     can_pulse: bool
+    read_only: bool  # FOLLOWUPS-2610: a station Arx connects read only (the pulse is hidden there)
 
 
 class WiskeyValidationOverviewCheck(ExactModel):

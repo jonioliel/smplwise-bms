@@ -120,7 +120,9 @@ export interface Item {
   can: { edit: boolean; code_view: boolean; toggle: boolean; run: boolean; delete: boolean; copy: boolean };
   read_only: null | { reasons: Array<{ code: string; message: string; entity_id?: string }> };
   warnings: Array<{ code: 'missing_entity' | 'invalid_config' | 'self_trigger' | 'cycle' | 'storm' | 'changed_outside'
-                         | 'suggest_schedule' | 'unknown_effects' | 'sensitive'; message: string }>;
+                         | 'suggest_schedule' | 'unknown_effects' | 'sensitive'
+                         | 'station_read_only'   // FOLLOWUPS-2610: unlocks a lock of a read-only (Akuvox) station - Arx refuses to save / run it
+                         ; message: string }>;
 }
 export interface ItemDetail extends Item {
   draft: AutomationDraft | ScriptDraft | SceneDraft;   // blocks with per-caller locking (out-of-scope entities → locked view)

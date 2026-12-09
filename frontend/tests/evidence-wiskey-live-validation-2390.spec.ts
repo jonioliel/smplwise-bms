@@ -80,7 +80,7 @@ function runBody(id: string, w: World): Body {
     progress: { done: all.filter((c) => !['pending', 'running'].includes(String(c.status))).length, total: all.length }, pulses: r.pulses };
 }
 
-async function boot(page: Page, opts: Partial<Pick<World, 'persona' | 'runningPolls'>> & { preRun?: boolean; hash?: string } = {}): Promise<World> {
+async function boot(page: Page, opts: Partial<Pick<World, 'persona' | 'runningPolls'>> & { preRun?: boolean; hash?: string; stations?: Body[] } = {}): Promise<World> {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const w: World = { runs: new Map(), calls: [], persona: opts.persona ?? 'admin', runningPolls: opts.runningPolls ?? 1 };
   if (opts.preRun) w.runs.set('lv_' + 'a'.repeat(32), { scope: 'all', ids: STATIONS.map((s) => s.id), polls: 99, pulses: [] });
@@ -104,7 +104,7 @@ async function boot(page: Page, opts: Partial<Pick<World, 'persona' | 'runningPo
         return { id, scope: b.scope, state: w.runs.get(id)!.polls > w.runningPolls ? 'done' : 'running', created_by_name: 'מנהל מערכת', created_at: b.created_at, finished_at: b.finished_at, station_count: b.station_count, counts: b.counts };
       });
       const active = [...w.runs.entries()].find(([, r]) => r.polls <= w.runningPolls)?.[0] ?? null;
-      return json(200, { feed_state: 'ready', stations: STATIONS, checks: CHECKS.map(([key, label]) => ({ key, label })), runs, active_run_id: active, rights: { run: true, pulse: true, pulse_local: true } });
+      return json(200, { feed_state: 'ready', stations: opts.stations ?? STATIONS, checks: CHECKS.map(([key, label]) => ({ key, label })), runs, active_run_id: active, rights: { run: true, pulse: true, pulse_local: true } });
     }
     if (p === 'wiskey-validation/runs' && req.method() === 'POST') {
       const b = body as { station_id?: string; all?: boolean };
@@ -249,6 +249,23 @@ test.describe('WISKEY-LIVE-VALIDATION-2390: the station acceptance tool', () => 
 
   // FIX-SA3-2571 (third deep review SA3-06): a pulse with no checks run of the station open is a run of its own; its id was dropped, so
   // the door opened and no witness control appeared. SA3-12 item 8: a pulse that got no answer keeps the outcome unknown and disarms the dialog.
+  test('FOLLOWUPS-2610: a read-only station says why it has no pulse (not "no permission")', async ({ page }) => {
+    // AKUVOX-READONLY-2610 open question 3: the server hides the pulse at a station Arx connects read only (`can_pulse` false) and says so
+    // (`read_only` true); before, the card read "אין לך הרשאה לפתוח דלתות בעמדה הזו"
+    const stations = STATIONS.map((s) => (s.id === 'st-lobby' ? { ...s, can_pulse: false, read_only: true } : { ...s, read_only: false }));
+    const w = await boot(page, { preRun: true, stations });
+    await expect(page.locator(READY)).toBeVisible({ timeout: 30_000 });
+    const lobby = stationCard(page, 'st-lobby');
+    await expect(lobby.locator('[data-lv-pulse-read-only]')).toHaveText('העמדה מחוברת לקריאה בלבד בגרסה הזו, ולכן אין פתיחת דלת עם עד.');
+    await expect(lobby.locator('[data-lv-pulse-off]')).toHaveCount(0);
+    await expect(lobby.locator('[data-lv-pulse-open]')).toHaveCount(0);
+    // the other stations are unchanged: the roof still offers the pulse, the garage (no door) keeps its own line
+    await expect(page.locator(`${PAGE} [data-lv-pulse-open="st-roof"]`)).toHaveCount(1);
+    await expect(stationCard(page, 'st-garage').locator('[data-lv-pulse-off]')).toBeVisible();
+    await expect(page.locator(`${PAGE} [data-lv-pulse-read-only]`)).toHaveCount(1);
+    expect(w.calls.filter((c) => c.path.includes('pulse'))).toEqual([]);
+  });
+
   test('SA3-06: a pulse without a checks run opens its own run and offers the witness verdict', async ({ page }) => {
     const w = await boot(page);
     const pid = 'lv_' + 'c'.repeat(32);

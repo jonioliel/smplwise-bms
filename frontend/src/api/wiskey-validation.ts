@@ -20,6 +20,9 @@ export interface ValidationStation {
   online: boolean;
   doors: ValidationDoor[];
   can_pulse: boolean;
+  /** FOLLOWUPS-2610 (AKUVOX-READONLY-2610 open question 3): a station Arx connects read only - the pulse is hidden there, and the page
+   * says so (false for a caller who could not pulse anyway). */
+  read_only: boolean;
 }
 
 interface ValidationCheckDef {

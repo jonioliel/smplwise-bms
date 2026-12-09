@@ -82,8 +82,12 @@ def overview(request: Request, auth: ia.Authority = Depends(_gate)) -> dict[str,
             continue
         names = {int(lock["physical_index"]): lock.get("name") for lock in s.get("locks") or [] if isinstance(lock, dict) and isinstance(lock.get("physical_index"), int)}
         doors = [{"door": d.physical_relay, "name": names.get(d.physical_relay)} for d in lv.mapped_doors(conn, sid)]
+        # FOLLOWUPS-2610 (AKUVOX-READONLY-2610 open question 3): `read_only` says WHY the pulse is hidden at a station Arx connects read only
+        # (the page shows its own line instead of "no door permission"); judged for the caller who could pulse at all (a local system
+        # administrator), as `can_pulse` - false for everyone else
+        ro_station = bool(akuvox_readonly.hits(read_only, [sid]))
         stations.append({"id": sid, "name": s.get("name") or "", "online": bool(s.get("online")), "doors": doors,
-                         "can_pulse": admin and local and bool(doors) and auth.station(ia.DOORS_OPEN, sid) and not akuvox_readonly.hits(read_only, [sid])})
+                         "can_pulse": admin and local and bool(doors) and auth.station(ia.DOORS_OPEN, sid) and not ro_station, "read_only": ro_station})
     return {
         "feed_state": feed_state,
         "stations": stations,

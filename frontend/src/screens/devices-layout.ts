@@ -1418,10 +1418,15 @@ export class DevicesLayoutController implements ReactiveController {
     const extras = this.opts.extras;
     try {
       // the screen's own edits first; a refusal keeps the session open with its message
-      if (extras?.dirty()) await extras.save();
+      const extrasDirty = !!extras?.dirty();
+      if (extrasDirty) await extras!.save();
+      // FOLLOWUPS-2610 (review 2600c L4): an unchanged GENERATED phone layout (no phone layout stored yet, a desktop one it is derived
+      // from) is not stored - storing it made the phone layout "hand-arranged", which froze the cameras-first order and dropped the
+      // area's separate cards page
+      const keepAutoPhone = this.variant === 'phone' && !this.stored('phone') && !!this.stored('desktop') && !this.layoutDirty;
       // a screen with its own edits stores the layout only when the layout itself changed (a title change must not pin
       // the automatic layout); without them a save with nothing stored keeps storing the measured one, as before
-      const storeLayout = !extras || this.layoutDirty;
+      const storeLayout = (!extras || this.layoutDirty) && !keepAutoPhone;
       if (storeLayout) {
         // written in the current schema (v 2: device tiles allowed; v 3 only when a custom / deleted card is in the set);
         // a 6b record is upgraded on its next save. Every variant carries the desktop layout's card set.
@@ -1431,7 +1436,9 @@ export class DevicesLayoutController implements ReactiveController {
       }
       const phone = this.variant === 'phone';
       this.close();
-      this.note = !storeLayout ? tr('השינויים נשמרו לכל המשתמשים.') : phone ? tr('פריסת הטלפון נשמרה לכל המשתמשים.') : tr('הפריסה נשמרה לכל המשתמשים.');
+      this.note = keepAutoPhone && !extrasDirty
+        ? tr('לא היה שינוי: פריסת הטלפון נשארת אוטומטית.')
+        : !storeLayout ? tr('השינויים נשמרו לכל המשתמשים.') : phone ? tr('פריסת הטלפון נשמרה לכל המשתמשים.') : tr('הפריסה נשמרה לכל המשתמשים.');
     } catch (err) {
       this.conflict = err instanceof ApiError && err.status === 409;
       this.error = this.conflict ? tr('מישהו אחר שמר את הפריסה בינתיים. טענו אותה מחדש וערכו שוב.') : describeError(err);
