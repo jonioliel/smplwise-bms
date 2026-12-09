@@ -25120,12 +25120,12 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "The 2.58.0 train on release/2580-train (cut from release/2570-train 703b0f898, the 2.57 content never released on its own) passes ONE release gate with targeted re-runs, then is tagged, pushed and installed in the lab only after the owner's approval.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-08 (RELEASE-2580-TRAIN); NOT_RUN as a catalog record.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-08 (RELEASE-2580-TRAIN); PASS recorded 2026-12-09 (REGISTRY-2590-2610) after the release: targeted gate run 4 PASS, v2.58.0 tagged and published 2026-12-08.",
+    "commit": "1d13955b8",
+    "environment": "Release gate on release/2580-train (runner), targeted run 4; tag v2.58.0 (1d13955b8)",
+    "evidence": "docs/changes/RELEASE-2580-TRAIN.md; tag v2.58.0 = 1d13955b8",
+    "executed_at": "2026-12-08"
   },
   {
     "id": "AT-PROVISION-V2-2590-1",
@@ -25146,10 +25146,10 @@
     ],
     "expected": "Provision-ISR API v2 reads, and push-only events for NVRs that answer no alarm-status read; released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/PROVISION-V2-2590.md.",
     "status": "PASS",
-    "notes": "Registered 2026-12-09 (REGISTRY-2590-2610); PASS recorded at the lead's instruction: the combined 2.59.0 release passed its release gate and was tagged and published (v2.59.0). The gate report is on the runner.",
+    "notes": "Registered 2026-12-09 (REGISTRY-2590-2610); PASS recorded from the release gate: targeted run 3 at 34fcb7918 passed on top of full run 2 at ea875e9db.",
     "commit": "6b55c7c4f",
-    "environment": "Release gate on release/2590-all (runner), tag v2.59.0 (34fcb7918)",
-    "evidence": "docs/changes/PROVISION-V2-2590.md; docs/changes/RELEASE-2590-ALL.md sections 11-12 (gate run 1 stop, gate run 2 failures and fixes)",
+    "environment": "Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed)",
+    "evidence": "gate_release-2590-all_34fcb7918.gate2.md on the runner (verdict PASS, 0 failures; 1083 preview, 4280 backend, 18 dev tests); docs/changes/RELEASE-2590-ALL.md sections 11-12",
     "executed_at": "2026-12-09"
   },
   {
@@ -25171,10 +25171,10 @@
     ],
     "expected": "The NVR connection test says why it failed and what to do next; released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/PROVISION-TEST-CLARITY-2590.md.",
     "status": "PASS",
-    "notes": "Registered 2026-12-09 (REGISTRY-2590-2610); PASS recorded at the lead's instruction: the combined 2.59.0 release passed its release gate and was tagged and published (v2.59.0). The gate report is on the runner.",
+    "notes": "Registered 2026-12-09 (REGISTRY-2590-2610); PASS recorded from the release gate: targeted run 3 at 34fcb7918 passed on top of full run 2 at ea875e9db.",
     "commit": "52f385e2f",
-    "environment": "Release gate on release/2590-all (runner), tag v2.59.0 (34fcb7918)",
-    "evidence": "docs/changes/PROVISION-TEST-CLARITY-2590.md; docs/changes/RELEASE-2590-ALL.md sections 11-12 (gate run 1 stop, gate run 2 failures and fixes)",
+    "environment": "Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed)",
+    "evidence": "gate_release-2590-all_34fcb7918.gate2.md on the runner (verdict PASS, 0 failures; 1083 preview, 4280 backend, 18 dev tests); docs/changes/RELEASE-2590-ALL.md sections 11-12",
     "executed_at": "2026-12-09"
   },
   {
@@ -25196,10 +25196,10 @@
     ],
     "expected": "Camera wall and kiosk at 120+ cameras (paging, live budget, filters, saved kiosk views); released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/CAMWALL-SCALE-2590.md.",
     "status": "PASS",
-    "notes": "Registered 2026-12-09 (REGISTRY-2590-2610); PASS recorded at the lead's instruction: the combined 2.59.0 release passed its release gate and was tagged and published (v2.59.0). The gate report is on the runner.",
+    "notes": "Registered 2026-12-09 (REGISTRY-2590-2610); PASS recorded from the release gate: targeted run 3 at 34fcb7918 passed on top of full run 2 at ea875e9db.",
     "commit": "5ec7ddf27",
-    "environment": "Release gate on release/2590-all (runner), tag v2.59.0 (34fcb7918)",
-    "evidence": "docs/changes/CAMWALL-SCALE-2590.md; docs/changes/RELEASE-2590-ALL.md sections 11-12 (gate run 1 stop, gate run 2 failures and fixes)",
+    "environment": "Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed)",
+    "evidence": "gate_release-2590-all_34fcb7918.gate2.md on the runner (verdict PASS, 0 failures; 1083 preview, 4280 backend, 18 dev tests); docs/changes/RELEASE-2590-ALL.md sections 11-12",
     "executed_at": "2026-12-09"
   },
   {
@@ -25221,10 +25221,10 @@
     ],
     "expected": "An open dropdown list follows its chip on scroll and closes when the chip leaves; released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/STICKY-BAR-2582.md.",
     "status": "PASS",
-    "notes": "Registered 2026-12-09 (REGISTRY-2590-2610); PASS recorded at the lead's instruction: the combined 2.59.0 release passed its release gate and was tagged and published (v2.59.0). The gate report is on the runner.",
+    "notes": "Registered 2026-12-09 (REGISTRY-2590-2610); PASS recorded from the release gate: targeted run 3 at 34fcb7918 passed on top of full run 2 at ea875e9db.",
     "commit": "78e57feff",
-    "environment": "Release gate on release/2590-all (runner), tag v2.59.0 (34fcb7918)",
-    "evidence": "docs/changes/STICKY-BAR-2582.md; docs/changes/RELEASE-2590-ALL.md sections 11-12 (gate run 1 stop, gate run 2 failures and fixes)",
+    "environment": "Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed)",
+    "evidence": "gate_release-2590-all_34fcb7918.gate2.md on the runner (verdict PASS, 0 failures; 1083 preview, 4280 backend, 18 dev tests); docs/changes/RELEASE-2590-ALL.md sections 11-12",
     "executed_at": "2026-12-09"
   },
   {
@@ -25246,10 +25246,10 @@
     ],
     "expected": "Release-gate engine: a shard the OOM killer takes is re-run alone; memory-aware slots; released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/GATE-OOM-2590.md.",
     "status": "PASS",
-    "notes": "Registered 2026-12-09 (REGISTRY-2590-2610); PASS recorded at the lead's instruction: the combined 2.59.0 release passed its release gate and was tagged and published (v2.59.0). The gate report is on the runner.",
+    "notes": "Registered 2026-12-09 (REGISTRY-2590-2610); PASS recorded from the release gate: targeted run 3 at 34fcb7918 passed on top of full run 2 at ea875e9db.",
     "commit": "cf1711086",
-    "environment": "Release gate on release/2590-all (runner), tag v2.59.0 (34fcb7918)",
-    "evidence": "docs/changes/GATE-OOM-2590.md; docs/changes/RELEASE-2590-ALL.md sections 11-12 (gate run 1 stop, gate run 2 failures and fixes)",
+    "environment": "Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed)",
+    "evidence": "gate_release-2590-all_34fcb7918.gate2.md on the runner (verdict PASS, 0 failures; 1083 preview, 4280 backend, 18 dev tests); docs/changes/RELEASE-2590-ALL.md sections 11-12",
     "executed_at": "2026-12-09"
   },
   {
@@ -25271,10 +25271,10 @@
     ],
     "expected": "Last used time and a masked address for every kind of key Arx issues; released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/TOKENS-LASTUSED-2590.md.",
     "status": "PASS",
-    "notes": "Registered 2026-12-09 (REGISTRY-2590-2610); PASS recorded at the lead's instruction: the combined 2.59.0 release passed its release gate and was tagged and published (v2.59.0). The gate report is on the runner.",
+    "notes": "Registered 2026-12-09 (REGISTRY-2590-2610); PASS recorded from the release gate: targeted run 3 at 34fcb7918 passed on top of full run 2 at ea875e9db.",
     "commit": "922a88a86",
-    "environment": "Release gate on release/2590-all (runner), tag v2.59.0 (34fcb7918)",
-    "evidence": "docs/changes/TOKENS-LASTUSED-2590.md; docs/changes/RELEASE-2590-ALL.md sections 11-12 (gate run 1 stop, gate run 2 failures and fixes)",
+    "environment": "Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed)",
+    "evidence": "gate_release-2590-all_34fcb7918.gate2.md on the runner (verdict PASS, 0 failures; 1083 preview, 4280 backend, 18 dev tests); docs/changes/RELEASE-2590-ALL.md sections 11-12",
     "executed_at": "2026-12-09"
   },
   {
@@ -25296,10 +25296,10 @@
     ],
     "expected": "Automations on HA 2026.12: bulk delete, restore all, new press kinds in the builder; released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/AUTOMATION-HA2612-2590.md.",
     "status": "PASS",
-    "notes": "Registered 2026-12-09 (REGISTRY-2590-2610); PASS recorded at the lead's instruction: the combined 2.59.0 release passed its release gate and was tagged and published (v2.59.0). The gate report is on the runner.",
+    "notes": "Registered 2026-12-09 (REGISTRY-2590-2610); PASS recorded from the release gate: targeted run 3 at 34fcb7918 passed on top of full run 2 at ea875e9db.",
     "commit": "18341fd9d",
-    "environment": "Release gate on release/2590-all (runner), tag v2.59.0 (34fcb7918)",
-    "evidence": "docs/changes/AUTOMATION-HA2612-2590.md; docs/changes/RELEASE-2590-ALL.md sections 11-12 (gate run 1 stop, gate run 2 failures and fixes)",
+    "environment": "Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed)",
+    "evidence": "gate_release-2590-all_34fcb7918.gate2.md on the runner (verdict PASS, 0 failures; 1083 preview, 4280 backend, 18 dev tests); docs/changes/RELEASE-2590-ALL.md sections 11-12",
     "executed_at": "2026-12-09"
   },
   {
@@ -25321,10 +25321,10 @@
     ],
     "expected": "Camera player: digital zoom, mini-map, how the video arrives, screen kept on, picture-in-picture; released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/PLAYER-HA2612-2590.md.",
     "status": "PASS",
-    "notes": "Registered 2026-12-09 (REGISTRY-2590-2610); PASS recorded at the lead's instruction: the combined 2.59.0 release passed its release gate and was tagged and published (v2.59.0). The gate report is on the runner.",
+    "notes": "Registered 2026-12-09 (REGISTRY-2590-2610); PASS recorded from the release gate: targeted run 3 at 34fcb7918 passed on top of full run 2 at ea875e9db.",
     "commit": "a6cf410e6",
-    "environment": "Release gate on release/2590-all (runner), tag v2.59.0 (34fcb7918)",
-    "evidence": "docs/changes/PLAYER-HA2612-2590.md; docs/changes/RELEASE-2590-ALL.md sections 11-12 (gate run 1 stop, gate run 2 failures and fixes)",
+    "environment": "Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed)",
+    "evidence": "gate_release-2590-all_34fcb7918.gate2.md on the runner (verdict PASS, 0 failures; 1083 preview, 4280 backend, 18 dev tests); docs/changes/RELEASE-2590-ALL.md sections 11-12",
     "executed_at": "2026-12-09"
   },
   {
@@ -25346,10 +25346,10 @@
     ],
     "expected": "Shades in the home interface (owner-approved mockup 2026-12-08); released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/SHADES-HOME-2590.md.",
     "status": "PASS",
-    "notes": "Registered 2026-12-09 (REGISTRY-2590-2610); PASS recorded at the lead's instruction: the combined 2.59.0 release passed its release gate and was tagged and published (v2.59.0). The gate report is on the runner.",
+    "notes": "Registered 2026-12-09 (REGISTRY-2590-2610); PASS recorded from the release gate: targeted run 3 at 34fcb7918 passed on top of full run 2 at ea875e9db.",
     "commit": "f83fc3b65",
-    "environment": "Release gate on release/2590-all (runner), tag v2.59.0 (34fcb7918)",
-    "evidence": "docs/changes/SHADES-HOME-2590.md; docs/changes/RELEASE-2590-ALL.md sections 11-12 (gate run 1 stop, gate run 2 failures and fixes)",
+    "environment": "Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed)",
+    "evidence": "gate_release-2590-all_34fcb7918.gate2.md on the runner (verdict PASS, 0 failures; 1083 preview, 4280 backend, 18 dev tests); docs/changes/RELEASE-2590-ALL.md sections 11-12",
     "executed_at": "2026-12-09"
   },
   {
@@ -25371,10 +25371,10 @@
     ],
     "expected": "Arx distributes and installs WisKey from signed packages; released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/WISKEY-PKG-2590.md.",
     "status": "PASS",
-    "notes": "Registered 2026-12-09 (REGISTRY-2590-2610); PASS recorded at the lead's instruction: the combined 2.59.0 release passed its release gate and was tagged and published (v2.59.0). The gate report is on the runner.",
+    "notes": "Registered 2026-12-09 (REGISTRY-2590-2610); PASS recorded from the release gate: targeted run 3 at 34fcb7918 passed on top of full run 2 at ea875e9db.",
     "commit": "90d829693",
-    "environment": "Release gate on release/2590-all (runner), tag v2.59.0 (34fcb7918)",
-    "evidence": "docs/changes/WISKEY-PKG-2590.md; docs/changes/RELEASE-2590-ALL.md sections 11-12 (gate run 1 stop, gate run 2 failures and fixes)",
+    "environment": "Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed)",
+    "evidence": "gate_release-2590-all_34fcb7918.gate2.md on the runner (verdict PASS, 0 failures; 1083 preview, 4280 backend, 18 dev tests); docs/changes/RELEASE-2590-ALL.md sections 11-12",
     "executed_at": "2026-12-09"
   },
   {
@@ -25396,10 +25396,10 @@
     ],
     "expected": "The installer logo's own placement and screens; released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/LOGO-INSTALLER-2590.md.",
     "status": "PASS",
-    "notes": "Registered 2026-12-09 (REGISTRY-2590-2610); PASS recorded at the lead's instruction: the combined 2.59.0 release passed its release gate and was tagged and published (v2.59.0). The gate report is on the runner.",
+    "notes": "Registered 2026-12-09 (REGISTRY-2590-2610); PASS recorded from the release gate: targeted run 3 at 34fcb7918 passed on top of full run 2 at ea875e9db.",
     "commit": "6d0d15dc1",
-    "environment": "Release gate on release/2590-all (runner), tag v2.59.0 (34fcb7918)",
-    "evidence": "docs/changes/LOGO-INSTALLER-2590.md; docs/changes/RELEASE-2590-ALL.md sections 11-12 (gate run 1 stop, gate run 2 failures and fixes)",
+    "environment": "Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed)",
+    "evidence": "gate_release-2590-all_34fcb7918.gate2.md on the runner (verdict PASS, 0 failures; 1083 preview, 4280 backend, 18 dev tests); docs/changes/RELEASE-2590-ALL.md sections 11-12",
     "executed_at": "2026-12-09"
   },
   {
@@ -25421,10 +25421,10 @@
     ],
     "expected": "WebRTC from outside the site: the diagnosis, the player's fallback to MSE, a TURN design note; released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/WEBRTC-REACH-2590.md.",
     "status": "PASS",
-    "notes": "Registered 2026-12-09 (REGISTRY-2590-2610); PASS recorded at the lead's instruction: the combined 2.59.0 release passed its release gate and was tagged and published (v2.59.0). The gate report is on the runner.",
+    "notes": "Registered 2026-12-09 (REGISTRY-2590-2610); PASS recorded from the release gate: targeted run 3 at 34fcb7918 passed on top of full run 2 at ea875e9db.",
     "commit": "5c91d6205",
-    "environment": "Release gate on release/2590-all (runner), tag v2.59.0 (34fcb7918)",
-    "evidence": "docs/changes/WEBRTC-REACH-2590.md; docs/changes/RELEASE-2590-ALL.md sections 11-12 (gate run 1 stop, gate run 2 failures and fixes)",
+    "environment": "Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed)",
+    "evidence": "gate_release-2590-all_34fcb7918.gate2.md on the runner (verdict PASS, 0 failures; 1083 preview, 4280 backend, 18 dev tests); docs/changes/RELEASE-2590-ALL.md sections 11-12",
     "executed_at": "2026-12-09"
   },
   {
@@ -25446,10 +25446,10 @@
     ],
     "expected": "Up to 128 camera cards per area (owner 09.12, was 12); released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/RELEASE-2590-ALL.md (merge log; no separate change note).",
     "status": "PASS",
-    "notes": "Registered 2026-12-09 (REGISTRY-2590-2610); PASS recorded at the lead's instruction: the combined 2.59.0 release passed its release gate and was tagged and published (v2.59.0). The gate report is on the runner.",
+    "notes": "Registered 2026-12-09 (REGISTRY-2590-2610); PASS recorded from the release gate: targeted run 3 at 34fcb7918 passed on top of full run 2 at ea875e9db.",
     "commit": "b36b11779",
-    "environment": "Release gate on release/2590-all (runner), tag v2.59.0 (34fcb7918)",
-    "evidence": "docs/changes/RELEASE-2590-ALL.md (merge log; no separate change note); docs/changes/RELEASE-2590-ALL.md sections 11-12 (gate run 1 stop, gate run 2 failures and fixes)",
+    "environment": "Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed)",
+    "evidence": "gate_release-2590-all_34fcb7918.gate2.md on the runner (verdict PASS, 0 failures; 1083 preview, 4280 backend, 18 dev tests); docs/changes/RELEASE-2590-ALL.md sections 11-12",
     "executed_at": "2026-12-09"
   },
   {
@@ -25471,10 +25471,10 @@
     ],
     "expected": "The save limits an area of 128 camera cards needs; released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/AREA-CAMS-LIMITS-2590.md.",
     "status": "PASS",
-    "notes": "Registered 2026-12-09 (REGISTRY-2590-2610); PASS recorded at the lead's instruction: the combined 2.59.0 release passed its release gate and was tagged and published (v2.59.0). The gate report is on the runner.",
+    "notes": "Registered 2026-12-09 (REGISTRY-2590-2610); PASS recorded from the release gate: targeted run 3 at 34fcb7918 passed on top of full run 2 at ea875e9db.",
     "commit": "a674d0519",
-    "environment": "Release gate on release/2590-all (runner), tag v2.59.0 (34fcb7918)",
-    "evidence": "docs/changes/AREA-CAMS-LIMITS-2590.md; docs/changes/RELEASE-2590-ALL.md sections 11-12 (gate run 1 stop, gate run 2 failures and fixes)",
+    "environment": "Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed)",
+    "evidence": "gate_release-2590-all_34fcb7918.gate2.md on the runner (verdict PASS, 0 failures; 1083 preview, 4280 backend, 18 dev tests); docs/changes/RELEASE-2590-ALL.md sections 11-12",
     "executed_at": "2026-12-09"
   },
   {
@@ -25496,10 +25496,10 @@
     ],
     "expected": "The verified findings 1-6 of the 2.59 security review; released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/SEC-2590-FIXES.md.",
     "status": "PASS",
-    "notes": "Registered 2026-12-09 (REGISTRY-2590-2610); PASS recorded at the lead's instruction: the combined 2.59.0 release passed its release gate and was tagged and published (v2.59.0). The gate report is on the runner.",
+    "notes": "Registered 2026-12-09 (REGISTRY-2590-2610); PASS recorded from the release gate: targeted run 3 at 34fcb7918 passed on top of full run 2 at ea875e9db.",
     "commit": "62453d29e",
-    "environment": "Release gate on release/2590-all (runner), tag v2.59.0 (34fcb7918)",
-    "evidence": "docs/changes/SEC-2590-FIXES.md; docs/changes/RELEASE-2590-ALL.md sections 11-12 (gate run 1 stop, gate run 2 failures and fixes)",
+    "environment": "Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed)",
+    "evidence": "gate_release-2590-all_34fcb7918.gate2.md on the runner (verdict PASS, 0 failures; 1083 preview, 4280 backend, 18 dev tests); docs/changes/RELEASE-2590-ALL.md sections 11-12",
     "executed_at": "2026-12-09"
   },
   {
@@ -25521,10 +25521,10 @@
     ],
     "expected": "The combined 2.59.0 release on release/2590-all (cut from release/2590-train; 2.58.1 train, 2.59 train, LOGO-INSTALLER-2590 and WEBRTC-REACH-2590 merged) passes ONE release gate, then is tagged and published; tag v2.59.0 = 34fcb7918 (merged into main, 6ee230008).",
     "status": "PASS",
-    "notes": "Registered 2026-12-09 (REGISTRY-2590-2610); PASS recorded at the lead's instruction: the release was tagged and published after the gate. The gate report is on the runner.",
+    "notes": "Registered 2026-12-09 (REGISTRY-2590-2610); PASS recorded from the release gate: targeted run 3 at 34fcb7918 passed on top of full run 2 at ea875e9db.",
     "commit": "34fcb7918",
-    "environment": "Release gate on release/2590-all (runner); tag v2.59.0 (34fcb7918)",
-    "evidence": "docs/changes/RELEASE-2590-ALL.md sections 11-12; tag v2.59.0 = 34fcb7918 = origin/main release merge 6ee230008",
+    "environment": "Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed)",
+    "evidence": "gate_release-2590-all_34fcb7918.gate2.md on the runner (verdict PASS, 0 failures; 1083 preview, 4280 backend, 18 dev tests); docs/changes/RELEASE-2590-ALL.md sections 11-12",
     "executed_at": "2026-12-09"
   },
   {

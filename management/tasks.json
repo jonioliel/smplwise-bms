@@ -35869,7 +35869,7 @@
     "test_ids": [
       "AT-RELEASE-2580-TRAIN-1"
     ],
-    "status": "IN_PROGRESS",
+    "status": "DONE",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -35882,10 +35882,11 @@
       "Train merges (2.57 train + 11 rows of 2.58 + HA2612-COMPAT-2580), version 2.58.0, bilingual changelog, registry, the UI rebuild, the release gate on the runner; the tag and the publish are the lead's after the owner's approval"
     ],
     "evidence": [
-      "2026-12-08 (RELEASE-2580-TRAIN): release/2580-train cut from release/2570-train 703b0f898 (2.57.0 never tagged; lead decision 08.12: no separate 2.57.0). 11 rows + HA2612-COMPAT-2580 merged (head 299bda15a); version 2.58.0; registry; UI rebuild and the release gate on the runner - results in docs/changes/RELEASE-2580-TRAIN.md."
+      "2026-12-08 (RELEASE-2580-TRAIN): release/2580-train cut from release/2570-train 703b0f898 (2.57.0 never tagged; lead decision 08.12: no separate 2.57.0). 11 rows + HA2612-COMPAT-2580 merged (head 299bda15a); version 2.58.0; registry; UI rebuild and the release gate on the runner - results in docs/changes/RELEASE-2580-TRAIN.md.",
+      "2026-12-09 (REGISTRY-2590-2610): 2.58.0 released 2026-12-08, tag v2.58.0 = 1d13955b8, after targeted release gate run 4 PASS (docs/changes/RELEASE-2580-TRAIN.md). Closed."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "1d13955b8",
     "actual_cost_usd": null
   },
   {
@@ -35920,7 +35921,7 @@
       "Branch pilot/PROVISION-V2-2590, change note docs/changes/PROVISION-V2-2590.md, tests"
     ],
     "evidence": [
-      "2026-12-09 (REGISTRY-2590-2610): Registered after the release. pilot/PROVISION-V2-2590 head 6b55c7c4f contained in release/2590-all, released as v2.59.0 (tag 34fcb7918 = origin/main 6ee230008). Change note docs/changes/PROVISION-V2-2590.md. Gate: docs/changes/RELEASE-2590-ALL.md sections 11-12 (gate run 1 stop, gate run 2 failures and fixes)."
+      "2026-12-09 (REGISTRY-2590-2610): Registered after the release. pilot/PROVISION-V2-2590 head 6b55c7c4f contained in release/2590-all, released as v2.59.0 (tag 34fcb7918 = origin/main 6ee230008). Change note docs/changes/PROVISION-V2-2590.md. Gate: Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed); report gate_release-2590-all_34fcb7918.gate2.md on the runner (~/smplwise-results/). Earlier runs: docs/changes/RELEASE-2590-ALL.md sections 11-12."
     ],
     "owner": null,
     "commit": "6b55c7c4f",
@@ -35958,7 +35959,7 @@
       "Branch pilot/PROVISION-TEST-CLARITY-2590, change note docs/changes/PROVISION-TEST-CLARITY-2590.md, tests"
     ],
     "evidence": [
-      "2026-12-09 (REGISTRY-2590-2610): Registered after the release. pilot/PROVISION-TEST-CLARITY-2590 head 52f385e2f contained in release/2590-all, released as v2.59.0 (tag 34fcb7918 = origin/main 6ee230008). Change note docs/changes/PROVISION-TEST-CLARITY-2590.md. Gate: docs/changes/RELEASE-2590-ALL.md sections 11-12 (gate run 1 stop, gate run 2 failures and fixes)."
+      "2026-12-09 (REGISTRY-2590-2610): Registered after the release. pilot/PROVISION-TEST-CLARITY-2590 head 52f385e2f contained in release/2590-all, released as v2.59.0 (tag 34fcb7918 = origin/main 6ee230008). Change note docs/changes/PROVISION-TEST-CLARITY-2590.md. Gate: Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed); report gate_release-2590-all_34fcb7918.gate2.md on the runner (~/smplwise-results/). Earlier runs: docs/changes/RELEASE-2590-ALL.md sections 11-12."
     ],
     "owner": null,
     "commit": "52f385e2f",
@@ -35996,7 +35997,7 @@
       "Branch pilot/CAMWALL-SCALE-2590, change note docs/changes/CAMWALL-SCALE-2590.md, tests"
     ],
     "evidence": [
-      "2026-12-09 (REGISTRY-2590-2610): Registered after the release. pilot/CAMWALL-SCALE-2590 head 5ec7ddf27 contained in release/2590-all, released as v2.59.0 (tag 34fcb7918 = origin/main 6ee230008). Change note docs/changes/CAMWALL-SCALE-2590.md. Gate: docs/changes/RELEASE-2590-ALL.md sections 11-12 (gate run 1 stop, gate run 2 failures and fixes)."
+      "2026-12-09 (REGISTRY-2590-2610): Registered after the release. pilot/CAMWALL-SCALE-2590 head 5ec7ddf27 contained in release/2590-all, released as v2.59.0 (tag 34fcb7918 = origin/main 6ee230008). Change note docs/changes/CAMWALL-SCALE-2590.md. Gate: Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed); report gate_release-2590-all_34fcb7918.gate2.md on the runner (~/smplwise-results/). Earlier runs: docs/changes/RELEASE-2590-ALL.md sections 11-12."
     ],
     "owner": null,
     "commit": "5ec7ddf27",
@@ -36034,7 +36035,7 @@
       "Branch pilot/STICKY-BAR-2582 (2.58.1 train, released inside 2.59.0), change note docs/changes/STICKY-BAR-2582.md, tests"
     ],
     "evidence": [
-      "2026-12-09 (REGISTRY-2590-2610): Registered after the release. pilot/STICKY-BAR-2582 (2.58.1 train, released inside 2.59.0) head 78e57feff contained in release/2590-all, released as v2.59.0 (tag 34fcb7918 = origin/main 6ee230008). Change note docs/changes/STICKY-BAR-2582.md. Gate: docs/changes/RELEASE-2590-ALL.md sections 11-12 (gate run 1 stop, gate run 2 failures and fixes)."
+      "2026-12-09 (REGISTRY-2590-2610): Registered after the release. pilot/STICKY-BAR-2582 (2.58.1 train, released inside 2.59.0) head 78e57feff contained in release/2590-all, released as v2.59.0 (tag 34fcb7918 = origin/main 6ee230008). Change note docs/changes/STICKY-BAR-2582.md. Gate: Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed); report gate_release-2590-all_34fcb7918.gate2.md on the runner (~/smplwise-results/). Earlier runs: docs/changes/RELEASE-2590-ALL.md sections 11-12."
     ],
     "owner": null,
     "commit": "78e57feff",
@@ -36072,7 +36073,7 @@
       "Branch pilot/GATE-OOM-2590, change note docs/changes/GATE-OOM-2590.md, tests"
     ],
     "evidence": [
-      "2026-12-09 (REGISTRY-2590-2610): Registered after the release. pilot/GATE-OOM-2590 head cf1711086 contained in release/2590-all, released as v2.59.0 (tag 34fcb7918 = origin/main 6ee230008). Change note docs/changes/GATE-OOM-2590.md. Gate: docs/changes/RELEASE-2590-ALL.md sections 11-12 (gate run 1 stop, gate run 2 failures and fixes)."
+      "2026-12-09 (REGISTRY-2590-2610): Registered after the release. pilot/GATE-OOM-2590 head cf1711086 contained in release/2590-all, released as v2.59.0 (tag 34fcb7918 = origin/main 6ee230008). Change note docs/changes/GATE-OOM-2590.md. Gate: Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed); report gate_release-2590-all_34fcb7918.gate2.md on the runner (~/smplwise-results/). Earlier runs: docs/changes/RELEASE-2590-ALL.md sections 11-12."
     ],
     "owner": null,
     "commit": "cf1711086",
@@ -36110,7 +36111,7 @@
       "Branch pilot/TOKENS-LASTUSED-2590, change note docs/changes/TOKENS-LASTUSED-2590.md, tests"
     ],
     "evidence": [
-      "2026-12-09 (REGISTRY-2590-2610): Registered after the release. pilot/TOKENS-LASTUSED-2590 head 922a88a86 contained in release/2590-all, released as v2.59.0 (tag 34fcb7918 = origin/main 6ee230008). Change note docs/changes/TOKENS-LASTUSED-2590.md. Gate: docs/changes/RELEASE-2590-ALL.md sections 11-12 (gate run 1 stop, gate run 2 failures and fixes)."
+      "2026-12-09 (REGISTRY-2590-2610): Registered after the release. pilot/TOKENS-LASTUSED-2590 head 922a88a86 contained in release/2590-all, released as v2.59.0 (tag 34fcb7918 = origin/main 6ee230008). Change note docs/changes/TOKENS-LASTUSED-2590.md. Gate: Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed); report gate_release-2590-all_34fcb7918.gate2.md on the runner (~/smplwise-results/). Earlier runs: docs/changes/RELEASE-2590-ALL.md sections 11-12."
     ],
     "owner": null,
     "commit": "922a88a86",
@@ -36148,7 +36149,7 @@
       "Branch pilot/AUTOMATION-HA2612-2590, change note docs/changes/AUTOMATION-HA2612-2590.md, tests"
     ],
     "evidence": [
-      "2026-12-09 (REGISTRY-2590-2610): Registered after the release. pilot/AUTOMATION-HA2612-2590 head 18341fd9d contained in release/2590-all, released as v2.59.0 (tag 34fcb7918 = origin/main 6ee230008). Change note docs/changes/AUTOMATION-HA2612-2590.md. Gate: docs/changes/RELEASE-2590-ALL.md sections 11-12 (gate run 1 stop, gate run 2 failures and fixes)."
+      "2026-12-09 (REGISTRY-2590-2610): Registered after the release. pilot/AUTOMATION-HA2612-2590 head 18341fd9d contained in release/2590-all, released as v2.59.0 (tag 34fcb7918 = origin/main 6ee230008). Change note docs/changes/AUTOMATION-HA2612-2590.md. Gate: Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed); report gate_release-2590-all_34fcb7918.gate2.md on the runner (~/smplwise-results/). Earlier runs: docs/changes/RELEASE-2590-ALL.md sections 11-12."
     ],
     "owner": null,
     "commit": "18341fd9d",
@@ -36186,7 +36187,7 @@
       "Branch pilot/PLAYER-HA2612-2590, change note docs/changes/PLAYER-HA2612-2590.md, tests"
     ],
     "evidence": [
-      "2026-12-09 (REGISTRY-2590-2610): Registered after the release. pilot/PLAYER-HA2612-2590 head a6cf410e6 contained in release/2590-all, released as v2.59.0 (tag 34fcb7918 = origin/main 6ee230008). Change note docs/changes/PLAYER-HA2612-2590.md. Gate: docs/changes/RELEASE-2590-ALL.md sections 11-12 (gate run 1 stop, gate run 2 failures and fixes)."
+      "2026-12-09 (REGISTRY-2590-2610): Registered after the release. pilot/PLAYER-HA2612-2590 head a6cf410e6 contained in release/2590-all, released as v2.59.0 (tag 34fcb7918 = origin/main 6ee230008). Change note docs/changes/PLAYER-HA2612-2590.md. Gate: Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed); report gate_release-2590-all_34fcb7918.gate2.md on the runner (~/smplwise-results/). Earlier runs: docs/changes/RELEASE-2590-ALL.md sections 11-12."
     ],
     "owner": null,
     "commit": "a6cf410e6",
@@ -36224,7 +36225,7 @@
       "Branch pilot/SHADES-HOME-2590, change note docs/changes/SHADES-HOME-2590.md, tests"
     ],
     "evidence": [
-      "2026-12-09 (REGISTRY-2590-2610): Registered after the release. pilot/SHADES-HOME-2590 head f83fc3b65 contained in release/2590-all, released as v2.59.0 (tag 34fcb7918 = origin/main 6ee230008). Change note docs/changes/SHADES-HOME-2590.md. Gate: docs/changes/RELEASE-2590-ALL.md sections 11-12 (gate run 1 stop, gate run 2 failures and fixes)."
+      "2026-12-09 (REGISTRY-2590-2610): Registered after the release. pilot/SHADES-HOME-2590 head f83fc3b65 contained in release/2590-all, released as v2.59.0 (tag 34fcb7918 = origin/main 6ee230008). Change note docs/changes/SHADES-HOME-2590.md. Gate: Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed); report gate_release-2590-all_34fcb7918.gate2.md on the runner (~/smplwise-results/). Earlier runs: docs/changes/RELEASE-2590-ALL.md sections 11-12."
     ],
     "owner": null,
     "commit": "f83fc3b65",
@@ -36262,7 +36263,7 @@
       "Branch pilot/WISKEY-PKG-2590, change note docs/changes/WISKEY-PKG-2590.md, tests"
     ],
     "evidence": [
-      "2026-12-09 (REGISTRY-2590-2610): Registered after the release. pilot/WISKEY-PKG-2590 head 90d829693 contained in release/2590-all, released as v2.59.0 (tag 34fcb7918 = origin/main 6ee230008). Change note docs/changes/WISKEY-PKG-2590.md. Gate: docs/changes/RELEASE-2590-ALL.md sections 11-12 (gate run 1 stop, gate run 2 failures and fixes)."
+      "2026-12-09 (REGISTRY-2590-2610): Registered after the release. pilot/WISKEY-PKG-2590 head 90d829693 contained in release/2590-all, released as v2.59.0 (tag 34fcb7918 = origin/main 6ee230008). Change note docs/changes/WISKEY-PKG-2590.md. Gate: Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed); report gate_release-2590-all_34fcb7918.gate2.md on the runner (~/smplwise-results/). Earlier runs: docs/changes/RELEASE-2590-ALL.md sections 11-12."
     ],
     "owner": null,
     "commit": "90d829693",
@@ -36300,7 +36301,7 @@
       "Branch pilot/LOGO-INSTALLER-2590, change note docs/changes/LOGO-INSTALLER-2590.md, tests"
     ],
     "evidence": [
-      "2026-12-09 (REGISTRY-2590-2610): Registered after the release. pilot/LOGO-INSTALLER-2590 head 6d0d15dc1 contained in release/2590-all, released as v2.59.0 (tag 34fcb7918 = origin/main 6ee230008). Change note docs/changes/LOGO-INSTALLER-2590.md. Gate: docs/changes/RELEASE-2590-ALL.md sections 11-12 (gate run 1 stop, gate run 2 failures and fixes)."
+      "2026-12-09 (REGISTRY-2590-2610): Registered after the release. pilot/LOGO-INSTALLER-2590 head 6d0d15dc1 contained in release/2590-all, released as v2.59.0 (tag 34fcb7918 = origin/main 6ee230008). Change note docs/changes/LOGO-INSTALLER-2590.md. Gate: Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed); report gate_release-2590-all_34fcb7918.gate2.md on the runner (~/smplwise-results/). Earlier runs: docs/changes/RELEASE-2590-ALL.md sections 11-12."
     ],
     "owner": null,
     "commit": "6d0d15dc1",
@@ -36338,7 +36339,7 @@
       "Branch pilot/WEBRTC-REACH-2590, change note docs/changes/WEBRTC-REACH-2590.md, tests"
     ],
     "evidence": [
-      "2026-12-09 (REGISTRY-2590-2610): Registered after the release. pilot/WEBRTC-REACH-2590 head 5c91d6205 contained in release/2590-all, released as v2.59.0 (tag 34fcb7918 = origin/main 6ee230008). Change note docs/changes/WEBRTC-REACH-2590.md. Gate: docs/changes/RELEASE-2590-ALL.md sections 11-12 (gate run 1 stop, gate run 2 failures and fixes)."
+      "2026-12-09 (REGISTRY-2590-2610): Registered after the release. pilot/WEBRTC-REACH-2590 head 5c91d6205 contained in release/2590-all, released as v2.59.0 (tag 34fcb7918 = origin/main 6ee230008). Change note docs/changes/WEBRTC-REACH-2590.md. Gate: Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed); report gate_release-2590-all_34fcb7918.gate2.md on the runner (~/smplwise-results/). Earlier runs: docs/changes/RELEASE-2590-ALL.md sections 11-12."
     ],
     "owner": null,
     "commit": "5c91d6205",
@@ -36376,7 +36377,7 @@
       "Branch pilot/AREA-CAMS-128-2590, change note docs/changes/RELEASE-2590-ALL.md (merge log; no separate change note), tests"
     ],
     "evidence": [
-      "2026-12-09 (REGISTRY-2590-2610): Registered after the release. pilot/AREA-CAMS-128-2590 head b36b11779 contained in release/2590-all, released as v2.59.0 (tag 34fcb7918 = origin/main 6ee230008). Change note docs/changes/RELEASE-2590-ALL.md (merge log; no separate change note). Gate: docs/changes/RELEASE-2590-ALL.md sections 11-12 (gate run 1 stop, gate run 2 failures and fixes)."
+      "2026-12-09 (REGISTRY-2590-2610): Registered after the release. pilot/AREA-CAMS-128-2590 head b36b11779 contained in release/2590-all, released as v2.59.0 (tag 34fcb7918 = origin/main 6ee230008). Change note docs/changes/RELEASE-2590-ALL.md (merge log; no separate change note). Gate: Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed); report gate_release-2590-all_34fcb7918.gate2.md on the runner (~/smplwise-results/). Earlier runs: docs/changes/RELEASE-2590-ALL.md sections 11-12."
     ],
     "owner": null,
     "commit": "b36b11779",
@@ -36414,7 +36415,7 @@
       "Branch pilot/AREA-CAMS-LIMITS-2590, change note docs/changes/AREA-CAMS-LIMITS-2590.md, tests"
     ],
     "evidence": [
-      "2026-12-09 (REGISTRY-2590-2610): Registered after the release. pilot/AREA-CAMS-LIMITS-2590 head a674d0519 contained in release/2590-all, released as v2.59.0 (tag 34fcb7918 = origin/main 6ee230008). Change note docs/changes/AREA-CAMS-LIMITS-2590.md. Gate: docs/changes/RELEASE-2590-ALL.md sections 11-12 (gate run 1 stop, gate run 2 failures and fixes)."
+      "2026-12-09 (REGISTRY-2590-2610): Registered after the release. pilot/AREA-CAMS-LIMITS-2590 head a674d0519 contained in release/2590-all, released as v2.59.0 (tag 34fcb7918 = origin/main 6ee230008). Change note docs/changes/AREA-CAMS-LIMITS-2590.md. Gate: Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed); report gate_release-2590-all_34fcb7918.gate2.md on the runner (~/smplwise-results/). Earlier runs: docs/changes/RELEASE-2590-ALL.md sections 11-12."
     ],
     "owner": null,
     "commit": "a674d0519",
@@ -36452,7 +36453,7 @@
       "Branch pilot/SEC-2590-FIXES, change note docs/changes/SEC-2590-FIXES.md, tests"
     ],
     "evidence": [
-      "2026-12-09 (REGISTRY-2590-2610): Registered after the release. pilot/SEC-2590-FIXES head 62453d29e contained in release/2590-all, released as v2.59.0 (tag 34fcb7918 = origin/main 6ee230008). Change note docs/changes/SEC-2590-FIXES.md. Gate: docs/changes/RELEASE-2590-ALL.md sections 11-12 (gate run 1 stop, gate run 2 failures and fixes)."
+      "2026-12-09 (REGISTRY-2590-2610): Registered after the release. pilot/SEC-2590-FIXES head 62453d29e contained in release/2590-all, released as v2.59.0 (tag 34fcb7918 = origin/main 6ee230008). Change note docs/changes/SEC-2590-FIXES.md. Gate: Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed); report gate_release-2590-all_34fcb7918.gate2.md on the runner (~/smplwise-results/). Earlier runs: docs/changes/RELEASE-2590-ALL.md sections 11-12."
     ],
     "owner": null,
     "commit": "62453d29e",
@@ -36490,7 +36491,7 @@
       "Train merges, version 2.59.0, bilingual changelog, UI rebuild, the release gate on the runner, the tag and the publish (the lead's)"
     ],
     "evidence": [
-      "2026-12-09 (REGISTRY-2590-2610): 2.59.0 released 2026-12-09, tag v2.59.0 = release/2590-all 34fcb7918, merged into main at 6ee230008. Contents, merge log, PC results, gate run 1 stop and run 2 fixes in docs/changes/RELEASE-2590-ALL.md. Registered after the release."
+      "2026-12-09 (REGISTRY-2590-2610): 2.59.0 released 2026-12-09, tag v2.59.0 = release/2590-all 34fcb7918, merged into main at 6ee230008. Contents, merge log, PC results, gate run 1 stop and run 2 fixes in docs/changes/RELEASE-2590-ALL.md. Registered after the release. Gate: Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed); report gate_release-2590-all_34fcb7918.gate2.md on the runner (~/smplwise-results/)."
     ],
     "owner": null,
     "commit": "34fcb7918",

@@ -1,6 +1,6 @@
 # Project status — generated view
 
-Generated: 2026-12-09T09:58:50.815588+00:00
+Generated: 2026-12-09T10:01:01.901988+00:00
 
 Tasks: 886 | Requirements: 1000 | Tests: 1017 | Screens: 32
 
@@ -11,8 +11,8 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 ## Status counts
 - BACKLOG: 12
 - BLOCKED: 28
-- DONE: 533
-- IN_PROGRESS: 9
+- DONE: 534
+- IN_PROGRESS: 8
 - REVIEW: 304
 
 ## Release scope counts
@@ -894,7 +894,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [RFQ-FIX6-2580](tasks/RFQ-FIX6-2580.md) | V1 | REVIEW | RFQ server list after the sixth deep review (R6RA-01, 03, 04, 05, 09, 10, 11, 15) | — |
 | [SMALLFIX-SAFETY-2580](tasks/SMALLFIX-SAFETY-2580.md) | V1 | REVIEW | Six small safety fixes for 2.58 | — |
 | [HA2612-COMPAT-2580](tasks/HA2612-COMPAT-2580.md) | V1 | REVIEW | Home Assistant 2026.12 compatibility: the Lovelace card for non-admin users (bridge 0.10.11), X-Forwarded-Prefix dropped on the remote channel | — |
-| [RELEASE-2580-TRAIN](tasks/RELEASE-2580-TRAIN.md) | V1 | IN_PROGRESS | RELEASE-2580-TRAIN - the 2.58.0 train (carries the never-released 2.57 content) | — |
+| [RELEASE-2580-TRAIN](tasks/RELEASE-2580-TRAIN.md) | V1 | DONE | RELEASE-2580-TRAIN - the 2.58.0 train (carries the never-released 2.57 content) | — |
 | [PROVISION-V2-2590](tasks/PROVISION-V2-2590.md) | V1 | DONE | Provision-ISR API v2 reads, and push-only events for NVRs that answer no alarm-status read | — |
 | [PROVISION-TEST-CLARITY-2590](tasks/PROVISION-TEST-CLARITY-2590.md) | V1 | DONE | The NVR connection test says why it failed and what to do next | — |
 | [CAMWALL-SCALE-2590](tasks/CAMWALL-SCALE-2590.md) | V1 | DONE | Camera wall and kiosk at 120+ cameras (paging, live budget, filters, saved kiosk views) | — |
