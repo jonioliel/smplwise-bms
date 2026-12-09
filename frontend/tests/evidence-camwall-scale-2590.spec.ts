@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { settle } from './helpers/settle';
 
 // CAMWALL-SCALE-2590 (owner 08.12, a medical center with 62 cameras on three recorders, growing to 120+): the camera wall and the kiosk
 // page through any number of cameras, one slim toolbar row, a full-wall mode, the picture fills the tile, and a wall tile moves from
@@ -232,6 +233,7 @@ test.describe('camera wall: 120 / 200 cameras in pages', () => {
       expect(await tileIds(page)).toEqual(range(113, 120));
     }
     // nothing sideways on any width
+    await settle(page);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   });
 
@@ -318,6 +320,7 @@ test.describe('camera wall: 120 / 200 cameras in pages', () => {
     await expect(page.locator('live-wall')).toHaveAttribute('data-full', '');
     await expect(page.locator('live-wall sw-page')).toHaveCount(0);
     await expect(page.locator('live-wall [data-wall-fullbar] [data-wall-page]')).toHaveText('עמוד 1 מתוך 8');
+    await settle(page);
     const vp = page.viewportSize()!;
     const grid = (await page.locator('live-wall .grid').boundingBox())!;
     expect(grid.y).toBeLessThanOrEqual(12);

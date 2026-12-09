@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { FAKE_MEDIA } from './live-fake-media';
 import { settlePage } from './pixel-settle';
+import { settle } from './helpers/settle';
 
 // PLAYER-HA2612-2590 (owner decisions 08.12; the approved mockup private/planning/mockup_player_shades_2026-12-08.html, tab "נגן מצלמה"):
 // the camera screen's digital zoom (the zoom group, double click, Ctrl + wheel, the hint of a plain wheel, the keys, drag, the mini-map
@@ -254,6 +255,7 @@ test.describe('PLAYER-HA2612-2590: the camera player', () => {
     await player(page).locator('.vbadge.arr').click();
     const pop = player(page).locator('[data-arrival-pop] .pop');
     await expect(pop).toBeVisible();
+    await settle(page); // the sheet slides up: measure where it rests
     const pb = (await pop.boundingBox())!;
     const vh = page.viewportSize()!.height;
     expect(Math.round(pb.y + pb.height)).toBeGreaterThanOrEqual(vh - 1); // a bottom sheet
