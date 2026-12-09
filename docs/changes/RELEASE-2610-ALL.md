@@ -106,3 +106,44 @@ style (bilingual summary, Improved, API change, Install): the Akuvox read-only s
 signature, the settings column regrouping, the faster first load. `release_check.py` skips a DRAFT heading, so the head stays 2.60.0.
 At release preparation: bump to 2.61.0, remove the DRAFT mark, rebuild the UI, stage the 2.1.1 APK (`scripts/stage_apk.py`), regenerate
 the API inventory.
+
+## 7. 2.60 merge and version (PC, 09-10.12)
+
+Rows merged after section 1 (already on the branch before this step): `ANDROID-DEFAULT-URL-2610` @ `1f71b3c42` (with `ANDROID-212` @
+`6a9df2ff7`), merge `14a6288db`; `FOLLOWUPS-2610` @ `58a4f1537`, merge `24d0db566`.
+
+| commit | what |
+|---|---|
+| `e0a4d4554` | merge of `v2.60.0` (`dbb0bdb34`: `1ff517684` rebuilt www, `4f5fd31b0` spec settle + ChunkLoader baseline entry, `dbb0bdb34` docs). **No conflict** (www, CHANGELOG and `gates-baseline.json` merged cleanly; CHANGELOG keeps 2.61.0 above 2.60.0). www is still the 2.60.0 build until the runner rebuild |
+| `87236a0be` | `ChunkLoader` was already file-private on this branch (`interface ChunkLoader`, ENTRY-DIET-2610), so only the stale `src/components/chunk-loader.ts#ChunkLoader` fileLocal entry goes; `unused-exports --enforce` OK (file-local 52 = baseline 52) |
+| `23e1d4ab1` | version 2.61.0: `config.yaml`, Dockerfile label, `__version__`; `contracts/API_INVENTORY.md` regenerated (1991 routes, version line only); CHANGELOG: DRAFT mark removed, heading dated 2026-12-10, FOLLOWUPS-2610 lines added (Improved, a new Fixed group, API change) |
+| `1fcb98283` | registry: `ANDROID-212`, `ANDROID-DEFAULT-URL-2610`, `FOLLOWUPS-2610` registered (REVIEW; acceptance tests NOT_RUN as catalog records); `RELEASE-2600-ALL` DONE at `dbb0bdb34` (AT PASS from gate 2600r2); views regenerated |
+| `3254fcb1f` | i18n fix: FOLLOWUPS-2610's scene-card line `פותח מנעול של עמדה בקריאה בלבד – לא יופעל` is read through `msg/automation` (`screens/scenes-panel.ts`) but its English was only in `msg/api-automation`; `unit-i18n-en-ratchet-2490` failed on the merged tree. The en pack of `msg/automation` gets the same English |
+| `7bbb70cd8` | merge of `origin/pilot/ANDROID-OFFER-SWITCH-2610` @ `82441db68` (switch `app.android_offer`, owner decision 09.12). **No conflict** (CHANGELOG auto-merged into the 2.61.0 Improved group) |
+| `b72030bf2` | CHANGELOG API change lines for the switch (`{"android": null}`, bundled route 404, `android_download.source` `off`, stored key `app.android_offer`) |
+| `aafd075e0` | registry: `ANDROID-OFFER-SWITCH-2610` registered (REVIEW); views regenerated (894 tasks, 1008 requirements) |
+
+### 7.1 PC results (Node 24.21.0, venv `C:\cloude\smplwisebms\.venv`, `SW_WIRE_STRICT=1` for pytest)
+
+Run twice: at `3254fcb1f`-equivalent (before the offer switch; the i18n spec failure there led to `3254fcb1f`) and after the offer-switch
+merge at `aafd075e0`. The table gives the final run.
+
+| check | result |
+|---|---|
+| `tsc --noEmit` app / tests / scripts | exit 0 each |
+| `npm run lint` | exit 0 |
+| `lazy-tags-check.mjs` | OK (2101 files, notInEntry 46) |
+| `unused-exports.mjs --enforce` | OK, no export outside the baseline |
+| `gen_wire_types.py --check` | exit 0 |
+| `design_ratchet.py` | no count above the baseline (px-literal 25508 vs 25509; baseline not lowered) |
+| `i18n_missing_keys.mjs --ratchet` | exit 0, `EN_RATCHET.json` unchanged (gap keys 4) |
+| `i18n_backend_errors.py` | without English: 0 |
+| node unit (`playwright.unit.config.ts`): unit-android-offer-switch-2610, unit-android-download, unit-i18n-en-ratchet-2490, unit-i18n-arru-completeness-2550, unit-i18n-lang-packs-2443, unit-i18n-core, unit-followups-2610, unit-settings-index | 77 passed, exit 0 |
+| `vite build` + `bundle-budget.mjs --dir dist --enforce` | OK: **entry 642,907 B gzip** (limit 670,000) |
+| pytest first run (Akuvox x8, station caps, app_download, stage_apk, followups_2610, settings x4, wire drift + ratchet, no_ip_literals, migrations x8, i18n errors x2, version, release notes) | 421 passed, 2 skipped, exit 0 |
+| pytest after the offer switch (app_download, stage_apk, settings x4, wire drift + ratchet, no_ip_literals, i18n errors x2, version, release notes, followups_2610, akuvox review) | 201 passed, 2 skipped, exit 0 |
+| release-consistency tests (release_check, release_check_green_2560, build_stamp_2540, bundle_version_2520) | 31 passed, 2 failed (exit 1), both the expected "shipped UI is the 2.60.0 build" rows: `test_repository_is_release_consistent` (`release_check.py`: [FAIL] only on `www/arx-sw.js` arx-shell-2.60.0 and `www/build-stamp.json` 2.60.0, plus the tag not created yet) and `test_run_checks_reports_the_bundle_row_on_this_tree`. Cleared by the runner rebuild |
+| `wire_ratchet.py` | 897 = baseline |
+| `lint_spec_waits.py --new-since v2.60.0` | 0 findings in 6 files (5 before the offer switch); `--all`: 109 old findings, **0** in the 14 specs changed since v2.60.0 |
+
+NOT_RUN on the PC: the runner (build:addon, pixel lane, the gate), the full backend suite, Playwright evidence / layout / pixel suites.
