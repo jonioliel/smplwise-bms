@@ -21,6 +21,10 @@ from .. import xmlsafe
 
 TEXT_CAP = 64
 MAX_ITEMS = 512  # list entries read from one document (channels, streams, alarm items)
+# SEC-2590-FIXES (security review 2.59 finding 3): an alarm item id is a channel, input or disk number - 1..4096 like parse_channel_info's
+# channel ids; a pushed message carries at most MAX_PUSH_LEVELS levels (the rest is dropped and counted)
+ITEM_ID_MAX = 4096
+MAX_PUSH_LEVELS = 1024
 _RES = re.compile(r"^\d{2,5}x\d{2,5}$")
 SAFE_NAME = re.compile(r"^[A-Za-z0-9._-]{1,32}$")  # a stream name that may go into an RTSP path
 
@@ -100,6 +104,19 @@ ERROR_CODES: dict[int, str] = {
     11: "unsupported_function",
     12: "channel_error",
     17: "service_not_enabled",
+    # PROVISION-V2-2590: the rest of the v2.1 table (short-polling guide 1.3.6), so a v2 device's refusal is named in the log
+    6: "sensor_id_error",
+    8: "password_expired",
+    13: "sd_error",
+    14: "action_error",
+    15: "missing_parameters",
+    16: "range_error",
+    18: "modification_not_allowed",
+    19: "over_specifications",
+    20: "resource_not_exist",
+    21: "resource_already_exist",
+    23: "password_requirements",
+    79: "internal_error",
 }
 
 
@@ -523,6 +540,32 @@ def parse_supported_apis(xml: str | bytes) -> frozenset[str]:
     return frozenset(v for v in ((it.text or "").strip()[:64] for it in children(lst, "item")) if v)
 
 
+# v2 GetChannelInfo `attribute` (IPC only per the guide) -> Arx words
+CHANNEL_TYPES = {"normal": "normal", "thermal": "thermal", "fisheye": "fisheye", "panoramic": "panoramic", "ptz": "ptz", "4ptzfusion": "ptz_fusion"}
+
+
+def parse_channel_info(xml: str | bytes) -> list[dict[str, Any]]:
+    """v2 `GetChannelInfo` (2.1.4, NVR 1.4.12+ / IPC 5.3.0+): every channel's id, name, status and (IPC) type in one call
+    -> [{"channel", "name", "status", "type"}] in document order. Tolerant: an item without a usable `channelId` is skipped, a
+    missing name / status / attribute is None. The `ip` element (v2.1) is never read (no address leaves the adapter)."""
+    root = parse(xml)
+    lst = child(root, "channelList")
+    if lst is None:
+        raise ET.ParseError("not a channelList document")
+    out: list[dict[str, Any]] = []
+    seen: set[int] = set()
+    for it in children(lst, "item"):
+        ch = to_int(text(it, "channelId"))
+        if ch is None or ch < 1 or ch > 4096 or ch in seen:
+            continue
+        seen.add(ch)
+        kind = (text(it, "attribute", cap=16) or "").lower()
+        status = text(it, "status", cap=16)
+        out.append({"channel": ch, "name": text(it, "name", cap=TEXT_CAP), "status": status,
+                    "type": CHANNEL_TYPES.get(kind, "other") if kind else None})
+    return out
+
+
 def parse_video_stream_config(xml: str | bytes, channel: int) -> list[dict[str, Any]]:
     """`GetVideoStreamConfig/{ch}` -> one dict per stream: `stream_ref`, `stream_id`, `channel`, `role`, `name`, the
     normalized encoding (`codec`, `codec_raw`, `codec_plus`, `profile`, `resolution`, `fps`, `bitrate_mode`, `bitrate_kbps`,
@@ -573,23 +616,70 @@ def parse_stream_caps(xml: str | bytes) -> dict[str, Any]:
 def parse_alarm_status_info(info: ET.Element | None) -> dict[tuple[str, int | None], bool]:
     """An `<alarmStatusInfo>` element -> {(kind, id): active}. Reads both shapes: v1 `<motionAlarm type="boolean" id="2">
     true</motionAlarm>` (one element per id, or none) and lists `<sensorAlarmIn><item id="1">false</item></sensorAlarmIn>`
-    (also how v2 firmware writes every kind). Kinds are the device's element names; unknown kinds are kept."""
+    (also how v2 firmware writes every kind). Kinds are the device's element names; unknown kinds are kept. An id outside
+    1..ITEM_ID_MAX is dropped (SEC-2590-FIXES finding 3; `read_alarm_status_info` counts what was dropped)."""
+    return read_alarm_status_info(info)[0]
+
+
+def read_alarm_status_info(info: ET.Element | None, *, kinds: frozenset[str] | None = None,
+                           max_levels: int | None = None) -> tuple[dict[tuple[str, int | None], bool], int]:
+    """parse_alarm_status_info with its refusals counted: ({(kind, id): active}, dropped). SEC-2590-FIXES (security review 2.59
+    finding 3): an item whose `id` is present but not a number in 1..ITEM_ID_MAX is dropped and counted; with `kinds`, only those
+    kinds are read (others are skipped, not counted: an unknown shape is the receiver's `unknown`); with `max_levels`, levels past
+    that many are dropped and counted. An item without an id keeps None (v1 IPC elements)."""
     out: dict[tuple[str, int | None], bool] = {}
+    dropped = 0
     if info is None:
-        return out
-    for el in list(info)[:MAX_ITEMS]:
+        return out, dropped
+    elements = list(info)[:MAX_ITEMS]
+    # v2.1 GetAlarmStatusInfo groups the device-level alarms in <deviceAlarmStatus> (diskFull, noDisk, hddPullOut, diskRWError,
+    # illegalAccess, ...): they are read as kinds of their own, beside the per-channel ones
+    dev = child(info, "deviceAlarmStatus")
+    if dev is not None:
+        elements = [e for e in elements if e is not dev] + list(dev)[:MAX_ITEMS]
+    def put(key: tuple[str, int | None], state: bool) -> None:
+        nonlocal dropped
+        if max_levels is not None and key not in out and len(out) >= max_levels:
+            dropped += 1
+            return
+        out[key] = state
+
+    def ident(el: ET.Element) -> tuple[bool, int | None]:
+        raw = el.attrib.get("id")
+        if raw is None:
+            return True, None
+        got = to_int(raw)
+        return (got is not None and 1 <= got <= ITEM_ID_MAX), got
+
+    for el in elements:
         kind = _local(el.tag)[:32]
+        if kinds is not None and kind not in kinds:
+            continue
         items = [i for i in el if _local(i.tag) == "item"]
         if items:
-            for i in items[:MAX_ITEMS]:
+            for n, i in enumerate(items[:MAX_ITEMS], start=1):
+                if child(i, "status") is not None:
+                    # v2 diskRWError: <item><sn/><status>true</status></item> - the serial is never read; the position is the id
+                    state = to_bool(text(i, "status"))
+                    if state is not None:
+                        put((kind, n), state)
+                    continue
                 state = to_bool(i.text)
                 if state is not None:
-                    out[(kind, to_int(i.attrib.get("id")))] = state
+                    ok, got = ident(i)
+                    if ok:
+                        put((kind, got), state)
+                    else:
+                        dropped += 1
             continue
         state = to_bool(el.text)
         if state is not None:
-            out[(kind, to_int(el.attrib.get("id")))] = state
-    return out
+            ok, got = ident(el)
+            if ok:
+                put((kind, got), state)
+            else:
+                dropped += 1
+    return out, dropped
 
 
 def parse_alarm_status(xml: str | bytes) -> dict[tuple[str, int | None], bool]:
@@ -599,6 +689,16 @@ def parse_alarm_status(xml: str | bytes) -> dict[tuple[str, int | None], bool]:
     if info is None:
         raise ET.ParseError("not an alarm status document")
     return parse_alarm_status_info(info)
+
+
+def parse_alarm_status_v2(xml: str | bytes) -> dict[tuple[str, int | None], bool]:
+    """v2 `GetAlarmStatusInfo` (5.3.1, NVR 1.4.12+ / IPC 5.3.0+). The guide makes `<alarmStatusInfo>` optional and reports
+    only the alarms that are on, so a `<config>` answer without it (nothing active, or only `<alarmOutStatusInfo>`) is an
+    empty reading, not a broken document. `<alarmOutStatusInfo>` (outputs the device itself drives) is not read."""
+    root = parse(xml)
+    if _local(root.tag) != "config":
+        raise ET.ParseError("not a config document")
+    return parse_alarm_status_info(child(root, "alarmStatusInfo"))
 
 
 def parse_subscribe(xml: str | bytes) -> dict[str, Any]:
@@ -747,18 +847,67 @@ def alarm_server_restore_document(values: dict[str, str]) -> str:
             + "".join(parts) + "</alarmServer></config>")
 
 
-def parse_push(body: str | bytes) -> dict[str, Any]:
+KEEPALIVE_TYPES = ("", "keepalive", "heartbeat")
+STATUS_TYPES = ("alarmstatus", "alarmstatusinfo")
+PUSH_ENVELOPE = frozenset({"messageType", "deviceInfo", "dataTime", "alarmOutStatusInfo"})
+
+
+def parse_push(body: str | bytes, *, known_kinds: frozenset[str] | None = None) -> dict[str, Any]:
     """A message the device posts to the alarm server (v1 guide 5.3.2 tips; v2 long-polling / HTTP POST guide):
-    `{"kind": "status" | "heartbeat", "status": {(kind, id): bool}, "data_time": str | None, "channel": int | None}`.
-    v1: `<alarmStatusInfo>` + `<dataTime>` + `<deviceInfo>`; heartbeat = `<deviceInfo>` only. v2: `<messageType>alarmStatus |
-    keepalive` with `deviceInfo/channelId`. The device identity (name, serial, IP, MAC) is dropped."""
+    `{"kind": "status" | "heartbeat", "status": {(kind, id): bool}, "data_time": str | None, "channel": int | None,
+    "known": bool}`. v1: `<alarmStatusInfo>` + `<dataTime>` + `<deviceInfo>`; heartbeat = `<deviceInfo>` only. v2:
+    `<messageType>alarmStatus | keepalive` with `deviceInfo/channelId`. PROVISION-V2-2590 (tolerant until the first real
+    v2 post is seen): a v2 alarmStatus whose items sit beside `messageType` (no `<alarmStatusInfo>` wrapper) is read the same
+    way; an alarmStatus message with nothing readable is a status message with no levels and `known: False`, so the receiver
+    logs its element names once. The device identity (name, serial, IP, MAC) is dropped. Raises ET.ParseError for a document
+    that is not XML or not an alarm push at all."""
     root = parse(body)
     mtype = (text(root, "messageType") or "").lower()
     info = child(root, "alarmStatusInfo")
     dev = child(root, "deviceInfo")
     channel = to_int(text(dev, "channelId")) if dev is not None else None
+    if channel is not None and not 1 <= channel <= ITEM_ID_MAX:
+        channel = None  # SEC-2590-FIXES finding 3: the same range as an item id
+    # SEC-2590-FIXES finding 3: at most MAX_PUSH_LEVELS levels per message; `dropped` counts what was refused (the receiver's `invalid`)
     if info is not None:
-        return {"kind": "status", "status": parse_alarm_status_info(info), "data_time": text(root, "dataTime"), "channel": channel}
-    if mtype == "keepalive" or (dev is not None and mtype in ("", "keepalive")):
-        return {"kind": "heartbeat", "status": {}, "data_time": None, "channel": channel}
+        status, dropped = read_alarm_status_info(info, max_levels=MAX_PUSH_LEVELS)
+        return {"kind": "status", "status": status, "data_time": text(root, "dataTime"), "channel": channel, "known": True, "dropped": dropped}
+    if mtype in STATUS_TYPES:
+        bare = [e for e in root if _local(e.tag) not in PUSH_ENVELOPE]
+        # without the wrapper the element names are free: only the kinds of the product's vocabulary are read
+        status, dropped = read_alarm_status_info(_wrap(bare), kinds=known_kinds if known_kinds is not None else _product_kinds(),
+                                                 max_levels=MAX_PUSH_LEVELS) if bare else ({}, 0)
+        return {"kind": "status", "status": status, "data_time": text(root, "dataTime"), "channel": channel, "known": bool(status), "dropped": dropped}
+    if mtype in KEEPALIVE_TYPES and (dev is not None or mtype):
+        return {"kind": "heartbeat", "status": {}, "data_time": None, "channel": channel, "known": True, "dropped": 0}
     raise ET.ParseError("not an alarm push message")
+
+
+def _product_kinds() -> frozenset[str]:
+    """The alarm kinds the product knows (provision_isr.ALARM_TYPES, read at call time: that module imports this one)."""
+    from .provision_isr import ALARM_TYPES
+
+    return frozenset(ALARM_TYPES)
+
+
+def _wrap(elements: list[ET.Element]) -> ET.Element:
+    holder = ET.Element("alarmStatusInfo")
+    holder.extend(elements[:MAX_ITEMS])
+    return holder
+
+
+def element_names(body: str | bytes, limit: int = 40) -> list[str] | None:
+    """The distinct element names of a document, in document order, at most `limit` (each capped at 32 characters) - for
+    logging an unknown push shape once. Never a value, an attribute or text. None when the body is not XML."""
+    try:
+        root = parse(body)
+    except ET.ParseError:
+        return None
+    out: list[str] = []
+    for el in root.iter():
+        name = _local(el.tag)[:32]
+        if name and name not in out:
+            out.append(name)
+            if len(out) >= limit:
+                break
+    return out

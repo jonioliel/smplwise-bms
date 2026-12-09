@@ -1231,17 +1231,41 @@ export class SystemDiagnostics extends LitElement {
           <sw-field class="ctl"><select data-set-batch-refusal ?disabled=${!api || !this.canEdit} @change=${(e: Event) => this.set('nvr.batch_on_refusal', (e.target as HTMLSelectElement).value as 'skip' | 'stop')}>
             ${REFUSAL_OPTIONS.map(([v, l]) => html`<option value=${v} ?selected=${(this.value('nvr.batch_on_refusal') === 'stop' ? 'stop' : 'skip') === v}>${l}</option>`)}
           </select></sw-field></div>
-        <div class="row"><span class="lbl">${tr('פרופיל לקיר המצלמות')}<span class="muted">${tr('משני חוסך CPU ורוחב פס; ראשי לתצוגה בודדת')}</span></span>
+        <div class="row"><span class="lbl">${tr('פרופיל לקיר המצלמות')}<span class="muted">${tr('משני חוסך CPU ורוחב פס; ראשי לתצוגה בודדת. עמוד של יותר מ־16 אריחים מנגן תמיד משני')}</span></span>
           <sw-field class="ctl"><select ?disabled=${!api || !this.canEdit} @change=${(e: Event) => this.set('media.wall_profile', (e.target as HTMLSelectElement).value as 'sub' | 'main')}>
             <option value="sub" ?selected=${(this.value('media.wall_profile') ?? 'sub') === 'sub'}>${tr('משני')}</option><option value="main" ?selected=${this.value('media.wall_profile') === 'main'}>${tr('ראשי')}</option>
           </select></sw-field></div>
+        <div class="row" data-set-wall-fit-row><span class="lbl">${tr('מילוי האריח בקיר ובקיוסק')}<span class="muted">${tr('ממלא: התמונה מכסה את כל האריח והשוליים שלה נחתכים מעט (זרם משני של 4:3 לא משאיר פסים כהים). כל התמונה: בלי חיתוך, עם פסים כשצורת הזרם שונה מהאריח')}</span></span>
+          <sw-field class="ctl"><select data-set-wall-fit ?disabled=${!api || !this.canEdit} @change=${(e: Event) => this.set('media.wall_fit', (e.target as HTMLSelectElement).value as 'cover' | 'contain')}>
+            <option value="cover" ?selected=${this.value('media.wall_fit') !== 'contain'}>${tr('ממלא את האריח (מומלץ)')}</option><option value="contain" ?selected=${this.value('media.wall_fit') === 'contain'}>${tr('כל התמונה, עם פסים')}</option>
+          </select></sw-field></div>
+        <div class="row" data-set-wall-mse-row><span class="lbl">${tr('קיר: מעבר אוטומטי ל־MSE')}<span class="muted">${tr('גם כשנבחר WebRTC בלבד: אריח בקיר או בקיוסק שלא מקבל וידאו ב־WebRTC תוך כמה שניות עובר ל־MSE, והדפדפן זוכר זאת לעשר דקות (אין אריחים תקועים על "מתחבר"). במסך של מצלמה אחת הבחירה נשמרת כמו שהיא')}</span></span>
+          <sw-field class="ctl"><select data-set-wall-mse-fallback ?disabled=${!api || !this.canEdit} @change=${(e: Event) => this.set('media.wall_mse_fallback', (e.target as HTMLSelectElement).value as 'true' | 'false')}>
+            <option value="true" ?selected=${String(this.value('media.wall_mse_fallback') ?? 'true') !== 'false'}>${tr('פעיל (מומלץ)')}</option><option value="false" ?selected=${String(this.value('media.wall_mse_fallback') ?? 'true') === 'false'}>${tr('כבוי')}</option>
+          </select></sw-field></div>
         <div class="row"><span class="lbl">${tr('מצלמות בקיר כברירת מחדל')}<span class="muted">${tr('כל דפדפן זוכר את הבחירה האחרונה שלו; זו נקודת הפתיחה. מעל מכסת הזרמים החיים האריחים מציגים צילום')}</span></span>
           <sw-field class="ctl"><select data-set-wall-count ?disabled=${!api || !this.canEdit} @change=${(e: Event) => this.set('ui.wall_count', Number((e.target as HTMLSelectElement).value))}>
-            ${[1, 2, 4, 6, 8, 9, 12, 16, 20, 25, 32].map((n) => html`<option value=${n} ?selected=${Number(this.value('ui.wall_count') ?? 4) === n}>${n}</option>`)}
+            ${[1, 2, 4, 6, 8, 9, 12, 16, 20, 25, 32, 40, 48, 64, 80, 100].map((n) => html`<option value=${n} ?selected=${Number(this.value('ui.wall_count') ?? 4) === n}>${n}</option>`)}
+          </select></sw-field></div>
+        <div class="row" data-set-wall-layout-max-row><span class="lbl">${tr('מקסימום אריחים בעמוד של הקיר')}<span class="muted">${tr('כשיש יותר מצלמות, הקיר מתחלק לעמודים (חיצים, החלקה, מקשי המקלדת) - גם בבחירה "כל המצלמות". 48 = ‏8×6 למסך גדול. מומלץ: 48')}</span></span>
+          <sw-field class="ctl"><select data-set-wall-layout-max ?disabled=${!api || !this.canEdit} @change=${(e: Event) => this.set('ui.wall_layout_max', Number((e.target as HTMLSelectElement).value))}>
+            ${[16, 20, 25, 32, 40, 48, 64, 80, 100].map((n) => html`<option value=${n} ?selected=${Number(this.value('ui.wall_layout_max') ?? 48) === n}>${n === 48 ? tr('{n} (מומלץ)', { n }) : n}</option>`)}
+          </select></sw-field></div>
+        <div class="row" data-set-wall-live-page-row><span class="lbl">${tr('וידאו חי בעמוד')}<span class="muted">${tr('כמה אריחים בעמוד אחד של הקיר או הקיוסק מנגנים וידאו חי; שאר האריחים מציגים תמונה שמתרעננת. ברירת המחדל: לפי המקסימום של ההתקנה כולה (למטה), שחל תמיד. מספר כאן מגביל עמוד אחד עוד יותר')}</span></span>
+          <sw-field class="ctl"><select data-set-wall-live-page ?disabled=${!api || !this.canEdit} @change=${(e: Event) => this.set('media.wall_live_per_page', Number((e.target as HTMLSelectElement).value))}>
+            ${[0, 4, 6, 8, 9, 12, 16, 20, 25, 32, 48].map((n) => html`<option value=${n} ?selected=${Number(this.value('media.wall_live_per_page') ?? 0) === n}>${n === 0 ? tr('לפי המקסימום של ההתקנה (מומלץ)') : n}</option>`)}
+          </select></sw-field></div>
+        <div class="row" data-set-wall-stills-row><span class="lbl">${tr('עמוד גדול: תמונות בלבד')}<span class="muted">${tr('עמוד שיש בו יותר אריחים מהמספר הזה מציג רק תמונות מתרעננות, בלי וידאו חי (לחיצה על אריח פותחת את המצלמה). מומלץ: 48')}</span></span>
+          <sw-field class="ctl"><select data-set-wall-stills-above ?disabled=${!api || !this.canEdit} @change=${(e: Event) => this.set('media.wall_stills_above', Number((e.target as HTMLSelectElement).value))}>
+            ${[0, 16, 25, 32, 36, 48, 64, 80].map((n) => html`<option value=${n} ?selected=${Number(this.value('media.wall_stills_above') ?? 48) === n}>${n === 0 ? tr('אף פעם') : n === 48 ? tr('מעל {n} (מומלץ)', { n }) : tr('מעל {n}', { n })}</option>`)}
           </select></sw-field></div>
         <div class="row"><span class="lbl">${tr('פריסת קיוסק כברירת מחדל')}<span class="muted">${tr('עמודות × שורות בעמוד; קישור קיוסק עם cols/rows גובר')}</span></span>
           <sw-field class="ctl"><select data-set-kiosk-layout ?disabled=${!api || !this.canEdit} @change=${(e: Event) => { const [c, r] = (e.target as HTMLSelectElement).value.split('x').map(Number); this.set('ui.kiosk_cols', c); this.set('ui.kiosk_rows', r); }}>
-            ${[[2, 2], [3, 2], [3, 3], [4, 3], [4, 4], [5, 4], [6, 4]].map(([c, r]) => html`<option value=${`${c}x${r}`} ?selected=${Number(this.value('ui.kiosk_cols') ?? 3) === c && Number(this.value('ui.kiosk_rows') ?? 2) === r}>${tr('{c}×{r} · {v} מצלמות', { c, r, v: c * r })}</option>`)}
+            ${[[2, 2], [3, 2], [3, 3], [4, 3], [4, 4], [5, 4], [6, 4], [6, 5], [7, 5], [8, 5], [8, 6]].map(([c, r]) => html`<option value=${`${c}x${r}`} ?selected=${Number(this.value('ui.kiosk_cols') ?? 3) === c && Number(this.value('ui.kiosk_rows') ?? 2) === r}>${tr('{c}×{r} · {v} מצלמות', { c, r, v: c * r })}</option>`)}
+          </select></sw-field></div>
+        <div class="row" data-set-kiosk-rotate-row><span class="lbl">${tr('החלפת עמוד אוטומטית בקיוסק')}<span class="muted">${tr('כמה שניות כל עמוד מוצג לפני הבא, כשקישור הקיוסק לא קובע זאת. מומלץ: 20 למסך שאיש אינו מפעיל, בלי החלפה לעמדה מאוישת')}</span></span>
+          <sw-field class="ctl"><select data-set-kiosk-rotate ?disabled=${!api || !this.canEdit} @change=${(e: Event) => this.set('ui.kiosk_rotate_s', Number((e.target as HTMLSelectElement).value))}>
+            ${[0, 15, 20, 30, 45, 60, 120].map((n) => html`<option value=${n} ?selected=${Number(this.value('ui.kiosk_rotate_s') ?? 0) === n}>${n === 0 ? tr('בלי החלפה') : n === 20 ? tr('{n} שניות (מומלץ למסך לא מאויש)', { n }) : tr('{n} שניות', { n })}</option>`)}
           </select></sw-field></div>
         <div class="row" data-set-wall-phone-bar-row><span class="lbl">${WALL_PHONE_BAR_LABEL}<span class="muted">${WALL_PHONE_BAR_HINT}</span></span>
           <sw-field class="ctl"><select data-set-wall-phone-bar ?disabled=${!api || !this.canEdit} @change=${(e: Event) => this.set('ui.wall_phone_bar', wallPhoneBarMode((e.target as HTMLSelectElement).value))}>
@@ -1352,7 +1376,7 @@ export class SystemDiagnostics extends LitElement {
           <sw-field class="ctl"><select data-set-security-snapshot ?disabled=${!api || !this.canEdit} @change=${(e: Event) => this.set('ui.security_snapshot', (e.target as HTMLSelectElement).value)}>
             <option value="true" ?selected=${String(this.value('ui.security_snapshot') ?? 'true') !== 'false'}>${tr('מוצגת')}</option><option value="false" ?selected=${String(this.value('ui.security_snapshot') ?? 'true') === 'false'}>${tr('מוסתרת')}</option>
           </select></sw-field></div>
-        <div class="row"><span class="lbl">${tr('מקסימום זרמים חיים במקביל')}<span class="muted">${tr('מגן על ה־NVR; מעבר למכסה מוצג צילום בלבד')}</span></span><sw-field class="ctl"><input type="number" min="1" max="128" data-ltr data-live-max-sessions ?disabled=${!api || !this.canEdit} .value=${String(this.value('media.max_live_sessions') ?? 16)} @change=${(e: Event) => this.set('media.max_live_sessions', Number((e.target as HTMLInputElement).value))} /></sw-field></div>
+        <div class="row"><span class="lbl">${tr('מקסימום זרמים חיים במקביל')}<span class="muted">${tr('לכל ההתקנה יחד - כל המסכים וכל המשתמשים. מגן על המקליטים ועל שרת הווידאו; מעבר למכסה מוצג צילום מתרענן. מומלץ: 16 לכל מסך קיר שפתוח בו־זמנית ועוד כ־10% מרווח לצפייה במצלמה בודדת ולהשמעה (למשל 36 לשני מסכים), בגבול מה שהמקליטים מחזיקים')}</span></span><sw-field class="ctl"><input type="number" min="1" max="128" data-ltr data-live-max-sessions ?disabled=${!api || !this.canEdit} .value=${String(this.value('media.max_live_sessions') ?? 16)} @change=${(e: Event) => this.set('media.max_live_sessions', Number((e.target as HTMLInputElement).value))} /></sw-field></div>
         ${this.liveCapWarning('media.max_live_sessions') ? html`<div class="err" data-live-warning style="margin-block-start:-4px">${this.liveCapWarning('media.max_live_sessions')}</div>` : nothing}
         <div class="row"><span class="lbl">${tr('רעננות צילום (שניות)')}<span class="muted">${tr('snapshot מה־NVR לאריחים; cache בשרת')}</span></span><sw-field class="ctl"><input type="number" min="5" max="3600" data-ltr ?disabled=${!api || !this.canEdit} .value=${String(this.value('snapshots.max_age_s') ?? 60)} @change=${(e: Event) => this.set('snapshots.max_age_s', Number((e.target as HTMLInputElement).value))} /></sw-field></div>
         <div class="row"><span class="lbl">${tr('סשני ניגון במקביל')}<span class="muted">${tr('כל ניגון = זרם playback אחד מה־NVR דרך go2rtc')}</span></span><sw-field class="ctl"><input type="number" min="1" max="128" data-ltr data-playback-max-sessions ?disabled=${!api || !this.canEdit} .value=${String(this.value('playback.max_sessions') ?? 4)} @change=${(e: Event) => this.set('playback.max_sessions', Number((e.target as HTMLInputElement).value))} /></sw-field></div>
@@ -1387,7 +1411,7 @@ export class SystemDiagnostics extends LitElement {
       <sw-card heading=${tr('שירות וידאו')} subheading=${tr('שירותי הווידאו שנמצאו בהתקנה, מצבם, ובאיזה מהם המערכת משתמשת')} data-video-services-card>
         ${!api || !this.canEdit
           ? html`<div class="muted">${api ? tr('נדרשת הרשאת מנהל מערכת.') : tr('נתוני הדגמה.')}</div>`
-          : html`<sw-video-service-picker @video-service-changed=${() => this.loadMedia()}></sw-video-service-picker>`}
+          : html`<sw-video-service-picker @video-service-changed=${() => this.loadMedia()}></sw-video-service-picker><sw-webrtc-reach></sw-webrtc-reach>`}
       </sw-card>
       <sw-card heading="go2rtc" subheading=${tr('זרמים של המוצר בשרת החיצוני (קריאה); זרמים זרים אינם מוצגים ואינם משתנים')}>
         ${!api || !this.canEdit
@@ -1765,7 +1789,7 @@ export class SystemDiagnostics extends LitElement {
           ${sel('remote.wall_profile', 'sub', [['sub', tr('רגילה (זרם משני)')], ['main', tr('גבוהה (זרם ראשי)')]])}</div>
         <div class="row"><span class="lbl">${tr('MSE כמוצא אחרון')}<span class="muted">${tr('כש־WebRTC לא מתחבר או לא מפענח (לא כשהתעבורה היא WebRTC בלבד). כבוי: אין וידאו דרך המנהרה בכלל')}</span></span>
           ${sel('remote.mse_fallback', 'true', [['true', tr('מותר (מוצג לצופה)')], ['false', tr('אסור')]])}</div>
-        <div class="row"><span class="lbl">${tr('זרמים חיים לכל כניסה')}<span class="muted">${tr('כמה צפיות חיות במקביל מותרות לכל דפדפן או אפליקציה שנכנסו מרחוק (1 עד 128, ברירת מחדל 16); הצפייה הבאה נדחית עם הסבר. המכסה הכללית של המערכת חלה בנוסף')}<br /><span data-remote-cap-hint>${tr('מומלץ: לפחות כמספר המצלמות בקיר')}</span>${this.health?.remote?.live_streams != null ? html` · <span data-remote-live-now>${tr('פעילים עכשיו: {live_streams}', { live_streams: this.health.remote.live_streams })}</span>` : nothing}</span></span>
+        <div class="row"><span class="lbl">${tr('זרמים חיים לכל כניסה')}<span class="muted">${tr('כמה צפיות חיות במקביל מותרות לכל דפדפן או אפליקציה שנכנסו מרחוק (1 עד 128, ברירת מחדל 16); הצפייה הבאה נדחית עם הסבר. המכסה הכללית של המערכת חלה בנוסף')}<br /><span data-remote-cap-hint>${tr('מומלץ: 16 לפחות - כמה אריחים בעמוד של הקיר מנגנים וידאו חי')}</span>${this.health?.remote?.live_streams != null ? html` · <span data-remote-live-now>${tr('פעילים עכשיו: {live_streams}', { live_streams: this.health.remote.live_streams })}</span>` : nothing}</span></span>
           <sw-field class="ctl"><input type="number" min="1" max="128" data-ltr data-set-remote="remote.max_live_streams" .value=${v('remote.max_live_streams', '16')} ?disabled=${ro} @change=${(e: Event) => this.set('remote.max_live_streams', Number((e.target as HTMLInputElement).value))} /></sw-field></div>
         ${this.liveCapWarning('remote.max_live_streams') ? html`<div class="err" data-remote-live-warning style="margin-block-start:-4px">${this.liveCapWarning('remote.max_live_streams')}</div>` : nothing}
         ${this.renderCodecSummary()}

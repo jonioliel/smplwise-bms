@@ -26,7 +26,7 @@ test.describe('cameraCardDefinition (source)', () => {
     const key = /isLayoutKey: \(key\) => \/(.+)\/\.test\(key\)/.exec(card)?.[1];
     const serverKey = /CAMERA_KEY_RE = re\.compile\(r"(.+)"\)/.exec(layouts)?.[1];
     expect(key).toBe(serverKey);
-    expect(layouts).toMatch(/MAX_CAMERA_CARDS = 12/);
+    expect(layouts).toMatch(/MAX_CAMERA_CARDS = 128 /);
     expect(layouts).toMatch(/kind: Literal\["nvr"\]/);
     expect(layouts).toMatch(/kind: Literal\["ha"\]/);
     expect(layouts).toMatch(/LAYOUT_VERSION = 2/);
@@ -67,7 +67,8 @@ test.describe('a standalone camera shown live (source)', () => {
     expect(card).toMatch(/HA_LIVE_RETRY_MS/);
     expect(card).toMatch(/haFailedAt/);
     expect(player).toMatch(/@property\(\) livePath = ''/);
-    expect(player).toMatch(/relayWsUrl\(this\.livePath\)/);
+    // WEBRTC-REACH-2590: the same server-named path, plus the audit reason of an MSE fallback (`transport_fallback`)
+    expect(player).toMatch(/relayWsUrl\(this\.livePath, this\.transportWhy\)/);
   });
 
   test('the toggle is offered only to who may configure sources, per camera', () => {

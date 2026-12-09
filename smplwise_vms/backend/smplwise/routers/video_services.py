@@ -7,6 +7,8 @@ and probes run outside the request's write lock (`unlocked`); no route ever writ
                                                   none), the stored choice and every candidate with its state, version and probe outcome.
 - `PUT    /system/video-services/selection`     `{"slug": ...}` - a candidate of a FRESH discovery; stored, applied to requests at once.
 - `DELETE /system/video-services/selection`     back to the add-on option `go2rtc_url`.
+- `GET    /system/video-services/webrtc-reach[?fresh=true]`  WEBRTC-REACH-2590: can a viewer outside the site reach go2rtc over WebRTC
+  (services/webrtc_reach.py: candidate classes, the verdict and the next step; never an address). Read-only towards go2rtc.
 Both writes are audited (`media.video_service.select` / `.clear`, the slug and name only)."""
 from __future__ import annotations
 
@@ -23,6 +25,9 @@ from ..errors import ApiError
 from ..rbac import INSTALLATION, Principal, require
 from ..services import media_reach
 from ..services import video_services as vs
+from ..services import webrtc_reach
+from ..wire import video_services as W
+from ..wire import wire
 from ._common import rid as _rid  # CR-ROUTER-COMMON (review D5): the shared request helper
 
 router = APIRouter()
@@ -47,6 +52,15 @@ def _view(request: Request, conn: sqlite3.Connection, fresh: bool = False) -> di
 def list_video_services(request: Request, fresh: bool = False, principal: Principal = Depends(_admin_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """The go2rtc services found on this installation, their state and probe outcome, and which one is in use (administrators)."""
     return _view(request, conn, fresh)
+
+
+@router.get("/system/video-services/webrtc-reach", **wire(W.VideoServicesWebrtcReach))
+def webrtc_reach_check(request: Request, fresh: bool = False, principal: Principal = Depends(_admin_ro),
+                       conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    """WEBRTC-REACH-2590: whether live video over WebRTC can reach a viewer outside the site network, and the next step (administrators)."""
+    settings = settings_of(request)
+    with unlocked(conn):
+        return webrtc_reach.report(settings, fresh=fresh)
 
 
 @router.put("/system/video-services/selection")

@@ -158,6 +158,8 @@ const IN_PAGE: Record<string, string[]> = {
   // the fresh event on the grid (in-page); the press ring - a 3 px circle, no text (and its reduced-motion twin)
   'calendars/view-calendar.ts': ['@keyframes fresh', '@keyframes ring', '@keyframes ringfade'],
   'components/sw-block-card.ts': ['@keyframes pop'], // an automation block's body unfolding in the page (in-page disclosure)
+  // PLAYER-HA2612-2590: a refreshed still flashes in softly (0.55 -> 1) - the camera picture itself, no text, no overlay
+  'components/sw-camera-tile.ts': ['@keyframes stillblink'],
   'components/sw-fold-cards.ts': ['@keyframes fold-in', '@keyframes fold-fade'], // the folded cards (in-page)
   'components/sw-state-panel.ts': ['@keyframes state-in', '@keyframes state-fade'], // the state panel (in-page)
   'design/skins/polish-motion.ts': ['@keyframes sw-enter'], // the screen panels' entrance (POLISH-BOLD-297, owner-approved)

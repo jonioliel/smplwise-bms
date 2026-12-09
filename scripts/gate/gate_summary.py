@@ -3,6 +3,8 @@
 Pure functions over the gate report dict; the engine puts the text at the top of the report and in gate_status.json. Rules (plan item 9):
   * a test that failed in the pool and PASSED when run alone (FLAKY)           -> likely a run problem (timing)
   * a failure whose text says timeout / goto / navigation / net::ERR while the machine load was above 30 -> likely a run problem
+  * GATE-OOM-2590: an item the engine marked "environment" (a process the OOM killer / a signal took) or whose text names OOM
+                                                                               -> environment (a run problem, not the product)
   * "no time left", "did not run", "did not start", shard without a pytest summary, budget exhausted, engine-level failures -> run problem
   * failed again alone / failed twice (the same way twice) on a calm machine   -> likely a REAL defect
   * tsc, build, release_check, count-drop, lint, fe_static (ESLint / entry budget / unused exports) -> real (deterministic)
@@ -18,6 +20,7 @@ import sys
 HIGH_LOAD = 30.0
 RUN_TEXT = re.compile(r"no time left|did not run|did not start|no pytest summary|budget exhausted|time limit|not completed|interrupted|crash|job crashed|load error|zero tests|terminated", re.I)
 TIMEOUT_TEXT = re.compile(r"timeout|timed out|page\.goto|navigation|net::ERR|ECONN|Target closed|browser has been closed", re.I)
+OOM_TEXT = re.compile(r"\bOOM\b|out of memory|oom-kill", re.I)   # GATE-OOM-2590
 DETERMINISTIC = {"tsc", "build", "release_check", "baseline", "lint", "fe_static"}
 
 
@@ -27,6 +30,10 @@ def classify_item(it: dict, max_load1) -> tuple[str, str]:
     heavy = max_load1 is not None and max_load1 > HIGH_LOAD
     if st == "FLAKY":
         return "run", "כנראה תקלת ריצה: נכשל ועבר בהרצה חוזרת לבד"
+    if it.get("environment") == "oom" or OOM_TEXT.search(reason):   # GATE-OOM-2590: the machine ran out of memory, not the product
+        return "run", "כנראה סביבה: התהליך נהרג על ידי ה-OOM killer (חוסר זיכרון במריץ), לא תוצאת בדיקה"
+    if it.get("environment") in ("signal", "crash"):
+        return "run", "כנראה סביבה: התהליך נהרג או קרס לפני הסיכום שלו (לא תוצאת בדיקה)"
     if cat in DETERMINISTIC:
         return "real", f"כנראה כשל אמיתי: בדיקה דטרמיניסטית ({cat})"
     if cat == "gate" or RUN_TEXT.search(reason) or RUN_TEXT.search(it.get("id", "")):

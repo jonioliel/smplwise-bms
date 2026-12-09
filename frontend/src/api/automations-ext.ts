@@ -28,12 +28,13 @@ export interface ConflictRow {
 interface ConflictSummary { enabled: boolean; window_min: number | null; items: Array<{ kind: 'automation' | 'schedule'; id: string; count: number }> }
 export interface WallDevice { device_id: string; name: string; area: string | null; floor: string | null }
 interface ButtonPress { press: PressKind; ha_type: string; ha_subtype: string; domain: string; discovery_id?: string; used_by: Array<{ id: string; name: string }> }
-interface WallButton { button: number; presses: ButtonPress[]; used: boolean }
+/** AUTOMATION-HA2612-2590: `button` null = a named button (`turn_on`); `key` = its number or its own subtype (absent on an older server). */
+interface WallButton { button: number | null; key?: string; presses: ButtonPress[]; used: boolean }
 export interface DeviceButtons { device_id: string; buttons: WallButton[]; source: 'platform' | 'stored' }
 interface Detected { detected: boolean; button?: number | null; press?: PressKind | null; ha_type?: string; ha_subtype?: string; domain?: string; listen_s: number }
 interface TestStep { path: string; sentence: string; action: string; data: Record<string, unknown>; entity_ids: string[]; sensitive: boolean; now: Array<{ entity_id: string; state: string | null }> }
 export interface Snapshot { entity_id: string; state: string | null; attributes: Record<string, unknown> }
-export interface TestPlan { steps: TestStep[]; snapshot: Snapshot[]; triggers: Array<{ path: string; device_id: string; button: number; press: PressKind; sentence: string }>; end: ExtFlags['device_test_end'] }
+export interface TestPlan { steps: TestStep[]; snapshot: Snapshot[]; triggers: Array<{ path: string; device_id: string; button: number | null; press: PressKind; sentence: string; ha_type?: string; ha_subtype?: string }>; end: ExtFlags['device_test_end'] }
 interface RestoreAction { entity_id: string; action: string; arguments: Record<string, unknown>; sensitive: boolean }
 
 // ------------------------------------------------------------------------------------------------ calls

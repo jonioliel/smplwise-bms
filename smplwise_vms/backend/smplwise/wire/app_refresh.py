@@ -82,6 +82,7 @@ class AppRefreshFamiliesFamily(ExactModel):
     channel: str
     created_at: str
     last_used_at: str
+    last_used_addr: str | None  # TOKENS-LASTUSED-2590: masked (/24, /48) - never a full address
     idle_expires_at: str
     absolute_expires_at: str
     admin_capped: bool

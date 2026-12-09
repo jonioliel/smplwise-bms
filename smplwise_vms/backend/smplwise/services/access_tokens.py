@@ -279,7 +279,7 @@ def ha_rows(listing: list[dict[str, Any]], seen: dict[str, dict[str, Any]], curr
         key = ha_key(rid)
         out.append({"id": public_id(key), "source": "ha", "kind": kind, "name": _text(t.get("client_name")),
                     "client": None if kind == KIND_LONG else _client_of(t.get("client_id")),
-                    "created_at": _norm_time(t.get("created_at")), "last_used_at": _norm_time(t.get("last_used_at")),
+                    "created_at": _norm_time(t.get("created_at")), "last_used_at": _norm_time(t.get("last_used_at")), "last_used_addr": None,
                     "expires_at": None, "current": bool(current_key) and key == current_key, "revocable": False,
                     **_seen_fields(seen.get(key))})
     out.sort(key=lambda r: (r["kind"] != KIND_LONG, -(_epoch(r["last_used_at"] or r["arx_last_seen_at"] or r["created_at"]))))
@@ -291,7 +291,7 @@ def seen_only_rows(seen: dict[str, dict[str, Any]], current_key: str) -> list[di
     out = []
     for key, r in seen.items():
         out.append({"id": public_id(key), "source": "arx", "kind": r["kind"] if r["kind"] in (KIND_LONG, KIND_SHORT) else KIND_UNKNOWN,
-                    "name": None, "client": None, "created_at": None, "last_used_at": None, "expires_at": None,
+                    "name": None, "client": None, "created_at": None, "last_used_at": None, "last_used_addr": None, "expires_at": None,
                     "current": bool(current_key) and key == current_key, "revocable": False, **_seen_fields(r)})
     out.sort(key=lambda r: (r["kind"] != KIND_LONG, -_epoch(r["arx_last_seen_at"])))
     return out[:HA_ROWS_MAX]
@@ -318,7 +318,8 @@ def app_rows(conn: Any, user_id: str) -> list[dict[str, Any]]:
     for f in families:
         ends = min((x for x in (f.get("idle_expires_at"), f.get("absolute_expires_at")) if x), default=None)
         out.append({"id": f["family_id"], "source": "arx", "kind": KIND_APP, "name": _text(f.get("device_name")), "client": _text(f.get("platform"), 40),
-                    "created_at": f.get("created_at"), "last_used_at": f.get("last_used_at"), "expires_at": ends, "current": False, "revocable": True,
+                    "created_at": f.get("created_at"), "last_used_at": f.get("last_used_at"), "last_used_addr": f.get("last_used_addr"),
+                    "expires_at": ends, "current": False, "revocable": True,
                     **_seen_fields(None)})
     out.sort(key=lambda r: -_epoch(r["last_used_at"]))
     return out

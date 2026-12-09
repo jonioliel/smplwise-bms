@@ -16,7 +16,7 @@ import { isApi, session } from '../api/session';
 import { listCameras } from '../api/maps';
 import { snapshotUrl } from '../api/media';
 import { describeError } from '../api/client';
-import { createView, deleteView, kioskHref, listViews, updateView, wallHref, type SavedView, type ViewBody } from '../api/views';
+import { MAX_VIEW_CAMERAS, VIEW_COLS, VIEW_ROWS, createView, deleteView, kioskHref, listViews, updateView, wallHref, type SavedView, type ViewBody } from '../api/views';
 import type { Camera } from '../api/types';
 import { SkinController } from '../design/skin';
 import { bubbleChrome } from '../styles/bubble-chrome';
@@ -77,7 +77,7 @@ export class LiveViews extends LitElement {
   private toggleCamera(id: string) {
     if (!this.editing) return;
     const has = this.editing.cameras.includes(id);
-    if (!has && this.editing.cameras.length >= 16) return;
+    if (!has && this.editing.cameras.length >= MAX_VIEW_CAMERAS) return; // CAMWALL-SCALE-2590: up to 200 (was 16)
     this.editing = { ...this.editing, cameras: has ? this.editing.cameras.filter((c) => c !== id) : [...this.editing.cameras, id] };
   }
 
@@ -126,13 +126,17 @@ export class LiveViews extends LitElement {
     return html`<sw-dialog open heading=${e.id ? tr('עריכת תצוגה') : tr('תצוגה חדשה')} subheading=${tr('שם, מצלמות ופריסה · תצוגה משותפת נראית לכל המשתמשים')} data-view-dialog @close=${() => (this.editing = null)}>
       <div class="form">
         <sw-field label=${tr('שם')}><input data-view-name .value=${e.name} maxlength="60" @input=${(ev: Event) => (this.editing = { ...e, name: (ev.target as HTMLInputElement).value })} /></sw-field>
-        <div class="lbl">${tr('מצלמות ({n} מתוך {total})', { n: e.cameras.length, total: this.cams.length })}</div>
+        <div class="lbl">${tr('מצלמות ({n} מתוך {total})', { n: e.cameras.length, total: this.cams.length })}
+          ${this.cams.length > 8 ? html`<span class="bulk">
+            <sw-button size="sm" variant="ghost" data-view-all @click=${() => (this.editing = { ...e, cameras: this.cams.slice(0, MAX_VIEW_CAMERAS).map((c) => c.id) })}>${tr('בחר הכול')}</sw-button>
+            <sw-button size="sm" variant="ghost" data-view-none ?disabled=${!e.cameras.length} @click=${() => (this.editing = { ...e, cameras: [] })}>${tr('נקה בחירה')}</sw-button>
+          </span>` : nothing}</div>
         <div class="chips" data-view-cameras>
           ${this.cams.map((c) => html`<sw-chip ?selected=${e.cameras.includes(c.id)} data-view-camera=${c.id} dot=${c.status === 'online' ? 'var(--sw-live)' : 'var(--sw-danger)'} @click=${() => this.toggleCamera(c.id)}>${c.name}</sw-chip>`)}
         </div>
         <div class="two">
-          <sw-field label=${tr('עמודות')}><select data-view-cols .value=${String(e.cols)} @change=${(ev: Event) => (this.editing = { ...e, cols: Number((ev.target as HTMLSelectElement).value) })}>${[1, 2, 3, 4].map((n) => html`<option value=${n} ?selected=${n === e.cols}>${n}</option>`)}</select></sw-field>
-          <sw-field label=${tr('שורות')}><select data-view-rows .value=${String(e.rows)} @change=${(ev: Event) => (this.editing = { ...e, rows: Number((ev.target as HTMLSelectElement).value) })}>${[1, 2, 3, 4].map((n) => html`<option value=${n} ?selected=${n === e.rows}>${n}</option>`)}</select></sw-field>
+          <sw-field label=${tr('עמודות')}><select data-view-cols .value=${String(e.cols)} @change=${(ev: Event) => (this.editing = { ...e, cols: Number((ev.target as HTMLSelectElement).value) })}>${VIEW_COLS.map((n) => html`<option value=${n} ?selected=${n === e.cols}>${n}</option>`)}</select></sw-field>
+          <sw-field label=${tr('שורות')}><select data-view-rows .value=${String(e.rows)} @change=${(ev: Event) => (this.editing = { ...e, rows: Number((ev.target as HTMLSelectElement).value) })}>${VIEW_ROWS.map((n) => html`<option value=${n} ?selected=${n === e.rows}>${n}</option>`)}</select></sw-field>
         </div>
         <div class="toggles">
           <sw-toggle ?checked=${e.shared} ?disabled=${!this.canShare} label=${this.canShare ? tr('משותפת לכל המשתמשים') : tr('משותפת (דורש הרשאת ניהול משתמשים)')} data-view-shared @change=${(ev: CustomEvent<{ checked: boolean }>) => (this.editing = { ...e, shared: ev.detail.checked })}></sw-toggle>
@@ -237,6 +241,15 @@ export class LiveViews extends LitElement {
     .form .lbl {
       font-size: var(--sw-fs-xs);
       color: var(--sw-text-3);
+      display: flex;
+      align-items: center;
+      gap: var(--sw-s-2);
+    }
+    /* CAMWALL-SCALE-2590: "select all" / "clear" for a view of many cameras */
+    .form .lbl .bulk {
+      display: inline-flex;
+      gap: var(--sw-s-1);
+      margin-inline-start: auto;
     }
     .chips {
       display: flex;

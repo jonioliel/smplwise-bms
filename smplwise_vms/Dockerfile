@@ -37,6 +37,9 @@ COPY integration /app/integration
 # SmplWiseArx.apk.json in downloads/ of the build context before a release. downloads/ always exists (a tracked README), so
 # this COPY works with or without an APK - when none was staged the add-on offers nothing at the login screen.
 COPY downloads/ /app/downloads/
+# WISKEY-PKG-2590: bundled signed WisKey packages (vendor/wiskey: git-ignored, a tracked README keeps the folder); Arx verifies each
+# again before it offers it (services/wiskey_package.py)
+COPY vendor/ /app/vendor/
 RUN chmod -R a-w /app/downloads
 COPY run.sh /run.sh
 RUN chmod a+x /run.sh
@@ -50,6 +53,6 @@ ENV SW_WWW_DIR=/app/www \
     PYTHONUNBUFFERED=1 \
     PYTHONFAULTHANDLER=1
 
-LABEL io.hass.version="2.58.0" io.hass.type="addon" io.hass.arch="amd64|aarch64"
+LABEL io.hass.version="2.59.0" io.hass.type="addon" io.hass.arch="amd64|aarch64"
 
 CMD [ "/run.sh" ]

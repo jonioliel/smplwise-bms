@@ -12,6 +12,7 @@ import { SkinController } from '../design/skin';
 import { cameraHealthText, detectorOverloaded, frigateHealthFor, hoursLeftState, hoursLeftText, type FrigateHealth } from '../api/frigate';
 import { he } from '../i18n/he';
 import { tr } from '../i18n/msg/components';
+import { eventsRow } from './nvr-push-setup-logic';
 import { ltrStyles } from '../styles/fragments';
 
 const KIND: Record<HealthState, StateKind> = { ok: 'live', warn: 'stale', error: 'offline', unknown: 'unknown', off: 'neutral' };
@@ -431,6 +432,7 @@ export class RecorderHealthPanel extends LitElement {
     const clock = drift == null ? tr('לא ידוע') : drift === 0 ? tr('מדויק') : (drift > 0 ? tr('מקדים {n} שנ׳', { n: Math.abs(drift) }) : tr('מאחר {n} שנ׳', { n: Math.abs(drift) }));
     const t = c.certificate;
     const cert = !t || t.days_left == null ? '' : t.days_left <= 0 ? tr('פגה') : tr('עוד {n} ימים', { n: t.days_left });
+    const ev = eventsRow(c); // SEC-2590-FIXES: a silent push path is a fault row, not "by push only"
     return html`<div class="card" data-rh-card=${c.id} data-status=${c.status}>
       <div class="hh"><span class="nm">${c.name}</span><sw-badge kind=${KIND[c.status]} label=${STATUS_TEXT[c.status]}></sw-badge></div>
       ${this.row('api', tr('חיבור'), a, api)}
@@ -441,6 +443,8 @@ export class RecorderHealthPanel extends LitElement {
       ${this.row('clock', tr('שעון'), k, clock)}
       ${t ? this.row('certificate', tr('תעודה'), t, cert) : nothing}
       ${this.frigate[c.id] ? this.frigateRows(this.frigate[c.id]!) : nothing}
+      ${ev ? html`${this.row('events', tr('קבלת התראות'), { state: ev.state }, ev.text ?? tr('בדחיפה בלבד'))}
+        ${ev.pushOnly ? html`<div class="fix" data-rh-push-only role="note">${tr('ה־NVR הזה לא עונה לבקשות מצב התראות; ההתראות מגיעות רק כשהמכשיר דוחף אותן. הגדירו בו את יעד הדחיפה שמוצג במסך החיבור.')}</div>` : nothing}` : nothing}
     </div>`;
   }
 

@@ -23,6 +23,9 @@ export interface RecorderHealthCard {
   channels: (Section & { total?: number; connected?: number; disconnected?: { channel: number; name: string }[] }) | null;
   clock: (Section & { drift_s?: number }) | null;
   certificate: (Section & { days_left?: number | null }) | null;
+  /** SEC-2590-FIXES: how the alarms of a recorder that takes them by push reach Arx (absent / null otherwise). `error` `push_silent`: a
+   * push-only recorder whose push path is silent; `text` is in the reader's language. */
+  events?: (Section & { mode?: 'push'; error?: string | null; text?: string; last_message_age_s?: number | null }) | null;
   /** NN5-F1B: what the vendor reads beyond the common sections (a Frigate recorder: detectors, per-camera fps, hours left, policy). */
   vendor_details?: Record<string, unknown> | null;
 }

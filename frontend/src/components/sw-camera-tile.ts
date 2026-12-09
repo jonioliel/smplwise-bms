@@ -1,5 +1,5 @@
 import { LitElement, html, css, nothing } from 'lit';
-import { customElement, property, state } from 'lit/decorators.js';
+import { customElement, property, state, query } from 'lit/decorators.js';
 import './sw-icon';
 import './sw-badge';
 import './sw-scene';
@@ -11,6 +11,10 @@ import { encodeGop, playerPlan } from '../api/video-policy';
 import { stillDue, stillIntervalMs, withBust } from '../api/frigate';
 import { he } from '../i18n/he';
 import { tr } from '../i18n/msg/components';
+// the zoom (`<sw-zoom-surface>`) and the explanation (`<sw-player-pop>`, `<sw-arrival-panel>`) load on demand (player-lazy.ts)
+import { arrivalPopFor, loadArrivalPop, loadZoomSurface, zoomReady } from './player-lazy';
+import type { SwZoomSurface } from './sw-zoom-surface';
+import { arrivalFacts, arrivalLabel, stillCountdown } from './player-arrival';
 
 export type { SceneKind } from './sw-scene';
 
@@ -55,12 +59,26 @@ export class SwCameraTile extends LitElement {
    * never connects (the main stream on the same transport), on both channels. VIDEO-2403 (owner round 21, Q1 = a): the kiosk and the display
    * wall set it too (they have no quality choice: automatic). */
   @property({ type: Boolean }) autoProfile = false;
+  /** CAMWALL-SCALE-2590: a camera-wall / kiosk tile - the player's quick WebRTC -> MSE move on the remote channel too (sw-live-player). */
+  @property({ type: Boolean }) fastFallback = false;
   /** NN5-F1B: seconds between refreshes of a camera that has no live stream (a Frigate recorder in F1): the tile re-reads its `poster`
    * itself, never faster than 5 s, never while the tab is hidden or the tile is out of view, and says so ("תמונה מתעדכנת"). 0 = off. */
   @property({ type: Number }) stillRefresh = 0;
   /** HOME-V3-AUDITFIX-2437: the host draws its own state word (the home interface's camera tiles) - no still / snapshot label here */
   @property({ type: Boolean }) noLabel = false;
+  /** PLAYER-HA2612-2590 (owner decision 2, 08.12): the "how the video arrives" badge - passed to the live player; on a refreshing still
+   * the tile draws it itself ("תמונה מתרעננת", a thin bar that fills up to the next picture, the countdown in the `full` form) with the same
+   * explanation panel. `full` on a camera's own screen, `short` on the wall, '' = the tile's own label as before. */
+  @property({ reflect: true }) arrival: '' | 'full' | 'short' = '';
+  /** PLAYER-HA2612-2590: digital zoom of the still (a camera's own screen when the camera has stills only); the tile is then a picture,
+   * not a button (no press scale, no hover lift) */
+  @property({ type: Boolean, reflect: true }) zoomable = false;
+  @query('sw-zoom-surface') private surface?: SwZoomSurface;
   @state() private stillBust = 0;
+  /** PLAYER-HA2612-2590: seconds to the next still, and the still's explanation panel */
+  @state() private stillLeft = 0;
+  @state() private stillOpen = false;
+  @state() private stillBlink = 0;
   /** the server marked the last still it sent as an old copy (X-Snapshot-Stale): no new frame could be had */
   @state() private stillStale = false;
   @state() private stillBlob = '';
@@ -79,6 +97,7 @@ export class SwCameraTile extends LitElement {
   private startStill() {
     this.stillAt = Date.now();
     this.stillBust = this.stillAt;
+    this.stillLeft = Math.round(stillIntervalMs(this.stillRefresh) / 1000);
     if (typeof IntersectionObserver !== 'undefined') {
       this.stillObs = new IntersectionObserver((es) => {
         this.stillInView = es.some((e) => e.isIntersecting);
@@ -102,6 +121,7 @@ export class SwCameraTile extends LitElement {
   private stillTick = () => {
     if (this.stillRefresh <= 0) return;
     const now = Date.now();
+    if (this.arrival) this.stillLeft = Math.max(0, Math.ceil((this.stillAt + stillIntervalMs(this.stillRefresh) - now) / 1000));
     if (stillDue({ hidden: document.hidden, inView: this.stillInView, lastAt: this.stillAt, now, intervalMs: stillIntervalMs(this.stillRefresh) })) {
       this.stillAt = now;
       void this.refreshStill(now);
@@ -121,6 +141,8 @@ export class SwCameraTile extends LitElement {
       this.stillBlob = URL.createObjectURL(blob);
       this.stillStale = r.headers.get('X-Snapshot-Stale') === 'true';
       if (old) URL.revokeObjectURL(old);
+      this.stillBlink += 1;
+      if (this.arrival) this.stillLeft = Math.round(stillIntervalMs(this.stillRefresh) / 1000);
     } catch {
       this.stillBlob = '';
       this.stillStale = false;
@@ -489,6 +511,150 @@ export class SwCameraTile extends LitElement {
       color: var(--sw-on-video-2);
       text-shadow: var(--ct-ink-shadow);
     }
+    /* PLAYER-HA2612-2590: the refreshing still's badge (the same look as the live player's arrival badge), its bar and its soft flash */
+    :host([zoomable]) {
+      cursor: default;
+    }
+    :host([zoomable]:active),
+    :host([zoomable]:hover) {
+      transform: none;
+    }
+    sw-zoom-surface img.poster {
+      position: absolute;
+      inset: 0;
+    }
+    :host([arrival='short']),
+    :host([arrival='full']) {
+      container: swct / inline-size;
+    }
+    .abadge {
+      position: absolute;
+      inset-inline-end: var(--sw-s-2);
+      inset-block-start: var(--sw-s-2);
+      display: inline-flex;
+      align-items: center;
+      gap: var(--sw-s-1h);
+      min-block-size: calc(var(--sw-s-1) * 6.5);
+      box-sizing: border-box;
+      padding: calc(var(--sw-s-1) * 0.75) var(--sw-s-2);
+      padding-inline-start: calc(var(--sw-s-1) * 2.5);
+      border: 0;
+      border-radius: var(--sw-r-pill);
+      background: var(--sw-video-scrim);
+      color: var(--sw-on-video);
+      font: inherit;
+      font-size: var(--sw-fs-xs);
+      font-weight: 600;
+      line-height: 1.2;
+      white-space: nowrap;
+      cursor: pointer;
+      -webkit-backdrop-filter: var(--sw-perf-blur, blur(var(--sw-s-1h)));
+      backdrop-filter: var(--sw-perf-blur, blur(var(--sw-s-1h)));
+      touch-action: manipulation;
+      transition: background-color 160ms ease, transform 120ms var(--sw-ease-out, ease);
+    }
+    .abadge::after {
+      content: '';
+      position: absolute;
+      inset: calc(var(--sw-s-1) * -2.25);
+    }
+    :host([arrival='short']) .abadge {
+      min-block-size: calc(var(--sw-s-1) * 5.5);
+      padding: calc(var(--sw-s-1) * 0.5) var(--sw-s-1h);
+      padding-inline-start: var(--sw-s-2);
+      font-size: var(--sw-fs-2xs);
+    }
+    .abadge[aria-expanded='true'] {
+      background: var(--sw-video-scrim-strong);
+    }
+    @media (hover: hover) and (pointer: fine) {
+      .abadge:hover {
+        background: var(--sw-video-scrim-strong);
+      }
+    }
+    .abadge:active {
+      transform: scale(0.97);
+    }
+    .abadge:focus-visible {
+      outline: var(--sw-focus-w) solid var(--sw-on-video);
+      outline-offset: var(--sw-focus-offset);
+    }
+    .abadge .dot {
+      inline-size: calc(var(--sw-s-1) * 1.75);
+      block-size: calc(var(--sw-s-1) * 1.75);
+      border-radius: 50%;
+      background: var(--sw-on-video-2);
+      flex: none;
+    }
+    .abadge .num {
+      font-variant-numeric: tabular-nums;
+    }
+    .abadge sw-icon {
+      opacity: 0.85;
+    }
+    @container swct (max-width: 15rem) {
+      .abadge .w {
+        display: none;
+      }
+      .abadge {
+        gap: var(--sw-s-1);
+        padding-inline: calc(var(--sw-s-1) * 1.75);
+      }
+    }
+    .stillbar {
+      position: absolute;
+      inset-inline: 0;
+      inset-block-end: 0;
+      block-size: calc(var(--sw-s-1) * 0.75);
+      background: color-mix(in srgb, var(--sw-on-video) 16%, transparent);
+      direction: ltr;
+      pointer-events: none;
+      z-index: 1;
+    }
+    .stillbar i {
+      display: block;
+      block-size: 100%;
+      background: var(--sw-on-video);
+      opacity: 0.8;
+      transform-origin: 0 50%;
+      transition: transform 1s linear;
+    }
+    /* a new picture flashes in softly (two names: the animation restarts on every refresh) */
+    img.poster.blink {
+      animation: stillblink 420ms ease-out;
+    }
+    img.poster.blink2 {
+      animation: stillblink2 420ms ease-out;
+    }
+    @keyframes stillblink {
+      from {
+        opacity: 0.55;
+      }
+      to {
+        opacity: 1;
+      }
+    }
+    @keyframes stillblink2 {
+      from {
+        opacity: 0.55;
+      }
+      to {
+        opacity: 1;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .abadge,
+      .stillbar i {
+        transition: none;
+      }
+      .abadge:active {
+        transform: none;
+      }
+      img.poster.blink,
+      img.poster.blink2 {
+        animation: none;
+      }
+    }
   `;
 
   private offMessage() {
@@ -521,6 +687,82 @@ export class SwCameraTile extends LitElement {
 
   protected updated(changed: Map<string, unknown>) {
     if (changed.has('name')) this.setAttribute('aria-label', this.name || tr('מצלמה'));
+    // the on-demand parts (player-lazy.ts): the zoom of a zoomable still, the explanation once the still's badge is drawn
+    if (this.zoomable) void loadZoomSurface();
+    arrivalPopFor(this.renderRoot);
+  }
+
+  /** PLAYER-HA2612-2590: a press on the still's badge opens its explanation; it never opens the camera (the tile's own click). */
+  private onStillBadge = (e: Event) => {
+    e.preventDefault();
+    e.stopPropagation();
+    void loadArrivalPop();
+    this.stillOpen = !this.stillOpen;
+  };
+
+  private keepKeys = (e: KeyboardEvent) => {
+    if (e.key === 'Enter' || e.key === ' ') e.stopPropagation();
+  };
+
+  private renderStillBadge() {
+    const short = this.arrival === 'short';
+    const period = Math.round(stillIntervalMs(this.stillRefresh) / 1000);
+    const words = this.stillStale ? he.frigate.live.stillStale : arrivalLabel('still', 'sub', short ? 'short' : 'full');
+    const facts = arrivalFacts('still', { profile: 'sub', stillSeconds: period });
+    const anchor = this.renderRoot?.querySelector?.('.abadge') as HTMLElement | null;
+    const fill = Math.min(1, Math.max(0, 1 - this.stillLeft / Math.max(1, period)));
+    return html`<button
+        type="button"
+        class="abadge"
+        data-snapshot-label
+        data-arrival="still"
+        data-still=${this.stillStale ? 'stale' : 'refreshing'}
+        aria-haspopup="dialog"
+        aria-expanded=${this.stillOpen ? 'true' : 'false'}
+        aria-label=${`${tr('איך הווידאו מגיע')}: ${words}`}
+        @click=${this.onStillBadge}
+        @keydown=${this.keepKeys}
+        @pointerdown=${(e: Event) => e.stopPropagation()}
+      ><span class="dot"></span><span class="w" data-arrival-words>${words}</span>${short ? nothing : html`<span class="w num" data-arrival-countdown>· ${stillCountdown(this.stillLeft)}</span>`}<sw-icon name="info" size=${13} aria-hidden="true"></sw-icon></button
+      ><div class="stillbar" data-still-bar aria-hidden="true"><i style="transform:scaleX(${fill})"></i></div>
+      <sw-player-pop
+        .open=${this.stillOpen}
+        .anchor=${anchor}
+        heading=${tr('איך הווידאו מגיע')}
+        data-arrival-pop
+        @pop-close=${() => (this.stillOpen = false)}
+        @click=${(e: Event) => e.stopPropagation()}
+        @pointerdown=${(e: Event) => e.stopPropagation()}
+        @keydown=${this.keepKeys}
+        >${this.stillOpen
+          ? html`<sw-arrival-panel
+              .facts=${facts}
+              @arrival-action=${(e: Event) => {
+                e.stopPropagation();
+                this.stillOpen = false;
+                this.stillAt = Date.now();
+                void this.refreshStill(this.stillAt);
+              }}
+            ></sw-arrival-panel>`
+          : nothing}</sw-player-pop
+      >`;
+  }
+
+  /** The tile's picture: the plain image, or (zoomable) the image inside the digital zoom with its copy as the mini-map. */
+  private renderPoster() {
+    const src = this.stillRefresh > 0 ? this.stillBlob || withBust(this.poster, this.stillBust) : this.poster;
+    const img = html`<img class="poster ${this.arrival && this.stillRefresh > 0 && this.stillBlink ? (this.stillBlink % 2 ? 'blink' : 'blink2') : ''}" src=${src} alt="" loading="lazy" @error=${posterFailed} @load=${posterLoaded} />`;
+    if (!this.zoomable) return img;
+    return html`<sw-zoom-surface label=${this.name}>${img}<img slot="map" src=${src} alt="" /></sw-zoom-surface>`;
+  }
+
+  /** PLAYER-HA2612-2590: the camera screen's zoom group (a zoomable still). */
+  zoomBy(factor: number) {
+    zoomReady(this.surface)?.zoomBy(factor);
+  }
+
+  zoomReset() {
+    zoomReady(this.surface)?.reset();
   }
 
   render() {
@@ -537,12 +779,12 @@ export class SwCameraTile extends LitElement {
     const plan = real === 'live' ? playerPlan(this.profile, this.encoding, this.transport, undefined, this.autoProfile) : { plan: '', preferred: '' as const, gop: '' };
     return html`
       ${real === 'live'
-        ? html`<sw-live-player .cameraId=${this.cameraId} .livePath=${this.livePath} .profile=${this.profile} .mode=${this.transport} .plan=${plan.plan} .preferred=${plan.preferred} .gop=${plan.gop || encodeGop(this.encoding)} .encoding=${this.encoding} .autoProfile=${this.autoProfile} .poster=${this.poster} .fit=${this.fit} compact></sw-live-player>`
+        ? html`<sw-live-player .cameraId=${this.cameraId} .livePath=${this.livePath} .profile=${this.profile} .mode=${this.transport} .plan=${plan.plan} .preferred=${plan.preferred} .gop=${plan.gop || encodeGop(this.encoding)} .encoding=${this.encoding} .autoProfile=${this.autoProfile} .fastFallback=${this.fastFallback} .poster=${this.poster} .fit=${this.fit} arrival=${this.arrival} compact></sw-live-player>`
         : real === 'poster'
-          ? html`<img class="poster" src=${this.stillRefresh > 0 ? this.stillBlob || withBust(this.poster, this.stillBust) : this.poster} alt="" loading="lazy" @error=${posterFailed} @load=${posterLoaded} />`
+          ? this.renderPoster()
           : html`<sw-scene kind=${this.scene}></sw-scene>`}
       <div class="shade"></div>
-      ${real === 'scene' && !this.noDemo ? html`<span class="demo">${tr('דמו')}</span>` : real === 'poster' && !this.noLabel ? html`<span class="demo" data-snapshot-label data-still=${this.stillRefresh > 0 ? (this.stillStale ? 'stale' : 'refreshing') : nothing}>${this.stillRefresh > 0 && this.stillStale ? he.frigate.live.stillStale : this.stillRefresh > 0 ? (this.compact ? he.frigate.live.stillLabel : `${he.frigate.live.stillLabelEvery} ${Math.round(stillIntervalMs(this.stillRefresh) / 1000)} ${he.frigate.live.seconds}`) : this.snapshotOnly ? tr('תמונה · לחץ לצפייה חיה') : tr('צילום')}</span>` : nothing}
+      ${real === 'poster' && !this.noLabel && this.arrival && this.stillRefresh > 0 ? this.renderStillBadge() : real === 'scene' && !this.noDemo ? html`<span class="demo">${tr('דמו')}</span>` : real === 'poster' && !this.noLabel ? html`<span class="demo" data-snapshot-label data-still=${this.stillRefresh > 0 ? (this.stillStale ? 'stale' : 'refreshing') : nothing}>${this.stillRefresh > 0 && this.stillStale ? he.frigate.live.stillStale : this.stillRefresh > 0 ? (this.compact ? he.frigate.live.stillLabel : `${he.frigate.live.stillLabelEvery} ${Math.round(stillIntervalMs(this.stillRefresh) / 1000)} ${he.frigate.live.seconds}`) : this.snapshotOnly ? tr('תמונה · לחץ לצפייה חיה') : tr('צילום')}</span>` : nothing}
       ${this.state === 'stale' || this.state === 'recorded' || this.state === 'historic' ? html`<sw-badge class="pill" onImage kind=${this.state}></sw-badge>` : nothing}
       <div class="foot">
         ${this.name ? html`<span class="label"><span class="dot"></span>${this.name}</span>` : nothing}

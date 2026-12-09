@@ -145,7 +145,8 @@ test.describe('live: a camera without a stream is a refreshing still', () => {
     const m = await start(page, '/live/wall', { stillRefreshS: 1 }); // the server asks for 1 s: the tile holds the 5 s floor
     const tile = page.locator('live-wall sw-camera-tile[data-cam="fg-front"]');
     await expect(tile).toBeVisible();
-    await expect(tile.locator('[data-snapshot-label]')).toHaveText('תמונה מתעדכנת כל 5 שנ׳');
+    // PLAYER-HA2612-2590 (owner decision 2): the wall's still badge says it in plain words; the period is in its explanation panel
+    await expect(tile.locator('[data-snapshot-label] [data-arrival-words]')).toHaveText('תמונה מתרעננת');
     await expect(tile.locator('[data-snapshot-label]')).toHaveAttribute('data-still', 'refreshing');
     await expect.poll(() => still(m, 'fg-front')).toBeGreaterThanOrEqual(1);
     const base = still(m, 'fg-front');
@@ -173,14 +174,14 @@ test.describe('live: a camera without a stream is a refreshing still', () => {
 
   test('the cameras of the Frigate recorder are stills with the default interval, the Hikvision camera stays a stream tile, an offline one shows no picture, a still camera has its own page view', async ({ page }) => {
     const m = await start(page, '/live/wall');
-    await expect(page.locator('live-wall sw-camera-tile[data-cam="fg-front"] [data-still="refreshing"]')).toHaveText('תמונה מתעדכנת כל 10 שנ׳');
+    await expect(page.locator('live-wall sw-camera-tile[data-cam="fg-front"] [data-still="refreshing"] [data-arrival-words]')).toHaveText('תמונה מתרעננת');
     await expect(page.locator('live-wall sw-camera-tile[data-cam="hk-1"] [data-still]')).toHaveCount(0);
     await expect(page.locator('live-wall sw-camera-tile[data-cam="fg-off"]')).toHaveAttribute('state', 'offline');
     expect(m.stills.some((s) => s.id === 'fg-off')).toBe(false);
     await page.goto('about:blank');
     await openApp(page, '/live/cameras/fg-front');
     await expect(page.locator('live-camera [data-live-still]')).toBeVisible();
-    await expect(page.locator('live-camera [data-live-still] [data-still="refreshing"]')).toContainText('תמונה מתעדכנת');
+    await expect(page.locator('live-camera [data-live-still] [data-still="refreshing"]')).toContainText('תמונה מתרעננת');
     await noOverflow(page);
   });
 

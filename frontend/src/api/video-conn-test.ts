@@ -14,14 +14,13 @@
  */
 
 import { tr } from '../i18n/msg/api-video';
+// the same ICE servers the live player uses (a module of its own, so the player does not pull this test into the entry chunk)
+import { LIVE_ICE_SERVERS } from './ice-servers';
 
 export type Profile = 'main' | 'sub';
 type AddrClass = 'private' | 'cgnat' | 'public' | 'ipv6' | 'mdns' | 'unknown';
 type CandType = 'host' | 'srflx' | 'prflx' | 'relay' | 'unknown';
 type CandProtocol = 'udp' | 'tcp' | 'unknown';
-
-/** The same ICE servers the live player uses (components/sw-live-player.ts imports this constant). */
-export const LIVE_ICE_SERVERS: RTCIceServer[] = [{ urls: 'stun:stun.l.google.com:19302' }];
 
 /** Longest a single run listens. */
 const PROBE_MAX_MS = 20000;

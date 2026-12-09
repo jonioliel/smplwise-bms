@@ -24,6 +24,7 @@ from ...audit import audit
 from ...db import get_setting, set_setting
 from ...rbac import INSTALLATION, Principal, authorize
 from ...test_reset import register_reset
+from ..redact import ip_network, stored_network
 
 # ---------------------------------------------------------------- go-live and switches
 
@@ -527,7 +528,9 @@ def token_view(conn: sqlite3.Connection, row: sqlite3.Row) -> dict[str, Any]:
         "restriction_kind": row["restriction_kind"], "restriction_ids": json.loads(row["restriction_ids_json"]),
         "departments": json.loads(row["departments_json"]), "source_cidrs": json.loads(row["source_cidrs_json"]),
         "personal": {**PERSONAL_DEFAULTS, **json.loads(row["personal_json"] or "{}")}, "rate_per_min": row["rate_per_min"], "rate_per_hour": row["rate_per_hour"],
-        "created_at": row["created_at"], "expires_at": row["expires_at"], "last_used_at": row["last_used_at"], "last_used_addr": row["last_used_addr"],
+        "created_at": row["created_at"], "expires_at": row["expires_at"], "last_used_at": row["last_used_at"],
+        # TOKENS-LASTUSED-2590: the masked network only (/24, /48) - a full address an older version stored is cut here too
+        "last_used_addr": stored_network(row["last_used_addr"]) or None,
         "request_count": row["request_count"], "revoked_at": row["revoked_at"], "revoked_reason": row["revoked_reason"], "state": token_state(row),
         "predecessor_id": row["predecessor_id"], "owner_gone": owner_gone,
         # FIX-SA4-2572 (SA4-05): refused while its creator is inactive or no longer covers it (additive field)
@@ -663,7 +666,8 @@ def installation_id_read(conn: sqlite3.Connection) -> str:
 
 class UsageMeter:
     """Per-token counters (requests, last used, last address) kept in memory and written at most every FLUSH_S per token - a read never
-    takes the write lock on its own path."""
+    takes the write lock on its own path. TOKENS-LASTUSED-2590: the address is the caller's MASKED network (redact.ip_network: /24,
+    /48), cut when it is noted - the full address is never kept, in memory or in `partner_tokens.last_used_addr`."""
 
     FLUSH_S = 30.0
 
@@ -676,7 +680,7 @@ class UsageMeter:
         with self._lock:
             p = self._pending.setdefault(token_id, [0, None, None, float("-inf")])
             p[0] += 1
-            p[1], p[2] = at, (addr or "")[:64]
+            p[1], p[2] = at, ip_network(addr) or None
             return mono - p[3] >= self.FLUSH_S
 
     def flush(self, conn: sqlite3.Connection, mono: float, *, force: bool = False) -> int:
@@ -686,7 +690,7 @@ class UsageMeter:
                 self._pending[k] = [0, None, None, mono]
         for tid, (n, at, addr, _m) in due.items():
             if n:
-                conn.execute("UPDATE partner_tokens SET request_count = request_count + ?, last_used_at = ?, last_used_addr = ? WHERE id = ?", (n, at, addr, tid))
+                conn.execute("UPDATE partner_tokens SET request_count = request_count + ?, last_used_at = ?, last_used_addr = COALESCE(?, last_used_addr) WHERE id = ?", (n, at, addr, tid))
         return len(due)
 
 

@@ -1335,6 +1335,13 @@
    "selector": ".pop.ov",
    "kind": "dialog",
    "screen": "ticket detail popover"
+  },
+  {
+   "file": "components/sw-player-pop.ts",
+   "selector": ".pop",
+   "kind": "dialog",
+   "screen": "camera player - the explanation panel (popover / phone bottom sheet)",
+   "reason": "PLAYER-HA2612-2590: the opaque panel is capped to the viewport; on a very short window its body scrolls, never the screen"
   }
  ]
 }

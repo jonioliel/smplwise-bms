@@ -259,7 +259,8 @@ test.describe('kiosk on a phone', () => {
     await open(page, '/kiosk/all');
     await expect(kiosk.locator('sw-camera-tile[data-kiosk-tile]')).toHaveCount(6); // the installation's 3 x 2
     const options = await kiosk.locator('[data-kiosk-layout] option').evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value));
-    expect(options).toEqual(['2x2', '3x2', '3x3', '4x3', '4x4', '5x4', '6x4']);
+    // CAMWALL-SCALE-2590 (owner 08.12): the desktop list goes up to 8 x 6 (48 tiles on a large TV) - 6x5, 7x5, 8x5, 8x6 added
+    expect(options).toEqual(['2x2', '3x2', '3x3', '4x3', '4x4', '5x4', '6x4', '6x5', '7x5', '8x5', '8x6']);
   });
 });
 

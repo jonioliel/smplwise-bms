@@ -176,6 +176,10 @@ export interface HomeSettingsView {
   gallery: string[];
 }
 
+/**
+ * SHADES-HOME-2590: `kind` = the drawing (roller / window / gate), `has_position` / `has_tilt` = the cover reports or supports a
+ * position / slat tilt (the slider / the tilt slider), `tilt` = the reported slat tilt, `favourites` = the shade's favourite positions.
+ */
 export interface HomeShade {
   entity_id: string;
   name: unknown;
@@ -186,6 +190,23 @@ export interface HomeShade {
   can_control: boolean;
   position: unknown;
   moving: unknown;
+  tilt: unknown;
+  kind: "gate" | "roller" | "window";
+  has_position: boolean;
+  has_tilt: boolean;
+  favourites: HomeShadeFavourite[];
+}
+
+/** SHADES-HOME-2590: one favourite position of a shade - the percent, and the name given to it (absent = no name). */
+export interface HomeShadeFavourite {
+  v: number;
+  n?: string | null;
+}
+
+/** SHADES-HOME-2590: PUT /home/shades/{entity_id}/favourites - the shade's favourite positions as saved. */
+export interface HomeShadeFavourites {
+  entity_id: string;
+  favourites: HomeShadeFavourite[];
 }
 
 /**
@@ -325,6 +346,7 @@ export interface HomeInterfaceRoutes {
   "GET /api/v1/home/interface": HomePolicy;
   "PUT /api/v1/me/interface": HomePolicy;
   "GET /api/v1/home/overview": HomeOverview;
+  "PUT /api/v1/home/shades/{entity_id}/favourites": HomeShadeFavourites;
   "GET /api/v1/home/prefs": HomePrefs;
   "PUT /api/v1/home/prefs": HomePrefs;
   "GET /api/v1/home/policies": HomePolicies;

@@ -9,6 +9,10 @@ frame) and adds to the `video.live.stop` row:
 - `ttff_ms`: the first media byte after the socket opened (MSE; WebRTC media flows outside the socket - `answer_ms` instead);
 - `upstream_error` / `upstream_error_text`: go2rtc's first error frame, classified and SANITIZED - addresses, URLs and anything
   after `@` are replaced (a source URL can carry the station's credentials), the text is bounded. Never the raw frame.
+
+WEBRTC-REACH-2590: the ICE candidates go2rtc offers (in its `webrtc/answer` SDP and its trickled `webrtc/candidate` frames) are handed
+to services/webrtc_reach.SessionWatch, which keeps their CLASSES only (private / VPN / public on the WebRTC port / public on a random
+port / relay) for the administrator's "WebRTC from outside" check; filed once, when the session's details are read. No address is kept.
 """
 from __future__ import annotations
 
@@ -70,6 +74,7 @@ class LiveDiag:
         self.error_code = ""
         self.error_text = ""
         self.errors = 0
+        self.reach: Any = None  # WEBRTC-REACH-2590: services/webrtc_reach.SessionWatch, made on go2rtc's first WebRTC frame
 
     def _ms(self, now: float | None) -> int:
         return max(0, int(((time.monotonic() if now is None else now) - self.opened) * 1000))
@@ -78,6 +83,8 @@ class LiveDiag:
         """A text frame from go2rtc (seen BEFORE any rewrite that hides it from the browser)."""
         msg = _parse(text)
         kind = msg.get("type") if isinstance(msg, dict) else None
+        if kind in ("webrtc/answer", "webrtc/candidate"):
+            self._watch_candidates(kind, msg.get("value"))
         if kind == "webrtc/answer" and self.answer_ms is None:
             self.answer_ms = self._ms(now)
             self.transport = self.transport or "webrtc"
@@ -90,11 +97,23 @@ class LiveDiag:
                 self.error_text = sanitize(raw)
                 self.error_code = classify(raw)
 
+    def _watch_candidates(self, kind: str, value: Any) -> None:
+        try:
+            if self.reach is None:
+                from .webrtc_reach import SessionWatch
+
+                self.reach = SessionWatch()
+            self.reach.frame(kind, value)
+        except Exception:  # noqa: BLE001 - the reach check is a by-product; it never breaks a session's diagnostics
+            pass
+
     def down_bytes(self, now: float | None = None) -> None:
         if self.ttff_ms is None:
             self.ttff_ms = self._ms(now)
 
     def details(self) -> dict[str, Any]:
+        if self.reach is not None:
+            self.reach.finish()  # once per session (idempotent): the classes go2rtc offered, for the reach check
         out: dict[str, Any] = {"transport": self.transport or None}
         if self.ttff_ms is not None:
             out["ttff_ms"] = self.ttff_ms

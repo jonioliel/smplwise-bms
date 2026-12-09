@@ -10,7 +10,7 @@ import { autoApi } from '../api/automations-demo';
 import { applyAutomationsGlass } from '../styles/glass';
 import { bidi } from '../i18n/bidi';
 import {
-  childLists, controlsSchedules, copyItem, deleteItem, mapAutomationError, needsConfirmation, readOnlyChip, runAutomation, runNeedsConfirm, runScriptNow, stopScriptNow, toggleAutomation, walkDraft,
+  childLists, controlsSchedules, copyItem, deleteItem, mapAutomationError, restoreMany, needsConfirmation, readOnlyChip, runAutomation, runNeedsConfirm, runScriptNow, stopScriptNow, toggleAutomation, walkDraft,
   type AnyDraft, type AutomationDraft, type AutomationsStatus, type Block, type DryRunResult, type ItemDetail, type ItemKind, type Mode, type RunSummary, type RunTrace, type ScriptDraft,
   type VersionRow,
 } from '../api/automations';
@@ -71,6 +71,8 @@ export class AutomationDrawer extends LitElement {
   @state() private values: Record<string, unknown> = {};
   @state() private valid = true;
   @state() private trashRows: TrashRow[] | null = null;
+  /** AUTOMATION-HA2612-2590: what "שחזר הכל" could not bring back, each with its reason (shown above the list, never dropped). */
+  @state() private restoreSkipped: Array<{ name: string; message: string }> = [];
   @state() private choices: Record<string, FieldChoice[]> = {};
   private loadedKey = '';
 
@@ -456,6 +458,7 @@ export class AutomationDrawer extends LitElement {
 
   private async loadTrash() {
     this.phase = 'loading';
+    this.restoreSkipped = [];
     try { this.trashRows = await autoApi().trash(); this.phase = 'ready'; } catch (err) { this.errorText = mapAutomationError(err).message; this.phase = 'error'; }
   }
 
@@ -622,6 +625,25 @@ export class AutomationDrawer extends LitElement {
     }
   }
 
+  /** AUTOMATION-HA2612-2590 "שחזר הכל": every row this caller may restore, through the bulk route (per 25); the restored come back switched
+   * off (as one restore); a row the server refuses stays in the list and is reported with its reason. */
+  private async restoreAllRows() {
+    const rows = (this.trashRows ?? []).filter((t) => t.can_restore);
+    if (this.busy || !rows.length) return;
+    this.busy = true;
+    try {
+      const r = await restoreMany(autoApi(), rows);
+      const back = new Set(r.rows.filter((x) => x.ok).map((x) => x.trash_id));
+      this.trashRows = (this.trashRows ?? []).filter((x) => !back.has(x.trash_id));
+      this.restoreSkipped = r.skipped.map((x) => ({ name: x.name, message: x.message ?? '' }));
+      this.enableOffer = null;
+      if (r.done) this.fire('changed', { id: '' });
+      this.say(r.skipped.length ? tr('שוחזרו {n}, {k} לא שוחזרו', { n: r.done, k: r.skipped.length }) : tr('{n} פריטים שוחזרו. הם כבויים עד שתפעילו אותם.', { n: r.done }), r.skipped.length ? 'warn' : 'ok');
+    } finally {
+      this.busy = false;
+    }
+  }
+
   /** FIX-AUTOMATION2-2570: "turn on now" for the automation just copied / restored - the list switch's route (`toggleAutomation`) and its
    *  confirmation: asked first for unknown effects, else when the server answers 409 `confirmation_required`. Never a retry. */
   private async enableNow(confirmed = false) {
@@ -780,7 +802,8 @@ export class AutomationDrawer extends LitElement {
     if (this.phase === 'error') return html`<div class="center" data-drawer-state="error">${aIcon('warning', 30)}<b>${this.errorText}</b><button type="button" class="btn sm" @click=${() => void this.loadTrash()}>${aIcon('refresh')}${tr('נסו שוב')}</button></div>`;
     if (this.trashRows === null || this.phase === 'loading') return html`<div class="skl-stack"><span class="skl" style="block-size:84px"></span><span class="skl" style="block-size:84px"></span></div>`;
     if (!this.trashRows.length) return html`<div class="center" data-drawer-state="trash-empty">${aIcon('trash', 30)}<b>${tr('סל המחזור ריק')}</b></div>`;
-    return html`<div class="stack" data-drawer-trash>${this.trashRows.map((t) => {
+    const skipped = this.restoreSkipped.length ? html`<div class="banner warn" role="alert" data-trash-skipped>${aIcon('warning')}<div><b>${tr('{k} פריטים לא שוחזרו', { k: this.restoreSkipped.length })}</b>${this.restoreSkipped.map((x) => html`<small>${bidi(x.name)}: ${x.message}</small>`)}</div></div>` : nothing;
+    return html`<div class="stack" data-drawer-trash>${skipped}${this.trashRows.map((t) => {
       const keep = keepText(t.expires_at, this.now);
       return html`<div class="tr" data-trash=${t.trash_id}>
         <span class="bi">${aIcon(t.kind === 'script' ? 'script' : t.kind === 'scene' ? 'sparkle' : 'bolt')}</span>
@@ -843,7 +866,7 @@ export class AutomationDrawer extends LitElement {
 
   render() {
     if (this.trash) {
-      return html`<sw-drawer modal .open=${this.open} heading=${tr('סל המחזור')} @close=${this.close}>${this.enableOffer ? html`<div class="stack">${this.enableOfferBanner()}${this.trashView()}</div>` : this.trashView()}${this.enableDialog()}<div class="foot2" slot="footer"><button type="button" class="btn" @click=${this.close}>${tr('סגירה')}</button></div></sw-drawer>`;
+      return html`<sw-drawer modal .open=${this.open} heading=${tr('סל המחזור')} @close=${this.close}>${this.enableOffer ? html`<div class="stack">${this.enableOfferBanner()}${this.trashView()}</div>` : this.trashView()}${this.enableDialog()}<div class="foot2" slot="footer"><button type="button" class="btn" @click=${this.close}>${tr('סגירה')}</button>${(this.trashRows ?? []).filter((t) => t.can_restore).length > 1 ? html`<button type="button" class="btn" data-trash-restore-all ?disabled=${this.busy} @click=${() => void this.restoreAllRows()}>${aIcon('restore')}${tr('שחזר הכל')}</button>` : nothing}</div></sw-drawer>`;
     }
     const it = this.item;
     const sub = this.view;

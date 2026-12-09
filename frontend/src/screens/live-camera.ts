@@ -14,6 +14,13 @@ import '../components/sw-scene';
 import '../components/sw-live-player';
 import '../components/sw-state-panel';
 import type { SwLivePlayer } from '../components/sw-live-player';
+import '../components/sw-zoom-surface';
+import '../components/sw-player-pop';
+import '../components/sw-toggle';
+import type { SwZoomSurface } from '../components/sw-zoom-surface';
+import type { SwCameraTile } from '../components/sw-camera-tile';
+import { isZoomed, zoomLabel, ZOOM_BUTTON_STEP, ZOOM_MAX } from '../components/player-zoom';
+import { keepAwakePref, setKeepAwakePref, WakeKeeper, wakeView, type WakeDocumentLike, type WakeNavigatorLike } from '../components/player-wake';
 import { demoScene, demoWall } from '../fixtures/catalog';
 import { navigate } from '../router';
 import { crt } from '../i18n/camera-reboot';
@@ -166,6 +173,9 @@ export class LiveCamera extends LitElement {
     this.castNote = '';
     this.playerStatus = '';
     this.playerTransport = '';
+    this.zoomZ = 1;
+    this.pipOn = false;
+    this.wakeOpen = false;
     if (isApi()) this.loading = true; // load() follows in updated(); no frame of the old camera's settings in between
   }
 
@@ -694,11 +704,24 @@ export class LiveCamera extends LitElement {
   private castWatch = new CastWatch(this);
   private castNoteTimer = 0;
   @query('[data-cast-button]') private castBtn?: HTMLElement;
+  /** PLAYER-HA2612-2590 (owner decisions 08.12): the digital zoom level shown by the zoom group, the floating window, and the screen kept
+   * on while watching (decision 5: on by default, an off switch per device) */
+  @state() private zoomZ = 1;
+  @state() private pipOn = false;
+  @state() private wakePref = keepAwakePref();
+  @state() private wakeOpen = false;
+  private wake = new WakeKeeper(
+    typeof navigator === 'undefined' ? null : (navigator as unknown as WakeNavigatorLike),
+    typeof document === 'undefined' ? null : (document as unknown as WakeDocumentLike),
+    () => this.requestUpdate(),
+  );
+  @query('[data-awake]') private awakeBtn?: HTMLElement;
 
   static styles = liveCameraStyles;
 
   connectedCallback() {
     super.connectedCallback();
+    this.wake.attach();
     void this.load();
     if (this.hasUpdated && this.rec?.active) void this.loadRecord(); // re-attached: the poll stopped in disconnectedCallback
   }
@@ -709,6 +732,7 @@ export class LiveCamera extends LitElement {
     window.clearTimeout(this.castNoteTimer);
     this.recTimer = 0;
     this.castNoteTimer = 0;
+    this.wake.detach(); // PLAYER-HA2612-2590: leaving the camera gives the screen back its own behaviour
     super.disconnectedCallback();
   }
 
@@ -718,6 +742,8 @@ export class LiveCamera extends LitElement {
   }
 
   protected updated(changed: Map<string, unknown>) {
+    // PLAYER-HA2612-2590: the screen stays on while the video plays (or the camera's refreshing still is shown), as the device chose
+    void this.wake.set(this.wakePref && this.watching());
     if (changed.has('cameraId') && changed.get('cameraId') !== undefined) void this.load();
     if (changed.has('cam') && this.cam && isApi()) void this.loadSource();
     // CAMERA-STREAM-SOURCES-2410: a camera without a recorder has nothing of a recorder to read (recording, OSD, reboot, schedules, zones)
@@ -953,6 +979,70 @@ export class LiveCamera extends LitElement {
     this.playerTransport = e.detail.transport ?? '';
   }
 
+  // ------------------------------------------------------------------ PLAYER-HA2612-2590
+
+  /** A picture is on screen: the live video plays, or the camera's refreshing still is shown. */
+  private watching(): boolean {
+    if (!isApi() || !this.cam) return false;
+    const pane = cameraPane(this.cam, webrtcServer());
+    return this.playerStatus === 'playing' || (pane === 'still' && this.cam.can_view_live !== false && this.cam.status !== 'offline');
+  }
+
+  /** The picture the zoom group drives: the live player, the zoomable still, or the demo scene. */
+  private zoomTarget(): { zoomBy(f: number): void; reset(): void } | null {
+    const player = this.renderRoot.querySelector<SwLivePlayer>('sw-live-player');
+    if (player) return { zoomBy: (f) => player.zoomBy(f), reset: () => player.zoomReset() };
+    const still = this.renderRoot.querySelector<SwCameraTile>('sw-camera-tile[data-live-still]');
+    if (still) return { zoomBy: (f) => still.zoomBy(f), reset: () => still.zoomReset() };
+    const demo = this.renderRoot.querySelector<SwZoomSurface>('sw-zoom-surface[data-demo-zoom]');
+    if (demo) return { zoomBy: (f) => demo.zoomBy(f), reset: () => demo.reset() };
+    return null;
+  }
+
+  private onZoom = (e: CustomEvent<{ z: number }>) => {
+    this.zoomZ = e.detail.z;
+  };
+
+  /** The zoom group (owner decision 6: up to x6): minus, the level (a press goes back to the whole picture), plus. It replaces the PTZ
+   * zoom pair of the demo, which had no action. */
+  private renderZoomGroup() {
+    const z = this.zoomZ;
+    return html`<span class="zoomg" role="group" aria-label=${tr('הגדלה')} data-zoom-group>
+      <button type="button" data-zoom-out aria-label=${tr('הקטן')} ?disabled=${!isZoomed({ z, tx: 0, ty: 0 })} @click=${() => this.zoomTarget()?.zoomBy(1 / ZOOM_BUTTON_STEP)}><sw-icon name="minus" size=${16}></sw-icon></button>
+      <button type="button" class="zv" data-zoom-value title=${tr('חזרה לתמונה המלאה')} aria-label=${`${tr('חזרה לתמונה המלאה')} (${zoomLabel(z)})`} @click=${() => this.zoomTarget()?.reset()}>${zoomLabel(z)}</button>
+      <button type="button" data-zoom-in aria-label=${tr('הגדל')} ?disabled=${z >= ZOOM_MAX - 0.01} @click=${() => this.zoomTarget()?.zoomBy(ZOOM_BUTTON_STEP)}><sw-icon name="plus" size=${16}></sw-icon></button>
+    </span>`;
+  }
+
+  /** The floating window's button: drawn only where the browser can float this video (no dead control). */
+  private renderPipButton() {
+    if (!this.player?.canPip && !this.pipOn) return nothing;
+    return html`<button type="button" data-pip-button title=${tr('חלון צף')} aria-label=${tr('חלון צף')} aria-pressed=${this.pipOn ? 'true' : 'false'} @click=${() => void this.player?.togglePip()}><sw-icon name="pip" size=${16}></sw-icon></button>`;
+  }
+
+  /** Decision 5: the mark "the screen stays on" (green), grey when switched off or when this browser cannot keep the screen on; a press
+   * opens a short explanation with the off switch. */
+  private renderAwake() {
+    const view = wakeView(this.wakePref, this.wake.supported, this.wake.refused);
+    const text = view === 'on' ? tr('המסך נשאר דלוק') : tr('המסך עלול לכבות');
+    return html`<button type="button" class="awake" data-awake=${view} aria-haspopup="dialog" aria-expanded=${this.wakeOpen ? 'true' : 'false'} aria-label=${text} @click=${() => (this.wakeOpen = !this.wakeOpen)}><sw-icon name="awake" size=${16}></sw-icon><span class="tx">${text}</span></button>`;
+  }
+
+  private renderAwakePop() {
+    return html`<sw-player-pop .open=${this.wakeOpen} .anchor=${this.awakeBtn ?? null} heading=${tr('המסך נשאר דלוק')} data-awake-pop @pop-close=${() => (this.wakeOpen = false)}>
+      ${this.wakeOpen
+        ? html`<p class="pop-lead">${tr('כל עוד הווידאו מנגן, המסך לא יכבה ולא יינעל. כשעוצרים את הווידאו או עוברים למסך אחר, המסך חוזר להתנהג כרגיל.')}</p>
+            <label class="pop-switch"><span>${tr('להשאיר את המסך דלוק בזמן צפייה')}</span><sw-toggle labelHidden in-label label=${tr('להשאיר את המסך דלוק בזמן צפייה')} data-awake-switch .checked=${this.wakePref} @change=${(e: Event) => this.setWake(toggled(e))}></sw-toggle></label>
+            <p class="pop-fine">${this.wake.supported ? tr('בדפדפן שלא תומך בזה הסימון מוצג באפור: "המסך עלול לכבות".') : tr('הדפדפן הזה לא מאפשר להשאיר את המסך דלוק, ולכן הסימון אפור.')}</p>`
+        : nothing}
+    </sw-player-pop>`;
+  }
+
+  private setWake(on: boolean) {
+    this.wakePref = on;
+    setKeepAwakePref(on);
+  }
+
   private renderApi() {
     const cam = this.cam;
     if (this.loading) return html`<sw-state-panel state="loading"></sw-state-panel>`;
@@ -964,14 +1054,15 @@ export class LiveCamera extends LitElement {
     const stream = cam.stream;
     const remote = remoteVideoFor(this.transport);
     const plan = playerPlan(this.profile, cam.encoding, this.transport);
+    const zoomable = pane === 'still' || pane === 'player';
     return html`<div class="stage"><div class="stage-main"><div class="vbox">
-      <div class="video ${pane === 'off' ? 'off' : ''}">
+      <div class="video ${pane === 'off' ? 'off' : ''}" @zoom-change=${this.onZoom}>
         ${pane === 'still'
-          ? html`<sw-camera-tile data-live-still name=${cam.name} state="live" cameraId=${cam.id} poster=${snapshotUrl(cam.id)} .stillRefresh=${cam.still_refresh_s ?? 10} noDemo></sw-camera-tile>`
+          ? html`<sw-camera-tile data-live-still name=${cam.name} state="live" cameraId=${cam.id} poster=${snapshotUrl(cam.id)} .stillRefresh=${cam.still_refresh_s ?? 10} noDemo zoomable arrival="full"></sw-camera-tile>`
           : pane === 'webrtc_required' // NVRLESS-CAMERAS-2411 (owner, 08.11): no video server - say so instead of an empty player
           ? html`<div class="center" data-webrtc-required><div><sw-icon name="camera" size=${32}></sw-icon><span>${WEBRTC_REQUIRED_TEXT}</span> <a href=${WEBRTC_SETTINGS_HREF}>${WEBRTC_SETTINGS_LABEL}</a></div></div>`
           : pane === 'player'
-          ? html`<sw-live-player .cameraId=${cam.id} .profile=${this.profile} .mode=${this.transport} .plan=${plan.plan} .preferred=${plan.preferred} .gop=${plan.gop} .encoding=${cam.encoding ?? null} .poster=${poster} @player-status=${this.onPlayer}></sw-live-player>`
+          ? html`<sw-live-player .cameraId=${cam.id} .profile=${this.profile} .mode=${this.transport} .plan=${plan.plan} .preferred=${plan.preferred} .gop=${plan.gop} .encoding=${cam.encoding ?? null} .poster=${poster} zoomable arrival="full" canEconomy @player-status=${this.onPlayer} @player-pip=${(e: CustomEvent<{ active: boolean }>) => (this.pipOn = e.detail.active)} @player-economy=${() => (this.profile = 'sub')}></sw-live-player>`
           : html`<div class="center"><div><sw-icon name="offline" size=${32}></sw-icon><span data-camera-off-reason>${cam.recorder_enabled === false ? tr('המקליט של המצלמה מושבת') : cam.status === 'offline' && cam.video_source === 'manual' ? cst('offline') : cam.status === 'offline' ? tr('המצלמה מנותקת מהמקליט (לפי הסנכרון האחרון)') : tr('אין הרשאת צפייה חיה במצלמה זו')}</span></div></div>`}
       </div></div>
       ${canView && cam.live_kind === 'still' ? html`<div class="note" data-live-still-note>${fx().live.stillExplain.replace('{n}', String(cam.still_refresh_s ?? 10))}</div>` : nothing}
@@ -979,8 +1070,10 @@ export class LiveCamera extends LitElement {
         <div class="round" role="group" aria-label=${tr('פקדי מצלמה')}>
           <button title=${tr('רענון תמונה')} aria-label=${tr('רענון תמונה')} @click=${() => (this.posterBust = Date.now())}><sw-icon name="aperture" size=${16}></sw-icon></button>
           <button title=${tr('מסך מלא')} aria-label=${tr('מסך מלא')} ?disabled=${this.playerStatus !== 'playing'} @click=${() => this.player?.fullscreen()}><sw-icon name="expand" size=${16}></sw-icon></button>
+          ${pane === 'player' ? this.renderPipButton() : nothing}
           ${this.castShown ? html`<button type="button" data-cast-button title=${heT('cast.button')} aria-label=${heT('cast.button')} aria-haspopup="dialog" aria-expanded=${this.castOpen ? 'true' : 'false'} @click=${() => (this.castOpen = !this.castOpen)}><sw-icon name="cast" size=${16}></sw-icon></button>` : nothing}
           <button title=${tr('התחבר מחדש')} aria-label=${tr('התחבר מחדש')} @click=${() => this.player?.reconnect()}><sw-icon name="refresh" size=${16}></sw-icon></button>
+          ${zoomable ? this.renderZoomGroup() : nothing}
           <button class="q ${this.profile === 'main' ? 'on' : ''}" @click=${() => (this.profile = 'main')}>${tr('ראשי')}</button>
           <button class="q ${this.profile === 'sub' ? 'on' : ''}" @click=${() => (this.profile = 'sub')}>${tr('משני')}</button>
           <div class="transport" role="group" aria-label=${tr('תעבורה')} data-transport-choice=${this.transport}>
@@ -990,10 +1083,12 @@ export class LiveCamera extends LitElement {
           ${remote && this.settings?.['media.video_notices'] === 'true'
             ? html`<span class="note" data-remote-video-policy>${tr('גישה מרחוק:')} ${this.transport === 'mse' ? tr('MSE בלבד') : this.transport === 'webrtc' ? tr('WebRTC בלבד · בלי MSE') : `${tr('WebRTC תחילה')} · ${remote.mseFallback ? tr('MSE רק כמוצא אחרון') : tr('בלי MSE')}`}</span>`
             : nothing}
+          ${zoomable ? this.renderAwake() : nothing}
         </div>
         ${this.playerStatus === 'playing' && this.settings?.['media.video_notices'] !== 'true' ? nothing : html`<div class="note">${this.playerStatus === 'playing' ? tr('מנגן דרך {transport}', { transport: this.playerTransport === 'webrtc' ? 'WebRTC' : 'MSE' }) : this.playerStatus === 'error' ? tr('הזרם לא זמין') : this.playerStatus === 'ended' ? tr('הסתיים') : tr('מתחבר…')}</div>`}
       </div>
       ${this.renderCast(cam)}
+      ${zoomable ? this.renderAwakePop() : nothing}
       </div><div class="stage-side">
       <frigate-camera-control camera-id=${cam.id} recorder-id=${cam.recorder_id} data-live-frigate-control></frigate-camera-control>
       ${this.renderSettingsAccordion(cam, stream)}
@@ -1122,7 +1217,7 @@ export class LiveCamera extends LitElement {
     return html`<div class="stage"><div class="stage-main"><div class="vbox">
       <div class="video ${canView ? scene : 'off'}">
         ${canView
-          ? html`<sw-scene kind=${scene}></sw-scene><div class="shade"></div><span class="demo">${tr('דמו · אין שרת מחובר')}</span>
+          ? html`<sw-zoom-surface data-demo-zoom label=${cam.name} @zoom-change=${this.onZoom}><sw-scene kind=${scene}></sw-scene><sw-scene slot="map" kind=${scene}></sw-scene></sw-zoom-surface><div class="shade"></div><span class="demo">${tr('דמו · אין שרת מחובר')}</span>
               <span class="stamp">2026-09-14 10:24:36</span>
               <span class="quality">${this.profile === 'main' ? '1440p · H.265' : '360p · H.264'}</span>`
           : html`<div class="center"><div>
@@ -1135,6 +1230,7 @@ export class LiveCamera extends LitElement {
           ${cam.audio ? html`<button title=${tr('מיקרופון')} aria-label=${tr('מיקרופון')} ?disabled=${!canView}><sw-icon name="mic" size=${16}></sw-icon></button><button title=${tr('שמע')} aria-label=${tr('שמע')} ?disabled=${!canView}><sw-icon name="volume" size=${16}></sw-icon></button>` : nothing}
           <button title=${tr('צילום מסך')} aria-label=${tr('צילום מסך')} ?disabled=${!canView}><sw-icon name="aperture" size=${16}></sw-icon></button>
           <button title=${tr('מסך מלא')} aria-label=${tr('מסך מלא')} ?disabled=${!canView}><sw-icon name="expand" size=${16}></sw-icon></button>
+          ${canView ? this.renderZoomGroup() : nothing}
           <button class="q ${this.profile === 'main' ? 'on' : ''}" @click=${() => (this.profile = 'main')}>1440p</button>
           <button class="q ${this.profile === 'sub' ? 'on' : ''}" @click=${() => (this.profile = 'sub')}>360p</button>
         </div>
@@ -1147,7 +1243,6 @@ export class LiveCamera extends LitElement {
                 <button class="r" aria-label=${tr('ימינה')}><sw-icon name="chevron" size=${14}></sw-icon></button>
                 <span class="c" aria-hidden="true"></span>
               </div>
-              <div class="zoom"><button aria-label=${tr('זום פנימה')}><sw-icon name="plus" size=${14}></sw-icon></button><button aria-label=${tr('זום החוצה')}><sw-icon name="minus" size=${14}></sw-icon></button></div>
             </div>`
           : nothing}
       </div>

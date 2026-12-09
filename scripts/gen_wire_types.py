@@ -175,12 +175,14 @@ FAMILIES_E: dict[str, tuple[str, tuple[str, ...]]] = {
     "IntercomMedia": ("wire-intercom-media.ts", ("intercom_media",)),
     "Quiet": ("wire-quiet.ts", ("quiet",)),
     "Settings": ("wire-settings.ts", ("settings",)),
+    "VideoServices": ("wire-video-services.ts", ("video_services",)),  # RELEASE-2590-ALL: the WEBRTC-REACH-2590 route
     "WiskeyInstallerClock": ("wire-wiskey-installer-clock.ts", ("wiskey_installer_clock",)),
     "WiskeyInstallerLifecycle": ("wire-wiskey-installer-lifecycle.ts", ("wiskey_installer_lifecycle",)),
     "WiskeyInstallerPlatform": ("wire-wiskey-installer-platform.ts", ("wiskey_installer_platform",)),
     "WiskeyInstallerTechnical": ("wire-wiskey-installer-technical.ts", ("wiskey_installer_technical",)),
     "WiskeyLineage": ("wire-wiskey-lineage.ts", ("wiskey_lineage",)),
     "WiskeyManaged": ("wire-wiskey-managed.ts", ("wiskey_managed",)),
+    "WiskeyPackage": ("wire-wiskey-package.ts", ("wiskey_package",)),  # WISKEY-PKG-2590
     "WiskeyPairing": ("wire-wiskey-pairing.ts", ("wiskey_pairing",)),
     "WiskeyRelayMap": ("wire-wiskey-relay-map.ts", ("wiskey_relay_map",)),
     "WiskeySwitches": ("wire-wiskey-switches.ts", ("wiskey_switches",)),

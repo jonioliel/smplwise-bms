@@ -990,4 +990,18 @@ export const en = {
   'הגדרות': 'Settings',
   'הוסף': 'Add',
   'שלט': 'Remote',
+  // AUTOMATION-HA2612-2590
+  '{k} פריטים ידולגו כי אין הרשאה למחוק אותם:': '{k} items will be skipped because you may not delete them:',
+  '{n} פריטים הועברו לסל המחזור': '{n} items moved to the recycle bin',
+  '{n} פריטים הועברו לסל המחזור. {k} לא נמחקו:': '{n} items moved to the recycle bin. {k} were not deleted:',
+  '{n} פריטים שוחזרו. הם כבויים עד שתפעילו אותם.': '{n} items restored. They stay off until you turn them on.',
+  'בחירה מרובה': 'Multiple selection',
+  'בחר הכל בעמוד': 'Select all on page',
+  'בטל בחירה בעמוד': 'Clear page selection',
+  'הפריטים יישמרו בסל המחזור וניתן לשחזר אותם.': 'The items are kept in the recycle bin and can be restored.',
+  'למחוק {n} פריטים?': 'Delete {n} items?',
+  'מחק נבחרים': 'Delete selected',
+  'סיום בחירה': 'Done selecting',
+  'שוחזרו {n}, {k} לא שוחזרו: {why}': '{n} restored, {k} not restored: {why}',
+  'תוצאת המחיקה': 'Delete result',
 };

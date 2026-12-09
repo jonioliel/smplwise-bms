@@ -20,12 +20,13 @@ import {
   AUTOMATION_ERROR_LABEL, AUTOMATION_SETTINGS_DEFAULT, ACTION_VERBS, CAPS, DEFAULT_ALLOWED_ACTIONS, GRANT_OF_CLASS, SCENE_CAPTURE_DOMAINS, automationSettingsOf,
   blockSentences, canonicalJson, captureMembers, changedLockedBlocks, classifyAction, configToDraft, draftSentence, draftTargets, draftToConfig, emitBlock, entityInScope, extraKeys, filterItems,
   fingerprintOf, hasUnknownEffects, isInstallationWide, itemVisibleTo, lockedBlocks, manageRight, maskSecrets, memberSummary, parseAction, revisionOf, saveProfile, sensitiveClassOf, sensitiveSteps,
-  shortRunSentence, suggestSchedule, triggerEntities, validateDraft, walkDraft,
+  mapAutomationError, shortRunSentence, suggestSchedule, triggerEntities, validateDraft, walkDraft,
   type ActionBlock, type ActionSpec, type AnyDraft, type AutomationCatalog, type AutomationDraft, type AutomationSettings, type AutomationTemplate, type AutomationsAdapter, type AutomationsStatus,
   type CatalogEntity, type CompatScan, type DryRunResult, type Item, type ItemDetail, type ItemKind, type Issue, type ListQuery, type LockedBlock, type MetaPatch, type ModelContext, type PreviewResult,
   type ReviewRow, type RunResult, type RunSummary, type RunTrace, type SceneDraft, type SceneMember, type ScriptDraft, type SensitiveClass, type TrashRow, type UserScope, type VersionRow, type WriteBody,
-  type WriteResult,
+  type BulkDeleteItem, type WriteResult,
 } from './automations';
+import type { AutomationsBulkDelete, AutomationsBulkDeleteResult, AutomationsRestoreAll, AutomationsRestoreAllResult } from './generated/wire-automations';
 
 type Raw = Record<string, unknown>;
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
@@ -1017,6 +1018,36 @@ export class AutomationsMockStore implements AutomationsAdapter {
       this.audited(`${t.kind}.restore`, e);
       return { ...this.result(e, `op-${this.seq}`), id_changed: !free };
     });
+  }
+  /** AUTOMATION-HA2612-2590: the single routes, item by item; a refusal is reported with its code and message, the rest go on. */
+  async bulkDelete(body: { items: BulkDeleteItem[]; confirm: true; client_request_id: string }): Promise<AutomationsBulkDelete> {
+    if (body.confirm !== true) this.err(409, 'confirmation_required');
+    const results: AutomationsBulkDeleteResult[] = [];
+    for (const [n, it] of body.items.entries()) {
+      try {
+        const r = await this.remove(it.kind, it.id, { base_revision: it.base_revision, confirm: true, client_request_id: `${body.client_request_id}#${n}` });
+        results.push({ kind: it.kind, id: it.id, ok: true, trash_id: r.trash_id, expires_at: r.expires_at });
+      } catch (err) {
+        const f = mapAutomationError(err);
+        results.push({ kind: it.kind, id: it.id, ok: false, error: f.code, message: f.message });
+      }
+    }
+    const deleted = results.filter((r) => r.ok).length;
+    return { results, deleted, skipped: results.length - deleted };
+  }
+  async restoreAll(body: { trash_ids: string[]; client_request_id: string }): Promise<AutomationsRestoreAll> {
+    const results: AutomationsRestoreAllResult[] = [];
+    for (const [n, tid] of body.trash_ids.entries()) {
+      try {
+        const r = await this.restoreTrash(tid, { client_request_id: `${body.client_request_id}#${n}` });
+        results.push({ trash_id: tid, ok: true, status: 'ok', ...(r.item ? { restored_id: r.item.id, id_changed: !!r.id_changed } : {}) });
+      } catch (err) {
+        const f = mapAutomationError(err);
+        results.push({ trash_id: tid, ok: false, error: f.code, message: f.message });
+      }
+    }
+    const restored = results.filter((r) => r.ok).length;
+    return { results, restored, skipped: results.length - restored };
   }
   async purgeTrash(trashId: string): Promise<{ ok: true }> {
     this.maybeFail();

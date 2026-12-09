@@ -184,6 +184,7 @@ export const en = {
   passkeySynced: 'synced',
   passkeyNotUsable: 'not active at the current address',
   passkeyLastUsed: 'last used',
+  passkeyAddrMasked: 'Partial address (network only)',
   passkeyFirst: 'Sign in with a passkey only (no password)',
   passkeyFirstHelp: 'On the sign-in page you can sign in with the passkey and your fingerprint / device PIN, without typing a password. The password stays active and you can always sign in with it too.',
   passkeyFirstOff: 'Passkey-only sign-in is off on this system.',

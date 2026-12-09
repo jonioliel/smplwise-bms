@@ -192,7 +192,7 @@ def issue(body: IssueIn, request: Request, caller: Caller = Depends(session_call
             raise ApiError(403, "fresh_sign_in_required", svc.FRESH_HE)
         return svc.issue(conn, caller.principal, body.device_id, body.install_id, anchor_kind=kind, anchor_hash=anchor,
                          channel="remote", request_id=_rid(request), device_key=body.device_key.model_dump() if body.device_key else None,
-                         ha_mfa=ha_mfa, factor=factor)
+                         ha_mfa=ha_mfa, factor=factor, address=hua.masked_client(request))
 
 
 # ---------------------------------------------------------------- the public routes
@@ -214,7 +214,7 @@ def refresh(body: RefreshIn, request: Request) -> dict[str, Any]:
     with db.connection(label="app_refresh.refresh") as conn:
         try:
             return svc.refresh(conn, body.refresh_token, body.device_id, body.install_id, _rid(request),
-                               proof=body.proof.model_dump() if body.proof else None)
+                               proof=body.proof.model_dump() if body.proof else None, address=hua.masked_client(request))
         except svc.Refused:
             svc.failed(key)
             raise  # an ApiError: the connection commits (the family's end, a consumed nonce and the audit row are kept)

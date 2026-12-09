@@ -273,7 +273,8 @@ def verify_step_up(conn: sqlite3.Connection, request: Request, principal: Princi
     details = {"method": dk.METHOD, "action": action or ""}
     try:
         row = dk.check(conn, principal.user_id, challenge_id, signature, purpose=dk.PURPOSE_STEP_UP, key_id=key_id,
-                       origin=dk.origin_of(settings_of(request), request), session=session, action=action)
+                       origin=dk.origin_of(settings_of(request), request), session=session, action=action,
+                       address=hua.masked_client(request))
     except dk.DeviceKeyError as exc:
         audit(conn, actor=principal, action="auth.step_up.failed", decision="denied", resource_type="user", resource_id=principal.user_id,
               reason=f"step_up_{exc.code}", request_id=_rid(request), details={**details, "why": exc.reason})

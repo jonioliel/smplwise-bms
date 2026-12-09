@@ -207,7 +207,8 @@ def approve(request_id: str, body: ApproveBody, request: Request, principal: Pri
         raise ApiError(400, "second_factor_invalid", dk.INVALID_HE)
     try:
         row = dk.check(conn, principal.user_id, body.challenge_id, body.signature, purpose=dk.PURPOSE_STEP_UP, key_id=body.key_id,
-                       origin=dk.origin_of(settings_of(request), request), session=session, action=f"{pa.APPROVE_ACTION_PREFIX}{number}")
+                       origin=dk.origin_of(settings_of(request), request), session=session, action=f"{pa.APPROVE_ACTION_PREFIX}{number}",
+                       address=hua.masked_client(request))
     except dk.DeviceKeyError as exc:
         _audit(conn, request, principal, "failed", a, allowed=False, reason=f"step_up_{exc.code}", why=exc.reason)
         raise ApiError(429 if exc.code == "locked" else 400, f"second_factor_{exc.code}", exc.message, retryable=exc.code == "locked") from None

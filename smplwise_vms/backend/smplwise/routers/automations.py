@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse
@@ -134,6 +134,25 @@ class VersionRestoreBody(_Body):
 
 class PurgeBody(_Body):
     confirm: bool = False
+
+
+class BulkDeleteItem(_Body):
+    kind: Kind
+    id: str = Field(min_length=1, max_length=120)
+    base_revision: str = Field(min_length=1, max_length=64)
+
+
+class BulkDeleteBody(_Body):
+    """AUTOMATION-HA2612-2590: "מחק נבחרים" - at most ops.BULK_MAX items a request (the client sends a larger selection in turns)."""
+    items: list[BulkDeleteItem] = Field(min_length=1, max_length=ops.BULK_MAX)
+    confirm: bool = False
+    client_request_id: str = Field(min_length=8, max_length=72)  # each item's own id is this + "#<n>" (the single routes' 80)
+
+
+class RestoreAllBody(_Body):
+    """AUTOMATION-HA2612-2590: "שחזר הכל" in the trash - the rows the caller sees, at most ops.BULK_MAX a request."""
+    trash_ids: list[Annotated[str, Field(min_length=1, max_length=40)]] = Field(min_length=1, max_length=ops.BULK_MAX)
+    client_request_id: str = Field(min_length=8, max_length=72)
 
 
 class MetaBody(_Body):
@@ -329,6 +348,29 @@ def restore_trash(trash_id: str, request: Request, principal: Principal = Depend
 def purge_trash(trash_id: str, request: Request, principal: Principal = Depends(_authoring_gate), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     body = _parse(request, raw, PurgeBody)
     return _out(conn, principal, ops.purge_trash(_writer(request, conn, principal), trash_id, body.confirm))
+
+
+def _render(conn: sqlite3.Connection, principal: Principal):
+    """An item's refusal message in the caller's interface language (the error body's own rule)."""
+    lang = lang_of(conn, principal)
+    return lambda exc: exc.message_in(lang)
+
+
+@router.post("/automations/trash/restore-all", **wire(WM.AutomationsRestoreAll))
+def restore_all(request: Request, principal: Principal = Depends(_authoring_gate), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """AUTOMATION-HA2612-2590: "שחזר הכל" - each row through the single restore route's rules (a restored automation comes back switched off),
+    one result per row; a row that is refused is reported with its code."""
+    body = _parse(request, raw, RestoreAllBody)
+    return _out(conn, principal, ops.restore_all(_bridge_writer(request, conn, principal), body.trash_ids, body.client_request_id, _render(conn, principal)))
+
+
+@router.post("/automations/bulk-delete", **wire(WM.AutomationsBulkDelete))
+def bulk_delete(request: Request, principal: Principal = Depends(_authoring_gate), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """AUTOMATION-HA2612-2590: "מחק נבחרים" - each item moves to the trash through the single delete route's rules (its kind's manage
+    permission at every target, editable, base revision, rate, audit); one result per item, a refused item reported, never dropped."""
+    body = _parse(request, raw, BulkDeleteBody)
+    items = [i.model_dump() for i in body.items]
+    return _out(conn, principal, ops.bulk_delete(_bridge_writer(request, conn, principal), items, body.confirm, body.client_request_id, _render(conn, principal)))
 
 
 @router.get("/automations/review", **wire(WM.AutomationsReview))

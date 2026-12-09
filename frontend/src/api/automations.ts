@@ -23,6 +23,7 @@
  */
 import { buildCondition as buildPresenceCondition, buildTrigger as buildPresenceTrigger, conditionSentence as presenceConditionSentence, minutesOf, readTemplate, triggerSentence as presenceTriggerSentence } from './automations-presence';
 import { describeError, get, issuesOf, patch, post, put, ApiError } from './client';
+import type { AutomationsBulkDelete, AutomationsBulkDeleteResult, AutomationsRestoreAll, AutomationsRestoreAllResult } from './generated/wire-automations';
 import { commandId } from './request-id';
 import { isApi } from './session';
 import type { DayToken, ScheduleDraft } from './schedules';
@@ -55,12 +56,14 @@ export type TriggerBlock = BlockBase & { kind: 'typed'; id?: string | null } & (
   | { type: 'sun'; event: 'sunrise' | 'sunset'; offset_min: number }
   | { type: 'homeassistant'; event: 'start' }
   /** KAV079-295: a wall-button press (a device trigger in a known press family; typed only while `automations.wall_buttons_editable` is on).
-   *  `ha_type` / `ha_subtype` keep the integration's own words; `press` / `button` are what the builder edits. */
-  | { type: 'button'; device_id: string; domain: string; ha_type: string; ha_subtype: string; button: number; press: PressKind; extra?: Record<string, string> }
+   *  `ha_type` / `ha_subtype` keep the integration's own words; `press` / `button` are what the builder edits.
+   *  AUTOMATION-HA2612-2590: `press` 'other' = a press in no family (its word is `ha_type` itself); `button` null = a named button (`turn_on`,
+   *  its subtype is `ha_subtype` itself). */
+  | { type: 'button'; device_id: string; domain: string; ha_type: string; ha_subtype: string; button: number | null; press: PressKind; extra?: Record<string, string> }
   /** PRESENCE-2280: "the building is empty for N minutes" over the tagged presence sensors (a plain template trigger; typed only while building presence is on). */
   | { type: 'building_empty'; sensors: string[]; minutes: number });
-/** KAV079-295. */
-export type PressKind = 'short' | 'double' | 'long';
+/** KAV079-295; AUTOMATION-HA2612-2590: triple, quadruple, "release after hold" (Home Assistant 2026.12 ZHA buttons) and `other`. */
+export type PressKind = 'short' | 'double' | 'triple' | 'quadruple' | 'long' | 'release' | 'other';
 
 export type ConditionBlock = BlockBase & { kind: 'typed' } & (
   | { type: 'state'; entity_ids: string[]; state: string | string[]; for?: Duration | null }
@@ -508,6 +511,10 @@ export interface AutomationsAdapter {
   trash(): Promise<TrashRow[]>;
   restoreTrash(trashId: string, body: WriteBody): Promise<WriteResult & { id_changed?: boolean }>;
   purgeTrash(trashId: string): Promise<{ ok: true }>;
+  /** AUTOMATION-HA2612-2590: "מחק נבחרים" - each item to the trash by the single delete's rules, one result per item (at most BULK_MAX a call). */
+  bulkDelete(body: { items: BulkDeleteItem[]; confirm: true; client_request_id: string }): Promise<AutomationsBulkDelete>;
+  /** AUTOMATION-HA2612-2590: "שחזר הכל" - each trash row by the single restore's rules, one result per row (at most BULK_MAX a call). */
+  restoreAll(body: { trash_ids: string[]; client_request_id: string }): Promise<AutomationsRestoreAll>;
   setMeta(kind: ItemKind, id: string, patch: MetaPatch): Promise<Item>;
   review(): Promise<ReviewRow[]>;
   compat(): Promise<CompatScan>;
@@ -561,6 +568,8 @@ export const httpAutomations: AutomationsAdapter = {
   trash: async () => rows<TrashRow>(await get<unknown>('automations/trash'), 'items', 'trash'),
   restoreTrash: (tid, body) => post(`automations/trash/${enc(tid)}/restore`, body),
   purgeTrash: (tid) => post(`automations/trash/${enc(tid)}/purge`, {}),
+  bulkDelete: (body) => post('automations/bulk-delete', body),
+  restoreAll: (body) => post('automations/trash/restore-all', body),
   setMeta: (kind, id, p) => put(`${base(kind, id)}/meta`, p),
   review: async () => rows<ReviewRow>(await get<unknown>('automations/review'), 'items', 'review'),
   compat: () => get('automations/compat'),
@@ -597,6 +606,53 @@ export const saveCode = (kind: ItemKind, id: string, config: unknown, baseRevisi
   automations().putCode(kind, id, { config, base_revision: baseRevision, confirm: opts.confirm, client_request_id: rid(opts.client_request_id) });
 export const deleteItem = (kind: ItemKind, id: string, baseRevision: string | null, opts: { confirm?: boolean; client_request_id?: string } = {}) =>
   automations().remove(kind, id, { base_revision: baseRevision, confirm: opts.confirm, client_request_id: rid(opts.client_request_id) });
+
+// ---- AUTOMATION-HA2612-2590: bulk delete, restore all
+
+/** One request carries at most this many items (the server's automation_ops.BULK_MAX); a larger selection goes in turns. */
+export const BULK_MAX = 25;
+export interface BulkDeleteItem { kind: ItemKind; id: string; base_revision: string }
+type BulkDeleteRow = AutomationsBulkDeleteResult & { name: string };
+type RestoreAllRow = AutomationsRestoreAllResult & { name: string };
+export interface BulkOutcome<R> { rows: R[]; done: number; skipped: R[] }
+const chunks = <T>(list: readonly T[]): T[][] => Array.from({ length: Math.ceil(list.length / BULK_MAX) }, (_v, i) => list.slice(i * BULK_MAX, (i + 1) * BULK_MAX));
+
+/** "מחק נבחרים": every chosen item, BULK_MAX a request in turn. An item the server refuses comes back with its reason; an item without a revision
+ * (nothing the server could check it against) and the items of a request that failed as a whole are reported the same way - never dropped. */
+export async function deleteMany(api: Pick<AutomationsAdapter, 'bulkDelete'>, items: readonly Item[]): Promise<BulkOutcome<BulkDeleteRow>> {
+  const name = new Map(items.map((i) => [`${i.kind}:${i.id}`, i.name]));
+  const rows: BulkDeleteRow[] = [];
+  const ready = items.filter((i) => !!i.revision);
+  for (const i of items.filter((x) => !x.revision)) rows.push({ kind: i.kind, id: i.id, ok: false, error: 'not_editable', message: tr('לא ניתן למחוק את הפריט כאן.'), name: i.name });
+  const base = commandId();
+  for (const [n, part] of chunks(ready).entries()) {
+    try {
+      const r = await api.bulkDelete({ items: part.map((i) => ({ kind: i.kind, id: i.id, base_revision: i.revision! })), confirm: true, client_request_id: `${base}-${n}` });
+      rows.push(...r.results.map((x) => ({ ...x, name: name.get(`${x.kind}:${x.id}`) ?? x.id })));
+    } catch (err) {
+      const f = mapAutomationError(err);
+      rows.push(...part.map((i) => ({ kind: i.kind, id: i.id, ok: false, error: f.code, message: f.message, name: i.name })));
+    }
+  }
+  return { rows, done: rows.filter((r) => r.ok).length, skipped: rows.filter((r) => !r.ok) };
+}
+
+/** "שחזר הכל": the trash rows the caller may restore, BULK_MAX a request in turn; refusals come back with their reason. */
+export async function restoreMany(api: Pick<AutomationsAdapter, 'restoreAll'>, rows0: readonly Pick<TrashRow, 'trash_id' | 'name'>[]): Promise<BulkOutcome<RestoreAllRow>> {
+  const name = new Map(rows0.map((t) => [t.trash_id, t.name]));
+  const rows: RestoreAllRow[] = [];
+  const base = commandId();
+  for (const [n, part] of chunks(rows0).entries()) {
+    try {
+      const r = await api.restoreAll({ trash_ids: part.map((t) => t.trash_id), client_request_id: `${base}-${n}` });
+      rows.push(...r.results.map((x) => ({ ...x, name: name.get(x.trash_id) ?? '' })));
+    } catch (err) {
+      const f = mapAutomationError(err);
+      rows.push(...part.map((t) => ({ trash_id: t.trash_id, ok: false, error: f.code, message: f.message, name: t.name })));
+    }
+  }
+  return { rows, done: rows.filter((r) => r.ok).length, skipped: rows.filter((r) => !r.ok) };
+}
 export const copyItem = (kind: ItemKind, id: string, name: string, requestId?: string): Promise<WriteResult> => automations().copy(kind, id, { name, client_request_id: rid(requestId) });
 export const toggleAutomation = (id: string, enabled: boolean, opts: { confirm?: boolean; client_request_id?: string } = {}) =>
   automations().setEnabled(id, enabled, { confirm: opts.confirm, client_request_id: rid(opts.client_request_id) });
@@ -930,7 +986,7 @@ function specialTrigger(raw: unknown, r: Raw, type: string, ctx: ModelContext): 
   if (type === 'device') {
     if (ctx.wallButtons && !hasTemplate(raw) && isButtonTrigger(r)) {
       const b = { uid: (ctx.uid ?? newUid)(), kind: 'typed' as const, raw, type: 'button' as const, device_id: r.device_id as string, domain: r.domain as string,
-        ha_type: r.type as string, ha_subtype: r.subtype as string, button: buttonOf(r.subtype)!, press: pressOf(r.type)!,
+        ha_type: r.type as string, ha_subtype: r.subtype as string, button: buttonOf(r.subtype), press: pressOf(r.type) ?? 'other',
         extra: typeof r.discovery_id === 'string' ? { discovery_id: r.discovery_id } : {}, ...(typeof r.id === 'string' ? { id: r.id } : {}) };
       return finish<TriggerBlock>(b, 'trigger', ctx);
     }
@@ -1272,20 +1328,53 @@ export class ModelError extends Error {
 
 // ---- KAV079-295: wall-button vocabulary (the twin of services/wall_buttons.py) and the critical sound
 
-export const PRESSES: readonly PressKind[] = ['short', 'double', 'long'];
-const PRESS_FAMILIES: ReadonlyArray<Record<PressKind, string>> = [
-  { short: 'remote_button_short_press', double: 'remote_button_double_press', long: 'remote_button_long_press' },
-  { short: 'single', double: 'double', long: 'long' },
-  { short: 'single_push', double: 'double_push', long: 'long_push' },
-  { short: 'short_press', double: 'double_press', long: 'long_press' },
-  { short: 'button_short_press', double: 'button_double_press', long: 'button_long_press' },
+/** The known press kinds in the picker's order ('other' is a press in no family: the integration's own word). */
+export const PRESSES: readonly PressKind[] = ['short', 'double', 'triple', 'quadruple', 'long', 'release'];
+type KnownPress = Exclude<PressKind, 'other'>;
+const PRESS_FAMILIES: ReadonlyArray<Partial<Record<KnownPress, string>>> = [
+  { short: 'remote_button_short_press', double: 'remote_button_double_press', triple: 'remote_button_triple_press', quadruple: 'remote_button_quadruple_press',
+    long: 'remote_button_long_press', release: 'remote_button_long_release' },
+  { short: 'single', double: 'double', triple: 'triple', long: 'long' },
+  { short: 'single_push', double: 'double_push', triple: 'triple_push', long: 'long_push' },
+  { short: 'short_press', double: 'double_press', triple: 'triple_press', quadruple: 'quadruple_press', long: 'long_press', release: 'long_release' },
+  { short: 'button_short_press', double: 'button_double_press', triple: 'button_triple_press', quadruple: 'button_quadruple_press', long: 'button_long_press',
+    release: 'button_long_release' },
 ];
 const BUTTON_KEYS = ['trigger', 'platform', 'device_id', 'domain', 'type', 'subtype', 'id', 'discovery_id', 'metadata', 'alias'];
 const BUTTON_RE = /^(.*?)(\d{1,2})$/;
-export const PRESS_WORD: Record<PressKind, string> = { short: tr('לחיצה קצרה'), double: tr('לחיצה כפולה'), long: tr('לחיצה ארוכה') };
-export function pressOf(t: unknown): PressKind | null {
+const WORD_RE = /^[A-Za-z0-9_-]{1,64}$/;
+const PRESS_LIKE_RE = /press|release|push|click|hold|tap|single|double|triple|quadruple|quintuple|long|short|repeat|btn_/i;
+export const PRESS_WORD: Record<PressKind, string> = {
+  short: tr('לחיצה קצרה'), double: tr('לחיצה כפולה'), triple: tr('לחיצה משולשת'), quadruple: tr('לחיצה מרובעת'), long: tr('לחיצה ארוכה'),
+  release: tr('שחרור אחרי החזקה'), other: tr('לחיצה'),
+};
+/** AUTOMATION-HA2612-2590: an integration's own press word with a readable label (the ZHA `remote_button_` prefix ignored); the server's twin is
+ *  services/automation_text.py RAW_PRESS_WORDS. Any other word is shown as it is. */
+const RAW_PRESS_WORD: Record<string, string> = {
+  short_release: tr('שחרור אחרי לחיצה קצרה'), initial_press: tr('תחילת לחיצה'), repeat: tr('החזקה (חוזרת)'), quintuple_press: tr('לחיצה חמש פעמים'), hold: tr('החזקה'),
+  release: tr('שחרור'), btn_down: tr('לחיצה על הכפתור'), btn_up: tr('שחרור הכפתור'), single_long: tr('קצרה ואז ארוכה'), long_single: tr('ארוכה ואז קצרה'),
+};
+/** A named button (`turn_on`): its label (the server's twin: BUTTON_NAMES); any other subtype is shown as it is. */
+const BUTTON_NAME_WORD: Record<string, string> = {
+  turn_on: tr('הדלקה'), turn_off: tr('כיבוי'), on: tr('הדלקה'), off: tr('כיבוי'), dim_up: tr('הגברה'), dim_down: tr('החלשה'), left: tr('שמאל'), right: tr('ימין'),
+  up: tr('למעלה'), down: tr('למטה'), open: tr('פתיחה'), close: tr('סגירה'), stop: tr('עצירה'), toggle: tr('החלפה'), both_buttons: tr('שני הכפתורים'),
+};
+/** The words of one press: a known kind, else the integration's word (its label when known). */
+export function pressLabel(press: PressKind | null | undefined, haType?: string | null): string {
+  if (press && press !== 'other') return PRESS_WORD[press];
+  if (haType) {
+    const bare = haType.startsWith('remote_button_') ? haType.slice('remote_button_'.length) : haType;
+    return Object.prototype.hasOwnProperty.call(RAW_PRESS_WORD, bare) ? RAW_PRESS_WORD[bare] : haType;
+  }
+  return PRESS_WORD.other;
+}
+/** A named button's label (`turn_on` -> "הדלקה"), else the subtype as it is. */
+export function buttonLabel(haSubtype: string): string {
+  return Object.prototype.hasOwnProperty.call(BUTTON_NAME_WORD, haSubtype) ? BUTTON_NAME_WORD[haSubtype] : haSubtype;
+}
+export function pressOf(t: unknown): KnownPress | null {
   if (typeof t !== 'string') return null;
-  for (const f of PRESS_FAMILIES) for (const p of PRESSES) if (f[p] === t) return p;
+  for (const f of PRESS_FAMILIES) for (const p of PRESSES as KnownPress[]) if (f[p] === t) return p;
   return null;
 }
 export function buttonOf(sub: unknown): number | null {
@@ -1294,11 +1383,22 @@ export function buttonOf(sub: unknown): number | null {
   const n = Number(m[2]);
   return n >= 1 && n <= 12 ? n : null;
 }
-export function typeFor(haType: string, press: PressKind): string | null {
-  const f = PRESS_FAMILIES.find((x) => Object.values(x).includes(haType));
-  return f ? f[press] : null;
+const wordOk = (v: unknown): v is string => typeof v === 'string' && WORD_RE.test(v);
+/** A numbered button in range, or a named one; a subtype ending in a number out of range (`button_99`) is not. */
+function subtypeOk(sub: unknown): boolean {
+  return wordOk(sub) && (buttonOf(sub) !== null || !/\d+$/.test(sub));
 }
-export function subtypeFor(haSubtype: string, button: number): string | null {
+function isPress(type: unknown, sub: unknown): boolean {
+  return pressOf(type) !== null || [type, sub].some((w) => typeof w === 'string' && PRESS_LIKE_RE.test(w));
+}
+export function typeFor(haType: string, press: PressKind): string | null {
+  if (press === 'other') return wordOk(haType) && pressOf(haType) === null ? haType : null;
+  const f = PRESS_FAMILIES.find((x) => Object.values(x).includes(haType));
+  return f ? f[press] ?? null : null;
+}
+/** A number goes inside the stored numbered subtype; null keeps a named subtype (`turn_on`) itself. */
+export function subtypeFor(haSubtype: string, button: number | null): string | null {
+  if (button === null) return subtypeOk(haSubtype) && buttonOf(haSubtype) === null ? haSubtype : null;
   const m = BUTTON_RE.exec(haSubtype);
   return m && button >= 1 && button <= 12 ? `${m[1]}${button}` : null;
 }
@@ -1307,7 +1407,7 @@ function isButtonTrigger(r: Raw): boolean {
   if (typeof r.device_id !== 'string' || !r.device_id || typeof r.domain !== 'string' || !r.domain) return false;
   if (r.id !== undefined && typeof r.id !== 'string') return false;
   if (r.discovery_id !== undefined && typeof r.discovery_id !== 'string') return false;
-  return pressOf(r.type) !== null && buttonOf(r.subtype) !== null;
+  return wordOk(r.type) && subtypeOk(r.subtype) && isPress(r.type, r.subtype);
 }
 /** The companion app's critical alert (the server's automation_model.CRITICAL_DATA). */
 export const CRITICAL_DATA = { push: { sound: { name: 'default', critical: 1, volume: 1.0 } }, ttl: 0, priority: 'high', channel: 'alarm_stream' } as const;
@@ -1323,8 +1423,8 @@ function buildTrigger(b: TriggerBlock): Raw {
     case 'homeassistant': out.trigger = 'homeassistant'; out.event = 'start'; break;
     case 'building_empty': Object.assign(out, buildPresenceTrigger(b)); break;
     case 'button': {
-      const t = typeFor(b.ha_type, b.press); const sub = subtypeFor(b.ha_subtype, b.button);
-      if (!b.device_id || !b.domain || !t || !sub) throw new ModelError('block_invalid', 'a button trigger needs a device, a known press and a numbered button');
+      const t = typeFor(b.ha_type, b.press); const sub = subtypeFor(b.ha_subtype, b.button ?? null);
+      if (!b.device_id || !b.domain || !t || !sub || !isPress(t, sub)) throw new ModelError('block_invalid', 'a button trigger needs a device, a known press and a numbered button');
       Object.assign(out, { trigger: 'device', device_id: b.device_id, domain: b.domain, type: t, subtype: sub });
       if (typeof b.extra?.discovery_id === 'string') out.discovery_id = b.extra.discovery_id;
       break;
@@ -1664,7 +1764,11 @@ export function triggerSentence(b: TriggerBlock | LockedBlock, ctx: ModelContext
     }
     case 'homeassistant': return tr('כשהמערכת עולה');
     case 'building_empty': return presenceTriggerSentence(b.minutes);
-    case 'button': return tr('{v} על כפתור {button} · {v2}', { v: PRESS_WORD[b.press] ?? tr('לחיצה'), button: b.button, v2: ctx.deviceName?.(b.device_id) ?? tr('מפסק') });
+    case 'button': {
+      const v = pressLabel(b.press, b.ha_type); const v2 = ctx.deviceName?.(b.device_id) ?? tr('מפסק');
+      // AUTOMATION-HA2612-2590: a named button (`turn_on`) is named by its label
+      return b.button === null && b.ha_subtype ? tr('{v} על ״{button}״ · {v2}', { v, button: buttonLabel(b.ha_subtype), v2 }) : tr('{v} על כפתור {button} · {v2}', { v, button: b.button ?? '', v2 });
+    }
   }
 }
 export function conditionSentence(b: ConditionBlock | LockedBlock, ctx: ModelContext = {}): string {

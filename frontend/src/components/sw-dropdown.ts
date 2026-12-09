@@ -11,6 +11,7 @@ import type { IconName } from './sw-icon';
  */
 import { DD_PANEL_IDS, DD_RING_IDS, DD_SIZE_IDS, DD_STYLE_IDS, ddPanelFloor, ddSearchMin, type DdPanel, type DdRing, type DdSize, type DdStyle } from './dd-style';
 import { limitNotice, pickedCount, pickedSummary, toggleCapped } from './multi-select';
+import { followAnchor } from './anchor-follow';
 import { tr } from '../i18n/msg/components';
 export { DD_PANEL_IDS, DD_RING_IDS, DD_SIZE_IDS, DD_STYLE_IDS, type DdPanel, type DdRing, type DdSize, type DdStyle };
 /** A single-choice list of this many options or more gets a search field (the mockups' long lists: the settings tabs, 13 items).
@@ -1251,6 +1252,8 @@ export class SwDropdown extends LitElement {
     this.skinObserver?.disconnect();
     window.clearTimeout(this.typedTimer);
     window.clearTimeout(this.closeTimer);
+    this.stopFollow?.();
+    this.stopFollow = undefined;
     this.releasePage();
     this.unwatchKeyboard();
     super.disconnectedCallback();
@@ -1366,6 +1369,31 @@ export class SwDropdown extends LitElement {
     this.pos = { top: flip ? Math.max(pad, r.top - gap - Math.min(maxHeight, rows)) : r.bottom + gap, left, minWidth, maxHeight };
   }
 
+  /** A list whose content is wider than the width place() reserved (a long row, the foot) is shifted back inside the viewport. */
+  private keepInside(pop: HTMLElement) {
+    const over = pop.getBoundingClientRect().right - (document.documentElement.clientWidth - 8);
+    if (over > 0) {
+      this.pos = { ...this.pos, left: Math.max(8, this.pos.left - over) };
+      pop.style.left = `${this.pos.left}px`;
+    }
+  }
+
+  /** STICKY-BAR-2582: stops following the chip (set while a popover is open). */
+  private stopFollow?: () => void;
+
+  /** STICKY-BAR-2582: the chip moved (a scroll of the page it sits in, a resize): the popover is placed under it again, at once. */
+  private follow() {
+    if (!this.open || this.present !== 'pop') return;
+    this.place();
+    const pop = this.popEl();
+    if (!pop) return;
+    // written now, not at the next render: the scroll and the popover move in the same frame
+    pop.style.top = `${this.pos.top}px`;
+    pop.style.left = `${this.pos.left}px`;
+    pop.style.maxBlockSize = `${this.pos.maxHeight}px`;
+    this.keepInside(pop);
+  }
+
   private async openList(cursor?: number) {
     if (this.open || !this.items.some(isOption)) return;
     this.finishClosing();
@@ -1386,13 +1414,12 @@ export class SwDropdown extends LitElement {
       } catch {
         /* already showing, or no popover API: the element is then a plain fixed box */
       }
-      // a list whose content is wider than the width place() reserved (a long row, the foot) is shifted back inside the viewport
       if (this.present === 'pop') {
-        const over = pop.getBoundingClientRect().right - (document.documentElement.clientWidth - 8);
-        if (over > 0) {
-          this.pos = { ...this.pos, left: Math.max(8, this.pos.left - over) };
-          pop.style.left = `${this.pos.left}px`;
-        }
+        this.keepInside(pop);
+        // STICKY-BAR-2582: the popover goes with its chip when the page under it scrolls, and closes once the chip has scrolled out of view
+        const chip = this.chipEl();
+        this.stopFollow?.();
+        this.stopFollow = chip ? followAnchor(chip, () => this.follow(), () => this.close(true)) : undefined;
       }
       // a search field takes the focus where there is a keyboard to type with; a touch screen keeps the keyboard down until the field is tapped
       let fine = true;
@@ -1434,6 +1461,8 @@ export class SwDropdown extends LitElement {
 
   private close(refocus: boolean) {
     if (!this.open) return;
+    this.stopFollow?.();
+    this.stopFollow = undefined;
     const pop = this.popEl();
     const slide = this.present === 'sheet' && !this.reducedMotion() && !!pop;
     this.releasePage();

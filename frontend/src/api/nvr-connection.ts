@@ -71,6 +71,14 @@ export interface TestResult {
   /** ok | source_unavailable | source_forbidden | source_error | timeout. Field problems (host_refused, port_refused,
    * username_invalid, password_required with details.reason = destination_changed) are 422 errors, not results. */
   code: string;
+  /** PROVISION-TEST-CLARITY-2590: a failed test's finer cause (services/connection_probe.REASONS): https_port_closed,
+   * tls_weak_crypto, vendor_auth_unsupported, credentials_refused ... Absent from an older server or when nothing finer is known. */
+  reason?: string;
+  /** PROVISION-TEST-CLARITY-2590: OpenSSL's fixed token of a failed TLS handshake (e.g. DH_KEY_TOO_SMALL). */
+  tls_error?: string;
+  /** PROVISION-TEST-CLARITY-2590 (Provision-ISR): a credential-free handshake at the TLS compatibility level succeeded - the form
+   * offers "TLS compatibility + pin" (the certificate it read is in `certificate`). */
+  tls_compat_available?: boolean;
   model?: string | null;
   firmware?: string | null;
   channels?: number | null;

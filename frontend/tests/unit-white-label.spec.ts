@@ -17,7 +17,8 @@ test('off by default: nothing of the profile is read', () => {
 
 test('enabled: name, contact, preset accent and stamped logo files', () => {
   const w = installerFromView({ enabled: true, name: 'מתקין', contact: '03-1234567', accent: 'purple', logo_file: { light: F, dark: null } });
-  expect(w).toEqual({ enabled: true, name: 'מתקין', contact: '03-1234567', accent: 'purple', files: { light: F, dark: null } });
+  // LOGO-INSTALLER-2590: a block without placement / screens (a server before 2.59) reads as the behaviour before 2.59
+  expect(w).toEqual({ enabled: true, name: 'מתקין', contact: '03-1234567', accent: 'purple', placement: 'with_company', screens: 'all', files: { light: F, dark: null } });
 });
 
 test('a free colour or an unknown accent reads as default; a file name that is not a stamp is dropped', () => {

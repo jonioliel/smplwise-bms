@@ -42,7 +42,11 @@ type WireClimate = WireOf<HiWire.HomeClimate, HaRow & {
   current_temperature: number | null; target_temperature: number | null; min_temp: number | null; max_temp: number | null; target_temp_step: number | null;
   preset_mode: string | null; preset_modes: string[] | null; unit: string | null;
 }>;
-type WireCover = WireOf<HiWire.HomeShade, HaRow & { position: number | null; moving: boolean }>;
+// SHADES-HOME-2590: the shade card's fields are optional here on purpose - a server before 2.59 sends none of them (the adapter's defaults)
+type WireCover = WireOf<HiWire.HomeShade, HaRow & {
+  position: number | null; moving: boolean; tilt?: number | null; kind?: HiWire.HomeShade['kind']; has_position?: boolean; has_tilt?: boolean;
+  favourites?: HiWire.HomeShadeFavourite[];
+}>;
 type WireLock = WireOf<HiWire.HomeLock, HaRow & { locked: boolean }>;
 type WireRoom = WireOf<HiWire.HomeRoom, {
   name: string; temperature: number | null; open_count: number;
@@ -80,6 +84,9 @@ export const switchInterface = (iface: Interface) => put<InterfacePolicy>('me/in
 export const getOverview = () => get<Overview>('home/overview');
 export const getHomePrefs = () => get<HomePrefs>('home/prefs');
 export const putHomePrefs = (body: { favourites?: Record<string, Fav[]>; layout?: HomeLayout }) => put<HomePrefs>('home/prefs', body);
+/** SHADES-HOME-2590: replace one shade's favourite positions (up to 4; the server checks that the caller may move the shade, and audits). */
+export const putShadeFavs = (id: string, favourites: HiWire.HomeShadeFavourite[]) =>
+  put<HiWire.HomeShadeFavourites>(`home/shades/${encodeURIComponent(id)}/favourites`, { favourites });
 
 // ---------------------------------------------------------------- the view model
 
@@ -89,7 +96,12 @@ export interface HZone {
   id: string; name: string; room: string; temp: number | null; target: number | null; mode: string; modes: string[];
   min: number; max: number; step: number; can: boolean; ok: boolean; unit: string; action: string | null;
 }
-export interface HShade { id: string; name: string; pos: number | null; state: string | null; moving: boolean; can: boolean; ok: boolean; room: string }
+/** SHADES-HOME-2590: `kind` = the drawing, `hasPos` = a position slider, `hasTilt` / `tilt` = the slat tilt slider, `favs` = the shade's
+ * favourite positions (shared by everyone who sees it; PUT /home/shades/{id}/favourites). */
+export interface HShade {
+  id: string; name: string; pos: number | null; state: string | null; moving: boolean; can: boolean; ok: boolean; room: string;
+  kind: 'roller' | 'window' | 'gate'; hasPos: boolean; hasTilt: boolean; tilt: number | null; favs: HiWire.HomeShadeFavourite[];
+}
 export interface HDoor { id: string; name: string; locked: boolean; /** HONEST-STATES-2540: the lock answers a state the screen knows (false = offline / unknown: neither open nor locked) */ known: boolean; /** FIX-HOME-MAPS-2570 (MH-03): jammed / locking / unlocking - never announced as open */ phase?: DoorPhase | null; can: boolean; ok: boolean; wiskey: boolean; room: string; kind: 'door' | 'gate'; /** HOME-SIMPLE-2421: why opening is not offered (null = it is) */ noOpen: string | null }
 export interface HRoom {
   id: string; name: string; floor: string; temp: number | null; canBulk: boolean;
@@ -150,7 +162,9 @@ export function adaptOverview(ov: Overview, cameras: HCamera[]): Pick<HomeData, 
       mode: c.hvac_mode ?? 'off', modes: (c.hvac_modes ?? ['off', 'cool', 'heat', 'auto']).filter((m) => ['off', 'cool', 'heat', 'auto', 'heat_cool', 'dry', 'fan_only'].includes(m)),
       min: c.min_temp ?? 16, max: c.max_temp ?? 30, step: c.target_temp_step ?? 1, can: c.can_control && c.available, ok: c.available, unit: c.unit ?? '°C', action: c.hvac_action,
     }));
-    const shades: HShade[] = r.shades.map((s) => ({ id: s.entity_id, name: s.name, pos: s.position ?? (s.state === 'open' ? 100 : s.state === 'closed' ? 0 : null), state: s.state, moving: s.moving, can: s.can_control && s.available, ok: s.available, room: r.id }));
+    const shades: HShade[] = r.shades.map((s) => ({ id: s.entity_id, name: s.name, pos: s.position ?? (s.state === 'open' ? 100 : s.state === 'closed' ? 0 : null), state: s.state, moving: s.moving, can: s.can_control && s.available, ok: s.available, room: r.id,
+      // SHADES-HOME-2590: an older server sends none of these - a position slider only where a position is reported, no tilt, no favourites
+      kind: s.kind ?? 'roller', hasPos: s.has_position ?? s.position != null, hasTilt: s.has_tilt ?? false, tilt: s.tilt ?? null, favs: s.favourites ?? [] }));
     const doors: HDoor[] = r.locks.map((d) => ({ id: d.entity_id, name: d.name, locked: lockKnown(d.state, d.available) && d.locked, known: lockKnown(d.state, d.available), phase: doorPhaseOf(d.state, d.available), can: d.can_control && d.available, ok: d.available, wiskey: d.wiskey_door, room: r.id, kind: GATE_WORDS.test(d.name) ? 'gate' : 'door', noOpen: d.unlock_reason && d.unlock_reason !== 'ok' ? d.unlock_reason : null }));
     return { id: r.id, name: r.name, floor: r.floor_id, temp: r.temperature, canBulk: r.can_bulk, lights, loads, zones, shades, doors, cams: cameras.filter((c) => c.room === r.id).map((c) => c.id),
       ...(ov.buildings ? { bld: r.building_id ?? null } : {}) };

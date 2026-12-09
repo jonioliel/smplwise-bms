@@ -411,6 +411,34 @@ def profile_fallback_details(profile: str, fallback: str | None) -> dict[str, An
     return {"profile_fallback": {"from": "sub", "to": "main", "reason": fallback}}
 
 
+# WEBRTC-REACH-2590: why a player opened this MSE socket instead of WebRTC - its WebRTC attempt reached no ICE connection in the
+# player's bound (`ice_timeout`), or the tab remembers such a miss and started on MSE (`ice_remembered`). A closed set.
+TRANSPORT_FALLBACKS = ("ice_timeout", "ice_remembered")
+TRANSPORT_FALLBACK_PATTERN = "^(" + "|".join(TRANSPORT_FALLBACKS) + ")$"
+
+
+def transport_fallback_details(websocket: Any, reason: str | None) -> dict[str, Any] | None:
+    """The audit details of an MSE socket that replaces WebRTC (no address: the reason and the channel only); an `ice_timeout` is also
+    counted for the administrator's "WebRTC from outside" check (services/webrtc_reach.py). None when the socket names no reason."""
+    if not reason or reason not in TRANSPORT_FALLBACKS:
+        return None
+    from ..remote_channel import channel_of
+    from ..services import webrtc_reach
+
+    channel = channel_of(websocket)
+    if reason == "ice_timeout":
+        webrtc_reach.OBSERVED.note_ice_timeout(channel)
+    return {"transport_fallback": {"from": "webrtc", "to": "mse", "reason": reason, "channel": channel}}
+
+
+def _merge(*parts: dict[str, Any] | None) -> dict[str, Any] | None:
+    out: dict[str, Any] = {}
+    for p in parts:
+        if p:
+            out.update(p)
+    return out or None
+
+
 def _tail(resource_id: str) -> str:
     """The last characters of a resource id for a log line (a station id is a device serial - never logged whole)."""
     return ("..." + resource_id[-6:]) if len(resource_id) > 6 else resource_id
@@ -619,12 +647,14 @@ async def _live_relay(
 @router.websocket("/media/live/{camera_id}/ws")
 async def live_ws(websocket: WebSocket, camera_id: str, profile: str = Query("sub", pattern="^(sub|main)$"),
                   h265: str | None = Query(None, pattern="^(0|1)$"),
-                  fallback: str | None = Query(None, pattern=PROFILE_FALLBACK_PATTERN)) -> None:
+                  fallback: str | None = Query(None, pattern=PROFILE_FALLBACK_PATTERN),
+                  transport_fallback: str | None = Query(None, pattern=TRANSPORT_FALLBACK_PATTERN)) -> None:
     """`h265` (LIVE-H265-2341): whether this browser decodes H.265 over the transport the player is about to use; absent =
     an older player, the stream as it is. `fallback` (VIDEO-SUB-FALLBACK-2402): this main-profile socket replaces a sub stream that
     gave no media (`sub_no_media`), never connected (`sub_connect`), was refused by go2rtc (`sub_error`) or is remembered as such for
     this browser session (`sub_remembered`); recorded on the session's audit rows as `profile_fallback` (a closed set: anything else is
-    refused by the route's validation)."""
+    refused by the route's validation). `transport_fallback` (WEBRTC-REACH-2590): this MSE socket replaces a WebRTC attempt whose ICE never
+    connected (`ice_timeout`) or that the tab remembers as such (`ice_remembered`); recorded on the audit rows as `transport_fallback`."""
     settings: Settings = websocket.app.state.settings
     db: Database = websocket.app.state.db
 
@@ -688,14 +718,15 @@ async def live_ws(websocket: WebSocket, camera_id: str, profile: str = Query("su
             # T055: the relay keeps the camera only while the viewer still holds video.live on it (re-checked on every access
             # change of the user and every leases.RECHECK_S) - a revoke of an unrelated camera no longer ends this stream
             lease=CameraLease(db, principal, camera_id, "video.live"), chain=chain, remote_cap=remote_cap, cap=cap, hello=hello,
-            extra=profile_fallback_details(profile, fallback),
+            extra=_merge(profile_fallback_details(profile, fallback), transport_fallback_details(websocket, transport_fallback)),
         )
     finally:
         lc.BUDGET.release(token)
 
 
 @router.websocket("/media/live-ha/{entity_id}/ws")
-async def live_ha_ws(websocket: WebSocket, entity_id: str) -> None:
+async def live_ha_ws(websocket: WebSocket, entity_id: str,
+                     transport_fallback: str | None = Query(None, pattern=TRANSPORT_FALLBACK_PATTERN)) -> None:
     """Live video of a standalone Home Assistant camera the owner enabled (services/ha_camera_streams.py): the same relay,
     session budget, remote cap, lease and transport as an NVR camera's socket. Authorization: video.live installation-wide
     (a non-NVR camera has no camera scope - the rule of its picture), devices.read on the entity, and the camera opted in.
@@ -739,6 +770,7 @@ async def live_ha_ws(websocket: WebSocket, entity_id: str) -> None:
         make_stream=lambda: hls.ensure_ready(db, settings, entity_id),
         lease=hls.HaLiveLease(db, principal, entity_id), chain=chain, remote_cap=remote_cap, cap=cap,
         on_text=lambda text: hls.sanitize_frame(entity_id, text), on_end=lambda reason, seconds: hls.note_session_end(entity_id, reason, seconds),
+        extra=transport_fallback_details(websocket, transport_fallback),
     )
 
 

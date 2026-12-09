@@ -65,6 +65,13 @@ export interface ProductSettings {
   'media.transport_default': Transport;
   'media.max_live_sessions': number;
   'media.wall_profile': 'sub' | 'main';
+  /** CAMWALL-SCALE-2590: how the picture fills a wall / kiosk tile - cover (default: the whole tile, edges cropped) | contain (bands). */
+  'media.wall_fit'?: 'cover' | 'contain';
+  /** CAMWALL-SCALE-2590: 'true' (default) - on the wall and the kiosk an explicit WebRTC choice still moves to MSE when WebRTC gives no media. */
+  'media.wall_mse_fallback'?: 'true' | 'false';
+  /** CAMWALL-SCALE-2590: live tiles on one wall / kiosk page; a page of more tiles than wall_stills_above shows stills only (0 = never). */
+  'media.wall_live_per_page'?: number | string;
+  'media.wall_stills_above'?: number | string;
   /** Owner 2026-10-01: 'true' shows the live player's notes about how it plays (banner, remote-policy hint, "מנגן דרך" line); default 'false'. */
   'media.video_notices'?: 'true' | 'false';
   /** HEALTH-GO2RTC-FOLLOWUP-2431 (owner 11.11): minutes the video service must stay unreachable before the administrators' notice - 1 | 5 | 15 | 30 | 60, default 15. */
@@ -162,6 +169,9 @@ export interface ProductSettings {
   'ui.wall_count'?: number | string;
   'ui.kiosk_cols'?: number | string;
   'ui.kiosk_rows'?: number | string;
+  /** CAMWALL-SCALE-2590: the most tiles one wall page shows; the kiosk's seconds a page when its address carries no rotate (0 = none). */
+  'ui.wall_layout_max'?: number | string;
+  'ui.kiosk_rotate_s'?: number | string;
   /** WALL-PHONE-TOOLBAR-2401: the camera wall's toolbar on a phone - icons (default: one row of icon keys) | labels (two rows, full labels). */
   'ui.wall_phone_bar'?: 'icons' | 'labels';
   'ui.hide_search'?: string;
@@ -348,8 +358,10 @@ export function snapshotUrl(cameraId: string, bust?: number): string {
 /** `h265` (LIVE-H265-2341): whether this browser decodes H.265 over the transport of this attempt (api/h265-support.ts);
  * '' = not said (the server plays the stream as it is). `fallback` (VIDEO-SUB-FALLBACK-2402): why this main socket replaces the sub stream
  * (sw-live-player; recorded on the session's audit rows). */
-export function liveWsUrl(cameraId: string, profile: 'sub' | 'main', h265: '' | '0' | '1' = '', fallback = ''): string {
-  const u = new URL(apiUrl(path`media/live/${cameraId}/ws` + query({ profile, h265: h265 || undefined, fallback: fallback || undefined })));
+/** WEBRTC-REACH-2590: `transportFallback` (`ice_timeout` | `ice_remembered`) - this MSE socket replaces a WebRTC attempt whose ICE never
+ * connected, for the session's audit rows (routers/media.py `transport_fallback`). */
+export function liveWsUrl(cameraId: string, profile: 'sub' | 'main', h265: '' | '0' | '1' = '', fallback = '', transportFallback = ''): string {
+  const u = new URL(apiUrl(path`media/live/${cameraId}/ws` + query({ profile, h265: h265 || undefined, fallback: fallback || undefined, transport_fallback: transportFallback || undefined })));
   u.protocol = u.protocol === 'https:' ? 'wss:' : 'ws:';
   return u.toString();
 }
@@ -358,10 +370,11 @@ export function liveWsUrl(cameraId: string, profile: 'sub' | 'main', h265: '' | 
  * Two server conventions exist: the camera card names a path under the API base (`media/live-ha/<id>/ws`), the station
  * live / listen / talk routes name it from the page dir (`api/v1/access-control/...`). STATION-WS-PATH-2381: the second
  * went through `apiUrl` and doubled the prefix (`api/v1/api/v1/...`, a 403 in the add-on), so no station socket ever opened. */
-export function relayWsUrl(path: string): string {
+export function relayWsUrl(path: string, transportFallback = ''): string {
   const rel = path.replace(/^\/+/, '');
   const u = new URL(rel.startsWith('api/v1/') ? resourceUrl(rel) : apiUrl(rel));
   u.protocol = u.protocol === 'https:' ? 'wss:' : 'ws:';
+  if (transportFallback) u.searchParams.set('transport_fallback', transportFallback); // WEBRTC-REACH-2590 (a standalone camera's live socket)
   return u.toString();
 }
 

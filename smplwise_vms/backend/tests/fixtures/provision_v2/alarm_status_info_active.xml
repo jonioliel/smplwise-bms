@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<config version="2.0.0" xmlns="http://www.ipc.com/ver10">
+    <alarmStatusInfo>
+        <deviceAlarmStatus>
+            <diskFull type="boolean">true</diskFull>
+            <diskRWError type="list" maxCount="2" count="2">
+                <item>
+                    <sn type="string"><![CDATA[FAKEDISK0001]]></sn>
+                    <status type="boolean">false</status>
+                </item>
+                <item>
+                    <sn type="string"><![CDATA[FAKEDISK0002]]></sn>
+                    <status type="boolean">true</status>
+                </item>
+            </diskRWError>
+            <illegalAccess type="boolean">true</illegalAccess>
+        </deviceAlarmStatus>
+        <motionAlarm type="list" maxCount="16" count="1">
+            <itemType type="boolean"/>
+            <item id="3">true</item>
+        </motionAlarm>
+        <perimeterAlarm type="list" maxCount="16" count="1">
+            <itemType type="boolean"/>
+            <item id="2">true</item>
+        </perimeterAlarm>
+        <chlOfflineAlarm type="list" maxCount="16" count="1">
+            <itemType type="boolean"/>
+            <item id="5">true</item>
+        </chlOfflineAlarm>
+    </alarmStatusInfo>
+    <alarmOutStatusInfo>
+        <sensorAlarmOut type="list" maxCount="4" count="1">
+            <itemType type="boolean"/>
+            <item id="1">true</item>
+        </sensorAlarmOut>
+    </alarmOutStatusInfo>
+</config>
