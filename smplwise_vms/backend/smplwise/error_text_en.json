@@ -2422,6 +2422,8 @@
 "הגדרת דחיפת התראות קיימת רק ל־NVR של Provision-ISR.": "The alarm push setup exists only for a Provision-ISR NVR.",
 "בדיקה של מקור העדכונים כבר רצה. יש להמתין לסיומה.": "A check of the updates source is already running. Wait for it to finish.",
 "כתובת מקור העדכונים חייבת להיות כתובת https מלאה, בלי שם משתמש, פרמטרים או עוגן.": "The updates source address must be a full https address, without a user name, parameters or fragment.",
+"כתובת מקור העדכונים נדחתה: היא מפנה לכתובת פנימית, מקומית או שמורה. מותרת רק כתובת אינטרנט ציבורית.": "The updates source address was refused: it points to an internal, local or reserved address. Only a public internet address is allowed.",
+"לא ניתן לאתר את שם השרת של מקור העדכונים. יש לבדוק את הכתובת ולנסות שוב.": "The server name of the updates source cannot be found. Check the address and try again.",
 "מפתח הרישיון אינו בפורמט תקין.": "The license key is not in a valid format.",
 "שמירת מפתח הרישיון נכשלה.": "Saving the license key failed.",
 "ערוץ העדכונים אינו מוכר.": "The update channel is not known.",

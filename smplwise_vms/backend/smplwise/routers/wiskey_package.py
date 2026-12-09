@@ -58,6 +58,9 @@ _TEXT = {
     # WISKEY-FEED-2600: the updates source
     "feed_busy": "בדיקה של מקור העדכונים כבר רצה. יש להמתין לסיומה.",
     "feed_url_invalid": "כתובת מקור העדכונים חייבת להיות כתובת https מלאה, בלי שם משתמש, פרמטרים או עוגן.",
+    # FEED-SSRF-NAVFIT-2600: the address guard (services/partner/ssrf.py)
+    "feed_url_refused": "כתובת מקור העדכונים נדחתה: היא מפנה לכתובת פנימית, מקומית או שמורה. מותרת רק כתובת אינטרנט ציבורית.",
+    "feed_url_unresolved": "לא ניתן לאתר את שם השרת של מקור העדכונים. יש לבדוק את הכתובת ולנסות שוב.",
     "license_invalid_format": "מפתח הרישיון אינו בפורמט תקין.",
     "license_store_failed": "שמירת מפתח הרישיון נכשלה.",
     "channel_invalid": "ערוץ העדכונים אינו מוכר.",
@@ -223,7 +226,7 @@ def put_feed(body: FeedIn, request: Request, principal: Principal = Depends(curr
     named = sorted(k for k in changes if k != "license") + (["license"] if "license" in changes else [])
     try:
         with request.app.state.db.connection(label="wiskey.package.feed") as conn:
-            rows = wf.update_settings(conn, request.app.state.settings.data_dir, changes)
+            rows = wf.update_settings(conn, request.app.state.settings.data_dir, changes, settings=request.app.state.settings)
             for row in rows:
                 audit(conn, actor=principal, action="settings.changed", decision="allowed", resource_type="installation", resource_id=wf.RID,
                       request_id=_rid(request), details=row)

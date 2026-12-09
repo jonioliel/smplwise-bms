@@ -18,7 +18,15 @@ What this module does, and nothing more:
 
 Never in a log line, an audit row, a state file or an answer: the license key (only `set` and its last 4 characters), a signature, the
 index or package bytes, a package address (it may carry a pre-signed query). The license is sent only to the source's own origin: a
-package address on another origin (object storage) gets no Authorization header, also after a redirect."""
+package address on another origin (object storage) gets no Authorization header, also after a redirect.
+
+FEED-SSRF-NAVFIT-2600: the address is a caller-supplied URL that the server fetches, so it passes the partner webhook's target check
+(services/partner/ssrf.py: names, and EVERY resolved address globally routable - no private, loopback, link-local / metadata, CGNAT,
+multicast, reserved, documentation, ULA, mapped / NAT64 / 6to4 / Teredo forms, this machine, the trusted proxies): when it is saved
+(resolved and refused: `feed_url_refused`, or `feed_url_unresolved` when the name does not resolve), and again on every hop of every
+fetch (the index, each redirect, each package address, also on another origin). The real transport connects only to an address it
+has just resolved AND checked itself (`_PinnedBackend.connect_tcp`): no second resolution between the check and the socket, so a DNS
+answer that changes (rebinding) cannot steer the connection; TLS (SNI + certificate) and Host stay the name. No proxy variables."""
 from __future__ import annotations
 
 import base64
@@ -38,6 +46,7 @@ from pathlib import Path
 from typing import Any, Callable, Mapping
 from urllib.parse import urljoin, urlsplit
 
+import httpcore
 import httpx
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
@@ -48,6 +57,7 @@ from ..config import Settings
 from ..db import Database, get_setting, set_setting
 from ..test_reset import register_reset
 from . import connection_store
+from .partner import ssrf
 from . import wiskey_package as wp
 from . import wiskey_package_verify as pv
 
@@ -94,7 +104,7 @@ ERROR_CODES = ("not_configured", "license_unreadable", "license_invalid", "licen
                "feed_offline", "feed_bad_answer", "redirect_refused", "index_invalid", "index_too_large", "index_signature_bad",
                "index_unknown_key", "index_wrong_channel", "index_expired", "index_replayed", "entry_url_invalid", "package_missing",
                "download_failed", "size_mismatch", "hash_mismatch", "package_refused", "version_conflict", "store_failed", "busy",
-               "not_offered", "too_large", "wrong_channel")
+               "not_offered", "too_large", "wrong_channel", "feed_url_refused")
 TRANSIENT_CODES = frozenset({"feed_offline", "feed_unavailable", "download_failed", "busy"})
 
 _LICENSE = re.compile(r"^[A-Za-z0-9._~+/=-]{8,512}$")  # an RFC 6750 b64token
@@ -108,8 +118,10 @@ ENTRY_FIELDS = ("version", "channel", "sha256", "size", "url", "min_arx", "rollb
 STORED_ENTRY_FIELDS = tuple(f for f in ENTRY_FIELDS if f != "url")  # feed.json keeps no package address (it may be pre-signed)
 REMEMBERED_DOWNLOAD_CODES = frozenset({"hash_mismatch"})  # a size_mismatch may be a proxy that closed early: tried again
 
-# test seams: the HTTP transport (httpx.MockTransport), the clock, the sleep between retries
+# test seams: the HTTP transport (httpx.MockTransport), the clock, the sleep between retries, the socket layer under the pinned
+# transport (NETWORK: an httpcore.NetworkBackend; None = the real one). The resolver is services/partner/ssrf.RESOLVE.
 TRANSPORT: httpx.BaseTransport | None = None
+NETWORK: httpcore.NetworkBackend | None = None
 CLOCK: Callable[[], datetime] = lambda: datetime.now(timezone.utc)  # noqa: E731
 SLEEP: Callable[[float], None] = time.sleep
 
@@ -118,13 +130,14 @@ _thread: threading.Thread | None = None
 
 
 def _reset() -> None:
-    global TRANSPORT, CLOCK, SLEEP
+    global TRANSPORT, NETWORK, CLOCK, SLEEP
     TRANSPORT = None
+    NETWORK = None
     CLOCK = lambda: datetime.now(timezone.utc)  # noqa: E731
     SLEEP = time.sleep
 
 
-register_reset(__name__, ("TRANSPORT", "CLOCK", "SLEEP"), _reset)
+register_reset(__name__, ("TRANSPORT", "NETWORK", "CLOCK", "SLEEP"), _reset)
 
 
 class FeedError(Exception):
@@ -180,6 +193,44 @@ def url_problem(raw: str) -> str | None:
         return "feed_url_invalid"
     if u.scheme != "https" or not u.hostname or u.username or u.password or u.query or u.fragment or not port_ok:
         return "feed_url_invalid"
+    return None
+
+
+# ---------------------------------------------------------------- the address guard (FEED-SSRF-NAVFIT-2600)
+
+ANY_PORT = frozenset(range(1, 65536))  # the source may name its port (url_problem); the address rules are what guard it
+
+
+@dataclass(frozen=True)
+class Guard:
+    """The partner webhook's target check for the feed's addresses, with this installation's own names (the home system's host, the
+    remote-access host) and its trusted proxies refused as well."""
+
+    names: tuple[str, ...] = ()
+    trusted: tuple[str, ...] = ()
+
+    @classmethod
+    def of(cls, settings: Any) -> "Guard":
+        if settings is None:
+            return cls()
+        from .partner.webhooks import extra_names
+
+        return cls(tuple(extra_names(settings)), tuple(str(p) for p in (getattr(settings, "trusted_proxies", None) or [])))
+
+    def address(self, url: str) -> str:
+        """Resolve NOW and return the ONE address to connect to; raises ssrf.Refused('syntax' | 'scheme' | 'port' | 'refused_name' |
+        'refused_address' | 'dns')."""
+        return ssrf.check(ssrf.parse(url, ports=ANY_PORT, default_port=443), extra_names=self.names, trusted=self.trusted)
+
+
+def save_problem(url: str, guard: Guard) -> str | None:
+    """None when the address may be saved; else the closed refusal code. Run only when the address changes."""
+    try:
+        guard.address(url)
+    except ssrf.Refused as exc:
+        if exc.code == "dns":
+            return "feed_url_unresolved"
+        return "feed_url_refused" if exc.code in ("refused_name", "refused_address") else "feed_url_invalid"
     return None
 
 
@@ -263,14 +314,18 @@ def _origin_key(raw: str | None) -> str | None:
     return f"{o[0]}://{o[1]}:{o[2]}" if o else None
 
 
-def update_settings(conn: sqlite3.Connection, data_dir: Path, changes: Mapping[str, Any]) -> list[dict[str, Any]]:
+def update_settings(conn: sqlite3.Connection, data_dir: Path, changes: Mapping[str, Any], *, settings: Any = None) -> list[dict[str, Any]]:
     """Apply an administrator's change. `changes` keys: url (str, "" clears), license (str), clear_license (bool), channel, interval_h,
     auto_download, auto_install. Raises FeedError (422 / 409) before anything is written. Returns one row per changed key:
     {key, before, after} - the license as `set` / `unset`, never its value; the address also with `before_host` / `after_host`.
 
     A change of the source's origin (scheme, host, port) deletes the stored license unless the same change carries a new one (the
     license was given for the old source and must never reach another one), and forgets the old source's replay floor, index and
-    refused packages."""
+    refused packages.
+
+    A new address is resolved before it is saved: a name or an address the partner webhook's check refuses is `feed_url_refused`, a
+    name that does not resolve is `feed_url_unresolved` (both 422). `settings` adds this installation's own names and trusted
+    proxies to the refused list."""
     cfg = read_config(conn, data_dir)
     rows: list[dict[str, Any]] = []
     url = changes.get("url")
@@ -291,6 +346,10 @@ def update_settings(conn: sqlite3.Connection, data_dir: Path, changes: Mapping[s
         raise FeedError("interval_invalid", 422)
 
     old_url = get_setting(conn, URL_KEY) or ""
+    if url and url != old_url:
+        problem = save_problem(url, Guard.of(settings))
+        if problem:
+            raise FeedError(problem, 422)
     origin_changed = False
     if url is not None and url != old_url:
         set_setting(conn, URL_KEY, url)
@@ -494,8 +553,61 @@ def package_url(base: str, channel: str, entry_url: str) -> str:
     return index_url(base, channel).rsplit("/", 1)[0] + "/" + entry_url
 
 
-def _client() -> httpx.Client:
-    return httpx.Client(timeout=httpx.Timeout(READ_TIMEOUT_S, connect=CONNECT_TIMEOUT_S), transport=TRANSPORT, follow_redirects=False)
+class _ConnectRefused(_Fail):
+    """Raised by the socket layer itself: httpcore and httpx re-raise it unchanged, so the run records `feed_url_refused`."""
+
+    def __init__(self) -> None:
+        super().__init__("feed_url_refused")
+
+
+class _PinnedBackend(httpcore.NetworkBackend):
+    """The only way the real transport opens a socket: the host is resolved ONCE here, every answer is checked (Guard.address), and
+    the socket goes to that checked address - never to the name, so nothing resolves it again between the check and the connect.
+    TLS still verifies the certificate against the name (httpcore passes the URL's host as server_hostname)."""
+
+    def __init__(self, guard: Guard, inner: httpcore.NetworkBackend | None = None) -> None:
+        self.guard = guard
+        self.inner = inner or httpcore.SyncBackend()
+
+    def connect_tcp(self, host: str, port: int, timeout: float | None = None, local_address: str | None = None,
+                    socket_options: Any = None) -> httpcore.NetworkStream:
+        name = host.strip().lower().rstrip(".")
+        try:
+            ip = self.guard.address(f"https://[{name}]:{port}/" if ":" in name else f"https://{name}:{port}/")
+        except ssrf.Refused as exc:
+            if exc.code == "dns":
+                raise httpcore.ConnectError("dns") from None  # no answer: a network failure (feed_offline), not a refusal
+            raise _ConnectRefused() from None
+        return self.inner.connect_tcp(ip, port, timeout=timeout, local_address=local_address, socket_options=socket_options)
+
+    def connect_unix_socket(self, path: str, timeout: float | None = None, socket_options: Any = None) -> httpcore.NetworkStream:
+        raise _ConnectRefused()
+
+    def sleep(self, seconds: float) -> None:
+        self.inner.sleep(seconds)
+
+
+class _PinnedTransport(httpx.HTTPTransport):
+    """httpx's own transport (no proxy variables) over a connection pool whose sockets come from _PinnedBackend only."""
+
+    def __init__(self, guard: Guard) -> None:
+        super().__init__(trust_env=False)
+        if type(getattr(self, "_pool", None)) is not httpcore.ConnectionPool:  # an httpx that builds its pool otherwise: fail closed
+            raise RuntimeError("wiskey feed: unsupported httpx transport layout")
+        self._pool = httpcore.ConnectionPool(ssl_context=httpx.create_ssl_context(trust_env=False),
+                                             network_backend=_PinnedBackend(guard, NETWORK))
+
+
+class _FeedClient(httpx.Client):
+    guard: Guard
+
+
+def _client(guard: Guard | None = None) -> _FeedClient:
+    guard = guard or Guard()
+    client = _FeedClient(timeout=httpx.Timeout(READ_TIMEOUT_S, connect=CONNECT_TIMEOUT_S),
+                         transport=TRANSPORT if TRANSPORT is not None else _PinnedTransport(guard), follow_redirects=False, trust_env=False)
+    client.guard = guard
+    return client
 
 
 def _headers(cfg: Config, url: str) -> dict[str, str]:
@@ -507,10 +619,23 @@ def _headers(cfg: Config, url: str) -> dict[str, str]:
     return h
 
 
+def _vet_hop(client: httpx.Client, url: str) -> None:
+    """Every hop is checked again before a request is built (the address may have been saved before this check existed, or its name
+    may answer differently today). A refused name or address is `feed_url_refused`; a name without an answer is `feed_offline`."""
+    guard = getattr(client, "guard", None) or Guard()
+    try:
+        guard.address(url)
+    except ssrf.Refused as exc:
+        if exc.code == "dns":
+            raise _Transient("feed_offline") from None
+        raise _Fail("feed_url_refused") from None
+
+
 def _open(client: httpx.Client, cfg: Config, url: str) -> httpx.Response:
     """A streamed GET that follows at most MAX_REDIRECTS https redirects; the headers are rebuilt per hop (the license never crosses
-    to another origin). The caller closes the answer."""
+    to another origin) and every hop passes the address guard. The caller closes the answer."""
     for _hop in range(MAX_REDIRECTS + 1):
+        _vet_hop(client, url)
         try:
             resp = client.send(client.build_request("GET", url, headers=_headers(cfg, url)), stream=True)
         except httpx.TransportError as exc:
@@ -739,7 +864,7 @@ def _check(db: Database, settings: Settings, *, trigger: str, actor: Any, reques
         code = "not_configured" if cfg.license_state != "unreadable" else "license_unreadable"
     else:
         try:
-            with _client() as client:
+            with _client(Guard.of(settings)) as client:
                 idx = fetch_index(client, cfg, min_sequence=int(seqs.get(channel) or 0))
                 index_ok = True
                 seqs[channel] = idx["sequence"]
