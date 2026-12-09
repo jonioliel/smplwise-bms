@@ -5,7 +5,7 @@ import '../components/sw-live-player';
 import '../components/sw-icon';
 import '../components/sw-button';
 import '../components/sw-dialog';
-import './devices-camera-picker';
+import { loadCameraPicker } from './camera-picker-lazy'; // RELEASE-2600-ALL: the picker is a chunk of its own
 import type { IconName } from '../components/sw-icon';
 import { ApiError, apiUrl } from '../api/client';
 import { effectiveTransport, productSettings } from '../api/prefs';
@@ -337,6 +337,7 @@ export class DevicesCameraCard extends LitElement {
 
   connectedCallback() {
     super.connectedCallback();
+    void loadCameraPicker(); // the picker this card's definition names (pickerElement), defined a moment after the first card
     cardBudget.register(this.budgetId, this.onSlot);
     document.addEventListener('visibilitychange', this.onVisibility);
     window.addEventListener(HA_LIVE_CHANGED, this.onLiveChanged);

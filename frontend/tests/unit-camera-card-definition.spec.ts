@@ -15,7 +15,10 @@ test.describe('cameraCardDefinition (source)', () => {
   test('exports the names the library imports', () => {
     expect(card).toMatch(/export function cameraCardDefinition\(\): CameraCardDefinition/);
     expect(card).toMatch(/@customElement\('devices-camera-card'\)/);
-    expect(card).toMatch(/import '\.\/devices-camera-picker'/); // importing the card registers the picker too
+    // RELEASE-2600-ALL (entry budget): the picker is a chunk of its own; a connected card asks for it, so a card's host can draw it
+    expect(card).toMatch(/import \{ loadCameraPicker \} from '\.\/camera-picker-lazy'/);
+    expect(card).toMatch(/connectedCallback\(\) \{\s*super\.connectedCallback\(\);\s*void loadCameraPicker\(\);/);
+    expect(card).not.toMatch(/import '\.\/devices-camera-picker'/);
     const picker = readFileSync(path.join(ROOT, 'frontend/src/screens/devices-camera-picker.ts'), 'utf8');
     expect(picker).toMatch(/@customElement\('devices-camera-picker'\)/);
     expect(card).toMatch(/label: tr\('מצלמה'\)/);

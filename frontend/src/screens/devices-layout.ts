@@ -20,6 +20,7 @@ import { BULK_LOOK_LABEL, BULK_LOOKS, SECTION_BULK, type BulkLook } from './devi
 import { getEntityPool, type PoolEntity } from '../api/devices';
 import { tr } from '../i18n/msg/devices';
 import { gridsKey, jsonClone } from './devices-shared'; // CR-G1-HOME-AREA-2440 (06:PERF-6, 06:DUP-10)
+import { loadCameraPicker } from './camera-picker-lazy'; // RELEASE-2600-ALL: the camera dialog's picker is a chunk of its own
 import { bulkSelect, CARD_TYPES, CARDS_VERSION, findSlot, groupPicks, isCardType, libraryTypes, newCardKey, nextTitle, type AreaEntity, type PickEntity } from './devices-layout-cards';
 
 /**
@@ -881,6 +882,7 @@ export class DevicesLayoutController implements ReactiveController {
   /** The camera picker's dialog: choosing a camera for a new card, or replacing the selected card's camera. */
   private renderCameraPicker(): TemplateResult {
     if (!this.camPick) return html`<sw-dialog data-layout-camera-pick="closed"></sw-dialog>`;
+    void loadCameraPicker(); // the picker's chunk (usually already there: every camera card asks for it)
     const close = () => {
       this.camPick = null;
       this.update();

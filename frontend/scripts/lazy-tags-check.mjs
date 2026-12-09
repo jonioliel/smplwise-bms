@@ -110,6 +110,8 @@ for (const [tag, mod] of routeMap) {
 // CR-SHELL-LAZY-2436 (review 07:F4 a-c, 07:F24, 08:F02): on-demand modules that must never be in the eager closure of main.ts again
 // (an eager import anywhere would pull them - and what they import - back into the entry chunk).
 const NOT_IN_ENTRY = [
+  'screens/devices-camera-picker.ts', // RELEASE-2600-ALL: the area layout editor's camera picker (screens/camera-picker-lazy.ts)
+  'components/notify-detail.ts', // RELEASE-2600-ALL: the notification center's detail view (components/notify-center.ts)
   'screens/schedule-editor.ts', // the device popup's schedule editor (components/device-activity)
   'tickets/ticket-create.ts', // the device popup's new-ticket form
   'components/sw-second-factor.ts', // the user menu's second factor section, with its QR library
