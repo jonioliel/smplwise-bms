@@ -11,6 +11,7 @@ import os
 import threading
 import time
 
+import pytest
 from conftest import as_user
 from fastapi.testclient import TestClient
 
@@ -31,6 +32,7 @@ def _cams(c: TestClient, n: int) -> list[str]:
     return [c.post("/api/v1/cameras", json={"channel": i + 1, "alias": f"מצלמה {i + 1}"}).json()["id"] for i in range(n)]
 
 
+@pytest.mark.timing_lane  # wall-clock: the gate's timing lane (a loaded host makes /me slow for reasons of its own)
 def test_128_parallel_snapshots_of_a_slow_recorder_do_not_stall_the_api(settings, monkeypatch):
     cameras_router._reset_for_tests()
     c, s = _client(settings)
@@ -66,6 +68,42 @@ def test_128_parallel_snapshots_of_a_slow_recorder_do_not_stall_the_api(settings
         assert len(codes) == 128 and set(codes) <= {200, 503}
         assert codes.count(200) >= cameras_router.SNAP_PER_RECORDER  # the slots that were free fetched
         assert all(r == str(cameras_router.SNAP_RETRY_AFTER_S) for code, r in zip(codes, retry) if code == 503)
+    cameras_router._reset_for_tests()
+
+
+def test_128_requests_to_a_recorder_whose_slots_are_all_taken_all_answer_without_waiting_for_them(settings, monkeypatch):
+    """The same probe without a clock: while every slot of the recorder is held, all 128 requests answer (503: no stored picture)
+    and none waits for a slot to come free (before the fix they all queued until the slots were released)."""
+    cameras_router._reset_for_tests()
+    c, s = _client(settings)
+    with c:
+        c.headers.update(as_user("joni"))
+        c.get("/api/v1/me")
+        cams = _cams(c, 128)
+        monkeypatch.setattr(cameras_router, "_fetch_snapshot", lambda *_a: JPEG)
+        rid = c.get("/api/v1/cameras").json()["cameras"][0]["recorder_id"]
+        sem = cameras_router._recorder_slot(rid)
+        for _ in range(cameras_router.SNAP_PER_RECORDER):
+            assert sem.acquire(timeout=1)
+        codes: list[int] = []
+
+        def one(cam_id: str) -> None:
+            codes.append(c.get(f"/api/v1/cameras/{cam_id}/snapshot.jpg").status_code)
+
+        threads = [threading.Thread(target=one, args=(x,)) for x in cams]
+        try:
+            for t in threads:
+                t.start()
+            until = time.monotonic() + 20  # one deadline for all (before the fix they would wait for ever)
+            for t in threads:
+                t.join(max(0.0, until - time.monotonic()))
+            assert len(codes) == 128 and set(codes) == {503}, "every request answered while the slots were still held"
+            assert not cameras_router._SNAP_WAITING, "no request is left waiting"
+        finally:
+            for _ in range(cameras_router.SNAP_PER_RECORDER):
+                sem.release()
+            for t in threads:
+                t.join(60)
     cameras_router._reset_for_tests()
 
 

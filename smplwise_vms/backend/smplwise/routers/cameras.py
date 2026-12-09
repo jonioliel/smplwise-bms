@@ -241,7 +241,7 @@ def snapshot(camera_id: str, request: Request, principal: Principal = Depends(cu
                         # serves the stored picture (X-Snapshot-Stale) or a retryable 503 (Retry-After). Queued requests held the shared
                         # worker pool (40 threads), and with an area of 128 cards every other route (sign-in, alarms, doors) waited.
                         slot = _recorder_slot(None if manual else cam["recorder_id"])
-                        if not _take_slot(slot):
+                        if not _take_slot(slot, cam["recorder_id"]):
                             raise snapshot_busy()  # not remembered in _SNAP_LAST: the next request asks the recorder again
                         try:
                             data = _fetch_snapshot(settings, cam, rs, manual)
@@ -303,9 +303,31 @@ def busy_answer(request: Request, conn: sqlite3.Connection, principal: Principal
                         headers={"Retry-After": str(SNAP_RETRY_AFTER_S), "Cache-Control": "no-store"})
 
 
-def _take_slot(slot: Any) -> bool:
-    """A recorder slot within SNAP_SLOT_WAIT_S (a camera with its own address has none to take)."""
-    return True if isinstance(slot, contextlib.nullcontext) else bool(slot.acquire(timeout=SNAP_SLOT_WAIT_S))
+SNAP_WAITERS = 4  # requests that may wait for one recorder's slot at the same time; past them a request does not wait at all
+_SNAP_WAITING: dict[str, int] = {}
+
+
+def _take_slot(slot: Any, recorder_id: str | None = None) -> bool:
+    """A recorder slot within SNAP_SLOT_WAIT_S (a camera with its own address has none to take). Only SNAP_WAITERS requests wait for
+    one recorder at a time; any further one answers at once, so 128 cards cost the worker pool 4 x 0.2 s, not 124 x 0.2 s."""
+    if isinstance(slot, contextlib.nullcontext):
+        return True
+    if slot.acquire(blocking=False):
+        return True
+    key = recorder_id or ""
+    with _SNAP_GUARD:
+        if _SNAP_WAITING.get(key, 0) >= SNAP_WAITERS:
+            return False
+        _SNAP_WAITING[key] = _SNAP_WAITING.get(key, 0) + 1
+    try:
+        return bool(slot.acquire(timeout=SNAP_SLOT_WAIT_S))
+    finally:
+        with _SNAP_GUARD:
+            left = _SNAP_WAITING.get(key, 1) - 1
+            if left > 0:
+                _SNAP_WAITING[key] = left
+            else:
+                _SNAP_WAITING.pop(key, None)
 
 
 def _give_slot(slot: Any) -> None:
@@ -568,6 +590,7 @@ def _reset_for_tests() -> None:
     _SNAP_LOCKS.clear()
     _SNAP_LAST.clear()
     _SNAP_RECORDER.clear()
+    _SNAP_WAITING.clear()
 
 
-register_reset(__name__, ("_CAPS_CACHE", "_ZONES_CACHE", "_SNAP_LOCKS", "_SNAP_LAST", "_SNAP_RECORDER"), _reset_for_tests)  # CR-SINGLETONS-REST-2480: module-level tables (tests/test_singletons_registered.py)
+register_reset(__name__, ("_CAPS_CACHE", "_ZONES_CACHE", "_SNAP_LOCKS", "_SNAP_LAST", "_SNAP_RECORDER", "_SNAP_WAITING"), _reset_for_tests)  # CR-SINGLETONS-REST-2480: module-level tables (tests/test_singletons_registered.py)
