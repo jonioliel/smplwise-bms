@@ -1021,4 +1021,5 @@ export const en = {
   'שחזר הכל': 'Restore all',
   'כפי שהמכשיר מדווח': 'As the device reports it',
   'כשעוזבים את הכפתור': 'When the button is let go',
+  'פותח מנעול של עמדה בקריאה בלבד – לא יופעל': 'Opens a lock of a read-only station – it will not run',
 };
