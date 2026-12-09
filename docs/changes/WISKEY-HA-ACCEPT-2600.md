@@ -24,6 +24,7 @@ generic: any vendor delivery that follows the folder contract below can be run.
 | `scripts/wiskey_accept/install_runner_env.sh` | idempotent runner setup (uv, Python 3.14.10, wheelhouse, Arx mirror, probes); `--check` is read-only |
 | `scripts/wiskey_accept/setup_system_user.sh` | **owner approval only**: the dedicated system user for the stronger isolation mode |
 | `scripts/wiskey_accept/selftest_run_vendor_acceptance.py` | tests on fake deliveries (PC + Linux) |
+| `scripts/wiskey_accept/install_removal_check.py` (+ `ha_lifecycle_driver.py`, `selftest_install_removal_check.py`) | install a signed package from its zip into a throwaway HA, remove it, check the clean-removal checklist (section below) |
 
 ## The delivery folder contract (what the harness accepts)
 
@@ -160,6 +161,136 @@ no groups.
 Runs the script directly (Windows: inside a Job Object so a timeout ends the whole msys/python tree). The verdict can
 never be `PASS` (`REVIEW` at best, "not acceptance evidence") and the INBOX line says `TEST MODE`.
 
+## Install-from-zip and clean-removal check (`install_removal_check.py`, added 09.12)
+
+Purpose: the Arx-WisKey reply of 09.12 (private, section 8.5) says that after a signed **lab-channel** package is delivered,
+Arx installs it on the runner **from the zip, through the install path, on an empty synthetic HA 2026.11**, removes it from
+the same HA and checks the vendor's clean-removal checklist (private vendor data: entities, devices, config entries,
+`.storage`, services, files under `custom_components`, background tasks). This is the tool for that proof. **No package
+exists yet; nothing of the vendor has been run by it.**
+
+| file | what |
+|---|---|
+| `scripts/wiskey_accept/install_removal_check.py` | orchestrator (stdlib + the Arx verifier): verify, build the HA venv offline, phases, install/uninstall, diff, report |
+| `scripts/wiskey_accept/ha_lifecycle_driver.py` | runs INSIDE the sandbox with the HA venv's Python: one HA lifecycle phase, writes a JSON snapshot |
+| `scripts/wiskey_accept/selftest_install_removal_check.py` | hermetic self-test on a synthetic package signed with a key generated in the test |
+
+### One run
+
+1. **Verification first** - a private copy of the zip (outside the sandboxed area) is checked with Arx's own verifier,
+   `smplwise_vms/backend/smplwise/services/wiskey_package_verify.py`, loaded from a file path, with **only** the pinned key
+   `--key-id wiskey-2026-12` from `wiskey_package_keys.json` and the lab-site rule (`site_is_lab=True`, the same as
+   `scripts/wiskey_pkg_verify.py --site lab` and the Arx package screen at a lab site), with the delivered file name.
+   On top, the contract policy: an empty `rollback_safe_to` is refused (reply 09.12, 8.2), `ha_min` must not exceed the HA
+   under test. `arx_min` / `bridge_min` are recorded as info (the Arx screen checks them against the running Arx). The
+   output is `VERIFY.txt` in the CLI's format. **A refused package is never extracted** (`REFUSED`, exit 2; a test
+   asserts the synthetic config does not even exist). The delivered file is hashed again at the end (`package_unchanged`).
+2. **Runner guard** (Linux): no start while a `gate*` unit, Playwright **or another `wkha*` unit** (e.g. a vendor HA run)
+   is active.
+3. **HA venv, offline** (sandboxed phase `venv`, no package code): `python3.14.10 -m venv`, then `pip install --no-index
+   --find-links <wheelhouse> --prefer-binary -r <lock>` (+ the package manifest's `requirements`, constrained by the lock),
+   `pip freeze` kept as evidence, `homeassistant == 2026.11.1` asserted. The lock is the vendor HA kit's lock (`name==version`
+   lines only, the same rule as the harness); a line naming the integration's own distribution is dropped (its code comes
+   from the signed zip only). `--ha-python` uses a prebuilt environment instead.
+4. **Synthetic, empty HA config**: `configuration.yaml` with only `homeassistant:` (UTC, metric, lat/long 0), `logger:` and
+   `http:` bound to `127.0.0.1:<free high port>` (no LAN listener; Landlock allows ports >= 1024); an empty
+   `custom_components/`. Phase `boot` (HA's first start writes its first-run files) and phase `baseline` (second start,
+   snapshot). Two starts so files HA writes only on a second start do not show up as leftovers.
+5. **Install the Arx way** (`services/wiskey_package.py` `_install` without the Arx store/state): sweep old hidden folders,
+   `extract_component()` into `custom_components/.wiskey-arx-staging-<hex>` - every file checked against the verified
+   manifest while it is written - then a rename to `custom_components/<domain>`; tree integrity compared with the manifest.
+   The staging/old prefixes are tested to match the service file.
+6. Phase `install`: HA starts, the integration is added through its **config flow** with the operator's `FLOW.json`
+   (`{"source": "user", "steps": [{"user_input": {...}}]}`; a form with required fields and no supplied step fails with the
+   field names - nothing is guessed), the entry must reach `loaded`, settle, snapshot `installed`; then
+   `config_entries.async_remove()` for every entry of the domain (its `require_restart` answer is recorded),
+   `async_block_till_done(wait_background_tasks=True)` twice, snapshot `removed`; HA stops.
+7. **Uninstall**: there is **no Arx uninstall path yet** (the vendor checklist notes the full-removal path is unverified);
+   the check uses the install swap's pattern - sweep, rename `custom_components/<domain>` aside, delete it.
+8. Phase `after_restart`: HA starts on the **same config**, snapshot, stops.
+9. **Diff** against the empty baseline, one row per checklist surface; `RESULT.json`, `SUMMARY.md` (Hebrew + English
+   per row), `VERIFY.txt`, `harness.log`, `phases/*.json` (driver snapshots), `files/*.json` (file snapshots), `ha-logs/`,
+   `pip-freeze.txt`; every evidence file's sha256 is in `RESULT.json` and in the summary row.
+
+Every HA phase and the venv build run through `run_vendor_acceptance.build_command`/`run_phase`: the same
+`--isolation landlock` (systemd-run --user + Landlock/seccomp, TCP only to ports >= 1024) or `--isolation system-user`
+(`wiskeyrun`, `ProtectHome=tmpfs`, `ProtectSystem=strict`, `NoNewPrivileges`, `RestrictSUIDSGID`, `IPAddressDeny=any` +
+localhost; the run's `box/` is handed over before and taken back after every phase), `MemoryMax=4G` default, 15 min per
+HA phase, 30 min for the venv. The Python 3.14.10 installation is mounted read-only, the wheelhouse read-only in the venv
+phase only. Run ids `wkha-rm-...` (the sudoers rule wants `wkha-`). `PYTHONDONTWRITEBYTECODE=1` in the HA phases.
+
+### What a row checks
+
+| row | after removal (same process, drained) | after restart |
+|---|---|---|
+| entities | registry entries with platform = domain or of the removed entries, live entities of the domain's entity platforms, states of the entity ids created at install | same |
+| devices | devices with an identifier of the domain or linked to the removed entries | same |
+| config entries | entries of the domain (any state) | same |
+| services | services registered under the domain | same |
+| storage | new/changed files in the HA config (file snapshots taken by the harness after HA stopped) that name the domain or contain the domain, an entry id, a device id, an entity id or a (>= 8 chars) unique id; also new files under the run's HOME/TMPDIR | same, after the uninstall |
+| code | (n/a: the files are still installed by design) | `custom_components/<domain>` gone, no `.wiskey-arx-staging-*` / `.wiskey-arx-old-*`, nothing else new under `custom_components`, the HA venv unchanged (metadata of every file vs. right after the build) |
+| background tasks | asyncio tasks (HA's tracked, background and every loop task), loop timers, ready callbacks, bus listeners, threads and `hass.data` keys whose code (callback, coroutine chain, HassJob target, partial, bound method, class) lives in `custom_components/<domain>`; the counts of every inspected kind are listed | same + any module `custom_components.<domain>` imported |
+
+Row results: `PASS` (clean in both), `PASS_AFTER_RESTART` (clean only after the restart - the checklist allows a restart
+when the removal needs one; recorded), `REVIEW` (storage: a new file that has no reference to the integration and is not
+the store of a core integration loaded in the baseline - a person decides), `FAIL` (a leftover after the restart),
+`NOT_RUN` (no snapshot). Each leftover names the stage it first appeared in (`before_install` / `install` / `removal`).
+Verdict: `REFUSED` (verification) / `NOT_RUN` / `ERROR` (a phase failed: venv, HA start, timeout) / `FAIL` (the
+integration did not reach `loaded`, or a row `FAIL`) / `REVIEW` (a `REVIEW` row, no entity created, the drain timed out) /
+`PASS`. Test mode (`--test-keys`, `--isolation none`, `--driver`) turns `PASS` into `TEST_PASS`: not acceptance evidence.
+
+Recorded interpretations (for the owner / WisKey to confirm, not silently resolved):
+
+- **HA's own deleted-entity / deleted-device records.** After a config entry is removed, HA core keeps a deleted record of
+  each of its entities and devices in `core.entity_registry` / `core.device_registry` (so a re-added integration gets its
+  ids back; core purges them later). The integration cannot remove them. The check lists them as notes per row and leaves
+  them out of the storage scan; it does **not** count them as leftovers. The checklist row "zero records in the entity
+  registry" may mean otherwise - open question to WisKey.
+- `PASS_AFTER_RESTART` counts as passing (checklist wording "if a restart is required for the removal, repeat the checks
+  after it").
+- Python cannot unload modules: the integration's modules stay imported in the removal process until the restart (a note);
+  after the restart an imported `custom_components.<domain>` module is a `FAIL`.
+
+Residual gaps (honest list):
+
+- The `installed` / `removed` runtime snapshots are produced inside the process that runs the integration; a hostile
+  integration could falsify them. The file snapshots (taken by the harness after HA stopped) and the `after_restart`
+  snapshot (the integration's files are gone) do not depend on its cooperation; a venv `.pth` planted by it would show in
+  the code row. Isolation still bounds what it can reach.
+- What counts as a "synthetic station" is up to the vendor: the check adds exactly what `FLOW.json` says. A station that
+  must be reachable over the network can only be a local one on a port >= 1024 (landlock) / localhost (system-user).
+- `arx_min` / `bridge_min` are not checked here (the Arx package screen does that against the running Arx).
+
+Exit codes: 0 `PASS`/`TEST_PASS`/`VERIFIED_NOT_RUN` (`--verify-only`: verification + a trial extraction, no HA), 1
+`FAIL`/`REVIEW`/`ERROR`, 2 `REFUSED`, 3 `NOT_RUN`, 64 usage.
+
+### Self-test
+
+`selftest_install_removal_check.py` builds a tiny **synthetic** integration (`config_flow`, one sensor with a device, one
+service, a `Store` file, a background task; its leaks switched by a `fake_behaviour.json` in the package) with the Arx
+reference builder `build_package()`, signed with an ed25519 key **generated in the test**; the keys file handed to the
+check is a temp file holding only that test key (`--test-keys`). Default level: end to end with a **fake HA driver**
+(same CLI and JSON as the real one, files instead of a real HA) and `--isolation none`: verification refusals (wrong
+key, unpinned key id, a tampered file, empty `rollback_safe_to`, the pinned key missing), the Arx-style extraction,
+clean removal (`TEST_PASS`, all 7 rows `PASS`, HA tombstones as notes, evidence hashes re-checked), a storage leak, a
+persisted entity + device, runtime-only leaks (`PASS_AFTER_RESTART`), an unattributed file (`REVIEW`), a flow without
+input, an integration that does not load; plus pieces (ownership of callbacks/partials/bound methods/timers/tasks,
+tombstone stripping, core-store attribution, lock filter, the system-user command, the staging names). Real-HA level
+(`WKA_REALHA_PYTHON` or `WKA_REALHA_BASE_PYTHON` + `WKA_REALHA_WHEELHOUSE` + `WKA_REALHA_LOCK`; runner, idle only):
+the same synthetic integration, clean and leaky, on the real HA 2026.11.1 with the real driver.
+
+Results (09.12, actually run):
+
+- PC (Windows 11, Python 3.12.10, cryptography 50.0.2): `python scripts/wiskey_accept/selftest_install_removal_check.py`
+  -> **23 run, 21 OK, 2 skipped** (the two real-HA tests: no HA on the PC). The existing harness self-test on the same
+  branch: 33 run, OK, 4 skipped (unchanged by this work). A deliberate run of the real driver on the PC (no HA installed)
+  ends `ERROR` "No module named 'homeassistant'" with every row `NOT_RUN` - the failure path, not an HA test.
+- Runner: **NOT_RUN** - the runner was busy with the 2.60 Playwright work, and a vendor HA run is waiting for it.
+- The real driver against a real HA 2026.11.1 (`ha_lifecycle_driver.py`): **NOT_RUN** anywhere yet. It uses HA's internal
+  Python API (`bootstrap.async_setup_hass`, `config_entries.flow`, the registries, `async_block_till_done(
+  wait_background_tasks=True)`), written against the HA API as known, with fallbacks where it changed between releases;
+  the first runner run of the real-HA self-test is what validates it.
+
 ## Owner approval items
 
 1. **Dedicated system user** (`setup_system_user.sh`, sudo once): user `wiskeyrun` (system, nologin, no password, no
@@ -232,6 +363,10 @@ uv also created `~/.local/bin/python3.14` (a shim, not on PATH); it was removed 
   the Linux target"; if `pip install` in the offline phase misses a package, the run FAILs with the pip message - that is
   a lock defect to return to the vendor (diagnosis: `--network pip-online`).
 - `--isolation system-user` - command construction tested only (unit test); NOT_RUN on the host (owner approval 1).
+- **Install-from-zip and clean-removal check**: NOT_RUN on the runner (busy) and NOT_RUN against a real HA anywhere; no
+  vendor package exists yet. Only the PC self-test with the fake driver ran (section above). Before the first vendor
+  package: the real-HA self-test on the runner in an idle window, then the vendor's `FLOW.json` (how to add a synthetic
+  station offline) - an open question to WisKey.
 - Landlock-mode behaviour on a full HA suite (asyncio, ffmpeg, local test servers under the AF_UNIX and port rules) is
   untested until the first full run; a sandbox-caused failure shows as `Permission denied`/`EACCES` in `harness.log`.
 
