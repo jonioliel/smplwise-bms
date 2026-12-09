@@ -595,6 +595,81 @@ def test_a_failed_swap_puts_the_old_folder_back(site, monkeypatch):
     assert [p.name for p in (site["cfg"] / "custom_components").iterdir() if p.name.startswith(".")] == []
 
 
+class _Stop(BaseException):
+    """The add-on process stopping (not an OSError: nothing in the module catches it, as nothing runs after a real kill)."""
+
+
+def _hidden(site: dict[str, Any]) -> list[str]:
+    return sorted(p.name for p in (site["cfg"] / "custom_components").iterdir() if p.name.startswith("."))
+
+
+def test_a_stop_between_the_two_renames_puts_the_old_folder_back(site, monkeypatch):
+    """SEC-2600-LOW finding 7: the add-on stops after the old folder was set aside and before the staged one was renamed in. The next
+    status read (GET /wiskey/package) must put the old folder back, not delete it."""
+    accept(site, "2.0.1-rc.12")
+    wp.install(site["settings"], "2.0.1-rc.12", site_is_lab=False)
+    before = tree(site["target"])
+    accept(site, "2.0.1-rc.13")
+    real = Path.rename
+
+    def rename(self: Path, target: Any) -> Any:
+        if self.name.startswith(wp.STAGING_PREFIX):
+            raise _Stop()
+        return real(self, target)
+
+    monkeypatch.setattr(Path, "rename", rename)
+    with pytest.raises(_Stop):
+        wp.install(site["settings"], "2.0.1-rc.13", site_is_lab=False)
+    monkeypatch.setattr(Path, "rename", real)
+    # the crash state: no integration folder, the old tree aside, the staged tree beside it
+    assert not site["target"].exists()
+    hidden = _hidden(site)
+    assert len(hidden) == 2 and sum(n.startswith(wp.OLD_PREFIX) for n in hidden) == 1 and sum(n.startswith(wp.STAGING_PREFIX) for n in hidden) == 1
+    st = wp.status(site["settings"], site_is_lab=False)
+    assert tree(site["target"]) == before and wp.read_installed_version(site["target"]) == "2.0.1-rc.12"
+    assert st["installed"]["state"] == "present" and st["installed"]["version"] == "2.0.1-rc.12" and st["installed"]["integrity"] == "match"
+    assert _hidden(site) == [], "the staged copy is removed, the old one is back in place"
+    assert wp.install(site["settings"], "2.0.1-rc.13", site_is_lab=False)["code"] == "installed"
+    assert wp.read_installed_version(site["target"]) == "2.0.1-rc.13" and _hidden(site) == []
+
+
+def test_the_install_sweep_also_puts_the_old_folder_back(site):
+    """The same crash state found by the next install (not a status read): the old folder comes back first, so the downgrade rules and
+    the backup see the real installed version."""
+    accept(site, "2.0.1-rc.12")
+    wp.install(site["settings"], "2.0.1-rc.12", site_is_lab=False)
+    before = tree(site["target"])
+    cc = site["cfg"] / "custom_components"
+    site["target"].rename(cc / (wp.OLD_PREFIX + "aaaaaaaaaaaa"))
+    accept(site, "2.0.1-rc.11")
+    with pytest.raises(wp.PackageRefused) as exc:
+        wp.install(site["settings"], "2.0.1-rc.11", site_is_lab=False)
+    assert exc.value.code == "downgrade_refused", "the put-back rc.12 is what the downgrade rule compares with"
+    assert tree(site["target"]) == before and _hidden(site) == []
+
+
+def test_with_two_old_folders_and_no_target_nothing_is_deleted(site):
+    accept(site, "2.0.1-rc.12")
+    wp.install(site["settings"], "2.0.1-rc.12", site_is_lab=False)
+    cc = site["cfg"] / "custom_components"
+    shutil.copytree(site["target"], cc / (wp.OLD_PREFIX + "bbbbbbbbbbbb"))
+    site["target"].rename(cc / (wp.OLD_PREFIX + "aaaaaaaaaaaa"))
+    (cc / (wp.STAGING_PREFIX + "cccccccccccc")).mkdir()
+    wp.status(site["settings"], site_is_lab=False)
+    assert not site["target"].exists(), "which folder was the integration last is not known: nothing is guessed"
+    assert _hidden(site) == [wp.OLD_PREFIX + "aaaaaaaaaaaa", wp.OLD_PREFIX + "bbbbbbbbbbbb"], "both kept; only the staging folder went"
+
+
+def test_an_old_folder_beside_a_present_target_is_still_removed(site):
+    accept(site, "2.0.1-rc.12")
+    wp.install(site["settings"], "2.0.1-rc.12", site_is_lab=False)
+    before = tree(site["target"])
+    cc = site["cfg"] / "custom_components"
+    shutil.copytree(site["target"], cc / (wp.OLD_PREFIX + "aaaaaaaaaaaa"))
+    wp.status(site["settings"], site_is_lab=False)
+    assert _hidden(site) == [] and tree(site["target"]) == before
+
+
 def test_rollback_restores_the_newest_backup(site):
     accept(site, "2.0.1-rc.12", rollback_safe_to="2.0.1-rc.10")
     accept(site, "2.0.1-rc.13", rollback_safe_to="2.0.1-rc.12")

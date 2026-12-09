@@ -481,12 +481,31 @@ def _record_of(manifest: dict[str, Any], zip_sha256: str, source: str) -> dict[s
 
 def _sweep(cc: Path) -> None:
     """Remove the hidden staging / old folders an interrupted run of THIS module left in custom_components (only those names, only real
-    folders, never a link, never anything else)."""
+    folders, never a link, never anything else).
+
+    SEC-2600-LOW finding 7: when the add-on stopped between the two renames of `_swap`, the integration folder is absent and the
+    previous tree sits in a `.wiskey-arx-old-*` folder - the only in-place copy. Then exactly one such folder is renamed back, never
+    deleted; with more than one it is not known which was the integration last, so all are kept and nothing is guessed (the backup
+    under <data>/wiskey/backups stays for the administrator's rollback). Old folders are deleted only while the integration folder exists."""
     if not cc.is_dir():
         return
+    target = cc / DOMAIN
+    olds = [p for p in cc.iterdir() if p.name.startswith(OLD_PREFIX) and p.is_dir() and not p.is_symlink()]
+    if olds and not os.path.lexists(target):
+        if len(olds) == 1:
+            try:
+                olds[0].rename(target)
+                log.warning("WisKey: an interrupted folder swap was found; the previous integration folder was put back")
+            except OSError as exc:  # kept aside as it is; the next sweep tries again
+                log.warning("WisKey: putting back the previous integration folder failed (%s); it is kept", type(exc).__name__)
+        else:
+            log.warning("WisKey: the integration folder is missing and %d set-aside folders exist; none is removed", len(olds))
+        olds = []
     for p in cc.iterdir():
-        if p.name.startswith((STAGING_PREFIX, OLD_PREFIX)) and p.is_dir() and not p.is_symlink():
+        if p.name.startswith(STAGING_PREFIX) and p.is_dir() and not p.is_symlink():
             shutil.rmtree(p, ignore_errors=True)
+    for p in olds:
+        shutil.rmtree(p, ignore_errors=True)
 
 
 def _utc_stamp() -> str:
