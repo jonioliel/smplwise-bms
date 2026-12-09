@@ -244,12 +244,6 @@ export const liveCameraStyles = [css`
       place-items: center;
       cursor: pointer;
     }
-    .modes {
-      display: flex;
-      gap: 6px;
-      flex-wrap: wrap;
-      margin-block-start: 10px;
-    }
     .grid {
       display: grid;
       grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);

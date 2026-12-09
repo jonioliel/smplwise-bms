@@ -695,7 +695,6 @@ export class LiveCamera extends LitElement {
   @state() private playerStatus = '';
   @state() private playerTransport = '';
   @state() private posterBust = Date.now();
-  @state() private ptzMode: 'presets' | 'track' | 'patrol' = 'presets';
   @query('sw-live-player') private player?: SwLivePlayer;
   /** CR-028: casting this camera to a screen. `castShown` = the server says there is at least one screen to list (the button exists only then). */
   @state() private castShown = false;
@@ -1210,8 +1209,9 @@ export class LiveCamera extends LitElement {
     </details>`;
   }
 
-  /** The demo camera (no backend). PLAYER-MINIMAP-2600: no PTZ joystick - its four arrows moved nothing (no dead control, as the zoom
-   * pair before it). A real installation never drew one: PTZ there is the device's capability badge only (renderCaps). */
+  /** The demo camera (no backend). PLAYER-MINIMAP-2600: no PTZ joystick and no PTZ mode chips (saved positions, auto tracking, patrol) -
+   * the arrows moved nothing and the chips only changed which chip was lit (no dead control, as the zoom pair before them). A real
+   * installation never drew either: PTZ there is the device's capability badge only (renderCaps). */
   private renderDemo() {
     const cam = demoWall.find((c) => c.id === this.cameraId) ?? demoWall[0];
     const canView = cam.state === 'live' || cam.state === 'stale';
@@ -1238,11 +1238,7 @@ export class LiveCamera extends LitElement {
         </div>
       </div>
       ${cam.ptz
-        ? html`<div class="modes">
-            <sw-chip icon="bookmark" ?selected=${this.ptzMode === 'presets'} @click=${() => (this.ptzMode = 'presets')}>${heT('videoCopy.presets')}</sw-chip>
-            <sw-chip icon="target" ?selected=${this.ptzMode === 'track'} @click=${() => (this.ptzMode = 'track')}>${tr('מעקב אוטומטי')}</sw-chip>
-            <sw-chip icon="route" ?selected=${this.ptzMode === 'patrol'} @click=${() => (this.ptzMode = 'patrol')}>${tr('סיור')}</sw-chip>
-          </div>`
+        ? nothing
         : html`<div class="note" style="margin-block-start:8px">${tr('PTZ ושמע אינם מוצגים במצלמה זו: היכולת לא אומתה. פקד שלא נתמך מוסתר או מוסבר, לא מדומה.')}</div>`}
       </div><div class="stage-side">
       <div class="grid">

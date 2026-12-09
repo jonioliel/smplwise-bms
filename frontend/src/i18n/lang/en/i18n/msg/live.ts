@@ -387,13 +387,6 @@ export const en = {
   'מיקרופון': 'Microphone',
   'שמע': 'Audio',
   'צילום מסך': 'Screenshot',
-  'בקרת PTZ': 'PTZ control',
-  'למעלה': 'Up',
-  'למטה': 'Down',
-  'שמאלה': 'Left',
-  'ימינה': 'Right',
-  'מעקב אוטומטי': 'Auto tracking',
-  'סיור': 'Patrol',
   'PTZ ושמע אינם מוצגים במצלמה זו: היכולת לא אומתה. פקד שלא נתמך מוסתר או מוסבר, לא מדומה.':
     'PTZ and audio are not shown for this camera: the capability was not verified. An unsupported control is hidden or explained, never faked.',
   'הקלטה': 'Recording',
