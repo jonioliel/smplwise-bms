@@ -30,9 +30,13 @@ No body, no query string, no cookie, no site name, no address, no hardware data.
 a pre-signed URL) gets only the `User-Agent`: the license never leaves the source's origin, also not after a redirect (Arx follows at
 most 3 redirects itself, https only, and builds the headers again for every hop).
 
+When the administrator changes the address to another origin, Arx deletes the stored license unless the same change carries a new one,
+and forgets the old source's highest sequence, last index and refused packages (section 7).
+
 ## 3. The index
 
-`GET <source>/v1/<channel>/index.json` - `<channel>` is `stable` or `lab`.
+`GET <source>/v1/<channel>/index.json` - `<channel>` is `stable` or `lab`. Read with the same deadline as a download (10 minutes per
+attempt; past it `feed_unavailable`, retried as a 5xx).
 
 The answer (`200`, at most 1 MiB) is an envelope:
 
@@ -116,8 +120,9 @@ shown with a download button. `too_large` and `wrong_channel` rows are audited o
   (`package_refused`, the findings kept with the result).
 - Accepted: stored in the package store (`<data>/wiskey/packages/<version>/`, source `feed`) and listed on the WisKey version screen as
   "downloaded, ready to install". The downloaded file is removed in every case.
-- A package refused for its content (`size_mismatch`, `hash_mismatch`, `package_refused`, `version_conflict`) is remembered by sha256 and
-  not downloaded again by the schedule; the administrator's explicit download tries it again. A fix is a new version (contract section 5).
+- A package refused for its content (`hash_mismatch`, `package_refused`, `version_conflict`) is remembered by sha256 and not downloaded
+  again by the schedule; the administrator's explicit download tries it again. A fix is a new version (contract section 5). A
+  `size_mismatch` is not remembered (a proxy that closed the download early must not block that version): the next check tries again.
 
 ## 6. Answers and failures
 
@@ -130,7 +135,7 @@ shown with a download button. `too_large` and `wrong_channel` rows are audited o
 | `404` on a package | `package_missing` | none | after the interval |
 | `429`, `5xx` | `feed_unavailable` (`download_failed` for a package) | 3 attempts, waits 2 s and 8 s | in 1 h (or the interval, when shorter) |
 | no connection, DNS, TLS, timeout, cut stream | `feed_offline` (`download_failed` / `feed_offline` for a package) | 3 attempts, waits 2 s and 8 s | in 1 h (or the interval, when shorter) |
-| other status | `feed_bad_answer` | none | after the interval |
+| other status, or an answer that cannot be read (a bad content encoding, a bad redirect address) | `feed_bad_answer` | none | after the interval |
 | redirect to non-https, or more than 3 | `redirect_refused` | none | after the interval |
 | envelope / index not as section 3 | `index_invalid`, `index_too_large`, `index_unknown_key`, `index_signature_bad`, `index_wrong_channel`, `index_expired`, `index_replayed` | none | after the interval |
 
@@ -142,7 +147,7 @@ system's normal certificate check (no pinning, no "insecure" switch). The respon
 | Setting | Key | Default |
 |---|---|---|
 | Source address (https only, no user, query or fragment) | `wiskey.package.feed.url` | empty (off) |
-| License key (write-only; sealed with the installation key; shown as "set, ending in 1234") | `wiskey.package.feed.license` | empty |
+| License key (write-only; sealed with the installation key; shown as "set, ending in 1234", the last 4 only for a key of 16 or more characters; deleted when the address moves to another origin without a new key) | `wiskey.package.feed.license` | empty |
 | Channel | `wiskey.package.feed.channel` | `stable` (`lab` only at a site marked as the lab; a customer site always reads `stable`) |
 | Check interval, hours (0 = off, max 168) | `wiskey.package.feed.interval_h` | 12 |
 | Automatic download | `wiskey.package.feed.auto_download` | on |
@@ -158,7 +163,7 @@ The keys are kept by the settings backup (`wiskey.package.` prefix): never expor
 | `wiskey.feed.downloaded` | a package was downloaded, verified and stored (version, sha256, size, channel, trigger) |
 | `wiskey.feed.rejected` | a package was refused (reason = the code; the verifier's finding codes) |
 | `wiskey.feed.auto_installed` | an automatic installation (allowed / denied) |
-| `settings.changed` | one row per changed key; the license as `set` / `unset`, never its value |
+| `settings.changed` | one row per changed key; the license as `set` / `unset`, never its value (`reason: origin_changed` when an address change deleted it); the address with `before_host` / `after_host` (host names only, no path or query) |
 
 Never in a log line, an audit row, the state file or an answer: the license key (only its last 4 characters on the screen), a
-signature, index or package bytes, a package address.
+signature, index or package bytes, a package address (the state file keeps the index rows without `url`).

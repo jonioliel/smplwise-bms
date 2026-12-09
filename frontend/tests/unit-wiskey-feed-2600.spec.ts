@@ -1,8 +1,8 @@
 import { test, expect } from '@playwright/test';
 import {
-  feedChanges, feedTone, feedUrlOk, intervalChoices, licenseOk, offeredRows, readyRows, type FeedView, type PackageRow, type PackageView,
+  feedChanges, feedTone, feedUrlOk, intervalChoices, licenseNote, licenseOk, offeredRows, readyRows, type FeedView, type PackageRow, type PackageView,
 } from '../src/api/wiskey-package';
-import { WP_KEYS, WP_TABLES, wptOf } from '../src/i18n/wiskey-package';
+import { WP_KEYS, WP_TABLES, wpt, wptOf } from '../src/i18n/wiskey-package';
 import { en as EN_PACK } from '../src/i18n/lang/en/i18n/wiskey-package';
 
 // WISKEY-FEED-2600: the pure rules of the "updates source" panel (src/api/wiskey-package.ts) and its words (src/i18n/wiskey-package.ts).
@@ -96,4 +96,13 @@ test('every word of the panel has Hebrew and English, and every closed code of t
   for (const code of ['up_to_date', 'available', 'downloaded', 'installed']) expect(wptOf('fd_', code, 'he'), code).not.toBeNull();
   // no platform name on the face (the platform is "תשתית המערכת")
   for (const k of WP_KEYS) expect(`${WP_TABLES.he[k]} ${en[k]}`, k).not.toMatch(/Home Assistant/);
+});
+
+test('review fix 09.12: the stored license line shows the last 4 only when the server gives them (a license of 16 or more)', () => {
+  expect(licenseNote(view())).toBe('fLicenseSet');
+  expect(licenseNote(view({ license_last4: null }))).toBe('fLicenseSetShort');
+  expect(licenseNote(view({ license_set: false, license_last4: null }))).toBe('fLicenseUnset');
+  expect(licenseNote(view({ license_set: false, license_unreadable: true, license_last4: null }))).toBe('fLicenseUnreadable');
+  expect(wpt(licenseNote(view({ license_last4: null })), { last4: '' }, 'en')).toBe('Set. Leaving the field empty keeps it.');
+  expect(wpt('fUrlHint', undefined, 'en')).toMatch(/deletes the stored license key/);
 });

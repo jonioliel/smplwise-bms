@@ -79,6 +79,8 @@ RETRY_AFTER_TRANSIENT_S = 3600  # after an offline / 5xx check the next one is i
 CONNECT_TIMEOUT_S = 10.0
 READ_TIMEOUT_S = 30.0
 DOWNLOAD_DEADLINE_S = 600.0
+INDEX_DEADLINE_S = DOWNLOAD_DEADLINE_S  # a source that trickles the index bytes is cut, as a download is (it holds the run lock)
+LAST4_MIN_LEN = 16  # the last 4 characters of a shorter license would be too large a part of it
 ATTEMPTS = 3
 BACKOFF_S: tuple[float, ...] = (2.0, 8.0)
 MAX_REDIRECTS = 3
@@ -103,6 +105,8 @@ _REL_PATH = re.compile(r"^[A-Za-z0-9._~-]+(?:/[A-Za-z0-9._~-]+)*$")
 ENVELOPE_FIELDS = ("format", "key_id", "index", "signature")
 INDEX_FIELDS = ("format", "kind", "channel", "sequence", "generated_at", "expires_at", "key_id", "packages")
 ENTRY_FIELDS = ("version", "channel", "sha256", "size", "url", "min_arx", "rollback_safe_to")
+STORED_ENTRY_FIELDS = tuple(f for f in ENTRY_FIELDS if f != "url")  # feed.json keeps no package address (it may be pre-signed)
+REMEMBERED_DOWNLOAD_CODES = frozenset({"hash_mismatch"})  # a size_mismatch may be a proxy that closed early: tried again
 
 # test seams: the HTTP transport (httpx.MockTransport), the clock, the sleep between retries
 TRANSPORT: httpx.BaseTransport | None = None
@@ -201,7 +205,7 @@ class Config:
 
     @property
     def license_last4(self) -> str | None:
-        return self.license[-4:] if self.license else None
+        return self.license[-4:] if self.license and len(self.license) >= LAST4_MIN_LEN else None
 
 
 def _flag(conn: sqlite3.Connection, key: str, default: bool) -> bool:
@@ -236,10 +240,37 @@ def read_config(conn: sqlite3.Connection, data_dir: Path) -> Config:
                   auto_install=_flag(conn, AUTO_INSTALL_KEY, False), lab_site=wp.lab_site(conn))
 
 
+def _origin_of(raw: str | None) -> tuple[str, str, int] | None:
+    """The origin (scheme, host, port) of a stored or typed address; None when there is none or it cannot be read."""
+    if not raw:
+        return None
+    try:
+        return _origin(raw)
+    except ValueError:
+        return None
+
+
+def _host_of(raw: str | None) -> str | None:
+    """The host name of an address for an audit row (with the port when it is not 443): never a path or a query."""
+    o = _origin_of(raw)
+    if o is None or not o[1]:
+        return None
+    return o[1] if o[2] == 443 else f"{o[1]}:{o[2]}"
+
+
+def _origin_key(raw: str | None) -> str | None:
+    o = _origin_of(raw)
+    return f"{o[0]}://{o[1]}:{o[2]}" if o else None
+
+
 def update_settings(conn: sqlite3.Connection, data_dir: Path, changes: Mapping[str, Any]) -> list[dict[str, Any]]:
     """Apply an administrator's change. `changes` keys: url (str, "" clears), license (str), clear_license (bool), channel, interval_h,
     auto_download, auto_install. Raises FeedError (422 / 409) before anything is written. Returns one row per changed key:
-    {key, before, after} - the license as `set` / `unset`, never its value."""
+    {key, before, after} - the license as `set` / `unset`, never its value; the address also with `before_host` / `after_host`.
+
+    A change of the source's origin (scheme, host, port) deletes the stored license unless the same change carries a new one (the
+    license was given for the old source and must never reach another one), and forgets the old source's replay floor, index and
+    refused packages."""
     cfg = read_config(conn, data_dir)
     rows: list[dict[str, Any]] = []
     url = changes.get("url")
@@ -259,10 +290,13 @@ def update_settings(conn: sqlite3.Connection, data_dir: Path, changes: Mapping[s
     if interval is not None and not (type(interval) is int and 0 <= interval <= INTERVAL_MAX_H):
         raise FeedError("interval_invalid", 422)
 
-    if url is not None and url != (get_setting(conn, URL_KEY) or ""):
-        before = "set" if get_setting(conn, URL_KEY) else "unset"
+    old_url = get_setting(conn, URL_KEY) or ""
+    origin_changed = False
+    if url is not None and url != old_url:
         set_setting(conn, URL_KEY, url)
-        rows.append({"key": URL_KEY, "before": before, "after": "set" if url else "unset"})
+        rows.append({"key": URL_KEY, "before": "set" if old_url else "unset", "after": "set" if url else "unset",
+                     "before_host": _host_of(old_url), "after_host": _host_of(url)})
+        origin_changed = _origin_key(old_url) != _origin_key(url)
     if lic is not None:
         try:
             blob = connection_store.seal_wiskey_feed_license(data_dir, lic)
@@ -270,9 +304,14 @@ def update_settings(conn: sqlite3.Connection, data_dir: Path, changes: Mapping[s
             raise FeedError("license_store_failed", 500) from None
         set_setting(conn, LICENSE_KEY, blob)
         rows.append({"key": LICENSE_KEY, "before": cfg.license_state, "after": "set"})
-    elif changes.get("clear_license") and get_setting(conn, LICENSE_KEY):
+    elif (changes.get("clear_license") or origin_changed) and get_setting(conn, LICENSE_KEY):
         conn.execute("DELETE FROM settings WHERE key = ?", (LICENSE_KEY,))
-        rows.append({"key": LICENSE_KEY, "before": cfg.license_state, "after": "unset"})
+        row: dict[str, Any] = {"key": LICENSE_KEY, "before": cfg.license_state, "after": "unset"}
+        if not changes.get("clear_license"):
+            row["reason"] = "origin_changed"
+        rows.append(row)
+    if origin_changed:
+        _forget_source(Path(data_dir) / "wiskey")
     if channel is not None and channel != cfg.channel:
         set_setting(conn, CHANNEL_KEY, channel)
         rows.append({"key": CHANNEL_KEY, "before": cfg.channel, "after": channel})
@@ -289,20 +328,40 @@ def update_settings(conn: sqlite3.Connection, data_dir: Path, changes: Mapping[s
 
 # ---------------------------------------------------------------- the state file
 
+SOURCE_STATE_KEYS = ("sequence", "index", "rejected")  # what belongs to one source: forgotten when the origin changes
+
+
 def _state_path(settings: Settings) -> Path:
     return wp.data_root(settings) / STATE_FILE
 
 
-def read_state(settings: Settings) -> dict[str, Any]:
+def _read_state_at(root: Path) -> dict[str, Any]:
     try:
-        doc = json.loads(_state_path(settings).read_text(encoding="utf-8"))
+        doc = json.loads((root / STATE_FILE).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
     return doc if isinstance(doc, dict) else {}
 
 
+def read_state(settings: Settings) -> dict[str, Any]:
+    return _read_state_at(wp.data_root(settings))
+
+
+def _forget_source(root: Path) -> None:
+    """The source's origin changed: its replay floor, its last index and its refused packages do not hold the new one."""
+    doc = _read_state_at(root)
+    if not doc or not any(k in doc for k in (*SOURCE_STATE_KEYS, "origin")):
+        return
+    for k in (*SOURCE_STATE_KEYS, "origin"):
+        doc.pop(k, None)
+    _write_state_at(root, doc)
+
+
 def _write_state(settings: Settings, doc: dict[str, Any]) -> None:
-    root = wp.data_root(settings)
+    _write_state_at(wp.data_root(settings), doc)
+
+
+def _write_state_at(root: Path, doc: dict[str, Any]) -> None:
     root.mkdir(parents=True, exist_ok=True)
     tmp = root / f".{STATE_FILE}.{secrets.token_hex(4)}"
     tmp.write_text(json.dumps(doc, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -347,8 +406,9 @@ def _b64(text: Any, limit: int) -> bytes | None:
         return None
 
 
-def _entry_problem(e: Any) -> str | None:
-    if not isinstance(e, dict) or set(e) != set(ENTRY_FIELDS):
+def _entry_problem(e: Any, *, stored: bool = False) -> str | None:
+    """None when `e` is a valid index row; `stored`: a row as feed.json keeps it (without its address)."""
+    if not isinstance(e, dict) or set(e) != set(STORED_ENTRY_FIELDS if stored else ENTRY_FIELDS):
         return "fields"
     if not isinstance(e["version"], str) or pv.semver_key(e["version"]) is None or not wp._VERSION_DIR.match(e["version"]):
         return "version"
@@ -358,7 +418,7 @@ def _entry_problem(e: Any) -> str | None:
         return "sha256"
     if not (type(e["size"]) is int and 0 < e["size"] <= 2**40):
         return "size"
-    if not (isinstance(e["url"], str) and 0 < len(e["url"]) <= ENTRY_URL_MAX):
+    if not stored and not (isinstance(e["url"], str) and 0 < len(e["url"]) <= ENTRY_URL_MAX):
         return "url"
     if pv.semver_key(e["min_arx"]) is None:
         return "min_arx"
@@ -500,6 +560,7 @@ def fetch_index(client: httpx.Client, cfg: Config, *, min_sequence: int) -> dict
     url = index_url(cfg.url or "", cfg.effective_channel)
 
     def once() -> bytes:
+        deadline = time.monotonic() + INDEX_DEADLINE_S
         resp = _open(client, cfg, url)
         try:
             try:
@@ -514,6 +575,8 @@ def fetch_index(client: httpx.Client, cfg: Config, *, min_sequence: int) -> dict
                     buf += chunk
                     if len(buf) > INDEX_MAX_BYTES:
                         raise _Fail("index_too_large", resp.status_code)
+                    if time.monotonic() > deadline:
+                        raise _Transient("feed_unavailable")
             except httpx.TransportError:
                 raise _Transient("feed_offline") from None
             return bytes(buf)
@@ -602,16 +665,23 @@ def entry_status(e: Mapping[str, Any], cfg: Config, *, stored: Mapping[str, str]
     return "available"
 
 
+def _same_source(cfg: Config, state: Mapping[str, Any]) -> bool:
+    """The state's index belongs to the configured source (an older state without `origin` counts as the same)."""
+    return state.get("origin") in (None, _origin_key(cfg.url))
+
+
 def entries_view(settings: Settings, cfg: Config, state: Mapping[str, Any]) -> list[dict[str, Any]]:
     idx = state.get("index") if isinstance(state.get("index"), dict) else None
-    if not idx or idx.get("channel") != cfg.effective_channel:
+    if not idx or idx.get("channel") != cfg.effective_channel or not _same_source(cfg, state):
         return []
     stored = {row["version"]: str(row.get("zip_sha256") or "") for row in wp._stored(settings)}
     installed = _installed_version(settings)
     rejected = state.get("rejected") if isinstance(state.get("rejected"), dict) else {}
     out = []
     for e in idx.get("packages") or []:
-        if _entry_problem(e) is not None:
+        if isinstance(e, dict):
+            e = {k: v for k, v in e.items() if k != "url"}  # a state written before 09.12 kept the address
+        if _entry_problem(e, stored=True) is not None:
             continue
         rej = rejected.get(e["sha256"]) if isinstance(rejected.get(e["sha256"]), dict) else None
         out.append({"version": e["version"], "channel": e["channel"], "size": e["size"], "min_arx": e["min_arx"],
@@ -654,6 +724,10 @@ def _check(db: Database, settings: Settings, *, trigger: str, actor: Any, reques
     with db.connection(mode="read", label="wiskey.feed config") as conn:
         cfg = read_config(conn, settings.data_dir)
     state = read_state(settings)
+    if not _same_source(cfg, state):  # the address moved to another origin while a run was going: start afresh
+        for k in SOURCE_STATE_KEYS:
+            state.pop(k, None)
+    state["origin"] = _origin_key(cfg.url)
     channel = cfg.effective_channel
     rejected: dict[str, Any] = state.get("rejected") if isinstance(state.get("rejected"), dict) else {}
     seqs: dict[str, Any] = state.get("sequence") if isinstance(state.get("sequence"), dict) else {}
@@ -670,11 +744,16 @@ def _check(db: Database, settings: Settings, *, trigger: str, actor: Any, reques
                 index_ok = True
                 seqs[channel] = idx["sequence"]
                 state["index"] = {"channel": channel, "sequence": idx["sequence"], "generated_at": idx["generated_at"],
-                                  "expires_at": idx["expires_at"], "packages": idx["packages"]}
+                                  "expires_at": idx["expires_at"],
+                                  "packages": [{k: v for k, v in e.items() if k != "url"} for e in idx["packages"]]}
                 code, http_status, version = _act(client, cfg, settings, idx, rejected, events, trigger=trigger,
                                                   download_version=download_version)
         except _Fail as exc:
             code, http_status = exc.code, exc.http_status
+        except Exception as exc:  # noqa: BLE001 - an answer httpx cannot read (a bad encoding, a bad redirect address) or a bug:
+            # the run still records its state, its audit row and the interval instead of repeating every minute
+            log.warning("wiskey feed: unexpected error during a check (%s)", type(exc).__name__)
+            code, http_status = "feed_bad_answer", None
     now = CLOCK()
     state.update(last_check_at=_iso(now), last_code=code, last_http_status=http_status, last_trigger=trigger, sequence=seqs,
                  rejected=dict(list(rejected.items())[-MAX_REJECTED:]))
@@ -740,7 +819,7 @@ def _fetch_and_store(client: httpx.Client, cfg: Config, settings: Settings, e: M
         try:
             download(client, cfg, e, tmp)
         except _Fail as exc:
-            return refuse(exc.code, exc.http_status, remember=exc.code in ("size_mismatch", "hash_mismatch"))
+            return refuse(exc.code, exc.http_status, remember=exc.code in REMEMBERED_DOWNLOAD_CODES)
         except OSError:  # the add-on's disk (full, read-only): nothing is stored, the schedule tries again
             return refuse("store_failed", remember=False)
         expect = {"version": v, "channel": e["channel"], "arx_min": e["min_arx"], "rollback_safe_to": e["rollback_safe_to"]}
@@ -786,7 +865,8 @@ def view(db: Database, settings: Settings, conn: sqlite3.Connection | None = Non
         st = "never"
     else:
         st = "ok" if last_code in OK_CODES else "error"
-    idx = state.get("index") if isinstance(state.get("index"), dict) and state["index"].get("channel") == cfg.effective_channel else None
+    idx = state.get("index") if isinstance(state.get("index"), dict) and state["index"].get("channel") == cfg.effective_channel \
+        and _same_source(cfg, state) else None
     err = state.get("last_error") if isinstance(state.get("last_error"), dict) else None
     return {
         "state": st,
