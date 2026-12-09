@@ -81,7 +81,7 @@ stay at the far end (they belong to the shell, not to the page).
 | `tsc -p tsconfig.json` (app), `npm run typecheck` (tests + scripts) | exit 0 |
 | eslint on the changed files | 0 errors |
 | `scripts/design_ratchet.py` | no count above the baseline (px-literal 25509 -> 25503; the new CSS uses spacing tokens) |
-| `vite build` + `gate:budget` | entry gzip 668,949 B against 670,000 (-1,051), raw 2,297,361 against 2,316,000 |
+| `vite build` + `gate:budget` | entry gzip 668,949 B against 670,000 (-1,051); after the merge of origin/release/2600-all (ef32f7039 + FEED-SSRF-NAVFIT-2600): 669,105 B (-895), raw 2,297,642 against 2,316,000 |
 | `gate:unused-exports` | OK (`AUTO_MIN_TILE` kept file-local) |
 | unit (`playwright.unit.config.ts`): `unit-camwall-one-row-2600` (new, 19), `unit-camwall-scale-2590`, all `unit-wall-*` | 187 passed; re-run of the grid / one-row / scale / logic specs after the last edits: 65 passed |
 | wall evidence + layout, desktop + tablet + mobile, `--workers=1`, mocked API on the dev server: `evidence-camwall-one-row-2600` (new), `evidence-camwall-scale-2590`, `layout-skin-qa-2403`, `evidence-multi-nvr`, `evidence-multi-nvr-live`, `layout-multi-nvr`, `wall-live-count`, `evidence-wall-*` (alerts, answers-2400, followups-2390, hide, live-cap, pano, phone, plan, wall), `layout-dropdown-fit`, `layout-dd-first-paint` | 328 passed, 0 failed, 404 skipped (other projects / skins) |
