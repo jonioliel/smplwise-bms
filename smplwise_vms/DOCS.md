@@ -1094,10 +1094,10 @@ The remote sign-in page can offer one quiet download link (with version and SHA-
 - **External address.** An administrator can instead set an https address (הגדרות › גישה מרחוק › Android app download); it
   wins over the bundled file and the built-in default only when its version label is the same or newer. An older or unlabelled
   saved address is not offered, and the settings card says which version is offered instead.
-- **Built-in default (2.61).** With no saved address and no staged APK the page offers the signed release app 2.1.1 published as
+- **Built-in default (2.61).** With no saved address and no staged APK the page offers the signed release app 2.1.2 published as
   a GitHub release asset (version, size and SHA-256 shown; the constants live in services/app_download.py, BUILTIN_DEFAULT).
   The browser follows the link itself; the add-on never fetches it, so the SHA-256 shown is for the user to check.
-- **Signature.** 2.1.1 and later are signed with a new release key: a phone with 2.0.x must uninstall it first; 2.1.1 and later
+- **Signature.** 2.1.1 and later are signed with a new release key: only a phone with 2.0.x must uninstall it first; 2.1.1 and later
   update in place. scripts/stage_apk.py pins that certificate and checks --version against the APK's own versionName.
 
 ## Service management: tickets and handler links (CR-038)

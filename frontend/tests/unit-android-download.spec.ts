@@ -93,12 +93,12 @@ test('ANDROID-STAGE-2610: the new-signature note from 2.1.1 on, in Hebrew and En
 });
 
 test('ANDROID-DEFAULT-URL-2610: the built-in default (https GitHub asset) keeps its size; an admin address never gets one', () => {
-  const url = 'https://github.com/jonioliel/smplwise-bms/releases/download/android-2.1.1/SmplWiseArx-2.1.1.apk';
-  const sha = 'a02ad5c04283372cc7c1c29c7c6c90d57d9d1d4bd9541e316111db38d9c0b0c4';
-  expect(parseOffer({ android: { url, version: '2.1.1', sha256: sha, size: 1996294, builtin: true } })).toEqual({ url, version: '2.1.1', sha256: sha, size: 1996294, bundled: false });
-  expect(formatSize(1996294)).toBe('1.9 MB');
-  expect(needsReinstallNote('2.1.1')).toBe(true);
-  expect(parseOffer({ android: { url, version: '2.1.1', sha256: sha, size: 1996294 } })!.size).toBe(0);
+  const url = 'https://github.com/jonioliel/smplwise-bms/releases/download/android-2.1.2/SmplWiseArx-2.1.2.apk';
+  const sha = '36f551b8221c22d9772e36b8533d2430514856203f0291388c71a1993d12534b';
+  expect(parseOffer({ android: { url, version: '2.1.2', sha256: sha, size: 1997218, builtin: true } })).toEqual({ url, version: '2.1.2', sha256: sha, size: 1997218, bundled: false });
+  expect(formatSize(1997218)).toBe('1.9 MB');
+  expect(needsReinstallNote('2.1.2')).toBe(true);
+  expect(parseOffer({ android: { url, version: '2.1.2', sha256: sha, size: 1997218 } })!.size).toBe(0);
   expect(parseOffer({ android: { url: 'http://github.com/a.apk', size: 5, builtin: true } })).toBeNull();
   expect(parseOffer({ android: { url, size: -1, builtin: true } })!.size).toBe(0);
 });

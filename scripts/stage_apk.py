@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Stage the signed release APK into the add-on build context (owner decision 2026-10-06).
 
-    python scripts/stage_apk.py <signed.apk> --version 2.1.1 [--application-id com.smplwise.arx.app]
+    python scripts/stage_apk.py <signed.apk> --version 2.1.2 [--application-id com.smplwise.arx.app]
     python scripts/stage_apk.py --clear
 
 Verifies the file, then writes smplwise_vms/downloads/SmplWiseArx.apk and SmplWiseArx.apk.json (version, applicationId,
@@ -31,7 +31,8 @@ DEST = ROOT / "smplwise_vms" / "downloads"
 APP_ID = "com.smplwise.arx.app"
 MAX = 200 * 1024 * 1024
 VERSION_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+\- ]{0,31}$")
-# The release signing certificate of the Android app from 2.1.1 on (DN CN=SmplWise Arx, O=SmplWise; docs/changes/ANDROID-211.md).
+# The release signing certificate of the Android app from 2.1.1 on, 2.1.2 included (DN CN=SmplWise Arx, O=SmplWise;
+# docs/changes/ANDROID-211.md, ANDROID-212.md).
 # A different certificate means every phone must uninstall again (Android updates only over the same key), so it is refused.
 EXPECTED_CERT_SHA256 = "9ae58b0073900d20d3f745ce31c34f531b258aff23aea7b743e8b03f95949925"
 _CERT_RE = re.compile(r"certificate SHA-256 digest:\s*([0-9A-Fa-f:]+)")

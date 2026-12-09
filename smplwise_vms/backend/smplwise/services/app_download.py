@@ -60,14 +60,15 @@ class BuiltinDefault:
     size: int
 
 
-# ANDROID-DEFAULT-URL-2610: the ONE place the built-in default lives. The signed Android app 2.1.1 (new signing key, see
-# docs/changes/ANDROID-211.md), published as a GitHub release asset; offered when no administrator address is saved and no
-# APK is bundled in the image. Update all four values together when a new app release is published.
+# ANDROID-DEFAULT-URL-2610: the ONE place the built-in default lives. The signed Android app 2.1.2 (versionCode 6; the release
+# key of 2.1.1, so 2.1.1 updates in place - docs/changes/ANDROID-211.md, ANDROID-212.md), published as a GitHub release asset;
+# offered when no administrator address is saved and no APK is bundled in the image. Update all four values together when a
+# new app release is published.
 BUILTIN_DEFAULT = BuiltinDefault(
-    url="https://github.com/jonioliel/smplwise-bms/releases/download/android-2.1.1/SmplWiseArx-2.1.1.apk",
-    version="2.1.1",
-    sha256="a02ad5c04283372cc7c1c29c7c6c90d57d9d1d4bd9541e316111db38d9c0b0c4",
-    size=1_996_294,
+    url="https://github.com/jonioliel/smplwise-bms/releases/download/android-2.1.2/SmplWiseArx-2.1.2.apk",
+    version="2.1.2",
+    sha256="36f551b8221c22d9772e36b8533d2430514856203f0291388c71a1993d12534b",
+    size=1_997_218,
 )
 
 

@@ -14,8 +14,8 @@ SHA = "ab" * 32
 
 # ANDROID-DEFAULT-URL-2610: with no administrator address and no bundled APK the built-in default (GitHub release asset) is offered
 DEFAULT_OFFER = {"android": {
-    "url": "https://github.com/jonioliel/smplwise-bms/releases/download/android-2.1.1/SmplWiseArx-2.1.1.apk",
-    "version": "2.1.1", "sha256": "a02ad5c04283372cc7c1c29c7c6c90d57d9d1d4bd9541e316111db38d9c0b0c4", "size": 1996294, "builtin": True,
+    "url": "https://github.com/jonioliel/smplwise-bms/releases/download/android-2.1.2/SmplWiseArx-2.1.2.apk",
+    "version": "2.1.2", "sha256": "36f551b8221c22d9772e36b8533d2430514856203f0291388c71a1993d12534b", "size": 1997218, "builtin": True,
 }}
 
 
@@ -93,20 +93,20 @@ def test_a_setting_overrides_the_builtin_default(arx):  # noqa: F811
 def test_the_same_version_saved_by_an_administrator_wins(arx):  # noqa: F811
     admin = TestClient(arx.app)
     arx.bind("dev-joni", "system_admin")
-    assert _patch(admin, {"app.android_url": "https://mirror.example.com/arx.apk", "app.android_version": "2.1.1"}).status_code == 200
+    assert _patch(admin, {"app.android_url": "https://mirror.example.com/arx.apk", "app.android_version": "2.1.2"}).status_code == 200
     assert _offer(arx)["android"]["url"] == "https://mirror.example.com/arx.apk"
     s = admin.get("/api/v1/settings").json()["android_download"]
-    assert s == {"source": "setting", "offered_version": "2.1.1", "saved_version": "2.1.1", "superseded": False}
+    assert s == {"source": "setting", "offered_version": "2.1.2", "saved_version": "2.1.2", "superseded": False}
 
 
-@pytest.mark.parametrize("version", ["2.0.2", "2.1.0", "", "beta"])
+@pytest.mark.parametrize("version", ["2.0.2", "2.1.0", "2.1.1", "", "beta"])
 def test_an_older_or_unlabelled_saved_address_loses_to_the_default(arx, version):  # noqa: F811
     """Review M2 (lead decision): a site that saved the 2.0.x address (old signing key) must not silently keep offering it."""
     admin = TestClient(arx.app)
     arx.bind("dev-joni", "system_admin")
     r = _patch(admin, {"app.android_url": "https://old.example.com/arx-2.0.2.apk", "app.android_version": version})
     assert r.status_code == 200
-    assert r.json()["android_download"] == {"source": "builtin", "offered_version": "2.1.1", "saved_version": version, "superseded": True}
+    assert r.json()["android_download"] == {"source": "builtin", "offered_version": "2.1.2", "saved_version": version, "superseded": True}
     assert _offer(arx) == DEFAULT_OFFER
     assert admin.get("/api/v1/settings").json()["android_download"]["superseded"] is True
 
@@ -114,7 +114,7 @@ def test_an_older_or_unlabelled_saved_address_loses_to_the_default(arx, version)
 def test_settings_answer_reports_the_default_to_editors_only(arx):  # noqa: F811
     arx.bind("dev-joni", "system_admin")
     s = TestClient(arx.app).get("/api/v1/settings").json()
-    assert s["android_download"] == {"source": "builtin", "offered_version": "2.1.1", "saved_version": "", "superseded": False}
+    assert s["android_download"] == {"source": "builtin", "offered_version": "2.1.2", "saved_version": "", "superseded": False}
     arx.bind("dev-dana", "viewer")
     v = TestClient(arx.app).get("/api/v1/settings", headers={"X-SW-Dev-User": "dana"}).json()
     assert v["can_edit"] is False and "android_download" not in v

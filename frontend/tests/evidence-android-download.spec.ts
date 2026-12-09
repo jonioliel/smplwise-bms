@@ -89,11 +89,11 @@ test.describe('Android device', () => {
   });
 
   test('ANDROID-DEFAULT-URL-2610: the built-in default links straight to the GitHub release asset, with version, size, hash and the note', async ({ page }) => {
-    const url = 'https://github.com/jonioliel/smplwise-bms/releases/download/android-2.1.1/SmplWiseArx-2.1.1.apk';
-    const sha = 'a02ad5c04283372cc7c1c29c7c6c90d57d9d1d4bd9541e316111db38d9c0b0c4';
-    const { login } = await mountLogin(page, { android: { url, version: '2.1.1', sha256: sha, size: 1996294, builtin: true } });
+    const url = 'https://github.com/jonioliel/smplwise-bms/releases/download/android-2.1.2/SmplWiseArx-2.1.2.apk';
+    const sha = '36f551b8221c22d9772e36b8533d2430514856203f0291388c71a1993d12534b';
+    const { login } = await mountLogin(page, { android: { url, version: '2.1.2', sha256: sha, size: 1997218, builtin: true } });
     await expect(login.locator('[data-arx-android-download]')).toHaveAttribute('href', url);
-    await expect(login.locator('[data-arx-android-version]')).toContainText('2.1.1');
+    await expect(login.locator('[data-arx-android-version]')).toContainText('2.1.2');
     await expect(login.locator('[data-arx-android-size]')).toContainText('1.9 MB');
     await expect(login.locator('[data-arx-android-sha] code')).toHaveText(sha);
     await expect(login.locator('[data-arx-android-reinstall]')).toBeVisible();

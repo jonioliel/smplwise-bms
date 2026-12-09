@@ -1,19 +1,22 @@
-# ANDROID-DEFAULT-URL-2610 - the sign-in page offers the signed Android app 2.1.1 from GitHub by default
+# ANDROID-DEFAULT-URL-2610 - the sign-in page offers the signed Android app 2.1.2 from GitHub by default
 
 Branch `pilot/ANDROID-DEFAULT-URL-2610`, cut from `origin/release/2610-all` (`ca1eadedd`). Not merged anywhere.
-Also folds in the 2.61 review findings M1, M2, M3 and the H1 changelog wording (`private/planning/review_2610_general.md`).
+Also folds in the 2.61 review findings M1, M2, M3 and the H1 changelog wording (`private/planning/review_2610_general.md`), and
+merges `origin/pilot/ANDROID-212` (`6a9df2ff7`: app 2.1.2 sources and the page's `keepKey` / `setKeyIdFp` phone-key fix in
+`frontend/src/api/factor-screens.ts`; `docs/changes/ANDROID-212.md`).
 
 ## Why
 
-The owner approved distributing the APK as a GitHub release asset; it is published:
-`https://github.com/jonioliel/smplwise-bms/releases/download/android-2.1.1/SmplWiseArx-2.1.1.apk` (1,996,294 bytes, SHA-256
-`a02ad5c04283372cc7c1c29c7c6c90d57d9d1d4bd9541e316111db38d9c0b0c4`, version 2.1.1). An add-on built from the `addon` branch
+The owner approved distributing the APK as a GitHub release asset. First 2.1.1, then 2.1.2 was published (verified by the lead):
+`https://github.com/jonioliel/smplwise-bms/releases/download/android-2.1.2/SmplWiseArx-2.1.2.apk` (1,997,218 bytes, SHA-256
+`36f551b8221c22d9772e36b8533d2430514856203f0291388c71a1993d12534b`, version 2.1.2, versionCode 6, the same signing certificate
+as 2.1.1, so 2.1.1 updates to it in place). An add-on built from the `addon` branch
 carries no APK (`docs/changes/ANDROID-STAGE-2610.md`), so before this change a site offered nothing unless an administrator
 saved the three `app.android_*` settings.
 
 ## What
 
-1. **Built-in default** (`smplwise_vms/backend/smplwise/services/app_download.py`): `BUILTIN_DEFAULT` (url, version 2.1.1,
+1. **Built-in default** (`smplwise_vms/backend/smplwise/services/app_download.py`): `BUILTIN_DEFAULT` (url, version 2.1.2,
    sha256, size) is the one place these values live. `builtin_offer()` re-validates them like a stored row (https only, no
    credentials, version / sha256 patterns, size > 0); a bad edit offers nothing.
 2. **Precedence** (`resolve()`): an administrator's address, then the bundled file, then the built-in default. Review M2 (lead
@@ -21,7 +24,7 @@ saved the three `app.android_*` settings.
    bundled file when present, else the built-in default); an older or unlabelled saved address loses, so a site that saved the
    2.0.x address (the lost key) no longer keeps offering it. Version compare: numeric `major.minor[.patch]` (`version_key`).
 3. **Public answer** (`GET <remote>/api/v1/auth/app-download`): with nothing configured it is now
-   `{"android": {"url": <GitHub asset>, "version": "2.1.1", "sha256": "a02ad5c0...", "size": 1996294, "builtin": true}}`
+   `{"android": {"url": <GitHub asset>, "version": "2.1.2", "sha256": "36f551b8...", "size": 1997218, "builtin": true}}`
    instead of `{"android": null}`. An administrator's offer is unchanged (url / version / sha256, no size); the bundled one is
    unchanged (`bundled: true`, computed hash and size). `GET .../app-download/file` still serves only a bundled file (404 otherwise).
 4. **How the APK is fetched:** the browser follows the link itself (an `<a href download>` on the sign-in page); the server never
@@ -55,7 +58,7 @@ saved the three `app.android_*` settings.
    - `--version` must equal the APK's own `versionName`, read from the binary `AndroidManifest.xml` by a small built-in AXML
      reader (no SDK tool needed); an unreadable versionName is refused.
 9. **Review H1 - wording:** the DRAFT 2.61.0 lines of `smplwise_vms/CHANGELOG.md` (summary he/en, the Android item, the install
-   note) no longer say the APK is placed into the add-on at the release step; they say the sign-in page offers the signed 2.1.1
+   note) no longer say the APK is placed into the add-on at the release step; they say the sign-in page offers the signed 2.1.2
    app from the GitHub release by default, with the new note text, and an API-change line was added. `DOCS.md` / `DOCS_HE.md`
    ("Android app download") and `docs/release/RELEASE_PACKAGE_V1.md` (stage step) follow.
 
@@ -74,6 +77,7 @@ See the table in the final report of the task; summarised here after the runs.
 
 - **There is no "offer nothing" setting any more.** Clearing the address returns to the built-in default (before, it switched
   the offer off). If a site must not offer the app at all, that needs a new switch - an owner decision.
+- `PHONE_KEY_APP_VERSION` stays 2.1.1 (the minimum app for phone keys is unchanged).
 - When a newer app is published, update `BUILTIN_DEFAULT` (all four values together); until then a saved address with a newer
   version label wins.
 - A real Android phone download from GitHub through the sign-in page: NOT_RUN (owner step).
