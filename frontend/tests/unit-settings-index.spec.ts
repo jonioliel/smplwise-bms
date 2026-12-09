@@ -82,7 +82,8 @@ test('the group "בקרת כניסה" shows the access-control screen, the insta
   expect(system.entries.some((e) => ['access-control', 'intercom-installer', 'intercom-operations'].includes(e.tab))).toBe(false);
   expect(system.entries.some((e) => e.href === '#/system/diagnostics?tab=access-control')).toBe(false);
   // the column rows of the longest group went down by two (the fit budget of owner decision 402), the group count up by one
-  expect(navTree(system, null).length).toBe(17);
+  // 2.60: two rows more - "יומן חי" (#/system/logs, LIVE-LOGS-2610) and "נמצא ולא ממופה" (#/system/unmapped, UNMAPPED-2610)
+  expect(navTree(system, null).length).toBe(19);
   expect(SETTINGS_GROUPS.length).toBe(6);
   // the route of a tool marks the installer row; the search finds the tools under "בקרת כניסה"
   const groups = visibleGroups(false);
