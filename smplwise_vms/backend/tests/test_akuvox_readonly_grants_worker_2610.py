@@ -210,3 +210,60 @@ def test_the_code_waits_while_the_capabilities_are_not_read(monkeypatch, setting
     grants.clock[0] = DUE + timedelta(minutes=1)
     grants.run()
     assert grants.grant(gid)["code_state"] == "sent" and len(grants.transport.sent) == 1
+
+
+# ---------------------------------------------------------------- the linked person's own stations
+
+
+def linked(e: GrantsEnv, *stations: str) -> str:
+    """The contact is already linked to a WisKey person Arx created, who holds access at `stations` (outside the grant's doors)."""
+    pid = "wk-linked"
+    e.engine.add_person(pid, doors={sid: [1] for sid in stations})
+    e.sql("INSERT INTO access_person_links(id, subject_kind, subject_id, wiskey_person_id, origin, linked_by, linked_at) "
+          "VALUES ('lk-1', 'contact', ?, ?, 'created_from_arx', 'test', ?)", e.tech, pid, ag.iso(T0))
+    return pid
+
+
+def test_an_akuvox_station_among_the_linked_persons_own_stations_denies_and_sends_nothing(monkeypatch, settings, grants):
+    pid = linked(grants, "st-c")
+    gid = approved(grants)  # the doors {"st-a": [1]}; st-c not reported yet, so the approval passed
+    started(monkeypatch, settings)
+    report(monkeypatch, **{"st-a": "hikvision", "st-c": "akuvox"})
+    grants.engine.calls.clear()
+    grants.engine.updates.clear()
+    grants.run()
+    assert grants.engine.updates == [], "no write reaches WisKey"
+    assert set(grants.engine.calls) <= {"get_person"}, ("only the read of the person", grants.engine.calls)
+    g = grants.grant(gid)
+    assert g["state"] == "revoked" and g["end_reason"] == "refused", g
+    assert grants.engine.people[pid]["doors"] == {"st-c": [1]}, "the person is untouched"
+    rows = [r for r in audit_rows(grants.settings, "access.grant.provision") if r["resource_id"] == gid]
+    assert rows and rows[-1]["decision"] == "denied" and rows[-1]["reason"] == "station_read_only"
+    assert rows[-1]["details"]["stations"] == ["st-c"], "the person's station, not the grant's door"
+
+
+def test_a_linked_persons_station_whose_capabilities_are_unread_makes_the_worker_wait(monkeypatch, settings, grants):
+    linked(grants, "st-c")
+    gid = approved(grants)
+    started(monkeypatch, settings)
+    # an Akuvox station is known elsewhere (st-z), so the person's stations are checked; st-c is not in the capabilities yet
+    report(monkeypatch, **{"st-a": "hikvision", "st-z": "akuvox"})
+    grants.engine.updates.clear()
+    grants.run()
+    assert grants.engine.updates == [], "nothing is written while st-c is unread"
+    g = grants.grant(gid)
+    assert g["state"] == "approved" and g["provision_after"] is not None and g["provision_attempts"] == 0, g
+    held = [r for r in audit_rows(grants.settings, "access.grant.provision_held") if r["resource_id"] == gid]
+    assert held and held[-1]["reason"] == "capabilities_not_read" and held[-1]["details"]["stations"] == ["st-c"]
+
+
+def test_a_linked_person_on_hikvision_stations_only_still_provisions(monkeypatch, settings, grants):
+    pid = linked(grants, "st-c")
+    gid = approved(grants)
+    started(monkeypatch, settings)
+    report(monkeypatch, **{"st-a": "hikvision", "st-c": "hikvision", "st-z": "akuvox"})
+    grants.run()
+    g = grants.grant(gid)
+    assert g["state"] == "active", g
+    assert grants.engine.people[pid]["doors"].get("st-a") == [1], "the grant's door was written onto the linked person"
+    assert not [r for r in audit_rows(grants.settings, "access.grant.provision_held") if r["resource_id"] == gid]

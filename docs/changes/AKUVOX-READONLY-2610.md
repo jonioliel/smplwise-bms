@@ -59,7 +59,7 @@ value from Akuvox at all - not even the catalog rule's last four (stricter than 
 |---|---|
 | `smplwise_vms/backend/tests/test_akuvox_readonly_2610.py` (new, 48 tests) | the reader against the nine WisKey vectors (v1 r2) and Arx's missing-metadata vector; the phase gate; every physical route refused, not sent and audited at an Akuvox station while a Hikvision station still releases; talk / listen refused; catalog parity (13 rows); `map_event` for every catalog row x provider; the catalog's card examples never leak; the events route; writes the frontend fixture |
 | `smplwise_vms/backend/tests/test_akuvox_readonly_writes_2610.py` (new, 9 tests, second commit) | at an Akuvox station every person and card write is refused 409, `not_sent`, audited, and no frame reaches the fake WisKey: create, update (the person's stations, or a patch naming the station), delete, archive / restore / on-off / temporary cancel, card by number in and out, photo; card capture start (reader or person at the station) and confirm (a capture read before the station was reported); station users ignore; `gate_create` for adopt / delete; grant approval; a person wholly on other stations keeps every write; a restricted caller gets the scope answer first |
-| `smplwise_vms/backend/tests/test_akuvox_readonly_grants_worker_2610.py` (new, 9 tests, third commit) | the verdict helper (deny / wait / go, an old WisKey, a read that raised); a grant approved before its station was reported as Akuvox is not provisioned - nothing sent, audited denied / `station_read_only`, `refused` - with the worker started and from the cache alone; after a restart with an empty cache the worker waits (hold, no attempt spent, nothing sent) and provisions once the capabilities are read (Hikvision) or denies (Akuvox); a Hikvision-only grant still provisions and its code leaves; an older WisKey keeps today's behaviour; no code is written at a station reported as Akuvox after activation; a code waits while the capabilities are unread |
+| `smplwise_vms/backend/tests/test_akuvox_readonly_grants_worker_2610.py` (new, 12 tests, third and fourth commits) | the verdict helper (deny / wait / go, an old WisKey, a read that raised); a grant approved before its station was reported as Akuvox is not provisioned - nothing sent, audited denied / `station_read_only`, `refused` - with the worker started and from the cache alone; after a restart with an empty cache the worker waits (hold, no attempt spent, nothing sent) and provisions once the capabilities are read (Hikvision) or denies (Akuvox); a Hikvision-only grant still provisions and its code leaves; an older WisKey keeps today's behaviour; no code is written at a station reported as Akuvox after activation; a code waits while the capabilities are unread; the linked person's own stations (fourth commit): an Akuvox station there denies with nothing written, an unread one waits, Hikvision-only provisions |
 | `frontend/tests/unit-akuvox-readonly-2610.spec.ts` (new, node) | the browser gate against every backend verdict, read-only chips / info / health rows, the catalog against the published rows, the timeline mapping against the backend for every row and provider, Hebrew and English words |
 | `frontend/tests/evidence-akuvox-readonly-2610.spec.ts` (new, page) | the stations screen and drawer and the entry log against the mocked backends, desktop and phone |
 
@@ -161,6 +161,17 @@ All on the PC (the runner was busy); Python 3.12 venv, Node 24.
 - Group 4 (other users of the grant worker) - `test_externalbuild_297.py`, `test_sharedid_293.py`, `test_k7_redecide_chunked.py`,
   `test_r381_short_code_window_297.py`, `test_stationsync_295.py`, `test_accessreq_293.py`, `test_access_arrival.py`: 190 passed,
   1 skipped.
-- Not covered by a test: the linked person's own stations in the worker check (read only while a read-only station is known). No
-  frontend file, route or wire model changed.
+- No
+  frontend file, route or wire model changed. (The linked person's own stations were not covered here; the fourth commit adds the tests.)
 - NOT_RUN: the full backend suite and the runner suites (the runner is running a release gate).
+
+### Fourth commit: tests for the linked person's own stations (PC, 09.12, `SW_WIRE_STRICT=1`)
+
+- Three tests on a contact already linked to an Arx-created WisKey person who holds access at another station (st-c) than the grant's
+  door (st-a): st-c reported as Akuvox -> denied (`station_read_only`, `details.stations = ["st-c"]`), only the person read, no write;
+  st-c not in the capabilities while an Akuvox station is known elsewhere -> held (`capabilities_not_read`, no attempt spent, no write);
+  st-c Hikvision -> provisioned.
+- Before (the person-stations branch of the check disabled by hand): 2 failed (deny, wait), 1 passed (the Hikvision control). After:
+  3 passed; the whole file 12 passed. No source change in this commit.
+- Lint: `ruff 0.17.5 check --isolated --select F` on the runner over the three changed Python files (sent on stdin; the runner's
+  checkout was not touched): all checks passed.
