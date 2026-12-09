@@ -1486,7 +1486,7 @@ export class SwApp extends LitElement {
       /* CAMWALL-ONE-ROW-2600: while chips hang on the page's first row, their measured height (header-fit) - a page that puts its actions on
          the row under a short title keeps that row below them (sw-page actions-inline) */
       :host([data-design='a'][data-dd-head]:not([data-dd-place='1'])) {
-        --sw-dd-hang-h: var(--sw-dd-chip-h);
+        --sw-dd-hang-h: var(--sw-dd-chip-h, 0px);
       }
       :host([data-design='a'][data-dd-head='1'][data-dd-place='2']) {
         --sw-float-reserve: var(--sw-dd-end, 296px);
