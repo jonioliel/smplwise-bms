@@ -198,11 +198,13 @@ def health_modules(request: Request, fresh: bool = False, principal: Principal =
     """MODULE-HEALTH-2610 (owner plan 2026-12-07 item 8): a health page per module - the health report's checks grouped by module with
     each module's workers and "active since", this start's phases ("loading now", "slowest") with the last starts, and the state of the
     Home Assistant components Arx depends on (read only). system.configure, like the report. Cached device probes and a cached Home
-    Assistant read (services/module_health.HA_TTL_S) unless `fresh=1`; never a write anywhere."""
+    Assistant read (services/module_health.HA_TTL_S) unless `fresh=1`; never a write anywhere. A fresh check runs at most once per
+    module_health.FRESH_MIN_S for the add-on (review finding 16); one asked sooner is answered from the caches."""
     require(conn, principal, "system.configure", INSTALLATION)
     from ..services import module_health
 
     settings = settings_of(request)
+    fresh = fresh and module_health.take_fresh()
     if fresh:
         health_report_svc.invalidate()
     with unlocked(conn):  # the probes (fresh only) and the Home Assistant read are network calls

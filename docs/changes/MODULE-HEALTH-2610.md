@@ -75,3 +75,33 @@ Windows 11 PC, Python 3.12 (`.venv`), Node 24.21.0.
 * The start-up history keeps the last 10 starts in one settings row; a start that never settles (the process stopped during the
   warm-up) is not kept.
 * Rollback: revert the branch. The setting `health.boot_history` stays unread (harmless).
+
+## 5. Review fixes (Fable 09.12)
+
+From `private/planning/review_2600_fable.md`, finding 16 (LOW). Branch `pilot/MODULE-HEALTH-FIX-2610` on top of `d80cba501`.
+
+* **A worker that is itself a thread.** `services/module_health.worker_state` now checks `isinstance(obj, threading.Thread)` first:
+  `thumbnails.WORKER` is a `Thread` subclass with no `thread` attribute and always read "idle". A thread object reads "running" while
+  alive, "stopped" once it ran and ended, "idle" when it was never started here (`ident is None`).
+* **`fresh=1` has a minimum interval.** `module_health.take_fresh()`: a fresh check (new device probes, a new Home Assistant session)
+  runs at most once per `FRESH_MIN_S` = 30 s for the whole add-on; a fresh asked sooner is answered from the caches (the answer's
+  `checked_at` shows its age). The route asks `take_fresh()` before it invalidates the health report.
+* **One Home Assistant read at a time.** `ha_view` takes `_HA_LOCK` around the read; a reader that waited behind a read reuses that
+  read's answer (a read counter in `_HA_CACHE`), so readers that miss the 60 s cache together open one session, not one each.
+* Not changed: `fresh` is still not audited (the review did not ask for it; `system.configure` only).
+
+Tests (each failed before the fix and passes after; `SW_WIRE_STRICT=1`, PC, Python 3.12 `.venv`):
+
+| Test | Before | After |
+|---|---|---|
+| `test_a_worker_that_is_itself_a_thread_reads_its_own_state` | FAILED (`'idle' == 'running'`) | passed |
+| `test_fresh_has_a_minimum_interval` (route: a second fresh 5 s later makes no Home Assistant read and no probe; after 30 s it does) | FAILED (2 reads) | passed |
+| `test_concurrent_misses_share_one_home_assistant_session` (3 threads, empty cache, a 0.3 s fake read) | FAILED (3 sessions) | passed |
+
+Related backend run after the fix (`SW_WIRE_STRICT=1`): `test_module_health_2610.py`, `test_singletons_registered.py`,
+`test_health_report.py`, `test_health_summary.py`, `test_health_report_char_2450.py`, `test_get_routes_read_conn.py` - 778 tests:
+776 passed, 2 FAILED. The two are `test_get_routes_read_conn.py::test_converted_get_answers_while_the_write_lock_is_held` for
+`GET /api/v1/calendar/module` and `GET /api/v1/calendar/connections/{cid}/calendars` (`database_busy`), run while a second 800-test
+suite ran on the same PC; rerun alone (`-k calendar`, 20 tests): 20 passed. This change does not touch the calendar routes.
+Node (no frontend file changed in this fix): `tests/unit-module-health-2610.spec.ts` (`--workers=1`) 5 passed; app `tsc --noEmit -p tsconfig.json` exit 0.
+ruff: NOT_RUN (not installed in the PC `.venv`). Full ESLint, Playwright evidence / pixel specs, the gate: NOT_RUN (runner).

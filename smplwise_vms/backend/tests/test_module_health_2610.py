@@ -252,3 +252,77 @@ def test_ha_unreachable_is_said(settings, monkeypatch):
     monkeypatch.setattr(mh, "HA_READ", lambda _s: None)
     v = mh.ha_view(settings, fresh=True, now=10.0)
     assert v["available"] is False and v["reason"] == "unreachable" and v["components"] == []
+
+
+# ------------------------------------------------------------------------------------------------------------- review fixes (Fable 09.12)
+
+def test_a_worker_that_is_itself_a_thread_reads_its_own_state():
+    """Review finding 16: `thumbnails.WORKER` IS a Thread (no `thread` attribute) and always read "idle"."""
+    from smplwise.services import thumbnails
+
+    assert isinstance(thumbnails.WORKER, threading.Thread)
+    ev = threading.Event()
+    th = threading.Thread(target=ev.wait, daemon=True)
+    assert mh.worker_state(th) == "idle"  # never started here
+    th.start()
+    try:
+        assert mh.worker_state(th) == "running"
+    finally:
+        ev.set()
+        th.join()
+    assert mh.worker_state(th) == "stopped"
+    assert mh.worker_state(thumbnails.WORKER) == ("running" if thumbnails.WORKER.is_alive() else
+                                                  "idle" if thumbnails.WORKER.ident is None else "stopped")
+
+
+def test_fresh_has_a_minimum_interval(settings, monkeypatch):
+    """Review finding 16: `fresh=1` re-probes devices and opens a Home Assistant session; at most once per FRESH_MIN_S, a fresh asked
+    sooner is answered from the cache."""
+    monkeypatch.setattr(ha_client, "configured", lambda _s: True)
+    calls = []
+    monkeypatch.setattr(mh, "HA_READ", lambda _s: calls.append(1) or {"entries": [{"domain": "smplwise_bridge", "state": "loaded"}], "setup": []})
+    clock = {"t": 1_000_000.0}
+    monkeypatch.setattr(mh, "_now", lambda: clock["t"])
+    probes = []
+    from smplwise.services import health_report
+
+    real_build = health_report.build
+    monkeypatch.setattr(health_report, "build", lambda *a, **k: probes.append(k.get("probe")) or real_build(*a, **{**k, "probe": False}))
+    app = create_app(settings)
+    c = TestClient(app)
+    assert c.get(URL + "?fresh=1").status_code == 200
+    assert len(calls) == 1 and probes[-1] is True
+    clock["t"] += 5
+    assert c.get(URL + "?fresh=1").status_code == 200
+    assert len(calls) == 1 and probes[-1] is False, "a second fresh inside the minimum interval started a new read"
+    clock["t"] += mh.FRESH_MIN_S
+    assert c.get(URL + "?fresh=1").status_code == 200
+    assert len(calls) == 2 and probes[-1] is True
+
+
+def test_concurrent_misses_share_one_home_assistant_session(settings, monkeypatch):
+    """Review finding 16: two readers that miss the cache together open ONE session (a lock around the read), the second reuses it."""
+    monkeypatch.setattr(ha_client, "configured", lambda _s: True)
+    mh._HA_CACHE.clear()
+    calls = []
+
+    def slow(_s):
+        calls.append(1)
+        time.sleep(0.3)
+        return {"entries": [{"domain": "smplwise_bridge", "state": "loaded"}], "setup": []}
+
+    monkeypatch.setattr(mh, "HA_READ", slow)
+    gate = threading.Barrier(3)
+    out: list[dict] = []
+
+    def reader():
+        gate.wait()
+        out.append(mh.ha_view(settings, now=500.0))
+
+    threads = [threading.Thread(target=reader) for _ in range(3)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(10)
+    assert len(out) == 3 and all(v["available"] for v in out)
+    assert len(calls) == 1, f"{len(calls)} Home Assistant sessions for one cache miss"
