@@ -29,10 +29,15 @@ What it does (each step refuses anything malformed; it never edits a delivered f
   6b. post-steps (--post-step SCRIPT[:ARGS]): further vendor scripts of the SAME delivery, run one after another in the same
      sandbox, user, network rules and limits after the main script (e.g. a comparison that reuses the main script's venv);
      their new or changed evidence files are copied to the result with their own manifest (POST_STEP_<n>_SHA256SUMS);
+     before each one the checkout's `git status --porcelain` (and its ignored entries) is recorded in the result;
   6c. FLOW (FLOW.json in the delivery, or in a verified --addendum folder): the checksum is verified; if the commit holds a
      pytest test for it under tests/ha (named by FLOW.json "pytest", by --flow-test, or a tests/ha/test_*.py that names
      FLOW.json), it runs in the same sandbox as the focused group ARX-FLOW with ARX_FLOW_JSON pointing at the verified
-     copy; otherwise the flow is NOT_RUN with the reason;
+     copy, through the delivery's own pytest entry point (--flow-entry, FLOW.json "pytest_entry", or the one the main
+     script forwards pytest arguments to) or else a generic launcher that imports homeassistant before pytest and passes
+     -p no:respx. When the test does not read ARX_FLOW_JSON and a focused group of the vendor's own run (a JUnit file in a
+     sub-directory of the evidence) already ran it, ARX-FLOW is recorded as covered by that group (the JUnit case is
+     named) instead of being run twice. No test -> NOT_RUN with the reason;
   7. collect JUnit XML and logs, check every SHA256SUMS the vendor wrote (each listed file: present, matching, or reported
      as "missing" / "changed" / "not collectable"), write RESULT.json, SUMMARY.md and INBOX_LINE.txt, print the INBOX line.
 
@@ -46,6 +51,7 @@ import json
 import os
 import platform
 import re
+import shlex
 import shutil
 import stat
 import subprocess
@@ -57,7 +63,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 TOOL = "run_vendor_acceptance"
-TOOL_VERSION = "1.1.0"
+TOOL_VERSION = "1.2.0"
 HERE = Path(__file__).resolve().parent
 
 SAFE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
@@ -86,19 +92,44 @@ FLOW_DIR = "arx-flow"                       # evidence sub-directory the flow gr
 FLOW_NODE = re.compile(r"^tests/ha/(?:[A-Za-z0-9_][A-Za-z0-9_.-]*/)*test_[A-Za-z0-9_.-]*\.py"
                        r"(?:::[A-Za-z0-9_][A-Za-z0-9_\[\].,=-]*)*$")
 FLOW_NO_PYTHON, FLOW_SETUP_FAILED = 97, 98
-# Runs inside the sandbox: bash -c FLOW_SCRIPT arx-flow SOURCE EVIDENCE PYTHON_REL NODEID... (the node ids are arguments,
-# never spliced into the script text). No "${...}" anywhere: systemd-run expands it in ExecStart arguments (it emptied
-# ${PIPESTATUS[0]}); with pipefail the pipeline's own status is pytest's unless tee itself fails.
+# Runs inside the sandbox: bash -c FLOW_SCRIPT arx-flow SOURCE EVIDENCE PYTHON_REL LAUNCH_ARG... where the launch
+# arguments (the delivery's pytest entry point or the generic bootstrap, the pytest options and, after "--", the node ids)
+# are arguments, never spliced into the script text. No "${...}" anywhere: systemd-run expands it in ExecStart arguments
+# (it emptied ${PIPESTATUS[0]}); with pipefail the pipeline's own status is pytest's unless tee itself fails.
 FLOW_SCRIPT = """set -uo pipefail
 src=$1; ev=$2; py=$ev/$3; shift 3
 [[ -x "$py" ]] || { echo "arx-flow: no interpreter at $py (the main script did not leave its venv)"; exit 97; }
 out=$ev/arx-flow
 mkdir -p -- "$out" || exit 98
 cd -- "$src" || exit 98
-echo "arx-flow: $py -m pytest -p no:cacheprovider --junitxml=$out/FLOW.xml -- $*"
-"$py" -m pytest -p no:cacheprovider --junitxml="$out/FLOW.xml" -- "$@" 2>&1 | tee "$out/flow.log"
+echo "arx-flow: $py $*"
+"$py" "$@" 2>&1 | tee "$out/flow.log"
 exit $?
 """
+# The generic pytest launcher when the delivery has no pytest entry point of its own: the application package (Home
+# Assistant) is imported BEFORE pytest loads its plugins (an HTTP-client alias it installs must come before any other
+# import of that client), and the respx plugin, which imports the client early, is blocked with -p no:respx (harmless
+# when it is not installed). No "$", "%" or "${" in it (systemd-run argument expansion).
+FLOW_BOOTSTRAP = ("import importlib.util, sys; "
+                  "importlib.util.find_spec('homeassistant') is not None and __import__('homeassistant'); "
+                  "import pytest; raise SystemExit(pytest.main(sys.argv[1:]))")
+FLOW_WRAPPER_PLUGIN_ARGS = ("-p", "no:respx")
+# A pytest entry point of the delivery: a .py file of the checkout plus flag-only arguments that come before the pytest
+# arguments (e.g. "tools/x/run.py --full-regression"). Declared by --flow-entry or FLOW.json "pytest_entry", or found in
+# the main script as `python <file>.py --flag... tests[/...] ... --junitxml...` (it then forwards pytest arguments).
+ENTRY_PATH = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_][A-Za-z0-9_.-]*)*\.py$")
+ENTRY_FLAG = re.compile(r"^--?[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+FLOW_ENV_NAME = "ARX_FLOW_JSON"
+# Before each post-step: the checkout's `git status --porcelain` (plus the ignored entries) as the vendor's own clean-
+# checkout precondition sees it. Runs in the same sandbox as the post-step (the checkout's .git is vendor-writable after
+# the main script, so the harness does not run git in it outside the sandbox); GIT_OPTIONAL_LOCKS=0: no index refresh.
+GIT_STATUS_SCRIPT = """set -u
+src=$1; dir=$2; name=$3
+mkdir -p -- "$dir" || exit 98
+GIT_OPTIONAL_LOCKS=0 git -c core.fsmonitor=false -C "$src" status --porcelain=v1 --ignored > "$dir/$name" 2> "$dir/$name.err"
+"""
+GIT_STATUS_DIR = "arx-checkout-status"      # box/ sub-directory (outside the evidence directory)
+GIT_STATUS_SHOWN = 8                         # entries named in the INBOX line / SUMMARY (all of them in RESULT.json)
 
 EXIT_PASS, EXIT_FAIL, EXIT_REFUSED, EXIT_ENV, EXIT_USAGE = 0, 1, 2, 3, 64
 
@@ -475,7 +506,213 @@ def discover_flow_tests(src, flow_obj, cli_tests):
             bad.append(f"{c} (no such file in the commit)")
     if bad:
         return {"tests": [], "found_by": how, "reason": "flow test rejected: " + "; ".join(bad)}
-    return {"tests": cands, "found_by": how}
+    # read from the fresh checkout before any vendor code ran: does the test take its steps from the verified FLOW.json?
+    reads = any(FLOW_ENV_NAME.encode() in (src / c.split("::", 1)[0]).read_bytes()[: 4 << 20] for c in cands)
+    return {"tests": cands, "found_by": how, "reads_flow_json_env": reads}
+
+
+def parse_flow_entry(value):
+    """'FILE.py[:FLAG,FLAG...]' (CLI) or FLOW.json "pytest_entry" (a string, [file, flag...] or {"script", "args"})
+    -> {script, args}. ValueError when malformed."""
+    if isinstance(value, str):
+        script, colon, rest = value.partition(":")
+        args = [t for t in rest.split(",")] if colon else []
+    elif isinstance(value, list) and value and all(isinstance(x, str) for x in value):
+        script, args = value[0], value[1:]
+    elif isinstance(value, dict) and isinstance(value.get("script"), str) and isinstance(value.get("args", []), list):
+        script, args = value["script"], value.get("args", [])
+    else:
+        raise ValueError("not a file name, a [file, flag...] list or a {script, args} object")
+    if not ENTRY_PATH.match(script) or ".." in script.split("/"):
+        raise ValueError(f"{str(script)[:120]!r} is not a relative .py path of the checkout")
+    if len(args) > 4 or not all(isinstance(x, str) and ENTRY_FLAG.match(x) for x in args):
+        raise ValueError(f"arguments {args!r}: at most 4 flags of the form --name")
+    return {"script": script, "args": list(args)}
+
+
+def flow_entry_from_script(script_text):
+    """The pytest entry point the main script forwards pytest arguments to, or None: a logical command
+    `python <file>.py [--flag...] tests[/...] ... --junitxml...` (several such commands must agree)."""
+    text = strip_shell_comments(script_text).replace("\\\n", " ")
+    found = []
+    for line in text.split("\n"):
+        try:
+            toks = shlex.split(line, posix=True)
+        except ValueError:
+            continue
+        if not any(t.startswith("--junitxml") for t in toks):
+            continue
+        for i, t in enumerate(toks[:-1]):
+            if not re.match(r"^(?:.*/)?python3?(?:\.\d+)?$", t) or not ENTRY_PATH.match(toks[i + 1]):
+                continue
+            j, flags = i + 2, []
+            while j < len(toks) and ENTRY_FLAG.match(toks[j]) and toks[j].startswith("--"):
+                flags.append(toks[j])
+                j += 1
+            if j < len(toks) and re.match(r"^tests(?:/[A-Za-z0-9_./:\[\]-]*)?$", toks[j]) and len(flags) <= 4:
+                found.append((toks[i + 1], tuple(flags)))
+    if not found or ".." in found[0][0].split("/"):
+        return None
+    distinct = sorted(set(found), key=found.index)
+    out = {"script": distinct[0][0], "args": list(distinct[0][1]), "commands_seen": len(found)}
+    if len(distinct) > 1:
+        out["note"] = "the main script uses more than one entry point; the first is used: " + ", ".join(
+            " ".join((s,) + f) for s, f in distinct)
+    return out
+
+
+def resolve_flow_launcher(src, flow_obj, cli_entry, script_text):
+    """How the ARX-FLOW group starts pytest: the delivery's own entry point (declared or found in the main script) or the
+    generic launcher. Returns {kind: entry|wrapper, found_by[, script, args, note]} or {kind: None, reason}."""
+    src = Path(src)
+    if cli_entry is not None:
+        ent, how = dict(cli_entry), "--flow-entry"
+    elif isinstance(flow_obj, dict) and "pytest_entry" in flow_obj:
+        how = "FLOW.json pytest_entry"
+        try:
+            ent = parse_flow_entry(flow_obj["pytest_entry"])
+        except ValueError as e:
+            return {"kind": None, "found_by": how, "reason": f"flow entry point rejected: FLOW.json pytest_entry {e}"}
+    else:
+        ent, how = flow_entry_from_script(script_text), "found in run_ha_acceptance.sh"
+        if ent is None:
+            return {"kind": "wrapper", "found_by": "no pytest entry point declared or found in run_ha_acceptance.sh"}
+    p = src / ent["script"]
+    if p.is_symlink() or not p.is_file():
+        return {"kind": None, "found_by": how,
+                "reason": f"flow entry point rejected: {ent['script']} is not a file of the commit"}
+    return dict(ent, kind="entry", found_by=how)
+
+
+def flow_launch_args(launcher, junit, tests):
+    """The interpreter arguments of the ARX-FLOW group (after the venv's python)."""
+    tail = ["-p", "no:cacheprovider", f"--junitxml={junit}", "--", *tests]
+    if launcher.get("kind") == "entry":
+        return [launcher["script"], *launcher["args"], *tail]
+    return ["-c", FLOW_BOOTSTRAP, *FLOW_WRAPPER_PLUGIN_ARGS, *tail]
+
+
+def launcher_text(launcher):
+    if not launcher:
+        return ""
+    if launcher.get("kind") == "entry":
+        return f"launcher {' '.join([launcher['script'], *launcher['args']])} ({launcher['found_by']})"
+    if launcher.get("kind") == "wrapper":
+        return "launcher generic (homeassistant imported before pytest, -p no:respx)"
+    return ""
+
+
+# --- 6c'. coverage of the flow test by the vendor's own focused groups -------------------------------------------------------
+def node_matches(node, classname, name):
+    """Does a JUnit <testcase classname name> belong to the pytest node id tests/ha/.../test_x.py[::Class][::test]?"""
+    path, _, rest = node.partition("::")
+    mod = path[:-3].replace("/", ".")
+    parts = [p for p in rest.split("::") if p]
+    if not parts:
+        return classname == mod or classname.startswith(mod + ".")
+    if classname == ".".join([mod, *parts]):              # node names a class: every case of it
+        return True
+    want_cls, func = ".".join([mod, *parts[:-1]]), parts[-1]
+    if classname != want_cls:
+        return False
+    return name == func if "[" in func else name.split("[", 1)[0] == func
+
+
+def _case_outcome(tc):
+    tags = {child.tag for child in tc}
+    return "failed" if "failure" in tags else "error" if "error" in tags else "skipped" if "skipped" in tags else "passed"
+
+
+def flow_coverage(evidence, tests):
+    """Did a focused group of the vendor's own run already run every flow node? A focused group is a JUnit file in a
+    sub-directory of the evidence (the top-level files are the full suites; the harness's own arx-flow/ is not counted).
+    Covered = every node has at least one case there and none of them was skipped. The smallest such JUnit is named.
+    Returns {covered: True, group, junit, junit_sha256, junit_tests, cases[...], outcome, also_in} or
+    {covered: False, reason}."""
+    evidence = Path(evidence)
+    if not evidence.is_dir():
+        return {"covered": False, "reason": "no evidence directory"}
+    seen, files = set(), []
+    for p in list(walk_evidence(evidence)) + vendor_listed(evidence):
+        key = p.resolve()
+        if key in seen or p.suffix != ".xml":
+            continue
+        seen.add(key)
+        rel = p.relative_to(evidence).as_posix()
+        if "/" in rel and not rel.startswith(FLOW_DIR + "/"):
+            files.append((rel, p))
+    hits = []
+    for rel, p in sorted(files):
+        try:
+            counts = junit_counts(p)                      # the same size / DOCTYPE guards as the collection
+            root = ET.parse(p).getroot()
+        except (ValueError, ET.ParseError, OSError):
+            continue
+        cases, ok = [], True
+        for node in tests:
+            m = [(tc.get("classname", ""), tc.get("name", ""), _case_outcome(tc)) for tc in root.iter("testcase")
+                 if node_matches(node, tc.get("classname", ""), tc.get("name", ""))]
+            if not m or any(o == "skipped" for _c, _n, o in m):
+                ok = False
+                break
+            cases += [{"node": node, "case": f"{c}::{n}", "outcome": o} for c, n, o in m]
+        if ok:
+            hits.append({"junit": rel, "path": p, "tests": counts["tests"], "cases": cases})
+    if not hits:
+        return {"covered": False, "reason": "no focused group of the vendor's run has run every flow node (not skipped)"}
+    hits.sort(key=lambda h: (h["tests"], h["junit"]))
+    h = hits[0]
+    return {"covered": True, "group": h["junit"].rsplit("/", 2)[-2], "junit": h["junit"],
+            "junit_sha256": sha256_file(h["path"]), "junit_tests": h["tests"], "cases": h["cases"],
+            "outcome": "passed" if all(c["outcome"] == "passed" for c in h["cases"]) else "failed",
+            "also_in": [x["junit"] for x in hits[1:]]}
+
+
+def coverage_text(cov):
+    cases = ", ".join(f"{c['case']} {c['outcome']}" for c in cov["cases"][:4])
+    more = f" (+{len(cov['cases']) - 4} more)" if len(cov["cases"]) > 4 else ""
+    return (f"covered by focused group {cov['group']}: {cov['junit']} {cov['junit_sha256']} case {cases}{more}"
+            + (f"; also in {len(cov['also_in'])} more focused JUnit file(s)" if cov.get("also_in") else ""))
+
+
+# --- 6b'. the checkout before a post-step -----------------------------------------------------------------------------------
+def read_git_status(folder, name, rc):
+    """The output of GIT_STATUS_SCRIPT -> {command, exit_code, clean, entries, porcelain[], ignored_entries, ignored[],
+    text, stderr}."""
+    def rd(p):
+        try:
+            with open(p, "rb") as fh:
+                return fh.read(1 << 20).decode("utf-8", "replace")
+        except OSError:
+            return ""
+    text, err = rd(Path(folder) / name), rd(Path(folder) / (name + ".err"))
+    lines = [ln for ln in text.split("\n") if ln]
+    porcelain = [ln for ln in lines if not ln.startswith("!! ")]
+    ignored = [ln for ln in lines if ln.startswith("!! ")]
+    row = {"command": "git status --porcelain=v1 --ignored", "exit_code": rc, "clean": rc == 0 and not porcelain,
+           "entries": len(porcelain), "porcelain": porcelain[:500], "ignored_entries": len(ignored),
+           "ignored": ignored[:500], "text": text}
+    if err.strip():
+        row["stderr"] = err.strip()[:400]
+    return row
+
+
+def git_status_text(cb):
+    if not cb:
+        return ""
+    if cb.get("exit_code") != 0:
+        return f"checkout before: git status failed (exit {cb.get('exit_code')}: {cb.get('stderr', '')[:160]})"
+
+    def names(xs):
+        shown = ", ".join(xs[:GIT_STATUS_SHOWN])
+        return shown + (f", +{len(xs) - GIT_STATUS_SHOWN} more" if len(xs) > GIT_STATUS_SHOWN else "")
+    s = ("checkout before: git status --porcelain clean" if not cb["entries"]
+         else f"checkout before: git status --porcelain {cb['entries']} entries [{names(cb['porcelain'])}]")
+    if cb["ignored_entries"]:
+        s += f", ignored {cb['ignored_entries']} [{names(cb['ignored'])}]"
+    if cb.get("file"):
+        s += f", {cb['file']} {cb['sha256']}"
+    return s
 
 
 # --- 2. the source ----------------------------------------------------------------------------------------------------------
@@ -1205,7 +1442,8 @@ def post_step_text(ps):
     head = f"post-step {ps['name']} {','.join(ps['args'])} {ps['result']}"
     if ps.get("reason"):
         return head + f" ({ps['reason']})"
-    head += f" (exit {ps.get('exit_code')}, {ps.get('seconds')} s)"
+    head += f" (exit {ps.get('exit_code')}, {ps.get('seconds')} s"
+    head += (f"; {git_status_text(ps['checkout_before'])})" if ps.get("checkout_before") else ")")
     outs = ps.get("outputs") or []
     head += f": {len(outs)} output files, {ps.get('outputs_manifest')} {ps.get('outputs_manifest_sha256')}"
     if outs and len(outs) <= 12:
@@ -1226,6 +1464,13 @@ def flow_text(fl, junit):
         det.append(" ".join(fl["tests"]) + f", found by {fl.get('found_by')}")
     if fl.get("reason"):
         det.append(fl["reason"])
+    cov = fl.get("coverage") or {}
+    if cov.get("covered"):
+        det.append(coverage_text(cov))
+    elif cov.get("reason") and fl.get("exit_code") is not None:
+        det.append(f"run by the harness: {cov['reason']}")
+    if fl.get("exit_code") is not None and launcher_text(fl.get("launcher")):
+        det.append(launcher_text(fl["launcher"]))
     fx = next((j for j in junit if j["path"] == f"{FLOW_DIR}/FLOW.xml"), None)
     if fx:
         det.append(f"{fx['path']} {fx['sha256']} {_junit_text(fx)}")
@@ -1312,6 +1557,10 @@ def summary_md(res):
         lines += ["## Post-steps (same sandbox, after the main script)", ""]
         for ps in res["post_steps"]:
             lines += [f"- {post_step_text(ps)}"]
+            cb = ps.get("checkout_before")
+            if cb and (cb["entries"] or cb["ignored_entries"]):
+                lines += ["  - checkout before the post-step (`" + cb["command"] + "`):", "", "    ```"]
+                lines += [f"    {ln}" for ln in (cb["porcelain"] + cb["ignored"])[:200]] + ["    ```", ""]
             lines += [f"  - `{o['path']}` `{o['sha256']}` {o['bytes']} bytes" + (f" ({_junit_text(o)})" if "tests" in o else "")
                       for o in ps.get("outputs") or []]
         lines += [""]
@@ -1418,7 +1667,17 @@ def parse_args(argv):
     ap.add_argument("--flow-python", default="venv/bin/python",
                     help="the vendor venv's interpreter, relative to the evidence directory (default venv/bin/python)")
     ap.add_argument("--flow-timeout-min", type=float, default=30.0)
+    ap.add_argument("--flow-entry", metavar="FILE.py[:FLAG,...]",
+                    help="the delivery's pytest entry point for ARX-FLOW, e.g. tools/x/run.py:--full-regression (default: "
+                         "FLOW.json 'pytest_entry', else the one run_ha_acceptance.sh forwards pytest arguments to, else "
+                         "a generic launcher that imports homeassistant before pytest and passes -p no:respx)")
+    ap.add_argument("--flow-always-run", action="store_true",
+                    help="run ARX-FLOW even when a focused group of the vendor's run already covered the flow test")
     a = ap.parse_args(argv)
+    try:
+        a.flow_entry = parse_flow_entry(a.flow_entry) if a.flow_entry is not None else None
+    except ValueError as e:
+        ap.error(f"--flow-entry: {e}")
     if a.isolation == "none" and not a.insecure_no_isolation:
         ap.error("--isolation none needs --insecure-no-isolation (test use only)")
     try:
@@ -1546,10 +1805,18 @@ def main(argv=None):
                 flow.update(tests=[], reason=flow["problem"])
             else:
                 flow.update(discover_flow_tests(src, obj, a.flow_test))
+                if flow.get("tests"):
+                    flow["launcher"] = resolve_flow_launcher(src, obj, a.flow_entry, info["script_text"])
+                    if flow["launcher"].get("kind") is None:
+                        flow["reason"] = flow["launcher"]["reason"]
             res["flow"] = flow
             res["checks"].append(f"{FLOW_NAME} {flow['sha256']} verified by {flow['verified_by']}; flow test: "
                                  + (" ".join(flow["tests"]) + f" (found by {flow['found_by']})" if flow.get("tests")
-                                    else f"none ({flow.get('reason')})"))
+                                    else f"none ({flow.get('reason')})")
+                                 + (f"; {launcher_text(flow.get('launcher'))}" if launcher_text(flow.get("launcher"))
+                                    else f"; {flow['reason']}" if flow.get("tests") and flow.get("reason") else "")
+                                 + ("; the test reads " + FLOW_ENV_NAME if flow.get("reads_flow_json_env") else
+                                    "; the test does not read " + FLOW_ENV_NAME if flow.get("tests") else ""))
         elif a.flow_test:
             res["checks"].append("--flow-test given, but no FLOW.json in the delivery or an addendum: no flow run")
     except Refused as e:
@@ -1720,27 +1987,43 @@ def main(argv=None):
                    else "the main phase exited 120 (the sandbox may not have been applied)" if rc == 120 else None)
         net2 = "no-low-ports" if a.network == "offline" else "any"
 
-        def readable_state():
+        def while_readable(fn):
             # system-user mode: box/ belongs to the dedicated user while it runs; the harness reads it only after
             # taking it back (the vendor's units have ended: KillMode=control-group), then hands it over again
             if a.isolation == "system-user":
                 take_back(box)
                 try:
-                    return evidence_state(evidence)
+                    return fn()
                 finally:
                     hand_over(box, a.system_user)
-            return evidence_state(evidence)
+            return fn()
+
+        def readable_state():
+            return while_readable(lambda: evidence_state(evidence))
 
         res["post_steps"] = []
         argmap = {"source": src.as_posix(), "arx": arx.as_posix(), "evidence": evidence.as_posix(), "python": a.python}
         post_timeout_s = int((a.post_step_timeout_min or a.timeout_min) * 60)
+        gdir = box / GIT_STATUS_DIR
         for ps in post_steps:
             row = dict({k: ps[k] for k in ("index", "name", "args", "sha256")}, unit=f"{run_id}-post{ps['index']}")
             res["post_steps"].append(row)
             if blocked:
                 row.update(result="NOT_RUN", reason=blocked)
                 continue
-            row["_before"] = readable_state()
+            # the checkout as the post-step will find it (e.g. files the main script left behind)
+            gname = f"POST_STEP_{ps['index']}_GIT_STATUS.txt"
+            inner_g = [a.bash, "-c", GIT_STATUS_SCRIPT, "arx-git-status", src.as_posix(), gdir.as_posix(), gname]
+            argv_g = build_command(a.isolation, inner_g, unit=f"{row['unit']}-git", run_dir=box, memory_max="1G",
+                                   swap_max=a.swap_max, timeout_s=300, ro=ro, rw=rw, net=net2, env=env2,
+                                   python_for_sandbox=a.sandbox_python, system_user=a.system_user)
+            grc, _gto, _gst, _gsec = run_phase(argv_g, log_path, 300, env2, a.isolation, f"{row['unit']}-git",
+                                               a.system_user)
+            row["_before"], cb = while_readable(lambda: (evidence_state(evidence), read_git_status(gdir, gname, grc)))
+            result_dir.mkdir(parents=True, exist_ok=True)
+            (result_dir / gname).write_text(cb.pop("text"), encoding="utf-8", newline="\n")
+            cb.update(file=gname, sha256=sha256_file(result_dir / gname))
+            row["checkout_before"] = cb
             inner_p = [a.bash, (dcopy / ps["name"]).as_posix()] + [argmap[x] for x in ps["args"]]
             argv_p = build_command(a.isolation, inner_p, unit=row["unit"], run_dir=box, memory_max=a.memory_max,
                                    swap_max=a.swap_max, timeout_s=post_timeout_s, ro=ro, rw=rw, net=net2, env=env2,
@@ -1752,16 +2035,33 @@ def main(argv=None):
         post_end_state = readable_state() if any("_before" in r for r in res["post_steps"]) else None
 
         fl = res.get("flow")
+        if fl and not fl.get("result") and fl.get("tests") and not blocked and (fl.get("launcher") or {}).get("kind"):
+            # covered already by a focused group of the vendor's own run? Only when the test takes nothing from the
+            # verified FLOW.json (the vendor's groups run it without ARX_FLOW_JSON) and no --flow-always-run.
+            if a.flow_always_run:
+                fl["coverage"] = {"covered": False, "reason": "--flow-always-run"}
+            elif fl.get("reads_flow_json_env"):
+                fl["coverage"] = {"covered": False, "reason": f"the flow test reads {FLOW_ENV_NAME}; the vendor's own "
+                                                              "groups ran it without the verified FLOW.json"}
+            else:
+                fl["coverage"] = while_readable(lambda: flow_coverage(evidence, fl["tests"]))
+            cov = fl["coverage"]
+            if cov.get("covered"):
+                if cov["outcome"] == "passed":
+                    fl["result"] = "COVERED"
+                else:
+                    fl.update(result="FAIL", reason="the focused group that ran the flow test failed it")
         if fl and not fl.get("result"):
-            if not fl.get("tests"):
+            if not fl.get("tests") or not (fl.get("launcher") or {}).get("kind"):
                 fl["result"] = "NOT_RUN"
             elif blocked:
                 fl.update(result="NOT_RUN", reason=blocked)
             else:
                 env_f = dict(env2, ARX_FLOW_JSON=(box / fl["box_dir"] / FLOW_NAME).as_posix(), ARX_FLOW_GROUP=FLOW_GROUP,
                              PYTHONDONTWRITEBYTECODE="1")
+                junit_f = f"{evidence.as_posix()}/{FLOW_DIR}/FLOW.xml"
                 inner_f = [a.bash, "-c", FLOW_SCRIPT, "arx-flow", src.as_posix(), evidence.as_posix(),
-                           a.flow_python.replace("\\", "/"), *fl["tests"]]
+                           a.flow_python.replace("\\", "/"), *flow_launch_args(fl["launcher"], junit_f, fl["tests"])]
                 fl["unit"] = f"{run_id}-flow"
                 flow_timeout_s = int(a.flow_timeout_min * 60)
                 argv_f = build_command(a.isolation, inner_f, unit=fl["unit"], run_dir=box, memory_max=a.memory_max,

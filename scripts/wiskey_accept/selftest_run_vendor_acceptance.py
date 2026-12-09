@@ -126,6 +126,11 @@ import sys
 from xml.sax.saxutils import quoteattr
 
 args = sys.argv[1:]
+# like the real plugin set of a vendor venv: started as a bare `python -m pytest`, a plugin imports an HTTP client before
+# the application aliased it and pytest dies before collecting anything (09.12 runner run)
+if "no:respx" not in args:
+    print("RuntimeError (simulated): the HTTP client was already imported before the application aliased it")
+    sys.exit(1)
 junit = next(a.split("=", 1)[1] for a in args if a.startswith("--junitxml="))
 nodes = args[args.index("--") + 1:] if "--" in args else []
 cases = []
@@ -137,16 +142,56 @@ for node in nodes:
     for name in sorted(n for n in vars(mod) if n.startswith("test_") and (not only or n == only)):
         try:
             getattr(mod, name)()
-            cases.append((name, None))
+            cases.append((path[:-3].replace("/", "."), name, None))
         except Exception as e:
-            cases.append((name, repr(e)))
-body = "".join('<testcase classname="flow" name=%s>%s</testcase>'
-               % (quoteattr(n), "" if err is None else "<failure message=%s/>" % quoteattr(err)) for n, err in cases)
+            cases.append((path[:-3].replace("/", "."), name, repr(e)))
+body = "".join('<testcase classname=%s name=%s>%s</testcase>'
+               % (quoteattr(c), quoteattr(n), "" if err is None else "<failure message=%s/>" % quoteattr(err))
+               for c, n, err in cases)
 with open(junit, "w", encoding="utf-8") as fh:
     fh.write('<?xml version="1.0"?><testsuite name="flow" tests="%d">%s</testsuite>' % (len(cases), body))
-print("fake pytest:", len(cases), "test(s),", sum(1 for c in cases if c[1]), "failed")
-sys.exit(5 if not cases else 1 if any(e for _, e in cases) else 0)
+print("fake pytest:", len(cases), "test(s),", sum(1 for c in cases if c[2]), "failed")
+sys.exit(5 if not cases else 1 if any(e for _c, _n, e in cases) else 0)
 '''
+
+# A pytest entry point of the delivery, in the shape of a vendor runner: `run.py --full-regression PYTEST_ARGS...` starts
+# pytest through its own bootstrap (application first, the early-importing plugin blocked).
+FAKE_ENTRY = '''"""Fake vendor pytest entry point for the harness self-test."""
+import os
+import subprocess
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+if sys.argv[1:2] != ["--full-regression"]:
+    sys.exit(2)
+print("fake entry point: --full-regression", flush=True)
+sys.exit(subprocess.call([sys.executable, "-c", "import pytest", "-p", "no:respx", *sys.argv[2:]], cwd=ROOT))
+'''
+
+# A flow test with hard-coded steps (it neither names the FLOW file nor reads the harness's environment variable), like
+# the vendor's first one: a focused group of the vendor's own run may already have run it.
+FLOW_TEST_FIXED = '''"""Fake vendor flow test with hard-coded steps."""
+
+
+def test_cfg_flow_hardcoded():
+    steps = ["user", "confirm"]
+    assert steps == ["user", "confirm"]
+'''
+ENTRY_CALL = 'if false; then python tools/accept/run.py --full-regression tests --junitxml="$evidence/never.xml"; fi\n'
+LEFTOVER = "mkdir -p -- .leftover-x && echo x > .leftover-x/f\n"     # the main script leaves a folder in the checkout
+
+
+def focused_group(inner="", node=("tests.ha.test_cfg_flow", "test_cfg_flow_hardcoded"), group="CFG-FLOW"):
+    """run_ha_acceptance.sh lines that write a focused-group JUnit (evidence/focused/<group>/junit.xml) with the flow case
+    (inner: '' passed, '<failure message="boom"/>', '<skipped/>') and one unrelated case."""
+    xml = ('<?xml version="1.0"?><testsuite name="g" tests="2"><testcase classname="%s" name="%s">%s</testcase>'
+           '<testcase classname="tests.ha.test_other" name="test_x"/></testsuite>' % (node[0], node[1], inner))
+    return (f'mkdir -p -- "$evidence/focused/{group}"\n'
+            f"printf '%s\\n' '{xml}' > \"$evidence/focused/{group}/junit.xml\"\n")
+
+
+def run_sh_with(*snippets):
+    return RUN_SH.replace('exit "$st"', "".join(snippets) + 'exit "$st"')
 
 FLOW_TEST = '''"""Fake vendor test of FLOW.json: reads the verified copy the harness names in ARX_FLOW_JSON."""
 import json
@@ -230,6 +275,10 @@ class _Fixture:
             if mode == "flow":                     # the only commit that ships a FLOW test under tests/ha
                 (cls.repo / "tests" / "ha").mkdir(parents=True)
                 (cls.repo / "tests" / "ha" / "test_flow_json.py").write_text(FLOW_TEST, encoding="utf-8", newline="\n")
+                (cls.repo / "tests" / "ha" / "test_cfg_flow.py").write_text(FLOW_TEST_FIXED, encoding="utf-8",
+                                                                            newline="\n")
+                (cls.repo / "tools" / "accept").mkdir(parents=True)
+                (cls.repo / "tools" / "accept" / "run.py").write_text(FAKE_ENTRY, encoding="utf-8", newline="\n")
                 run_git(["add", "-A"], cls.repo)
             run_git(["commit", "-q", "--allow-empty", "-am", f"rc {mode}"], cls.repo)
             cls.commits[mode] = run_git(["rev-parse", "HEAD"], cls.repo)
@@ -547,6 +596,15 @@ class FakeDeliveries(_Fixture, unittest.TestCase):
         ju = {j["path"]: j for j in res["collected"]["junit"]}
         self.assertEqual((ju["arx-flow/FLOW.xml"]["tests"], ju["arx-flow/FLOW.xml"]["failures"]), (1, 0))
         self.assertTrue((out / "artifacts" / "arx-flow" / "flow.log").is_file())
+        # no entry point in this delivery: the generic launcher (application before pytest, -p no:respx)
+        self.assertEqual(fl["launcher"]["kind"], "wrapper")
+        self.assertTrue(fl["reads_flow_json_env"])
+        self.assertIn("reads ARX_FLOW_JSON", fl["coverage"]["reason"])
+        self.assertIn("-p no:respx", " ".join(fl["argv"]))
+        # the checkout before the post-step: recorded, clean
+        cb = ps["checkout_before"]
+        self.assertEqual((cb["exit_code"], cb["clean"], cb["porcelain"], cb["ignored"]), (0, True, [], []), cb)
+        self.assertEqual(cb["sha256"], sha(out / "POST_STEP_1_GIT_STATUS.txt"))
         jobs = {j["name"]: j["result"] for j in res["jobs"]}
         self.assertEqual(jobs, {"full_ha": "PASS", "previous_provider": "NOT_RUN", "post:compare_wire.sh": "PASS",
                                 "flow:ARX-FLOW": "PASS"})
@@ -555,6 +613,8 @@ class FakeDeliveries(_Fixture, unittest.TestCase):
         s = self.inbox_fields(out)
         self.assertIn("jobs full_ha=PASS previous_provider=NOT_RUN post:compare_wire.sh=PASS flow:ARX-FLOW=PASS", s)
         self.assertIn("post-step compare_wire.sh source,evidence PASS (exit 0", s)
+        self.assertIn("; checkout before: git status --porcelain clean, POST_STEP_1_GIT_STATUS.txt " + cb["sha256"], s)
+        self.assertIn("launcher generic (homeassistant imported before pytest, -p no:respx)", s)
         self.assertIn(f"5 output files, POST_STEP_1_SHA256SUMS {ps['outputs_manifest_sha256']}", s)
         self.assertIn(f"wire/wire.xml {ju['wire/wire.xml']['sha256']} (tests=1 failures=0 errors=0 skipped=0)", s)
         self.assertIn(f"vendor wire/SHA256SUMS {rows['wire/SHA256SUMS']['sha256']}: 4 listed, all present and matching", s)
@@ -699,12 +759,104 @@ class FakeDeliveries(_Fixture, unittest.TestCase):
         self.assertEqual((res["post_steps"][0]["result"], res["post_steps"][0]["reason"]), ("NOT_RUN", "--verify-only"))
         self.assertIn("post-step compare_wire.sh source,evidence NOT_RUN (--verify-only)", self.inbox_fields(out))
 
+    # -- 2nd vendor round fixes (09.12 night): flow launcher, coverage by a focused group, the checkout before a post-step
+    def test_post_step_records_a_dirty_checkout(self):
+        # 09.12 runner run: the main script left a folder in the checkout; the post-step's clean-checkout precondition
+        # exited 1 after seconds with no output. The evidence must show why.
+        root, d, inbox = self.make("pass", script=run_sh_with(LEFTOVER), files={"compare_wire.sh": POST_SH})
+        code, res, out = self.run_isolation_none(root, d, inbox, "--post-step", "compare_wire.sh")
+        ps = res["post_steps"][0]
+        self.assertEqual((ps["result"], ps["exit_code"]), ("FAIL", 4))              # "dirty checkout"
+        cb = ps["checkout_before"]
+        self.assertEqual((cb["exit_code"], cb["clean"], cb["entries"], cb["porcelain"]), (0, False, 1, ["?? .leftover-x/"]))
+        self.assertEqual((out / "POST_STEP_1_GIT_STATUS.txt").read_text(encoding="utf-8"), "?? .leftover-x/\n")
+        s = self.inbox_fields(out)
+        self.assertIn("post-step compare_wire.sh source,evidence FAIL (exit 4, ", s)
+        self.assertIn("checkout before: git status --porcelain 1 entries [?? .leftover-x/], POST_STEP_1_GIT_STATUS.txt", s)
+        self.assertIn("    ?? .leftover-x/", (out / "SUMMARY.md").read_text(encoding="utf-8"))
+
+    def test_flow_through_the_entry_point_the_main_script_uses(self):
+        root, d, inbox = self.make("flow", script=run_sh_with(ENTRY_CALL), files={"FLOW.json": flow_json()})
+        code, res, out = self.run_isolation_none(root, d, inbox)
+        fl = res["flow"]
+        log = (out / "harness.log").read_text(encoding="utf-8", errors="replace")
+        self.assertEqual(fl["result"], "PASS", log)
+        self.assertEqual((fl["launcher"]["kind"], fl["launcher"]["script"], fl["launcher"]["args"],
+                          fl["launcher"]["found_by"]),
+                         ("entry", "tools/accept/run.py", ["--full-regression"], "found in run_ha_acceptance.sh"))
+        self.assertIn("fake entry point: --full-regression",
+                      (out / "artifacts" / "arx-flow" / "flow.log").read_text(encoding="utf-8"))
+        self.assertIn("launcher tools/accept/run.py --full-regression (found in run_ha_acceptance.sh)", self.inbox_fields(out))
+        self.assertIn("launcher tools/accept/run.py --full-regression", " ".join(res["checks"]))
+
+    def test_flow_entry_declared_by_cli_or_flow_json(self):
+        root, d, inbox = self.make("flow", files={"FLOW.json": flow_json(pytest_entry=["tools/accept/run.py",
+                                                                                         "--full-regression"])})
+        code, res, out = self.run_isolation_none(root, d, inbox)
+        self.assertEqual((res["flow"]["result"], res["flow"]["launcher"]["found_by"]), ("PASS", "FLOW.json pytest_entry"))
+        code, res, out = self.run_isolation_none(root, d, inbox, "--flow-entry", "tools/accept/run.py:--full-regression",
+                                                 run_id="r2")
+        self.assertEqual((res["flow"]["result"], res["flow"]["launcher"]["found_by"]), ("PASS", "--flow-entry"))
+        # a declared entry point that is not in the commit: the flow does not run, with the reason
+        code, res, out = self.run_tool(root, d, inbox, "--verify-only", "--flow-entry", "tools/nope/run.py", run_id="r3")
+        self.assertEqual(res["flow"]["result"], "NOT_RUN")
+        self.assertIn("flow entry point rejected: tools/nope/run.py is not a file of the commit", res["flow"]["reason"])
+
+    def test_flow_covered_by_a_focused_group(self):
+        root, d, inbox = self.make("flow", script=run_sh_with(focused_group()), files={"FLOW.json": flow_json()})
+        code, res, out = self.run_isolation_none(root, d, inbox, "--flow-test", "tests/ha/test_cfg_flow.py")
+        fl = res["flow"]
+        self.assertEqual(fl["result"], "COVERED", fl)
+        self.assertFalse(fl["reads_flow_json_env"])
+        cov = fl["coverage"]
+        self.assertEqual((cov["group"], cov["junit"], cov["junit_tests"], cov["outcome"]),
+                         ("CFG-FLOW", "focused/CFG-FLOW/junit.xml", 2, "passed"))
+        self.assertEqual(cov["cases"], [{"node": "tests/ha/test_cfg_flow.py",
+                                         "case": "tests.ha.test_cfg_flow::test_cfg_flow_hardcoded", "outcome": "passed"}])
+        self.assertEqual(cov["junit_sha256"], sha(out / "artifacts" / "focused" / "CFG-FLOW" / "junit.xml"))
+        self.assertNotIn("exit_code", fl)                                            # not run twice
+        self.assertFalse((out / "artifacts" / "arx-flow").exists())
+        self.assertEqual({j["name"]: j["result"] for j in res["jobs"]}["flow:ARX-FLOW"], "COVERED")
+        self.assertEqual(res["verdict"], "REVIEW")                                   # isolation none; COVERED is no failure
+        s = self.inbox_fields(out)
+        self.assertIn("flow:ARX-FLOW=COVERED", s)
+        self.assertIn(f"covered by focused group CFG-FLOW: focused/CFG-FLOW/junit.xml {cov['junit_sha256']} case "
+                      "tests.ha.test_cfg_flow::test_cfg_flow_hardcoded passed", s)
+        # --flow-always-run: run anyway
+        code, res, out = self.run_isolation_none(root, d, inbox, "--flow-test", "tests/ha/test_cfg_flow.py",
+                                                 "--flow-always-run", run_id="r2")
+        self.assertEqual((res["flow"]["result"], res["flow"]["coverage"]),
+                         ("PASS", {"covered": False, "reason": "--flow-always-run"}))
+        self.assertIn("run by the harness: --flow-always-run", self.inbox_fields(out))
+
+    def test_flow_coverage_failed_skipped_or_env_reading_test(self):
+        root, d, inbox = self.make("flow", script=run_sh_with(focused_group('<failure message="boom"/>')),
+                                   files={"FLOW.json": flow_json()})
+        code, res, out = self.run_isolation_none(root, d, inbox, "--flow-test", "tests/ha/test_cfg_flow.py")
+        self.assertEqual((res["flow"]["result"], res["flow"]["coverage"]["outcome"]), ("FAIL", "failed"))
+        self.assertEqual(res["verdict"], "FAIL")
+        self.assertIn("flow:ARX-FLOW fail", " ".join(res["reasons"]))
+        # skipped in the focused group: not covered, the harness runs it
+        root, d, inbox = self.make("flow", script=run_sh_with(focused_group("<skipped/>")), files={"FLOW.json": flow_json()})
+        code, res, out = self.run_isolation_none(root, d, inbox, "--flow-test", "tests/ha/test_cfg_flow.py")
+        self.assertEqual((res["flow"]["result"], res["flow"]["coverage"]["covered"]), ("PASS", False))
+        self.assertIn("run by the harness: no focused group", self.inbox_fields(out))
+        # a test that reads ARX_FLOW_JSON is always run by the harness, even when a focused group ran it
+        root, d, inbox = self.make("flow", script=run_sh_with(focused_group(
+            node=("tests.ha.test_flow_json", "test_flow_json_creates_one_entry"))), files={"FLOW.json": flow_json()})
+        code, res, out = self.run_isolation_none(root, d, inbox)
+        self.assertEqual(res["flow"]["result"], "PASS")
+        self.assertIn("reads ARX_FLOW_JSON", res["flow"]["coverage"]["reason"])
+
 
 class Units(unittest.TestCase):
     def test_sandbox_scripts_have_no_braced_expansion(self):
         # systemd-run substitutes ${...} inside ExecStart arguments: a braced expansion in a script handed to
         # `bash -c` is emptied before bash sees it (the flow group exited "numeric argument required")
-        self.assertNotIn("${", rva.FLOW_SCRIPT)
+        for text in (rva.FLOW_SCRIPT, rva.GIT_STATUS_SCRIPT, rva.FLOW_BOOTSTRAP):
+            self.assertNotIn("${", text)
+        self.assertNotIn("$", rva.FLOW_BOOTSTRAP)
+        self.assertNotIn("%", rva.FLOW_BOOTSTRAP)
 
     def test_extract_job_folded_and_env(self):
         j = rva.extract_job(WORKFLOW, "home-assistant")
@@ -812,9 +964,114 @@ class Units(unittest.TestCase):
             self.assertEqual(r["found_by"], "--flow-test")
 
     def test_flow_script_passes_node_ids_as_arguments(self):
-        self.assertIn('-- "$@"', rva.FLOW_SCRIPT)                   # node ids never become script text
+        self.assertIn('"$py" "$@"', rva.FLOW_SCRIPT)                # node ids never become script text
         self.assertIn("exit 97", rva.FLOW_SCRIPT)
         self.assertEqual(rva.FLOW_NO_PYTHON, 97)
+
+    def test_flow_launch_args(self):
+        nodes = ["tests/ha/test_a.py"]
+        w = rva.flow_launch_args({"kind": "wrapper"}, "/e/arx-flow/FLOW.xml", nodes)
+        self.assertEqual(w[:2], ["-c", rva.FLOW_BOOTSTRAP])
+        self.assertEqual(w[2:], ["-p", "no:respx", "-p", "no:cacheprovider", "--junitxml=/e/arx-flow/FLOW.xml", "--",
+                                 "tests/ha/test_a.py"])
+        boot = rva.FLOW_BOOTSTRAP
+        self.assertLess(boot.index("homeassistant"), boot.index("import pytest"))   # the application before pytest
+        e = rva.flow_launch_args({"kind": "entry", "script": "tools/x/run.py", "args": ["--full-regression"]},
+                                 "/e/arx-flow/FLOW.xml", nodes)
+        self.assertEqual(e, ["tools/x/run.py", "--full-regression", "-p", "no:cacheprovider",
+                             "--junitxml=/e/arx-flow/FLOW.xml", "--", "tests/ha/test_a.py"])
+        # the bootstrap really starts pytest with the arguments (a stand-in pytest module, no homeassistant)
+        with tempfile.TemporaryDirectory() as t:
+            Path(t, "pytest.py").write_text("import sys\ndef main(a):\n    print('ARGS', a)\n    return 3\n",
+                                            encoding="utf-8")
+            p = subprocess.run([sys.executable, "-c", boot, "-p", "no:respx", "--", "tests/ha/test_a.py"], cwd=t,
+                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            self.assertEqual(p.returncode, 3, p.stdout)
+            self.assertIn(b"ARGS ['-p', 'no:respx', '--', 'tests/ha/test_a.py']", p.stdout)
+
+    def test_flow_entry_from_script(self):
+        vendor_like = ("#!/usr/bin/env bash\n# python tools/old/run.py --full-regression tests --junitxml=x\n"
+                       "  python -m pip install '.[dev]'\n"
+                       "  python tools/acc/run.py --full-regression tests \\\n    --cov=pkg --cov-report=term-missing \\\n"
+                       '    --junitxml="$evidence/regression-ha.xml"\n'
+                       "    python tools/acc/run.py\n"
+                       "      python tools/acc/run.py --full-regression \\\n        tests/ha/test_rollback.py "
+                       '--junitxml="$evidence/previous-provider.xml"\n')
+        e = rva.flow_entry_from_script(vendor_like)
+        self.assertEqual((e["script"], e["args"], e["commands_seen"]), ("tools/acc/run.py", ["--full-regression"], 2))
+        self.assertNotIn("note", e)
+        self.assertIsNone(rva.flow_entry_from_script(RUN_SH))     # fake_suite.py takes no test path: not a pytest entry
+        self.assertIsNone(rva.flow_entry_from_script("python -m pytest tests --junitxml=x\n"))
+        self.assertIsNone(rva.flow_entry_from_script("python ../x/run.py tests --junitxml=x\n"))
+        two = rva.flow_entry_from_script("python a/run.py tests --junitxml=x\npython b/run.py --all tests --junitxml=y\n")
+        self.assertEqual(two["script"], "a/run.py")
+        self.assertIn("more than one entry point", two["note"])
+
+    def test_parse_flow_entry(self):
+        self.assertEqual(rva.parse_flow_entry("tools/x/run.py:--full-regression"),
+                         {"script": "tools/x/run.py", "args": ["--full-regression"]})
+        self.assertEqual(rva.parse_flow_entry(["run.py"]), {"script": "run.py", "args": []})
+        self.assertEqual(rva.parse_flow_entry({"script": "t/run.py", "args": ["--a", "-b"]})["args"], ["--a", "-b"])
+        for bad in ("/abs/run.py", "../run.py", "t/../run.py", "run.sh", "run.py:--a=1", "run.py:x", 5, [],
+                    {"script": "run.py", "args": "--a"}, "run.py:--a,--b,--c,--d,--e"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                rva.parse_flow_entry(bad)
+        with self.assertRaises(SystemExit):
+            rva.parse_args(["d", "--inbox", "i", "--work-root", "w", "--flow-entry", "../x.py"])
+
+    def test_node_matches(self):
+        m = rva.node_matches
+        self.assertTrue(m("tests/ha/test_a.py", "tests.ha.test_a", "test_x"))
+        self.assertTrue(m("tests/ha/test_a.py", "tests.ha.test_a.TestK", "test_x"))
+        self.assertFalse(m("tests/ha/test_a.py", "tests.ha.test_ab", "test_x"))
+        self.assertTrue(m("tests/ha/test_a.py::test_x", "tests.ha.test_a", "test_x[p1]"))
+        self.assertFalse(m("tests/ha/test_a.py::test_x", "tests.ha.test_a", "test_xy"))
+        self.assertFalse(m("tests/ha/test_a.py::test_x[p1]", "tests.ha.test_a", "test_x[p2]"))
+        self.assertTrue(m("tests/ha/test_a.py::TestK", "tests.ha.test_a.TestK", "test_y"))
+        self.assertTrue(m("tests/ha/sub/test_a.py::TestK::test_y", "tests.ha.sub.test_a.TestK", "test_y"))
+        self.assertFalse(m("tests/ha/sub/test_a.py::TestK::test_y", "tests.ha.sub.test_a", "test_y"))
+
+    def test_flow_coverage_counts_focused_groups_only(self):
+        case = '<testcase classname="tests.ha.test_a" name="test_x"%s</testcase>'
+
+        def junit(p, inner="", n=1):
+            p.parent.mkdir(parents=True, exist_ok=True)
+            extra = "".join('<testcase classname="o" name="t%d"/>' % i for i in range(n - 1))
+            p.write_text('<?xml version="1.0"?><testsuite>%s%s</testsuite>' % (case % (">" + inner), extra),
+                         encoding="utf-8")
+        with tempfile.TemporaryDirectory() as t:
+            ev = Path(t)
+            junit(ev / "full.xml", n=50)                                    # a full suite at the top: not a group
+            junit(ev / "arx-flow" / "FLOW.xml")                             # the harness's own: not a group
+            self.assertFalse(rva.flow_coverage(ev, ["tests/ha/test_a.py"])["covered"])
+            junit(ev / "res" / "BIG" / "junit.xml", n=9)
+            junit(ev / "res" / "SMALL" / "junit.xml", n=2)
+            c = rva.flow_coverage(ev, ["tests/ha/test_a.py::test_x"])
+            self.assertEqual((c["covered"], c["group"], c["junit"], c["outcome"], c["also_in"]),
+                             (True, "SMALL", "res/SMALL/junit.xml", "passed", ["res/BIG/junit.xml"]))
+            self.assertFalse(rva.flow_coverage(ev, ["tests/ha/test_a.py", "tests/ha/test_b.py"])["covered"])
+            junit(ev / "res" / "SMALL" / "junit.xml", '<error message="x"/>', n=2)
+            self.assertEqual(rva.flow_coverage(ev, ["tests/ha/test_a.py"])["outcome"], "failed")
+            for g in ("SMALL", "BIG"):
+                junit(ev / "res" / g / "junit.xml", "<skipped/>", n=2)
+            self.assertFalse(rva.flow_coverage(ev, ["tests/ha/test_a.py"])["covered"])
+            (ev / "res" / "BIG" / "junit.xml").write_text('<?xml version="1.0"?><!DOCTYPE a [<!ENTITY b "c">]>'
+                                                          '<testsuite/>', encoding="utf-8")
+            self.assertFalse(rva.flow_coverage(ev, ["tests/ha/test_a.py"])["covered"])   # refused XML is ignored
+
+    def test_read_git_status(self):
+        with tempfile.TemporaryDirectory() as t:
+            Path(t, "S.txt").write_text("?? .left/\n M a.py\n!! .cache/\n", encoding="utf-8", newline="\n")
+            r = rva.read_git_status(t, "S.txt", 0)
+            self.assertEqual((r["clean"], r["entries"], r["porcelain"], r["ignored"]),
+                             (False, 2, ["?? .left/", " M a.py"], ["!! .cache/"]))
+            self.assertIn("2 entries [?? .left/,  M a.py], ignored 1 [!! .cache/]", rva.git_status_text(r))
+            Path(t, "C.txt").write_text("!! venv/\n", encoding="utf-8", newline="\n")
+            c = rva.read_git_status(t, "C.txt", 0)
+            self.assertTrue(c["clean"])                                     # ignored entries do not make it dirty
+            Path(t, "F.txt.err").write_text("fatal: not a git repository\n", encoding="utf-8")
+            f = rva.read_git_status(t, "F.txt", 128)
+            self.assertIn("git status failed (exit 128: fatal: not a git repository", rva.git_status_text(f))
 
     def test_inbox_line_regex(self):
         m = rva.INBOX_LINE.match("2026-12-08 23:51:49 +02:00 | v | source | " + "a" * 64 + " | x/rc.21 - HEAD y")

@@ -87,7 +87,12 @@ INBOX line (`<date> | <version> | <channel> | <sha256> | <summary>`): the line w
    the evidence files it created or changed (exact: `lstat` state before and after; in system-user mode the harness takes
    `box/` back for that read and hands it over again - it never reads `box/` while the dedicated user owns it); every
    output, any type, is copied to `artifacts/` and listed in `result/POST_STEP_<n>_SHA256SUMS`. Result `PASS` / `FAIL` /
-   `TIMEOUT` / `OOM` as job `post:<script>`; a failing post-step fails the run.
+   `TIMEOUT` / `OOM` as job `post:<script>`; a failing post-step fails the run. **Before** each post-step (harness
+   1.2.0) the checkout's `git status --porcelain=v1 --ignored` is taken in the same sandbox (unit `<run-id>-post<n>-git`,
+   `GIT_OPTIONAL_LOCKS=0`; the harness never runs git in the vendor-writable checkout outside the sandbox) and kept as
+   `result/POST_STEP_<n>_GIT_STATUS.txt` + `post_steps[].checkout_before` (porcelain entries, ignored entries, exit
+   code); the INBOX part and SUMMARY name the entries, so a post-step that stops at its own clean-checkout precondition
+   shows what the main script left behind.
 10. **FLOW** (optional): `FLOW.json` in the delivery (verified by its `CHECKSUMS.sha256`) or in an **addendum**
    (`--addendum DIR`, repeatable: a flat folder whose `CHECKSUMS.sha256` lists every file and whose
    `sha256(CHECKSUMS.sha256)` is the 4th field of an INBOX line - anything else is `REFUSED`, like a delivery; the
@@ -95,12 +100,30 @@ INBOX line (`<date> | <version> | <channel> | <sha256> | <summary>`): the line w
    NODEID`, else `FLOW.json` key `"pytest"` (a node id or a list), else every `tests/ha/**/test_*.py` whose text names
    `FLOW.json`; node ids must be `tests/ha/.../test_*.py[::...]` and exist in the commit. Found -> it runs after the
    post-steps in the same sandbox as the focused group **`ARX-FLOW`** (unit `<run-id>-flow`, `--flow-timeout-min`
-   default 30): `<evidence>/venv/bin/python -m pytest -p no:cacheprovider --junitxml=<evidence>/arx-flow/FLOW.xml --
+   default 30): `<evidence>/venv/bin/python <launcher> -p no:cacheprovider --junitxml=<evidence>/arx-flow/FLOW.xml --
    NODEID...` from the checkout (node ids passed as arguments, never as script text), with `ARX_FLOW_JSON` = the verified
    read-only copy, `ARX_FLOW_GROUP=ARX-FLOW`, `PYTHONDONTWRITEBYTECODE=1`. The vendor venv is the one its main script
    left (`--flow-python`, default `venv/bin/python`); missing -> `NOT_RUN`. pytest exit 5 (nothing collected) is `FAIL`.
    Not found -> `NOT_RUN` with the reason (as before). Job `flow:ARX-FLOW`; a failing flow test fails the run; a
    `NOT_RUN` flow does not change the verdict.
+   **Launcher (harness 1.2.0)**: no bare `python -m pytest` any more (it broke on the first real delivery, see "Third
+   round" below). In this order: (a) `--flow-entry FILE.py[:FLAG,...]`; (b) `FLOW.json` key `"pytest_entry"` (a path,
+   a `[path, flag...]` list or `{"script", "args"}`); (c) the entry point the main script itself forwards pytest
+   arguments to: a command `python <file>.py [--flag...] tests[/...] ... --junitxml...` in `run_ha_acceptance.sh`
+   (several must agree, else the first is used and noted). The launcher is then `<file>.py <flags>`; the file must be a
+   regular file of the commit, else the flow is `NOT_RUN` with the reason. (d) Otherwise a generic launcher: `-c
+   <bootstrap> -p no:respx`, where the bootstrap imports `homeassistant` (when installed) before `pytest` and calls
+   `pytest.main`. The choice is in `flow.launcher` and in the INBOX part (`launcher ...`).
+   **Coverage by a focused group (harness 1.2.0)**: when the flow test does not read `ARX_FLOW_JSON` (checked in the
+   fresh checkout before any vendor code ran) and `--flow-always-run` is not given, the harness first looks for the
+   flow node(s) in the vendor's own focused groups: JUnit files in a sub-directory of the evidence, including those
+   reached through the vendor's `SHA256SUMS`. Top-level full suites and `arx-flow/` do not count. Cases are matched by
+   `classname`/`name` derived from the node id. If every node is present and none is skipped, the flow is covered:
+   the smallest such file is named and `ARX-FLOW` is not run a second time. The result is `COVERED` (all cases passed)
+   or `FAIL` (a covering case failed). `flow.coverage` holds the group (the JUnit's folder name), the JUnit path, its
+   sha256 and the cases; the INBOX part reads `covered by focused group <G>: <junit> <sha256> case <classname>::<name>
+   passed`. A test that reads `ARX_FLOW_JSON` is always run by the harness, because the vendor's groups ran it without
+   the verified FLOW.json. `COVERED` does not change the verdict.
 11. **Vendor SHA256SUMS report**: **every** `SHA256SUMS` in the evidence tree (top level, post-step folders; virtualenvs
    and nested checkouts excluded) is checked, each relative to its own folder. Every listed file is classified
    `matching`, **`missing`** (listed but never produced), `changed` (sha256 differs) or `not collectable` (symlink, not
@@ -118,10 +141,13 @@ INBOX line written by Arx: `<date> | arx-ha-accept-<vendor version> | ha-accepta
 commit <sha>; verdict <V>; jobs <job>=<PASS|FAIL|NOT_RUN> ... post:<script>=<R> flow:ARX-FLOW=<R>; junit <file> <sha256>
 (tests= failures= errors= skipped=) ...; junit-manifest <sha256> (<n> more JUnit files); log <file> <sha256> ...; full log
 harness.log <sha256>; vendor <manifest> <sha256>: <n> listed, all present and matching | <n> listed, <m> matching, missing
-[...], changed [...], not collectable [...]; post-step <script> <args> <R> (exit <c>, <s> s): <k> output files,
+[...], changed [...], not collectable [...]; post-step <script> <args> <R> (exit <c>, <s> s; checkout before: git status
+--porcelain clean | <n> entries [...], ignored <m> [...], POST_STEP_<n>_GIT_STATUS.txt <sha256>): <k> output files,
 POST_STEP_<n>_SHA256SUMS <sha256> [<path> <sha256> (tests=...), ...] | post-step ... NOT_RUN (<reason>); FLOW.json <sha256>
 verified by <delivery CHECKSUMS.sha256 <sha> | addendum <name> CHECKSUMS.sha256 <sha> (INBOX line <v>)>; flow ARX-FLOW=<R>
-(<node ids>, found by <how>; <reason>; arx-flow/FLOW.xml <sha256> tests=...); isolation ...; Python 3.14.10`. Vendor-chosen
+(<node ids>, found by <how>; <reason>; covered by focused group <G>: <junit> <sha256> case <classname>::<name> passed |
+run by the harness: <why not covered>; launcher <file.py flags> (<how found>) | launcher generic (...); arx-flow/FLOW.xml
+<sha256> tests=...); isolation ...; Python 3.14.10`, with `flow:ARX-FLOW=COVERED` when covered. Vendor-chosen
 text in the line (paths from its `SHA256SUMS`, reasons) has `|` and control characters neutralised, so the line always
 keeps its 5 fields.
 
@@ -473,6 +499,33 @@ Tests actually run:
   way, so this is not runner-specific. Not reproduced, because the checkout is removed after a run.
 - Results, INBOX lines and telemetry are only in the private result folders.
 
+### Third round: flow launcher, flow coverage, checkout before a post-step (09.12 night; harness 1.2.0, PC only)
+
+The runner was running the 2.60 gate, so this round was built and tested on the PC only.
+- ARX-FLOW launcher: see step 10 "Launcher". On the delivery that failed, the detection finds the vendor runner's
+  `--full-regression` entry point in `run_ha_acceptance.sh` (text only, checked on the PC; no vendor code ran).
+- ARX-FLOW coverage: see step 10 "Coverage". On the same run's collected evidence, the vendor's focused group for the
+  config flow had already run the same test file and passed it (1 case), so the next run records `COVERED` with that
+  JUnit case instead of running the test twice. The vendor's flow test hard-codes its steps (it does not read
+  `ARX_FLOW_JSON`); the request that it read the verified FLOW.json goes into the next message to the vendor (private
+  run notes).
+- Post-step: see step 9. The checkout's `git status --porcelain` is recorded before each post-step.
+- PC selftests (Windows, Python 3.12, `--isolation none`): `selftest_run_vendor_acceptance.py` 63 run, OK, 6 skipped
+  (symlink, setgid, two Landlock tests, two `RunnerIsolated` tests: POSIX or runner only). It now covers 11 new tests:
+  - a dirty checkout before a post-step (the post-step fails at its precondition and the evidence names `?? .leftover-x/`);
+  - the flow through the entry point found in the main script, and declared by `--flow-entry` or FLOW.json, plus a
+    declared entry point missing from the commit;
+  - coverage: `COVERED`, `--flow-always-run`, a failed covering case (`FAIL`), a skipped case (run by the harness), and a
+    test that reads `ARX_FLOW_JSON` (always run);
+  - units: the launch arguments and a bootstrap smoke run, entry detection, entry parsing, node matching, top-level and
+    own JUnit ignored, and the git-status reader.
+  The fake pytest now fails like the real plugin set unless `-p no:respx` is given, so a bare `python -m pytest` would
+  fail these tests. `selftest_install_removal_check.py` (it imports the harness): 25 run, OK, 3 skipped.
+- Runner: **NOT_RUN** (2.60 gate). To do when idle: re-stage the harness, run `WKA_SELFTEST_SYSTEMD=1
+  selftest_run_vendor_acceptance.py` (all) and the dedicated-user `RunnerIsolated` case. These prove that the extra
+  `-post<n>-git` unit and the new flow launchers run through the real sandbox. The bootstrap has no `$`, `%` or `${`,
+  which is unit-tested. Then run the next candidate with the new harness.
+
 ### Installed on the runner (user sw, `~/wiskey-accept`, mode 700; no sudo used)
 
 uv 0.13.13 (own venv, from PyPI), CPython 3.14.10 (uv-managed, `bin/python3.14.10`), `arx-mirror.git` (mirror of
@@ -486,7 +539,8 @@ uv also created `~/.local/bin/python3.14` (a shim, not on PATH); it was removed 
 - **Post-step and FLOW group through the real sandbox** (landlock and system-user): `RunnerIsolated` self-tests and the
   first vendor post-step run - NOT_RUN, runner busy with the 2.60 gate (09.12). The harness 1.1.0 is not staged on the
   runner yet (`~/wiskey-accept/bin` still holds the version used for the 09.12 round).
-- A vendor FLOW pytest test: none delivered yet, so the `ARX-FLOW` group has only run against the fake test.
+- A vendor FLOW pytest test: the first one arrived on 09.12. ARX-FLOW failed to start it under harness 1.1.0 (bare
+  pytest). Harness 1.2.0, with the entry-point launcher and coverage, has not run on the runner yet.
 
 - **The full WisKey HA acceptance run (rc.21, rc.22, rc.23)** - NOT_RUN. It takes hours with up to 8 GB, and the 2.59
   release gate is due on the same runner; the harness refuses to start while a gate or Playwright runs, and this task did
