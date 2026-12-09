@@ -186,12 +186,12 @@ The harness also refused the first version of that probe script on its own, beca
 
 ### The real WisKey deliveries (verify only: checks + unpack, no vendor code ran)
 
-The three rev2a deliveries of 08.12 (rc.21 `7f4593fe`, rc.22 `d4a78f9d`, rc.23 `fa048668`; delta bundles on base `a7546f58`
-+ tag `v2.0.1-rc.1`, base history taken read-only from the vendor's own clone into a private base repository):
+The three source deliveries of 08.12 (rc.21, rc.22, rc.23; delta bundles on an earlier verified base; commits, paths and
+the private base repository are recorded only in the private run notes):
 on the PC and on the runner each one is `VERIFIED_NOT_RUN` - 17-18 files all listed and matching, INBOX line
 sha256 + commit + `SOURCE.bundle SHA256` matching, fresh checkout HEAD = commit, porcelain (incl. ignored/untracked)
 empty, `tests.yml` and `arx-november-acceptance.yml` sha256 matching, **workflow parity `match`** (the pip install line,
-the `run.py --full-regression` line, `WISKEY_ARX_GATE=1`, `WISKEY_FROZEN_SOURCE_TAG=v2.0.1-rc.1`). The first PC attempt
+the full-regression run line and both job `env:` values). The first PC attempt
 was refused by Windows' 260-character path limit (vendor report paths); git now runs with `core.longpaths=true` on Windows.
 The first runner attempt was refused because a RELATIVE `--base-repo` was resolved from inside the fresh checkout; all
 path arguments are now made absolute (regression test in `test_delta_bundle_needs_the_base`). Runner verify-only after
