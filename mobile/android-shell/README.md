@@ -10,7 +10,7 @@ Operator and customer guide in Hebrew: `docs/operations/ARX_ANDROID_SHELL_HE.md`
 | | |
 |---|---|
 | Package id | `com.smplwise.arx.app` (not the TWA's, so both install side by side during the trial) |
-| App name / version | SmplWise Arx, versionName `2.1.1`, versionCode `arxVersionCode` (5) |
+| App name / version | SmplWise Arx, versionName `2.1.2`, versionCode `arxVersionCode` (6) |
 | Screens | `ServersActivity` (launcher: the server list and the app's settings), `WebActivity` (one server, full screen) |
 | Toolchain | AGP 8.9.1, Kotlin 2.2.0, Gradle 8.11.1 (wrapper, checksum-pinned), compileSdk 36, targetSdk 35, minSdk 26, JDK 17 |
 | Libraries | `androidx.webkit` 1.14.0, `androidx.biometric` 1.1.0, `androidx.core:core-splashscreen` 1.0.1, `androidx.activity` 1.10.1, `androidx.appcompat` 1.7.0, Material Components 1.12.0 - nothing else |
@@ -251,8 +251,8 @@ landing page outside `/arx/`) and logged every request with its Cookie and User-
 | `arxHost` | a server added once on the first start (bare hostname) | empty |
 | `arxPath` | that server's path, with both slashes | `/arx/` |
 | `arxServerName` | that server's display name | its hostname |
-| `arxVersionCode` | integer; raise it for every APK you hand out | `5` |
-| `arxVersionName` | shown in app info and as `ArxApp.version` | `2.1.1` |
+| `arxVersionCode` | integer; raise it for every APK you hand out | `6` |
+| `arxVersionName` | shown in app info and as `ArxApp.version` | `2.1.2` |
 
 ## Build
 
@@ -292,6 +292,11 @@ their passwords, APKs and build directories are never committed (`.gitignore`). 
 offline (the TWA README, "Signing", applies unchanged); this app needs **no fingerprint on the server** - there are no
 Digital Asset Links.
 
+The release APK is signed with APK Signature Scheme v2 only (AGP's default for minSdk 26 leaves v1 and v3 off). v2 is
+verified by every Android version this app installs on (7.0+, API 24), so v1 (JAR signing, for Android 6 and older) is not
+needed, and v3 adds nothing until a key rotation: a rotation is signed with v3 and its lineage at that time
+(`apksigner rotate` + `--lineage`), not prepared in advance. Decided in ANDROID-212 (review 2.61 L9): unchanged.
+
 Check a built APK:
 
 ```
@@ -318,6 +323,13 @@ the entry that is not active (an older waiting key is replaced only when the pag
 payload is signed by that waiting key, and `setKeyId` makes it the active key and only then deletes the previous one.
 `status()` answers `pending` / `pendingFp` (the 16-hex SHA-256 prefix of the waiting key's SPKI, the server's `fp`), so the
 page can adopt a registration whose answer was lost. A key made by 2.1.0 or earlier stays in `<alias>` and keeps working.
+
+2.1.2 (ANDROID-212, review 2.61 M4/L7): a `create` runs alone - from the tap until its answer a second `create`, a `sign`,
+`setKeyId` or `remove` answers `busy` (`DeviceKeyPolicy.busyFor`), so two overlapping registrations cannot replace each other's
+waiting key. `setKeyId({keyId, fp})` (bridge flag `setKeyIdFp: true`) promotes the waiting key only when its fingerprint is the
+server's `fp` of the key it registered, else `refused` and the active key stays; a page that sends the id only (Arx 2.58-2.61)
+still works as with 2.1.1. The waiting key and the new active pointer are written with `commit()` before the page hears of them
+and before the old entry is deleted.
 
 ## Icons
 

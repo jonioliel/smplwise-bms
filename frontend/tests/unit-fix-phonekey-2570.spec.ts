@@ -23,14 +23,15 @@ interface Bridge {
   status: () => Promise<unknown>;
   sign: (payload: string, text?: string) => Promise<{ signature?: string }>;
   create?: (o: { authKind: string; payload: string; replaceFp?: string }) => Promise<unknown>;
-  setKeyId?: (k: string) => Promise<unknown>;
+  setKeyId?: (k: string | { keyId: string; fp: string }) => Promise<unknown>;
   signedPrompt?: boolean;
   atomicKeys?: boolean;
+  setKeyIdFp?: boolean; // ANDROID-212: the app 2.1.2
 }
 
 /** A fake app: records every bridge call; `fail` makes one call reject with the app's reason. */
 function fakeApp(over: Partial<Bridge> = {}, fail: { create?: string; sign?: string; setKeyId?: string } = {}) {
-  const log: { create: { authKind: string; payload: string; replaceFp?: string }[]; sign: [string, string | undefined][]; setKeyId: string[] } = { create: [], sign: [], setKeyId: [] };
+  const log: { create: { authKind: string; payload: string; replaceFp?: string }[]; sign: [string, string | undefined][]; setKeyId: unknown[] } = { create: [], sign: [], setKeyId: [] };
   const bridge: Bridge = {
     status: async () => ({ available: true, exists: false, keyId: null }),
     create: async (o) => {
@@ -314,4 +315,54 @@ test('SA2-01: registered on the server but not kept by the app - said as such', 
     expect((err as DeviceKeyNotKept).row.id).toBe(ROW.id);
     expect(events).toEqual([]);
   });
+});
+
+// ---------------------------------------------------------------- ANDROID-212 (review 2.61 M4): the key is bound to the server's fp
+
+const FP = 'abcdef0123456789';
+
+test('M4: an app with setKeyIdFp is handed the fp the server listed for the registered key, with its id', async () => {
+  const { bridge, log } = fakeApp({ setKeyIdFp: true });
+  const row = await inPage(bridge, (path) => (path === 'auth/device-keys/challenge' ? challenge(payload('register'), 'register') : { status: 200, body: { ...ROW, fp: FP } }), async () => registerDeviceKey(''));
+  expect(row.id).toBe(ROW.id);
+  expect(log.setKeyId).toEqual([{ keyId: ROW.id, fp: FP }]);
+});
+
+test('M4: the adopt path of a lost answer binds the key to the listed fp as well', async () => {
+  const app = waitingApp();
+  app.bridge.setKeyIdFp = true;
+  await inPage(app.bridge, (path, n) => (path === 'auth/device-keys/challenge' ? challenge(payload('register'), 'register')
+    : path === 'auth/device-keys' && n === 2 ? { status: 503, body: { code: 'database_busy', user_message: 'עמוס', retryable: true, correlation_id: 'c' } }
+    : LISTED(FP)), async () => registerDeviceKey(''));
+  expect(app.log.setKeyId).toEqual([{ keyId: 'dk_00000000000000000000000b', fp: FP }]);
+});
+
+test('M4: an app 2.1.1 (no setKeyIdFp) and a row without a usable fp still get the id only', async () => {
+  const old = fakeApp();
+  await inPage(old.bridge, (path) => (path === 'auth/device-keys/challenge' ? challenge(payload('register'), 'register') : { status: 200, body: { ...ROW, fp: FP } }), async () => registerDeviceKey(''));
+  expect(old.log.setKeyId).toEqual([ROW.id]);
+  for (const fp of [undefined, null, 'ABCDEF0123456789', 'abc']) {
+    const app = fakeApp({ setKeyIdFp: true });
+    await inPage(app.bridge, (path) => (path === 'auth/device-keys/challenge' ? challenge(payload('register'), 'register') : { status: 200, body: { ...ROW, fp } }), async () => registerDeviceKey(''));
+    expect(app.log.setKeyId, String(fp)).toEqual([ROW.id]);
+  }
+});
+
+test('M4: the app refuses because its waiting key is another one - registered but not kept, said as such', async () => {
+  const { bridge } = fakeApp({ setKeyIdFp: true }, { setKeyId: 'refused' });
+  await inPage(bridge, (path) => (path === 'auth/device-keys/challenge' ? challenge(payload('register'), 'register') : { status: 200, body: { ...ROW, fp: FP } }), async (_calls, events) => {
+    const err = await registerDeviceKey('').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(DeviceKeyNotKept);
+    expect(events).toEqual([]);
+  });
+});
+
+test('M4: a create the app answers busy (another registration runs) registers nothing', async () => {
+  const { bridge, log } = fakeApp({ setKeyIdFp: true }, { create: 'busy' });
+  await inPage(bridge, (path) => (path === 'auth/device-keys/challenge' ? challenge(payload('register'), 'register') : { status: 200, body: ROW }), async (calls) => {
+    await expect(registerDeviceKey('')).rejects.toThrow('busy');
+    expect(calls.map((c) => c.path)).toEqual(['auth/device-keys/challenge']);
+  });
+  expect(log.sign).toEqual([]);
+  expect(log.setKeyId).toEqual([]);
 });

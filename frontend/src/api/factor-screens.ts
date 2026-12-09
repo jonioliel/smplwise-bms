@@ -39,11 +39,14 @@ interface DeviceKeyBridge {
   /** MFA-DEVICEKEY-2490: a new key for this server (a tap is needed); `payload` = the register payload (the attestation challenge). */
   /** FIX-SA3-2571 (review 6 R6SM-12): `replaceFp` - the waiting key the page checked the server does not hold (else the app refuses `pending`). */
   create?(o: { authKind: string; payload: string; replaceFp?: string }): Promise<{ publicKey?: string; authKind?: string; attestation?: string[] }>;
-  setKeyId?(keyId: string): Promise<unknown>;
+  /** ANDROID-212 (review 2.61 M4): an app with `setKeyIdFp` also takes `{keyId, fp}` and promotes its waiting key only when it is that key. */
+  setKeyId?(k: string | { keyId: string; fp: string }): Promise<unknown>;
   /** FIX-PHONEKEY-2570: true in an app whose prompt shows the signed payload's own words (DeviceKeyPolicy.promptOf). */
   readonly signedPrompt?: boolean;
   /** FIX-SA3-2571 (SA3-01): true in an app whose `create` keeps the active key until `setKeyId` hands over the server's id of the new one. */
   readonly atomicKeys?: boolean;
+  /** ANDROID-212 (review 2.61 M4): true in an app (2.1.2+) whose `setKeyId({keyId, fp})` checks the key against the server's `fp`. */
+  readonly setKeyIdFp?: boolean;
 }
 
 export function deviceKeyBridge(): DeviceKeyBridge | null {
@@ -148,12 +151,23 @@ export async function adoptPendingKey(list: DeviceKeyList, app: AppDeviceKey | n
   const row = list.keys.find((k) => k.fp === fp);
   if (!row) return null;
   try {
-    await b.setKeyId(row.id);
+    await keepKey(b, row);
   } catch {
     throw new DeviceKeyNotKept(row);
   }
   if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(DEVICE_KEY_CHANGED));
   return row;
+}
+
+/**
+ * ANDROID-212 (review 2.61 M4): hand the server's id of a registered key to the app. An app with `setKeyIdFp` also gets the server's
+ * `fp` of that key and refuses when its waiting key is another one (two registrations overlapped), so the wrong key never becomes the
+ * active one; an older app (2.1.1) or a row without `fp` gets the id only, as before.
+ */
+async function keepKey(b: DeviceKeyBridge, row: DeviceKeyRow): Promise<void> {
+  if (!b.setKeyId) throw new Error('no_app');
+  const fp = typeof row.fp === 'string' && /^[0-9a-f]{16}$/.test(row.fp) ? row.fp : null;
+  await (b.setKeyIdFp === true && fp ? b.setKeyId({ keyId: row.id, fp }) : b.setKeyId(row.id));
 }
 
 /** A refusal the server answered for sure (nothing was registered); anything else - no answer, a 5xx - leaves the outcome unknown. */
@@ -231,7 +245,7 @@ export async function registerDeviceKey(label: string): Promise<DeviceKeyRow> {
     return adopted;
   }
   try {
-    await b.setKeyId(row.id);
+    await keepKey(b, row);
   } catch {
     throw new DeviceKeyNotKept(row);
   }

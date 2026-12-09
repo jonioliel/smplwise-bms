@@ -15,7 +15,8 @@ package com.smplwise.arx.app
  * 2. The Arx interface - only under the server's Arx path, never on the platform's own pages:
  *
  *        window.ArxApp = { platform: 'android', shell: 'webview', version: '<versionName>', switchServer(),
- *                          deviceKey: { status(), create({authKind, payload}), sign(payload), setKeyId(id), remove(), signedPrompt: true } }
+ *                          deviceKey: { status(), create({authKind, payload}), sign(payload), setKeyId(id | {keyId, fp}), remove(),
+ *                                       signedPrompt: true, atomicKeys: true, setKeyIdFp: true } }
  *
  *    (`deviceKey`, MFA-DEVICEKEY-2490: promises answered through the listener's reply port; see DeviceKey.kt. MFA-DEVICEKEY-ATTEST-2490:
  *    `create({authKind, payload})` with the server's register payload attests the new key and answers `attestation` - the Keystore
@@ -25,7 +26,9 @@ package com.smplwise.arx.app
  *    offers the phone-key registration only to such an app. FIX-SA3-2571 (SA3-01): `atomicKeys: true` - `create` makes the new key
  *    beside the active one and `setKeyId` replaces the active key only after the server confirmed the new one; `status()` also
  *    answers `pending` / `pendingFp` (a new key waiting for the server, its 16-hex fingerprint prefix). The page offers the
- *    registration only to such an app)
+ *    registration only to such an app). ANDROID-212 (review 2.61 M4): `setKeyId({keyId, fp})` - the server's id AND its `fp` of the
+ *    key it registered; the waiting key is promoted only when it is that key (a plain `setKeyId(id)` of an older page still works);
+ *    `setKeyIdFp: true` tells the page this app takes the object form)
  *
  *    and the helper for downloads the page builds (`blob:` URLs, e.g. the audit CSV): the WebView's download callback
  *    cannot fetch a blob and the site's CSP (`connect-src`) refuses a fetch of it, so the script keeps the most recent
@@ -194,10 +197,11 @@ object BridgeScript {
     status: function () { return ask({ type: 'deviceKeyStatus' }); },
     create: function (o) { return ask({ type: 'deviceKeyCreate', authKind: String((o && o.authKind) || ''), payload: String((o && o.payload) || ''), replaceFp: String((o && o.replaceFp) || '') }); },
     sign: function (payload) { return ask({ type: 'deviceKeySign', payload: String(payload) }); },
-    setKeyId: function (k) { return ask({ type: 'deviceKeySetId', keyId: String(k) }); },
+    setKeyId: function (k) { var o = (k !== null && typeof k === 'object') ? k : { keyId: k }; return ask({ type: 'deviceKeySetId', keyId: String(o.keyId), fp: String(o.fp || '') }); },
     remove: function () { return ask({ type: 'deviceKeyDelete' }); },
     signedPrompt: true,
-    atomicKeys: true
+    atomicKeys: true,
+    setKeyIdFp: true
   });
   Object.defineProperty(window, 'ArxApp', {
     value: Object.freeze({

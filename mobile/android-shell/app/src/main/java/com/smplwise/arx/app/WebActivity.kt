@@ -304,7 +304,8 @@ class WebActivity : LockedActivity() {
 
     // ---- the phone key (MFA-DEVICEKEY-2490; DeviceKey.kt) -------------------------------------------------------------
 
-    private var deviceKeyBusy = false
+    private var deviceKeyBusy = false // the phone's prompt is open (sign)
+    private var deviceKeyCreating = false // ANDROID-212 (review 2.61 M4): a create runs, from the tap until its answer
 
     /**
      * The page's phone-key calls (window.ArxApp.deviceKey): status, create (needs a tap), sign (the phone's own prompt shows what the
@@ -314,6 +315,8 @@ class WebActivity : LockedActivity() {
      * waiting key; setKeyId (the server's id, after the server confirmed the registration) makes it the active key and only then deletes
      * the previous one. status says whether a key waits and its 16-hex fingerprint prefix (`pendingFp`), so the page can adopt a
      * registration whose answer was lost instead of starting over.
+     * ANDROID-212 (review 2.61 M4): create, sign, setKeyId and remove answer `busy` while a create runs (DeviceKeyPolicy.busyFor), and
+     * setKeyId({keyId, fp}) promotes the waiting key only when it is the key the server registered (DeviceKeyPolicy.promoteOf).
      */
     private fun onDeviceKey(type: String, msg: JSONObject, reply: JavaScriptReplyProxy) {
         val id = msg.optString("id").take(16)
@@ -328,6 +331,7 @@ class WebActivity : LockedActivity() {
         }
         fun fail(reason: String) = answer(false) { put("error", reason) }
         val activated = NavPolicy.userActivated(SystemClock.elapsedRealtime(), lastTouchAt)
+        if (DeviceKeyPolicy.busyFor(type, deviceKeyCreating, deviceKeyBusy)) return fail("busy")
         when (type) {
             "deviceKeyStatus" -> {
                 val exists = DeviceKey.exists(this, alias)
@@ -354,13 +358,17 @@ class WebActivity : LockedActivity() {
                 // only when the page names it (`replaceFp`), i.e. after the page read the list and the server does not hold it.
                 val waiting = DeviceKey.pendingFp(this, alias)
                 if (!DeviceKeyPolicy.mayCreate(waiting, msg.optString("replaceFp"))) return fail("pending")
-                io.execute {
+                // ANDROID-212 (review 2.61 M4): set on the UI thread together with the mayCreate check above, cleared with the answer -
+                // a second create in between answers `busy` instead of replacing the key this one is making
+                deviceKeyCreating = true
+                val job = Runnable {
                     val result = try {
                         DeviceKey.create(this, alias, kind, challenge)
                     } catch (e: Exception) {
                         null
                     }
                     runOnUiThread {
+                        deviceKeyCreating = false
                         if (result == null) {
                             fail("error")
                         } else {
@@ -372,9 +380,14 @@ class WebActivity : LockedActivity() {
                         }
                     }
                 }
+                try {
+                    io.execute(job)
+                } catch (e: java.util.concurrent.RejectedExecutionException) {
+                    deviceKeyCreating = false // the screen is closing
+                    fail("error")
+                }
             }
             "deviceKeySign" -> {
-                if (deviceKeyBusy) return fail("busy")
                 val payload = msg.optString("payload")
                 val activeId = if (DeviceKey.exists(this, alias)) DeviceKey.keyId(this, alias) else null
                 val accepted = DeviceKeyPolicy.acceptable(payload, serverOrigin, activeId) ?: return fail("refused")
@@ -398,7 +411,9 @@ class WebActivity : LockedActivity() {
             }
             "deviceKeySetId" -> {
                 val keyId = msg.optString("keyId")
-                if (!DeviceKeyPolicy.isKeyId(keyId) || !DeviceKey.promote(this, alias, keyId)) return fail("refused")
+                // ANDROID-212 (review 2.61 M4): the server's fingerprint of the key it registered; "" = an older page (id only)
+                val fp = msg.optString("fp").takeIf { it.isNotEmpty() }
+                if (!DeviceKeyPolicy.isKeyId(keyId) || !DeviceKey.promote(this, alias, keyId, fp)) return fail("refused")
                 answer(true)
             }
             "deviceKeyDelete" -> {
