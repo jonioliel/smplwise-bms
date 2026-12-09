@@ -1,0 +1,377 @@
+# RELEASE-2600-ALL - 2.60.0, the combined release on top of 2.59.0, one gate
+
+Assembled on the PC so that 2.60.0 is ready the moment 2.59.0 ships. Branch `release/2600-all`, worktree `C:\cloude\smplwise-2600all`
+(`frontend\node_modules` is a junction to `C:\cloude\smplwise-2590all\frontend\node_modules`), cut from `origin/release/2590-all` @
+`65412ec02` (the 2.59.0 assembly with its change note). No runner job (the runner is busy with the 2.59 preparation), Playwright
+`--workers=1`, pytest one file group at a time. No version bump, no tag, `main` untouched, no install, no site / device contact.
+
+release/2590-all was merged in twice more while the train was assembled (`21fc4a7dc` @ `9ebf90742`, the 2.59 runner prep; `dc3e5bf85`
+@ `5d20ee2a4`, AREA-CAMS-LIMITS-2590), so this branch holds everything 2.59.0 ships. If release/2590-all moves again before the gate, merge it
+once more (rerere off).
+
+## 1. Contents per row
+
+| # | row | head | what |
+|---|---|---|---|
+| 1 | `EVENTS-NONHIK-2600` | `60da8ae25` | Camera event entities of any maker (`event.*`: line, field, tamper, person, vehicle, motion) become timeline events; the camera of a Home Assistant event is named by the Hikvision names, then by device, then by area (`details.camera_link`); start-up backfill; the event page reads "אירוע מצלמה" and how the camera was named |
+| 2 | `RECDB-CARD-2600` | `8b1136365` | Storage screen: a database card (size, unused space, breakdown by table / data folder, "what takes the most", "חשב מחדש") and yesterday's recording storage per camera from the Hikvision recorders' own file lists (held total only as an estimate). Three routes under `/storage`, read only |
+| 3 | `GATE-PLAN-MEM-2600` | `acd671c4b` | Gate tooling only: the planner, the derived time limit and the pool's start order see GATE-OOM-2590's memory slot cap over time; new self-test `selftest_gate_plan_mem_2600.py` |
+| 4 | `RTL-CHEVRON-2600` | `3565d841f` | `sw-icon` chevrons mirror in RTL on Safari and Firefox too (`:host([data-rtl])` fallback where `:host-context` is missing; Chromium unchanged) |
+| 5 | `STATION-CAPS-2600` | `b137df22f` | Per-station capabilities from WisKey (`stations/capabilities`, read once, cached) gate the door / talk / video / write actions; `GET /access-control/station-capabilities`; with today's WisKey (command not listed) everything stays as before ("not reported") |
+| 6 | `WISKEY-FEED-2600` | `1dfd2524d` | Arx can download signed WisKey packages from an updates source (signed index, pinned key, license per site, automatic download, automatic install OFF by default). Owner update 08.12: GitHub hosting, no license yet, so the feed ships unconfigured and idle; packages still reach a site by the 2.59 manual signed upload |
+| 7 | `MODULE-HEALTH-2610` | `d80cba501` | Settings > Health and jobs: health per module ("active since", workers), start-up phase times kept (`health.boot_history`, last 10), the Home Assistant components Arx depends on (read only). `GET /health/modules` |
+| 8 | `LIVE-LOGS-2610` | `f40ecc038` | Settings > Live log (`#/system/logs`), system administrators only, every line redacted like the export; level / component / search filters, counts per component, saved searches (`logs.searches` preference). `GET /health/logs/live` |
+| 9 | `UNMAPPED-2610` | `c2bb55f10` | Settings > Found, not mapped (`#/system/unmapped`): meters, water meters, generator, intercom doors, home devices, temperature in one list with "add as..." and "ignore" (`setup.unmapped_ignored`); counter on the getting-started list. `GET /setup/unmapped`, `PUT /setup/unmapped/ignored` |
+| 10 | `PLAYER-HA2612-2600` (follow-up) | `42f641581` | 2.59 PLAYER runner round 1 fixes (wake lock after leaving, panel note, registries, compare settle) + phone wall tile Linux baselines of `pixel-skin-qa-followup-2404` |
+| 11 | `SHADES-HOME-2600` (follow-up) | `9e66baff1` | 2.59 SHADES runner fixes (phone card controls at home touch size, spec reads `arguments`, file-local types) + the 8 Linux baselines of `pixel-shades-home-2590` |
+| 12 | `TOKENS-LASTUSED-2600` (follow-up) | `9428d6226` | 2.59 TOKENS fixes: the masked network left to right in every key list (`<bdi dir="ltr">`), unused import; change note with the real results |
+| 13 | `PROVISION-TEST-CLARITY-2600` (follow-up) | `a6e9527f8` | 2.59 PROVISION-TEST-CLARITY runner fixes (alert box on spacing tokens, unit spec slices only the box, evidence shots in the dark theme) |
+| 14 | `PROVISION-CATALOG-I18N-2600` | `47af772da` | The NVR connection form's field labels and choices (49 texts) in Hebrew and English through a client catalogue `i18n/nvr-fields`; frontend only |
+| 15 | `PLAYER-MINIMAP-2600` | `3eba33143` | Camera player: the mini-map is an unclipped square press area with the rounded map drawn inside it (`.face`), so a press in its corners and the finger margin of `::before` reach it; the demo PTZ screen's dead mode chips and their texts removed |
+| 16 | `SHADES-CARDS-2600` | `4312b985a` | A shade in the home and room favourites is the shades screen's card (drawing by kind, name, state, slider with the favourite marks, panel), the same state machine and actions; the pre-2.59 shade card removed. Frontend only, no new text |
+| 17 | `AREA-CAMS-PAGING-2600` | `20a9b8f0f` | Up to 128 camera cards in one area: the editor adds many at once (multi picker), the view pages the cards and mounts one page, only the cards in view stream; the phone camera page shrinks until nothing scrolls. Server limits (body 256 KiB, rows to 9000, 128 cards) come from 2.59 (AREA-CAMS-128-2590, AREA-CAMS-LIMITS-2590) |
+| 18 | `ACCOUNT-DARK-2600` | `bcdc7d180` | "My account" passkey list in the dark scheme: tests only (mocks, a unit page spec, the tokens evidence spec) |
+| 19 | `OPERATOR-GUIDE-2600` | `8e7d1ca23` | Operator / installer guide by job, brought up to 2.59 (T071 part); documents only plus one line of `scripts/build_guide.py` |
+| 20 | `SEC-2600-LOW` | `acfa81428` | 2.59 security review findings 7-9 (LOW): the WisKey folder swap is crash-safe; an optional per-key `min_version` floor and the zip directory size checked before `ZipFile()`; one viewer's ICE time-outs count once per 10 min in the "WebRTC from outside" verdict |
+| 21 | `I18N-NAMES-KEYWORDS-2600` | `505b76e20` | Re-check of the 2.49 default-names / settings-keywords rows: two default names the server stores since 2.49 are made in the creating user's language; the palette editor's "(copy)" suffix in English |
+| 22 | `UI-SMALL-2600` | `6fb66c8e2` | Change note only: GEN-UNITS-FIELD-2490, HAND-SWITCH-HOME-PERSONAL-2490 and a third small row re-checked at 2.59 - already delivered; one runner check left (section 6) |
+
+Migrations: none of the rows adds one. The highest number stays `0230_key_last_used_addr.sql` (2.59); nothing renumbered.
+New stored keys (no schema change): settings `health.boot_history`, `setup.unmapped_ignored`, `wiskey.package.feed.*` (license sealed),
+`access.station_caps_only_when_read` (STATION-CAPS-FIX, default on, in the backup);
+user preference `logs.searches`; state file `<data>/wiskey/feed.json`.
+
+## 2. Merge log
+
+`--no-ff`, one merge commit each, message `merge: RELEASE-2600-ALL - <row>`, all from `origin/pilot/<row>`.
+
+| # | merged | merge commit | conflicts |
+|---|---|---|---|
+| a | `EVENTS-NONHIK-2600` @ `60da8ae25` | `10037d9d0` | none |
+| b | `RECDB-CARD-2600` @ `8b1136365` | `e18228928` | none |
+| c | `GATE-PLAN-MEM-2600` @ `acd671c4b` | `a24654866` | none |
+| d | `RTL-CHEVRON-2600` @ `3565d841f` | `0da2f8948` | none |
+| e | `STATION-CAPS-2600` @ `b137df22f` | `569d26a87` | `contracts/API_INVENTORY.md`, see 3.1 |
+| f | `WISKEY-FEED-2600` @ `1dfd2524d` | `1f2b7610a` | `error_text_en.json`, see 3.2 |
+| g | `MODULE-HEALTH-2610` @ `d80cba501` | `ea3b3e58d` | `i18n/lang/en.ts`, see 3.3 |
+| h | `LIVE-LOGS-2610` @ `f40ecc038` | `9eb6bbd64` | `routers/health.py`, `wire/health.py`, `generated/wire-health.ts`, `en.ts`, see 3.3 / 3.4 |
+| i | `UNMAPPED-2610` @ `c2bb55f10` | `50c4f4d81` | seven shell / i18n files, see 3.3 / 3.5 |
+| j | `PLAYER-HA2612-2600` @ `42f641581` | `dc11c832a` | none |
+| k | `SHADES-HOME-2600` @ `9e66baff1` | `f97d81e64` | none |
+| l | `TOKENS-LASTUSED-2600` @ `9428d6226` | `cff6c19a8` | none |
+| m | `PROVISION-TEST-CLARITY-2600` @ `a6e9527f8` | `e12b7acac` | `nvr-connection-form.ts`, see 3.6 |
+| n | `PROVISION-CATALOG-I18N-2600` @ `47af772da` | `e69cb148a` | `en.ts`, see 3.3 |
+| o | `PLAYER-MINIMAP-2600` @ `53cf2ece2` | `c44c5e4d4` | none (`live-camera.ts` checked hunk by hunk) |
+| p | `EVENTS-NONHIK-FIX-2600` @ `f713f9f56` | `ef119abdd` | none |
+| q | `SHADES-CARDS-2600` @ `4312b985a` | `bfead97fa` | none |
+| r | `AREA-CAMS-PAGING-2600` @ `a08ca58b5` | `075145efc` | none |
+| s | `ACCOUNT-DARK-2600` @ `bcdc7d180` | `6edc94bb2` | none |
+| t | `PLAYER-MINIMAP-2600` @ `3eba33143` (final head) | `9aa5a62e0` | none (`live-camera.ts` checked) |
+| u | `LIVE-LOGS-FIX-2610` @ `7a1327259` | `2b7d4b550` | `error_text_en.json`: both sides added the same line, markers removed, no content change |
+| v | `WISKEY-FEED-FIX-2600` @ `39b512da8` | `7b0436a59` | none |
+| w | `OPERATOR-GUIDE-2600` @ `8e7d1ca23` | `9324ac09b` | none |
+| x | `LIVE-LOGS-FIX-2610` @ `b77a3edd2` (per-user audit rule) | `db0e71cf8` | none |
+| y | `MODULE-HEALTH-FIX-2610` @ `ec07320a9` | `ef71695b0` | none |
+| z | `origin/release/2590-all` @ `9ebf90742` | `21fc4a7dc` | none textual; `i18n/wiskey-package.ts` lost `WP_KEYS` / `WP_TABLES` (fixed in `3ce679dcb`); `sw-zoom-surface.ts` auto-merged with both intents (see 3.7) |
+| aa | `AREA-CAMS-PAGING-2600` @ `20a9b8f0f` | `a78dc890f` | none |
+| ab | `SEC-2600-LOW` @ `acfa81428` | `cfd103aed` | none |
+| ac | `I18N-NAMES-KEYWORDS-2600` @ `505b76e20` | `5902266f7` | `msg/system-b.ts`: both appended, both kept (3.8) |
+| ad | `UI-SMALL-2600` @ `6fb66c8e2` | `fb4cbe581` | none |
+| ae | `STATION-CAPS-FIX-2600` @ `e6114fb51` | `b9e3a94a9` | `error_text_en.json`: both appended, both kept (3.9) |
+| af | `RECDB-CARD-FIX-2600` @ `d8486d5e3` | `16ba5de9b` | `msg/system-b.ts`: both appended, both kept (3.8) |
+| ag | `UNMAPPED-FIX-2610` @ `3b8c95877` | `6d78cf6e5` | none |
+| ah | `origin/release/2590-all` @ `5d20ee2a4` | `dc3e5bf85` | `routers/device_layouts.py`, `screens/devices-layout.ts`: comments only (3.10) |
+| ai | `origin/release/2590-all` @ `bde2d21a3` (SEC-2590-FIXES) | `72117b22a` | `error_text_en.json`: both appended, both kept (3.11) |
+
+From the coordinator's instruction on, every merge ran with `git -c rerere.enabled=false merge` (no recorded resolution re-applied;
+`.git/rr-cache` untouched). `frontend/src/screens/live-camera.ts` was checked after each merge: only PLAYER-MINIMAP-2600 changes it.
+
+Assembly fixes, each its own commit:
+
+| commit | fix |
+|---|---|
+| `86afde96c` | `scripts/i18n_backend_errors.py`: 1 constant Hebrew refusal without English after the merges - LIVE-LOGS-2610's 403 text "רק מנהל מערכת יכול לצפות ביומן החי." (`GET /health/logs/live`). English appended to `error_text_en.json`; back to 0 without English (`test_i18n_errors_en_2520` reads it). Also finding 17 of the deep review |
+| `b26d9510c` | `contracts/API_INVENTORY.md` regenerated by `scripts/api_inventory.py`: 1979 -> 1991 routes (WISKEY-FEED x4, STATION-CAPS x1, LIVE-LOGS x1, MODULE-HEALTH x1, UNMAPPED x2, RECDB-CARD x3) |
+| `c9248c6c8` | `unused-exports.mjs --enforce`: 15 exports outside the baseline -> 0, see section 5. Baseline not updated |
+| `63bebeeb8` | `unused-exports.mjs --enforce` after PROVISION-CATALOG-I18N: `i18n/nvr-fields.ts` `NvrFieldKey` removed, `nft` file-local |
+| `114e7ecfd` | Design ratchet after AREA-CAMS-PAGING-2600 (color 1986 -> 1984, scroll-container 14 -> 13): see section 5 |
+| `8328bf5c9` | Cherry-pick (`-x`) of 2590-all `235eacc04`: `sw-webrtc-reach.ts` reads its words from the components table (unit-i18n-api-2442 failed on msg/api-video) |
+| `3ce679dcb` | After the 2590-all merge: `WP_KEYS` / `WP_TABLES` exported again from `i18n/wiskey-package.ts` (WISKEY-FEED-2600's unit spec imports them; 2590-all's `2e923b210` deleted them as unreferenced there). `WpKey` stays removed |
+| `99d78ffbc` | Follow-up 1 of the 2.59 runner prep: `sw-player-pop` joins the shared modal stack (Escape only while top layer; the phone sheet traps Tab; the wide-screen card stays non-modal, `NO_TRAP`); `unit-modal-stack-guard-2442` moves it from ALLOWED to ON_STACK |
+| `adc378cdf` | Follow-up 3: the shade panel's "אפשר גם לגרור את הציור" hint used class `cap`, which sw-home's shared stylesheet styles as the photo caption (dark `--hs-scrim` band, white ink) - a dark band in every scheme. Own class `shd-cap`, `--hs-text-2` on the drawing's surface; module look kept, tokens only |
+| `f556ea5e2` | `test_ratchet_services_unaudited_403s_only_go_down`: `services/ha_client.py` 1 unaudited 403 (WISKEY-PKG-2590's `DENIED_SERVICES` guard in `call_service`, also failing on release/2590-all). Not a user permission refusal (no principal or connection in the HA client), so recorded in `SERVICES_BASELINE` with the reason, as the ratchet's rule says; the guard stays pinned by `test_wiskey_pkg_2590.py` |
+| `a1a9dbcbf` | `contracts/API_INVENTORY.md` regenerated after STATION-CAPS-FIX-2600 (still 1991 routes; the station-capabilities summary lists the new `fallback` field) |
+| `e254156c9` | `unit-i18n-api-2442` after RECDB-CARD-FIX-2600: `api/storage-usage.ts` imported `tr` from `msg/system-b`; an api file takes it from an api table. Import -> `msg/api-system`, its 19 English entries moved from `lang/en/.../msg/system-b.ts` to `msg/api-system.ts` (no other system-b importer uses them); no text changed, `i18n_missing_keys` counts unchanged |
+| `ba19454d3` | `GUIDE_ALL_HE.html` rebuilt (`scripts/build_guide.py`): STATION-CAPS-FIX-2600 added a settings line to `80-settings_HE.md`; `--check` up to date afterwards |
+
+Follow-up 2 of the 2.59 runner prep (the mini-map `::before` finger area clipped by its own overflow) is already fixed by
+PLAYER-MINIMAP-2600 (the clip moved to `.face`); the 2590-all merge kept it (3.7).
+
+## 3. Conflicts and resolutions
+
+### 3.1 `contracts/API_INVENTORY.md` (STATION-CAPS-2600)
+STATION-CAPS hand-added its one route to a file that 2.59 had regenerated. The 2.59 file was kept in the merge and the file was
+regenerated from the merged tree afterwards (`b26d9510c`), so it lists every row's routes, not only that one.
+
+### 3.2 `smplwise_vms/backend/smplwise/error_text_en.json` (WISKEY-FEED-2600 vs 2.59's PROVISION texts)
+Both append at the end: both blocks kept (2.59 first, then the feed's 7 texts), the JSON junction got its comma. Parsed after the
+merge: 2428 keys, no duplicate key.
+
+### 3.3 `frontend/src/i18n/lang/en.ts` (STATION-CAPS, MODULE-HEALTH, LIVE-LOGS, UNMAPPED, PROVISION-CATALOG-I18N)
+A generated file (`scripts/i18n-split-langs.mjs`: one import per file under `lang/en/`, sorted, numbered `t0..`). STATION-CAPS and
+PROVISION-CATALOG-I18N ran the generator (renumbering every later import); the three 2610 rows hand-appended `t158` / `t159` / `t160`
+at the end. Never resolved by hand: each time the 2.59-side file was taken and `node scripts/i18n-split-langs.mjs` re-run on the merged
+tree (it moved no table, it only regenerated the pack). The final pack has 163 imports = the 163 files under `lang/en/`, including
+`i18n/module-health`, `i18n/live-logs`, `i18n/unmapped`, `i18n/station-caps`, `i18n/nvr-fields`.
+
+### 3.4 MODULE-HEALTH-2610 vs LIVE-LOGS-2610 in the health API
+- `routers/health.py`: both new routes kept, `GET /health/modules` then `GET /health/logs/live`, each untouched; the imports
+  (`Literal`, `Query`, `Response`, `log_live`, `require_system_admin`) auto-merged.
+- `wire/health.py`: both model blocks kept (`HealthModules*`, then `HealthLogsLive*`).
+- `frontend/src/api/generated/wire-health.ts`: generated - the 2.59-side file taken, then `scripts/gen_wire_types.py` re-run;
+  `gen_wire_types.py --check` exit 0 on the result. `scripts/gen_wire_types.py` itself (STATION-CAPS and UNMAPPED each add a family)
+  auto-merged; both families are in.
+
+### 3.5 LIVE-LOGS-2610 vs UNMAPPED-2610 in the shell (both settings tabs kept)
+Both rows add a settings tab at the same spot (last in the row). Kept both, LIVE-LOGS first:
+- `shell/nav.ts`: `LIVE_LOGS_HREF` and `UNMAPPED_SETTINGS_HREF`; the tabs `logs` then `unmapped`; both `system.configure` entries in the
+  permission table; `INSTALLATION_ONLY_HREFS` lists `LIVE_LOGS_HREF, UNMAPPED_SETTINGS_HREF` (one line, both names).
+- `shell/lazy-screens.ts`: `system-live-logs` and `system-unmapped`.
+- `shell/sw-app.ts`: the two routes `logs` and `unmapped`.
+- `screens/system-index.ts`: both imports (`llt`, `umt`) and both search entries.
+- `i18n/lang/en/i18n/msg/shell.ts`, `msg/system-b.ts`: both English labels ('Live log', 'Found, not mapped').
+
+### 3.6 `frontend/src/components/nvr-connection-form.ts` (PROVISION-TEST-CLARITY-2600)
+The row's late fix (`1e25d1658`) put the alert box on spacing tokens; 2.59's `87070af14` (RELEASE-2581-TRAIN) had already done the same
+with exact pixel values (`calc(var(--sw-s-1) * 2.5)` = 10 px, `calc(var(--sw-s-1) * 1.5)` = 6 px). Kept 2.59's version (no pixel
+change, and the same resolution as release/2590-all's own merge `a74539b12`, so the later 2590-all merge is clean). git rerere
+re-applied that recorded resolution (before the rerere-off rule; checked: identical to `a74539b12`).
+
+### 3.7 `frontend/src/components/sw-zoom-surface.ts` (release/2590-all `3cc16a08a` vs PLAYER-MINIMAP-2600)
+Auto-merged, both intents kept and checked by reading: PLAYER-MINIMAP's unclipped `.minimap` press area with `.face` holding the
+rounded clip and the `::before` finger margin; 2.59's entrance that only moves (`.minimap.show` transition is `transform`), the hint
+that appears at once (`.zhint.show` no transition), and `.minimap.show` in the reduced-motion block. `unit-overlay-fade-2520` in the
+results.
+
+### 3.8 `frontend/src/i18n/lang/en/i18n/msg/system-b.ts` (I18N-NAMES-KEYWORDS-2600, RECDB-CARD-FIX-2600)
+Both rows append English entries at the end of the same table: both blocks kept (ours first), no key twice (tsc on the merged tree).
+
+### 3.9 `smplwise_vms/backend/smplwise/error_text_en.json` (STATION-CAPS-FIX-2600)
+Both append at the end: kept LIVE-LOGS' and the feed texts, then STATION-CAPS-FIX's one text, comma added; 2430 keys, no duplicate.
+
+### 3.10 `routers/device_layouts.py`, `screens/devices-layout.ts` (release/2590-all AREA-CAMS-LIMITS-2590 vs AREA-CAMS-PAGING-2600)
+The same limits on both sides (`MAX_BODY = 256 * 1024`, `MAX_ROW = 9000`, `MAX_CAMERA_CARDS = 128`); only the comments differed. Took the
+2.59 comments (the row that ships them), noting the 2.60 twin test as well. Both tests are in the results.
+
+### 3.11 `smplwise_vms/backend/smplwise/error_text_en.json` (release/2590-all SEC-2590-FIXES)
+Both append at the end: this branch's texts kept, then 2.59's two (recorder busy with pictures; push target for system administrators);
+2432 keys, no duplicate, `i18n_backend_errors.py` 0 without English.
+
+## 4. PC results (Windows PC, Python 3.12 `C:\cloude\smplwisebms\.venv`, Node 24.21.0; real runs; backend counts from `--junitxml`)
+
+Final head of the checks: `72117b22a` (the last merge; after it only this note is committed). Each line says where it ran.
+
+| check | head | result |
+|---|---|---|
+| pytest A (row files: events, correlation, recdb, storage, gate plan) | `e69cb148a` | 148 passed |
+| pytest B (station caps, wiskey feed / pkg, settings audit order, webrtc reach, ...) | `e69cb148a` | 363: 354 passed, 9 skipped |
+| pytest C (module health, live logs, unmapped, log export, health, step-up `test_mfa_stepup_gates_2490`, capmap `test_capmap_295`, audited refusals, i18n errors, wire ratchet / coverage / drift, routers table, singletons, migrations) | `e69cb148a` | 615 passed |
+| pytest D `test_get_routes_read_conn.py` | `e69cb148a` | 756 passed |
+| gate self-tests `selftest_gate_plan_mem_2600.py`, `selftest_gate_oom_2590.py` | `e69cb148a` | 62 OK PASSED, 71 OK PASSED |
+| pytest E (events, correlation, live logs, log export, module health, warm-up, wiskey feed / pkg, webrtc reach, area cams paging, device layouts + cards, default names 2490 / 2600, camera discovery, scroll allow, audited refusals, step-up, capmap, i18n errors, wire x3, error contract, singletons, routers table, migrations) | `fb4cbe581` | 536: 535 passed, **1 failed** - the services 403 ratchet (`ha_client.py`), fixed in `f556ea5e2` |
+| pytest F `test_audited_refusals_sa2_04.py` | `f556ea5e2` | passed (rc 0) |
+| pytest G (station caps + settings audit order, recdb + storage, unmapped, area cams limits / paging, device layouts, audited refusals, refusal throttle, step-up, capmap, docs settings, backup keys, i18n backend x3 + errors + runtime, wire x4, error contract, singletons, routers table, wiskey pkg / feed, webrtc reach, live h265, sub fallback, ingest lock) | `dc3e5bf85` | 639 passed |
+| pytest H (`test_get_routes_read_conn`, live logs, module health, events non-hik) | `e254156c9` | 835 passed |
+| pytest I (SEC-2590-FIXES: provision sec2590, camwall snapshot sec2590, camwall scale, provision push add-on; audited refusals, step-up, capmap, i18n errors, wire x3, routers table, singletons, error contract) | `72117b22a` | 195 passed |
+| `gen_wire_types.py --check` | `72117b22a` | exit 0 |
+| `wire_ratchet.py` | `72117b22a` | 897 = baseline |
+| `design_ratchet.py` | `72117b22a` | no count above the baseline (color 1984, px 25504, native-select 263, hand-switch 160, scroll-container 13) |
+| `i18n_backend_errors.py` | `72117b22a` | 0 without English |
+| `api_inventory.py` | `72117b22a` | 1991 routes, no diff (after `a1a9dbcbf`) |
+| ruff F lane (`lint_backend.py --gate`) | `72117b22a` | 0 findings |
+| `build_guide.py --check` | `72117b22a` | up to date (after `ba19454d3`) |
+| `i18n-split-langs.mjs --dry` | `ba19454d3` | moved 0 |
+| `i18n_missing_keys.mjs --ratchet` (after I18N-NAMES-KEYWORDS) | `fb4cbe581` | hard-coded 0 -> 0, gap 4, placeholder 1 (no change) |
+| `unused-exports.mjs --enforce` | `72117b22a` | OK, no export outside the baseline |
+| `npm run typecheck`, `tsc -p tsconfig.json`, `tsc -p tsconfig.tests.json` | `72117b22a` | exit 0, 0, 0 |
+| `npm run lint` (whole `src`) | `ba19454d3` | exit 0 |
+| ESLint on the files changed after that (SEC-2590-FIXES' three, `storage-usage.ts`, `sw-player-pop.ts`, `home-shades.ts`, `wiskey-package.ts`) | `72117b22a` | exit 0 |
+| node unit lane 1 (28 spec files of the first rows + the i18n specs) | `e69cb148a` | 255: 254 passed, 1 failed (`unit-i18n-api-2442`, msg/api-video; fixed by `8328bf5c9`) |
+| node unit lane 2 (46 spec files: every row's unit spec, the i18n specs, modal stack + guard, overlay fade, player, shades, home favourites / screen, camera card, area cams paging, default names copy, hand-switch personal, settings search, webrtc reach, video, sockets) | `dc3e5bf85` | 399: 398 passed, **1 failed** (`unit-i18n-api-2442`, `storage-usage.ts`), fixed in `e254156c9` |
+| unit re-run after that fix (`unit-i18n-api-2442`, `unit-recdb-card-2600`, i18n en ratchet, lang packs, core) | `e254156c9` | 59 passed |
+| node unit lane 3 (provision push setup, i18n api, en ratchet, modal stack + guard, overlay fade, player, shades home, recdb, station caps, unmapped, wiskey feed) | `72117b22a` | 130 passed |
+
+All pytest runs with `SW_WIRE_STRICT=1`, one process per group, run from `smplwise_vms/backend`.
+
+## 5. Ratchets, per file
+
+- **Wire ratchet** (`scripts/wire_ratchet.py`): 897 unmodelled = baseline 897. Every new route of the rows answers a model.
+- **`gen_wire_types.py --check`**: exit 0 (after regenerating `wire-health.ts`, 3.4).
+- **API inventory**: regenerated, 1991 routes (`b26d9510c`).
+- **Design ratchet** (`scripts/design_ratchet.py`): no count above the baseline after the merges, no fix needed - color-literal 1984,
+  px-literal 25509, undefined-token 0, native-dialog 3, native-select 263, native-table 58, hand-switch 160, scroll-container 13.
+- **Design ratchet after AREA-CAMS-PAGING-2600** (`114e7ecfd`): color-literal 1986 -> 1984 (`devices-camera-picker.ts`: two
+  `var(--sw-on-accent, #fff)` -> `var(--sw-text-inverse)`, the app's ink on the accent), scroll-container 14 -> 13 (the multi picker's
+  capped list inside the editor's dialog is a reviewed `picker` entry in `scripts/design_ratchet_scroll_allow.json` with its reason;
+  `test_scroll_allow_2480.py` checks the list). No baseline changed.
+- **i18n**: backend errors 0 without English after `86afde96c`; `i18n-split-langs.mjs` moved nothing (only regenerated the pack).
+- **Unused exports** (`unused-exports.mjs --enforce`, baseline unreferenced 46 / file-local 52), `c9248c6c8`:
+  - 2.59 rows, the same edits release/2590-all made in its own unpushed late fixes `2e923b210` / `f4e8bdc12`: `api/automations.ts`
+    `BulkDeleteRow`, `RestoreAllRow`; `components/anchor-follow.ts` `clippingAncestors`, `anchorInView`; `components/nvr-push-setup-logic.ts`
+    `PushSetupNote` - file-local.
+  - `i18n/wiskey-package.ts` `WpKey` removed (referenced nowhere). Unlike 2590-all's `2e923b210`, `WP_KEYS` / `WP_TABLES` stay
+    exported: WISKEY-FEED-2600's unit spec imports them (after the 2590-all merge took 2.59's deletion: `3ce679dcb`).
+  - MODULE-HEALTH: `api/module-health.ts` `BootPhase`, `ModuleStatus`, `DurUnits`; `i18n/module-health.ts` `ModuleHealthKey`.
+  - RECDB-CARD: `api/storage-usage.ts` `UsageBar`, `CameraUsage`.
+  - UNMAPPED: `api/unmapped.ts` `AddWay`; `i18n/unmapped.ts` `UnmappedKey`.
+  - WISKEY-FEED: `api/wiskey-package.ts` `FeedChanges`.
+- **Step-up ratchet** (`test_mfa_stepup_gates_2490.py`): 21 passed at `dc3e5bf85` and again at `72117b22a` (also in C and E). It does not fail on this branch: the failures the fix branches reported (`PUT /home/shades/{entity_id}/favourites`, `PUT /infra/temperature/settings`) are on their older base `7442c2259`; on the assembled tree 2.59's step-up gating of those routes is in. No exception added.
+- **Capability-map provenance** (`test_capmap_295.py`): 65 passed at `dc3e5bf85` and at `72117b22a` (also in C and E), including STATION-CAPS-FIX's new setting `access.station_caps_only_when_read`.
+- **Services 403 ratchet** (`test_ratchet_services_unaudited_403s_only_go_down`): failed on this branch and on release/2590-all
+  (`ha_client.py` 1 > 0, WISKEY-PKG-2590's guard); `f556ea5e2` records it in `SERVICES_BASELINE` with the reason (section 2).
+  **release/2590-all still fails this test** - the same one-line baseline entry is needed there.
+- **Migrations**: no new file (highest `0230`); `test_migrations` passed in E.
+- **ruff F lane** (`scripts/gate/lint_backend.py --gate`, system Python 3.12, ruff 0.17.5; the `.venv` has no ruff): 0 findings.
+
+## 6. Runner plan (lead, on an idle runner; nothing was started from here)
+
+1. **Gate engine first**: GATE-PLAN-MEM-2600 changes `scripts/gate/release_gate.py` and `gate2_select.py` on top of GATE-OOM-2590.
+   Install from this tree as `docs/changes/GATE-OOM-2590.md` "Install on the runner" says, plus the new self-test
+   (`engine_sync.py install ... --files gate_summary.py,selftest_gate_oom_2590.py,selftest_gate_plan_mem_2600.py`), then
+   `python3 selftest_gate_plan_mem_2600.py` and `selftest_gate_oom_2590.py` on the runner, `engine_sync.py check --ref
+   origin/release/2600-all`. The first gate shows `memory plan: pool cap ...` in its log and `pool.memory.pool_plan` in its report.
+2. **Pixel baseline refresh, for every changed screen, on this branch, before the gate** (re-check the existing pixel specs of the same
+   screens, before / after shots light + dark, desktop + phone):
+   - **every Settings screen's tab row**: two new tabs, "יומן חי" (`logs`) and "נמצא ולא ממופה" (`unmapped`), at the end of the
+     installation's settings tab row - any pixel spec of a Settings screen that shows the full tab row may move;
+   - Settings > Storage (`#/system/storage`): the database card and the per-camera recording card (RECDB);
+   - Settings > Health and jobs: the three new cards under the health report (MODULE-HEALTH);
+   - Settings > Live log (new screen) and the "Live log" link on the redacted export card (LIVE-LOGS);
+   - Settings > Found, not mapped (new screen) and the getting-started list's new counter line (UNMAPPED);
+   - Settings > Security > WisKey, the "גרסת WisKey" card's new "מקור עדכונים" part (WISKEY-FEED) - `evidence-wiskey-package-2590` and
+     any pixel spec of that card;
+   - the event page (`investigate-event-detail`) for a Home Assistant event entity (EVENTS-NONHIK; no baseline expected to move);
+   - WisKey stations (cards, rows, table, drawer), entry center, incoming-call banner, person editor (STATION-CAPS; with today's WisKey
+     nothing is drawn, baselines expected unchanged - to confirm); also PLAYER's open item: `pixel-wiskey-station-media` /
+     `pixel-wiskey-talk-dial-2382` differed (19 shots) in the 2.59 runner round - compare against the base before refreshing;
+   - NVR connection form in English (PROVISION-CATALOG-I18N; Hebrew unchanged by design);
+   - camera player (PLAYER-MINIMAP): the demo PTZ camera screen (mode chips gone) and every zoomed demo screen with the mini-map
+     (`evidence-player-ha2612-2590`, `evidence-audit30g-video` and the player pixel specs); the `sw-player-pop` panels (now on the
+     modal stack; no visual change expected);
+   - home favourites with a shade (SHADES-CARDS): `pixel-home-auditfix-2437` and any home / room favourites shot that holds a shade;
+     the new page spec `shades-cards-2600`; the shade panel's drag hint (`adc378cdf`: no dark band any more) in `pixel-shades-home-2590`;
+   - area screen editor and camera picker (AREA-CAMS-PAGING): the editor, the multi picker ("add cameras") and the paged view, desktop
+     and phone; the new page spec `evidence-area-cams-paging-2600`; `evidence-area-card-library` (its device-picker test failed on the
+     row's PC run - recheck on the runner);
+   - "My account" passkey list, dark (ACCOUNT-DARK): page spec `unit-account-dark-2600` (`SW_UNIT_PAGES=1`) and `evidence-tokens-lastused-2590`;
+   - WisKey stations / incoming-call popup / entry center / person editor (STATION-CAPS-FIX): the new "capabilities could not be read"
+     note appears only with a failed read; baselines with today's WisKey expected unchanged;
+   - Settings > Storage (RECDB-CARD-FIX: a camera without a name reads "ערוץ N" / "Channel N" on the client) and Settings > Found, not
+     mapped (UNMAPPED-FIX: a "cut" note per kind past 200 items);
+   - RTL chevrons: Chromium rendering unchanged by design (no baseline should move).
+3. **The rows' node unit specs** (full unit lane at the gate) and **page specs** (preview server, `--workers` as the gate sets):
+   `unit-rtl-chevron-page-2600` (page spec, `SW_UNIT_PAGES=1`; also once with `--browser=webkit` and `--browser=firefox` after
+   `npx playwright install webkit firefox` - a download, needs the lead's / owner's go), `unit-account-dark-2600` (page spec),
+   `shades-cards-2600`, `evidence-area-cams-paging-2600`, `evidence-area-card-library`, `evidence-home-screen --grep personal` with the
+   devices fixture backend (`SW_LIVE=1 SW_DEVICES_FIXTURE=1`; closes HAND-SWITCH-HOME-PERSONAL-2490), `evidence-provision-connection` (the new English
+   form test), `evidence-player-ha2612-2590`, `evidence-webrtc-only`, `evidence-tokens-lastused-2590`, `evidence-provision-test-clarity-2590`,
+   `shades-home-2590`, `pixel-shades-home-2590`, `pixel-skin-qa-followup-2404`, `evidence-wiskey-package-2590`, plus the neighbours of
+   each new settings screen (`unit-nav-labels-2436` page run, `unit-onboarding-2530`, layout no-scroll specs of Settings). The 2.60 rows
+   wrote no evidence spec of their own for the new screens (live log, found-not-mapped, module health, storage cards, feed panel) - the
+   gate's layout / a11y / no-scroll sweeps are their first browser run.
+4. **One FULL gate** (`--full`, the new engine installed): full backend suite in shards, evidence / layout / pixel suites, page-unit lane,
+   full node unit lane, unused-exports `--enforce`, bundle budget, production build, release check. At release preparation the shipped
+   UI is rebuilt (`npm run build:addon`); then the version bump to 2.60.0 and the tag.
+
+## 7. Install notes
+
+- **No Home Assistant restart** is needed for 2.60.0 and **no bridge version bump**: no row touches the bridge
+  (`custom_components/`), the Lovelace card or the add-on configuration. (2.59.0's bridge 0.10.12 restart at NMC still applies if it has
+  not been done when 2.60.0 is installed.)
+- No migration; the add-on restart of the install is enough.
+- WisKey updates source: ships unconfigured and idle (no address, no license) per the owner's 08.12 update; nothing is fetched until an
+  administrator sets an address and a license. Automatic installation is OFF by default.
+- Station capabilities: with a WisKey that does not list `stations/capabilities` (every WisKey today) nothing changes on screen.
+- The live log reads the add-on's in-memory ring only (last 2000 lines, empty after a restart).
+- Station capabilities after STATION-CAPS-FIX: a failed read keeps today's door / talk / video behaviour (with a note) while
+  `access.station_caps_only_when_read` is on (the default); a verified copy is always enforced.
+- WisKey package key floors (SEC-2600-LOW): the shipped key has no `min_version`; nothing changes at install.
+
+## 8. Open questions (collected from the row notes; the review findings are in section 9)
+
+STATION-CAPS-2600 (each has a recommendation in `docs/changes/STATION-CAPS-2600.md` section 4):
+1. WisKey lists the command but the read fails before anything was verified (`unavailable`): offer no capability-bound action (door
+   buttons included) until a read succeeds (recommended, the contract) or fall back to today's behaviour? (The deep review's finding 2
+   argues for the fallback, at least in the incoming-call popup; a fix branch is announced.)
+2. The browser cannot reach the new route (older backend during an upgrade): read as "not reported" (recommended).
+3. Door technical writes gated as one block by `writes_schedules` until WisKey reports a separate capability (recommended).
+4. Until the first capabilities answer, show today's behaviour (recommended) or hide capability-bound actions until it arrives?
+
+WISKEY-FEED-2600 (owner decisions; 1 = GitHub, 2 = no license now, 3 = WisKey's publisher signs with `wiskey-2026-12` were answered 08.12):
+5. The license step itself (a small proxy or our own service; GitHub tokens never at a customer site) - decided when it is picked up.
+6. Lab channel: automatic for the lab site, or only when the administrator picks it (now: by hand, only at a site marked as the lab)?
+7. Automatic installation: may it be switched on per site at all, or remove the switch? (Default OFF either way.)
+
+UNMAPPED-2610:
+8. Recorded decision: the wall, elevator and camera-scan pick lists are links on a side card, not merged into the list ("add as camera"
+   = the camera-scan link). Revisit if the owner wants them merged.
+
+PLAYER-HA2612-2590 (Open in its note):
+9. The WisKey station drawer pixel differences (19 shots) to be compared against the base before a baseline refresh.
+
+STATION-CAPS-FIX-2600:
+13. New administrator switch `access.station_caps_only_when_read` (default ON: a failed read keeps today's door behaviour and shows a
+    note; OFF = the strict rule). No screen yet (PATCH /settings only, system administrators, audited) - does the owner want it in a
+    settings screen? This also answers question 1 above (the fallback is now the default).
+
+AREA-CAMS-PAGING-2600:
+14. `evidence-area-card-library`'s "device picker" test failed on the row's PC run (`[data-sensors-more]` not visible) - runner decides
+    whether it is the row or the loaded PC.
+
+UI-SMALL-2600:
+15. HAND-SWITCH-HOME-PERSONAL-2490 stays in REVIEW until `evidence-home-screen --grep personal` runs with the devices fixture backend
+    (`SW_LIVE=1 SW_DEVICES_FIXTURE=1`) on the runner (section 6).
+
+SEC-2600-LOW:
+16. Setting a `min_version` floor on the real WisKey key `wiskey-2026-12` is a reviewed key-file commit with the owner's approval (not done;
+    the shipped key has no floor).
+
+The next row on the same gates: `pilot/AKUVOX-READONLY-2610` is cut from STATION-CAPS-2600 at `b137df22f` (before STATION-CAPS-FIX) and
+touches the same capability gates - expect overlap with `e6114fb51` when it is merged here.
+
+Lab checks (read only; no lab now - NMC is the test site):
+10. EVENTS-NONHIK: which camera event entities the site's Home Assistant has and their `event_type` strings (the word table is from
+    documentation, not captures).
+11. RECDB-CARD: that the Hikvision recorder puts `size=` into every playback address of the search, and that the add-on image's SQLite
+    has `dbstat` (else the card shows row counts).
+12. RTL-CHEVRON: a real Safari (iPad kiosk) check.
+
+## 9. The deep review of the 2.60 rows and the fix branches
+
+`private/planning/review_2600_fable.md` (Fable, 09.12) found defects in several rows; they are fixed on separate branches cut from each
+row's head, to be merged into this branch.
+
+All seven fix branches are merged:
+
+| fix branch | head | findings | merge |
+|---|---|---|---|
+| `EVENTS-NONHIK-FIX-2600` | `f713f9f56` | 1 (HIGH), 7, 14 | `ef119abdd` |
+| `STATION-CAPS-FIX-2600` | `e6114fb51` | 2, 9 | `b9e3a94a9` |
+| `WISKEY-FEED-FIX-2600` | `39b512da8` | 3, 8, 11, 12, 13 | `7b0436a59` |
+| `LIVE-LOGS-FIX-2610` | `7a1327259`, then `b77a3edd2` (per-user audit rule) | 4, 5, 6, 17 (403 text) | `2b7d4b550`, `db0e71cf8` |
+| `RECDB-CARD-FIX-2600` | `d8486d5e3` | 10, 17 (RECDB part) | `16ba5de9b` |
+| `UNMAPPED-FIX-2610` | `3b8c95877` | 15 | `6d78cf6e5` |
+| `MODULE-HEALTH-FIX-2610` | `ec07320a9` | 16 | `ef71695b0` |
+
+Finding 18 (train-merge note): followed - `en.ts` and the wire types were regenerated, never resolved by hand (3.3, 3.4).
+The two ratchets the fix branches reported failing on their bases were checked here: the services 403 ratchet (`ha_client.py`) is fixed
+in `f556ea5e2`; the step-up ratchet (`PUT /home/shades/{entity_id}/favourites`, `PUT /infra/temperature/settings`) does not fail on this
+branch (it fails only on the rows' older base `7442c2259`; 2.59's own step-up work is in), see section 5.
+
+## 10. NOT_RUN
+
+Everything on the runner (section 6): every Playwright page / evidence / layout / pixel spec (including the page specs
+`unit-rtl-chevron-page-2600`, `unit-account-dark-2600`, `shades-cards-2600`, `evidence-area-cams-paging-2600`, `evidence-home-screen
+--grep personal`, and the WebKit / Firefox runs), the full backend suite, the full node unit lane (only the 46 + 12 files above ran),
+`npm run lint` on the whole tree at the final head (ran at `ba19454d3`; the later files by ESLint one by one), `selftest_gate.py` (POSIX
+only), `npm run build` / `build:addon`, the bundle budget, the release check, and any live site, NVR, Home Assistant or WisKey contact.
