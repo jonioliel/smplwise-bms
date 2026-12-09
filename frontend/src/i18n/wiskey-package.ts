@@ -226,4 +226,8 @@ export function wptOf(prefix: WpFamily, code: string | null | undefined, lang: W
   return k in he ? wpt(k as Key, undefined, lang) : null;
 }
 
+/** WISKEY-FEED-2600: every key and both tables, for the panel's completeness spec (unit-wiskey-feed-2600). */
+export const WP_KEYS = Object.keys(he) as Key[];
+export const WP_TABLES = TABLES;
+
 registerCatalogue('i18n/wiskey-package', { he, en });
