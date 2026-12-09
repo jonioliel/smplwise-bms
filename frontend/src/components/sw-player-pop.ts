@@ -2,6 +2,8 @@ import { LitElement, html, css } from 'lit';
 import { customElement, property, state, query } from 'lit/decorators.js';
 import './sw-icon';
 import { setTopLayer } from './top-layer';
+import { deepFocusables } from './sw-drawer';
+import { NO_TRAP, deepActive, holdsTab, syncLayer, takesEscape, trapTab } from './modal-stack';
 import { tr } from '../i18n/msg/components';
 
 /** at or below this width the panel rises from the bottom as a sheet */
@@ -16,6 +18,10 @@ const GAP = 8;
  *
  * Escape, the close button, a press outside it (or on the backdrop) close it - `pop-close` - and the focus goes back to the anchor. The
  * focus moves into the panel when it opens. Motion: a short fade and scale (the sheet: a slide), none under reduced motion.
+ *
+ * RELEASE-2600-ALL (2.59 runner-prep follow-up): a layer of the shared modal stack (components/modal-stack.ts) while open. Escape closes
+ * it only while it is the top layer (a dialog opened above it closes first); the phone sheet (aria-modal) keeps Tab / Shift+Tab inside
+ * itself while it holds the trap; the card beside its anchor on a wide screen is non-modal and never traps Tab (NO_TRAP).
  */
 @customElement('sw-player-pop')
 export class SwPlayerPop extends LitElement {
@@ -151,6 +157,7 @@ export class SwPlayerPop extends LitElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     this.unlisten();
+    syncLayer(this, false);
   }
 
   protected willUpdate(changed: Map<string, unknown>) {
@@ -162,6 +169,7 @@ export class SwPlayerPop extends LitElement {
 
   protected updated(changed: Map<string, unknown>) {
     if (!changed.has('open')) return;
+    syncLayer(this, this.open, this.sheet ? {} : NO_TRAP);
     if (this.open) {
       setTopLayer(this.layer, true);
       this.place();
@@ -216,10 +224,21 @@ export class SwPlayerPop extends LitElement {
   };
 
   private onKey = (e: KeyboardEvent) => {
-    if (e.key !== 'Escape' || !this.open) return;
-    e.preventDefault();
-    e.stopPropagation();
-    this.close(true);
+    if (!this.open) return;
+    if (e.key === 'Escape') {
+      if (!takesEscape(this, e)) return; // a layer opened above this panel takes the key
+      e.preventDefault();
+      e.stopPropagation();
+      this.close(true);
+      return;
+    }
+    // the phone sheet is modal: Tab / Shift+Tab wrap inside it (through its shadow root and the slotted explanation)
+    if (e.key === 'Tab' && this.sheet && this.pop && holdsTab(this)) {
+      const pop = this.pop;
+      const all = deepFocusables(pop);
+      const active = deepActive();
+      trapTab(e, all, active, active ? pop.contains(active) || this.contains(active) : false);
+    }
   };
 
   /** A press outside the panel and outside its anchor closes it (the anchor toggles by itself). */
