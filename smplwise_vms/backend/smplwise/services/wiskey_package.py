@@ -5,7 +5,8 @@ What this module does, and nothing more:
 - accepts a package from two sources: (a) the add-on's bundled folder (`/app/vendor/wiskey`, git-ignored and empty in the public
   repository; the add-on build copies whatever is there), (b) an administrator's upload through the API;
 - verifies every package with services/wiskey_package_verify.py (contract sections 2-4: paths, sizes, manifest, files, the ed25519
-  signature with a PINNED key looked up by key_id, the channel rule, acceptance) plus the Arx-side minimums (arx_min, bridge_min);
+  signature with a PINNED key looked up by key_id, the key's optional `min_version` floor, the channel rule, acceptance) plus the
+  Arx-side minimums (arx_min, bridge_min);
 - stores accepted packages under `<data>/wiskey/packages/<version>/` (the newest 3 by version, never the installed one);
 - installs a stored package into `<HA config>/custom_components/hikvision_intercom`: extracted next to the target first (a hidden
   staging folder in the same custom_components directory, so the swap is a rename), the previous folder copied to
@@ -56,8 +57,9 @@ PINNED_KEYS_PATH = Path(__file__).with_name("wiskey_package_keys.json")
 UPLOAD_MAX_BYTES = pv.MAX_ZIP_BYTES
 _VERSION_DIR = re.compile(r"^[0-9A-Za-z.+-]{1,64}$")
 
-# test seams: extra keys (tests inject a key made at test time), the extraction hook (a failure half-way)
+# test seams: extra keys (tests inject a key made at test time) and their version floors, the extraction hook (a failure half-way)
 EXTRA_KEYS: dict[str, Any] = {}
+EXTRA_FLOORS: dict[str, str] = {}
 EXTRACT_HOOK: Callable[[int, str], None] | None = None
 
 _lock = threading.Lock()
@@ -67,11 +69,12 @@ _BUNDLED_CACHE: dict[str, tuple[tuple[int, int], dict[str, Any]]] = {}  # path -
 def _reset() -> None:
     global EXTRACT_HOOK
     EXTRA_KEYS.clear()
+    EXTRA_FLOORS.clear()
     EXTRACT_HOOK = None
     _BUNDLED_CACHE.clear()
 
 
-register_reset(__name__, ("EXTRA_KEYS", "EXTRACT_HOOK", "_BUNDLED_CACHE"), _reset)
+register_reset(__name__, ("EXTRA_KEYS", "EXTRA_FLOORS", "EXTRACT_HOOK", "_BUNDLED_CACHE"), _reset)
 
 
 class PackageRefused(Exception):
@@ -127,6 +130,13 @@ def pinned_keys() -> dict[str, Any]:
     keys = pv.load_pinned_keys(PINNED_KEYS_PATH)
     keys.update(EXTRA_KEYS)
     return keys
+
+
+def key_floors() -> dict[str, str]:
+    """SEC-2600-LOW finding 8a: key_id -> the optional `min_version` of its row in wiskey_package_keys.json (no row value = no floor)."""
+    floors = pv.load_key_floors(PINNED_KEYS_PATH)
+    floors.update(EXTRA_FLOORS)
+    return floors
 
 
 def lab_site(conn: sqlite3.Connection) -> bool:
@@ -222,7 +232,7 @@ def arx_findings(manifest: dict[str, Any]) -> list[pv.Finding]:
 
 
 def check(path: Path, *, site_is_lab: bool, file_name: str | None = None) -> pv.Result:
-    r = pv.verify(path, keys=pinned_keys(), file_name=file_name, site_is_lab=site_is_lab)
+    r = pv.verify(path, keys=pinned_keys(), file_name=file_name, site_is_lab=site_is_lab, min_versions=key_floors())
     if r.manifest is not None and r.signature_ok:
         r.findings.extend(arx_findings(r.manifest))
     return r
@@ -744,10 +754,14 @@ def status(settings: Settings, *, site_is_lab: bool) -> dict[str, Any]:
             packages.append(dict(b["package"]))
             seen.add(b["version"])
     packages.sort(key=lambda m: pv.semver_key(m["version"]) or (), reverse=True)
+    floors = key_floors()
     for p in packages:
         refused = None
+        floor = floors.get(p.get("key_id"))
         if p["channel"] == "lab" and not site_is_lab:
             refused = "lab_package_at_customer_site"
+        elif floor is not None and pv.semver_compare(p["version"], floor) in (None, -1):
+            refused = "below_min_version"  # stored before the floor was pinned: install checks again and refuses it
         elif installed["state"] == "present" and installed["version"]:
             order = pv.semver_compare(p["version"], installed["version"])
             if order == -1:
