@@ -295,10 +295,22 @@ class ServersActivity : LockedActivity() {
      */
     private fun confirmDelete(server: Server) {
         val shared = SiteForget.sharedWithAnother(store.servers().map { it.id to it.origin }, server.id, server.origin)
+        // ANDROID-212 (review 2.61 L8): the dialog speaks of a phone key only when this phone holds one for the site (active or waiting)
+        val hasKey = !shared && try {
+            val alias = DeviceKeyPolicy.alias(server.origin)
+            DeviceKey.exists(this, alias) || DeviceKey.pending(this, alias)
+        } catch (e: Exception) {
+            false
+        }
+        val message = when {
+            shared -> R.string.delete_message_shared
+            hasKey -> R.string.delete_message
+            else -> R.string.delete_message_no_key
+        }
         track(
             MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.delete_title)
-                .setMessage(getString(if (shared) R.string.delete_message_shared else R.string.delete_message, server.name))
+                .setMessage(getString(message, server.name))
                 .setPositiveButton(R.string.action_delete) { _, _ ->
                     store.delete(server.id)
                     if (!shared) forgetSite(server)
@@ -325,8 +337,12 @@ class ServersActivity : LockedActivity() {
             val cookies = CookieManager.getInstance()
             val path = server.url.removePrefix(server.origin)
             val secure = server.origin.startsWith("https://")
-            SiteForget.cookieNames(cookies.getCookie(server.url)).forEach { name ->
-                SiteForget.cookiePaths(path).forEach { p -> cookies.setCookie(server.origin + p, SiteForget.expiry(name, p, secure)) }
+            // ANDROID-212 (review 2.61 L9): getCookie(url) lists only the cookies whose path covers that url, so a cookie scoped to a
+            // deeper path (the API's) is read at that path too; each one is ended at every path that could cover where it was found
+            SiteForget.probePaths(path).forEach { probe ->
+                SiteForget.cookieNames(cookies.getCookie(server.origin + probe)).forEach { name ->
+                    SiteForget.cookiePaths(probe).forEach { p -> cookies.setCookie(server.origin + p, SiteForget.expiry(name, p, secure)) }
+                }
             }
             cookies.flush()
         } catch (e: Exception) {

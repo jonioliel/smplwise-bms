@@ -73,7 +73,7 @@ export class ArxLogin extends LitElement {
   @state() private haPasskeyOrigin: string | null = pendingPasskeyOrigin();
   /** MFA-RESET-CHANNEL-UI-2520: the address a passkey made in the pending enrolment works at. */
   @state() private enrolOrigin: string | null = pendingEnrolOrigin();
-  /** The Android download offer (only on an Android device, only when an administrator configured an address). */
+  /** The Android download offer (only on an Android device): a saved address, the bundled APK or the built-in default. */
   @state() private offer: AndroidOffer | null = null;
   @query('#username') private usernameEl?: HTMLInputElement;
   @query('#password') private passwordEl?: HTMLInputElement;

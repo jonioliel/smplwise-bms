@@ -163,12 +163,30 @@ object DeviceKeyPolicy {
     /**
      * ANDROID-211: what `setKeyId(keyId)` does. The server never gives two keys the same id, so the active key's own id is a no-op
      * success even while a key waits (it is never promoted under the old key's id); otherwise only a waiting key is promoted.
+     * ANDROID-212 (review 2.61 M4): [requestedFp] is the server's `fp` of the key it registered as [keyId] (`setKeyId({keyId, fp})`,
+     * bridge flag `setKeyIdFp`). The waiting key is promoted only when it IS that key; a different waiting key (another registration
+     * replaced it meanwhile) is refused and the active key stays. Null = an older page that sends the id only (2.58-2.61): the waiting
+     * key is promoted as in 2.1.1 - the create guard ([busyFor]) is what keeps two registrations from overlapping there.
      */
-    fun promoteOf(keyId: String?, waitingFp: String?, activeExists: Boolean, activeId: String?): Promote = when {
+    fun promoteOf(keyId: String?, waitingFp: String?, activeExists: Boolean, activeId: String?, requestedFp: String? = null): Promote = when {
         !isKeyId(keyId) -> Promote.REFUSE
+        requestedFp != null && !fpRe.matches(requestedFp) -> Promote.REFUSE
         activeExists && activeId == keyId -> Promote.ALREADY_ACTIVE
-        waitingFp != null -> Promote.PROMOTE
-        else -> Promote.REFUSE
+        waitingFp == null -> Promote.REFUSE
+        requestedFp != null && requestedFp != waitingFp -> Promote.REFUSE
+        else -> Promote.PROMOTE
+    }
+
+    /**
+     * ANDROID-212 (review 2.61 M4): which phone-key calls answer `busy` while a `create` runs ([creating]: from the tap until its answer,
+     * the Keystore work included) or the phone's prompt is open ([signing]). A second create cannot start before the first one recorded
+     * its key (so `mayCreate` always sees it), a registration is never signed while its key is being replaced, and the waiting key is
+     * neither promoted nor deleted half-made. `status` always answers.
+     */
+    fun busyFor(type: String, creating: Boolean, signing: Boolean): Boolean = when (type) {
+        "deviceKeyCreate", "deviceKeySign" -> creating || signing
+        "deviceKeySetId", "deviceKeyDelete" -> creating
+        else -> false
     }
 
     /** The 16-hex SHA-256 prefix of a key's SubjectPublicKeyInfo DER - what the server lists as `fp` (services/device_keys.view). */
@@ -267,8 +285,10 @@ object DeviceKey {
             null
         }
         val publicKey = made ?: generateAny(entry, kind, null, strongBox)
-        prefs(context).edit().putString("$alias.pendingKind", kind)
-            .putString("$alias.pendingFp", DeviceKeyPolicy.fingerprintPrefix(java.util.Base64.getUrlDecoder().decode(publicKey))).apply()
+        // ANDROID-212 (review 2.61 L7): commit, not apply - the waiting key is on disk before the page hears of it
+        val recorded = prefs(context).edit().putString("$alias.pendingKind", kind)
+            .putString("$alias.pendingFp", DeviceKeyPolicy.fingerprintPrefix(java.util.Base64.getUrlDecoder().decode(publicKey))).commit()
+        if (!recorded) throw IllegalStateException("the waiting key could not be recorded")
         if (attestationChallenge == null || made == null) return Created(publicKey, emptyList())
         val chain = try {
             keyStore().getCertificateChain(entry)?.map { it.encoded }.orEmpty()
@@ -281,11 +301,12 @@ object DeviceKey {
     /**
      * FIX-SA3-2571 (SA3-01): the server confirmed the waiting key as [keyId] - it becomes the active key, and only now the previous
      * active key is deleted. False when no key waits (nothing changes). [keyId] equal to the active key's id is a no-op success
-     * (DeviceKeyPolicy.promoteOf).
+     * (DeviceKeyPolicy.promoteOf). ANDROID-212 (review 2.61 M4): with [fp] (the server's fingerprint of the key it registered) only
+     * that key is promoted; another waiting key is refused.
      */
-    fun promote(context: Context, alias: String, keyId: String): Boolean {
+    fun promote(context: Context, alias: String, keyId: String, fp: String? = null): Boolean {
         val activeExists = exists(context, alias)
-        when (DeviceKeyPolicy.promoteOf(keyId, pendingFp(context, alias), activeExists, if (activeExists) keyId(context, alias) else null)) {
+        when (DeviceKeyPolicy.promoteOf(keyId, pendingFp(context, alias), activeExists, if (activeExists) keyId(context, alias) else null, fp)) {
             DeviceKeyPolicy.Promote.REFUSE -> return false
             DeviceKeyPolicy.Promote.ALREADY_ACTIVE -> return true
             DeviceKeyPolicy.Promote.PROMOTE -> Unit
@@ -294,8 +315,11 @@ object DeviceKey {
         val next = pendingEntry(context, alias)
         val p = prefs(context)
         val kind = p.getString("$alias.pendingKind", null) ?: DeviceKeyPolicy.AUTH_BIOMETRIC
-        p.edit().putString("$alias.entry", next).putString("$alias.id", keyId).putString("$alias.kind", kind)
-            .remove("$alias.pendingKind").remove("$alias.pendingFp").apply()
+        // ANDROID-212 (review 2.61 L7): commit, not apply - the new active pointer is on disk BEFORE the old entry is deleted; if the
+        // write fails nothing is deleted and the key still waits (the page's adopt path tries again)
+        val switched = p.edit().putString("$alias.entry", next).putString("$alias.id", keyId).putString("$alias.kind", kind)
+            .remove("$alias.pendingKind").remove("$alias.pendingFp").commit()
+        if (!switched) return false
         try {
             keyStore().deleteEntry(old)
         } catch (e: Exception) {

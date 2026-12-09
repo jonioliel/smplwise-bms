@@ -176,12 +176,81 @@ class DeviceKeyPolicyTest {
         assertEquals(Promote.REFUSE, DeviceKeyPolicy.promoteOf(null, fp, true, key))
     }
 
+    /** ANDROID-212 (review 2.61 M4): setKeyId({keyId, fp}) promotes the waiting key only when it is the key the server registered. */
+    @Test
+    fun setKeyIdWithTheServersFpPromotesOnlyThatKey() {
+        val other = "dk_ffffffffffffffffffffffff"
+        val a = "c4d91143230d3307" // the key the server registered
+        val b = "0123456789abcdef" // a key another registration made meanwhile
+        assertEquals(Promote.PROMOTE, DeviceKeyPolicy.promoteOf(other, a, true, key, a))
+        assertEquals(Promote.PROMOTE, DeviceKeyPolicy.promoteOf(other, a, false, null, a)) // the first key of this phone
+        assertEquals(Promote.REFUSE, DeviceKeyPolicy.promoteOf(other, b, true, key, a)) // the review's race: never B under A's id
+        assertEquals(Promote.REFUSE, DeviceKeyPolicy.promoteOf(other, b, false, null, a))
+        assertEquals(Promote.REFUSE, DeviceKeyPolicy.promoteOf(other, null, true, key, a)) // nothing waits
+        assertEquals(Promote.ALREADY_ACTIVE, DeviceKeyPolicy.promoteOf(key, b, true, key, a)) // a repeated setKeyId stays a no-op
+        // a malformed fp is refused, never read as "no fp" (which would promote whatever waits)
+        assertEquals(Promote.REFUSE, DeviceKeyPolicy.promoteOf(other, a, true, key, ""))
+        assertEquals(Promote.REFUSE, DeviceKeyPolicy.promoteOf(other, a, true, key, "C4D91143230D3307"))
+        assertEquals(Promote.REFUSE, DeviceKeyPolicy.promoteOf(other, a, true, key, "c4d91143230d330"))
+        assertEquals(Promote.REFUSE, DeviceKeyPolicy.promoteOf("not-a-key-id", a, true, key, a))
+        // an older page (2.58-2.61) sends the id only: the waiting key is promoted as in 2.1.1
+        assertEquals(Promote.PROMOTE, DeviceKeyPolicy.promoteOf(other, b, true, key, null))
+    }
+
+    /** ANDROID-212 (review 2.61 M4): while a create runs, a second create (and a sign, setKeyId, remove) answers `busy`. */
+    @Test
+    fun aCreateIsNotOverlappedByAnotherPhoneKeyCall() {
+        for (t in listOf("deviceKeyCreate", "deviceKeySign", "deviceKeySetId", "deviceKeyDelete")) {
+            assertTrue(t, DeviceKeyPolicy.busyFor(t, creating = true, signing = false))
+            assertFalse(t, DeviceKeyPolicy.busyFor(t, creating = false, signing = false))
+        }
+        assertFalse(DeviceKeyPolicy.busyFor("deviceKeyStatus", creating = true, signing = true)) // status always answers
+        assertTrue(DeviceKeyPolicy.busyFor("deviceKeySign", creating = false, signing = true)) // one prompt at a time (as before)
+        assertTrue(DeviceKeyPolicy.busyFor("deviceKeyCreate", creating = false, signing = true)) // the waiting key is not replaced mid-sign
+        assertFalse(DeviceKeyPolicy.busyFor("deviceKeySetId", creating = false, signing = true))
+        assertFalse(DeviceKeyPolicy.busyFor("deviceKeyDelete", creating = false, signing = true))
+        assertTrue(BridgePolicy.DEVICE_KEY_TYPES.all { it == "deviceKeyStatus" || DeviceKeyPolicy.busyFor(it, creating = true, signing = false) })
+    }
+
+    /**
+     * ANDROID-212 (review 2.61 M4), the review's scenario on the phone's state machine (the pure parts of WebActivity / DeviceKey):
+     * two registrations overlap; the old good key must stay active and the server's key must be the one promoted.
+     */
+    @Test
+    fun twoOverlappingRegistrationsNeverLeaveTheWrongKeyActive() {
+        val serverIdOfA = "dk_aaaaaaaaaaaaaaaaaaaaaaaa"
+        val fpA = "aaaaaaaaaaaaaaaa"
+        val fpB = "bbbbbbbbbbbbbbbb"
+        var creating = false
+        var waiting: String? = null
+        // flow 1: create (nothing waits) - the UI thread marks the create before the io job
+        assertFalse(DeviceKeyPolicy.busyFor("deviceKeyCreate", creating, false))
+        assertTrue(DeviceKeyPolicy.mayCreate(waiting, ""))
+        creating = true
+        // flow 2 (a double tap): its create arrives before flow 1's answer - refused, nothing is replaced
+        assertTrue(DeviceKeyPolicy.busyFor("deviceKeyCreate", creating, false))
+        waiting = fpA
+        creating = false // flow 1's answer
+        // flow 2 again after the answer, naming no waiting key: refused as `pending` (the page re-reads the list first)
+        assertFalse(DeviceKeyPolicy.mayCreate(waiting, ""))
+        // even if a page did replace A with B (it named A as replaceFp), A's id with A's fp never promotes B
+        assertTrue(DeviceKeyPolicy.mayCreate(waiting, fpA))
+        waiting = fpB
+        assertEquals(Promote.REFUSE, DeviceKeyPolicy.promoteOf(serverIdOfA, waiting, true, key, fpA))
+        // and the right key is promoted when it is the one waiting
+        assertEquals(Promote.PROMOTE, DeviceKeyPolicy.promoteOf(serverIdOfA, fpA, true, key, fpA))
+    }
+
     @Test
     fun theBridgeTellsThePageItKeepsTheActiveKeyUntilTheServerConfirms() {
         val js = BridgeScript.source("2.1.1", "/arx/", "0123abcd")
         assertTrue(js.contains("atomicKeys: true")) // the page offers the registration only to an app that does this (SA3-01)
         assertTrue(js.contains("document.documentElement.inert = true")) // SA4-03: nothing of the page is reachable while locked
         assertTrue(js.contains("replaceFp: String((o && o.replaceFp) || '')")) // review 6 R6SM-12: a waiting key is replaced only by name
+        // ANDROID-212 (review 2.61 M4): setKeyId takes {keyId, fp} and still a plain id (an older page); the page learns it from the flag
+        assertTrue(js.contains("setKeyIdFp: true"))
+        assertTrue(js.contains("var o = (k !== null && typeof k === 'object') ? k : { keyId: k };"))
+        assertTrue(js.contains("keyId: String(o.keyId), fp: String(o.fp || '')"))
     }
 
     @Test

@@ -32,6 +32,12 @@ class ShellPoliciesTest {
         assertEquals(emptyList<String>(), SiteForget.cookieNames(null))
         assertEquals(listOf("/", "/arx", "/arx/"), SiteForget.cookiePaths("/arx/"))
         assertEquals(listOf("/"), SiteForget.cookiePaths("/"))
+        assertEquals(listOf("/"), SiteForget.cookiePaths(""))
+        // ANDROID-212 (review 2.61 L9): a cookie scoped to the API path is found there and ended at every path that could cover it
+        assertEquals(listOf("/", "/arx/", "/arx/api/", "/arx/api/v1/"), SiteForget.probePaths("/arx/"))
+        assertEquals(listOf("/", "/arx/", "/arx/api/", "/arx/api/v1/"), SiteForget.probePaths("/arx"))
+        assertEquals(listOf("/", "/api/", "/api/v1/"), SiteForget.probePaths("/"))
+        assertEquals(listOf("/", "/arx", "/arx/", "/arx/api", "/arx/api/", "/arx/api/v1", "/arx/api/v1/"), SiteForget.cookiePaths("/arx/api/v1/"))
         assertTrue(SiteForget.expiry("arx_session", "/arx", false).startsWith("arx_session=; Max-Age=0;"))
         // review 6 R6SM-04: the remote sign-in cookie is `__Secure-arx_session` - its expiry must carry `Secure` or the WebView drops it
         val secure = SiteForget.expiry("__Secure-arx_session", "/", true)

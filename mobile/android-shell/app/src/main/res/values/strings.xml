@@ -34,6 +34,8 @@
     <string name="delete_title">מחיקת שרת</string>
     <!-- FIX-SA3-2571 (SA3-05): deleting removes the site's sign-in and phone key from this phone (ServersActivity.forgetSite) -->
     <string name="delete_message">למחוק את "%1$s" מהרשימה? גם הכניסה לשרת ומפתח הטלפון שלו יימחקו מהטלפון הזה. המפתח עדיין רשום בחשבון: בטלו אותו בשרת (החשבון שלי › אבטחה › מפתחות טלפון).</string>
+    <!-- ANDROID-212 (review 2.61 L8): the same without the phone-key sentence, when this phone has no key for the site -->
+    <string name="delete_message_no_key">למחוק את "%1$s" מהרשימה? גם הכניסה לשרת תימחק מהטלפון הזה.</string>
     <string name="delete_message_shared">למחוק את "%1$s" מהרשימה? רשומה אחרת ברשימה פותחת את אותו שרת, ולכן הכניסה ומפתח הטלפון נשארים בטלפון.</string>
 
     <string name="error_empty">יש להזין כתובת.</string>

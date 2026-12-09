@@ -2,7 +2,7 @@
 `PATCH /api/v1/settings`. The settings document is passed through as stored (dotted keys -> value; secrets only for an editor)."""
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from . import ExactModel
 
@@ -18,6 +18,15 @@ class SettingsCapacityWarning(ExactModel):
     message: str
 
 
+class SettingsAndroidDownload(ExactModel):
+    """ANDROID-DEFAULT-URL-2610 (editors only): which Android app the sign-in page offers. source: the saved address, the APK
+    bundled in the image, or the built-in default; superseded: a saved address lost because its version is older or unlabelled."""
+    source: Literal["setting", "bundled", "builtin", "none"]
+    offered_version: str
+    saved_version: str
+    superseded: bool
+
+
 class SettingsSettings(ExactModel):
     """The installation settings: `can_edit` = system.configure; `nvr_channels` = the recorders' channel count (null = unknown)."""
     settings: dict[str, Any]
@@ -25,6 +34,7 @@ class SettingsSettings(ExactModel):
     search_allowed: bool
     nvr_channels: int | None
     warnings: list[SettingsCapacityWarning]
+    android_download: SettingsAndroidDownload | None = None  # ANDROID-DEFAULT-URL-2610 (additive; editors only)
 
 
 class SettingsPatchSettings(ExactModel):
@@ -33,3 +43,4 @@ class SettingsPatchSettings(ExactModel):
     can_edit: bool
     nvr_channels: int | None
     warnings: list[SettingsCapacityWarning]
+    android_download: SettingsAndroidDownload | None = None  # ANDROID-DEFAULT-URL-2610 (additive; editors only)

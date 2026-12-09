@@ -75,7 +75,7 @@ test.describe('Android device', () => {
     await expect(login.locator('[data-arx-android-size]')).toContainText('1.9 MB');
     const note = login.locator('[data-arx-android-reinstall]');
     await expect(note).toBeVisible();
-    await expect(note).toHaveText(/חתימה חדשה: בטלפון עם האפליקציה הישנה יש להסיר אותה לפני ההתקנה\.|New signature: on a phone with the old app, uninstall it before installing this one\./);
+    await expect(note).toHaveText(/בטלפון עם אפליקציה בגרסה 2\.0 ומטה \(חתימה ישנה\) יש להסיר אותה לפני ההתקנה\. מגרסה 2\.1\.1 ומעלה מעדכנים רגיל, בלי להסיר\.|On a phone with app version 2\.0 or older \(old signature\), uninstall it before installing\. From version 2\.1\.1 on, update normally without uninstalling\./);
     await expect(note).toHaveAttribute('role', 'note');
     // the note fits the card: no horizontal overflow of the offer box
     const fits = await login.locator('[data-arx-android-download-box]').evaluate((el) => el.scrollWidth <= el.clientWidth + 1);
@@ -86,6 +86,17 @@ test.describe('Android device', () => {
       fs.mkdirSync(dir, { recursive: true });
       await page.screenshot({ path: path.join(dir, `login-android-offer-211-${test.info().project.name}.png`) });
     }
+  });
+
+  test('ANDROID-DEFAULT-URL-2610: the built-in default links straight to the GitHub release asset, with version, size, hash and the note', async ({ page }) => {
+    const url = 'https://github.com/jonioliel/smplwise-bms/releases/download/android-2.1.2/SmplWiseArx-2.1.2.apk';
+    const sha = '36f551b8221c22d9772e36b8533d2430514856203f0291388c71a1993d12534b';
+    const { login } = await mountLogin(page, { android: { url, version: '2.1.2', sha256: sha, size: 1997218, builtin: true } });
+    await expect(login.locator('[data-arx-android-download]')).toHaveAttribute('href', url);
+    await expect(login.locator('[data-arx-android-version]')).toContainText('2.1.2');
+    await expect(login.locator('[data-arx-android-size]')).toContainText('1.9 MB');
+    await expect(login.locator('[data-arx-android-sha] code')).toHaveText(sha);
+    await expect(login.locator('[data-arx-android-reinstall]')).toBeVisible();
   });
 
   test('an older version gets no new-signature note', async ({ page }) => {
