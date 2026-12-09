@@ -278,7 +278,6 @@ a.st-pill::after, button.st-pill::after {content: ""; position: absolute; inset:
 .srow2 {display: flex; align-items: center; justify-content: space-between; gap: 12px; min-block-size: 64px;}
 .sn2 {display: grid; min-inline-size: 0; font-weight: 500; color: var(--hs-heading);}
 .sn2 .muted {font-weight: 400;}
-.trio {display: flex; gap: 8px; flex: none;}
 .light-grid {flex: 1; min-block-size: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)); gap: 14px; margin-block: 14px;}
 .ltile {display: flex; align-items: center; gap: 14px; padding: 0 20px !important; text-align: start; color: var(--hs-text-2); border-radius: var(--r-tile) !important; transition: transform 120ms var(--hs-ease), background-color var(--hs-t-med) ease;}
 .hs .ltile {background: var(--hs-off-tile);}
@@ -554,7 +553,7 @@ sw-segmented {--sw-seg-key-flex: 1 0 auto; --sw-seg-key-min-w: 48px; --sw-seg-ke
 .side {gap: 12px; flex: 0 0 auto;}
 .side .pane.pic {min-block-size: 96px; flex: 1 0 96px;}
 .srow2 {min-block-size: 52px;}
-.trio .rb, .cmini .rb {inline-size: 44px; block-size: 44px;}
+.cmini .rb {inline-size: 44px; block-size: 44px;}
 .cmini .big {font-size: 34px;}
 .light-grid {grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(4, minmax(0, 1fr)); gap: 10px; margin-block: 10px;}
 .ltile {padding: 0 12px !important; gap: 8px;}
@@ -741,7 +740,6 @@ sw-segmented {--sw-seg-key-flex: 1 0 auto; --sw-seg-key-min-w: 48px; --sw-seg-ke
 .card-grid {flex: 1; min-block-size: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(4, minmax(0, 1fr)); gap: 12px; margin-block: 12px;}
 .lcard {display: grid; grid-template-columns: var(--hit) minmax(0, 1fr) minmax(0, 1.25fr) var(--hit); align-items: center; gap: 12px; padding: 0 14px; min-block-size: 0;}
 .lcard.sc {grid-template-columns: var(--hit) minmax(0, 1fr) var(--hit);}
-.lcard.sh {grid-template-columns: minmax(0, 1fr) auto var(--hit); padding-inline-start: 20px;}
 .hs .rb.star {background: transparent; color: var(--hs-text-3);}
 .hs .rb.star[aria-pressed="true"] {color: var(--hs-accent-text);}
 .star[aria-pressed="true"] .hi, .heart[aria-pressed="true"] .hi {fill: currentColor;}
@@ -806,8 +804,7 @@ sw-segmented {--sw-seg-key-flex: 1 0 auto; --sw-seg-key-min-w: 48px; --sw-seg-ke
 .wdg {padding: 0 10px; gap: 8px;}
 .wdg .big {font-size: 30px;}
 .wdg .pm {gap: 6px;}
-.wdg .pm .rb, .wdg .trio .rb, .wg-ed .rb, .lcard .lamp, .lcard.sh .trio .rb, .hs.v2 .pager .rb {inline-size: 44px; block-size: 44px;}
-.wdg .trio, .lcard.sh .trio {gap: 4px;}
+.wdg .pm .rb, .wg-ed .rb, .lcard .lamp, .hs.v2 .pager .rb {inline-size: 44px; block-size: 44px;}
 .wdg .hbtn {padding: 0 14px;}
 .wl2 {grid-template-columns: 44px minmax(0, 1fr) minmax(0, 1.2fr); grid-template-rows: auto; gap: 8px; align-items: center;}
 .wl2 .dim {grid-column: auto; block-size: 44px;}
@@ -821,9 +818,8 @@ sw-segmented {--sw-seg-key-flex: 1 0 auto; --sw-seg-key-min-w: 48px; --sw-seg-ke
 .lcard {grid-template-columns: 44px minmax(0, 1fr) 44px; grid-template-rows: auto auto; gap: 6px 10px; padding: 8px 10px; align-content: center;}
 .lcard .dim {grid-column: 1 / -1; grid-row: 2; block-size: 44px;}
 .lcard .star {grid-column: 3; grid-row: 1;}
-.lcard.sh {grid-template-columns: minmax(0, 1fr) auto 44px; grid-template-rows: auto;}
 .lcard.sc {grid-template-rows: auto;}
-.lcard.sh .star, .lcard.sc .star {grid-column: auto; grid-row: auto;}
+.lcard.sc .star {grid-column: auto; grid-row: auto;}
 .hs .pg-t {font-size: 22px;}
 .hs.v2 .hs-head {min-block-size: 52px; margin-block-end: 4px; gap: 8px;}
 .hs.v2 .hs-main > .bar {min-block-size: 48px; gap: 8px;}

@@ -6,7 +6,6 @@ import { css } from 'lit';
 export const homeExtraStyles = css`
   sw-camera-tile.scene-pic { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; display: block; border-radius: inherit; overflow: hidden; }
   .cf-pic sw-camera-tile.scene-pic { border-radius: 0; }
-  .rb.armed { background: var(--hs-accent) !important; color: var(--hs-on-accent, var(--hs-white)) !important; outline: 2px solid var(--hs-accent-text); outline-offset: 2px; }
   .vp.vp-ic { display: grid; place-items: center; background: var(--hs-surface-3); color: var(--hs-text-2); }
   .empty.loading .hi { animation: hs-fade 900ms ease infinite alternate; }
   .kiosk-pad { inline-size: min(380px, calc(100vw - 32px)); }
