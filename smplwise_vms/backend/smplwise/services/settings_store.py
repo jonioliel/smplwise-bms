@@ -382,6 +382,9 @@ DEFAULTS: dict[str, str] = {
     "devices.show_sensors": "true",  # the sensors card on the area screen and the sensors count on the building screen
     "devices.show_climate_strip": "true",  # DEPRECATED since 0.1.149: the per-A/C strips are gone (an A/C indicator sits next to its area, devices.area_row); accepted and stored, nothing reads it
     "devices.density": "comfortable",  # comfortable | compact (tighter tiles, rows and gaps)
+    # AREA-PHONE-CAMS-FIRST-2600 (owner 09.12): on a phone an area's GENERATED layout puts the camera cards before the other cards (more
+    # cameras a page); a hand-arranged phone layout keeps its order. true | false; frontend devices-layout.ts derivePhone
+    "devices.phone_cameras_first": "true",
     # CR-007 6b: the device area's colour scheme - light (default) | dark | auto (the viewer's operating-system scheme).
     # Light by default while the app shell is light only: dark never applies by itself (docs/design/DEVICE_THEMES.md).
     "devices.scheme": "light",

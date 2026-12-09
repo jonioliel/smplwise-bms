@@ -278,6 +278,7 @@ class SettingsPatch(BaseModel):
     devices_show_sensors: str | None = Field(default=None, pattern="^(true|false)$", alias="devices.show_sensors")
     devices_show_climate_strip: str | None = Field(default=None, pattern="^(true|false)$", alias="devices.show_climate_strip")
     devices_density: str | None = Field(default=None, pattern="^(comfortable|compact)$", alias="devices.density")
+    devices_phone_cameras_first: str | None = Field(default=None, pattern="^(true|false)$", alias="devices.phone_cameras_first")  # AREA-PHONE-CAMS-FIRST-2600
     devices_scheme: str | None = Field(default=None, pattern="^(light|dark|auto)$", alias="devices.scheme")
     devices_glass_scheme: str | None = Field(default=None, pattern="^(follow|light|dark)$", alias="devices.glass_scheme")  # 2.4.4
     devices_area_design: str | None = Field(default=None, pattern="^(tiles|sections)$", alias="devices.area_design")
