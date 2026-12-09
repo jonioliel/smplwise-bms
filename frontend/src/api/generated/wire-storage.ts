@@ -60,7 +60,7 @@ export interface StorageRecordingsByCamera {
 
 export interface StorageRecordingsCamera {
   camera_id: string;
-  name: string;
+  name: string | null;
   channel: number;
   recorder_id: string | null;
   status: string;

@@ -2,6 +2,7 @@
  * display logic (bars, ordering, units), kept apart from the screen so a node unit spec can prove it (tests/unit-recdb-card-2600). */
 import { get, post } from './client';
 import { formatByteSize } from '../format/bytes';
+import { tr } from '../i18n/msg/system-b';
 import type { StorageDatabase, StorageRecordingsByCamera, StorageRecordingsCamera } from './generated/wire-storage';
 
 export type { StorageDatabase, StorageRecordingsByCamera, StorageRecordingsCamera };
@@ -56,11 +57,45 @@ export interface CameraUsage {
   other: StorageRecordingsCamera[];
 }
 
+// ---------------------------------------------------------------- review fixes (Fable 09.12, finding 17): texts in the page's language
+
+/** A camera's name; one without a name of its own (the server sends `name` null) is named from its channel in the page's language. */
+export const cameraName = (c: Pick<StorageRecordingsCamera, 'name' | 'channel'>): string => c.name || tr('ערוץ {n}', { n: c.channel });
+
+/** Why a camera's recordings were not measured, or why its day is partial (the codes of services/recordings_usage.py). */
+const REC_REASON: Record<string, () => string> = {
+  no_recorder: () => tr('מצלמה ללא מקליט'),
+  not_supported: () => tr('המקליט אינו מדווח גודל קבצים'),
+  no_track: () => tr('אין track הקלטה ידוע'),
+  recorder_not_ready: () => tr('המקליט אינו מחובר'),
+  missing_size: () => tr('לחלק מהקבצים אין גודל'),
+  page_cap: () => tr('יותר קבצים ממה שנקרא'),
+  repeated_page: () => tr('המקליט החזיר עמוד חוזר'),
+  repeated_window: () => tr('יום של מעבר שעון'),
+};
+
+/** A reason code in words; a code this page does not know is never shown raw. '' for none. */
+export const recReason = (code: string | null | undefined): string => (code ? (REC_REASON[code]?.() ?? tr('סיבה לא ידועה')) : '');
+
+/** Why the recorder's search failed (services/errors.reason_of: `<code> · <error class>` or an error class), in words. */
+const REC_ERROR: Record<string, () => string> = {
+  source_unavailable: () => tr('המקליט לא ענה'),
+  source_forbidden: () => tr('המקליט סירב לגישה'),
+  source_error: () => tr('המקליט החזיר שגיאה'),
+  source_invalid: () => tr('המקליט החזיר תשובה לא תקינה'),
+  source_too_large: () => tr('תשובת המקליט גדולה מדי'),
+  source_not_configured: () => tr('המקליט אינו מוגדר'),
+  nvr_not_supported: () => tr('המקליט אינו תומך בחיפוש הזה'),
+  rate_limited: () => tr('המקליט עמוס; נסו שוב בעוד כמה דקות'),
+};
+
+export const recError = (reason: string | null | undefined): string => REC_ERROR[(reason ?? '').split(' · ')[0].trim()]?.() ?? tr('הקריאה מהמקליט נכשלה');
+
 export function cameraUsage(rep: StorageRecordingsByCamera): CameraUsage {
   const measured = rep.cameras.filter((c) => c.status === 'measured' && c.bytes !== null);
   const max = Math.max(0, ...measured.map((c) => c.bytes ?? 0));
   return {
-    measured: [...measured].sort((a, b) => (b.bytes ?? 0) - (a.bytes ?? 0) || a.name.localeCompare(b.name)).map((c) => ({ ...c, pct: barPct(c.bytes, max) })),
+    measured: [...measured].sort((a, b) => (b.bytes ?? 0) - (a.bytes ?? 0) || cameraName(a).localeCompare(cameraName(b))).map((c) => ({ ...c, pct: barPct(c.bytes, max) })),
     other: rep.cameras.filter((c) => !(c.status === 'measured' && c.bytes !== null)),
   };
 }

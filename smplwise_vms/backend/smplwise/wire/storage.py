@@ -207,7 +207,7 @@ class StorageDatabase(ExactModel):
 
 class StorageRecordingsCamera(ExactModel):
     camera_id: str
-    name: str
+    name: str | None  # null: no name of its own - the screen names it from `channel` in its language (RECDB review fix, finding 17)
     channel: Num
     recorder_id: str | None
     status: str
