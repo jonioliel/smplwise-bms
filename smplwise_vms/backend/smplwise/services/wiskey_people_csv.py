@@ -64,6 +64,7 @@ PERMISSION = "people/write"
 SCHEMA = "arx.people_csv.preview.v1"  # answer 1 (arx_people_preview.prepare_people_csv)
 MODE_CREATE = "create"
 MODE_UPSERT = "upsert"
+STATION_READ_ONLY = "station_read_only"  # AKUVOX-READONLY-2610: the CsvError code of a refused upsert (routers/bulk_people._csv_error)
 MODES = (MODE_CREATE, MODE_UPSERT)  # answer 2: exactly these two
 # Answer 3: the native import field names (csv_transfer.IMPORT_COLUMNS; `profile:<id>` is native too but its id grammar is not Arx's to
 # guess, so Arx never maps to it). Arx maps a header only to a native name that IS the same Arx canonical column; anything else is refused.
@@ -349,6 +350,14 @@ def request_preview(conn: sqlite3.Connection, principal: Principal, adapters: An
         raise CsvError("direct_not_selected", "not_sent")
     if mode not in MODES:
         raise CsvError("csv_mode_not_identified", "local")
+    if mode == MODE_UPSERT:
+        # AKUVOX-READONLY-2610 review round 2 (M5): an upsert UPDATES the existing people WisKey matches by employee_no (name, active,
+        # window, phone) - Arx cannot tell from its own rows whether one of them lives on a station it connects read only, so while any
+        # read-only station is known the mode is refused (nothing sent; `create` stays: its rows name no station)
+        from . import akuvox_readonly
+
+        if akuvox_readonly.read_only_ids_conn(conn):
+            raise CsvError(STATION_READ_ONLY, "local")
     if not rows:
         raise CsvError("csv_nothing_to_preview", "local")
     if any(r.get("op") != "create" for r in rows):

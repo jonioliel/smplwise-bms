@@ -331,7 +331,7 @@ def resolve(request: Request, review_id: str, principal: Principal = Depends(_ma
     # deletion only removes access (READ_ONLY_ALLOWS_REMOVALS) and is audited `read_only_removal`
     from ..services import akuvox_readonly
 
-    refusal = akuvox_readonly.read_only_refusal(settings_of(request), station_id)
+    refusal = akuvox_readonly.read_only_refusal(settings_of(request), station_id, conn=act.conn)
     if refusal is not None:
         if body.direction != "delete" or not akuvox_readonly.READ_ONLY_ALLOWS_REMOVALS:
             raise act.refuse(refusal)

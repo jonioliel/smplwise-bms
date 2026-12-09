@@ -190,7 +190,7 @@ def _begin(act: _Action, kind: dt.Kind, raw: bytes, model: type, extra: dict[str
     # station Arx connects read only, after the scope and permission answers (review finding 13), before anything is sent
     from ..services import akuvox_readonly
 
-    refusal = akuvox_readonly.read_only_refusal(settings_of(request), station_id)
+    refusal = akuvox_readonly.read_only_refusal(settings_of(request), station_id, conn=act.conn)
     if refusal is not None:
         raise act.refuse(refusal)
     if g.reason == dt.SYSTEM_CONFIGURE:

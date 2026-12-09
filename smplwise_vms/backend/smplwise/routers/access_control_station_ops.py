@@ -279,7 +279,7 @@ def maintenance_run(request: Request, station_id: str, action: str, principal: P
         # write - refused (audited, nothing sent); a rescan and a health refresh only read the station
         from ..services import akuvox_readonly
 
-        refusal = akuvox_readonly.read_only_refusal(settings_of(request), station_id)
+        refusal = akuvox_readonly.read_only_refusal(settings_of(request), station_id, conn=act.conn)
         if refusal is not None:
             raise act.refuse(refusal)
     _station(act, require_online=op.needs_online)

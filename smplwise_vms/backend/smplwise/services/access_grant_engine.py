@@ -607,6 +607,55 @@ def revocation_proven(person: EnginePerson, pending: bool | None) -> bool:
     return central_revoked(person) and pending is False
 
 
+def _instant(value: Any) -> datetime | None:
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        out = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return out if out.tzinfo is not None else out.replace(tzinfo=timezone.utc)
+
+
+def window_widens(person: EnginePerson | None, data: dict[str, Any]) -> bool:
+    """AKUVOX-READONLY-2610 review round 2 (M6): whether a users/update `data` gives `person` MORE time than the readback shows - an earlier
+    `valid_from`, a later `valid_until`, a bound dropped (null where the person had one), or ANY change of `access_timing_policy` (a
+    stricter schedule cannot be told from a looser one here, so every change counts). A value that cannot be read is a widening (fail
+    closed); a key the write leaves out changes nothing."""
+    if person is None:
+        return True
+    if "valid_from" in data:
+        new, old = data.get("valid_from"), person.valid_from
+        if new is None:
+            if old is not None:
+                return True
+        elif old is not None:
+            n, o = _instant(new), _instant(old)
+            if n is None or o is None or n < o:
+                return True
+        elif _instant(new) is None:
+            return True
+    if "valid_until" in data:
+        new, old = data.get("valid_until"), person.valid_until
+        if new is None:
+            if old is not None:
+                return True
+        elif old is not None:
+            n, o = _instant(new), _instant(old)
+            if n is None or o is None or n > o:
+                return True
+        elif _instant(new) is None:
+            return True
+    if "access_timing_policy" in data:
+        policy = data.get("access_timing_policy")
+        schedule = policy.get("schedule") if isinstance(policy, dict) else None
+        if policy is not None and not isinstance(policy, dict):
+            return True
+        if (schedule or None) != (person.timing or None):
+            return True
+    return False
+
+
 def reduces(action: str | None, data: dict[str, Any], person: EnginePerson | None, stations: list[str]) -> bool:
     """AKUVOX-READONLY-2610 (READ_ONLY_ALLOWS_REMOVALS): whether one people write only REDUCES access at `stations` (read-only stations)
     compared with `person` as just read. A delete or a card removal does; an update does when it names no new name, no PIN value, does not
@@ -622,6 +671,8 @@ def reduces(action: str | None, data: dict[str, Any], person: EnginePerson | Non
         return False
     if data.get("active") is False and data.get("group_ids") == [] and data.get("permission_overrides") == {} and not data.get("door_permissions"):
         return True  # the revoke-all (strip_payload): every central grant removed and the person switched off
+    if window_widens(person, data):
+        return False  # review round 2 (M6): a longer or wider window, or another timing, is never a removal
     if not ro.doors_reduce(person.doors if person.doors_known else None, data.get("door_permissions"), stations):
         return False
     if "group_ids" in data and not set(data.get("group_ids") or ()) <= set(person.group_ids):

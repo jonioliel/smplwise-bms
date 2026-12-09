@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import threading
+import time
 from typing import Any
 
 from fastapi import APIRouter, Depends, Path, Request, Response
@@ -25,6 +27,7 @@ from ..services import wiskey_installer as wi
 from ..services import wiskey_installer_platform as wp
 from ._common import raw_body as _raw_body
 from .wiskey_installer_common import Write, WriteBody, installer_gate, installer_reader, read
+from ..test_reset import register_reset
 from ..wire import wiskey_installer_platform as W
 from ..wire import wire
 
@@ -119,12 +122,60 @@ def config_read(request: Request, principal: Principal = Depends(installer_gate)
     return read(request, principal, wp.OPS["config_read"], {"station_ids": b.station_ids, "door": b.door})
 
 
+# AKUVOX-READONLY-2610 review round 2 (H2): `config_apply` / `maintenance_enqueue` write door settings (doorName, openDuration,
+# relayReverseEnabled) at every station of a review, addressed by `review_id` alone. Arx keeps the stations of each review it previewed
+# (the request's and the reply's rows) for REVIEW_TTL_S, and the apply is refused for a review Arx did not preview (or one that expired:
+# preview again) and for one whose stations are read only NOW.
+APPLY_OF_PREVIEW = {"config_preview": "config_apply", "maint_preview": "maint_enqueue"}
+REVIEW_TTL_S = 30 * 60.0
+REVIEWS_MAX = 64
+_REVIEWS: dict[str, tuple[str, frozenset[str], float]] = {}  # review_id -> (apply op, station ids, expires (monotonic))
+_REVIEWS_LOCK = threading.Lock()
+
+
+def _keep_review(apply_op: str, review_id: Any, station_ids: set[str]) -> None:
+    if not isinstance(review_id, str) or not review_id:
+        return
+    now = time.monotonic()
+    with _REVIEWS_LOCK:
+        for k in [k for k, (_o, _s, until) in _REVIEWS.items() if until <= now]:
+            _REVIEWS.pop(k, None)
+        while len(_REVIEWS) >= REVIEWS_MAX:
+            _REVIEWS.pop(next(iter(_REVIEWS)))
+        _REVIEWS[review_id] = (apply_op, frozenset(station_ids), now + REVIEW_TTL_S)
+
+
+def _review_stations(apply_op: str, review_id: str) -> frozenset[str] | None:
+    with _REVIEWS_LOCK:
+        got = _REVIEWS.get(review_id)
+    if got is None or got[0] != apply_op or got[2] <= time.monotonic():
+        return None
+    return got[1]
+
+
+def _read_only_stations(request: Request, station_ids: Any, conn: Any = None) -> ApiError | None:
+    from ..services import akuvox_readonly
+
+    refusal = akuvox_readonly.stations_refusal(akuvox_readonly.read_only_ids(settings_of(request), conn=conn), station_ids)
+    if refusal is not None:
+        refusal.details["outcome"] = "not_sent"
+    return refusal
+
+
 def _preview(request: Request, principal: Principal, raw: bytes, op: str) -> dict[str, Any]:
     b: ChangePreview = _parse(ChangePreview, raw)
     bad = wp.targets_errors(b.station_ids, b.door) + wp.change_errors(b.changes)
     if bad:
         raise _validation(bad)
-    return read(request, principal, wp.OPS[op], {"station_ids": b.station_ids, "door": b.door, "changes": b.changes})
+    refusal = _read_only_stations(request, b.station_ids)
+    if refusal is not None:
+        raise refusal
+    got = read(request, principal, wp.OPS[op], {"station_ids": b.station_ids, "door": b.door, "changes": b.changes})
+    data = got.get("data") if isinstance(got, dict) else None
+    if isinstance(data, dict):
+        named = {r.get("station_id") for r in data.get("rows") or [] if isinstance(r, dict) and isinstance(r.get("station_id"), str)}
+        _keep_review(APPLY_OF_PREVIEW[op], data.get("review_id"), set(b.station_ids) | named)
+    return got
 
 
 @router.post("/access-control/installer/platform/config/preview")
@@ -195,6 +246,20 @@ def _review_write(request: Request, principal: Principal, conn: sqlite3.Connecti
     w = Write(request, conn, principal, wp.OPS[op], what)
     body: ReviewBody = w.parse(ReviewBody, raw)
     w.typed(body, w.op.typed_word)
+    if op in APPLY_OF_PREVIEW.values():  # AKUVOX-READONLY-2610 review round 2 (H2): the stations of the review, checked NOW
+        from ..services import akuvox_readonly
+
+        stations = _review_stations(op, body.review_id)
+        # a review Arx did not preview (another client, an Arx restart) may name any station: refused only while a read-only station is
+        # known - without one the base's behaviour (Hikvision unchanged)
+        if stations is None and akuvox_readonly.read_only_ids(settings_of(request), conn=conn):
+            raise w.refuse(409, "installer_review_unknown", "הבדיקה המקדימה הזו אינה מוכרת ל־Arx או שפג תוקפה. הריצו את הבדיקה המקדימה שוב - דבר לא נשלח.",
+                           outcome="not_sent")
+        if stations is not None:
+            w.act.details["stations"] = sorted(stations)[:12]
+            refusal = _read_only_stations(request, stations, conn)
+            if refusal is not None:
+                raise w.refuse(refusal.status, refusal.code, refusal.user_message, **refusal.details)
     return w.run({"review_id": body.review_id, "confirmed": True})
 
 
@@ -229,5 +294,9 @@ def maintenance_cancel(request: Request, job_id: str = Path(pattern=JOB_PATTERN)
 
 
 def reset() -> None:
-    return None
+    with _REVIEWS_LOCK:
+        _REVIEWS.clear()
+
+
+register_reset(__name__, ("_REVIEWS",), reset)
 

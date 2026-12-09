@@ -444,6 +444,10 @@ def snapshot(settings: Settings, who: str = "") -> Snapshot:
             # overview drops the api facts - or a WisKey that needs a newer client): keep what was verified, offer nothing new. Review
             # fixes (Fable 09.12, finding 2): only a present command list without the command (`not_listed`) replaces the cache
             prev = _current()
+            if prev is not None and prev.mode == NOT_REPORTED:
+                # review round 2 (M3): the last real answer was "this WisKey does not offer the read" - a moment without the copy or its
+                # command list does not turn that into "not read yet" (a Hikvision site would WAIT for capabilities it never had)
+                return prev
             return Snapshot(UNAVAILABLE, why, dict(prev.stations) if prev and prev.mode == REPORTED else {}, prev.fetched_at if prev else None,
                             stale=bool(prev and prev.mode == REPORTED), mono=_mono())
         return _store(Snapshot(NOT_REPORTED, why, mono=_mono()))
@@ -460,6 +464,19 @@ def snapshot(settings: Settings, who: str = "") -> Snapshot:
         return _store(_read(settings, who, prev, version, marks))
     finally:
         _LOCK.release()
+
+
+def due(settings: Settings) -> bool:
+    """Whether `snapshot(settings)` would read WisKey now (review round 2, L2: a guard holding the write lock reads outside it)."""
+    try:
+        listed, _why = availability(settings)
+        if not listed:
+            return False
+        version, marks = station_marks(settings)
+    except Exception:  # noqa: BLE001 - a feed double without the facts: snapshot() decides, and nothing is read
+        return False
+    prev = _current()
+    return prev is None or not _usable(prev, version, marks)
 
 
 def _usable(prev: Snapshot, version: str | None, marks: Marks) -> bool:

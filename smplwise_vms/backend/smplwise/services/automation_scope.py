@@ -1047,6 +1047,40 @@ def step_grants(step: dict[str, Any]) -> tuple[tuple[str, ...], str | None]:
     return ((perm,) if perm else ()), None
 
 
+READ_ONLY_LOCK_ACTIONS = frozenset({"lock.unlock", "lock.open"})
+
+
+def read_only_lock_station(ctx: Ctx, step: dict[str, Any]) -> str | None:
+    """AKUVOX-READONLY-2610 review round 2 (M7): the read-only station a sensitive step would open a door of, or None. An automation, script
+    or scene Arx writes runs in Home Assistant itself, never through Arx's door route: a `lock.unlock` / `lock.open` of a WisKey lock entity
+    whose station (Arx's door map, else the entity's own config entry - WisKey's per-station entry) Arx connects read only is refused when
+    it is saved and when Arx runs it (`grant_reasons`, every save / run / activate path). Locking stays allowed. Decided from the durable
+    read-only set and the capabilities cache (never a WisKey read inside a save)."""
+    e = step.get("entity_id")
+    if step.get("sens") != "lock" or step.get("action") not in READ_ONLY_LOCK_ACTIONS or not isinstance(e, str) or not e.startswith("lock."):
+        return None
+    cache = ctx.__dict__.setdefault("_read_only_locks", {})
+    if "ids" not in cache:
+        from . import akuvox_readonly, intercom_doors
+
+        read_only = akuvox_readonly.read_only_ids_conn(ctx.conn)
+        cache["ids"] = read_only
+        cache["wiskey"] = intercom_doors.wiskey_lock_ids(ctx.conn) if read_only else set()
+    if not cache["ids"] or e not in cache["wiskey"]:
+        return None
+    from . import akuvox_readonly, intercom_doors
+
+    row = intercom_doors.map_row(ctx.conn, e)
+    sid = row.get("config_entry_id") if row else None
+    if not isinstance(sid, str) or not sid:
+        got = ctx.conn.execute("SELECT config_entry_id FROM ha_entities WHERE entity_id = ?", (e,)).fetchone()
+        sid = got[0] if got is not None else None
+    if not isinstance(sid, str) or not sid:
+        return None
+    hit = akuvox_readonly.hits(cache["ids"], [sid])
+    return hit[0] if hit else None
+
+
 def grant_reasons(ctx: Ctx, steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The manual-control grants of every sensitive step (owner decision 6ג): the same permission, at the same entity, manual control asks for.
     FIX-AUTOMATION3-2571: a step whose entities are not known statically (`unknown_target`, CD3-19 / CD3-20) needs its grants AND
@@ -1060,6 +1094,13 @@ def grant_reasons(ctx: Ctx, steps: list[dict[str, Any]]) -> list[dict[str, Any]]
         if not s.get("sens") or s["role"] != "device":
             continue
         e = s["entity_id"]
+        ro_station = read_only_lock_station(ctx, s)
+        if ro_station is not None:  # AKUVOX-READONLY-2610 review round 2 (M7): whatever the caller holds
+            key = f"read_only|{e}"
+            if key not in seen:
+                seen.add(key)
+                out.append(reason("station_read_only", e, t("ascope.station_read_only", name=ctx.name_of(e)), stations=[ro_station], path=s["path"]))
+            continue
         perms, remote = step_grants(s)
         if s.get("unknown_target"):
             if not all(a.wide(p) for p in dict.fromkeys((*UNKNOWN_SCENE_PERMS, *perms))):

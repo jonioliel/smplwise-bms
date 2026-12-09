@@ -45,6 +45,16 @@ def report(monkeypatch: pytest.MonkeyPatch, **providers: str) -> None:
     monkeypatch.setattr(caps, "cached_providers", lambda: dict(providers))
 
 
+def offered_before(settings: Any) -> None:
+    """This WisKey answered the capabilities read once before (the durable flag); the restart then forgets the memory. Review round 2
+    (M3): only such a WisKey - or a known read-only station - makes a missing copy a WAIT; without either it is the base's GO."""
+    from smplwise.db import Database
+
+    with Database(settings.db_path).connection() as conn:
+        conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, 'on')", (ro.OFFERED_KEY,))
+    ro._reset_for_tests()
+
+
 def started(monkeypatch: pytest.MonkeyPatch, settings: Any) -> None:
     """The worker as the app starts it: with the settings (main.py -> WORKER.start(db, settings))."""
     monkeypatch.setattr(ag, "_SETTINGS", settings)
@@ -62,6 +72,9 @@ def approved(e: GrantsEnv, doors: dict | None = None) -> str:
 
 
 def test_the_verdict_fails_closed_on_what_is_not_read_and_open_only_for_an_old_wiskey(monkeypatch, settings):
+    from smplwise.db import Database
+
+    Database(settings.db_path).migrate()
     assert ro.provisioning_verdict(settings, []) == (ro.GO, [])
     assert ro.provisioning_verdict(None, ["st-a"]) == (ro.GO, []), "no settings and nothing cached: the cache cannot tell"
     report(monkeypatch, **{"st-a": "hikvision", "st-c": "akuvox"})
@@ -70,7 +83,10 @@ def test_the_verdict_fails_closed_on_what_is_not_read_and_open_only_for_an_old_w
     assert ro.provisioning_verdict(None, ["st-c"]) == (ro.DENY, ["st-c"]), "without settings the cache still denies"
     assert ro.provisioning_verdict(settings, ["st-a", "st-x"]) == (ro.WAIT, ["st-x"]), "a station the document does not name waits"
     monkeypatch.setattr(caps, "snapshot", lambda settings, who="": caps.Snapshot(caps.UNAVAILABLE, "no_copy"))
-    assert ro.provisioning_verdict(settings, ["st-a"]) == (ro.WAIT, ["st-a"]), "nothing read: wait"
+    ro._reset_for_tests()
+    assert ro.provisioning_verdict(settings, ["st-a"]) == (ro.GO, []), "nothing ever read, nothing known: the base's behaviour (round 2, M3)"
+    offered_before(settings)
+    assert ro.provisioning_verdict(settings, ["st-a"]) == (ro.WAIT, ["st-a"]), "a WisKey that offers the read, nothing read now: wait"
     monkeypatch.setattr(caps, "snapshot", lambda settings, who="": caps.Snapshot(caps.NOT_REPORTED, "not_listed"))
     assert ro.provisioning_verdict(settings, ["st-a"]) == (ro.GO, []), "an old WisKey cannot report an Akuvox station (question 1)"
 
@@ -109,6 +125,7 @@ def test_a_grant_approved_before_its_station_was_known_as_akuvox_is_not_provisio
 def test_after_a_restart_with_an_empty_cache_the_worker_waits_until_the_capabilities_are_read(monkeypatch, settings, grants):
     gid = approved(grants)
     caps._reset_for_tests()  # the restart: nothing cached
+    offered_before(settings)
     started(monkeypatch, settings)
     # the served copy of WisKey is not there yet: the real snapshot answers "unavailable, nothing known"
     monkeypatch.setattr(caps, "availability", lambda settings: (False, "no_copy"))
@@ -138,6 +155,7 @@ def test_after_a_restart_with_an_empty_cache_the_worker_waits_until_the_capabili
 def test_after_a_restart_a_grant_at_an_akuvox_station_waits_then_is_denied_once_the_capabilities_are_read(monkeypatch, settings, grants):
     gid = approved(grants)
     caps._reset_for_tests()
+    offered_before(settings)
     started(monkeypatch, settings)
     monkeypatch.setattr(caps, "availability", lambda settings: (False, "no_copy"))
     grants.run()
@@ -202,6 +220,7 @@ def test_the_code_waits_while_the_capabilities_are_not_read(monkeypatch, setting
     grants.run()
     assert grants.grant(gid)["state"] == "active"
     caps._reset_for_tests()
+    offered_before(settings)
     monkeypatch.setattr(caps, "snapshot", lambda settings, who="": caps.Snapshot(caps.UNAVAILABLE, "no_copy"))
     grants.clock[0] = DUE
     grants.run()

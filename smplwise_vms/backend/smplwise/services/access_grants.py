@@ -765,6 +765,24 @@ def _touch(conn: sqlite3.Connection, grant_id: str, fields: dict[str, Any], *, e
     return conn.execute(sql, args).rowcount == 1
 
 
+def _narrowed_window(scope: Scope, person: Any) -> dict[str, Any]:
+    """AKUVOX-READONLY-2610 review round 2 (M6): the grant row's window and timing with a dropped widening taken back - the later start,
+    the earlier end and the person's own timing (what WisKey holds now), so the next push gives no more time than the person has."""
+    from .access_grant_engine import _instant
+
+    vf, vu = scope.valid_from, scope.valid_until
+    pf, pu = _instant(getattr(person, "valid_from", None)), _instant(getattr(person, "valid_until", None))
+    sf, su = _instant(vf), _instant(vu)
+    if pf is not None and (sf is None or pf > sf):
+        vf = person.valid_from
+    if pu is not None and (su is None or pu < su):
+        vu = person.valid_until
+    if (_instant(vf) or datetime.min.replace(tzinfo=timezone.utc)) >= (_instant(vu) or datetime.max.replace(tzinfo=timezone.utc)):
+        vf, vu = person.valid_from or vf, person.valid_until or vu
+    timing = getattr(person, "timing", None)
+    return {"valid_from": vf, "valid_until": vu, "timing_json": json.dumps(timing, sort_keys=True) if timing else None}
+
+
 def final_state_for(reason: str) -> str:
     return "ended" if reason == "ended" else "failed" if reason == "failed" else "revoked"
 
@@ -2729,6 +2747,12 @@ class Worker:
 
         have = person.doors if person.doors_known else None
         added = sorted(sid for sid, relays in scope.doors.items() if have is None or not set(relays) <= set(have.get(sid, [])))
+        from .access_grant_engine import requested_policy, window_widens
+
+        wider = window_widens(person, {"valid_from": scope.valid_from, "valid_until": scope.valid_until,
+                                       "access_timing_policy": requested_policy(scope.timing)})
+        if wider:
+            added = sorted(scope.doors)  # review round 2 (M6): a longer window or another timing adds access at every door of the scope
         own = _complete_stations(person)
         if added:
             verdict, hit = ro.provisioning_verdict(_SETTINGS, set(added) | set(own or []))
@@ -2745,7 +2769,10 @@ class Worker:
                     return None
                 kept = {sid: sorted(set(relays) & set((have or {}).get(sid, []))) for sid, relays in scope.doors.items()}
                 kept = {sid: relays for sid, relays in kept.items() if relays}
-                _touch(conn, g["id"], {"doors_json": json.dumps(kept, sort_keys=True)}, expect_revision=g["revision"])
+                fields: dict[str, Any] = {"doors_json": json.dumps(kept, sort_keys=True)}
+                if wider:  # review round 2 (M6): the widening of the window / timing is dropped too - the row keeps the person's own
+                    fields.update(_narrowed_window(scope, person))
+                _touch(conn, g["id"], fields, expect_revision=g["revision"])
                 _audit(conn, None, "access.grant.amend", g["id"], decision="denied", kind="dropped", reason="station_read_only", stations=hit)
             return None
         hit = ro.hits(ro.read_only_ids(_SETTINGS), [*(own or []), *person.doors, *scope.doors])

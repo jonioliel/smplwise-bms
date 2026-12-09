@@ -186,3 +186,6 @@ def akuvox_writes_allowed(patch: Patch) -> None:
                           extra={"message_en": "Only a system administrator allows write commands to Akuvox stations."})
     audit(conn, actor=principal, action=key, decision="allowed", resource_type="installation", resource_id="*", request_id=_rid(request),
           details=details)
+    # review round 2 (M2): no reader caches the value being replaced; `off` is enforced at once, and once this request's transaction ends
+    # the stored value is read afresh (never a stale `on` in the processes' paths that hold no settings)
+    akuvox_readonly.switch_changing(conn, str(changes[key]))

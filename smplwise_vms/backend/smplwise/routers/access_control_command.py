@@ -309,7 +309,7 @@ def _station(act: _Action, require_online: bool = True) -> dict[str, Any] | None
     if station is not None:
         act.details["station_name"] = station["name"]
         # AKUVOX-READONLY-2610: a station Arx connects read only (an Akuvox station in 2.61) takes no physical action or write at all
-        refusal = akuvox_readonly.read_only_refusal(settings_of(act.request), act.station_id)
+        refusal = akuvox_readonly.read_only_refusal(settings_of(act.request), act.station_id, conn=act.conn)
         if refusal is not None:
             raise act.refuse(refusal)
         if require_online and not station["online"]:

@@ -202,7 +202,7 @@ def station_for_write(w: Write, station_id: str, require_online: bool = True) ->
     # Arx connects read only
     from ..services import akuvox_readonly
 
-    refusal = akuvox_readonly.read_only_refusal(settings_of(w.act.request), station_id)
+    refusal = akuvox_readonly.read_only_refusal(settings_of(w.act.request), station_id, conn=w.act.conn)
     if refusal is not None:
         raise w.refuse(refusal.status, refusal.code, refusal.user_message, **refusal.details)
     if require_online and not station.get("online"):

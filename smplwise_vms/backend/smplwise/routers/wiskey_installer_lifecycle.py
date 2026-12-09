@@ -103,6 +103,7 @@ def onboarding_step(request: Request, flow_id: str, step_id: str, principal: Pri
     data, bad = wl.check_input(step_id, body.input)
     if bad:
         raise w.refuse(422, "validation", "השדות האלה חסרים או אינם תקינים: " + ", ".join(bad), fields=bad)
+    _no_pulse_at_read_only(w, flow, step_id, data)
     if pulse:
         w.typed(body, wl.PULSE_PHRASE)
     w.act.details["kind"] = flow.kind  # never the input: credentials, a host or a door choice stay out of the audit row
@@ -117,6 +118,24 @@ def onboarding_step(request: Request, flow_id: str, step_id: str, principal: Pri
         return out
 
     return w.run_call(call, wl.flow_summary, _flow_error(w.what))
+
+
+def _no_pulse_at_read_only(w: Write, flow: Any, step_id: str, data: dict[str, Any]) -> None:
+    """AKUVOX-READONLY-2610 review round 2 (M1): re-onboarding a station Arx connects read only never pulses its door relay - the
+    `mapping` step (WisKey PULSES the relay) and the `locks` choice that leads to it (`map_active_relay`) are refused (409
+    `intercom_station_read_only`, audited, nothing sent); `camera_only` and `keep_confirmed_mapping` stay. Decided at the step, against the
+    stations read only NOW (a station learned after the flow started is caught too). A NEW device (`kind=add`) has no station id before
+    WisKey creates it: an open question in the change note."""
+    if flow.kind != "reconfigure" or not flow.entry_id:
+        return
+    pulses = step_id == "mapping" or (step_id == "locks" and data.get("mode") == "map_active_relay")
+    if not pulses:
+        return
+    from ..services import akuvox_readonly
+
+    refusal = akuvox_readonly.read_only_refusal(settings_of(w.act.request), flow.entry_id, conn=w.act.conn)
+    if refusal is not None:
+        raise w.refuse(refusal.status, refusal.code, refusal.user_message, **refusal.details, station_id=flow.entry_id)
 
 
 @router.post("/access-control/installer/onboarding/{flow_id}/abort")
@@ -195,7 +214,25 @@ def lifecycle_prepare(request: Request, principal: Principal = Depends(installer
     _station_named(w, body.source_id)
     if body.target_id:
         _station_named(w, body.target_id)
+    _lifecycle_read_only(w, body.source_id, body.target_id)
     return w.run({"source_id": body.source_id, "target_id": body.target_id or ""})
+
+
+def _lifecycle_read_only(w: Write, source_id: Any, target_id: Any) -> None:
+    """AKUVOX-READONLY-2610 review round 2 (H1): a replacement moves the source station's people ONTO the target - a person write at the
+    target. A read-only target is refused (409 `intercom_station_read_only`, audited, nothing sent). Retiring or replacing a read-only
+    SOURCE only removes there: allowed (akuvox_readonly.READ_ONLY_ALLOWS_REMOVALS) and the row says so (`read_only_removal`)."""
+    from ..services import akuvox_readonly
+
+    settings = settings_of(w.act.request)
+    if isinstance(target_id, str) and target_id:
+        refusal = akuvox_readonly.read_only_refusal(settings, target_id, conn=w.act.conn)
+        if refusal is not None:
+            raise w.refuse(refusal.status, refusal.code, refusal.user_message, **refusal.details, station_id=target_id)
+    if isinstance(source_id, str) and source_id and akuvox_readonly.read_only_refusal(settings, source_id, conn=w.act.conn) is not None:
+        if not akuvox_readonly.READ_ONLY_ALLOWS_REMOVALS:
+            raise w.refuse(409, akuvox_readonly.READ_ONLY_CODE, akuvox_readonly.READ_ONLY_TEXT, reason="phase_not_approved", station_id=source_id)
+        w.act.details["read_only"] = akuvox_readonly.REMOVAL_AUDIT
 
 
 def _job_write(request: Request, principal: Principal, conn: sqlite3.Connection, raw: bytes, job_id: str, action: str) -> dict[str, Any]:
@@ -207,8 +244,10 @@ def _job_write(request: Request, principal: Principal, conn: sqlite3.Connection,
     w.act.details["job_id"] = job_id
     if not re.fullmatch(JOB_PATTERN.strip("^$"), job_id):
         raise w.refuse(422, "validation", "מזהה המשימה אינו תקין.", fields=["job_id"])
-    if op.danger == "typed":
-        # the typed phrase is the name of the station being removed, read from WisKey's own job (never from the browser)
+    if op.danger == "typed" or action == "apply":
+        # the typed phrase is the name of the station being removed, read from WisKey's own job (never from the browser). AKUVOX-READONLY-2610
+        # review round 2 (H1): an apply always reads the job - its target is checked against the stations read only NOW (one may have been
+        # learned after the prepare)
         try:
             jobs = wi.run_read(settings_of(request), wl.OPS["jobs"], {}, principal.user_id)["data"]["records"]
         except ApiError as exc:
@@ -217,6 +256,8 @@ def _job_write(request: Request, principal: Principal, conn: sqlite3.Connection,
         if job is None:
             raise w.refuse(404, "lifecycle_not_found", "המשימה לא נמצאה ב־WisKey.")
         w.act.resource_id = job.get("source_id") or job_id
+        if action == "apply":
+            _lifecycle_read_only(w, job.get("source_id"), job.get("target_id"))
         w.typed(body, str(job.get("source_name") or job.get("source_id") or ""))
     return w.run({"job_id": job_id, "fingerprint": body.fingerprint, "confirmed": True})
 

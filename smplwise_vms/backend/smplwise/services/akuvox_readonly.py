@@ -153,6 +153,7 @@ READ_ONLY_ALLOWS_REMOVALS = True
 AKUVOX_WRITES_KEY = "access.akuvox_writes_allowed"
 AKUVOX_WRITES_DEFAULT = "off"
 KNOWN_KEY = "access.station_providers_known"  # JSON {station id: provider label}; kept on this installation (services/backup.py)
+OFFERED_KEY = "access.station_caps_offered"  # "on" once WisKey answered the capabilities read; kept on this installation (services/backup.py)
 DUPLICATE = "duplicate"  # the label of a station the document named twice
 NO_PROVIDER = "none"  # the label of a station whose provider is missing / not a string
 LABEL_MAX = 32
@@ -184,15 +185,26 @@ def _fold(sid: Any) -> str | None:
 
 _KNOWN_LOCK = threading.Lock()
 _KNOWN: dict[str, str] = {}  # the durable set as this process holds it (station id -> label)
-_LOADED = {"done": False, "writes_allowed": False}  # whether the stored set was merged in; the switch as last read
+_LOADED = {"done": False, "offered": False}  # whether the stored set was merged in; whether this WisKey ever offered the capabilities read
 _PERSIST: list[threading.Thread] = []
+_PERSIST_LOCK = threading.Lock()  # review round 2 (L3): one store at a time, each storing the set as it is when its turn comes
+
+# The installation switch as this process caches it (review round 2, M2 / L2): read from the settings table once, then served from memory
+# until a change invalidates it. A change in flight (`switch_changing`, the PATCH and every restore) never lets a reader cache the value
+# it is replacing: `pending` holds the new value until the writing transaction ends, a pending `off` answers off at once (closed before
+# the commit), and `gen` makes a read that raced a change discard its result instead of caching it. Without the table (no settings, an
+# unreadable database) the answer is off.
+_SWITCH_LOCK = threading.Lock()
+_SWITCH: dict[str, Any] = {"value": False, "valid": False, "pending": None, "gen": 0}
 
 
 def _reset_for_tests() -> None:
     flush()
     with _KNOWN_LOCK:
         _KNOWN.clear()
-        _LOADED.update(done=False, writes_allowed=False)
+        _LOADED.update(done=False, offered=False)
+    with _SWITCH_LOCK:
+        _SWITCH.update(value=False, valid=False, pending=None, gen=_SWITCH["gen"] + 1)
     _HOLDS.clear()
 
 
@@ -216,10 +228,19 @@ def load_known(conn: Any) -> None:
     from ..db import get_setting
 
     stored = _decode(get_setting(conn, KNOWN_KEY, ""))
+    offered = get_setting(conn, OFFERED_KEY, "") == "on"
     with _KNOWN_LOCK:
         for sid, label in stored.items():
             _KNOWN.setdefault(sid, label)
+        _LOADED["offered"] = bool(_LOADED["offered"] or offered)
         _LOADED["done"] = True
+
+
+def offered(settings: Any = None) -> bool:
+    """Whether this installation's WisKey has ever answered the capabilities read (durable, OFFERED_KEY): then a station it does not
+    name right now may be of another maker (review round 2, M3). A WisKey that never offered it cannot report an Akuvox station."""
+    _ensure_loaded(settings)
+    return bool(_LOADED["offered"])
 
 
 def _ensure_loaded(settings: Any) -> None:
@@ -252,13 +273,17 @@ def _persist(path: Any) -> None:
     def run() -> None:
         from ..db import Database, set_setting
 
-        with _KNOWN_LOCK:
-            text = json.dumps(dict(sorted(_KNOWN.items())), separators=(",", ":"))
-        try:
-            with Database(path).connection(mode="write", label="akuvox read-only set") as conn:
-                set_setting(conn, KNOWN_KEY, text)
-        except Exception:  # noqa: BLE001 - the memory copy still holds it; the next change stores the whole set again
-            log.warning("could not store the set of read-only stations")
+        with _PERSIST_LOCK:  # review round 2 (L3): stores in turn, each one the set as it is NOW - never an older set over a newer one
+            with _KNOWN_LOCK:
+                text = json.dumps(dict(sorted(_KNOWN.items())), separators=(",", ":"))
+                offered_now = bool(_LOADED["offered"])
+            try:
+                with Database(path).connection(mode="write", label="akuvox read-only set") as conn:
+                    set_setting(conn, KNOWN_KEY, text)
+                    if offered_now:
+                        set_setting(conn, OFFERED_KEY, "on")
+            except Exception:  # noqa: BLE001 - the memory copy still holds it; the next change stores the whole set again
+                log.warning("could not store the set of read-only stations")
 
     t = threading.Thread(target=run, name="akuvox-read-only-set", daemon=True)
     _PERSIST.append(t)
@@ -277,6 +302,9 @@ def remember(settings: Any, named: dict[str, str]) -> None:
     _ensure_loaded(settings)
     changed = False
     with _KNOWN_LOCK:
+        if not _LOADED["offered"]:  # a successful read: this WisKey offers the capabilities (kept durably, review round 2 M3)
+            _LOADED["offered"] = True
+            changed = True
         for sid, label in named.items():
             if not isinstance(sid, str) or not sid:
                 continue
@@ -296,32 +324,63 @@ def remember(settings: Any, named: dict[str, str]) -> None:
 
 
 def writes_allowed(settings: Any = None) -> bool:
-    """The installation switch AKUVOX_WRITES_KEY (default off). Read from the settings table when `settings` are given; otherwise the
-    value last read (off until then). Anything unreadable is off (fail closed)."""
+    """The installation switch AKUVOX_WRITES_KEY (default off). The cached value while it is valid; otherwise one read of the settings
+    table when `settings` are given (cached unless a change raced it), else off. A change in flight to `off` is off at once. Anything
+    unreadable is off (fail closed)."""
+    with _SWITCH_LOCK:
+        pending = _SWITCH["pending"]
+        if pending == "off":
+            return False
+        if _SWITCH["valid"] and pending is None:
+            return bool(_SWITCH["value"])
+        gen = _SWITCH["gen"]
     path = _db_path(settings)
     if path is None:
-        return bool(_LOADED["writes_allowed"])
+        return False
     try:
         from ..db import Database, get_setting
 
         with Database(path).connection(mode="read", label="akuvox writes switch") as conn:
             value = (get_setting(conn, AKUVOX_WRITES_KEY, AKUVOX_WRITES_DEFAULT) or AKUVOX_WRITES_DEFAULT) == "on"
-    except Exception:  # noqa: BLE001 - an older database without the settings table: off
-        value = False
-    _LOADED["writes_allowed"] = value
+    except Exception:  # noqa: BLE001 - an older database without the settings table: off, and not cached
+        return False
+    with _SWITCH_LOCK:
+        if _SWITCH["gen"] == gen and _SWITCH["pending"] is None:
+            _SWITCH.update(value=value, valid=True)
+        if _SWITCH["pending"] == "off":
+            return False
     return value
 
 
 def writes_allowed_conn(conn: Any) -> bool:
-    """The same switch from an open connection (the capabilities route)."""
+    """The same switch from an open connection (the capabilities route, the settings check). Never cached: the caller's transaction may
+    be about to change it."""
     from ..db import get_setting
 
+    with _SWITCH_LOCK:
+        if _SWITCH["pending"] == "off":
+            return False
     try:
-        value = (get_setting(conn, AKUVOX_WRITES_KEY, AKUVOX_WRITES_DEFAULT) or AKUVOX_WRITES_DEFAULT) == "on"
+        return (get_setting(conn, AKUVOX_WRITES_KEY, AKUVOX_WRITES_DEFAULT) or AKUVOX_WRITES_DEFAULT) == "on"
     except Exception:  # noqa: BLE001
-        value = False
-    _LOADED["writes_allowed"] = value
-    return value
+        return False
+
+
+def switch_changing(conn: Any, new_value: str) -> None:
+    """The switch is being written in `conn`'s open transaction (the PATCH, a restore): readers stop caching now, a change to `off` is
+    enforced at once, and when the transaction ends (committed or rolled back) the next reader reads the stored value afresh."""
+    from ..db import on_transaction_end
+
+    with _SWITCH_LOCK:
+        _SWITCH.update(valid=False, pending="on" if new_value == "on" else "off", gen=_SWITCH["gen"] + 1)
+    if conn is None or not on_transaction_end(conn, invalidate_switch):
+        invalidate_switch()
+
+
+def invalidate_switch() -> None:
+    """Forget the cached switch (and any change in flight): the next reader reads the settings table."""
+    with _SWITCH_LOCK:
+        _SWITCH.update(valid=False, pending=None, gen=_SWITCH["gen"] + 1)
 
 
 def is_read_only(station: dict[str, Any] | None, writes_allowed_now: bool = False) -> bool:
@@ -337,10 +396,28 @@ def is_read_only(station: dict[str, Any] | None, writes_allowed_now: bool = Fals
     return bool(flag) and label_read_only(normalise_provider(provider), writes_allowed_now)
 
 
-def read_only_ids(settings: Settings | None = None, *, allowed: bool | None = None) -> frozenset[str]:
+def _snapshot(settings: Settings, conn: Any = None) -> Any:
+    """The capabilities snapshot for a guard. Review round 2 (L2): when the caller holds the database write lock (`conn`, a request's write
+    connection) and a WisKey read is due, the read runs with the lock handed on (db.unlocked) - never a WisKey read of up to
+    READ_TIMEOUT_S while every other writer waits. Without a due read the cache answers and the lock is never touched."""
+    if conn is not None:
+        from ..db import read_mode, unlocked
+
+        try:
+            holds = bool(conn.in_transaction) and not read_mode(conn)
+        except Exception:  # noqa: BLE001 - a closed or foreign connection: nothing to hand on
+            holds = False
+        if holds and caps.due(settings):
+            with unlocked(conn):
+                return caps.snapshot(settings)
+    return caps.snapshot(settings)
+
+
+def read_only_ids(settings: Settings | None = None, *, allowed: bool | None = None, conn: Any = None) -> frozenset[str]:
     """The stations Arx knows to be read only now: the durable set, plus the read-only stations of the capabilities (with `settings` the
-    snapshot - the cache or ONE read when it is due; without, the cache only). The installation switch frees `akuvox` stations. Never
-    raises; nothing known is nothing read only - but a station once learned stays in the durable set until a successful read clears it."""
+    snapshot - the cache or ONE read when it is due, outside the caller's write lock when `conn` is that connection; without, the cache
+    only). The installation switch frees `akuvox` stations. Never raises; nothing known is nothing read only - but a station once learned
+    stays in the durable set until a successful read clears it."""
     allow = writes_allowed(settings) if allowed is None else allowed
     out: set[str] = set()
     try:  # the read first: a successful read updates the durable set (wiskey_station_caps._learn) before it is consulted below
@@ -349,12 +426,24 @@ def read_only_ids(settings: Settings | None = None, *, allowed: bool | None = No
             out |= {sid for sid, provider in providers.items() if provider is not None and label_read_only(normalise_provider(provider), allow)}
             stations = caps.cached_stations()
         else:
-            stations = caps.snapshot(settings).stations
+            stations = _snapshot(settings, conn).stations
     except Exception:  # noqa: BLE001 - a feed double without the facts, a read that blew up: the durable set alone
         stations = {}
     out |= {sid for sid, st in stations.items() if is_read_only(st, allow)}
     out |= {sid for sid, label in known(settings).items() if label_read_only(label, allow)}
     return frozenset(out)
+
+
+def read_only_ids_conn(conn: Any) -> frozenset[str]:
+    """The read-only stations for a caller that holds a connection but no settings (an automation or scene save, the people CSV): the
+    durable set (merged from `conn` when this process has not loaded it yet), the capabilities cache, the switch read from `conn`. Never a
+    WisKey read."""
+    if not _LOADED["done"] and conn is not None:
+        try:
+            load_known(conn)
+        except Exception:  # noqa: BLE001 - an older database: memory only
+            pass
+    return read_only_ids(None, allowed=writes_allowed_conn(conn) if conn is not None else False)
 
 
 def hits(read_only: frozenset[str] | set[str], station_ids: Any) -> list[str]:
@@ -373,11 +462,11 @@ NOT_READ_TEXT = "יכולות העמדה עוד לא נקראו מ־WisKey, ול
 NOT_READ_RETRY_S = 60
 
 
-def read_only_refusal(settings: Settings, station_id: str) -> ApiError | None:
+def read_only_refusal(settings: Settings, station_id: str, *, conn: Any = None) -> ApiError | None:
     """The refusal of a physical or write action at a station Arx knows to be read only, or None. Asked before anything is sent. A
     station nothing is known about (never read, not in the durable set) keeps today's behaviour for these direct routes; the grant
-    worker fails closed instead (`provisioning_verdict`)."""
-    if not hits(read_only_ids(settings), [station_id]):
+    worker fails closed instead (`provisioning_verdict`). `conn`: the caller's write connection, handed on during a due WisKey read."""
+    if not hits(read_only_ids(settings, conn=conn), [station_id]):
         return None
     return ApiError(409, READ_ONLY_CODE, READ_ONLY_TEXT, details={"reason": caps.R_PHASE})
 
@@ -442,30 +531,37 @@ WAIT = "wait"  # a station's capabilities were not read yet: hold and retry (nev
 DENY = "deny"  # a read-only station is involved: nothing is sent, the grant step is denied (`station_read_only`)
 
 
-def provisioning_verdict(settings: Settings | None, station_ids: Any) -> tuple[str, list[str]]:
+def provisioning_verdict(settings: Settings | None, station_ids: Any, *, conn: Any = None) -> tuple[str, list[str]]:
     """The grant worker's (and the approval's) check before anything is sent for a grant: (GO | WAIT | DENY, the station ids behind it).
 
-    Fails CLOSED. A station in the durable set or reported read only is DENY. A station the capabilities do not name while WisKey offers
-    the read (nothing read yet after a restart, a read that failed with nothing verified to carry, a station the document leaves out) is
-    WAIT. A WisKey that does not offer the read at all (`not_listed`) cannot report an Akuvox station: GO, unless the durable set says
-    otherwise. Without settings only the durable set and the cache can tell, and only a DENY is drawn from them."""
+    Fails CLOSED where a station may be of another maker. A station in the durable set or reported read only is DENY. A station the
+    capabilities do not name while WisKey offers the read (nothing read yet after a restart, a read that failed with nothing verified to
+    carry, a station the document leaves out) is WAIT. A WisKey that does not offer the read at all (`not_listed`) cannot report an Akuvox
+    station: GO, unless the durable set says otherwise. Review round 2 (M3, the Hikvision behaviour of the base): while nothing tells
+    anything about the stations (no served copy, an unreadable command list, a WisKey that needs a newer client) and this WisKey never
+    answered the read (`offered`) and no read-only station is known, the stations cannot be of another maker either: GO, as before this
+    row. Without settings only the durable set and the cache can tell, and only a DENY is drawn from them."""
     ids = sorted({s for s in (station_ids or ()) if isinstance(s, str)})
     if not ids:
         return GO, []
-    hit = hits(read_only_ids(settings), ids)
+    hit = hits(read_only_ids(settings, conn=conn), ids)
     if hit:
         return DENY, hit
     if settings is None:
         return GO, []
     try:
-        entry = caps.snapshot(settings)
+        entry = _snapshot(settings, conn)
     except Exception:  # noqa: BLE001 - a read that blew up tells nothing: wait for one that answers
         return WAIT, ids
     if entry.mode == caps.NOT_REPORTED:
         return GO, []
     named = {k.casefold() for k in entry.stations}
     unread = [s for s in ids if s.casefold() not in named]
-    return (WAIT, unread) if unread else (GO, [])
+    if not unread:
+        return GO, []
+    if entry.mode == caps.UNAVAILABLE and entry.reason in caps.KEEP_VERIFIED and not offered(settings) and not known(settings):
+        return GO, []
+    return WAIT, unread
 
 
 # ---------------------------------------------------------------- audit once (review findings 8 and 14)
@@ -488,4 +584,4 @@ def release_hold(key: str) -> None:
         _HOLDS.pop(k, None)
 
 
-register_reset(__name__, ("_KNOWN", "_LOADED", "_PERSIST", "_HOLDS"), _reset_for_tests)
+register_reset(__name__, ("_KNOWN", "_LOADED", "_PERSIST", "_HOLDS", "_SWITCH"), _reset_for_tests)

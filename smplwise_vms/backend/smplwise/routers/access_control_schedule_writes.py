@@ -369,23 +369,41 @@ def _impact(station_id: str | None, report: dict[str, Any] | None) -> dict[str, 
 REMOVAL_ACTIONS = frozenset({"plan_delete", "baseline_clear", "claim_release", "job_cancel", "job_archive"})
 
 
-def _read_only_refusal(request: Request, user: str, fields: dict[str, Any]) -> ApiError | None:
-    """The station a schedule device read or write reaches - named (`station_id`) or through its plan (`plan_id`, read from WisKey only
-    while a read-only station is known) - when it is read only: 409 `intercom_station_read_only`, `outcome: not_sent`."""
+def _read_only_refusal(request: Request, user: str, fields: dict[str, Any], station_hint: str | None = None) -> ApiError | None:
+    """The station a schedule device read or write reaches - named (`station_id`), through its plan (`plan_id`) or through its job
+    (`job_id`; both read from WisKey only while a read-only station is known) - when it is read only: 409 `intercom_station_read_only`,
+    `outcome: not_sent`. Review round 2 (M3b): while a read-only station is known, a plan or job whose station cannot be resolved right now
+    (the list unreadable, the id not in it) is NOT left to WisKey - 409 `intercom_capabilities_not_read`, retryable, nothing sent.
+    `station_hint`: the station the caller already resolved (the deploy's preflight of the job it just created for a checked plan)."""
     from ..services import akuvox_readonly
 
     read_only = akuvox_readonly.read_only_ids(settings_of(request))
     if not read_only:
         return None
-    ids = [fields["station_id"]] if isinstance(fields.get("station_id"), str) else []
+    ids: list[Any] = [fields["station_id"]] if isinstance(fields.get("station_id"), str) else []
+    if not ids and station_hint:
+        ids = [station_hint]
     if not ids and isinstance(fields.get("plan_id"), str):
         plan = (_plans_now(request, user) or {}).get(fields["plan_id"])
-        if plan is None:
-            return None  # WisKey decides; the plan's station was checked when the plan was previewed
-        ids = [plan.get("station_id")]
+        if plan is None or not isinstance(plan.get("station_id"), str):
+            return _unresolved([fields["plan_id"]])
+        ids = [plan["station_id"]]
+    if not ids and isinstance(fields.get("job_id"), str):
+        job = (_jobs_now(request, user) or {}).get(fields["job_id"])
+        if job is None or not isinstance(job.get("station_id"), str):
+            return _unresolved([fields["job_id"]])
+        ids = [job["station_id"]]
     refusal = akuvox_readonly.stations_refusal(read_only, ids)
     if refusal is not None:
         refusal.details["outcome"] = "not_sent"
+    return refusal
+
+
+def _unresolved(names: list[str]) -> ApiError:
+    from ..services import akuvox_readonly
+
+    refusal = akuvox_readonly.not_read_refusal([])
+    refusal.details.update(outcome="not_sent", unresolved=names[:4])
     return refusal
 
 
@@ -566,11 +584,11 @@ def _preview_or_refuse(act: _Act, pid: str, kind: str, subject: str | None = Non
     return p
 
 
-def _send_write(act: _Act, op: sw.Op, fields: dict[str, Any], not_after: datetime) -> Any:
+def _send_write(act: _Act, op: sw.Op, fields: dict[str, Any], not_after: datetime, station_hint: str | None = None) -> Any:
     """The attempt row (committed), the command once, the outcome row; the adapter's cached lists are marked stale after anything
     that may have changed WisKey's store. Returns the projection (token stripped) or raises the honest error. AKUVOX-READONLY-2610:
     the chokepoint of every schedule write - a write that reaches a read-only station (not a removal) is refused before the attempt."""
-    if op.action not in REMOVAL_ACTIONS and (refusal := _read_only_refusal(act.request, act.principal.user_id, fields)) is not None:
+    if op.action not in REMOVAL_ACTIONS and (refusal := _read_only_refusal(act.request, act.principal.user_id, fields, station_hint)) is not None:
         raise act.refuse(refusal)
     act.attempt()
     try:
@@ -713,7 +731,8 @@ def _deploy(act: _Act, body: DeployBody, not_after: datetime) -> dict[str, Any]:
         two = _Act(act.request, act.conn, act.principal, "intercom.schedule_job_check", job["id"], "intercom_schedule_job")
         two.details.update(client_request_id=f"{act.details.get('client_request_id')}:{i}:check", expires_at=act.details.get("expires_at"), plan_id=item.plan_id)
         try:
-            job = _send_write(two, check, {"job_id": job["id"], "revision": job["revision"]}, datetime.now(timezone.utc) + timedelta(seconds=15))
+            job = _send_write(two, check, {"job_id": job["id"], "revision": job["revision"]}, datetime.now(timezone.utc) + timedelta(seconds=15),
+                              station_hint=job.get("station_id") or station_id)
             results.append({**result, "job": job, "status": "queued", "code": None, "reason": None})
         except ApiError as exc:
             results.append({**result, **_result_of(exc), "status_detail": "created_not_checked"})
@@ -727,6 +746,18 @@ def _result_of(exc: ApiError) -> dict[str, Any]:
     status = {"refused": "refused", "not_sent": "not_sent"}.get(str(d.get("outcome")), "unknown")
     code = d.get("wiskey_code") or exc.code
     return {"status": status, "code": code, "reason": sw.reason(code) if status == "refused" else exc.user_message}
+
+
+def _jobs_now(request: Request, user: str) -> dict[str, dict[str, Any]] | None:
+    """The deployment jobs as WisKey has them now (READ channel, `operations_list`, not cached), by id; None when they cannot be read."""
+    try:
+        reply = intercom_sync.SYNC.command(settings_of(request), "operations", ad.schedules_operations, _operations, who=user, channel="read")
+    except ApiError:
+        return None
+    ops = reply.get("operations") if reply.get("state") == "ready" else None
+    if not isinstance(ops, dict):
+        return None
+    return {j["id"]: j for j in [*ops.get("jobs", []), *ops.get("archive", [])] if isinstance(j, dict) and isinstance(j.get("id"), str)}
 
 
 def _plans_now(request: Request, user: str) -> dict[str, dict[str, Any]] | None:

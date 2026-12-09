@@ -188,15 +188,18 @@ Owner decisions relayed by the lead (09.12):
   One constant: `services/akuvox_readonly.READ_ONLY_ALLOWS_REMOVALS = True`. Additions, renames and every other change stay blocked
   (a rename is a non-removal write). Bulk people is strict (no removal path).
 - `access.akuvox_writes_allowed` (`off` default = read only, strict; `on` = an Akuvox station behaves exactly like Hikvision, for the
-  owner's own tests). System administrator only (routers/settings_patch/modules.akuvox_writes_allowed, every attempt audited allowed /
-  denied; PATCH /settings is already step-up gated). The switch frees only stations whose provider label is exactly `akuvox`; a
+  owner's own tests). System administrator only (routers/settings_patch/modules.akuvox_writes_allowed; every refused attempt is audited - a caller without
+  `system.configure` by the settings gate (`system.configure` denied), a caller who may configure but is not a system administrator by the
+  switch itself (`access.akuvox_writes_allowed` denied / `not_system_admin`) - and every change allowed with from / to; PATCH /settings is
+  already step-up gated). The switch frees only stations whose provider label is exactly `akuvox`; a
   duplicate, a missing provider or any other maker stays read only. Screen: Settings > access display, a controlled switch with a
-  warning line (he / en). The switch is NOT in backup.SETTINGS_KEEP, so it travels in a backup and a restore.
+  warning line (he / en). Superseded by review round 2 (section 7, H3): the switch is in backup.SETTINGS_KEEP (never exported) and every
+  restore writes it `off`.
 
 | # | Finding | Fix | Test (fail before / pass after) |
 |---|---------|-----|------|
 | 1 | Tile / map / home card / converted run opened an Akuvox door | `routers/access_control_door.open_door` refuses (409 `intercom_station_read_only`, audited, nothing sent) before step-up and before the relay is reserved; `door_run_guard.open_plan_doors` goes through it | `test_akuvox_readonly_review_2610::test_f1_tile_unlock_of_an_akuvox_station_is_refused_unsent_before_step_up` |
-| 2 | A lost command list / incompatible api / failed read forgot the Akuvox station (fail open) | durable set `access.station_providers_known` (JSON id -> label, written on every successful read, removed only by a successful read naming the station with a write-approved provider; memory mirror, persisted off the request thread, loaded at start); `commands_unknown` / `api_incompatible` are treated like `no_copy` (never stored over a reported copy); every guard consults the set first; read-only stations never get the base fallback | `test_f2_losing_the_command_list_keeps_the_verified_akuvox_station`, `test_f2_a_firmware_change_plus_a_failed_read_keeps_the_akuvox_station`, `test_f2_the_set_is_stored_survives_a_restart_and_only_a_write_approved_read_removes_it`, `test_f2_the_set_is_kept_on_this_installation_and_the_switch_travels_in_a_backup`, `test_station_caps_2600::test_unknown_command_list_or_incompatible_api_keeps_what_was_verified_like_no_copy` |
+| 2 | A lost command list / incompatible api / failed read forgot the Akuvox station (fail open) | durable set `access.station_providers_known` (JSON id -> label, written on every successful read, removed only by a successful read naming the station with a write-approved provider; memory mirror, persisted off the request thread, loaded at start); `commands_unknown` / `api_incompatible` are treated like `no_copy` (never stored over a reported copy); every guard consults the set first; read-only stations never get the base fallback | `test_f2_losing_the_command_list_keeps_the_verified_akuvox_station`, `test_f2_a_firmware_change_plus_a_failed_read_keeps_the_akuvox_station`, `test_f2_the_set_is_stored_survives_a_restart_and_only_a_write_approved_read_removes_it`, `test_f2_the_set_and_the_switch_are_kept_on_this_installation_never_in_a_backup` (renamed in round 2), `test_station_caps_2600::test_unknown_command_list_or_incompatible_api_keeps_what_was_verified_like_no_copy` |
 | 3/4/5 | Chokepoints: engine ports, installer, schedules, grants, cards, bulk | engine ports (`WiskeyServiceEngine._write` / `delete`, bulk engine `_write`, `set_station_access`, door window / emergency wrappers, automation per-door send); installer `station_for_write`, schedule `_require_station` / plan check / `_send_write`; door technical settings (`_begin`), station maintenance `sync` / `clock_refresh`, profiles (a group gains no read-only station), triage resolve; grants: approve uses the settings-based verdict (WAIT = retryable 409 `capabilities_not_read`), `push_narrowing` (DENY drops the added doors, audited `access.grant.amend` dropped; WAIT keeps `needs_push`), `access_cards.attach`, rename refused; bulk `gate_row` -> RowError `station_read_only` in the dry run | `test_akuvox_readonly_ratchet_2610` (ONE ratchet: every module naming a station-changing WisKey command has a recorded decision, guarded files consult the rule), `test_f4_bulk_import_and_edit_at_an_akuvox_station_are_refused_in_the_dry_run`, `test_f4_a_widening_amendment_never_reaches_an_akuvox_station`, `test_f5_a_revocation_at_an_akuvox_station_is_sent_and_audited_read_only_removal`, `test_akuvox_readonly_writes_2610` (updated: removals allowed) |
 | 6 | Provider spelling / duplicates / id case | allow-list `WRITE_APPROVED_PROVIDERS = {"hikvision"}` over `strip().lower()`; a station named twice is labelled `duplicate` (read only); the durable set and `hits()` match ids case-insensitively (ids stay exact elsewhere) | `test_f6_any_provider_outside_the_allow_list_is_read_only`, `test_f6_only_hikvision_however_spelled_is_writable`, `test_f6_a_station_named_twice_is_read_only_and_refused`, `test_f6_a_station_id_in_other_letter_case_is_matched` |
 | 7 | The linked person's stations were skipped | always read when a link exists and capabilities are offered; an unreadable person or an incomplete record = WAIT | `test_f7_a_linked_persons_station_missing_from_the_capabilities_waits` |
@@ -212,11 +215,13 @@ Owner decisions relayed by the lead (09.12):
    removals too (then a revoked grant at an Akuvox station stays `revoking` until the switch or the station changes).
 2. WisKey (finding 10): we need the entity list of an Akuvox station (which HA entities WisKey creates for it: lock, doorbell, camera,
    sensors) to keep the HA-side controls read only too. Not implemented.
-3. The switch travels in a backup: restoring a backup taken while it was `on` turns Akuvox writes on. Recommendation: keep (the owner
-   asked for it in backup / restore); alternative: add it to SETTINGS_KEEP.
-4. Not guarded (recorded as `exempt` in the ratchet): the installer's platform-wide settings and station lifecycle (add / re-onboard /
-   remove - WisKey's own onboarding flow), WisKey's job queue actions, the access-review receipt, the visit record. Schedule writes
-   addressed by `job_id` / `claim_id` only are not resolved to a station.
+3. CLOSED by review round 2 (H3, the lead's decision): a restore never turns Akuvox writes on - the switch is never exported and every
+   restore writes it `off` (audited, `via: restore`).
+4. Corrected by review round 2 (H5): the station lifecycle and the platform fleet configuration / maintenance were wrongly `exempt` (they
+   write people and door settings AT a named station) - both are guarded now. Still exempt, with the WisKey source of each in the ratchet:
+   WisKey's job queue action (cancel), the access-review receipt, the visit record, the station metadata save / import (WisKey's own
+   records: zone, owner, tags, thresholds, window - no device write), the webhook and the event retention. Schedule writes addressed by a
+   `job_id` are resolved to their station now (M3b); a `claim_id` write is a release (a removal).
 
 ### Results of the review fixes (PC, 09.12, `SW_WIRE_STRICT=1`, one group at a time; the runner was busy)
 
@@ -242,3 +247,62 @@ Owner decisions relayed by the lead (09.12):
 NOT_RUN: the full backend suite, the full frontend lint, the pixel / evidence specs (`evidence-akuvox-readonly-2610.spec.ts` and the
 access-display screenshots - the new switch row changes that screen), the runner gate. No device or lab test (nothing was sent to a real
 WisKey or station).
+
+## 7. Review round 2 (Fable re-review of 648bedf3b, 09.12) - fixes
+
+Source: `private/planning/review_akuvox_2610_round2.md` (0 critical, 5 high, 7 medium, 4 low) and the lead's decisions. Every probe of
+`private/planning/akuvox_2610_probes/test_review_akx_round2.py` became a regression test in
+`smplwise_vms/backend/tests/test_akuvox_readonly_round2_2610.py` (its final assertions inverted).
+
+| # | Finding | Fix |
+|---|---------|-----|
+| H1 | A station replacement moved people ONTO an Akuvox station | `routers/wiskey_installer_lifecycle._lifecycle_read_only`: `prepare` refuses a read-only target (409 `intercom_station_read_only`, audited, nothing sent); `apply` always reads WisKey's job and refuses when its target is read only NOW (learned after the prepare). A read-only SOURCE (retire / replace away from it) is a removal: allowed, the row carries `read_only: read_only_removal` |
+| H2 | The fleet door configuration / maintenance wrote an Akuvox station | `routers/wiskey_installer_platform`: the previews refuse read-only stations (409, `details.stations`, nothing sent); Arx keeps `review_id -> stations` of its own previews for 30 min (in memory, reset with the router); `config_apply` / `maintenance_enqueue` refuse one whose stations are read only now and - while any read-only station is known - a review Arx did not preview (409 `installer_review_unknown`: preview again); with no read-only station known an unknown review is sent as on the base (WisKey judges it) |
+| H3 | A restore turned Akuvox writes ON | `services/backup.py`: `access.akuvox_writes_allowed` (and the new `access.station_caps_offered`) in SETTINGS_KEEP - never exported or inserted; `_akuvox_writes_off` writes it `off` after EVERY restore (replace and merge) inside the restore transaction, audits a change (`allowed`, `{from, to: "off", via: "restore"}`) and makes this process stop trusting its cached value at once |
+| H4 | The acceptance tool's door pulse opened an Akuvox door | `routers/wiskey_validation.pulse`: refused at a read-only station (409, audited `wiskey.validation.pulse` denied / `station_read_only`) before the step-up and before anything is sent; the page's `can_pulse` is false for such a station |
+| H5 | The ratchet's exemptions rested on a false premise | lifecycle and platform moved to guarded (`port`, guarded in their routers); each remaining exemption records the WisKey source that shows "no device, no access" |
+| M1 | The re-onboarding wizard pulsed an Akuvox relay | `_no_pulse_at_read_only`: for `kind=reconfigure` of a read-only station the `locks` choice `map_active_relay` and the `mapping` step (the pulse) are refused (409, audited); `camera_only` / `keep_confirmed_mapping` stay |
+| M2 | Turning the switch off was not seen by callers without settings | the switch is cached with invalidation (`akuvox_readonly._SWITCH`): the PATCH and every restore call `switch_changing(conn, value)` - readers stop caching, a change to `off` is enforced at once (before the commit), and when the writing transaction ends (`db.on_transaction_end`) the stored value is read afresh; a read that raced a change is never cached (`gen`). `writes_allowed_conn` never caches |
+| M3 | Hikvision regression: approval answered 409 `capabilities_not_read` on a WisKey that offers no capabilities | `wiskey_station_caps.snapshot`: a moment without the copy / its command list keeps the last `not_reported` answer; `provisioning_verdict`: while nothing tells anything about the stations (`no_copy` / `commands_unknown` / `api_incompatible`), this WisKey never answered the read (durable `access.station_caps_offered`) and no read-only station is known, the verdict is GO - the base's behaviour. WAIT stays for a WisKey that offers (or once offered) the read |
+| M3b | Schedule writes failed open when the plan list was unreadable; `job_check` was never resolved | `_read_only_refusal`: while a read-only station is known, a plan or job whose station cannot be resolved (list unreadable, id missing) is 409 `intercom_capabilities_not_read` (retryable, `not_sent`); a `job_id` is resolved through `operations_list` (`_jobs_now`); the deploy's preflight passes the station it just checked |
+| M4 | The ratchet's blind spots and its substring check | `features/start`, `sync/station_v1`, the signed capture actions, every talk command and `pulse` / `door_pulse` / `hold_open` are in the command list, with a decision for every module naming them; the guard check is structural (an AST call to a primitive of `akuvox_readonly` or a recorded guard helper, directly or through a function of the same file); GUARDED_PATHS pins the functions the reviews named. `release` is deliberately not listed (dozens of unrelated modules use the word) |
+| M5 | The people CSV upsert could update people on an Akuvox station | `wiskey_people_csv.request_preview` refuses `upsert` while any read-only station is known (409 `intercom_station_read_only`, `reason: station_read_only`, nothing sent); `create` is unchanged |
+| M6 | `reduces()` ignored the window and timing | `access_grant_engine.window_widens`: an earlier start, a later end, a dropped bound or ANY timing change is not a reduction; `_push_read_only` treats a wider window as an addition at every door of the scope and, on DENY, takes the widening back on the grant row (`_narrowed_window`) |
+| M7 | Arx-written HA automations / scenes could unlock a WisKey lock of an Akuvox station | `automation_scope.read_only_lock_station` inside `grant_reasons` (every save, run, scene capture and scene / script activation path): `lock.unlock` / `lock.open` of a WisKey lock whose station (door map, else the entity's own config entry) is read only -> reason `station_read_only` -> 409 `intercom_station_read_only` (automation and schedule error mappers). Locking stays allowed. Stored automations are not flagged on the screen (not done) |
+| L1 | "every attempt audited" | it was: the probe's user lacked `system.configure`, so the settings gate refused and audited first (`system.configure` denied); a caller who may configure but is not a system administrator gets the switch's own denied row (it is committed with the 403). Wording corrected above; pinned by a test |
+| L2 | A database connection per check; a WisKey read under the write lock | the switch is cached (M2); `read_only_ids` / `read_only_refusal` / `provisioning_verdict` take the caller's write connection (`conn=`) and, when a capabilities read is due (`wiskey_station_caps.due`), run it inside `db.unlocked` - the door, command, door-tech, station-ops, triage, installer and lifecycle guards pass it |
+| L3 | Concurrent stores could store an older set | one persist lock; each store takes the set as it is when its turn comes |
+| L4 | Migration 0231 | unchanged (no clash); keep the provisional-number note |
+
+### Open questions (round 2)
+
+1. A NEW device in the wizard (`kind=add`) has no station id until WisKey creates it; its provider is unknown until `confirm_device`.
+   The `mapping` pulse of a new Akuvox device is therefore not refused by Arx. Recommendation: ask WisKey to expose the provider in the
+   `confirm_device` step, then refuse the pulse there too.
+2. Stored automations / scenes that already unlock a read-only station's lock are refused when re-saved or run from Arx, but Home
+   Assistant still runs them on their own triggers, and the automations screen does not flag them yet. Recommendation: a flag on the list
+   in the next row (and the WisKey entity-list question, finding 10, stays open).
+3. The acceptance page hides the pulse at a read-only station (`can_pulse` false) but its muted line still reads "no door permission";
+   a dedicated line needs a wire field (`read_only`). Recommendation: add it with the door phase.
+4. While a read-only station is known, an Arx restart between a fleet-configuration preview and its apply needs a new preview (the review
+   map is in memory). Recommendation: keep.
+
+### Results (PC, 09.12, `SW_WIRE_STRICT=1`, the repository venv; the runner runs the 2.60 gate)
+
+| Group | Suites | Result |
+|-------|--------|--------|
+| Round-2 regression | test_akuvox_readonly_round2_2610 (30 tests) | PASS; on a copy of 648bedf3b 25 FAIL - every regression test - and 5 pass: the four base-behaviour guards (`test_h2_a_hikvision_review_still_applies`, `test_h2_without_a_read_only_station_...`, `test_m3b_without_a_read_only_station_...`, `test_m5_create_mode_...`) and L1 (already true on the base, see the L1 row) |
+| Akuvox | test_akuvox_readonly_2610, _writes_2610, _grants_worker_2610 (restart tests now mark "this WisKey offered the read", M3), _review_2610 (switch test invalidates the cache after a raw write; backup test flipped, H3), _ratchet_2610 (rewritten, M4) | PASS |
+| Station caps | test_station_caps_2600 | PASS |
+| Grants / external / bulk / station permissions / requests | test_access_grants, test_harden271_access_grants, test_externalbuild_297, test_bulkpeople_295, test_stationperm_295, test_accessreq_293 | PASS |
+| Door windows | test_doorwin_api, _compile, _watch, test_doorwin2_roles, _review2, test_f3a_doorwin_dw03/05/06_295 | PASS except the flaky `test_f3a_doorwin_dw03_295::test_four_hung_doors_do_not_hold_back_the_other_four`: 3 of 8 runs fail here and 2 of 6 fail on 648bedf3b too (the test counts the dispatcher's timed waits, which start before a hung worker records its call; no emergency or door-window source changed in round 2) - recorded, not fixed here |
+| Emergency / automation doors | test_door_emergency, test_capemergency_295, test_capemergency2_295, test_wkr5_295_emergency, test_door_emergency_retry_open_295, test_door_automation_295 | PASS |
+| Installer / schedules / acceptance | test_wiskey_installer_clock, _technical, _platform, _lifecycle, test_wiskey_schedule_writes, test_wiskey_live_validation_2390 | PASS (after one fix: an unknown review is refused only while a read-only station is known) |
+| Door tech / maintenance / triage / profiles / intercom | test_wiskey_door_tech, test_wiskey_station_ops, test_wiskey_triage_2400, test_wiskey_profiles, test_wa4_2580_profiles, test_intercom | PASS |
+| Security / backup / i18n | test_mfa_stepup_gates_2490, test_audited_refusals_sa2_04, test_singletons_registered, test_capmap_295, test_i18n_errors_en_2520, test_backup, test_harden271_backup_keys, test_wiskey_door_path, test_secfix_restore_settings/fk/validate_2520, test_settings_patch_audit_order | PASS (after two fixes: the restore drill does not compare the switch the restore itself writes off - `backup_drill.KEEP_COMPARE_EXCLUDED` - and an absent switch row is not written; `test_settings_patch_audit_order` lists the switch's validator - that test already failed on 648bedf3b) |
+| Automations / schedules / scenes | test_automations_notify, test_fix_automation_2570, test_fix_automation3_2571, test_sched_nested_2580, test_schedules_api, _conditions, _review, _review2, _scope, _trash_runs, test_schedimpact_295_addon, test_home_scene_manage_2500, test_error_envelope_family678_2520, test_i18n_backend_2490c, test_default_names_i18n_2490 | PASS |
+| WisKey misc | test_wiskey_final280, _final281, _final3_281, test_wiskey_join_live_2382, test_stationsync_295, test_t06_admission_295, test_f3a_acr5_gate_295, test_adoptr6_295, test_eccact_readback_295 | PASS |
+| Review probes | round 2 (private/planning/akuvox_2610_probes/test_review_akx_round2.py) + round 1 A and B | every round-2 probe now FAILS except L1 (its user lacked `system.configure`; see the L1 row); round 1: every finding probe FAILS; the two control probes (`test_f4_control_...`, `test_f6b_...`) pass as they should |
+| Frontend | tsc -p tsconfig.json, tsc -p tsconfig.tests.json, eslint src, unit-station-caps-2600, unit-station-caps-setting-2600, unit-akuvox-readonly-2610 | PASS (27 passed, 2 skipped); no frontend source changed in round 2 |
+
+NOT_RUN: the runner gate (the runner runs the 2.60 gate), the Playwright evidence specs, the live lab.

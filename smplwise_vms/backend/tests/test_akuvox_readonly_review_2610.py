@@ -175,9 +175,11 @@ def test_f2_the_set_is_stored_survives_a_restart_and_only_a_write_approved_read_
     assert json.loads(row["value"]) == {}
 
 
-def test_f2_the_set_is_kept_on_this_installation_and_the_switch_travels_in_a_backup():
-    assert ro.KNOWN_KEY in backup.SETTINGS_KEEP
-    assert ro.AKUVOX_WRITES_KEY not in backup.SETTINGS_KEEP
+def test_f2_the_set_and_the_switch_are_kept_on_this_installation_never_in_a_backup():
+    # review round 2 (H3, the lead's decision): the switch is never exported and every restore writes it off
+    # (test_akuvox_readonly_round2_2610::test_h3_...)
+    assert ro.KNOWN_KEY in backup.SETTINGS_KEEP and ro.OFFERED_KEY in backup.SETTINGS_KEEP
+    assert ro.AKUVOX_WRITES_KEY in backup.SETTINGS_KEEP
 
 
 # ---------------------------------------------------------------- the installation switch access.akuvox_writes_allowed
@@ -189,6 +191,7 @@ def test_the_switch_is_off_by_default_and_on_frees_akuvox_but_not_a_duplicate(mo
     assert ro.read_only_ids(settings) == {"st-k"}
     with Database(settings.db_path).connection() as conn:
         conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, 'on')", (ro.AKUVOX_WRITES_KEY,))
+    ro.invalidate_switch()  # a raw write: the PATCH and the restore invalidate the cached switch themselves (review round 2, M2 / L2)
     assert ro.writes_allowed(settings) is True
     assert ro.read_only_ids(settings) == frozenset(), "Akuvox behaves like Hikvision while the switch is on"
     assert ro.label_read_only(ro.DUPLICATE, True) is True and ro.label_read_only("2n", True) is True
