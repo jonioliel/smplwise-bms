@@ -1105,6 +1105,12 @@ def main(argv=None):
     run_dir.mkdir(parents=True, exist_ok=False)
     box = run_dir / "box"
     box.mkdir()
+    if os.name == "posix":
+        # No set-group-id bit below the run (a setgid work root, e.g. the system-user layout's runs/, would pass it on):
+        # the sandbox has RestrictSUIDSGID=yes, so any chmod that keeps an inherited S_ISGID (setuptools copytree ->
+        # copystat) fails with EPERM. Also no group/other write. The group (inherited) still lets the dedicated user in.
+        os.chmod(run_dir, 0o750)
+        os.chmod(box, 0o700)
     result_dir = run_dir / "result"
     res = {"tool": TOOL, "tool_version": TOOL_VERSION, "run_id": run_id, "started_utc": started.isoformat(),
            "platform": f"{platform.system()} {platform.machine()}", "checks": [], "reasons": []}

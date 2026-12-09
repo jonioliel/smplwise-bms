@@ -143,6 +143,13 @@ those paths into the unit (checked: every file in them is other-readable), and t
 (not the `bin/python3.14.10` symlink, which is not bound). Run ids must start with `wkha-` (sudoers rule); the harness
 refuses others before starting.
 
+First real system-user attempt (09.12, rc.21) failed in the harness, not in the vendor code: every run directory inherited
+the set-group-id bit of `runs/` (2750), and the unit's `RestrictSUIDSGID=yes` makes any `chmod` that keeps `S_ISGID`
+fail with `EPERM` - setuptools' metadata step (`copytree` -> `copystat`) hit it for the first sdist. Reproduced in a
+10-line unit, fixed: the harness sets the run directory to 0750 and `box/` to 0700 right after creating them (no
+setgid, no group/other write; the inherited group still admits the dedicated user). Regression test added (POSIX).
+That attempt is marked invalid on the runner and was not published.
+
 The sudoers fragment is syntax-checked (`visudo -cf`, rendered from the script, `parsed OK`). It is **not a privilege
 boundary for sw**: sudoers `*` also matches spaces and `systemd-run` accepts any `-p` property. Today sw already has full
 sudo on the runner, so the fragment adds nothing for sw; the boundary that matters is `wiskeyrun`, which has no sudo and

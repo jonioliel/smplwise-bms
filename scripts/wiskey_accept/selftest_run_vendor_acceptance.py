@@ -280,6 +280,19 @@ class FakeDeliveries(unittest.TestCase):
         self.assertEqual(res["source"]["head"], self.commits["pass"])
         self.assertEqual(res["workflows"][0]["verified"], True)
 
+    @unittest.skipUnless(os.name == "posix", "set-group-id directories are POSIX only")
+    def test_setgid_work_root_is_not_inherited(self):
+        # regression (first system-user run, 09.12): runs/ is 2750, the run inherited S_ISGID and setuptools' copystat
+        # chmod then hit RestrictSUIDSGID=yes (EPERM) while preparing metadata
+        root, d, inbox = self.make("pass")
+        (root / "work").mkdir()
+        os.chmod(root / "work", 0o2750)
+        code, res, _out = self.run_tool(root, d, inbox, "--verify-only")
+        self.assertEqual(res["verdict"], "VERIFIED_NOT_RUN", res["reasons"])
+        for p in (root / "work" / "r1", root / "work" / "r1" / "box"):
+            self.assertFalse(p.stat().st_mode & 0o2000, p)
+            self.assertFalse(p.stat().st_mode & 0o022, p)
+
     def test_delta_bundle_needs_the_base(self):
         made = self.make("pass", delta=True)
         self.assertRefused(made, "needs 1 base commit")
