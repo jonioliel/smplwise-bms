@@ -61,6 +61,7 @@ export const en = {
   'הגדרות טכניות של עמדה': 'Station technical settings',
   'מתגי מסכי כניסה': 'Entrance screen switches',
   'מערכת ותשתית': 'System and infrastructure',
+  'תחזוקה ואבחון': 'Maintenance and diagnostics', // SETTINGS-NAV-ROOM-2610
   'חיבורים': 'Connections',
   'גשר Arx': 'Arx bridge',
   'קטלוג התקנים': 'Device catalogue',
