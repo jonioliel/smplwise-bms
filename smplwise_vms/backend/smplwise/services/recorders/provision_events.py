@@ -270,11 +270,12 @@ def _register_push(listener: "AlertStreamListener", adapter: ProvisionIsrAdapter
     mode = str(_extra(s).get("push_auth") or "token")
     mode = mode if mode in AUTH_MODES else "token"
     address: str | None = None
-    if mode != "token":
-        try:
-            address = socket.gethostbyname(s.nvr_host or "")
-        except OSError:
-            return None
+    try:
+        address = socket.gethostbyname(s.nvr_host or "")
+    except OSError:
+        if mode != "token":
+            return None  # the address is the credential here
+        address = None  # token mode: the address only keeps this recorder's listener slots (SEC-2590-FIXES finding 2)
     token = push_token(s, listener.recorder_id) if mode != "address" else None
     if mode != "address" and not token:
         return None
@@ -304,6 +305,8 @@ def _register_push(listener: "AlertStreamListener", adapter: ProvisionIsrAdapter
             _PUSH.sources[address] = receiver
         if token:
             _PUSH.tokens[token] = (receiver, address if mode == "token_and_address" else None)
+        if address:
+            _PUSH.recorder_addresses[address] = receiver  # SEC-2590-FIXES finding 2: its slots are kept (not authentication)
     return receiver
 
 
@@ -312,9 +315,13 @@ def push_health(recorder_id: str) -> dict[str, Any] | None:
     whether it is silent and the age of its last message. Counts only - never an address or the token."""
     with _PUSH_LOCK:
         receiver = _RECEIVERS.get(recorder_id)
+        listener = _PUSH
     if receiver is None:
         return None
-    return {"silent": receiver.silent(), "last_message_age_s": receiver.state()["last_message_age_s"]}
+    # SEC-2590-FIXES finding 2: the listener's load refusals (shared by every recorder: counts, never who)
+    return {"silent": receiver.silent(), "last_message_age_s": receiver.state()["last_message_age_s"],
+            "limited": listener.limited if listener is not None else 0,
+            "limited_recently": listener.limited_recently() if listener is not None else False}
 
 
 def unregister_push(recorder_id: str) -> None:

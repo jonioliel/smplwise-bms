@@ -114,3 +114,105 @@ def test_the_top_bar_names_a_silent_push_path_not_a_disconnected_nvr(settings, m
         items = {i["id"]: i for i in health_report.summary(s, conn)["items"]}
     assert items["nvr_push"]["status"] == "error" and "nvr" not in items
     assert localize(items["nvr_push"]["label"], "en").startswith("No events are arriving")
+
+
+# ---------------------------------------------------------------------------------------------- finding 2: the listener's slots
+
+def _bindable(addr: str) -> bool:
+    try:
+        with socket.socket() as s:
+            s.bind((addr, 0))
+        return True
+    except OSError:
+        return False
+
+
+def _connect_from(src: str, port: int) -> socket.socket:
+    s = socket.socket()
+    s.settimeout(5)
+    s.bind((src, 0))
+    s.connect(("127.0.0.1", port))
+    return s
+
+
+def _post_from(src: str, port: int, path: str, body: bytes) -> int:
+    with _connect_from(src, port) as s:
+        s.sendall(f"POST {path} HTTP/1.0\r\nHost: x\r\nContent-Length: {len(body)}\r\n\r\n".encode() + body)
+        head = s.recv(64).decode("ascii", "replace")
+    return int(head.split()[1])
+
+
+@pytest.mark.skipif(not _bindable("127.0.0.5"), reason="this host cannot bind 127.0.0.2-5 (needed to act as four LAN sources)")
+def test_unknown_sources_cannot_take_the_slots_of_a_registered_recorder():
+    """The review's probe: 4 idle connections from each of 4 other addresses held all 16 slots, and the recorder's post was cut."""
+    rx = provision_push.PushReceiver("nvr-2")
+    lst = provision_push.PushListener({"127.0.0.1": rx}, lambda *_: None, host="0.0.0.0", port=0)
+    lst.start()
+    idle: list[socket.socket] = []
+    try:
+        for n in range(2, 6):
+            for _ in range(4):
+                try:
+                    idle.append(_connect_from(f"127.0.0.{n}", lst.port))
+                except OSError:
+                    pass  # refused at once is fine too
+        time.sleep(0.5)
+        assert lst._server.open_connections() <= provision_push.OPEN_SLOTS, "unknown sources share the smaller pool"
+        assert _post_from("127.0.0.1", lst.port, "/SendAlarmStatus", V2_KEEPALIVE) == 200
+        assert rx.messages == 1
+        assert lst.limited > 0 and lst.limited_recently()
+    finally:
+        for s in idle:
+            s.close()
+        lst.stop()
+
+
+def test_the_request_line_and_headers_must_arrive_within_three_seconds_but_a_body_may_take_longer():
+    rx = provision_push.PushReceiver("nvr-2")
+    token = "b" * 32
+    lst = provision_push.PushListener({}, lambda *_: None, host="127.0.0.1", port=0, tokens={token: (rx, None)})
+    lst.start()
+    try:
+        # an idle connection (nothing sent) is closed after the header deadline, not after 10-15 s
+        with socket.create_connection(("127.0.0.1", lst.port), timeout=20) as s:
+            t0 = time.monotonic()
+            try:
+                got = s.recv(64)
+            except OSError:
+                got = b""
+            held = time.monotonic() - t0
+        assert got == b"" and held < provision_push.HEADER_DEADLINE_S + 1.5, held
+        # an authenticated post whose body comes 4 s after its headers is still read (the body has the whole-request deadline)
+        body = V2_KEEPALIVE
+        with socket.create_connection(("127.0.0.1", lst.port), timeout=20) as s:
+            s.sendall(f"POST /{token}/SendKeepalive HTTP/1.0\r\nHost: x\r\nContent-Length: {len(body)}\r\n\r\n".encode())
+            time.sleep(4.0)
+            s.sendall(body)
+            head = s.recv(64).decode("ascii", "replace")
+        assert int(head.split()[1]) == 200 and rx.messages == 1
+    finally:
+        lst.stop()
+
+
+def test_a_token_mode_recorder_address_keeps_its_slots_too(settings, monkeypatch):
+    monkeypatch.setattr(provision_events.socket, "gethostbyname", lambda _h: "192.0.2.77")
+    s = settings_for(settings, event_mode="push", push_port=0)  # token mode (the default)
+    lst = _Listener(s, rounds=1)
+    try:
+        rx = provision_events._register_push(lst, None)
+        assert rx is not None
+        push = provision_events._PUSH
+        assert push.known_address("192.0.2.77") and not push.known_address("192.0.2.78")
+        assert push.route("192.0.2.77", "/SendAlarmStatus")[0] is None, "the address alone still authenticates nothing in token mode"
+        provision_events.unregister_push("nvr-2")
+        assert not push.known_address("192.0.2.77")
+    finally:
+        provision_events.stop_push()
+
+
+def test_recorder_health_warns_after_load_refusals(monkeypatch):
+    monkeypatch.setattr(events_ingest, "recorder_states", lambda: {"nvr-2": {"last_error": None}})
+    monkeypatch.setattr(provision_events, "push_health", lambda _rid: {"silent": False, "last_message_age_s": 4.0, "limited": 7, "limited_recently": True})
+    got = recorder_health.events_section("nvr-2")
+    assert got["state"] == "warn" and got["error"] == "push_limited" and got["limited"] == 7
+    assert localize(got, "en")["text"].startswith("The alarm server refused connections")

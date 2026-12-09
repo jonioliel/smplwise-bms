@@ -716,6 +716,9 @@ def _recorder_view(st: RecState, th: dict[str, Any], now_ts: float, cams: dict[i
 EVENT_TEXTS = {
     "push_silent": ("לא מתקבלים אירועים מהמקליט; בדקו את הגדרת שרת ההתראות במקליט ואת מיפוי הפורט",
                     "No events are arriving from the recorder; check the alarm server setting on the recorder and the port mapping"),
+    # SEC-2590-FIXES finding 2: the push listener refused connections for load (too many at once, or too fast) in the last minutes
+    "push_limited": ("שרת ההתראות דחה חיבורים בגלל עומס בדקות האחרונות; ייתכן שהתראות מהמקליט לא התקבלו",
+                     "The alarm server refused connections because of load in the last few minutes; alarms from the recorder may not have arrived"),
 }
 register_texts("recorder_health", EVENT_TEXTS)
 PUSH_SILENT = "push_silent"  # = services/recorders/provision_events.PUSH_SILENT
@@ -735,9 +738,12 @@ def events_section(recorder_id: str) -> dict[str, Any] | None:
     if push is None and err != PUSH_SILENT:
         return None
     age = push["last_message_age_s"] if push else None
+    limited = int(push["limited"]) if push else 0  # SEC-2590-FIXES finding 2: the listener's load refusals since the start
     if err == PUSH_SILENT:
-        return _section("error", mode="push", error=PUSH_SILENT, text=t("recorder_health.push_silent"), last_message_age_s=age)
-    return _section("ok", mode="push", error=None, last_message_age_s=age)
+        return _section("error", mode="push", error=PUSH_SILENT, text=t("recorder_health.push_silent"), last_message_age_s=age, limited=limited)
+    if push and push["limited_recently"]:
+        return _section("warn", mode="push", error="push_limited", text=t("recorder_health.push_limited"), last_message_age_s=age, limited=limited)
+    return _section("ok", mode="push", error=None, last_message_age_s=age, limited=limited)
 
 
 register_reset(__name__, ("STORE", "_LATCH", "_LAST_ACTIVE", "_CHECKED"), reset)  # CR-BE-COMPLEXITY-B-2450: module-level tables (tests/test_singletons_registered.py)
