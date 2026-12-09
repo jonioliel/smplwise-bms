@@ -68,7 +68,7 @@ async function setup(page: Page, o: Setup) {
       return json({ cameras: [cam], recorder: null, can_sync: false, media: {} });
     }
     if (p === 'settings') {
-      return json({ settings: { 'media.transport_default': o.installation, 'media.max_live_sessions': 16, 'media.wall_profile': 'sub', 'media.video_notices': 'false', 'snapshots.max_age_s': 60, 'remote.max_live_streams': 16, 'remote.wall_profile': 'sub', 'ui.kiosk_cols': 2, 'ui.kiosk_rows': 2 }, can_edit: false });
+      return json({ settings: { 'media.transport_default': o.installation, 'media.wall_mse_fallback': 'false', 'media.max_live_sessions': 16, 'media.wall_profile': 'sub', 'media.video_notices': 'false', 'snapshots.max_age_s': 60, 'remote.max_live_streams': 16, 'remote.wall_profile': 'sub', 'ui.kiosk_cols': 2, 'ui.kiosk_rows': 2 }, can_edit: false });
     }
     if (p === 'devices/camera-card/resolve') return json({ state: 'live', kind: 'nvr', camera_id: 'c2', recorder_id: 'r', channel: 2, name: 'Street', status: 'online', encoding: ENCODING });
     if (p === 'health/summary') return json({ status: 'ok', items: [], checked_at: '2026-11-04T00:00:00Z', version: 'test' });

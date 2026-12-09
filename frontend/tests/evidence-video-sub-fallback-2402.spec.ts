@@ -54,7 +54,7 @@ async function setup(page: Page, o: Setup) {
       return json({ cameras: [cam], recorder: null, can_sync: false, media: {} });
     }
     if (p === 'settings') {
-      return json({ settings: { 'media.transport_default': o.transport, 'media.max_live_sessions': 16, 'media.wall_profile': 'sub', 'media.video_notices': 'false', 'snapshots.max_age_s': 60, 'remote.max_live_streams': 16, 'remote.wall_profile': 'sub', 'remote.mse_fallback': 'true' }, can_edit: false });
+      return json({ settings: { 'media.transport_default': o.transport, 'media.wall_mse_fallback': 'false', 'media.max_live_sessions': 16, 'media.wall_profile': 'sub', 'media.video_notices': 'false', 'snapshots.max_age_s': 60, 'remote.max_live_streams': 16, 'remote.wall_profile': 'sub', 'remote.mse_fallback': 'true' }, can_edit: false });
     }
     if (p === 'health/summary') return json({ status: 'ok', items: [], checked_at: '2026-11-04T00:00:00Z', version: 'test' });
     if (/^cameras\/[^/]+\/snapshot\.jpg$/.test(p)) return route.fulfill({ status: 200, contentType: 'image/jpeg', body: GIF });
