@@ -90,3 +90,7 @@ export const levelKind = (level: string): 'error' | 'stale' | 'neutral' => (leve
 
 /** Same filters? (a change of filter reloads; the same filters keep following.) */
 export const sameQuery = (a: LogQuery, b: LogQuery): boolean => a.level === b.level && a.q.trim() === b.q.trim() && a.component.trim() === b.component.trim();
+
+/** The add-on restarted since the last answer: line numbers start again at 1 with the process, so the newest number went DOWN. The
+ *  screen then reloads instead of merging (a merge would keep the old, higher numbers on top and drop the new lines). */
+export const serverRestarted = (had: number | null | undefined, got: number): boolean => had != null && got < had;

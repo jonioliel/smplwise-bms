@@ -10,7 +10,7 @@ import '../components/sw-pager';
 import '../components/sw-state-panel';
 import { ApiError, describeError } from '../api/client';
 import {
-  COMPONENTS_SHOWN, LEVEL_CHOICES, MAX_SEARCHES, POLL_MS, ROWS_PER_PAGE, levelKind, loadLiveLogs, loadSearches, mergeNewer, pageOf, sameQuery,
+  COMPONENTS_SHOWN, LEVEL_CHOICES, MAX_SEARCHES, POLL_MS, ROWS_PER_PAGE, levelKind, loadLiveLogs, loadSearches, mergeNewer, pageOf, sameQuery, serverRestarted,
   saveSearches, withSearch, type LiveLogs, type LogLevel, type LogQuery, type LogRecord, type SavedSearch,
 } from '../api/live-logs';
 import { timeText, dayText } from '../api/day-format';
@@ -349,7 +349,8 @@ export class SystemLiveLogs extends LitElement {
     }
   }
 
-  /** The live poll: only the lines after the newest one the screen has (never audited on the server). */
+  /** The live poll: only the lines after the newest one the screen has (never audited on the server). After an add-on restart (the
+   *  newest line number went down) it reloads instead of merging (review finding 6). */
   private async tick(): Promise<void> {
     if (!this.following || this.loadState !== 'ready' || this.inFlight || document.hidden || this.lastSeq == null) return;
     if (!sameQuery(this.applied, this.query)) return; // a filter change is on its way (the debounce)
@@ -358,6 +359,11 @@ export class SystemLiveLogs extends LitElement {
     try {
       const r = await loadLiveLogs(this.applied, this.lastSeq);
       if (gen !== this.generation) return;
+      if (serverRestarted(this.lastSeq, r.last_seq)) {
+        // the add-on restarted: its line numbers start again, so the kept lines cannot be merged with the new ones - read afresh
+        void this.reload();
+        return;
+      }
       if (r.records.length) {
         this.rows = mergeNewer(this.rows, r.records);
         this.matched += r.matched;

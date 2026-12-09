@@ -157,6 +157,12 @@ class LogRing(logging.Handler):
         with self._mutex:
             return self.appended - len(self._lines) + 1, list(self._lines)
 
+    def first_seq(self) -> int:
+        """LIVE-LOGS-2610 review fix (Fable 09.12): the number of the first line the ring holds now (`appended + 1` when it is empty).
+        It only grows, so a later read is never lower than the one a view used."""
+        with self._mutex:
+            return self.appended - len(self._lines) + 1
+
     def clear(self) -> None:
         with self._mutex:
             self._lines.clear()

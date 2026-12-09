@@ -64,3 +64,49 @@ Windows 11 PC, Python 3.12 (`.venv`), Node 24.21.0.
 * A poll's `matched` adds the new matching lines to the first answer's count; the screen keeps at most 200 lines while it follows (the
   oldest leave its pages, not the server's ring).
 * Rollback: revert the branch. The preference `logs.searches` stays unread (harmless).
+
+## 5. Review fixes (Fable 09.12)
+
+From `private/planning/review_2600_fable.md`, findings 4, 5, 6 and 17 (the LIVE-LOGS part). Branch `pilot/LIVE-LOGS-FIX-2610` on top of
+`f40ecc038`.
+
+* **Audit (finding 4).** `GET /health/logs/live` writes the `health.logs.view` row when `after` is absent OR lower than the ring's
+  first held line (`LogRing.first_seq()`, read after the view - it only grows, so the check can audit more, never less). `after=0`
+  returned the newest lines of the whole ring without a row; it is now a look like a first page. The screen's own poll (`after` = the
+  newest line it has, always inside the ring) is still not audited.
+  Known limit: an `after` at or above the first held line (for example exactly the first held number, which a client can compute as
+  `last_seq - held + 1`) still returns up to `limit` newest lines without a row. Closing that needs a per-user rule (for example "audit
+  at most once per user per few minutes, whatever `after`"); not done here, left to the owner.
+* **Redaction cache (finding 5).** `services/log_live._CACHE` is pruned by SEQUENCE at the start of every view - keys below the ring's
+  first held number (or above its newest, a cleared ring's leftovers) go - and no longer evicted by insertion order. Measured with a spy
+  on `redact()`: a full ring of 2000 warning lines, one new line, one poll = 4000 calls before, 2 after (the line's component name and
+  message); a poll with nothing new = 0.
+* **Restart (finding 6).** `frontend/src/screens/system-live-logs.ts` `tick`: when the answer's `last_seq` is lower than the screen's
+  (`serverRestarted()` in `api/live-logs.ts` - line numbers start again with the process), the screen calls `reload()` instead of merging.
+* **English text (finding 17).** `smplwise/error_text_en.json`: "Only a system administrator can view the live log." for the route's
+  403 text.
+
+Tests (each failed before the fix and passes after; `SW_WIRE_STRICT=1`, PC, Python 3.12 `.venv`, Node 24.21.0):
+
+| Test | Before | After |
+|---|---|---|
+| `test_an_after_below_the_ring_is_audited_a_real_poll_is_not` | FAILED (after=0: no audit row) | passed |
+| `test_one_new_line_costs_one_redaction_not_the_whole_ring` | FAILED (`assert 4000 <= 2`) | passed |
+| `tests/test_i18n_errors_en_2520.py::test_every_constant_refusal_has_its_english_and_run_time_texts_only_go_down` | FAILED (`routers/health.py: 1` missing) | passed |
+| `unit-live-logs-2610.spec.ts` "a server restart ... reloads instead of merging" | FAILED (no `serverRestarted` export) | passed |
+
+The first version of the audit test asked for 5 matched lines after `after=0`; the INFO line of the fixture does not reach the ring in
+that test (no `caplog` level), so it failed for that reason on both sides. Corrected to the 4 warning / error lines, then re-checked:
+with the old `routers/health.py` it fails on the audit assertion (`after=0 read the whole ring without an audit row`), with the fix
+`tests/test_live_logs_2610.py` passes (11 passed).
+
+Related runs after the fix:
+
+| Check | Result |
+|---|---|
+| Backend (`SW_WIRE_STRICT=1`): live logs, `test_i18n_errors_en_2520.py`, log export, singletons registered, health summary, health report, GET routes on the read connection | 798 tests: 797 passed, 1 FAILED - the audit test before its correction above; after the correction `test_live_logs_2610.py` alone: 11 passed |
+| Node unit spec `unit-live-logs-2610.spec.ts` (`--workers=1`) | 8 passed |
+| `tsc --noEmit -p tsconfig.json`, `npm run typecheck` | exit 0, exit 0 |
+| ESLint on `src/api/live-logs.ts`, `src/screens/system-live-logs.ts` | exit 0 (the spec file is outside ESLint's pattern: ignored, warning only) |
+| ruff | NOT_RUN (not installed in the PC `.venv`) |
+| Full ESLint, Playwright evidence / pixel specs, the gate | NOT_RUN (runner) |

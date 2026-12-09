@@ -203,12 +203,15 @@ def health_logs_live(request: Request, response: Response, principal: Principal 
     """LIVE-LOGS-2610 (owner plan 2026-12-07 item 9): the live log screen - the add-on's recent log lines (the export's in-memory ring),
     newest first, filtered by level, component and a search on the REDACTED text, with the error / warning counts per component.
     A system administrator only (require_system_admin: system.configure AND the system_admin role). Everything goes through the export's
-    redaction (services/log_live.py). Audited once per look - the first page of a filter (`after` absent) - with what was filtered by,
-    never the search text; the screen's polling (`after` set) is not audited. Never cached by the browser."""
+    redaction (services/log_live.py). Audited once per look - the first page of a filter (`after` absent), and any `after` below the
+    ring's first held line (`after=0` and the like return the newest lines of the whole ring, a look like a first page; review finding 4)
+    - with what was filtered by, never the search text; the screen's own polling (`after` = the newest line it has) is not audited.
+    Never cached by the browser."""
     require_system_admin(conn, principal, action="health.logs.view", request_id=_rid(request),
                          text="רק מנהל מערכת יכול לצפות ביומן החי.")
     doc = log_live.view(min_level=level, query=q, component=component, after=after, limit=limit)
-    if after is None:
+    # read after the view: the first held number only grows, so this can only audit more, never miss a look
+    if after is None or after < log_export.RING.first_seq():
         audit(conn, actor=principal, action="health.logs.view", decision="allowed", resource_type="installation", resource_id="*",
               request_id=_rid(request), details={"level": level, "component": bool(component), "query": bool((q or "").strip()),
                                                  "records": doc["matched"]})
