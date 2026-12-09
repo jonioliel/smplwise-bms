@@ -2,7 +2,7 @@
  * display logic (bars, ordering, units), kept apart from the screen so a node unit spec can prove it (tests/unit-recdb-card-2600). */
 import { get, post } from './client';
 import { formatByteSize } from '../format/bytes';
-import { tr } from '../i18n/msg/system-b';
+import { tr } from '../i18n/msg/api-system';
 import type { StorageDatabase, StorageRecordingsByCamera, StorageRecordingsCamera } from './generated/wire-storage';
 
 export type { StorageDatabase, StorageRecordingsByCamera, StorageRecordingsCamera };
