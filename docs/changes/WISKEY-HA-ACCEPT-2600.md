@@ -448,6 +448,31 @@ Tests actually run:
   addendum folder -> addendum verified (CHECKSUMS + its INBOX line), FLOW.json verified by it, flow NOT_RUN for the same
   reason. Paths and commits only in the private run notes.
 
+### Runner selftests and the second round (09.12 evening; harness at 4d1f1d30b)
+
+- Runner selftests, first attempt: `RunnerIsolated` failed. ARX-FLOW exited 2 with "exit: : numeric argument required"
+  because systemd-run expands `${...}` in ExecStart arguments and emptied `${PIPESTATUS[0]}` in `FLOW_SCRIPT`. Fixed in
+  4d1f1d30b: `exit $?` under `pipefail`, plus a unit test that no sandbox script contains `${`. After the fix, on the
+  runner: 52 run, OK, 1 skipped; `RunnerIsolated` 2/2 (Landlock and system user); the removal check 25 run, OK, 3 skipped.
+  No vendor code ran on the failing harness.
+- Arx pin: the WisKey kit takes no Arx commit parameter. The per-run clone follows the mirror's symbolic HEAD, so a
+  second mirror (`arx-mirror-v2590.git`, alternates to the main mirror) has HEAD -> a branch at the v2.59.0 commit. Run
+  it with `ARX=arx-mirror-v2590.git` and `--ro` of the main mirror.
+- Two vendor runs, both FAIL as full jobs, with no sandbox, network, permission or memory signatures. The lowest
+  MemAvailable was 5.9 GB.
+- ARX-FLOW ran for the first time on a real delivery. It FAILED before any test ran, because of how the harness invokes
+  it.
+  - The harness calls a bare `python -m pytest <flow test>`. The HA test plugin then refused to load: another pytest
+    plugin had already imported the HTTP client it aliases.
+  - The vendor's own test runner starts pytest through a bootstrap that imports HA first and disables that plugin.
+    Through that runner the same test passed.
+  - Open: let the flow group run through the delivery's own pytest entry point (a `--flow-runner` option or a FLOW.json
+    key).
+- The post-step exited 1 after a few seconds with no output, at its own clean-checkout precondition. The vendor's main
+  script leaves untracked files in the same checkout, and the vendor's documented order runs the two scripts the same
+  way, so this is not runner-specific. Not reproduced, because the checkout is removed after a run.
+- Results, INBOX lines and telemetry are only in the private result folders.
+
 ### Installed on the runner (user sw, `~/wiskey-accept`, mode 700; no sudo used)
 
 uv 0.13.13 (own venv, from PyPI), CPython 3.14.10 (uv-managed, `bin/python3.14.10`), `arx-mirror.git` (mirror of
