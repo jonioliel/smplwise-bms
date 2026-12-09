@@ -726,7 +726,6 @@ export const en = {
     recorderMain: 'Main recorder',
     recorderAll: 'All recorders',
     recorderDetails: 'Recorder details',
-    presets: 'Saved positions',
     triggers: 'Triggers',
     triggersEmpty: 'Available triggers: recorder events (person, vehicle, motion, line crossing, disconnection) and state changes of approved devices.',
     schedEmpty: 'Schedules follow the site clock, with summer time by date.',

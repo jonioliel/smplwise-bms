@@ -414,13 +414,18 @@ test.describe('PLAYER-MINIMAP-2600: the mini-map takes a press in each of its fo
     await page.screenshot({ path: info.outputPath(`demo-minimap-${info.project.name}.png`) });
   });
 
-  test('the demo camera has no dead PTZ joystick (a PTZ camera of the demo)', async ({ page }) => {
+  test('the demo camera has no dead PTZ joystick and no dead PTZ mode chips (a PTZ camera of the demo)', async ({ page }) => {
     await page.goto('/?design=a#/live/cameras/cam-4');
     await page.waitForSelector('live-camera');
     await expect(cam(page).locator('[data-zoom-group]')).toBeVisible();
+    // the joystick: four arrows that moved nothing
     await expect(cam(page).locator('.controls .joy, .controls .ptz')).toHaveCount(0);
     await expect(cam(page).locator('[role="group"][aria-label="בקרת PTZ"]')).toHaveCount(0);
     for (const name of ['למעלה', 'למטה', 'שמאלה', 'ימינה']) await expect(cam(page).locator(`.controls button[aria-label="${name}"]`)).toHaveCount(0);
+    // the mode chips (saved positions, auto tracking, patrol): they only changed which chip was lit
+    await expect(cam(page).locator('.modes')).toHaveCount(0);
+    await expect(cam(page).locator('sw-chip[icon="bookmark"], sw-chip[icon="target"], sw-chip[icon="route"]')).toHaveCount(0);
+    for (const words of ['מיקומים שמורים', 'מעקב אוטומטי', 'סיור']) await expect(cam(page).locator('.stage-main sw-chip', { hasText: words })).toHaveCount(0);
   });
 });
 
