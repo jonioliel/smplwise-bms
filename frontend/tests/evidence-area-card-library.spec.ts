@@ -319,13 +319,16 @@ test.describe('the area layout editor: device picker, delete card, card library'
       const pick = a.locator('[data-layout-camera-pick="open"] devices-camera-picker');
       await expect(pick.locator('[data-camera-group="nvr-1"] button.opt')).toHaveCount(4, { timeout: 15000 });
       await shot(page, 'area-camera-picker', testInfo);
+      // AREA-CAMS-PAGING-2600: the add picker marks cameras (one or many) and adds them with its button
       await pick.locator('[data-camera-option="nvr:nvr-1:3"]').click();
+      await pick.locator('[data-camera-add]').click();
       const cams = a.locator('.lay-item[data-lay-key^="camera:"]');
       await expect(cams).toHaveCount(1);
       // a second camera card in the same area
       await a.locator('[data-layout-add-card]').click();
       await a.locator('[data-layout-library="open"] [data-layout-add="camera"]').click();
       await a.locator('[data-layout-camera-pick="open"] [data-camera-option="nvr:nvr-1:1"]').click();
+      await a.locator('[data-layout-camera-pick="open"] [data-camera-add]').click();
       await expect(cams).toHaveCount(2);
       expect(overlaps(await boxes(page))).toEqual([]);
       // delete + undo work for a camera card too

@@ -12,6 +12,7 @@ import { effectiveTransport, productSettings } from '../api/prefs';
 import { snapshotUrl, type ProductSettings } from '../api/media';
 import { isStillRecorder } from '../api/frigate';
 import { snapshotRefreshMs } from '../api/live-budget';
+import { jitterMs } from './wall-paging';
 import { playerPlan } from '../api/video-policy';
 import { navigate } from '../router';
 import { cap, isApi } from '../api/session';
@@ -319,7 +320,8 @@ export class DevicesCameraCard extends LitElement {
     document.addEventListener('visibilitychange', this.onVisibility);
     window.addEventListener(HA_LIVE_CHANGED, this.onLiveChanged);
     this.snapTimer = window.setInterval(() => this.tick(), 1000);
-    this.lastSnap = Date.now();
+    // AREA-CAMS-PAGING-2600: a page of cards mounted together refreshes its pictures spread over 4 s (the wall's jitterMs), not at one tick
+    this.lastSnap = Date.now() - jitterMs(this.budgetId, 4000);
   }
 
   disconnectedCallback() {
