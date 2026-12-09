@@ -8,16 +8,21 @@
 3. Addresses: one resolution; EVERY answer must be globally routable (no private, loopback, link-local / metadata, CGNAT, multicast, reserved,
    documentation, ULA, mapped / NAT64 / 6to4 / Teredo hiding a refused IPv4, the platform networks, this machine, the trusted proxies).
 4. The caller connects to the CHECKED address (TLS SNI and Host = the name) - a DNS answer that changes in between cannot steer the request.
-Seams for tests: RESOLVE, HOSTNAME, LOCAL_ADDRESSES (nothing here ever resolves a real name in a test)."""
+   `check` returns the first checked answer (the webhooks); `check_all` returns every answer, in the resolver's order, for a caller that
+   falls back across them (FEED-SSRF-FIX-2600: the WisKey feed's pinned connection) - every one of them passed step 3.
+Seams for tests: RESOLVE, HOSTNAME, LOCAL_ADDRESSES (nothing here ever resolves a real name in a test). LOCAL_ADDRESSES defaults to the
+connection probe's list of this machine's own interface addresses (read from /proc, no network call; empty where the system does not
+list them)."""
 from __future__ import annotations
 
 import ipaddress
 import re
 import socket
 from dataclasses import dataclass
-from typing import Callable, Iterable
+from typing import Callable, Container, Iterable
 from urllib.parse import urlsplit
 
+from .. import connection_probe as _probe
 from ..connection_probe import REFUSED_NAMES, REFUSED_NETWORKS
 
 ALLOWED_PORTS = frozenset({9443, 9453})
@@ -64,7 +69,15 @@ def _default_resolve(host: str) -> list[str]:
 
 RESOLVE: Callable[[str], list[str]] = _default_resolve
 HOSTNAME: Callable[[], str] = socket.gethostname
-LOCAL_ADDRESSES: Callable[[], set[str]] = lambda: set()  # noqa: E731 - tests replace it
+
+
+def _interface_addresses() -> set[str]:
+    """This machine's own interface addresses: the connection probe's seam (looked up per call, so a test that replaces either one
+    is honoured)."""
+    return set(_probe.LOCAL_ADDRESSES())
+
+
+LOCAL_ADDRESSES: Callable[[], set[str]] = _interface_addresses
 
 
 def _literal(host: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
@@ -74,11 +87,13 @@ def _literal(host: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
         return None
 
 
-def parse(url: object, *, ports: frozenset[int] = ALLOWED_PORTS, default_port: int | None = None) -> Target:
+def parse(url: object, *, ports: Container[int] = ALLOWED_PORTS, default_port: int | None = None, max_len: int = URL_MAX) -> Target:
     """Step 1 (syntax) and step 2 (names). Raises Refused('syntax' | 'scheme' | 'port' | 'refused_name').
     `ports` / `default_port`: the webhook defaults (9443 / 9453, an explicit port required); another outgoing fetch that reuses this
-    check (the notice-board news feeds, SEC217) passes its own allowed ports and the port a URL without one means."""
-    if not isinstance(url, str) or not url or len(url) > URL_MAX:
+    check (the notice-board news feeds, SEC217) passes its own allowed ports and the port a URL without one means. `max_len`: a caller
+    that follows redirects it does not choose (a pre-signed object-storage address) may allow a longer URL; the query never
+    affects the address checks."""
+    if not isinstance(url, str) or not url or len(url) > max_len:
         raise Refused("syntax")
     if any(ord(c) <= 32 or ord(c) == 127 for c in url) or "\\" in url:
         raise Refused("syntax")
@@ -168,19 +183,32 @@ def own_addresses() -> set[str]:
     return out
 
 
-def check(target: Target, *, extra_names: Iterable[str] = (), trusted: Iterable[str] = ()) -> str:
-    """Steps 2-3: the ONE address to connect to. Raises Refused('refused_name' | 'refused_address' | 'dns')."""
+def screen(target: Target, *, extra_names: Iterable[str] = (), trusted: Iterable[str] = (), own: Iterable[str] | None = None) -> str | None:
+    """The part of steps 2-3 that needs no name resolution: the caller's extra names, and an IP literal's address. Returns the literal's
+    address, or None for a name (check_all resolves it). `own`: this machine's addresses when the caller already has them (else
+    own_addresses(), only for a literal). Raises Refused('refused_name' | 'refused_address')."""
     names = {n.strip().lower().rstrip(".") for n in extra_names if n}
-    if not target.literal and target.host in names:
-        raise Refused("refused_name")
-    own = own_addresses()
-    if target.literal:
-        ip = ipaddress.ip_address(target.host)
-        if address_refused(ip, own, trusted):
-            raise Refused("refused_address")
-        return str(ip)
+    if not target.literal:
+        if target.host in names:
+            raise Refused("refused_name")
+        return None
+    ip = ipaddress.ip_address(target.host)
+    if address_refused(ip, own_addresses() if own is None else own, trusted):
+        raise Refused("refused_address")
+    return str(ip)
+
+
+def check_all(target: Target, *, extra_names: Iterable[str] = (), trusted: Iterable[str] = (), own: Iterable[str] | None = None,
+              resolve: Callable[[str], list[str]] | None = None) -> list[str]:
+    """Steps 2-3: EVERY address to connect to, in the resolver's order, without duplicates - each one passed step 3, and one refused
+    answer refuses the whole name. `own` as in screen(); `resolve` replaces RESOLVE for this call (a caller that bounds the lookup's
+    time). Raises Refused('refused_name' | 'refused_address' | 'dns')."""
+    own_set = set(own_addresses() if own is None else own)
+    literal = screen(target, extra_names=extra_names, trusted=trusted, own=own_set)
+    if literal is not None:
+        return [literal]
     try:
-        answers = RESOLVE(target.host)
+        answers = (resolve or RESOLVE)(target.host)
     except Exception:  # noqa: BLE001
         answers = []
     ips = []
@@ -191,9 +219,14 @@ def check(target: Target, *, extra_names: Iterable[str] = (), trusted: Iterable[
         ips.append(ip)
     if not ips:
         raise Refused("dns")
-    if any(address_refused(ip, own, trusted) for ip in ips):
+    if any(address_refused(ip, own_set, trusted) for ip in ips):
         raise Refused("refused_address")
-    return str(ips[0])
+    return list(dict.fromkeys(str(ip) for ip in ips))
+
+
+def check(target: Target, *, extra_names: Iterable[str] = (), trusted: Iterable[str] = ()) -> str:
+    """Steps 2-3: the ONE address to connect to (the first checked answer). Raises Refused('refused_name' | 'refused_address' | 'dns')."""
+    return check_all(target, extra_names=extra_names, trusted=trusted)[0]
 
 
 def validate(url: object, *, extra_names: Iterable[str] = (), trusted: Iterable[str] = (), resolve: bool = True) -> tuple[Target, str | None]:

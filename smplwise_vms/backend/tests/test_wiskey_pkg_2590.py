@@ -11,7 +11,9 @@ import io
 import json
 import shutil
 import stat
+import struct
 import sys
+import time
 import warnings
 import zipfile
 from pathlib import Path
@@ -418,6 +420,99 @@ def test_a_secret_pattern_is_refused_by_path_only(tmp_path, key, body):
     assert all(body.strip().decode(errors="ignore")[-12:] not in f.detail for f in r.findings), "the match itself is never printed"
 
 
+# ---------------------------------------------------------------- SEC-2600-LOW finding 8b: the directory size before ZipFile()
+
+_CD_ENTRY = struct.pack("<4s4B4HL2L5H2L", b"PK", 20, 3, 20, 0, 0, 8, 0, 0x21, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0) + b"a"  # 47 bytes
+
+
+def crafted_directory(n: int, *, count: int | None, zip64: bool = False) -> bytes:
+    """A file that is only a central directory of `n` one-letter entries (no local headers, no data: ZipFile reads only the directory
+    when it opens a file). `count`: the entry count the end record declares; `zip64`: the counts are in a Zip64 end record."""
+    cd = _CD_ENTRY * n
+    if not zip64:
+        c = min(count if count is not None else n, 0xFFFF)
+        return cd + struct.pack("<4s4H2LH", b"PK", 0, 0, c, c, len(cd), 0, 0)
+    c64 = count if count is not None else n
+    rec = struct.pack("<4sQ2H2L4Q", b"PK", 44, 45, 45, 0, 0, c64, c64, len(cd), 0)
+    loc = struct.pack("<4sLQL", b"PK", 0, len(cd), 1)
+    return cd + rec + loc + struct.pack("<4s4H2LH", b"PK", 0, 0, 0xFFFF, 0xFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0)
+
+
+@pytest.mark.parametrize("n, count, zip64", [
+    (750_000, None, False),  # the review's case: 750,000 entries (the 16-bit count field says 65,535)
+    (750_000, 1, False),  # the end record lies (one entry) over the same huge directory: ZipFile walks the directory by its size
+    (200_000, None, True),  # the Zip64 end record carries the real count
+    (200_000, 2, True),  # the Zip64 end record lies
+])
+def test_a_huge_zip_directory_is_refused_before_zipfile_parses_it(tmp_path, monkeypatch, key, n, count, zip64):
+    p = tmp_path / "wiskey-ha-2.0.1.zip"
+    p.write_bytes(crafted_directory(n, count=count, zip64=zip64))
+    assert p.stat().st_size <= pv.MAX_ZIP_BYTES
+
+    def parse(*a: Any, **kw: Any) -> Any:
+        raise AssertionError("ZipFile() must not parse an oversize directory")
+
+    monkeypatch.setattr(pv.zipfile, "ZipFile", parse)
+    t0 = time.perf_counter()
+    r = ok_verify(p, key)
+    took = time.perf_counter() - t0
+    assert codes(r) == {"too_many_files"}
+    assert took < 2.0, f"refused in {took:.2f} s"
+
+
+def test_the_directory_count_of_real_packages(tmp_path, key):
+    p = build(tmp_path, key)
+    data = p.read_bytes()
+    with zipfile.ZipFile(p) as zf:
+        n = len(zf.infolist())
+    assert pv.directory_entries(data) == n
+    commented = tmp_path / "c.zip"  # an archive comment moves the end record away from the file's end
+    with zipfile.ZipFile(commented, "w") as zf:
+        zf.writestr("a", b"x")
+        zf.writestr("b", b"y")
+        zf.comment = b"a comment"
+    assert pv.directory_entries(commented.read_bytes()) == 2
+    assert pv.directory_entries(b"not a zip file at all") is None
+    assert pv.directory_entries(crafted_directory(3, count=None)) == 3
+    assert pv.directory_entries(crafted_directory(3, count=40_000, zip64=True)) == 40_000
+    assert ok_verify(p, key).ok, "a good package still verifies"
+
+
+# ---------------------------------------------------------------- SEC-2600-LOW finding 8a: a pinned key's version floor
+
+def test_a_key_floor_refuses_older_packages_and_no_floor_keeps_todays_behaviour(tmp_path, key):
+    old, same, new = (build(tmp_path / v, key, v) for v in ("2.0.1-rc.10", "2.0.1-rc.11", "2.0.2"))
+    for p in (old, same, new):
+        assert ok_verify(p, key).ok, "no floor: every signed version verifies, as before"
+        assert ok_verify(p, key, min_versions={"another-key": "9.0.0"}).ok, "another key's floor does not apply"
+    floor = {KID: "2.0.1-rc.11"}
+    r = ok_verify(old, key, min_versions=floor)
+    assert codes(r) == {"below_min_version"} and r.signature_ok
+    assert [f.detail for f in r.findings if f.code == "below_min_version"] == [f"below 2.0.1-rc.11, the lowest version key {KID} may deliver"]
+    assert ok_verify(same, key, min_versions=floor).ok and ok_verify(new, key, min_versions=floor).ok
+    # a bad signature is refused for that alone (the floor is applied to a package whose signature holds)
+    other = Ed25519PrivateKey.generate()
+    assert codes(pv.verify(old, keys={KID: other.public_key()}, min_versions=floor)) == {"signature_bad"}
+
+
+def test_the_key_file_floor_loader(tmp_path, key):
+    assert pv.load_key_floors(wp.PINNED_KEYS_PATH) == {}, "the shipped key has no floor: today's behaviour"
+    pub = pv.public_key_b64(key.public_key())
+    f = tmp_path / "keys.json"
+    f.write_text(json.dumps({"keys": [
+        {"key_id": KID, "public_key": pub, "min_version": "2.0.1-rc.11"},
+        {"key_id": "plain", "public_key": pub},
+        {"key_id": "null-floor", "public_key": pub, "min_version": None},
+        {"key_id": "bad-floor", "public_key": pub, "min_version": "not a version"},
+        {"key_id": "num-floor", "public_key": pub, "min_version": 2},
+        {"key_id": "revoked", "public_key": pub, "min_version": "1.0.0", "revoked": True},
+    ]}), encoding="utf-8")
+    assert sorted(pv.load_pinned_keys(f)) == sorted([KID, "plain", "null-floor"]), "an unreadable floor pins nothing (fail closed)"
+    assert pv.load_key_floors(f) == {KID: "2.0.1-rc.11"}
+    assert codes(pv.verify(build(tmp_path, key, "2.0.1-rc.10"), keys=pv.load_pinned_keys(f), min_versions=pv.load_key_floors(f))) == {
+        "below_min_version"}
+
+
 def test_the_file_name_must_carry_the_version(tmp_path, key):
     p = build(tmp_path, key)
     assert codes(ok_verify(p, key, file_name="wiskey-ha-latest.zip")) == {"file_name_mismatch"}
@@ -524,6 +619,24 @@ def test_a_failed_acceptance_and_a_too_new_arx_are_refused(site):
     assert wp.status(site["settings"], site_is_lab=False)["packages"] == []
 
 
+def test_a_package_below_the_key_floor_is_refused_on_a_site_without_a_folder(site):
+    """SEC-2600-LOW finding 8a: the replay case - no WisKey folder installed yet, so the downgrade rules do not apply; the key's
+    `min_version` still refuses an old signed package, at upload and again at install (a package stored before the floor was pinned)."""
+    assert accept(site, "2.0.1-rc.10")["ok"], "no floor yet: today's behaviour"
+    wp.EXTRA_FLOORS[KID] = "2.0.1-rc.11"
+    row = [p for p in wp.status(site["settings"], site_is_lab=False)["packages"] if p["version"] == "2.0.1-rc.10"]
+    assert row and row[0]["refused"] == "below_min_version" and row[0]["installed"] is False
+    with pytest.raises(wp.PackageRefused) as exc:
+        wp.install(site["settings"], "2.0.1-rc.10", site_is_lab=False)
+    assert exc.value.code == "package_refused" and {f["code"] for f in exc.value.findings} == {"below_min_version"}
+    assert not site["target"].exists() and wp.status(site["settings"], site_is_lab=False)["last_result"]["code"] == "package_refused"
+    with pytest.raises(wp.PackageRefused) as exc:
+        accept(site, "2.0.1-rc.9")
+    assert {f["code"] for f in exc.value.findings} == {"below_min_version"}
+    assert accept(site, "2.0.1-rc.11")["ok"]
+    assert wp.install(site["settings"], "2.0.1-rc.11", site_is_lab=False)["code"] == "installed"
+
+
 def test_the_same_version_with_other_content_is_never_overwritten(site):
     accept(site, "2.0.1-rc.12")
     with pytest.raises(wp.PackageRefused) as exc:
@@ -593,6 +706,81 @@ def test_a_failed_swap_puts_the_old_folder_back(site, monkeypatch):
     monkeypatch.setattr(Path, "rename", real)
     assert exc.value.code == "swap_failed" and tree(site["target"]) == before
     assert [p.name for p in (site["cfg"] / "custom_components").iterdir() if p.name.startswith(".")] == []
+
+
+class _Stop(BaseException):
+    """The add-on process stopping (not an OSError: nothing in the module catches it, as nothing runs after a real kill)."""
+
+
+def _hidden(site: dict[str, Any]) -> list[str]:
+    return sorted(p.name for p in (site["cfg"] / "custom_components").iterdir() if p.name.startswith("."))
+
+
+def test_a_stop_between_the_two_renames_puts_the_old_folder_back(site, monkeypatch):
+    """SEC-2600-LOW finding 7: the add-on stops after the old folder was set aside and before the staged one was renamed in. The next
+    status read (GET /wiskey/package) must put the old folder back, not delete it."""
+    accept(site, "2.0.1-rc.12")
+    wp.install(site["settings"], "2.0.1-rc.12", site_is_lab=False)
+    before = tree(site["target"])
+    accept(site, "2.0.1-rc.13")
+    real = Path.rename
+
+    def rename(self: Path, target: Any) -> Any:
+        if self.name.startswith(wp.STAGING_PREFIX):
+            raise _Stop()
+        return real(self, target)
+
+    monkeypatch.setattr(Path, "rename", rename)
+    with pytest.raises(_Stop):
+        wp.install(site["settings"], "2.0.1-rc.13", site_is_lab=False)
+    monkeypatch.setattr(Path, "rename", real)
+    # the crash state: no integration folder, the old tree aside, the staged tree beside it
+    assert not site["target"].exists()
+    hidden = _hidden(site)
+    assert len(hidden) == 2 and sum(n.startswith(wp.OLD_PREFIX) for n in hidden) == 1 and sum(n.startswith(wp.STAGING_PREFIX) for n in hidden) == 1
+    st = wp.status(site["settings"], site_is_lab=False)
+    assert tree(site["target"]) == before and wp.read_installed_version(site["target"]) == "2.0.1-rc.12"
+    assert st["installed"]["state"] == "present" and st["installed"]["version"] == "2.0.1-rc.12" and st["installed"]["integrity"] == "match"
+    assert _hidden(site) == [], "the staged copy is removed, the old one is back in place"
+    assert wp.install(site["settings"], "2.0.1-rc.13", site_is_lab=False)["code"] == "installed"
+    assert wp.read_installed_version(site["target"]) == "2.0.1-rc.13" and _hidden(site) == []
+
+
+def test_the_install_sweep_also_puts_the_old_folder_back(site):
+    """The same crash state found by the next install (not a status read): the old folder comes back first, so the downgrade rules and
+    the backup see the real installed version."""
+    accept(site, "2.0.1-rc.12")
+    wp.install(site["settings"], "2.0.1-rc.12", site_is_lab=False)
+    before = tree(site["target"])
+    cc = site["cfg"] / "custom_components"
+    site["target"].rename(cc / (wp.OLD_PREFIX + "aaaaaaaaaaaa"))
+    accept(site, "2.0.1-rc.11")
+    with pytest.raises(wp.PackageRefused) as exc:
+        wp.install(site["settings"], "2.0.1-rc.11", site_is_lab=False)
+    assert exc.value.code == "downgrade_refused", "the put-back rc.12 is what the downgrade rule compares with"
+    assert tree(site["target"]) == before and _hidden(site) == []
+
+
+def test_with_two_old_folders_and_no_target_nothing_is_deleted(site):
+    accept(site, "2.0.1-rc.12")
+    wp.install(site["settings"], "2.0.1-rc.12", site_is_lab=False)
+    cc = site["cfg"] / "custom_components"
+    shutil.copytree(site["target"], cc / (wp.OLD_PREFIX + "bbbbbbbbbbbb"))
+    site["target"].rename(cc / (wp.OLD_PREFIX + "aaaaaaaaaaaa"))
+    (cc / (wp.STAGING_PREFIX + "cccccccccccc")).mkdir()
+    wp.status(site["settings"], site_is_lab=False)
+    assert not site["target"].exists(), "which folder was the integration last is not known: nothing is guessed"
+    assert _hidden(site) == [wp.OLD_PREFIX + "aaaaaaaaaaaa", wp.OLD_PREFIX + "bbbbbbbbbbbb"], "both kept; only the staging folder went"
+
+
+def test_an_old_folder_beside_a_present_target_is_still_removed(site):
+    accept(site, "2.0.1-rc.12")
+    wp.install(site["settings"], "2.0.1-rc.12", site_is_lab=False)
+    before = tree(site["target"])
+    cc = site["cfg"] / "custom_components"
+    shutil.copytree(site["target"], cc / (wp.OLD_PREFIX + "aaaaaaaaaaaa"))
+    wp.status(site["settings"], site_is_lab=False)
+    assert _hidden(site) == [] and tree(site["target"]) == before
 
 
 def test_rollback_restores_the_newest_backup(site):
@@ -821,7 +1009,7 @@ def test_the_verifier_core_is_standalone():
         elif isinstance(node, ast.ImportFrom):
             assert node.level == 0, "no relative import"
             mods.add((node.module or "").split(".")[0])
-    assert mods <= {"__future__", "base64", "binascii", "hashlib", "io", "json", "os", "re", "stat", "zipfile", "zlib", "dataclasses",
+    assert mods <= {"__future__", "base64", "binascii", "hashlib", "io", "json", "os", "re", "stat", "struct", "zipfile", "zlib", "dataclasses",
                     "pathlib", "typing", "cryptography"}, mods
 
 

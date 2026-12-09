@@ -357,6 +357,11 @@ DEFAULTS: dict[str, str] = {
     # over WisKey's signed direct transport v2 when the bridge key set is rotated - off (default: v1 exactly as before, a rotated key stays
     # refused) | on (needs bridge 0.10.9+; a system administrator's switch, audited). services/wiskey_media_v2.py.
     "access.station_media_direct_v2": "off",
+    # STATION-CAPS-2600 review fixes (Fable 09.12, finding 2): the door / intercom screens enforce WisKey's per-station capabilities only
+    # once they were read successfully - on (default: a failed read with nothing verified before keeps today's buttons, with a note) |
+    # off (strict: nothing that needs a capability is offered until a read succeeds). A system administrator's switch, audited.
+    # services/wiskey_station_caps.py ONLY_WHEN_READ_KEY.
+    "access.station_caps_only_when_read": "on",
     # W10CLIENT-295 (owner 2026-10-24): the longest a talk through the station may last, in seconds (default 300). WKDIRECT-295: the range is
     # WisKey's own (`station_media_max_talk_seconds`, exact int 1..86400, no 180 s clamp); WisKey's per-station value, advertised in its
     # descriptor, still applies on top: the effective limit is the smaller.
@@ -377,6 +382,9 @@ DEFAULTS: dict[str, str] = {
     "devices.show_sensors": "true",  # the sensors card on the area screen and the sensors count on the building screen
     "devices.show_climate_strip": "true",  # DEPRECATED since 0.1.149: the per-A/C strips are gone (an A/C indicator sits next to its area, devices.area_row); accepted and stored, nothing reads it
     "devices.density": "comfortable",  # comfortable | compact (tighter tiles, rows and gaps)
+    # AREA-PHONE-CAMS-FIRST-2600 (owner 09.12): on a phone an area's GENERATED layout puts the camera cards before the other cards (more
+    # cameras a page); a hand-arranged phone layout keeps its order. true | false; frontend devices-layout.ts derivePhone
+    "devices.phone_cameras_first": "true",
     # CR-007 6b: the device area's colour scheme - light (default) | dark | auto (the viewer's operating-system scheme).
     # Light by default while the app shell is light only: dark never applies by itself (docs/design/DEVICE_THEMES.md).
     "devices.scheme": "light",

@@ -7,9 +7,10 @@ from typing import Any
 from fastapi import APIRouter, Depends, Query, Request
 
 from ..audit import audit
+from ..db import unlocked
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn, settings_of
 from ..rbac import INSTALLATION, Principal, require
-from ..services import bundle_import, events_ingest, storage
+from ..services import bundle_import, db_usage, events_ingest, recordings_usage, storage
 from ..services import exports as ex
 from ..services import storage_store as store
 from ._common import rid as _rid
@@ -69,3 +70,31 @@ def resume_exports(request: Request, principal: Principal = Depends(current_prin
     audit(conn, actor=principal, action="export.resume", decision="allowed", resource_type="installation", resource_id="*",
           request_id=_rid(request), details={"resumed": n})
     return {"resumed": n, **local_state(settings, conn)}
+
+
+@router.get("/storage/database", **wire(W.StorageDatabase))
+def storage_database(request: Request, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    """RECDB-CARD-2600: the database file, its unused pages (live) and the breakdown by table and data folder (kept; computed on the
+    first call, then only by `POST /storage/database/recompute`). No device call, no write."""
+    require(conn, principal, "system.configure", INSTALLATION)
+    return db_usage.summary(settings_of(request), conn)
+
+
+@router.post("/storage/database/recompute", **wire(W.StorageDatabase))
+def storage_database_recompute(request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """RECDB-CARD-2600: read every database page (or count the rows) and walk the data folders again. Audited; writes nothing else."""
+    require(conn, principal, "system.configure", INSTALLATION)
+    with unlocked(conn):  # reading every page must not hold the write lock (db.unlocked: reads only inside)
+        out = db_usage.recompute(settings_of(request), conn)
+    audit(conn, actor=principal, action="storage.database.recompute", decision="allowed", resource_type="installation", resource_id="*",
+          request_id=_rid(request), details={"method": out["method"], "tables": out["tables_total"]})
+    return out
+
+
+@router.get("/storage/recordings-by-camera", **wire(W.StorageRecordingsByCamera))
+def storage_recordings_by_camera(request: Request, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn),
+                                 fresh: bool = False) -> dict[str, Any]:
+    """RECDB-CARD-2600: yesterday's recording files per camera from each Hikvision recorder's own file list (bytes measured from the
+    file sizes the recorder reports; held space an estimate from the measured retention). Read-only; cached an hour."""
+    require(conn, principal, "system.configure", INSTALLATION)
+    return recordings_usage.report(settings_of(request), conn, fresh=fresh)

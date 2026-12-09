@@ -36,6 +36,7 @@ class VideoServicesWebrtcReachObserved(ExactModel):
     last_at: str | None
     classes: dict[str, int]
     ice_timeouts: VideoServicesWebrtcReachChannelCounts
+    ice_timeout_viewers: int  # REVIEW-2600B finding 4: different viewers behind the misses
     last_ice_timeout_at: VideoServicesWebrtcReachChannelTimes
 
 
@@ -44,6 +45,7 @@ class VideoServicesWebrtcReach(ExactModel):
     only, never an address."""
     verdict: str
     steps: list[str]
+    notes: list[str]  # REVIEW-2600B finding 4: `single_viewer_ice_timeout`
     listen_port: int
     configured_classes: list[str]
     turn: bool

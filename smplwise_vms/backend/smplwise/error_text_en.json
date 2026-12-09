@@ -2420,6 +2420,17 @@
 "ה־HTTPS של ה־NVR ישן ואינו תומך בחידוש חיבור מאובטח. בחרו נעיצת תעודה והפעילו את תאימות ה־TLS למכשיר ישן, ואז בדקו שוב.": "The NVR's HTTPS is old and does not support secure renegotiation. Choose certificate pinning, turn on TLS compatibility for an old device, then test again.",
 "ה־HTTPS של ה־NVR משתמש בהצפנה חלשה שהמערכת דוחה כברירת מחדל. בחרו נעיצת תעודה והפעילו את תאימות ה־TLS למכשיר ישן, ואז בדקו שוב.": "The NVR's HTTPS uses weak encryption that the system refuses by default. Choose certificate pinning, turn on TLS compatibility for an old device, then test again.",
 "הגדרת דחיפת התראות קיימת רק ל־NVR של Provision-ISR.": "The alarm push setup exists only for a Provision-ISR NVR.",
+"בדיקה של מקור העדכונים כבר רצה. יש להמתין לסיומה.": "A check of the updates source is already running. Wait for it to finish.",
+"כתובת מקור העדכונים חייבת להיות כתובת https מלאה, בלי שם משתמש, פרמטרים או עוגן.": "The updates source address must be a full https address, without a user name, parameters or fragment.",
+"כתובת מקור העדכונים נדחתה: היא מפנה לכתובת פנימית, מקומית או שמורה. מותרת רק כתובת אינטרנט ציבורית.": "The updates source address was refused: it points to an internal, local or reserved address. Only a public internet address is allowed.",
+"לא ניתן לאתר את שם השרת של מקור העדכונים. יש לבדוק את הכתובת ולנסות שוב.": "The server name of the updates source cannot be found. Check the address and try again.",
+"מפתח הרישיון אינו בפורמט תקין.": "The license key is not in a valid format.",
+"שמירת מפתח הרישיון נכשלה.": "Saving the license key failed.",
+"ערוץ העדכונים אינו מוכר.": "The update channel is not known.",
+"ערוץ המעבדה זמין רק באתר שמסומן כמעבדה.": "The lab channel is available only at a site marked as the lab.",
+"מרווח הבדיקה חייב להיות מספר שלם של שעות בין 0 ל־168.": "The check interval must be a whole number of hours from 0 to 168.",
+"רק מנהל מערכת יכול לצפות ביומן החי.": "Only a system administrator can view the live log.",
+"רק מנהל מערכת משנה את אכיפת היכולות של עמדות הכניסה.": "Only a system administrator changes how the entry stations' capabilities are enforced.",
 "המקליט עסוק בתמונות אחרות. התמונה תיטען שוב בעוד רגע.": "The recorder is busy with other pictures. The picture will load again in a moment.",
 "רק מנהל מערכת יכול לצפות ביעד דחיפת ההתראות של המקליט.": "Only a system administrator can view the recorder's alarm push target."
 }

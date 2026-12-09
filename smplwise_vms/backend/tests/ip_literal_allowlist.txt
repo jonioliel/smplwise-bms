@@ -26,6 +26,7 @@ smplwise_vms/backend/tests/test_notice_rss_sources_295.py      # NOTICERSS: the 
 smplwise_vms/backend/tests/test_camera_discovery_2500.py     # ONVIF-DISCOVER-2500: the scan covers only the site's own RFC 1918 networks - the range guard needs private, CGNAT and public cases
 smplwise_vms/backend/tests/test_camera_discovery_api_2500.py # ONVIF-API-2500: the same range guard through the routes (site network, Supervisor bridge, refused ranges)
 smplwise_vms/backend/tests/test_onvif_client_2500.py         # ONVIF-CLIENT-2500: same-host service-address (SSRF) guard of the fake ONVIF cameras on a private LAN
+smplwise_vms/backend/tests/test_default_names_i18n_2600.py   # I18N-NAMES-KEYWORDS-2600: names the cameras of the shared fake ONVIF network above (test_onvif_client_2500 env) by their private LAN address
 frontend/tests/unit-camera-discovery-2500.spec.ts             # ONVIF-UI-2500: the wizard's client-side range check (private ranges allowed, others refused)
 smplwise_vms/backend/tests/test_notice_news_feeds_2500.py   # NOTICE-NEWS-FEEDS-2500: the news-feed SSRF guard still refuses a private address before connecting (compressed bodies)
 smplwise_vms/backend/tests/test_webrtc_reach_2590.py         # WEBRTC-REACH-2590: the ICE candidate classifier needs synthetic RFC 1918 / CGNAT candidates to tell private and VPN reach from public
@@ -49,3 +50,4 @@ smplwise_vms/backend/tests/test_legacy_parity_t070.py     # T070: a synthetic le
 smplwise_vms/backend/tests/test_wiskey_activation_runbook.py     # the runbook redaction test proves a private literal (10.1.2.3, synthetic) is refused
 smplwise_vms/backend/tests/test_camera_sources_2410.py     # CAMERA-STREAM-SOURCES-2410: the manual camera source must refuse a link-local host
 smplwise_vms/backend/tests/test_fix_core3_2571.py     # FIX-CORE3-2571 (CD3-14): the mail SSRF guard is proven against link-local / mapped literals it refuses and LAN literals it allows
+smplwise_vms/backend/tests/test_wiskey_feed_ssrf_2600.py  # FEED-SSRF-NAVFIT-2600: the WisKey updates source SSRF guard is proven against private / link-local / mapped literals (synthetic; the guard under test refuses them)

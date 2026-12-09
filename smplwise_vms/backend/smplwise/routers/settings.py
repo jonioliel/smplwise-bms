@@ -271,12 +271,14 @@ class SettingsPatch(BaseModel):
     access_station_media_max_talk_s: int | None = Field(default=None, ge=1, le=86400, alias="access.station_media_max_talk_s")  # W10CLIENT-295 / WKDIRECT-295
     access_station_listen: str | None = Field(default=None, pattern="^(off|on|probe)$", alias="access.station_listen")  # WKAUDIN-295
     access_station_media_direct_v2: str | None = Field(default=None, pattern="^(off|on)$", alias="access.station_media_direct_v2")  # WISKEY-MEDIA-V2-2530: system_admin only
+    access_station_caps_only_when_read: str | None = Field(default=None, pattern="^(off|on)$", alias="access.station_caps_only_when_read")  # STATION-CAPS-2600 review fix: system_admin only
     devices_style: str | None = Field(default=None, pattern="^(smplwise|glass)$", alias="devices.style")
     devices_theme: str | None = Field(default=None, pattern="^(" + "|".join(DEVICE_THEMES) + ")$", alias="devices.theme")
     devices_default_view: str | None = Field(default=None, pattern="^(cards|tiles)$", alias="devices.default_view")
     devices_show_sensors: str | None = Field(default=None, pattern="^(true|false)$", alias="devices.show_sensors")
     devices_show_climate_strip: str | None = Field(default=None, pattern="^(true|false)$", alias="devices.show_climate_strip")
     devices_density: str | None = Field(default=None, pattern="^(comfortable|compact)$", alias="devices.density")
+    devices_phone_cameras_first: str | None = Field(default=None, pattern="^(true|false)$", alias="devices.phone_cameras_first")  # AREA-PHONE-CAMS-FIRST-2600
     devices_scheme: str | None = Field(default=None, pattern="^(light|dark|auto)$", alias="devices.scheme")
     devices_glass_scheme: str | None = Field(default=None, pattern="^(follow|light|dark)$", alias="devices.glass_scheme")  # 2.4.4
     devices_area_design: str | None = Field(default=None, pattern="^(tiles|sections)$", alias="devices.area_design")
