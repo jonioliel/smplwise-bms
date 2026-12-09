@@ -32,6 +32,8 @@ export class SwPage extends LitElement {
   @property({ type: Boolean, reflect: true, attribute: 'actions-inline' }) actionsInline = false;
   private actionsRo: ResizeObserver | null = null;
   private actionsSeen: Element[] = [];
+  /** REVIEW-2600C L1: the frame the next fit runs in (0 = none pending). */
+  private fitRaf = 0;
 
   /** AUDIT30-B2: the host carries `has-primary` while the primary slot holds an element (the phone keeps room for the floating action). */
   private onPrimarySlot = (e: Event) => {
@@ -214,9 +216,30 @@ export class SwPage extends LitElement {
     else if (this.actionsRo) this.unwatchActions();
   }
 
+  /** REVIEW-2600C L2: a page moved in the document (a re-parent, a screen cache, the development HMR path) watches its actions again -
+   * disconnectedCallback dropped the observer and `data-actions`, and updated() runs only when sw-page itself renders again. */
+  connectedCallback(): void {
+    super.connectedCallback();
+    if (this.hasUpdated && this.actionsInline) {
+      this.actionsSeen = [];
+      this.watchActions();
+    }
+  }
+
   disconnectedCallback(): void {
     super.disconnectedCallback();
     this.unwatchActions();
+  }
+
+  /** REVIEW-2600C L1: the observer only schedules the fit for the next frame (one per frame): a row / stack flip changes the padding of
+   * the very elements it observes, and a layout write inside the observer's own callback fires "ResizeObserver loop completed with
+   * undelivered notifications" (the rule of sw-fold-cards.ts: measure in the next frame, never inside the callback). */
+  private scheduleFit(): void {
+    if (this.fitRaf) return;
+    this.fitRaf = requestAnimationFrame(() => {
+      this.fitRaf = 0;
+      if (this.isConnected && this.actionsRo) this.fitActions();
+    });
   }
 
   /** CAMWALL-ONE-ROW-2600: measure again whenever the header, the title or one of the actions changes size (a label, a filter key that
@@ -227,7 +250,7 @@ export class SwPage extends LitElement {
     const slot = root.querySelector<HTMLSlotElement>('slot[name="actions"]');
     const els = [root.querySelector('header'), root.querySelector('.head'), ...(slot?.assignedElements() ?? [])].filter((e): e is Element => !!e);
     if (els.length === this.actionsSeen.length && els.every((e, i) => e === this.actionsSeen[i])) return;
-    this.actionsRo ??= new ResizeObserver(() => this.fitActions());
+    this.actionsRo ??= new ResizeObserver(() => this.scheduleFit());
     this.actionsRo.disconnect();
     for (const e of els) this.actionsRo.observe(e);
     this.actionsSeen = els;
@@ -239,6 +262,8 @@ export class SwPage extends LitElement {
   }
 
   private unwatchActions(): void {
+    if (this.fitRaf) cancelAnimationFrame(this.fitRaf);
+    this.fitRaf = 0;
     this.actionsRo?.disconnect();
     this.actionsRo = null;
     this.actionsSeen = [];
@@ -263,9 +288,11 @@ export class SwPage extends LitElement {
     // the header's end padding is the reserve in the row mode and 0 in the stack mode, where the title block carries the reserve instead
     const inner = header.clientWidth - px(hs.paddingInlineStart) - px(hs.paddingInlineEnd) - (stacked ? reserve : 0);
     const items = slot.assignedElements().filter((el) => getComputedStyle(el).display !== 'none' && !el.hasAttribute('hidden'));
+    // REVIEW-2600C M4: an action is laid out by its margin box (the wall's keys are 44 px hit boxes with a -3 px margin: a 38 px footprint)
     const widths = items.map((el) => {
       const cs = getComputedStyle(el);
-      return px(cs.flexGrow) > 0 ? px(cs.minInlineSize) || el.getBoundingClientRect().width : el.getBoundingClientRect().width;
+      const margins = px(cs.marginInlineStart) + px(cs.marginInlineEnd);
+      return (px(cs.flexGrow) > 0 ? px(cs.minInlineSize) || el.getBoundingClientRect().width : el.getBoundingClientRect().width) + margins;
     });
     const mode = actionsPlacement(widths, px(getComputedStyle(actions).columnGap), inner - title - px(hs.columnGap), inner + reserve);
     if (this.getAttribute('data-actions') !== mode) this.setAttribute('data-actions', mode);

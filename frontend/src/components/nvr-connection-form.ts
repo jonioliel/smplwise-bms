@@ -22,6 +22,7 @@ import {
 import { can, isApi, onRemote, LOCAL_ONLY_TEXT } from '../api/session';
 import { announceRestartPending } from './nvr-restart-banner';
 import { tr } from '../i18n/msg/components';
+import { loadPushHelp, pushHelpFailedPanel } from './recorder-push-help-lazy';
 import { confirmWord, confirmWordMatches } from '../i18n/confirm-words';
 import { hostBlockStyles, ltrStyles } from '../styles/fragments';
 import {
@@ -108,6 +109,8 @@ export class NvrConnectionForm extends LitElement {
   @state() private advancedOpen = false;
   /** RECORDER-PUSH-HELP-2600: the "איך מגדירים?" dialog of a Provision-ISR recorder's events mode (its code loads on the first press). */
   @state() private pushHelp = false;
+  /** REVIEW-2600C M2: the press could not load the dialog's code - the field says so, with a reload. */
+  @state() private pushHelpFailed = false;
 
   /** Phone: 44 px targets (the large button size) - the product's touch rule; elsewhere the compact size. */
   private readonly mq = window.matchMedia('(max-width: 767px)');
@@ -417,7 +420,7 @@ export class NvrConnectionForm extends LitElement {
       const cur = String(d.extra[key] ?? f.options?.[0]?.[0] ?? '');
       return html`<sw-field label=${label}><select data-conn-field=${key} @change=${(e: Event) => this.setDraft({ extra: { ...d.extra, [key]: (e.target as HTMLSelectElement).value } })}>
         ${(f.options ?? []).map(([val, lab]) => html`<option value=${val} ?selected=${val === cur}>${optionLabel(key, val, lab)}</option>`)}
-      </select>${key === 'event_mode' && d.vendor === 'provision_isr' && this.context !== 'add' ? html`<button type="button" slot="message" class="linkbtn helplink" data-conn-push-help aria-haspopup="dialog" @click=${() => this.openPushHelp()}>${tr('איך מגדירים?')}</button>` : nothing}</sw-field>`;
+      </select>${key === 'event_mode' && d.vendor === 'provision_isr' && this.context !== 'add' ? html`<button type="button" slot="message" class="linkbtn helplink" data-conn-push-help aria-haspopup="dialog" @click=${() => this.openPushHelp()}>${tr('איך מגדירים?')}</button>${this.pushHelpFailed ? html`<div slot="message">${pushHelpFailedPanel()}</div>` : nothing}` : nothing}</sw-field>`;
     }
     if (f.kind === 'bool') {
       return html`<label class="chk"><sw-toggle size="sm" labelHidden in-label label=${label} data-conn-field=${key} .checked=${d.extra[key] === true} @change=${(e: Event) => this.setDraft({ extra: { ...d.extra, [key]: toggled(e) } })}></sw-toggle>${label}</label>`;
@@ -431,7 +434,11 @@ export class NvrConnectionForm extends LitElement {
 
   /** RECORDER-PUSH-HELP-2600: the push setup steps (components/recorder-push-help.ts, loaded on the first press). */
   private openPushHelp() {
-    void import('./recorder-push-help').then(() => (this.pushHelp = true));
+    // REVIEW-2600C M2: the load settles - the dialog opens, or the field shows the failed line with "רענן את הדף" (no unhandled rejection)
+    void loadPushHelp().then((ok) => {
+      this.pushHelpFailed = !ok;
+      this.pushHelp = ok;
+    });
   }
 
   /** Write-only: a stored password is "הוגדרה סיסמה" with "שנה"; the input only ever holds what is being typed now. */

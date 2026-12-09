@@ -48,7 +48,7 @@ import { getAreaPresence, type AreaPresence } from '../api/building-presence'; /
 import { areaLineView, POLL_MS as PRESENCE_POLL_MS } from '../api/building-presence-logic';
 import { BP } from '../i18n/building-presence';
 import { LongListsController } from '../api/long-lists';
-import { bandRange, camMode, firstRowPx, pageOf, pagedCameras, phoneSlotPage, slotsPerPage, spanRows, swipeArms, trimSlots, type CamMode, type PathNode } from './area-cam-pages';
+import { CamTrim, bandRange, camMode, firstRowPx, pageOf, pagedCameras, phoneSlotPage, slotsPerPage, spanRows, swipeArms, type CamMode, type PathNode } from './area-cam-pages';
 import { stepPage, swipeStep } from './wall-paging';
 import { tr } from '../i18n/msg/devices';
 import { FrameCoalescer } from '../components/frame-coalescer';
@@ -723,15 +723,15 @@ export class DevicesArea extends LitElement {
   /** REVIEW-2600B finding 3: the slot pages remember the FIRST CAMERA shown (0-based index of the paged cameras; -1 = the cards page of
    * a cameras-first phone), not a page number: a new page size (rotation, the phone's address bar) keeps that camera in view. */
   @state() private camAnchor = 0;
-  @state() private camAvail = Math.max(240, window.innerHeight - 220);
-  /** REVIEW-2600B finding 3: the drawn slots' height and one full row of them (px), and the trim's progress: the scroll height after
-   * the last shrink (a shrink that did not lower it stops the trim until the page size changes). */
+  /** REVIEW-2600C M1: the slot page's height budget and the trim's progress (area-cam-pages.ts CamTrim: the visible page area it was
+   * measured from, the scroll height after the last shrink, the stop). camAvail mirrors camTrim.avail so a change draws again; another
+   * area in this element resets both (resetAreaState). */
+  private readonly camTrim = new CamTrim(() => Math.max(240, window.innerHeight - 220));
+  @state() private camAvail = this.camTrim.avail;
+  /** REVIEW-2600B finding 3: the drawn slots' height and one full row of them (px). */
   private camSlotsPx = 0;
   private camRowPx = 0;
-  private camTrimLast = 0;
-  private camTrimStop = false;
-  /** The visible page area camAvail was last measured from, and the rAF of the overflow trim (trimCamPage). */
-  private camBase = 0;
+  /** The rAF of the overflow trim (trimCamPage). */
   private camTrimRaf = 0;
   /** What the last render drew (the pager, the keys and the swipe read it). */
   private cams: { mode: CamMode; order: string[]; pages: number; page: number; from: number; to: number; cards?: boolean; per?: number; withCards?: boolean } = { mode: 'all', order: [], pages: 1, page: 0, from: 0, to: 0 };
@@ -836,19 +836,10 @@ export class DevicesArea extends LitElement {
   private trimCamPage = () => {
     this.camTrimRaf = 0;
     // AREA-PHONE-CAMS-FIRST-2600: the cards page of a cameras-first phone holds no slots - its height says nothing about them
-    if (this.cams.mode !== 'slots' || this.cams.cards || !this.isConnected || !this.lists.paged || this.camTrimStop) return;
+    if (this.cams.mode !== 'slots' || this.cams.cards || !this.isConnected || !this.lists.paged || this.camTrim.stop) return;
     const sc = scrollParentOf(this) ?? (document.scrollingElement as HTMLElement | null);
     if (!sc) return;
-    const over = sc.scrollHeight - sc.clientHeight;
-    if (over <= 4) return;
-    if (this.camTrimLast && sc.scrollHeight >= this.camTrimLast) {
-      this.camTrimStop = true; // the last shrink did not help: what overflows is not the camera slots
-      return;
-    }
-    const next = trimSlots(this.camAvail, over, this.camSlotsPx, this.camRowPx);
-    if (next >= this.camAvail) return;
-    this.camTrimLast = sc.scrollHeight;
-    this.camAvail = next;
+    if (this.camTrim.step(sc.scrollHeight, sc.clientHeight, this.camSlotsPx, this.camRowPx)) this.camAvail = this.camTrim.avail;
   };
 
   protected updated() {
@@ -859,12 +850,8 @@ export class DevicesArea extends LitElement {
     if (this.cams.mode === 'slots') {
       const sc = scrollParentOf(this);
       const base = Math.max(160, Math.round((sc?.clientHeight || window.innerHeight) - 24));
-      if (Math.abs(base - this.camBase) > 8) {
-        this.camBase = base;
-        this.camAvail = base;
-        this.camTrimLast = 0;
-        this.camTrimStop = false;
-      }
+      this.camTrim.rebase(base);
+      if (this.camAvail !== this.camTrim.avail) this.camAvail = this.camTrim.avail;
       if (!this.camTrimRaf) this.camTrimRaf = window.requestAnimationFrame(this.trimCamPage);
     }
     if (!this.fitRaf) this.fitRaf = window.requestAnimationFrame(this.measureFit);
@@ -1597,6 +1584,10 @@ export class DevicesArea extends LitElement {
     this.coverGroupPosition = 50;
     this.bandPage = 0;
     this.camAnchor = 0;
+    // REVIEW-2600C M1: the old area's camera-page trim (its stop, last scroll height and shrunk budget) must not carry over - the new
+    // area's slot page starts from the whole visible area and is trimmed again, so it never scrolls
+    this.camTrim.reset();
+    this.camAvail = this.camTrim.avail;
     this.bandCams = undefined;
     this.fitKey = '';
   }

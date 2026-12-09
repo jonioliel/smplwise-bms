@@ -174,6 +174,58 @@ export function trimSlots(avail: number, over: number, slotsPx: number, rowPx: n
   return next < avail ? next : avail;
 }
 
+/** REVIEW-2600C M1: the camera slot page's height budget and the progress of its overflow trim (devices-area.ts trimCamPage), as one
+ * state machine. `avail` is the height a page of slots may take; `base` the visible page area it was last measured from; `last` the
+ * page's scroll height after the last shrink; `stop` set when a shrink did not lower it (what overflows is not the slots).
+ * - `rebase` (every update): a new visible page area (resize, rotation) starts over from the whole of it.
+ * - `step` (one trim pass, in the frame after a render): returns true when `avail` changed.
+ * - `reset` (another area in the same element, resetAreaState): forgets the old area's trim entirely. Before this, the old area's stop
+ *   flag, last scroll height and shrunk budget survived a move to another area with the same viewport, so the new area's camera page
+ *   was never trimmed and the area screen scrolled (the owner's no-scroll rule for control screens). `base = 0` makes the next
+ *   `rebase` start over. */
+export class CamTrim {
+  avail: number;
+  base = 0;
+  last = 0;
+  stop = false;
+  private readonly initial: () => number;
+
+  constructor(initial: () => number) {
+    this.initial = initial;
+    this.avail = initial();
+  }
+
+  reset(): void {
+    this.base = 0;
+    this.avail = this.initial();
+    this.last = 0;
+    this.stop = false;
+  }
+
+  rebase(base: number): void {
+    if (Math.abs(base - this.base) <= 8) return;
+    this.base = base;
+    this.avail = base;
+    this.last = 0;
+    this.stop = false;
+  }
+
+  step(scrollHeight: number, clientHeight: number, slotsPx: number, rowPx: number): boolean {
+    if (this.stop) return false;
+    const over = scrollHeight - clientHeight;
+    if (over <= 4) return false;
+    if (this.last && scrollHeight >= this.last) {
+      this.stop = true; // the last shrink did not help: what overflows is not the camera slots
+      return false;
+    }
+    const next = trimSlots(this.avail, over, slotsPx, rowPx);
+    if (next >= this.avail) return false;
+    this.last = scrollHeight;
+    this.avail = next;
+    return true;
+  }
+}
+
 /** REVIEW-2600B finding 3: the page that keeps camera `anchor` (0-based index of the first camera the viewer was looking at) in view
  * with `per` cameras a page - a new page size (rotation, the phone's address bar) never swaps the cameras on screen. */
 export function pageOf(anchor: number, per: number): number {

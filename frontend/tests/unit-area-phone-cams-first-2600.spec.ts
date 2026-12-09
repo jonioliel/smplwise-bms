@@ -208,7 +208,8 @@ test('review fixes wired: the swipe guard, the hidden filter, the trim stop and 
   expect(area).toMatch(/if \(!swipeArms\(e\.composedPath\(\) as unknown as PathNode\[\]\)\)/);
   expect(area).toMatch(/const camList = shownCams \? pagedCameras\(cameraKeys, \(k\) => !shownCams\.has\(k\)\) : cameraKeys;/);
   expect(area).toMatch(/renderCamRange\(camList\.length\)/);
-  expect(area).toMatch(/!this\.lists\.paged \|\| this\.camTrimStop\) return;/);
-  expect(area).toMatch(/if \(this\.camTrimLast && sc\.scrollHeight >= this\.camTrimLast\)/);
+  // REVIEW-2600C M1: the trim's stop and last scroll height live in CamTrim (area-cam-pages.ts; unit-review-2600c-fixes.spec.ts)
+  expect(area).toMatch(/!this\.lists\.paged \|\| this\.camTrim\.stop\) return;/);
+  expect(area).toMatch(/this\.camTrim\.step\(sc\.scrollHeight, sc\.clientHeight, this\.camSlotsPx, this\.camRowPx\)/);
   expect(area).not.toMatch(/this\.camAvail - over - 8/);
 });

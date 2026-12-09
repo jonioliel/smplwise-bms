@@ -1014,4 +1014,8 @@ export const en = {
   'הוספת מצלמות': 'Add cameras',
   'סמנו מצלמה אחת או כמה: ערוצי NVR או מצלמות של המערכת': 'Mark one camera or several: NVR channels or system cameras',
   'מצלמות {from}–{to} מתוך {total}': 'Cameras {from}–{to} of {total}',
+  // REVIEW-2600C-FIXES (L5): the area layout editor's camera picker did not load
+  'בחירת המצלמות לא נטענה': 'The camera picker did not load',
+  'רעננו את הדף ונסו שוב': 'Reload the page and try again',
+  'רענן את הדף': 'Reload the page',
 };

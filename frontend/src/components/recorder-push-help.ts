@@ -205,6 +205,12 @@ export class RecorderPushHelp extends LitElement {
       cursor: pointer;
       flex: none;
     }
+    /* REVIEW-2600C L6: "הצג" / "הסתר" and "העתק" sit side by side - 44 px targets for a finger (the phone, a touch tablet) */
+    @media (pointer: coarse) {
+      .linkbtn {
+        min-block-size: var(--sw-check-touch);
+      }
+    }
     .load {
       display: flex;
       align-items: center;

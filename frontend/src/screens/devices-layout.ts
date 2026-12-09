@@ -5,6 +5,8 @@ import { styleMap } from 'lit/directives/style-map.js';
 import '../components/sw-button';
 import '../components/sw-dialog';
 import '../components/sw-icon';
+import '../components/sw-state-panel';
+import { reloadPage } from '../components/chunk-loader';
 import type { IconName } from '../components/sw-icon';
 import { api, ApiError, describeError, post, put } from '../api/client';
 import { can, canAnywhere, cap, isApi } from '../api/session';
@@ -462,6 +464,8 @@ export class DevicesLayoutController implements ReactiveController {
   /** Cameras the library can offer (null until read), and the camera picker's target ('' = a new card, else the card's key). */
   camCount: number | null = null;
   camPick: { key: string } | null = null;
+  /** REVIEW-2600C L5: the picker's chunk did not load while the camera dialog was open (the dialog says so, with a reload). */
+  camPickFailed = false;
   undo: { label: string; snapshot: Record<string, LayoutItem> } | null = null;
   /** Slice 6c: the card whose device tiles are being arranged ("סידור התקנים"), and its selected tile. */
   tileCard: string | null = null;
@@ -881,15 +885,28 @@ export class DevicesLayoutController implements ReactiveController {
 
   /** The camera picker's dialog: choosing a camera for a new card, or replacing the selected card's camera. */
   private renderCameraPicker(): TemplateResult {
-    if (!this.camPick) return html`<sw-dialog data-layout-camera-pick="closed"></sw-dialog>`;
-    void loadCameraPicker(); // the picker's chunk (usually already there: every camera card asks for it)
+    if (!this.camPick) {
+      this.camPickFailed = false; // the next open asks for the chunk again
+      return html`<sw-dialog data-layout-camera-pick="closed"></sw-dialog>`;
+    }
+    // the picker's chunk (usually already there: every camera card asks for it). REVIEW-2600C L5: a failed load draws the failed state,
+    // not a blank dialog, and is not asked for again while this dialog stays open (no loop of failed fetches)
+    if (!this.camPickFailed) {
+      void loadCameraPicker().then((ok) => {
+        if (ok || !this.camPick) return;
+        this.camPickFailed = true;
+        this.update();
+      });
+    }
     const close = () => {
       this.camPick = null;
       this.update();
     };
     return html`<sw-dialog open data-layout-camera-pick="open" heading=${this.camPick.key ? tr('בחירת מצלמה אחרת') : tr('הוספת מצלמות')} subheading=${this.camPick.key ? tr('ערוץ של ה־NVR או מצלמה של המערכת') : tr('סמנו מצלמה אחת או כמה: ערוצי NVR או מצלמות של המערכת')} @close=${close}>
       <div style="padding:0 16px 12px">
-        ${this.camPick.key
+        ${this.camPickFailed
+          ? html`<sw-state-panel compact state="error" data-layout-camera-pick-failed heading=${tr('בחירת המצלמות לא נטענה')} hint=${tr('רעננו את הדף ונסו שוב')} actionLabel=${tr('רענן את הדף')} @action=${reloadPage}></sw-state-panel>`
+          : this.camPick.key
           ? html`<devices-camera-picker .value=${this.cameraOfDraft(this.camPick.key) ?? null} @camera-picked=${(e: CustomEvent<{ source: CameraSource; name: string }>) => this.onCameraPicked(e.detail.source, e.detail.name)}></devices-camera-picker>`
           : html`<devices-camera-picker multi .taken=${this.draftCameras()} .room=${MAX_AREA_CAMERAS - this.draftCameras().length} @cameras-picked=${(e: CustomEvent<{ cameras: { source: CameraSource; name: string }[] }>) => this.onCamerasPicked(e.detail.cameras)}></devices-camera-picker>`}
       </div>
