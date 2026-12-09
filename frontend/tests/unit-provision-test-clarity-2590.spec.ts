@@ -79,7 +79,7 @@ test('an unknown reason (a newer server) falls back to the code line; the ok lin
 
 test('the TLS token is shown only as a fixed OpenSSL word', () => {
   expect(tlsDetail({ tls_error: 'DH_KEY_TOO_SMALL' })).toBe('TLS: DH_KEY_TOO_SMALL');
-  expect(tlsDetail({ tls_error: 'refused by 10.0.0.5' })).toBe('');
+  expect(tlsDetail({ tls_error: 'refused by 192.0.2.5' })).toBe('');
   expect(tlsDetail({})).toBe('');
 });
 

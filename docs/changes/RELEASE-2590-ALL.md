@@ -406,3 +406,64 @@ live site, NVR, Home Assistant or WisKey contact.
 
 The 2.58.0-stamped build of `5e5c64366` is replaced; its scratch map archive is deleted. Commits after `1186d8fc2`: this note only (no
 stamp input). No tag.
+
+## 12. Gate run 2 failures and fixes
+
+Gate run 2 (`--full`, `ea875e9db`, 192 min) failed with 32 test failures, 0 hard failures. Reports on the runner:
+`~/smplwise-results/gate_release-2590-all_ea875e9db.{gate2.md,md,json}`, logs in `gate_release-2590-all_ea875e9db.logs/`, unit log
+`gate2_2580_run2590r2.log`. All 32 are stale tests or unrecorded test-side lists; **no product file changed** (`frontend/src`,
+`smplwise_vms/backend/smplwise` untouched), so the shipped UI of `1186d8fc2` stays valid and was not rebuilt.
+
+### 12.1 The failures, one by one
+
+| failure | cause | fix |
+|---|---|---|
+| `layout-skin-qa-2403.spec.ts:458` [desktop] x12 ("desktop wall - the tag sits top-start"; crystal light as a timeout) | Stale test. CAMWALL-SCALE-2590's `media.wall_mse_fallback` (default on, section 10.5) plays a WebRTC wall tile as `auto`; an `auto` tile whose sub stream is remembered dead (c1 and c2 of `helpers/skin-qa-wall.ts`) opens **main over MSE first** (`planSteps` + `mainFirst`, VIDEO-SUB-FALLBACK-2402). The drawn fake media never plays MSE, so the player stayed "connecting" and `tagFacts`' 20 s wait for "playing" ran out. Reproduced on the runner at `ca1146887` before the change. | `2c664d8b5`: the helper's settings mock sets `media.wall_mse_fallback: 'false'`, as `evidence-webrtc-only` (`57e78183e`) and the three specs of `474d55c11` already do. The tag, its place and its look are unchanged. |
+| `layout-skin-qa-2403.spec.ts:335` [mobile] x12 (phone toolbar, 180 s timeout) | The same helper: the second `tagFacts` (labels bar, three columns) waited on a tile that never played and the test hit its 180 s cap (runner base run: timeout at line 410). | The same helper change. |
+| `evidence-multi-nvr.spec.ts:127` [desktop, tablet, mobile] | Stale test. The wall page has no subheading since CAMWALL-SCALE-2590's slim toolbar (owner 08.12; `live-wall.ts`: "no subheading (the count is in the pager and the footer)"); the spec still read `subheading` = `/^3 מצלמות/`. | `2c664d8b5`: the recorder filter is proven by the tiles - three, all `w-cam-*` of the second recorder. |
+| `layout-skin-qa-followup-2404.spec.ts:101` [mobile] | The helper again: the remote half (ladder of the remote channel) passed; the local three-column half waited on an `auto` tile opening main over MSE. | The same helper change. |
+| `test_audited_refusals_sa2_04.py::test_ratchet_services_unaudited_403s_only_go_down` | WISKEY-PKG-2590's `ha_client.call_service` guard. | Already fixed by `ca1146887` (baseline entry with its reason); confirmed passing (12.3). |
+| `test_gate_always_run.py::test_every_package_scanner_is_listed_or_reviewed` | `test_wiskey_pkg_2590.py` walks the bridge source trees (`rglob("*.py")` over the integration and its add-on mirror) and was on neither list. | `4987093fb`: listed in `gate_always_run.json` `backend` with its reason (it then runs in every gate). |
+| `test_no_ip_literals.py::test_no_unlisted_private_ip_literals` | Private literals in four new 2.59 test files. | `4987093fb`: `test_provision_test_clarity_2590.py` (2 lines) and `unit-provision-test-clarity-2590.spec.ts` (1 line) only need an address inside a free-text error - now RFC 5737 `192.0.2.x`; `test_webrtc_reach_2590.py` (the ICE candidate classifier needs RFC 1918 / CGNAT candidates) and `test_wiskey_pkg_2590.py` (the verifier must refuse a file carrying a private LAN address) added to `ip_literal_allowlist.txt` with their reasons. |
+| `test_remote_access.py::test_every_route_needs_a_remote_session` | `GET /api/v1/system/video-services/webrtc-reach` (WEBRTC-REACH-2590) answers the uniform 404 on the remote channel by design - it sits under `remote_channel`'s local-only `/api/v1/system/video-services` prefix (its own remote 404 is in `test_webrtc_reach_2590.py`) - but was missing from the test's `BLOCKED_ON_REMOTE`. | `4987093fb`: added to the list with that reason. |
+
+The 27 flaky entries of the report (failed once, passed alone) were not touched.
+
+### 12.2 Commits
+
+| commit | what |
+|---|---|
+| `4987093fb` | `fix(test)`: the three backend repository guards (always-run list, IP literals, remote-route list) |
+| `2c664d8b5` | `fix(test)`: `helpers/skin-qa-wall.ts` wall fallback off; `evidence-multi-nvr` wall filter by tiles |
+| this note | section 12 |
+
+### 12.3 Results (real runs)
+
+Runner, `~/work/fix2590h_1` (`ca1146887` + the fixes as a patch, then checked out at `2c664d8b5`), preview server on `127.0.0.1`,
+Playwright `--retries=0`, 3 workers:
+
+| check | result |
+|---|---|
+| base run before the change (`ca1146887`): `layout-skin-qa-2403` :458 classic + crystal light, :335 classic light, `evidence-multi-nvr:127` desktop, `layout-skin-qa-followup-2404:101` mobile | all 5 failed as in the gate (reproduced) |
+| `layout-skin-qa-2403.spec.ts`, desktop + tablet + mobile | 74 passed, 148 skipped (project guards) |
+| `evidence-multi-nvr.spec.ts`, desktop + tablet + mobile | 18 passed |
+| `layout-skin-qa-followup-2404.spec.ts`, desktop + tablet + mobile | 25 passed, 50 skipped |
+| `pixel-skin-qa-followup-2404` / `pixel-skin-qa-2403`, all three projects | 5 passed / 5 passed |
+| `layout-multi-nvr.spec.ts`, all three projects (at `2c664d8b5`) | 4 passed, 8 skipped |
+| wall / kiosk, desktop + mobile: `evidence-mobile-wall-kiosk` 8, `evidence-kiosk-polish` 8, `evidence-camwall-scale-2590` 27, `wall-live-count` 10, `evidence-wall` 22, `evidence-wall-hide` 3, `evidence-wall-live-cap` 25, `evidence-wall-phone` 10, `evidence-wall-pano` 4, `evidence-wall-alerts` 10, `evidence-wall-answers-2400` 11, `evidence-wall-followups-2390` 20, `evidence-wall-plan` 16, `evidence-webrtc-only` 13, `evidence-video-sub-fallback-2402` 6, `evidence-video-transport-2400` 9, `pixel-wall-followups-2390` 5, `pixel-wall-plan` 8 | all passed, 0 failed |
+| `evidence-kiosk`, `evidence-kiosk-principal` | 2 / 4 skipped (live-only specs) - NOT_RUN |
+| node unit `unit-provision-test-clarity-2590.spec.ts` | 10 passed |
+| backend: `test_audited_refusals_sa2_04`, `test_gate_always_run`, `test_no_ip_literals`, `test_remote_access`, `test_webrtc_reach_2590`, `test_provision_test_clarity_2590`, `test_wiskey_pkg_2590` (`.venv`, Python 3.12) | 247 passed |
+| at `2c664d8b5`: `npm run build` (tsc + vite), `bundle-budget.mjs --dir dist --enforce` | OK; entry gzip 665,848 / raw 2,293,879 (within 670,000 / 2,316,000) |
+| `lazy-tags-check.mjs`, `npm run typecheck`, `npm run lint` | OK / exit 0 / exit 0 |
+| `release_check.py` | shipped UI arx-shell-2.59.0 = config 2.59.0; build stamp = this checkout's inputs (2192 files, `f9f42072f112...`); RESULT: ready for the owner's approval (only the `v2.59.0` tag missing) |
+| `engine_sync.py check --ref origin/release/2590-all` | installed gate tooling matches the tree (exit 0) |
+
+PC (Windows, Python 3.12 `.venv`, Node 24.21.0): the six backend files above without `test_wiskey_pkg_2590` exit 0; `tsc --noEmit`
+exit 0; `npm run typecheck` exit 0.
+
+### 12.4 Next step and NOT_RUN
+
+Next: `~/gate2/release_gate2.sh release/2590-all --after /home/sw/smplwise-results/gate_release-2590-all_ea875e9db.json` (the lead
+starts it). NOT_RUN: the gate itself, the full backend suite, the full node unit lane, every preview / pixel spec outside 12.3, any live
+site, NVR, Home Assistant or WisKey contact. No version bump, no tag.

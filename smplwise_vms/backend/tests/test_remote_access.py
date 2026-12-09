@@ -559,6 +559,8 @@ BLOCKED_ON_REMOTE = {("POST", "/api/v1/ha/bridge/ping"), ("POST", "/api/v1/ha/br
                      # HEALTH-GO2RTC-FOLLOWUP-2431: the video service list and choice (the address every live / playback path uses) - local sessions only
                      ("GET", "/api/v1/system/video-services"), ("PUT", "/api/v1/system/video-services/selection"),
                      ("DELETE", "/api/v1/system/video-services/selection"),
+                     # WEBRTC-REACH-2590: the WebRTC reach check sits under the same local-only prefix (its own remote 404 is in test_webrtc_reach_2590.py)
+                     ("GET", "/api/v1/system/video-services/webrtc-reach"),
                      # USR2 P3: the service identity (which Home Assistant user acts for Arx-only users) - local sessions only
                      ("GET", "/api/v1/identity/service-identity"), ("PUT", "/api/v1/identity/service-identity"),
                      # SVCIDENT3: the runnable switch is local-only too (prefix-blocked in remote_channel; the remote 404 is asserted in test_service_identity_runnable.py)
