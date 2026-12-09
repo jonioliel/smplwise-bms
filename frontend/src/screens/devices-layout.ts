@@ -157,7 +157,7 @@ export const COLS: Record<LayoutVariant, number> = { desktop: 12, phone: 4 };
 const ROW_PX = 8;
 /** The gap left between cards the editor places (2 rows = 16 px). */
 const GAP_ROWS = 2;
-/** The lowest row an item may start on - the server's MAX_ROW (routers/device_layouts.py; AREA-CAMS-PAGING-2600: 9000, was 4000). */
+/** The lowest row an item may start on - the server's MAX_ROW (routers/device_layouts.py; AREA-CAMS-LIMITS-2590: 9000, was 4000). */
 const MAX_ROW = 9000;
 const PHONE_MQ = '(max-width: 767px)';
 
