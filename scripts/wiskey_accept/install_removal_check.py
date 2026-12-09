@@ -617,6 +617,15 @@ def read_driver_json(path):
 
 
 # --- runner state ---------------------------------------------------------------------------------------------------------
+def read_only_dirs(python, *, prebuilt):
+    """What the sandbox mounts read-only for the interpreter: the RESOLVED installation (bin/python3.14.10 is a symlink in
+    the harness folder - its unresolved parent would expose that whole folder); for a prebuilt venv also the venv itself."""
+    dirs = {Path(python).resolve().parent.parent}
+    if prebuilt:
+        dirs.add(Path(os.path.abspath(python)).parent.parent)
+    return sorted(dirs, key=str)
+
+
 def foreign_units(listing, own_cgroup):
     """Unit names of a `systemctl list-units --plain --no-legend` listing, without the unit named in our own cgroup path."""
     units = [ln.split()[0] for ln in listing.splitlines() if ln.strip()]
@@ -861,9 +870,7 @@ def main(argv=None):
         py_for_dirs = str(Path(py_for_dirs).resolve())
         if a.python:
             a.python = str(Path(a.python).resolve())
-    # the interpreter's installation (and, for a prebuilt venv, the venv itself) is mounted read-only
-    py_dirs = [] if a.isolation == "none" else sorted({Path(py_for_dirs).parent.parent,
-                                                       Path(py_for_dirs).resolve().parent.parent}, key=str)
+    py_dirs = [] if a.isolation == "none" else read_only_dirs(py_for_dirs, prebuilt=bool(a.ha_python))
     base_env = {"HOME": str(home), "TMPDIR": str(tmp), "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8",
                 "PATH": "/usr/local/bin:/usr/bin:/bin", "XDG_CACHE_HOME": str(home / ".cache"),
                 "PIP_DISABLE_PIP_VERSION_CHECK": "1", "PYTHONUNBUFFERED": "1", "PIP_NO_INDEX": "1"}

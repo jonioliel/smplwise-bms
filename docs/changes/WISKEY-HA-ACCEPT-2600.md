@@ -217,7 +217,8 @@ Every HA phase and the venv build run through `run_vendor_acceptance.build_comma
 `--isolation landlock` (systemd-run --user + Landlock/seccomp, TCP only to ports >= 1024) or `--isolation system-user`
 (`wiskeyrun`, `ProtectHome=tmpfs`, `ProtectSystem=strict`, `NoNewPrivileges`, `RestrictSUIDSGID`, `IPAddressDeny=any` +
 localhost; the run's `box/` is handed over before and taken back after every phase), `MemoryMax=4G` default, 15 min per
-HA phase, 30 min for the venv. The Python 3.14.10 installation is mounted read-only, the wheelhouse read-only in the venv
+HA phase, 30 min for the venv. The RESOLVED Python 3.14.10 installation is mounted read-only (not the folder of the
+`bin/python3.14.10` symlink, which would expose the whole harness folder; a prebuilt `--ha-python` venv is added), the wheelhouse read-only in the venv
 phase only. Run ids `wkha-rm-...` (the sudoers rule wants `wkha-`). `PYTHONDONTWRITEBYTECODE=1` in the HA phases.
 
 ### What a row checks
@@ -283,7 +284,7 @@ the same synthetic integration, clean and leaky, on the real HA 2026.11.1 with t
 Results (09.12, actually run):
 
 - PC (Windows 11, Python 3.12.10, cryptography 50.0.2): `python scripts/wiskey_accept/selftest_install_removal_check.py`
-  -> **24 run, 22 OK, 2 skipped** (the two real-HA tests: no HA on the PC). The existing harness self-test on the same
+  -> **25 run, 22 OK, 3 skipped** (the two real-HA tests: no HA on the PC; the read-only-mount test: POSIX symlinks). The existing harness self-test on the same
   branch: 33 run, OK, 4 skipped (unchanged by this work). A deliberate run of the real driver on the PC (no HA installed)
   ends `ERROR` "No module named 'homeassistant'" with every row `NOT_RUN` - the failure path, not an HA test.
 - Runner: **NOT_RUN** - the runner was busy with the 2.60 Playwright work, and a vendor HA run is waiting for it.

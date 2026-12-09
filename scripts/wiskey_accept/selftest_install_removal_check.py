@@ -482,6 +482,24 @@ class TestPieces(unittest.TestCase):
             self.assertEqual(keep, ["homeassistant==2026.11.1", "aiohttp==3.14.5"])
             self.assertEqual(dropped, ["Hikvision_Intercom==2.0.1"])
 
+    @unittest.skipUnless(hasattr(os, "symlink") and os.name == "posix", "symlinks: POSIX only")
+    def test_read_only_mount_is_the_resolved_interpreter_only(self):
+        with tempfile.TemporaryDirectory() as d:
+            real = Path(d) / "uv" / "cpython-3.14.10" / "bin"
+            real.mkdir(parents=True)
+            (real / "python3.14").write_text("", encoding="utf-8")
+            harness = Path(d) / "wiskey-accept" / "bin"
+            harness.mkdir(parents=True)
+            os.symlink(real / "python3.14", harness / "python3.14.10")
+            dirs = irc.read_only_dirs(str(harness / "python3.14.10"), prebuilt=False)
+            self.assertEqual(dirs, [(Path(d) / "uv" / "cpython-3.14.10").resolve()])
+            venv = Path(d) / "ha-venv" / "bin"
+            venv.mkdir(parents=True)
+            os.symlink(real / "python3.14", venv / "python")
+            dirs = irc.read_only_dirs(str(venv / "python"), prebuilt=True)
+            self.assertIn(Path(d) / "ha-venv", dirs)
+            self.assertNotIn(Path(d) / "wiskey-accept", dirs)
+
     def test_busy_guard_ignores_its_own_unit(self):
         listing = ("wkha-rm-outer.service loaded active running /usr/bin/python3 ...\n"
                    "wkha-rc21-outer.service loaded active running /usr/bin/python3 ...\n")
