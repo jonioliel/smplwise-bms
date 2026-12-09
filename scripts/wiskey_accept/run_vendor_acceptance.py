@@ -1247,53 +1247,56 @@ def main(argv=None):
                         "read_only": [str(p) for p in ro], "read_write": [str(p) for p in rw],
                         "system_user": a.system_user}
     res["run"] = {"timeout_s": timeout_s, "memory_max": a.memory_max}
+    # read before box/ is handed over: in system-user mode box/ is 0700 and owned by the dedicated user until take_back
+    has_build_lock = (dcopy / "requirements-build.lock.txt").exists()
     if a.isolation == "system-user":
         # ProtectHome=tmpfs hides /home except the bound paths: use the real interpreter, not a symlink beside it
         a.python = str(Path(a.python).resolve())
         hand_over(box, a.system_user)
 
-    # phase 1: prefetch the locked requirements into the shared wheelhouse (pip only, no vendor code)
-    if a.network == "offline":
-        wh.mkdir(parents=True, exist_ok=True)
-        venv = box / "prefetch-venv"
-        reqs = ["-r", str(dcopy / "requirements-ha.lock.txt")]
-        if (dcopy / "requirements-build.lock.txt").exists():
-            reqs += ["-r", str(dcopy / "requirements-build.lock.txt")]
-        vpy = venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
-        script = (f"set -e; {sh_quote(a.python)} -m venv {sh_quote(venv.as_posix())}; "
-                  f"{sh_quote(vpy.as_posix())} -m pip download --no-deps --dest {sh_quote(wh.as_posix())} "
-                  + " ".join(sh_quote(Path(x).as_posix() if x != '-r' else x) for x in reqs))
-        pc = Path(a.pip_cache).resolve() if a.pip_cache else None
-        if pc:
-            pc.mkdir(parents=True, exist_ok=True)
-        env1 = dict(base_env, PIP_CACHE_DIR=str(pc or (home / ".cache" / "pip")))
-        rw1 = rw + [wh] + ([pc] if pc else [])
-        ro1 = [p for p in ro if p != wh]
-        argv1 = build_command(a.isolation, [a.bash, "-c", script], unit=f"{run_id}-prefetch", run_dir=box,
-                              memory_max="4G", swap_max=a.swap_max, timeout_s=3600, ro=ro1, rw=rw1, net="any",
-                              env=env1, python_for_sandbox=a.sandbox_python, system_user=a.system_user)
-        rc1, to1, st1, sec1 = run_phase(argv1, log_path, 3600, env1, a.isolation, f"{run_id}-prefetch", a.system_user)
-        res["prefetch"] = {"exit_code": rc1, "timed_out": to1, "unit_state": st1, "seconds": sec1}
-        if rc1 != 0 or to1:
-            res["reasons"].append(f"prefetch of the locked requirements failed (exit {rc1}); see harness.log")
+    try:
+        # phase 1: prefetch the locked requirements into the shared wheelhouse (pip only, no vendor code)
+        if a.network == "offline":
+            wh.mkdir(parents=True, exist_ok=True)
+            venv = box / "prefetch-venv"
+            reqs = ["-r", str(dcopy / "requirements-ha.lock.txt")]
+            if has_build_lock:
+                reqs += ["-r", str(dcopy / "requirements-build.lock.txt")]
+            vpy = venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+            script = (f"set -e; {sh_quote(a.python)} -m venv {sh_quote(venv.as_posix())}; "
+                      f"{sh_quote(vpy.as_posix())} -m pip download --no-deps --dest {sh_quote(wh.as_posix())} "
+                      + " ".join(sh_quote(Path(x).as_posix() if x != '-r' else x) for x in reqs))
+            pc = Path(a.pip_cache).resolve() if a.pip_cache else None
+            if pc:
+                pc.mkdir(parents=True, exist_ok=True)
+            env1 = dict(base_env, PIP_CACHE_DIR=str(pc or (home / ".cache" / "pip")))
+            rw1 = rw + [wh] + ([pc] if pc else [])
+            ro1 = [p for p in ro if p != wh]
+            argv1 = build_command(a.isolation, [a.bash, "-c", script], unit=f"{run_id}-prefetch", run_dir=box,
+                                  memory_max="4G", swap_max=a.swap_max, timeout_s=3600, ro=ro1, rw=rw1, net="any",
+                                  env=env1, python_for_sandbox=a.sandbox_python, system_user=a.system_user)
+            rc1, to1, st1, sec1 = run_phase(argv1, log_path, 3600, env1, a.isolation, f"{run_id}-prefetch", a.system_user)
+            res["prefetch"] = {"exit_code": rc1, "timed_out": to1, "unit_state": st1, "seconds": sec1}
+            if rc1 != 0 or to1:
+                res["reasons"].append(f"prefetch of the locked requirements failed (exit {rc1}); see harness.log")
 
-    # phase 2: the vendor script, from the read-only copy of the delivery
-    env2 = dict(base_env)
-    if a.network == "offline":
-        env2.update({"PIP_NO_INDEX": "1", "PIP_FIND_LINKS": wh.as_posix()})
-    inner = [a.bash, (dcopy / "run_ha_acceptance.sh").as_posix(), src.as_posix(), arx.as_posix(), evidence.as_posix(),
-             a.python]
-    argv2 = build_command(a.isolation, inner, unit=run_id, run_dir=box, memory_max=a.memory_max,
-                          swap_max=a.swap_max, timeout_s=timeout_s, ro=ro, rw=rw,
-                          net="no-low-ports" if a.network == "offline" else "any", env=env2,
-                          python_for_sandbox=a.sandbox_python, system_user=a.system_user)
-    res["run"]["argv"] = argv2
-    rc, timed_out, st, secs = run_phase(argv2, log_path, timeout_s, env2, a.isolation, run_id, a.system_user)
-    res["run"].update({"exit_code": rc, "timed_out": timed_out, "unit_state": st, "seconds": secs,
-                       "sandbox_failed": rc == 120 and not evidence.exists()})
-
-    if a.isolation == "system-user":
-        take_back(box)
+        # phase 2: the vendor script, from the read-only copy of the delivery
+        env2 = dict(base_env)
+        if a.network == "offline":
+            env2.update({"PIP_NO_INDEX": "1", "PIP_FIND_LINKS": wh.as_posix()})
+        inner = [a.bash, (dcopy / "run_ha_acceptance.sh").as_posix(), src.as_posix(), arx.as_posix(), evidence.as_posix(),
+                 a.python]
+        argv2 = build_command(a.isolation, inner, unit=run_id, run_dir=box, memory_max=a.memory_max,
+                              swap_max=a.swap_max, timeout_s=timeout_s, ro=ro, rw=rw,
+                              net="no-low-ports" if a.network == "offline" else "any", env=env2,
+                              python_for_sandbox=a.sandbox_python, system_user=a.system_user)
+        res["run"]["argv"] = argv2
+        rc, timed_out, st, secs = run_phase(argv2, log_path, timeout_s, env2, a.isolation, run_id, a.system_user)
+        res["run"].update({"exit_code": rc, "timed_out": timed_out, "unit_state": st, "seconds": secs})
+    finally:
+        if a.isolation == "system-user":
+            take_back(box)                 # also when the harness itself fails mid-run: never leave box/ with the user
+    res["run"]["sandbox_failed"] = rc == 120 and not evidence.exists()
     result_dir.mkdir(parents=True, exist_ok=True)
     collected = collect(evidence, result_dir)
     shutil.copyfile(log_path, result_dir / "harness.log")

@@ -150,6 +150,13 @@ fail with `EPERM` - setuptools' metadata step (`copytree` -> `copystat`) hit it 
 10-line unit, fixed: the harness sets the run directory to 0750 and `box/` to 0700 right after creating them (no
 setgid, no group/other write; the inherited group still admits the dedicated user). Regression test added (POSIX).
 That attempt is marked invalid on the runner and was not published.
+The next attempt then stopped in the harness before the vendor script started: with `box/` at 0700 and owned by the
+dedicated user, the harness's own check for `requirements-build.lock.txt` in `box/delivery` got `PermissionError`. Fixed:
+that check runs before the hand-over, the hand-back is in a `finally` (box/ never stays with the user when the harness
+fails). Then a fake delivery went through the real system-user path on the runner (`--network offline`, Python 3.14.10,
+Arx mirror): `pass` -> PASS, `fail` -> FAIL (JUnit 4 tests / 1 failure), prefetch `Result=success`, phase 2 network
+"localhost only", probes inside: offline pip ok, pypi.org:443 blocked, sw's home (repo, gate2, .ssh) not visible,
+privilege escalation refused, docker.sock denied, Arx clone readable.
 
 The sudoers fragment is syntax-checked (`visudo -cf`, rendered from the script, `parsed OK`). It is **not a privilege
 boundary for sw**: sudoers `*` also matches spaces and `systemd-run` accepts any `-p` property. Today sw already has full
