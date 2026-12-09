@@ -17,7 +17,7 @@ function flatParent(el: Element): Element | null {
 }
 
 /** Every container of `el` that scrolls or clips (overflow other than visible), nearest first, through shadow roots and slots. */
-export function clippingAncestors(el: Element): Element[] {
+function clippingAncestors(el: Element): Element[] {
   const out: Element[] = [];
   for (let node = flatParent(el); node; node = flatParent(node)) {
     if (node === document.documentElement || node === document.body) continue; // the window's own scroll is watched separately
@@ -29,7 +29,7 @@ export function clippingAncestors(el: Element): Element[] {
 }
 
 /** Whether any part of `el` is inside the window and inside every clipping container in `clips`. */
-export function anchorInView(el: Element, clips: readonly Element[]): boolean {
+function anchorInView(el: Element, clips: readonly Element[]): boolean {
   if (!el.isConnected) return false;
   const r = el.getBoundingClientRect();
   if (r.width === 0 && r.height === 0) return false; // hidden (display: none somewhere above)

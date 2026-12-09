@@ -14,8 +14,8 @@ const SHOTS = 'test-results/shades-home-2590';
 const home = (page: Page) => page.locator('sw-home');
 const card = (page: Page, name: string) => home(page).locator('.lcard.shd', { has: page.locator('.ln b', { hasText: new RegExp(`^${name}$`) }) });
 const actionsOf = (m: HomeMock) => m.calls.filter((c) => c.path.startsWith('ha/entities/')).map((c) => {
-  const b = c.body as { allowed_action_id: string; args?: Record<string, unknown>; confirmation_grant?: string };
-  return `${c.path.split('/')[2]} ${b.allowed_action_id}${b.args && Object.keys(b.args).length ? ' ' + JSON.stringify(b.args) : ''}${b.confirmation_grant ? ' confirmed' : ''}`;
+  const b = c.body as { allowed_action_id: string; arguments?: Record<string, unknown>; confirmation_grant?: string };
+  return `${c.path.split('/')[2]} ${b.allowed_action_id}${b.arguments && Object.keys(b.arguments).length ? ' ' + JSON.stringify(b.arguments) : ''}${b.confirmation_grant ? ' confirmed' : ''}`;
 });
 
 /** A slider dragged to a value: the range input's own value and input event (what a drag or an arrow key gives). */
@@ -168,8 +168,9 @@ test.describe('SHADES-HOME-2590 the shades screen', () => {
     await expect(home(page).locator('.lcard.shd')).toHaveCount(4);
     await expect(home(page).locator('.pager')).toBeVisible();
     const small = await home(page).locator('.lcard.shd button:not([disabled]), .lcard.shd input:not([disabled])').evaluateAll((els) =>
-      els.map((e) => e.getBoundingClientRect()).filter((r) => r.width && Math.min(r.width, r.height) < 43.5).length);
-    expect(small).toBe(0); // touch targets of 44 px at least
+      els.map((e) => [e.className || e.tagName, e.getBoundingClientRect()] as const).filter(([, r]) => r.width && Math.min(r.width, r.height) < 43.5)
+        .map(([c, r]) => `${c} ${Math.round(r.width)}x${Math.round(r.height)}`));
+    expect(small).toEqual([]); // touch targets of 44 px at least
     await page.screenshot({ path: `${SHOTS}/phone-light-s1.png` });
     await card(page, 'תריס גדול').locator('.ln').click();
     const sh = home(page).locator('.sheet.shd-sheet.bottom');

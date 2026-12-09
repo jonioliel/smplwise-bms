@@ -235,6 +235,14 @@ test.describe('the screen stays on while watching (owner decision 5)', () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(k.held).toBe(false);
     expect(f.listeners.size).toBe(0);
+    // a late update of the gone screen (its video still "playing") does not take the lock back; a screen attached again does
+    await k.set(true);
+    expect(f.log).toEqual(['request screen', 'released', 'request screen', 'released']);
+    k.attach();
+    await k.set(true);
+    expect(f.log).toEqual(['request screen', 'released', 'request screen', 'released', 'request screen']);
+    k.detach();
+    await new Promise((r) => setTimeout(r, 0));
     // stopped while hidden: no new request on return
     const f2 = fakes();
     const k2 = new WakeKeeper(f2.nav, f2.doc);

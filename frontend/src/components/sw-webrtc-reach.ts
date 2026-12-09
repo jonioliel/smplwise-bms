@@ -16,7 +16,7 @@ import {
   type CandidateClass,
   type WebrtcReach,
 } from '../api/webrtc-reach';
-import { tr } from '../i18n/msg/api-video';
+import { tr } from '../i18n/msg/components';
 
 const CLASS_ORDER: CandidateClass[] = ['public_fixed', 'relay', 'public_random', 'cgnat_vpn', 'private', 'mdns'];
 

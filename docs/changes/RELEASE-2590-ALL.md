@@ -201,5 +201,85 @@ Logo placement:
 
 ## 9. NOT_RUN
 
-Everything on the runner (section 6), any Playwright page / evidence / pixel spec, the full backend suite, `selftest_gate.py` (POSIX
+(At writing; section 10 records what the runner prep ran since.) Everything on the runner (section 6), any Playwright page / evidence / pixel spec, the full backend suite, `selftest_gate.py` (POSIX
 only), the production build, and any live site, NVR, Home Assistant or WisKey contact.
+
+## 10. Runner prep (pixel + page specs)
+
+Done on the runner before the full gate (section 6 items 2 and 3, plus the coordinator's freeze exceptions), on preview servers at
+`127.0.0.1` (the vite dev server at `localhost` for the specs that import `/src`), Playwright workers 1-2, never beside another job. Raw
+outputs on the runner: `~/work/r2590px_c1_out` ... `~/work/r2590px_c6_out`, `~/work/r2590px_bisect_out`. Before/after shots (not in
+git): `private-evidence/release-2590-pixel/` of the main tree.
+
+### 10.1 Late merges (content freeze; `--no-ff`, `merge: RELEASE-2590-ALL - late fixes from <row>`)
+
+| merged | merge commit | note |
+|---|---|---|
+| `AUTOMATION-HA2612-2590` @ `18341fd9d` | `c6d5615ae` | none |
+| `TOKENS-LASTUSED-2590` @ `13660bbb1` | `171323f78` | none |
+| `PLAYER-HA2612-2590` @ `a6cf410e6` | `fe6a8d609` | none |
+| `SHADES-HOME-2590` @ `f83fc3b65` | `75b9f1b07` | none |
+| `TOKENS-LASTUSED-2590` @ `922a88a86` | `7a35ac8ed` | none |
+| `PLAYER-HA2612-2600` @ `42f641581` (phone wall tile baselines) | `f25fb2da9` | none |
+| `PROVISION-TEST-CLARITY-2590` @ `52f385e2f` | `a74539b12` | `nvr-connection-form.ts` `.alertbox`: the head's version kept (`calc(var(--sw-s-1) * 2.5)` / `* 1.5`, the same 10 px / 6 px), design ratchet at baseline |
+| `SHADES-HOME-2600` @ `9e66baff1` (Linux baselines of `pixel-shades-home-2590`) | `51fa614d0` | they match the `f83fc3b65` look: 8/8 pass at the head |
+| `AREA-CAMS-128-2590` @ `b36b11779` (owner 09.12) | `43fc4c183` | none |
+
+### 10.2 Fixes on the release branch
+
+| commit | fix |
+|---|---|
+| `2e923b210` | unused-exports `--enforce`: six row exports made file-local or removed (nothing imported them) |
+| `17aafee93` | `evidence-logo-installer-2590`: the shell checks read the shell's own `sw-brand` (`:not([decorative])` - Settings > General has 4 decorative previews); `evidence-wiskey-package-2590`: the request recorder writes `null` for a request without a body |
+| `57e78183e` | `evidence-player-ha2612-2590`: the mini-map press 8 px inside its corner (3 px fell outside the 12 px rounded clip and hit the video); `evidence-webrtc-only`: runs with `media.wall_mse_fallback` off (CAMWALL's default-on wall fallback turns an explicit WebRTC choice into `auto` on wall / kiosk tiles - **behaviour change, see 10.5**) |
+| `00910c610` | Linux baselines, see 10.3 |
+| `1851c0cdb` | `evidence-camwall-scale-2590` "only the page shown streams": a phone streams only the tiles on its screen (16 do not fit 390x844; 14 on the runner). Fails on `release/2581-train` alone too (bisected) |
+| `e9e978277` | `unit-camera-card-definition`: reads `relayWsUrl(this.livePath, this.transportWhy)` (WEBRTC-REACH) |
+| `235eacc04` | `unit-i18n-api-2442` msg/api-video: the "WebRTC מחוץ לאתר" section reads its words from the components table (4 unused keys out of api-video, 3 added to components) |
+| `3cc16a08a` | product: `sw-zoom-surface.ts` - the mini-map and the zoom hint no longer fade text in (entrance moves only / appears at once; both still fade out; reduced motion still); `api/webrtc-reach.ts` imports `wire-video-services` and declares its `WireContract` |
+| `609ee9536` | six source guards of the node unit lane read the merged rows: settings chunk budget 540,000 -> 575,000 B (546,728 measured, no new module; LOGO +6.5 kB, CAMWALL/WEBRTC +6.1 kB); `wire-automations` off the not-imported baseline; the shade panel ON_STACK via sw-home, `sw-player-pop` allow-listed with its reason (stack follow-up for 2.60); the still flash listed as in-page; two local clocks recorded; the kiosk tile pattern allows `>=` |
+
+### 10.3 Baselines that moved (`00910c610`, plus the two merged baseline sets)
+
+| baseline | why |
+|---|---|
+| `visual-matrix` `live-wall-ready-{light,dark}-{desktop,tablet}` (4) | CAMWALL-SCALE-2590: the slim paging toolbar of the wall (intended) |
+| `pixel-skin-qa-2403` `wall-icons-domus-light-390-mobile` | CAMWALL-SCALE-2590 wall toolbar on the phone (intended; bisected to the 2.58.1 train line) |
+| `pixel-skin-qa-followup-2404` `chip-3col-classic-light-390-mobile` | PLAYER-HA2612-2590 tile arrival badge; regenerated on the head (the 2600 file differed by 145 px of anti-aliasing) |
+| `pixel-skin-qa-followup-2404` phone wall tiles (from `42f641581`) | PLAYER-HA2612-2590 arrival badge (row baselines, pass at the head) |
+| `pixel-shades-home-2590` (from `9e66baff1`) | new spec, SHADES-HOME-2590 (row baselines, 8/8 at the head) |
+
+Not refreshed: `pixel-wiskey-station-media`, `pixel-wiskey-talk-dial-2382` pass against their existing baselines at the head (c2, c3,
+c4; the row's 19 diffs were not reproduced on `127.0.0.1`). `pixel-physical-confirm-2540` mobile light failed twice only inside
+full-sweep runs at workers 2 (a ~58 px green dot) and passes on every line and alone 12/12 (workers 1 and 2, x3) and in c3 / c4: a
+flake, no baseline change. The four account "Security" shots of `pixel-home-account-2530` pass 8/8 on `127.0.0.1` (c1, c2, c3); they
+differ only when the UI is served on the network address.
+
+### 10.4 Results
+
+| run | head | result |
+|---|---|---|
+| c4 | `1851c0cdb` | 74 pixel spec files (`-g pixel-stable`, desktop + mobile, workers 1): 859 passed, 156 skipped, 0 failed. Visual matrix `--touched`: 72/72 pass. All 16 page specs of 6.3 + `evidence-webrtc-only`: green (`evidence-camwall-scale-2590` 27 passed at workers 2 and at workers 1). `evidence-remote-video` with the fixture backend (`setup_fake_devices.py`): 16 passed |
+| c5 | `235eacc04` | node unit lane (all, workers 1): 5936 passed, 34 skipped, **7 failed** (fixed in `3cc16a08a` / `609ee9536`). Page-unit lane on the preview (workers 2): 157 passed, 28 skipped, 16 failed - all 16 in the four `unit-mfa-*` specs that import `/src` and run on the vite dev server at `localhost` (the gate runs them there; re-run in c6). `evidence-webrtc-reach-2590` 12 passed; `evidence-frigate-settings` 16 passed; `evidence-camera-card` needs its fake HA backend (re-run in c6). Visual `--touched` 72/72. Backend (camera card, device layouts, envelope family 3, tokens): 86 passed |
+| c6 | `609ee9536` | node unit lane (all, workers 1): 5943 passed, 34 skipped, 0 failed. The four `unit-mfa-*` page-unit specs on the vite dev server at `localhost`: 19 passed, 7 skipped. `evidence-player-ha2612-2590` 18 passed (16 skipped by design); `evidence-webrtc-reach-2590` 12 passed; `pixel-skin-qa-2403` + `pixel-skin-qa-followup-2404` 10 passed (10 skipped); visual `--touched` 72/72; `evidence-camera-card` with its fake HA backend (`devices_fake_ha.py`, c7 on the same commit): 15 passed, 1 skipped. Backend lint lane as the gate runs it (`scripts/gate/lint_backend.py --gate`): 0 findings |
+
+PC (Windows) at `609ee9536`: `tsc` app 0, `typecheck` 0, eslint 0 on the changed files, unused-exports `--enforce` OK, design ratchet at
+baseline (color-literal 1984, px-literal 25509, native-select 263), the seven changed / touched unit specs 57 + 11 passed.
+
+### 10.5 What the gate reader should know
+
+- **WebRTC on the wall:** with CAMWALL's `media.wall_mse_fallback` on (the default), a wall / kiosk tile set to WebRTC is played as
+  `auto` (MSE when WebRTC does not connect). The owner's 2026-10-01 rule "an explicit WebRTC choice never opens MSE" holds on wall and
+  kiosk only with "קיר: מעבר אוטומטי ל־MSE" off. `evidence-webrtc-only` now runs with it off.
+- **Shades panel (look, not fixed - content freeze):** in `pixel-shades-home-2590`'s panel shots the drawing tile's hint "אפשר גם לגרור
+  את הציור" sits on a dark band and is hard to read in light; in dark the tile is barely set off and the band is black. For 2.60.
+- **Player:** the mini-map's finger-sized `::before` area is clipped by its own `overflow: hidden` (minor); `sw-player-pop` is not on
+  the modal stack (no Tab trap on the phone sheet) - 2.60 follow-up.
+- `ruff` over the row test `tests/test_tokens_lastused_2590.py` reports 8 F811 (pytest fixtures imported and used as parameters); the
+  gate's lint lane covers `smplwise/` only.
+- No file under `scripts/gate/` changed.
+
+### 10.6 NOT_RUN
+
+The full backend suite, `selftest_gate.py`, the full gate (section 6 item 4), the production add-on build (`build:addon`), and any live
+site, NVR, Home Assistant or WisKey contact.

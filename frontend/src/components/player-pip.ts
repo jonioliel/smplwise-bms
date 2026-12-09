@@ -9,7 +9,7 @@ export interface PipDocumentLike {
   readonly pictureInPictureElement?: Element | null;
   exitPictureInPicture?: () => Promise<void>;
 }
-export interface PipVideoLike {
+interface PipVideoLike {
   readonly disablePictureInPicture?: boolean;
   requestPictureInPicture?: () => Promise<unknown>;
 }

@@ -70,7 +70,10 @@ async function setup(page: Page, o: Setup) {
     }
     if (p === 'settings') {
       const t = typeof o.transport === 'function' ? o.transport() : o.transport;
-      return json({ settings: { 'media.transport_default': t, 'media.max_live_sessions': 16, 'media.wall_profile': 'sub', 'media.video_notices': o.notices ? 'true' : 'false', 'snapshots.max_age_s': 60, 'remote.max_live_streams': 16, 'remote.wall_profile': 'sub', 'ui.kiosk_cols': 2, 'ui.kiosk_rows': 2 }, can_edit: false });
+      // CAMWALL-SCALE-2590: `media.wall_mse_fallback` (default on) lets a wall / kiosk tile play an explicit WebRTC choice as auto.
+      // This spec holds the explicit-choice rule (owner bug 2026-10-01), so the installation here has that wall fallback OFF; the default
+      // (on) is evidence-camwall-scale-2590 '"WebRTC only" chosen, the wall fallback on (default)'.
+      return json({ settings: { 'media.transport_default': t, 'media.wall_mse_fallback': 'false', 'media.max_live_sessions': 16, 'media.wall_profile': 'sub', 'media.video_notices': o.notices ? 'true' : 'false', 'snapshots.max_age_s': 60, 'remote.max_live_streams': 16, 'remote.wall_profile': 'sub', 'ui.kiosk_cols': 2, 'ui.kiosk_rows': 2 }, can_edit: false });
     }
     if (p === 'media/video-policy') {
       // VIDEO-TRANSPORT-2400: the server's one decision (backend services/video_transport.py `policy`)
@@ -200,13 +203,18 @@ test.describe('an explicit WebRTC choice never opens an MSE stream (owner bug 20
     await expect(page.locator('live-camera [data-remote-video-policy]')).toContainText('MSE רק כמוצא אחרון');
   });
 
-  test('the notes about how the stream plays are hidden by default; the badge stays and explains itself in its tooltip (owner 2026-10-01)', async ({ page }) => {
+  // PLAYER-HA2612-2590 (owner decision 2, 08.12): the badge explains itself in the panel a press opens, not in a hover tooltip
+  test('the notes about how the stream plays are hidden by default; the badge stays and explains itself in its panel (owner 2026-10-01, 08.12)', async ({ page }) => {
     await setup(page, { channel: 'remote', transport: 'auto', mseFallback: true, rtc: { main: 'fail', sub: 'fail' } });
     await cameraPage(page);
     await expect.poll(() => kinds(page), { timeout: 20000 }).toContain('mse');
     const live = page.locator('live-camera');
-    await expect(live.locator('sw-live-player [data-video-badge]')).toBeVisible({ timeout: 20000 });
-    await expect(live.locator('sw-live-player [data-video-badge]')).toHaveAttribute('title', /MSE דרך המנהרה/);
+    const badge = live.locator('sw-live-player [data-video-badge]');
+    await expect(badge).toBeVisible({ timeout: 20000 });
+    await expect(badge).not.toHaveAttribute('title', /./);
+    await badge.click();
+    await expect(live.locator('sw-live-player [data-arrival-pop] [data-arrival-note]')).toContainText('MSE דרך המנהרה');
+    await page.keyboard.press('Escape');
     await expect(live.locator('[data-video-notice]')).toHaveCount(0);
     await expect(live.locator('[data-remote-video-policy]')).toHaveCount(0);
     await expect(live).not.toContainText('מנגן דרך');

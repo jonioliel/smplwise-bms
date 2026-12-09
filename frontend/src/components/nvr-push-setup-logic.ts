@@ -4,7 +4,7 @@ import type { RecorderPushSetup } from '../api/recorders';
 import { tr } from '../i18n/msg/components';
 
 /** One line under the values: what still has to be done before the NVR's pushes reach Arx. */
-export interface PushSetupNote {
+interface PushSetupNote {
   code: 'host_missing' | 'host_unfit' | 'path_unfit' | 'port_not_mapped' | 'port_unknown' | 'mode_poll';
   tone: 'warn' | 'info';
   text: string;

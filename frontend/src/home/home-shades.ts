@@ -382,12 +382,12 @@ export const homeShadesStyles = css`
 .shd-foot .hbtn.strong {flex: 2;}
 .sheet.bottom .shd-foot .hbtn {min-block-size: 3.25rem; font-size: var(--f-sm);}
 @media (max-width: 43.75em), (max-width: 56.1875em) and (orientation: portrait) {
-.lcard.shd {grid-template-columns: 2.75rem minmax(0, 1fr) 2.75rem 2.75rem; grid-template-rows: auto auto; gap: .375rem .625rem; padding: .375rem .75rem; align-content: center;}
-.lcard.shd .shd-dim {grid-column: 1 / -1; grid-row: 2; block-size: 2.75rem;}
-.lcard.shd .ln {min-block-size: 2.75rem;}
-.lcard.shd .rb {inline-size: 2.75rem; block-size: 2.75rem;}
+.lcard.shd {grid-template-columns: var(--hit) minmax(0, 1fr) var(--hit) var(--hit); grid-template-rows: auto auto; gap: .375rem .625rem; padding: .375rem .75rem; align-content: center;}
+.lcard.shd .shd-dim {grid-column: 1 / -1; grid-row: 2; block-size: var(--hit);}
+.lcard.shd .ln {min-block-size: var(--hit);}
+.lcard.shd .rb, .lcard.shd .star {inline-size: var(--hit); block-size: var(--hit);}
 .lcard.shd .star {grid-column: auto; grid-row: auto;}
-.lcard.shd .shd-dr {inline-size: 2.75rem; block-size: 2.75rem; border-radius: .75rem;}
+.lcard.shd .shd-dr {inline-size: var(--hit); block-size: var(--hit); border-radius: .75rem;}
 .lcard.shd .shd-dr svg {inline-size: 2.125rem; block-size: 2.125rem;}
 }
 `;

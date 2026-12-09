@@ -214,7 +214,7 @@ export class SwDeviceKeys extends LitElement {
           <span>· ${tr('נוסף {when}', { when: whenLabel(k.created_at) })}</span>
           ${k.last_used_at ? html`<span>· ${tr('בשימוש {when}', { when: whenLabel(k.last_used_at) })}</span>` : nothing}
           ${k.last_used_at && k.last_used_addr
-            ? html`<span class="ltr-iso" data-last-used-addr title=${tr('כתובת חלקית (רשת בלבד)')}>· ${k.last_used_addr}</span>`
+            ? html`<span class="ltr-iso" data-last-used-addr title=${tr('כתובת חלקית (רשת בלבד)')}>· <bdi dir="ltr">${k.last_used_addr}</bdi></span>`
             : nothing}
         </div>
       </div>

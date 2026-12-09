@@ -1132,4 +1132,8 @@ export const en = {
   'קבלת התראות': 'Alarm delivery',
   'בדחיפה בלבד': 'Push only',
   'ה־NVR הזה לא עונה לבקשות מצב התראות; ההתראות מגיעות רק כשהמכשיר דוחף אותן. הגדירו בו את יעד הדחיפה שמוצג במסך החיבור.': 'This NVR does not answer alarm status requests; alarms arrive only when the device pushes them. Set the push target shown in the connection screen on it.',
+  // WEBRTC-REACH-2590: the "WebRTC outside the site" section (components/sw-webrtc-reach.ts); 'בודק…' is already above
+  'WebRTC מחוץ לאתר': 'WebRTC outside the site',
+  'בדיקה מחדש': 'Check again',
+  'מה שירות הווידאו מציע לדפדפן (סוגי כתובות בלבד):': 'What the video service offers the browser (kinds of address only):',
 };

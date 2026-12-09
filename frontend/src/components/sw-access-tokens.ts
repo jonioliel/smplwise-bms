@@ -17,9 +17,10 @@ const KIND_LABEL: Record<TokenRow['kind'], () => string> = {
 };
 const KIND_ICON: Record<TokenRow['kind'], string> = { long_lived: 'lock', short_lived: 'link', unknown: 'link', app: 'sensor' };
 
-/** TOKENS-LASTUSED-2590: "where from" - always the masked network the server sends (/24, /48), never a full address. */
+/** TOKENS-LASTUSED-2590: "where from" - always the masked network the server sends (/24, /48), never a full address; the network
+ * itself is laid out left to right (an IPv6 /48 would otherwise be reordered inside the RTL row). */
 const addrSpan = (addr: string) =>
-  html`<span class="ltr-iso" data-last-used-addr title=${tr('כתובת חלקית (רשת בלבד)')}>· ${addr}</span>`;
+  html`<span class="ltr-iso" data-last-used-addr title=${tr('כתובת חלקית (רשת בלבד)')}>· <bdi dir="ltr">${addr}</bdi></span>`;
 
 /**
  * MFA-TOKENS-2490 (slice 6 of the MFA train): החשבון שלי › אסימוני גישה - the caller's own access tokens. Home Assistant's long-lived
