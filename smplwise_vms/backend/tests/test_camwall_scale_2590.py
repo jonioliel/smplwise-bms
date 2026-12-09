@@ -200,11 +200,16 @@ def test_the_snapshot_route_fetches_inside_the_recorder_slot(settings, monkeypat
         while len(held) < cameras_router.SNAP_PER_RECORDER and time.monotonic() < deadline:
             time.sleep(0.02)
         time.sleep(0.2)
-        assert len(held) == cameras_router.SNAP_PER_RECORDER  # six cameras of one recorder: four fetch, two wait
+        assert len(held) == cameras_router.SNAP_PER_RECORDER  # six cameras of one recorder: four fetch
+        # SEC-2590-FIXES (security review 2.59 finding 4): the other two do not queue in their request threads - with no stored picture
+        # they answer a retryable 503 (Retry-After) after SNAP_SLOT_WAIT_S; tests/test_camwall_snapshot_sec2590.py has the rest
+        deadline = time.monotonic() + 5
+        while len(got) < 2 and time.monotonic() < deadline:
+            time.sleep(0.02)
+        assert sorted(got) == [503, 503]
         gate.set()
         for t in threads:
             t.join(10)
-        assert got == [200] * 6 and len(held) == 6 and max(held) <= cameras_router.SNAP_PER_RECORDER
-        for x in cams:
-            assert os.path.exists(s.data_dir / "snapshots" / f"{x}.jpg")
+        assert sorted(got) == [200] * 4 + [503] * 2 and len(held) == 4 and max(held) <= cameras_router.SNAP_PER_RECORDER
+        assert sum(os.path.exists(s.data_dir / "snapshots" / f"{x}.jpg") for x in cams) == 4
     cameras_router._reset_for_tests()

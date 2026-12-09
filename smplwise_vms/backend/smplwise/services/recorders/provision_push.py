@@ -19,6 +19,7 @@ event loop of CR-024 starts it for recorders whose `event_mode` is `push` (hook,
 from __future__ import annotations
 
 import logging
+import re
 import threading
 import time
 import xml.etree.ElementTree as ET
@@ -40,11 +41,20 @@ HANDLER_TIMEOUT_S = 10  # a client that sends its request line / headers / body 
 # client that drips a byte just inside it kept its thread for as long as it liked. The whole request - request line, headers AND the
 # body (one request per connection, HTTP/1.0) - must now arrive within this deadline (services/lan_listener.RequestDeadline).
 REQUEST_DEADLINE_S = 15.0
+# SEC-2590-FIXES (security review 2.59 finding 2): the request line and headers must arrive within HEADER_DEADLINE_S (a LAN device sends
+# them at once); only an authenticated request gets the rest of REQUEST_DEADLINE_S for its body. Without this, 16 idle sockets held
+# every slot for 15 s each and could be reopened at once.
+HEADER_DEADLINE_S = 3.0
 MAX_CONNECTIONS = 16  # concurrent connections in total (each is one thread); read at every connection by the shared CappedServer
 MAX_PER_SOURCE = 4  # concurrent connections from one source address
+# SEC-2590-FIXES finding 2: sources that are not a registered recorder's address share this smaller pool; a registered recorder address
+# is admitted even when every slot is taken (within MAX_PER_SOURCE), so unknown hosts on the LAN cannot shut the recorders out
+OPEN_SLOTS = 8
+LIMITED_RECENT_S = 600.0  # recorder health warns while a load refusal is younger than this
 RATE_PER_SOURCE = 20  # requests per second per source address (token bucket, burst = the same number)
 DRAIN_MAX = 16 * 1024  # a refused request's body is read up to this size before the answer (no reset on close)
 PATHS = {"/SendAlarmStatus", "/SendAlarmData", "/SendKeepalive", "/SubscribeTimeOut", "/"}
+TOKEN_RUN = re.compile(r"[0-9A-Fa-f]{32,}")  # SEC-2590-FIXES finding 5: a push token (32 hex) never reaches the log
 
 
 class PushReceiver:
@@ -53,6 +63,7 @@ class PushReceiver:
         self.ipc = ipc
         self.heartbeat_s = heartbeat_s
         self._clock = clock
+        self.started = clock()  # SEC-2590-FIXES finding 1: the start-up grace of `silent`
         self.tracker = AlarmTracker()
         self.last_message: float | None = None
         self.messages = 0
@@ -93,7 +104,13 @@ class PushReceiver:
                 status = {(k, msg["channel"] if i is None and k != "sensorAlarmIn" else i): v for (k, i), v in status.items()}
             # a push carries the kinds that changed (or only the active ones on v2): unlisted kinds keep their last level
             merged = {**{k: True for k in self.tracker.active()}, **status}
-            return self.tracker.update(merged, ipc=self.ipc, device_time=msg["data_time"] or "")
+            before = self.tracker.overflow
+            alerts = self.tracker.update(merged, ipc=self.ipc, device_time=msg["data_time"] or "")
+            if msg.get("dropped") or self.tracker.overflow != before:
+                # SEC-2590-FIXES finding 3: ids out of range, levels past MAX_PUSH_LEVELS or a full tracker - the rest of the message
+                # is still read; the message counts once as invalid
+                self.invalid += 1
+            return alerts
 
     def _log_shape(self, path: str, names: list[str]) -> None:
         """Log an unknown body shape ONCE per shape (element names only: never a value, an attribute, an address or the token),
@@ -105,9 +122,11 @@ class PushReceiver:
         log.warning("provision push (%s): unknown message shape on %s; elements: %s", self.recorder_id, path, ", ".join(names) or "none")
 
     def unknown_path(self, path: str) -> None:
-        """An authenticated post to a path the listener does not serve (answered 404): counted, its name logged once (the
-        token is already stripped; only letters, digits and `/._-`, at most 48 characters)."""
-        clean = "".join(ch for ch in path if ch.isalnum() or ch in "/._-")[:48]
+        """An authenticated post to a path the listener does not serve (answered 404): counted, its name logged once (only
+        letters, digits and `/._-`, at most 48 characters). SEC-2590-FIXES (security review 2.59 finding 5): in address mode the
+        path still carries the token when the device was set up for token mode - every run of 32 or more hex digits is written
+        as `<token>` BEFORE the name is cut to length, so no part of a token reaches the log."""
+        clean = TOKEN_RUN.sub("<token>", "".join(ch for ch in path if ch.isascii() and (ch.isalnum() or ch in "/._-")))[:48]
         with self._lock:
             self.last_message = self._clock()  # the device is talking to us: the push path is alive
             self.unknown_paths += 1
@@ -122,6 +141,14 @@ class PushReceiver:
         sampling and records a coverage gap."""
         with self._lock:
             return self.last_message is None or self._clock() - self.last_message > 3 * self.heartbeat_s
+
+    def silent(self) -> bool:
+        """SEC-2590-FIXES finding 1: no message for three heartbeat intervals, counted from the last message or - before the first
+        one - from this receiver's start (a recorder just started is not silent yet: its first heartbeat may be up to one interval
+        away). Unlike `stale` (which starts the fallback poll at once), this is what the health of a push-only recorder reads."""
+        with self._lock:
+            since = self.last_message if self.last_message is not None else self.started
+            return self._clock() - since > 3 * self.heartbeat_s
 
     def state(self) -> dict[str, Any]:
         with self._lock:
@@ -142,7 +169,7 @@ class PushListener:
         class Handler(RequestDeadline, BaseHTTPRequestHandler):
             protocol_version = "HTTP/1.0"  # one request per connection: no keep-alive to hold a thread (M1)
             timeout = HANDLER_TIMEOUT_S  # socket timeout for every read (slow headers / body are cut off)
-            request_deadline_s = REQUEST_DEADLINE_S  # the whole request incl. its body (a dripping client is cut off too)
+            request_deadline_s = HEADER_DEADLINE_S  # the request line and headers; an authenticated body gets REQUEST_DEADLINE_S in all
 
             def log_message(self, fmt: str, *args: Any) -> None:  # never log request lines (addresses) or bodies
                 return
@@ -173,6 +200,7 @@ class PushListener:
                 self.close_connection = True
                 if not listener.allow_rate(self.client_address[0]):
                     listener.rate_limited += 1
+                    listener._last_rate_limited = time.monotonic()
                     self._answer(429)
                     return
                 receiver, path = listener.route(self.client_address[0], self.path.split("?", 1)[0])
@@ -181,6 +209,7 @@ class PushListener:
                     self.close_connection = True
                     self._answer(403)
                     return
+                self.extend_deadline(REQUEST_DEADLINE_S)  # authenticated: the body may take the rest of the whole-request deadline
                 length = self.headers.get("Content-Length", "")
                 if path not in PATHS or not length.isdigit():
                     if path not in PATHS:
@@ -205,16 +234,32 @@ class PushListener:
         # own copy; the same caps (MAX_CONNECTIONS in total, MAX_PER_SOURCE per source address, read at every connection), over a
         # cap the socket is closed without a thread.
         self.rate_limited = 0
+        self._last_rate_limited: float | None = None
+        # SEC-2590-FIXES finding 2: the registered recorders' resolved addresses (any auth mode), for the reserved slots only - never
+        # a credential (authentication stays `tokens` / `sources`)
+        self.recorder_addresses: dict[str, PushReceiver] = {}
         self._buckets: dict[str, tuple[float, float]] = {}  # source -> (tokens, last refill)
         self._lock = threading.Lock()
         self._server = CappedServer((host, port), Handler, caps=lambda: (MAX_CONNECTIONS, MAX_PER_SOURCE),
-                                    max_connections=MAX_CONNECTIONS, max_per_address=MAX_PER_SOURCE)
+                                    max_connections=MAX_CONNECTIONS, max_per_address=MAX_PER_SOURCE,
+                                    known=self.known_address, open_cap=OPEN_SLOTS)
         self._thread: threading.Thread | None = None
+
+    def known_address(self, source: str) -> bool:
+        """A registered recorder's address: an address-authenticated recorder, a token route bound to an address, or a token-mode
+        recorder's resolved address (SEC-2590-FIXES finding 2: these keep their slots; everyone else shares OPEN_SLOTS)."""
+        return (source in self.recorder_addresses or source in self.sources
+                or any(need == source for _r, need in list(self.tokens.values())))
 
     @property
     def limited(self) -> int:
         """Refusals for load: requests over the per-source rate plus connections closed over a cap (counts only, never who)."""
         return self.rate_limited + self._server.refused
+
+    def limited_recently(self, window_s: float = LIMITED_RECENT_S) -> bool:
+        """SEC-2590-FIXES finding 2: a load refusal (rate or slots) within the last `window_s` seconds."""
+        last = max((t for t in (self._last_rate_limited, self._server.last_refused_at) if t is not None), default=None)
+        return last is not None and time.monotonic() - last <= window_s
 
     def allow_rate(self, source: str) -> bool:
         now = time.monotonic()
@@ -233,6 +278,8 @@ class PushListener:
             self.tokens.pop(tok, None)
         for addr in [a for a, r in self.sources.items() if r is receiver]:
             self.sources.pop(addr, None)
+        for addr in [a for a, r in self.recorder_addresses.items() if r is receiver]:
+            self.recorder_addresses.pop(addr, None)
 
     def route(self, source: str, raw_path: str) -> tuple[PushReceiver | None, str]:
         """(receiver, the device path without the token) or (None, path) when the push is not authenticated."""

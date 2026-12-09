@@ -1297,10 +1297,17 @@ SUBSCRIBE_KIND: dict[str, str] = {
 class AlarmTracker:
     """Edge detector over successive alarm-status reads (levels -> active / inactive events). The first read reports what
     is active now and nothing inactive; a kind that disappears from a later read is inactive (v2 firmware reports only the
-    alarms that are on). Thread-unsafe by design: one tracker per recorder poll loop."""
+    alarms that are on). Thread-unsafe by design: one tracker per recorder poll loop.
+
+    SEC-2590-FIXES (security review 2.59 finding 3): at most MAX_ACTIVE keys are tracked as active. A read that would make more
+    active keeps the keys already active first; the rest raise no event and are counted in `overflow` (a push receiver counts
+    the message as invalid). Before, every active key of every push was kept for ever and sorted again on each message."""
+
+    MAX_ACTIVE = 4096
 
     def __init__(self) -> None:
         self._last: dict[tuple[str, int | None], bool] = {}
+        self.overflow = 0
         self.native_offline = False  # the device has reported chlOfflineAlarm at least once
         self._channels: dict[int, bool | None] = {}
         self._primed = False
@@ -1312,6 +1319,14 @@ class AlarmTracker:
         out: list[ParsedAlert] = []
         if any(k in NATIVE_OFFLINE for k, _i in status):
             self.native_offline = True
+        on = [k for k, v in status.items() if v]
+        if len(on) > self.MAX_ACTIVE:
+            keep = [k for k in on if self._last.get(k)]
+            room = self.MAX_ACTIVE - len(keep)
+            new = [k for k in on if not self._last.get(k)]
+            refused = set(new[max(0, room):])
+            self.overflow += len(refused)
+            status = {k: v for k, v in status.items() if k not in refused}
         keys = set(status) | {k for k, v in self._last.items() if v}
         for key in sorted(keys, key=lambda k: (k[0], k[1] if k[1] is not None else -1)):
             now = bool(status.get(key, False))

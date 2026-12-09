@@ -29,7 +29,7 @@ from ..auth import current_principal_ro, get_conn, get_read_conn, read_gate, set
 from ..config import DEV_NVR_PLACEHOLDER
 from ..db import now_iso, unlocked
 from ..errors import ApiError, field_error
-from ..rbac import INSTALLATION, Principal, authorize, require
+from ..rbac import INSTALLATION, Principal, authorize, require, require_system_admin
 from ..recorder_scope import PRIMARY, next_id, settings_for, valid_id
 from ..services import autosync, confirm_words, connection_store, events_ingest, nvr, nvr_write_switch, recorder_live
 from ..services import default_names as dn
@@ -44,6 +44,7 @@ from ..error_text import tpl
 router = APIRouter()
 
 PERMISSION = nc.PERMISSION  # system.configure
+PUSH_SETUP_READ = "recorder.push_setup.read"  # SEC-2590-FIXES finding 6: the audit action of a push-setup read (allowed or refused)
 NAME_MAX = 60
 READ_PERMISSIONS = ("system.configure", "nvr.configure", "nvr.config.write", "nvr.config.events", "nvr.config.detection", "nvr.config.privacy",
                     "nvr.config.smart", "nvr.config.schedule", "nvr.config.osd", "nvr.config.time", "nvr.record.manual", "nvr.record.lock",
@@ -360,9 +361,15 @@ def test_recorder_connection(recorder_id: str, request: Request, principal: Prin
 def recorder_push_setup(recorder_id: str, request: Request, response: Response, principal: Principal = Depends(_admin_ro),
                         conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """PROVISION-V2-2590: what to type into a Provision-ISR NVR's alarm-server page (address, port, the url path with this
-    recorder's push token, heartbeat), whether it fits that form, and whether the add-on's push port is mapped. Administrators
-    only (the path carries a secret; `no-store`); read-only - nothing is sent to the device. 409 for another vendor."""
+    recorder's push token, heartbeat), whether it fits that form, and whether the add-on's push port is mapped. Read-only - nothing
+    is sent to the device. 409 for another vendor.
+    SEC-2590-FIXES (security review 2.59 finding 6): the path carries the recorder's push token, a secret that lets its holder inject or
+    suppress that recorder's alarms from the LAN - so system administrators only (`require_system_admin`; a delegated
+    `system.configure` holder is refused and audited), every read leaves an audit row `recorder.push_setup.read` with the recorder id
+    only (never the token, the path or an address), and the answer is `no-store`. A GET: step-up does not apply (as for every read)."""
     require(conn, principal, PERMISSION, INSTALLATION)
+    require_system_admin(conn, principal, action=PUSH_SETUP_READ, text="רק מנהל מערכת יכול לצפות ביעד דחיפת ההתראות של המקליט.",
+                         request_id=_rid(request), resource_type="recorder", resource_id=recorder_id, configure_checked=True)
     settings = recorder_settings(request, conn, recorder_id)
     if settings.nvr_vendor != "provision_isr":
         raise ApiError(409, "nvr_not_supported", "הגדרת דחיפת התראות קיימת רק ל־NVR של Provision-ISR.", details={"op": "push_setup"})
@@ -371,7 +378,10 @@ def recorder_push_setup(recorder_id: str, request: Request, response: Response, 
 
     response.headers["Cache-Control"] = "private, no-store"
     push_only = ProvisionIsrAdapter(recorder_id, settings).push_only_known()
-    return pe.push_setup(settings, recorder_id, push_only=push_only)
+    answer = pe.push_setup(settings, recorder_id, push_only=push_only)
+    audit(conn, actor=principal, action=PUSH_SETUP_READ, decision="allowed", resource_type="recorder", resource_id=recorder_id,
+          request_id=_rid(request))  # the recorder id only: never the token, the path or an address
+    return answer
 
 
 @router.put("/recorders/{recorder_id}/connection", **wire(W.RecorderConnectionSaved))

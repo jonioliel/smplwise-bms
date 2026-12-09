@@ -2419,5 +2419,7 @@
 "ה־HTTPS של ה־NVR משתמש בגרסת TLS ישנה מ־1.2, והמערכת אינה מתחברת בה. עדכנו את קושחת ה־NVR או הפעילו בו TLS 1.2, או עברו ל־HTTP.": "The NVR's HTTPS uses a TLS version older than 1.2, which the system does not connect with. Update the NVR firmware or turn on TLS 1.2 there, or switch to HTTP.",
 "ה־HTTPS של ה־NVR ישן ואינו תומך בחידוש חיבור מאובטח. בחרו נעיצת תעודה והפעילו את תאימות ה־TLS למכשיר ישן, ואז בדקו שוב.": "The NVR's HTTPS is old and does not support secure renegotiation. Choose certificate pinning, turn on TLS compatibility for an old device, then test again.",
 "ה־HTTPS של ה־NVR משתמש בהצפנה חלשה שהמערכת דוחה כברירת מחדל. בחרו נעיצת תעודה והפעילו את תאימות ה־TLS למכשיר ישן, ואז בדקו שוב.": "The NVR's HTTPS uses weak encryption that the system refuses by default. Choose certificate pinning, turn on TLS compatibility for an old device, then test again.",
-"הגדרת דחיפת התראות קיימת רק ל־NVR של Provision-ISR.": "The alarm push setup exists only for a Provision-ISR NVR."
+"הגדרת דחיפת התראות קיימת רק ל־NVR של Provision-ISR.": "The alarm push setup exists only for a Provision-ISR NVR.",
+"המקליט עסוק בתמונות אחרות. התמונה תיטען שוב בעוד רגע.": "The recorder is busy with other pictures. The picture will load again in a moment.",
+"רק מנהל מערכת יכול לצפות ביעד דחיפת ההתראות של המקליט.": "Only a system administrator can view the recorder's alarm push target."
 }
