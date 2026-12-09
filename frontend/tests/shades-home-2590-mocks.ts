@@ -30,8 +30,8 @@ export function shadesOverview(can = true) {
   return ov;
 }
 
-export async function openShades(page: Page, o: { can?: boolean; scheme?: 'light' | 'dark'; lang?: 'en'; before?: boolean; now?: number } = {}): Promise<HomeMock & { favs: { id: string; body: unknown }[] }> {
-  const m = await mockHome(page, { layout: o.scheme ? { scheme: o.scheme } : {}, ...(o.now ? { now: o.now } : {}) });
+export async function openShades(page: Page, o: { can?: boolean; scheme?: 'light' | 'dark'; lang?: 'en'; before?: boolean; now?: number; route?: string; ready?: string; favourites?: Record<string, unknown[]> } = {}): Promise<HomeMock & { favs: { id: string; body: unknown }[] }> {
+  const m = await mockHome(page, { layout: o.scheme ? { scheme: o.scheme } : {}, ...(o.now ? { now: o.now } : {}), ...(o.favourites ? { favourites: o.favourites } : {}) });
   const ov = shadesOverview(o.can ?? true);
   const favs: { id: string; body: unknown }[] = [];
   await page.route('**/api/v1/home/overview', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(ov) }));
@@ -43,9 +43,9 @@ export async function openShades(page: Page, o: { can?: boolean; scheme?: 'light
     for (const room of ov.rooms as { shades: { entity_id: string; favourites: Fav[] }[] }[]) for (const s of room.shades) if (s.entity_id === id) s.favourites = body.favourites;
     return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ entity_id: id, favourites: body.favourites }) });
   });
-  await page.goto('/#/home/shades');
+  await page.goto(`/#/home/${o.route ?? 'shades'}`);
   await page.locator('sw-home').waitFor();
-  const ready = o.before ? '.hs.v2' : '.hs.v2 .lcard.shd';
+  const ready = o.before ? '.hs.v2' : o.ready ?? '.hs.v2 .lcard.shd';
   await expect.poll(() => page.evaluate((sel) => !!document.querySelector('sw-app')?.shadowRoot?.querySelector('sw-home')?.shadowRoot?.querySelector(sel), ready)).toBe(true);
   await settle(page);
   return Object.assign(m, { favs });

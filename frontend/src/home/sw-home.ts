@@ -17,7 +17,7 @@ import {
 } from './home-api';
 import {
   MODES, PRESETS, activeRooms, activeText, defaultFavs, doorNotLocked, doorOpen, doorState, doorTone, doorsText, doorsTone, favHeight, favOk, favWidth, floorName, greeting, homeBarText,
-  doorNoOpenText, homeScenes, keepHiddenFavs, keptNote, lightsText, loadsOn, masterLevel, onCount, onWord, paged, roomLights, sameFav, shadeText, zoneOn,
+  doorNoOpenText, homeScenes, keepHiddenFavs, keptNote, lightsText, loadsOn, masterLevel, onCount, onWord, paged, roomLights, sameFav, zoneOn,
   type FavWorld,
 } from './home-logic';
 import * as act from './home-actions';
@@ -61,7 +61,7 @@ import { accountMenuRow } from './home-account'; // HOME-T120-REST-2530: "החש
 import { moreChild, moreTiles } from './more-registry';
 import './home-v3-p1';
 import './home-p3-ext'; // RELEASE-2430-TRAIN: phase 3's screens and hub tiles join the registry
-import { homeShadesStyles } from './home-shades'; // SHADES-HOME-2590: the shades screen (card, panel, favourite positions) joins the registry
+import { homeShadesStyles, shadeWidget } from './home-shades'; // SHADES-HOME-2590: the shades screen (card, panel, favourite positions) joins the registry
 // HOME-V3-P3-2432: phase 3 (media + systems) lives in its own files; these few hooks are the only edits here
 import { P3, type P3Host, type P3Ovl } from './home-p3';
 // MULTI-BUILDING-HOME-2500 (owner Q64-Q67): the building level (display only; the server cuts "כבה הכל" of one building)
@@ -172,7 +172,6 @@ export class SwHome extends LitElement implements P3Host {
   private get toastMsg(): { text: string; undo: (() => void) | null; tone: string } | null {
     return this.toaster.visible ? { text: this.toaster.text, undo: this.toastUndo, tone: this.toaster.tone } : null;
   }
-  @state() private armed: string | null = null;
   @state() private sceneRun: string | null = null;
   @state() phone = isPhone();
   /** HOME-R32-ANSWERS-2438: a portrait tablet (phone layout, four tiles per row) */
@@ -205,7 +204,6 @@ export class SwHome extends LitElement implements P3Host {
   private refresher = new PushRefresh(() => this.loadOverview());
   /** SCR-30: the newest overview read only (a push, a command's follow-up and the first load overlap) */
   private ovSeq = 0;
-  private armT = 0;
   private clockT = 0;
   private holdT = 0;
   private held = false;
@@ -280,9 +278,9 @@ export class SwHome extends LitElement implements P3Host {
     this.p3.dispose();
     this.wall.disconnect();
     this.modal.release();
-    for (const t of [this.armT, this.holdT]) window.clearTimeout(t);
+    window.clearTimeout(this.holdT);
     this.refresher.cancel();
-    this.armT = this.holdT = this.clockT = 0;
+    this.holdT = this.clockT = 0;
     this.flushFavs();
   }
 
@@ -773,7 +771,7 @@ export class SwHome extends LitElement implements P3Host {
     doorsOnly: (el) => this.a_doorsOnly(el), lightsTab: (el) => this.a_lightsTab(el), goLoads: () => this.a_goLoads(),
     floor: (el) => this.a_floor(el), page: (el) => this.a_page(el), temp: (el) => this.a_temp(el), preset: (el) => this.a_preset(el),
     modeSeg: (el) => this.a_modeSeg(el), zone: (el) => this.a_zone(el), zoneGo: (el) => this.a_zoneGo(el), zones: () => this.a_zones(),
-    shade: (el) => this.a_shade(el), shadesAll: (el) => this.a_shadesAll(el), doorAsk: (el) => this.a_doorAsk(el),
+    shadesAll: (el) => this.a_shadesAll(el), doorAsk: (el) => this.a_doorAsk(el),
     doorOpen: (el) => this.a_doorOpen(el), doorLock: (el) => this.a_doorLock(el), cam: (el) => this.a_cam(el),
     camStep: (el) => this.a_camStep(el), period: (el) => this.a_period(el), alertTab: (el) => this.a_alertTab(el),
     alertAck: (el) => this.a_alertAck(el), menu: () => this.a_menu(), close: () => this.a_close(), closeNav: () => this.a_closeNav(),
@@ -1066,24 +1064,6 @@ export class SwHome extends LitElement implements P3Host {
   a_zone(el: HTMLElement) { this.zone = el.dataset.v ?? null; this.ovl = null; }
   a_zoneGo(el: HTMLElement) { this.zone = el.dataset.v ?? null; const r = this.ctx(); if (r && !r.zones.some((z) => z.id === this.zone)) this.scope = 'house'; return true; }
   a_zones() { this.ovl = { type: 'zones' }; }
-  a_shade(el: HTMLElement) {
-    const s = this.findIn((r) => r.shades, el.dataset.id ?? '');
-    const v = el.dataset.v as 'open' | 'close' | 'stop';
-    if (!s || !s.can) return this.toast(tr('אין הרשאה להזיז את התריס הזה.'));
-    const key = `${s.id}:${v}`;
-    if (v !== 'stop' && this.armed !== key) {
-      // the platform asks a person to confirm a movement: a second tap within 3 seconds sends it
-      this.armed = key;
-      window.clearTimeout(this.armT);
-      this.armT = window.setTimeout(() => { this.armed = null; }, 3000);
-      return;
-    }
-    this.armed = null;
-    s.moving = v !== 'stop';
-    s.state = v === 'open' ? 'opening' : v === 'close' ? 'closing' : s.state;
-    this.requestUpdate();
-    void this.outcome(act.moveShade(s, v));
-  }
   a_shadesAll(el: HTMLElement) {
     const v = el.dataset.v === 'open' ? 'open' : 'close';
     const list = this.scopeRooms().flatMap((r) => r.shades).filter((s) => s.can);
@@ -1277,14 +1257,6 @@ export class SwHome extends LitElement implements P3Host {
     return html`<span class="swc"><span class="sw-t">${onWord(l.on)}</span><button class="hsw" role="switch" aria-checked=${String(l.on)} data-act="light" data-l=${l.id} ?disabled=${!l.ok} aria-label=${l.name}><i></i></button></span>`;
   }
 
-  private trio(s: HShade) {
-    const b = (v: string, icon: string, label: string) => {
-      const armed = this.armed === `${s.id}:${v}`;
-      return html`<button class="rb${armed ? ' armed' : ''}" data-act="shade" data-id=${s.id} data-v=${v} ?disabled=${!s.can} aria-label=${armed ? label + tr(': לחצו שוב לאישור') : label}>${hi(icon)}</button>`;
-    };
-    return html`<div class="trio">${b('open', 'up', tr('פתח'))}${b('stop', 'stop', tr('עצור'))}${b('close', 'down', tr('סגור'))}</div>`;
-  }
-
   /** HOME-V3-AUDITFIX-2437 (audit item 5): what a live camera tile really shows, from its player's status (no entry = connecting) */
   private camMode: Record<string, 'live' | 'still'> = {};
 
@@ -1440,7 +1412,7 @@ export class SwHome extends LitElement implements P3Host {
       body = this.doorBody(d, false);
     } else if (f.t === 'shade') {
       const s = this.findIn((r) => r.shades, f.id ?? '') as HShade;
-      body = html`<span class="dn"><b class="clamp1">${s.name}</b><span class="muted">${shadeText(s.pos, s.moving, s.state)}</span></span>${this.trio(s)}`;
+      body = shadeWidget(this, s, this.room !== s.room); // SHADES-CARDS-2600: the shades screen's card (drawing, slider, one button)
     } else if (f.t === 'allLights') {
       const n = onCount(this.visRooms());
       body = html`<a class="cover" href=${this.href('lights')} aria-label="${tr('אורות')}"></a><div class="wg-c"><span class="wg-k">${hi('bulb', n ? 'lit' : '')}${tr('אורות בבית')}</span><b class="mid">${lightsText(n)}</b></div>${this.houseOffShown() ? html`<button class="hbtn" data-act="allOff" ?disabled=${!n}>${hi('power')}<span class="bt">${this.bName() ? offLabel(this.bName()) : tr('כבה הכל')}</span></button>` : nothing}`;

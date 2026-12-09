@@ -979,7 +979,6 @@ export const en = {
   'הסר מהמועדפים': 'Remove from the favourites',
   'הוסף למועדפים': 'Add to the favourites',
   'עוצמת ': 'Brightness of ',
-  ': לחצו שוב לאישור': ': press again to confirm',
   'פתח': 'Open',
   'עצור': 'Stop',
   'מתעדכנת כל {v1} שנ׳': 'Refreshes every {v1} s',
