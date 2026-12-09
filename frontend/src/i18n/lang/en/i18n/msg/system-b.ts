@@ -1633,4 +1633,5 @@ export const en = {
   'גודל הקבצים כפי שהמקליט מדווח אותם. "מוחזק" הוא אומדן: הגודל של אתמול כפול ימי השמירה שנמדדו.': 'File sizes as the recorder reports them. "Held" is an estimate: yesterday\'s size times the measured retention days.',
   'שואל את המקליט…': 'Asking the recorder…',
   'קרא שוב מהמקליט': 'Read again from the recorder',
+  '{name} (עותק)': '{name} (copy)',
 };

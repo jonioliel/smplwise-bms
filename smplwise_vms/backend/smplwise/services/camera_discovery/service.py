@@ -55,6 +55,7 @@ from ...errors import ApiError
 from ...rbac import INSTALLATION, Principal, is_system_admin, require
 from ...test_reset import register_reset
 from ..tickets.ratelimit import ScopedRateLimiter
+from .. import default_names as dn
 from .. import source_policy
 from . import known, onvif_client, onvif_http, ranges, sweep, wsd
 
@@ -723,6 +724,7 @@ class Manager:
         if not rows or len(rows) > MAX_IDENTIFY_DEVICES or not all(isinstance(r, dict) and isinstance(r.get("device_id"), str) for r in rows):
             raise _error(422, "device_unknown", fields=("cameras",))
         snap = known.snapshot(conn, settings)  # fresh: a camera added meanwhile (or by another person) is known now
+        lang = dn.lang_of(conn, principal)  # I18N-NAMES-KEYWORDS-2600: a default name is made in the adding person's language
         added: list[dict[str, str]] = []
         failed: list[dict[str, str]] = []
         seen: set[str] = set()
@@ -757,7 +759,7 @@ class Manager:
                                 "sub_url": onvif_client.with_credentials(sub.uri, user, password) if sub is not None and sub.uri else None,
                                 "origin": self._origin(dev, main, sub, snap),
                                 "probe": {p_name: p for p_name, p in (("main", main), ("sub", sub)) if p is not None},
-                                "fingerprint": dev.fingerprint, "name": self._name(dev, row.get("name"))}
+                                "fingerprint": dev.fingerprint, "name": self._name(dev, row.get("name"), lang)}
             if code is not None or dev is None:
                 refuse(did, code or "device_unknown")
                 continue
@@ -782,12 +784,14 @@ class Manager:
         return {"added": added, "failed": failed}
 
     @staticmethod
-    def _name(dev: Device, typed: Any) -> str:
-        """The typed name, else design 4.5's `<manufacturer> <model> - <last octet>`."""
+    def _name(dev: Device, typed: Any, lang: str = dn.DEFAULT_LANG) -> str:
+        """The typed name, else design 4.5's `<manufacturer> <model> - <last octet>`; a device that told neither is
+        `<"Camera" in the adding person's language> - <last octet>` (I18N-NAMES-KEYWORDS-2600, owner Q15 = translate at creation;
+        Hebrew byte-identical to before, a name already stored is never rewritten)."""
         if isinstance(typed, str) and typed.strip():
             return typed.strip()
         octet = dev.address.rsplit(".", 1)[-1] if dev.address.count(".") == 3 else dev.address
-        label = " ".join(x for x in (dev.manufacturer, dev.model) if x) or "מצלמה"
+        label = " ".join(x for x in (dev.manufacturer, dev.model) if x) or dn.name("camera.discovered", lang)
         return f"{label} - {octet}"[:120]
 
     @staticmethod
