@@ -701,6 +701,11 @@ class FakeDeliveries(_Fixture, unittest.TestCase):
 
 
 class Units(unittest.TestCase):
+    def test_sandbox_scripts_have_no_braced_expansion(self):
+        # systemd-run substitutes ${...} inside ExecStart arguments: a braced expansion in a script handed to
+        # `bash -c` is emptied before bash sees it (the flow group exited "numeric argument required")
+        self.assertNotIn("${", rva.FLOW_SCRIPT)
+
     def test_extract_job_folded_and_env(self):
         j = rva.extract_job(WORKFLOW, "home-assistant")
         self.assertEqual(j["env"], [("WISKEY_ARX_GATE", "1")])

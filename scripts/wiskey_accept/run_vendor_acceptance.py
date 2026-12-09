@@ -87,7 +87,8 @@ FLOW_NODE = re.compile(r"^tests/ha/(?:[A-Za-z0-9_][A-Za-z0-9_.-]*/)*test_[A-Za-z
                        r"(?:::[A-Za-z0-9_][A-Za-z0-9_\[\].,=-]*)*$")
 FLOW_NO_PYTHON, FLOW_SETUP_FAILED = 97, 98
 # Runs inside the sandbox: bash -c FLOW_SCRIPT arx-flow SOURCE EVIDENCE PYTHON_REL NODEID... (the node ids are arguments,
-# never spliced into the script text)
+# never spliced into the script text). No "${...}" anywhere: systemd-run expands it in ExecStart arguments (it emptied
+# ${PIPESTATUS[0]}); with pipefail the pipeline's own status is pytest's unless tee itself fails.
 FLOW_SCRIPT = """set -uo pipefail
 src=$1; ev=$2; py=$ev/$3; shift 3
 [[ -x "$py" ]] || { echo "arx-flow: no interpreter at $py (the main script did not leave its venv)"; exit 97; }
@@ -96,7 +97,7 @@ mkdir -p -- "$out" || exit 98
 cd -- "$src" || exit 98
 echo "arx-flow: $py -m pytest -p no:cacheprovider --junitxml=$out/FLOW.xml -- $*"
 "$py" -m pytest -p no:cacheprovider --junitxml="$out/FLOW.xml" -- "$@" 2>&1 | tee "$out/flow.log"
-exit "${PIPESTATUS[0]}"
+exit $?
 """
 
 EXIT_PASS, EXIT_FAIL, EXIT_REFUSED, EXIT_ENV, EXIT_USAGE = 0, 1, 2, 3, 64
