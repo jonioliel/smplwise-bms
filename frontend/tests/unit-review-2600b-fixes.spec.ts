@@ -53,7 +53,9 @@ async function setup(page: Page): Promise<void> {
   await page.routeWebSocket(/.*/, () => undefined);
   await page.route(`${ORIGIN}/**`, async (route: Route) => {
     const url = new URL(route.request().url());
-    if (url.pathname === '/app/') return route.fulfill({ contentType: 'text/html', body: '<!doctype html><html lang="he" dir="rtl"><head><title>t</title></head><body></body></html>' });
+    // the viewport meta of the app's index.html: without it a mobile emulation (the gate's Pixel 7 project, isMobile) lays the page
+    // out 980 px wide, window.innerWidth is 980 and the explanation panel opens as the desktop popover instead of the phone sheet
+    if (url.pathname === '/app/') return route.fulfill({ contentType: 'text/html', body: '<!doctype html><html lang="he" dir="rtl"><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>t</title></head><body></body></html>' });
     return route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ code: 'not_found', user_message: 'x', retryable: false, correlation_id: 'c', details: {} }) });
   });
   await page.goto(`${ORIGIN}/app/`);
