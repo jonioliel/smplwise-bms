@@ -37907,6 +37907,44 @@
     "actual_cost_usd": null
   },
   {
+    "id": "ANDROID-OFFER-SWITCH-2610",
+    "title": "A switch to offer the Android app download on the sign-in page (on by default)",
+    "epic": "SECURITY",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Settings > Remote access has the switch \"Offer the app download on the sign-in page\" (setting app.android_offer, default true, audited); off: GET /auth/app-download answers {\"android\": null}, the bundled file route 404 and settings android_download.source \"off\", so the sign-in page offers no app at all; merged into the 2.61.0 train (release/2610-all), change note docs/changes/ANDROID-OFFER-SWITCH-2610.md."
+    ],
+    "requirement_ids": [
+      "R-ANDROID-OFFER-SWITCH-2610-1"
+    ],
+    "test_ids": [
+      "AT-ANDROID-OFFER-SWITCH-2610-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/ANDROID-OFFER-SWITCH-2610, change note docs/changes/ANDROID-OFFER-SWITCH-2610.md, backend test_app_download and unit-android-offer-switch-2610"
+    ],
+    "evidence": [
+      "2026-12-10 (RELEASE-2610-ALL): Registered. Head 82441db68 merged into release/2610-all (owner decision 2026-12-09). Train note docs/changes/RELEASE-2610-ALL.md. Acceptance test NOT_RUN as a catalog record (the PC checks are in the change note and docs/changes/RELEASE-2610-ALL.md)."
+    ],
+    "owner": null,
+    "commit": "82441db68",
+    "actual_cost_usd": null
+  },
+  {
     "id": "RELEASE-2610-ALL",
     "title": "RELEASE-2610-ALL - the 2.61.0 combined release (2.60.0 plus the 2.61 rows)",
     "epic": "RELEASE",
@@ -37939,7 +37977,7 @@
     ],
     "evidence": [
       "2026-12-09 (RELEASE-2610-ALL): Registered. release/2610-all assembled on the PC from release/2600-all fe94199fc: ENTRY-DIET-2610, SETTINGS-NAV-ROOM-2610, ANDROID-STAGE-2610 (with ANDROID-211), AKUVOX-READONLY-2610 and REGISTRY-2590-2610 merged. Version bump, UI rebuild and the release gate NOT_RUN; nothing tagged or published. Train note docs/changes/RELEASE-2610-ALL.md. Acceptance test NOT_RUN as a catalog record (the PC checks are in docs/changes/RELEASE-2610-ALL.md).",
-      "2026-12-10 (RELEASE-2610-ALL): ANDROID-DEFAULT-URL-2610 (with ANDROID-212) and FOLLOWUPS-2610 merged; v2.60.0 (dbb0bdb34) merged in; version bumped to 2.61.0 (23e1d4ab1, CHANGELOG head 2.61.0 dated 2026-12-10). UI rebuild and the release gate on the runner NOT_RUN yet; nothing tagged or published. PC checks in docs/changes/RELEASE-2610-ALL.md."
+      "2026-12-10 (RELEASE-2610-ALL): ANDROID-DEFAULT-URL-2610 (with ANDROID-212) FOLLOWUPS-2610 and ANDROID-OFFER-SWITCH-2610 (82441db68) merged; v2.60.0 (dbb0bdb34) merged in; version bumped to 2.61.0 (23e1d4ab1, CHANGELOG head 2.61.0 dated 2026-12-10). UI rebuild and the release gate on the runner NOT_RUN yet; nothing tagged or published. PC checks in docs/changes/RELEASE-2610-ALL.md."
     ],
     "owner": null,
     "commit": null,

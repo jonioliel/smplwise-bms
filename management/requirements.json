@@ -17143,5 +17143,21 @@
     "test_ids": [
       "AT-FOLLOWUPS-2610-1"
     ]
+  },
+  {
+    "id": "R-ANDROID-OFFER-SWITCH-2610-1",
+    "title": "A switch to offer the Android app download on the sign-in page (on by default)",
+    "statement": "Settings > Remote access has the switch \"Offer the app download on the sign-in page\" (setting app.android_offer, default true, audited); off: GET /auth/app-download answers {\"android\": null}, the bundled file route 404 and settings android_download.source \"off\", so the sign-in page offers no app at all; merged into the 2.61.0 train (release/2610-all), change note docs/changes/ANDROID-OFFER-SWITCH-2610.md.",
+    "task_ids": [
+      "ANDROID-OFFER-SWITCH-2610"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-ANDROID-OFFER-SWITCH-2610-1"
+    ]
   }
 ]

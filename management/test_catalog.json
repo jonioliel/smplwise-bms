@@ -26476,5 +26476,30 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-ANDROID-OFFER-SWITCH-2610-1",
+    "requirement_ids": [
+      "R-ANDROID-OFFER-SWITCH-2610-1"
+    ],
+    "task_ids": [
+      "ANDROID-OFFER-SWITCH-2610"
+    ],
+    "title": "A switch to offer the Android app download on the sign-in page (on by default)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Settings > Remote access has the switch \"Offer the app download on the sign-in page\" (setting app.android_offer, default true, audited); off: GET /auth/app-download answers {\"android\": null}, the bundled file route 404 and settings android_download.source \"off\", so the sign-in page offers no app at all; merged into the 2.61.0 train (release/2610-all), change note docs/changes/ANDROID-OFFER-SWITCH-2610.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-10; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]

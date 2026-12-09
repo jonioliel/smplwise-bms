@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-09T21:18:12.497411+00:00
+Generated: 2026-12-09T21:54:12.765670+00:00
 
-Tasks: 893 | Requirements: 1007 | Tests: 1024 | Screens: 32
+Tasks: 894 | Requirements: 1008 | Tests: 1025 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,13 +13,13 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 535
 - IN_PROGRESS: 8
-- REVIEW: 311
+- REVIEW: 312
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 35
-- V1: 798
+- V1: 799
 - V2: 29
 - V3: 3
 
@@ -947,4 +947,5 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [ANDROID-212](tasks/ANDROID-212.md) | V1 | REVIEW | Android app 2.1.2: phone-key create guard and fingerprint-bound setKeyId (review 2.61 M4, L7-L9) | — |
 | [ANDROID-DEFAULT-URL-2610](tasks/ANDROID-DEFAULT-URL-2610.md) | V1 | REVIEW | The sign-in page offers the signed Android app 2.1.2 from the GitHub release by default | — |
 | [FOLLOWUPS-2610](tasks/FOLLOWUPS-2610.md) | V1 | REVIEW | 2.60 review follow-ups L3, L4, L8 and the Akuvox read-only open questions 2 and 3 | — |
+| [ANDROID-OFFER-SWITCH-2610](tasks/ANDROID-OFFER-SWITCH-2610.md) | V1 | REVIEW | A switch to offer the Android app download on the sign-in page (on by default) | — |
 | [RELEASE-2610-ALL](tasks/RELEASE-2610-ALL.md) | V1 | IN_PROGRESS | RELEASE-2610-ALL - the 2.61.0 combined release (2.60.0 plus the 2.61 rows) | — |
