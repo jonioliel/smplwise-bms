@@ -29,7 +29,7 @@ the source to install from:
 |---|---|---|
 | `scripts/gate/watcher/disk_trim.py` | `~/watcher/disk_trim.py` | new: the trim library and CLI |
 | `scripts/gate/watcher/push_watch.py` | `~/watcher/push_watch.py` | the deployed version (md5 `9d83f555...`) plus three hooks |
-| `scripts/gate/watcher/watchlib.py` | `~/watcher/watchlib.py` | unchanged copy of the deployed file (md5 `44efed0d...`) |
+| `scripts/gate/watcher/watchlib.py` | `~/watcher/watchlib.py` | unchanged copy of the deployed file. The deployed file has CRLF line endings; the repo stores LF (`.gitattributes`). Python reads both the same way. It is not reinstalled |
 | `scripts/gate/watcher/selftest_disk_trim.py` | `~/watcher/selftest_disk_trim.py` | new hermetic self-test |
 | `scripts/gate/gate_clean.sh` | `~/gate_clean.sh` | the deployed version plus the trim of kept worktrees and the fixed `runner_tmp_clean.sh` call |
 
@@ -114,17 +114,17 @@ B=origin/pilot/RUNNER-DISK-2600
    bash $R 'systemctl --user is-active gate2580-run2590r1 2>/dev/null; systemctl is-active gate2580-run2590r1 2>/dev/null; grep -o "\"state\": *\"[a-z]*\"" ~/smplwise-results/gate_status.json; ls -la ~/.gate-pending 2>&1 | tail -1; pgrep -fa "[r]elease_gate|[b]ranch_check.sh|[n]ightly_tests.sh" | cut -c1-120'
    ```
    Go on only when the unit is not `active`, the state is not `running`, and no gate, entry check or nightly process is listed.
-1. Fetch the branch into the runner clone (refs only; the worktree of `~/smplwisebms` is not touched) and check that the deployed
-   `watchlib.py` equals the repo copy (the md5 must be `44efed0d8cddf9e85e3671c6f85c4f69` on both lines):
+1. Fetch the branch into the runner clone (refs only; the worktree of `~/smplwisebms` is not touched). Then check that the deployed
+   `watchlib.py`, with its CRs stripped, equals the repo copy. Both lines must show `429e29151a2198607f39053633e20376`:
    ```bash
-   bash $R "cd ~/smplwisebms && git fetch -q origin pilot/RUNNER-DISK-2600 && git rev-parse --short $B && md5sum ~/watcher/watchlib.py && git show $B:scripts/gate/watcher/watchlib.py | md5sum"
+   bash $R "cd ~/smplwisebms && git fetch -q origin pilot/RUNNER-DISK-2600 && git rev-parse --short $B && tr -d '\r' < ~/watcher/watchlib.py | md5sum && git show $B:scripts/gate/watcher/watchlib.py | md5sum"
    ```
 2. Back up, then install. Each file is written to `*.new` and moved into place, so a cron pass never reads a half-written file:
    ```bash
    bash $R "set -e; cd ~/smplwisebms; S=.bak-20261209-disk
      cp -p ~/watcher/push_watch.py ~/watcher/push_watch.py\$S; cp -p ~/gate_clean.sh ~/gate_clean.sh\$S
      for f in disk_trim.py push_watch.py selftest_disk_trim.py; do git show $B:scripts/gate/watcher/\$f > ~/watcher/\$f.new; chmod 755 ~/watcher/\$f.new; mv ~/watcher/\$f.new ~/watcher/\$f; done
-     git show $B:scripts/gate/gate_clean.sh > ~/gate_clean.sh.new; chmod 775 ~/gate_clean.sh.new; mv ~/gate_clean.sh.new ~/gate_clean.sh
+     git show $B:scripts/gate/gate_clean.sh > ~/gate_clean.sh.new; chmod 755 ~/gate_clean.sh.new; mv ~/gate_clean.sh.new ~/gate_clean.sh
      python3 -m py_compile ~/watcher/disk_trim.py ~/watcher/push_watch.py && bash -n ~/gate_clean.sh && echo INSTALLED"
    ```
 3. Self-test on the runner. It is hermetic (temp dir only, about 3 s) and expects 22 tests, OK, 0 skipped:
