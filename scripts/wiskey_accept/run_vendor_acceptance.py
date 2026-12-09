@@ -1263,9 +1263,12 @@ def main(argv=None):
             if has_build_lock:
                 reqs += ["-r", str(dcopy / "requirements-build.lock.txt")]
             vpy = venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+            rq = " ".join(sh_quote(Path(x).as_posix() if x != '-r' else x) for x in reqs)
+            # download every locked file, then turn the locked sdists into wheels while the network is still on: pip's
+            # isolated build needs build dependencies (e.g. Cython) that are not in the lock, and phase 2 is offline
             script = (f"set -e; {sh_quote(a.python)} -m venv {sh_quote(venv.as_posix())}; "
-                      f"{sh_quote(vpy.as_posix())} -m pip download --no-deps --dest {sh_quote(wh.as_posix())} "
-                      + " ".join(sh_quote(Path(x).as_posix() if x != '-r' else x) for x in reqs))
+                      f"{sh_quote(vpy.as_posix())} -m pip download --no-deps --dest {sh_quote(wh.as_posix())} {rq}; "
+                      f"{sh_quote(vpy.as_posix())} -m pip wheel --no-deps --wheel-dir {sh_quote(wh.as_posix())} {rq}")
             pc = Path(a.pip_cache).resolve() if a.pip_cache else None
             if pc:
                 pc.mkdir(parents=True, exist_ok=True)

@@ -158,6 +158,13 @@ Arx mirror): `pass` -> PASS, `fail` -> FAIL (JUnit 4 tests / 1 failure), prefetc
 "localhost only", probes inside: offline pip ok, pypi.org:443 blocked, sw's home (repo, gate2, .ssh) not visible,
 privilege escalation refused, docker.sock denied, Arx clone readable.
 
+The following real attempt reached the vendor script and failed in an Arx environment gap, not in vendor code: three
+locked packages exist only as sdists (habluetooth, PyRIC, pyturbojpeg) and pip's isolated build needs build
+dependencies that are not in the lock (`Cython>=3` for habluetooth); phase 2 is offline, so the install failed. Phase 1
+now also runs `pip wheel --no-deps --wheel-dir <wheelhouse>` over the lock while the network is on, so the locked sdists
+become wheels (built by pip from PyPI sources inside the same sandbox; no vendor code runs in phase 1). That attempt is
+marked as an environment failure on the runner and was not published as a vendor result.
+
 The sudoers fragment is syntax-checked (`visudo -cf`, rendered from the script, `parsed OK`). It is **not a privilege
 boundary for sw**: sudoers `*` also matches spaces and `systemd-run` accepts any `-p` property. Today sw already has full
 sudo on the runner, so the fragment adds nothing for sw; the boundary that matters is `wiskeyrun`, which has no sudo and
