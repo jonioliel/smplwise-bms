@@ -156,6 +156,8 @@ export const COLS: Record<LayoutVariant, number> = { desktop: 12, phone: 4 };
 const ROW_PX = 8;
 /** The gap left between cards the editor places (2 rows = 16 px). */
 const GAP_ROWS = 2;
+/** The lowest row an item may start on - the server's MAX_ROW (routers/device_layouts.py; AREA-CAMS-LIMITS-2590: 9000, was 4000). */
+const MAX_ROW = 9000;
 const PHONE_MQ = '(max-width: 767px)';
 
 const path = (scope: LayoutScope, id: string) => `devices/layouts/${scope}/${encodeURIComponent(id)}`;
@@ -1451,7 +1453,7 @@ export class DevicesLayoutController implements ReactiveController {
     const next: LayoutItem = { ...cur, ...change };
     next.w = clamp(next.w, 1, this.draft.cols);
     next.x = clamp(next.x, 0, this.draft.cols - next.w);
-    next.y = clamp(next.y, 0, 4000);
+    next.y = clamp(next.y, 0, MAX_ROW);
     next.h = clamp(next.h, 2, 400);
     const geometry = next.x !== cur.x || next.y !== cur.y || next.w !== cur.w || next.h !== cur.h;
     const merged = { ...items, [key]: next };
