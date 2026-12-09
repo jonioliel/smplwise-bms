@@ -719,8 +719,16 @@ def delete_discovery(settings: Settings, uuid: str) -> str:
     return "failed"
 
 
+# WISKEY-PKG-2590 (Arx's promise to WisKey, 08.12): services Arx never calls. call_service is the one generic "a service by name" path
+# of the add-on; a name here is refused before any request leaves (the bridge's own paths are allow-lists and never reach it either).
+DENIED_SERVICES: frozenset[tuple[str, str]] = frozenset({("hikvision_intercom", "akuvox_lab_test")})
+
+
 def call_service(settings: Settings, domain: str, service: str, data: dict[str, Any], return_response: bool = False, timeout: float = 15.0) -> dict[str, Any]:
-    """POST /api/services/<domain>/<service> on Home Assistant Core (only used for the bridge's own services)."""
+    """POST /api/services/<domain>/<service> on Home Assistant Core (only used for the bridge's own services). A DENIED_SERVICES name is
+    refused (403 `service_denied`) before anything is sent."""
+    if (str(domain).strip().lower(), str(service).strip().lower()) in DENIED_SERVICES:
+        raise ApiError(403, "service_denied", "השירות חסום ואינו נקרא מהמערכת.", details={"service": f"{domain}.{service}"})
     if not configured(settings):
         raise ApiError(503, "ha_not_configured", "אין גישה לתשתית המערכת (SUPERVISOR_TOKEN חסר).")
     url = _rest_base(settings) + f"/services/{domain}/{service}" + ("?return_response" if return_response else "")

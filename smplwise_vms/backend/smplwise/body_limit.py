@@ -112,6 +112,14 @@ def _backup_upload(_s: Settings) -> int:
     return backup.MAX_UPLOAD + MULTIPART_SLACK
 
 
+def _wiskey_package(_s: Settings) -> int:
+    """WISKEY-PKG-2590: one signed WisKey package (the contract's 40 MB, services/wiskey_package_verify.MAX_ZIP_BYTES) + the framing. The
+    route copies it in chunks and stops at the same cap after the system-administrator gate."""
+    from .services import wiskey_package_verify
+
+    return wiskey_package_verify.MAX_ZIP_BYTES + MULTIPART_SLACK
+
+
 def _legacy_import(_s: Settings) -> int:
     """LEGACY-MIGRATION-2550: one copy of the legacy add-on's files as the raw body (services/legacy_source.MAX_INPUT_BYTES; no
     multipart). The route reads it after the system-administrator gate and stops at the same cap while it streams."""
@@ -242,6 +250,7 @@ LIMITS: list[tuple[frozenset[str], re.Pattern[str], Callable[[Settings], int], s
     (frozenset({"PUT"}), re.compile(rf"/api/v1/home/room-wallpapers/{_ID}/image"), _home_wallpaper, "home_wallpaper"),  # HOME-V3-P1-2430
     (frozenset({"PUT"}), re.compile(rf"/api/v1/notices/news-sources/{_ID}/logo"), _notice_news_logo, "notice_news_logo"),
     (frozenset({"POST"}), re.compile(r"/api/v1/backups/upload"), _backup_upload, "backup_upload"),
+    (frozenset({"POST"}), re.compile(r"/api/v1/wiskey/package/upload"), _wiskey_package, "wiskey_package"),
     (frozenset({"POST"}), re.compile(r"/api/v1/migration/legacy/(dry-run|apply)"), _legacy_import, "legacy_import"),
     (frozenset({"POST"}), re.compile(r"/api/v1/cases/bundles/(verify|import)"), lambda _s: _cases_ceiling(), "evidence_bundle"),
     (frozenset({"PUT"}), re.compile(rf"/api/v1/plan-versions/{_ID}/geometry"), _const(LARGE_JSON_MAX), "geometry_document"),

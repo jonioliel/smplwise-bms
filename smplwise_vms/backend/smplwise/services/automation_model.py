@@ -281,9 +281,23 @@ def _finish(b: Block, section: str, ctx: ModelContext) -> Block:
 
 # ---------------------------------------------------------------- KAV079-295: wall buttons, critical sound
 
+def _button_words(b: Mapping[str, Any]) -> tuple[str | None, str | None]:
+    """AUTOMATION-HA2612-2590: the `type` / `subtype` a button block writes - the press word of the stored family (a press in no family,
+    `other`: the integration's own word), the button number inside the stored subtype (a named button, `button` None: its own subtype)."""
+    press = b.get("press")
+    ha_type = wb.type_for(str(b.get("ha_type") or ""), press) if press in wb.PRESSES or press == wb.OTHER else None
+    button = b.get("button")
+    if isinstance(button, bool) or not (button is None or isinstance(button, int)):
+        return ha_type, None
+    return ha_type, wb.subtype_for(str(b.get("ha_subtype") or ""), button)
+
+
+button_words = _button_words  # the on-device test plan matches a real press by these words (services/automation_ext.test_plan)
+
+
 def _button_block(raw: Raw, ctx: ModelContext) -> Block:
     b: Block = {"uid": _uid(ctx), "kind": "typed", "raw": raw, "type": "button", "device_id": raw["device_id"], "domain": raw["domain"],
-                "ha_type": raw["type"], "ha_subtype": raw["subtype"], "button": wb.button_of(raw["subtype"]), "press": wb.press_of(raw["type"]),
+                "ha_type": raw["type"], "ha_subtype": raw["subtype"], "button": wb.button_of(raw["subtype"]), "press": wb.press_kind(raw["type"]),
                 "extra": {k: raw[k] for k in wb.CARRIED if k in raw}}
     if isinstance(raw.get("id"), str):
         b["id"] = raw["id"]
@@ -852,14 +866,15 @@ def _build_trigger(b: Block) -> Raw:
     elif t == bpb.TRIGGER_TYPE:  # BUILDING-PRESENCE-2271
         out = bpb.build_trigger(b)
     elif t == "button":  # KAV079-295: the press word of the stored family, the button number inside the stored subtype
-        ha_type = wb.type_for(str(b.get("ha_type") or ""), str(b.get("press") or ""))
-        ha_sub = wb.subtype_for(str(b.get("ha_subtype") or ""), int(b.get("button") or 0)) if isinstance(b.get("button"), int) else None
+        ha_type, ha_sub = _button_words(b)
         if not isinstance(b.get("device_id"), str) or not b["device_id"] or not isinstance(b.get("domain"), str) or not ha_type or not ha_sub:
             raise ModelError("block_invalid", "a button trigger needs a device, a known press and a numbered button")
         out["trigger"], out["device_id"], out["domain"], out["type"], out["subtype"] = "device", b["device_id"], b["domain"], ha_type, ha_sub
         for k, v in (b.get("extra") or {}).items():
             if k in wb.CARRIED and isinstance(v, str):
                 out[k] = v
+        if not wb.is_button_trigger(out):  # AUTOMATION-HA2612-2590: what is written is a press the parse types back (no other device trigger)
+            raise ModelError("block_invalid", "a button trigger needs a device, a known press and a numbered button")
     else:
         raise ModelError("block_invalid", f"unknown trigger type {t!r}")
     if b.get("id"):
@@ -1205,8 +1220,16 @@ def true_fingerprint(b: Block) -> str:
 
 
 def preserved_fingerprints(draft: Mapping[str, Any]) -> list[str]:
-    """The fingerprints the bridge's `preserved` list carries (CR section 8.2): every locked block of the draft, computed from its raw."""
-    return list(dict.fromkeys(true_fingerprint(b) for b in locked_blocks(draft)))
+    """The fingerprints the bridge's `preserved` list carries (CR section 8.2): every locked block of the draft, computed from its raw.
+    AUTOMATION-HA2612-2590: also every typed wall-button block whose STORED trigger a bridge before 0.10.12 does not type (a triple press,
+    a named button, a press in no family) - such a bridge judges that trigger as outside its schema, so an unchanged one must be in the
+    list to be kept; a newer bridge types it and never looks at the list for it. A NEW such press is refused before any write while the
+    paired bridge is older (services/automation_ext.draft_errors: `bridge_too_old`)."""
+    fps = [true_fingerprint(b) for b in locked_blocks(draft)]
+    fps += [fingerprint_of(w.block["raw"]) for w in walk_draft(draft)
+            if w.section == "trigger" and w.block.get("kind") == "typed" and w.block.get("type") == "button" and isinstance(w.block.get("raw"), dict)
+            and not wb.legacy_authorable(w.block["raw"])]
+    return list(dict.fromkeys(fps))
 
 
 def changed_locked_blocks(draft: Mapping[str, Any], stored: Mapping[str, Any] | None) -> list[Block]:
@@ -1545,8 +1568,9 @@ def _check_trigger_block(b: Block, fresh: bool, need: Callable[..., None], tagge
     if b["type"] == "button":  # KAV079-295
         need(not wall_buttons and fresh, "wall_buttons_off", "עריכת כפתורי קיר כבויה בהגדרות")
         need(not isinstance(b.get("device_id"), str) or not b.get("device_id"), "device_required", "בחרו מפסק")
-        need(b.get("press") not in wb.PRESSES or not wb.type_for(str(b.get("ha_type") or ""), str(b.get("press") or "")), "press_invalid", "סוג הלחיצה אינו נתמך במפסק")
-        need(not isinstance(b.get("button"), int) or not wb.subtype_for(str(b.get("ha_subtype") or ""), int(b.get("button") or 0)), "button_invalid", "בחרו כפתור")
+        ha_type, ha_sub = _button_words(b)
+        need(not ha_type or not wb.is_press(ha_type, ha_sub or b.get("ha_subtype")), "press_invalid", "סוג הלחיצה אינו נתמך במפסק")
+        need(not ha_sub, "button_invalid", "בחרו כפתור")
 
 
 def _check_condition_block(b: Block, fresh: bool, need: Callable[..., None], tagged: list[str], shabbat_sensor: str | None, presence_entity: str | None,

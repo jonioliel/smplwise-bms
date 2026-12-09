@@ -9,7 +9,10 @@ with `<config status="failed" errorCode="n"/>`, `GetPortConfig` carries `longPol
 
 Knobs (plain attributes; `reset()` restores them): `kind` ("nvr" | "ipc"), `auth` ("basic" | "digest"), `channels`
 ({ch: status}), `names` ({ch: OSD name}), `alarms` ({(kind, id): bool}), `codec` per channel, `down` (connection error),
-`fail` ({command: errorCode}), `pull_queue` (messages GetPullMessages hands out). `hits` lists every request
+`fail` ({command: errorCode}), `pull_queue` (messages GetPullMessages hands out), PROVISION-V2-2590: `v2` (the device answers
+the v2 reads GetChannelInfo / GetAlarmStatusInfo even when `supported_apis` is None), `device_alarms` (deviceAlarmStatus:
+{"diskFull": True, "diskRWError": [True, False]}), `answers` ({command: exact XML text, e.g. a fixture file}), `fail_http`
+({command: HTTP status with an empty body}). `hits` lists every request
 ("POST /GetDeviceInfo"), `writes` every command that is not a read or a subscription command - P1 must leave it empty."""
 from __future__ import annotations
 
@@ -26,7 +29,8 @@ NS = 'xmlns="http://www.ipc.com/ver10"'
 JPEG = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00fake-provision-jpeg\xff\xd9"
 READS = {"GetDeviceInfo", "GetChannelList", "GetDiskInfo", "GetRecordStatusInfo", "GetPortConfig", "GetDateAndTime",
          "GetStreamCaps", "GetVideoStreamConfig", "GetImageOsdConfig", "GetSnapshot", "GetAlarmStatus", "GetAlarmServerConfig",
-         "GetRecordType", "SearchRecordDate", "SearchByTime", "GetSnapshotByTime", "GetSupportedAPIs"}  # P3 reads (the derived-events pass searches recordings)
+         "GetRecordType", "SearchRecordDate", "SearchByTime", "GetSnapshotByTime", "GetSupportedAPIs",  # P3 reads (the derived-events pass searches recordings)
+         "GetChannelInfo", "GetAlarmStatusInfo"}  # PROVISION-V2-2590: v2 reads
 SESSION = {"SetSubscribe", "SetRenew", "SetUnSubscribe", "GetPullMessages"}
 
 
@@ -83,6 +87,12 @@ class FakeProvision:
         self.caps_missing: set[int] = set()
         self.video_refused: set[int] = set()
         self.set_hook: Any = None
+        # PROVISION-V2-2590 (v2 firmware NVR 1.4.12+ / IPC 5.3.0+): see the module doc
+        self.v2 = False
+        self.firmware = "9.9.9.1(00001)"
+        self.device_alarms: dict[str, Any] = {}
+        self.answers: dict[str, str] = {}
+        self.fail_http: dict[str, int] = {}
 
     def _state(self, ch: int) -> dict[int, dict[str, Any]]:
         if ch not in self.streams:
@@ -126,6 +136,10 @@ class FakeProvision:
                 return self._challenge(request)
             if cmd in self.fail:
                 return self._xml(request, f'<?xml version="1.0" encoding="utf-8"?><config status="failed" errorCode="{self.fail[cmd]}"/>', 400)
+            if cmd in self.fail_http:
+                return httpx.Response(self.fail_http[cmd], content=b"", request=request)
+            if cmd in self.answers:
+                return self._xml(request, self.answers[cmd])
             handler = getattr(self, f"_{cmd}", None)
             if handler is None:
                 return self._xml(request, '<?xml version="1.0" encoding="utf-8"?><config status="failed" errorCode="1"/>', 400)
@@ -145,7 +159,7 @@ class FakeProvision:
     </model>
     <brand type="string"><![CDATA[Provision ISR]]></brand>
     <deviceDescription type="string"><![CDATA[{'NVR' if nvr else 'IPCamera'}]]></deviceDescription>
-    <softwareVersion type="string"><![CDATA[9.9.9.1(00001)]]></softwareVersion>
+    <softwareVersion type="string"><![CDATA[{self.firmware}]]></softwareVersion>
     <softwareBuildDate type="string"><![CDATA[2025-01-01]]></softwareBuildDate>
     <hardwareVersion type="string"><![CDATA[1.0]]></hardwareVersion>
     <mac type="string"><![CDATA[00:00:5E:00:53:01]]></mac>
@@ -402,6 +416,49 @@ class FakeProvision:
                 xml = xml.replace("</alarmStatusInfo>", f'<chlOfflineAlarm type="list" count="{len(off)}"><itemType type="boolean"></itemType>{items}</chlOfflineAlarm></alarmStatusInfo>')
             return self._xml(request, _doc(xml, "1.0"))
         return self._xml(request, _doc(self._status_xml(self.alarms), "1.0"))
+
+    # v2 reads (v2.1 short-polling guide 2.1.4 / 5.3.1; answered only by v2 firmware)
+    def _v2_ok(self) -> bool:
+        return self.v2 or self.supported_apis is not None
+
+    def _GetChannelInfo(self, request: httpx.Request, ch: int) -> httpx.Response:
+        if not self._v2_ok():
+            return self._xml(request, '<?xml version="1.0" encoding="utf-8"?><config status="failed" errorCode="1"/>', 400)
+        chans = self.channels if self.kind == "nvr" else {1: "online"}
+        attr = "" if self.kind == "nvr" else '<attribute type="channelType">Normal</attribute>'  # NVR: no attribute (guide)
+        items = "".join(f"""<item><channelId type="uint32">{c}</channelId><name type="string"><![CDATA[{self.names.get(c, f"channel{c}")}]]></name>
+<status type="channelStatus">{st}</status>{attr}<ip type="string"><![CDATA[192.0.2.{100 + c}]]></ip></item>""" for c, st in chans.items())
+        return self._xml(request, _doc(f"""<types><channelStatus><enum>online</enum><enum>offline</enum><enum>videoOn</enum><enum>videoLoss</enum></channelStatus>
+<channelType><enum>Normal</enum><enum>Thermal</enum><enum>Fisheye</enum><enum>Panoramic</enum><enum>PTZ</enum><enum>4PTZFusion</enum></channelType></types>
+<channelList type="list" count="{len(chans)}">{items}</channelList>""", "2.0.0"))
+
+    def _GetAlarmStatusInfo(self, request: httpx.Request, ch: int) -> httpx.Response:
+        if not self._v2_ok():
+            return self._xml(request, '<?xml version="1.0" encoding="utf-8"?><config status="failed" errorCode="1"/>', 400)
+        lists: dict[str, list[int | None]] = {}
+        for (kind, ident), on in self.alarms.items():
+            if on:  # tip 2: only the alarms that are on
+                lists.setdefault(kind, []).append(ident)
+        if self.kind == "nvr":
+            for c, st in self.channels.items():
+                if st == "offline":
+                    lists.setdefault("chlOfflineAlarm", []).append(c)
+                elif st == "videoLoss":
+                    lists.setdefault("chlVideoLoss", []).append(c)
+        dev = []
+        for name, value in self.device_alarms.items():
+            if isinstance(value, list):
+                items = "".join(f'<item><sn type="string"><![CDATA[FAKEDISK{i}]]></sn><status type="boolean">{"true" if v else "false"}</status></item>'
+                                for i, v in enumerate(value))
+                dev.append(f'<{name} type="list" count="{len(value)}">{items}</{name}>')
+            elif value:
+                dev.append(f'<{name} type="boolean">true</{name}>')
+        parts = [f"<deviceAlarmStatus>{''.join(dev)}</deviceAlarmStatus>"] if dev else []
+        for kind, ids in lists.items():
+            items = "".join(f'<item id="{i}">true</item>' if i is not None else "<item>true</item>" for i in ids)
+            parts.append(f'<{kind} type="list" maxCount="{max(len(ids), 1)}" count="{len(ids)}"><itemType type="boolean"/>{items}</{kind}>')
+        body = f"<alarmStatusInfo>{''.join(parts)}</alarmStatusInfo>" if parts else ""
+        return self._xml(request, _doc(body + '<alarmOutStatusInfo><audioAlarm type="list" count="1"><itemType type="boolean"/><item>false</item></audioAlarm></alarmOutStatusInfo>', "2.0.0"))
 
     # long polling (v1 long-polling guide 2.1-2.4)
     def _SetSubscribe(self, request: httpx.Request, ch: int) -> httpx.Response:

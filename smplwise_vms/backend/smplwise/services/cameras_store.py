@@ -73,3 +73,12 @@ def insert_camera(conn: sqlite3.Connection, camera_id: str, recorder_id: str, ch
 def set_source_ref(conn: sqlite3.Connection, camera_id: str, source_ref: str) -> None:
     """Raises sqlite3.OperationalError on a database without the column (the caller ignores it, as before)."""
     conn.execute("UPDATE cameras SET source_ref = ? WHERE id = ?", (source_ref, camera_id))
+
+
+def camera_floor_anchors(conn: sqlite3.Connection) -> list[sqlite3.Row]:
+    """CAMWALL-SCALE-2590: every live camera anchor with its floor and building (the wall's area filter, routers/cameras.py
+    `_camera_floors`). Raises sqlite3.OperationalError on a database without the map tables (the caller answers no floors)."""
+    return conn.execute(
+        "SELECT a.resource_id, f.id AS floor_id, f.name AS floor_name, f.level, f.sort_order, f.building_id, b.name AS building_name, b.sort_order AS b_order "
+        "FROM map_anchors a JOIN floors f ON f.id = a.floor_id LEFT JOIN buildings b ON b.id = f.building_id "
+        "WHERE a.resource_type = 'camera' AND a.effective_to IS NULL AND f.deleted_at IS NULL").fetchall()

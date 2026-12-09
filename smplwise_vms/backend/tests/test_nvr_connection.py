@@ -255,7 +255,7 @@ def test_connection_test_reads_only_and_answers_coarsely(world, fake, settings):
     assert len(tests) == 1 and json.loads(tests[0]["details_json"]) == {"vendor": "hikvision", "outcome": "ok"}
     fake.nvr["auth"] = False
     r = j(c, "post", API + "/test", json=GOOD)
-    assert r.json() == {"ok": False, "code": "source_forbidden"}
+    assert r.json() == {"ok": False, "code": "source_forbidden", "reason": "credentials_refused"}  # PROVISION-TEST-CLARITY-2590: + reason
     fake.nvr["auth"] = True
     fake.nvr["up"] = False
     r = j(c, "post", API + "/test", json=GOOD)

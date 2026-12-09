@@ -45,6 +45,25 @@ BODY_MAX = 16 * 1024
 SAVE_WORD = confirm_words.he("nvr_save_untested")  # typed confirmation of a save whose test could not reach the NVR (D6)
 REMOVE_WORD = confirm_words.he("nvr_remove")       # typed confirmation of "Remove NVR" (D7)
 UNTESTED_OK = ("source_unavailable", "timeout")  # the only failures that may be saved untested
+# PROVISION-TEST-CLARITY-2590: the refusal text of a save whose test failed, by the test's `reason` (services/connection_probe.REASONS):
+# the cause and the next step. The same sentences as the form's (frontend nvr-connection-test-text.ts).
+REASON_MESSAGES: dict[str, str] = {
+    "name_not_resolved": "שם המארח של ה־NVR אינו מוכר ברשת. בדקו את הכתובת או הזינו כתובת IP.",
+    "name_lookup_timeout": "תרגום שם המארח של ה־NVR לא הסתיים בזמן. נסו שוב או הזינו כתובת IP.",
+    "host_unreachable": "ה־NVR אינו נגיש ברשת. בדקו שהוא דולק, מחובר לרשת ושהכתובת נכונה.",
+    "port_closed": "פורט ה־HTTP של ה־NVR סגור. בדקו את מספר הפורט בהגדרות הרשת של ה־NVR.",
+    "https_port_closed": "פורט ה־HTTPS של ה־NVR סגור. הפעילו HTTPS ב־NVR או עברו ל־HTTP.",
+    "tls_handshake_failed": "ה־NVR עונה בפורט ה־HTTPS אבל לא ב־HTTPS. הפעילו HTTPS ב־NVR, בדקו את מספר הפורט, או עברו ל־HTTP.",
+    "tls_protocol_too_old": "ה־HTTPS של ה־NVR משתמש בגרסת TLS ישנה מ־1.2, והמערכת אינה מתחברת בה. עדכנו את קושחת ה־NVR או הפעילו בו TLS 1.2, או עברו ל־HTTP.",
+    "tls_legacy_renegotiation": "ה־HTTPS של ה־NVR ישן ואינו תומך בחידוש חיבור מאובטח. בחרו נעיצת תעודה והפעילו את תאימות ה־TLS למכשיר ישן, ואז בדקו שוב.",
+    "tls_weak_crypto": "ה־HTTPS של ה־NVR משתמש בהצפנה חלשה שהמערכת דוחה כברירת מחדל. בחרו נעיצת תעודה והפעילו את תאימות ה־TLS למכשיר ישן, ואז בדקו שוב.",
+    "tls_certificate_untrusted": "תעודת ה־HTTPS של ה־NVR אינה מאושרת. בחרו נעיצת תעודה ובדקו שוב.",
+    "connect_timeout": "ה־NVR לא ענה בזמן. בדקו את הכתובת, את הפורט ושה־NVR נגיש מהשרת.",
+    "vendor_auth_unsupported": "ה־NVR משתמש בשיטת אימות של היצרן שהמערכת עדיין לא תומכת בה, ולכן הכניסה נדחתה. בממשק הווב של ה־NVR שנו את „שרת API > סוג הצפנה” ל־Base64 (אימות Basic), ועדיף להפעיל גם HTTPS, ואז בדקו שוב.",
+    "credentials_refused": "ה־NVR דחה את שם המשתמש או הסיסמה. בדקו אותם ונסו שוב.",
+    "permission_denied": "למשתמש הזה אין הרשאה לשרת ה־API של ה־NVR. תנו לו הרשאה או השתמשו במשתמש מנהל.",
+    "account_locked": "המשתמש ננעל ב־NVR אחרי ניסיונות כניסה כושלים. המתינו לשחרור הנעילה ונסו שוב.",
+}
 
 
 class _Base(BaseModel):
@@ -261,7 +280,9 @@ def _transport(extra: dict[str, Any] | None) -> tuple[Any, ...]:
         port = int(e.get("https_port") or 443)
     except (TypeError, ValueError):
         port = None
-    return ("https", port, str(e.get("tls_mode") or "verify").lower(), auth, *restream)
+    # PROVISION-TEST-CLARITY-2590: turning on the TLS compatibility level (a weaker transport) is a new destination too
+    legacy = ("tls_legacy",) if e.get("tls_legacy") is True else ()
+    return ("https", port, str(e.get("tls_mode") or "verify").lower(), auth, *legacy, *restream)
 
 
 DESTINATION_CHANGED = "הכתובת, הפורט, סוג החיבור או סוג ה־NVR השתנו - יש להזין את הסיסמה מחדש."
@@ -405,7 +426,7 @@ def do_test(request: Request, principal: Principal, raw: bytes, conn: sqlite3.Co
             _deny(request, conn, principal, "nvr.connection.test", exc.code, fields["vendor"], rid)
         raise
     audit(conn, actor=principal, action="nvr.connection.test", decision="allowed", resource_type="nvr", resource_id=_res(rid), request_id=_rid(request),
-          details={"vendor": fields["vendor"], "outcome": result["code"]})
+          details={"vendor": fields["vendor"], "outcome": result["code"], **({"reason": result["reason"]} if result.get("reason") else {})})
     return connection_probe.public(result)  # CR-024: the device serial (hashed for the identity) never leaves the server
 
 
@@ -474,10 +495,13 @@ def do_save(request: Request, principal: Principal, body: "SaveIn", conn: sqlite
                         "source_error": "ה־NVR החזיר שגיאה.", "tls_pin_mismatch": "תעודת ה־NVR אינה התעודה שננעצה.",
                         "auth_scheme_unsupported": "שיטת האימות של ה־NVR אינה נתמכת.",
                         "auth_downgrade_refused": "ה־NVR ביקש שיטת אימות חלשה מבעבר. בחרו את שיטת האימות במפורש."}
+            # PROVISION-TEST-CLARITY-2590: the test's `reason` names the cause and the next step (additive: same code and status)
+            reason = result.get("reason")
+            message = REASON_MESSAGES.get(reason or "") or messages.get(code, "בדיקת החיבור נכשלה.")
             audit(conn, actor=principal, action="nvr.connection.update", decision="denied", resource_type="nvr", resource_id=_res(rid), reason=code,
-                  request_id=_rid(request), details={"vendor": fields["vendor"], "outcome": code})
-            raise ApiError(503 if code != "source_forbidden" else 502, code, messages.get(code, "בדיקת החיבור נכשלה."), retryable=code in UNTESTED_OK,
-                           details={"can_save_untested": code in UNTESTED_OK})
+                  request_id=_rid(request), details={"vendor": fields["vendor"], "outcome": code, **({"reason": reason} if reason else {})})
+            raise ApiError(503 if code != "source_forbidden" else 502, code, message, retryable=code in UNTESTED_OK,
+                           details={"can_save_untested": code in UNTESTED_OK, **({"reason": reason} if reason else {})})
     # CR-024 (owner 2026-10-04, answer to the wizard question): `PUT /nvr/connection` (the setup wizard, the first recorder's form)
     # reconnects `nvr-1` only when it is the SAME physical recorder. When `nvr-1` is free (removed / "no NVR") and history exists
     # under it, the candidate's keyed identity (model + serial hash, from the test that just ran) must equal the identity stored

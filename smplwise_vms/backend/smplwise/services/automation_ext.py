@@ -429,14 +429,26 @@ SAFETY_TRIGGER_TEXT = _t("ext.critical_safety_only")  # I18N-BACKEND-2490: a `Ms
 # The first bridge whose closed schema accepts a wall-button press and the critical-sound payload (custom_components/smplwise_bridge/config_policy.py,
 # KAV079-295). The release that ships this change bumps the bridge to this version; an older bridge would refuse such a save as a changed locked part.
 BRIDGE_KAV_REQUIRED = "0.10.0"
+# AUTOMATION-HA2612-2590: the first bridge that types the presses Home Assistant 2026.12 added (triple, quadruple, release after hold), a press in
+# no family and a named button; an older one types only wall_buttons.LEGACY_FAMILIES with a numbered button
+BRIDGE_PRESS_REQUIRED = "0.10.12"
 BRIDGE_TOO_OLD_TEXT = _t("ext.bridge_too_old")
 
 
-def bridge_ready(conn: sqlite3.Connection) -> bool:
+def bridge_ready(conn: sqlite3.Connection, required: str = BRIDGE_KAV_REQUIRED) -> bool:
     from ..db import get_setting
     from . import automation_transport as tr
 
-    return tr.version_tuple(get_setting(conn, "bridge.integration_version")) >= tr.version_tuple(BRIDGE_KAV_REQUIRED)
+    return tr.version_tuple(get_setting(conn, "bridge.integration_version")) >= tr.version_tuple(required)
+
+
+def _needs_press_bridge(b: Mapping[str, Any], mctx: Any) -> bool:
+    """AUTOMATION-HA2612-2590: a button block whose written trigger an older bridge (before BRIDGE_PRESS_REQUIRED) would not type."""
+    try:
+        out = model.emit_block(b, "trigger", mctx)
+    except model.ModelError:
+        return False  # the model's own validation reports it
+    return not wb.legacy_authorable(out)
 
 
 def safety_sources_of(ctx: Any, draft: Mapping[str, Any]) -> list[str]:
@@ -487,7 +499,7 @@ def draft_errors(ctx: Any, kind: str, draft: Mapping[str, Any], item_id: str | N
         if w.section == "trigger" and b.get("type") == "button" and fresh and isinstance(b.get("device_id"), str) and b["device_id"]:
             if ctx.principal is not None and not device_reachable(ctx, b["device_id"]):
                 out.append({"path": w.path, "code": "device_not_in_scope", "message": _t("ext.device_not_in_scope")})
-            elif not bridge_ready(ctx.conn):
+            elif not bridge_ready(ctx.conn) or (not bridge_ready(ctx.conn, BRIDGE_PRESS_REQUIRED) and _needs_press_bridge(b, mctx)):
                 out.append({"path": w.path, "code": "bridge_too_old", "message": BRIDGE_TOO_OLD_TEXT})
         if w.section == "action" and b.get("type") == "service" and b.get("role") == "notify" and b.get("critical") and fresh:
             crit = crit if crit is not None else critical_allowed(ctx, draft)
@@ -658,7 +670,7 @@ def detect_press(ctx: Any, device_id: str, buttons: list[dict[str, Any]]) -> dic
             _LISTENING.discard(user)
     if not hit:
         return {"detected": False, "listen_s": timeout}
-    return {"detected": True, "button": wb.button_of(hit.get("subtype")), "press": wb.press_of(hit.get("type")), "ha_type": hit.get("type"), "ha_subtype": hit.get("subtype"),
+    return {"detected": True, "button": wb.button_of(hit.get("subtype")), "press": wb.press_kind(hit.get("type")), "ha_type": hit.get("type"), "ha_subtype": hit.get("subtype"),
             "domain": hit.get("domain"), "listen_s": timeout}
 
 
@@ -692,7 +704,8 @@ def test_plan(ctx: Any, draft: Mapping[str, Any]) -> dict[str, Any]:
         steps.append({"path": w.path, "sentence": model.block_sentence(b, "action", mctx), "action": b.get("action"), "data": b.get("data") or {}, "entity_ids": ents,
                       "sensitive": any(ctx.sens_class(b.get("action") or "", e) for e in ents),
                       "now": [{"entity_id": e, "state": (ctx.entity(e) or {}).get("state")} for e in ents]})
-    triggers = [{"path": f"triggers.{i}", "device_id": t.get("device_id"), "button": t.get("button"), "press": t.get("press"), "sentence": model.block_sentence(t, "trigger", mctx)}
+    triggers = [{"path": f"triggers.{i}", "device_id": t.get("device_id"), "button": t.get("button"), "press": t.get("press"), "sentence": model.block_sentence(t, "trigger", mctx),
+                 **dict(zip(("ha_type", "ha_subtype"), model.button_words(t)))}  # AUTOMATION-HA2612-2590: the words a real press is matched by
                 for i, t in enumerate(draft.get("triggers") or []) if t.get("kind") == "typed" and t.get("type") == "button"]
     return {"steps": steps, "snapshot": list(snap.values()), "triggers": triggers, "end": _enum(ctx.cfg, "automations.device_test_end")}
 

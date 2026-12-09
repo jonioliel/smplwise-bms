@@ -1303,7 +1303,8 @@ def second_factor_step(db: Any, settings: Settings, conn_like: Any, pid: str | N
         principal = Principal(user_id=user["id"], username=user["username"], display_name=user["display_name"] or user["username"], source="local", via="cookie")
         try:
             if method == device_keys.METHOD:
-                device_keys.check_sign_in_answer(conn, user["id"], code, device_keys.origin_of(settings, conn_like))
+                device_keys.check_sign_in_answer(conn, user["id"], code, device_keys.origin_of(settings, conn_like),
+                                                 mask_address(meta.get("client_ip", "")) or None)
             else:
                 if len(code) > 16:
                     raise sf.SecondFactorError("invalid", sf.INVALID_HE)  # the code's own limit (the field widened for the phone key)

@@ -142,7 +142,8 @@ def parse_answer(text: str) -> dict[str, Any] | None:
     return {"id": parts[0], "rawId": parts[0], "type": "public-key", "response": response}
 
 
-def check_answer(conn: sqlite3.Connection, principal: Any, answer: str, token: str | None, request_id: str | None = None) -> str:
+def check_answer(conn: sqlite3.Connection, principal: Any, answer: str, token: str | None, request_id: str | None = None,
+                 address: str | None = None) -> str:
     """Verify a sign-in passkey answer of this user. Returns the passkey's public id; raises PasskeyFactorError(reason). The challenge
     must be a `remote_factor` challenge of THIS user, issued to THIS Home Assistant sign-in, within 60 s; the credential must be the
     user's own and count. A counter regression is audited and reported to the managers."""
@@ -177,7 +178,7 @@ def check_answer(conn: sqlite3.Connection, principal: Any, answer: str, token: s
     if row["id"] not in {r["id"] for r in lpk.usable_rows(conn, uid)}:
         raise PasskeyFactorError("not_usable")
     try:
-        lpk._check(conn, row, cred, rec, rec.uv_required or holds_admin(conn, uid))
+        lpk._check(conn, row, cred, rec, rec.uv_required or holds_admin(conn, uid), address)  # TOKENS-LASTUSED-2590: masked
     except wa.WebAuthnError as exc:
         if exc.reason == "counter_regression":
             _counter_regression(conn, principal, row, request_id)

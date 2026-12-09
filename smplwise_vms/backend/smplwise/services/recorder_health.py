@@ -38,6 +38,7 @@ from .poller import PeriodicWorker
 from .recorders.base import HealthReading
 from ..test_reset import register_reset
 from ..error_text import tpl
+from ..i18n import register as register_texts, t
 
 log = logging.getLogger("smplwise.recorder_health")
 
@@ -700,13 +701,49 @@ def _recorder_view(st: RecState, th: dict[str, Any], now_ts: float, cams: dict[i
     elif st.detail_supported:
         disks = recording = channels = clock = _section("unknown")
         cert = None
-    parts = [api] + [p for p in (disks, recording, channels, clock, cert) if p]
+    events = events_section(st.recorder_id)
+    parts = [api] + [p for p in (disks, recording, channels, clock, cert, events) if p]
     states = [p["state"] for p in parts]
     status = "error" if "error" in states else "warn" if "warn" in states else "unknown" if api["state"] == "unknown" else "ok"
     return {"id": st.recorder_id, "name": name or st.name or st.recorder_id, "vendor": st.vendor, "status": status, "checked_at": _iso(st.checked_at),
             "detail_supported": st.detail_supported, "model": st.model, "firmware": st.firmware,
             "api": api, "disks": disks, "recording": recording, "channels": channels, "clock": clock, "certificate": cert,
+            "events": events,
             "vendor_details": (r.details if r is not None and getattr(r, "details", None) else None)}
+
+
+# SEC-2590-FIXES (security review 2.59 finding 1): the events row of a recorder that takes its alarms by push, in the owner's words
+EVENT_TEXTS = {
+    "push_silent": ("לא מתקבלים אירועים מהמקליט; בדקו את הגדרת שרת ההתראות במקליט ואת מיפוי הפורט",
+                    "No events are arriving from the recorder; check the alarm server setting on the recorder and the port mapping"),
+    # SEC-2590-FIXES finding 2: the push listener refused connections for load (too many at once, or too fast) in the last minutes
+    "push_limited": ("שרת ההתראות דחה חיבורים בגלל עומס בדקות האחרונות; ייתכן שהתראות מהמקליט לא התקבלו",
+                     "The alarm server refused connections because of load in the last few minutes; alarms from the recorder may not have arrived"),
+}
+register_texts("recorder_health", EVENT_TEXTS)
+PUSH_SILENT = "push_silent"  # = services/recorders/provision_events.PUSH_SILENT
+
+
+def events_section(recorder_id: str) -> dict[str, Any] | None:
+    """SEC-2590-FIXES finding 1: how a recorder's alarms reach Arx, for a recorder that takes them by push (None otherwise): `error`
+    when its event loop reports `push_silent` (a push-only recorder whose push path is silent - no alarm can arrive; the channel
+    poll still reports offline cameras), `ok` otherwise. The live state of this process's event loop, not the poller's reading.
+    Codes and counts only, never an address or the token. `text` is a catalogue text (the routes render it in the reader's
+    language)."""
+    from . import events_ingest
+    from .recorders import provision_events as pe
+
+    push = pe.push_health(recorder_id)
+    err = (events_ingest.recorder_states().get(recorder_id) or {}).get("last_error")
+    if push is None and err != PUSH_SILENT:
+        return None
+    age = push["last_message_age_s"] if push else None
+    limited = int(push["limited"]) if push else 0  # SEC-2590-FIXES finding 2: the listener's load refusals since the start
+    if err == PUSH_SILENT:
+        return _section("error", mode="push", error=PUSH_SILENT, text=t("recorder_health.push_silent"), last_message_age_s=age, limited=limited)
+    if push and push["limited_recently"]:
+        return _section("warn", mode="push", error="push_limited", text=t("recorder_health.push_limited"), last_message_age_s=age, limited=limited)
+    return _section("ok", mode="push", error=None, last_message_age_s=age, limited=limited)
 
 
 register_reset(__name__, ("STORE", "_LATCH", "_LAST_ACTIVE", "_CHECKED"), reset)  # CR-BE-COMPLEXITY-B-2450: module-level tables (tests/test_singletons_registered.py)

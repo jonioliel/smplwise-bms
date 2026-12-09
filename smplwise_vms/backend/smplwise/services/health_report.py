@@ -457,7 +457,10 @@ def summary(settings: Settings, conn: sqlite3.Connection) -> dict[str, Any]:
         # PILOT-ROLLBACK-2550: the monotonic length (a wall clock moved back made a down stream read as negative: silent top bar)
         measured = events_ingest.outage_of(ing)
         down_for = (measured if measured is not None else time.time() - ing.disconnected_since) if (not ing.connected and ing.disconnected_since) else 0
-        if not ing.connected and (down_for > 60 or not ing.last_heartbeat_at):
+        if not ing.connected and ing.last_error == "push_silent":
+            # SEC-2590-FIXES finding 1: the recorder answers (video works) but its push path is silent - say that, not "NVR disconnected"
+            items.append({"id": "nvr_push", "status": "error", "label": t("health.sum.push_silent")})
+        elif not ing.connected and (down_for > 60 or not ing.last_heartbeat_at):
             items.append({"id": "nvr", "status": "error", "label": t("health.sum.nvr_down")})
         ds = autosync.STATE
         if ds.get("cameras_last_error") and not ds.get("cameras_last_ok"):

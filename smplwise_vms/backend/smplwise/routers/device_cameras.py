@@ -7,7 +7,10 @@
   caller: `live` (with the catalogue camera to stream), `still_only`, `forbidden`, `missing` or `disabled`. A Home
   Assistant camera that is one of the NVR's own channels resolves to that catalogue camera (services/camera_cards.py).
 - `GET /devices/camera-card/still?entity_id=` - a picture of a Home Assistant camera that is NOT an NVR channel (the
-  card's `still_only` state), through HA's camera proxy, cached for max(10 s, snapshots.max_age_s).
+  card's `still_only` state), through HA's camera proxy, cached for max(10 s, snapshots.max_age_s). SEC-2590-FIXES (security
+  review 2.59 finding 4): one fetch per entity at a time and at most STILL_FETCHES in flight in all; a request that cannot get
+  either within STILL_WAIT_S serves the stored picture (X-Snapshot-Stale) or a retryable 503 (Retry-After) instead of holding
+  a worker thread for up to 15 s on HA's camera proxy.
 
 - `PUT|DELETE /devices/camera-card/ha-live/{entity_id}` - show ONE standalone Home Assistant camera as live video / stop
   (`sources.configure`; owner-triggered per camera, off by default; services/ha_camera_streams.py). Such a camera resolves to
@@ -20,6 +23,7 @@ from __future__ import annotations
 
 import hashlib
 import sqlite3
+import threading
 import time
 from typing import Any, Literal
 
@@ -35,9 +39,24 @@ from ..services import ha_camera_streams as hls
 from ..services import ha_client, ha_scope
 from ..services.settings_store import setting_value
 from ._common import rid as _rid
+from ..test_reset import register_reset
 
 router = APIRouter()
 STILL_MIN_AGE_S = 10
+# SEC-2590-FIXES finding 4: HA camera-proxy fetches in flight (all entities together) and how long a request waits for its turn
+STILL_FETCHES = 4
+STILL_WAIT_S = 0.2
+_STILL_LOCKS: dict[str, threading.Lock] = {}  # entity id -> its single flight
+_STILL_GUARD = threading.Lock()
+_STILL_SLOTS = threading.BoundedSemaphore(STILL_FETCHES)
+
+
+def _still_lock(entity_id: str) -> threading.Lock:
+    with _STILL_GUARD:
+        lock = _STILL_LOCKS.get(entity_id)
+        if lock is None:
+            lock = _STILL_LOCKS[entity_id] = threading.Lock()
+        return lock
 
 
 @router.get("/devices/camera-card/sources")
@@ -101,12 +120,28 @@ def still(request: Request, entity_id: str = Query(..., pattern=cc.HA_CAMERA_RE.
     path = folder / f"ha-{hashlib.sha256(entity_id.encode()).hexdigest()[:16]}.img"
     have = path.exists()
     if not have or time.time() - path.stat().st_mtime >= max_age:
+        from .cameras import _write_atomic, busy_answer, snapshot_busy
+
         try:
             with unlocked(conn):
-                data, _media = ha_client.camera_image(settings, entity_id)
-            path.write_bytes(data)
+                lock = _still_lock(entity_id)
+                if not lock.acquire(timeout=STILL_WAIT_S):  # another request of this camera is fetching
+                    raise snapshot_busy()
+                try:
+                    if not (path.exists() and time.time() - path.stat().st_mtime < max_age):  # not refreshed while this one waited
+                        if not _STILL_SLOTS.acquire(timeout=STILL_WAIT_S):
+                            raise snapshot_busy()
+                        try:
+                            data, _media = ha_client.camera_image(settings, entity_id)
+                        finally:
+                            _STILL_SLOTS.release()
+                        _write_atomic(path, data)  # replaced whole: a reader never gets a cut file
+                finally:
+                    lock.release()
         except ApiError as exc:
-            if not have:
+            if not have or not path.exists():
+                if exc.code == "snapshot_busy":
+                    return busy_answer(request, conn, principal, exc)
                 raise
             return _image(path.read_bytes(), {"Cache-Control": "private, max-age=10", "X-Snapshot-Stale": "true", "X-Snapshot-Error": exc.code})
     age = int(time.time() - path.stat().st_mtime)
@@ -115,3 +150,13 @@ def still(request: Request, entity_id: str = Query(..., pattern=cc.HA_CAMERA_RE.
 
 def _image(data: bytes, headers: dict[str, str]) -> Response:
     return Response(data, media_type="image/jpeg" if data.startswith(ha_client.JPEG_MAGIC) else "image/png", headers=headers)
+
+
+def _reset_for_tests() -> None:
+    """Test seam: puts the module-level tables back to what a freshly started process has (smplwise.test_reset; product code never calls it)."""
+    global _STILL_SLOTS
+    _STILL_LOCKS.clear()
+    _STILL_SLOTS = threading.BoundedSemaphore(STILL_FETCHES)
+
+
+register_reset(__name__, ("_STILL_LOCKS", "_STILL_SLOTS"), _reset_for_tests)  # SEC-2590-FIXES: module-level tables (tests/test_singletons_registered.py)
