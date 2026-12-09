@@ -82,6 +82,8 @@ attestation? (Keystore chain, leaf first, base64 DER)}`. Nothing in the phone-ke
 | `gradlew --offline :app:testDebugUnitTest` (commit 2) | main and test sources compile; the task then **FAILED** resolving `debugUnitTestRuntimeClasspath`: three jars are not in the offline cache (below) |
 | JUnit 4.13.2 run directly on JDK 17 with the compiled classes (`build/tmp/kotlin-classes/debug`, `debugUnitTest`, R.jar, BuildConfig, kotlin-stdlib 2.2.0, the SDK's `android.jar`), working directory `app/` like Gradle | **88 tests, 0 failures**: DeviceKeyPolicyTest 18, ShellPoliciesTest 14, ServerUrlsTest 16, WebPolicyTest 18, DeepLinksTest 7, ServersGestureTest 7, XsecFollow297Test 8 |
 | `gradlew --offline :app:assembleDebug` (commit 2) | **FAILED** at `mergeDebugGlobalSynthetics`: the same three jars (`debugRuntimeClasspath`). No APK |
+| `gradlew :app:testDebugUnitTest :app:assembleDebug` ONLINE (commit 2; owner approved fetching the three jars, 2026-12-09; only the repositories already in `settings.gradle.kts`) | **BUILD SUCCESSFUL**. Gradle unit tests: **88 tests, 0 failures, 0 errors, 0 skipped** (`build/test-results/testDebugUnitTest`: DeviceKeyPolicyTest 18, ShellPoliciesTest 14, ServerUrlsTest 16, WebPolicyTest 18, DeepLinksTest 7, ServersGestureTest 7, XsecFollow297Test 8) |
+| Debug APK | `com.smplwise.arx.app` versionName 2.1.1, versionCode 5, 6 172 687 bytes, SHA-256 `4ed6b65f9024c43db9cecc44dde370e90e0c0fd8055b6b972a5a109d85f5a2d4`; `apksigner verify`: v2 true, signer `CN=Android Debug` (the SDK debug key - testing only). Copied to `private/android/SmplWiseArx-2.1.1-debug.apk` in the main checkout (gitignored); not in git |
 | Android lint, instrumented tests, emulator, real phone | NOT_RUN |
 | Web / backend tests | not touched by this branch; not run |
 
@@ -90,22 +92,36 @@ against the SDK's stub `android.jar`).
 
 ## Missing (needs the owner)
 
-1. **Three Maven jars** absent from the offline Gradle cache, needed by both the unit-test task and `assembleDebug`:
-   `androidx.concurrent:concurrent-futures:1.1.0`, `com.google.errorprone:error_prone_annotations:2.15.0`,
-   `com.google.guava:listenablefuture:1.0` (transitive AndroidX dependencies; small, from Google Maven / Maven Central). One
-   online run of `gradlew :app:testDebugUnitTest :app:assembleDebug` (without `--offline`) fetches them. Not done: downloads
-   need the owner's OK. After that the debug APK is `app/build/outputs/apk/debug/app-debug.apk` (SDK debug key - for testing
-   only, cannot update a release-signed install).
-2. **Release signing**: the owner's keystore (`keystore.properties` or `ARX_KEYSTORE_*`), then `assembleRelease` and
-   `apksigner verify`. The 2.1.1 APK must be signed with the SAME key as the 2.0.x APKs already on phones, or Android refuses
-   the update (versionCode 5 > 4 is already set).
+1. ~~Three Maven jars~~ - fetched by the owner-approved online run (above): `androidx.concurrent:concurrent-futures:1.1.0`,
+   `com.google.errorprone:error_prone_annotations:2.15.0`, `com.google.guava:listenablefuture:1.0`.
+2. **Release signing - a NEW key; every phone uninstalls the old app.** The owner no longer has the key the 2.0.x APKs were
+   signed with. Android only updates an app whose new APK has the same signing certificate, so 2.1.1 cannot update an
+   installed 2.0.x: on every phone the old app is uninstalled and 2.1.1 installed. Uninstalling deletes everything the app
+   keeps (the server list, the app-lock settings, the WebView sign-in, and the Keystore phone keys - the app's backup rules
+   exclude all of it), so each person signs in again and registers the phone key again; the old phone key rows on the server
+   are dead and should be revoked (My account > Security > Phone keys). Before uninstalling, a person needs another way to
+   pass the second factor (an authenticator code or recovery codes). The owner creates the release keystore himself (RSA
+   4096, 30 years, alias `arx-release`, his own password, two offline backups) and builds `assembleRelease`; nothing of it is
+   created or stored by an agent. Owner steps in Hebrew: `private/android/RELEASE_SIGNING_OWNER_STEPS_HE.md` (main checkout,
+   gitignored). Losing the new key means another uninstall everywhere.
+   - **Server-side pins of the signing certificate (checked, nothing changed):** none by default.
+     `services/device_keys.py` / `device_key_attestation.py` verify the phone key's own attestation chain to Google's roots and
+     the challenge; `attestationApplicationId` (package / signing-certificate digest) is explicitly NOT checked, so the new
+     key needs no server change. Passkeys (`services/local_passkeys.py`) accept only the https origin of
+     `security.local_public_url`; there is no `android:apk-key-hash:` origin anywhere. The one place a certificate appears is
+     the optional setting `security.local_passkey_android` (default empty) served as `/.well-known/assetlinks.json`
+     (`<package>:<SHA-256 cert fingerprint>` lines): an installation that filled it with the old fingerprint must replace it
+     with the new certificate's SHA-256 (from `apksigner verify --print-certs`). The sign-in page's download offer
+     (`app.android_url` / `app.android_sha256`, or the bundled `SmplWiseArx.apk` staged by `scripts/stage_apk.py`, which
+     refuses a debug-signed APK) must point at the new 2.1.1 file; it pins the file hash, not the certificate.
 3. **Distribution**: sideload as before (no store). If a store listing is wanted later, that is a new owner decision
    (listing, privacy form, target-SDK policy).
 4. **Acceptance on a real phone** (owner steps, `private/planning/phone_key_owner_steps_2026-11-28_HE.md`): register a key
    against a 2.58+ server (screen shows "ready", not "update"); refuse / cancel / lose the answer and check the old key still
    works; a second registration replaces the key; step-up and phone approval show the exact action; new fingerprint voids the
    key; delete the server and check sign-in and key are gone; TalkBack under the lock cover; longer lock delay asks first.
-   Also an upgrade from a 2.0.x / 2.1.0 install with an existing key.
+   Also the uninstall / reinstall path of item 2 on one phone first. (An in-place update from 2.0.x is impossible with the new
+   key, so the 2.1.0 fallback in `activeSlot` only matters for a same-key update.)
 5. **Registry**: no `management/tasks.json` row was added here (and `scripts/project_status.py --write` not run); the lead
    decides the card and the train. When the APK ships, the operator guide's `TODO(verify)` lines (section 4 and the open
    points) can be closed.
