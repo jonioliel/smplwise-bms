@@ -114,10 +114,15 @@ def test_verdicts():
     plain = {"present": False, "listen_port": 8555, "candidates": [], "ice_urls": []}
     assert wr.verdict(plain, none)["verdict"] == "inside_only", "a read configuration without candidates: inside only"
     fixed = {**plain, "present": True, "candidates": ["stun:8555"]}
-    assert wr.verdict(fixed, none) | {} == {"verdict": "outside_ok", "steps": ["check_forward"], "listen_port": 8555,
+    assert wr.verdict(fixed, none) | {} == {"verdict": "outside_ok", "steps": ["check_forward"], "notes": [], "listen_port": 8555,
                                              "configured_classes": ["public_fixed"], "turn": False}
-    failing = wr.verdict(fixed, {"sessions": 3, "classes": {"public_fixed": 1}, "ice_timeouts": {"remote": 1}})
-    assert failing["verdict"] == "outside_failing" and failing["steps"] == ["check_forward", "turn_relay"]
+    failing = wr.verdict(fixed, {"sessions": 3, "classes": {"public_fixed": 1}, "ice_timeouts": {"remote": 1, "local": 1},
+                                 "ice_timeout_viewers": 2})
+    assert failing["verdict"] == "outside_failing" and failing["steps"] == ["check_forward", "turn_relay"] and failing["notes"] == []
+    single = wr.verdict(fixed, {"sessions": 3, "classes": {"public_fixed": 1}, "ice_timeouts": {"remote": 1}, "ice_timeout_viewers": 1})
+    assert single["verdict"] == "outside_ok" and single["steps"] == ["check_forward"] and single["notes"] == ["single_viewer_ice_timeout"]
+    bare = wr.verdict(fixed, {"sessions": 3, "classes": {"public_fixed": 1}, "ice_timeouts": {"remote": 4}})
+    assert bare["verdict"] == "outside_ok", "misses without the viewer count are not two viewers"
     assert wr.verdict({**plain, "ice_urls": ["turn:turn.example.org:3478"]}, none)["verdict"] == "outside_relay"
     assert wr.verdict(None, {"sessions": 1, "classes": {"relay": 1}, "ice_timeouts": {}})["verdict"] == "outside_relay"
     assert wr.verdict(plain, none, arx_turn=True)["verdict"] == "outside_relay"
@@ -159,6 +164,7 @@ def test_observed_keeps_the_last_sessions_and_counts_ice_timeouts_per_channel():
     wr.OBSERVED.note_ice_timeout("remote", now=1000.0 - wr.TIMEOUT_WINDOW_S - 1)
     v = wr.OBSERVED.view(now=1001.0)
     assert v["sessions"] == wr.OBSERVED_SESSIONS and v["ice_timeouts"] == {"local": 1, "remote": 1}
+    assert v["ice_timeout_viewers"] == 1, "misses with no viewer named count as one viewer"
 
 
 def test_transport_fallback_details_and_count():
@@ -189,6 +195,7 @@ def test_one_viewer_counts_at_most_one_ice_miss_per_ten_minutes():
     assert wr.OBSERVED.note_ice_timeout("remote", now=t0 + 600.0, viewer="u-viewer") is True
     assert wr.OBSERVED.note_ice_timeout("local", now=t0 + 700.0, viewer="u-third") is True
     assert wr.OBSERVED.view(now=t0 + 701)["ice_timeouts"] == {"local": 1, "remote": 3}
+    assert wr.OBSERVED.view(now=t0 + 701)["ice_timeout_viewers"] == 3
     assert set(wr.OBSERVED.viewer_last) == {"u-viewer", "u-third"}, "viewers past the interval are pruned (the table stays small)"
     wr.OBSERVED.reset()
     assert wr.OBSERVED.viewer_last == {}
@@ -290,3 +297,65 @@ def test_go2rtc_down_or_not_configured(settings, monkeypatch):
     monkeypatch.setattr(wr, "READER", boom)
     assert wr.config_view(replace(settings, go2rtc_url="http://go2rtc.invalid:1984"), fresh=True) == (None, "unreachable")
     assert wr.config_view(replace(settings, go2rtc_url=None), fresh=True) == (None, "not_configured")
+
+
+# ---------------------------------------------------------------- REVIEW-2600B finding 4: the verdict needs two different viewers
+
+FIXED_CFG = {"present": True, "listen_port": 8555, "candidates": ["stun:8555"], "ice_urls": []}
+
+
+def _verdict_at(now: float) -> dict:
+    return wr.verdict(FIXED_CFG, wr.OBSERVED.view(now=now))
+
+
+def test_one_viewers_miss_keeps_outside_ok_with_a_note():
+    """The review's scenario: one user with `video.live` opens one live socket with `transport_fallback=ice_timeout`. Before the fix the
+    administrator's check said `outside_failing` for 24 hours; now it stays `outside_ok` and says a single report was seen."""
+    t0 = 50_000.0
+    assert _verdict_at(t0)["verdict"] == "outside_ok" and _verdict_at(t0)["notes"] == []
+    assert wr.OBSERVED.note_ice_timeout("remote", now=t0, viewer="u1") is True
+    v = _verdict_at(t0 + 1)
+    assert v["verdict"] == "outside_ok" and v["steps"] == ["check_forward"] and v["notes"] == ["single_viewer_ice_timeout"]
+    # the same viewer again after the 10-minute limit, on the other channel: still one viewer
+    assert wr.OBSERVED.note_ice_timeout("local", now=t0 + wr.VIEWER_MISS_INTERVAL_S, viewer="u1") is True
+    v = _verdict_at(t0 + wr.VIEWER_MISS_INTERVAL_S + 1)
+    assert wr.OBSERVED.view(now=t0 + wr.VIEWER_MISS_INTERVAL_S + 1)["ice_timeouts"] == {"local": 1, "remote": 1}
+    assert v["verdict"] == "outside_ok" and v["notes"] == ["single_viewer_ice_timeout"]
+
+
+def test_two_viewers_misses_turn_the_verdict_to_outside_failing():
+    t0 = 60_000.0
+    wr.OBSERVED.note_ice_timeout("remote", now=t0, viewer="u1")
+    assert _verdict_at(t0 + 1)["verdict"] == "outside_ok"
+    wr.OBSERVED.note_ice_timeout("local", now=t0 + 5, viewer="u2")  # a viewer outside over a tunnel: the other channel counts too
+    v = _verdict_at(t0 + 6)
+    assert v["verdict"] == "outside_failing" and v["steps"] == ["check_forward", "turn_relay"] and v["notes"] == []
+    assert wr.OBSERVED.view(now=t0 + 6)["ice_timeout_viewers"] == 2
+
+
+def test_the_viewers_leave_the_verdict_with_the_window():
+    """A miss counts TIMEOUT_WINDOW_S: past it the viewer no longer counts - two viewers become one (a note), then none (no note)."""
+    t0 = 70_000.0
+    wr.OBSERVED.note_ice_timeout("remote", now=t0, viewer="u1")
+    wr.OBSERVED.note_ice_timeout("remote", now=t0 + 3600.0, viewer="u2")
+    assert _verdict_at(t0 + wr.TIMEOUT_WINDOW_S)["verdict"] == "outside_failing", "the first miss is still inside the window"
+    v = _verdict_at(t0 + wr.TIMEOUT_WINDOW_S + 1)
+    assert v["verdict"] == "outside_ok" and v["notes"] == ["single_viewer_ice_timeout"], "u1's miss left the window"
+    v = _verdict_at(t0 + 3600.0 + wr.TIMEOUT_WINDOW_S + 1)
+    assert v["verdict"] == "outside_ok" and v["notes"] == [], "both misses left the window"
+    assert wr.OBSERVED.view(now=t0 + 3600.0 + wr.TIMEOUT_WINDOW_S + 1)["ice_timeout_viewers"] == 0
+
+
+def test_the_report_carries_the_viewer_count_and_the_note():
+    class Settings:
+        go2rtc_url = "http://go2rtc.test:1984"
+
+    wr.READER = lambda _s: (200, "webrtc:\n  candidates: [stun:8555]\n")
+    try:
+        wr.OBSERVED.note_ice_timeout("remote", viewer="u1")
+        r = wr.report(Settings(), fresh=True)
+    finally:
+        wr.READER = None
+    assert r["verdict"] == "outside_ok" and r["notes"] == ["single_viewer_ice_timeout"]
+    assert r["observed"]["ice_timeout_viewers"] == 1 and r["observed"]["ice_timeouts"] == {"local": 0, "remote": 1}
+    assert "u1" not in json.dumps(r), "the answer names no viewer"

@@ -23,9 +23,11 @@ outside). The address ranges are explicit (not Python's `is_private`, which also
 the tests use as stand-ins for public addresses).
 
 The verdict (`verdict`): `outside_relay` (a TURN relay is configured or was offered), `outside_ok` (a public candidate on the listen
-port - provided the port is forwarded), `outside_failing` (that, but players recently fell back to MSE because ICE never connected - on
-either channel: a viewer outside may use the ordinary interface over a tunnel too - so the forward is likely missing), `inside_only` (no candidate a viewer outside can reach), `unknown` (no configuration and no session seen yet). The steps are
-codes the screen words in Hebrew: `forward_port`, `add_candidate`, `turn_relay`, `open_live_once`, `check_forward`.
+port - provided the port is forwarded), `outside_failing` (that, but players of at least two different viewers recently fell back
+to MSE because ICE never connected - on either channel: a viewer outside may use the ordinary interface over a tunnel too - so the
+forward is likely missing; the misses of one viewer alone keep `outside_ok` with the note `single_viewer_ice_timeout`, REVIEW-2600B
+finding 4), `inside_only` (no candidate a viewer outside can reach), `unknown` (no configuration and no session seen yet). The steps are codes the screen words in Hebrew:
+`forward_port`, `add_candidate`, `turn_relay`, `open_live_once`, `check_forward`; the notes too (`single_viewer_ice_timeout`).
 
 Privacy: the answer carries classes, counts and port numbers only - never an address (also not to administrators). Nothing here logs.
 """
@@ -51,6 +53,10 @@ TIMEOUT_WINDOW_S = 24 * 3600.0  # ICE timeouts reported by players count this lo
 # SEC-2600-LOW finding 9: one viewer's ICE misses count at most once per this many seconds (any player can name `ice_timeout`, so one
 # viewer opening many sockets must not tilt the administrator's verdict on their own)
 VIEWER_MISS_INTERVAL_S = 600.0
+# REVIEW-2600B finding 4: the verdict turns to `outside_failing` only when this many DIFFERENT viewers reported a miss in the window (one
+# viewer's single report - any user with `video.live` can send it - must not hold the administrator's verdict for 24 hours)
+FAILING_MIN_VIEWERS = 2
+NOTES = ("single_viewer_ice_timeout",)
 CHANNELS = ("local", "remote")
 FALLBACK_REASONS = ("ice_timeout", "ice_remembered")
 
@@ -234,7 +240,8 @@ class Observed:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self.sessions: deque[dict[str, Any]] = deque(maxlen=OBSERVED_SESSIONS)
-        self.timeouts: dict[str, deque[float]] = {c: deque(maxlen=200) for c in CHANNELS}
+        # (when, viewer) of every counted miss; the viewer is the signed-in user of the socket (None: not known - counted as one viewer)
+        self.timeouts: dict[str, deque[tuple[float, str | None]]] = {c: deque(maxlen=200) for c in CHANNELS}
         self.viewer_last: dict[str, float] = {}  # viewer -> when their last counted ICE miss was (pruned past VIEWER_MISS_INTERVAL_S)
 
     def reset(self) -> None:
@@ -262,14 +269,14 @@ class Observed:
                 for v in [v for v, at in self.viewer_last.items() if t - at >= VIEWER_MISS_INTERVAL_S]:
                     del self.viewer_last[v]
                 self.viewer_last[viewer] = t
-            self.timeouts["remote" if channel == "remote" else "local"].append(t)
+            self.timeouts["remote" if channel == "remote" else "local"].append((t, viewer))
             return True
 
     def view(self, now: float | None = None) -> dict[str, Any]:
         t = time.time() if now is None else now
         with self._lock:
             sessions = list(self.sessions)
-            timeouts = {c: [x for x in d if t - x <= TIMEOUT_WINDOW_S] for c, d in self.timeouts.items()}
+            timeouts = {c: [x for x in d if t - x[0] <= TIMEOUT_WINDOW_S] for c, d in self.timeouts.items()}
         union: dict[str, int] = {}
         for s in sessions:
             for k, n in s["classes"].items():
@@ -279,7 +286,9 @@ class Observed:
             "last_at": max((s["at"] for s in sessions), default=None),
             "classes": union,
             "ice_timeouts": {c: len(v) for c, v in timeouts.items()},
-            "last_ice_timeout_at": {c: (max(v) if v else None) for c, v in timeouts.items()},
+            # the number of different viewers behind those misses, both channels together (REVIEW-2600B finding 4)
+            "ice_timeout_viewers": len({viewer for v in timeouts.values() for _, viewer in v}),
+            "last_ice_timeout_at": {c: (max(at for at, _ in v) if v else None) for c, v in timeouts.items()},
         }
 
 
@@ -316,8 +325,12 @@ class SessionWatch:
 # ---------------------------------------------------------------- the verdict (pure)
 
 def verdict(config: dict[str, Any] | None, observed: dict[str, Any], arx_turn: bool = False) -> dict[str, Any]:
-    """{verdict, steps, classes} from the parsed configuration (None = unknown), the observed sessions and whether Arx hands the
-    players a TURN relay of its own (a later setting; False today)."""
+    """{verdict, steps, notes, classes} from the parsed configuration (None = unknown), the observed sessions and whether Arx hands
+    the players a TURN relay of its own (a later setting; False today).
+
+    The players' ICE misses turn `outside_ok` into `outside_failing` only when at least FAILING_MIN_VIEWERS different viewers reported
+    one in the window (`ice_timeout_viewers`; an `observed` without it counts as no viewer). Fewer keep `outside_ok` with the note
+    `single_viewer_ice_timeout` (REVIEW-2600B finding 4)."""
     classes: dict[str, int] = dict(observed.get("classes") or {})
     listen_port = (config or {}).get("listen_port") or DEFAULT_LISTEN_PORT
     configured = [configured_class(e, listen_port) for e in (config or {}).get("candidates", [])]
@@ -325,20 +338,25 @@ def verdict(config: dict[str, Any] | None, observed: dict[str, Any], arx_turn: b
     fixed = "public_fixed" in configured or classes.get("public_fixed", 0) > 0
     # a viewer outside may come through the remote channel or through the ordinary interface over a tunnel: both count
     timeouts = sum(int(n or 0) for n in (observed.get("ice_timeouts") or {}).values())
+    viewers = int(observed.get("ice_timeout_viewers") or 0)
+    failing = bool(timeouts) and viewers >= FAILING_MIN_VIEWERS
     known = config is not None or int(observed.get("sessions") or 0) > 0
     steps: list[str] = []
+    notes: list[str] = []
     if turn:
         v = "outside_relay"
     elif fixed:
-        v = "outside_failing" if timeouts else "outside_ok"
-        steps = ["check_forward", "turn_relay"] if timeouts else ["check_forward"]
+        v = "outside_failing" if failing else "outside_ok"
+        steps = ["check_forward", "turn_relay"] if failing else ["check_forward"]
+        if timeouts and not failing:
+            notes = ["single_viewer_ice_timeout"]
     elif known:
         v = "inside_only"
         steps = ["forward_port", "add_candidate", "turn_relay"]
     else:
         v = "unknown"
         steps = ["open_live_once"]
-    return {"verdict": v, "steps": steps, "listen_port": listen_port, "configured_classes": sorted(set(configured)), "turn": turn}
+    return {"verdict": v, "steps": steps, "notes": notes, "listen_port": listen_port, "configured_classes": sorted(set(configured)), "turn": turn}
 
 
 # ---------------------------------------------------------------- the report (one read of go2rtc's configuration, cached)
@@ -415,6 +433,7 @@ def report(settings: Any, fresh: bool = False, arx_turn: bool = False) -> dict[s
             "last_at": _iso(obs["last_at"]),
             "classes": {k: obs["classes"][k] for k in CLASSES if obs["classes"].get(k)},
             "ice_timeouts": obs["ice_timeouts"],
+            "ice_timeout_viewers": obs["ice_timeout_viewers"],
             "last_ice_timeout_at": {c: _iso(v) for c, v in obs["last_ice_timeout_at"].items()},
         },
     }

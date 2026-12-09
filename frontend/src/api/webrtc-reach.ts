@@ -14,12 +14,15 @@ import { tr } from '../i18n/msg/api-video';
 
 type ReachVerdict = 'outside_relay' | 'outside_ok' | 'outside_failing' | 'inside_only' | 'unknown';
 type ReachStep = 'forward_port' | 'add_candidate' | 'turn_relay' | 'check_forward' | 'open_live_once';
+/** REVIEW-2600B finding 4: misses reported by one viewer only - not enough to call the forward missing (the verdict stays `outside_ok`). */
+type ReachNote = 'single_viewer_ice_timeout';
 export type CandidateClass = 'private' | 'cgnat_vpn' | 'mdns' | 'relay' | 'public_fixed' | 'public_random';
 type ConfigState = 'read' | 'no_file' | 'forbidden' | 'unreachable' | 'not_configured' | 'unknown';
 
 export interface WebrtcReach {
   verdict: ReachVerdict;
   steps: ReachStep[];
+  notes: ReachNote[];
   listen_port: number;
   configured_classes: CandidateClass[];
   turn: boolean;
@@ -29,6 +32,8 @@ export interface WebrtcReach {
     last_at: string | null;
     classes: Partial<Record<CandidateClass, number>>;
     ice_timeouts: { local: number; remote: number };
+    /** how many different viewers reported those misses (both channels together) */
+    ice_timeout_viewers: number;
     last_ice_timeout_at: { local: string | null; remote: string | null };
   };
 }
@@ -138,9 +143,12 @@ export function configText(r: WebrtcReach): string {
   }
 }
 
-/** The players' recent fallbacks to MSE because WebRTC never connected (the last 24 hours), or '' when there were none. */
+/** The players' recent fallbacks to MSE because WebRTC never connected (the last 24 hours), or '' when there were none. When they all
+ * came from one viewer the line says so: a single report does not turn the verdict (REVIEW-2600B finding 4). */
 export function fallbackText(r: WebrtcReach): string {
   const { remote, local } = r.observed.ice_timeouts;
   if (!remote && !local) return '';
-  return tr('ב־24 השעות האחרונות נגנים עברו ל־MSE כי WebRTC לא התחבר: {remote} פעמים בגישה מרחוק, {local} פעמים בממשק הרגיל.', { remote: String(remote), local: String(local) });
+  const line = tr('ב־24 השעות האחרונות נגנים עברו ל־MSE כי WebRTC לא התחבר: {remote} פעמים בגישה מרחוק, {local} פעמים בממשק הרגיל.', { remote: String(remote), local: String(local) });
+  if (!r.notes.includes('single_viewer_ice_timeout')) return line;
+  return `${line} ${tr('הדיווח הגיע מצופה אחד בלבד - זה לא מספיק כדי לקבוע שהשער לא מופנה.')}`;
 }

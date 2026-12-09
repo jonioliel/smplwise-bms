@@ -3,7 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import './sw-icon';
 import { deepFocusables } from './sw-drawer';
 import { LookController, type Popup } from '../design/look';
-import { deepActive, holdsTab, pushLayer, removeLayer, restoreFocus, takesEscape, trapTab } from './modal-stack';
+import { deepActive, focusWithin, holdsTab, pushLayer, removeLayer, restoreFocus, takesEscape, trapTab } from './modal-stack';
 import { tr } from '../i18n/msg/components';
 
 /** Whether `node` sits inside `root` in the composed (flattened) tree: through slots and shadow hosts, not only DOM parents. */
@@ -401,7 +401,8 @@ export class SwSheet extends LitElement {
     if (!holdsTab(this)) return;
     const all = deepFocusables(sheet).filter((el) => !el.classList.contains('grab'));
     const active = deepActive();
-    trapTab(e, all, active, active ? sheet.contains(active) || this.contains(active) : false);
+    // "inside" walks the shadow roots: a slotted component with its own shadow root (its buttons) is inside too (REVIEW-2600B finding 5)
+    trapTab(e, all, active, active ? sheet.contains(active) || focusWithin(this) : false);
   }
 
   close() {

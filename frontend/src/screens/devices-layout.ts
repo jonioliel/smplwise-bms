@@ -10,7 +10,7 @@ import { api, ApiError, describeError, post, put } from '../api/client';
 import { can, canAnywhere, cap, isApi } from '../api/session';
 import { visibleRecorderGroups } from '../api/camera-visibility';
 import { CARD_QUALITIES, CARD_QUALITY_LABEL, cameraSources, isCardQuality, type CardQuality } from '../api/camera-card';
-import { cameraCardDefinition } from './devices-camera-card';
+import { cameraCardDefinition, layoutTitle } from './devices-camera-card';
 import { MAX_AREA_CAMERAS, cameraKeys as newCameraKeys, placeBatch } from './area-cam-pages';
 import { registerScreenEdit } from '../shell/screen-edit';
 import { phoneRestricted } from '../shell/phone';
@@ -811,7 +811,7 @@ export class DevicesLayoutController implements ReactiveController {
     }
     if (pick.key) {
       const it = this.draft.items[pick.key];
-      if (it) this.patch(pick.key, { camera: source, title: it.title ?? (name || null) });
+      if (it) this.patch(pick.key, { camera: source, title: it.title ?? layoutTitle(name) }); // REVIEW-2600B finding 6: a title the server takes
       return;
     }
     const def = cameraCardDefinition();

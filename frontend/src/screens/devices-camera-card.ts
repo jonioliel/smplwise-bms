@@ -57,7 +57,7 @@ export interface CameraCardDefinition {
   /** The layout key of a new card: unique among `existing` keys. */
   layoutKey: (existing: readonly string[]) => string;
   isLayoutKey: (key: string) => boolean;
-  /** The layout item of a new card at column x, row y (a `v: 2` layout only). */
+  /** The layout item of a new card at column x, row y (a `v: 2` layout only); `title` (a camera's name) goes through layoutTitle. */
   toLayoutItem: (source: CameraSource, at: { x: number; y: number }, title?: string | null) => CameraLayoutItem;
   /** The source a stored item carries, or null when it has none / a malformed one. */
   sourceOf: (item: { camera?: unknown } | null | undefined) => CameraSource | null;
@@ -83,6 +83,27 @@ interface CameraLayoutItem {
 
 const KEY_PREFIX = 'camera:';
 
+/** The server's limit of a layout card's title (routers/device_layouts.py: `title` max_length 60, counted in code points). */
+export const LAYOUT_TITLE_MAX = 60;
+
+/**
+ * REVIEW-2600B finding 6: a card title made from a NAME (a camera's name or alias - an alias may be 120 characters, a Home Assistant
+ * camera name has no limit), so that one long or odd name cannot make the server refuse (422) the whole layout: C0 controls and DEL
+ * become spaces and the bidi embedding / isolate controls (U+202A-U+202E, U+2066-U+2069) are dropped - the server refuses all of them in
+ * a title -, runs of white space fold into one, and the result is cut to LAYOUT_TITLE_MAX code points (never half a surrogate pair).
+ * Null when nothing is left.
+ */
+export function layoutTitle(name: string | null | undefined): string | null {
+  if (!name) return null;
+  let out = '';
+  for (const ch of name) {
+    const c = ch.codePointAt(0) ?? 0;
+    if (c <= 0x1f || c === 0x7f) out += ' ';
+    else if (!((c >= 0x202a && c <= 0x202e) || (c >= 0x2066 && c <= 0x2069))) out += ch;
+  }
+  return Array.from(out.replace(/\s+/g, ' ').trim()).slice(0, LAYOUT_TITLE_MAX).join('').trim() || null;
+}
+
 export function cameraCardDefinition(): CameraCardDefinition {
   return {
     type: 'camera',
@@ -103,7 +124,7 @@ export function cameraCardDefinition(): CameraCardDefinition {
     isLayoutKey: (key) => /^camera:[A-Za-z0-9_-]{1,32}$/.test(key),
     toLayoutItem: (source, at, title = null) => {
       const size = cameraCardDefinition().defaultSize;
-      return { x: at.x, y: at.y, w: size.w, h: size.h, text: 'md', bg: null, border: null, title: title?.trim() || null, icon: null, hidden: false, hidden_entities: [], camera: source };
+      return { x: at.x, y: at.y, w: size.w, h: size.h, text: 'md', bg: null, border: null, title: layoutTitle(title), icon: null, hidden: false, hidden_entities: [], camera: source };
     },
     sourceOf: (item) => (item && isCameraSource(item.camera) ? item.camera : null),
   };
