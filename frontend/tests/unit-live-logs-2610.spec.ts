@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { en } from '../src/i18n/lang/en/i18n/live-logs';
 import { lltLevel } from '../src/i18n/live-logs';
 import {
-  LEVEL_CHOICES, LOG_LEVELS, MAX_KEEP, MAX_SEARCHES, ROWS_PER_PAGE, levelKind, mergeNewer, normaliseSearches, pageOf, sameQuery, withSearch, type LogRecord,
+  LEVEL_CHOICES, LOG_LEVELS, MAX_KEEP, MAX_SEARCHES, ROWS_PER_PAGE, levelKind, mergeNewer, normaliseSearches, pageOf, sameQuery, serverRestarted, withSearch, type LogRecord,
 } from '../src/api/live-logs';
 import { demoLiveLogs, demoSearches } from '../src/api/live-logs-demo';
 import { TAB_PERMISSIONS, INSTALLATION_ONLY_HREFS, LIVE_LOGS_HREF } from '../src/shell/nav';
@@ -17,6 +17,7 @@ import { TAB_PERMISSIONS, INSTALLATION_ONLY_HREFS, LIVE_LOGS_HREF } from '../src
 //   npx playwright test -c playwright.unit.config.ts tests/unit-live-logs-2610.spec.ts --workers=1
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
+const SCREEN_SRC = readFileSync(path.join(HERE, '..', 'src', 'screens', 'system-live-logs.ts'), 'utf8');
 const HE_SRC = readFileSync(path.join(HERE, '..', 'src', 'i18n', 'live-logs.ts'), 'utf8');
 const PY_PREFS = readFileSync(path.join(HERE, '..', '..', 'smplwise_vms', 'backend', 'smplwise', 'services', 'user_prefs.py'), 'utf8');
 const placeholders = (s: string): string => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(',');
@@ -107,4 +108,20 @@ test('the shell: system.configure at the installation (the server also requires 
   expect(LIVE_LOGS_HREF).toBe('#/system/logs');
   expect(TAB_PERMISSIONS[LIVE_LOGS_HREF]).toEqual(['system.configure']);
   expect(INSTALLATION_ONLY_HREFS.has(LIVE_LOGS_HREF)).toBe(true);
+});
+
+test('a server restart (the line numbers start again) reloads instead of merging (review finding 6)', () => {
+  expect(serverRestarted(500, 12)).toBe(true);
+  expect(serverRestarted(500, 500)).toBe(false);
+  expect(serverRestarted(500, 503)).toBe(false);
+  expect(serverRestarted(null, 3)).toBe(false);
+  // merging after a restart would keep the old (higher) numbers on top and drop the new lines: the reason for the reload
+  expect(mergeNewer([rec(500), rec(499)], [rec(2), rec(1)], 2).map((r) => r.seq)).toEqual([500, 499]);
+  // the screen's poll checks it before it merges, and reloads
+  const tick = SCREEN_SRC.slice(SCREEN_SRC.indexOf('private async tick()'), SCREEN_SRC.indexOf('private async loadSaved()'));
+  const restart = tick.indexOf('serverRestarted(this.lastSeq, r.last_seq)');
+  expect(restart).toBeGreaterThan(0);
+  const reload = tick.indexOf('this.reload()', restart);
+  expect(reload).toBeGreaterThan(restart);
+  expect(tick.indexOf('mergeNewer(', restart)).toBeGreaterThan(reload);
 });

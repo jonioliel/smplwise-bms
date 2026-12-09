@@ -15,10 +15,11 @@ What one answer holds (`GET /health/logs/live`, routers/health.py):
 - `ring`: its capacity, how many lines it holds and how many were pushed out since the start.
 
 Saved searches are a preference of the administrator (`logs.searches`, services/user_prefs.py); this module only reads the ring.
-Redacted texts are kept per line (`_CACHE`, bounded by the ring's capacity), so a poll every few seconds redacts only the new lines."""
+Redacted texts are kept per line (`_CACHE`), so a poll every few seconds redacts only the new lines. The cache is pruned by SEQUENCE -
+the lines the ring no longer holds (below its first held number) go - never by insertion order: the view walks newest first, so an
+insertion-order eviction dropped exactly the next line the walk needed and one new line re-redacted the whole ring (review finding 5)."""
 from __future__ import annotations
 
-import collections
 import logging
 import threading
 from typing import Any
@@ -34,7 +35,7 @@ MAX_COMPONENTS = 40
 PREFIX = "smplwise."
 
 _LOCK = threading.Lock()
-_CACHE: collections.OrderedDict[tuple[int, float], tuple[str, str]] = collections.OrderedDict()  # (seq, created) -> (component, message), redacted
+_CACHE: dict[tuple[int, float], tuple[str, str]] = {}  # (seq, created) -> (component, message), redacted
 
 
 def component_of(logger_name: str) -> str:
@@ -43,7 +44,7 @@ def component_of(logger_name: str) -> str:
     return logger_name[len(PREFIX):] if logger_name.startswith(PREFIX) and len(logger_name) > len(PREFIX) else logger_name
 
 
-def _redacted(key: tuple[int, float], name: str, text: str, capacity: int) -> tuple[str, str]:
+def _redacted(key: tuple[int, float], name: str, text: str) -> tuple[str, str]:
     with _LOCK:
         hit = _CACHE.get(key)
     if hit is not None:
@@ -51,15 +52,24 @@ def _redacted(key: tuple[int, float], name: str, text: str, capacity: int) -> tu
     out = (lx.redact(component_of(name)), lx.redact(text))
     with _LOCK:
         _CACHE[key] = out
-        while len(_CACHE) > max(capacity, 1):
-            _CACHE.popitem(last=False)
     return out
+
+
+def _prune(first: int, last: int, capacity: int) -> None:
+    """Drop what the ring no longer holds: keys below its first held number (or above its newest, a cleared ring's leftovers). A cache
+    still over twice the capacity after that (lines of another ring - tests) is emptied; one view refills at most `capacity` keys."""
+    with _LOCK:
+        for k in [k for k in _CACHE if k[0] < first or k[0] > last]:
+            del _CACHE[k]
+        if len(_CACHE) > 2 * max(capacity, 1):
+            _CACHE.clear()
 
 
 def view(*, min_level: str = "INFO", query: str | None = None, component: str | None = None, after: int | None = None,
          limit: int = DEFAULT_LIMIT, ring: lx.LogRing | None = None) -> dict[str, Any]:
     ring = ring or lx.RING
     first, lines = ring.snapshot_seq()
+    _prune(first, first + len(lines) - 1, ring.capacity)
     floor = lx.LEVELS[min_level]
     needle = (query or "").strip().casefold() or None
     comp = (component or "").strip() or None
@@ -72,14 +82,14 @@ def view(*, min_level: str = "INFO", query: str | None = None, component: str | 
         created, levelno, name, cid, text = lines[i]
         if levelno >= logging.WARNING:
             # the counts are over the whole ring, on the redacted component name (a component name can carry an address)
-            shown_name = _redacted((seq, created), name, text, ring.capacity)[0]
+            shown_name = _redacted((seq, created), name, text)[0]
             row = per.setdefault(shown_name, [0, 0])
             row[0 if levelno >= logging.ERROR else 1] += 1
         if after is not None and seq <= after:
             continue
         if levelno < floor:
             continue
-        shown_name, shown_text = _redacted((seq, created), name, text, ring.capacity)
+        shown_name, shown_text = _redacted((seq, created), name, text)
         if comp is not None and not (shown_name == comp or shown_name.startswith(comp + ".")):
             continue
         if needle is not None and needle not in shown_text.casefold() and needle not in shown_name.casefold():

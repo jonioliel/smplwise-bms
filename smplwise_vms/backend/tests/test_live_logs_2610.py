@@ -161,3 +161,63 @@ def test_the_redaction_cache_follows_the_ring():
 @pytest.mark.parametrize(("name", "want"), [("smplwise.services.ha_sync", "services.ha_sync"), ("smplwise", "smplwise"), ("uvicorn.error", "uvicorn.error")])
 def test_component_names(name, want):
     assert log_live.component_of(name) == want
+
+
+# ---------------------------------------------------------------------------------------------------- review fixes (Fable 09.12)
+
+def test_an_after_below_the_ring_is_audited_a_real_poll_is_not(settings):
+    """Review finding 4: `after=0` (or any number below the ring's first held line) returns the newest lines of the whole ring, so it is
+    a look like a first page and is audited; the screen's own poll (`after` = the newest line it has) is not."""
+    app = create_app(settings)
+    c = TestClient(app)
+    lx.RING.clear()
+    _noise()
+    views = lambda: [r for r in _audit(app) if r["action"] == "health.logs.view"]  # noqa: E731
+    first = c.get(URL).json()
+    assert len(views()) == 1
+    whole = c.get(URL, params={"after": 0, "level": "DEBUG"})
+    assert whole.status_code == 200 and whole.json()["matched"] >= 4  # the four warning and error lines
+    assert len(views()) == 2, "after=0 read the whole ring without an audit row"
+    c.get(URL, params={"after": first["last_seq"]})
+    assert len(views()) == 2, "the screen's poll must not be audited"
+    # the ring moved past the screen's newest line: that `after` is below the first held line now, so it is a new look
+    for i in range(lx.MAX_RECORDS):
+        logging.getLogger("smplwise.services.push").warning("filler %s", i)
+    held_from = lx.RING.snapshot_seq()[0]
+    assert first["last_seq"] < held_from
+    c.get(URL, params={"after": first["last_seq"]})
+    assert len(views()) == 3
+    c.get(URL, params={"after": held_from - 1})
+    assert len(views()) == 4
+    newest = c.get(URL, params={"after": held_from - 1}).json()["last_seq"]
+    c.get(URL, params={"after": newest})
+    assert len(views()) == 5  # the line above was a look too; this poll at the newest line is not
+
+
+def test_one_new_line_costs_one_redaction_not_the_whole_ring(monkeypatch):
+    """Review finding 5: the cache is evicted by sequence (lines the ring no longer holds), never by insertion order - with a full ring
+    of warnings (redacted on every call, for the counts) one new line plus one poll redacts that one line only."""
+    ring = lx.LogRing(capacity=2000)
+    log_live._reset()
+    for i in range(2000):
+        ring.emit(logging.LogRecord("smplwise.services.x", logging.WARNING, __file__, 1, "warning %s from 192.0.2.7", (i,), None))
+    first = log_live.view(ring=ring)
+    assert first["ring"]["held"] == 2000 and first["totals"]["warnings"] == 2000
+    calls = {"n": 0}
+    real = lx.redact
+
+    def spy(text):
+        calls["n"] += 1
+        return real(text)
+
+    monkeypatch.setattr(lx, "redact", spy)
+    ring.emit(logging.LogRecord("smplwise.services.x", logging.WARNING, __file__, 1, "warning new from 192.0.2.8", (), None))
+    poll = log_live.view(ring=ring, after=first["last_seq"])
+    assert [r["message"] for r in poll["records"]] == ["warning new from <ip>"] and poll["totals"]["warnings"] == 2000
+    # one line = its component name and its message (2 calls); before the fix this was ~4000
+    assert calls["n"] <= 2, calls["n"]
+    calls["n"] = 0
+    log_live.view(ring=ring, after=poll["last_seq"])
+    assert calls["n"] == 0
+    assert len(log_live._CACHE) <= 2000
+    assert min(k[0] for k in log_live._CACHE) == ring.snapshot_seq()[0]
