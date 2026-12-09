@@ -21,6 +21,7 @@ import json
 import os
 import re
 import stat
+import struct
 import zipfile
 import zlib
 from dataclasses import dataclass, field
@@ -184,26 +185,42 @@ def public_key_b64(key: Ed25519PublicKey) -> str:
     return base64.b64encode(key.public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)).decode("ascii")
 
 
-def load_pinned_keys(path: Path) -> dict[str, Ed25519PublicKey]:
-    """The pinned WisKey signing keys: `{"keys": [{"key_id", "public_key" (raw base64), ...}]}`. A missing or unreadable file, or a row
-    that is not a valid ed25519 key, pins nothing (never an error that lets a package through)."""
+def _pinned_rows(path: Path) -> dict[str, tuple[Ed25519PublicKey, str | None]]:
+    """key_id -> (public key, min_version or None) of every usable row of the pinned-key file (the first usable row of a key_id wins)."""
     try:
         doc = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
     rows = doc.get("keys") if isinstance(doc, dict) else None
-    out: dict[str, Ed25519PublicKey] = {}
+    out: dict[str, tuple[Ed25519PublicKey, str | None]] = {}
     for row in rows if isinstance(rows, list) else ():
         if not isinstance(row, dict) or row.get("revoked"):
             continue
         kid, pub = row.get("key_id"), row.get("public_key")
         if not isinstance(kid, str) or not _KEY_ID.match(kid) or not isinstance(pub, str) or kid in out:
             continue
+        floor = row.get("min_version")
+        if floor is not None and semver_key(floor) is None:
+            continue  # a floor that cannot be read pins nothing (fail closed: never "no floor")
         try:
-            out[kid] = public_key_from_text(pub)
+            out[kid] = (public_key_from_text(pub), floor)
         except (ValueError, TypeError):
             continue
     return out
+
+
+def load_pinned_keys(path: Path) -> dict[str, Ed25519PublicKey]:
+    """The pinned WisKey signing keys: `{"keys": [{"key_id", "public_key" (raw base64), "min_version"?, ...}]}`. A missing or unreadable
+    file, a row that is not a valid ed25519 key, or a row whose `min_version` is set but is not a semantic version, pins nothing (never
+    an error that lets a package through)."""
+    return {kid: pub for kid, (pub, _) in _pinned_rows(path).items()}
+
+
+def load_key_floors(path: Path) -> dict[str, str]:
+    """SEC-2600-LOW finding 8a: key_id -> `min_version` for the pinned keys whose row sets one. `verify(..., min_versions=)` refuses a
+    package signed with that key whose version is below it (`below_min_version`), so an old signed package cannot be replayed onto a
+    site that has no WisKey folder yet. A row without `min_version` (or with null) keeps the old behaviour: no floor."""
+    return {kid: floor for kid, (_, floor) in _pinned_rows(path).items() if floor is not None}
 
 
 def sign(private_key: Ed25519PrivateKey, manifest_bytes: bytes) -> bytes:
@@ -356,10 +373,11 @@ def check_manifest_schema(m: Any, r: Result) -> None:
 # ---------------------------------------------------------------- verify
 
 def verify(zip_path: str | os.PathLike[str], *, keys: Mapping[str, Ed25519PublicKey], file_name: str | None = None,
-           site_is_lab: bool | None = None, scan_secrets: bool = True) -> Result:
+           site_is_lab: bool | None = None, scan_secrets: bool = True, min_versions: Mapping[str, str] | None = None) -> Result:
     """Every rule of contract sections 2-4 on one package file. `keys`: key_id -> pinned public key. `file_name`: the delivered name
     (checked against `wiskey-ha-<version>.zip` when given). `site_is_lab`: None = not known here (the developer tool), False = a
-    customer site (a `lab` package is refused), True = the lab."""
+    customer site (a `lab` package is refused), True = the lab. `min_versions`: key_id -> the lowest version that key may still deliver
+    (`load_key_floors`; a key without one has no floor)."""
     r = Result()
     p = Path(zip_path)
     try:
@@ -380,18 +398,57 @@ def verify(zip_path: str | os.PathLike[str], *, keys: Mapping[str, Ed25519Public
         r.error("zip_too_large", f"limit {MAX_ZIP_BYTES}")
         return r
     r.zip_sha256 = hashlib.sha256(data).hexdigest()
+    entries = directory_entries(data)  # SEC-2600-LOW finding 8b: before ZipFile() builds one ZipInfo per directory entry
+    if entries is not None and entries > MAX_ENTRIES:
+        r.error("too_many_files", f"{entries} entries in the zip directory, limit {MAX_ENTRIES}")
+        return r
     try:
         zf = zipfile.ZipFile(io.BytesIO(data))
     except (zipfile.BadZipFile, zipfile.LargeZipFile, ValueError, OSError):
         r.error("zip_invalid", "not a readable zip file")
         return r
     with zf:
-        _verify_open(zf, r, keys=keys, file_name=file_name, site_is_lab=site_is_lab, scan_secrets=scan_secrets)
+        _verify_open(zf, r, keys=keys, file_name=file_name, site_is_lab=site_is_lab, scan_secrets=scan_secrets,
+                     min_versions=min_versions or {})
     return r
 
 
+_EOCD = struct.Struct("<4s4H2LH")  # the end-of-central-directory record (22 bytes)
+_EOCD64_LOCATOR = struct.Struct("<4sLQL")  # the Zip64 end-of-central-directory locator (20 bytes)
+_EOCD64 = struct.Struct("<4sQ2H2L4Q")  # the Zip64 end-of-central-directory record (56 bytes, no extensible data)
+_SIG_EOCD, _SIG_EOCD64_LOCATOR, _SIG_EOCD64, _SIG_CENTRAL = b"PK\x05\x06", b"PK\x06\x07", b"PK\x06\x06", b"PK\x01\x02"
+
+
+def directory_entries(data: bytes) -> int | None:
+    """SEC-2600-LOW finding 8b: an upper bound of the central-directory entries `zipfile.ZipFile(data)` would build, read from the bytes
+    WITHOUT parsing the directory: the end record's two entry counts (the Zip64 record's when there is one, found the way zipfile finds
+    it), and the number of central-directory signatures inside the region zipfile will walk (zipfile walks that region by its byte size,
+    not by the count, so a small count in front of a huge directory is caught too). None when there is no end record (zipfile refuses
+    such a file itself). A C-speed scan: a 38 MB directory of 750,000 entries is counted in milliseconds."""
+    size = len(data)
+    if size >= _EOCD.size and data[-_EOCD.size:-_EOCD.size + 4] == _SIG_EOCD and data[-2:] == b"\x00\x00":
+        pos = size - _EOCD.size
+    else:
+        pos = data.rfind(_SIG_EOCD, max(size - 0xFFFF - _EOCD.size, 0))
+        if pos < 0 or pos + _EOCD.size > size:
+            return None
+    _, _, _, on_disk, total, size_cd, _, _ = _EOCD.unpack_from(data, pos)
+    counts = [on_disk, total]
+    start_dir = pos - size_cd
+    loc = pos - _EOCD64_LOCATOR.size
+    if loc >= 0 and data[loc:loc + 4] == _SIG_EOCD64_LOCATOR:
+        rec = loc - _EOCD64.size
+        if rec >= 0 and data[rec:rec + 4] == _SIG_EOCD64:
+            _, _, _, _, _, _, on_disk64, total64, size_cd64, _ = _EOCD64.unpack_from(data, rec)
+            counts = [on_disk64, total64]  # as zipfile does: the classic fields are then placeholders (0xFFFF)
+            start_dir = rec - size_cd64
+            size_cd = size_cd64
+    signatures = data.count(_SIG_CENTRAL, start_dir, start_dir + size_cd) if start_dir >= 0 else 0
+    return max(*counts, signatures)
+
+
 def _verify_open(zf: zipfile.ZipFile, r: Result, *, keys: Mapping[str, Ed25519PublicKey], file_name: str | None, site_is_lab: bool | None,
-                 scan_secrets: bool) -> None:
+                 scan_secrets: bool, min_versions: Mapping[str, str]) -> None:
     infos = zf.infolist()
     if len(infos) > MAX_ENTRIES:
         r.error("too_many_files", f"{len(infos)} entries, limit {MAX_ENTRIES}")
@@ -560,6 +617,10 @@ def _verify_open(zf: zipfile.ZipFile, r: Result, *, keys: Mapping[str, Ed25519Pu
                 r.signature_ok = True
             except InvalidSignature:
                 r.error("signature_bad", "the signature does not match the manifest and the pinned key")
+            # SEC-2600-LOW finding 8a: the key's version floor (a replay of an old package signed with a still-pinned key)
+            floor = min_versions.get(kid)
+            if r.signature_ok and floor is not None and semver_compare(m.get("version"), floor) in (None, -1):
+                r.error("below_min_version", f"below {str(floor)[:64]}, the lowest version key {kid} may deliver")
 
     # files: exactly the zip content, with sha256 and size
     rows = m.get("files") if isinstance(m.get("files"), list) else None

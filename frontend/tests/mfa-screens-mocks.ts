@@ -228,9 +228,10 @@ export async function installMfaMock(page: Page, over: Partial<Pick<Mock, 'setti
 
 export const isPhone = (page: Page) => (page.viewportSize()?.width ?? 1440) <= 860;
 
-/** החשבון שלי › אבטחה, open. */
-export async function openSecurity(page: Page) {
-  await page.goto('/?design=a#/system/access'); // a page this mock serves (the users list), not an error state behind the menu
+/** החשבון שלי › אבטחה, open. `query`: extra search parameters for this page view (ACCOUNT-DARK-2600: `&skin=<id>&scheme=dark` - the
+ * installation scheme defaults to "light", so an emulated `prefers-color-scheme` alone never shows the dark scheme). */
+export async function openSecurity(page: Page, query = '') {
+  await page.goto(`/?design=a${query}#/system/access`); // a page this mock serves (the users list), not an error state behind the menu
   await page.waitForSelector('sw-app');
   await page.locator(isPhone(page) ? 'sw-app [data-nav-me]' : 'sw-app [data-profile-menu]').click();
   const menu = page.locator('sw-app sw-user-menu [data-profile-menu-panel]');
@@ -238,7 +239,8 @@ export async function openSecurity(page: Page) {
   await menu.locator('[data-menu-account]').click();
   await menu.locator('[data-my-security] summary').click();
   const sec = menu.locator('[data-my-security] sw-account-security');
-  await expect(sec.locator('[data-sec-overview]')).toBeVisible();
+  // the section's chunk is loaded lazily (CR-SHELL-LAZY-2436): on a busy PC the first open of a run took longer than the default 5 s
+  await expect(sec.locator('[data-sec-overview]')).toBeVisible({ timeout: 15_000 });
   return { menu, sec };
 }
 

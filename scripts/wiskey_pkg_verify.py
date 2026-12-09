@@ -63,10 +63,12 @@ def main(argv: list[str] | None = None) -> int:
         probe = pv.verify(zp, keys={}, file_name=zp.name, site_is_lab=None, scan_secrets=False)
         kid = (probe.manifest or {}).get("key_id")
         keys = {kid: key} if isinstance(kid, str) else {}
+        floors: dict[str, str] = {}
     else:
         keys = pv.load_pinned_keys(PINNED)
+        floors = pv.load_key_floors(PINNED)  # SEC-2600-LOW: a pinned key's optional min_version, the same rule as the add-on
     site = None if args.site is None else args.site == "lab"
-    r = pv.verify(zp, keys=keys, file_name=zp.name, site_is_lab=site)
+    r = pv.verify(zp, keys=keys, file_name=zp.name, site_is_lab=site, min_versions=floors)
     print(f"INFO  contract: {pv.CONTRACT}")
     print(f"INFO  file: {zp.name} ({r.zip_bytes} bytes) sha256 {r.zip_sha256 or '-'}")
     if r.manifest:

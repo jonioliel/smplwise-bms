@@ -16,6 +16,9 @@ import { openMic } from '../wiskey/talk-mic';
 import { TalkSession, type TalkDeps } from '../wiskey/talk-session';
 import { answerPlan, clockText, doorFailure, doorLabel, elapsedNow, frontCall, frontSettled, pollDelay, pollFailure, shouldRing, talkReasonText, visibleCalls } from './incoming-call-logic';
 import { srOnlyStyles } from '../styles/fragments';
+// STATION-CAPS-2600: a door is offered only when the station reports its relay (today's behaviour while not reported)
+import { loadStationCaps } from '../api/station-capabilities';
+import { canDoor, capsNote, capsView, LEGACY_VIEW, type CapsView } from '../access-control/station-caps-logic';
 
 const HIDDEN_KEY = 'sw.calls.hidden';
 const PICTURE_MS = 2_000;
@@ -60,6 +63,7 @@ export class SwIncomingCall extends LitElement {
   @state() protected notes: Record<string, Note> = {};
   @state() protected busy: Record<string, string> = {};
   @state() protected doorAsk: string | null = null;
+  @state() protected caps: CapsView = LEGACY_VIEW;
   /** PHYSICAL-CONFIRM-2540 (SCR-12): the doors (`station/lock`) whose release is on its way, and those held after an unknown outcome
    * (until when, wall clock ms). */
   @state() protected doorSending: ReadonlySet<string> = new Set();
@@ -377,6 +381,7 @@ export class SwIncomingCall extends LitElement {
       const live = new Set(this.active.calls.map((c) => c.station_id));
       for (const id of [...this.media.keys()]) if (!live.has(id)) this.media.delete(id); // read again at the next call (the setting may change)
       for (const c of this.active.calls) void this.mediaOf(c.station_id);
+      if (this.active.calls.length) void loadStationCaps().then((r) => (this.caps = capsView(r)));
     } catch (err) {
       const failure = pollFailure(err);
       this.unread = failure === 'unread'; // the last list stays, its buttons live (owner: LOWS-FRONTEND-2550 Q2 a); the banner says so
@@ -650,12 +655,19 @@ export class SwIncomingCall extends LitElement {
     return nothing;
   }
 
+  /** STATION-CAPS-2600 review fixes (Fable 09.12, finding 2): WisKey offers the stations' capabilities but they could not be read - a
+   * small note under a call whose doors the gate decides (with the default switch the doors stay exactly as before). */
+  protected capsLine(c: IncomingCall): TemplateResult | typeof nothing {
+    const note = c.can_open_door && c.locks.length ? capsNote(this.caps) : '';
+    return note ? html`<p class="line" role="note" data-call-caps-unread=${this.caps.fallback ? 'fallback' : 'strict'}>${note}</p>` : nothing;
+  }
+
   protected doorButtons(c: IncomingCall): TemplateResult[] {
     if (!c.can_open_door || !c.online) return [];
     const t = ict().banner;
     // PHYSICAL-CONFIRM-2540 (SCR-11 / SCR-12): sending / held per door; only this call's own open question disables its doors
     const asking = !!this.doorAsk?.startsWith(`${c.call_id}/`);
-    return c.locks.map((l) => {
+    return c.locks.filter((l) => canDoor(this.caps, c.station_id, l.physical_index).allowed).map((l) => {
       const key = SwIncomingCall.doorKey(c, l.physical_index);
       const sending = this.doorSending.has(key);
       const held = !sending && this.isHeld(key);
@@ -691,6 +703,7 @@ export class SwIncomingCall extends LitElement {
       ${this.picture_(c)}
       ${n ? html`<p class="line" data-tone=${n.tone} role="status" data-call-note=${n.tone}>${n.text}</p>` : nothing}
       ${this.unread ? html`<p class="line" data-tone="warn" role="status" data-call-unread>${t.unread}</p>` : nothing}
+      ${this.capsLine(c)}
       ${st === 'ringing' ? this.soundLine() : this.talkLine(c)}
       ${this.doorPart(c)}
       <div class="acts">

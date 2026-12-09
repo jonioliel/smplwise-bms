@@ -1,0 +1,3030 @@
+{
+ "note": "GENERATED from tests/fixtures/station_caps_2600/vectors.json by tests/test_station_caps_2600.py (frontend_fixture)",
+ "replies": {
+  "restricted_reader": {
+   "mode": "reported",
+   "reason": null,
+   "fetched_at": "2026-12-08T10:05:00Z",
+   "stale": false,
+   "fallback": false,
+   "stations": [
+    {
+     "station_id": "example-a",
+     "provider": "akuvox",
+     "provider_known": true,
+     "schema_known": true,
+     "model": "example-model",
+     "firmware": "demo-fw-1",
+     "checked_at": "2026-12-08T10:00:00Z",
+     "relay_count": 1,
+     "event_types": [
+      "ring"
+     ],
+     "capabilities": {
+      "video": {
+       "state": "supported",
+       "source": "observed",
+       "requires_call": null
+      },
+      "snapshot": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "audio_receive": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "talk": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "relays": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "writes_users": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "writes_cards": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "writes_pin": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "writes_qr": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "writes_schedules": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "events": {
+       "state": "supported",
+       "source": "observed",
+       "requires_call": null
+      }
+     }
+    },
+    {
+     "station_id": "example-b",
+     "provider": "hikvision",
+     "provider_known": true,
+     "schema_known": true,
+     "model": "synthetic-hik",
+     "firmware": "synthetic-fw-9",
+     "checked_at": "2026-12-08T10:00:00Z",
+     "relay_count": 2,
+     "event_types": [
+      "access_granted",
+      "door_unlocked",
+      "ring"
+     ],
+     "capabilities": {
+      "video": {
+       "state": "supported",
+       "source": "profile",
+       "requires_call": null
+      },
+      "snapshot": {
+       "state": "supported",
+       "source": "profile",
+       "requires_call": null
+      },
+      "audio_receive": {
+       "state": "supported",
+       "source": "profile",
+       "requires_call": null
+      },
+      "talk": {
+       "state": "supported",
+       "source": "observed",
+       "requires_call": true
+      },
+      "relays": {
+       "state": "supported",
+       "source": "configured",
+       "requires_call": null
+      },
+      "writes_users": {
+       "state": "supported",
+       "source": "profile",
+       "requires_call": null
+      },
+      "writes_cards": {
+       "state": "supported",
+       "source": "profile",
+       "requires_call": null
+      },
+      "writes_pin": {
+       "state": "unsupported",
+       "source": "profile",
+       "requires_call": null
+      },
+      "writes_qr": {
+       "state": "unsupported",
+       "source": "profile",
+       "requires_call": null
+      },
+      "writes_schedules": {
+       "state": "supported",
+       "source": "profile",
+       "requires_call": null
+      },
+      "events": {
+       "state": "supported",
+       "source": "observed",
+       "requires_call": null
+      }
+     }
+    }
+   ]
+  },
+  "offline_station": {
+   "mode": "reported",
+   "reason": null,
+   "fetched_at": "2026-12-08T10:05:00Z",
+   "stale": false,
+   "fallback": false,
+   "stations": [
+    {
+     "station_id": "example-a",
+     "provider": "akuvox",
+     "provider_known": true,
+     "schema_known": true,
+     "model": "example-model",
+     "firmware": "demo-fw-1",
+     "checked_at": "2026-12-08T10:00:00Z",
+     "relay_count": 1,
+     "event_types": [
+      "ring"
+     ],
+     "capabilities": {
+      "video": {
+       "state": "supported",
+       "source": "observed",
+       "requires_call": null
+      },
+      "snapshot": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "audio_receive": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "talk": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "relays": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "writes_users": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "writes_cards": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "writes_pin": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "writes_qr": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "writes_schedules": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "events": {
+       "state": "supported",
+       "source": "observed",
+       "requires_call": null
+      }
+     }
+    }
+   ]
+  },
+  "unknown_provider": {
+   "mode": "reported",
+   "reason": null,
+   "fetched_at": "2026-12-08T10:05:00Z",
+   "stale": false,
+   "fallback": false,
+   "stations": [
+    {
+     "station_id": "example-c",
+     "provider": "vendor_x",
+     "provider_known": false,
+     "schema_known": true,
+     "model": "synthetic-hik",
+     "firmware": "synthetic-fw-9",
+     "checked_at": "2026-12-08T10:00:00Z",
+     "relay_count": null,
+     "event_types": null,
+     "capabilities": {
+      "video": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "snapshot": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "audio_receive": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "talk": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "relays": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "writes_users": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "writes_cards": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "writes_pin": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "writes_qr": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "writes_schedules": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "events": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      }
+     }
+    },
+    {
+     "station_id": "example-d",
+     "provider": null,
+     "provider_known": false,
+     "schema_known": true,
+     "model": "synthetic-hik",
+     "firmware": "synthetic-fw-9",
+     "checked_at": "2026-12-08T10:00:00Z",
+     "relay_count": null,
+     "event_types": null,
+     "capabilities": {
+      "video": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "snapshot": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "audio_receive": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "talk": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "relays": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "writes_users": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "writes_cards": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "writes_pin": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "writes_qr": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "writes_schedules": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "events": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      }
+     }
+    }
+   ]
+  },
+  "missing_field": {
+   "mode": "reported",
+   "reason": null,
+   "fetched_at": "2026-12-08T10:05:00Z",
+   "stale": false,
+   "fallback": false,
+   "stations": [
+    {
+     "station_id": "example-e",
+     "provider": "hikvision",
+     "provider_known": true,
+     "schema_known": true,
+     "model": "synthetic-hik",
+     "firmware": "synthetic-fw-9",
+     "checked_at": "2026-12-08T10:00:00Z",
+     "relay_count": null,
+     "event_types": [
+      "ring"
+     ],
+     "capabilities": {
+      "video": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "snapshot": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "audio_receive": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "talk": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "relays": {
+       "state": "supported",
+       "source": "configured",
+       "requires_call": null
+      },
+      "writes_users": {
+       "state": "supported",
+       "source": "profile",
+       "requires_call": null
+      },
+      "writes_cards": {
+       "state": "supported",
+       "source": "profile",
+       "requires_call": null
+      },
+      "writes_pin": {
+       "state": "unsupported",
+       "source": "profile",
+       "requires_call": null
+      },
+      "writes_qr": {
+       "state": "unsupported",
+       "source": "profile",
+       "requires_call": null
+      },
+      "writes_schedules": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "events": {
+       "state": "supported",
+       "source": "observed",
+       "requires_call": null
+      }
+     }
+    }
+   ]
+  },
+  "schema_version": {
+   "mode": "reported",
+   "reason": null,
+   "fetched_at": "2026-12-08T10:05:00Z",
+   "stale": false,
+   "fallback": false,
+   "stations": [
+    {
+     "station_id": "example-f",
+     "provider": "hikvision",
+     "provider_known": true,
+     "schema_known": false,
+     "model": "synthetic-hik",
+     "firmware": "synthetic-fw-9",
+     "checked_at": "2026-12-08T10:00:00Z",
+     "relay_count": null,
+     "event_types": null,
+     "capabilities": {
+      "video": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "snapshot": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "audio_receive": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "talk": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "relays": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "writes_users": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "writes_cards": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "writes_pin": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "writes_qr": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "writes_schedules": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "events": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      }
+     }
+    }
+   ]
+  },
+  "firmware_replaced": {
+   "mode": "reported",
+   "reason": null,
+   "fetched_at": "2026-12-08T10:35:00Z",
+   "stale": false,
+   "fallback": false,
+   "stations": [
+    {
+     "station_id": "example-a",
+     "provider": "akuvox",
+     "provider_known": true,
+     "schema_known": true,
+     "model": "example-model",
+     "firmware": "demo-fw-2",
+     "checked_at": "2026-12-08T10:30:00Z",
+     "relay_count": null,
+     "event_types": null,
+     "capabilities": {
+      "video": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "snapshot": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "audio_receive": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "talk": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "relays": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "writes_users": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "writes_cards": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "writes_pin": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "writes_qr": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "writes_schedules": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "events": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      }
+     }
+    }
+   ]
+  },
+  "legacy_reader": {
+   "mode": "not_reported",
+   "reason": "not_listed",
+   "fetched_at": null,
+   "stale": false,
+   "fallback": false,
+   "stations": []
+  },
+  "unavailable": {
+   "mode": "unavailable",
+   "reason": "timeout",
+   "fetched_at": null,
+   "stale": false,
+   "fallback": true,
+   "stations": []
+  },
+  "unavailable_strict": {
+   "mode": "unavailable",
+   "reason": "timeout",
+   "fetched_at": null,
+   "stale": false,
+   "fallback": false,
+   "stations": []
+  },
+  "reported_no_relay": {
+   "mode": "reported",
+   "reason": null,
+   "fetched_at": "2026-12-08T10:05:00Z",
+   "stale": false,
+   "fallback": false,
+   "stations": [
+    {
+     "station_id": "example-a",
+     "provider": "akuvox",
+     "provider_known": true,
+     "schema_known": true,
+     "model": "example-model",
+     "firmware": "demo-fw-1",
+     "checked_at": "2026-12-08T10:00:00Z",
+     "relay_count": 1,
+     "event_types": [
+      "ring"
+     ],
+     "capabilities": {
+      "video": {
+       "state": "supported",
+       "source": "observed",
+       "requires_call": null
+      },
+      "snapshot": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "audio_receive": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "talk": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "relays": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "writes_users": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "writes_cards": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "writes_pin": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "writes_qr": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "writes_schedules": {
+       "state": "unknown",
+       "source": null,
+       "requires_call": null
+      },
+      "events": {
+       "state": "supported",
+       "source": "observed",
+       "requires_call": null
+      }
+     }
+    },
+    {
+     "station_id": "example-b",
+     "provider": "hikvision",
+     "provider_known": true,
+     "schema_known": true,
+     "model": "synthetic-hik",
+     "firmware": "synthetic-fw-9",
+     "checked_at": "2026-12-08T10:00:00Z",
+     "relay_count": 0,
+     "event_types": [
+      "access_granted",
+      "door_unlocked",
+      "ring"
+     ],
+     "capabilities": {
+      "video": {
+       "state": "supported",
+       "source": "profile",
+       "requires_call": null
+      },
+      "snapshot": {
+       "state": "supported",
+       "source": "profile",
+       "requires_call": null
+      },
+      "audio_receive": {
+       "state": "supported",
+       "source": "profile",
+       "requires_call": null
+      },
+      "talk": {
+       "state": "supported",
+       "source": "observed",
+       "requires_call": true
+      },
+      "relays": {
+       "state": "unsupported",
+       "source": "profile",
+       "requires_call": null
+      },
+      "writes_users": {
+       "state": "supported",
+       "source": "profile",
+       "requires_call": null
+      },
+      "writes_cards": {
+       "state": "supported",
+       "source": "profile",
+       "requires_call": null
+      },
+      "writes_pin": {
+       "state": "unsupported",
+       "source": "profile",
+       "requires_call": null
+      },
+      "writes_qr": {
+       "state": "unsupported",
+       "source": "profile",
+       "requires_call": null
+      },
+      "writes_schedules": {
+       "state": "supported",
+       "source": "profile",
+       "requires_call": null
+      },
+      "events": {
+       "state": "supported",
+       "source": "observed",
+       "requires_call": null
+      }
+     }
+    }
+   ]
+  }
+ },
+ "gates": [
+  {
+   "reply": "firmware_replaced",
+   "station": "example-a",
+   "capability": "video",
+   "index": null,
+   "allowed": false,
+   "reason": "unknown"
+  },
+  {
+   "reply": "firmware_replaced",
+   "station": "example-a",
+   "capability": "snapshot",
+   "index": null,
+   "allowed": false,
+   "reason": "unknown"
+  },
+  {
+   "reply": "firmware_replaced",
+   "station": "example-a",
+   "capability": "audio_receive",
+   "index": null,
+   "allowed": false,
+   "reason": "unknown"
+  },
+  {
+   "reply": "firmware_replaced",
+   "station": "example-a",
+   "capability": "talk",
+   "index": null,
+   "allowed": false,
+   "reason": "unknown"
+  },
+  {
+   "reply": "firmware_replaced",
+   "station": "example-a",
+   "capability": "relays",
+   "index": null,
+   "allowed": false,
+   "reason": "unknown"
+  },
+  {
+   "reply": "firmware_replaced",
+   "station": "example-a",
+   "capability": "relays",
+   "index": 1,
+   "allowed": false,
+   "reason": "unknown"
+  },
+  {
+   "reply": "firmware_replaced",
+   "station": "example-a",
+   "capability": "relays",
+   "index": 2,
+   "allowed": false,
+   "reason": "unknown"
+  },
+  {
+   "reply": "firmware_replaced",
+   "station": "example-a",
+   "capability": "relays",
+   "index": 3,
+   "allowed": false,
+   "reason": "unknown"
+  },
+  {
+   "reply": "firmware_replaced",
+   "station": "example-a",
+   "capability": "writes_users",
+   "index": null,
+   "allowed": false,
+   "reason": "unknown"
+  },
+  {
+   "reply": "firmware_replaced",
+   "station": "example-a",
+   "capability": "writes_cards",
+   "index": null,
+   "allowed": false,
+   "reason": "unknown"
+  },
+  {
+   "reply": "firmware_replaced",
+   "station": "example-a",
+   "capability": "writes_pin",
+   "index": null,
+   "allowed": false,
+   "reason": "unknown"
+  },
+  {
+   "reply": "firmware_replaced",
+   "station": "example-a",
+   "capability": "writes_qr",
+   "index": null,
+   "allowed": false,
+   "reason": "unknown"
+  },
+  {
+   "reply": "firmware_replaced",
+   "station": "example-a",
+   "capability": "writes_schedules",
+   "index": null,
+   "allowed": false,
+   "reason": "unknown"
+  },
+  {
+   "reply": "firmware_replaced",
+   "station": "example-a",
+   "capability": "events",
+   "index": null,
+   "allowed": false,
+   "reason": "unknown"
+  },
+  {
+   "reply": "firmware_replaced",
+   "station": "example-z",
+   "capability": "video",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "firmware_replaced",
+   "station": "example-z",
+   "capability": "snapshot",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "firmware_replaced",
+   "station": "example-z",
+   "capability": "audio_receive",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "firmware_replaced",
+   "station": "example-z",
+   "capability": "talk",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "firmware_replaced",
+   "station": "example-z",
+   "capability": "relays",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "firmware_replaced",
+   "station": "example-z",
+   "capability": "relays",
+   "index": 1,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "firmware_replaced",
+   "station": "example-z",
+   "capability": "relays",
+   "index": 2,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "firmware_replaced",
+   "station": "example-z",
+   "capability": "relays",
+   "index": 3,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "firmware_replaced",
+   "station": "example-z",
+   "capability": "writes_users",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "firmware_replaced",
+   "station": "example-z",
+   "capability": "writes_cards",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "firmware_replaced",
+   "station": "example-z",
+   "capability": "writes_pin",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "firmware_replaced",
+   "station": "example-z",
+   "capability": "writes_qr",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "firmware_replaced",
+   "station": "example-z",
+   "capability": "writes_schedules",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "firmware_replaced",
+   "station": "example-z",
+   "capability": "events",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "legacy_reader",
+   "station": "example-z",
+   "capability": "video",
+   "index": null,
+   "allowed": true,
+   "reason": "not_reported"
+  },
+  {
+   "reply": "legacy_reader",
+   "station": "example-z",
+   "capability": "snapshot",
+   "index": null,
+   "allowed": true,
+   "reason": "not_reported"
+  },
+  {
+   "reply": "legacy_reader",
+   "station": "example-z",
+   "capability": "audio_receive",
+   "index": null,
+   "allowed": true,
+   "reason": "not_reported"
+  },
+  {
+   "reply": "legacy_reader",
+   "station": "example-z",
+   "capability": "talk",
+   "index": null,
+   "allowed": true,
+   "reason": "not_reported"
+  },
+  {
+   "reply": "legacy_reader",
+   "station": "example-z",
+   "capability": "relays",
+   "index": null,
+   "allowed": true,
+   "reason": "not_reported"
+  },
+  {
+   "reply": "legacy_reader",
+   "station": "example-z",
+   "capability": "relays",
+   "index": 1,
+   "allowed": true,
+   "reason": "not_reported"
+  },
+  {
+   "reply": "legacy_reader",
+   "station": "example-z",
+   "capability": "relays",
+   "index": 2,
+   "allowed": true,
+   "reason": "not_reported"
+  },
+  {
+   "reply": "legacy_reader",
+   "station": "example-z",
+   "capability": "relays",
+   "index": 3,
+   "allowed": true,
+   "reason": "not_reported"
+  },
+  {
+   "reply": "legacy_reader",
+   "station": "example-z",
+   "capability": "writes_users",
+   "index": null,
+   "allowed": true,
+   "reason": "not_reported"
+  },
+  {
+   "reply": "legacy_reader",
+   "station": "example-z",
+   "capability": "writes_cards",
+   "index": null,
+   "allowed": true,
+   "reason": "not_reported"
+  },
+  {
+   "reply": "legacy_reader",
+   "station": "example-z",
+   "capability": "writes_pin",
+   "index": null,
+   "allowed": true,
+   "reason": "not_reported"
+  },
+  {
+   "reply": "legacy_reader",
+   "station": "example-z",
+   "capability": "writes_qr",
+   "index": null,
+   "allowed": true,
+   "reason": "not_reported"
+  },
+  {
+   "reply": "legacy_reader",
+   "station": "example-z",
+   "capability": "writes_schedules",
+   "index": null,
+   "allowed": true,
+   "reason": "not_reported"
+  },
+  {
+   "reply": "legacy_reader",
+   "station": "example-z",
+   "capability": "events",
+   "index": null,
+   "allowed": true,
+   "reason": "not_reported"
+  },
+  {
+   "reply": "missing_field",
+   "station": "example-e",
+   "capability": "video",
+   "index": null,
+   "allowed": false,
+   "reason": "unknown"
+  },
+  {
+   "reply": "missing_field",
+   "station": "example-e",
+   "capability": "snapshot",
+   "index": null,
+   "allowed": false,
+   "reason": "unknown"
+  },
+  {
+   "reply": "missing_field",
+   "station": "example-e",
+   "capability": "audio_receive",
+   "index": null,
+   "allowed": false,
+   "reason": "unknown"
+  },
+  {
+   "reply": "missing_field",
+   "station": "example-e",
+   "capability": "talk",
+   "index": null,
+   "allowed": false,
+   "reason": "unknown"
+  },
+  {
+   "reply": "missing_field",
+   "station": "example-e",
+   "capability": "relays",
+   "index": null,
+   "allowed": true,
+   "reason": null
+  },
+  {
+   "reply": "missing_field",
+   "station": "example-e",
+   "capability": "relays",
+   "index": 1,
+   "allowed": false,
+   "reason": "relay_count_unknown"
+  },
+  {
+   "reply": "missing_field",
+   "station": "example-e",
+   "capability": "relays",
+   "index": 2,
+   "allowed": false,
+   "reason": "relay_count_unknown"
+  },
+  {
+   "reply": "missing_field",
+   "station": "example-e",
+   "capability": "relays",
+   "index": 3,
+   "allowed": false,
+   "reason": "relay_count_unknown"
+  },
+  {
+   "reply": "missing_field",
+   "station": "example-e",
+   "capability": "writes_users",
+   "index": null,
+   "allowed": true,
+   "reason": null
+  },
+  {
+   "reply": "missing_field",
+   "station": "example-e",
+   "capability": "writes_cards",
+   "index": null,
+   "allowed": true,
+   "reason": null
+  },
+  {
+   "reply": "missing_field",
+   "station": "example-e",
+   "capability": "writes_pin",
+   "index": null,
+   "allowed": false,
+   "reason": "unsupported"
+  },
+  {
+   "reply": "missing_field",
+   "station": "example-e",
+   "capability": "writes_qr",
+   "index": null,
+   "allowed": false,
+   "reason": "unsupported"
+  },
+  {
+   "reply": "missing_field",
+   "station": "example-e",
+   "capability": "writes_schedules",
+   "index": null,
+   "allowed": false,
+   "reason": "unknown"
+  },
+  {
+   "reply": "missing_field",
+   "station": "example-e",
+   "capability": "events",
+   "index": null,
+   "allowed": true,
+   "reason": null
+  },
+  {
+   "reply": "missing_field",
+   "station": "example-z",
+   "capability": "video",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "missing_field",
+   "station": "example-z",
+   "capability": "snapshot",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "missing_field",
+   "station": "example-z",
+   "capability": "audio_receive",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "missing_field",
+   "station": "example-z",
+   "capability": "talk",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "missing_field",
+   "station": "example-z",
+   "capability": "relays",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "missing_field",
+   "station": "example-z",
+   "capability": "relays",
+   "index": 1,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "missing_field",
+   "station": "example-z",
+   "capability": "relays",
+   "index": 2,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "missing_field",
+   "station": "example-z",
+   "capability": "relays",
+   "index": 3,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "missing_field",
+   "station": "example-z",
+   "capability": "writes_users",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "missing_field",
+   "station": "example-z",
+   "capability": "writes_cards",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "missing_field",
+   "station": "example-z",
+   "capability": "writes_pin",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "missing_field",
+   "station": "example-z",
+   "capability": "writes_qr",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "missing_field",
+   "station": "example-z",
+   "capability": "writes_schedules",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "missing_field",
+   "station": "example-z",
+   "capability": "events",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "offline_station",
+   "station": "example-a",
+   "capability": "video",
+   "index": null,
+   "allowed": true,
+   "reason": null
+  },
+  {
+   "reply": "offline_station",
+   "station": "example-a",
+   "capability": "snapshot",
+   "index": null,
+   "allowed": false,
+   "reason": "unknown"
+  },
+  {
+   "reply": "offline_station",
+   "station": "example-a",
+   "capability": "audio_receive",
+   "index": null,
+   "allowed": false,
+   "reason": "unknown"
+  },
+  {
+   "reply": "offline_station",
+   "station": "example-a",
+   "capability": "talk",
+   "index": null,
+   "allowed": false,
+   "reason": "unknown"
+  },
+  {
+   "reply": "offline_station",
+   "station": "example-a",
+   "capability": "relays",
+   "index": null,
+   "allowed": false,
+   "reason": "unknown"
+  },
+  {
+   "reply": "offline_station",
+   "station": "example-a",
+   "capability": "relays",
+   "index": 1,
+   "allowed": false,
+   "reason": "unknown"
+  },
+  {
+   "reply": "offline_station",
+   "station": "example-a",
+   "capability": "relays",
+   "index": 2,
+   "allowed": false,
+   "reason": "unknown"
+  },
+  {
+   "reply": "offline_station",
+   "station": "example-a",
+   "capability": "relays",
+   "index": 3,
+   "allowed": false,
+   "reason": "unknown"
+  },
+  {
+   "reply": "offline_station",
+   "station": "example-a",
+   "capability": "writes_users",
+   "index": null,
+   "allowed": false,
+   "reason": "unknown"
+  },
+  {
+   "reply": "offline_station",
+   "station": "example-a",
+   "capability": "writes_cards",
+   "index": null,
+   "allowed": false,
+   "reason": "unknown"
+  },
+  {
+   "reply": "offline_station",
+   "station": "example-a",
+   "capability": "writes_pin",
+   "index": null,
+   "allowed": false,
+   "reason": "unknown"
+  },
+  {
+   "reply": "offline_station",
+   "station": "example-a",
+   "capability": "writes_qr",
+   "index": null,
+   "allowed": false,
+   "reason": "unknown"
+  },
+  {
+   "reply": "offline_station",
+   "station": "example-a",
+   "capability": "writes_schedules",
+   "index": null,
+   "allowed": false,
+   "reason": "unknown"
+  },
+  {
+   "reply": "offline_station",
+   "station": "example-a",
+   "capability": "events",
+   "index": null,
+   "allowed": true,
+   "reason": null
+  },
+  {
+   "reply": "offline_station",
+   "station": "example-z",
+   "capability": "video",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "offline_station",
+   "station": "example-z",
+   "capability": "snapshot",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "offline_station",
+   "station": "example-z",
+   "capability": "audio_receive",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "offline_station",
+   "station": "example-z",
+   "capability": "talk",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "offline_station",
+   "station": "example-z",
+   "capability": "relays",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "offline_station",
+   "station": "example-z",
+   "capability": "relays",
+   "index": 1,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "offline_station",
+   "station": "example-z",
+   "capability": "relays",
+   "index": 2,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "offline_station",
+   "station": "example-z",
+   "capability": "relays",
+   "index": 3,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "offline_station",
+   "station": "example-z",
+   "capability": "writes_users",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "offline_station",
+   "station": "example-z",
+   "capability": "writes_cards",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "offline_station",
+   "station": "example-z",
+   "capability": "writes_pin",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "offline_station",
+   "station": "example-z",
+   "capability": "writes_qr",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "offline_station",
+   "station": "example-z",
+   "capability": "writes_schedules",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "offline_station",
+   "station": "example-z",
+   "capability": "events",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "reported_no_relay",
+   "station": "example-a",
+   "capability": "video",
+   "index": null,
+   "allowed": true,
+   "reason": null
+  },
+  {
+   "reply": "reported_no_relay",
+   "station": "example-a",
+   "capability": "snapshot",
+   "index": null,
+   "allowed": false,
+   "reason": "unknown"
+  },
+  {
+   "reply": "reported_no_relay",
+   "station": "example-a",
+   "capability": "audio_receive",
+   "index": null,
+   "allowed": false,
+   "reason": "unknown"
+  },
+  {
+   "reply": "reported_no_relay",
+   "station": "example-a",
+   "capability": "talk",
+   "index": null,
+   "allowed": false,
+   "reason": "unknown"
+  },
+  {
+   "reply": "reported_no_relay",
+   "station": "example-a",
+   "capability": "relays",
+   "index": null,
+   "allowed": false,
+   "reason": "unknown"
+  },
+  {
+   "reply": "reported_no_relay",
+   "station": "example-a",
+   "capability": "relays",
+   "index": 1,
+   "allowed": false,
+   "reason": "unknown"
+  },
+  {
+   "reply": "reported_no_relay",
+   "station": "example-a",
+   "capability": "relays",
+   "index": 2,
+   "allowed": false,
+   "reason": "unknown"
+  },
+  {
+   "reply": "reported_no_relay",
+   "station": "example-a",
+   "capability": "relays",
+   "index": 3,
+   "allowed": false,
+   "reason": "unknown"
+  },
+  {
+   "reply": "reported_no_relay",
+   "station": "example-a",
+   "capability": "writes_users",
+   "index": null,
+   "allowed": false,
+   "reason": "unknown"
+  },
+  {
+   "reply": "reported_no_relay",
+   "station": "example-a",
+   "capability": "writes_cards",
+   "index": null,
+   "allowed": false,
+   "reason": "unknown"
+  },
+  {
+   "reply": "reported_no_relay",
+   "station": "example-a",
+   "capability": "writes_pin",
+   "index": null,
+   "allowed": false,
+   "reason": "unknown"
+  },
+  {
+   "reply": "reported_no_relay",
+   "station": "example-a",
+   "capability": "writes_qr",
+   "index": null,
+   "allowed": false,
+   "reason": "unknown"
+  },
+  {
+   "reply": "reported_no_relay",
+   "station": "example-a",
+   "capability": "writes_schedules",
+   "index": null,
+   "allowed": false,
+   "reason": "unknown"
+  },
+  {
+   "reply": "reported_no_relay",
+   "station": "example-a",
+   "capability": "events",
+   "index": null,
+   "allowed": true,
+   "reason": null
+  },
+  {
+   "reply": "reported_no_relay",
+   "station": "example-b",
+   "capability": "video",
+   "index": null,
+   "allowed": true,
+   "reason": null
+  },
+  {
+   "reply": "reported_no_relay",
+   "station": "example-b",
+   "capability": "snapshot",
+   "index": null,
+   "allowed": true,
+   "reason": null
+  },
+  {
+   "reply": "reported_no_relay",
+   "station": "example-b",
+   "capability": "audio_receive",
+   "index": null,
+   "allowed": true,
+   "reason": null
+  },
+  {
+   "reply": "reported_no_relay",
+   "station": "example-b",
+   "capability": "talk",
+   "index": null,
+   "allowed": true,
+   "reason": null
+  },
+  {
+   "reply": "reported_no_relay",
+   "station": "example-b",
+   "capability": "relays",
+   "index": null,
+   "allowed": false,
+   "reason": "unsupported"
+  },
+  {
+   "reply": "reported_no_relay",
+   "station": "example-b",
+   "capability": "relays",
+   "index": 1,
+   "allowed": false,
+   "reason": "unsupported"
+  },
+  {
+   "reply": "reported_no_relay",
+   "station": "example-b",
+   "capability": "relays",
+   "index": 2,
+   "allowed": false,
+   "reason": "unsupported"
+  },
+  {
+   "reply": "reported_no_relay",
+   "station": "example-b",
+   "capability": "relays",
+   "index": 3,
+   "allowed": false,
+   "reason": "unsupported"
+  },
+  {
+   "reply": "reported_no_relay",
+   "station": "example-b",
+   "capability": "writes_users",
+   "index": null,
+   "allowed": true,
+   "reason": null
+  },
+  {
+   "reply": "reported_no_relay",
+   "station": "example-b",
+   "capability": "writes_cards",
+   "index": null,
+   "allowed": true,
+   "reason": null
+  },
+  {
+   "reply": "reported_no_relay",
+   "station": "example-b",
+   "capability": "writes_pin",
+   "index": null,
+   "allowed": false,
+   "reason": "unsupported"
+  },
+  {
+   "reply": "reported_no_relay",
+   "station": "example-b",
+   "capability": "writes_qr",
+   "index": null,
+   "allowed": false,
+   "reason": "unsupported"
+  },
+  {
+   "reply": "reported_no_relay",
+   "station": "example-b",
+   "capability": "writes_schedules",
+   "index": null,
+   "allowed": true,
+   "reason": null
+  },
+  {
+   "reply": "reported_no_relay",
+   "station": "example-b",
+   "capability": "events",
+   "index": null,
+   "allowed": true,
+   "reason": null
+  },
+  {
+   "reply": "reported_no_relay",
+   "station": "example-z",
+   "capability": "video",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "reported_no_relay",
+   "station": "example-z",
+   "capability": "snapshot",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "reported_no_relay",
+   "station": "example-z",
+   "capability": "audio_receive",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "reported_no_relay",
+   "station": "example-z",
+   "capability": "talk",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "reported_no_relay",
+   "station": "example-z",
+   "capability": "relays",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "reported_no_relay",
+   "station": "example-z",
+   "capability": "relays",
+   "index": 1,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "reported_no_relay",
+   "station": "example-z",
+   "capability": "relays",
+   "index": 2,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "reported_no_relay",
+   "station": "example-z",
+   "capability": "relays",
+   "index": 3,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "reported_no_relay",
+   "station": "example-z",
+   "capability": "writes_users",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "reported_no_relay",
+   "station": "example-z",
+   "capability": "writes_cards",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "reported_no_relay",
+   "station": "example-z",
+   "capability": "writes_pin",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "reported_no_relay",
+   "station": "example-z",
+   "capability": "writes_qr",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "reported_no_relay",
+   "station": "example-z",
+   "capability": "writes_schedules",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "reported_no_relay",
+   "station": "example-z",
+   "capability": "events",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "restricted_reader",
+   "station": "example-a",
+   "capability": "video",
+   "index": null,
+   "allowed": true,
+   "reason": null
+  },
+  {
+   "reply": "restricted_reader",
+   "station": "example-a",
+   "capability": "snapshot",
+   "index": null,
+   "allowed": false,
+   "reason": "unknown"
+  },
+  {
+   "reply": "restricted_reader",
+   "station": "example-a",
+   "capability": "audio_receive",
+   "index": null,
+   "allowed": false,
+   "reason": "unknown"
+  },
+  {
+   "reply": "restricted_reader",
+   "station": "example-a",
+   "capability": "talk",
+   "index": null,
+   "allowed": false,
+   "reason": "unknown"
+  },
+  {
+   "reply": "restricted_reader",
+   "station": "example-a",
+   "capability": "relays",
+   "index": null,
+   "allowed": false,
+   "reason": "unknown"
+  },
+  {
+   "reply": "restricted_reader",
+   "station": "example-a",
+   "capability": "relays",
+   "index": 1,
+   "allowed": false,
+   "reason": "unknown"
+  },
+  {
+   "reply": "restricted_reader",
+   "station": "example-a",
+   "capability": "relays",
+   "index": 2,
+   "allowed": false,
+   "reason": "unknown"
+  },
+  {
+   "reply": "restricted_reader",
+   "station": "example-a",
+   "capability": "relays",
+   "index": 3,
+   "allowed": false,
+   "reason": "unknown"
+  },
+  {
+   "reply": "restricted_reader",
+   "station": "example-a",
+   "capability": "writes_users",
+   "index": null,
+   "allowed": false,
+   "reason": "unknown"
+  },
+  {
+   "reply": "restricted_reader",
+   "station": "example-a",
+   "capability": "writes_cards",
+   "index": null,
+   "allowed": false,
+   "reason": "unknown"
+  },
+  {
+   "reply": "restricted_reader",
+   "station": "example-a",
+   "capability": "writes_pin",
+   "index": null,
+   "allowed": false,
+   "reason": "unknown"
+  },
+  {
+   "reply": "restricted_reader",
+   "station": "example-a",
+   "capability": "writes_qr",
+   "index": null,
+   "allowed": false,
+   "reason": "unknown"
+  },
+  {
+   "reply": "restricted_reader",
+   "station": "example-a",
+   "capability": "writes_schedules",
+   "index": null,
+   "allowed": false,
+   "reason": "unknown"
+  },
+  {
+   "reply": "restricted_reader",
+   "station": "example-a",
+   "capability": "events",
+   "index": null,
+   "allowed": true,
+   "reason": null
+  },
+  {
+   "reply": "restricted_reader",
+   "station": "example-b",
+   "capability": "video",
+   "index": null,
+   "allowed": true,
+   "reason": null
+  },
+  {
+   "reply": "restricted_reader",
+   "station": "example-b",
+   "capability": "snapshot",
+   "index": null,
+   "allowed": true,
+   "reason": null
+  },
+  {
+   "reply": "restricted_reader",
+   "station": "example-b",
+   "capability": "audio_receive",
+   "index": null,
+   "allowed": true,
+   "reason": null
+  },
+  {
+   "reply": "restricted_reader",
+   "station": "example-b",
+   "capability": "talk",
+   "index": null,
+   "allowed": true,
+   "reason": null
+  },
+  {
+   "reply": "restricted_reader",
+   "station": "example-b",
+   "capability": "relays",
+   "index": null,
+   "allowed": true,
+   "reason": null
+  },
+  {
+   "reply": "restricted_reader",
+   "station": "example-b",
+   "capability": "relays",
+   "index": 1,
+   "allowed": true,
+   "reason": null
+  },
+  {
+   "reply": "restricted_reader",
+   "station": "example-b",
+   "capability": "relays",
+   "index": 2,
+   "allowed": true,
+   "reason": null
+  },
+  {
+   "reply": "restricted_reader",
+   "station": "example-b",
+   "capability": "relays",
+   "index": 3,
+   "allowed": false,
+   "reason": "relay_missing"
+  },
+  {
+   "reply": "restricted_reader",
+   "station": "example-b",
+   "capability": "writes_users",
+   "index": null,
+   "allowed": true,
+   "reason": null
+  },
+  {
+   "reply": "restricted_reader",
+   "station": "example-b",
+   "capability": "writes_cards",
+   "index": null,
+   "allowed": true,
+   "reason": null
+  },
+  {
+   "reply": "restricted_reader",
+   "station": "example-b",
+   "capability": "writes_pin",
+   "index": null,
+   "allowed": false,
+   "reason": "unsupported"
+  },
+  {
+   "reply": "restricted_reader",
+   "station": "example-b",
+   "capability": "writes_qr",
+   "index": null,
+   "allowed": false,
+   "reason": "unsupported"
+  },
+  {
+   "reply": "restricted_reader",
+   "station": "example-b",
+   "capability": "writes_schedules",
+   "index": null,
+   "allowed": true,
+   "reason": null
+  },
+  {
+   "reply": "restricted_reader",
+   "station": "example-b",
+   "capability": "events",
+   "index": null,
+   "allowed": true,
+   "reason": null
+  },
+  {
+   "reply": "restricted_reader",
+   "station": "example-z",
+   "capability": "video",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "restricted_reader",
+   "station": "example-z",
+   "capability": "snapshot",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "restricted_reader",
+   "station": "example-z",
+   "capability": "audio_receive",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "restricted_reader",
+   "station": "example-z",
+   "capability": "talk",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "restricted_reader",
+   "station": "example-z",
+   "capability": "relays",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "restricted_reader",
+   "station": "example-z",
+   "capability": "relays",
+   "index": 1,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "restricted_reader",
+   "station": "example-z",
+   "capability": "relays",
+   "index": 2,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "restricted_reader",
+   "station": "example-z",
+   "capability": "relays",
+   "index": 3,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "restricted_reader",
+   "station": "example-z",
+   "capability": "writes_users",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "restricted_reader",
+   "station": "example-z",
+   "capability": "writes_cards",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "restricted_reader",
+   "station": "example-z",
+   "capability": "writes_pin",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "restricted_reader",
+   "station": "example-z",
+   "capability": "writes_qr",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "restricted_reader",
+   "station": "example-z",
+   "capability": "writes_schedules",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "restricted_reader",
+   "station": "example-z",
+   "capability": "events",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "schema_version",
+   "station": "example-f",
+   "capability": "video",
+   "index": null,
+   "allowed": false,
+   "reason": "schema_unknown"
+  },
+  {
+   "reply": "schema_version",
+   "station": "example-f",
+   "capability": "snapshot",
+   "index": null,
+   "allowed": false,
+   "reason": "schema_unknown"
+  },
+  {
+   "reply": "schema_version",
+   "station": "example-f",
+   "capability": "audio_receive",
+   "index": null,
+   "allowed": false,
+   "reason": "schema_unknown"
+  },
+  {
+   "reply": "schema_version",
+   "station": "example-f",
+   "capability": "talk",
+   "index": null,
+   "allowed": false,
+   "reason": "schema_unknown"
+  },
+  {
+   "reply": "schema_version",
+   "station": "example-f",
+   "capability": "relays",
+   "index": null,
+   "allowed": false,
+   "reason": "schema_unknown"
+  },
+  {
+   "reply": "schema_version",
+   "station": "example-f",
+   "capability": "relays",
+   "index": 1,
+   "allowed": false,
+   "reason": "schema_unknown"
+  },
+  {
+   "reply": "schema_version",
+   "station": "example-f",
+   "capability": "relays",
+   "index": 2,
+   "allowed": false,
+   "reason": "schema_unknown"
+  },
+  {
+   "reply": "schema_version",
+   "station": "example-f",
+   "capability": "relays",
+   "index": 3,
+   "allowed": false,
+   "reason": "schema_unknown"
+  },
+  {
+   "reply": "schema_version",
+   "station": "example-f",
+   "capability": "writes_users",
+   "index": null,
+   "allowed": false,
+   "reason": "schema_unknown"
+  },
+  {
+   "reply": "schema_version",
+   "station": "example-f",
+   "capability": "writes_cards",
+   "index": null,
+   "allowed": false,
+   "reason": "schema_unknown"
+  },
+  {
+   "reply": "schema_version",
+   "station": "example-f",
+   "capability": "writes_pin",
+   "index": null,
+   "allowed": false,
+   "reason": "schema_unknown"
+  },
+  {
+   "reply": "schema_version",
+   "station": "example-f",
+   "capability": "writes_qr",
+   "index": null,
+   "allowed": false,
+   "reason": "schema_unknown"
+  },
+  {
+   "reply": "schema_version",
+   "station": "example-f",
+   "capability": "writes_schedules",
+   "index": null,
+   "allowed": false,
+   "reason": "schema_unknown"
+  },
+  {
+   "reply": "schema_version",
+   "station": "example-f",
+   "capability": "events",
+   "index": null,
+   "allowed": false,
+   "reason": "schema_unknown"
+  },
+  {
+   "reply": "schema_version",
+   "station": "example-z",
+   "capability": "video",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "schema_version",
+   "station": "example-z",
+   "capability": "snapshot",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "schema_version",
+   "station": "example-z",
+   "capability": "audio_receive",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "schema_version",
+   "station": "example-z",
+   "capability": "talk",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "schema_version",
+   "station": "example-z",
+   "capability": "relays",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "schema_version",
+   "station": "example-z",
+   "capability": "relays",
+   "index": 1,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "schema_version",
+   "station": "example-z",
+   "capability": "relays",
+   "index": 2,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "schema_version",
+   "station": "example-z",
+   "capability": "relays",
+   "index": 3,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "schema_version",
+   "station": "example-z",
+   "capability": "writes_users",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "schema_version",
+   "station": "example-z",
+   "capability": "writes_cards",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "schema_version",
+   "station": "example-z",
+   "capability": "writes_pin",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "schema_version",
+   "station": "example-z",
+   "capability": "writes_qr",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "schema_version",
+   "station": "example-z",
+   "capability": "writes_schedules",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "schema_version",
+   "station": "example-z",
+   "capability": "events",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "unavailable",
+   "station": "example-z",
+   "capability": "video",
+   "index": null,
+   "allowed": true,
+   "reason": "not_read"
+  },
+  {
+   "reply": "unavailable",
+   "station": "example-z",
+   "capability": "snapshot",
+   "index": null,
+   "allowed": true,
+   "reason": "not_read"
+  },
+  {
+   "reply": "unavailable",
+   "station": "example-z",
+   "capability": "audio_receive",
+   "index": null,
+   "allowed": true,
+   "reason": "not_read"
+  },
+  {
+   "reply": "unavailable",
+   "station": "example-z",
+   "capability": "talk",
+   "index": null,
+   "allowed": true,
+   "reason": "not_read"
+  },
+  {
+   "reply": "unavailable",
+   "station": "example-z",
+   "capability": "relays",
+   "index": null,
+   "allowed": true,
+   "reason": "not_read"
+  },
+  {
+   "reply": "unavailable",
+   "station": "example-z",
+   "capability": "relays",
+   "index": 1,
+   "allowed": true,
+   "reason": "not_read"
+  },
+  {
+   "reply": "unavailable",
+   "station": "example-z",
+   "capability": "relays",
+   "index": 2,
+   "allowed": true,
+   "reason": "not_read"
+  },
+  {
+   "reply": "unavailable",
+   "station": "example-z",
+   "capability": "relays",
+   "index": 3,
+   "allowed": true,
+   "reason": "not_read"
+  },
+  {
+   "reply": "unavailable",
+   "station": "example-z",
+   "capability": "writes_users",
+   "index": null,
+   "allowed": true,
+   "reason": "not_read"
+  },
+  {
+   "reply": "unavailable",
+   "station": "example-z",
+   "capability": "writes_cards",
+   "index": null,
+   "allowed": true,
+   "reason": "not_read"
+  },
+  {
+   "reply": "unavailable",
+   "station": "example-z",
+   "capability": "writes_pin",
+   "index": null,
+   "allowed": true,
+   "reason": "not_read"
+  },
+  {
+   "reply": "unavailable",
+   "station": "example-z",
+   "capability": "writes_qr",
+   "index": null,
+   "allowed": true,
+   "reason": "not_read"
+  },
+  {
+   "reply": "unavailable",
+   "station": "example-z",
+   "capability": "writes_schedules",
+   "index": null,
+   "allowed": true,
+   "reason": "not_read"
+  },
+  {
+   "reply": "unavailable",
+   "station": "example-z",
+   "capability": "events",
+   "index": null,
+   "allowed": true,
+   "reason": "not_read"
+  },
+  {
+   "reply": "unavailable_strict",
+   "station": "example-z",
+   "capability": "video",
+   "index": null,
+   "allowed": false,
+   "reason": "not_read"
+  },
+  {
+   "reply": "unavailable_strict",
+   "station": "example-z",
+   "capability": "snapshot",
+   "index": null,
+   "allowed": false,
+   "reason": "not_read"
+  },
+  {
+   "reply": "unavailable_strict",
+   "station": "example-z",
+   "capability": "audio_receive",
+   "index": null,
+   "allowed": false,
+   "reason": "not_read"
+  },
+  {
+   "reply": "unavailable_strict",
+   "station": "example-z",
+   "capability": "talk",
+   "index": null,
+   "allowed": false,
+   "reason": "not_read"
+  },
+  {
+   "reply": "unavailable_strict",
+   "station": "example-z",
+   "capability": "relays",
+   "index": null,
+   "allowed": false,
+   "reason": "not_read"
+  },
+  {
+   "reply": "unavailable_strict",
+   "station": "example-z",
+   "capability": "relays",
+   "index": 1,
+   "allowed": false,
+   "reason": "not_read"
+  },
+  {
+   "reply": "unavailable_strict",
+   "station": "example-z",
+   "capability": "relays",
+   "index": 2,
+   "allowed": false,
+   "reason": "not_read"
+  },
+  {
+   "reply": "unavailable_strict",
+   "station": "example-z",
+   "capability": "relays",
+   "index": 3,
+   "allowed": false,
+   "reason": "not_read"
+  },
+  {
+   "reply": "unavailable_strict",
+   "station": "example-z",
+   "capability": "writes_users",
+   "index": null,
+   "allowed": false,
+   "reason": "not_read"
+  },
+  {
+   "reply": "unavailable_strict",
+   "station": "example-z",
+   "capability": "writes_cards",
+   "index": null,
+   "allowed": false,
+   "reason": "not_read"
+  },
+  {
+   "reply": "unavailable_strict",
+   "station": "example-z",
+   "capability": "writes_pin",
+   "index": null,
+   "allowed": false,
+   "reason": "not_read"
+  },
+  {
+   "reply": "unavailable_strict",
+   "station": "example-z",
+   "capability": "writes_qr",
+   "index": null,
+   "allowed": false,
+   "reason": "not_read"
+  },
+  {
+   "reply": "unavailable_strict",
+   "station": "example-z",
+   "capability": "writes_schedules",
+   "index": null,
+   "allowed": false,
+   "reason": "not_read"
+  },
+  {
+   "reply": "unavailable_strict",
+   "station": "example-z",
+   "capability": "events",
+   "index": null,
+   "allowed": false,
+   "reason": "not_read"
+  },
+  {
+   "reply": "unknown_provider",
+   "station": "example-c",
+   "capability": "video",
+   "index": null,
+   "allowed": false,
+   "reason": "provider_unknown"
+  },
+  {
+   "reply": "unknown_provider",
+   "station": "example-c",
+   "capability": "snapshot",
+   "index": null,
+   "allowed": false,
+   "reason": "provider_unknown"
+  },
+  {
+   "reply": "unknown_provider",
+   "station": "example-c",
+   "capability": "audio_receive",
+   "index": null,
+   "allowed": false,
+   "reason": "provider_unknown"
+  },
+  {
+   "reply": "unknown_provider",
+   "station": "example-c",
+   "capability": "talk",
+   "index": null,
+   "allowed": false,
+   "reason": "provider_unknown"
+  },
+  {
+   "reply": "unknown_provider",
+   "station": "example-c",
+   "capability": "relays",
+   "index": null,
+   "allowed": false,
+   "reason": "provider_unknown"
+  },
+  {
+   "reply": "unknown_provider",
+   "station": "example-c",
+   "capability": "relays",
+   "index": 1,
+   "allowed": false,
+   "reason": "provider_unknown"
+  },
+  {
+   "reply": "unknown_provider",
+   "station": "example-c",
+   "capability": "relays",
+   "index": 2,
+   "allowed": false,
+   "reason": "provider_unknown"
+  },
+  {
+   "reply": "unknown_provider",
+   "station": "example-c",
+   "capability": "relays",
+   "index": 3,
+   "allowed": false,
+   "reason": "provider_unknown"
+  },
+  {
+   "reply": "unknown_provider",
+   "station": "example-c",
+   "capability": "writes_users",
+   "index": null,
+   "allowed": false,
+   "reason": "provider_unknown"
+  },
+  {
+   "reply": "unknown_provider",
+   "station": "example-c",
+   "capability": "writes_cards",
+   "index": null,
+   "allowed": false,
+   "reason": "provider_unknown"
+  },
+  {
+   "reply": "unknown_provider",
+   "station": "example-c",
+   "capability": "writes_pin",
+   "index": null,
+   "allowed": false,
+   "reason": "provider_unknown"
+  },
+  {
+   "reply": "unknown_provider",
+   "station": "example-c",
+   "capability": "writes_qr",
+   "index": null,
+   "allowed": false,
+   "reason": "provider_unknown"
+  },
+  {
+   "reply": "unknown_provider",
+   "station": "example-c",
+   "capability": "writes_schedules",
+   "index": null,
+   "allowed": false,
+   "reason": "provider_unknown"
+  },
+  {
+   "reply": "unknown_provider",
+   "station": "example-c",
+   "capability": "events",
+   "index": null,
+   "allowed": false,
+   "reason": "provider_unknown"
+  },
+  {
+   "reply": "unknown_provider",
+   "station": "example-d",
+   "capability": "video",
+   "index": null,
+   "allowed": false,
+   "reason": "provider_unknown"
+  },
+  {
+   "reply": "unknown_provider",
+   "station": "example-d",
+   "capability": "snapshot",
+   "index": null,
+   "allowed": false,
+   "reason": "provider_unknown"
+  },
+  {
+   "reply": "unknown_provider",
+   "station": "example-d",
+   "capability": "audio_receive",
+   "index": null,
+   "allowed": false,
+   "reason": "provider_unknown"
+  },
+  {
+   "reply": "unknown_provider",
+   "station": "example-d",
+   "capability": "talk",
+   "index": null,
+   "allowed": false,
+   "reason": "provider_unknown"
+  },
+  {
+   "reply": "unknown_provider",
+   "station": "example-d",
+   "capability": "relays",
+   "index": null,
+   "allowed": false,
+   "reason": "provider_unknown"
+  },
+  {
+   "reply": "unknown_provider",
+   "station": "example-d",
+   "capability": "relays",
+   "index": 1,
+   "allowed": false,
+   "reason": "provider_unknown"
+  },
+  {
+   "reply": "unknown_provider",
+   "station": "example-d",
+   "capability": "relays",
+   "index": 2,
+   "allowed": false,
+   "reason": "provider_unknown"
+  },
+  {
+   "reply": "unknown_provider",
+   "station": "example-d",
+   "capability": "relays",
+   "index": 3,
+   "allowed": false,
+   "reason": "provider_unknown"
+  },
+  {
+   "reply": "unknown_provider",
+   "station": "example-d",
+   "capability": "writes_users",
+   "index": null,
+   "allowed": false,
+   "reason": "provider_unknown"
+  },
+  {
+   "reply": "unknown_provider",
+   "station": "example-d",
+   "capability": "writes_cards",
+   "index": null,
+   "allowed": false,
+   "reason": "provider_unknown"
+  },
+  {
+   "reply": "unknown_provider",
+   "station": "example-d",
+   "capability": "writes_pin",
+   "index": null,
+   "allowed": false,
+   "reason": "provider_unknown"
+  },
+  {
+   "reply": "unknown_provider",
+   "station": "example-d",
+   "capability": "writes_qr",
+   "index": null,
+   "allowed": false,
+   "reason": "provider_unknown"
+  },
+  {
+   "reply": "unknown_provider",
+   "station": "example-d",
+   "capability": "writes_schedules",
+   "index": null,
+   "allowed": false,
+   "reason": "provider_unknown"
+  },
+  {
+   "reply": "unknown_provider",
+   "station": "example-d",
+   "capability": "events",
+   "index": null,
+   "allowed": false,
+   "reason": "provider_unknown"
+  },
+  {
+   "reply": "unknown_provider",
+   "station": "example-z",
+   "capability": "video",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "unknown_provider",
+   "station": "example-z",
+   "capability": "snapshot",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "unknown_provider",
+   "station": "example-z",
+   "capability": "audio_receive",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "unknown_provider",
+   "station": "example-z",
+   "capability": "talk",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "unknown_provider",
+   "station": "example-z",
+   "capability": "relays",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "unknown_provider",
+   "station": "example-z",
+   "capability": "relays",
+   "index": 1,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "unknown_provider",
+   "station": "example-z",
+   "capability": "relays",
+   "index": 2,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "unknown_provider",
+   "station": "example-z",
+   "capability": "relays",
+   "index": 3,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "unknown_provider",
+   "station": "example-z",
+   "capability": "writes_users",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "unknown_provider",
+   "station": "example-z",
+   "capability": "writes_cards",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "unknown_provider",
+   "station": "example-z",
+   "capability": "writes_pin",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "unknown_provider",
+   "station": "example-z",
+   "capability": "writes_qr",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "unknown_provider",
+   "station": "example-z",
+   "capability": "writes_schedules",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  },
+  {
+   "reply": "unknown_provider",
+   "station": "example-z",
+   "capability": "events",
+   "index": null,
+   "allowed": false,
+   "reason": "station_not_reported"
+  }
+ ]
+}

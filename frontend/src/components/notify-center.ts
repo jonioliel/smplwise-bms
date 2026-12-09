@@ -13,12 +13,25 @@ import { filterCounts, menuArrow, sourceOptions, subtitleText, visibleRows } fro
 import { applyNotifyGlass, notifyStore, type NotifyState } from './notify-store';
 import './sw-dialog';
 import './sw-segmented';
+import './sw-state-panel';
 import type { SegmentedChange } from './sw-segmented';
 import './notify-row';
-import './notify-detail';
 import type { RowAction } from './notify-row';
 import type { DetailAction } from './notify-detail';
 import { tr } from '../i18n/msg/components';
+import { chunkLoader, reloadPage, type ChunkState } from './chunk-loader';
+
+/**
+ * RELEASE-2600-ALL (entry-chunk budget, 2.60 pre-gate): the detail view (`<notify-detail>`, 11.6 KB raw) is a chunk of its own - it is
+ * drawn only after a press on a row of the open center, and the center is part of the shell (entry chunk). Asked for as soon as the
+ * center is open (long before a press). scripts/lazy-tags-check.mjs keeps it out of the entry.
+ * REVIEW-2600C M3 (the alarm path): the load settles true or false (components/chunk-loader.ts). Until it landed the detail pane says
+ * "loading"; when it failed (an add-on update under an open tab: the old hashed chunk is gone and a retry cannot help, or a brief offline
+ * moment) it shows "לא ניתן להציג את הפרטים" with "רענן את הדף" instead of an empty, unupgraded element. The list, its row actions and
+ * the way back stay; the next open of the center tries the chunk once more. Kept lazy: the detail back in the entry chunk measured
+ * 672,548 B gzip, over the 670,000 B budget (docs/changes/REVIEW-2600C-FIXES.md).
+ */
+const loadDetail = chunkLoader(() => import('./notify-detail'), 'notification detail');
 
 const SETTINGS_HREF = '#/system/notifications';
 
@@ -45,6 +58,8 @@ export class NotifyCenter extends LitElement {
   @state() private door: DoorOpenState = DOOR_OPEN_IDLE;
   @state() private doorWho = '';
   @state() private toast: { text: string; bad: boolean } | null = null;
+  /** REVIEW-2600C M3: where the detail view's chunk stands (see loadDetail). */
+  @state() private detailChunk: ChunkState = customElements.get('notify-detail') ? 'ok' : 'idle';
   @state() private phone = false;
   private phoneMq = window.matchMedia('(max-width: 767px)');
   private stop: (() => void) | null = null;
@@ -543,12 +558,16 @@ export class NotifyCenter extends LitElement {
         this.door = DOOR_OPEN_IDLE;
         this.deepDone = false;
         void notifyStore.load();
+        if (this.detailChunk === 'failed') this.detailChunk = 'idle'; // a new open tries the detail's chunk once more
         window.clearInterval(this.tickTimer);
         this.tickTimer = window.setInterval(() => notifyStore.tick(), 30_000);
       } else {
         window.clearInterval(this.tickTimer);
       }
     }
+    // the detail's chunk is asked for as soon as the center is open (long before a press); a failed one is not asked for again here (a
+    // render loop of failed fetches) - the next open does
+    if (this.open && this.detailChunk !== 'failed') this.askDetail();
     // the deep link of a push (#/doors/<id>?confirm=<notification id>): the row's detail, and the door confirmation when asked for
     if (this.open && this.focusId && !this.deepDone && this.st.phase === 'ready') {
       this.deepDone = true;
@@ -560,6 +579,13 @@ export class NotifyCenter extends LitElement {
       }
     }
   }
+  /** REVIEW-2600C M3: start the detail's chunk once; its outcome is drawn (loading, the detail, or the failed state). */
+  private askDetail(): void {
+    if (this.detailChunk === 'ok' || this.detailChunk === 'loading') return;
+    this.detailChunk = 'loading';
+    void loadDetail().then((ok) => (this.detailChunk = ok ? 'ok' : 'failed'));
+  }
+
   protected updated(changed: Map<string, unknown>) {
     syncLayer(this, this.open, NO_TRAP); // CR-MODAL-STACK-B-2442: the open centre is a layer of the shared modal stack
     this.toggleAttribute('data-phone', this.phone);
@@ -760,12 +786,17 @@ export class NotifyCenter extends LitElement {
 
   private renderDetailView(n: Notification) {
     const s = this.st;
+    const chunk = this.detailChunk === 'ok' || customElements.get('notify-detail') ? 'ok' : this.detailChunk;
     return html`
       <div class="nh"><button type="button" class="back" data-detail-back aria-label=${tr('חזרה לרשימה')} title=${tr('חזרה')} @click=${() => (this.detailId = null)}>${nIcon('chevronBack')}</button>
         <span class="crumb tx" data-detail-crumb>${CATEGORY_LABEL[n.category]}</span>
         <button type="button" class="x" data-center-close aria-label=${tr('סגור')} title=${tr('סגור')} @click=${() => this.close()}>${nIcon('close')}</button></div>
-      <notify-detail .n=${n} .now=${s.now} .tz=${s.tz} .areas=${s.areas} .esc=${s.settings?.escalation ?? null} .snapshot=${n.has_snapshot ? notify().snapshotUrl(n.id) : null}
-        @detail-action=${(e: CustomEvent<{ id: string; action: DetailAction }>) => void this.doAction(e.detail.id, e.detail.action)}></notify-detail>`;
+      ${chunk === 'ok'
+        ? html`<notify-detail .n=${n} .now=${s.now} .tz=${s.tz} .areas=${s.areas} .esc=${s.settings?.escalation ?? null} .snapshot=${n.has_snapshot ? notify().snapshotUrl(n.id) : null}
+        @detail-action=${(e: CustomEvent<{ id: string; action: DetailAction }>) => void this.doAction(e.detail.id, e.detail.action)}></notify-detail>`
+        : chunk === 'failed'
+          ? html`<sw-state-panel compact state="error" data-detail-chunk-failed heading=${tr('לא ניתן להציג את הפרטים')} hint=${tr('רעננו את הדף ונסו שוב')} actionLabel=${tr('רענן את הדף')} @action=${reloadPage}></sw-state-panel>`
+          : html`<sw-state-panel compact state="loading" data-detail-chunk-loading></sw-state-panel>`}`;
   }
 
   render() {

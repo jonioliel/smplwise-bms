@@ -170,7 +170,9 @@ if unreadable) is a system change - only with the owner's approval; without it t
 
 - When the memory cap binds for long (a small budget, many shards), the pool runs with fewer slots than the planner (`gate2_select.py`)
   assumed and can need more wall time than the derived limit. The cap and its changes are in the log and the report; set
-  `GATE_MEM_*` (or `GATE_MEM_SIZING=0`) from the first run's peaks. The planner itself is not memory-aware in this row.
+  `GATE_MEM_*` (or `GATE_MEM_SIZING=0`) from the first run's peaks. The planner itself is not memory-aware in this row
+  (follow-up: GATE-PLAN-MEM-2600, `docs/changes/GATE-PLAN-MEM-2600.md` - the plan, the derived limit and the pool's start order use
+  the cap over time).
 - A re-run happens after the pool, so a shard killed early still costs its re-run time at the end (reserved in advance, at most a
   quarter of the limit). Running it during the pool when memory frees up was left out on purpose (a second kill is a FAIL).
 - `pytest-xdist` inside a shard is not used by the gate; the plugin's "finished file" rule assumes a shard runs its files in order.

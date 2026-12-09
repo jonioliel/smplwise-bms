@@ -1483,6 +1483,11 @@ export class SwApp extends LitElement {
         justify-content: flex-end;
         padding-inline: 30px var(--sw-dd-float-end, 104px);
       }
+      /* CAMWALL-ONE-ROW-2600: while chips hang on the page's first row, their measured height (header-fit) - a page that puts its actions on
+         the row under a short title keeps that row below them (sw-page actions-inline) */
+      :host([data-design='a'][data-dd-head]:not([data-dd-place='1'])) {
+        --sw-dd-hang-h: var(--sw-dd-chip-h, 0px);
+      }
       :host([data-design='a'][data-dd-head='1'][data-dd-place='2']) {
         --sw-float-reserve: var(--sw-dd-end, 296px);
       }
@@ -2851,6 +2856,8 @@ export class SwApp extends LitElement {
         if (s[1] === 'multimedia') return html`<system-multimedia></system-multimedia>`; // הגדרות › מולטימדיה (CR-015)
         if (s[1] === 'infra') return html`<system-infra .route=${r}></system-infra>`; // הגדרות › תשתיות (CR-023)
         if (s[1] === 'fleet-report') return html`<system-fleet-report></system-fleet-report>`; // CR-FLEET215: דיווח בריאות
+        if (s[1] === 'logs') return html`<system-live-logs></system-live-logs>`; // LIVE-LOGS-2610: יומן חי (system administrators)
+        if (s[1] === 'unmapped') return html`<system-unmapped></system-unmapped>`; // UNMAPPED-2610: נמצא ולא ממופה
         if (s[1] === 'intercom-installer') return html`<system-intercom-installer .view=${s[2] ?? ''}></system-intercom-installer>`; // WISKEY-INSTALLER-NATIVE-2400
         if (s[1] === 'intercom-operations') return html`<system-intercom-ops .view=${s[2] ?? ''}></system-intercom-ops>`; // WISKEY-OPS-VIEWS-2400: תפעול האינטרקום
         if (s[1] === 'messaging-accounts') return html`<system-messaging-accounts></system-messaging-accounts>`; // CR-038 S5a: ערוץ ההודעות

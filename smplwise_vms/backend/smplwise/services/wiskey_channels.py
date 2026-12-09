@@ -97,7 +97,8 @@ MESSAGING_PACED = frozenset({"whatsapp/preview", "whatsapp/send_pacing_v1"})
 # leave Arx only as signed `bridge` envelopes (services/wiskey_media_bridge.py - the direct API or the signed Home Assistant path), never
 # as an unsigned frame on the feed's session. `W10_COMMANDS` names them so a test can prove no guard lets one through.
 W10_COMMANDS = frozenset(wiskey_media_contract.COMMANDS)
-UNPINNED_CHANNELS = frozenset({"readback", "pacing", "messaging_paced", "visits_push", "system_status", "relay_inventory", "station_sync_v1"})
+UNPINNED_CHANNELS = frozenset({"readback", "pacing", "messaging_paced", "visits_push", "system_status", "relay_inventory", "station_sync_v1",
+                               "station_capabilities"})
 # WISKEY-STATION-OPS-2390 (plan 2026-11-03 T4): a station's maintenance from the stations drawer and its list action
 # (services/wiskey_station_ops.py): queue the station's sync, re-read its capabilities and inventory, refresh its health report, read its
 # clock again. All four are station-scoped and non-READ in the pinned catalog (`api_contract` on every frame); none sets anything on the
@@ -224,12 +225,17 @@ VISITS_PUSH = frozenset({"visits/record_external_v1"})
 SYSTEM_STATUS = frozenset({"system/status_v1", "jobs/status_v1"})
 RELAY_INVENTORY = frozenset({"stations/relay_inventory_v1"})
 STATION_SYNC_V1 = frozenset({"sync/station_v1"})
+# STATION-CAPS-2600 (Arx's capabilities contract to WisKey, 08.12; services/wiskey_station_caps.py): `stations/capabilities`, a READ with
+# parameters exactly `{}` - the per-station capabilities (provider, video / talk / relays / writes, checked_at) of the stations in the
+# reader's scope. Not in rc.10 (the ask): its own unpinned channel, sent only when WisKey's discovery lists it; nothing else rides it.
+STATION_CAPABILITIES = frozenset({"stations/capabilities"})
 RESERVED_CHANNELS: frozenset[str] = frozenset()  # both reserved channels are in use since R3 / R4 (WISKEY-RESYNC-2520 plan)
 
 ALLOWLISTS: dict[str, frozenset[str]] = {"background": BACKGROUND, "service": SERVICE, "read": READ, "technical": TECHNICAL, "messaging": MESSAGING,
                                          "readback": READBACK, "pacing": PACING, "maintenance": MAINTENANCE, "door_technical": DOOR_TECHNICAL, "station_people": STATION_PEOPLE, "profiles": PROFILES, "schedules": SCHEDULES, "installer": INSTALLER, "operations": OPERATIONS, "triage": TRIAGE, "diagnostics": DIAGNOSTICS, "access_review": ACCESS_REVIEW, "messaging_paced": MESSAGING_PACED, "visits": VISITS, "visits_push": VISITS_PUSH,
-                                         "system_status": SYSTEM_STATUS, "relay_inventory": RELAY_INVENTORY, "station_sync_v1": STATION_SYNC_V1}
-ADAPTER_CHANNELS = ("read", "technical", "messaging", "readback", "pacing", "maintenance", "door_technical", "station_people", "profiles", "schedules", "installer", "operations", "triage", "diagnostics", "access_review", "messaging_paced", "visits", "visits_push", "system_status", "relay_inventory", "station_sync_v1")  # the guards the service session builds for the adapters (intercom_sync on_ready)
+                                         "system_status": SYSTEM_STATUS, "relay_inventory": RELAY_INVENTORY, "station_sync_v1": STATION_SYNC_V1,
+                                         "station_capabilities": STATION_CAPABILITIES}
+ADAPTER_CHANNELS = ("read", "technical", "messaging", "readback", "pacing", "maintenance", "door_technical", "station_people", "profiles", "schedules", "installer", "operations", "triage", "diagnostics", "access_review", "messaging_paced", "visits", "visits_push", "system_status", "relay_inventory", "station_sync_v1", "station_capabilities")  # the guards the service session builds for the adapters (intercom_sync on_ready)
 
 # Home Assistant's own frames a channel may send besides WisKey commands (the auth handshake is written by ha_client itself):
 # `get_config` tells "WisKey not loaded yet" from "not installed"; the service feed watches the stations' entities.
@@ -257,6 +263,7 @@ HA_FRAMES: dict[str, frozenset[str]] = {
     "system_status": frozenset(),
     "relay_inventory": frozenset(),
     "station_sync_v1": frozenset(),
+    "station_capabilities": frozenset(),
 }
 
 
@@ -313,4 +320,5 @@ def describe() -> dict[str, Any]:
         "system_status": {"commands": sorted(SYSTEM_STATUS), "in_use": True},
         "relay_inventory": {"commands": sorted(RELAY_INVENTORY), "in_use": True},
         "station_sync_v1": {"commands": sorted(STATION_SYNC_V1), "in_use": True},
+        "station_capabilities": {"commands": sorted(STATION_CAPABILITIES), "in_use": True},
     }

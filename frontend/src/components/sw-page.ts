@@ -4,6 +4,7 @@ import './sw-icon';
 import './sw-button';
 import { t } from '../i18n/he';
 import { navigate } from '../router';
+import { actionsPlacement } from './page-actions-fit';
 
 /** Page frame as on the boards: optional breadcrumb, 18px title, grey one-line subtitle, actions on the end side.
  * `backHref` (owner round 4, 1.11/2.6): a drill-down screen reached by clicking into something (a camera, an
@@ -24,6 +25,15 @@ export class SwPage extends LitElement {
   @property() backHref = '';
   @property({ type: Boolean, reflect: true }) wide = false;
   @property({ type: Boolean, reflect: true }) flush = false;
+  /** CAMWALL-ONE-ROW-2600 (opt-in, 768 px and up): the actions share the title's row - centred on it, at the end side - whenever all of them
+   * fit there (measured: `data-actions="row"`). Otherwise (`data-actions="stack"`) they take the whole next row - the end reserve of the
+   * shell's hanging chips (--sw-float-reserve) applies to the title's row only, not to theirs - and wrap among themselves only when even
+   * that row is too short. Unset: the header is unchanged. */
+  @property({ type: Boolean, reflect: true, attribute: 'actions-inline' }) actionsInline = false;
+  private actionsRo: ResizeObserver | null = null;
+  private actionsSeen: Element[] = [];
+  /** REVIEW-2600C L1: the frame the next fit runs in (0 = none pending). */
+  private fitRaf = 0;
 
   /** AUDIT30-B2: the host carries `has-primary` while the primary slot holds an element (the phone keeps room for the floating action). */
   private onPrimarySlot = (e: Event) => {
@@ -114,6 +124,39 @@ export class SwPage extends LitElement {
       gap: 8px;
       align-items: center;
     }
+    /* CAMWALL-ONE-ROW-2600: the actions on the title's row (opt-in, see actionsInline; a screen sets it off the phone only) */
+    :host([actions-inline]) header {
+      align-items: center;
+    }
+    /* the title's row is at least as tall as the shell's chips hanging on it (--sw-dd-hang-h, 0 when none): nothing of the next row
+       starts beside them */
+    :host([actions-inline]) .head {
+      flex: none;
+      min-block-size: var(--sw-dd-hang-h, 0);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+    :host([actions-inline]) .actions {
+      flex: 1 1 0;
+      min-inline-size: 0;
+      justify-content: flex-end;
+      gap: var(--sw-page-actions-gap, var(--sw-s-2));
+    }
+    :host([actions-inline][data-actions='row']) header {
+      flex-wrap: nowrap;
+    }
+    /* stack: the title's row keeps clear of the hanging chips by the title block's own end padding; the actions' row is the full width */
+    :host([actions-inline][data-actions='stack']) header {
+      padding-inline-end: 0;
+    }
+    :host([actions-inline][data-actions='stack']) .head {
+      padding-inline-end: var(--sw-float-reserve, 0);
+    }
+    :host([actions-inline][data-actions='stack']) .actions {
+      flex-basis: 100%;
+      justify-content: flex-start;
+    }
     /* ---- AUDIT30-B2-PAGE-ACTION (finding 8, Q5 = א): the primary action ---- */
     .primary {
       display: none;
@@ -167,6 +210,93 @@ export class SwPage extends LitElement {
       }
     }
   `;
+
+  protected updated(): void {
+    if (this.actionsInline) this.watchActions();
+    else if (this.actionsRo) this.unwatchActions();
+  }
+
+  /** REVIEW-2600C L2: a page moved in the document (a re-parent, a screen cache, the development HMR path) watches its actions again -
+   * disconnectedCallback dropped the observer and `data-actions`, and updated() runs only when sw-page itself renders again. */
+  connectedCallback(): void {
+    super.connectedCallback();
+    if (this.hasUpdated && this.actionsInline) {
+      this.actionsSeen = [];
+      this.watchActions();
+    }
+  }
+
+  disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this.unwatchActions();
+  }
+
+  /** REVIEW-2600C L1: the observer only schedules the fit for the next frame (one per frame): a row / stack flip changes the padding of
+   * the very elements it observes, and a layout write inside the observer's own callback fires "ResizeObserver loop completed with
+   * undelivered notifications" (the rule of sw-fold-cards.ts: measure in the next frame, never inside the callback). */
+  private scheduleFit(): void {
+    if (this.fitRaf) return;
+    this.fitRaf = requestAnimationFrame(() => {
+      this.fitRaf = 0;
+      if (this.isConnected && this.actionsRo) this.fitActions();
+    });
+  }
+
+  /** CAMWALL-ONE-ROW-2600: measure again whenever the header, the title or one of the actions changes size (a label, a filter key that
+   * comes and goes, a window resize). */
+  private watchActions(): void {
+    if (typeof ResizeObserver === 'undefined') return;
+    const root = this.renderRoot;
+    const slot = root.querySelector<HTMLSlotElement>('slot[name="actions"]');
+    const els = [root.querySelector('header'), root.querySelector('.head'), ...(slot?.assignedElements() ?? [])].filter((e): e is Element => !!e);
+    if (els.length === this.actionsSeen.length && els.every((e, i) => e === this.actionsSeen[i])) return;
+    this.actionsRo ??= new ResizeObserver(() => this.scheduleFit());
+    this.actionsRo.disconnect();
+    for (const e of els) this.actionsRo.observe(e);
+    this.actionsSeen = els;
+    if (slot && !slot.dataset.watched) {
+      slot.dataset.watched = '1';
+      slot.addEventListener('slotchange', () => this.requestUpdate());
+    }
+    this.fitActions();
+  }
+
+  private unwatchActions(): void {
+    if (this.fitRaf) cancelAnimationFrame(this.fitRaf);
+    this.fitRaf = 0;
+    this.actionsRo?.disconnect();
+    this.actionsRo = null;
+    this.actionsSeen = [];
+    this.removeAttribute('data-actions');
+  }
+
+  /** Row or stack (see actionsInline): the actions at their narrowest (an elastic one - the search - at its minimum width) plus the gaps
+   * between them, against the room the title's row leaves: its width less the start padding, the title block and the chips' end reserve. */
+  private fitActions(): void {
+    const root = this.renderRoot;
+    const header = root.querySelector<HTMLElement>('header');
+    const head = root.querySelector<HTMLElement>('.head');
+    const actions = root.querySelector<HTMLElement>('.actions');
+    const slot = root.querySelector<HTMLSlotElement>('slot[name="actions"]');
+    if (!header || !head || !actions || !slot) return;
+    const px = (v: string) => parseFloat(v) || 0;
+    const hs = getComputedStyle(header);
+    const ds = getComputedStyle(head);
+    const stacked = this.getAttribute('data-actions') === 'stack';
+    const reserve = stacked ? px(ds.paddingInlineEnd) : px(hs.paddingInlineEnd);
+    const title = head.getBoundingClientRect().width - px(ds.paddingInlineEnd);
+    // the header's end padding is the reserve in the row mode and 0 in the stack mode, where the title block carries the reserve instead
+    const inner = header.clientWidth - px(hs.paddingInlineStart) - px(hs.paddingInlineEnd) - (stacked ? reserve : 0);
+    const items = slot.assignedElements().filter((el) => getComputedStyle(el).display !== 'none' && !el.hasAttribute('hidden'));
+    // REVIEW-2600C M4: an action is laid out by its margin box (the wall's keys are 44 px hit boxes with a -3 px margin: a 38 px footprint)
+    const widths = items.map((el) => {
+      const cs = getComputedStyle(el);
+      const margins = px(cs.marginInlineStart) + px(cs.marginInlineEnd);
+      return (px(cs.flexGrow) > 0 ? px(cs.minInlineSize) || el.getBoundingClientRect().width : el.getBoundingClientRect().width) + margins;
+    });
+    const mode = actionsPlacement(widths, px(getComputedStyle(actions).columnGap), inner - title - px(hs.columnGap), inner + reserve);
+    if (this.getAttribute('data-actions') !== mode) this.setAttribute('data-actions', mode);
+  }
 
   render() {
     const crumbs = this.crumbs ? this.crumbs.split('|').map((c) => c.trim()) : [];

@@ -1825,7 +1825,7 @@ export class SystemDiagnostics extends LitElement {
   private renderDevices() {
     const api = isApi();
     const ro = !api || !this.canEdit;
-    const keys = ['devices.style', 'devices.default_view', 'devices.density', 'devices.show_sensors', 'devices.area_row', 'devices.floor_row', 'devices.theme', 'devices.scheme', 'devices.glass_scheme', 'devices.area_design'] as const;
+    const keys = ['devices.style', 'devices.default_view', 'devices.density', 'devices.show_sensors', 'devices.area_row', 'devices.floor_row', 'devices.theme', 'devices.scheme', 'devices.glass_scheme', 'devices.area_design', 'devices.phone_cameras_first'] as const;
     const areaDesign = ({ ...(this.settings ?? {}), ...this.draft })['devices.area_design'] === 'sections' ? 'sections' : 'tiles';
     const dirty = keys.some((k) => k in this.draft);
     const p = devicesPrefsOf({ ...(this.settings ?? {}), ...this.draft });
@@ -1866,6 +1866,8 @@ export class SystemDiagnostics extends LitElement {
           <sw-field class="ctl"><select data-set-devices-sensors ?disabled=${ro} @change=${(e: Event) => this.set('devices.show_sensors', (e.target as HTMLSelectElement).value === 'false' ? 'false' : 'true')}>
             <option value="true" ?selected=${p.showSensors}>${tr('מוצג')}</option><option value="false" ?selected=${!p.showSensors}>${tr('מוסתר')}</option>
           </select></sw-field></div>
+        <div class="row" data-phone-cams-first-row><span class="lbl">${tr('בטלפון: מצלמות לפני שאר הכרטיסים באזור')}<span class="muted">${tr('בסידור האוטומטי של הטלפון כרטיסי המצלמות של אזור באים לפני התאורה ושאר הכרטיסים, כך שבכל עמוד נכנסות יותר מצלמות. כשיש באזור הרבה מצלמות, שאר הכרטיסים מוצגים בעמוד משלהם אחרי המצלמות. פריסת טלפון שסודרה ידנית לא משתנה.')}</span></span>
+          <sw-toggle data-set-devices-phone-cams-first ?disabled=${ro} .checked=${p.phoneCamsFirst} label=${tr('בטלפון: מצלמות לפני שאר הכרטיסים באזור')} labelHidden @change=${(e: Event) => this.set('devices.phone_cameras_first', toggled(e) ? 'true' : 'false')}></sw-toggle></div>
         <div data-area-row-setting style="margin-block:12px">
           <div class="lbl" style="margin-block-end:8px"><strong>${tr('מה מוצג ליד שם האזור')}</strong><span class="muted">${tr('בשורת כל אזור ובכותרת הקומה, שורה אחת בלי גלישה. הסדר קובע: בטלפון מוצגים רק הפריטים שמעל הקו, השאר נאספים ל־+N. כל השאר תמיד בתוך האזור. מי שמוגדרת לו התאמה אישית של המסך יכול לבחור אחרת לעצמו.')}</span></div>
           <area-row-editor style="display:block;max-inline-size:460px" data-area-row-editor-settings .area=${p.areaRow} .floor=${p.floorRow} ?disabled=${ro} @area-row-change=${(e: CustomEvent<AreaRowChange>) => { this.set('devices.area_row', e.detail.area); this.set('devices.floor_row', e.detail.floor); }}></area-row-editor>
@@ -1909,10 +1911,17 @@ export class SystemDiagnostics extends LitElement {
         <div class="hgrid">${r.checks.map((c) => html`<div class="hcard ${c.status}" data-health-card=${c.id}><div class="hh"><span>${c.label}</span><sw-badge kind=${STATUS_KIND[c.status]} label=${STATUS_LABEL[c.status]}></sw-badge></div><div class="hd">${c.detail}</div>${this.renderVideoHints(c)}${this.renderFeedCounters(c)}</div>`)}</div>
         <div class="muted" style="margin-block-start:10px">${tr('בדיקות המכשירים (NVR, go2rtc) נשמרות {probe_ttl_s} שניות; "בדוק עכשיו" מריץ אותן מחדש. זרמים זרים ב־go2rtc לעולם אינם נוגעים.', { probe_ttl_s: r.probe_ttl_s })}</div>
       </sw-card>
+      ${this.renderModuleHealth()}
       ${r.mode !== 'ha_only' ? html`<recorder-health-panel ?manage=${this.canEdit}></recorder-health-panel>` : nothing}
       ${r.mode !== 'ha_only' && this.canEdit ? html`<camera-image-health-settings></camera-image-health-settings>` : nothing}
       ${this.renderLogExport()}
     </div>`;
+  }
+
+  /** MODULE-HEALTH-2610: health by module, the start-up times and the home system components - for a user who may edit the system
+   * settings (the server also checks system.configure); in the static demo too, from its demo answer. */
+  private renderModuleHealth() {
+    return this.canEdit || !isApi() ? html`<module-health-panel></module-health-panel>` : nothing;
   }
 
   /** CR-FE-LOGEXPORT-TARIFF-EN-2440 (T033): the redacted log export - for a user who may edit the system settings (the server also
@@ -1962,6 +1971,7 @@ export class SystemDiagnostics extends LitElement {
         <div class="row"><span class="lbl">${tr('הקלטה ב־NVR')}<span class="muted">${tr('5/10 ערוצים מקליטים כרגע (לפי תצורה)')}</span></span><sw-badge kind="live"></sw-badge></div>
         <div class="row"><span class="lbl">${tr('זרמים פעילים')}<span class="muted">${tr('4 חיים · 1 ניגון · 0 יתומים')}</span></span><sw-badge kind="live"></sw-badge></div>
       </sw-card>
+      ${this.renderModuleHealth()}
       <sw-card heading=${tr('תור עבודות')}>${demoJobs.map((j) => html`<div class="row"><span class="lbl">${j.title}<span class="muted">${j.status}</span></span><span style="display:flex;align-items:center;gap:10px"><span class="bar ${j.status.startsWith('נכשל' /* i18n-keep: compared against the server's Hebrew status text */) ? 'fail' : ''}"><i style="--p:${j.progress}%"></i></span><span class="ltr">${j.progress}%</span></span></div>`)}</sw-card>
     </div>`;
   }

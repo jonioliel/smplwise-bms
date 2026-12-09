@@ -65,7 +65,7 @@ def test_device_xml_with_entities_is_refused():
     assert plain.matches == []
 
 
-def test_no_route_fetches_a_caller_supplied_url_and_media_paths_stay_relative(client):
+def test_no_route_fetches_a_caller_supplied_url_and_media_paths_stay_relative(client, monkeypatch):
     spec = client.app.openapi()
     suspicious = []
     for path, ops in spec["paths"].items():
@@ -84,9 +84,21 @@ def test_no_route_fetches_a_caller_supplied_url_and_media_paths_stay_relative(cl
     # outbound webhook target). They are not an open fetch: every delivery goes through services/partner/ssrf.py (scheme/port/name
     # matrix, private+loopback+link-local refusal, DNS-rebinding pin, no redirects), pinned by tests/test_partner_api*.py "SSRF".
     # Any OTHER route with a URL field still fails this guard; the allowance is exact (path, field) pairs, not a pattern.
-    reviewed = {("/api/v1/partners/clients/{client_id}/endpoints", "url"), ("/api/v1/partners/endpoints/{endpoint_id}", "url")}
+    # FEED-SSRF-NAVFIT-2600: the WisKey updates source address (system administrator only) is the second reviewed place. It goes
+    # through the SAME guard - services/wiskey_feed.Guard (ssrf.parse + ssrf.check) - when it is saved, again on every hop of every
+    # fetch, and the real transport connects only to the address it has just checked (_PinnedBackend: the DNS-rebinding pin); no
+    # redirect to non-https, no proxy variables. Pinned by tests/test_wiskey_feed_ssrf_2600.py. Again the exact pair only.
+    reviewed = {("/api/v1/partners/clients/{client_id}/endpoints", "url"), ("/api/v1/partners/endpoints/{endpoint_id}", "url"),
+                ("/api/v1/wiskey/package/feed", "url")}
     from smplwise.services.partner import ssrf as _partner_ssrf  # the guard the allowance depends on must exist
     assert hasattr(_partner_ssrf, "parse") and hasattr(_partner_ssrf, "Refused")
+    from smplwise.services import wiskey_feed as _wf  # ... and the feed must really go through it, at save time and at connect time
+
+    monkeypatch.setattr(_partner_ssrf, "RESOLVE", lambda h: ["198.51.100.7"] if h == "inside.example.test" else [])  # no real DNS here (a documentation address: refused as well)
+    monkeypatch.setattr(_partner_ssrf, "HOSTNAME", lambda: "arx-test-host")
+    assert _wf.ssrf is _partner_ssrf and issubclass(_wf._PinnedBackend, _wf.httpcore.NetworkBackend)
+    for url in ("https://127.0.0.1/wiskey", "https://[::1]/wiskey", "https://inside.example.test/wiskey"):
+        assert _wf.save_problem(url, _wf.Guard()) == "feed_url_refused", url
     suspicious = [x for x in suspicious if x not in reviewed]
     assert suspicious == [], f"routes that accept a URL to fetch: {suspicious}"
     seed_tree(client)

@@ -1,0 +1,1 @@
+function n(t){if(!t)return!0;if(t.user.id.startsWith("l_"))return!1;let i=!1;for(const e of t.bindings??[])if(!(e.role_id!=="system_admin"||e.scope_type!=="installation"||e.scope_id!=="*")){if(e.effect==="deny")return!1;i=!0}return i}export{n as s};

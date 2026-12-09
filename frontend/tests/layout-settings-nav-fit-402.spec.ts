@@ -4,9 +4,9 @@ import { test, expect, type Page } from '@playwright/test';
 //   SW_BASE_URL=http://127.0.0.1:<port>/ npx playwright test tests/layout-settings-nav-fit-402.spec.ts --project=desktop --workers=1
 // The settings side column (screens/system-nav.ts) used to be 34 links tall and cut off at the bottom of every desktop screen it fitted on
 // (an inner scroll). One group is open at a time now and the open group is drawn denser on a short screen, so the column fits the
-// viewport WITHOUT a scroll of its own (the control-screen rule): scrollHeight <= clientHeight for every group, at 1440x900 and 1366x768.
+// viewport WITHOUT a scroll of its own (the control-screen rule): scrollHeight <= clientHeight for every group, at 1440x900, 1366x768 and 1280x800.
 
-const SIZES: [number, number][] = [[1440, 900], [1366, 768]];
+const SIZES: [number, number][] = [[1440, 900], [1366, 768], [1280, 800]]; // 1280x800: FEED-SSRF-NAVFIT-2600
 
 async function probe(page: Page, group: string | null) {
   return page.evaluate((id) => {

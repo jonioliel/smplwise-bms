@@ -61,7 +61,8 @@ BUILDING_ID = "main"
 COLUMNS = {"desktop": 12, "phone": 4}
 # AREA-CAMS-LIMITS-2590: 256 KiB (was 64). An area of 128 camera cards (MAX_CAMERA_CARDS) with long titles and long Home Assistant
 # camera ids is about 60 KiB on its own, before the domain cards and their tiles: 64 KiB refused real layouts. Still far below the
-# app-wide 1 MiB JSON limit (body_limit.DEFAULT_MAX); tests/test_area_cams_limits_2590.py builds the worst case.
+# app-wide 1 MiB JSON limit (body_limit.DEFAULT_MAX); tests/test_area_cams_limits_2590.py builds the worst case
+# (and tests/test_area_cams_paging_2600.py, AREA-CAMS-PAGING-2600's twin of the same limits).
 MAX_BODY = 256 * 1024
 ENTITY_ID_RE = re.compile(r"^[a-z_]{1,64}\.[A-Za-z0-9_]{1,200}$")
 MAX_HIDDEN_ENTITIES = 200

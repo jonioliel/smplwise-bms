@@ -695,7 +695,6 @@ export class LiveCamera extends LitElement {
   @state() private playerStatus = '';
   @state() private playerTransport = '';
   @state() private posterBust = Date.now();
-  @state() private ptzMode: 'presets' | 'track' | 'patrol' = 'presets';
   @query('sw-live-player') private player?: SwLivePlayer;
   /** CR-028: casting this camera to a screen. `castShown` = the server says there is at least one screen to list (the button exists only then). */
   @state() private castShown = false;
@@ -1210,12 +1209,15 @@ export class LiveCamera extends LitElement {
     </details>`;
   }
 
+  /** The demo camera (no backend). PLAYER-MINIMAP-2600: no PTZ joystick and no PTZ mode chips (saved positions, auto tracking, patrol) -
+   * the arrows moved nothing and the chips only changed which chip was lit (no dead control, as the zoom pair before them). A real
+   * installation never drew either: PTZ there is the device's capability badge only (renderCaps). */
   private renderDemo() {
     const cam = demoWall.find((c) => c.id === this.cameraId) ?? demoWall[0];
     const canView = cam.state === 'live' || cam.state === 'stale';
     const scene = demoScene[cam.id] ?? 'lobby';
     return html`<div class="stage"><div class="stage-main"><div class="vbox">
-      <div class="video ${canView ? scene : 'off'}">
+      <div class="video ${canView ? scene : 'off'} ${canView && isZoomed({ z: this.zoomZ, tx: 0, ty: 0 }) ? 'zoomed' : ''}">
         ${canView
           ? html`<sw-zoom-surface data-demo-zoom label=${cam.name} @zoom-change=${this.onZoom}><sw-scene kind=${scene}></sw-scene><sw-scene slot="map" kind=${scene}></sw-scene></sw-zoom-surface><div class="shade"></div><span class="demo">${tr('דמו · אין שרת מחובר')}</span>
               <span class="stamp">2026-09-14 10:24:36</span>
@@ -1234,24 +1236,9 @@ export class LiveCamera extends LitElement {
           <button class="q ${this.profile === 'main' ? 'on' : ''}" @click=${() => (this.profile = 'main')}>1440p</button>
           <button class="q ${this.profile === 'sub' ? 'on' : ''}" @click=${() => (this.profile = 'sub')}>360p</button>
         </div>
-        ${cam.ptz
-          ? html`<div class="ptz" role="group" aria-label=${tr('בקרת PTZ')}>
-              <div class="joy">
-                <button class="u" aria-label=${tr('למעלה')}><sw-icon name="chevronDown" size=${14} style="transform:rotate(180deg)"></sw-icon></button>
-                <button class="d" aria-label=${tr('למטה')}><sw-icon name="chevronDown" size=${14}></sw-icon></button>
-                <button class="l" aria-label=${tr('שמאלה')}><sw-icon name="chevron" size=${14} flip></sw-icon></button>
-                <button class="r" aria-label=${tr('ימינה')}><sw-icon name="chevron" size=${14}></sw-icon></button>
-                <span class="c" aria-hidden="true"></span>
-              </div>
-            </div>`
-          : nothing}
       </div>
       ${cam.ptz
-        ? html`<div class="modes">
-            <sw-chip icon="bookmark" ?selected=${this.ptzMode === 'presets'} @click=${() => (this.ptzMode = 'presets')}>${heT('videoCopy.presets')}</sw-chip>
-            <sw-chip icon="target" ?selected=${this.ptzMode === 'track'} @click=${() => (this.ptzMode = 'track')}>${tr('מעקב אוטומטי')}</sw-chip>
-            <sw-chip icon="route" ?selected=${this.ptzMode === 'patrol'} @click=${() => (this.ptzMode = 'patrol')}>${tr('סיור')}</sw-chip>
-          </div>`
+        ? nothing
         : html`<div class="note" style="margin-block-start:8px">${tr('PTZ ושמע אינם מוצגים במצלמה זו: היכולת לא אומתה. פקד שלא נתמך מוסתר או מוסבר, לא מדומה.')}</div>`}
       </div><div class="stage-side">
       <div class="grid">

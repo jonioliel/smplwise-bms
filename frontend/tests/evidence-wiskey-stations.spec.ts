@@ -757,7 +757,8 @@ test.describe('wiskey-stations: hygiene', () => {
     const own = paths.filter((p) => /access-control|intercom\/|devices\/(tree|entities)/.test(p));
     expect(own.length).toBeGreaterThan(3);
     // WISKEY-STATION-OPS-2390: the drawer's maintenance block reads its own typed view (no write without a click and a confirmation)
-    for (const p of own) expect(p).toMatch(/^(GET access-control\/(stations|features)(\/[^/]+\/(programs|codes|maintenance))?|GET intercom\/stations\/[^/]+\/camera-snapshot\.jpg(\?.*)?|GET intercom\/tts\/engines|GET intercom\/calls(\/active)?|GET access-control\/stations\/[^/]+\/media|GET devices\/(tree|entities)(\?.*)?)$/);
+    // STATION-CAPS-2600: the screen also reads the typed Arx view of the stations' capabilities (GET access-control/station-capabilities)
+    for (const p of own) expect(p).toMatch(/^(GET access-control\/(stations|features|station-capabilities)(\/[^/]+\/(programs|codes|maintenance))?|GET intercom\/stations\/[^/]+\/camera-snapshot\.jpg(\?.*)?|GET intercom\/tts\/engines|GET intercom\/calls(\/active)?|GET access-control\/stations\/[^/]+\/media|GET devices\/(tree|entities)(\?.*)?)$/);
     expect(paths.filter((p) => /hikvision|\/command|\/proxy/.test(p))).toEqual([]);
   });
 

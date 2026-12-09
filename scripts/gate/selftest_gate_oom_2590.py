@@ -529,7 +529,7 @@ def part_f(rg):
     # wiring
     src = (HERE / "release_gate.py").read_text(encoding="utf-8")
     check("F wiring: the pool's Playwright processes run with until=pool_deadline; the pool gets the memory cap",
-          src.count("until=pool_deadline") >= 2 and "run_pool(jobs, slots, runner, cap=cap)" in src and "run_pool(early_jobs, slots, runner, cap=cap)" in src)
+          src.count("until=pool_deadline") >= 2 and "run_pool(jobs, slots, runner, cap=cap" in src and "run_pool(early_jobs, slots, runner, cap=cap)" in src)
     check("F wiring: main() starts the guard thread, records the cgroup's OOM counter and the memory plan",
           "target=oom_guard" in src and "cgroup_oom_kills_start=cgroup_oom_kills()" in src and "MEM_PLAN.update(mem_plan(budget0, balanced" in src)
     check("F wiring: the killed shards are settled inside backend_finish, before the count-drop check",

@@ -227,6 +227,35 @@ def _plan_wizard(value: Any) -> dict[str, Any]:
 VALIDATORS["plan.wizard"] = _plan_wizard
 DEFAULTS["plan.wizard"] = None
 
+# `logs.searches` (LIVE-LOGS-2610): the administrator's saved searches of the live log screen - at most 12, each a name (1-40
+# characters), a search text (up to 200), the lowest level shown and a component (a logger name or a prefix of it, up to 120). Presentation
+# only: the screen's route itself is for system administrators (routers/health.py), whatever a preference holds.
+LOG_SEARCH_LEVELS: tuple[str, ...] = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
+LOG_SEARCHES_MAX = 12
+
+
+def _log_searches(value: Any) -> list[dict[str, str]]:
+    if not isinstance(value, list):
+        raise ValueError("logs.searches must be a list")
+    if len(value) > LOG_SEARCHES_MAX:
+        raise ValueError(f"logs.searches holds at most {LOG_SEARCHES_MAX} searches")
+    out: list[dict[str, str]] = []
+    for item in value:
+        if not isinstance(item, dict) or set(item) - {"name", "q", "level", "component"}:
+            raise ValueError("a saved search is an object of name, q, level and component")
+        name, q, comp = item.get("name"), item.get("q", ""), item.get("component", "")
+        if not isinstance(name, str) or not 1 <= len(name.strip()) <= 40:
+            raise ValueError("a saved search needs a name of 1 to 40 characters")
+        if not isinstance(q, str) or len(q) > 200 or not isinstance(comp, str) or len(comp) > 120:
+            raise ValueError("a saved search's text is up to 200 characters and its component up to 120")
+        out.append({"name": name.strip(), "q": q, "level": _choice("logs.searches level", LOG_SEARCH_LEVELS)(item.get("level")),
+                    "component": comp})
+    return out
+
+
+VALIDATORS["logs.searches"] = _log_searches
+DEFAULTS["logs.searches"] = []
+
 PERSONAL_HOME_KEY = "home.personal"
 VALIDATORS[PERSONAL_HOME_KEY] = home_config.normalise_personal
 DEFAULTS[PERSONAL_HOME_KEY] = None

@@ -278,7 +278,9 @@ export class SystemPaletteEditor extends LitElement {
   /** "Save as": the draft in the editor is saved under a NEW custom id (the original stays as it was). */
   private async saveAs() {
     if (!this.draft) return;
-    const he = `${this.draft.name.he.trim()} (עותק)`.slice(0, 40); // i18n-keep: the copy suffix is written into the Hebrew name only
+    // I18N-NAMES-KEYWORDS-2600 (owner Q15 = translate at creation): the copy suffix in the creating person's language ("(copy)" in
+    // English); `name.he` is the one name this editor edits and shows, in either language. A set already saved keeps its name.
+    const he = tr('{name} (עותק)', { name: this.draft.name.he.trim() }).slice(0, 40);
     this.draft = { ...this.draft, id: newCustomId(), name: { he, en: this.draft.name.en || 'Custom' } };
     await this.save();
   }

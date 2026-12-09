@@ -85,6 +85,8 @@ export const en = {
   'חיבורי יומן': 'Calendar connections',
   'ערוץ ההודעות': 'Message channel',
   'דיווח בריאות': 'Health reporting',
+  'יומן חי': 'Live log',
+  'נמצא ולא ממופה': 'Found, not mapped',
   'התקנת האינטרקום': 'Intercom installation',
   'כל המסכים': 'All screens',
   'תפעול האינטרקום': 'Intercom operations',

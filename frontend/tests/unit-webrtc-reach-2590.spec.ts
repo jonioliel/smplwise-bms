@@ -102,6 +102,7 @@ test.describe('the "WebRTC outside the site" check, in words', () => {
   const base: WebrtcReach = {
     verdict: 'inside_only',
     steps: ['forward_port', 'add_candidate', 'turn_relay'],
+    notes: [],
     listen_port: 8555,
     configured_classes: [],
     turn: false,
@@ -111,6 +112,7 @@ test.describe('the "WebRTC outside the site" check, in words', () => {
       last_at: null,
       classes: { private: 3, cgnat_vpn: 1, public_random: 1 },
       ice_timeouts: { local: 0, remote: 2 },
+      ice_timeout_viewers: 2,
       last_ice_timeout_at: { local: null, remote: null },
     },
   };
@@ -122,6 +124,23 @@ test.describe('the "WebRTC outside the site" check, in words', () => {
     expect(stepText('add_candidate', 8555)).toContain('stun:8555');
     expect(fallbackText(base)).toContain('2');
     expect(fallbackText({ ...base, observed: { ...base.observed, ice_timeouts: { local: 0, remote: 0 } } })).toBe('');
+  });
+
+  test('REVIEW-2600B finding 4: misses of one viewer keep "reachable from outside" and the fallback line says it was one viewer', () => {
+    const one: WebrtcReach = {
+      ...base,
+      verdict: 'outside_ok',
+      steps: ['check_forward'],
+      notes: ['single_viewer_ice_timeout'],
+      configured_classes: ['public_fixed'],
+      observed: { ...base.observed, ice_timeouts: { local: 0, remote: 1 }, ice_timeout_viewers: 1 },
+    };
+    expect(verdictKind(one.verdict)).toBe('live');
+    const line = fallbackText(one);
+    expect(line).toContain('1 פעמים בגישה מרחוק');
+    expect(line).toContain('מצופה אחד בלבד');
+    expect(fallbackText({ ...one, verdict: 'outside_failing', notes: [] })).not.toContain('מצופה אחד');
+    expect(fallbackText({ ...one, observed: { ...one.observed, ice_timeouts: { local: 0, remote: 0 } } })).toBe('');
   });
 
   test('every verdict has a badge, a label and a sentence; the outside classes are the fixed public port and the relay', () => {

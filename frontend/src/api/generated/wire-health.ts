@@ -389,10 +389,145 @@ export interface HealthHealthVideoCodecsMain {
   unknown: number;
 }
 
+/** LIVE-LOGS-2610: the newest lines first, the per-component counts, the ring's state and the filters as applied. */
+export interface HealthLogsLive {
+  records: HealthLogsLiveRecord[];
+  matched: number;
+  last_seq: number;
+  components: HealthLogsLiveComponent[];
+  totals: HealthLogsLiveTotals;
+  ring: HealthLogsLiveRing;
+  filters: HealthLogsLiveFilters;
+}
+
+export interface HealthLogsLiveComponent {
+  component: string;
+  errors: number;
+  warnings: number;
+}
+
+export interface HealthLogsLiveFilters {
+  min_level: string;
+  component: string | null;
+  query: string | null;
+  after: number | null;
+  limit: number;
+}
+
+export interface HealthLogsLiveRecord {
+  seq: number;
+  at: string;
+  level: string;
+  component: string;
+  correlation_id: string | null;
+  message: string;
+}
+
+export interface HealthLogsLiveRing {
+  capacity: number;
+  held: number;
+  dropped_since_start: number;
+}
+
+export interface HealthLogsLiveTotals {
+  errors: number;
+  warnings: number;
+}
+
+/** MODULE-HEALTH-2610: one row per module, this start's phases (+ the last starts) and the Home Assistant components. */
+export interface HealthModules {
+  checked_at: string;
+  uptime_s: number;
+  status: string;
+  modules: HealthModulesModule[];
+  boot: HealthModulesBoot;
+  ha: HealthModulesHa;
+}
+
+export interface HealthModulesBoot {
+  started_at: string;
+  ready_at: string | null;
+  ready_ms: number | null;
+  loading: HealthModulesBootLoading[];
+  slowest: HealthModulesBootPhase[];
+  phases: HealthModulesBootPhase[];
+  history: HealthModulesBootHistory[];
+}
+
+export interface HealthModulesBootHistory {
+  at: string;
+  ready_ms: number | null;
+  total_ms: number;
+  phases: Record<string, number>;
+  slowest: HealthModulesBootSlowest | null;
+}
+
+export interface HealthModulesBootLoading {
+  id: string;
+  group: string;
+  running_ms: number;
+}
+
+export interface HealthModulesBootPhase {
+  id: string;
+  group: string;
+  at_ms: number;
+  ms: number | null;
+  state: string;
+}
+
+export interface HealthModulesBootSlowest {
+  id: string;
+  ms: number;
+}
+
+export interface HealthModulesCheck {
+  id: string;
+  label: string;
+  status: string;
+  detail: string;
+}
+
+export interface HealthModulesHa {
+  available: boolean;
+  reason: string | null;
+  checked_at: string | null;
+  components: HealthModulesHaComponent[];
+}
+
+export interface HealthModulesHaComponent {
+  domain: string;
+  required: boolean;
+  state: string;
+  status: string;
+  entries: number;
+  loaded: number;
+  setup_s: number | null;
+  seen_up_since: string | null;
+}
+
+export interface HealthModulesModule {
+  id: string;
+  status: string;
+  on: boolean | null;
+  active_since: string | null;
+  since_kind: string | null;
+  checks: HealthModulesCheck[];
+  workers: HealthModulesWorker[];
+}
+
+export interface HealthModulesWorker {
+  id: string;
+  state: string;
+  since: string | null;
+}
+
 /** The answer of every modelled route of this family: `'METHOD path'` -> type. */
 export interface HealthRoutes {
   "GET /api/v1/health": HealthHealth;
   "GET /api/v1/health/video": HealthHealthMedia;
   "GET /api/v1/health/report": HealthHealthReport;
   "GET /api/v1/health/summary": HealthHealthSummary;
+  "GET /api/v1/health/modules": HealthModules;
+  "GET /api/v1/health/logs/live": HealthLogsLive;
 }

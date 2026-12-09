@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { FAKE_MEDIA } from './live-fake-media';
@@ -368,6 +368,68 @@ test.describe('PLAYER-HA2612-2590: the camera player', () => {
     await cam(page).locator('[data-zoom-in]').click();
     await expect(zoomValue(page)).toHaveText('1.5×');
     await expect(cam(page).locator('sw-zoom-surface[data-demo-zoom] [data-zoom-box]')).toHaveAttribute('data-zoom', '1.50');
+  });
+});
+
+// PLAYER-MINIMAP-2600 (owner follow-up of the row): a press in any corner of the mini-map is the mini-map's. The rounded clip used to sit
+// on the press area, so a press in a corner (outside the 12 px curve) went to what lay under it - the <video> of the live player, the time
+// stamp of the demo. A locator click fails, naming the element, if anything else would take the press.
+test.describe('PLAYER-MINIMAP-2600: the mini-map takes a press in each of its four corners', () => {
+  test.skip(process.env.SW_LIVE === '1', 'mocked-backend spec');
+
+  /** Zoom twice with the group's plus (x2.25), then press the four corners (3 px inside): the frame goes to that corner each time. */
+  async function pressCorners(page: Page, surface: Locator) {
+    await cam(page).locator('[data-zoom-in]').click();
+    await cam(page).locator('[data-zoom-in]').click();
+    await expect(surface.locator('[data-zoom-box]')).toHaveAttribute('data-zoom', '2.25');
+    const map = surface.locator('[data-minimap]');
+    await expect(map).toHaveClass(/show/);
+    const view = surface.locator('[data-minimap-view]');
+    const frame = () => view.evaluate((el) => [Math.round(parseFloat((el as HTMLElement).style.left)), Math.round(parseFloat((el as HTMLElement).style.top))]);
+    const end = Math.round(100 - 100 / 2.25);
+    const b = (await map.boundingBox())!;
+    // geometry is never mirrored: "right" is the picture's right in every page direction
+    const corners: [string, boolean, boolean][] = [['bottom-right', true, true], ['top-left', false, false], ['top-right', true, false], ['bottom-left', false, true]];
+    for (const [name, right, bottom] of corners) {
+      await map.click({ position: { x: right ? b.width - 3 : 3, y: bottom ? b.height - 3 : 3 }, timeout: 5_000 });
+      await expect.poll(frame, { message: `the ${name} corner`, timeout: 3_000 }).toEqual([right ? end : 0, bottom ? end : 0]);
+    }
+    return map;
+  }
+
+  test('the live player', async ({ page }) => {
+    await setup(page);
+    await openCamera(page);
+    await pressCorners(page, player(page).locator('sw-zoom-surface'));
+  });
+
+  test('the demo camera: and its time stamp never lies under or over the mini-map', async ({ page }, info) => {
+    await page.goto('/?design=a#/live/cameras/cam-1');
+    await page.waitForSelector('live-camera');
+    const surface = cam(page).locator('sw-zoom-surface[data-demo-zoom]');
+    const map = await pressCorners(page, surface);
+    await page.waitForTimeout(300); // the corner label's step up (180 ms)
+    const m = (await map.boundingBox())!;
+    for (const sel of ['.stamp', '.quality']) {
+      const l = (await cam(page).locator(`.video ${sel}`).boundingBox())!;
+      const overlap = l.x < m.x + m.width && m.x < l.x + l.width && l.y < m.y + m.height && m.y < l.y + l.height;
+      expect(overlap, `${sel} ${JSON.stringify(l)} against the mini-map ${JSON.stringify(m)}`).toBe(false);
+    }
+    await page.screenshot({ path: info.outputPath(`demo-minimap-${info.project.name}.png`) });
+  });
+
+  test('the demo camera has no dead PTZ joystick and no dead PTZ mode chips (a PTZ camera of the demo)', async ({ page }) => {
+    await page.goto('/?design=a#/live/cameras/cam-4');
+    await page.waitForSelector('live-camera');
+    await expect(cam(page).locator('[data-zoom-group]')).toBeVisible();
+    // the joystick: four arrows that moved nothing
+    await expect(cam(page).locator('.controls .joy, .controls .ptz')).toHaveCount(0);
+    await expect(cam(page).locator('[role="group"][aria-label="בקרת PTZ"]')).toHaveCount(0);
+    for (const name of ['למעלה', 'למטה', 'שמאלה', 'ימינה']) await expect(cam(page).locator(`.controls button[aria-label="${name}"]`)).toHaveCount(0);
+    // the mode chips (saved positions, auto tracking, patrol): they only changed which chip was lit
+    await expect(cam(page).locator('.modes')).toHaveCount(0);
+    await expect(cam(page).locator('sw-chip[icon="bookmark"], sw-chip[icon="target"], sw-chip[icon="route"]')).toHaveCount(0);
+    for (const words of ['מיקומים שמורים', 'מעקב אוטומטי', 'סיור']) await expect(cam(page).locator('.stage-main sw-chip', { hasText: words })).toHaveCount(0);
   });
 });
 

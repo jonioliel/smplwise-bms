@@ -21,6 +21,9 @@ I18N-DEFAULT-NAMES-2490 (the second pass, inventory in docs/changes/I18N-DEFAULT
 plan structure, the first NVR's row when a person's request creates it, the group of cameras without a recorder, the labels of objects
 imported from a DXF drawing, and the ready automations of the editor's gallery (their name becomes the automation's alias, their
 notification text its message).
+
+I18N-NAMES-KEYWORDS-2600 (re-check at 2.59) adds the one creation path that came after that inventory: the fallback word of a camera
+added from an ONVIF discovery scan without a typed name or a manufacturer / model (docs/changes/I18N-NAMES-KEYWORDS-2600.md).
 """
 from __future__ import annotations
 
@@ -68,6 +71,10 @@ TEXTS: dict[str, dict[str, str]] = {
     "recorder.standalone": {"he": "מצלמות ללא מקליט", "en": "Cameras without a recorder"},
     # services/plan_dxf_map: an imported block that matched no library item (the library's own "object.generic" names)
     "plan.object_generic": {"he": "עצם כללי", "en": "Generic object"},
+    # I18N-NAMES-KEYWORDS-2600 -----------------------------------------------------------------------------------------------
+    # services/camera_discovery/service.Manager._name (ONVIF-CLIENT-2500, after the 2.49 inventory): a camera added from a discovery
+    # scan with no typed name and no manufacturer / model is named "<this> - <last octet>"
+    "camera.discovered": {"he": "מצלמה", "en": "Camera"},
 }
 
 # services/plan_dxf_map.BLOCK_WORDS in English: the label of an imported block named by one of these words

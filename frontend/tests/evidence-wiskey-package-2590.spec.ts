@@ -27,6 +27,14 @@ const pkg = (version: string, channel: 'lab' | 'stable', o: Partial<Record<strin
   acceptance: { suite: 'wiskey-acceptance', passed: 412, failed: 0, not_run: 3 }, installed: false, refused: null as string | null, ...o,
 });
 
+/** WISKEY-FEED-2600: GET /wiskey/package/feed of a site where no updates source is set (the wire FeedView). */
+const feedView = () => ({
+  state: 'not_configured', url: null, license_set: false, license_unreadable: false, license_last4: null, channel: 'stable',
+  channel_effective: 'stable', lab_site: false, interval_h: 12, auto_download: false, auto_install: false, running: false,
+  last_check_at: null, last_ok_at: null, next_check_at: null, last_code: null, last_http_status: null, last_error: null, index: null,
+  entries: [], limits: { interval_max_h: 168, interval_default_h: 12, max_zip_bytes: 40 * 1024 * 1024 },
+});
+
 interface Opts {
   get?: 'ok' | 'forbidden';
   restart?: boolean;
@@ -67,6 +75,8 @@ async function boot(page: Page, o: Opts = {}, scheme: 'light' | 'dark' = 'light'
     const req = route.request();
     const p = new URL(req.url()).pathname.replace(/^.*\/api\/v1\/wiskey\/package/, '') || '/';
     if (o.get === 'forbidden') return json(route, problem('not_system_admin'), 403);
+    // WISKEY-FEED-2600: the updates source panel under the packages reads /feed; here no source is set
+    if (p.startsWith('/feed')) return json(route, feedView());
     const ct = req.headers()['content-type'] ?? '';
     // no body sent (a GET, or a POST without arguments: the client sets no content type then) = null
     const body = req.method() === 'GET' || !req.postData() ? null : ct.includes('application/json') ? JSON.parse(req.postData() as string) : ct.split(';')[0];

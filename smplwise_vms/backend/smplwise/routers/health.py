@@ -6,7 +6,7 @@ import os
 import sqlite3
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
@@ -18,11 +18,12 @@ from ..db import database_of, lock_stats, permission_revision, pool_stats, unloc
 from ..errors import ApiError
 from ..i18n import lang_of, localize
 from ..mode import describe as describe_mode
-from ..rbac import INSTALLATION, Principal, authorize, permissions_anywhere, require
+from ..rbac import INSTALLATION, Principal, authorize, permissions_anywhere, require, require_system_admin
 from ..services import autosync, connection_store, events_cache, events_derive, events_ingest, ha_client, ha_sync, stream_codecs
 from ..services import health_report as health_report_svc
 from ..services import health_store as store
 from ..services import log_export
+from ..services import log_live
 from ..services import media_reach
 from ..services import process_stats
 from ..services.ttl_cache import TtlCache
@@ -189,6 +190,55 @@ def health_summary(request: Request, principal: Principal = Depends(current_prin
     """What the top bar shows every signed-in user: cached states only, no device probes, no details that a
     non-administrator should not see (labels are operator wording, never addresses or credentials)."""
     return localize(health_report_svc.summary(settings_of(request), conn), lang_of(conn, principal))  # I18N-BACKEND-2490
+
+
+@router.get("/health/modules", **wire(W.HealthModules))
+def health_modules(request: Request, fresh: bool = False, principal: Principal = Depends(current_principal_ro),
+                   conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    """MODULE-HEALTH-2610 (owner plan 2026-12-07 item 8): a health page per module - the health report's checks grouped by module with
+    each module's workers and "active since", this start's phases ("loading now", "slowest") with the last starts, and the state of the
+    Home Assistant components Arx depends on (read only). system.configure, like the report. Cached device probes and a cached Home
+    Assistant read (services/module_health.HA_TTL_S) unless `fresh=1`; never a write anywhere. A fresh check runs at most once per
+    module_health.FRESH_MIN_S for the add-on (review finding 16); one asked sooner is answered from the caches."""
+    require(conn, principal, "system.configure", INSTALLATION)
+    from ..services import module_health
+
+    settings = settings_of(request)
+    fresh = fresh and module_health.take_fresh()
+    if fresh:
+        health_report_svc.invalidate()
+    with unlocked(conn):  # the probes (fresh only) and the Home Assistant read are network calls
+        report = health_report_svc.build(settings, conn, probe=fresh)
+        doc = module_health.build(settings, conn, report, fresh=fresh)
+    return localize(doc, lang_of(conn, principal))
+
+
+@router.get("/health/logs/live", **wire(W.HealthLogsLive))
+def health_logs_live(request: Request, response: Response, principal: Principal = Depends(current_principal_ro),
+                     conn: sqlite3.Connection = Depends(get_read_conn),
+                     level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO",
+                     q: str | None = Query(default=None, max_length=log_live.MAX_QUERY),
+                     component: str | None = Query(default=None, max_length=log_live.MAX_COMPONENT),
+                     after: int | None = Query(default=None, ge=0),
+                     limit: int = Query(default=log_live.DEFAULT_LIMIT, ge=1, le=log_live.MAX_LIMIT)) -> dict[str, Any]:
+    """LIVE-LOGS-2610 (owner plan 2026-12-07 item 9): the live log screen - the add-on's recent log lines (the export's in-memory ring),
+    newest first, filtered by level, component and a search on the REDACTED text, with the error / warning counts per component.
+    A system administrator only (require_system_admin: system.configure AND the system_admin role). Everything goes through the export's
+    redaction (services/log_live.py). Audited (log_live.audit_due) on every full read - the first page of a filter (`after` absent)
+    or an `after` below the ring's first held line -, on any read that returns a line the user's last audited read already covered
+    (`after` set low to re-read the ring), and at least once per user every log_live.AUDIT_EVERY_S seconds whatever `after` is
+    (review finding 4 + the coordinator's decision of 09.12); with what was filtered by, never the search text. The screen's own
+    poll (only newer lines) inside that interval writes no row. Never cached by the browser."""
+    require_system_admin(conn, principal, action="health.logs.view", request_id=_rid(request),
+                         text="רק מנהל מערכת יכול לצפות ביומן החי.")
+    doc = log_live.view(min_level=level, query=q, component=component, after=after, limit=limit)
+    # the first held number is read after the view: it only grows, so this can only audit more, never miss a look
+    if log_live.audit_due(principal.user_id, after=after, first=log_export.RING.first_seq(), doc=doc):
+        audit(conn, actor=principal, action="health.logs.view", decision="allowed", resource_type="installation", resource_id="*",
+              request_id=_rid(request), details={"level": level, "component": bool(component), "query": bool((q or "").strip()),
+                                                 "records": doc["matched"]})
+    response.headers["Cache-Control"] = "no-store"
+    return doc
 
 
 class LogExportBody(BaseModel):

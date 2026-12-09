@@ -765,9 +765,13 @@ def load_costs(path: Path | None) -> dict:
         return {}
 
 
-def estimate(root: Path, sel: dict | None, costs: dict, slots: int = 12, shards: int | None = None, fixed_slots: bool = False) -> dict:
+def estimate(root: Path, sel: dict | None, costs: dict, slots: int = 12, shards: int | None = None, fixed_slots: bool = False,
+             mem_budget: int | None = None) -> dict:
     """Wall-time estimate of a gate-2 run (sel) or of the full tier (sel=None) from the recorded costs, with the engine's own
-    classify() / filter_classification() / v2_jobs() / simulate_pool(). Runs nothing."""
+    classify() / filter_classification() / v2_jobs() / simulate_pool(). Runs nothing.
+    GATE-PLAN-MEM-2600: mem_budget (MB; None = no memory model, the old estimate) - the pool is simulated under the engine's memory
+    cap over time (cap_profile from the v2 shard schedule: slot_cap of the shards still running), in the engine's start order
+    (pool_order: long jobs first when the cap binds), and the shard-count search weighs that more shards also mean fewer slots."""
     import importlib
     os.environ.setdefault("GATE_SCHEDULE", "v2")
     rg = importlib.import_module("release_gate")
@@ -798,25 +802,43 @@ def estimate(root: Path, sel: dict | None, costs: dict, slots: int = 12, shards:
         split = rg.split_backend([(x, 1) for x in pick], n, {x: bsec.get(x, med) for x in pick}) if pick else []
         return max((w for _, w in split), default=0.0)
 
+    def pool_of(n, s):
+        """(makespan, planned_pool or None) of the pool on s slots next to n shards."""
+        if mem_budget is None:
+            return rg.simulate_pool(jobs, s)[0], None
+        bc = {x: bsec.get(x, med) for x in pick}
+        walls = [w for names, w, _ in rg.plan_backend_shards([(x, 1) for x in pick], n, bc) if names] if pick else []
+        pp = rg.planned_pool(jobs, s, rg.cap_profile(mem_budget, walls, s, rg.PLAN_SHARD_HEAD_S))
+        pp["shards"] = len(walls)
+        return pp["makespan_s"], pp
+
     if shards is None:
         # one CPU budget for both tracks, as measured in 2.19.0 (12 Playwright slots + 6 shards = 18 on 16 cores): try every
         # split of it between backend shards (GATE_BACKEND_SHARDS, 4..10) and Playwright slots (GATE_PW_SLOTS, at least 6).
         # GATE-SPEED-2550: fixed_slots = the slot count is already decided (GATE_PW_SLOTS in the environment wins in the wrapper),
         # so only the shard count is searched and the estimate is made for the slots the run will really have
         best = None
-        for n in range(4, 11):
+        # GATE-PLAN-MEM-2600: with a memory budget only the shard counts whose reservation fits (rg.shards_fit) are tried - more
+        # shards end sooner, but beyond the budget they are an OOM risk the slot cap cannot remove; none fits -> 4, the smallest
+        counts = [n for n in range(4, 11) if mem_budget is None or rg.shards_fit(mem_budget, n)] or [4]
+        for n in counts:
             s = slots if fixed_slots else max(6, UNITS - n)
-            mk, _ = rg.simulate_pool(jobs, s)
+            mk, pp = pool_of(n, s)
             crit = max(mk, be_wall_of(n))
             if best is None or crit < best[0] - 1:
-                best = (crit, n, s, mk)
-        _, shards, slots, makespan = best
+                best = (crit, n, s, mk, pp)
+        _, shards, slots, makespan, mem = best
     else:
-        makespan, _ = rg.simulate_pool(jobs, slots)
+        makespan, mem = pool_of(shards, slots)
     be_wall = be_wall_of(shards)
+    if mem is not None:
+        mem = {"budget_mb": mem_budget, "per_shard_mb": rg.MEM_PER_SHARD_MB, "per_worker_mb": rg.MEM_PER_PW_WORKER_MB,
+               "reserve_mb": rg.MEM_RESERVE_MB, "shards": mem["shards"], "profile": mem["profile"], "binds": mem["binds"],
+               "order": mem["order"], "mean_slots": mem["mean_slots"], "makespan_nomem_s": mem["makespan_nomem_s"]}
     return {"jobs": len(jobs), "pw_worker_s": work, "pw_makespan_s": makespan, "pw_longest_job_s": longest, "pw_slots": slots,
             "backend_files": len(pick), "backend_work_s": be_work, "backend_shards": shards, "backend_wall_s": be_wall,
-            "pixel_specs": len(cls["pixel"]), "rest": len(cls["rest"]), "dev": len(cls["dev"]), "fixture": len(cls["fixture"])}
+            "pixel_specs": len(cls["pixel"]), "rest": len(cls["rest"]), "dev": len(cls["dev"]), "fixture": len(cls["fixture"]),
+            "mem": mem}
 
 
 UNITS = int(os.environ.get("GATE2_CPU_UNITS", "18"))
@@ -866,7 +888,44 @@ def nightly_health(results_dir: Path, max_age_h: float = 36.0) -> dict:
 
 
 # ---------------------------------------------------------------- CLI
-def _print_plan(root: Path, base: str, head: str, sel: dict, est: dict, full_est: dict, costs: dict, explicit: bool = False) -> None:
+def mem_lines(est: dict) -> list[str]:
+    """GATE-PLAN-MEM-2600: the plan's memory line (the slot cap over the pool's time and what it costs)."""
+    m = est.get("mem")
+    if not m:
+        return ["  memory: no budget known (no /proc, GATE_PLAN_MEM_BUDGET_MB unset): the pool is planned on the full slot count"]
+    import release_gate as rg
+    head = (f"  memory: budget {m['budget_mb']} MB, {m['shards']} shard(s) x {m['per_shard_mb']} MB + {m['reserve_mb']} MB reserve, "
+            f"{m['per_worker_mb']} MB per worker -> Playwright {rg.profile_text(m['profile'], est['pw_slots'])}")
+    if not m["binds"]:
+        return [head + "; the cap does not bind"]
+    return [head, f"          {m['mean_slots']} effective slots over the pool; start order {m['order']}; pool makespan "
+                  f"~{est['pw_makespan_s'] / 60:.0f} min with the cap vs ~{m['makespan_nomem_s'] / 60:.0f} min on {est['pw_slots']} free slots"]
+
+
+def time_warning(sel: dict, lo: int, hi: int, flo: int, fhi: int, results: Path | None) -> str | None:
+    """GATE-PLAN-MEM-2600: the warning when the expected wall (the estimate's high end) exceeds the time limit this run will get
+    (GATE_TOTAL_SECS when set, else gate_budget.py's limit from this plan, as release_gate2.sh derives it) minus the engine's retry
+    reserve. With a derived limit (>= estimate x 1.25) it fires only through an explicit limit; the reserve for a killed shard's
+    re-run is not known in advance and not counted."""
+    import release_gate as rg
+    explicit = (os.environ.get("GATE_TOTAL_SECS") or "").strip()
+    limit = 0
+    if explicit.isdigit() and int(explicit) > 0:
+        limit = int(explicit)
+    else:
+        try:
+            import gate_budget as gb
+            load = os.getloadavg()[0] if hasattr(os, "getloadavg") else None
+            pl = {"est_low_min": lo, "est_high_min": hi, "full_low_min": flo, "full_high_min": fhi,
+                  "full_backend": bool(sel["full"]["backend"]), "full_frontend": bool(sel["full"]["frontend"])}
+            limit = gb.effective_limit(results, "select", pl, None, None, None, load, os.cpu_count())["limit_s"]
+        except Exception:   # noqa: BLE001 - a plan never fails on its warning
+            return None
+    return rg.wall_warning(hi * 60, limit, "expected wall (high)")
+
+
+def _print_plan(root: Path, base: str, head: str, sel: dict, est: dict, full_est: dict, costs: dict, explicit: bool = False,
+                results: Path | None = None) -> None:
     lo, hi = wall_range(est, full_est)
     flo, fhi = wall_range(full_est, full_est)
     b, f = sel["backend"], sel["frontend"]
@@ -884,6 +943,8 @@ def _print_plan(root: Path, base: str, head: str, sel: dict, est: dict, full_est
           f"longest job {est['pw_longest_job_s'] / 60:.0f} min, pool makespan ~{est['pw_makespan_s'] / 60:.0f} min")
     print(f"  knobs for this run: GATE_BACKEND_SHARDS={est['backend_shards']} GATE_PW_SLOTS={est['pw_slots']} (closure depth {sel.get('closure_depth')})"
           + (" [estimated with the explicit GATE_PW_SLOTS / GATE_BACKEND_SHARDS of the environment]" if explicit else ""))
+    for line in mem_lines(est):
+        print(line)
     d = sel["deferred_to_nightly"]
     print(f"  deferred to the nightly (heavy, > {sel['heavy_secs'] / 60:.0f} worker-min, unchanged): {len(d)} specs, {sum(d.values()):.0f} worker-min"
           + (": " + ", ".join(f"{k} ({v})" for k, v in sorted(d.items(), key=lambda kv: -kv[1])[:8]) if d else ""))
@@ -896,6 +957,9 @@ def _print_plan(root: Path, base: str, head: str, sel: dict, est: dict, full_est
     for (side, key), c in sorted(why.items(), key=lambda kv: -kv[1])[:14]:
         print(f"    {side:<8} {c:>4}  {key}")
     print(f"  ESTIMATE gate2: ~{lo}-{hi} min wall   (full tier on the same tree: ~{flo}-{fhi} min; {CALIB['gate']} actual full v2 gate: {CALIB['wall_min']} min)")
+    w = time_warning(sel, lo, hi, flo, fhi, results)
+    if w:
+        print("  " + w)
 
 
 def main(argv=None) -> int:
@@ -933,13 +997,15 @@ def main(argv=None) -> int:
         return 0
     head_root = root
     slots, shards, fixed = run_knobs()
-    est = estimate(head_root, sel, costs, slots if fixed else 12, shards, fixed_slots=fixed)
+    os.environ.setdefault("GATE_SCHEDULE", "v2")   # as estimate() does before it imports the engine
+    import release_gate as rg
+    est = estimate(head_root, sel, costs, slots if fixed else 12, shards, fixed_slots=fixed, mem_budget=rg.plan_mem_budget())
     full_est = estimate(head_root, None, costs, CALIB["slots"], shards=CALIB["shards"])
     k = CALIB["pool_actual_s"] / max(full_est["pw_makespan_s"], full_est["backend_wall_s"], 1)
     print(f"calibration: full tier on this tree, {CALIB['slots']} slots + {CALIB['shards']} shards -> planner "
           f"{max(full_est['pw_makespan_s'], full_est['backend_wall_s']) / 60:.0f} min vs the {CALIB['gate']} critical path "
           f"{CALIB['pool_actual_s'] / 60:.0f} min measured (k = {k:.2f})")
-    _print_plan(root, ns.base, ns.head, sel, est, full_est, costs, explicit=(fixed or shards is not None))
+    _print_plan(root, ns.base, ns.head, sel, est, full_est, costs, explicit=(fixed or shards is not None), results=Path(ns.results))
     return 0
 
 

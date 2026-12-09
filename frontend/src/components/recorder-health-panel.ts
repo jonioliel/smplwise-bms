@@ -13,6 +13,7 @@ import { cameraHealthText, detectorOverloaded, frigateHealthFor, hoursLeftState,
 import { he } from '../i18n/he';
 import { tr } from '../i18n/msg/components';
 import { eventsRow } from './nvr-push-setup-logic';
+import { loadPushHelp, pushHelpFailedPanel } from './recorder-push-help-lazy';
 import { ltrStyles } from '../styles/fragments';
 
 const KIND: Record<HealthState, StateKind> = { ok: 'live', warn: 'stale', error: 'offline', unknown: 'unknown', off: 'neutral' };
@@ -48,6 +49,10 @@ export class RecorderHealthPanel extends LitElement {
   @state() private th: ThresholdsAnswer | null = null;
   @state() private draft: Partial<HealthThresholds> = {};
   @state() private saveMsg: { tone: 'ok' | 'err'; text: string } | null = null;
+  /** RECORDER-PUSH-HELP-2600: the recorder whose "איך מגדירים?" dialog is open (the dialog's code loads on the first press). */
+  @state() private pushHelp: RecorderHealthCard | null = null;
+  /** REVIEW-2600C M2: the recorder whose "איך מגדירים?" press could not load the dialog's code ('' = none): its card says so, with a reload. */
+  @state() private pushHelpFailed = '';
 
   connectedCallback() {
     super.connectedCallback();
@@ -258,6 +263,24 @@ export class RecorderHealthPanel extends LitElement {
       color: var(--sw-danger);
       font-size: var(--sw-fs-xs);
     }
+    .linkbtn {
+      align-self: flex-start;
+      background: none;
+      border: 0;
+      padding: var(--sw-s-1) 0;
+      min-block-size: var(--sw-s-8);
+      color: var(--sw-accent-text, var(--sw-accent));
+      font: inherit;
+      font-size: var(--sw-fs-xs);
+      font-weight: var(--sw-fw-semibold);
+      cursor: pointer;
+    }
+    /* REVIEW-2600C L6: a 44 px target for a finger (the phone, a touch tablet); the mouse keeps the compact 32 px link */
+    @media (pointer: coarse) {
+      .linkbtn {
+        min-block-size: var(--sw-check-touch);
+      }
+    }
     .fix {
       color: var(--sw-text-2);
       font-size: var(--sw-fs-xs);
@@ -444,8 +467,18 @@ export class RecorderHealthPanel extends LitElement {
       ${t ? this.row('certificate', tr('תעודה'), t, cert) : nothing}
       ${this.frigate[c.id] ? this.frigateRows(this.frigate[c.id]!) : nothing}
       ${ev ? html`${this.row('events', tr('קבלת התראות'), { state: ev.state }, ev.text ?? tr('בדחיפה בלבד'))}
-        ${ev.pushOnly ? html`<div class="fix" data-rh-push-only role="note">${tr('ה־NVR הזה לא עונה לבקשות מצב התראות; ההתראות מגיעות רק כשהמכשיר דוחף אותן. הגדירו בו את יעד הדחיפה שמוצג במסך החיבור.')}</div>` : nothing}` : nothing}
+        ${ev.pushOnly ? html`<div class="fix" data-rh-push-only role="note">${tr('ה־NVR הזה לא עונה לבקשות מצב התראות; ההתראות מגיעות רק כשהמכשיר דוחף אותן. הגדירו בו את יעד הדחיפה שמוצג במסך החיבור.')}</div>` : nothing}
+        ${ev.pushOnly || c.events?.error === 'push_silent' ? html`<button type="button" class="linkbtn" data-rh-push-help=${c.id} aria-haspopup="dialog" @click=${() => this.openPushHelp(c)}>${tr('איך מגדירים?')}</button>${this.pushHelpFailed === c.id ? pushHelpFailedPanel() : nothing}` : nothing}` : nothing}
     </div>`;
+  }
+
+  /** RECORDER-PUSH-HELP-2600: the setup steps of a push-only recorder (components/recorder-push-help.ts, loaded on the first press). */
+  private openPushHelp(c: RecorderHealthCard) {
+    // REVIEW-2600C M2: the load settles - the dialog opens, or this card shows the failed line with "רענן את הדף" (no unhandled rejection)
+    void loadPushHelp().then((ok) => {
+      this.pushHelpFailed = ok ? '' : c.id;
+      if (ok) this.pushHelp = c;
+    });
   }
 
   /** NN5-F1B: the rows only a Frigate recorder reports. Partial coverage is a notice, never "no recording" (AGENTS). */
@@ -540,7 +573,8 @@ export class RecorderHealthPanel extends LitElement {
         <div class="grid">${this.cards.map((c) => this.card(c))}</div>
         ${this.error ? html`<div class="err" role="alert">${this.error}</div>` : nothing}
       </sw-card>
-      ${this.thresholds()}`;
+      ${this.thresholds()}
+      ${this.pushHelp ? html`<recorder-push-help open recorder-id=${this.pushHelp.id} name=${this.pushHelp.name} @close=${() => (this.pushHelp = null)}></recorder-push-help>` : nothing}`;
   }
 }
 

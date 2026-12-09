@@ -55,6 +55,9 @@ const ON_STACK: Record<string, { n: number; via?: string }> = {
   // cast
   'components/sw-cast-picker.ts': { n: 2 }, // the docked panel, and its "busy screen" question (drawn inside the panel)
   'components/sw-cast-pill.ts': { n: 1 },
+  // RELEASE-2600-ALL: the player's explanation panel (PLAYER-HA2612-2590) - non-modal beside its anchor (NO_TRAP), a modal sheet with
+  // the Tab trap on a phone; it was allow-listed in 2.59 with this as the recorded follow-up
+  'components/sw-player-pop.ts': { n: 1 },
   // tickets
   'tickets/table-toolbar.ts': { n: 4 },
   'tickets/list-toolbar.ts': { n: 1 },
@@ -68,11 +71,6 @@ const ALLOWED: Record<string, { n: number; why: string }> = {
   'maintenance/task-sheet.ts': { n: 2, why: 'inline confirmation alerts inside an sw-dialog (the dialog is the layer); they have no key listener' },
   'screens/door-automation-block.ts': { n: 1, why: 'an inline confirmation block of a form section (no scrim, no key listener)' },
   'components/sw-popover.ts': { n: 1, why: 'a non-modal card (aria-modal="false") beside the page; its Escape acts only with focus inside it and skips a key already taken' },
-  // PLAYER-HA2612-2590: the player's explanation panels ("how the video arrives", "the screen stays on") in the browser top layer - a
-  // non-modal card beside its anchor (aria-modal="false") on a wide screen, a sheet over its own scrim on a phone; its capture-phase
-  // Escape closes it before anything below hears the key, and a press outside closes it. Not on the stack yet (no Tab trap on the phone
-  // sheet): RELEASE-2590-ALL runner prep records it as a follow-up for 2.60.
-  'components/sw-player-pop.ts': { n: 1, why: 'a top-layer explanation panel of the camera player: non-modal beside its anchor on a wide screen, a scrim sheet on a phone; its own capture-phase Escape and outside press close it first (stack follow-up recorded for 2.60)' },
   'components/sw-recorded-month.ts': { n: 1, why: 'a native popover="auto": the browser owns its top layer, Escape and light dismiss' },
   'map/room-pill-view.ts': { n: 1, why: 'a hover / focus popover of a map pill (non-modal, leaves with the pointer)' },
   'pwa/arx-pwa-prompts.ts': { n: 2, why: 'non-modal install cards (no scrim, no Escape, the page stays in use)' },

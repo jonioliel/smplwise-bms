@@ -89,6 +89,7 @@ FAMILIES_D: dict[str, tuple[str, tuple[str, ...]]] = {
     "AccessControlStationOps": ("wire-access-control-station-ops.ts", ("access_control_station_ops",)),
     "AccessControlStationPeople": ("wire-access-control-station-people.ts", ("access_control_station_people",)),
     "AccessControlSystemStatus": ("wire-access-control-system-status.ts", ("access_control_system_status",)),  # WISKEY-RESYNC-2520
+    "AccessControlStationCaps": ("wire-access-control-station-caps.ts", ("access_control_station_caps",)),  # STATION-CAPS-2600
     "AccessControlTriage": ("wire-access-control-triage.ts", ("access_control_triage",)),
     "AccessControlWaQueue": ("wire-access-control-wa-queue.ts", ("access_control_wa_queue",)),
     "AccessDirectory": ("wire-access-directory.ts", ("access_directory",)),
@@ -114,6 +115,7 @@ FAMILIES_D: dict[str, tuple[str, tuple[str, ...]]] = {
     "FrigateControl": ("wire-frigate-control.ts", ("frigate_control",)),
     "Health": ("wire-health.ts", ("health",)),
     "HomeGaps": ("wire-home-gaps.ts", ("home_gaps",)),
+    "Unmapped": ("wire-unmapped.ts", ("setup",)),  # UNMAPPED-2610: the found-but-not-mapped routes of routers/setup.py
     "HomeInterface": ("wire-home-interface.ts", ("home_interface",)),
     "HomeV3": ("wire-home-v3.ts", ("home_v3",)),
     "HomeWallEvents": ("wire-home-wall-events.ts", ("home_wall_events",)),

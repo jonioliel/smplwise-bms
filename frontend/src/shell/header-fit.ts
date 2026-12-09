@@ -273,6 +273,9 @@ export class HeaderFit implements ReactiveController {
       set('--sw-dd-end', Math.max(...chips.map((c) => fromEnd(rtl ? c.right : c.left))) + DD_GAP);
     }
     const band = Math.max(...chips.map((c) => c.bottom)) + 8;
+    // CAMWALL-ONE-ROW-2600: how tall the hanging chips are - a page whose title row is shorter keeps its next row below them (sw-page
+    // actions-inline, the stack mode, reads it as --sw-dd-hang-h)
+    set('--sw-dd-chip-h', Math.max(...chips.map((c) => c.height)));
     const { title, obstacles } = ddHeader(screen, band);
     let offset = -1; // placement 3: where the chips were put this pass
     if (place === '3' && title && title.top < band) {

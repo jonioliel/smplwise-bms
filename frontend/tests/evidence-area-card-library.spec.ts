@@ -136,8 +136,15 @@ test.describe('the area layout editor: device picker, delete card, card library'
       const saved = await record(request);
       expect(saved.items['card:sensors'].hidden_entities).toEqual(['sensor.lib1_p1', 'sensor.lib1_p2', 'sensor.lib1_p3']);
       await page.reload();
-      await expect(a.locator('[data-sensors-more]')).toBeVisible({ timeout: 30000 });
-      await a.locator('[data-sensors-more]').click();
+      // NOSCROLL-1366-2437: a desktop window pages the area's cards by height (the cards of the other pages are hidden), and with the
+      // saved layout this fixture's sensors card is not on page 1 - turn the pages until it is shown (1 / 3 here at 1440 x 900)
+      const more = a.locator('[data-sensors-more]');
+      await expect(more).toHaveCount(1, { timeout: 30000 });
+      await expect(async () => {
+        if (!(await more.isVisible())) await a.locator('sw-pager[data-area-pager]').getByRole('button', { name: 'הבא' }).click();
+        await expect(more).toBeVisible({ timeout: 1000 });
+      }).toPass({ timeout: 30000 });
+      await more.click();
       await expect(a.locator('sw-card[data-card="sensors"] [data-main-sensor^="sensor."], sw-card[data-card="sensors"] [data-entity]')).toHaveCount(5);
     } finally {
       await request.delete(`/api/v1/devices/layouts/area/${AREA}`);
@@ -319,13 +326,16 @@ test.describe('the area layout editor: device picker, delete card, card library'
       const pick = a.locator('[data-layout-camera-pick="open"] devices-camera-picker');
       await expect(pick.locator('[data-camera-group="nvr-1"] button.opt')).toHaveCount(4, { timeout: 15000 });
       await shot(page, 'area-camera-picker', testInfo);
+      // AREA-CAMS-PAGING-2600: the add picker marks cameras (one or many) and adds them with its button
       await pick.locator('[data-camera-option="nvr:nvr-1:3"]').click();
+      await pick.locator('[data-camera-add]').click();
       const cams = a.locator('.lay-item[data-lay-key^="camera:"]');
       await expect(cams).toHaveCount(1);
       // a second camera card in the same area
       await a.locator('[data-layout-add-card]').click();
       await a.locator('[data-layout-library="open"] [data-layout-add="camera"]').click();
       await a.locator('[data-layout-camera-pick="open"] [data-camera-option="nvr:nvr-1:1"]').click();
+      await a.locator('[data-layout-camera-pick="open"] [data-camera-add]').click();
       await expect(cams).toHaveCount(2);
       expect(overlaps(await boxes(page))).toEqual([]);
       // delete + undo work for a camera card too

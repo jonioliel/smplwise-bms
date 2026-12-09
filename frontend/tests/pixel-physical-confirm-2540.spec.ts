@@ -72,8 +72,13 @@ test.describe('physical action confirmation pixels', () => {
         while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement;
         (a as HTMLElement | null)?.blur?.();
       });
+      // RELEASE-2600-ALL: on the phone the row sat at the top of the viewport, under the shell's floating status button (a green dot in
+      // the shot: intermittent at 2.59, every run at 2.60); the element shot includes whatever covers it, so the row is brought to the
+      // middle of the screen first
+      const row = card.locator('[data-nvr-output="1"]');
+      await row.evaluate((e) => e.scrollIntoView({ block: 'center' }));
       await page.waitForTimeout(300);
-      await compare(card.locator('[data-nvr-output="1"]'), info, `pulse-output-${scheme}`);
+      await compare(row, info, `pulse-output-${scheme}`);
       await compare(msg, info, `pulse-unknown-${scheme}`);
     });
   }

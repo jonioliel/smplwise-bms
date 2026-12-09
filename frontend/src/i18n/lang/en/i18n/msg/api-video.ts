@@ -66,6 +66,9 @@ export const en = {
   'אירוע NVR': 'NVR event',
   'נגזר מהקלטה': 'Inferred from recording',
   'חיישן התקן': 'Device sensor',
+  'אירוע מצלמה': 'Camera event',
+  'שויך למצלמה לפי המכשיר': 'Camera named by the device',
+  'שויך למצלמה לפי האזור': 'Camera named by the area',
   // api/h265-support.ts
   'הדפדפן לא תומך בקידוד H.265 של המצלמה; אין זרם חלופי': 'The browser does not support the H.265 encoding of the camera; there is no alternative stream',
   'הדפדפן לא תומך בקידוד H.265 של המצלמה; מוצג זרם חלופי': 'The browser does not support the H.265 encoding of the camera; an alternative stream is shown',
@@ -238,4 +241,6 @@ export const en = {
   'כתובת שירות הווידאו לא הוגדרה.': 'The video service address is not set.',
   'לא ניתן היה לקרוא את תצורת go2rtc כרגע.': 'The go2rtc configuration could not be read right now.',
   'ב־24 השעות האחרונות נגנים עברו ל־MSE כי WebRTC לא התחבר: {remote} פעמים בגישה מרחוק, {local} פעמים בממשק הרגיל.': 'In the last 24 hours players switched to MSE because WebRTC did not connect: {remote} times over remote access, {local} times in the ordinary interface.',
+  // REVIEW-2600B finding 4: the misses came from one viewer only
+  'הדיווח הגיע מצופה אחד בלבד - זה לא מספיק כדי לקבוע שהשער לא מופנה.': 'The report came from one viewer only - not enough to say the port is not forwarded.',
 };

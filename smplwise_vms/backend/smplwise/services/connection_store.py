@@ -195,6 +195,21 @@ def open_notice_board_token(data_dir: Path, board_id: str, blob: str) -> str:
     return _open(_Home(data_dir), _notice_board_aad(board_id), blob)
 
 
+# ---------------------------------------------------------------- the WisKey updates-source license key (WISKEY-FEED-2600)
+# The same key file and `v1:` format; associated data `"wiskey_feed|license|value"` - the kind `wiskey_feed` is used nowhere else, so a
+# blob moved between this setting and any other store does not decrypt.
+
+_WISKEY_FEED_AAD = b"wiskey_feed|license|value"
+
+
+def seal_wiskey_feed_license(data_dir: Path, plaintext: str) -> str:
+    return _seal(_Home(data_dir), _WISKEY_FEED_AAD, plaintext)
+
+
+def open_wiskey_feed_license(data_dir: Path, blob: str) -> str:
+    return _open(_Home(data_dir), _WISKEY_FEED_AAD, blob)
+
+
 # ---------------------------------------------------------------- per-station WisKey camera passwords (TKWISECRYPT)
 # The same key file and `v1:` format; associated data `"wiskey_station|<station id>|password"` - a blob of another station, store or
 # NVR row does not decrypt.

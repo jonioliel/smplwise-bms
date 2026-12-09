@@ -125,6 +125,7 @@ AUDITS_ON_SUCCESS = {
     f"GET {API}/access-grants/export.csv",  # access.grant.export
     f"GET {API}/access-control/diag/stations/{{station_id}}/permission-audit",  # the diagnostics audit row
     f"GET {API}/fleet/report/enrollment",  # fleet.enrollment.read
+    f"GET {API}/health/logs/live",  # health.logs.view (LIVE-LOGS-2610: once per opening / filter change; the live polls write nothing)
 }
 # Read routes that write one row aside IN THIS FIXTURE (an empty installation, HA not configured, ids that do not exist) - the
 # same short side transaction, so the same treatment: no held lock, still no write connection of their own. Recorded by a sweep

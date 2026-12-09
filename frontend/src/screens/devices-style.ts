@@ -46,9 +46,12 @@ export interface DevicesPrefs {
   glassScheme: GlassScheme;
   /** K88 (plan.surfaces): where the live plan shows besides the map tab - the devices screen's plan view, the area page's card. */
   planSurfaces: ('devices' | 'area')[];
+  /** AREA-PHONE-CAMS-FIRST-2600 (owner 09.12, `devices.phone_cameras_first`, default on): on a phone the area's GENERATED layout puts
+   * the camera cards before the other cards (a hand-arranged phone layout keeps its own order). */
+  phoneCamsFirst: boolean;
 }
 
-export const DEVICES_PREFS_DEFAULT: DevicesPrefs = { style: 'smplwise', theme: 'default', defaultView: 'cards', showSensors: true, areaRow: AREA_ROW_DEFAULT, floorRow: FLOOR_ROW_DEFAULT, density: 'comfortable', scheme: 'light', glassScheme: 'follow', planSurfaces: ['devices', 'area'] };
+export const DEVICES_PREFS_DEFAULT: DevicesPrefs = { style: 'smplwise', theme: 'default', defaultView: 'cards', showSensors: true, areaRow: AREA_ROW_DEFAULT, floorRow: FLOOR_ROW_DEFAULT, density: 'comfortable', scheme: 'light', glassScheme: 'follow', planSurfaces: ['devices', 'area'], phoneCamsFirst: true };
 
 /** The `devices.*` settings as the screens use them; anything unknown falls back to today's look / the default palette. */
 export function devicesPrefsOf(s: Partial<ProductSettings> | null | undefined): DevicesPrefs {
@@ -64,6 +67,7 @@ export function devicesPrefsOf(s: Partial<ProductSettings> | null | undefined): 
     scheme: s?.['devices.scheme'] === 'dark' || s?.['devices.scheme'] === 'auto' ? s['devices.scheme'] : 'light',
     glassScheme: glassSchemeOf(s?.['devices.glass_scheme']),
     planSurfaces: Array.isArray(s?.['plan.surfaces']) ? s['plan.surfaces'].filter((x): x is 'devices' | 'area' => x === 'devices' || x === 'area') : ['devices', 'area'],
+    phoneCamsFirst: s?.['devices.phone_cameras_first'] !== 'false',
   };
 }
 

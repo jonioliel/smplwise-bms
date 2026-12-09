@@ -18,8 +18,23 @@ import { bidi } from '../i18n/bidi';
 import { SkinController } from '../design/skin';
 import { bubbleChrome } from '../styles/bubble-chrome';
 import { settingsLadderStyles } from '../styles/settings';
-import { dayTimeText } from '../api/day-format';
+import { dayText, dayTimeText } from '../api/day-format';
 import { tr } from '../i18n/msg/system-b';
+import {
+  bytesText, cameraName, cameraUsage, getRecordingsByCamera, getStorageDatabase, hoursText, recError, recomputeStorageDatabase, recReason, rowsText, tableBars,
+  type StorageDatabase, type StorageRecordingsByCamera,
+} from '../api/storage-usage';
+
+/** RECDB-CARD-2600: the add-on's data folders as the database card names them. */
+const FOLDER_LABEL: Record<string, () => string> = {
+  plans: () => tr('תוכניות קומה'),
+  thumbs: () => tr('תמונות אירועים'),
+  backups: () => tr('גיבויים'),
+  exports: () => tr('ייצוא קטעים'),
+  imported: () => tr('ראיות מיובאות'),
+};
+// RECDB-CARD-2600 review fixes (Fable 09.12, finding 17): the reason / error codes and a camera without a name are put in words by
+// api/storage-usage.ts (recReason, recError, cameraName) - never shown raw, never Hebrew built on the server
 
 const PER_CAMERA = [
   { name: tr('כניסה ראשית'), gb: 320 },
@@ -116,6 +131,53 @@ export class SystemStorage extends LitElement {
       inline-size: var(--p);
       background: var(--sw-accent);
       border-radius: var(--sw-r-2xs);
+    }
+    .cam.usage {
+      grid-template-columns: minmax(0, calc(var(--sw-s-10) * 4.5)) minmax(0, 1fr) calc(var(--sw-s-10) * 2.2);
+    }
+    .cam .nm {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .cam small {
+      display: block;
+      white-space: normal;
+      color: var(--sw-text-3);
+      font-size: var(--sw-fs-xs);
+      font-weight: var(--sw-fw-regular);
+    }
+    .top {
+      display: flex;
+      flex-wrap: wrap;
+      gap: calc(var(--sw-s-1) * 1.5);
+      margin-block-start: calc(var(--sw-s-1) * 1.5);
+    }
+    .top span {
+      padding: calc(var(--sw-s-1) * 0.75) var(--sw-s-2);
+      border-radius: var(--sw-r-sm);
+      background: var(--sw-surface-3);
+      font-size: var(--sw-fs-xs);
+      color: var(--sw-text-2);
+    }
+    .gap-s {
+      margin-block-start: calc(var(--sw-s-1) * 1.5);
+    }
+    .gap-m {
+      margin-block-start: var(--sw-s-2);
+    }
+    .gap-l {
+      margin-block-start: var(--sw-s-3);
+    }
+    .acts {
+      display: flex;
+      align-items: center;
+      gap: var(--sw-s-3);
+      flex-wrap: wrap;
+    }
+    .top b {
+      color: var(--sw-heading, var(--sw-text));
+      font-weight: var(--sw-fw-bold);
     }
     .cam .gb {
       text-align: end;
@@ -237,6 +299,15 @@ export class SystemStorage extends LitElement {
       .kpis {
         grid-template-columns: 1fr;
       }
+      /* RECDB-CARD-2600: on a phone the bar takes its own full-width line under the name and the figure */
+      .cam.usage {
+        grid-template-columns: minmax(0, 1fr) auto;
+        row-gap: var(--sw-s-1);
+      }
+      .cam.usage .bar {
+        grid-column: 1 / -1;
+        order: 3;
+      }
     }
   `, bubbleChrome];
 
@@ -246,7 +317,92 @@ export class SystemStorage extends LitElement {
       void this.load();
       void this.loadSigning();
       void this.loadLocal();
+      void this.loadDb();
+      if (!nvrLess()) void this.loadRec();
     }
+  }
+
+  // RECDB-CARD-2600: the database card (live unused pages, the kept breakdown) and the recording storage per camera
+  @state() private db: StorageDatabase | null = null;
+  @state() private dbError = '';
+  @state() private dbBusy = false;
+  @state() private rec: StorageRecordingsByCamera | null = null;
+  @state() private recError = '';
+  @state() private recBusy = false;
+
+  private async loadDb(recompute = false) {
+    this.dbBusy = true;
+    try {
+      this.db = recompute ? await recomputeStorageDatabase() : await getStorageDatabase();
+      this.dbError = '';
+    } catch (err) {
+      this.dbError = describeError(err);
+    } finally {
+      this.dbBusy = false;
+    }
+  }
+
+  private async loadRec(fresh = false) {
+    this.recBusy = true;
+    try {
+      this.rec = await getRecordingsByCamera(fresh);
+      this.recError = '';
+    } catch (err) {
+      this.recError = describeError(err);
+    } finally {
+      this.recBusy = false;
+    }
+  }
+
+  private renderDatabase() {
+    const db = this.db;
+    if (!db) return html`<sw-card heading=${tr('מסד הנתונים')} data-storage-db>${this.dbError ? html`<div class="err">${this.dbError}</div>` : html`<div class="note">${tr('טוען…')}</div>`}</sw-card>`;
+    const bars = tableBars(db);
+    const val = (v: number | null, unit: 'bytes' | 'rows') => (unit === 'bytes' ? bytesText(v) : tr('{n} שורות', { n: rowsText(v) }));
+    const topName = (t: { kind: string; name: string }) => (t.kind === 'folder' ? (FOLDER_LABEL[t.name]?.() ?? t.name) : t.kind === 'database' ? tr('מסד הנתונים כולו') : t.name);
+    return html`<sw-card heading=${tr('מסד הנתונים')} subheading=${tr('קובץ המסד של המערכת בדיסק של התוסף · שטח שלא בשימוש נמדד בכל טעינה')} data-storage-db>
+      ${this.dbError ? html`<div class="err">${this.dbError}</div>` : nothing}
+      <div class="ret">
+        <div><div class="v" data-db-size>${bidi(bytesText(db.db_bytes + db.wal_bytes))}</div><div class="l">${tr('גודל המסד')}${db.wal_bytes ? ` · ${bidi(tr('יומן כתיבה {n}', { n: bytesText(db.wal_bytes) }))}` : ''}</div></div>
+        <div><div class="v" data-db-unused>${bidi(bytesText(db.unused_bytes))}</div><div class="l">${tr('שטח שלא בשימוש · {pct}% מהמסד', { pct: db.unused_pct })}</div></div>
+      </div>
+      <div class="hint gap-l">${db.method === 'dbstat' ? tr('פירוק לפי טבלה (כולל האינדקסים שלה)') : tr('פירוק לפי מספר שורות: גרסת מסד הנתונים כאן אינה מודדת גודל לכל טבלה')}</div>
+      <div data-db-tables>
+        ${bars.map((b) => html`<div class="cam usage" data-db-table><span class="nm ltr">${b.name}</span><span class="bar"><i style="--p:${b.pct}%"></i></span><span class="gb">${bidi(val(b.value, b.unit))}</span></div>`)}
+      </div>
+      ${db.other.tables ? html`<div class="hint">${tr('ועוד {n} טבלאות', { n: db.other.tables })} · ${bidi(db.method === 'dbstat' ? bytesText(db.other.bytes) : tr('{n} שורות', { n: rowsText(db.other.rows) }))}</div>` : nothing}
+      <div class="hint gap-l"><strong>${tr('מה תופס הכי הרבה')}</strong></div>
+      <div class="top" data-db-top>${db.top.map((t) => html`<span>${topName(t)} <b>${bidi(bytesText(t.bytes))}</b></span>`)}</div>
+      <div class="gap-l acts">
+        <sw-button size="sm" icon="refresh" data-db-recompute ?disabled=${this.dbBusy} @click=${() => void this.loadDb(true)}>${this.dbBusy ? tr('מחשב…') : tr('חשב מחדש')}</sw-button>
+        <span class="hint">${tr('הפירוק חושב {time}', { time: this.fmt(db.computed_at) })}</span>
+      </div>
+    </sw-card>`;
+  }
+
+  private renderRecordings() {
+    const r = this.rec;
+    const head = tr('שימוש באחסון לפי מצלמה');
+    if (!r) return html`<sw-card heading=${head} data-storage-rec>${this.recError ? html`<div class="err">${this.recError}</div>` : html`<div class="note">${tr('טוען…')}</div>`}</sw-card>`;
+    const u = cameraUsage(r);
+    return html`<sw-card heading=${head} subheading=${tr('נמדד מרשימת הקבצים של המקליט · אתמול, {day}', { day: this.fmtDay(r.window.from) })} data-storage-rec>
+      ${this.recError ? html`<div class="err">${this.recError}</div>` : nothing}
+      ${u.measured.length
+        ? html`${u.measured.map((c) => html`<div class="cam usage" data-rec-camera data-coverage=${c.coverage}>
+              <span class="nm">${cameraName(c)}<small>${tr('{h} שעות הוקלטו · {n} קבצים', { h: hoursText(c.recorded_s), n: c.files })}${c.coverage === 'partial' ? ` · ${tr('חלקי')}${c.reason ? `: ${recReason(c.reason)}` : ''}` : ''}</small>${c.held_estimate_bytes !== null ? html`<small data-rec-estimate>${bidi(tr('≈ {n} מוחזק (אומדן)', { n: bytesText(c.held_estimate_bytes) }))}</small>` : nothing}</span>
+              <span class="bar"><i style="--p:${c.pct}%"></i></span>
+              <span class="gb">${bidi(bytesText(c.bytes))}<small>${tr('ליום')}</small></span>
+            </div>`)}
+            <div class="hint gap-s" data-rec-total>${bidi(tr('סה״כ אתמול {n} ב־{c} מצלמות', { n: bytesText(r.total_bytes), c: r.measured_cameras }))}${r.partial ? ` · ${tr('חלק מהימים חלקיים')}` : ''}</div>`
+        : html`<div class="note" data-rec-empty>${tr('אין מצלמה שהמקליט שלה מדווח גודל קבצים.')}</div>`}
+      ${u.other.length ? html`<div class="hint gap-s" data-rec-other>${tr('לא נמדדו:')} ${u.other.map((c) => `${cameraName(c)} (${c.status === 'error' ? tr('שגיאה: {e}', { e: recError(c.reason) }) : recReason(c.reason)})`).join(' · ')}</div>` : nothing}
+      <div class="hint gap-s">${tr('גודל הקבצים כפי שהמקליט מדווח אותם. "מוחזק" הוא אומדן: הגודל של אתמול כפול ימי השמירה שנמדדו.')}</div>
+      <div class="gap-m"><sw-button size="sm" icon="refresh" data-rec-refresh ?disabled=${this.recBusy} @click=${() => void this.loadRec(true)}>${this.recBusy ? tr('שואל את המקליט…') : tr('קרא שוב מהמקליט')}</sw-button></div>
+    </sw-card>`;
+  }
+
+  private fmtDay(iso: string) {
+    return dayText(new Date(iso), { timeZone: this.tz });
   }
 
   // T068: the add-on's own data disk (exports live there) and the export queue - independent of the NVR's answer
@@ -387,6 +543,7 @@ export class SystemStorage extends LitElement {
       ${this.error ? html`<div class="err">${this.error}</div>` : nothing}
       ${this.renderDiskGuard()}
       ${d ? this.renderLocal(d) : nothing}
+      ${this.renderDatabase()}
       <sw-state-panel icon="storage" data-storage-nvr-less state="empty" heading=${tr('מצב ללא NVR')} hint=${tr('ההתקנה פועלת ללא NVR: אין הקלטות, דיסקים או תוכנית הקלטה לקרוא.')}></sw-state-panel>
     </sw-page>`;
   }
@@ -425,6 +582,7 @@ export class SystemStorage extends LitElement {
                     <div><div class="v">${r.estimated_days == null ? '—' : `≈ ${r.estimated_days}`}<span style="font-size:var(--sw-fs-sm);font-weight:400"> ${tr('ימים')}</span></div><div class="l"><strong>${tr('אומדן')}</strong> · ${r.estimated_reason}</div></div>
                   </div>
                 </sw-card>
+                ${this.renderRecordings()}
                 <div class="grid">
                   <sw-card heading=${tr('תוכנית הקלטה לפי מצלמה')} subheading=${d.schedule_error ?? tr('נקרא מ־ISAPI record/tracks · pre/post בשניות · ההקלטה המוקדמת ביותר שנמצאה')}>
                     <div class="tbl cams" data-storage-cameras>
@@ -448,6 +606,7 @@ export class SystemStorage extends LitElement {
                 </div>
                 <div class="hint">${tr('נקרא {time}', { time: this.fmt(d.generated_at) })}${d.cached ? ` · ${tr('מהמטמון (עד 10 דקות)')}` : ` · ${tr('עכשיו')}`} · ${tr('חיפוש ההקלטה המוקדמת: {n} ימים אחורה, שאילתה אחת לכל מצלמה.', { n: r.lookback_days })}</div>
               `}
+        ${this.renderDatabase()}
       </sw-page>
     `;
   }
