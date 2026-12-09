@@ -251,7 +251,7 @@ function panel(h: HomeHost, o: ExtOvl) {
   const ui = sync(h, s);
   const drag = bigDrag(h, s);
   const kind = s.kind === 'roller' ? 'y' : 'x';
-  const body = html`<div class="shd-big${s.hasPos && s.can ? '' : ' fixed'}" data-axis=${kind} @pointerdown=${drag.down} @pointermove=${drag.move} @pointerup=${drag.up} @pointercancel=${drag.up}>${drawing(s, ui)}${s.hasPos && s.can ? html`<span class="cap">${tr('אפשר גם לגרור את הציור')}</span>` : nothing}</div>
+  const body = html`<div class="shd-big${s.hasPos && s.can ? '' : ' fixed'}" data-axis=${kind} @pointerdown=${drag.down} @pointermove=${drag.move} @pointerup=${drag.up} @pointercancel=${drag.up}>${drawing(s, ui)}${s.hasPos && s.can ? html`<span class="shd-cap">${tr('אפשר גם לגרור את הציור')}</span>` : nothing}</div>
     <div class="shd-col"><div class="shd-hd"><div class="shd-t"><h2 class="clamp1">${s.name}</h2><p class="muted clamp1" data-shd-sst>${h.roomById(s.room)?.name ?? ''} · ${statusLine(ui, s, true)}</p></div><button class="rb" data-act="shdClose" aria-label=${tr('סגור')}>${hi('x')}</button></div>
       ${s.hasPos ? html`<div class="shd-lb"><span>${tr('מיקום')}</span></div>${slider(h, s, ui, 'pos')}
         <div class="shd-lb"><span>${tr('מיקומים מועדפים')}</span>${s.favs.length && s.can ? html`<button data-act="shdFavEdit">${sheet.edit ? tr('סיום') : tr('עריכה')}</button>` : nothing}</div>${favRow(h, s, ui)}`
@@ -378,7 +378,9 @@ export const homeShadesStyles = css`
 .shd-big[data-axis="x"] {cursor: ew-resize;}
 .shd-big.fixed {cursor: default;}
 .shd-big svg {inline-size: 86%; block-size: 86%;}
-.shd-big .cap {position: absolute; inset-inline: 0; inset-block-end: .5rem; text-align: center; font-size: .8125rem; color: var(--hs-text-3); pointer-events: none;}
+/* RELEASE-2600-ALL: its own class - sw-home's generic .cap (the photo caption: a dark scrim band, white ink) drew a dark band under this
+   hint in every scheme (light: dark ink on it). Plain secondary ink on the drawing's own surface, in the module's tokens. */
+.shd-big .shd-cap {position: absolute; inset-inline: 0; inset-block-end: .5rem; text-align: center; font-size: .8125rem; font-weight: 500; color: var(--hs-text-2); pointer-events: none;}
 .sheet.bottom .shd-big {aspect-ratio: auto; block-size: 9.375rem;}
 .sheet.bottom .shd-big svg {inline-size: auto; block-size: 88%;}
 .shd-sheet .shd-dim {block-size: 3rem;}
