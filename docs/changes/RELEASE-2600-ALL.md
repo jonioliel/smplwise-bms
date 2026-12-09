@@ -574,3 +574,52 @@ Other branches on origin with a 2.60 / 2.61 name that are **not** part of this t
 `management/tasks.json` has no 2.60 / 2.61 row (nor the 2.59 rows): the 2.60 rows were never registered, so there is no status to
 update. Registering them (tasks, requirements, test catalogue, task cards, as `a81269282` did for 2.58) is left to the lead, best after
 the last release/2590-all merge so the two trains do not append to the same end of `tasks.json` at once.
+
+## 12. Gate run 2600r1 (`gate2580-run2600r1`, 09.12)
+
+### 12.1 Pre-gate work (`506281bf5`..`65b490569`)
+
+| commit | what |
+|---|---|
+| `506281bf5` | Pixel refresh: 42 Linux baselines (43 files incl. the visual-matrix live-wall shot). A targeted pixel run at `34f43b0fc` failed 31 tests, all 1440x900 Settings shots whose changed pixels sit only in the settings side column: FEED-SSRF-NAVFIT-2600 made a side-column row 26 px (was 28) and a sub-row 24 px (was 26) in the short-desktop band. Refreshed with `--update-snapshots=changed` on the failing tests only; visual-matrix settings-diagnostics (light / dark desktop: the same 2 px rows plus LIVE-LOGS / UNMAPPED / MODULE-HEALTH) and live-wall dark tablet (CAMWALL-ONE-ROW-2600's toolbar). After: 574 passed, 89 skipped, 0 failed; visual --touched 72 / 72 |
+| `716c5296f` | Stale test: evidence-wiskey-stations hygiene allows the typed `GET access-control/station-capabilities` read (STATION-CAPS-2600) |
+| `ddddc7432` | Version 2.60.0: config.yaml, Dockerfile label, backend `__version__`; CHANGELOG head 2.60.0 (DRAFT mark and the "still to come" group dropped); `contracts/API_INVENTORY.md` regenerated (1979 -> 1991 routes) |
+| `65b490569` | Shipped UI rebuilt on the runner at `ddddc7432` (`npm run build:addon`, arx-shell-2.60.0, build stamp 2224 files; entry 669,049 B gzip, budget 670,000); `release_check.py`: ready for the owner's approval |
+
+### 12.2 Verdict
+
+Full tier on `release/2600-all` @ `65b490569` (the `--after` report @ `34fcb7918` was partial, so no targeted anchor), 14:13-17:36 UTC,
+202 min. **FAIL: 8 test failures, 0 hard failures, 0 quarantined, 81 flaky** (failed once, passed alone). Backend ruff lane ok (0
+findings); tsc, build, fe_static, release_check, fixture, visual, addon_build green; preview 27444 passed / 6 failed, dev 1160 / 2,
+pixel 525 / 0 (1 flaky).
+
+Environment: the runner was under heavy memory pressure - swap full, load up to 166, and the kernel OOM-killed one
+`chrome-headless` at 15:47 UTC. Mobile tests ran 5-6x slower than on desktop (evidence-tickets-conversation History 37.9 s mobile vs
+6.6 s desktop), and evidence-tickets-drawer :142 [mobile] took 37.4 min in the main run. Most of the 81 flaky are this load.
+
+### 12.3 The 8 failures
+
+| # | test | cause | fix |
+|---|---|---|---|
+| 1-3 | `unit-designtokens-297.spec.ts:203` [desktop, tablet, mobile] | Real (source rule): `shell/sw-app.ts:1489` read `var(--sw-dd-chip-h)` without a fallback; CAMWALL-ONE-ROW-2600 sets that property from script only, so no stylesheet declares it | `a1bec5a50` (0px fallback). PC: 3 / 3 projects pass |
+| 4 | `unit-review-2600b-fixes.spec.ts:87` [mobile] (player explanation panel as a phone sheet) | Stale test, not a product bug. The spec's own stub page had no `<meta name="viewport">`; the mobile project is a Pixel 7 emulation (isMobile), so Chromium laid it out 980 px wide, `innerWidth` 980 > `SHEET_MAX` 599 and the panel opened as the desktop popover. The app's `index.html` has `width=device-width`, so a real phone gets the sheet. Reproduced on the PC (mobile only) | `c3d721701`: the stub carries the app's viewport meta. PC: the spec on desktop / tablet / mobile 9 / 9 (sibling :113 too) |
+| 5 | `evidence-tickets-create-assign.spec.ts:43` [mobile] | Environment (memory pressure): the click on the submit button timed out at 60 s, the retry too, in the OOM window | none. PC preview, `--workers=1`, mobile: passed twice (8.3 s) |
+| 6 | `evidence-tickets-drawer.spec.ts:142` [mobile] | Environment: 37.4 min in the main run, the retry's tab assertion missed its 5 s window | none. PC preview, `--workers=1`, mobile: passed twice (3.2 s); whole file 8 passed, 1 skipped |
+| 7-8 | `evidence-wiskey-package-2590.spec.ts:118` [dev, desktop + mobile] | Stale test after **WISKEY-FEED-2600** (not FEED-SSRF-NAVFIT / FIX-2600, not REVIEW-2600C): the updates-source panel under the packages reads `GET /wiskey/package/feed`; the spec's catch-all `**/api/v1/wiskey/package**` mock answered it with the package view (no `entries`), so `offeredRows()` threw `reading 'filter'` as a page error and `expect(errors).toEqual([])` failed. The wire FeedView always has `entries` | `5c9086933`: the mock answers `/feed*` with a wire-shaped not-configured FeedView. PC Vite dev, `--workers=1`, desktop + mobile: 12 passed, 8 skipped (compare shots, `WP_SHOTS` unset) |
+
+PC checks after the fixes (`C:\cloude\smplwise-2600all`, Node 24.21.0, preview of a local `vite build` into `dist`, not build:addon):
+`npm run typecheck` (tests + scripts) exit 0, `npm run typecheck:app` exit 0, `npm run lint` (src) exit 0 (the two specs are outside the lint scope). The tickets evidence specs
+rewrite `docs/design/evidence/tickets-ui1/*-mobile-*.png` when run; the PC copies were discarded (not committed).
+
+### 12.4 Merged after `65b490569`
+
+| commit | what |
+|---|---|
+| `fec365f0d` -> `98a015731` | `pilot/REVIEW-2600C-FIXES`: the 2.60 review part c, M1-M4 and L1, L2, L5, L6, L7 (area camera-page trim reset per area; chunk-load failure states for the push help, the notification detail and the camera picker; 44 px hit boxes on the wall keys; ResizeObserver work on rAF; forced-colors focus) |
+| `a1bec5a50` | Token fix: `--sw-dd-chip-h` gets a 0px fallback (failure 1-3) |
+| `5c9086933` | Gate fix: evidence-wiskey-package-2590 answers `/feed` (failures 7-8) |
+| `c3d721701` | Gate fix: unit-review-2600b-fixes stub page with the viewport meta (failure 4) |
+
+The shipped UI (`smplwise_vms/www`) is still the `65b490569` build: REVIEW-2600C-FIXES and `a1bec5a50` change `frontend/src`, so the
+lead rebuilds it on the runner (`build:addon`) before the `--after` re-run:
+`~/gate2/release_gate2.sh release/2600-all --after /home/sw/smplwise-results/gate_release-2600-all_65b490569.json`.
