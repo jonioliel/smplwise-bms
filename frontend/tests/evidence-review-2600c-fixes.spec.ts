@@ -112,6 +112,7 @@ for (const coarse of [false, true]) {
       await page.keyboard.press('Tab');
       const ring = await page.locator('live-wall [data-wall-full-open]').evaluate((b) => ({ own: getComputedStyle(b).outlineStyle, drawn: getComputedStyle(b, '::before').outlineStyle, fv: b.matches(':focus-visible') }));
       if (ring.fv) expect(ring).toEqual({ own: 'none', drawn: 'solid', fv: true });
+      await settle(page);
       expect(await page.evaluate(() => document.scrollingElement!.scrollHeight - innerHeight), 'no page scroll').toBeLessThanOrEqual(1);
       expect(errors).toEqual([]);
     });

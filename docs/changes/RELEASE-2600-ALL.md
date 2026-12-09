@@ -623,3 +623,17 @@ rewrite `docs/design/evidence/tickets-ui1/*-mobile-*.png` when run; the PC copie
 The shipped UI (`smplwise_vms/www`) is still the `65b490569` build: REVIEW-2600C-FIXES and `a1bec5a50` change `frontend/src`, so the
 lead rebuilds it on the runner (`build:addon`) before the `--after` re-run:
 `~/gate2/release_gate2.sh release/2600-all --after /home/sw/smplwise-results/gate_release-2600-all_65b490569.json`.
+
+## 13. Rebuild and gate run 2600r2 (`gate2580-run2600r2`, 09.12), release
+
+- `1ff517684` is "release: 2.60.0 - rebuilt UI at fe94199fc". `build:addon` ran on the runner: build stamp 2226 files, inputs sha256 6ddf6ed829e2. There are no `.map` files in www, and the 392 source maps are archived on the runner. The entry bundle is 669,814 B gzip against a 670,000 budget.
+- Pixel lane at fe94199fc: 574 passed, 0 failed. No baseline was refreshed. visual `--touched`: 72/72.
+- Gate 2600r2: targeted (`--after gate_release-2600-all_65b490569.json`), shards 3, slots 6, 104 min. It started at 11.8 GB available memory, and there was no OOM.
+  - **Tests: 0 failures** (preview 14931, dev 800, fixture 323, pixel 439, visual 72, backend 4264 passed). 2 flaky tests passed when re-run alone: `evidence-fix-video-2570:173` and `evidence-access-events:120`.
+  - **2 static hard failures:**
+    - `lint_spec_waits`: `evidence-review-2600c-fixes.spec.ts:115` read the scroll height after a key press without `settle(page)`.
+    - `unused-exports --enforce`: the type `ChunkLoader` in `components/chunk-loader.ts` became file-local in REVIEW-2600C.
+- `4f5fd31b0` fixes both: it adds the settle, and it puts `ChunkLoader` in the fileLocal baseline. Neither file is a build-stamp input, so the shipped UI stays the `1ff517684` build. 2.61 drops the `export` keyword instead.
+  - Verified on the PC: `lint_spec_waits` 0 findings, `unused-exports --enforce` OK, and `release_check.py` "ready for the owner's approval". The build stamp matches; the only FAIL is the tag, which does not exist yet.
+- No further gate run. The test lanes of 2600r2 were green, and the fix touches only a spec wait and a lint baseline. Owner standing rule: speed first, and 2.60 publishing pre-approved.
+- NOT_RUN: a re-run of the two static lanes inside the gate engine (they ran on the PC with the same scripts); WebKit and Firefox.

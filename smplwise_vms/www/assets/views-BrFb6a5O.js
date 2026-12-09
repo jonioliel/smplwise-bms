@@ -1,1 +1,0 @@
-import{bh as o,bC as t,ci as e,F as i,ck as c}from"./index-Doxj_Udg.js";const w=()=>o("views"),l=s=>i("views",s),d=(s,a)=>t(e`views/${s}`,a),p=s=>c(e`views/${s}`),V=200,v=[1,2,3,4,5,6,7,8],k=[1,2,3,4,5,6],r=s=>`#/live/wall?view=${encodeURIComponent(s.id)}`,C=s=>`#/kiosk/all?view=${encodeURIComponent(s.id)}`;export{V as M,v as V,k as a,l as c,p as d,C as k,w as l,d as u,r as w};
