@@ -306,7 +306,7 @@ def test_tls_token_is_never_free_text():
     import ssl
 
     err = ssl.SSLError(1, "x")
-    err.reason = "certificate for 10.1.2.3 refused"
+    err.reason = "certificate for 192.0.2.3 refused"
     assert pisr.tls_token(err) is None
 
 
@@ -417,7 +417,7 @@ def test_frigate_bare_handshake_gets_the_same_reason(settings, monkeypatch):
 
 
 def test_reason_is_never_free_text():
-    assert connection_probe._failed("source_unavailable", "10.0.0.1 refused") == {"ok": False, "code": "source_unavailable"}
+    assert connection_probe._failed("source_unavailable", "192.0.2.1 refused") == {"ok": False, "code": "source_unavailable"}
     assert connection_probe._failed("source_error", "port_closed") == {"ok": False, "code": "source_error"}
 
 
