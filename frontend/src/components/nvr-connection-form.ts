@@ -106,6 +106,8 @@ export class NvrConnectionForm extends LitElement {
   @state() private lastTest: TestResult | null = null;
   @state() private dismissed: string[] = [];
   @state() private advancedOpen = false;
+  /** RECORDER-PUSH-HELP-2600: the "איך מגדירים?" dialog of a Provision-ISR recorder's events mode (its code loads on the first press). */
+  @state() private pushHelp = false;
 
   /** Phone: 44 px targets (the large button size) - the product's touch rule; elsewhere the compact size. */
   private readonly mq = window.matchMedia('(max-width: 767px)');
@@ -415,7 +417,7 @@ export class NvrConnectionForm extends LitElement {
       const cur = String(d.extra[key] ?? f.options?.[0]?.[0] ?? '');
       return html`<sw-field label=${label}><select data-conn-field=${key} @change=${(e: Event) => this.setDraft({ extra: { ...d.extra, [key]: (e.target as HTMLSelectElement).value } })}>
         ${(f.options ?? []).map(([val, lab]) => html`<option value=${val} ?selected=${val === cur}>${optionLabel(key, val, lab)}</option>`)}
-      </select></sw-field>`;
+      </select>${key === 'event_mode' && d.vendor === 'provision_isr' && this.context !== 'add' ? html`<button type="button" slot="message" class="linkbtn helplink" data-conn-push-help aria-haspopup="dialog" @click=${() => this.openPushHelp()}>${tr('איך מגדירים?')}</button>` : nothing}</sw-field>`;
     }
     if (f.kind === 'bool') {
       return html`<label class="chk"><sw-toggle size="sm" labelHidden in-label label=${label} data-conn-field=${key} .checked=${d.extra[key] === true} @change=${(e: Event) => this.setDraft({ extra: { ...d.extra, [key]: toggled(e) } })}></sw-toggle>${label}</label>`;
@@ -425,6 +427,11 @@ export class NvrConnectionForm extends LitElement {
     const set = (s: string) => this.setDraft(key === 'host' ? { host: s } : key === 'http_port' ? { http_port: s } : key === 'rtsp_port' ? { rtsp_port: s } : key === 'username' ? { username: s } : { extra: { ...d.extra, [key]: s } });
     // PROVISION-TEST-CLARITY-2590: an empty HTTPS port means 443 - the placeholder says so
     return html`<sw-field label=${label}><input data-ltr data-conn-field=${key} aria-invalid=${this.invalidField === key ? 'true' : 'false'} type=${isPort ? 'number' : 'text'} inputmode=${isPort ? 'numeric' : 'text'} placeholder=${FIELD_PLACEHOLDER[key] ?? ''} autocomplete="off" autocapitalize="off" spellcheck="false" .value=${value} @input=${(e: Event) => set((e.target as HTMLInputElement).value)} /></sw-field>`;
+  }
+
+  /** RECORDER-PUSH-HELP-2600: the push setup steps (components/recorder-push-help.ts, loaded on the first press). */
+  private openPushHelp() {
+    void import('./recorder-push-help').then(() => (this.pushHelp = true));
   }
 
   /** Write-only: a stored password is "הוגדרה סיסמה" with "שנה"; the input only ever holds what is being typed now. */
@@ -530,6 +537,7 @@ export class NvrConnectionForm extends LitElement {
       ${this.editing && hasConnection && v.vendor !== 'none' && this.context === 'settings' ? html`<div class="actions"><sw-button size=${this.btn} variant="danger" icon="trash" data-conn-remove ?disabled=${this.busy !== ''} @click=${() => { this.word = ''; this.removeOpen = true; }}>${tr('הסר NVR')}</sw-button></div>` : nothing}
       ${this.msg ? html`<div class=${`line ${this.msg.tone}`} role=${this.msg.tone === 'err' ? 'alert' : 'status'} data-conn-msg>${this.msg.text}</div>` : nothing}
       ${this.stale ? html`<div class="actions"><sw-button size=${this.btn} icon="refresh" data-conn-reload @click=${() => void this.load()}>${tr('טען מחדש')}</sw-button></div>` : nothing}
+      ${this.pushHelp ? html`<recorder-push-help open recorder-id=${this.recorderId} @close=${() => (this.pushHelp = false)}></recorder-push-help>` : nothing}
       ${this.untestedOpen
         ? html`<sw-dialog open heading=${tr('שמירה בלי בדיקת חיבור')} subheading=${tr('לא ניתן להתחבר ל־NVR כרגע')} data-conn-untested-dialog @close=${() => (this.untestedOpen = false)}>
             <sw-field label=${tr('לאישור הקלידו „{word}”', { word: confirmWord('nvr_save_untested') })}><input data-ltr data-conn-untested-word autocomplete="off" .value=${this.word} @input=${(e: Event) => (this.word = (e.target as HTMLInputElement).value)} /></sw-field>
@@ -611,6 +619,14 @@ export class NvrConnectionForm extends LitElement {
       font-size: var(--sw-fs-sm);
       color: var(--sw-text-2);
       min-block-size: 44px;
+    }
+    .linkbtn.helplink {
+      display: flex;
+      align-items: center;
+      inline-size: fit-content;
+      margin-inline-end: auto;
+      padding-inline: 0;
+      min-inline-size: 0;
     }
     .linkbtn {
       all: unset;
