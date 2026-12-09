@@ -139,6 +139,38 @@ object DeviceKeyPolicy {
 
     fun otherSlot(alias: String, active: String): String = if (active == alias) alias + "_b" else alias
 
+    /**
+     * ANDROID-211: the entry that holds the ACTIVE key, from the stored slot name. Anything that is not one of [slots] (nothing stored:
+     * a phone upgraded from 2.1.0 or earlier, whose key lives in [alias]; a damaged preference) means [alias].
+     */
+    fun activeSlot(alias: String, stored: String?): String = stored?.takeIf { it in slots(alias) } ?: alias
+
+    private val fpRe = Regex("^[0-9a-f]{16}$")
+
+    /**
+     * ANDROID-211: the fingerprint prefix of the key that waits for the server - only when its Keystore entry exists AND [create]
+     * recorded its fingerprint. An entry without a recorded fingerprint (an old key whose deletion failed after a promotion, a create
+     * cut short between the Keystore and the preferences) is not a waiting key: it is never signed with for a registration, never
+     * promoted, and the next create replaces it.
+     */
+    fun waitingFp(entryExists: Boolean, storedFp: String?): String? = storedFp?.takeIf { entryExists && fpRe.matches(it) }
+
+    /** FIX-SA3-2571 (review 6 R6SM-12): a new key may replace a waiting one only when the page names it (`replaceFp`). */
+    fun mayCreate(waitingFp: String?, replaceFp: String?): Boolean = waitingFp == null || replaceFp == waitingFp
+
+    enum class Promote { PROMOTE, ALREADY_ACTIVE, REFUSE }
+
+    /**
+     * ANDROID-211: what `setKeyId(keyId)` does. The server never gives two keys the same id, so the active key's own id is a no-op
+     * success even while a key waits (it is never promoted under the old key's id); otherwise only a waiting key is promoted.
+     */
+    fun promoteOf(keyId: String?, waitingFp: String?, activeExists: Boolean, activeId: String?): Promote = when {
+        !isKeyId(keyId) -> Promote.REFUSE
+        activeExists && activeId == keyId -> Promote.ALREADY_ACTIVE
+        waitingFp != null -> Promote.PROMOTE
+        else -> Promote.REFUSE
+    }
+
     /** The 16-hex SHA-256 prefix of a key's SubjectPublicKeyInfo DER - what the server lists as `fp` (services/device_keys.view). */
     fun fingerprintPrefix(spki: ByteArray): String =
         MessageDigest.getInstance("SHA-256").digest(spki).take(8).joinToString("") { "%02x".format(it) }
@@ -195,19 +227,19 @@ object DeviceKey {
 
     /** FIX-SA3-2571 (SA3-01): the Keystore entry that holds the ACTIVE key of [alias] (the server's confirmed key). */
     private fun activeEntry(context: Context, alias: String): String =
-        prefs(context).getString("$alias.entry", null)?.takeIf { it in DeviceKeyPolicy.slots(alias) } ?: alias
+        DeviceKeyPolicy.activeSlot(alias, prefs(context).getString("$alias.entry", null))
 
     private fun pendingEntry(context: Context, alias: String): String = DeviceKeyPolicy.otherSlot(alias, activeEntry(context, alias))
 
     /** The active key of this server exists on the phone. */
     fun exists(context: Context, alias: String): Boolean = has(activeEntry(context, alias))
 
-    /** A new key waits for the server's confirmation (created, not yet promoted). */
-    fun pending(context: Context, alias: String): Boolean = has(pendingEntry(context, alias))
-
-    /** The waiting key's `fp` (16 hex), or null when none waits. */
+    /** The waiting key's `fp` (16 hex), or null when none waits (ANDROID-211: the entry AND its recorded fingerprint). */
     fun pendingFp(context: Context, alias: String): String? =
-        if (pending(context, alias)) prefs(context).getString("$alias.pendingFp", null) else null
+        DeviceKeyPolicy.waitingFp(has(pendingEntry(context, alias)), prefs(context).getString("$alias.pendingFp", null))
+
+    /** A new key waits for the server's confirmation (created, not yet promoted). */
+    fun pending(context: Context, alias: String): Boolean = pendingFp(context, alias) != null
 
     fun canSign(activity: AppCompatActivity, kind: String): Boolean =
         BiometricManager.from(activity).canAuthenticate(authenticators(kind)) == BiometricManager.BIOMETRIC_SUCCESS
@@ -248,10 +280,16 @@ object DeviceKey {
 
     /**
      * FIX-SA3-2571 (SA3-01): the server confirmed the waiting key as [keyId] - it becomes the active key, and only now the previous
-     * active key is deleted. False when no key waits (nothing changes). [keyId] equal to the active key's id is a no-op success.
+     * active key is deleted. False when no key waits (nothing changes). [keyId] equal to the active key's id is a no-op success
+     * (DeviceKeyPolicy.promoteOf).
      */
     fun promote(context: Context, alias: String, keyId: String): Boolean {
-        if (!pending(context, alias)) return exists(context, alias) && keyId(context, alias) == keyId
+        val activeExists = exists(context, alias)
+        when (DeviceKeyPolicy.promoteOf(keyId, pendingFp(context, alias), activeExists, if (activeExists) keyId(context, alias) else null)) {
+            DeviceKeyPolicy.Promote.REFUSE -> return false
+            DeviceKeyPolicy.Promote.ALREADY_ACTIVE -> return true
+            DeviceKeyPolicy.Promote.PROMOTE -> Unit
+        }
         val old = activeEntry(context, alias)
         val next = pendingEntry(context, alias)
         val p = prefs(context)
@@ -339,6 +377,8 @@ object DeviceKey {
              onDone: (Outcome) -> Unit) {
         val kind = if (waiting) prefs(activity).getString("$alias.pendingKind", null) ?: DeviceKeyPolicy.AUTH_BIOMETRIC else kind(activity, alias)
         val entry = if (waiting) pendingEntry(activity, alias) else activeEntry(activity, alias)
+        // ANDROID-211: a registration is signed only by the key create() recorded - never by a leftover entry without a fingerprint
+        if (waiting && pendingFp(activity, alias) == null) return onDone(Outcome.Failed("no_key"))
         val signature = try {
             val key = keyStore().getKey(entry, null) as? PrivateKey ?: return onDone(Outcome.Failed("no_key"))
             Signature.getInstance("SHA256withECDSA").apply { initSign(key) }

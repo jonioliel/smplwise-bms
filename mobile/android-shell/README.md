@@ -10,7 +10,7 @@ Operator and customer guide in Hebrew: `docs/operations/ARX_ANDROID_SHELL_HE.md`
 | | |
 |---|---|
 | Package id | `com.smplwise.arx.app` (not the TWA's, so both install side by side during the trial) |
-| App name / version | SmplWise Arx, versionName `2.0.2`, versionCode `arxVersionCode` (3) |
+| App name / version | SmplWise Arx, versionName `2.1.1`, versionCode `arxVersionCode` (5) |
 | Screens | `ServersActivity` (launcher: the server list and the app's settings), `WebActivity` (one server, full screen) |
 | Toolchain | AGP 8.9.1, Kotlin 2.2.0, Gradle 8.11.1 (wrapper, checksum-pinned), compileSdk 36, targetSdk 35, minSdk 26, JDK 17 |
 | Libraries | `androidx.webkit` 1.14.0, `androidx.biometric` 1.1.0, `androidx.core:core-splashscreen` 1.0.1, `androidx.activity` 1.10.1, `androidx.appcompat` 1.7.0, Material Components 1.12.0 - nothing else |
@@ -251,8 +251,8 @@ landing page outside `/arx/`) and logged every request with its Cookie and User-
 | `arxHost` | a server added once on the first start (bare hostname) | empty |
 | `arxPath` | that server's path, with both slashes | `/arx/` |
 | `arxServerName` | that server's display name | its hostname |
-| `arxVersionCode` | integer; raise it for every APK you hand out | `3` |
-| `arxVersionName` | shown in app info and as `ArxApp.version` | `2.0.2` |
+| `arxVersionCode` | integer; raise it for every APK you hand out | `5` |
+| `arxVersionName` | shown in app info and as `ArxApp.version` | `2.1.1` |
 
 ## Build
 
@@ -303,8 +303,21 @@ Check a built APK:
 `app/src/test/` (plain JVM, `testDebugUnitTest`): `ServerUrlsTest` (the normaliser, http upgrade, candidates, link
 matching, the TWA review's M1/M2/L4 cases), `WebPolicyTest` (navigation scope, schemes, subframes, the bridge's origin
 check, the permission policy), `DeepLinksTest` (`arx://` parsing and routing), `ShellPoliciesTest` (app-lock timing,
-insets, bar colours, error mapping, file types and names, the injected script). The web side's detection has its own
-spec: `frontend/tests/unit-android-app.spec.ts`.
+insets, bar colours, error mapping, file types and names, the injected script, the lock-delay rule, what deleting a server
+forgets), `DeviceKeyPolicyTest` (the phone key: which payloads the app signs, the prompt line from the signed action, the
+attestation challenge, the two Keystore slots, the waiting key's fingerprint, the create / promote decisions). The web
+side's detection has its own spec: `frontend/tests/unit-android-app.spec.ts`.
+
+## Phone key (2.1.1)
+
+Since Arx 2.58 the page registers a phone key only in an app whose bridge (`window.ArxApp.deviceKey`) says
+`signedPrompt: true` and `atomicKeys: true` (`frontend/src/api/factor-screens.ts`, `deviceKeyEnrolment()`); an older app is
+told to update to `PHONE_KEY_APP_VERSION` (2.1.1). The check is by capability, not by the version string. In 2.1.1
+(FIX-SA3-2571, ANDROID-211) every server has two Keystore entries, `<alias>` and `<alias>_b`: `create` makes the new key in
+the entry that is not active (an older waiting key is replaced only when the page names it with `replaceFp`), a `register`
+payload is signed by that waiting key, and `setKeyId` makes it the active key and only then deletes the previous one.
+`status()` answers `pending` / `pendingFp` (the 16-hex SHA-256 prefix of the waiting key's SPKI, the server's `fp`), so the
+page can adopt a registration whose answer was lost. A key made by 2.1.0 or earlier stays in `<alias>` and keeps working.
 
 ## Icons
 

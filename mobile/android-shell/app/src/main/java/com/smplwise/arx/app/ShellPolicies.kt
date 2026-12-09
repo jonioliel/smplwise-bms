@@ -43,11 +43,6 @@ object LockPolicy {
     enum class AuthState { PROMPT, SWITCH_OFF, STAY_LOCKED }
 
     /**
-     * What the lock does with the phone's answer to "can you authenticate?" (security review L4): prompt when it can;
-     * switch the lock off only when the phone has no screen lock or biometrics at all any more; for anything else
-     * (hardware busy or unavailable, a security update pending) stay locked and let the user try again.
-     */
-    /**
      * FIX-SA3-2571 (fourth deep review SA4-04): changing the "lock after" delay. A LONGER delay weakens the lock just like switching it
      * off, so it needs the phone to confirm the user first; a shorter one (stronger) does not.
      */
@@ -60,6 +55,11 @@ object LockPolicy {
      */
     fun mayTurnOffWithoutPrompt(state: AuthState): Boolean = state == AuthState.SWITCH_OFF
 
+    /**
+     * What the lock does with the phone's answer to "can you authenticate?" (security review L4): prompt when it can;
+     * switch the lock off only when the phone has no screen lock or biometrics at all any more; for anything else
+     * (hardware busy or unavailable, a security update pending) stay locked and let the user try again.
+     */
     fun onAuthState(canAuthenticate: Boolean, noneEnrolled: Boolean): AuthState = when {
         canAuthenticate -> AuthState.PROMPT
         noneEnrolled -> AuthState.SWITCH_OFF

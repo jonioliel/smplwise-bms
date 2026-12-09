@@ -353,7 +353,7 @@ class WebActivity : LockedActivity() {
                 // FIX-SA3-2571 (review 6 R6SM-12): a key already waits - the server may have registered it (a lost answer). It is replaced
                 // only when the page names it (`replaceFp`), i.e. after the page read the list and the server does not hold it.
                 val waiting = DeviceKey.pendingFp(this, alias)
-                if (waiting != null && msg.optString("replaceFp") != waiting) return fail("pending")
+                if (!DeviceKeyPolicy.mayCreate(waiting, msg.optString("replaceFp"))) return fail("pending")
                 io.execute {
                     val result = try {
                         DeviceKey.create(this, alias, kind, challenge)
