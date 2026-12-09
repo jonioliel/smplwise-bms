@@ -54,10 +54,35 @@ export function parseOffer(body: unknown): AndroidOffer | null {
 }
 
 const TEXT = {
-  // i18n-keep: the Hebrew side of a table whose English is beside it
-  he: { link: 'הורדת אפליקציית Android', version: 'גרסה', sha: 'SHA-256 לאימות' },
-  en: { link: 'Download the Android app', version: 'Version', sha: 'SHA-256 to verify' },
+  // i18n-keep-start: the Hebrew side of a table whose English is beside it
+  he: {
+    link: 'הורדת אפליקציית Android', version: 'גרסה', sha: 'SHA-256 לאימות',
+    reinstall: 'חתימה חדשה: בטלפון עם האפליקציה הישנה יש להסיר אותה לפני ההתקנה.',
+  },
+  // i18n-keep-end
+  en: {
+    link: 'Download the Android app', version: 'Version', sha: 'SHA-256 to verify',
+    reinstall: 'New signature: on a phone with the old app, uninstall it before installing this one.',
+  },
 } as const;
+
+/**
+ * ANDROID-STAGE-2610: app 2.1.1 is signed with a NEW key (the 2.0.x key was lost). Android installs an update only over an
+ * app with the same signing certificate, so a phone that still has a 2.0.x app must uninstall it first. Every version from
+ * this one on carries the new key, so the note stays for them too (a phone may still hold a 2.0.x app).
+ */
+export const NEW_SIGNATURE_SINCE: readonly [number, number, number] = [2, 1, 1];
+
+/** Pure: does this offered version need the "uninstall the old app first" note? An unknown or unparsable version gets none. */
+export function needsReinstallNote(version: string | null | undefined): boolean {
+  const m = /^(\d+)\.(\d+)\.(\d+)(?![\d])/.exec((version ?? '').trim());
+  if (!m) return false;
+  const v = [Number(m[1]), Number(m[2]), Number(m[3])];
+  for (let i = 0; i < 3; i++) {
+    if (v[i] !== NEW_SIGNATURE_SINCE[i]) return v[i] > NEW_SIGNATURE_SINCE[i];
+  }
+  return true;
+}
 
 /** Pure: a file size as megabytes with one decimal ("12.3 MB"), '' for an unknown size. */
 export function formatSize(bytes: number): string {
@@ -65,7 +90,7 @@ export function formatSize(bytes: number): string {
 }
 
 /** Pure: the offer's strings in Hebrew (the default) or English (a browser that asks for English). */
-export function offerText(lang: string | null | undefined): { readonly link: string; readonly version: string; readonly sha: string } {
+export function offerText(lang: string | null | undefined): { readonly link: string; readonly version: string; readonly sha: string; readonly reinstall: string } {
   return /^en\b/i.test(lang ?? '') ? TEXT.en : TEXT.he;
 }
 

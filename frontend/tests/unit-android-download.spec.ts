@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { BUNDLED_PATH, formatSize, isAndroidUserAgent, loadAndroidOffer, offerText, parseOffer } from '../src/arx/android-download';
+import { BUNDLED_PATH, NEW_SIGNATURE_SINCE, formatSize, isAndroidUserAgent, loadAndroidOffer, needsReinstallNote, offerText, parseOffer } from '../src/arx/android-download';
 
 // Owner request 2026-10-06: the sign-in page's "download the Android app" offer. The user-agent decision over a table of real
 // strings, the parsing of the public answer (an https address, or the add-on's own bundled APK route) and the "no request off Android"
@@ -72,6 +72,19 @@ test('offerText: Hebrew by default, English for an English browser', () => {
   expect(offerText(undefined).link).toBe('הורדת אפליקציית Android');
   expect(offerText('en-US').link).toBe('Download the Android app');
   expect(offerText('en').sha).toContain('SHA-256');
+});
+
+test('ANDROID-STAGE-2610: the new-signature note from 2.1.1 on, in Hebrew and English', () => {
+  expect(NEW_SIGNATURE_SINCE).toEqual([2, 1, 1]);
+  for (const v of ['2.1.1', '2.1.2', '2.2.0', '3.0.0', '2.10.0', '2.1.10', ' 2.1.1 ', '2.1.1-rc1', '2.1.1 beta']) {
+    expect(needsReinstallNote(v), v).toBe(true);
+  }
+  for (const v of ['2.1.0', '2.0.2', '1.9.9', '0.9.1', '1.4.2', '', '2.1', 'abc', '21.1x', null, undefined]) {
+    expect(needsReinstallNote(v), String(v)).toBe(false);
+  }
+  expect(offerText('he-IL').reinstall).toContain('חתימה חדשה');
+  expect(offerText('he-IL').reinstall).toContain('להסיר');
+  expect(offerText('en-US').reinstall).toMatch(/^New signature: .*uninstall it before installing/);
 });
 
 test('loadAndroidOffer makes no request off Android or inside the app, and answers null on any failure', async () => {
