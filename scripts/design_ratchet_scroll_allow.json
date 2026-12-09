@@ -1342,6 +1342,13 @@
    "kind": "dialog",
    "screen": "camera player - the explanation panel (popover / phone bottom sheet)",
    "reason": "PLAYER-HA2612-2590: the opaque panel is capped to the viewport; on a very short window its body scrolls, never the screen"
+  },
+  {
+   "file": "screens/devices-camera-picker.ts",
+   "selector": ".scroll",
+   "kind": "picker",
+   "screen": "devices - camera picker, multi mode (the area layout editor's \"add cameras\")",
+   "reason": "AREA-CAMS-PAGING-2600: in multi mode one wrapper holds every recorder group and the list scrolls there instead of in each group's listbox ([role='listbox'] is overflow: visible in multi mode); a capped choice list (min(56vh, 520px)) inside the editor's dialog, never the screen"
   }
  ]
 }

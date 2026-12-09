@@ -220,7 +220,7 @@ export class DevicesCameraPicker extends LitElement {
       display: grid;
       place-items: center;
       flex: none;
-      color: var(--sw-on-accent, #fff);
+      color: var(--sw-text-inverse); /* the app's ink on the accent (design ratchet: no colour literal) */
     }
     button.opt[aria-selected='true'] .chk {
       background: var(--sw-accent);
@@ -254,7 +254,7 @@ export class DevicesCameraPicker extends LitElement {
       border: 1px solid var(--sw-accent);
       border-radius: var(--sw-r-sm);
       background: var(--sw-accent);
-      color: var(--sw-on-accent, #fff);
+      color: var(--sw-text-inverse); /* the app's ink on the accent (design ratchet: no colour literal) */
       cursor: pointer;
     }
     button.add:disabled {
