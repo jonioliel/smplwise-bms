@@ -22,7 +22,10 @@ package com.smplwise.arx.app
  *    chain to send as the registration's `attestation` field. FIX-PHONEKEY-2570 (second deep review SA2-02): `sign(payload)` sends the
  *    payload only - the phone's prompt is built by the app from the signed payload itself (DeviceKeyPolicy.promptOf), a second
  *    argument of the page is dropped here and never reaches the app; `signedPrompt: true` tells the page this app does so - the page
- *    offers the phone-key registration only to such an app)
+ *    offers the phone-key registration only to such an app. FIX-SA3-2571 (SA3-01): `atomicKeys: true` - `create` makes the new key
+ *    beside the active one and `setKeyId` replaces the active key only after the server confirmed the new one; `status()` also
+ *    answers `pending` / `pendingFp` (a new key waiting for the server, its 16-hex fingerprint prefix). The page offers the
+ *    registration only to such an app)
  *
  *    and the helper for downloads the page builds (`blob:` URLs, e.g. the audit CSV): the WebView's download callback
  *    cannot fetch a blob and the site's CSP (`connect-src`) refuses a fetch of it, so the script keeps the most recent
@@ -107,8 +110,12 @@ object BridgeScript {
           pauseAll();
           stopCapture();
           contexts.forEach(function (c) { try { c.suspend(); } catch (x) {} });
+          // FIX-SA3-2571 (fourth deep review SA4-03): no control of the page can be reached (a screen reader, switch access, a
+          // keyboard) while locked; the app also hides the page from accessibility under the cover (LockedActivity)
+          try { document.documentElement.inert = true; } catch (x) {}
         } else if (t === tok) {
           locked = false; // nothing resumes by itself: the page decides
+          try { document.documentElement.inert = false; } catch (x) {}
         }
         return locked;
       }
@@ -185,11 +192,12 @@ object BridgeScript {
   }
   var deviceKey = Object.freeze({
     status: function () { return ask({ type: 'deviceKeyStatus' }); },
-    create: function (o) { return ask({ type: 'deviceKeyCreate', authKind: String((o && o.authKind) || ''), payload: String((o && o.payload) || '') }); },
+    create: function (o) { return ask({ type: 'deviceKeyCreate', authKind: String((o && o.authKind) || ''), payload: String((o && o.payload) || ''), replaceFp: String((o && o.replaceFp) || '') }); },
     sign: function (payload) { return ask({ type: 'deviceKeySign', payload: String(payload) }); },
     setKeyId: function (k) { return ask({ type: 'deviceKeySetId', keyId: String(k) }); },
     remove: function () { return ask({ type: 'deviceKeyDelete' }); },
-    signedPrompt: true
+    signedPrompt: true,
+    atomicKeys: true
   });
   Object.defineProperty(window, 'ArxApp', {
     value: Object.freeze({

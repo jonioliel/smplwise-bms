@@ -82,6 +82,7 @@ def test_a_corrupt_stored_row_offers_nothing(arx):  # noqa: F811
 
 import dataclasses
 import hashlib
+from pathlib import Path
 
 APK_BYTES = b"PK\x03\x04" + bytes(range(256)) * 40
 APK_SHA = hashlib.sha256(APK_BYTES).hexdigest()
@@ -118,6 +119,26 @@ def test_absent_file_offers_nothing_and_the_route_is_404(arx, tmp_path):  # noqa
 def test_bundled_offer_carries_computed_hash_size_version(bundled):
     a = _offer(bundled)["android"]
     assert a == {"url": "api/v1/auth/app-download/file", "version": "1.4.2", "sha256": APK_SHA, "size": len(APK_BYTES), "bundled": True}
+
+
+STAGED = Path(__file__).resolve().parents[2] / "downloads"  # smplwise_vms/downloads (scripts/stage_apk.py; gitignored)
+
+
+@pytest.mark.skipif(not (STAGED / "SmplWiseArx.apk.json").is_file(), reason="no release APK staged (scripts/stage_apk.py)")
+def test_staged_release_apk_is_offered_with_its_sidecar_version(arx):  # noqa: F811
+    """ANDROID-STAGE-2610: when a release APK is staged in the build context, the public offer reports exactly the sidecar's
+    version and the file's real hash and size, and the file route serves it. Runs only where an APK was staged (never in CI)."""
+    meta = json.loads((STAGED / "SmplWiseArx.apk.json").read_text(encoding="utf-8"))
+    data = (STAGED / "SmplWiseArx.apk").read_bytes()
+    app_download.reset_cache_for_tests()
+    arx.app.state.settings = dataclasses.replace(arx.app.state.settings, downloads_dir=STAGED)
+    a = _offer(arx)["android"]
+    assert a == {"url": "api/v1/auth/app-download/file", "version": meta["version"], "sha256": hashlib.sha256(data).hexdigest(),
+                 "size": len(data), "bundled": True}
+    assert meta["sha256"] == a["sha256"]
+    h = arx.client.head("/arx/api/v1/auth/app-download/file")
+    assert h.status_code == 200 and h.headers["content-length"] == str(len(data))
+    assert h.headers["content-disposition"] == f'attachment; filename="SmplWiseArx-{meta["version"]}.apk"'
 
 
 def test_download_headers_body_and_etag(bundled):
