@@ -4,10 +4,14 @@ import '../components/sw-card';
 import '../components/sw-button';
 import '../components/sw-field';
 import '../components/sw-icon';
+import '../components/sw-toggle';
+import { toggled } from '../components/toggle-value';
 import { describeError } from '../api/client';
 import { getSettings, patchSettings, type ProductSettings } from '../api/media';
 import { invalidateSettings } from '../api/prefs';
-import { can, isApi } from '../api/session';
+import { can, isApi, session } from '../api/session';
+import { systemAdminOf } from '../api/system-admin';
+import { sct as capsText } from '../i18n/station-caps';
 import { MAX_PHRASES, MAX_PHRASE_LENGTH, POLICY_DEFAULTS, POLICY_KEYS, parsePolicy } from './wiskey-stations-logic';
 import { PHRASES_STORED_MAX, mediaOptions, phrasePreview } from '../access-control/parity-logic';
 import {
@@ -63,6 +67,9 @@ const DEFAULTS: Record<DisplayKey, string> = {
   [TTS_LANGUAGE_KEY]: '',
 };
 
+/** STATION-CAPS-SETTING-2600: the administrator's key (services/wiskey_station_caps.ONLY_WHEN_READ_KEY): `on` (default) | `off`. */
+const CAPS_KEY = 'access.station_caps_only_when_read';
+
 /** TTS-DEFAULT-ENGINE-2400: where WisKey's engine list stands for the fixed-engine rows (read only by who may change them). */
 type EnginesState = 'idle' | 'loading' | 'ready' | 'unavailable';
 
@@ -93,6 +100,14 @@ type EnginesState = 'idle' | 'loading' | 'ready' | 'unavailable';
  * preselection of every announcement dialog (api/tts-default.ts). The choices come from WisKey's engine list (`GET intercom/tts/engines`,
  * read only by who may change the setting); a saved engine WisKey no longer lists stays selected and is named as not available - never
  * replaced by another. Changing the engine keeps the language only when the new engine supports it. Saved and audited like the other rows.
+ *
+ * STATION-CAPS-SETTING-2600: "כשאי אפשר לקרוא את יכולות העמדה, להציג רק מה שנקרא בפועל" - the system administrator's switch over
+ * `access.station_caps_only_when_read` (STATION-CAPS-FIX-2600), until now a `PATCH /settings`-only key. The switch says the owner's
+ * sentence, so it is ON when the stored key is `off` (strict: what needs a capability is hidden until a read succeeds) and OFF - the
+ * default - when it is `on` (a failed read with nothing verified before keeps the door, talk and video buttons as before, with a note).
+ * Only a system administrator changes the key (routers/settings_patch/modules.station_caps_only_when_read: anyone else gets an audited
+ * 403), so the row is drawn only for one; it is saved at once on its own (one key per request, like Settings › בקרת כניסה › מדיניות),
+ * never with the card's draft, and the switch moves only after the server confirmed (`controlled`).
  */
 @customElement('system-access-display')
 export class SystemAccessDisplay extends LitElement {
@@ -114,6 +129,11 @@ export class SystemAccessDisplay extends LitElement {
   /** TTS-DEFAULT-ENGINE-2400: WisKey's engine list for the fixed-engine rows. */
   @state() private engines: IntercomTtsEngines | null = null;
   @state() private enginesState: EnginesState = 'idle';
+  /** STATION-CAPS-SETTING-2600: the SAVED key as the switch shows it (true = stored `off`, strict), its own save and its answer. */
+  @state() private capsStrict = false;
+  @state() private capsBusy = false;
+  @state() private capsMessage = '';
+  @state() private capsError = '';
   private gen = 0;
 
   static styles = [
@@ -138,6 +158,10 @@ export class SystemAccessDisplay extends LitElement {
          card has to fit the screen */
       :host([bare]) textarea {
         min-block-size: 84px;
+      }
+      /* STATION-CAPS-SETTING-2600: the switch's answer is a pill under its text, not a full-width band */
+      [data-access-display-caps] .msg {
+        align-self: flex-start;
       }
     `,
     bubbleChrome,
@@ -180,6 +204,7 @@ export class SystemAccessDisplay extends LitElement {
       const r = await getSettings();
       if (gen !== this.gen) return;
       this.saved = this.read(r.settings);
+      this.capsStrict = r.settings[CAPS_KEY] === 'off';
       this.canEdit = !!r.can_edit && can('system.configure');
       // SETTINGS-INTERCOM-CARDS-2401: each half reads only what its own rows show
       if (this.show !== 'announce') void this.loadReadiness();
@@ -326,6 +351,7 @@ export class SystemAccessDisplay extends LitElement {
     try {
       const r = await patchSettings(body);
       this.saved = this.read(r.settings);
+      this.capsStrict = r.settings[CAPS_KEY] === 'off';
       this.draft = {};
       invalidateSettings();
       this.message = pt('dispSaved');
@@ -335,6 +361,42 @@ export class SystemAccessDisplay extends LitElement {
     } finally {
       this.busy = false;
     }
+  }
+
+  /** STATION-CAPS-SETTING-2600: the switch is for a system administrator who may change settings (the server checks again); the static
+   * preview draws it read-only. */
+  private capsShown(): boolean {
+    return !isApi() || (this.canEdit && systemAdminOf(session.me));
+  }
+
+  /** STATION-CAPS-SETTING-2600: save the switch at once, this key alone; the switch follows the server's answer. */
+  private async flipCaps(strict: boolean): Promise<void> {
+    if (!isApi() || !this.capsShown() || this.capsBusy || strict === this.capsStrict) return;
+    this.capsBusy = true;
+    this.capsMessage = '';
+    this.capsError = '';
+    try {
+      const r = await patchSettings({ [CAPS_KEY]: strict ? 'off' : 'on' });
+      this.capsStrict = r.settings[CAPS_KEY] === 'off';
+      invalidateSettings();
+      this.capsMessage = capsText().setting.saved;
+    } catch (err) {
+      this.capsError = `${capsText().setting.failed} · ${describeError(err)}`;
+    } finally {
+      this.capsBusy = false;
+    }
+  }
+
+  private capsRow() {
+    if (!this.capsShown()) return nothing;
+    const t = capsText().setting;
+    return html`<div class="row" data-access-display-caps>
+      <span class="lbl">${t.label}<span class="muted">${t.text}</span>
+        ${this.capsMessage ? html`<span class="msg ok" role="status" data-access-display-caps-saved><sw-icon name="check" size=${13}></sw-icon>${this.capsMessage}</span>` : nothing}
+        ${this.capsError ? html`<span class="msg err" role="alert" data-access-display-caps-error><sw-icon name="warning" size=${13}></sw-icon>${this.capsError}</span>` : nothing}</span>
+      <sw-toggle controlled labelHidden label=${t.label} data-set-station-caps .checked=${this.capsStrict} ?disabled=${!isApi() || this.capsBusy}
+        @change=${(e: Event) => void this.flipCaps(toggled(e))}></sw-toggle>
+    </div>`;
   }
 
   private select(key: DisplayKey, options: Array<[string, string]>) {
@@ -407,7 +469,8 @@ export class SystemAccessDisplay extends LitElement {
       ${this.value(STATION_MEDIA_KEY) !== 'off'
         ? html`<div class="row" data-access-display-listen><span class="lbl">${slt().setting.label}<span class="muted">${slt().setting.text}</span></span>
             ${this.select(STATION_LISTEN_KEY, [['off', slt().setting.off], ['on', slt().setting.on], ['probe', slt().setting.probe]])}</div>`
-        : nothing}`;
+        : nothing}
+      ${this.capsRow()}`;
   }
 
   /** The announcement rows (the second half): the targets, the fixed engine and language, the quick phrases. */
