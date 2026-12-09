@@ -17031,5 +17031,69 @@
     "test_ids": [
       "AT-RUNNER-DISK-2600-1"
     ]
+  },
+  {
+    "id": "R-ENTRY-DIET-2610-1",
+    "title": "Entry bundle diet: the settings navigation chrome in a lazy chunk (about 28 KB off the entry)",
+    "statement": "The settings navigation column, its index and the bridge-key notice load as one on-demand chunk (shell/settings-chrome*.ts) with a failed state; the entry chunk shrinks by about 28 KB; merged into the 2.61.0 train (release/2610-all), change note docs/changes/ENTRY-DIET-2610.md.",
+    "task_ids": [
+      "ENTRY-DIET-2610"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-ENTRY-DIET-2610-1"
+    ]
+  },
+  {
+    "id": "R-SETTINGS-NAV-ROOM-2610-1",
+    "title": "Settings column: upkeep and diagnostics rows in their own group (תחזוקה ואבחון)",
+    "statement": "The 19-row \"system and infrastructure\" settings group is split; the upkeep and diagnostics rows form the new group \"תחזוקה ואבחון\" (same rows and addresses), the longest group is 9 rows and the column fits 1440x900 with headroom; the navigation stays in the lazy settings chunk of ENTRY-DIET-2610; merged into the 2.61.0 train (release/2610-all), change note docs/changes/SETTINGS-NAV-ROOM-2610.md.",
+    "task_ids": [
+      "SETTINGS-NAV-ROOM-2610"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SETTINGS-NAV-ROOM-2610-1"
+    ]
+  },
+  {
+    "id": "R-ANDROID-STAGE-2610-1",
+    "title": "Offer the signed Android app 2.1.1 on the sign-in page with the new-signature note",
+    "statement": "The sign-in page offers the signed Android app 2.1.1 (ANDROID-211) with the note \"חתימה חדשה...\" (uninstall the old app first) for 2.1.1 and later; the APK is staged by scripts/stage_apk.py at release time and never committed; merged into the 2.61.0 train (release/2610-all), change note docs/changes/ANDROID-STAGE-2610.md.",
+    "task_ids": [
+      "ANDROID-STAGE-2610"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-ANDROID-STAGE-2610-1"
+    ]
+  },
+  {
+    "id": "R-RELEASE-2610-ALL-1",
+    "title": "RELEASE-2610-ALL - the 2.61.0 combined release (2.60.0 plus the 2.61 rows)",
+    "statement": "The 2.61.0 train on release/2610-all (cut from release/2600-all) passes ONE release gate with targeted re-runs, then is tagged, pushed and installed only after the owner's approval.",
+    "task_ids": [
+      "RELEASE-2610-ALL"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RELEASE-2610-ALL-1"
+    ]
   }
 ]

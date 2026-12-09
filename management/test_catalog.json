@@ -26301,5 +26301,105 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-ENTRY-DIET-2610-1",
+    "requirement_ids": [
+      "R-ENTRY-DIET-2610-1"
+    ],
+    "task_ids": [
+      "ENTRY-DIET-2610"
+    ],
+    "title": "Entry bundle diet: the settings navigation chrome in a lazy chunk (about 28 KB off the entry)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The settings navigation column, its index and the bridge-key notice load as one on-demand chunk (shell/settings-chrome*.ts) with a failed state; the entry chunk shrinks by about 28 KB; merged into the 2.61.0 train (release/2610-all), change note docs/changes/ENTRY-DIET-2610.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-09; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-SETTINGS-NAV-ROOM-2610-1",
+    "requirement_ids": [
+      "R-SETTINGS-NAV-ROOM-2610-1"
+    ],
+    "task_ids": [
+      "SETTINGS-NAV-ROOM-2610"
+    ],
+    "title": "Settings column: upkeep and diagnostics rows in their own group (תחזוקה ואבחון)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The 19-row \"system and infrastructure\" settings group is split; the upkeep and diagnostics rows form the new group \"תחזוקה ואבחון\" (same rows and addresses), the longest group is 9 rows and the column fits 1440x900 with headroom; the navigation stays in the lazy settings chunk of ENTRY-DIET-2610; merged into the 2.61.0 train (release/2610-all), change note docs/changes/SETTINGS-NAV-ROOM-2610.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-09; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-ANDROID-STAGE-2610-1",
+    "requirement_ids": [
+      "R-ANDROID-STAGE-2610-1"
+    ],
+    "task_ids": [
+      "ANDROID-STAGE-2610"
+    ],
+    "title": "Offer the signed Android app 2.1.1 on the sign-in page with the new-signature note",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The sign-in page offers the signed Android app 2.1.1 (ANDROID-211) with the note \"חתימה חדשה...\" (uninstall the old app first) for 2.1.1 and later; the APK is staged by scripts/stage_apk.py at release time and never committed; merged into the 2.61.0 train (release/2610-all), change note docs/changes/ANDROID-STAGE-2610.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-09; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-RELEASE-2610-ALL-1",
+    "requirement_ids": [
+      "R-RELEASE-2610-ALL-1"
+    ],
+    "task_ids": [
+      "RELEASE-2610-ALL"
+    ],
+    "title": "RELEASE-2610-ALL - the 2.61.0 combined release (2.60.0 plus the 2.61 rows)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The 2.61.0 train on release/2610-all (cut from release/2600-all) passes ONE release gate with targeted re-runs, then is tagged, pushed and installed only after the owner's approval.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-09; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]

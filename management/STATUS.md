@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-09T18:11:54.288218+00:00
+Generated: 2026-12-09T18:12:49.764245+00:00
 
-Tasks: 886 | Requirements: 1000 | Tests: 1017 | Screens: 32
+Tasks: 890 | Requirements: 1004 | Tests: 1021 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -10,16 +10,16 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 
 ## Status counts
 - BACKLOG: 12
-- BLOCKED: 28
+- BLOCKED: 27
 - DONE: 534
-- IN_PROGRESS: 8
-- REVIEW: 304
+- IN_PROGRESS: 9
+- REVIEW: 308
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 35
-- V1: 791
+- V1: 795
 - V2: 29
 - V3: 3
 
@@ -51,7 +51,6 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - LAB-V0-ROLE-2490: Owner action on the lab installation: assign the lab system-admin role to the lab test account (Arx agents do not change HA users or roles).
 - LAB-V4-FRIGATE-2490: Owner 22.11 (Q39, Q40): not now. Part b also needs a motorised camera and a special lab build with PTZ on.
 - NATIVE-SELECT-B-2480: Excluded - OBSOLETE by owner decision 2026-11-22 (Q9 = drop the branch; owner answers of 22.11 night (private/planning/answers_2026-11-22_night.txt; questions in questions_all_open_2026-11-22.html)): the 241 selects moved only in a mode that strips the shared field's design, so nothing changes on screen and only the debt counter fell. Not to be worked; the card is kept.
-- ANDROID-211: Waiting for the owner's new Android release signing key; until then no signed release APK can be built.
 
 ## Backlog
 | ID | Phase | Status | Task | Depends on |
@@ -939,6 +938,10 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [RECORDER-PUSH-HELP-2600](tasks/RECORDER-PUSH-HELP-2600.md) | V1 | REVIEW | In-app setup steps for recorder event push (port 18091, events mode, alarm-server address) | — |
 | [RELEASE-2600-ALL](tasks/RELEASE-2600-ALL.md) | V1 | IN_PROGRESS | RELEASE-2600-ALL - the 2.60.0 combined release (2.59.0 plus the 2.60 and 2.61-numbered rows merged into the train) | — |
 | [AKUVOX-READONLY-2610](tasks/AKUVOX-READONLY-2610.md) | V1 | REVIEW | An installed Akuvox station, read only | — |
-| [ANDROID-211](tasks/ANDROID-211.md) | V1 | BLOCKED | SmplWise Arx Android app 2.1.1 (the phone key that Arx 2.58 asks for) | — |
+| [ANDROID-211](tasks/ANDROID-211.md) | V1 | REVIEW | SmplWise Arx Android app 2.1.1 (the phone key that Arx 2.58 asks for) | — |
 | [WISKEY-HA-ACCEPT-2600](tasks/WISKEY-HA-ACCEPT-2600.md) | V1 | REVIEW | Vendor HA acceptance runs on the Arx runner instead of GitHub Actions | — |
 | [RUNNER-DISK-2600](tasks/RUNNER-DISK-2600.md) | V1 | REVIEW | Runner disk hygiene for the push watcher's worktrees | — |
+| [ENTRY-DIET-2610](tasks/ENTRY-DIET-2610.md) | V1 | REVIEW | Entry bundle diet: the settings navigation chrome in a lazy chunk (about 28 KB off the entry) | — |
+| [SETTINGS-NAV-ROOM-2610](tasks/SETTINGS-NAV-ROOM-2610.md) | V1 | REVIEW | Settings column: upkeep and diagnostics rows in their own group (תחזוקה ואבחון) | — |
+| [ANDROID-STAGE-2610](tasks/ANDROID-STAGE-2610.md) | V1 | REVIEW | Offer the signed Android app 2.1.1 on the sign-in page with the new-signature note | — |
+| [RELEASE-2610-ALL](tasks/RELEASE-2610-ALL.md) | V1 | IN_PROGRESS | RELEASE-2610-ALL - the 2.61.0 combined release (2.60.0 plus the 2.61 rows) | — |

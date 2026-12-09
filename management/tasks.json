@@ -37555,10 +37555,11 @@
       "Branch pilot/AKUVOX-READONLY-2610 (pushed), change note docs/changes/AKUVOX-READONLY-2610.md, tests"
     ],
     "evidence": [
-      "2026-12-09 (REGISTRY-2590-2610): Registered. Pushed branch pilot/AKUVOX-READONLY-2610 head ffd017441, in review. Cut from STATION-CAPS-2600 before its FIX, so it overlaps e6114fb51 (docs/changes/RELEASE-2600-ALL.md sections 8 and 11.2); not merged into release/2600-all. Target 2.61.0. Acceptance test NOT_RUN as a catalog record."
+      "2026-12-09 (REGISTRY-2590-2610): Registered. Pushed branch pilot/AKUVOX-READONLY-2610 head ffd017441, in review. Cut from STATION-CAPS-2600 before its FIX, so it overlaps e6114fb51 (docs/changes/RELEASE-2600-ALL.md sections 8 and 11.2); not merged into release/2600-all. Target 2.61.0. Acceptance test NOT_RUN as a catalog record.",
+      "2026-12-09 (RELEASE-2610-ALL): Final head b1b13e708 (review rounds 2 and 3) merged a12ba6421 into release/2610-all; migration 0231_access_grant_hold_reason.sql is the only 0231. Target 2.61.0."
     ],
     "owner": null,
-    "commit": "ffd017441",
+    "commit": "b1b13e708",
     "actual_cost_usd": null
   },
   {
@@ -37580,8 +37581,8 @@
     "test_ids": [
       "AT-ANDROID-211-1"
     ],
-    "status": "BLOCKED",
-    "blocker": "Waiting for the owner's new Android release signing key; until then no signed release APK can be built.",
+    "status": "REVIEW",
+    "blocker": null,
     "priority": "P2",
     "model_policy": {
       "implementation": "balanced",
@@ -37593,10 +37594,11 @@
       "Branch pilot/ANDROID-211, change note docs/changes/ANDROID-211.md, Android sources and unit tests"
     ],
     "evidence": [
-      "2026-12-09 (REGISTRY-2590-2610): Registered. pilot/ANDROID-211 head 4a1f1591e: online Gradle run green (88 tests, debug APK) per the change note; no release build. BLOCKED on the owner's new release signing key. Acceptance test NOT_RUN as a catalog record."
+      "2026-12-09 (REGISTRY-2590-2610): Registered. pilot/ANDROID-211 head 4a1f1591e: online Gradle run green (88 tests, debug APK) per the change note; no release build. BLOCKED on the owner's new release signing key. Acceptance test NOT_RUN as a catalog record.",
+      "2026-12-09 (RELEASE-2610-ALL): Head e840e540e: signed 2.1.1 release APK built with the owner's new release key (docs/changes/ANDROID-211.md), so the signing-key blocker is resolved; merged through ANDROID-STAGE-2610 (0c05c2698) into release/2610-all. No APK committed. Target 2.61.0."
     ],
     "owner": null,
-    "commit": "4a1f1591e",
+    "commit": "e840e540e",
     "actual_cost_usd": null
   },
   {
@@ -37673,6 +37675,158 @@
     ],
     "owner": null,
     "commit": "1d21cfdcd",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "ENTRY-DIET-2610",
+    "title": "Entry bundle diet: the settings navigation chrome in a lazy chunk (about 28 KB off the entry)",
+    "epic": "PERF",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "The settings navigation column, its index and the bridge-key notice load as one on-demand chunk (shell/settings-chrome*.ts) with a failed state; the entry chunk shrinks by about 28 KB; merged into the 2.61.0 train (release/2610-all), change note docs/changes/ENTRY-DIET-2610.md."
+    ],
+    "requirement_ids": [
+      "R-ENTRY-DIET-2610-1"
+    ],
+    "test_ids": [
+      "AT-ENTRY-DIET-2610-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/ENTRY-DIET-2610, change note docs/changes/ENTRY-DIET-2610.md, tests"
+    ],
+    "evidence": [
+      "2026-12-09 (RELEASE-2610-ALL): Registered. Head ff93ee1d8 merged d7532952e into release/2610-all. Train note docs/changes/RELEASE-2610-ALL.md. Acceptance test NOT_RUN as a catalog record (the PC checks are in docs/changes/RELEASE-2610-ALL.md)."
+    ],
+    "owner": null,
+    "commit": "ff93ee1d8",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "SETTINGS-NAV-ROOM-2610",
+    "title": "Settings column: upkeep and diagnostics rows in their own group (תחזוקה ואבחון)",
+    "epic": "UX",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "The 19-row \"system and infrastructure\" settings group is split; the upkeep and diagnostics rows form the new group \"תחזוקה ואבחון\" (same rows and addresses), the longest group is 9 rows and the column fits 1440x900 with headroom; the navigation stays in the lazy settings chunk of ENTRY-DIET-2610; merged into the 2.61.0 train (release/2610-all), change note docs/changes/SETTINGS-NAV-ROOM-2610.md."
+    ],
+    "requirement_ids": [
+      "R-SETTINGS-NAV-ROOM-2610-1"
+    ],
+    "test_ids": [
+      "AT-SETTINGS-NAV-ROOM-2610-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/SETTINGS-NAV-ROOM-2610, change note docs/changes/SETTINGS-NAV-ROOM-2610.md, tests"
+    ],
+    "evidence": [
+      "2026-12-09 (RELEASE-2610-ALL): Registered. Head 996ebb7df merged 28ee2b020 into release/2610-all (no conflict with ENTRY-DIET-2610: the nav stays lazy, with the new grouping). Train note docs/changes/RELEASE-2610-ALL.md. Acceptance test NOT_RUN as a catalog record (the PC checks are in docs/changes/RELEASE-2610-ALL.md)."
+    ],
+    "owner": null,
+    "commit": "996ebb7df",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "ANDROID-STAGE-2610",
+    "title": "Offer the signed Android app 2.1.1 on the sign-in page with the new-signature note",
+    "epic": "SECURITY",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "The sign-in page offers the signed Android app 2.1.1 (ANDROID-211) with the note \"חתימה חדשה...\" (uninstall the old app first) for 2.1.1 and later; the APK is staged by scripts/stage_apk.py at release time and never committed; merged into the 2.61.0 train (release/2610-all), change note docs/changes/ANDROID-STAGE-2610.md."
+    ],
+    "requirement_ids": [
+      "R-ANDROID-STAGE-2610-1"
+    ],
+    "test_ids": [
+      "AT-ANDROID-STAGE-2610-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/ANDROID-STAGE-2610 (with pilot/ANDROID-211 merged in), change note docs/changes/ANDROID-STAGE-2610.md, tests"
+    ],
+    "evidence": [
+      "2026-12-09 (RELEASE-2610-ALL): Registered. Head 737bee3c4 merged 0c05c2698 into release/2610-all; no APK committed (.gitignore). Train note docs/changes/RELEASE-2610-ALL.md. Acceptance test NOT_RUN as a catalog record (the PC checks are in docs/changes/RELEASE-2610-ALL.md)."
+    ],
+    "owner": null,
+    "commit": "737bee3c4",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "RELEASE-2610-ALL",
+    "title": "RELEASE-2610-ALL - the 2.61.0 combined release (2.60.0 plus the 2.61 rows)",
+    "epic": "RELEASE",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "release",
+    "requires_hardware": false,
+    "acceptance": [
+      "The 2.61.0 train on release/2610-all (cut from release/2600-all) passes ONE release gate with targeted re-runs, then is tagged, pushed and installed only after the owner's approval."
+    ],
+    "requirement_ids": [
+      "R-RELEASE-2610-ALL-1"
+    ],
+    "test_ids": [
+      "AT-RELEASE-2610-ALL-1"
+    ],
+    "status": "IN_PROGRESS",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Train merges, version bump, bilingual changelog, UI rebuild, the release gate on the runner; the tag and the publish are the lead's after the owner's approval"
+    ],
+    "evidence": [
+      "2026-12-09 (RELEASE-2610-ALL): Registered. release/2610-all assembled on the PC from release/2600-all fe94199fc: ENTRY-DIET-2610, SETTINGS-NAV-ROOM-2610, ANDROID-STAGE-2610 (with ANDROID-211), AKUVOX-READONLY-2610 and REGISTRY-2590-2610 merged. Version bump, UI rebuild and the release gate NOT_RUN; nothing tagged or published. Train note docs/changes/RELEASE-2610-ALL.md. Acceptance test NOT_RUN as a catalog record (the PC checks are in docs/changes/RELEASE-2610-ALL.md)."
+    ],
+    "owner": null,
+    "commit": null,
     "actual_cost_usd": null
   }
 ]
