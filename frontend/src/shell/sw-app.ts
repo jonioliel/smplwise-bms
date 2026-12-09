@@ -1,6 +1,6 @@
 import { NO_TRAP, removeLayer, syncLayer, takesEscape } from '../components/modal-stack';
 import { mountAnnouncer } from '../components/announcer';
-import { LitElement, html, css, nothing } from 'lit';
+import { LitElement, html, css, nothing, type TemplateResult } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
 import { keyed } from 'lit/directives/keyed.js';
@@ -15,7 +15,9 @@ import '../components/sw-avatar';
 import './sw-user-menu';
 import './sw-nav-order';
 import '../components/nvr-restart-banner';
-import '../components/sw-bridge-key-banner'; // WXH-LEFTOVERS-2405: the bridge-key notice line on every Settings screen while no owner contact is set
+// WXH-LEFTOVERS-2405: the bridge-key notice line on every Settings screen while no owner contact is set - ENTRY-DIET-2610: with the
+// settings navigation column, an on-demand chunk (shell/settings-chrome-lazy.ts)
+import { loadSettingsChrome, settingsNavFailedPanel } from './settings-chrome-lazy';
 import { UPDATE_HREF, onUpdateState, refreshUpdateMarker, updateAvailable, restartRequired } from './update-marker';
 import { openAlertsText } from './sw-user-menu';
 import { loadNavOrder, navOrder, onNavOrder, resetNavOrder, saveNavOrder } from './nav-order';
@@ -49,7 +51,6 @@ import { classifyDevice, classifyOptionsFor, readDeviceEnv, wallModeFor, watchDe
 import { incidentState, onIncidentState, startIncidents } from '../incidents/store';
 import { it as incText } from '../i18n/incidents';
 import { tr } from '../i18n/msg/shell';
-import '../screens/system-nav'; // SET-polish: the settings' own navigation column and search
 import { setReadinessChip } from '../api/readiness';
 import '../components/sw-demo-banner';
 import '../components/sw-card'; // PERF-2490: the shared primitives the push settings used to bring stay in the entry chunk -
@@ -80,7 +81,7 @@ import { refreshTemperatureVisibility } from '../temperature/access'; // CR-INFR
 import { refreshWaterVisibility } from '../water/access'; // CR-WATER78: the water tab (module on + water.view)
 import { refreshGeneratorVisibility } from '../generator/access'; // CR-031: the generator tab under תשתיות
 import { onTicketNames, setTicketNames } from '../tickets/naming'; // CR-038 D33: the tickets module's configurable name
-import { isTicketId } from '../tickets/model';
+import { isTicketId } from '../tickets/ticket-id'; // ENTRY-DIET-2610: not tickets/model (its dictionaries stay out of the entry chunk)
 import { can, canNav, isApi, loadSession, onRemote, onSession, watchPermissions, type Session } from '../api/session';
 import { nvrLessHint } from '../api/camera-visibility'; // EVIDENCE-CAMERAS-2412: the no-NVR panel with cameras without a recorder
 import { SENSOR_LABEL } from '../api/presence'; // CR-027: the names of the sensors a required-sensors gate names
@@ -372,7 +373,18 @@ export class SwApp extends LitElement {
       /* CR-READY96: the sticky column never grows past the room the screen has (the tab row / banner above it used to push the shell's <main> into a page scroll by their own height) */
       max-block-size: 100%;
     }
-    main > .screen[data-settings] > :not(system-nav) {
+    /* ENTRY-DIET-2610: the column's failed state (its chunk did not load) keeps the column's place, never the page's */
+    main > .screen[data-settings] > .settings-nav-failed {
+      flex: none;
+      inline-size: 236px;
+      box-sizing: border-box;
+    }
+    @media (max-width: 1100px) {
+      main > .screen[data-settings] > .settings-nav-failed {
+        inline-size: auto;
+      }
+    }
+    main > .screen[data-settings] > :not(system-nav):not(.settings-nav-failed) {
       min-inline-size: 0;
     }
     @media (max-width: 1100px) {
@@ -2228,7 +2240,8 @@ export class SwApp extends LitElement {
     // PERF-HOME-DEVICES-2342: a route screen rendered before its lazy chunk arrived starts the chunk here; the shell is not "ready"
     // while one is in flight (the screen's element upgrades when it lands, and the re-render after it settles sets the flag)
     loadPendingScreens(this.renderRoot, () => this.requestUpdate());
-    this.toggleAttribute('data-shell-ready', this.session.mode !== 'loading' && (this.session.mode !== 'api' || this.startResolved) && pendingScreens() === 0);
+    // ENTRY-DIET-2610: nor while the settings chrome's chunk (the navigation column of a הגדרות page) is in flight
+    this.toggleAttribute('data-shell-ready', this.session.mode !== 'loading' && (this.session.mode !== 'api' || this.startResolved) && pendingScreens() === 0 && loadSettingsChrome.state() !== 'loading');
     if (this.hasAttribute('data-shell-ready') && isHomeRoute(this.route)) warmHomeDrillDown();
     if (this.hasAttribute('data-shell-ready')) warmCommonScreens(); // WARMUP-POLISH-2421: the common screens' chunks, idle, one at a time
     if (this.hasAttribute('data-shell-ready')) warmOverlays(); // PERF-2490: the device popup's chunk, idle
@@ -3244,10 +3257,10 @@ export class SwApp extends LitElement {
         ${this.renderHomeBrand(editor)}
         ${this.renderSetupHint()}
         ${this.embedded() || this.gated || this.session.mode !== 'api' ? nothing : html`<nvr-restart-banner></nvr-restart-banner>`}
-        ${area !== 'system' || editor || this.embedded() || this.gated || this.session.mode !== 'api' ? nothing : html`<sw-bridge-key-banner></sw-bridge-key-banner>`}
+        ${area !== 'system' || editor || this.embedded() || this.gated || this.session.mode !== 'api' || !this.settingsChrome() ? nothing : html`<sw-bridge-key-banner></sw-bridge-key-banner>`}
         ${this.renderGate() || html`
           ${this.renderChrome(section, tabs, editor, rowMode, rowStyle, showSections)}
-          <div class="screen" ?data-settings=${this.settingsNav(area, editor)}>${this.settingsNav(area, editor) ? html`<system-nav ?compact=${this.phone}></system-nav>` : nothing}${this.session.mode === 'loading' ? nothing : this.renderScreen()}</div>`}
+          <div class="screen" ?data-settings=${this.settingsNav(area, editor)}>${this.settingsNav(area, editor) ? this.renderSettingsNav() : nothing}${this.session.mode === 'loading' ? nothing : this.renderScreen()}</div>`}
       </main>
       ${this.skin === 'bubble'
         ? html`<nav class=${classMap({ bottom: true, dock: true, crowded: areas.length >= 6 })} aria-label=${tr('ניווט ראשי')} data-dock>
@@ -3386,6 +3399,22 @@ export class SwApp extends LitElement {
       ? html`<sw-tabs .items=${pages} .active=${page} .variant=${pageStyle} ?adaptive=${rowMode.adaptive} dd-style=${rowMode.ddStyle} dd-size=${rowMode.ddSize} dd-ring=${rowMode.ddRing} dd-panel=${rowMode.ddPanel} group-label=${rowMode.adaptive ? tr('עמודים') : nothing} data-tickets-pages></sw-tabs>`
       : nothing;
     return html`<div class="subnav" data-tabstyle=${rowStyle} data-tickets-row>${l1}${l2}</div>`;
+  }
+
+  /** ENTRY-DIET-2610: whether the settings chrome's chunk (shell/settings-chrome.ts: the system-nav column and the bridge-key banner) has landed;
+   * asking starts it once (memoised) and re-renders when it settles. A failed load is not asked for again on every render - the
+   * failed state's "רענן את הדף" is the way back (after an add-on update only a reload helps). */
+  private settingsChrome(): boolean {
+    const st = loadSettingsChrome.state();
+    if (st === 'idle') void loadSettingsChrome().then(() => this.requestUpdate());
+    return st === 'ok';
+  }
+
+  /** ENTRY-DIET-2610: the settings navigation column once its chunk landed, its failed state when it did not, nothing while in flight
+   * (data-shell-ready stays off meanwhile). */
+  private renderSettingsNav(): TemplateResult | typeof nothing {
+    if (this.settingsChrome()) return html`<system-nav ?compact=${this.phone}></system-nav>`;
+    return loadSettingsChrome.state() === 'failed' ? settingsNavFailedPanel() : nothing;
   }
 
   /** SET-polish: the settings navigation column is drawn on every הגדרות page except the wizard (a guided flow) and, on a wide

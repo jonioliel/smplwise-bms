@@ -18,10 +18,9 @@ export const STATUS_LINE: readonly TicketStatus[] = ['new', 'assigned', 'acknowl
 export const FINAL: readonly TicketStatus[] = ['closed', 'cancelled'];
 export const HANDLING: readonly TicketStatus[] = ['assigned', 'acknowledged', 'in_progress', 'waiting_part'];
 
-/** A ticket id as the server makes them (16 hex characters): `#/tickets/<id>` is the full-screen detail, never a scope. */
-export function isTicketId(s: string | undefined): boolean {
-  return !!s && /^[0-9a-f]{16}$/.test(s);
-}
+/** A ticket id as the server makes them (ENTRY-DIET-2610: tickets/ticket-id.ts, so the shell imports it without this module). */
+import { isTicketId } from './ticket-id';
+export { isTicketId };
 
 export interface ListFilters {
   status: StatusFilter;

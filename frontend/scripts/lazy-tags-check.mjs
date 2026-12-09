@@ -153,6 +153,14 @@ const NOT_IN_ENTRY = [
   'components/player-zoom.ts',
   'components/sw-player-pop.ts', // the "how the video arrives" explanation (components/player-lazy.ts)
   'components/sw-arrival-panel.ts',
+  // ENTRY-DIET-2610 (docs/changes/ENTRY-DIET-2610.md): the settings chrome (shell/settings-chrome-lazy.ts) - the settings navigation
+  // column with its index, and the bridge-key notice line - and the ticket dictionaries the shell pulled in through tickets/model
+  'shell/settings-chrome.ts',
+  'screens/system-nav.ts',
+  'screens/system-index.ts',
+  'components/sw-bridge-key-banner.ts',
+  'tickets/model.ts', // the shell reads isTicketId from tickets/ticket-id.ts
+  'tickets/text.ts',
 ];
 for (const m of NOT_IN_ENTRY) {
   const f = path.join(ROOT, ...m.split('/'));
