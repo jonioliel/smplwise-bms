@@ -962,6 +962,15 @@ class Units(unittest.TestCase):
             self.assertIn("not a node id", r["reason"])
             r = rva.discover_flow_tests(src, {"pytest": "tests/ha/test_other.py"}, ["tests/ha/flows/test_cfg_flow.py"])
             self.assertEqual(r["found_by"], "--flow-test")
+            self.assertFalse(rva.discover_flow_tests(src, {}, [])["reads_flow_json_env"])
+            # a test that reads ARX_FLOW_JSON (with its own default path, no literal FLOW.json) is found too
+            (src / "tests" / "ha" / "flows" / "test_cfg_flow.py").unlink()
+            (src / "tests" / "ha" / "test_synthetic_flow.py").write_text(
+                'import os\nPATH = os.environ.get("ARX_FLOW_JSON", "fixtures/flow.json")\n', encoding="utf-8")
+            r = rva.discover_flow_tests(src, {}, [])
+            self.assertEqual(r["tests"], ["tests/ha/test_synthetic_flow.py"])
+            self.assertTrue(r["reads_flow_json_env"])
+            self.assertIn("ARX_FLOW_JSON", r["found_by"])
 
     def test_flow_script_passes_node_ids_as_arguments(self):
         self.assertIn('"$py" "$@"', rva.FLOW_SCRIPT)                # node ids never become script text
@@ -1110,7 +1119,13 @@ class LinuxSandbox(unittest.TestCase):
 class RunnerIsolated(_Fixture, unittest.TestCase):
     """Post-step + FLOW group + vendor SHA256SUMS report through the REAL sandbox (landlock, and the dedicated user when
     WKA_SELFTEST_SYSTEM_USER + WKA_SELFTEST_WORK_ROOT are set). Phase 1 is skipped (--network pip-online: no PyPI needed);
-    the network rules are covered by the end-to-end runs in the doc. NOT run on the PC."""
+    the network rules are covered by the end-to-end runs in the doc. NOT run on the PC. While a gate or Playwright runs
+    they are NOT_RUN (skipped) unless WKA_SELFTEST_ALLOW_BUSY=1."""
+
+    def run_tool(self, root, d, inbox, *extra, **kw):
+        # WKA_SELFTEST_ALLOW_BUSY=1: run these small fake deliveries (1G, seconds) even while a gate / Playwright runs
+        busy = ("--allow-busy",) if os.environ.get("WKA_SELFTEST_ALLOW_BUSY") == "1" else ()
+        return super().run_tool(root, d, inbox, *extra, *busy, **kw)
 
     def check_run(self, res, out):
         if res["verdict"] == "NOT_RUN":

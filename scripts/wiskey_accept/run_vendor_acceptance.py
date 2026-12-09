@@ -32,7 +32,7 @@ What it does (each step refuses anything malformed; it never edits a delivered f
      before each one the checkout's `git status --porcelain` (and its ignored entries) is recorded in the result;
   6c. FLOW (FLOW.json in the delivery, or in a verified --addendum folder): the checksum is verified; if the commit holds a
      pytest test for it under tests/ha (named by FLOW.json "pytest", by --flow-test, or a tests/ha/test_*.py that names
-     FLOW.json), it runs in the same sandbox as the focused group ARX-FLOW with ARX_FLOW_JSON pointing at the verified
+     FLOW.json or reads ARX_FLOW_JSON), it runs in the same sandbox as the focused group ARX-FLOW with ARX_FLOW_JSON pointing at the verified
      copy, through the delivery's own pytest entry point (--flow-entry, FLOW.json "pytest_entry", or the one the main
      script forwards pytest arguments to) or else a generic launcher that imports homeassistant before pytest and passes
      -p no:respx. When the test does not read ARX_FLOW_JSON and a focused group of the vendor's own run (a JUnit file in a
@@ -63,7 +63,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 TOOL = "run_vendor_acceptance"
-TOOL_VERSION = "1.2.0"
+TOOL_VERSION = "1.2.1"
 HERE = Path(__file__).resolve().parent
 
 SAFE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
@@ -120,6 +120,7 @@ FLOW_WRAPPER_PLUGIN_ARGS = ("-p", "no:respx")
 ENTRY_PATH = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_][A-Za-z0-9_.-]*)*\.py$")
 ENTRY_FLAG = re.compile(r"^--?[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 FLOW_ENV_NAME = "ARX_FLOW_JSON"
+FLOW_DISCOVERY_KEYS = (b"FLOW.json", FLOW_ENV_NAME.encode())   # a test file naming either is the flow test
 # Before each post-step: the checkout's `git status --porcelain` (plus the ignored entries) as the vendor's own clean-
 # checkout precondition sees it. Runs in the same sandbox as the post-step (the checkout's .git is vendor-writable after
 # the main script, so the harness does not run git in it outside the sandbox); GIT_OPTIONAL_LOCKS=0: no index refresh.
@@ -470,7 +471,7 @@ def locate_flow(info, delivery, addenda):
 
 def discover_flow_tests(src, flow_obj, cli_tests):
     """The pytest node ids of the flow test in the checkout: --flow-test, else FLOW.json "pytest", else every
-    tests/ha/**/test_*.py whose text names FLOW.json. Returns {tests, found_by[, reason]}."""
+    tests/ha/**/test_*.py whose text names FLOW.json or reads ARX_FLOW_JSON. Returns {tests, found_by[, reason]}."""
     src = Path(src)
     if cli_tests:
         cands, how = list(cli_tests), "--flow-test"
@@ -480,7 +481,7 @@ def discover_flow_tests(src, flow_obj, cli_tests):
         if not cands:
             return {"tests": [], "found_by": how, "reason": "FLOW.json 'pytest' is not a node id or a list of node ids"}
     else:
-        how = "discovery: tests/ha/**/test_*.py naming FLOW.json"
+        how = f"discovery: tests/ha/**/test_*.py naming FLOW.json or {FLOW_ENV_NAME}"
         cands = []
         root = src / "tests" / "ha"
         if root.is_dir() and not root.is_symlink():
@@ -490,12 +491,12 @@ def discover_flow_tests(src, flow_obj, cli_tests):
                     p = Path(dirpath) / f
                     if not (f.startswith("test_") and f.endswith(".py")) or p.is_symlink() or not p.is_file():
                         continue
-                    if p.stat().st_size <= (4 << 20) and b"FLOW.json" in p.read_bytes():
+                    if p.stat().st_size <= (4 << 20) and any(k in p.read_bytes() for k in FLOW_DISCOVERY_KEYS):
                         cands.append(p.relative_to(src).as_posix())
         if not cands:
             return {"tests": [], "found_by": how,
                     "reason": "no pytest test for FLOW.json in the commit: no --flow-test, no 'pytest' key in FLOW.json, "
-                              "no tests/ha/test_*.py that names FLOW.json"}
+                              f"no tests/ha/test_*.py that names FLOW.json or reads {FLOW_ENV_NAME}"}
     bad = []
     for c in cands:
         if not FLOW_NODE.match(c) or ".." in c:

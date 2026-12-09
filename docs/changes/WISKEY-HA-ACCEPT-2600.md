@@ -98,7 +98,7 @@ INBOX line (`<date> | <version> | <channel> | <sha256> | <summary>`): the line w
    `sha256(CHECKSUMS.sha256)` is the 4th field of an INBOX line - anything else is `REFUSED`, like a delivery; the
    delivery's own `FLOW.json` wins, a differing copy is noted). The flow test is looked up in the checkout: `--flow-test
    NODEID`, else `FLOW.json` key `"pytest"` (a node id or a list), else every `tests/ha/**/test_*.py` whose text names
-   `FLOW.json`; node ids must be `tests/ha/.../test_*.py[::...]` and exist in the commit. Found -> it runs after the
+   `FLOW.json` or reads `ARX_FLOW_JSON` (the latter since harness 1.2.1); node ids must be `tests/ha/.../test_*.py[::...]` and exist in the commit. Found -> it runs after the
    post-steps in the same sandbox as the focused group **`ARX-FLOW`** (unit `<run-id>-flow`, `--flow-timeout-min`
    default 30): `<evidence>/venv/bin/python <launcher> -p no:cacheprovider --junitxml=<evidence>/arx-flow/FLOW.xml --
    NODEID...` from the checkout (node ids passed as arguments, never as script text), with `ARX_FLOW_JSON` = the verified
@@ -525,6 +525,24 @@ The runner was running the 2.60 gate, so this round was built and tested on the 
   selftest_run_vendor_acceptance.py` (all) and the dedicated-user `RunnerIsolated` case. These prove that the extra
   `-post<n>-git` unit and the new flow launchers run through the real sandbox. The bootstrap has no `$`, `%` or `${`,
   which is unit-tested. Then run the next candidate with the new harness.
+
+### Fourth round: flow discovery by `ARX_FLOW_JSON` (09.12 late evening; harness 1.2.1, PC only)
+
+- The next deliveries' flow test reads `ARX_FLOW_JSON` and falls back to its own fixture path, so its text no longer
+  contains the literal `FLOW.json`. Harness 1.2.0 discovery found no flow test (`NOT_RUN`) on the PC verify-only of both
+  deliveries. 1.2.1 also discovers a `tests/ha/**/test_*.py` that reads `ARX_FLOW_JSON`. Such a test is never counted as
+  covered by a focused group, so ARX-FLOW runs it with the verified FLOW.json through the entry point found in the main
+  script.
+- PC verify-only of both next deliveries with 1.2.1: the flow test is found, it reads `ARX_FLOW_JSON`, and the
+  launcher is the vendor runner's `--full-regression` entry point found in the main script.
+- `WKA_SELFTEST_ALLOW_BUSY=1` lets the two `RunnerIsolated` selftests (fake delivery, 1G, seconds) run while a release
+  gate or Playwright is active; without it they stay `NOT_RUN` (skipped) on a busy runner.
+- PC selftests (Windows, Python 3.12, `--isolation none`): `selftest_run_vendor_acceptance.py` 63 run, OK, 6 skipped
+  (the discovery test gained the `ARX_FLOW_JSON` case); `selftest_install_removal_check.py` 25 run, OK, 3 skipped.
+- Runner selftests (during the 2.60 gate, MemAvailable about 9 GB, `nice -n 19`): `WKA_SELFTEST_SYSTEMD=1` all 63 run, OK,
+  2 skipped (landlock `RunnerIsolated` NOT_RUN: runner busy; dedicated-user case: no user given). Then
+  `RunnerIsolated` with `WKA_SELFTEST_ALLOW_BUSY=1` and the dedicated user: 2 run, OK, both verdict PASS (post-step PASS,
+  ARX-FLOW PASS, landlock and system-user).
 
 ### Installed on the runner (user sw, `~/wiskey-accept`, mode 700; no sudo used)
 
