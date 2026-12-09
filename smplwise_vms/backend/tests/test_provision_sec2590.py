@@ -216,3 +216,77 @@ def test_recorder_health_warns_after_load_refusals(monkeypatch):
     got = recorder_health.events_section("nvr-2")
     assert got["state"] == "warn" and got["error"] == "push_limited" and got["limited"] == 7
     assert localize(got, "en")["text"].startswith("The alarm server refused connections")
+
+
+# ---------------------------------------------------------------------------------------------- finding 3: bounded alarm tracking
+
+from smplwise.services.recorders import provision_isr_xml as px  # noqa: E402
+
+NS = 'xmlns="http://www.ipc.com/ver10"'
+
+
+def _status_body(levels: list[tuple[str, int]], wrapper: bool = True) -> bytes:
+    """A pushed alarm status with these (kind, id) levels all active, at most 512 items per element (the parser's per-list cap)."""
+    parts = []
+    for start in range(0, len(levels), 512):
+        chunk = levels[start:start + 512]
+        by_kind: dict[str, list[int]] = {}
+        for kind, ident in chunk:
+            by_kind.setdefault(kind, []).append(ident)
+        for kind, ids in by_kind.items():
+            parts.append(f"<{kind}>" + "".join(f'<item id="{i}">true</item>' for i in ids) + f"</{kind}>")
+    inner = "".join(parts)
+    if wrapper:
+        return f'<?xml version="1.0" encoding="UTF-8"?><config version="1.0" {NS}><alarmStatusInfo>{inner}</alarmStatusInfo></config>'.encode()
+    return f'<?xml version="1.0" encoding="UTF-8"?><config version="2.0.0" {NS}><messageType>alarmStatus</messageType>{inner}</config>'.encode()
+
+
+def test_alarm_item_ids_outside_1_to_4096_are_dropped_and_counted():
+    body = (f'<?xml version="1.0" encoding="UTF-8"?><config version="1.0" {NS}><alarmStatusInfo>'
+            '<motionAlarm><item id="1">true</item><item id="4096">true</item><item id="0">true</item>'
+            '<item id="4097">true</item><item id="999999999999">true</item><item id="x">true</item></motionAlarm>'
+            '<sensorAlarmIn type="boolean" id="70000">true</sensorAlarmIn><perimeterAlarm type="boolean">true</perimeterAlarm>'
+            '</alarmStatusInfo></config>').encode()
+    msg = px.parse_push(body)
+    assert msg["status"] == {("motionAlarm", 1): True, ("motionAlarm", 4096): True, ("perimeterAlarm", None): True}
+    assert msg["dropped"] == 5
+    rx = provision_push.PushReceiver("nvr-2")
+    rx.handle("/SendAlarmStatus", body)
+    assert rx.invalid == 1 and rx.messages == 1
+
+
+def test_without_the_wrapper_only_known_kinds_are_read():
+    body = (f'<?xml version="1.0" encoding="UTF-8"?><config version="2.0.0" {NS}><messageType>alarmStatus</messageType>'
+            '<motionAlarm><item id="2">true</item></motionAlarm><inventedKind1><item id="3">true</item></inventedKind1>'
+            '<deviceAlarmStatus><diskFull>true</diskFull></deviceAlarmStatus></config>').encode()
+    msg = px.parse_push(body)
+    assert msg["status"] == {("motionAlarm", 2): True, ("diskFull", None): True} and msg["known"] is True
+    only_unknown = (f'<?xml version="1.0" encoding="UTF-8"?><config version="2.0.0" {NS}><messageType>alarmStatus</messageType>'
+                    '<inventedKind1><item id="3">true</item></inventedKind1></config>').encode()
+    assert px.parse_push(only_unknown)["status"] == {} and px.parse_push(only_unknown)["known"] is False
+
+
+def test_a_message_reads_at_most_1024_levels():
+    kinds = ["motionAlarm", "tripwireAlarm", "perimeterAlarm", "avdAlarm"]
+    levels = [(k, i) for k in kinds for i in range(1, 501)]  # 2000 levels
+    msg = px.parse_push(_status_body(levels))
+    assert len(msg["status"]) == px.MAX_PUSH_LEVELS == 1024 and msg["dropped"] == 2000 - 1024
+    bare = px.parse_push(_status_body(levels, wrapper=False))
+    assert len(bare["status"]) == 1024 and bare["dropped"] == 2000 - 1024
+    rx = provision_push.PushReceiver("nvr-2")
+    alerts = rx.handle("/SendAlarmStatus", _status_body(levels))
+    assert len(alerts) == 1024 and rx.invalid == 1
+
+
+def test_the_tracker_of_a_push_receiver_stays_bounded():
+    """The review's probe: fresh ids on every message grew the tracker to 614,400 keys; each message sorted them all."""
+    from smplwise.services.recorders.provision_isr import ALARM_TYPES
+
+    kinds = sorted(ALARM_TYPES)
+    rx = provision_push.PushReceiver("nvr-2")
+    for m in range(40):
+        levels = [(kinds[j // 4096], j % 4096 + 1) for j in range(m * 1024, (m + 1) * 1024)]
+        rx.handle("/SendAlarmStatus", _status_body(levels))
+    assert len(rx.tracker.active()) <= rx.tracker.MAX_ACTIVE == 4096
+    assert rx.tracker.overflow == 40 * 1024 - 4096
+    assert rx.invalid == 36 and rx.messages == 40  # the first four messages fit; every later one overflowed

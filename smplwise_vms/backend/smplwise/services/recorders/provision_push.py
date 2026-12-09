@@ -102,7 +102,13 @@ class PushReceiver:
                 status = {(k, msg["channel"] if i is None and k != "sensorAlarmIn" else i): v for (k, i), v in status.items()}
             # a push carries the kinds that changed (or only the active ones on v2): unlisted kinds keep their last level
             merged = {**{k: True for k in self.tracker.active()}, **status}
-            return self.tracker.update(merged, ipc=self.ipc, device_time=msg["data_time"] or "")
+            before = self.tracker.overflow
+            alerts = self.tracker.update(merged, ipc=self.ipc, device_time=msg["data_time"] or "")
+            if msg.get("dropped") or self.tracker.overflow != before:
+                # SEC-2590-FIXES finding 3: ids out of range, levels past MAX_PUSH_LEVELS or a full tracker - the rest of the message
+                # is still read; the message counts once as invalid
+                self.invalid += 1
+            return alerts
 
     def _log_shape(self, path: str, names: list[str]) -> None:
         """Log an unknown body shape ONCE per shape (element names only: never a value, an attribute, an address or the token),
