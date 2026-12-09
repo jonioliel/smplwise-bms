@@ -81,11 +81,30 @@ object SiteForget {
     fun cookieNames(header: String?): List<String> =
         header.orEmpty().split(';').mapNotNull { part -> part.substringBefore('=').trim().takeIf { it.isNotEmpty() } }.distinct()
 
-    /** The paths a cookie of the site may have been set with: `/`, the site's path with and without the trailing slash. */
+    /**
+     * The paths a cookie found at [sitePath] may have been set with: `/` and every leading part of the path, with and without the
+     * trailing slash (`/arx/` -> `/`, `/arx`, `/arx/`). ANDROID-212: deeper paths give their prefixes too (`/arx/api/v1/`).
+     */
     fun cookiePaths(sitePath: String): List<String> {
+        val parts = sitePath.split('/').filter { it.isNotEmpty() }
+        val out = mutableListOf("/")
+        var prefix = ""
+        parts.forEach { part ->
+            prefix += "/$part"
+            out += prefix
+            out += "$prefix/"
+        }
+        return out
+    }
+
+    /**
+     * ANDROID-212 (review 2.61 L9): where the app reads the site's cookies before it ends them - the origin's root, the site's path and
+     * its API (`<site path>api/`, `<site path>api/v1/`; frontend/src/api/client.ts), so a cookie scoped to a deeper path is found too.
+     */
+    fun probePaths(sitePath: String): List<String> {
         val t = sitePath.trim('/')
-        if (t.isEmpty()) return listOf("/")
-        return listOf("/", "/$t", "/$t/")
+        val site = if (t.isEmpty()) "/" else "/$t/"
+        return listOf("/", site, site + "api/", site + "api/v1/").distinct()
     }
 
     /**
