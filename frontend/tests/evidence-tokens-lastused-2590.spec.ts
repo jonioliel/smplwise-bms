@@ -57,7 +57,7 @@ const PARTNER_TOKEN = { id: 'ptk_0123456789abcdef', client_id: 'pcl_1', label: '
   created_at: '2026-11-01T08:00:00Z', expires_at: '2027-01-30T08:00:00Z', last_used_at: iso(12), last_used_addr: NET_PARTNER, request_count: 42, revoked_at: null,
   state: 'active', owner_gone: false };
 
-async function partnerCard(page: Page) {
+async function partnerCard(page: Page, query = '') {
   await installFrigate(page, newFrigateMock({ perms: [...ADMIN, 'partner.manage'] }));
   await page.route('**/api/v1/partners/**', (r) => {
     const p = new URL(r.request().url()).pathname.replace(/^.*\/api\/v1\/partners\//, '');
@@ -68,7 +68,7 @@ async function partnerCard(page: Page) {
     if (p === 'options') return json(r, { sites: [], buildings: [], floors: [], departments: [], templates: [] });
     return json(r, { items: [] });
   });
-  await gotoApp(page, '/?design=a#/system/setup');
+  await gotoApp(page, `/?design=a${query}#/system/setup`);
   const card = page.locator('sw-app system-setup sw-partner-api-card');
   await expect(card.locator('[data-partner-tab="tokens"]')).toBeVisible({ timeout: 20_000 });
   await card.locator('[data-partner-tab="tokens"]').click();
@@ -136,7 +136,8 @@ test('shots: account security and partner tokens, light and dark', async ({ page
     await a.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
     await installMfaMock(a);
     await accountLists(a);
-    const { sec } = await openSecurity(a);
+    const { sec } = await openSecurity(a, `&scheme=${scheme}`); // ACCOUNT-DARK-2600: the scheme itself, not only prefers-color-scheme
+    await expect(a.locator('html')).toHaveAttribute('data-theme', scheme);
     for (const [name, sel] of [['tokens', 'sw-access-tokens'], ['device-keys', 'sw-device-keys'], ['passkeys', 'sw-passkeys']] as const) {
       const el = sec.locator(sel);
       await el.scrollIntoViewIfNeeded();
@@ -146,7 +147,8 @@ test('shots: account security and partner tokens, light and dark', async ({ page
     await a.close();
     const b = await page.context().newPage();
     await b.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
-    const card = await partnerCard(b);
+    const card = await partnerCard(b, `&scheme=${scheme}`);
+    await expect(b.locator('html')).toHaveAttribute('data-theme', scheme);
     await card.locator('[data-partner-token]').scrollIntoViewIfNeeded();
     await b.waitForTimeout(300);
     await card.locator('[data-partner-token]').screenshot({ path: path.join(SHOTS, `partner-${vp}-${scheme}.png`) });
