@@ -311,7 +311,7 @@
        "requires_call": null
       }
      },
-     "read_only": false,
+     "read_only": true,
      "health_source": null
     },
     {
@@ -381,7 +381,7 @@
        "requires_call": null
       }
      },
-     "read_only": false,
+     "read_only": true,
      "health_source": null
     }
    ]

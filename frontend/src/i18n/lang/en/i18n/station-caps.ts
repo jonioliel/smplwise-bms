@@ -39,6 +39,11 @@ export const en = {
     saved: 'Saved',
     failed: 'The change was not saved',
   },
+  akuvoxWrites: {
+    label: 'Allow write commands to Akuvox stations (for testing)',
+    text: 'Off (default): Akuvox stations are read only - no door opening, codes, grants or person edits; removing access is always allowed and logged. On: Akuvox stations behave like Hikvision.',
+    warning: 'For testing only: commands sent to an Akuvox station are not yet verified in this version. Only a system administrator changes this, and every change is logged.',
+  },
   blocked: '{action} is not available at this station: {reason}',
   row: {
     title: 'Station capabilities',

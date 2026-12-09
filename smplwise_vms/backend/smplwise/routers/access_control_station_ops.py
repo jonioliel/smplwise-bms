@@ -58,6 +58,8 @@ from ..services import intercom_authority as ia
 from ..services import intercom_sync, savepoints
 from ..services import wiskey_station_ops as ops
 from ..services import wiskey_system_status as ss
+
+READ_ONLY_REFUSED = frozenset({"sync", "clock_refresh"})  # AKUVOX-READONLY-2610: the maintenance actions that write to the station
 from ._common import raw_body as _raw_body, rid as _rid
 from .access_control import MAX_STATION_ID, CommandEnvelope, _Action, _envelope, _parse, _station
 from ..wire import access_control_station_ops as W
@@ -272,6 +274,14 @@ def maintenance_run(request: Request, station_id: str, action: str, principal: P
         raise act.refuse(ApiError(403, "forbidden", "אין הרשאה לתחזוקת העמדה הזו.", details={"permission": ia.STATIONS_MANAGE}))
     if body.confirmed is not True:
         raise act.refuse(ApiError(409, "confirmation_required", "פעולת תחזוקה דורשת אישור מפורש.", details={"action": action}))
+    if action in READ_ONLY_REFUSED:
+        # AKUVOX-READONLY-2610 (review ratchet): pushing WisKey's records or the clock to a station Arx connects read only is a device
+        # write - refused (audited, nothing sent); a rescan and a health refresh only read the station
+        from ..services import akuvox_readonly
+
+        refusal = akuvox_readonly.read_only_refusal(settings_of(request), station_id)
+        if refusal is not None:
+            raise act.refuse(refusal)
     _station(act, require_online=op.needs_online)
     if action == "sync":  # WISKEY-R4-2520: the form is chosen from discovery before sending; an unsettled numbered sync holds both forms
         mode, why = ops.sync_mode(intercom_sync.SYNC.api_facts(settings_of(request)))

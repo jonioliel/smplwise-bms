@@ -99,7 +99,8 @@ def test_missing_metadata_reads_as_null_and_the_station_is_still_read():
 
 def test_unknown_provider_keeps_its_name_and_offers_nothing():
     (st,) = sc.project(vec("unknown_provider")["input"]["result"])["stations"].values()
-    assert st["provider"] == "example_next" and not st["provider_known"] and st["read_only"] is False and st["health_source"] is None
+    # review fixes (Fable 09.12, finding 6): an allow-list - a provider that is not write approved is read only, an unknown one included
+    assert st["provider"] == "example_next" and not st["provider_known"] and st["read_only"] is True and st["health_source"] is None
     for capability in sc.CAPABILITIES:
         assert sc.can(sc.REPORTED, st, capability) == {"allowed": False, "reason": "provider_unknown"}
 

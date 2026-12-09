@@ -41,11 +41,15 @@ export type GateReason =
 const READ_ONLY_PROVIDERS: ReadonlySet<string> = new Set(['akuvox']);
 export const READ_ONLY_CAPABILITIES: ReadonlySet<Capability> = new Set<Capability>(['video', 'snapshot', 'events']);
 
-/** A station of a read-only manufacturer (the server's flag; the manufacturer itself for an older answer without it). */
-const readOnlyStation = (st: StationCapabilities | undefined): boolean => !!st && (st.read_only === true || READ_ONLY_PROVIDERS.has(st.provider ?? ''));
+/** A station Arx connects read only: the server's flag (review fixes, Fable 09.12: the server decides by an allow-list, keeps what it
+ * learned across restarts and applies the installation switch `access.akuvox_writes_allowed`); the manufacturer itself only for an older
+ * answer without the flag. */
+const readOnlyStation = (st: StationCapabilities | undefined): boolean =>
+  !!st && (typeof st.read_only === 'boolean' ? st.read_only : READ_ONLY_PROVIDERS.has(st.provider ?? ''));
 
-/** Whether the station is one Arx connects read only (as far as this screen's copy knows). */
-export const isReadOnly = (view: CapsView, stationId: string): boolean => view.mode !== 'not_reported' && readOnlyStation(view.stations.get(stationId));
+/** Whether the station is one Arx connects read only (as far as this screen's copy knows) - in every mode: the server sends a station it
+ * knows to be read only even while the capabilities are not reported or could not be read. */
+export const isReadOnly = (view: CapsView, stationId: string): boolean => readOnlyStation(view.stations.get(stationId));
 
 export interface Gate {
   allowed: boolean;
@@ -80,6 +84,8 @@ export function capsView(reply: StationCapsReply | null | undefined): CapsView {
 
 /** Whether `capability` of the station may be offered. `index` (relays only): the relay's physical index (1, 2). */
 export function can(view: CapsView, stationId: string, capability: Capability, index?: number): Gate {
+  // AKUVOX-READONLY-2610 (merge decision): neither an older WisKey nor the `fallback` re-enables an action at a station known read only
+  if (view.mode !== 'reported' && readOnlyStation(view.stations.get(stationId)) && !READ_ONLY_CAPABILITIES.has(capability)) return { allowed: false, reason: 'phase_not_approved' };
   if (view.mode === 'not_reported') return { allowed: true, reason: 'not_reported' };
   if (view.mode === 'unavailable' && view.fallback) return { allowed: true, reason: 'not_read' }; // never read: today's behaviour
   if (view.mode !== 'reported') return { allowed: false, reason: 'not_read' };

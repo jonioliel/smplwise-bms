@@ -29,7 +29,6 @@ from fastapi.responses import Response
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn, settings_of
 from ..errors import ApiError
 from ..rbac import Principal
-from ..services import akuvox_readonly
 from ..services import intercom_adapter as adapter
 from ..services import intercom_authority as ia
 from ._common import rid as _rid
@@ -299,8 +298,8 @@ def events(
     filters = {"station_id": station_id, "person": person, "result": result, "authentication": authentication, "event_type": event_type, "door": door,
                "start": start, "end": end, "current_group": current_group}
     try:
-        # AKUVOX-READONLY-2610: an Akuvox station's rows by the event catalog (services/akuvox_readonly.py map_page)
-        return akuvox_readonly.map_page(adapter.ADAPTER.events(settings_of(request), auth, filters, limit=limit, before=before))
+        # AKUVOX-READONLY-2610: an Akuvox station's rows by the event catalog - mapped in the adapter (one place, review finding 12)
+        return adapter.ADAPTER.events(settings_of(request), auth, filters, limit=limit, before=before)
     except ApiError as exc:
         if exc.code == "intercom_invalid_request" and before is not None:
             raise ApiError(422, "intercom_cursor_expired", adapter.CURSOR_EXPIRED, details=exc.details) from exc
@@ -340,11 +339,7 @@ def events_export(
 def event_detail(request: Request, auth: ia.Authority = Depends(_gate(ia.EVENTS_READ)), event_id: str = Path(min_length=1, max_length=MAX_ID, pattern=ID_PATTERN)) -> dict[str, Any]:
     """One event with WisKey's evidence (how the identity and the time were established - flags, no person field); 404
     `intercom_event_not_found` when there is no such event or the caller may not see it. Reply: `{state, ..., event, sync}`."""
-    reply = adapter.ADAPTER.event_detail(settings_of(request), auth, event_id)
-    event = reply.get("event") if isinstance(reply, dict) else None
-    if isinstance(event, dict):  # AKUVOX-READONLY-2610: the same catalog mapping as the list
-        reply["event"] = akuvox_readonly.map_event(event, akuvox_readonly.caps.cached_providers().get(event.get("station_id")))
-    return reply
+    return adapter.ADAPTER.event_detail(settings_of(request), auth, event_id)  # AKUVOX-READONLY-2610: mapped in the adapter
 
 
 @router.get("/access-control/events/{event_id}/portrait")

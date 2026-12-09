@@ -579,7 +579,12 @@ def delete_from_station(request: Request, auth: ia.Authority = Depends(people_wr
             results.append(step.refuse(ApiError(409, "station_people_review_stale", CODES_HE["review_stale"])))
             continue
         try:
-            iw.gate_create(auth, [step.station_id], sensitive=sp.has_credentials(row), settings=settings_of(request))
+            # AKUVOX-READONLY-2610: deleting a station user only removes access - allowed at a read-only station while
+            # READ_ONLY_ALLOWS_REMOVALS (audited `read_only_removal` on the step), refused otherwise
+            removal = akuvox_readonly.READ_ONLY_ALLOWS_REMOVALS
+            iw.gate_create(auth, [step.station_id], sensitive=sp.has_credentials(row), settings=None if removal else settings_of(request))
+            if removal and akuvox_readonly.read_only_refusal(settings_of(request), step.station_id) is not None:
+                step.details["read_only_removal"] = [step.station_id]
         except ApiError as exc:
             results.append(step.refuse(exc))
             continue

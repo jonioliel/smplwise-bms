@@ -364,11 +364,39 @@ def _impact(station_id: str | None, report: dict[str, Any] | None) -> dict[str, 
             "resources": (report or {}).get("resources") or []}
 
 
-def _require_station(station_id: str) -> dict[str, Any] | None:
-    """A device read needs the station in the served copy and online (else 404 / 409, nothing sent)."""
+# AKUVOX-READONLY-2610 (review finding 5): the writes that only REMOVE something - a plan, a baseline, a claim, a job - stay allowed at a
+# read-only station (akuvox_readonly.READ_ONLY_ALLOWS_REMOVALS); library writes (create / update / delete / import) name no station
+REMOVAL_ACTIONS = frozenset({"plan_delete", "baseline_clear", "claim_release", "job_cancel", "job_archive"})
+
+
+def _read_only_refusal(request: Request, user: str, fields: dict[str, Any]) -> ApiError | None:
+    """The station a schedule device read or write reaches - named (`station_id`) or through its plan (`plan_id`, read from WisKey only
+    while a read-only station is known) - when it is read only: 409 `intercom_station_read_only`, `outcome: not_sent`."""
+    from ..services import akuvox_readonly
+
+    read_only = akuvox_readonly.read_only_ids(settings_of(request))
+    if not read_only:
+        return None
+    ids = [fields["station_id"]] if isinstance(fields.get("station_id"), str) else []
+    if not ids and isinstance(fields.get("plan_id"), str):
+        plan = (_plans_now(request, user) or {}).get(fields["plan_id"])
+        if plan is None:
+            return None  # WisKey decides; the plan's station was checked when the plan was previewed
+        ids = [plan.get("station_id")]
+    refusal = akuvox_readonly.stations_refusal(read_only, ids)
+    if refusal is not None:
+        refusal.details["outcome"] = "not_sent"
+    return refusal
+
+
+def _require_station(station_id: str, request: Request | None = None) -> dict[str, Any] | None:
+    """A device read needs the station in the served copy and online (else 404 / 409, nothing sent). AKUVOX-READONLY-2610: and not read
+    only (409 `intercom_station_read_only`) - the schedule's device reads and previews lead to writes this version does not make there."""
     s = intercom_sync.SYNC.station(station_id)
     if s is None and intercom_sync.SYNC.has_copy():
         raise ApiError(404, "intercom_station_not_found", "העמדה לא נמצאה.", details={"outcome": "not_sent"})
+    if request is not None and (refusal := _read_only_refusal(request, "", {"station_id": station_id})) is not None:
+        raise refusal
     if s is not None and not s.get("online"):
         raise ApiError(409, "intercom_station_offline", tpl("העמדה {name} אינה מחוברת, ולכן לא נקראה.", name=s.get('name') or station_id), details={"outcome": "not_sent"})
     return s
@@ -479,7 +507,9 @@ def _run_read_inner(request: Request, principal: Principal, action: str, raw: by
         fields = {"plan_id": body.plan_id, "revision": body.revision}  # type: ignore[attr-defined]
     device = op.device
     if station_id is not None:
-        _require_station(station_id)
+        _require_station(station_id, request)
+    elif action == "claim_preview" and (refusal := _read_only_refusal(request, user, fields)) is not None:
+        raise refusal  # AKUVOX-READONLY-2610: a claim of a plan at a read-only station
     if device:
         key = station_id or f"plan:{fields.get('plan_id')}"
         limited = sw.LIMITS.admit_device(key)
@@ -538,7 +568,10 @@ def _preview_or_refuse(act: _Act, pid: str, kind: str, subject: str | None = Non
 
 def _send_write(act: _Act, op: sw.Op, fields: dict[str, Any], not_after: datetime) -> Any:
     """The attempt row (committed), the command once, the outcome row; the adapter's cached lists are marked stale after anything
-    that may have changed WisKey's store. Returns the projection (token stripped) or raises the honest error."""
+    that may have changed WisKey's store. Returns the projection (token stripped) or raises the honest error. AKUVOX-READONLY-2610:
+    the chokepoint of every schedule write - a write that reaches a read-only station (not a removal) is refused before the attempt."""
+    if op.action not in REMOVAL_ACTIONS and (refusal := _read_only_refusal(act.request, act.principal.user_id, fields)) is not None:
+        raise act.refuse(refusal)
     act.attempt()
     try:
         reply, outcome = _execute(act.request, act.principal.user_id, op, fields, not_after)

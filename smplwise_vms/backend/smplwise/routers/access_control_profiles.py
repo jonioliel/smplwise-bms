@@ -209,6 +209,13 @@ def profiles_preview(request: Request, principal: Principal = Depends(_editor_ro
     unmanaged = sorted(s for s in added if s in by_id and not by_id[s]["lock_enabled"])
     if unmanaged:
         raise act.refuse(ApiError(422, "profiles_unmanaged_lock", "לחלק מהעמדות שנבחרו אין מנעול מנוהל, ולכן אי אפשר לשייך אותן לקבוצה.", details={"stations": unmanaged}))
+    # AKUVOX-READONLY-2610 (review ratchet): a group gains no station Arx connects read only (it would add access there); a group that
+    # loses one only removes access (READ_ONLY_ALLOWS_REMOVALS)
+    from ..services import akuvox_readonly
+
+    refusal = akuvox_readonly.stations_refusal(akuvox_readonly.read_only_ids(settings), added)
+    if refusal is not None:
+        raise act.refuse(refusal)
     # WA4-2580 (WA4-09): what the projection could not carry is sent back as WisKey holds it; a changed one is diffed against WisKey's value
     diff = wp.diff_rows(wp.shown_before(current, values), values)
     sent = wp.preserve(current, values)

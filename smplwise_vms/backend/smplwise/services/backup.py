@@ -357,6 +357,10 @@ SETTINGS_KEEP = SETTINGS_KEEP | {"access.station_media_direct_v2"}
 # STATION-CAPS-2600 review fixes: whether the door screens enforce WisKey's capabilities before a successful read - a door policy of this
 # installation (system administrator only); an archive never switches it
 SETTINGS_KEEP = SETTINGS_KEEP | {"access.station_caps_only_when_read"}
+# AKUVOX-READONLY-2610: the stations Arx learned are read only (services/akuvox_readonly.py KNOWN_KEY) - runtime knowledge of THIS
+# installation's WisKey; an archive's older set could forget a read-only station, so it is never exported or restored. The installation
+# switch `access.akuvox_writes_allowed` is NOT kept: it travels in the archive and is restored with it (owner 09.12).
+SETTINGS_KEEP = SETTINGS_KEEP | {"access.station_providers_known"}
 SETTINGS_TRAVEL = frozenset({"remote.default_profile", "remote.wall_profile", "remote.max_live_streams", "remote.mse_fallback"})
 
 # CORE-02 (DEEP-REVIEW-2520-BACKEND-CORE): when the automatic daily backup last ran and which archive was last handed to the off-box

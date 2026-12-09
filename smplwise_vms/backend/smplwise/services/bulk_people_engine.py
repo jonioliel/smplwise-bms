@@ -142,9 +142,34 @@ class WiskeyBulkEngine:
             raise EngineError("not_sent", str(reply.get("last_error") or reply.get("state") or "unavailable")[:64])
         return {g["id"]: g.get("station_ids") for g in groups.get("groups") or []}
 
-    def _write(self, send: Any, who: str, person_id: str | None) -> BulkPerson:
+    def _read_only_guard(self, data: dict[str, Any], who: str, person_id: str | None) -> None:
+        """AKUVOX-READONLY-2610 (review finding 3, the engine port): no bulk write names a read-only station or writes a person who is on
+        one (one fresh read of the person, a READ; unreadable: refused `not_sent`). Bulk changes are not a removal path: every bulk write
+        at a read-only station is refused `refused` / `station_read_only` (bulk_people.gate_row answers the same before the job)."""
+        from . import akuvox_readonly as ro
+        from . import intercom_authority as ia
+        from . import intercom_writes as iw
+
+        read_only = ro.read_only_ids(self.settings)
+        if not read_only:
+            return
+        named = list(iw.draft_stations(data))
+        if person_id is not None:
+            try:
+                person = self.get_person(person_id, who)
+            except EngineError:
+                raise EngineError("not_sent", "read_only_unverified") from None
+            own = ia.person_station_ids(person.superset)
+            if own is None:
+                raise EngineError("not_sent", "read_only_unverified")
+            named += own
+        if ro.hits(read_only, named):
+            raise EngineError("refused", "station_read_only")
+
+    def _write(self, send: Any, who: str, person_id: str | None, data: dict[str, Any] | None = None) -> BulkPerson:
         from . import intercom_sync
 
+        self._read_only_guard(data or {}, who, person_id)
         target = intercom_sync.person_target(person_id) if person_id is not None else None
         try:
             reply = intercom_sync.SYNC.action(self.settings, "person", send, _raw_person, who, lane="config", target=target)
@@ -162,10 +187,10 @@ class WiskeyBulkEngine:
         self._guard()
         from . import intercom_client
 
-        return self._write(lambda call: intercom_client.users_create(call, data, True), who, None)
+        return self._write(lambda call: intercom_client.users_create(call, data, True), who, None, data)
 
     def update(self, person_id: str, revision: int, data: dict[str, Any], who: str) -> BulkPerson:
         self._guard()
         from . import intercom_client
 
-        return self._write(lambda call: intercom_client.users_update(call, person_id, revision, data, True), who, person_id)
+        return self._write(lambda call: intercom_client.users_update(call, person_id, revision, data, True), who, person_id, data)

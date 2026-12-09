@@ -77,9 +77,10 @@ test('the details row: station info, health with its source, read-only chips; a 
   const fw = capsRow(view('firmware_replaced'), 'example-a', he);
   expect(fw.firmware).toBe('demo-fw-2');
   expect(fw.chips.every((c) => c.kind === 'unknown' && c.state === he.row.unknown)).toBe(true);
-  // an unknown manufacturer: its name is not translated, no health source is claimed, nothing is read only
+  // an unknown manufacturer: its name is not translated, no health source is claimed; read only (review finding 6: only Hikvision is on
+  // the write allow-list)
   const un = capsRow(view('unknown_provider'), 'example-a', he);
-  expect([un.healthSource, un.readOnly]).toEqual(['', false]);
+  expect([un.healthSource, un.readOnly]).toEqual(['', true]);
   const hik = capsRow(view('hikvision_all_supported'), 'example-a', he);
   expect(hik.healthSource).toBe(he.health.hikvision_health_get);
   expect(hik.chips.length).toBe(10);
@@ -127,4 +128,18 @@ test('an Akuvox row carries its stage and the catalog state "unknown" in Hebrew 
     expect(enStationCapsText.timeline.stage[r.stage]).toBeTruthy();
     expect(heStationCapsText.timeline.stage[r.stage]).not.toBe(enStationCapsText.timeline.stage[r.stage]);
   }
+});
+
+test('review fixes 09.12: a station the server flags read only stays read only in every mode, the fallback never re-enables it', () => {
+  const base = FIXTURE.replies['akuvox_all_supported'];
+  const st = base.stations[0];
+  for (const mode of ['unavailable', 'not_reported'] as const) {
+    const v = capsView({ ...base, mode, fallback: true, stations: [{ ...st, read_only: true }] });
+    expect(isReadOnly(v, st.station_id), mode).toBe(true);
+    expect(can(v, st.station_id, 'relays', 1), mode).toEqual({ allowed: false, reason: 'phase_not_approved' });
+    expect(canDoor(v, st.station_id, 1).allowed, mode).toBe(false);
+  }
+  // the server's flag decides, not the maker: an Akuvox station the installation switch freed (`read_only: false`) is writable
+  const freed = capsView({ ...base, stations: [{ ...st, read_only: false }] });
+  expect(isReadOnly(freed, st.station_id)).toBe(false);
 });

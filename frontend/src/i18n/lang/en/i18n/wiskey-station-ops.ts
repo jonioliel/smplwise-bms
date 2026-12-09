@@ -54,6 +54,10 @@ export const en = {
   reasons: {
     authentication_failed: 'the station refused the sign-in', connection_failed: 'no connection to the station', device_busy: 'the station is busy',
     device_unavailable: 'the station is unavailable', station_offline: 'the station is offline', intercom_station_offline: 'the station is offline',
+    intercom_station_read_only: 'the station is connected read only',
+    station_read_only: 'the station is connected read only',
+    capabilities_not_read: 'the station capabilities were not read yet',
+    intercom_capabilities_not_read: 'the station capabilities were not read yet',
     station_unloaded: 'the station is not loaded', station_not_found: 'station not found', intercom_station_not_found: 'station not found',
     manager_closed: 'the intercom system is stopping', unauthorized: 'the intercom system refused the action', forbidden: 'no permission to maintain this station',
     confirmation_required: 'not confirmed', expired: 'the request expired before it was sent', intercom_duplicate_command: 'already sent',

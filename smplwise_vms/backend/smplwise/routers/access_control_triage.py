@@ -327,6 +327,15 @@ def resolve(request: Request, review_id: str, principal: Principal = Depends(_ma
                                   details={"wiskey_reason": allowed.get("reason")}))
     if body.confirmed is not True:
         raise act.refuse(ApiError(409, "confirmation_required", "פתרון התנגשות דורש אישור מפורש אחרי הצגת ההשפעה.", details={"direction": body.direction}))
+    # AKUVOX-READONLY-2610 (review ratchet): a resolution that writes a person to a station Arx connects read only is refused; a held
+    # deletion only removes access (READ_ONLY_ALLOWS_REMOVALS) and is audited `read_only_removal`
+    from ..services import akuvox_readonly
+
+    refusal = akuvox_readonly.read_only_refusal(settings_of(request), station_id)
+    if refusal is not None:
+        if body.direction != "delete" or not akuvox_readonly.READ_ONLY_ALLOWS_REMOVALS:
+            raise act.refuse(refusal)
+        act.details[akuvox_readonly.REMOVAL_AUDIT] = [station_id]
     _station(act, require_online=True)
     if body.direction != "delete" and not isinstance(row["revision"], int):
         raise act.refuse(ApiError(409, "review_incomplete", "WisKey לא החזיר גרסה של הרשומה בבדיקה. בדקו שוב."))

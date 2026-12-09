@@ -97,7 +97,7 @@ def test_a_new_person_or_station_user_named_at_an_akuvox_station_is_refused_by_t
 # ---------------------------------------------------------------- the person and card writes
 
 
-def test_every_person_and_card_write_at_an_akuvox_station_is_refused_unsent_and_audited(monkeypatch, wx):
+def test_every_person_and_card_write_that_adds_or_changes_at_an_akuvox_station_is_refused_unsent_and_audited(monkeypatch, wx):
     fake, c, s = wx
     mark_akuvox(monkeypatch, "entry-c")
     before = len(writes_sent(fake))
@@ -109,14 +109,9 @@ def test_every_person_and_card_write_at_an_akuvox_station_is_refused_unsent_and_
         ("intercom.person.update", lambda: c.put(API + "/people/u4", json=envelope(data={"display_name": "Renamed"}, revision=rev(fake, "u4")), headers=root)),
         ("intercom.person.update", lambda: c.put(API + "/people/u2", json=envelope(data={"permission_overrides": {"entry-c": "allow"}, "door_permissions": {"entry-c": [1]}},
                                                                                    revision=rev(fake, "u2")), headers=root)),
-        ("intercom.person.delete", lambda: c.post(API + "/people/u4/delete", json=envelope(revision=rev(fake, "u4"), confirmed=True), headers=root)),
-        ("intercom.person.archive", lambda: c.post(API + "/people/u5/archive", json=envelope(revision=rev(fake, "u5"), confirmed=True), headers=root)),
         ("intercom.person.unarchive", lambda: c.post(API + "/people/u4/unarchive", json=envelope(revision=rev(fake, "u4"), confirmed=True), headers=root)),
-        ("intercom.person.set_active", lambda: c.post(API + "/people/u4/active", json=envelope(active=False, revision=rev(fake, "u4")), headers=root)),
-        ("intercom.person.temporary_cancel", lambda: c.post(API + "/people/u4/temporary-cancel", json=envelope(revision=rev(fake, "u4"), reason_code="visit_completed",
-                                                                                                                confirmed=True), headers=root)),
+        ("intercom.person.set_active", lambda: c.post(API + "/people/u4/active", json=envelope(active=True, revision=rev(fake, "u4")), headers=root)),
         ("intercom.person.card_add", lambda: c.post(API + "/people/u4/cards", json=envelope(card_no="QX7731ZK", revision=rev(fake, "u4")), headers=root)),
-        ("intercom.person.card_remove", lambda: c.post(API + "/people/u5/cards/c1/remove", json=envelope(revision=rev(fake, "u5"), confirmed=True), headers=root)),
         ("intercom.person.photo", lambda: c.put(API + "/people/u4/photo", json=envelope(photo=PHOTO, revision=rev(fake, "u4")), headers=root)),
     )
     for action, call in calls:
@@ -126,6 +121,30 @@ def test_every_person_and_card_write_at_an_akuvox_station_is_refused_unsent_and_
         assert len(rows) == n + 1 and rows[-1]["reason"] == CODE, (action, rows[-1:])
     assert writes_sent(fake)[before:] == [], "nothing reached WisKey"
     assert "QX7731ZK" not in str([r["details"] for r in audit_rows(s, "intercom.person.card_add")])
+
+
+def test_removals_at_an_akuvox_station_are_sent_and_audited_read_only_removal(monkeypatch, wx):
+    """Owner decision (09.12, review fixes): a write that only removes access is allowed at a read-only station
+    (akuvox_readonly.READ_ONLY_ALLOWS_REMOVALS) and its audit row names the read-only stations (`read_only_removal`)."""
+    fake, c, s = wx
+    mark_akuvox(monkeypatch, "entry-c")
+    assert ro.READ_ONLY_ALLOWS_REMOVALS is True
+    root = as_user("root")
+    calls = (
+        ("intercom.person.set_active", "users/set_active", lambda: c.post(API + "/people/u4/active", json=envelope(active=False, revision=rev(fake, "u4")), headers=root)),
+        ("intercom.person.card_remove", "cards/remove", lambda: c.post(API + "/people/u5/cards/c1/remove", json=envelope(revision=rev(fake, "u5"), confirmed=True),
+                                                                       headers=root)),
+        ("intercom.person.archive", "users/archive", lambda: c.post(API + "/people/u5/archive", json=envelope(revision=rev(fake, "u5"), confirmed=True), headers=root)),
+        ("intercom.person.delete", "users/delete", lambda: c.post(API + "/people/u4/delete", json=envelope(revision=rev(fake, "u4"), confirmed=True), headers=root)),
+    )
+    for action, command, call in calls:
+        n = len(sent(fake, command))
+        r = call()
+        # the gate let it through: the command reached WisKey (the fake's own answer - e.g. an unknown card - is not the point here)
+        assert r.status_code == 200 or r.json()["details"].get("outcome") != "not_sent", (action, r.status_code, r.text)
+        assert len(sent(fake, command)) == n + 1, (action, "the removal reached WisKey")
+        rows = [x for x in audit_rows(s, action) if (x["details"] or {}).get("read_only_removal")]
+        assert rows and rows[-1]["details"]["read_only_removal"] == ["entry-c"], (action, audit_rows(s, action)[-2:])
 
 
 def test_a_person_wholly_on_other_stations_keeps_every_write(monkeypatch, wx):

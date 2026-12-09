@@ -412,6 +412,17 @@ def decide(db: Database, principal: Principal, person_id: str, station_id: str, 
                 raise _conflict(problem, TIMING_TEXT[problem])
         elif not rights.narrow:
             raise _deny(conn, principal, action, station_id, person_id, "no_binding", request_id)
+        if widen:
+            # AKUVOX-READONLY-2610 (review finding 5): after the caller's authority, an allow at a read-only station - or for a person who
+            # is on one - is refused (409, audited, nothing stored or sent). A block / follow-groups that only removes access goes on
+            # (READ_ONLY_ALLOWS_REMOVALS; the send checks it again)
+            from . import akuvox_readonly as ro
+
+            hit = ro.hits(ro.read_only_ids(ag._SETTINGS), stations)
+            if hit:
+                _audit(conn, principal, action, station_id, decision="denied", reason="station_read_only", request_id=request_id, person=person_id,
+                       stations=hit)
+                raise ro.stations_refusal(frozenset(hit), hit)  # type: ignore[misc]
         at = now_iso()
         if widen and not rights.grant:
             _store_request(conn, row, person_id, station_id, effect, relays, principal, at)
@@ -626,6 +637,18 @@ def _send(engine: Any, person_id: str, station_id: str, effect: str, relays: lis
     return state, code, after, effect, bool(group)
 
 
+def _read_only_step(engine: Any, person: EnginePerson, station_id: str, effect: str) -> bool | None:
+    """AKUVOX-READONLY-2610 (review finding 5, the chokepoint of every send - decide, approve, sync): None = no read-only station involved;
+    True = a removal at one (a block or follow-groups - READ_ONLY_ALLOWS_REMOVALS - sent inside akuvox_readonly.removal(), whose port
+    check proves it only reduces access); False = refused, nothing sent (an allow, or removals not allowed)."""
+    from . import akuvox_readonly as ro
+
+    hit = ro.hits(ro.read_only_ids(getattr(engine, "settings", None) or ag._SETTINGS), [station_id, *person.doors, *person.overrides])
+    if not hit:
+        return None
+    return effect != "allow" and ro.READ_ONLY_ALLOWS_REMOVALS
+
+
 def _send_once(engine: Any, person_id: str, station_id: str, effect: str,
                relays: list[int]) -> tuple[str, str | None, EnginePerson | None, EnginePerson | None]:
     """(sync_state, closed code, the last person read, the person as read BEFORE the write). One retry on a revision conflict (a fresh
@@ -648,8 +671,17 @@ def _send_once(engine: Any, person_id: str, station_id: str, effect: str,
             return "applied", None, person, person  # already so in WisKey: nothing to write
         if effect == "deny" and deny_unverified(engine, person, station_id):
             return "unverified", UNVERIFIED_CODE, person, person  # in place, not verified by the other side (v1): nothing to write either
+        removal = _read_only_step(engine, person, station_id, effect)
+        if removal is False:
+            return "failed", "station_read_only", person, person
         try:
-            engine.set_station_access(person_id, person.revision, overrides=overrides, doors=doors)
+            if removal:
+                from . import akuvox_readonly as ro
+
+                with ro.removal():
+                    engine.set_station_access(person_id, person.revision, overrides=overrides, doors=doors)
+            else:
+                engine.set_station_access(person_id, person.revision, overrides=overrides, doors=doors)
         except EngineError as exc:
             if exc.kind == "revision_conflict" and attempt == 0:
                 continue

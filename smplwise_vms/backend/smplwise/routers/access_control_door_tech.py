@@ -186,6 +186,13 @@ def _begin(act: _Action, kind: dt.Kind, raw: bytes, model: type, extra: dict[str
                                   details={"permission": dt.DOOR_ADMIN, "alternative": dt.SYSTEM_CONFIGURE, "reason": g.reason}))
     rbac.note_grant(g.decision, g.reason)
     act.details["granted_by"] = g.reason
+    # AKUVOX-READONLY-2610 (review ratchet): a door's technical settings (hold, program, public codes) are a device write - refused at a
+    # station Arx connects read only, after the scope and permission answers (review finding 13), before anything is sent
+    from ..services import akuvox_readonly
+
+    refusal = akuvox_readonly.read_only_refusal(settings_of(request), station_id)
+    if refusal is not None:
+        raise act.refuse(refusal)
     if g.reason == dt.SYSTEM_CONFIGURE:
         # MFA-STEPUP-GATES-2490: the door's technical settings granted by system.configure (without require()) are a settings change
         from ..services import step_up

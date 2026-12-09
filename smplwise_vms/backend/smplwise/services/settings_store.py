@@ -362,6 +362,10 @@ DEFAULTS: dict[str, str] = {
     # off (strict: nothing that needs a capability is offered until a read succeeds). A system administrator's switch, audited.
     # services/wiskey_station_caps.py ONLY_WHEN_READ_KEY.
     "access.station_caps_only_when_read": "on",
+    # AKUVOX-READONLY-2610 (owner 09.12): Akuvox stations are read only - off (default: no door, call, person, card, PIN or grant write
+    # reaches an Akuvox station; removals that only reduce access are allowed) | on (for the owner's own tests: an Akuvox station behaves
+    # exactly like a Hikvision station). A system administrator's switch, audited. services/akuvox_readonly.py AKUVOX_WRITES_KEY.
+    "access.akuvox_writes_allowed": "off",
     # W10CLIENT-295 (owner 2026-10-24): the longest a talk through the station may last, in seconds (default 300). WKDIRECT-295: the range is
     # WisKey's own (`station_media_max_talk_seconds`, exact int 1..86400, no 180 s clamp); WisKey's per-station value, advertised in its
     # descriptor, still applies on top: the effective limit is the smaller.

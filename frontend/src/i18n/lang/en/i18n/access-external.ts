@@ -75,6 +75,8 @@ export const en = {
   why_revoked_unverified: 'Revoked. Our read-back showed: inactive, no doors, no code. The other side did not verify it.',
   why_ended: 'The window ended and the read-back confirmed the access was removed.',
   why_refused: 'Refused. Nothing was sent to WisKey.',
+  why_held_capabilities_not_read: 'Waiting: the capabilities of a station have not been read from WisKey yet. Nothing was sent; it is retried automatically.',
+  why_held_station_read_only: 'Stopped: one of the stations is connected read only in this version. Nothing was sent.',
   why_noperson: 'WisKey did not create the person, so there is nothing to remove. Closed without a revocation.',
   why_failed: 'Stopped before the grant was activated. Details under "What happened".',
   why_gone: 'A system admin confirmed by hand that the person no longer exists in WisKey. Arx did not verify the access was removed.',

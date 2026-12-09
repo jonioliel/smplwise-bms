@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { StationCapsReply } from '../src/api/station-capabilities';
 import { CAPS_CLIENT_TTL_MS, NOT_REPORTED_REPLY, forgetStationCaps, loadStationCaps } from '../src/api/station-capabilities';
-import { CAPABILITIES, LEGACY_VIEW, ROW, blockedText, can, canDoor, capsNote, capsRow, capsView, reasonText, type Capability, type GateReason } from '../src/access-control/station-caps-logic';
+import { CAPABILITIES, LEGACY_VIEW, READ_ONLY_CAPABILITIES, ROW, blockedText, can, canDoor, capsNote, capsRow, capsView, reasonText, type Capability, type GateReason } from '../src/access-control/station-caps-logic';
 import { heStationCapsText } from '../src/i18n/station-caps';
 
 // STATION-CAPS-2600: the browser's gate of the door / intercom screens. Node only; the vectors are Arx's own SYNTHETIC reader vectors
@@ -77,7 +77,9 @@ test('unknown provider / another schema: every capability unknown, the row says 
     for (const c of CAPABILITIES) expect(can(v, sid, c)).toEqual({ allowed: false, reason: 'provider_unknown' });
     const row = capsRow(v, sid, heStationCapsText);
     expect(row.provider).toBe(heStationCapsText.row.providerUnknown);
-    expect(row.chips.map((c) => c.kind)).toEqual(ROW.map(() => 'unknown'));
+    // AKUVOX-READONLY-2610 (review finding 6): a maker outside the allow-list is read only - only the read capabilities are listed
+    expect(row.readOnly).toBe(true);
+    expect(row.chips.map((c) => c.kind)).toEqual(ROW.filter(({ cap }) => READ_ONLY_CAPABILITIES.has(cap)).map(() => 'unknown'));
   }
   expect(can(view('schema_version'), 'example-f', 'video')).toEqual({ allowed: false, reason: 'schema_unknown' });
 });

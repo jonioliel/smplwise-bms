@@ -113,6 +113,7 @@ export const ar = {
   code_projection_restricted: 'صلاحيات الشخص غير مرئية بالكامل',
   code_unknown_group: 'مجموعة غير معروفة',
   code_group_stations_unknown: 'محطات المجموعة غير معروفة',
+  code_station_read_only: 'محطة للقراءة فقط - لم يُرسل',
   code_plan_changed: 'تغيرت البيانات منذ المعاينة',
   code_refused: 'رفض نظام التحكم بالدخول الصف',
   code_generic: 'خطأ',

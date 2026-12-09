@@ -47,6 +47,12 @@ const he = {
     saved: 'נשמר',
     failed: 'השינוי לא נשמר',
   },
+  /** AKUVOX-READONLY-2610: the system administrator's switch over `access.akuvox_writes_allowed` (default off = read only). */
+  akuvoxWrites: {
+    label: 'אפשר פקודות כתיבה לעמדות Akuvox (לבדיקות)',
+    text: 'כבוי (ברירת המחדל): עמדות Akuvox לקריאה בלבד - אין פתיחת דלת, קודים, גישות או עריכת אנשים; הסרת גישה תמיד מותרת ונרשמת ביומן. מופעל: עמדות Akuvox מתנהגות כמו Hikvision.',
+    warning: 'לבדיקות בלבד: פקודות שנשלחות לעמדת Akuvox עוד לא נבדקו בגרסה זו. רק מנהל מערכת משנה, וכל שינוי נרשם ביומן.',
+  },
   /** "<action> לא זמין כאן: <reason>" */
   blocked: '{action} לא זמין בעמדה הזו: {reason}',
   /** The capability row of the station's details. */
