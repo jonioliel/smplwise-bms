@@ -85,12 +85,34 @@ object DeviceKeyPolicy {
      * passes: a script in the page cannot have the person confirm "open the door" while the key signs a permission change. The kinds
      * are mapped to the app's strings by WebActivity (R.string.device_key_prompt_*); [Prompt.arg] is the approval number or, for an
      * action of no known family, the signed action name itself.
+     * FIX-SA3-2571 (third deep review SA3-02): the line names the EXACT action the server put in the payload (an exact table of the
+     * gated actions; `backup.manage` is not "restore a backup", an `access.*` that is not a door opening is not "open a door"), and the
+     * server binds a proof for a named action to exactly that action (one request). Only a payload without an action (IDENTITY) still
+     * opens the session's window - and says so ("for a few minutes"). Same table as frontend/src/api/device-key-prompt.ts.
      */
-    enum class PromptKind { REGISTER, SIGN_IN, IDENTITY, APPROVAL, DISARM, BYPASS, ALARM, DOOR, PERMISSIONS, USERS, FACTORS, BACKUP, BRIDGE, SETTINGS, OTHER }
+    enum class PromptKind {
+        REGISTER, SIGN_IN, IDENTITY, APPROVAL, DISARM, BYPASS, ALARM, DOOR, PERMISSIONS, ADMIN_ROLE, USERS, KEY_ADD, KEY_REVOKE, PASSKEY_ADD,
+        PASSKEY_REMOVE, TWO_STEP_ON, RECOVERY_CODES, FACTOR_RESET, USER_PASSKEY_REMOVE, FACTORS, RESTORE, BACKUP, SYSTEM_UPDATE, BRIDGE,
+        BRIDGE_ROTATE, PARTNERS, SETTINGS, OTHER,
+    }
 
     data class Prompt(val kind: PromptKind, val arg: String? = null)
 
     private val approvalRe = Regex("^auth\\.push_approval\\.n([0-9]{2})$")
+
+    /** The gated actions by their exact server id (services/step_up.py: GATED_PERMISSIONS, PHYSICAL_*, the once- and factor actions). */
+    private val exact: Map<String, PromptKind> = mapOf(
+        "alarm.disarm" to PromptKind.DISARM, "alarm.bypass" to PromptKind.BYPASS,
+        "door.open" to PromptKind.DOOR, "door.unlock" to PromptKind.DOOR, "access.doors.open" to PromptKind.DOOR, "access.release" to PromptKind.DOOR,
+        "rbac.assign" to PromptKind.PERMISSIONS, "rbac.roles.manage" to PromptKind.PERMISSIONS, "rbac.system_admin.assign" to PromptKind.ADMIN_ROLE,
+        "identity.local.manage" to PromptKind.USERS, "users.ha_manage" to PromptKind.USERS,
+        "auth.device_key.register" to PromptKind.KEY_ADD, "auth.device_key.revoke" to PromptKind.KEY_REVOKE,
+        "auth.passkey.register" to PromptKind.PASSKEY_ADD, "auth.passkey.remove" to PromptKind.PASSKEY_REMOVE,
+        "auth.second_factor.enroll" to PromptKind.TWO_STEP_ON, "auth.recovery_codes.regenerate" to PromptKind.RECOVERY_CODES,
+        "auth.second_factor.reset" to PromptKind.FACTOR_RESET, "auth.local.passkey.removed" to PromptKind.USER_PASSKEY_REMOVE,
+        "backup.restore" to PromptKind.RESTORE, "backup.manage" to PromptKind.BACKUP, "system.update" to PromptKind.SYSTEM_UPDATE,
+        "bridge.key.code_revealed" to PromptKind.BRIDGE, "bridge.key.rotate" to PromptKind.BRIDGE_ROTATE, "partner.manage" to PromptKind.PARTNERS,
+    )
 
     fun promptOf(p: Payload): Prompt {
         if (p.purpose == "register") return Prompt(PromptKind.REGISTER)
@@ -98,20 +120,28 @@ object DeviceKeyPolicy {
         val a = p.action
         if (a == "-") return Prompt(PromptKind.IDENTITY)
         approvalRe.matchEntire(a)?.let { return Prompt(PromptKind.APPROVAL, it.groupValues[1]) }
+        exact[a]?.let { return Prompt(it) }
         return when {
-            a == "alarm.disarm" -> Prompt(PromptKind.DISARM)
-            a == "alarm.bypass" -> Prompt(PromptKind.BYPASS)
             a.startsWith("alarm.") -> Prompt(PromptKind.ALARM)
-            a.startsWith("door.") || a.startsWith("access.") -> Prompt(PromptKind.DOOR)
-            a.startsWith("rbac.") -> Prompt(PromptKind.PERMISSIONS)
-            a.startsWith("identity.") || a.startsWith("users.") -> Prompt(PromptKind.USERS)
             a.startsWith("auth.") -> Prompt(PromptKind.FACTORS)
-            a.startsWith("backup.") -> Prompt(PromptKind.BACKUP)
-            a.startsWith("bridge.") -> Prompt(PromptKind.BRIDGE)
-            a.startsWith("system.") || a.endsWith(".configure") -> Prompt(PromptKind.SETTINGS)
+            a.endsWith(".configure") -> Prompt(PromptKind.SETTINGS)
             else -> Prompt(PromptKind.OTHER, a)
         }
     }
+
+    /**
+     * FIX-SA3-2571 (third deep review SA3-01): the phone keeps TWO Keystore entries per server - the active key (its server id in the
+     * preferences) and, while a registration runs, the new key beside it. The new key replaces the active one only when the page hands
+     * over the id the server gave it ([DeviceKey.promote]); a refused, cancelled or unanswered registration leaves the active key
+     * untouched. The entries are [alias] and [alias]`_b`; which one is active is kept in the preferences.
+     */
+    fun slots(alias: String): List<String> = listOf(alias, alias + "_b")
+
+    fun otherSlot(alias: String, active: String): String = if (active == alias) alias + "_b" else alias
+
+    /** The 16-hex SHA-256 prefix of a key's SubjectPublicKeyInfo DER - what the server lists as `fp` (services/device_keys.view). */
+    fun fingerprintPrefix(spki: ByteArray): String =
+        MessageDigest.getInstance("SHA-256").digest(spki).take(8).joinToString("") { "%02x".format(it) }
 
     fun b64u(bytes: ByteArray): String = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
 
@@ -157,11 +187,27 @@ object DeviceKey {
 
     private fun keyStore(): KeyStore = KeyStore.getInstance(STORE).apply { load(null) }
 
-    fun exists(alias: String): Boolean = try {
-        keyStore().containsAlias(alias)
+    private fun has(entry: String): Boolean = try {
+        keyStore().containsAlias(entry)
     } catch (e: Exception) {
         false
     }
+
+    /** FIX-SA3-2571 (SA3-01): the Keystore entry that holds the ACTIVE key of [alias] (the server's confirmed key). */
+    private fun activeEntry(context: Context, alias: String): String =
+        prefs(context).getString("$alias.entry", null)?.takeIf { it in DeviceKeyPolicy.slots(alias) } ?: alias
+
+    private fun pendingEntry(context: Context, alias: String): String = DeviceKeyPolicy.otherSlot(alias, activeEntry(context, alias))
+
+    /** The active key of this server exists on the phone. */
+    fun exists(context: Context, alias: String): Boolean = has(activeEntry(context, alias))
+
+    /** A new key waits for the server's confirmation (created, not yet promoted). */
+    fun pending(context: Context, alias: String): Boolean = has(pendingEntry(context, alias))
+
+    /** The waiting key's `fp` (16 hex), or null when none waits. */
+    fun pendingFp(context: Context, alias: String): String? =
+        if (pending(context, alias)) prefs(context).getString("$alias.pendingFp", null) else null
 
     fun canSign(activity: AppCompatActivity, kind: String): Boolean =
         BiometricManager.from(activity).canAuthenticate(authenticators(kind)) == BiometricManager.BIOMETRIC_SUCCESS
@@ -172,24 +218,62 @@ object DeviceKey {
     /** A new key: its base64url SubjectPublicKeyInfo DER and, when it was attested, the Keystore chain (leaf first, base64 DER). */
     data class Created(val publicKey: String, val attestation: List<String>)
 
-    /** A new key for [alias] (any older one is deleted first), attested with [attestationChallenge] when one is given. */
+    /**
+     * A new key for [alias], attested with [attestationChallenge] when one is given. FIX-SA3-2571 (SA3-01): it is created BESIDE the
+     * active key (the pending entry; only an older pending key is replaced) and becomes the active key only in [promote], after the
+     * server confirmed it - the active key is never deleted before that.
+     */
     fun create(context: Context, alias: String, kind: String, attestationChallenge: ByteArray? = null): Created {
-        delete(context, alias)
+        val entry = pendingEntry(context, alias)
+        dropPending(context, alias)
         val strongBox = Build.VERSION.SDK_INT >= 28 && context.packageManager.hasSystemFeature(PackageManager.FEATURE_STRONGBOX_KEYSTORE)
-        val publicKey = try {
-            generateAny(alias, kind, attestationChallenge, strongBox)
+        val made = try {
+            generateAny(entry, kind, attestationChallenge, strongBox)
         } catch (e: Exception) {
             if (attestationChallenge == null) throw e
             // some phones cannot attest (no attestation keys provisioned, a vendor bug): a key without a chain, the server decides
-            return Created(generateAny(alias, kind, null, strongBox), emptyList())
+            null
         }
-        if (attestationChallenge == null) return Created(publicKey, emptyList())
+        val publicKey = made ?: generateAny(entry, kind, null, strongBox)
+        prefs(context).edit().putString("$alias.pendingKind", kind)
+            .putString("$alias.pendingFp", DeviceKeyPolicy.fingerprintPrefix(java.util.Base64.getUrlDecoder().decode(publicKey))).apply()
+        if (attestationChallenge == null || made == null) return Created(publicKey, emptyList())
         val chain = try {
-            keyStore().getCertificateChain(alias)?.map { it.encoded }.orEmpty()
+            keyStore().getCertificateChain(entry)?.map { it.encoded }.orEmpty()
         } catch (e: Exception) {
             emptyList()
         }
         return Created(publicKey, if (chain.size >= 2) DeviceKeyPolicy.chainB64(chain) else emptyList())
+    }
+
+    /**
+     * FIX-SA3-2571 (SA3-01): the server confirmed the waiting key as [keyId] - it becomes the active key, and only now the previous
+     * active key is deleted. False when no key waits (nothing changes). [keyId] equal to the active key's id is a no-op success.
+     */
+    fun promote(context: Context, alias: String, keyId: String): Boolean {
+        if (!pending(context, alias)) return exists(context, alias) && keyId(context, alias) == keyId
+        val old = activeEntry(context, alias)
+        val next = pendingEntry(context, alias)
+        val p = prefs(context)
+        val kind = p.getString("$alias.pendingKind", null) ?: DeviceKeyPolicy.AUTH_BIOMETRIC
+        p.edit().putString("$alias.entry", next).putString("$alias.id", keyId).putString("$alias.kind", kind)
+            .remove("$alias.pendingKind").remove("$alias.pendingFp").apply()
+        try {
+            keyStore().deleteEntry(old)
+        } catch (e: Exception) {
+            // nothing to delete
+        }
+        return true
+    }
+
+    /** The waiting key only (a new registration replaces it; the active key stays). */
+    private fun dropPending(context: Context, alias: String) {
+        try {
+            keyStore().deleteEntry(pendingEntry(context, alias))
+        } catch (e: Exception) {
+            // nothing to delete
+        }
+        prefs(context).edit().remove("$alias.pendingKind").remove("$alias.pendingFp").apply()
     }
 
     private fun generateAny(alias: String, kind: String, attestationChallenge: ByteArray?, strongBox: Boolean): String = try {
@@ -225,20 +309,22 @@ object DeviceKey {
         return DeviceKeyPolicy.b64u(gen.generateKeyPair().public.encoded)
     }
 
+    /** Every key of [alias] - the active one and a waiting one (the page's remove(), a server deleted from the list). */
     fun delete(context: Context, alias: String) {
-        try {
-            keyStore().deleteEntry(alias)
-        } catch (e: Exception) {
-            // nothing to delete
+        DeviceKeyPolicy.slots(alias).forEach {
+            try {
+                keyStore().deleteEntry(it)
+            } catch (e: Exception) {
+                // nothing to delete
+            }
         }
-        prefs(context).edit().remove("$alias.id").remove("$alias.kind").apply()
+        prefs(context).edit().remove("$alias.id").remove("$alias.kind").remove("$alias.entry").remove("$alias.pendingKind")
+            .remove("$alias.pendingFp").apply()
     }
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     fun keyId(context: Context, alias: String): String? = prefs(context).getString("$alias.id", null)?.takeIf { DeviceKeyPolicy.isKeyId(it) }
-
-    fun setKeyId(context: Context, alias: String, keyId: String) = prefs(context).edit().putString("$alias.id", keyId).apply()
 
     fun kind(context: Context, alias: String): String = prefs(context).getString("$alias.kind", null) ?: DeviceKeyPolicy.AUTH_BIOMETRIC
 
@@ -247,14 +333,17 @@ object DeviceKey {
     /**
      * Asks the phone to confirm its user (BiometricPrompt with the key's Signature as the CryptoObject) and signs [payload] with the
      * key the confirmation unlocked. A key voided by a new fingerprint answers `invalidated` (and is deleted).
+     * FIX-SA3-2571 (SA3-01): [waiting] = sign with the key that waits for the server (a `register` payload), else the active key.
      */
-    fun sign(activity: AppCompatActivity, alias: String, payload: String, title: String, subtitle: String, negative: String, onDone: (Outcome) -> Unit) {
-        val kind = kind(activity, alias)
+    fun sign(activity: AppCompatActivity, alias: String, payload: String, title: String, subtitle: String, negative: String, waiting: Boolean = false,
+             onDone: (Outcome) -> Unit) {
+        val kind = if (waiting) prefs(activity).getString("$alias.pendingKind", null) ?: DeviceKeyPolicy.AUTH_BIOMETRIC else kind(activity, alias)
+        val entry = if (waiting) pendingEntry(activity, alias) else activeEntry(activity, alias)
         val signature = try {
-            val key = keyStore().getKey(alias, null) as? PrivateKey ?: return onDone(Outcome.Failed("no_key"))
+            val key = keyStore().getKey(entry, null) as? PrivateKey ?: return onDone(Outcome.Failed("no_key"))
             Signature.getInstance("SHA256withECDSA").apply { initSign(key) }
         } catch (e: KeyPermanentlyInvalidatedException) {
-            delete(activity, alias)
+            if (waiting) dropPending(activity, alias) else delete(activity, alias)
             return onDone(Outcome.Failed("invalidated"))
         } catch (e: Exception) {
             return onDone(Outcome.Failed("error"))

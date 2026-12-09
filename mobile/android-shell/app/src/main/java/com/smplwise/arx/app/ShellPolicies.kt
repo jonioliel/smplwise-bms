@@ -47,11 +47,54 @@ object LockPolicy {
      * switch the lock off only when the phone has no screen lock or biometrics at all any more; for anything else
      * (hardware busy or unavailable, a security update pending) stay locked and let the user try again.
      */
+    /**
+     * FIX-SA3-2571 (fourth deep review SA4-04): changing the "lock after" delay. A LONGER delay weakens the lock just like switching it
+     * off, so it needs the phone to confirm the user first; a shorter one (stronger) does not.
+     */
+    fun delayChangeNeedsPrompt(current: Int, chosen: Int): Boolean = chosen > current
+
+    /**
+     * FIX-SA3-2571 (SA4-04): switching the lock OFF when the phone cannot prompt right now. Only when the phone has no screen lock or
+     * biometrics at all any more ([AuthState.SWITCH_OFF] - the lock cannot work); "hardware busy / unavailable" or "security update
+     * required" ([AuthState.STAY_LOCKED]) leave the lock on, as the lock screen itself does.
+     */
+    fun mayTurnOffWithoutPrompt(state: AuthState): Boolean = state == AuthState.SWITCH_OFF
+
     fun onAuthState(canAuthenticate: Boolean, noneEnrolled: Boolean): AuthState = when {
         canAuthenticate -> AuthState.PROMPT
         noneEnrolled -> AuthState.SWITCH_OFF
         else -> AuthState.STAY_LOCKED
     }
+}
+
+/**
+ * FIX-SA3-2571 (third deep review SA3-05): what deleting a server from the list removes on THIS phone (pure). The server's web sign-in
+ * (cookies, the site's storage) and its phone key are removed with the entry - unless another entry of the list opens the same site
+ * (origin), whose sign-in they are as well. The server itself is not told: its row of the phone key stays active until revoked there.
+ */
+object SiteForget {
+    /** Does an entry other than [deletedId] still open [origin]? Then nothing of the site is removed. */
+    fun sharedWithAnother(entries: List<Pair<String, String>>, deletedId: String, origin: String): Boolean =
+        entries.any { (id, o) -> id != deletedId && o == origin }
+
+    /** The cookie names in a `CookieManager.getCookie(url)` answer (`a=1; b=2`). */
+    fun cookieNames(header: String?): List<String> =
+        header.orEmpty().split(';').mapNotNull { part -> part.substringBefore('=').trim().takeIf { it.isNotEmpty() } }.distinct()
+
+    /** The paths a cookie of the site may have been set with: `/`, the site's path with and without the trailing slash. */
+    fun cookiePaths(sitePath: String): List<String> {
+        val t = sitePath.trim('/')
+        if (t.isEmpty()) return listOf("/")
+        return listOf("/", "/$t", "/$t/")
+    }
+
+    /**
+     * One `Set-Cookie` value that ends [name] for [path] now. FIX-SA3-2571 (review 6 R6SM-04): [secure] (an https site) adds `Secure`
+     * - the WebView's cookie store refuses a `__Secure-` / `__Host-` line without it, so the sign-in cookie (`__Secure-arx_session`)
+     * would survive. No `Domain`: the site's cookies are host-only, like this line.
+     */
+    fun expiry(name: String, path: String, secure: Boolean): String =
+        "$name=; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=$path" + if (secure) "; Secure; SameSite=Strict" else ""
 }
 
 /** Where the system-bar insets go (pure). */

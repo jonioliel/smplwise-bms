@@ -6,6 +6,8 @@ import android.os.Handler
 import android.os.Looper
 import android.view.LayoutInflater
 import android.view.View
+import android.webkit.CookieManager
+import android.webkit.WebStorage
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.PopupMenu
@@ -286,18 +288,50 @@ class ServersActivity : LockedActivity() {
         }
     }
 
+    /**
+     * FIX-SA3-2571 (third deep review SA3-05): deleting a server also removes its sign-in (cookies, the site's storage) and its phone key
+     * from this phone - unless another entry opens the same site - and the dialog says so, and that the key stays registered on the
+     * account until it is revoked there.
+     */
     private fun confirmDelete(server: Server) {
+        val shared = SiteForget.sharedWithAnother(store.servers().map { it.id to it.origin }, server.id, server.origin)
         track(
             MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.delete_title)
-                .setMessage(getString(R.string.delete_message, server.name))
+                .setMessage(getString(if (shared) R.string.delete_message_shared else R.string.delete_message, server.name))
                 .setPositiveButton(R.string.action_delete) { _, _ ->
                     store.delete(server.id)
+                    if (!shared) forgetSite(server)
                     render()
                 }
                 .setNegativeButton(R.string.cancel, null)
                 .show(),
         )
+    }
+
+    /** The site's web sign-in and phone key on this phone (SA3-05). Best effort per part; nothing here talks to the server. */
+    private fun forgetSite(server: Server) {
+        try {
+            DeviceKey.delete(this, DeviceKeyPolicy.alias(server.origin))
+        } catch (e: Exception) {
+            // no key for this site
+        }
+        try {
+            WebStorage.getInstance().deleteOrigin(server.origin)
+        } catch (e: Exception) {
+            // no WebView storage yet
+        }
+        try {
+            val cookies = CookieManager.getInstance()
+            val path = server.url.removePrefix(server.origin)
+            val secure = server.origin.startsWith("https://")
+            SiteForget.cookieNames(cookies.getCookie(server.url)).forEach { name ->
+                SiteForget.cookiePaths(path).forEach { p -> cookies.setCookie(server.origin + p, SiteForget.expiry(name, p, secure)) }
+            }
+            cookies.flush()
+        } catch (e: Exception) {
+            // no WebView cookies yet
+        }
     }
 
     // ---- app lock ------------------------------------------------------------------------------------------------------
@@ -312,17 +346,22 @@ class ServersActivity : LockedActivity() {
         })
         fun refresh() { button.text = label(store.serversGesture) }
         button.setOnClickListener {
-            track(MaterialAlertDialogBuilder(this)
-                .setTitle(R.string.gesture_title)
-                .setSingleChoiceItems(modes.map { label(it) }.toTypedArray(), modes.indexOf(store.serversGesture)) { d, which ->
-                    store.serversGesture = modes[which]
-                    d.dismiss()
-                    refresh()
-                }
-                .setNegativeButton(R.string.cancel, null)
-                .show())
+            whenUnlocked { showGestureDialog(modes, ::label) { refresh() } }
         }
         refresh()
+    }
+
+    /** SA4-04: never above the lock cover - opened through whenUnlocked. */
+    private fun showGestureDialog(modes: Array<ServersGesture.Mode>, label: (ServersGesture.Mode) -> String, refresh: () -> Unit) {
+        track(MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.gesture_title)
+            .setSingleChoiceItems(modes.map { label(it) }.toTypedArray(), modes.indexOf(store.serversGesture)) { d, which ->
+                store.serversGesture = modes[which]
+                d.dismiss()
+                refresh()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show())
     }
 
     private fun setupLockSettings() {
@@ -336,31 +375,54 @@ class ServersActivity : LockedActivity() {
             toggle.setOnCheckedChangeListener { _, checked -> onLockToggled(checked) { refresh() } }
         }
         minutes.setOnClickListener {
-            val choices = LockPolicy.MINUTES_CHOICES
-            track(MaterialAlertDialogBuilder(this)
-                .setTitle(R.string.lock_after_title)
-                .setSingleChoiceItems(choices.map { minutesLabel(it) }.toTypedArray(), choices.indexOf(store.lockMinutes)) { d, which ->
-                    store.lockMinutes = choices[which]
-                    d.dismiss()
-                    refresh()
-                }
-                .setNegativeButton(R.string.cancel, null)
-                .show())
+            whenUnlocked { showLockDelayDialog { refresh() } } // SA4-04: never above the lock cover
         }
         refresh()
     }
 
-    /** Switching the lock on or off both need the phone to confirm the user first. */
+    /** FIX-SA3-2571 (fourth deep review SA4-04): a LONGER delay weakens the lock - the phone confirms the user first. */
+    private fun showLockDelayDialog(refresh: () -> Unit) {
+        val choices = LockPolicy.MINUTES_CHOICES
+        track(MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.lock_after_title)
+            .setSingleChoiceItems(choices.map { minutesLabel(it) }.toTypedArray(), choices.indexOf(store.lockMinutes)) { d, which ->
+                d.dismiss()
+                val chosen = choices[which]
+                if (!LockPolicy.delayChangeNeedsPrompt(store.lockMinutes, chosen)) {
+                    store.lockMinutes = chosen
+                    refresh()
+                } else if (!AppLock.canAuthenticate(this)) {
+                    track(MaterialAlertDialogBuilder(this).setTitle(R.string.lock_title).setMessage(R.string.lock_try_again)
+                        .setPositiveButton(R.string.ok, null).show())
+                    refresh()
+                } else {
+                    AppLock.prompt(this, getString(R.string.lock_after_prompt), onSuccess = {
+                        store.lockMinutes = chosen
+                        refresh()
+                    }, onFailure = { refresh() })
+                }
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show())
+    }
+
+    /**
+     * Switching the lock on or off both need the phone to confirm the user first. FIX-SA3-2571 (SA4-04): when the phone cannot prompt,
+     * the lock goes off only if the phone has no screen lock at all any more (LockPolicy.mayTurnOffWithoutPrompt); "cannot right now"
+     * leaves it on and says to try again.
+     */
     private fun onLockToggled(on: Boolean, done: () -> Unit) {
-        if (!AppLock.canAuthenticate(this)) {
+        val state = AppLock.authState(this)
+        if (state != LockPolicy.AuthState.PROMPT) {
+            val off = !on && LockPolicy.mayTurnOffWithoutPrompt(state)
             track(
                 MaterialAlertDialogBuilder(this)
                     .setTitle(R.string.lock_title)
-                    .setMessage(R.string.lock_unavailable)
+                    .setMessage(if (state == LockPolicy.AuthState.SWITCH_OFF) R.string.lock_unavailable else R.string.lock_try_again)
                     .setPositiveButton(R.string.ok, null)
                     .show(),
             )
-            if (!on) store.lockEnabled = false
+            if (off) store.lockEnabled = false
             done()
             return
         }

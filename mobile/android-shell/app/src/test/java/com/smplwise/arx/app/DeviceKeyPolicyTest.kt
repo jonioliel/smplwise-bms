@@ -74,14 +74,53 @@ class DeviceKeyPolicyTest {
         assertEquals(DeviceKeyPolicy.Prompt(k.DISARM), promptFor(p("step_up", action = "alarm.disarm")))
         assertEquals(DeviceKeyPolicy.Prompt(k.BYPASS), promptFor(p("step_up", action = "alarm.bypass")))
         assertEquals(DeviceKeyPolicy.Prompt(k.USERS), promptFor(p("step_up", action = "identity.local.manage")))
-        assertEquals(DeviceKeyPolicy.Prompt(k.FACTORS), promptFor(p("step_up", action = "auth.second_factor.reset")))
+        assertEquals(DeviceKeyPolicy.Prompt(k.FACTOR_RESET), promptFor(p("step_up", action = "auth.second_factor.reset")))
         assertEquals(DeviceKeyPolicy.Prompt(k.SETTINGS), promptFor(p("step_up", action = "system.configure")))
         assertEquals(DeviceKeyPolicy.Prompt(k.SETTINGS), promptFor(p("step_up", action = "nvr.configure")))
-        assertEquals(DeviceKeyPolicy.Prompt(k.BACKUP), promptFor(p("step_up", action = "backup.restore")))
+        assertEquals(DeviceKeyPolicy.Prompt(k.RESTORE), promptFor(p("step_up", action = "backup.restore")))
         assertEquals(DeviceKeyPolicy.Prompt(k.OTHER, "tickets.manage"), promptFor(p("step_up", action = "tickets.manage")))
         assertEquals(DeviceKeyPolicy.Prompt(k.IDENTITY), promptFor(p("step_up")))
         assertEquals(DeviceKeyPolicy.Prompt(k.REGISTER), promptFor(p("register", k = "-")))
         assertEquals(DeviceKeyPolicy.Prompt(k.SIGN_IN), promptFor(p("sign_in", user = "-")))
+    }
+
+    /** FIX-SA3-2571 (third deep review SA3-02): the line names the exact signed action - no family guess that says something else. */
+    @Test
+    fun thePromptNamesTheExactSignedAction() {
+        val k = DeviceKeyPolicy.PromptKind
+        assertEquals(DeviceKeyPolicy.Prompt(k.BACKUP), promptFor(p("step_up", action = "backup.manage"))) // settings / a manual backup
+        assertEquals(DeviceKeyPolicy.Prompt(k.RESTORE), promptFor(p("step_up", action = "backup.restore")))
+        assertEquals(DeviceKeyPolicy.Prompt(k.DOOR), promptFor(p("step_up", action = "access.doors.open")))
+        assertEquals(DeviceKeyPolicy.Prompt(k.DOOR), promptFor(p("step_up", action = "access.release")))
+        assertEquals(DeviceKeyPolicy.Prompt(k.OTHER, "access.doors.automate"), promptFor(p("step_up", action = "access.doors.automate"))) // not a door opening
+        assertEquals(DeviceKeyPolicy.Prompt(k.SYSTEM_UPDATE), promptFor(p("step_up", action = "system.update")))
+        assertEquals(DeviceKeyPolicy.Prompt(k.PARTNERS), promptFor(p("step_up", action = "partner.manage")))
+        assertEquals(DeviceKeyPolicy.Prompt(k.BRIDGE_ROTATE), promptFor(p("step_up", action = "bridge.key.rotate")))
+        assertEquals(DeviceKeyPolicy.Prompt(k.BRIDGE), promptFor(p("step_up", action = "bridge.key.code_revealed")))
+        assertEquals(DeviceKeyPolicy.Prompt(k.ADMIN_ROLE), promptFor(p("step_up", action = "rbac.system_admin.assign")))
+        assertEquals(DeviceKeyPolicy.Prompt(k.KEY_ADD), promptFor(p("step_up", action = "auth.device_key.register")))
+        assertEquals(DeviceKeyPolicy.Prompt(k.KEY_REVOKE), promptFor(p("step_up", action = "auth.device_key.revoke")))
+        assertEquals(DeviceKeyPolicy.Prompt(k.FACTORS), promptFor(p("step_up", action = "auth.something_new")))
+        assertEquals(DeviceKeyPolicy.Prompt(k.SETTINGS), promptFor(p("step_up", action = "tickets.configure")))
+    }
+
+    /** FIX-SA3-2571 (SA3-01): the new key lives beside the active one; the fingerprint prefix matches the server's `fp`. */
+    @Test
+    fun theNewKeyHasItsOwnSlotAndTheServersFingerprintPrefix() {
+        val a = DeviceKeyPolicy.alias("https://site.example.com")
+        assertEquals(listOf(a, a + "_b"), DeviceKeyPolicy.slots(a))
+        assertEquals(a + "_b", DeviceKeyPolicy.otherSlot(a, a))
+        assertEquals(a, DeviceKeyPolicy.otherSlot(a, a + "_b"))
+        // SHA-256("abc") = ba7816bf8f01cfea...: the first 16 hex characters, as services/app_refresh_key.fingerprint_prefix
+        assertEquals("ba7816bf8f01cfea", DeviceKeyPolicy.fingerprintPrefix("abc".toByteArray(Charsets.UTF_8)))
+    }
+
+    @Test
+    fun theBridgeTellsThePageItKeepsTheActiveKeyUntilTheServerConfirms() {
+        val js = BridgeScript.source("2.1.1", "/arx/", "0123abcd")
+        assertTrue(js.contains("atomicKeys: true")) // the page offers the registration only to an app that does this (SA3-01)
+        assertTrue(js.contains("document.documentElement.inert = true")) // SA4-03: nothing of the page is reachable while locked
+        assertTrue(js.contains("replaceFp: String((o && o.replaceFp) || '')")) // review 6 R6SM-12: a waiting key is replaced only by name
     }
 
     @Test
