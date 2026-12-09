@@ -313,6 +313,88 @@ All pytest runs with `SW_WIRE_STRICT=1`, one process per group, run from `smplwi
    full node unit lane, unused-exports `--enforce`, bundle budget, production build, release check. At release preparation the shipped
    UI is rebuilt (`npm run build:addon`); then the version bump to 2.60.0 and the tag.
 
+### 6.1 Runner results, 09.12 (pre-gate checks; no gate was started)
+
+Runner worktrees `~/work/r2600_<n>` (removed; logs kept in `~/work/r2600_logs/`). Branch head after this round: `6d81c6e41`.
+The round was cut short at 10:33 UTC on the owner's request (the WisKey HA test run goes first): every Playwright run of this
+round was stopped then, and the full preview-lane sweep is skipped by decision (the gate catches stale specs; targeted re-runs after).
+
+**Merges taken in this round**: `c0fd9413d` (release/2590-all @ 34fcb7918, the 2.59 gate run 2 test fixes), and the coordinator's
+`8ce54db2e` (REVIEW-2600B-FIXES), `14c7b8652` (AREA-PHONE-CAMS-FIRST-2600), `f561d8b9e` (RECORDER-PUSH-HELP-2600).
+
+**Pixel lane** (`-g pixel-stable`, desktop + mobile, 615 tests, workers 4, at the head before the last three merges): 510 passed,
+89 skipped, 16 failed - all on screens the 2.60 rows changed on purpose. Refreshed on the runner (`--update-snapshots=changed`, then a
+run without `-u`: green), each image checked against the row's intent (before / after shots in `private-evidence/release-2600-pixel/`,
+not in git), commit `6379136cb`:
+- `audit30-f-calendars` a30f-settings-{classic,domus}-1440, `evidence-audit30c-tickets` audit30c-settings-{light,dark}-1440,
+  `evidence-intercom-ops` intercom-ops-overview-1440 / -390-mobile, `pixel-onboarding-2530` onboarding-{light,dark}-1440,
+  onboarding-row-1440, support-light-1440: the settings side tree gained "יומן חי" and "נמצא ולא ממופה" (LIVE-LOGS, UNMAPPED) and the
+  getting-started list its unmapped counter line;
+- `pixel-home-auditfix-2437` auditfix-room-{light,dark}-768: the shade card of SHADES-CARDS-2600;
+- `pixel-shades-home-2590` home-shades-panel-{light,dark}-{1440,390}: the drag hint without the dark band (`adc378cdf`).
+NOT re-run after AREA-PHONE-CAMS-FIRST / RECORDER-PUSH-HELP / this round's lazy chunks (stopped for the WisKey run); the wall pixel
+baselines wait for CAMWALL-ONE-ROW-2600 anyway. Both go into one targeted pixel run after that merge.
+
+**Specs fixed (stale, with causes)**:
+- `evidence-area-card-library` (`0daa8020d`): the desktop area pages its cards by height (NOSCROLL-1366-2437); the sensors card of the
+  saved layout is on page 1 / 3 no more - the test turns the pages until it is shown. Fixture run: 5 passed, 5 skipped.
+- `pixel-onboarding-2530` + `onboarding-mocks.ts`: the checklist has the `unmapped` item (UNMAPPED-2610); the mock answers
+  `setup/unmapped`, the id lists and the readiness-failure ids read it. 15 passed, 1 skipped.
+- `pixel-physical-confirm-2540` pulse-output: on the phone the shell's floating status button covered the row; the row is scrolled to
+  the centre first. 4 / 4 against the existing baselines.
+- `unit-fix-fe2-2570` FE2-14: `wire-health` / `wire-storage` are imported now (api/module-health, live-logs, storage-usage) - off the
+  NOT_IMPORTED baseline. `unit-g1-home-area-2440` PERF-6: the dirty key carries the grids' `away` lists (AREA-CAMS-PAGING-2600) and
+  `camsFirst` (AREA-PHONE-CAMS-FIRST-2600) (`77536d535`). `unit-camera-card-definition`: the picker is lazy (below).
+- Backend `test_no_ip_literals`: `tests/test_default_names_i18n_2600.py` names the cameras of the shared fake ONVIF network by their
+  private addresses - listed in `ip_literal_allowlist.txt` with the reason, next to `test_onvif_client_2500.py` (`6d81c6e41`).
+
+**Product fixes (small and clear)** (`7c602e350`, `77536d535`): `devices-camera-picker` radius literal -> `var(--sw-r-2xs)`
+(unit-token-lint); `system-live-logs` / `system-unmapped` state panels name their icon first (unit-empty-state-icons);
+`system-security-wiskey-feed` draft-form helper renamed `patch` -> `editForm` (FE2-17's guard read it as a save call); RECORDER-PUSH-HELP's
+two Hebrew setup steps used the forward U+203A path separator - now the shared left-pointing one (U+2039) in the Hebrew text and its
+en-pack keys, ">" in the English values (unit-uxfix-rtl).
+
+**Entry-chunk budget** (`3eaeff09d`): 2.60 grew the entry from 665,848 B gzip (v2.59.0) to 674,540 B (budget 670,000). Per-module
+attribution from the entry's source map: the camera picker +5.1 KB raw (12.4 KB in all), station-caps logic + dictionary + api +4.9 KB,
+wall-paging / wall-count / area-cam-pages +4.7 KB, the live-log and unmapped dictionaries +4.3 KB, dir-context +1.2 KB. Moved off the
+entry: `<devices-camera-picker>` (new `screens/camera-picker-lazy.ts`, asked for by a connected camera card and by the layout editor's
+camera dialog), `<notify-detail>` (asked for when the notification center opens), and the two settings-index rows carry their Hebrew
+search words inline like the other rows (kept-Hebrew ratchet 870 -> 872 with `--allow-raise`, reason in `77536d535`). Both moved files
+are on `lazy-tags-check` NOT_IN_ENTRY. At `f561d8b9e` + this change, `bundle-budget.mjs --dir dist --enforce` on the runner: raw
+2,291,965 B, gzip 667,625 B -> within budget (gzip -2,375, raw -24,035). Budget unchanged. Re-measure after CAMWALL-ONE-ROW-2600.
+
+**Node unit lane** (PC, `playwright.unit.config.ts`, workers 3, at `f561d8b9e` + `3eaeff09d`): 6056 passed, 36 skipped, 3 failed; the
+3 fixed in `77536d535` and re-run: 49 passed. PC static: tsc (app, tests) 0, eslint 0, unused-exports `--enforce` OK, lazy-tags-check OK.
+
+**Preview lane** (runner, workers 4, at `8ce54db2e`, stopped at 10:33): main group 16,026 passed, 4,986 skipped, 37 failed
+(1.6 h); desktop-only group 74 passed; the workers-1 group stopped after about 1,790 of its 4,316 tests (1,490 passed, 2 failed, the rest skipped); the mobile-only
+groups and the whole dev lane (94 files) NOT_RUN. Of the 39 failures, 23 are fixed above or by the merged 2.59 run-2 fixes
+(`layout-skin-qa-2403`:458 desktop wall tag x12 and `evidence-multi-nvr`:127 - `helpers/skin-qa-wall.ts`; the unit source guards x10);
+NOT yet re-run on the new head (stopped): `layout-skin-qa-2403`:335 mobile phone toolbar x12 (likely the same wall helper; CAMWALL-ONE-ROW
+changes the wall anyway), `layout-skin-qa-followup-2404`:101 mobile, `evidence-wiskey-people-native`:100 desktop (5 s empty-state wait
+under load), `evidence-wiskey-stations`:732 desktop (hygiene), `layout-settings-nav-fit-402`:31 1440x900 (the settings side column
+with two more rows - a probable real no-scroll finding of LIVE-LOGS / UNMAPPED, to check first).
+
+**Fixture specs** (devices fixture backend, `SW_LIVE=1 SW_DEVICES_FIXTURE=1`): `evidence-home-screen --grep personal` 2 passed,
+2 skipped (closes HAND-SWITCH-HOME-PERSONAL-2490); `evidence-area-cams-paging-2600` 3 passed, 3 skipped; `evidence-area-card-library`
+5 passed, 5 skipped (after the fix). Not re-run after the last merges.
+
+**Backend suite** (runner, 2 shards like the gate, /dev/shm basetemp, at `8ce54db2e`): 48,017 passed, 32 skipped, 3 xfailed, 17 failed
+(1 h 20 min). The 9 failing files re-run at `77536d535`: 171 passed, 4 failed, then the IP-literal fix above. Remaining:
+- `test_security::test_no_route_fetches_a_caller_supplied_url...`: WISKEY-FEED-2600's `PUT /api/v1/wiskey/package/feed` takes a `url`
+  the server fetches. Admin + `system.configure` only, https only, no redirects, a signed index, closed-code answers - but no
+  private / loopback refusal like the partner webhook's `services/partner/ssrf.py`. A security decision, not a test fix: either an
+  exact reviewed allowance with that reason, or the partner SSRF guard on the feed address. OPEN.
+- `test_release_check::test_repository_is_release_consistent`: the shipped UI is not the build of this source - expected until
+  `npm run build:addon` at release preparation.
+- `test_camwall_snapshot_sec2590::test_128_parallel_snapshots...`: `/me` 2.4-2.6 s (limit 1.0) also alone on a quiet runner, and the
+  same at v2.59.0 with the runner's base venv - not a 2.60 regression; an environment difference of `~/smplwisebms/.venv` (starlette
+  test-client deprecation warning) against the gate's venv. To confirm in the gate.
+
+**NOT_RUN**: the rest of the preview lane (workers-1 groups, mobile-only groups), the dev lane, the re-runs on the new head, the pixel
+lane after the last merges, `unit-rtl-chevron-page-2600` on webkit / firefox (needs the approved browser download), the visual matrix
+`--touched`, `build:addon`, the full gate, any live site.
+
 ## 7. Install notes
 
 - **No Home Assistant restart** is needed for 2.60.0 and **no bridge version bump**: no row touches the bridge

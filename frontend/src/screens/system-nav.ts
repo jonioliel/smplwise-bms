@@ -305,7 +305,9 @@ export class SystemNav extends LitElement {
       display: none;
     }
     /* Owner decision 402: on a short desktop screen the open group is drawn denser so the whole column fits without a scroll (the ‘system’
-       group is the longest, 17 entries); the overflow:auto on :host stays only as the last resort below about 700 px of height */
+       group is the longest, 18 entries since 2.60 added ‘live log’ and ‘found, not mapped’); the overflow:auto on :host stays only as the
+       last resort below about 700 px of height. FEED-SSRF-NAVFIT-2600: the two new rows overflowed 1440x900 by 8 px, so a link row here
+       is 26 px (was 28; a sub-row 24, was 26) - same type, ink, radius and current-row field, only the row pitch is tighter */
     @media (min-width: 1101px) and (max-height: 960px) {
       :host {
         gap: var(--sw-s-2);
@@ -316,11 +318,11 @@ export class SystemNav extends LitElement {
         gap: var(--sw-s-2);
       }
       a {
-        min-block-size: max(28px, var(--sw-settings-row-h, 0px));
+        min-block-size: max(26px, var(--sw-settings-row-h, 0px));
         padding-block: 2px;
       }
       a.sub {
-        min-block-size: max(26px, var(--sw-settings-row-h, 0px));
+        min-block-size: max(24px, var(--sw-settings-row-h, 0px));
       }
       .grp > b .gh {
         min-block-size: max(26px, var(--sw-settings-row-h, 0px));

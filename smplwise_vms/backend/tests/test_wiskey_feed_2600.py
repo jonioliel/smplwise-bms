@@ -27,11 +27,22 @@ from smplwise.services import backup as backup_svc
 from smplwise.services import wiskey_feed as wf
 from smplwise.services import wiskey_package as wp
 from smplwise.services import wiskey_package_verify as pv
+from smplwise.services.partner import ssrf
 
 FEED = "https://feed.example.test/wiskey"
 OTHER = "https://objects.example.test"
 LICENSE = "test-license-0123456789-abcdefWXYZ"  # a made-up test value
 API = "/api/v1/wiskey/package/feed"
+PUBLIC_IP = "93.184.216.34"  # the public address the partner webhook tests use (tests/test_partner_api_113.py); never a lab or site one
+
+
+@pytest.fixture(autouse=True)
+def _no_real_dns(monkeypatch):
+    """FEED-SSRF-NAVFIT-2600: the address guard resolves every source name; here every *.example.test name answers a public address
+    and nothing resolves a real name."""
+    monkeypatch.setattr(ssrf, "RESOLVE", lambda h: [PUBLIC_IP] if h.endswith(".example.test") else [])
+    monkeypatch.setattr(ssrf, "HOSTNAME", lambda: "arx-test-host")
+    monkeypatch.setattr(ssrf, "LOCAL_ADDRESSES", lambda: set())
 
 
 # ================================================================ the fake source
