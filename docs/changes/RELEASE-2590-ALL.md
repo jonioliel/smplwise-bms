@@ -396,3 +396,13 @@ No file under `scripts/gate/` changed. Commits: `294408d56` (entry), `8d09d27ac`
 
 The full gate (the lead starts it), the full backend suite, the remaining preview / pixel specs outside 11.6, `selftest_gate.py`, any
 live site, NVR, Home Assistant or WisKey contact.
+
+### 11.8 Version bump and the release rebuild (the 2.54-2.58 order, lead's decision)
+
+| commit | what |
+|---|---|
+| `8a719c91f` | version 2.59.0 (`config.yaml`, Dockerfile label, `smplwise/__init__.py`), new bilingual CHANGELOG head 2.59.0, `contracts/API_INVENTORY.md` regenerated (1979 routes); PC: `test_version` + `test_release_notes_marker` 9 passed |
+| `1186d8fc2` | the shipped UI rebuilt on the runner at `8a719c91f` with the default source-map archive (`~/smplwise-results/sourcemaps/2.59.0`, 380 maps): arx-shell-2.59.0, stamp 2192 files, `inputs_sha256` f9f42072f112... (the same sources as `5e5c64366`), 0 `.map` shipped; `release_check.py` on the runner and the PC: RESULT ready (only the `v2.59.0` tag missing) |
+
+The 2.58.0-stamped build of `5e5c64366` is replaced; its scratch map archive is deleted. Commits after `1186d8fc2`: this note only (no
+stamp input). No tag.
