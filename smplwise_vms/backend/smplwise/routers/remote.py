@@ -77,7 +77,7 @@ def remote_config(request: Request) -> dict[str, Any]:
 def app_download_offer(request: Request) -> JSONResponse:
     """Public (no identity), remote channel only: the Android app download offer of the sign-in page. Only url / version /
     sha256 (+ size): the address an administrator saved (when not older than the fallback), else the APK bundled in the
-    image, else the built-in default."""
+    image, else the built-in default; `{"android": null}` when an administrator switched the offer off (ANDROID-OFFER-SWITCH-2610)."""
     _remote_only(request)
     # security review 2.2.0 L8: a public route - a modest per-address limit, like the other anonymous ones
     if not hua.LIMITER.hit(f"appdl:{hua.limit_ip(hua.client_ip(request))}", APP_DOWNLOAD_LIMITS):
@@ -94,11 +94,14 @@ FILE_LIMITS: list[tuple[float, int]] = [(60.0, 6), (3600.0, 30)]  # per client a
 @router.head("/auth/app-download/file", include_in_schema=False)  # one route per method: a GET+HEAD api_route gave both the same operationId
 def app_download_file(request: Request) -> Response:
     """Public (no identity), remote channel only: the signed release APK bundled in the add-on image. The path is fixed (no
-    caller input reaches the file system); 404 when no valid bundled file exists."""
+    caller input reaches the file system); 404 when no valid bundled file exists, or when an administrator switched the offer
+    off (ANDROID-OFFER-SWITCH-2610)."""
     _remote_only(request)
     if not hua.LIMITER.hit(f"apk:{hua.limit_ip(hua.client_ip(request))}", FILE_LIMITS):
         raise ApiError(429, "rate_limited", hua.RATE_LIMITED_HE, retryable=True)
-    bundled = app_download.load_bundled(settings_of(request).downloads_dir)
+    with request.app.state.db.connection(mode="read", label="auth/app-download/file") as conn:
+        enabled = app_download.offer_enabled(conn)
+    bundled = app_download.load_bundled(settings_of(request).downloads_dir) if enabled else None
     if bundled is None:
         raise ApiError(404, "not_found", "Not found")
     headers = {

@@ -5,10 +5,11 @@
 
 /**
  * ANDROID-DEFAULT-URL-2610 (editors only): which Android app the sign-in page offers. source: the saved address, the APK
- * bundled in the image, or the built-in default; superseded: a saved address lost because its version is older or unlabelled.
+ * bundled in the image, or the built-in default ("off": an administrator switched the offer off, ANDROID-OFFER-SWITCH-2610);
+ * superseded: a saved address lost because its version is older or unlabelled.
  */
 export interface SettingsAndroidDownload {
-  source: "builtin" | "bundled" | "none" | "setting";
+  source: "builtin" | "bundled" | "none" | "off" | "setting";
   offered_version: string;
   saved_version: string;
   superseded: boolean;

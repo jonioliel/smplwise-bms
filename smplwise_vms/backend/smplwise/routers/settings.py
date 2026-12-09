@@ -355,6 +355,7 @@ class SettingsPatch(BaseModel):
     app_android_url: str | None = Field(default=None, max_length=app_download.MAX_URL, alias="app.android_url")  # https only, checked in app_download.normalize
     app_android_version: str | None = Field(default=None, max_length=32, alias="app.android_version")
     app_android_sha256: str | None = Field(default=None, max_length=64, alias="app.android_sha256")
+    app_android_offer: str | None = Field(default=None, pattern="^(true|false)$", alias="app.android_offer")  # ANDROID-OFFER-SWITCH-2610 (default true)
     alarm_remote_control: str | None = Field(default=None, pattern="^(true|false)$", alias="alarm.remote_control")
     alarm_remote_disarm: str | None = Field(default=None, pattern="^(true|false)$", alias="alarm.remote_disarm")
     alarm_code_mode: str | None = Field(default=None, pattern="^(personal_pin|panel_code)$", alias="alarm.code_mode")

@@ -314,6 +314,8 @@ export interface ProductSettings {
   'app.android_url'?: string;
   'app.android_version'?: string;
   'app.android_sha256'?: string;
+  /** ANDROID-OFFER-SWITCH-2610 (owner 09.12): 'true' (default) | 'false' = the sign-in page offers no app at all (any source). */
+  'app.android_offer'?: 'true' | 'false';
   /** 2.4.4: CR-021 self-update switch - 'true' (default) | 'false' (POST /system/update/apply is refused; Settings › Updates says so). */
   'update.apply_enabled'?: 'true' | 'false';
   /** CR-038: the optional tickets module - 'false' (default) hides its area and answers 404 on every tickets route; system.configure. */
@@ -322,8 +324,8 @@ export interface ProductSettings {
 
 /** `nvr_channels`: the recorder's channel capacity when known; `warnings`: advisory only, never blocks a save. */
 export type SettingsResponse = { settings: ProductSettings; can_edit: boolean; /** TOPPILL-295: this caller may use the global search */ search_allowed?: boolean; nvr_channels?: number | null; warnings?: { key: string; message: string }[]; /** ANDROID-DEFAULT-URL-2610 (editors only) */ android_download?: AndroidDownloadStatus };
-/** ANDROID-DEFAULT-URL-2610: which Android app the sign-in page offers; `superseded`: a saved address lost (older or unlabelled version). */
-export type AndroidDownloadStatus = { source: 'setting' | 'bundled' | 'builtin' | 'none'; offered_version: string; saved_version: string; superseded: boolean };
+/** ANDROID-DEFAULT-URL-2610: which Android app the sign-in page offers ('off': switched off, ANDROID-OFFER-SWITCH-2610); `superseded`: a saved address lost (older or unlabelled version). */
+export type AndroidDownloadStatus = { source: 'setting' | 'bundled' | 'builtin' | 'none' | 'off'; offered_version: string; saved_version: string; superseded: boolean };
 export const getSettings = () => get<SettingsResponse>('settings');
 export const patchSettings = (body: Partial<ProductSettings>) => patch<SettingsResponse>('settings', body);
 

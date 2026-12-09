@@ -86,7 +86,7 @@ import { loadTree } from '../api/catalog';
 import type { Site } from '../api/types';
 import type { DevicesPick } from './devices-theme-picker';
 import { inAndroidApp, switchServer } from '../arx/android-app';
-import { supersededNotice } from '../arx/android-download';
+import { offerSwitchOn, supersededNotice } from '../arx/android-download';
 import { SkinController } from '../design/skin';
 import { BUBBLE_SCREENS_ENABLED } from '../design/skins'; // BUBBLECLEAN-297: the Look dials card is bubble-only, hidden while the skin is frozen
 import { bubbleChrome } from '../styles/bubble-chrome';
@@ -1746,13 +1746,14 @@ export class SystemDiagnostics extends LitElement {
   private renderRemote() {
     const api = isApi();
     const ro = !api || !this.canEdit;
-    const keys = ['remote.policy', 'remote.admins_default', 'remote.session', 'remote.idle_lock_minutes', 'remote.default_profile', 'remote.mse_fallback', 'remote.require_mfa_admin', 'security.second_factor_policy', 'remote.max_live_streams', 'remote.wall_profile', 'app.android_url', 'app.android_version', 'app.android_sha256'] as const;
+    const keys = ['remote.policy', 'remote.admins_default', 'remote.session', 'remote.idle_lock_minutes', 'remote.default_profile', 'remote.mse_fallback', 'remote.require_mfa_admin', 'security.second_factor_policy', 'remote.max_live_streams', 'remote.wall_profile', 'app.android_offer', 'app.android_url', 'app.android_version', 'app.android_sha256'] as const;
     const dirty = keys.some((k) => k in this.draft);
     const v = <K extends (typeof keys)[number]>(k: K, d: string) => String(this.value(k) ?? d);
     const sel = (key: (typeof keys)[number], d: string, options: [string, string][]) => html`<sw-field class="ctl"><select data-set-remote=${key} ?disabled=${ro} @change=${(e: Event) => this.set(key, (e.target as HTMLSelectElement).value as never)}>
         ${options.map(([val, label]) => html`<option value=${val} ?selected=${v(key, d) === val}>${label}</option>`)}
       </select></sw-field>`;
     const idle = v('remote.session', 'rolling_90d') === 'rolling_90d_idle_lock';
+    const offerOn = offerSwitchOn(this.value('app.android_offer'));
     return html`<div class="sections" data-remote-settings>
       ${inAndroidApp()
         ? html`<sw-card heading=${tr('אפליקציית Android')} subheading=${tr('האפליקציה שומרת רשימת שרתים; אפשר לעבור ביניהם בכל רגע.')} data-remote-android-app>
@@ -1778,13 +1779,15 @@ export class SystemDiagnostics extends LitElement {
       </sw-card>
       ${this.renderStepUp()}
       <sw-card heading=${tr('הורדת אפליקציית Android')} subheading=${tr('מוצגת במסך הכניסה רק למי שנכנס ממכשיר Android. ריק = האפליקציה החתומה מ־GitHub; כתובת עם גרסה ישנה יותר או בלי תווית גרסה לא תוצג.')} data-card="remote.android-download" data-android-download-settings>
+        <div class="row" data-android-offer-row><span class="lbl">${tr('הצג הורדת אפליקציה בדף הכניסה')}<span class="muted">${tr('כבוי: דף הכניסה לא מציע את האפליקציה')}</span></span>
+          <sw-toggle data-set-remote="app.android_offer" ?disabled=${ro} .checked=${offerOn} label=${tr('הצג הורדת אפליקציה בדף הכניסה')} labelHidden @change=${(e: Event) => this.set('app.android_offer', toggled(e) ? 'true' : 'false')}></sw-toggle></div>
         <div class="row"><span class="lbl">${tr('כתובת הורדה')}<span class="muted">${tr('https בלבד')}</span></span>
           <sw-field class="ctl"><input type="url" inputmode="url" maxlength="2000" placeholder="https://" data-ltr data-set-remote="app.android_url" .value=${v('app.android_url', '')} ?disabled=${ro} @change=${(e: Event) => this.set('app.android_url', (e.target as HTMLInputElement).value.trim() as never)} /></sw-field></div>
         <div class="row"><span class="lbl">${tr('תווית גרסה')}<span class="muted">${tr('לא חובה')}</span></span>
           <sw-field class="ctl"><input type="text" maxlength="32" data-ltr data-set-remote="app.android_version" .value=${v('app.android_version', '')} ?disabled=${ro} @change=${(e: Event) => this.set('app.android_version', (e.target as HTMLInputElement).value.trim() as never)} /></sw-field></div>
         <div class="row"><span class="lbl">SHA-256<span class="muted">${tr('לא חובה · מוצג לאימות הקובץ')}</span></span>
           <sw-field class="ctl"><input type="text" maxlength="64" spellcheck="false" data-ltr data-set-remote="app.android_sha256" .value=${v('app.android_sha256', '')} ?disabled=${ro} @change=${(e: Event) => this.set('app.android_sha256', (e.target as HTMLInputElement).value.trim() as never)} /></sw-field></div>
-        ${androidDownloadNote(this.androidDownload)}
+        ${offerOn ? androidDownloadNote(this.androidDownload) : nothing}
       </sw-card>
       ${api
         ? html`<sw-card heading=${tr('כניסות פעילות מרחוק')} subheading=${this.canEdit ? tr('כל הכניסות הפעילות של כל המשתמשים: דפדפן או אפליקציה, מאיפה (מדינה או כתובת מוסתרת), מתי. ניתוק סוגר מיד את חיבורי הווידאו והעדכונים שלה, והכניסה הזו לא תוכל לחזור בלי כניסה מחדש.') : tr('הכניסות הפעילות שלך מרחוק.')} data-card="remote.sessions" data-remote-sessions-card>

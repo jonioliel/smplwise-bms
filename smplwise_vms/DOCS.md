@@ -1099,6 +1099,9 @@ The remote sign-in page can offer one quiet download link (with version and SHA-
   The browser follows the link itself; the add-on never fetches it, so the SHA-256 shown is for the user to check.
 - **Signature.** 2.1.1 and later are signed with a new release key: only a phone with 2.0.x must uninstall it first; 2.1.1 and later
   update in place. scripts/stage_apk.py pins that certificate and checks --version against the APK's own versionName.
+- **Switch (2.61).** "Offer the app download on the sign-in page" (`app.android_offer`, Settings › Remote access, on by default,
+  system.configure, audited): off = the page offers no app at all - not the built-in default, the bundled file or a saved address
+  (`auth/app-download` answers `{"android": null}` and `auth/app-download/file` answers 404).
 
 ## Service management: tickets and handler links (CR-038)
 

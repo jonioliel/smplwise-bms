@@ -78,6 +78,14 @@ const TEXT = {
  */
 export const NEW_SIGNATURE_SINCE: readonly [number, number, number] = [2, 1, 1];
 
+/**
+ * ANDROID-OFFER-SWITCH-2610 (owner 09.12): the `app.android_offer` setting as a switch. On unless it is exactly 'false' (the default,
+ * and a missing or corrupt value, read as on, as the server does). Pure.
+ */
+export function offerSwitchOn(value: unknown): boolean {
+  return value !== 'false';
+}
+
 /** ANDROID-DEFAULT-URL-2610 (review M2): the Settings line when a saved address lost to a newer offer, or null. Pure. */
 export function supersededNotice(
   status: { readonly superseded: boolean; readonly saved_version: string; readonly offered_version: string } | null | undefined,

@@ -1,6 +1,7 @@
 """Android app download offer on the Arx sign-in page (owner request 2026-10-06; bundled file, owner decision 2026-10-06).
 
-Three sources, in this order:
+A site administrator can switch the offer off (`app.android_offer` = "false", ANDROID-OFFER-SWITCH-2610, owner decision
+2026-12-09): then nothing is offered from any source. While it is on (the default), three sources, in this order:
 1. an address an administrator saved (`app.android_url`, https only; optional version label and SHA-256) - the override,
    but only when its version label is the same as or newer than the next source's (an older or unlabelled one loses);
 2. the signed release APK that ships INSIDE the add-on image (`<downloads_dir>/SmplWiseArx.apk` + the sidecar
@@ -36,7 +37,10 @@ from ..test_reset import register_reset
 KEY_URL = "app.android_url"
 KEY_VERSION = "app.android_version"
 KEY_SHA256 = "app.android_sha256"
-DEFAULTS: dict[str, str] = {KEY_URL: "", KEY_VERSION: "", KEY_SHA256: ""}
+# ANDROID-OFFER-SWITCH-2610 (owner decision 2026-12-09): "true" (default) = the sign-in page offers the app; "false" = it offers
+# nothing at all - not the saved address, not the bundled file, not the built-in default (and the bundled file route answers 404).
+KEY_OFFER = "app.android_offer"
+DEFAULTS: dict[str, str] = {KEY_URL: "", KEY_VERSION: "", KEY_SHA256: "", KEY_OFFER: "true"}
 
 APK_NAME = "SmplWiseArx.apk"
 SIDECAR_NAME = APK_NAME + ".json"
@@ -111,6 +115,14 @@ def normalize(changes: dict[str, Any]) -> None:
         if value and not _SHA_RE.fullmatch(value):
             raise ApiError(422, "validation", "SHA-256: 64 תווים הקסדצימליים.", details={KEY_SHA256: "invalid"})
         changes[KEY_SHA256] = value
+    if KEY_OFFER in changes and changes[KEY_OFFER] not in ("true", "false"):  # ANDROID-OFFER-SWITCH-2610 (the patch model's pattern too)
+        raise ApiError(422, "validation", "הצגת הורדת האפליקציה: true או false.", details={KEY_OFFER: "invalid"})
+
+
+def offer_enabled(conn: sqlite3.Connection) -> bool:
+    """ANDROID-OFFER-SWITCH-2610: whether the sign-in page may offer the app at all. Only a stored "false" switches it off; a
+    missing or corrupt row reads as the default (on)."""
+    return get_setting(conn, KEY_OFFER, "true") != "false"  # the same rule as the page's offerSwitchOn (frontend/src/arx/android-download.ts)
 
 
 @dataclass(frozen=True)
@@ -236,7 +248,7 @@ def _saved_offer(conn: sqlite3.Connection) -> dict[str, Any] | None:
 @dataclass(frozen=True)
 class Resolution:
     offer: dict[str, Any] | None
-    source: str  # "setting" | "bundled" | "builtin" | "none"
+    source: str  # "setting" | "bundled" | "builtin" | "none" | "off" (ANDROID-OFFER-SWITCH-2610: the administrator switched it off)
     saved_version: str  # the administrator's version label ("" when none is saved or it is unlabelled)
     superseded: bool  # an administrator's address is saved but an older or unlabelled version lost to `offer`
 
@@ -244,8 +256,11 @@ class Resolution:
 def resolve(conn: sqlite3.Connection, downloads_dir: Path | None = None) -> Resolution:
     """Which offer the sign-in page gets. The fallback is the bundled file, else the built-in default. An administrator's
     address wins over it only when its version label is the same or newer (ANDROID-DEFAULT-URL-2610, lead decision on review
-    M2): an older or unlabelled saved address must not silently keep offering an old app (a 2.0.x APK with the lost key)."""
+    M2): an older or unlabelled saved address must not silently keep offering an old app (a 2.0.x APK with the lost key).
+    ANDROID-OFFER-SWITCH-2610: with `app.android_offer` = "false" nothing is offered from any source (source "off")."""
     saved = _saved_offer(conn)
+    if not offer_enabled(conn):
+        return Resolution(None, "off", saved["version"] if saved else "", False)
     b = load_bundled(downloads_dir)
     if b is not None:
         fallback: dict[str, Any] | None = {"url": BUNDLED_URL, "version": b.version, "sha256": b.sha256, "size": b.size, "bundled": True}
@@ -264,7 +279,8 @@ def resolve(conn: sqlite3.Connection, downloads_dir: Path | None = None) -> Reso
 
 def public_offer(conn: sqlite3.Connection, downloads_dir: Path | None = None) -> dict[str, Any]:
     """What the pre-login page may know: `{"android": {"url", "version", "sha256"[, "size", "bundled" | "builtin"]}}`
-    (see `resolve`). `{"android": None}` only if the built-in default itself were invalid (guarded by a test)."""
+    (see `resolve`). `{"android": None}` when an administrator switched the offer off (ANDROID-OFFER-SWITCH-2610), or if the
+    built-in default itself were invalid (guarded by a test)."""
     return {"android": resolve(conn, downloads_dir).offer}
 
 
