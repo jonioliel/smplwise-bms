@@ -283,3 +283,116 @@ baseline (color-literal 1984, px-literal 25509, native-select 263), the seven ch
 
 The full backend suite, `selftest_gate.py`, the full gate (section 6 item 4), the production add-on build (`build:addon`), and any live
 site, NVR, Home Assistant or WisKey contact.
+
+## 11. Gate run 1 stop and fixes
+
+Gate run 1 (`--full` on `bde2d21a3`, 09.12 03:14 UTC) stopped after 5 minutes (early layout stage, fail-fast). Report:
+`~/smplwise-results/gate_release-2590-all_bde2d21a3.{md,gate2.md,early.md,json}` on the runner.
+
+### 11.1 The gate's hard failures, one by one
+
+| # | failure | kind | fix |
+|---|---|---|---|
+| 1-6 | `[lint]` spec lint (`scripts/gate/lint_spec_waits.py`, spec files added since the base): a geometry read after a click with no animation wait - `evidence-automation-ha2612-2590.spec.ts:42` and `:98`, `evidence-camwall-scale-2590.spec.ts:235` and `:322`, `evidence-logo-installer-2590.spec.ts:93`, `evidence-player-ha2612-2590.spec.ts:257` | real (new specs of the 2.59 rows) | `settle(page)` (`tests/helpers/settle.ts`) before each read; `:42` was the `pick()` helper - the settle now ends `pick()` (the bulk bar slides in). `lint_spec_waits.py --new-since v2.58.0`: 0 findings in 19 files |
+| 7 | `[fe_static]` entry-chunk budget: gzip 679,615 B (budget 670,000), raw 2,339,485 B (budget 2,316,000) | real | 11.2 - code moved off the entry, budget not changed |
+| 8 | `[release_check]` "shipped UI bundle built from these sources (www/build-stamp.json)": stamp of `c2904346c` (2.58.0) | real (no rebuild since 2.58.0) | 11.3 - `build:addon` at the fix head |
+| 9 | `[preview]` `evidence-mobile-wall-kiosk.spec.ts:252` [mobile] deep equality (failed again alone) | stale expectation | 11.4 |
+| - | `[gate] early layout stage failed` | follow-on (the stop itself, counted as a run fault) | none needed |
+
+Not failures (checked in the logs): backend shards s1-s4 were cut off by the stop with no failed or errored test in their progress
+logs (s1 38 %, s2 3 %, s3 17 %, s4 34 %); s5 / s6 / s7 (the single-file shards) passed 11 / 7 / 28. Ruff F lane 0 findings; tsc and
+the production build passed; unused-exports `--enforce` passed; the add-on image build passed (both base images, import / create_app /
+healthz / tools / run.sh); requirements check ok. `fe_static_eslint.log` is empty: ESLint did not finish before the stop (NOT_RUN in
+the gate; run here, see 11.6).
+
+### 11.2 Entry chunk (`perf(entry)` commit)
+
+Per-module attribution from the entry's source map, `v2.58.0` vs `bde2d21a3` (runner vite builds): +50.8 KB raw, almost all
+PLAYER-HA2612-2590 - new in the entry `sw-zoom-surface` 11.0 KB, `sw-player-pop` 6.4 KB, `sw-arrival-panel` 4.9 KB, `player-arrival`
+2.2 KB, `player-zoom` 1.8 KB, `anchor-follow` 1.4 KB (STICKY-BAR), `player-pip` 0.6 KB; growth of `sw-live-player` +12.2 KB and
+`sw-camera-tile` +6.7 KB (badge, still countdown, CSS).
+
+Moved off the entry (no behaviour change intended):
+- `components/player-lazy.ts` (new): the live player and the camera tile no longer import the zoom (`sw-zoom-surface` + `player-zoom`)
+  and the explanation (`sw-player-pop` + `sw-arrival-panel`). The zoom loads when the element is `zoomable` (only the camera's own
+  screen, `screens/live-camera.ts`, which imports it itself and is a lazy route screen); the explanation loads as soon as a badge with
+  its closed panel is drawn, and again on the press. Before the chunk lands the closed panel has no light children and draws nothing;
+  the definition upgrades it in place with the properties the template set. Zoom calls go through `zoomReady` (a no-op instead of a
+  TypeError before the definition).
+- `api/ice-servers.ts` (new): the player imported `LIVE_ICE_SERVERS` from `api/video-conn-test.ts`; Rollup therefore kept the whole
+  connection test (14.5 KB raw, used only by its settings page) in the entry.
+- `api/system-restart.ts` (new): the video service picker imported `restartArx` from `api/system-update-runs.ts`, which kept that
+  module (6.1 KB raw) in the entry. `restarts-card.ts` imports it from the new module too.
+- `scripts/lazy-tags-check.mjs`: the five modules on `NOT_IN_ENTRY` (the unit lane runs the check).
+
+| entry (runner vite build) | raw | gzip |
+|---|---|---|
+| `v2.58.0` | 2,288,730 | - |
+| `bde2d21a3` (gate run 1) | 2,339,485 | 679,615 |
+| after the fix (`8d09d27ac`) | 2,293,879 | 665,850 (budget 670,000: 4,150 B left; raw 22,121 B left) |
+
+`scripts/gates-baseline.json` is not changed. Margin is small: the next row that adds to the entry should move something too.
+
+### 11.3 The shipped UI and the build stamp (`build(www)` commit)
+
+The check needs `www/build-stamp.json` to hash to the frontend sources of the tree, at the `config.yaml` version. Earlier releases:
+2.54-2.58 bumped the version first (`release: X version bump`), then rebuilt (`release: X - rebuilt UI at <sha>`), then ran the gate on
+the rebuild commit (2.58.0: `295cfbcc9` bump -> `d73c27276` rebuild -> gate run 1 on `d73c27276`). Section 6 item 4 of this note
+put the rebuild before the bump; this run follows the lead's instruction (no bump on this branch) and rebuilt at **2.58.0**:
+`npm run build:addon` on the runner at `8d09d27ac` (0 untracked stamp inputs, package-lock identical to the linked node_modules),
+`SW_SOURCEMAP_ARCHIVE` pointed at a scratch folder - with the default the archive of the released 2.58.0 maps
+(`~/smplwise-results/sourcemaps/2.58.0`) would have been replaced. Result: arx-shell-2.58.0, 0 `.map` files, stamp 2192 files,
+`inputs_sha256` f9f42072f112..., `source_commit` 8d09d27ac; `release_check.py` (runner and PC): both shipped-UI checks ok, RESULT ready.
+
+**Consequence:** the version bump to 2.59.0 changes the version the stamp and `arx-sw.js` must carry, so the bump needs one more
+`npm run build:addon` + commit (with the scratch `SW_SOURCEMAP_ARCHIVE` not needed then: the 2.59.0 folder is new). If the bump
+comes after the green gate, that rebuild ships a bundle the gate did not run on (same sources, only the version string differs); the
+2.54-2.58 order (bump, rebuild, then gate) avoids that.
+
+### 11.4 `evidence-mobile-wall-kiosk.spec.ts:252` [mobile]
+
+The test opens the kiosk at 1280 x 800 and pins the desktop layout list to `2x2 ... 6x4`. CAMWALL-SCALE-2590 (owner 08.12) added
+`6x5`, `7x5`, `8x5`, `8x6` to `kiosk-wall.ts` `LAYOUTS` on purpose ("up to 8 x 6 (48 tiles) on a large TV",
+`docs/changes/CAMWALL-SCALE-2590.md`). A stale expectation, not a product bug: the list in the test now ends at `8x6`. The spec is
+phone-only (`hasTouch`), which is why only [mobile] failed and why the row's desktop runs did not see it.
+
+### 11.5 Three more stale specs from the same row (found while checking, not reached by gate run 1)
+
+CAMWALL-SCALE-2590's `media.wall_mse_fallback` (default on) plays a wall / kiosk tile set to WebRTC as `auto` (section 10.5). Three
+wall specs that pin the explicit-WebRTC behaviour failed the same way on the unmodified `bde2d21a3` build (base run on the runner) and
+now run with the setting off, as `evidence-webrtc-only` already does (`57e78183e`):
+`evidence-wall-pano.spec.ts` (4 tests), `evidence-video-sub-fallback-2402.spec.ts:95`, `evidence-video-transport-2400.spec.ts:142`.
+The full gate would have reported them in its preview stage.
+
+### 11.6 Results (real runs)
+
+Runner (`~/work/fix2590g_1` = `bde2d21a3` + the fix commits as a patch; `~/work/fix2590g_3` at `8d09d27ac` for the rebuild),
+preview servers on `127.0.0.1`, Playwright `--retries=0`:
+
+| check | result |
+|---|---|
+| `tsc --noEmit -p tsconfig.json`, `npm run typecheck`, `npm run lint` | exit 0 / 0 / 0 |
+| `npm run build` + `bundle-budget.mjs --dir dist --enforce` | OK, gzip 665,850 / raw 2,293,879 |
+| `lazy-tags-check.mjs`, `unused-exports.mjs --enforce` | OK / OK |
+| `scripts/release_check.py` after the rebuild (runner and PC) | RESULT ready (PC: the TR-03 nightly check is NOT_CHECKED, no results folder there) |
+| `evidence-mobile-wall-kiosk` desktop + tablet + mobile | 8 passed, 16 skipped (phone-only spec; :252 passed on mobile) |
+| wall / kiosk specs, desktop + mobile: `evidence-kiosk`, `-kiosk-polish`, `-kiosk-principal`, `evidence-camwall-scale-2590`, `wall-live-count`, `evidence-wall`, `-wall-hide`, `-wall-live-cap`, `-wall-phone`, `-wall-alerts`, `-wall-answers-2400`, `-wall-followups-2390`, `-wall-plan`, `evidence-webrtc-first`, `layout-dropdown-fit`, `evidence-fe-promises-2442` | all exit 0 (8 + 27 + 10 + 22 + 3 + 25 + 10 + 10 + 11 + 20 + 16 + 10 + 2 + 2 passed; `evidence-kiosk`, `-kiosk-principal` skip on these projects) |
+| `evidence-wall-pano` before / after 11.5 | 4 failed (also on `bde2d21a3` unmodified) / 4 passed |
+| `evidence-video-sub-fallback-2402`, `evidence-video-transport-2400` before / after 11.5 | 1 + 1 failed (also on `bde2d21a3` unmodified) / 6 + 9 passed |
+| player / video specs touched by 11.2: `evidence-player-ha2612-2590`, `evidence-webrtc-only`, `evidence-player-error-text-2530`, `evidence-video-conn-test`, `evidence-video-services-2431`, `evidence-system-update-apply`, `evidence-webrtc-reach-2590` | 18 / 13 / 7 / 9 / 6 / 116 / 12 passed |
+| specs of 11.1 lint fixes: `evidence-automation-ha2612-2590`, `evidence-logo-installer-2590` (+ camwall, player above) | 8 / 6 passed |
+| pixel: `pixel-skin-qa-2403`, `-followup-2404`, `pixel-wall-followups-2390`, `pixel-wall-plan`, `pixel-player-error-text-2530`, `pixel-audit30g-video` | 5 / 5 / 5 / 8 / 4 / 16 passed |
+| node unit lane, all (`playwright.unit.config.ts --workers=3`) | 5946 passed, 32 skipped, 0 failed |
+| `lint_spec_waits.py --new-since v2.58.0` (PC) | 0 findings in 19 files |
+
+PC (Windows, Node 24.21.0, Python 3.12): `tsc --noEmit -p tsconfig.json` 0, `npm run typecheck` 0, `npm run lint` 0,
+`unused-exports.mjs --enforce` OK, `lazy-tags-check.mjs` OK, `scripts/design_ratchet.py` exit 0 (every metric at the baseline:
+color-literal 1984, px-literal 25509, native-select 263), `release_check.py` RESULT ready.
+
+No file under `scripts/gate/` changed. Commits: `294408d56` (entry), `8d09d27ac` (kiosk + spec lint), `5e5c64366` (www rebuild),
+`474d55c11` (11.5 specs) and this note (tests / docs only: not build-stamp inputs, the stamp stays valid).
+
+### 11.7 NOT_RUN
+
+The full gate (the lead starts it), the full backend suite, the remaining preview / pixel specs outside 11.6, `selftest_gate.py`, any
+live site, NVR, Home Assistant or WisKey contact.
