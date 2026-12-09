@@ -362,6 +362,16 @@ The first runner attempt was refused because a RELATIVE `--base-repo` was resolv
 path arguments are now made absolute (regression test in `test_delta_bundle_needs_the_base`). Runner verify-only after
 the fix: about 10 s per delivery.
 
+### First complete vendor run (09.12, system-user mode)
+
+The first source delivery ran to the end in 23 minutes (HA 2026.11.1, Python 3.14.10, `MemoryMax=8G`, phase 2 offline,
+crash telemetry beside it): the vendor's full regression job FAIL (8904 tests, 382 failures, 490 errors, 77 skipped), its
+focused job PASS (14 groups, 214 tests, no failures), its rollback job not part of that delivery. No sandbox, network or
+permission error appears in the vendor log; the vendor tests reference a macOS-only path hundreds of times. Result
+published to the vendor INBOX by the lead's process. Collecting fix found on the way: files listed in the vendor's own
+`SHA256SUMS` with an unrecognised type (e.g. `fixtures/SOURCES.json`) were not copied into the result; now every
+vendor-listed file and `COMMAND_VECTORS.json` is collected (self-test extended).
+
 ### Installed on the runner (user sw, `~/wiskey-accept`, mode 700; no sudo used)
 
 uv 0.13.13 (own venv, from PyPI), CPython 3.14.10 (uv-managed, `bin/python3.14.10`), `arx-mirror.git` (mirror of

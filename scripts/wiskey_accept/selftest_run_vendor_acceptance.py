@@ -86,7 +86,8 @@ cd -- "$source" || exit 65
 python fake_suite.py --flag-a --junitxml="$evidence/regression-ha.xml" 2>&1 | tee "$evidence/regression-ha.log"
 st=${PIPESTATUS[0]}
 printf '{"full_ha":%s,"previous_provider":null}\\n' "$st" > "$evidence/STATUS.json"
-(cd -- "$evidence" && sha256sum regression-ha.log regression-ha.xml STATUS.json > SHA256SUMS)
+mkdir -p -- "$evidence/fixtures" && printf '{}\n' > "$evidence/fixtures/SOURCES.json"
+(cd -- "$evidence" && sha256sum regression-ha.log regression-ha.xml STATUS.json fixtures/SOURCES.json > SHA256SUMS)
 exit "$st"
 """
 
@@ -242,7 +243,8 @@ class FakeDeliveries(unittest.TestCase):
         ju = {j["path"]: j for j in res["collected"]["junit"]}
         self.assertEqual((ju["regression-ha.xml"]["tests"], ju["regression-ha.xml"]["failures"]), (3, 0))
         self.assertEqual(res["parity"]["verdict"], "match", res["parity"])
-        self.assertEqual(res["collected"]["vendor_sha256sums"], {"checked": 3, "mismatch": []})
+        self.assertEqual(res["collected"]["vendor_sha256sums"], {"checked": 4, "mismatch": []})
+        self.assertTrue((out / "artifacts" / "fixtures" / "SOURCES.json").is_file())   # vendor-listed, any type
         self.assertTrue(res["delivery_unchanged"])
         self.assertEqual(before, {p.name: (sha(p), p.stat().st_mtime_ns) for p in d.iterdir()})
         line = (out / "INBOX_LINE.txt").read_text(encoding="utf-8").strip()

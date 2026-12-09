@@ -789,6 +789,7 @@ def collect(evidence, result_dir):
         return {"junit": junit, "logs": logs, "other": other, "status": None, "notes": ["no evidence directory"],
                 "vendor_sha256sums": None}
     seen, files = set(), []
+    listed = {q.resolve() for q in vendor_listed(evidence)}
     for p in list(walk_evidence(evidence)) + vendor_listed(evidence):
         key = p.resolve()
         if key not in seen:
@@ -806,8 +807,9 @@ def collect(evidence, result_dir):
                 continue
         elif p.suffix == ".log" or p.name in ("stdout", "stderr"):
             kind = "log"
-        elif p.name in ("STATUS.json", "SHA256SUMS", "pip-freeze.txt") or p.name.endswith("RESULTS.json"):
-            kind = "other"
+        elif (p.name in ("STATUS.json", "SHA256SUMS", "pip-freeze.txt", "COMMAND_VECTORS.json")
+              or p.name.endswith("RESULTS.json") or p.resolve() in listed):
+            kind = "other"                     # every file the vendor's own SHA256SUMS lists travels with the result
         if kind is None or p.stat().st_size > MAX_XML_BYTES:
             continue
         dst = art / rel
