@@ -24,7 +24,7 @@ import { listCameras, updateCamera } from '../api/maps';
 import { effectiveTransport, productSettings } from '../api/prefs';
 import { describeError } from '../api/client';
 import type { Camera } from '../api/types';
-import { simulateStrictRows } from './wall-grid';
+import { chooseAutoCols, fitTileWidth } from './wall-grid';
 import { buildPatches, canMove, moveRow as moveLayoutRow, originalsOf, rowsFromCameras, setHidden as setRowHidden, setSpan as setRowSpan, wallCameras, wallFooterCount, type LayoutRow, type Original } from './wall-arrangement';
 import { remoteVideo } from '../api/video-policy';
 import { repeat } from 'lit/directives/repeat.js';
@@ -66,6 +66,9 @@ const wallGap = () => (window.innerWidth < 768 ? WALL_GAP_PHONE : WALL_GAP);
 /** CAMWALL-SCALE-2590: the padding around the grid in the full-wall mode (the fit maths reserves it under the grid). */
 const FULL_PAD = 8;
 const COUNT_KEY = 'sw.wall.count';
+/** CAMWALL-ONE-ROW-2600 (owner 09.12): the desktop toolbar's dropdowns at the small size of the dropdown dial (38 px), whatever the size
+ * dial says elsewhere - the controls share the title's row. The style (capsule, pill, ...) still follows the installation. */
+const DESK_DD_SIZE = 'sm';
 const VIEWS = [
   { id: 'all', label: tr('כל המצלמות') },
   { id: 'outside', label: tr('חוץ') },
@@ -189,11 +192,11 @@ export class LiveWall extends LitElement {
       transition: box-shadow var(--sw-t-fast) var(--sw-ease), transform var(--sw-t-fast) var(--sw-ease), opacity var(--sw-t-state) var(--sw-ease);
     }
     sw-field {
-      inline-size: 140px;
+      inline-size: calc(var(--sw-s-10) * 3.5);
     }
     sw-field[capsule] {
       inline-size: auto;
-      min-inline-size: 180px;
+      min-inline-size: calc(var(--sw-s-10) * 4.5);
       max-inline-size: 100%;
     }
     .grid {
@@ -719,6 +722,39 @@ export class LiveWall extends LitElement {
         transform: none;
       }
     }
+    /* ---- CAMWALL-ONE-ROW-2600 (owner 09.12): the desktop / tablet toolbar on the title's row, compact. The pills are the small dropdown
+       size (38 px drawn; the hit box stays the 44 px touch target - sw-dropdown / sw-field), the keys and the pager 38 px, every control
+       sized by its own label (no 180 px floor) and never stretched; the search alone is elastic - it gives up its width (down to 120 px)
+       before anything wraps. One ring per control: nothing here draws a frame around another. ---- */
+    @media (min-width: 768px) {
+      .tb {
+        flex: none;
+      }
+      sw-field.tb[capsule] {
+        min-inline-size: 0;
+      }
+      sw-field.tb.wsearch {
+        flex: 1 1 calc(var(--sw-s-10) * 3);
+        inline-size: auto;
+        min-inline-size: calc(var(--sw-s-10) * 3);
+        max-inline-size: calc(var(--sw-s-10) * 4.5);
+      }
+      sw-field.tb.wsearch:focus-within {
+        inline-size: auto;
+        max-inline-size: calc(var(--sw-s-10) * 5.5);
+      }
+      .tbkey {
+        inline-size: calc(var(--sw-s-10) - var(--sw-s-1) / 2);
+        block-size: calc(var(--sw-s-10) - var(--sw-s-1) / 2);
+      }
+      .pager.tb {
+        padding: 0;
+      }
+      .pager.tb .pg {
+        inline-size: calc(var(--sw-s-10) - var(--sw-s-1) / 2);
+        block-size: calc(var(--sw-s-10) - var(--sw-s-1) / 2);
+      }
+    }
   `, bubbleChrome];
 
   /** Owner round 3 (2.5): columns chosen by hand for the wall (0 = best fit); kept per browser. */
@@ -842,15 +878,8 @@ export class LiveWall extends LitElement {
    * [3,3,3,3] at 4 columns - T018 re-review). The automatic search and a manual column choice both size tiles
    * through the same fitTile(). */
   private bestFit(spans: number[]): { cols: number; tile: number } | null {
-    const { w, h } = this.box;
-    const total = spans.reduce((a, s) => a + s, 0);
-    if (!w || h < 120 || total < 1) return null;
-    let best = { cols: 1, tile: 0 };
-    for (let cols = 1; cols <= total; cols++) {
-      const tile = this.fitTile(spans, cols, w, h);
-      if (tile > best.tile) best = { cols, tile };
-    }
-    return best.tile > 80 ? { cols: best.cols, tile: Math.floor(best.tile) } : null;
+    // CAMWALL-ONE-ROW-2600 (owner 09.12, 16 cameras as 6 + 6 + 4): an even split first, then the biggest tile (wall-grid.ts chooseAutoCols)
+    return chooseAutoCols(spans, this.box.w, this.box.h, wallGap());
   }
 
   /** The widest a span-1 column can be at `cols` columns so the wall fits inside w × h (any `h` <= 120 px, including
@@ -858,12 +887,7 @@ export class LiveWall extends LitElement {
    * before searching, so in practice only the manual-column path reaches this with a tiny or unmeasured `h`).
    * Shared by the automatic search (bestFit) and a manual column choice, so both size tiles identically. */
   private fitTile(spans: number[], cols: number, w: number, h: number): number {
-    const gap = wallGap();
-    const byWidth = (w - gap * (cols - 1)) / cols;
-    if (h <= 120) return byWidth;
-    const rows = simulateStrictRows(spans.map((s) => Math.min(s, cols)), cols);
-    const byHeight = ((h - gap * Math.max(0, rows - 1)) / rows) * (16 / 9);
-    return Math.min(byWidth, byHeight);
+    return fitTileWidth(spans, cols, w, h, wallGap());
   }
 
   protected willUpdate(changed: Map<PropertyKey, unknown>) {
@@ -1336,13 +1360,13 @@ export class LiveWall extends LitElement {
   /** CR-024: the recorder filter - only when the visible cameras span two or more recorders. */
   private recorderSelect(phone: boolean) {
     if (this.recorders.length < 2 || this.explicit) return nothing;
-    return html`<sw-field slot=${phone ? '' : 'actions'} ?capsule=${this.capsuleField} dd-size=${this.tabsMode.ddSize} icon="layers">${this.recorderControl(phone)}</sw-field>`;
+    return html`<sw-field slot=${phone ? '' : 'actions'} class=${phone ? '' : 'tb'} ?capsule=${this.capsuleField} dd-size=${phone ? this.tabsMode.ddSize : DESK_DD_SIZE} icon="layers">${this.recorderControl(phone)}</sw-field>`;
   }
 
   /** CAMWALL-SCALE-2590: the area filter - the floors of the maps the visible cameras are placed on, only with two or more. */
   private areaSelect(phone: boolean) {
     if (this.floors.length < 2 || this.explicit) return nothing;
-    return html`<sw-field slot=${phone ? '' : 'actions'} ?capsule=${this.capsuleField} dd-size=${this.tabsMode.ddSize} icon="map">${this.areaControl(phone)}</sw-field>`;
+    return html`<sw-field slot=${phone ? '' : 'actions'} class=${phone ? '' : 'tb'} ?capsule=${this.capsuleField} dd-size=${phone ? this.tabsMode.ddSize : DESK_DD_SIZE} icon="map">${this.areaControl(phone)}</sw-field>`;
   }
 
   private areaControl(phone: boolean, title = '') {
@@ -1355,7 +1379,7 @@ export class LiveWall extends LitElement {
   /** CAMWALL-SCALE-2590: the name search - from SEARCH_FROM cameras on (a small site needs none); every word must appear in the name. */
   private searchField(all: number) {
     if (all < SEARCH_FROM && !this.query) return nothing;
-    return html`<sw-field slot="actions" type="search" class="wsearch" data-wall-search placeholder=${tr('חיפוש מצלמה')} .value=${this.query}
+    return html`<sw-field slot="actions" type="search" class="tb wsearch" data-wall-search placeholder=${tr('חיפוש מצלמה')} .value=${this.query}
       @input=${(e: Event) => this.typedQuery.call((e.target as HTMLElement & { value: string }).value ?? '')} @search-clear=${() => this.typedQuery.flush('')}></sw-field>`;
   }
 
@@ -1622,7 +1646,7 @@ export class LiveWall extends LitElement {
     const { page, pages, from, to, total } = this.pageInfo;
     if (pages <= 1) return nothing;
     const range = tr('מצלמות {from}–{to} מתוך {total}', { from, to, total });
-    return html`<div slot=${place === 'toolbar' ? 'actions' : nothing} class="pager" role="group" aria-label=${tr('עמודים')} data-wall-pager data-place=${place}>
+    return html`<div slot=${place === 'toolbar' ? 'actions' : nothing} class="pager ${place === 'toolbar' ? 'tb' : ''}" role="group" aria-label=${tr('עמודים')} data-wall-pager data-place=${place}>
       <button type="button" class="pg" data-wall-page-prev aria-label=${tr('העמוד הקודם')} title=${tr('העמוד הקודם')} @click=${() => this.turnPage(-1)}><sw-icon name="chevronBack" size=${18}></sw-icon></button>
       <span class="pgtext" data-wall-page aria-live="polite" title=${range}>${tr('עמוד {page} מתוך {pages}', { page: page + 1, pages })}</span>
       <button type="button" class="pg" data-wall-page-next aria-label=${tr('העמוד הבא')} title=${tr('העמוד הבא')} @click=${() => this.turnPage(1)}><sw-icon name="chevron" size=${18}></sw-icon></button>
@@ -1652,8 +1676,8 @@ export class LiveWall extends LitElement {
       ...(all ? [{ id: COUNT_ALL_ID, label: tr('כל המצלמות ({n})', { n: total }) }] : []),
     ];
     const value = this.cameras ? '' : pageChoiceId(this.perPage, total, max);
-    return html`<sw-dropdown slot="actions" data-wall-count-dd tall label=${tr('מצלמות בעמוד')} icon="grid" placeholder=${tr('נבחרו במפה')}
-      dd-style=${this.tabsMode.ddStyle} dd-size=${this.tabsMode.ddSize} dd-ring=${this.tabsMode.ddRing} dd-panel=${this.tabsMode.ddPanel}
+    return html`<sw-dropdown slot="actions" class="tb" data-wall-count-dd tall label=${tr('מצלמות בעמוד')} icon="grid" placeholder=${tr('נבחרו במפה')}
+      dd-style=${this.tabsMode.ddStyle} dd-size=${DESK_DD_SIZE} dd-ring=${this.tabsMode.ddRing} dd-panel=${this.tabsMode.ddPanel}
       .items=${items} .value=${value} @change=${(e: CustomEvent<DropdownChange>) => { this.pickCount(parseCountId(e.detail.id)); if (this.cameras) navigate('/live/wall'); }}></sw-dropdown>`;
   }
 
@@ -1676,8 +1700,8 @@ export class LiveWall extends LitElement {
   private columnsDropdown(phone: boolean, key = false) {
     const items: DropdownItem[] = COLUMN_CHOICES.map((n) => ({ id: String(n), label: n === 0 ? tr('עמודות אוטו') : n === 1 ? tr('עמודה אחת') : tr('{n} עמודות', { n }) }));
     const hint = key ? keyHint(tr('עמודות בקיר'), items.find((it) => it.id === String(this.colsOverride))?.label) : '';
-    return html`<sw-dropdown slot=${phone ? '' : 'actions'} data-wall-cols-dd tall ?block=${phone && !key} ?icon-only=${key} badge=${key ? colsBadge(this.colsOverride) : ''} ?data-wall-key=${key} data-hint=${hint || nothing}
-      label=${tr('עמודות בקיר')} icon="grid" dd-style=${this.tabsMode.ddStyle} dd-size=${this.tabsMode.ddSize} dd-ring=${this.tabsMode.ddRing} dd-panel=${this.tabsMode.ddPanel}
+    return html`<sw-dropdown slot=${phone ? '' : 'actions'} class=${phone ? '' : 'tb'} data-wall-cols-dd tall ?block=${phone && !key} ?icon-only=${key} badge=${key ? colsBadge(this.colsOverride) : ''} ?data-wall-key=${key} data-hint=${hint || nothing}
+      label=${tr('עמודות בקיר')} icon="grid" dd-style=${this.tabsMode.ddStyle} dd-size=${phone ? this.tabsMode.ddSize : DESK_DD_SIZE} dd-ring=${this.tabsMode.ddRing} dd-panel=${this.tabsMode.ddPanel}
       .items=${items} .value=${String(this.colsOverride)} @change=${(e: CustomEvent<DropdownChange>) => this.setCols(Number(e.detail.id) || 0)}></sw-dropdown>`;
   }
 
@@ -1769,22 +1793,32 @@ export class LiveWall extends LitElement {
     // CAMWALL-SCALE-2590 (owner 08.12, "the toolbar eats a quarter of the screen"): ONE slim row on a desktop - the pager, the layout and
     // the columns as compact dropdowns (the row of 16 number keys is gone), quality, recorder, the full-wall key and the kiosk key; the
     // live-budget note moved to the footer line; no subheading (the count is in the pager and the footer)
+    // CAMWALL-ONE-ROW-2600 (owner 09.12, "all of them in one row"): the controls share the TITLE's row (sw-page actions-inline), compact
+    // (the small dropdown size, 38 px), in the reading order recorder / area, cameras a page (+ the pager), columns, quality, the search,
+    // the two keys; with too little room they wrap among themselves, the search shrinking first. The phone's bar is unchanged.
+    const phone = this.phone.matches;
     return html`
-      <sw-page heading=${tr('כל המצלמות')} subheading=${api ? '' : `${tr('{n} מצלמות', { n: total })} · ${tr('תצוגה: {view}', { view: VIEWS.find((v) => v.id === this.view)?.label ?? '' })} · ${tr('נתוני הדגמה')}`} wide>
-        ${this.phone.matches ? this.renderPhoneBar(api, total) : nothing}
-        ${this.phone.matches ? nothing : this.renderPager('toolbar')}
-        ${this.phone.matches ? nothing : this.countDropdown(total)}
-        ${api && !this.phone.matches ? this.columnsDropdown(false) : nothing}
-        ${api || this.phone.matches ? nothing : html`<sw-field slot="actions" ?capsule=${this.capsuleField} dd-size=${this.tabsMode.ddSize} icon="grid"><select aria-label=${tr('תצוגה')} @change=${(e: Event) => (this.view = (e.target as HTMLSelectElement).value)}>${VIEWS.map((v) => html`<option value=${v.id} ?selected=${v.id === this.view}>${v.label}</option>`)}</select></sw-field>`}
-        ${this.phone.matches ? nothing : html`<sw-field slot="actions" ?capsule=${this.capsuleField} dd-size=${this.tabsMode.ddSize} icon="camera"><select aria-label=${tr('איכות')} data-wall-quality title=${tr('איכות הקיר במכשיר הזה (נשמרת בדפדפן)')} @change=${(e: Event) => this.setQuality((e.target as HTMLSelectElement).value)}><option value="auto" ?selected=${this.stream === 'auto'}>${tr('איכות: אוטו ({q})', { q: this.stream === 'auto' ? (this.wallProfile() === 'sub' ? tr('רגילה') : tr('גבוהה')) : this.defaultProfile() === 'sub' ? tr('רגילה') : tr('גבוהה') })}</option>${(['sub', 'main'] as const).map((p) => html`<option value=${p} ?selected=${this.stream === p}>${tr('איכות: {q}', { q: p === 'sub' ? tr('רגילה') : tr('גבוהה') })}</option>`)}</select></sw-field>`}
-        ${api && !this.phone.matches ? this.recorderSelect(false) : nothing}
-        ${api && !this.phone.matches ? this.areaSelect(false) : nothing}
-        ${api && !this.phone.matches ? this.searchField(this.cams ? wallCameras(this.cams).length : 0) : nothing}
-        ${this.phone.matches ? nothing : html`<button slot="actions" type="button" class="tbkey" data-wall-full-open aria-label=${tr('קיר מלא')} title=${tr('קיר מלא: בלי סרגל, האריחים על כל המסך (יציאה: Esc)')} @click=${() => this.setFull(true)}><sw-icon name="fit" size=${18}></sw-icon></button>
-        <button slot="actions" type="button" class="tbkey" data-open-kiosk aria-label=${tr('קיוסק')} title=${tr('פותח את הקיוסק בלשונית חדשה')} @click=${() => this.openKiosk()}><sw-icon name="expand" size=${18}></sw-icon></button>`}
+      <sw-page heading=${tr('כל המצלמות')} subheading=${api ? '' : `${tr('{n} מצלמות', { n: total })} · ${tr('תצוגה: {view}', { view: VIEWS.find((v) => v.id === this.view)?.label ?? '' })} · ${tr('נתוני הדגמה')}`} wide ?actions-inline=${!phone} data-wall-head>
+        ${phone ? this.renderPhoneBar(api, total) : this.renderDeskBar(api, total)}
         ${body}
         ${this.renderSettingsDialog()}
       </sw-page>
+    `;
+  }
+
+  /** CAMWALL-ONE-ROW-2600: the desktop / tablet toolbar - the same controls as before, in the reading order, at the compact size. */
+  private renderDeskBar(api: boolean, total: number) {
+    return html`
+      ${api ? this.recorderSelect(false) : nothing}
+      ${api ? this.areaSelect(false) : nothing}
+      ${this.countDropdown(total)}
+      ${this.renderPager('toolbar')}
+      ${api ? nothing : html`<sw-field slot="actions" class="tb" ?capsule=${this.capsuleField} dd-size=${DESK_DD_SIZE} icon="grid"><select aria-label=${tr('תצוגה')} @change=${(e: Event) => (this.view = (e.target as HTMLSelectElement).value)}>${VIEWS.map((v) => html`<option value=${v.id} ?selected=${v.id === this.view}>${v.label}</option>`)}</select></sw-field>`}
+      ${api ? this.columnsDropdown(false) : nothing}
+      <sw-field slot="actions" class="tb" ?capsule=${this.capsuleField} dd-size=${DESK_DD_SIZE} icon="camera"><select aria-label=${tr('איכות')} data-wall-quality title=${tr('איכות הקיר במכשיר הזה (נשמרת בדפדפן)')} @change=${(e: Event) => this.setQuality((e.target as HTMLSelectElement).value)}><option value="auto" ?selected=${this.stream === 'auto'}>${tr('איכות: אוטו ({q})', { q: this.stream === 'auto' ? (this.wallProfile() === 'sub' ? tr('רגילה') : tr('גבוהה')) : this.defaultProfile() === 'sub' ? tr('רגילה') : tr('גבוהה') })}</option>${(['sub', 'main'] as const).map((p) => html`<option value=${p} ?selected=${this.stream === p}>${tr('איכות: {q}', { q: p === 'sub' ? tr('רגילה') : tr('גבוהה') })}</option>`)}</select></sw-field>
+      ${api ? this.searchField(this.cams ? wallCameras(this.cams).length : 0) : nothing}
+      <button slot="actions" type="button" class="tbkey" data-wall-full-open aria-label=${tr('קיר מלא')} title=${tr('קיר מלא: בלי סרגל, האריחים על כל המסך (יציאה: Esc)')} @click=${() => this.setFull(true)}><sw-icon name="fit" size=${18}></sw-icon></button>
+      <button slot="actions" type="button" class="tbkey" data-open-kiosk aria-label=${tr('קיוסק')} title=${tr('פותח את הקיוסק בלשונית חדשה')} @click=${() => this.openKiosk()}><sw-icon name="expand" size=${18}></sw-icon></button>
     `;
   }
 }
