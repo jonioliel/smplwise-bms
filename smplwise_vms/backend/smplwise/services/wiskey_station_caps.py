@@ -96,7 +96,16 @@ CAPABILITIES: dict[str, tuple[str, ...]] = {
 # the modes of the whole answer
 REPORTED = "reported"  # WisKey reported capabilities: the gate allows `supported` only
 NOT_REPORTED = "not_reported"  # an old WisKey: today's behaviour, the gate allows (reason `not_reported`)
-UNAVAILABLE = "unavailable"  # WisKey offers the read but it could not be read (yet): the gate allows nothing
+UNAVAILABLE = "unavailable"  # WisKey offers the read but it could not be read (yet): see ONLY_WHEN_READ_KEY
+
+# Review fixes (Fable 09.12, finding 2): a failed read with no earlier verified copy must not remove door release, talk or video. The
+# administrator's switch (PATCH /settings, system administrator) decides what `unavailable` without verified stations means:
+#   on  (default) - capabilities are enforced only once they were read successfully: until then the screens keep today's behaviour
+#                   (the gate allows, reason `not_read`) and show a note that the stations' capabilities could not be read;
+#   off           - strict: nothing that needs a capability is offered until a read succeeds (the row's original rule).
+# A verified copy (mode `reported`, also `stale` after a failed re-read) is always enforced, whatever the switch says.
+ONLY_WHEN_READ_KEY = "access.station_caps_only_when_read"
+ONLY_WHEN_READ_DEFAULT = "on"
 
 # the gate's reasons (the screens turn them into Hebrew)
 R_NOT_REPORTED = "not_reported"
@@ -203,13 +212,16 @@ def project(raw: Any) -> dict[str, Any]:
 
 # ---------------------------------------------------------------- the gate
 
-def can(mode: str, station: dict[str, Any] | None, capability: str, *, index: int | None = None) -> dict[str, Any]:
+def can(mode: str, station: dict[str, Any] | None, capability: str, *, index: int | None = None, fallback: bool = False) -> dict[str, Any]:
     """Whether `capability` of one station may be offered: `{allowed, reason}`. `station` is the station's model (read_station) or None.
-    `index` (relays only): the relay's physical index, checked against the reported relay count. An unknown capability name raises."""
+    `index` (relays only): the relay's physical index, checked against the reported relay count. `fallback` (the answer's own flag,
+    `view`): an `unavailable` answer keeps today's behaviour (allowed, reason `not_read`). An unknown capability name raises."""
     if capability not in CAPABILITIES:
         raise ValueError(f"unknown capability {capability!r}")
     if mode == NOT_REPORTED:
         return {"allowed": True, "reason": R_NOT_REPORTED}  # an old WisKey: today's behaviour
+    if mode == UNAVAILABLE and fallback:
+        return {"allowed": True, "reason": R_NOT_READ}  # never read successfully: today's behaviour (review finding 2)
     if mode != REPORTED:
         return {"allowed": False, "reason": R_NOT_READ}
     if station is None:
@@ -457,6 +469,31 @@ def fingerprint(entry: Snapshot) -> str:
     return hashlib.sha256(body.encode("utf-8")).hexdigest()
 
 
-def view(entry: Snapshot, visible: Any) -> dict[str, Any]:
-    """The answer for one caller: the head plus the stations `visible(station_id)` admits, in id order."""
-    return {**entry.public(), "stations": [entry.stations[k] for k in sorted(entry.stations) if visible(k)]}
+def only_when_read(conn: Any) -> bool:
+    """The administrator's switch (ONLY_WHEN_READ_KEY): True - the default, also for anything unreadable - unless it is stored `off`."""
+    if conn is None:
+        return True
+    from ..db import get_setting
+
+    try:
+        return (get_setting(conn, ONLY_WHEN_READ_KEY, ONLY_WHEN_READ_DEFAULT) or ONLY_WHEN_READ_DEFAULT) != "off"
+    except Exception:  # noqa: BLE001 - an older database without the settings row: the default
+        return True
+
+
+def fallback_of(entry: Snapshot, only_when_read_on: bool) -> bool:
+    """Whether the screens keep today's behaviour although WisKey offers the read: it could not be read, nothing was verified before,
+    and the administrator's switch enforces capabilities only once they were read."""
+    return bool(only_when_read_on and entry.mode == UNAVAILABLE and not entry.stations)
+
+
+def view(entry: Snapshot, visible: Any, *, technical: Any = None, only_when_read_on: bool = True) -> dict[str, Any]:
+    """The answer for one caller: the head (with `fallback`) plus the stations `visible(station_id)` admits, in id order. Review fixes
+    (Fable 09.12, finding 9): a caller who may not see a station's technical part (`technical(station_id)` false - in the route, a
+    station level below `technical`, as intercom_authority.view_station) gets its `model` and `firmware` as null."""
+    def shown(sid: str) -> dict[str, Any]:
+        st = entry.stations[sid]
+        return st if technical is None or technical(sid) else {**st, "model": None, "firmware": None}
+
+    return {**entry.public(), "fallback": fallback_of(entry, only_when_read_on),
+            "stations": [shown(k) for k in sorted(entry.stations) if visible(k)]}

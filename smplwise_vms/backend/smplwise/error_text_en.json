@@ -2403,5 +2403,6 @@
 "פריסת החבילה נכשלה. הגרסה הקודמת נשארה כפי שהייתה.": "Unpacking the package failed. The previous version was left as it was.",
 "החלפת התיקייה נכשלה. הגרסה הקודמת נשארה כפי שהייתה.": "Replacing the folder failed. The previous version was left as it was.",
 "אין גיבוי של גרסה קודמת שאפשר לחזור אליו.": "There is no backup of an earlier version to go back to.",
-"החבילה המותקנת אינה מתירה חזרה לגרסת הגיבוי בלי אובדן נתונים.": "The installed package does not allow going back to the backup's version without data loss."
+"החבילה המותקנת אינה מתירה חזרה לגרסת הגיבוי בלי אובדן נתונים.": "The installed package does not allow going back to the backup's version without data loss.",
+"רק מנהל מערכת משנה את אכיפת היכולות של עמדות הכניסה.": "Only a system administrator changes how the entry stations' capabilities are enforced."
 }

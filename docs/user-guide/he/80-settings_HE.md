@@ -914,6 +914,7 @@ C:/cloude/smplwisebms/.venv/Scripts/python.exe scripts/media_probe.py <קובץ-
 | הגדרות › משתמשים והרשאות › אימות דו־שלבי › "אישור לפני שינויים רגישים" | "אישור בטלפון" (`security.push_approval`) ו"קוד האזעקה האישי כאישור" (`security.step_up_alarm_pin`); זמינים רק כשהאישור לפני שינויים פעיל (2.53) | כבוי; כבוי | `82-second-factor_HE.md` |
 | WisKey › לוחות זמנים › "מצב הביצוע ב־WisKey" | "הצגת מצב הביצוע מ־WisKey" (`wiskey.schedule_execution_status`): קריאה בלבד, Arx לא מאשר ולא מריץ (2.53) | כבוי | `19-whats-new-2530-2550_HE.md` |
 | ממשק ההגדרות של השרת (אין מסך) | וידאו, דיבור והאזנה בעמדות WisKey בחיבור הישיר בגרסה 2 (`access.station_media_direct_v2`), רק עם גשר 0.10.9 ומעלה (2.53) | כבוי | `19-whats-new-2530-2550_HE.md` |
+| ממשק ההגדרות של השרת (אין מסך) | אכיפת יכולות העמדות רק אחרי קריאה שהצליחה (`access.station_caps_only_when_read`): כשהקריאה נכשלה ואין נתונים מאומתים, כפתורי הדלת, הדיבור והווידאו נשארים כמו קודם עם הערה (2.60) | פועל | `docs/changes/STATION-CAPS-2600.md` |
 | כרטיס "גרסה חדשה של Arx זמינה" | "אחר כך" מסתיר את הכרטיס עד הגרסה הבאה, בדפדפן הזה (2.54) | - | `19-whats-new-2530-2550_HE.md` |
 | אפשרויות ה-add-on (Configuration) | `unifiedpush_servers`: שרתי דחיפה להתראות באנדרואיד בלי Google (2.55) | ריק = כבוי | `19-whats-new-2530-2550_HE.md`, `85-notifications_HE.md` |
 | הגדרות › תשתיות › גנרטור › ספי התראה | "מערכת המצבר": אוטומטי / 12V / 24V למצבר ההתנעה (2.55) | אוטומטי | `44-generator_HE.md`, `19-whats-new-2530-2550_HE.md` |

@@ -18,7 +18,7 @@ import { answerPlan, clockText, doorFailure, doorLabel, elapsedNow, frontCall, f
 import { srOnlyStyles } from '../styles/fragments';
 // STATION-CAPS-2600: a door is offered only when the station reports its relay (today's behaviour while not reported)
 import { loadStationCaps } from '../api/station-capabilities';
-import { canDoor, capsView, LEGACY_VIEW, type CapsView } from '../access-control/station-caps-logic';
+import { canDoor, capsNote, capsView, LEGACY_VIEW, type CapsView } from '../access-control/station-caps-logic';
 
 const HIDDEN_KEY = 'sw.calls.hidden';
 const PICTURE_MS = 2_000;
@@ -655,6 +655,13 @@ export class SwIncomingCall extends LitElement {
     return nothing;
   }
 
+  /** STATION-CAPS-2600 review fixes (Fable 09.12, finding 2): WisKey offers the stations' capabilities but they could not be read - a
+   * small note under a call whose doors the gate decides (with the default switch the doors stay exactly as before). */
+  protected capsLine(c: IncomingCall): TemplateResult | typeof nothing {
+    const note = c.can_open_door && c.locks.length ? capsNote(this.caps) : '';
+    return note ? html`<p class="line" role="note" data-call-caps-unread=${this.caps.fallback ? 'fallback' : 'strict'}>${note}</p>` : nothing;
+  }
+
   protected doorButtons(c: IncomingCall): TemplateResult[] {
     if (!c.can_open_door || !c.online) return [];
     const t = ict().banner;
@@ -696,6 +703,7 @@ export class SwIncomingCall extends LitElement {
       ${this.picture_(c)}
       ${n ? html`<p class="line" data-tone=${n.tone} role="status" data-call-note=${n.tone}>${n.text}</p>` : nothing}
       ${this.unread ? html`<p class="line" data-tone="warn" role="status" data-call-unread>${t.unread}</p>` : nothing}
+      ${this.capsLine(c)}
       ${st === 'ringing' ? this.soundLine() : this.talkLine(c)}
       ${this.doorPart(c)}
       <div class="acts">

@@ -33,6 +33,11 @@ const he = {
     schedules: 'לוחות זמנים',
     events: 'אירועים',
   },
+  /** WisKey offers the capabilities but they could not be read (review fixes, Fable 09.12, finding 2). */
+  unread: {
+    fallback: 'לא ניתן היה לקרוא את יכולות העמדה. הפעולות מוצגות כמו קודם.',
+    strict: 'לא ניתן היה לקרוא את יכולות העמדה. פעולות שתלויות ביכולות לא מוצגות עד שהקריאה תצליח.',
+  },
   /** "<action> לא זמין כאן: <reason>" */
   blocked: '{action} לא זמין בעמדה הזו: {reason}',
   /** The capability row of the station's details. */

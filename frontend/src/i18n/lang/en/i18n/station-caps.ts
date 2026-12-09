@@ -28,6 +28,10 @@ export const en = {
     schedules: 'Schedules',
     events: 'Events',
   },
+  unread: {
+    fallback: 'The station’s capabilities could not be read. Actions are shown as before.',
+    strict: 'The station’s capabilities could not be read. Actions that depend on them are hidden until a read succeeds.',
+  },
   blocked: '{action} is not available at this station: {reason}',
   row: {
     title: 'Station capabilities',

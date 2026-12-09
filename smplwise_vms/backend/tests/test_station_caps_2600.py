@@ -368,6 +368,8 @@ def app(settings, monkeypatch, station_scope, fake):  # noqa: F811
     station_scope.bind("dev-sam", "site_admin", "example-b", effect="deny")
     c.get("/api/v1/me", headers=as_user("vera"))
     station_scope.bind("dev-vera", "viewer", "elsewhere-z")  # access.read somewhere, on no station of the copy
+    c.get("/api/v1/me", headers=as_user("gil"))
+    station_scope.bind("dev-gil", "viewer", "example-a")  # access.read on the station only: not its technical part
     c.get("/api/v1/me", headers=as_user("kim"))  # no access.read anywhere
     return c, f
 
@@ -395,14 +397,89 @@ def test_route_reader_without_visible_stations_gets_an_empty_list_and_no_permiss
     assert c.get("/api/v1/access-control/station-capabilities", headers=as_user("kim")).status_code == 403
 
 
+def test_route_finding9_model_and_firmware_only_at_the_technical_level(app):
+    from conftest import as_user
+
+    c, _ = app
+    gil = c.get("/api/v1/access-control/station-capabilities", headers=as_user("gil"))
+    root = c.get("/api/v1/access-control/station-capabilities", headers=as_user("root")).json()
+    assert gil.status_code == 200, gil.text
+    (a,) = gil.json()["stations"]
+    assert a["station_id"] == "example-a" and a["model"] is None and a["firmware"] is None, "access.read only: no technical part"
+    full = {x["station_id"]: x for x in root["stations"]}["example-a"]
+    assert full["model"] and full["firmware"], "a system administrator sees them"
+    assert {k: v for k, v in a.items() if k not in ("model", "firmware")} == {k: v for k, v in full.items() if k not in ("model", "firmware")}
+
+
+def test_route_finding2_failed_first_read_keeps_the_door_and_the_switch_is_the_administrators(app):
+    from conftest import as_user
+
+    c, f = app
+    f.state, f.refuse = "ha_unavailable", "session_ended"
+    url = "/api/v1/access-control/station-capabilities"
+    body = c.get(url, headers=as_user("root")).json()
+    assert body["mode"] == "unavailable" and body["fallback"] is True and body["stations"] == []
+    assert sc.can(body["mode"], None, "relays", index=1, fallback=body["fallback"])["allowed"], "the door button stays as before"
+    # only a system administrator turns the switch off (a site administrator holds system.configure but is refused, audited)
+    sam = c.patch("/api/v1/settings", json={"access.station_caps_only_when_read": "off"}, headers=as_user("sam"))
+    assert sam.status_code == 403, sam.text
+    assert c.patch("/api/v1/settings", json={"access.station_caps_only_when_read": "bad"}, headers=as_user("root")).status_code == 422
+    ok = c.patch("/api/v1/settings", json={"access.station_caps_only_when_read": "off"}, headers=as_user("root"))
+    assert ok.status_code == 200, ok.text
+    strict = c.get(url, headers=as_user("root")).json()
+    assert strict["mode"] == "unavailable" and strict["fallback"] is False
+    assert not sc.can(strict["mode"], None, "relays", index=1, fallback=strict["fallback"])["allowed"]
+
+
 def test_route_old_wiskey_answers_not_reported(app):
     from conftest import as_user
 
     c, f = app
     f.facts = {"version": "x", "min_client": None, "commands": ["overview"]}
     body = c.get("/api/v1/access-control/station-capabilities", headers=as_user("root")).json()
-    assert body == {"mode": "not_reported", "reason": "not_listed", "fetched_at": None, "stale": False, "stations": []}
+    assert body == {"mode": "not_reported", "reason": "not_listed", "fetched_at": None, "stale": False, "fallback": False, "stations": []}
     assert f.frames == []
+
+
+# ---------------------------------------------------------------- review fixes (Fable 09.12): findings 2 and 9
+
+def no_relay_document() -> dict[str, Any]:
+    """A verified copy that says the Hikvision example station has no relay control (and no relay)."""
+    raw = vec("restricted_reader")["result"]
+    for st in raw["station_capabilities"]:
+        if st["station_id"] == "example-b":
+            st["relays"] = {"count": 0, "control": {"state": "unsupported", "source": "profile"}}
+    return raw
+
+
+def test_finding2_unavailable_without_a_verified_copy_keeps_the_door_as_before(fake):
+    fake(state="ha_unavailable", refuse="session_ended")
+    snap = sc.snapshot(object(), "u1")
+    assert snap.mode == sc.UNAVAILABLE and snap.stations == {}
+    body = sc.view(snap, lambda _sid: True)
+    assert body["fallback"] is True, "the switch is on by default: capabilities are enforced only once read"
+    for capability, index in (("relays", 1), ("relays", 2), ("talk", None), ("video", None)):
+        assert sc.can(body["mode"], None, capability, index=index, fallback=body["fallback"]) == {"allowed": True, "reason": "not_read"}
+    strict = sc.view(snap, lambda _sid: True, only_when_read_on=False)
+    assert strict["fallback"] is False
+    assert sc.can(strict["mode"], None, "relays", index=1, fallback=strict["fallback"]) == {"allowed": False, "reason": "not_read"}
+
+
+def test_finding2_a_verified_copy_that_says_no_relay_hides_the_door_whatever_the_switch(fake):
+    f = fake(answer=no_relay_document(), copy_stations=_copy_of({"example-b": ["synthetic-hik", "synthetic-fw-9"]}))
+    snap = sc.snapshot(object(), "u1")
+    for on in (True, False):
+        body = sc.view(snap, lambda _sid: True, only_when_read_on=on)
+        st = {x["station_id"]: x for x in body["stations"]}["example-b"]
+        assert body["mode"] == "reported" and body["fallback"] is False
+        assert sc.can(body["mode"], st, "relays", index=1, fallback=body["fallback"]) == {"allowed": False, "reason": "unsupported"}
+    # the read fails later: the verified copy is kept (stale) and still enforced - never the legacy fallback
+    fake.clock["t"] += sc.TTL_S + 1
+    f.state, f.refuse = "error", "timeout"
+    stale = sc.snapshot(object(), "u1")
+    body = sc.view(stale, lambda _sid: True)
+    assert stale.stale and body["mode"] == "reported" and body["fallback"] is False
+    assert sc.can(body["mode"], stale.stations["example-b"], "relays", index=1, fallback=body["fallback"])["allowed"] is False
 
 
 # ---------------------------------------------------------------- the frontend's copy (the same gate in the browser)
@@ -420,14 +497,19 @@ def frontend_fixture() -> dict[str, Any]:
     v = vec("firmware_replaced")
     replies["firmware_replaced"] = sc.view(sc.Snapshot(sc.REPORTED, None, sc.project(v["after"])["stations"], "2026-12-08T10:35:00Z"), lambda _sid: True)
     replies["legacy_reader"] = sc.view(sc.Snapshot(sc.NOT_REPORTED, "not_listed"), lambda _sid: True)
+    # review fixes (Fable 09.12, finding 2): `unavailable` with nothing verified before - the administrator's switch on (the default:
+    # today's behaviour, `fallback` true) and off (strict: nothing offered)
     replies["unavailable"] = sc.view(sc.Snapshot(sc.UNAVAILABLE, "timeout"), lambda _sid: True)
+    replies["unavailable_strict"] = sc.view(sc.Snapshot(sc.UNAVAILABLE, "timeout"), lambda _sid: True, only_when_read_on=False)
+    no_relay = sc.project(no_relay_document())["stations"]
+    replies["reported_no_relay"] = sc.view(sc.Snapshot(sc.REPORTED, None, no_relay, "2026-12-08T10:05:00Z"), lambda _sid: True)
     gates = []
     for name, reply in sorted(replies.items()):
         stations = {s["station_id"]: s for s in reply["stations"]}
         for sid in sorted(stations) + ["example-z"]:
             for capability in sc.CAPABILITIES:
                 for index in ((None, 1, 2, 3) if capability == "relays" else (None,)):
-                    got = sc.can(reply["mode"], stations.get(sid), capability, index=index)
+                    got = sc.can(reply["mode"], stations.get(sid), capability, index=index, fallback=reply["fallback"])
                     gates.append({"reply": name, "station": sid, "capability": capability, "index": index, **got})
     return {"note": "GENERATED from tests/fixtures/station_caps_2600/vectors.json by tests/test_station_caps_2600.py (frontend_fixture)",
             "replies": replies, "gates": gates}

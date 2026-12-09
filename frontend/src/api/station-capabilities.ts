@@ -1,7 +1,7 @@
 /**
  * STATION-CAPS-2600: the per-station capabilities WisKey reports, as the door / intercom screens read them.
  *
- *   GET access-control/station-capabilities   `{mode, reason, fetched_at, stale, stations}` (routers/access_control_station_caps.py)
+ *   GET access-control/station-capabilities   `{mode, reason, fetched_at, stale, fallback, stations}` (routers/access_control_station_caps.py)
  *
  * `access.read` somewhere; the stations the caller sees only. The backend caches WisKey's document (TTL, invalidated on a station
  * change); this module keeps the last answer for a short while too, so several screens on one page ask once. A failed request (an
@@ -21,7 +21,7 @@ const getStationCapabilities = () => get<StationCapsReply>('access-control/stati
 export const CAPS_CLIENT_TTL_MS = 30_000;
 
 /** What a screen is told when the route could not be asked: today's behaviour. */
-export const NOT_REPORTED_REPLY: StationCapsReply = { mode: 'not_reported', reason: 'request_failed', fetched_at: null, stale: false, stations: [] };
+export const NOT_REPORTED_REPLY: StationCapsReply = { mode: 'not_reported', reason: 'request_failed', fetched_at: null, stale: false, fallback: false, stations: [] };
 
 let last: { at: number; reply: StationCapsReply } | null = null;
 let pending: Promise<StationCapsReply> | null = null;
