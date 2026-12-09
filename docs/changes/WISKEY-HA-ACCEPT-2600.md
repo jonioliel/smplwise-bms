@@ -155,6 +155,69 @@ never be `PASS` (`REVIEW` at best, "not acceptance evidence") and the INBOX line
 4. **Who may run it**: the harness refuses to start while a gate or Playwright runs; a full vendor HA run takes hours and
    up to `MemoryMax`. Approve running it only in idle windows (or set a lower `--memory-max` when sharing).
 
-## Results
+## Real results (09.12.2026; every line below was actually run)
 
-See "Real results" below; every line there was actually run. Items not run are listed as NOT_RUN with the reason.
+### Tests
+
+- PC (Windows 11, Python 3.12.10, Git for Windows bash):
+  `python scripts/wiskey_accept/selftest_run_vendor_acceptance.py` -> **32 run, 29 OK, 3 skipped** (symlink refusal: no
+  symlink privilege on Windows; Landlock probe and the systemd isolated run: Linux only). The fake end-to-end runs here use
+  `--isolation none` (verdict REVIEW by design), the timeout path ends the msys/python tree through a Job Object.
+- Runner (Ubuntu 24.04.5, kernel 6.8, systemd 255, Landlock ABI 4, Python 3.12.3):
+  `WKA_SELFTEST_SYSTEMD=1 python3 selftest_run_vendor_acceptance.py` -> **32 run, 32 OK, 0 skipped** (incl. the sandbox
+  probe and a real `systemd-run --user` + sandbox run that could not read a file in the home directory).
+
+### Isolation, end to end on the runner (fake delivery, real path)
+
+`--isolation landlock --network offline --python <uv 3.14.10> --arx-repo ~/wiskey-accept/arx-mirror.git --wheelhouse ...`,
+a fake delivery whose script also probes from inside the sandbox:
+
+| case | verdict | detail |
+|---|---|---|
+| passing suite | **PASS** (exit 0) | jobs full_ha=PASS previous_provider=NOT_RUN; junit 3 tests 0 failures; parity match; delivery unchanged; Python 3.14.10 |
+| failing suite | **FAIL** (exit 1) | junit 4 tests, 1 failure; unit `Result=exit-code` |
+| 1 GiB allocation, `--memory-max 128M` | **OOM** | unit `Result=oom-kill`, MemoryPeak 134217728 |
+| sleeping suite, `--timeout-min 0.1` | **TIMEOUT** after 6.1 s | unit `Result=timeout` (RuntimeMaxSec) |
+
+Probes printed by the vendor script inside phase 2 (both cases): offline `pip install` from the wheelhouse **ok**;
+`pypi.org:443` **blocked**; `ls ~/smplwisebms` **denied**; `ls ~/gate2` **denied**; `ls ~/.ssh` **denied**; privilege
+escalation (`sudo -n true`) **refused**; `connect(/var/run/docker.sock)` **denied**; the per-run Arx clone **readable**.
+The harness also refused the first version of that probe script on its own, because its text contained `sudo`.
+
+### The real WisKey deliveries (verify only: checks + unpack, no vendor code ran)
+
+The three rev2a deliveries of 08.12 (rc.21 `7f4593fe`, rc.22 `d4a78f9d`, rc.23 `fa048668`; delta bundles on base `a7546f58`
++ tag `v2.0.1-rc.1`, base history taken read-only from the vendor's own clone into a private base repository):
+on the PC and on the runner each one is `VERIFIED_NOT_RUN` - 17-18 files all listed and matching, INBOX line
+sha256 + commit + `SOURCE.bundle SHA256` matching, fresh checkout HEAD = commit, porcelain (incl. ignored/untracked)
+empty, `tests.yml` and `arx-november-acceptance.yml` sha256 matching, **workflow parity `match`** (the pip install line,
+the `run.py --full-regression` line, `WISKEY_ARX_GATE=1`, `WISKEY_FROZEN_SOURCE_TAG=v2.0.1-rc.1`). The first PC attempt
+was refused by Windows' 260-character path limit (vendor report paths); git now runs with `core.longpaths=true` on Windows.
+The first runner attempt was refused because a RELATIVE `--base-repo` was resolved from inside the fresh checkout; all
+path arguments are now made absolute (regression test in `test_delta_bundle_needs_the_base`). Runner verify-only after
+the fix: about 10 s per delivery.
+
+### Installed on the runner (user sw, `~/wiskey-accept`, mode 700; no sudo used)
+
+uv 0.13.13 (own venv, from PyPI), CPython 3.14.10 (uv-managed, `bin/python3.14.10`), `arx-mirror.git` (mirror of
+`~/smplwisebms`, hard-linked objects, 1432 refs), wheelhouse of the HA 2026.11.1 lock (142 files, 327 MB, incl. 3 sdists
+built in the sandbox at install time), the harness in `bin/`, the WisKey base repository in `base/` (private), the three
+deliveries + INBOX copy in `inbox/`, `ENV.json` with versions and probe results. Disk free on `/` afterwards: about 25 GB.
+uv also created `~/.local/bin/python3.14` (a shim, not on PATH); it was removed and the script now passes `--no-bin`.
+
+## NOT_RUN
+
+- **The full WisKey HA acceptance run (rc.21, rc.22, rc.23)** - NOT_RUN. It takes hours with up to 8 GB, and the 2.59
+  release gate is due on the same runner; the harness refuses to start while a gate or Playwright runs, and this task did
+  not start a multi-hour job in a short idle window. Exact commands: private `wiskey-accept/RUN_WISKEY_HA_ACCEPTANCE_ON_RUNNER.md`
+  section 4 (one delivery at a time, rc.21 first). Expect a first-run issue: the vendor lock is "resolved on Windows for
+  the Linux target"; if `pip install` in the offline phase misses a package, the run FAILs with the pip message - that is
+  a lock defect to return to the vendor (diagnosis: `--network pip-online`).
+- `--isolation system-user` - command construction tested only (unit test); NOT_RUN on the host (owner approval 1).
+- Landlock-mode behaviour on a full HA suite (asyncio, ffmpeg, local test servers under the AF_UNIX and port rules) is
+  untested until the first full run; a sandbox-caused failure shows as `Permission denied`/`EACCES` in `harness.log`.
+
+## Rollback
+
+Repository: revert the commit(s) of this branch (new files only). Runner: `rm -rf ~/wiskey-accept` (nothing outside it was
+changed; the removed uv shim was created by this task).

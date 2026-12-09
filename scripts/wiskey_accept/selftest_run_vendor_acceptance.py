@@ -287,6 +287,14 @@ class FakeDeliveries(unittest.TestCase):
         code, res, _out = self.run_tool(root, d, inbox, "--verify-only", "--base-repo", str(self.repo), run_id="r2")
         self.assertEqual(res["verdict"], "VERIFIED_NOT_RUN", res["reasons"])
         self.assertEqual(res["source"]["prerequisites"], [self.base_commit])
+        # regression (runner, 09.12): a RELATIVE --base-repo was resolved from inside the fresh checkout
+        cwd = os.getcwd()
+        try:
+            os.chdir(self.repo.parent)
+            code, res, _out = self.run_tool(root, d, inbox, "--verify-only", "--base-repo", self.repo.name, run_id="r3")
+        finally:
+            os.chdir(cwd)
+        self.assertEqual(res["verdict"], "VERIFIED_NOT_RUN", res["reasons"])
 
     def test_tar_with_git(self):
         root, d, inbox = self.make("pass", source="tar")

@@ -95,7 +95,8 @@ if [[ ! -x $UV ]]; then
 fi
 say "uv" "$("$UV" --version)"
 if ! PYBIN=$("$UV" python find --managed-python "$PYV" 2>/dev/null); then
-  nice -n 10 "$UV" python install "$PYV"
+  # --no-bin: no python3.x shim in ~/.local/bin (older uv without the flag falls back)
+  nice -n 10 "$UV" python install --no-bin "$PYV" || nice -n 10 "$UV" python install "$PYV"
   PYBIN=$("$UV" python find --managed-python "$PYV")
 fi
 GOT=$("$PYBIN" -c 'import sys; print("%d.%d.%d" % sys.version_info[:3])')

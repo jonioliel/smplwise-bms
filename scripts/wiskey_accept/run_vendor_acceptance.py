@@ -897,7 +897,7 @@ def decide(res):
     return verdict, reasons
 
 
-def jobs_from(status, rc, timed_out=False):
+def jobs_from(status, rc, timed_out=False, oom=False):
     if status:
         out = []
         for name, v in status.items():
@@ -906,7 +906,7 @@ def jobs_from(status, rc, timed_out=False):
     if rc is None:
         return []
     return [{"name": "run_ha_acceptance", "status": rc,
-             "result": "TIMEOUT" if timed_out else ("PASS" if rc == 0 else "FAIL")}]
+             "result": "TIMEOUT" if timed_out else "OOM" if oom else ("PASS" if rc == 0 else "FAIL")}]
 
 
 def inbox_line(res, result_sha):
@@ -1050,6 +1050,13 @@ def parse_args(argv):
     a = ap.parse_args(argv)
     if a.isolation == "none" and not a.insecure_no_isolation:
         ap.error("--isolation none needs --insecure-no-isolation (test use only)")
+    # Every path is made absolute here: git later runs with the fresh checkout as its working directory.
+    for k in ("delivery", "inbox", "work_root", "base_repo", "arx_repo", "wheelhouse", "pip_cache"):
+        if getattr(a, k) is not None:
+            setattr(a, k, Path(os.path.abspath(getattr(a, k))))
+    a.ro = [Path(os.path.abspath(x)) for x in a.ro]
+    if a.python and (os.sep in a.python or "/" in a.python):
+        a.python = os.path.abspath(a.python)
     return a
 
 
@@ -1130,6 +1137,14 @@ def main(argv=None):
     except Refused as e:
         res["verdict"], res["reasons"] = "REFUSED", [str(e)]
         res["finished_utc"] = utc_now().isoformat()
+        if "delivery" not in res:                  # refused before parsing: still name the folder and the claimed commit
+            res["delivery"] = {"folder": str(delivery)}
+            try:
+                c = (delivery / "SOURCE_COMMIT.txt").read_text(encoding="utf-8", errors="replace").strip()
+                if COMMIT_RE.match(c):
+                    res["delivery"]["commit"] = c
+            except OSError:
+                pass
         line = write_outputs(res, result_dir)
         if not a.keep_work:
             cleanup(box)
@@ -1274,7 +1289,7 @@ def main(argv=None):
     shutil.copyfile(log_path, result_dir / "harness.log")
     res["harness_log_sha256"] = sha256_file(result_dir / "harness.log")
     res["collected"] = collected
-    res["jobs"] = jobs_from(collected["status"], rc, timed_out)
+    res["jobs"] = jobs_from(collected["status"], rc, timed_out, st.get("Result") == "oom-kill")
     after = snapshot(delivery)
     copy_ok = all((dcopy / n).is_file() and sha256_file(dcopy / n) == before[n][0] for n in before)
     res["delivery_unchanged"] = (after == before) and copy_ok
