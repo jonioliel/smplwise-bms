@@ -69,13 +69,43 @@ export function pageOf<T>(rows: readonly T[], page: number, per: number): { rows
   return { rows: rows.slice((at - 1) * per, at * per), page: at, pages };
 }
 
-/** After an add or an ignore, the list as it will read until the next load: the item gone (added) or flagged (ignored / restored). */
+/** The counts of a list that holds every item (the demo store): per kind from the items themselves, nothing cut. */
+export function withCounts(doc: Unmapped): Unmapped {
+  const counts = KINDS.map((kind) => {
+    const mine = doc.items.filter((i) => i.kind === kind);
+    return { kind, open: mine.filter((i) => !i.ignored).length, ignored: mine.filter((i) => i.ignored).length, truncated: false };
+  });
+  return { ...doc, counts, open: counts.reduce((n, c) => n + c.open, 0), ignored: counts.reduce((n, c) => n + c.ignored, 0) };
+}
+
+/** After an add or an ignore, the list as it will read until the next load: the item gone (added) or flagged (ignored / restored).
+ * Review fixes (Fable 09.12, finding 15): the server's counts cover items beyond the ones it sent (a cut kind), so they are moved by
+ * the items that changed - never recounted from the shown list. */
 export function applyLocal(doc: Unmapped, keys: readonly string[], change: 'added' | 'ignored' | 'restored'): Unmapped {
   const hit = new Set(keys);
+  const changed = doc.items.filter((i) => hit.has(i.key));
   const items = change === 'added' ? doc.items.filter((i) => !hit.has(i.key)) : doc.items.map((i) => (hit.has(i.key) ? { ...i, ignored: change === 'ignored' } : i));
   const counts = doc.counts.map((c) => {
-    const mine = items.filter((i) => i.kind === c.kind);
-    return { ...c, open: mine.filter((i) => !i.ignored).length, ignored: mine.filter((i) => i.ignored).length };
+    let { open, ignored } = c;
+    for (const i of changed) {
+      if (i.kind !== c.kind) continue;
+      if (change === 'added') {
+        if (i.ignored) ignored -= 1;
+        else open -= 1;
+      } else if (change === 'ignored' && !i.ignored) {
+        open -= 1;
+        ignored += 1;
+      } else if (change === 'restored' && i.ignored) {
+        open += 1;
+        ignored -= 1;
+      }
+    }
+    return { ...c, open: Math.max(0, open), ignored: Math.max(0, ignored) };
   });
   return { ...doc, items, counts, open: counts.reduce((n, c) => n + c.open, 0), ignored: counts.reduce((n, c) => n + c.ignored, 0) };
+}
+
+/** The kinds whose open items the server cut (it sent the first ones only), in the order the list shows: one kind or all. */
+export function truncatedKinds(doc: Unmapped, kind: FoundKind | 'all'): string[] {
+  return doc.counts.filter((c) => c.truncated && (kind === 'all' || c.kind === kind)).map((c) => c.kind);
 }

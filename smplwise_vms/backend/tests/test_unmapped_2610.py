@@ -137,3 +137,84 @@ def test_system_configure_at_the_installation_only(settings):
     bind(c, settings, "sara", "site_admin", "site", ids["site"])
     assert c.get(URL, headers=as_user("sara")).status_code == 403
     assert c.put(IGN, json={"keys": ["device:x"]}, headers=as_user("sara")).status_code == 403
+
+
+# ---------------------------------------------------------------- review fixes (Fable 09.12): finding 15
+
+
+def test_finding15_registered_items_are_left_out_before_the_cut(settings, monkeypatch):
+    """The first candidates (by name) are already meters: the open ones behind them still appear, and the count is not understated."""
+    monkeypatch.setattr(unmapped, "MAX_PER_KIND", 3)
+    app = create_app(settings)
+    c = TestClient(app)
+    with app.state.db.connection() as conn:
+        for i in range(6):
+            _ent(conn, f"sensor.board_{i}_energy", name=f"Board {i} energy", device_class="energy", unit="kWh", attrs={"state_class": "total_increasing"})
+    for i in range(3):
+        r = c.post("/api/v1/energy/meters", json={"source_ref": f"sensor.board_{i}_energy", "display_name": f"Board {i}"})
+        assert r.status_code == 201, r.text
+    doc = c.get(URL).json()
+    meters = [i["key"] for i in doc["items"] if i["kind"] == "meter"]
+    assert meters == ["meter:sensor.board_3_energy", "meter:sensor.board_4_energy", "meter:sensor.board_5_energy"]
+    count = {x["kind"]: x for x in doc["counts"]}["meter"]
+    assert count["open"] == 3 and count["truncated"] is False
+
+
+def test_finding15_ignored_items_are_left_out_before_the_cut_and_truncated_is_said(settings, monkeypatch):
+    monkeypatch.setattr(unmapped, "MAX_PER_KIND", 3)
+    app = create_app(settings)
+    c = TestClient(app)
+    with app.state.db.connection() as conn:
+        for i in range(5):
+            _dev(conn, f"dev-{i}", f"Lamp {i}")
+            _ent(conn, f"light.lamp_{i}", name=f"Lamp {i}", device_id=f"dev-{i}", state="off")
+    doc = c.get(URL).json()
+    count = {x["kind"]: x for x in doc["counts"]}["device"]
+    shown = [i["key"] for i in doc["items"] if i["kind"] == "device"]
+    assert count == {"kind": "device", "open": 5, "ignored": 0, "truncated": True} and shown == ["device:dev-0", "device:dev-1", "device:dev-2"]
+    assert doc["open"] == 5, "the open count is every open item read, not the cut list"
+    # ignoring the first two brings the next ones into view: nothing is unreachable any more
+    assert c.put(IGN, json={"keys": ["device:dev-0", "device:dev-1"]}).status_code == 200
+    doc = c.get(URL).json()
+    count = {x["kind"]: x for x in doc["counts"]}["device"]
+    by = {i["key"]: i["ignored"] for i in doc["items"] if i["kind"] == "device"}
+    assert count == {"kind": "device", "open": 3, "ignored": 2, "truncated": False}
+    assert by == {"device:dev-2": False, "device:dev-3": False, "device:dev-4": False, "device:dev-0": True, "device:dev-1": True}
+    # an ignored key beyond the cut is not pruned as "gone"
+    assert c.put(IGN, json={"keys": ["device:dev-4"]}).json() == {"changed": 1, "kept": 3}
+
+
+def test_finding15_set_ignored_reads_the_sources_on_a_read_connection_before_the_write(settings, monkeypatch):
+    app = create_app(settings)
+    c = TestClient(app)
+    _seed(app)
+    seen: list[tuple[int, bool]] = []
+    real = unmapped.SOURCES["device"]
+
+    def spy(conn):
+        # query_only = 1 is the request's read connection (db.connection(mode="read")); 0 would be the write transaction (its lock held)
+        seen.append((conn.execute("PRAGMA query_only").fetchone()[0], conn.in_transaction))
+        return real(conn)
+
+    monkeypatch.setitem(unmapped.SOURCES, "device", spy)
+    r = c.put(IGN, json={"keys": ["device:dev-lamp", "device:dev-gone"]})
+    assert r.status_code == 200, r.text
+    assert seen and all(q == 1 for q, _ in seen), f"the sources were read on a write connection: {seen}"
+    with app.state.db.connection(mode="read") as conn:
+        assert unmapped.read_ignored(conn) == ["device:dev-lamp"], "pruning still works from the keys read before the write"
+    # set_ignored itself reads no source
+    seen.clear()
+    with app.state.db.connection() as conn:
+        unmapped.set_ignored(conn, ["device:dev-lamp"], False, alive=None)
+    assert seen == []
+
+
+def test_finding15_a_source_cut_at_scan_max_skips_pruning(settings, monkeypatch):
+    app = create_app(settings)
+    c = TestClient(app)
+    _seed(app)
+    monkeypatch.setitem(unmapped.SOURCES, "generator", lambda conn: ([], True))
+    c.put(IGN, json={"keys": ["generator:dev-far-away"]})
+    with app.state.db.connection(mode="read") as conn:
+        assert unmapped.read_ignored(conn) == ["generator:dev-far-away"], "its item may lie beyond SCAN_MAX: never pruned"
+    assert {x["kind"]: x["truncated"] for x in c.get(URL).json()["counts"]}["generator"] is True

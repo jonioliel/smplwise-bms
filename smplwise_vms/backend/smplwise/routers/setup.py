@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..audit import audit
-from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn, settings_of
+from ..auth import current_principal_ro, get_read_conn, settings_of
 from ..db import unlocked
 from ..errors import ApiError, not_found
 from ..i18n import lang_of, localize, t
@@ -19,7 +19,7 @@ from ..services import setup_wizard as wizard
 from ..services import unmapped
 from ..wire import unmapped as W
 from ..wire import wire
-from ._common import rid as _rid
+from ._common import db_of as _db, rid as _rid
 
 router = APIRouter()
 
@@ -77,15 +77,20 @@ class IgnoreBody(BaseModel):
 
 
 @router.put("/setup/unmapped/ignored", **wire(W.UnmappedIgnored))
-def setup_unmapped_ignore(body: IgnoreBody, request: Request, principal: Principal = Depends(current_principal),
-                          conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
-    """Ignore (or restore) found items by key ("<kind>:<ref>"); audited as `setup.unmapped.ignore` with the kinds and the count."""
-    require(conn, principal, "system.configure", INSTALLATION)
+def setup_unmapped_ignore(body: IgnoreBody, request: Request, principal: Principal = Depends(current_principal_ro),
+                          read: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    """Ignore (or restore) found items by key ("<kind>:<ref>"); audited as `setup.unmapped.ignore` with the kinds and the count.
+    Review fixes (Fable 09.12, finding 15): the six sources are read for pruning on the READ connection first; the write transaction
+    (SQLite's single write lock) is opened only for the setting and the audit row."""
+    require(read, principal, "system.configure", INSTALLATION)
     keys = list(dict.fromkeys(k.strip() for k in body.keys))
     bad = [k for k in keys if len(k) > 300 or ":" not in k or k.split(":", 1)[0] not in unmapped.KINDS or not k.split(":", 1)[1]]
     if bad:
         raise ApiError(422, "validation", t("unmapped.bad_key"), details={"fields": ["keys"]})
-    out = unmapped.set_ignored(conn, keys, body.ignored)
-    audit(conn, actor=principal, action="setup.unmapped.ignore", decision="allowed", resource_type="installation", resource_id="*",
-          request_id=_rid(request), details={"ignored": body.ignored, "count": len(keys), "kinds": sorted({k.split(":", 1)[0] for k in keys})})
+    alive = unmapped.alive_keys(read)
+    with _db(request).connection(label="setup.unmapped.ignore") as conn:
+        require(conn, principal, "system.configure", INSTALLATION)
+        out = unmapped.set_ignored(conn, keys, body.ignored, alive=alive)
+        audit(conn, actor=principal, action="setup.unmapped.ignore", decision="allowed", resource_type="installation", resource_id="*",
+              request_id=_rid(request), details={"ignored": body.ignored, "count": len(keys), "kinds": sorted({k.split(":", 1)[0] for k in keys})})
     return out

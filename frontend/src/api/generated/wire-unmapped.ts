@@ -3,10 +3,15 @@
 // sent as null instead); `unknown` is a value the backend passes through as stored. Code review 07:F8 step 2.
 /* eslint-disable */
 
+/**
+ * `open` / `ignored`: every item of the kind that was read; `truncated`: the answer holds only the first MAX_PER_KIND open items
+ * of the kind (or its source stopped at SCAN_MAX) - review fixes, Fable 09.12, finding 15.
+ */
 export interface UnmappedCount {
   kind: string;
   open: number;
   ignored: number;
+  truncated: boolean;
 }
 
 export interface UnmappedIgnored {

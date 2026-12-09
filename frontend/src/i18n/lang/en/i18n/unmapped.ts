@@ -32,6 +32,7 @@ export const en = {
   emptyHint: 'Everything found is mapped or ignored.',
   emptyIgnored: 'You have not ignored anything',
   failed: 'Some sources could not be read now: {list}. Try again in a moment.',
+  truncated: 'Only the first items are shown for: {list}. Adding or ignoring them brings the next ones.',
   links: 'More places to check',
   linksHint: 'These are pick lists, not lists of things found, so they live on their own screens:',
   link_cameras: 'Camera scan',

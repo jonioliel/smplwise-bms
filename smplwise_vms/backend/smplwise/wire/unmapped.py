@@ -21,9 +21,12 @@ class UnmappedItem(ExactModel):
 
 
 class UnmappedCount(ExactModel):
+    """`open` / `ignored`: every item of the kind that was read; `truncated`: the answer holds only the first MAX_PER_KIND open items
+    of the kind (or its source stopped at SCAN_MAX) - review fixes, Fable 09.12, finding 15."""
     kind: str
     open: Num
     ignored: Num
+    truncated: bool
 
 
 class UnmappedLink(ExactModel):
