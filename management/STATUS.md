@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-08T10:48:04.550747+00:00
+Generated: 2026-12-09T09:58:50.815588+00:00
 
-Tasks: 839 | Requirements: 953 | Tests: 970 | Screens: 32
+Tasks: 886 | Requirements: 1000 | Tests: 1017 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -10,16 +10,16 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 
 ## Status counts
 - BACKLOG: 12
-- BLOCKED: 27
-- DONE: 517
-- IN_PROGRESS: 8
-- REVIEW: 275
+- BLOCKED: 28
+- DONE: 533
+- IN_PROGRESS: 9
+- REVIEW: 304
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 35
-- V1: 744
+- V1: 791
 - V2: 29
 - V3: 3
 
@@ -51,6 +51,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - LAB-V0-ROLE-2490: Owner action on the lab installation: assign the lab system-admin role to the lab test account (Arx agents do not change HA users or roles).
 - LAB-V4-FRIGATE-2490: Owner 22.11 (Q39, Q40): not now. Part b also needs a motorised camera and a special lab build with PTZ on.
 - NATIVE-SELECT-B-2480: Excluded - OBSOLETE by owner decision 2026-11-22 (Q9 = drop the branch; owner answers of 22.11 night (private/planning/answers_2026-11-22_night.txt; questions in questions_all_open_2026-11-22.html)): the 241 selects moved only in a mode that strips the shared field's design, so nothing changes on screen and only the debt counter fell. Not to be worked; the card is kept.
+- ANDROID-211: Waiting for the owner's new Android release signing key; until then no signed release APK can be built.
 
 ## Backlog
 | ID | Phase | Status | Task | Depends on |
@@ -894,3 +895,50 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [SMALLFIX-SAFETY-2580](tasks/SMALLFIX-SAFETY-2580.md) | V1 | REVIEW | Six small safety fixes for 2.58 | — |
 | [HA2612-COMPAT-2580](tasks/HA2612-COMPAT-2580.md) | V1 | REVIEW | Home Assistant 2026.12 compatibility: the Lovelace card for non-admin users (bridge 0.10.11), X-Forwarded-Prefix dropped on the remote channel | — |
 | [RELEASE-2580-TRAIN](tasks/RELEASE-2580-TRAIN.md) | V1 | IN_PROGRESS | RELEASE-2580-TRAIN - the 2.58.0 train (carries the never-released 2.57 content) | — |
+| [PROVISION-V2-2590](tasks/PROVISION-V2-2590.md) | V1 | DONE | Provision-ISR API v2 reads, and push-only events for NVRs that answer no alarm-status read | — |
+| [PROVISION-TEST-CLARITY-2590](tasks/PROVISION-TEST-CLARITY-2590.md) | V1 | DONE | The NVR connection test says why it failed and what to do next | — |
+| [CAMWALL-SCALE-2590](tasks/CAMWALL-SCALE-2590.md) | V1 | DONE | Camera wall and kiosk at 120+ cameras (paging, live budget, filters, saved kiosk views) | — |
+| [STICKY-BAR-2582](tasks/STICKY-BAR-2582.md) | V1 | DONE | An open dropdown list follows its chip on scroll and closes when the chip leaves | — |
+| [GATE-OOM-2590](tasks/GATE-OOM-2590.md) | V1 | DONE | Release-gate engine: a shard the OOM killer takes is re-run alone; memory-aware slots | — |
+| [TOKENS-LASTUSED-2590](tasks/TOKENS-LASTUSED-2590.md) | V1 | DONE | Last used time and a masked address for every kind of key Arx issues | — |
+| [AUTOMATION-HA2612-2590](tasks/AUTOMATION-HA2612-2590.md) | V1 | DONE | Automations on HA 2026.12: bulk delete, restore all, new press kinds in the builder | — |
+| [PLAYER-HA2612-2590](tasks/PLAYER-HA2612-2590.md) | V1 | DONE | Camera player: digital zoom, mini-map, how the video arrives, screen kept on, picture-in-picture | — |
+| [SHADES-HOME-2590](tasks/SHADES-HOME-2590.md) | V1 | DONE | Shades in the home interface (owner-approved mockup 2026-12-08) | — |
+| [WISKEY-PKG-2590](tasks/WISKEY-PKG-2590.md) | V1 | DONE | Arx distributes and installs WisKey from signed packages | — |
+| [LOGO-INSTALLER-2590](tasks/LOGO-INSTALLER-2590.md) | V1 | DONE | The installer logo's own placement and screens | — |
+| [WEBRTC-REACH-2590](tasks/WEBRTC-REACH-2590.md) | V1 | DONE | WebRTC from outside the site: the diagnosis, the player's fallback to MSE, a TURN design note | — |
+| [AREA-CAMS-128-2590](tasks/AREA-CAMS-128-2590.md) | V1 | DONE | Up to 128 camera cards per area (owner 09.12, was 12) | — |
+| [AREA-CAMS-LIMITS-2590](tasks/AREA-CAMS-LIMITS-2590.md) | V1 | DONE | The save limits an area of 128 camera cards needs | — |
+| [SEC-2590-FIXES](tasks/SEC-2590-FIXES.md) | V1 | DONE | The verified findings 1-6 of the 2.59 security review | — |
+| [RELEASE-2590-ALL](tasks/RELEASE-2590-ALL.md) | V1 | DONE | RELEASE-2590-ALL - 2.59.0, the combined release (2.58.1 train + 2.59 train + LOGO + WEBRTC), one gate | — |
+| [EVENTS-NONHIK-2600](tasks/EVENTS-NONHIK-2600.md) | V1 | REVIEW | Events from cameras that are not Hikvision (event.* entities become timeline events) | — |
+| [RECDB-CARD-2600](tasks/RECDB-CARD-2600.md) | V1 | REVIEW | Database card and recording storage per camera (real data), read only | — |
+| [GATE-PLAN-MEM-2600](tasks/GATE-PLAN-MEM-2600.md) | V1 | REVIEW | Gate tooling: the plan and the pool order see the memory cap over time | — |
+| [RTL-CHEVRON-2600](tasks/RTL-CHEVRON-2600.md) | V1 | REVIEW | sw-icon chevrons follow the reading direction in Safari and Firefox too | — |
+| [STATION-CAPS-2600](tasks/STATION-CAPS-2600.md) | V1 | REVIEW | Per-station capabilities from WisKey: show only what each door station supports | — |
+| [WISKEY-FEED-2600](tasks/WISKEY-FEED-2600.md) | V1 | REVIEW | Arx downloads signed WisKey packages from the updates source (ships unconfigured and idle) | — |
+| [MODULE-HEALTH-2610](tasks/MODULE-HEALTH-2610.md) | V1 | REVIEW | A health page per module, the start-up times kept, the Home Assistant components we depend on | — |
+| [LIVE-LOGS-2610](tasks/LIVE-LOGS-2610.md) | V1 | REVIEW | The live log screen (system administrators only, redacted like the export) | — |
+| [UNMAPPED-2610](tasks/UNMAPPED-2610.md) | V1 | REVIEW | Found but not yet mapped: one screen with add-as and ignore | — |
+| [PLAYER-HA2612-2600](tasks/PLAYER-HA2612-2600.md) | V1 | REVIEW | 2.59 camera player runner round 1 fixes and the phone wall tile Linux baselines | — |
+| [SHADES-HOME-2600](tasks/SHADES-HOME-2600.md) | V1 | REVIEW | 2.59 home shades runner fixes and the 8 Linux baselines of pixel-shades-home-2590 | — |
+| [TOKENS-LASTUSED-2600](tasks/TOKENS-LASTUSED-2600.md) | V1 | REVIEW | 2.59 last-used tokens fixes: the masked network left to right in every key list | — |
+| [PROVISION-TEST-CLARITY-2600](tasks/PROVISION-TEST-CLARITY-2600.md) | V1 | REVIEW | 2.59 NVR connection test runner fixes (alert box on spacing tokens, unit spec, dark theme evidence) | — |
+| [PROVISION-CATALOG-I18N-2600](tasks/PROVISION-CATALOG-I18N-2600.md) | V1 | REVIEW | The recorder (NVR) connection catalogue in Hebrew and English | — |
+| [PLAYER-MINIMAP-2600](tasks/PLAYER-MINIMAP-2600.md) | V1 | REVIEW | Camera player: the mini-map takes a press in its corners; the demo's dead PTZ controls are gone | — |
+| [SHADES-CARDS-2600](tasks/SHADES-CARDS-2600.md) | V1 | REVIEW | The shade card in the home and room favourites | — |
+| [AREA-CAMS-PAGING-2600](tasks/AREA-CAMS-PAGING-2600.md) | V1 | REVIEW | Up to 128 camera cards in one area: multi picker, paging, only the cards in view stream | — |
+| [ACCOUNT-DARK-2600](tasks/ACCOUNT-DARK-2600.md) | V1 | REVIEW | The passkey list of My Account in the dark scheme (tests only) | — |
+| [OPERATOR-GUIDE-2600](tasks/OPERATOR-GUIDE-2600.md) | V1 | REVIEW | The operator and installer guide by job, brought up to 2.59 (part of T071) | — |
+| [SEC-2600-LOW](tasks/SEC-2600-LOW.md) | V1 | REVIEW | Three LOW findings of the 2.59 security review | — |
+| [I18N-NAMES-KEYWORDS-2600](tasks/I18N-NAMES-KEYWORDS-2600.md) | V1 | REVIEW | Re-check of the 2.49 default-names and settings-keywords rows at 2.59 | — |
+| [UI-SMALL-2600](tasks/UI-SMALL-2600.md) | V1 | REVIEW | Three small UI rows checked against the 2.59 line: all already delivered (change note only) | — |
+| [STATION-CAPS-SETTING-2600](tasks/STATION-CAPS-SETTING-2600.md) | V1 | REVIEW | A Settings switch for access.station_caps_only_when_read | — |
+| [REVIEW-2600B-FIXES](tasks/REVIEW-2600B-FIXES.md) | V1 | REVIEW | Three LOW findings of the 2.60.0 review (part b): WebRTC-from-outside verdict, phone sheet Tab order, camera card title | — |
+| [AREA-PHONE-CAMS-FIRST-2600](tasks/AREA-PHONE-CAMS-FIRST-2600.md) | V1 | REVIEW | On a phone, an area's cameras come before its other cards (a setting), plus four AREA-CAMS-PAGING review fixes | — |
+| [RECORDER-PUSH-HELP-2600](tasks/RECORDER-PUSH-HELP-2600.md) | V1 | REVIEW | In-app setup steps for recorder event push (port 18091, events mode, alarm-server address) | — |
+| [RELEASE-2600-ALL](tasks/RELEASE-2600-ALL.md) | V1 | IN_PROGRESS | RELEASE-2600-ALL - the 2.60.0 combined release (2.59.0 plus the 2.60 and 2.61-numbered rows merged into the train) | — |
+| [AKUVOX-READONLY-2610](tasks/AKUVOX-READONLY-2610.md) | V1 | REVIEW | An installed Akuvox station, read only | — |
+| [ANDROID-211](tasks/ANDROID-211.md) | V1 | BLOCKED | SmplWise Arx Android app 2.1.1 (the phone key that Arx 2.58 asks for) | — |
+| [WISKEY-HA-ACCEPT-2600](tasks/WISKEY-HA-ACCEPT-2600.md) | V1 | REVIEW | Vendor HA acceptance runs on the Arx runner instead of GitHub Actions | — |
+| [RUNNER-DISK-2600](tasks/RUNNER-DISK-2600.md) | V1 | REVIEW | Runner disk hygiene for the push watcher's worktrees | — |
