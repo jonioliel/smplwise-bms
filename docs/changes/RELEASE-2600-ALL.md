@@ -7,7 +7,8 @@ Assembled on the PC so that 2.60.0 is ready the moment 2.59.0 ships. Branch `rel
 
 release/2590-all was merged in four more times while the train was assembled (`21fc4a7dc` @ `9ebf90742`, the 2.59 runner prep;
 `dc3e5bf85` @ `5d20ee2a4`, AREA-CAMS-LIMITS-2590; `72117b22a` @ `bde2d21a3`, SEC-2590-FIXES; `3269ca0da` @ `ccd5a953c`, 2.59 gate run 1
-fixes), so this branch holds everything 2.59.0 has so far. `smplwise_vms/www` is 2.59's shipped build (rebuilt at `8d09d27ac`):
+fixes; `4e6a6c360` @ `ea875e9db`, the 2.59.0 version bump), so this branch holds 2.59.0 as released so far and reads version 2.59.0
+(no 2.60 bump here). `smplwise_vms/www` is 2.59.0's shipped build (rebuilt at `8a719c91f`):
 the 2.60 UI is rebuilt at release preparation (section 6, step 4). If release/2590-all moves again before the gate, merge it
 once more (rerere off).
 
@@ -85,6 +86,7 @@ user preference `logs.searches`; state file `<data>/wiskey/feed.json`.
 | ah | `origin/release/2590-all` @ `5d20ee2a4` | `dc3e5bf85` | `routers/device_layouts.py`, `screens/devices-layout.ts`: comments only (3.10) |
 | ai | `origin/release/2590-all` @ `bde2d21a3` (SEC-2590-FIXES) | `72117b22a` | `error_text_en.json`: both appended, both kept (3.11) |
 | aj | `origin/release/2590-all` @ `ccd5a953c` (2.59 gate run 1 fixes; shipped UI rebuilt for 2.59) | `3269ca0da` | none (`live-camera.ts` not touched) |
+| ak | `origin/release/2590-all` @ `ea875e9db` (the 2.59.0 version bump and release rebuild) | `4e6a6c360` | `contracts/API_INVENTORY.md` (generated): ours taken, `api_inventory.py` re-run on the merged tree - 1991 routes, header now "Version 2.59.0" |
 
 From the coordinator's instruction on, every merge ran with `git -c rerere.enabled=false merge` (no recorded resolution re-applied;
 `.git/rr-cache` untouched). `frontend/src/screens/live-camera.ts` was checked after each merge: only PLAYER-MINIMAP-2600 changes it.
@@ -205,6 +207,7 @@ Final head of the checks: `72117b22a` (the last merge; after it only this note i
 | node unit lane 3 (provision push setup, i18n api, en ratchet, modal stack + guard, overlay fade, player, shades home, recdb, station caps, unmapped, wiskey feed) | `72117b22a` | 130 passed |
 | after merge aj: `lazy-tags-check.mjs`, `unused-exports.mjs --enforce`, tsc app + tests, ESLint on the 9 changed `src` files | `3269ca0da` | OK, OK, 0 / 0, 0 |
 | after merge aj: unit player, overlay fade, modal stack guard, i18n api, live camera switch, video, webrtc reach, camera card | `3269ca0da` | 84 passed |
+| after merge ak: `test_release_check.py`, `test_release_notes_marker.py`, `test_docs_settings_2550.py` | `4e6a6c360` | 1 failed, the rest passed: `test_repository_is_release_consistent` - two required checks, both expected before the 2.60 release step: "shipped UI bundle built from these sources" (www is 2.59.0's build from `8a719c91f`; this tree has the 2.60 sources) and "git tag for this version" (v2.59.0 not yet). Both clear at release preparation (rebuild + bump to 2.60.0 + tag) |
 
 All pytest runs with `SW_WIRE_STRICT=1`, one process per group, run from `smplwise_vms/backend`.
 
