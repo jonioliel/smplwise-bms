@@ -3,7 +3,7 @@
  * `system.update`, covers both. Plain confirmation (`confirm: true`), no typed word. Texts are plain Hebrew; the platform is
  * "תשתית המערכת" (this is a settings screen, but the wording rule holds anyway).
  */
-import { ApiError, api, get, post } from './client';
+import { ApiError, api, get } from './client';
 import { t } from '../i18n/he';
 import { tr } from '../i18n/msg/api-system';
 
@@ -60,8 +60,7 @@ export const applyUpdate = (body: { target_version: string; backup: boolean; ide
   api<RunView>('system/update/apply', { method: 'POST', body: JSON.stringify({ ...body, confirm: true }) });
 export const restartPlatform = (idempotency_key: string) => api<RunView>('system/update/restart-platform', { method: 'POST', body: JSON.stringify({ confirm: true, idempotency_key }) });
 export const getRun = (runId: string) => get<RunView>(`system/update/runs/${encodeURIComponent(runId)}`);
-/** The Arx-only restart (the shared helper of the "הפעלות מחדש" card; the route is the add-on restart's). 202: the process ends after the answer. */
-export const restartArx = () => post<{ restarting: true }>('system/restart', { confirm: true });
+// the Arx-only restart lives in api/system-restart.ts (RELEASE-2590-ALL: the entry chunk's video service picker imports it alone)
 
 type RunFailure =
   | { kind: 'in_progress' }

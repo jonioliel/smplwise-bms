@@ -3,7 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import './sw-badge';
 import './sw-button';
 import { describeError } from '../api/client';
-import { restartArx } from '../api/system-update-runs';
+import { restartArx } from '../api/system-restart';
 import {
   REASON_TEXT,
   SOURCE_LABEL,

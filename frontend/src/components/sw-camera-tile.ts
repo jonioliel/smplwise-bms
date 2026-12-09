@@ -11,9 +11,8 @@ import { encodeGop, playerPlan } from '../api/video-policy';
 import { stillDue, stillIntervalMs, withBust } from '../api/frigate';
 import { he } from '../i18n/he';
 import { tr } from '../i18n/msg/components';
-import './sw-player-pop';
-import './sw-arrival-panel';
-import './sw-zoom-surface';
+// the zoom (`<sw-zoom-surface>`) and the explanation (`<sw-player-pop>`, `<sw-arrival-panel>`) load on demand (player-lazy.ts)
+import { arrivalPopFor, loadArrivalPop, loadZoomSurface, zoomReady } from './player-lazy';
 import type { SwZoomSurface } from './sw-zoom-surface';
 import { arrivalFacts, arrivalLabel, stillCountdown } from './player-arrival';
 
@@ -688,12 +687,16 @@ export class SwCameraTile extends LitElement {
 
   protected updated(changed: Map<string, unknown>) {
     if (changed.has('name')) this.setAttribute('aria-label', this.name || tr('מצלמה'));
+    // the on-demand parts (player-lazy.ts): the zoom of a zoomable still, the explanation once the still's badge is drawn
+    if (this.zoomable) void loadZoomSurface();
+    arrivalPopFor(this.renderRoot);
   }
 
   /** PLAYER-HA2612-2590: a press on the still's badge opens its explanation; it never opens the camera (the tile's own click). */
   private onStillBadge = (e: Event) => {
     e.preventDefault();
     e.stopPropagation();
+    void loadArrivalPop();
     this.stillOpen = !this.stillOpen;
   };
 
@@ -755,11 +758,11 @@ export class SwCameraTile extends LitElement {
 
   /** PLAYER-HA2612-2590: the camera screen's zoom group (a zoomable still). */
   zoomBy(factor: number) {
-    this.surface?.zoomBy(factor);
+    zoomReady(this.surface)?.zoomBy(factor);
   }
 
   zoomReset() {
-    this.surface?.reset();
+    zoomReady(this.surface)?.reset();
   }
 
   render() {

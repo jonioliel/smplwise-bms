@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { settlePage } from './pixel-settle';
+import { settle } from './helpers/settle';
 
 // LOGO-INSTALLER-2590 (owner 2026-12-08): the installer logo has its own placement (beside the developer logo | beside the SmplWise logo)
 // and its own screens (every screen | the sign-in page and the home screen only). Demo mode (no backend): the installer logo file is mocked at
@@ -88,6 +89,7 @@ test.describe('LOGO-INSTALLER-2590 settings card', () => {
     await boot(page, null);
     await expect(card(page)).toBeVisible();
     await card(page).locator('[data-wl-tab="place"]').click();
+    await settle(page);
     const overflow = await card(page).evaluate((el) => {
       const panel = el.shadowRoot!.querySelector('[data-wl-panel="place"]') as HTMLElement;
       return { y: panel.scrollHeight - panel.clientHeight, x: panel.scrollWidth - panel.clientWidth, card: el.scrollWidth - el.clientWidth };

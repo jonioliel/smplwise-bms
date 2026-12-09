@@ -1,0 +1,1 @@
+import{bh as o,bx as t,cd as e,F as i,cf as c}from"./index-CszqL6SV.js";const w=()=>o("views"),l=s=>i("views",s),d=(s,a)=>t(e`views/${s}`,a),p=s=>c(e`views/${s}`),V=200,v=[1,2,3,4,5,6,7,8],r=[1,2,3,4,5,6],k=s=>`#/live/wall?view=${encodeURIComponent(s.id)}`,I=s=>`#/kiosk/all?view=${encodeURIComponent(s.id)}`;export{V as M,v as V,r as a,l as c,p as d,I as k,w as l,d as u,k as w};

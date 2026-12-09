@@ -145,6 +145,12 @@ const NOT_IN_ENTRY = [
   'screens/schedules-week-view.ts',
   'pwa/notifications-settings.ts', // #/system/notifications only (system-notifications imports it)
   'api/automations.ts', // the launcher runs a scene / script through import() (api/launcher.ts runLaunch)
+  // RELEASE-2590-ALL gate run 1 (entry-chunk budget, docs/changes/RELEASE-2590-ALL.md section 11)
+  'api/video-conn-test.ts', // the settings page's video connection test (the player takes its ICE servers from api/ice-servers.ts)
+  'components/sw-zoom-surface.ts', // the player's / still's digital zoom (components/player-lazy.ts; screens/live-camera imports it)
+  'components/player-zoom.ts',
+  'components/sw-player-pop.ts', // the "how the video arrives" explanation (components/player-lazy.ts)
+  'components/sw-arrival-panel.ts',
 ];
 for (const m of NOT_IN_ENTRY) {
   const f = path.join(ROOT, ...m.split('/'));
