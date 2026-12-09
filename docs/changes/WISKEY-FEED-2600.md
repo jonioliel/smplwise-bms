@@ -142,3 +142,47 @@ other rows; regenerate at the train cleanup).
 - Consequence for the later license step: GitHub's own tokens are still not placed at customer sites (see option b above); the license
   step will be a small proxy or a service of our own, decided when it is picked up.
 - Index signing (decision 3): WisKey's publisher with `wiskey-2026-12` (owner approved signing). Not needed for package 1.
+
+## Review fixes (Fable 09.12)
+
+Branch `pilot/WISKEY-FEED-FIX-2600` from `origin/pilot/WISKEY-FEED-2600` @ 1dfd2524d. Review findings 3, 8, 11, 12 and 13 of the 2.60
+review (private planning file, not in the repository). The feed still ships idle (no address, no license; owner update above): these
+fixes harden the code for the later license step and change nothing at a site that has not configured the source.
+
+- **Finding 3 - the license could be read back by changing the address.** `update_settings`: when the address moves to another origin
+  (scheme, host, port; also to or from an empty address), the stored license is deleted unless the same change carries a new one. The
+  audit row of the address now carries `before_host` / `after_host` (host names, with the port when it is not 443; never a path or a
+  query); the license row says `after: unset, reason: origin_changed`. A path change on the same origin keeps the license. The form's
+  address hint says so ("Moving to another server deletes the stored license key").
+- **Finding 8 - an unexpected error left no trace and repeated every minute.** `_check` catches any other exception around the fetch and
+  act block (an answer httpx cannot decode, a bad redirect address, a bug) and records the closed code `feed_bad_answer` (Hebrew and
+  English texts already existed for it: it is also the code of an unexpected HTTP status). The state, the denied
+  `wiskey.feed.checked` row and the interval apply as for any refusal; the log line names the exception class only.
+- **Finding 11 - `feed.json` kept package addresses.** The stored index rows have no `url` (the next check reads the index again); the
+  view validates stored rows without it and drops it from a state written before this fix.
+- **Finding 12 - the replay floor survived a change of source.** On an origin change the state's `sequence`, `index` and `rejected`
+  are forgotten. The state also records the origin its index came from (`origin`, scheme://host:port, no path), so a run that started
+  before the address changed, or an older index, is not shown or used for another source.
+- **Finding 13 - smaller points.** The index read has the same overall deadline as a download (`INDEX_DEADLINE_S` = 10 minutes per
+  attempt; past it `feed_unavailable`, retried as a 5xx). Only `hash_mismatch` is remembered from a download (`size_mismatch` is tried
+  again by the schedule: a proxy that closes early must not block a version). `license_last4` is given only for a license of 16 or more
+  characters; the screen then reads "set" without the ending (`licenseNote`, new text `fLicenseSetShort` in Hebrew and English).
+- `docs/wiskey/FEED_PROTOCOL_v1.md` updated (sections 2, 3, 5, 6, 7 and the audit table).
+
+Tests (PC, Windows, 09.12; no runner):
+
+- Fail-before: the 12 new backend tests against the unchanged service of 1dfd2524d - 9 failed for the reason each fix names
+  (`KeyError: 'before_host'`; the API view still `license_set: true` after the move to another origin; `httpx.DecodingError`
+  escaping `tick`; the pre-signed address in `feed.json`; `sequence {'stable': 50}` kept; no `INDEX_DEADLINE_S`; a `size_mismatch`
+  remembered; `license_last4` of an 8- and a 15-character license), 3 passed as guards (a new license in the same request, a path change on the same origin, the 16-character
+  case). `tests/unit-wiskey-feed-2600.spec.ts` against the base `src/` - fails (`does not provide an export named 'licenseNote'`).
+- Pass-after (`SW_WIRE_STRICT=1`): `tests/test_wiskey_feed_2600.py` + `tests/test_wiskey_pkg_2590.py` - 115 passed. With the guards
+  of the first run (`test_wire_ratchet_2480`, `test_wire_route_coverage_2460`, `test_wire_drift_2550`, `test_body_limit`,
+  `test_error_contract_inventory_2490`, `test_i18n_errors_en_2520`, `test_request_strict_f123_2520`, `test_mfa_stepup_gates_2490`,
+  `test_routers_table_2440`, `test_secfix_restore_settings_2520`, `test_shutdown_safely`, `test_wiskey_station_encryption`) - 258 tests,
+  257 passed, 1 failed: `test_mfa_stepup_gates_2490::test_every_write_route_that_uses_a_gated_permission_is_gated_or_listed` naming
+  `PUT /home/shades/{entity_id}/favourites` and `PUT /infra/temperature/settings`, the same base failure recorded above (not this row).
+- Frontend: `tsc --noEmit -p tsconfig.json` OK, `npm run typecheck` OK, eslint on the changed files OK, `npm run lint` (eslint `src`) OK; unit specs
+  (`playwright.unit.config.ts`, `--workers=1`) every `unit-*wiskey*` and `unit-*i18n*` spec - 384 passed.
+
+NOT_RUN: the full backend suite, the other unit specs, the build and bundle gates, the evidence specs.

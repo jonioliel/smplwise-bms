@@ -113,6 +113,14 @@ export function feedUrlOk(raw: string): boolean {
 /** The license format the server accepts (an RFC 6750 token, 8-512 characters). */
 export const licenseOk = (raw: string): boolean => /^[A-Za-z0-9._~+/=-]{8,512}$/.test(raw);
 
+/** The words key of the stored license's line: the last 4 characters only when the server gives them (a license of 16 or more). */
+export function licenseNote(v: Pick<FeedView, 'license_set' | 'license_unreadable' | 'license_last4'>):
+  'fLicenseUnreadable' | 'fLicenseSet' | 'fLicenseSetShort' | 'fLicenseUnset' {
+  if (v.license_unreadable) return 'fLicenseUnreadable';
+  if (!v.license_set) return 'fLicenseUnset';
+  return v.license_last4 ? 'fLicenseSet' : 'fLicenseSetShort';
+}
+
 /** The packages the source downloaded that wait for the administrator's install click. */
 export const readyRows = (packages: PackageView | null): PackageRow[] =>
   (packages?.packages ?? []).filter((p) => p.source === 'feed' && offerOf(p) === 'install');

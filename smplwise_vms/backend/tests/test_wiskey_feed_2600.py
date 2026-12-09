@@ -591,3 +591,135 @@ def test_api_refuses_a_non_system_admin(env, settings):
         r = getattr(c, method)(path, headers=as_user("otto"), **kw)
         assert r.status_code == 403, (path, r.text)
     assert env["feed"].requests == [] and wf.view(env["db"], settings)["interval_h"] == 12
+
+
+# ================================================================ review fixes (Fable 09.12)
+
+NEW_ORIGIN = "https://other-feed.example.test/x"
+
+
+def test_a_new_origin_clears_the_license_and_the_audit_names_both_hosts(env):
+    """Finding 3: changing the address to another origin must not carry the stored license to it."""
+    feed = env["feed"]
+    feed.publish("stable", [])
+    rows = set_cfg(env, url=NEW_ORIGIN)
+    url_row = next(r for r in rows if r["key"] == wf.URL_KEY)
+    assert url_row["before_host"] == "feed.example.test" and url_row["after_host"] == "other-feed.example.test"
+    assert "/x" not in json.dumps(url_row) and "/wiskey" not in json.dumps(url_row), "host names only: no path, no query"
+    assert {"key": wf.LICENSE_KEY, "before": "set", "after": "unset", "reason": "origin_changed"} in rows
+    v = wf.view(env["db"], env["settings"])
+    assert v["license_set"] is False and v["license_last4"] is None
+    run(env)
+    assert all("authorization" not in r.headers for r in feed.requests), "no license to the new origin"
+    assert not any(LICENSE in str(dict(r.headers)) for r in feed.requests)
+
+
+def test_a_new_origin_with_a_new_license_in_the_same_request_keeps_the_new_one(env):
+    feed = env["feed"]
+    feed.publish("stable", [])
+    new_lic = "second-license-0123456789"
+    rows = set_cfg(env, url=NEW_ORIGIN, license=new_lic)
+    assert {"key": wf.LICENSE_KEY, "before": "set", "after": "set"} in rows
+    run(env)
+    assert [r.headers["authorization"] for r in feed.requests] == [f"Bearer {new_lic}"]
+    assert feed.requests[0].url.host == "other-feed.example.test"
+
+
+def test_a_path_change_on_the_same_origin_keeps_the_license(env):
+    feed = env["feed"]
+    feed.publish("stable", [])
+    rows = set_cfg(env, url="https://feed.example.test/other-path")
+    assert [r["key"] for r in rows] == [wf.URL_KEY]
+    run(env)
+    assert feed.requests[0].headers["authorization"] == f"Bearer {LICENSE}"
+
+
+def test_api_audit_of_an_address_change_names_both_hosts(env):
+    r = env["client"].put(API, json={"url": NEW_ORIGIN})
+    assert r.status_code == 200 and r.json()["license_set"] is False, r.text
+    rows = [x for x in audit_rows(env, "settings.changed") if x["details"].get("key", "").startswith(wf.PREFIX)]
+    by_key = {x["details"]["key"]: x["details"] for x in rows}
+    assert by_key[wf.URL_KEY]["before_host"] == "feed.example.test" and by_key[wf.URL_KEY]["after_host"] == "other-feed.example.test"
+    assert by_key[wf.LICENSE_KEY]["after"] == "unset" and by_key[wf.LICENSE_KEY]["reason"] == "origin_changed"
+
+
+def test_an_unexpected_error_records_feed_bad_answer_and_waits_for_the_interval(env, monkeypatch):
+    """Finding 8: a body that cannot be decoded (not a TransportError) must leave a state, an audit row and the interval."""
+    feed = env["feed"]
+    feed.forced[f"{FEED}/v1/stable/index.json"] = lambda req: httpx.Response(
+        200, content=b"this is not gzip", headers={"content-encoding": "gzip"})
+    now = datetime.now(timezone.utc)
+    monkeypatch.setattr(wf, "CLOCK", lambda: now)
+    outs = [wf.tick(env["db"], env["settings"]) for _ in range(3)]
+    assert outs[0] == {"code": "feed_bad_answer", "http_status": None, "version": None} and outs[1:] == [None, None]
+    assert len(feed.requests) == 1, "one request: the next check waits for the interval"
+    v = wf.view(env["db"], env["settings"])
+    assert v["state"] == "error" and v["last_error"]["code"] == "feed_bad_answer"
+    assert v["next_check_at"] == wf._iso(now + timedelta(hours=12))
+    rows = audit_rows(env)
+    assert [(r["action"], r["decision"], r["reason"]) for r in rows] == [("wiskey.feed.checked", "denied", "feed_bad_answer")]
+
+
+def test_the_state_file_keeps_no_package_address(env):
+    """Finding 11: a package address (it may carry a pre-signed query) is never written to feed.json."""
+    feed = env["feed"]
+    p = pkg(env, "2.0.1")
+    feed.publish("stable", [offer(feed, p, url=f"{OTHER}/bucket/{p.name}?X-Signature=abc")])
+    assert run(env, trigger="schedule")["code"] == "downloaded"
+    text = wf._state_path(env["settings"]).read_text(encoding="utf-8")
+    assert "X-Signature" not in text and OTHER not in text and p.name not in text
+    assert all("url" not in e for e in json.loads(text)["index"]["packages"])
+    assert [e["version"] for e in wf.view(env["db"], env["settings"])["entries"]] == ["2.0.1"], "the view still lists the entries"
+
+
+def test_a_new_origin_resets_the_replay_floor_and_the_old_sources_offer(env):
+    """Finding 12: the sequence floor, the index and the refused list of the old source do not hold the new one."""
+    feed = env["feed"]
+    bad = offer(feed, pkg(env, "2.0.1"), sha256="f" * 64)
+    feed.publish("stable", [bad], sequence=50)
+    assert run(env)["code"] == "hash_mismatch"
+    st = wf.read_state(env["settings"])
+    assert st["sequence"] == {"stable": 50} and st["rejected"] and st["index"]
+    set_cfg(env, url=NEW_ORIGIN, license=LICENSE)
+    st = wf.read_state(env["settings"])
+    assert not st.get("sequence") and not st.get("index") and not st.get("rejected")
+    assert wf.view(env["db"], env["settings"])["entries"] == [] and wf.view(env["db"], env["settings"])["index"] is None
+    feed.publish("stable", [], sequence=3)
+    assert run(env)["code"] == "up_to_date", "the new source's sequence 3 is not a replay"
+
+
+def test_the_index_read_has_an_overall_deadline(env, monkeypatch):
+    """Finding 13a: a source that trickles the index is cut at a deadline, as a download is."""
+    feed = env["feed"]
+    feed.publish("stable", [])
+    monkeypatch.setattr(wf, "INDEX_DEADLINE_S", -1.0)  # the deadline has passed at the first chunk
+    out = run(env, trigger="schedule")
+    assert out["code"] == "feed_unavailable"
+    assert len(feed.requests) == wf.ATTEMPTS and feed.sleeps == [2.0, 8.0]
+
+
+def test_a_size_mismatch_is_not_remembered_but_a_hash_mismatch_is(env):
+    """Finding 13b: a download cut early by a proxy must not block that version for good."""
+    feed = env["feed"]
+    p = pkg(env, "2.0.3")
+    entry = offer(feed, p)
+    entry["size"] += 10  # the source sends fewer bytes than signed (a cut download)
+    feed.publish("stable", [entry])
+    assert run(env, trigger="schedule")["code"] == "size_mismatch"
+    assert wf.read_state(env["settings"])["rejected"] == {}
+    assert wf.view(env["db"], env["settings"])["entries"][0]["status"] == "available"
+    n = len(feed.requests_to(p.name))
+    assert run(env, trigger="schedule")["code"] == "size_mismatch"
+    assert len(feed.requests_to(p.name)) == n + 1, "the schedule tries the download again"
+    entry2 = offer(feed, p, sha256="e" * 64)
+    feed.publish("stable", [entry2], sequence=2)
+    assert run(env, trigger="schedule")["code"] == "hash_mismatch"
+    assert set(wf.read_state(env["settings"])["rejected"]) == {"e" * 64}
+
+
+@pytest.mark.parametrize("lic,last4", [("abcd1234", None), ("abcdefgh1234567", None), ("abcdefgh12345678", "5678")])
+def test_the_last_four_are_shown_only_for_a_license_of_16_or_more(env, lic, last4):
+    """Finding 13c: the last 4 of an 8-character license would be half of it."""
+    set_cfg(env, license=lic)
+    v = wf.view(env["db"], env["settings"])
+    assert v["license_set"] is True and v["license_last4"] == last4

@@ -6,7 +6,7 @@ import '../components/sw-icon';
 import { toggled } from '../components/sw-toggle';
 import { describeError } from '../api/client';
 import {
-  checkFeed, downloadFeed, feedChanges, feedTone, feedUrlOk, getFeed, intervalChoices, licenseOk, megabytes, offeredRows, packageRefusal,
+  checkFeed, downloadFeed, feedChanges, feedTone, feedUrlOk, getFeed, intervalChoices, licenseNote, licenseOk, megabytes, offeredRows, packageRefusal,
   putFeed, readyRows, refusalCode, type FeedEntry, type FeedView, type PackageRow, type PackageView,
 } from '../api/wiskey-package';
 import { dayTimeText } from '../api/day-format';
@@ -236,7 +236,7 @@ export class SystemSecurityWiskeyFeed extends LitElement {
   private settingsForm(v: FeedView) {
     const f = this.form;
     if (!this.editing || !f) return nothing;
-    const lic = v.license_unreadable ? wpt('fLicenseUnreadable') : v.license_set ? wpt('fLicenseSet', { last4: v.license_last4 ?? '' }) : wpt('fLicenseUnset');
+    const lic = wpt(licenseNote(v), { last4: v.license_last4 ?? '' });
     return html`<div class="form" data-wf-form>
       <sw-field class="wide" label=${wpt('fUrl')} hint=${wpt('fUrlHint')}><input type="url" dir="ltr" inputmode="url" autocomplete="off" spellcheck="false"
         data-wf-url .value=${f.url} @input=${(e: Event) => this.patch({ url: (e.target as HTMLInputElement).value })} /></sw-field>
