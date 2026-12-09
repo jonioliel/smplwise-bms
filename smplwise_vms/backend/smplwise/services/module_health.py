@@ -41,6 +41,7 @@ HISTORY_KEY = "health.boot_history"
 HISTORY_MAX = 10
 HA_TTL_S = 60.0
 HA_TIMEOUT_S = 12.0
+FRESH_MIN_S = 30.0  # review fix (Fable 09.12): `fresh=1` (new device probes + a Home Assistant session) at most this often
 SLOWEST_MAX = 8
 
 # module id -> the health-report check ids it owns. A check id not listed (a future check) goes to "core"; a recorder's clock check
@@ -225,7 +226,13 @@ def _resolve(path: str) -> Any:
 
 
 def worker_state(obj: Any) -> str:
-    """"running" when the worker's thread is alive, "stopped" when it had one that ended, "idle" when it never started one here."""
+    """"running" when the worker's thread is alive, "stopped" when it had one that ended, "idle" when it never started one here.
+    A worker that IS a thread (thumbnails.WORKER) is read directly (review finding 16: it has no `thread` attribute and always read
+    "idle"); a thread object never started here has no `ident`."""
+    if isinstance(obj, threading.Thread):
+        if obj.is_alive():
+            return "running"
+        return "idle" if obj.ident is None else "stopped"
     for name in ("thread", "_thread"):
         th = getattr(obj, name, None)
         if isinstance(th, threading.Thread):
@@ -347,7 +354,8 @@ def _read_ha_live(settings: Any) -> dict[str, Any] | None:
 
 
 HA_READ: Callable[[Any], dict[str, Any] | None] = _read_ha_live  # test seam
-_HA_CACHE: dict[str, Any] = {}
+_HA_CACHE: dict[str, Any] = {}  # "view": (when, the view); "gen": how many reads were made (a waiter sees that one ran meanwhile)
+_HA_LOCK = threading.Lock()  # one Home Assistant read at a time: readers that miss together share one session
 _HA_UP: dict[str, float] = {}  # domain -> when Arx first saw it loaded (reset when it is seen not loaded)
 
 
@@ -393,11 +401,34 @@ def ha_view(settings: Any, *, fresh: bool = False, now: float | None = None) -> 
     hit = _HA_CACHE.get("view")
     if hit is not None and not fresh and now - hit[0] < HA_TTL_S:
         return hit[1]
-    raw = HA_READ(settings)
-    view = ({"available": False, "reason": "unreachable", "checked_at": iso_utc(now), "components": []} if raw is None
-            else {"available": True, "reason": None, "checked_at": iso_utc(now), "components": components_of(raw, now)})
-    _HA_CACHE["view"] = (now, view)
+    seen = _HA_CACHE.get("gen", 0)
+    with _HA_LOCK:
+        hit = _HA_CACHE.get("view")
+        # a read that ran while this one waited is this one's answer too (fresh or not); otherwise the TTL as above
+        if hit is not None and (_HA_CACHE.get("gen", 0) != seen or (not fresh and now - hit[0] < HA_TTL_S)):
+            return hit[1]
+        raw = HA_READ(settings)
+        view = ({"available": False, "reason": "unreachable", "checked_at": iso_utc(now), "components": []} if raw is None
+                else {"available": True, "reason": None, "checked_at": iso_utc(now), "components": components_of(raw, now)})
+        _HA_CACHE["view"] = (now, view)
+        _HA_CACHE["gen"] = _HA_CACHE.get("gen", 0) + 1
     return view
+
+
+_FRESH: dict[str, float] = {}  # "at": when the last fresh check was granted
+_FRESH_LOCK = threading.Lock()
+
+
+def take_fresh(now: float | None = None) -> bool:
+    """May this `fresh=1` run (new device probes and a Home Assistant session)? At most once per FRESH_MIN_S for the whole add-on;
+    a fresh asked sooner is answered from the caches (the answer's `checked_at` says how old it is)."""
+    now = _now() if now is None else now
+    with _FRESH_LOCK:
+        last = _FRESH.get("at")
+        if last is not None and 0 <= now - last < FRESH_MIN_S:
+            return False
+        _FRESH["at"] = now
+        return True
 
 
 # ------------------------------------------------------------------------------------------------------------- the answer
@@ -422,6 +453,7 @@ def _reset() -> None:
     _SEEN.clear()
     _HA_CACHE.clear()
     _HA_UP.clear()
+    _FRESH.clear()
 
 
-register_reset(__name__, ("BOOT", "_SEEN", "_HA_CACHE", "_HA_UP"), _reset)
+register_reset(__name__, ("BOOT", "_SEEN", "_HA_CACHE", "_HA_UP", "_FRESH"), _reset)
