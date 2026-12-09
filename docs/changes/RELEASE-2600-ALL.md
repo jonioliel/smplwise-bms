@@ -7,8 +7,9 @@ Assembled on the PC so that 2.60.0 is ready the moment 2.59.0 ships. Branch `rel
 
 release/2590-all was merged in four more times while the train was assembled (`21fc4a7dc` @ `9ebf90742`, the 2.59 runner prep;
 `dc3e5bf85` @ `5d20ee2a4`, AREA-CAMS-LIMITS-2590; `72117b22a` @ `bde2d21a3`, SEC-2590-FIXES; `3269ca0da` @ `ccd5a953c`, 2.59 gate run 1
-fixes; `4e6a6c360` @ `ea875e9db`, the 2.59.0 version bump), so this branch holds 2.59.0 as released so far and reads version 2.59.0
-(no 2.60 bump here). `smplwise_vms/www` is 2.59.0's shipped build (rebuilt at `8a719c91f`):
+fixes; `4e6a6c360` @ `ea875e9db`, the 2.59.0 version bump; `921b58940` @ `ca1146887`, the services 403 baseline line, no content
+change here), so this branch holds 2.59.0 as released (tag `v2.59.0` exists) and reads version 2.59.0 (no 2.60 bump here).
+The assembly status at a glance (merged rows with SHAs, pending rows, the owner's decisions, the DRAFT changelog) is section 11. `smplwise_vms/www` is 2.59.0's shipped build (rebuilt at `8a719c91f`):
 the 2.60 UI is rebuilt at release preparation (section 6, step 4). If release/2590-all moves again before the gate, merge it
 once more (rerere off).
 
@@ -38,6 +39,8 @@ once more (rerere off).
 | 20 | `SEC-2600-LOW` | `acfa81428` | 2.59 security review findings 7-9 (LOW): the WisKey folder swap is crash-safe; an optional per-key `min_version` floor and the zip directory size checked before `ZipFile()`; one viewer's ICE time-outs count once per 10 min in the "WebRTC from outside" verdict |
 | 21 | `I18N-NAMES-KEYWORDS-2600` | `505b76e20` | Re-check of the 2.49 default-names / settings-keywords rows: two default names the server stores since 2.49 are made in the creating user's language; the palette editor's "(copy)" suffix in English |
 | 22 | `UI-SMALL-2600` | `6fb66c8e2` | Change note only: GEN-UNITS-FIELD-2490, HAND-SWITCH-HOME-PERSONAL-2490 and a third small row re-checked at 2.59 - already delivered; one runner check left (section 6) |
+| 23 | `STATION-CAPS-SETTING-2600` | `b545fc72d` | Settings > Access control > Entrance screen switches > "Stations screen display": a switch for STATION-CAPS-FIX's `access.station_caps_only_when_read` (system administrators only, saved at once, key alone; the switch is ON when the key is `off` = strict). Frontend and docs only; `unit-settings-index` now expects the two 2.60 system rows (19) |
+| 24 | `REVIEW-2600B-FIXES` | `584d8e522` | Findings 4-6 of the second 2.60 review (`review_2600b_fable.md`): the "WebRTC from outside" verdict says failing only when two different viewers missed (one viewer: `outside_ok` + `notes: ["single_viewer_ice_timeout"]`, new wire fields `notes`, `ice_timeout_viewers`); Tab reaches every button of the player's phone explanation sheet (`focusWithin` across shadow roots in `sw-player-pop` / `sw-sheet`); a camera name becomes a card title cut to 60 characters, controls removed (`layoutTitle`), so "add many" no longer builds a layout the server refuses |
 
 Migrations: none of the rows adds one. The highest number stays `0230_key_last_used_addr.sql` (2.59); nothing renumbered.
 New stored keys (no schema change): settings `health.boot_history`, `setup.unmapped_ignored`, `wiskey.package.feed.*` (license sealed),
@@ -87,6 +90,9 @@ user preference `logs.searches`; state file `<data>/wiskey/feed.json`.
 | ai | `origin/release/2590-all` @ `bde2d21a3` (SEC-2590-FIXES) | `72117b22a` | `error_text_en.json`: both appended, both kept (3.11) |
 | aj | `origin/release/2590-all` @ `ccd5a953c` (2.59 gate run 1 fixes; shipped UI rebuilt for 2.59) | `3269ca0da` | none (`live-camera.ts` not touched) |
 | ak | `origin/release/2590-all` @ `ea875e9db` (the 2.59.0 version bump and release rebuild) | `4e6a6c360` | `contracts/API_INVENTORY.md` (generated): ours taken, `api_inventory.py` re-run on the merged tree - 1991 routes, header now "Version 2.59.0" |
+| al | `STATION-CAPS-SETTING-2600` @ `b545fc72d` | `3eaa4efe9` | none |
+| am | `origin/release/2590-all` @ `ca1146887` (the services 403 baseline line, the same as `f556ea5e2` here) | `921b58940` | none; empty tree diff against its first parent |
+| an | `REVIEW-2600B-FIXES` @ `584d8e522` (merged by the coordinator) | `8ce54db2e` | none |
 
 From the coordinator's instruction on, every merge ran with `git -c rerere.enabled=false merge` (no recorded resolution re-applied;
 `.git/rr-cache` untouched). `frontend/src/screens/live-camera.ts` was checked after each merge: only PLAYER-MINIMAP-2600 changes it.
@@ -209,6 +215,8 @@ Final head of the checks: `72117b22a` (the last merge; after it only this note i
 | after merge aj: unit player, overlay fade, modal stack guard, i18n api, live camera switch, video, webrtc reach, camera card | `3269ca0da` | 84 passed |
 | after merge ak: `test_release_check.py`, `test_release_notes_marker.py`, `test_docs_settings_2550.py` | `4e6a6c360` | 1 failed, the rest passed: `test_repository_is_release_consistent` - two required checks, both expected before the 2.60 release step: "shipped UI bundle built from these sources" (www is 2.59.0's build from `8a719c91f`; this tree has the 2.60 sources) and "git tag for this version" (v2.59.0 not yet). Both clear at release preparation (rebuild + bump to 2.60.0 + tag) |
 
+| after the DRAFT 2.60.0 CHANGELOG section (section 11.4): `test_release_check.py`, `test_release_notes_marker.py`, `test_release_bundle_version_2520.py`, `test_release_build_stamp_2540.py`; `release_check.py` | `921b58940` + the CHANGELOG edit | 1 failed, the rest passed: `test_repository_is_release_consistent`, now only "shipped UI bundle built from these sources" (expected until the 2.60 rebuild). "One version everywhere" ok (CHANGELOG head still 2.59.0: the DRAFT section is skipped), "git tag for this version" ok (`v2.59.0` exists) |
+
 All pytest runs with `SW_WIRE_STRICT=1`, one process per group, run from `smplwise_vms/backend`.
 
 ## 5. Ratchets, per file
@@ -237,7 +245,7 @@ All pytest runs with `SW_WIRE_STRICT=1`, one process per group, run from `smplwi
 - **Capability-map provenance** (`test_capmap_295.py`): 65 passed at `dc3e5bf85` and at `72117b22a` (also in C and E), including STATION-CAPS-FIX's new setting `access.station_caps_only_when_read`.
 - **Services 403 ratchet** (`test_ratchet_services_unaudited_403s_only_go_down`): failed on this branch and on release/2590-all
   (`ha_client.py` 1 > 0, WISKEY-PKG-2590's guard); `f556ea5e2` records it in `SERVICES_BASELINE` with the reason (section 2).
-  **release/2590-all still fails this test** - the same one-line baseline entry is needed there.
+  release/2590-all got the same one-line baseline entry in `ca1146887` (merged here as `921b58940`, no content change).
 - **Migrations**: no new file (highest `0230`); `test_migrations` passed in E.
 - **ruff F lane** (`scripts/gate/lint_backend.py --gate`, system Python 3.12, ruff 0.17.5; the `.venv` has no ruff): 0 findings.
 
@@ -277,9 +285,23 @@ All pytest runs with `SW_WIRE_STRICT=1`, one process per group, run from `smplwi
    - Settings > Storage (RECDB-CARD-FIX: a camera without a name reads "ערוץ N" / "Channel N" on the client) and Settings > Found, not
      mapped (UNMAPPED-FIX: a "cut" note per kind past 200 items);
    - RTL chevrons: Chromium rendering unchanged by design (no baseline should move).
+   - Settings > Access control > Entrance screen switches, card "Stations screen display" (STATION-CAPS-SETTING-2600): a new last row
+     (the switch) for a system administrator, in all three layouts of the tab (cards, two tabs, one list) - every pixel / layout spec
+     of that tab may move; PC evidence shots in `docs/design/evidence/station-caps-setting-2600/` (mocked, light only).
+   - The pending rows (section 11.2), once merged: the area screen on the phone with the cameras first and the new order setting
+     (AREA-PHONE-CAMS-FIRST-2600: area view phone shots, desktop unchanged by design, the setting's screen, and its area paging
+     review fixes); the "no events" alert and the recorder
+     settings with the in-app push setup steps (RECORDER-PUSH-HELP-2600).
+   - REVIEW-2600B-FIXES (merged): the "WebRTC from outside the site" section of Settings > Video & media with the one-viewer note
+     (`evidence-webrtc-reach-2590`, NOT_RUN in the row: needs a preview server); the player's phone explanation sheet (focus only, no
+     pixel change expected); area editor cards with a long camera name (title cut to 60). Also re-run `unit-fix-fe2-2570` "FE2-14":
+     it failed in the row's PC run because `wire-health` / `wire-storage` (the 2.60 rows' generated types) are imported now but still
+     on its NOT_IMPORTED baseline - an assembly item, not the row's; the baseline line needs the two families removed.
 3. **The rows' node unit specs** (full unit lane at the gate) and **page specs** (preview server, `--workers` as the gate sets):
    `unit-rtl-chevron-page-2600` (page spec, `SW_UNIT_PAGES=1`; also once with `--browser=webkit` and `--browser=firefox` after
-   `npx playwright install webkit firefox` - a download, needs the lead's / owner's go), `unit-account-dark-2600` (page spec),
+   `npx playwright install webkit firefox` - a download of about 300 MB, approved by the owner on 09.12 for after 2.59 is published),
+   `unit-account-dark-2600` (page spec), `unit-station-caps-setting-2600` and `unit-settings-index` (19 system rows; on the PC in the
+   row's own run: 18 passed, 2 screenshot tests skipped), `evidence-mfa-reset-channel-ui-2520` (`systemAdminOf` moved; NOT_RUN in the row),
    `shades-cards-2600`, `evidence-area-cams-paging-2600`, `evidence-area-card-library`, `evidence-home-screen --grep personal` with the
    devices fixture backend (`SW_LIVE=1 SW_DEVICES_FIXTURE=1`; closes HAND-SWITCH-HOME-PERSONAL-2490), `evidence-provision-connection` (the new English
    form test), `evidence-player-ha2612-2590`, `evidence-webrtc-only`, `evidence-tokens-lastused-2590`, `evidence-provision-test-clarity-2590`,
@@ -304,6 +326,9 @@ All pytest runs with `SW_WIRE_STRICT=1`, one process per group, run from `smplwi
 - Station capabilities after STATION-CAPS-FIX: a failed read keeps today's door / talk / video behaviour (with a note) while
   `access.station_caps_only_when_read` is on (the default); a verified copy is always enforced.
 - WisKey package key floors (SEC-2600-LOW): the shipped key has no `min_version`; nothing changes at install.
+- Camera wall MSE fallback (`media.wall_mse_fallback`, CAMWALL-SCALE-2590): **stays ON by default** in 2.60 (owner's decision of
+  09.12, option b). No row of this train changes the default and no default flip is planned for 2.60.
+- Station capabilities switch (STATION-CAPS-SETTING-2600): off by default (= key `on`, today's buttons with a note on a failed read).
 
 ## 8. Open questions (collected from the row notes; the review findings are in section 9)
 
@@ -330,7 +355,8 @@ PLAYER-HA2612-2590 (Open in its note):
 STATION-CAPS-FIX-2600:
 13. New administrator switch `access.station_caps_only_when_read` (default ON: a failed read keeps today's door behaviour and shows a
     note; OFF = the strict rule). No screen yet (PATCH /settings only, system administrators, audited) - does the owner want it in a
-    settings screen? This also answers question 1 above (the fallback is now the default).
+    settings screen? This also answers question 1 above (the fallback is now the default). **Answered:** the screen is
+    STATION-CAPS-SETTING-2600 (merged, `3eaa4efe9`).
 
 AREA-CAMS-PAGING-2600:
 14. `evidence-area-card-library`'s "device picker" test failed on the row's PC run (`[data-sensors-more]` not visible) - runner decides
@@ -376,6 +402,10 @@ The two ratchets the fix branches reported failing on their bases were checked h
 in `f556ea5e2`; the step-up ratchet (`PUT /home/shades/{entity_id}/favourites`, `PUT /infra/temperature/settings`) does not fail on this
 branch (it fails only on the rows' older base `7442c2259`; 2.59's own step-up work is in), see section 5.
 
+Part b (`private/planning/review_2600b_fable.md`, 09.12, read at `921b58940`: no critical / high, 3 medium, 4 low): findings 4, 5, 6
+fixed in `REVIEW-2600B-FIXES` (`584d8e522`, merged `8ce54db2e`); findings 1, 2, 3 and 7 (AREA-CAMS-PAGING-2600) go with the pending
+`AREA-PHONE-CAMS-FIRST-2600` (section 11.2).
+
 ## 10. NOT_RUN
 
 Everything on the runner (section 6): every Playwright page / evidence / layout / pixel spec (including the page specs
@@ -383,3 +413,82 @@ Everything on the runner (section 6): every Playwright page / evidence / layout 
 --grep personal`, and the WebKit / Firefox runs), the full backend suite, the full node unit lane (only the 46 + 12 files above ran),
 `npm run lint` on the whole tree at the final head (ran at `ba19454d3`; the later files by ESLint one by one), `selftest_gate.py` (POSIX
 only), `npm run build` / `build:addon`, the bundle budget, the release check, and any live site, NVR, Home Assistant or WisKey contact.
+
+## 11. Assembly status, 09.12 (merged rows, pending rows, owner decisions, DRAFT changelog)
+
+Branch head before this note: `8ce54db2e`. Every merge commit below was checked: its second parent is the row head named.
+
+### 11.1 Merged rows with SHAs
+
+| # | row | final head merged | merge commit(s) | review fix branch: head -> merge |
+|---|---|---|---|---|
+| 1 | `EVENTS-NONHIK-2600` | `60da8ae25` | `10037d9d0` | `EVENTS-NONHIK-FIX-2600`: `f713f9f56` -> `ef119abdd` |
+| 2 | `RECDB-CARD-2600` | `8b1136365` | `e18228928` | `RECDB-CARD-FIX-2600`: `d8486d5e3` -> `16ba5de9b` |
+| 3 | `GATE-PLAN-MEM-2600` | `acd671c4b` | `a24654866` | - |
+| 4 | `RTL-CHEVRON-2600` | `3565d841f` | `0da2f8948` | - |
+| 5 | `STATION-CAPS-2600` | `b137df22f` | `569d26a87` | `STATION-CAPS-FIX-2600`: `e6114fb51` -> `b9e3a94a9` |
+| 6 | `WISKEY-FEED-2600` | `1dfd2524d` | `1f2b7610a` | `WISKEY-FEED-FIX-2600`: `39b512da8` -> `7b0436a59` |
+| 7 | `MODULE-HEALTH-2610` | `d80cba501` | `ea3b3e58d` | `MODULE-HEALTH-FIX-2610`: `ec07320a9` -> `ef71695b0` |
+| 8 | `LIVE-LOGS-2610` | `f40ecc038` | `9eb6bbd64` | `LIVE-LOGS-FIX-2610`: `7a1327259` -> `2b7d4b550`, `b77a3edd2` -> `db0e71cf8` |
+| 9 | `UNMAPPED-2610` | `c2bb55f10` | `50c4f4d81` | `UNMAPPED-FIX-2610`: `3b8c95877` -> `6d78cf6e5` |
+| 10 | `PLAYER-HA2612-2600` (2.59 follow-up) | `42f641581` | `dc11c832a` | - |
+| 11 | `SHADES-HOME-2600` (2.59 follow-up) | `9e66baff1` | `f97d81e64` | - |
+| 12 | `TOKENS-LASTUSED-2600` (2.59 follow-up) | `9428d6226` | `cff6c19a8` | - |
+| 13 | `PROVISION-TEST-CLARITY-2600` (2.59 follow-up) | `a6e9527f8` | `e12b7acac` | - |
+| 14 | `PROVISION-CATALOG-I18N-2600` | `47af772da` | `e69cb148a` | - |
+| 15 | `PLAYER-MINIMAP-2600` | `3eba33143` | `c44c5e4d4` (@ `53cf2ece2`), `9aa5a62e0` | - |
+| 16 | `SHADES-CARDS-2600` | `4312b985a` | `bfead97fa` | - |
+| 17 | `AREA-CAMS-PAGING-2600` | `20a9b8f0f` | `075145efc` (@ `a08ca58b5`), `a78dc890f` | - |
+| 18 | `ACCOUNT-DARK-2600` | `bcdc7d180` | `6edc94bb2` | - |
+| 19 | `OPERATOR-GUIDE-2600` | `8e7d1ca23` | `9324ac09b` | - |
+| 20 | `SEC-2600-LOW` | `acfa81428` | `cfd103aed` | - |
+| 21 | `I18N-NAMES-KEYWORDS-2600` | `505b76e20` | `5902266f7` | - |
+| 22 | `UI-SMALL-2600` | `6fb66c8e2` | `fb4cbe581` | - |
+| 23 | `STATION-CAPS-SETTING-2600` | `b545fc72d` | `3eaa4efe9` | - |
+| 24 | `REVIEW-2600B-FIXES` (review part b, findings 4-6) | `584d8e522` | `8ce54db2e` | - |
+
+`release/2590-all` merged six times: `21fc4a7dc` (@ `9ebf90742`), `dc3e5bf85` (@ `5d20ee2a4`), `72117b22a` (@ `bde2d21a3`), `3269ca0da`
+(@ `ccd5a953c`), `4e6a6c360` (@ `ea875e9db`, the 2.59.0 version), `921b58940` (@ `ca1146887`). Assembly fixes: section 2.
+Every `origin/pilot/*-2600` / `*-2610` row above is fully contained in this branch (`git merge-base --is-ancestor`, 09.12).
+
+### 11.2 Pending rows (announced for 2.60, not merged yet)
+
+REVIEW-2600B-FIXES was announced here and is merged since (`8ce54db2e`, row 24). Two rows are still pending:
+
+| row | what | branch on origin (09.12) |
+|---|---|---|
+| `AREA-PHONE-CAMS-FIRST-2600` | On the phone the area's cameras come before the other cards, and the order is a setting (owner 09.12, answer 6); plus the AREA-CAMS-PAGING review fixes (`private/planning/review_2600b_fable.md` findings 1-3 and 7: the touch-slider swipe, a card hidden for everyone, the camera page that shrinks and never grows back, a batch under a very low card past the row limit; finding 6 is done in REVIEW-2600B-FIXES) | not pushed yet |
+| `RECORDER-PUSH-HELP-2600` | The recorder event-push setup steps inside Arx (port 18091, the events mode, the alarm-server address), next to the "no events" alert and in the recorder settings (owner 09.12, answer 5b) | not pushed yet |
+
+Each one adds its own lines to section 1 / 2 and the runner list of section 6 when it is merged; the DRAFT changelog lists both
+under "still to come before the release" (11.4) - move each line into its group when the row lands.
+
+Other branches on origin with a 2.60 / 2.61 name that are **not** part of this train unless the lead says so:
+`pilot/AKUVOX-READONLY-2610` (`44c93bd16`, cut from STATION-CAPS-2600 before the FIX - overlaps `e6114fb51`, section 8),
+`pilot/RUNNER-DISK-2600` (`1d21cfdcd`, runner tooling), `pilot/WISKEY-HA-ACCEPT-2600` (`2341b330f`, the WisKey acceptance harness).
+
+### 11.3 Owner decisions recorded here
+
+- **09.12, wall MSE fallback:** after the explanation the owner chose option b - `media.wall_mse_fallback` (CAMWALL-SCALE-2590, the wall /
+  kiosk tile that plays a WebRTC choice as `auto`) **stays ON by default**. No default flip is planned for 2.60; none of the 2.60
+  notes (this file, the DRAFT changelog, the owner's release notes) describes one. The three wall specs keep running with it off
+  explicitly (`474d55c11`, 2.59).
+- 09.12, answer 6: phone cameras first, with a setting -> AREA-PHONE-CAMS-FIRST-2600 (11.2).
+- 09.12, answer 5b: in-app push setup steps -> RECORDER-PUSH-HELP-2600 (11.2).
+- 09.12, answer 7: the WebKit / Firefox test browsers (about 300 MB) may be downloaded after 2.59 is published (section 6, step 3).
+
+### 11.4 Changelog and release notes
+
+- `smplwise_vms/CHANGELOG.md`: a section `## 2.60.0 (pilot) - DRAFT (RELEASE-2600-ALL; final text at release) - ...` above 2.59.0, in
+  the 2.59.0 style (Hebrew / English summary; Improved, Fixed, API change, Install) plus a draft-only group "still to come before the
+  release" for the two pending rows. `release_check.changelog_head()` skips a heading marked DRAFT, so the head stays 2.59.0 and
+  "one version everywhere" holds (section 4). At release preparation: drop the DRAFT mark and the draft-only group together with the
+  version bump, and re-count the routes.
+- Owner release notes (Hebrew first, then English; no internal codes in the Hebrew part): `private/planning/release_notes_2600_draft_HE_EN.md`
+  in the main checkout (gitignored).
+
+### 11.5 Registry
+
+`management/tasks.json` has no 2.60 / 2.61 row (nor the 2.59 rows): the 2.60 rows were never registered, so there is no status to
+update. Registering them (tasks, requirements, test catalogue, task cards, as `a81269282` did for 2.58) is left to the lead, best after
+the last release/2590-all merge so the two trains do not append to the same end of `tasks.json` at once.
