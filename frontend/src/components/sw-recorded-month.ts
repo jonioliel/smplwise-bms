@@ -3,6 +3,7 @@ import { customElement, property, query, state } from 'lit/decorators.js';
 import './sw-icon';
 import { WEEKDAYS_HE, WEEKDAY_NAMES_HE, canGoNext, dayLabel, monthGrid, monthOf, monthTitle, shiftMonth, summaryText, type MonthCell } from './recorded-month-logic';
 import { tr } from '../i18n/msg/components';
+import { followAnchor } from './anchor-follow';
 
 interface MonthAnswer {
   days: string[];
@@ -306,7 +307,7 @@ export class SwRecordedMonth extends LitElement {
 
   disconnectedCallback(): void {
     super.disconnectedCallback();
-    window.removeEventListener('resize', this.onViewport);
+    this.unfollow();
   }
 
   protected willUpdate(changed: PropertyValues<this>): void {
@@ -337,7 +338,10 @@ export class SwRecordedMonth extends LitElement {
     await this.updateComplete;
     this.pop.showPopover?.();
     this.place();
-    window.addEventListener('resize', this.onViewport);
+    // STICKY-BAR-2582: the card goes with its button when the page scrolls, and closes once the button has scrolled out of view (a resize places it again)
+    this.unfollow();
+    // (the phone's bottom sheet is pinned by its class: it only re-reads the width)
+    this.stopFollow = followAnchor(this.trigger, () => this.place(), () => (this.sheet ? this.place() : this.close()));
     void this.load(this.month);
     this.focusDay(false);
   }
@@ -345,7 +349,7 @@ export class SwRecordedMonth extends LitElement {
   close(returnFocus = true): void {
     if (!this.open) return;
     this.open = false;
-    window.removeEventListener('resize', this.onViewport);
+    this.unfollow();
     try {
       this.pop?.hidePopover?.();
     } catch {
@@ -354,7 +358,11 @@ export class SwRecordedMonth extends LitElement {
     if (returnFocus) this.trigger?.focus({ preventScroll: true });
   }
 
-  private onViewport = () => this.place();
+  private stopFollow?: () => void;
+  private unfollow(): void {
+    this.stopFollow?.();
+    this.stopFollow = undefined;
+  }
 
   /** Under the button, its inline-end edge aligned with the button's (right in RTL), kept inside the viewport. */
   private place(): void {
@@ -381,7 +389,7 @@ export class SwRecordedMonth extends LitElement {
     // light dismiss (outside click / Escape) closes the popover by itself: keep the state in step
     if ((e as ToggleEvent).newState === 'closed' && this.open) {
       this.open = false;
-      window.removeEventListener('resize', this.onViewport);
+      this.unfollow();
     }
   }
 

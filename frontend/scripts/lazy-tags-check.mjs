@@ -110,6 +110,8 @@ for (const [tag, mod] of routeMap) {
 // CR-SHELL-LAZY-2436 (review 07:F4 a-c, 07:F24, 08:F02): on-demand modules that must never be in the eager closure of main.ts again
 // (an eager import anywhere would pull them - and what they import - back into the entry chunk).
 const NOT_IN_ENTRY = [
+  'screens/devices-camera-picker.ts', // RELEASE-2600-ALL: the area layout editor's camera picker (screens/camera-picker-lazy.ts)
+  'components/notify-detail.ts', // RELEASE-2600-ALL: the notification center's detail view (components/notify-center.ts)
   'screens/schedule-editor.ts', // the device popup's schedule editor (components/device-activity)
   'tickets/ticket-create.ts', // the device popup's new-ticket form
   'components/sw-second-factor.ts', // the user menu's second factor section, with its QR library
@@ -145,6 +147,12 @@ const NOT_IN_ENTRY = [
   'screens/schedules-week-view.ts',
   'pwa/notifications-settings.ts', // #/system/notifications only (system-notifications imports it)
   'api/automations.ts', // the launcher runs a scene / script through import() (api/launcher.ts runLaunch)
+  // RELEASE-2590-ALL gate run 1 (entry-chunk budget, docs/changes/RELEASE-2590-ALL.md section 11)
+  'api/video-conn-test.ts', // the settings page's video connection test (the player takes its ICE servers from api/ice-servers.ts)
+  'components/sw-zoom-surface.ts', // the player's / still's digital zoom (components/player-lazy.ts; screens/live-camera imports it)
+  'components/player-zoom.ts',
+  'components/sw-player-pop.ts', // the "how the video arrives" explanation (components/player-lazy.ts)
+  'components/sw-arrival-panel.ts',
 ];
 for (const m of NOT_IN_ENTRY) {
   const f = path.join(ROOT, ...m.split('/'));

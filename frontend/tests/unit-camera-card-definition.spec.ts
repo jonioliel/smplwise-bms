@@ -15,7 +15,10 @@ test.describe('cameraCardDefinition (source)', () => {
   test('exports the names the library imports', () => {
     expect(card).toMatch(/export function cameraCardDefinition\(\): CameraCardDefinition/);
     expect(card).toMatch(/@customElement\('devices-camera-card'\)/);
-    expect(card).toMatch(/import '\.\/devices-camera-picker'/); // importing the card registers the picker too
+    // RELEASE-2600-ALL (entry budget): the picker is a chunk of its own; a connected card asks for it, so a card's host can draw it
+    expect(card).toMatch(/import \{ loadCameraPicker \} from '\.\/camera-picker-lazy'/);
+    expect(card).toMatch(/connectedCallback\(\) \{\s*super\.connectedCallback\(\);\s*void loadCameraPicker\(\);/);
+    expect(card).not.toMatch(/import '\.\/devices-camera-picker'/);
     const picker = readFileSync(path.join(ROOT, 'frontend/src/screens/devices-camera-picker.ts'), 'utf8');
     expect(picker).toMatch(/@customElement\('devices-camera-picker'\)/);
     expect(card).toMatch(/label: tr\('מצלמה'\)/);
@@ -26,7 +29,7 @@ test.describe('cameraCardDefinition (source)', () => {
     const key = /isLayoutKey: \(key\) => \/(.+)\/\.test\(key\)/.exec(card)?.[1];
     const serverKey = /CAMERA_KEY_RE = re\.compile\(r"(.+)"\)/.exec(layouts)?.[1];
     expect(key).toBe(serverKey);
-    expect(layouts).toMatch(/MAX_CAMERA_CARDS = 12/);
+    expect(layouts).toMatch(/MAX_CAMERA_CARDS = 128 /);
     expect(layouts).toMatch(/kind: Literal\["nvr"\]/);
     expect(layouts).toMatch(/kind: Literal\["ha"\]/);
     expect(layouts).toMatch(/LAYOUT_VERSION = 2/);
@@ -67,7 +70,8 @@ test.describe('a standalone camera shown live (source)', () => {
     expect(card).toMatch(/HA_LIVE_RETRY_MS/);
     expect(card).toMatch(/haFailedAt/);
     expect(player).toMatch(/@property\(\) livePath = ''/);
-    expect(player).toMatch(/relayWsUrl\(this\.livePath\)/);
+    // WEBRTC-REACH-2590: the same server-named path, plus the audit reason of an MSE fallback (`transport_fallback`)
+    expect(player).toMatch(/relayWsUrl\(this\.livePath, this\.transportWhy\)/);
   });
 
   test('the toggle is offered only to who may configure sources, per camera', () => {

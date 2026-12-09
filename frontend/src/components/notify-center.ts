@@ -15,10 +15,23 @@ import './sw-dialog';
 import './sw-segmented';
 import type { SegmentedChange } from './sw-segmented';
 import './notify-row';
-import './notify-detail';
 import type { RowAction } from './notify-row';
 import type { DetailAction } from './notify-detail';
 import { tr } from '../i18n/msg/components';
+
+/**
+ * RELEASE-2600-ALL (entry-chunk budget, 2.60 pre-gate): the detail view (`<notify-detail>`, 11.6 KB raw) is a chunk of its own - it is
+ * drawn only after a press on a row of the open center, and the center is part of the shell (entry chunk). Asked for as soon as the
+ * center is open (long before a press) and again when a detail is drawn. Until the chunk lands the tag is a plain unupgraded element;
+ * the definition upgrades it in place with the properties the template set. scripts/lazy-tags-check.mjs keeps it out of the entry.
+ */
+let detailChunk: Promise<unknown> | null = null;
+function loadDetail(): void {
+  detailChunk ??= import('./notify-detail').catch((err: unknown) => {
+    detailChunk = null;
+    console.warn('notification detail chunk failed to load', err);
+  });
+}
 
 const SETTINGS_HREF = '#/system/notifications';
 
@@ -759,6 +772,7 @@ export class NotifyCenter extends LitElement {
   }
 
   private renderDetailView(n: Notification) {
+    loadDetail();
     const s = this.st;
     return html`
       <div class="nh"><button type="button" class="back" data-detail-back aria-label=${tr('חזרה לרשימה')} title=${tr('חזרה')} @click=${() => (this.detailId = null)}>${nIcon('chevronBack')}</button>
@@ -769,6 +783,7 @@ export class NotifyCenter extends LitElement {
   }
 
   render() {
+    if (this.open) loadDetail();
     const n = this.row(this.detailId);
     return html`<div class="scrim" data-center-scrim @click=${() => this.close()}></div>
       <div class="panel" role="dialog" aria-modal="true" aria-label=${tr('מרכז התראות')} tabindex="-1" data-notify-center ?inert=${!this.open}>

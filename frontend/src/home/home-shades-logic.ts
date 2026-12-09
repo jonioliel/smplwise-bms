@@ -10,8 +10,8 @@
 // * stop is never asked twice and never waits (the platform's rule since HOME-SIMPLE-2420).
 import { tr } from '../i18n/msg/home';
 
-export type ShadeKind = 'roller' | 'window' | 'gate';
-export interface ShadeFav { v: number; n?: string | null }
+type ShadeKind = 'roller' | 'window' | 'gate';
+interface ShadeFav { v: number; n?: string | null }
 
 /** What the screen knows of a shade (home-api.ts HShade, the fields this file reads). `pos` = the reported position (a cover without
  *  one reads 100 when open, 0 when closed, null when unknown). */
@@ -36,7 +36,7 @@ export interface ShadeUi {
   since: number;
 }
 
-export type ShadePhase = 'idle' | 'marked' | 'moving';
+type ShadePhase = 'idle' | 'marked' | 'moving';
 
 export type ShadeCmd =
   | { action: 'cover.open_cover' | 'cover.close_cover' | 'cover.stop_cover'; args: Record<string, never> }
@@ -64,9 +64,9 @@ export const SETTLE_MS = 15000;
 /** the longest a movement is shown without the shade reporting its arrival */
 export const MOVE_MAX_MS = 120000;
 /** a reported position this close to the target counts as arrived */
-export const ARRIVE_TOL = 2;
+const ARRIVE_TOL = 2;
 /** the slider snaps to a favourite position this close to it */
-export const SNAP_TOL = 3;
+const SNAP_TOL = 3;
 export const MAX_FAVS = 4;
 
 const clamp = (v: number): number => Math.max(0, Math.min(100, Math.round(v)));

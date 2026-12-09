@@ -8,6 +8,7 @@ CR-024 (multi-NVR): every camera carries its `recorder_id`; device calls use the
 (default: every active recorder / the first recorder)."""
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 import sqlite3
 import threading
@@ -115,6 +116,36 @@ def frigate_live_kinds(settings: Any, rows: list[sqlite3.Row]) -> dict[str, str]
     return out
 
 
+def _camera_floors(conn: sqlite3.Connection, principal: Principal, cam_ids: set[str], everything: bool) -> tuple[dict[str, list[str]], list[dict[str, str]]]:
+    """CAMWALL-SCALE-2590 (owner 08.12): the wall's area filter - camera id -> the floors it is placed on (its own map anchors), and those
+    floors in building / level order. A caller who does not read every camera gets only the floors he reads (a binding on the floor, or
+    through his cameras): the name of another floor is not his. Never fails the list."""
+    from ..services.access import floor_reach
+
+    try:
+        rows = store.camera_floor_anchors(conn)  # CR-ROUTER-SQL-2450: the statement lives in the store module
+    except sqlite3.OperationalError:
+        return {}, []
+    rows = [r for r in rows if r["resource_id"] in cam_ids]
+    ok: dict[str, bool] = {}
+    for r in rows:
+        fid = r["floor_id"]
+        if fid not in ok:
+            ok[fid] = everything or floor_reach(conn, principal, fid) is not None
+    by_cam: dict[str, list[str]] = {}
+    floors: dict[str, Any] = {}
+    for r in rows:
+        if not ok[r["floor_id"]]:
+            continue
+        ids = by_cam.setdefault(r["resource_id"], [])
+        if r["floor_id"] not in ids:
+            ids.append(r["floor_id"])
+        floors[r["floor_id"]] = r
+    multi = len({r["building_id"] for r in floors.values()}) > 1
+    order = sorted(floors.values(), key=lambda r: (r["b_order"] or 0, r["building_name"] or "", -(r["level"] or 0), r["sort_order"] or 0, r["floor_name"]))
+    return by_cam, [{"id": r["floor_id"], "name": f"{r['building_name']} · {r['floor_name']}" if multi and r["building_name"] else r["floor_name"]} for r in order]
+
+
 @router.get("/cameras", **wire(W.CameraList))
 def list_cameras(request: Request, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn),
                  recorder_id: str | None = Query(None, max_length=40)) -> dict[str, Any]:
@@ -141,15 +172,18 @@ def list_cameras(request: Request, principal: Principal = Depends(current_princi
 
     manual = camera_sources.manual_ids(conn)  # CAMERA-STREAM-SOURCES-2410: `video_source` and `standalone` are added, nothing renamed
     areas = camera_sources.areas(conn)
+    floor_of, floors = _camera_floors(conn, principal, {r["id"] for r in visible}, ids is None)
     return {
         "cameras": disambiguate([dict(camera_row(r), can_view_live=live_ok[r["id"]] and r["recorder_id"] not in off, recorder_enabled=r["recorder_id"] not in off,
                                       recorder_name=names.get(r["recorder_id"]) if multi else None, **({"live_kind": kinds[r["id"]] if r["id"] not in manual else "stream"} if r["id"] in kinds else {}),
                                       video_source="manual" if r["id"] in manual else "nvr", standalone=r["recorder_id"] == camera_sources.STANDALONE,
-                                      **({"area_id": areas.get(r["id"])} if r["recorder_id"] == camera_sources.STANDALONE else {}))
+                                      **({"area_id": areas.get(r["id"])} if r["recorder_id"] == camera_sources.STANDALONE else {}),
+                                      **({"floor_ids": floor_of[r["id"]]} if r["id"] in floor_of else {}))
                                  for r in visible], names),
         # TKFRIGLIVE: `vendor` lets a screen skip what a recorder cannot answer (the NVR system card never asks a Frigate recorder)
         "recorders": [{"id": rid, "name": names.get(rid) or rid, "vendor": vendors.get(rid) or None} for rid in present],
         "recorder": {"id": recorder["id"], "name": recorder["name"], "model": recorder["model"], "firmware": recorder["firmware"], "last_seen_at": recorder["last_seen_at"]} if recorder else None,
+        **({"floors": floors} if floors else {}),
         "can_sync": authorize(conn, principal, "sources.configure", INSTALLATION).allowed,
         "media": read_settings(conn),
     }
@@ -201,15 +235,27 @@ def snapshot(camera_id: str, request: Request, principal: Principal = Depends(cu
                     elif done is not None and done[0] >= asked and done[1] is not None:
                         raise done[1]  # the fetch this request waited for was refused: never ask again in a row
                     else:
+                        # CAMWALL-SCALE-2590 review 08.12: at most SNAP_PER_RECORDER fetches from one recorder at a time - a page of 48
+                        # stills (or several walls) is a queue of a few, not 48 requests to one NVR at once. SEC-2590-FIXES (security
+                        # review 2.59 finding 4): the request thread never queues for that slot - it waits SNAP_SLOT_WAIT_S at most, then
+                        # serves the stored picture (X-Snapshot-Stale) or a retryable 503 (Retry-After). Queued requests held the shared
+                        # worker pool (40 threads), and with an area of 128 cards every other route (sign-in, alarms, doors) waited.
+                        slot = _recorder_slot(None if manual else cam["recorder_id"])
+                        if not _take_slot(slot, cam["recorder_id"]):
+                            raise snapshot_busy()  # not remembered in _SNAP_LAST: the next request asks the recorder again
                         try:
                             data = _fetch_snapshot(settings, cam, rs, manual)
                         except ApiError as exc:
                             _SNAP_LAST[camera_id] = (time.monotonic(), exc)
                             raise
+                        finally:
+                            _give_slot(slot)
                         _write_atomic(path, data)
                         _SNAP_LAST[camera_id] = (time.monotonic(), None)
         except ApiError as exc:
             if not stale_ok or not path.exists():
+                if exc.code == SNAP_BUSY:
+                    return busy_answer(request, conn, principal, exc)
                 raise
             return Response(path.read_bytes(), media_type="image/jpeg", headers={"Cache-Control": "private, max-age=10", "X-Snapshot-Stale": "true", "X-Snapshot-Error": exc.code,
                                                                                  "X-Snapshot-Age": str(int(now_ts() - path.stat().st_mtime))})
@@ -229,6 +275,74 @@ def _snapshot_lock(camera_id: str) -> threading.Lock:
         if lock is None:
             lock = _SNAP_LOCKS[camera_id] = threading.Lock()
         return lock
+
+
+# CAMWALL-SCALE-2590 review 08.12: snapshot fetches in flight per recorder (a camera with its own address has no recorder to protect)
+SNAP_PER_RECORDER = 4
+_SNAP_RECORDER: dict[str, threading.BoundedSemaphore] = {}
+
+
+# SEC-2590-FIXES (security review 2.59 finding 4): how long a request waits for a recorder's slot before it answers without a new picture,
+# and the Retry-After of that answer when no stored picture exists
+SNAP_SLOT_WAIT_S = 0.2
+SNAP_RETRY_AFTER_S = 2
+SNAP_BUSY = "snapshot_busy"
+
+
+def snapshot_busy() -> ApiError:
+    return ApiError(503, SNAP_BUSY, "המקליט עסוק בתמונות אחרות. התמונה תיטען שוב בעוד רגע.", retryable=True,
+                    details={"retry_after_s": SNAP_RETRY_AFTER_S})
+
+
+def busy_answer(request: Request, conn: sqlite3.Connection, principal: Principal, exc: ApiError) -> Response:
+    """The retryable 503 of a snapshot that could not get a slot in time and has no stored picture: the error envelope (in the reader's
+    language) with `Retry-After`. Never cached."""
+    from fastapi.responses import JSONResponse
+
+    return JSONResponse(status_code=503, content=exc.payload(_rid(request) or "", lang_of(conn, principal)),
+                        headers={"Retry-After": str(SNAP_RETRY_AFTER_S), "Cache-Control": "no-store"})
+
+
+SNAP_WAITERS = 4  # requests that may wait for one recorder's slot at the same time; past them a request does not wait at all
+_SNAP_WAITING: dict[str, int] = {}
+
+
+def _take_slot(slot: Any, recorder_id: str | None = None) -> bool:
+    """A recorder slot within SNAP_SLOT_WAIT_S (a camera with its own address has none to take). Only SNAP_WAITERS requests wait for
+    one recorder at a time; any further one answers at once, so 128 cards cost the worker pool 4 x 0.2 s, not 124 x 0.2 s."""
+    if isinstance(slot, contextlib.nullcontext):
+        return True
+    if slot.acquire(blocking=False):
+        return True
+    key = recorder_id or ""
+    with _SNAP_GUARD:
+        if _SNAP_WAITING.get(key, 0) >= SNAP_WAITERS:
+            return False
+        _SNAP_WAITING[key] = _SNAP_WAITING.get(key, 0) + 1
+    try:
+        return bool(slot.acquire(timeout=SNAP_SLOT_WAIT_S))
+    finally:
+        with _SNAP_GUARD:
+            left = _SNAP_WAITING.get(key, 1) - 1
+            if left > 0:
+                _SNAP_WAITING[key] = left
+            else:
+                _SNAP_WAITING.pop(key, None)
+
+
+def _give_slot(slot: Any) -> None:
+    if not isinstance(slot, contextlib.nullcontext):
+        slot.release()
+
+
+def _recorder_slot(recorder_id: str | None) -> Any:
+    if not recorder_id:
+        return contextlib.nullcontext()
+    with _SNAP_GUARD:
+        sem = _SNAP_RECORDER.get(recorder_id)
+        if sem is None:
+            sem = _SNAP_RECORDER[recorder_id] = threading.BoundedSemaphore(SNAP_PER_RECORDER)
+        return sem
 
 
 def _fetch_snapshot(settings: Any, cam: Any, rs: Any, manual: bool) -> bytes:
@@ -475,6 +589,8 @@ def _reset_for_tests() -> None:
     _ZONES_CACHE.clear()
     _SNAP_LOCKS.clear()
     _SNAP_LAST.clear()
+    _SNAP_RECORDER.clear()
+    _SNAP_WAITING.clear()
 
 
-register_reset(__name__, ("_CAPS_CACHE", "_ZONES_CACHE", "_SNAP_LOCKS", "_SNAP_LAST"), _reset_for_tests)  # CR-SINGLETONS-REST-2480: module-level tables (tests/test_singletons_registered.py)
+register_reset(__name__, ("_CAPS_CACHE", "_ZONES_CACHE", "_SNAP_LOCKS", "_SNAP_LAST", "_SNAP_RECORDER", "_SNAP_WAITING"), _reset_for_tests)  # CR-SINGLETONS-REST-2480: module-level tables (tests/test_singletons_registered.py)

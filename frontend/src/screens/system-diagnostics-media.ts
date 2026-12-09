@@ -6,3 +6,4 @@
 import '../components/sw-search-access';
 import './system-timeline-colors'; // owner 2026-10-01: הגדרות › וידאו ומדיה › צבעי ציר הזמן
 import '../components/sw-video-service-picker';
+import '../components/sw-webrtc-reach'; // WEBRTC-REACH-2590: "WebRTC מחוץ לאתר" inside the video service card

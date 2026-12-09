@@ -159,17 +159,31 @@ function slider(h: HomeHost, s: HShade, ui: ShadeUi, what: 'pos' | 'tilt') {
 
 // ---------------------------------------------------------------- the card
 
-function card(h: HomeHost, s: HShade, multi: boolean) {
-  const ui = sync(h, s);
+/** The card's own parts - the drawing, the name and state, the slider (or "open / close only") and the one button - shared by the shades
+ *  screen's card and the favourites widget of the home / room screens (SHADES-CARDS-2600): the same state, actions and panel. */
+function parts(h: HomeHost, s: HShade, ui: ShadeUi, withRoom: boolean) {
   const b = ctxButton(ui, s);
-  const room = multi ? ' · ' + (h.roomById(s.room)?.name ?? '') : '';
+  const room = withRoom ? ' · ' + (h.roomById(s.room)?.name ?? '') : '';
   const open = tr('פתח את החלונית של {name}', { name: s.name });
-  return html`<div class=${'tile lcard shd' + (s.ok ? '' : ' na') + (phaseOf(ui, s) === 'marked' ? ' marked' : '')} data-ft="shade" data-fid=${s.id} data-phase=${phaseOf(ui, s)}>
-    <button class="shd-dr" data-act="shdOpen" data-id=${s.id} ?disabled=${!s.ok} aria-label=${open}>${drawing(s, ui)}</button>
+  return html`<button class="shd-dr" data-act="shdOpen" data-id=${s.id} ?disabled=${!s.ok} aria-label=${open}>${drawing(s, ui)}</button>
     <button class="ln" data-act="shdOpen" data-id=${s.id} ?disabled=${!s.ok}><b class="clamp1">${s.name}</b><span class="muted clamp1" data-shd-st>${statusLine(ui, s, false)}${room}</span></button>
     ${s.hasPos ? slider(h, s, ui, 'pos') : html`<div class="dim shd-dim off">${tr('פתיחה וסגירה בלבד')}</div>`}
-    <button class=${'rb shd-ctx' + (b.strong ? ' go' : '')} data-act="shdCtx" data-id=${s.id} ?disabled=${!s.can} aria-label=${b.label + ': ' + s.name}>${hi(b.icon)}</button>
-    ${h.star({ t: 'shade', id: s.id })}</div>`;
+    <button class=${'rb shd-ctx' + (b.strong ? ' go' : '')} data-act="shdCtx" data-id=${s.id} ?disabled=${!s.can} aria-label=${b.label + ': ' + s.name}>${hi(b.icon)}</button>`;
+}
+
+const look = (ui: ShadeUi, s: HShade): string => (s.ok ? '' : ' na') + (phaseOf(ui, s) === 'marked' ? ' marked' : '');
+
+function card(h: HomeHost, s: HShade, multi: boolean) {
+  const ui = sync(h, s);
+  return html`<div class=${'tile lcard shd' + look(ui, s)} data-ft="shade" data-fid=${s.id} data-phase=${phaseOf(ui, s)}>
+    ${parts(h, s, ui, multi)}${h.star({ t: 'shade', id: s.id })}</div>`;
+}
+
+/** SHADES-CARDS-2600: a shade in the favourites of the home screen and of a room screen - the shades screen's card in the widget's cell
+ *  (no star: the widget is the favourite; edit mode removes it). `withRoom` = the shade is not in the room on screen. */
+export function shadeWidget(h: HomeHost, s: HShade, withRoom: boolean) {
+  const ui = sync(h, s);
+  return html`<div class=${'wshd' + look(ui, s)} data-phase=${phaseOf(ui, s)}>${parts(h, s, ui, withRoom)}</div>`;
 }
 
 function screen(h: HomeHost) {
@@ -237,7 +251,7 @@ function panel(h: HomeHost, o: ExtOvl) {
   const ui = sync(h, s);
   const drag = bigDrag(h, s);
   const kind = s.kind === 'roller' ? 'y' : 'x';
-  const body = html`<div class="shd-big${s.hasPos && s.can ? '' : ' fixed'}" data-axis=${kind} @pointerdown=${drag.down} @pointermove=${drag.move} @pointerup=${drag.up} @pointercancel=${drag.up}>${drawing(s, ui)}${s.hasPos && s.can ? html`<span class="cap">${tr('אפשר גם לגרור את הציור')}</span>` : nothing}</div>
+  const body = html`<div class="shd-big${s.hasPos && s.can ? '' : ' fixed'}" data-axis=${kind} @pointerdown=${drag.down} @pointermove=${drag.move} @pointerup=${drag.up} @pointercancel=${drag.up}>${drawing(s, ui)}${s.hasPos && s.can ? html`<span class="shd-cap">${tr('אפשר גם לגרור את הציור')}</span>` : nothing}</div>
     <div class="shd-col"><div class="shd-hd"><div class="shd-t"><h2 class="clamp1">${s.name}</h2><p class="muted clamp1" data-shd-sst>${h.roomById(s.room)?.name ?? ''} · ${statusLine(ui, s, true)}</p></div><button class="rb" data-act="shdClose" aria-label=${tr('סגור')}>${hi('x')}</button></div>
       ${s.hasPos ? html`<div class="shd-lb"><span>${tr('מיקום')}</span></div>${slider(h, s, ui, 'pos')}
         <div class="shd-lb"><span>${tr('מיקומים מועדפים')}</span>${s.favs.length && s.can ? html`<button data-act="shdFavEdit">${sheet.edit ? tr('סיום') : tr('עריכה')}</button>` : nothing}</div>${favRow(h, s, ui)}`
@@ -327,8 +341,15 @@ registerScreen((h: HomeHost) => ({
 export const homeShadesStyles = css`
 .lcard.shd {grid-template-columns: var(--hit) minmax(0, 1fr) minmax(0, 1.25fr) var(--hit) var(--hit); gap: .75rem; padding: 0 .875rem;}
 .lcard.shd.na {opacity: .55;}
-.lcard.shd .ln {display: grid; min-inline-size: 0; align-content: center; text-align: start; min-block-size: var(--hit); cursor: pointer;}
-.lcard.shd .rb {inline-size: var(--hit); block-size: var(--hit);}
+/* SHADES-CARDS-2600: the card in a favourites widget (a wide cell): the drawing, the name and the one button, the slider under them - the
+   light widget's two rows (.wl2); one row on a phone, as the light widget there */
+.wshd {display: grid; grid-template-columns: var(--hit) minmax(0, 1fr) var(--hit); grid-template-rows: auto auto; align-items: center; gap: .5rem .75rem; inline-size: 100%; min-inline-size: 0;}
+.wshd.na {opacity: .55;}
+.wshd .ln b {font-size: var(--f-body); font-weight: 600; color: var(--hs-heading);}
+.wshd .shd-dim {grid-column: 1 / -1; grid-row: 2;}
+.wshd .shd-ctx {grid-column: 3; grid-row: 1;}
+.lcard.shd .ln, .wshd .ln {display: grid; min-inline-size: 0; align-content: center; text-align: start; min-block-size: var(--hit); cursor: pointer;}
+.lcard.shd .rb, .wshd .rb {inline-size: var(--hit); block-size: var(--hit);}
 .shd-dr {inline-size: var(--hit); block-size: var(--hit); border-radius: var(--r-ctl); display: grid; place-items: center; color: var(--hs-heading); transition: transform 120ms var(--hs-ease);}
 .hs .shd-dr {background: var(--hs-surface-2);}
 .shd-dr:active {transform: scale(.96);}
@@ -357,7 +378,9 @@ export const homeShadesStyles = css`
 .shd-big[data-axis="x"] {cursor: ew-resize;}
 .shd-big.fixed {cursor: default;}
 .shd-big svg {inline-size: 86%; block-size: 86%;}
-.shd-big .cap {position: absolute; inset-inline: 0; inset-block-end: .5rem; text-align: center; font-size: .8125rem; color: var(--hs-text-3); pointer-events: none;}
+/* RELEASE-2600-ALL: its own class - sw-home's generic .cap (the photo caption: a dark scrim band, white ink) drew a dark band under this
+   hint in every scheme (light: dark ink on it). Plain secondary ink on the drawing's own surface, in the module's tokens. */
+.shd-big .shd-cap {position: absolute; inset-inline: 0; inset-block-end: .5rem; text-align: center; font-size: .8125rem; font-weight: 500; color: var(--hs-text-2); pointer-events: none;}
 .sheet.bottom .shd-big {aspect-ratio: auto; block-size: 9.375rem;}
 .sheet.bottom .shd-big svg {inline-size: auto; block-size: 88%;}
 .shd-sheet .shd-dim {block-size: 3rem;}
@@ -382,12 +405,16 @@ export const homeShadesStyles = css`
 .shd-foot .hbtn.strong {flex: 2;}
 .sheet.bottom .shd-foot .hbtn {min-block-size: 3.25rem; font-size: var(--f-sm);}
 @media (max-width: 43.75em), (max-width: 56.1875em) and (orientation: portrait) {
-.lcard.shd {grid-template-columns: 2.75rem minmax(0, 1fr) 2.75rem 2.75rem; grid-template-rows: auto auto; gap: .375rem .625rem; padding: .375rem .75rem; align-content: center;}
-.lcard.shd .shd-dim {grid-column: 1 / -1; grid-row: 2; block-size: 2.75rem;}
-.lcard.shd .ln {min-block-size: 2.75rem;}
-.lcard.shd .rb {inline-size: 2.75rem; block-size: 2.75rem;}
+.lcard.shd {grid-template-columns: var(--hit) minmax(0, 1fr) var(--hit) var(--hit); grid-template-rows: auto auto; gap: .375rem .625rem; padding: .375rem .75rem; align-content: center;}
+.lcard.shd .shd-dim {grid-column: 1 / -1; grid-row: 2; block-size: var(--hit);}
+.lcard.shd .ln {min-block-size: var(--hit);}
+.lcard.shd .rb, .lcard.shd .star {inline-size: var(--hit); block-size: var(--hit);}
 .lcard.shd .star {grid-column: auto; grid-row: auto;}
-.lcard.shd .shd-dr {inline-size: 2.75rem; block-size: 2.75rem; border-radius: .75rem;}
+.lcard.shd .shd-dr {inline-size: var(--hit); block-size: var(--hit); border-radius: .75rem;}
 .lcard.shd .shd-dr svg {inline-size: 2.125rem; block-size: 2.125rem;}
+.wshd {grid-template-columns: var(--hit) minmax(0, 1fr) minmax(0, 1.2fr) var(--hit); grid-template-rows: auto; gap: .5rem;}
+.wshd .shd-dim, .wshd .shd-ctx {grid-column: auto; grid-row: auto;}
+.wshd .shd-dr {border-radius: .75rem;}
+.wshd .shd-dr svg {inline-size: 2.125rem; block-size: 2.125rem;}
 }
 `;

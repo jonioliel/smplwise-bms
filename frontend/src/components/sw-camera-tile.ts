@@ -11,9 +11,8 @@ import { encodeGop, playerPlan } from '../api/video-policy';
 import { stillDue, stillIntervalMs, withBust } from '../api/frigate';
 import { he } from '../i18n/he';
 import { tr } from '../i18n/msg/components';
-import './sw-player-pop';
-import './sw-arrival-panel';
-import './sw-zoom-surface';
+// the zoom (`<sw-zoom-surface>`) and the explanation (`<sw-player-pop>`, `<sw-arrival-panel>`) load on demand (player-lazy.ts)
+import { arrivalPopFor, loadArrivalPop, loadZoomSurface, zoomReady } from './player-lazy';
 import type { SwZoomSurface } from './sw-zoom-surface';
 import { arrivalFacts, arrivalLabel, stillCountdown } from './player-arrival';
 
@@ -60,6 +59,8 @@ export class SwCameraTile extends LitElement {
    * never connects (the main stream on the same transport), on both channels. VIDEO-2403 (owner round 21, Q1 = a): the kiosk and the display
    * wall set it too (they have no quality choice: automatic). */
   @property({ type: Boolean }) autoProfile = false;
+  /** CAMWALL-SCALE-2590: a camera-wall / kiosk tile - the player's quick WebRTC -> MSE move on the remote channel too (sw-live-player). */
+  @property({ type: Boolean }) fastFallback = false;
   /** NN5-F1B: seconds between refreshes of a camera that has no live stream (a Frigate recorder in F1): the tile re-reads its `poster`
    * itself, never faster than 5 s, never while the tab is hidden or the tile is out of view, and says so ("תמונה מתעדכנת"). 0 = off. */
   @property({ type: Number }) stillRefresh = 0;
@@ -686,12 +687,16 @@ export class SwCameraTile extends LitElement {
 
   protected updated(changed: Map<string, unknown>) {
     if (changed.has('name')) this.setAttribute('aria-label', this.name || tr('מצלמה'));
+    // the on-demand parts (player-lazy.ts): the zoom of a zoomable still, the explanation once the still's badge is drawn
+    if (this.zoomable) void loadZoomSurface();
+    arrivalPopFor(this.renderRoot);
   }
 
   /** PLAYER-HA2612-2590: a press on the still's badge opens its explanation; it never opens the camera (the tile's own click). */
   private onStillBadge = (e: Event) => {
     e.preventDefault();
     e.stopPropagation();
+    void loadArrivalPop();
     this.stillOpen = !this.stillOpen;
   };
 
@@ -753,11 +758,11 @@ export class SwCameraTile extends LitElement {
 
   /** PLAYER-HA2612-2590: the camera screen's zoom group (a zoomable still). */
   zoomBy(factor: number) {
-    this.surface?.zoomBy(factor);
+    zoomReady(this.surface)?.zoomBy(factor);
   }
 
   zoomReset() {
-    this.surface?.reset();
+    zoomReady(this.surface)?.reset();
   }
 
   render() {
@@ -774,7 +779,7 @@ export class SwCameraTile extends LitElement {
     const plan = real === 'live' ? playerPlan(this.profile, this.encoding, this.transport, undefined, this.autoProfile) : { plan: '', preferred: '' as const, gop: '' };
     return html`
       ${real === 'live'
-        ? html`<sw-live-player .cameraId=${this.cameraId} .livePath=${this.livePath} .profile=${this.profile} .mode=${this.transport} .plan=${plan.plan} .preferred=${plan.preferred} .gop=${plan.gop || encodeGop(this.encoding)} .encoding=${this.encoding} .autoProfile=${this.autoProfile} .poster=${this.poster} .fit=${this.fit} arrival=${this.arrival} compact></sw-live-player>`
+        ? html`<sw-live-player .cameraId=${this.cameraId} .livePath=${this.livePath} .profile=${this.profile} .mode=${this.transport} .plan=${plan.plan} .preferred=${plan.preferred} .gop=${plan.gop || encodeGop(this.encoding)} .encoding=${this.encoding} .autoProfile=${this.autoProfile} .fastFallback=${this.fastFallback} .poster=${this.poster} .fit=${this.fit} arrival=${this.arrival} compact></sw-live-player>`
         : real === 'poster'
           ? this.renderPoster()
           : html`<sw-scene kind=${this.scene}></sw-scene>`}

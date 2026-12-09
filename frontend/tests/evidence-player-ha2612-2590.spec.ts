@@ -1,8 +1,9 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { FAKE_MEDIA } from './live-fake-media';
 import { settlePage } from './pixel-settle';
+import { settle } from './helpers/settle';
 
 // PLAYER-HA2612-2590 (owner decisions 08.12; the approved mockup private/planning/mockup_player_shades_2026-12-08.html, tab "נגן מצלמה"):
 // the camera screen's digital zoom (the zoom group, double click, Ctrl + wheel, the hint of a plain wheel, the keys, drag, the mini-map
@@ -206,11 +207,14 @@ test.describe('PLAYER-HA2612-2590: the camera player', () => {
     await page.mouse.up();
     await expect.poll(() => player(page).locator('[data-zoom-pic]').evaluate((el) => (el as HTMLElement).style.transform)).toBe('translate(0px, 0px) scale(2.5)');
     // the mini-map: a press in its bottom-right corner moves the view there
-    const mm = (await player(page).locator('[data-minimap]').boundingBox())!;
-    await page.mouse.click(mm.x + mm.width - 2, mm.y + mm.height - 2);
-    const frame = await player(page).locator('[data-minimap-view]').evaluate((el) => ({ l: parseFloat((el as HTMLElement).style.left), t: parseFloat((el as HTMLElement).style.top) }));
-    expect(frame.l).toBeCloseTo(60, 0);
-    expect(frame.t).toBeCloseTo(60, 0);
+    // (a locator click: it fails, naming the element, if anything on the screen covers the mini-map). The mini-map is rounded
+    // (border-radius 12 px, overflow hidden): a point 3 px from the box corner is outside its shape (the video gets it), 8 px is inside
+    // and still past 80 % of both sides, the press that puts the view at its far corner.
+    const map = player(page).locator('[data-minimap]');
+    const mm = (await map.boundingBox())!;
+    await map.click({ position: { x: mm.width - 8, y: mm.height - 8 } });
+    const frame = () => player(page).locator('[data-minimap-view]').evaluate((el) => [Math.round(parseFloat((el as HTMLElement).style.left)), Math.round(parseFloat((el as HTMLElement).style.top))]);
+    await expect.poll(frame).toEqual([60, 60]);
     // keys on the focused picture: 0 back, + in, Escape back
     await box.focus();
     await page.keyboard.press('0');
@@ -251,6 +255,7 @@ test.describe('PLAYER-HA2612-2590: the camera player', () => {
     await player(page).locator('.vbadge.arr').click();
     const pop = player(page).locator('[data-arrival-pop] .pop');
     await expect(pop).toBeVisible();
+    await settle(page); // the sheet slides up: measure where it rests
     const pb = (await pop.boundingBox())!;
     const vh = page.viewportSize()!.height;
     expect(Math.round(pb.y + pb.height)).toBeGreaterThanOrEqual(vh - 1); // a bottom sheet
@@ -366,6 +371,68 @@ test.describe('PLAYER-HA2612-2590: the camera player', () => {
   });
 });
 
+// PLAYER-MINIMAP-2600 (owner follow-up of the row): a press in any corner of the mini-map is the mini-map's. The rounded clip used to sit
+// on the press area, so a press in a corner (outside the 12 px curve) went to what lay under it - the <video> of the live player, the time
+// stamp of the demo. A locator click fails, naming the element, if anything else would take the press.
+test.describe('PLAYER-MINIMAP-2600: the mini-map takes a press in each of its four corners', () => {
+  test.skip(process.env.SW_LIVE === '1', 'mocked-backend spec');
+
+  /** Zoom twice with the group's plus (x2.25), then press the four corners (3 px inside): the frame goes to that corner each time. */
+  async function pressCorners(page: Page, surface: Locator) {
+    await cam(page).locator('[data-zoom-in]').click();
+    await cam(page).locator('[data-zoom-in]').click();
+    await expect(surface.locator('[data-zoom-box]')).toHaveAttribute('data-zoom', '2.25');
+    const map = surface.locator('[data-minimap]');
+    await expect(map).toHaveClass(/show/);
+    const view = surface.locator('[data-minimap-view]');
+    const frame = () => view.evaluate((el) => [Math.round(parseFloat((el as HTMLElement).style.left)), Math.round(parseFloat((el as HTMLElement).style.top))]);
+    const end = Math.round(100 - 100 / 2.25);
+    const b = (await map.boundingBox())!;
+    // geometry is never mirrored: "right" is the picture's right in every page direction
+    const corners: [string, boolean, boolean][] = [['bottom-right', true, true], ['top-left', false, false], ['top-right', true, false], ['bottom-left', false, true]];
+    for (const [name, right, bottom] of corners) {
+      await map.click({ position: { x: right ? b.width - 3 : 3, y: bottom ? b.height - 3 : 3 }, timeout: 5_000 });
+      await expect.poll(frame, { message: `the ${name} corner`, timeout: 3_000 }).toEqual([right ? end : 0, bottom ? end : 0]);
+    }
+    return map;
+  }
+
+  test('the live player', async ({ page }) => {
+    await setup(page);
+    await openCamera(page);
+    await pressCorners(page, player(page).locator('sw-zoom-surface'));
+  });
+
+  test('the demo camera: and its time stamp never lies under or over the mini-map', async ({ page }, info) => {
+    await page.goto('/?design=a#/live/cameras/cam-1');
+    await page.waitForSelector('live-camera');
+    const surface = cam(page).locator('sw-zoom-surface[data-demo-zoom]');
+    const map = await pressCorners(page, surface);
+    await page.waitForTimeout(300); // the corner label's step up (180 ms)
+    const m = (await map.boundingBox())!;
+    for (const sel of ['.stamp', '.quality']) {
+      const l = (await cam(page).locator(`.video ${sel}`).boundingBox())!;
+      const overlap = l.x < m.x + m.width && m.x < l.x + l.width && l.y < m.y + m.height && m.y < l.y + l.height;
+      expect(overlap, `${sel} ${JSON.stringify(l)} against the mini-map ${JSON.stringify(m)}`).toBe(false);
+    }
+    await page.screenshot({ path: info.outputPath(`demo-minimap-${info.project.name}.png`) });
+  });
+
+  test('the demo camera has no dead PTZ joystick and no dead PTZ mode chips (a PTZ camera of the demo)', async ({ page }) => {
+    await page.goto('/?design=a#/live/cameras/cam-4');
+    await page.waitForSelector('live-camera');
+    await expect(cam(page).locator('[data-zoom-group]')).toBeVisible();
+    // the joystick: four arrows that moved nothing
+    await expect(cam(page).locator('.controls .joy, .controls .ptz')).toHaveCount(0);
+    await expect(cam(page).locator('[role="group"][aria-label="בקרת PTZ"]')).toHaveCount(0);
+    for (const name of ['למעלה', 'למטה', 'שמאלה', 'ימינה']) await expect(cam(page).locator(`.controls button[aria-label="${name}"]`)).toHaveCount(0);
+    // the mode chips (saved positions, auto tracking, patrol): they only changed which chip was lit
+    await expect(cam(page).locator('.modes')).toHaveCount(0);
+    await expect(cam(page).locator('sw-chip[icon="bookmark"], sw-chip[icon="target"], sw-chip[icon="route"]')).toHaveCount(0);
+    for (const words of ['מיקומים שמורים', 'מעקב אוטומטי', 'סיור']) await expect(cam(page).locator('.stage-main sw-chip', { hasText: words })).toHaveCount(0);
+  });
+});
+
 // The before / after captures of the compare page (private/planning/player_ha2612_compare_2026-11-28.html). Only with SW_SHOTS=1; the
 // same block runs on the train base (copied there), so every step that needs the new player is optional:
 //   SW_SHOTS=1 SW_SHOTS_PHASE=before|after SW_SHOTS_DIR=<dir> npx playwright test tests/evidence-player-ha2612-2590.spec.ts -g "compare captures"
@@ -378,7 +445,7 @@ test.describe('PLAYER-HA2612-2590 compare captures', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
   });
   const shot = async (page: Page, name: string, scheme: string) => {
-    await settlePage(page, { timeout: 6_000 });
+    await settlePage(page, { timeout: 6_000 }).catch(() => undefined); // live video and a countdown never settle: best effort
     await page.waitForTimeout(400);
     fs.mkdirSync(DIR, { recursive: true });
     await page.screenshot({ path: path.join(DIR, `${PHASE}-${name}-${test.info().project.name}-${scheme}.png`) });

@@ -145,13 +145,17 @@ BASELINE: dict[str, int] = {
 SERVICES_BASELINE: dict[str, int] = {
     "access_external.py": 1, "access_grants.py": 10, "access_history.py": 1, "access_request.py": 1, "automation_ops.py": 15,
     "building_scope.py": 1, "capture_lease.py": 4, "device_bulk.py": 4, "door_automation.py": 10, "door_emergency_grants.py": 1,
-    "door_run_guard.py": 1, "ha_camera_streams.py": 1, "ha_user_auth.py": 10, "intercom_adapter.py": 1, "intercom_messaging.py": 1,
+    "door_run_guard.py": 1, "ha_camera_streams.py": 1, "ha_client.py": 1, "ha_user_auth.py": 10, "intercom_adapter.py": 1, "intercom_messaging.py": 1,
     "intercom_writes.py": 2, "local_identity.py": 3, "local_passkeys.py": 4, "media_query.py": 1, "recorders/frigate_http.py": 1,
     "schedule_ops.py": 13, "service_identity.py": 3, "step_up.py": 2, "tickets/access.py": 1, "tickets/assignees.py": 2,
     "tickets/dept_handlers.py": 5, "tickets/intake.py": 3, "user_passkeys.py": 2,
 }
 # RELEASE-2570-TRAIN: schedule_ops.py 11 -> 13 - FIX-AUTOMATION3-2571 added two branches to `reason_error` (an unreadable scheduled item;
 # a grant a scheduled script / scene reaches), the same rights -> error mapping as its other branches: raised to the caller that audits.
+# RELEASE-2600-ALL: ha_client.py 0 -> 1 - WISKEY-PKG-2590's DENIED_SERVICES guard in `call_service` (403 `service_denied` for
+# hikvision_intercom.akuvox_lab_test). Not a permission refusal of a user: a fixed list of bridge services Arx promised WisKey it never
+# calls, checked inside the HA client where no principal or connection exists, so there is nobody to audit; the bridge paths that
+# call it are allow-lists and never pass that name. Pinned by test_wiskey_pkg_2590.py (refused before any request is sent).
 
 
 def _helper_audits(lines: list[str], name: str) -> bool:

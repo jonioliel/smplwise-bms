@@ -101,17 +101,16 @@ export class SwZoomSurface extends LitElement {
     .pic.instant {
       transition: none;
     }
-    /* the mini-map: on the picture, at the inline-end bottom corner, only while zoomed (owner decision 1) */
+    /* the mini-map: on the picture, at the inline-end bottom corner, only while zoomed (owner decision 1).
+       PLAYER-MINIMAP-2600: .minimap is the press area - square, unclipped, with the finger-sized margin of ::before - and .face inside it
+       is the drawn, rounded map. The rounded clip used to sit on the press area itself: a press in a corner (outside the 12 px curve)
+       fell through to whatever lay under it (the <video>, the demo's time stamp), and the margin was clipped away. */
     .minimap {
       position: absolute;
       inset-block-end: var(--sw-s-2);
       right: var(--sw-s-2);
       inline-size: calc(var(--sw-s-1) * 33);
       aspect-ratio: 16 / 9;
-      border-radius: var(--sw-r-sm);
-      overflow: hidden;
-      background: var(--sw-video-bg);
-      box-shadow: 0 0 0 calc(var(--sw-s-1) * 0.25) color-mix(in srgb, var(--sw-on-video) 55%, transparent), 0 var(--sw-s-1h) var(--sw-s-4) color-mix(in srgb, var(--sw-video-shadow-ink) 50%, transparent);
       opacity: 0;
       transform: scale(0.94);
       transform-origin: 100% 100%;
@@ -126,16 +125,27 @@ export class SwZoomSurface extends LitElement {
       left: var(--sw-s-2);
       transform-origin: 0 100%;
     }
+    /* the entrance moves only (its own transition has no opacity: the zoom level it holds never fades in); the exit fades */
     .minimap.show {
       opacity: 1;
       transform: none;
+      transition: transform 180ms var(--sw-ease-out, ease);
       pointer-events: auto;
     }
-    /* a finger-sized area around the small map */
+    /* a finger-sized area around the small map (a press there goes to the nearest edge) */
     .minimap::before {
       content: '';
       position: absolute;
       inset: calc(-1 * var(--sw-s-1h));
+    }
+    .minimap .face {
+      position: absolute;
+      inset: 0;
+      border-radius: var(--sw-r-sm);
+      overflow: hidden;
+      background: var(--sw-video-bg);
+      box-shadow: 0 0 0 calc(var(--sw-s-1) * 0.25) color-mix(in srgb, var(--sw-on-video) 55%, transparent), 0 var(--sw-s-1h) var(--sw-s-4) color-mix(in srgb, var(--sw-video-shadow-ink) 50%, transparent);
+      pointer-events: none;
     }
     .minimap canvas,
     .minimap ::slotted(*) {
@@ -187,12 +197,15 @@ export class SwZoomSurface extends LitElement {
       white-space: nowrap;
       z-index: 1;
     }
+    /* the hint text appears at once and fades only on its way out */
     .zhint.show {
       opacity: 1;
+      transition: none;
     }
     @media (prefers-reduced-motion: reduce) {
       .pic,
       .minimap,
+      .minimap.show,
       .zhint {
         transition: none;
       }
@@ -447,9 +460,11 @@ export class SwZoomSurface extends LitElement {
         @pointerup=${this.onMapUp}
         @pointercancel=${this.onMapUp}
       >
-        <slot name="map" @slotchange=${this.onMapSlot}><canvas width="160" height="90"></canvas></slot>
-        <span class="view" data-minimap-view style="left:${r.left}%;top:${r.top}%;width:${r.width}%;height:${r.height}%"></span>
-        <span class="zl">${zoomLabel(this.view.z)}</span>
+<div class="face">
+          <slot name="map" @slotchange=${this.onMapSlot}><canvas width="160" height="90"></canvas></slot>
+          <span class="view" data-minimap-view style="left:${r.left}%;top:${r.top}%;width:${r.width}%;height:${r.height}%"></span>
+          <span class="zl">${zoomLabel(this.view.z)}</span>
+        </div>
       </div>
       <div class="zhint ${this.hint ? 'show' : ''}" data-zoom-hint aria-hidden=${this.hint ? 'false' : 'true'}>${tr('להגדלה: Ctrl + גלגלת, או לחיצה כפולה')}</div>`;
   }

@@ -14,7 +14,7 @@ import type { PlanMarker } from '../map/sw-plan-canvas';
 import { navigate } from '../router';
 import { describeError } from '../api/client';
 import { isApi } from '../api/session';
-import { CERTAINTY_LABEL, EVENT_LABEL, ackEvent, confirmEventRoute, getCorrelation, getEvent, getEventRoute, listEvents, pollThumbnail, thumbnailUrl, type Certainty, type Correlation, type EventDetail, type EventRoute, type RouteConfirmResult, type VmsEvent } from '../api/events';
+import { CERTAINTY_LABEL, EVENT_LABEL, ackEvent, cameraLinkText, eventSourceText, confirmEventRoute, getCorrelation, getEvent, getEventRoute, listEvents, pollThumbnail, thumbnailUrl, type Certainty, type Correlation, type EventDetail, type EventRoute, type RouteConfirmResult, type VmsEvent } from '../api/events';
 import { Latest } from '../api/latest';
 import type { StateKind } from '../components/sw-badge';
 import { SkinController } from '../design/skin';
@@ -945,8 +945,9 @@ export class InvestigateEventDetail extends LitElement {
     const loc = ev.location;
     const where = loc ? `${loc.building_name} · ${loc.floor_name}${loc.zone ? ` / ${loc.zone}` : ''}` : null;
     const acked = !!ev.acked_at;
+    const link = cameraLinkText(ev); // EVENTS-NONHIK-2600: how the server named the camera of a home-platform event
     return html`
-      <sw-page heading=${`${label} · ${camera}`} subheading=${`${this.fmt(ev.occurred_at, true)}${ago ? ` · ${ago}` : ''} · ${SOURCE_LABEL[ev.source] ?? ev.source}`} crumbs=${`${tr('חקירה')} | ${tr('אירועים')} | ${label}`} wide>
+      <sw-page heading=${`${label} · ${camera}`} subheading=${`${this.fmt(ev.occurred_at, true)}${ago ? ` · ${ago}` : ''} · ${eventSourceText(ev, SOURCE_LABEL)}`} crumbs=${`${tr('חקירה')} | ${tr('אירועים')} | ${label}`} wide>
         <sw-button slot="actions" variant=${acked ? 'ghost' : 'primary'} icon="check" data-ack ?disabled=${acked || this.busy} @click=${() => this.ack()}>${acked ? tr('טופל') : tr('סמן כטופל')}</sw-button>
         <sw-button slot="actions" icon="case" data-add-to-case @click=${() => (this.casePick = { kind: 'event', event_id: ev.id })}>${tr('הוסף לתיק')}</sw-button>
         ${mayOpenFromEvent(incidentsModuleOn()) ? html`<sw-button slot="actions" icon="warning" data-open-incident ?disabled=${this.busy} @click=${() => void this.openLive(ev.id)}>${incText('fromEvent')}</sw-button>` : nothing}
@@ -979,7 +980,7 @@ export class InvestigateEventDetail extends LitElement {
                 <div><dt>${tr('סוג')}</dt><dd>${label}${ev.confidence === 'inferred' ? ` · ${tr('נגזר')}` : ''}</dd></div>
                 <div><dt>${tr('משך')}</dt><dd>${this.duration(ev)}${ev.count > 1 ? ` · ${tr('{n} חזרות', { n: ev.count })}` : ''}</dd></div>
                 <div class="wide"><dt>${tr('מיקום')}</dt><dd data-where>${where ?? (ev.camera_id ? tr('המצלמה עדיין לא מוצבת על תוכנית') : '—')}</dd></div>
-                <div class="wide"><dt>${tr('מקור')}</dt><dd>${SOURCE_LABEL[ev.source] ?? ev.source}${ev.camera_id ? html` · ${camera}` : nothing}</dd></div>
+                <div class="wide"><dt>${tr('מקור')}</dt><dd data-event-source>${eventSourceText(ev, SOURCE_LABEL)}${ev.camera_id ? html` · ${camera}` : nothing}${link ? html`<small class="rel" data-camera-link> · ${link}</small>` : nothing}</dd></div>
               </dl>
               ${this.renderTech(ev)}
               ${loc && loc.has_plan && this.bundle

@@ -25,9 +25,11 @@
     "evidence-local-user-create-2438.spec.ts": "opens its own 1440x900 context and takes desktop evidence; the phone project repeated the same run",
     "evidence-event-structure.spec.ts": "live evidence with a fixed 1000 px probe, header names the desktop project only; no phone checks",
     "evidence-shared-space.spec.ts": "plan editor evidence, the editor is not offered on a phone; desktop project only",
-    "evidence-plan-studio-stairs.spec.ts": "plan editor evidence, the editor is not offered on a phone; desktop project only"
+    "evidence-plan-studio-stairs.spec.ts": "plan editor evidence, the editor is not offered on a phone; desktop project only",
+    "sticky-bar-2582.spec.ts": "sets its own desktop viewports (1920 / 1366 and an HA-ingress-sized iframe), one project is enough; the phone has its own sticky pair row and the bottom sheet"
   },
   "tabletAlso": [
+    "sticky-bar-2582.spec.ts",
     "evidence-announce-297.spec.ts",
     "evidence-announceb-295.spec.ts",
     "evidence-brand-tv.spec.ts",

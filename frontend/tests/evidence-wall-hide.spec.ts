@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { pickCount } from './wall-count-helpers';
 
 // Owner request 2026-09-30: "סידור הקיר" can leave a camera out of the wall ("מוצגת" off). Against a mocked backend
 // (page.route on api/v1, cameras kept in the test and PATCHed): the dialog's per-row switch, hidden rows listed last and
@@ -97,10 +98,10 @@ test.describe('wall arrangement: "מוצגת" per camera', () => {
     await expect(page.locator('live-wall')).not.toContainText('מתוך');
     await page.screenshot({ path: test.info().outputPath('wall-hide-wall.png') });
     // a smaller layout than the visible cameras: the hidden one is out of both numbers
-    await page.locator('live-wall .layouts button', { hasText: /^2$/ }).click();
+    await pickCount(page, '2'); // CAMWALL-SCALE-2590: the layout is a dropdown now
     await expect(page.locator('live-wall sw-camera-tile[data-cam]')).toHaveCount(2);
     await expect(page.locator('live-wall')).toContainText('מוצגות 2 מתוך 4 מצלמות');
-    await page.locator('live-wall .layouts button[data-count="all"]').click();
+    await pickCount(page, 'all');
 
     // the kiosk "all" follows the wall arrangement; an address with its own camera list still reaches the hidden camera
     await page.goto('about:blank');

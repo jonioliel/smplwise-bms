@@ -59,11 +59,18 @@ SCOPES = ("building", "area")
 VARIANTS = ("desktop", "phone")
 BUILDING_ID = "main"
 COLUMNS = {"desktop": 12, "phone": 4}
-MAX_BODY = 64 * 1024
+# AREA-CAMS-LIMITS-2590: 256 KiB (was 64). An area of 128 camera cards (MAX_CAMERA_CARDS) with long titles and long Home Assistant
+# camera ids is about 60 KiB on its own, before the domain cards and their tiles: 64 KiB refused real layouts. Still far below the
+# app-wide 1 MiB JSON limit (body_limit.DEFAULT_MAX); tests/test_area_cams_limits_2590.py builds the worst case
+# (and tests/test_area_cams_paging_2600.py, AREA-CAMS-PAGING-2600's twin of the same limits).
+MAX_BODY = 256 * 1024
 ENTITY_ID_RE = re.compile(r"^[a-z_]{1,64}\.[A-Za-z0-9_]{1,200}$")
 MAX_HIDDEN_ENTITIES = 200
 MAX_ITEMS = 300
-MAX_ROW = 4000  # in 8 px rows: 32 000 px, far below anything a screen shows
+# In 8 px rows: 72 000 px. AREA-CAMS-LIMITS-2590: was 4000 - the phone layout stacks every card in one column, and 128 camera
+# cards of the default height (34 + 2 rows each) reach row 4608 alone. Kept below 10 000 so y + h (h <= MAX_SPAN_ROWS) stays
+# inside every browser's CSS grid line limit (Firefox clamps at 10 000 lines).
+MAX_ROW = 9000
 MAX_SPAN_ROWS = 400
 ID_RE = re.compile(r"^[A-Za-z0-9_.-]{1,128}$")
 BUILDING_KEY_RE = re.compile(r"^(floor|area):[A-Za-z0-9_.-]{1,128}$")
@@ -89,7 +96,7 @@ TileSize = Literal["s", "m", "l"]
 # frontend/src/screens/devices-layout.ts (tests/test_device_layouts.py compares the two).
 TILE_COLS = {"lighting": 2, "switches": 2, "climate": 2, "heating": 2, "covers": 2, "security": 2, "media": 2, "sensors": 2}
 MAX_TILES = 200
-MAX_CAMERA_CARDS = 12  # per area screen: more than a screen can stream anyway (media.max_live_sessions)
+MAX_CAMERA_CARDS = 128  # per area screen (owner 09.12: was 12). Only the cards in view stream, within media.max_live_sessions (api/camera-card.ts cardBudget); the rest show their snapshot.
 CAMERA_KEY_RE = re.compile(r"^camera:[A-Za-z0-9_-]{1,32}$")
 MAX_TILE_ORDER = 999
 LAYOUT_VERSION = 2  # the schema version this server writes tiles with; 1 = the 6b layout (no tiles)

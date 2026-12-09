@@ -8,15 +8,17 @@ import { describeError } from '../api/client';
 import { deleteInstallerLogo, downloadInstallerPack, getInstaller, importInstallerPack, putInstaller, uploadInstallerLogo, type InstallerFull } from '../api/brand';
 import { can, isApi } from '../api/session';
 import { BRAND_PRESETS } from '../design/brand';
-import { brandLogo, installerFromView, setBrandView, type InstallerState, type LogoVariant } from '../design/brand-logo';
+import { INSTALLER_PLACEMENTS, INSTALLER_SCREENS, brandLogo, installerFromView, installerSlot, setBrandView, type InstallerPlacement, type InstallerScreens, type InstallerState, type LogoVariant } from '../design/brand-logo';
 import { t, type I18nKey } from '../i18n/he';
 import { settingsStyles } from '../styles/settings';
 import '../components/sw-toggle';
 import { switchPress } from '../components/sw-toggle';
 import { live } from 'lit/directives/live.js';
 import { ToastController } from '../components/toast-controller';
+import '../components/sw-segmented';
+import type { SegmentedChange } from '../components/sw-segmented';
 
-type Tab = 'profile' | 'logos' | 'pack' | 'preview';
+type Tab = 'profile' | 'logos' | 'place' | 'pack' | 'preview';
 const ACCEPT = 'image/png,image/svg+xml,image/webp,image/jpeg,.png,.svg,.webp,.jpg,.jpeg';
 const PACK_ACCEPT = 'application/zip,.zip';
 const PRESET_IDS = Object.keys(BRAND_PRESETS);
@@ -27,14 +29,20 @@ interface Draft {
   name: string;
   contact: string;
   accent: string;
+  /** LOGO-INSTALLER-2590 */
+  placement: InstallerPlacement;
+  screens: InstallerScreens;
 }
-const draftOf = (w: InstallerState): Draft => ({ enabled: w.enabled, name: w.name, contact: w.contact, accent: w.accent });
+const draftOf = (w: InstallerState): Draft => ({ enabled: w.enabled, name: w.name, contact: w.contact, accent: w.accent, placement: w.placement, screens: w.screens });
 
 /**
  * הגדרות › כללי › מראה המערכת › מיתוג מתקין (WHITELABEL097-295). One tabbed card that never scrolls inside: (1) the installer's name,
  * contact line, accent (a preset only) and the master switch (OFF by default), (2) the light and dark logo, (3) the customer pack
  * (export a zip / import one from another installation), and a preview column (a fourth tab on a narrow screen) that draws the sign-in
- * card head from the UNSAVED draft. The installer's identity is added beside SmplWise's; there is no option that hides SmplWise.
+ * card head from the UNSAVED draft. LOGO-INSTALLER-2590: a "placement and screens" tab - beside the developer logo or beside the SmplWise
+ * logo, on every screen or on the sign-in page and the home screen only - whose preview draws the top row of the home screen and of an
+ * inner screen from the draft (in the preview column on a wide screen, under the two choices on a narrow one).
+ * The installer's identity is added beside SmplWise's; there is no option that hides SmplWise.
  */
 @customElement('system-brand-installer')
 export class SystemBrandInstaller extends LitElement {
@@ -59,7 +67,7 @@ export class SystemBrandInstaller extends LitElement {
   @state() private warnings: string[] = [];
 
   static styles = [settingsStyles, css`
-    :host { display: block; --bi-dark-ink: #e8edf7; /* COLOR-LITERAL-A-2480: the dark preview's ink, written once */ }
+    :host { display: block; --bi-dark-ink: #e8edf7; /* COLOR-LITERAL-A-2480: the dark preview's ink, written once */ --bi-light-ink: #1d2433; /* the light preview's ink, written once (RELEASE-2590-ALL) */ --bi-stub: color-mix(in srgb, var(--bi-light-ink) 55%, transparent); }
     .bcard { display: flex; flex-direction: column; gap: 10px; }
     .top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .tabs { display: inline-flex; align-self: flex-start; gap: 2px; padding: 3px; border-radius: var(--sw-r-md); background: var(--sw-surface-3); max-inline-size: 100%; overflow-x: auto; scrollbar-width: none; }
@@ -98,11 +106,11 @@ export class SystemBrandInstaller extends LitElement {
     .lbox .lt .sp { flex: 1; }
     .acts { display: flex; gap: 6px; flex-wrap: wrap; }
     .tile { display: grid; place-items: center; min-block-size: 84px; border: 1px solid var(--sw-border-strong); border-radius: var(--sw-r-md); padding: 12px; }
-    .tile.light, .mini.l { background: #ffffff; }
+    .tile.light, .mini.l, .hbar { background: #ffffff; }
     .tile.dark, .mini.d { background: #0d1220; color: var(--bi-dark-ink); }
     .drop { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-block-size: 84px; padding: 8px; border: 1.5px dashed var(--sw-border-strong); border-radius: var(--sw-r-md); color: var(--sw-text-2); font-size: var(--sw-fs-sm); text-align: center; }
     .meta { font-size: var(--sw-fs-xs); color: var(--sw-text-3); }
-    .mini { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px 10px; border-radius: var(--sw-r-md); border: 1px solid var(--sw-border-strong); text-align: center; color: #1d2433; }
+    .mini { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px 10px; border-radius: var(--sw-r-md); border: 1px solid var(--sw-border-strong); text-align: center; color: var(--bi-light-ink); }
     .mini.d { color: var(--bi-dark-ink); }
     .mini b { font-size: var(--sw-fs-sm); overflow-wrap: anywhere; unicode-bidi: plaintext; }
     .mini span.c { font-size: var(--sw-fs-xs); opacity: 0.8; overflow-wrap: anywhere; unicode-bidi: plaintext; }
@@ -113,6 +121,22 @@ export class SystemBrandInstaller extends LitElement {
     .chip { display: inline-flex; border-radius: var(--sw-r-pill); padding: 2px 9px; font-size: var(--sw-fs-xs); background: var(--sw-surface-3); color: var(--sw-text-2); }
     .chip.ok { background: var(--sw-success-soft); color: var(--sw-success-text); }
     input[type='file'] { display: none; }
+    /* LOGO-INSTALLER-2590: the two choices are sw-segmented keys, as on the developer-logo card; a phone fills the row evenly */
+    sw-segmented { align-self: flex-start; }
+    @media (max-width: 37.4375em) { sw-segmented { display: flex; align-self: stretch; --sw-seg-key-flex: 1 1 auto; } }
+    .fld .now { font-size: var(--sw-fs-sm); color: var(--sw-text-2); }
+    /* the top-row preview: a fixed light surface (as the sign-in minis), the page title and the search pill as stubs */
+    .hdemo { display: flex; flex-direction: column; gap: var(--sw-s-2); min-inline-size: 0; }
+    .pnl .hdemo { display: none; }
+    @media (max-width: 56.1875em) { .pnl .hdemo { display: flex; } }
+    .hrow { display: flex; flex-direction: column; gap: calc(var(--sw-s-1h) / 2); min-inline-size: 0; }
+    /* RELEASE-2590-ALL: the preview's sizes on the design tokens (design ratchet); its light surface shares the .tile.light rule above */
+    .hbar { display: flex; align-items: center; gap: var(--sw-s-2); min-block-size: calc(var(--sw-s-4h) + var(--sw-s-5)); padding: calc(var(--sw-s-5) / 4) calc(var(--sw-s-5) / 2); border: thin solid var(--sw-border-strong); border-radius: var(--sw-r-md); color: var(--bi-light-ink); overflow: hidden; }
+    .hbar .ttl { flex: none; inline-size: calc(var(--sw-s-5) * 1.5); block-size: calc(var(--sw-s-3h) / 2); border-radius: var(--sw-r-pill); background: var(--bi-stub); opacity: 0.45; }
+    .hbar .sp { flex: 1; }
+    .hbar .pill { flex: none; inline-size: calc(var(--sw-s-4h) + var(--sw-s-5)); block-size: var(--sw-s-4h); border-radius: var(--sw-r-pill); border: thin solid var(--bi-stub); opacity: 0.5; }
+    .hbar .iph { flex: none; display: inline-flex; align-items: center; max-inline-size: calc(var(--sw-s-6) * 3); block-size: var(--sw-s-4h); padding: 0 var(--sw-s-1h); border: thin dashed var(--bi-stub); border-radius: var(--sw-r-xs); font-size: var(--sw-fs-2xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; unicode-bidi: plaintext; }
+    .hrow .cap { margin: 0; text-align: start; }
   `];
 
   connectedCallback() {
@@ -303,6 +327,42 @@ export class SystemBrandInstaller extends LitElement {
       </div>`;
   }
 
+  /** LOGO-INSTALLER-2590: where the installer logo sits and on which screens; each choice says in one line what it does. */
+  private renderPlace() {
+    const d = this.draft;
+    return html`<div class="fld"><span class="lbl">${t('whiteLabel.placementLabel')}</span>
+        <sw-segmented label=${t('whiteLabel.placementLabel')} data-wl-placement value=${d.placement} ?disabled=${!this.canEdit}
+          .options=${INSTALLER_PLACEMENTS.map((v) => ({ value: v, label: t(`whiteLabel.placement_${v}` as I18nKey), attrs: { 'data-placement': v } }))}
+          @change=${(e: CustomEvent<SegmentedChange>) => this.set('placement', e.detail.value as InstallerPlacement)}></sw-segmented>
+        <span class="now" data-wl-placement-hint>${t(`whiteLabel.placementHint_${d.placement}` as I18nKey)}</span></div>
+      <div class="fld"><span class="lbl">${t('whiteLabel.screensLabel')}</span>
+        <sw-segmented label=${t('whiteLabel.screensLabel')} data-wl-screens value=${d.screens} ?disabled=${!this.canEdit}
+          .options=${INSTALLER_SCREENS.map((v) => ({ value: v, label: t(`whiteLabel.screens_${v}` as I18nKey), attrs: { 'data-screens': v } }))}
+          @change=${(e: CustomEvent<SegmentedChange>) => this.set('screens', e.detail.value as InstallerScreens)}></sw-segmented>
+        <span class="now" data-wl-screens-hint>${t(`whiteLabel.screensHint_${d.screens}` as I18nKey)}</span></div>
+      ${this.renderHeaderDemo()}`;
+  }
+
+  /** The top row of the home screen and of an inner screen, from the draft: the developer logo on its side (the logo card's choice), the
+   * installer logo where the draft puts it (a dashed stand-in with the name while no installer file is stored), the SmplWise logo at the end. */
+  private renderHeaderDemo() {
+    const w: InstallerState = { ...this.saved, ...this.draft, enabled: true };
+    const start = brandLogo().logoSide === 'start';
+    const hasFile = !!(w.files.light || w.files.dark);
+    const inst = hasFile
+      ? html`<sw-brand kind="installer" .h=${18} .maxw=${64} scheme="light" decorative .previewMode=${'file'} .previewState=${{ wl: w }} .previewSize=${'m'}></sw-brand>`
+      : html`<span class="iph" data-wl-demo-installer>${w.name || t('whiteLabel.alt')}</span>`;
+    const bar = (where: 'home' | 'inner') => {
+      const slot = installerSlot(w, where === 'home');
+      const company = html`<sw-brand kind="company" .h=${18} .maxw=${56} scheme="light" decorative .previewSize=${'m'}></sw-brand>${slot === 'company' ? inst : nothing}`;
+      return html`<div class="hrow"><div class="hbar" data-wl-bar=${where} data-slot=${slot ?? 'none'}>
+          ${start ? html`${company}<i class="ttl"></i><span class="sp"></span>` : html`<i class="ttl"></i><span class="sp"></span>${company}`}
+          <span class="pill"></span>${slot === 'product' ? inst : nothing}<sw-brand kind="product" .h=${16} scheme="light" decorative .previewSize=${'m'}></sw-brand></div>
+        <span class="cap">${t(where === 'home' ? 'whiteLabel.previewHome' : slot ? 'whiteLabel.previewInner' : 'whiteLabel.previewInnerNone')}</span></div>`;
+    };
+    return html`<div class="hdemo" data-wl-header-demo>${bar('home')}${bar('inner')}<span class="muted">${t('whiteLabel.previewSigninNote')}</span></div>`;
+  }
+
   private renderMini(scheme: 'light' | 'dark') {
     const w = { ...this.saved, ...this.draft, enabled: true };
     const hex = w.accent === 'default' ? 'var(--sw-accent)' : BRAND_PRESETS[w.accent];
@@ -314,7 +374,8 @@ export class SystemBrandInstaller extends LitElement {
   }
 
   render() {
-    const tabs: [Tab, I18nKey][] = [['profile', 'whiteLabel.tabProfile'], ['logos', 'whiteLabel.tabLogos'], ['pack', 'whiteLabel.tabPack'], ['preview', 'whiteLabel.tabPreview']];
+    const tabs: [Tab, I18nKey][] = [['profile', 'whiteLabel.tabProfile'], ['logos', 'whiteLabel.tabLogos'], ['place', 'whiteLabel.tabPlace'], ['pack', 'whiteLabel.tabPack'], ['preview', 'whiteLabel.tabPreview']];
+    const placeTab = this.tab === 'place';
     return html`<sw-card data-wl-card>
       <div class="bcard">
         <div class="top"><div><div style="font-size:var(--sw-fs-lg);font-weight:var(--sw-fw-semibold);color:var(--sw-heading)">${t('whiteLabel.heading')}</div>
@@ -331,11 +392,13 @@ export class SystemBrandInstaller extends LitElement {
           <div style="min-inline-size:0">
             <section class=${`pnl ${this.tab === 'profile' ? 'on' : ''}`} data-wl-panel="profile">${this.renderProfile()}</section>
             <section class=${`pnl ${this.tab === 'logos' ? 'on' : ''}`} data-wl-panel="logos">${this.renderLogos()}</section>
+            <section class=${`pnl ${placeTab ? 'on' : ''}`} data-wl-panel="place">${this.renderPlace()}</section>
             <section class=${`pnl ${this.tab === 'pack' ? 'on' : ''}`} data-wl-panel="pack">${this.renderPack()}</section>
           </div>
           <aside class=${`side ${this.tab === 'preview' ? 'on' : ''}`} data-wl-panel="preview" aria-label=${t('whiteLabel.previewTitle')}>
-            <b>${t('whiteLabel.previewTitle')} · ${t('whiteLabel.previewLogin')}</b>
-            ${this.renderMini('light')}${this.renderMini('dark')}
+            ${placeTab
+              ? html`<b>${t('whiteLabel.previewTitle')} · ${t('whiteLabel.previewPlace')}</b>${this.renderHeaderDemo()}`
+              : html`<b>${t('whiteLabel.previewTitle')} · ${t('whiteLabel.previewLogin')}</b>${this.renderMini('light')}${this.renderMini('dark')}`}
             ${this.draft.enabled ? nothing : html`<span class="muted" data-wl-previewoff>${t('whiteLabel.previewOff')}</span>`}
           </aside>
         </div>

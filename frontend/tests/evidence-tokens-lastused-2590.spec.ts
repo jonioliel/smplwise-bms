@@ -1,4 +1,4 @@
-import { test, expect, type Page, type Route } from '@playwright/test';
+import { test, expect, type Locator, type Page, type Route } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ADMIN, installFrigate, newFrigateMock } from './frigate-mocks';
@@ -57,7 +57,7 @@ const PARTNER_TOKEN = { id: 'ptk_0123456789abcdef', client_id: 'pcl_1', label: '
   created_at: '2026-11-01T08:00:00Z', expires_at: '2027-01-30T08:00:00Z', last_used_at: iso(12), last_used_addr: NET_PARTNER, request_count: 42, revoked_at: null,
   state: 'active', owner_gone: false };
 
-async function partnerCard(page: Page) {
+async function partnerCard(page: Page, query = '') {
   await installFrigate(page, newFrigateMock({ perms: [...ADMIN, 'partner.manage'] }));
   await page.route('**/api/v1/partners/**', (r) => {
     const p = new URL(r.request().url()).pathname.replace(/^.*\/api\/v1\/partners\//, '');
@@ -68,13 +68,21 @@ async function partnerCard(page: Page) {
     if (p === 'options') return json(r, { sites: [], buildings: [], floors: [], departments: [], templates: [] });
     return json(r, { items: [] });
   });
-  await gotoApp(page, '/?design=a#/system/setup');
+  await gotoApp(page, `/?design=a${query}#/system/setup`);
   const card = page.locator('sw-app system-setup sw-partner-api-card');
   await expect(card.locator('[data-partner-tab="tokens"]')).toBeVisible({ timeout: 20_000 });
   await card.locator('[data-partner-tab="tokens"]').click();
   await expect(card.locator('[data-partner-token]')).toBeVisible();
   return card;
 }
+
+/** The element that holds the network text (the `<bdi>` inside the marker, or the marker itself): its direction and bidi isolation. */
+const netDir = (row: Locator) =>
+  row.locator('[data-last-used-addr]').evaluate((el) => {
+    const net = el.tagName === 'BDI' ? el : el.querySelector('bdi');
+    const cs = net ? getComputedStyle(net) : null;
+    return [cs?.direction, cs?.unicodeBidi];
+  });
 
 test('My Account › Security: every key list shows "last used" with the masked network, in the same form', async ({ page }) => {
   skipTablet();
@@ -99,9 +107,8 @@ test('My Account › Security: every key list shows "last used" with the masked 
   await expect(pk.locator('[data-last-used-addr]')).toHaveAttribute('title', 'כתובת חלקית (רשת בלבד)');
   await expect(pk).toContainText('שימוש אחרון');
 
-  // a network is never mirrored: the address reads left to right inside the RTL row
-  const dir = await dk.locator('[data-last-used-addr]').evaluate((el) => getComputedStyle(el).unicodeBidi);
-  expect(dir).toBe('isolate');
+  // a network is never reordered: the address itself is laid out left to right inside the RTL row (an IPv6 /48 was not)
+  for (const loc of [app, tokens.locator('[data-kind="long_lived"]'), dk, pk]) expect(await netDir(loc)).toEqual(['ltr', 'isolate']);
 });
 
 test('My Account › Security: a key never used shows no address', async ({ page }) => {
@@ -120,6 +127,7 @@ test('Settings › Connections › Partner interface: a token shows "last used" 
   await expect(row.locator('[data-last-used-addr]')).toHaveText(NET_PARTNER);
   await expect(row.locator('[data-last-used-addr]')).toHaveAttribute('title', 'כתובת חלקית (רשת בלבד)');
   await expect(row).toContainText('שימוש אחרון');
+  expect(await netDir(row)).toEqual(['ltr', 'isolate']);
 });
 
 // ---------------------------------------------------------------- compare-page pictures (SW_SHOTS_DIR only; before and after builds)
@@ -136,7 +144,8 @@ test('shots: account security and partner tokens, light and dark', async ({ page
     await a.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
     await installMfaMock(a);
     await accountLists(a);
-    const { sec } = await openSecurity(a);
+    const { sec } = await openSecurity(a, `&scheme=${scheme}`); // ACCOUNT-DARK-2600: the scheme itself, not only prefers-color-scheme
+    await expect(a.locator('html')).toHaveAttribute('data-theme', scheme);
     for (const [name, sel] of [['tokens', 'sw-access-tokens'], ['device-keys', 'sw-device-keys'], ['passkeys', 'sw-passkeys']] as const) {
       const el = sec.locator(sel);
       await el.scrollIntoViewIfNeeded();
@@ -146,7 +155,8 @@ test('shots: account security and partner tokens, light and dark', async ({ page
     await a.close();
     const b = await page.context().newPage();
     await b.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
-    const card = await partnerCard(b);
+    const card = await partnerCard(b, `&scheme=${scheme}`);
+    await expect(b.locator('html')).toHaveAttribute('data-theme', scheme);
     await card.locator('[data-partner-token]').scrollIntoViewIfNeeded();
     await b.waitForTimeout(300);
     await card.locator('[data-partner-token]').screenshot({ path: path.join(SHOTS, `partner-${vp}-${scheme}.png`) });

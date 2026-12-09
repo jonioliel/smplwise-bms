@@ -3,7 +3,9 @@
  * station's details. Pure functions (no DOM, no request), the same rules as the backend's services/wiskey_station_caps.py `can`:
  *
  * - `not_reported` (an older WisKey, or an older backend): today's behaviour - every action is offered, as before;
- * - `unavailable` (WisKey offers the report but it could not be read): nothing that needs a capability is offered;
+ * - `unavailable` (WisKey offers the report but it could not be read): with `fallback` (nothing verified before and the administrator's
+ *   switch `access.station_caps_only_when_read` on - the default) today's behaviour, with a note that the capabilities could not be read
+ *   (`capsNote`; review fixes, Fable 09.12, finding 2); without it nothing that needs a capability is offered;
  * - `reported`: an action is offered only when its capability is `supported`. A station without an entry, an unknown manufacturer or a
  *   newer report format offers nothing; a relay is offered only when the reported relay count includes it.
  *
@@ -55,22 +57,31 @@ export interface Gate {
 export interface CapsView {
   mode: CapsMode;
   stale: boolean;
+  /** `unavailable` only: keep today's behaviour (the backend's `fallback`). */
+  fallback: boolean;
   fetchedAt: string | null;
   stations: ReadonlyMap<string, StationCapabilities>;
 }
 
 /** Today's behaviour (nothing read yet, or an older WisKey / backend). */
-export const LEGACY_VIEW: CapsView = { mode: 'not_reported', stale: false, fetchedAt: null, stations: new Map() };
+export const LEGACY_VIEW: CapsView = { mode: 'not_reported', stale: false, fallback: false, fetchedAt: null, stations: new Map() };
 
 export function capsView(reply: StationCapsReply | null | undefined): CapsView {
   if (!reply) return LEGACY_VIEW;
   const mode: CapsMode = reply.mode === 'reported' || reply.mode === 'unavailable' ? reply.mode : 'not_reported';
-  return { mode, stale: reply.stale === true, fetchedAt: reply.fetched_at ?? null, stations: new Map((reply.stations ?? []).map((s) => [s.station_id, s])) };
+  return {
+    mode,
+    stale: reply.stale === true,
+    fallback: mode === 'unavailable' && reply.fallback === true,
+    fetchedAt: reply.fetched_at ?? null,
+    stations: new Map((reply.stations ?? []).map((s) => [s.station_id, s])),
+  };
 }
 
 /** Whether `capability` of the station may be offered. `index` (relays only): the relay's physical index (1, 2). */
 export function can(view: CapsView, stationId: string, capability: Capability, index?: number): Gate {
   if (view.mode === 'not_reported') return { allowed: true, reason: 'not_reported' };
+  if (view.mode === 'unavailable' && view.fallback) return { allowed: true, reason: 'not_read' }; // never read: today's behaviour
   if (view.mode !== 'reported') return { allowed: false, reason: 'not_read' };
   const st = view.stations.get(stationId);
   if (!st) return { allowed: false, reason: 'station_not_reported' };
@@ -104,6 +115,13 @@ export type ActionWord = keyof StationCapsText['actions'];
 export function blockedText(action: ActionWord, gate: Gate, text: StationCapsText = sct()): string {
   const reason = gate.reason ? text.reasons[gate.reason] : text.reasons.unknown;
   return fill(text.blocked, { action: text.actions[action], reason });
+}
+
+/** The note a screen shows while WisKey offers the capabilities but they could not be read: with `fallback` the actions are offered as
+ * before, without it they are not. '' when there is nothing to say. */
+export function capsNote(view: CapsView, text: StationCapsText = sct()): string {
+  if (view.mode !== 'unavailable') return '';
+  return view.fallback ? text.unread.fallback : text.unread.strict;
 }
 
 /** The reason alone (a button's tooltip). */
@@ -158,7 +176,7 @@ export function capsRow(view: CapsView, stationId: string, text: StationCapsText
   const empty = { provider: null, checkedAt: null, relays: null, stale: false, chips: [] as Chip[], model: '', firmware: '', healthSource: '', readOnly: false };
   if (view.mode === 'not_reported') return { ...empty, status: 'not_reported', note: r.notReported };
   const st = view.stations.get(stationId);
-  if (view.mode !== 'reported' || !st) return { ...empty, status: 'not_read', note: view.mode === 'reported' ? text.reasons.station_not_reported : r.notRead };
+  if (view.mode !== 'reported' || !st) return { ...empty, status: 'not_read', note: view.mode === 'reported' ? text.reasons.station_not_reported : capsNote(view, text) || r.notRead };
   const provider = st.provider_known && st.provider ? (text.providers as Record<string, string>)[st.provider] ?? st.provider : r.providerUnknown;
   const readOnly = readOnlyStation(st);
   // a read-only station shows the chips of what it can offer in this version only (a write it reports would read as on offer)

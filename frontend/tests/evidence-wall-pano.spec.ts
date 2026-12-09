@@ -162,7 +162,7 @@ async function openWall(page: Page, opts: { rtc: Record<string, RtcMode>; transp
       });
       return json({ cameras: [cam('c1', 0, false, 'Gate'), cam('c2', 1, true, 'Street')], recorder: null, can_sync: false, media: {} });
     }
-    if (p === 'settings') return json({ settings: { 'media.transport_default': opts.transport, 'media.max_live_sessions': 16, 'media.wall_profile': 'sub', 'snapshots.max_age_s': 60 }, can_edit: false });
+    if (p === 'settings') return json({ settings: { 'media.transport_default': opts.transport, 'media.wall_mse_fallback': 'false', 'media.max_live_sessions': 16, 'media.wall_profile': 'sub', 'snapshots.max_age_s': 60 }, can_edit: false });
     if (/^cameras\/[^/]+\/snapshot\.jpg$/.test(p)) return route.fulfill({ status: 200, contentType: 'image/jpeg', body: GIF });
     return json({ code: 'not_found', user_message: 'לא נמצא', retryable: false, correlation_id: '', details: {} }, 404);
   });

@@ -133,7 +133,11 @@ test('a tab is drawn only after its chunk landed; a failed fetch offers a retry'
 // settings card (CR-UI-POLISH-2443: its table i18n/msg/api-plan-view.ts +3.4 kB, api/plan-view.ts read through tr() +2.7 kB) and the
 // translated / restyled shared settings styles and map texts (styles/settings.ts, i18n/msg/map.ts), partly offset by modules that
 // moved to the entry chunk. New budget: the measured size plus about five percent (docs/changes/RELEASE-2438-TRAIN.md section 11).
-const OWN_BUDGET = 540_000;
+// RELEASE-2590-ALL (09.12): 37 modules, 546,728 B - no new module and no card back in the chunk; three of its own files grew with the
+// rows' settings: screens/system-brand-installer.ts +6.5 kB (LOGO-INSTALLER-2590, the installer logo's placement), screens/
+// system-diagnostics.ts +6.1 kB (CAMWALL-SCALE-2590 wall page budget, WEBRTC-REACH-2590 "WebRTC outside the site" section) and api/
+// brand.ts +0.2 kB. New budget: the measured size plus about five percent (docs/changes/RELEASE-2590-ALL.md, runner prep).
+const OWN_BUDGET = 575_000;
 
 test('source-size budget of the settings screen\'s own chunk', () => {
   const eager = closure(['main.ts']);

@@ -81,6 +81,7 @@ def test_register_push_token_mode_and_address_mode(settings, monkeypatch):
     class FakeListener:
         def __init__(self, sources, sink, host, port, tokens=None):
             self.sources, self.tokens = dict(sources), dict(tokens or {})
+            self.recorder_addresses = {}  # SEC-2590-FIXES finding 2: registered recorder addresses (slot priority only)
             started.append(port)
 
         def start(self):
@@ -96,6 +97,7 @@ def test_register_push_token_mode_and_address_mode(settings, monkeypatch):
         rx = pe._register_push(L(settings_for(settings), "nvr-2"), None)
         assert rx is not None and started == [18091]
         assert pe._PUSH.tokens[pe.push_token(settings, "nvr-2")][0] is rx and pe._PUSH.sources == {}
+        assert pe._PUSH.recorder_addresses == {"192.0.2.50": rx}, "token mode: the address keeps its slots, it authenticates nothing"
         rx3 = pe._register_push(L(settings_for(settings, push_auth="address"), "nvr-3"), None)
         assert pe._PUSH.sources["192.0.2.50"] is rx3
         assert started == [18091], "one listener for every recorder"

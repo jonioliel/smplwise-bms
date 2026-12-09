@@ -10,7 +10,8 @@ import { api, ApiError, describeError, post, put } from '../api/client';
 import { can, canAnywhere, cap, isApi } from '../api/session';
 import { visibleRecorderGroups } from '../api/camera-visibility';
 import { CARD_QUALITIES, CARD_QUALITY_LABEL, cameraSources, isCardQuality, type CardQuality } from '../api/camera-card';
-import { cameraCardDefinition } from './devices-camera-card';
+import { cameraCardDefinition, layoutTitle } from './devices-camera-card';
+import { MAX_AREA_CAMERAS, cameraKeys as newCameraKeys, camerasFirst, placeBatch } from './area-cam-pages';
 import { registerScreenEdit } from '../shell/screen-edit';
 import { phoneRestricted } from '../shell/phone';
 import type { CameraSource } from '../api/camera-card';
@@ -19,6 +20,7 @@ import { BULK_LOOK_LABEL, BULK_LOOKS, SECTION_BULK, type BulkLook } from './devi
 import { getEntityPool, type PoolEntity } from '../api/devices';
 import { tr } from '../i18n/msg/devices';
 import { gridsKey, jsonClone } from './devices-shared'; // CR-G1-HOME-AREA-2440 (06:PERF-6, 06:DUP-10)
+import { loadCameraPicker } from './camera-picker-lazy'; // RELEASE-2600-ALL: the camera dialog's picker is a chunk of its own
 import { bulkSelect, CARD_TYPES, CARDS_VERSION, findSlot, groupPicks, isCardType, libraryTypes, newCardKey, nextTitle, type AreaEntity, type PickEntity } from './devices-layout-cards';
 
 /**
@@ -156,6 +158,8 @@ export const COLS: Record<LayoutVariant, number> = { desktop: 12, phone: 4 };
 const ROW_PX = 8;
 /** The gap left between cards the editor places (2 rows = 16 px). */
 const GAP_ROWS = 2;
+/** The lowest row an item may start on - the server's MAX_ROW (routers/device_layouts.py; AREA-CAMS-LIMITS-2590: 9000, was 4000). */
+const MAX_ROW = 9000;
 const PHONE_MQ = '(max-width: 767px)';
 
 const path = (scope: LayoutScope, id: string) => `devices/layouts/${scope}/${encodeURIComponent(id)}`;
@@ -258,8 +262,10 @@ export function arranged(it: LayoutItem | null | undefined): boolean {
   return !!it?.tiles && Object.keys(it.tiles).length > 0;
 }
 
-/** The automatic phone layout: one column, in the desktop's reading order, each grid on its own. */
-function derivePhone(desktop: Layout, grids: string[][]): Layout {
+/** The automatic phone layout: one column, in the desktop's reading order, each grid on its own. AREA-PHONE-CAMS-FIRST-2600
+ * (owner 09.12, `devices.phone_cameras_first`): with `camsFirst` a grid's camera cards come before its other cards (each group in
+ * the desktop's reading order). Only this generated order - a stored (hand-arranged) phone layout is never re-ordered. */
+function derivePhone(desktop: Layout, grids: string[][], camsFirst = false): Layout {
   const items: Record<string, LayoutItem> = {};
   const seen = new Set<string>();
   const prefix = (k: string) => k.slice(0, k.indexOf(':') + 1);
@@ -267,7 +273,8 @@ function derivePhone(desktop: Layout, grids: string[][]): Layout {
   const next = new Map<string, number>();
   for (const keys of grids) {
     let y = 0;
-    for (const k of readingOrder(desktop.items, keys)) {
+    const order = readingOrder(desktop.items, keys);
+    for (const k of camsFirst ? camerasFirst(order) : order) {
       const d = desktop.items[k];
       items[k] = { ...d, x: 0, w: COLS.phone, y, ...phoneTiles(k, d) };
       y += d.h + GAP_ROWS;
@@ -361,6 +368,9 @@ export interface LayoutGrid {
   id: string;
   /** The items it shows, in the screen's own order. */
   keys: string[];
+  /** AREA-CAMS-PAGING-2600: items of `keys` a viewer's page does not draw at all (the area's camera cards after the page's slots):
+   * their rows are packed away like a hidden item's, so the page holds only what it shows. */
+  away?: string[];
 }
 
 interface LayoutOptions {
@@ -389,6 +399,8 @@ interface LayoutOptions {
   pool?: () => AreaEntity[];
   /** Slice 6c: a card's automatic tile span (a two-up tile card: 1; a card of full-width rows: its TILE_COLS). */
   tileSpan?: (key: string) => number;
+  /** AREA-PHONE-CAMS-FIRST-2600: the generated phone layout puts the camera cards before the other cards (`devices.phone_cameras_first`). */
+  phoneCamerasFirst?: () => boolean;
   /** The screen's own edits that live next to the layout in one edit session (the home screen's title, widgets and floor
    * order, owner notes 2026-09-30): they count for "unsaved", are saved with "שמור" (before the layout) and are dropped
    * with the session. Without them, saving with nothing changed still stores the measured layout, as before. */
@@ -599,7 +611,24 @@ export class DevicesLayoutController implements ReactiveController {
     const phone = this.stored('phone');
     if (phone) return this.dropStale(phone);
     const desk = this.stored('desktop');
-    return desk ? derivePhone(desk, this.gridKeys()) : null;
+    return desk ? derivePhone(desk, this.gridKeys(), this.camsFirst()) : null;
+  }
+
+  /** AREA-PHONE-CAMS-FIRST-2600: the generated phone order puts the camera cards first (the installation's setting). */
+  private camsFirst(): boolean {
+    return this.opts.phoneCamerasFirst?.() ?? false;
+  }
+
+  /** AREA-PHONE-CAMS-FIRST-2600: a viewer sees the GENERATED phone layout with its camera cards first (a phone, no stored phone
+   * layout, the setting on). A hand-arranged phone layout, the desktop and the editor answer false. */
+  camerasFirstView(): boolean {
+    return !this.editing && this.viewVariant() === 'phone' && !this.stored('phone') && !!this.stored('desktop') && this.camsFirst();
+  }
+
+  /** The keys a viewer's layout draws (not hidden, not a deleted card): the area screen's cards page of a cameras-first phone. */
+  drawnKeys(keys: readonly string[]): string[] {
+    const items = this.viewerLayout(this.viewVariant())?.items ?? {};
+    return keys.filter((k) => !this.isRemoved(k) && !items[k]?.hidden);
   }
 
   /** What the editor calls an item: the screen's label, or a custom card's own name. */
@@ -805,7 +834,7 @@ export class DevicesLayoutController implements ReactiveController {
     }
     if (pick.key) {
       const it = this.draft.items[pick.key];
-      if (it) this.patch(pick.key, { camera: source, title: it.title ?? (name || null) });
+      if (it) this.patch(pick.key, { camera: source, title: it.title ?? layoutTitle(name) }); // REVIEW-2600B finding 6: a title the server takes
       return;
     }
     const def = cameraCardDefinition();
@@ -819,16 +848,50 @@ export class DevicesLayoutController implements ReactiveController {
     this.update();
   }
 
+  /** AREA-CAMS-PAGING-2600 (owner 09.12, up to 128 camera cards in one area): "add camera" takes many cameras at once (the multi
+   * picker: a recorder's every channel, or any N). One camera is placed as before (the first free slot, the card's default size);
+   * two or more go four to a row under everything (area-cam-pages.ts placeBatch - linear, no free-slot search per card), each with
+   * its camera's name as the title. The server's cap (MAX_CAMERA_CARDS) is the picker's `room`. */
+  private onCamerasPicked(cameras: { source: CameraSource; name: string }[]) {
+    if (cameras.length === 1) return this.onCameraPicked(cameras[0].source, cameras[0].name);
+    this.camPick = null;
+    if (!this.draft || this.variant !== 'desktop' || !cameras.length) {
+      this.update();
+      return;
+    }
+    const def = cameraCardDefinition();
+    const keys = newCameraKeys(Object.keys(this.draft.items), cameras.length);
+    const places = placeBatch(this.draft.items, this.draft.cols, cameras.length, undefined, GAP_ROWS);
+    const added: Record<string, LayoutItem> = {};
+    cameras.forEach((c, i) => {
+      const at = places[i];
+      added[keys[i]] = { ...(def.toLayoutItem(c.source, { x: at.x, y: at.y }, c.name || null) as LayoutItem), w: at.w, h: at.h };
+    });
+    this.draft = { ...this.draft, items: { ...this.draft.items, ...added } };
+    this.undo = null;
+    this.selected = null;
+    this.live = tr('נוספו {n} כרטיסי מצלמה.', { n: cameras.length });
+    this.update();
+  }
+
+  /** The cameras the draft already shows (the multi picker marks them and does not offer them again). */
+  private draftCameras(): CameraSource[] {
+    return Object.values(this.draft?.items ?? {}).flatMap((it) => (it.camera ? [it.camera] : []));
+  }
+
   /** The camera picker's dialog: choosing a camera for a new card, or replacing the selected card's camera. */
   private renderCameraPicker(): TemplateResult {
     if (!this.camPick) return html`<sw-dialog data-layout-camera-pick="closed"></sw-dialog>`;
+    void loadCameraPicker(); // the picker's chunk (usually already there: every camera card asks for it)
     const close = () => {
       this.camPick = null;
       this.update();
     };
-    return html`<sw-dialog open data-layout-camera-pick="open" heading=${this.camPick.key ? tr('בחירת מצלמה אחרת') : tr('הוספת מצלמה')} subheading=${tr('ערוץ של ה־NVR או מצלמה של המערכת')} @close=${close}>
+    return html`<sw-dialog open data-layout-camera-pick="open" heading=${this.camPick.key ? tr('בחירת מצלמה אחרת') : tr('הוספת מצלמות')} subheading=${this.camPick.key ? tr('ערוץ של ה־NVR או מצלמה של המערכת') : tr('סמנו מצלמה אחת או כמה: ערוצי NVR או מצלמות של המערכת')} @close=${close}>
       <div style="padding:0 16px 12px">
-        <devices-camera-picker .value=${this.camPick.key ? (this.cameraOfDraft(this.camPick.key) ?? null) : null} @camera-picked=${(e: CustomEvent<{ source: CameraSource; name: string }>) => this.onCameraPicked(e.detail.source, e.detail.name)}></devices-camera-picker>
+        ${this.camPick.key
+          ? html`<devices-camera-picker .value=${this.cameraOfDraft(this.camPick.key) ?? null} @camera-picked=${(e: CustomEvent<{ source: CameraSource; name: string }>) => this.onCameraPicked(e.detail.source, e.detail.name)}></devices-camera-picker>`
+          : html`<devices-camera-picker multi .taken=${this.draftCameras()} .room=${MAX_AREA_CAMERAS - this.draftCameras().length} @cameras-picked=${(e: CustomEvent<{ cameras: { source: CameraSource; name: string }[] }>) => this.onCamerasPicked(e.detail.cameras)}></devices-camera-picker>`}
       </div>
       <div class="lay-dlg-acts"><sw-button data-layout-camera-pick-close @click=${close}>${tr('ביטול')}</sw-button></div>
     </sw-dialog>`;
@@ -841,11 +904,11 @@ export class DevicesLayoutController implements ReactiveController {
   /** CR-G1-HOME-AREA-2440 (06:PERF-6): what the last prepare() built the view from. An unchanged screen (a live state push, a tooltip, a
    * pointer move outside a drag) re-renders without rebuilding the key map or the view (complete + pack). Every input of the view is
    * here: the grids' ids and keys, editing, the draft and the stored record (both replaced, never mutated), the variant and the density. */
-  private prepKey: { grids: string; editing: boolean; draft: Layout | null; record: LayoutRecord | null; variant: LayoutVariant; compact: boolean } | null = null;
+  private prepKey: { grids: string; editing: boolean; draft: Layout | null; record: LayoutRecord | null; variant: LayoutVariant; compact: boolean; camsFirst: boolean } | null = null;
 
   /** Called at the top of the screen's render with the grids it is about to draw. */
   prepare(grids: LayoutGrid[]) {
-    const gk = gridsKey(grids);
+    const gk = gridsKey(grids) + grids.map((g) => `#${(g.away ?? []).join(',')}`).join('');
     this.grids = grids;
     if (gk !== this.prepKey?.grids) this.gridOf = new Map(grids.flatMap((g) => g.keys.map((k) => [k, g.id] as [string, string])));
     // 6c review: the card being arranged lost its last device (a structure refresh): back to the cards, and say why
@@ -860,9 +923,10 @@ export class DevicesLayoutController implements ReactiveController {
     }
     const variant = this.viewVariant();
     const compact = this.opts.compact?.() ?? false;
+    const camsFirst = this.camsFirst();
     const p = this.prepKey;
-    if (p && p.grids === gk && p.editing === this.editing && p.draft === this.draft && p.record === this.record && p.variant === variant && p.compact === compact) return;
-    this.prepKey = { grids: gk, editing: this.editing, draft: this.draft, record: this.record, variant, compact };
+    if (p && p.grids === gk && p.editing === this.editing && p.draft === this.draft && p.record === this.record && p.variant === variant && p.compact === compact && p.camsFirst === camsFirst) return;
+    this.prepKey = { grids: gk, editing: this.editing, draft: this.draft, record: this.record, variant, compact, camsFirst };
     const layout = this.editing ? this.draft : this.viewerLayout(variant);
     this.activeGrids = new Set(this.editing ? grids.map((g) => g.id) : grids.filter((g) => layout && g.keys.some((k) => layout.items[k])).map((g) => g.id));
     this.view = layout ? complete(layout, grids.map((g) => g.keys), this.opts.defaultH) : null;
@@ -879,7 +943,8 @@ export class DevicesLayoutController implements ReactiveController {
     let out = items;
     for (const g of grids) {
       if (!this.activeGrids.has(g.id)) continue;
-      const gone = new Set(g.keys.filter((k) => out[k]?.hidden || this.isRemoved(k)));
+      const away = new Set(g.away ?? []);
+      const gone = new Set(g.keys.filter((k) => out[k]?.hidden || this.isRemoved(k) || away.has(k)));
       const all = compact || !!this.record?.narrowed || g.keys.some((k) => strayPrefixes.has(prefix(k)));
       if (!gone.size && !all) continue;
       out = pack(out, g.keys, gone, all, compact ? 1 : GAP_ROWS);
@@ -916,6 +981,14 @@ export class DevicesLayoutController implements ReactiveController {
     const keys = [...Object.keys(layout.items), ...extra].filter((k) => k.startsWith(prefix));
     const at = (k: string) => layout.items[k] ?? { x: 0, y: Number.MAX_SAFE_INTEGER };
     return keys.sort((a, b) => at(a).y - at(b).y || at(a).x - at(b).x || a.localeCompare(b));
+  }
+
+  /** AREA-CAMS-PAGING-2600: where the viewer's layout places these keys, before any packing (the area screen sizes its camera
+   * page from the first cards' places); a key the layout does not have is left out. */
+  placesOf(keys: readonly string[]): { key: string; x: number; y: number; w: number; h: number }[] {
+    const layout = this.editing ? this.draft : this.viewerLayout(this.viewVariant());
+    const items = layout?.items ?? {};
+    return keys.filter((k) => items[k]).map((k) => ({ key: k, x: items[k].x, y: items[k].y, w: items[k].w, h: items[k].h }));
   }
 
   /** The camera a `camera:` item shows: the item's own source, else the same item's source in the other variant (the
@@ -1272,10 +1345,10 @@ export class DevicesLayoutController implements ReactiveController {
     let layout: Layout;
     if (variant === 'desktop') layout = desk;
     else {
-      layout = this.dropStale(clone(this.stored('phone') ?? derivePhone(desk, keysNow)));
+      layout = this.dropStale(clone(this.stored('phone') ?? derivePhone(desk, keysNow, this.camsFirst())));
       for (const m of measured) {
         const keys = m.items.map((i) => i.key);
-        if (!keys.some((k) => layout.items[k])) Object.assign(layout.items, derivePhone({ v: 1, cols: 12, items: deriveFromDom(m, COLS.desktop) }, [keys]).items);
+        if (!keys.some((k) => layout.items[k])) Object.assign(layout.items, derivePhone({ v: 1, cols: 12, items: deriveFromDom(m, COLS.desktop) }, [keys], this.camsFirst()).items);
       }
     }
     this.variant = variant;
@@ -1382,7 +1455,7 @@ export class DevicesLayoutController implements ReactiveController {
     try {
       if (this.record?.phone) this.record = await resetLayout(this.opts.scope, this.opts.id(), 'phone', this.record.phone.revision);
       const desk = this.stored('desktop');
-      this.draft = desk ? complete(derivePhone(desk, this.gridKeys()), this.gridKeys(), this.opts.defaultH) : null;
+      this.draft = desk ? complete(derivePhone(desk, this.gridKeys(), this.camsFirst()), this.gridKeys(), this.opts.defaultH) : null;
       if (!this.draft) {
         this.close();
         this.note = tr('פריסת הטלפון אוטומטית.');
@@ -1451,7 +1524,7 @@ export class DevicesLayoutController implements ReactiveController {
     const next: LayoutItem = { ...cur, ...change };
     next.w = clamp(next.w, 1, this.draft.cols);
     next.x = clamp(next.x, 0, this.draft.cols - next.w);
-    next.y = clamp(next.y, 0, 4000);
+    next.y = clamp(next.y, 0, MAX_ROW);
     next.h = clamp(next.h, 2, 400);
     const geometry = next.x !== cur.x || next.y !== cur.y || next.w !== cur.w || next.h !== cur.h;
     const merged = { ...items, [key]: next };

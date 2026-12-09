@@ -140,7 +140,9 @@ test.describe('multi-NVR screens (mocked backend)', () => {
     await expect(wallFilter).toBeVisible();
     await wallFilter.selectOption('nvr-2');
     await expect(page.locator('live-wall sw-camera-tile[data-cam]')).toHaveCount(3);
-    await expect(page.locator('live-wall sw-page')).toHaveAttribute('subheading', /^3 מצלמות/);
+    // CAMWALL-SCALE-2590 (owner 08.12, the slim toolbar): the wall page has no subheading any more - the count lives in the pager and the
+    // footer - so the filter is proven by the tiles themselves: three, all of the second recorder (w-cam-*)
+    expect(await page.locator('live-wall sw-camera-tile[data-cam]').evaluateAll((els) => els.every((e) => (e.getAttribute('data-cam') ?? '').startsWith('w-cam-')))).toBe(true);
     await shot(page, 'wall-filtered');
     await open(page, '/investigate/events');
     const evFilter = page.locator('investigate-events select[data-filter-recorder]');

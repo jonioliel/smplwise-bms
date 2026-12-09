@@ -7,16 +7,15 @@ import { frameSaysDown, isDownState, videoService, VIDEO_SERVICE_DOWN_HE, VIDEO_
 import './sw-video-service-picker';
 import { productSettings } from '../api/prefs';
 import { PollController } from './poll-controller';
-import { LIVE_ICE_SERVERS } from '../api/video-conn-test';
-import { badgeLabel, decodeLadder, FREEZE_FALLBACK_AFTER, FREEZE_POLL_MS, freezeFallback, freezeStep, lanLadder, mainFirst, mseFirst, noteSubDown, noteWebrtcUnreachable, orderLadder, rememberStep, rememberedStep, retryIndex, sameStep, subDown, subFallbackStep, undecodableMessage, webrtcUnreachable, type FreezeMark, type Profile, type StepTransport, type SubFallbackReason, type VideoStep } from '../api/video-policy';
+import { LIVE_ICE_SERVERS } from '../api/ice-servers';
+import { badgeLabel, decodeLadder, FREEZE_FALLBACK_AFTER, FREEZE_POLL_MS, freezeFallback, freezeStep, lanLadder, mainFirst, mseFirst, noteSubDown, nextMseIndex, noteWebrtcUnreachable, noteWebrtcWorked, orderLadder, planMseFirst, rememberStep, rememberedStep, retryIndex, sameStep, subDown, subFallbackStep, transportFallbackReason, undecodableMessage, webrtcConnectBound, webrtcUnreachable, type FreezeMark, type Profile, type StepTransport, type SubFallbackReason, type TransportFallback, type VideoStep } from '../api/video-policy';
 import { frameSaysReplaced, replacedCloseCode } from '../api/socket-replaced';
 import { H265_ALTERNATE_HE, H265_REFUSAL_CLOSE, H265_UNSUPPORTED_HE, h265Param, h265Reaction, h265Support, normalizePolicy, orderForH265, parseServed, servedTag, streamCodec, transcodeCapHe, type H265Policy, type H265Refusal, type ServedStream } from '../api/h265-support';
 import type { CameraEncoding } from '../api/types';
 import { tr } from '../i18n/msg/components';
 import { DENIAL_CODES, streamErrorHint, streamErrorText, type StreamKind } from '../api/stream-errors';
-import './sw-zoom-surface';
-import './sw-player-pop';
-import './sw-arrival-panel';
+// the zoom (`<sw-zoom-surface>`) and the explanation (`<sw-player-pop>`, `<sw-arrival-panel>`) load on demand (player-lazy.ts)
+import { arrivalPopFor, loadArrivalPop, loadZoomSurface, zoomReady } from './player-lazy';
 import type { SwZoomSurface } from './sw-zoom-surface';
 import { arrivalFacts, arrivalLabel, arrivalMode, arrivalTone, stillCountdown, type ArrivalAction, type ArrivalMode, type ArrivalWhy } from './player-arrival';
 import { pipActive, pipAvailable, togglePip, type PipDocumentLike } from './player-pip';
@@ -46,6 +45,12 @@ import { pipActive, pipAvailable, togglePip, type PipDocumentLike } from './play
  * key frame on MSE too) and the 24 h per-camera memory. `webrtc` / `mse` players never fall back and never consult the
  * memory. The remote plan (CR-008 D7) keeps its own first-frame cap: a mobile link may need longer than the LAN bound.
  *
+ * WEBRTC-REACH-2590 (field case 08.12, a site behind a Cloudflare tunnel whose go2rtc offers no candidate reachable from outside): an
+ * `auto` WebRTC step of a remote plan that has an MSE step after it gets an ICE bound too (api/video-policy `webrtcConnectBound`,
+ * WEBRTC_CONNECT_REMOTE_MS) instead of waiting the 30 s first-frame cap, the miss is remembered for the tab like the LAN's, and the next
+ * `auto` remote plans start on their MSE step (`planMseFirst`). Every MSE socket that replaces WebRTC this way names why
+ * (`transport_fallback=ice_timeout | ice_remembered`) for the session's audit rows; no address ever leaves the browser.
+ *
  * VIDEO-TRANSPORT-2400 (owner decisions 2026-11-04): the player only EXECUTES the server's decision (api/video-transport.ts,
  * api/video-policy.ts `planSteps`): `mode` is the viewer's effective choice and an explicit `mse` / `webrtc` keeps only its own
  * transport's steps of any plan a screen hands over - nothing here substitutes the other transport. An automatic retry starts
@@ -71,6 +76,10 @@ const WEBRTC_TIMEOUT_MS = 12000;
  * CGNAT) the browser only reports `failed` after its own ~15-30 s ICE timeout, which is what this bound cuts short. Once
  * connected, the wait for media keeps WEBRTC_TIMEOUT_MS and the GOP-sized decode grace. */
 export const WEBRTC_CONNECT_MS = 5000;
+/** CAMWALL-SCALE-2590 (owner 08.12): the same connect bound for a camera-wall / kiosk tile on the remote channel (`fastFallback`): a little
+ * longer than the LAN bound (a mobile link), far shorter than the remote plan's FIRST_FRAME_CAP_MS - a wall of tiles waiting 30 s each on
+ * "מתחבר…" where WebRTC cannot reach the video server was the owner's report. */
+const WEBRTC_CONNECT_WALL_REMOTE_MS = 8000;
 /** CR-008 review M2 (a WebRTC step under a remote plan): the first-frame watch polls the RTP statistics this often,
  * waits at most FIRST_FRAME_CAP_MS for media to arrive at all, and calls a stream undecodable when bytes arrive but no
  * frame decodes for DECODE_GRACE_MS (or the stream's GOP + 3 s, bounded, when the registry knows the GOP). */
@@ -174,6 +183,13 @@ export class SwLivePlayer extends LitElement {
   /** LAN / Ingress: the profile is not the viewer's own choice (the wall's default quality) - a stream proven
    * undecodable may fall back to the other profile. Never set where the viewer picked the profile. */
   @property({ type: Boolean }) autoProfile = false;
+  /** CAMWALL-SCALE-2590: a tile of the camera wall or the kiosk. Under a remote plan whose transport is automatic it gets the WebRTC
+   * connect bound too (WEBRTC_CONNECT_WALL_REMOTE_MS: no ICE connection and no byte -> the plan's MSE step at once), the miss is
+   * remembered for the tab (`webrtcUnreachable`) and the next tiles start on MSE. Off for every other player (the remote plan keeps its
+   * own first-frame cap there). */
+  @property({ type: Boolean }) fastFallback = false;
+  /** CAMWALL-SCALE-2590: decided once per walk of the plan (reconnect), so a miss noted half-way does not reorder the steps under `step` */
+  private wallMseFirst = false;
   /** LIVE-H265-2341: the camera's stream encodings (the registry). An H.265 stream that this browser decodes over MSE only
    * starts on MSE (api/h265-support `orderForH265`); the server picks the fallback stream per attempt either way. */
   @property({ attribute: false }) encoding: CameraEncoding | null = null;
@@ -248,6 +264,13 @@ export class SwLivePlayer extends LitElement {
   private docked = false;
   @query('sw-zoom-surface') private surface?: SwZoomSurface;
   @query('.vbadge.arr') private badgeEl?: HTMLElement;
+  /** WEBRTC-REACH-2590: this walk of an `auto` remote plan starts on MSE (the tab remembers WebRTC as unreachable); decided once per
+   * reconnect so a miss noted half-way does not reorder the steps under `step` */
+  private planWebrtcDown = false;
+  /** WEBRTC-REACH-2590: a WebRTC attempt of this player reached no ICE connection within its bound (the next MSE socket says so once) */
+  private iceMissed = false;
+  /** WEBRTC-REACH-2590: why the socket being opened replaces WebRTC (its `transport_fallback`), '' when it does not */
+  private transportWhy: TransportFallback = '';
 
   @query('video') private video!: HTMLVideoElement;
   private ws: WebSocket | null = null;
@@ -886,6 +909,9 @@ export class SwLivePlayer extends LitElement {
     if (!this.subChip && this.subHint) this.subHint = false;
     // PLAYER-HA2612-2590: the panel closes with its badge (an error, the end of the stream)
     if (this.arrivalOpen && !this.badgeEl) this.arrivalOpen = false;
+    // the on-demand parts (player-lazy.ts): the zoom of a zoomable player, the explanation once its badge is drawn
+    if (this.zoomable) void loadZoomSurface();
+    arrivalPopFor(this.renderRoot);
     if (changed.has('active') || changed.has('cameraId') || changed.has('livePath') || changed.has('profile') || changed.has('mode') || changed.has('wsUrl') || changed.has('plan') || changed.has('preferred') || changed.has('autoProfile')) {
       this.endStill();
       if (!this.active || (!this.cameraId && !this.wsUrl && !this.livePath)) this.disconnect();
@@ -956,9 +982,13 @@ export class SwLivePlayer extends LitElement {
   reconnect() {
     this.disconnect();
     this.step = 0;
+    this.wallMseFirst = this.fastFallback && this.mode === 'auto' && webrtcUnreachable();
     this.decodeFailed = false;
     this.lastGood = null; // a new camera / profile / choice (or the viewer's own "reconnect"): the plan starts from its top
     this.freezes = 0;
+    this.iceMissed = false;
+    this.planWebrtcDown = false;
+    this.planWebrtcDown = this.laddered && planMseFirst(this.mode, this.steps(), webrtcUnreachable()); // WEBRTC-REACH-2590
     this.noteSubRemembered();
     this.buildChain();
     this.connect();
@@ -1069,12 +1099,16 @@ export class SwLivePlayer extends LitElement {
     return !!this.plan && !this.wsUrl;
   }
 
-  private steps(): VideoStep[] {
+  /** `memory` false: the plan as the server built it, without the WEBRTC-REACH-2590 MSE-first order of a remembered miss */
+  private steps(memory = true): VideoStep[] {
     if (!this.laddered) return [];
     const steps = decodeLadder(this.plan);
     // an explicit choice never plays the other transport, whatever plan a screen handed over (owner bug 2026-10-01: WebRTC only;
     // VIDEO-TRANSPORT-2400: MSE only too)
-    const own = this.mode === 'webrtc' || this.mode === 'mse' ? steps.filter((s) => s.transport === this.mode) : orderForH265(steps, this.encoding, h265Support(), this.mode, this.h265Policy);
+    let own = this.mode === 'webrtc' || this.mode === 'mse' ? steps.filter((s) => s.transport === this.mode) : orderForH265(steps, this.encoding, h265Support(), this.mode, this.h265Policy);
+    // CAMWALL-SCALE-2590: a wall / kiosk tile of an automatic plan starts on MSE while this tab knows WebRTC is unreachable;
+    // WEBRTC-REACH-2590: any `auto` remote plan does too. `memory` false: the plan as the server built it (neither reorder)
+    if (memory && (this.wallMseFirst || this.planWebrtcDown)) own = mseFirst(own);
     return this.subRemembered ? mainFirst(own) : own; // VIDEO-SUB-FALLBACK-2402: no sub attempt while it is remembered dead
   }
 
@@ -1130,9 +1164,13 @@ export class SwLivePlayer extends LitElement {
     const mseNow = preferMse || (!step && !this.wsUrl && this.mode === 'auto' && webrtcUnreachable());
     this.triedWebrtc = mseNow;
     this.lastPreferMse = mseNow;
+    // WEBRTC-REACH-2590: an MSE socket that replaces WebRTC says why (an ICE miss of this player once, then the tab's memory)
+    const opens: StepTransport = step?.transport ?? (mseNow || this.mode === 'mse' ? 'mse' : 'webrtc');
+    this.transportWhy = this.wsUrl ? '' : transportFallbackReason(opens, this.iceMissed, this.mode === 'auto' && webrtcUnreachable());
+    if (this.transportWhy === 'ice_timeout') this.iceMissed = false; // counted once; a later MSE socket of this walk is remembered
     let ws: WebSocket;
     try {
-      ws = new WebSocket(this.wsUrl || (this.livePath && !this.cameraId ? relayWsUrl(this.livePath) : liveWsUrl(this.cameraId, this.effectiveProfile, this.h265Flag(step?.transport ?? (mseNow || this.mode === 'mse' ? 'mse' : 'webrtc')), this.subFellBack ? this.fallbackWhy || 'sub_error' : '')));
+      ws = new WebSocket(this.wsUrl || (this.livePath && !this.cameraId ? relayWsUrl(this.livePath, this.transportWhy) : liveWsUrl(this.cameraId, this.effectiveProfile, this.h265Flag(opens), this.subFellBack ? this.fallbackWhy || 'sub_error' : '', this.transportWhy)));
     } catch (err) {
       this.fail(tr('לא ניתן לפתוח חיבור'));
       return;
@@ -1415,6 +1453,13 @@ export class SwLivePlayer extends LitElement {
     // VIDEO-SUB-FALLBACK-2402: the sub stream gives nothing on this transport: its main twin first (never another transport for it)
     if (!decode && (this.failKind === 'sub_no_media' || this.failKind === 'sub_error') && this.trySubFallback()) return;
     if (decode) this.decodeFailed = true; // proven by the statistics (bytes, no frames), not merely "connected"
+    // WEBRTC-REACH-2590: ICE never connected - a fact of the network, not of the profile: the plan's next MSE step, no second WebRTC wait
+    const mse = !decode && this.iceMissed ? nextMseIndex(this.steps(), this.step) : -1;
+    if (mse > 0) {
+      this.step = mse;
+      this.connect();
+      return;
+    }
     if (this.step + 1 < this.steps().length) {
       this.step += 1;
       this.connect(); // a fresh socket: go2rtc must not keep the dead WebRTC consumer of the old one
@@ -1427,7 +1472,7 @@ export class SwLivePlayer extends LitElement {
   /** No step of the plan played (or the plan had none: every allowed WebRTC stream is known undecodable). */
   private planExhausted(reason = '') {
     const pref = (this.preferred || this.decodeLadderFirst() || this.profile) as Profile;
-    const first = this.steps()[0];
+    const first = this.steps(false)[0]; // WEBRTC-REACH-2590: the plan's own first step (an MSE-first walk is not a skipped preference)
     const preferredSkipped = !first || first.profile !== pref || first.transport !== 'webrtc';
     const decode = preferredSkipped || this.decodeFailed || !this.steps().length;
     // decoding: the owner's wording; never connected: UDP to go2rtc is likely blocked, and MSE (the tunnel) is off
@@ -1525,9 +1570,12 @@ export class SwLivePlayer extends LitElement {
     // LAN / Ingress keeps its shorter first-frame bound (no mobile link to wait for); a stream whose bytes arrive
     // undecoded is judged by the decode grace on both channels
     const cap = this.laddered ? FIRST_FRAME_CAP_MS : WEBRTC_TIMEOUT_MS;
-    // owner 2026-10-05: an `auto` player outside the remote plan gives ICE WEBRTC_CONNECT_MS; the remote plan keeps its
-    // own cap (a mobile link), `webrtc` only has nothing to fall back to and keeps the full wait
-    const connectCap = !this.laddered && this.mode === 'auto' ? WEBRTC_CONNECT_MS : 0;
+    // owner 2026-10-05: an `auto` player outside the remote plan gives ICE WEBRTC_CONNECT_MS; `webrtc` only has nothing to fall back
+    // to and keeps the full wait. WEBRTC-REACH-2590: an `auto` remote plan with an MSE step after this one gives ICE
+    // WEBRTC_CONNECT_REMOTE_MS (a mobile link), not its 30 s first-frame cap. CAMWALL-SCALE-2590: a wall / kiosk tile of such a plan
+    // keeps its own bound (WEBRTC_CONNECT_WALL_REMOTE_MS)
+    const wallRemote = this.laddered && this.fastFallback && this.mode === 'auto' && this.steps().slice(this.step + 1).some((s) => s.transport === 'mse');
+    const connectCap = wallRemote ? WEBRTC_CONNECT_WALL_REMOTE_MS : webrtcConnectBound(this.mode, this.laddered, this.laddered ? this.steps().slice(this.step + 1) : [], WEBRTC_CONNECT_MS);
     let firstBytesAt = 0;
     let lastTickAt = performance.now();
     // re-review: a background tab defers play() and throttles timers - no judgement while hidden, and a fresh clock
@@ -1594,6 +1642,10 @@ export class SwLivePlayer extends LitElement {
       // no ICE connection and no byte within the connect bound: WebRTC is unreachable from here - MSE, now
       if (connectCap && now - started >= connectCap && bytes <= 0 && pc.connectionState !== 'connected' && !this.webrtcConnected) {
         stop();
+        this.iceMissed = true; // WEBRTC-REACH-2590: the MSE socket that follows says so (audit)
+        // the LAN chain and a chain-less player note it on their own paths; a remote plan (a wall tile's included) here. The
+        // CAMWALL-SCALE-2590 WEBRTC_WORKED_MS guard inside noteWebrtcUnreachable skips the mark while WebRTC played in this tab lately
+        if (this.laddered) noteWebrtcUnreachable();
         this.webrtcFailed(tr('WebRTC לא התחבר (ייתכן ש-UDP חסום)'));
         return;
       }
@@ -1893,6 +1945,12 @@ export class SwLivePlayer extends LitElement {
       rememberStep(this.cameraId, this.profile, this.mode, step && !network && !sameStep(step, first) ? step : null);
       if (step?.transport === 'webrtc' && this.mode === 'auto') noteWebrtcUnreachable(false); // WebRTC works again: forget
     }
+    // CAMWALL-SCALE-2590 review 08.12: WebRTC plays in this tab - on the remote plan too: the tab's "unreachable" memory is wrong (forget it),
+    // and one tile's ICE miss on this page does not set it again for a while (noteWebrtcUnreachable)
+    if (this.transport === 'webrtc') {
+      noteWebrtcWorked();
+      noteWebrtcUnreachable(false);
+    }
     this.dispatchEvent(new CustomEvent('player-status', { detail: { status: 'playing', transport: this.transport, profile: this.served?.profile ?? this.effectiveProfile, ...(this.served && this.served.kind !== 'native' ? { fallback: this.served.kind } : {}) }, bubbles: true, composed: true }));
   }
 
@@ -1971,17 +2029,17 @@ export class SwLivePlayer extends LitElement {
 
   /** The zoom group of the camera screen: a factor around the middle (1.5 = one press of +). */
   zoomBy(factor: number) {
-    this.surface?.zoomBy(factor);
+    zoomReady(this.surface)?.zoomBy(factor);
   }
 
   /** Back to the whole picture. */
   zoomReset() {
-    this.surface?.reset();
+    zoomReady(this.surface)?.reset();
   }
 
-  /** The digital zoom level now (1 when the player is not zoomable). */
+  /** The digital zoom level now (1 when the player is not zoomable, or before the zoom's chunk landed). */
   get zoomLevel(): number {
-    return this.surface?.level ?? 1;
+    return zoomReady(this.surface)?.level ?? 1;
   }
 
   /** The browser can float this player's video now (its button is drawn only then). */
@@ -2039,6 +2097,7 @@ export class SwLivePlayer extends LitElement {
   private onArrivalClick = (e: Event) => {
     e.preventDefault();
     e.stopPropagation(); // a wall tile opens its camera on a click: the badge's own press must not
+    void loadArrivalPop();
     this.arrivalOpen = !this.arrivalOpen;
   };
 
@@ -2121,7 +2180,7 @@ export class SwLivePlayer extends LitElement {
         @click=${(e: Event) => e.stopPropagation()}
         @pointerdown=${(e: Event) => e.stopPropagation()}
         @keydown=${this.keepKeys}
-        >${this.arrivalOpen ? html`<sw-arrival-panel .facts=${facts} @arrival-action=${this.onArrivalAction}></sw-arrival-panel>` : nothing}</sw-player-pop
+        >${this.arrivalOpen ? html`<sw-arrival-panel .facts=${facts} note=${step ? this.fallbackNotice(step) : ''} @arrival-action=${this.onArrivalAction}></sw-arrival-panel>` : nothing}</sw-player-pop
       >`;
   }
 

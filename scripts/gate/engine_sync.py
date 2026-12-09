@@ -68,6 +68,8 @@ INSTALL_MAP: dict[str, list[str]] = {
     "branch_check.sh": ["gate2/branch_check.sh"],
     "selftest_gate_speed_2550.py": ["gate2/selftest_gate_speed_2550.py"],
     "selftest_gate_engine_2580.py": ["gate2/selftest_gate_engine_2580.py"],   # GATE-ENGINE-2580: CD5-01 / heavy shards / CD5-07
+    "selftest_gate_oom_2590.py": ["gate2/selftest_gate_oom_2590.py"],   # GATE-OOM-2590: killed-shard re-run, OOM detection, memory caps
+    "selftest_gate_plan_mem_2600.py": ["gate2/selftest_gate_plan_mem_2600.py"],   # GATE-PLAN-MEM-2600: the memory-aware plan and pool order
 }
 
 # what a release gate checks: (repo path, installed path, strict). STRICT = the engine a release gate runs.

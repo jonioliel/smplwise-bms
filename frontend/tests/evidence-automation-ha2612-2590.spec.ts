@@ -38,6 +38,7 @@ const deletable = (page: Page, view: 'rows' | 'cards' = 'rows') => scr(page).loc
 async function pick(page: Page, view: 'rows' | 'cards', n: number) {
   const items = deletable(page, view);
   for (let i = 0; i < n; i++) await items.nth(i).locator('[data-card-pick]').click();
+  await settle(page); // the bulk bar slides in: callers measure the page after a pick
 }
 const pageHeight = (page: Page) => page.evaluate(() => document.scrollingElement!.scrollHeight);
 
@@ -84,15 +85,18 @@ for (const view of ['rows', 'cards'] as const) {
       await expect(first.locator('[data-card-select]')).toHaveCount(1);
       await expect(first.locator('[data-card-toggle]')).toHaveCount(0);
       await expect(first.locator('[data-card-menu]')).toHaveCount(0);
-      await pick(page, view, 2);
-      await expect(scr(page).locator('[data-bulk-count]')).toContainText('2');
+      // two where the page shows two deletable items (the cards view on a phone shows one card a page)
+      const n = Math.min(2, await deletable(page, view).count());
+      await pick(page, view, n);
+      await expect(scr(page).locator('[data-bulk-count]')).toContainText(String(n));
       await expect(first.locator('[data-card-pick]')).toHaveAttribute('aria-pressed', 'true');
       // a press on a picked item un-picks it; the page's "select all" picks every item of the page
       await first.locator('[data-card-pick]').click();
-      await expect(scr(page).locator('[data-bulk-count]')).toContainText('1');
+      await expect(scr(page).locator('[data-bulk-count]')).toContainText(String(n - 1));
       await scr(page).locator('[data-bulk-page]').click();
       const onPage = await scr(page).locator(tag(view)).count();
       await expect(scr(page).locator('[data-bulk-count]')).toContainText(String(onPage));
+      await settle(page);
       const after = await scr(page).locator('[data-auto-grid]').boundingBox();
       expect(Math.abs((after?.y ?? 0) - (top?.y ?? 0))).toBeLessThanOrEqual(1); // the bar takes the toolbar's own line
       expect(await pageHeight(page)).toBeLessThanOrEqual(h0); // picking adds no height (a control screen never scrolls)

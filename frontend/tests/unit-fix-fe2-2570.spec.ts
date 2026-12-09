@@ -188,11 +188,13 @@ test('FE2-16: A then B, B saved and A refused afterwards - the screen keeps B (t
  * now imported by api/ha.ts). 2.58 (WIRE-ACCESS-2580): the access-control, intercom and WisKey clients import theirs (their
  * `WireContract`, api/wire-fit.ts); wire-access-station-permissions and wire-wiskey-lineage stay - no screen calls those routes.
  * This list may only SHRINK: a new generated family must be imported by its client (so tsc compares the screen with the server);
- * when one gets imported, remove it here. */
+ * when one gets imported, remove it here. 2.59 (RELEASE-2590-ALL): wire-automations is imported now (AUTOMATION-HA2612-2590) and
+ * wire-video-services is imported by api/webrtc-reach.ts (its WireContract). 2.60 (RELEASE-2600-ALL): wire-health is imported by
+ * api/module-health.ts and api/live-logs.ts (MODULE-HEALTH-2610, LIVE-LOGS-2610), wire-storage by api/storage-usage.ts (RECDB-CARD-2600). */
 const NOT_IMPORTED_BASELINE = [
-  'wire-access-station-permissions', 'wire-announcements', 'wire-app-refresh', 'wire-app-secrets', 'wire-automation-blueprints', 'wire-automations',
+  'wire-access-station-permissions', 'wire-announcements', 'wire-app-refresh', 'wire-app-secrets', 'wire-automation-blueprints',
   'wire-backup', 'wire-brand', 'wire-calendar-attendees', 'wire-camera-image-health', 'wire-camera-sources',
-  'wire-capture-lease', 'wire-cast', 'wire-device-layouts', 'wire-health', 'wire-quiet', 'wire-settings', 'wire-storage', 'wire-transit',
+  'wire-capture-lease', 'wire-cast', 'wire-device-layouts', 'wire-quiet', 'wire-settings', 'wire-transit',
   'wire-wiskey-lineage',
 ];
 

@@ -314,7 +314,7 @@ const POLLED: { file: string; field: string; id: string; line: RegExp }[] = [
   { file: 'components/media-remote.ts', field: 'poll', id: 'state', line: /this\.poll\.every\('state', POLL_MS, \(\) => this\.load\(false\), \{ when: \(\) => this\.pend\.size === 0 && !this\.editing \}\);/ },
   { file: 'components/media-queue-list.ts', field: 'poll', id: 'upnext', line: /this\.poll\.every\('upnext', UP_NEXT_REFRESH_MS, \(\) => this\.load\(\)\);/ },
   { file: 'components/wk-call-history.ts', field: 'poll', id: 'calls', line: /this\.poll\.every\('calls', REFRESH_MS, \(\) => this\.load\(false\)\);/ },
-  { file: 'components/sw-live-player.ts', field: 'stillPoll', id: 'still', line: /this\.stillPoll\.every\('still', STILL_REFRESH_MS, \(\) => void \(this\.posterTick \+= 1\)\);/ },
+  { file: 'components/sw-live-player.ts', field: 'stillPoll', id: 'still', line: /this\.stillPoll\.every\('still', STILL_REFRESH_MS, \(\) => this\.stillTick\(\)\);/ }, // PLAYER-HA2612-2590: stillTick() bumps posterTick and restarts the countdown
 ];
 
 /** Every bare interval kept in components/ (file -> count): local clocks and animation ticks, none of them sends a request. */
@@ -332,6 +332,8 @@ const LOCAL_CLOCKS: Record<string, number> = {
   'components/notify-center.ts': 1, // notifyStore.tick(): the "ago" clock (local recompute)
   'components/sw-camera-tile.ts': 1, // the 1 s still scheduler: stillDue() requests only when visible, in view and due
   'components/sw-demo-banner.ts': 1, // a 15 s clock
+  'components/sw-live-player.ts': 1, // PLAYER-HA2612-2590: the 1 s countdown of the refreshing still's bar (stillLeft, local; the refresh itself polls)
+  'components/sw-zoom-surface.ts': 1, // PLAYER-HA2612-2590: the mini-map redraw every 500 ms while zoomed (a canvas copy of the picture, no request)
   'components/sw-incoming-call.ts': 2, // the call clock; the door picture refresh (skips while hidden)
   // FE-WAVE2-COMBINED-2440: the 3D room card (PLAN3D-R28-UI-2433, on main since 2.43.4) was not in this branch's base. Its STILL_MS
   // snapshot refresh only bumps the image's cache key, and only when the card shows a still and the tab is visible (like the door picture).

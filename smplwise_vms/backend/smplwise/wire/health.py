@@ -394,3 +394,140 @@ class HealthHealthSummary(ExactModel):
     items: list[HealthHealthSummaryItem]
     checked_at: str
     version: str
+
+
+# MODULE-HEALTH-2610: GET /health/modules - a health page per module, the start-up times and the Home Assistant components we depend on
+
+class HealthModulesCheck(ExactModel):
+    id: str
+    label: str
+    status: str
+    detail: str
+
+
+class HealthModulesWorker(ExactModel):
+    id: str
+    state: str
+    since: str | None
+
+
+class HealthModulesModule(ExactModel):
+    id: str
+    status: str
+    on: bool | None
+    active_since: str | None
+    since_kind: str | None
+    checks: list[HealthModulesCheck]
+    workers: list[HealthModulesWorker]
+
+
+class HealthModulesBootLoading(ExactModel):
+    id: str
+    group: str
+    running_ms: Num
+
+
+class HealthModulesBootPhase(ExactModel):
+    id: str
+    group: str
+    at_ms: Num
+    ms: Num | None
+    state: str
+
+
+class HealthModulesBootSlowest(ExactModel):
+    id: str
+    ms: Num
+
+
+class HealthModulesBootHistory(ExactModel):
+    at: str
+    ready_ms: Num | None
+    total_ms: Num
+    phases: dict[str, Num]
+    slowest: HealthModulesBootSlowest | None
+
+
+class HealthModulesBoot(ExactModel):
+    started_at: str
+    ready_at: str | None
+    ready_ms: Num | None
+    loading: list[HealthModulesBootLoading]
+    slowest: list[HealthModulesBootPhase]
+    phases: list[HealthModulesBootPhase]
+    history: list[HealthModulesBootHistory]
+
+
+class HealthModulesHaComponent(ExactModel):
+    domain: str
+    required: bool
+    state: str
+    status: str
+    entries: Num
+    loaded: Num
+    setup_s: Num | None
+    seen_up_since: str | None
+
+
+class HealthModulesHa(ExactModel):
+    available: bool
+    reason: str | None
+    checked_at: str | None
+    components: list[HealthModulesHaComponent]
+
+
+class HealthModules(ExactModel):
+    """MODULE-HEALTH-2610: one row per module, this start's phases (+ the last starts) and the Home Assistant components."""
+    checked_at: str
+    uptime_s: Num
+    status: str
+    modules: list[HealthModulesModule]
+    boot: HealthModulesBoot
+    ha: HealthModulesHa
+
+
+# LIVE-LOGS-2610: GET /health/logs/live - the live log screen (system administrators only; every text redacted like the export)
+
+class HealthLogsLiveRecord(ExactModel):
+    seq: Num
+    at: str
+    level: str
+    component: str
+    correlation_id: str | None
+    message: str
+
+
+class HealthLogsLiveComponent(ExactModel):
+    component: str
+    errors: Num
+    warnings: Num
+
+
+class HealthLogsLiveTotals(ExactModel):
+    errors: Num
+    warnings: Num
+
+
+class HealthLogsLiveRing(ExactModel):
+    capacity: Num
+    held: Num
+    dropped_since_start: Num
+
+
+class HealthLogsLiveFilters(ExactModel):
+    min_level: str
+    component: str | None
+    query: str | None
+    after: Num | None
+    limit: Num
+
+
+class HealthLogsLive(ExactModel):
+    """LIVE-LOGS-2610: the newest lines first, the per-component counts, the ring's state and the filters as applied."""
+    records: list[HealthLogsLiveRecord]
+    matched: Num
+    last_seq: Num
+    components: list[HealthLogsLiveComponent]
+    totals: HealthLogsLiveTotals
+    ring: HealthLogsLiveRing
+    filters: HealthLogsLiveFilters

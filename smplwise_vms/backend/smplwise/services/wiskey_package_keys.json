@@ -1,5 +1,5 @@
 {
- "about": "WISKEY-PKG-2590: the pinned ed25519 PUBLIC keys that sign WisKey packages (docs/wiskey/PACKAGE_CONTRACT_v1.md section 4). Empty until WisKey sends its public key; a key is added here only with the owner's approval, by a reviewed commit. Row: {\"key_id\": \"wiskey-2026-12\", \"public_key\": \"<raw 32-byte key, base64>\", \"pinned_at\": \"YYYY-MM-DD\", \"approved_by\": \"owner\"}; a row with \"revoked\": true pins nothing. Never a private key.",
+ "about": "WISKEY-PKG-2590: the pinned ed25519 PUBLIC keys that sign WisKey packages (docs/wiskey/PACKAGE_CONTRACT_v1.md section 4). Empty until WisKey sends its public key; a key is added here only with the owner's approval, by a reviewed commit. Row: {\"key_id\": \"wiskey-2026-12\", \"public_key\": \"<raw 32-byte key, base64>\", \"pinned_at\": \"YYYY-MM-DD\", \"approved_by\": \"owner\"}; a row with \"revoked\": true pins nothing. SEC-2600-LOW: an optional \"min_version\": \"<semver>\" refuses every package signed with that key below it (code below_min_version); absent or null = no floor; a value that is not a semantic version pins nothing. Never a private key.",
  "keys": [
   {
    "key_id": "wiskey-2026-12",

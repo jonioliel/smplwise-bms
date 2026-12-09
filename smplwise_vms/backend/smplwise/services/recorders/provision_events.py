@@ -5,15 +5,26 @@
 its reader is `run_loop` below instead of the ISAPI alert stream:
 
 - `event_mode = poll` (default): GetAlarmStatus (+ channel status when the device does not report chlOfflineAlarm) every
-  `poll_interval_s` (default 2 s, never below 1 s), edges by `AlarmTracker`;
+  `poll_interval_s` (default 2 s, never below 1 s), edges by `AlarmTracker`; PROVISION-V2-2590: GetAlarmStatusInfo /
+  GetChannelInfo on a device whose GetSupportedAPIs lists them, and GetAlarmStatusInfo as the fallback when GetAlarmStatus is
+  refused (`ProvisionIsrAdapter.alarm_levels`). The API list is asked again after a lost connection;
 - `event_mode = push`: the device posts to the add-on's `PushListener` (one per process, `push_port`, default 18091,
   answering only the configured recorders' addresses). While the push path is healthy no polling happens; when it is stale
-  (no message for three heartbeat intervals) the loop polls, so choosing push never loses events. Pointing the device at
-  the listener is a device write (`configure_push`, behind the approval gate) and is NOT done here.
+  (no message for three heartbeat intervals) the loop polls, so a device that also answers an alarm-status read loses no
+  events. Pointing the device at the listener is a device write (`configure_push`, behind the approval gate) and is NOT done
+  here; `push_setup` gives the values the owner types into the device's alarm-server page by hand (PROVISION-V2-2590). A device
+  whose own API list names no alarm-status read (the NMC units) is never asked for alarm levels: in poll mode (and in a stale
+  push fallback) only the channel states are read, and its alarms arrive only by push.
+- SEC-2590-FIXES (security review 2.59 finding 1): on such a push-only device the stale fallback can NOT replace push - its
+  channel poll sees camera offline / back online, not motion, smart or disk alarms. When its push path stays silent past the
+  start-up grace (`PushReceiver.silent`) the recorder is NOT reported connected: `last_error = "push_silent"`, the outage clock
+  (`disconnected_since`) starts, and a coverage gap is recorded when push messages arrive again. The channel poll goes on, so
+  an offline camera is still reported. Recorder health names it (services/recorder_health.py, the `events` section).
 
 A disconnection longer than GAP_AFTER_S records a coverage gap exactly like the alert stream. Read-only against the device."""
 from __future__ import annotations
 
+import ipaddress
 import logging
 import socket
 import threading
@@ -21,7 +32,7 @@ import time
 from typing import TYPE_CHECKING, Any
 
 from ...errors import ApiError
-from .provision_isr import AlarmTracker, ProvisionIsrAdapter
+from .provision_isr import AlarmTracker, ProvisionIsrAdapter, error_summary
 from .provision_push import PushListener, PushReceiver
 from ...test_reset import register_reset
 
@@ -30,6 +41,10 @@ if TYPE_CHECKING:
 
 log = logging.getLogger("smplwise.provision_events")
 DEFAULT_PUSH_PORT = 18091
+# a lost connection (not a refused read): the device may come back with another firmware, so its API list is asked again
+RECONNECT_CODES = frozenset({"source_unavailable", "source_timeout", "deadline_exceeded"})
+# SEC-2590-FIXES finding 1: a push-only recorder whose push path is silent (no alarm can reach Arx; the channel poll still runs)
+PUSH_SILENT = "push_silent"
 
 _PUSH_LOCK = threading.Lock()
 _PUSH: PushListener | None = None
@@ -139,7 +154,6 @@ def _local_address_towards(host: str) -> str | None:
         return None
 
 
-# test-only: no product caller; the name is read only by tests: tests/test_provision_push_addon.py. Kept (owner decision O10 a, CR-BE-DEAD-CODE-2442).
 def push_target(settings: Any, recorder_id: str) -> dict[str, Any]:
     """What the device must be told (configure_push): the address and port the ADD-ON is reachable at from the recorder, the
     path carrying the token, and the auth mode. `push_advertise_host` / `push_advertise_port` (recorder extras) win: inside the
@@ -160,6 +174,93 @@ def push_target(settings: Any, recorder_id: str) -> dict[str, Any]:
             "advertise_source": source, "listen_port": int(extra.get("push_port") or DEFAULT_PUSH_PORT)}
 
 
+# PROVISION-V2-2590: the NVR's alarm-server form (GetAlarmServerConfig on the NMC units, 2026-12-08): serverAddr maxLen 15 (IPv4
+# only), serverPort 10-65535, url maxLen 60, heartbeatInterval min 5
+URL_MAX = 60
+ADDR_MAX = 15
+PORT_MIN = 10
+HEARTBEAT_MIN = 5
+DEFAULT_HEARTBEAT_S = 30
+ADDON_PORT_KEY = f"{DEFAULT_PUSH_PORT}/tcp"
+
+
+def _ipv4(value: str | None) -> ipaddress.IPv4Address | None:
+    try:
+        got = ipaddress.ip_address(str(value or "").strip())
+    except ValueError:
+        return None
+    return got if isinstance(got, ipaddress.IPv4Address) else None
+
+
+def addon_port_mapping(settings: Any) -> dict[str, Any]:
+    """Whether the add-on's push port (18091/tcp, `null` = not published in config.yaml) is mapped to a host port, read from the
+    Supervisor's `GET /addons/self/info` `network` (an allow-listed read). `state`: mapped | not_mapped | unknown (not in the
+    add-on, no Supervisor, or an answer without the key)."""
+    from .. import self_update
+
+    if not getattr(settings, "in_addon", False) or not self_update.configured(settings):
+        return {"state": "unknown", "host_port": None}
+    reply = self_update.call(settings, "GET", self_update.P_INFO, timeout=5.0)
+    data = reply.data if reply.kind == "ok" and isinstance(reply.data, dict) else None
+    network = data.get("network") if data is not None else None
+    if not isinstance(network, dict) or ADDON_PORT_KEY not in network:
+        return {"state": "unknown", "host_port": None}
+    value = network.get(ADDON_PORT_KEY)
+    if isinstance(value, int) and not isinstance(value, bool) and 1 <= value <= 65535:
+        return {"state": "mapped", "host_port": value}
+    return {"state": "not_mapped", "host_port": None}
+
+
+def _host_address(settings: Any) -> tuple[str | None, str]:
+    """The HA host's LAN address as the recorder sees it: the host interface whose network holds the recorder's address, else the
+    host's first site interface (Supervisor `/network/info`), else the local address towards the recorder (outside a container)."""
+    try:
+        from ..camera_discovery import ranges
+
+        ifaces = ranges.site_interfaces(settings)
+    except Exception:  # noqa: BLE001 - optional: no Supervisor here
+        ifaces = []
+    nvr = _ipv4(settings.nvr_host)
+    for iface in ifaces:
+        if nvr is not None and nvr in iface.network:
+            return str(iface.ip), "host_network"
+    if ifaces:
+        return str(ifaces[0].ip), "host_network"
+    got = _local_address_towards(settings.nvr_host or "")
+    return (got, "detected") if got else (None, "unknown")
+
+
+def push_setup(settings: Any, recorder_id: str, *, push_only: bool | None = None) -> dict[str, Any]:
+    """PROVISION-V2-2590: what the owner types into the NVR's alarm-server page by hand (host, port, the url path with the token,
+    heartbeat) and whether it fits that form (serverAddr: IPv4, at most 15 characters; url at most 60). The token is a secret:
+    returned only to system administrators, never logged. Read-only: nothing is written to the device."""
+    extra = _extra(settings)
+    target = push_target(settings, recorder_id)
+    host = str(extra.get("push_advertise_host") or "").strip() or None
+    host_source = "configured" if host else "unknown"
+    mapping = addon_port_mapping(settings)
+    if host is None:
+        host, host_source = _host_address(settings)
+    port = extra.get("push_advertise_port")
+    port_source = "configured" if port else ("mapping" if mapping["host_port"] else "default")
+    port = int(port or mapping["host_port"] or target["listen_port"])
+    heartbeat = max(HEARTBEAT_MIN, int(extra.get("push_heartbeat_s") or DEFAULT_HEARTBEAT_S))
+    path = target["path"]
+    receiver = _RECEIVERS.get(recorder_id)
+    return {
+        "recorder_id": recorder_id,
+        "event_mode": "push" if extra.get("event_mode") == "push" else "poll",
+        "push_only": push_only,
+        "host": host, "host_source": host_source, "host_fits": _ipv4(host) is not None and len(host or "") <= ADDR_MAX, "host_max": ADDR_MAX,
+        "port": port, "port_source": port_source, "port_fits": PORT_MIN <= port <= 65535,
+        "path": path, "path_length": len(path), "path_fits": len(path) <= URL_MAX, "path_max": URL_MAX,
+        "auth": target["auth"], "heartbeat_s": heartbeat,
+        "listen_port": target["listen_port"], "port_mapping": mapping["state"], "mapped_port": mapping["host_port"],
+        "listening": receiver is not None,
+        "received": receiver.state() if receiver is not None else None,
+    }
+
+
 def _register_push(listener: "AlertStreamListener", adapter: ProvisionIsrAdapter) -> PushReceiver | None:
     """Attach this recorder to the process-wide push listener (started on first use, on the container port `push_port`,
     default 18091 = the port config.yaml maps). Per recorder: its own receiver, its token and / or its source address.
@@ -169,11 +270,12 @@ def _register_push(listener: "AlertStreamListener", adapter: ProvisionIsrAdapter
     mode = str(_extra(s).get("push_auth") or "token")
     mode = mode if mode in AUTH_MODES else "token"
     address: str | None = None
-    if mode != "token":
-        try:
-            address = socket.gethostbyname(s.nvr_host or "")
-        except OSError:
-            return None
+    try:
+        address = socket.gethostbyname(s.nvr_host or "")
+    except OSError:
+        if mode != "token":
+            return None  # the address is the credential here
+        address = None  # token mode: the address only keeps this recorder's listener slots (SEC-2590-FIXES finding 2)
     token = push_token(s, listener.recorder_id) if mode != "address" else None
     if mode != "address" and not token:
         return None
@@ -203,7 +305,23 @@ def _register_push(listener: "AlertStreamListener", adapter: ProvisionIsrAdapter
             _PUSH.sources[address] = receiver
         if token:
             _PUSH.tokens[token] = (receiver, address if mode == "token_and_address" else None)
+        if address:
+            _PUSH.recorder_addresses[address] = receiver  # SEC-2590-FIXES finding 2: its slots are kept (not authentication)
     return receiver
+
+
+def push_health(recorder_id: str) -> dict[str, Any] | None:
+    """SEC-2590-FIXES finding 1: the push receiver of this recorder for its health card (None when it takes no push in this process):
+    whether it is silent and the age of its last message. Counts only - never an address or the token."""
+    with _PUSH_LOCK:
+        receiver = _RECEIVERS.get(recorder_id)
+        listener = _PUSH
+    if receiver is None:
+        return None
+    # SEC-2590-FIXES finding 2: the listener's load refusals (shared by every recorder: counts, never who)
+    return {"silent": receiver.silent(), "last_message_age_s": receiver.state()["last_message_age_s"],
+            "limited": listener.limited if listener is not None else 0,
+            "limited_recently": listener.limited_recently() if listener is not None else False}
 
 
 def unregister_push(recorder_id: str) -> None:
@@ -226,6 +344,14 @@ def stop_push() -> None:
         _SINKS.clear()
 
 
+def _push_only(ad: ProvisionIsrAdapter) -> bool:
+    """The device lists no alarm-status read (from the API list the poll round just read; a failed read counts as not push-only)."""
+    try:
+        return bool(ad.push_only())
+    except Exception:  # noqa: BLE001 - never ends the loop
+        return False
+
+
 def run_loop(listener: "AlertStreamListener", *, adapter: ProvisionIsrAdapter | None = None, sleep=None) -> None:
     """The reader of a Provision recorder's AlertStreamListener (see module doc). Never raises."""
     from ..events_ingest import close_gap, outage_of
@@ -242,7 +368,16 @@ def run_loop(listener: "AlertStreamListener", *, adapter: ProvisionIsrAdapter | 
     zone_at = 0.0
     while not listener.stop.is_set():
         if receiver is not None and not receiver.stale():
+            if st.disconnected_since is not None:
+                # SEC-2590-FIXES finding 1: push is back - the silent (or unreachable) stretch is a coverage gap; a failed gap write
+                # is retried on the next round (BACKEND-SAFETY-2435)
+                if close_gap(listener.db, st.disconnected_since, st.last_error or "disconnected", listener.recorder_id, "provision events gap",
+                             outage_s=outage_of(st)):
+                    st.disconnected_since = None
+            if st.last_error == PUSH_SILENT:
+                log.info("provision events (%s): push messages arrive again", listener.recorder_id)
             st.connected = True
+            st.last_error = None
             st.last_heartbeat_at = now_iso()
             wait(1.0)
             continue
@@ -255,7 +390,10 @@ def run_loop(listener: "AlertStreamListener", *, adapter: ProvisionIsrAdapter | 
             st.connected = False
             if st.disconnected_since is None:
                 st.disconnected_since = time.time()
-            log.warning("provision events (%s): %s (retry in %.0fs)", listener.recorder_id, exc.code, backoff)
+            if exc.code in RECONNECT_CODES and hasattr(ad, "invalidate_support"):
+                ad.invalidate_support()
+            # PROVISION-V2-2590: the command, HTTP status and device errorCode with its name (never errorDesc, an address or a secret)
+            log.warning("provision events (%s): %s (retry in %.0fs)", listener.recorder_id, error_summary(exc), backoff)
             wait(backoff)
             backoff = min(60.0, backoff * 2)
             continue
@@ -263,6 +401,23 @@ def run_loop(listener: "AlertStreamListener", *, adapter: ProvisionIsrAdapter | 
             log.exception("provision events (%s) crashed; retrying", listener.recorder_id)
             wait(backoff)
             backoff = min(60.0, backoff * 2)
+            continue
+        if receiver is not None and receiver.silent() and _push_only(ad):
+            # SEC-2590-FIXES finding 1: the channel poll answered, but this device has no alarm read - nothing replaces its silent push.
+            # Not connected, an error the health card names, and the outage clock runs until push messages arrive again.
+            if st.last_error != PUSH_SILENT:
+                log.warning("provision events (%s): no push message from a push-only recorder for %ss; its alarms cannot arrive",
+                            listener.recorder_id, 3 * receiver.heartbeat_s)
+            if st.connected:
+                st.reconnects += 1
+            st.connected = False
+            st.last_error = PUSH_SILENT
+            if st.disconnected_since is None:
+                st.disconnected_since = time.time()
+            backoff = 5.0
+            for a in alerts:  # camera offline / back online still count
+                listener.submit(a)
+            wait(interval)
             continue
         if st.disconnected_since is not None:
             # BACKEND-SAFETY-2435: a failed gap write is logged and retried on the next round; it never ends this thread

@@ -79,6 +79,14 @@ class SettingsPatch(BaseModel):
     media_transport_default: str | None = Field(default=None, pattern="^(auto|webrtc|mse)$", alias="media.transport_default")
     media_max_live_sessions: int | None = Field(default=None, ge=1, le=128, alias="media.max_live_sessions")
     media_wall_profile: str | None = Field(default=None, pattern="^(sub|main)$", alias="media.wall_profile")
+    # CAMWALL-SCALE-2590 (owner 08.12): the picture of a wall / kiosk tile fills the tile (cover, default) or keeps bands (contain);
+    # an explicit WebRTC choice still moves to MSE on the wall and the kiosk when WebRTC gives no media (true, default)
+    media_wall_fit: str | None = Field(default=None, pattern="^(cover|contain)$", alias="media.wall_fit")
+    media_wall_mse_fallback: str | None = Field(default=None, pattern="^(true|false)$", alias="media.wall_mse_fallback")
+    # CAMWALL-SCALE-2590: live tiles on one wall / kiosk page; a page of more tiles than `wall_stills_above` is stills only (0 = never)
+    # 0 (the default) = follow the channel's cap (media.max_live_sessions / remote.max_live_streams), so a site that raised that keeps it
+    media_wall_live_per_page: int | None = Field(default=None, ge=0, le=64, alias="media.wall_live_per_page")
+    media_wall_stills_above: int | None = Field(default=None, ge=0, le=100, alias="media.wall_stills_above")
     media_video_notices: str | None = Field(default=None, pattern="^(true|false)$", alias="media.video_notices")
     # HEALTH-GO2RTC-FOLLOWUP-2431: minutes before the "video service unavailable" administrators' notice (1 / 5 / 15 / 30 / 60)
     media_video_notice_after_min: Literal[1, 5, 15, 30, 60] | None = Field(default=None, alias="media.video_notice_after_min")
@@ -123,9 +131,21 @@ class SettingsPatch(BaseModel):
     # deprecated (0.1.148): accepted for compatibility, ignored by the app
     ui_design: str | None = Field(default=None, pattern="^(a|b)$", alias="ui.design")
     ui_design_names: str | None = Field(default=None, max_length=200, alias="ui.design_names")
-    ui_wall_count: int | None = Field(default=None, ge=1, le=32, alias="ui.wall_count")
-    ui_kiosk_cols: int | None = Field(default=None, ge=1, le=6, alias="ui.kiosk_cols")
-    ui_kiosk_rows: int | None = Field(default=None, ge=1, le=5, alias="ui.kiosk_rows")
+    # CAMWALL-SCALE-2590 (owner 08.12): up to 100 tiles a wall page, kiosk pages up to 8x6, the wall page maximum and the kiosk rotation
+    ui_wall_count: int | None = Field(default=None, ge=1, le=100, alias="ui.wall_count")
+    ui_kiosk_cols: int | None = Field(default=None, ge=1, le=8, alias="ui.kiosk_cols")
+    ui_kiosk_rows: int | None = Field(default=None, ge=1, le=6, alias="ui.kiosk_rows")
+    ui_wall_layout_max: int | None = Field(default=None, ge=4, le=100, alias="ui.wall_layout_max")
+    # review 08.12: 0 = no rotation, else at least 15 s (a page needs that long to start its streams)
+    ui_kiosk_rotate_s: int | None = Field(default=None, ge=0, le=3600, alias="ui.kiosk_rotate_s")
+
+    @field_validator("ui_kiosk_rotate_s")
+    @classmethod
+    def _kiosk_rotate_not_too_fast(cls, v: int | None) -> int | None:
+        if v is not None and 0 < v < 15:
+            raise ValueError("a kiosk page stays at least 15 seconds (0 turns the rotation off)")
+        return v
+
     ui_wall_phone_bar: str | None = Field(default=None, pattern="^(icons|labels)$", alias="ui.wall_phone_bar")  # WALL-PHONE-TOOLBAR-2401
     ui_hide_search: str | None = Field(default=None, pattern="^(true|false)$", alias="ui.hide_search")
     ui_global_search: str | None = Field(default=None, pattern="^(off|admins|roles|all)$", alias="ui.global_search")
@@ -251,12 +271,14 @@ class SettingsPatch(BaseModel):
     access_station_media_max_talk_s: int | None = Field(default=None, ge=1, le=86400, alias="access.station_media_max_talk_s")  # W10CLIENT-295 / WKDIRECT-295
     access_station_listen: str | None = Field(default=None, pattern="^(off|on|probe)$", alias="access.station_listen")  # WKAUDIN-295
     access_station_media_direct_v2: str | None = Field(default=None, pattern="^(off|on)$", alias="access.station_media_direct_v2")  # WISKEY-MEDIA-V2-2530: system_admin only
+    access_station_caps_only_when_read: str | None = Field(default=None, pattern="^(off|on)$", alias="access.station_caps_only_when_read")  # STATION-CAPS-2600 review fix: system_admin only
     devices_style: str | None = Field(default=None, pattern="^(smplwise|glass)$", alias="devices.style")
     devices_theme: str | None = Field(default=None, pattern="^(" + "|".join(DEVICE_THEMES) + ")$", alias="devices.theme")
     devices_default_view: str | None = Field(default=None, pattern="^(cards|tiles)$", alias="devices.default_view")
     devices_show_sensors: str | None = Field(default=None, pattern="^(true|false)$", alias="devices.show_sensors")
     devices_show_climate_strip: str | None = Field(default=None, pattern="^(true|false)$", alias="devices.show_climate_strip")
     devices_density: str | None = Field(default=None, pattern="^(comfortable|compact)$", alias="devices.density")
+    devices_phone_cameras_first: str | None = Field(default=None, pattern="^(true|false)$", alias="devices.phone_cameras_first")  # AREA-PHONE-CAMS-FIRST-2600
     devices_scheme: str | None = Field(default=None, pattern="^(light|dark|auto)$", alias="devices.scheme")
     devices_glass_scheme: str | None = Field(default=None, pattern="^(follow|light|dark)$", alias="devices.glass_scheme")  # 2.4.4
     devices_area_design: str | None = Field(default=None, pattern="^(tiles|sections)$", alias="devices.area_design")

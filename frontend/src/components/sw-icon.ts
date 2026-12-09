@@ -2,6 +2,10 @@ import { LitElement, html, css } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { unsafeSVG } from 'lit/directives/unsafe-svg.js';
 import { ICON_PATHS, iconSvg } from './icon-paths';
+import { hostContextSupported, rtlContext, unwatchDir, watchDir, type DirNode } from './dir-context';
+
+// RTL-CHEVRON-2600: Safari (WebKit) and Firefox have no :host-context(); there the icon reflects the same rule into data-rtl.
+const HOST_CONTEXT = hostContextSupported();
 
 // CR-ICONS-PALETTE-2440 (review findings 08:F08, 07:F22): the path table of this icon set and the one inline-icon wrapper are
 // exported for the feature registries. They live in ./icon-paths.ts (no custom element in that module) and are re-exported here.
@@ -30,6 +34,10 @@ export class SwIcon extends LitElement {
     :host-context([dir='rtl']) svg[data-dir] {
       transform: scaleX(-1);
     }
+    /* RTL-CHEVRON-2600: engines without :host-context() (an unknown selector drops only its own rule, never this one) */
+    :host([data-rtl]) svg[data-dir] {
+      transform: scaleX(-1);
+    }
     svg {
       inline-size: 100%;
       block-size: 100%;
@@ -40,6 +48,23 @@ export class SwIcon extends LitElement {
       stroke-linejoin: round;
     }
   `;
+
+  connectedCallback() {
+    super.connectedCallback();
+    if (HOST_CONTEXT) return;
+    this.syncDir();
+    watchDir(this, this);
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    if (!HOST_CONTEXT) unwatchDir(this);
+  }
+
+  /** RTL-CHEVRON-2600: data-rtl = what :host-context([dir='rtl']) would match (fallback engines only; Chromium never sets it). */
+  syncDir() {
+    this.toggleAttribute('data-rtl', rtlContext(this as unknown as DirNode));
+  }
 
   render() {
     this.style.setProperty('--sw-icon-size', `${this.size}px`);

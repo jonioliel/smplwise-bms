@@ -1004,4 +1004,14 @@ export const en = {
   'סיום בחירה': 'Done selecting',
   'שוחזרו {n}, {k} לא שוחזרו: {why}': '{n} restored, {k} not restored: {why}',
   'תוצאת המחיקה': 'Delete result',
+  // AREA-CAMS-PAGING-2600: many camera cards in one area (the multi camera picker, the editor's batch add, the camera pages)
+  'בחר הכל ({n})': 'Select all ({n})',
+  'כבר באזור': 'Already in this area',
+  'אפשר להוסיף לאזור הזה עוד {n} מצלמות': 'This area can take {n} more cameras',
+  'הוסף מצלמה': 'Add camera',
+  'הוסף {n} מצלמות': 'Add {n} cameras',
+  'נוספו {n} כרטיסי מצלמה.': '{n} camera cards added.',
+  'הוספת מצלמות': 'Add cameras',
+  'סמנו מצלמה אחת או כמה: ערוצי NVR או מצלמות של המערכת': 'Mark one camera or several: NVR channels or system cameras',
+  'מצלמות {from}–{to} מתוך {total}': 'Cameras {from}–{to} of {total}',
 };

@@ -6,7 +6,8 @@ import './sw-dialog';
 import './sw-icon';
 import { get } from '../api/client';
 import { can, onRemote } from '../api/session';
-import { classifyRunError, newIdempotencyKey, restartArx, restartPlatform, runFailureRequestText, type RestartReason, type RunView } from '../api/system-update-runs';
+import { classifyRunError, newIdempotencyKey, restartPlatform, runFailureRequestText, type RestartReason, type RunView } from '../api/system-update-runs';
+import { restartArx } from '../api/system-restart';
 import { tr } from '../i18n/msg/components';
 
 /** How long the screen waits for Arx to answer again before it asks for a manual start (the same two minutes as the connection banner). */

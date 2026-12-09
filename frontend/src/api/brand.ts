@@ -1,6 +1,6 @@
 import { apiResponse, del, get, path, put, upload } from './client';
 import { saveBlob } from './download';
-import type { BrandView, LogoVariant } from '../design/brand-logo';
+import type { BrandView, InstallerPlacement, InstallerScreens, LogoVariant } from '../design/brand-logo';
 
 /** CR-LOGOS295: the facts of one stored logo file (never its bytes). */
 export interface BrandFileMeta {
@@ -46,6 +46,9 @@ export interface InstallerFull {
   name: string;
   contact: string;
   accent: string;
+  /** LOGO-INSTALLER-2590 */
+  placement: InstallerPlacement;
+  screens: InstallerScreens;
   logo: Record<LogoVariant, string | null>;
   logo_file: Record<LogoVariant, string | null>;
   files: Record<LogoVariant, BrandFileMeta | null>;
@@ -55,6 +58,8 @@ interface InstallerPatch {
   name?: string;
   contact?: string;
   accent?: string;
+  placement?: InstallerPlacement;
+  screens?: InstallerScreens;
 }
 export const getInstaller = () => get<InstallerFull>('brand/white-label');
 export const putInstaller = (body: InstallerPatch) => put<InstallerFull>('brand/white-label', body);

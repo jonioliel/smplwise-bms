@@ -25,14 +25,18 @@ from ..wire.views import SavedViewDeleted, SavedViewList, SavedViewRow
 from ._common import rid as _rid
 
 router = APIRouter()
-MAX_CAMERAS = 16
+# CAMWALL-SCALE-2590 (owner 08.12, a site of 120+ cameras): a view holds up to 200 cameras - the wall and the kiosk page through them, and
+# the view opens by its id (`#/kiosk/all?view=<id>`), never by a list of 200 ids in the address; a kiosk page up to 8 x 6
+MAX_CAMERAS = 200
+MAX_COLS = 8
+MAX_ROWS = 6
 
 
 class ViewBody(BaseModel):
     name: str = Field(min_length=1, max_length=60)
     cameras: list[str] = Field(min_length=1, max_length=MAX_CAMERAS)
-    cols: int = Field(default=2, ge=1, le=4)
-    rows: int = Field(default=2, ge=1, le=4)
+    cols: int = Field(default=2, ge=1, le=MAX_COLS)
+    rows: int = Field(default=2, ge=1, le=MAX_ROWS)
     shared: bool = False
     kiosk: bool = False
 

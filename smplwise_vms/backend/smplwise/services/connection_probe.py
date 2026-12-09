@@ -26,7 +26,8 @@ The test is an SSRF oracle by nature (it makes the add-on connect where the call
   review). Name resolution (this host's name and the typed name, each at most 2 s) runs inside the same budget
   (`check_and_probe`, third review); the probe's resolver is its own bounded pool, not the camera source policy's;
 - the answer is coarse: `ok` plus model, firmware and channel count, or one of `source_unavailable`, `source_forbidden`,
-  `source_error`, `timeout`, `host_refused`. No response body, header, resolved address or exception text is echoed;
+  `source_error`, `timeout`, `host_refused`, with an optional fixed `reason` word that names the cause (REASONS,
+  PROVISION-TEST-CLARITY-2590). No response body, header, resolved address or exception text is echoed;
 - 5 tests a minute per user and 20 a minute per installation (the save repeats the test and counts too).
 Residual risk, stated plainly: a name whose DNS answer changes between this check and a later reconnect by the running
 add-on is not fully caught; the start-up overlay (connection_store.overlay) re-checks the stored host once with this policy
@@ -39,11 +40,13 @@ from __future__ import annotations
 
 import contextvars
 import dataclasses
+import errno
 import ipaddress
 import logging
 import os
 import re
 import socket
+import ssl
 import threading
 import time
 from collections import deque
@@ -103,6 +106,77 @@ REFUSED_PORTS = frozenset({8123, 1984, 8554, 8555, 4357, 8099})
 HA_HOST_PORTS = frozenset({80})
 OUTCOMES = ("ok", "source_unavailable", "source_forbidden", "source_error", "timeout", "host_refused", "tls_pin_mismatch", "auth_scheme_unsupported",
             "tls_pin_required", "auth_downgrade_refused", "nvr_not_supported")
+# PROVISION-TEST-CLARITY-2590: the finer `reason` beside a failed result's `code` (additive: the codes keep their meaning, a client
+# that does not know `reason` sees the same answer as before). Each names the cause and so the installer's next step:
+#   source_unavailable -> name_not_resolved | name_lookup_timeout | host_unreachable | port_closed | https_port_closed |
+#                         tls_handshake_failed (the port answers, not with TLS) | tls_protocol_too_old (TLS below 1.2) |
+#                         tls_legacy_renegotiation (no RFC 5746) | tls_weak_crypto (small DH / RSA key, old ciphers or
+#                         signatures) | tls_certificate_untrusted | connect_timeout
+#                         (a TLS reason may carry `tls_error`, OpenSSL's fixed token, and `tls_compat_available` when a
+#                         credential-free handshake at the compatibility level of provision_isr.tls_compat succeeded)
+#   source_forbidden   -> vendor_auth_unsupported (401 while the device asked for the vendor's AuthVersion digest, which the
+#                         product does not implement yet) | credentials_refused (401) | permission_denied (403 / device code 4) |
+#                         account_locked (device code 10)
+# Never an address, a port number, a header or exception text.
+REASONS = ("name_not_resolved", "name_lookup_timeout", "host_unreachable", "port_closed", "https_port_closed", "tls_handshake_failed",
+           "tls_protocol_too_old", "tls_legacy_renegotiation", "tls_weak_crypto", "tls_certificate_untrusted", "connect_timeout",
+           "vendor_auth_unsupported", "credentials_refused", "permission_denied", "account_locked")
+TLS_REASONS = ("tls_handshake_failed", "tls_protocol_too_old", "tls_legacy_renegotiation", "tls_weak_crypto", "tls_certificate_untrusted")
+COMPAT_HELPS = ("tls_legacy_renegotiation", "tls_weak_crypto")  # what the compatibility level (provision_isr.tls_compat) may cure
+_UNREACHABLE_ERRNOS = frozenset(e for e in (getattr(errno, n, None) for n in ("EHOSTUNREACH", "ENETUNREACH", "EHOSTDOWN", "ENETDOWN",
+                                                                            "WSAEHOSTUNREACH", "WSAENETUNREACH", "WSAEHOSTDOWN", "WSAENETDOWN"))
+                                if e is not None)
+_REFUSED_ERRNOS = frozenset(e for e in (getattr(errno, n, None) for n in ("ECONNREFUSED", "WSAECONNREFUSED")) if e is not None)
+
+
+def connect_reason(exc: BaseException | None, *, tls: bool = False) -> str | None:
+    """The `reason` of a connection that failed before any HTTP answer, from the exception chain (`__cause__` / `__context__`:
+    httpx -> httpcore -> the socket error). `tls` says the connection was to the HTTPS port. None when nothing finer is known."""
+    from .recorders.provision_isr import TlsHandshakeFailed, tls_category, tls_token
+
+    seen: set[int] = set()
+    e = exc
+    while e is not None and id(e) not in seen:
+        seen.add(id(e))
+        if isinstance(e, TlsHandshakeFailed):
+            return e.category
+        if isinstance(e, ssl.SSLCertVerificationError):
+            return "tls_certificate_untrusted"
+        if isinstance(e, ssl.SSLError):
+            return tls_category(tls_token(e))
+        if isinstance(e, socket.gaierror):
+            return "name_not_resolved"
+        if isinstance(e, ConnectionRefusedError) or (isinstance(e, OSError) and e.errno in _REFUSED_ERRNOS):
+            return "https_port_closed" if tls else "port_closed"
+        if isinstance(e, (TimeoutError, httpx.TimeoutException, httpcore.TimeoutException)):
+            return "connect_timeout"
+        if isinstance(e, OSError) and e.errno in _UNREACHABLE_ERRNOS:
+            return "host_unreachable"
+        e = e.__cause__ or e.__context__
+    return None
+
+
+def tls_error(exc: BaseException | None) -> str | None:
+    """OpenSSL's fixed reason token of a failed handshake anywhere in the chain (e.g. `DH_KEY_TOO_SMALL`), else None."""
+    from .recorders.provision_isr import TlsHandshakeFailed, tls_token
+
+    seen: set[int] = set()
+    e = exc
+    while e is not None and id(e) not in seen:
+        seen.add(id(e))
+        if isinstance(e, TlsHandshakeFailed) and e.token:
+            return e.token
+        if isinstance(e, ssl.SSLError) and tls_token(e):
+            return tls_token(e)
+        e = e.__cause__ or e.__context__
+    return None
+
+
+def _failed(code: str, reason: str | None = None) -> dict[str, Any]:
+    out: dict[str, Any] = {"ok": False, "code": code if code in OUTCOMES else "source_error"}
+    if reason in REASONS and out["code"] in ("source_unavailable", "source_forbidden", "timeout"):
+        out["reason"] = reason
+    return out
 
 # the probe's limits (CR-022 section 6.3, review F4)
 CONNECT_S = 5.0
@@ -309,6 +383,12 @@ def connect_target(host: str, settings: Settings) -> str | None:
     """The address to connect to for `host`, after the source policy. Raises 422 `host_refused` (no connection attempted).
     None when a name does not resolve: the caller must NOT connect (handing the name to the HTTP client would resolve it a
     second time, unchecked - review F3)."""
+    return _connect_target(host, settings)[0]
+
+
+def _connect_target(host: str, settings: Settings) -> tuple[str | None, str | None]:
+    """`connect_target` plus, when the name did not resolve, why: `name_not_resolved` (the resolver said the name does not
+    exist) or `name_lookup_timeout` (it did not answer in time, or no lookup slot was free)."""
     h = host.strip().lower().rstrip(".")
     refused = field_error("הכתובת אינה מותרת לחיבור NVR.", ["host"], code="host_refused", legacy={"field": "host"})
     own_name = (HOSTNAME() or "").strip().lower()
@@ -321,11 +401,14 @@ def connect_target(host: str, settings: Settings) -> str | None:
     if literal is not None:
         if _address_refused(literal, settings, own):
             raise refused
-        return str(literal)
-    resolved = [a for a in (source_policy.address_of(t) for t in RESOLVE(h)) if a is not None]
+        return str(literal), None
+    answer = RESOLVE(h)
+    resolved = [a for a in (source_policy.address_of(t) for t in answer) if a is not None]
     if any(_address_refused(a, settings, own) for a in resolved):
         raise refused
-    return str(resolved[0]) if resolved else None
+    if resolved:
+        return str(resolved[0]), None
+    return None, "name_lookup_timeout" if isinstance(answer, source_policy.NotAnswered) else "name_not_resolved"
 
 
 def refused_host(host: str, settings: Settings) -> bool:
@@ -350,9 +433,10 @@ def candidate(settings: Settings, *, vendor: str, target: str, http_port: int, r
 
 
 class _Fail(Exception):
-    def __init__(self, code: str) -> None:
+    def __init__(self, code: str, reason: str | None = None) -> None:
         super().__init__(code)
         self.code = code
+        self.reason = reason
 
 
 class _DeadlineStream(httpcore.NetworkStream):
@@ -514,7 +598,7 @@ def _get_capped(client: httpx.Client, path: str, deadline: float) -> str:
     try:
         with client.stream("GET", path, timeout=httpx.Timeout(connect=min(CONNECT_S, left), read=step, write=step, pool=step)) as r:
             if r.status_code in (401, 403):
-                raise _Fail("source_forbidden")
+                raise _Fail("source_forbidden", "credentials_refused" if r.status_code == 401 else "permission_denied")
             if r.status_code != 200:
                 raise _Fail("source_error")
             if r.headers.get("content-encoding", "identity").strip().lower() not in ("", "identity"):
@@ -540,8 +624,8 @@ def _get_capped(client: httpx.Client, path: str, deadline: float) -> str:
         raise _Fail("timeout") from None
     except httpx.DecodingError:
         raise _Fail("source_error") from None  # a compressed answer (refused at the transport, third review)
-    except httpx.HTTPError:
-        raise _Fail("source_unavailable") from None
+    except httpx.HTTPError as exc:
+        raise _Fail("source_unavailable", connect_reason(exc)) from None
 
 
 _CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
@@ -615,7 +699,7 @@ def probe(cand: Settings) -> dict[str, Any]:
                     backends.append(backend)
                 out.append(_probe_with(client, deadline))
         except _Fail as exc:
-            out.append({"ok": False, "code": exc.code if exc.code in OUTCOMES else "source_error"})
+            out.append(_failed(exc.code, exc.reason))
         except Exception as exc:  # noqa: BLE001 - an unparsable answer is a device error, never a 500 with text
             _trace("a probe attempt failed", exc)
             out.append({"ok": False, "code": "source_error"})
@@ -643,12 +727,14 @@ def check_and_probe(host: str, settings: Settings, build: Callable[[str], Settin
     token = _BUDGET_END.set(time.monotonic() + total)
     cap_token = _CAP_S.set(total)
     try:
-        target = connect_target(host, settings)
+        target, unresolved = _connect_target(host, settings)
         field = ha_host_port_field(host, target, ports or {}, ha_names or set())
         if field is not None:
             raise field_error("הפורט שמור לשירותי המערכת ואינו מותר לחיבור NVR.", [field], code="port_refused", legacy={"field": field})
         if target is None:
-            return {"ok": False, "code": "timeout" if _budget_left(total) <= 0 else "source_unavailable"}
+            if _budget_left(total) <= 0:
+                return {"ok": False, "code": "timeout"}
+            return _failed("source_unavailable", unresolved)
         return probe(build(target))
     finally:
         _CAP_S.reset(cap_token)
@@ -688,6 +774,38 @@ def probe_limiter() -> Limiter:
 
 
 
+def _vendor_reason(adapter: Any, exc: ApiError, https: bool) -> str | None:
+    """PROVISION-TEST-CLARITY-2590: the `reason` of a failed Provision-ISR test.
+
+    - a connection failure: from the exception chain (`connect_reason`);
+    - a 401 while the device's challenge carried the vendor's `AuthVersion` and the adapter did not answer with the (not yet
+      implemented) vendor variant: `vendor_auth_unsupported` - our standard Digest answer is what the device refused, so the
+      installer's fix is on the device (API server authentication Basic, preferably over HTTPS), not the password. The NMC site
+      (NVR8-16400AN(1U)-V2, 08.12) answered exactly this; the info warning `vendor_auth_version` alone went unseen;
+    - any other 401: `credentials_refused`; a 403 or device code 4: `permission_denied`; device code 10: `account_locked`.
+    One refused attempt per test: the adapter records the refusal (its 5-minute backoff), nothing here retries a 401."""
+    details = exc.details if isinstance(exc.details, dict) else {}
+    if exc.code == "source_unavailable":
+        return connect_reason(exc, tls=https)
+    if exc.code != "source_forbidden":
+        return None
+    if details.get("reason") == "user_locked" or details.get("device_code") == 10:
+        return "account_locked"
+    if details.get("status") == 401 or details.get("reason") == "credentials_refused_backoff":
+        try:
+            info = adapter.transport_info()
+        except Exception as err:  # noqa: BLE001 - the plain reason still applies
+            _trace("the transport facts were not read", err)
+            info = {}
+        challenge = info.get("challenge") or {}
+        if challenge.get("auth_version") and info.get("auth") != "vendor_v1_1":
+            return "vendor_auth_unsupported"
+        return "credentials_refused"
+    if details.get("status") == 403 or details.get("reason") in ("permission_denied", "unauthorized"):
+        return "permission_denied" if details.get("reason") != "unauthorized" else "credentials_refused"
+    return None
+
+
 def _probe_vendor(cand: Settings, budget: float, backends: list) -> dict[str, Any]:
     """CR-025: the connection test of a Provision-ISR candidate - its adapter over the probe's capped, deadline-bound transport:
     GetDeviceInfo (after one unauthenticated read that names the auth scheme), then the channel list. For HTTPS the device
@@ -702,18 +820,44 @@ def _probe_vendor(cand: Settings, budget: float, backends: list) -> dict[str, An
     https = str(extra.get("scheme") or "http").lower() == "https"
     result: dict[str, Any] = {"ok": False, "code": "source_error"}
     certificate: dict[str, Any] | None = None
+    # PROVISION-TEST-CLARITY-2590: the TLS compatibility level for an old device stack - pinned certificates only (tls_compat)
+    legacy = https and str(extra.get("tls_mode") or "verify").lower() == "pin" and extra.get("tls_legacy") is True
+    pin = str(extra.get("tls_pin") or "").lower().replace(":", "")
+
+    def read_certificate(compat: bool) -> dict[str, Any]:
+        args = (cand.nvr_host or "", int(extra.get("https_port") or 443), min(CONNECT_S, _budget_left(DEADLINE_S)))
+        got = pisr.PEER_CERTIFICATE(*args, compat=True) if compat else pisr.PEER_CERTIFICATE(*args)
+        got["matches_pin"] = (got["sha256"] == pin) if pin else None
+        return got
+
     if https:
         try:
-            certificate = pisr.PEER_CERTIFICATE(cand.nvr_host or "", int(extra.get("https_port") or 443), min(CONNECT_S, _budget_left(DEADLINE_S)))
-        except OSError:
-            return {"ok": False, "code": "source_unavailable"}
-        pin = str(extra.get("tls_pin") or "").lower().replace(":", "")
-        certificate["matches_pin"] = (certificate["sha256"] == pin) if pin else None
+            certificate = read_certificate(legacy)
+        except OSError as exc:
+            # PROVISION-TEST-CLARITY-2590 (NMC site, 08.12): a failed bare handshake answered a bare `source_unavailable`; the
+            # reason now says whether the HTTPS port is closed, answers without TLS, speaks a TLS our defaults refuse (and which
+            # OpenSSL token), or the host is away
+            reason = connect_reason(exc, tls=True)
+            out = _failed("source_unavailable", reason)
+            token = tls_error(exc)
+            if token and reason in TLS_REASONS:
+                out["tls_error"] = token
+            if reason in COMPAT_HELPS and not legacy and _budget_left(DEADLINE_S) > 0:
+                # one more credential-free handshake at the compatibility level: tells the form whether "TLS compatibility + pin"
+                # would connect (no HTTP request, no password on this connection)
+                try:
+                    out["certificate"] = read_certificate(True)
+                    out["tls_compat_available"] = True
+                except OSError as again:
+                    _trace("the compatibility handshake failed too", again)
+            out["transport"] = {"scheme": "https", "auth": None, "insecure": False}
+            out["warnings"] = []
+            return out
     ctx = None
     if https:
         mode = str(extra.get("tls_mode") or "verify").lower()
         if mode == "pin" and str(extra.get("tls_pin") or "").strip():
-            ctx = pisr.pinned_context(str(extra.get("tls_pin")).strip().lower().replace(":", ""))  # the pin on the probe's own connection
+            ctx = pisr.pinned_context(str(extra.get("tls_pin")).strip().lower().replace(":", ""), compat=legacy)  # the pin on the probe's own connection
         else:
             ctx = ssl.create_default_context()
             if mode in ("pin", "trust"):
@@ -741,7 +885,7 @@ def _probe_vendor(cand: Settings, budget: float, backends: list) -> dict[str, An
         result = {"ok": True, "code": "ok", "model": _clip(info.get("model")), "firmware": _clip(info.get("firmware")), "channels": channels}
     except ApiError as exc:
         code = {"source_timeout": "timeout"}.get(exc.code, exc.code)
-        result = {"ok": False, "code": code if code in OUTCOMES else "source_error"}
+        result = _failed(code, _vendor_reason(a, exc, https))
     except Exception as exc:  # noqa: BLE001
         _trace("the recorder probe failed", exc)
         result = {"ok": False, "code": "source_error"}
@@ -780,8 +924,12 @@ def _probe_frigate(cand: Settings, budget: float, backends: list) -> dict[str, A
             certificate = pisr.PEER_CERTIFICATE(cand.nvr_host or "", int(cand.nvr_http_port), min(CONNECT_S, _budget_left(budget)))
         except TimeoutError:
             return {"ok": False, "code": "timeout"}   # the TLS handshake did not complete in time: say so, not "unavailable"
-        except OSError:
-            return {"ok": False, "code": "source_unavailable"}
+        except OSError as exc:  # PROVISION-TEST-CLARITY-2590: the same finer reason as Provision-ISR's (closed port, TLS refused, ...)
+            out = _failed("source_unavailable", connect_reason(exc, tls=True))
+            token = tls_error(exc)
+            if token and out.get("reason") in TLS_REASONS:
+                out["tls_error"] = token
+            return out
         pin = str(extra.get("tls_pin") or "").lower().replace(":", "")
         certificate["matches_pin"] = (certificate["sha256"] == pin) if pin else None
     pin_value = str(extra.get("tls_pin") or "").strip().lower().replace(":", "")

@@ -158,6 +158,13 @@ class RecorderProbe(WireModel):
     and the outcome."""
     ok: bool
     code: str
+    reason: str = None
+    """PROVISION-TEST-CLARITY-2590: a failed test's finer cause beside `code` (services/connection_probe.REASONS), e.g. `https_port_closed`,
+    `vendor_auth_unsupported`, `credentials_refused`. Absent when nothing finer is known."""
+    tls_error: str = None
+    """A failed TLS handshake: OpenSSL's fixed reason token (e.g. `DH_KEY_TOO_SMALL`, `UNSAFE_LEGACY_RENEGOTIATION_DISABLED`)."""
+    tls_compat_available: bool = False
+    """Provision-ISR: a credential-free handshake at the TLS compatibility level (pinned certificate + `tls_legacy`) succeeded."""
     model: str | None = None
     firmware: str | None = None
     channels: int | None = None
@@ -166,6 +173,44 @@ class RecorderProbe(WireModel):
     min_version: str = None
     transport: RecorderProbeTransport = None
     warnings: list[str] = []
+
+
+class RecorderPushReceived(WireModel):
+    """What the add-on's push listener has received from this recorder since the process started (counts only)."""
+    messages: int
+    invalid: int
+    unknown: int
+    unknown_paths: int
+    timeouts: int
+    last_message_age_s: float | None
+
+
+class RecorderPushSetup(WireModel):
+    """PROVISION-V2-2590: the values the owner types into a Provision-ISR NVR's alarm-server page by hand
+    (services/recorders/provision_events.push_setup). `path` carries the recorder's push token (a secret: administrators only).
+    Nothing is written to the device."""
+    recorder_id: str
+    event_mode: Literal["poll", "push"]
+    push_only: bool | None
+    """True: the device's own API list names no alarm-status read (alarms only by push); None: not known yet (no test since start)."""
+    host: str | None
+    host_source: Literal["configured", "host_network", "detected", "unknown"]
+    host_fits: bool
+    host_max: int
+    port: int
+    port_source: Literal["configured", "mapping", "default"]
+    port_fits: bool
+    path: str
+    path_length: int
+    path_fits: bool
+    path_max: int
+    auth: Literal["token", "address", "token_and_address"]
+    heartbeat_s: int
+    listen_port: int
+    port_mapping: Literal["mapped", "not_mapped", "unknown"]
+    mapped_port: int | None
+    listening: bool
+    received: RecorderPushReceived | None
 
 
 class RecorderWritesChange(WireModel):

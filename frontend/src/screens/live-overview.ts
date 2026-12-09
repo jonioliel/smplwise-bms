@@ -161,7 +161,8 @@ export class LiveOverview extends LitElement {
       else out.push({ kind: 'critical', title: tr('מצלמה מנותקת: {name}', { name: c.name }), meta: `${tr('ערוץ {n}', { n: c.channel })}${seen}`, why: tr('מוצג כי המקליט מדווח שהערוץ אינו מחובר'), link: `#/live/cameras/${c.id}` });
     }
     for (const it of (this.health?.items ?? []).filter((i) => i.status !== 'ok')) {
-      out.push({ kind: it.status === 'error' ? 'critical' : 'alert', title: it.label, meta: `${tr('בדיקת מערכת')} · ${STATUS_LABEL[it.status]}`, why: tr('מוצג כי בדיקת הבריאות של ה־Add-on מדווחת על כך'), link: '#/system/diagnostics' });
+      // RECORDER-PUSH-HELP-2600: a silent push-only recorder opens the health tab, where its card has "איך מגדירים?"
+      out.push({ kind: it.status === 'error' ? 'critical' : 'alert', title: it.label, meta: `${tr('בדיקת מערכת')} · ${STATUS_LABEL[it.status]}`, why: tr('מוצג כי בדיקת הבריאות של ה־Add-on מדווחת על כך'), link: it.id === 'nvr_push' ? '#/system/diagnostics?tab=health' : '#/system/diagnostics' });
     }
     const un = this.summary?.today.unacked ?? 0;
     if (un > 0) {

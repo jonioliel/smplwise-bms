@@ -612,8 +612,8 @@ export const deleteItem = (kind: ItemKind, id: string, baseRevision: string | nu
 /** One request carries at most this many items (the server's automation_ops.BULK_MAX); a larger selection goes in turns. */
 export const BULK_MAX = 25;
 export interface BulkDeleteItem { kind: ItemKind; id: string; base_revision: string }
-export type BulkDeleteRow = AutomationsBulkDeleteResult & { name: string };
-export type RestoreAllRow = AutomationsRestoreAllResult & { name: string };
+type BulkDeleteRow = AutomationsBulkDeleteResult & { name: string };
+type RestoreAllRow = AutomationsRestoreAllResult & { name: string };
 export interface BulkOutcome<R> { rows: R[]; done: number; skipped: R[] }
 const chunks = <T>(list: readonly T[]): T[][] => Array.from({ length: Math.ceil(list.length / BULK_MAX) }, (_v, i) => list.slice(i * BULK_MAX, (i + 1) * BULK_MAX));
 

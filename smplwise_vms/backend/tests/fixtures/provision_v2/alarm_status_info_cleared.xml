@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<config version="2.0.0" xmlns="http://www.ipc.com/ver10">
+    <alarmStatusInfo>
+        <motionAlarm type="list" maxCount="16" count="1">
+            <itemType type="boolean"/>
+            <item id="3">true</item>
+        </motionAlarm>
+    </alarmStatusInfo>
+</config>

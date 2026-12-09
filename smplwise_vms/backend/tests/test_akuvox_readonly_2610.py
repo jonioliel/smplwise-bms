@@ -180,9 +180,12 @@ def test_restricted_reader_vector_admin_and_restricted_get_the_same_object_none_
     want = vec("restricted_reader")["expected"]
     got = {who: c.get("/api/v1/access-control/station-capabilities", headers=as_user(who)) for who in ("root", "rita", "nora")}
     assert all(r.status_code == 200 for r in got.values()), {k: r.text for k, r in got.items()}
-    for who, role in (("root", "admin"), ("rita", "restricted")):
-        assert [contract_shape(s) for s in got[who].json()["stations"]] == want[role]["station_capabilities"], who
-    assert got["root"].json()["stations"] == got["rita"].json()["stations"], "the object describes the station, not the reader"
+    # the merge with release/2600-all (its review finding 9): a reader below the station's technical level gets model / firmware null
+    untechnical = [{**s, "model": None, "firmware": None} for s in want["restricted"]["station_capabilities"]]
+    assert [contract_shape(s) for s in got["root"].json()["stations"]] == want["admin"]["station_capabilities"]
+    assert [contract_shape(s) for s in got["rita"].json()["stations"]] == untechnical, "rita"
+    root_a = [s for s in got["root"].json()["stations"] if s["station_id"] == "example-a"]
+    assert [{**s, "model": None, "firmware": None} for s in root_a] == got["rita"].json()["stations"], "the same object, technical part aside"
     assert got["nora"].json()["stations"] == want["none_visible"]["station_capabilities"] == []
     assert len(f.frames) == 1, "one read of WisKey serves every caller"
     st = got["rita"].json()["stations"][0]

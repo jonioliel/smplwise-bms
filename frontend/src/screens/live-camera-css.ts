@@ -81,6 +81,31 @@ export const liveCameraStyles = [css`
       direction: ltr;
       z-index: 2;
     }
+    /* PLAYER-MINIMAP-2600: the demo's two corner labels are words on the picture, never press targets (a press there is the picture's or
+       the mini-map's). While zoomed, the mini-map takes the bottom corner at the page's inline end (sw-zoom-surface, 33 x 18.5625 steps,
+       26 on a phone); the label in that corner - the time stamp in a right-to-left page, the quality in a left-to-right one (both are
+       direction: ltr, so their own inline sides are the physical ones) - steps up above it instead of lying under or over it. */
+    .stamp,
+    .quality {
+      pointer-events: none;
+      transition: inset-block-end 180ms var(--sw-ease-out, ease);
+    }
+    .video.zoomed:dir(rtl) .stamp,
+    .video.zoomed:dir(ltr) .quality {
+      inset-block-end: calc(var(--sw-s-2) * 2 + var(--sw-s-1) * 33 * 9 / 16);
+    }
+    @media (max-width: 37.4375em) {
+      .video.zoomed:dir(rtl) .stamp,
+      .video.zoomed:dir(ltr) .quality {
+        inset-block-end: calc(var(--sw-s-2) * 2 + var(--sw-s-1) * 26 * 9 / 16);
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .stamp,
+      .quality {
+        transition: none;
+      }
+    }
     .center {
       position: absolute;
       inset: 0;
@@ -151,18 +176,15 @@ export const liveCameraStyles = [css`
       cursor: not-allowed;
     }
     .round button,
-    .zoom button,
-    .joy button {
+    .zoom button {
       transition: background var(--sw-t-fast) var(--sw-ease), color var(--sw-t-fast) var(--sw-ease), transform var(--sw-t-fast) var(--sw-ease);
     }
     .round button:active,
-    .zoom button:active,
-    .joy button:active {
+    .zoom button:active {
       transform: scale(0.94);
     }
     .round button:focus-visible,
     .zoom button:focus-visible,
-    .joy button:focus-visible,
     .round .transport button:focus-visible,
     summary:focus-visible {
       outline: var(--sw-focus-w) solid var(--sw-focus);
@@ -170,8 +192,7 @@ export const liveCameraStyles = [css`
     }
     @media (prefers-reduced-motion: reduce) {
       .round button:active,
-      .zoom button:active,
-      .joy button:active {
+      .zoom button:active {
         transform: none;
       }
     }
@@ -207,56 +228,6 @@ export const liveCameraStyles = [css`
       color: var(--sw-seg-key-ink, var(--sw-accent-text));
       box-shadow: var(--sw-seg-thumb-shadow, var(--sw-shadow-1));
     }
-    .ptz {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-    .joy {
-      position: relative;
-      inline-size: 64px;
-      block-size: 64px;
-      border-radius: 50%;
-      background: var(--sw-surface);
-      border: 1px solid var(--sw-border-strong);
-      box-shadow: var(--sw-shadow-1);
-    }
-    .joy button {
-      position: absolute;
-      inline-size: 20px;
-      block-size: 20px;
-      border: 0;
-      background: transparent;
-      color: var(--sw-text-2);
-      display: grid;
-      place-items: center;
-      cursor: pointer;
-      border-radius: 50%;
-    }
-    .joy .u {
-      inset-block-start: 3px;
-      inset-inline-start: 22px;
-    }
-    .joy .d {
-      inset-block-end: 3px;
-      inset-inline-start: 22px;
-    }
-    .joy .l {
-      inset-inline-start: 3px;
-      inset-block-start: 22px;
-    }
-    .joy .r {
-      inset-inline-end: 3px;
-      inset-block-start: 22px;
-    }
-    .joy .c {
-      inset-inline-start: 26px;
-      inset-block-start: 26px;
-      inline-size: 12px;
-      block-size: 12px;
-      border-radius: 50%;
-      background: var(--sw-accent);
-    }
     .zoom {
       display: flex;
       flex-direction: column;
@@ -272,12 +243,6 @@ export const liveCameraStyles = [css`
       display: grid;
       place-items: center;
       cursor: pointer;
-    }
-    .modes {
-      display: flex;
-      gap: 6px;
-      flex-wrap: wrap;
-      margin-block-start: 10px;
     }
     .grid {
       display: grid;
@@ -462,8 +427,7 @@ export const liveCameraStyles = [css`
       }
     }
     .round button:active:not(:disabled),
-    .zoom button:active,
-    .joy button:active {
+    .zoom button:active {
       transform: scale(var(--sw-press-scale, 0.94));
       box-shadow: none;
     }

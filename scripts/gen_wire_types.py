@@ -115,6 +115,7 @@ FAMILIES_D: dict[str, tuple[str, tuple[str, ...]]] = {
     "FrigateControl": ("wire-frigate-control.ts", ("frigate_control",)),
     "Health": ("wire-health.ts", ("health",)),
     "HomeGaps": ("wire-home-gaps.ts", ("home_gaps",)),
+    "Unmapped": ("wire-unmapped.ts", ("setup",)),  # UNMAPPED-2610: the found-but-not-mapped routes of routers/setup.py
     "HomeInterface": ("wire-home-interface.ts", ("home_interface",)),
     "HomeV3": ("wire-home-v3.ts", ("home_v3",)),
     "HomeWallEvents": ("wire-home-wall-events.ts", ("home_wall_events",)),
@@ -176,6 +177,7 @@ FAMILIES_E: dict[str, tuple[str, tuple[str, ...]]] = {
     "IntercomMedia": ("wire-intercom-media.ts", ("intercom_media",)),
     "Quiet": ("wire-quiet.ts", ("quiet",)),
     "Settings": ("wire-settings.ts", ("settings",)),
+    "VideoServices": ("wire-video-services.ts", ("video_services",)),  # RELEASE-2590-ALL: the WEBRTC-REACH-2590 route
     "WiskeyInstallerClock": ("wire-wiskey-installer-clock.ts", ("wiskey_installer_clock",)),
     "WiskeyInstallerLifecycle": ("wire-wiskey-installer-lifecycle.ts", ("wiskey_installer_lifecycle",)),
     "WiskeyInstallerPlatform": ("wire-wiskey-installer-platform.ts", ("wiskey_installer_platform",)),

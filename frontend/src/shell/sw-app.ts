@@ -89,7 +89,7 @@ import { applyTimelineColors } from '../api/timeline-colors';
 import { setGlassScheme } from '../screens/devices-style';
 import { applyPlaybackDisplay } from '../api/playback-display';
 import { currentSkin, onDesign, setInstallationDesign } from '../design/apply';
-import { applyInstallationColors, brandLogo, onBrandLogo } from '../design/brand-logo'; // LOGOS-295: the corner's logos follow the installation's choices
+import { applyInstallationColors, brandLogo, installerHasLogo, installerSlot, onBrandLogo } from '../design/brand-logo'; // LOGOS-295: the corner's logos follow the installation's choices
 import '../components/sw-brand';
 import { loadLook, setInstallationLook } from '../design/look';
 import { BUBBLE_SCREENS_ENABLED } from '../design/skins'; // BUBBLECLEAN-297
@@ -2704,10 +2704,21 @@ export class SwApp extends LitElement {
       ? html`<a class="evpill" data-incident-pill href=${incidents === 1 && latest ? `#/investigate/incidents/${encodeURIComponent(latest)}` : '#/investigate/incidents'}
           aria-label=${incidents === 1 ? incText('activeAria', { title: incidentState().latest_title ?? '' }) : incText('activePillN', { n: incidents })}><i aria-hidden="true"></i><span>${incidents === 1 ? incText('activePill') : incText('activePillN', { n: incidents })}</span></a>`
       : nothing;
-    // LOGOSIDE-295: where the developer / installer logos go - the start of the page's top row (default) or the corner row beside the SmplWise logo
-    const startSide = brand && brandLogo().logoSide === 'start';
-    const lead = startSide && this.hasCompanyLogo(); // LOGOFIX-295: no logo chosen = no (empty) row over the page
-    const companyLogos = html`<sw-brand kind="company" .h=${34} .maxw=${190}></sw-brand><sw-brand kind="installer" .h=${34} .maxw=${190} data-installer-logo></sw-brand>`;
+    // LOGOSIDE-295: where the developer logo goes - the start of the page's top row (default) or the corner row beside the SmplWise logo.
+    // LOGO-INSTALLER-2590: the installer logo has its own placement - beside the developer logo (on its side; the behaviour before 2.59)
+    // or beside the SmplWise logo - and its own screens (every screen, or the home screen only: elsewhere it is not drawn at all)
+    const b = brandLogo();
+    const startSide = brand && b.logoSide === 'start';
+    const slot = installerSlot(b.wl, isHomeRoute(this.route));
+    const wlDrawn = slot !== null && installerHasLogo(b.wl);
+    const companyDrawn = !!(b.files.light || b.files.dark) || (slot === 'company' && wlDrawn);
+    const lead = startSide && companyDrawn; // LOGOFIX-295: no logo chosen = no (empty) row over the page
+    // the element stays beside the developer logo unless it sits beside the SmplWise logo: with the profile off it draws nothing (and the row
+    // keeps the spacing it always had); on an inner screen of a "sign-in and home only" profile it is hidden (no box, no gap)
+    const installerLogo = html`<sw-brand kind="installer" .h=${34} .maxw=${190} ?hidden=${slot === null && b.wl.enabled} data-installer-logo data-installer-slot=${slot ?? ''}></sw-brand>`;
+    const companyLogos = html`<sw-brand kind="company" .h=${34} .maxw=${190}></sw-brand>${slot === 'product' ? nothing : installerLogo}`;
+    // the hairline between the pill and the SmplWise logo: only beside a company / installer logo drawn in the corner row
+    const bsep = (!lead && companyDrawn) || (slot === 'product' && wlDrawn);
     return html`${lead ? html`<div class="leadbrand" data-lead-brand>${companyLogos}</div>` : nothing}<div class="float" data-float>
         ${pill}
         <div class="cornerrow" ?data-brand-strip=${brand}>
@@ -2715,7 +2726,7 @@ export class SwApp extends LitElement {
           ${dot === nothing && !canSearch
             ? nothing
             : html`<div class="pillrow">${this.session.mode === 'api' && !this.gated ? html`<sw-cast-pill data-cast-slot ?remote=${onRemote()}></sw-cast-pill>` : nothing}${dot}${canSearch ? html`<button type="button" data-search-open aria-label=${t('app.search')} title=${t('app.search')} aria-haspopup="dialog" aria-expanded=${this.searchPanel ? 'true' : 'false'} @click=${() => (this.searchPanel ? this.closeSearchPanel(false) : this.openSearch())}><sw-icon name="search" size=${16}></sw-icon></button>` : nothing}</div>`}
-          ${brand ? html`${!lead && this.hasCompanyLogo() ? html`<span class="bsep" aria-hidden="true"></span>` : nothing}<sw-brand kind="product" decorative .h=${32} data-brand-product></sw-brand>` : nothing}
+          ${brand ? html`${bsep ? html`<span class="bsep" aria-hidden="true"></span>` : nothing}${slot === 'product' ? installerLogo : nothing}<sw-brand kind="product" decorative .h=${32} data-brand-product></sw-brand>` : nothing}
         </div>
         ${this.sysPop && !this.searchPanel ? this.renderSysPop() : nothing}
         ${this.searchPanel
@@ -2798,7 +2809,7 @@ export class SwApp extends LitElement {
     if (s[0] === 'kiosk') return html`<kiosk-wall></kiosk-wall>`;
     switch (r.mode) {
       case 'live':
-        if (s[1] === 'wall') return html`<live-wall .cameras=${r.params.get('cameras') ?? ''} .fromMap=${r.params.get('from') === 'map'}></live-wall>`;
+        if (s[1] === 'wall') return html`<live-wall .cameras=${r.params.get('cameras') ?? ''} .fromMap=${r.params.get('from') === 'map'} .savedView=${r.params.get('view') ?? ''}></live-wall>`;
         if (s[1] === 'views') return html`<live-views></live-views>`;
         if (s[1] === 'cameras') return html`<live-camera .cameraId=${s[2] ?? 'cam-1'}></live-camera>`;
         return this.snapshotHidden() ?? html`<live-overview></live-overview>`;
@@ -2840,6 +2851,8 @@ export class SwApp extends LitElement {
         if (s[1] === 'multimedia') return html`<system-multimedia></system-multimedia>`; // הגדרות › מולטימדיה (CR-015)
         if (s[1] === 'infra') return html`<system-infra .route=${r}></system-infra>`; // הגדרות › תשתיות (CR-023)
         if (s[1] === 'fleet-report') return html`<system-fleet-report></system-fleet-report>`; // CR-FLEET215: דיווח בריאות
+        if (s[1] === 'logs') return html`<system-live-logs></system-live-logs>`; // LIVE-LOGS-2610: יומן חי (system administrators)
+        if (s[1] === 'unmapped') return html`<system-unmapped></system-unmapped>`; // UNMAPPED-2610: נמצא ולא ממופה
         if (s[1] === 'intercom-installer') return html`<system-intercom-installer .view=${s[2] ?? ''}></system-intercom-installer>`; // WISKEY-INSTALLER-NATIVE-2400
         if (s[1] === 'intercom-operations') return html`<system-intercom-ops .view=${s[2] ?? ''}></system-intercom-ops>`; // WISKEY-OPS-VIEWS-2400: תפעול האינטרקום
         if (s[1] === 'messaging-accounts') return html`<system-messaging-accounts></system-messaging-accounts>`; // CR-038 S5a: ערוץ ההודעות
@@ -3255,21 +3268,19 @@ export class SwApp extends LitElement {
   }
 
   /** LOGOS-295 (P2, owner 2026-10-24): on the PHONE the company logo shows only at the top of the home screen (one row, the SmplWise logo at its
-   * end) - inner screens have no logo row at all, the float pill keeps its corner. */
+   * end) - inner screens have no logo row at all, the float pill keeps its corner. LOGO-INSTALLER-2590: the installer logo sits beside the
+   * developer logo or beside the SmplWise logo, as its placement says (this row is the home screen's, so both screen choices show it). */
   private renderHomeBrand(editor: boolean) {
     if (!this.phone || this.embedded() || editor || this.gated || !isHomeRoute(this.route)) return nothing;
+    const slot = installerSlot(brandLogo().wl, true);
+    const installerLogo = html`<sw-brand kind="installer" .h=${32} .maxw=${150} data-installer-logo data-installer-slot=${slot ?? ''}></sw-brand>`;
     return html`<div class="homebrand" role="presentation" data-home-brand>
       <sw-brand kind="company" .h=${32} .maxw=${150}></sw-brand>
-      <sw-brand kind="installer" .h=${32} .maxw=${150} data-installer-logo></sw-brand>
+      ${slot === 'product' ? nothing : installerLogo}
       <span class="sp"></span>
+      ${slot === 'product' ? installerLogo : nothing}
       <sw-brand kind="product" decorative .h=${34}></sw-brand>
     </div>`;
-  }
-
-  /** LOGOFIT-295: the hairline between the pill and the SmplWise logo shows only beside a company / installer logo (mockup v3: no-company hides it). */
-  private hasCompanyLogo(): boolean {
-    const b = brandLogo();
-    return !!(b.files.light || b.files.dark || (b.wl.enabled && (b.wl.files.light || b.wl.files.dark)));
   }
 
   /** RFQQUESTIONS: the small count on an area icon (vendor questions waiting in the tickets area for a manager). */

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<config version="2.0.0" xmlns="http://www.ipc.com/ver10">
+    <types>
+        <channelStatus>
+            <enum>online</enum>
+            <enum>offline</enum>
+            <enum>videoOn</enum>
+            <enum>videoLoss</enum>
+        </channelStatus>
+    </types>
+    <channelList type="list" count="4">
+        <item>
+            <channelId type="uint32">1</channelId>
+            <name type="string"><![CDATA[Front Gate]]></name>
+            <status type="channelStatus">online</status>
+            <ip type="string"><![CDATA[192.0.2.21]]></ip>
+        </item>
+        <item>
+            <channelId type="uint32">2</channelId>
+            <name type="string"><![CDATA[Lobby]]></name>
+            <status type="channelStatus">videoOn</status>
+            <ip type="string"><![CDATA[192.0.2.22]]></ip>
+        </item>
+        <item>
+            <channelId type="uint32">3</channelId>
+            <name type="string"><![CDATA[Parking]]></name>
+            <status type="channelStatus">offline</status>
+            <ip type="string"><![CDATA[192.0.2.23]]></ip>
+        </item>
+        <item>
+            <channelId type="uint32">16</channelId>
+            <name type="string"></name>
+            <status type="channelStatus">videoLoss</status>
+        </item>
+    </channelList>
+</config>

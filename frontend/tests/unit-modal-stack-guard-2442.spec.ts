@@ -38,6 +38,7 @@ const ON_STACK: Record<string, { n: number; via?: string }> = {
   'home/home-schedules.ts': { n: 1, via: 'home/sw-home.ts' },
   'home/home-tickets.ts': { n: 2, via: 'home/sw-home.ts' },
   'home/sw-home-call.ts': { n: 1 },
+  'home/home-shades.ts': { n: 1, via: 'home/sw-home.ts' }, // SHADES-HOME-2590: the shade panel (an ext overlay of sw-home's stack, closed by its Escape)
   'home/home-account.ts': { n: 1, via: 'home/sw-home.ts' }, // HOME-T120-REST-2530: the "My account" sheet (an ext overlay of sw-home's stack)
   'home/home-wall-rest.ts': { n: 2 }, // HOME-WALL-NIGHT-2500: the wall panel's takeover (alarm / urgent notice), its own HandModal layer
   // calendars
@@ -54,6 +55,9 @@ const ON_STACK: Record<string, { n: number; via?: string }> = {
   // cast
   'components/sw-cast-picker.ts': { n: 2 }, // the docked panel, and its "busy screen" question (drawn inside the panel)
   'components/sw-cast-pill.ts': { n: 1 },
+  // RELEASE-2600-ALL: the player's explanation panel (PLAYER-HA2612-2590) - non-modal beside its anchor (NO_TRAP), a modal sheet with
+  // the Tab trap on a phone; it was allow-listed in 2.59 with this as the recorded follow-up
+  'components/sw-player-pop.ts': { n: 1 },
   // tickets
   'tickets/table-toolbar.ts': { n: 4 },
   'tickets/list-toolbar.ts': { n: 1 },

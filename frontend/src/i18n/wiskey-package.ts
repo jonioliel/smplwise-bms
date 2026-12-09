@@ -44,6 +44,7 @@ const he = {
   installOlder: 'התקנת גרסה ישנה',
   ref_lab_package_at_customer_site: 'חבילת מעבדה: לא באתר לקוח',
   ref_downgrade: 'ישנה מהמותקנת',
+  ref_below_min_version: 'ישנה מהגרסה המזערית שמותרת למפתח החתימה',
   upload: 'העלאת חבילה',
   uploading: 'מעלה ובודק…',
   uploadLimit: 'עד {mb} MB',
@@ -110,7 +111,97 @@ const he = {
   f_requirements_mismatch: 'רשימת התלויות אינה תואמת',
   f_secret_pattern: 'נמצא מידע רגיש בקובץ',
   f_arx_too_old: 'נדרשת גרסת מערכת חדשה יותר',
+  f_below_min_version: 'הגרסה ישנה מהגרסה המזערית שמותרת למפתח החתימה',
   f_zip_too_large: 'הקובץ גדול מהמותר',
+  f_index_mismatch: 'החבילה אינה תואמת לרשימה החתומה של מקור העדכונים',
+  // WISKEY-FEED-2600: the updates source
+  src_feed: 'הורדה ממקור העדכונים',
+  done_download: 'החבילה הורדה ונשמרה',
+  feedTitle: 'מקור עדכונים',
+  feedLead: 'המערכת מורידה בעצמה חבילות WisKey חתומות ממקור העדכונים, בודקת אותן ושומרת אותן. ההתקנה נשארת בלחיצה שלך, עם גיבוי וחזרה.',
+  fs_running: 'בודק עכשיו…',
+  fs_not_configured: 'לא הוגדר',
+  fs_off: 'בדיקה אוטומטית כבויה',
+  fs_never: 'עוד לא נבדק',
+  fs_ok: 'תקין',
+  fs_error: 'שגיאה',
+  lastCheck: 'בדיקה אחרונה',
+  nextCheck: 'הבדיקה הבאה',
+  noNextCheck: 'לא מתוזמנת',
+  feedChannel: 'ערוץ',
+  lastError: 'שגיאה אחרונה',
+  checkNow: 'בדיקה עכשיו',
+  checking: 'בודק…',
+  feedSettings: 'הגדרות המקור',
+  feedSettingsClose: 'סגירת ההגדרות',
+  fUrl: 'כתובת המקור',
+  fUrlHint: 'כתובת https מלאה. מעבר לשרת אחר מוחק את מפתח הרישיון השמור.',
+  fLicense: 'מפתח רישיון של האתר',
+  fLicenseSet: 'מוגדר, מסתיים ב־{last4}. השארת השדה ריק לא משנה אותו.',
+  fLicenseSetShort: 'מוגדר. השארת השדה ריק לא משנה אותו.',
+  fLicenseUnset: 'לא הוגדר מפתח רישיון',
+  fLicenseUnreadable: 'המפתח השמור אינו קריא. יש להזין אותו מחדש.',
+  fClearLicense: 'מחיקת המפתח',
+  fChannelLabOnly: 'ערוץ המעבדה זמין רק באתר שמסומן כמעבדה',
+  fInterval: 'בדיקה אוטומטית',
+  intervalOff: 'כבויה (בדיקה ידנית בלבד)',
+  intervalHours: 'כל {n} שעות',
+  intervalHour: 'כל שעה',
+  fAutoDownload: 'הורדה אוטומטית של גרסה חדשה',
+  fAutoInstall: 'התקנה אוטומטית',
+  fAutoInstallHint: 'מומלץ להשאיר כבוי: ההתקנה נשארת בלחיצה, עם גיבוי וחזרה. כשמופעל, רק גרסה מותקנת משודרגת, ונדרשת הפעלה מחדש של תשתית המערכת.',
+  save: 'שמירה',
+  saved: 'ההגדרות נשמרו',
+  urlInvalid: 'כתובת https מלאה בלבד, בלי שם משתמש, פרמטרים או עוגן',
+  licenseInvalid: 'המפתח אינו בפורמט תקין',
+  readyTitle: 'הורדו, מוכנות להתקנה',
+  offeredTitle: 'גרסאות במקור',
+  download: 'הורדה',
+  sizeMb: '{mb} MB',
+  st_rejected: 'נדחתה',
+  st_too_large: 'גדולה מהמותר',
+  st_wrong_channel: 'חבילת מעבדה: לא באתר לקוח',
+  st_needs_newer_arx: 'נדרשת גרסת מערכת חדשה יותר',
+  st_conflict: 'גרסה זו כבר התקבלה עם תוכן אחר',
+  fd_up_to_date: 'אין גרסה חדשה',
+  fd_available: 'יש גרסה חדשה להורדה',
+  fd_downloaded: 'גרסה חדשה הורדה ומוכנה להתקנה',
+  fd_installed: 'גרסה חדשה הורדה והותקנה',
+  fe_not_configured: 'לא הוגדרו כתובת ומפתח רישיון',
+  fe_license_unreadable: 'מפתח הרישיון השמור אינו קריא',
+  fe_license_invalid: 'מפתח הרישיון נדחה: פג תוקפו או שאינו מוכר',
+  fe_license_forbidden: 'הרישיון אינו מתיר את הערוץ הזה',
+  fe_channel_not_found: 'הערוץ לא נמצא במקור',
+  fe_feed_unavailable: 'המקור אינו זמין כרגע. ננסה שוב בעוד שעה',
+  fe_feed_offline: 'אין חיבור למקור. ננסה שוב בעוד שעה',
+  fe_feed_bad_answer: 'המקור ענה תשובה לא צפויה',
+  fe_redirect_refused: 'המקור הפנה לכתובת לא מאובטחת',
+  fe_index_invalid: 'רשימת הגרסאות במקור אינה תקינה',
+  fe_index_too_large: 'רשימת הגרסאות גדולה מהמותר',
+  fe_index_signature_bad: 'החתימה על רשימת הגרסאות אינה תקינה',
+  fe_index_unknown_key: 'רשימת הגרסאות חתומה במפתח לא מוכר',
+  fe_index_wrong_channel: 'המקור החזיר רשימה של ערוץ אחר',
+  fe_index_expired: 'תוקף רשימת הגרסאות פג',
+  fe_index_replayed: 'המקור החזיר רשימה ישנה מהקודמת',
+  fe_entry_url_invalid: 'כתובת של חבילה ברשימה אינה תקינה',
+  fe_package_missing: 'החבילה לא נמצאה במקור',
+  fe_download_failed: 'ההורדה נכשלה. ננסה שוב בעוד שעה',
+  fe_size_mismatch: 'גודל החבילה אינו תואם לרשימה החתומה',
+  fe_hash_mismatch: 'תוכן החבילה אינו תואם לרשימה החתומה',
+  fe_package_refused: 'החבילה נדחתה בבדיקה',
+  fe_version_conflict: 'גרסה זו כבר התקבלה עם תוכן אחר',
+  fe_store_failed: 'שמירת החבילה נכשלה',
+  fe_busy: 'פעולה אחרת על חבילות רצה. ננסה שוב',
+  fe_not_offered: 'הגרסה אינה מוצעת להורדה',
+  fe_too_large: 'החבילה ברשימה גדולה מהמותר',
+  fe_wrong_channel: 'חבילת מעבדה ברשימה של אתר לקוח',
+  code_feed_busy: 'בדיקה של מקור העדכונים כבר רצה',
+  code_feed_url_invalid: 'כתובת https מלאה בלבד, בלי שם משתמש, פרמטרים או עוגן',
+  code_license_invalid_format: 'מפתח הרישיון אינו בפורמט תקין',
+  code_license_store_failed: 'שמירת מפתח הרישיון נכשלה',
+  code_channel_invalid: 'ערוץ העדכונים אינו מוכר',
+  code_channel_needs_lab_site: 'ערוץ המעבדה זמין רק באתר שמסומן כמעבדה',
+  code_interval_invalid: 'מרווח הבדיקה אינו תקין',
 };
 type Key = keyof typeof he;
 
@@ -118,7 +209,6 @@ const en: Record<Key, string> = packTable<typeof import('./lang/en/i18n/wiskey-p
 
 type WpLang = 'he' | 'en';
 const TABLES: Record<WpLang, Record<Key, string>> = { he, en };
-export type WpKey = Key;
 
 function wpLang(): WpLang {
   return docLang(['en']);
@@ -129,13 +219,16 @@ export function wpt(key: Key, vars?: Record<string, string | number>, lang: WpLa
   return fill(raw, vars);
 }
 
-/** A word for a closed key family (`int_`, `ch_`, `src_`, `ref_`, `done_`, `code_`, `f_`), or null when the code has none. */
-export function wptOf(prefix: 'int_' | 'ch_' | 'src_' | 'ref_' | 'done_' | 'code_' | 'f_', code: string | null | undefined, lang: WpLang = wpLang()): string | null {
+/** A word for a closed key family (`int_`, `ch_`, `src_`, `ref_`, `done_`, `code_`, `f_`; the updates source: `fs_` state, `fe_` error,
+ * `fd_` outcome, `st_` offered-version status), or null when the code has none. */
+type WpFamily ='int_' | 'ch_' | 'src_' | 'ref_' | 'done_' | 'code_' | 'f_' | 'fs_' | 'fe_' | 'fd_' | 'st_';
+export function wptOf(prefix: WpFamily, code: string | null | undefined, lang: WpLang = wpLang()): string | null {
   if (!code) return null;
   const k = `${prefix}${code}`;
   return k in he ? wpt(k as Key, undefined, lang) : null;
 }
 
+/** WISKEY-FEED-2600: every key and both tables, for the panel's completeness spec (unit-wiskey-feed-2600). */
 export const WP_KEYS = Object.keys(he) as Key[];
 export const WP_TABLES = TABLES;
 
