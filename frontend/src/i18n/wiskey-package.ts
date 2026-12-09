@@ -44,6 +44,7 @@ const he = {
   installOlder: 'התקנת גרסה ישנה',
   ref_lab_package_at_customer_site: 'חבילת מעבדה: לא באתר לקוח',
   ref_downgrade: 'ישנה מהמותקנת',
+  ref_below_min_version: 'ישנה מהגרסה המזערית שמותרת למפתח החתימה',
   upload: 'העלאת חבילה',
   uploading: 'מעלה ובודק…',
   uploadLimit: 'עד {mb} MB',
@@ -110,6 +111,7 @@ const he = {
   f_requirements_mismatch: 'רשימת התלויות אינה תואמת',
   f_secret_pattern: 'נמצא מידע רגיש בקובץ',
   f_arx_too_old: 'נדרשת גרסת מערכת חדשה יותר',
+  f_below_min_version: 'הגרסה ישנה מהגרסה המזערית שמותרת למפתח החתימה',
   f_zip_too_large: 'הקובץ גדול מהמותר',
   f_index_mismatch: 'החבילה אינה תואמת לרשימה החתומה של מקור העדכונים',
   // WISKEY-FEED-2600: the updates source

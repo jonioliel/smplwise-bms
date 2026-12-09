@@ -48,6 +48,9 @@ CONFIG_CAP = 256 * 1024  # bytes of go2rtc's configuration read at most
 CONFIG_TIMEOUT_S = 4.0
 CONFIG_CACHE_S = 30.0
 TIMEOUT_WINDOW_S = 24 * 3600.0  # ICE timeouts reported by players count this long
+# SEC-2600-LOW finding 9: one viewer's ICE misses count at most once per this many seconds (any player can name `ice_timeout`, so one
+# viewer opening many sockets must not tilt the administrator's verdict on their own)
+VIEWER_MISS_INTERVAL_S = 600.0
 CHANNELS = ("local", "remote")
 FALLBACK_REASONS = ("ice_timeout", "ice_remembered")
 
@@ -232,12 +235,14 @@ class Observed:
         self._lock = threading.Lock()
         self.sessions: deque[dict[str, Any]] = deque(maxlen=OBSERVED_SESSIONS)
         self.timeouts: dict[str, deque[float]] = {c: deque(maxlen=200) for c in CHANNELS}
+        self.viewer_last: dict[str, float] = {}  # viewer -> when their last counted ICE miss was (pruned past VIEWER_MISS_INTERVAL_S)
 
     def reset(self) -> None:
         with self._lock:
             self.sessions.clear()
             for d in self.timeouts.values():
                 d.clear()
+            self.viewer_last.clear()
 
     def note_session(self, classes: dict[str, int], now: float | None = None) -> None:
         if not classes:
@@ -245,9 +250,20 @@ class Observed:
         with self._lock:
             self.sessions.append({"at": time.time() if now is None else now, "classes": dict(classes)})
 
-    def note_ice_timeout(self, channel: str, now: float | None = None) -> None:
+    def note_ice_timeout(self, channel: str, now: float | None = None, viewer: str | None = None) -> bool:
+        """Count one ICE miss a player reported. `viewer` (the signed-in user of the live socket): their misses count at most once per
+        VIEWER_MISS_INTERVAL_S, whatever the number of sockets or sign-in sessions (SEC-2600-LOW finding 9). Returns whether it counted."""
+        t = time.time() if now is None else now
         with self._lock:
-            self.timeouts["remote" if channel == "remote" else "local"].append(time.time() if now is None else now)
+            if viewer is not None:
+                last = self.viewer_last.get(viewer)
+                if last is not None and 0 <= t - last < VIEWER_MISS_INTERVAL_S:
+                    return False
+                for v in [v for v, at in self.viewer_last.items() if t - at >= VIEWER_MISS_INTERVAL_S]:
+                    del self.viewer_last[v]
+                self.viewer_last[viewer] = t
+            self.timeouts["remote" if channel == "remote" else "local"].append(t)
+            return True
 
     def view(self, now: float | None = None) -> dict[str, Any]:
         t = time.time() if now is None else now

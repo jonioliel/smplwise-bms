@@ -69,6 +69,10 @@ Rules:
 - WisKey sends the PUBLIC key once (PEM or raw base64) with its `key_id`. Arx pins it in its code.
 - Key rotation: a new public key is announced in a file signed by the old key. A lost key is reported at once; Arx then accepts
   nothing until a new key is pinned with the owner's approval.
+- Version floor (SEC-2600-LOW): a pinned key may carry an optional `min_version`. Arx then refuses every package signed with that
+  key whose version is below it (finding `below_min_version`), so an old signed package cannot be installed again on a site that
+  has no WisKey folder yet. Without `min_version` there is no floor. Arx raises the floor by a reviewed commit, with the owner's
+  approval, when WisKey reports that older versions must not be installed any more.
 
 ## 5. Delivery (every version, rc included)
 

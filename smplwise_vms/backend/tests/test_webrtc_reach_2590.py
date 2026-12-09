@@ -17,6 +17,8 @@ from smplwise.remote_channel import BLOCKED_ON_REMOTE
 from smplwise.routers import media as media_router
 from smplwise.services import webrtc_reach as wr
 from smplwise.services.live_diag import LiveDiag
+from starlette.websockets import WebSocketDisconnect
+from test_live_h265 import live  # noqa: F401 - the fixture (fake go2rtc + scripted relay)
 
 API = "/api/v1/system/video-services/webrtc-reach"
 
@@ -170,6 +172,69 @@ def test_transport_fallback_details_and_count():
     media_router.transport_fallback_details(Ws(), "ice_remembered")
     assert wr.OBSERVED.view()["ice_timeouts"] == {"local": 0, "remote": 1}, "a remembered fallback is not a new timeout"
     assert media_router._merge(None, {"a": 1}, None, {"b": 2}) == {"a": 1, "b": 2} and media_router._merge(None, None) is None
+
+
+def test_one_viewer_counts_at_most_one_ice_miss_per_ten_minutes():
+    """SEC-2600-LOW finding 9: `transport_fallback=ice_timeout` is the player's own report, so a viewer opening many sockets with it
+    counts once per VIEWER_MISS_INTERVAL_S; another viewer still counts; after the interval the same viewer counts again."""
+    assert wr.VIEWER_MISS_INTERVAL_S == 600.0
+    t0 = 10_000.0
+    assert wr.OBSERVED.note_ice_timeout("remote", now=t0, viewer="u-viewer") is True
+    for i in range(50):
+        assert wr.OBSERVED.note_ice_timeout("remote", now=t0 + i, viewer="u-viewer") is False
+    assert wr.OBSERVED.note_ice_timeout("local", now=t0 + 60, viewer="u-viewer") is False, "per viewer, whatever the channel"
+    assert wr.OBSERVED.note_ice_timeout("remote", now=t0 + 1, viewer="u-other") is True
+    assert wr.OBSERVED.view(now=t0 + 100)["ice_timeouts"] == {"local": 0, "remote": 2}
+    assert wr.OBSERVED.note_ice_timeout("remote", now=t0 + 599.0, viewer="u-viewer") is False
+    assert wr.OBSERVED.note_ice_timeout("remote", now=t0 + 600.0, viewer="u-viewer") is True
+    assert wr.OBSERVED.note_ice_timeout("local", now=t0 + 700.0, viewer="u-third") is True
+    assert wr.OBSERVED.view(now=t0 + 701)["ice_timeouts"] == {"local": 1, "remote": 3}
+    assert set(wr.OBSERVED.viewer_last) == {"u-viewer", "u-third"}, "viewers past the interval are pruned (the table stays small)"
+    wr.OBSERVED.reset()
+    assert wr.OBSERVED.viewer_last == {}
+
+
+def test_the_socket_detail_is_kept_but_the_miss_counts_once_per_viewer():
+    class Ws:
+        scope = {"state": {"sw_channel": "remote"}}
+
+    want = {"transport_fallback": {"from": "webrtc", "to": "mse", "reason": "ice_timeout", "channel": "remote"}}
+    for _ in range(20):
+        assert media_router.transport_fallback_details(Ws(), "ice_timeout", "u-viewer") == want, "every socket keeps its audit detail"
+    assert wr.OBSERVED.view()["ice_timeouts"] == {"local": 0, "remote": 1}
+    media_router.transport_fallback_details(Ws(), "ice_timeout", "u-other")
+    assert wr.OBSERVED.view()["ice_timeouts"] == {"local": 0, "remote": 2}
+
+
+def test_many_ice_timeout_sockets_of_one_viewer_count_once(live):  # noqa: F811
+    """End to end through the NVR camera's live socket: one viewer opens five MSE sockets that each say `ice_timeout`; the audit rows
+    keep the reason on every session, the administrator's count rises by one."""
+    live.codecs("H.264", "H.264")
+
+    def open_socket() -> None:
+        try:
+            with live.c.websocket_connect(f"/api/v1/media/live/{live.cam['id']}/ws?profile=sub&transport_fallback=ice_timeout") as ws:
+                while True:
+                    ws.receive_text()
+        except WebSocketDisconnect:
+            pass
+
+    for _ in range(5):
+        open_socket()
+    assert sum(wr.OBSERVED.view()["ice_timeouts"].values()) == 1
+    with live.app.state.db.connection(mode="read") as conn:
+        rows = [json.loads(r["details_json"] or "{}") for r in conn.execute(
+            "SELECT details_json FROM audit_log WHERE action = 'video.live.start' ORDER BY rowid").fetchall()]
+    assert len(rows) == 5 and all(r.get("transport_fallback", {}).get("reason") == "ice_timeout" for r in rows)
+
+
+def test_both_live_sockets_pass_the_viewer():
+    """Both live sockets (NVR camera and Home Assistant camera) name the signed-in user, so the per-viewer bound applies to both."""
+    import inspect
+
+    src = inspect.getsource(media_router)
+    assert src.count("transport_fallback_details(websocket, transport_fallback, principal.user_id)") == 2
+    assert "transport_fallback_details(websocket, transport_fallback)" not in src
 
 
 # ---------------------------------------------------------------- the API

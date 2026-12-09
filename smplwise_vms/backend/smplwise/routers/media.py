@@ -417,9 +417,11 @@ TRANSPORT_FALLBACKS = ("ice_timeout", "ice_remembered")
 TRANSPORT_FALLBACK_PATTERN = "^(" + "|".join(TRANSPORT_FALLBACKS) + ")$"
 
 
-def transport_fallback_details(websocket: Any, reason: str | None) -> dict[str, Any] | None:
+def transport_fallback_details(websocket: Any, reason: str | None, viewer: str | None = None) -> dict[str, Any] | None:
     """The audit details of an MSE socket that replaces WebRTC (no address: the reason and the channel only); an `ice_timeout` is also
-    counted for the administrator's "WebRTC from outside" check (services/webrtc_reach.py). None when the socket names no reason."""
+    counted for the administrator's "WebRTC from outside" check (services/webrtc_reach.py) - at most once per viewer (the socket's
+    signed-in user) per 10 minutes (SEC-2600-LOW finding 9: the parameter is the player's own report, so one viewer's many sockets
+    must not tilt the verdict). The audit detail is written for every such socket. None when the socket names no reason."""
     if not reason or reason not in TRANSPORT_FALLBACKS:
         return None
     from ..remote_channel import channel_of
@@ -427,7 +429,7 @@ def transport_fallback_details(websocket: Any, reason: str | None) -> dict[str, 
 
     channel = channel_of(websocket)
     if reason == "ice_timeout":
-        webrtc_reach.OBSERVED.note_ice_timeout(channel)
+        webrtc_reach.OBSERVED.note_ice_timeout(channel, viewer=viewer)
     return {"transport_fallback": {"from": "webrtc", "to": "mse", "reason": reason, "channel": channel}}
 
 
@@ -718,7 +720,7 @@ async def live_ws(websocket: WebSocket, camera_id: str, profile: str = Query("su
             # T055: the relay keeps the camera only while the viewer still holds video.live on it (re-checked on every access
             # change of the user and every leases.RECHECK_S) - a revoke of an unrelated camera no longer ends this stream
             lease=CameraLease(db, principal, camera_id, "video.live"), chain=chain, remote_cap=remote_cap, cap=cap, hello=hello,
-            extra=_merge(profile_fallback_details(profile, fallback), transport_fallback_details(websocket, transport_fallback)),
+            extra=_merge(profile_fallback_details(profile, fallback), transport_fallback_details(websocket, transport_fallback, principal.user_id)),
         )
     finally:
         lc.BUDGET.release(token)
@@ -770,7 +772,7 @@ async def live_ha_ws(websocket: WebSocket, entity_id: str,
         make_stream=lambda: hls.ensure_ready(db, settings, entity_id),
         lease=hls.HaLiveLease(db, principal, entity_id), chain=chain, remote_cap=remote_cap, cap=cap,
         on_text=lambda text: hls.sanitize_frame(entity_id, text), on_end=lambda reason, seconds: hls.note_session_end(entity_id, reason, seconds),
-        extra=transport_fallback_details(websocket, transport_fallback),
+        extra=transport_fallback_details(websocket, transport_fallback, principal.user_id),
     )
 
 
