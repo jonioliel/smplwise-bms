@@ -314,3 +314,39 @@ def test_an_address_mode_post_to_the_token_path_never_logs_the_token(caplog):
     assert token.lower() not in joined.lower() and "0123456789abcdef" not in joined.lower() and "f" * 32 not in joined
     assert rx.unknown_paths == 3
 
+
+# ---------------------------------------------------------------------------------------------- finding 6: the push-setup route
+
+from test_provision_push_only_2590 import app_client  # noqa: E402,F401  (fixture)
+
+
+def _audit_rows(settings, action: str) -> list[tuple]:
+    from smplwise.db import Database
+
+    with Database(settings.db_path).connection() as conn:
+        return [tuple(r) for r in conn.execute("SELECT actor_user_id, decision, resource_type, resource_id, reason, details_json FROM audit_log "
+                                               "WHERE action = ? ORDER BY rowid", (action,)).fetchall()]
+
+
+def test_the_push_setup_secret_is_for_system_administrators_and_every_read_is_audited(app_client, settings):  # noqa: F811
+    from conftest import as_user
+    from test_admin_gate_2438 import _bind, _configure_only_role
+
+    from smplwise.db import Database
+
+    c, _fake = app_client
+    r = c.get("/api/v1/recorders/nvr-1/push-setup")
+    assert r.status_code == 200, r.text
+    token_path = r.json()["path"]
+    rows = _audit_rows(settings, "recorder.push_setup.read")
+    assert len(rows) == 1 and rows[0][1:5] == ("allowed", "recorder", "nvr-1", None)
+    assert rows[0][5] in (None, "{}", "null") and token_path.split("/")[1] not in str(rows), "the recorder id only - never the token"
+    # a delegated holder of system.configure (not a system administrator) is refused, and the refusal is audited
+    c.get("/api/v1/me", headers=as_user("cfg"))
+    with Database(settings.db_path).connection() as conn:
+        _bind(conn, "user", "dev-cfg", _configure_only_role(conn))
+    r = c.get("/api/v1/recorders/nvr-1/push-setup", headers=as_user("cfg"))
+    assert r.status_code == 403 and r.json()["code"] == "not_system_admin", r.text
+    assert "path" not in r.json() and token_path not in r.text
+    rows = _audit_rows(settings, "recorder.push_setup.read")
+    assert rows[-1][:5] == ("dev-cfg", "denied", "recorder", "nvr-1", "not_system_admin")
