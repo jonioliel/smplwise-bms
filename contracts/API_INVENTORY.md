@@ -242,7 +242,7 @@ Ingress identity and the scoped role check named in its handler; errors use the 
 | access-control | GET | `/api/v1/access-control/schedules/reads` | The support state and the newest inspections Arx started (persisted; only discovery may be read, never a schedule command). |
 | access-control | POST | `/api/v1/access-control/schedules/reads` |  |
 | access-control | POST | `/api/v1/access-control/schedules/reads/{request_id}/status` | One signed status read (a fresh proof, timeout <= 58 s) for an inspection Arx started. Never sends start. |
-| access-control | GET | `/api/v1/access-control/station-capabilities` | The capabilities of the stations the caller sees, as `{mode, reason, fetched_at, stale, stations}`. |
+| access-control | GET | `/api/v1/access-control/station-capabilities` | The capabilities of the stations the caller sees, as `{mode, reason, fetched_at, stale, fallback, stations}`. |
 | access-control | GET | `/api/v1/access-control/station-media/readiness` | WISKEY-TALK-DIAL-2382: whether the stations screen's video and talk can come from WisKey (`access.station_media_provider = auto`) |
 | access-control | GET | `/api/v1/access-control/station-people/stations` | The stations whose users the caller may review (`access.people.manage` on each), from the served copy (no WisKey call): |
 | access-control | GET | `/api/v1/access-control/station-people/stations/{station_id}` | The station's users that no WisKey person is bound to: `{state, last_error, station: {id, name}, read_at, cached, people}`; each |
