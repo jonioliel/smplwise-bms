@@ -5,8 +5,10 @@ Assembled on the PC so that 2.60.0 is ready the moment 2.59.0 ships. Branch `rel
 `65412ec02` (the 2.59.0 assembly with its change note). No runner job (the runner is busy with the 2.59 preparation), Playwright
 `--workers=1`, pytest one file group at a time. No version bump, no tag, `main` untouched, no install, no site / device contact.
 
-release/2590-all was merged in twice more while the train was assembled (`21fc4a7dc` @ `9ebf90742`, the 2.59 runner prep; `dc3e5bf85`
-@ `5d20ee2a4`, AREA-CAMS-LIMITS-2590), so this branch holds everything 2.59.0 ships. If release/2590-all moves again before the gate, merge it
+release/2590-all was merged in four more times while the train was assembled (`21fc4a7dc` @ `9ebf90742`, the 2.59 runner prep;
+`dc3e5bf85` @ `5d20ee2a4`, AREA-CAMS-LIMITS-2590; `72117b22a` @ `bde2d21a3`, SEC-2590-FIXES; `3269ca0da` @ `ccd5a953c`, 2.59 gate run 1
+fixes), so this branch holds everything 2.59.0 has so far. `smplwise_vms/www` is 2.59's shipped build (rebuilt at `8d09d27ac`):
+the 2.60 UI is rebuilt at release preparation (section 6, step 4). If release/2590-all moves again before the gate, merge it
 once more (rerere off).
 
 ## 1. Contents per row
@@ -82,6 +84,7 @@ user preference `logs.searches`; state file `<data>/wiskey/feed.json`.
 | ag | `UNMAPPED-FIX-2610` @ `3b8c95877` | `6d78cf6e5` | none |
 | ah | `origin/release/2590-all` @ `5d20ee2a4` | `dc3e5bf85` | `routers/device_layouts.py`, `screens/devices-layout.ts`: comments only (3.10) |
 | ai | `origin/release/2590-all` @ `bde2d21a3` (SEC-2590-FIXES) | `72117b22a` | `error_text_en.json`: both appended, both kept (3.11) |
+| aj | `origin/release/2590-all` @ `ccd5a953c` (2.59 gate run 1 fixes; shipped UI rebuilt for 2.59) | `3269ca0da` | none (`live-camera.ts` not touched) |
 
 From the coordinator's instruction on, every merge ran with `git -c rerere.enabled=false merge` (no recorded resolution re-applied;
 `.git/rr-cache` untouched). `frontend/src/screens/live-camera.ts` was checked after each merge: only PLAYER-MINIMAP-2600 changes it.
@@ -200,6 +203,8 @@ Final head of the checks: `72117b22a` (the last merge; after it only this note i
 | node unit lane 2 (46 spec files: every row's unit spec, the i18n specs, modal stack + guard, overlay fade, player, shades, home favourites / screen, camera card, area cams paging, default names copy, hand-switch personal, settings search, webrtc reach, video, sockets) | `dc3e5bf85` | 399: 398 passed, **1 failed** (`unit-i18n-api-2442`, `storage-usage.ts`), fixed in `e254156c9` |
 | unit re-run after that fix (`unit-i18n-api-2442`, `unit-recdb-card-2600`, i18n en ratchet, lang packs, core) | `e254156c9` | 59 passed |
 | node unit lane 3 (provision push setup, i18n api, en ratchet, modal stack + guard, overlay fade, player, shades home, recdb, station caps, unmapped, wiskey feed) | `72117b22a` | 130 passed |
+| after merge aj: `lazy-tags-check.mjs`, `unused-exports.mjs --enforce`, tsc app + tests, ESLint on the 9 changed `src` files | `3269ca0da` | OK, OK, 0 / 0, 0 |
+| after merge aj: unit player, overlay fade, modal stack guard, i18n api, live camera switch, video, webrtc reach, camera card | `3269ca0da` | 84 passed |
 
 All pytest runs with `SW_WIRE_STRICT=1`, one process per group, run from `smplwise_vms/backend`.
 
