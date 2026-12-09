@@ -74,9 +74,12 @@ From `private/planning/review_2600_fable.md`, findings 4, 5, 6 and 17 (the LIVE-
   first held line (`LogRing.first_seq()`, read after the view - it only grows, so the check can audit more, never less). `after=0`
   returned the newest lines of the whole ring without a row; it is now a look like a first page. The screen's own poll (`after` = the
   newest line it has, always inside the ring) is still not audited.
-  Known limit: an `after` at or above the first held line (for example exactly the first held number, which a client can compute as
-  `last_seq - held + 1`) still returns up to `limit` newest lines without a row. Closing that needs a per-user rule (for example "audit
-  at most once per user per few minutes, whatever `after`"); not done here, left to the owner.
+  Follow-up (coordinator decision 09.12, closes the bypass that rule left: `after` at or above the first held line, for example exactly
+  the first held number, still returned the newest lines without a row): `services/log_live.audit_due()` decides per user. On top of
+  the full-read rule above, a row is written when the user has no row in the last `AUDIT_EVERY_S` = 300 s (whatever `after` is), and
+  when a read returns a line that is not newer than the user's last audited read (its `last_seq`). The screen's own poll returns only
+  newer lines, so inside the 5 minutes it writes no row. The per-user memory (`_AUDITED`, user id -> when, `last_seq`) lives in the
+  process and is registered for the per-test reset; a restart empties it, so the first read after a restart is audited.
 * **Redaction cache (finding 5).** `services/log_live._CACHE` is pruned by SEQUENCE at the start of every view - keys below the ring's
   first held number (or above its newest, a cleared ring's leftovers) go - and no longer evicted by insertion order. Measured with a spy
   on `redact()`: a full ring of 2000 warning lines, one new line, one poll = 4000 calls before, 2 after (the line's component name and
@@ -110,3 +113,14 @@ Related runs after the fix:
 | ESLint on `src/api/live-logs.ts`, `src/screens/system-live-logs.ts` | exit 0 (the spec file is outside ESLint's pattern: ignored, warning only) |
 | ruff | NOT_RUN (not installed in the PC `.venv`) |
 | Full ESLint, Playwright evidence / pixel specs, the gate | NOT_RUN (runner) |
+
+Follow-up (coordinator decision 09.12, per-user audit rule):
+
+| Check | Result |
+|---|---|
+| `test_after_exactly_the_first_held_line_is_audited`, `test_a_user_reading_the_log_is_audited_at_least_every_five_minutes` on `7a1327259` (before) | 2 FAILED (`after = the first held line re-read the ring without an audit row`; no `_clock` / 5-minute rule) |
+| `tests/test_live_logs_2610.py` after | 13 passed |
+| `test_audited_refusals_sa2_04.py`, `test_refusal_audit_throttle.py`, `test_singletons_registered.py` | 21 passed, 1 FAILED: `test_ratchet_services_unaudited_403s_only_go_down` on `services/ha_client.py` - also FAILS on the unmodified row head `f40ecc038`; this branch does not touch that file (pre-existing, not from this change) |
+| `test_get_routes_read_conn.py -k logs` (the live log route on the read connection) | 1 passed |
+
+Run one group at a time on the PC (low memory).
