@@ -71,7 +71,6 @@ const he = {
 };
 
 type Key = keyof typeof he;
-export type NvrFieldKey = Key;
 type NfLang = 'he' | 'en';
 
 const en: Record<Key, string> = packTable<typeof import('./lang/en/i18n/nvr-fields').en>('en', 'i18n/nvr-fields', 'en');
@@ -85,7 +84,7 @@ function nfLang(): NfLang {
 const has = (k: string): k is Key => Object.prototype.hasOwnProperty.call(he, k);
 
 /** A catalogue key's text in the interface language (Hebrew when the language lacks it). */
-export function nft(key: Key, vars?: Record<string, string | number>, lang: NfLang = nfLang()): string {
+function nft(key: Key, vars?: Record<string, string | number>, lang: NfLang = nfLang()): string {
   return fill(TABLES[lang][key] ?? he[key] ?? key, vars);
 }
 
