@@ -5,7 +5,9 @@ What the card shows, and what each number costs:
   database holds but does not use; VACUUM would give it back) - PRAGMAs and two stat() calls, read on every request;
 - the breakdown by table (an index counts towards its table) and the sizes of the add-on's data folders (plans, event pictures,
   backups, exports, imported evidence) - this reads every database page (`dbstat`) and walks the folders, so it is computed once,
-  kept in memory and recomputed only when an administrator presses "recompute" (`recompute`);
+  kept in memory and recomputed only when an administrator presses "recompute" (`recompute`). Review fixes (Fable 09.12, finding 10):
+  one run at a time (`_run_lock`); a caller that arrives while a run is in progress - a second "recompute", or the first GETs after a
+  start - waits for that run and answers its result instead of starting another;
 - "what takes the most": the largest tables and folders in one list.
 
 `dbstat` is an optional SQLite module. A build without it (the Windows CPython of a developer PC, for one) answers the breakdown
@@ -28,6 +30,7 @@ TOP_CONSUMERS = 5
 
 _state: dict[str, Any] = {"tables": None, "method": None, "computed_at": None, "folders": None, "computations": 0}
 _lock = threading.Lock()
+_run_lock = threading.Lock()  # one breakdown run at a time (review fixes, Fable 09.12, finding 10)
 
 
 def _folders(settings: Settings) -> dict[str, Path]:
@@ -96,13 +99,23 @@ def folder_sizes(settings: Settings) -> list[dict[str, Any]]:
     return out
 
 
-def recompute(settings: Settings, conn: sqlite3.Connection, now: dt.datetime | None = None) -> dict[str, Any]:
-    """Read every page (or count every row) and walk the data folders again, then answer the summary."""
-    tables, method = breakdown(conn)
-    folders = folder_sizes(settings)
+def _generation() -> int:
+    """How many runs have ended (read when a caller arrives: a different number once it holds the run lock = a run ended meanwhile)."""
     with _lock:
-        _state.update({"tables": tables, "method": method, "folders": folders, "computed_at": iso_utc(now or dt.datetime.now(UTC))})
-        _state["computations"] += 1
+        return int(_state["computations"])
+
+
+def recompute(settings: Settings, conn: sqlite3.Connection, now: dt.datetime | None = None) -> dict[str, Any]:
+    """Read every page (or count every row) and walk the data folders again, then answer the summary. One run at a time: a caller
+    that arrives while a run is in progress answers that run's result (single flight) instead of reading every page again."""
+    seen = _generation()
+    with _run_lock:
+        if _generation() == seen:
+            tables, method = breakdown(conn)
+            folders = folder_sizes(settings)
+            with _lock:
+                _state.update({"tables": tables, "method": method, "folders": folders, "computed_at": iso_utc(now or dt.datetime.now(UTC))})
+                _state["computations"] += 1
     return summary(settings, conn, now=now)
 
 

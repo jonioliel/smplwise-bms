@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { barPct, bytesText, cameraUsage, hoursText, rowsText, tableBars, type StorageDatabase, type StorageRecordingsByCamera, type StorageRecordingsCamera } from '../src/api/storage-usage';
+import { barPct, bytesText, cameraName, cameraUsage, hoursText, recError, recReason, rowsText, tableBars, type StorageDatabase, type StorageRecordingsByCamera, type StorageRecordingsCamera } from '../src/api/storage-usage';
 
 // RECDB-CARD-2600: the display logic of the storage screen's database card and recording storage per camera (src/api/storage-usage.ts).
 
@@ -60,4 +60,27 @@ test('cameras: measured ones largest first with bars, the rest listed apart', ()
   const u = cameraUsage(rep);
   expect(u.measured.map((c) => [c.camera_id, c.pct])).toEqual([['b', 100], ['a', 25]]);
   expect(u.other.map((c) => c.camera_id)).toEqual(['c', 'd', 'e']);
+});
+
+test('review fix (finding 17): a camera without a name is named from its channel on the client', () => {
+  expect(cameraName(cam({ name: null, channel: 3 }))).toBe('ערוץ 3');
+  expect(cameraName(cam({ name: 'כניסה', channel: 3 }))).toBe('כניסה');
+  const rep = { cameras: [cam({ camera_id: 'a', name: null, channel: 2, bytes: 5 }), cam({ camera_id: 'b', name: 'בית', bytes: 5 })] } as unknown as StorageRecordingsByCamera;
+  expect(cameraUsage(rep).measured.map((c) => c.camera_id).sort()).toEqual(['a', 'b']); // a null name sorts without throwing
+});
+
+test('review fix (finding 17): reason and error codes are put in words, never shown raw', () => {
+  expect(recReason('page_cap')).toBe('יותר קבצים ממה שנקרא');
+  expect(recReason('no_recorder')).toBe('מצלמה ללא מקליט');
+  expect(recReason(null)).toBe('');
+  const unknown = recReason('some_future_code');
+  expect(unknown).not.toContain('some_future_code');
+  expect(unknown).toMatch(/[א-ת]/);
+  expect(recError('source_unavailable · ConnectTimeout')).toBe('המקליט לא ענה');
+  expect(recError('source_forbidden')).toBe('המקליט סירב לגישה');
+  for (const raw of ['ConnectTimeout', 'ValueError', null, '']) {
+    const text = recError(raw);
+    expect(text).toBe('הקריאה מהמקליט נכשלה');
+    if (raw) expect(text).not.toContain(raw);
+  }
 });

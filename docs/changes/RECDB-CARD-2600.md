@@ -80,3 +80,41 @@ short reason (`source_unavailable · ConnectTimeout`). A partial day is never sh
 ## Rollback
 
 Revert the branch commits. No migration, no stored data; the in-memory caches go with the process.
+
+## Review fixes (Fable 09.12)
+
+Branch `pilot/RECDB-CARD-FIX-2600`, cut from `origin/pilot/RECDB-CARD-2600` at `8b1136365`. The review is
+`private/planning/review_2600_fable.md`, finding 10 and the RECDB part of finding 17.
+
+### Finding 10 (low/medium): single flight and a floor between runs
+
+| item | before | now |
+|---|---|---|
+| `POST /storage/database/recompute` pressed again (double click, two tabs) | every press read every page and walked the data folders | one run at a time (`db_usage._run_lock`); a call that arrives while a run is in progress waits for it and answers that run's result (`_generation` says whether a run ended meanwhile); a press after a run ended still runs again |
+| the first `GET /storage/database` calls after a start | N concurrent first calls ran N `dbstat` scans | the same single flight: the first call runs the scan, the others reuse it |
+| `GET /storage/recordings-by-camera?fresh=true` | skipped the cache on every call: one recorder search per camera each time | `FRESH_MIN_S = 60`: a `fresh` call within 60 s of the last build - also one that waited for a build in progress - answers that build (`cached: true`); after 60 s it searches every camera again |
+| the hourly non-fresh rebuild | re-searched every camera once an hour although yesterday does not change | yesterday's measured day per camera is kept for the whole local day (`_day`, keyed by zone + day; per camera, recorder, channel and track, so a remapped camera is searched again). The hourly rebuild refreshes names, retention and the held estimate and searches only cameras not measured yet; a failed search is not kept and is retried; the next day starts empty |
+
+### Finding 17 (low): no Hebrew built on the server, no raw codes on the screen
+
+- `services/recordings_usage.py` no longer builds `ערוץ N`: a camera without a name of its own is sent with `name: null` and its
+  `channel` (`wire/storage.py` `StorageRecordingsCamera.name: str | None`, generated TS regenerated). The screen names it
+  `cameraName()` -> `ערוץ {n}` / `Channel {n}` in the page's language.
+- `api/storage-usage.ts` now holds the code -> text maps (`recReason` for the skip / partial reasons, `recError` for the search's error
+  reason `"<code> · <error class>"`), in Hebrew and English (`i18n/lang/en/i18n/msg/system-b.ts`). An unknown reason or error is a plain
+  sentence ("סיבה לא ידועה", "הקריאה מהמקליט נכשלה"), never the raw code. `system-storage.ts` uses them.
+
+### Tests (PC, 09.12)
+
+| check | result |
+|---|---|
+| Fail before: `test_recdb_card_2600.py` with the fix's backend files restored to `8b1136365` | 6 FAILED, all on behaviour: the route test (a nameless camera sent as `ערוץ N`), a call during a run started a second scan (`recompute` and `summary`), `fresh=true` searched again inside 60 s, the hourly rebuild searched every camera again, the nameless camera carried Hebrew |
+| `test_recdb_card_2600.py` (16, incl. the new single-flight x2, fresh interval, per-day camera cache, nameless camera) | 16 passed |
+| `test_singletons_registered.py`, `test_routers_table_2440.py` | passed |
+| `test_get_routes_read_conn.py` + `test_wire_*` (run together with the above, 3000 s cap) | 710 passed, 1 FAILED, then stopped at the cap (~41 %). By position the failure was `test_converted_get_answers_while_the_write_lock_is_held[GET /api/v1/access-grants]` (a timing test, not a storage route); the 20 tests around it re-run alone: 20 passed. A second run of the first four files reached ~55 % with no failure before its cap. The PC was at 100 % CPU (other agents) - the rest of the wire suites is NOT_RUN here |
+| `tsc --noEmit` (`tsconfig.json` and `tsconfig.tests.json`) | exit 0 |
+| ESLint on the changed files | exit 0 |
+| `unit-recdb-card-2600.spec.ts` (+2: `cameraName`, `recReason` / `recError`) + `unit-i18n-en-ratchet-2490.spec.ts`, `--workers=1` | 12 passed |
+| design ratchet | OK |
+| Frontend fail-before | NOT_RUN (the new helpers do not exist before the fix, so the spec cannot load) |
+| ruff, pixel / evidence suites, the full gate | NOT_RUN (PC only, no runner) |

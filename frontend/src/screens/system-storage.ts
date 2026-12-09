@@ -21,7 +21,7 @@ import { settingsLadderStyles } from '../styles/settings';
 import { dayText, dayTimeText } from '../api/day-format';
 import { tr } from '../i18n/msg/system-b';
 import {
-  bytesText, cameraUsage, getRecordingsByCamera, getStorageDatabase, hoursText, recomputeStorageDatabase, rowsText, tableBars,
+  bytesText, cameraName, cameraUsage, getRecordingsByCamera, getStorageDatabase, hoursText, recError, recomputeStorageDatabase, recReason, rowsText, tableBars,
   type StorageDatabase, type StorageRecordingsByCamera,
 } from '../api/storage-usage';
 
@@ -33,19 +33,8 @@ const FOLDER_LABEL: Record<string, () => string> = {
   exports: () => tr('ייצוא קטעים'),
   imported: () => tr('ראיות מיובאות'),
 };
-
-/** RECDB-CARD-2600: why a camera's recordings were not measured, or why its day is partial (codes of services/recordings_usage.py). */
-const REC_REASON: Record<string, () => string> = {
-  no_recorder: () => tr('מצלמה ללא מקליט'),
-  not_supported: () => tr('המקליט אינו מדווח גודל קבצים'),
-  no_track: () => tr('אין track הקלטה ידוע'),
-  recorder_not_ready: () => tr('המקליט אינו מחובר'),
-  missing_size: () => tr('לחלק מהקבצים אין גודל'),
-  page_cap: () => tr('יותר קבצים ממה שנקרא'),
-  repeated_page: () => tr('המקליט החזיר עמוד חוזר'),
-  repeated_window: () => tr('יום של מעבר שעון'),
-};
-const recReason = (code: string | null): string => (code ? (REC_REASON[code]?.() ?? code) : '');
+// RECDB-CARD-2600 review fixes (Fable 09.12, finding 17): the reason / error codes and a camera without a name are put in words by
+// api/storage-usage.ts (recReason, recError, cameraName) - never shown raw, never Hebrew built on the server
 
 const PER_CAMERA = [
   { name: tr('כניסה ראשית'), gb: 320 },
@@ -400,13 +389,13 @@ export class SystemStorage extends LitElement {
       ${this.recError ? html`<div class="err">${this.recError}</div>` : nothing}
       ${u.measured.length
         ? html`${u.measured.map((c) => html`<div class="cam usage" data-rec-camera data-coverage=${c.coverage}>
-              <span class="nm">${c.name}<small>${tr('{h} שעות הוקלטו · {n} קבצים', { h: hoursText(c.recorded_s), n: c.files })}${c.coverage === 'partial' ? ` · ${tr('חלקי')}${c.reason ? `: ${recReason(c.reason)}` : ''}` : ''}</small>${c.held_estimate_bytes !== null ? html`<small data-rec-estimate>${bidi(tr('≈ {n} מוחזק (אומדן)', { n: bytesText(c.held_estimate_bytes) }))}</small>` : nothing}</span>
+              <span class="nm">${cameraName(c)}<small>${tr('{h} שעות הוקלטו · {n} קבצים', { h: hoursText(c.recorded_s), n: c.files })}${c.coverage === 'partial' ? ` · ${tr('חלקי')}${c.reason ? `: ${recReason(c.reason)}` : ''}` : ''}</small>${c.held_estimate_bytes !== null ? html`<small data-rec-estimate>${bidi(tr('≈ {n} מוחזק (אומדן)', { n: bytesText(c.held_estimate_bytes) }))}</small>` : nothing}</span>
               <span class="bar"><i style="--p:${c.pct}%"></i></span>
               <span class="gb">${bidi(bytesText(c.bytes))}<small>${tr('ליום')}</small></span>
             </div>`)}
             <div class="hint gap-s" data-rec-total>${bidi(tr('סה״כ אתמול {n} ב־{c} מצלמות', { n: bytesText(r.total_bytes), c: r.measured_cameras }))}${r.partial ? ` · ${tr('חלק מהימים חלקיים')}` : ''}</div>`
         : html`<div class="note" data-rec-empty>${tr('אין מצלמה שהמקליט שלה מדווח גודל קבצים.')}</div>`}
-      ${u.other.length ? html`<div class="hint gap-s" data-rec-other>${tr('לא נמדדו:')} ${u.other.map((c) => `${c.name} (${c.status === 'error' ? tr('שגיאה: {e}', { e: c.reason ?? '' }) : recReason(c.reason)})`).join(' · ')}</div>` : nothing}
+      ${u.other.length ? html`<div class="hint gap-s" data-rec-other>${tr('לא נמדדו:')} ${u.other.map((c) => `${cameraName(c)} (${c.status === 'error' ? tr('שגיאה: {e}', { e: recError(c.reason) }) : recReason(c.reason)})`).join(' · ')}</div>` : nothing}
       <div class="hint gap-s">${tr('גודל הקבצים כפי שהמקליט מדווח אותם. "מוחזק" הוא אומדן: הגודל של אתמול כפול ימי השמירה שנמדדו.')}</div>
       <div class="gap-m"><sw-button size="sm" icon="refresh" data-rec-refresh ?disabled=${this.recBusy} @click=${() => void this.loadRec(true)}>${this.recBusy ? tr('שואל את המקליט…') : tr('קרא שוב מהמקליט')}</sw-button></div>
     </sw-card>`;

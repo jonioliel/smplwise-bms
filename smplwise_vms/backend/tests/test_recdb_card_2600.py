@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import datetime as dt
 import sqlite3
+import threading
 from dataclasses import replace
 from types import SimpleNamespace
 
@@ -20,6 +21,7 @@ from smplwise.services.recorders.provision_isr import VENDOR as PROVISION_VENDOR
 from smplwise.services.timeutil import local_day_bounds, utc_to_nvr_wall, zone
 
 TZ = "Asia/Jerusalem"
+FRESH_MIN_S = getattr(recordings_usage, "FRESH_MIN_S", 60)  # the module's value (60 s); read so a build before the fix still runs the tests
 
 
 # ---------------------------------------------------------------- the database card
@@ -216,7 +218,9 @@ def rec_app(settings, monkeypatch):
         raise ApiError(502, "source_unavailable", "x", details={"error": "ConnectTimeout"})
 
     monkeypatch.setattr(recordings, "list_matches_why", fake)
-    yield SimpleNamespace(app=app, client=c, settings=s, ids=ids, calls=calls)
+    clock = {"t": 1_000_000.0}
+    monkeypatch.setattr(recordings_usage, "_clock", lambda: clock["t"], raising=False)  # the module's clock seam
+    yield SimpleNamespace(app=app, client=c, settings=s, ids=ids, calls=calls, clock=clock)
     c.__exit__(None, None, None)
 
 
@@ -251,10 +255,12 @@ def test_recordings_by_camera_cache_fresh_and_estimate(rec_app):
     now = dt.datetime(2026, 12, 8, 10, 0, tzinfo=dt.timezone.utc)
     with storage._lock:
         storage._cache["report"] = (9e18, {"cameras": [{"camera_id": ids["כניסה"], "retention_days": 12.5}]})
+    clock = rec_app.clock
     with app.state.db.connection(mode="read") as conn:
         rep = recordings_usage.report(rec_app.settings, conn, now=now)
         n = len(rec_app.calls)
         assert recordings_usage.report(rec_app.settings, conn, now=now)["cached"] is True and len(rec_app.calls) == n
+        clock["t"] += FRESH_MIN_S + 1
         assert recordings_usage.report(rec_app.settings, conn, fresh=True, now=now)["cached"] is False and len(rec_app.calls) == 2 * n
     one = next(c for c in rep["cameras"] if c["camera_id"] == ids["כניסה"])
     assert one["retention_days"] == 12.5 and one["held_estimate_bytes"] == 50_000
@@ -276,5 +282,119 @@ def test_recordings_by_camera_route(rec_app):
     d = r.json()
     assert d["measured_cameras"] == 3 and d["window"]["from"] < d["window"]["to"] and len(d["cameras"]) == 8
     assert c.get("/api/v1/storage/recordings-by-camera").json()["cached"] is True
+    assert c.get("/api/v1/storage/recordings-by-camera?fresh=true").json()["cached"] is True, "fresh inside FRESH_MIN_S: no new search"
+    rec_app.clock["t"] += FRESH_MIN_S + 1
     assert c.get("/api/v1/storage/recordings-by-camera?fresh=true").json()["cached"] is False
     assert c.get("/api/v1/storage/recordings-by-camera", headers=as_user("nobody")).status_code == 403
+
+
+# ---------------------------------------------------------------- review fixes (Fable 09.12): findings 10 and 17
+
+
+def _blocking_breakdown(monkeypatch):
+    """`breakdown` that holds the run until released, counting runs; `entered` is set when a run reads the pages."""
+    state = {"runs": 0}
+    entered, release = threading.Event(), threading.Event()
+
+    def slow(_conn):
+        state["runs"] += 1
+        entered.set()
+        assert release.wait(10), "the test never released the run"
+        return [{"table": "t", "bytes": 4096, "rows": None}], "dbstat"
+
+    monkeypatch.setattr(db_usage, "breakdown", slow)
+    return state, entered, release
+
+
+def _second_caller_arrived(monkeypatch):
+    """Set once a second caller has read the run generation (it arrived while the first run was still reading). Without the seam
+    (a build before the fix) it is never set and the test releases the first run after a short wait instead."""
+    arrived = threading.Event()
+    real = getattr(db_usage, "_generation", None)
+    count = {"n": 0}
+
+    def gen():
+        count["n"] += 1
+        out = real() if real else 0
+        if count["n"] >= 3:  # 1st caller: before and after taking the lock; 2nd caller: on arrival
+            arrived.set()
+        return out
+
+    monkeypatch.setattr(db_usage, "_generation", gen, raising=False)
+    return arrived
+
+
+@pytest.mark.parametrize("entry", ["recompute", "summary"])
+def test_finding10_a_call_during_a_run_reuses_that_run(tmp_path, monkeypatch, entry):
+    """Two "recompute" presses, or the first two GETs after a start: one run of the full scan, both answer its result."""
+    s = _fake_settings(tmp_path)
+    sqlite3.connect(s.db_path).execute("CREATE TABLE t (a)").connection.commit()
+    state, entered, release = _blocking_breakdown(monkeypatch)
+    arrived = _second_caller_arrived(monkeypatch)
+    call = getattr(db_usage, entry)
+    out: dict[str, dict] = {}
+
+    def run(name):
+        conn = sqlite3.connect(s.db_path, check_same_thread=False)
+        out[name] = call(s, conn)
+
+    first = threading.Thread(target=run, args=("first",))
+    first.start()
+    assert entered.wait(10)
+    second = threading.Thread(target=run, args=("second",))
+    second.start()
+    arrived.wait(2)  # the second caller arrived while the first run was in progress (it cannot run its own scan before `release`)
+    release.set()
+    first.join(10)
+    second.join(10)
+    assert state["runs"] == 1 and db_usage._state["computations"] == 1, "the second caller reused the run in progress"
+    assert out["first"]["computed_at"] == out["second"]["computed_at"] and out["second"]["tables"] == [{"table": "t", "bytes": 4096, "rows": None}]
+    # a recompute pressed after the run ended reads again (the button still works)
+    db_usage.recompute(s, sqlite3.connect(s.db_path))
+    assert state["runs"] == 2
+
+
+def test_finding10_fresh_has_a_minimum_interval(rec_app):
+    now = dt.datetime(2026, 12, 8, 10, 0, tzinfo=dt.timezone.utc)
+    clock = rec_app.clock
+    with rec_app.app.state.db.connection(mode="read") as conn:
+        recordings_usage.report(rec_app.settings, conn, now=now)
+        n = len(rec_app.calls)
+        clock["t"] += 30
+        again = recordings_usage.report(rec_app.settings, conn, fresh=True, now=now)
+        assert again["cached"] is True and len(rec_app.calls) == n, "fresh inside 60 s answers the report just built"
+        clock["t"] += FRESH_MIN_S - 30 + 1
+        assert recordings_usage.report(rec_app.settings, conn, fresh=True, now=now)["cached"] is False
+        assert len(rec_app.calls) == 2 * n, "after 60 s fresh searches every camera again"
+    assert recordings_usage.FRESH_MIN_S == 60
+
+
+def test_finding10_yesterdays_answer_per_camera_is_kept_for_the_whole_day(rec_app):
+    now = dt.datetime(2026, 12, 8, 10, 0, tzinfo=dt.timezone.utc)
+    clock = rec_app.clock
+    with rec_app.app.state.db.connection(mode="read") as conn:
+        first = recordings_usage.report(rec_app.settings, conn, now=now)
+        assert len(rec_app.calls) == 4
+        for hours in (1, 5, 9):  # the hourly rebuild later the same (local) day: only the camera that failed is searched again
+            clock["t"] += recordings_usage.CACHE_S + 1
+            later = recordings_usage.report(rec_app.settings, conn, now=now + dt.timedelta(hours=hours))
+            assert later["cached"] is False and later["day"] == first["day"]
+            assert [t for t, _s, _e in rec_app.calls[4:]] == [501] * len(rec_app.calls[4:]), "only the failed camera is retried"
+            assert {c["camera_id"]: c["bytes"] for c in later["cameras"]} == {c["camera_id"]: c["bytes"] for c in first["cameras"]}
+        retried = len(rec_app.calls)
+        # the next day: every camera is searched for the new yesterday
+        clock["t"] += recordings_usage.CACHE_S + 1
+        next_day = recordings_usage.report(rec_app.settings, conn, now=now + dt.timedelta(days=1))
+        assert next_day["day"] == "2026-12-08" and len(rec_app.calls) == retried + 4
+
+
+def test_finding17_a_camera_without_a_name_is_sent_without_hebrew(rec_app):
+    with rec_app.app.state.db.connection() as conn:
+        conn.execute("UPDATE cameras SET alias = NULL, name_source = '' WHERE id = ?", (rec_app.ids["כניסה"],))
+    with rec_app.app.state.db.connection(mode="read") as conn:
+        rep = recordings_usage.report(rec_app.settings, conn, now=dt.datetime(2026, 12, 8, 10, 0, tzinfo=dt.timezone.utc))
+    one = next(c for c in rep["cameras"] if c["camera_id"] == rec_app.ids["כניסה"])
+    assert one["name"] is None and one["channel"] == 1, "the screen names it from its channel in its own language"
+    assert not any("ערוץ" in (c["name"] or "") for c in rep["cameras"])
+    r = rec_app.client.get("/api/v1/storage/recordings-by-camera")
+    assert r.status_code == 200 and any(c["name"] is None for c in r.json()["cameras"]), "the wire model allows the null name"

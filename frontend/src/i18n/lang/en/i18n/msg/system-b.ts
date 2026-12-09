@@ -1634,4 +1634,16 @@ export const en = {
   'שואל את המקליט…': 'Asking the recorder…',
   'קרא שוב מהמקליט': 'Read again from the recorder',
   '{name} (עותק)': '{name} (copy)',
+  // RECDB-CARD-2600 review fixes (Fable 09.12, finding 17): api/storage-usage.ts, a camera without a name and the reason / error codes
+  'ערוץ {n}': 'Channel {n}',
+  'סיבה לא ידועה': 'Unknown reason',
+  'המקליט לא ענה': 'The recorder did not answer',
+  'המקליט סירב לגישה': 'The recorder refused access',
+  'המקליט החזיר שגיאה': 'The recorder returned an error',
+  'המקליט החזיר תשובה לא תקינה': 'The recorder returned an invalid answer',
+  'תשובת המקליט גדולה מדי': 'The recorder\'s answer is too large',
+  'המקליט אינו מוגדר': 'The recorder is not configured',
+  'המקליט אינו תומך בחיפוש הזה': 'The recorder does not support this search',
+  'המקליט עמוס; נסו שוב בעוד כמה דקות': 'The recorder is busy; try again in a few minutes',
+  'הקריאה מהמקליט נכשלה': 'Reading from the recorder failed',
 };
