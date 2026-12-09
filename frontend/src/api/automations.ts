@@ -148,7 +148,9 @@ export interface Item {
   conflicts?: number;
   read_only: null | { reasons: Array<{ code: string; message: string; entity_id?: string }> };
   warnings: Array<{ code: 'missing_entity' | 'invalid_config' | 'self_trigger' | 'cycle' | 'storm' | 'changed_outside'
-                         | 'suggest_schedule' | 'unknown_effects' | 'sensitive'; message: string }>;
+                         | 'suggest_schedule' | 'unknown_effects' | 'sensitive'
+                         /** FOLLOWUPS-2610: it unlocks a lock of a station Arx connects read only (Akuvox) - Arx refuses to save or run it */
+                         | 'station_read_only'; message: string }>;
 }
 export interface ItemDetail extends Item {
   draft: AutomationDraft | ScriptDraft | SceneDraft;   // blocks with per-caller locking (out-of-scope entities -> locked view)
@@ -2084,6 +2086,8 @@ export function itemChips(item: Item, opts: { sensitiveWarning?: boolean } = {})
   if (item.warnings.some((w) => w.code === 'missing_entity') || item.targets.some((t) => t.missing)) c.push({ id: 'missing', label: tr('מכשיר חסר'), tone: 'bad' });
   if (item.sensitive && opts.sensitiveWarning !== false) c.push({ id: 'sensitive', label: tr('רגישה'), tone: 'warn' });
   if (item.warnings.some((w) => w.code === 'changed_outside')) c.push({ id: 'changed_outside', label: tr('שונתה מחוץ למערכת'), tone: 'warn' });
+  // FOLLOWUPS-2610 (AKUVOX-READONLY-2610 open question 2): a stored item that would open a read-only station's door - Arx never runs it
+  if (item.warnings.some((w) => w.code === 'station_read_only')) c.push({ id: 'station_read_only', label: tr('פותח מנעול של עמדה בקריאה בלבד – לא יופעל'), tone: 'bad' });
   if (item.locked_count > 0) c.push({ id: 'locked', label: tr('חלק נעול'), tone: 'neutral' });
   const ro = readOnlyChip(item);
   if (ro) c.push({ id: 'read_only', label: item.read_only?.reasons.some((r) => r.code === 'integration_scene') ? ro.text : tr('צפייה בלבד'), tone: 'neutral' });

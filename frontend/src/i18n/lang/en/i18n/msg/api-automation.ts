@@ -300,6 +300,7 @@ export const en = {
   'לא זמינה': 'Not available',
   'רגישה': 'Sensitive',
   'שונתה מחוץ למערכת': 'Changed outside the system',
+  'פותח מנעול של עמדה בקריאה בלבד – לא יופעל': 'Opens a lock of a read-only station – it will not run',
   'חלק נעול': 'Locked part',
   'הושלמה': 'Completed',
   'נכשלה': 'Failed',

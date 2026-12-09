@@ -40,6 +40,7 @@ export interface WiskeyValidationOverviewStation {
   online: boolean;
   doors: Record<string, unknown>[];
   can_pulse: boolean;
+  read_only: boolean;
 }
 
 export interface WiskeyValidationPulse {

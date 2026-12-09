@@ -1531,6 +1531,13 @@ export class SwApp extends LitElement {
       :host([data-design='a'][data-dd-head='2'][data-dd-place='4']) {
         --sw-lead-reserve: calc(440px + var(--sw-lead-brand, 0px));
       }
+      /* FOLLOWUPS-2610 (review 2600c L3): 3 keeps the chips' room after the title free on a page with its actions on the title's row
+         (sw-page actions-inline): the chips' span and a gap each side, measured by header-fit (--sw-dd-span-room, written on this host;
+         until the first measurement nothing is reserved - the chips stay hidden until data-dd-fit, and the measurement makes the page fit
+         again through DD_ROOM_EVENT) */
+      :host([data-design='a'][data-dd-head][data-dd-place='3']) {
+        --sw-dd-title-room: var(--sw-dd-span-room, 0);
+      }
       /* 3 and 4: the row no longer holds the floating corner's reserve, so the page's first row keeps clear of it */
       :host([data-design='a'][data-dd-head][data-dd-place='3']),
       :host([data-design='a'][data-dd-head][data-dd-place='4']) {

@@ -151,6 +151,41 @@ test.describe('CAMWALL-ONE-ROW-2600: the wall toolbar on one row', () => {
     expect(grid.y - bs[0].y, 'three toolbar rows before').toBeLessThanOrEqual(130);
   });
 
+  // FOLLOWUPS-2610 (review 2600c L3): with the dropdown placement 3 ("after the title") the chips hang right after the title. Before the
+  // fix the wall's row mode left them no gap: header-fit pushed them past every control, over the recorder pill (1920) or over the brand
+  // corner (1680), and nothing fell back (fail-before on origin/release/2610-all at ca1eadedd, PC). Now the row is kept only when the chips
+  // fit between the title and the controls (--sw-dd-title-room), else the controls take the full row under the title.
+  for (const size of [{ width: 1440, height: 900 }, { width: 1920, height: 1080 }, { width: 2560, height: 1080 }]) {
+    test(`placement 3 at ${size.width}: the chips sit right after the title, clear of every control, no fallback`, async ({ page }, info) => {
+      test.skip(info.project.name !== 'desktop', 'sets its own desktop sizes');
+      await page.setViewportSize(size);
+      await openWall(page, { tabs: 'dropdown', place: '3', style: 'capsule' });
+      await expect(page.locator('sw-app')).toHaveAttribute('data-dd-fit', '', { timeout: 10_000 });
+      await expect(page.locator('sw-app')).toHaveAttribute('data-dd-place', '3'); // no collision fallback to the chips' own row
+      const bs = await boxes(page);
+      const title = bs[0];
+      const chips = await page.locator('sw-app .tabpair:not(.single) > sw-dropdown, sw-app .tabpair:not(.single) > sw-tabs, sw-app .subnav[data-tabstyle="dropdown"] > sw-tabs').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0).map((r) => ({ y: r.top, h: r.height, x: r.left, r: r.right })));
+      expect(chips.length).toBeGreaterThan(0);
+      for (const c of chips) {
+        expect(Math.abs(c.y + c.h / 2 - title.mid), 'the chips on the row of the title').toBeLessThanOrEqual(8);
+        expect(c.r, 'RTL: the chips start right after the title').toBeLessThanOrEqual(title.x + 0.5);
+        expect(c.x, 'inside the page').toBeGreaterThanOrEqual(0);
+        for (const b of bs.slice(1)) {
+          const apart = b.x + b.w <= c.x + 0.5 || b.x >= c.r - 0.5 || b.y >= c.y + c.h - 0.5 || b.y + b.h <= c.y + 0.5;
+          expect(apart, `${b.sel} clear of a chip ${JSON.stringify({ b, c })}`).toBe(true);
+        }
+      }
+      // the nearest chip sits right after the title (the measured gap), not pushed past the controls
+      expect(title.x - Math.max(...chips.map((c) => c.r)), 'right after the title').toBeLessThanOrEqual(40);
+      // the controls: one row of their own at most (beside the title when the chips leave room, else the full row under it)
+      expect(rowsOf(bs.slice(1)).length, JSON.stringify(bs)).toBe(1);
+      expect(rowsOf(bs).length).toBeLessThanOrEqual(2);
+      if (size.width >= 2560) await expect(page.locator('live-wall sw-page')).toHaveAttribute('data-actions', 'row');
+      expect(await page.evaluate(() => document.scrollingElement!.scrollHeight - innerHeight), 'no page scroll').toBeLessThanOrEqual(1);
+      if (process.env.SW_SHOTS) await page.screenshot({ path: `${process.env.SW_SHOTS}/camwall-place3-${size.width}.png` });
+    });
+  }
+
   test('the tablet: at most two rows - the title and the controls (beside it or under it), the search between its 120 and 180 px', async ({ page }, info) => {
     test.skip(info.project.name !== 'tablet', 'the 1024 px tablet');
     await openWall(page);

@@ -235,6 +235,10 @@ export class SystemTabsMode extends LitElement {
       font-size: var(--sw-fs-sm);
       line-height: 1.45;
     }
+    /* FOLLOWUPS-2610 (review 2600c L8): the size dial's exception - the wall's desktop toolbar keeps its compact controls (one row) */
+    .wallnote {
+      margin: calc(-1 * var(--sw-s-2)) 0 var(--sw-s-4);
+    }
     /* 2.0.2: a sub-heading inside a fieldset with two radio groups (the camera picker card) */
     .sub {
       margin: var(--sw-s-4) 0 var(--sw-s-2);
@@ -1049,6 +1053,7 @@ export class SystemTabsMode extends LitElement {
       <div class="styles" data-dd-size-previews>${DD_SIZES.map(
         (z) => html`<div data-dd-size-preview=${z} class=${z === szEffective ? 'on' : ''}><span class="cap"><span class="muted">${DD_SIZE_LABEL[z]}</span>${z === szEffective ? html`<span class="badge">${tr('הפעיל')}</span>` : nothing}</span><sw-tabs variant="dropdown" dd-style="capsule" dd-size=${z} dd-ring=${ringEffective} dd-panel=${panelEffective} .items=${SAMPLE_CAPSULE} active="all" group-label=${tr('קומה')}></sw-tabs></div>`,
       )}</div>
+      <p class="muted wallnote" data-dd-size-wall-note>${tr('מסך הקיר במחשב משתמש תמיד בבקרות הקטנות, כדי שכולן ייכנסו בשורה אחת.')}</p>
       ${this.status('style')}
     </sw-card>
     <sw-card heading=${tr('תפריט נפתח בטלפון')} subheading=${tr('איך נפתחת רשימה של תפריט נפתח במסך צר')} data-dd-phone-card>
