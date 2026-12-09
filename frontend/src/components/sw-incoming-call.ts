@@ -18,7 +18,7 @@ import { answerPlan, clockText, doorFailure, doorLabel, elapsedNow, frontCall, f
 import { srOnlyStyles } from '../styles/fragments';
 // STATION-CAPS-2600: a door is offered only when the station reports its relay (today's behaviour while not reported)
 import { loadStationCaps } from '../api/station-capabilities';
-import { canDoor, capsNote, capsView, LEGACY_VIEW, type CapsView } from '../access-control/station-caps-logic';
+import { canCall, canDoor, capsNote, capsView, LEGACY_VIEW, type CapsView } from '../access-control/station-caps-logic';
 
 const HIDDEN_KEY = 'sw.calls.hidden';
 const PICTURE_MS = 2_000;
@@ -706,23 +706,28 @@ export class SwIncomingCall extends LitElement {
       ${this.capsLine(c)}
       ${st === 'ringing' ? this.soundLine() : this.talkLine(c)}
       ${this.doorPart(c)}
-      <div class="acts">
-        ${st === 'ringing'
-          ? html`<wk-action-button tone="ok" icon="phone" size="lg" block data-call-answer ?busy=${busy === 'answer'} ?disabled=${!!busy || !c.online} @click=${() => void this.answer(c)}
-                >${busy === 'answer' ? t.answering : t.answer}</wk-action-button
-              ><wk-action-button tone="danger" icon="close" size="lg" block data-call-reject ?busy=${busy === 'reject'} ?disabled=${!!busy || !c.online} @click=${() => void this.signal(c, 'reject')}
-                >${t.reject}</wk-action-button
-              >`
-          : html`<wk-action-button tone="danger" icon="hangup" size="lg" block data-call-hangup ?busy=${busy === 'hangUp'} ?disabled=${!!busy} @click=${() => void this.signal(c, 'hangUp')}
-              >${t.hangUp}</wk-action-button
-            >`}
-      </div>
-      ${c.can_open_door && c.online && c.locks.length ? html`<div class="acts doors">${this.doorButtons(c)}</div>` : nothing}
+      ${canCall(this.caps, c.station_id).allowed ? this.callActs(c, st, busy, t) : nothing /* AKUVOX-READONLY-2610: a read-only station's ring is shown, never answered here */}
+      ${c.can_open_door && c.online && c.locks.some((l) => canDoor(this.caps, c.station_id, l.physical_index).allowed) ? html`<div class="acts doors">${this.doorButtons(c)}</div>` : nothing}
       <div class="foot">
         <a href=${stationDrawerHref(c.station_id)} data-call-open-station>${wkIcon('window', 14)}${t.station}</a>
         ${others > 0 ? html`<button class="link" data-call-next aria-label=${t.next} @click=${() => this.showNext(shown, c)}>${fill(t.more, { n: others })}</button>` : nothing}
       </div>
     </section>`;
+  }
+
+  /** The call's own controls: answer / decline while it rings, hang up in a call. */
+  private callActs(c: IncomingCall, st: string, busy: string | undefined, t: ReturnType<typeof ict>['banner']) {
+    return html`<div class="acts">
+      ${st === 'ringing'
+        ? html`<wk-action-button tone="ok" icon="phone" size="lg" block data-call-answer ?busy=${busy === 'answer'} ?disabled=${!!busy || !c.online} @click=${() => void this.answer(c)}
+              >${busy === 'answer' ? t.answering : t.answer}</wk-action-button
+            ><wk-action-button tone="danger" icon="close" size="lg" block data-call-reject ?busy=${busy === 'reject'} ?disabled=${!!busy || !c.online} @click=${() => void this.signal(c, 'reject')}
+              >${t.reject}</wk-action-button
+            >`
+        : html`<wk-action-button tone="danger" icon="hangup" size="lg" block data-call-hangup ?busy=${busy === 'hangUp'} ?disabled=${!!busy} @click=${() => void this.signal(c, 'hangUp')}
+            >${t.hangUp}</wk-action-button
+          >`}
+    </div>`;
   }
 }
 

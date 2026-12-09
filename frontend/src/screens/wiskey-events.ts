@@ -70,6 +70,10 @@ import { ev, evDynamic, evLang } from '../i18n/access-events';
 import { navigate } from '../router';
 import { t as wiskeyText, UTC_ZONE } from './wiskey-format';
 import { dateInputLang } from '../api/day-format';
+// AKUVOX-READONLY-2610: an Akuvox station's rows by WisKey's event catalog (the stations' manufacturers from the capabilities copy)
+import { loadStationCaps } from '../api/station-capabilities';
+import { capsView, LEGACY_VIEW, type CapsView } from '../access-control/station-caps-logic';
+import { timelineRow } from '../access-control/akuvox-readonly-logic';
 
 const POLL_MS = 30000; // while the change notices are down the list is re-read this often (WisKey's own panel: 30 s)
 const SEARCH_MS = 450;
@@ -124,6 +128,10 @@ export class WiskeyEvents extends LitElement {
   @state() private rev = 0;
   @state() private noAccess = false;
   @state() private stations: AccessStationInfo[] | null = null;
+  /** AKUVOX-READONLY-2610: the stations' capabilities (who is an Akuvox station); today's rows until read. */
+  @state() private caps: CapsView = LEGACY_VIEW;
+  /** The catalog line of each Akuvox row shown (by event id), filled by `timeline`. */
+  private akuvoxLines = new Map<string, string>();
   @state() private defaultZone: DisplayZone = UTC_ZONE;
   @state() private features: AccessFeaturesReply | null = null;
   @state() private filters: EventFilterState = { ...EMPTY_FILTERS };
@@ -196,6 +204,7 @@ export class WiskeyEvents extends LitElement {
    * carries the right instants (a deep link with `range=today` included); the change notices are subscribed after it. */
   private async start(session: number) {
     void this.loadFeatures();
+    void loadStationCaps().then((r) => (this.caps = capsView(r)));
     await this.loadStations();
     if (session !== this.session) return; // detached meanwhile
     this.apply();
@@ -415,7 +424,18 @@ export class WiskeyEvents extends LitElement {
   }
 
   private subText(e: AccessEvent): string {
-    return [this.stationName(e.station_id), e.door ? ev('doorN', { n: e.door }) : '', showsMethod(e) ? this.methodText(e) : ''].filter(Boolean).join(' · ');
+    return [this.stationName(e.station_id), e.door ? ev('doorN', { n: e.door }) : '', showsMethod(e) ? this.methodText(e) : '', this.akuvoxLines.get(e.id) ?? ''].filter(Boolean).join(' · ');
+  }
+
+  /** AKUVOX-READONLY-2610: the rows with the event catalog applied to an Akuvox station's events (type, and its stage and verification
+   * line under the row); every other row as it came. */
+  private timeline(records: readonly AccessEvent[]): AccessEvent[] {
+    this.akuvoxLines = new Map();
+    return records.map((e) => {
+      const r = timelineRow(this.caps, e);
+      if (r.akuvox) this.akuvoxLines.set(e.id, r.akuvox.line);
+      return r.event;
+    });
   }
 
   private dayWord(zone: DisplayZone, date: string, now: Date): string {
@@ -447,7 +467,7 @@ export class WiskeyEvents extends LitElement {
   }
 
   private print() {
-    const records = this.feed.snap.page?.records ?? [];
+    const records = this.timeline(this.feed.snap.page?.records ?? []);
     this.note = '';
     if (!records.length) {
       this.note = ev('prNothing');
@@ -485,7 +505,8 @@ export class WiskeyEvents extends LitElement {
     if (!demo && (this.noAccess || this.feed.snap.forbidden)) {
       return html`<sw-page heading=${ev('title')}><sw-state-panel quiet data-wiskey-state="no_permission" state="forbidden" heading=${ev('noPermission')}></sw-state-panel></sw-page>`;
     }
-    const s = demo ? { ...EventsFeed.initial(), reply: DEMO_REPLY, page: DEMO_REPLY.events, pages: 1, everReady: true } : this.feed.snap;
+    const raw = demo ? { ...EventsFeed.initial(), reply: DEMO_REPLY, page: DEMO_REPLY.events, pages: 1, everReady: true } : this.feed.snap;
+    const s: FeedSnapshot = raw.page ? { ...raw, page: { ...raw.page, records: this.timeline(raw.page.records) } } : raw;
     const reply = s.reply;
     const stale = !!s.page && !!reply && reply.state !== 'ready';
     // while the rows are stale the banner below says so, with the time they were read: the subtitle does not say it twice

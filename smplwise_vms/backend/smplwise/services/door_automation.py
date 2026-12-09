@@ -1096,6 +1096,14 @@ def _switch_reason(conn: sqlite3.Connection, row: sqlite3.Row, at: dt.datetime) 
     return None
 
 
+def _read_only_reason(conn: Any, door: dict[str, Any]) -> str | None:
+    """AKUVOX-READONLY-2610 (review finding 5): a door of a station Arx knows to be read only is never pulsed by an automation - also a block
+    armed before the station was known as Akuvox. The durable set and the capabilities cache (no WisKey read here), the switch from `conn`."""
+    from . import akuvox_readonly as ro
+
+    return "station_read_only" if ro.hits(ro.read_only_ids(None, allowed=ro.writes_allowed_conn(conn)), [door.get("station_id")]) else None
+
+
 def _fire_door(db: Database, block_id: str, door: dict[str, Any], trigger: dict[str, Any], dev_mode: bool) -> dict[str, Any]:
     name = door_name(door) or None
     with db.connection(label="door automation decide") as conn:
@@ -1103,7 +1111,7 @@ def _fire_door(db: Database, block_id: str, door: dict[str, Any], trigger: dict[
         if row is None or row["state"] != "armed":
             return {"door": name, "outcome": "refused", "reason": "not_armed"}
         at = now()
-        reason = _switch_reason(conn, row, at) or _door_gate(conn, row, door, at, dev_mode)
+        reason = _switch_reason(conn, row, at) or _door_gate(conn, row, door, at, dev_mode) or _read_only_reason(conn, door)
         if reason is not None:
             _record_refusal(conn, row, door, reason, trigger, at)
             return {"door": name, "outcome": "refused", "reason": reason}

@@ -125,6 +125,7 @@ REVOKE_BACKOFF_CAP_S = 300  # ... at most every 5 minutes
 REVOKE_VERIFIED = "verified"
 REVOKE_UNVERIFIED = "unverified"
 REVOKE_REALERT_S = 3600     # F1: the managers are told again each hour a grant stays `revoking`
+HOLD_ALERT_S = 1800         # AKUVOX-READONLY-2610 (review finding 8): a grant held this long raises `access.grant_attention` (`held_<reason>`)
 REVOKE_ALERT_S = 120        # a revoke WisKey did not acknowledge alerts the managers after 2 minutes
 RETENTION_DAYS = 365        # CR 2.6: grant rows (ids only) 12 months after their end
 NOTICE_VERSION = "n2"
@@ -764,6 +765,24 @@ def _touch(conn: sqlite3.Connection, grant_id: str, fields: dict[str, Any], *, e
     return conn.execute(sql, args).rowcount == 1
 
 
+def _narrowed_window(scope: Scope, person: Any) -> dict[str, Any]:
+    """AKUVOX-READONLY-2610 review round 2 (M6): the grant row's window and timing with a dropped widening taken back - the later start,
+    the earlier end and the person's own timing (what WisKey holds now), so the next push gives no more time than the person has."""
+    from .access_grant_engine import _instant
+
+    vf, vu = scope.valid_from, scope.valid_until
+    pf, pu = _instant(getattr(person, "valid_from", None)), _instant(getattr(person, "valid_until", None))
+    sf, su = _instant(vf), _instant(vu)
+    if pf is not None and (sf is None or pf > sf):
+        vf = person.valid_from
+    if pu is not None and (su is None or pu < su):
+        vu = person.valid_until
+    if (_instant(vf) or datetime.min.replace(tzinfo=timezone.utc)) >= (_instant(vu) or datetime.max.replace(tzinfo=timezone.utc)):
+        vf, vu = person.valid_from or vf, person.valid_until or vu
+    timing = getattr(person, "timing", None)
+    return {"valid_from": vf, "valid_until": vu, "timing_json": json.dumps(timing, sort_keys=True) if timing else None}
+
+
 def final_state_for(reason: str) -> str:
     return "ended" if reason == "ended" else "failed" if reason == "failed" else "revoked"
 
@@ -950,6 +969,24 @@ def _visible_or_404(conn: sqlite3.Connection, principal: Principal, grant_id: st
     raise _not_found()
 
 
+def _removal() -> Any:
+    """AKUVOX-READONLY-2610: the context of a write that only removes access (akuvox_readonly.removal)."""
+    from . import akuvox_readonly
+
+    return akuvox_readonly.removal()
+
+
+def _caps_reported(settings: Any) -> bool:
+    """AKUVOX-READONLY-2610: whether WisKey offers the capabilities at all (False only for an older WisKey - `not_reported`); a read that
+    raises counts as offered (fail closed: the linked person's stations are then checked)."""
+    from . import wiskey_station_caps as caps
+
+    try:
+        return caps.snapshot(settings).mode != caps.NOT_REPORTED
+    except Exception:  # noqa: BLE001
+        return True
+
+
 def _complete_stations(person: EnginePerson) -> list[str] | None:
     """R5-A4: the person's stations when the record is COMPLETE, else None (unknown). A restricted projection (`doors_known` /
     `overrides_known` False: redacted access fields, or a record projected for a restricted caller that may hold only the stations
@@ -1049,6 +1086,11 @@ def approve(db: Database, principal: Principal, grant_id: str, revision: int, *,
     if missing:
         raise forbidden(permission=perm, target_type=STATION, target_id=sid, reason="no_binding")
     person_stations = _person_stations(db, g)
+    # AKUVOX-READONLY-2610 (review finding 4): the read-only verdict from the CURRENT capabilities and the durable read-only set (the
+    # worker's settings - one WisKey read at most, never inside the write transaction); decided below, after the caller's authority
+    from . import akuvox_readonly
+
+    ro_verdict = akuvox_readonly.provisioning_verdict(_SETTINGS, sorted(set(stations_of(pre_doors)) | set(person_stations or [])))
     with db.connection(label="access_grants.approve") as conn:
         g = caller_checks(conn)
 
@@ -1086,6 +1128,16 @@ def approve(db: Database, principal: Principal, grant_id: str, revision: int, *,
             perm, sid = missing[0]
             _audit(conn, principal, "access.grant.approve", grant_id, decision="denied", reason="no_binding", request_id=request_id, permission=perm, station=sid)
             raise forbidden(permission=perm, target_type=STATION, target_id=sid, reason="no_binding")
+        # AKUVOX-READONLY-2610: no door access is written at a station Arx connects read only (an Akuvox station) - the grant is not
+        # approved, so the worker provisions nothing. Review finding 4: the verdict of the current capabilities and the durable set (not the
+        # cache alone); a station whose capabilities were not read yet is a retryable 409. An amendment that only narrows the active scope
+        # is a removal (READ_ONLY_ALLOWS_REMOVALS) and is approved; its push is checked again by the worker.
+        narrowing_only = bool(amendment) and covers(Scope.of_row(g), chosen) and akuvox_readonly.READ_ONLY_ALLOWS_REMOVALS
+        verdict, hit = ro_verdict
+        if not narrowing_only and verdict == akuvox_readonly.DENY:
+            raise deny("station_read_only", akuvox_readonly.stations_refusal(frozenset(hit), hit))  # type: ignore[arg-type]
+        if not narrowing_only and verdict == akuvox_readonly.WAIT:
+            raise deny("capabilities_not_read", akuvox_readonly.not_read_refusal(hit))
         if not person_is_ours(link_of_grant(conn, g)):
             # F3 (grants-worker review H4): decided only after the caller's authority, so the answer tells nothing to a non-holder
             raise deny("person_not_ours", _person_not_ours())
@@ -1328,7 +1380,8 @@ def delete_person_now(db: Database, principal: Principal, link_id: str, confirm:
     engine = engine_for(db)
     try:
         person = engine.get_person(link["wiskey_person_id"])
-        engine.delete(person.id, person.revision)
+        with _removal():  # AKUVOX-READONLY-2610: deleting a person only removes access (READ_ONLY_ALLOWS_REMOVALS)
+            engine.delete(person.id, person.revision)
         outcome = "accepted"
     except EngineError as exc:
         if exc.kind != "not_found":
@@ -1470,6 +1523,8 @@ def present(conn: sqlite3.Connection, principal: Principal, g: dict[str, Any]) -
         attention = "code_" + g["code_state"]
     elif g["state"] in ("failed", "unknown"):
         attention = g["state"]
+    elif g["state"] in ("approved", "active") and g.get("hold_reason"):
+        attention = "held_" + g["hold_reason"]  # AKUVOX-READONLY-2610 (review finding 8): why the worker holds the grant, on the row
     elif g["state"] == "active" and g.get("needs_push"):
         attention = "sync_pending"
     sync = sync_status(g)
@@ -2335,9 +2390,83 @@ class Worker:
                 conn.execute("UPDATE access_grants SET link_id = ? WHERE id = ?", (link["id"], g["id"]))
         return link
 
+    def _read_only_verdict(self, db: Database, g: dict[str, Any]) -> tuple[str, list[str]]:
+        """AKUVOX-READONLY-2610 (question 7): the worker's own check of a grant against the CURRENT read-only stations, before anything is
+        sent - a grant approved before a station was reported as Akuvox, or approved from an empty capabilities cache after a restart, is
+        caught here. The stations: the grant's doors and the linked person's own stations whenever the capabilities are offered or a
+        read-only station is known (review finding 7; a read, never a write; a record that cannot be read or is incomplete is WAIT)."""
+        from . import akuvox_readonly as ro
+
+        stations = set(stations_of(Scope.of_row(g).doors))
+        verdict, hit = ro.provisioning_verdict(_SETTINGS, stations)
+        if verdict != ro.GO:
+            return verdict, hit
+        with db.connection(mode="read", label="access_grants.read_only.link") as conn:
+            link = link_of_grant(conn, g)
+        if link is None:
+            return verdict, hit
+        if (_SETTINGS is None or not _caps_reported(_SETTINGS)) and not ro.read_only_ids(_SETTINGS):
+            # nothing to check against: an older WisKey (not reported) or a worker started without settings, and nothing learned read only
+            return verdict, hit
+        # Review finding 7: the linked person's own stations are ALWAYS checked once a link exists (no "a read-only station is known"
+        # shortcut); a person record that cannot be read, or is incomplete, is WAIT - never "the doors decide"
+        try:
+            person_stations = _complete_stations(engine_for(db).get_person(link["wiskey_person_id"]))
+        except Exception:  # noqa: BLE001 - not readable now: wait for a pass that can read it
+            return ro.WAIT, sorted(stations)
+        if person_stations is None:
+            return ro.WAIT, sorted(stations)
+        return ro.provisioning_verdict(_SETTINGS, stations | set(person_stations))
+
+    @staticmethod
+    def _hold_note(conn: Any, g: dict[str, Any], reason: str, hit: list[str]) -> None:
+        """Review findings 8 and 14: a hold is audited ONCE per grant and reason (not on every pass), and its reason is kept on the row
+        (`hold_reason`, `held_since` - no revision bump, so an approver's open page is not made stale); after HOLD_ALERT_S the existing
+        `access.grant_attention` notice is raised with the kind `held_<reason>` (by alert_and_prune)."""
+        from . import akuvox_readonly as ro
+
+        cur = conn.execute("SELECT hold_reason, held_since FROM access_grants WHERE id = ?", (g["id"],)).fetchone()
+        same = cur is not None and cur["hold_reason"] == reason
+        if not same:
+            conn.execute("UPDATE access_grants SET hold_reason = ?, held_since = ? WHERE id = ?", (reason, iso(now()), g["id"]))
+        if ro.first_hold(g["id"], reason) and not same:
+            _audit(conn, None, "access.grant.provision_held", g["id"], reason=reason, stations=hit)
+
+    def _read_only_held(self, db: Database, g: dict[str, Any]) -> bool:
+        """True when the read-only check stops this provisioning (nothing sent). DENY: the grant step is denied - audited
+        `access.grant.provision` denied / `station_read_only`, and the grant's authority withdrawn (`refused`; a grant that never reached
+        WisKey ends at once). WAIT: the existing provisioning hold (`provision_after`, PROVISION_RETRY_S; no attempt is spent), audited
+        `access.grant.provision_held` / `capabilities_not_read`; the grant still ends at its window's end."""
+        from . import akuvox_readonly as ro
+
+        verdict, hit = self._read_only_verdict(db, g)
+        if verdict == ro.GO:
+            return False
+        with db.connection(label="access_grants.provision.read_only") as conn:
+            cur = grant_row(conn, g["id"])
+            if cur is None or cur["revision"] != g["revision"] or cur["state"] != "approved":
+                return True  # the row moved while the check read: the next pass decides afresh
+            if verdict == ro.DENY:
+                _audit(conn, None, "access.grant.provision", g["id"], decision="denied", reason="station_read_only", stations=hit)
+                conn.execute("UPDATE access_grants SET hold_reason = 'station_read_only', held_since = NULL WHERE id = ?", (g["id"],))
+                mark_revoking(conn, cur, "refused")
+            else:
+                # findings 8 / 14: the retry time without a revision bump; the hold audited once
+                conn.execute("UPDATE access_grants SET provision_after = ? WHERE id = ?", (iso(now() + timedelta(seconds=PROVISION_RETRY_S)), g["id"]))
+                self._hold_note(conn, g, "capabilities_not_read", hit)
+        return True
+
     def provision(self, db: Database, g: dict[str, Any]) -> bool:
         if g.get("provision_after") and parse_iso(g["provision_after"]) and parse_iso(g["provision_after"]) > now():
             return False
+        if self._read_only_held(db, g):  # AKUVOX-READONLY-2610 (question 7): nothing is sent at a read-only or not-yet-read station
+            return False
+        if g.get("hold_reason"):
+            with db.connection(label="access_grants.provision.unheld") as conn:  # the hold is over: the row no longer shows a reason
+                conn.execute("UPDATE access_grants SET hold_reason = NULL, held_since = NULL, alerted_at = NULL WHERE id = ?", (g["id"],))
+            from . import akuvox_readonly as ro
+
+            ro.release_hold(g["id"])
         with db.connection(label="access_grants.provision.begin") as conn:
             # F3 (review H4): never provision onto a WisKey person Arx did not create (a link matched after the approval, say)
             if not person_is_ours(link_of_grant(conn, g)):
@@ -2555,8 +2684,17 @@ class Worker:
         if scope_proven(person, scope):
             readback, written = person, False  # R4-04: the scope is already there (a write whose readback failed landed): no second write
         else:
+            removal = self._push_read_only(db, g, person, scope)
+            if removal is None:
+                return  # held (WAIT: `needs_push` stays) or the amendment was dropped (DENY): nothing sent
             try:
-                push_scope(engine, person, scope)
+                if removal:
+                    from . import akuvox_readonly as ro
+
+                    with ro.removal():
+                        push_scope(engine, person, scope)
+                else:
+                    push_scope(engine, person, scope)
             except EngineError as exc:
                 if exc.kind in ("unknown", "not_found"):
                     with db.connection(label="access_grants.narrow.unknown") as conn:  # cannot prove the narrowing landed: revoke (fail closed)
@@ -2587,6 +2725,64 @@ class Worker:
                        central_only=True, stations_synced=readback.stations_synced)
             else:
                 _audit(conn, None, "access.grant.amend", g["id"], kind="push_superseded", stations=stations_of(scope.doors))
+
+    @staticmethod
+    def _note_removal(db: Database, g: dict[str, Any], person: EnginePerson) -> None:
+        """AKUVOX-READONLY-2610: the audit row of a removal at a read-only station (`access.grant.revoke`, kind `read_only_removal`, ids)."""
+        from . import akuvox_readonly as ro
+
+        hit = ro.hits(ro.read_only_ids(_SETTINGS), [*person.doors, *person.overrides])
+        if hit:
+            with db.connection(label="access_grants.strip.removal") as conn:
+                _audit(conn, None, "access.grant.revoke", g["id"], kind=ro.REMOVAL_AUDIT, stations=hit)
+
+    def _push_read_only(self, db: Database, g: dict[str, Any], person: EnginePerson, scope: "Scope") -> bool | None:
+        """AKUVOX-READONLY-2610 (review finding 4): the read-only check of a push. A scope that ADDS a station or a relay to what the person
+        holds now (an approved widening amendment) is checked like a provisioning - the added stations and the person's own: DENY drops the
+        amendment (the row keeps only what the person already holds, audited `access.grant.amend` dropped / `station_read_only`; the next
+        pass pushes that narrowing), WAIT keeps `needs_push` (the hold audited once). A scope that only removes is a removal: returns True
+        (sent inside akuvox_readonly.removal(), audited `read_only_removal` when a read-only station is involved) or False (nothing
+        read only involved). None: nothing may be sent now."""
+        from . import akuvox_readonly as ro
+
+        have = person.doors if person.doors_known else None
+        added = sorted(sid for sid, relays in scope.doors.items() if have is None or not set(relays) <= set(have.get(sid, [])))
+        from .access_grant_engine import requested_policy, window_widens
+
+        wider = window_widens(person, {"valid_from": scope.valid_from, "valid_until": scope.valid_until,
+                                       "access_timing_policy": requested_policy(scope.timing)})
+        if wider:
+            added = sorted(scope.doors)  # review round 2 (M6): a longer window or another timing adds access at every door of the scope
+        own = _complete_stations(person)
+        if added:
+            verdict, hit = ro.provisioning_verdict(_SETTINGS, set(added) | set(own or []))
+            if verdict == ro.GO and own is None:
+                verdict, hit = ro.WAIT, added  # the person's stations are unknown: never "the doors decide"
+            if verdict == ro.GO:
+                return False
+            with db.connection(label="access_grants.narrow.read_only") as conn:
+                cur = grant_row(conn, g["id"])
+                if cur is None or cur["revision"] != g["revision"]:
+                    return None
+                if verdict == ro.WAIT:
+                    self._hold_note(conn, g, "capabilities_not_read", hit)
+                    return None
+                kept = {sid: sorted(set(relays) & set((have or {}).get(sid, []))) for sid, relays in scope.doors.items()}
+                kept = {sid: relays for sid, relays in kept.items() if relays}
+                fields: dict[str, Any] = {"doors_json": json.dumps(kept, sort_keys=True)}
+                if wider:  # review round 2 (M6): the widening of the window / timing is dropped too - the row keeps the person's own
+                    fields.update(_narrowed_window(scope, person))
+                _touch(conn, g["id"], fields, expect_revision=g["revision"])
+                _audit(conn, None, "access.grant.amend", g["id"], decision="denied", kind="dropped", reason="station_read_only", stations=hit)
+            return None
+        hit = ro.hits(ro.read_only_ids(_SETTINGS), [*(own or []), *person.doors, *scope.doors])
+        if not hit:
+            return False
+        if not ro.READ_ONLY_ALLOWS_REMOVALS:
+            return None
+        with db.connection(label="access_grants.narrow.removal") as conn:
+            _audit(conn, None, "access.grant.amend", g["id"], kind=ro.REMOVAL_AUDIT, stations=hit)
+        return True
 
     # ---- revocation (at least once)
 
@@ -2660,13 +2856,18 @@ class Worker:
                 if self._needs_revoke_write(person, attempts):
                     # ONE revision-checked users/update (group_ids [], permission_overrides {}, active false, pin null, sync_now). Its answer
                     # is the public person object - central DESIRED state, not proof that a station dropped the person.
+                    # AKUVOX-READONLY-2610: a revocation only removes access - allowed at a read-only station (READ_ONLY_ALLOWS_REMOVALS),
+                    # audited `read_only_removal`; the engine port checks that it reduces access
+                    self._note_removal(db, g, person)
                     try:
-                        engine.strip(person.id, person.revision)
+                        with _removal():
+                            engine.strip(person.id, person.revision)
                     except EngineError as exc:
                         if exc.kind != "revision_conflict":
                             raise
                         person = engine.get_person(link["wiskey_person_id"])
-                        engine.strip(person.id, person.revision)
+                        with _removal():
+                            engine.strip(person.id, person.revision)
                 # never "revoked" from the update result alone: a fresh central readback must show the expected state (door map KNOWN and
                 # empty, inactive, PIN known cleared) AND the central sync status must show no pending revocation. After a revoke there is no
                 # revision row, so an empty `assignments` map by itself proves nothing about the stations. R11-I1-03: the status is asked
@@ -2674,7 +2875,8 @@ class Worker:
                 person = engine.get_person(link["wiskey_person_id"])
                 # GRANTS3-295 (X5, CR 4.5 "card removal at grant end is part of R1"): WisKey's revoke-all keeps the cards, so every card
                 # of the person Arx created is removed by its id (cards/remove), then read again
-                person = self._remove_cards(engine, person)
+                with _removal():
+                    person = self._remove_cards(engine, person)
                 if not self._revoked(person):
                     raise EngineError("unknown", "revoke_unverified")
                 if not revocation_proven(person, engine.revocation_pending(person.id, person.revision)):
@@ -2756,6 +2958,15 @@ class Worker:
 
     def deliver_code(self, db: Database, g: dict[str, Any]) -> bool:
         at = now()
+        from . import akuvox_readonly as ro
+
+        # AKUVOX-READONLY-2610 (question 7): no PIN is written at a read-only station (a grant activated before the station was reported
+        # as Akuvox); a station whose capabilities were not read yet holds the code until a later pass (it stays `pending`)
+        read_only, hit = self._read_only_verdict(db, g)
+        if read_only == ro.WAIT:
+            with db.connection(label="access_grants.code.held") as conn:  # review finding 8: the code wait is audited once
+                self._hold_note(conn, g, "capabilities_not_read", hit)
+            return False
         with db.connection(label="access_grants.code.begin") as conn:
             cur = grant_row(conn, g["id"])
             if cur is None or cur["state"] != "active" or cur["code_state"] != "pending":
@@ -2764,6 +2975,8 @@ class Worker:
             problem = subject_problem(conn, contact) or number_problem(conn, contact, at)
             if not problem and (contact.get("phone_confirmed_at") or None) != (cur.get("phone_confirmed_at") or None):
                 problem = "phone_changed"
+            if not problem and read_only == ro.DENY:
+                problem = "station_read_only"
             number_ref = (contact or {}).get("phone_key") or f"contact:{cur['subject_id']}"
             if not problem:
                 last = parse_iso(cur.get("last_code_at"))
@@ -2863,10 +3076,12 @@ class Worker:
         with db.connection(label="access_grants.attention") as conn:
             rows = conn.execute(
                 "SELECT * FROM access_grants WHERE (alerted_at IS NULL AND ((state = 'revoking' AND revoking_since <= ?) OR code_state IN ('not_delivered', 'unknown') "
-                "OR state IN ('failed', 'unknown'))) OR (state = 'revoking' AND alerted_at <= ?)",
-                (iso(at - timedelta(seconds=REVOKE_ALERT_S)), iso(at - timedelta(seconds=REVOKE_REALERT_S)))).fetchall()
+                "OR state IN ('failed', 'unknown') OR (hold_reason = 'capabilities_not_read' AND held_since <= ? AND state IN ('approved', 'active')))) "
+                "OR (state = 'revoking' AND alerted_at <= ?)",
+                (iso(at - timedelta(seconds=REVOKE_ALERT_S)), iso(at - timedelta(seconds=HOLD_ALERT_S)), iso(at - timedelta(seconds=REVOKE_REALERT_S)))).fetchall()
             for r in rows:
-                kind = "revoke_pending" if r["state"] == "revoking" else ("code_" + r["code_state"]) if r["code_state"] in ("not_delivered", "unknown") else r["state"]
+                kind = "revoke_pending" if r["state"] == "revoking" else ("code_" + r["code_state"]) if r["code_state"] in ("not_delivered", "unknown") else (
+                    f"held_{r['hold_reason']}" if r["hold_reason"] and r["state"] in ("approved", "active") else r["state"])
                 again = 0
                 if r["state"] == "revoking" and r["alerted_at"]:  # F1: a new hourly alert, not a dedupe of the first one
                     since = parse_iso(r["revoking_since"]) or at

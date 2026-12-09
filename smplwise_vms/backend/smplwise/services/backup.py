@@ -357,6 +357,12 @@ SETTINGS_KEEP = SETTINGS_KEEP | {"access.station_media_direct_v2"}
 # STATION-CAPS-2600 review fixes: whether the door screens enforce WisKey's capabilities before a successful read - a door policy of this
 # installation (system administrator only); an archive never switches it
 SETTINGS_KEEP = SETTINGS_KEEP | {"access.station_caps_only_when_read"}
+# AKUVOX-READONLY-2610: the stations Arx learned are read only (services/akuvox_readonly.py KNOWN_KEY) and whether this WisKey ever
+# answered the capabilities read (OFFERED_KEY) - runtime knowledge of THIS installation's WisKey; an archive's older set could forget a
+# read-only station, so neither is exported or restored. Review round 2 (H3, the lead's decision): the installation switch
+# `access.akuvox_writes_allowed` is never exported either, and EVERY restore (replace and merge) ends with it written `off`, audited
+# (via: restore) - a restore never turns Akuvox writes on (`restore`, _akuvox_writes_off).
+SETTINGS_KEEP = SETTINGS_KEEP | {"access.station_providers_known", "access.station_caps_offered", "access.akuvox_writes_allowed"}
 SETTINGS_TRAVEL = frozenset({"remote.default_profile", "remote.wall_profile", "remote.max_live_streams", "remote.mse_fallback"})
 
 # CORE-02 (DEEP-REVIEW-2520-BACKEND-CORE): when the automatic daily backup last ran and which archive was last handed to the off-box
@@ -1091,6 +1097,7 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
 
         bridge_rotation.on_restore()
     lease_settings = _lease_settings_report(conn, data)
+    _akuvox_writes_off(conn, actor_user_id, process_hooks)  # never in the answer: the wire model is closed
     # CR-006 2a review: a replaced project may no longer have a floor whose skin control images are stored
     from .skins import store as skins_store
 
@@ -1109,6 +1116,33 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
             "sensitive": {"state": sens_state, "restored": payload is not None or legacy_hashes > 0, "skipped": sens_skipped,
                           "plaintext_ignored": plaintext_ignored, "settings_kept_current": keep_sensitive},
             "passwords": passwords}
+
+
+def _akuvox_writes_off(conn: sqlite3.Connection, actor_user_id: str | None, process_hooks: bool) -> str:
+    """AKUVOX-READONLY-2610 review round 2 (H3, the lead's decision): a restore NEVER turns writes to Akuvox stations on. The switch is not
+    in any archive (SETTINGS_KEEP); after every restore it is written `off` in the restore's own transaction, the change audited (allowed,
+    `{from, to: "off", via: "restore"}`) when it was on, and this process stops trusting its cached value at once
+    (akuvox_readonly.switch_changing). Returns the value now stored: always "off"."""
+    from ..audit import audit
+    from . import akuvox_readonly
+
+    key = akuvox_readonly.AKUVOX_WRITES_KEY
+    before = get_setting(conn, key, akuvox_readonly.AKUVOX_WRITES_DEFAULT) or akuvox_readonly.AKUVOX_WRITES_DEFAULT
+    if before != "off":  # an absent row is the default (off): nothing to write
+        set_setting(conn, key, "off")
+    if process_hooks:
+        akuvox_readonly.switch_changing(conn, "off")
+    if before != "off":
+        audit(conn, actor=_RestoreActor(actor_user_id) if actor_user_id else None, action=key, decision="allowed", resource_type="installation",
+              resource_id="*", details={"from": before, "to": "off", "via": "restore"})
+    return "off"
+
+
+class _RestoreActor:
+    """The user who ran the restore, for the switch's audit row (audit reads `user_id`)."""
+
+    def __init__(self, user_id: str) -> None:
+        self.user_id = user_id
 
 
 def _sanitise_door_blocks(data: dict[str, list[dict[str, Any]]]) -> tuple[int, int]:

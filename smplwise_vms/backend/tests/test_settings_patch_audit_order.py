@@ -266,7 +266,7 @@ def test_the_table_names_declared_settings_and_no_prefix_twice():
     from smplwise.routers import settings_patch
     from smplwise.routers.settings_patch import content, ui
 
-    assert len(settings_patch.VALIDATORS) == len(ui.VALIDATORS) + len(content.VALIDATORS) + 23  # ONVIF-API-2500 + MFA-PASSKEYS-2490 + MFA-RESET-HARDENING-2510 + WISKEY-MEDIA-V2-2530 + STATION-CAPS-2600
+    assert len(settings_patch.VALIDATORS) == len(ui.VALIDATORS) + len(content.VALIDATORS) + 24  # ONVIF-API-2500 + MFA-PASSKEYS-2490 + MFA-RESET-HARDENING-2510 + WISKEY-MEDIA-V2-2530 + STATION-CAPS-2600 + AKUVOX-READONLY-2610
     declared = [f.alias for f in SettingsPatch.model_fields.values()]
     for prefix in settings_patch.VALIDATORS:
         assert any(alias.startswith(prefix) for alias in declared), prefix
@@ -288,6 +288,7 @@ def test_the_tables_are_in_the_order_of_the_one_long_function():
         "home.widgets", "time.zone", "ai.provider",
         "access.station_media_direct_v2",  # WISKEY-MEDIA-V2-2530
         "access.station_caps_only_when_read",  # STATION-CAPS-2600 review fix
+        "access.akuvox_writes_allowed",  # AKUVOX-READONLY-2610: the installation switch, system administrator only
     ]
     assert [f"{step.__module__.rsplit('.', 1)[-1]}.{step.__name__}" for step in settings_patch.AFTER] == [
         "effects.store", "effects.schedules_switched_on", "effects.automations_switched_on", "effects.remote_csp",

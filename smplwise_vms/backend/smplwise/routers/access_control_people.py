@@ -273,7 +273,7 @@ def person_create(request: Request, auth: ia.Authority = Depends(people_writer()
     if missing:
         raise act.refuse(ApiError(422, "validation", "לאדם חדש נדרשים שם ומזהה עובד.", details={"fields": missing}))
     try:
-        iw.gate_create(auth, iw.draft_stations(data), sensitive=iw.sensitive_write(auth, data))
+        iw.gate_create(auth, iw.draft_stations(data), sensitive=iw.sensitive_write(auth, data), settings=settings_of(request))
     except ApiError as exc:
         raise act.refuse(exc) from None
     send = people_send(act, conn, "users/create", {"data": data, "sync_now": body.sync_now}, lambda call: intercom_client.users_create(call, data, body.sync_now),
@@ -332,7 +332,9 @@ def person_delete(request: Request, user_id: str, auth: ia.Authority = Depends(p
         _envelope(act, body)  # an expired or duplicate command is refused as such first (the order the rows always had)
         raise act.refuse(ApiError(409, "confirmation_required", "מחיקת אדם דורשת אישור מפורש."))
     settings = settings_of(request)
-    gate = gated(act, conn, lambda: iw.gate_person_write(settings, auth, user_id, revision=body.revision))
+    # AKUVOX-READONLY-2610: deleting a person only removes access - allowed at a read-only station, audited `read_only_removal`
+    gate = gated(act, conn, lambda: iw.gate_person_write(settings, auth, user_id, revision=body.revision, removal=True,
+                                                          on_removal=lambda hit: act.details.update(read_only_removal=hit)))
     not_after = _envelope(act, body)
     send = people_send(act, conn, "users/delete", {"user_id": user_id, "revision": body.revision},
                        lambda call: intercom_client.users_delete(call, user_id, body.revision), stations=getattr(gate, "stations", None),

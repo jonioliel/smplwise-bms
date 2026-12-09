@@ -69,6 +69,8 @@ const DEFAULTS: Record<DisplayKey, string> = {
 
 /** STATION-CAPS-SETTING-2600: the administrator's key (services/wiskey_station_caps.ONLY_WHEN_READ_KEY): `on` (default) | `off`. */
 const CAPS_KEY = 'access.station_caps_only_when_read';
+/** AKUVOX-READONLY-2610: the system administrator's switch (services/akuvox_readonly.AKUVOX_WRITES_KEY): `off` (default) | `on`. */
+const AKUVOX_KEY = 'access.akuvox_writes_allowed';
 
 /** TTS-DEFAULT-ENGINE-2400: where WisKey's engine list stands for the fixed-engine rows (read only by who may change them). */
 type EnginesState = 'idle' | 'loading' | 'ready' | 'unavailable';
@@ -134,6 +136,11 @@ export class SystemAccessDisplay extends LitElement {
   @state() private capsBusy = false;
   @state() private capsMessage = '';
   @state() private capsError = '';
+  /** AKUVOX-READONLY-2610: the SAVED `access.akuvox_writes_allowed` (true = `on`), its own save and its answer. */
+  @state() private akxOn = false;
+  @state() private akxBusy = false;
+  @state() private akxMessage = '';
+  @state() private akxError = '';
   private gen = 0;
 
   static styles = [
@@ -160,7 +167,8 @@ export class SystemAccessDisplay extends LitElement {
         min-block-size: 84px;
       }
       /* STATION-CAPS-SETTING-2600: the switch's answer is a pill under its text, not a full-width band */
-      [data-access-display-caps] .msg {
+      [data-access-display-caps] .msg,
+      [data-access-display-akuvox] .msg {
         align-self: flex-start;
       }
     `,
@@ -205,6 +213,7 @@ export class SystemAccessDisplay extends LitElement {
       if (gen !== this.gen) return;
       this.saved = this.read(r.settings);
       this.capsStrict = r.settings[CAPS_KEY] === 'off';
+      this.akxOn = r.settings[AKUVOX_KEY] === 'on';
       this.canEdit = !!r.can_edit && can('system.configure');
       // SETTINGS-INTERCOM-CARDS-2401: each half reads only what its own rows show
       if (this.show !== 'announce') void this.loadReadiness();
@@ -352,6 +361,7 @@ export class SystemAccessDisplay extends LitElement {
       const r = await patchSettings(body);
       this.saved = this.read(r.settings);
       this.capsStrict = r.settings[CAPS_KEY] === 'off';
+      this.akxOn = r.settings[AKUVOX_KEY] === 'on';
       this.draft = {};
       invalidateSettings();
       this.message = pt('dispSaved');
@@ -385,6 +395,36 @@ export class SystemAccessDisplay extends LitElement {
     } finally {
       this.capsBusy = false;
     }
+  }
+
+  /** AKUVOX-READONLY-2610: save the Akuvox write switch at once, this key alone (system administrator; the server audits every change). */
+  private async flipAkuvox(on: boolean): Promise<void> {
+    if (!isApi() || !this.capsShown() || this.akxBusy || on === this.akxOn) return;
+    this.akxBusy = true;
+    this.akxMessage = '';
+    this.akxError = '';
+    try {
+      const r = await patchSettings({ [AKUVOX_KEY]: on ? 'on' : 'off' });
+      this.akxOn = r.settings[AKUVOX_KEY] === 'on';
+      invalidateSettings();
+      this.akxMessage = capsText().setting.saved;
+    } catch (err) {
+      this.akxError = `${capsText().setting.failed} · ${describeError(err)}`;
+    } finally {
+      this.akxBusy = false;
+    }
+  }
+
+  private akuvoxRow() {
+    if (!this.capsShown()) return nothing;
+    const t = capsText().akuvoxWrites;
+    return html`<div class="row" data-access-display-akuvox>
+      <span class="lbl">${t.label}<span class="muted">${t.text}</span><span class="muted" data-akuvox-warning>${t.warning}</span>
+        ${this.akxMessage ? html`<span class="msg ok" role="status"><sw-icon name="check" size=${13}></sw-icon>${this.akxMessage}</span>` : nothing}
+        ${this.akxError ? html`<span class="msg err" role="alert"><sw-icon name="warning" size=${13}></sw-icon>${this.akxError}</span>` : nothing}</span>
+      <sw-toggle controlled labelHidden label=${t.label} data-set-akuvox-writes .checked=${this.akxOn} ?disabled=${!isApi() || this.akxBusy}
+        @change=${(e: Event) => void this.flipAkuvox(toggled(e))}></sw-toggle>
+    </div>`;
   }
 
   private capsRow() {
@@ -470,7 +510,8 @@ export class SystemAccessDisplay extends LitElement {
         ? html`<div class="row" data-access-display-listen><span class="lbl">${slt().setting.label}<span class="muted">${slt().setting.text}</span></span>
             ${this.select(STATION_LISTEN_KEY, [['off', slt().setting.off], ['on', slt().setting.on], ['probe', slt().setting.probe]])}</div>`
         : nothing}
-      ${this.capsRow()}`;
+      ${this.capsRow()}
+      ${this.akuvoxRow()}`;
   }
 
   /** The announcement rows (the second half): the targets, the fixed engine and language, the quick phrases. */

@@ -70,7 +70,7 @@ import {
 } from './wiskey-stations-logic';
 import { drawerBody, grid, rows, tableColumns, type Fetch, type StationDetail, type ViewCtx } from './wiskey-stations-views';
 import { loadStationCaps } from '../api/station-capabilities'; // STATION-CAPS-2600
-import { can as capCan, capsView, LEGACY_VIEW, type CapsView } from '../access-control/station-caps-logic';
+import { can as capCan, capsView, isReadOnly, LEGACY_VIEW, type CapsView } from '../access-control/station-caps-logic';
 import { timeText } from '../api/day-format';
 import { LongListsController } from '../api/long-lists';
 
@@ -801,7 +801,7 @@ export class WiskeyStations extends LitElement {
     return html`${this.renderConfirm(v, all)}
     <wk-announce-dialog
       ?open=${this.announceOpen}
-      .stations=${all as AccessStation[]}
+      .stations=${all.filter((s) => !isReadOnly(this.caps, s.id)) /* AKUVOX-READONLY-2610: no announcement to a read-only station */}
       .places=${this.places}
       .scope=${this.policy.announceScope}
       .phrases=${phrasesOf(this.policy, v.text)}

@@ -216,6 +216,8 @@ export interface ProductSettings {
   /** STATION-CAPS-FIX-2600: a failed capability read with nothing verified before keeps today's buttons, with a note (on, default) or
    * hides what needs a capability until a read succeeds (off). A system administrator's switch, audited by the server. */
   'access.station_caps_only_when_read'?: 'on' | 'off';
+  /** AKUVOX-READONLY-2610: `on` = write commands reach Akuvox stations (the owner's own tests); `off` (default) = read only. */
+  'access.akuvox_writes_allowed'?: 'on' | 'off';
   /** 'true' hides the whole WisKey area from the navigation for everyone, regardless of role (T054 follow-up); the
    * access.ui.* choices above apply only while this is false. */
   'ui.hide_wiskey'?: string;

@@ -198,6 +198,13 @@ def station_for_write(w: Write, station_id: str, require_online: bool = True) ->
     if station is None:
         raise w.refuse(404, "intercom_station_not_found", "העמדה לא נמצאה ב־WisKey.")
     w.act.details["station_name"] = station.get("name")
+    # AKUVOX-READONLY-2610 (review finding 5): no device configuration write (clock, technical settings, relay inversion) at a station
+    # Arx connects read only
+    from ..services import akuvox_readonly
+
+    refusal = akuvox_readonly.read_only_refusal(settings_of(w.act.request), station_id, conn=w.act.conn)
+    if refusal is not None:
+        raise w.refuse(refusal.status, refusal.code, refusal.user_message, **refusal.details)
     if require_online and not station.get("online"):
         raise w.refuse(409, "intercom_station_offline", tpl("העמדה {name} אינה מחוברת כרגע, ולכן הפעולה לא נשלחה.", name=station.get('name')))
     return station

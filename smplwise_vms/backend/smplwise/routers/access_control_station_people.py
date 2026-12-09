@@ -40,6 +40,7 @@ from ..rbac import audited_refusal
 from ..auth import settings_of
 from ..errors import ApiError
 from ..services import access_control_station_people_store as store
+from ..services import akuvox_readonly
 from ..services import intercom_client, intercom_sync
 from ..services import intercom_authority as ia
 from ..services import intercom_writes as iw
@@ -471,7 +472,7 @@ def adopt(request: Request, auth: ia.Authority = Depends(people_writer()), raw: 
             results[step.station_id] = step.refuse(ApiError(409, f"station_people_{code}", CODES_HE.get(code, "אי אפשר לאמץ את המשתמש כמו שהוא.")))
             continue
         try:
-            iw.gate_create(auth, [step.station_id], sensitive=sp.has_credentials(row))
+            iw.gate_create(auth, [step.station_id], sensitive=sp.has_credentials(row), settings=settings_of(request))
         except ApiError as exc:
             results[step.station_id] = step.refuse(exc)
             continue
@@ -578,7 +579,12 @@ def delete_from_station(request: Request, auth: ia.Authority = Depends(people_wr
             results.append(step.refuse(ApiError(409, "station_people_review_stale", CODES_HE["review_stale"])))
             continue
         try:
-            iw.gate_create(auth, [step.station_id], sensitive=sp.has_credentials(row))
+            # AKUVOX-READONLY-2610: deleting a station user only removes access - allowed at a read-only station while
+            # READ_ONLY_ALLOWS_REMOVALS (audited `read_only_removal` on the step), refused otherwise
+            removal = akuvox_readonly.READ_ONLY_ALLOWS_REMOVALS
+            iw.gate_create(auth, [step.station_id], sensitive=sp.has_credentials(row), settings=None if removal else settings_of(request))
+            if removal and akuvox_readonly.is_read_only_refusal(akuvox_readonly.read_only_refusal(settings_of(request), step.station_id)):
+                step.details["read_only_removal"] = [step.station_id]
         except ApiError as exc:
             results.append(step.refuse(exc))
             continue
@@ -610,6 +616,9 @@ def ignore(request: Request, auth: ia.Authority = Depends(people_writer()), raw:
             continue
         if not _numbers_visible(auth, sid):
             results.append({**step.refuse(ApiError(403, "station_people_numbers_hidden", "מספרי המשתמשים בעמדה הזו מוגדרים כפרט רגיש.")), "stored": False})
+            continue
+        if (refusal := akuvox_readonly.read_only_refusal(settings_of(request), sid)) is not None:
+            results.append({**step.refuse(refusal), "stored": False})  # AKUVOX-READONLY-2610: neither stored nor mirrored at a read-only station
             continue
         with _db(request).write_aside() as w:
             sp.set_ignored(w, sid, body.employee_no, body.ignored, auth.principal.user_id)

@@ -29,6 +29,7 @@ import {
   codesSummary,
   doorName,
   isActiveCall,
+  NO_RIGHTS,
   placeLabelOf,
   programViews,
   seenText,
@@ -52,7 +53,7 @@ import { canAnywhere } from '../api/session';
 import { WISKEY_UI } from '../shell/nav';
 import { pt } from '../i18n/access-parity';
 // STATION-CAPS-2600: only what the station supports is offered (the gate; `not_reported` keeps today's behaviour)
-import { blockedText, can, canDoor, capsRow, LEGACY_VIEW, type ActionWord, type CapsView, type Gate } from '../access-control/station-caps-logic';
+import { blockedText, can, canDoor, capsRow, explains, isReadOnly, LEGACY_VIEW, type ActionWord, type CapsView, type Gate } from '../access-control/station-caps-logic';
 import { sct } from '../i18n/station-caps';
 
 export interface Fetch<T> {
@@ -112,10 +113,16 @@ const zoneOf = (v: ViewCtx, s: AccessStation): DisplayZone | null => s.zone ?? v
 const capsOf = (v: ViewCtx): CapsView => v.caps ?? LEGACY_VIEW;
 /** STATION-CAPS-2600: the doors of a station the gate offers (a relay the station does not report is not offered). */
 const offeredDoors = (v: ViewCtx, s: AccessStation) => stationDoors(s).filter((l) => canDoor(capsOf(v), s.id, l.physical_index).allowed);
-/** A muted line saying why an action is not offered at this station (the drawer only: a card or a row just leaves it out). */
-function blockedLine(action: ActionWord, gate: Gate, data: string): TemplateResult {
+/** A muted line saying why an action is not offered at this station (the drawer only: a card or a row just leaves it out). A read-only
+ * station's later-phase control has no line at all (AKUVOX-READONLY-2610: hidden, not explained). */
+function blockedLine(action: ActionWord, gate: Gate, data: string): TemplateResult | typeof nothing {
+  if (!explains(gate)) return nothing;
   return html`<span class="muted" role="note" data-wk-cap-blocked=${data} data-reason=${gate.reason ?? ''}>${blockedText(action, gate)}</span>`;
 }
+/** AKUVOX-READONLY-2610: the context of one station - at a station Arx connects read only nobody holds a door, call, announce or talk
+ * right, so every such control (card, list row, table cell, drawer) is simply absent; the call hint (a ring is information) stays. */
+const scoped = (v: ViewCtx, s: AccessStation): ViewCtx => (isReadOnly(capsOf(v), s.id) ? { ...v, rights: NO_RIGHTS } : v);
+const readOnly = (v: ViewCtx, s: AccessStation): boolean => isReadOnly(capsOf(v), s.id);
 const seenOf = (v: ViewCtx, s: AccessStation): string => seenText(s.last_seen, v.now, zoneOf(v, s), v.text);
 const stop = (fn: () => void) => (e: Event) => {
   e.stopPropagation();
@@ -278,7 +285,8 @@ function techRow(v: ViewCtx, s: AccessStation): TemplateResult | typeof nothing 
   </div>`;
 }
 
-export function card(v: ViewCtx, s: AccessStation): TemplateResult {
+export function card(v0: ViewCtx, s: AccessStation): TemplateResult {
+  const v = scoped(v0, s);
   const t = v.text;
   const status = statusOf(s);
   const hasActions = (v.rights.door && offeredDoors(v, s).length > 0) || (v.rights.announce && s.online);
@@ -309,7 +317,8 @@ function callPill(v: ViewCtx, s: AccessStation, badge = false): TemplateResult |
   return html`<span class="pillcall ${phase}" data-wk-call-pill=${phase}>${callWord(phase, v.text)}${sec !== null ? html` · <span class="dur">${clockText(sec)}</span>` : nothing}</span>`;
 }
 
-export function row(v: ViewCtx, s: AccessStation): TemplateResult {
+export function row(v0: ViewCtx, s: AccessStation): TemplateResult {
+  const v = scoped(v0, s);
   const t = v.text;
   const place = placeLabelOf(s.id, v.places);
   const sub = [place, s.technical ? syncWord(s.sync_state, t) : ''].filter(Boolean).join(' · ');
@@ -373,9 +382,10 @@ export function tableColumns(v: ViewCtx, list: readonly AccessStation[]): TableC
     label: t.table.actions,
     render: (r) => {
       const s = as(r);
-      const answer = v.rights.call && s.online && s.call_state === 'ringing' && showCallHint(v.policy, v.rights);
+      const vs = scoped(v, s);
+      const answer = vs.rights.call && s.online && s.call_state === 'ringing' && showCallHint(vs.policy, vs.rights);
       // two buttons per line at most: a station with several doors stacks its buttons instead of widening the column
-      return html`<span style="display:inline-flex;flex-wrap:wrap;align-items:center;gap:var(--sw-s-2);max-inline-size:190px">${answer ? callButton(v, s, 'answer', 'ok', 'phone', t.call.answer) : nothing}${doorButtons(v, s)}</span>`;
+      return html`<span style="display:inline-flex;flex-wrap:wrap;align-items:center;gap:var(--sw-s-2);max-inline-size:190px">${answer ? callButton(vs, s, 'answer', 'ok', 'phone', t.call.answer) : nothing}${doorButtons(vs, s)}</span>`;
     },
   });
   // what a narrower table gives up waits in the drawer: the place (compact), the door names - the buttons carry them - and the
@@ -430,7 +440,7 @@ function technical(v: ViewCtx, s: AccessStation): TemplateResult | typeof nothin
       ${s.errors?.scan_error ? html`<dt>${t.tech.scanError}</dt><dd><code>${s.errors.scan_error}</code></dd>` : nothing}
     </dl>
     <wk-deep-links place="station"></wk-deep-links>
-    <wk-station-maintenance .station=${s} ?live=${v.live}></wk-station-maintenance>
+    ${readOnly(v, s) ? nothing : html`<wk-station-maintenance .station=${s} ?live=${v.live}></wk-station-maintenance>`}
   </section>`;
 }
 
@@ -474,7 +484,7 @@ function codesRows(v: ViewCtx, d: StationDetail | undefined): TemplateResult | t
 }
 
 function doorSettings(v: ViewCtx, s: AccessStation): TemplateResult | typeof nothing {
-  if (!s.technical) return nothing;
+  if (!s.technical || readOnly(v, s)) return nothing; // AKUVOX-READONLY-2610: door programs, codes and their writes are later phases
   const programs = v.features.door_programs !== false;
   const codes = v.features.public_codes !== false;
   if (!programs && !codes) return nothing;
@@ -503,15 +513,22 @@ function capsSection(v: ViewCtx, s: AccessStation): TemplateResult | typeof noth
   const r = capsRow(capsOf(v), s.id);
   if (r.status === 'not_reported') return nothing;
   const checked = r.checkedAt && /Z$/.test(r.checkedAt) ? shortStamp(Date.parse(r.checkedAt), v.now, zoneOf(v, s) ?? undefined, v.text) : '';
-  return html`<section class="dsec" data-wk-dsec="caps" data-caps-status=${r.status}>
+  // AKUVOX-READONLY-2610: what the report says of the station itself - a field it leaves out reads "unknown", never an error - and its
+  // health with where that comes from
+  const health = r.healthSource ? fill(t.healthFrom, { state: s.online ? v.text.status.online : v.text.status.offline, source: r.healthSource }) : '';
+  return html`<section class="dsec" data-wk-dsec="caps" data-caps-status=${r.status} data-caps-read-only=${r.readOnly ? 'true' : 'false'}>
     <h4><sw-icon name="cpu" size=${14}></sw-icon>${t.title}</h4>
     ${r.status !== 'chips'
       ? html`<span class="muted" data-wk-caps-note>${r.note}</span>`
       : html`<dl class="kv">
             <dt>${t.provider}</dt><dd data-wk-caps-provider><bdi>${r.provider}</bdi></dd>
-            ${checked ? html`<dt>${t.checked}</dt><dd><bdi>${checked}</bdi></dd>` : nothing}
+            <dt>${t.model}</dt><dd data-wk-caps-model><bdi>${r.model}</bdi></dd>
+            <dt>${t.firmware}</dt><dd data-wk-caps-firmware><bdi>${r.firmware}</bdi></dd>
+            <dt>${t.checked}</dt><dd data-wk-caps-checked><bdi>${checked || t.unknown}</bdi></dd>
+            ${health ? html`<dt>${t.health}</dt><dd data-wk-caps-health=${s.online ? 'online' : 'offline'}>${health}</dd>` : nothing}
             ${r.relays !== null ? html`<dt>${t.relays}</dt><dd data-wk-caps-relays>${r.relays}</dd>` : nothing}
           </dl>
+          ${r.readOnly ? html`<span class="muted" role="note" data-wk-caps-read-only>${t.readOnly}</span>` : nothing}
           <div class="capchips" data-wk-caps-chips>${r.chips.map(
             (c) => html`<sw-badge kind=${c.kind === 'supported' ? 'live' : c.kind === 'unsupported' ? 'offline' : 'unknown'} label=${`${c.label} · ${c.state}`} data-wk-cap=${c.cap} data-cap-state=${c.kind}></sw-badge>`,
           )}</div>
@@ -533,11 +550,12 @@ function drawerLinks(v: ViewCtx, s: AccessStation): TemplateResult | typeof noth
 }
 
 /** The drawer's content for a station the caller sees: the still (live video stays in the classic panel), the place, the sections. */
-export function drawerBody(v: ViewCtx, s: AccessStation): TemplateResult {
+export function drawerBody(v0: ViewCtx, s: AccessStation): TemplateResult {
+  const v = scoped(v0, s);
   const t = v.text;
   const st = stillStateOf(v, s);
   const place = placeLabelOf(s.id, v.places);
-  const doors = stationDoors(s);
+  const doors = readOnly(v, s) ? [] : stationDoors(s); // AKUVOX-READONLY-2610: no door section at a read-only station
   const showCall = v.rights.call || (showCallHint(v.policy, v.rights) && (s.online ? ['ringing', 'in_call', 'ending'].includes(s.call_state) : false));
   const active = s.online && ['ringing', 'in_call', 'ending'].includes(s.call_state);
   const tts = v.actions.tts[s.id];
