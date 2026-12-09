@@ -7,7 +7,7 @@ import '../components/sw-badge';
 import '../components/sw-pager';
 import '../components/sw-state-panel';
 import { ApiError, describeError } from '../api/client';
-import { KINDS, ROWS_PER_PAGE, addItem, addWay, applyLocal, loadUnmapped, pageOf, setIgnored, visibleItems, type FoundItem, type FoundKind, type Unmapped } from '../api/unmapped';
+import { KINDS, ROWS_PER_PAGE, addItem, addWay, applyLocal, loadUnmapped, pageOf, setIgnored, truncatedKinds, visibleItems, type FoundItem, type FoundKind, type Unmapped } from '../api/unmapped';
 import { umt, umtId } from '../i18n/unmapped';
 import { tr } from '../i18n/msg/system-a';
 import { settingsStyles } from '../styles/settings';
@@ -267,12 +267,20 @@ export class SystemUnmapped extends LitElement {
     </div>`;
   }
 
+  /** Review fixes (Fable 09.12, finding 15): a kind with more open items than the server sends says so (the count chip is the full
+   * number); adding or ignoring the first ones brings the next ones in. */
+  private renderTruncated(d: Unmapped): TemplateResult | typeof nothing {
+    const cut = this.showIgnored ? [] : truncatedKinds(d, this.kind);
+    return cut.length ? html`<div class="msg warn note" role="status" data-unmapped-truncated=${cut.join(' ')}>${umt('truncated', { list: cut.map((k) => umtId('k_', k)).join(', ') })}</div>` : nothing;
+  }
+
   private renderList(d: Unmapped): TemplateResult {
     const rows = visibleItems(d.items, this.kind, this.showIgnored);
     const p = pageOf(rows, this.page, this.phone ? PHONE_ROWS : ROWS_PER_PAGE);
     return html`<sw-card data-unmapped-list>
       ${this.note ? html`<div class="msg ${this.note.tone} note" role=${this.note.tone === 'err' ? 'alert' : 'status'} data-unmapped-note>${this.note.text}</div>` : nothing}
       ${d.failed.length ? html`<div class="msg err note" role="status" data-unmapped-failed>${umt('failed', { list: d.failed.map((k) => umtId('k_', k)).join(', ') })}</div>` : nothing}
+      ${this.renderTruncated(d)}
       ${this.renderKinds(d)}
       ${p.rows.length ? html`<div class="rows" role="list">${p.rows.map((i) => this.renderRow(i))}</div>`
         : html`<sw-state-panel compact bare icon="check" state="empty" heading=${this.showIgnored ? umt('emptyIgnored') : umt('empty')} hint=${this.showIgnored ? '' : umt('emptyHint')} data-unmapped-empty></sw-state-panel>`}

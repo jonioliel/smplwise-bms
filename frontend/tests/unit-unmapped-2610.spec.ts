@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { en } from '../src/i18n/lang/en/i18n/unmapped';
 import { umtId } from '../src/i18n/unmapped';
-import { KINDS, ROWS_PER_PAGE, UNMAPPED_HREF, addWay, applyLocal, pageOf, visibleItems, type FoundItem, type Unmapped } from '../src/api/unmapped';
+import { KINDS, ROWS_PER_PAGE, UNMAPPED_HREF, addWay, applyLocal, pageOf, truncatedKinds, visibleItems, withCounts, type FoundItem, type Unmapped } from '../src/api/unmapped';
 import { demoAdd, demoSetIgnored, demoUnmapped } from '../src/api/unmapped-demo';
 import { buildChecklist, checklistProgress } from '../src/api/onboarding';
 import { INSTALLATION_ONLY_HREFS, TAB_PERMISSIONS, UNMAPPED_SETTINGS_HREF } from '../src/shell/nav';
@@ -21,7 +21,7 @@ const HE_SRC = readFileSync(path.join(HERE, '..', 'src', 'i18n', 'unmapped.ts'),
 const placeholders = (s: string): string => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(',');
 const item = (kind: string, ref: string, extra: Partial<FoundItem> = {}): FoundItem =>
   ({ key: `${kind}:${ref}`, kind, ref, name: ref, area_name: null, detail: null, suggestion: null, ignored: false, ...extra });
-const docOf = (items: FoundItem[]): Unmapped => applyLocal({ items, counts: KINDS.map((kind) => ({ kind, open: 0, ignored: 0 })), open: 0, ignored: 0, failed: [], links: [] }, [], 'added');
+const docOf = (items: FoundItem[]): Unmapped => withCounts({ items, counts: [], open: 0, ignored: 0, failed: [], links: [] });
 
 test('the kinds are the server\'s, in its order, and each has its words', () => {
   const server = PY.match(/^KINDS: tuple\[str, \.\.\.\] = \(([^)]*)\)/m)?.[1] ?? '';
@@ -63,7 +63,7 @@ test('visible rows, pages and the local update after an add or an ignore', () =>
   expect(added.counts.find((c) => c.kind === 'meter')?.open).toBe(0);
   const ignored = applyLocal(added, ['device:b'], 'ignored');
   expect([ignored.open, ignored.ignored]).toEqual([1, 2]);
-  expect(applyLocal(ignored, ['device:c'], 'restored').counts.find((c) => c.kind === 'device')).toEqual({ kind: 'device', open: 1, ignored: 1 });
+  expect(applyLocal(ignored, ['device:c'], 'restored').counts.find((c) => c.kind === 'device')).toEqual({ kind: 'device', open: 1, ignored: 1, truncated: false });
 });
 
 test('the demo store: counts agree with its rows, an ignore and an add change them', () => {
@@ -107,4 +107,25 @@ test('the shell: system.configure at the installation', () => {
   expect(UNMAPPED_SETTINGS_HREF).toBe(UNMAPPED_HREF);
   expect(TAB_PERMISSIONS[UNMAPPED_SETTINGS_HREF]).toEqual(['system.configure']);
   expect(INSTALLATION_ONLY_HREFS.has(UNMAPPED_SETTINGS_HREF)).toBe(true);
+});
+
+test('review fix (finding 15): a cut kind keeps the full counts of the server after a local change, and says it was cut', () => {
+  // the server read 205 open devices and sent the first 3 (a smaller cut here); its counts cover them all
+  const items = [item('device', 'a'), item('device', 'b'), item('device', 'c'), item('meter', 'm')];
+  const doc: Unmapped = {
+    items, failed: [], links: [], open: 206, ignored: 0,
+    counts: KINDS.map((kind) => ({ kind, open: kind === 'device' ? 205 : kind === 'meter' ? 1 : 0, ignored: 0, truncated: kind === 'device' })),
+  };
+  const ignored = applyLocal(doc, ['device:a'], 'ignored');
+  expect(ignored.counts.find((c) => c.kind === 'device')).toEqual({ kind: 'device', open: 204, ignored: 1, truncated: true });
+  expect([ignored.open, ignored.ignored]).toEqual([205, 1]);
+  const added = applyLocal(ignored, ['device:b'], 'added');
+  expect(added.counts.find((c) => c.kind === 'device')?.open).toBe(203);
+  const restored = applyLocal(added, ['device:a'], 'restored');
+  expect(restored.counts.find((c) => c.kind === 'device')).toEqual({ kind: 'device', open: 204, ignored: 0, truncated: true });
+  expect(applyLocal(doc, ['device:zz'], 'ignored').counts).toEqual(doc.counts); // a key not in the list changes nothing
+  expect(truncatedKinds(doc, 'all')).toEqual(['device']);
+  expect(truncatedKinds(doc, 'device')).toEqual(['device']);
+  expect(truncatedKinds(doc, 'meter')).toEqual([]);
+  expect(en.truncated).toContain('{list}');
 });

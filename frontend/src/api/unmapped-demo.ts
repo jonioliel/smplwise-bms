@@ -3,7 +3,7 @@
  * ignore list and the added items live in this module until the page reloads. Loaded on demand by api/unmapped.ts when there is no backend.
  */
 import type { Unmapped, FoundItem } from './unmapped';
-import { applyLocal } from './unmapped';
+import { applyLocal, withCounts } from './unmapped';
 
 const it = (kind: string, ref: string, name: string, area: string | null, detail: string | null, extra: Partial<FoundItem> = {}): FoundItem =>
   ({ key: `${kind}:${ref}`, kind, ref, name, area_name: area, detail, suggestion: null, ignored: false, ...extra });
@@ -29,8 +29,8 @@ let doc: Unmapped | null = null;
 
 function current(): Unmapped {
   if (!doc) {
-    doc = applyLocal({ items: ITEMS.map((i) => ({ ...i })), counts: ['meter', 'water_meter', 'generator', 'door', 'device', 'temperature'].map((kind) => ({ kind, open: 0, ignored: 0 })),
-      open: 0, ignored: 0, failed: [], links: [{ id: 'cameras', href: '#/system/security/cameras' }, { id: 'elevators', href: '#/infra/elevators' }, { id: 'wall', href: '#/system/wall' }] }, [], 'added');
+    doc = withCounts({ items: ITEMS.map((i) => ({ ...i })), counts: [],
+      open: 0, ignored: 0, failed: [], links: [{ id: 'cameras', href: '#/system/security/cameras' }, { id: 'elevators', href: '#/infra/elevators' }, { id: 'wall', href: '#/system/wall' }] });
   }
   return doc;
 }

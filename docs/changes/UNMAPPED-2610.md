@@ -64,3 +64,31 @@ Windows 11 PC, Python 3.12 (`.venv`), Node 24.21.0.
   (the electricity / water candidate lists read up to 200 sensors).
 * "Add as..." from the screen uses the item's name as the module's display name; renaming is done in the module afterwards.
 * Rollback: revert the branch. The setting `setup.unmapped_ignored` stays unread (harmless).
+
+## 5. Review fixes (Fable 09.12)
+
+Branch `pilot/UNMAPPED-FIX-2610`, cut from `origin/pilot/UNMAPPED-2610` at `c2bb55f10`. The review is
+`private/planning/review_2600_fable.md`, finding 15.
+
+### Finding 15 (low): large sites
+
+| item | before | now |
+|---|---|---|
+| the cut | each source was cut at 200 BEFORE registered meters and ignored items were taken out: on a site with more than 200 candidates of a kind the rest never appeared, could not be reached by ignoring the first 200, and the open count understated | each source reads up to `SCAN_MAX` (5000) candidates; the meters a module already uses are dropped by the source and the ignored items by `collect` BEFORE the answer is cut to `MAX_PER_KIND` (200) open items per kind (ignored ones are sent apart, also at most 200 per kind). `open` / `ignored` count every item read |
+| `truncated` | - | per kind in `counts` (`wire/unmapped.py` `UnmappedCount.truncated`, generated TS): true when the kind's open items were cut, or its source stopped at `SCAN_MAX`. The screen shows a note for the cut kinds of the current filter ("only the first items are shown for: ...; adding or ignoring them brings the next ones"; `data-unmapped-truncated`) |
+| local update after an add / ignore | `applyLocal` recounted the shown list, which understates a cut kind | the server's counts are moved by the items that changed (`withCounts` builds the counts of a complete list - the demo store) |
+| `PUT /setup/unmapped/ignored` | `set_ignored` ran all six sources inside the write transaction (SQLite's single write lock held while every module was read) | the route checks the permission and reads the alive keys on the request's READ connection first (`unmapped.alive_keys`), then opens the write transaction only for the setting and the audit row (`set_ignored(..., alive=)` reads no source). Pruning is skipped when a source failed or stopped at `SCAN_MAX` (its items beyond may still exist); before the fix an ignored key beyond the 200 cut could also be pruned as "gone" |
+
+### Tests (PC, 09.12)
+
+| check | result |
+|---|---|
+| Fail before: the 4 new tests with the fix's backend files restored to `c2bb55f10` | 4 FAILED, on behaviour: registered meters and ignored items took the 200 places before the cut, no `truncated`, the sources were read inside the write transaction, pruning ran although a source stopped at `SCAN_MAX` |
+| `test_unmapped_2610.py` (10: the row's 6 + 4 new) and the related suites `test_setup_wizard`, `test_onboarding_2530`, `test_audited_refusals_sa2_04`, `test_error_contract_inventory_2490`, `test_mfa_stepup_gates_2490`, `test_request_strict_f123_2520`, `test_singletons_registered`, `test_get_routes_read_conn`, `test_routers_table_2440`, `test_wire_consumption_2450`, `test_wire_ratchet_2480`, `test_wire_routers_b/c/d/e` (`SW_WIRE_STRICT=1`) | 1305 passed, 2 FAILED |
+| The 2 failures | `test_audited_refusals_sa2_04::test_ratchet_services_unaudited_403s_only_go_down` (`ha_client.py`) and `test_mfa_stepup_gates_2490::test_every_write_route_that_uses_a_gated_permission_is_gated_or_listed` (`PUT /home/shades/{entity_id}/favourites`): both fail the same way on the row's base `c2bb55f10` (checked in a clean worktree); this fix touches neither file. Inherited from the row's base, not from the fix |
+| `tsc --noEmit` (`tsconfig.json` and `tsconfig.tests.json`) | exit 0 |
+| ESLint on the changed files | exit 0 |
+| `unit-unmapped-2610.spec.ts` (+1: the truncated note and the delta counts) + `unit-onboarding-2530.spec.ts` + `unit-i18n-en-ratchet-2490.spec.ts`, `--workers=1` | 21 passed |
+| design ratchet | OK |
+| Frontend fail-before | NOT_RUN (the new helpers do not exist before the fix, so the spec cannot load) |
+| ruff, pixel / evidence suites, the full gate | NOT_RUN (PC only, no runner) |
