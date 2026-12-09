@@ -235,18 +235,27 @@ def snapshot(camera_id: str, request: Request, principal: Principal = Depends(cu
                     elif done is not None and done[0] >= asked and done[1] is not None:
                         raise done[1]  # the fetch this request waited for was refused: never ask again in a row
                     else:
+                        # CAMWALL-SCALE-2590 review 08.12: at most SNAP_PER_RECORDER fetches from one recorder at a time - a page of 48
+                        # stills (or several walls) is a queue of a few, not 48 requests to one NVR at once. SEC-2590-FIXES (security
+                        # review 2.59 finding 4): the request thread never queues for that slot - it waits SNAP_SLOT_WAIT_S at most, then
+                        # serves the stored picture (X-Snapshot-Stale) or a retryable 503 (Retry-After). Queued requests held the shared
+                        # worker pool (40 threads), and with an area of 128 cards every other route (sign-in, alarms, doors) waited.
+                        slot = _recorder_slot(None if manual else cam["recorder_id"])
+                        if not _take_slot(slot):
+                            raise snapshot_busy()  # not remembered in _SNAP_LAST: the next request asks the recorder again
                         try:
-                            # CAMWALL-SCALE-2590 review 08.12: at most SNAP_PER_RECORDER fetches from one recorder at a time - a page of 48
-                            # stills (or several walls) is a queue of a few, not 48 requests to one NVR at once
-                            with _recorder_slot(None if manual else cam["recorder_id"]):
-                                data = _fetch_snapshot(settings, cam, rs, manual)
+                            data = _fetch_snapshot(settings, cam, rs, manual)
                         except ApiError as exc:
                             _SNAP_LAST[camera_id] = (time.monotonic(), exc)
                             raise
+                        finally:
+                            _give_slot(slot)
                         _write_atomic(path, data)
                         _SNAP_LAST[camera_id] = (time.monotonic(), None)
         except ApiError as exc:
             if not stale_ok or not path.exists():
+                if exc.code == SNAP_BUSY:
+                    return busy_answer(request, conn, principal, exc)
                 raise
             return Response(path.read_bytes(), media_type="image/jpeg", headers={"Cache-Control": "private, max-age=10", "X-Snapshot-Stale": "true", "X-Snapshot-Error": exc.code,
                                                                                  "X-Snapshot-Age": str(int(now_ts() - path.stat().st_mtime))})
@@ -271,6 +280,37 @@ def _snapshot_lock(camera_id: str) -> threading.Lock:
 # CAMWALL-SCALE-2590 review 08.12: snapshot fetches in flight per recorder (a camera with its own address has no recorder to protect)
 SNAP_PER_RECORDER = 4
 _SNAP_RECORDER: dict[str, threading.BoundedSemaphore] = {}
+
+
+# SEC-2590-FIXES (security review 2.59 finding 4): how long a request waits for a recorder's slot before it answers without a new picture,
+# and the Retry-After of that answer when no stored picture exists
+SNAP_SLOT_WAIT_S = 0.2
+SNAP_RETRY_AFTER_S = 2
+SNAP_BUSY = "snapshot_busy"
+
+
+def snapshot_busy() -> ApiError:
+    return ApiError(503, SNAP_BUSY, "המקליט עסוק בתמונות אחרות. התמונה תיטען שוב בעוד רגע.", retryable=True,
+                    details={"retry_after_s": SNAP_RETRY_AFTER_S})
+
+
+def busy_answer(request: Request, conn: sqlite3.Connection, principal: Principal, exc: ApiError) -> Response:
+    """The retryable 503 of a snapshot that could not get a slot in time and has no stored picture: the error envelope (in the reader's
+    language) with `Retry-After`. Never cached."""
+    from fastapi.responses import JSONResponse
+
+    return JSONResponse(status_code=503, content=exc.payload(_rid(request) or "", lang_of(conn, principal)),
+                        headers={"Retry-After": str(SNAP_RETRY_AFTER_S), "Cache-Control": "no-store"})
+
+
+def _take_slot(slot: Any) -> bool:
+    """A recorder slot within SNAP_SLOT_WAIT_S (a camera with its own address has none to take)."""
+    return True if isinstance(slot, contextlib.nullcontext) else bool(slot.acquire(timeout=SNAP_SLOT_WAIT_S))
+
+
+def _give_slot(slot: Any) -> None:
+    if not isinstance(slot, contextlib.nullcontext):
+        slot.release()
 
 
 def _recorder_slot(recorder_id: str | None) -> Any:
