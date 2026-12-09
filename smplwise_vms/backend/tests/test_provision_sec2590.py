@@ -290,3 +290,27 @@ def test_the_tracker_of_a_push_receiver_stays_bounded():
     assert len(rx.tracker.active()) <= rx.tracker.MAX_ACTIVE == 4096
     assert rx.tracker.overflow == 40 * 1024 - 4096
     assert rx.invalid == 36 and rx.messages == 40  # the first four messages fit; every later one overflowed
+
+
+# ---------------------------------------------------------------------------------------------- finding 5: no token in the log
+
+def test_an_address_mode_post_to_the_token_path_never_logs_the_token(caplog):
+    """The review's probe: an address-mode recorder whose NVR still posts to /<token>/SendAlarmStatus - the 404 log line carried the
+    whole 32-hex token."""
+    token = "0123456789abcdef0123456789ABCDEF"
+    rx = provision_push.PushReceiver("nvr-2")
+    lst = provision_push.PushListener({"127.0.0.1": rx}, lambda *_: None, host="127.0.0.1", port=0)  # address mode: no token table
+    lst.start()
+    try:
+        with caplog.at_level(logging.WARNING, logger="smplwise.provision_push"):
+            assert _post_from("127.0.0.1", lst.port, f"/{token}/SendAlarmStatus", V2_KEEPALIVE) == 404
+            rx.unknown_path(f"/x/{'f' * 40}/{token}y")  # a longer run and a token glued to other letters
+            rx.unknown_path("/" + "a" * 30 + "/" + token)  # a token that the 48-character cut would have split
+    finally:
+        lst.stop()
+    lines = [r.getMessage() for r in caplog.records if r.name == "smplwise.provision_push"]
+    assert lines[0] == "provision push (nvr-2): post to an unknown path /<token>/SendAlarmStatus (answered 404)"
+    joined = "\n".join(lines)
+    assert token.lower() not in joined.lower() and "0123456789abcdef" not in joined.lower() and "f" * 32 not in joined
+    assert rx.unknown_paths == 3
+

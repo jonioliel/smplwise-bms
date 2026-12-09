@@ -19,6 +19,7 @@ event loop of CR-024 starts it for recorders whose `event_mode` is `push` (hook,
 from __future__ import annotations
 
 import logging
+import re
 import threading
 import time
 import xml.etree.ElementTree as ET
@@ -53,6 +54,7 @@ LIMITED_RECENT_S = 600.0  # recorder health warns while a load refusal is younge
 RATE_PER_SOURCE = 20  # requests per second per source address (token bucket, burst = the same number)
 DRAIN_MAX = 16 * 1024  # a refused request's body is read up to this size before the answer (no reset on close)
 PATHS = {"/SendAlarmStatus", "/SendAlarmData", "/SendKeepalive", "/SubscribeTimeOut", "/"}
+TOKEN_RUN = re.compile(r"[0-9A-Fa-f]{32,}")  # SEC-2590-FIXES finding 5: a push token (32 hex) never reaches the log
 
 
 class PushReceiver:
@@ -120,9 +122,11 @@ class PushReceiver:
         log.warning("provision push (%s): unknown message shape on %s; elements: %s", self.recorder_id, path, ", ".join(names) or "none")
 
     def unknown_path(self, path: str) -> None:
-        """An authenticated post to a path the listener does not serve (answered 404): counted, its name logged once (the
-        token is already stripped; only letters, digits and `/._-`, at most 48 characters)."""
-        clean = "".join(ch for ch in path if ch.isalnum() or ch in "/._-")[:48]
+        """An authenticated post to a path the listener does not serve (answered 404): counted, its name logged once (only
+        letters, digits and `/._-`, at most 48 characters). SEC-2590-FIXES (security review 2.59 finding 5): in address mode the
+        path still carries the token when the device was set up for token mode - every run of 32 or more hex digits is written
+        as `<token>` BEFORE the name is cut to length, so no part of a token reaches the log."""
+        clean = TOKEN_RUN.sub("<token>", "".join(ch for ch in path if ch.isascii() and (ch.isalnum() or ch in "/._-")))[:48]
         with self._lock:
             self.last_message = self._clock()  # the device is talking to us: the push path is alive
             self.unknown_paths += 1
