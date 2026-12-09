@@ -11,6 +11,7 @@ import { can, canAnywhere, cap, isApi } from '../api/session';
 import { visibleRecorderGroups } from '../api/camera-visibility';
 import { CARD_QUALITIES, CARD_QUALITY_LABEL, cameraSources, isCardQuality, type CardQuality } from '../api/camera-card';
 import { cameraCardDefinition } from './devices-camera-card';
+import { MAX_AREA_CAMERAS, cameraKeys as newCameraKeys, placeBatch } from './area-cam-pages';
 import { registerScreenEdit } from '../shell/screen-edit';
 import { phoneRestricted } from '../shell/phone';
 import type { CameraSource } from '../api/camera-card';
@@ -156,6 +157,8 @@ export const COLS: Record<LayoutVariant, number> = { desktop: 12, phone: 4 };
 const ROW_PX = 8;
 /** The gap left between cards the editor places (2 rows = 16 px). */
 const GAP_ROWS = 2;
+/** The lowest row an item may start on - the server's MAX_ROW (routers/device_layouts.py; AREA-CAMS-PAGING-2600: 9000, was 4000). */
+const MAX_ROW = 9000;
 const PHONE_MQ = '(max-width: 767px)';
 
 const path = (scope: LayoutScope, id: string) => `devices/layouts/${scope}/${encodeURIComponent(id)}`;
@@ -361,6 +364,9 @@ export interface LayoutGrid {
   id: string;
   /** The items it shows, in the screen's own order. */
   keys: string[];
+  /** AREA-CAMS-PAGING-2600: items of `keys` a viewer's page does not draw at all (the area's camera cards after the page's slots):
+   * their rows are packed away like a hidden item's, so the page holds only what it shows. */
+  away?: string[];
 }
 
 interface LayoutOptions {
@@ -819,6 +825,37 @@ export class DevicesLayoutController implements ReactiveController {
     this.update();
   }
 
+  /** AREA-CAMS-PAGING-2600 (owner 09.12, up to 128 camera cards in one area): "add camera" takes many cameras at once (the multi
+   * picker: a recorder's every channel, or any N). One camera is placed as before (the first free slot, the card's default size);
+   * two or more go four to a row under everything (area-cam-pages.ts placeBatch - linear, no free-slot search per card), each with
+   * its camera's name as the title. The server's cap (MAX_CAMERA_CARDS) is the picker's `room`. */
+  private onCamerasPicked(cameras: { source: CameraSource; name: string }[]) {
+    if (cameras.length === 1) return this.onCameraPicked(cameras[0].source, cameras[0].name);
+    this.camPick = null;
+    if (!this.draft || this.variant !== 'desktop' || !cameras.length) {
+      this.update();
+      return;
+    }
+    const def = cameraCardDefinition();
+    const keys = newCameraKeys(Object.keys(this.draft.items), cameras.length);
+    const places = placeBatch(this.draft.items, this.draft.cols, cameras.length, undefined, GAP_ROWS);
+    const added: Record<string, LayoutItem> = {};
+    cameras.forEach((c, i) => {
+      const at = places[i];
+      added[keys[i]] = { ...(def.toLayoutItem(c.source, { x: at.x, y: at.y }, c.name || null) as LayoutItem), w: at.w, h: at.h };
+    });
+    this.draft = { ...this.draft, items: { ...this.draft.items, ...added } };
+    this.undo = null;
+    this.selected = null;
+    this.live = tr('נוספו {n} כרטיסי מצלמה.', { n: cameras.length });
+    this.update();
+  }
+
+  /** The cameras the draft already shows (the multi picker marks them and does not offer them again). */
+  private draftCameras(): CameraSource[] {
+    return Object.values(this.draft?.items ?? {}).flatMap((it) => (it.camera ? [it.camera] : []));
+  }
+
   /** The camera picker's dialog: choosing a camera for a new card, or replacing the selected card's camera. */
   private renderCameraPicker(): TemplateResult {
     if (!this.camPick) return html`<sw-dialog data-layout-camera-pick="closed"></sw-dialog>`;
@@ -826,9 +863,11 @@ export class DevicesLayoutController implements ReactiveController {
       this.camPick = null;
       this.update();
     };
-    return html`<sw-dialog open data-layout-camera-pick="open" heading=${this.camPick.key ? tr('בחירת מצלמה אחרת') : tr('הוספת מצלמה')} subheading=${tr('ערוץ של ה־NVR או מצלמה של המערכת')} @close=${close}>
+    return html`<sw-dialog open data-layout-camera-pick="open" heading=${this.camPick.key ? tr('בחירת מצלמה אחרת') : tr('הוספת מצלמות')} subheading=${this.camPick.key ? tr('ערוץ של ה־NVR או מצלמה של המערכת') : tr('סמנו מצלמה אחת או כמה: ערוצי NVR או מצלמות של המערכת')} @close=${close}>
       <div style="padding:0 16px 12px">
-        <devices-camera-picker .value=${this.camPick.key ? (this.cameraOfDraft(this.camPick.key) ?? null) : null} @camera-picked=${(e: CustomEvent<{ source: CameraSource; name: string }>) => this.onCameraPicked(e.detail.source, e.detail.name)}></devices-camera-picker>
+        ${this.camPick.key
+          ? html`<devices-camera-picker .value=${this.cameraOfDraft(this.camPick.key) ?? null} @camera-picked=${(e: CustomEvent<{ source: CameraSource; name: string }>) => this.onCameraPicked(e.detail.source, e.detail.name)}></devices-camera-picker>`
+          : html`<devices-camera-picker multi .taken=${this.draftCameras()} .room=${MAX_AREA_CAMERAS - this.draftCameras().length} @cameras-picked=${(e: CustomEvent<{ cameras: { source: CameraSource; name: string }[] }>) => this.onCamerasPicked(e.detail.cameras)}></devices-camera-picker>`}
       </div>
       <div class="lay-dlg-acts"><sw-button data-layout-camera-pick-close @click=${close}>${tr('ביטול')}</sw-button></div>
     </sw-dialog>`;
@@ -845,7 +884,7 @@ export class DevicesLayoutController implements ReactiveController {
 
   /** Called at the top of the screen's render with the grids it is about to draw. */
   prepare(grids: LayoutGrid[]) {
-    const gk = gridsKey(grids);
+    const gk = gridsKey(grids) + grids.map((g) => `#${(g.away ?? []).join(',')}`).join('');
     this.grids = grids;
     if (gk !== this.prepKey?.grids) this.gridOf = new Map(grids.flatMap((g) => g.keys.map((k) => [k, g.id] as [string, string])));
     // 6c review: the card being arranged lost its last device (a structure refresh): back to the cards, and say why
@@ -879,7 +918,8 @@ export class DevicesLayoutController implements ReactiveController {
     let out = items;
     for (const g of grids) {
       if (!this.activeGrids.has(g.id)) continue;
-      const gone = new Set(g.keys.filter((k) => out[k]?.hidden || this.isRemoved(k)));
+      const away = new Set(g.away ?? []);
+      const gone = new Set(g.keys.filter((k) => out[k]?.hidden || this.isRemoved(k) || away.has(k)));
       const all = compact || !!this.record?.narrowed || g.keys.some((k) => strayPrefixes.has(prefix(k)));
       if (!gone.size && !all) continue;
       out = pack(out, g.keys, gone, all, compact ? 1 : GAP_ROWS);
@@ -916,6 +956,14 @@ export class DevicesLayoutController implements ReactiveController {
     const keys = [...Object.keys(layout.items), ...extra].filter((k) => k.startsWith(prefix));
     const at = (k: string) => layout.items[k] ?? { x: 0, y: Number.MAX_SAFE_INTEGER };
     return keys.sort((a, b) => at(a).y - at(b).y || at(a).x - at(b).x || a.localeCompare(b));
+  }
+
+  /** AREA-CAMS-PAGING-2600: where the viewer's layout places these keys, before any packing (the area screen sizes its camera
+   * page from the first cards' places); a key the layout does not have is left out. */
+  placesOf(keys: readonly string[]): { key: string; x: number; y: number; w: number; h: number }[] {
+    const layout = this.editing ? this.draft : this.viewerLayout(this.viewVariant());
+    const items = layout?.items ?? {};
+    return keys.filter((k) => items[k]).map((k) => ({ key: k, x: items[k].x, y: items[k].y, w: items[k].w, h: items[k].h }));
   }
 
   /** The camera a `camera:` item shows: the item's own source, else the same item's source in the other variant (the
@@ -1451,7 +1499,7 @@ export class DevicesLayoutController implements ReactiveController {
     const next: LayoutItem = { ...cur, ...change };
     next.w = clamp(next.w, 1, this.draft.cols);
     next.x = clamp(next.x, 0, this.draft.cols - next.w);
-    next.y = clamp(next.y, 0, 4000);
+    next.y = clamp(next.y, 0, MAX_ROW);
     next.h = clamp(next.h, 2, 400);
     const geometry = next.x !== cur.x || next.y !== cur.y || next.w !== cur.w || next.h !== cur.h;
     const merged = { ...items, [key]: next };

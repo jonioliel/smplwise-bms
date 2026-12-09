@@ -48,6 +48,8 @@ import { getAreaPresence, type AreaPresence } from '../api/building-presence'; /
 import { areaLineView, POLL_MS as PRESENCE_POLL_MS } from '../api/building-presence-logic';
 import { BP } from '../i18n/building-presence';
 import { LongListsController } from '../api/long-lists';
+import { bandRange, camMode, slotPage, slotsPerPage, type CamMode } from './area-cam-pages';
+import { stepPage, swipeStep } from './wall-paging';
 import { tr } from '../i18n/msg/devices';
 import { FrameCoalescer } from '../components/frame-coalescer';
 
@@ -714,6 +716,15 @@ export class DevicesArea extends LitElement {
     if (!this.fitRaf) this.fitRaf = window.requestAnimationFrame(this.measureFit);
   });
   private onBandMq = () => this.requestUpdate();
+  /** AREA-CAMS-PAGING-2600 (owner 09.12, up to 128 camera cards in one area; area-cam-pages.ts): above CAM_FREE camera cards only
+   * one page of them is mounted. `bands`: the camera cards of the band shown (measureBands; undefined = not measured yet, null = one
+   * band - every card). `slots`: the camera page shown (0-based) and the height a page of slots may take (the visible page area). */
+  private bandCams: Set<string> | null | undefined = undefined;
+  @state() private camPage = 0;
+  @state() private camAvail = Math.max(240, window.innerHeight - 220);
+  /** What the last render drew (the pager, the keys and the swipe read it). */
+  private cams: { mode: CamMode; order: string[]; pages: number; page: number; from: number; to: number } = { mode: 'all', order: [], pages: 1, page: 0, from: 0, to: 0 };
+  private swipeFrom: { x: number; y: number; id: number } | null = null;
   @state() private error = '';
   @state() private forbidden = false;
   @state() private notFound = false;
@@ -808,6 +819,12 @@ export class DevicesArea extends LitElement {
     if (this.getAttribute('data-fit') !== String(this.fit)) this.setAttribute('data-fit', String(this.fit));
     this.toggleAttribute('data-pages', this.bandsOn());
     this.watchBands();
+    // AREA-CAMS-PAGING-2600: a camera slot page takes at most the visible page area (less the room of a sticky bar)
+    if (this.cams.mode === 'slots') {
+      const sc = scrollParentOf(this);
+      const avail = Math.max(160, Math.round((sc?.clientHeight || window.innerHeight) - 24));
+      if (Math.abs(avail - this.camAvail) > 8) this.camAvail = avail;
+    }
     if (!this.fitRaf) this.fitRaf = window.requestAnimationFrame(this.measureFit);
     // the layout arrives after the area: fetch what its custom cards / main strips list that is not this area's own
     const d = this.detail;
@@ -891,6 +908,7 @@ export class DevicesArea extends LitElement {
       grid?.style.removeProperty('--band-y');
       if (this.bandCount !== 1) this.bandCount = 1;
       if (this.bandPage !== 0) this.bandPage = 0;
+      this.setBandCams(null);
     };
     if (!box || !grid || !this.bandsOn() || !this.lists.paged) return clear();
     const h = box.clientHeight;
@@ -912,11 +930,52 @@ export class DevicesArea extends LitElement {
     const at = Math.min(this.bandPage, pages.length - 1);
     const page = pages[at];
     for (const x of geo) x.el.toggleAttribute('data-band-off', !page.els.has(x.el));
+    // AREA-CAMS-PAGING-2600: the camera cards of this band are the ones mounted (the others stay parked: no player, no request)
+    this.setBandCams(new Set([...page.els].map((el) => el.getAttribute('data-lay-key') ?? '').filter((k) => k.startsWith('camera:'))));
     // the first page is never moved: the cards keep their place, only the ones that do not fit are hidden
     grid.style.setProperty('--band-y', `${at === 0 ? 0 : page.y}px`);
     if (this.bandCount !== pages.length) this.bandCount = pages.length;
     if (this.bandPage !== at) this.bandPage = at;
   }
+
+  /** AREA-CAMS-PAGING-2600: the band's camera cards changed - the render mounts them (and parks the rest). */
+  private setBandCams(next: Set<string> | null) {
+    const cur = this.bandCams;
+    const same = cur === next || (!!cur && !!next && cur.size === next.size && [...next].every((k) => cur.has(k)));
+    if (same) return;
+    this.bandCams = next;
+    this.requestUpdate();
+  }
+
+  /** AREA-CAMS-PAGING-2600: one page forward / back (wrapping, the wall's stepPage) - the band pages or the camera slot pages. */
+  private turnCamPage(dir: number) {
+    if (this.cams.mode === 'slots') this.camPage = stepPage(this.cams.page, this.cams.pages, dir);
+    else if (this.bandCount > 1 && this.bandsOn()) this.goBand(stepPage(this.bandPage, this.bandCount, dir) + 1);
+  }
+
+  /** Page Down / Page Up turn the page (the arrows and Home / End stay the controls'); not while typing. */
+  private onPageKey = (e: KeyboardEvent) => {
+    if (e.key !== 'PageDown' && e.key !== 'PageUp') return;
+    if (this.lay.editing || (this.cams.mode !== 'slots' && !(this.bandCount > 1 && this.bandsOn()))) return;
+    const t = e.composedPath()[0] as HTMLElement | undefined;
+    if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
+    e.preventDefault();
+    this.turnCamPage(e.key === 'PageDown' ? 1 : -1);
+  };
+
+  /** A horizontal swipe on the cards turns the page (the wall's swipeStep: in RTL a finger moving right brings the next page). */
+  private onSwipeDown = (e: PointerEvent) => {
+    if (e.pointerType === 'mouse' || this.lay.editing) return;
+    this.swipeFrom = { x: e.clientX, y: e.clientY, id: e.pointerId };
+  };
+
+  private onSwipeUp = (e: PointerEvent) => {
+    const from = this.swipeFrom;
+    this.swipeFrom = null;
+    if (!from || from.id !== e.pointerId) return;
+    const step = swipeStep(e.clientX - from.x, e.clientY - from.y, getComputedStyle(this).direction === 'rtl');
+    if (step) this.turnCamPage(step);
+  };
 
   private goBand(page: number) {
     this.bandPage = Math.max(0, Math.min(page - 1, this.bandCount - 1));
@@ -1268,7 +1327,34 @@ export class DevicesArea extends LitElement {
       display: flex;
       flex-direction: column;
     }
-    .lay-item > sw-card[data-camera-card] > devices-camera-card {
+    .cam-parked {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      block-size: 100%;
+      min-block-size: 120px;
+      color: var(--sw-text-3);
+      font-size: var(--sw-fs-sm);
+      background: var(--sw-surface-3);
+      border-radius: inherit;
+      text-align: center;
+      padding: 8px;
+      box-sizing: border-box;
+      overflow: hidden;
+    }
+    .fitbox[data-area-cam-mode='slots'] > .grid {
+      touch-action: pan-y pinch-zoom;
+    }
+    .cam-range {
+      font-size: var(--sw-fs-sm);
+      color: var(--sw-text-3);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .lay-item > sw-card[data-camera-card] > devices-camera-card,
+    .lay-item > sw-card[data-camera-card] > .cam-parked {
       flex: 1 1 auto;
     }
   `, AREA_GLASS, AREA_DESIGN, bubbleAreaStyles];
@@ -1291,6 +1377,7 @@ export class DevicesArea extends LitElement {
       this.phoneMq = null;
     }
     window.addEventListener('resize', this.onFitResize);
+    this.addEventListener('keydown', this.onPageKey);
     this.bandMq.addEventListener('change', this.onBandMq);
     if (!isApi()) return;
     if (!canAnywhere('devices.read')) {
@@ -1337,6 +1424,7 @@ export class DevicesArea extends LitElement {
     this.presenceTimer = 0;
     this.phoneMq?.removeEventListener('change', this.onPhone);
     window.removeEventListener('resize', this.onFitResize);
+    this.removeEventListener('keydown', this.onPageKey);
     this.resizeFrame.cancel();
     this.bandMq.removeEventListener('change', this.onBandMq);
     this.bandRo?.disconnect();
@@ -1449,6 +1537,8 @@ export class DevicesArea extends LitElement {
     this.extraKey = '';
     this.coverGroupPosition = 50;
     this.bandPage = 0;
+    this.camPage = 0;
+    this.bandCams = undefined;
     this.fitKey = '';
   }
 
@@ -1580,7 +1670,15 @@ export class DevicesArea extends LitElement {
     const bulk = this.bulkAllowed;
     // owner 2026-09-30: camera cards (`camera:<slug>` items of the layout) sit on the same grid as the domain cards
     const cameraKeys = this.lay.keysWithPrefix('camera:').filter((k) => isCameraSource(this.lay.cameraOf(k)));
-    this.lay.prepare([{ id: 'cards', keys: [...gridKeys, ...cameraKeys] }]);
+    // AREA-CAMS-PAGING-2600 (owner 09.12, up to 128 camera cards in one area; area-cam-pages.ts): above CAM_FREE cards only one
+    // page of camera cards is mounted - the desktop's bands, else pages of the first cards' slots; the editor shows light previews
+    const mode = camMode(cameraKeys.length, this.lay.editing, this.bandsOn() && this.lists.paged);
+    const slots = mode === 'slots' ? slotPage(cameraKeys, slotsPerPage(this.lay.placesOf(cameraKeys), this.camAvail), this.camPage) : null;
+    const band = mode === 'bands' && this.bandCams ? bandRange(cameraKeys, this.bandCams) : null;
+    this.cams = slots
+      ? { mode, order: cameraKeys, pages: slots.pages, page: slots.page, from: slots.from, to: slots.to }
+      : { mode, order: cameraKeys, pages: this.bandCount, page: this.bandPage, from: band?.from ?? 0, to: band?.to ?? 0 };
+    this.lay.prepare([{ id: 'cards', keys: [...gridKeys, ...cameraKeys], away: slots?.away }]);
     // 6c: "סידור התקנים" - the editor shows the card being arranged alone
     const arranging = this.lay.tileCard ? ordered.find((c) => this.lay.arranging(`card:${c.id}`)) : undefined;
     const arrangingCustom = this.lay.tileCard && customKeys.includes(this.lay.tileCard) && this.lay.arranging(this.lay.tileCard) ? this.lay.tileCard : '';
@@ -1589,7 +1687,9 @@ export class DevicesArea extends LitElement {
     return html`<sw-page heading=${bubble || d.area.area_id !== 'unassigned' ? '' : bidi(d.area.name)} subheading=${bubble ? '' : sub} wide @bulk-request=${this.onBulkRequest}>
       <devices-area-nav slot="crumbs" .areaId=${d.area.area_id} .areaName=${d.area.name} .floorName=${floorName} .areas=${d.floor_areas}></devices-area-nav>
       <div slot="actions">
+        ${this.renderCamRange(cameraKeys.length)}
         ${this.bandCount > 1 && this.bandsOn() ? html`<sw-pager data-area-pager .page=${this.bandPage + 1} .pages=${this.bandCount} @page-change=${(e: CustomEvent<{ page: number }>) => this.goBand(e.detail.page)}></sw-pager>` : nothing}
+        ${slots && slots.pages > 1 ? html`<sw-pager data-area-cam-pager .page=${slots.page + 1} .pages=${slots.pages} @page-change=${(e: CustomEvent<{ page: number }>) => (this.camPage = e.detail.page - 1)}></sw-pager>` : nothing}
         ${d.area.map ? html`<sw-button size="sm" variant="ghost" icon="map" data-show-on-map @click=${() => { location.hash = mapHrefForArea(d.area.map) ?? location.hash; }}>${tr('הצג על המפה')}</sw-button>` : nothing}
         ${bulk ? html`<devices-bulk-menu scope="area" .targetId=${d.area.area_id} .targetName=${d.area.name} .counts=${d.counts} variant="popover" label=${tr('פעולות לאזור')} mapHref=${mapHrefForArea(d.area.map) ?? ''} data-bulk-area=${d.area.area_id}></devices-bulk-menu>` : nothing}
         ${d.counts.alarm && !bubble ? html`<sw-badge data-area-alarm kind=${alarmTone(d.counts.alarm)} label=${`${tr('אזעקה')}: ${ALARM_HE[d.counts.alarm] ?? d.counts.alarm}`}></sw-badge>` : nothing}
@@ -1607,10 +1707,12 @@ export class DevicesArea extends LitElement {
         : arrangingCustom
         ? this.lay.stage(arrangingCustom, this.renderCustomCard(arrangingCustom))
         : ordered.length || customKeys.length || cameraKeys.length || (this.lay.editing && withDevices.length > 0)
-        ? html`<div class="fitbox" data-area-cards><div class=${classMap({ grid: true, 'lay-grid': this.lay.gridOn('cards') })} data-lay-grid="cards" data-lay-cols=${this.lay.gridCols('cards')} ?data-lay-phone-preview=${this.lay.phonePreview('cards')}>
+        ? html`<div class="fitbox" data-area-cards data-area-cam-mode=${mode} @pointerdown=${this.onSwipeDown} @pointerup=${this.onSwipeUp} @pointercancel=${() => (this.swipeFrom = null)}><div class=${classMap({ grid: true, 'lay-grid': this.lay.gridOn('cards') })} data-lay-grid="cards" data-lay-cols=${this.lay.gridCols('cards')} ?data-lay-phone-preview=${this.lay.phonePreview('cards')}>
             ${repeat(ordered, (c) => c.id, (c) => this.lay.wrap(`card:${c.id}`, this.renderCard(c)))}
             ${repeat(customKeys, (k) => k, (k) => this.lay.wrap(k, this.renderCustomCard(k)))}
-            ${repeat(cameraKeys, (k) => k, (k) => this.lay.wrap(k, this.renderCameraCard(k)))}
+            ${slots
+              ? repeat(slots.shown, (s) => s.key, (s) => this.lay.wrap(s.slot, this.renderCameraCard(s.key)))
+              : repeat(cameraKeys, (k) => k, (k) => this.lay.wrap(k, mode === 'preview' || (mode === 'bands' && !(this.bandCams === null || this.bandCams?.has(k))) ? this.renderCameraParked(k, mode) : this.renderCameraCard(k)))}
           </div></div>`
         : html`<sw-state-panel icon="home" data-devices-state="area_empty" state="empty" heading=${tr('אין התקנים באזור הזה')} hint=${tr('התקנים שישויכו לאזור יופיעו כאן.')}></sw-state-panel>`}
       ${anyControllable ? nothing : html`<div class="note" data-readonly-note>${tr('תצוגה לקריאה בלבד: מצב ההתקנים כפי שדווח.')}</div>`}
@@ -1712,6 +1814,22 @@ export class DevicesArea extends LitElement {
     return html`<sw-card flush data-camera-card=${key} data-lay-key=${key}>
       <devices-camera-card .source=${this.lay.cameraOf(key) ?? null} .title=${it?.title ?? ''} .quality=${this.lay.qualityOf(key)} ?showQuality=${this.lay.editing} ?fill=${this.lay.gridOn('cards')}></devices-camera-card>
     </sw-card>`;
+  }
+
+  /** AREA-CAMS-PAGING-2600: a camera card that is not mounted - a band not shown (hidden; its place keeps the bands' geometry) or
+   * the editor's light preview of a big camera set (the title and an icon: no player, no resolve, no picture request). */
+  private renderCameraParked(key: string, mode: CamMode) {
+    const it = this.lay.item(key);
+    return html`<sw-card flush data-camera-card=${key} data-lay-key=${key} data-camera-parked=${mode}>
+      <div class="cam-parked"><sw-icon name="camera" size=${22}></sw-icon>${it?.title ? html`<span>${bidi(it.title)}</span>` : nothing}</div>
+    </sw-card>`;
+  }
+
+  /** AREA-CAMS-PAGING-2600: "מצלמות a–b מתוך N" beside the pager while the camera cards page (the wall's range text). */
+  private renderCamRange(total: number) {
+    const c = this.cams;
+    if ((c.mode !== 'slots' && c.mode !== 'bands') || c.pages < 2 || !c.from) return nothing;
+    return html`<span class="cam-range" data-area-cam-range=${`${c.from}-${c.to}/${total}`}>${tr('מצלמות {from}–{to} מתוך {total}', { from: c.from, to: c.to, total })}</span>`;
   }
 
   private renderCard(c: DeviceCard) {
