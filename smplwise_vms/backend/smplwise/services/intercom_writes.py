@@ -199,10 +199,35 @@ def gate_person_write(
     capture) - both must be covered like the person's own. `need_person`: read the person even when the shortcut would not.
     Raises the refusal (an ApiError the router audits as `not_sent`)."""
     perms = tuple(dict.fromkeys(permissions))
+    # AKUVOX-READONLY-2610: no person or card write touches a station Arx connects read only (an Akuvox station) - the stations the
+    # write names or acts on are refused before anything is read; the person's own stations after the scope rule (a person the
+    # caller may not see is never described by a station's maker), with the read the shortcut would skip
+    read_only = _read_only_ids(settings)
+    after, extra_stations = list(after), list(extra_stations)
+    _refuse_read_only(read_only, [*after, *extra_stations])
     if shortcut_applies(auth, perms, sensitive) and not need_person:
+        if read_only:
+            _refuse_read_only(read_only, ia.person_station_ids(read_person(settings, auth, user_id)))
         return Target(None, None, ia.SENSITIVE if auth.unrestricted(ia.PEOPLE_SENSITIVE) else ia.NAMES)
     person = read_person(settings, auth, user_id)
-    return check_person(auth, person, permissions=perms, after=after, extra_stations=extra_stations, sensitive=sensitive, revision=revision)
+    target = check_person(auth, person, permissions=perms, after=after, extra_stations=extra_stations, sensitive=sensitive, revision=revision)
+    _refuse_read_only(read_only, ia.person_station_ids(person))
+    return target
+
+
+def _read_only_ids(settings: Settings) -> frozenset[str]:
+    from . import akuvox_readonly  # late: the read-only rule sits on the capabilities, which sit on the feed
+
+    return akuvox_readonly.read_only_ids(settings)
+
+
+def _refuse_read_only(read_only: frozenset[str], station_ids: Iterable[str] | None) -> None:
+    """Raise the read-only refusal (an ApiError the router audits as `not_sent`) when `station_ids` include a read-only station."""
+    from . import akuvox_readonly
+
+    refusal = akuvox_readonly.stations_refusal(read_only, station_ids)
+    if refusal is not None:
+        raise refusal
 
 
 def shortcut_applies(auth: ia.Authority, permissions: Iterable[str], sensitive: bool) -> bool:
@@ -272,15 +297,18 @@ def check_stations(auth: ia.Authority, stations: list[str] | None, *, permission
         raise field_refusal()
 
 
-def gate_create(auth: ia.Authority, after: Iterable[str], *, sensitive: bool) -> str:
+def gate_create(auth: ia.Authority, after: Iterable[str], *, sensitive: bool, settings: Settings | None = None) -> str:
     """A new person: `access.people.manage` on every station the draft names (unrestricted for a person with none), the sensitive
-    level there for a sensitive field. Returns the caller's field level on the new person."""
+    level there for a sensitive field. Returns the caller's field level on the new person. With `settings` (every caller that goes on
+    to send), AKUVOX-READONLY-2610: a named station Arx connects read only refuses the write (409 `intercom_station_read_only`)."""
     ids = list(dict.fromkeys(s for s in after if isinstance(s, str)))
     if not auth.person_editable(ids):
         raise scope_refusal()
     level = write_level(auth, ids)
     if sensitive and level != ia.SENSITIVE:
         raise field_refusal()
+    if settings is not None:
+        _refuse_read_only(_read_only_ids(settings), ids)
     return level
 
 

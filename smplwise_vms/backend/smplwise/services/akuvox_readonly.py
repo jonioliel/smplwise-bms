@@ -114,3 +114,33 @@ def read_only_refusal(settings: Settings, station_id: str) -> ApiError | None:
     if not is_read_only(station):
         return None
     return ApiError(409, READ_ONLY_CODE, READ_ONLY_TEXT, details={"reason": caps.R_PHASE})
+
+
+# ---------------------------------------------------------------- person and card writes (owner decision on question 6)
+
+def read_only_ids(settings: Settings | None = None) -> frozenset[str]:
+    """The stations Arx knows to be read only: with `settings` from the capabilities as the gate holds them (the cache, or ONE read when
+    it is due); without, from the cache only (a caller that has no settings, e.g. the access-grant service). Never raises: nothing
+    known is nothing read only (today's behaviour)."""
+    if settings is None:
+        try:
+            providers = caps.cached_providers()
+        except Exception:  # noqa: BLE001 - a guard that cannot tell keeps today's behaviour
+            return frozenset()
+        return frozenset(sid for sid, provider in providers.items() if provider in caps.READ_ONLY_PROVIDERS)
+    try:
+        stations = caps.snapshot(settings).stations
+    except Exception:  # noqa: BLE001 - a feed double without the facts, a read that blew up: nothing is known
+        return frozenset()
+    return frozenset(sid for sid, st in stations.items() if is_read_only(st))
+
+
+def stations_refusal(read_only: frozenset[str], station_ids: Any) -> ApiError | None:
+    """The refusal of a person or card write whose stations (the person's own, the ones the write names, a card reader's) include a
+    read-only station, or None. `details.stations`: the read-only ones among them (ids only)."""
+    if not read_only:
+        return None
+    hit = sorted({s for s in (station_ids or ()) if isinstance(s, str)} & read_only)
+    if not hit:
+        return None
+    return ApiError(409, READ_ONLY_CODE, READ_ONLY_TEXT, details={"reason": caps.R_PHASE, "stations": hit})

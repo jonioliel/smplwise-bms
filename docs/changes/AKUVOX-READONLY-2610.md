@@ -29,6 +29,10 @@ Backend:
 | `services/akuvox_readonly.py` (new) | the event catalog v1 r2 (13 rows: stage, attempt / final, Akuvox source, Akuvox state "unknown"), `map_event` / `map_page` (an Akuvox row of a type with no Akuvox source becomes `unknown`, its method and result too; card, PIN, major / minor, api_door and source keys are dropped for every provider), and the server-side refusal `read_only_refusal()` (409 `intercom_station_read_only`, `details.reason = phase_not_approved`) |
 | `routers/access_control_command.py` | the physical-action chokepoint `_station()` (release, call, TTS, door tech, station ops, triage) refuses a read-only station: not sent, audited as refused with the reason |
 | `routers/intercom_media.py`, `routers/intercom_listen.py` | talk start and listen start refuse a read-only station the same way |
+| `services/akuvox_readonly.py` (second commit) | `read_only_ids(settings=None)` (from the capabilities - the cache or one due read - or the cache only; never raises) and `stations_refusal(read_only, ids)` (409 `intercom_station_read_only`, `details.stations` = the read-only ids hit) |
+| `services/intercom_writes.py` (second commit) | the person-write gate `gate_person_write` refuses when the stations the write names or acts on (a card reader) are read only - before any read - and, after the scope rule, when the person's own stations are (an unrestricted caller's write now reads the person once while a read-only station is known; otherwise unchanged); `gate_create(..., settings=)` refuses a new person / station user named at a read-only station |
+| `routers/access_control_people.py`, `routers/access_control_station_people.py`, `routers/access_control_capture.py` (second commit) | create passes the settings to `gate_create`; station users: adopt and delete-from-station through `gate_create`, ignore refuses the step (neither stored in Arx's list nor mirrored); card-capture confirm re-checks the reader's and the person's stations |
+| `services/access_grants.py` (second commit) | an external access grant whose doors (or whose person's stations) include a read-only station is not approved (409, audited `denied` / `station_read_only`), so the worker provisions nothing; the stations from the capabilities cache (the service holds no settings) |
 | `routers/access_control_reads.py` | the events list and the event detail pass through the catalog mapping |
 | `wire/access_control_station_caps.py` | `StationCapabilities` gains `read_only: bool` and `health_source` (closed literal or null); TS regenerated. No new route. |
 
@@ -52,6 +56,7 @@ value from Akuvox at all - not even the catalog rule's last four (stricter than 
 | suite | what |
 |---|---|
 | `smplwise_vms/backend/tests/test_akuvox_readonly_2610.py` (new, 48 tests) | the reader against the nine WisKey vectors (v1 r2) and Arx's missing-metadata vector; the phase gate; every physical route refused, not sent and audited at an Akuvox station while a Hikvision station still releases; talk / listen refused; catalog parity (13 rows); `map_event` for every catalog row x provider; the catalog's card examples never leak; the events route; writes the frontend fixture |
+| `smplwise_vms/backend/tests/test_akuvox_readonly_writes_2610.py` (new, 9 tests, second commit) | at an Akuvox station every person and card write is refused 409, `not_sent`, audited, and no frame reaches the fake WisKey: create, update (the person's stations, or a patch naming the station), delete, archive / restore / on-off / temporary cancel, card by number in and out, photo; card capture start (reader or person at the station) and confirm (a capture read before the station was reported); station users ignore; `gate_create` for adopt / delete; grant approval; a person wholly on other stations keeps every write; a restricted caller gets the scope answer first |
 | `frontend/tests/unit-akuvox-readonly-2610.spec.ts` (new, node) | the browser gate against every backend verdict, read-only chips / info / health rows, the catalog against the published rows, the timeline mapping against the backend for every row and provider, Hebrew and English words |
 | `frontend/tests/evidence-akuvox-readonly-2610.spec.ts` (new, page) | the stations screen and drawer and the entry log against the mocked backends, desktop and phone |
 
@@ -77,10 +82,14 @@ would move every pixel baseline of these screens. The page spec therefore runs t
    type. Recommendation: keep until WisKey verifies a type on a real station and the catalog says so.
 5. Event types with no Akuvox source in the catalog (attempt_limit, door_not_opened, ...) arriving from an Akuvox station are shown as
    unknown, with unknown method and result. Recommendation: keep.
-6. Not changed in this row: the deep health check for Akuvox stations (only the health source is named), the card-capture start and
-   the person editor's writes (the UI hides them through the writes phase; the server does not refuse them yet - they go to WisKey,
-   which has no Akuvox write path), and the CSV export (it is WisKey's file, not remapped). Recommendation: a server-side refusal for
-   person / card writes at Akuvox stations in 2.61.x.
+6. DECIDED (owner via the lead, 09.12): the server refuses card capture and every person or card write at an Akuvox station (409,
+   audited, nothing sent) - done in the second commit of this row. The deep health check and the CSV export stay out of scope.
+7. New, from that work: the grant service has no settings, so it decides from the capabilities CACHE - after a restart, before any
+   screen or route has read the capabilities, a grant at an Akuvox station could still be approved. Grants approved before a station
+   was reported as Akuvox are not re-checked by the worker. Recommendation: keep for 2.61 (external grants are off by default and
+   need the go-live permit); add a worker-side check with the door phase. Alternative: re-check in the worker now.
+8. While an Akuvox station is known, an unrestricted administrator's person write reads the person once first (to learn their
+   stations), so a person WisKey no longer has answers Arx's uniform 404 instead of WisKey's own not-found. Recommendation: keep.
 
 ## 5. Results (PC, 09.12)
 
@@ -114,3 +123,20 @@ All on the PC (the runner was busy); Python 3.12 venv, Node 24.
 - NOT_RUN: the full backend suite; the evidence / layout / pixel suites of the stations screen, the entry center, the entry log, the
   incoming-call banner and the person editor (runner). With today's WisKey no station reports a provider, so nothing changes on those
   screens and the baselines should not move - to confirm on the runner. No device, lab or NMC test (none allowed for this row).
+
+### Second commit: the server refuses person and card writes (PC, 09.12, one test group at a time - the PC was low on memory)
+
+- Before (the new file against the first commit's code): 8 failed, 1 passed (the control test: a person wholly on other stations keeps
+  every write). The writes were SENT before: create / update answered 200, the card-capture start went out to the fake (504 unknown),
+  the station-user ignore was stored and mirrored (`ok`), the grant was approved. The reworked confirm test (on the scripted
+  enrollment of `test_intercom.py`) also failed before: the card was added (200).
+- After: `test_akuvox_readonly_writes_2610.py` 9 passed.
+- Group 1 - `test_intercom_writes_s11.py`, `test_akuvox_readonly_2610.py`, `test_wiskey_station_people_2390.py`,
+  `test_intercom_capture_lease.py`: 122 passed.
+- Group 2 - `test_access_grants.py`, `test_grants3_295.py`, `test_harden271_access_grants.py`, `test_adoptr6_295.py`: 133 passed.
+- Group 3 - `test_intercom.py -k "capture or people or person or editor"`: 90 passed.
+- Group 4 - `test_mfa_stepup_gates_2490.py`, `test_capmap_295.py`, `test_error_contract_inventory_2490.py`, `test_pwclean_295.py`:
+  104 passed, 2 failed - the same two pre-existing failures as on the base `b137df22f` (the step-up list names exactly the same two
+  routes; the capmap drift is `ha_bridge.py`).
+- No frontend file changed in this commit (the screens already hide these controls). No new route; no wire model changed.
+- NOT_RUN: the full backend suite and the runner suites (as for the first commit).

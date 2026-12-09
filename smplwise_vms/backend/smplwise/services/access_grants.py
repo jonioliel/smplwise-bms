@@ -1086,6 +1086,13 @@ def approve(db: Database, principal: Principal, grant_id: str, revision: int, *,
             perm, sid = missing[0]
             _audit(conn, principal, "access.grant.approve", grant_id, decision="denied", reason="no_binding", request_id=request_id, permission=perm, station=sid)
             raise forbidden(permission=perm, target_type=STATION, target_id=sid, reason="no_binding")
+        # AKUVOX-READONLY-2610: no door access is written at a station Arx connects read only (an Akuvox station) - the grant is not
+        # approved, so the worker provisions nothing (the stations from the capabilities cache: this service holds no settings)
+        from . import akuvox_readonly
+
+        read_only = akuvox_readonly.stations_refusal(akuvox_readonly.read_only_ids(), sorted(set(stations) | set(person_stations or [])))
+        if read_only is not None:
+            raise deny("station_read_only", read_only)
         if not person_is_ours(link_of_grant(conn, g)):
             # F3 (grants-worker review H4): decided only after the caller's authority, so the answer tells nothing to a non-holder
             raise deny("person_not_ours", _person_not_ours())

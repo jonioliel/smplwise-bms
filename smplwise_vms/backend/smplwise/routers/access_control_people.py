@@ -273,7 +273,7 @@ def person_create(request: Request, auth: ia.Authority = Depends(people_writer()
     if missing:
         raise act.refuse(ApiError(422, "validation", "לאדם חדש נדרשים שם ומזהה עובד.", details={"fields": missing}))
     try:
-        iw.gate_create(auth, iw.draft_stations(data), sensitive=iw.sensitive_write(auth, data))
+        iw.gate_create(auth, iw.draft_stations(data), sensitive=iw.sensitive_write(auth, data), settings=settings_of(request))
     except ApiError as exc:
         raise act.refuse(exc) from None
     send = people_send(act, conn, "users/create", {"data": data, "sync_now": body.sync_now}, lambda call: intercom_client.users_create(call, data, body.sync_now),
