@@ -57,6 +57,9 @@ export async function installOnboardingMock(page: Page, o: OnboardingMockOptions
     if (p === 'setup/state') return json(wizardState(o.steps ?? { go2rtc: 'todo', floor: 'todo', camera: 'todo' }));
     if (p === 'readiness') return o.readinessFails ? json({ error: { code: 'internal', message: 'שגיאה' } }, 500) : json(demoReadiness());
     if (p === 'ha/status') return json(HA_STATUS);
+    // UNMAPPED-2610: the checklist's found-but-not-mapped counter line (only its `open` count is read there); without this answer the
+    // request fell through to the dead API port and the line showed its "could not be read" state
+    if (p === 'setup/unmapped') return json({ items: [], counts: [], open: 3, ignored: 0, failed: [], links: [] });
     return route.fallback();
   });
   return st;

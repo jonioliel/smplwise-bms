@@ -136,8 +136,15 @@ test.describe('the area layout editor: device picker, delete card, card library'
       const saved = await record(request);
       expect(saved.items['card:sensors'].hidden_entities).toEqual(['sensor.lib1_p1', 'sensor.lib1_p2', 'sensor.lib1_p3']);
       await page.reload();
-      await expect(a.locator('[data-sensors-more]')).toBeVisible({ timeout: 30000 });
-      await a.locator('[data-sensors-more]').click();
+      // NOSCROLL-1366-2437: a desktop window pages the area's cards by height (the cards of the other pages are hidden), and with the
+      // saved layout this fixture's sensors card is not on page 1 - turn the pages until it is shown (1 / 3 here at 1440 x 900)
+      const more = a.locator('[data-sensors-more]');
+      await expect(more).toHaveCount(1, { timeout: 30000 });
+      await expect(async () => {
+        if (!(await more.isVisible())) await a.locator('sw-pager[data-area-pager]').getByRole('button', { name: 'הבא' }).click();
+        await expect(more).toBeVisible({ timeout: 1000 });
+      }).toPass({ timeout: 30000 });
+      await more.click();
       await expect(a.locator('sw-card[data-card="sensors"] [data-main-sensor^="sensor."], sw-card[data-card="sensors"] [data-entity]')).toHaveCount(5);
     } finally {
       await request.delete(`/api/v1/devices/layouts/area/${AREA}`);

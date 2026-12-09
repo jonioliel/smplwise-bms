@@ -59,7 +59,9 @@ test.describe('getting started (DOCS-ONBOARDING-2530)', () => {
     await installOnboardingMock(page);
     await openChecklist(page);
     const ids = await page.locator(`${OB} [data-onboarding-item]`).evaluateAll((els) => els.map((e) => e.getAttribute('data-onboarding-item')));
-    expect(ids).toEqual(['connect', 'time', 'places', 'people', 'notifications', 'backup', 'handover', 'support']);
+    // UNMAPPED-2610: the found-but-not-mapped counter line before support (optional, outside the progress count)
+    expect(ids).toEqual(['connect', 'time', 'places', 'people', 'notifications', 'backup', 'handover', 'unmapped', 'support']);
+    await expect(page.locator(`${OB} [data-onboarding-item="unmapped"]`)).toHaveAttribute('data-state', 'open');
     await expect(page.locator(`${OB} [data-onboarding-item="connect"]`)).toHaveAttribute('data-state', 'open'); // go2rtc still to do
     await expect(page.locator(`${OB} [data-onboarding-item="backup"] [data-onboarding-link]`)).toHaveAttribute('href', '#/system/diagnostics?tab=backup');
     await expect(page.locator(`${OB} [data-onboarding-summary]`)).toHaveAttribute('heading', /3 .* 6/);
@@ -111,7 +113,9 @@ test.describe('getting started (DOCS-ONBOARDING-2530)', () => {
   test('without the readiness report the checklist keeps the wizard and the support page, with a note', async ({ page }) => {
     await installOnboardingMock(page, { readinessFails: true });
     await openChecklist(page);
-    await expect(page.locator(`${OB} [data-onboarding-item]`)).toHaveCount(2);
+    // UNMAPPED-2610: the found-but-not-mapped counter line stays too (it reads its own list, not the readiness report)
+    const ids = await page.locator(`${OB} [data-onboarding-item]`).evaluateAll((els) => els.map((e) => e.getAttribute('data-onboarding-item')));
+    expect(ids).toEqual(['connect', 'unmapped', 'support']);
     await expect(page.locator(`${OB} [data-onboarding-partial]`)).toBeVisible();
   });
 
