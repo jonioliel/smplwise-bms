@@ -3,7 +3,7 @@ import { customElement, property, state, query } from 'lit/decorators.js';
 import './sw-icon';
 import { setTopLayer } from './top-layer';
 import { deepFocusables } from './sw-drawer';
-import { NO_TRAP, deepActive, holdsTab, syncLayer, takesEscape, trapTab } from './modal-stack';
+import { NO_TRAP, deepActive, focusWithin, holdsTab, syncLayer, takesEscape, trapTab } from './modal-stack';
 import { tr } from '../i18n/msg/components';
 
 /** at or below this width the panel rises from the bottom as a sheet */
@@ -232,12 +232,11 @@ export class SwPlayerPop extends LitElement {
       this.close(true);
       return;
     }
-    // the phone sheet is modal: Tab / Shift+Tab wrap inside it (through its shadow root and the slotted explanation)
+    // the phone sheet is modal: Tab / Shift+Tab wrap inside it (through its shadow root and the slotted explanation). "Inside" walks
+    // the shadow roots (REVIEW-2600B finding 5): the slotted sw-arrival-panel keeps its buttons in its own shadow root, which neither
+    // `pop.contains` nor `this.contains` sees, so every Tab from its first action used to jump back to the close button
     if (e.key === 'Tab' && this.sheet && this.pop && holdsTab(this)) {
-      const pop = this.pop;
-      const all = deepFocusables(pop);
-      const active = deepActive();
-      trapTab(e, all, active, active ? pop.contains(active) || this.contains(active) : false);
+      trapTab(e, deepFocusables(this.pop), deepActive(), focusWithin(this));
     }
   };
 

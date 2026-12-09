@@ -10,6 +10,7 @@
 export interface VideoServicesWebrtcReach {
   verdict: string;
   steps: string[];
+  notes: string[];
   listen_port: number;
   configured_classes: string[];
   turn: boolean;
@@ -39,6 +40,7 @@ export interface VideoServicesWebrtcReachObserved {
   last_at: string | null;
   classes: Record<string, number>;
   ice_timeouts: VideoServicesWebrtcReachChannelCounts;
+  ice_timeout_viewers: number;
   last_ice_timeout_at: VideoServicesWebrtcReachChannelTimes;
 }
 

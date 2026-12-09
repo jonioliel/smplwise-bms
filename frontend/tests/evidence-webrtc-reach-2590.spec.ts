@@ -16,6 +16,7 @@ const DESKTOP = { width: 1280, height: 860 };
 const FIELD = {
   verdict: 'inside_only',
   steps: ['forward_port', 'add_candidate', 'turn_relay'],
+  notes: [],
   listen_port: 8555,
   configured_classes: [],
   turn: false,
@@ -25,6 +26,7 @@ const FIELD = {
     last_at: '2026-12-08T09:00:00Z',
     classes: { private: 3, cgnat_vpn: 1, public_random: 1 },
     ice_timeouts: { local: 1, remote: 3 },
+    ice_timeout_viewers: 2,
     last_ice_timeout_at: { local: '2026-12-08T09:00:00Z', remote: '2026-12-08T09:05:00Z' },
   },
 };
