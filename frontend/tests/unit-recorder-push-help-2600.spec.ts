@@ -28,11 +28,11 @@ test.describe('the three steps', () => {
     expect(steps.map((s) => s.n)).toEqual([1, 2, 3]);
     expect(PUSH_PORT).toBe(18091);
     expect(PUSH_HEARTBEAT_S).toBe(30);
-    expect(steps[0].text).toContain('הגדרות › תוספים › Arx › תצורה › רשת');
+    expect(steps[0].text).toContain('הגדרות ‹ תוספים ‹ Arx ‹ תצורה ‹ רשת');
     expect(steps[0].text).toContain('ליד 18091 מקלידים 18091');
     expect(steps[0].text).toContain('רק את Arx');
     expect(steps[1].text).toContain('„דחיפה מהמכשיר”');
-    expect(steps[1].text).toContain('„יעד דחיפת התראות” › „הצג”');
+    expect(steps[1].text).toContain('„יעד דחיפת התראות” ‹ „הצג”');
     expect(steps[2].text).toContain('כל 30 שניות');
   });
 

@@ -121,7 +121,7 @@ for (const admin of [true, false]) {
     const help = page.locator(`${HEALTH} ${HELP}`);
     await expect(help.locator('[data-push-help-step="1"]')).toBeVisible();
     await expect(help.locator('[data-push-help-step]')).toHaveCount(3);
-    await expect(help.locator('[data-push-help-step="1"]')).toContainText('הגדרות › תוספים › Arx › תצורה › רשת');
+    await expect(help.locator('[data-push-help-step="1"]')).toContainText('הגדרות ‹ תוספים ‹ Arx ‹ תצורה ‹ רשת');
     await expect(help.locator('[data-push-help-step="1"]')).toContainText('רק את Arx');
     await expect(help.locator('[data-push-help-step="2"]')).toContainText('דחיפה מהמכשיר');
     await expect(help.locator('[data-push-help-step="3"]')).toContainText('כל 30 שניות');
@@ -196,7 +196,7 @@ for (const admin of [true, false]) {
     await field.click();
     const help2 = page.locator(HELP);
     await expect(help2.locator('[data-push-help-step="1"]')).toBeVisible();
-    await expect(help2.locator('[data-push-help-step="2"]')).toContainText('„אירועים” › „דחיפה מהמכשיר”');
+    await expect(help2.locator('[data-push-help-step="2"]')).toContainText('„אירועים” ‹ „דחיפה מהמכשיר”');
     if (admin) await expect(help2.locator('[data-push-help-show]')).toBeVisible();
     else await expect(help2.locator('[data-push-help-ask-admin]')).toBeVisible();
     await fits(page);

@@ -291,7 +291,7 @@ test.describe('CR-AREA-LAYOUT: the area screen and the layout controller', () =>
     const prep = member(DL, /\n {2}prepare\(grids: LayoutGrid\[\]\) \{/);
     // AREA-CAMS-PAGING-2600: the key also holds each grid's parked (`away`) cards, so a page turn that parks other cameras rebuilds
     expect(prep).toContain("const gk = gridsKey(grids) + grids.map((g) => `#${(g.away ?? []).join(',')}`).join('');");
-    expect(prep).toMatch(/if \(p && p\.grids === gk && p\.editing === this\.editing && p\.draft === this\.draft && p\.record === this\.record && p\.variant === variant && p\.compact === compact\) return;/);
+    expect(prep).toMatch(/if \(p && p\.grids === gk && p\.editing === this\.editing && p\.draft === this\.draft && p\.record === this\.record && p\.variant === variant && p\.compact === compact && p\.camsFirst === camsFirst\) return;/); // AREA-PHONE-CAMS-FIRST-2600: the phone order is an input too
     // the tile-card check runs on every call (it reacts to a structure refresh), before the memo
     expect(prep.indexOf('this.tileCard && !this.gridOf.has(this.tileCard)')).toBeLessThan(prep.indexOf('const p = this.prepKey;'));
     const dirty = member(DL, /\n {2}private get layoutDirty\(/);
