@@ -68,7 +68,8 @@ async function boot(page: Page, o: Opts = {}, scheme: 'light' | 'dark' = 'light'
     const p = new URL(req.url()).pathname.replace(/^.*\/api\/v1\/wiskey\/package/, '') || '/';
     if (o.get === 'forbidden') return json(route, problem('not_system_admin'), 403);
     const ct = req.headers()['content-type'] ?? '';
-    const body = req.method() === 'GET' ? null : ct.includes('application/json') && req.postData() ? JSON.parse(req.postData() as string) : ct.split(';')[0];
+    // no body sent (a GET, or a POST without arguments: the client sets no content type then) = null
+    const body = req.method() === 'GET' || !req.postData() ? null : ct.includes('application/json') ? JSON.parse(req.postData() as string) : ct.split(';')[0];
     if (req.method() !== 'GET') sent.push({ method: req.method(), path: p, body });
     if (req.method() === 'GET') return json(route, view());
     if (p === '/upload') {

@@ -32,6 +32,8 @@ async function boot(page: Page, installer: Record<string, unknown> | null, route
 const ON = { enabled: true, name: 'מתקין', contact: '03-1234567', accent: 'default', logo_file: { light: INST, dark: null } };
 const installerIn = (p: Page, where: string) => p.locator(`sw-app ${where} sw-brand[kind="installer"] img`);
 const card = (p: Page) => p.locator('sw-app system-brand-installer');
+// the shell's own installer logo: the installer card's previews (on the General settings screen that INNER opens) are `decorative`
+const shellInstaller = (p: Page) => p.locator('sw-app sw-brand[kind="installer"]:not([decorative])');
 
 test.describe('LOGO-INSTALLER-2590 shell placement (desktop / tablet strip)', () => {
   test.beforeEach(({}, info) => {
@@ -41,7 +43,7 @@ test.describe('LOGO-INSTALLER-2590 shell placement (desktop / tablet strip)', ()
   test('default (a profile saved before 2.59): beside the developer logo, on an inner screen too', async ({ page }) => {
     await boot(page, ON);
     await expect(installerIn(page, '[data-lead-brand]')).toBeVisible();
-    await expect(page.locator('sw-app sw-brand[kind="installer"]')).toHaveAttribute('data-installer-slot', 'company');
+    await expect(shellInstaller(page)).toHaveAttribute('data-installer-slot', 'company');
   });
 
   test('beside the SmplWise logo: in the corner row next to it, not at the start of the row, whatever the developer logo side', async ({ page }) => {
@@ -58,7 +60,7 @@ test.describe('LOGO-INSTALLER-2590 shell placement (desktop / tablet strip)', ()
 
   test('sign-in and home only: no installer logo on an inner screen, the logo on the home screen', async ({ page }) => {
     await boot(page, { ...ON, screens: 'signin_home' }, INNER);
-    await expect(page.locator('sw-app sw-brand[kind="installer"]')).toBeHidden();
+    await expect(shellInstaller(page)).toBeHidden();
     await expect(page.locator('sw-app [data-lead-brand]')).toHaveCount(0); // no developer logo and no installer logo here: no start row
     await expect(page.locator('sw-app [data-brand-strip] sw-brand[kind="product"]')).toBeVisible(); // SmplWise stays
     await boot(page, { ...ON, screens: 'signin_home' }, HOME);

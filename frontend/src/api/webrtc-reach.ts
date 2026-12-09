@@ -8,6 +8,8 @@
  * WebRTC port. The texts below are pure (unit-tested in Node: tests/unit-webrtc-reach-2590.spec.ts).
  */
 import { get } from './client';
+import type { VideoServicesRoutes } from './generated/wire-video-services';
+import type { WireFit, WireFits } from './wire-fit';
 import { tr } from '../i18n/msg/api-video';
 
 type ReachVerdict = 'outside_relay' | 'outside_ok' | 'outside_failing' | 'inside_only' | 'unknown';
@@ -30,6 +32,10 @@ export interface WebrtcReach {
     last_ice_timeout_at: { local: string | null; remote: string | null };
   };
 }
+
+/* RELEASE-2590-ALL (review FE2-14): what the settings section reads from this route, compared at compile time with the backend's answer
+ * (./generated/wire-video-services.ts; api/wire-fit.ts). */
+export type WireContract = WireFits<[WireFit<VideoServicesRoutes['GET /api/v1/system/video-services/webrtc-reach'], WebrtcReach>]>;
 
 export const webrtcReach = (fresh = false): Promise<WebrtcReach> => get<WebrtcReach>(`system/video-services/webrtc-reach${fresh ? '?fresh=true' : ''}`);
 

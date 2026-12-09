@@ -48,7 +48,8 @@ test('the account menu offers the video section only with live video', () => {
 
 test('the kiosk and the display wall tiles count as automatic quality', () => {
   const kiosk = read('screens/kiosk-wall.ts');
-  expect(kiosk).toMatch(/<sw-camera-tile dark data-kiosk-tile[^>]*profile="sub" autoProfile/);
+  // CAMWALL-SCALE-2590: the tile's attributes now hold `i >= cap` (the page budget), so a `>` inside a binding is allowed
+  expect(kiosk).toMatch(/<sw-camera-tile dark data-kiosk-tile(?:[^>]|>=)*profile="sub" autoProfile/);
   const wall = read('wall/sw-wall.ts');
   expect(wall.match(/<sw-camera-tile dark noDemo[^>]*profile="sub" autoProfile/g)?.length).toBe(2); // the tile grid and the alert tile
 });

@@ -125,9 +125,11 @@ export class SwZoomSurface extends LitElement {
       left: var(--sw-s-2);
       transform-origin: 0 100%;
     }
+    /* the entrance moves only (its own transition has no opacity: the zoom level it holds never fades in); the exit fades */
     .minimap.show {
       opacity: 1;
       transform: none;
+      transition: transform 180ms var(--sw-ease-out, ease);
       pointer-events: auto;
     }
     /* a finger-sized area around the small map (a press there goes to the nearest edge) */
@@ -195,12 +197,15 @@ export class SwZoomSurface extends LitElement {
       white-space: nowrap;
       z-index: 1;
     }
+    /* the hint text appears at once and fades only on its way out */
     .zhint.show {
       opacity: 1;
+      transition: none;
     }
     @media (prefers-reduced-motion: reduce) {
       .pic,
       .minimap,
+      .minimap.show,
       .zhint {
         transition: none;
       }

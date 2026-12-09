@@ -70,7 +70,10 @@ async function setup(page: Page, o: Setup) {
     }
     if (p === 'settings') {
       const t = typeof o.transport === 'function' ? o.transport() : o.transport;
-      return json({ settings: { 'media.transport_default': t, 'media.max_live_sessions': 16, 'media.wall_profile': 'sub', 'media.video_notices': o.notices ? 'true' : 'false', 'snapshots.max_age_s': 60, 'remote.max_live_streams': 16, 'remote.wall_profile': 'sub', 'ui.kiosk_cols': 2, 'ui.kiosk_rows': 2 }, can_edit: false });
+      // CAMWALL-SCALE-2590: `media.wall_mse_fallback` (default on) lets a wall / kiosk tile play an explicit WebRTC choice as auto.
+      // This spec holds the explicit-choice rule (owner bug 2026-10-01), so the installation here has that wall fallback OFF; the default
+      // (on) is evidence-camwall-scale-2590 '"WebRTC only" chosen, the wall fallback on (default)'.
+      return json({ settings: { 'media.transport_default': t, 'media.wall_mse_fallback': 'false', 'media.max_live_sessions': 16, 'media.wall_profile': 'sub', 'media.video_notices': o.notices ? 'true' : 'false', 'snapshots.max_age_s': 60, 'remote.max_live_streams': 16, 'remote.wall_profile': 'sub', 'ui.kiosk_cols': 2, 'ui.kiosk_rows': 2 }, can_edit: false });
     }
     if (p === 'media/video-policy') {
       // VIDEO-TRANSPORT-2400: the server's one decision (backend services/video_transport.py `policy`)
