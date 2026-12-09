@@ -13,6 +13,7 @@ export const en = {
     unknown: 'It has not been verified that the station supports this action',
     relay_count_unknown: 'The station’s number of relays is unknown',
     relay_missing: 'The station has no such relay',
+    phase_not_approved: 'This station is connected read only in this version',
   },
   actions: {
     door: 'Door release',
@@ -41,9 +42,30 @@ export const en = {
     unknown: 'Unknown',
     providerUnknown: 'Unknown manufacturer',
     relays: 'Relays',
+    model: 'Model',
+    firmware: 'Firmware',
+    health: 'Health',
+    healthFrom: '{state} · from {source}',
+    readOnly: 'This station is connected read only. Door release, people and cards, QR codes and calls will be added later.',
   },
   providers: {
     hikvision: 'Hikvision',
     akuvox: 'Akuvox',
+  },
+  health: {
+    hikvision_health_get: 'the intercom system’s health check',
+    akuvox_diagnostics_sensor: 'the station’s diagnostics sensor',
+  },
+  timeline: {
+    stage: {
+      decision: 'Authentication decision',
+      relay_report: 'Relay report',
+      physical: 'Physical state',
+      fault: 'Exception',
+      audit: 'Log record',
+      call: 'Call',
+    },
+    verified: 'Verified at the station: {state}',
+    unknown: 'unknown',
   },
 };

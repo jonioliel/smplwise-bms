@@ -68,10 +68,12 @@ KNOWN_PROVIDERS = frozenset({"hikvision", "akuvox"})
 SUPPORTED, UNSUPPORTED, UNKNOWN = "supported", "unsupported", "unknown"
 STATES = frozenset({SUPPORTED, UNSUPPORTED, UNKNOWN})
 SOURCES = frozenset({"observed", "profile", "configured"})
-EVENT_TYPES = frozenset({
+# the event catalog v1 r2's rows, in its order (AKUVOX-READONLY-2610: services/akuvox_readonly.py CATALOG holds the rows themselves)
+EVENT_TYPES_ORDER = (
     "access_granted", "access_denied", "attempt_limit", "door_unlocked", "door_locked", "contact_open", "contact_closed",
     "unlock_exception", "unlock_record", "door_not_opened", "door_not_closed", "ring", "unknown",
-})
+)
+EVENT_TYPES = frozenset(EVENT_TYPES_ORDER)
 ISO_UTC = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z$")
 ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$")
 CODE = re.compile(r"[a-z0-9][a-z0-9_.:/-]{0,95}")
@@ -109,6 +111,19 @@ R_UNKNOWN = "unknown"
 R_RELAY_COUNT = "relay_count_unknown"
 R_RELAY_MISSING = "relay_missing"
 REASONS = (R_NOT_REPORTED, R_NOT_READ, R_STATION, R_PROVIDER, R_SCHEMA, R_UNSUPPORTED, R_UNKNOWN, R_RELAY_COUNT, R_RELAY_MISSING)
+# AKUVOX-READONLY-2610: a capability the station reports as supported, of a manufacturer Arx connects READ ONLY in this version (the owner
+# approves each later phase - door, people and cards, QR, calls - separately). Not in REASONS: STATION-CAPS-2600's vectors have no such
+# station; tests/test_akuvox_readonly_2610.py covers it.
+R_PHASE = "phase_not_approved"
+
+# AKUVOX-READONLY-2610: the manufacturers Arx connects read only, and what a read-only station may offer (station info and health are
+# not capabilities: they are always shown). Everything else of such a station - relays (doors), talk, listen (audio_receive), every write
+# (people, cards, PIN, QR, schedules) - is not offered at all, and the server refuses it (services/akuvox_readonly.py read_only_refusal).
+READ_ONLY_PROVIDERS = frozenset({"akuvox"})
+READ_ONLY_CAPABILITIES = frozenset({"video", "snapshot", "events"})
+# Where a station's health comes from, by manufacturer (the capabilities vector offline_station; health is never part of this document):
+# WisKey's `health/get` for Hikvision, the station's diagnostics sensor in Home Assistant for Akuvox. A code, never shown as such.
+HEALTH_SOURCES = {"hikvision": "hikvision_health_get", "akuvox": "akuvox_diagnostics_sensor"}
 
 
 class ContractMismatch(ValueError):
@@ -180,6 +195,9 @@ def read_station(raw: Any) -> dict[str, Any] | None:
         # a future event type is ignored; a missing / malformed list is null (unknown), never "no events"
         "event_types": (sorted({t for t in types if isinstance(t, str) and t in EVENT_TYPES}) if isinstance(types, list) else None) if trusted else None,
         "capabilities": caps,
+        # AKUVOX-READONLY-2610: a station of a read-only manufacturer, and where its health comes from (null for an unknown provider)
+        "read_only": provider in READ_ONLY_PROVIDERS,
+        "health_source": HEALTH_SOURCES.get(provider) if provider_known else None,
     }
 
 
@@ -223,6 +241,8 @@ def can(mode: str, station: dict[str, Any] | None, capability: str, *, index: in
         return {"allowed": False, "reason": R_UNSUPPORTED}
     if state != SUPPORTED:
         return {"allowed": False, "reason": R_UNKNOWN}
+    if station.get("provider") in READ_ONLY_PROVIDERS and capability not in READ_ONLY_CAPABILITIES:
+        return {"allowed": False, "reason": R_PHASE}  # AKUVOX-READONLY-2610: supported, but not offered in this version
     if capability == "relays" and index is not None:
         count = station.get("relay_count")
         if count is None:
@@ -455,6 +475,24 @@ def fingerprint(entry: Snapshot) -> str:
     """A digest of what the screens are told (tests and diagnostics: the same document gives the same digest)."""
     body = json.dumps({"mode": entry.mode, "stations": entry.stations}, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(body.encode("utf-8")).hexdigest()
+
+
+def known_station(settings: Settings, station_id: str) -> dict[str, Any] | None:
+    """AKUVOX-READONLY-2610: the station's model as Arx last verified it (the cache, or ONE read when it is due), or None when nothing is
+    known of it (an old WisKey, nothing read yet, a station the document does not name). Never raises: a guard that cannot tell keeps
+    today's behaviour."""
+    try:
+        entry = snapshot(settings)
+    except Exception:  # noqa: BLE001 - a feed double without the facts, a read that blew up: nothing is known
+        return None
+    return entry.stations.get(station_id)
+
+
+def cached_providers() -> dict[str, str | None]:
+    """AKUVOX-READONLY-2610: {station id: provider} of the stations last verified, from the cache only (never a read): what a list
+    view (the entry log) uses to apply a manufacturer's rules without waiting for WisKey."""
+    entry = _current()
+    return {sid: st.get("provider") for sid, st in entry.stations.items()} if entry is not None else {}
 
 
 def view(entry: Snapshot, visible: Any) -> dict[str, Any]:

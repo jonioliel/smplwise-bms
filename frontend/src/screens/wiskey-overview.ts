@@ -47,7 +47,7 @@ import { timeText } from '../api/day-format';
 import { tr } from '../i18n/msg/wiskey';
 // STATION-CAPS-2600: a door is offered only when the station reports its relay (today's behaviour while not reported)
 import { loadStationCaps } from '../api/station-capabilities';
-import { canDoor, capsView, LEGACY_VIEW, type CapsView } from '../access-control/station-caps-logic';
+import { canCall, canDoor, capsView, LEGACY_VIEW, type CapsView } from '../access-control/station-caps-logic';
 
 /** WisKey's door filter (wiskey-v4-overview.ts `WiskeyDoorFilter`). */
 type DoorFilter = 'all' | 'online' | 'attention';
@@ -703,8 +703,10 @@ export class WiskeyOverview extends LitElement {
     const result = this.results[s.id];
     const tts = this.ttsStatus[s.id];
     const ttsTone: Tone = tts?.state === 'closed' ? 'warn' : 'ok';
+    // AKUVOX-READONLY-2610: no call control and no announcement at a station Arx connects read only (its doors are gated above)
+    const calls = this.canAct() && canCall(this.caps, s.id).allowed;
     return html`<div class="actions" data-wiskey-actions=${s.id}>
-      ${(ringing || inCall) && this.canAct()
+      ${(ringing || inCall) && calls
         ? html`<div class="row call" role="group" aria-label=${tr('שליטה בשיחה')} data-wiskey-call>
             ${(ringing ? (['answer', 'reject'] as const) : (['hangUp'] as const)).map((command) => {
               const armed = this.armed?.id === s.id && this.armed.command === command && this.armed.callState === s.call_state;
@@ -736,7 +738,7 @@ export class WiskeyOverview extends LitElement {
             >${held ? tr('ממתין לבירור…') : name ? tr('שחרור {name}', { name }) : tr('שחרור דלת')}</sw-button
           >`;
         })}
-        ${s.online && this.canAct() ? html`<sw-button size="sm" variant="ghost" icon="volume" data-wiskey-speak ?disabled=${!live} @click=${() => this.openSpeak(s)}>${tr('הכרזה')}</sw-button>` : nothing}
+        ${s.online && calls ? html`<sw-button size="sm" variant="ghost" icon="volume" data-wiskey-speak ?disabled=${!live} @click=${() => this.openSpeak(s)}>${tr('הכרזה')}</sw-button>` : nothing}
       </div>
       ${result ? html`<div class="result ${result.tone}" role="status" data-wiskey-result>${result.text}</div>` : nothing}
       ${tts ? html`<div class="result ${ttsTone}" role="status" data-wiskey-tts-status=${tts.state}>${ttsText(tts)}</div>` : nothing}

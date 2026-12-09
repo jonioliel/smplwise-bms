@@ -21,7 +21,7 @@ from ..auth import current_principal_ro, get_read_conn, read_gate, settings_of
 from ..db import Database, commit_now, get_setting
 from ..errors import ApiError, forbidden
 from ..rbac import INSTALLATION, Principal, STATION, authorize
-from ..services import capture_lease, door_authority, intercom_authority as ia, intercom_client, intercom_sync, savepoints
+from ..services import akuvox_readonly, capture_lease, door_authority, intercom_authority as ia, intercom_client, intercom_sync, savepoints
 from ..services.access_control_core import PERSON, command_already_sent
 from ..services.timeutil import parse_utc
 from ._common import is_json as _is_json, rid as _rid
@@ -308,6 +308,10 @@ def _station(act: _Action, require_online: bool = True) -> dict[str, Any] | None
         raise act.refuse(ApiError(404, "intercom_station_not_found", "העמדה לא נמצאה ב־WisKey."))
     if station is not None:
         act.details["station_name"] = station["name"]
+        # AKUVOX-READONLY-2610: a station Arx connects read only (an Akuvox station in 2.61) takes no physical action or write at all
+        refusal = akuvox_readonly.read_only_refusal(settings_of(act.request), act.station_id)
+        if refusal is not None:
+            raise act.refuse(refusal)
         if require_online and not station["online"]:
             raise act.refuse(ApiError(409, "intercom_station_offline", tpl("העמדה {name} אינה מחוברת כרגע, ולכן הפקודה לא נשלחה.", name=station['name'])))
     return station

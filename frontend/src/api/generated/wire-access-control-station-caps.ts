@@ -27,6 +27,8 @@ export interface StationCapabilities {
   relay_count: number | null;
   event_types: string[] | null;
   capabilities: StationCapabilitySet;
+  read_only: boolean;
+  health_source: "akuvox_diagnostics_sensor" | "hikvision_health_get" | null;
 }
 
 /** One capability under the reader's rules: a missing field or an unknown state / source is `unknown` (source null). */

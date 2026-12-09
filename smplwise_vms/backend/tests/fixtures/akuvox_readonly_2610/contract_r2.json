@@ -1,0 +1,1832 @@
+{
+ "format": "arx-akuvox-readonly-2610.contract-r2",
+ "note": "Arx's transcription of WisKey's published station capabilities v1 r2 vectors (synthetic station data only) and event catalog v1 r2 rows. No WisKey code. legacy_reader keeps only the station fields Arx reads and the unknown_command answer. Generated once from the delivery files; edit only together with a new contract revision.",
+ "source": {
+  "capabilities_vectors_sha256": "b7de841cda2f38a214bfa1846b8782edb6ba1d83ce019867542da36edfff1aad",
+  "capabilities_schema_sha256": "efc35e016f16145782b625386309297791b1e0902a814a8329f273ce87cdd044",
+  "event_catalog_sha256": "2db943a751e6ea014af65103d5d5b6f0959588c13062f8914fde5f82eda52530",
+  "inbox_lines": [
+   "akuvox-capabilities-v1-r2",
+   "akuvox-event-catalog-v1-r2"
+  ]
+ },
+ "vectors": {
+  "legacy_reader": {
+   "input": {
+    "command": "stations/list",
+    "station_fixture": "synthetic-station-1"
+   },
+   "expected": {
+    "stations_list_identical_before_after": true,
+    "station": {
+     "id": "synthetic-station-1",
+     "name": "Synthetic station",
+     "online": true,
+     "call_state": "idle",
+     "sync_state": "synced",
+     "lock_enabled": true,
+     "integrated_locks": [
+      {
+       "api_id": 1,
+       "physical_index": 1
+      }
+     ],
+     "last_seen": "2026-12-08T10:00:00+00:00",
+     "last_error": null,
+     "model": "DS-KV6124-E1",
+     "firmware": "V3.9.0",
+     "entities": {
+      "camera": "camera.synthetic_station_camera"
+     },
+     "clock": {
+      "zone": {
+       "kind": "iana",
+       "name": "UTC"
+      }
+     }
+    },
+    "capabilities_wire_response": {
+     "error": {
+      "code": "unknown_command",
+      "message": "Unknown command."
+     },
+     "id": 2,
+     "success": false,
+     "type": "result"
+    }
+   }
+  },
+  "restricted_reader": {
+   "input": {
+    "visible_station_ids": [
+     "example-a"
+    ],
+    "station_ids": [
+     "example-a",
+     "example-b"
+    ],
+    "readers": [
+     {
+      "role": "admin",
+      "visible_station_ids": [
+       "example-a"
+      ]
+     },
+     {
+      "role": "restricted",
+      "visible_station_ids": [
+       "example-a"
+      ]
+     },
+     {
+      "role": "none_visible",
+      "visible_station_ids": []
+     }
+    ]
+   },
+   "expected": {
+    "admin": {
+     "station_capabilities": [
+      {
+       "schema_version": 1,
+       "station_id": "example-a",
+       "provider": "akuvox",
+       "model": "example-model",
+       "firmware": "demo-fw-1",
+       "checked_at": "2026-12-08T10:00:00Z",
+       "video": {
+        "state": "supported",
+        "source": "observed"
+       },
+       "snapshot": {
+        "state": "unknown",
+        "source": null
+       },
+       "audio_receive": {
+        "state": "unknown",
+        "source": null
+       },
+       "talk": {
+        "state": "unknown",
+        "source": null
+       },
+       "relays": {
+        "count": 1,
+        "control": {
+         "state": "unknown",
+         "source": null
+        }
+       },
+       "writes": {
+        "users": {
+         "state": "unknown",
+         "source": null
+        },
+        "cards": {
+         "state": "unknown",
+         "source": null
+        },
+        "pin": {
+         "state": "unknown",
+         "source": null
+        },
+        "qr": {
+         "state": "unknown",
+         "source": null
+        },
+        "schedules": {
+         "state": "unknown",
+         "source": null
+        }
+       },
+       "events": {
+        "state": {
+         "state": "supported",
+         "source": "observed"
+        },
+        "types": [
+         "ring"
+        ]
+       }
+      }
+     ]
+    },
+    "restricted": {
+     "station_capabilities": [
+      {
+       "schema_version": 1,
+       "station_id": "example-a",
+       "provider": "akuvox",
+       "model": "example-model",
+       "firmware": "demo-fw-1",
+       "checked_at": "2026-12-08T10:00:00Z",
+       "video": {
+        "state": "supported",
+        "source": "observed"
+       },
+       "snapshot": {
+        "state": "unknown",
+        "source": null
+       },
+       "audio_receive": {
+        "state": "unknown",
+        "source": null
+       },
+       "talk": {
+        "state": "unknown",
+        "source": null
+       },
+       "relays": {
+        "count": 1,
+        "control": {
+         "state": "unknown",
+         "source": null
+        }
+       },
+       "writes": {
+        "users": {
+         "state": "unknown",
+         "source": null
+        },
+        "cards": {
+         "state": "unknown",
+         "source": null
+        },
+        "pin": {
+         "state": "unknown",
+         "source": null
+        },
+        "qr": {
+         "state": "unknown",
+         "source": null
+        },
+        "schedules": {
+         "state": "unknown",
+         "source": null
+        }
+       },
+       "events": {
+        "state": {
+         "state": "supported",
+         "source": "observed"
+        },
+        "types": [
+         "ring"
+        ]
+       }
+      }
+     ]
+    },
+    "none_visible": {
+     "station_capabilities": []
+    }
+   }
+  },
+  "offline_station": {
+   "input": {
+    "last_verified": {
+     "schema_version": 1,
+     "station_id": "example-a",
+     "provider": "akuvox",
+     "model": "example-model",
+     "firmware": "demo-fw-1",
+     "checked_at": "2026-12-08T10:00:00Z",
+     "video": {
+      "state": "supported",
+      "source": "observed"
+     },
+     "snapshot": {
+      "state": "unknown",
+      "source": null
+     },
+     "audio_receive": {
+      "state": "unknown",
+      "source": null
+     },
+     "talk": {
+      "state": "unknown",
+      "source": null
+     },
+     "relays": {
+      "count": 1,
+      "control": {
+       "state": "unknown",
+       "source": null
+      }
+     },
+     "writes": {
+      "users": {
+       "state": "unknown",
+       "source": null
+      },
+      "cards": {
+       "state": "unknown",
+       "source": null
+      },
+      "pin": {
+       "state": "unknown",
+       "source": null
+      },
+      "qr": {
+       "state": "unknown",
+       "source": null
+      },
+      "schedules": {
+       "state": "unknown",
+       "source": null
+      }
+     },
+     "events": {
+      "state": {
+       "state": "supported",
+       "source": "observed"
+      },
+      "types": [
+       "ring"
+      ]
+     }
+    },
+    "health": {
+     "state": "offline",
+     "hikvision_source": "hikvision_intercom/health/get",
+     "akuvox_source": "Home Assistant Akuvox Diagnostics sensor, entity state"
+    }
+   },
+   "expected": {
+    "result": {
+     "station_capabilities": [
+      {
+       "schema_version": 1,
+       "station_id": "example-a",
+       "provider": "akuvox",
+       "model": "example-model",
+       "firmware": "demo-fw-1",
+       "checked_at": "2026-12-08T10:00:00Z",
+       "video": {
+        "state": "supported",
+        "source": "observed"
+       },
+       "snapshot": {
+        "state": "unknown",
+        "source": null
+       },
+       "audio_receive": {
+        "state": "unknown",
+        "source": null
+       },
+       "talk": {
+        "state": "unknown",
+        "source": null
+       },
+       "relays": {
+        "count": 1,
+        "control": {
+         "state": "unknown",
+         "source": null
+        }
+       },
+       "writes": {
+        "users": {
+         "state": "unknown",
+         "source": null
+        },
+        "cards": {
+         "state": "unknown",
+         "source": null
+        },
+        "pin": {
+         "state": "unknown",
+         "source": null
+        },
+        "qr": {
+         "state": "unknown",
+         "source": null
+        },
+        "schedules": {
+         "state": "unknown",
+         "source": null
+        }
+       },
+       "events": {
+        "state": {
+         "state": "supported",
+         "source": "observed"
+        },
+        "types": [
+         "ring"
+        ]
+       }
+      }
+     ]
+    },
+    "health": {
+     "online": false
+    },
+    "health_in_capabilities_result": false
+   }
+  },
+  "firmware_replaced": {
+   "input": {
+    "last_verified": {
+     "schema_version": 1,
+     "station_id": "example-a",
+     "provider": "akuvox",
+     "model": "example-model",
+     "firmware": "demo-fw-1",
+     "checked_at": "2026-12-08T10:00:00Z",
+     "video": {
+      "state": "supported",
+      "source": "observed"
+     },
+     "snapshot": {
+      "state": "unknown",
+      "source": null
+     },
+     "audio_receive": {
+      "state": "unknown",
+      "source": null
+     },
+     "talk": {
+      "state": "unknown",
+      "source": null
+     },
+     "relays": {
+      "count": 1,
+      "control": {
+       "state": "unknown",
+       "source": null
+      }
+     },
+     "writes": {
+      "users": {
+       "state": "unknown",
+       "source": null
+      },
+      "cards": {
+       "state": "unknown",
+       "source": null
+      },
+      "pin": {
+       "state": "unknown",
+       "source": null
+      },
+      "qr": {
+       "state": "unknown",
+       "source": null
+      },
+      "schedules": {
+       "state": "unknown",
+       "source": null
+      }
+     },
+     "events": {
+      "state": {
+       "state": "supported",
+       "source": "observed"
+      },
+      "types": [
+       "ring"
+      ]
+     }
+    },
+    "observed_firmware": "demo-fw-2",
+    "verified_for_new_firmware": [],
+    "evaluated_at_utc": "2026-12-08T10:30:00Z"
+   },
+   "expected": {
+    "result": {
+     "station_capabilities": [
+      {
+       "schema_version": 1,
+       "station_id": "example-a",
+       "provider": "akuvox",
+       "model": "example-model",
+       "firmware": "demo-fw-2",
+       "checked_at": "2026-12-08T10:30:00Z",
+       "video": {
+        "state": "unknown",
+        "source": null
+       },
+       "snapshot": {
+        "state": "unknown",
+        "source": null
+       },
+       "audio_receive": {
+        "state": "unknown",
+        "source": null
+       },
+       "talk": {
+        "state": "unknown",
+        "source": null
+       },
+       "relays": {
+        "count": null,
+        "control": {
+         "state": "unknown",
+         "source": null
+        }
+       },
+       "writes": {
+        "users": {
+         "state": "unknown",
+         "source": null
+        },
+        "cards": {
+         "state": "unknown",
+         "source": null
+        },
+        "pin": {
+         "state": "unknown",
+         "source": null
+        },
+        "qr": {
+         "state": "unknown",
+         "source": null
+        },
+        "schedules": {
+         "state": "unknown",
+         "source": null
+        }
+       },
+       "events": {
+        "state": {
+         "state": "unknown",
+         "source": null
+        },
+        "types": null
+       }
+      }
+     ]
+    }
+   }
+  },
+  "missing_field": {
+   "input": {
+    "result": {
+     "station_capabilities": [
+      {
+       "schema_version": 1,
+       "station_id": "example-a",
+       "provider": "akuvox",
+       "model": "example-model",
+       "firmware": "demo-fw-1",
+       "checked_at": "2026-12-08T10:00:00Z",
+       "snapshot": {
+        "state": "unknown",
+        "source": null
+       },
+       "audio_receive": {
+        "state": "unknown",
+        "source": null
+       },
+       "talk": {
+        "state": "unknown",
+        "source": null
+       },
+       "relays": {
+        "count": 1,
+        "control": {
+         "state": "unknown",
+         "source": null
+        }
+       },
+       "writes": {
+        "users": {
+         "state": "unknown",
+         "source": null
+        },
+        "cards": {
+         "state": "unknown",
+         "source": null
+        },
+        "pin": {
+         "state": "unknown",
+         "source": null
+        },
+        "qr": {
+         "state": "unknown",
+         "source": null
+        },
+        "schedules": {
+         "state": "unknown",
+         "source": null
+        }
+       },
+       "events": {
+        "state": {
+         "state": "supported",
+         "source": "observed"
+        },
+        "types": [
+         "ring"
+        ]
+       }
+      }
+     ]
+    }
+   },
+   "expected": {
+    "strict_writer_valid": false,
+    "reader_result": {
+     "station_capabilities": [
+      {
+       "schema_version": 1,
+       "station_id": "example-a",
+       "provider": "akuvox",
+       "model": "example-model",
+       "firmware": "demo-fw-1",
+       "checked_at": "2026-12-08T10:00:00Z",
+       "video": {
+        "state": "unknown",
+        "source": null
+       },
+       "snapshot": {
+        "state": "unknown",
+        "source": null
+       },
+       "audio_receive": {
+        "state": "unknown",
+        "source": null
+       },
+       "talk": {
+        "state": "unknown",
+        "source": null
+       },
+       "relays": {
+        "count": 1,
+        "control": {
+         "state": "unknown",
+         "source": null
+        }
+       },
+       "writes": {
+        "users": {
+         "state": "unknown",
+         "source": null
+        },
+        "cards": {
+         "state": "unknown",
+         "source": null
+        },
+        "pin": {
+         "state": "unknown",
+         "source": null
+        },
+        "qr": {
+         "state": "unknown",
+         "source": null
+        },
+        "schedules": {
+         "state": "unknown",
+         "source": null
+        }
+       },
+       "events": {
+        "state": {
+         "state": "supported",
+         "source": "observed"
+        },
+        "types": [
+         "ring"
+        ]
+       }
+      }
+     ]
+    }
+   }
+  },
+  "unknown_state": {
+   "input": {
+    "result": {
+     "station_capabilities": [
+      {
+       "schema_version": 1,
+       "station_id": "example-a",
+       "provider": "akuvox",
+       "model": "example-model",
+       "firmware": "demo-fw-1",
+       "checked_at": "2026-12-08T10:00:00Z",
+       "video": {
+        "state": "future_verified",
+        "source": "observed"
+       },
+       "snapshot": {
+        "state": "unknown",
+        "source": null
+       },
+       "audio_receive": {
+        "state": "unknown",
+        "source": null
+       },
+       "talk": {
+        "state": "unknown",
+        "source": null
+       },
+       "relays": {
+        "count": 1,
+        "control": {
+         "state": "unknown",
+         "source": null
+        }
+       },
+       "writes": {
+        "users": {
+         "state": "unknown",
+         "source": null
+        },
+        "cards": {
+         "state": "unknown",
+         "source": null
+        },
+        "pin": {
+         "state": "unknown",
+         "source": null
+        },
+        "qr": {
+         "state": "unknown",
+         "source": null
+        },
+        "schedules": {
+         "state": "unknown",
+         "source": null
+        }
+       },
+       "events": {
+        "state": {
+         "state": "supported",
+         "source": "observed"
+        },
+        "types": [
+         "ring"
+        ]
+       }
+      }
+     ]
+    }
+   },
+   "expected": {
+    "strict_writer_valid": false,
+    "reader_result": {
+     "station_capabilities": [
+      {
+       "schema_version": 1,
+       "station_id": "example-a",
+       "provider": "akuvox",
+       "model": "example-model",
+       "firmware": "demo-fw-1",
+       "checked_at": "2026-12-08T10:00:00Z",
+       "video": {
+        "state": "unknown",
+        "source": null
+       },
+       "snapshot": {
+        "state": "unknown",
+        "source": null
+       },
+       "audio_receive": {
+        "state": "unknown",
+        "source": null
+       },
+       "talk": {
+        "state": "unknown",
+        "source": null
+       },
+       "relays": {
+        "count": 1,
+        "control": {
+         "state": "unknown",
+         "source": null
+        }
+       },
+       "writes": {
+        "users": {
+         "state": "unknown",
+         "source": null
+        },
+        "cards": {
+         "state": "unknown",
+         "source": null
+        },
+        "pin": {
+         "state": "unknown",
+         "source": null
+        },
+        "qr": {
+         "state": "unknown",
+         "source": null
+        },
+        "schedules": {
+         "state": "unknown",
+         "source": null
+        }
+       },
+       "events": {
+        "state": {
+         "state": "supported",
+         "source": "observed"
+        },
+        "types": [
+         "ring"
+        ]
+       }
+      }
+     ]
+    }
+   }
+  },
+  "unknown_source": {
+   "input": {
+    "result": {
+     "station_capabilities": [
+      {
+       "schema_version": 1,
+       "station_id": "example-a",
+       "provider": "akuvox",
+       "model": "example-model",
+       "firmware": "demo-fw-1",
+       "checked_at": "2026-12-08T10:00:00Z",
+       "video": {
+        "state": "supported",
+        "source": "future_source"
+       },
+       "snapshot": {
+        "state": "unknown",
+        "source": null
+       },
+       "audio_receive": {
+        "state": "unknown",
+        "source": null
+       },
+       "talk": {
+        "state": "unknown",
+        "source": null
+       },
+       "relays": {
+        "count": 1,
+        "control": {
+         "state": "unknown",
+         "source": null
+        }
+       },
+       "writes": {
+        "users": {
+         "state": "unknown",
+         "source": null
+        },
+        "cards": {
+         "state": "unknown",
+         "source": null
+        },
+        "pin": {
+         "state": "unknown",
+         "source": null
+        },
+        "qr": {
+         "state": "unknown",
+         "source": null
+        },
+        "schedules": {
+         "state": "unknown",
+         "source": null
+        }
+       },
+       "events": {
+        "state": {
+         "state": "supported",
+         "source": "observed"
+        },
+        "types": [
+         "ring"
+        ]
+       }
+      }
+     ]
+    }
+   },
+   "expected": {
+    "strict_writer_valid": false,
+    "reader_result": {
+     "station_capabilities": [
+      {
+       "schema_version": 1,
+       "station_id": "example-a",
+       "provider": "akuvox",
+       "model": "example-model",
+       "firmware": "demo-fw-1",
+       "checked_at": "2026-12-08T10:00:00Z",
+       "video": {
+        "state": "unknown",
+        "source": null
+       },
+       "snapshot": {
+        "state": "unknown",
+        "source": null
+       },
+       "audio_receive": {
+        "state": "unknown",
+        "source": null
+       },
+       "talk": {
+        "state": "unknown",
+        "source": null
+       },
+       "relays": {
+        "count": 1,
+        "control": {
+         "state": "unknown",
+         "source": null
+        }
+       },
+       "writes": {
+        "users": {
+         "state": "unknown",
+         "source": null
+        },
+        "cards": {
+         "state": "unknown",
+         "source": null
+        },
+        "pin": {
+         "state": "unknown",
+         "source": null
+        },
+        "qr": {
+         "state": "unknown",
+         "source": null
+        },
+        "schedules": {
+         "state": "unknown",
+         "source": null
+        }
+       },
+       "events": {
+        "state": {
+         "state": "supported",
+         "source": "observed"
+        },
+        "types": [
+         "ring"
+        ]
+       }
+      }
+     ]
+    }
+   }
+  },
+  "unknown_provider": {
+   "input": {
+    "result": {
+     "station_capabilities": [
+      {
+       "schema_version": 1,
+       "station_id": "example-a",
+       "provider": "example_next",
+       "model": "example-model",
+       "firmware": "demo-fw-1",
+       "checked_at": "2026-12-08T10:00:00Z",
+       "video": {
+        "state": "supported",
+        "source": "observed"
+       },
+       "snapshot": {
+        "state": "unknown",
+        "source": null
+       },
+       "audio_receive": {
+        "state": "unknown",
+        "source": null
+       },
+       "talk": {
+        "state": "unknown",
+        "source": null
+       },
+       "relays": {
+        "count": 1,
+        "control": {
+         "state": "unknown",
+         "source": null
+        }
+       },
+       "writes": {
+        "users": {
+         "state": "unknown",
+         "source": null
+        },
+        "cards": {
+         "state": "unknown",
+         "source": null
+        },
+        "pin": {
+         "state": "unknown",
+         "source": null
+        },
+        "qr": {
+         "state": "unknown",
+         "source": null
+        },
+        "schedules": {
+         "state": "unknown",
+         "source": null
+        }
+       },
+       "events": {
+        "state": {
+         "state": "supported",
+         "source": "observed"
+        },
+        "types": [
+         "ring"
+        ]
+       }
+      }
+     ]
+    }
+   },
+   "expected": {
+    "strict_writer_valid": true,
+    "reader_result": {
+     "station_capabilities": [
+      {
+       "schema_version": 1,
+       "station_id": "example-a",
+       "provider": "example_next",
+       "model": "example-model",
+       "firmware": "demo-fw-1",
+       "checked_at": "2026-12-08T10:00:00Z",
+       "video": {
+        "state": "unknown",
+        "source": null
+       },
+       "snapshot": {
+        "state": "unknown",
+        "source": null
+       },
+       "audio_receive": {
+        "state": "unknown",
+        "source": null
+       },
+       "talk": {
+        "state": "unknown",
+        "source": null
+       },
+       "relays": {
+        "count": null,
+        "control": {
+         "state": "unknown",
+         "source": null
+        }
+       },
+       "writes": {
+        "users": {
+         "state": "unknown",
+         "source": null
+        },
+        "cards": {
+         "state": "unknown",
+         "source": null
+        },
+        "pin": {
+         "state": "unknown",
+         "source": null
+        },
+        "qr": {
+         "state": "unknown",
+         "source": null
+        },
+        "schedules": {
+         "state": "unknown",
+         "source": null
+        }
+       },
+       "events": {
+        "state": {
+         "state": "unknown",
+         "source": null
+        },
+        "types": null
+       }
+      }
+     ]
+    }
+   }
+  },
+  "future_event": {
+   "input": {
+    "result": {
+     "station_capabilities": [
+      {
+       "schema_version": 1,
+       "station_id": "example-a",
+       "provider": "akuvox",
+       "model": "example-model",
+       "firmware": "demo-fw-1",
+       "checked_at": "2026-12-08T10:00:00Z",
+       "video": {
+        "state": "supported",
+        "source": "observed"
+       },
+       "snapshot": {
+        "state": "unknown",
+        "source": null
+       },
+       "audio_receive": {
+        "state": "unknown",
+        "source": null
+       },
+       "talk": {
+        "state": "unknown",
+        "source": null
+       },
+       "relays": {
+        "count": 1,
+        "control": {
+         "state": "unknown",
+         "source": null
+        }
+       },
+       "writes": {
+        "users": {
+         "state": "unknown",
+         "source": null
+        },
+        "cards": {
+         "state": "unknown",
+         "source": null
+        },
+        "pin": {
+         "state": "unknown",
+         "source": null
+        },
+        "qr": {
+         "state": "unknown",
+         "source": null
+        },
+        "schedules": {
+         "state": "unknown",
+         "source": null
+        }
+       },
+       "events": {
+        "state": {
+         "state": "supported",
+         "source": "observed"
+        },
+        "types": [
+         "ring",
+         "future_event_type"
+        ]
+       }
+      }
+     ]
+    }
+   },
+   "expected": {
+    "strict_writer_valid": false,
+    "reader_result": {
+     "station_capabilities": [
+      {
+       "schema_version": 1,
+       "station_id": "example-a",
+       "provider": "akuvox",
+       "model": "example-model",
+       "firmware": "demo-fw-1",
+       "checked_at": "2026-12-08T10:00:00Z",
+       "video": {
+        "state": "supported",
+        "source": "observed"
+       },
+       "snapshot": {
+        "state": "unknown",
+        "source": null
+       },
+       "audio_receive": {
+        "state": "unknown",
+        "source": null
+       },
+       "talk": {
+        "state": "unknown",
+        "source": null
+       },
+       "relays": {
+        "count": 1,
+        "control": {
+         "state": "unknown",
+         "source": null
+        }
+       },
+       "writes": {
+        "users": {
+         "state": "unknown",
+         "source": null
+        },
+        "cards": {
+         "state": "unknown",
+         "source": null
+        },
+        "pin": {
+         "state": "unknown",
+         "source": null
+        },
+        "qr": {
+         "state": "unknown",
+         "source": null
+        },
+        "schedules": {
+         "state": "unknown",
+         "source": null
+        }
+       },
+       "events": {
+        "state": {
+         "state": "supported",
+         "source": "observed"
+        },
+        "types": [
+         "ring"
+        ]
+       }
+      }
+     ]
+    }
+   }
+  }
+ },
+ "arx_vectors": {
+  "missing_metadata": {
+   "origin": "Arx (R3 unified reply 4.4), not one of WisKey's nine",
+   "input": {
+    "result": {
+     "station_capabilities": [
+      {
+       "schema_version": 1,
+       "station_id": "example-a",
+       "provider": "akuvox",
+       "video": {
+        "state": "unknown",
+        "source": null
+       },
+       "snapshot": {
+        "state": "unknown",
+        "source": null
+       },
+       "audio_receive": {
+        "state": "unknown",
+        "source": null
+       },
+       "talk": {
+        "state": "unknown",
+        "source": null
+       },
+       "relays": {
+        "count": 1,
+        "control": {
+         "state": "unknown",
+         "source": null
+        }
+       },
+       "writes": {
+        "users": {
+         "state": "unknown",
+         "source": null
+        },
+        "cards": {
+         "state": "unknown",
+         "source": null
+        },
+        "pin": {
+         "state": "unknown",
+         "source": null
+        },
+        "qr": {
+         "state": "unknown",
+         "source": null
+        },
+        "schedules": {
+         "state": "unknown",
+         "source": null
+        }
+       },
+       "events": {
+        "state": {
+         "state": "supported",
+         "source": "observed"
+        },
+        "types": [
+         "ring"
+        ]
+       }
+      }
+     ]
+    }
+   },
+   "expected": {
+    "strict_writer_valid": false,
+    "reader_result": {
+     "station_capabilities": [
+      {
+       "schema_version": 1,
+       "station_id": "example-a",
+       "provider": "akuvox",
+       "model": null,
+       "firmware": null,
+       "checked_at": null,
+       "video": {
+        "state": "unknown",
+        "source": null
+       },
+       "snapshot": {
+        "state": "unknown",
+        "source": null
+       },
+       "audio_receive": {
+        "state": "unknown",
+        "source": null
+       },
+       "talk": {
+        "state": "unknown",
+        "source": null
+       },
+       "relays": {
+        "count": 1,
+        "control": {
+         "state": "unknown",
+         "source": null
+        }
+       },
+       "writes": {
+        "users": {
+         "state": "unknown",
+         "source": null
+        },
+        "cards": {
+         "state": "unknown",
+         "source": null
+        },
+        "pin": {
+         "state": "unknown",
+         "source": null
+        },
+        "qr": {
+         "state": "unknown",
+         "source": null
+        },
+        "schedules": {
+         "state": "unknown",
+         "source": null
+        }
+       },
+       "events": {
+        "state": {
+         "state": "supported",
+         "source": "observed"
+        },
+        "types": [
+         "ring"
+        ]
+       }
+      }
+     ]
+    }
+   }
+  }
+ },
+ "catalog": {
+  "catalog_commit": "83180e689355d30c0dd771d58a7e75e2e0e3f492",
+  "rows": [
+   {
+    "event_type": "access_granted",
+    "stage": "decision",
+    "attempt": "yes",
+    "final": "decision_only",
+    "physical_proof": "contact_open",
+    "always": [
+     "id",
+     "station_id",
+     "timestamp",
+     "received_at",
+     "time_source",
+     "authentication",
+     "result",
+     "event_type",
+     "recovered",
+     "source",
+     "major",
+     "minor"
+    ],
+    "nullable": [
+     "employee_no",
+     "person_name",
+     "door",
+     "api_door",
+     "card"
+    ],
+    "akuvox_source": [
+     "Valid Card Entered",
+     "Valid Code Entered"
+    ],
+    "akuvox_state": "unknown"
+   },
+   {
+    "event_type": "access_denied",
+    "stage": "decision",
+    "attempt": "yes",
+    "final": "decision_only",
+    "physical_proof": "contact_open",
+    "always": [
+     "id",
+     "station_id",
+     "timestamp",
+     "received_at",
+     "time_source",
+     "authentication",
+     "result",
+     "event_type",
+     "recovered",
+     "source",
+     "major",
+     "minor"
+    ],
+    "nullable": [
+     "employee_no",
+     "person_name",
+     "door",
+     "api_door",
+     "card"
+    ],
+    "akuvox_source": [
+     "Invalid Card Entered",
+     "Invalid Code Entered"
+    ],
+    "akuvox_state": "unknown"
+   },
+   {
+    "event_type": "attempt_limit",
+    "stage": "decision",
+    "attempt": "yes",
+    "final": "reported_denial",
+    "physical_proof": "contact_open",
+    "always": [
+     "id",
+     "station_id",
+     "timestamp",
+     "received_at",
+     "time_source",
+     "authentication",
+     "result",
+     "event_type",
+     "recovered",
+     "source",
+     "major",
+     "minor"
+    ],
+    "nullable": [
+     "employee_no",
+     "person_name",
+     "door",
+     "api_door",
+     "card"
+    ],
+    "akuvox_source": null,
+    "akuvox_state": "unknown"
+   },
+   {
+    "event_type": "door_unlocked",
+    "stage": "relay_report",
+    "attempt": "no",
+    "final": "reported_release",
+    "physical_proof": "contact_open",
+    "always": [
+     "id",
+     "station_id",
+     "timestamp",
+     "received_at",
+     "time_source",
+     "authentication",
+     "result",
+     "event_type",
+     "recovered",
+     "source",
+     "major",
+     "minor"
+    ],
+    "nullable": [
+     "employee_no",
+     "person_name",
+     "door",
+     "api_door",
+     "card"
+    ],
+    "akuvox_source": [
+     "Relay A Triggered",
+     "Relay B Triggered",
+     "Relay C Triggered"
+    ],
+    "akuvox_state": "unknown"
+   },
+   {
+    "event_type": "door_locked",
+    "stage": "relay_report",
+    "attempt": "no",
+    "final": "reported_lock",
+    "physical_proof": "contact_open",
+    "always": [
+     "id",
+     "station_id",
+     "timestamp",
+     "received_at",
+     "time_source",
+     "authentication",
+     "result",
+     "event_type",
+     "recovered",
+     "source",
+     "major",
+     "minor"
+    ],
+    "nullable": [
+     "employee_no",
+     "person_name",
+     "door",
+     "api_door",
+     "card"
+    ],
+    "akuvox_source": [
+     "Relay A Closed",
+     "Relay B Closed",
+     "Relay C Closed"
+    ],
+    "akuvox_state": "unknown"
+   },
+   {
+    "event_type": "contact_open",
+    "stage": "physical",
+    "attempt": "no",
+    "final": "measured",
+    "physical_proof": "mapped_input",
+    "always": [
+     "id",
+     "station_id",
+     "timestamp",
+     "received_at",
+     "time_source",
+     "authentication",
+     "result",
+     "event_type",
+     "recovered",
+     "source",
+     "major",
+     "minor"
+    ],
+    "nullable": [
+     "employee_no",
+     "person_name",
+     "door",
+     "api_door",
+     "card"
+    ],
+    "akuvox_source": [
+     "Input A Triggered",
+     "Input B Triggered",
+     "Input C Triggered"
+    ],
+    "akuvox_state": "unknown"
+   },
+   {
+    "event_type": "contact_closed",
+    "stage": "physical",
+    "attempt": "no",
+    "final": "measured",
+    "physical_proof": "contact_open",
+    "always": [
+     "id",
+     "station_id",
+     "timestamp",
+     "received_at",
+     "time_source",
+     "authentication",
+     "result",
+     "event_type",
+     "recovered",
+     "source",
+     "major",
+     "minor"
+    ],
+    "nullable": [
+     "employee_no",
+     "person_name",
+     "door",
+     "api_door",
+     "card"
+    ],
+    "akuvox_source": [
+     "Input A Closed",
+     "Input B Closed",
+     "Input C Closed"
+    ],
+    "akuvox_state": "unknown"
+   },
+   {
+    "event_type": "unlock_exception",
+    "stage": "fault",
+    "attempt": "exception_report",
+    "final": "unknown",
+    "physical_proof": "contact_open",
+    "always": [
+     "id",
+     "station_id",
+     "timestamp",
+     "received_at",
+     "time_source",
+     "authentication",
+     "result",
+     "event_type",
+     "recovered",
+     "source",
+     "major",
+     "minor"
+    ],
+    "nullable": [
+     "employee_no",
+     "person_name",
+     "door",
+     "api_door",
+     "card"
+    ],
+    "akuvox_source": null,
+    "akuvox_state": "unknown"
+   },
+   {
+    "event_type": "unlock_record",
+    "stage": "audit",
+    "attempt": "log_record",
+    "final": "unknown",
+    "physical_proof": "contact_open",
+    "always": [
+     "id",
+     "station_id",
+     "timestamp",
+     "received_at",
+     "time_source",
+     "authentication",
+     "result",
+     "event_type",
+     "recovered",
+     "source",
+     "major",
+     "minor"
+    ],
+    "nullable": [
+     "employee_no",
+     "person_name",
+     "door",
+     "api_door",
+     "card"
+    ],
+    "akuvox_source": null,
+    "akuvox_state": "unknown"
+   },
+   {
+    "event_type": "door_not_opened",
+    "stage": "fault",
+    "attempt": "exception_report",
+    "final": "reported_exception",
+    "physical_proof": "contact_open",
+    "always": [
+     "id",
+     "station_id",
+     "timestamp",
+     "received_at",
+     "time_source",
+     "authentication",
+     "result",
+     "event_type",
+     "recovered",
+     "source",
+     "major",
+     "minor"
+    ],
+    "nullable": [
+     "employee_no",
+     "person_name",
+     "door",
+     "api_door",
+     "card"
+    ],
+    "akuvox_source": null,
+    "akuvox_state": "unknown"
+   },
+   {
+    "event_type": "door_not_closed",
+    "stage": "fault",
+    "attempt": "exception_report",
+    "final": "reported_exception",
+    "physical_proof": "contact_open",
+    "always": [
+     "id",
+     "station_id",
+     "timestamp",
+     "received_at",
+     "time_source",
+     "authentication",
+     "result",
+     "event_type",
+     "recovered",
+     "source",
+     "major",
+     "minor"
+    ],
+    "nullable": [
+     "employee_no",
+     "person_name",
+     "door",
+     "api_door",
+     "card"
+    ],
+    "akuvox_source": null,
+    "akuvox_state": "unknown"
+   },
+   {
+    "event_type": "ring",
+    "stage": "call",
+    "attempt": "ring_start",
+    "final": "not_final",
+    "physical_proof": "contact_open",
+    "always": [
+     "id",
+     "station_id",
+     "timestamp",
+     "received_at",
+     "time_source",
+     "authentication",
+     "result",
+     "event_type",
+     "recovered",
+     "source"
+    ],
+    "nullable": [
+     "employee_no",
+     "person_name",
+     "door",
+     "api_door",
+     "card",
+     "major",
+     "minor"
+    ],
+    "akuvox_source": [
+     "Make Call"
+    ],
+    "akuvox_state": "unknown"
+   },
+   {
+    "event_type": "unknown",
+    "stage": "audit",
+    "attempt": "unknown",
+    "final": "unknown",
+    "physical_proof": "contact_open",
+    "always": [
+     "id",
+     "station_id",
+     "timestamp",
+     "received_at",
+     "time_source",
+     "authentication",
+     "result",
+     "event_type",
+     "recovered",
+     "source",
+     "major",
+     "minor"
+    ],
+    "nullable": [
+     "employee_no",
+     "person_name",
+     "door",
+     "api_door",
+     "card"
+    ],
+    "akuvox_source": null,
+    "akuvox_state": "unknown"
+   }
+  ],
+  "not_in_v1": [
+   {
+    "event": "tamper",
+    "akuvox_source": [
+     "Break-in Alarm A",
+     "Break-in Alarm B",
+     "Break-in Alarm C"
+    ]
+   },
+   {
+    "event": "hang_up",
+    "akuvox_source": [
+     "Hang Up"
+    ]
+   },
+   {
+    "event": "unlock_from_apartment",
+    "akuvox_source": null
+   }
+  ],
+  "card_rule": {
+   "text": "cardNo 1-32 chars, every code point >= 32; missing or invalid -> null; length 1-4 -> '••••'; length 5-32 -> '••••' + last 4; Akuvox passes no card or PIN field",
+   "examples": [
+    {
+     "provider": "hikvision",
+     "card": null,
+     "shown": null
+    },
+    {
+     "provider": "hikvision",
+     "card": "",
+     "shown": null
+    },
+    {
+     "provider": "hikvision",
+     "card": "7",
+     "shown": "••••"
+    },
+    {
+     "provider": "hikvision",
+     "card": "1234",
+     "shown": "••••"
+    },
+    {
+     "provider": "hikvision",
+     "card": "12345",
+     "shown": "••••2345"
+    },
+    {
+     "provider": "hikvision",
+     "card": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAWXYZ",
+     "shown": "••••WXYZ"
+    },
+    {
+     "provider": "hikvision",
+     "card": "111111111111111111111111111111111",
+     "shown": null
+    },
+    {
+     "provider": "hikvision",
+     "card": "12\n45",
+     "shown": null
+    },
+    {
+     "provider": "hikvision",
+     "card": 12345,
+     "shown": null
+    },
+    {
+     "provider": "akuvox",
+     "card": "12345678",
+     "shown": null
+    },
+    {
+     "provider": "akuvox",
+     "card": "1234",
+     "shown": null
+    }
+   ]
+  }
+ }
+}

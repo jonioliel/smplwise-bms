@@ -75,7 +75,9 @@
        "source": "observed",
        "requires_call": null
       }
-     }
+     },
+     "read_only": true,
+     "health_source": "akuvox_diagnostics_sensor"
     },
     {
      "station_id": "example-b",
@@ -147,7 +149,9 @@
        "source": "observed",
        "requires_call": null
       }
-     }
+     },
+     "read_only": false,
+     "health_source": "hikvision_health_get"
     }
    ]
   },
@@ -225,7 +229,9 @@
        "source": "observed",
        "requires_call": null
       }
-     }
+     },
+     "read_only": true,
+     "health_source": "akuvox_diagnostics_sensor"
     }
    ]
   },
@@ -301,7 +307,9 @@
        "source": null,
        "requires_call": null
       }
-     }
+     },
+     "read_only": false,
+     "health_source": null
     },
     {
      "station_id": "example-d",
@@ -369,7 +377,9 @@
        "source": null,
        "requires_call": null
       }
-     }
+     },
+     "read_only": false,
+     "health_source": null
     }
    ]
   },
@@ -447,7 +457,9 @@
        "source": "observed",
        "requires_call": null
       }
-     }
+     },
+     "read_only": false,
+     "health_source": "hikvision_health_get"
     }
    ]
   },
@@ -523,7 +535,9 @@
        "source": null,
        "requires_call": null
       }
-     }
+     },
+     "read_only": false,
+     "health_source": "hikvision_health_get"
     }
    ]
   },
@@ -599,7 +613,9 @@
        "source": null,
        "requires_call": null
       }
-     }
+     },
+     "read_only": true,
+     "health_source": "akuvox_diagnostics_sensor"
     }
    ]
   },

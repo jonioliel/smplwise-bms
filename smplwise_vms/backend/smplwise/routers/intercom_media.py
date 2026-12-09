@@ -44,6 +44,7 @@ from ..config import Settings
 from ..db import Database, retry_locked
 from ..errors import ApiError
 from ..rbac import INSTALLATION, Principal, authorize, require
+from ..services import akuvox_readonly
 from ..services import intercom_authority as ia
 from ..services import intercom_media as im
 from ..services import intercom_sync
@@ -365,6 +366,8 @@ def talk_start(request: Request, auth: ia.Authority = Depends(_gate(CALL)), stat
     if not auth.station(CALL, station_id):
         audit(conn, actor=principal, action=CALL, decision="denied", resource_type="intercom_station", resource_id=station_id, reason="station_scope", request_id=rid)
         raise ApiError(403, "forbidden", "אין הרשאה לדבר עם העמדה הזו.", details={"permission": CALL})
+    if (refusal := akuvox_readonly.read_only_refusal(settings, station_id)) is not None:
+        raise _refuse(conn, principal, station_id, rid, refusal)  # AKUVOX-READONLY-2610: no talk at a read-only station
     if im.media_mode(conn) != "video_talk":
         raise _refuse(conn, principal, station_id, rid, ApiError(409, "intercom_talk_off", "דיבור מתוך המסך כבוי בהגדרות."))
     if feed_state != "ready":
