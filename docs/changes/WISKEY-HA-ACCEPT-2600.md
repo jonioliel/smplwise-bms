@@ -368,9 +368,19 @@ The first source delivery ran to the end in 23 minutes (HA 2026.11.1, Python 3.1
 crash telemetry beside it): the vendor's full regression job FAIL (8904 tests, 382 failures, 490 errors, 77 skipped), its
 focused job PASS (14 groups, 214 tests, no failures), its rollback job not part of that delivery. No sandbox, network or
 permission error appears in the vendor log; the vendor tests reference a macOS-only path hundreds of times. Result
-published to the vendor INBOX by the lead's process. Collecting fix found on the way: files listed in the vendor's own
+published to the vendor INBOX. Collecting fix found on the way: files listed in the vendor's own
 `SHA256SUMS` with an unrecognised type (e.g. `fixtures/SOURCES.json`) were not copied into the result; now every
 vendor-listed file and `COMMAND_VECTORS.json` is collected (self-test extended).
+
+### The full round (09.12, four vendor runs back to back, 23-25 min each)
+
+Four deliveries ran one after another in system-user mode with the crash telemetry beside each run (one fsynced line
+every 15 s: load, MemAvailable, SwapFree, PSI memory, package temperature; lowest MemAvailable 8.2 GB, no host fault).
+In every run the full regression fails with the same pattern (382 failures, 490 errors), the focused groups all pass,
+and test by test nothing went from pass to fail between consecutive deliveries; the last delivery's rollback job passes
+(4 tests). Each result folder, with the telemetry log, went to the vendor's release folder and one line per run went to
+its INBOX. Not supported by the harness yet: the vendor's extra config-flow input (`FLOW.json`, reported NOT_RUN) and a
+supplemental vendor script that must run inside the same sandbox after the main one (next round).
 
 ### Installed on the runner (user sw, `~/wiskey-accept`, mode 700; no sudo used)
 
