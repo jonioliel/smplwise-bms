@@ -107,3 +107,62 @@ All run on the developer PC (Windows, Python 3.12 venv, Node 24):
 
 Run the previous version: the rows written stay ordinary `ha` events (types `line` / `field` / `person` / `vehicle` / `motion` /
 `tamper`), `details.camera_link` is ignored by older code, `ATTR_ALLOW` only trims what is mirrored. No schema change.
+
+## Review fixes (Fable 09.12)
+
+Branch `pilot/EVENTS-NONHIK-FIX-2600`, cut from `pilot/EVENTS-NONHIK-2600` (`60da8ae25`). Source: findings 1, 7 and 14 of the
+2.60.0 rows review (`private/planning/review_2600_fable.md`, not in the repository). All in
+`smplwise_vms/backend/smplwise/services/correlation.py`; tests in `smplwise_vms/backend/tests/test_events_nonhik_2600.py`. No
+migration, no setting, no frontend change. Where this section and the sections above disagree, this section is current.
+
+1. **HIGH (#1) - a Hikvision name is final.** When `NVR_ENTITY_RE` matches the entity id, `entity_camera` returns the name rule's
+   answer and stops, also when that answer is no camera (the channel is not in the catalogue or is disabled). Before, such an event
+   fell through to the device rule and was stored on another channel of the same recorder (`camera_link: "device"`), and the start-up
+   backfill did the same to stored events. The device rule now also requires that EVERY camera entity of the device resolves to the
+   same one catalogue camera (`camera_cards.link_ha_cameras`); one unresolved or different camera entity names none, and the area
+   rule does not step in then (the device is known, its camera is not).
+2. **MEDIUM (#7) - the area rule only for a camera's entity.** Rules 2 and 3 apply only when the entity's own registry device has a
+   camera entity. The "or an `event.*` entity of a camera kind" branch is **dropped for every kind**, not only for `motion`: an alarm
+   panel's `intrusion`, a radar's `person` or a PIR's `motion` event entity is not evidence of a camera, and a wrong camera is worse
+   than none. Such occurrences are still timeline events, with their own name and no camera. The area rule now applies only when
+   none of the device's camera entities is in the catalogue (a camera added to Home Assistant and, separately, to Arx).
+3. **LOW (#14) - backfill limited in time.** In `backfill_ha_event_cameras` the device and area rules name a camera only for an event
+   that occurred at or after the camera's `cameras.created_at` (the field exists, migration 0001). An event without a parsable time,
+   or a camera without one, gets no camera. The Hikvision name rule is not limited (unchanged since before 2.60).
+4. **LOW (#14) - volume.** The alert stream's fold is reused (`events_ingest.store_alert`): an occurrence of an `event.*` entity whose
+   same entity and VMS type was last seen within `DEDUP_WINDOW_S` (30 s, the alert stream's constant, imported) is added to that row
+   (`count` + 1, `ended_at` = the newest occurrence) instead of a new row. An occurrence no later than the row's last one is already
+   counted and ignored. The lookup reads the rows of the last 10 minutes (`BURST_MAX_S`, the `occurred_at` index), so a burst longer
+   than that starts a new row. Only `event.*` occurrences fold; state transitions (`binary_sensor`, locks, covers) are unchanged.
+   A merged occurrence returns the updated row, so rules run on it again; `rule_alerts` is unique per rule and event
+   (`idx_rule_alerts_once`), so a burst fires a rule once, as for the alert stream.
+
+### Tests (PC, real results)
+
+Developer PC (Windows, `C:\cloude\smplwisebms\.venv` Python 3.12, `SW_WIRE_STRICT=1`), run from `smplwise_vms/backend`, one group at a time:
+
+- Five new tests (`-k review`): `test_review_1_a_hikvision_name_of_a_disabled_channel_names_no_camera` (through the record path and
+  the backfill), `test_review_1_device_rule_needs_every_camera_entity_of_the_device`, `test_review_7_a_sensor_event_entity_gets_no_area_camera`,
+  `test_review_14_backfill_names_a_camera_only_for_events_after_the_camera_existed`, `test_review_14_repeats_of_one_entity_and_type_fold_into_count`.
+  Fail-before (row sources at `60da8ae25`, new tests only): 5 failed / 5, each on the finding's own assertion (channel 1 named by
+  `device`; channel 1 named for the recorder's event entity; the PIR on the area camera; backfill 2 instead of 1; 4 rows instead of 1).
+- Two existing tests changed their expectation on purpose: `test_area_rule_names_the_areas_only_camera` (an event entity without a
+  device no longer gets the area camera, #7) and `test_backfill_attaches_stored_events_by_area` (the event's device now has a camera
+  entity, and the camera's `created_at` is before the event, #7 / #14).
+- Pass-after: `tests/test_events_nonhik_2600.py` - 44 passed (39 + 5 new), 0 failed.
+- Related backend files: `test_events_nonhik_2600 test_camera_card test_correlation test_correlation_helper_2440 test_db_contention
+  test_devices test_ha_event_camera test_ha_events_list test_ha_sync_1000 test_health_report_char_2450 test_home_screen test_media_sync
+  test_notify_sensors test_rules test_schedules_mirror test_spatial_search test_startup_warmup_2421 test_singletons_registered
+  test_ingest_lock_bound` in one run: 274 passed, 1 skipped, 1 failed (53 min, the PC loaded by other agents' test runs). The failure
+  is the wall-clock bound `test_ingest_lock_bound::test_backlog_is_written_alert_by_alert_and_other_writers_get_the_lock_between`
+  (one alert-stream transaction 1.36 s > 1.0 s; its 30 000-row seed held the lock 14 s), on `events_ingest` code this fix does not
+  change. Rerun alone: `tests/test_ingest_lock_bound.py` 6 passed.
+- NOT_RUN: ruff (not installed in the PC venv; the runner's lane), the full backend suite, the gate. No frontend file changed, so no
+  frontend test was rerun.
+
+### Limits after the fixes
+
+- The area rule still trusts that a Home Assistant camera device not in the catalogue and the area's one catalogue camera are the
+  same physical camera (review #7, "related"); it holds only when the area has the cameras of one device and one catalogue camera.
+- The backfill limit uses the camera's catalogue time, not when it was placed in its area or when its Home Assistant entity got its
+  device / area; a camera moved to another area later can still be named for events between its creation and the move.

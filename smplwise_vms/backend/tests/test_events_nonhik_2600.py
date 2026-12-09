@@ -178,10 +178,11 @@ def test_area_rule_names_the_areas_only_camera(app):
     _entity(app, "event.garden_line", domain="event", device_id="dev-onvif", area="garden")
     e = _record(app, _line("event.garden_line", "2026-12-08T09:00:00+00:00"), _line("event.garden_line", "2026-12-08T10:00:00+00:00"))
     assert e["camera_id"] == cam and e["channel"] == 1 and e["details"]["camera_link"] == "area"
-    # an event entity with no device of its own, in the same area, of a camera kind: the area's camera too
+    # review 2600 #7: an event entity with no device of its own (so no camera entity on it), in the same area, of a camera kind:
+    # NOT the area's camera - only an entity whose own device has a camera entity gets one
     _entity(app, "event.garden_person", domain="event", area="garden")
     p = _record(app, _line("event.garden_person", "2026-12-08T09:00:00+00:00", event_type="person"), _line("event.garden_person", "2026-12-08T10:00:00+00:00", event_type="person"))
-    assert p["camera_id"] == cam and p["type"] == "person"
+    assert p["camera_id"] is None and p["type"] == "person"
 
 
 def test_area_rule_is_conservative(app, nvr):
@@ -217,14 +218,16 @@ def test_hikvision_names_still_win(app, nvr):
 
 
 def test_backfill_attaches_stored_events_by_area(app):
-    # events recorded before the camera was placed in the area: the start-up pass names it, and says why
+    # events recorded before the camera was placed in the area (but after it joined the catalogue): the start-up pass names it, and says why
     _entity(app, "event.garden_line", domain="event", device_id="dev-onvif", area="garden")
     e = _record(app, _line("event.garden_line", "2026-12-08T09:00:00+00:00"), _line("event.garden_line", "2026-12-08T10:00:00+00:00"))
     assert e["camera_id"] is None
     _entity(app, "binary_sensor.garden_gate", domain="binary_sensor", device_id="dev-gate", area="garden")
     g = _record(app, _st("binary_sensor.garden_gate", "off", device_class="door"), _st("binary_sensor.garden_gate", "on", "2026-12-08T10:00:00+00:00", device_class="door"))
+    _entity(app, "camera.garden_onvif", domain="camera", device_id="dev-onvif", area="garden", platform="onvif")  # review 2600 #7: the event's device is a camera
     cam = _standalone(app, "garden")
     with app.state.db.connection() as conn:
+        conn.execute("UPDATE cameras SET created_at = '2026-12-08T09:00:00Z' WHERE id = ?", (cam,))  # review 2600 #14: in the catalogue before the event
         assert correlation.backfill_ha_event_cameras(conn) == 1
         row = conn.execute("SELECT camera_id, channel, details_json FROM events WHERE id = ?", (e["id"],)).fetchone()
         gate = conn.execute("SELECT camera_id FROM events WHERE id = ?", (g["id"],)).fetchone()
@@ -244,3 +247,75 @@ def test_correlation_lists_the_event_entity_and_labels_its_type(app):
     assert "event.yard_line" in [x["entity_id"] for x in out["entities"]], "the event entity is a tracked sensor in the time-only view"
     link = next(x for x in out["links"] if x.get("event_id") == e["id"])
     assert link["label"] == "מצלמת חצר חציית קו: line_crossed" and link["type"] == "line"
+
+
+# ------------------------------------------------------------------ review fixes (Fable 09.12, review_2600_fable.md findings 1, 7, 14)
+
+def _disable(app, camera_id: str) -> None:
+    with app.state.db.connection() as conn:
+        conn.execute("UPDATE cameras SET enabled = 0 WHERE id = ?", (camera_id,))
+
+
+def test_review_1_a_hikvision_name_of_a_disabled_channel_names_no_camera(app, nvr):
+    # a recorder with channels 1 and 2, channel 2 disabled in Arx: channel 2's line event is NOT channel 1's (by the device rule)
+    _disable(app, nvr[2])
+    eid = "binary_sensor.ds_7616nxi_k2_d_2_linedetection"
+    _entity(app, eid, domain="binary_sensor", device_id="dev-nvr", area="lobby", platform="hikvision")
+    with app.state.db.connection() as conn:
+        assert correlation.entity_camera(conn, eid, "binary_sensor", "motion") == (None, None, None)
+    e = _record(app, _st(eid, "off", device_class="motion"), _st(eid, "on", "2026-12-08T10:00:00+00:00", device_class="motion"))
+    assert e["camera_id"] is None and e["channel"] is None and "camera_link" not in e["details"]
+    with app.state.db.connection() as conn:
+        assert correlation.backfill_ha_event_cameras(conn) == 0, "the start-up pass does not name channel 1 either"
+        assert conn.execute("SELECT camera_id FROM events WHERE id = ?", (e["id"],)).fetchone()["camera_id"] is None
+
+
+def test_review_1_device_rule_needs_every_camera_entity_of_the_device(app, nvr):
+    # the recorder's device: channel 2's camera entity no longer resolves (disabled), channel 1's does - still not "one camera"
+    _disable(app, nvr[2])
+    _entity(app, "event.nvr_line", domain="event", device_id="dev-nvr", area="lobby")
+    e = _record(app, _line("event.nvr_line", "2026-12-08T09:00:00+00:00"), _line("event.nvr_line", "2026-12-08T10:00:00+00:00"))
+    assert e["camera_id"] is None and "camera_link" not in e["details"], "neither the device rule nor the area rule names channel 1"
+
+
+def test_review_7_a_sensor_event_entity_gets_no_area_camera(app):
+    # an MQTT PIR's motion event entity, on a device without a camera, in an area with one camera
+    _standalone(app, "hall")
+    _entity(app, "event.hall_pir_motion", domain="event", device_id="dev-pir", area="hall")
+    pir = lambda at: _st("event.hall_pir_motion", at, at, device_class="motion", event_type="motion", event_types=["motion"])  # noqa: E731
+    e = _record(app, pir("2026-12-08T09:00:00+00:00"), pir("2026-12-08T10:00:00+00:00"))
+    assert e["type"] == "motion" and e["camera_id"] is None and "camera_link" not in e["details"]
+    # an alarm panel's intrusion event entity (no device camera) is not the area camera's either
+    _entity(app, "event.hall_alarm", domain="event", device_id="dev-alarm", area="hall")
+    a = _record(app, _line("event.hall_alarm", "2026-12-08T09:00:00+00:00", event_type="intrusion"), _line("event.hall_alarm", "2026-12-08T10:00:00+00:00", event_type="intrusion"))
+    assert a["type"] == "field" and a["camera_id"] is None
+
+
+def test_review_14_backfill_names_a_camera_only_for_events_after_the_camera_existed(app):
+    _entity(app, "event.garden_line", domain="event", device_id="dev-onvif", area="garden")
+    old = _record(app, _line("event.garden_line", "2026-12-08T07:00:00+00:00"), _line("event.garden_line", "2026-12-08T08:00:00+00:00"))
+    new = _record(app, _line("event.garden_line", "2026-12-08T09:30:00+00:00"), _line("event.garden_line", "2026-12-08T10:00:00+00:00"))
+    assert old["camera_id"] is None and new["camera_id"] is None
+    _entity(app, "camera.garden_onvif", domain="camera", device_id="dev-onvif", area="garden", platform="onvif")
+    cam = _standalone(app, "garden")
+    with app.state.db.connection() as conn:
+        conn.execute("UPDATE cameras SET created_at = '2026-12-08T09:00:00Z' WHERE id = ?", (cam,))
+        assert correlation.backfill_ha_event_cameras(conn) == 1
+        got = {r["id"]: r["camera_id"] for r in conn.execute("SELECT id, camera_id FROM events WHERE id IN (?, ?)", (old["id"], new["id"])).fetchall()}
+    assert got == {old["id"]: None, new["id"]: cam}, "an event from before the camera was in the catalogue keeps no camera"
+
+
+def test_review_14_repeats_of_one_entity_and_type_fold_into_count(app):
+    eid = "event.yard_line"
+    times = ["2026-12-08T10:00:00+00:00", "2026-12-08T10:00:05+00:00", "2026-12-08T10:00:20+00:00", "2026-12-08T10:00:45+00:00"]
+    rows = [_record(app, _line(eid, a), _line(eid, b)) for a, b in zip(["2026-12-08T09:00:00+00:00", *times], times)]
+    assert len({r["id"] for r in rows}) == 1, "repeats within the window are one row"
+    last = rows[-1]
+    assert last["count"] == 4 and last["occurred_at"] == "2026-12-08T10:00:00Z" and last["ended_at"] == "2026-12-08T10:00:45Z"
+    assert _record(app, _line(eid, "2026-12-08T10:00:00+00:00"), _line(eid, "2026-12-08T10:00:20+00:00")) is None, "an occurrence already counted is not counted again"
+    person = _record(app, _line(eid, times[-1]), _line(eid, "2026-12-08T10:00:50+00:00", event_type="person"))
+    assert person["id"] != last["id"] and person["count"] == 1, "another type is its own row"
+    later = _record(app, _line(eid, "2026-12-08T10:00:50+00:00"), _line(eid, "2026-12-08T10:01:30+00:00"))
+    assert later["id"] != last["id"] and later["count"] == 1, "45 s after the last one: a new row"
+    with app.state.db.connection(mode="read") as conn:
+        assert conn.execute("SELECT COUNT(*) FROM events WHERE source = 'ha'").fetchone()[0] == 3

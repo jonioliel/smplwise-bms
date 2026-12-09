@@ -14,7 +14,7 @@ import uuid
 from typing import Any
 
 from ..db import now_iso
-from .events_ingest import row_to_event
+from .events_ingest import DEDUP_WINDOW_S, row_to_event
 from .timeutil import iso_utc, parse_utc
 
 DOOR_CLASSES = {"door", "opening", "garage_door", "window", "gate"}
@@ -196,11 +196,35 @@ def record_event_occurrence(conn: sqlite3.Connection, old: dict[str, Any], new: 
     key = f"ha:{eid}:{occurred}"
     if conn.execute("SELECT 1 FROM events WHERE dedup_key = ?", (key,)).fetchone():
         return None
+    burst = _open_burst(conn, eid, kind, at)
+    if burst is not None:
+        last = parse_utc(burst["ended_at"] or burst["occurred_at"])
+        if at <= last:
+            return None  # already counted in this burst (the same occurrence heard again)
+        conn.execute("UPDATE events SET count = count + 1, ended_at = ? WHERE id = ?", (occurred, burst["id"]))
+        return row_to_event(conn.execute("SELECT * FROM events WHERE id = ?", (burst["id"],)).fetchone())
     et = str(event_type)[:120] if event_type else None
     details = {"entity_id": eid, "name": name, "domain": "event", "device_class": attrs.get("device_class"), "event_type": et, "from": None, "to": et,
                "availability": None, "area": attrs.get("area_id")}
     return _insert_ha_event(conn, eid, "event", kind, f"event.{et or attrs.get('device_class') or ''}".rstrip(".")[:160], occurred, EVENT_SEVERITY.get(kind, "info"), details, key)
 
+
+BURST_WINDOW_S = DEDUP_WINDOW_S  # review 2600 #14: the alert stream's merge window (events_ingest.store_alert)
+BURST_MAX_S = 600  # the lookup reads the rows of the last 10 minutes only (idx_events_time); a longer burst starts a new row
+
+
+def _open_burst(conn: sqlite3.Connection, eid: str, kind: str, at: dt.datetime) -> sqlite3.Row | None:
+    """Review 2600 #14: the stored occurrence of the same event entity and VMS type last seen within BURST_WINDOW_S of this one -
+    the alert stream's fold (events_ingest.store_alert: `count` + 1, `ended_at` = the newest occurrence) for an `event.*` entity,
+    so a camera that reports a line crossing every few seconds writes one row per burst, not one per occurrence."""
+    since_seen = iso_utc(at - dt.timedelta(seconds=BURST_WINDOW_S))
+    since_start = iso_utc(at - dt.timedelta(seconds=BURST_MAX_S))
+    return conn.execute(
+        "SELECT id, occurred_at, ended_at FROM events WHERE source = 'ha' AND type = ? AND occurred_at >= ? AND occurred_at <= ? "
+        "AND COALESCE(ended_at, occurred_at) >= ? AND json_extract(details_json, '$.entity_id') = ? AND json_extract(details_json, '$.domain') = 'event' "
+        "ORDER BY occurred_at DESC LIMIT 1",
+        (kind, since_start, iso_utc(at), since_seen, eid),
+    ).fetchone()
 
 
 NVR_ENTITY_RE = re.compile(r"_(\d{1,2})_(motiondetection|linedetection|fielddetection|regionentrance|regionexiting|scenechangedetection|shelteralarm|videoloss)$")
@@ -248,45 +272,51 @@ def _area_camera(conn: sqlite3.Connection, area_id: str, links: dict[str, dict[s
 
 def entity_camera(conn: sqlite3.Connection, entity_id: str, domain: str, kind: str | None, links: dict[str, dict[str, Any]] | None = None) -> tuple[str | None, int | None, str | None]:
     """(camera id, channel, how) of a Home Assistant entity's event; (None, None, None) when no camera can be named for sure.
-    1. the Hikvision integration's names (`<device>_<channel>_<event>`, nvr_entity_camera) - how None, as before 2.60;
-    2. EVENTS-NONHIK-2600, "device": the entity's registry device has camera entities that are ONE catalogue camera (a device with
-       several catalogue cameras - a recorder - names none);
-    3. EVENTS-NONHIK-2600, "area": the entity comes from a camera (its device has a camera entity, or it is an `event.*` entity of a
-       camera kind) and its area holds exactly one catalogue camera (_area_camera).
-    A door contact, lock or motion sensor on a device without a camera never gets an area camera: its event keeps its own name.
-    `links`: camera_cards.link_ha_cameras, when the caller already has it (the backfill)."""
-    cam, ch = nvr_entity_camera(conn, entity_id)
-    if cam:
+    1. the Hikvision integration's names (`<device>_<channel>_<event>`, nvr_entity_camera) - how None, as before 2.60. When the
+       name matches, its answer is final, also when it is none (review 2600 #1: a channel that is not in the catalogue, or is
+       disabled, must not fall through to the device rule and land on another channel of the same recorder);
+    2. EVENTS-NONHIK-2600, "device": EVERY camera entity of the entity's registry device resolves to the same ONE catalogue camera
+       (review 2600 #1). A recorder's device (several cameras), or a device with one camera entity that is not that camera, names none;
+    3. EVENTS-NONHIK-2600, "area": the entity's own device has camera entities, none of them in the catalogue (an ONVIF / other
+       make camera added to Home Assistant and, separately, to Arx), and its area holds exactly one catalogue camera (_area_camera).
+    Only an entity whose own device has a camera entity gets a camera by rule 2 or 3 (review 2600 #7): a door contact, a lock, a
+    motion sensor or a PIR / alarm `event.*` entity on a device without a camera keeps its own name, whatever its event type.
+    `kind` is kept for the callers; no rule reads it any more. `links`: camera_cards.link_ha_cameras, when the caller already has it."""
+    if NVR_ENTITY_RE.search(entity_id or ""):
+        cam, ch = nvr_entity_camera(conn, entity_id)
         return cam, ch, None
     row = conn.execute("SELECT device_id, area_id FROM ha_entities WHERE entity_id = ?", (entity_id,)).fetchone()
-    if row is None:
+    if row is None or not row["device_id"]:
         return None, None, None
     device_cams = [r["entity_id"] for r in conn.execute(
-        "SELECT entity_id FROM ha_entities WHERE domain = 'camera' AND removed_at IS NULL AND device_id = ? ORDER BY entity_id", (row["device_id"],)).fetchall()] if row["device_id"] else []
-    if not device_cams and not (domain == "event" and kind in CAMERA_EVENT_KINDS):
-        return None, None, None
+        "SELECT entity_id FROM ha_entities WHERE domain = 'camera' AND removed_at IS NULL AND device_id = ? ORDER BY entity_id", (row["device_id"],)).fetchall()]
+    if not device_cams:
+        return None, None, None  # review 2600 #7: not a camera's entity
     if links is None:
         from .camera_cards import link_ha_cameras
 
         links = link_ha_cameras(conn)
-    on_device = _linked(links, device_cams)
-    if len(on_device) > 1:
-        return None, None, None  # a recorder's device: several cameras, no way to tell which one
+    resolved = [str(links[e]["camera_id"]) if e in links and links[e].get("camera_id") else None for e in device_cams]
+    named = {c for c in resolved if c}
     channels = _camera_rows(conn)
-    if len(on_device) == 1:
-        cid = next(iter(on_device))
-        return (cid, channels[cid], "device") if cid in channels else (None, None, None)
+    if named:
+        if len(named) == 1 and None not in resolved:
+            cid = next(iter(named))
+            return (cid, channels[cid], "device") if cid in channels else (None, None, None)
+        return None, None, None  # a recorder's device, or a camera entity of the device that is not that camera: no way to tell
     cid = _area_camera(conn, row["area_id"], links) if row["area_id"] else None
     return (cid, channels[cid], "area") if cid and cid in channels else (None, None, None)
 
 
 def backfill_ha_event_cameras(conn: sqlite3.Connection) -> int:
     """One pass over stored HA events without a camera: the name rule, and (EVENTS-NONHIK-2600) the device and area rules of
-    entity_camera, resolved once per entity (the camera links once per pass)."""
+    entity_camera, resolved once per entity (the camera links once per pass). The device and area rules name a camera only for
+    an event that occurred at or after the camera's `created_at` (review 2600 #14); the name rule is not limited (as before 2.60)."""
     n = 0
     links: dict[str, dict[str, Any]] | None = None
     seen: dict[tuple[str, str], tuple[str | None, int | None, str | None]] = {}
-    for r in conn.execute("SELECT id, type, details_json FROM events WHERE source = 'ha' AND camera_id IS NULL").fetchall():
+    created: dict[str, dt.datetime | None] | None = None
+    for r in conn.execute("SELECT id, type, occurred_at, details_json FROM events WHERE source = 'ha' AND camera_id IS NULL").fetchall():
         try:
             details = json.loads(r["details_json"] or "{}")
         except ValueError:
@@ -303,6 +333,14 @@ def backfill_ha_event_cameras(conn: sqlite3.Connection) -> int:
                 links = link_ha_cameras(conn)
             seen[cache_key] = entity_camera(conn, eid, domain, r["type"], links)
         cam, ch, how = seen[cache_key]
+        if cam and how:
+            # review 2600 #14: the device and area rules read today's registry and areas; an event from before the camera
+            # joined the catalogue (cameras.created_at) was not that camera's, so it keeps no camera
+            if created is None:
+                created = {c["id"]: _parse_or_none(c["created_at"]) for c in conn.execute("SELECT id, created_at FROM cameras").fetchall()}
+            since, at = created.get(cam), _parse_or_none(r["occurred_at"])
+            if since is None or at is None or at < since:
+                continue
         if cam:
             if how:
                 conn.execute("UPDATE events SET camera_id = ?, channel = ?, details_json = json_set(details_json, '$.camera_link', ?) WHERE id = ?", (cam, ch, how, r["id"]))
@@ -310,6 +348,13 @@ def backfill_ha_event_cameras(conn: sqlite3.Connection) -> int:
                 conn.execute("UPDATE events SET camera_id = ?, channel = ? WHERE id = ?", (cam, ch, r["id"]))
             n += 1
     return n
+
+def _parse_or_none(value: Any) -> dt.datetime | None:
+    try:
+        return parse_utc(str(value or ""))
+    except (ValueError, TypeError):
+        return None
+
 
 def _stored_event_types(row: sqlite3.Row) -> list[Any]:
     """The event types an `event.*` entity's mirrored attributes carry (ha_sync.ATTR_ALLOW keeps `event_type` / `event_types`)."""
