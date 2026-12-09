@@ -71,7 +71,18 @@ saved the three `app.android_*` settings.
 
 ## Tests (this PC, 2026-12-09)
 
-See the table in the final report of the task; summarised here after the runs.
+| What | Result |
+|---|---|
+| Backend, `SW_WIRE_STRICT=1` (main checkout venv): `test_app_download`, `test_stage_apk` (new), `test_settings_patch_audit_order`, `test_settings_nav_pref`, `test_settings_cards_accordion_2402`, `test_settings_intercom_cards_2401`, `test_docs_config_consistency`, `test_supervisor_build_check`, `test_remote_access`, `test_security_review_220`, `test_local_auth_inventory`, `test_wire_ratchet_2480`, `test_wire_route_coverage_2460`, `test_wire_routers_e_2480`, `test_wire_drift_2550` (final tree) | 364 passed, 2 skipped (no staged APK in this worktree; symlinks not permitted on this host) |
+| `scripts/stage_apk.py` checks against the real APKs in `private/android/` (read only, apksigner 35.0.0 + Temurin on PATH; nothing staged) | 2.1.1 release: accepted; `--version 2.1.0`: refused (versionName mismatch); another pinned digest: refused; the debug APK: refused (debug certificate). The AXML reader read versionName 2.1.1 from both |
+| `tsc --noEmit -p tsconfig.json`; `npm run typecheck` (tests + scripts); `npm run lint` | 0 errors / exit 0 / exit 0 |
+| `node scripts/i18n_missing_keys.mjs --ratchet` | no ratchet change (`docs/i18n/EN_RATCHET.json` unchanged; kept count 873) |
+| Playwright `-c playwright.unit.config.ts`: `unit-android-download`, `unit-fix-phonekey-2570` (from the ANDROID-212 merge), `unit-android-app`, `unit-i18n-en-ratchet-2490` | 65 passed |
+| Playwright `evidence-android-download.spec.ts` on a Vite dev server (localhost), `--workers=1` | desktop 12 passed, mobile 12 passed (incl. the new built-in default test) |
+| `scripts/gen_wire_types.py`, `scripts/api_inventory.py` | `wire-settings.ts` regenerated; inventory unchanged |
+| Tablet project, pixel baselines, full gate on the runner | NOT_RUN |
+| Screenshot of the Settings "older version" line | NOT_RUN (covered by the pure `supersededNotice` unit test and tsc only) |
+| A real Android phone downloading 2.1.2 from the sign-in page | NOT_RUN (owner step) |
 
 ## Known limits
 
