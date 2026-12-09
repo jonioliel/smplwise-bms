@@ -133,6 +133,8 @@ export class SwField extends LitElement {
       --_cgap: 10px;
       --_cchev: 16px;
       --_cring: 2px;
+      --_cshadow: 0 3px 8px -3px color-mix(in srgb, var(--sw-accent) 42%, transparent), 0 1px 2px color-mix(in srgb, var(--sw-text) 10%, transparent);
+      --_cfocus: 0 0 0 4px color-mix(in srgb, var(--sw-accent) 24%, transparent), 0 4px 10px -4px color-mix(in srgb, var(--sw-accent) 45%, transparent);
     }
     :host([capsule][dd-size='sm']) {
       --_ch: 38px;
@@ -159,7 +161,7 @@ export class SwField extends LitElement {
       border: var(--_cring) solid var(--sw-accent);
       border-radius: var(--sw-r-pill);
       background: linear-gradient(180deg, var(--sw-surface-solid) 0%, color-mix(in srgb, var(--sw-accent) 11%, var(--sw-surface-solid)) 100%);
-      box-shadow: 0 3px 8px -3px color-mix(in srgb, var(--sw-accent) 42%, transparent), 0 1px 2px color-mix(in srgb, var(--sw-text) 10%, transparent);
+      box-shadow: var(--_cshadow);
       color: var(--sw-text);
       font-size: var(--_cfs);
       font-weight: var(--sw-fw-semibold);
@@ -186,7 +188,41 @@ export class SwField extends LitElement {
     :host([capsule]) ::slotted(select:focus-visible),
     :host([capsule]) ::slotted(select:focus) {
       border-color: var(--sw-accent);
-      box-shadow: 0 0 0 4px color-mix(in srgb, var(--sw-accent) 24%, transparent), 0 4px 10px -4px color-mix(in srgb, var(--sw-accent) 45%, transparent);
+      box-shadow: var(--_cfocus);
+    }
+    /* CAMWALL-ONE-ROW-2600: the SMALL capsule select is drawn --_ch (38 px) tall inside its 44 px hit box, as the small capsule dropdown
+       draws its pill (the chip's ::before): the two small capsules are alike and the touch target stays 44 px. The select itself is the
+       transparent hit box; the pill, its ring and its focus ring are the box's ::before. (md / lg are 46 / 58 px: unchanged; the phone's
+       bar under 768 px is unchanged too.) */
+    @media (min-width: 768px) {
+      :host([capsule][dd-size='sm']) .box {
+        isolation: isolate;
+      }
+      :host([capsule][dd-size='sm']) .box::before {
+        content: '';
+        position: absolute;
+        z-index: -1;
+        inset-inline: 0;
+        inset-block-start: 50%;
+        block-size: var(--_ch);
+        translate: 0 -50%;
+        box-sizing: border-box;
+        border: var(--_cring) solid var(--sw-accent);
+        border-radius: var(--sw-r-pill);
+        background: linear-gradient(180deg, var(--sw-surface-solid) 0%, color-mix(in srgb, var(--sw-accent) 11%, var(--sw-surface-solid)) 100%);
+        box-shadow: var(--_cshadow);
+        pointer-events: none;
+      }
+      :host([capsule][dd-size='sm']) .box:focus-within::before {
+        box-shadow: var(--_cfocus);
+      }
+      :host([capsule][dd-size='sm']) ::slotted(select),
+      :host([capsule][dd-size='sm']) ::slotted(select:focus),
+      :host([capsule][dd-size='sm']) ::slotted(select:focus-visible) {
+        border-color: transparent;
+        background: transparent;
+        box-shadow: none;
+      }
     }
     .ci,
     .cv {

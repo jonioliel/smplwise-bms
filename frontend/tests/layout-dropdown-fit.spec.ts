@@ -8,7 +8,9 @@ import { skinsUnderTest } from './helpers/frozen-skins';
 //   1. every dropdown label fits whole: a sw-dropdown's `.txt` has scrollWidth <= clientWidth (and scrollHeight <= clientHeight when it wrapped),
 //      a capsule select's selected text measures <= its content box; no text-overflow ellipsis anywhere in the controls;
 //   2. all the capsule controls of the screen share the same height, ring width, radius, base font size / weight and the 44 px touch target
-//      (the label may shrink inside the control - the control's own base size is what is compared);
+//      (the label may shrink inside the control - the control's own base size is what is compared). CAMWALL-ONE-ROW-2600 (owner 09.12):
+//      from 768 px the wall's toolbar on the title's row is the compact one - its capsules are the small size, alike among themselves - and
+//      the shell's chips keep the size of the user's dropdown dial, alike among themselves: the two sets are compared each on its own;
 //   3. the page has no horizontal overflow.
 // WALL-PHONE-TOOLBAR-2401: the phone toolbar's labelled mode (ui.wall_phone_bar = labels) is the one with labels to fit; the default icon row has
 // no label on its keys (evidence-mobile-wall-kiosk.spec.ts guards it).
@@ -51,6 +53,8 @@ async function mock(page: Page, size: string) {
 
 interface Control {
   kind: 'dropdown' | 'select';
+  /** 'toolbar' = the wall's desktop toolbar (768 px and up, the compact capsules); 'screen' = the rest (the shell's chips, the phone bar) */
+  group: string;
   name: string;
   fits: boolean;
   fitState: string;
@@ -77,7 +81,7 @@ function readControls(): Control[] {
         const cs = getComputedStyle(chip);
         const fits = txt.scrollWidth <= txt.clientWidth + 0.5 && txt.scrollHeight <= txt.clientHeight + 3;
         out.push({
-          kind: 'dropdown', name: chip.getAttribute('aria-label') || '?', fits, fitState: txt.getAttribute('data-fit') || 'none',
+          kind: 'dropdown', group: innerWidth >= 768 && el.closest('sw-page[actions-inline]') ? 'toolbar' : 'screen', name: chip.getAttribute('aria-label') || '?', fits, fitState: txt.getAttribute('data-fit') || 'none',
           ellipsis: getComputedStyle(txt).textOverflow === 'ellipsis',
           height: Math.max(parseFloat(before.height), 0) + 0, ring: before.borderTopWidth, radius: before.borderTopLeftRadius,
           baseFont: cs.fontSize, baseWeight: cs.fontWeight,
@@ -95,9 +99,15 @@ function readControls(): Control[] {
         const w = canvas.measureText(sel.selectedOptions[0]?.textContent?.trim() ?? '').width;
         const ref = getComputedStyle(el);
         out.push({
-          kind: 'select', name: sel.getAttribute('aria-label') || '?', fits: w <= avail + 0.5, fitState: sel.getAttribute('data-fit') || 'none',
+          kind: 'select', group: innerWidth >= 768 && el.closest('sw-page[actions-inline]') ? 'toolbar' : 'screen', name: sel.getAttribute('aria-label') || '?', fits: w <= avail + 0.5, fitState: sel.getAttribute('data-fit') || 'none',
           ellipsis: cs.textOverflow === 'ellipsis',
-          height: sel.getBoundingClientRect().height, ring: cs.borderTopWidth, radius: cs.borderTopLeftRadius,
+          // the drawn pill: the select itself, or - the small capsule at 768 px and up (CAMWALL-ONE-ROW-2600) - the field box's ::before,
+          // drawn --_ch tall inside the select's 44 px hit box, as the small capsule dropdown draws its chip
+          ...(() => {
+            const pill = getComputedStyle(el.shadowRoot!.querySelector('.box')!, '::before');
+            const drawn = pill.content !== 'none' && pill.content !== 'normal';
+            return { height: drawn ? parseFloat(pill.height) : sel.getBoundingClientRect().height, ring: drawn ? pill.borderTopWidth : cs.borderTopWidth, radius: drawn ? pill.borderTopLeftRadius : cs.borderTopLeftRadius };
+          })(),
           baseFont: ref.getPropertyValue('--_cfs').trim(), baseWeight: cs.fontWeight,
           dim: `text ${Math.round(w)} in ${Math.round(avail)} font ${cs.fontSize}`,
         });
@@ -145,8 +155,11 @@ for (const skin of SKINS) {
         if (c.ellipsis) problems.push(`${skin} ${w}px: "${c.name}" has an ellipsis`);
       }
       const key = (c: Control) => `${Math.round(c.height)}|${c.ring}|${c.radius}|${c.baseFont}|${c.baseWeight}`;
-      const alike = controls.filter((c) => !c.name.startsWith('TOUCH'));
-      if (new Set(alike.map(key)).size !== 1) problems.push(`${skin} ${w}px: the capsules differ: ${alike.map((c) => `${c.name} [${key(c)}]`).join('  vs  ')}`);
+      for (const group of ['screen', 'toolbar']) {
+        const alike = controls.filter((c) => !c.name.startsWith('TOUCH') && c.group === group);
+        if (new Set(alike.map(key)).size > 1) problems.push(`${skin} ${w}px: the capsules differ (${group}): ${alike.map((c) => `${c.name} [${key(c)}]`).join('  vs  ')}`);
+      }
+      if (w >= 768) expect(controls.filter((c) => c.group === 'toolbar').length, `${w}px: the toolbar's compact capsules`).toBeGreaterThanOrEqual(2);
       const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       if (over > 0) problems.push(`${skin} ${w}px: horizontal page overflow ${over}px`);
       if (w === 411) await shot(page, skin);
