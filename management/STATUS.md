@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-09T18:12:49.764245+00:00
+Generated: 2026-12-09T21:18:12.497411+00:00
 
-Tasks: 890 | Requirements: 1004 | Tests: 1021 | Screens: 32
+Tasks: 893 | Requirements: 1007 | Tests: 1024 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -11,15 +11,15 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 ## Status counts
 - BACKLOG: 12
 - BLOCKED: 27
-- DONE: 534
-- IN_PROGRESS: 9
-- REVIEW: 308
+- DONE: 535
+- IN_PROGRESS: 8
+- REVIEW: 311
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 35
-- V1: 795
+- V1: 798
 - V2: 29
 - V3: 3
 
@@ -936,7 +936,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [REVIEW-2600B-FIXES](tasks/REVIEW-2600B-FIXES.md) | V1 | REVIEW | Three LOW findings of the 2.60.0 review (part b): WebRTC-from-outside verdict, phone sheet Tab order, camera card title | — |
 | [AREA-PHONE-CAMS-FIRST-2600](tasks/AREA-PHONE-CAMS-FIRST-2600.md) | V1 | REVIEW | On a phone, an area's cameras come before its other cards (a setting), plus four AREA-CAMS-PAGING review fixes | — |
 | [RECORDER-PUSH-HELP-2600](tasks/RECORDER-PUSH-HELP-2600.md) | V1 | REVIEW | In-app setup steps for recorder event push (port 18091, events mode, alarm-server address) | — |
-| [RELEASE-2600-ALL](tasks/RELEASE-2600-ALL.md) | V1 | IN_PROGRESS | RELEASE-2600-ALL - the 2.60.0 combined release (2.59.0 plus the 2.60 and 2.61-numbered rows merged into the train) | — |
+| [RELEASE-2600-ALL](tasks/RELEASE-2600-ALL.md) | V1 | DONE | RELEASE-2600-ALL - the 2.60.0 combined release (2.59.0 plus the 2.60 and 2.61-numbered rows merged into the train) | — |
 | [AKUVOX-READONLY-2610](tasks/AKUVOX-READONLY-2610.md) | V1 | REVIEW | An installed Akuvox station, read only | — |
 | [ANDROID-211](tasks/ANDROID-211.md) | V1 | REVIEW | SmplWise Arx Android app 2.1.1 (the phone key that Arx 2.58 asks for) | — |
 | [WISKEY-HA-ACCEPT-2600](tasks/WISKEY-HA-ACCEPT-2600.md) | V1 | REVIEW | Vendor HA acceptance runs on the Arx runner instead of GitHub Actions | — |
@@ -944,4 +944,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [ENTRY-DIET-2610](tasks/ENTRY-DIET-2610.md) | V1 | REVIEW | Entry bundle diet: the settings navigation chrome in a lazy chunk (about 28 KB off the entry) | — |
 | [SETTINGS-NAV-ROOM-2610](tasks/SETTINGS-NAV-ROOM-2610.md) | V1 | REVIEW | Settings column: upkeep and diagnostics rows in their own group (תחזוקה ואבחון) | — |
 | [ANDROID-STAGE-2610](tasks/ANDROID-STAGE-2610.md) | V1 | REVIEW | Offer the signed Android app 2.1.1 on the sign-in page with the new-signature note | — |
+| [ANDROID-212](tasks/ANDROID-212.md) | V1 | REVIEW | Android app 2.1.2: phone-key create guard and fingerprint-bound setKeyId (review 2.61 M4, L7-L9) | — |
+| [ANDROID-DEFAULT-URL-2610](tasks/ANDROID-DEFAULT-URL-2610.md) | V1 | REVIEW | The sign-in page offers the signed Android app 2.1.2 from the GitHub release by default | — |
+| [FOLLOWUPS-2610](tasks/FOLLOWUPS-2610.md) | V1 | REVIEW | 2.60 review follow-ups L3, L4, L8 and the Akuvox read-only open questions 2 and 3 | — |
 | [RELEASE-2610-ALL](tasks/RELEASE-2610-ALL.md) | V1 | IN_PROGRESS | RELEASE-2610-ALL - the 2.61.0 combined release (2.60.0 plus the 2.61 rows) | — |

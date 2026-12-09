@@ -37504,7 +37504,7 @@
     "test_ids": [
       "AT-RELEASE-2600-ALL-1"
     ],
-    "status": "IN_PROGRESS",
+    "status": "DONE",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -37517,10 +37517,11 @@
       "Train merges, version bump, bilingual changelog, UI rebuild, the release gate on the runner; the tag and the publish are the lead's after the owner's approval"
     ],
     "evidence": [
-      "2026-12-09 (REGISTRY-2590-2610): release/2600-all assembled (26 rows merged, head 77536d535 at registration, six merges of release/2590-all). Release pending: version bump, UI rebuild and the release gate NOT_RUN; nothing tagged or published. Contents, merge log, PC results, runner plan and open questions in docs/changes/RELEASE-2600-ALL.md."
+      "2026-12-09 (REGISTRY-2590-2610): release/2600-all assembled (26 rows merged, head 77536d535 at registration, six merges of release/2590-all). Release pending: version bump, UI rebuild and the release gate NOT_RUN; nothing tagged or published. Contents, merge log, PC results, runner plan and open questions in docs/changes/RELEASE-2600-ALL.md.",
+      "2026-12-10 (RELEASE-2610-ALL): 2.60.0 released 2026-12-09, tag v2.60.0 = dbb0bdb34 (rebuilt UI 1ff517684 at fe94199fc), after targeted gate run 2600r2: 0 test failures, 2 static failures fixed in 4f5fd31b0 and verified on the PC (docs/changes/RELEASE-2600-ALL.md section 13). Closed."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "dbb0bdb34",
     "actual_cost_usd": null
   },
   {
@@ -37792,6 +37793,120 @@
     "actual_cost_usd": null
   },
   {
+    "id": "ANDROID-212",
+    "title": "Android app 2.1.2: phone-key create guard and fingerprint-bound setKeyId (review 2.61 M4, L7-L9)",
+    "epic": "SECURITY",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "The Android app 2.1.2 (versionName 2.1.2, versionCode 6, signed with the same release key as 2.1.1 so 2.1.1 updates in place) runs one phone-key creation at a time and activates only the key the server registered by its fingerprint; the page keeps the old key until the server confirmed the new one; merged into the 2.61.0 train through ANDROID-DEFAULT-URL-2610, change note docs/changes/ANDROID-212.md."
+    ],
+    "requirement_ids": [
+      "R-ANDROID-212-1"
+    ],
+    "test_ids": [
+      "AT-ANDROID-212-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/ANDROID-212 (cut from pilot/ANDROID-211), change note docs/changes/ANDROID-212.md, unit tests; the signed APK is a GitHub release asset, never committed"
+    ],
+    "evidence": [
+      "2026-12-09 (RELEASE-2610-ALL): Registered. Head 6a9df2ff7 merged into release/2610-all through pilot/ANDROID-DEFAULT-URL-2610 (merge 14a6288db). Train note docs/changes/RELEASE-2610-ALL.md. Acceptance test NOT_RUN as a catalog record (the PC checks are in the change note and docs/changes/RELEASE-2610-ALL.md)."
+    ],
+    "owner": null,
+    "commit": "6a9df2ff7",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "ANDROID-DEFAULT-URL-2610",
+    "title": "The sign-in page offers the signed Android app 2.1.2 from the GitHub release by default",
+    "epic": "SECURITY",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "With no saved download address and no bundled APK, GET /auth/app-download offers the built-in default (the GitHub release asset of app 2.1.2 with version, size and SHA-256, builtin: true); a saved address wins only when its version is not older, and settings say when it is superseded; review 2.61 M1-M3 and H1 folded in; merged into the 2.61.0 train (release/2610-all), change note docs/changes/ANDROID-DEFAULT-URL-2610.md."
+    ],
+    "requirement_ids": [
+      "R-ANDROID-DEFAULT-URL-2610-1"
+    ],
+    "test_ids": [
+      "AT-ANDROID-DEFAULT-URL-2610-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/ANDROID-DEFAULT-URL-2610 (with pilot/ANDROID-212 merged in), change note docs/changes/ANDROID-DEFAULT-URL-2610.md, tests"
+    ],
+    "evidence": [
+      "2026-12-09 (RELEASE-2610-ALL): Registered. Head 1f71b3c42 merged into release/2610-all at 14a6288db. Train note docs/changes/RELEASE-2610-ALL.md. Acceptance test NOT_RUN as a catalog record (the PC checks are in the change note and docs/changes/RELEASE-2610-ALL.md)."
+    ],
+    "owner": null,
+    "commit": "1f71b3c42",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "FOLLOWUPS-2610",
+    "title": "2.60 review follow-ups L3, L4, L8 and the Akuvox read-only open questions 2 and 3",
+    "epic": "SECURITY",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Dropdown tabs in placement 3 no longer cover the camera wall controls (the controls move under the title when there is no room); a no-change phone layout save keeps the automatic layout; a help line says the computer wall always uses the small controls; automations and scenes that unlock a read-only station's lock carry the station_read_only warning and stay refused at run, enable and apply; the acceptance page explains the read-only station; merged into the 2.61.0 train (release/2610-all), change note docs/changes/FOLLOWUPS-2610.md."
+    ],
+    "requirement_ids": [
+      "R-FOLLOWUPS-2610-1"
+    ],
+    "test_ids": [
+      "AT-FOLLOWUPS-2610-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/FOLLOWUPS-2610, change note docs/changes/FOLLOWUPS-2610.md, backend test_followups_2610, unit and evidence specs"
+    ],
+    "evidence": [
+      "2026-12-09 (RELEASE-2610-ALL): Registered. Head 58a4f1537 merged into release/2610-all at 24d0db566. Train note docs/changes/RELEASE-2610-ALL.md. Acceptance test NOT_RUN as a catalog record (the PC checks are in the change note and docs/changes/RELEASE-2610-ALL.md)."
+    ],
+    "owner": null,
+    "commit": "58a4f1537",
+    "actual_cost_usd": null
+  },
+  {
     "id": "RELEASE-2610-ALL",
     "title": "RELEASE-2610-ALL - the 2.61.0 combined release (2.60.0 plus the 2.61 rows)",
     "epic": "RELEASE",
@@ -37823,7 +37938,8 @@
       "Train merges, version bump, bilingual changelog, UI rebuild, the release gate on the runner; the tag and the publish are the lead's after the owner's approval"
     ],
     "evidence": [
-      "2026-12-09 (RELEASE-2610-ALL): Registered. release/2610-all assembled on the PC from release/2600-all fe94199fc: ENTRY-DIET-2610, SETTINGS-NAV-ROOM-2610, ANDROID-STAGE-2610 (with ANDROID-211), AKUVOX-READONLY-2610 and REGISTRY-2590-2610 merged. Version bump, UI rebuild and the release gate NOT_RUN; nothing tagged or published. Train note docs/changes/RELEASE-2610-ALL.md. Acceptance test NOT_RUN as a catalog record (the PC checks are in docs/changes/RELEASE-2610-ALL.md)."
+      "2026-12-09 (RELEASE-2610-ALL): Registered. release/2610-all assembled on the PC from release/2600-all fe94199fc: ENTRY-DIET-2610, SETTINGS-NAV-ROOM-2610, ANDROID-STAGE-2610 (with ANDROID-211), AKUVOX-READONLY-2610 and REGISTRY-2590-2610 merged. Version bump, UI rebuild and the release gate NOT_RUN; nothing tagged or published. Train note docs/changes/RELEASE-2610-ALL.md. Acceptance test NOT_RUN as a catalog record (the PC checks are in docs/changes/RELEASE-2610-ALL.md).",
+      "2026-12-10 (RELEASE-2610-ALL): ANDROID-DEFAULT-URL-2610 (with ANDROID-212) and FOLLOWUPS-2610 merged; v2.60.0 (dbb0bdb34) merged in; version bumped to 2.61.0 (23e1d4ab1, CHANGELOG head 2.61.0 dated 2026-12-10). UI rebuild and the release gate on the runner NOT_RUN yet; nothing tagged or published. PC checks in docs/changes/RELEASE-2610-ALL.md."
     ],
     "owner": null,
     "commit": null,

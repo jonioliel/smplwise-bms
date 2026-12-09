@@ -17095,5 +17095,53 @@
     "test_ids": [
       "AT-RELEASE-2610-ALL-1"
     ]
+  },
+  {
+    "id": "R-ANDROID-212-1",
+    "title": "Android app 2.1.2: phone-key create guard and fingerprint-bound setKeyId (review 2.61 M4, L7-L9)",
+    "statement": "The Android app 2.1.2 (versionName 2.1.2, versionCode 6, signed with the same release key as 2.1.1 so 2.1.1 updates in place) runs one phone-key creation at a time and activates only the key the server registered by its fingerprint; the page keeps the old key until the server confirmed the new one; merged into the 2.61.0 train through ANDROID-DEFAULT-URL-2610, change note docs/changes/ANDROID-212.md.",
+    "task_ids": [
+      "ANDROID-212"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-ANDROID-212-1"
+    ]
+  },
+  {
+    "id": "R-ANDROID-DEFAULT-URL-2610-1",
+    "title": "The sign-in page offers the signed Android app 2.1.2 from the GitHub release by default",
+    "statement": "With no saved download address and no bundled APK, GET /auth/app-download offers the built-in default (the GitHub release asset of app 2.1.2 with version, size and SHA-256, builtin: true); a saved address wins only when its version is not older, and settings say when it is superseded; review 2.61 M1-M3 and H1 folded in; merged into the 2.61.0 train (release/2610-all), change note docs/changes/ANDROID-DEFAULT-URL-2610.md.",
+    "task_ids": [
+      "ANDROID-DEFAULT-URL-2610"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-ANDROID-DEFAULT-URL-2610-1"
+    ]
+  },
+  {
+    "id": "R-FOLLOWUPS-2610-1",
+    "title": "2.60 review follow-ups L3, L4, L8 and the Akuvox read-only open questions 2 and 3",
+    "statement": "Dropdown tabs in placement 3 no longer cover the camera wall controls (the controls move under the title when there is no room); a no-change phone layout save keeps the automatic layout; a help line says the computer wall always uses the small controls; automations and scenes that unlock a read-only station's lock carry the station_read_only warning and stay refused at run, enable and apply; the acceptance page explains the read-only station; merged into the 2.61.0 train (release/2610-all), change note docs/changes/FOLLOWUPS-2610.md.",
+    "task_ids": [
+      "FOLLOWUPS-2610"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-FOLLOWUPS-2610-1"
+    ]
   }
 ]
