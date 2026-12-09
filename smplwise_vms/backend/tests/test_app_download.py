@@ -326,6 +326,110 @@ def test_admin_url_overrides_the_bundled_file(bundled):
     assert _offer(bundled)["android"]["bundled"] is True
 
 
+# ---- ANDROID-OFFER-SWITCH-2610 (owner decision 2026-12-09): "Offer the app download on the sign-in page" -------------------------
+
+OFF = {"android": None}
+
+
+def test_offer_switch_defaults_on_and_offers_the_builtin_default(arx):  # noqa: F811
+    arx.bind("dev-joni", "system_admin")
+    admin = TestClient(arx.app)
+    s = admin.get("/api/v1/settings").json()
+    assert s["settings"]["app.android_offer"] == "true"
+    assert app_download.DEFAULTS[app_download.KEY_OFFER] == "true"
+    assert _offer(arx) == DEFAULT_OFFER
+    # switched on explicitly: the same
+    assert _patch(admin, {"app.android_offer": "true"}).status_code == 200
+    assert _offer(arx) == DEFAULT_OFFER
+
+
+def test_offer_switch_off_offers_nothing_instead_of_the_builtin_default(arx):  # noqa: F811
+    arx.bind("dev-joni", "system_admin")
+    admin = TestClient(arx.app)
+    r = _patch(admin, {"app.android_offer": "false"})
+    assert r.status_code == 200
+    assert r.json()["settings"]["app.android_offer"] == "false"
+    assert r.json()["android_download"] == {"source": "off", "offered_version": "", "saved_version": "", "superseded": False}
+    pub = arx.client.get("/arx/api/v1/auth/app-download")
+    assert pub.status_code == 200 and pub.json() == OFF and pub.headers["cache-control"] == "no-store"
+    # back on: the default again
+    assert _patch(admin, {"app.android_offer": "true"}).status_code == 200
+    assert _offer(arx) == DEFAULT_OFFER
+
+
+def test_offer_switch_off_hides_a_saved_address(arx):  # noqa: F811
+    arx.bind("dev-joni", "system_admin")
+    admin = TestClient(arx.app)
+    assert _patch(admin, {"app.android_url": "https://downloads.example.com/arx-9.apk", "app.android_version": "9.0.0"}).status_code == 200
+    assert _offer(arx)["android"]["url"] == "https://downloads.example.com/arx-9.apk"
+    r = _patch(admin, {"app.android_offer": "false"})
+    assert r.json()["android_download"] == {"source": "off", "offered_version": "", "saved_version": "9.0.0", "superseded": False}
+    assert _offer(arx) == OFF
+    # the saved address is kept, and offered again once the switch is back on
+    assert admin.get("/api/v1/settings").json()["settings"]["app.android_url"] == "https://downloads.example.com/arx-9.apk"
+    assert _patch(admin, {"app.android_offer": "true"}).status_code == 200
+    assert _offer(arx)["android"]["url"] == "https://downloads.example.com/arx-9.apk"
+
+
+def test_offer_switch_off_hides_the_bundled_file_and_closes_its_route(bundled):
+    bundled.bind("dev-joni", "system_admin")
+    admin = TestClient(bundled.app)
+    assert _offer(bundled)["android"]["bundled"] is True
+    assert bundled.client.get("/arx/api/v1/auth/app-download/file").status_code == 200
+    assert _patch(admin, {"app.android_offer": "false"}).status_code == 200
+    assert _offer(bundled) == OFF
+    assert bundled.client.get("/arx/api/v1/auth/app-download/file").status_code == 404
+    assert bundled.client.head("/arx/api/v1/auth/app-download/file").status_code == 404
+    assert admin.get("/api/v1/settings").json()["android_download"]["source"] == "off"
+    assert _patch(admin, {"app.android_offer": "true"}).status_code == 200
+    assert _offer(bundled)["android"]["bundled"] is True
+    assert bundled.client.get("/arx/api/v1/auth/app-download/file").status_code == 200
+
+
+@pytest.mark.parametrize("bad", ["off", "no", "", "False", True, False, 0])
+def test_offer_switch_value_is_validated(arx, bad):  # noqa: F811
+    arx.bind("dev-joni", "system_admin")
+    admin = TestClient(arx.app)
+    assert _patch(admin, {"app.android_offer": bad}).status_code == 422, bad
+    assert _offer(arx) == DEFAULT_OFFER
+
+
+def test_offer_switch_normalize_refuses_anything_but_true_or_false():
+    for good in ("true", "false"):
+        changes = {app_download.KEY_OFFER: good}
+        app_download.normalize(changes)
+        assert changes == {app_download.KEY_OFFER: good}
+    for bad in ("on", "", None, 1):
+        with pytest.raises(app_download.ApiError) as exc:
+            app_download.normalize({app_download.KEY_OFFER: bad})
+        assert exc.value.status == 422
+
+
+def test_offer_switch_only_system_configure_may_change_it(arx):  # noqa: F811
+    arx.bind("dev-dana", "viewer")
+    r = TestClient(arx.app).patch("/api/v1/settings", json={"app.android_offer": "false"}, headers={"X-SW-Dev-User": "dana"})
+    assert r.status_code == 403
+    assert _offer(arx) == DEFAULT_OFFER
+    assert [json.loads(a["details_json"] or "{}").get("app.android_offer") for a in arx.audit("settings.update")] == []
+
+
+def test_offer_switch_change_is_audited(arx):  # noqa: F811
+    arx.bind("dev-joni", "system_admin")
+    admin = TestClient(arx.app)
+    assert _patch(admin, {"app.android_offer": "false"}).status_code == 200
+    assert _patch(admin, {"app.android_offer": "true"}).status_code == 200
+    rows = [a for a in arx.audit("settings.update") if "app.android_offer" in json.loads(a["details_json"] or "{}")]
+    assert [json.loads(a["details_json"])["app.android_offer"] for a in rows] == ["false", "true"]
+    assert all(a["decision"] == "allowed" and a["actor_user_id"] == "dev-joni" and a["resource_type"] == "installation" for a in rows)
+
+
+def test_a_corrupt_offer_switch_row_reads_as_on(arx):  # noqa: F811
+    arx.setting("app.android_offer", "garbage")
+    assert _offer(arx) == DEFAULT_OFFER
+    arx.setting("app.android_offer", "false")
+    assert _offer(arx) == OFF
+
+
 def test_file_route_is_rate_limited(bundled):
     codes = [bundled.client.head("/arx/api/v1/auth/app-download/file", headers={"CF-Connecting-IP": "198.51.100.9"}).status_code for _ in range(8)]
     assert codes[:6] == [200] * 6 and codes[6:] == [429, 429]

@@ -1466,6 +1466,8 @@ export const en = {
   'מוצגת במסך הכניסה רק למי שנכנס ממכשיר Android. ריק = האפליקציה החתומה מ־GitHub; כתובת עם גרסה ישנה יותר או בלי תווית גרסה לא תוצג.': 'Shown on the sign-in screen only to those signing in from an Android device. Empty = the signed app from GitHub; an address with an older version or no version label is not offered.',
   'לכתובת השמורה אין תווית גרסה; מוצעת גרסה {v}': 'The saved address has no version label; version {v} is offered instead',
   'הכתובת השמורה מציעה גרסה ישנה; מוצעת גרסה {v}': 'The saved address offers an older version; version {v} is offered instead',
+  'הצג הורדת אפליקציה בדף הכניסה': 'Offer the app download on the sign-in page',
+  'כבוי: דף הכניסה לא מציע את האפליקציה': 'Off: the sign-in page does not offer the app',
   'כתובת הורדה': 'Download address',
   'https בלבד': 'https only',
   'תווית גרסה': 'Version label',

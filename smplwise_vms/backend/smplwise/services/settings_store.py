@@ -595,7 +595,8 @@ DEFAULTS: dict[str, str] = {
     # CR-017 (אוטומציות · סצנות · סקריפטים, docs/architecture/AUTOMATIONS_API.md 3.1 row 23): every option of the feature, one settings tab. The JSON-valued
     # keys are read back as objects / lists (services/automation_settings.py validates them). The bridge's delegation switch is NOT here: it is read-only state.
     **automation_settings.DEFAULTS,
-    # 2026-10-06 (owner): the Android app download offer on the sign-in page; empty address = nothing is offered (services/app_download.py)
+    # 2026-10-06 (owner): the Android app download offer on the sign-in page (services/app_download.py); empty address = the built-in
+    # default (ANDROID-DEFAULT-URL-2610); `app.android_offer` "false" = nothing is offered at all (ANDROID-OFFER-SWITCH-2610, default "true")
     **app_download.DEFAULTS,
     # 2.4.4 (owner 2026-10-10): CR-021 self-update switch - "true" (default, today's behaviour) | "false": POST /system/update/apply is
     # refused (409 self_update_disabled) and the Updates page says so. The check, the interval, the platform restart and an update
