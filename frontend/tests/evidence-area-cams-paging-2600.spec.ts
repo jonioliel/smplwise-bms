@@ -236,7 +236,10 @@ test.describe('AREA-CAMS-PAGING-2600: 128 camera cards in one area', () => {
     const pager = a.locator('sw-pager[data-area-cam-pager]');
     await expect(pager).toBeVisible();
     await expect.poll(() => mounted(page).count(), { timeout: 15_000 }).toBeGreaterThan(0);
+    // the page holds what fits under the area's header and other cards: nothing scrolls (the slot page shrinks by any overflow)
+    await expect.poll(() => overflow(page), { timeout: 15_000, message: 'no scroll on the phone' }).toBeLessThanOrEqual(1);
     const n = await mounted(page).count();
+    expect(n).toBeGreaterThanOrEqual(1);
     expect(n).toBeLessThanOrEqual(PAGE_MAX);
     // the camera slots fit one screen: the cards of the page span no more than the viewport
     const span = await a.locator('devices-camera-card').evaluateAll((els) => {
@@ -244,15 +247,14 @@ test.describe('AREA-CAMS-PAGING-2600: 128 camera cards in one area', () => {
       return Math.max(...rs.map((r) => r.bottom)) - Math.min(...rs.map((r) => r.top));
     });
     expect(span).toBeLessThanOrEqual(page.viewportSize()!.height);
-    // and the page itself does not grow with the cameras: what scrolls is at most the area's own header and cards above them
     const over = await overflow(page);
-    expect(over, 'no 128-camera scroll').toBeLessThan(page.viewportSize()!.height);
     const range = await a.locator('[data-area-cam-range]').getAttribute('data-area-cam-range');
     testInfo.annotations.push({ type: 'phone', description: `${n} cards a page, overflow ${over}px, range ${range}` });
     await shot(page, 'area-cams-phone-p1', testInfo.project.name);
     await pager.locator('[data-pager-next]').click();
     await expect(a.locator('[data-area-cam-range]')).not.toHaveAttribute('data-area-cam-range', range!);
     expect(await mounted(page).count()).toBeLessThanOrEqual(n);
+    expect(await overflow(page)).toBeLessThanOrEqual(1);
     await shot(page, 'area-cams-phone-p2', testInfo.project.name);
   });
 });

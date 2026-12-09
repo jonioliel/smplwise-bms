@@ -722,6 +722,9 @@ export class DevicesArea extends LitElement {
   private bandCams: Set<string> | null | undefined = undefined;
   @state() private camPage = 0;
   @state() private camAvail = Math.max(240, window.innerHeight - 220);
+  /** The visible page area camAvail was last measured from, and the rAF of the overflow trim (trimCamPage). */
+  private camBase = 0;
+  private camTrimRaf = 0;
   /** What the last render drew (the pager, the keys and the swipe read it). */
   private cams: { mode: CamMode; order: string[]; pages: number; page: number; from: number; to: number } = { mode: 'all', order: [], pages: 1, page: 0, from: 0, to: 0 };
   private swipeFrom: { x: number; y: number; id: number } | null = null;
@@ -815,6 +818,20 @@ export class DevicesArea extends LitElement {
     return this.rowsMemo.get(this.detail, this.extra);
   }
 
+  /** AREA-CAMS-PAGING-2600: what sits above the camera slots (the area's header, its other cards) takes part of the page: when the
+   * drawn page still overflows its scroll parent, the slots' height shrinks by the overflow (fewer cameras a page, never under one)
+   * until nothing scrolls. A new page size (resize, rotation) starts over from the whole visible area (updated). */
+  private trimCamPage = () => {
+    this.camTrimRaf = 0;
+    if (this.cams.mode !== 'slots' || !this.isConnected) return;
+    const sc = scrollParentOf(this) ?? (document.scrollingElement as HTMLElement | null);
+    if (!sc) return;
+    const over = sc.scrollHeight - sc.clientHeight;
+    if (over <= 4) return;
+    const next = Math.max(0, this.camAvail - over - 8);
+    if (next < this.camAvail) this.camAvail = next;
+  };
+
   protected updated() {
     if (this.getAttribute('data-fit') !== String(this.fit)) this.setAttribute('data-fit', String(this.fit));
     this.toggleAttribute('data-pages', this.bandsOn());
@@ -822,8 +839,12 @@ export class DevicesArea extends LitElement {
     // AREA-CAMS-PAGING-2600: a camera slot page takes at most the visible page area (less the room of a sticky bar)
     if (this.cams.mode === 'slots') {
       const sc = scrollParentOf(this);
-      const avail = Math.max(160, Math.round((sc?.clientHeight || window.innerHeight) - 24));
-      if (Math.abs(avail - this.camAvail) > 8) this.camAvail = avail;
+      const base = Math.max(160, Math.round((sc?.clientHeight || window.innerHeight) - 24));
+      if (Math.abs(base - this.camBase) > 8) {
+        this.camBase = base;
+        this.camAvail = base;
+      }
+      if (!this.camTrimRaf) this.camTrimRaf = window.requestAnimationFrame(this.trimCamPage);
     }
     if (!this.fitRaf) this.fitRaf = window.requestAnimationFrame(this.measureFit);
     // the layout arrives after the area: fetch what its custom cards / main strips list that is not this area's own
@@ -1416,6 +1437,8 @@ export class DevicesArea extends LitElement {
     this.stop?.();
     this.stop = null;
     this.reloads.cancel();
+    window.cancelAnimationFrame(this.camTrimRaf);
+    this.camTrimRaf = 0;
     // CR-FE-NITS-2442 (06:TIMER-1): the badge's timer goes with the screen, and so does the badge it would have hidden
     window.clearTimeout(this.flashTimer);
     this.flashTimer = 0;
