@@ -9,7 +9,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field, field_validator
 
-from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn
+from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn, settings_of
 from ..db import get_setting, get_settings_many  # noqa: F401 - get_settings_many: kept as this module's attribute (tests patch it)
 from ..rbac import INSTALLATION, Principal, authorize, require
 from . import settings_patch
@@ -438,12 +438,18 @@ def _capacity_info(conn: sqlite3.Connection) -> dict[str, Any]:
     return {"nvr_channels": channels, "warnings": warnings}
 
 
+def _android_download(conn: sqlite3.Connection, request: Request) -> dict[str, Any]:
+    """ANDROID-DEFAULT-URL-2610 (editors only): which Android app the sign-in page offers and whether a saved address lost."""
+    return {"android_download": app_download.admin_status(conn, settings_of(request).downloads_dir)}
+
+
 @router.get("/settings", **wire(W.SettingsSettings))
-def get_settings(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+def get_settings(request: Request, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     can_edit = authorize(conn, principal, "system.configure", INSTALLATION).allowed
     from .search import search_allowed
 
-    return {"settings": read_settings(conn, private=can_edit), "can_edit": can_edit, "search_allowed": search_allowed(conn, principal), **_capacity_info(conn)}
+    return {"settings": read_settings(conn, private=can_edit), "can_edit": can_edit, "search_allowed": search_allowed(conn, principal), **_capacity_info(conn),
+            **(_android_download(conn, request) if can_edit else {})}
 
 
 @router.patch("/settings", **wire(W.SettingsPatchSettings))
@@ -451,4 +457,4 @@ def patch_settings(body: SettingsPatch, request: Request, principal: Principal =
     require(conn, principal, "system.configure", INSTALLATION)
     patch = settings_patch.Patch(conn, request, principal, {k: v for k, v in body.model_dump(by_alias=True).items() if v is not None})
     settings_patch.apply(patch)  # every check in its order, then the store, the followers and the audit rows (routers/settings_patch)
-    return {"settings": read_settings(conn, private=True), "can_edit": True, **_capacity_info(conn)}
+    return {"settings": read_settings(conn, private=True), "can_edit": True, **_capacity_info(conn), **_android_download(conn, request)}

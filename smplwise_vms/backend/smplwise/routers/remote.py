@@ -1,7 +1,7 @@
 """CR-008 SmplWise Arx: the remote channel's session endpoints and the per-user remote-access flag.
 
 `GET  auth/remote-config`  remote channel only, no identity: how the sign-in page keeps its tokens (remote.session).
-`GET  auth/app-download`   remote channel only, no identity: the Android download offer (url / version / sha256), null when not configured.
+`GET  auth/app-download`   remote channel only, no identity: the Android download offer (url / version / sha256): setting, else bundled APK, else built-in default.
 `GET  auth/app-download/file` remote channel only, no identity: the signed APK bundled in the image (GET / HEAD, ETag, ranges, rate limited).
 `POST auth/session`        remote channel only: `Authorization: Bearer <HA access token>` → the Arx session cookie
                            (`__Secure-arx_session`, Path=<remote_path>/, HttpOnly, Secure, SameSite=Strict).
@@ -76,7 +76,8 @@ def remote_config(request: Request) -> dict[str, Any]:
 @router.get("/auth/app-download")
 def app_download_offer(request: Request) -> JSONResponse:
     """Public (no identity), remote channel only: the Android app download offer of the sign-in page. Only url / version /
-    sha256 of the address an administrator saved; `{"android": null}` when none is configured."""
+    sha256 (+ size): the address an administrator saved (when not older than the fallback), else the APK bundled in the
+    image, else the built-in default."""
     _remote_only(request)
     # security review 2.2.0 L8: a public route - a modest per-address limit, like the other anonymous ones
     if not hua.LIMITER.hit(f"appdl:{hua.limit_ip(hua.client_ip(request))}", APP_DOWNLOAD_LIMITS):

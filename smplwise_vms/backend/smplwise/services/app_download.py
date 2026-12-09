@@ -1,12 +1,18 @@
 """Android app download offer on the Arx sign-in page (owner request 2026-10-06; bundled file, owner decision 2026-10-06).
 
-Two sources, in this order:
-1. an address an administrator saved (`app.android_url`, https only; optional version label and SHA-256) - the override;
+Three sources, in this order:
+1. an address an administrator saved (`app.android_url`, https only; optional version label and SHA-256) - the override,
+   but only when its version label is the same as or newer than the next source's (an older or unlabelled one loses);
 2. the signed release APK that ships INSIDE the add-on image (`<downloads_dir>/SmplWiseArx.apk` + the sidecar
    `SmplWiseArx.apk.json`), served from the public route `auth/app-download/file`. Its SHA-256 and size are computed here
-   (never trusted from a label); the sidecar carries the version and the application id and is validated on every read.
-With neither, nothing is offered. `public_offer` is the ONLY thing the pre-login route returns: url / version / sha256 (+ size
-and `bundled` for the local file). The APK is never committed to git; the release process places it in the build context.
+   (never trusted from a label); the sidecar carries the version and the application id and is validated on every read;
+3. the built-in default (ANDROID-DEFAULT-URL-2610, owner-approved): the signed release published as a GitHub release asset
+   (`BUILTIN_DEFAULT`). The add-on built from the `addon` branch carries no APK, so without it a site offered nothing.
+For an https address (1 and 3) the browser follows the link itself; the server never fetches an external address (no
+outbound request, so no SSRF surface), and the SHA-256 shown is informational: the server has not checked the remote file.
+`public_offer` is the ONLY thing the pre-login route returns: url / version / sha256 (+ size and `bundled` for the local
+file, + size and `builtin` for the built-in default). The APK is never committed to git; the release process places it in
+the build context.
 """
 from __future__ import annotations
 
@@ -44,6 +50,25 @@ log = logging.getLogger("smplwise.app_download")
 MAX_URL = 2000
 _VERSION_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+\- ]{0,31}$")
 _SHA_RE = re.compile(r"^[0-9a-f]{64}$")
+
+
+@dataclass(frozen=True)
+class BuiltinDefault:
+    url: str
+    version: str
+    sha256: str
+    size: int
+
+
+# ANDROID-DEFAULT-URL-2610: the ONE place the built-in default lives. The signed Android app 2.1.1 (new signing key, see
+# docs/changes/ANDROID-211.md), published as a GitHub release asset; offered when no administrator address is saved and no
+# APK is bundled in the image. Update all four values together when a new app release is published.
+BUILTIN_DEFAULT = BuiltinDefault(
+    url="https://github.com/jonioliel/smplwise-bms/releases/download/android-2.1.1/SmplWiseArx-2.1.1.apk",
+    version="2.1.1",
+    sha256="a02ad5c04283372cc7c1c29c7c6c90d57d9d1d4bd9541e316111db38d9c0b0c4",
+    size=1_996_294,
+)
 
 
 def valid_url(raw: Any) -> str | None:
@@ -179,23 +204,74 @@ def reset_cache_for_tests() -> None:
         _cache.clear()
 
 
-def public_offer(conn: sqlite3.Connection, downloads_dir: Path | None = None) -> dict[str, Any]:
-    """What the pre-login page may know: `{"android": {"url", "version", "sha256"[, "size", "bundled"]}}` or `{"android": None}`.
-    An administrator's https address wins; otherwise the bundled file. Values are re-validated on read, so a corrupt
-    stored row offers nothing (and falls back to the bundled file when there is one)."""
+_NUMERIC_VERSION_RE = re.compile(r"^(\d{1,6})\.(\d{1,6})(?:\.(\d{1,6}))?(?!\d)")
+
+
+def version_key(version: str | None) -> tuple[int, int, int] | None:
+    """`major.minor[.patch]` as numbers ("2.1.1", "2.1.1-rc1", "9.9" -> (9, 9, 0)); None for an empty or unparsable label."""
+    m = _NUMERIC_VERSION_RE.match((version or "").strip())
+    return (int(m[1]), int(m[2]), int(m[3] or 0)) if m else None
+
+
+def builtin_offer() -> dict[str, Any] | None:
+    """The built-in default as an offer, validated like a stored row (a bad edit of the constants offers nothing)."""
+    d = BUILTIN_DEFAULT
+    if valid_url(d.url) is None or not _VERSION_RE.fullmatch(d.version) or not _SHA_RE.fullmatch(d.sha256) or d.size <= 0:
+        log.warning("built-in Android download default refused: invalid constants")
+        return None
+    return {"url": d.url, "version": d.version, "sha256": d.sha256, "size": d.size, "builtin": True}
+
+
+def _saved_offer(conn: sqlite3.Connection) -> dict[str, Any] | None:
+    """The administrator's address (re-validated on read: a corrupt stored row is ignored) with its labels, or None."""
     url = valid_url(get_setting(conn, KEY_URL, "") or "")
     if url is None:
-        b = load_bundled(downloads_dir)
-        if b is None:
-            return {"android": None}
-        return {"android": {"url": BUNDLED_URL, "version": b.version, "sha256": b.sha256, "size": b.size, "bundled": True}}
+        return None
     version = (get_setting(conn, KEY_VERSION, "") or "").strip()
     sha = (get_setting(conn, KEY_SHA256, "") or "").strip().lower()
-    return {"android": {
-        "url": url,
-        "version": version if _VERSION_RE.fullmatch(version) else "",
-        "sha256": sha if _SHA_RE.fullmatch(sha) else "",
-    }}
+    return {"url": url, "version": version if _VERSION_RE.fullmatch(version) else "", "sha256": sha if _SHA_RE.fullmatch(sha) else ""}
+
+
+@dataclass(frozen=True)
+class Resolution:
+    offer: dict[str, Any] | None
+    source: str  # "setting" | "bundled" | "builtin" | "none"
+    saved_version: str  # the administrator's version label ("" when none is saved or it is unlabelled)
+    superseded: bool  # an administrator's address is saved but an older or unlabelled version lost to `offer`
+
+
+def resolve(conn: sqlite3.Connection, downloads_dir: Path | None = None) -> Resolution:
+    """Which offer the sign-in page gets. The fallback is the bundled file, else the built-in default. An administrator's
+    address wins over it only when its version label is the same or newer (ANDROID-DEFAULT-URL-2610, lead decision on review
+    M2): an older or unlabelled saved address must not silently keep offering an old app (a 2.0.x APK with the lost key)."""
+    saved = _saved_offer(conn)
+    b = load_bundled(downloads_dir)
+    if b is not None:
+        fallback: dict[str, Any] | None = {"url": BUNDLED_URL, "version": b.version, "sha256": b.sha256, "size": b.size, "bundled": True}
+        fsource = "bundled"
+    else:
+        fallback, fsource = builtin_offer(), "builtin"
+    if saved is None:
+        return Resolution(fallback, fsource if fallback else "none", "", False)
+    if fallback is None:
+        return Resolution(saved, "setting", saved["version"], False)
+    mine, theirs = version_key(saved["version"]), version_key(fallback["version"])
+    if mine is not None and (theirs is None or mine >= theirs):
+        return Resolution(saved, "setting", saved["version"], False)
+    return Resolution(fallback, fsource, saved["version"], True)
+
+
+def public_offer(conn: sqlite3.Connection, downloads_dir: Path | None = None) -> dict[str, Any]:
+    """What the pre-login page may know: `{"android": {"url", "version", "sha256"[, "size", "bundled" | "builtin"]}}`
+    (see `resolve`). `{"android": None}` only if the built-in default itself were invalid (guarded by a test)."""
+    return {"android": resolve(conn, downloads_dir).offer}
+
+
+def admin_status(conn: sqlite3.Connection, downloads_dir: Path | None = None) -> dict[str, Any]:
+    """For Settings > Remote access (editors only): which source is offered, its version, and whether a saved address lost
+    because its version is older or unlabelled (the screen then says so)."""
+    r = resolve(conn, downloads_dir)
+    return {"source": r.source, "offered_version": (r.offer or {}).get("version", ""), "saved_version": r.saved_version, "superseded": r.superseded}
 
 
 register_reset(__name__, ("_cache",), reset_cache_for_tests)  # CR-BE-COMPLEXITY-B-2450: module-level tables (tests/test_singletons_registered.py)
