@@ -16279,5 +16279,757 @@
     "test_ids": [
       "AT-RELEASE-2580-TRAIN-1"
     ]
+  },
+  {
+    "id": "R-PROVISION-V2-2590-1",
+    "title": "Provision-ISR API v2 reads, and push-only events for NVRs that answer no alarm-status read",
+    "statement": "Provision-ISR API v2 reads, and push-only events for NVRs that answer no alarm-status read; released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/PROVISION-V2-2590.md.",
+    "task_ids": [
+      "PROVISION-V2-2590"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-PROVISION-V2-2590-1"
+    ]
+  },
+  {
+    "id": "R-PROVISION-TEST-CLARITY-2590-1",
+    "title": "The NVR connection test says why it failed and what to do next",
+    "statement": "The NVR connection test says why it failed and what to do next; released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/PROVISION-TEST-CLARITY-2590.md.",
+    "task_ids": [
+      "PROVISION-TEST-CLARITY-2590"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-PROVISION-TEST-CLARITY-2590-1"
+    ]
+  },
+  {
+    "id": "R-CAMWALL-SCALE-2590-1",
+    "title": "Camera wall and kiosk at 120+ cameras (paging, live budget, filters, saved kiosk views)",
+    "statement": "Camera wall and kiosk at 120+ cameras (paging, live budget, filters, saved kiosk views); released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/CAMWALL-SCALE-2590.md.",
+    "task_ids": [
+      "CAMWALL-SCALE-2590"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-CAMWALL-SCALE-2590-1"
+    ]
+  },
+  {
+    "id": "R-STICKY-BAR-2582-1",
+    "title": "An open dropdown list follows its chip on scroll and closes when the chip leaves",
+    "statement": "An open dropdown list follows its chip on scroll and closes when the chip leaves; released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/STICKY-BAR-2582.md.",
+    "task_ids": [
+      "STICKY-BAR-2582"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-STICKY-BAR-2582-1"
+    ]
+  },
+  {
+    "id": "R-GATE-OOM-2590-1",
+    "title": "Release-gate engine: a shard the OOM killer takes is re-run alone; memory-aware slots",
+    "statement": "Release-gate engine: a shard the OOM killer takes is re-run alone; memory-aware slots; released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/GATE-OOM-2590.md.",
+    "task_ids": [
+      "GATE-OOM-2590"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-GATE-OOM-2590-1"
+    ]
+  },
+  {
+    "id": "R-TOKENS-LASTUSED-2590-1",
+    "title": "Last used time and a masked address for every kind of key Arx issues",
+    "statement": "Last used time and a masked address for every kind of key Arx issues; released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/TOKENS-LASTUSED-2590.md.",
+    "task_ids": [
+      "TOKENS-LASTUSED-2590"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TOKENS-LASTUSED-2590-1"
+    ]
+  },
+  {
+    "id": "R-AUTOMATION-HA2612-2590-1",
+    "title": "Automations on HA 2026.12: bulk delete, restore all, new press kinds in the builder",
+    "statement": "Automations on HA 2026.12: bulk delete, restore all, new press kinds in the builder; released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/AUTOMATION-HA2612-2590.md.",
+    "task_ids": [
+      "AUTOMATION-HA2612-2590"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-AUTOMATION-HA2612-2590-1"
+    ]
+  },
+  {
+    "id": "R-PLAYER-HA2612-2590-1",
+    "title": "Camera player: digital zoom, mini-map, how the video arrives, screen kept on, picture-in-picture",
+    "statement": "Camera player: digital zoom, mini-map, how the video arrives, screen kept on, picture-in-picture; released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/PLAYER-HA2612-2590.md.",
+    "task_ids": [
+      "PLAYER-HA2612-2590"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-PLAYER-HA2612-2590-1"
+    ]
+  },
+  {
+    "id": "R-SHADES-HOME-2590-1",
+    "title": "Shades in the home interface (owner-approved mockup 2026-12-08)",
+    "statement": "Shades in the home interface (owner-approved mockup 2026-12-08); released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/SHADES-HOME-2590.md.",
+    "task_ids": [
+      "SHADES-HOME-2590"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SHADES-HOME-2590-1"
+    ]
+  },
+  {
+    "id": "R-WISKEY-PKG-2590-1",
+    "title": "Arx distributes and installs WisKey from signed packages",
+    "statement": "Arx distributes and installs WisKey from signed packages; released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/WISKEY-PKG-2590.md.",
+    "task_ids": [
+      "WISKEY-PKG-2590"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-WISKEY-PKG-2590-1"
+    ]
+  },
+  {
+    "id": "R-LOGO-INSTALLER-2590-1",
+    "title": "The installer logo's own placement and screens",
+    "statement": "The installer logo's own placement and screens; released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/LOGO-INSTALLER-2590.md.",
+    "task_ids": [
+      "LOGO-INSTALLER-2590"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-LOGO-INSTALLER-2590-1"
+    ]
+  },
+  {
+    "id": "R-WEBRTC-REACH-2590-1",
+    "title": "WebRTC from outside the site: the diagnosis, the player's fallback to MSE, a TURN design note",
+    "statement": "WebRTC from outside the site: the diagnosis, the player's fallback to MSE, a TURN design note; released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/WEBRTC-REACH-2590.md.",
+    "task_ids": [
+      "WEBRTC-REACH-2590"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-WEBRTC-REACH-2590-1"
+    ]
+  },
+  {
+    "id": "R-AREA-CAMS-128-2590-1",
+    "title": "Up to 128 camera cards per area (owner 09.12, was 12)",
+    "statement": "Up to 128 camera cards per area (owner 09.12, was 12); released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/RELEASE-2590-ALL.md (merge log; no separate change note).",
+    "task_ids": [
+      "AREA-CAMS-128-2590"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-AREA-CAMS-128-2590-1"
+    ]
+  },
+  {
+    "id": "R-AREA-CAMS-LIMITS-2590-1",
+    "title": "The save limits an area of 128 camera cards needs",
+    "statement": "The save limits an area of 128 camera cards needs; released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/AREA-CAMS-LIMITS-2590.md.",
+    "task_ids": [
+      "AREA-CAMS-LIMITS-2590"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-AREA-CAMS-LIMITS-2590-1"
+    ]
+  },
+  {
+    "id": "R-SEC-2590-FIXES-1",
+    "title": "The verified findings 1-6 of the 2.59 security review",
+    "statement": "The verified findings 1-6 of the 2.59 security review; released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/SEC-2590-FIXES.md.",
+    "task_ids": [
+      "SEC-2590-FIXES"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SEC-2590-FIXES-1"
+    ]
+  },
+  {
+    "id": "R-RELEASE-2590-ALL-1",
+    "title": "RELEASE-2590-ALL - 2.59.0, the combined release (2.58.1 train + 2.59 train + LOGO + WEBRTC), one gate",
+    "statement": "The combined 2.59.0 release on release/2590-all (cut from release/2590-train; 2.58.1 train, 2.59 train, LOGO-INSTALLER-2590 and WEBRTC-REACH-2590 merged) passes ONE release gate, then is tagged and published; tag v2.59.0 = 34fcb7918 (merged into main, 6ee230008).",
+    "task_ids": [
+      "RELEASE-2590-ALL"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RELEASE-2590-ALL-1"
+    ]
+  },
+  {
+    "id": "R-EVENTS-NONHIK-2600-1",
+    "title": "Events from cameras that are not Hikvision (event.* entities become timeline events)",
+    "statement": "Events from cameras that are not Hikvision (event.* entities become timeline events); merged into the 2.60.0 train (release/2600-all), change note docs/changes/EVENTS-NONHIK-2600.md.",
+    "task_ids": [
+      "EVENTS-NONHIK-2600"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-EVENTS-NONHIK-2600-1"
+    ]
+  },
+  {
+    "id": "R-RECDB-CARD-2600-1",
+    "title": "Database card and recording storage per camera (real data), read only",
+    "statement": "Database card and recording storage per camera (real data), read only; merged into the 2.60.0 train (release/2600-all), change note docs/changes/RECDB-CARD-2600.md.",
+    "task_ids": [
+      "RECDB-CARD-2600"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RECDB-CARD-2600-1"
+    ]
+  },
+  {
+    "id": "R-GATE-PLAN-MEM-2600-1",
+    "title": "Gate tooling: the plan and the pool order see the memory cap over time",
+    "statement": "Gate tooling: the plan and the pool order see the memory cap over time; merged into the 2.60.0 train (release/2600-all), change note docs/changes/GATE-PLAN-MEM-2600.md.",
+    "task_ids": [
+      "GATE-PLAN-MEM-2600"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-GATE-PLAN-MEM-2600-1"
+    ]
+  },
+  {
+    "id": "R-RTL-CHEVRON-2600-1",
+    "title": "sw-icon chevrons follow the reading direction in Safari and Firefox too",
+    "statement": "sw-icon chevrons follow the reading direction in Safari and Firefox too; merged into the 2.60.0 train (release/2600-all), change note docs/changes/RTL-CHEVRON-2600.md.",
+    "task_ids": [
+      "RTL-CHEVRON-2600"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RTL-CHEVRON-2600-1"
+    ]
+  },
+  {
+    "id": "R-STATION-CAPS-2600-1",
+    "title": "Per-station capabilities from WisKey: show only what each door station supports",
+    "statement": "Per-station capabilities from WisKey: show only what each door station supports; merged into the 2.60.0 train (release/2600-all), change note docs/changes/STATION-CAPS-2600.md.",
+    "task_ids": [
+      "STATION-CAPS-2600"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-STATION-CAPS-2600-1"
+    ]
+  },
+  {
+    "id": "R-WISKEY-FEED-2600-1",
+    "title": "Arx downloads signed WisKey packages from the updates source (ships unconfigured and idle)",
+    "statement": "Arx downloads signed WisKey packages from the updates source (ships unconfigured and idle); merged into the 2.60.0 train (release/2600-all), change note docs/changes/WISKEY-FEED-2600.md.",
+    "task_ids": [
+      "WISKEY-FEED-2600"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-WISKEY-FEED-2600-1"
+    ]
+  },
+  {
+    "id": "R-MODULE-HEALTH-2610-1",
+    "title": "A health page per module, the start-up times kept, the Home Assistant components we depend on",
+    "statement": "A health page per module, the start-up times kept, the Home Assistant components we depend on; merged into the 2.60.0 train (release/2600-all), change note docs/changes/MODULE-HEALTH-2610.md.",
+    "task_ids": [
+      "MODULE-HEALTH-2610"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-MODULE-HEALTH-2610-1"
+    ]
+  },
+  {
+    "id": "R-LIVE-LOGS-2610-1",
+    "title": "The live log screen (system administrators only, redacted like the export)",
+    "statement": "The live log screen (system administrators only, redacted like the export); merged into the 2.60.0 train (release/2600-all), change note docs/changes/LIVE-LOGS-2610.md.",
+    "task_ids": [
+      "LIVE-LOGS-2610"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-LIVE-LOGS-2610-1"
+    ]
+  },
+  {
+    "id": "R-UNMAPPED-2610-1",
+    "title": "Found but not yet mapped: one screen with add-as and ignore",
+    "statement": "Found but not yet mapped: one screen with add-as and ignore; merged into the 2.60.0 train (release/2600-all), change note docs/changes/UNMAPPED-2610.md.",
+    "task_ids": [
+      "UNMAPPED-2610"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-UNMAPPED-2610-1"
+    ]
+  },
+  {
+    "id": "R-PLAYER-HA2612-2600-1",
+    "title": "2.59 camera player runner round 1 fixes and the phone wall tile Linux baselines",
+    "statement": "2.59 camera player runner round 1 fixes and the phone wall tile Linux baselines; merged into the 2.60.0 train (release/2600-all), change note docs/changes/PLAYER-HA2612-2600.md.",
+    "task_ids": [
+      "PLAYER-HA2612-2600"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-PLAYER-HA2612-2600-1"
+    ]
+  },
+  {
+    "id": "R-SHADES-HOME-2600-1",
+    "title": "2.59 home shades runner fixes and the 8 Linux baselines of pixel-shades-home-2590",
+    "statement": "2.59 home shades runner fixes and the 8 Linux baselines of pixel-shades-home-2590; merged into the 2.60.0 train (release/2600-all), change note docs/changes/SHADES-HOME-2600.md.",
+    "task_ids": [
+      "SHADES-HOME-2600"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SHADES-HOME-2600-1"
+    ]
+  },
+  {
+    "id": "R-TOKENS-LASTUSED-2600-1",
+    "title": "2.59 last-used tokens fixes: the masked network left to right in every key list",
+    "statement": "2.59 last-used tokens fixes: the masked network left to right in every key list; merged into the 2.60.0 train (release/2600-all), change note docs/changes/TOKENS-LASTUSED-2600.md.",
+    "task_ids": [
+      "TOKENS-LASTUSED-2600"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TOKENS-LASTUSED-2600-1"
+    ]
+  },
+  {
+    "id": "R-PROVISION-TEST-CLARITY-2600-1",
+    "title": "2.59 NVR connection test runner fixes (alert box on spacing tokens, unit spec, dark theme evidence)",
+    "statement": "2.59 NVR connection test runner fixes (alert box on spacing tokens, unit spec, dark theme evidence); merged into the 2.60.0 train (release/2600-all), change note docs/changes/PROVISION-TEST-CLARITY-2600.md.",
+    "task_ids": [
+      "PROVISION-TEST-CLARITY-2600"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-PROVISION-TEST-CLARITY-2600-1"
+    ]
+  },
+  {
+    "id": "R-PROVISION-CATALOG-I18N-2600-1",
+    "title": "The recorder (NVR) connection catalogue in Hebrew and English",
+    "statement": "The recorder (NVR) connection catalogue in Hebrew and English; merged into the 2.60.0 train (release/2600-all), change note docs/changes/PROVISION-CATALOG-I18N-2600.md.",
+    "task_ids": [
+      "PROVISION-CATALOG-I18N-2600"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-PROVISION-CATALOG-I18N-2600-1"
+    ]
+  },
+  {
+    "id": "R-PLAYER-MINIMAP-2600-1",
+    "title": "Camera player: the mini-map takes a press in its corners; the demo's dead PTZ controls are gone",
+    "statement": "Camera player: the mini-map takes a press in its corners; the demo's dead PTZ controls are gone; merged into the 2.60.0 train (release/2600-all), change note docs/changes/PLAYER-MINIMAP-2600.md.",
+    "task_ids": [
+      "PLAYER-MINIMAP-2600"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-PLAYER-MINIMAP-2600-1"
+    ]
+  },
+  {
+    "id": "R-SHADES-CARDS-2600-1",
+    "title": "The shade card in the home and room favourites",
+    "statement": "The shade card in the home and room favourites; merged into the 2.60.0 train (release/2600-all), change note docs/changes/SHADES-CARDS-2600.md.",
+    "task_ids": [
+      "SHADES-CARDS-2600"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SHADES-CARDS-2600-1"
+    ]
+  },
+  {
+    "id": "R-AREA-CAMS-PAGING-2600-1",
+    "title": "Up to 128 camera cards in one area: multi picker, paging, only the cards in view stream",
+    "statement": "Up to 128 camera cards in one area: multi picker, paging, only the cards in view stream; merged into the 2.60.0 train (release/2600-all), change note docs/changes/AREA-CAMS-PAGING-2600.md.",
+    "task_ids": [
+      "AREA-CAMS-PAGING-2600"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-AREA-CAMS-PAGING-2600-1"
+    ]
+  },
+  {
+    "id": "R-ACCOUNT-DARK-2600-1",
+    "title": "The passkey list of My Account in the dark scheme (tests only)",
+    "statement": "The passkey list of My Account in the dark scheme (tests only); merged into the 2.60.0 train (release/2600-all), change note docs/changes/ACCOUNT-DARK-2600.md.",
+    "task_ids": [
+      "ACCOUNT-DARK-2600"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-ACCOUNT-DARK-2600-1"
+    ]
+  },
+  {
+    "id": "R-OPERATOR-GUIDE-2600-1",
+    "title": "The operator and installer guide by job, brought up to 2.59 (part of T071)",
+    "statement": "The operator and installer guide by job, brought up to 2.59 (part of T071); merged into the 2.60.0 train (release/2600-all), change note docs/changes/OPERATOR-GUIDE-2600.md.",
+    "task_ids": [
+      "OPERATOR-GUIDE-2600"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-OPERATOR-GUIDE-2600-1"
+    ]
+  },
+  {
+    "id": "R-SEC-2600-LOW-1",
+    "title": "Three LOW findings of the 2.59 security review",
+    "statement": "Three LOW findings of the 2.59 security review; merged into the 2.60.0 train (release/2600-all), change note docs/changes/SEC-2600-LOW.md.",
+    "task_ids": [
+      "SEC-2600-LOW"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SEC-2600-LOW-1"
+    ]
+  },
+  {
+    "id": "R-I18N-NAMES-KEYWORDS-2600-1",
+    "title": "Re-check of the 2.49 default-names and settings-keywords rows at 2.59",
+    "statement": "Re-check of the 2.49 default-names and settings-keywords rows at 2.59; merged into the 2.60.0 train (release/2600-all), change note docs/changes/I18N-NAMES-KEYWORDS-2600.md.",
+    "task_ids": [
+      "I18N-NAMES-KEYWORDS-2600"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-I18N-NAMES-KEYWORDS-2600-1"
+    ]
+  },
+  {
+    "id": "R-UI-SMALL-2600-1",
+    "title": "Three small UI rows checked against the 2.59 line: all already delivered (change note only)",
+    "statement": "Three small UI rows checked against the 2.59 line: all already delivered (change note only); merged into the 2.60.0 train (release/2600-all), change note docs/changes/UI-SMALL-2600.md.",
+    "task_ids": [
+      "UI-SMALL-2600"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-UI-SMALL-2600-1"
+    ]
+  },
+  {
+    "id": "R-STATION-CAPS-SETTING-2600-1",
+    "title": "A Settings switch for access.station_caps_only_when_read",
+    "statement": "A Settings switch for access.station_caps_only_when_read; merged into the 2.60.0 train (release/2600-all), change note docs/changes/STATION-CAPS-SETTING-2600.md.",
+    "task_ids": [
+      "STATION-CAPS-SETTING-2600"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-STATION-CAPS-SETTING-2600-1"
+    ]
+  },
+  {
+    "id": "R-REVIEW-2600B-FIXES-1",
+    "title": "Three LOW findings of the 2.60.0 review (part b): WebRTC-from-outside verdict, phone sheet Tab order, camera card title",
+    "statement": "Three LOW findings of the 2.60.0 review (part b): WebRTC-from-outside verdict, phone sheet Tab order, camera card title; merged into the 2.60.0 train (release/2600-all), change note docs/changes/REVIEW-2600B-FIXES.md.",
+    "task_ids": [
+      "REVIEW-2600B-FIXES"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-REVIEW-2600B-FIXES-1"
+    ]
+  },
+  {
+    "id": "R-AREA-PHONE-CAMS-FIRST-2600-1",
+    "title": "On a phone, an area's cameras come before its other cards (a setting), plus four AREA-CAMS-PAGING review fixes",
+    "statement": "On a phone, an area's cameras come before its other cards (a setting), plus four AREA-CAMS-PAGING review fixes; merged into the 2.60.0 train (release/2600-all), change note docs/changes/AREA-PHONE-CAMS-FIRST-2600.md.",
+    "task_ids": [
+      "AREA-PHONE-CAMS-FIRST-2600"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-AREA-PHONE-CAMS-FIRST-2600-1"
+    ]
+  },
+  {
+    "id": "R-RECORDER-PUSH-HELP-2600-1",
+    "title": "In-app setup steps for recorder event push (port 18091, events mode, alarm-server address)",
+    "statement": "In-app setup steps for recorder event push (port 18091, events mode, alarm-server address); merged into the 2.60.0 train (release/2600-all), change note docs/changes/RECORDER-PUSH-HELP-2600.md.",
+    "task_ids": [
+      "RECORDER-PUSH-HELP-2600"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RECORDER-PUSH-HELP-2600-1"
+    ]
+  },
+  {
+    "id": "R-RELEASE-2600-ALL-1",
+    "title": "RELEASE-2600-ALL - the 2.60.0 combined release (2.59.0 plus the 2.60 and 2.61-numbered rows merged into the train)",
+    "statement": "The 2.60.0 train on release/2600-all (cut from release/2590-all; 26 rows merged) passes ONE release gate with targeted re-runs, then is tagged, pushed and installed in the lab only after the owner's approval.",
+    "task_ids": [
+      "RELEASE-2600-ALL"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RELEASE-2600-ALL-1"
+    ]
+  },
+  {
+    "id": "R-AKUVOX-READONLY-2610-1",
+    "title": "An installed Akuvox station, read only",
+    "statement": "An installed Akuvox station is shown read only through the station capabilities path; change note docs/changes/AKUVOX-READONLY-2610.md. Target 2.61.0; not part of the 2.60 train.",
+    "task_ids": [
+      "AKUVOX-READONLY-2610"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-AKUVOX-READONLY-2610-1"
+    ]
+  },
+  {
+    "id": "R-ANDROID-211-1",
+    "title": "SmplWise Arx Android app 2.1.1 (the phone key that Arx 2.58 asks for)",
+    "statement": "The Android app 2.1.1 (phone key kept until the server confirms the new one, PHONE_KEY_APP_VERSION 2.1.1) builds and is signed with the owner's new release key; change note docs/changes/ANDROID-211.md. Target 2.61.",
+    "task_ids": [
+      "ANDROID-211"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-ANDROID-211-1"
+    ]
+  },
+  {
+    "id": "R-WISKEY-HA-ACCEPT-2600-1",
+    "title": "Vendor HA acceptance runs on the Arx runner instead of GitHub Actions",
+    "statement": "WisKey's Home Assistant acceptance tests run on the Arx runner (tooling, no GitHub Actions); change note docs/changes/WISKEY-HA-ACCEPT-2600.md. Not part of the 2.60 train.",
+    "task_ids": [
+      "WISKEY-HA-ACCEPT-2600"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-WISKEY-HA-ACCEPT-2600-1"
+    ]
+  },
+  {
+    "id": "R-RUNNER-DISK-2600-1",
+    "title": "Runner disk hygiene for the push watcher's worktrees",
+    "statement": "Runner disk hygiene for the push watcher's worktrees (tooling); change note docs/changes/RUNNER-DISK-2600.md. Not part of the 2.60 train.",
+    "task_ids": [
+      "RUNNER-DISK-2600"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RUNNER-DISK-2600-1"
+    ]
   }
 ]

@@ -35869,7 +35869,7 @@
     "test_ids": [
       "AT-RELEASE-2580-TRAIN-1"
     ],
-    "status": "IN_PROGRESS",
+    "status": "DONE",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -35882,10 +35882,1797 @@
       "Train merges (2.57 train + 11 rows of 2.58 + HA2612-COMPAT-2580), version 2.58.0, bilingual changelog, registry, the UI rebuild, the release gate on the runner; the tag and the publish are the lead's after the owner's approval"
     ],
     "evidence": [
-      "2026-12-08 (RELEASE-2580-TRAIN): release/2580-train cut from release/2570-train 703b0f898 (2.57.0 never tagged; lead decision 08.12: no separate 2.57.0). 11 rows + HA2612-COMPAT-2580 merged (head 299bda15a); version 2.58.0; registry; UI rebuild and the release gate on the runner - results in docs/changes/RELEASE-2580-TRAIN.md."
+      "2026-12-08 (RELEASE-2580-TRAIN): release/2580-train cut from release/2570-train 703b0f898 (2.57.0 never tagged; lead decision 08.12: no separate 2.57.0). 11 rows + HA2612-COMPAT-2580 merged (head 299bda15a); version 2.58.0; registry; UI rebuild and the release gate on the runner - results in docs/changes/RELEASE-2580-TRAIN.md.",
+      "2026-12-09 (REGISTRY-2590-2610): 2.58.0 released 2026-12-08, tag v2.58.0 = 1d13955b8, after targeted release gate run 4 PASS (docs/changes/RELEASE-2580-TRAIN.md). Closed."
+    ],
+    "owner": null,
+    "commit": "1d13955b8",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "PROVISION-V2-2590",
+    "title": "Provision-ISR API v2 reads, and push-only events for NVRs that answer no alarm-status read",
+    "epic": "NVR",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Provision-ISR API v2 reads, and push-only events for NVRs that answer no alarm-status read; released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/PROVISION-V2-2590.md."
+    ],
+    "requirement_ids": [
+      "R-PROVISION-V2-2590-1"
+    ],
+    "test_ids": [
+      "AT-PROVISION-V2-2590-1"
+    ],
+    "status": "DONE",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/PROVISION-V2-2590, change note docs/changes/PROVISION-V2-2590.md, tests"
+    ],
+    "evidence": [
+      "2026-12-09 (REGISTRY-2590-2610): Registered after the release. pilot/PROVISION-V2-2590 head 6b55c7c4f contained in release/2590-all, released as v2.59.0 (tag 34fcb7918 = origin/main 6ee230008). Change note docs/changes/PROVISION-V2-2590.md. Gate: Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed); report gate_release-2590-all_34fcb7918.gate2.md on the runner (~/smplwise-results/). Earlier runs: docs/changes/RELEASE-2590-ALL.md sections 11-12."
+    ],
+    "owner": null,
+    "commit": "6b55c7c4f",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "PROVISION-TEST-CLARITY-2590",
+    "title": "The NVR connection test says why it failed and what to do next",
+    "epic": "NVR",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "The NVR connection test says why it failed and what to do next; released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/PROVISION-TEST-CLARITY-2590.md."
+    ],
+    "requirement_ids": [
+      "R-PROVISION-TEST-CLARITY-2590-1"
+    ],
+    "test_ids": [
+      "AT-PROVISION-TEST-CLARITY-2590-1"
+    ],
+    "status": "DONE",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/PROVISION-TEST-CLARITY-2590, change note docs/changes/PROVISION-TEST-CLARITY-2590.md, tests"
+    ],
+    "evidence": [
+      "2026-12-09 (REGISTRY-2590-2610): Registered after the release. pilot/PROVISION-TEST-CLARITY-2590 head 52f385e2f contained in release/2590-all, released as v2.59.0 (tag 34fcb7918 = origin/main 6ee230008). Change note docs/changes/PROVISION-TEST-CLARITY-2590.md. Gate: Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed); report gate_release-2590-all_34fcb7918.gate2.md on the runner (~/smplwise-results/). Earlier runs: docs/changes/RELEASE-2590-ALL.md sections 11-12."
+    ],
+    "owner": null,
+    "commit": "52f385e2f",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "CAMWALL-SCALE-2590",
+    "title": "Camera wall and kiosk at 120+ cameras (paging, live budget, filters, saved kiosk views)",
+    "epic": "LIVE",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Camera wall and kiosk at 120+ cameras (paging, live budget, filters, saved kiosk views); released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/CAMWALL-SCALE-2590.md."
+    ],
+    "requirement_ids": [
+      "R-CAMWALL-SCALE-2590-1"
+    ],
+    "test_ids": [
+      "AT-CAMWALL-SCALE-2590-1"
+    ],
+    "status": "DONE",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/CAMWALL-SCALE-2590, change note docs/changes/CAMWALL-SCALE-2590.md, tests"
+    ],
+    "evidence": [
+      "2026-12-09 (REGISTRY-2590-2610): Registered after the release. pilot/CAMWALL-SCALE-2590 head 5ec7ddf27 contained in release/2590-all, released as v2.59.0 (tag 34fcb7918 = origin/main 6ee230008). Change note docs/changes/CAMWALL-SCALE-2590.md. Gate: Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed); report gate_release-2590-all_34fcb7918.gate2.md on the runner (~/smplwise-results/). Earlier runs: docs/changes/RELEASE-2590-ALL.md sections 11-12."
+    ],
+    "owner": null,
+    "commit": "5ec7ddf27",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "STICKY-BAR-2582",
+    "title": "An open dropdown list follows its chip on scroll and closes when the chip leaves",
+    "epic": "UX",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "An open dropdown list follows its chip on scroll and closes when the chip leaves; released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/STICKY-BAR-2582.md."
+    ],
+    "requirement_ids": [
+      "R-STICKY-BAR-2582-1"
+    ],
+    "test_ids": [
+      "AT-STICKY-BAR-2582-1"
+    ],
+    "status": "DONE",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/STICKY-BAR-2582 (2.58.1 train, released inside 2.59.0), change note docs/changes/STICKY-BAR-2582.md, tests"
+    ],
+    "evidence": [
+      "2026-12-09 (REGISTRY-2590-2610): Registered after the release. pilot/STICKY-BAR-2582 (2.58.1 train, released inside 2.59.0) head 78e57feff contained in release/2590-all, released as v2.59.0 (tag 34fcb7918 = origin/main 6ee230008). Change note docs/changes/STICKY-BAR-2582.md. Gate: Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed); report gate_release-2590-all_34fcb7918.gate2.md on the runner (~/smplwise-results/). Earlier runs: docs/changes/RELEASE-2590-ALL.md sections 11-12."
+    ],
+    "owner": null,
+    "commit": "78e57feff",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "GATE-OOM-2590",
+    "title": "Release-gate engine: a shard the OOM killer takes is re-run alone; memory-aware slots",
+    "epic": "QA",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Release-gate engine: a shard the OOM killer takes is re-run alone; memory-aware slots; released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/GATE-OOM-2590.md."
+    ],
+    "requirement_ids": [
+      "R-GATE-OOM-2590-1"
+    ],
+    "test_ids": [
+      "AT-GATE-OOM-2590-1"
+    ],
+    "status": "DONE",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/GATE-OOM-2590, change note docs/changes/GATE-OOM-2590.md, tests"
+    ],
+    "evidence": [
+      "2026-12-09 (REGISTRY-2590-2610): Registered after the release. pilot/GATE-OOM-2590 head cf1711086 contained in release/2590-all, released as v2.59.0 (tag 34fcb7918 = origin/main 6ee230008). Change note docs/changes/GATE-OOM-2590.md. Gate: Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed); report gate_release-2590-all_34fcb7918.gate2.md on the runner (~/smplwise-results/). Earlier runs: docs/changes/RELEASE-2590-ALL.md sections 11-12."
+    ],
+    "owner": null,
+    "commit": "cf1711086",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TOKENS-LASTUSED-2590",
+    "title": "Last used time and a masked address for every kind of key Arx issues",
+    "epic": "SECURITY",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Last used time and a masked address for every kind of key Arx issues; released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/TOKENS-LASTUSED-2590.md."
+    ],
+    "requirement_ids": [
+      "R-TOKENS-LASTUSED-2590-1"
+    ],
+    "test_ids": [
+      "AT-TOKENS-LASTUSED-2590-1"
+    ],
+    "status": "DONE",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/TOKENS-LASTUSED-2590, change note docs/changes/TOKENS-LASTUSED-2590.md, tests"
+    ],
+    "evidence": [
+      "2026-12-09 (REGISTRY-2590-2610): Registered after the release. pilot/TOKENS-LASTUSED-2590 head 922a88a86 contained in release/2590-all, released as v2.59.0 (tag 34fcb7918 = origin/main 6ee230008). Change note docs/changes/TOKENS-LASTUSED-2590.md. Gate: Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed); report gate_release-2590-all_34fcb7918.gate2.md on the runner (~/smplwise-results/). Earlier runs: docs/changes/RELEASE-2590-ALL.md sections 11-12."
+    ],
+    "owner": null,
+    "commit": "922a88a86",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "AUTOMATION-HA2612-2590",
+    "title": "Automations on HA 2026.12: bulk delete, restore all, new press kinds in the builder",
+    "epic": "AUTOMATION",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Automations on HA 2026.12: bulk delete, restore all, new press kinds in the builder; released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/AUTOMATION-HA2612-2590.md."
+    ],
+    "requirement_ids": [
+      "R-AUTOMATION-HA2612-2590-1"
+    ],
+    "test_ids": [
+      "AT-AUTOMATION-HA2612-2590-1"
+    ],
+    "status": "DONE",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/AUTOMATION-HA2612-2590, change note docs/changes/AUTOMATION-HA2612-2590.md, tests"
+    ],
+    "evidence": [
+      "2026-12-09 (REGISTRY-2590-2610): Registered after the release. pilot/AUTOMATION-HA2612-2590 head 18341fd9d contained in release/2590-all, released as v2.59.0 (tag 34fcb7918 = origin/main 6ee230008). Change note docs/changes/AUTOMATION-HA2612-2590.md. Gate: Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed); report gate_release-2590-all_34fcb7918.gate2.md on the runner (~/smplwise-results/). Earlier runs: docs/changes/RELEASE-2590-ALL.md sections 11-12."
+    ],
+    "owner": null,
+    "commit": "18341fd9d",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "PLAYER-HA2612-2590",
+    "title": "Camera player: digital zoom, mini-map, how the video arrives, screen kept on, picture-in-picture",
+    "epic": "LIVE",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Camera player: digital zoom, mini-map, how the video arrives, screen kept on, picture-in-picture; released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/PLAYER-HA2612-2590.md."
+    ],
+    "requirement_ids": [
+      "R-PLAYER-HA2612-2590-1"
+    ],
+    "test_ids": [
+      "AT-PLAYER-HA2612-2590-1"
+    ],
+    "status": "DONE",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/PLAYER-HA2612-2590, change note docs/changes/PLAYER-HA2612-2590.md, tests"
+    ],
+    "evidence": [
+      "2026-12-09 (REGISTRY-2590-2610): Registered after the release. pilot/PLAYER-HA2612-2590 head a6cf410e6 contained in release/2590-all, released as v2.59.0 (tag 34fcb7918 = origin/main 6ee230008). Change note docs/changes/PLAYER-HA2612-2590.md. Gate: Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed); report gate_release-2590-all_34fcb7918.gate2.md on the runner (~/smplwise-results/). Earlier runs: docs/changes/RELEASE-2590-ALL.md sections 11-12."
+    ],
+    "owner": null,
+    "commit": "a6cf410e6",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "SHADES-HOME-2590",
+    "title": "Shades in the home interface (owner-approved mockup 2026-12-08)",
+    "epic": "UX",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Shades in the home interface (owner-approved mockup 2026-12-08); released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/SHADES-HOME-2590.md."
+    ],
+    "requirement_ids": [
+      "R-SHADES-HOME-2590-1"
+    ],
+    "test_ids": [
+      "AT-SHADES-HOME-2590-1"
+    ],
+    "status": "DONE",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/SHADES-HOME-2590, change note docs/changes/SHADES-HOME-2590.md, tests"
+    ],
+    "evidence": [
+      "2026-12-09 (REGISTRY-2590-2610): Registered after the release. pilot/SHADES-HOME-2590 head f83fc3b65 contained in release/2590-all, released as v2.59.0 (tag 34fcb7918 = origin/main 6ee230008). Change note docs/changes/SHADES-HOME-2590.md. Gate: Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed); report gate_release-2590-all_34fcb7918.gate2.md on the runner (~/smplwise-results/). Earlier runs: docs/changes/RELEASE-2590-ALL.md sections 11-12."
+    ],
+    "owner": null,
+    "commit": "f83fc3b65",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "WISKEY-PKG-2590",
+    "title": "Arx distributes and installs WisKey from signed packages",
+    "epic": "ACCESS",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Arx distributes and installs WisKey from signed packages; released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/WISKEY-PKG-2590.md."
+    ],
+    "requirement_ids": [
+      "R-WISKEY-PKG-2590-1"
+    ],
+    "test_ids": [
+      "AT-WISKEY-PKG-2590-1"
+    ],
+    "status": "DONE",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/WISKEY-PKG-2590, change note docs/changes/WISKEY-PKG-2590.md, tests"
+    ],
+    "evidence": [
+      "2026-12-09 (REGISTRY-2590-2610): Registered after the release. pilot/WISKEY-PKG-2590 head 90d829693 contained in release/2590-all, released as v2.59.0 (tag 34fcb7918 = origin/main 6ee230008). Change note docs/changes/WISKEY-PKG-2590.md. Gate: Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed); report gate_release-2590-all_34fcb7918.gate2.md on the runner (~/smplwise-results/). Earlier runs: docs/changes/RELEASE-2590-ALL.md sections 11-12."
+    ],
+    "owner": null,
+    "commit": "90d829693",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "LOGO-INSTALLER-2590",
+    "title": "The installer logo's own placement and screens",
+    "epic": "UX",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "The installer logo's own placement and screens; released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/LOGO-INSTALLER-2590.md."
+    ],
+    "requirement_ids": [
+      "R-LOGO-INSTALLER-2590-1"
+    ],
+    "test_ids": [
+      "AT-LOGO-INSTALLER-2590-1"
+    ],
+    "status": "DONE",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/LOGO-INSTALLER-2590, change note docs/changes/LOGO-INSTALLER-2590.md, tests"
+    ],
+    "evidence": [
+      "2026-12-09 (REGISTRY-2590-2610): Registered after the release. pilot/LOGO-INSTALLER-2590 head 6d0d15dc1 contained in release/2590-all, released as v2.59.0 (tag 34fcb7918 = origin/main 6ee230008). Change note docs/changes/LOGO-INSTALLER-2590.md. Gate: Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed); report gate_release-2590-all_34fcb7918.gate2.md on the runner (~/smplwise-results/). Earlier runs: docs/changes/RELEASE-2590-ALL.md sections 11-12."
+    ],
+    "owner": null,
+    "commit": "6d0d15dc1",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "WEBRTC-REACH-2590",
+    "title": "WebRTC from outside the site: the diagnosis, the player's fallback to MSE, a TURN design note",
+    "epic": "LIVE",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "WebRTC from outside the site: the diagnosis, the player's fallback to MSE, a TURN design note; released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/WEBRTC-REACH-2590.md."
+    ],
+    "requirement_ids": [
+      "R-WEBRTC-REACH-2590-1"
+    ],
+    "test_ids": [
+      "AT-WEBRTC-REACH-2590-1"
+    ],
+    "status": "DONE",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/WEBRTC-REACH-2590, change note docs/changes/WEBRTC-REACH-2590.md, tests"
+    ],
+    "evidence": [
+      "2026-12-09 (REGISTRY-2590-2610): Registered after the release. pilot/WEBRTC-REACH-2590 head 5c91d6205 contained in release/2590-all, released as v2.59.0 (tag 34fcb7918 = origin/main 6ee230008). Change note docs/changes/WEBRTC-REACH-2590.md. Gate: Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed); report gate_release-2590-all_34fcb7918.gate2.md on the runner (~/smplwise-results/). Earlier runs: docs/changes/RELEASE-2590-ALL.md sections 11-12."
+    ],
+    "owner": null,
+    "commit": "5c91d6205",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "AREA-CAMS-128-2590",
+    "title": "Up to 128 camera cards per area (owner 09.12, was 12)",
+    "epic": "UX",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Up to 128 camera cards per area (owner 09.12, was 12); released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/RELEASE-2590-ALL.md (merge log; no separate change note)."
+    ],
+    "requirement_ids": [
+      "R-AREA-CAMS-128-2590-1"
+    ],
+    "test_ids": [
+      "AT-AREA-CAMS-128-2590-1"
+    ],
+    "status": "DONE",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/AREA-CAMS-128-2590, change note docs/changes/RELEASE-2590-ALL.md (merge log; no separate change note), tests"
+    ],
+    "evidence": [
+      "2026-12-09 (REGISTRY-2590-2610): Registered after the release. pilot/AREA-CAMS-128-2590 head b36b11779 contained in release/2590-all, released as v2.59.0 (tag 34fcb7918 = origin/main 6ee230008). Change note docs/changes/RELEASE-2590-ALL.md (merge log; no separate change note). Gate: Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed); report gate_release-2590-all_34fcb7918.gate2.md on the runner (~/smplwise-results/). Earlier runs: docs/changes/RELEASE-2590-ALL.md sections 11-12."
+    ],
+    "owner": null,
+    "commit": "b36b11779",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "AREA-CAMS-LIMITS-2590",
+    "title": "The save limits an area of 128 camera cards needs",
+    "epic": "UX",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "The save limits an area of 128 camera cards needs; released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/AREA-CAMS-LIMITS-2590.md."
+    ],
+    "requirement_ids": [
+      "R-AREA-CAMS-LIMITS-2590-1"
+    ],
+    "test_ids": [
+      "AT-AREA-CAMS-LIMITS-2590-1"
+    ],
+    "status": "DONE",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/AREA-CAMS-LIMITS-2590, change note docs/changes/AREA-CAMS-LIMITS-2590.md, tests"
+    ],
+    "evidence": [
+      "2026-12-09 (REGISTRY-2590-2610): Registered after the release. pilot/AREA-CAMS-LIMITS-2590 head a674d0519 contained in release/2590-all, released as v2.59.0 (tag 34fcb7918 = origin/main 6ee230008). Change note docs/changes/AREA-CAMS-LIMITS-2590.md. Gate: Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed); report gate_release-2590-all_34fcb7918.gate2.md on the runner (~/smplwise-results/). Earlier runs: docs/changes/RELEASE-2590-ALL.md sections 11-12."
+    ],
+    "owner": null,
+    "commit": "a674d0519",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "SEC-2590-FIXES",
+    "title": "The verified findings 1-6 of the 2.59 security review",
+    "epic": "SECURITY",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "The verified findings 1-6 of the 2.59 security review; released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/SEC-2590-FIXES.md."
+    ],
+    "requirement_ids": [
+      "R-SEC-2590-FIXES-1"
+    ],
+    "test_ids": [
+      "AT-SEC-2590-FIXES-1"
+    ],
+    "status": "DONE",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/SEC-2590-FIXES, change note docs/changes/SEC-2590-FIXES.md, tests"
+    ],
+    "evidence": [
+      "2026-12-09 (REGISTRY-2590-2610): Registered after the release. pilot/SEC-2590-FIXES head 62453d29e contained in release/2590-all, released as v2.59.0 (tag 34fcb7918 = origin/main 6ee230008). Change note docs/changes/SEC-2590-FIXES.md. Gate: Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed); report gate_release-2590-all_34fcb7918.gate2.md on the runner (~/smplwise-results/). Earlier runs: docs/changes/RELEASE-2590-ALL.md sections 11-12."
+    ],
+    "owner": null,
+    "commit": "62453d29e",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "RELEASE-2590-ALL",
+    "title": "RELEASE-2590-ALL - 2.59.0, the combined release (2.58.1 train + 2.59 train + LOGO + WEBRTC), one gate",
+    "epic": "SECURITY",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "release",
+    "requires_hardware": false,
+    "acceptance": [
+      "The combined 2.59.0 release on release/2590-all (cut from release/2590-train; 2.58.1 train, 2.59 train, LOGO-INSTALLER-2590 and WEBRTC-REACH-2590 merged) passes ONE release gate, then is tagged and published; tag v2.59.0 = 34fcb7918 (merged into main, 6ee230008)."
+    ],
+    "requirement_ids": [
+      "R-RELEASE-2590-ALL-1"
+    ],
+    "test_ids": [
+      "AT-RELEASE-2590-ALL-1"
+    ],
+    "status": "DONE",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Train merges, version 2.59.0, bilingual changelog, UI rebuild, the release gate on the runner, the tag and the publish (the lead's)"
+    ],
+    "evidence": [
+      "2026-12-09 (REGISTRY-2590-2610): 2.59.0 released 2026-12-09, tag v2.59.0 = release/2590-all 34fcb7918, merged into main at 6ee230008. Contents, merge log, PC results, gate run 1 stop and run 2 fixes in docs/changes/RELEASE-2590-ALL.md. Registered after the release. Gate: Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed); report gate_release-2590-all_34fcb7918.gate2.md on the runner (~/smplwise-results/)."
+    ],
+    "owner": null,
+    "commit": "34fcb7918",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "EVENTS-NONHIK-2600",
+    "title": "Events from cameras that are not Hikvision (event.* entities become timeline events)",
+    "epic": "EVENTS",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Events from cameras that are not Hikvision (event.* entities become timeline events); merged into the 2.60.0 train (release/2600-all), change note docs/changes/EVENTS-NONHIK-2600.md."
+    ],
+    "requirement_ids": [
+      "R-EVENTS-NONHIK-2600-1"
+    ],
+    "test_ids": [
+      "AT-EVENTS-NONHIK-2600-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/EVENTS-NONHIK-2600, change note docs/changes/EVENTS-NONHIK-2600.md, tests"
+    ],
+    "evidence": [
+      "2026-12-09 (REGISTRY-2590-2610): Registered after the merge. Head 60da8ae25 merged 10037d9d0 into release/2600-all. Change note docs/changes/EVENTS-NONHIK-2600.md; train note docs/changes/RELEASE-2600-ALL.md sections 1 and 11. Target 2.60.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks and the release gate are in docs/changes/RELEASE-2600-ALL.md)."
+    ],
+    "owner": null,
+    "commit": "60da8ae25",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "RECDB-CARD-2600",
+    "title": "Database card and recording storage per camera (real data), read only",
+    "epic": "OPS",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Database card and recording storage per camera (real data), read only; merged into the 2.60.0 train (release/2600-all), change note docs/changes/RECDB-CARD-2600.md."
+    ],
+    "requirement_ids": [
+      "R-RECDB-CARD-2600-1"
+    ],
+    "test_ids": [
+      "AT-RECDB-CARD-2600-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/RECDB-CARD-2600, change note docs/changes/RECDB-CARD-2600.md, tests"
+    ],
+    "evidence": [
+      "2026-12-09 (REGISTRY-2590-2610): Registered after the merge. Head 8b1136365 merged e18228928 into release/2600-all. Change note docs/changes/RECDB-CARD-2600.md; train note docs/changes/RELEASE-2600-ALL.md sections 1 and 11. Target 2.60.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks and the release gate are in docs/changes/RELEASE-2600-ALL.md)."
+    ],
+    "owner": null,
+    "commit": "8b1136365",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "GATE-PLAN-MEM-2600",
+    "title": "Gate tooling: the plan and the pool order see the memory cap over time",
+    "epic": "QA",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Gate tooling: the plan and the pool order see the memory cap over time; merged into the 2.60.0 train (release/2600-all), change note docs/changes/GATE-PLAN-MEM-2600.md."
+    ],
+    "requirement_ids": [
+      "R-GATE-PLAN-MEM-2600-1"
+    ],
+    "test_ids": [
+      "AT-GATE-PLAN-MEM-2600-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/GATE-PLAN-MEM-2600, change note docs/changes/GATE-PLAN-MEM-2600.md, tests"
+    ],
+    "evidence": [
+      "2026-12-09 (REGISTRY-2590-2610): Registered after the merge. Head acd671c4b merged a24654866 into release/2600-all. Change note docs/changes/GATE-PLAN-MEM-2600.md; train note docs/changes/RELEASE-2600-ALL.md sections 1 and 11. Target 2.60.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks and the release gate are in docs/changes/RELEASE-2600-ALL.md)."
+    ],
+    "owner": null,
+    "commit": "acd671c4b",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "RTL-CHEVRON-2600",
+    "title": "sw-icon chevrons follow the reading direction in Safari and Firefox too",
+    "epic": "UX",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "sw-icon chevrons follow the reading direction in Safari and Firefox too; merged into the 2.60.0 train (release/2600-all), change note docs/changes/RTL-CHEVRON-2600.md."
+    ],
+    "requirement_ids": [
+      "R-RTL-CHEVRON-2600-1"
+    ],
+    "test_ids": [
+      "AT-RTL-CHEVRON-2600-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/RTL-CHEVRON-2600, change note docs/changes/RTL-CHEVRON-2600.md, tests"
+    ],
+    "evidence": [
+      "2026-12-09 (REGISTRY-2590-2610): Registered after the merge. Head 3565d841f merged 0da2f8948 into release/2600-all. Change note docs/changes/RTL-CHEVRON-2600.md; train note docs/changes/RELEASE-2600-ALL.md sections 1 and 11. Target 2.60.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks and the release gate are in docs/changes/RELEASE-2600-ALL.md)."
+    ],
+    "owner": null,
+    "commit": "3565d841f",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "STATION-CAPS-2600",
+    "title": "Per-station capabilities from WisKey: show only what each door station supports",
+    "epic": "ACCESS",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Per-station capabilities from WisKey: show only what each door station supports; merged into the 2.60.0 train (release/2600-all), change note docs/changes/STATION-CAPS-2600.md."
+    ],
+    "requirement_ids": [
+      "R-STATION-CAPS-2600-1"
+    ],
+    "test_ids": [
+      "AT-STATION-CAPS-2600-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/STATION-CAPS-2600, change note docs/changes/STATION-CAPS-2600.md, tests"
+    ],
+    "evidence": [
+      "2026-12-09 (REGISTRY-2590-2610): Registered after the merge. Head b137df22f merged 569d26a87 into release/2600-all. Change note docs/changes/STATION-CAPS-2600.md; train note docs/changes/RELEASE-2600-ALL.md sections 1 and 11. Target 2.60.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks and the release gate are in docs/changes/RELEASE-2600-ALL.md)."
+    ],
+    "owner": null,
+    "commit": "b137df22f",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "WISKEY-FEED-2600",
+    "title": "Arx downloads signed WisKey packages from the updates source (ships unconfigured and idle)",
+    "epic": "ACCESS",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Arx downloads signed WisKey packages from the updates source (ships unconfigured and idle); merged into the 2.60.0 train (release/2600-all), change note docs/changes/WISKEY-FEED-2600.md."
+    ],
+    "requirement_ids": [
+      "R-WISKEY-FEED-2600-1"
+    ],
+    "test_ids": [
+      "AT-WISKEY-FEED-2600-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/WISKEY-FEED-2600, change note docs/changes/WISKEY-FEED-2600.md, tests"
+    ],
+    "evidence": [
+      "2026-12-09 (REGISTRY-2590-2610): Registered after the merge. Head 1dfd2524d merged 1f2b7610a into release/2600-all. Change note docs/changes/WISKEY-FEED-2600.md; train note docs/changes/RELEASE-2600-ALL.md sections 1 and 11. Target 2.60.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks and the release gate are in docs/changes/RELEASE-2600-ALL.md)."
+    ],
+    "owner": null,
+    "commit": "1dfd2524d",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "MODULE-HEALTH-2610",
+    "title": "A health page per module, the start-up times kept, the Home Assistant components we depend on",
+    "epic": "OPS",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "A health page per module, the start-up times kept, the Home Assistant components we depend on; merged into the 2.60.0 train (release/2600-all), change note docs/changes/MODULE-HEALTH-2610.md."
+    ],
+    "requirement_ids": [
+      "R-MODULE-HEALTH-2610-1"
+    ],
+    "test_ids": [
+      "AT-MODULE-HEALTH-2610-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/MODULE-HEALTH-2610, change note docs/changes/MODULE-HEALTH-2610.md, tests"
+    ],
+    "evidence": [
+      "2026-12-09 (REGISTRY-2590-2610): Registered after the merge. Head d80cba501 merged ea3b3e58d into release/2600-all. Change note docs/changes/MODULE-HEALTH-2610.md; train note docs/changes/RELEASE-2600-ALL.md sections 1 and 11. Target 2.60.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks and the release gate are in docs/changes/RELEASE-2600-ALL.md)."
+    ],
+    "owner": null,
+    "commit": "d80cba501",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "LIVE-LOGS-2610",
+    "title": "The live log screen (system administrators only, redacted like the export)",
+    "epic": "OPS",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "The live log screen (system administrators only, redacted like the export); merged into the 2.60.0 train (release/2600-all), change note docs/changes/LIVE-LOGS-2610.md."
+    ],
+    "requirement_ids": [
+      "R-LIVE-LOGS-2610-1"
+    ],
+    "test_ids": [
+      "AT-LIVE-LOGS-2610-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/LIVE-LOGS-2610, change note docs/changes/LIVE-LOGS-2610.md, tests"
+    ],
+    "evidence": [
+      "2026-12-09 (REGISTRY-2590-2610): Registered after the merge. Head f40ecc038 merged 9eb6bbd64 into release/2600-all. Change note docs/changes/LIVE-LOGS-2610.md; train note docs/changes/RELEASE-2600-ALL.md sections 1 and 11. Target 2.60.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks and the release gate are in docs/changes/RELEASE-2600-ALL.md)."
+    ],
+    "owner": null,
+    "commit": "f40ecc038",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "UNMAPPED-2610",
+    "title": "Found but not yet mapped: one screen with add-as and ignore",
+    "epic": "UX",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Found but not yet mapped: one screen with add-as and ignore; merged into the 2.60.0 train (release/2600-all), change note docs/changes/UNMAPPED-2610.md."
+    ],
+    "requirement_ids": [
+      "R-UNMAPPED-2610-1"
+    ],
+    "test_ids": [
+      "AT-UNMAPPED-2610-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/UNMAPPED-2610, change note docs/changes/UNMAPPED-2610.md, tests"
+    ],
+    "evidence": [
+      "2026-12-09 (REGISTRY-2590-2610): Registered after the merge. Head c2bb55f10 merged 50c4f4d81 into release/2600-all. Change note docs/changes/UNMAPPED-2610.md; train note docs/changes/RELEASE-2600-ALL.md sections 1 and 11. Target 2.60.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks and the release gate are in docs/changes/RELEASE-2600-ALL.md)."
+    ],
+    "owner": null,
+    "commit": "c2bb55f10",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "PLAYER-HA2612-2600",
+    "title": "2.59 camera player runner round 1 fixes and the phone wall tile Linux baselines",
+    "epic": "LIVE",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "2.59 camera player runner round 1 fixes and the phone wall tile Linux baselines; merged into the 2.60.0 train (release/2600-all), change note docs/changes/PLAYER-HA2612-2600.md."
+    ],
+    "requirement_ids": [
+      "R-PLAYER-HA2612-2600-1"
+    ],
+    "test_ids": [
+      "AT-PLAYER-HA2612-2600-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/PLAYER-HA2612-2600, change note docs/changes/PLAYER-HA2612-2600.md, tests"
+    ],
+    "evidence": [
+      "2026-12-09 (REGISTRY-2590-2610): Registered after the merge. Head 42f641581 merged dc11c832a into release/2600-all. Change note docs/changes/PLAYER-HA2612-2600.md; train note docs/changes/RELEASE-2600-ALL.md sections 1 and 11. Target 2.60.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks and the release gate are in docs/changes/RELEASE-2600-ALL.md)."
+    ],
+    "owner": null,
+    "commit": "42f641581",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "SHADES-HOME-2600",
+    "title": "2.59 home shades runner fixes and the 8 Linux baselines of pixel-shades-home-2590",
+    "epic": "UX",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "2.59 home shades runner fixes and the 8 Linux baselines of pixel-shades-home-2590; merged into the 2.60.0 train (release/2600-all), change note docs/changes/SHADES-HOME-2600.md."
+    ],
+    "requirement_ids": [
+      "R-SHADES-HOME-2600-1"
+    ],
+    "test_ids": [
+      "AT-SHADES-HOME-2600-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/SHADES-HOME-2600, change note docs/changes/SHADES-HOME-2600.md, tests"
+    ],
+    "evidence": [
+      "2026-12-09 (REGISTRY-2590-2610): Registered after the merge. Head 9e66baff1 merged f97d81e64 into release/2600-all. Change note docs/changes/SHADES-HOME-2600.md; train note docs/changes/RELEASE-2600-ALL.md sections 1 and 11. Target 2.60.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks and the release gate are in docs/changes/RELEASE-2600-ALL.md)."
+    ],
+    "owner": null,
+    "commit": "9e66baff1",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TOKENS-LASTUSED-2600",
+    "title": "2.59 last-used tokens fixes: the masked network left to right in every key list",
+    "epic": "SECURITY",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "2.59 last-used tokens fixes: the masked network left to right in every key list; merged into the 2.60.0 train (release/2600-all), change note docs/changes/TOKENS-LASTUSED-2600.md."
+    ],
+    "requirement_ids": [
+      "R-TOKENS-LASTUSED-2600-1"
+    ],
+    "test_ids": [
+      "AT-TOKENS-LASTUSED-2600-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/TOKENS-LASTUSED-2600, change note docs/changes/TOKENS-LASTUSED-2600.md, tests"
+    ],
+    "evidence": [
+      "2026-12-09 (REGISTRY-2590-2610): Registered after the merge. Head 9428d6226 merged cff6c19a8 into release/2600-all. Change note docs/changes/TOKENS-LASTUSED-2600.md; train note docs/changes/RELEASE-2600-ALL.md sections 1 and 11. Target 2.60.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks and the release gate are in docs/changes/RELEASE-2600-ALL.md)."
+    ],
+    "owner": null,
+    "commit": "9428d6226",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "PROVISION-TEST-CLARITY-2600",
+    "title": "2.59 NVR connection test runner fixes (alert box on spacing tokens, unit spec, dark theme evidence)",
+    "epic": "NVR",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "2.59 NVR connection test runner fixes (alert box on spacing tokens, unit spec, dark theme evidence); merged into the 2.60.0 train (release/2600-all), change note docs/changes/PROVISION-TEST-CLARITY-2600.md."
+    ],
+    "requirement_ids": [
+      "R-PROVISION-TEST-CLARITY-2600-1"
+    ],
+    "test_ids": [
+      "AT-PROVISION-TEST-CLARITY-2600-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/PROVISION-TEST-CLARITY-2600, change note docs/changes/PROVISION-TEST-CLARITY-2600.md, tests"
+    ],
+    "evidence": [
+      "2026-12-09 (REGISTRY-2590-2610): Registered after the merge. Head a6e9527f8 merged e12b7acac into release/2600-all. Change note docs/changes/PROVISION-TEST-CLARITY-2600.md; train note docs/changes/RELEASE-2600-ALL.md sections 1 and 11. Target 2.60.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks and the release gate are in docs/changes/RELEASE-2600-ALL.md)."
+    ],
+    "owner": null,
+    "commit": "a6e9527f8",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "PROVISION-CATALOG-I18N-2600",
+    "title": "The recorder (NVR) connection catalogue in Hebrew and English",
+    "epic": "NVR",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "The recorder (NVR) connection catalogue in Hebrew and English; merged into the 2.60.0 train (release/2600-all), change note docs/changes/PROVISION-CATALOG-I18N-2600.md."
+    ],
+    "requirement_ids": [
+      "R-PROVISION-CATALOG-I18N-2600-1"
+    ],
+    "test_ids": [
+      "AT-PROVISION-CATALOG-I18N-2600-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/PROVISION-CATALOG-I18N-2600, change note docs/changes/PROVISION-CATALOG-I18N-2600.md, tests"
+    ],
+    "evidence": [
+      "2026-12-09 (REGISTRY-2590-2610): Registered after the merge. Head 47af772da merged e69cb148a into release/2600-all. Change note docs/changes/PROVISION-CATALOG-I18N-2600.md; train note docs/changes/RELEASE-2600-ALL.md sections 1 and 11. Target 2.60.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks and the release gate are in docs/changes/RELEASE-2600-ALL.md)."
+    ],
+    "owner": null,
+    "commit": "47af772da",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "PLAYER-MINIMAP-2600",
+    "title": "Camera player: the mini-map takes a press in its corners; the demo's dead PTZ controls are gone",
+    "epic": "LIVE",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Camera player: the mini-map takes a press in its corners; the demo's dead PTZ controls are gone; merged into the 2.60.0 train (release/2600-all), change note docs/changes/PLAYER-MINIMAP-2600.md."
+    ],
+    "requirement_ids": [
+      "R-PLAYER-MINIMAP-2600-1"
+    ],
+    "test_ids": [
+      "AT-PLAYER-MINIMAP-2600-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/PLAYER-MINIMAP-2600, change note docs/changes/PLAYER-MINIMAP-2600.md, tests"
+    ],
+    "evidence": [
+      "2026-12-09 (REGISTRY-2590-2610): Registered after the merge. Head 3eba33143 merged c44c5e4d4, 9aa5a62e0 into release/2600-all. Change note docs/changes/PLAYER-MINIMAP-2600.md; train note docs/changes/RELEASE-2600-ALL.md sections 1 and 11. Target 2.60.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks and the release gate are in docs/changes/RELEASE-2600-ALL.md)."
+    ],
+    "owner": null,
+    "commit": "3eba33143",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "SHADES-CARDS-2600",
+    "title": "The shade card in the home and room favourites",
+    "epic": "UX",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "The shade card in the home and room favourites; merged into the 2.60.0 train (release/2600-all), change note docs/changes/SHADES-CARDS-2600.md."
+    ],
+    "requirement_ids": [
+      "R-SHADES-CARDS-2600-1"
+    ],
+    "test_ids": [
+      "AT-SHADES-CARDS-2600-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/SHADES-CARDS-2600, change note docs/changes/SHADES-CARDS-2600.md, tests"
+    ],
+    "evidence": [
+      "2026-12-09 (REGISTRY-2590-2610): Registered after the merge. Head 4312b985a merged bfead97fa into release/2600-all. Change note docs/changes/SHADES-CARDS-2600.md; train note docs/changes/RELEASE-2600-ALL.md sections 1 and 11. Target 2.60.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks and the release gate are in docs/changes/RELEASE-2600-ALL.md)."
+    ],
+    "owner": null,
+    "commit": "4312b985a",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "AREA-CAMS-PAGING-2600",
+    "title": "Up to 128 camera cards in one area: multi picker, paging, only the cards in view stream",
+    "epic": "UX",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Up to 128 camera cards in one area: multi picker, paging, only the cards in view stream; merged into the 2.60.0 train (release/2600-all), change note docs/changes/AREA-CAMS-PAGING-2600.md."
+    ],
+    "requirement_ids": [
+      "R-AREA-CAMS-PAGING-2600-1"
+    ],
+    "test_ids": [
+      "AT-AREA-CAMS-PAGING-2600-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/AREA-CAMS-PAGING-2600, change note docs/changes/AREA-CAMS-PAGING-2600.md, tests"
+    ],
+    "evidence": [
+      "2026-12-09 (REGISTRY-2590-2610): Registered after the merge. Head 20a9b8f0f merged 075145efc, a78dc890f into release/2600-all. Change note docs/changes/AREA-CAMS-PAGING-2600.md; train note docs/changes/RELEASE-2600-ALL.md sections 1 and 11. Target 2.60.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks and the release gate are in docs/changes/RELEASE-2600-ALL.md)."
+    ],
+    "owner": null,
+    "commit": "20a9b8f0f",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "ACCOUNT-DARK-2600",
+    "title": "The passkey list of My Account in the dark scheme (tests only)",
+    "epic": "UX",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "The passkey list of My Account in the dark scheme (tests only); merged into the 2.60.0 train (release/2600-all), change note docs/changes/ACCOUNT-DARK-2600.md."
+    ],
+    "requirement_ids": [
+      "R-ACCOUNT-DARK-2600-1"
+    ],
+    "test_ids": [
+      "AT-ACCOUNT-DARK-2600-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/ACCOUNT-DARK-2600, change note docs/changes/ACCOUNT-DARK-2600.md, tests"
+    ],
+    "evidence": [
+      "2026-12-09 (REGISTRY-2590-2610): Registered after the merge. Head bcdc7d180 merged 6edc94bb2 into release/2600-all. Change note docs/changes/ACCOUNT-DARK-2600.md; train note docs/changes/RELEASE-2600-ALL.md sections 1 and 11. Target 2.60.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks and the release gate are in docs/changes/RELEASE-2600-ALL.md)."
+    ],
+    "owner": null,
+    "commit": "bcdc7d180",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "OPERATOR-GUIDE-2600",
+    "title": "The operator and installer guide by job, brought up to 2.59 (part of T071)",
+    "epic": "DOCS",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "The operator and installer guide by job, brought up to 2.59 (part of T071); merged into the 2.60.0 train (release/2600-all), change note docs/changes/OPERATOR-GUIDE-2600.md."
+    ],
+    "requirement_ids": [
+      "R-OPERATOR-GUIDE-2600-1"
+    ],
+    "test_ids": [
+      "AT-OPERATOR-GUIDE-2600-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/OPERATOR-GUIDE-2600, change note docs/changes/OPERATOR-GUIDE-2600.md, tests"
+    ],
+    "evidence": [
+      "2026-12-09 (REGISTRY-2590-2610): Registered after the merge. Head 8e7d1ca23 merged 9324ac09b into release/2600-all. Change note docs/changes/OPERATOR-GUIDE-2600.md; train note docs/changes/RELEASE-2600-ALL.md sections 1 and 11. Target 2.60.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks and the release gate are in docs/changes/RELEASE-2600-ALL.md)."
+    ],
+    "owner": null,
+    "commit": "8e7d1ca23",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "SEC-2600-LOW",
+    "title": "Three LOW findings of the 2.59 security review",
+    "epic": "SECURITY",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Three LOW findings of the 2.59 security review; merged into the 2.60.0 train (release/2600-all), change note docs/changes/SEC-2600-LOW.md."
+    ],
+    "requirement_ids": [
+      "R-SEC-2600-LOW-1"
+    ],
+    "test_ids": [
+      "AT-SEC-2600-LOW-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/SEC-2600-LOW, change note docs/changes/SEC-2600-LOW.md, tests"
+    ],
+    "evidence": [
+      "2026-12-09 (REGISTRY-2590-2610): Registered after the merge. Head acfa81428 merged cfd103aed into release/2600-all. Change note docs/changes/SEC-2600-LOW.md; train note docs/changes/RELEASE-2600-ALL.md sections 1 and 11. Target 2.60.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks and the release gate are in docs/changes/RELEASE-2600-ALL.md)."
+    ],
+    "owner": null,
+    "commit": "acfa81428",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "I18N-NAMES-KEYWORDS-2600",
+    "title": "Re-check of the 2.49 default-names and settings-keywords rows at 2.59",
+    "epic": "UX",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Re-check of the 2.49 default-names and settings-keywords rows at 2.59; merged into the 2.60.0 train (release/2600-all), change note docs/changes/I18N-NAMES-KEYWORDS-2600.md."
+    ],
+    "requirement_ids": [
+      "R-I18N-NAMES-KEYWORDS-2600-1"
+    ],
+    "test_ids": [
+      "AT-I18N-NAMES-KEYWORDS-2600-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/I18N-NAMES-KEYWORDS-2600, change note docs/changes/I18N-NAMES-KEYWORDS-2600.md, tests"
+    ],
+    "evidence": [
+      "2026-12-09 (REGISTRY-2590-2610): Registered after the merge. Head 505b76e20 merged 5902266f7 into release/2600-all. Change note docs/changes/I18N-NAMES-KEYWORDS-2600.md; train note docs/changes/RELEASE-2600-ALL.md sections 1 and 11. Target 2.60.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks and the release gate are in docs/changes/RELEASE-2600-ALL.md)."
+    ],
+    "owner": null,
+    "commit": "505b76e20",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "UI-SMALL-2600",
+    "title": "Three small UI rows checked against the 2.59 line: all already delivered (change note only)",
+    "epic": "UX",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Three small UI rows checked against the 2.59 line: all already delivered (change note only); merged into the 2.60.0 train (release/2600-all), change note docs/changes/UI-SMALL-2600.md."
+    ],
+    "requirement_ids": [
+      "R-UI-SMALL-2600-1"
+    ],
+    "test_ids": [
+      "AT-UI-SMALL-2600-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/UI-SMALL-2600, change note docs/changes/UI-SMALL-2600.md, tests"
+    ],
+    "evidence": [
+      "2026-12-09 (REGISTRY-2590-2610): Registered after the merge. Head 6fb66c8e2 merged fb4cbe581 into release/2600-all. Change note docs/changes/UI-SMALL-2600.md; train note docs/changes/RELEASE-2600-ALL.md sections 1 and 11. Target 2.60.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks and the release gate are in docs/changes/RELEASE-2600-ALL.md)."
+    ],
+    "owner": null,
+    "commit": "6fb66c8e2",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "STATION-CAPS-SETTING-2600",
+    "title": "A Settings switch for access.station_caps_only_when_read",
+    "epic": "ACCESS",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "A Settings switch for access.station_caps_only_when_read; merged into the 2.60.0 train (release/2600-all), change note docs/changes/STATION-CAPS-SETTING-2600.md."
+    ],
+    "requirement_ids": [
+      "R-STATION-CAPS-SETTING-2600-1"
+    ],
+    "test_ids": [
+      "AT-STATION-CAPS-SETTING-2600-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/STATION-CAPS-SETTING-2600, change note docs/changes/STATION-CAPS-SETTING-2600.md, tests"
+    ],
+    "evidence": [
+      "2026-12-09 (REGISTRY-2590-2610): Registered after the merge. Head b545fc72d merged 3eaa4efe9 into release/2600-all. Change note docs/changes/STATION-CAPS-SETTING-2600.md; train note docs/changes/RELEASE-2600-ALL.md sections 1 and 11. Target 2.60.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks and the release gate are in docs/changes/RELEASE-2600-ALL.md)."
+    ],
+    "owner": null,
+    "commit": "b545fc72d",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "REVIEW-2600B-FIXES",
+    "title": "Three LOW findings of the 2.60.0 review (part b): WebRTC-from-outside verdict, phone sheet Tab order, camera card title",
+    "epic": "CODE_REVIEW",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Three LOW findings of the 2.60.0 review (part b): WebRTC-from-outside verdict, phone sheet Tab order, camera card title; merged into the 2.60.0 train (release/2600-all), change note docs/changes/REVIEW-2600B-FIXES.md."
+    ],
+    "requirement_ids": [
+      "R-REVIEW-2600B-FIXES-1"
+    ],
+    "test_ids": [
+      "AT-REVIEW-2600B-FIXES-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/REVIEW-2600B-FIXES, change note docs/changes/REVIEW-2600B-FIXES.md, tests"
+    ],
+    "evidence": [
+      "2026-12-09 (REGISTRY-2590-2610): Registered after the merge. Head 584d8e522 merged 8ce54db2e into release/2600-all. Change note docs/changes/REVIEW-2600B-FIXES.md; train note docs/changes/RELEASE-2600-ALL.md sections 1 and 11. Target 2.60.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks and the release gate are in docs/changes/RELEASE-2600-ALL.md)."
+    ],
+    "owner": null,
+    "commit": "584d8e522",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "AREA-PHONE-CAMS-FIRST-2600",
+    "title": "On a phone, an area's cameras come before its other cards (a setting), plus four AREA-CAMS-PAGING review fixes",
+    "epic": "UX",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "On a phone, an area's cameras come before its other cards (a setting), plus four AREA-CAMS-PAGING review fixes; merged into the 2.60.0 train (release/2600-all), change note docs/changes/AREA-PHONE-CAMS-FIRST-2600.md."
+    ],
+    "requirement_ids": [
+      "R-AREA-PHONE-CAMS-FIRST-2600-1"
+    ],
+    "test_ids": [
+      "AT-AREA-PHONE-CAMS-FIRST-2600-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/AREA-PHONE-CAMS-FIRST-2600, change note docs/changes/AREA-PHONE-CAMS-FIRST-2600.md, tests"
+    ],
+    "evidence": [
+      "2026-12-09 (REGISTRY-2590-2610): Registered after the merge. Head fd182206a merged 14c7b8652 into release/2600-all. Change note docs/changes/AREA-PHONE-CAMS-FIRST-2600.md; train note docs/changes/RELEASE-2600-ALL.md sections 1 and 11. Target 2.60.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks and the release gate are in docs/changes/RELEASE-2600-ALL.md)."
+    ],
+    "owner": null,
+    "commit": "fd182206a",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "RECORDER-PUSH-HELP-2600",
+    "title": "In-app setup steps for recorder event push (port 18091, events mode, alarm-server address)",
+    "epic": "NVR",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "In-app setup steps for recorder event push (port 18091, events mode, alarm-server address); merged into the 2.60.0 train (release/2600-all), change note docs/changes/RECORDER-PUSH-HELP-2600.md."
+    ],
+    "requirement_ids": [
+      "R-RECORDER-PUSH-HELP-2600-1"
+    ],
+    "test_ids": [
+      "AT-RECORDER-PUSH-HELP-2600-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/RECORDER-PUSH-HELP-2600, change note docs/changes/RECORDER-PUSH-HELP-2600.md, tests"
+    ],
+    "evidence": [
+      "2026-12-09 (REGISTRY-2590-2610): Registered after the merge. Head 1bb37450d merged f561d8b9e into release/2600-all. Change note docs/changes/RECORDER-PUSH-HELP-2600.md; train note docs/changes/RELEASE-2600-ALL.md sections 1 and 11. Target 2.60.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks and the release gate are in docs/changes/RELEASE-2600-ALL.md)."
+    ],
+    "owner": null,
+    "commit": "1bb37450d",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "RELEASE-2600-ALL",
+    "title": "RELEASE-2600-ALL - the 2.60.0 combined release (2.59.0 plus the 2.60 and 2.61-numbered rows merged into the train)",
+    "epic": "SECURITY",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "release",
+    "requires_hardware": false,
+    "acceptance": [
+      "The 2.60.0 train on release/2600-all (cut from release/2590-all; 26 rows merged) passes ONE release gate with targeted re-runs, then is tagged, pushed and installed in the lab only after the owner's approval."
+    ],
+    "requirement_ids": [
+      "R-RELEASE-2600-ALL-1"
+    ],
+    "test_ids": [
+      "AT-RELEASE-2600-ALL-1"
+    ],
+    "status": "IN_PROGRESS",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Train merges, version bump, bilingual changelog, UI rebuild, the release gate on the runner; the tag and the publish are the lead's after the owner's approval"
+    ],
+    "evidence": [
+      "2026-12-09 (REGISTRY-2590-2610): release/2600-all assembled (26 rows merged, head 77536d535 at registration, six merges of release/2590-all). Release pending: version bump, UI rebuild and the release gate NOT_RUN; nothing tagged or published. Contents, merge log, PC results, runner plan and open questions in docs/changes/RELEASE-2600-ALL.md."
     ],
     "owner": null,
     "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "AKUVOX-READONLY-2610",
+    "title": "An installed Akuvox station, read only",
+    "epic": "ACCESS",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "An installed Akuvox station is shown read only through the station capabilities path; change note docs/changes/AKUVOX-READONLY-2610.md. Target 2.61.0; not part of the 2.60 train."
+    ],
+    "requirement_ids": [
+      "R-AKUVOX-READONLY-2610-1"
+    ],
+    "test_ids": [
+      "AT-AKUVOX-READONLY-2610-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/AKUVOX-READONLY-2610 (pushed), change note docs/changes/AKUVOX-READONLY-2610.md, tests"
+    ],
+    "evidence": [
+      "2026-12-09 (REGISTRY-2590-2610): Registered. Pushed branch pilot/AKUVOX-READONLY-2610 head ffd017441, in review. Cut from STATION-CAPS-2600 before its FIX, so it overlaps e6114fb51 (docs/changes/RELEASE-2600-ALL.md sections 8 and 11.2); not merged into release/2600-all. Target 2.61.0. Acceptance test NOT_RUN as a catalog record."
+    ],
+    "owner": null,
+    "commit": "ffd017441",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "ANDROID-211",
+    "title": "SmplWise Arx Android app 2.1.1 (the phone key that Arx 2.58 asks for)",
+    "epic": "SECURITY",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "The Android app 2.1.1 (phone key kept until the server confirms the new one, PHONE_KEY_APP_VERSION 2.1.1) builds and is signed with the owner's new release key; change note docs/changes/ANDROID-211.md. Target 2.61."
+    ],
+    "requirement_ids": [
+      "R-ANDROID-211-1"
+    ],
+    "test_ids": [
+      "AT-ANDROID-211-1"
+    ],
+    "status": "BLOCKED",
+    "blocker": "Waiting for the owner's new Android release signing key; until then no signed release APK can be built.",
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/ANDROID-211, change note docs/changes/ANDROID-211.md, Android sources and unit tests"
+    ],
+    "evidence": [
+      "2026-12-09 (REGISTRY-2590-2610): Registered. pilot/ANDROID-211 head 4a1f1591e: online Gradle run green (88 tests, debug APK) per the change note; no release build. BLOCKED on the owner's new release signing key. Acceptance test NOT_RUN as a catalog record."
+    ],
+    "owner": null,
+    "commit": "4a1f1591e",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "WISKEY-HA-ACCEPT-2600",
+    "title": "Vendor HA acceptance runs on the Arx runner instead of GitHub Actions",
+    "epic": "QA",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "WisKey's Home Assistant acceptance tests run on the Arx runner (tooling, no GitHub Actions); change note docs/changes/WISKEY-HA-ACCEPT-2600.md. Not part of the 2.60 train."
+    ],
+    "requirement_ids": [
+      "R-WISKEY-HA-ACCEPT-2600-1"
+    ],
+    "test_ids": [
+      "AT-WISKEY-HA-ACCEPT-2600-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/WISKEY-HA-ACCEPT-2600, change note docs/changes/WISKEY-HA-ACCEPT-2600.md, tooling and self-tests"
+    ],
+    "evidence": [
+      "2026-12-09 (REGISTRY-2590-2610): Registered. Tooling branch pilot/WISKEY-HA-ACCEPT-2600 head 2341b330f (docs/changes/RELEASE-2600-ALL.md section 11.2: not part of the train). Acceptance test NOT_RUN as a catalog record."
+    ],
+    "owner": null,
+    "commit": "2341b330f",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "RUNNER-DISK-2600",
+    "title": "Runner disk hygiene for the push watcher's worktrees",
+    "epic": "QA",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Runner disk hygiene for the push watcher's worktrees (tooling); change note docs/changes/RUNNER-DISK-2600.md. Not part of the 2.60 train."
+    ],
+    "requirement_ids": [
+      "R-RUNNER-DISK-2600-1"
+    ],
+    "test_ids": [
+      "AT-RUNNER-DISK-2600-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/RUNNER-DISK-2600, change note docs/changes/RUNNER-DISK-2600.md, runner scripts and self-test"
+    ],
+    "evidence": [
+      "2026-12-09 (REGISTRY-2590-2610): Registered. Tooling branch pilot/RUNNER-DISK-2600 head 1d21cfdcd; installed on the runner 2026-12-09 (per the lead). Not merged into release/2600-all. Acceptance test NOT_RUN as a catalog record (self-test results are in the change note)."
+    ],
+    "owner": null,
+    "commit": "1d21cfdcd",
     "actual_cost_usd": null
   }
 ]
