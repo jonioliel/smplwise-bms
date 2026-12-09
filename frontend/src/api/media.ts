@@ -278,6 +278,8 @@ export interface ProductSettings {
   'devices.glass_scheme'?: 'follow' | 'light' | 'dark';
   /** Owner 2026-09-30 (area redesign): the direction every area screen opens in - dense tiles | sequential sections. */
   'devices.area_design'?: 'tiles' | 'sections';
+  /** AREA-PHONE-CAMS-FIRST-2600 (owner 09.12): on a phone, an area's generated layout puts the camera cards first (default true). */
+  'devices.phone_cameras_first'?: 'true' | 'false';
   /** Release 0.1.149: what shows next to an area's name / in a floor's header (api/area-row.ts), read back as objects. */
   'devices.area_row'?: { items: string[]; climate: 'icon' | 'temp' | 'mode'; show_empty: boolean };
   'devices.floor_row'?: { items: string[] };

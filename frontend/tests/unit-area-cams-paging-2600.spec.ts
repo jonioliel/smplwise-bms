@@ -109,8 +109,10 @@ test('the client cap is the server cap (MAX_CAMERA_CARDS, raised to 128 on AREA-
 
 test('the area mounts only one page: the source wires the modes, the parked card and the slots', () => {
   const area = readFileSync(path.join(ROOT, 'frontend/src/screens/devices-area.ts'), 'utf8');
-  expect(area).toMatch(/camMode\(cameraKeys\.length, this\.lay\.editing, this\.bandsOn\(\) && this\.lists\.paged\)/);
-  expect(area).toMatch(/away: slots\?\.away/);
+  // REVIEW-2600B finding 2: the modes count the cameras a viewer pages (hidden cards left out); AREA-PHONE-CAMS-FIRST-2600: a camera
+  // page of a cameras-first phone also packs the other cards away
+  expect(area).toMatch(/camMode\(camList\.length, this\.lay\.editing, this\.bandsOn\(\) && this\.lists\.paged\)/);
+  expect(area).toMatch(/away: slots \? \[\.\.\.slots\.away, \.\.\.\(othersOff \? otherKeys : \[\]\)\] : undefined/);
   expect(area).toMatch(/renderCameraParked/);
   const picker = readFileSync(path.join(ROOT, 'frontend/src/screens/devices-camera-picker.ts'), 'utf8');
   expect(picker).toMatch(/'cameras-picked'/);

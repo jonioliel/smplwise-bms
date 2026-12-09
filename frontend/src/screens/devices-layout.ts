@@ -11,7 +11,7 @@ import { can, canAnywhere, cap, isApi } from '../api/session';
 import { visibleRecorderGroups } from '../api/camera-visibility';
 import { CARD_QUALITIES, CARD_QUALITY_LABEL, cameraSources, isCardQuality, type CardQuality } from '../api/camera-card';
 import { cameraCardDefinition } from './devices-camera-card';
-import { MAX_AREA_CAMERAS, cameraKeys as newCameraKeys, placeBatch } from './area-cam-pages';
+import { MAX_AREA_CAMERAS, cameraKeys as newCameraKeys, camerasFirst, placeBatch } from './area-cam-pages';
 import { registerScreenEdit } from '../shell/screen-edit';
 import { phoneRestricted } from '../shell/phone';
 import type { CameraSource } from '../api/camera-card';
@@ -261,8 +261,10 @@ export function arranged(it: LayoutItem | null | undefined): boolean {
   return !!it?.tiles && Object.keys(it.tiles).length > 0;
 }
 
-/** The automatic phone layout: one column, in the desktop's reading order, each grid on its own. */
-function derivePhone(desktop: Layout, grids: string[][]): Layout {
+/** The automatic phone layout: one column, in the desktop's reading order, each grid on its own. AREA-PHONE-CAMS-FIRST-2600
+ * (owner 09.12, `devices.phone_cameras_first`): with `camsFirst` a grid's camera cards come before its other cards (each group in
+ * the desktop's reading order). Only this generated order - a stored (hand-arranged) phone layout is never re-ordered. */
+function derivePhone(desktop: Layout, grids: string[][], camsFirst = false): Layout {
   const items: Record<string, LayoutItem> = {};
   const seen = new Set<string>();
   const prefix = (k: string) => k.slice(0, k.indexOf(':') + 1);
@@ -270,7 +272,8 @@ function derivePhone(desktop: Layout, grids: string[][]): Layout {
   const next = new Map<string, number>();
   for (const keys of grids) {
     let y = 0;
-    for (const k of readingOrder(desktop.items, keys)) {
+    const order = readingOrder(desktop.items, keys);
+    for (const k of camsFirst ? camerasFirst(order) : order) {
       const d = desktop.items[k];
       items[k] = { ...d, x: 0, w: COLS.phone, y, ...phoneTiles(k, d) };
       y += d.h + GAP_ROWS;
@@ -395,6 +398,8 @@ interface LayoutOptions {
   pool?: () => AreaEntity[];
   /** Slice 6c: a card's automatic tile span (a two-up tile card: 1; a card of full-width rows: its TILE_COLS). */
   tileSpan?: (key: string) => number;
+  /** AREA-PHONE-CAMS-FIRST-2600: the generated phone layout puts the camera cards before the other cards (`devices.phone_cameras_first`). */
+  phoneCamerasFirst?: () => boolean;
   /** The screen's own edits that live next to the layout in one edit session (the home screen's title, widgets and floor
    * order, owner notes 2026-09-30): they count for "unsaved", are saved with "שמור" (before the layout) and are dropped
    * with the session. Without them, saving with nothing changed still stores the measured layout, as before. */
@@ -605,7 +610,24 @@ export class DevicesLayoutController implements ReactiveController {
     const phone = this.stored('phone');
     if (phone) return this.dropStale(phone);
     const desk = this.stored('desktop');
-    return desk ? derivePhone(desk, this.gridKeys()) : null;
+    return desk ? derivePhone(desk, this.gridKeys(), this.camsFirst()) : null;
+  }
+
+  /** AREA-PHONE-CAMS-FIRST-2600: the generated phone order puts the camera cards first (the installation's setting). */
+  private camsFirst(): boolean {
+    return this.opts.phoneCamerasFirst?.() ?? false;
+  }
+
+  /** AREA-PHONE-CAMS-FIRST-2600: a viewer sees the GENERATED phone layout with its camera cards first (a phone, no stored phone
+   * layout, the setting on). A hand-arranged phone layout, the desktop and the editor answer false. */
+  camerasFirstView(): boolean {
+    return !this.editing && this.viewVariant() === 'phone' && !this.stored('phone') && !!this.stored('desktop') && this.camsFirst();
+  }
+
+  /** The keys a viewer's layout draws (not hidden, not a deleted card): the area screen's cards page of a cameras-first phone. */
+  drawnKeys(keys: readonly string[]): string[] {
+    const items = this.viewerLayout(this.viewVariant())?.items ?? {};
+    return keys.filter((k) => !this.isRemoved(k) && !items[k]?.hidden);
   }
 
   /** What the editor calls an item: the screen's label, or a custom card's own name. */
@@ -880,7 +902,7 @@ export class DevicesLayoutController implements ReactiveController {
   /** CR-G1-HOME-AREA-2440 (06:PERF-6): what the last prepare() built the view from. An unchanged screen (a live state push, a tooltip, a
    * pointer move outside a drag) re-renders without rebuilding the key map or the view (complete + pack). Every input of the view is
    * here: the grids' ids and keys, editing, the draft and the stored record (both replaced, never mutated), the variant and the density. */
-  private prepKey: { grids: string; editing: boolean; draft: Layout | null; record: LayoutRecord | null; variant: LayoutVariant; compact: boolean } | null = null;
+  private prepKey: { grids: string; editing: boolean; draft: Layout | null; record: LayoutRecord | null; variant: LayoutVariant; compact: boolean; camsFirst: boolean } | null = null;
 
   /** Called at the top of the screen's render with the grids it is about to draw. */
   prepare(grids: LayoutGrid[]) {
@@ -899,9 +921,10 @@ export class DevicesLayoutController implements ReactiveController {
     }
     const variant = this.viewVariant();
     const compact = this.opts.compact?.() ?? false;
+    const camsFirst = this.camsFirst();
     const p = this.prepKey;
-    if (p && p.grids === gk && p.editing === this.editing && p.draft === this.draft && p.record === this.record && p.variant === variant && p.compact === compact) return;
-    this.prepKey = { grids: gk, editing: this.editing, draft: this.draft, record: this.record, variant, compact };
+    if (p && p.grids === gk && p.editing === this.editing && p.draft === this.draft && p.record === this.record && p.variant === variant && p.compact === compact && p.camsFirst === camsFirst) return;
+    this.prepKey = { grids: gk, editing: this.editing, draft: this.draft, record: this.record, variant, compact, camsFirst };
     const layout = this.editing ? this.draft : this.viewerLayout(variant);
     this.activeGrids = new Set(this.editing ? grids.map((g) => g.id) : grids.filter((g) => layout && g.keys.some((k) => layout.items[k])).map((g) => g.id));
     this.view = layout ? complete(layout, grids.map((g) => g.keys), this.opts.defaultH) : null;
@@ -1320,10 +1343,10 @@ export class DevicesLayoutController implements ReactiveController {
     let layout: Layout;
     if (variant === 'desktop') layout = desk;
     else {
-      layout = this.dropStale(clone(this.stored('phone') ?? derivePhone(desk, keysNow)));
+      layout = this.dropStale(clone(this.stored('phone') ?? derivePhone(desk, keysNow, this.camsFirst())));
       for (const m of measured) {
         const keys = m.items.map((i) => i.key);
-        if (!keys.some((k) => layout.items[k])) Object.assign(layout.items, derivePhone({ v: 1, cols: 12, items: deriveFromDom(m, COLS.desktop) }, [keys]).items);
+        if (!keys.some((k) => layout.items[k])) Object.assign(layout.items, derivePhone({ v: 1, cols: 12, items: deriveFromDom(m, COLS.desktop) }, [keys], this.camsFirst()).items);
       }
     }
     this.variant = variant;
@@ -1430,7 +1453,7 @@ export class DevicesLayoutController implements ReactiveController {
     try {
       if (this.record?.phone) this.record = await resetLayout(this.opts.scope, this.opts.id(), 'phone', this.record.phone.revision);
       const desk = this.stored('desktop');
-      this.draft = desk ? complete(derivePhone(desk, this.gridKeys()), this.gridKeys(), this.opts.defaultH) : null;
+      this.draft = desk ? complete(derivePhone(desk, this.gridKeys(), this.camsFirst()), this.gridKeys(), this.opts.defaultH) : null;
       if (!this.draft) {
         this.close();
         this.note = tr('פריסת הטלפון אוטומטית.');

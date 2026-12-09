@@ -1825,7 +1825,7 @@ export class SystemDiagnostics extends LitElement {
   private renderDevices() {
     const api = isApi();
     const ro = !api || !this.canEdit;
-    const keys = ['devices.style', 'devices.default_view', 'devices.density', 'devices.show_sensors', 'devices.area_row', 'devices.floor_row', 'devices.theme', 'devices.scheme', 'devices.glass_scheme', 'devices.area_design'] as const;
+    const keys = ['devices.style', 'devices.default_view', 'devices.density', 'devices.show_sensors', 'devices.area_row', 'devices.floor_row', 'devices.theme', 'devices.scheme', 'devices.glass_scheme', 'devices.area_design', 'devices.phone_cameras_first'] as const;
     const areaDesign = ({ ...(this.settings ?? {}), ...this.draft })['devices.area_design'] === 'sections' ? 'sections' : 'tiles';
     const dirty = keys.some((k) => k in this.draft);
     const p = devicesPrefsOf({ ...(this.settings ?? {}), ...this.draft });
@@ -1866,6 +1866,8 @@ export class SystemDiagnostics extends LitElement {
           <sw-field class="ctl"><select data-set-devices-sensors ?disabled=${ro} @change=${(e: Event) => this.set('devices.show_sensors', (e.target as HTMLSelectElement).value === 'false' ? 'false' : 'true')}>
             <option value="true" ?selected=${p.showSensors}>${tr('מוצג')}</option><option value="false" ?selected=${!p.showSensors}>${tr('מוסתר')}</option>
           </select></sw-field></div>
+        <div class="row" data-phone-cams-first-row><span class="lbl">${tr('בטלפון: מצלמות לפני שאר הכרטיסים באזור')}<span class="muted">${tr('בסידור האוטומטי של הטלפון כרטיסי המצלמות של אזור באים לפני התאורה ושאר הכרטיסים, כך שבכל עמוד נכנסות יותר מצלמות. כשיש באזור הרבה מצלמות, שאר הכרטיסים מוצגים בעמוד משלהם אחרי המצלמות. פריסת טלפון שסודרה ידנית לא משתנה.')}</span></span>
+          <sw-toggle data-set-devices-phone-cams-first ?disabled=${ro} .checked=${p.phoneCamsFirst} label=${tr('בטלפון: מצלמות לפני שאר הכרטיסים באזור')} labelHidden @change=${(e: Event) => this.set('devices.phone_cameras_first', toggled(e) ? 'true' : 'false')}></sw-toggle></div>
         <div data-area-row-setting style="margin-block:12px">
           <div class="lbl" style="margin-block-end:8px"><strong>${tr('מה מוצג ליד שם האזור')}</strong><span class="muted">${tr('בשורת כל אזור ובכותרת הקומה, שורה אחת בלי גלישה. הסדר קובע: בטלפון מוצגים רק הפריטים שמעל הקו, השאר נאספים ל־+N. כל השאר תמיד בתוך האזור. מי שמוגדרת לו התאמה אישית של המסך יכול לבחור אחרת לעצמו.')}</span></div>
           <area-row-editor style="display:block;max-inline-size:460px" data-area-row-editor-settings .area=${p.areaRow} .floor=${p.floorRow} ?disabled=${ro} @area-row-change=${(e: CustomEvent<AreaRowChange>) => { this.set('devices.area_row', e.detail.area); this.set('devices.floor_row', e.detail.floor); }}></area-row-editor>

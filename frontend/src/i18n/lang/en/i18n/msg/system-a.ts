@@ -1520,6 +1520,9 @@ export const en = {
   'דחוסה': 'Compact',
   'חיישנים': 'Sensors',
   'כרטיס החיישנים במסך האזור ומונה החיישנים במסך המבנה': 'The sensors card on the area screen and the sensor count on the building screen',
+  // AREA-PHONE-CAMS-FIRST-2600
+  'בטלפון: מצלמות לפני שאר הכרטיסים באזור': 'On a phone: cameras before the other cards of an area',
+  'בסידור האוטומטי של הטלפון כרטיסי המצלמות של אזור באים לפני התאורה ושאר הכרטיסים, כך שבכל עמוד נכנסות יותר מצלמות. כשיש באזור הרבה מצלמות, שאר הכרטיסים מוצגים בעמוד משלהם אחרי המצלמות. פריסת טלפון שסודרה ידנית לא משתנה.': "In the phone's automatic layout an area's camera cards come before the lighting and the other cards, so more cameras fit on each page. When an area has many cameras, the other cards get a page of their own after the cameras. A phone layout arranged by hand does not change.",
   'מה מוצג ליד שם האזור': 'What is shown next to the area name',
   'בשורת כל אזור ובכותרת הקומה, שורה אחת בלי גלישה. הסדר קובע: בטלפון מוצגים רק הפריטים שמעל הקו, השאר נאספים ל־+N. כל השאר תמיד בתוך האזור. מי שמוגדרת לו התאמה אישית של המסך יכול לבחור אחרת לעצמו.': 'In each area\'s row and in the floor heading, one line without wrapping. The order matters: on a phone only the items above the line are shown, the rest are gathered into +N. Everything else is always inside the area. Anyone with a personal layout of the screen can choose otherwise for themselves.',
   'הפריסה עצמה (מיקום וגודל של כרטיסים ואריחים, כותרת, אייקון, גודל טקסט וצבע לפי תפקיד) נערכת במסך המבנה ובמסך האזור, בכפתור "ערוך פריסה".': 'The layout itself (position and size of cards and tiles, heading, icon, text size and colour by role) is edited on the building screen and the area screen, with the "Edit layout" button.',

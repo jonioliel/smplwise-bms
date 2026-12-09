@@ -16,6 +16,11 @@ import path from 'node:path';
  * no request), and saves; the area view then pages - nothing scrolls, at most one page of camera cards is mounted and at most the
  * live cap streams; a page turn mounts the next cameras. Desktop (1440 x 900, the band pages) and phone (390 x 844, the slot pages).
  * SW_SHOTS=<dir> saves screenshots there.
+ *
+ * AREA-PHONE-CAMS-FIRST-2600 (owner 09.12, `devices.phone_cameras_first`, default on): on the phone the generated layout puts the camera
+ * cards first - a camera page holds cameras only (more than one on 390 x 844, no scroll) and the lighting card has a page of its own after
+ * the last camera page; with the setting off the old order (the lighting card above the slots); a phone layout arranged by hand keeps its
+ * own order with the setting on.
  */
 const SHOTS = process.env.SW_SHOTS ?? '';
 const CONTROL = `http://127.0.0.1:${process.env.SW_FAKE_HA_CONTROL_PORT ?? String(Number(process.env.SW_API_PORT ?? '8099') + 1)}`;
@@ -114,14 +119,32 @@ test.describe('AREA-CAMS-PAGING-2600: 128 camera cards in one area', () => {
     expect(r.status(), await r.text()).toBe(200);
   }
 
-  async function open(page: Page) {
+  async function open(page: Page, ready = '[data-lay-key="card:lighting"]') {
     await page.addInitScript(FAKE_MEDIA);
     await page.goto('about:blank');
     await page.goto(`/?design=a#/devices/areas/${AREA}`);
     await page.waitForSelector('devices-area');
-    await expect(page.locator('devices-area [data-lay-key="card:lighting"]').first()).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator(`devices-area ${ready}`).first()).toBeVisible({ timeout: 30_000 });
     await page.waitForTimeout(1200);
   }
+
+  /** AREA-PHONE-CAMS-FIRST-2600: the installation's switch (an unknown key is refused by the settings write: 422 on an older build). */
+  async function camsFirst(request: APIRequestContext, on: boolean) {
+    const r = await request.patch('/api/v1/settings', { data: { 'devices.phone_cameras_first': on ? 'true' : 'false' } });
+    expect(r.status(), await r.text()).toBe(200);
+  }
+
+  /** A phone layout arranged by hand: the lighting card first, then the cameras in one column. */
+  async function putPhoneLayout(request: APIRequestContext) {
+    const items: Record<string, unknown> = { 'card:lighting': { x: 0, y: 0, w: 4, h: 20 } };
+    for (let i = 0; i < CAMS; i++) items[`camera:c${i + 1}`] = { x: 0, y: 22 + i * 26, w: 4, h: 24, title: `מצלמה ${i + 1}`, camera: { kind: 'nvr', recorder_id: 'nvr-1', channel: i + 1 } };
+    const cur = await (await request.get(`/api/v1/devices/layouts/area/${AREA}`)).json();
+    const r = await request.put(`/api/v1/devices/layouts/area/${AREA}`, { data: { variant: 'phone', revision: cur.phone?.revision ?? 0, layout: { v: 3, cols: 4, items } } });
+    expect(r.status(), await r.text()).toBe(200);
+  }
+
+  /** Top / bottom of an element of the area screen (null when it is not drawn). */
+  const box = (page: Page, sel: string) => area(page).locator(sel).first().evaluate((e) => { const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; }).catch(() => null);
 
   const area = (page: Page) => page.locator('devices-area');
   const mounted = (page: Page) => area(page).locator('devices-camera-card');
@@ -230,7 +253,7 @@ test.describe('AREA-CAMS-PAGING-2600: 128 camera cards in one area', () => {
     test.setTimeout(180_000);
     await seed(request);
     await putLayout(request);
-    await open(page);
+    await open(page, 'devices-camera-card'); // AREA-PHONE-CAMS-FIRST-2600: by default the lighting card is not on a camera page
     const a = area(page);
     await expect(a.locator('[data-area-cam-mode="slots"]')).toHaveCount(1);
     const pager = a.locator('sw-pager[data-area-cam-pager]');
@@ -256,5 +279,128 @@ test.describe('AREA-CAMS-PAGING-2600: 128 camera cards in one area', () => {
     expect(await mounted(page).count()).toBeLessThanOrEqual(n);
     expect(await overflow(page)).toBeLessThanOrEqual(1);
     await shot(page, 'area-cams-phone-p2', testInfo.project.name);
+  });
+
+  test('AREA-PHONE-CAMS-FIRST-2600: the phone with cameras first - more than one camera a page, no scroll, the lighting card on its own page', async ({ page, request }, testInfo) => {
+    test.skip(testInfo.project.name !== 'mobile', 'the phone layout');
+    test.setTimeout(180_000);
+    await seed(request);
+    await putLayout(request);
+    await camsFirst(request, true);
+    await open(page, 'devices-camera-card');
+    const a = area(page);
+    await expect(a.locator('[data-area-cam-mode="slots"]')).toHaveCount(1);
+    await expect.poll(() => overflow(page), { timeout: 15_000, message: 'no scroll on the phone' }).toBeLessThanOrEqual(1);
+    await page.waitForTimeout(800);
+    await shot(page, 'phonecams-on-p1', testInfo.project.name);
+    const n = await mounted(page).count();
+    expect(n, 'more than one camera a page').toBeGreaterThan(1);
+    expect(n).toBeLessThanOrEqual(PAGE_MAX);
+    expect(await overflow(page)).toBeLessThanOrEqual(1);
+    await expect(a.locator('[data-lay-key="card:lighting"]'), 'the lighting card is not on a camera page').toHaveCount(0);
+    const range = await a.locator('[data-area-cam-range]').getAttribute('data-area-cam-range');
+    expect(range).toBe(`1-${n}/${CAMS}`);
+    const pager = a.locator('sw-pager[data-area-cam-pager]');
+    const pages = Math.ceil(CAMS / n) + 1;
+    await expect(pager.locator('[data-pager-at]')).toHaveText(`1 / ${pages}`);
+    // the next camera page: cameras only, still no scroll
+    await pager.locator('[data-pager-next]').click();
+    await expect(a.locator('[data-area-cam-range]')).toHaveAttribute('data-area-cam-range', `${n + 1}-${2 * n}/${CAMS}`);
+    await expect(a.locator('[data-lay-key="card:lighting"]')).toHaveCount(0);
+    expect(await overflow(page)).toBeLessThanOrEqual(1);
+    // back to the first page, then back once more: the pages wrap to the last one - the lighting card alone
+    await page.keyboard.press('PageUp');
+    await expect(pager.locator('[data-pager-at]')).toHaveText(`1 / ${pages}`);
+    await page.keyboard.press('PageUp');
+    await expect(pager.locator('[data-pager-at]')).toHaveText(`${pages} / ${pages}`);
+    await expect(a.locator('[data-lay-key="card:lighting"]').first()).toBeVisible();
+    await expect(mounted(page)).toHaveCount(0);
+    await expect(a.locator('[data-area-cam-range]')).toHaveCount(0);
+    expect(await overflow(page)).toBeLessThanOrEqual(1);
+    await page.waitForTimeout(500);
+    await shot(page, 'phonecams-on-cards', testInfo.project.name);
+    testInfo.annotations.push({ type: 'phone-cams-first', description: `${n} cameras a page, ${pages} pages (the last one the lighting card)` });
+  });
+
+  test('AREA-PHONE-CAMS-FIRST-2600: the setting off keeps the old order - the lighting card above the camera slots', async ({ page, request }, testInfo) => {
+    test.skip(testInfo.project.name !== 'mobile', 'the phone layout');
+    test.setTimeout(180_000);
+    await seed(request);
+    await putLayout(request);
+    await camsFirst(request, false);
+    try {
+      await open(page);
+      const a = area(page);
+      await expect(a.locator('[data-area-cam-mode="slots"]')).toHaveCount(1);
+      await expect.poll(() => mounted(page).count(), { timeout: 15_000 }).toBeGreaterThan(0);
+      await expect.poll(() => overflow(page), { timeout: 15_000, message: 'no scroll on the phone' }).toBeLessThanOrEqual(1);
+      await page.waitForTimeout(800);
+      await shot(page, 'phonecams-off-p1', testInfo.project.name);
+      const light = await box(page, '[data-lay-key="card:lighting"]');
+      const cam = await box(page, 'devices-camera-card');
+      expect(light && cam && light.bottom <= cam.top + 1, `the lighting card above the cameras (${JSON.stringify({ light, cam })})`).toBe(true);
+      const n = await mounted(page).count();
+      const pages = Math.ceil(CAMS / n);
+      await expect(a.locator('sw-pager[data-area-cam-pager] [data-pager-at]')).toHaveText(`1 / ${pages}`); // no cards page
+      testInfo.annotations.push({ type: 'phone-cams-off', description: `${n} cameras a page, ${pages} pages` });
+    } finally {
+      await camsFirst(request, true);
+    }
+  });
+
+  test('AREA-PHONE-CAMS-FIRST-2600: a phone layout arranged by hand keeps its order with the setting on', async ({ page, request }, testInfo) => {
+    test.skip(testInfo.project.name !== 'mobile', 'the phone layout');
+    test.setTimeout(180_000);
+    await seed(request);
+    await putLayout(request);
+    await putPhoneLayout(request);
+    await camsFirst(request, true);
+    await open(page);
+    const a = area(page);
+    await expect(a.locator('[data-area-cam-mode="slots"]')).toHaveCount(1);
+    await expect.poll(() => mounted(page).count(), { timeout: 15_000 }).toBeGreaterThan(0);
+    await expect.poll(() => overflow(page), { timeout: 15_000, message: 'no scroll on the phone' }).toBeLessThanOrEqual(1);
+    const light = await box(page, '[data-lay-key="card:lighting"]');
+    const cam = await box(page, 'devices-camera-card');
+    expect(light && cam && light.bottom <= cam.top + 1, `the hand-arranged order: the lighting card first (${JSON.stringify({ light, cam })})`).toBe(true);
+    await shot(page, 'phonecams-manual-p1', testInfo.project.name);
+    await request.delete(`/api/v1/devices/layouts/area/${AREA}?variant=phone`);
+  });
+
+  /** A real touch drag (CDP touch events: the page sees touch pointer events) from the middle of `sel`, `dx` px sideways. */
+  async function touchDrag(page: Page, x: number, y: number, dx: number) {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    for (let i = 1; i <= 8; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + (dx * i) / 8, y }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await cdp.detach();
+  }
+
+  test('REVIEW-2600B finding 1: a touch drag on a brightness slider does not turn the camera page; a swipe on a camera does', async ({ page, request }, testInfo) => {
+    test.skip(testInfo.project.name !== 'mobile', 'a touch screen');
+    test.setTimeout(180_000);
+    await seed(request);
+    await putLayout(request);
+    await putPhoneLayout(request); // the lighting card above the camera slots on every page (works on any build)
+    try {
+      await open(page);
+      const a = area(page);
+      const at = a.locator('sw-pager[data-area-cam-pager] [data-pager-at]');
+      await expect(at).toHaveText(/^1 \/ \d+$/);
+      const slider = a.locator('[data-lay-key="card:lighting"] input[type="range"]').first();
+      await expect(slider, 'the light has a brightness slider').toBeVisible({ timeout: 15_000 });
+      const r = (await slider.boundingBox())!;
+      const before = await slider.inputValue();
+      await touchDrag(page, r.x + 10, r.y + r.height / 2, Math.min(160, r.width - 20));
+      await page.waitForTimeout(600);
+      testInfo.annotations.push({ type: 'slider', description: `value ${before} -> ${await slider.inputValue()}` });
+      await expect(at, 'the slider drag left the page as it was').toHaveText(/^1 \/ \d+$/);
+      // the swipe itself still works on a camera card
+      const cam = (await a.locator('sw-card[data-camera-card]').first().boundingBox())!;
+      await touchDrag(page, cam.x + cam.width / 2 - 80, cam.y + cam.height / 2, 160);
+      await expect(at, 'a swipe on a camera turns the page').not.toHaveText(/^1 \/ \d+$/);
+    } finally {
+      await request.delete(`/api/v1/devices/layouts/area/${AREA}?variant=phone`);
+    }
   });
 });

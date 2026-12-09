@@ -48,7 +48,7 @@ import { getAreaPresence, type AreaPresence } from '../api/building-presence'; /
 import { areaLineView, POLL_MS as PRESENCE_POLL_MS } from '../api/building-presence-logic';
 import { BP } from '../i18n/building-presence';
 import { LongListsController } from '../api/long-lists';
-import { bandRange, camMode, slotPage, slotsPerPage, type CamMode } from './area-cam-pages';
+import { bandRange, camMode, firstRowPx, pageOf, pagedCameras, phoneSlotPage, slotsPerPage, spanRows, swipeArms, trimSlots, type CamMode, type PathNode } from './area-cam-pages';
 import { stepPage, swipeStep } from './wall-paging';
 import { tr } from '../i18n/msg/devices';
 import { FrameCoalescer } from '../components/frame-coalescer';
@@ -720,13 +720,21 @@ export class DevicesArea extends LitElement {
    * one page of them is mounted. `bands`: the camera cards of the band shown (measureBands; undefined = not measured yet, null = one
    * band - every card). `slots`: the camera page shown (0-based) and the height a page of slots may take (the visible page area). */
   private bandCams: Set<string> | null | undefined = undefined;
-  @state() private camPage = 0;
+  /** REVIEW-2600B finding 3: the slot pages remember the FIRST CAMERA shown (0-based index of the paged cameras; -1 = the cards page of
+   * a cameras-first phone), not a page number: a new page size (rotation, the phone's address bar) keeps that camera in view. */
+  @state() private camAnchor = 0;
   @state() private camAvail = Math.max(240, window.innerHeight - 220);
+  /** REVIEW-2600B finding 3: the drawn slots' height and one full row of them (px), and the trim's progress: the scroll height after
+   * the last shrink (a shrink that did not lower it stops the trim until the page size changes). */
+  private camSlotsPx = 0;
+  private camRowPx = 0;
+  private camTrimLast = 0;
+  private camTrimStop = false;
   /** The visible page area camAvail was last measured from, and the rAF of the overflow trim (trimCamPage). */
   private camBase = 0;
   private camTrimRaf = 0;
   /** What the last render drew (the pager, the keys and the swipe read it). */
-  private cams: { mode: CamMode; order: string[]; pages: number; page: number; from: number; to: number } = { mode: 'all', order: [], pages: 1, page: 0, from: 0, to: 0 };
+  private cams: { mode: CamMode; order: string[]; pages: number; page: number; from: number; to: number; cards?: boolean; per?: number; withCards?: boolean } = { mode: 'all', order: [], pages: 1, page: 0, from: 0, to: 0 };
   private swipeFrom: { x: number; y: number; id: number } | null = null;
   @state() private error = '';
   @state() private forbidden = false;
@@ -800,6 +808,7 @@ export class DevicesArea extends LitElement {
     // owner request 2026-09-30 (card library): every device of the area, for a custom card's picker and the starting picks
     pool: () => this.areaPool(),
     barExtra: () => this.renderDesignPersonal(),
+    phoneCamerasFirst: () => this.prefs.phoneCamsFirst,
   });
 
   /** Every device of the area (all the built-in cards' devices the screen shows this caller), as the library lists them. */
@@ -819,17 +828,27 @@ export class DevicesArea extends LitElement {
   }
 
   /** AREA-CAMS-PAGING-2600: what sits above the camera slots (the area's header, its other cards) takes part of the page: when the
-   * drawn page still overflows its scroll parent, the slots' height shrinks by the overflow (fewer cameras a page, never under one)
-   * until nothing scrolls. A new page size (resize, rotation) starts over from the whole visible area (updated). */
+   * drawn page still overflows its scroll parent, the slots' height shrinks until nothing scrolls. A new page size (resize, rotation)
+   * starts over from the whole visible area (updated).
+   * REVIEW-2600B finding 3: only what the slots can give up is taken (area-cam-pages.ts trimSlots: never under one full row of slots);
+   * a shrink that did not lower the page's scroll height stops the trim (the overflow is not the slots'); and a page that may scroll
+   * (long lists set to scroll) is not trimmed at all. */
   private trimCamPage = () => {
     this.camTrimRaf = 0;
-    if (this.cams.mode !== 'slots' || !this.isConnected) return;
+    // AREA-PHONE-CAMS-FIRST-2600: the cards page of a cameras-first phone holds no slots - its height says nothing about them
+    if (this.cams.mode !== 'slots' || this.cams.cards || !this.isConnected || !this.lists.paged || this.camTrimStop) return;
     const sc = scrollParentOf(this) ?? (document.scrollingElement as HTMLElement | null);
     if (!sc) return;
     const over = sc.scrollHeight - sc.clientHeight;
     if (over <= 4) return;
-    const next = Math.max(0, this.camAvail - over - 8);
-    if (next < this.camAvail) this.camAvail = next;
+    if (this.camTrimLast && sc.scrollHeight >= this.camTrimLast) {
+      this.camTrimStop = true; // the last shrink did not help: what overflows is not the camera slots
+      return;
+    }
+    const next = trimSlots(this.camAvail, over, this.camSlotsPx, this.camRowPx);
+    if (next >= this.camAvail) return;
+    this.camTrimLast = sc.scrollHeight;
+    this.camAvail = next;
   };
 
   protected updated() {
@@ -843,6 +862,8 @@ export class DevicesArea extends LitElement {
       if (Math.abs(base - this.camBase) > 8) {
         this.camBase = base;
         this.camAvail = base;
+        this.camTrimLast = 0;
+        this.camTrimStop = false;
       }
       if (!this.camTrimRaf) this.camTrimRaf = window.requestAnimationFrame(this.trimCamPage);
     }
@@ -970,7 +991,7 @@ export class DevicesArea extends LitElement {
 
   /** AREA-CAMS-PAGING-2600: one page forward / back (wrapping, the wall's stepPage) - the band pages or the camera slot pages. */
   private turnCamPage(dir: number) {
-    if (this.cams.mode === 'slots') this.camPage = stepPage(this.cams.page, this.cams.pages, dir);
+    if (this.cams.mode === 'slots') this.goCamPage(stepPage(this.cams.page, this.cams.pages, dir));
     else if (this.bandCount > 1 && this.bandsOn()) this.goBand(stepPage(this.bandPage, this.bandCount, dir) + 1);
   }
 
@@ -984,9 +1005,24 @@ export class DevicesArea extends LitElement {
     this.turnCamPage(e.key === 'PageDown' ? 1 : -1);
   };
 
-  /** A horizontal swipe on the cards turns the page (the wall's swipeStep: in RTL a finger moving right brings the next page). */
+  /** REVIEW-2600B finding 3: a slot page by its number (0-based) - stored as the first camera it shows, or -1 for the cards page of a
+   * cameras-first phone. */
+  private goCamPage(page: number) {
+    const c = this.cams;
+    const per = Math.max(1, c.per ?? 1);
+    const camPages = c.withCards ? c.pages - 1 : c.pages;
+    this.camAnchor = c.withCards && page >= camPages ? -1 : Math.max(0, Math.min(page, camPages - 1)) * per;
+  }
+
+  /** A horizontal swipe on the cards turns the page (the wall's swipeStep: in RTL a finger moving right brings the next page).
+   * REVIEW-2600B finding 1: armed only on a camera card or the grid's empty space, never on a control (area-cam-pages.ts swipeArms) -
+   * a 60 px drag of a brightness or shade slider used to turn the page as well. */
   private onSwipeDown = (e: PointerEvent) => {
     if (e.pointerType === 'mouse' || this.lay.editing) return;
+    if (!swipeArms(e.composedPath() as unknown as PathNode[])) {
+      this.swipeFrom = null;
+      return;
+    }
     this.swipeFrom = { x: e.clientX, y: e.clientY, id: e.pointerId };
   };
 
@@ -1560,7 +1596,7 @@ export class DevicesArea extends LitElement {
     this.extraKey = '';
     this.coverGroupPosition = 50;
     this.bandPage = 0;
-    this.camPage = 0;
+    this.camAnchor = 0;
     this.bandCams = undefined;
     this.fitKey = '';
   }
@@ -1693,15 +1729,31 @@ export class DevicesArea extends LitElement {
     const bulk = this.bulkAllowed;
     // owner 2026-09-30: camera cards (`camera:<slug>` items of the layout) sit on the same grid as the domain cards
     const cameraKeys = this.lay.keysWithPrefix('camera:').filter((k) => isCameraSource(this.lay.cameraOf(k)));
+    // REVIEW-2600B finding 2: a viewer pages only the camera cards that are not hidden ("מוסתר לכולם"): a hidden card is neither a slot
+    // nor a paged camera, and the range counts only the shown ones (the editor keeps every card)
+    const shownCams = this.lay.editing ? null : new Set(this.lay.drawnKeys(cameraKeys));
+    const camList = shownCams ? pagedCameras(cameraKeys, (k) => !shownCams.has(k)) : cameraKeys;
     // AREA-CAMS-PAGING-2600 (owner 09.12, up to 128 camera cards in one area; area-cam-pages.ts): above CAM_FREE cards only one
     // page of camera cards is mounted - the desktop's bands, else pages of the first cards' slots; the editor shows light previews
-    const mode = camMode(cameraKeys.length, this.lay.editing, this.bandsOn() && this.lists.paged);
-    const slots = mode === 'slots' ? slotPage(cameraKeys, slotsPerPage(this.lay.placesOf(cameraKeys), this.camAvail), this.camPage) : null;
-    const band = mode === 'bands' && this.bandCams ? bandRange(cameraKeys, this.bandCams) : null;
+    const mode = camMode(camList.length, this.lay.editing, this.bandsOn() && this.lists.paged);
+    // AREA-PHONE-CAMS-FIRST-2600 (owner 09.12, `devices.phone_cameras_first`): a phone that shows the generated layout with the cameras
+    // first pages the cameras alone - the other cards are not on a camera page (their rows packed away) but on one page of their own
+    // after the last camera page; a hand-arranged phone layout and the setting off keep the cards above / beside the slots, as before
+    const camsFirst = mode === 'slots' && this.lay.camerasFirstView();
+    const otherKeys = camsFirst ? this.lay.drawnKeys([...ordered.map((c) => `card:${c.id}`), ...customKeys]) : [];
+    const places = mode === 'slots' ? this.lay.placesOf(camList) : [];
+    const per = mode === 'slots' ? slotsPerPage(places, this.camAvail) : 1;
+    const withCards = otherKeys.length > 0;
+    // REVIEW-2600B finding 3: the page that keeps the first camera seen in view (a page past the end is clamped: the last one)
+    const slots = mode === 'slots' ? phoneSlotPage(camList, per, this.camAnchor < 0 ? Number.MAX_SAFE_INTEGER : pageOf(this.camAnchor, per), withCards) : null;
+    this.camSlotsPx = slots ? spanRows(places, Math.min(per, camList.length)) * 8 : 0;
+    this.camRowPx = slots ? firstRowPx(places) : 0;
+    const othersOff = !!slots && withCards && !slots.cards;
+    const band = mode === 'bands' && this.bandCams ? bandRange(camList, this.bandCams) : null;
     this.cams = slots
-      ? { mode, order: cameraKeys, pages: slots.pages, page: slots.page, from: slots.from, to: slots.to }
-      : { mode, order: cameraKeys, pages: this.bandCount, page: this.bandPage, from: band?.from ?? 0, to: band?.to ?? 0 };
-    this.lay.prepare([{ id: 'cards', keys: [...gridKeys, ...cameraKeys], away: slots?.away }]);
+      ? { mode, order: camList, pages: slots.pages, page: slots.page, from: slots.from, to: slots.to, cards: slots.cards, per, withCards }
+      : { mode, order: camList, pages: this.bandCount, page: this.bandPage, from: band?.from ?? 0, to: band?.to ?? 0 };
+    this.lay.prepare([{ id: 'cards', keys: [...gridKeys, ...cameraKeys], away: slots ? [...slots.away, ...(othersOff ? otherKeys : [])] : undefined }]);
     // 6c: "סידור התקנים" - the editor shows the card being arranged alone
     const arranging = this.lay.tileCard ? ordered.find((c) => this.lay.arranging(`card:${c.id}`)) : undefined;
     const arrangingCustom = this.lay.tileCard && customKeys.includes(this.lay.tileCard) && this.lay.arranging(this.lay.tileCard) ? this.lay.tileCard : '';
@@ -1710,9 +1762,9 @@ export class DevicesArea extends LitElement {
     return html`<sw-page heading=${bubble || d.area.area_id !== 'unassigned' ? '' : bidi(d.area.name)} subheading=${bubble ? '' : sub} wide @bulk-request=${this.onBulkRequest}>
       <devices-area-nav slot="crumbs" .areaId=${d.area.area_id} .areaName=${d.area.name} .floorName=${floorName} .areas=${d.floor_areas}></devices-area-nav>
       <div slot="actions">
-        ${this.renderCamRange(cameraKeys.length)}
+        ${this.renderCamRange(camList.length)}
         ${this.bandCount > 1 && this.bandsOn() ? html`<sw-pager data-area-pager .page=${this.bandPage + 1} .pages=${this.bandCount} @page-change=${(e: CustomEvent<{ page: number }>) => this.goBand(e.detail.page)}></sw-pager>` : nothing}
-        ${slots && slots.pages > 1 ? html`<sw-pager data-area-cam-pager .page=${slots.page + 1} .pages=${slots.pages} @page-change=${(e: CustomEvent<{ page: number }>) => (this.camPage = e.detail.page - 1)}></sw-pager>` : nothing}
+        ${slots && slots.pages > 1 ? html`<sw-pager data-area-cam-pager .page=${slots.page + 1} .pages=${slots.pages} @page-change=${(e: CustomEvent<{ page: number }>) => this.goCamPage(e.detail.page - 1)}></sw-pager>` : nothing}
         ${d.area.map ? html`<sw-button size="sm" variant="ghost" icon="map" data-show-on-map @click=${() => { location.hash = mapHrefForArea(d.area.map) ?? location.hash; }}>${tr('הצג על המפה')}</sw-button>` : nothing}
         ${bulk ? html`<devices-bulk-menu scope="area" .targetId=${d.area.area_id} .targetName=${d.area.name} .counts=${d.counts} variant="popover" label=${tr('פעולות לאזור')} mapHref=${mapHrefForArea(d.area.map) ?? ''} data-bulk-area=${d.area.area_id}></devices-bulk-menu>` : nothing}
         ${d.counts.alarm && !bubble ? html`<sw-badge data-area-alarm kind=${alarmTone(d.counts.alarm)} label=${`${tr('אזעקה')}: ${ALARM_HE[d.counts.alarm] ?? d.counts.alarm}`}></sw-badge>` : nothing}
@@ -1731,8 +1783,8 @@ export class DevicesArea extends LitElement {
         ? this.lay.stage(arrangingCustom, this.renderCustomCard(arrangingCustom))
         : ordered.length || customKeys.length || cameraKeys.length || (this.lay.editing && withDevices.length > 0)
         ? html`<div class="fitbox" data-area-cards data-area-cam-mode=${mode} @pointerdown=${this.onSwipeDown} @pointerup=${this.onSwipeUp} @pointercancel=${() => (this.swipeFrom = null)}><div class=${classMap({ grid: true, 'lay-grid': this.lay.gridOn('cards') })} data-lay-grid="cards" data-lay-cols=${this.lay.gridCols('cards')} ?data-lay-phone-preview=${this.lay.phonePreview('cards')}>
-            ${repeat(ordered, (c) => c.id, (c) => this.lay.wrap(`card:${c.id}`, this.renderCard(c)))}
-            ${repeat(customKeys, (k) => k, (k) => this.lay.wrap(k, this.renderCustomCard(k)))}
+            ${othersOff ? nothing : repeat(ordered, (c) => c.id, (c) => this.lay.wrap(`card:${c.id}`, this.renderCard(c)))}
+            ${othersOff ? nothing : repeat(customKeys, (k) => k, (k) => this.lay.wrap(k, this.renderCustomCard(k)))}
             ${slots
               ? repeat(slots.shown, (s) => s.key, (s) => this.lay.wrap(s.slot, this.renderCameraCard(s.key)))
               : repeat(cameraKeys, (k) => k, (k) => this.lay.wrap(k, mode === 'preview' || (mode === 'bands' && !(this.bandCams === null || this.bandCams?.has(k))) ? this.renderCameraParked(k, mode) : this.renderCameraCard(k)))}
