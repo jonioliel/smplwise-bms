@@ -47,7 +47,7 @@ import { timeText } from '../api/day-format';
 import { tr } from '../i18n/msg/wiskey';
 // STATION-CAPS-2600: a door is offered only when the station reports its relay (today's behaviour while not reported)
 import { loadStationCaps } from '../api/station-capabilities';
-import { canDoor, capsView, LEGACY_VIEW, type CapsView } from '../access-control/station-caps-logic';
+import { canDoor, capsNote, capsView, LEGACY_VIEW, type CapsView } from '../access-control/station-caps-logic';
 
 /** WisKey's door filter (wiskey-v4-overview.ts `WiskeyDoorFilter`). */
 type DoorFilter = 'all' | 'online' | 'attention';
@@ -703,7 +703,10 @@ export class WiskeyOverview extends LitElement {
     const result = this.results[s.id];
     const tts = this.ttsStatus[s.id];
     const ttsTone: Tone = tts?.state === 'closed' ? 'warn' : 'ok';
+    // STATION-CAPS-2600 review fixes (Fable 09.12, finding 2): the capabilities could not be read - say so where the doors are decided
+    const capsUnread = s.lock_enabled && s.locks.length && this.canOpen(s) ? capsNote(this.caps) : '';
     return html`<div class="actions" data-wiskey-actions=${s.id}>
+      ${capsUnread ? html`<p class="muted" role="note" data-wiskey-caps-unread=${this.caps.fallback ? 'fallback' : 'strict'}>${capsUnread}</p>` : nothing}
       ${(ringing || inCall) && this.canAct()
         ? html`<div class="row call" role="group" aria-label=${tr('שליטה בשיחה')} data-wiskey-call>
             ${(ringing ? (['answer', 'reject'] as const) : (['hangUp'] as const)).map((command) => {

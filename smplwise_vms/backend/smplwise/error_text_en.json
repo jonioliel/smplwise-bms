@@ -2427,5 +2427,6 @@
 "ערוץ העדכונים אינו מוכר.": "The update channel is not known.",
 "ערוץ המעבדה זמין רק באתר שמסומן כמעבדה.": "The lab channel is available only at a site marked as the lab.",
 "מרווח הבדיקה חייב להיות מספר שלם של שעות בין 0 ל־168.": "The check interval must be a whole number of hours from 0 to 168.",
-"רק מנהל מערכת יכול לצפות ביומן החי.": "Only a system administrator can view the live log."
+"רק מנהל מערכת יכול לצפות ביומן החי.": "Only a system administrator can view the live log.",
+"רק מנהל מערכת משנה את אכיפת היכולות של עמדות הכניסה.": "Only a system administrator changes how the entry stations' capabilities are enforced."
 }

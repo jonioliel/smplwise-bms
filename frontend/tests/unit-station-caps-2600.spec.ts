@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { StationCapsReply } from '../src/api/station-capabilities';
 import { CAPS_CLIENT_TTL_MS, NOT_REPORTED_REPLY, forgetStationCaps, loadStationCaps } from '../src/api/station-capabilities';
-import { CAPABILITIES, LEGACY_VIEW, ROW, blockedText, can, canDoor, capsRow, capsView, reasonText, type Capability, type GateReason } from '../src/access-control/station-caps-logic';
+import { CAPABILITIES, LEGACY_VIEW, ROW, blockedText, can, canDoor, capsNote, capsRow, capsView, reasonText, type Capability, type GateReason } from '../src/access-control/station-caps-logic';
 import { heStationCapsText } from '../src/i18n/station-caps';
 
 // STATION-CAPS-2600: the browser's gate of the door / intercom screens. Node only; the vectors are Arx's own SYNTHETIC reader vectors
@@ -91,10 +91,41 @@ test('missing field: a missing capability, source or relay count is unknown; the
   expect(canDoor(v, 'example-e', 1)).toEqual({ allowed: false, reason: 'relay_count_unknown' });
 });
 
-test('unavailable: WisKey offers the report but it was not read - nothing is offered', () => {
+test('review fix (finding 2): unavailable with no verified copy keeps the door, talk and video as before, with a note', () => {
   const v = view('unavailable');
+  expect(v.mode).toBe('unavailable');
+  expect(v.fallback).toBe(true); // the administrator's switch is on by default
+  for (const index of [1, 2]) expect(canDoor(v, 'example-b', index)).toEqual({ allowed: true, reason: 'not_read' });
+  for (const c of CAPABILITIES) expect(can(v, 'any-station', c).allowed).toBe(true);
+  // the incoming-call popup / overview filter: every door of the call is kept, exactly as with today's WisKey
+  const locks = [{ physical_index: 1 }, { physical_index: 2 }];
+  expect(locks.filter((l) => canDoor(v, 'example-b', l.physical_index).allowed)).toEqual(locks);
+  expect(capsNote(v, heStationCapsText)).toBe(heStationCapsText.unread.fallback);
+  const row = capsRow(v, 'example-b', heStationCapsText);
+  expect(row.status).toBe('not_read');
+  expect(row.note).toBe(heStationCapsText.unread.fallback);
+  // a fallback flag is meaningless outside `unavailable`
+  expect(capsView({ ...FIXTURE.replies.restricted_reader, fallback: true }).fallback).toBe(false);
+  expect(capsNote(view('restricted_reader'))).toBe('');
+  expect(capsNote(LEGACY_VIEW)).toBe('');
+});
+
+test('review fix (finding 2): with the switch off, unavailable offers nothing and says so', () => {
+  const v = view('unavailable_strict');
+  expect(v.fallback).toBe(false);
   for (const c of CAPABILITIES) expect(can(v, 'example-b', c)).toEqual({ allowed: false, reason: 'not_read' });
+  expect(capsNote(v, heStationCapsText)).toBe(heStationCapsText.unread.strict);
   expect(capsRow(v, 'example-b', heStationCapsText).status).toBe('not_read');
+});
+
+test('review fix (finding 2): a verified copy that says "no relay" hides the door button', () => {
+  const v = view('reported_no_relay');
+  expect(v.fallback).toBe(false);
+  for (const index of [1, 2]) expect(canDoor(v, 'example-b', index)).toEqual({ allowed: false, reason: 'unsupported' });
+  const locks = [{ physical_index: 1 }, { physical_index: 2 }];
+  expect(locks.filter((l) => canDoor(v, 'example-b', l.physical_index).allowed)).toEqual([]);
+  expect(can(v, 'example-b', 'video').allowed).toBe(true); // the rest of the station is still offered as reported
+  expect(capsNote(v)).toBe('');
 });
 
 test('the Hebrew reason names the action and why, never an internal code', () => {

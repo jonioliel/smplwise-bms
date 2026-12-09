@@ -357,6 +357,11 @@ DEFAULTS: dict[str, str] = {
     # over WisKey's signed direct transport v2 when the bridge key set is rotated - off (default: v1 exactly as before, a rotated key stays
     # refused) | on (needs bridge 0.10.9+; a system administrator's switch, audited). services/wiskey_media_v2.py.
     "access.station_media_direct_v2": "off",
+    # STATION-CAPS-2600 review fixes (Fable 09.12, finding 2): the door / intercom screens enforce WisKey's per-station capabilities only
+    # once they were read successfully - on (default: a failed read with nothing verified before keeps today's buttons, with a note) |
+    # off (strict: nothing that needs a capability is offered until a read succeeds). A system administrator's switch, audited.
+    # services/wiskey_station_caps.py ONLY_WHEN_READ_KEY.
+    "access.station_caps_only_when_read": "on",
     # W10CLIENT-295 (owner 2026-10-24): the longest a talk through the station may last, in seconds (default 300). WKDIRECT-295: the range is
     # WisKey's own (`station_media_max_talk_seconds`, exact int 1..86400, no 180 s clamp); WisKey's per-station value, advertised in its
     # descriptor, still applies on top: the effective limit is the smaller.

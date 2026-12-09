@@ -49,7 +49,7 @@ import { st } from '../i18n/station-people';
 import { tr } from '../i18n/msg/wiskey';
 // STATION-CAPS-2600: users, cards and PIN are offered only on the stations that report them (today's behaviour while not reported)
 import { loadStationCaps } from '../api/station-capabilities';
-import { blockedText, can, capsView, LEGACY_VIEW, type CapsView } from '../access-control/station-caps-logic';
+import { blockedText, can, capsNote, capsView, LEGACY_VIEW, type CapsView } from '../access-control/station-caps-logic';
 
 /** The browser's own check of an IANA zone name (the server checks it again with the zone database). */
 function validZone(zone: string): boolean {
@@ -928,6 +928,7 @@ export class WiskeyPersonEditor extends LitElement {
         <span class="muted" data-wiskey-editor-stations-count=${count}>${t('selected_stations')}: ${count}</span>
       </div>
       ${ctx.stations.length ? nothing : html`<p class="muted">${t('no_stations')}</p>`}
+      ${ctx.stations.length && capsNote(this.caps) ? html`<p class="muted" role="note" data-wiskey-editor-caps-unread=${this.caps.fallback ? 'fallback' : 'strict'}>${capsNote(this.caps)}</p>` : nothing}
       ${ctx.stations.map((s) => {
         const a = d.assignments[s.id];
         const enabled = !!a?.enabled;

@@ -131,3 +131,30 @@ def station_media_direct_v2(patch: Patch) -> None:
                                                f"(now {details['bridge_version'] or '?'})."})
     audit(conn, actor=principal, action=key, decision="allowed", resource_type="installation", resource_id="*", request_id=_rid(request),
           details=details)
+
+
+def station_caps_only_when_read(patch: Patch) -> None:
+    """STATION-CAPS-2600 review fixes (Fable 09.12, finding 2): `access.station_caps_only_when_read` - whether the door / intercom screens
+    enforce WisKey's per-station capabilities only once they were read successfully (on, the default) or also hide every
+    capability-bound action while they could not be read (off). It decides whether a door button can disappear, so only a system
+    administrator changes it. A repeated value is dropped from the change; every attempt that changes it is audited (allowed or denied)."""
+    from ...errors import field_error
+    from ...rbac import is_system_admin
+    from ...services import wiskey_station_caps as station_caps
+
+    changes, conn, request, principal = patch.changes, patch.conn, patch.request, patch.principal
+    key = station_caps.ONLY_WHEN_READ_KEY
+    if key not in changes:
+        return
+    current = "on" if station_caps.only_when_read(conn) else "off"
+    if changes[key] == current:
+        changes.pop(key)
+        return
+    details = {"from": current, "to": changes[key]}
+    if not is_system_admin(conn, principal.user_id):
+        audit(conn, actor=principal, action=key, decision="denied", resource_type="installation", resource_id="*", reason="not_system_admin",
+              request_id=_rid(request), details=details)
+        raise field_error("רק מנהל מערכת משנה את אכיפת היכולות של עמדות הכניסה.", [key], code="forbidden", status=403, legacy={"field": key},
+                          extra={"message_en": "Only a system administrator changes how the entry stations' capabilities are enforced."})
+    audit(conn, actor=principal, action=key, decision="allowed", resource_type="installation", resource_id="*", request_id=_rid(request),
+          details=details)

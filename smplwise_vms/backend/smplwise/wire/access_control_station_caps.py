@@ -51,9 +51,13 @@ class StationCapabilities(ExactModel):
 
 class AccessControlStationCaps(ExactModel):
     """`mode`: reported (the gate allows `supported` only) / not_reported (an old WisKey: today's behaviour) / unavailable (offered but
-    not read: nothing is allowed); `stale`: the last read failed and these are the last verified stations."""
+    not read); `stale`: the last read failed and these are the last verified stations; `fallback`: `unavailable` with nothing verified
+    before and the administrator's switch `access.station_caps_only_when_read` on (the default) - the screens keep today's behaviour and
+    say the capabilities could not be read (false: an `unavailable` answer allows nothing). `model` / `firmware` are null for a caller
+    without the station's technical level."""
     mode: Literal["reported", "not_reported", "unavailable"]
     reason: str | None
     fetched_at: str | None
     stale: bool
+    fallback: bool
     stations: list[StationCapabilities]

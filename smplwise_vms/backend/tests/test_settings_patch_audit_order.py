@@ -84,6 +84,7 @@ ADMIN_ONLY: list[tuple[str, dict[str, Any], str]] = [
     ("privacy.local_purge", {"privacy.local_purge": "on", "privacy.local_purge_confirm": LOCAL_PURGE_WORD}, "privacy.local_purge.setting"),
     ("privacy.local_purge_days", {"privacy.local_purge_days": 60}, "privacy.local_purge.setting"),
     ("access.station_media_direct_v2", {"access.station_media_direct_v2": "on"}, "access.station_media_direct_v2"),  # WISKEY-MEDIA-V2-2530
+    ("access.station_caps_only_when_read", {"access.station_caps_only_when_read": "off"}, "access.station_caps_only_when_read"),  # STATION-CAPS-2600 review fix
 ]
 
 
@@ -265,7 +266,7 @@ def test_the_table_names_declared_settings_and_no_prefix_twice():
     from smplwise.routers import settings_patch
     from smplwise.routers.settings_patch import content, ui
 
-    assert len(settings_patch.VALIDATORS) == len(ui.VALIDATORS) + len(content.VALIDATORS) + 22  # ONVIF-API-2500 + MFA-PASSKEYS-2490 + MFA-RESET-HARDENING-2510 + WISKEY-MEDIA-V2-2530
+    assert len(settings_patch.VALIDATORS) == len(ui.VALIDATORS) + len(content.VALIDATORS) + 23  # ONVIF-API-2500 + MFA-PASSKEYS-2490 + MFA-RESET-HARDENING-2510 + WISKEY-MEDIA-V2-2530 + STATION-CAPS-2600
     declared = [f.alias for f in SettingsPatch.model_fields.values()]
     for prefix in settings_patch.VALIDATORS:
         assert any(alias.startswith(prefix) for alias in declared), prefix
@@ -286,6 +287,7 @@ def test_the_tables_are_in_the_order_of_the_one_long_function():
         "docread.enabled", "cameras.discovery_allowed_ranges", "emergency_readiness.enabled", "schedules.shabbat_sensor", "map.default_floor", "home.title", "home.floor_order",
         "home.widgets", "time.zone", "ai.provider",
         "access.station_media_direct_v2",  # WISKEY-MEDIA-V2-2530
+        "access.station_caps_only_when_read",  # STATION-CAPS-2600 review fix
     ]
     assert [f"{step.__module__.rsplit('.', 1)[-1]}.{step.__name__}" for step in settings_patch.AFTER] == [
         "effects.store", "effects.schedules_switched_on", "effects.automations_switched_on", "effects.remote_csp",
