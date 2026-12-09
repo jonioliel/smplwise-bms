@@ -30,3 +30,16 @@ export function pushOnly(c: { vendor?: string | null; vendor_details?: Record<st
   const api = (c.vendor_details as { provision_api?: { events?: string } } | null | undefined)?.provision_api;
   return c.vendor === 'provision_isr' && api?.events === 'push';
 }
+
+/** SEC-2590-FIXES (security review 2.59 finding 1): the health card's "alarm intake" row - the server's events section when it reports a
+ * fault (a push-only recorder whose push path is silent, in the server's words), else the push-only line. Null: no row. */
+export function eventsRow(c: {
+  vendor?: string | null;
+  vendor_details?: Record<string, unknown> | null;
+  events?: { state: 'ok' | 'warn' | 'error' | 'unknown' | 'off'; text?: string } | null;
+}): { state: 'ok' | 'warn' | 'error' | 'unknown' | 'off'; text: string | null; pushOnly: boolean } | null {
+  const only = pushOnly(c);
+  const ev = c.events;
+  if (ev && ev.state !== 'ok' && ev.state !== 'off') return { state: ev.state, text: ev.text ?? null, pushOnly: only };
+  return only ? { state: 'ok', text: null, pushOnly: true } : null;
+}

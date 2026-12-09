@@ -53,6 +53,7 @@ class PushReceiver:
         self.ipc = ipc
         self.heartbeat_s = heartbeat_s
         self._clock = clock
+        self.started = clock()  # SEC-2590-FIXES finding 1: the start-up grace of `silent`
         self.tracker = AlarmTracker()
         self.last_message: float | None = None
         self.messages = 0
@@ -122,6 +123,14 @@ class PushReceiver:
         sampling and records a coverage gap."""
         with self._lock:
             return self.last_message is None or self._clock() - self.last_message > 3 * self.heartbeat_s
+
+    def silent(self) -> bool:
+        """SEC-2590-FIXES finding 1: no message for three heartbeat intervals, counted from the last message or - before the first
+        one - from this receiver's start (a recorder just started is not silent yet: its first heartbeat may be up to one interval
+        away). Unlike `stale` (which starts the fallback poll at once), this is what the health of a push-only recorder reads."""
+        with self._lock:
+            since = self.last_message if self.last_message is not None else self.started
+            return self._clock() - since > 3 * self.heartbeat_s
 
     def state(self) -> dict[str, Any]:
         with self._lock:

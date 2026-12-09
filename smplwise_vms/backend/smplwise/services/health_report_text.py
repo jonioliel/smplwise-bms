@@ -125,6 +125,9 @@ TEXTS: dict[str, tuple[str, str]] = {
     "clock.matches": ("לפי {basis} · שעון המכשיר תואם לשעון ישראל", "By {basis} · the device clock matches Israel time"),
     # the top-bar summary (operator wording)
     "sum.nvr_down": ("NVR מנותק — אין התראות חיות; וידאו חי והקלטות עשויים להיכשל", "NVR disconnected — no live alerts; live video and recordings may fail"),
+    # SEC-2590-FIXES finding 1: a push-only recorder whose push path is silent (the recorder itself answers)
+    "sum.push_silent": ("לא מתקבלים אירועים מהמקליט; בדקו את הגדרת שרת ההתראות במקליט ואת מיפוי הפורט",
+                        "No events are arriving from the recorder; check the alarm server setting on the recorder and the port mapping"),
     "sum.discovery_failed": ("גילוי המצלמות מה־NVR נכשל", "Camera discovery from the NVR failed"),
     "sum.discovery_last_failed": ("גילוי המצלמות האחרון נכשל; משתמשים ברשימה הקודמת", "The last camera discovery failed; the previous list is used"),
     "sum.go2rtc_missing": ("שרת המדיה (go2rtc) לא הוגדר — אין וידאו חי ואין ניגון הקלטות; התקנה עם NVR אינה נתמכת בלעדיו",

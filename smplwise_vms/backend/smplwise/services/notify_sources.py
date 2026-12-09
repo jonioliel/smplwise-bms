@@ -336,7 +336,9 @@ def tick(db: Database, settings: Settings, now: dt.datetime | None = None) -> di
 HEALTH_ITEMS = {"ha": "תשתית המערכת מנותקת", "go2rtc": "שירות הווידאו לא מסתנכרן", "discovery": "גילוי המצלמות נכשל", "thumbnails": "תמונות האירועים אינן נוצרות",
                 # HEALTH-GO2RTC-2430: the video service did not answer for the administrator's delay (HEALTH-GO2RTC-FOLLOWUP-2431:
                 # media.video_notice_after_min, 15 minutes by default - not the policy's after_s); resolved when it answers again
-                "video_service": "שירות הווידאו לא זמין"}
+                "video_service": "שירות הווידאו לא זמין",
+                # SEC-2590-FIXES finding 1: the first recorder is push-only and its push path is silent (health_report.summary)
+                "nvr_push": "לא מתקבלים אירועים מהמקליט"}
 
 
 def _backup_facts(settings: Settings) -> dict[str, Any]:

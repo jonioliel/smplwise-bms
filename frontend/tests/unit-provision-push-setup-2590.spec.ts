@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { RecorderPushSetup } from '../src/api/recorders';
-import { maskedPath, pushOnly, pushSetupNotes } from '../src/components/nvr-push-setup-logic';
+import { eventsRow, maskedPath, pushOnly, pushSetupNotes } from '../src/components/nvr-push-setup-logic';
 
 // PROVISION-V2-2590: the push target a Provision-ISR NVR is set to by hand (nvr-push-setup in the NVR connection settings), the
 // connection-test warning of a push-only NVR and the health card's line. Node-only; the values come from
@@ -61,6 +61,19 @@ test('the health card line is for a push-only Provision-ISR recorder only', () =
   expect(pushOnly({ vendor: 'provision_isr', vendor_details: { provision_api: { events: 'poll' } } })).toBe(false);
   expect(pushOnly({ vendor: 'provision_isr', vendor_details: null })).toBe(false);
   expect(pushOnly({ vendor: 'frigate', vendor_details: { provision_api: { events: 'push' } } })).toBe(false);
+});
+
+test('SEC-2590-FIXES: a silent push path is a fault row in the server words, a healthy push-only recorder keeps its line', () => {
+  const pushApi = { provision_api: { events: 'push' } };
+  const silent = { state: 'error' as const, text: 'No events are arriving from the recorder' };
+  expect(eventsRow({ vendor: 'provision_isr', vendor_details: pushApi, events: silent })).toEqual({ state: 'error', text: silent.text, pushOnly: true });
+  // the section alone (no fresh vendor reading) still shows the fault
+  expect(eventsRow({ vendor: 'provision_isr', vendor_details: null, events: silent })).toEqual({ state: 'error', text: silent.text, pushOnly: false });
+  expect(eventsRow({ vendor: 'provision_isr', vendor_details: pushApi, events: { state: 'ok' } })).toEqual({ state: 'ok', text: null, pushOnly: true });
+  expect(eventsRow({ vendor: 'provision_isr', vendor_details: null, events: { state: 'ok' } })).toBeNull();
+  expect(eventsRow({ vendor: 'hikvision', vendor_details: null })).toBeNull();
+  const panel = read('components/recorder-health-panel.ts');
+  expect(panel).toContain('eventsRow(c)');
 });
 
 test('the connection form knows the push-only warning and shows the push target for Provision-ISR in settings', () => {

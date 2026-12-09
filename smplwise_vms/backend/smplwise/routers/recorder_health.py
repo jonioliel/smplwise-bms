@@ -17,6 +17,7 @@ from fastapi import APIRouter, Body, Depends, Request
 from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn, settings_of
 from ..db import database_of, unlocked
+from ..i18n import localize_for
 from ..rbac import INSTALLATION, Principal, authorize, require
 from ..services import recorder_health as rh
 from .recorders import PERMISSION, _may_read
@@ -30,7 +31,8 @@ def get_health(request: Request, principal: Principal = Depends(current_principa
     """CR-026: the health card of every monitored recorder (names and states only; never an address or a credential)."""
     _may_read(conn, principal)
     th = rh.thresholds(conn)
-    return {"recorders": rh.view(conn, settings_of(request)), "interval_s": th["interval_s"],
+    # SEC-2590-FIXES: the cards' catalogue texts (the push events row) in the reader's language
+    return {"recorders": localize_for(conn, principal, rh.view(conn, settings_of(request))), "interval_s": th["interval_s"],
             "can_manage": authorize(conn, principal, PERMISSION, INSTALLATION).allowed}
 
 
@@ -43,7 +45,7 @@ def check(request: Request, principal: Principal = Depends(current_principal), c
     if db is not None:
         with unlocked(conn):
             ran = rh.check_now(db, settings_of(request))
-    return {"checked": ran, "recorders": rh.view(conn, settings_of(request))}
+    return {"checked": ran, "recorders": localize_for(conn, principal, rh.view(conn, settings_of(request)))}
 
 
 @router.get("/recorder-health/settings")
