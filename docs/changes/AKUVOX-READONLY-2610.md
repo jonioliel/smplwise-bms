@@ -161,8 +161,8 @@ All on the PC (the runner was busy); Python 3.12 venv, Node 24.
 - Group 4 (other users of the grant worker) - `test_externalbuild_297.py`, `test_sharedid_293.py`, `test_k7_redecide_chunked.py`,
   `test_r381_short_code_window_297.py`, `test_stationsync_295.py`, `test_accessreq_293.py`, `test_access_arrival.py`: 190 passed,
   1 skipped.
-- No
-  frontend file, route or wire model changed. (The linked person's own stations were not covered here; the fourth commit adds the tests.)
+- No frontend file, route or wire model changed. The linked person's own stations were not covered by this commit's tests; the fourth
+  commit adds them.
 - NOT_RUN: the full backend suite and the runner suites (the runner is running a release gate).
 
 ### Fourth commit: tests for the linked person's own stations (PC, 09.12, `SW_WIRE_STRICT=1`)
