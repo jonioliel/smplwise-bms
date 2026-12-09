@@ -84,7 +84,9 @@ attestation? (Keystore chain, leaf first, base64 DER)}`. Nothing in the phone-ke
 | `gradlew --offline :app:assembleDebug` (commit 2) | **FAILED** at `mergeDebugGlobalSynthetics`: the same three jars (`debugRuntimeClasspath`). No APK |
 | `gradlew :app:testDebugUnitTest :app:assembleDebug` ONLINE (commit 2; owner approved fetching the three jars, 2026-12-09; only the repositories already in `settings.gradle.kts`) | **BUILD SUCCESSFUL**. Gradle unit tests: **88 tests, 0 failures, 0 errors, 0 skipped** (`build/test-results/testDebugUnitTest`: DeviceKeyPolicyTest 18, ShellPoliciesTest 14, ServerUrlsTest 16, WebPolicyTest 18, DeepLinksTest 7, ServersGestureTest 7, XsecFollow297Test 8) |
 | Debug APK | `com.smplwise.arx.app` versionName 2.1.1, versionCode 5, 6 172 687 bytes, SHA-256 `4ed6b65f9024c43db9cecc44dde370e90e0c0fd8055b6b972a5a109d85f5a2d4`; `apksigner verify`: v2 true, signer `CN=Android Debug` (the SDK debug key - testing only). Copied to `private/android/SmplWiseArx-2.1.1-debug.apk` in the main checkout (gitignored); not in git |
-| Android lint, instrumented tests, emulator, real phone | NOT_RUN |
+| `gradlew :app:assembleRelease` with the new release key (commit 2; owner approved creating the key, 2026-12-09) | **BUILD SUCCESSFUL** (R8 minify + resource shrink; `lintVitalRelease` ran and passed). The first attempt failed only on a DNS error fetching the lint-vital jars from `dl.google.com`; the retry succeeded |
+| Release APK | `com.smplwise.arx.app` versionName 2.1.1, versionCode 5, 1 996 294 bytes, SHA-256 `a02ad5c04283372cc7c1c29c7c6c90d57d9d1d4bd9541e316111db38d9c0b0c4`. `apksigner verify --print-certs`: **Verifies**, v2 true (v1 / v3 / v4 false; minSdk 26 needs only v2), 1 signer, DN `CN=SmplWise Arx, O=SmplWise`, certificate SHA-256 `9ae58b0073900d20d3f745ce31c34f531b258aff23aea7b743e8b03f95949925`. Copied to `private/android/SmplWiseArx-2.1.1-release.apk` in the main checkout (gitignored); not in git |
+| Android full lint, instrumented tests, emulator, real phone | NOT_RUN |
 | Web / backend tests | not touched by this branch; not run |
 
 The direct JUnit run is not the Gradle task: `unitTests.isReturnDefaultValues` is not applied (no test needed it - all pass
@@ -100,10 +102,16 @@ against the SDK's stub `android.jar`).
    keeps (the server list, the app-lock settings, the WebView sign-in, and the Keystore phone keys - the app's backup rules
    exclude all of it), so each person signs in again and registers the phone key again; the old phone key rows on the server
    are dead and should be revoked (My account > Security > Phone keys). Before uninstalling, a person needs another way to
-   pass the second factor (an authenticator code or recovery codes). The owner creates the release keystore himself (RSA
-   4096, 30 years, alias `arx-release`, his own password, two offline backups) and builds `assembleRelease`; nothing of it is
-   created or stored by an agent. Owner steps in Hebrew: `private/android/RELEASE_SIGNING_OWNER_STEPS_HE.md` (main checkout,
-   gitignored). Losing the new key means another uninstall everywhere.
+   pass the second factor (an authenticator code or recovery codes).
+   - **The new key exists** (created 2026-12-09 on the owner's approval): PKCS12 keystore in the main checkout's gitignored
+     `secrets/android/` (`arx-release.jks`, alias `arx-release`, RSA 4096, SHA384withRSA, valid 2026-12-09 to 2056-12-09, DN
+     `CN=SmplWise Arx, O=SmplWise`). The password was generated with a CSPRNG and is stored only in the gitignored
+     `secrets/android_release.env`; it was handed to keytool and Gradle through the child process environment and never
+     printed, logged or committed. A same-machine copy of both is in `secrets/android/backup/`. **Not yet done (owner):** two
+     offline USB copies of `secrets/android/` + `secrets/android_release.env`, and the password into his password manager.
+     Losing the key means another uninstall everywhere. Owner steps in Hebrew: `private/android/RELEASE_SIGNING_OWNER_STEPS_HE.md`.
+   - **Public certificate fingerprint (SHA-256):**
+     `9A:E5:8B:00:73:90:0D:20:D3:F7:45:CE:31:C3:4F:53:1B:25:8A:FF:23:AE:A7:B7:43:E8:B0:3F:95:94:99:25`
    - **Server-side pins of the signing certificate (checked, nothing changed):** none by default.
      `services/device_keys.py` / `device_key_attestation.py` verify the phone key's own attestation chain to Google's roots and
      the challenge; `attestationApplicationId` (package / signing-certificate digest) is explicitly NOT checked, so the new
@@ -111,7 +119,8 @@ against the SDK's stub `android.jar`).
      `security.local_public_url`; there is no `android:apk-key-hash:` origin anywhere. The one place a certificate appears is
      the optional setting `security.local_passkey_android` (default empty) served as `/.well-known/assetlinks.json`
      (`<package>:<SHA-256 cert fingerprint>` lines): an installation that filled it with the old fingerprint must replace it
-     with the new certificate's SHA-256 (from `apksigner verify --print-certs`). The sign-in page's download offer
+     with `com.smplwise.arx.app:9A:E5:8B:00:73:90:0D:20:D3:F7:45:CE:31:C3:4F:53:1B:25:8A:FF:23:AE:A7:B7:43:E8:B0:3F:95:94:99:25`
+     (empty = nothing to do; no code change is needed either way). The sign-in page's download offer
      (`app.android_url` / `app.android_sha256`, or the bundled `SmplWiseArx.apk` staged by `scripts/stage_apk.py`, which
      refuses a debug-signed APK) must point at the new 2.1.1 file; it pins the file hash, not the certificate.
 3. **Distribution**: sideload as before (no store). If a store listing is wanted later, that is a new owner decision
