@@ -7,16 +7,15 @@ import { frameSaysDown, isDownState, videoService, VIDEO_SERVICE_DOWN_HE, VIDEO_
 import './sw-video-service-picker';
 import { productSettings } from '../api/prefs';
 import { PollController } from './poll-controller';
-import { LIVE_ICE_SERVERS } from '../api/video-conn-test';
+import { LIVE_ICE_SERVERS } from '../api/ice-servers';
 import { badgeLabel, decodeLadder, FREEZE_FALLBACK_AFTER, FREEZE_POLL_MS, freezeFallback, freezeStep, lanLadder, mainFirst, mseFirst, noteSubDown, nextMseIndex, noteWebrtcUnreachable, noteWebrtcWorked, orderLadder, planMseFirst, rememberStep, rememberedStep, retryIndex, sameStep, subDown, subFallbackStep, transportFallbackReason, undecodableMessage, webrtcConnectBound, webrtcUnreachable, type FreezeMark, type Profile, type StepTransport, type SubFallbackReason, type TransportFallback, type VideoStep } from '../api/video-policy';
 import { frameSaysReplaced, replacedCloseCode } from '../api/socket-replaced';
 import { H265_ALTERNATE_HE, H265_REFUSAL_CLOSE, H265_UNSUPPORTED_HE, h265Param, h265Reaction, h265Support, normalizePolicy, orderForH265, parseServed, servedTag, streamCodec, transcodeCapHe, type H265Policy, type H265Refusal, type ServedStream } from '../api/h265-support';
 import type { CameraEncoding } from '../api/types';
 import { tr } from '../i18n/msg/components';
 import { DENIAL_CODES, streamErrorHint, streamErrorText, type StreamKind } from '../api/stream-errors';
-import './sw-zoom-surface';
-import './sw-player-pop';
-import './sw-arrival-panel';
+// the zoom (`<sw-zoom-surface>`) and the explanation (`<sw-player-pop>`, `<sw-arrival-panel>`) load on demand (player-lazy.ts)
+import { arrivalPopFor, loadArrivalPop, loadZoomSurface, zoomReady } from './player-lazy';
 import type { SwZoomSurface } from './sw-zoom-surface';
 import { arrivalFacts, arrivalLabel, arrivalMode, arrivalTone, stillCountdown, type ArrivalAction, type ArrivalMode, type ArrivalWhy } from './player-arrival';
 import { pipActive, pipAvailable, togglePip, type PipDocumentLike } from './player-pip';
@@ -910,6 +909,9 @@ export class SwLivePlayer extends LitElement {
     if (!this.subChip && this.subHint) this.subHint = false;
     // PLAYER-HA2612-2590: the panel closes with its badge (an error, the end of the stream)
     if (this.arrivalOpen && !this.badgeEl) this.arrivalOpen = false;
+    // the on-demand parts (player-lazy.ts): the zoom of a zoomable player, the explanation once its badge is drawn
+    if (this.zoomable) void loadZoomSurface();
+    arrivalPopFor(this.renderRoot);
     if (changed.has('active') || changed.has('cameraId') || changed.has('livePath') || changed.has('profile') || changed.has('mode') || changed.has('wsUrl') || changed.has('plan') || changed.has('preferred') || changed.has('autoProfile')) {
       this.endStill();
       if (!this.active || (!this.cameraId && !this.wsUrl && !this.livePath)) this.disconnect();
@@ -2027,17 +2029,17 @@ export class SwLivePlayer extends LitElement {
 
   /** The zoom group of the camera screen: a factor around the middle (1.5 = one press of +). */
   zoomBy(factor: number) {
-    this.surface?.zoomBy(factor);
+    zoomReady(this.surface)?.zoomBy(factor);
   }
 
   /** Back to the whole picture. */
   zoomReset() {
-    this.surface?.reset();
+    zoomReady(this.surface)?.reset();
   }
 
-  /** The digital zoom level now (1 when the player is not zoomable). */
+  /** The digital zoom level now (1 when the player is not zoomable, or before the zoom's chunk landed). */
   get zoomLevel(): number {
-    return this.surface?.level ?? 1;
+    return zoomReady(this.surface)?.level ?? 1;
   }
 
   /** The browser can float this player's video now (its button is drawn only then). */
@@ -2095,6 +2097,7 @@ export class SwLivePlayer extends LitElement {
   private onArrivalClick = (e: Event) => {
     e.preventDefault();
     e.stopPropagation(); // a wall tile opens its camera on a click: the badge's own press must not
+    void loadArrivalPop();
     this.arrivalOpen = !this.arrivalOpen;
   };
 
