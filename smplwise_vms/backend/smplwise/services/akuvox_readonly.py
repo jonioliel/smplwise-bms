@@ -144,3 +144,38 @@ def stations_refusal(read_only: frozenset[str], station_ids: Any) -> ApiError | 
     if not hit:
         return None
     return ApiError(409, READ_ONLY_CODE, READ_ONLY_TEXT, details={"reason": caps.R_PHASE, "stations": hit})
+
+
+# ---------------------------------------------------------------- the external-access grant worker (question 7 of the change note)
+
+GO = "go"  # nothing the worker writes touches a read-only station: provision as before
+WAIT = "wait"  # a station's capabilities were not read yet: hold and retry (never a denial)
+DENY = "deny"  # a read-only station is involved: nothing is sent, the grant step is denied (`station_read_only`)
+
+
+def provisioning_verdict(settings: Settings | None, station_ids: Any) -> tuple[str, list[str]]:
+    """The grant worker's check before it sends anything for a grant: (GO | WAIT | DENY, the station ids behind a WAIT / DENY).
+
+    Unlike `read_only_ids` this fails CLOSED. A station the capabilities do not name while WisKey offers the read (nothing read yet after
+    a restart, a read that failed with nothing verified to carry, a station the document leaves out) is WAIT: the worker provisions to it
+    only once the capabilities are read. A WisKey that does not offer the read at all (an older WisKey: question 1) cannot report an
+    Akuvox station, so it is GO (today's behaviour). Without settings (the worker was never started with them: a harness that injects
+    the engine) only the cache can tell, and only a DENY is drawn from it."""
+    ids = sorted({s for s in (station_ids or ()) if isinstance(s, str)})
+    if not ids:
+        return GO, []
+    if settings is None:
+        exc = stations_refusal(read_only_ids(), ids)
+        return (DENY, list(exc.details["stations"])) if exc is not None else (GO, [])
+    try:
+        entry = caps.snapshot(settings)
+    except Exception:  # noqa: BLE001 - a read that blew up tells nothing: wait for one that answers
+        return WAIT, ids
+    read_only = frozenset(sid for sid, st in entry.stations.items() if is_read_only(st))
+    exc = stations_refusal(read_only, ids)
+    if exc is not None:
+        return DENY, list(exc.details["stations"])
+    if entry.mode == caps.NOT_REPORTED:
+        return GO, []
+    unread = [s for s in ids if s not in entry.stations]
+    return (WAIT, unread) if unread else (GO, [])

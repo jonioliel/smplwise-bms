@@ -2342,8 +2342,56 @@ class Worker:
                 conn.execute("UPDATE access_grants SET link_id = ? WHERE id = ?", (link["id"], g["id"]))
         return link
 
+    def _read_only_verdict(self, db: Database, g: dict[str, Any]) -> tuple[str, list[str]]:
+        """AKUVOX-READONLY-2610 (question 7): the worker's own check of a grant against the CURRENT read-only stations, before anything is
+        sent - a grant approved before a station was reported as Akuvox, or approved from an empty capabilities cache after a restart, is
+        caught here. The stations: the grant's doors and, when a read-only station is known at all, the linked person's own stations (the
+        approval checks those too; read from WisKey only then, a read and never a write; a record that cannot be read or is incomplete
+        leaves the doors to decide)."""
+        from . import akuvox_readonly as ro
+
+        stations = set(stations_of(Scope.of_row(g).doors))
+        verdict, hit = ro.provisioning_verdict(_SETTINGS, stations)
+        if verdict != ro.GO:
+            return verdict, hit
+        with db.connection(mode="read", label="access_grants.read_only.link") as conn:
+            link = link_of_grant(conn, g)
+        if link is None or not ro.read_only_ids(_SETTINGS):
+            return verdict, hit
+        try:
+            person_stations = _complete_stations(engine_for(db).get_person(link["wiskey_person_id"]))
+        except Exception:  # noqa: BLE001 - not readable now: the doors decide; the provisioning's own read meets the same answer
+            person_stations = None
+        if not person_stations:
+            return verdict, hit
+        return ro.provisioning_verdict(_SETTINGS, stations | set(person_stations))
+
+    def _read_only_held(self, db: Database, g: dict[str, Any]) -> bool:
+        """True when the read-only check stops this provisioning (nothing sent). DENY: the grant step is denied - audited
+        `access.grant.provision` denied / `station_read_only`, and the grant's authority withdrawn (`refused`; a grant that never reached
+        WisKey ends at once). WAIT: the existing provisioning hold (`provision_after`, PROVISION_RETRY_S; no attempt is spent), audited
+        `access.grant.provision_held` / `capabilities_not_read`; the grant still ends at its window's end."""
+        from . import akuvox_readonly as ro
+
+        verdict, hit = self._read_only_verdict(db, g)
+        if verdict == ro.GO:
+            return False
+        with db.connection(label="access_grants.provision.read_only") as conn:
+            cur = grant_row(conn, g["id"])
+            if cur is None or cur["revision"] != g["revision"] or cur["state"] != "approved":
+                return True  # the row moved while the check read: the next pass decides afresh
+            if verdict == ro.DENY:
+                _audit(conn, None, "access.grant.provision", g["id"], decision="denied", reason="station_read_only", stations=hit)
+                mark_revoking(conn, cur, "refused")
+            else:
+                _touch(conn, g["id"], {"provision_after": iso(now() + timedelta(seconds=PROVISION_RETRY_S))}, expect_revision=g["revision"])
+                _audit(conn, None, "access.grant.provision_held", g["id"], reason="capabilities_not_read", stations=hit)
+        return True
+
     def provision(self, db: Database, g: dict[str, Any]) -> bool:
         if g.get("provision_after") and parse_iso(g["provision_after"]) and parse_iso(g["provision_after"]) > now():
+            return False
+        if self._read_only_held(db, g):  # AKUVOX-READONLY-2610 (question 7): nothing is sent at a read-only or not-yet-read station
             return False
         with db.connection(label="access_grants.provision.begin") as conn:
             # F3 (review H4): never provision onto a WisKey person Arx did not create (a link matched after the approval, say)
@@ -2763,6 +2811,13 @@ class Worker:
 
     def deliver_code(self, db: Database, g: dict[str, Any]) -> bool:
         at = now()
+        from . import akuvox_readonly as ro
+
+        # AKUVOX-READONLY-2610 (question 7): no PIN is written at a read-only station (a grant activated before the station was reported
+        # as Akuvox); a station whose capabilities were not read yet holds the code until a later pass (it stays `pending`)
+        read_only, _hit = self._read_only_verdict(db, g)
+        if read_only == ro.WAIT:
+            return False
         with db.connection(label="access_grants.code.begin") as conn:
             cur = grant_row(conn, g["id"])
             if cur is None or cur["state"] != "active" or cur["code_state"] != "pending":
@@ -2771,6 +2826,8 @@ class Worker:
             problem = subject_problem(conn, contact) or number_problem(conn, contact, at)
             if not problem and (contact.get("phone_confirmed_at") or None) != (cur.get("phone_confirmed_at") or None):
                 problem = "phone_changed"
+            if not problem and read_only == ro.DENY:
+                problem = "station_read_only"
             number_ref = (contact or {}).get("phone_key") or f"contact:{cur['subject_id']}"
             if not problem:
                 last = parse_iso(cur.get("last_code_at"))
