@@ -1,5 +1,39 @@
 # Changelog — SmplWise Arx add-on
 
+## 2.59.0 (pilot) - a camera wall for 120 cameras, a better player, shades at home, WisKey packages, push-only Provision recorders
+
+תקציר: גרסה משולבת (תוכן 2.58.1 ו־2.59 יחד). קיר המצלמות עובד גם עם 120 מצלמות ויותר: עמודים, תקציב וידאו חי לעמוד, סינון לפי מקליט, אזור ושם, ותצוגות קיוסק שמורות. הנגן מקבל הגדלה דיגיטלית, חלון צף, מסך שנשאר דלוק ותג "איך הווידאו מגיע". תריסים בממשק הבית, מחיקה ושחזור מרוכזים של אוטומציות, התקנת WisKey מחבילות חתומות דרך Arx, מקליטי Provision-ISR שמדווחים התראות רק בדחיפה, ואבחון "WebRTC מחוץ לאתר".
+
+Summary: a combined release (the 2.58.1 and 2.59 content together). The camera wall works with 120 cameras and more: paging, a live-video budget per page, filters by recorder, area and name, and saved kiosk views. The player gains digital zoom, picture-in-picture, a screen that stays on and a "how the video arrives" badge. Shades in the home interface, bulk delete and restore-all of automations, WisKey installed from signed packages through Arx, Provision-ISR recorders that report alarms only by push, and a "WebRTC from outside the site" diagnosis.
+
+### שופר - Improved
+- קיר מצלמות בהיקף גדול: עמודים (חיצים, החלקה, מקשים), עד 8×6 בעמוד, אריחים מעבר לתקציב החי מוצגים כתמונות מתרעננות, סינון לפי מקליט / אזור / שם, תצוגות קיוסק שמורות עם סבב עמודים, וארבע הגדרות חדשות ב"וידאו ומדיה". - Camera wall at scale: paging (arrows, swipe, keys), up to 8x6 a page, tiles over the live budget show refreshing stills, filters by recorder / area / name, saved kiosk views with page rotation, and four new rows in Settings > Video & media.
+- נגן: הגדלה דיגיטלית עד פי 6 עם מפה קטנה, חלון צף, המסך נשאר דלוק בזמן צפייה, ותג "איך הווידאו מגיע" עם הסבר. - Player: digital zoom up to x6 with a mini-map, picture-in-picture, the screen stays on while a camera is watched, and the "how the video arrives" badge with its explanation.
+- תריסים בממשק הבית: ציור לפי סוג, מחוון, הטיה, סימון ואז אישור, ועד 4 מיקומים מועדפים משותפים. - Shades in the home interface: a drawing per kind, a slider, tilt, mark-then-confirm, and up to 4 shared favourite positions.
+- אוטומציות (Home Assistant 2026.12): בחירה מרובה, מחיקה מרוכזת לסל המחזור, "שחזר הכל", וסוגי לחיצה חדשים בבונה. - Automations (Home Assistant 2026.12): multi-select, bulk delete to the recycle bin, "restore all", and new press kinds in the builder.
+- WisKey: התקנה מחבילה חתומה דרך Arx בלבד - אימות, גיבוי, החלפה אטומית וחזרה לאחור; Arx לעולם לא מפעיל מחדש את מערכת הבית. - WisKey: install from a signed package through Arx only - verify, backup, atomic swap and rollback; Arx never restarts the home system.
+- מקליטי Provision-ISR: מכשיר שאינו מאפשר קריאת התראות מקבל אותן רק בדחיפה, ולוח "יעד דחיפת התראות" מראה מה להקליד ב־NVR; בדיקת החיבור מסבירה למה נכשלה ומה לעשות. - Provision-ISR recorders: a unit with no alarm read gets alarms by push only, and the "alarm push target" panel shows what to type into the NVR; the connection test says why it failed and what to do next.
+- "WebRTC מחוץ לאתר": אבחון בהגדרות הווידאו, ונגן מרוחק שעובר ל־MSE בתוך כ־8 שניות כש־WebRTC לא מגיע. - "WebRTC from outside the site": a diagnosis in the video settings, and a remote player that moves to MSE within about 8 s when WebRTC does not reach.
+- אסימוני גישה ומפתחות: מתי נעשה שימוש אחרון ומאיזו רשת (כתובת חלקית בלבד). - Access tokens and keys: when each was last used and from which network (a partial address only).
+- לוגו המתקין: מיקום משלו (ליד לוגו היזם או ליד שם המוצר) ומסכים משלו (כל המסכים או כניסה ומסך הבית); ברירת המחדל כמו קודם. - Installer logo: its own placement (beside the developer logo or the product name) and its own screens (all, or sign-in and home); the default is the behaviour before.
+- רשימות נפתחות נשארות צמודות לכפתור שלהן בגלילה; אזור יכול להכיל עד 128 כרטיסי מצלמה. - Dropdown lists stay with their chip on scroll; an area can hold up to 128 camera cards.
+
+### תוקן - Fixed
+- תיקוני סקירת האבטחה של 2.59: נתיב הדחיפה של מקליטי Provision לא שותק בלי שהמקליט מסומן כתקין, ועוד חמישה ממצאים. - The 2.59 security review fixes: the Provision push path can no longer go silent while the recorder reads healthy, and five more findings.
+- מסך הפתיחה נטען מהר יותר: חלקי הנגן שנדרשים רק בלחיצה נטענים לפי דרישה. - The first screen loads lighter: the player's parts needed only on a press load on demand.
+
+### שינוי בממשק השרת - API change
+- פירוט הממשק באנגלית (מזהים טכניים). - API details in English (technical identifiers).
+- New routes (all additive): `GET/POST /wiskey/package` family (`upload`, `install`, `rollback`, `restart-done`, `PUT site`); `POST /automations/bulk-delete`, `POST /automations/trash/restore-all`; `PUT /home/shades/{entity_id}/favourites`; `GET /recorders/{recorder_id}/push-setup`; `GET /system/video-services/webrtc-reach`. 1979 routes.
+- Recorder connection test: a failed result keeps its `code` and adds `reason`, `tls_error`, `tls_compat_available`. Access tokens, device keys, passkeys and refresh families carry a masked `last_used_addr`; partner tokens answer a masked address.
+- Saved views: up to 200 cameras, layouts up to 8 x 6; cameras carry `floors` / `floor_ids`; new settings `media.wall_mse_fallback` and the wall page budget rows, `brand.wl.placement`, `brand.wl.screens`, `home.shade_positions`.
+
+### התקנה - Install
+- מיגרציה חדשה: 0230 (`last_used_addr` במפתחות ובאסימונים) - מוסיפה עמודה בלבד; כתובות מלאות שנשמרו בעבר נחתכות לרשת. - New migration: 0230 (`last_used_addr` on keys and tokens) - adds a column only; full addresses stored before are cut to their network.
+- הגשר עולה ל־0.10.12 (אוטומציות של Home Assistant 2026.12): נדרשת הפעלה מחדש אחת של מערכת הבית אחרי התקנת התוסף. עד אז סוגי הלחיצה החדשים נדחים ("הגשר ישן מדי"); כל השאר עובד. - The bridge moves to 0.10.12 (Home Assistant 2026.12 automations): one home system restart is needed after the add-on install. Until then the new press kinds are refused ("bridge too old"); everything else works.
+- דחיפת התראות של Provision: לתת לפורט `18091/tcp` של התוסף פורט במארח ולהפעיל מחדש את התוסף (לא את מערכת הבית). - Provision alarm push: give the add-on's `18091/tcp` a host port and restart the add-on (not the home system).
+- חזרה ל־2.58.0: לשחזר את הגיבוי "auto-pre-upgrade" שההערה שלו "before upgrade 2.58.0 -> 2.59.0", לא את החדש ביותר. - Rollback to 2.58.0: restore the "auto-pre-upgrade" backup whose note reads "before upgrade 2.58.0 -> 2.59.0", not the newest one.
+
 ## 2.58.0 (pilot) - safer scenes, runs and doors, honest outcomes, calendar sync, utilities, Home Assistant 2026.12
 
 תקציר: גרסה 2.57.0 לא שוחררה בנפרד - כל התוכן שלה נכלל כאן. זו גרסת תיקונים גדולה אחרי שש סקירות קוד מעמיקות: פעולות רגישות (סצנות, סקריפטים, אוטומציות, תזמונים, דלתות) נבדקות כמו פעולה ידנית; פעולה שהתשובה עליה אבדה מוצגת "לא ידוע - בדקו במקום" ולא "נכשל", ולא נשלחת שוב; סנכרון היומנים, החשבונות של מים וחשמל, הכרטיסים והקלטות סביב מעבר השעון מדויקים יותר; וכרטיס Arx במערכת הבית עובד שוב למשתמשים שאינם מנהלים ב-Home Assistant 2026.12 (גשר 0.10.11).
