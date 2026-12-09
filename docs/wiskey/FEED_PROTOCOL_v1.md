@@ -136,7 +136,7 @@ shown with a download button. `too_large` and `wrong_channel` rows are audited o
 | `429`, `5xx` | `feed_unavailable` (`download_failed` for a package) | 3 attempts, waits 2 s and 8 s | in 1 h (or the interval, when shorter) |
 | no connection, DNS, TLS, timeout, cut stream | `feed_offline` (`download_failed` / `feed_offline` for a package) | 3 attempts, waits 2 s and 8 s | in 1 h (or the interval, when shorter) |
 | other status, or an answer that cannot be read (a bad content encoding, a bad redirect address) | `feed_bad_answer` | none | after the interval |
-| redirect to non-https, or more than 3 | `redirect_refused` | none | after the interval |
+| redirect to non-https, or more than 3, or a redirect target the address guard refuses on its syntax or port (longer than 8192 characters, a host name that is not letters, digits and hyphens, a port outside 1-65535) (FEED-SSRF-FIX-2600) | `redirect_refused` (`entry_url_invalid` when it is the package address itself) | none | after the interval |
 | the source, a redirect or a package address names (or resolves to) a private, loopback, link-local, multicast, reserved or documentation address, or this installation's own host (FEED-SSRF-NAVFIT-2600) | `feed_url_refused` (nothing is requested) | none | after the interval |
 | envelope / index not as section 3 | `index_invalid`, `index_too_large`, `index_unknown_key`, `index_signature_bad`, `index_wrong_channel`, `index_expired`, `index_replayed` | none | after the interval |
 
@@ -145,6 +145,13 @@ system's normal certificate check (no certificate pinning, no "insecure" switch)
 partner webhook's) runs when the address is saved and again on every hop of every fetch; the socket goes only to the address the
 transport has just resolved and checked itself (DNS-rebinding pin; TLS SNI, the certificate and Host stay the name); proxy
 variables are not read. The response body of an error is never read into a log.
+
+FEED-SSRF-FIX-2600: the pin tries every resolved address in the resolver's order (all of them checked; one refused answer refuses the
+name) within the 10 s connect timeout, so a dual-stack source with a broken IPv6 route or a CDN with one dead address still
+connects. Each name lookup is bounded (10 s, or what is left of the connect timeout). A `#fragment` in a `Location` is dropped. Host
+names follow the guard's rules: letters, digits and hyphens per label (an underscore, as in some legacy object-storage bucket
+names, is refused; use the bucket's path-style address). A saved source address is at most 512 characters, a package address in the
+index at most 2048, a redirect target at most 8192 (a pre-signed object-storage query).
 
 ## 7. Settings (per installation, system administrator)
 

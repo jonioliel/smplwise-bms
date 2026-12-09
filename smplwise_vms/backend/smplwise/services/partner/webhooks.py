@@ -32,7 +32,7 @@ from typing import Any, Callable, Iterable
 import httpx
 
 from ...audit import audit
-from ...db import Database, get_setting
+from ...db import Database, get_setting, unlocked
 from ...rbac import Principal
 from ..connection_store import SecretError, open_partner_secret, seal_partner_secret
 from ..tickets.ratelimit import ScopedRateLimiter
@@ -178,7 +178,12 @@ def _trusted(settings: Any) -> list[str]:
 def check_url(conn: sqlite3.Connection, principal: Principal | None, url: Any, settings: Any, *, resolve: bool, rid: str | None = None,
               endpoint_id: str | None = None) -> ssrf.Target:
     try:
-        target, _ip = ssrf.validate(url, extra_names=extra_names(settings), trusted=_trusted(settings), resolve=resolve)
+        target, _ip = ssrf.validate(url, extra_names=extra_names(settings), trusted=_trusted(settings), resolve=False)
+        if resolve:
+            # FEED-SSRF-FIX-2600 (M1): the lookup is network-bound - never under the write lock (db.py). The callers write nothing
+            # before this point and read again what another writer may have changed meanwhile
+            with unlocked(conn):
+                ssrf.check(target, extra_names=extra_names(settings), trusted=_trusted(settings))
     except ssrf.Refused as exc:
         host = ""
         try:
@@ -217,7 +222,7 @@ def endpoint_gap(conn: sqlite3.Connection, row: sqlite3.Row) -> str | None:
                             json.loads(row["restriction_ids_json"] or "[]"), json.loads(row["departments_json"] or "[]"))
 
 
-def create_endpoint(conn: sqlite3.Connection, principal: Principal, client_id: str, body: dict[str, Any], settings: Any, rid: str | None = None) -> dict[str, Any]:
+def _room_for_endpoint(conn: sqlite3.Connection, client_id: str) -> None:
     client = core.client_row(conn, client_id)
     if client is None:
         raise PartnerError(404, "not_found")
@@ -226,6 +231,10 @@ def create_endpoint(conn: sqlite3.Connection, principal: Principal, client_id: s
     live = conn.execute("SELECT COUNT(*) FROM partner_endpoints WHERE state != 'disabled'").fetchone()[0]
     if live >= core.number(conn, "partner.max_endpoints"):
         raise PartnerError(409, "too_many_endpoints")
+
+
+def create_endpoint(conn: sqlite3.Connection, principal: Principal, client_id: str, body: dict[str, Any], settings: Any, rid: str | None = None) -> dict[str, Any]:
+    _room_for_endpoint(conn, client_id)
     label = core.clean_label(body.get("label"), required=False)
     events = validate_events(body.get("events"))
     kind, ids = core.validate_restriction(conn, body.get("restriction_kind", "installation"), body.get("restriction_ids"))
@@ -238,6 +247,7 @@ def create_endpoint(conn: sqlite3.Connection, principal: Principal, client_id: s
     if gap is not None:
         raise _creator_refusal(conn, principal, "partner.endpoint.created", client_id, gap, kind, departments, rid)
     target = check_url(conn, principal, body.get("url"), settings, resolve=True, rid=rid)
+    _room_for_endpoint(conn, client_id)  # the write lock was handed on during the lookup (check_url): the client and the count again
     eid = core.new_ident("pep")
     secret = new_secret()
     data_dir = Path(settings.data_dir)
@@ -278,6 +288,9 @@ def update_endpoint(conn: sqlite3.Connection, principal: Principal, endpoint_id:
         target = check_url(conn, principal, body.get("url"), settings, resolve=True, rid=rid, endpoint_id=endpoint_id)
         sets["url_enc"], sets["host"] = _seal(Path(settings.data_dir), endpoint_id, "url", body["url"]), target.host
         sets["state"] = "pending"  # a new target needs a successful ping again
+        row = _endpoint(conn, endpoint_id)  # the write lock was handed on during the lookup (check_url): the endpoint again
+        if row is None or row["state"] == "disabled":
+            raise PartnerError(404, "not_found")
     if not sets:
         raise PartnerError(422, "invalid", "body")
     # FIX-SA5-2573 / SA5-04: the endpoint as it will be is never wider than the person who changes it
