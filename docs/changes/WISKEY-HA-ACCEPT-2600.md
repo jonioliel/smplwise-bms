@@ -133,9 +133,20 @@ sudo and no `docker`/`adm`/`lxd` membership, plus `NoNewPrivileges`, `ProtectSys
 `BindPaths`/`BindReadOnlyPaths` the run needs are visible), `PrivateTmp`, `PrivateDevices`, `ProtectKernel*`,
 `RestrictNamespaces`, `RestrictSUIDSGID`, empty `CapabilityBoundingSet`, `RestrictAddressFamilies=AF_UNIX AF_INET
 AF_INET6`, and in phase 2 `IPAddressDeny=any` + `IPAddressAllow=localhost` (address-based: no LAN either). Same memory /
-time limits. The run's `box/` is handed to the user (`sudo -n chown -R`) and taken back after the run. The Python,
-wheelhouse and Arx mirror must then live below the work root (e.g. `WKA_ROOT=/srv/wiskey-accept/shared`), because sw's
-home is mode 700.
+time limits. The run's `box/` is handed to the user (`sudo -n chown -R`) and taken back after the run.
+
+Layout made by `setup_system_user.sh` (review fix 09.12): `/srv/wiskey-accept` root 755; `runs/` owned by sw, group
+`wiskeyrun`, 2750 (the harness creates the run directory, the dedicated user only traverses it and owns `box/` during the
+run); `cache/{wheelhouse,pip}` owned by `wiskeyrun` (phase 1 writes there; seeded once from sw's wheelhouse). The Python,
+the Arx mirror and the read-only wheelhouse stay in sw's home: `ProtectHome=tmpfs` + `BindReadOnlyPaths` mounts exactly
+those paths into the unit (checked: every file in them is other-readable), and the harness passes the resolved interpreter
+(not the `bin/python3.14.10` symlink, which is not bound). Run ids must start with `wkha-` (sudoers rule); the harness
+refuses others before starting.
+
+The sudoers fragment is syntax-checked (`visudo -cf`, rendered from the script, `parsed OK`). It is **not a privilege
+boundary for sw**: sudoers `*` also matches spaces and `systemd-run` accepts any `-p` property. Today sw already has full
+sudo on the runner, so the fragment adds nothing for sw; the boundary that matters is `wiskeyrun`, which has no sudo and
+no groups.
 
 ### `--isolation none --insecure-no-isolation` (tests only)
 
@@ -145,7 +156,7 @@ never be `PASS` (`REVIEW` at best, "not acceptance evidence") and the INBOX line
 ## Owner approval items
 
 1. **Dedicated system user** (`setup_system_user.sh`, sudo once): user `wiskeyrun` (system, nologin, no password, no
-   supplementary groups), `/srv/wiskey-accept` (750), a narrow `/etc/sudoers.d/wiskey-accept` letting sw run only
+   supplementary groups), `/srv/wiskey-accept` (layout above), a `/etc/sudoers.d/wiskey-accept` letting sw run only
    `systemd-run --uid=wiskeyrun --gid=wiskeyrun ...`, `systemctl show|stop|reset-failed wkha-*` and `chown -R` below
    `/srv/wiskey-accept/runs`. Closes the residual gaps of the landlock mode. Not done (needs sudo).
 2. **`loginctl enable-linger sw`** (sudo once): today `Linger=no`, so the sw user manager - and a multi-hour landlock-mode

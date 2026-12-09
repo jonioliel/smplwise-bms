@@ -1175,6 +1175,8 @@ def main(argv=None):
             raise EnvironmentProblem("--network offline needs --wheelhouse")
         if a.isolation == "system-user" and not a.system_user:
             raise EnvironmentProblem("--isolation system-user needs --system-user NAME")
+        if a.isolation == "system-user" and not run_id.startswith("wkha-"):
+            raise EnvironmentProblem("--isolation system-user: the run id must start with wkha- (sudoers rule)")
     except EnvironmentProblem as e:
         res["verdict"], res["reasons"] = "NOT_RUN", [str(e)]
         res["finished_utc"] = utc_now().isoformat()
@@ -1240,6 +1242,8 @@ def main(argv=None):
                         "system_user": a.system_user}
     res["run"] = {"timeout_s": timeout_s, "memory_max": a.memory_max}
     if a.isolation == "system-user":
+        # ProtectHome=tmpfs hides /home except the bound paths: use the real interpreter, not a symlink beside it
+        a.python = str(Path(a.python).resolve())
         hand_over(box, a.system_user)
 
     # phase 1: prefetch the locked requirements into the shared wheelhouse (pip only, no vendor code)
