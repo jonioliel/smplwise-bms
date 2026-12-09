@@ -519,8 +519,59 @@ def _step_sensitive(ctx: Ctx, raw: dict[str, Any], path: str, reason: str | None
             out.append({**alarm_control_step(path, svc, ""), "unknown_target": True})  # a group Arx cannot read may hold a bypass control
         return out
     if not ids or unreadable:
-        return [_unknown_step(path, svc)]
+        step = _unknown_step(path, svc)
+        if svc in READ_ONLY_LOCK_ACTIONS and raw_ids is None:
+            step["lock_targets"] = _lock_targets(ctx, raw)  # AKUVOX-READONLY-2610 review round 3 (M2): what the read-only rule judges
+        return [step]
     return [{"path": path, "action": svc, "entity_id": e, "role": "device", "sens": pol.sensitive_class_of(svc, ctx.entity_class(e)) or "alarm"} for e in ids]
+
+
+def _lock_targets(ctx: Ctx, raw: dict[str, Any]) -> list[str] | None:
+    """AKUVOX-READONLY-2610 review round 3 (M2): the lock entities a `lock.unlock` / `lock.open` whose target is not a literal entity list
+    acts on, resolved through Arx's mirror of Home Assistant: `entity_id` in any letter case (HA lower-cases it) and `all` (every lock),
+    `device_id` (the device's locks), `area_id` (the locks in the area, also through their device's area). None when it cannot be told
+    statically: a template, a floor or label selector (labels of entities and devices are not mirrored), a target that is not a mapping, a
+    mirror that cannot be read. Only the read-only rule uses it; the rights rule still treats the step as unknown."""
+    places: list[dict[str, Any]] = [raw]
+    for key in ("target", "data"):
+        if key in raw:
+            if not isinstance(raw[key], dict):
+                return None
+            places.append(raw[key])
+    entities: set[str] = set()
+    devices: set[str] = set()
+    areas: set[str] = set()
+    for place in places:
+        if any(k in place for k in ("floor_id", "label_id")):
+            return None
+        for key, bucket in (("entity_id", entities), ("device_id", devices), ("area_id", areas)):
+            if key not in place:
+                continue
+            value = place[key]
+            for x in value if isinstance(value, list) else [value]:
+                if not isinstance(x, str) or pol.has_template(x):
+                    return None
+                x = x.strip()
+                if "," in x and key == "entity_id":  # HA accepts a comma-separated string
+                    bucket.update(p.strip().lower() for p in x.split(",") if p.strip())
+                else:
+                    bucket.add(x.lower() if key == "entity_id" else x)
+    out = {e for e in entities if e.startswith("lock.")}
+    try:
+        if "all" in entities:
+            out |= {r[0] for r in ctx.conn.execute("SELECT entity_id FROM ha_entities WHERE domain = 'lock'").fetchall()}
+        if devices:
+            marks = ",".join("?" * len(devices))
+            out |= {r[0] for r in ctx.conn.execute(f"SELECT entity_id FROM ha_entities WHERE domain = 'lock' AND device_id IN ({marks})",
+                                                    sorted(devices)).fetchall()}
+        if areas:
+            marks = ",".join("?" * len(areas))
+            out |= {r[0] for r in ctx.conn.execute(
+                f"SELECT e.entity_id FROM ha_entities e LEFT JOIN ha_devices d ON d.device_id = e.device_id WHERE e.domain = 'lock' AND "
+                f"(e.area_id IN ({marks}) OR (e.area_id IS NULL AND d.area_id IN ({marks})))", [*sorted(areas), *sorted(areas)]).fetchall()}
+    except sqlite3.Error:
+        return None
+    return sorted(e.lower() for e in out if isinstance(e, str))
 
 
 # VD4-02: the services that run another item's content (or switch an automation on)
@@ -1051,13 +1102,23 @@ READ_ONLY_LOCK_ACTIONS = frozenset({"lock.unlock", "lock.open"})
 
 
 def read_only_lock_station(ctx: Ctx, step: dict[str, Any]) -> str | None:
-    """AKUVOX-READONLY-2610 review round 2 (M7): the read-only station a sensitive step would open a door of, or None. An automation, script
-    or scene Arx writes runs in Home Assistant itself, never through Arx's door route: a `lock.unlock` / `lock.open` of a WisKey lock entity
-    whose station (Arx's door map, else the entity's own config entry - WisKey's per-station entry) Arx connects read only is refused when
-    it is saved and when Arx runs it (`grant_reasons`, every save / run / activate path). Locking stays allowed. Decided from the durable
-    read-only set and the capabilities cache (never a WisKey read inside a save)."""
-    e = step.get("entity_id")
-    if step.get("sens") != "lock" or step.get("action") not in READ_ONLY_LOCK_ACTIONS or not isinstance(e, str) or not e.startswith("lock."):
+    """AKUVOX-READONLY-2610 review round 2 (M7): the read-only station a sensitive step would open a door of, or None (read_only_lock)."""
+    got = read_only_lock(ctx, step)
+    return got[0] if got is not None else None
+
+
+def read_only_lock(ctx: Ctx, step: dict[str, Any]) -> tuple[str, str] | None:
+    """AKUVOX-READONLY-2610 review round 2 (M7): (the read-only station, the lock entity) a sensitive step would open a door of, or None. An
+    automation, script or scene Arx writes runs in Home Assistant itself, never through Arx's door route: a `lock.unlock` / `lock.open` of a
+    WisKey lock entity whose station (Arx's door map, else the entity's own config entry - WisKey's per-station entry) Arx connects read only
+    is refused when it is saved and when Arx runs it (`grant_reasons`, every save / run / activate path). Locking stays allowed. Decided
+    from the durable read-only set and the capabilities cache (never a WisKey read inside a save).
+
+    Review round 3 (M2): the entity id in any letter case; a target that is not a literal lock id (`area_id`, `device_id`, `all`) is
+    expanded through the mirror (`_lock_targets`) and each lock judged; a target that cannot be resolved statically (a template, a label or
+    floor selector, a service name that is a template, a call whose target is a selector) is refused while ANY WisKey lock maps to a
+    read-only station."""
+    if step.get("sens") != "lock" or step.get("action") not in READ_ONLY_LOCK_ACTIONS:
         return None
     cache = ctx.__dict__.setdefault("_read_only_locks", {})
     if "ids" not in cache:
@@ -1065,9 +1126,28 @@ def read_only_lock_station(ctx: Ctx, step: dict[str, Any]) -> str | None:
 
         read_only = akuvox_readonly.read_only_ids_conn(ctx.conn)
         cache["ids"] = read_only
-        cache["wiskey"] = intercom_doors.wiskey_lock_ids(ctx.conn) if read_only else set()
-    if not cache["ids"] or e not in cache["wiskey"]:
+        cache["wiskey"] = {e.lower() for e in intercom_doors.wiskey_lock_ids(ctx.conn) if isinstance(e, str)} if read_only else set()
+    if not cache["ids"] or not cache["wiskey"]:
         return None
+    if step.get("unknown_target"):
+        targets = step.get("lock_targets")
+        candidates = sorted(cache["wiskey"]) if targets is None else list(targets)
+    else:
+        e = step.get("entity_id")
+        if not isinstance(e, str):
+            return None
+        candidates = [e.lower()]
+    for e in candidates:
+        if e not in cache["wiskey"]:
+            continue
+        sid = _lock_station(ctx, e, cache["ids"])
+        if sid is not None:
+            return sid, e
+    return None
+
+
+def _lock_station(ctx: Ctx, e: str, read_only: frozenset[str]) -> str | None:
+    """The read-only station of WisKey lock `e` (Arx's door map, else the entity's own config entry), or None."""
     from . import akuvox_readonly, intercom_doors
 
     row = intercom_doors.map_row(ctx.conn, e)
@@ -1077,7 +1157,7 @@ def read_only_lock_station(ctx: Ctx, step: dict[str, Any]) -> str | None:
         sid = got[0] if got is not None else None
     if not isinstance(sid, str) or not sid:
         return None
-    hit = akuvox_readonly.hits(cache["ids"], [sid])
+    hit = akuvox_readonly.hits(read_only, [sid])
     return hit[0] if hit else None
 
 
@@ -1094,12 +1174,13 @@ def grant_reasons(ctx: Ctx, steps: list[dict[str, Any]]) -> list[dict[str, Any]]
         if not s.get("sens") or s["role"] != "device":
             continue
         e = s["entity_id"]
-        ro_station = read_only_lock_station(ctx, s)
-        if ro_station is not None:  # AKUVOX-READONLY-2610 review round 2 (M7): whatever the caller holds
-            key = f"read_only|{e}"
+        ro_lock = read_only_lock(ctx, s)
+        if ro_lock is not None:  # AKUVOX-READONLY-2610 review round 2 (M7) / round 3 (M2): whatever the caller holds
+            ro_station, lock = ro_lock
+            key = f"read_only|{lock}"
             if key not in seen:
                 seen.add(key)
-                out.append(reason("station_read_only", e, t("ascope.station_read_only", name=ctx.name_of(e)), stations=[ro_station], path=s["path"]))
+                out.append(reason("station_read_only", lock, t("ascope.station_read_only", name=ctx.name_of(lock)), stations=[ro_station], path=s["path"]))
             continue
         perms, remote = step_grants(s)
         if s.get("unknown_target"):

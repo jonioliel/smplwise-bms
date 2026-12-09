@@ -310,6 +310,13 @@ def _read_only(settings: Any, station_id: Any) -> bool:
     return bool(ro.hits(ro.read_only_ids(settings), [station_id]))
 
 
+def _unread(settings: Any, station_id: Any) -> bool:
+    """Review round 3 (M1): a station of the copy whose capabilities were not read yet (a WisKey that offered the read)."""
+    from . import akuvox_readonly as ro
+
+    return bool(ro.hits(ro.unread_ids(settings), [station_id]))
+
+
 class ReadOnlyWindows:
     """Every window engine the factory hands out, wrapped: `save` (a door held open / programmed) at a read-only station is refused
     `refused` / `station_read_only` before anything is sent; `pause` stops a hold - a removal - and goes on while READ_ONLY_ALLOWS_REMOVALS.
@@ -327,6 +334,8 @@ class ReadOnlyWindows:
     def save(self, station_id: str, relay: int, revision: int, policy: dict[str, Any], enabled: bool) -> ProgramState:
         if _read_only(self._settings, station_id):
             raise EngineError("refused", "station_read_only")
+        if _unread(self._settings, station_id):  # review round 3 (M1): retried on a later pass, nothing sent
+            raise EngineError("not_sent", "capabilities_not_read")
         return self._inner.save(station_id, relay, revision, policy, enabled)
 
     def pause(self, station_id: str, relay: int, revision: int) -> ProgramState:

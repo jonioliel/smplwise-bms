@@ -65,6 +65,7 @@ SCHEMA = "arx.people_csv.preview.v1"  # answer 1 (arx_people_preview.prepare_peo
 MODE_CREATE = "create"
 MODE_UPSERT = "upsert"
 STATION_READ_ONLY = "station_read_only"  # AKUVOX-READONLY-2610: the CsvError code of a refused upsert (routers/bulk_people._csv_error)
+NOT_READ = "capabilities_not_read"  # review round 3 (M1): an upsert while a station of the copy is not read yet (retryable)
 MODES = (MODE_CREATE, MODE_UPSERT)  # answer 2: exactly these two
 # Answer 3: the native import field names (csv_transfer.IMPORT_COLUMNS; `profile:<id>` is native too but its id grammar is not Arx's to
 # guess, so Arx never maps to it). Arx maps a header only to a native name that IS the same Arx canonical column; anything else is refused.
@@ -358,6 +359,8 @@ def request_preview(conn: sqlite3.Connection, principal: Principal, adapters: An
 
         if akuvox_readonly.read_only_ids_conn(conn):
             raise CsvError(STATION_READ_ONLY, "local")
+        if akuvox_readonly.unread_ids_conn(conn):  # review round 3 (M1): a station of the copy whose maker Arx cannot tell yet
+            raise CsvError(NOT_READ, "local")
     if not rows:
         raise CsvError("csv_nothing_to_preview", "local")
     if any(r.get("op") != "create" for r in rows):

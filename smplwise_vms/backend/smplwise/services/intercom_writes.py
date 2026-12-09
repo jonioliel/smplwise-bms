@@ -208,33 +208,40 @@ def gate_person_write(
     READ_ONLY_ALLOWS_REMOVALS - `on_removal(stations)` records it (the route audits `read_only_removal`); a named station still refuses."""
     perms = tuple(dict.fromkeys(permissions))
     read_only = _read_only_ids(settings)
+    unread = _unread_ids(settings)  # review round 3 (M1): a station not read yet (a WisKey that offered the read) refuses too, retryable
     after, extra_stations = list(after), list(extra_stations)
     if shortcut_applies(auth, perms, sensitive) and not need_person:
-        if read_only:
-            _refuse_read_only(read_only, [*after, *extra_stations])
-            _person_read_only(read_only, ia.person_station_ids(read_person(settings, auth, user_id)), removal, on_removal)
+        if read_only or unread:
+            _refuse_read_only(read_only, [*after, *extra_stations], unread)
+            _person_read_only(read_only, ia.person_station_ids(read_person(settings, auth, user_id)), removal, on_removal, unread)
         return Target(None, None, ia.SENSITIVE if auth.unrestricted(ia.PEOPLE_SENSITIVE) else ia.NAMES)
     person = read_person(settings, auth, user_id)
     target = check_person(auth, person, permissions=perms, after=after, extra_stations=extra_stations, sensitive=sensitive, revision=revision)
-    _refuse_read_only(read_only, [*after, *extra_stations])
-    _person_read_only(read_only, ia.person_station_ids(person), removal, on_removal)
+    _refuse_read_only(read_only, [*after, *extra_stations], unread)
+    _person_read_only(read_only, ia.person_station_ids(person), removal, on_removal, unread)
     return target
 
 
 def _person_read_only(read_only: frozenset[str], stations: list[str] | None, removal: bool,
-                      on_removal: Callable[[list[str]], None] | None) -> None:
-    """AKUVOX-READONLY-2610: the person's own stations against the read-only ones (see gate_person_write)."""
+                      on_removal: Callable[[list[str]], None] | None, unread: frozenset[str] = frozenset()) -> None:
+    """AKUVOX-READONLY-2610: the person's own stations against the read-only ones (see gate_person_write). Review round 3 (M1): and
+    against the stations not read yet (`unread`) - a removal goes on, anything else is refused 409 `intercom_capabilities_not_read`."""
     from . import akuvox_readonly
 
-    if not read_only:
+    if not read_only and not unread:
         return
     if stations is None:
         if removal and akuvox_readonly.READ_ONLY_ALLOWS_REMOVALS:
             return  # a removal from a person whose stations are unknown removes access wherever they are
+        if not read_only:
+            raise akuvox_readonly.not_read_refusal([])  # the person's stations are unknown while a station is not read yet
         # fail closed: the person's stations are unknown while a read-only station is known (no station id is named in the answer)
         raise ApiError(409, akuvox_readonly.READ_ONLY_CODE, akuvox_readonly.READ_ONLY_TEXT, details={"reason": "person_stations_unknown"})
     hit = akuvox_readonly.hits(read_only, stations)
     if not hit:
+        miss = akuvox_readonly.hits(unread, stations)
+        if miss and not (removal and akuvox_readonly.READ_ONLY_ALLOWS_REMOVALS):
+            raise akuvox_readonly.not_read_refusal(miss)
         return
     if removal and akuvox_readonly.READ_ONLY_ALLOWS_REMOVALS:
         if on_removal is not None:
@@ -251,11 +258,18 @@ def _read_only_ids(settings: Settings) -> frozenset[str]:
     return akuvox_readonly.read_only_ids(settings)
 
 
-def _refuse_read_only(read_only: frozenset[str], station_ids: Iterable[str] | None) -> None:
-    """Raise the read-only refusal (an ApiError the router audits as `not_sent`) when `station_ids` include a read-only station."""
+def _unread_ids(settings: Settings) -> frozenset[str]:
     from . import akuvox_readonly
 
-    refusal = akuvox_readonly.stations_refusal(read_only, station_ids)
+    return akuvox_readonly.unread_ids(settings)
+
+
+def _refuse_read_only(read_only: frozenset[str], station_ids: Iterable[str] | None, unread: frozenset[str] = frozenset()) -> None:
+    """Raise the read-only refusal (an ApiError the router audits as `not_sent`) when `station_ids` include a read-only station - or
+    (review round 3, M1) the retryable `intercom_capabilities_not_read` for a station not read yet."""
+    from . import akuvox_readonly
+
+    refusal = akuvox_readonly.stations_refusal(read_only, station_ids, unread)
     if refusal is not None:
         raise refusal
 
@@ -338,7 +352,7 @@ def gate_create(auth: ia.Authority, after: Iterable[str], *, sensitive: bool, se
     if sensitive and level != ia.SENSITIVE:
         raise field_refusal()
     if settings is not None:
-        _refuse_read_only(_read_only_ids(settings), ids)
+        _refuse_read_only(_read_only_ids(settings), ids, _unread_ids(settings))
     return level
 
 

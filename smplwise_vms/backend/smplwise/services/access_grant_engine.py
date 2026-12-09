@@ -23,6 +23,7 @@ removal, so the worker also needs the central sync status to show no pending rev
 from __future__ import annotations
 
 import copy
+import json
 import re
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
@@ -651,9 +652,26 @@ def window_widens(person: EnginePerson | None, data: dict[str, Any]) -> bool:
         schedule = policy.get("schedule") if isinstance(policy, dict) else None
         if policy is not None and not isinstance(policy, dict):
             return True
-        if (schedule or None) != (person.timing or None):
+        if person.timing_policy is not None:
+            # review round 3 (L3): the WHOLE policy - a native-mode policy (bindings, no `schedule`) has `timing` None, and clearing it
+            # (null = no restriction) gives 24/7 access; any difference in mode, schedule or bindings is a widening
+            if _policy_key(policy) != _policy_key(person.timing_policy):
+                return True
+        elif (schedule or None) != (person.timing or None):
             return True
     return False
+
+
+def _policy_key(policy: Any) -> Any:
+    """A timing policy as window_widens compares it: None for none; mode, schedule (an empty one is none) and bindings (absent = empty)
+    otherwise, and any other key or a non-object kept as a marker that equals nothing else."""
+    if policy is None:
+        return None
+    if not isinstance(policy, dict):
+        return ("malformed",)
+    rest = sorted(k for k in policy if k not in ("mode", "schedule", "bindings"))
+    return (policy.get("mode"), json.dumps(policy.get("schedule") or None, sort_keys=True), json.dumps(policy.get("bindings") or {}, sort_keys=True),
+            tuple(rest))
 
 
 def reduces(action: str | None, data: dict[str, Any], person: EnginePerson | None, stations: list[str]) -> bool:
@@ -788,7 +806,8 @@ class WiskeyServiceEngine:
         from . import akuvox_readonly as ro
 
         read_only = ro.read_only_ids(self.settings)
-        if not read_only:
+        unread = ro.unread_ids(self.settings)  # review round 3 (M1): a station not read yet - `not_sent` (retried), never a guess
+        if not read_only and not unread:
             return
         payload = data or {}
         named = [k for key in ("door_permissions", "permission_overrides") for k in (payload.get(key) or {}) if isinstance(k, str)]
@@ -801,6 +820,9 @@ class WiskeyServiceEngine:
             named += [*current.doors, *current.overrides]
         hit = ro.hits(read_only, named)
         if not hit:
+            miss = ro.hits(unread, named)
+            if miss and not (ro.in_removal() and reduces(action, payload, current, miss)):
+                raise EngineError("not_sent", "capabilities_not_read")
             return
         if ro.in_removal() and reduces(action, payload, current, hit):
             return

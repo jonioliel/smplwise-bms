@@ -77,6 +77,8 @@ would move every pixel baseline of these screens. The page spec therefore runs t
 1. The backend refusal needs to know the station's provider. When the capabilities were never read (an older WisKey, or the read
    failed with nothing cached) the refusal does not apply and today's behaviour holds. Recommendation: keep (an older WisKey cannot
    report an Akuvox station anyway). Alternative: refuse every physical action while the capabilities are unknown.
+   Narrowed by review round 3 (section 8, M1): once this WisKey has offered the read, a station of the served copy the capabilities do
+   not name is refused (retryable `intercom_capabilities_not_read`); only a WisKey that never offered the read keeps today's behaviour.
 2. First load: until the screen's first capabilities answer arrives (one request) an Akuvox station's controls follow today's
    behaviour for a moment (the STATION-CAPS-2600 question 4). The server refuses anyway. Recommendation: keep for 2.61; revisit with
    the door phase.
@@ -306,3 +308,51 @@ Source: `private/planning/review_akuvox_2610_round2.md` (0 critical, 5 high, 7 m
 | Frontend | tsc -p tsconfig.json, tsc -p tsconfig.tests.json, eslint src, unit-station-caps-2600, unit-station-caps-setting-2600, unit-akuvox-readonly-2610 | PASS (27 passed, 2 skipped); no frontend source changed in round 2 |
 
 NOT_RUN: the runner gate (the runner runs the 2.60 gate), the Playwright evidence specs, the live lab.
+
+## 8. Review round 3 (Fable re-review of a4f5da77c, 09.12) - fixes
+
+Source: `private/planning/review_akuvox_2610_round3.md` (0 critical, 0 high, 2 medium, 6 low; verdict: safe to ship 2.61 with the switch
+off) and the lead's brief. Every attack probe of `private/planning/akuvox_2610_probes/test_review_akx_round3.py` (`test_r3_b*`) became a
+regression test with its final assertions inverted: `smplwise_vms/backend/tests/test_akuvox_readonly_round3_2610.py` and
+`test_akuvox_readonly_round3_handoff_2610.py` (L1 / L5). The 26 Hikvision probes (`test_r3_c*`) stay in the review folder and stay green.
+
+| # | Finding | Fix |
+|---|---------|-----|
+| M1 | A station Arx never read was writable on every direct route | `akuvox_readonly.unread_ids`: once this WisKey has offered the capabilities read (`offered`, durable), a station of the served copy the capabilities do not name - just added, its read failed or lags - is "not read". `read_only_refusal` answers it 409 `intercom_capabilities_not_read` (retryable, `details.stations`, `retry_after_s`), so every direct route that already asked the rule refuses it, nothing sent: the door release (screen, tile, map, home card, converted run), call signal, TTS, talk / listen, door technical settings, station maintenance, triage, the installer clock / technical writes, the reconfigure wizard, the acceptance pulse, station people. `stations_refusal(read_only, ids, unread)` adds it to the set-based guards: the fleet preview and apply (and an unknown review is refused while a station is not read), the capture confirm, profiles, schedule writes, the people writes (`intercom_writes`: named stations and the person's own; a removal goes on), the grant and bulk engine ports (`not_sent` / `capabilities_not_read`, retried), the door-window save (`not_sent`). The CSV upsert is refused (`capabilities_not_read`, 409 retryable) while a station of the copy is not read. A station the last successful read named stays named while the command is not listed or a read fails with nothing verified to carry (`_named_now`). A site whose WisKey never offered the read is unchanged (the Hikvision guarantee: `unread_ids` is empty there) |
+| M2 | The automation / scene lock check saw literal lock ids only | `automation_scope.read_only_lock` (`read_only_lock_station` kept): the entity id in any letter case; an unlock whose target is not a literal list is expanded through the mirror (`_lock_targets`: `entity_id` in any case, comma lists, `all`; `device_id`; `area_id`, also through the device's area) and each WisKey lock judged; a target that cannot be resolved (a template, a label or floor selector - entity and device labels are not mirrored -, a template service name, a call whose target is a selector, a nesting too deep) is refused `station_read_only` while ANY WisKey lock maps to a read-only station. Locking stays allowed; a site without a read-only station is unchanged |
+| L1 | The guard's lock hand-off broke the duplicate-command check | the command envelope (`routers/access_control_command._envelope`, used by the TTS, call, door, door-tech, station-ops, triage, capture, people, profiles, schedule and installer routes) registers its duplicate check (`akuvox_readonly.after_handoff`); a guard that handed the request's write lock on runs it again once the lock is back (`_settle`, outside the guard's own fail-safe handling): a twin that landed meanwhile is refused `intercom_duplicate_command`, nothing sent |
+| L2 | `not_listed` was GO for a WisKey that offered the read before | `provisioning_verdict`: `not_reported` is GO only while this WisKey never offered the read; otherwise a station the last read did not name WAITs (what it named goes on) |
+| L3 | Clearing a native-mode timing policy counted as a removal | `window_widens` compares the whole policy (mode, schedule, bindings - an absent `bindings` is empty) when the readback has one: any difference is a widening |
+| L4 | Ratchet blind spots | the ratchet also sees f-strings and literal concatenations ending in a listed command and calls of `intercom_client`'s write builders (`BUILDERS`; decisions recorded for `routers/access_control_calls.py`, `routers/access_control_door.py`, `services/intercom_sync.py`, `services/bulk_people_engine.py`); a primitive counts only when imported from `akuvox_readonly` and its answer is used; a helper does not count when the file defines its own function of that name. Still NOT seen: a command held in a constant imported from another module or computed (`sorted(SERVICE_WRITES)[0]`) |
+| L5 | Four guards read WisKey with the write gate held | a guard called without `conn` inside a request whose envelope registered its write connection uses that connection (hand-off + L1 re-check): the people create, the capture confirm (now also passes `conn`), the profiles apply. Read, not changed: the profiles preview and the schedule writes run on the READ connection (no write lock held); the people update / delete already ran the guard inside `gated` (lock released); the door-window save runs in the program writer, not under a request's write lock |
+| L6 | The switch cache trusted that only `switch_changing` writers change the key | `demo_mode` forgets the cached switch on every file swap (start and leave); a ratchet lists every module that names the key (a new one fails until reviewed) |
+
+Not changed (recorded): the emergency engine (`ReadOnlyEmergency`) and Arx's own door automations (`door_automation._read_only_reason`)
+refuse a read-only station but not a station that is only not read yet - an emergency lock-down or hold-open must not wait for a
+capabilities read, and an automation's door is a mapped door; the bulk people dry run (`gate_row`) does not flag a station not read
+(the apply's engine port refuses it, `not_sent`). The round-2 open questions (section 7) stand.
+
+### Results (PC, 09.12, `SW_WIRE_STRICT=1`, the repository venv; the runner was busy)
+
+| Group | Suites | Result |
+|-------|--------|--------|
+| Round-3 regression | test_akuvox_readonly_round3_2610 (29 tests), test_akuvox_readonly_round3_handoff_2610 (7 tests) | PASS; on a copy of a4f5da77c 28 FAIL - every regression test - and 8 pass: the base-behaviour guards that must hold before and after the fix |
+| Round-2 regression | test_akuvox_readonly_round2_2610 | PASS |
+| Akuvox | test_akuvox_readonly_2610 (the unnamed entry-b test now expects 409 `intercom_capabilities_not_read` for release, call and TTS, nothing sent), _writes_2610, _grants_worker_2610 (`not_listed` after the read was offered is WAIT, GO again once the offered flag is gone, L2), _review_2610, _ratchet_2610 (L4) | PASS (the first full run failed only the grants-worker assertion of the old `not_listed` GO; after the update the whole group was re-run: exit 0) |
+| Station caps | test_station_caps_2600 | PASS |
+| Grants / external / bulk / station permissions / requests | as section 7 | PASS |
+| Door windows | as section 7 | PASS except the known flaky `test_f3a_doorwin_dw03_295::test_four_hung_doors_do_not_hold_back_the_other_four` (recorded in section 7; fails on 648bedf3b too) |
+| Emergency / automation doors | as section 7 | PASS |
+| Installer / schedules / acceptance | as section 7 | PASS |
+| Door tech / maintenance / triage / profiles / intercom | as section 7 | PASS |
+| Security / backup / i18n | as section 7 | PASS |
+| Automations / schedules / scenes | as section 7 | PASS |
+| WisKey misc | as section 7 | PASS |
+| People / capture / TTS / pool / permissions | test_intercom_writes_s11, test_wiskey_station_people_2390, test_capture_lease_review_fixes, test_capture_lease_local_actor, test_tts_default_engine_2400, test_wkr5_csv_295, test_db_conn_pool, test_wiskey_profiles_char_2450, test_security_review_wxd_fixes, test_access_permissions_wxperm | PASS |
+| Review probes | round 3 (`private/planning/akuvox_2610_probes/test_review_akx_round3.py`), round 2, round 1 A and B | round 3: every attack probe FAILS now (b2, b3, b4 x6, b5, b6, b6b) except b1 and b7, which drive the guard directly without the command envelope and so cannot see the envelope's registration - their routes are covered by the L1 / L5 regression tests; all 26 Hikvision probes (`test_r3_c*`) PASS. Round 2: every probe FAILS except L1 (as in section 7). Round 1: every finding probe FAILS, the two controls pass |
+| Frontend | - | NOT_RUN: no frontend source changed in round 3 |
+
+Lint: `ruff` is not installed in the repository venv - NOT_RUN; every changed Python file compiles (`py_compile`).
+
+NOT_RUN: ruff, the full backend suite (only the groups above), the runner gate (the runner was busy), the Playwright evidence specs, the
+live lab.

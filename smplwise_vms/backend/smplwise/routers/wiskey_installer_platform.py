@@ -156,7 +156,10 @@ def _review_stations(apply_op: str, review_id: str) -> frozenset[str] | None:
 def _read_only_stations(request: Request, station_ids: Any, conn: Any = None) -> ApiError | None:
     from ..services import akuvox_readonly
 
-    refusal = akuvox_readonly.stations_refusal(akuvox_readonly.read_only_ids(settings_of(request), conn=conn), station_ids)
+    settings = settings_of(request)
+    # review round 3 (M1): a station not read yet (a WisKey that offered the read) is refused too - 409 capabilities_not_read, retryable
+    refusal = akuvox_readonly.stations_refusal(akuvox_readonly.read_only_ids(settings, conn=conn), station_ids,
+                                               akuvox_readonly.unread_ids(settings, conn=conn))
     if refusal is not None:
         refusal.details["outcome"] = "not_sent"
     return refusal
@@ -251,8 +254,8 @@ def _review_write(request: Request, principal: Principal, conn: sqlite3.Connecti
 
         stations = _review_stations(op, body.review_id)
         # a review Arx did not preview (another client, an Arx restart) may name any station: refused only while a read-only station is
-        # known - without one the base's behaviour (Hikvision unchanged)
-        if stations is None and akuvox_readonly.read_only_ids(settings_of(request), conn=conn):
+        # known or (review round 3, M1) a station of the copy is not read yet - without either the base's behaviour (Hikvision unchanged)
+        if stations is None and (akuvox_readonly.read_only_ids(settings_of(request), conn=conn) or akuvox_readonly.unread_ids(settings_of(request), conn=conn)):
             raise w.refuse(409, "installer_review_unknown", "הבדיקה המקדימה הזו אינה מוכרת ל־Arx או שפג תוקפה. הריצו את הבדיקה המקדימה שוב - דבר לא נשלח.",
                            outcome="not_sent")
         if stations is not None:

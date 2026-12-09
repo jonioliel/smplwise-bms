@@ -287,6 +287,11 @@ def _csv_error(exc: wpc.CsvError) -> ApiError:
         from ..services import akuvox_readonly
 
         return ApiError(409, akuvox_readonly.READ_ONLY_CODE, akuvox_readonly.READ_ONLY_TEXT, details={**details, "outcome": "not_sent"})
+    if exc.code == wpc.NOT_READ:  # review round 3 (M1): a station of the copy not read yet - retryable
+        from ..services import akuvox_readonly
+
+        return ApiError(409, akuvox_readonly.NOT_READ_CODE, akuvox_readonly.NOT_READ_TEXT,
+                        details={**details, "outcome": "not_sent", "retry_after_s": akuvox_readonly.NOT_READ_RETRY_S})
     if exc.outcome == "not_sent":
         return ApiError(503, "intercom_unavailable", "אימות הקובץ אינו זמין כרגע. דבר לא נשלח.", retryable=True, details=details)
     if exc.outcome == "unknown":

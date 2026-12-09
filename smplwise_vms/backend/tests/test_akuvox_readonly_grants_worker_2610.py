@@ -88,7 +88,12 @@ def test_the_verdict_fails_closed_on_what_is_not_read_and_open_only_for_an_old_w
     offered_before(settings)
     assert ro.provisioning_verdict(settings, ["st-a"]) == (ro.WAIT, ["st-a"]), "a WisKey that offers the read, nothing read now: wait"
     monkeypatch.setattr(caps, "snapshot", lambda settings, who="": caps.Snapshot(caps.NOT_REPORTED, "not_listed"))
-    assert ro.provisioning_verdict(settings, ["st-a"]) == (ro.GO, []), "an old WisKey cannot report an Akuvox station (question 1)"
+    # review round 3 (L2): this WisKey offered the read before - `not_listed` now tells nothing about a station it never named: wait
+    assert ro.provisioning_verdict(settings, ["st-a"]) == (ro.WAIT, ["st-a"])
+    with Database(settings.db_path).connection() as conn:
+        conn.execute("DELETE FROM settings WHERE key = ?", (ro.OFFERED_KEY,))
+    ro._reset_for_tests()
+    assert ro.provisioning_verdict(settings, ["st-a"]) == (ro.GO, []), "an old WisKey (never offered the read) cannot report an Akuvox station (question 1)"
 
     def boom(settings: Any, who: str = "") -> Any:
         raise RuntimeError("a feed that blew up")

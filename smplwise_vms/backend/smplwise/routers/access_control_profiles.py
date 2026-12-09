@@ -213,7 +213,7 @@ def profiles_preview(request: Request, principal: Principal = Depends(_editor_ro
     # loses one only removes access (READ_ONLY_ALLOWS_REMOVALS)
     from ..services import akuvox_readonly
 
-    refusal = akuvox_readonly.stations_refusal(akuvox_readonly.read_only_ids(settings), added)
+    refusal = akuvox_readonly.stations_refusal(akuvox_readonly.read_only_ids(settings), added, akuvox_readonly.unread_ids(settings))  # round 3 (M1)
     if refusal is not None:
         raise act.refuse(refusal)
     # WA4-2580 (WA4-09): what the projection could not carry is sent back as WisKey holds it; a changed one is diffed against WisKey's value

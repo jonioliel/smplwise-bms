@@ -229,7 +229,7 @@ def _lifecycle_read_only(w: Write, source_id: Any, target_id: Any) -> None:
         refusal = akuvox_readonly.read_only_refusal(settings, target_id, conn=w.act.conn)
         if refusal is not None:
             raise w.refuse(refusal.status, refusal.code, refusal.user_message, **refusal.details, station_id=target_id)
-    if isinstance(source_id, str) and source_id and akuvox_readonly.read_only_refusal(settings, source_id, conn=w.act.conn) is not None:
+    if isinstance(source_id, str) and source_id and akuvox_readonly.is_read_only_refusal(akuvox_readonly.read_only_refusal(settings, source_id, conn=w.act.conn)):
         if not akuvox_readonly.READ_ONLY_ALLOWS_REMOVALS:
             raise w.refuse(409, akuvox_readonly.READ_ONLY_CODE, akuvox_readonly.READ_ONLY_TEXT, reason="phase_not_approved", station_id=source_id)
         w.act.details["read_only"] = akuvox_readonly.REMOVAL_AUDIT

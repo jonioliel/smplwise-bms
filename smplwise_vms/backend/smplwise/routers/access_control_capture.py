@@ -543,7 +543,9 @@ def card_capture_confirm(request: Request, session_id: str, auth: ia.Authority =
     except ApiError as exc:
         raise act.refuse(exc) from None
     # AKUVOX-READONLY-2610: a capture whose reader or person is at a station Arx now knows to be read only adds no card
-    refusal = akuvox_readonly.stations_refusal(akuvox_readonly.read_only_ids(settings_of(request)), [capture.station_id, *(capture.person_stations or [])])
+    # (review round 3: M1 - a station not read yet refuses too, retryable; L5 - a due read hands the write lock on, the envelope re-checks)
+    refusal = akuvox_readonly.stations_refusal(akuvox_readonly.read_only_ids(settings_of(request), conn=conn), [capture.station_id, *(capture.person_stations or [])],
+                                               akuvox_readonly.unread_ids(settings_of(request), conn=conn))
     if refusal is not None:
         raise act.refuse(refusal)
     if capture.lease_ref is not None and not capture_lease.usable(capture.lease_ref):  # F8: refused locally, nothing signed

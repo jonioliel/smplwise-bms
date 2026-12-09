@@ -22,7 +22,7 @@ from __future__ import annotations
 import json
 import logging
 import threading
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -188,6 +188,15 @@ _KNOWN: dict[str, str] = {}  # the durable set as this process holds it (station
 _LOADED = {"done": False, "offered": False}  # whether the stored set was merged in; whether this WisKey ever offered the capabilities read
 _PERSIST: list[threading.Thread] = []
 _PERSIST_LOCK = threading.Lock()  # review round 2 (L3): one store at a time, each storing the set as it is when its turn comes
+# Review round 3 (M1 / L2): the stations (case-folded ids) the LAST successful capabilities read named, whatever their maker. A station of
+# the served copy outside it is "not read" once this WisKey offered the read. Memory only: after a restart only a read names a station.
+_NAMED: set[str] = set()
+# Review round 3 (L1): the caller's own duplicate-command check, re-run after a guard handed the caller's write lock on (`_snapshot`):
+# (the connection it belongs to, the check). Set by the command envelope (routers/access_control_command._envelope).
+_AFTER_HANDOFF: ContextVar[tuple[Any, Callable[[], None]] | None] = ContextVar("sw_read_only_after_handoff", default=None)
+# the connection a guard handed on and whose request's check has not run again yet (settled by the public entry points, OUTSIDE their
+# fail-safe `except Exception` - the check raises the request's own refusal, which must reach the route)
+_HANDED_ON: ContextVar[Any] = ContextVar("sw_read_only_handed_on", default=None)
 
 # The installation switch as this process caches it (review round 2, M2 / L2): read from the settings table once, then served from memory
 # until a change invalidates it. A change in flight (`switch_changing`, the PATCH and every restore) never lets a reader cache the value
@@ -203,9 +212,12 @@ def _reset_for_tests() -> None:
     with _KNOWN_LOCK:
         _KNOWN.clear()
         _LOADED.update(done=False, offered=False)
+        _NAMED.clear()
     with _SWITCH_LOCK:
         _SWITCH.update(value=False, valid=False, pending=None, gen=_SWITCH["gen"] + 1)
     _HOLDS.clear()
+    _AFTER_HANDOFF.set(None)
+    _HANDED_ON.set(None)
 
 
 def _db_path(settings: Any) -> Any:
@@ -305,6 +317,8 @@ def remember(settings: Any, named: dict[str, str]) -> None:
         if not _LOADED["offered"]:  # a successful read: this WisKey offers the capabilities (kept durably, review round 2 M3)
             _LOADED["offered"] = True
             changed = True
+        _NAMED.clear()  # review round 3 (M1): what this read named, and nothing else
+        _NAMED.update(sid.casefold() for sid in named if isinstance(sid, str) and sid)
         for sid, label in named.items():
             if not isinstance(sid, str) or not sid:
                 continue
@@ -399,7 +413,13 @@ def is_read_only(station: dict[str, Any] | None, writes_allowed_now: bool = Fals
 def _snapshot(settings: Settings, conn: Any = None) -> Any:
     """The capabilities snapshot for a guard. Review round 2 (L2): when the caller holds the database write lock (`conn`, a request's write
     connection) and a WisKey read is due, the read runs with the lock handed on (db.unlocked) - never a WisKey read of up to
-    READ_TIMEOUT_S while every other writer waits. Without a due read the cache answers and the lock is never touched."""
+    READ_TIMEOUT_S while every other writer waits. Without a due read the cache answers and the lock is never touched.
+    Review round 3 (L5): a guard called without `conn` inside a request whose command envelope registered its write connection
+    (`after_handoff`) uses that connection - the people writes, the capture confirm, the profiles apply - and (L1) the request's duplicate
+    check runs again after the hand-off."""
+    if conn is None:
+        held = _AFTER_HANDOFF.get()
+        conn = held[0] if held is not None else None
     if conn is not None:
         from ..db import read_mode, unlocked
 
@@ -408,16 +428,38 @@ def _snapshot(settings: Settings, conn: Any = None) -> Any:
         except Exception:  # noqa: BLE001 - a closed or foreign connection: nothing to hand on
             holds = False
         if holds and caps.due(settings):
+            _HANDED_ON.set(conn)  # before the read: a read that raises handed the lock on too
             with unlocked(conn):
                 return caps.snapshot(settings)
     return caps.snapshot(settings)
 
 
+def after_handoff(conn: Any, check: Callable[[], None]) -> None:
+    """Review round 3 (L1): register the request's own duplicate-command check for `conn`. A guard that hands `conn`'s write lock on during
+    a due WisKey read (`_snapshot`) commits what the request wrote and lets other writers in - a twin request with the same
+    `client_request_id` could pass ITS duplicate check meanwhile - so the check runs again once the lock is back, before anything is
+    sent (it raises the caller's own refusal)."""
+    _AFTER_HANDOFF.set((conn, check))
+
+
+def _settle() -> None:
+    """Run the registered check of a connection a guard handed on (once). Called by every public entry point that may hand the lock on,
+    after its own fail-safe handling: the check's refusal propagates to the route."""
+    conn = _HANDED_ON.get()
+    if conn is None:
+        return
+    _HANDED_ON.set(None)
+    held = _AFTER_HANDOFF.get()
+    if held is not None and held[0] is conn:
+        held[1]()
+
+
 def read_only_ids(settings: Settings | None = None, *, allowed: bool | None = None, conn: Any = None) -> frozenset[str]:
     """The stations Arx knows to be read only now: the durable set, plus the read-only stations of the capabilities (with `settings` the
     snapshot - the cache or ONE read when it is due, outside the caller's write lock when `conn` is that connection; without, the cache
-    only). The installation switch frees `akuvox` stations. Never raises; nothing known is nothing read only - but a station once learned
-    stays in the durable set until a successful read clears it."""
+    only). The installation switch frees `akuvox` stations. Never raises (except the request's own refusal after a hand-off, L1 of review
+    round 3); nothing known is nothing read only - but a station once learned stays in the durable set until a successful read clears
+    it."""
     allow = writes_allowed(settings) if allowed is None else allowed
     out: set[str] = set()
     try:  # the read first: a successful read updates the durable set (wiskey_station_caps._learn) before it is consulted below
@@ -429,6 +471,7 @@ def read_only_ids(settings: Settings | None = None, *, allowed: bool | None = No
             stations = _snapshot(settings, conn).stations
     except Exception:  # noqa: BLE001 - a feed double without the facts, a read that blew up: the durable set alone
         stations = {}
+    _settle()
     out |= {sid for sid, st in stations.items() if is_read_only(st, allow)}
     out |= {sid for sid, label in known(settings).items() if label_read_only(label, allow)}
     return frozenset(out)
@@ -444,6 +487,17 @@ def read_only_ids_conn(conn: Any) -> frozenset[str]:
         except Exception:  # noqa: BLE001 - an older database: memory only
             pass
     return read_only_ids(None, allowed=writes_allowed_conn(conn) if conn is not None else False)
+
+
+def unread_ids_conn(conn: Any) -> frozenset[str]:
+    """Review round 3 (M1): unread_ids for a caller that holds a connection but no settings (the people CSV, an automation save): the
+    durable "offered" mark merged from `conn` when this process has not loaded it yet, then the capabilities cache. Never a WisKey read."""
+    if not _LOADED["done"] and conn is not None:
+        try:
+            load_known(conn)
+        except Exception:  # noqa: BLE001 - an older database: memory only
+            pass
+    return unread_ids(None)
 
 
 def hits(read_only: frozenset[str] | set[str], station_ids: Any) -> list[str]:
@@ -462,22 +516,75 @@ NOT_READ_TEXT = "יכולות העמדה עוד לא נקראו מ־WisKey, ול
 NOT_READ_RETRY_S = 60
 
 
+def _named_now(entry: Any) -> set[str]:
+    """The case-folded ids the capabilities name now. A verified copy (`reported`, also stale after a failed re-read, without a station
+    whose model or firmware changed since) names its stations. Without one - the command not listed any more, nothing verified to carry -
+    what the last successful read of this process named goes on (review round 3, L2: like a missing copy), and a station it never named
+    stays unread."""
+    stations = getattr(entry, "stations", None) or {}
+    out = {k.casefold() for k in stations if isinstance(k, str)}
+    if getattr(entry, "mode", None) != caps.REPORTED:
+        with _KNOWN_LOCK:
+            out |= _NAMED
+    return out
+
+
+def unread_ids(settings: Settings | None = None, *, conn: Any = None) -> frozenset[str]:
+    """Review round 3 (M1): the stations of the served copy that the capabilities do not name, once this WisKey offered the read
+    (`offered`) - a station just added whose read failed or lags, of a maker Arx cannot tell yet. Empty on a site whose WisKey never
+    offered the read (the base behaviour, every Hikvision site of an older WisKey). With `settings` the snapshot (ONE read when it is due,
+    outside `conn`'s write lock) and the served copy now; without, the capabilities cache and the copy it was read against. Never raises
+    (except the request's own refusal after a hand-off, L1)."""
+    if not offered(settings):
+        return frozenset()
+    try:
+        if settings is None:
+            entry: Any = caps.cached_entry()
+            marks: Any = entry.marks if entry is not None else {}
+        else:
+            try:
+                entry = _snapshot(settings, conn)
+            except Exception:  # noqa: BLE001 - a read that blew up names nothing
+                entry = None
+            _version, marks = caps.station_marks(settings)
+    except Exception:  # noqa: BLE001 - a feed double without the facts: nothing to tell
+        _settle()
+        return frozenset()
+    _settle()
+    named = _named_now(entry)
+    return frozenset(sid for sid in (marks or {}) if isinstance(sid, str) and sid.casefold() not in named)
+
+
 def read_only_refusal(settings: Settings, station_id: str, *, conn: Any = None) -> ApiError | None:
-    """The refusal of a physical or write action at a station Arx knows to be read only, or None. Asked before anything is sent. A
-    station nothing is known about (never read, not in the durable set) keeps today's behaviour for these direct routes; the grant
-    worker fails closed instead (`provisioning_verdict`). `conn`: the caller's write connection, handed on during a due WisKey read."""
-    if not hits(read_only_ids(settings, conn=conn), [station_id]):
-        return None
-    return ApiError(409, READ_ONLY_CODE, READ_ONLY_TEXT, details={"reason": caps.R_PHASE})
+    """The refusal of a physical or write action at a station Arx knows to be read only, or None. Asked before anything is sent.
+    Review round 3 (M1): once this WisKey offered the capabilities read, a station of the served copy the capabilities do not name (never
+    read: just added, its read failed or lags) is refused too - 409 `intercom_capabilities_not_read`, retryable - so "read only" does not
+    depend on Arx having learned the station first. A site whose WisKey never offered the read keeps the base behaviour (nothing refused
+    for an unknown station). `conn`: the caller's write connection, handed on during a due WisKey read."""
+    if hits(read_only_ids(settings, conn=conn), [station_id]):
+        return ApiError(409, READ_ONLY_CODE, READ_ONLY_TEXT, details={"reason": caps.R_PHASE})
+    unread = hits(unread_ids(settings, conn=conn), [station_id])
+    if unread:
+        return not_read_refusal(unread)
+    return None
 
 
-def stations_refusal(read_only: frozenset[str], station_ids: Any) -> ApiError | None:
+def is_read_only_refusal(refusal: ApiError | None) -> bool:
+    """Whether a refusal of this module says "read only" (not "not read yet")."""
+    return refusal is not None and refusal.code == READ_ONLY_CODE
+
+
+def stations_refusal(read_only: frozenset[str], station_ids: Any, unread: frozenset[str] = frozenset()) -> ApiError | None:
     """The refusal of a person or card write whose stations (the person's own, the ones the write names, a card reader's) include a
-    read-only station, or None. `details.stations`: the read-only ones among them (ids only)."""
+    read-only station, or None. `details.stations`: the read-only ones among them (ids only). Review round 3 (M1): `unread`
+    (unread_ids) - a station among them not read yet is refused 409 `intercom_capabilities_not_read` (retryable)."""
     hit = hits(read_only, station_ids)
-    if not hit:
-        return None
-    return ApiError(409, READ_ONLY_CODE, READ_ONLY_TEXT, details={"reason": caps.R_PHASE, "stations": hit})
+    if hit:
+        return ApiError(409, READ_ONLY_CODE, READ_ONLY_TEXT, details={"reason": caps.R_PHASE, "stations": hit})
+    miss = hits(unread, station_ids)
+    if miss:
+        return not_read_refusal(miss)
+    return None
 
 
 def not_read_refusal(station_ids: Any) -> ApiError:
@@ -552,10 +659,14 @@ def provisioning_verdict(settings: Settings | None, station_ids: Any, *, conn: A
     try:
         entry = _snapshot(settings, conn)
     except Exception:  # noqa: BLE001 - a read that blew up tells nothing: wait for one that answers
+        _settle()
         return WAIT, ids
-    if entry.mode == caps.NOT_REPORTED:
+    _settle()
+    if entry.mode == caps.NOT_REPORTED and not offered(settings):
         return GO, []
-    named = {k.casefold() for k in entry.stations}
+    # review round 3 (L2): a WisKey that offered the read before and now does not list it (a downgrade, a partial command list) tells
+    # nothing about a station it never named - like a missing copy: what the last read named goes on, anything else WAITs
+    named = _named_now(entry)
     unread = [s for s in ids if s.casefold() not in named]
     if not unread:
         return GO, []
@@ -584,4 +695,4 @@ def release_hold(key: str) -> None:
         _HOLDS.pop(k, None)
 
 
-register_reset(__name__, ("_KNOWN", "_LOADED", "_PERSIST", "_HOLDS", "_SWITCH"), _reset_for_tests)
+register_reset(__name__, ("_KNOWN", "_LOADED", "_PERSIST", "_HOLDS", "_SWITCH", "_NAMED", "_AFTER_HANDOFF", "_HANDED_ON"), _reset_for_tests)

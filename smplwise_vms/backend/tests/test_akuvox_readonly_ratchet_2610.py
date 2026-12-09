@@ -20,6 +20,14 @@ Review round 2 (09.12, M4 / H5):
 - GUARDED_PATHS pins the functions the reviews named (each must reach such a call);
 - the lifecycle and the platform fleet configuration were wrongly `exempt` (they write people / door settings AT a named station): both are
   `guarded` now. Every `exempt` entry records why it touches no access and no device.
+
+Review round 3 (09.12, L4):
+- a sender is also a module that builds a listed command in an f-string (`f"{DOMAIN}/users/update"`) or a concatenation of literals, or
+  that calls one of services/intercom_client.py's write builders (`release_door`, `users_update`, `tts_start`, ...);
+- a primitive counts as a guard only when it is resolved to services/akuvox_readonly.py by an import of the file (a local function of
+  the same name does not) and its answer is used (a bare call statement does not); a helper counts unless the file defines its own
+  function of that name;
+- NOT seen (recorded in the change note): a command held in a constant imported from another module or computed (`sorted(SERVICE_WRITES)[0]`).
 """
 from __future__ import annotations
 
@@ -31,10 +39,15 @@ from smplwise.services import wiskey_media_contract as media
 
 ROOT = Path(__file__).resolve().parents[1] / "smplwise"
 # the read-only rule itself (services/akuvox_readonly.py)
-PRIMITIVES = frozenset({"read_only_refusal", "read_only_ids", "read_only_ids_conn", "stations_refusal", "provisioning_verdict"})
+PRIMITIVES = frozenset({"read_only_refusal", "read_only_ids", "read_only_ids_conn", "stations_refusal", "provisioning_verdict", "unread_ids",
+                        "unread_ids_conn"})
 # guard helpers other modules call: {name: the file that defines it} - each must itself reach a primitive
 HELPERS = {"station_for_write": "routers/wiskey_installer_common.py", "gate_person_write": "services/intercom_writes.py",
-           "gate_create": "services/intercom_writes.py", "gate_row": "services/bulk_people.py"}
+           "gate_create": "services/intercom_writes.py", "gate_row": "services/bulk_people.py",
+           "_station": "routers/access_control_command.py", "open_door": "routers/access_control_door.py"}
+# review round 3 (L4): services/intercom_client.py's builders of station / person writes - a call to one is a send of the command
+BUILDERS = frozenset({"release_door", "media_signal", "tts_start", "users_pin_generate", "users_create", "users_update", "users_delete",
+                      "users_archive", "users_set_active", "users_temporary_cancel", "cards_add", "cards_remove", "capture_start", "capture_confirm"})
 
 _SCHEDULE_WRITES = {"create", "update", "delete", "baseline_save", "baseline_clear", "import_apply", "operations_create", "operations_cancel",
                     "operations_claim_confirm", "operations_claim_release", "operations_archive", "plan_save", "plan_delete"}
@@ -64,6 +77,11 @@ DECISIONS: dict[str, tuple[str, tuple[str, ...], str]] = {
     "services/intercom_writes.py": (G, ("services/intercom_writes.py",), "gate_create / gate_person_write (removals allowed, audited)"),
     "services/intercom_authority.py": (P, ("services/intercom_writes.py",), "the permission catalogue of the person writes"),
     "services/intercom_client.py": (P, ("services/intercom_writes.py", "routers/access_control_door.py"), "the command builders"),
+    # review round 3 (L4): modules that send through the builders (no command string of their own)
+    "routers/access_control_calls.py": (G, ("routers/access_control_calls.py",), "call signal / TTS: `_station` (the command route's guard)"),
+    "routers/access_control_door.py": (G, ("routers/access_control_door.py",), "open_door: the one door path"),
+    "services/intercom_sync.py": (P, ("routers/access_control_calls.py",), "SYNC.tts_start: the TTS route's transport"),
+    "services/bulk_people_engine.py": (G, ("services/bulk_people_engine.py",), "the bulk engine port: _read_only_guard"),
     "services/wiskey_native_write.py": (P, ("routers/access_control_writes.py", "routers/access_control_people.py"), "the native transport"),
     "services/wiskey_service_write.py": (P, ("services/access_grant_engine.py",), "the service-write transport of the grant engine"),
     "services/wiskey_direct_discovery.py": (P, ("services/access_grant_engine.py",), "transport discovery: names the commands it may carry"),
@@ -136,9 +154,33 @@ GUARDED_PATHS = (
 )
 
 
+def _folded(node: ast.AST) -> str | None:
+    """The text of a string literal, an f-string (its literal parts, the holes empty) or a `+` of such, else None."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    if isinstance(node, ast.JoinedStr):
+        return "".join(v.value for v in node.values if isinstance(v, ast.Constant) and isinstance(v.value, str))
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        left, right = _folded(node.left), _folded(node.right)
+        return left + right if left is not None and right is not None else None
+    return None
+
+
 def _named(path: Path) -> set[str]:
     tree = ast.parse(path.read_text(encoding="utf-8"))
-    return {n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str) and n.value in NAMES}
+    out: set[str] = set()
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Constant) and isinstance(n.value, str) and n.value in NAMES:
+            out.add(n.value)
+        elif isinstance(n, (ast.JoinedStr, ast.BinOp)):
+            text = _folded(n)
+            # review round 3 (L4): an f-string or a concatenation that ends in a listed command (`f"{DOMAIN}/users/update"`)
+            if text and (text in NAMES or any(text.endswith("/" + c) for c in WRITES if "/" in c)):
+                out.add(text)
+        elif (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr in BUILDERS and isinstance(n.func.value, ast.Name)
+              and n.func.value.id == "intercom_client" and path.name != "intercom_client.py"):
+            out.add(f"intercom_client.{n.func.attr}")  # review round 3 (L4): a call of a write builder
+    return out
 
 
 def _senders() -> dict[str, set[str]]:
@@ -156,16 +198,52 @@ def _callee(node: ast.Call) -> str | None:
     return f.id if isinstance(f, ast.Name) else f.attr if isinstance(f, ast.Attribute) else None
 
 
+def _ro_aliases(tree: ast.AST) -> tuple[set[str], set[str]]:
+    """(names bound to the akuvox_readonly MODULE, primitive names imported FROM it) by the file's imports."""
+    modules: set[str] = set()
+    names: set[str] = set()
+    for n in ast.walk(tree):
+        if isinstance(n, ast.ImportFrom):
+            if (n.module or "").endswith("akuvox_readonly"):
+                names |= {a.asname or a.name for a in n.names if a.name in PRIMITIVES}
+            modules |= {a.asname or a.name for a in n.names if a.name == "akuvox_readonly"}
+        elif isinstance(n, ast.Import):
+            modules |= {a.asname for a in n.names if a.name.endswith(".akuvox_readonly") and a.asname}
+    return modules, names
+
+
+def _guard_calls(fn: ast.AST, modules: set[str], imported: set[str], local: set[str], helpers: set[str]) -> set[str]:
+    """The guard calls of one function: a primitive of akuvox_readonly (through an import; its answer used - not a bare statement) or a
+    recorded helper the file does not define itself."""
+    bare = {id(s.value) for s in ast.walk(fn) if isinstance(s, ast.Expr) and isinstance(s.value, ast.Call)}
+    out: set[str] = set()
+    for n in ast.walk(fn):
+        if not isinstance(n, ast.Call) or not (c := _callee(n)):
+            continue
+        f = n.func
+        if c in PRIMITIVES:
+            resolved = (isinstance(f, ast.Attribute) and isinstance(f.value, ast.Name) and f.value.id in modules) or (isinstance(f, ast.Name) and c in imported)
+            if resolved and id(n) not in bare:
+                out.add(c)
+        elif c in helpers and not (isinstance(f, ast.Name) and c in local):
+            out.add(c)
+    return out
+
+
 def _reaching(rel: str) -> set[str]:
     """The functions (and methods) of `rel` that CALL the read-only rule: a primitive or a recorded helper, directly or through other
-    functions of the same file."""
+    functions of the same file. Review round 3 (L4): see `_guard_calls`."""
     tree = ast.parse((ROOT / rel).read_text(encoding="utf-8"))
+    modules, imported = _ro_aliases(tree)
+    helpers = set(HELPERS) - {name for name, home in HELPERS.items() if home == rel}
+    local = {n.name for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
     calls: dict[str, set[str]] = {}
+    direct: dict[str, set[str]] = {}
     for node in ast.walk(tree):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             calls.setdefault(node.name, set()).update(c for n in ast.walk(node) if isinstance(n, ast.Call) and (c := _callee(n)))
-    guards = PRIMITIVES | (set(HELPERS) - {name for name, home in HELPERS.items() if home == rel})
-    reach = {name for name, called in calls.items() if called & guards}
+            direct.setdefault(node.name, set()).update(_guard_calls(node, modules, imported, local, helpers))
+    reach = {name for name, found in direct.items() if found}
     while True:
         more = {name for name, called in calls.items() if name not in reach and called & reach}
         if not more:

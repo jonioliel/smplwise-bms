@@ -378,7 +378,8 @@ def _read_only_refusal(request: Request, user: str, fields: dict[str, Any], stat
     from ..services import akuvox_readonly
 
     read_only = akuvox_readonly.read_only_ids(settings_of(request))
-    if not read_only:
+    unread = akuvox_readonly.unread_ids(settings_of(request))  # review round 3 (M1): a station not read yet refuses too (retryable)
+    if not read_only and not unread:
         return None
     ids: list[Any] = [fields["station_id"]] if isinstance(fields.get("station_id"), str) else []
     if not ids and station_hint:
@@ -393,7 +394,7 @@ def _read_only_refusal(request: Request, user: str, fields: dict[str, Any], stat
         if job is None or not isinstance(job.get("station_id"), str):
             return _unresolved([fields["job_id"]])
         ids = [job["station_id"]]
-    refusal = akuvox_readonly.stations_refusal(read_only, ids)
+    refusal = akuvox_readonly.stations_refusal(read_only, ids, unread)
     if refusal is not None:
         refusal.details["outcome"] = "not_sent"
     return refusal

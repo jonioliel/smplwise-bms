@@ -583,7 +583,7 @@ def delete_from_station(request: Request, auth: ia.Authority = Depends(people_wr
             # READ_ONLY_ALLOWS_REMOVALS (audited `read_only_removal` on the step), refused otherwise
             removal = akuvox_readonly.READ_ONLY_ALLOWS_REMOVALS
             iw.gate_create(auth, [step.station_id], sensitive=sp.has_credentials(row), settings=None if removal else settings_of(request))
-            if removal and akuvox_readonly.read_only_refusal(settings_of(request), step.station_id) is not None:
+            if removal and akuvox_readonly.is_read_only_refusal(akuvox_readonly.read_only_refusal(settings_of(request), step.station_id)):
                 step.details["read_only_removal"] = [step.station_id]
         except ApiError as exc:
             results.append(step.refuse(exc))

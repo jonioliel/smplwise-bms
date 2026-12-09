@@ -151,7 +151,8 @@ class WiskeyBulkEngine:
         from . import intercom_writes as iw
 
         read_only = ro.read_only_ids(self.settings)
-        if not read_only:
+        unread = ro.unread_ids(self.settings)  # review round 3 (M1): a station not read yet - `not_sent`, retried by a later run
+        if not read_only and not unread:
             return
         named = list(iw.draft_stations(data))
         if person_id is not None:
@@ -165,6 +166,8 @@ class WiskeyBulkEngine:
             named += own
         if ro.hits(read_only, named):
             raise EngineError("refused", "station_read_only")
+        if ro.hits(unread, named):
+            raise EngineError("not_sent", "capabilities_not_read")
 
     def _write(self, send: Any, who: str, person_id: str | None, data: dict[str, Any] | None = None) -> BulkPerson:
         from . import intercom_sync

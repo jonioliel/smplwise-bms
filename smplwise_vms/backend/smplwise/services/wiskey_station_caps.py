@@ -569,6 +569,12 @@ def cached_stations() -> dict[str, dict[str, Any]]:
     return dict(entry.stations) if entry is not None else {}
 
 
+def cached_entry() -> Snapshot | None:
+    """AKUVOX-READONLY-2610 review round 3 (M1): the cached snapshot itself (never a read) - its stations and the copy's marks it was read
+    against, for a caller without settings."""
+    return _current()
+
+
 def cached_providers() -> dict[str, str | None]:
     """AKUVOX-READONLY-2610: {station id: provider} of the stations last verified, from the cache only (never a read): what a list
     view (the entry log) uses to apply a manufacturer's rules without waiting for WisKey."""

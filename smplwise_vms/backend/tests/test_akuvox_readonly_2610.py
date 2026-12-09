@@ -345,6 +345,15 @@ def test_a_station_capabilities_do_not_name_is_not_refused_as_read_only(feed):  
     _, fakes, c = _read_only_feed(feed)
     r = c.post("/api/v1/intercom/stations/entry-b/release", json=env(confirmed=True), headers=as_user("sam"))
     assert r.json().get("code") != "intercom_station_read_only", "only a station WisKey names as Akuvox is read only"
+    # review round 3 (M1): but this WisKey offers the read and does not name it - not read yet, refused retryably, nothing sent
+    assert r.status_code == 409 and r.json()["code"] == ro.NOT_READ_CODE and r.json()["details"]["outcome"] == "not_sent", r.text
+    assert r.json()["details"]["retry_after_s"] == ro.NOT_READ_RETRY_S
+    for path, body in (("/api/v1/intercom/stations/entry-b/call", env(command="answer")),
+                       ("/api/v1/intercom/stations/entry-b/tts", env(engine_id="tts.piper", language="he", message="שלום"))):
+        r = c.post(path, json=body, headers=as_user("sam"))
+        assert r.status_code == 409 and r.json()["code"] == ro.NOT_READ_CODE, (path, r.text)
+    for kind in PHYSICAL:
+        assert not sent(fakes, kind), kind
 
 
 # ---------------------------------------------------------------- the timeline: the catalog's words, no card
