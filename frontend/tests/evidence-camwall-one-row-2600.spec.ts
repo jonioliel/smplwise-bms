@@ -95,9 +95,14 @@ test.describe('CAMWALL-ONE-ROW-2600: the wall toolbar on one row', () => {
       // nothing overlaps: every control is its own box, side by side
       const xs = bs.slice(1).sort((a, b) => a.x - b.x);
       for (let i = 1; i < xs.length; i++) expect(xs[i].x, `${xs[i].sel} after ${xs[i - 1].sel}`).toBeGreaterThanOrEqual(xs[i - 1].x + xs[i - 1].w - 0.5);
-      // compact: the pills are drawn at the small size (38 px; their hit box stays 44), the keys 38 px - not the 46 px pills of before
+      // compact: the pills are drawn at the small size (38 px; their hit box stays 44), the keys too - not the 46 px pills of before
       for (const b of bs.slice(1)) expect(b.h, b.sel).toBeLessThanOrEqual(44);
-      for (const k of ['[data-wall-full-open]', '[data-open-kiosk]']) expect((await page.locator(`live-wall ${k}`).first().boundingBox())!.height, k).toBeLessThanOrEqual(38.5);
+      // REVIEW-2600C M4: the keys are DRAWN 38 px (their ::before) inside a 44 px hit box (the button), as the small capsules
+      for (const k of ['[data-wall-full-open]', '[data-open-kiosk]']) {
+        const key = await page.locator(`live-wall ${k}`).first().evaluate((b) => ({ hit: b.getBoundingClientRect().height, drawn: parseFloat(getComputedStyle(b, '::before').height) }));
+        expect(key.drawn, k).toBeLessThanOrEqual(38.5);
+        expect(key.hit, k).toBeGreaterThanOrEqual(44);
+      }
       const grid = (await page.locator('live-wall .grid').boundingBox())!;
       const rowBottom = Math.max(...bs.map((b) => b.y + b.h));
       expect(grid.y - rowBottom, 'the tiles start right under the one row').toBeLessThanOrEqual(24);

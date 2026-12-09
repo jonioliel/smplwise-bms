@@ -1159,4 +1159,9 @@ export const en = {
   'הכתובת והנתיב הסודי מוצגים רק למנהל המערכת. פנה למנהל המערכת.': 'The address and the secret path are shown to the system administrator only. Contact the system administrator.',
   'הצג את הערכים': 'Show the values',
   'כל הצגה נרשמת ביומן הפעולות': 'Each view is recorded in the activity log',
+  // REVIEW-2600C-FIXES: a chunk that did not load (an add-on update under an open tab, a brief offline moment) - the help, the alarm detail
+  'ההסבר לא נטען': 'The help did not load',
+  'רעננו את הדף ונסו שוב': 'Reload the page and try again',
+  'רענן את הדף': 'Reload the page',
+  'לא ניתן להציג את הפרטים': 'The details cannot be shown',
 };

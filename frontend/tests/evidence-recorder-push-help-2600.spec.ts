@@ -204,3 +204,34 @@ for (const admin of [true, false]) {
     expect(errors).toEqual([]);
   });
 }
+
+// REVIEW-2600C M2: an add-on update under an open tab (the old hashed chunk of the help is gone) or a brief offline moment. Before, the
+// press did nothing and left an "Uncaught (in promise)"; now the card says the help did not load, with "רענן את הדף".
+test.describe('the help chunk is gone', () => {
+  test.use({ serviceWorkers: 'block' }); // the app's service worker would answer the chunk from its cache, past page.route
+  test('a help chunk that cannot load: the card shows "רענן את הדף", no uncaught error', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    const reads = { n: 0 };
+    await mockHealth(page, true);
+    await pushSetupRoute(page, true, reads);
+    // the help's chunk (an 8-character hash), not the loader's own recorder-push-help-lazy-<hash>.js
+    await page.route(/\/assets\/recorder-push-help-[\w-]{8}\.js$/, (route) => route.fulfill({ status: 404, contentType: 'text/plain', body: 'gone' }));
+    await page.goto('about:blank');
+    await page.goto('/?design=a#/system/diagnostics?tab=health');
+    const card = page.locator(`${HEALTH} [data-rh-card="nvr-1"]`);
+    await expect(card.locator('[data-rh-row="events"]')).toContainText('לא מתקבלים אירועים מהמקליט', { timeout: 20000 });
+    await card.locator('[data-rh-push-help="nvr-1"]').click();
+    const failed = card.locator('[data-push-help-failed]');
+    await expect(failed).toBeVisible();
+    await expect(failed).toHaveAttribute('heading', 'ההסבר לא נטען');
+    await expect(failed.locator('sw-button')).toHaveText('רענן את הדף');
+    await expect(page.locator(`${HEALTH} recorder-push-help`)).toHaveCount(0);
+    // a second press tries again and fails the same visible way (the old chunk stays gone)
+    await card.locator('[data-rh-push-help="nvr-1"]').click();
+    await expect(failed).toBeVisible();
+    await shot(page, 'health-help-chunk-failed');
+    expect(reads.n).toBe(0);
+    expect(errors).toEqual([]);
+  });
+});

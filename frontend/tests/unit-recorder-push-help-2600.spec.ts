@@ -96,13 +96,15 @@ test.describe('where it opens, and what it may read', () => {
   test('three hosts open it lazily: the health card\'s alarm row, the push target, the events field', () => {
     for (const f of ['components/recorder-health-panel.ts', 'components/nvr-push-setup.ts', 'components/nvr-connection-form.ts']) {
       const s = read(f);
-      expect(s, f).toContain("import('./recorder-push-help')");
+      // REVIEW-2600C M2: through the one shared loader (components/recorder-push-help-lazy.ts), which settles and has a failed state
+      expect(s, f).toContain("import { loadPushHelp, pushHelpFailedPanel } from './recorder-push-help-lazy';");
       expect(s, f).not.toMatch(/^import '\.\/recorder-push-help';/m);
       expect(s, f).toContain("tr('איך מגדירים?')");
     }
     expect(read('components/recorder-health-panel.ts')).toMatch(/ev\.pushOnly \|\| c\.events\?\.error === 'push_silent'/);
     expect(read('components/nvr-push-setup.ts')).toContain('.setup=${v}'); // the values already read are handed over: no second audited read
     expect(read('components/nvr-connection-form.ts')).toMatch(/key === 'event_mode' && d\.vendor === 'provision_isr' && this\.context !== 'add'/);
+    expect(read('components/recorder-push-help-lazy.ts')).toContain("import('./recorder-push-help')");
     expect(read('screens/live-overview.ts')).toContain("it.id === 'nvr_push' ? '#/system/diagnostics?tab=health'");
   });
 });

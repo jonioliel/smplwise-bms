@@ -5,6 +5,7 @@ import { describeError } from '../api/client';
 import { PRIMARY_RECORDER, recorderPushSetup, type RecorderPushSetup } from '../api/recorders';
 import { copyText } from './architect-request';
 import { maskedPath, pushSetupNotes } from './nvr-push-setup-logic';
+import { loadPushHelp, pushHelpFailedPanel } from './recorder-push-help-lazy';
 import { tr } from '../i18n/msg/components';
 import { hostBlockStyles, ltrStyles } from '../styles/fragments';
 
@@ -24,6 +25,8 @@ export class NvrPushSetup extends LitElement {
   @state() private copied = '';
   /** RECORDER-PUSH-HELP-2600: the "איך מגדירים?" dialog is open (its code is loaded on the first press). */
   @state() private help = false;
+  /** REVIEW-2600C M2: the press could not load the dialog's code - the panel says so, with a reload. */
+  @state() private helpFailed = false;
 
   protected updated(changed: Map<string, unknown>) {
     if (changed.has('recorderId') && changed.get('recorderId') !== undefined) {
@@ -45,7 +48,11 @@ export class NvrPushSetup extends LitElement {
   }
 
   private openHelp() {
-    void import('./recorder-push-help').then(() => (this.help = true));
+    // REVIEW-2600C M2: the load settles - the dialog opens, or the failed line with "רענן את הדף" shows (no unhandled rejection)
+    void loadPushHelp().then((ok) => {
+      this.helpFailed = !ok;
+      this.help = ok;
+    });
   }
 
   private async copy(key: string, text: string) {
@@ -63,6 +70,7 @@ export class NvrPushSetup extends LitElement {
       <div class="head"><span class="label">${tr('יעד דחיפת התראות')}</span>
         <span class="acts"><button type="button" class="linkbtn" data-push-help-open aria-haspopup="dialog" @click=${() => this.openHelp()}>${tr('איך מגדירים?')}</button>
         ${v ? nothing : html`<sw-button size="sm" data-push-show ?disabled=${this.busy} @click=${() => void this.load()}>${this.busy ? tr('קורא…') : tr('הצג')}</sw-button>`}</span></div>
+      ${this.helpFailed ? pushHelpFailedPanel() : nothing}
       <span class="hint">${v?.push_only ? tr('ה־NVR הזה שולח התראות רק בדחיפה. הקלידו את הערכים האלה בעמוד שרת ההתראות של ה־NVR.') : tr('הערכים לעמוד שרת ההתראות של ה־NVR, כשהאירועים מגיעים בדחיפה.')}</span>
       ${this.error ? html`<p class="err" role="alert" data-push-error>${this.error}</p>` : nothing}
       ${v ? html`
@@ -140,6 +148,12 @@ export class NvrPushSetup extends LitElement {
       color: var(--sw-accent-text, var(--sw-accent));
       font: inherit;
       cursor: pointer;
+    }
+    /* REVIEW-2600C L6: "איך מגדירים?", "הצג" / "הסתר" and "העתק" are 44 px targets for a finger (the phone, a touch tablet) */
+    @media (pointer: coarse) {
+      .linkbtn {
+        min-block-size: var(--sw-check-touch);
+      }
     }
     .note {
       font-size: var(--sw-fs-sm);

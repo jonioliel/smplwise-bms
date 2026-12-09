@@ -743,16 +743,69 @@ export class LiveWall extends LitElement {
         inline-size: auto;
         max-inline-size: calc(var(--sw-s-10) * 5.5);
       }
-      .tbkey {
-        inline-size: calc(var(--sw-s-10) - var(--sw-s-1) / 2);
-        block-size: calc(var(--sw-s-10) - var(--sw-s-1) / 2);
-      }
       .pager.tb {
         padding: 0;
       }
+      /* REVIEW-2600C M4: the full-wall key, the kiosk key and the pager arrows are DRAWN 38 px (--_key, the ::before) inside a hit box
+         of the touch target (--_hit: the installation's desktop touch size, 44 px by default; always 44 px under a coarse pointer - the
+         wall tablet, an iPad), as the small capsules draw their pill inside a 44 px select. Before, they were real 38 x 38 buttons 6-8 px
+         apart. The negative margin keeps the layout footprint at 38 px, so the one-row fit and the row's height are unchanged; the hit
+         boxes of two neighbours still do not meet (the actions' gap is wider than the 2 x 3 px they grow). */
+      .tbkey,
       .pager.tb .pg {
-        inline-size: calc(var(--sw-s-10) - var(--sw-s-1) / 2);
-        block-size: calc(var(--sw-s-10) - var(--sw-s-1) / 2);
+        --_key: calc(var(--sw-s-10) - var(--sw-s-1) / 2);
+        --_hit: max(var(--sw-touch-desktop), var(--_key));
+        position: relative;
+        isolation: isolate;
+        inline-size: var(--_hit);
+        block-size: var(--_hit);
+        margin: calc((var(--_key) - var(--_hit)) / 2);
+        border: 0;
+        border-radius: var(--sw-r-md);
+        background: transparent;
+        box-shadow: none;
+      }
+      .tbkey::before,
+      .pager.tb .pg::before {
+        content: '';
+        position: absolute;
+        z-index: -1;
+        inset: calc((var(--_hit) - var(--_key)) / 2);
+        box-sizing: border-box;
+        border-radius: var(--sw-r-md);
+        pointer-events: none;
+        transition: background-color var(--sw-t-fast) var(--sw-ease);
+      }
+      .tbkey::before {
+        border: thin solid var(--sw-border);
+        background: var(--sw-surface);
+        box-shadow: var(--sw-shadow-1);
+      }
+      /* the keyboard ring sits on the drawn key, not on the larger hit box */
+      .tbkey:focus-visible,
+      .pager.tb .pg:focus-visible {
+        outline: none;
+      }
+      .tbkey:focus-visible::before,
+      .pager.tb .pg:focus-visible::before {
+        outline: var(--sw-focus-w) solid var(--sw-focus);
+        outline-offset: var(--sw-focus-offset);
+      }
+    }
+    @media (min-width: 768px) and (pointer: coarse) {
+      .tbkey,
+      .pager.tb .pg {
+        --_hit: max(var(--sw-check-touch), var(--_key));
+      }
+    }
+    @media (min-width: 768px) and (hover: hover) and (pointer: fine) {
+      .tbkey:hover,
+      .pager.tb .pg:hover {
+        background: transparent;
+      }
+      .tbkey:hover::before,
+      .pager.tb .pg:hover::before {
+        background: var(--sw-surface-2);
       }
     }
   `, bubbleChrome];

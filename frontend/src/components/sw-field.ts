@@ -250,6 +250,13 @@ export class SwField extends LitElement {
         border-color: ButtonText;
       }
     }
+    /* REVIEW-2600C L7: no box-shadow in forced colours - a real focus outline on the small pill */
+    @media (forced-colors: active) {
+      :host([capsule][dd-size='sm']) .box:focus-within::before {
+        outline: var(--sw-focus-w) solid Highlight;
+        outline-offset: var(--sw-focus-offset);
+      }
+    }
     /* ---- AUDIT30-B-SHARED (finding 16): the search box (type="search"). Measured before: pill, r10, r16 and r0 search inputs across
        the modules. One shape now: the field's own outline and well, the icon at the start, the clear key at the end. ---- */
     .sbox {
