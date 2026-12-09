@@ -23,7 +23,7 @@ generic: any vendor delivery that follows the folder contract below can be run.
 | `scripts/wiskey_accept/sandbox_exec.py` | the unprivileged Linux sandbox launcher (Landlock + seccomp + no_new_privs), stdlib only |
 | `scripts/wiskey_accept/install_runner_env.sh` | idempotent runner setup (uv, Python 3.14.10, wheelhouse, Arx mirror, probes); `--check` is read-only |
 | `scripts/wiskey_accept/setup_system_user.sh` | **owner approval only**: the dedicated system user for the stronger isolation mode |
-| `scripts/wiskey_accept/selftest_run_vendor_acceptance.py` | tests on fake deliveries (PC + Linux) |
+| `scripts/wiskey_accept/selftest_run_vendor_acceptance.py` | tests on fake deliveries (PC + Linux; `RunnerIsolated`: runner only) |
 | `scripts/wiskey_accept/install_removal_check.py` (+ `ha_lifecycle_driver.py`, `selftest_install_removal_check.py`) | install a signed package from its zip into a throwaway HA, remove it, check the clean-removal checklist (section below) |
 
 ## The delivery folder contract (what the harness accepts)
@@ -77,16 +77,53 @@ INBOX line (`<date> | <version> | <channel> | <sha256> | <summary>`): the line w
    phases), `artifacts/` (copies of the collected files), `JUNIT_SHA256SUMS` (nested JUnit files), `INBOX_LINE.txt`; the
    INBOX line is printed. The checkout and virtualenvs are deleted afterwards (`--keep-work` keeps them).
 
-Verdicts: `PASS` (exit 0, every job 0, at least one JUnit, no failures/errors, parity `match`, vendor `SHA256SUMS` intact,
-isolation on, delivery unchanged) / `REVIEW` / `FAIL` / `TIMEOUT` (systemd `RuntimeMaxSec` or the harness's wall clock) /
+9. **Post-steps** (optional, `--post-step SCRIPT[:ARGS]`, repeatable, added 09.12 for the next vendor round): after the
+   main script, further vendor scripts **of the same delivery** (so `CHECKSUMS.sha256` covers them, and the `-k` /
+   `--deselect` / `sudo` rule applies) run one after another in the **same sandbox**: same isolation mode and user, same
+   phase-2 network rules, same `MemoryMax`, same environment, the same `box/`; own transient unit `<run-id>-post<n>`, wall
+   clock `--post-step-timeout-min` (default `--timeout-min`). Arguments from `source`, `arx`, `evidence`, `python`
+   (default `source,evidence`, the vendor's documented `CHECKOUT EVIDENCE`). A post-step does not start when the main
+   script timed out, hit the memory limit or exited 120 (sandbox), and is then `NOT_RUN` with that reason. Its outputs are
+   the evidence files it created or changed (exact: `lstat` state before and after; in system-user mode the harness takes
+   `box/` back for that read and hands it over again - it never reads `box/` while the dedicated user owns it); every
+   output, any type, is copied to `artifacts/` and listed in `result/POST_STEP_<n>_SHA256SUMS`. Result `PASS` / `FAIL` /
+   `TIMEOUT` / `OOM` as job `post:<script>`; a failing post-step fails the run.
+10. **FLOW** (optional): `FLOW.json` in the delivery (verified by its `CHECKSUMS.sha256`) or in an **addendum**
+   (`--addendum DIR`, repeatable: a flat folder whose `CHECKSUMS.sha256` lists every file and whose
+   `sha256(CHECKSUMS.sha256)` is the 4th field of an INBOX line - anything else is `REFUSED`, like a delivery; the
+   delivery's own `FLOW.json` wins, a differing copy is noted). The flow test is looked up in the checkout: `--flow-test
+   NODEID`, else `FLOW.json` key `"pytest"` (a node id or a list), else every `tests/ha/**/test_*.py` whose text names
+   `FLOW.json`; node ids must be `tests/ha/.../test_*.py[::...]` and exist in the commit. Found -> it runs after the
+   post-steps in the same sandbox as the focused group **`ARX-FLOW`** (unit `<run-id>-flow`, `--flow-timeout-min`
+   default 30): `<evidence>/venv/bin/python -m pytest -p no:cacheprovider --junitxml=<evidence>/arx-flow/FLOW.xml --
+   NODEID...` from the checkout (node ids passed as arguments, never as script text), with `ARX_FLOW_JSON` = the verified
+   read-only copy, `ARX_FLOW_GROUP=ARX-FLOW`, `PYTHONDONTWRITEBYTECODE=1`. The vendor venv is the one its main script
+   left (`--flow-python`, default `venv/bin/python`); missing -> `NOT_RUN`. pytest exit 5 (nothing collected) is `FAIL`.
+   Not found -> `NOT_RUN` with the reason (as before). Job `flow:ARX-FLOW`; a failing flow test fails the run; a
+   `NOT_RUN` flow does not change the verdict.
+11. **Vendor SHA256SUMS report**: **every** `SHA256SUMS` in the evidence tree (top level, post-step folders; virtualenvs
+   and nested checkouts excluded) is checked, each relative to its own folder. Every listed file is classified
+   `matching`, **`missing`** (listed but never produced), `changed` (sha256 differs) or `not collectable` (symlink, not
+   a regular file, outside the evidence directory); collectable listed files of any type are copied. `RESULT.json`
+   `collected.manifests`, a SUMMARY table and one INBOX part per manifest name each missing / changed file in full. Any
+   problem turns a `PASS` into `REVIEW`.
+
+Verdicts: `PASS` (exit 0, every job 0 - post-steps and the FLOW group included, at least one JUnit, no
+failures/errors, parity `match`, every vendor `SHA256SUMS` intact, isolation on, delivery and addenda unchanged) / `REVIEW` / `FAIL` / `TIMEOUT` (systemd `RuntimeMaxSec` or the harness's wall clock) /
 `OOM` (systemd `Result=oom-kill`) / `ERROR` (sandbox could not be applied) / `REFUSED` (malformed; nothing ran) /
 `NOT_RUN` (runner busy / environment missing) / `VERIFIED_NOT_RUN` (`--verify-only`). Exit codes 0 / 1 / 2 refused /
 3 not run / 64 usage. Every outcome, a refusal included, writes `RESULT.json` and an INBOX line.
 
 INBOX line written by Arx: `<date> | arx-ha-accept-<vendor version> | ha-acceptance | sha256(RESULT.json) | run <id>;
-commit <sha>; verdict <V>; jobs <job>=<PASS|FAIL|NOT_RUN> ...; junit <file> <sha256> (tests= failures= errors= skipped=)
-...; junit-manifest <sha256> (<n> more JUnit files); log <file> <sha256> ...; full log harness.log <sha256>; isolation ...;
-Python 3.14.10`.
+commit <sha>; verdict <V>; jobs <job>=<PASS|FAIL|NOT_RUN> ... post:<script>=<R> flow:ARX-FLOW=<R>; junit <file> <sha256>
+(tests= failures= errors= skipped=) ...; junit-manifest <sha256> (<n> more JUnit files); log <file> <sha256> ...; full log
+harness.log <sha256>; vendor <manifest> <sha256>: <n> listed, all present and matching | <n> listed, <m> matching, missing
+[...], changed [...], not collectable [...]; post-step <script> <args> <R> (exit <c>, <s> s): <k> output files,
+POST_STEP_<n>_SHA256SUMS <sha256> [<path> <sha256> (tests=...), ...] | post-step ... NOT_RUN (<reason>); FLOW.json <sha256>
+verified by <delivery CHECKSUMS.sha256 <sha> | addendum <name> CHECKSUMS.sha256 <sha> (INBOX line <v>)>; flow ARX-FLOW=<R>
+(<node ids>, found by <how>; <reason>; arx-flow/FLOW.xml <sha256> tests=...); isolation ...; Python 3.14.10`. Vendor-chosen
+text in the line (paths from its `SHA256SUMS`, reasons) has `|` and control characters neutralised, so the line always
+keeps its 5 fields.
 
 ## Isolation
 
@@ -379,8 +416,37 @@ every 15 s: load, MemAvailable, SwapFree, PSI memory, package temperature; lowes
 In every run the full regression fails with the same pattern (382 failures, 490 errors), the focused groups all pass,
 and test by test nothing went from pass to fail between consecutive deliveries; the last delivery's rollback job passes
 (4 tests). Each result folder, with the telemetry log, went to the vendor's release folder and one line per run went to
-its INBOX. Not supported by the harness yet: the vendor's extra config-flow input (`FLOW.json`, reported NOT_RUN) and a
-supplemental vendor script that must run inside the same sandbox after the main one (next round).
+its INBOX. Not supported by the harness in that round: the vendor's extra config-flow input (`FLOW.json`, reported NOT_RUN) and a
+supplemental vendor script that must run inside the same sandbox after the main one - both added the same evening
+(steps 9-11 above, results below); the "listed but not produced" notes were written by hand then and are now produced by
+the harness.
+
+### Post-step, FLOW group and SHA256SUMS report (09.12 evening; harness 1.1.0)
+
+Tests actually run:
+
+- PC (Windows 11, Python 3.12.10, Git for Windows bash): `python scripts/wiskey_accept/selftest_run_vendor_acceptance.py`
+  -> **51 run, OK, 6 skipped** (symlink refusal and the setgid test: Windows; Landlock probe, the systemd isolated run and
+  the two new `RunnerIsolated` tests: runner only). New on the PC, all with `--isolation none`: post-step + FLOW end to end
+  (post-step outputs are exactly its own five files, its own SHA256SUMS checked, `POST_STEP_1_SHA256SUMS`, the FLOW test
+  found by discovery and run as `ARX-FLOW` with `ARX_FLOW_JSON`), a failing post-step with a listed-but-missing file
+  (verdict FAIL, `missing [wire/never.json]`), the main script's missing / changed / `|`-named entries (INBOX line keeps 5
+  fields), missing artefacts turn PASS into REVIEW, post-step and flow NOT_RUN after a timeout, flow without a test
+  (NOT_RUN with the reason, verdict unchanged), a failing flow test (FAIL), no vendor venv (NOT_RUN), FLOW from a verified
+  addendum, addendum refusals (tampered, no INBOX line, sub-directory), the test named by FLOW.json `pytest` / `--flow-test`
+  / rejected node ids / FLOW.json not an object, post-step refusals (not in the delivery, `sudo`), and units (argument
+  parsing, manifest classification incl. outside / not a file, discovery). The removal-check self-test on the same branch:
+  25 run, OK, 3 skipped (unchanged).
+- Runner: **NOT_RUN** (the runner runs the 2.60 gate). To run when idle: `WKA_SELFTEST_SYSTEMD=1 python3
+  selftest_run_vendor_acceptance.py` (all, incl. `RunnerIsolated.test_post_step_and_flow_landlock`), and with
+  `WKA_SELFTEST_SYSTEM_USER` + `WKA_SELFTEST_WORK_ROOT` (+ `WKA_SELFTEST_TMP`) the dedicated-user case; exact commands in
+  the private run notes. Until then the post-step and FLOW phases are proven through the real sandbox only by
+  construction (the same `build_command` / `run_phase` as phase 2, unit-tested), not by a run.
+- Real vendor data, PC, verify only (no vendor code ran): the capability follow-up delivery with `--post-step <its
+  comparison script>` -> `VERIFIED_NOT_RUN`, the post-step script passes the contract, its FLOW.json verified by the
+  delivery CHECKSUMS, flow NOT_RUN (no pytest test for FLOW.json in that commit yet); the first rev2a candidate with its
+  addendum folder -> addendum verified (CHECKSUMS + its INBOX line), FLOW.json verified by it, flow NOT_RUN for the same
+  reason. Paths and commits only in the private run notes.
 
 ### Installed on the runner (user sw, `~/wiskey-accept`, mode 700; no sudo used)
 
@@ -391,6 +457,11 @@ deliveries + INBOX copy in `inbox/`, `ENV.json` with versions and probe results.
 uv also created `~/.local/bin/python3.14` (a shim, not on PATH); it was removed and the script now passes `--no-bin`.
 
 ## NOT_RUN
+
+- **Post-step and FLOW group through the real sandbox** (landlock and system-user): `RunnerIsolated` self-tests and the
+  first vendor post-step run - NOT_RUN, runner busy with the 2.60 gate (09.12). The harness 1.1.0 is not staged on the
+  runner yet (`~/wiskey-accept/bin` still holds the version used for the 09.12 round).
+- A vendor FLOW pytest test: none delivered yet, so the `ARX-FLOW` group has only run against the fake test.
 
 - **The full WisKey HA acceptance run (rc.21, rc.22, rc.23)** - NOT_RUN. It takes hours with up to 8 GB, and the 2.59
   release gate is due on the same runner; the harness refuses to start while a gate or Playwright runs, and this task did

@@ -26,7 +26,15 @@ What it does (each step refuses anything malformed; it never edits a delivered f
   6. phase 2, network off except TCP ports >= 1024: run_ha_acceptance.sh from a read-only copy of the delivery, isolated
      (--isolation landlock: systemd-run --user with MemoryMax/RuntimeMaxSec + sandbox_exec.py; --isolation system-user:
      sudo systemd-run --uid=<dedicated user> with systemd sandboxing - needs owner approval, see the doc);
-  7. collect JUnit XML and logs, write RESULT.json, SUMMARY.md and INBOX_LINE.txt, print the INBOX line to append.
+  6b. post-steps (--post-step SCRIPT[:ARGS]): further vendor scripts of the SAME delivery, run one after another in the same
+     sandbox, user, network rules and limits after the main script (e.g. a comparison that reuses the main script's venv);
+     their new or changed evidence files are copied to the result with their own manifest (POST_STEP_<n>_SHA256SUMS);
+  6c. FLOW (FLOW.json in the delivery, or in a verified --addendum folder): the checksum is verified; if the commit holds a
+     pytest test for it under tests/ha (named by FLOW.json "pytest", by --flow-test, or a tests/ha/test_*.py that names
+     FLOW.json), it runs in the same sandbox as the focused group ARX-FLOW with ARX_FLOW_JSON pointing at the verified
+     copy; otherwise the flow is NOT_RUN with the reason;
+  7. collect JUnit XML and logs, check every SHA256SUMS the vendor wrote (each listed file: present, matching, or reported
+     as "missing" / "changed" / "not collectable"), write RESULT.json, SUMMARY.md and INBOX_LINE.txt, print the INBOX line.
 
 Exit codes: 0 PASS, 1 FAIL / TIMEOUT / OOM / REVIEW / ERROR, 2 REFUSED (delivery malformed), 3 runner busy or environment
 missing (nothing ran), 64 usage.
@@ -49,7 +57,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 TOOL = "run_vendor_acceptance"
-TOOL_VERSION = "1.0.0"
+TOOL_VERSION = "1.1.0"
 HERE = Path(__file__).resolve().parent
 
 SAFE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
@@ -70,6 +78,26 @@ MAX_FILES = 64
 MAX_FILE_BYTES = 1 << 30
 MAX_XML_BYTES = 256 << 20
 SKIP_DIRS = {".git", "venv", ".venv", "site-packages", "node_modules", "__pycache__", "wheelhouse"}
+POST_STEP_ARGS = ("source", "arx", "evidence", "python")
+POST_STEP_DEFAULT_ARGS = ("source", "evidence")
+FLOW_NAME = "FLOW.json"
+FLOW_GROUP = "ARX-FLOW"
+FLOW_DIR = "arx-flow"                       # evidence sub-directory the flow group writes (FLOW.xml, flow.log)
+FLOW_NODE = re.compile(r"^tests/ha/(?:[A-Za-z0-9_][A-Za-z0-9_.-]*/)*test_[A-Za-z0-9_.-]*\.py"
+                       r"(?:::[A-Za-z0-9_][A-Za-z0-9_\[\].,=-]*)*$")
+FLOW_NO_PYTHON, FLOW_SETUP_FAILED = 97, 98
+# Runs inside the sandbox: bash -c FLOW_SCRIPT arx-flow SOURCE EVIDENCE PYTHON_REL NODEID... (the node ids are arguments,
+# never spliced into the script text)
+FLOW_SCRIPT = """set -uo pipefail
+src=$1; ev=$2; py=$ev/$3; shift 3
+[[ -x "$py" ]] || { echo "arx-flow: no interpreter at $py (the main script did not leave its venv)"; exit 97; }
+out=$ev/arx-flow
+mkdir -p -- "$out" || exit 98
+cd -- "$src" || exit 98
+echo "arx-flow: $py -m pytest -p no:cacheprovider --junitxml=$out/FLOW.xml -- $*"
+"$py" -m pytest -p no:cacheprovider --junitxml="$out/FLOW.xml" -- "$@" 2>&1 | tee "$out/flow.log"
+exit "${PIPESTATUS[0]}"
+"""
 
 EXIT_PASS, EXIT_FAIL, EXIT_REFUSED, EXIT_ENV, EXIT_USAGE = 0, 1, 2, 3, 64
 
@@ -190,56 +218,71 @@ def strip_shell_comments(text):
     return "\n".join(out)
 
 
-def check_script(path):
+def check_script(path, label="run_ha_acceptance.sh"):
     text = read_text_strict(path)
     if not text.startswith("#!"):
-        raise Refused("run_ha_acceptance.sh: no #! line")
+        raise Refused(f"{label}: no #! line")
     code = strip_shell_comments(text)
     for rx, what in FORBIDDEN_SCRIPT:
         if rx.search(code):
-            raise Refused(f"run_ha_acceptance.sh uses {what} - the contract forbids it")
+            raise Refused(f"{label} uses {what} - the contract forbids it")
     return text
 
 
-def check_delivery(folder):
+def scan_flat(folder, pre=""):
+    """The regular files of a flat vendor folder (no sub-directories, no symlinks, safe names, size caps)."""
     folder = Path(folder)
     if folder.is_symlink() or not folder.is_dir():
-        raise Refused(f"{folder}: not a directory")
+        raise Refused(f"{pre}{folder}: not a directory")
     files = {}
     for entry in sorted(os.scandir(folder), key=lambda e: e.name):
         if entry.is_symlink():
-            raise Refused(f"{entry.name}: symbolic links are refused")
+            raise Refused(f"{pre}{entry.name}: symbolic links are refused")
         if entry.is_dir():
-            raise Refused(f"{entry.name}: sub-directories are refused (flat folder only)")
+            raise Refused(f"{pre}{entry.name}: sub-directories are refused (flat folder only)")
         if not entry.is_file():
-            raise Refused(f"{entry.name}: not a regular file")
+            raise Refused(f"{pre}{entry.name}: not a regular file")
         if not SAFE_NAME.match(entry.name):
-            raise Refused(f"{entry.name!r}: unsafe file name")
+            raise Refused(f"{pre}{entry.name!r}: unsafe file name")
         st = entry.stat()
         if st.st_size > MAX_FILE_BYTES:
-            raise Refused(f"{entry.name}: larger than {MAX_FILE_BYTES} bytes")
+            raise Refused(f"{pre}{entry.name}: larger than {MAX_FILE_BYTES} bytes")
         files[entry.name] = Path(entry.path)
     if len(files) > MAX_FILES:
-        raise Refused(f"more than {MAX_FILES} files")
-    for name in REQUIRED:
-        if name not in files:
-            raise Refused(f"missing {name}")
-    sources = [n for n in SOURCE_NAMES if n in files]
-    if len(sources) != 1:
-        raise Refused(f"exactly one of {', '.join(SOURCE_NAMES)} is required, found {sources or 'none'}")
+        raise Refused(f"{pre}more than {MAX_FILES} files")
+    return files
+
+
+def verify_listed(files, pre=""):
+    """Every file but CHECKSUMS.sha256 is listed there and matches; every listed file exists. Returns {name: sha256}."""
+    if "CHECKSUMS.sha256" not in files:
+        raise Refused(f"{pre}missing CHECKSUMS.sha256")
     listed = parse_checksums(read_text_strict(files["CHECKSUMS.sha256"]))
     actual = {}
     for name, path in files.items():
         if name == "CHECKSUMS.sha256":
             continue
         if name not in listed:
-            raise Refused(f"{name} is not listed in CHECKSUMS.sha256")
+            raise Refused(f"{pre}{name} is not listed in CHECKSUMS.sha256")
         actual[name] = sha256_file(path)
         if actual[name] != listed[name]:
-            raise Refused(f"{name}: sha256 {actual[name]} != CHECKSUMS.sha256 {listed[name]}")
+            raise Refused(f"{pre}{name}: sha256 {actual[name]} != CHECKSUMS.sha256 {listed[name]}")
     for name in listed:
         if name not in files:
-            raise Refused(f"CHECKSUMS.sha256 lists {name}, which is not in the folder")
+            raise Refused(f"{pre}CHECKSUMS.sha256 lists {name}, which is not in the folder")
+    return actual
+
+
+def check_delivery(folder):
+    folder = Path(folder)
+    files = scan_flat(folder)
+    for name in REQUIRED:
+        if name not in files:
+            raise Refused(f"missing {name}")
+    sources = [n for n in SOURCE_NAMES if n in files]
+    if len(sources) != 1:
+        raise Refused(f"exactly one of {', '.join(SOURCE_NAMES)} is required, found {sources or 'none'}")
+    actual = verify_listed(files)
     commit = single_line(files["SOURCE_COMMIT.txt"])
     if not COMMIT_RE.match(commit):
         raise Refused("SOURCE_COMMIT.txt: not a full lowercase commit hash")
@@ -296,6 +339,142 @@ def find_inbox_line(inbox_path, info, delivery_name=None):
             named.append(fname)
     return {"line": m.group(0), "date": m.group("date"), "version": m.group("version").strip(),
             "channel": m.group("channel").strip(), "sha256": m.group("sha"), "verified_named_files": named}
+
+
+def find_inbox_sha(inbox_path, sha):
+    """The last INBOX line whose 4th field is `sha` (any channel), or None."""
+    text = Path(inbox_path).read_text(encoding="utf-8", errors="strict")
+    hit = None
+    for raw in text.split("\n"):
+        m = INBOX_LINE.match(raw.strip())
+        if m and m.group("sha") == sha:
+            hit = m
+    return hit
+
+
+# --- 1c. addenda, post-steps, FLOW ------------------------------------------------------------------------------------------
+def check_addendum(folder, inbox_path):
+    """A vendor addendum (e.g. FLOW.json + ACCEPTANCE.md): a flat folder whose CHECKSUMS.sha256 lists every file and whose
+    sha256(CHECKSUMS.sha256) is the 4th field of an INBOX line. Anything else is a refusal, like a delivery."""
+    folder = Path(folder)
+    pre = f"addendum {folder.name}: "
+    files = scan_flat(folder, pre)
+    actual = verify_listed(files, pre)
+    csha = sha256_file(files["CHECKSUMS.sha256"])
+    m = find_inbox_sha(inbox_path, csha)
+    if m is None:
+        raise Refused(f"{pre}no INBOX line carries sha256(CHECKSUMS.sha256) = {csha}")
+    return {"folder": str(folder), "name": folder.name, "files": actual, "checksums_sha256": csha,
+            "inbox_version": m.group("version").strip(), "inbox_channel": m.group("channel").strip()}
+
+
+def parse_post_step(spec):
+    """'SCRIPT[:ARG,ARG...]' -> {name, args}; ARG is one of source, arx, evidence, python. ValueError when malformed."""
+    name, colon, args = spec.partition(":")
+    if not SAFE_NAME.match(name) or not name.endswith(".sh"):
+        raise ValueError(f"--post-step {spec!r}: the script must be a .sh file name of the delivery")
+    if name == "run_ha_acceptance.sh":
+        raise ValueError("--post-step: run_ha_acceptance.sh is the main script, not a post-step")
+    toks = [t.strip() for t in args.split(",")] if colon else list(POST_STEP_DEFAULT_ARGS)
+    bad = [t for t in toks if t not in POST_STEP_ARGS]
+    if bad or not toks:
+        raise ValueError(f"--post-step {spec!r}: arguments must be from {', '.join(POST_STEP_ARGS)}")
+    return {"name": name, "args": toks}
+
+
+def check_post_steps(specs, info, delivery):
+    """Each post-step script is a file of the delivery (so CHECKSUMS.sha256 covers it) and obeys the script contract."""
+    out = []
+    for i, ps in enumerate(specs, 1):
+        if ps["name"] not in info["files"]:
+            raise Refused(f"post-step {ps['name']} is not a file of the delivery")
+        check_script(Path(delivery) / ps["name"], ps["name"])
+        out.append(dict(ps, index=i, sha256=info["files"][ps["name"]]))
+    return out
+
+
+def read_flow(path):
+    """FLOW.json as an object, or (None, reason). Never a refusal: a bad FLOW only makes the flow NOT_RUN."""
+    data = Path(path).read_bytes()
+    if len(data) > (1 << 20):
+        return None, "FLOW.json is larger than 1 MiB"
+    try:
+        obj = json.loads(data.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError) as e:
+        return None, f"FLOW.json is not UTF-8 JSON ({str(e)[:120]})"
+    if not isinstance(obj, dict):
+        return None, "FLOW.json is not a JSON object"
+    return obj, None
+
+
+def locate_flow(info, delivery, addenda):
+    """FLOW.json of the delivery (verified by its CHECKSUMS.sha256), else of the first addendum that has one."""
+    cands = []
+    if FLOW_NAME in info["files"]:
+        cands.append({"from": "delivery", "box_dir": "delivery", "path": str(Path(delivery) / FLOW_NAME),
+                      "sha256": info["files"][FLOW_NAME],
+                      "verified_by": f"delivery CHECKSUMS.sha256 {info['checksums_sha256']}"})
+    for i, ad in enumerate(addenda, 1):
+        if FLOW_NAME in ad["files"]:
+            cands.append({"from": f"addendum {ad['name']}", "box_dir": f"addendum-{i}",
+                          "path": str(Path(ad["folder"]) / FLOW_NAME), "sha256": ad["files"][FLOW_NAME],
+                          "verified_by": f"addendum {ad['name']} CHECKSUMS.sha256 {ad['checksums_sha256']} "
+                                         f"(INBOX line {ad['inbox_version']})"})
+    if not cands:
+        return None
+    flow = dict(cands[0])
+    flow["also_in"] = [{"from": c["from"], "sha256": c["sha256"]} for c in cands[1:]]
+    if any(c["sha256"] != flow["sha256"] for c in cands[1:]):
+        flow["note"] = "FLOW.json differs between " + ", ".join(c["from"] for c in cands) + f"; {flow['from']} is used"
+    obj, problem = read_flow(flow["path"])
+    flow["object"] = obj
+    if problem:
+        flow["problem"] = problem
+    else:
+        flow["domain"] = obj.get("domain") if isinstance(obj.get("domain"), str) else None
+        flow["steps"] = len(obj["steps"]) if isinstance(obj.get("steps"), list) else None
+    return flow
+
+
+def discover_flow_tests(src, flow_obj, cli_tests):
+    """The pytest node ids of the flow test in the checkout: --flow-test, else FLOW.json "pytest", else every
+    tests/ha/**/test_*.py whose text names FLOW.json. Returns {tests, found_by[, reason]}."""
+    src = Path(src)
+    if cli_tests:
+        cands, how = list(cli_tests), "--flow-test"
+    elif isinstance(flow_obj, dict) and "pytest" in flow_obj:
+        v, how = flow_obj["pytest"], "FLOW.json pytest"
+        cands = [v] if isinstance(v, str) else v if isinstance(v, list) and all(isinstance(x, str) for x in v) else []
+        if not cands:
+            return {"tests": [], "found_by": how, "reason": "FLOW.json 'pytest' is not a node id or a list of node ids"}
+    else:
+        how = "discovery: tests/ha/**/test_*.py naming FLOW.json"
+        cands = []
+        root = src / "tests" / "ha"
+        if root.is_dir() and not root.is_symlink():
+            for dirpath, dirnames, filenames in os.walk(root):
+                dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS)
+                for f in sorted(filenames):
+                    p = Path(dirpath) / f
+                    if not (f.startswith("test_") and f.endswith(".py")) or p.is_symlink() or not p.is_file():
+                        continue
+                    if p.stat().st_size <= (4 << 20) and b"FLOW.json" in p.read_bytes():
+                        cands.append(p.relative_to(src).as_posix())
+        if not cands:
+            return {"tests": [], "found_by": how,
+                    "reason": "no pytest test for FLOW.json in the commit: no --flow-test, no 'pytest' key in FLOW.json, "
+                              "no tests/ha/test_*.py that names FLOW.json"}
+    bad = []
+    for c in cands:
+        if not FLOW_NODE.match(c) or ".." in c:
+            bad.append(f"{c[:120]} (not a tests/ha/.../test_*.py node id)")
+            continue
+        f = src / c.split("::", 1)[0]
+        if f.is_symlink() or not f.is_file():
+            bad.append(f"{c} (no such file in the commit)")
+    if bad:
+        return {"tests": [], "found_by": how, "reason": "flow test rejected: " + "; ".join(bad)}
+    return {"tests": cands, "found_by": how}
 
 
 # --- 2. the source ----------------------------------------------------------------------------------------------------------
@@ -760,25 +939,68 @@ def walk_evidence(root):
             yield p
 
 
-def vendor_listed(evidence):
-    """Files named by the vendor's own evidence/SHA256SUMS (inside the evidence directory only)."""
-    sums = Path(evidence) / "SHA256SUMS"
-    out = []
-    if not sums.is_file() or sums.is_symlink():
-        return out
-    root = Path(evidence).resolve()
-    for ln in sums.read_text(encoding="utf-8", errors="replace").splitlines():
+def check_manifest(evidence, manifest):
+    """One vendor SHA256SUMS (paths relative to its own directory). Every listed file is classified: present and matching,
+    "missing" (never produced), "changed" (sha256 differs) or "not collectable" (symlink, not a regular file, outside the
+    evidence directory). Returns (row, [collectable listed files])."""
+    evidence = Path(evidence)
+    root = evidence.resolve()
+    base = manifest.parent
+    prefix = "" if base == evidence else base.relative_to(evidence).as_posix() + "/"
+    row = {"manifest": manifest.relative_to(evidence).as_posix(), "sha256": sha256_file(manifest), "listed": 0,
+           "matching": 0, "missing": [], "changed": [], "not_collectable": []}
+    files = []
+    for ln in manifest.read_text(encoding="utf-8", errors="replace").splitlines():
         m = re.match(r"^([0-9a-f]{64}) [ *](.+)$", ln)
         if not m:
             continue
-        p = Path(evidence) / m.group(2)
+        row["listed"] += 1
+        name = m.group(2)
+        shown = prefix + name
+        target = base / name
         try:
-            p.resolve().relative_to(root)
-        except ValueError:
+            target.resolve().relative_to(root)
+        except (ValueError, OSError):
+            row["not_collectable"].append(shown + " (outside the evidence directory)")
             continue
-        if p.is_file() and not p.is_symlink():
-            out.append(p)
-    return out
+        if not os.path.lexists(target):
+            row["missing"].append(shown)
+            continue
+        if target.is_symlink():
+            row["not_collectable"].append(shown + " (symbolic link)")
+            continue
+        if not target.is_file():
+            row["not_collectable"].append(shown + " (not a regular file)")
+            continue
+        files.append(target)
+        if sha256_file(target) != m.group(1):
+            row["changed"].append(shown)
+        else:
+            row["matching"] += 1
+    return row, files
+
+
+def manifest_rows(evidence):
+    """Every SHA256SUMS the vendor wrote in the evidence tree (top level, post-step folders, ...), checked."""
+    rows, files = [], []
+    if not Path(evidence).is_dir():
+        return rows, files
+    for p in walk_evidence(evidence):
+        if p.name == "SHA256SUMS":
+            row, listed = check_manifest(evidence, p)
+            rows.append(row)
+            files += listed
+    rows.sort(key=lambda r: (r["manifest"].count("/"), r["manifest"]))
+    return rows, files
+
+
+def vendor_listed(evidence):
+    """Files named by any of the vendor's SHA256SUMS files (regular files inside the evidence directory only)."""
+    return manifest_rows(evidence)[1]
+
+
+def manifest_problems(row):
+    return row["missing"] or row["changed"] or row["not_collectable"]
 
 
 def collect(evidence, result_dir):
@@ -787,10 +1009,11 @@ def collect(evidence, result_dir):
     art = Path(result_dir) / "artifacts"
     if not Path(evidence).is_dir():
         return {"junit": junit, "logs": logs, "other": other, "status": None, "notes": ["no evidence directory"],
-                "vendor_sha256sums": None}
+                "vendor_sha256sums": None, "manifests": []}
     seen, files = set(), []
-    listed = {q.resolve() for q in vendor_listed(evidence)}
-    for p in list(walk_evidence(evidence)) + vendor_listed(evidence):
+    rows, listed_files = manifest_rows(evidence)
+    listed = {q.resolve() for q in listed_files}
+    for p in list(walk_evidence(evidence)) + listed_files:
         key = p.resolve()
         if key not in seen:
             seen.add(key)
@@ -833,27 +1056,50 @@ def collect(evidence, result_dir):
                     notes.append("STATUS.json: not a {job: int|null} object, ignored")
             except ValueError:
                 notes.append("STATUS.json: not JSON, ignored")
-    vendor_sums = None
-    sums = Path(evidence) / "SHA256SUMS"
-    if sums.is_file() and not sums.is_symlink():
-        checked, bad = 0, []
-        for ln in sums.read_text(encoding="utf-8", errors="replace").splitlines():
-            m = re.match(r"^([0-9a-f]{64}) [ *](.+)$", ln)
-            if not m:
-                continue
-            rel = m.group(2)
-            target = (Path(evidence) / rel)
-            try:
-                target.resolve().relative_to(Path(evidence).resolve())
-            except ValueError:
-                bad.append(rel + " (outside evidence)")
-                continue
-            checked += 1
-            if not target.is_file() or sha256_file(target) != m.group(1):
-                bad.append(rel)
-        vendor_sums = {"checked": checked, "mismatch": bad}
+    top = next((r for r in rows if r["manifest"] == "SHA256SUMS"), None)
     return {"junit": junit, "logs": logs, "other": other, "status": status, "notes": notes,
-            "vendor_sha256sums": vendor_sums}
+            "vendor_sha256sums": top, "manifests": rows}
+
+
+def evidence_state(evidence):
+    """{relative path: (size, mtime_ns)} of the collectable evidence files (lstat only, no file is opened)."""
+    if not Path(evidence).is_dir():
+        return {}
+    out = {}
+    for p in walk_evidence(evidence):
+        st = p.lstat()
+        out[p.relative_to(evidence).as_posix()] = (st.st_size, st.st_mtime_ns)
+    return out
+
+
+def collect_post_step(evidence, result_dir, row, before, after):
+    """Copy the files a post-step created or changed (any type) into artifacts/ and write POST_STEP_<n>_SHA256SUMS."""
+    art = Path(result_dir) / "artifacts"
+    outs, skipped = [], []
+    for rel in sorted(k for k in after if before.get(k) != after[k] and not (k == FLOW_DIR or k.startswith(FLOW_DIR + "/"))):
+        p = Path(evidence) / rel
+        if p.is_symlink() or not p.is_file():
+            continue
+        if p.stat().st_size > MAX_XML_BYTES:
+            skipped.append(f"{rel} (larger than {MAX_XML_BYTES} bytes, not copied)")
+            continue
+        dst = art / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(p, dst)
+        o = {"path": rel, "sha256": sha256_file(dst), "bytes": dst.stat().st_size}
+        if p.suffix == ".xml":
+            try:
+                o.update(junit_counts(dst))
+            except (ValueError, ET.ParseError, OSError):
+                pass
+        outs.append(o)
+    row["outputs"] = outs
+    if skipped:
+        row["outputs_not_copied"] = skipped
+    man = Path(result_dir) / f"POST_STEP_{row['index']}_SHA256SUMS"
+    man.write_text("".join(f"{o['sha256']}  {o['path']}\n" for o in outs), encoding="utf-8", newline="\n")
+    row["outputs_manifest"] = man.name
+    row["outputs_manifest_sha256"] = sha256_file(man)
 
 
 def decide(res):
@@ -872,9 +1118,10 @@ def decide(res):
         verdict = "FAIL"
         reasons.append(f"run_ha_acceptance.sh exit code {run.get('exit_code')}")
     for j in res.get("jobs", []):
-        if j["result"] == "FAIL":
+        if j["result"] in ("FAIL", "TIMEOUT", "OOM", "ERROR"):
             verdict = "FAIL"
-            reasons.append(f"job {j['name']} failed (status {j['status']})")
+            reasons.append(f"job {j['name']} {j['result'].lower()} (status {j['status']})"
+                           + (f": {j['reason']}" if j.get("reason") else ""))
     if not col.get("junit"):
         verdict = "FAIL"
         reasons.append("no JUnit XML was produced")
@@ -886,10 +1133,10 @@ def decide(res):
         if (res.get("parity") or {}).get("verdict") != "match":
             verdict = "REVIEW"
             reasons.append("workflow parity is not 'match' - a person compares the script with the workflow")
-        vs = col.get("vendor_sha256sums")
-        if vs and vs["mismatch"]:
-            verdict = "REVIEW"
-            reasons.append("the vendor's SHA256SUMS does not match: " + ", ".join(vs["mismatch"][:5]))
+        for row in col.get("manifests") or []:
+            if manifest_problems(row):
+                verdict = "REVIEW"
+                reasons.append(f"the vendor's {row['manifest']} does not hold: {manifest_text(row)}")
         if res.get("isolation", {}).get("mode") == "none":
             verdict = "REVIEW"
             reasons.append("isolation 'none' (test mode) - not acceptance evidence")
@@ -909,6 +1156,80 @@ def jobs_from(status, rc, timed_out=False, oom=False):
         return []
     return [{"name": "run_ha_acceptance", "status": rc,
              "result": "TIMEOUT" if timed_out else "OOM" if oom else ("PASS" if rc == 0 else "FAIL")}]
+
+
+def phase_result(rc, timed_out, st):
+    if timed_out:
+        return "TIMEOUT"
+    if (st or {}).get("Result") == "oom-kill":
+        return "OOM"
+    return "PASS" if rc == 0 else "FAIL"
+
+
+def extra_jobs(res):
+    """The post-steps and the FLOW group as jobs (they count in the verdict like the vendor's own jobs)."""
+    out = []
+    for ps in res.get("post_steps") or []:
+        j = {"name": f"post:{ps['name']}", "status": ps.get("exit_code"), "result": ps["result"]}
+        if ps.get("reason"):
+            j["reason"] = ps["reason"]
+        out.append(j)
+    fl = res.get("flow")
+    if fl and fl.get("result"):
+        j = {"name": f"flow:{FLOW_GROUP}", "status": fl.get("exit_code"), "result": fl["result"]}
+        if fl.get("reason"):
+            j["reason"] = fl["reason"]
+        out.append(j)
+    return out
+
+
+def manifest_text(row):
+    if not manifest_problems(row):
+        return f"{row['listed']} listed, all present and matching"
+    parts = [f"{row['listed']} listed", f"{row['matching']} matching"]
+    if row["missing"]:
+        parts.append("missing [" + ", ".join(row["missing"]) + "]")
+    if row["changed"]:
+        parts.append("changed [" + ", ".join(row["changed"]) + "]")
+    if row["not_collectable"]:
+        parts.append("not collectable [" + ", ".join(row["not_collectable"]) + "]")
+    return ", ".join(parts)
+
+
+def _junit_text(j):
+    return f"tests={j['tests']} failures={j['failures']} errors={j['errors']} skipped={j['skipped']}"
+
+
+def post_step_text(ps):
+    head = f"post-step {ps['name']} {','.join(ps['args'])} {ps['result']}"
+    if ps.get("reason"):
+        return head + f" ({ps['reason']})"
+    head += f" (exit {ps.get('exit_code')}, {ps.get('seconds')} s)"
+    outs = ps.get("outputs") or []
+    head += f": {len(outs)} output files, {ps.get('outputs_manifest')} {ps.get('outputs_manifest_sha256')}"
+    if outs and len(outs) <= 12:
+        head += " [" + ", ".join(f"{o['path']} {o['sha256']}" + (f" ({_junit_text(o)})" if "tests" in o else "")
+                                 for o in outs) + "]"
+    if ps.get("outputs_not_copied"):
+        head += "; not copied: " + ", ".join(ps["outputs_not_copied"])
+    return head
+
+
+def flow_text(fl, junit):
+    out = [f"{FLOW_NAME} {fl['sha256']} verified by {fl['verified_by']}"]
+    if fl.get("note"):
+        out[0] += f" ({fl['note']})"
+    s = f"flow {FLOW_GROUP}={fl.get('result', 'NOT_RUN')}"
+    det = []
+    if fl.get("tests"):
+        det.append(" ".join(fl["tests"]) + f", found by {fl.get('found_by')}")
+    if fl.get("reason"):
+        det.append(fl["reason"])
+    fx = next((j for j in junit if j["path"] == f"{FLOW_DIR}/FLOW.xml"), None)
+    if fx:
+        det.append(f"{fx['path']} {fx['sha256']} {_junit_text(fx)}")
+    out.append(s + (" (" + "; ".join(det) + ")" if det else ""))
+    return out
 
 
 def inbox_line(res, result_sha):
@@ -934,6 +1255,14 @@ def inbox_line(res, result_sha):
             parts.append(f"log {lg['path']} {lg['sha256']}")
         if res.get("harness_log_sha256"):
             parts.append(f"full log harness.log {res['harness_log_sha256']}")
+        for row in col.get("manifests") or []:
+            parts.append(f"vendor {row['manifest']} {row['sha256']}: {manifest_text(row)}")
+        if col and not col.get("manifests") and res["verdict"] not in ("VERIFIED_NOT_RUN", "NOT_RUN"):
+            parts.append("vendor SHA256SUMS not written")
+        for ps in res.get("post_steps") or []:
+            parts.append(post_step_text(ps))
+        if res.get("flow"):
+            parts += flow_text(res["flow"], col.get("junit", []))
         iso = res.get("isolation") or {}
         if iso.get("mode") == "none":
             parts.append(f"isolation none (TEST MODE, no limits) timeout={iso.get('timeout_s')}s")
@@ -942,7 +1271,9 @@ def inbox_line(res, result_sha):
                          f"network {iso.get('network_phase2_run')}")
         if res.get("python_version"):
             parts.append(res["python_version"])
-    return f"{local_stamp()} | arx-ha-accept-{version} | ha-acceptance | {result_sha} | " + "; ".join(parts)
+    # vendor-chosen text (paths from its SHA256SUMS, reasons) must not break the INBOX line format
+    summary = re.sub(r"[\x00-\x1f\x7f]", "?", "; ".join(parts)).replace("|", "/")
+    return f"{local_stamp()} | arx-ha-accept-{version} | ha-acceptance | {result_sha} | " + summary
 
 
 def summary_md(res):
@@ -970,6 +1301,21 @@ def summary_md(res):
     if col.get("logs") or res.get("harness_log_sha256"):
         lines += ["## Logs", "", f"- harness.log (full stdout+stderr): `{res.get('harness_log_sha256')}`"]
         lines += [f"- {x['path']}: `{x['sha256']}`" for x in col.get("logs", [])] + [""]
+    if col.get("manifests"):
+        lines += ["## Vendor SHA256SUMS files", "", "| manifest | listed | matching | missing | changed | not collectable |",
+                  "|---|---|---|---|---|---|"]
+        lines += [f"| {r['manifest']} `{r['sha256']}` | {r['listed']} | {r['matching']} | {', '.join(r['missing']) or '-'} | "
+                  f"{', '.join(r['changed']) or '-'} | {', '.join(r['not_collectable']) or '-'} |"
+                  for r in col["manifests"]] + [""]
+    if res.get("post_steps"):
+        lines += ["## Post-steps (same sandbox, after the main script)", ""]
+        for ps in res["post_steps"]:
+            lines += [f"- {post_step_text(ps)}"]
+            lines += [f"  - `{o['path']}` `{o['sha256']}` {o['bytes']} bytes" + (f" ({_junit_text(o)})" if "tests" in o else "")
+                      for o in ps.get("outputs") or []]
+        lines += [""]
+    if res.get("flow"):
+        lines += ["## FLOW", ""] + [f"- {t}" for t in flow_text(res["flow"], col.get("junit", []))] + [""]
     p = res.get("parity")
     if p:
         lines += ["## Workflow parity (advisory)", "", f"job `{p['job']}`: **{p['verdict']}**", ""]
@@ -1006,6 +1352,17 @@ def copy_delivery_readonly(src, dst):
         shutil.copyfile(p, dst / p.name)
         os.chmod(dst / p.name, 0o555 if p.name.endswith(".sh") else 0o444)
     os.chmod(dst, 0o555)
+
+
+def mark_not_run(res, post_steps, why):
+    """Post-steps and the flow that never started (verify-only, environment problem, blocked main phase)."""
+    if post_steps and "post_steps" not in res:
+        res["post_steps"] = [dict({k: p[k] for k in ("index", "name", "args", "sha256")}, result="NOT_RUN", reason=why)
+                             for p in post_steps]
+    fl = res.get("flow")
+    if fl and not fl.get("result"):
+        fl["result"] = "NOT_RUN"
+        fl.setdefault("reason", why)
 
 
 def snapshot(folder):
@@ -1049,14 +1406,38 @@ def parse_args(argv):
     ap.add_argument("--verify-only", action="store_true", help="checks + unpack only; the vendor script is not run")
     ap.add_argument("--run-id")
     ap.add_argument("--keep-work", action="store_true", help="keep the checkout and virtualenvs after the run")
+    ap.add_argument("--post-step", action="append", default=[], metavar="SCRIPT[:ARGS]",
+                    help="a further .sh of the delivery run after the main script in the same sandbox; ARGS is a comma "
+                         "list of source, arx, evidence, python (default source,evidence); repeatable, run in order")
+    ap.add_argument("--post-step-timeout-min", type=float, help="per post-step wall clock (default: --timeout-min)")
+    ap.add_argument("--addendum", action="append", type=Path, default=[],
+                    help="a vendor addendum folder (flat, CHECKSUMS.sha256, announced by an INBOX line), e.g. FLOW.json")
+    ap.add_argument("--flow-test", action="append", default=[], metavar="NODEID",
+                    help="pytest node id of the vendor's FLOW test (tests/ha/...); default: FLOW.json 'pytest' or discovery")
+    ap.add_argument("--flow-python", default="venv/bin/python",
+                    help="the vendor venv's interpreter, relative to the evidence directory (default venv/bin/python)")
+    ap.add_argument("--flow-timeout-min", type=float, default=30.0)
     a = ap.parse_args(argv)
     if a.isolation == "none" and not a.insecure_no_isolation:
         ap.error("--isolation none needs --insecure-no-isolation (test use only)")
+    try:
+        a.post_steps = [parse_post_step(s) for s in a.post_step]
+    except ValueError as e:
+        ap.error(str(e))
+    if len({p["name"] for p in a.post_steps}) != len(a.post_steps):
+        ap.error("--post-step: the same script twice")
+    fp = a.flow_python.replace("\\", "/")
+    if fp.startswith("/") or ".." in fp.split("/") or not re.match(r"^[A-Za-z0-9_./-]+$", fp):
+        ap.error("--flow-python must be a plain relative path inside the evidence directory")
+    for t in a.flow_test:
+        if not FLOW_NODE.match(t) or ".." in t:
+            ap.error(f"--flow-test {t!r}: not a tests/ha/.../test_*.py node id")
     # Every path is made absolute here: git later runs with the fresh checkout as its working directory.
     for k in ("delivery", "inbox", "work_root", "base_repo", "arx_repo", "wheelhouse", "pip_cache"):
         if getattr(a, k) is not None:
             setattr(a, k, Path(os.path.abspath(getattr(a, k))))
     a.ro = [Path(os.path.abspath(x)) for x in a.ro]
+    a.addendum = [Path(os.path.abspath(x)) for x in a.addendum]
     if a.python and (os.sep in a.python or "/" in a.python):
         a.python = os.path.abspath(a.python)
     return a
@@ -1082,16 +1463,22 @@ def cleanup(box):
         except OSError:
             pass
 
-    for p in [box / "source", box / "prefetch-venv", box / "delivery", box / "arx.git"]:
+    for p in [box / "source", box / "prefetch-venv", box / "delivery", box / "arx.git"] + sorted(box.glob("addendum-*")):
         if p.exists():
             for dirpath, dirnames, _f in os.walk(p):
                 os.chmod(dirpath, 0o700)
             shutil.rmtree(p, onerror=onerror)
     ev = box / "evidence"
     if ev.is_dir():
-        for d in sorted(ev.iterdir()):
-            if d.is_dir() and not d.is_symlink() and (d.name in SKIP_DIRS or (d / ".git").exists()):
-                shutil.rmtree(d, onerror=onerror)
+        # virtualenvs and checkouts at any depth (a post-step's own worktree, if it did not remove it)
+        for dirpath, dirnames, _f in os.walk(ev):
+            for d in list(dirnames):
+                full = Path(dirpath) / d
+                if full.is_symlink():
+                    dirnames.remove(d)
+                elif d in SKIP_DIRS or os.path.lexists(full / ".git"):
+                    shutil.rmtree(full, onerror=onerror)
+                    dirnames.remove(d)
 
 
 def main(argv=None):
@@ -1142,6 +1529,28 @@ def main(argv=None):
         res["parity"] = workflow_parity((src / ha["path"]).read_text(encoding="utf-8", errors="replace"),
                                         a.workflow_job, info["script_text"])
         res["checks"].append(f"workflow parity (job {a.workflow_job}): {res['parity']['verdict']}")
+        post_steps = check_post_steps(a.post_steps, info, delivery)
+        if post_steps:
+            res["checks"].append("post-step(s) " + ", ".join(f"{p['name']} ({','.join(p['args'])})" for p in post_steps)
+                                 + ": files of the delivery (CHECKSUMS.sha256), script contract kept")
+        addenda = [check_addendum(x, a.inbox) for x in a.addendum]
+        add_before = [snapshot(Path(ad["folder"])) for ad in addenda]
+        res["addenda"] = [{k: v for k, v in ad.items()} for ad in addenda]
+        res["checks"] += [f"addendum {ad['name']}: {len(ad['files']) + 1} files, all listed in CHECKSUMS.sha256 and "
+                          f"matching; INBOX line '{ad['inbox_version']}' carries sha256(CHECKSUMS.sha256)" for ad in addenda]
+        flow = locate_flow(info, delivery, addenda)
+        if flow:
+            obj = flow.pop("object")
+            if flow.get("problem"):
+                flow.update(tests=[], reason=flow["problem"])
+            else:
+                flow.update(discover_flow_tests(src, obj, a.flow_test))
+            res["flow"] = flow
+            res["checks"].append(f"{FLOW_NAME} {flow['sha256']} verified by {flow['verified_by']}; flow test: "
+                                 + (" ".join(flow["tests"]) + f" (found by {flow['found_by']})" if flow.get("tests")
+                                    else f"none ({flow.get('reason')})"))
+        elif a.flow_test:
+            res["checks"].append("--flow-test given, but no FLOW.json in the delivery or an addendum: no flow run")
     except Refused as e:
         res["verdict"], res["reasons"] = "REFUSED", [str(e)]
         res["finished_utc"] = utc_now().isoformat()
@@ -1162,6 +1571,7 @@ def main(argv=None):
 
     if a.verify_only:
         res["verdict"], res["reasons"] = "VERIFIED_NOT_RUN", ["--verify-only: the vendor script was not run"]
+        mark_not_run(res, post_steps, "--verify-only")
         res["finished_utc"] = utc_now().isoformat()
         print(write_outputs(res, result_dir))
         if not a.keep_work:
@@ -1187,6 +1597,7 @@ def main(argv=None):
             raise EnvironmentProblem("--isolation system-user: the run id must start with wkha- (sudoers rule)")
     except EnvironmentProblem as e:
         res["verdict"], res["reasons"] = "NOT_RUN", [str(e)]
+        mark_not_run(res, post_steps, "the run did not start")
         res["finished_utc"] = utc_now().isoformat()
         print(write_outputs(res, result_dir))
         print(f"NOT RUN: {e}", file=sys.stderr)
@@ -1197,6 +1608,8 @@ def main(argv=None):
     res["python_version"] = python_version(a.python)
     dcopy = box / "delivery"
     copy_delivery_readonly(delivery, dcopy)
+    for i, ad in enumerate(addenda, 1):
+        copy_delivery_readonly(Path(ad["folder"]), box / f"addendum-{i}")
     home, tmp = box / "home", box / "tmp"
     home.mkdir()
     tmp.mkdir()
@@ -1211,6 +1624,7 @@ def main(argv=None):
             git(["clone", "-q", "--mirror", "--shared", str(a.arx_repo.resolve()), str(arx)], timeout=1800)
         except Refused as e:                       # our own mirror, not the vendor's fault
             res["verdict"], res["reasons"] = "NOT_RUN", [f"cannot clone the Arx mirror: {e}"]
+            mark_not_run(res, post_steps, "the run did not start")
             res["finished_utc"] = utc_now().isoformat()
             print(write_outputs(res, result_dir))
             if not a.keep_work:
@@ -1298,19 +1712,89 @@ def main(argv=None):
         res["run"]["argv"] = argv2
         rc, timed_out, st, secs = run_phase(argv2, log_path, timeout_s, env2, a.isolation, run_id, a.system_user)
         res["run"].update({"exit_code": rc, "timed_out": timed_out, "unit_state": st, "seconds": secs})
+
+        # Post-steps and the FLOW group: the same sandbox, user, network rules, memory limit and environment as phase 2.
+        blocked = ("the main script timed out" if timed_out
+                   else "the main script hit the memory limit" if st.get("Result") == "oom-kill"
+                   else "the main phase exited 120 (the sandbox may not have been applied)" if rc == 120 else None)
+        net2 = "no-low-ports" if a.network == "offline" else "any"
+
+        def readable_state():
+            # system-user mode: box/ belongs to the dedicated user while it runs; the harness reads it only after
+            # taking it back (the vendor's units have ended: KillMode=control-group), then hands it over again
+            if a.isolation == "system-user":
+                take_back(box)
+                try:
+                    return evidence_state(evidence)
+                finally:
+                    hand_over(box, a.system_user)
+            return evidence_state(evidence)
+
+        res["post_steps"] = []
+        argmap = {"source": src.as_posix(), "arx": arx.as_posix(), "evidence": evidence.as_posix(), "python": a.python}
+        post_timeout_s = int((a.post_step_timeout_min or a.timeout_min) * 60)
+        for ps in post_steps:
+            row = dict({k: ps[k] for k in ("index", "name", "args", "sha256")}, unit=f"{run_id}-post{ps['index']}")
+            res["post_steps"].append(row)
+            if blocked:
+                row.update(result="NOT_RUN", reason=blocked)
+                continue
+            row["_before"] = readable_state()
+            inner_p = [a.bash, (dcopy / ps["name"]).as_posix()] + [argmap[x] for x in ps["args"]]
+            argv_p = build_command(a.isolation, inner_p, unit=row["unit"], run_dir=box, memory_max=a.memory_max,
+                                   swap_max=a.swap_max, timeout_s=post_timeout_s, ro=ro, rw=rw, net=net2, env=env2,
+                                   python_for_sandbox=a.sandbox_python, system_user=a.system_user)
+            row["argv"] = argv_p
+            prc, pto, pst, psec = run_phase(argv_p, log_path, post_timeout_s, env2, a.isolation, row["unit"],
+                                            a.system_user)
+            row.update(exit_code=prc, timed_out=pto, unit_state=pst, seconds=psec, result=phase_result(prc, pto, pst))
+        post_end_state = readable_state() if any("_before" in r for r in res["post_steps"]) else None
+
+        fl = res.get("flow")
+        if fl and not fl.get("result"):
+            if not fl.get("tests"):
+                fl["result"] = "NOT_RUN"
+            elif blocked:
+                fl.update(result="NOT_RUN", reason=blocked)
+            else:
+                env_f = dict(env2, ARX_FLOW_JSON=(box / fl["box_dir"] / FLOW_NAME).as_posix(), ARX_FLOW_GROUP=FLOW_GROUP,
+                             PYTHONDONTWRITEBYTECODE="1")
+                inner_f = [a.bash, "-c", FLOW_SCRIPT, "arx-flow", src.as_posix(), evidence.as_posix(),
+                           a.flow_python.replace("\\", "/"), *fl["tests"]]
+                fl["unit"] = f"{run_id}-flow"
+                flow_timeout_s = int(a.flow_timeout_min * 60)
+                argv_f = build_command(a.isolation, inner_f, unit=fl["unit"], run_dir=box, memory_max=a.memory_max,
+                                       swap_max=a.swap_max, timeout_s=flow_timeout_s, ro=ro, rw=rw, net=net2, env=env_f,
+                                       python_for_sandbox=a.sandbox_python, system_user=a.system_user)
+                fl["argv"] = argv_f
+                frc, fto, fst, fsec = run_phase(argv_f, log_path, flow_timeout_s, env_f, a.isolation, fl["unit"],
+                                                a.system_user)
+                fl.update(exit_code=frc, timed_out=fto, unit_state=fst, seconds=fsec)
+                if frc == FLOW_NO_PYTHON and not fto:
+                    fl.update(result="NOT_RUN", reason=f"no interpreter at <evidence>/{a.flow_python} "
+                                                       "(the main script did not leave its venv)")
+                elif frc == 5 and not fto:
+                    fl.update(result="FAIL", reason="pytest collected no tests")
+                else:
+                    fl["result"] = phase_result(frc, fto, fst)
     finally:
         if a.isolation == "system-user":
             take_back(box)                 # also when the harness itself fails mid-run: never leave box/ with the user
     res["run"]["sandbox_failed"] = rc == 120 and not evidence.exists()
     result_dir.mkdir(parents=True, exist_ok=True)
     collected = collect(evidence, result_dir)
+    ran = [r for r in res["post_steps"] if "_before" in r]
+    for i, row in enumerate(ran):
+        after_state = ran[i + 1]["_before"] if i + 1 < len(ran) else post_end_state
+        collect_post_step(evidence, result_dir, row, row.pop("_before"), after_state)
     shutil.copyfile(log_path, result_dir / "harness.log")
     res["harness_log_sha256"] = sha256_file(result_dir / "harness.log")
     res["collected"] = collected
-    res["jobs"] = jobs_from(collected["status"], rc, timed_out, st.get("Result") == "oom-kill")
+    res["jobs"] = jobs_from(collected["status"], rc, timed_out, st.get("Result") == "oom-kill") + extra_jobs(res)
     after = snapshot(delivery)
     copy_ok = all((dcopy / n).is_file() and sha256_file(dcopy / n) == before[n][0] for n in before)
-    res["delivery_unchanged"] = (after == before) and copy_ok
+    add_ok = all(snapshot(Path(ad["folder"])) == add_before[i] for i, ad in enumerate(addenda))
+    res["delivery_unchanged"] = (after == before) and copy_ok and add_ok
     verdict, reasons = decide(res)
     res["verdict"] = verdict
     res["reasons"] = res["reasons"] + reasons

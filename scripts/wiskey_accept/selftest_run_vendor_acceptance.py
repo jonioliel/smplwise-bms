@@ -9,9 +9,12 @@ directory, bundled, check-summed and announced in a fake INBOX.md. No network, n
 Runs on the Windows PC and on Linux. Needs git and bash (Git for Windows' bash on the PC). Skipped with a reason:
   - the Landlock/seccomp sandbox probe: Linux with Landlock only;
   - the full isolated run (systemd-run --user + sandbox): only on Linux when WKA_SELFTEST_SYSTEMD=1 (it starts a transient
-    user unit, so it is not run while the runner is busy).
-The PC therefore covers every check, refusal, unpack, parity, collection, verdict and output path with --isolation none
-(the test-only mode, which can never yield PASS).
+    user unit, so it is not run while the runner is busy);
+  - RunnerIsolated (post-step + FLOW group + SHA256SUMS report through the real sandbox): WKA_SELFTEST_SYSTEMD=1 for the
+    landlock case; plus WKA_SELFTEST_SYSTEM_USER=wiskeyrun WKA_SELFTEST_WORK_ROOT=/srv/wiskey-accept/runs (and
+    WKA_SELFTEST_TMP=<a folder the dedicated user may be given read access to>) for the dedicated-user case. Idle runner only.
+The PC therefore covers every check, refusal, unpack, parity, collection, post-step, FLOW, SHA256SUMS report, verdict and
+output path with --isolation none (the test-only mode, which can never yield PASS).
 """
 import hashlib
 import json
@@ -79,6 +82,7 @@ delivery=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 mkdir -- "$evidence" || exit 64
 export WISKEY_ARX_GATE=1
 python() { "$python_base" "$@"; }
+mkdir -p -- "$evidence/venv/bin" && printf '#!/usr/bin/env bash\\nexec "%s" "$@"\\n' "$python_base" > "$evidence/venv/bin/python" && chmod +x "$evidence/venv/bin/python"
 cd -- "$source" || exit 65
 [[ "$(git rev-parse HEAD)" == "$(cat "$delivery/SOURCE_COMMIT.txt")" ]] || { echo "commit mismatch"; exit 66; }
 [[ -z "$(git status --porcelain)" ]] || { echo dirty; exit 67; }
@@ -90,6 +94,79 @@ mkdir -p -- "$evidence/fixtures" && printf '{}\n' > "$evidence/fixtures/SOURCES.
 (cd -- "$evidence" && sha256sum regression-ha.log regression-ha.xml STATUS.json fixtures/SOURCES.json > SHA256SUMS)
 exit "$st"
 """
+VENV_LINE = next(ln for ln in RUN_SH.split("\n") if "venv/bin" in ln) + "\n"
+
+# A post-step in the shape of a vendor comparison script: reuses the main script's venv, needs a clean checkout,
+# makes its own git worktree, writes files + its own SHA256SUMS under the evidence directory.
+POST_SH = """#!/usr/bin/env bash
+# Fake vendor post-step for the self-test.
+set -euo pipefail
+[[ $# == 2 ]] || { echo "usage: compare_wire.sh CHECKOUT EVIDENCE" >&2; exit 2; }
+repo=$1; evidence=$2
+py="$evidence/venv/bin/python"
+[[ -x "$py" ]] || { echo "no venv"; exit 3; }
+[[ -z "$(git -C "$repo" status --porcelain)" ]] || { echo "dirty checkout"; exit 4; }
+wire="$evidence/wire"
+mkdir -- "$wire"
+git -C "$repo" worktree add -q --detach "$wire/before-source" "$(git -C "$repo" rev-parse HEAD)"
+trap 'git -C "$repo" worktree remove --force "$wire/before-source"' EXIT
+"$py" -c 'import json, sys; json.dump({"items": [{"id": 1}]}, open(sys.argv[1], "w"))' "$wire/before.json"
+cp -- "$wire/before.json" "$wire/after.json"
+printf '<?xml version="1.0"?><testsuite name="wire" tests="1"><testcase classname="wire" name="same"/></testsuite>\\n' > "$wire/wire.xml"
+echo "items identical" | tee "$wire/wire.log"
+(cd -- "$wire" && sha256sum before.json after.json wire.xml wire.log > SHA256SUMS)
+"""
+POST_SH_MISSING_AND_FAIL = POST_SH + 'echo "' + "0" * 64 + '  never.json" >> "$wire/SHA256SUMS"\nexit 3\n'
+
+# Stand-in for pytest (the fake repository has no third-party packages): `python -m pytest ... -- NODEID...` from the
+# checkout finds this file first.
+FAKE_PYTEST = '''"""Fake pytest for the harness self-test: runs the test_* functions of the node ids after "--"."""
+import importlib.util
+import sys
+from xml.sax.saxutils import quoteattr
+
+args = sys.argv[1:]
+junit = next(a.split("=", 1)[1] for a in args if a.startswith("--junitxml="))
+nodes = args[args.index("--") + 1:] if "--" in args else []
+cases = []
+for node in nodes:
+    path, _, only = node.partition("::")
+    spec = importlib.util.spec_from_file_location("vendor_test", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    for name in sorted(n for n in vars(mod) if n.startswith("test_") and (not only or n == only)):
+        try:
+            getattr(mod, name)()
+            cases.append((name, None))
+        except Exception as e:
+            cases.append((name, repr(e)))
+body = "".join('<testcase classname="flow" name=%s>%s</testcase>'
+               % (quoteattr(n), "" if err is None else "<failure message=%s/>" % quoteattr(err)) for n, err in cases)
+with open(junit, "w", encoding="utf-8") as fh:
+    fh.write('<?xml version="1.0"?><testsuite name="flow" tests="%d">%s</testsuite>' % (len(cases), body))
+print("fake pytest:", len(cases), "test(s),", sum(1 for c in cases if c[1]), "failed")
+sys.exit(5 if not cases else 1 if any(e for _, e in cases) else 0)
+'''
+
+FLOW_TEST = '''"""Fake vendor test of FLOW.json: reads the verified copy the harness names in ARX_FLOW_JSON."""
+import json
+import os
+
+
+def test_flow_json_creates_one_entry():
+    assert os.environ["ARX_FLOW_GROUP"] == "ARX-FLOW"
+    with open(os.environ["ARX_FLOW_JSON"], encoding="utf-8") as fh:
+        flow = json.load(fh)
+    assert [s["step_id"] for s in flow["steps"]] == ["user", "confirm"]
+    assert flow["expected"]["flow_result"] == "create_entry", flow["expected"]
+'''
+
+
+def flow_json(result="create_entry", **extra):
+    return json.dumps(dict({"domain": "fake", "source": "user",
+                            "steps": [{"step_id": "user", "user_input": {"name": "synthetic"}},
+                                      {"step_id": "confirm", "user_input": {}}],
+                            "expected": {"flow_result": result}}, **extra), indent=2) + "\n"
 
 
 def sha(p):
@@ -128,11 +205,12 @@ def rmtree(p):
     shutil.rmtree(p, onerror=onerror)
 
 
-@unittest.skipUnless(HAVE_GIT, "git is not installed")
-class FakeDeliveries(unittest.TestCase):
+class _Fixture:
+    """A fake vendor repository + delivery builders, shared by the PC tests and the runner-only tests."""
+
     @classmethod
     def setUpClass(cls):
-        cls.tmp = Path(tempfile.mkdtemp(prefix="wka_selftest_"))
+        cls.tmp = Path(tempfile.mkdtemp(prefix="wka_selftest_", dir=os.environ.get("WKA_SELFTEST_TMP") or None))
         cls.repo = cls.tmp / "vendor-repo"
         cls.repo.mkdir()
         run_git(["init", "-q", "-b", "main"], cls.repo)
@@ -140,14 +218,19 @@ class FakeDeliveries(unittest.TestCase):
         (cls.repo / ".github" / "workflows" / "tests.yml").write_text(WORKFLOW, encoding="utf-8", newline="\n")
         (cls.repo / "fake_suite.py").write_text(FAKE_SUITE, encoding="utf-8", newline="\n")
         (cls.repo / "mode.txt").write_text("pass\n", encoding="utf-8", newline="\n")
+        (cls.repo / "pytest.py").write_text(FAKE_PYTEST, encoding="utf-8", newline="\n")
         run_git(["add", "-A"], cls.repo)
         run_git(["commit", "-q", "-m", "base"], cls.repo)
         cls.base_commit = run_git(["rev-parse", "HEAD"], cls.repo)
         run_git(["tag", "v0.0.1-frozen"], cls.repo)
         cls.commits = {}
-        for mode in ("pass", "fail", "sleep"):
+        for mode in ("pass", "fail", "sleep", "flow"):
             run_git(["checkout", "-q", "-B", f"rc-{mode}", cls.base_commit], cls.repo)
-            (cls.repo / "mode.txt").write_text(mode + "\n", encoding="utf-8", newline="\n")
+            (cls.repo / "mode.txt").write_text(("pass" if mode == "flow" else mode) + "\n", encoding="utf-8", newline="\n")
+            if mode == "flow":                     # the only commit that ships a FLOW test under tests/ha
+                (cls.repo / "tests" / "ha").mkdir(parents=True)
+                (cls.repo / "tests" / "ha" / "test_flow_json.py").write_text(FLOW_TEST, encoding="utf-8", newline="\n")
+                run_git(["add", "-A"], cls.repo)
             run_git(["commit", "-q", "--allow-empty", "-am", f"rc {mode}"], cls.repo)
             cls.commits[mode] = run_git(["rev-parse", "HEAD"], cls.repo)
         run_git(["checkout", "-q", "main"], cls.repo)
@@ -160,7 +243,7 @@ class FakeDeliveries(unittest.TestCase):
     # -- builders --------------------------------------------------------------------------------------------------------
     def make(self, mode="pass", *, delta=False, source="bundle", script=RUN_SH, lock="pytest==9.0.3\n",
              workflow_sha=None, extra=None, inbox_commit=None, inbox_sha=None, ref=None, commit_txt=None,
-             with_copy=True, mutate=None):
+             with_copy=True, mutate=None, files=None):
         type(self).n += 1
         root = self.tmp / f"case{self.n}"
         d = root / "deliveries" / f"rc.{self.n}"
@@ -191,6 +274,8 @@ class FakeDeliveries(unittest.TestCase):
         (d / "HA_WORKFLOW.sha256").write_text(f"{wsha}  .github/workflows/tests.yml\n", encoding="utf-8", newline="\n")
         if with_copy:
             (d / "HA_WORKFLOW.yml").write_text(WORKFLOW, encoding="utf-8", newline="\n")
+        for name, text in (files or {}).items():          # listed in CHECKSUMS.sha256 (part of the delivery)
+            (d / name).write_text(text, encoding="utf-8", newline="\n")
         for name, text in (extra or {}).items():
             (d / name).write_text(text, encoding="utf-8", newline="\n")
         lines = "".join(f"{sha(p)}  {p.name}\n" for p in sorted(d.iterdir()) if p.name not in (extra or {}))
@@ -205,11 +290,34 @@ class FakeDeliveries(unittest.TestCase):
                          + " | unrelated\n" + line + "\n", encoding="utf-8", newline="\n")
         return root, d, inbox
 
-    def run_tool(self, root, d, inbox, *extra, run_id="r1"):
-        args = [str(d), "--inbox", str(inbox), "--work-root", str(root / "work"), "--run-id", run_id,
+    def make_addendum(self, root, inbox, files, *, announce=True, mutate=None, name="addendum-rc"):
+        a = root / "addenda" / name
+        a.mkdir(parents=True)
+        for n, text in files.items():
+            (a / n).write_text(text, encoding="utf-8", newline="\n")
+        (a / "CHECKSUMS.sha256").write_text("".join(f"{sha(p)}  {p.name}\n" for p in sorted(a.iterdir())),
+                                             encoding="utf-8", newline="\n")
+        if announce:
+            with open(inbox, "a", encoding="utf-8", newline="\n") as fh:
+                fh.write(f"2026-12-09 11:00:00 +02:00 | fake-docs | docs | {sha(a / 'CHECKSUMS.sha256')} | "
+                         f"addenda/{name} - FLOW.json\n")
+        if mutate:
+            mutate(a)
+        return a
+
+    def inbox_fields(self, out):
+        line = (out / "INBOX_LINE.txt").read_text(encoding="utf-8").strip()
+        f = [x.strip() for x in line.split(" | ")]
+        self.assertEqual(len(f), 5, line)
+        self.assertEqual(f[3], sha(out / "RESULT.json"))
+        return f[4]
+
+    def run_tool(self, root, d, inbox, *extra, run_id="r1", work_root=None):
+        work_root = Path(work_root) if work_root else root / "work"
+        args = [str(d), "--inbox", str(inbox), "--work-root", str(work_root), "--run-id", run_id,
                 "--delivery-name", d.parent.name + "/" + d.name] + list(extra)
         code = rva.main(args)
-        out = root / "work" / run_id / "result"
+        out = work_root / run_id / "result"
         result = json.loads((out / "RESULT.json").read_text(encoding="utf-8"))
         return code, result, out
 
@@ -228,6 +336,9 @@ class FakeDeliveries(unittest.TestCase):
         self.assertTrue((out / "INBOX_LINE.txt").read_text(encoding="utf-8").count(" | ") == 4)
         self.assertFalse((root / "work" / "r1" / "box" / "evidence").exists())
 
+
+@unittest.skipUnless(HAVE_GIT, "git is not installed")
+class FakeDeliveries(_Fixture, unittest.TestCase):
     # -- end to end (isolation none) -------------------------------------------------------------------------------------
     def test_end_to_end_pass_is_review_without_isolation(self):
         root, d, inbox = self.make("pass")
@@ -243,7 +354,12 @@ class FakeDeliveries(unittest.TestCase):
         ju = {j["path"]: j for j in res["collected"]["junit"]}
         self.assertEqual((ju["regression-ha.xml"]["tests"], ju["regression-ha.xml"]["failures"]), (3, 0))
         self.assertEqual(res["parity"]["verdict"], "match", res["parity"])
-        self.assertEqual(res["collected"]["vendor_sha256sums"], {"checked": 4, "mismatch": []})
+        vs = res["collected"]["vendor_sha256sums"]
+        self.assertEqual((vs["listed"], vs["matching"], vs["missing"], vs["changed"], vs["not_collectable"]),
+                         (4, 4, [], [], []))
+        self.assertEqual([m["manifest"] for m in res["collected"]["manifests"]], ["SHA256SUMS"])
+        self.assertNotIn("post_steps", [k for k, v in res.items() if v])           # nothing asked, nothing run
+        self.assertNotIn("flow", res)
         self.assertTrue((out / "artifacts" / "fixtures" / "SOURCES.json").is_file())   # vendor-listed, any type
         self.assertTrue(res["delivery_unchanged"])
         self.assertEqual(before, {p.name: (sha(p), p.stat().st_mtime_ns) for p in d.iterdir()})
@@ -398,6 +514,191 @@ class FakeDeliveries(unittest.TestCase):
         self.assertEqual(p["verdict"], "mismatch")
         self.assertEqual(rva.workflow_parity(WORKFLOW, "no-such-job", RUN_SH)["verdict"], "job-not-found")
 
+    # -- post-steps, FLOW, missing artefacts (added for the next vendor round) ---------------------------------------------
+    def test_post_step_and_flow_end_to_end(self):
+        root, d, inbox = self.make("flow", files={"compare_wire.sh": POST_SH, "FLOW.json": flow_json()})
+        code, res, out = self.run_isolation_none(root, d, inbox, "--arx-repo", str(self.repo),
+                                                 "--post-step", "compare_wire.sh")
+        log = (out / "harness.log").read_text(encoding="utf-8", errors="replace")
+        self.assertEqual(res["run"]["exit_code"], 0, log)
+        ps = res["post_steps"][0]
+        self.assertEqual((ps["name"], ps["args"], ps["result"], ps["exit_code"]),
+                         ("compare_wire.sh", ["source", "evidence"], "PASS", 0), log)
+        self.assertEqual(ps["sha256"], sha(d / "compare_wire.sh"))
+        self.assertEqual(ps["unit"], "r1-post1")
+        # exactly the post-step's files: not the main script's evidence, not its worktree, not the flow's files
+        self.assertEqual(sorted(o["path"] for o in ps["outputs"]),
+                         ["wire/SHA256SUMS", "wire/after.json", "wire/before.json", "wire/wire.log", "wire/wire.xml"])
+        for o in ps["outputs"]:
+            self.assertEqual(sha(out / "artifacts" / o["path"]), o["sha256"])
+        self.assertEqual(next(o for o in ps["outputs"] if o["path"] == "wire/wire.xml")["tests"], 1)
+        man = (out / "POST_STEP_1_SHA256SUMS").read_text(encoding="utf-8")
+        self.assertEqual(sorted(man.splitlines()), sorted(f"{o['sha256']}  {o['path']}" for o in ps["outputs"]))
+        self.assertEqual(ps["outputs_manifest_sha256"], sha(out / "POST_STEP_1_SHA256SUMS"))
+        rows = {m["manifest"]: m for m in res["collected"]["manifests"]}
+        self.assertEqual(sorted(rows), ["SHA256SUMS", "wire/SHA256SUMS"])
+        self.assertEqual((rows["wire/SHA256SUMS"]["listed"], rows["wire/SHA256SUMS"]["matching"]), (4, 4))
+        # FLOW: verified by the delivery's CHECKSUMS.sha256, the test found by discovery, run as ARX-FLOW
+        fl = res["flow"]
+        self.assertEqual((fl["result"], fl["tests"], fl["sha256"]), ("PASS", ["tests/ha/test_flow_json.py"],
+                                                                     sha(d / "FLOW.json")), log)
+        self.assertTrue(fl["found_by"].startswith("discovery"))
+        self.assertIn("delivery CHECKSUMS.sha256", fl["verified_by"])
+        ju = {j["path"]: j for j in res["collected"]["junit"]}
+        self.assertEqual((ju["arx-flow/FLOW.xml"]["tests"], ju["arx-flow/FLOW.xml"]["failures"]), (1, 0))
+        self.assertTrue((out / "artifacts" / "arx-flow" / "flow.log").is_file())
+        jobs = {j["name"]: j["result"] for j in res["jobs"]}
+        self.assertEqual(jobs, {"full_ha": "PASS", "previous_provider": "NOT_RUN", "post:compare_wire.sh": "PASS",
+                                "flow:ARX-FLOW": "PASS"})
+        self.assertEqual(res["verdict"], "REVIEW")                  # isolation none: never PASS
+        self.assertTrue(res["delivery_unchanged"])
+        s = self.inbox_fields(out)
+        self.assertIn("jobs full_ha=PASS previous_provider=NOT_RUN post:compare_wire.sh=PASS flow:ARX-FLOW=PASS", s)
+        self.assertIn("post-step compare_wire.sh source,evidence PASS (exit 0", s)
+        self.assertIn(f"5 output files, POST_STEP_1_SHA256SUMS {ps['outputs_manifest_sha256']}", s)
+        self.assertIn(f"wire/wire.xml {ju['wire/wire.xml']['sha256']} (tests=1 failures=0 errors=0 skipped=0)", s)
+        self.assertIn(f"vendor wire/SHA256SUMS {rows['wire/SHA256SUMS']['sha256']}: 4 listed, all present and matching", s)
+        self.assertIn(f"FLOW.json {sha(d / 'FLOW.json')} verified by delivery CHECKSUMS.sha256", s)
+        self.assertIn("flow ARX-FLOW=PASS (tests/ha/test_flow_json.py, found by discovery", s)
+        self.assertIn(f"arx-flow/FLOW.xml {ju['arx-flow/FLOW.xml']['sha256']} tests=1", s)
+        self.assertIn("## Post-steps", (out / "SUMMARY.md").read_text(encoding="utf-8"))
+        self.assertFalse((root / "work" / "r1" / "box" / "evidence" / "wire" / "before-source").exists())
+        self.assertFalse((root / "work" / "r1" / "box" / "evidence" / "venv").exists())     # cleaned
+
+    def test_post_step_failure_and_its_missing_file(self):
+        root, d, inbox = self.make("pass", files={"compare_wire.sh": POST_SH_MISSING_AND_FAIL})
+        code, res, out = self.run_isolation_none(root, d, inbox, "--post-step", "compare_wire.sh:source,evidence")
+        ps = res["post_steps"][0]
+        self.assertEqual((ps["result"], ps["exit_code"]), ("FAIL", 3))
+        self.assertEqual((res["verdict"], code), ("FAIL", rva.EXIT_FAIL))
+        self.assertIn("job post:compare_wire.sh fail (status 3)", " ".join(res["reasons"]))
+        rows = {m["manifest"]: m for m in res["collected"]["manifests"]}
+        self.assertEqual(rows["wire/SHA256SUMS"]["missing"], ["wire/never.json"])
+        s = self.inbox_fields(out)
+        self.assertIn("post:compare_wire.sh=FAIL", s)
+        self.assertIn("5 listed, 4 matching, missing [wire/never.json]", s)
+
+    def test_main_script_missing_changed_and_odd_names(self):
+        extra = ('echo "' + "0" * 64 + '  extra/VECTORS.json" >> "$evidence/SHA256SUMS"\n'
+                 'echo "' + "1" * 64 + '  odd|name.json" >> "$evidence/SHA256SUMS"\n'
+                 'echo changed >> "$evidence/fixtures/SOURCES.json"\n')
+        root, d, inbox = self.make("pass", script=RUN_SH.replace('exit "$st"', extra + 'exit "$st"'))
+        code, res, out = self.run_isolation_none(root, d, inbox)
+        vs = res["collected"]["vendor_sha256sums"]
+        self.assertEqual(vs["missing"], ["extra/VECTORS.json", "odd|name.json"])
+        self.assertEqual(vs["changed"], ["fixtures/SOURCES.json"])
+        self.assertEqual((vs["listed"], vs["matching"]), (6, 3))
+        s = self.inbox_fields(out)                                    # still 5 fields: '|' in a vendor path is neutralised
+        self.assertIn("6 listed, 3 matching, missing [extra/VECTORS.json, odd/name.json], "
+                      "changed [fixtures/SOURCES.json]", s)
+        self.assertIn("missing", (out / "SUMMARY.md").read_text(encoding="utf-8"))
+
+    def test_missing_artefacts_turn_a_pass_into_review(self):
+        res = {"run": {"exit_code": 0}, "jobs": [], "parity": {"verdict": "match"}, "isolation": {"mode": "landlock"},
+               "collected": {"junit": [{"path": "a.xml", "failures": 0, "errors": 0}],
+                             "manifests": [{"manifest": "SHA256SUMS", "listed": 2, "matching": 1, "missing": ["b.json"],
+                                            "changed": [], "not_collectable": []}]}}
+        verdict, reasons = rva.decide(res)
+        self.assertEqual(verdict, "REVIEW")
+        self.assertIn("missing [b.json]", " ".join(reasons))
+        res["collected"]["manifests"][0].update(missing=[], matching=2)
+        self.assertEqual(rva.decide(res)[0], "PASS")
+
+    def test_post_step_and_flow_not_run_after_a_timeout(self):
+        root, d, inbox = self.make("sleep", files={"compare_wire.sh": POST_SH, "FLOW.json": flow_json()})
+        code, res, out = self.run_isolation_none(root, d, inbox, "--timeout-min", "0.08", "--post-step", "compare_wire.sh",
+                                                 "--flow-test", "tests/ha/test_flow_json.py")
+        self.assertEqual(res["verdict"], "TIMEOUT")
+        self.assertEqual((res["post_steps"][0]["result"], res["post_steps"][0]["reason"]),
+                         ("NOT_RUN", "the main script timed out"))
+        self.assertEqual(res["flow"]["result"], "NOT_RUN")
+        s = self.inbox_fields(out)
+        self.assertIn("post-step compare_wire.sh source,evidence NOT_RUN (the main script timed out)", s)
+
+    def test_flow_without_a_test_is_not_run_with_the_reason(self):
+        root, d, inbox = self.make("pass", files={"FLOW.json": flow_json()})
+        code, res, out = self.run_isolation_none(root, d, inbox)
+        self.assertEqual(res["flow"]["result"], "NOT_RUN")
+        self.assertIn("no pytest test for FLOW.json in the commit", res["flow"]["reason"])
+        self.assertEqual(res["verdict"], "REVIEW")                   # a flow that did not run does not fail the run
+        s = self.inbox_fields(out)
+        self.assertIn("flow:ARX-FLOW=NOT_RUN", s)
+        self.assertIn("flow ARX-FLOW=NOT_RUN (no pytest test for FLOW.json in the commit", s)
+        self.assertFalse((out / "artifacts" / "arx-flow").exists())
+
+    def test_flow_failing_test_fails_the_run(self):
+        root, d, inbox = self.make("flow", files={"FLOW.json": flow_json("abort")})
+        code, res, _out = self.run_isolation_none(root, d, inbox)
+        self.assertEqual((res["flow"]["result"], res["flow"]["exit_code"]), ("FAIL", 1))
+        self.assertEqual(res["verdict"], "FAIL")
+        self.assertIn("arx-flow/FLOW.xml: 1 failure(s)", " ".join(res["reasons"]))
+
+    def test_flow_without_the_vendor_venv(self):
+        root, d, inbox = self.make("flow", script=RUN_SH.replace(VENV_LINE, ""), files={"FLOW.json": flow_json()})
+        code, res, _out = self.run_isolation_none(root, d, inbox)
+        self.assertEqual(res["flow"]["result"], "NOT_RUN")
+        self.assertIn("no interpreter at <evidence>/venv/bin/python", res["flow"]["reason"])
+
+    def test_flow_from_a_verified_addendum(self):
+        root, d, inbox = self.make("flow")
+        add = self.make_addendum(root, inbox, {"FLOW.json": flow_json(), "ACCEPTANCE.md": "# cases\n"})
+        code, res, out = self.run_isolation_none(root, d, inbox, "--addendum", str(add))
+        fl = res["flow"]
+        self.assertEqual(fl["result"], "PASS", (out / "harness.log").read_text(encoding="utf-8", errors="replace"))
+        self.assertEqual(fl["box_dir"], "addendum-1")
+        self.assertIn(f"addendum addendum-rc CHECKSUMS.sha256 {sha(add / 'CHECKSUMS.sha256')} (INBOX line fake-docs)",
+                      fl["verified_by"])
+        self.assertTrue(res["delivery_unchanged"])
+        self.assertIn("addendum addendum-rc: 3 files", " ".join(res["checks"]))
+        self.assertIn("verified by addendum addendum-rc CHECKSUMS.sha256", self.inbox_fields(out))
+
+    def test_addendum_refusals(self):
+        root, d, inbox = self.make("flow")
+        tampered = self.make_addendum(root, inbox, {"FLOW.json": flow_json()}, name="tampered",
+                                      mutate=lambda a: (a / "FLOW.json").write_text("{}", encoding="utf-8"))
+        # (its own content: an identical CHECKSUMS.sha256 would carry the sha256 the tampered one announced)
+        unannounced = self.make_addendum(root, inbox, {"FLOW.json": flow_json(variant="unannounced")}, name="unannounced",
+                                         announce=False)
+        nested = self.make_addendum(root, inbox, {"FLOW.json": flow_json()}, name="nested",
+                                    mutate=lambda a: (a / "sub").mkdir())
+        for i, (folder, needle) in enumerate(((tampered, "addendum tampered: FLOW.json: sha256"),
+                                              (unannounced, "addendum unannounced: no INBOX line carries"),
+                                              (nested, "addendum nested: sub: sub-directories are refused"))):
+            with self.subTest(needle=needle):
+                code, res, _out = self.run_tool(root, d, inbox, "--verify-only", "--addendum", str(folder),
+                                                run_id=f"ad{i}")
+                self.assertEqual((code, res["verdict"]), (rva.EXIT_REFUSED, "REFUSED"))
+                self.assertIn(needle, " ".join(res["reasons"]))
+
+    def test_flow_test_named_by_flow_json_or_cli(self):
+        root, d, inbox = self.make("flow", files={
+            "FLOW.json": flow_json(pytest="tests/ha/test_flow_json.py::test_flow_json_creates_one_entry")})
+        code, res, _out = self.run_tool(root, d, inbox, "--verify-only")
+        self.assertEqual(res["verdict"], "VERIFIED_NOT_RUN", res["reasons"])
+        self.assertEqual((res["flow"]["tests"], res["flow"]["found_by"], res["flow"]["result"], res["flow"]["reason"]),
+                         (["tests/ha/test_flow_json.py::test_flow_json_creates_one_entry"], "FLOW.json pytest", "NOT_RUN",
+                          "--verify-only"))
+        code, res, _out = self.run_tool(root, d, inbox, "--verify-only", "--flow-test", "tests/ha/test_nope.py",
+                                        run_id="r2")
+        self.assertIn("tests/ha/test_nope.py (no such file in the commit)", res["flow"]["reason"])
+        root, d, inbox = self.make("flow", files={"FLOW.json": flow_json(pytest="tests/ha/../../evil.py")})
+        code, res, _out = self.run_tool(root, d, inbox, "--verify-only")
+        self.assertIn("flow test rejected", res["flow"]["reason"])
+        root, d, inbox = self.make("flow", files={"FLOW.json": "[1, 2]\n"})
+        code, res, _out = self.run_tool(root, d, inbox, "--verify-only")
+        self.assertEqual(res["flow"]["reason"], "FLOW.json is not a JSON object")
+
+    def test_post_step_refusals(self):
+        self.assertRefused(self.make("pass"), "post-step compare_wire.sh is not a file of the delivery",
+                           "--post-step", "compare_wire.sh")
+        self.assertRefused(self.make("pass", files={"compare_wire.sh": POST_SH + "sudo true\n"}),
+                           "compare_wire.sh uses sudo", "--post-step", "compare_wire.sh")
+        root, d, inbox = self.make("pass", files={"compare_wire.sh": POST_SH})
+        code, res, out = self.run_tool(root, d, inbox, "--verify-only", "--post-step", "compare_wire.sh")
+        self.assertEqual(res["verdict"], "VERIFIED_NOT_RUN", res["reasons"])
+        self.assertEqual((res["post_steps"][0]["result"], res["post_steps"][0]["reason"]), ("NOT_RUN", "--verify-only"))
+        self.assertIn("post-step compare_wire.sh source,evidence NOT_RUN (--verify-only)", self.inbox_fields(out))
+
 
 class Units(unittest.TestCase):
     def test_extract_job_folded_and_env(self):
@@ -449,6 +750,67 @@ class Units(unittest.TestCase):
         finally:
             sandbox_exec._arch = orig
 
+    def test_parse_post_step(self):
+        self.assertEqual(rva.parse_post_step("cmp.sh"), {"name": "cmp.sh", "args": ["source", "evidence"]})
+        self.assertEqual(rva.parse_post_step("cmp.sh:source,arx,evidence,python")["args"],
+                         ["source", "arx", "evidence", "python"])
+        for bad in ("cmp.py", "../cmp.sh", "cmp.sh:source,home", "cmp.sh:", "run_ha_acceptance.sh"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                rva.parse_post_step(bad)
+        for argv in (["--post-step", "x.py"], ["--post-step", "a.sh", "--post-step", "a.sh"],
+                     ["--flow-test", "tests/other/test_x.py"], ["--flow-python", "../venv/bin/python"]):
+            with self.subTest(argv=argv), self.assertRaises(SystemExit):
+                rva.parse_args(["d", "--inbox", "i", "--work-root", "w", *argv])
+
+    def test_check_manifest_classifies_every_listed_file(self):
+        with tempfile.TemporaryDirectory() as t:
+            ev = Path(t) / "evidence"
+            (ev / "sub").mkdir(parents=True)
+            (ev / "sub" / "ok.txt").write_text("ok", encoding="utf-8")
+            (ev / "sub" / "dir").mkdir()
+            (Path(t) / "outside.txt").write_text("x", encoding="utf-8")
+            lines = [f"{sha(ev / 'sub' / 'ok.txt')}  ok.txt", "0" * 64 + "  gone.txt", "0" * 64 + "  dir",
+                     "0" * 64 + "  ../../outside.txt", "garbage line"]
+            if os.name == "posix":
+                os.symlink(ev / "sub" / "ok.txt", ev / "sub" / "link.txt")
+                lines.append(f"{sha(ev / 'sub' / 'ok.txt')}  link.txt")
+            (ev / "sub" / "SHA256SUMS").write_text("\n".join(lines) + "\n", encoding="utf-8")
+            row, files = rva.check_manifest(ev, ev / "sub" / "SHA256SUMS")
+            self.assertEqual(row["manifest"], "sub/SHA256SUMS")
+            self.assertEqual((row["listed"], row["matching"], row["missing"], row["changed"]),
+                             (len(lines) - 1, 1, ["sub/gone.txt"], []))
+            nc = row["not_collectable"]
+            self.assertIn("sub/dir (not a regular file)", nc)
+            self.assertIn("sub/../../outside.txt (outside the evidence directory)", nc)
+            if os.name == "posix":
+                self.assertIn("sub/link.txt (symbolic link)", nc)
+            self.assertEqual([p.name for p in files], ["ok.txt"])
+            self.assertIn("missing [sub/gone.txt]", rva.manifest_text(row))
+
+    def test_discover_flow_tests(self):
+        with tempfile.TemporaryDirectory() as t:
+            src = Path(t)
+            (src / "tests" / "ha" / "flows").mkdir(parents=True)
+            (src / "tests" / "ha" / "test_other.py").write_text("def test_x(): pass\n", encoding="utf-8")
+            r = rva.discover_flow_tests(src, {}, [])
+            self.assertEqual(r["tests"], [])
+            self.assertIn("no pytest test for FLOW.json", r["reason"])
+            (src / "tests" / "ha" / "flows" / "test_cfg_flow.py").write_text("# reads FLOW.json\n", encoding="utf-8")
+            (src / "tests" / "ha" / "helper.py").write_text("# FLOW.json but not a test file\n", encoding="utf-8")
+            r = rva.discover_flow_tests(src, {}, [])
+            self.assertEqual(r["tests"], ["tests/ha/flows/test_cfg_flow.py"])
+            r = rva.discover_flow_tests(src, {"pytest": ["tests/ha/test_other.py::test_x"]}, [])
+            self.assertEqual((r["tests"], r["found_by"]), (["tests/ha/test_other.py::test_x"], "FLOW.json pytest"))
+            r = rva.discover_flow_tests(src, {"pytest": 5}, [])
+            self.assertIn("not a node id", r["reason"])
+            r = rva.discover_flow_tests(src, {"pytest": "tests/ha/test_other.py"}, ["tests/ha/flows/test_cfg_flow.py"])
+            self.assertEqual(r["found_by"], "--flow-test")
+
+    def test_flow_script_passes_node_ids_as_arguments(self):
+        self.assertIn('-- "$@"', rva.FLOW_SCRIPT)                   # node ids never become script text
+        self.assertIn("exit 97", rva.FLOW_SCRIPT)
+        self.assertEqual(rva.FLOW_NO_PYTHON, 97)
+
     def test_inbox_line_regex(self):
         m = rva.INBOX_LINE.match("2026-12-08 23:51:49 +02:00 | v | source | " + "a" * 64 + " | x/rc.21 - HEAD y")
         self.assertIsNotNone(m)
@@ -479,6 +841,64 @@ class LinuxSandbox(unittest.TestCase):
             p = subprocess.run(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120)
             self.assertNotEqual(p.returncode, 0, p.stdout)
             self.assertIn(b"Permission denied", p.stdout)
+
+
+@unittest.skipUnless(HAVE_GIT and sys.platform.startswith("linux") and os.environ.get("WKA_SELFTEST_SYSTEMD") == "1",
+                     "runner only: the real isolation (systemd-run units); set WKA_SELFTEST_SYSTEMD=1 on an IDLE runner")
+class RunnerIsolated(_Fixture, unittest.TestCase):
+    """Post-step + FLOW group + vendor SHA256SUMS report through the REAL sandbox (landlock, and the dedicated user when
+    WKA_SELFTEST_SYSTEM_USER + WKA_SELFTEST_WORK_ROOT are set). Phase 1 is skipped (--network pip-online: no PyPI needed);
+    the network rules are covered by the end-to-end runs in the doc. NOT run on the PC."""
+
+    def check_run(self, res, out):
+        if res["verdict"] == "NOT_RUN":
+            self.skipTest("NOT_RUN: " + "; ".join(res["reasons"]))
+        log = (out / "harness.log").read_text(encoding="utf-8", errors="replace")
+        self.assertEqual(res["verdict"], "PASS", (res["reasons"], log[-4000:]))
+        ps = res["post_steps"][0]
+        self.assertEqual((ps["result"], ps["exit_code"]), ("PASS", 0), log[-4000:])
+        self.assertEqual(sorted(o["path"] for o in ps["outputs"]),
+                         ["wire/SHA256SUMS", "wire/after.json", "wire/before.json", "wire/wire.log", "wire/wire.xml"])
+        self.assertEqual(res["flow"]["result"], "PASS", log[-4000:])
+        self.assertEqual({j["name"]: j["result"] for j in res["jobs"]},
+                         {"full_ha": "PASS", "previous_provider": "NOT_RUN", "post:compare_wire.sh": "PASS",
+                          "flow:ARX-FLOW": "PASS"})
+        self.assertEqual(sorted(m["manifest"] for m in res["collected"]["manifests"]), ["SHA256SUMS", "wire/SHA256SUMS"])
+        self.assertTrue(all(not rva.manifest_problems(m) for m in res["collected"]["manifests"]))
+        s = self.inbox_fields(out)
+        self.assertIn("post:compare_wire.sh=PASS flow:ARX-FLOW=PASS", s)
+        self.assertIn("flow ARX-FLOW=PASS", s)
+        return log
+
+    @unittest.skipUnless(sys.platform.startswith("linux") and sandbox_exec.landlock_abi() >= 4, "Landlock ABI >= 4 only")
+    def test_post_step_and_flow_landlock(self):
+        root, d, inbox = self.make("flow", files={"compare_wire.sh": POST_SH, "FLOW.json": flow_json()})
+        code, res, out = self.run_tool(root, d, inbox, "--isolation", "landlock", "--network", "pip-online",
+                                       "--python", sys.executable, "--arx-repo", str(self.repo), "--memory-max", "1G",
+                                       "--timeout-min", "10", "--post-step", "compare_wire.sh")
+        log = self.check_run(res, out)
+        self.assertIn("systemd-run --user", log)
+        self.assertEqual(code, rva.EXIT_PASS)
+
+    @unittest.skipUnless(os.environ.get("WKA_SELFTEST_SYSTEM_USER") and os.environ.get("WKA_SELFTEST_WORK_ROOT"),
+                         "set WKA_SELFTEST_SYSTEM_USER (e.g. wiskeyrun) and WKA_SELFTEST_WORK_ROOT (its runs/ folder)")
+    def test_post_step_and_flow_system_user(self):
+        root, d, inbox = self.make("flow", files={"compare_wire.sh": POST_SH, "FLOW.json": flow_json()})
+        for dirpath, _dirs, files in os.walk(self.repo):          # the dedicated user reads the Arx stand-in (alternates)
+            os.chmod(dirpath, 0o755)
+            for f in files:
+                os.chmod(os.path.join(dirpath, f), 0o644)
+        work_root = Path(os.environ["WKA_SELFTEST_WORK_ROOT"])
+        run_id = f"wkha-selftest-{os.getpid()}"
+        self.addCleanup(lambda: rmtree(work_root / run_id) if (work_root / run_id).exists() else None)
+        code, res, out = self.run_tool(root, d, inbox, "--isolation", "system-user", "--system-user",
+                                       os.environ["WKA_SELFTEST_SYSTEM_USER"], "--network", "pip-online",
+                                       "--python", sys.executable, "--arx-repo", str(self.repo), "--memory-max", "1G",
+                                       "--timeout-min", "10", "--post-step", "compare_wire.sh", run_id=run_id,
+                                       work_root=work_root)
+        log = self.check_run(res, out)
+        self.assertIn("--uid=" + os.environ["WKA_SELFTEST_SYSTEM_USER"], log)
+        self.assertEqual(code, rva.EXIT_PASS)
 
 
 if __name__ == "__main__":
