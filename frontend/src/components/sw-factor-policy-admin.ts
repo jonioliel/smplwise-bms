@@ -13,7 +13,7 @@ import type { DropdownChange } from './sw-dropdown';
 import type { SegmentedChange } from './sw-segmented';
 import { describeError, get, patch } from '../api/client';
 import { onRemote, session } from '../api/session';
-import type { Me } from '../api/types';
+import { systemAdminOf } from '../api/system-admin';
 import { deviceKeyEnrolment, factorPolicy, PHONE_KEY_APP_VERSION, POLICY_VALUES, type Compliance, type FactorPolicy, type Person, type PolicyValue } from '../api/factor-screens';
 import { settingsStyles } from '../styles/settings';
 import { tr } from '../i18n/msg/mfa';
@@ -69,21 +69,6 @@ const CHANNEL_LABEL: Record<'any' | 'local', () => string> = {
   any: () => tr('מכל מקום'),
   local: () => tr('רק מהרשת המקומית'),
 };
-
-/** MFA-RESET-CHANNEL-UI-2520: is the signed-in user a system administrator, as rbac.is_system_admin decides it (an installation-wide
- * `system_admin` allow-binding, direct or through a group, and no installation-wide deny of it; never an Arx-only identity)? Only the
- * screen's hint: the server checks again and refuses (403, audited) anyone else. Without a session (the static preview) - yes. */
-function systemAdminOf(me: Pick<Me, 'user' | 'bindings'> | null): boolean {
-  if (!me) return true;
-  if (me.user.id.startsWith('l_')) return false;
-  let admin = false;
-  for (const b of me.bindings ?? []) {
-    if (b.role_id !== 'system_admin' || b.scope_type !== 'installation' || b.scope_id !== '*') continue;
-    if (b.effect === 'deny') return false;
-    admin = true;
-  }
-  return admin;
-}
 
 /**
  * MFA-SCREENS-2510 (slice 11 of the second-factor train): הגדרות › משתמשים והרשאות › אימות דו־שלבי. The sign-in factor policy of slice 5

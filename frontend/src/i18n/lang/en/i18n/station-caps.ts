@@ -32,6 +32,12 @@ export const en = {
     fallback: 'The station’s capabilities could not be read. Actions are shown as before.',
     strict: 'The station’s capabilities could not be read. Actions that depend on them are hidden until a read succeeds.',
   },
+  setting: {
+    label: 'When a station’s capabilities cannot be read, show only what was actually read',
+    text: 'Off (default): when the read fails and nothing was verified before, the door, talk and video buttons stay as before, with a note that the capabilities could not be read. On: actions that depend on the capabilities are hidden until a read succeeds. Capabilities already verified always decide. The switch is saved at once, without the save button. Only a system administrator changes this, and every change is logged.',
+    saved: 'Saved',
+    failed: 'The change was not saved',
+  },
   blocked: '{action} is not available at this station: {reason}',
   row: {
     title: 'Station capabilities',

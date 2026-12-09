@@ -38,6 +38,14 @@ const he = {
     fallback: 'לא ניתן היה לקרוא את יכולות העמדה. הפעולות מוצגות כמו קודם.',
     strict: 'לא ניתן היה לקרוא את יכולות העמדה. פעולות שתלויות ביכולות לא מוצגות עד שהקריאה תצליח.',
   },
+  /** STATION-CAPS-SETTING-2600: the system administrator's switch in Settings › תצוגת מסך התחנות. The switch is ON when the stored
+   * `access.station_caps_only_when_read` is `off` (strict): "show only what was actually read". */
+  setting: {
+    label: 'כשאי אפשר לקרוא את יכולות העמדה, להציג רק מה שנקרא בפועל',
+    text: 'כבוי (ברירת המחדל): כשהקריאה נכשלת ואין נתונים שנבדקו קודם, כפתורי הדלת, הדיבור והווידאו נשארים כמו קודם, עם הערה שהיכולות לא נקראו. מופעל: פעולות שתלויות ביכולות לא מוצגות עד שהקריאה מצליחה. יכולות שכבר נבדקו תמיד קובעות. המתג נשמר מיד, בלי כפתור השמירה. רק מנהל מערכת משנה, וכל שינוי נרשם ביומן.',
+    saved: 'נשמר',
+    failed: 'השינוי לא נשמר',
+  },
   /** "<action> לא זמין כאן: <reason>" */
   blocked: '{action} לא זמין בעמדה הזו: {reason}',
   /** The capability row of the station's details. */
