@@ -216,7 +216,7 @@ export class DevicesCameraPicker extends LitElement {
       inline-size: 16px;
       block-size: 16px;
       border: 1.5px solid var(--sw-border-strong, var(--sw-border));
-      border-radius: 4px;
+      border-radius: var(--sw-r-2xs); /* the radius scale, like the other check boxes (unit-token-lint) */
       display: grid;
       place-items: center;
       flex: none;

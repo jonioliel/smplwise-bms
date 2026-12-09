@@ -168,7 +168,8 @@ export class SystemSecurityWiskeyFeed extends LitElement {
     this.form = null;
   }
 
-  private patch(p: Partial<Form>): void {
+  /** a change to the draft form only; the server is reached by save() (the switches here are draft switches, not save-at-once) */
+  private editForm(p: Partial<Form>): void {
     if (this.form) this.form = { ...this.form, ...p };
   }
 
@@ -239,21 +240,21 @@ export class SystemSecurityWiskeyFeed extends LitElement {
     const lic = wpt(licenseNote(v), { last4: v.license_last4 ?? '' });
     return html`<div class="form" data-wf-form>
       <sw-field class="wide" label=${wpt('fUrl')} hint=${wpt('fUrlHint')}><input type="url" dir="ltr" inputmode="url" autocomplete="off" spellcheck="false"
-        data-wf-url .value=${f.url} @input=${(e: Event) => this.patch({ url: (e.target as HTMLInputElement).value })} /></sw-field>
+        data-wf-url .value=${f.url} @input=${(e: Event) => this.editForm({ url: (e.target as HTMLInputElement).value })} /></sw-field>
       <div class="wide"><sw-field label=${wpt('fLicense')}><input type="password" dir="ltr" autocomplete="new-password" spellcheck="false"
-        data-wf-license .value=${f.license} @input=${(e: Event) => this.patch({ license: (e.target as HTMLInputElement).value })} /></sw-field>
+        data-wf-license .value=${f.license} @input=${(e: Event) => this.editForm({ license: (e.target as HTMLInputElement).value })} /></sw-field>
         <p class="note" data-wf-license-state>${lic}</p></div>
       <sw-field label=${wpt('feedChannel')} hint=${v.lab_site ? '' : wpt('fChannelLabOnly')}><select data-wf-channel-select
-        @change=${(e: Event) => this.patch({ channel: (e.target as HTMLSelectElement).value === 'lab' ? 'lab' : 'stable' })}>
+        @change=${(e: Event) => this.editForm({ channel: (e.target as HTMLSelectElement).value === 'lab' ? 'lab' : 'stable' })}>
         <option value="stable" ?selected=${f.channel === 'stable'}>${wpt('ch_stable')}</option>
         <option value="lab" ?selected=${f.channel === 'lab'} ?disabled=${!v.lab_site}>${wpt('ch_lab')}</option></select></sw-field>
       <sw-field label=${wpt('fInterval')}><select data-wf-interval
-        @change=${(e: Event) => this.patch({ interval_h: Number((e.target as HTMLSelectElement).value) })}>
+        @change=${(e: Event) => this.editForm({ interval_h: Number((e.target as HTMLSelectElement).value) })}>
         ${intervalChoices(f.interval_h).map((n) => html`<option value=${n} ?selected=${n === f.interval_h}>${n === 0 ? wpt('intervalOff') : n === 1 ? wpt('intervalHour') : wpt('intervalHours', { n })}</option>`)}</select></sw-field>
       <label class="sw-line wide"><sw-toggle size="sm" labelHidden in-label label=${wpt('fAutoDownload')} data-wf-auto-download .checked=${f.auto_download}
-        @change=${(e: Event) => this.patch({ auto_download: toggled(e) })}></sw-toggle><span>${wpt('fAutoDownload')}</span></label>
+        @change=${(e: Event) => this.editForm({ auto_download: toggled(e) })}></sw-toggle><span>${wpt('fAutoDownload')}</span></label>
       <div class="wide"><label class="sw-line"><sw-toggle size="sm" labelHidden in-label label=${wpt('fAutoInstall')} data-wf-auto-install .checked=${f.auto_install}
-        @change=${(e: Event) => this.patch({ auto_install: toggled(e) })}></sw-toggle><span>${wpt('fAutoInstall')}</span></label>
+        @change=${(e: Event) => this.editForm({ auto_install: toggled(e) })}></sw-toggle><span>${wpt('fAutoInstall')}</span></label>
         <p class="note">${wpt('fAutoInstallHint')}</p></div>
       ${this.formError ? html`<p class="err-line wide" role="alert" data-wf-form-error>${this.formError}</p>` : nothing}
       <div class="foot wide">

@@ -283,7 +283,7 @@ export class SystemUnmapped extends LitElement {
       ${this.renderTruncated(d)}
       ${this.renderKinds(d)}
       ${p.rows.length ? html`<div class="rows" role="list">${p.rows.map((i) => this.renderRow(i))}</div>`
-        : html`<sw-state-panel compact bare icon="check" state="empty" heading=${this.showIgnored ? umt('emptyIgnored') : umt('empty')} hint=${this.showIgnored ? '' : umt('emptyHint')} data-unmapped-empty></sw-state-panel>`}
+        : html`<sw-state-panel icon="check" compact bare state="empty" heading=${this.showIgnored ? umt('emptyIgnored') : umt('empty')} hint=${this.showIgnored ? '' : umt('emptyHint')} data-unmapped-empty></sw-state-panel>`}
       <div class="foot">
         <sw-button size="sm" variant="ghost" data-unmapped-show-ignored @click=${() => { this.showIgnored = !this.showIgnored; this.kind = 'all'; this.page = 1; }}>
           ${this.showIgnored ? umt('showOpen') : umt('showIgnored', { n: d.ignored })}</sw-button>

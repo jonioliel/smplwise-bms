@@ -481,7 +481,7 @@ export class SystemLiveLogs extends LitElement {
     const p = pageOf(this.rows, this.page, per);
     return html`<sw-card heading=${llt('lines')} subheading=${llt('linesSub', { shown: this.matched })} data-logs-lines>
       ${p.rows.length ? html`<div class="rows" role="list">${p.rows.map((r) => this.renderRow(r))}</div>`
-        : html`<sw-state-panel compact bare icon="search" state="empty" heading=${llt('noLines')} hint=${llt('noLinesHint')} data-logs-empty></sw-state-panel>`}
+        : html`<sw-state-panel icon="search" compact bare state="empty" heading=${llt('noLines')} hint=${llt('noLinesHint')} data-logs-empty></sw-state-panel>`}
       <div class="foot">
         <span>${this.pollError ? html`<span role="status" data-logs-poll-error>${llt('pollFailed')}</span>` : nothing}</span>
         ${p.pages > 1 ? html`<sw-pager data-logs-pager .page=${p.page} .pages=${p.pages} @page-change=${(e: CustomEvent<{ page: number }>) => { this.page = e.detail.page; this.open = null; }}></sw-pager>` : nothing}
