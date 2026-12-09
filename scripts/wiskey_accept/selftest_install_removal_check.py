@@ -482,6 +482,14 @@ class TestPieces(unittest.TestCase):
             self.assertEqual(keep, ["homeassistant==2026.11.1", "aiohttp==3.14.5"])
             self.assertEqual(dropped, ["Hikvision_Intercom==2.0.1"])
 
+    def test_busy_guard_ignores_its_own_unit(self):
+        listing = ("wkha-rm-outer.service loaded active running /usr/bin/python3 ...\n"
+                   "wkha-rc21-outer.service loaded active running /usr/bin/python3 ...\n")
+        own = "0::/user.slice/user-1000.slice/user@1000.service/app.slice/wkha-rm-outer.service\n"
+        self.assertEqual(irc.foreign_units(listing, own), ["wkha-rc21-outer.service"])
+        self.assertEqual(irc.foreign_units(listing, "0::/user.slice/session-3.scope\n"),
+                         ["wkha-rm-outer.service", "wkha-rc21-outer.service"])
+
     def test_row_result(self):
         self.assertEqual(irc.row_result([], []), "PASS")
         self.assertEqual(irc.row_result(["x"], []), "PASS_AFTER_RESTART")

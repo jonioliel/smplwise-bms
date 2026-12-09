@@ -617,15 +617,26 @@ def read_driver_json(path):
 
 
 # --- runner state ---------------------------------------------------------------------------------------------------------
+def foreign_units(listing, own_cgroup):
+    """Unit names of a `systemctl list-units --plain --no-legend` listing, without the unit named in our own cgroup path."""
+    units = [ln.split()[0] for ln in listing.splitlines() if ln.strip()]
+    return [u for u in units if "/" + u not in own_cgroup]
+
+
 def other_runs_active():
+    """Active wkha* units (a vendor HA run or another check), except the unit this process itself runs in."""
     import subprocess
+    try:
+        own = Path("/proc/self/cgroup").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        own = ""
     busy = []
     for scope in ([], ["--user"]):
         try:
             p = subprocess.run(["systemctl", *scope, "list-units", "wkha*", "--state=active,activating,reloading",
                                 "--no-legend", "--plain"], check=False, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                timeout=30)
-            busy += [ln.split()[0] for ln in p.stdout.decode("utf-8", "replace").splitlines() if ln.strip()]
+            busy += foreign_units(p.stdout.decode("utf-8", "replace"), own)
         except (OSError, subprocess.TimeoutExpired):
             pass
     return busy

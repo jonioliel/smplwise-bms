@@ -185,7 +185,8 @@ exists yet; nothing of the vendor has been run by it.**
    under test. `arx_min` / `bridge_min` are recorded as info (the Arx screen checks them against the running Arx). The
    output is `VERIFY.txt` in the CLI's format. **A refused package is never extracted** (`REFUSED`, exit 2; a test
    asserts the synthetic config does not even exist). The delivered file is hashed again at the end (`package_unchanged`).
-2. **Runner guard** (Linux): no start while a `gate*` unit, Playwright **or another `wkha*` unit** (e.g. a vendor HA run)
+2. **Runner guard** (Linux): no start while a `gate*` unit, Playwright **or another `wkha*` unit** (e.g. a vendor HA run;
+   the unit the check itself runs in is excluded, read from `/proc/self/cgroup`)
    is active.
 3. **HA venv, offline** (sandboxed phase `venv`, no package code): `python3.14.10 -m venv`, then `pip install --no-index
    --find-links <wheelhouse> --prefer-binary -r <lock>` (+ the package manifest's `requirements`, constrained by the lock),
@@ -282,7 +283,7 @@ the same synthetic integration, clean and leaky, on the real HA 2026.11.1 with t
 Results (09.12, actually run):
 
 - PC (Windows 11, Python 3.12.10, cryptography 50.0.2): `python scripts/wiskey_accept/selftest_install_removal_check.py`
-  -> **23 run, 21 OK, 2 skipped** (the two real-HA tests: no HA on the PC). The existing harness self-test on the same
+  -> **24 run, 22 OK, 2 skipped** (the two real-HA tests: no HA on the PC). The existing harness self-test on the same
   branch: 33 run, OK, 4 skipped (unchanged by this work). A deliberate run of the real driver on the PC (no HA installed)
   ends `ERROR` "No module named 'homeassistant'" with every row `NOT_RUN` - the failure path, not an HA test.
 - Runner: **NOT_RUN** - the runner was busy with the 2.60 Playwright work, and a vendor HA run is waiting for it.
