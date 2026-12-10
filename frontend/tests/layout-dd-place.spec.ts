@@ -28,7 +28,7 @@ const VIEWPORTS = [
   { name: 'tablet', width: 1024, height: 768 },
   { name: 'mobile', width: 390, height: 844 },
 ] as const;
-type Viewport = (typeof VIEWPORTS)[number];
+type Viewport = { readonly name: string; readonly width: number; readonly height: number };
 
 interface Screen {
   id: string;
@@ -250,7 +250,13 @@ function assertLayout(f: Facts, s: Screen, vp: Viewport, asked: Place) {
   }
   if (effective === '4') {
     expect(right > f.vw / 2, `placement 4: ${span} in the start (right) half`).toBe(true);
-    if (sameRow) expect(left >= title.right, `placement 4: ${span} at the start edge, before the title ${fmt(title)}`).toBe(true);
+    // HEADER-ORDER-2620 (owner 10.12, the default): the title on the chips' row, right after them - the title or the control that starts
+    // its block (a back key, the area selector) at least DD_GAP after the last chip and not much more
+    expect(sameRow, `placement 4: ${span} on the title's row ${fmt(title)}`).toBe(true);
+    expect(left >= title.right, `placement 4: ${span} at the start edge, before the title ${fmt(title)}`).toBe(true);
+    const gap = Math.min(...[title, ...f.others.map((o) => o.r)].filter((o) => o.top < bottom && o.bottom > top && o.right <= left + 0.5).map((o) => left - o.right));
+    expect(gap, `placement 4: the title right after ${span}`).toBeGreaterThanOrEqual(DD_GAP - 1);
+    expect(gap, `placement 4: the title right after ${span}`).toBeLessThanOrEqual(48);
   }
 }
 
@@ -274,13 +280,28 @@ test('the declared fallbacks are the shell tables (DD_PLACE_DECLINED + _SCREENS)
   expect(FALLBACK).toEqual({ settings: [...new Set([...DD_PLACE_DECLINED.system, ...DD_PLACE_DECLINED_SCREENS['/system/tickets']])].sort() });
 });
 
-test('HEADER-ORDER-2620: an installation that never stored a placement gets 3 (right after the title)', async ({ page }) => {
+test('HEADER-ORDER-2620: an installation that never stored a placement gets 4 (the chips at the start edge, the title after them)', async ({ page }) => {
   const s = SCREENS[0];
   await stage(page, s, VIEWPORTS[0], 'unset');
   const f = await facts(page);
-  expect(f.place).toBe('3');
-  assertLayout(f, s, VIEWPORTS[0], '3');
+  expect(f.place).toBe('4');
+  assertLayout(f, s, VIEWPORTS[0], '4');
 });
+
+// HEADER-ORDER-2620 (owner 10.12): the default on a wide desktop and a laptop too - every swept screen keeps placement 4 (no fallback)
+for (const s of SCREENS) {
+  for (const vp of [
+    { name: 'desktop', width: 1920, height: 1080 },
+    { name: 'desktop', width: 1280, height: 800 },
+  ] as const) {
+    test(`HEADER-ORDER-2620: ${s.id} ${s.hash} at ${vp.width}px, the default placement`, async ({ page }) => {
+      await stage(page, s, vp, 'unset');
+      const f = await facts(page);
+      if (process.env.SW_DD_SHOTS) await page.screenshot({ path: `${process.env.SW_DD_SHOTS}/dd-${s.id}-default-${vp.width}.png` });
+      assertLayout(f, s, vp, '4');
+    });
+  }
+}
 
 test('HEADER-ORDER-2620: a stored placement is kept - an installation that stored 1 keeps its own row', async ({ page }) => {
   const s = SCREENS[0];

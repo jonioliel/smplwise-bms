@@ -206,6 +206,39 @@ export function ddHeader(screen: ParentNode, band: number): { title: DdBox | nul
   return { title: h1 ? textBox(h1) : null, titleEl: h1, obstacles };
 }
 
+/** HEADER-ORDER-2620: an element's text line by line (the range's fragments grouped by their line), in reading order. */
+export function textLines(el: Element): DdBox[] {
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  return lineBoxes([...range.getClientRects()]);
+}
+
+/** Fragments (DOMRect-like) grouped into lines: one box a line, fragments whose vertical centres lie within half a line of each other. */
+export function lineBoxes(frags: readonly DdBox[]): DdBox[] {
+  const lines: DdBox[] = [];
+  for (const f of frags) {
+    if (f.right - f.left <= 0 || f.bottom - f.top <= 0) continue;
+    const mid = (f.top + f.bottom) / 2;
+    const line = lines.find((l) => Math.abs((l.top + l.bottom) / 2 - mid) < (l.bottom - l.top) / 2);
+    if (!line) lines.push({ left: f.left, right: f.right, top: f.top, bottom: f.bottom });
+    else {
+      line.left = Math.min(line.left, f.left);
+      line.right = Math.max(line.right, f.right);
+      line.top = Math.min(line.top, f.top);
+      line.bottom = Math.max(line.bottom, f.bottom);
+    }
+  }
+  return lines.sort((a, b) => a.top - b.top);
+}
+
+/** HEADER-ORDER-2620 (placement 4, the default): a title drawn on more than one line beside the chips at the start edge, which would fit on
+ * one line in its own width plus the chips' reserve (`room`), has no room on that row - only the chips made it wrap. A title that wraps
+ * even without them is the page's own business. */
+export function squeezedTitle(lines: readonly DdBox[], room: number): boolean {
+  if (lines.length < 2) return false;
+  return lines.reduce((s, l) => s + (l.right - l.left), 0) <= room - 4;
+}
+
 /** An element's text as a box (a range over its contents), or null when it draws no text. */
 export function textBox(el: Element): DdBox | null {
   const range = document.createRange();

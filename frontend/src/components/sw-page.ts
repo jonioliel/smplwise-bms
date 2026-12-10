@@ -1,4 +1,4 @@
-import { LitElement, html, css } from 'lit';
+import { LitElement, html, css, type PropertyValues } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import './sw-icon';
 import './sw-button';
@@ -30,6 +30,10 @@ export class SwPage extends LitElement {
    * shell's hanging chips (--sw-float-reserve) applies to the title's row only, not to theirs - and wrap among themselves only when even
    * that row is too short. Unset: the header is unchanged. */
   @property({ type: Boolean, reflect: true, attribute: 'actions-inline' }) actionsInline = false;
+  /** HEADER-ORDER-2620 (ported from the CAMWALL-R2 mockup, opt-in): with actionsInline, the actions always take their own row under the
+   * title, flush at the start edge (`data-actions="stack"`, not measured); the title's row holds the title and the shell's hanging chips
+   * only. Unset: measured as above. */
+  @property({ type: Boolean, reflect: true, attribute: 'actions-stack' }) actionsStack = false;
   private actionsRo: ResizeObserver | null = null;
   private actionsSeen: Element[] = [];
   /** REVIEW-2600C L1: the frame the next fit runs in (0 = none pending). */
@@ -90,6 +94,8 @@ export class SwPage extends LitElement {
       box-sizing: border-box;
       min-inline-size: 0;
       max-inline-size: 100%;
+      /* placement 4: at least as tall as the chips hanging at its start (--sw-dd-lead-h, the shell's; 0 otherwise) */
+      min-block-size: var(--sw-dd-lead-h, 0);
       padding-inline-start: var(--sw-lead-reserve, 0px);
       padding-block-end: var(--sw-dd-under-room, 0px);
     }
@@ -228,9 +234,11 @@ export class SwPage extends LitElement {
     }
   `;
 
-  protected updated(): void {
-    if (this.actionsInline) this.watchActions();
-    else if (this.actionsRo) this.unwatchActions();
+  protected updated(changed: PropertyValues): void {
+    if (this.actionsInline) {
+      this.watchActions();
+      if (changed.has('actionsStack')) this.scheduleFit();
+    } else if (this.actionsRo) this.unwatchActions();
   }
 
   /** REVIEW-2600C L2: a page moved in the document (a re-parent, a screen cache, the development HMR path) watches its actions again -
@@ -300,6 +308,10 @@ export class SwPage extends LitElement {
     const actions = root.querySelector<HTMLElement>('.actions');
     const slot = root.querySelector<HTMLSlotElement>('slot[name="actions"]');
     if (!header || !head || !actions || !slot) return;
+    if (this.actionsStack) {
+      if (this.getAttribute('data-actions') !== 'stack') this.setAttribute('data-actions', 'stack');
+      return;
+    }
     const px = (v: string) => parseFloat(v) || 0;
     const hs = getComputedStyle(header);
     const ds = getComputedStyle(head);

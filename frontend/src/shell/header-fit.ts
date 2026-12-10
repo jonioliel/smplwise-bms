@@ -1,6 +1,6 @@
 import type { ReactiveController, ReactiveControllerHost } from 'lit';
 import { DD_ROOM_EVENT } from '../components/page-actions-fit';
-import { DD_CHIPS, DD_COLLIDE_MS, DD_FIT_FRAMES, DD_FIT_STABLE, DD_GAP, DD_TITLE_WAIT_MS, DD_UNDER_WAIT_MS, afterTitle, ddHeader, textBox, type DdBox } from './dd-place-fit';
+import { DD_CHIPS, DD_COLLIDE_MS, DD_FIT_FRAMES, DD_FIT_STABLE, DD_GAP, DD_TITLE_WAIT_MS, DD_UNDER_WAIT_MS, afterTitle, ddHeader, squeezedTitle, textBox, textLines, type DdBox } from './dd-place-fit';
 
 /**
  * CR-SHELL-TIMERS-2439 (review 07:F14, 07:F24): the header-fit logic of the shell (`fitDd` and its bookkeeping), moved out of
@@ -273,8 +273,10 @@ export class HeaderFit implements ReactiveController {
   /** Placements 2-4 put the chips on the page's first row. This measures that row (the title as a text range, and every control of the
    * screen's top rows: buttons, links, fields, selectors, tabs, headings, through the shadow roots - ddHeader) and the floating corner:
    *   - 2: publishes the corner's extent (--sw-dd-float-end) and the chips' own (--sw-dd-end, read as the pages' --sw-float-reserve);
-   *   - 3: places the chips right after the title (the title plus a control that wraps it, such as the devices area selector), moving on
-   *     past any control already there to the first free gap of the row (--sw-dd-title-offset);
+   *   - 3: places the chips right after the title (the title plus a control that wraps it, such as the devices area selector, and the icon
+   *     keys attached to it) - or on the row under the title at its start edge when there is no room there (--sw-dd-title-offset,
+   *     data-dd-row; HEADER-ORDER-2620: never further along the row);
+   *   - 4: a title the start-edge chips' reserve made wrap counts as a collision (HEADER-ORDER-2620);
    *   - every placement: when a chip still overlaps the title, a control or the corner (or leaves the viewport) for DD_COLLIDE_MS, the route
    *     falls back to the own row (data-dd-fallback="collision"), so nothing is ever covered. */
   private pass(): FitPass {
@@ -311,6 +313,12 @@ export class HeaderFit implements ReactiveController {
     // actions-inline, the stack mode, reads it as --sw-dd-hang-h)
     set('--sw-dd-chip-h', Math.max(...chips.map((c) => c.height)));
     const { title, titleEl, obstacles } = ddHeader(screen, band);
+    // HEADER-ORDER-2620 (placement 4, the default): the title beside the start-edge chips must fit on that row on one line; a title the
+    // chips' reserve made wrap (it fits in its own width plus that reserve) has no room there - the route takes the own row, as a collision
+    // (the reserve as laid out: the start padding of the title's block - sw-page's .head, a screen's own lead-head / .dh-row header)
+    const leadBox = place === '4' ? titleEl?.closest<HTMLElement>('.head, .lead-head, .dh-row') : null;
+    const lead = leadBox ? parseFloat(getComputedStyle(leadBox).paddingInlineStart) || 0 : 0;
+    const squeezed = place === '4' && !!titleEl && squeezedTitle(textLines(titleEl), titleEl.getBoundingClientRect().width + lead);
     let offset = ''; // placement 3: where the chips were put this pass
     if (place !== '3') this.setRow(null, null, 0, 0);
     else if (title) {
@@ -380,7 +388,7 @@ export class HeaderFit implements ReactiveController {
     const blocked: DdBox[] = [...obstacles, ...(title ? [title] : []), ...(cr ? [cr] : [])];
     const offPage = chips.some((c) => c.left < -0.5 || c.right > window.innerWidth + 0.5);
     // placement 3 with no title on the chips' row (a title under a row of the screen's own tabs) has nothing to follow
-    let hit = offPage || offset === 'none' || chips.some((c) => blocked.some((o) => covers(c, o)));
+    let hit = offPage || offset === 'none' || squeezed || chips.some((c) => blocked.some((o) => covers(c, o)));
     // CR-WAVE1B-COMBINED-2436: no title at all yet is a screen still loading its heading, not a collision - placement 3 waits for it
     // (chips hidden, nothing covered) up to DD_TITLE_WAIT_MS in all, then falls back as before
     if (place === '3' && !title && !hit) {
