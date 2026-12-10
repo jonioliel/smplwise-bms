@@ -83,8 +83,14 @@ def open_door(act: _Action, station_id: str, lock: int, entry_point: str, not_af
     """Send one WisKey door opening that every check already allowed: the relay guard, the attempt row (committed before
     sending), the transport, the outcome row. Never retried, never queued. `before_attempt(conn)` writes the caller's own
     pending record in the same transaction as the attempt row (the tile's ha_actions row)."""
-    from ..services import step_up
+    from ..services import akuvox_readonly, step_up
 
+    # AKUVOX-READONLY-2610 (review finding 1, critical): the read-only rule sits HERE, in the one door path, so every caller - the WisKey
+    # screen, its notification link, the devices tile / map / home card (`open_from_tile`) and a converted run (door_run_guard) - gets
+    # it: refused before the step-up proof is asked for, before the relay is reserved, before anything is recorded as an attempt or sent
+    refusal = akuvox_readonly.read_only_refusal(settings_of(act.request), station_id, conn=act.conn)
+    if refusal is not None:
+        raise act.refuse(refusal)
     # MFA-STEPUP-GATES-2490: opening a door needs a fresh step-up proof (inside an HTTP request; a background run is never gated) -
     # after every authorisation of the caller, before the relay is reserved or anything is recorded or sent
     step_up.guard_action(act.conn, act.request, act.principal, step_up.ACTION_DOOR_OPEN)

@@ -62,8 +62,9 @@ SPACE_MARGIN_BYTES = 64 * 1024 * 1024
 KEY_TABLES = ("settings", "sites", "buildings", "floors", "plan_versions", "cameras", "recorders", "users", "bindings", "custom_roles")
 # rows a restore adds on its own: notify_settings always ends with its one row (backup.restore -> notify_settings.ensure_row)
 AUTO_ROW_TABLES = {"notify_settings": 1}
-# kept settings the restore itself moves: the permission revision is bumped by every project+access restore
-KEEP_COMPARE_EXCLUDED = frozenset({"permission_revision"})
+# kept settings the restore itself moves: the permission revision is bumped by every project+access restore; the Akuvox writes switch is
+# written off by every restore (AKUVOX-READONLY-2610 review round 2, H3: backup._akuvox_writes_off)
+KEEP_COMPARE_EXCLUDED = frozenset({"permission_revision", "access.akuvox_writes_allowed"})
 
 _LOCK = threading.Lock()
 

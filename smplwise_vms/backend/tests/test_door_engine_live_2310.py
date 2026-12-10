@@ -123,16 +123,35 @@ def test_the_build_flags_are_independent(monkeypatch):
 
 # ---------------------------------------------------------------- the install
 
+def _process_engine() -> Any:
+    """The engine `dwe.emergency_engine` hands out, unwrapped. AKUVOX-READONLY-2610 wraps every emergency engine in `ReadOnlyEmergency`
+    (refuses a read-only station, passes everything else through); the identity pinned here is the engine INSIDE that guard
+    (RELEASE-2610-ALL gate run 2610r1)."""
+    handed = dwe.emergency_engine(None)
+    assert isinstance(handed, dwe.ReadOnlyEmergency), "every emergency engine handed out is behind the read-only guard"
+    return handed._inner
+
+
 def test_install_makes_the_live_engine_the_process_engine_and_uninstall_restores(settings, monkeypatch):
     monkeypatch.setattr(dwe, "EMERGENCY_ENGINE_FACTORY", dwe._emergency_engine)
     monkeypatch.setattr(live, "_INSTALLED", None)
     eng = live.install(object())
     try:
-        assert isinstance(eng, live.LiveEmergencyEngine) and dwe.emergency_engine(None) is eng
+        assert isinstance(eng, live.LiveEmergencyEngine) and _process_engine() is eng
         assert live.install(object()) is eng, "installing twice keeps the one engine"
+        # with no read-only station known the guard passes the call through to the live engine, unchanged
+        join = FakeJoin()
+        monkeypatch.setattr(eng, "_join", lambda: join)
+        handed = dwe.emergency_engine(None)
+        assert handed.apply("open", "st", 1, "r:st:1", "x") == dwe.DoorOutcome("acknowledged", "acknowledged")
+        assert handed.release("open", "st", 1, "r:r:st:1") == dwe.DoorOutcome("acknowledged", "acknowledged")
+        assert join.inner.calls == [("apply", "open", "st", 1), ("release", "open", "st", 1)]
+        assert (handed.simulated, handed.lock_supported, handed.open_supported) == (False, False, True)
+        assert handed.new_request_per_attempt is True and de.v2_new_attempts(handed) is True
     finally:
         live.uninstall()
-    assert isinstance(dwe.emergency_engine(None), dwe.WiskeyEmergencyEngine)
+    assert dwe.EMERGENCY_ENGINE_FACTORY is dwe._emergency_engine, "uninstall restores the original factory"
+    assert isinstance(_process_engine(), dwe.WiskeyEmergencyEngine)
 
 
 def test_nothing_is_installed_when_the_emergency_flag_is_off_or_the_permit_is_missing(monkeypatch):
@@ -144,7 +163,8 @@ def test_nothing_is_installed_when_the_emergency_flag_is_off_or_the_permit_is_mi
     monkeypatch.setattr(dwe, "EMERGENCY_ENGINE_BUILT", True)
     monkeypatch.setattr(dwe, "GO_LIVE_PERMITTED", False)
     assert live.install(object()) is None
-    assert isinstance(dwe.emergency_engine(None), dwe.WiskeyEmergencyEngine)
+    assert live._INSTALLED is None and dwe.EMERGENCY_ENGINE_FACTORY is dwe._emergency_engine, "the factory was not replaced"
+    assert isinstance(_process_engine(), dwe.WiskeyEmergencyEngine)
 
 
 # ---------------------------------------------------------------- the live engine over a join

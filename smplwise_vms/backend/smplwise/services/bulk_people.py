@@ -544,16 +544,32 @@ def _group_stations(ids: Iterable[str], groups: dict[str, list[str] | None] | No
     return out
 
 
+def read_only_now(eng: Any) -> frozenset[str]:
+    """AKUVOX-READONLY-2610: the read-only stations for one dry run / apply (the engine's settings when it has them, else the durable set
+    and the capabilities cache)."""
+    from . import akuvox_readonly
+
+    return akuvox_readonly.read_only_ids(getattr(eng, "settings", None))
+
+
 def gate_row(auth: ia.Authority, row: dict[str, Any], person: BulkPerson | None, data: dict[str, Any], touched: list[str],
-             *, revision: int | None) -> None:
-    """The S11 station-scope gate for one row (raises RowError with the gate's code)."""
+             *, revision: int | None, read_only: frozenset[str] = frozenset()) -> None:
+    """The S11 station-scope gate for one row (raises RowError with the gate's code). AKUVOX-READONLY-2610 (review finding 3): after the
+    scope rule, a row whose stations - the ones it names, the groups it touches, the person's own - include a read-only station is refused
+    `station_read_only` (in the dry run and again at the apply: nothing is sent)."""
+    from . import akuvox_readonly
+
+    named = [*iw.draft_stations(data), *touched]
     try:
         if person is None:
-            iw.gate_create(auth, [*iw.draft_stations(data), *touched], sensitive=iw.sensitive_write(auth, data))
+            iw.gate_create(auth, named, sensitive=iw.sensitive_write(auth, data))
         else:
-            iw.check_person(auth, person.superset, after=[*iw.draft_stations(data), *touched], sensitive=iw.sensitive_write(auth, data), revision=revision)
+            iw.check_person(auth, person.superset, after=named, sensitive=iw.sensitive_write(auth, data), revision=revision)
     except ApiError as exc:
         raise RowError(API_CODES.get(exc.code, "refused")) from None
+    own = ia.person_station_ids(person.superset) if person is not None else []
+    if akuvox_readonly.hits(read_only, [*named, *(own or [])]):
+        raise RowError("station_read_only", ["doors"])
 
 
 def _visible(auth: ia.Authority, person: BulkPerson | None) -> bool:
@@ -667,6 +683,7 @@ def dry_run(auth: ia.Authority, job: dict[str, Any], eng: BulkEngine) -> tuple[l
     needs_groups = any(k in r["set"] for r in rows for k in ("groups", "groups_add", "groups_remove"))
     groups = eng.groups(who) if needs_groups else None
     report = {e["row"]: e for e in json.loads(job["report_json"] or "[]")}
+    read_only = read_only_now(eng)  # AKUVOX-READONLY-2610: once per dry run
     plan: list[dict[str, Any]] = []
     out: list[dict[str, Any]] = []
     for row in rows:
@@ -691,7 +708,7 @@ def dry_run(auth: ia.Authority, job: dict[str, Any], eng: BulkEngine) -> tuple[l
             bad = _person_data_check(data)
             if bad:
                 raise RowError("invalid", bad)
-            gate_row(auth, row, person, data, touched, revision=None)
+            gate_row(auth, row, person, data, touched, revision=None, read_only=read_only)
         except RowError as err:
             entry.update(status="error", codes=[err.code], fields=err.fields)
             report[n] = {"row": n, "status": "error", "codes": [err.code], "fields": err.fields}
@@ -792,7 +809,7 @@ def apply_row(auth: ia.Authority, eng: BulkEngine, entry: dict[str, Any], row: d
         data, touched = build_data(row, person, groups)
         if _digest(data) != entry["data"]:
             return {"outcome": "failed", "code": "plan_changed", "person_id": entry["person_id"]}
-        gate_row(auth, row, person, data, touched, revision=entry["revision"])
+        gate_row(auth, row, person, data, touched, revision=entry["revision"], read_only=read_only_now(eng))
     except RowError as err:
         return {"outcome": "failed", "code": err.code, "person_id": entry["person_id"]}
     try:

@@ -187,8 +187,17 @@ def start(db: Database, settings: Settings, conn: sqlite3.Connection, principal:
     db.demo_state = {"dataset": dataset, "scenario": scenario, "started_at": iso_utc(started), "expires_at": iso_utc(started + dt.timedelta(hours=hours)),
                      "started_by": principal.user_id, "started_by_name": principal.display_name or principal.username}
     db.switch_path(path, demo=True)
+    _forget_cached_switches()
     log.warning("demo mode started (%s/%s, %.1f h)", dataset, scenario, hours)
     return me_block(db)
+
+
+def _forget_cached_switches() -> None:
+    """AKUVOX-READONLY-2610 review round 3 (L6): the Akuvox writes switch is cached per process; the file just swapped in has its own
+    value - the next reader reads it afresh."""
+    from . import akuvox_readonly
+
+    akuvox_readonly.invalidate_switch()
 
 
 def extend(db: Database, principal: Principal, hours: float) -> dict[str, Any]:
@@ -206,6 +215,7 @@ def extend(db: Database, principal: Principal, hours: float) -> dict[str, Any]:
 def _leave(db: Database, settings: Settings) -> dict[str, Any] | None:
     state = db.demo_state
     db.switch_path(db.real_path, demo=False)
+    _forget_cached_switches()
     db.demo_state = None
     shutil.rmtree(demo_dir(settings), ignore_errors=True)  # best effort: an open reader may hold the file on some systems; the next boot clears it
     return state

@@ -24,6 +24,8 @@ only on a fresh readback that shows no card (`card_unverified` otherwise) - WisK
 removed (the grant ended)."""
 from __future__ import annotations
 
+import json
+
 import re
 import sqlite3
 from typing import Any
@@ -99,6 +101,9 @@ def attach(db: Database, principal: Principal, grant_id: str, revision: int, car
     if number is None:
         raise _invalid_number()
     tag = " ".join(str(label or "").split())[:LABEL_MAX]
+    from . import akuvox_readonly as ro
+
+    read_only = ro.read_only_ids(ag._SETTINGS)  # AKUVOX-READONLY-2610: decided before the write transaction (at most one WisKey read)
     try:
         with db.connection(label="access_cards.attach.begin") as conn:
             g = _checks(conn, principal, grant_id, revision, "access.grant.card_attached", request_id)
@@ -111,6 +116,13 @@ def attach(db: Database, principal: Principal, grant_id: str, revision: int, car
             if not ag.person_is_ours(link):
                 ag._audit(conn, principal, "access.grant.card_attached", grant_id, decision="denied", reason="person_not_ours", request_id=request_id)
                 raise ag._person_not_ours()
+            # AKUVOX-READONLY-2610 (review finding 4.2): no card is written for a grant whose doors are at a read-only station (the sibling
+            # of the PIN the worker withholds); the person's own stations are checked again by the engine port before the write
+            refusal = ro.stations_refusal(read_only, ag.stations_of(json.loads(g.get("doors_json") or "{}")))
+            if refusal is not None:
+                ag._audit(conn, principal, "access.grant.card_attached", grant_id, decision="denied", reason="station_read_only", request_id=request_id,
+                          stations=refusal.details["stations"])
+                raise refusal
             was = g["card_state"]
             if not ag._touch(conn, grant_id, {"card_state": "adding"}, expect_revision=revision):
                 raise ApiError(409, "stale_revision", "הגישה השתנתה מאז שנטענה. טענו מחדש.")

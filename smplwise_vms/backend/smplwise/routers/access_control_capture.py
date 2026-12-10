@@ -16,7 +16,7 @@ from ..auth import current_principal_ro, get_conn, get_read_conn, settings_of
 from ..db import Database, unlocked
 from ..errors import ApiError
 from ..rbac import Principal
-from ..services import bridge_rotation, capture_lease, capture_lease_route, intercom_authority as ia, intercom_adapter, intercom_client, intercom_sync, intercom_writes as iw, lease_events, savepoints, trusted_door
+from ..services import akuvox_readonly, bridge_rotation, capture_lease, capture_lease_route, intercom_authority as ia, intercom_adapter, intercom_client, intercom_sync, intercom_writes as iw, lease_events, savepoints, trusted_door
 from ..services.access_control_core import PERSON, _no_control
 from ..services.intercom_capture import CAPTURES, POLLED
 from ._common import raw_body as _raw_body
@@ -542,6 +542,12 @@ def card_capture_confirm(request: Request, session_id: str, auth: ia.Authority =
         iw.check_stations(auth, capture.person_stations, permissions=(MANAGE, CAPTURE), extra_stations=[capture.station_id], sensitive=True)
     except ApiError as exc:
         raise act.refuse(exc) from None
+    # AKUVOX-READONLY-2610: a capture whose reader or person is at a station Arx now knows to be read only adds no card
+    # (review round 3: M1 - a station not read yet refuses too, retryable; L5 - a due read hands the write lock on, the envelope re-checks)
+    refusal = akuvox_readonly.stations_refusal(akuvox_readonly.read_only_ids(settings_of(request), conn=conn), [capture.station_id, *(capture.person_stations or [])],
+                                               akuvox_readonly.unread_ids(settings_of(request), conn=conn))
+    if refusal is not None:
+        raise act.refuse(refusal)
     if capture.lease_ref is not None and not capture_lease.usable(capture.lease_ref):  # F8: refused locally, nothing signed
         capture_lease_route.stop(CAPTURES, capture, audit=False)
         raise act.refuse(capture_lease_route.gone())

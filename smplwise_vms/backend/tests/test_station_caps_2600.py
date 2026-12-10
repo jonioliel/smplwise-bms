@@ -235,8 +235,6 @@ def fake(monkeypatch):
 
 @pytest.mark.parametrize("commands,min_client,reason", [
     (["overview", "stations/get"], None, "not_listed"),  # the legacy reader: today's rc.10 lists nothing of it
-    (None, None, "commands_unknown"),
-    (LISTED, 99, "api_incompatible"),
 ])
 def test_legacy_reader_nothing_is_sent_and_capabilities_are_not_reported(fake, commands, min_client, reason):
     f = fake(commands=commands, min_client=min_client, answer=vec("restricted_reader")["result"])
@@ -244,6 +242,22 @@ def test_legacy_reader_nothing_is_sent_and_capabilities_are_not_reported(fake, c
     assert snap.mode == sc.NOT_REPORTED and snap.reason == reason and snap.stations == {}
     assert f.calls == [] and f.frames == []
     assert sc.can(snap.mode, None, "relays", index=2) == {"allowed": True, "reason": "not_reported"}, "today's Hikvision behaviour stays"
+
+
+@pytest.mark.parametrize("commands,min_client,reason", [
+    (None, None, "commands_unknown"),
+    (LISTED, 99, "api_incompatible"),
+])
+def test_unknown_command_list_or_incompatible_api_keeps_what_was_verified_like_no_copy(fake, commands, min_client, reason):
+    """AKUVOX-READONLY-2610 (review finding 2): an unreadable command list (one station's malformed overview drops the api facts) or a
+    WisKey that needs a newer client says nothing about the stations - it is `unavailable` (the last verified stations kept, nothing
+    stored), never `not_reported`, which would replace a verified copy. Nothing is sent."""
+    f = fake(commands=commands, min_client=min_client, answer=vec("restricted_reader")["result"])
+    snap = sc.snapshot(object(), "u1")
+    assert snap.mode == sc.UNAVAILABLE and snap.reason == reason and snap.stations == {}
+    assert sc._current() is None, "nothing stored"
+    assert f.calls == [] and f.frames == []
+    assert sc.can(snap.mode, None, "relays", index=2, fallback=True) == {"allowed": True, "reason": "not_read"}, "the base's fallback"
 
 
 def test_legacy_reader_wiskey_that_does_not_know_the_command_is_not_reported_and_not_hammered(fake):

@@ -364,7 +364,7 @@ class AutomationsItemsItemCan(ExactModel):
 
 
 class AutomationsItemsItemReadOnly(ExactModel):
-    reasons: list[dict[str, str]]
+    reasons: list[dict[str, str | list[str]]]  # FOLLOWUPS-2610: a `station_read_only` reason names its `stations`; the rest are strings
 
 
 class AutomationsItemsItem(ExactModel):
@@ -434,6 +434,7 @@ class AutomationsItemReadOnlyReason(ExactModel):
     message: str
     entity_id: str = None
     grant: str = None
+    stations: list[str] = None  # FOLLOWUPS-2610: `station_read_only` (AKUVOX-READONLY-2610 M7) - the read-only station(s) the unlock reaches
 
 
 class AutomationsItemReadOnly(ExactModel):

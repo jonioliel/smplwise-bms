@@ -72,6 +72,9 @@ def overview(request: Request, auth: ia.Authority = Depends(_gate)) -> dict[str,
     feed_state, served = _served(request)
     admin = is_system_admin(conn, auth.principal.user_id)
     local = auth.principal.source not in REMOTE_SOURCES
+    from ..services import akuvox_readonly
+
+    read_only = akuvox_readonly.read_only_ids(settings_of(request)) if admin and local else frozenset()  # review round 2 (H4)
     stations = []
     for s in served:
         sid = str(s.get("id") or "")
@@ -79,8 +82,12 @@ def overview(request: Request, auth: ia.Authority = Depends(_gate)) -> dict[str,
             continue
         names = {int(lock["physical_index"]): lock.get("name") for lock in s.get("locks") or [] if isinstance(lock, dict) and isinstance(lock.get("physical_index"), int)}
         doors = [{"door": d.physical_relay, "name": names.get(d.physical_relay)} for d in lv.mapped_doors(conn, sid)]
+        # FOLLOWUPS-2610 (AKUVOX-READONLY-2610 open question 3): `read_only` says WHY the pulse is hidden at a station Arx connects read only
+        # (the page shows its own line instead of "no door permission"); judged for the caller who could pulse at all (a local system
+        # administrator), as `can_pulse` - false for everyone else
+        ro_station = bool(akuvox_readonly.hits(read_only, [sid]))
         stations.append({"id": sid, "name": s.get("name") or "", "online": bool(s.get("online")), "doors": doors,
-                         "can_pulse": admin and local and bool(doors) and auth.station(ia.DOORS_OPEN, sid)})
+                         "can_pulse": admin and local and bool(doors) and auth.station(ia.DOORS_OPEN, sid) and not ro_station, "read_only": ro_station})
     return {
         "feed_state": feed_state,
         "stations": stations,
@@ -186,6 +193,16 @@ def pulse(request: Request, body: PulseBody, auth: ia.Authority = Depends(_gate)
     station = next((s for s in served if str(s.get("id")) == sid), None)
     if station is None or not _may(auth, sid):
         raise ApiError(404, "intercom_station_not_found", "העמדה לא נמצאה.")
+    # AKUVOX-READONLY-2610 review round 2 (H4): the pulse opens a door - never at a station Arx connects read only (audited, before the
+    # step-up and before anything is sent; the checks of a run - identity, door read - stay)
+    from ..services import akuvox_readonly
+
+    refusal = akuvox_readonly.read_only_refusal(settings_of(request), sid, conn=auth.conn)
+    if refusal is not None:
+        audit(auth.conn, actor=auth.principal, action="wiskey.validation.pulse", decision="denied", resource_type="intercom_station", resource_id=sid,
+              reason="station_read_only", request_id=_rid(request), details={"reason": refusal.details.get("reason")})
+        refusal.details["outcome"] = "not_sent"
+        raise refusal
     if not auth.station(ia.DOORS_OPEN, sid):
         raise _refuse(auth, request, sid, "no_door_permission", 403, "forbidden", "אין לך הרשאה לפתוח דלתות בעמדה הזו.")
     expected = (station.get("name") or sid).strip()

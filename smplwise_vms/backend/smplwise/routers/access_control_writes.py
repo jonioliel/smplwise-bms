@@ -95,6 +95,7 @@ def _write(
     sensitive: bool = False,
     confirm: str | None = None,
     native: dict[str, Any] | None = None,
+    removal: bool = False,
 ) -> dict[str, Any]:
     """The shared path: the envelope's ids recorded, the confirmation (when the action asks for one), the station-scope gate (a
     WisKey read with the write lock released, unless the caller is unrestricted), expiry and duplicate under the lock again, then
@@ -104,7 +105,9 @@ def _write(
         _envelope(act, body)  # an expired or duplicate command is refused as such first
         raise act.refuse(ApiError(409, "confirmation_required", confirm))
     settings = settings_of(request)
-    gate = gated(act, conn, lambda: iw.gate_person_write(settings, auth, user_id, sensitive=sensitive, revision=body.revision))
+    # AKUVOX-READONLY-2610: `removal` - the write only removes access, allowed at a read-only station and audited `read_only_removal`
+    gate = gated(act, conn, lambda: iw.gate_person_write(settings, auth, user_id, sensitive=sensitive, revision=body.revision, removal=removal,
+                                                          on_removal=lambda hit: act.details.update(read_only_removal=hit)))
     not_after = _envelope(act, body)
     if native is not None:  # WKINT-295: the native write when WisKey's direct API is selected, else `send` unchanged
         send = people_send(act, conn, command, native, send, stations=getattr(gate, "stations", None), not_after=not_after)
@@ -126,7 +129,7 @@ def person_archive(request: Request, user_id: str = Path(min_length=1, max_lengt
     act = _Action(request, conn, auth.principal, "intercom.person.archive", user_id, PERSON)
     body: ArchiveBody = _parse(act, ArchiveBody, raw)
     return _write(request, auth, conn, act, body, user_id, "users/archive", lambda call: intercom_client.users_archive(call, user_id, body.revision, True),
-                  native={"user_id": user_id, "revision": body.revision, "confirmed": True}, confirm="העברת אדם לארכיון דורשת אישור מפורש.")
+                  native={"user_id": user_id, "revision": body.revision, "confirmed": True}, confirm="העברת אדם לארכיון דורשת אישור מפורש.", removal=True)
 
 
 @router.post("/intercom/people/{user_id}/unarchive", **wire(W.AccessControlWritesPersonUnarchive))
@@ -149,7 +152,7 @@ def person_set_active(request: Request, user_id: str = Path(min_length=1, max_le
     body: ActiveBody = _parse(act, ActiveBody, raw)
     act.details["active"] = body.active  # the logical action (on / off), not a value of the person's
     return _write(request, auth, conn, act, body, user_id, "users/set_active", lambda call: intercom_client.users_set_active(call, user_id, body.revision, body.active),
-                  native={"user_id": user_id, "revision": body.revision, "active": body.active})
+                  native={"user_id": user_id, "revision": body.revision, "active": body.active}, removal=body.active is False)
 
 
 @router.post("/intercom/people/{user_id}/temporary-cancel", **wire(W.AccessControlWritesPersonUnarchive))
@@ -163,7 +166,8 @@ def person_temporary_cancel(request: Request, user_id: str = Path(min_length=1, 
     act.details["reason_code"] = body.reason_code  # one of three fixed codes (the reason class, no free text)
     return _write(request, auth, conn, act, body, user_id, "users/temporary_cancel",
                   lambda call: intercom_client.users_temporary_cancel(call, user_id, body.revision, body.reason_code),
-                  native={"user_id": user_id, "revision": body.revision, "reason_code": body.reason_code}, confirm="סיום גישה זמנית דורש אישור מפורש.")
+                  native={"user_id": user_id, "revision": body.revision, "reason_code": body.reason_code}, confirm="סיום גישה זמנית דורש אישור מפורש.",
+                  removal=True)
 
 
 @router.post("/intercom/people/{user_id}/cards", **wire(W.AccessControlWritesPersonArchive))
@@ -191,7 +195,8 @@ def person_card_remove(request: Request, user_id: str = Path(min_length=1, max_l
         raise act.refuse(ApiError(422, "validation", "מזהה הכרטיס אינו תקין.", details={"fields": ["card_id"]}))
     act.details["card_id"] = card_id  # the logical target (WisKey's card id), never a number
     return _write(request, auth, conn, act, body, user_id, "cards/remove", lambda call: intercom_client.cards_remove(call, user_id, body.revision, card_id),
-                  sensitive=True, native={"user_id": user_id, "revision": body.revision, "card_id": card_id}, confirm="הסרת כרטיס דורשת אישור מפורש.")
+                  sensitive=True, native={"user_id": user_id, "revision": body.revision, "card_id": card_id}, confirm="הסרת כרטיס דורשת אישור מפורש.",
+                  removal=True)
 
 
 @router.put("/intercom/people/{user_id}/photo", **wire(W.AccessControlWritesPersonPhotoSet))
