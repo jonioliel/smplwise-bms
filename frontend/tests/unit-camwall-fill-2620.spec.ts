@@ -1,13 +1,14 @@
 import { test, expect } from '@playwright/test';
-import { AUTO_NEAR_BEST_AREA, FILL_MAX_ASPECT, FILL_MIN_ASPECT, chooseAutoCols, emptyCells, simulateStrictRows, tileBox, tilePx } from '../src/screens/wall-grid';
+import { AUTO_NEAR_BEST_AREA, FILL_EVEN_MIN_AREA, FILL_MAX_ASPECT, FILL_MIN_ASPECT, chooseAutoCols, emptyCells, simulateStrictRows, tileBox, tilePx } from '../src/screens/wall-grid';
 import { BUDGET_STEPS, COUNT_ALL, COUNT_ALL_ID, COUNT_STEPS, budgetPageMax, pageChoiceId, pageChoices, pageSize, parseStoredCount } from '../src/screens/wall-count';
 import { pageLiveBudget, pageLiveCap, wallFillScreen, wallPageMax } from '../src/screens/wall-paging';
 import { actionsPlacement } from '../src/components/page-actions-fit';
 
 // CAMWALL-FILL-2620 (owner 10.12, 63 cameras on a ~2000 px desktop). Node only.
-//  1. "עמודות אוטו" (lead decision): the layout with the LARGEST tile for the grid's real width and height; an even split only among the
-//     layouts within about 5 % of that tile's area. With "מילוי המסך באריחים" (ui.wall_fill_screen, on by default) a tile takes its whole
-//     cell, shaped between 4:3 and 21:9.
+//  1. "עמודות אוטו" (lead decisions 10.12; the owner's 09.12 rule, no half-empty last row, wins): every column count is tried against the
+//     grid's real width and height. With "מילוי המסך באריחים" (ui.wall_fill_screen, on by default) a tile takes its whole cell, shaped
+//     between 4:3 and 21:9, and a full last row (else one cell short) comes before the largest tile (within FILL_EVEN_MIN_AREA of it).
+//     With 16:9 tiles the fewest empty cells win among the layouts within AUTO_NEAR_BEST_AREA (0.55) of the largest tile area.
 //  2. Pages of 56 and 64 while the live budget covers them; "all" keeps its meaning; nothing stored is rewritten.
 //   npx playwright test -c playwright.unit.config.ts tests/unit-camwall-fill-2620.spec.ts
 
@@ -17,21 +18,49 @@ const rowsOf = (n: number, cols: number) => simulateStrictRows(ones(n), cols);
 /** The width the drawn columns take (the tile as the grid draws it, gaps included). */
 const usedW = (cols: number, tile: number) => cols * tile + (cols - 1) * GAP;
 
-/** cameras, the grid's room (w x h), the pick with 16:9 tiles, the pick with the tiles filling their cells */
+/** The owner's screens as the wall's grid room (the window less the shell, the title and the one-row toolbar, as the evidence measures it):
+ * 1920 x 760 -> 1768 x 560, 1920 x 1080 -> 1768 x 884, 2000 x 700 -> 1848 x 504. */
+const ROOMS = { '1920x760': [1768, 560], '1920x1080': [1768, 884], '2000x700': [1848, 504] } as const;
+
+/** cameras, the grid's room (w x h), the pick with 16:9 tiles, the pick with the tiles filling their cells (columns x rows) */
 const TABLE: { n: number; w: number; h: number; plain: [number, number]; fill: [number, number]; note: string }[] = [
-  { n: 48, w: 2000, h: 700, plain: [8, 6], fill: [8, 6], note: 'the owner\'s page at about 2000 px, a short room: 8 x 6 either way; filled, the tiles are 243 px wide, not 195' },
-  { n: 48, w: 1920, h: 1080, plain: [7, 7], fill: [8, 6], note: '16:9: 7 x 7 (262 px) is a fifth bigger than 8 x 6 (233 px) - the largest tile wins; filled: 8 x 6, no row half empty' },
-  { n: 63, w: 1900, h: 900, plain: [9, 7], fill: [9, 7], note: 'the owner\'s 63 cameras on one page of 64' },
+  // the owner's cases on his screens: never a half-empty last row
+  { n: 16, w: 1768, h: 560, plain: [4, 4], fill: [4, 4], note: '1920 x 760: 4 x 4, not 6 + 6 + 4 (the 4 x 4 tile is 68 % of the 6 x 3 one)' },
+  { n: 16, w: 1768, h: 884, plain: [4, 4], fill: [4, 4], note: '1920 x 1080' },
+  { n: 16, w: 1848, h: 504, plain: [8, 2], fill: [8, 2], note: '2000 x 700: two full rows of 8, not 6 + 6 + 4' },
+  { n: 10, w: 1768, h: 560, plain: [5, 2], fill: [5, 2], note: '1920 x 760: 5 + 5' },
+  { n: 10, w: 1768, h: 884, plain: [5, 2], fill: [5, 2], note: '1920 x 1080: 5 + 5, not 4 + 4 + 2 (5 x 2 is 63 % of the 4 x 3 tile)' },
+  { n: 10, w: 1848, h: 504, plain: [5, 2], fill: [5, 2], note: '2000 x 700: 5 + 5' },
+  { n: 7, w: 1768, h: 560, plain: [4, 2], fill: [4, 2], note: '1920 x 760: 4 + 3 (one short - no layout of 7 fills its last row but 7 x 1)' },
+  { n: 7, w: 1768, h: 884, plain: [4, 2], fill: [4, 2], note: '1920 x 1080: 4 + 3, not 3 + 3 + 1' },
+  { n: 7, w: 1848, h: 504, plain: [4, 2], fill: [4, 2], note: '2000 x 700: 4 + 3' },
+  { n: 48, w: 1768, h: 560, plain: [8, 6], fill: [8, 6], note: '1920 x 760' },
+  { n: 48, w: 1768, h: 884, plain: [8, 6], fill: [8, 6], note: '1920 x 1080: 8 x 6, not 7 x 7 with one cell empty' },
+  { n: 48, w: 1848, h: 504, plain: [12, 4], fill: [12, 4], note: '2000 x 700: 12 x 4' },
+  { n: 63, w: 1768, h: 560, plain: [9, 7], fill: [9, 7], note: '1920 x 760: the owner\'s 63 cameras on one page of 64' },
+  { n: 63, w: 1768, h: 884, plain: [9, 7], fill: [9, 7], note: '1920 x 1080' },
+  { n: 63, w: 1848, h: 504, plain: [9, 7], fill: [9, 7], note: '2000 x 700' },
+  { n: 64, w: 1768, h: 560, plain: [13, 5], fill: [8, 8], note: '1920 x 760: 16:9 13 x 5 (12 in the last row, one short); filled 8 x 8' },
+  { n: 64, w: 1768, h: 884, plain: [8, 8], fill: [8, 8], note: '1920 x 1080' },
+  { n: 64, w: 1848, h: 504, plain: [16, 4], fill: [16, 4], note: '2000 x 700' },
+  // more rooms
+  { n: 48, w: 2000, h: 700, plain: [8, 6], fill: [8, 6], note: 'the owner\'s screenshot room: 8 x 6 either way; filled, the tiles are 243 px wide, not 195' },
+  { n: 63, w: 1900, h: 900, plain: [9, 7], fill: [9, 7], note: 'a page of 64 holding 63' },
   { n: 64, w: 1900, h: 900, plain: [8, 8], fill: [8, 8], note: 'a page of 64' },
-  { n: 16, w: 1900, h: 900, plain: [4, 4], fill: [4, 4], note: '1920 x 1080 with the one-row toolbar' },
+  { n: 16, w: 1900, h: 900, plain: [4, 4], fill: [4, 4], note: '4 x 4' },
   { n: 9, w: 1900, h: 900, plain: [3, 3], fill: [3, 3], note: '3 x 3' },
   { n: 1, w: 1900, h: 900, plain: [1, 1], fill: [1, 1], note: 'one camera: 16:9 1600 x 900; filled 1900 x 900 (2.1:1, inside 21:9)' },
-  { n: 15, w: 1768, h: 880, plain: [4, 4], fill: [5, 3], note: 'filled: 5 x 3 (even) at 96.9 % of the 4 x 4 - 1 tile, inside the 5 % window' },
-  { n: 10, w: 2400, h: 900, plain: [4, 3], fill: [5, 2], note: '16:9: 4 + 4 + 2 (523 px; 5 x 2 is 473 px, 18 % less area); filled: 5 x 2 at 96 % of the 4 + 4 + 2 - the even split inside the window' },
-  { n: 16, w: 1768, h: 560, plain: [6, 3], fill: [6, 3], note: 'a short room: 6 + 6 + 4 (the 4 x 4 tile is 20 % smaller) - the lead\'s rule over CAMWALL-ONE-ROW-2600\'s 75 % share' },
+  { n: 15, w: 1768, h: 880, plain: [5, 3], fill: [5, 3], note: '5 x 3, not 4 + 4 + 4 + 3' },
+  { n: 10, w: 2400, h: 900, plain: [5, 2], fill: [5, 2], note: 'a wide room: 5 + 5' },
 ];
 
-test.describe('CAMWALL-FILL-2620: the automatic column count - the largest tile, an even split only within 5 %', () => {
+test.describe('CAMWALL-FILL-2620: the automatic column count - no half-empty last row, then the largest tile', () => {
+  test('the owner\'s rooms are the ones the table pins', () => {
+    expect(TABLE.filter((r) => Object.values(ROOMS).some(([w, h]) => r.w === w && r.h === h)).map((r) => r.n).sort((a, b) => a - b)).toEqual(
+      [7, 7, 7, 10, 10, 10, 16, 16, 16, 48, 48, 48, 63, 63, 63, 64, 64, 64],
+    );
+  });
+
   for (const r of TABLE) {
     for (const fill of [false, true]) {
       const [cols, rows] = fill ? r.fill : r.plain;
@@ -39,6 +68,8 @@ test.describe('CAMWALL-FILL-2620: the automatic column count - the largest tile,
         const pick = chooseAutoCols(ones(r.n), r.w, r.h, GAP, fill)!;
         expect(pick.cols).toBe(cols);
         expect(rowsOf(r.n, pick.cols)).toBe(rows);
+        // the owner's rule: the last row is full or at most one cell short
+        expect(emptyCells(ones(r.n), pick.cols)).toBeLessThanOrEqual(1);
         // never wider than the room, never taller
         expect(usedW(pick.cols, pick.tile)).toBeLessThanOrEqual(r.w + 0.01);
         expect(rows * pick.tileH + (rows - 1) * GAP).toBeLessThanOrEqual(r.h + 0.01);
@@ -58,19 +89,26 @@ test.describe('CAMWALL-FILL-2620: the automatic column count - the largest tile,
     expect(2000 - usedW(plain.cols, plain.tile)).toBe(384);
   });
 
-  test('the rule itself: the pick is within 5 % of the largest tile area, and no layout within that window has fewer empty cells', () => {
+  test('the rule itself: 16:9 - the fewest empty cells within AUTO_NEAR_BEST_AREA of the largest tile; filled - a full last row, else one short, within FILL_EVEN_MIN_AREA', () => {
+    const tier = (e: number) => (e === 0 ? 0 : e === 1 ? 1 : 2);
     for (const fill of [false, true]) {
-      for (const [w, h] of [[1288, 700], [1768, 880], [1848, 800], [1848, 900], [2408, 1240], [1768, 560], [3800, 900], [980, 560]]) {
+      for (const [w, h] of [[1288, 700], [1768, 880], [1848, 800], [1848, 900], [2408, 1240], [1768, 560], [1848, 504], [3800, 900], [980, 560]]) {
         for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13, 15, 16, 20, 25, 32, 40, 48, 56, 63, 64]) {
           const spans = ones(n);
           const pick = chooseAutoCols(spans, w, h, GAP, fill);
           if (!pick) continue;
-          const all = Array.from({ length: n }, (_, i) => i + 1).map((c) => ({ c, b: tileBox(spans, c, w, h, GAP, fill) })).filter((x) => x.b.w > 80);
+          const all = Array.from({ length: n }, (_, i) => i + 1).map((c) => ({ c, b: tileBox(spans, c, w, h, GAP, fill), e: emptyCells(spans, c) })).filter((x) => x.b.w > 80);
           const best = Math.max(...all.map((x) => x.b.w * x.b.h));
           const mine = tileBox(spans, pick.cols, w, h, GAP, fill);
+          const mineE = emptyCells(spans, pick.cols);
           const where = `${n} in ${w} x ${h} ${fill ? 'filled' : '16:9'}`;
-          expect(mine.w * mine.h, where).toBeGreaterThanOrEqual(best * AUTO_NEAR_BEST_AREA - 0.001);
-          for (const x of all) if (x.b.w * x.b.h >= best * AUTO_NEAR_BEST_AREA) expect(emptyCells(spans, x.c), `${where}: ${x.c} columns`).toBeGreaterThanOrEqual(emptyCells(spans, pick.cols));
+          const share = fill ? FILL_EVEN_MIN_AREA : AUTO_NEAR_BEST_AREA;
+          expect(mine.w * mine.h, where).toBeGreaterThanOrEqual(best * share - 0.001);
+          for (const x of all) {
+            if (x.b.w * x.b.h < best * share) continue;
+            if (fill) expect(tier(x.e), `${where}: ${x.c} columns`).toBeGreaterThanOrEqual(tier(mineE));
+            else expect(x.e, `${where}: ${x.c} columns`).toBeGreaterThanOrEqual(mineE);
+          }
           if (fill) {
             const aspect = mine.w / mine.h;
             expect(aspect, where).toBeGreaterThanOrEqual(FILL_MIN_ASPECT - 1e-9);

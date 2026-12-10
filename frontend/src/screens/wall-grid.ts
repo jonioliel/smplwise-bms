@@ -71,9 +71,17 @@ const AUTO_MIN_TILE = 80;
 export const FILL_MIN_ASPECT = 4 / 3;
 export const FILL_MAX_ASPECT = 21 / 9;
 
-/** CAMWALL-FILL-2620 (lead decision 10.12): the automatic choice takes the layout with the LARGEST tile; an even split (fewer empty cells)
- * wins only among the layouts whose tile area is within this share of the best one (about 5 %). */
-export const AUTO_NEAR_BEST_AREA = 0.95;
+/** CAMWALL-FILL-2620 (lead decisions 10.12): with 16:9 tiles the automatic choice prefers the even split (fewer empty cells) among the layouts
+ * whose tile area is at least this share of the best one, else the largest tile. It keeps the owner's 09.12 rule (no half-empty last row):
+ * 16 cameras stay 4 x 4 (or 8 x 2) also on a short screen, 10 split 5 + 5, 7 are 4 + 3 and not 3 + 3 + 1. The lead's "about 0.65" was
+ * lowered to 0.55 because 0.65 still left 10 as 4 + 4 + 2 at 1920 x 1080 (5 x 2 is 63 % of the 4 x 3 tile), 16 as 6 + 6 + 4 at 2000 x 700 and
+ * 7 as 3 + 3 + 1 at 1440 x 900. */
+export const AUTO_NEAR_BEST_AREA = 0.55;
+
+/** CAMWALL-FILL-2620: with the tiles filling their cells an even split costs little area (the tiles stretch to the row), so the last row is
+ * full - or, when no layout fills it, at most one cell short - before the largest tile. A layout must still reach this share of the best tile
+ * area (so 7 cameras are never one row of 7 slivers). */
+export const FILL_EVEN_MIN_AREA = 0.5;
 
 /** One span-1 tile of the wall at `cols` columns in w x h: its width and height (px, not rounded). `fill` = "מילוי המסך באריחים" (the tile
  * takes its cell, its shape clamped to FILL_MIN_ASPECT .. FILL_MAX_ASPECT); otherwise a 16:9 tile as big as fits (fitTileWidth). An `h` of
@@ -92,13 +100,13 @@ export function tileBox(spans: number[], cols: number, w: number, h: number, gap
   return { w: cw, h: ch };
 }
 
-/** The automatic column count ("עמודות אוטו"). CAMWALL-FILL-2620 (lead decision 10.12, the owner's 48 tiles at 2000 px left about 190 px empty
- * on each side): every column count is tried against the grid's real width AND height, and the layout with the largest tile AREA wins; the
- * even split of CAMWALL-ONE-ROW-2600 (owner 09.12: 16 cameras as 6 + 6 + 4) is kept only as the preference AMONG the layouts within
- * AUTO_NEAR_BEST_AREA of that best area: 1. the fewest empty cells, then 2. the biggest tile, then 3. the fewer columns. A tile must be
- * wider than AUTO_MIN_TILE. `fill`: the tiles take their cells ("מילוי המסך באריחים", tileBox). `tileH` is the row height the grid draws.
- * null = not measured / nothing fits (the caller keeps its static ladder). A manual column choice never comes here, nor does the kiosk
- * (explicit cols x rows). */
+/** The automatic column count ("עמודות אוטו"). CAMWALL-FILL-2620 (the owner's 48 tiles at 2000 px left about 190 px empty on each side;
+ * the owner's 09.12 rule, no half-empty last row, stays): every column count is tried against the grid's real width AND height (a tile wider
+ * than AUTO_MIN_TILE). `fill` ("מילוי המסך באריחים", tileBox - the tiles take their cells): among the layouts reaching FILL_EVEN_MIN_AREA of
+ * the best tile area, 1. a full last row, else 2. at most one cell short, else 3. any; then the biggest tile, then the fewer columns.
+ * 16:9 tiles: among the layouts reaching AUTO_NEAR_BEST_AREA of the best area, the fewest empty cells, then the biggest tile, then the fewer
+ * columns. `tileH` is the row height the grid draws. null = not measured / nothing fits (the caller keeps its static ladder). A manual
+ * column choice never comes here, nor does the kiosk (explicit cols x rows). */
 export function chooseAutoCols(spans: number[], w: number, h: number, gap: number, fill = false): { cols: number; tile: number; tileH: number } | null {
   const total = spans.reduce((a, s) => a + s, 0);
   if (!w || h < 120 || total < 1) return null;
@@ -109,7 +117,15 @@ export function chooseAutoCols(spans: number[], w: number, h: number, gap: numbe
   }
   if (!all.length) return null;
   const best = Math.max(...all.map((c) => c.area));
-  const pick = all.filter((c) => c.area >= best * AUTO_NEAR_BEST_AREA).sort((a, b) => a.empty - b.empty || b.area - a.area || a.cols - b.cols)[0];
+  const byArea = (a: { area: number; cols: number }, b: { area: number; cols: number }) => b.area - a.area || a.cols - b.cols;
+  let pick;
+  if (fill && h > 120) {
+    const near = all.filter((c) => c.area >= best * FILL_EVEN_MIN_AREA);
+    const tier = (c: { empty: number }) => (c.empty === 0 ? 0 : c.empty === 1 ? 1 : 2);
+    pick = near.sort((a, b) => tier(a) - tier(b) || byArea(a, b))[0];
+  } else {
+    pick = all.filter((c) => c.area >= best * AUTO_NEAR_BEST_AREA).sort((a, b) => a.empty - b.empty || byArea(a, b))[0];
+  }
   return { cols: pick.cols, tile: tilePx(pick.w, fill), tileH: tilePx(pick.h, fill) };
 }
 

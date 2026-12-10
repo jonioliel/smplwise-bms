@@ -52,10 +52,16 @@ width. Placements 1-3 and the row mode are unchanged. LTR: the same rule mirrore
 
 ## 3. Tiles that fill the screen
 
-**(a) The automatic column count** (`screens/wall-grid.ts`, lead decision 10.12): every column count is tried against the grid's real width
-and height; the layout with the largest tile AREA wins, and an even split (fewer empty cells - CAMWALL-ONE-ROW-2600's rule) is preferred only
-among the layouts within 5 % of that area (`AUTO_NEAR_BEST_AREA` 0.95; then the bigger tile, then fewer columns). It replaces 2600's "tiles at
-least 75 % as wide as the biggest". Manual columns, the phone and the kiosk never come here.
+**(a) The automatic column count** (`screens/wall-grid.ts`; lead decisions 10.12 - the owner's 09.12 rule, no half-empty last row, wins):
+every column count is tried against the grid's real width and height (a tile wider than 80 px).
+- Tiles filling their cells (the default): among the layouts reaching `FILL_EVEN_MIN_AREA` (0.5) of the largest tile area, 1. a full last
+  row, else 2. a last row one cell short, else 3. any; then the bigger tile, then fewer columns. The tiles stretch to the row, so the even
+  split costs little; the 50 % floor keeps 7 cameras from becoming one row of 7 slivers.
+- 16:9 tiles ("הצג את כל התמונה"): the fewest empty cells among the layouts reaching `AUTO_NEAR_BEST_AREA` of the largest tile area, then the
+  bigger tile, then fewer columns. The lead asked for about 0.65; **0.55** is used, because 0.65 still gave 10 -> 4 + 4 + 2 at 1920 x 1080 (5 x 2
+  is 63 % of the 4 x 3 tile), 16 -> 6 + 6 + 4 at 2000 x 700 and 7 -> 3 + 3 + 1 at 1440 x 900.
+- It replaces 2600's "tiles at least 75 % as wide as the biggest" (a width share, about 0.56 in area); every row of 2600's own table keeps its
+  pick. Manual columns, the phone and the kiosk never come here.
 
 **(b) "מילוי המסך באריחים" / "Fill the screen with tiles"** - new installation setting `ui.wall_fill_screen`, `true` (default) | `false`
 ("הצג את כל התמונה" / "Show the whole picture": the 16:9 tiles of before). Settings › Video & media, right after "מילוי האריח בקיר ובקיוסק",
@@ -76,21 +82,23 @@ where the other wall settings live; system.configure to write, any signed-in use
 What the owner's screen gets (grid room 1848 x 804 at 2000 x 1000): 48 tiles 8 x 6 at 224 x 127 (filled) instead of 8 x 6 at 16:9 with
 the sides empty; 63 cameras on a page of 64: 9 x 7, the full width; 64: 8 x 8 at the 21:9 limit, about 23 px each side.
 
-| Cameras | Room (w x h) | 16:9 tiles (setting off) | Filled (default) |
-| --- | --- | --- | --- |
-| 48 | 2000 x 700 | 8 x 6, 195 px, 192 px empty each side | 8 x 6, 243 x 110, full width |
-| 48 | 1920 x 1080 | 7 x 7 (262 px; 8 x 6 is 233) | 8 x 6, 233 x 173, full width |
-| 63 | 1900 x 900 | 9 x 7 | 9 x 7, full width |
-| 64 | 1900 x 900 | 8 x 8 | 8 x 8, 230 x 105 |
-| 16 | 1900 x 900 | 4 x 4 | 4 x 4 |
-| 9 / 1 | 1900 x 900 | 3 x 3 / 1 | 3 x 3 / 1 (1900 x 900) |
-| 15 | 1768 x 880 | 4 + 4 + 4 + 3 | 5 x 3 (96.9 % of the biggest: the even split inside the window) |
+The owner's screens (the grid room the evidence measures: 1920 x 760 -> 1768 x 560, 1920 x 1080 -> 1768 x 884, 2000 x 700 -> 1848 x 504),
+pinned in `unit-camwall-fill-2620`:
 
-**Behaviour change against CAMWALL-ONE-ROW-2600 (for the owner's attention)**: the lead's rule puts the largest tile first. In a SHORT room the
-half-empty last row that the owner rejected on 09.12 comes back: 16 cameras at 1920 x 760 (grid about 1768 x 560) -> 6 + 6 + 4 (the 4 x 4 tile
-is a fifth smaller), with 16:9 tiles also 10 -> 4 + 4 + 2 and 7 -> 3 + 3 + 1 at 1900 x 900. At 1920 x 1080 16 cameras stay 4 x 4.
-`evidence-camwall-one-row-2600` dropped its 1920 x 760 case and `unit-camwall-one-row-2600` records both rules side by side. If the owner
-prefers the even split there, the knob is `AUTO_NEAR_BEST_AREA` (the 4 x 4 layout there is 68 % of the best area with 16:9 tiles and 80 % when filled; a window of 0.65 would bring the even split back for those 16 cameras, at the price of smaller tiles elsewhere).
+| Cameras | 1920 x 760 (16:9 / filled) | 1920 x 1080 (16:9 / filled) | 2000 x 700 (16:9 / filled) |
+| --- | --- | --- | --- |
+| 7 | 4 + 3 / 4 + 3 | 4 + 3 / 4 + 3 | 4 + 3 / 4 + 3 |
+| 10 | 5 x 2 / 5 x 2 | 5 x 2 / 5 x 2 | 5 x 2 / 5 x 2 |
+| 16 | 4 x 4 / 4 x 4 | 4 x 4 / 4 x 4 | 8 x 2 / 8 x 2 |
+| 48 | 8 x 6 / 8 x 6 | 8 x 6 / 8 x 6 | 12 x 4 / 12 x 4 |
+| 63 | 9 x 7 / 9 x 7 | 9 x 7 / 9 x 7 | 9 x 7 / 9 x 7 |
+| 64 | 13 x 5 (12 in the last row) / 8 x 8 | 8 x 8 / 8 x 8 | 16 x 4 / 16 x 4 |
+
+Also pinned: 48 in the owner's screenshot room 2000 x 700 - 8 x 6 either way, 16:9 195 px with 192 px empty on each side, filled 243 x 110 and
+the full width; 15 in 1768 x 880 -> 5 x 3; 10 in 2400 x 900 -> 5 x 2; 9 -> 3 x 3; 1 -> one tile (filled 1900 x 900 in 1900 x 900).
+
+The price of the rule: a tile up to half the area of the largest possible one when filled (seen: 69 % - 64 cameras at 2000 x 700 as 16 x 4),
+and down to 55 % with 16:9 tiles (seen: 68 % - 16 at 1920 x 760 as 4 x 4).
 
 ## Files
 
@@ -102,6 +110,12 @@ Tests: `frontend/tests/unit-camwall-fill-2620.spec.ts` (new), `frontend/tests/ev
 `test_camwall_scale_2590.py` (the stills default).
 
 ## Results (PC, 10.12; the runner was not used)
+
+Follow-up commit (the owner's no-half-empty-row rule, lead decision 10.12), re-run on the final build: unit `unit-camwall-*`, every
+`unit-wall-*`, `unit-followups-2610` - **261 passed**; camwall evidence (`fill-2620`, `one-row-2600` with 1920 x 760 and 2000 x 700 back in its
+16-camera check, `scale-2590`), all projects, 3 workers - 76 passed, 3 failed, 140 skipped: the 3 were timeouts on a starved PC (the run took
+4.2 h; one failed while the browser page was set up), and all 3 passed alone (1 worker). tsc app / tests 0 / 0, eslint 0, entry gzip
+643,338 B, unused-exports OK, spec-waits lint 0 findings. The tables below are from the first commit unless stated.
 
 Fail-before: the new evidence spec against the v2.61.0 build (`25ba15b82`, served from a copy of its `dist`), desktop project:
 **29 failed, 10 passed, 1 skipped**. The 24 size cases fail (no 56 / 64 in the per-page list -> no page of 64; 16:9 tiles leave the sides empty);
@@ -140,6 +154,15 @@ NOT_RUN: the runner (pixel specs, the full gate); the lab / the owner's site; `l
   `tests/`; `visual-matrix` has no settings-media screen) would move.
 - Checked and expected unchanged: `pixel-skin-qa-2403` (the phone wall's icon row), `pixel-skin-qa-followup-2404` (a phone tile chip),
   `pixel-wall-followups-2390` / `pixel-wall-plan` (`sw-wall`, the wall display, not `live-wall`), `pixel-medium-rest-2540` (the kiosk).
+
+## CHANGELOG draft (for the 2.62.0 release section)
+
+`smplwise_vms/CHANGELOG.md` is not touched on this branch (the release branch owns the 2.62.0 section). The release folds this in:
+
+```markdown
+### שופר - Improved
+- קיר המצלמות במחשב: הגדרה חדשה "מילוי המסך באריחים" (הגדרות › וידאו ומדיה, פעילה כברירת מחדל) - כל אריח ממלא את התא שלו (מ־4:3 עד 21:9) ולא נשאר שטח ריק בצדי המסך; "הצג את כל התמונה" מחזיר את אריחי ה־16:9. "עמודות אוטו" שומר על שורה אחרונה מלאה (או חסרה באריח אחד) ובתוך זה בוחר את האריח הגדול ביותר. אפשר לבחור 56 ו־64 מצלמות בעמוד כשמכסת הזרמים מכסה אותן. שורת הבקרות שמתחת לכותרת מתחילה מימין גם כשרשימות התפריט בתחילת שורת הכותרת. הרשת בטלפון והקיוסק לא משתנים (בטלפון נוספות רק האפשרויות 56 ו־64 בעמוד). - The camera wall on a computer: a new setting "Fill the screen with tiles" (Settings > Video & media, on by default) - every tile fills its cell (4:3 to 21:9) and no empty space is left at the sides of the screen; "Show the whole picture" brings the 16:9 tiles back. "Auto columns" keeps the last row full (or one tile short) and picks the largest tile within that. 56 and 64 cameras a page can be chosen while the live-stream limit covers them. The controls' row under the title starts at the right also when the menu chips sit at the start of the title's row. The phone's grid and the kiosk do not change (the phone only gains the 56 and 64 per-page choices).
+```
 
 ## Rollback
 
