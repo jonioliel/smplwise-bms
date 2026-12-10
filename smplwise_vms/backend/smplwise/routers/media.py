@@ -639,6 +639,15 @@ async def _live_relay(
         if diag_details.get("upstream_error"):
             log.warning("live session %s (%s %s): go2rtc error %s: %s", session.id, resource_type, _tail(resource_id), diag_details["upstream_error"],
                         diag_details.get("upstream_error_text", ""))
+        # HEALTH-WARN-2620: did this recorder's video play? (services/video_evidence.py; a recorder problem is blocking only when it
+        # does not). A session closed before go2rtc answered says nothing either way.
+        with contextlib.suppress(Exception):
+            from ..services import video_evidence
+
+            if diag_details.get("upstream_error") or reason == "upstream_failure":
+                video_evidence.record(name, ok=False)
+            elif diag.transport:
+                video_evidence.record(name, ok=True)
         await run_in_threadpool(_audit, "video.live.stop", {"session": session.id, "seconds": int(seconds), "bytes_down": session.bytes_down, "reason": reason,
                                                             **diag_details, **(extra or {})})
         if on_end is not None:

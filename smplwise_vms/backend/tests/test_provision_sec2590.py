@@ -61,7 +61,8 @@ def test_a_silent_push_path_on_a_push_only_recorder_is_not_reported_healthy(sett
     assert seen[0] == (True, None, False)
     # an hour of silence on a device that has no alarm read: NOT connected, the error named, the outage clock running
     assert seen[1] == seen[2] == seen[3] == (False, "push_silent", True)
-    assert health[1]["state"] == "error" and health[1]["error"] == "push_silent" and health[1]["mode"] == "push"
+    # HEALTH-WARN-2620 (owner 10.12): a missing event channel is a warning, not an error (video and recordings are not affected)
+    assert health[1]["state"] == "warn" and health[1]["error"] == "push_silent" and health[1]["mode"] == "push"
     assert "לא מתקבלים אירועים מהמקליט" in health[1]["text"] and "מיפוי הפורט" in health[1]["text"]
     assert localize(health[1], "en")["text"].startswith("No events are arriving from the recorder")
     # push messages arrive again: one coverage gap for the silent stretch, connected, no error
@@ -112,7 +113,8 @@ def test_the_top_bar_names_a_silent_push_path_not_a_disconnected_nvr(settings, m
     monkeypatch.setattr(events_ingest, "STATE", st)
     with Database(s.db_path).connection() as conn:
         items = {i["id"]: i for i in health_report.summary(s, conn)["items"]}
-    assert items["nvr_push"]["status"] == "error" and "nvr" not in items
+    # HEALTH-WARN-2620: a warning (orange, no top banner), not an error
+    assert items["nvr_push"]["status"] == "warn" and items["nvr_push"]["level"] == "warning" and "nvr" not in items
     assert localize(items["nvr_push"]["label"], "en").startswith("No events are arriving")
 
 

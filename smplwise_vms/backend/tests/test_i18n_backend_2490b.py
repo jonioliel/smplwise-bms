@@ -90,7 +90,7 @@ def test_health_report_and_summary_in_hebrew_and_english(client: TestClient):
     assert by_id["backups"]["label"] == "גיבויים" and by_id["backups"]["detail"] == "0 גיבויים · אחרון אין עדיין"
     assert by_id["ha_sync"]["label"] == "סנכרון Home Assistant"
     he_sum = c.get(f"{API}/health/summary").json()
-    assert {"id": "backups", "status": "warn", "label": "אין עדיין גיבוי של הפרויקט"} in he_sum["items"]
+    assert {"id": "backups", "status": "warn", "level": "warning", "label": "אין עדיין גיבוי של הפרויקט"} in he_sum["items"]
 
     english(c)
     en = c.get(f"{API}/health/report").json()
@@ -102,7 +102,7 @@ def test_health_report_and_summary_in_hebrew_and_english(client: TestClient):
     assert leftovers == [], leftovers
     assert [(x["id"], x["status"]) for x in en["checks"]] == [(x["id"], x["status"]) for x in he["checks"]], "the machine fields do not move"
     en_sum = c.get(f"{API}/health/summary").json()
-    assert {"id": "backups", "status": "warn", "label": "There is no backup of the project yet"} in en_sum["items"]
+    assert {"id": "backups", "status": "warn", "level": "warning", "label": "There is no backup of the project yet"} in en_sum["items"]
     assert not [i for i in en_sum["items"] if HEB.search(i["label"])]
     # the readiness report quotes the health labels in its "connections" check: now in English too
     ready = c.get(f"{API}/readiness").json()

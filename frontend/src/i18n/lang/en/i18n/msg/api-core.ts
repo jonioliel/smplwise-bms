@@ -12,6 +12,7 @@ export const en = {
   // api/health.ts
   'תקין': 'OK',
   'לתשומת לב': 'Needs attention',
+  'אזהרה': 'Warning',
   'שגיאה': 'Error',
   'לא מוגדר': 'Not set',
   // api/prefs.ts
