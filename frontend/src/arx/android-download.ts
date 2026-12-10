@@ -94,29 +94,33 @@ export function supersededNotice(
   return { unlabelled: !status.saved_version, version: status.offered_version };
 }
 
+/** `major.minor[.patch]` as numbers, the way the server reads a label (services/app_download.py `version_key`: "2.2" is 2.2.0,
+ * "2.1.1-rc1" is 2.1.1); null for an empty or unparsable label (branch review 2620 L5). */
+function versionKey(version: string | null | undefined): [number, number, number] | null {
+  const m = /^(\d{1,6})\.(\d{1,6})(?:\.(\d{1,6}))?(?!\d)/.exec((version ?? '').trim());
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3] ?? 0)] : null;
+}
+
 /** Pure: does this offered version need the "uninstall the old app first" note? An unknown or unparsable version gets none. */
 export function needsReinstallNote(version: string | null | undefined): boolean {
-  const m = /^(\d+)\.(\d+)\.(\d+)(?![\d])/.exec((version ?? '').trim());
-  if (!m) return false;
-  const v = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const v = versionKey(version);
+  if (!v) return false;
   for (let i = 0; i < 3; i++) {
     if (v[i] !== NEW_SIGNATURE_SINCE[i]) return v[i] > NEW_SIGNATURE_SINCE[i];
   }
   return true;
 }
 
-/** A version label that reads as x.y.z (what `needsReinstallNote` compares). */
-const SEMVER = /^\d+\.\d+\.\d+(?!\d)/;
-
 /**
  * REVIEW-2610-LOWS (review 2.61 L5): whether the sign-in page shows the signature note for this offer. A version label that reads as
- * x.y.z decides by `needsReinstallNote`; an administrator's address saved without one (empty, or a label such as "latest") gets the
- * note too - it most likely is a current app, and the note names the affected versions, so it never tells a 2.1.1+ user to
- * uninstall; without it a phone with 2.0.x meets Android's bare "App not installed". A bundled file always has its version
- * (scripts/stage_apk.py), so an unlabelled one stays without a note. Pure.
+ * x.y[.z] (as the server reads it) decides by `needsReinstallNote`; an administrator's address saved without one (empty, or a label
+ * such as "latest") gets the note too - the note names the affected versions, so it never tells a 2.1.1+ user to uninstall; without
+ * it a phone with 2.0.x meets Android's bare "App not installed". A bundled file always has its version (scripts/stage_apk.py), so an
+ * unlabelled one stays without a note. Today the unlabelled branch is rarely reached: the server lets a saved address win over the
+ * built-in default only with a version label at least as new (app_download.resolve), so it matters if the default is ever removed. Pure.
  */
 export function showReinstallNote(offer: Pick<AndroidOffer, 'version' | 'bundled'>): boolean {
-  return SEMVER.test(offer.version.trim()) ? needsReinstallNote(offer.version) : !offer.bundled;
+  return versionKey(offer.version) ? needsReinstallNote(offer.version) : !offer.bundled;
 }
 
 /** Pure: a file size as megabytes with one decimal ("12.3 MB"), '' for an unknown size. */

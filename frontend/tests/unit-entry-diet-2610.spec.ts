@@ -32,8 +32,8 @@ test('the settings chrome loads through the settling chunk loader, with a visibl
   expect(lazy).toMatch(/chunkLoader\(\(\) => import\('\.\/settings-chrome'\), 'settings navigation', \(\) => customElements\.get\('system-nav'\) !== undefined\)/);
   expect(lazy).toContain('data-settings-nav-failed');
   // REVIEW-2610-LOWS: "נסו שוב" first (no reload), "רענן את הדף" after a failed retry
-  expect(lazy).toContain("actionLabel=${again ? tr('נסו שוב') : tr('רענן את הדף')} @action=${again ? retry : reloadPage}");
-  expect(lazy).toContain("heading=${tr('ניווט ההגדרות לא נטען')}");
+  expect(lazy).toContain("actionLabel=${again ? tr('נסו שוב') : tr('רענן את הדף')} @action=${again ? press : reloadPage}");
+  expect(lazy).toContain("settingsNavFailedPanel(settled: () => void): TemplateResult {\n  return failedPanel(NAV, loadSettingsChrome, settled, false, tr('ניווט ההגדרות לא נטען'),");
   // the English pack has the new words (the other two come from REVIEW-2600C-FIXES)
   const en = src('i18n/lang/en/i18n/msg/components.ts');
   for (const k of ['ניווט ההגדרות לא נטען', 'רעננו את הדף ונסו שוב', 'רענן את הדף']) expect(en, k).toContain(`'${k}':`);
@@ -44,12 +44,11 @@ test('sw-app draws <system-nav> and <sw-bridge-key-banner> only once the chunk l
   expect(app.match(/<system-nav[\s>]/g)?.length, 'one <system-nav> tag').toBe(1);
   const nav = app.slice(app.indexOf('  private renderSettingsNav()'), app.indexOf('\n  }\n', app.indexOf('  private renderSettingsNav()')));
   expect(nav).toContain('if (this.settingsChrome()) return html`<system-nav');
-  // REVIEW-2610-LOWS: an empty box of the column's size while in flight, the failed state otherwise
-  expect(nav).toContain("if (loadSettingsChrome.state() !== 'failed') return settingsNavSlot(this.phone);");
-  expect(nav).toContain('return settingsNavFailedPanel(noticeHidden, () => this.requestUpdate());');
-  const banner = app.split('\n').find((l) => l.includes('<sw-bridge-key-banner>')) ?? '';
-  expect(banner).toContain("area !== 'system'");
-  expect(banner).toContain('!this.bridgeKeyBanner()');
+  // REVIEW-2610-LOWS: an empty box of the column's size on the first load, the failed state otherwise
+  expect(nav).toContain('return settingsNavFailed() ? settingsNavFailedPanel(() => this.requestUpdate()) : settingsNavSlot(this.phone);');
+  const notice = app.slice(app.indexOf('  private renderBridgeKeyNotice('), app.indexOf('\n  }\n', app.indexOf('  private renderBridgeKeyNotice(')));
+  expect(notice).toContain("if (area !== 'system'");
+  expect(notice).toContain("this.bridgeKeyBanner() ? html`<sw-bridge-key-banner></sw-bridge-key-banner>` : nothing");
   const chrome = app.slice(app.indexOf('  private settingsChrome()'), app.indexOf('\n  }\n', app.indexOf('  private settingsChrome()')));
   // asked once (idle -> loading); a failed load is not asked for again on every render
   expect(chrome).toContain("if (st === 'idle') void loadSettingsChrome().then(() => this.requestUpdate());");

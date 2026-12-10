@@ -7,9 +7,14 @@
  * REVIEW-2610-LOWS (review 2.61 L2): a browser keeps a failed module fetch in its module map, so asking `import()` for the same address
  * again fails at once without a request (Chromium) - a "try again" never reached the network. A loader given `landed` (how to tell the
  * chunk really arrived, e.g. its custom element is defined) re-asks for the address the browser named in the failure - same origin and
- * `.js` only - with a fresh query, so the retry is a real request; it counts as landed only when `landed()` says so (when a dependency of
- * the chunk failed, the message names the dependency, and loading it alone does not bring the chunk). Without `landed`, or without an
- * address in the message (Safari names none), the retry is the plain `load()`.
+ * `.js` only - with a fresh query, so the retry is a real request; it counts as landed only when `landed()` says so.
+ * What it heals (branch review 2620 M2, checked in Chromium): a failure of the chunk's OWN file (the common brief-offline case). When a
+ * static DEPENDENCY of the chunk failed, the message still names the chunk, and the fresh-query retry re-fetches the chunk but not the
+ * dependency, which stays failed in the module map - only a page reload helps; the callers' failed state offers it after one failed
+ * retry and they stop retrying by themselves (shell/settings-chrome-lazy.ts). The service worker stores a `?retry=` answer under the
+ * clean address (pwa/sw.ts). Without `landed`, or without an address in the message (Safari names none), the retry is the plain `load()`.
+ * Use `landed` only for a chunk nothing else imports: a browser that does not keep failures could otherwise evaluate it twice (once
+ * under the clean address, once under the retry address).
  * Pure (no DOM besides `location` when there is one): unit-tested in node (tests/unit-review-2600c-fixes.spec.ts,
  * tests/unit-review-2610-lows.spec.ts).
  */

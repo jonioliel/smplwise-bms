@@ -1576,10 +1576,12 @@ user's control check in the bridge, a live create / edit / delete through Arx) a
 diagnostics). Since 2.61 the nine upkeep rows - health and jobs, live log, health reporting, backup and restore, updates,
 setup wizard, installation readiness, support and all screens - are in "תחזוקה ואבחון" (until 2.60 they were in "מערכת
 ותשתית"), and "ערוץ ההודעות" (Message channel) is in "התראות ואוטומציה". The rows, their addresses and their permissions are
-unchanged. The settings search still finds the moved rows by the old group's words ("מערכת", "תשתית", "system",
-"infrastructure"). On the first settings visit of a tab the column's place is kept empty until its chunk arrives, so the page
-does not jump; if the chunk does not load, "נסו שוב" (Try again) loads it again without a page reload, and after a second
-failure the button is "רענן את הדף" (Reload the page).
+unchanged. The settings search still finds the moved rows by the old group's name, in the interface language ("מערכת",
+"תשתית"; in English "system", "infrastructure"), the same way it finds the rows still in that group. On the first settings
+visit of a tab the column's place is kept empty until its chunk arrives, so the page does not jump; if the chunk does not load,
+"נסו שוב" (Try again) loads it again without a page reload (a move to another settings page tries once by itself), and after
+the button's retry failed too it is "רענן את הדף" (Reload the page). For a system administrator on a local session, the
+bridge-key notice line has its own failed line with "נסו שוב" when its part did not load ("there may be an open notice").
 
 **Tabs (הגדרות › לשוניות, `ui.tabs`).** For every navigation section - the main navigation, the home area, security and
 its live / investigation pages, the map, WisKey, the settings and its security pages - an administrator shows or hides

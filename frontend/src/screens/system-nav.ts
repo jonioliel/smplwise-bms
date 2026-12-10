@@ -36,7 +36,7 @@ export class SystemNav extends LitElement {
       display: flex;
       flex-direction: column;
       gap: var(--sw-s-3);
-      inline-size: 236px;
+      inline-size: var(--sw-settings-nav-w); /* design/tokens.ts - the shell's placeholder and failed state read the same token */
       flex: none;
       box-sizing: border-box;
       position: sticky;
@@ -58,7 +58,7 @@ export class SystemNav extends LitElement {
       inline-size: auto;
       max-block-size: none;
       overflow: visible;
-      padding: 10px 12px 0;
+      padding: var(--sw-settings-nav-row-pad-compact) 12px 0;
       gap: 0;
     }
     .search {
@@ -361,13 +361,13 @@ export class SystemNav extends LitElement {
         inline-size: auto;
         max-block-size: none;
         overflow: visible;
-        padding: 12px var(--sw-page-pad) 0;
+        padding: var(--sw-settings-nav-row-pad) var(--sw-page-pad) 0;
         /* LOGOFIX-295: stacked above the page, the search row is the page's first row: it keeps the logos' width free at its start */
         padding-inline-start: calc(var(--sw-page-pad) + var(--sw-lead-reserve, 0px));
         gap: 0;
       }
       :host([compact]) {
-        padding: 10px 12px 0;
+        padding: var(--sw-settings-nav-row-pad-compact) 12px 0;
       }
       nav {
         display: none;
@@ -390,7 +390,7 @@ export class SystemNav extends LitElement {
       }
       /* the search row is a touch target on a phone and a tablet (the layout guard's 44 px) */
       .search input {
-        min-block-size: 44px;
+        min-block-size: var(--sw-settings-nav-field-h);
       }
     }
   `;
