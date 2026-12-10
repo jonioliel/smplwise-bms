@@ -1,5 +1,33 @@
 # Changelog — SmplWise Arx add-on
 
+## 2.62.0 (pilot) - DRAFT (RELEASE-2620-ALL; final text at release) - Akuvox stations whose capabilities were not read yet stay untouched, a steadier settings column
+
+תקציר: עמדה שהיכולות שלה עוד לא נקראו לא מקבלת פקודה גם מהמקומות שנשארו פתוחים ב־2.61 - בדיקת הממסר באשף הוספת מכשיר חדש, האוטומציות של Arx לדלתות ולחצן הפולס בדף בדיקת הקבלה; החלת קבוצות בודקת שוב את העמדות ברגע ההחלה, והתצוגה המקדימה של עדכון אנשים בכמות מציגה אילו עמדות לא יקבלו את השורות שלהן ולמה. עמודת ההגדרות שומרת את מקומה בזמן הטעינה, וכשהטעינה נכשלת "נסו שוב" טוען אותה בלי לרענן את הדף.
+
+Summary: a station whose capabilities were not read yet gets no command from the places 2.61 left open either - the relay test of the add-new-device wizard, Arx's own door automations and the pulse button of the acceptance page; a groups apply checks the stations again at the moment of the apply, and the bulk people preview shows which stations will not get their rows and why. The settings column keeps its place while it loads, and when loading fails "Try again" loads it without reloading the page.
+
+### שופר - Improved
+- אשף הוספת מכשיר: באתר ש־WisKey שלו מציע את קריאת היכולות, עמדה חדשה מתווספת בלי בדיקת ממסר ("מצלמה בלבד"), והדלת ממופה אחר כך דרך "התחברות מחדש לעמדה" אחרי שהיכולות נקראו. אתר ש־WisKey שלו מעולם לא הציע את הקריאה לא משתנה. - The add-device wizard: on a site whose WisKey offers the capabilities read, a new station is added without a relay test ("camera only"), and the door is mapped afterwards with "Reconnect to the station" once its capabilities were read. A site whose WisKey never offered the read is unchanged.
+- אוטומציות הדלתות של Arx לא פותחות דלת של עמדה שהיכולות שלה עוד לא נקראו; הסיבה מוצגת במילים ("יכולות העמדה עוד לא נקראו - לא נשלח", "העמדה מחוברת לקריאה בלבד - לא נשלח") במקום "לא מופעל". - Arx's door automations do not open a door of a station whose capabilities were not read yet; the reason is shown in words ("The station's capabilities have not been read yet - not sent", "The station is connected read only - not sent") instead of "Not active".
+- דף בדיקת הקבלה של WisKey: בעמדה שהיכולות שלה עוד לא נקראו אין כפתור פולס, והשורה אומרת "יכולות העמדה עוד לא נקראו, ולכן אין עדיין פתיחת דלת עם עד. נסו שוב בעוד כמה דקות." - The WisKey acceptance page: at a station whose capabilities were not read yet there is no pulse button, and the line says the capabilities were not read yet, so there is no witnessed door release yet; try again in a few minutes.
+- החלת קבוצות גישה בודקת שוב את העמדות ברגע ההחלה: עמדה שהתגלתה כקריאה בלבד אחרי התצוגה המקדימה נדחית ושום דבר לא נשלח; עמדה שהיכולות שלה עוד לא נקראו נדחית עם אפשרות לנסות שוב, והסקירה נשארת פתוחה. - A groups apply checks the stations again at the moment of the apply: a station found read only after the preview is refused and nothing is sent; a station whose capabilities were not read yet is refused with a retry, and the review stays open.
+- עדכון אנשים בכמות: התצוגה המקדימה מציגה "עמדות שהשורות שלהן לא יישלחו" - שורה לכל עמדה, עם הסיבה ומספרי השורות. - Bulk people: the preview shows "Stations whose rows will not be sent" - one line per station, with the reason and the row numbers.
+- עמודת ההגדרות: בזמן הטעינה המקום שלה שמור, כך שהדף לא קופץ כשהיא מגיעה. כשהטעינה נכשלת, "נסו שוב" טוען אותה בלי לרענן את הדף; רק אחרי ניסיון שנכשל הכפתור הופך ל"רענן את הדף". להודעת האבטחה על מפתח הגשר יש שורת כשל משלה עם "נסו שוב". - The settings column: while it loads its place is kept, so the page does not jump when it lands. When loading fails, "Try again" loads it without reloading the page; only after a failed try does the button become "Reload the page". The bridge-key security notice has a failed line of its own with "Try again".
+- חיפוש בהגדרות: השם של הקבוצה הישנה מוצא שוב את השורות שעברו לקבוצה "תחזוקה ואבחון" ואת "ערוץ ההודעות". - Settings search: the old group's name finds the rows that moved to "Maintenance and diagnostics" and "Message channel" again.
+- דף הכניסה: ההערה על הסרת אפליקציה בחתימה הישנה מוצגת גם לכתובת הורדה של מנהל בלי תווית גרסה. - The sign-in page: the note about uninstalling an app with the old signature is shown also for an administrator's download address without a version label.
+- המדריך למשתמש מתאר את שבע קבוצות ההגדרות, ומדריך האנדרואיד למפעיל מקבל את שלבי ההתקנה מחדש ואת שורת ה־assetlinks. - The user guide describes the seven settings groups, and the operator's Android guide gains the reinstall steps and the assetlinks line.
+
+### שינוי בממשק השרת - API change
+- פירוט הממשק באנגלית (מזהים טכניים). - API details in English (technical identifiers).
+- No new route. The installer add flow (`kind=add`) refuses the `locks` choice `map_active_relay` and the `mapping` step with 409 `intercom_new_device_not_read` once this site's WisKey offered the capabilities read (audited, `outcome: not_sent`).
+- `GET /wiskey-validation`: each station row gains `capabilities_not_read`; `can_pulse` is false there.
+- The bulk people dry run gains `skipped_stations` (`station`, `name`, `reason`, `rows`); a dry-run row may carry `stations`; a row at a station whose capabilities were not read yet is an error `capabilities_not_read` in the dry run.
+- The access profiles apply can answer 409 `intercom_station_read_only` or the retryable `intercom_capabilities_not_read` (`outcome: not_sent`); the review stays open.
+
+### התקנה - Install
+- אין מיגרציה, אין הגדרה חדשה ואין עדכון גשר; הפעלה מחדש של התוסף בהתקנה מספיקה. - No migration, no new setting and no bridge update; the add-on restart of the install is enough.
+- חזרה ל־2.61.0: לשחזר את הגיבוי "auto-pre-upgrade" שההערה שלו "before upgrade 2.61.0 -> 2.62.0", לא את החדש ביותר. - Rollback to 2.61.0: restore the "auto-pre-upgrade" backup whose note reads "before upgrade 2.61.0 -> 2.62.0", not the newest one.
+
 ## 2.61.0 (pilot) - 2026-12-10 - Akuvox door stations read only, the Android app 2.1.2 with a new signature, a tidier settings column, a faster first load
 
 תקציר: עמדת כניסה של Akuvox מוצגת לקריאה בלבד - מידע, בריאות, תמונה ווידאו, הצלצול ויומן הכניסות - ושום פקודה לא נשלחת אליה (לא פתיחת דלת, לא דיבור, לא אנשים, כרטיסים או גישות). מתג בדיקות למנהל מערכת מאפשר כתיבה, כבוי כברירת מחדל. דף הכניסה מציע כברירת מחדל את אפליקציית האנדרואיד החתומה 2.1.2 מעמוד השחרור ב־GitHub; היא חתומה במפתח חדש - רק בטלפון עם גרסה 2.0 ומטה יש להסיר את הישנה לפני ההתקנה, ו־2.1.1 מתעדכנת אליה ישירות. עמודת ההגדרות מקבלת קבוצה חדשה "תחזוקה ואבחון", והטעינה הראשונה של האפליקציה קלה יותר.
