@@ -129,6 +129,22 @@ export interface DryRunRow {
   fields: string[];
   name?: string | null;
   diff?: DiffField[];
+  /** AKUVOX-OPEN-2620: the stations behind a `station_read_only` / `capabilities_not_read` row (ids). */
+  stations?: string[];
+}
+
+/** AKUVOX-OPEN-2620 (item 4): one station the dry run skips for the read-only rule, the reason and the rows it holds back. */
+export interface SkippedStation {
+  station_id: string;
+  name: string | null;
+  reason: 'station_read_only' | 'capabilities_not_read';
+  rows: number[];
+}
+
+export interface DryRunResult {
+  job: BulkJob;
+  rows: DryRunRow[];
+  skipped_stations: SkippedStation[];
 }
 
 export interface BulkEdit {
@@ -162,7 +178,7 @@ export function stageEdit(edit: BulkEdit, key: string): Promise<{ job: BulkJob; 
 
 // CR-FE-DEAD-CODE-2442 (O15 a): no caller yet - kept; built ahead by BULKPEOPLE-295 (bulk people jobs).
 export const getJob = (id: string) => get<{ job: BulkJob }>(`${BASE}/jobs/${encodeURIComponent(id)}`);
-export const dryRun = (id: string) => post<{ job: BulkJob; rows: DryRunRow[] }>(`${BASE}/jobs/${encodeURIComponent(id)}/dry-run`);
+export const dryRun = (id: string) => post<DryRunResult>(`${BASE}/jobs/${encodeURIComponent(id)}/dry-run`);
 export const confirmJob = (id: string, planDigest: string, typed: string) =>
   post<{ job: BulkJob }>(`${BASE}/jobs/${encodeURIComponent(id)}/confirm`, { plan_digest: planDigest, confirm: typed });
 export const applyBatch = (id: string) => post<{ job: BulkJob }>(`${BASE}/jobs/${encodeURIComponent(id)}/apply`);
@@ -195,7 +211,7 @@ export type WireContract = WireFits<
     WireFit<BulkPeopleRoutes['GET /api/v1/access-control/bulk-people/settings'], BulkSettings>,
     WireFit<BulkPeopleRoutes['PUT /api/v1/access-control/bulk-people/settings'], BulkSettings>,
     WireFit<BulkPeopleRoutes['GET /api/v1/access-control/bulk-people/jobs/{job_id}'], { job: BulkJob }>,
-    WireFit<BulkPeopleRoutes['POST /api/v1/access-control/bulk-people/jobs/{job_id}/dry-run'], { job: BulkJob; rows: DryRunRow[] }>,
+    WireFit<BulkPeopleRoutes['POST /api/v1/access-control/bulk-people/jobs/{job_id}/dry-run'], DryRunResult>,
     WireFit<BulkPeopleRoutes['POST /api/v1/access-control/bulk-people/jobs/{job_id}/confirm'], { job: BulkJob }>,
     WireFit<BulkPeopleRoutes['POST /api/v1/access-control/bulk-people/jobs/{job_id}/apply'], { job: BulkJob }>,
     WireFit<BulkPeopleRoutes['POST /api/v1/access-control/bulk-people/jobs/{job_id}/cancel'], { job: BulkJob }>,

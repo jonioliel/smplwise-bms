@@ -1,7 +1,7 @@
 """Response models of routers/bulk_people.py (RESPONSE-MODELS-E-2480, code review 07:F8 step 2)."""
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from . import ExactModel, Num
 
@@ -161,12 +161,22 @@ class BulkPeopleDryRunRow(ExactModel):
     fields: list[str]
     name: str = None
     diff: list[dict[str, Any]] = None
+    stations: list[str] = None  # AKUVOX-OPEN-2620: the stations behind a `station_read_only` / `capabilities_not_read` row (ids)
+
+
+class BulkPeopleDryRunSkippedStation(ExactModel):
+    """AKUVOX-OPEN-2620 (item 4): one station the dry run skips for the read-only rule, and why."""
+    station_id: str
+    name: str | None
+    reason: Literal["station_read_only", "capabilities_not_read"]
+    rows: list[Num]
 
 
 class BulkPeopleDryRun(ExactModel):
     """The diff at the caller's field level against one fresh directory read."""
     job: BulkPeopleDryRunJob
     rows: list[BulkPeopleDryRunRow]
+    skipped_stations: list[BulkPeopleDryRunSkippedStation]
 
 
 class BulkPeopleConfirmJob(ExactModel):

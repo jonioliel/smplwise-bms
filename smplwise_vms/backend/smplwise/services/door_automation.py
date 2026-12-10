@@ -1096,22 +1096,39 @@ def _switch_reason(conn: sqlite3.Connection, row: sqlite3.Row, at: dt.datetime) 
     return None
 
 
-def _read_only_reason(conn: Any, door: dict[str, Any]) -> str | None:
+def _read_only_reason(conn: Any, door: dict[str, Any], unread: frozenset[str] = frozenset()) -> str | None:
     """AKUVOX-READONLY-2610 (review finding 5): a door of a station Arx knows to be read only is never pulsed by an automation - also a block
-    armed before the station was known as Akuvox. The durable set and the capabilities cache (no WisKey read here), the switch from `conn`."""
+    armed before the station was known as Akuvox. The durable set and the capabilities cache (no WisKey read here), the switch from `conn`.
+    AKUVOX-OPEN-2620 (item 1): nor a door of a station whose capabilities were not read yet (`unread`, decided by the caller before this
+    transaction - `_unread_now`): refused `capabilities_not_read`, nothing sent (the next trigger after the read fires normally)."""
     from . import akuvox_readonly as ro
 
-    return "station_read_only" if ro.hits(ro.read_only_ids(None, allowed=ro.writes_allowed_conn(conn)), [door.get("station_id")]) else None
+    if ro.hits(ro.read_only_ids(None, allowed=ro.writes_allowed_conn(conn)), [door.get("station_id")]):
+        return "station_read_only"
+    return "capabilities_not_read" if ro.hits(unread, [door.get("station_id")]) else None
 
 
-def _fire_door(db: Database, block_id: str, door: dict[str, Any], trigger: dict[str, Any], dev_mode: bool) -> dict[str, Any]:
+def _unread_now(settings: Any) -> frozenset[str]:
+    """AKUVOX-OPEN-2620 (item 1): the stations of the copy whose capabilities were not read yet (akuvox_readonly.unread_ids: the snapshot,
+    ONE WisKey read when it is due) - asked once per run, OUTSIDE any transaction. Empty on a site whose WisKey never offered the read
+    (the base behaviour). Never raises."""
+    from . import akuvox_readonly as ro
+
+    try:
+        return ro.unread_ids(settings)
+    except Exception:  # noqa: BLE001 - the rule's own helper never raises; a test double without facts tells nothing
+        return frozenset()
+
+
+def _fire_door(db: Database, block_id: str, door: dict[str, Any], trigger: dict[str, Any], dev_mode: bool,
+               unread: frozenset[str] = frozenset()) -> dict[str, Any]:
     name = door_name(door) or None
     with db.connection(label="door automation decide") as conn:
         row = get(conn, block_id)
         if row is None or row["state"] != "armed":
             return {"door": name, "outcome": "refused", "reason": "not_armed"}
         at = now()
-        reason = _switch_reason(conn, row, at) or _door_gate(conn, row, door, at, dev_mode) or _read_only_reason(conn, door)
+        reason = _switch_reason(conn, row, at) or _door_gate(conn, row, door, at, dev_mode) or _read_only_reason(conn, door, unread)
         if reason is not None:
             _record_refusal(conn, row, door, reason, trigger, at)
             return {"door": name, "outcome": "refused", "reason": reason}
@@ -1189,7 +1206,8 @@ def handle_item_event(db: Database, settings: Any, item_id: str, trigger: dict[s
                 _record_refusal(conn, row, None, refusal, trigger, at)
                 return [{"door": None, "outcome": "refused", "reason": refusal}]
             block_id, doors = row["id"], policy_of(row)["doors"]
-        return [_fire_door(db, block_id, d, trigger, dev_mode) for d in doors]
+        unread = _unread_now(settings) if doors else frozenset()  # AKUVOX-OPEN-2620: outside any transaction
+        return [_fire_door(db, block_id, d, trigger, dev_mode, unread) for d in doors]
 
 
 def handle_trigger(db: Database, settings: Any, frame: Any, received_at: dt.datetime | None = None) -> list[dict[str, Any]]:

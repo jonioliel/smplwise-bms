@@ -784,6 +784,7 @@ export const en = {
   'פתיחת דלת עם עד אפשרית רק מחיבור מקומי.': 'Opening a door with a witness is possible only from a local connection.',
   'אין לך הרשאה לפתוח דלתות בעמדה הזו.': 'You do not have permission to open doors at this station.',
   'העמדה מחוברת לקריאה בלבד בגרסה הזו, ולכן אין פתיחת דלת עם עד.': 'This station is connected read only in this version, so there is no witnessed door opening.',
+  'יכולות העמדה עוד לא נקראו, ולכן אין עדיין פתיחת דלת עם עד. נסו שוב בעוד כמה דקות.': 'The station\'s capabilities have not been read yet, so there is no witnessed door opening yet. Try again in a few minutes.',
   'פתיחת דלת עם עד: אין לעמדה דלת משויכת.': 'Opening a door with a witness: the station has no assigned door.',
   'פעם אחת לעמדה, עם עד ליד הדלת. לא חלק מ"בדוק את כל העמדות".': 'Once per station, with a witness at the door. Not part of "Check every station".',
   'לחיצה על "פתח את הדלת" שולחת לעמדה פקודת פתיחה אחת.': 'Clicking "Open the door" sends one open command to the station.',

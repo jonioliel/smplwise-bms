@@ -3,8 +3,8 @@
  * dry-run, the words of a row's codes, a diff value as text, and the bulk edit request built from the form. Unit-tested in Node
  * (tests/unit-bulk-people.spec.ts).
  */
-import type { BulkEdit, BulkJob, DryRunRow, ReportEntry, RowResult } from '../api/bulk-people';
-import { btDynamic, type BtLang } from '../i18n/bulk-people';
+import type { BulkEdit, BulkJob, DryRunRow, ReportEntry, RowResult, SkippedStation } from '../api/bulk-people';
+import { bt, btDynamic, type BtLang } from '../i18n/bulk-people';
 
 export type Step = 'report' | 'preview' | 'confirm' | 'apply' | 'done' | 'closed';
 
@@ -49,6 +49,13 @@ export function codesText(entry: Pick<ReportEntry, 'codes' | 'fields'>, lang?: B
   const fields = entry.fields.map((f) => btDynamic(`field_${f}`, 'code_generic', undefined, lang));
   const codes = entry.codes.map((c) => btDynamic(`code_${c}`, 'code_generic', undefined, lang));
   return fields.length ? `${fields.join(', ')}: ${codes.join(', ')}` : codes.join(', ');
+}
+
+/** AKUVOX-OPEN-2620 (item 4): one station the dry run skips, as one line - its name (else its id), the reason and the rows it holds back
+ * ("לובי: העמדה מחוברת לקריאה בלבד בגרסה הזו · שורות: 2, 5"). */
+export function skippedText(s: SkippedStation, lang?: BtLang): string {
+  const reason = btDynamic(`skip_reason_${s.reason}`, 'code_generic', undefined, lang);
+  return `${s.name || s.station_id}: ${reason} · ${bt('skip_rows', { rows: s.rows.join(', ') }, lang)}`;
 }
 
 /** A diff value as text: doors `{st: [1, 2]}` -> `st: 1+2`, lists joined, booleans and null spelled out. */

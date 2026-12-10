@@ -124,15 +124,21 @@ def _no_pulse_at_read_only(w: Write, flow: Any, step_id: str, data: dict[str, An
     """AKUVOX-READONLY-2610 review round 2 (M1): re-onboarding a station Arx connects read only never pulses its door relay - the
     `mapping` step (WisKey PULSES the relay) and the `locks` choice that leads to it (`map_active_relay`) are refused (409
     `intercom_station_read_only`, audited, nothing sent); `camera_only` and `keep_confirmed_mapping` stay. Decided at the step, against the
-    stations read only NOW (a station learned after the flow started is caught too). A NEW device (`kind=add`) has no station id before
-    WisKey creates it: an open question in the change note."""
-    if flow.kind != "reconfigure" or not flow.entry_id:
-        return
+    stations read only NOW (a station learned after the flow started is caught too).
+    AKUVOX-OPEN-2620 (item 1): a NEW device (`kind=add`) has no station id before WisKey creates it, so its capabilities cannot have been
+    read: once this WisKey offered the capabilities read, the same two inputs are refused 409 `intercom_new_device_not_read` (audited,
+    nothing sent) - the installer finishes it as camera only and maps the door with a reconnect after the read. A site whose WisKey never
+    offered the read is unchanged."""
     pulses = step_id == "mapping" or (step_id == "locks" and data.get("mode") == "map_active_relay")
     if not pulses:
         return
     from ..services import akuvox_readonly
 
+    if flow.kind != "reconfigure" or not flow.entry_id:
+        new = akuvox_readonly.new_device_refusal(settings_of(w.act.request))
+        if new is not None:
+            raise w.refuse(new.status, new.code, new.user_message, **new.details, outcome="not_sent")
+        return
     refusal = akuvox_readonly.read_only_refusal(settings_of(w.act.request), flow.entry_id, conn=w.act.conn)
     if refusal is not None:
         raise w.refuse(refusal.status, refusal.code, refusal.user_message, **refusal.details, station_id=flow.entry_id)

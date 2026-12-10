@@ -96,6 +96,8 @@ const he = {
   r_door_rate_hour: 'הדלת הגיעה למכסה השעתית שלה',
   r_door_rate_day: 'הדלת הגיעה למכסה היומית שלה',
   r_restored: 'כובה אחרי שחזור גיבוי',
+  r_station_read_only: 'העמדה מחוברת לקריאה בלבד - לא נשלח',
+  r_capabilities_not_read: 'יכולות העמדה עוד לא נקראו - לא נשלח',
   o_sent: 'נשלח',
   o_refused: 'לא נשלח',
   o_unknown: 'לא ידוע אם נשלח',
