@@ -24,7 +24,7 @@ interface Item {
   label: string;
 }
 
-export type BannerTone = 'error' | 'warning';
+type BannerTone = 'error' | 'warning';
 export interface BannerHidden {
   sig: string;
   at: string;
