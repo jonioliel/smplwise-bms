@@ -1,0 +1,120 @@
+# RELEASE-2620-ALL - 2.62.0, the combined release on top of 2.61.0
+
+Assembled on the PC. Branch `release/2620-all`, worktree `C:\cloude\smplwise-2620all` (`frontend\node_modules` is a junction to
+`C:\cloude\smplwise-2590all\frontend\node_modules`, removed only with `cmd /c rmdir`), cut from tag `v2.61.0` (`25ba15b82`). PC only:
+no runner job, no UI rebuild of `www`, no pixel baselines, no gate, no tag, `main` untouched, no install, no site / device contact.
+A fourth row, `pilot/HEALTH-WARN-2620` (the health warning level and its banner), is still being built and merges later (section 6).
+
+## 1. Contents per row
+
+| # | row | head | base | what |
+|---|---|---|---|---|
+| 1 | `REVIEW-2610-LOWS` | `739e7c5f1` | `37b986ac9` | The low findings of the 2.61 general review (L1-L6) and its branch review (M1, M2, L1-L6): while the settings column chunk loads its place is held (`settingsNavSlot()`, sizes from new `--sw-settings-nav-*` tokens); a failed load offers "נסו שוב" (re-import past the module map through the chunk loader's `landed` argument) and only after a failed press "רענן את הדף"; the bridge-key notice has its own failed line; the old group's label finds the moved settings rows; the reinstall note for an unlabelled administrator download address; the service worker keys `?retry=` asset requests under the clean address; user guide (seven settings groups), `DOCS.md` / `DOCS_HE.md` and the operator Android guide (reinstall steps, assetlinks line). Frontend and docs only |
+| 2 | `CR-ROUTER-SQL-2620` | `c129b64e3` | `37b986ac9` | `tests/test_router_sql_ratchet_2620.py`: no router module (routers/ and any APIRouter module) may hold more execute calls / SQL literals than its baseline; listed on `tests/gate_always_run.json`. Test only, no product code |
+| 3 | `AKUVOX-OPEN-2620` | `d3b95dfaa` | `25ba15b82` (`v2.61.0`) | The remaining Akuvox read-only open questions: once a site's WisKey offered the capabilities read, the add wizard refuses the relay test of a new device (409 `intercom_new_device_not_read`), Arx door automations do not pulse a door of a station not read yet, the acceptance page offers no pulse there (`capabilities_not_read`), the profiles apply re-checks the stations at apply time, the bulk people dry run lists `skipped_stations`; the emergency OPEN at a station not read yet is unchanged and pinned. No new route, migration or setting |
+
+Migrations: none (`release_check.py`: "migrations contiguous: 231 files, last 0231_access_grant_hold_reason.sql"; "v2.61.0 -> this
+tree: 0 migration(s) added"). No new route (`scripts/api_inventory.py`: 1991 routes; only the version line of
+`contracts/API_INVENTORY.md` changed). No new stored key.
+
+## 2. Merge log
+
+`git -c rerere.enabled=false merge --no-ff -F <msgfile>`, one merge commit each, message `merge: RELEASE-2620-ALL - <branch> (<sha>)`.
+Each merge's second parent was checked equal to the row head.
+
+| order | merge commit | first parent | second parent (= row head) | conflicts |
+|---|---|---|---|---|
+| 1 | `fae46d7dc` | `25ba15b82` (`v2.61.0`) | `739e7c5f1` (`origin/pilot/REVIEW-2610-LOWS`) | none |
+| 2 | `4564316dd` | `fae46d7dc` | `c129b64e3` (`origin/pilot/CR-ROUTER-SQL-2620`) | none (`gate_always_run.json` auto-merged) |
+| 3 | `a8e854190` | `4564316dd` | `d3b95dfaa` (`origin/pilot/AKUVOX-OPEN-2620`) | none |
+
+Then on the release branch:
+
+| commit | what |
+|---|---|
+| `615be63ff` | Version bump 2.62.0 (the 2.61.0 pattern of `23e1d4ab1`): `smplwise_vms/config.yaml`, the Dockerfile `io.hass.version` label, backend `__version__`; `contracts/API_INVENTORY.md` regenerated; the DRAFT 2.62.0 CHANGELOG section |
+| `e589814de` | Registry: `REVIEW-2610-LOWS`, `CR-ROUTER-SQL-2620`, `AKUVOX-OPEN-2620` (REVIEW, with their heads) and `RELEASE-2620-ALL` (IN_PROGRESS) in `management/tasks.json`, `requirements.json`, `test_catalog.json` (catalog records NOT_RUN); `scripts/project_status.py --write`: PASS (898 tasks, 1012 requirements); views and cards committed |
+| `84de70039` | `docs/changes/AKUVOX-OPEN-2620.md` section 4: the owner answers of 10.12 (section 5 here) |
+
+### 2.1 Notes on the merges
+
+- **`gate_always_run.json`.** `REVIEW-2610-LOWS` and `CR-ROUTER-SQL-2620` were cut from `37b986ac9`, before the 2.61 gate fix
+  `e18c81ac5`. The router SQL ratchet line (in the `backend` block, after `test_routers_table_2440.py`) and the three Akuvox scanners of
+  `e18c81ac5` (`test_akuvox_readonly_ratchet_2610.py`, `test_akuvox_readonly_round2_2610.py`, `test_akuvox_readonly_round3_2610.py`,
+  at the end of the same block) are separate hunks; the merge kept all four (checked by grep and by `test_gate_always_run.py`, which
+  passes on the result - section 4). The "pre-existing always-run miss" of `docs/changes/CR-ROUTER-SQL-2620.md` was the 2.61 state
+  before `e18c81ac5`; it does not reproduce on this branch. `AKUVOX-OPEN-2620` adds four backend test files and no always-run entry;
+  `test_gate_always_run.py` does not ask for them (they are not package scanners).
+- **CHANGELOG.** None of the three rows carried a CHANGELOG section, so there was nothing to combine: the one DRAFT 2.62.0 section is
+  written in `615be63ff` from the rows' change notes (Improved, API change, Install; `CR-ROUTER-SQL-2620` is test-only and has no line).
+  Its heading keeps the DRAFT mark until the release; `HEALTH-WARN-2620` adds its lines when it is merged.
+
+## 3. Version
+
+`config.yaml`, Dockerfile label, backend `__init__` = 2.62.0; CHANGELOG head section `## 2.62.0 (pilot) - DRAFT (RELEASE-2620-ALL; final
+text at release) - ...`. Because `release_check.py` skips a DRAFT heading, it reads the CHANGELOG head as 2.61.0, so its row "one version
+everywhere" FAILS on this tree (config / Dockerfile / `__init__` / API inventory 2.62.0, CHANGELOG head 2.61.0) and so does
+`test_release_check.py::test_repository_is_release_consistent`. In 2.61 the bump and the removal of the DRAFT mark were one commit
+(`23e1d4ab1`), so this row never showed there. It clears when the DRAFT mark is removed at the release step.
+
+## 4. PC results
+
+Windows PC, Node 24.21.0, `%LOCALAPPDATA%\Programs\Python\Python312` for the scripts (`PYTHONUTF8=1`), venv
+`C:\cloude\smplwisebms\.venv` for pytest (run from `smplwise_vms/backend`, `-p no:xdist`, `SW_WIRE_STRICT=1`). All at `84de70039`
+(the commits after the bump are registry and docs only). Exit codes were checked per step.
+
+| check | command | result |
+|---|---|---|
+| app types | `npx tsc --noEmit -p tsconfig.json` | exit 0 |
+| tests types | `npx tsc --noEmit -p tsconfig.tests.json` | exit 0 |
+| scripts types | `npx tsc --noEmit -p tsconfig.scripts.json` | exit 0 |
+| lint | `npm run lint` | exit 0 |
+| lazy tags | `node scripts/lazy-tags-check.mjs` | exit 0, OK (2101 files, eager 367, notInEntry 46) |
+| unused exports | `node scripts/unused-exports.mjs --enforce` | exit 0, OK (unreferenced 46, file-local 52 = baseline) |
+| design ratchet | `python scripts/design_ratchet.py` (`PYTHONUTF8=1`) | exit 0, no count above the baseline (color 1984, px 25503 < 25509, undefined-token 0, native-dialog 3, native-select 263, native-table 58, hand-switch 160, scroll-container 13); baseline not lowered |
+| i18n (frontend) | `node scripts/i18n_missing_keys.mjs --ratchet` | exit 0, hard-coded 0 -> 0, gap 4, placeholder 1, kept 873; `EN_RATCHET.json` unchanged |
+| i18n (backend) | `python scripts/i18n_backend_errors.py` | exit 0, without English: 0 |
+| production build | `npx vite build` | exit 0 |
+| **entry budget** | `node scripts/bundle-budget.mjs --dir dist --enforce` | exit 0, **entry 643,875 B gzip** (26,125 under 670,000; raw 2,213,067 B) |
+| unit specs | `npx playwright test -c playwright.unit.config.ts <23 specs> --workers=2`: unit-review-2610-lows, unit-entry-diet-2610, unit-android-download, unit-akuvox-open-2620, unit-bulk-people, unit-akuvox-readonly-2610, unit-followups-2610, unit-settings-index, unit-review-2600c-fixes, unit-designtokens-297, unit-sw-lang-2520, unit-door-automation, unit-i18n-* (11 specs) | exit 0, **201 passed** |
+| spec waits | `python scripts/gate/lint_spec_waits.py --new-since v2.61.0` | exit 0, 0 findings in 3 files |
+| user guide | `python scripts/build_guide.py --check` | exit 0, up to date |
+| pytest A: Akuvox and the touched areas | `pytest tests/test_akuvox_*.py` (12 files, incl. the 4 new `test_akuvox_open_*_2620.py`) `tests/test_bulkpeople_295.py tests/test_door_automation_295.py tests/test_wiskey_installer_*.py` (4) `tests/test_wiskey_live_validation_2390.py tests/test_wiskey_profiles.py tests/test_wiskey_profiles_char_2450.py tests/test_wa4_2580_profiles.py tests/test_wa4_2580_validation_ops.py` | exit 0, **1002 passed** |
+| pytest B: ratchets, wire, migrations, version | `pytest tests/test_router_sql_ratchet_2620.py tests/test_gate_always_run.py tests/test_sql_boundary_report.py tests/test_no_ip_literals.py tests/test_wire_drift_2550.py tests/test_wire_ratchet_2480.py tests/test_wire_routers_{b_2450,c_2470,d_2470,e_2480}.py tests/test_migrations.py tests/test_migrations_263_upgrade.py tests/test_migration_downgrade_check.py tests/test_version.py tests/test_release_notes_marker.py` | exit 0, **508 passed** |
+| pytest C: release consistency | `pytest tests/test_release_check.py tests/test_release_check_green_2560.py tests/test_release_build_stamp_2540.py tests/test_release_bundle_version_2520.py` | exit 1: 31 passed, 1 skipped, **1 failed** - `test_repository_is_release_consistent` on "one version everywhere" (the DRAFT CHANGELOG head, section 3) |
+| release check | `python scripts/release_check.py` | exit 1, "NOT ready": FAIL "one version everywhere" (section 3) and FAIL "git tag for this version" (`v2.62.0` not yet). WARN (not FAIL, since the head is a DRAFT): "shipped UI bundle built for this version" (`www/arx-sw.js` arx-shell-2.61.0) and "built from these sources" (`www/build-stamp.json` 2.61.0) - cleared by the runner rebuild; WARN "green gate" NOT_CHECKED on the PC. Every other row ok (bridge 0.10.12 copies identical, migrations, downgrade-safe since v2.61.0, no APK / key / WisKey package tracked, design ratchet, base image, Dockerfile) |
+| API inventory | `python scripts/api_inventory.py` | exit 0, 1991 routes, only the version line changed |
+
+Against the expectation of the brief: the release consistency failures are "one version everywhere" (from the kept DRAFT mark) and the
+missing tag; the "UI built from older sources" rows are warnings while the head is a DRAFT, not failures.
+
+## 5. Owner answers 10.12 (AKUVOX-OPEN-2620 section 4)
+
+- Q1 = a: an emergency OPEN / lock-secure at a station whose capabilities were not read yet keeps going through. No change; the item 3
+  pins of `test_akuvox_open_2620.py` stay.
+- Q3 = a: keep the bulk dry-run flag (`capabilities_not_read` rows and `skipped_stations`).
+- Q2 pending: the owner asked for an explanation of the add wizard's relay test on a site that offers the capabilities read. The current
+  (recommended) behaviour is kept meanwhile: no relay test for a new device; the door is mapped with "reconnect" once the station's
+  capabilities were read.
+
+Recorded in `docs/changes/AKUVOX-OPEN-2620.md` section 4 (`84de70039`) and in the `AKUVOX-OPEN-2620` registry evidence.
+
+## 6. Still to come
+
+1. Merge `pilot/HEALTH-WARN-2620` (health warning level, banner) when its owner says it is ready; add its CHANGELOG lines and registry row.
+2. Runner: rebuild the shipped UI (`www`, `www-public`, build stamp), pixel baselines, the release gate (one gate with targeted re-runs).
+3. Release step after the owner's approval: drop the DRAFT mark and date the CHANGELOG head, tag `v2.62.0`, publish.
+
+## 7. NOT_RUN
+
+- Browser evidence / layout specs and the pixel suite (runner only): the settings column placeholder and retry, the bulk preview's
+  skipped-stations block and the acceptance page's not-read line were not looked at in a browser on this tree.
+- The full backend suite and the release gate; the runner UI rebuild; the full unit lane beyond the 23 specs above.
+- A real phone (reinstall steps, assetlinks), Firefox / Safari retry behaviour, the service worker retry keying in an installed PWA.
+- Anything on a device, the lab, a site or WisKey (out of scope).
+- `HEALTH-WARN-2620` (not merged yet).
+
+## 8. Rollback
+
+Each row reverts with its merge commit (`git revert -m 1 <merge>`); no migration, no new setting, no stored key. The version bump reverts
+with `615be63ff`.
