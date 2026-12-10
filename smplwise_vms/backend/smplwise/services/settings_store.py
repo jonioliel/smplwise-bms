@@ -47,6 +47,9 @@ DEFAULTS: dict[str, str] = {
     # HEALTH-GO2RTC-FOLLOWUP-2431 (owner 11.11, answer 1): how long the video service must stay unreachable before the administrators'
     # notice (system.health "video_service") - minutes, one of services/video_services.NOTICE_AFTER_CHOICES; 15 by default
     "media.video_notice_after_min": "15",
+    # HEALTH-WARN-2620 (owner 10.12): the top banner shows blocking problems only; "true" adds the non-blocking warnings (orange) to it.
+    # "false" by default: warnings show in Health, in the bell and as the orange status dot. system.configure, audited like every setting
+    "health.banner_warnings": "false",
     # LIVE-H265-2341: a camera stream in H.265 that this browser cannot decode (Chrome / Edge over WebRTC). auto = the other profile
     # when it is H.264, else an H.264 variant go2rtc transcodes (smplwise_ namespace), else the message; sub = only the other profile;
     # transcode = only the transcoded variant; off = the stream as it is. The recorder's own encoding is never changed (services/live_codec.py).

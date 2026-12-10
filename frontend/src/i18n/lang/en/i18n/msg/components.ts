@@ -269,6 +269,7 @@ export const en = {
   'מצב שמע': 'Sound mode',
   'תקין': 'OK',
   'לתשומת לב': 'Needs attention',
+  'אזהרה': 'Warning',
   'תקלה': 'Fault',
   'מצלמה לא מקליטה': 'Camera not recording',
   'דקות': 'min',

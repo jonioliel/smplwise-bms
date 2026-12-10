@@ -3,15 +3,16 @@
  * api/module-health.ts when there is no backend.
  */
 import type { ModuleHealth } from './module-health';
+import { levelOf } from '../shell/health-banner-logic';
 
 /** The demo / design-mode answer: a working installation with one module to look at and one Home Assistant component retrying. */
 export function demoModuleHealth(now = Date.now()): ModuleHealth {
   const at = (minsAgo: number) => new Date(now - minsAgo * 60_000).toISOString().replace(/\.\d{3}Z$/, 'Z');
   const started = at(3 * 24 * 60 + 125);
-  const check = (id: string, label: string, status: string, detail: string) => ({ id, label, status, detail });
+  const check = (id: string, label: string, status: string, detail: string) => ({ id, label, status, level: levelOf({ status }), detail }); // HEALTH-WARN-2620: the level beside the status
   const worker = (id: string, state: string, since: string | null = started) => ({ id, state, since: state === 'idle' ? null : since });
   const mod = (id: string, status: string, checks: ReturnType<typeof check>[], workers: ReturnType<typeof worker>[], on: boolean | null = null, since: string | null = started) =>
-    ({ id, status, on, active_since: status === 'off' ? null : since, since_kind: status === 'off' ? null : 'start', checks, workers });
+    ({ id, status, level: levelOf({ status }), on, active_since: status === 'off' ? null : since, since_kind: status === 'off' ? null : 'start', checks, workers });
   const phase = (id: string, group: string, atMs: number, ms: number | null, state = 'done') => ({ id, group, at_ms: atMs, ms, state });
   const phases = [
     phase('migrations', 'start', 0, 412.6), phase('repairs', 'start', 413, 96.4), phase('connections', 'start', 510, 58.1), phase('routes', 'start', 569, 1834.2),
@@ -25,6 +26,7 @@ export function demoModuleHealth(now = Date.now()): ModuleHealth {
     checked_at: at(0),
     uptime_s: 3 * 86400 + 125 * 60,
     status: 'warn',
+    level: 'warning',
     modules: [
       mod('core', 'ok', [check('db', 'מסד הנתונים', 'ok', 'תקין · 184 MB · WAL'), check('storage', 'אחסון', 'ok', '41.2 GB פנויים מתוך 64 GB'), check('backups', 'גיבויים', 'ok', 'גיבוי אחרון לפני 9 שעות')], []),
       mod('video', 'ok', [check('nvr', 'NVR', 'ok', 'מחובר · DS-7616NXI · V4.62'), check('go2rtc', 'שרת הווידאו', 'ok', 'זמין · 18 זרמים'), check('discovery', 'גילוי מצלמות', 'ok', '16 מצלמות · לפני 4 דקות'), check('exports', 'ייצואים', 'ok', 'אין ייצוא בתור')],

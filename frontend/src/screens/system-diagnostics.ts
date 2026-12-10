@@ -81,6 +81,7 @@ import {
 } from '../access-control/settings-cards-logic';
 import { sct } from '../i18n/settings-cards';
 import { tr } from '../i18n/msg/system-a';
+import { loadPushHelp, pushHelpFailedPanel } from '../components/recorder-push-help-lazy';
 import { tr as trm } from '../i18n/msg/mfa';
 import { loadTree } from '../api/catalog';
 import type { Site } from '../api/types';
@@ -216,6 +217,9 @@ export class SystemDiagnostics extends LitElement {
   private get phoneSelect(): boolean { return this.phone && settingsNavOf() === 'dropdown'; }
   @state() private settings: ProductSettings | null = null;
   @state() private canEdit = false;
+  /** HEALTH-WARN-2620: "איך מגדירים?" under the alarm channel of a recorder that sends its alarms by push (the dialog is its own chunk). */
+  @state() private pushHelpOpen = false;
+  @state() private pushHelpFailed = false;
   /** The viewer's own 3D mode (null = the installation default; undefined = not read / no backend). */
   @state() private ownQuality: QualityMode | null | undefined = undefined;
   /** CR-029 S2: the location the sun uses (GET /plan-view/prefs `location`); null = not read / no backend. */
@@ -369,6 +373,21 @@ export class SystemDiagnostics extends LitElement {
       font-size: var(--sw-fs-sm);
       color: var(--sw-text-2);
       line-height: 1.5;
+    }
+    /* HEALTH-WARN-2620: "איך מגדירים?" under a push recorder's alarm channel - a text key in the accent ink */
+    .hcard .linkbtn {
+      all: unset;
+      cursor: pointer;
+      align-self: flex-start;
+      color: var(--sw-accent-text);
+      font-size: var(--sw-fs-sm);
+      font-weight: var(--sw-fw-semibold);
+      text-decoration: underline;
+      text-underline-offset: var(--sw-focus-offset);
+    }
+    .hcard .linkbtn:focus-visible {
+      outline: var(--sw-focus-w) solid var(--sw-focus);
+      outline-offset: var(--sw-focus-offset);
     }
     .hsum {
       display: flex;
@@ -1417,6 +1436,10 @@ export class SystemDiagnostics extends LitElement {
           <sw-field class="ctl"><select data-set-video-notice-after ?disabled=${!api || !this.canEdit} @change=${(e: Event) => this.set('media.video_notice_after_min', Number((e.target as HTMLSelectElement).value))}>
             ${NOTICE_AFTER_CHOICES.map((m) => html`<option value=${m} ?selected=${noticeAfterValue(this.value('media.video_notice_after_min')) === m}>${tr('אחרי {noticeAfterLabel}', { noticeAfterLabel: noticeAfterLabel(m) })}</option>`)}
           </select></sw-field></div>
+        <div class="row" data-set-banner-warnings-row><span class="lbl">${tr('הצג אזהרות לא משביתות בראש המסך')}<span class="muted">${tr('כבוי (ברירת מחדל): רק תקלה משביתה (וידאו, הקלטות, מאגר או אחסון) מוצגת בפס האדום בראש המסך. אזהרה (כתום) - למשל מקליט שלא עונה לשאילתות בזמן שהווידאו עובד - מוצגת בבריאות המערכת, בפעמון ובנקודת המצב. פעיל: גם האזהרות מוצגות בפס, בכתום')}</span></span>
+          <sw-field class="ctl"><select data-set-banner-warnings ?disabled=${!api || !this.canEdit} @change=${(e: Event) => this.set('health.banner_warnings', (e.target as HTMLSelectElement).value as 'true' | 'false')}>
+            <option value="false" ?selected=${String(this.value('health.banner_warnings') ?? 'false') !== 'true'}>${tr('כבוי')}</option><option value="true" ?selected=${String(this.value('health.banner_warnings') ?? 'false') === 'true'}>${tr('פעיל')}</option>
+          </select></sw-field></div>
         ${this.renderSaveRow({ tab: 'media', disabled: !dirty || this.busy || !api, onSave: () => this.save() })}
         ${!api ? html`<div class="muted">${tr('נתוני הדגמה: ההגדרות נשמרות רק מול השרת.')}</div>` : nothing}
       </sw-card>
@@ -1926,7 +1949,8 @@ export class SystemDiagnostics extends LitElement {
       <sw-card heading=${tr('בריאות המערכת')} subheading=${tr('מצב נפרד לכל רכיב, לא נורה אחת')}>
         <div class="hsum"><sw-badge kind=${STATUS_KIND[r.status]} label=${r.status === 'ok' ? tr('הכל תקין') : r.status === 'warn' ? tr('יש מה לבדוק') : tr('יש תקלה')}></sw-badge><span>${tr('גרסה')} <span class="ltr">${r.version}</span> ${tr('· פעיל {fmtUptime} · נבדק', { fmtUptime: fmtUptime(r.uptime_s) })} <span class="ltr" data-health-checked>${checked}</span></span><span class="grow"></span><sw-button size="sm" icon="refresh" ?disabled=${this.reportBusy} @click=${() => this.loadReport(true)}>${this.reportBusy ? tr('בודק…') : tr('בדוק עכשיו')}</sw-button></div>
         ${r.installation && !r.installation.supported ? html`<div class="hcard error" role="alert" data-health-unsupported=${r.installation.reason ?? ""}><div class="hh"><span>${tr('התקנה לא נתמכת')}</span></div><div class="hd">${r.installation.message} ${r.installation.action}</div></div>` : nothing}
-        <div class="hgrid">${r.checks.map((c) => html`<div class="hcard ${c.status}" data-health-card=${c.id}><div class="hh"><span>${c.label}</span><sw-badge kind=${STATUS_KIND[c.status]} label=${STATUS_LABEL[c.status]}></sw-badge></div><div class="hd">${c.detail}</div>${this.renderVideoHints(c)}${this.renderFeedCounters(c)}</div>`)}</div>
+        <div class="hgrid">${r.checks.map((c) => html`<div class="hcard ${c.status}" data-health-card=${c.id}><div class="hh"><span>${c.label}</span><sw-badge kind=${STATUS_KIND[c.status]} label=${STATUS_LABEL[c.status]}></sw-badge></div><div class="hd">${c.detail}</div>${this.renderVideoHints(c)}${this.renderFeedCounters(c)}${this.renderPushHelpKey(c)}</div>`)}</div>
+        ${this.pushHelpOpen ? html`<recorder-push-help open @close=${() => (this.pushHelpOpen = false)}></recorder-push-help>` : nothing}
         <div class="muted" style="margin-block-start:10px">${tr('בדיקות המכשירים (NVR, go2rtc) נשמרות {probe_ttl_s} שניות; "בדוק עכשיו" מריץ אותן מחדש. זרמים זרים ב־go2rtc לעולם אינם נוגעים.', { probe_ttl_s: r.probe_ttl_s })}</div>
       </sw-card>
       ${this.renderModuleHealth()}
@@ -1951,6 +1975,20 @@ export class SystemDiagnostics extends LitElement {
   /** FIX-CORE-DATA-2570: under the HA sync card, the counters of the state feed (`meta.state_feed`: refused frames, full re-reads, the
    * last state reconcile) and of the rule notifications sent to the home system (`meta.delivery`: queued, waiting, dropped by the bound,
    * skipped as too old). Shown only when the server sends them (an older server: nothing). */
+  /** HEALTH-WARN-2620 (owner 10.12): the alarm channel of a recorder whose alarms come by push says "not in use - events by push"; when
+   * none arrive (or push is not on for it) the card is orange and leads to the push-setup steps (RECORDER-PUSH-HELP-2600). */
+  private renderPushHelpKey(c: HealthReport['checks'][number]) {
+    if (c.id !== 'events_ingest' || c.meta.push_help !== true) return nothing;
+    return html`<button type="button" class="linkbtn" data-health-push-help aria-haspopup="dialog" @click=${this.openPushHelp}>${tr('איך מגדירים?')}</button>${this.pushHelpFailed ? pushHelpFailedPanel() : nothing}`;
+  }
+
+  private openPushHelp = () => {
+    void loadPushHelp().then((ok) => {
+      this.pushHelpFailed = !ok;
+      this.pushHelpOpen = ok;
+    });
+  };
+
   private renderFeedCounters(c: HealthReport['checks'][number]) {
     if (c.id !== 'ha_sync') return nothing;
     const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null);

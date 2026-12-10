@@ -3,14 +3,18 @@ import { apiBlob, get } from './client';
 import { dispositionName, saveBlob } from './download';
 import { tr } from '../i18n/msg/api-core';
 import { tr as trTime } from '../i18n/msg/time'; // CR-I18N-UNITS-2442: the short durations
+// HEALTH-WARN-2620 (owner 10.12): the three levels (ok / warning / error) beside every status; only `error` raises the top banner
+// unless the administrator turned `health.banner_warnings` on (shell/health-banner-logic.ts)
+import { type HealthLevel } from '../shell/health-banner-logic';
+export { levelOf, type HealthLevel } from '../shell/health-banner-logic';
 
 /** off: not part of this installation (NVR-less mode) - neutral, never lowers the overall status. */
 export type CheckStatus = 'ok' | 'warn' | 'error' | 'off';
-
 interface HealthCheck {
   id: string;
   label: string;
   status: CheckStatus;
+  level?: HealthLevel;
   detail: string;
   meta: Record<string, unknown>;
 }
@@ -26,6 +30,7 @@ export interface InstallationBlock {
 export interface HealthReport {
   installation?: InstallationBlock;
   status: CheckStatus;
+  level?: HealthLevel;
   version: string;
   uptime_s: number;
   checked_at: string;
@@ -34,7 +39,8 @@ export interface HealthReport {
   mode?: 'full' | 'ha_only';
 }
 
-export const STATUS_LABEL: Record<CheckStatus, string> = { ok: tr('תקין'), warn: tr('לתשומת לב'), error: tr('שגיאה'), off: tr('לא מוגדר') };
+// HEALTH-WARN-2620: three levels in words - תקין / אזהרה / שגיאה
+export const STATUS_LABEL: Record<CheckStatus, string> = { ok: tr('תקין'), warn: tr('אזהרה'), error: tr('שגיאה'), off: tr('לא מוגדר') };
 export const STATUS_KIND: Record<CheckStatus, 'live' | 'stale' | 'offline' | 'neutral'> = { ok: 'live', warn: 'stale', error: 'offline', off: 'neutral' };
 
 export const healthReport = (fresh = false) => get<HealthReport>(`health/report${fresh ? '?fresh=1' : ''}`);
@@ -62,9 +68,12 @@ export async function exportLogs(minutes: LogExportMinutes, minLevel: LogExportL
 /** Cheap status for the top bar (every signed-in user): cached job states only, never a device probe. */
 export interface HealthSummary {
   status: CheckStatus;
-  items: { id: string; status: CheckStatus; label: string }[];
+  level?: HealthLevel;
+  items: { id: string; status: CheckStatus; level?: HealthLevel; label: string }[];
   checked_at: string;
   version: string;
+  /** HEALTH-WARN-2620: the administrator's setting - the non-blocking warnings in the top banner too (absent = false) */
+  banner_warnings?: boolean;
 }
 export const healthSummary = () => get<HealthSummary>('health/summary');
 

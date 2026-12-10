@@ -300,6 +300,7 @@ export interface HealthHealthRemote {
 /** One status per subsystem (T033). */
 export interface HealthHealthReport {
   status: string;
+  level: string;
   mode: string;
   version: string;
   uptime_s: number;
@@ -331,6 +332,7 @@ export interface HealthHealthReportCheck {
   id: string;
   label: string;
   status: string;
+  level: string;
   detail: string;
   meta: Record<string, unknown>;
 }
@@ -362,15 +364,18 @@ export interface HealthHealthRequestUnknownKeysItem {
 /** What the top bar shows every signed-in user: cached states only, no device probes, no details that a non-administrator should not see (labels are operator wording, never addresses or credentials). */
 export interface HealthHealthSummary {
   status: string;
+  level: string;
   mode: string;
   items: HealthHealthSummaryItem[];
   checked_at: string;
   version: string;
+  banner_warnings: boolean;
 }
 
 export interface HealthHealthSummaryItem {
   id: string;
   status: string;
+  level: string;
   label: string;
   since?: string;
 }
@@ -439,6 +444,7 @@ export interface HealthModules {
   checked_at: string;
   uptime_s: number;
   status: string;
+  level: string;
   modules: HealthModulesModule[];
   boot: HealthModulesBoot;
   ha: HealthModulesHa;
@@ -485,6 +491,7 @@ export interface HealthModulesCheck {
   id: string;
   label: string;
   status: string;
+  level: string;
   detail: string;
 }
 
@@ -509,6 +516,7 @@ export interface HealthModulesHaComponent {
 export interface HealthModulesModule {
   id: string;
   status: string;
+  level: string;
   on: boolean | null;
   active_since: string | null;
   since_kind: string | null;

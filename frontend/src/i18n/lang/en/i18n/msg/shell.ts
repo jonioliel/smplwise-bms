@@ -170,6 +170,8 @@ export const en = {
   'מצב המערכת: {status}': 'System status: {status}',
   'מצב המערכת': 'System status',
   'לבריאות המערכת': 'Go to system health',
+  'הסתר': 'Hide',
+  'מוסתר עד שהמצב משתנה, ולכל היותר 24 שעות': 'Hidden until the state changes, for 24 hours at most',
   'תוצאות חיפוש': 'Search results',
   'החיפוש עובד מול השרת (במצב הדגמה אין נתונים).': 'Search works against the server (the demo has no data).',
   'מחפש…': 'Searching…',

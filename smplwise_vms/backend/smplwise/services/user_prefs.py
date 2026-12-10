@@ -4,6 +4,7 @@ see is decided by their bindings; `nav.order` only orders the tabs the shell alr
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from typing import Any, Callable
 
@@ -173,6 +174,35 @@ def _setup_hint(value: Any) -> dict[str, Any]:
 
 VALIDATORS["setup.hint"] = _setup_hint
 DEFAULTS["setup.hint"] = None
+
+
+# `health.banner_hidden` (HEALTH-WARN-2620, owner 10.12): the user pressed "הסתר" on the top banner of a blocking health problem.
+# {"sig": "<the problems shown>", "at": "<ISO instant>"} - the shell hides the banner while the problems are the same `sig` and for at most
+# 24 hours after `at` (frontend shell/health-banner.ts); a changed problem shows it again. null = not hidden. Presentation only: no
+# permission needed, never a change of the health state itself.
+BANNER_SIG_MAX = 400
+_BANNER_SIG = re.compile(r"^[A-Za-z0-9_.:,|=-]{1,400}$")
+
+
+def _banner_hidden(value: Any) -> dict[str, str]:
+    import datetime as _dt
+
+    if not isinstance(value, dict) or set(value) - {"sig", "at"} or not isinstance(value.get("sig"), str) or not _BANNER_SIG.match(value["sig"]):
+        raise ValueError('health.banner_hidden must be {"sig": "<problem ids>", "at": "<ISO instant>"}')
+    at = value.get("at")
+    if not isinstance(at, str) or len(at) > 40:
+        raise ValueError("health.banner_hidden at must be an ISO instant")
+    try:
+        when = _dt.datetime.fromisoformat(at.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ValueError("health.banner_hidden at must be an ISO instant") from exc
+    if when.tzinfo is None:
+        raise ValueError("health.banner_hidden at must carry its zone")
+    return {"sig": value["sig"], "at": at}
+
+
+VALIDATORS["health.banner_hidden"] = _banner_hidden
+DEFAULTS["health.banner_hidden"] = None
 
 
 # `onboarding.dismissed` (DOCS-ONBOARDING-2530, T071): the user hid the first-run "getting started" checklist (its row under the tab row

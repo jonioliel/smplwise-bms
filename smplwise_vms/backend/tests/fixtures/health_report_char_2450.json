@@ -197,6 +197,7 @@
    "checked_at",
    "checks",
    "installation",
+   "level",
    "mode",
    "probe_ttl_s",
    "status",
@@ -403,7 +404,7 @@
      "last_age_s",
      "last_kind"
     ],
-    "status": "error"
+    "status": "warn"
    },
    {
     "detail": "# התקבלו · # נפלו (בשעה האחרונה: #) · תור #/#",
@@ -471,6 +472,7 @@
    "checked_at",
    "checks",
    "installation",
+   "level",
    "mode",
    "probe_ttl_s",
    "status",
@@ -693,6 +695,7 @@
    "checked_at",
    "checks",
    "installation",
+   "level",
    "mode",
    "probe_ttl_s",
    "status",
@@ -810,7 +813,7 @@
      "last_age_s",
      "last_kind"
     ],
-    "status": "error"
+    "status": "warn"
    },
    {
     "detail": "# התקבלו · # נפלו (בשעה האחרונה: #) · תור #/#",
@@ -869,6 +872,7 @@
    "checked_at",
    "checks",
    "installation",
+   "level",
    "mode",
    "probe_ttl_s",
    "status",
@@ -1007,6 +1011,7 @@
    "checked_at",
    "checks",
    "installation",
+   "level",
    "mode",
    "probe_ttl_s",
    "status",
@@ -1154,6 +1159,7 @@
    "checked_at",
    "checks",
    "installation",
+   "level",
    "mode",
    "probe_ttl_s",
    "status",
@@ -1391,6 +1397,7 @@
    "checked_at",
    "checks",
    "installation",
+   "level",
    "mode",
    "probe_ttl_s",
    "status",

@@ -569,7 +569,7 @@ class ProvisionIsrAdapter:
         except ApiError as exc:
             if exc.code == "nvr_not_configured":
                 raise
-            return RecorderHealth(online=False, model=None, firmware=None, error=exc.code)
+            return RecorderHealth(online=False, model=None, firmware=None, error=exc.code, reason=error_summary(exc))
         return RecorderHealth(online=True, model=info.get("model"), firmware=info.get("firmware"), error=None)
 
     def list_channels(self) -> list[ChannelInfo]:

@@ -72,6 +72,8 @@ import '../components/notify-center'; // CR-018: the notification center, opened
 import { decodeSegment, navigate, onRouteChange, type RouteState, parseRoute } from '../router';
 import { KIND_ICON, KIND_LABEL, routeFor, search as apiSearch, type SearchResult } from '../api/search';
 import { healthSummary, type HealthSummary } from '../api/health';
+import { bannerOf, bannerSig, isHidden } from './health-banner-logic';
+import { bannerHidden, bannerHiddenLoaded, hideBanner, loadBannerHidden, resetBannerFor } from './health-banner';
 import { setupState } from '../api/setup';
 import { dismissHint, loadDismissal, onDismissal, resetDismissalFor } from '../api/setup-hint';
 import { dismissOnboarding, loadOnboardingDismissal, ONBOARDING_HREF, onboardingActive, onboardingLoaded, onOnboardingDismissed, onOnboardingEnabled, parseEnabled, resetOnboardingFor, setOnboardingEnabled } from '../api/onboarding';
@@ -133,6 +135,8 @@ export class SwApp extends LitElement {
   @state() private route: RouteState | null = null;
   @state() private session: Session = { mode: 'loading', me: null, error: null, capabilities: ALL_CAPABILITIES };
   @state() private sys: HealthSummary | null = null;
+  /** HEALTH-WARN-2620: bumped when this user's "הסתר" of the top health banner is read or changed (the store is shell/health-banner.ts). */
+  @state() private bannerRev = 0;
   /** The system status poll has been started for this session (the summary pill and the alert counts). */
   private sysStarted = false;
   /** CR-SHELL-TIMERS-2439 (07:F14): the 60 s re-read of the system summary and the alert counts - paused while the page is hidden, never
@@ -1174,6 +1178,33 @@ export class SwApp extends LitElement {
       font-weight: var(--sw-fw-semibold);
       margin-inline-start: auto;
     }
+    /* HEALTH-WARN-2620: non-blocking warnings join the banner only by the administrator's setting - orange, the shared warning tokens */
+    .sysbanner.warning {
+      background: var(--sw-warning-soft);
+      color: var(--sw-warning-text);
+      border-block-end-color: var(--sw-warning-soft);
+    }
+    /* "הסתר": a quiet text key at the far end (after the link when there is one) */
+    .sysbanner .hide {
+      all: unset;
+      cursor: pointer;
+      flex: none;
+      padding: var(--sw-s-1) var(--sw-s-2);
+      border-radius: var(--sw-r-xs);
+      font-weight: var(--sw-fw-semibold);
+      text-decoration: underline;
+      text-underline-offset: var(--sw-focus-offset);
+    }
+    .sysbanner a + .hide {
+      margin-inline-start: var(--sw-s-1);
+    }
+    .sysbanner span + .hide {
+      margin-inline-start: auto;
+    }
+    .sysbanner .hide:focus-visible {
+      outline: var(--sw-focus-w) solid currentColor;
+      outline-offset: var(--sw-focus-offset);
+    }
     :host([data-design='a']) .subnav {
       padding: 14px 30px 0;
       /* the security sections (a page-level segmented control) sit before the page's own tab row */
@@ -2012,6 +2043,7 @@ export class SwApp extends LitElement {
       setReadinessChip(s.mode === 'api' ? s.me?.readiness : null); // CR-READY96: the score chip on the settings entry (configure holders only)
       // TKFIX260 (review A F13): the setup-hint dismissal is one user's - a sign-out or another user on this tab starts clean
       if (resetOnboardingFor(s.mode === 'api' ? s.me?.user.id ?? null : null) && this.sysStarted) void loadOnboardingDismissal(); // DOCS-ONBOARDING-2530: the same per-user rule
+      if (resetBannerFor(s.mode === 'api' ? s.me?.user.id ?? null : null)) this.bannerRev += 1; // HEALTH-WARN-2620: the banner's "הסתר" is one user's
       if (resetDismissalFor(s.mode === 'api' ? s.me?.user.id ?? null : null) && this.sysStarted) {
         this.setupDis = null;
         this.setupSum = null;
@@ -2471,11 +2503,22 @@ export class SwApp extends LitElement {
     return tabAllowed('#/system/diagnostics', canNav);
   }
 
+  private onHideBanner(sig: string) {
+    void hideBanner(sig); // hidden at once; the server keeps it for this user's other devices
+    this.bannerRev += 1;
+  }
+
+  /** HEALTH-WARN-2620 (owner 10.12): the banner is for BLOCKING problems (level error) only; the non-blocking warnings (orange) show in
+   * Health, in the bell and as the status dot - in the banner too only when the administrator turned `health.banner_warnings` on.
+   * "הסתר" hides it for this user until the problems shown change or 24 hours pass (shell/health-banner-logic.ts). */
   private renderSysBanner() {
-    const s = this.sys;
-    if (!s || s.status !== 'error') return nothing;
-    const errors = s.items.filter((i) => i.status === 'error');
-    return html`<div class="sysbanner" role="alert" data-sys-banner><sw-icon name="warning" size=${16}></sw-icon><span>${errors.map((i) => i.label).join(' · ')}</span>${this.canOpenHealth() ? html`<a href="#/system/diagnostics?tab=health">${tr('לבריאות המערכת')}</a>` : nothing}</div>`;
+    void this.bannerRev; // re-render when the stored "הסתר" was read or changed
+    const b = bannerOf(this.sys, this.sys?.banner_warnings === true);
+    if (!b) return nothing;
+    const sig = bannerSig(b.items);
+    if (!bannerHiddenLoaded()) void loadBannerHidden().then(() => (this.bannerRev += 1)); // read once, only when a banner is due
+    if (isHidden(bannerHidden(), sig, Date.now())) return nothing;
+    return html`<div class="sysbanner ${b.tone}" role=${b.tone === 'error' ? 'alert' : 'status'} data-sys-banner data-tone=${b.tone}><sw-icon name="warning" size=${16}></sw-icon><span>${b.items.map((i) => i.label).join(' · ')}</span>${this.canOpenHealth() ? html`<a href="#/system/diagnostics?tab=health">${tr('לבריאות המערכת')}</a>` : nothing}<button type="button" class="hide" data-sys-banner-hide title=${tr('מוסתר עד שהמצב משתנה, ולכל היותר 24 שעות')} @click=${() => this.onHideBanner(sig)}>${tr('הסתר')}</button></div>`;
   }
 
   // ---- setup hint (T071) ----

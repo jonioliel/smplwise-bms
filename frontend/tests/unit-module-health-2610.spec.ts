@@ -20,7 +20,7 @@ const between = (start: string, end: string): string => PY.slice(PY.indexOf(star
 const HEBREW = /[֐-׿]/;
 const placeholders = (s: string): string => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(',');
 
-const mod = (id: string, status: string): ModuleRow => ({ id, status, on: null, active_since: null, since_kind: null, checks: [], workers: [] });
+const mod = (id: string, status: string): ModuleRow => ({ id, status, level: status === 'warn' ? 'warning' : status === 'error' ? 'error' : 'ok', on: null, active_since: null, since_kind: null, checks: [], workers: [] });
 
 test('pages of module tiles: eight to a page, clamped, the ones that need a look first', () => {
   const rows = ['ok', 'off', 'warn', 'ok', 'error', 'ok', 'off', 'ok', 'warn', 'ok'].map((s, i) => mod(`m${i}`, s));

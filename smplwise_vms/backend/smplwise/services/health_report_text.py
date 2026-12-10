@@ -23,6 +23,20 @@ TEXTS: dict[str, tuple[str, str]] = {
     "nvr.connected": ("מחובר · {model} · קושחה {firmware}", "Connected · {model} · firmware {firmware}"),
     "nvr.not_configured": ("ה־NVR לא מוגדר בהגדרות התוסף.", "The NVR is not set in the add-on settings."),
     "nvr.no_answer": ("אין תשובה מה־NVR ({error}).", "No answer from the NVR ({error})."),
+    # HEALTH-WARN-2620 (owner 10.12): the recorder's API does not answer, its video is known (ok) or expected (unknown) to play - a warning
+    "nvr.api_degraded_ok": ("המקליט לא עונה לשאילתות – וידאו חי והקלטות עובדים כרגיל ({error}).",
+                            "The recorder does not answer queries – live video and recordings work as usual ({error})."),
+    "nvr.api_degraded_unknown": ("המקליט לא עונה לשאילתות – וידאו חי והקלטות אמורים להמשיך לעבוד ({error}).",
+                                 "The recorder does not answer queries – live video and recordings should keep working ({error})."),
+    "video_note.ok": ("וידאו חי והקלטות עובדים כרגיל", "live video and recordings work as usual"),
+    "video_note.unknown": ("וידאו חי והקלטות אמורים להמשיך לעבוד", "live video and recordings should keep working"),
+    "discovery.kept": ("משתמשים ברשימת המצלמות הקיימת", "the existing camera list is used"),
+    # the alarm channel of a recorder whose alarms come by push (Provision-ISR): the alert stream is not in use
+    "ingest.push_ok": ("לא בשימוש – אירועים בדחיפה · {stored} התראות נקלטו", "Not in use – events arrive by push · {stored} alerts received"),
+    "ingest.push_silent": ("לא בשימוש – אירועים בדחיפה · לא מתקבלים אירועים מהמקליט; ראו איך מגדירים את הדחיפה",
+                           "Not in use – events arrive by push · no events are arriving from the recorder; see how to set up the push"),
+    "ingest.push_not_set": ("לא בשימוש – אירועים בדחיפה · המקליט שולח התראות רק בדחיפה, וקבלת אירועים בדחיפה לא הופעלה לו; ראו איך מגדירים",
+                            "Not in use – events arrive by push · the recorder sends alarms only by push, and receiving pushed events is not on for it; see how to set it up"),
     "nvr.ha_only": ("לא מוגדר - מצב ללא NVR (Home Assistant בלבד). גילוי מצלמות, קליטת התראות, אירועים נגזרים, תמונות אירועים וייצוא אינם פועלים; "
                     "להוספת NVR: nvr_host ב־Configuration של ה־Add-on והפעלה מחדש.",
                     "Not set - mode without an NVR (Home Assistant only). Camera discovery, alert intake, derived events, event pictures and "
@@ -128,6 +142,11 @@ TEXTS: dict[str, tuple[str, str]] = {
     # SEC-2590-FIXES finding 1: a push-only recorder whose push path is silent (the recorder itself answers)
     "sum.push_silent": ("לא מתקבלים אירועים מהמקליט; בדקו את הגדרת שרת ההתראות במקליט ואת מיפוי הפורט",
                         "No events are arriving from the recorder; check the alarm server setting on the recorder and the port mapping"),
+    # HEALTH-WARN-2620 (owner 10.12): a recorder whose API does not answer while its video plays is a warning that says what still works
+    "sum.nvr_api_ok": ("המקליט לא עונה לשאילתות – וידאו חי והקלטות עובדים כרגיל", "The recorder does not answer queries – live video and recordings work as usual"),
+    "sum.nvr_api_unknown": ("המקליט לא עונה לשאילתות – וידאו חי והקלטות אמורים להמשיך לעבוד",
+                            "The recorder does not answer queries – live video and recordings should keep working"),
+    "sum.discovery_kept": ("גילוי המצלמות מה־NVR נכשל; משתמשים ברשימת המצלמות הקיימת", "Camera discovery from the NVR failed; the existing camera list is used"),
     "sum.discovery_failed": ("גילוי המצלמות מה־NVR נכשל", "Camera discovery from the NVR failed"),
     "sum.discovery_last_failed": ("גילוי המצלמות האחרון נכשל; משתמשים ברשימה הקודמת", "The last camera discovery failed; the previous list is used"),
     "sum.go2rtc_missing": ("שרת המדיה (go2rtc) לא הוגדר — אין וידאו חי ואין ניגון הקלטות; התקנה עם NVR אינה נתמכת בלעדיו",
