@@ -17223,5 +17223,53 @@
     "test_ids": [
       "AT-RELEASE-2620-ALL-1"
     ]
+  },
+  {
+    "id": "R-HEALTH-WARN-2620-1",
+    "title": "Non-blocking recorder problems: an orange warning level, no permanent top banner",
+    "statement": "Health reports carry level ok / warning / error beside status; a recorder API, alarm channel or discovery problem is a warning when live video of that recorder is not failing (Provision: played or unknown; Hikvision: played within 15 min), else an error; push recorders read \"not in use - events by push\" or warn when silent; only error items raise the top banner unless the setting health.banner_warnings (default false) is on; \"Hide\" holds per user until the problems change or 24 h; merged into the 2.62.0 train (release/2620-all), change note docs/changes/HEALTH-WARN-2620.md.",
+    "task_ids": [
+      "HEALTH-WARN-2620"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-HEALTH-WARN-2620-1"
+    ]
+  },
+  {
+    "id": "R-COLOR-FLAG-2620-1",
+    "title": "Provision-ISR sources rewrite the bad VUI colour flag (green / magenta) losslessly",
+    "statement": "Provision-ISR live and playback go2rtc sources rewrite the stream's GBR colour description to BT.709 without re-encoding when the recorder option color_fix is auto (default, on) or on; off leaves the source as before; merged into the 2.62.0 train (release/2620-all), change note docs/changes/COLOR-FLAG-2620.md.",
+    "task_ids": [
+      "COLOR-FLAG-2620"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-COLOR-FLAG-2620-1"
+    ]
+  },
+  {
+    "id": "R-NVR-PUSH-AUTOCONF-2620-1",
+    "title": "Arx sets a Provision-ISR recorder's alarm push itself (\"Configure the recorder automatically\")",
+    "statement": "POST /recorders/{id}/push-setup/apply (system administrator, confirm true, the NVR writes switch on) writes the alarm server address, port, path and a 30 s heartbeat once and reads them back; refusals are audited and send nothing; the push-setup read carries writes_enabled and auto_configure; the recorder screens offer the button; merged into the 2.62.0 train (release/2620-all), change note docs/changes/NVR-PUSH-AUTOCONF-2620.md.",
+    "task_ids": [
+      "NVR-PUSH-AUTOCONF-2620"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-NVR-PUSH-AUTOCONF-2620-1"
+    ]
   }
 ]

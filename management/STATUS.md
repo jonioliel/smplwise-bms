@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-10T12:57:15.673562+00:00
+Generated: 2026-12-10T13:52:56.481980+00:00
 
-Tasks: 898 | Requirements: 1012 | Tests: 1029 | Screens: 32
+Tasks: 901 | Requirements: 1015 | Tests: 1032 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,13 +13,13 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 535
 - IN_PROGRESS: 9
-- REVIEW: 315
+- REVIEW: 318
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 35
-- V1: 803
+- V1: 806
 - V2: 29
 - V3: 3
 
@@ -953,3 +953,6 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [CR-ROUTER-SQL-2620](tasks/CR-ROUTER-SQL-2620.md) | V1 | REVIEW | Router SQL ratchet over the whole router layer | — |
 | [AKUVOX-OPEN-2620](tasks/AKUVOX-OPEN-2620.md) | V1 | REVIEW | The remaining open questions of the Akuvox read-only work | — |
 | [RELEASE-2620-ALL](tasks/RELEASE-2620-ALL.md) | V1 | IN_PROGRESS | RELEASE-2620-ALL - the 2.62.0 combined release (2.61.0 plus the 2.62 rows) | — |
+| [HEALTH-WARN-2620](tasks/HEALTH-WARN-2620.md) | V1 | REVIEW | Non-blocking recorder problems: an orange warning level, no permanent top banner | — |
+| [COLOR-FLAG-2620](tasks/COLOR-FLAG-2620.md) | V1 | REVIEW | Provision-ISR sources rewrite the bad VUI colour flag (green / magenta) losslessly | — |
+| [NVR-PUSH-AUTOCONF-2620](tasks/NVR-PUSH-AUTOCONF-2620.md) | V1 | REVIEW | Arx sets a Provision-ISR recorder's alarm push itself ("Configure the recorder automatically") | — |

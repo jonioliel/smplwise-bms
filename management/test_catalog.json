@@ -26601,5 +26601,80 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-HEALTH-WARN-2620-1",
+    "requirement_ids": [
+      "R-HEALTH-WARN-2620-1"
+    ],
+    "task_ids": [
+      "HEALTH-WARN-2620"
+    ],
+    "title": "Non-blocking recorder problems: an orange warning level, no permanent top banner",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Health reports carry level ok / warning / error beside status; a recorder API, alarm channel or discovery problem is a warning when live video of that recorder is not failing (Provision: played or unknown; Hikvision: played within 15 min), else an error; push recorders read \"not in use - events by push\" or warn when silent; only error items raise the top banner unless the setting health.banner_warnings (default false) is on; \"Hide\" holds per user until the problems change or 24 h; merged into the 2.62.0 train (release/2620-all), change note docs/changes/HEALTH-WARN-2620.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-10; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-COLOR-FLAG-2620-1",
+    "requirement_ids": [
+      "R-COLOR-FLAG-2620-1"
+    ],
+    "task_ids": [
+      "COLOR-FLAG-2620"
+    ],
+    "title": "Provision-ISR sources rewrite the bad VUI colour flag (green / magenta) losslessly",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Provision-ISR live and playback go2rtc sources rewrite the stream's GBR colour description to BT.709 without re-encoding when the recorder option color_fix is auto (default, on) or on; off leaves the source as before; merged into the 2.62.0 train (release/2620-all), change note docs/changes/COLOR-FLAG-2620.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-10; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-NVR-PUSH-AUTOCONF-2620-1",
+    "requirement_ids": [
+      "R-NVR-PUSH-AUTOCONF-2620-1"
+    ],
+    "task_ids": [
+      "NVR-PUSH-AUTOCONF-2620"
+    ],
+    "title": "Arx sets a Provision-ISR recorder's alarm push itself (\"Configure the recorder automatically\")",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "POST /recorders/{id}/push-setup/apply (system administrator, confirm true, the NVR writes switch on) writes the alarm server address, port, path and a 30 s heartbeat once and reads them back; refusals are audited and send nothing; the push-setup read carries writes_enabled and auto_configure; the recorder screens offer the button; merged into the 2.62.0 train (release/2620-all), change note docs/changes/NVR-PUSH-AUTOCONF-2620.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-10; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]
