@@ -10,7 +10,8 @@ import { tr } from '../i18n/msg/system-b';
 
 /**
  * SET-polish (2026-10-10): the settings' own navigation. On a wide screen a column at the start side of every הגדרות page: a
- * search field, then the destinations grouped (מראה ותצוגה · משתמשים ואבטחה · התראות ואוטומציה · מדיה · מערכת ותשתית), the
+ * search field, then the destinations grouped (system-index.ts SETTINGS_GROUPS: מראה ותצוגה · משתמשים ואבטחה · התראות ואוטומציה ·
+ * מדיה · בקרת כניסה · מערכת ותשתית · תחזוקה ואבחון), the
  * sub-pages indented under their screen, the current one marked. On a phone (`compact`) only the search field, above the page;
  * its results drop down in place. Typing filters the index (system-index.ts): every word must match the label, the keywords or
  * the parent; ArrowUp / ArrowDown walk the results, Enter opens, Escape clears. The links are plain anchors to the same hash

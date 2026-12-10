@@ -280,7 +280,7 @@ Design note: `docs/operations/NVR_LESS_MODE.md`.
 
 ## Updates and restarts from inside Arx (CR-021)
 
-Settings → System → Updates shows when a newer Arx version is in the store, installs it, and restarts the platform when
+Settings → Maintenance and diagnostics → Updates (until 2.60 under "System and infrastructure") shows when a newer Arx version is in the store, installs it, and restarts the platform when
 a component needs it. Only system administrators (permission `system.update`) see and use it; every action asks for a
 plain confirmation and is audited.
 
@@ -312,7 +312,7 @@ The running add-on still has the old role, and Arx cannot raise its own role, so
 1. Home Assistant → Settings → Add-ons → SmplWise Arx → menu → "Check for updates".
 2. Tick "Create backup before updating" (recommended), press Update and wait for the rebuild.
 3. Info tab: the new version is shown, and the lower security rating (expected).
-4. Arx → Settings → System → Updates → "בדוק אם יש עדכון": the check reports that the refresh worked, and the
+4. Arx → Settings → Maintenance and diagnostics → Updates → "בדוק אם יש עדכון": the check reports that the refresh worked, and the
    "אין הרשאה" state is gone. From the next release on, updates run from inside Arx.
 
 ### When an update fails
@@ -1569,6 +1569,17 @@ user's control check in the bridge, a live create / edit / delete through Arx) a
 `docs/operations/SCHEDULER_PHASE0_CHECKLIST_HE.md` and have not run yet.
 
 ## Tabs, home screen and other settings (0.1.146)
+
+**Settings column groups (2.61, search aliases 2.62).** The settings navigation column groups its rows in seven groups: "מראה
+ותצוגה" (Look and display), "משתמשים ואבטחה" (Users and security), "התראות ואוטומציה" (Notifications and automation), "מדיה"
+(Media), "בקרת כניסה" (Access control), "מערכת ותשתית" (System and infrastructure) and "תחזוקה ואבחון" (Maintenance and
+diagnostics). Since 2.61 the nine upkeep rows - health and jobs, live log, health reporting, backup and restore, updates,
+setup wizard, installation readiness, support and all screens - are in "תחזוקה ואבחון" (until 2.60 they were in "מערכת
+ותשתית"), and "ערוץ ההודעות" (Message channel) is in "התראות ואוטומציה". The rows, their addresses and their permissions are
+unchanged. The settings search still finds the moved rows by the old group's words ("מערכת", "תשתית", "system",
+"infrastructure"). On the first settings visit of a tab the column's place is kept empty until its chunk arrives, so the page
+does not jump; if the chunk does not load, "נסו שוב" (Try again) loads it again without a page reload, and after a second
+failure the button is "רענן את הדף" (Reload the page).
 
 **Tabs (הגדרות › לשוניות, `ui.tabs`).** For every navigation section - the main navigation, the home area, security and
 its live / investigation pages, the map, WisKey, the settings and its security pages - an administrator shows or hides

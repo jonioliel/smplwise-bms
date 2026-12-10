@@ -105,6 +105,20 @@ export function needsReinstallNote(version: string | null | undefined): boolean 
   return true;
 }
 
+/** A version label that reads as x.y.z (what `needsReinstallNote` compares). */
+const SEMVER = /^\d+\.\d+\.\d+(?!\d)/;
+
+/**
+ * REVIEW-2610-LOWS (review 2.61 L5): whether the sign-in page shows the signature note for this offer. A version label that reads as
+ * x.y.z decides by `needsReinstallNote`; an administrator's address saved without one (empty, or a label such as "latest") gets the
+ * note too - it most likely is a current app, and the note names the affected versions, so it never tells a 2.1.1+ user to
+ * uninstall; without it a phone with 2.0.x meets Android's bare "App not installed". A bundled file always has its version
+ * (scripts/stage_apk.py), so an unlabelled one stays without a note. Pure.
+ */
+export function showReinstallNote(offer: Pick<AndroidOffer, 'version' | 'bundled'>): boolean {
+  return SEMVER.test(offer.version.trim()) ? needsReinstallNote(offer.version) : !offer.bundled;
+}
+
 /** Pure: a file size as megabytes with one decimal ("12.3 MB"), '' for an unknown size. */
 export function formatSize(bytes: number): string {
   return bytes > 0 ? `${(bytes / (1024 * 1024)).toFixed(1)} MB` : '';

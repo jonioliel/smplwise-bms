@@ -549,6 +549,11 @@ export const TOKEN_GROUPS: TokenGroup[] = [
       '--sw-tree-w': same('286px'),
       '--sw-sheet-w': same('560px'),
       '--sw-sheet-w-wide': same('760px'),
+      // REVIEW-2610-LOWS: the settings navigation column's sizes (screens/system-nav.ts), held by the shell's placeholder while its chunk
+      // loads: 236 px wide; up to 1100 px a search row - 12 px above a 44 px field, 10 px on a phone
+      '--sw-settings-nav-w': same('236px'),
+      '--sw-settings-nav-row-h': same('56px'),
+      '--sw-settings-nav-row-h-compact': same('54px'),
       // the look dials the components read directly (set on <html> by design/look.ts; these are the resting values)
       '--sw-look-scale': same('1'),
       '--sw-touch-desktop': same('44px'),

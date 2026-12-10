@@ -1166,4 +1166,7 @@ export const en = {
   'לא ניתן להציג את הפרטים': 'The details cannot be shown',
   // ENTRY-DIET-2610: the settings navigation column's chunk did not load
   'ניווט ההגדרות לא נטען': 'The settings navigation did not load',
+  // REVIEW-2610-LOWS: the failed state first retries the chunk without a reload; the bridge-key notice line when it could not load either
+  'ייתכן שהחיבור נקטע לרגע': 'The connection may have dropped for a moment',
+  'הודעות האבטחה של ההגדרות לא מוצגות עד שהניווט ייטען.': 'The settings security notices are not shown until the navigation loads.',
 };

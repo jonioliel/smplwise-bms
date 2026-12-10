@@ -22,16 +22,17 @@ test('the shell imports none of the moved modules eagerly', () => {
   for (const gone of ['../screens/system-nav', '../components/sw-bridge-key-banner', '../tickets/model', '../screens/system-index']) expect(app, gone).not.toContain(gone);
   expect(app).toContain('./settings-chrome-lazy');
   expect(app).toContain('../tickets/ticket-id');
-  // the chunk itself carries both tags
+  // the chunk itself carries the column (REVIEW-2610-LOWS: the bridge-key notice line has a loader of its own)
   const chrome = eagerImports(src('shell/settings-chrome.ts'));
-  expect(chrome).toEqual(['../screens/system-nav', '../components/sw-bridge-key-banner']);
+  expect(chrome).toEqual(['../screens/system-nav']);
 });
 
 test('the settings chrome loads through the settling chunk loader, with a visible failed state', () => {
   const lazy = src('shell/settings-chrome-lazy.ts');
-  expect(lazy).toMatch(/chunkLoader\(\(\) => import\('\.\/settings-chrome'\), 'settings navigation'\)/);
+  expect(lazy).toMatch(/chunkLoader\(\(\) => import\('\.\/settings-chrome'\), 'settings navigation', \(\) => customElements\.get\('system-nav'\) !== undefined\)/);
   expect(lazy).toContain('data-settings-nav-failed');
-  expect(lazy).toContain("actionLabel=${tr('רענן את הדף')} @action=${reloadPage}");
+  // REVIEW-2610-LOWS: "נסו שוב" first (no reload), "רענן את הדף" after a failed retry
+  expect(lazy).toContain("actionLabel=${again ? tr('נסו שוב') : tr('רענן את הדף')} @action=${again ? retry : reloadPage}");
   expect(lazy).toContain("heading=${tr('ניווט ההגדרות לא נטען')}");
   // the English pack has the new words (the other two come from REVIEW-2600C-FIXES)
   const en = src('i18n/lang/en/i18n/msg/components.ts');
@@ -43,17 +44,19 @@ test('sw-app draws <system-nav> and <sw-bridge-key-banner> only once the chunk l
   expect(app.match(/<system-nav[\s>]/g)?.length, 'one <system-nav> tag').toBe(1);
   const nav = app.slice(app.indexOf('  private renderSettingsNav()'), app.indexOf('\n  }\n', app.indexOf('  private renderSettingsNav()')));
   expect(nav).toContain('if (this.settingsChrome()) return html`<system-nav');
-  expect(nav).toContain("loadSettingsChrome.state() === 'failed' ? settingsNavFailedPanel() : nothing");
+  // REVIEW-2610-LOWS: an empty box of the column's size while in flight, the failed state otherwise
+  expect(nav).toContain("if (loadSettingsChrome.state() !== 'failed') return settingsNavSlot(this.phone);");
+  expect(nav).toContain('return settingsNavFailedPanel(noticeHidden, () => this.requestUpdate());');
   const banner = app.split('\n').find((l) => l.includes('<sw-bridge-key-banner>')) ?? '';
   expect(banner).toContain("area !== 'system'");
-  expect(banner).toContain('!this.settingsChrome()');
+  expect(banner).toContain('!this.bridgeKeyBanner()');
   const chrome = app.slice(app.indexOf('  private settingsChrome()'), app.indexOf('\n  }\n', app.indexOf('  private settingsChrome()')));
   // asked once (idle -> loading); a failed load is not asked for again on every render
   expect(chrome).toContain("if (st === 'idle') void loadSettingsChrome().then(() => this.requestUpdate());");
   expect(app).toMatch(/toggleAttribute\('data-shell-ready',[^\n]*loadSettingsChrome\.state\(\) !== 'loading'\)/);
   // the failed panel keeps the column's place (never stretched like the page)
   expect(app).toMatch(/main > \.screen\[data-settings\] > \.settings-nav-failed \{\s*flex: none;/);
-  expect(app).toContain('main > .screen[data-settings] > :not(system-nav):not(.settings-nav-failed) {');
+  expect(app).toContain('main > .screen[data-settings] > :not(system-nav):not(.settings-nav-failed):not(.settings-nav-slot) {');
 });
 
 test('isTicketId moved to tickets/ticket-id unchanged; tickets/model re-exports the same function', () => {

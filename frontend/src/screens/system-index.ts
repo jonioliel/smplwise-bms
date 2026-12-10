@@ -35,6 +35,9 @@ export interface SettingsGroup {
   label: string;
   icon: IconName;
   entries: SettingsEntry[];
+  /** REVIEW-2610-LOWS (review 2.61 L4): words of a group these rows used to sit in (Hebrew and English), so a search with the old
+   * group's words still finds them. Search only - never drawn. */
+  alias?: string;
 }
 
 const GEN = '#/system/diagnostics';
@@ -94,7 +97,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       { tab: 'schedules', label: tr('תזמונים'), href: '#/system/schedules', keywords: 'scheduler שבת חג חיישן סוגי התקנים נטרול', keywordsEn: 'schedules scheduler timer shabbat sabbath holiday sensor device types neutral' },
       { tab: 'automations', label: tr('אוטומציות'), href: '#/system/automations', keywords: 'סצנות סקריפטים האצלה תבניות מגבלות סל מחזור', keywordsEn: 'automations scenes scripts recommendation templates blueprints limits rules recycle bin trash' },
       // SETTINGS-NAV-ROOM-2610: the outgoing message channel (WhatsApp / SMS sender) sits with the notifications, next to their outgoing mail
-      { tab: 'messaging-accounts', label: tr('ערוץ ההודעות'), href: '#/system/messaging-accounts', keywords: 'וואטסאפ whatsapp חשבון חשבונות מספר שולח קוד אימות שימושים קצב שליחה sms', keywordsEn: 'message channel whatsapp account accounts sender number verification code uses sending rate sms' }, // CR-038 S5a
+      { tab: 'messaging-accounts', label: tr('ערוץ ההודעות'), href: '#/system/messaging-accounts', keywords: 'וואטסאפ whatsapp חשבון חשבונות מספר שולח קוד אימות שימושים קצב שליחה sms מערכת ותשתית', keywordsEn: 'message channel whatsapp account accounts sender number verification code uses sending rate sms system and infrastructure' }, // CR-038 S5a (REVIEW-2610-LOWS L4: the old group's words)
     ],
   },
   {
@@ -172,6 +175,8 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     id: 'maintenance',
     label: tr('תחזוקה ואבחון'),
     icon: 'wrench',
+    // REVIEW-2610-LOWS (review 2.61 L4): until 2.60 these rows were under "מערכת ותשתית" - "מערכת עדכונים" / "תשתית גיבוי" still find them
+    alias: `${tr('מערכת ותשתית')} system infrastructure`,
     entries: [
       { tab: 'general', label: tr('בריאות ועבודות'), href: `${GEN}?tab=health`, keywords: 'דיאגנוסטיקה מצב רכיבים תור', keywordsEn: 'health and jobs diagnostics component status queue' },
       { tab: 'logs', label: tr('יומן חי'), href: '#/system/logs', keywords: 'יומן לוג לוגים שגיאות אזהרות חיפוש רכיב חי מנהל מערכת', keywordsEn: 'live log logs errors warnings search component system administrator' }, // LIVE-LOGS-2610 (the words inline, like the other rows: the screen's dictionary stays out of the entry chunk, RELEASE-2600-ALL)
@@ -210,7 +215,7 @@ export function searchSettings(groups: SettingsGroup[], query: string): { group:
       if (!entry.sub) parent = entry.label;
       const label = norm(entry.label);
       const keywords = norm(`${entry.keywords ?? ''} ${entry.keywordsEn ?? ''}`); // I18N-EN-2490: Hebrew and English keywords alike
-      const hay = `${label} ${keywords} ${entry.sub ? norm(parent) : ''} ${norm(group.label)}`;
+      const hay = `${label} ${keywords} ${entry.sub ? norm(parent) : ''} ${norm(group.label)} ${norm(group.alias ?? '')}`;
       if (!words.every((w) => hay.includes(w))) continue;
       const score = words.every((w) => label.includes(w)) ? 0 : words.every((w) => label.includes(w) || keywords.includes(w)) ? 1 : 2;
       out.push({ group, entry, score });
