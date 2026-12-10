@@ -90,6 +90,11 @@ attestation; nothing here touches them.)
    "run the preview again in a few minutes") and is not planned; before, it was planned and the apply answered `not_sent` (retryable
    with "resume"). Recommendation: keep - the dry run says what will happen, and a re-run after the read plans the row normally.
 
+**Owner answers 10.12:** Q1 = a (an emergency OPEN / lock-secure at a station not read yet keeps going through; no change, the
+item 3 pins stay). Q3 = a (keep the bulk dry-run flag). Q2 pending: the owner asked for an explanation; the current recommended
+behaviour (a., no relay test for a new device once the capabilities read is offered) is kept meanwhile. Recorded on release/2620-all
+(`docs/changes/RELEASE-2620-ALL.md`).
+
 Still open from earlier rows (unchanged here): the WisKey entity list of an Akuvox station (review round 1 finding 10), stored HA-side
 automations triggered by Home Assistant itself (round 2 question 2), the first-load moment of the screens (question 2 of section 4).
 
