@@ -103,4 +103,21 @@ automations triggered by Home Assistant itself (round 2 question 2), the first-l
 | `smplwise_vms/backend/tests/test_akuvox_open_doors_2620.py` (new, 7) | item 1: an automation never pulses a door of a station not read, a read-only station keeps its reason, the door opens once the station is read, a never-offered site is unchanged, the snapshot is asked once per run before the per-door transactions; the tile / release at a station not read (pinned) |
 | `frontend/tests/unit-akuvox-open-2620.spec.ts` (new, node, 5) | the skipped-station line in Hebrew and English, the keys in all four languages, the wiring; the door-automation reasons; the acceptance line and its English |
 
-RESULTS
+## 6. Results (10.12.2026, this PC, `SW_WIRE_STRICT=1`, venv Python 3.12; exit codes checked)
+
+| run | result |
+|---|---|
+| the 4 new backend files (34 tests) | 34 passed. Fail-before on a `git archive` of `v2.61.0` with the same files: 18 failed (every closed item), 16 passed (the pins: emergency, tile, restart of bulk / fleet / replacement, which already held) |
+| sweep 1: every Akuvox suite (`test_akuvox_*`, incl. ratchet, writes, grants worker, rounds 2-3) + the emergency / door-engine files of the grep sweep (first 23 of 46) + `test_wire_drift_2550` + `test_wire_ratchet_2480` | 435 passed, 0 skipped, exit 0 |
+| sweep 2: the rest of the grep sweep (`door_windows_engine`, `door_engine_live`, `emergency_engine`, `WiskeyProgramEngine`, `akuvox`; 23 files) + `test_gate_always_run` + `test_station_caps_2600` | 572: 567 passed, 3 skipped (the T06 findings 3-5, skipped on purpose before this row), 2 FAILED: `test_f3a_doorwin_dw03_295::test_four_hung_doors_do_not_hold_back_the_other_four` and `test_owner30_doors::test_absolute_budget_clamps_rpc_and_removes_sync_margin` - wall-clock budget tests; run alone they fail the same way on the unchanged `v2.61.0` archive (2 of 27 there too), so they are not caused by this row (a loaded PC; to be confirmed on the runner) |
+| related suites: bulk people, door automation, the installer (clock, lifecycle, platform, technical), live validation, door path, profiles (+char), error-contract inventory, i18n errors (en), wire consumption / route coverage / routers b-e | 1259 passed, 0 skipped, exit 0 |
+| review round 3 Hikvision probes `test_r3_c*` (private, from a `git archive` of this branch's first commit `bc09cfec2`; the probe file never entered the repo) | 26 passed, 0 skipped |
+| `scripts/gen_wire_types.py` / `scripts/wire_ratchet.py` | exit 0 / exit 0 (897 unmodelled JSON routes = baseline) |
+| frontend `tsc --noEmit` (`tsconfig.json`, `tsconfig.tests.json`) | exit 0, exit 0 |
+| eslint on the changed frontend files | exit 0, 0 errors (the new spec file is on the ignore list - a warning only) |
+| unit specs: `unit-akuvox-open-2620`, `unit-bulk-people`, `unit-followups-2610`, `unit-akuvox-readonly-2610` | 25 passed |
+| unit specs: every `unit-i18n-*`, `unit-door-automation*`, `unit-wire*` | 105 passed |
+
+NOT_RUN: the browser evidence / layout / pixel specs (the bulk preview's skipped-stations block and the acceptance page's line were not
+looked at in a browser); the full backend
+suite and the release gate; anything on a device, the lab or WisKey (out of scope by design).
