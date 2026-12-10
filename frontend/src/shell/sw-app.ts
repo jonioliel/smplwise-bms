@@ -17,7 +17,16 @@ import './sw-nav-order';
 import '../components/nvr-restart-banner';
 // WXH-LEFTOVERS-2405: the bridge-key notice line on every Settings screen while no owner contact is set - ENTRY-DIET-2610: with the
 // settings navigation column, an on-demand chunk (shell/settings-chrome-lazy.ts)
-import { loadSettingsChrome, settingsNavFailedPanel } from './settings-chrome-lazy';
+import {
+  bridgeKeyNoticeFailed,
+  bridgeKeyNoticeFailedLine,
+  loadBridgeKeyBanner,
+  loadSettingsChrome,
+  retryOnRoute,
+  settingsNavFailed,
+  settingsNavFailedPanel,
+  settingsNavSlot,
+} from './settings-chrome-lazy';
 import { UPDATE_HREF, onUpdateState, refreshUpdateMarker, updateAvailable, restartRequired } from './update-marker';
 import { openAlertsText } from './sw-user-menu';
 import { loadNavOrder, navOrder, onNavOrder, resetNavOrder, saveNavOrder } from './nav-order';
@@ -376,7 +385,7 @@ export class SwApp extends LitElement {
     /* ENTRY-DIET-2610: the column's failed state (its chunk did not load) keeps the column's place, never the page's */
     main > .screen[data-settings] > .settings-nav-failed {
       flex: none;
-      inline-size: 236px;
+      inline-size: var(--sw-settings-nav-w);
       box-sizing: border-box;
     }
     @media (max-width: 1100px) {
@@ -384,8 +393,27 @@ export class SwApp extends LitElement {
         inline-size: auto;
       }
     }
-    main > .screen[data-settings] > :not(system-nav):not(.settings-nav-failed) {
+    /* REVIEW-2610-LOWS (review 2.61 L1): the column's place while its chunk is in flight - empty, the size the system-nav column will take (the same design/tokens.ts tokens it reads: 236 px
+       wide; up to 1100 px its search row: 12 px above a 44 px field, 10 px on a phone), so the page never jumps when it lands */
+    main > .screen[data-settings] > .settings-nav-slot {
+      flex: none;
+      inline-size: var(--sw-settings-nav-w);
+    }
+    @media (max-width: 1100px) {
+      main > .screen[data-settings] > .settings-nav-slot {
+        inline-size: auto;
+        block-size: calc(var(--sw-settings-nav-row-pad) + var(--sw-settings-nav-field-h));
+      }
+      main > .screen[data-settings] > .settings-nav-slot[data-compact] {
+        block-size: calc(var(--sw-settings-nav-row-pad-compact) + var(--sw-settings-nav-field-h));
+      }
+    }
+    main > .screen[data-settings] > :not(system-nav):not(.settings-nav-failed):not(.settings-nav-slot) {
       min-inline-size: 0;
+    }
+    /* branch review 2620 M1: the bridge-key notice line's own failed line sits where the line would, with its side margins */
+    main > .bridge-key-failed {
+      margin: var(--sw-s-3) var(--sw-page-pad) 0;
     }
     @media (max-width: 1100px) {
       main > .screen[data-settings] {
@@ -2127,6 +2155,13 @@ export class SwApp extends LitElement {
       // the alarm tab: entering the security area while the "is there a panel" answer is not a yes asks again (a panel may
       // have appeared since a negative answer)
       if (areaOf(route) === 'security' && alarmPresence() !== true) void refreshAlarmPresence(true, ENTER_GAP_MS);
+      // REVIEW-2610-LOWS (review 2.61 L2): a settings chrome chunk that did not load is asked for again on a move into / within הגדרות
+      // while the browser is online (never on every render), until one retry failed (branch review 2620 M2: then the failed state's own
+      // "נסו שוב" / "רענן את הדף" is the way back, and nothing is fetched again on every navigation)
+      if (areaOf(route) === 'system' && navigator.onLine) {
+        const again = retryOnRoute();
+        if (again) void again.then(() => this.requestUpdate());
+      }
       this.toggleAttribute('data-kiosk', route.segments[0] === 'kiosk');
       // embed=1 (Lovelace card iframe, T056): no chrome for the rest of the session, whatever the in-app navigation does
       if (route.params.get('embed') === '1') {
@@ -2247,8 +2282,9 @@ export class SwApp extends LitElement {
     // PERF-HOME-DEVICES-2342: a route screen rendered before its lazy chunk arrived starts the chunk here; the shell is not "ready"
     // while one is in flight (the screen's element upgrades when it lands, and the re-render after it settles sets the flag)
     loadPendingScreens(this.renderRoot, () => this.requestUpdate());
-    // ENTRY-DIET-2610: nor while the settings chrome's chunk (the navigation column of a הגדרות page) is in flight
-    this.toggleAttribute('data-shell-ready', this.session.mode !== 'loading' && (this.session.mode !== 'api' || this.startResolved) && pendingScreens() === 0 && loadSettingsChrome.state() !== 'loading');
+    // ENTRY-DIET-2610: nor while the settings chrome's chunk (the navigation column of a הגדרות page) is in flight, nor (REVIEW-2610-LOWS)
+    // the bridge-key notice line's own chunk
+    this.toggleAttribute('data-shell-ready', this.session.mode !== 'loading' && (this.session.mode !== 'api' || this.startResolved) && pendingScreens() === 0 && loadBridgeKeyBanner.state() !== 'loading' && loadSettingsChrome.state() !== 'loading');
     if (this.hasAttribute('data-shell-ready') && isHomeRoute(this.route)) warmHomeDrillDown();
     if (this.hasAttribute('data-shell-ready')) warmCommonScreens(); // WARMUP-POLISH-2421: the common screens' chunks, idle, one at a time
     if (this.hasAttribute('data-shell-ready')) warmOverlays(); // PERF-2490: the device popup's chunk, idle
@@ -3264,7 +3300,7 @@ export class SwApp extends LitElement {
         ${this.renderHomeBrand(editor)}
         ${this.renderSetupHint()}
         ${this.embedded() || this.gated || this.session.mode !== 'api' ? nothing : html`<nvr-restart-banner></nvr-restart-banner>`}
-        ${area !== 'system' || editor || this.embedded() || this.gated || this.session.mode !== 'api' || !this.settingsChrome() ? nothing : html`<sw-bridge-key-banner></sw-bridge-key-banner>`}
+        ${this.renderBridgeKeyNotice(area, editor)}
         ${this.renderGate() || html`
           ${this.renderChrome(section, tabs, editor, rowMode, rowStyle, showSections)}
           <div class="screen" ?data-settings=${this.settingsNav(area, editor)}>${this.settingsNav(area, editor) ? this.renderSettingsNav() : nothing}${this.session.mode === 'loading' ? nothing : this.renderScreen()}</div>`}
@@ -3408,20 +3444,39 @@ export class SwApp extends LitElement {
     return html`<div class="subnav" data-tabstyle=${rowStyle} data-tickets-row>${l1}${l2}</div>`;
   }
 
-  /** ENTRY-DIET-2610: whether the settings chrome's chunk (shell/settings-chrome.ts: the system-nav column and the bridge-key banner) has landed;
-   * asking starts it once (memoised) and re-renders when it settles. A failed load is not asked for again on every render - the
-   * failed state's "רענן את הדף" is the way back (after an add-on update only a reload helps). */
+  /** ENTRY-DIET-2610: whether the settings chrome's chunk (shell/settings-chrome.ts: the system-nav column) has landed; asking starts it
+   * once (memoised) and re-renders when it settles. A failed load is not asked for again on every render - REVIEW-2610-LOWS: the failed
+   * state's "נסו שוב" and the next route change into הגדרות ask again (settings-chrome-lazy.ts, until one retry failed), and after a failed press its "רענן את הדף". */
   private settingsChrome(): boolean {
     const st = loadSettingsChrome.state();
     if (st === 'idle') void loadSettingsChrome().then(() => this.requestUpdate());
     return st === 'ok';
   }
 
-  /** ENTRY-DIET-2610: the settings navigation column once its chunk landed, its failed state when it did not, nothing while in flight
-   * (data-shell-ready stays off meanwhile). */
-  private renderSettingsNav(): TemplateResult | typeof nothing {
+  /** REVIEW-2610-LOWS (review 2.61 L2): the same for the bridge-key notice line, a chunk of its own so a failed column does not hide it. */
+  private bridgeKeyBanner(): boolean {
+    const st = loadBridgeKeyBanner.state();
+    if (st === 'idle') void loadBridgeKeyBanner().then(() => this.requestUpdate());
+    return st === 'ok';
+  }
+
+  /** WXH-LEFTOVERS-2405 / REVIEW-2610-LOWS: the bridge-key notice line on a הגדרות page, only for the users it is for - a system
+   * administrator on a local API session (the line's own rule; branch review 2620 L6: nobody else fetches its chunk, and the ready flag
+   * waits for it only for them). Once its chunk failed, its own failed line with "נסו שוב" (branch review 2620 M1), independent of
+   * the column. */
+  private renderBridgeKeyNotice(area: ReturnType<typeof areaOf>, editor: boolean): TemplateResult | typeof nothing {
+    if (area !== 'system' || editor || this.embedded() || this.gated || this.session.mode !== 'api') return nothing;
+    if (!isApi() || onRemote() || !can('system.configure')) return nothing;
+    if (bridgeKeyNoticeFailed()) return bridgeKeyNoticeFailedLine(() => this.requestUpdate());
+    return this.bridgeKeyBanner() ? html`<sw-bridge-key-banner></sw-bridge-key-banner>` : nothing;
+  }
+
+  /** ENTRY-DIET-2610: the settings navigation column once its chunk landed, its failed state when it did not; REVIEW-2610-LOWS (review
+   * 2.61 L1): an empty box of the column's size on the first load, so the page does not jump when it lands (data-shell-ready stays off
+   * meanwhile); while a retry after a failure is in flight the failed state stays (branch review 2620 L2). */
+  private renderSettingsNav(): TemplateResult {
     if (this.settingsChrome()) return html`<system-nav ?compact=${this.phone}></system-nav>`;
-    return loadSettingsChrome.state() === 'failed' ? settingsNavFailedPanel() : nothing;
+    return settingsNavFailed() ? settingsNavFailedPanel(() => this.requestUpdate()) : settingsNavSlot(this.phone);
   }
 
   /** SET-polish: the settings navigation column is drawn on every הגדרות page except the wizard (a guided flow) and, on a wide

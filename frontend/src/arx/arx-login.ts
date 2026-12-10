@@ -5,7 +5,7 @@ import { t } from '../i18n/he';
 import { brandLogo, loadPublicBrand, onBrandLogo } from '../design/brand-logo';
 import '../components/sw-brand';
 import { inAndroidApp, switchServer } from './android-app';
-import { formatSize, loadAndroidOffer, needsReinstallNote, offerText, type AndroidOffer } from './android-download';
+import { formatSize, loadAndroidOffer, offerText, showReinstallNote, type AndroidOffer } from './android-download';
 import { changePassword, confirmReset, localMe, localPasskeySecondFactor, localPasskeySignIn, localSecondFactor, localSignIn, requestReset } from './local-auth';
 import { lit } from '../i18n/local-identity';
 import { tr } from '../i18n/msg/misc';
@@ -799,7 +799,7 @@ export class ArxLogin extends LitElement {
     return html`<div class="app-download" data-arx-android-download-box>
       <a href=${o.url} rel="noopener noreferrer" download data-arx-android-download>${t.link}</a>
       ${o.version ? html`<span data-arx-android-version>${t.version} <bdi>${o.version}</bdi>${o.size ? html` <bdi data-arx-android-size>(${formatSize(o.size)})</bdi>` : nothing}</span>` : nothing}
-      ${needsReinstallNote(o.version) ? html`<p class="reinstall" role="note" data-arx-android-reinstall>${t.reinstall}</p>` : nothing}
+      ${showReinstallNote(o) ? html`<p class="reinstall" role="note" data-arx-android-reinstall>${t.reinstall}</p>` : nothing}
       ${o.sha256 ? html`<details data-arx-android-sha><summary>${t.sha}</summary><code>${o.sha256}</code></details>` : nothing}
     </div>`;
   }

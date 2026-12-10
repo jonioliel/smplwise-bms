@@ -121,7 +121,9 @@ sw.addEventListener('fetch', ((e: FetchEvt) => {
     e.respondWith(shell(req));
     return;
   }
-  if (rel.startsWith('assets/')) e.respondWith(cacheFirst(req));
+  // REVIEW-2610-LOWS (branch review 2620 M2): a chunk retry asks with a fresh `?retry=` query (components/chunk-loader.ts) - it is the
+  // same hashed file, so it is looked up and stored under the clean address, never as one more cache entry per retry
+  if (rel.startsWith('assets/')) e.respondWith(cacheFirst(req, url.searchParams.has('retry') ? url.origin + url.pathname : req));
   else if (UNHASHED.test(rel) || rel === 'fonts.css' || rel === 'arx-manifest.webmanifest') e.respondWith(networkFirst(req));
 }) as never);
 
@@ -137,12 +139,12 @@ async function shell(req: Request): Promise<Response> {
   }
 }
 
-async function cacheFirst(req: Request): Promise<Response> {
+async function cacheFirst(req: Request, key: Request | string = req): Promise<Response> {
   const cache = await caches.open(SHELL_CACHE);
-  const hit = await cache.match(req);
+  const hit = await cache.match(key);
   if (hit) return hit;
   const res = await fetch(req);
-  if (res.ok && res.type === 'basic') await cache.put(req, res.clone());
+  if (res.ok && res.type === 'basic') await cache.put(key, res.clone());
   return res;
 }
 

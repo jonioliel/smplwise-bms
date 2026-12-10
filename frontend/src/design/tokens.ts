@@ -549,6 +549,13 @@ export const TOKEN_GROUPS: TokenGroup[] = [
       '--sw-tree-w': same('286px'),
       '--sw-sheet-w': same('560px'),
       '--sw-sheet-w-wide': same('760px'),
+      // REVIEW-2610-LOWS: the settings navigation column's sizes - one source for the column (screens/system-nav.ts), its failed state
+      // and the shell's placeholder while its chunk loads: the column's width; up to 1100 px it is a search row - the gap above the
+      // field (a tablet / a phone) and the field's touch height
+      '--sw-settings-nav-w': same('236px'),
+      '--sw-settings-nav-row-pad': same('12px'),
+      '--sw-settings-nav-row-pad-compact': same('10px'),
+      '--sw-settings-nav-field-h': same('44px'),
       // the look dials the components read directly (set on <html> by design/look.ts; these are the resting values)
       '--sw-look-scale': same('1'),
       '--sw-touch-desktop': same('44px'),
