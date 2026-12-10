@@ -38131,7 +38131,8 @@
     ],
     "evidence": [
       "2026-12-10 (RELEASE-2620-ALL): Registered. release/2620-all assembled on the PC from v2.61.0 (25ba15b82): REVIEW-2610-LOWS, CR-ROUTER-SQL-2620 and AKUVOX-OPEN-2620 merged with no conflicts; version bumped to 2.62.0 with a DRAFT CHANGELOG section. HEALTH-WARN-2620 still to merge; UI rebuild, pixel baselines and the release gate on the runner NOT_RUN; nothing tagged or published. Train note docs/changes/RELEASE-2620-ALL.md.",
-      "2026-12-10 (RELEASE-2620-ALL): AKUVOX-OPEN-2620 follow-up 165cdf0de (owner Q2 = b) merged at faab36517; HEALTH-WARN-2620 (89239a53a) at d2354c1e5, COLOR-FLAG-2620 (09b9a08a3) at 62ce5b579, NVR-PUSH-AUTOCONF-2620 (9a8f2bae9) at 4ff765c97 (conflicts: API inventory version line, en components pack - both sides kept). CAMWALL-FILL-2620 and XBROWSER-FIX still to come; runner build, pixels and gate NOT_RUN."
+      "2026-12-10 (RELEASE-2620-ALL): AKUVOX-OPEN-2620 follow-up 165cdf0de (owner Q2 = b) merged at faab36517; HEALTH-WARN-2620 (89239a53a) at d2354c1e5, COLOR-FLAG-2620 (09b9a08a3) at 62ce5b579, NVR-PUSH-AUTOCONF-2620 (9a8f2bae9) at 4ff765c97 (conflicts: API inventory version line, en components pack - both sides kept). CAMWALL-FILL-2620 and XBROWSER-FIX still to come; runner build, pixels and gate NOT_RUN.",
+      "2026-12-10 (RELEASE-2620-ALL): CAMWALL-FILL-2620 (f388139b1) merged at f589d1b99, no conflicts; merge fixes fd8cf0932 (HEALTH-WARN BannerTone file-private, unused-exports) and 3394be48b (unused en api-core entry, unit-i18n-api-2442). XBROWSER-FIX-2620 and HEADER-ORDER-2620 still to come."
     ],
     "owner": null,
     "commit": null,
@@ -38249,6 +38250,44 @@
     ],
     "owner": null,
     "commit": "9a8f2bae9",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "CAMWALL-FILL-2620",
+    "title": "The computer camera wall: tiles that fill the screen, a full last row, pages of 56 / 64",
+    "epic": "UX",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "On a computer the camera wall's tiles fill their cells (4:3 to 21:9) with no empty side space while the new setting ui.wall_fill_screen is true (default); auto columns keep the last row full or one tile short and pick the largest tile within that; 56 and 64 per page can be chosen while the live-stream limit covers them; the controls' row starts at the right; media.wall_stills_above defaults to 64 (was 48); phone grid and kiosk unchanged; merged into the 2.62.0 train (release/2620-all), change note docs/changes/CAMWALL-FILL-2620.md."
+    ],
+    "requirement_ids": [
+      "R-CAMWALL-FILL-2620-1"
+    ],
+    "test_ids": [
+      "AT-CAMWALL-FILL-2620-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/CAMWALL-FILL-2620, change note docs/changes/CAMWALL-FILL-2620.md, backend test_camwall_fill_2620, unit and evidence specs"
+    ],
+    "evidence": [
+      "2026-12-10 (RELEASE-2620-ALL): Registered. Head f388139b1 merged into release/2620-all at f589d1b99. Default change media.wall_stills_above 48 -> 64. Train note docs/changes/RELEASE-2620-ALL.md. Acceptance test NOT_RUN as a catalog record (the PC checks are in the change note and docs/changes/RELEASE-2620-ALL.md)."
+    ],
+    "owner": null,
+    "commit": "f388139b1",
     "actual_cost_usd": null
   }
 ]

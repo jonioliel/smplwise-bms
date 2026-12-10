@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-10T13:52:56.481980+00:00
+Generated: 2026-12-10T18:49:11.568487+00:00
 
-Tasks: 901 | Requirements: 1015 | Tests: 1032 | Screens: 32
+Tasks: 902 | Requirements: 1016 | Tests: 1033 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,13 +13,13 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 535
 - IN_PROGRESS: 9
-- REVIEW: 318
+- REVIEW: 319
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 35
-- V1: 806
+- V1: 807
 - V2: 29
 - V3: 3
 
@@ -956,3 +956,4 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [HEALTH-WARN-2620](tasks/HEALTH-WARN-2620.md) | V1 | REVIEW | Non-blocking recorder problems: an orange warning level, no permanent top banner | — |
 | [COLOR-FLAG-2620](tasks/COLOR-FLAG-2620.md) | V1 | REVIEW | Provision-ISR sources rewrite the bad VUI colour flag (green / magenta) losslessly | — |
 | [NVR-PUSH-AUTOCONF-2620](tasks/NVR-PUSH-AUTOCONF-2620.md) | V1 | REVIEW | Arx sets a Provision-ISR recorder's alarm push itself ("Configure the recorder automatically") | — |
+| [CAMWALL-FILL-2620](tasks/CAMWALL-FILL-2620.md) | V1 | REVIEW | The computer camera wall: tiles that fill the screen, a full last row, pages of 56 / 64 | — |

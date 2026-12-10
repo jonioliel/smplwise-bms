@@ -17271,5 +17271,21 @@
     "test_ids": [
       "AT-NVR-PUSH-AUTOCONF-2620-1"
     ]
+  },
+  {
+    "id": "R-CAMWALL-FILL-2620-1",
+    "title": "The computer camera wall: tiles that fill the screen, a full last row, pages of 56 / 64",
+    "statement": "On a computer the camera wall's tiles fill their cells (4:3 to 21:9) with no empty side space while the new setting ui.wall_fill_screen is true (default); auto columns keep the last row full or one tile short and pick the largest tile within that; 56 and 64 per page can be chosen while the live-stream limit covers them; the controls' row starts at the right; media.wall_stills_above defaults to 64 (was 48); phone grid and kiosk unchanged; merged into the 2.62.0 train (release/2620-all), change note docs/changes/CAMWALL-FILL-2620.md.",
+    "task_ids": [
+      "CAMWALL-FILL-2620"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-CAMWALL-FILL-2620-1"
+    ]
   }
 ]

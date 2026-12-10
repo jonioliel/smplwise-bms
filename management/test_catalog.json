@@ -26676,5 +26676,30 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-CAMWALL-FILL-2620-1",
+    "requirement_ids": [
+      "R-CAMWALL-FILL-2620-1"
+    ],
+    "task_ids": [
+      "CAMWALL-FILL-2620"
+    ],
+    "title": "The computer camera wall: tiles that fill the screen, a full last row, pages of 56 / 64",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "On a computer the camera wall's tiles fill their cells (4:3 to 21:9) with no empty side space while the new setting ui.wall_fill_screen is true (default); auto columns keep the last row full or one tile short and pick the largest tile within that; 56 and 64 per page can be chosen while the live-stream limit covers them; the controls' row starts at the right; media.wall_stills_above defaults to 64 (was 48); phone grid and kiosk unchanged; merged into the 2.62.0 train (release/2620-all), change note docs/changes/CAMWALL-FILL-2620.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-10; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]
