@@ -12,10 +12,15 @@ A fourth row, `pilot/HEALTH-WARN-2620` (the health warning level and its banner)
 | 1 | `REVIEW-2610-LOWS` | `739e7c5f1` | `37b986ac9` | The low findings of the 2.61 general review (L1-L6) and its branch review (M1, M2, L1-L6): while the settings column chunk loads its place is held (`settingsNavSlot()`, sizes from new `--sw-settings-nav-*` tokens); a failed load offers "נסו שוב" (re-import past the module map through the chunk loader's `landed` argument) and only after a failed press "רענן את הדף"; the bridge-key notice has its own failed line; the old group's label finds the moved settings rows; the reinstall note for an unlabelled administrator download address; the service worker keys `?retry=` asset requests under the clean address; user guide (seven settings groups), `DOCS.md` / `DOCS_HE.md` and the operator Android guide (reinstall steps, assetlinks line). Frontend and docs only |
 | 2 | `CR-ROUTER-SQL-2620` | `c129b64e3` | `37b986ac9` | `tests/test_router_sql_ratchet_2620.py`: no router module (routers/ and any APIRouter module) may hold more execute calls / SQL literals than its baseline; listed on `tests/gate_always_run.json`. Test only, no product code |
 | 3 | `AKUVOX-OPEN-2620` | `d3b95dfaa`, follow-up `165cdf0de` | `25ba15b82` (`v2.61.0`) | The remaining Akuvox read-only open questions: once a site's WisKey offered the capabilities read, Arx door automations do not pulse a door of a station not read yet, the acceptance page offers no pulse there (`capabilities_not_read`), the profiles apply re-checks the stations at apply time, the bulk people dry run lists `skipped_stations`; the emergency OPEN at a station not read yet is unchanged and pinned. The follow-up (owner Q2 = b) removes the first commit's 409 `intercom_new_device_not_read` refusal of the add wizard's new-device relay test, its helper and its English text: that test goes through again, audited, and is pinned by `test_akuvox_open_2620.py`. No new route, migration or setting |
+| 4 | `HEALTH-WARN-2620` | `89239a53a` | `25ba15b82` | Non-blocking recorder problems: `level` ok / warning / error beside every health `status` (additive wire), the recorder rule (blocking vs degraded, live-video evidence per recorder in `services/video_evidence.py`), push recorders "not in use - events by push" or an orange warning with "How do I set it up?"; the top banner only for errors unless the new setting `health.banner_warnings` (default `false`) is on; "Hide" per user (`/me/prefs` `health.banner_hidden`) until the problems change or 24 h |
+| 5 | `COLOR-FLAG-2620` | `09b9a08a3` | `25ba15b82` | Provision-ISR live and playback go2rtc sources rewrite the GBR colour description to BT.709 without re-encoding; recorder option `color_fix` (`auto` default = on, `on`, `off`) |
+| 6 | `NVR-PUSH-AUTOCONF-2620` | `9a8f2bae9` | `25ba15b82` | "Configure the recorder automatically": new route `POST /recorders/{id}/push-setup/apply` (system administrator, `confirm: true`, the NVR writes switch on) writes the Provision-ISR alarm server address, port, path and a 30 s heartbeat once and reads them back; audited; the push-setup read gains `writes_enabled` and `auto_configure` |
+| 7 | `CAMWALL-FILL-2620` | `f388139b1` | `25ba15b82` | The computer camera wall: tiles that fill their cells (new setting `ui.wall_fill_screen`, default `true`), auto columns that keep the last row full, pages of 56 / 64, the controls' row at the start. **Default change: `media.wall_stills_above` 48 -> 64** (a wall page of more tiles than this shows stills only) |
 
 Migrations: none (`release_check.py`: "migrations contiguous: 231 files, last 0231_access_grant_hold_reason.sql"; "v2.61.0 -> this
-tree: 0 migration(s) added"). No new route (`scripts/api_inventory.py`: 1991 routes; only the version line of
-`contracts/API_INVENTORY.md` changed). No new stored key.
+tree: 0 migration(s) added"). One new route (NVR-PUSH-AUTOCONF-2620; `scripts/api_inventory.py`: 1992 routes). New settings:
+`health.banner_warnings` (`false`), `ui.wall_fill_screen` (`true`); default change `media.wall_stills_above` 48 -> 64; new user pref
+`health.banner_hidden`; new Provision-ISR connection option `color_fix`.
 
 ## 2. Merge log
 
@@ -28,6 +33,10 @@ Each merge's second parent was checked equal to the row head.
 | 2 | `4564316dd` | `fae46d7dc` | `c129b64e3` (`origin/pilot/CR-ROUTER-SQL-2620`) | none (`gate_always_run.json` auto-merged) |
 | 3 | `a8e854190` | `4564316dd` | `d3b95dfaa` (`origin/pilot/AKUVOX-OPEN-2620`) | none |
 | 4 | `faab36517` | `a618cd3d6` | `165cdf0de` (`origin/pilot/AKUVOX-OPEN-2620`, follow-up: owner Q2 = b) | none (`docs/changes/AKUVOX-OPEN-2620.md` auto-merged; the stale "Q2 pending" line from `84de70039` then corrected) |
+| 5 | `d2354c1e5` | `1f0349652` | `89239a53a` (`origin/pilot/HEALTH-WARN-2620`) | none (`sw-app.ts`, en `msg/components.ts` auto-merged) |
+| 6 | `62ce5b579` | `d2354c1e5` | `09b9a08a3` (`origin/pilot/COLOR-FLAG-2620`) | none (`routers/media.py`, `provision_isr.py` auto-merged; checked: HEALTH-WARN's live evidence hook and COLOR-FLAG's codec argument sit in different functions) |
+| 7 | `4ff765c97` | `62ce5b579` | `9a8f2bae9` (`origin/pilot/NVR-PUSH-AUTOCONF-2620`) | **2 conflicts**, section 2.2 |
+| 8 | `f589d1b99` | `3394be48b` | `f388139b1` (`origin/pilot/CAMWALL-FILL-2620`) | none (`settings_store.py`, `routers/settings.py`, `system-diagnostics.ts`, `api/media.ts`, en `msg/system-a.ts` auto-merged next to HEALTH-WARN's lines) |
 
 Then on the release branch:
 
@@ -38,6 +47,11 @@ Then on the release branch:
 | `84de70039` | `docs/changes/AKUVOX-OPEN-2620.md` section 4: the owner answers of 10.12 (section 5 here) |
 | `a618cd3d6` | This note (first version) |
 | after `faab36517` | Q2 = b: the DRAFT CHANGELOG loses the add-wizard line and the `intercom_new_device_not_read` API line, the summaries say the wizard's relay test stays; the `AKUVOX-OPEN-2620` registry row (acceptance, requirement, catalog text, commit `165cdf0de`, evidence) follows; the AKUVOX-OPEN note's owner-answers line says Q2 = b; this note |
+| `1f0349652` | The follow-up bookkeeping above and section 4.1 (pushed) |
+| `002516403` | DRAFT CHANGELOG and registry for HEALTH-WARN-2620, COLOR-FLAG-2620, NVR-PUSH-AUTOCONF-2620 (`project_status.py --write` PASS, 901 tasks) |
+| `fd8cf0932` | Merge fix: HEALTH-WARN's `BannerTone` type made file-private (`unused-exports --enforce` failed on one new file-local export; the row did not run that check) |
+| `3394be48b` | Merge fix: the en `msg/api-core` table drops `'לתשומת לב'` - HEALTH-WARN renamed the health warn word in `api/health.ts`, so `unit-i18n-api-2442` ("completeness: msg/api-core") failed with an unused entry (the row ran only its own two unit specs) |
+| `f727e63c5` | DRAFT CHANGELOG and registry for CAMWALL-FILL-2620 (902 tasks, 1016 requirements) |
 
 ### 2.1 Notes on the merges
 
@@ -51,6 +65,16 @@ Then on the release branch:
 - **CHANGELOG.** None of the three rows carried a CHANGELOG section, so there was nothing to combine: the one DRAFT 2.62.0 section is
   written in `615be63ff` from the rows' change notes (Improved, API change, Install; `CR-ROUTER-SQL-2620` is test-only and has no line).
   Its heading keeps the DRAFT mark until the release; `HEALTH-WARN-2620` adds its lines when it is merged.
+
+### 2.2 Conflicts of the NVR-PUSH-AUTOCONF-2620 merge (`4ff765c97`)
+
+- `contracts/API_INVENTORY.md`: the version line (2.62.0 on the release branch, the row's "2.61.0 · 1992 routes"). Resolved by
+  regenerating with `scripts/api_inventory.py`: "Version 2.62.0 · 1992 routes"; the diff against the row is the version only.
+- `frontend/src/i18n/lang/en/i18n/msg/components.ts`: REVIEW-2610-LOWS and NVR-PUSH-AUTOCONF-2620 appended their English at the
+  same place (after the ENTRY-DIET line). Both blocks kept; a key scan found no duplicate key.
+- `services/recorders/provision_events.py`: changed by NVR-PUSH-AUTOCONF-2620 only (HEALTH-WARN-2620 and COLOR-FLAG-2620 do not touch
+  it; `git diff v2.61.0 62ce5b579` on the file is empty), so no overlap. `provision_isr.py` auto-merged three separate hunks
+  (COLOR-FLAG `color_fix`, HEALTH-WARN `reason=error_summary(exc)`, the row's push changes).
 
 ## 3. Version
 
