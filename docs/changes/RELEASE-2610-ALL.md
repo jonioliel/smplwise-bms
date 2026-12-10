@@ -226,3 +226,17 @@ test_wiskey_owner26_callers_297, test_wiskey_pkg_2590, test_wiskey_rc4_deadline_
 test_wkr5_295_emergency, test_wxd10_door_jobs, test_gate_always_run.
 
 NOT_RUN on the PC: the full backend suite, every frontend lane (nothing frontend changed).
+
+### 9.2 Gate run 2610r2 (targeted re-run at `e18c81ac5`)
+
+`~/gate_clean.sh` first (18.9 GB freed). Dry run: the coverage anchor was accepted (`gate_release-2610-all_37b986ac9.json`, full run,
+verdict fail, 2 commits and 8 h behind, 0 product source files changed since; nightly safety net `gate_main_439be5cf5.json` pass);
+estimate 47-54 min. Run: `GATE_BACKEND_SHARDS=3 GATE_PW_SLOTS=6 ~/gate2/release_gate2.sh release/2610-all --after
+/home/sw/smplwise-results/gate_release-2610-all_37b986ac9.json`, 09:25:45-09:35:58 UTC.
+
+**Verdict: PASS** (engine pass, wall 10 min 13 s): hard failures 0, test failures 0, flaky 0. Backend 4,424 passed / 9 skipped (166 of
+1,270 files), preview 936 passed, dev 18, fixture 1, tsc / build / fe_static / release_check / addon_build green; pixel and visual not
+selected (no frontend source change). The five tests of section 9 ran and passed in it (`test_door_engine_live_2310` 23,
+`test_wkcap_295` 42, `test_wiskey_owner26_callers_297` 20, `test_gate_always_run` 19 test cases), as did the three newly listed
+Akuvox scanners (ratchet 4, round2 30, round3 29). Reports: `~/smplwise-results/gate_release-2610-all_e18c81ac5.{md,json,gate2.md}`,
+log `~/smplwise-results/gate2_2610_run2610r2.log`.
