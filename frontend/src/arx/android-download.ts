@@ -1,6 +1,7 @@
 /**
- * Owner request 2026-10-06: the sign-in page offers "download the Android app" to a person on an ANDROID device, and
- * only when an administrator saved a download address (הגדרות › גישה מרחוק). Apple devices and computers never see it.
+ * Owner request 2026-10-06: the sign-in page offers "download the Android app" to a person on an ANDROID device: the
+ * address an administrator saved (הגדרות › גישה מרחוק), the APK bundled in the image, or (ANDROID-DEFAULT-URL-2610) the
+ * built-in default, the signed release on GitHub. Apple devices and computers never see it.
  *
  * The decision is deliberately conservative: only a user agent that says Android counts. iPadOS and "desktop site"
  * modes report Macintosh / X11 and are therefore not Android; a user agent mixing Android with an Apple or Windows
@@ -12,7 +13,7 @@ export interface AndroidOffer {
   readonly url: string;
   readonly version: string;
   readonly sha256: string;
-  /** The file's size in bytes when the add-on itself hosts the APK (bundled in its image), else 0. */
+  /** The file's size in bytes when the add-on itself hosts the APK (bundled in its image) or for the built-in default, else 0. */
   readonly size: number;
   /** True when the link points at the add-on's own public route (the APK ships inside the add-on image). */
   readonly bundled: boolean;
@@ -49,15 +50,60 @@ export function parseOffer(body: unknown): AndroidOffer | null {
   if (bundled && !u.pathname.endsWith('/' + BUNDLED_PATH)) return null;
   const version = typeof a.version === 'string' && VERSION.test(a.version) ? a.version : '';
   const sha256 = typeof a.sha256 === 'string' && SHA.test(a.sha256) ? a.sha256 : '';
-  const size = bundled && typeof a.size === 'number' && Number.isInteger(a.size) && a.size > 0 && a.size <= 2 ** 31 ? a.size : 0;
+  // ANDROID-DEFAULT-URL-2610: the server's built-in default (an https GitHub release asset) also carries its known size
+  const builtin = !bundled && a.builtin === true;
+  const size = (bundled || builtin) && typeof a.size === 'number' && Number.isInteger(a.size) && a.size > 0 && a.size <= 2 ** 31 ? a.size : 0;
   return { url: u.href, version, sha256, size, bundled };
 }
 
 const TEXT = {
-  // i18n-keep: the Hebrew side of a table whose English is beside it
-  he: { link: 'הורדת אפליקציית Android', version: 'גרסה', sha: 'SHA-256 לאימות' },
-  en: { link: 'Download the Android app', version: 'Version', sha: 'SHA-256 to verify' },
+  // i18n-keep-start: the Hebrew side of a table whose English is beside it
+  he: {
+    link: 'הורדת אפליקציית Android', version: 'גרסה', sha: 'SHA-256 לאימות',
+    reinstall: 'בטלפון עם אפליקציה בגרסה 2.0 ומטה (חתימה ישנה) יש להסיר אותה לפני ההתקנה. מגרסה 2.1.1 ומעלה מעדכנים רגיל, בלי להסיר.',
+  },
+  // i18n-keep-end
+  en: {
+    link: 'Download the Android app', version: 'Version', sha: 'SHA-256 to verify',
+    reinstall: 'On a phone with app version 2.0 or older (old signature), uninstall it before installing. From version 2.1.1 on, update normally without uninstalling.',
+  },
 } as const;
+
+/**
+ * ANDROID-STAGE-2610: app 2.1.1 is signed with a NEW key (the 2.0.x key was lost). Android installs an update only over an
+ * app with the same signing certificate, so a phone that still has a 2.0.x app must uninstall it first. Every version from
+ * this one on carries the new key, so the note stays for them too (a phone may still hold a 2.0.x app).
+ * Review M1 (ANDROID-DEFAULT-URL-2610): the note names the affected versions (2.0 and older) and says that 2.1.1 and later
+ * update in place, so a later offer (2.1.2, 2.2.0) never tells a 2.1.1 user to uninstall the app that holds the phone key.
+ */
+export const NEW_SIGNATURE_SINCE: readonly [number, number, number] = [2, 1, 1];
+
+/**
+ * ANDROID-OFFER-SWITCH-2610 (owner 09.12): the `app.android_offer` setting as a switch. On unless it is exactly 'false' (the default,
+ * and a missing or corrupt value, read as on, as the server does). Pure.
+ */
+export function offerSwitchOn(value: unknown): boolean {
+  return value !== 'false';
+}
+
+/** ANDROID-DEFAULT-URL-2610 (review M2): the Settings line when a saved address lost to a newer offer, or null. Pure. */
+export function supersededNotice(
+  status: { readonly superseded: boolean; readonly saved_version: string; readonly offered_version: string } | null | undefined,
+): { readonly unlabelled: boolean; readonly version: string } | null {
+  if (!status?.superseded || !status.offered_version) return null;
+  return { unlabelled: !status.saved_version, version: status.offered_version };
+}
+
+/** Pure: does this offered version need the "uninstall the old app first" note? An unknown or unparsable version gets none. */
+export function needsReinstallNote(version: string | null | undefined): boolean {
+  const m = /^(\d+)\.(\d+)\.(\d+)(?![\d])/.exec((version ?? '').trim());
+  if (!m) return false;
+  const v = [Number(m[1]), Number(m[2]), Number(m[3])];
+  for (let i = 0; i < 3; i++) {
+    if (v[i] !== NEW_SIGNATURE_SINCE[i]) return v[i] > NEW_SIGNATURE_SINCE[i];
+  }
+  return true;
+}
 
 /** Pure: a file size as megabytes with one decimal ("12.3 MB"), '' for an unknown size. */
 export function formatSize(bytes: number): string {
@@ -65,7 +111,7 @@ export function formatSize(bytes: number): string {
 }
 
 /** Pure: the offer's strings in Hebrew (the default) or English (a browser that asks for English). */
-export function offerText(lang: string | null | undefined): { readonly link: string; readonly version: string; readonly sha: string } {
+export function offerText(lang: string | null | undefined): { readonly link: string; readonly version: string; readonly sha: string; readonly reinstall: string } {
   return /^en\b/i.test(lang ?? '') ? TEXT.en : TEXT.he;
 }
 

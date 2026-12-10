@@ -17,6 +17,7 @@ const he = {
     unknown: 'עוד לא אומת שהעמדה תומכת בפעולה הזו',
     relay_count_unknown: 'מספר הממסרים של העמדה לא ידוע',
     relay_missing: 'לעמדה אין ממסר כזה',
+    phase_not_approved: 'העמדה מחוברת לקריאה בלבד בגרסה הזו',
   },
   /** The actions, as the "not offered" line names them. */
   actions: {
@@ -46,6 +47,12 @@ const he = {
     saved: 'נשמר',
     failed: 'השינוי לא נשמר',
   },
+  /** AKUVOX-READONLY-2610: the system administrator's switch over `access.akuvox_writes_allowed` (default off = read only). */
+  akuvoxWrites: {
+    label: 'אפשר פקודות כתיבה לעמדות Akuvox (לבדיקות)',
+    text: 'כבוי (ברירת המחדל): עמדות Akuvox לקריאה בלבד - אין פתיחת דלת, קודים, גישות או עריכת אנשים; הסרת גישה תמיד מותרת ונרשמת ביומן. מופעל: עמדות Akuvox מתנהגות כמו Hikvision.',
+    warning: 'לבדיקות בלבד: פקודות שנשלחות לעמדת Akuvox עוד לא נבדקו בגרסה זו. רק מנהל מערכת משנה, וכל שינוי נרשם ביומן.',
+  },
   /** "<action> לא זמין כאן: <reason>" */
   blocked: '{action} לא זמין בעמדה הזו: {reason}',
   /** The capability row of the station's details. */
@@ -61,10 +68,34 @@ const he = {
     unknown: 'לא ידוע',
     providerUnknown: 'יצרן לא מוכר',
     relays: 'ממסרים',
+    model: 'דגם',
+    firmware: 'קושחה',
+    health: 'תקינות',
+    /** "<online / offline> · <source>" */
+    healthFrom: '{state} · לפי {source}',
+    readOnly: 'העמדה מחוברת לקריאה בלבד. פתיחת דלת, אנשים וכרטיסים, קודי QR ושיחות יתווספו בהמשך.',
   },
   providers: {
     hikvision: 'Hikvision',
     akuvox: 'Akuvox',
+  },
+  /** AKUVOX-READONLY-2610: where a station's health comes from (services/wiskey_station_caps.py HEALTH_SOURCES) */
+  health: {
+    hikvision_health_get: 'בדיקת התקינות של מערכת האינטרקום',
+    akuvox_diagnostics_sensor: 'חיישן האבחון של העמדה',
+  },
+  /** AKUVOX-READONLY-2610: an Akuvox event in the entry log - the catalog's stage and its verification state */
+  timeline: {
+    stage: {
+      decision: 'החלטת אימות',
+      relay_report: 'דיווח ממסר',
+      physical: 'מצב פיזי',
+      fault: 'חריג',
+      audit: 'רישום',
+      call: 'שיחה',
+    },
+    verified: 'אימות מול העמדה: {state}',
+    unknown: 'לא ידוע',
   },
 };
 

@@ -304,12 +304,19 @@ class WebActivity : LockedActivity() {
 
     // ---- the phone key (MFA-DEVICEKEY-2490; DeviceKey.kt) -------------------------------------------------------------
 
-    private var deviceKeyBusy = false
+    private var deviceKeyBusy = false // the phone's prompt is open (sign)
+    private var deviceKeyCreating = false // ANDROID-212 (review 2.61 M4): a create runs, from the tap until its answer
 
     /**
      * The page's phone-key calls (window.ArxApp.deviceKey): status, create (needs a tap), sign (the phone's own prompt shows what the
      * SIGNED payload says - DeviceKeyPolicy.promptOf, FIX-PHONEKEY-2570 SA2-02 - never a text of the page; only a payload for this
      * server and this app's key is signed - DeviceKeyPolicy.acceptable), setKeyId, remove (needs a tap). One prompt at a time. Every call is answered once with `deviceKeyResult` {id, ok, ...}; no key material but the public key.
+     * FIX-SA3-2571 (third deep review SA3-01): create makes the new key BESIDE the active one; a `register` payload is signed by that
+     * waiting key; setKeyId (the server's id, after the server confirmed the registration) makes it the active key and only then deletes
+     * the previous one. status says whether a key waits and its 16-hex fingerprint prefix (`pendingFp`), so the page can adopt a
+     * registration whose answer was lost instead of starting over.
+     * ANDROID-212 (review 2.61 M4): create, sign, setKeyId and remove answer `busy` while a create runs (DeviceKeyPolicy.busyFor), and
+     * setKeyId({keyId, fp}) promotes the waiting key only when it is the key the server registered (DeviceKeyPolicy.promoteOf).
      */
     private fun onDeviceKey(type: String, msg: JSONObject, reply: JavaScriptReplyProxy) {
         val id = msg.optString("id").take(16)
@@ -324,15 +331,19 @@ class WebActivity : LockedActivity() {
         }
         fun fail(reason: String) = answer(false) { put("error", reason) }
         val activated = NavPolicy.userActivated(SystemClock.elapsedRealtime(), lastTouchAt)
+        if (DeviceKeyPolicy.busyFor(type, deviceKeyCreating, deviceKeyBusy)) return fail("busy")
         when (type) {
             "deviceKeyStatus" -> {
-                val exists = DeviceKey.exists(alias)
+                val exists = DeviceKey.exists(this, alias)
                 val kind = DeviceKey.kind(this, alias)
+                val pendingFp = DeviceKey.pendingFp(this, alias)
                 answer(true) {
                     put("available", DeviceKey.canSign(this@WebActivity, DeviceKeyPolicy.effectiveKind(null, Build.VERSION.SDK_INT)))
                     put("exists", exists)
                     put("keyId", if (exists) DeviceKey.keyId(this@WebActivity, alias) ?: JSONObject.NULL else JSONObject.NULL)
                     put("authKind", if (exists) kind else DeviceKeyPolicy.effectiveKind(null, Build.VERSION.SDK_INT))
+                    put("pending", pendingFp != null)
+                    put("pendingFp", pendingFp ?: JSONObject.NULL)
                 }
             }
             "deviceKeyCreate" -> {
@@ -343,17 +354,24 @@ class WebActivity : LockedActivity() {
                 // server's register payload is refused rather than ignored, so the page learns of the mistake
                 val payload = msg.optString("payload")
                 val challenge = if (payload.isEmpty()) null else DeviceKeyPolicy.attestationChallenge(payload, serverOrigin) ?: return fail("refused")
-                io.execute {
+                // FIX-SA3-2571 (review 6 R6SM-12): a key already waits - the server may have registered it (a lost answer). It is replaced
+                // only when the page names it (`replaceFp`), i.e. after the page read the list and the server does not hold it.
+                val waiting = DeviceKey.pendingFp(this, alias)
+                if (!DeviceKeyPolicy.mayCreate(waiting, msg.optString("replaceFp"))) return fail("pending")
+                // ANDROID-212 (review 2.61 M4): set on the UI thread together with the mayCreate check above, cleared with the answer -
+                // a second create in between answers `busy` instead of replacing the key this one is making
+                deviceKeyCreating = true
+                val job = Runnable {
                     val result = try {
                         DeviceKey.create(this, alias, kind, challenge)
                     } catch (e: Exception) {
                         null
                     }
                     runOnUiThread {
+                        deviceKeyCreating = false
                         if (result == null) {
                             fail("error")
                         } else {
-                            DeviceKey.setKind(this, alias, kind)
                             answer(true) {
                                 put("publicKey", result.publicKey)
                                 put("authKind", kind)
@@ -362,17 +380,24 @@ class WebActivity : LockedActivity() {
                         }
                     }
                 }
+                try {
+                    io.execute(job)
+                } catch (e: java.util.concurrent.RejectedExecutionException) {
+                    deviceKeyCreating = false // the screen is closing
+                    fail("error")
+                }
             }
             "deviceKeySign" -> {
-                if (deviceKeyBusy) return fail("busy")
                 val payload = msg.optString("payload")
-                val accepted = DeviceKeyPolicy.acceptable(payload, serverOrigin, DeviceKey.keyId(this, alias)) ?: return fail("refused")
+                val activeId = if (DeviceKey.exists(this, alias)) DeviceKey.keyId(this, alias) else null
+                val accepted = DeviceKeyPolicy.acceptable(payload, serverOrigin, activeId) ?: return fail("refused")
                 deviceKeyBusy = true
                 DeviceKey.sign(
                     this, alias, payload,
                     title = getString(R.string.device_key_prompt_title),
                     subtitle = promptLine(DeviceKeyPolicy.promptOf(accepted)),
                     negative = getString(R.string.cancel),
+                    waiting = accepted.purpose == "register", // SA3-01: the new key proves possession; the active key is not touched
                 ) { outcome ->
                     deviceKeyBusy = false
                     when (outcome) {
@@ -386,8 +411,9 @@ class WebActivity : LockedActivity() {
             }
             "deviceKeySetId" -> {
                 val keyId = msg.optString("keyId")
-                if (!DeviceKeyPolicy.isKeyId(keyId) || !DeviceKey.exists(alias)) return fail("refused")
-                DeviceKey.setKeyId(this, alias, keyId)
+                // ANDROID-212 (review 2.61 M4): the server's fingerprint of the key it registered; "" = an older page (id only)
+                val fp = msg.optString("fp").takeIf { it.isNotEmpty() }
+                if (!DeviceKeyPolicy.isKeyId(keyId) || !DeviceKey.promote(this, alias, keyId, fp)) return fail("refused")
                 answer(true)
             }
             "deviceKeyDelete" -> {
@@ -402,17 +428,30 @@ class WebActivity : LockedActivity() {
     private fun promptLine(p: DeviceKeyPolicy.Prompt): String = when (p.kind) {
         DeviceKeyPolicy.PromptKind.REGISTER -> getString(R.string.device_key_prompt_register)
         DeviceKeyPolicy.PromptKind.SIGN_IN -> getString(R.string.device_key_prompt_sign_in)
-        DeviceKeyPolicy.PromptKind.IDENTITY -> getString(R.string.device_key_prompt_default)
+        DeviceKeyPolicy.PromptKind.IDENTITY -> getString(R.string.device_key_prompt_window)
         DeviceKeyPolicy.PromptKind.APPROVAL -> getString(R.string.device_key_prompt_approval, p.arg ?: "")
         DeviceKeyPolicy.PromptKind.DISARM -> getString(R.string.device_key_prompt_disarm)
         DeviceKeyPolicy.PromptKind.BYPASS -> getString(R.string.device_key_prompt_bypass)
         DeviceKeyPolicy.PromptKind.ALARM -> getString(R.string.device_key_prompt_alarm)
         DeviceKeyPolicy.PromptKind.DOOR -> getString(R.string.device_key_prompt_door)
         DeviceKeyPolicy.PromptKind.PERMISSIONS -> getString(R.string.device_key_prompt_permissions)
+        DeviceKeyPolicy.PromptKind.ADMIN_ROLE -> getString(R.string.device_key_prompt_admin_role)
         DeviceKeyPolicy.PromptKind.USERS -> getString(R.string.device_key_prompt_users)
+        DeviceKeyPolicy.PromptKind.KEY_ADD -> getString(R.string.device_key_prompt_key_add)
+        DeviceKeyPolicy.PromptKind.KEY_REVOKE -> getString(R.string.device_key_prompt_key_revoke)
+        DeviceKeyPolicy.PromptKind.PASSKEY_ADD -> getString(R.string.device_key_prompt_passkey_add)
+        DeviceKeyPolicy.PromptKind.PASSKEY_REMOVE -> getString(R.string.device_key_prompt_passkey_remove)
+        DeviceKeyPolicy.PromptKind.TWO_STEP_ON -> getString(R.string.device_key_prompt_two_step_on)
+        DeviceKeyPolicy.PromptKind.RECOVERY_CODES -> getString(R.string.device_key_prompt_recovery_codes)
+        DeviceKeyPolicy.PromptKind.FACTOR_RESET -> getString(R.string.device_key_prompt_factor_reset)
+        DeviceKeyPolicy.PromptKind.USER_PASSKEY_REMOVE -> getString(R.string.device_key_prompt_user_passkey_remove)
         DeviceKeyPolicy.PromptKind.FACTORS -> getString(R.string.device_key_prompt_factors)
+        DeviceKeyPolicy.PromptKind.RESTORE -> getString(R.string.device_key_prompt_restore)
         DeviceKeyPolicy.PromptKind.BACKUP -> getString(R.string.device_key_prompt_backup)
+        DeviceKeyPolicy.PromptKind.SYSTEM_UPDATE -> getString(R.string.device_key_prompt_system_update)
         DeviceKeyPolicy.PromptKind.BRIDGE -> getString(R.string.device_key_prompt_bridge)
+        DeviceKeyPolicy.PromptKind.BRIDGE_ROTATE -> getString(R.string.device_key_prompt_bridge_rotate)
+        DeviceKeyPolicy.PromptKind.PARTNERS -> getString(R.string.device_key_prompt_partners)
         DeviceKeyPolicy.PromptKind.SETTINGS -> getString(R.string.device_key_prompt_settings)
         DeviceKeyPolicy.PromptKind.OTHER -> getString(R.string.device_key_prompt_other, p.arg ?: "")
     }

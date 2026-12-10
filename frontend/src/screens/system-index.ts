@@ -93,6 +93,8 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       { tab: 'notifications', label: tr('יומן מסירה'), href: '#/system/notifications?section=log', sub: true, keywords: 'כשלים', keywordsEn: 'delivery log failures sent' },
       { tab: 'schedules', label: tr('תזמונים'), href: '#/system/schedules', keywords: 'scheduler שבת חג חיישן סוגי התקנים נטרול', keywordsEn: 'schedules scheduler timer shabbat sabbath holiday sensor device types neutral' },
       { tab: 'automations', label: tr('אוטומציות'), href: '#/system/automations', keywords: 'סצנות סקריפטים האצלה תבניות מגבלות סל מחזור', keywordsEn: 'automations scenes scripts recommendation templates blueprints limits rules recycle bin trash' },
+      // SETTINGS-NAV-ROOM-2610: the outgoing message channel (WhatsApp / SMS sender) sits with the notifications, next to their outgoing mail
+      { tab: 'messaging-accounts', label: tr('ערוץ ההודעות'), href: '#/system/messaging-accounts', keywords: 'וואטסאפ whatsapp חשבון חשבונות מספר שולח קוד אימות שימושים קצב שליחה sms', keywordsEn: 'message channel whatsapp account accounts sender number verification code uses sending rate sms' }, // CR-038 S5a
     ],
   },
   {
@@ -147,6 +149,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       { tab: 'setup', label: tr('חיבורים'), href: '#/system/setup', keywords: 'nvr go2rtc wiskey חשבון סיסמה ntp דיסקים הפעלה מחדש חסימות פתיחת דלתות שחרור התקן וירטואלי תבנית template universal פריטים שפותחים דלתות שיוך דלתות', keywordsEn: 'connections nvr go2rtc wiskey account password ntp disks restart blocks door opening release virtual device template universal items that open doors door assignment' },
       { tab: 'general', label: tr('גשר Arx'), href: `${GEN}?tab=ha`, keywords: 'אינטגרציה צימוד pairing bridge supervisor home assistant', keywordsEn: 'arx bridge integration pairing bridge supervisor home assistant' },
       { tab: 'entities', label: tr('קטלוג התקנים'), href: '#/system/entities', keywords: 'ישויות entities תחומים', keywordsEn: 'device catalogue entities domains devices' },
+      { tab: 'unmapped', label: tr('נמצא ולא ממופה'), href: '#/system/unmapped', keywords: 'נמצא לא ממופה ממתינים גילוי מונים גנרטור דלתות התקנים בלי אזור טמפרטורה התעלמות הוספה', keywordsEn: 'found not mapped unmapped waiting discovery meters generator doors devices without area temperature ignore add' }, // UNMAPPED-2610 (the words inline, like the live-log row)
       // CALENDARS-UI-2310: the calendars module (contract section 16: settings live under "מערכת ותשתית" › "יומנים") and its external connections
       { ownTabs: true, tab: 'calendars', label: tr('יומנים'), href: '#/system/calendars', keywords: 'יומן חדרים הזמנות אישורים תחזוקה חפיפה אורחים מחיקה מיקום בתפריט calendar booking', keywordsEn: 'calendars calendar rooms bookings booking approvals maintenance overlap guests deletion menu position' },
       { tab: 'calendars', label: tr('התנהגות'), href: '#/system/calendars?tab=behavior', sub: true, keywords: 'ערב חג ביטול דייר בקשות מתחרות דחיקה טלפון טאבלט טעינה', keywordsEn: 'behaviour behavior holiday eve cancellation resident competing requests bumping phone tablet loading' },
@@ -159,13 +162,21 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       { ownTabs: true, tab: 'tickets', get label() { return tt('settingsTab'); }, href: '#/system/tickets', get keywords() { return tt('settingsKeywords'); }, keywordsEn: 'tickets ticket module faults service maintenance requests departments categories priorities handlers members permissions' },
       { tab: 'tickets', get label() { return tt('setTabDepartments'); }, href: '#/system/tickets?tab=departments', keywordsEn: 'tickets departments categories handlers members', sub: true },
       { tab: 'tickets', get label() { return tt('setTabPermissions'); }, href: '#/system/tickets?tab=permissions', keywordsEn: 'tickets permissions who can open handle', sub: true },
-      { tab: 'messaging-accounts', label: tr('ערוץ ההודעות'), href: '#/system/messaging-accounts', keywords: 'וואטסאפ whatsapp חשבון חשבונות מספר שולח קוד אימות שימושים קצב שליחה sms', keywordsEn: 'message channel whatsapp account accounts sender number verification code uses sending rate sms' }, // CR-038 S5a
-      { tab: 'fleet-report', label: tr('דיווח בריאות'), href: '#/system/fleet-report', keywords: 'דוח יומי smplwise fleet צי קוד רישום חתימה שקט לא מדווחת מה נשלח', keywordsEn: 'health reporting daily report smplwise fleet code registration signature quiet not reporting what was sent' }, // CR-FLEET215 (readiness and demo mode: the readiness tab, READYFLEET-295)
-      { tab: 'logs', label: tr('יומן חי'), href: '#/system/logs', keywords: 'יומן לוג לוגים שגיאות אזהרות חיפוש רכיב חי מנהל מערכת', keywordsEn: 'live log logs errors warnings search component system administrator' }, // LIVE-LOGS-2610 (the words inline, like the other rows: the screen's dictionary stays out of the entry chunk, RELEASE-2600-ALL)
-      { tab: 'unmapped', label: tr('נמצא ולא ממופה'), href: '#/system/unmapped', keywords: 'נמצא לא ממופה ממתינים גילוי מונים גנרטור דלתות התקנים בלי אזור טמפרטורה התעלמות הוספה', keywordsEn: 'found not mapped unmapped waiting discovery meters generator doors devices without area temperature ignore add' }, // UNMAPPED-2610 (the words inline, as above)
-      { tab: 'general', label: tr('בריאות ועבודות'), href: `${GEN}?tab=health`, keywords: 'דיאגנוסטיקה מצב רכיבים תור', keywordsEn: 'health and jobs diagnostics component status queue' },
-      { tab: 'general', label: tr('גיבוי ושחזור'), href: `${GEN}?tab=backup`, keywords: 'backup restore שחזור קובץ zip ייבוא מערכת ישנה legacy', keywordsEn: 'backup restore file zip legacy import migration' },
       { tab: 'storage', label: tr('אחסון'), href: '#/system/storage', keywords: 'דיסק הקלטות נפח', keywordsEn: 'storage disk recordings capacity space' },
+    ],
+  },
+  {
+    // SETTINGS-NAV-ROOM-2610: "מערכת ותשתית" had grown to 19 rows (2.60), the longest group by far, and fitted 1440x900 with 28 px to
+    // spare. Its upkeep and diagnostics rows are a group of their own, so the longest open group is 9 rows and every group keeps room
+    // for at least 8 more (layout-settings-nav-fit-402, headroom). Same rows, same addresses, same look - one group header more.
+    id: 'maintenance',
+    label: tr('תחזוקה ואבחון'),
+    icon: 'wrench',
+    entries: [
+      { tab: 'general', label: tr('בריאות ועבודות'), href: `${GEN}?tab=health`, keywords: 'דיאגנוסטיקה מצב רכיבים תור', keywordsEn: 'health and jobs diagnostics component status queue' },
+      { tab: 'logs', label: tr('יומן חי'), href: '#/system/logs', keywords: 'יומן לוג לוגים שגיאות אזהרות חיפוש רכיב חי מנהל מערכת', keywordsEn: 'live log logs errors warnings search component system administrator' }, // LIVE-LOGS-2610 (the words inline, like the other rows: the screen's dictionary stays out of the entry chunk, RELEASE-2600-ALL)
+      { tab: 'fleet-report', label: tr('דיווח בריאות'), href: '#/system/fleet-report', keywords: 'דוח יומי smplwise fleet צי קוד רישום חתימה שקט לא מדווחת מה נשלח', keywordsEn: 'health reporting daily report smplwise fleet code registration signature quiet not reporting what was sent' }, // CR-FLEET215 (readiness and demo mode: the readiness tab, READYFLEET-295)
+      { tab: 'general', label: tr('גיבוי ושחזור'), href: `${GEN}?tab=backup`, keywords: 'backup restore שחזור קובץ zip ייבוא מערכת ישנה legacy', keywordsEn: 'backup restore file zip legacy import migration' },
       { tab: 'update', label: tr('עדכונים'), href: '#/system/update', keywords: 'גרסה update שדרוג', keywordsEn: 'updates version update upgrade' },
       { tab: 'wizard', label: tr('אשף התקנה'), href: '#/system/wizard', keywords: 'התקנה שלבים', keywordsEn: 'setup wizard installation steps' },
       { tab: 'readiness', label: tr('מוכנות ההתקנה'), href: '#/system/readiness', keywords: 'ציון מסירה הדגמה demo בדיקות גיבוי מוכן', keywordsEn: 'installation readiness score handover demo checks backup ready' },

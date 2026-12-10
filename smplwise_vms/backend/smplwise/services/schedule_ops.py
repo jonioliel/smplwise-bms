@@ -159,6 +159,11 @@ class W:
 
 def reason_error(r: dict[str, Any]) -> ApiError:
     code = r["code"]
+    if code == "station_read_only":  # AKUVOX-READONLY-2610 review round 2 (M7): a door of a read-only station - not a missing right
+        from . import akuvox_readonly
+
+        return ApiError(409, akuvox_readonly.READ_ONLY_CODE, r["message"], details={"entity_id": r.get("entity_id"), "reason": "phase_not_approved",
+                                                                                     "stations": r.get("stations") or []})
     if r.get("_unknown_reason"):  # FIX-AUTOMATION3-2571: a scheduled item whose content (or a call) cannot be read - the VD2-01 rule
         return ApiError(403, "forbidden", r["message"], details={"entity_id": r.get("entity_id"), "reason": r["_unknown_reason"]})
     if code in RIGHTS_ERRORS:

@@ -25120,8 +25120,1383 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "The 2.58.0 train on release/2580-train (cut from release/2570-train 703b0f898, the 2.57 content never released on its own) passes ONE release gate with targeted re-runs, then is tagged, pushed and installed in the lab only after the owner's approval.",
+    "status": "PASS",
+    "notes": "Registered 2026-12-08 (RELEASE-2580-TRAIN); PASS recorded 2026-12-09 (REGISTRY-2590-2610) after the release: targeted gate run 4 PASS, v2.58.0 tagged and published 2026-12-08.",
+    "commit": "1d13955b8",
+    "environment": "Release gate on release/2580-train (runner), targeted run 4; tag v2.58.0 (1d13955b8)",
+    "evidence": "docs/changes/RELEASE-2580-TRAIN.md; tag v2.58.0 = 1d13955b8",
+    "executed_at": "2026-12-08"
+  },
+  {
+    "id": "AT-PROVISION-V2-2590-1",
+    "requirement_ids": [
+      "R-PROVISION-V2-2590-1"
+    ],
+    "task_ids": [
+      "PROVISION-V2-2590"
+    ],
+    "title": "Provision-ISR API v2 reads, and push-only events for NVRs that answer no alarm-status read",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Provision-ISR API v2 reads, and push-only events for NVRs that answer no alarm-status read; released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/PROVISION-V2-2590.md.",
+    "status": "PASS",
+    "notes": "Registered 2026-12-09 (REGISTRY-2590-2610); PASS recorded from the release gate: targeted run 3 at 34fcb7918 passed on top of full run 2 at ea875e9db.",
+    "commit": "6b55c7c4f",
+    "environment": "Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed)",
+    "evidence": "gate_release-2590-all_34fcb7918.gate2.md on the runner (verdict PASS, 0 failures; 1083 preview, 4280 backend, 18 dev tests); docs/changes/RELEASE-2590-ALL.md sections 11-12",
+    "executed_at": "2026-12-09"
+  },
+  {
+    "id": "AT-PROVISION-TEST-CLARITY-2590-1",
+    "requirement_ids": [
+      "R-PROVISION-TEST-CLARITY-2590-1"
+    ],
+    "task_ids": [
+      "PROVISION-TEST-CLARITY-2590"
+    ],
+    "title": "The NVR connection test says why it failed and what to do next",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The NVR connection test says why it failed and what to do next; released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/PROVISION-TEST-CLARITY-2590.md.",
+    "status": "PASS",
+    "notes": "Registered 2026-12-09 (REGISTRY-2590-2610); PASS recorded from the release gate: targeted run 3 at 34fcb7918 passed on top of full run 2 at ea875e9db.",
+    "commit": "52f385e2f",
+    "environment": "Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed)",
+    "evidence": "gate_release-2590-all_34fcb7918.gate2.md on the runner (verdict PASS, 0 failures; 1083 preview, 4280 backend, 18 dev tests); docs/changes/RELEASE-2590-ALL.md sections 11-12",
+    "executed_at": "2026-12-09"
+  },
+  {
+    "id": "AT-CAMWALL-SCALE-2590-1",
+    "requirement_ids": [
+      "R-CAMWALL-SCALE-2590-1"
+    ],
+    "task_ids": [
+      "CAMWALL-SCALE-2590"
+    ],
+    "title": "Camera wall and kiosk at 120+ cameras (paging, live budget, filters, saved kiosk views)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Camera wall and kiosk at 120+ cameras (paging, live budget, filters, saved kiosk views); released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/CAMWALL-SCALE-2590.md.",
+    "status": "PASS",
+    "notes": "Registered 2026-12-09 (REGISTRY-2590-2610); PASS recorded from the release gate: targeted run 3 at 34fcb7918 passed on top of full run 2 at ea875e9db.",
+    "commit": "5ec7ddf27",
+    "environment": "Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed)",
+    "evidence": "gate_release-2590-all_34fcb7918.gate2.md on the runner (verdict PASS, 0 failures; 1083 preview, 4280 backend, 18 dev tests); docs/changes/RELEASE-2590-ALL.md sections 11-12",
+    "executed_at": "2026-12-09"
+  },
+  {
+    "id": "AT-STICKY-BAR-2582-1",
+    "requirement_ids": [
+      "R-STICKY-BAR-2582-1"
+    ],
+    "task_ids": [
+      "STICKY-BAR-2582"
+    ],
+    "title": "An open dropdown list follows its chip on scroll and closes when the chip leaves",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "An open dropdown list follows its chip on scroll and closes when the chip leaves; released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/STICKY-BAR-2582.md.",
+    "status": "PASS",
+    "notes": "Registered 2026-12-09 (REGISTRY-2590-2610); PASS recorded from the release gate: targeted run 3 at 34fcb7918 passed on top of full run 2 at ea875e9db.",
+    "commit": "78e57feff",
+    "environment": "Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed)",
+    "evidence": "gate_release-2590-all_34fcb7918.gate2.md on the runner (verdict PASS, 0 failures; 1083 preview, 4280 backend, 18 dev tests); docs/changes/RELEASE-2590-ALL.md sections 11-12",
+    "executed_at": "2026-12-09"
+  },
+  {
+    "id": "AT-GATE-OOM-2590-1",
+    "requirement_ids": [
+      "R-GATE-OOM-2590-1"
+    ],
+    "task_ids": [
+      "GATE-OOM-2590"
+    ],
+    "title": "Release-gate engine: a shard the OOM killer takes is re-run alone; memory-aware slots",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Release-gate engine: a shard the OOM killer takes is re-run alone; memory-aware slots; released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/GATE-OOM-2590.md.",
+    "status": "PASS",
+    "notes": "Registered 2026-12-09 (REGISTRY-2590-2610); PASS recorded from the release gate: targeted run 3 at 34fcb7918 passed on top of full run 2 at ea875e9db.",
+    "commit": "cf1711086",
+    "environment": "Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed)",
+    "evidence": "gate_release-2590-all_34fcb7918.gate2.md on the runner (verdict PASS, 0 failures; 1083 preview, 4280 backend, 18 dev tests); docs/changes/RELEASE-2590-ALL.md sections 11-12",
+    "executed_at": "2026-12-09"
+  },
+  {
+    "id": "AT-TOKENS-LASTUSED-2590-1",
+    "requirement_ids": [
+      "R-TOKENS-LASTUSED-2590-1"
+    ],
+    "task_ids": [
+      "TOKENS-LASTUSED-2590"
+    ],
+    "title": "Last used time and a masked address for every kind of key Arx issues",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Last used time and a masked address for every kind of key Arx issues; released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/TOKENS-LASTUSED-2590.md.",
+    "status": "PASS",
+    "notes": "Registered 2026-12-09 (REGISTRY-2590-2610); PASS recorded from the release gate: targeted run 3 at 34fcb7918 passed on top of full run 2 at ea875e9db.",
+    "commit": "922a88a86",
+    "environment": "Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed)",
+    "evidence": "gate_release-2590-all_34fcb7918.gate2.md on the runner (verdict PASS, 0 failures; 1083 preview, 4280 backend, 18 dev tests); docs/changes/RELEASE-2590-ALL.md sections 11-12",
+    "executed_at": "2026-12-09"
+  },
+  {
+    "id": "AT-AUTOMATION-HA2612-2590-1",
+    "requirement_ids": [
+      "R-AUTOMATION-HA2612-2590-1"
+    ],
+    "task_ids": [
+      "AUTOMATION-HA2612-2590"
+    ],
+    "title": "Automations on HA 2026.12: bulk delete, restore all, new press kinds in the builder",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Automations on HA 2026.12: bulk delete, restore all, new press kinds in the builder; released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/AUTOMATION-HA2612-2590.md.",
+    "status": "PASS",
+    "notes": "Registered 2026-12-09 (REGISTRY-2590-2610); PASS recorded from the release gate: targeted run 3 at 34fcb7918 passed on top of full run 2 at ea875e9db.",
+    "commit": "18341fd9d",
+    "environment": "Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed)",
+    "evidence": "gate_release-2590-all_34fcb7918.gate2.md on the runner (verdict PASS, 0 failures; 1083 preview, 4280 backend, 18 dev tests); docs/changes/RELEASE-2590-ALL.md sections 11-12",
+    "executed_at": "2026-12-09"
+  },
+  {
+    "id": "AT-PLAYER-HA2612-2590-1",
+    "requirement_ids": [
+      "R-PLAYER-HA2612-2590-1"
+    ],
+    "task_ids": [
+      "PLAYER-HA2612-2590"
+    ],
+    "title": "Camera player: digital zoom, mini-map, how the video arrives, screen kept on, picture-in-picture",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Camera player: digital zoom, mini-map, how the video arrives, screen kept on, picture-in-picture; released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/PLAYER-HA2612-2590.md.",
+    "status": "PASS",
+    "notes": "Registered 2026-12-09 (REGISTRY-2590-2610); PASS recorded from the release gate: targeted run 3 at 34fcb7918 passed on top of full run 2 at ea875e9db.",
+    "commit": "a6cf410e6",
+    "environment": "Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed)",
+    "evidence": "gate_release-2590-all_34fcb7918.gate2.md on the runner (verdict PASS, 0 failures; 1083 preview, 4280 backend, 18 dev tests); docs/changes/RELEASE-2590-ALL.md sections 11-12",
+    "executed_at": "2026-12-09"
+  },
+  {
+    "id": "AT-SHADES-HOME-2590-1",
+    "requirement_ids": [
+      "R-SHADES-HOME-2590-1"
+    ],
+    "task_ids": [
+      "SHADES-HOME-2590"
+    ],
+    "title": "Shades in the home interface (owner-approved mockup 2026-12-08)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Shades in the home interface (owner-approved mockup 2026-12-08); released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/SHADES-HOME-2590.md.",
+    "status": "PASS",
+    "notes": "Registered 2026-12-09 (REGISTRY-2590-2610); PASS recorded from the release gate: targeted run 3 at 34fcb7918 passed on top of full run 2 at ea875e9db.",
+    "commit": "f83fc3b65",
+    "environment": "Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed)",
+    "evidence": "gate_release-2590-all_34fcb7918.gate2.md on the runner (verdict PASS, 0 failures; 1083 preview, 4280 backend, 18 dev tests); docs/changes/RELEASE-2590-ALL.md sections 11-12",
+    "executed_at": "2026-12-09"
+  },
+  {
+    "id": "AT-WISKEY-PKG-2590-1",
+    "requirement_ids": [
+      "R-WISKEY-PKG-2590-1"
+    ],
+    "task_ids": [
+      "WISKEY-PKG-2590"
+    ],
+    "title": "Arx distributes and installs WisKey from signed packages",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Arx distributes and installs WisKey from signed packages; released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/WISKEY-PKG-2590.md.",
+    "status": "PASS",
+    "notes": "Registered 2026-12-09 (REGISTRY-2590-2610); PASS recorded from the release gate: targeted run 3 at 34fcb7918 passed on top of full run 2 at ea875e9db.",
+    "commit": "90d829693",
+    "environment": "Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed)",
+    "evidence": "gate_release-2590-all_34fcb7918.gate2.md on the runner (verdict PASS, 0 failures; 1083 preview, 4280 backend, 18 dev tests); docs/changes/RELEASE-2590-ALL.md sections 11-12",
+    "executed_at": "2026-12-09"
+  },
+  {
+    "id": "AT-LOGO-INSTALLER-2590-1",
+    "requirement_ids": [
+      "R-LOGO-INSTALLER-2590-1"
+    ],
+    "task_ids": [
+      "LOGO-INSTALLER-2590"
+    ],
+    "title": "The installer logo's own placement and screens",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The installer logo's own placement and screens; released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/LOGO-INSTALLER-2590.md.",
+    "status": "PASS",
+    "notes": "Registered 2026-12-09 (REGISTRY-2590-2610); PASS recorded from the release gate: targeted run 3 at 34fcb7918 passed on top of full run 2 at ea875e9db.",
+    "commit": "6d0d15dc1",
+    "environment": "Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed)",
+    "evidence": "gate_release-2590-all_34fcb7918.gate2.md on the runner (verdict PASS, 0 failures; 1083 preview, 4280 backend, 18 dev tests); docs/changes/RELEASE-2590-ALL.md sections 11-12",
+    "executed_at": "2026-12-09"
+  },
+  {
+    "id": "AT-WEBRTC-REACH-2590-1",
+    "requirement_ids": [
+      "R-WEBRTC-REACH-2590-1"
+    ],
+    "task_ids": [
+      "WEBRTC-REACH-2590"
+    ],
+    "title": "WebRTC from outside the site: the diagnosis, the player's fallback to MSE, a TURN design note",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "WebRTC from outside the site: the diagnosis, the player's fallback to MSE, a TURN design note; released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/WEBRTC-REACH-2590.md.",
+    "status": "PASS",
+    "notes": "Registered 2026-12-09 (REGISTRY-2590-2610); PASS recorded from the release gate: targeted run 3 at 34fcb7918 passed on top of full run 2 at ea875e9db.",
+    "commit": "5c91d6205",
+    "environment": "Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed)",
+    "evidence": "gate_release-2590-all_34fcb7918.gate2.md on the runner (verdict PASS, 0 failures; 1083 preview, 4280 backend, 18 dev tests); docs/changes/RELEASE-2590-ALL.md sections 11-12",
+    "executed_at": "2026-12-09"
+  },
+  {
+    "id": "AT-AREA-CAMS-128-2590-1",
+    "requirement_ids": [
+      "R-AREA-CAMS-128-2590-1"
+    ],
+    "task_ids": [
+      "AREA-CAMS-128-2590"
+    ],
+    "title": "Up to 128 camera cards per area (owner 09.12, was 12)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Up to 128 camera cards per area (owner 09.12, was 12); released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/RELEASE-2590-ALL.md (merge log; no separate change note).",
+    "status": "PASS",
+    "notes": "Registered 2026-12-09 (REGISTRY-2590-2610); PASS recorded from the release gate: targeted run 3 at 34fcb7918 passed on top of full run 2 at ea875e9db.",
+    "commit": "b36b11779",
+    "environment": "Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed)",
+    "evidence": "gate_release-2590-all_34fcb7918.gate2.md on the runner (verdict PASS, 0 failures; 1083 preview, 4280 backend, 18 dev tests); docs/changes/RELEASE-2590-ALL.md sections 11-12",
+    "executed_at": "2026-12-09"
+  },
+  {
+    "id": "AT-AREA-CAMS-LIMITS-2590-1",
+    "requirement_ids": [
+      "R-AREA-CAMS-LIMITS-2590-1"
+    ],
+    "task_ids": [
+      "AREA-CAMS-LIMITS-2590"
+    ],
+    "title": "The save limits an area of 128 camera cards needs",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The save limits an area of 128 camera cards needs; released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/AREA-CAMS-LIMITS-2590.md.",
+    "status": "PASS",
+    "notes": "Registered 2026-12-09 (REGISTRY-2590-2610); PASS recorded from the release gate: targeted run 3 at 34fcb7918 passed on top of full run 2 at ea875e9db.",
+    "commit": "a674d0519",
+    "environment": "Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed)",
+    "evidence": "gate_release-2590-all_34fcb7918.gate2.md on the runner (verdict PASS, 0 failures; 1083 preview, 4280 backend, 18 dev tests); docs/changes/RELEASE-2590-ALL.md sections 11-12",
+    "executed_at": "2026-12-09"
+  },
+  {
+    "id": "AT-SEC-2590-FIXES-1",
+    "requirement_ids": [
+      "R-SEC-2590-FIXES-1"
+    ],
+    "task_ids": [
+      "SEC-2590-FIXES"
+    ],
+    "title": "The verified findings 1-6 of the 2.59 security review",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The verified findings 1-6 of the 2.59 security review; released in 2.59.0 (release/2590-all, tag v2.59.0 = 34fcb7918), change note docs/changes/SEC-2590-FIXES.md.",
+    "status": "PASS",
+    "notes": "Registered 2026-12-09 (REGISTRY-2590-2610); PASS recorded from the release gate: targeted run 3 at 34fcb7918 passed on top of full run 2 at ea875e9db.",
+    "commit": "62453d29e",
+    "environment": "Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed)",
+    "evidence": "gate_release-2590-all_34fcb7918.gate2.md on the runner (verdict PASS, 0 failures; 1083 preview, 4280 backend, 18 dev tests); docs/changes/RELEASE-2590-ALL.md sections 11-12",
+    "executed_at": "2026-12-09"
+  },
+  {
+    "id": "AT-RELEASE-2590-ALL-1",
+    "requirement_ids": [
+      "R-RELEASE-2590-ALL-1"
+    ],
+    "task_ids": [
+      "RELEASE-2590-ALL"
+    ],
+    "title": "RELEASE-2590-ALL - 2.59.0, the combined release (2.58.1 train + 2.59 train + LOGO + WEBRTC), one gate",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The combined 2.59.0 release on release/2590-all (cut from release/2590-train; 2.58.1 train, 2.59 train, LOGO-INSTALLER-2590 and WEBRTC-REACH-2590 merged) passes ONE release gate, then is tagged and published; tag v2.59.0 = 34fcb7918 (merged into main, 6ee230008).",
+    "status": "PASS",
+    "notes": "Registered 2026-12-09 (REGISTRY-2590-2610); PASS recorded from the release gate: targeted run 3 at 34fcb7918 passed on top of full run 2 at ea875e9db.",
+    "commit": "34fcb7918",
+    "environment": "Release gate on release/2590-all: full run 2 at ea875e9db, then targeted run 3 at 34fcb7918 (11 min), verdict PASS, 0 failures (1083 preview, 4280 backend and 18 dev tests passed)",
+    "evidence": "gate_release-2590-all_34fcb7918.gate2.md on the runner (verdict PASS, 0 failures; 1083 preview, 4280 backend, 18 dev tests); docs/changes/RELEASE-2590-ALL.md sections 11-12",
+    "executed_at": "2026-12-09"
+  },
+  {
+    "id": "AT-EVENTS-NONHIK-2600-1",
+    "requirement_ids": [
+      "R-EVENTS-NONHIK-2600-1"
+    ],
+    "task_ids": [
+      "EVENTS-NONHIK-2600"
+    ],
+    "title": "Events from cameras that are not Hikvision (event.* entities become timeline events)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Events from cameras that are not Hikvision (event.* entities become timeline events); merged into the 2.60.0 train (release/2600-all), change note docs/changes/EVENTS-NONHIK-2600.md.",
     "status": "NOT_RUN",
-    "notes": "Registered 2026-12-08 (RELEASE-2580-TRAIN); NOT_RUN as a catalog record.",
+    "notes": "Registered 2026-12-09; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-RECDB-CARD-2600-1",
+    "requirement_ids": [
+      "R-RECDB-CARD-2600-1"
+    ],
+    "task_ids": [
+      "RECDB-CARD-2600"
+    ],
+    "title": "Database card and recording storage per camera (real data), read only",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Database card and recording storage per camera (real data), read only; merged into the 2.60.0 train (release/2600-all), change note docs/changes/RECDB-CARD-2600.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-09; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-GATE-PLAN-MEM-2600-1",
+    "requirement_ids": [
+      "R-GATE-PLAN-MEM-2600-1"
+    ],
+    "task_ids": [
+      "GATE-PLAN-MEM-2600"
+    ],
+    "title": "Gate tooling: the plan and the pool order see the memory cap over time",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Gate tooling: the plan and the pool order see the memory cap over time; merged into the 2.60.0 train (release/2600-all), change note docs/changes/GATE-PLAN-MEM-2600.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-09; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-RTL-CHEVRON-2600-1",
+    "requirement_ids": [
+      "R-RTL-CHEVRON-2600-1"
+    ],
+    "task_ids": [
+      "RTL-CHEVRON-2600"
+    ],
+    "title": "sw-icon chevrons follow the reading direction in Safari and Firefox too",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "sw-icon chevrons follow the reading direction in Safari and Firefox too; merged into the 2.60.0 train (release/2600-all), change note docs/changes/RTL-CHEVRON-2600.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-09; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-STATION-CAPS-2600-1",
+    "requirement_ids": [
+      "R-STATION-CAPS-2600-1"
+    ],
+    "task_ids": [
+      "STATION-CAPS-2600"
+    ],
+    "title": "Per-station capabilities from WisKey: show only what each door station supports",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Per-station capabilities from WisKey: show only what each door station supports; merged into the 2.60.0 train (release/2600-all), change note docs/changes/STATION-CAPS-2600.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-09; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-WISKEY-FEED-2600-1",
+    "requirement_ids": [
+      "R-WISKEY-FEED-2600-1"
+    ],
+    "task_ids": [
+      "WISKEY-FEED-2600"
+    ],
+    "title": "Arx downloads signed WisKey packages from the updates source (ships unconfigured and idle)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Arx downloads signed WisKey packages from the updates source (ships unconfigured and idle); merged into the 2.60.0 train (release/2600-all), change note docs/changes/WISKEY-FEED-2600.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-09; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-MODULE-HEALTH-2610-1",
+    "requirement_ids": [
+      "R-MODULE-HEALTH-2610-1"
+    ],
+    "task_ids": [
+      "MODULE-HEALTH-2610"
+    ],
+    "title": "A health page per module, the start-up times kept, the Home Assistant components we depend on",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "A health page per module, the start-up times kept, the Home Assistant components we depend on; merged into the 2.60.0 train (release/2600-all), change note docs/changes/MODULE-HEALTH-2610.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-09; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-LIVE-LOGS-2610-1",
+    "requirement_ids": [
+      "R-LIVE-LOGS-2610-1"
+    ],
+    "task_ids": [
+      "LIVE-LOGS-2610"
+    ],
+    "title": "The live log screen (system administrators only, redacted like the export)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The live log screen (system administrators only, redacted like the export); merged into the 2.60.0 train (release/2600-all), change note docs/changes/LIVE-LOGS-2610.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-09; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-UNMAPPED-2610-1",
+    "requirement_ids": [
+      "R-UNMAPPED-2610-1"
+    ],
+    "task_ids": [
+      "UNMAPPED-2610"
+    ],
+    "title": "Found but not yet mapped: one screen with add-as and ignore",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Found but not yet mapped: one screen with add-as and ignore; merged into the 2.60.0 train (release/2600-all), change note docs/changes/UNMAPPED-2610.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-09; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-PLAYER-HA2612-2600-1",
+    "requirement_ids": [
+      "R-PLAYER-HA2612-2600-1"
+    ],
+    "task_ids": [
+      "PLAYER-HA2612-2600"
+    ],
+    "title": "2.59 camera player runner round 1 fixes and the phone wall tile Linux baselines",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "2.59 camera player runner round 1 fixes and the phone wall tile Linux baselines; merged into the 2.60.0 train (release/2600-all), change note docs/changes/PLAYER-HA2612-2600.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-09; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-SHADES-HOME-2600-1",
+    "requirement_ids": [
+      "R-SHADES-HOME-2600-1"
+    ],
+    "task_ids": [
+      "SHADES-HOME-2600"
+    ],
+    "title": "2.59 home shades runner fixes and the 8 Linux baselines of pixel-shades-home-2590",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "2.59 home shades runner fixes and the 8 Linux baselines of pixel-shades-home-2590; merged into the 2.60.0 train (release/2600-all), change note docs/changes/SHADES-HOME-2600.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-09; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-TOKENS-LASTUSED-2600-1",
+    "requirement_ids": [
+      "R-TOKENS-LASTUSED-2600-1"
+    ],
+    "task_ids": [
+      "TOKENS-LASTUSED-2600"
+    ],
+    "title": "2.59 last-used tokens fixes: the masked network left to right in every key list",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "2.59 last-used tokens fixes: the masked network left to right in every key list; merged into the 2.60.0 train (release/2600-all), change note docs/changes/TOKENS-LASTUSED-2600.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-09; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-PROVISION-TEST-CLARITY-2600-1",
+    "requirement_ids": [
+      "R-PROVISION-TEST-CLARITY-2600-1"
+    ],
+    "task_ids": [
+      "PROVISION-TEST-CLARITY-2600"
+    ],
+    "title": "2.59 NVR connection test runner fixes (alert box on spacing tokens, unit spec, dark theme evidence)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "2.59 NVR connection test runner fixes (alert box on spacing tokens, unit spec, dark theme evidence); merged into the 2.60.0 train (release/2600-all), change note docs/changes/PROVISION-TEST-CLARITY-2600.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-09; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-PROVISION-CATALOG-I18N-2600-1",
+    "requirement_ids": [
+      "R-PROVISION-CATALOG-I18N-2600-1"
+    ],
+    "task_ids": [
+      "PROVISION-CATALOG-I18N-2600"
+    ],
+    "title": "The recorder (NVR) connection catalogue in Hebrew and English",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The recorder (NVR) connection catalogue in Hebrew and English; merged into the 2.60.0 train (release/2600-all), change note docs/changes/PROVISION-CATALOG-I18N-2600.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-09; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-PLAYER-MINIMAP-2600-1",
+    "requirement_ids": [
+      "R-PLAYER-MINIMAP-2600-1"
+    ],
+    "task_ids": [
+      "PLAYER-MINIMAP-2600"
+    ],
+    "title": "Camera player: the mini-map takes a press in its corners; the demo's dead PTZ controls are gone",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Camera player: the mini-map takes a press in its corners; the demo's dead PTZ controls are gone; merged into the 2.60.0 train (release/2600-all), change note docs/changes/PLAYER-MINIMAP-2600.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-09; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-SHADES-CARDS-2600-1",
+    "requirement_ids": [
+      "R-SHADES-CARDS-2600-1"
+    ],
+    "task_ids": [
+      "SHADES-CARDS-2600"
+    ],
+    "title": "The shade card in the home and room favourites",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The shade card in the home and room favourites; merged into the 2.60.0 train (release/2600-all), change note docs/changes/SHADES-CARDS-2600.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-09; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-AREA-CAMS-PAGING-2600-1",
+    "requirement_ids": [
+      "R-AREA-CAMS-PAGING-2600-1"
+    ],
+    "task_ids": [
+      "AREA-CAMS-PAGING-2600"
+    ],
+    "title": "Up to 128 camera cards in one area: multi picker, paging, only the cards in view stream",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Up to 128 camera cards in one area: multi picker, paging, only the cards in view stream; merged into the 2.60.0 train (release/2600-all), change note docs/changes/AREA-CAMS-PAGING-2600.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-09; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-ACCOUNT-DARK-2600-1",
+    "requirement_ids": [
+      "R-ACCOUNT-DARK-2600-1"
+    ],
+    "task_ids": [
+      "ACCOUNT-DARK-2600"
+    ],
+    "title": "The passkey list of My Account in the dark scheme (tests only)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The passkey list of My Account in the dark scheme (tests only); merged into the 2.60.0 train (release/2600-all), change note docs/changes/ACCOUNT-DARK-2600.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-09; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-OPERATOR-GUIDE-2600-1",
+    "requirement_ids": [
+      "R-OPERATOR-GUIDE-2600-1"
+    ],
+    "task_ids": [
+      "OPERATOR-GUIDE-2600"
+    ],
+    "title": "The operator and installer guide by job, brought up to 2.59 (part of T071)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The operator and installer guide by job, brought up to 2.59 (part of T071); merged into the 2.60.0 train (release/2600-all), change note docs/changes/OPERATOR-GUIDE-2600.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-09; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-SEC-2600-LOW-1",
+    "requirement_ids": [
+      "R-SEC-2600-LOW-1"
+    ],
+    "task_ids": [
+      "SEC-2600-LOW"
+    ],
+    "title": "Three LOW findings of the 2.59 security review",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Three LOW findings of the 2.59 security review; merged into the 2.60.0 train (release/2600-all), change note docs/changes/SEC-2600-LOW.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-09; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-I18N-NAMES-KEYWORDS-2600-1",
+    "requirement_ids": [
+      "R-I18N-NAMES-KEYWORDS-2600-1"
+    ],
+    "task_ids": [
+      "I18N-NAMES-KEYWORDS-2600"
+    ],
+    "title": "Re-check of the 2.49 default-names and settings-keywords rows at 2.59",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Re-check of the 2.49 default-names and settings-keywords rows at 2.59; merged into the 2.60.0 train (release/2600-all), change note docs/changes/I18N-NAMES-KEYWORDS-2600.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-09; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-UI-SMALL-2600-1",
+    "requirement_ids": [
+      "R-UI-SMALL-2600-1"
+    ],
+    "task_ids": [
+      "UI-SMALL-2600"
+    ],
+    "title": "Three small UI rows checked against the 2.59 line: all already delivered (change note only)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Three small UI rows checked against the 2.59 line: all already delivered (change note only); merged into the 2.60.0 train (release/2600-all), change note docs/changes/UI-SMALL-2600.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-09; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-STATION-CAPS-SETTING-2600-1",
+    "requirement_ids": [
+      "R-STATION-CAPS-SETTING-2600-1"
+    ],
+    "task_ids": [
+      "STATION-CAPS-SETTING-2600"
+    ],
+    "title": "A Settings switch for access.station_caps_only_when_read",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "A Settings switch for access.station_caps_only_when_read; merged into the 2.60.0 train (release/2600-all), change note docs/changes/STATION-CAPS-SETTING-2600.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-09; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-REVIEW-2600B-FIXES-1",
+    "requirement_ids": [
+      "R-REVIEW-2600B-FIXES-1"
+    ],
+    "task_ids": [
+      "REVIEW-2600B-FIXES"
+    ],
+    "title": "Three LOW findings of the 2.60.0 review (part b): WebRTC-from-outside verdict, phone sheet Tab order, camera card title",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Three LOW findings of the 2.60.0 review (part b): WebRTC-from-outside verdict, phone sheet Tab order, camera card title; merged into the 2.60.0 train (release/2600-all), change note docs/changes/REVIEW-2600B-FIXES.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-09; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-AREA-PHONE-CAMS-FIRST-2600-1",
+    "requirement_ids": [
+      "R-AREA-PHONE-CAMS-FIRST-2600-1"
+    ],
+    "task_ids": [
+      "AREA-PHONE-CAMS-FIRST-2600"
+    ],
+    "title": "On a phone, an area's cameras come before its other cards (a setting), plus four AREA-CAMS-PAGING review fixes",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "On a phone, an area's cameras come before its other cards (a setting), plus four AREA-CAMS-PAGING review fixes; merged into the 2.60.0 train (release/2600-all), change note docs/changes/AREA-PHONE-CAMS-FIRST-2600.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-09; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-RECORDER-PUSH-HELP-2600-1",
+    "requirement_ids": [
+      "R-RECORDER-PUSH-HELP-2600-1"
+    ],
+    "task_ids": [
+      "RECORDER-PUSH-HELP-2600"
+    ],
+    "title": "In-app setup steps for recorder event push (port 18091, events mode, alarm-server address)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "In-app setup steps for recorder event push (port 18091, events mode, alarm-server address); merged into the 2.60.0 train (release/2600-all), change note docs/changes/RECORDER-PUSH-HELP-2600.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-09; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-RELEASE-2600-ALL-1",
+    "requirement_ids": [
+      "R-RELEASE-2600-ALL-1"
+    ],
+    "task_ids": [
+      "RELEASE-2600-ALL"
+    ],
+    "title": "RELEASE-2600-ALL - the 2.60.0 combined release (2.59.0 plus the 2.60 and 2.61-numbered rows merged into the train)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The 2.60.0 train on release/2600-all (cut from release/2590-all; 26 rows merged) passes ONE release gate with targeted re-runs, then is tagged, pushed and installed in the lab only after the owner's approval.",
+    "status": "PASS",
+    "notes": "Registered 2026-12-09; NOT_RUN as a catalog record. PASS recorded 2026-12-10 (RELEASE-2610-ALL) after the release: targeted gate run 2600r2 with 0 test failures; the 2 static failures were fixed in 4f5fd31b0 and re-checked on the PC (not re-run in the gate engine).",
+    "commit": "dbb0bdb34",
+    "environment": "Release gate on release/2600-all, targeted run 2600r2 at fe94199fc (runner; 0 test failures: preview 14931, dev 800, fixture 323, pixel 439, visual 72, backend 4264); static lanes re-checked on the PC at 4f5fd31b0; tag v2.60.0 (dbb0bdb34)",
+    "evidence": "docs/changes/RELEASE-2600-ALL.md section 13; tag v2.60.0 = dbb0bdb34",
+    "executed_at": "2026-12-09"
+  },
+  {
+    "id": "AT-AKUVOX-READONLY-2610-1",
+    "requirement_ids": [
+      "R-AKUVOX-READONLY-2610-1"
+    ],
+    "task_ids": [
+      "AKUVOX-READONLY-2610"
+    ],
+    "title": "An installed Akuvox station, read only",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "An installed Akuvox station is shown read only through the station capabilities path; change note docs/changes/AKUVOX-READONLY-2610.md. Target 2.61.0; not part of the 2.60 train.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-09; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-ANDROID-211-1",
+    "requirement_ids": [
+      "R-ANDROID-211-1"
+    ],
+    "task_ids": [
+      "ANDROID-211"
+    ],
+    "title": "SmplWise Arx Android app 2.1.1 (the phone key that Arx 2.58 asks for)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The Android app 2.1.1 (phone key kept until the server confirms the new one, PHONE_KEY_APP_VERSION 2.1.1) builds and is signed with the owner's new release key; change note docs/changes/ANDROID-211.md. Target 2.61.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-09; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-WISKEY-HA-ACCEPT-2600-1",
+    "requirement_ids": [
+      "R-WISKEY-HA-ACCEPT-2600-1"
+    ],
+    "task_ids": [
+      "WISKEY-HA-ACCEPT-2600"
+    ],
+    "title": "Vendor HA acceptance runs on the Arx runner instead of GitHub Actions",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "WisKey's Home Assistant acceptance tests run on the Arx runner (tooling, no GitHub Actions); change note docs/changes/WISKEY-HA-ACCEPT-2600.md. Not part of the 2.60 train.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-09; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-RUNNER-DISK-2600-1",
+    "requirement_ids": [
+      "R-RUNNER-DISK-2600-1"
+    ],
+    "task_ids": [
+      "RUNNER-DISK-2600"
+    ],
+    "title": "Runner disk hygiene for the push watcher's worktrees",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Runner disk hygiene for the push watcher's worktrees (tooling); change note docs/changes/RUNNER-DISK-2600.md. Not part of the 2.60 train.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-09; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-ENTRY-DIET-2610-1",
+    "requirement_ids": [
+      "R-ENTRY-DIET-2610-1"
+    ],
+    "task_ids": [
+      "ENTRY-DIET-2610"
+    ],
+    "title": "Entry bundle diet: the settings navigation chrome in a lazy chunk (about 28 KB off the entry)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The settings navigation column, its index and the bridge-key notice load as one on-demand chunk (shell/settings-chrome*.ts) with a failed state; the entry chunk shrinks by about 28 KB; merged into the 2.61.0 train (release/2610-all), change note docs/changes/ENTRY-DIET-2610.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-09; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-SETTINGS-NAV-ROOM-2610-1",
+    "requirement_ids": [
+      "R-SETTINGS-NAV-ROOM-2610-1"
+    ],
+    "task_ids": [
+      "SETTINGS-NAV-ROOM-2610"
+    ],
+    "title": "Settings column: upkeep and diagnostics rows in their own group (תחזוקה ואבחון)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The 19-row \"system and infrastructure\" settings group is split; the upkeep and diagnostics rows form the new group \"תחזוקה ואבחון\" (same rows and addresses), the longest group is 9 rows and the column fits 1440x900 with headroom; the navigation stays in the lazy settings chunk of ENTRY-DIET-2610; merged into the 2.61.0 train (release/2610-all), change note docs/changes/SETTINGS-NAV-ROOM-2610.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-09; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-ANDROID-STAGE-2610-1",
+    "requirement_ids": [
+      "R-ANDROID-STAGE-2610-1"
+    ],
+    "task_ids": [
+      "ANDROID-STAGE-2610"
+    ],
+    "title": "Offer the signed Android app 2.1.1 on the sign-in page with the new-signature note",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The sign-in page offers the signed Android app 2.1.1 (ANDROID-211) with the note \"חתימה חדשה...\" (uninstall the old app first) for 2.1.1 and later; the APK is staged by scripts/stage_apk.py at release time and never committed; merged into the 2.61.0 train (release/2610-all), change note docs/changes/ANDROID-STAGE-2610.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-09; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-RELEASE-2610-ALL-1",
+    "requirement_ids": [
+      "R-RELEASE-2610-ALL-1"
+    ],
+    "task_ids": [
+      "RELEASE-2610-ALL"
+    ],
+    "title": "RELEASE-2610-ALL - the 2.61.0 combined release (2.60.0 plus the 2.61 rows)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The 2.61.0 train on release/2610-all (cut from release/2600-all) passes ONE release gate with targeted re-runs, then is tagged, pushed and installed only after the owner's approval.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-09; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-ANDROID-212-1",
+    "requirement_ids": [
+      "R-ANDROID-212-1"
+    ],
+    "task_ids": [
+      "ANDROID-212"
+    ],
+    "title": "Android app 2.1.2: phone-key create guard and fingerprint-bound setKeyId (review 2.61 M4, L7-L9)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The Android app 2.1.2 (versionName 2.1.2, versionCode 6, signed with the same release key as 2.1.1 so 2.1.1 updates in place) runs one phone-key creation at a time and activates only the key the server registered by its fingerprint; the page keeps the old key until the server confirmed the new one; merged into the 2.61.0 train through ANDROID-DEFAULT-URL-2610, change note docs/changes/ANDROID-212.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-09; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-ANDROID-DEFAULT-URL-2610-1",
+    "requirement_ids": [
+      "R-ANDROID-DEFAULT-URL-2610-1"
+    ],
+    "task_ids": [
+      "ANDROID-DEFAULT-URL-2610"
+    ],
+    "title": "The sign-in page offers the signed Android app 2.1.2 from the GitHub release by default",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "With no saved download address and no bundled APK, GET /auth/app-download offers the built-in default (the GitHub release asset of app 2.1.2 with version, size and SHA-256, builtin: true); a saved address wins only when its version is not older, and settings say when it is superseded; review 2.61 M1-M3 and H1 folded in; merged into the 2.61.0 train (release/2610-all), change note docs/changes/ANDROID-DEFAULT-URL-2610.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-09; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-FOLLOWUPS-2610-1",
+    "requirement_ids": [
+      "R-FOLLOWUPS-2610-1"
+    ],
+    "task_ids": [
+      "FOLLOWUPS-2610"
+    ],
+    "title": "2.60 review follow-ups L3, L4, L8 and the Akuvox read-only open questions 2 and 3",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Dropdown tabs in placement 3 no longer cover the camera wall controls (the controls move under the title when there is no room); a no-change phone layout save keeps the automatic layout; a help line says the computer wall always uses the small controls; automations and scenes that unlock a read-only station's lock carry the station_read_only warning and stay refused at run, enable and apply; the acceptance page explains the read-only station; merged into the 2.61.0 train (release/2610-all), change note docs/changes/FOLLOWUPS-2610.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-09; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-ANDROID-OFFER-SWITCH-2610-1",
+    "requirement_ids": [
+      "R-ANDROID-OFFER-SWITCH-2610-1"
+    ],
+    "task_ids": [
+      "ANDROID-OFFER-SWITCH-2610"
+    ],
+    "title": "A switch to offer the Android app download on the sign-in page (on by default)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Settings > Remote access has the switch \"Offer the app download on the sign-in page\" (setting app.android_offer, default true, audited); off: GET /auth/app-download answers {\"android\": null}, the bundled file route 404 and settings android_download.source \"off\", so the sign-in page offers no app at all; merged into the 2.61.0 train (release/2610-all), change note docs/changes/ANDROID-OFFER-SWITCH-2610.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-10; NOT_RUN as a catalog record.",
     "commit": null,
     "environment": null,
     "evidence": [],

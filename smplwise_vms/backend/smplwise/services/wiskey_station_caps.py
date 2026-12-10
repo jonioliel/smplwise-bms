@@ -41,6 +41,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import re
 import threading
 import time
@@ -53,6 +54,8 @@ from ..errors import ApiError
 from ..test_reset import register_reset
 from . import intercom_client, intercom_sync
 from .intercom_client import IntercomError
+
+log = logging.getLogger("smplwise.intercom")
 
 COMMAND = "stations/capabilities"
 CHANNEL = "station_capabilities"  # services/wiskey_channels.py STATION_CAPABILITIES
@@ -68,10 +71,12 @@ KNOWN_PROVIDERS = frozenset({"hikvision", "akuvox"})
 SUPPORTED, UNSUPPORTED, UNKNOWN = "supported", "unsupported", "unknown"
 STATES = frozenset({SUPPORTED, UNSUPPORTED, UNKNOWN})
 SOURCES = frozenset({"observed", "profile", "configured"})
-EVENT_TYPES = frozenset({
+# the event catalog v1 r2's rows, in its order (AKUVOX-READONLY-2610: services/akuvox_readonly.py CATALOG holds the rows themselves)
+EVENT_TYPES_ORDER = (
     "access_granted", "access_denied", "attempt_limit", "door_unlocked", "door_locked", "contact_open", "contact_closed",
     "unlock_exception", "unlock_record", "door_not_opened", "door_not_closed", "ring", "unknown",
-})
+)
+EVENT_TYPES = frozenset(EVENT_TYPES_ORDER)
 ISO_UTC = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z$")
 ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$")
 CODE = re.compile(r"[a-z0-9][a-z0-9_.:/-]{0,95}")
@@ -118,6 +123,22 @@ R_UNKNOWN = "unknown"
 R_RELAY_COUNT = "relay_count_unknown"
 R_RELAY_MISSING = "relay_missing"
 REASONS = (R_NOT_REPORTED, R_NOT_READ, R_STATION, R_PROVIDER, R_SCHEMA, R_UNSUPPORTED, R_UNKNOWN, R_RELAY_COUNT, R_RELAY_MISSING)
+# AKUVOX-READONLY-2610: a capability the station reports as supported, of a manufacturer Arx connects READ ONLY in this version (the owner
+# approves each later phase - door, people and cards, QR, calls - separately). Not in REASONS: STATION-CAPS-2600's vectors have no such
+# station; tests/test_akuvox_readonly_2610.py covers it.
+R_PHASE = "phase_not_approved"
+
+# AKUVOX-READONLY-2610: the manufacturers Arx connects read only, and what a read-only station may offer (station info and health are
+# not capabilities: they are always shown). Everything else of such a station - relays (doors), talk, listen (audio_receive), every write
+# (people, cards, PIN, QR, schedules) - is not offered at all, and the server refuses it (services/akuvox_readonly.py read_only_refusal).
+# Review fixes (Fable 09.12, finding 6): the decision itself is an ALLOW-LIST - a station is read only unless its provider, normalised,
+# is write approved (services/akuvox_readonly.py WRITE_APPROVED_PROVIDERS); READ_ONLY_PROVIDERS names the one read-only manufacturer
+# Arx knows (the health source, the browser's fallback for an older answer without `read_only`).
+READ_ONLY_PROVIDERS = frozenset({"akuvox"})
+READ_ONLY_CAPABILITIES = frozenset({"video", "snapshot", "events"})
+# Where a station's health comes from, by manufacturer (the capabilities vector offline_station; health is never part of this document):
+# WisKey's `health/get` for Hikvision, the station's diagnostics sensor in Home Assistant for Akuvox. A code, never shown as such.
+HEALTH_SOURCES = {"hikvision": "hikvision_health_get", "akuvox": "akuvox_diagnostics_sensor"}
 
 
 class ContractMismatch(ValueError):
@@ -189,25 +210,45 @@ def read_station(raw: Any) -> dict[str, Any] | None:
         # a future event type is ignored; a missing / malformed list is null (unknown), never "no events"
         "event_types": (sorted({t for t in types if isinstance(t, str) and t in EVENT_TYPES}) if isinstance(types, list) else None) if trusted else None,
         "capabilities": caps,
+        # AKUVOX-READONLY-2610: a station Arx connects read only - every provider that is not write approved, normalised (review
+        # finding 6: an allow-list) - and where its health comes from (null for an unknown provider)
+        "read_only": _read_only_label(raw.get("provider")),
+        "health_source": HEALTH_SOURCES.get(provider) if provider_known else None,
     }
 
 
+def _read_only_label(raw_provider: Any) -> bool:
+    from . import akuvox_readonly  # late: that module sits on this one
+
+    return akuvox_readonly.label_read_only(akuvox_readonly.normalise_provider(raw_provider))
+
+
 def project(raw: Any) -> dict[str, Any]:
-    """`stations/capabilities` -> `{stations: {station_id: model}}`. A station named twice is dropped (both copies: neither is trusted).
-    Raises ContractMismatch when the answer is not the document."""
+    """`stations/capabilities` -> `{stations: {station_id: model}, named: {station_id: provider label}}`. A station named twice is dropped
+    from `stations` (both copies: neither is trusted) and labelled `duplicate` in `named` - read only (review finding 6). `named` holds
+    every station the document names with a usable id: what the durable read-only set learns from (akuvox_readonly.remember). Raises
+    ContractMismatch when the answer is not the document."""
+    from . import akuvox_readonly
+
     if not isinstance(raw, dict) or not isinstance(raw.get(KEY), list):
         raise ContractMismatch("result")
     out: dict[str, dict[str, Any]] = {}
+    named: dict[str, str] = {}
     twice: set[str] = set()
     for item in raw[KEY]:
         st = read_station(item)
         if st is None:
             continue
         sid = st["station_id"]
-        if sid in out:
-            twice.add(sid)
+        folded = sid.casefold()
+        other = next((k for k in named if k.casefold() == folded), None)
+        if other is not None:
+            twice.update({sid, other})
+        named[sid] = akuvox_readonly.normalise_provider(item.get("provider"))
         out[sid] = st
-    return {"stations": {k: v for k, v in out.items() if k not in twice}}
+    for sid in twice:
+        named[sid] = akuvox_readonly.DUPLICATE
+    return {"stations": {k: v for k, v in out.items() if k not in twice}, "named": named}
 
 
 # ---------------------------------------------------------------- the gate
@@ -218,6 +259,10 @@ def can(mode: str, station: dict[str, Any] | None, capability: str, *, index: in
     `view`): an `unavailable` answer keeps today's behaviour (allowed, reason `not_read`). An unknown capability name raises."""
     if capability not in CAPABILITIES:
         raise ValueError(f"unknown capability {capability!r}")
+    if station is not None and station.get("read_only") and capability not in READ_ONLY_CAPABILITIES and mode != REPORTED:
+        # AKUVOX-READONLY-2610 (merge decision): neither an older WisKey nor the `fallback` re-enables an action at a station Arx knows
+        # to be read only (a durable entry, view())
+        return {"allowed": False, "reason": R_PHASE}
     if mode == NOT_REPORTED:
         return {"allowed": True, "reason": R_NOT_REPORTED}  # an old WisKey: today's behaviour
     if mode == UNAVAILABLE and fallback:
@@ -235,6 +280,8 @@ def can(mode: str, station: dict[str, Any] | None, capability: str, *, index: in
         return {"allowed": False, "reason": R_UNSUPPORTED}
     if state != SUPPORTED:
         return {"allowed": False, "reason": R_UNKNOWN}
+    if station.get("read_only") and capability not in READ_ONLY_CAPABILITIES:
+        return {"allowed": False, "reason": R_PHASE}  # AKUVOX-READONLY-2610: supported, but not offered in this version
     if capability == "relays" and index is not None:
         count = station.get("relay_count")
         if count is None:
@@ -274,6 +321,8 @@ def availability(settings: Settings) -> tuple[bool, str | None]:
 
 
 Marks = dict[str, tuple[str | None, str | None]]
+# availability reasons that tell nothing about the stations: the last verified copy is kept (never replaced by `not_reported`)
+KEEP_VERIFIED = frozenset({"no_copy", "commands_unknown", "api_incompatible"})
 
 
 def station_marks(settings: Settings) -> tuple[str | None, Marks]:
@@ -390,9 +439,16 @@ def snapshot(settings: Settings, who: str = "") -> Snapshot:
     a time - a caller that cannot get the read slot gets what is cached)."""
     listed, why = availability(settings)
     if not listed:
-        if why == "no_copy":  # nothing is known about this WisKey right now: keep what was verified, offer nothing new
+        if why in KEEP_VERIFIED:
+            # nothing is known about this WisKey right now (no served copy, the copy's command list unreadable - one station's malformed
+            # overview drops the api facts - or a WisKey that needs a newer client): keep what was verified, offer nothing new. Review
+            # fixes (Fable 09.12, finding 2): only a present command list without the command (`not_listed`) replaces the cache
             prev = _current()
-            return Snapshot(UNAVAILABLE, "no_copy", dict(prev.stations) if prev and prev.mode == REPORTED else {}, prev.fetched_at if prev else None,
+            if prev is not None and prev.mode == NOT_REPORTED:
+                # review round 2 (M3): the last real answer was "this WisKey does not offer the read" - a moment without the copy or its
+                # command list does not turn that into "not read yet" (a Hikvision site would WAIT for capabilities it never had)
+                return prev
+            return Snapshot(UNAVAILABLE, why, dict(prev.stations) if prev and prev.mode == REPORTED else {}, prev.fetched_at if prev else None,
                             stale=bool(prev and prev.mode == REPORTED), mono=_mono())
         return _store(Snapshot(NOT_REPORTED, why, mono=_mono()))
     version, marks = station_marks(settings)
@@ -410,10 +466,23 @@ def snapshot(settings: Settings, who: str = "") -> Snapshot:
         _LOCK.release()
 
 
+def due(settings: Settings) -> bool:
+    """Whether `snapshot(settings)` would read WisKey now (review round 2, L2: a guard holding the write lock reads outside it)."""
+    try:
+        listed, _why = availability(settings)
+        if not listed:
+            return False
+        version, marks = station_marks(settings)
+    except Exception:  # noqa: BLE001 - a feed double without the facts: snapshot() decides, and nothing is read
+        return False
+    prev = _current()
+    return prev is None or not _usable(prev, version, marks)
+
+
 def _usable(prev: Snapshot, version: str | None, marks: Marks) -> bool:
     """The cached snapshot answers this caller: it came from a read (a "not listed" or "no copy" answer says nothing once WisKey lists
     the command), it is within its TTL, and the stations did not change since."""
-    if (prev.mode == NOT_REPORTED and prev.reason != "wiskey_unknown_command") or prev.reason == "no_copy":
+    if (prev.mode == NOT_REPORTED and prev.reason != "wiskey_unknown_command") or prev.reason in KEEP_VERIFIED:
         return False
     return not prev.expired(_mono()) and not _invalidated(prev, version, marks)
 
@@ -447,11 +516,25 @@ def _read(settings: Settings, who: str, prev: Snapshot | None, version: str | No
     code = code if isinstance(code, str) and CODE.fullmatch(code) else None
     if state == "ready" and isinstance(data, dict):
         fetched = reply.get("fetched_at") if isinstance(reply.get("fetched_at"), str) else _now_iso()
+        _learn(settings, data)
         return Snapshot(REPORTED, None, dict(data["stations"]), fetched, mono=_mono(), version=version, marks=dict(marks))
     if not mismatch and (state == "unsupported" or code in ("unknown_command", "not_listed")):
         # an old WisKey after all (it lists the command but does not know it): retried after FAIL_TTL_S, not on every request
         return Snapshot(NOT_REPORTED, "wiskey_unknown_command", mono=_mono(), ok=False, version=version, marks=dict(marks))
     return _failed(prev, version, marks, "contract_mismatch" if mismatch else (code or state))
+
+
+def _learn(settings: Settings, data: dict[str, Any]) -> None:
+    """AKUVOX-READONLY-2610 (review finding 2): every successful read updates the durable set of read-only stations."""
+    from . import akuvox_readonly
+
+    named = data.get("named")
+    if not isinstance(named, dict):  # a projection without the labels (an older double): what the stations themselves say
+        named = {sid: akuvox_readonly.normalise_provider(st.get("provider")) for sid, st in (data.get("stations") or {}).items() if isinstance(st, dict)}
+    try:
+        akuvox_readonly.remember(settings, named)
+    except Exception:  # noqa: BLE001 - never fail the read for the set; the next read learns again
+        log.warning("the read-only station set could not be updated")
 
 
 def _failed(prev: Snapshot | None, version: str | None, marks: Marks, reason: str) -> Snapshot:
@@ -467,6 +550,36 @@ def fingerprint(entry: Snapshot) -> str:
     """A digest of what the screens are told (tests and diagnostics: the same document gives the same digest)."""
     body = json.dumps({"mode": entry.mode, "stations": entry.stations}, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(body.encode("utf-8")).hexdigest()
+
+
+def known_station(settings: Settings, station_id: str) -> dict[str, Any] | None:
+    """AKUVOX-READONLY-2610: the station's model as Arx last verified it (the cache, or ONE read when it is due), or None when nothing is
+    known of it (an old WisKey, nothing read yet, a station the document does not name). Never raises: a guard that cannot tell keeps
+    today's behaviour."""
+    try:
+        entry = snapshot(settings)
+    except Exception:  # noqa: BLE001 - a feed double without the facts, a read that blew up: nothing is known
+        return None
+    return entry.stations.get(station_id)
+
+
+def cached_stations() -> dict[str, dict[str, Any]]:
+    """AKUVOX-READONLY-2610: the stations last verified, from the cache only (never a read)."""
+    entry = _current()
+    return dict(entry.stations) if entry is not None else {}
+
+
+def cached_entry() -> Snapshot | None:
+    """AKUVOX-READONLY-2610 review round 3 (M1): the cached snapshot itself (never a read) - its stations and the copy's marks it was read
+    against, for a caller without settings."""
+    return _current()
+
+
+def cached_providers() -> dict[str, str | None]:
+    """AKUVOX-READONLY-2610: {station id: provider} of the stations last verified, from the cache only (never a read): what a list
+    view (the entry log) uses to apply a manufacturer's rules without waiting for WisKey."""
+    entry = _current()
+    return {sid: st.get("provider") for sid, st in entry.stations.items()} if entry is not None else {}
 
 
 def only_when_read(conn: Any) -> bool:
@@ -487,13 +600,41 @@ def fallback_of(entry: Snapshot, only_when_read_on: bool) -> bool:
     return bool(only_when_read_on and entry.mode == UNAVAILABLE and not entry.stations)
 
 
-def view(entry: Snapshot, visible: Any, *, technical: Any = None, only_when_read_on: bool = True) -> dict[str, Any]:
+def known_only(station_id: str, label: str) -> dict[str, Any]:
+    """AKUVOX-READONLY-2610: the model of a station Arx knows only from the durable read-only set (the capabilities do not name it right
+    now): read only, every capability unknown."""
+    from . import akuvox_readonly
+
+    provider = label if PROVIDER.fullmatch(label) and label != akuvox_readonly.DUPLICATE and label != akuvox_readonly.NO_PROVIDER else None
+    known = provider in KNOWN_PROVIDERS
+    return {"station_id": station_id, "provider": provider, "provider_known": known, "schema_known": False, "model": None, "firmware": None,
+            "checked_at": None, "relay_count": None, "event_types": None, "capabilities": {name: _unknown() for name in CAPABILITIES},
+            "read_only": True, "health_source": HEALTH_SOURCES.get(provider) if known and provider else None}
+
+
+def view(entry: Snapshot, visible: Any, *, technical: Any = None, only_when_read_on: bool = True, read_only: Any = None,
+         known: dict[str, str] | None = None) -> dict[str, Any]:
     """The answer for one caller: the head (with `fallback`) plus the stations `visible(station_id)` admits, in id order. Review fixes
     (Fable 09.12, finding 9): a caller who may not see a station's technical part (`technical(station_id)` false - in the route, a
-    station level below `technical`, as intercom_authority.view_station) gets its `model` and `firmware` as null."""
+    station level below `technical`, as intercom_authority.view_station) gets its `model` and `firmware` as null.
+
+    AKUVOX-READONLY-2610 (merge decision and review finding 2): `read_only` - the ids read only NOW (akuvox_readonly.read_only_ids: the
+    durable set and the snapshot, the installation switch applied) - sets each station's `read_only`; a station of `known` (the durable
+    set) that the snapshot does not hold is added as a read-only station with every capability unknown. The `fallback` keeps today's
+    behaviour only for the OTHER stations: `can` (here and in the browser) refuses a read-only station's actions in every mode."""
+    from . import akuvox_readonly
+
+    stations = dict(entry.stations)
+    if read_only is not None:
+        ro = frozenset(read_only)
+        for sid, label in (known or {}).items():
+            if akuvox_readonly.hits(ro, [sid]) and not any(k.casefold() == sid.casefold() for k in stations):
+                stations[sid] = known_only(sid, label)
+        stations = {sid: {**st, "read_only": bool(akuvox_readonly.hits(ro, [sid]))} for sid, st in stations.items()}
+
     def shown(sid: str) -> dict[str, Any]:
-        st = entry.stations[sid]
+        st = stations[sid]
         return st if technical is None or technical(sid) else {**st, "model": None, "firmware": None}
 
     return {**entry.public(), "fallback": fallback_of(entry, only_when_read_on),
-            "stations": [shown(k) for k in sorted(entry.stations) if visible(k)]}
+            "stations": [shown(k) for k in sorted(stations) if visible(k)]}

@@ -367,6 +367,34 @@ test.describe('AREA-CAMS-PAGING-2600: 128 camera cards in one area', () => {
     await request.delete(`/api/v1/devices/layouts/area/${AREA}?variant=phone`);
   });
 
+  test('FOLLOWUPS-2610 (review 2600c L4): saving the phone layout with nothing changed keeps it automatic (cameras first)', async ({ page, request }, testInfo) => {
+    // before: "שמור" in the phone editor stored the generated layout, which made it "hand-arranged" - the cameras-first order froze and the
+    // area's separate cards page was gone; now an unchanged generated phone layout is not stored
+    test.skip(testInfo.project.name !== 'desktop', 'the layout editor on the desktop (its phone variant)');
+    test.setTimeout(180_000);
+    await seed(request);
+    await putLayout(request);
+    await camsFirst(request, true);
+    await open(page);
+    const puts: string[] = [];
+    page.on('request', (r) => {
+      if (r.method() === 'PUT' && r.url().includes(`/devices/layouts/area/${AREA}`)) puts.push(r.postData() ?? '');
+    });
+    await page.locator('sw-app').getByRole('button', { name: /תפריט המשתמש/ }).click();
+    await page.locator('[data-menu-screen-edit="devices-layout"]').click();
+    const a = area(page);
+    await expect(a.locator('[data-layout-bar]')).toBeVisible();
+    await a.locator('[data-layout-variant="phone"]').click();
+    await expect(a.locator('[data-layout-variant="phone"]')).toHaveAttribute('aria-pressed', 'true');
+    await a.locator('sw-button[data-layout-save]').click();
+    await expect(a.locator('[data-layout-bar]')).toHaveCount(0, { timeout: 15_000 });
+    await expect(a.locator('[data-layout-note]')).toHaveText('לא היה שינוי: פריסת הטלפון נשארת אוטומטית.');
+    expect(puts, 'nothing stored').toEqual([]);
+    const back = await (await request.get(`/api/v1/devices/layouts/area/${AREA}`)).json();
+    expect(back.phone ?? null, 'no phone layout stored: the generated (cameras-first) one stays').toBeNull();
+    expect(back.desktop, 'the desktop layout is untouched').toBeTruthy();
+  });
+
   /** A real touch drag (CDP touch events: the page sees touch pointer events) from the middle of `sel`, `dx` px sideways. */
   async function touchDrag(page: Page, x: number, y: number, dx: number) {
     const cdp = await page.context().newCDPSession(page);

@@ -5,7 +5,7 @@ import { t } from '../i18n/he';
 import { brandLogo, loadPublicBrand, onBrandLogo } from '../design/brand-logo';
 import '../components/sw-brand';
 import { inAndroidApp, switchServer } from './android-app';
-import { formatSize, loadAndroidOffer, offerText, type AndroidOffer } from './android-download';
+import { formatSize, loadAndroidOffer, needsReinstallNote, offerText, type AndroidOffer } from './android-download';
 import { changePassword, confirmReset, localMe, localPasskeySecondFactor, localPasskeySignIn, localSecondFactor, localSignIn, requestReset } from './local-auth';
 import { lit } from '../i18n/local-identity';
 import { tr } from '../i18n/msg/misc';
@@ -73,7 +73,7 @@ export class ArxLogin extends LitElement {
   @state() private haPasskeyOrigin: string | null = pendingPasskeyOrigin();
   /** MFA-RESET-CHANNEL-UI-2520: the address a passkey made in the pending enrolment works at. */
   @state() private enrolOrigin: string | null = pendingEnrolOrigin();
-  /** The Android download offer (only on an Android device, only when an administrator configured an address). */
+  /** The Android download offer (only on an Android device): a saved address, the bundled APK or the built-in default. */
   @state() private offer: AndroidOffer | null = null;
   @query('#username') private usernameEl?: HTMLInputElement;
   @query('#password') private passwordEl?: HTMLInputElement;
@@ -340,6 +340,12 @@ export class ArxLogin extends LitElement {
       min-block-size: 32px;
       display: inline-flex;
       align-items: center;
+    }
+    .app-download .reinstall {
+      margin: 0;
+      max-inline-size: 34ch;
+      text-align: center;
+      color: var(--sw-text-2);
     }
     .app-download details summary {
       cursor: pointer;
@@ -793,6 +799,7 @@ export class ArxLogin extends LitElement {
     return html`<div class="app-download" data-arx-android-download-box>
       <a href=${o.url} rel="noopener noreferrer" download data-arx-android-download>${t.link}</a>
       ${o.version ? html`<span data-arx-android-version>${t.version} <bdi>${o.version}</bdi>${o.size ? html` <bdi data-arx-android-size>(${formatSize(o.size)})</bdi>` : nothing}</span>` : nothing}
+      ${needsReinstallNote(o.version) ? html`<p class="reinstall" role="note" data-arx-android-reinstall>${t.reinstall}</p>` : nothing}
       ${o.sha256 ? html`<details data-arx-android-sha><summary>${t.sha}</summary><code>${o.sha256}</code></details>` : nothing}
     </div>`;
   }

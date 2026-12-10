@@ -47,6 +47,10 @@ class StationCapabilities(ExactModel):
     relay_count: int | None
     event_types: list[str] | None
     capabilities: StationCapabilitySet
+    # AKUVOX-READONLY-2610: a station of a manufacturer Arx connects read only (only video, snapshot and events can be offered), and
+    # where its health comes from (null for a manufacturer this reader does not know)
+    read_only: bool
+    health_source: Literal["hikvision_health_get", "akuvox_diagnostics_sensor"] | None
 
 
 class AccessControlStationCaps(ExactModel):

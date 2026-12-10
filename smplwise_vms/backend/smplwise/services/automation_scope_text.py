@@ -27,6 +27,9 @@ AUTOMATION: dict[str, tuple[str, str]] = {
     # sentences with a permission label / a device name
     "no_grant_at": ("אין לך הרשאה ל{perm} ב־{name}.", "You do not have the permission \"{perm}\" for {name}."),
     "no_control_of": ("אין לך הרשאת שליטה ב־{name}.", "You do not have permission to control {name}."),
+    # AKUVOX-READONLY-2610 review round 2 (M7): a door of a station Arx connects read only
+    "station_read_only": ("{name} שייך לעמדה שמחוברת לקריאה בלבד בגרסה הזו, ולכן אי אפשר לפתוח אותו מאוטומציה או מסצנה.",
+                          "{name} belongs to a station connected read only in this version, so an automation or a scene cannot open it."),
     "unknown_effects": ("לפריט פעולות שאינן ידועות מראש; הרצה דורשת הרשאה בכל ההתקנה.",
                         "The item has actions that are not known in advance; running it needs the permission for the whole installation."),
     # RELEASE-2570-TRAIN (FIX-AUTOMATION-2570 VD2-01): 403 forbidden, details.reason = scene_members_unknown
@@ -63,6 +66,9 @@ SCHEDULE: dict[str, tuple[str, str]] = {
                               "A schedule action is no longer valid (the device is missing or does not support it); you can edit and remove it."),
     # action refusals (several quote a permission label)
     "no_control_of": ("אין לך הרשאת שליטה ב־{name}.", "You do not have permission to control {name}."),
+    # AKUVOX-READONLY-2610 review round 2 (M7): a door of a station Arx connects read only
+    "station_read_only": ("{name} שייך לעמדה שמחוברת לקריאה בלבד בגרסה הזו, ולכן אי אפשר לפתוח אותו מאוטומציה או מסצנה.",
+                          "{name} belongs to a station connected read only in this version, so an automation or a scene cannot open it."),
     "needs_door_grant": ("הפעולה דורשת הרשאה נפרדת (פתיחת דלת).", "The action needs a separate permission (opening a door)."),
     "needs_grant": ("הפעולה דורשת הרשאה נפרדת ({perm}).", "The action needs a separate permission ({perm})."),
     "no_run_of": ("אין לך הרשאה להפעיל את {name}.", "You do not have permission to run {name}."),

@@ -216,6 +216,8 @@ export interface ProductSettings {
   /** STATION-CAPS-FIX-2600: a failed capability read with nothing verified before keeps today's buttons, with a note (on, default) or
    * hides what needs a capability until a read succeeds (off). A system administrator's switch, audited by the server. */
   'access.station_caps_only_when_read'?: 'on' | 'off';
+  /** AKUVOX-READONLY-2610: `on` = write commands reach Akuvox stations (the owner's own tests); `off` (default) = read only. */
+  'access.akuvox_writes_allowed'?: 'on' | 'off';
   /** 'true' hides the whole WisKey area from the navigation for everyone, regardless of role (T054 follow-up); the
    * access.ui.* choices above apply only while this is false. */
   'ui.hide_wiskey'?: string;
@@ -308,10 +310,12 @@ export interface ProductSettings {
   'remote.wall_profile'?: 'main' | 'sub';
   /** CR-008 P2: 'true' enforces the stricter CSP on the remote channel (default 'false': report-only). */
   'remote.csp_enforce'?: 'true' | 'false';
-  /** 2026-10-06: the Android app download offer of the sign-in page (https address, optional version label and SHA-256); '' = not offered. */
+  /** 2026-10-06: the Android app download offer of the sign-in page (https address, optional version label and SHA-256); '' = the built-in default (ANDROID-DEFAULT-URL-2610). */
   'app.android_url'?: string;
   'app.android_version'?: string;
   'app.android_sha256'?: string;
+  /** ANDROID-OFFER-SWITCH-2610 (owner 09.12): 'true' (default) | 'false' = the sign-in page offers no app at all (any source). */
+  'app.android_offer'?: 'true' | 'false';
   /** 2.4.4: CR-021 self-update switch - 'true' (default) | 'false' (POST /system/update/apply is refused; Settings › Updates says so). */
   'update.apply_enabled'?: 'true' | 'false';
   /** CR-038: the optional tickets module - 'false' (default) hides its area and answers 404 on every tickets route; system.configure. */
@@ -319,7 +323,9 @@ export interface ProductSettings {
 }
 
 /** `nvr_channels`: the recorder's channel capacity when known; `warnings`: advisory only, never blocks a save. */
-export type SettingsResponse = { settings: ProductSettings; can_edit: boolean; /** TOPPILL-295: this caller may use the global search */ search_allowed?: boolean; nvr_channels?: number | null; warnings?: { key: string; message: string }[] };
+export type SettingsResponse = { settings: ProductSettings; can_edit: boolean; /** TOPPILL-295: this caller may use the global search */ search_allowed?: boolean; nvr_channels?: number | null; warnings?: { key: string; message: string }[]; /** ANDROID-DEFAULT-URL-2610 (editors only) */ android_download?: AndroidDownloadStatus };
+/** ANDROID-DEFAULT-URL-2610: which Android app the sign-in page offers ('off': switched off, ANDROID-OFFER-SWITCH-2610); `superseded`: a saved address lost (older or unlabelled version). */
+export type AndroidDownloadStatus = { source: 'setting' | 'bundled' | 'builtin' | 'none' | 'off'; offered_version: string; saved_version: string; superseded: boolean };
 export const getSettings = () => get<SettingsResponse>('settings');
 export const patchSettings = (body: Partial<ProductSettings>) => patch<SettingsResponse>('settings', body);
 

@@ -304,10 +304,11 @@ export class SystemNav extends LitElement {
     :host([compact]) nav {
       display: none;
     }
-    /* Owner decision 402: on a short desktop screen the open group is drawn denser so the whole column fits without a scroll (the ‘system’
-       group is the longest, 18 entries since 2.60 added ‘live log’ and ‘found, not mapped’); the overflow:auto on :host stays only as the
-       last resort below about 700 px of height. FEED-SSRF-NAVFIT-2600: the two new rows overflowed 1440x900 by 8 px, so a link row here
-       is 26 px (was 28; a sub-row 24, was 26) - same type, ink, radius and current-row field, only the row pitch is tighter */
+    /* Owner decision 402: on a short desktop screen the open group is drawn denser so the whole column fits without a scroll; the
+       overflow:auto on :host stays only as the last resort below about 700 px of height. FEED-SSRF-NAVFIT-2600: the two 2.60 rows overflowed
+       1440x900 by 8 px, so a link row here is 26 px (was 28; a sub-row 24, was 26) - same type, ink, radius and current-row field, only the
+       row pitch is tighter. SETTINGS-NAV-ROOM-2610: the 19-row ‘system’ group was split (system-index.ts, ‘maintenance’), so the longest
+       group is 9 rows and every group keeps room for 8 more (layout-settings-nav-fit-402, headroom) */
     @media (min-width: 1101px) and (max-height: 960px) {
       :host {
         gap: var(--sw-s-2);

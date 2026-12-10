@@ -292,8 +292,79 @@ EMERGENCY_ENGINE_FACTORY = _emergency_engine
 
 
 def window_engine(settings: Any) -> WindowEngine:
-    return WINDOW_ENGINE_FACTORY(settings)
+    inner = WINDOW_ENGINE_FACTORY(settings)
+    # AKUVOX-READONLY-2610: the prepared engine sends nothing (tier D) - handed out as is; every engine that may send is wrapped
+    return inner if isinstance(inner, PreparedEngine) else ReadOnlyWindows(inner, settings)
 
 
 def emergency_engine(settings: Any) -> EmergencyEngine:
-    return EMERGENCY_ENGINE_FACTORY(settings)
+    inner = EMERGENCY_ENGINE_FACTORY(settings)
+    return inner if isinstance(inner, PreparedEngine) else ReadOnlyEmergency(inner, settings)
+
+
+# ---------------------------------------------------------------- AKUVOX-READONLY-2610 (review finding 5): the per-door send
+
+def _read_only(settings: Any, station_id: Any) -> bool:
+    from . import akuvox_readonly as ro
+
+    return bool(ro.hits(ro.read_only_ids(settings), [station_id]))
+
+
+def _unread(settings: Any, station_id: Any) -> bool:
+    """Review round 3 (M1): a station of the copy whose capabilities were not read yet (a WisKey that offered the read)."""
+    from . import akuvox_readonly as ro
+
+    return bool(ro.hits(ro.unread_ids(settings), [station_id]))
+
+
+class ReadOnlyWindows:
+    """Every window engine the factory hands out, wrapped: `save` (a door held open / programmed) at a read-only station is refused
+    `refused` / `station_read_only` before anything is sent; `pause` stops a hold - a removal - and goes on while READ_ONLY_ALLOWS_REMOVALS.
+    `read` and every attribute pass through."""
+
+    def __init__(self, inner: Any, settings: Any) -> None:
+        self._inner, self._settings = inner, settings
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._inner, name)
+
+    def read(self, station_id: str, relay: int) -> ProgramState:
+        return self._inner.read(station_id, relay)
+
+    def save(self, station_id: str, relay: int, revision: int, policy: dict[str, Any], enabled: bool) -> ProgramState:
+        if _read_only(self._settings, station_id):
+            raise EngineError("refused", "station_read_only")
+        if _unread(self._settings, station_id):  # review round 3 (M1): retried on a later pass, nothing sent
+            raise EngineError("not_sent", "capabilities_not_read")
+        return self._inner.save(station_id, relay, revision, policy, enabled)
+
+    def pause(self, station_id: str, relay: int, revision: int) -> ProgramState:
+        from . import akuvox_readonly as ro
+
+        if not ro.READ_ONLY_ALLOWS_REMOVALS and _read_only(self._settings, station_id):
+            raise EngineError("refused", "station_read_only")
+        return self._inner.pause(station_id, relay, revision)
+
+
+class ReadOnlyEmergency:
+    """Every emergency engine, wrapped: `apply` (hold open / lock secure) at a read-only station answers `refused` / `station_read_only`
+    with nothing sent; `release` of a hold-open ends an opening - a removal (READ_ONLY_ALLOWS_REMOVALS) - and goes on; the release of a
+    lock-secure would unlock the door again, so it is refused like an `apply`."""
+
+    def __init__(self, inner: Any, settings: Any) -> None:
+        self._inner, self._settings = inner, settings
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._inner, name)
+
+    def apply(self, kind: str, station_id: str, relay: int, request_id: str, reason: str) -> DoorOutcome:
+        if _read_only(self._settings, station_id):
+            return DoorOutcome("refused", "station_read_only")
+        return self._inner.apply(kind, station_id, relay, request_id, reason)
+
+    def release(self, kind: str, station_id: str, relay: int, request_id: str) -> DoorOutcome:
+        from . import akuvox_readonly as ro
+
+        if (kind != "open" or not ro.READ_ONLY_ALLOWS_REMOVALS) and _read_only(self._settings, station_id):
+            return DoorOutcome("refused", "station_read_only")
+        return self._inner.release(kind, station_id, relay, request_id)

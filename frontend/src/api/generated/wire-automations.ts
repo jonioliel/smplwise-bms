@@ -257,6 +257,7 @@ export interface AutomationsItemReadOnlyReason {
   message: string;
   entity_id?: string;
   grant?: string;
+  stations?: string[];
 }
 
 export interface AutomationsItemTarget {
@@ -341,7 +342,7 @@ export interface AutomationsItemsItemOwner {
 }
 
 export interface AutomationsItemsItemReadOnly {
-  reasons: Record<string, string>[];
+  reasons: (Record<string, string | string[]>)[];
 }
 
 export interface AutomationsItemsStatus {

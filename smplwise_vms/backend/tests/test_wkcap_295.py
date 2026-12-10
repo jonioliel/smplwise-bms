@@ -549,7 +549,12 @@ def test_the_door_emergency_dispatcher_and_its_constants_are_not_changed_by_this
     saved = dwe.EMERGENCY_ENGINE_FACTORY
     try:
         ed.install(eng)
-        assert dwe.emergency_engine(None) is eng
+        # RELEASE-2610-ALL gate run 2610r1: AKUVOX-READONLY-2610 hands every emergency engine out behind `ReadOnlyEmergency`; the
+        # installed engine is the one inside the guard, and with no read-only station known the guard passes the call through unchanged
+        handed = dwe.emergency_engine(None)
+        assert isinstance(handed, dwe.ReadOnlyEmergency) and handed._inner is eng
+        assert handed.apply("open", "st-nomap", 1, "req-g:st-nomap:1", "") == dwe.DoorOutcome("refused", "relay_map_missing")
+        assert port.calls == [] and intents(env) == []
     finally:
         dwe.EMERGENCY_ENGINE_FACTORY = saved
 

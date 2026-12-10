@@ -16,7 +16,7 @@ import { parseSearchRoles, searchModeOf } from '../api/search-access';
 import { logout as arxLogout } from '../arx/auth';
 import { demoHealth, demoJobs } from '../fixtures/catalog';
 import { can, canAnywhere, isApi, nvrLess, onRemote, session, LOCAL_ONLY_GENERIC } from '../api/session';
-import { getSettings, listSessions, listStreams, patchSettings, streamStateLabel, syncStreams, type MediaStream, type ProductSettings } from '../api/media';
+import { getSettings, listSessions, listStreams, patchSettings, streamStateLabel, syncStreams, type AndroidDownloadStatus, type MediaStream, type ProductSettings } from '../api/media';
 import { invalidateSettings, TRANSPORT_DEFAULT, transportLabel } from '../api/prefs';
 import { normalizePolicy, type H265Policy } from '../api/h265-support';
 
@@ -86,6 +86,7 @@ import { loadTree } from '../api/catalog';
 import type { Site } from '../api/types';
 import type { DevicesPick } from './devices-theme-picker';
 import { inAndroidApp, switchServer } from '../arx/android-app';
+import { offerSwitchOn, supersededNotice } from '../arx/android-download';
 import { SkinController } from '../design/skin';
 import { BUBBLE_SCREENS_ENABLED } from '../design/skins'; // BUBBLECLEAN-297: the Look dials card is bubble-only, hidden while the skin is frozen
 import { bubbleChrome } from '../styles/bubble-chrome';
@@ -190,6 +191,15 @@ export const TAB_CHUNKS: Readonly<Record<string, TabChunk>> = {
 /** DOCS-ONBOARDING-2530: the support tab's versions in the static demo (no backend to ask). */
 const DEMO_VERSIONS = { server: '2.53.0', bridge: '0.10.9', home: '2026.11.2' } as const;
 
+/** ANDROID-DEFAULT-URL-2610 (review M2): a saved download address whose version is older or unlabelled is not offered; say so. */
+function androidDownloadNote(s: AndroidDownloadStatus | null) {
+  const n = supersededNotice(s);
+  if (!n) return nothing;
+  return html`<div class="row" role="status" data-android-download-superseded><span class="lbl">${n.unlabelled
+    ? tr('לכתובת השמורה אין תווית גרסה; מוצעת גרסה {v}', { v: n.version })
+    : tr('הכתובת השמורה מציעה גרסה ישנה; מוצעת גרסה {v}', { v: n.version })}</span></div>`;
+}
+
 /** SC28 — system settings (board 3 screen 23): underline tabs, label / control rows; the media tab is live against the backend. */
 @customElement('system-diagnostics')
 export class SystemDiagnostics extends LitElement {
@@ -211,6 +221,8 @@ export class SystemDiagnostics extends LitElement {
   /** CR-029 S2: the location the sun uses (GET /plan-view/prefs `location`); null = not read / no backend. */
   @state() private siteLoc: SiteLocation | null = null;
   @state() private nvrChannels: number | null = null;
+  /** ANDROID-DEFAULT-URL-2610: which Android app the sign-in page offers (editors only; null = not reported). */
+  @state() private androidDownload: AndroidDownloadStatus | null = null;
   @state() private floorTree: Site[] = [];
   @state() private draft: Partial<ProductSettings> = {};
   @state() private streams: MediaStream[] | null = null;
@@ -804,6 +816,7 @@ export class SystemDiagnostics extends LitElement {
       this.settings = r.settings;
       this.canEdit = r.can_edit;
       this.nvrChannels = r.nvr_channels ?? null;
+      this.androidDownload = r.android_download ?? null;
       this.draft = {};
       this.version = h?.version ?? '';
       this.health = (h as unknown as typeof this.health) ?? null;
@@ -1049,6 +1062,7 @@ export class SystemDiagnostics extends LitElement {
     try {
       const r = await patchSettings(this.draft);
       this.settings = r.settings;
+      this.androidDownload = r.android_download ?? this.androidDownload;
       this.draft = {};
       invalidateSettings();
       applyWiskeyUi(r.settings as unknown as Record<string, unknown>); // the WisKey tabs follow at once, no reload
@@ -1732,13 +1746,14 @@ export class SystemDiagnostics extends LitElement {
   private renderRemote() {
     const api = isApi();
     const ro = !api || !this.canEdit;
-    const keys = ['remote.policy', 'remote.admins_default', 'remote.session', 'remote.idle_lock_minutes', 'remote.default_profile', 'remote.mse_fallback', 'remote.require_mfa_admin', 'security.second_factor_policy', 'remote.max_live_streams', 'remote.wall_profile', 'app.android_url', 'app.android_version', 'app.android_sha256'] as const;
+    const keys = ['remote.policy', 'remote.admins_default', 'remote.session', 'remote.idle_lock_minutes', 'remote.default_profile', 'remote.mse_fallback', 'remote.require_mfa_admin', 'security.second_factor_policy', 'remote.max_live_streams', 'remote.wall_profile', 'app.android_offer', 'app.android_url', 'app.android_version', 'app.android_sha256'] as const;
     const dirty = keys.some((k) => k in this.draft);
     const v = <K extends (typeof keys)[number]>(k: K, d: string) => String(this.value(k) ?? d);
     const sel = (key: (typeof keys)[number], d: string, options: [string, string][]) => html`<sw-field class="ctl"><select data-set-remote=${key} ?disabled=${ro} @change=${(e: Event) => this.set(key, (e.target as HTMLSelectElement).value as never)}>
         ${options.map(([val, label]) => html`<option value=${val} ?selected=${v(key, d) === val}>${label}</option>`)}
       </select></sw-field>`;
     const idle = v('remote.session', 'rolling_90d') === 'rolling_90d_idle_lock';
+    const offerOn = offerSwitchOn(this.value('app.android_offer'));
     return html`<div class="sections" data-remote-settings>
       ${inAndroidApp()
         ? html`<sw-card heading=${tr('אפליקציית Android')} subheading=${tr('האפליקציה שומרת רשימת שרתים; אפשר לעבור ביניהם בכל רגע.')} data-remote-android-app>
@@ -1763,13 +1778,16 @@ export class SystemDiagnostics extends LitElement {
           ${sel('security.second_factor_policy', 'optional', [['optional', t('secondFactor.policyOptional')], ['admins', t('secondFactor.policyAdmins')]])}</div>
       </sw-card>
       ${this.renderStepUp()}
-      <sw-card heading=${tr('הורדת אפליקציית Android')} subheading=${tr('מוצגת במסך הכניסה רק למי שנכנס ממכשיר Android, ורק כשהוגדרה כתובת. ריק = לא מוצגת.')} data-card="remote.android-download" data-android-download-settings>
+      <sw-card heading=${tr('הורדת אפליקציית Android')} subheading=${tr('מוצגת במסך הכניסה רק למי שנכנס ממכשיר Android. ריק = האפליקציה החתומה מ־GitHub; כתובת עם גרסה ישנה יותר או בלי תווית גרסה לא תוצג.')} data-card="remote.android-download" data-android-download-settings>
+        <div class="row" data-android-offer-row><span class="lbl">${tr('הצג הורדת אפליקציה בדף הכניסה')}<span class="muted">${tr('כבוי: דף הכניסה לא מציע את האפליקציה')}</span></span>
+          <sw-toggle data-set-remote="app.android_offer" ?disabled=${ro} .checked=${offerOn} label=${tr('הצג הורדת אפליקציה בדף הכניסה')} labelHidden @change=${(e: Event) => this.set('app.android_offer', toggled(e) ? 'true' : 'false')}></sw-toggle></div>
         <div class="row"><span class="lbl">${tr('כתובת הורדה')}<span class="muted">${tr('https בלבד')}</span></span>
           <sw-field class="ctl"><input type="url" inputmode="url" maxlength="2000" placeholder="https://" data-ltr data-set-remote="app.android_url" .value=${v('app.android_url', '')} ?disabled=${ro} @change=${(e: Event) => this.set('app.android_url', (e.target as HTMLInputElement).value.trim() as never)} /></sw-field></div>
         <div class="row"><span class="lbl">${tr('תווית גרסה')}<span class="muted">${tr('לא חובה')}</span></span>
           <sw-field class="ctl"><input type="text" maxlength="32" data-ltr data-set-remote="app.android_version" .value=${v('app.android_version', '')} ?disabled=${ro} @change=${(e: Event) => this.set('app.android_version', (e.target as HTMLInputElement).value.trim() as never)} /></sw-field></div>
         <div class="row"><span class="lbl">SHA-256<span class="muted">${tr('לא חובה · מוצג לאימות הקובץ')}</span></span>
           <sw-field class="ctl"><input type="text" maxlength="64" spellcheck="false" data-ltr data-set-remote="app.android_sha256" .value=${v('app.android_sha256', '')} ?disabled=${ro} @change=${(e: Event) => this.set('app.android_sha256', (e.target as HTMLInputElement).value.trim() as never)} /></sw-field></div>
+        ${offerOn ? androidDownloadNote(this.androidDownload) : nothing}
       </sw-card>
       ${api
         ? html`<sw-card heading=${tr('כניסות פעילות מרחוק')} subheading=${this.canEdit ? tr('כל הכניסות הפעילות של כל המשתמשים: דפדפן או אפליקציה, מאיפה (מדינה או כתובת מוסתרת), מתי. ניתוק סוגר מיד את חיבורי הווידאו והעדכונים שלה, והכניסה הזו לא תוכל לחזור בלי כניסה מחדש.') : tr('הכניסות הפעילות שלך מרחוק.')} data-card="remote.sessions" data-remote-sessions-card>

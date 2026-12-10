@@ -4,7 +4,7 @@ import './sw-icon';
 import './sw-button';
 import { t } from '../i18n/he';
 import { navigate } from '../router';
-import { actionsPlacement } from './page-actions-fit';
+import { DD_ROOM_EVENT, actionsPlacement } from './page-actions-fit';
 
 /** Page frame as on the boards: optional breadcrumb, 18px title, grey one-line subtitle, actions on the end side.
  * `backHref` (owner round 4, 1.11/2.6): a drill-down screen reached by clicking into something (a camera, an
@@ -34,6 +34,8 @@ export class SwPage extends LitElement {
   private actionsSeen: Element[] = [];
   /** REVIEW-2600C L1: the frame the next fit runs in (0 = none pending). */
   private fitRaf = 0;
+  /** FOLLOWUPS-2610 (L3): the shell's header fit announces a new room for its placement-3 chips (or a fallback): fit again. */
+  private onDdRoom = () => this.scheduleFit();
 
   /** AUDIT30-B2: the host carries `has-primary` while the primary slot holds an element (the phone keeps room for the floating action). */
   private onPrimarySlot = (e: Event) => {
@@ -145,6 +147,11 @@ export class SwPage extends LitElement {
     }
     :host([actions-inline][data-actions='row']) header {
       flex-wrap: nowrap;
+    }
+    /* FOLLOWUPS-2610 (review 2600c L3): the shell's header dropdown in placement 3 ("after the title") hangs its chips right after the
+       title: the row keeps that gap free (--sw-dd-title-room, the chips' measured span and a gap each side; 0 in any other placement) */
+    :host([actions-inline][data-actions='row']) .head {
+      margin-inline-end: var(--sw-dd-title-room, 0);
     }
     /* stack: the title's row keeps clear of the hanging chips by the title block's own end padding; the actions' row is the full width */
     :host([actions-inline][data-actions='stack']) header {
@@ -258,6 +265,7 @@ export class SwPage extends LitElement {
       slot.dataset.watched = '1';
       slot.addEventListener('slotchange', () => this.requestUpdate());
     }
+    window.addEventListener(DD_ROOM_EVENT, this.onDdRoom);
     this.fitActions();
   }
 
@@ -267,11 +275,14 @@ export class SwPage extends LitElement {
     this.actionsRo?.disconnect();
     this.actionsRo = null;
     this.actionsSeen = [];
+    window.removeEventListener(DD_ROOM_EVENT, this.onDdRoom);
     this.removeAttribute('data-actions');
   }
 
   /** Row or stack (see actionsInline): the actions at their narrowest (an elastic one - the search - at its minimum width) plus the gaps
-   * between them, against the room the title's row leaves: its width less the start padding, the title block and the chips' end reserve. */
+   * between them, against the room the title's row leaves: its width less the start padding, the title block and the chips' end reserve.
+   * FOLLOWUPS-2610 (review 2600c L3): less the gap the shell's placement-3 chips take after the title too (--sw-dd-title-room, the title
+   * block's end margin in the row mode): the row is kept only when the chips fit between the title and the actions. */
   private fitActions(): void {
     const root = this.renderRoot;
     const header = root.querySelector<HTMLElement>('header');
@@ -294,7 +305,8 @@ export class SwPage extends LitElement {
       const margins = px(cs.marginInlineStart) + px(cs.marginInlineEnd);
       return (px(cs.flexGrow) > 0 ? px(cs.minInlineSize) || el.getBoundingClientRect().width : el.getBoundingClientRect().width) + margins;
     });
-    const mode = actionsPlacement(widths, px(getComputedStyle(actions).columnGap), inner - title - px(hs.columnGap), inner + reserve);
+    const chipsRoom = px(getComputedStyle(this).getPropertyValue('--sw-dd-title-room'));
+    const mode = actionsPlacement(widths, px(getComputedStyle(actions).columnGap), inner - title - px(hs.columnGap) - chipsRoom, inner + reserve);
     if (this.getAttribute('data-actions') !== mode) this.setAttribute('data-actions', mode);
   }
 

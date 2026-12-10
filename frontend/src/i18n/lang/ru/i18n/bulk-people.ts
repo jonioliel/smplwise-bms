@@ -113,6 +113,7 @@ export const ru = {
   code_projection_restricted: 'Права человека видны не полностью',
   code_unknown_group: 'Неизвестная группа',
   code_group_stations_unknown: 'Станции группы неизвестны',
+  code_station_read_only: 'Станция только для чтения - не отправлено',
   code_plan_changed: 'Данные изменились после предпросмотра',
   code_refused: 'Система контроля доступа отклонила строку',
   code_generic: 'Ошибка',

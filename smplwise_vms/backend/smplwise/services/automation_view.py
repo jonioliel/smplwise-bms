@@ -236,6 +236,11 @@ def build_item(ctx: scope.Ctx, env: Env, row: Row, *, rd: dict[str, Any] | None,
         warnings.append({"code": "unknown_effects", "message": "לפריט פעולות שאינן ידועות מראש"})
     if facts["sensitive"]:
         warnings.append({"code": "sensitive", "message": "פעולה רגישה"})
+    # FOLLOWUPS-2610 (AKUVOX-READONLY-2610 open question 2): an item that unlocks / opens a WisKey lock of a station Arx connects read only
+    # (the judgement of every save and run path, automation_scope.read_only_lock - Arx refuses to save or run it, 409
+    # `intercom_station_read_only`) is flagged on the list, so a stored one is seen before Home Assistant's own trigger runs it
+    if any(scope.read_only_lock(ctx, s) is not None for s in facts["steps"] if s.get("sens") and s.get("role") == "device"):
+        warnings.append({"code": "station_read_only", "message": "פותח מנעול של עמדה בקריאה בלבד – לא יופעל"})
     if rd is not None and row.kind == "automation":
         if pol.self_trigger(facts["trigger_entities"], [s["entity_id"] for s in facts["steps"] if s["role"] == "device"], guarded=bool(rd["draft"]["conditions"])):
             warnings.append({"code": "self_trigger", "message": "פעולה משנה התקן שגם מפעיל את האוטומציה"})

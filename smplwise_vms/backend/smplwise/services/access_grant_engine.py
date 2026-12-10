@@ -23,6 +23,7 @@ removal, so the worker also needs the central sync status to show no pending rev
 from __future__ import annotations
 
 import copy
+import json
 import re
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
@@ -607,6 +608,108 @@ def revocation_proven(person: EnginePerson, pending: bool | None) -> bool:
     return central_revoked(person) and pending is False
 
 
+def _instant(value: Any) -> datetime | None:
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        out = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return out if out.tzinfo is not None else out.replace(tzinfo=timezone.utc)
+
+
+def window_widens(person: EnginePerson | None, data: dict[str, Any]) -> bool:
+    """AKUVOX-READONLY-2610 review round 2 (M6): whether a users/update `data` gives `person` MORE time than the readback shows - an earlier
+    `valid_from`, a later `valid_until`, a bound dropped (null where the person had one), or ANY change of `access_timing_policy` (a
+    stricter schedule cannot be told from a looser one here, so every change counts). A value that cannot be read is a widening (fail
+    closed); a key the write leaves out changes nothing."""
+    if person is None:
+        return True
+    if "valid_from" in data:
+        new, old = data.get("valid_from"), person.valid_from
+        if new is None:
+            if old is not None:
+                return True
+        elif old is not None:
+            n, o = _instant(new), _instant(old)
+            if n is None or o is None or n < o:
+                return True
+        elif _instant(new) is None:
+            return True
+    if "valid_until" in data:
+        new, old = data.get("valid_until"), person.valid_until
+        if new is None:
+            if old is not None:
+                return True
+        elif old is not None:
+            n, o = _instant(new), _instant(old)
+            if n is None or o is None or n > o:
+                return True
+        elif _instant(new) is None:
+            return True
+    if "access_timing_policy" in data:
+        policy = data.get("access_timing_policy")
+        schedule = policy.get("schedule") if isinstance(policy, dict) else None
+        if policy is not None and not isinstance(policy, dict):
+            return True
+        if person.timing_policy is not None:
+            # review round 3 (L3): the WHOLE policy - a native-mode policy (bindings, no `schedule`) has `timing` None, and clearing it
+            # (null = no restriction) gives 24/7 access; any difference in mode, schedule or bindings is a widening
+            if _policy_key(policy) != _policy_key(person.timing_policy):
+                return True
+        elif (schedule or None) != (person.timing or None):
+            return True
+    return False
+
+
+def _policy_key(policy: Any) -> Any:
+    """A timing policy as window_widens compares it: None for none; mode, schedule (an empty one is none) and bindings (absent = empty)
+    otherwise, and any other key or a non-object kept as a marker that equals nothing else."""
+    if policy is None:
+        return None
+    if not isinstance(policy, dict):
+        return ("malformed",)
+    rest = sorted(k for k in policy if k not in ("mode", "schedule", "bindings"))
+    return (policy.get("mode"), json.dumps(policy.get("schedule") or None, sort_keys=True), json.dumps(policy.get("bindings") or {}, sort_keys=True),
+            tuple(rest))
+
+
+def reduces(action: str | None, data: dict[str, Any], person: EnginePerson | None, stations: list[str]) -> bool:
+    """AKUVOX-READONLY-2610 (READ_ONLY_ALLOWS_REMOVALS): whether one people write only REDUCES access at `stations` (read-only stations)
+    compared with `person` as just read. A delete or a card removal does; an update does when it names no new name, no PIN value, does not
+    switch the person on, gives no relay there the person did not have and adds no `allow` override there. Anything else - a create, a
+    card add, a rename, an unknown person - does not (fail closed)."""
+    from . import akuvox_readonly as ro
+
+    if action in ("users/delete", "cards/remove"):
+        return True
+    if action != "users/update" or person is None:
+        return False
+    if "display_name" in data or isinstance(data.get("pin"), str) or (data.get("active") is True and not person.active):
+        return False
+    if data.get("active") is False and data.get("group_ids") == [] and data.get("permission_overrides") == {} and not data.get("door_permissions"):
+        return True  # the revoke-all (strip_payload): every central grant removed and the person switched off
+    if window_widens(person, data):
+        return False  # review round 2 (M6): a longer or wider window, or another timing, is never a removal
+    if not ro.doors_reduce(person.doors if person.doors_known else None, data.get("door_permissions"), stations):
+        return False
+    if "group_ids" in data and not set(data.get("group_ids") or ()) <= set(person.group_ids):
+        return False
+    if "permission_overrides" in data:
+        if not person.overrides_known:
+            return False
+        ro_set = frozenset(stations)
+        new = {k: v for k, v in (data.get("permission_overrides") or {}).items() if ro.hits(ro_set, [k])}
+        old = {k: v for k, v in person.overrides.items() if ro.hits(ro_set, [k])}
+        for sid, value in new.items():
+            if value == "allow" and old.get(sid) != "allow":
+                return False  # a new personal allow there
+        for sid, value in old.items():
+            if value == "deny" and new.get(sid) != "deny":
+                return False  # a personal block there lifted (a group may grant the station again)
+    return True
+
+
 class WiskeyServiceEngine:
     """The S11 people writes on the service channel. Every method refuses (`not_permitted`) while the go-live permit is not in the
     build; nothing below the guard has run against a WisKey (NOT_RUN)."""
@@ -667,6 +770,7 @@ class WiskeyServiceEngine:
         from . import access_service_writer as asw
         from . import intercom_sync, wiskey_direct_join
 
+        self._read_only_guard(person_id, action, data)  # AKUVOX-READONLY-2610: before a path is chosen or anything is sent
         # WISKEY-R8-2520: the path is chosen ONCE, explicitly, before anything is sent (asw.select_path): the service writer only for a
         # service-write action with an available writer (cards / delete never: no contract version grants them), else the service
         # channel. A refusal or an UNKNOWN on the chosen path is final for this write - never re-routed to the other path or contract.
@@ -692,6 +796,37 @@ class WiskeyServiceEngine:
         if not isinstance(raw, dict):
             raise EngineError("unknown", "invalid_response")
         return person_from_raw(raw)
+
+    def _read_only_guard(self, person_id: str | None, action: str | None, data: dict[str, Any] | None) -> None:
+        """AKUVOX-READONLY-2610 (review findings 3-5): the engine port's own read-only check, under every caller (the grant worker, the
+        station permissions, a grant's card, a rename). While a read-only station is known, the stations the write names and - for an
+        existing person - the person's own stations (one fresh read, a READ) must not include one; an unreadable person is refused
+        `not_sent` (fail closed). A write the caller marked as a removal (akuvox_readonly.removal()) passes only when it reduces access
+        at those stations (READ_ONLY_ALLOWS_REMOVALS). Refused `refused` / `station_read_only`: nothing is sent."""
+        from . import akuvox_readonly as ro
+
+        read_only = ro.read_only_ids(self.settings)
+        unread = ro.unread_ids(self.settings)  # review round 3 (M1): a station not read yet - `not_sent` (retried), never a guess
+        if not read_only and not unread:
+            return
+        payload = data or {}
+        named = [k for key in ("door_permissions", "permission_overrides") for k in (payload.get(key) or {}) if isinstance(k, str)]
+        current: EnginePerson | None = None
+        if person_id is not None:
+            try:
+                current = self.get_person(person_id)
+            except EngineError:
+                raise EngineError("not_sent", "read_only_unverified") from None
+            named += [*current.doors, *current.overrides]
+        hit = ro.hits(read_only, named)
+        if not hit:
+            miss = ro.hits(unread, named)
+            if miss and not (ro.in_removal() and reduces(action, payload, current, miss)):
+                raise EngineError("not_sent", "capabilities_not_read")
+            return
+        if ro.in_removal() and reduces(action, payload, current, hit):
+            return
+        raise EngineError("refused", "station_read_only")
 
     def create_person(self, *, display_name: str, category: str, responsible_person: str, access_purpose: str,
                       employee_no: str | None = None) -> EnginePerson:
@@ -852,6 +987,8 @@ class WiskeyServiceEngine:
     def delete(self, person_id: str, revision: int) -> None:
         self._guard()
         from . import intercom_client, intercom_sync
+
+        self._read_only_guard(person_id, "users/delete", None)  # AKUVOX-READONLY-2610: a removal only inside akuvox_readonly.removal()
 
         try:
             intercom_sync.SYNC.action(self.settings, "deleted", lambda call: intercom_client.users_delete(call, person_id, revision), intercom_sync.project_accepted,

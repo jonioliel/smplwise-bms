@@ -10,6 +10,42 @@ import org.junit.Test
 class ShellPoliciesTest {
     private val min = 60_000L
 
+    /** FIX-SA3-2571 (fourth deep review SA4-04): a longer delay needs the phone; "cannot right now" never switches the lock off. */
+    @Test
+    fun weakeningTheLockNeedsThePhoneAndOnlyAPhoneWithoutALockSwitchesItOff() {
+        assertTrue(LockPolicy.delayChangeNeedsPrompt(0, 60))
+        assertTrue(LockPolicy.delayChangeNeedsPrompt(1, 5))
+        assertFalse(LockPolicy.delayChangeNeedsPrompt(15, 1))
+        assertFalse(LockPolicy.delayChangeNeedsPrompt(5, 5))
+        assertTrue(LockPolicy.mayTurnOffWithoutPrompt(LockPolicy.AuthState.SWITCH_OFF))
+        assertFalse(LockPolicy.mayTurnOffWithoutPrompt(LockPolicy.AuthState.STAY_LOCKED))
+        assertFalse(LockPolicy.mayTurnOffWithoutPrompt(LockPolicy.AuthState.PROMPT))
+    }
+
+    /** FIX-SA3-2571 (third deep review SA3-05): what deleting a server removes on the phone. */
+    @Test
+    fun deletingAServerForgetsItsSignInUnlessAnotherEntryOpensTheSameSite() {
+        val entries = listOf("a" to "https://one.example.com", "b" to "https://two.example.com", "c" to "https://two.example.com")
+        assertFalse(SiteForget.sharedWithAnother(entries, "a", "https://one.example.com"))
+        assertTrue(SiteForget.sharedWithAnother(entries, "b", "https://two.example.com"))
+        assertEquals(listOf("arx_session", "arx_csrf"), SiteForget.cookieNames("arx_session=abc; arx_csrf=x=y"))
+        assertEquals(emptyList<String>(), SiteForget.cookieNames(null))
+        assertEquals(listOf("/", "/arx", "/arx/"), SiteForget.cookiePaths("/arx/"))
+        assertEquals(listOf("/"), SiteForget.cookiePaths("/"))
+        assertEquals(listOf("/"), SiteForget.cookiePaths(""))
+        // ANDROID-212 (review 2.61 L9): a cookie scoped to the API path is found there and ended at every path that could cover it
+        assertEquals(listOf("/", "/arx/", "/arx/api/", "/arx/api/v1/"), SiteForget.probePaths("/arx/"))
+        assertEquals(listOf("/", "/arx/", "/arx/api/", "/arx/api/v1/"), SiteForget.probePaths("/arx"))
+        assertEquals(listOf("/", "/api/", "/api/v1/"), SiteForget.probePaths("/"))
+        assertEquals(listOf("/", "/arx", "/arx/", "/arx/api", "/arx/api/", "/arx/api/v1", "/arx/api/v1/"), SiteForget.cookiePaths("/arx/api/v1/"))
+        assertTrue(SiteForget.expiry("arx_session", "/arx", false).startsWith("arx_session=; Max-Age=0;"))
+        // review 6 R6SM-04: the remote sign-in cookie is `__Secure-arx_session` - its expiry must carry `Secure` or the WebView drops it
+        val secure = SiteForget.expiry("__Secure-arx_session", "/", true)
+        assertTrue(secure.startsWith("__Secure-arx_session=; Max-Age=0;") && secure.contains("; Path=/") && secure.contains("; Secure"))
+        assertFalse(secure.contains("Domain="))
+        assertFalse(SiteForget.expiry("arx_session", "/", false).contains("Secure"))
+    }
+
     @Test
     fun theLockAsksOnEveryColdStartAndAfterTheChosenTimeAway() {
         assertFalse(LockPolicy.needsUnlock(false, null, null, 0, 1)) // off

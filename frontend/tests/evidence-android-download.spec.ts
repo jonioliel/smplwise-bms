@@ -68,6 +68,43 @@ test.describe('Android device', () => {
     await expect(login.locator('[data-arx-android-sha]')).not.toHaveAttribute('open', /.*/); // collapsed
   });
 
+  test('ANDROID-STAGE-2610: the bundled 2.1.1 carries the "uninstall the old app first" note (new signature)', async ({ page }) => {
+    const { login } = await mountLogin(page, { android: { url: 'api/v1/auth/app-download/file', version: '2.1.1', sha256: SHA, size: 1996294, bundled: true } });
+    await expect(login.locator('[data-arx-android-download]')).toBeVisible();
+    await expect(login.locator('[data-arx-android-version]')).toContainText('2.1.1');
+    await expect(login.locator('[data-arx-android-size]')).toContainText('1.9 MB');
+    const note = login.locator('[data-arx-android-reinstall]');
+    await expect(note).toBeVisible();
+    await expect(note).toHaveText(/בטלפון עם אפליקציה בגרסה 2\.0 ומטה \(חתימה ישנה\) יש להסיר אותה לפני ההתקנה\. מגרסה 2\.1\.1 ומעלה מעדכנים רגיל, בלי להסיר\.|On a phone with app version 2\.0 or older \(old signature\), uninstall it before installing\. From version 2\.1\.1 on, update normally without uninstalling\./);
+    await expect(note).toHaveAttribute('role', 'note');
+    // the note fits the card: no horizontal overflow of the offer box
+    const fits = await login.locator('[data-arx-android-download-box]').evaluate((el) => el.scrollWidth <= el.clientWidth + 1);
+    expect(fits).toBe(true);
+    await page.screenshot({ path: test.info().outputPath('login-android-offer-211.png') });
+    if (process.env.SW_SHOTS) {
+      const dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../docs/design/evidence/android-download');
+      fs.mkdirSync(dir, { recursive: true });
+      await page.screenshot({ path: path.join(dir, `login-android-offer-211-${test.info().project.name}.png`) });
+    }
+  });
+
+  test('ANDROID-DEFAULT-URL-2610: the built-in default links straight to the GitHub release asset, with version, size, hash and the note', async ({ page }) => {
+    const url = 'https://github.com/jonioliel/smplwise-bms/releases/download/android-2.1.2/SmplWiseArx-2.1.2.apk';
+    const sha = '36f551b8221c22d9772e36b8533d2430514856203f0291388c71a1993d12534b';
+    const { login } = await mountLogin(page, { android: { url, version: '2.1.2', sha256: sha, size: 1997218, builtin: true } });
+    await expect(login.locator('[data-arx-android-download]')).toHaveAttribute('href', url);
+    await expect(login.locator('[data-arx-android-version]')).toContainText('2.1.2');
+    await expect(login.locator('[data-arx-android-size]')).toContainText('1.9 MB');
+    await expect(login.locator('[data-arx-android-sha] code')).toHaveText(sha);
+    await expect(login.locator('[data-arx-android-reinstall]')).toBeVisible();
+  });
+
+  test('an older version gets no new-signature note', async ({ page }) => {
+    const { login } = await mountLogin(page, CONFIGURED);
+    await expect(login.locator('[data-arx-android-download]')).toBeVisible();
+    await expect(login.locator('[data-arx-android-reinstall]')).toHaveCount(0);
+  });
+
   test('bundled flag with any other relative address is refused', async ({ page }) => {
     const { login } = await mountLogin(page, { android: { url: '../evil.apk', version: '1', sha256: SHA, bundled: true } });
     await expect(login.locator('[data-arx-android-download-box]')).toHaveCount(0);

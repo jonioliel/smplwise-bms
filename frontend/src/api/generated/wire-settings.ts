@@ -3,6 +3,18 @@
 // sent as null instead); `unknown` is a value the backend passes through as stored. Code review 07:F8 step 2.
 /* eslint-disable */
 
+/**
+ * ANDROID-DEFAULT-URL-2610 (editors only): which Android app the sign-in page offers. source: the saved address, the APK
+ * bundled in the image, or the built-in default ("off": an administrator switched the offer off, ANDROID-OFFER-SWITCH-2610);
+ * superseded: a saved address lost because its version is older or unlabelled.
+ */
+export interface SettingsAndroidDownload {
+  source: "builtin" | "bundled" | "none" | "off" | "setting";
+  offered_version: string;
+  saved_version: string;
+  superseded: boolean;
+}
+
 /** An advisory capacity warning: the setting key and the operator text (it never blocks a save). */
 export interface SettingsCapacityWarning {
   key: string;
@@ -15,6 +27,7 @@ export interface SettingsPatchSettings {
   can_edit: boolean;
   nvr_channels: number | null;
   warnings: SettingsCapacityWarning[];
+  android_download?: SettingsAndroidDownload | null;
 }
 
 /** The installation settings: `can_edit` = system.configure; `nvr_channels` = the recorders' channel count (null = unknown). */
@@ -24,6 +37,7 @@ export interface SettingsSettings {
   search_allowed: boolean;
   nvr_channels: number | null;
   warnings: SettingsCapacityWarning[];
+  android_download?: SettingsAndroidDownload | null;
 }
 
 /** The answer of every modelled route of this family: `'METHOD path'` -> type. */

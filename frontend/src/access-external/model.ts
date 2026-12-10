@@ -111,6 +111,8 @@ export function whyKey(g: Grant): string {
     if (g.link?.origin === 'matched') return 'why_revoking_notours';
     return 'why_revoking';
   }
+  // AKUVOX-READONLY-2610 (review finding 8): the reason the worker holds the grant (a station not read yet, a read-only station)
+  if (g.attention === 'held_capabilities_not_read' || g.attention === 'held_station_read_only') return `why_${g.attention}`;
   if ((s === 'accepted' || s === 'verified') && g.pending_amendment) return 'why_widening';
   return `why_${s}`;
 }

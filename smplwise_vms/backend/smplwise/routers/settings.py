@@ -9,7 +9,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field, field_validator
 
-from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn
+from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn, settings_of
 from ..db import get_setting, get_settings_many  # noqa: F401 - get_settings_many: kept as this module's attribute (tests patch it)
 from ..rbac import INSTALLATION, Principal, authorize, require
 from . import settings_patch
@@ -272,6 +272,7 @@ class SettingsPatch(BaseModel):
     access_station_listen: str | None = Field(default=None, pattern="^(off|on|probe)$", alias="access.station_listen")  # WKAUDIN-295
     access_station_media_direct_v2: str | None = Field(default=None, pattern="^(off|on)$", alias="access.station_media_direct_v2")  # WISKEY-MEDIA-V2-2530: system_admin only
     access_station_caps_only_when_read: str | None = Field(default=None, pattern="^(off|on)$", alias="access.station_caps_only_when_read")  # STATION-CAPS-2600 review fix: system_admin only
+    access_akuvox_writes_allowed: str | None = Field(default=None, pattern="^(off|on)$", alias="access.akuvox_writes_allowed")  # AKUVOX-READONLY-2610: system_admin only
     devices_style: str | None = Field(default=None, pattern="^(smplwise|glass)$", alias="devices.style")
     devices_theme: str | None = Field(default=None, pattern="^(" + "|".join(DEVICE_THEMES) + ")$", alias="devices.theme")
     devices_default_view: str | None = Field(default=None, pattern="^(cards|tiles)$", alias="devices.default_view")
@@ -354,6 +355,7 @@ class SettingsPatch(BaseModel):
     app_android_url: str | None = Field(default=None, max_length=app_download.MAX_URL, alias="app.android_url")  # https only, checked in app_download.normalize
     app_android_version: str | None = Field(default=None, max_length=32, alias="app.android_version")
     app_android_sha256: str | None = Field(default=None, max_length=64, alias="app.android_sha256")
+    app_android_offer: str | None = Field(default=None, pattern="^(true|false)$", alias="app.android_offer")  # ANDROID-OFFER-SWITCH-2610 (default true)
     alarm_remote_control: str | None = Field(default=None, pattern="^(true|false)$", alias="alarm.remote_control")
     alarm_remote_disarm: str | None = Field(default=None, pattern="^(true|false)$", alias="alarm.remote_disarm")
     alarm_code_mode: str | None = Field(default=None, pattern="^(personal_pin|panel_code)$", alias="alarm.code_mode")
@@ -437,12 +439,18 @@ def _capacity_info(conn: sqlite3.Connection) -> dict[str, Any]:
     return {"nvr_channels": channels, "warnings": warnings}
 
 
+def _android_download(conn: sqlite3.Connection, request: Request) -> dict[str, Any]:
+    """ANDROID-DEFAULT-URL-2610 (editors only): which Android app the sign-in page offers and whether a saved address lost."""
+    return {"android_download": app_download.admin_status(conn, settings_of(request).downloads_dir)}
+
+
 @router.get("/settings", **wire(W.SettingsSettings))
-def get_settings(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+def get_settings(request: Request, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     can_edit = authorize(conn, principal, "system.configure", INSTALLATION).allowed
     from .search import search_allowed
 
-    return {"settings": read_settings(conn, private=can_edit), "can_edit": can_edit, "search_allowed": search_allowed(conn, principal), **_capacity_info(conn)}
+    return {"settings": read_settings(conn, private=can_edit), "can_edit": can_edit, "search_allowed": search_allowed(conn, principal), **_capacity_info(conn),
+            **(_android_download(conn, request) if can_edit else {})}
 
 
 @router.patch("/settings", **wire(W.SettingsPatchSettings))
@@ -450,4 +458,4 @@ def patch_settings(body: SettingsPatch, request: Request, principal: Principal =
     require(conn, principal, "system.configure", INSTALLATION)
     patch = settings_patch.Patch(conn, request, principal, {k: v for k, v in body.model_dump(by_alias=True).items() if v is not None})
     settings_patch.apply(patch)  # every check in its order, then the store, the followers and the audit rows (routers/settings_patch)
-    return {"settings": read_settings(conn, private=True), "can_edit": True, **_capacity_info(conn)}
+    return {"settings": read_settings(conn, private=True), "can_edit": True, **_capacity_info(conn), **_android_download(conn, request)}

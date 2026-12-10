@@ -117,6 +117,7 @@ const he = {
   code_projection_restricted: 'הרשאות האדם אינן גלויות במלואן',
   code_unknown_group: 'קבוצה לא מוכרת',
   code_group_stations_unknown: 'עמדות הקבוצה לא ידועות',
+  code_station_read_only: 'עמדה לקריאה בלבד - לא נשלח',
   code_plan_changed: 'הנתונים השתנו מאז התצוגה המקדימה',
   code_refused: 'בקרת הכניסה דחתה את השורה',
   code_generic: 'שגיאה',

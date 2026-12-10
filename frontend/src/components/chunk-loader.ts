@@ -8,7 +8,7 @@
  */
 export type ChunkState = 'idle' | 'loading' | 'ok' | 'failed';
 
-export interface ChunkLoader {
+interface ChunkLoader {
   (): Promise<boolean>;
   state(): ChunkState;
 }

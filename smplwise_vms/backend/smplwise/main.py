@@ -153,6 +153,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             nvr_write_switch.load_all(_conn)
     except Exception:  # noqa: BLE001 - a failure leaves every recorder at its vendor default (Provision-ISR: off)
         log.warning("nvr writes switch load failed", exc_info=True)
+    try:  # AKUVOX-READONLY-2610 (review finding 2): the stations learned read only survive a restart - every guard knows them at once
+        from .services import akuvox_readonly
+
+        with app.state.db.connection(mode="read", label="akuvox read-only set") as _conn:
+            akuvox_readonly.load_known(_conn)
+    except Exception:  # noqa: BLE001 - the first guard with settings loads it again; the capabilities still decide meanwhile
+        log.warning("read-only station set load failed", exc_info=True)
     # 2.6.3 transitional (delta review S-1): empty the deprecated secret options whose values the stores now hold (names-only logs)
     secrets_store.clear_lingering_options(app.state.db, settings)
     module_health.BOOT.end(connections_phase)

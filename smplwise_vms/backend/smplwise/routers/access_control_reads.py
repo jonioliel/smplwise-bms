@@ -298,6 +298,7 @@ def events(
     filters = {"station_id": station_id, "person": person, "result": result, "authentication": authentication, "event_type": event_type, "door": door,
                "start": start, "end": end, "current_group": current_group}
     try:
+        # AKUVOX-READONLY-2610: an Akuvox station's rows by the event catalog - mapped in the adapter (one place, review finding 12)
         return adapter.ADAPTER.events(settings_of(request), auth, filters, limit=limit, before=before)
     except ApiError as exc:
         if exc.code == "intercom_invalid_request" and before is not None:
@@ -338,7 +339,7 @@ def events_export(
 def event_detail(request: Request, auth: ia.Authority = Depends(_gate(ia.EVENTS_READ)), event_id: str = Path(min_length=1, max_length=MAX_ID, pattern=ID_PATTERN)) -> dict[str, Any]:
     """One event with WisKey's evidence (how the identity and the time were established - flags, no person field); 404
     `intercom_event_not_found` when there is no such event or the caller may not see it. Reply: `{state, ..., event, sync}`."""
-    return adapter.ADAPTER.event_detail(settings_of(request), auth, event_id)
+    return adapter.ADAPTER.event_detail(settings_of(request), auth, event_id)  # AKUVOX-READONLY-2610: mapped in the adapter
 
 
 @router.get("/access-control/events/{event_id}/portrait")

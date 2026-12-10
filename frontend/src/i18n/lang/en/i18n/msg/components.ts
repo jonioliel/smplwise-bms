@@ -1164,4 +1164,6 @@ export const en = {
   'רעננו את הדף ונסו שוב': 'Reload the page and try again',
   'רענן את הדף': 'Reload the page',
   'לא ניתן להציג את הפרטים': 'The details cannot be shown',
+  // ENTRY-DIET-2610: the settings navigation column's chunk did not load
+  'ניווט ההגדרות לא נטען': 'The settings navigation did not load',
 };

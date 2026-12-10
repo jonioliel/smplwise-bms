@@ -212,6 +212,11 @@ def _push(db: Database, link: dict[str, Any], actor: Any, request_id: str | None
     with db.connection(mode="read", label="access_external.name.read") as conn:
         name = arx_name(ag.contact_row(conn, link["subject_id"]))
     person = engine.get_person(link["wiskey_person_id"])
+    from . import akuvox_readonly as ro
+
+    if ro.hits(ro.read_only_ids(ag._SETTINGS), [*person.doors, *person.overrides]):
+        # AKUVOX-READONLY-2610 (review finding 4.3): a rename is a write, not a removal - never sent for a person on a read-only station
+        raise EngineError("refused", "station_read_only")
     try:
         person = engine.rename(person.id, person.revision, name)
     except EngineError as exc:

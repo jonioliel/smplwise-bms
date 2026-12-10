@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { BUNDLED_PATH, formatSize, isAndroidUserAgent, loadAndroidOffer, offerText, parseOffer } from '../src/arx/android-download';
+import { BUNDLED_PATH, NEW_SIGNATURE_SINCE, formatSize, isAndroidUserAgent, loadAndroidOffer, needsReinstallNote, offerText, parseOffer, supersededNotice } from '../src/arx/android-download';
 
 // Owner request 2026-10-06: the sign-in page's "download the Android app" offer. The user-agent decision over a table of real
 // strings, the parsing of the public answer (an https address, or the add-on's own bundled APK route) and the "no request off Android"
@@ -72,6 +72,43 @@ test('offerText: Hebrew by default, English for an English browser', () => {
   expect(offerText(undefined).link).toBe('הורדת אפליקציית Android');
   expect(offerText('en-US').link).toBe('Download the Android app');
   expect(offerText('en').sha).toContain('SHA-256');
+});
+
+test('ANDROID-STAGE-2610: the new-signature note from 2.1.1 on, in Hebrew and English', () => {
+  expect(NEW_SIGNATURE_SINCE).toEqual([2, 1, 1]);
+  for (const v of ['2.1.1', '2.1.2', '2.2.0', '3.0.0', '2.10.0', '2.1.10', ' 2.1.1 ', '2.1.1-rc1', '2.1.1 beta']) {
+    expect(needsReinstallNote(v), v).toBe(true);
+  }
+  for (const v of ['2.1.0', '2.0.2', '1.9.9', '0.9.1', '1.4.2', '', '2.1', 'abc', '21.1x', null, undefined]) {
+    expect(needsReinstallNote(v), String(v)).toBe(false);
+  }
+  // review M1 (ANDROID-DEFAULT-URL-2610): the note names the affected versions and tells 2.1.1+ users NOT to uninstall
+  expect(offerText('he-IL').reinstall).toBe('בטלפון עם אפליקציה בגרסה 2.0 ומטה (חתימה ישנה) יש להסיר אותה לפני ההתקנה. מגרסה 2.1.1 ומעלה מעדכנים רגיל, בלי להסיר.');
+  expect(offerText('en-US').reinstall).toBe('On a phone with app version 2.0 or older (old signature), uninstall it before installing. From version 2.1.1 on, update normally without uninstalling.');
+  for (const lang of ['he-IL', 'en-US']) {
+    expect(offerText(lang).reinstall).toContain('2.0');
+    expect(offerText(lang).reinstall).toContain('2.1.1');
+    expect(offerText(lang).reinstall).not.toMatch(/old app|האפליקציה הישנה/);
+  }
+});
+
+test('ANDROID-DEFAULT-URL-2610: the built-in default (https GitHub asset) keeps its size; an admin address never gets one', () => {
+  const url = 'https://github.com/jonioliel/smplwise-bms/releases/download/android-2.1.2/SmplWiseArx-2.1.2.apk';
+  const sha = '36f551b8221c22d9772e36b8533d2430514856203f0291388c71a1993d12534b';
+  expect(parseOffer({ android: { url, version: '2.1.2', sha256: sha, size: 1997218, builtin: true } })).toEqual({ url, version: '2.1.2', sha256: sha, size: 1997218, bundled: false });
+  expect(formatSize(1997218)).toBe('1.9 MB');
+  expect(needsReinstallNote('2.1.2')).toBe(true);
+  expect(parseOffer({ android: { url, version: '2.1.2', sha256: sha, size: 1997218 } })!.size).toBe(0);
+  expect(parseOffer({ android: { url: 'http://github.com/a.apk', size: 5, builtin: true } })).toBeNull();
+  expect(parseOffer({ android: { url, size: -1, builtin: true } })!.size).toBe(0);
+});
+
+test('ANDROID-DEFAULT-URL-2610: the Settings notice when a saved address lost to a newer offer (review M2)', () => {
+  expect(supersededNotice(null)).toBeNull();
+  expect(supersededNotice({ superseded: false, saved_version: '2.1.1', offered_version: '2.1.1' })).toBeNull();
+  expect(supersededNotice({ superseded: true, saved_version: '2.0.2', offered_version: '2.1.1' })).toEqual({ unlabelled: false, version: '2.1.1' });
+  expect(supersededNotice({ superseded: true, saved_version: '', offered_version: '2.1.1' })).toEqual({ unlabelled: true, version: '2.1.1' });
+  expect(supersededNotice({ superseded: true, saved_version: '2.0.2', offered_version: '' })).toBeNull();
 });
 
 test('loadAndroidOffer makes no request off Android or inside the app, and answers null on any failure', async () => {

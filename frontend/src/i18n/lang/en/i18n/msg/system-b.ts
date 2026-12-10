@@ -61,6 +61,7 @@ export const en = {
   'הגדרות טכניות של עמדה': 'Station technical settings',
   'מתגי מסכי כניסה': 'Entrance screen switches',
   'מערכת ותשתית': 'System and infrastructure',
+  'תחזוקה ואבחון': 'Maintenance and diagnostics', // SETTINGS-NAV-ROOM-2610
   'חיבורים': 'Connections',
   'גשר Arx': 'Arx bridge',
   'קטלוג התקנים': 'Device catalogue',
@@ -782,6 +783,7 @@ export const en = {
   'ממתין לעד': 'Waiting for the witness',
   'פתיחת דלת עם עד אפשרית רק מחיבור מקומי.': 'Opening a door with a witness is possible only from a local connection.',
   'אין לך הרשאה לפתוח דלתות בעמדה הזו.': 'You do not have permission to open doors at this station.',
+  'העמדה מחוברת לקריאה בלבד בגרסה הזו, ולכן אין פתיחת דלת עם עד.': 'This station is connected read only in this version, so there is no witnessed door opening.',
   'פתיחת דלת עם עד: אין לעמדה דלת משויכת.': 'Opening a door with a witness: the station has no assigned door.',
   'פעם אחת לעמדה, עם עד ליד הדלת. לא חלק מ"בדוק את כל העמדות".': 'Once per station, with a witness at the door. Not part of "Check every station".',
   'לחיצה על "פתח את הדלת" שולחת לעמדה פקודת פתיחה אחת.': 'Clicking "Open the door" sends one open command to the station.',
@@ -1069,6 +1071,7 @@ export const en = {
   'כל הסגנונות, בגודל הפעיל': 'Every style, at the active size',
   'הפעיל': 'Active',
   'שלושת הגדלים, בסגנון קפסולה': 'The three sizes, in the capsule style',
+  'מסך הקיר במחשב משתמש תמיד בבקרות הקטנות, כדי שכולן ייכנסו בשורה אחת.': 'The camera wall on a computer always uses the small controls, so they all fit on one row.',
   'קומה': 'Floor',
   'תפריט נפתח בטלפון': 'Drop-down menu on a phone',
   'איך נפתחת רשימה של תפריט נפתח במסך צר': 'How a drop-down menu\'s list opens on a narrow screen',

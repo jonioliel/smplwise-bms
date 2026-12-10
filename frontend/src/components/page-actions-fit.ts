@@ -26,3 +26,7 @@ export function actionsPlacement(widths: number[], gap: number, roomRow: number,
   const stack = 1 + actionLines(widths, gap, roomStack);
   return row === 1 || row < stack ? 'row' : 'stack';
 }
+
+/** FOLLOWUPS-2610 (review 2600c L3): the window event the shell's header fit (shell/header-fit.ts) sends when the room its placement-3
+ * chips need after the page title changes (measured, or the placement fell back): an <sw-page actions-inline> fits its actions again. */
+export const DD_ROOM_EVENT = 'sw-dd-title-room';

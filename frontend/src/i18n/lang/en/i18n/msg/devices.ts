@@ -68,6 +68,7 @@ export const en = {
   'הסדר האוטומטי': 'automatic order',
   'השינויים נשמרו לכל המשתמשים.': 'The changes were saved for all users.',
   'פריסת הטלפון נשמרה לכל המשתמשים.': 'The phone layout was saved for all users.',
+  'לא היה שינוי: פריסת הטלפון נשארת אוטומטית.': 'Nothing changed: the phone layout stays automatic.',
   'הפריסה נשמרה לכל המשתמשים.': 'The layout was saved for all users.',
   'מישהו אחר שמר את הפריסה בינתיים. טענו אותה מחדש וערכו שוב.': 'Someone else saved the layout in the meantime. Reload it and edit again.',
   'הפריסה חזרה לברירת המחדל האוטומטית.': 'The layout is back to the automatic default.',

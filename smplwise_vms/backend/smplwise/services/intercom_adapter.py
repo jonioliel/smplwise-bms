@@ -1763,6 +1763,10 @@ class IntercomAdapter:
         view = ia.view_event(auth, event)
         if view is not None and legacy:
             view.pop("portrait", None)  # the phase-1b row shape
+        if view is not None:  # AKUVOX-READONLY-2610 (review finding 12): the catalog mapping in ONE place, every list
+            from . import akuvox_readonly
+
+            view = akuvox_readonly.map_event(view, akuvox_readonly.provider_of(view.get("station_id")))
         return view
 
     def _scan_events(self, settings: Settings, auth: ia.Authority, wf: dict[str, Any], local_person: str | None, limit: int, position: str | None,
@@ -1834,7 +1838,9 @@ class IntercomAdapter:
             if view is None:
                 raise _not_found(*EVENT_NOT_FOUND)
             view.pop("portrait", None)  # the detail read carries no picture reference (rc.37); the list row has it
-            reply["event"] = view
+            from . import akuvox_readonly  # AKUVOX-READONLY-2610 (review finding 12): the same mapping as the list
+
+            reply["event"] = akuvox_readonly.map_event(view, akuvox_readonly.provider_of(view.get("station_id")))
         return reply
 
     def event_portrait(self, settings: Settings, auth: ia.Authority, event_id: str, station_id: str, at: datetime, request_id: str | None = None) -> bytes:

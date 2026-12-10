@@ -1,4 +1,5 @@
 import type { ReactiveController, ReactiveControllerHost } from 'lit';
+import { DD_ROOM_EVENT } from '../components/page-actions-fit';
 import { DD_CHIPS, DD_COLLIDE_MS, DD_FIT_FRAMES, DD_FIT_STABLE, DD_GAP, DD_TITLE_WAIT_MS, ddHeader, type DdBox } from './dd-place-fit';
 
 /**
@@ -288,6 +289,14 @@ export class HeaderFit implements ReactiveController {
         }
       }
       const span = Math.max(...chips.map((c) => c.right)) - Math.min(...chips.map((c) => c.left));
+      // FOLLOWUPS-2610 (review 2600c L3): the room the chips take after the title (their span and a gap each side), published for a page
+      // that puts its actions on the title's row (sw-page actions-inline reads it as --sw-dd-title-room, set only in placement 3 by the
+      // shell's CSS): it keeps that gap free, so the chips land there instead of being pushed past the actions
+      const room = `${Math.max(0, Math.round(span + 2 * DD_GAP))}px`;
+      if (host.style.getPropertyValue('--sw-dd-span-room') !== room) {
+        host.style.setProperty('--sw-dd-span-room', room);
+        window.dispatchEvent(new Event(DD_ROOM_EVENT));
+      }
       let at = fromStart(rtl ? box.left : box.right) + DD_GAP;
       for (let i = 0; i < 60; i++) {
         const a = rtl ? rr.right - at - span : rr.left + at;
@@ -335,6 +344,7 @@ export class HeaderFit implements ReactiveController {
     this.collideRoute = location.hash;
     host.setAttribute('data-dd-place', '1');
     host.setAttribute('data-dd-fallback', 'collision');
+    window.dispatchEvent(new Event(DD_ROOM_EVENT)); // FOLLOWUPS-2610: no chips on the title's row any more - a page may fit its row again
     return 'fallback';
   }
 }

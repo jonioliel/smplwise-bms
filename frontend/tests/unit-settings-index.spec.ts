@@ -83,12 +83,35 @@ test('the group "בקרת כניסה" shows the access-control screen, the insta
   expect(system.entries.some((e) => e.href === '#/system/diagnostics?tab=access-control')).toBe(false);
   // the column rows of the longest group went down by two (the fit budget of owner decision 402), the group count up by one
   // 2.60: two rows more - "יומן חי" (#/system/logs, LIVE-LOGS-2610) and "נמצא ולא ממופה" (#/system/unmapped, UNMAPPED-2610)
-  expect(navTree(system, null).length).toBe(19);
-  expect(SETTINGS_GROUPS.length).toBe(6);
+  // SETTINGS-NAV-ROOM-2610: the 19 rows were split - "מערכת ותשתית" 9, "תחזוקה ואבחון" 9, the message channel to "התראות ואוטומציה"
+  expect(navTree(system, null).length).toBe(9);
+  expect(SETTINGS_GROUPS.length).toBe(7);
   // the route of a tool marks the installer row; the search finds the tools under "בקרת כניסה"
   const groups = visibleGroups(false);
   expect(activeEntry(groups, parseRoute('#/system/intercom-installer/clock'))?.href).toBe('#/system/intercom-installer');
   const hit = searchSettings(groups, 'שעון האינטרקום')[0];
   expect(hit.entry.href).toBe('#/system/intercom-installer/clock');
   expect(hit.group.id).toBe('access-control');
+});
+
+// SETTINGS-NAV-ROOM-2610: the 19-row "מערכת ותשתית" group was split so the column keeps headroom (owner decision 402, no scroll).
+// No route moved: every address the column offered before is still a row, and still marks itself when it is the current page.
+test('the split keeps every address and every group short enough for 8 more rows', () => {
+  const before = ['#/system/setup', '#/system/diagnostics?tab=ha', '#/system/entities', '#/system/calendars', '#/system/calendar-sync', '#/system/infra', '#/system/tickets',
+    '#/system/messaging-accounts', '#/system/fleet-report', '#/system/logs', '#/system/unmapped', '#/system/diagnostics?tab=health', '#/system/diagnostics?tab=backup',
+    '#/system/storage', '#/system/update', '#/system/wizard', '#/system/readiness', '#/system/diagnostics?tab=support', '#/screens'];
+  const groups = SETTINGS_GROUPS; // every row, whatever the installation's modules and the user's permissions hide
+  for (const href of before) {
+    expect(all.some((e) => e.href === href && !e.sub), `${href} is still a row`).toBe(true);
+    expect(activeEntry(groups, parseRoute(href))?.href, `${href} marks itself`).toBe(href);
+  }
+  const maint = SETTINGS_GROUPS.find((g) => g.id === 'maintenance')!;
+  expect(maint.label).toBe('תחזוקה ואבחון');
+  expect(maint.entries.map((e) => e.href)).toEqual(['#/system/diagnostics?tab=health', '#/system/logs', '#/system/fleet-report', '#/system/diagnostics?tab=backup',
+    '#/system/update', '#/system/wizard', '#/system/readiness', '#/system/diagnostics?tab=support', '#/screens']);
+  expect(SETTINGS_GROUPS.find((g) => g.id === 'alerts')!.entries.some((e) => e.href === '#/system/messaging-accounts')).toBe(true);
+  // the longest tree the column can draw for any group, whichever page is current (sub-rows unfolded included): at most 9 rows
+  for (const g of groups) {
+    for (const active of [null, ...g.entries]) expect(navTree(g, active).length, `${g.id} on ${active?.href ?? 'no page'}`).toBeLessThanOrEqual(9);
+  }
 });

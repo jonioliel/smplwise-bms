@@ -113,6 +113,7 @@ export const en = {
   code_projection_restricted: 'The person\'s access is not fully visible',
   code_unknown_group: 'Unknown group',
   code_group_stations_unknown: 'The group\'s stations are unknown',
+  code_station_read_only: 'A read-only station - not sent',
   code_plan_changed: 'The data changed since the preview',
   code_refused: 'Access control refused the row',
   code_generic: 'Error',

@@ -21,7 +21,7 @@ from ..auth import current_principal_ro, get_read_conn, read_gate, settings_of
 from ..db import Database, commit_now, get_setting
 from ..errors import ApiError, forbidden
 from ..rbac import INSTALLATION, Principal, STATION, authorize
-from ..services import capture_lease, door_authority, intercom_authority as ia, intercom_client, intercom_sync, savepoints
+from ..services import akuvox_readonly, capture_lease, door_authority, intercom_authority as ia, intercom_client, intercom_sync, savepoints
 from ..services.access_control_core import PERSON, command_already_sent
 from ..services.timeutil import parse_utc
 from ._common import is_json as _is_json, rid as _rid
@@ -295,8 +295,15 @@ def _envelope(act: _Action, body: CommandEnvelope) -> datetime:
     if expires > now + timedelta(seconds=EXPIRY_MAX_S):
         raise act.refuse(ApiError(422, "expires_too_far", tpl("תוקף הבקשה חייב להסתיים תוך {expiry_max_s} שניות.", expiry_max_s=int(EXPIRY_MAX_S))))
     since = (now - timedelta(seconds=DEDUPE_WINDOW_S)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    if command_already_sent(act.conn, act.action, act.principal.user_id, since, body.client_request_id):
-        raise act.refuse(ApiError(409, "intercom_duplicate_command", "הפקודה הזו כבר נשלחה (אותו מזהה פקודה), ולכן לא נשלחה שוב."))
+
+    def duplicate() -> None:
+        if command_already_sent(act.conn, act.action, act.principal.user_id, since, body.client_request_id):
+            raise act.refuse(ApiError(409, "intercom_duplicate_command", "הפקודה הזו כבר נשלחה (אותו מזהה פקודה), ולכן לא נשלחה שוב."))
+
+    duplicate()
+    # AKUVOX-READONLY-2610 review round 3 (L1): a read-only guard that hands this request's write lock on during a due capabilities read
+    # lets a twin request (the same client_request_id) in - the duplicate check runs again once the lock is back, before anything is sent
+    akuvox_readonly.after_handoff(act.conn, duplicate)
     return min(expires, now + timedelta(seconds=SEND_WITHIN_S))
 
 
@@ -308,6 +315,10 @@ def _station(act: _Action, require_online: bool = True) -> dict[str, Any] | None
         raise act.refuse(ApiError(404, "intercom_station_not_found", "העמדה לא נמצאה ב־WisKey."))
     if station is not None:
         act.details["station_name"] = station["name"]
+        # AKUVOX-READONLY-2610: a station Arx connects read only (an Akuvox station in 2.61) takes no physical action or write at all
+        refusal = akuvox_readonly.read_only_refusal(settings_of(act.request), act.station_id, conn=act.conn)
+        if refusal is not None:
+            raise act.refuse(refusal)
         if require_online and not station["online"]:
             raise act.refuse(ApiError(409, "intercom_station_offline", tpl("העמדה {name} אינה מחוברת כרגע, ולכן הפקודה לא נשלחה.", name=station['name'])))
     return station
