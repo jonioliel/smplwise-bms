@@ -202,6 +202,16 @@ HEADER-ORDER-2620 is NOT in 2.62 (never merged here): the owner changed the orde
 | refresh | `--update-snapshots=changed` on `visual-matrix` `live wall ready`, desktop / tablet / mobile: 6 passed, 4 files changed: `live-wall-ready-{light,dark}-{desktop,tablet}-linux.png` (the `-mobile` pair unchanged, as the row said). Old and new desktop images compared by eye on the PC: the new wall uses the full width, the controls' row is smaller |
 | verify | the whole `visual-matrix` spec on desktop / tablet / mobile without `-u`: rc 0, **75 passed** |
 
+### 6.2 Gate run 2620r1 (full tier at `470a427d1`)
+
+`GATE_BACKEND_SHARDS=3 GATE_PW_SLOTS=6 ~/gate2/release_gate2.sh release/2620-all --full` at `470a427d1` (the pushed head: the
+refreshed baselines and this note), started **2026-12-10 20:23:49 UTC (22:23:49 local)**. Engine sync: the installed engine equals
+the tree's (sha256 `36805bf96745`); backend lint lane (ruff F): 0 findings; base `v2.61.0`; time limit 17,700 s (295 min; estimate high
+236 min); memory plan: 11,975 MB available, 3 shards and 6 slots need 11,100 MB. Log `~/smplwise-results/gate2_2620_run2620r1.log`,
+reports `gate_release-2620-all_470a427d1.{json,md,gate2.md}`. The WisKey acceptance run kept running beside it (never touched). A
+read-only memory log (`~/work/memwatch2620.sh` -> `~/smplwise-results/memwatch_2620r1.log`, one line a minute, `LOW` when available
+< 3 GB; ends with the gate) records the RAM. Result: section 6.3 when the gate ends.
+
 ## 7. NOT_RUN
 
 - On the runner before the gate: the full backend suite and the browser evidence / layout specs of the rows on this tree (the gate
