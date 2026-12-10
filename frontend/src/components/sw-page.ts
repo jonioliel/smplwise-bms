@@ -1,4 +1,4 @@
-import { LitElement, html, css } from 'lit';
+import { LitElement, html, css, type PropertyValues } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import './sw-icon';
 import './sw-button';
@@ -30,6 +30,10 @@ export class SwPage extends LitElement {
    * shell's hanging chips (--sw-float-reserve) applies to the title's row only, not to theirs - and wrap among themselves only when even
    * that row is too short. Unset: the header is unchanged. */
   @property({ type: Boolean, reflect: true, attribute: 'actions-inline' }) actionsInline = false;
+  /** HEADER-ORDER-2620 (ported from the CAMWALL-R2 mockup, opt-in): with actionsInline, the actions always take their own row under the
+   * title, flush at the start edge (`data-actions="stack"`, not measured); the title's row holds the title and the shell's hanging chips
+   * only. Unset: measured as above. */
+  @property({ type: Boolean, reflect: true, attribute: 'actions-stack' }) actionsStack = false;
   private actionsRo: ResizeObserver | null = null;
   private actionsSeen: Element[] = [];
   /** REVIEW-2600C L1: the frame the next fit runs in (0 = none pending). */
@@ -55,6 +59,9 @@ export class SwPage extends LitElement {
       inline-size: 100%;
       box-sizing: border-box;
       gap: var(--sw-page-gap, 14px);
+      /* HEADER-ORDER-2620: the room under the title block for the shell's placement-3 chips - set by the shell's header fit on the ONE page
+         whose title they follow (inline style on this host); 0 here, so a page nested in it never inherits it */
+      --sw-dd-under-room: 0px;
     }
     :host([wide]) {
       max-inline-size: none;
@@ -72,19 +79,25 @@ export class SwPage extends LitElement {
       /* the shell's floating search / status corner (sw-app, no top bar) sits over the far end of the first row when
          nothing else is above the page; the shell sets this only then (0 elsewhere) */
       padding-inline-end: var(--sw-float-reserve, 0px);
-      /* header dropdown placement 4 (shell): the chip sits at the start edge of this row */
-      padding-inline-start: var(--sw-lead-reserve, 0px);
     }
     :host([flush]) header {
       padding: 12px 16px 0;
       padding-inline-end: calc(16px + var(--sw-float-reserve, 0px));
-      padding-inline-start: calc(16px + var(--sw-lead-reserve, 0px));
     }
     /* the title block may shrink below its content: a scrolling chip row in the crumbs slot (the area page on a phone) otherwise
-       widened the block to the whole row and dragged the page sideways */
+       widened the block to the whole row and dragged the page sideways.
+       HEADER-ORDER-2620 (owner 10.12): the START reserve (the shell's start-edge chips of placement 4, the developer / installer logos:
+       --sw-lead-reserve) is the title block's, not the header's - when the actions wrap, their row starts at the start edge (RTL: the
+       right), under the title, in every mode (CAMWALL-FILL-2620 did it for the stack mode). The block's end padding is the room the shell's
+       placement-3 chips take under the title when the title's row has none after it (--sw-dd-under-room, 0 otherwise). */
     .head {
+      box-sizing: border-box;
       min-inline-size: 0;
       max-inline-size: 100%;
+      /* placement 4: at least as tall as the chips hanging at its start (--sw-dd-lead-h, the shell's; 0 otherwise) */
+      min-block-size: var(--sw-dd-lead-h, 0);
+      padding-inline-start: var(--sw-lead-reserve, 0px);
+      padding-block-end: var(--sw-dd-under-room, 0px);
     }
     .titlebar {
       display: flex;
@@ -159,11 +172,9 @@ export class SwPage extends LitElement {
       padding-inline-start: 0;
     }
     /* CAMWALL-FILL-2620 (owner 10.12: the controls' row started under the title, a large empty space at its start side): the START reserve
-       too - placement 4 hangs the chips at the start edge of the title's row (--sw-lead-reserve, the header's start padding), and that
-       padding held the actions' row as well. The title block carries it now; the actions' row starts at the start edge (RTL: the right). */
+       is the title block's (.head above, every mode since HEADER-ORDER-2620); the stack mode moves the END reserve there too */
     :host([actions-inline][data-actions='stack']) .head {
       padding-inline-end: var(--sw-float-reserve, 0);
-      padding-inline-start: var(--sw-lead-reserve, 0);
     }
     :host([actions-inline][data-actions='stack']) .actions {
       flex-basis: 100%;
@@ -223,9 +234,11 @@ export class SwPage extends LitElement {
     }
   `;
 
-  protected updated(): void {
-    if (this.actionsInline) this.watchActions();
-    else if (this.actionsRo) this.unwatchActions();
+  protected updated(changed: PropertyValues): void {
+    if (this.actionsInline) {
+      this.watchActions();
+      if (changed.has('actionsStack')) this.scheduleFit();
+    } else if (this.actionsRo) this.unwatchActions();
   }
 
   /** REVIEW-2600C L2: a page moved in the document (a re-parent, a screen cache, the development HMR path) watches its actions again -
@@ -295,15 +308,19 @@ export class SwPage extends LitElement {
     const actions = root.querySelector<HTMLElement>('.actions');
     const slot = root.querySelector<HTMLSlotElement>('slot[name="actions"]');
     if (!header || !head || !actions || !slot) return;
+    if (this.actionsStack) {
+      if (this.getAttribute('data-actions') !== 'stack') this.setAttribute('data-actions', 'stack');
+      return;
+    }
     const px = (v: string) => parseFloat(v) || 0;
     const hs = getComputedStyle(header);
     const ds = getComputedStyle(head);
     const stacked = this.getAttribute('data-actions') === 'stack';
-    // the reserves (the chips' at the start edge - placement 4 - and the floating corner's at the end) are the header's paddings in the row
-    // mode and the title block's in the stack mode (CAMWALL-FILL-2620: the start one too), where the header has none
-    const lead = stacked ? px(ds.paddingInlineStart) : px(hs.paddingInlineStart);
+    // the reserves: the chips' / logos' at the start edge is the title block's start padding (HEADER-ORDER-2620: in every mode); the
+    // floating corner's at the end is the header's end padding in the row mode and the title block's in the stack mode
+    const lead = px(ds.paddingInlineStart);
     const reserve = stacked ? px(ds.paddingInlineEnd) : px(hs.paddingInlineEnd);
-    const title = head.getBoundingClientRect().width - (stacked ? lead + reserve : 0);
+    const title = head.getBoundingClientRect().width - lead - (stacked ? reserve : 0);
     // the full width (clientWidth includes the paddings); the title's row is that less both reserves, the stack's row is all of it
     const full = header.clientWidth;
     const inner = full - lead - reserve;

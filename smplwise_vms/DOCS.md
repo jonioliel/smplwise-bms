@@ -1738,8 +1738,8 @@ service management > display > manager overview). The payment demand prefilled f
 order, the "approved and binding" award notice (`rfq.award_notice`, default: after the manager confirms) and the vendor's postponement
 notice (2.7.1, 2.7.3). The "needs review" privacy report on "handlers and vendors" with "reject and delete" and "delete now", for
 holders of `tickets.configure` (2.8.0; thresholds `directory.review_pending_days` 30 and `directory.review_idle_months` 12; a yearly
-January reminder with a count and a link, never a name). The header dropdown placement setting `ui.dd_place` (2.7.1; default 1, no
-visible change; 2 to 4 are experimental).
+January reminder with a count and a link, never a name). The header dropdown placement setting `ui.dd_place` (2.7.1; default 4 since 2.62:
+the chips at the start edge, the page title right after them on the same row; a stored value is kept).
 
 **Elevators (2.7.2, full feature 2.8.0).** Hidden until one is defined under Settings > Infrastructure > Elevators
 (`infra.elevators.manage`). 2.8.0 adds migration 0119 (state history and notification memory), a 15-second read-only evaluator
