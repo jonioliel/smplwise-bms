@@ -311,6 +311,16 @@ def webrtc_verdict(codec: str | None, profile: str | None) -> tuple[str, str]:
     return "unknown", "b_frames_unknown"
 
 
+def registry_profile_fields(setting: str | None) -> dict[str, str | None]:
+    """COLOR-FOLLOWUP-2621: the camera registry's `profile` is the profile of the STREAM (the field Hikvision's verdict reads,
+    nvr.webrtc_verdict); a Provision-ISR recorder does not report it. Its `encodeLevel` is the encoding SETTING, and every unit
+    captured (the lab, 2026-10; the three NMC recorders, 2026-12) reads `baseLine` whatever it sends - H.264 High in the bitstream
+    (live 2026-10-04, NMC 2026-12-10) and also on H.265 streams, which have no Baseline profile. So the registry entry says
+    `profile: None` (not reported) and keeps the recorder's word as `profile_setting`. The encoding editor still reads and writes
+    the setting from the device element (`parse_stream_item`), unchanged."""
+    return {"profile": None, "profile_setting": setting}
+
+
 def _bounds(el: ET.Element | None) -> dict[str, int] | None:
     if el is None:
         return None

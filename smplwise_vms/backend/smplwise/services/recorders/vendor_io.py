@@ -32,8 +32,11 @@ def adapter(settings: Settings, recorder_id: str) -> ProvisionIsrAdapter:
 
 
 def _registry_entry(enc: dict[str, Any]) -> dict[str, Any]:
-    """A StreamEncoding.encoding of the adapter -> the codec-registry entry shape stream_codecs.build keeps."""
-    return {"codec": enc.get("codec"), "codec_raw": enc.get("codec_raw"), "profile": enc.get("profile"), "b_frames": enc.get("b_frames"),
+    """A StreamEncoding.encoding of the adapter -> the codec-registry entry shape stream_codecs.build keeps. COLOR-FOLLOWUP-2621: the
+    recorder's encodeLevel is its setting, not the stream's profile (provision_isr_xml.registry_profile_fields)."""
+    from .provision_isr_xml import registry_profile_fields
+
+    return {"codec": enc.get("codec"), "codec_raw": enc.get("codec_raw"), **registry_profile_fields(enc.get("profile")), "b_frames": enc.get("b_frames"),
             "svc": enc.get("svc"), "smart_codec": enc.get("smart_codec"), "resolution": enc.get("resolution"), "fps": enc.get("fps"),
             "gov_length": enc.get("gop"), "source": "provision_isr", "webrtc": enc.get("webrtc"), "reason": enc.get("webrtc_reason")}
 
@@ -207,11 +210,38 @@ def color_fix_on(settings: Settings) -> bool:
 def color_fix_params(codec: str | None) -> list[str]:
     """The go2rtc `#` parameters of the colour fix for a codec family (`h264` | `h265`; `hevc` / `avc` and the vendors' spellings
     are folded); [] when the codec is unknown or another one."""
+    name = _color_fix_filter(codec)
+    return [] if name is None else ["raw=-bsf:v", f"raw={name}={COLOR_FIX_VUI}"]
+
+
+def _color_fix_filter(codec: str | None) -> str | None:
     from ..live_codec import codec_family
 
     family = codec_family({"codec": codec}) if codec else None
-    name = COLOR_FIX_FILTERS.get(family or "")
-    return [] if name is None else ["raw=-bsf:v", f"raw={name}={COLOR_FIX_VUI}"]
+    return COLOR_FIX_FILTERS.get(family or "")
+
+
+def color_fix_ffmpeg_args(codec: str | None) -> list[str]:
+    """COLOR-FOLLOWUP-2621: the same lossless rewrite as ffmpeg command-line arguments, for a pipeline the add-on runs itself (an
+    export's remux, `-c:v copy`): `["-bsf:v", "h264_metadata=colour_primaries=1:..."]`; [] for an unknown or other codec. The value
+    is this module's constant, never input."""
+    name = _color_fix_filter(codec)
+    return [] if name is None else ["-bsf:v", f"{name}={COLOR_FIX_VUI}"]
+
+
+def color_fix_state(settings: Settings, codec: str | None) -> str:
+    """COLOR-FOLLOWUP-2621: whether the live colour fix applies to a stream of this recorder whose registry codec is `codec`:
+    `applies`, or why not - `vendor` (not a Provision-ISR recorder: its go2rtc sources are not built here, so there is no ffmpeg
+    remux to carry the filter), `off` (the recorder setting), `native` (`go2rtc_source = rtsp`: go2rtc's own RTSP client, no ffmpeg),
+    `codec` (the registry does not know the profile as H.264 / H.265, and a filter of the wrong codec would stop the stream)."""
+    if not handles(settings):
+        return "vendor"
+    if not color_fix_on(settings):
+        return "off"
+    extra = settings.nvr_extra if isinstance(settings.nvr_extra, dict) else {}
+    if str(extra.get("go2rtc_source") or "ffmpeg").lower() == "rtsp":
+        return "native"
+    return "applies" if color_fix_params(codec) else "codec"
 
 
 def two_way_talk(settings: Settings) -> bool:

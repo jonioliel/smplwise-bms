@@ -542,7 +542,7 @@ class Worker:
         from ..recorder_scope import settings_for
 
         with self.db.connection(mode="read") as conn:
-            cam = conn.execute("SELECT recorder_id FROM cameras WHERE id = ?", (row["camera_id"],)).fetchone()
+            cam = conn.execute("SELECT recorder_id, channel FROM cameras WHERE id = ?", (row["camera_id"],)).fetchone()
         # security review L6: the job downloads only from the recorder its files were searched on (stored in the payload; a row
         # from before falls back to the camera's). A camera that is gone or now belongs to another recorder fails the job: its
         # playback requests would otherwise be sent to a recorder they were never meant for.
@@ -656,7 +656,12 @@ class Worker:
         try:
             from .recorders import vendor_io
 
-            self._finish(job_id, d, payload, ok_files, row, ts=vendor_io.handles(source))
+            # COLOR-FOLLOWUP-2621: a Provision export is checked for the bad colour flag (COLOR-FLAG-2620) at its remux; the reading is
+            # kept for the stream its device request names (`streamType=main`, ProvisionPlayback.export_files' default) for health
+            ts = vendor_io.handles(source)
+            profile = "sub" if "streamType=sub" in (ok_files[0].playback_uri or "") else "main"
+            self._finish(job_id, d, payload, ok_files, row, ts=ts, fix_colour=ts and vendor_io.color_fix_on(source),
+                         stream_key=(rid, int(cam["channel"]), profile) if ts else None)
         except Exception as exc:
             free = free_bytes(settings)
             if (isinstance(exc, OSError) and _is_disk_full(exc)) or (free is not None and free < min_mb * MB):
@@ -712,12 +717,19 @@ class Worker:
         payload.media_type, payload.container, payload.remux, payload.note = "application/octet-stream", "unknown", "pending", ""
         return kept
 
-    def _finish(self, job_id: str, d: Path, payload: Payload, files: list[ExportFile], row: sqlite3.Row, ts: bool = False) -> None:
+    def _finish(self, job_id: str, d: Path, payload: Payload, files: list[ExportFile], row: sqlite3.Row, ts: bool = False,
+                fix_colour: bool = False, stream_key: tuple[str, int, str] | None = None) -> None:
+        """`fix_colour` / `stream_key` (COLOR-FOLLOWUP-2621): a Provision export (`ts`) is read for the bad colour flag of COLOR-FLAG-2620
+        file by file before its remux; with the recorder's colour fix on, an affected file is remuxed through the same lossless filter
+        as the live source (`-c:v copy` stays: no decode, no re-encode). `stream_key` names the stream for the health reading."""
         ff = ffmpeg_path()
         req_from, req_to = parse_utc(row["requested_from"]), parse_utc(row["requested_to"])
         first_start = parse_utc(files[0].start_at)
+        colour = _ColourCheck(fix_colour, stream_key) if ts else None
         if ts and not ff:
             # CR-025: without ffmpeg a Provision export is handed over as the MPEG-TS the device sent (clip.ts / a zip of .ts)
+            for f in files if colour is not None else ():  # COLOR-FOLLOWUP-2621: read only - without ffmpeg nothing rewrites the flag
+                colour.args_for(d / f"{payload.files.index(f):03d}.ps", read_only=True)
             self._deliver_ts(d, payload, files)
         elif ff:
             # CR-025 (owner, corrected 2026-10-04): Provision exports are remuxed to MP4 like Hikvision ones - the downloaded
@@ -726,7 +738,8 @@ class Worker:
             for f in files:
                 idx = payload.files.index(f)
                 src, mp4 = d / f"{idx:03d}.ps", d / f"{idx:03d}.mp4"
-                _ffmpeg(ff, ["-f", "mpegts" if ts else "mpeg", "-i", str(src), "-map", "0:v:0", "-map", "0:a:0?", "-c:v", "copy", "-c:a", "aac", "-ar", "8000", "-b:a", "32k", "-movflags", "+faststart", str(mp4)])
+                fix = colour.args_for(src) if colour is not None else []
+                _ffmpeg(ff, ["-f", "mpegts" if ts else "mpeg", "-i", str(src), "-map", "0:v:0", "-map", "0:a:0?", "-c:v", "copy", *fix, "-c:a", "aac", "-ar", "8000", "-b:a", "32k", "-movflags", "+faststart", str(mp4)])
                 f.state = "remuxed"
                 parts.append(mp4)
                 src.unlink(missing_ok=True)
@@ -744,6 +757,8 @@ class Worker:
             for p in parts + ([joined] if joined not in parts else []):
                 if p != clip:
                     p.unlink(missing_ok=True)
+            if colour is not None:
+                colour.read_output(clip)
             payload.output = clip.name
             payload.media_type = "video/mp4"
             payload.container = "mp4"
@@ -785,8 +800,9 @@ class Worker:
             "container": payload.container,
             "remux": payload.remux,
             "output": {"name": payload.output_name, "bytes": out.stat().st_size, "sha256": payload.sha256},
+            **({"colour": colour.manifest()} if colour is not None else {}),
             "notes": ["SHA-256 proves integrity since export, not authenticity against the camera (chapter 27).",
-                      *([GUESSED_NOTE_EN, GUESSED_NOTE_HE] if guessed else [])],
+                      *([GUESSED_NOTE_EN, GUESSED_NOTE_HE] if guessed else []), *(colour.notes() if colour is not None else [])],
             "created_at": now_iso(),
         }
         (d / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -840,6 +856,78 @@ def _is_disk_full(exc: OSError) -> bool:
     import errno
 
     return exc.errno in (errno.ENOSPC, getattr(errno, "EDQUOT", -1)) or getattr(exc, "winerror", None) in (39, 112)  # ERROR_HANDLE_DISK_FULL, ERROR_DISK_FULL
+
+
+COLOUR_FIXED_NOTE = ("The recorder marks this video with an invalid colour description (SPS VUI {vui}: identity / GBR on YCbCr 4:2:0), which "
+                     "some players show green and purple. The export rewrote the description to BT.709 (1/1/1) with ffmpeg's {filter} "
+                     "bitstream filter during the remux: no decode, no re-encode, the pixels are the recorder's.")
+COLOUR_KEPT_NOTE = ("The recorder marks this video with an invalid colour description (SPS VUI {vui}: identity / GBR on YCbCr 4:2:0), which some "
+                    "players show green and purple. {why}, so the description was kept as recorded.")
+COLOUR_KEPT_WHY = {"off": "The recorder's colour fix is off", "no_ffmpeg": "ffmpeg was not available to rewrite it"}
+
+
+class _ColourCheck:
+    """COLOR-FOLLOWUP-2621: the colour flag of one Provision export (COLOR-FLAG-2620). Each downloaded MPEG-TS file is read at its head
+    (services/video_vui.from_ts - PAT, PMT, the first SPS; no ffmpeg run, no device) before its remux. A file whose SPS carries the bad
+    flag is remuxed with the recorder's colour fix (vendor_io.color_fix_ffmpeg_args for the codec read from the FILE, never guessed)
+    when the fix is on; a clean or unreadable file is remuxed exactly as before. The reading also goes to the health evidence
+    (services/colour_evidence, `source`), and the manifest says what was found and done."""
+
+    def __init__(self, fix: bool, stream_key: tuple[str, int, str] | None) -> None:
+        self.fix = fix
+        self.key = stream_key
+        self.first: dict[str, Any] | None = None
+        self.read = self.bad = self.fixed = 0
+        self.filters: list[str] = []
+        self.output_vui: str | None = None
+
+    def args_for(self, src: Path, read_only: bool = False) -> list[str]:
+        from . import colour_evidence
+        from .recorders import vendor_io
+        from .video_vui import MAX_TS_BYTES, from_ts
+
+        try:
+            with open(src, "rb") as fh:
+                facts = from_ts(fh.read(MAX_TS_BYTES))
+        except OSError:
+            facts = None
+        if facts is None:
+            return []
+        self.read += 1
+        self.first = self.first or facts.as_dict()
+        colour_evidence.record(self.key, facts, "source")
+        if not facts.bad_colour:
+            return []
+        self.bad += 1
+        args = vendor_io.color_fix_ffmpeg_args(facts.codec) if self.fix and not read_only else []
+        if args:
+            self.fixed += 1
+            name = args[1].split("=", 1)[0]
+            if name not in self.filters:
+                self.filters.append(name)
+        return args
+
+    def read_output(self, clip: Path) -> None:
+        from .video_vui import from_mp4
+
+        try:
+            with open(clip, "rb") as fh:
+                facts = from_mp4(fh.read(4 << 20))  # +faststart: the moov box (and its avcC / hvcC) is at the front
+        except OSError:
+            facts = None
+        self.output_vui = facts.vui if facts is not None else None
+
+    def manifest(self) -> dict[str, Any]:
+        first = self.first or {}
+        return {"files_read": self.read, "codec": first.get("codec"), "stream_profile": first.get("profile"), "level": first.get("level"),
+                "source_vui": first.get("vui"), "bad_colour_files": self.bad, "fix": "on" if self.fix else "off", "fixed_files": self.fixed,
+                "filter": ",".join(self.filters) or None, "output_vui": self.output_vui}
+
+    def notes(self) -> list[str]:
+        vui = (self.first or {}).get("vui") or "?"
+        if self.fixed:
+            return [COLOUR_FIXED_NOTE.format(vui=vui, filter=" / ".join(self.filters))]
+        return [COLOUR_KEPT_NOTE.format(vui=vui, why=COLOUR_KEPT_WHY["no_ffmpeg" if self.fix else "off"])] if self.bad else []
 
 
 def _ffmpeg(ff: str, args: list[str], cwd: Path | None = None) -> None:

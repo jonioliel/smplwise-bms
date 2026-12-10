@@ -1,0 +1,699 @@
+"""COLOR-FOLLOWUP-2621: the follow-ups of COLOR-FLAG-2620 (the Provision recorders mark their YCbCr 4:2:0 video as identity / GBR in the
+SPS VUI, `0/0/0`, which browsers and players show green and purple).
+
+1. Exports: a Provision export's remux rewrites the colour description with the same lossless bitstream filter as the live source, when the
+   recorder's colour fix is on and the downloaded file carries the flag (H.264 and H.265; `-c:v copy` stays; snapshots unchanged).
+2. Health: a camera stream whose viewers get the flag while the fix is off or cannot apply is an orange warning (HEALTH-WARN-2620), read from
+   what the add-on already handles - the MSE init segment the live relay forwards and the export's head; no new poll.
+3. Registry: a Provision recorder's `encodeLevel` is its encoding setting, not the stream's profile; the registry says `profile: None`.
+
+The SPS below are from synthetic clips (ffmpeg lavfi testsrc, x264 / x265 / Intel QSV, made for this change), never from a recorder."""
+from __future__ import annotations
+
+import asyncio
+import json
+import shutil
+import sqlite3
+import subprocess
+import sys
+import time
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from smplwise.i18n import CATALOGUE, localize
+from smplwise.services import colour_evidence as ce
+from smplwise.services import exports as ex
+from smplwise.services import health_report, module_health, notify_sources, video_vui
+from smplwise.services.recorders import provision_isr_xml as px
+from smplwise.services.recorders import vendor_io
+from smplwise.test_reset import _RESETS
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "fixtures"))
+from fake_provision import settings_for  # noqa: E402
+
+HEB = "֐-׿"
+
+# ------------------------------------------------------------------------------------------------ synthetic SPS (NAL header included)
+
+SPS = {
+    # x264 High 5.1, VUI 0/0/0 (the recorders' flag) and 1/1/1 (BT.709, what the fix writes)
+    "h264_bad": ("h264", "67640033acb200f0044fcb80a10000030040000003004000000c83c60c92"),
+    "h264_709": ("h264", "67640033acb200f0044fcb80b501010140000003004000000c83c60c92"),
+    # libx264rgb High 4:4:4: matrix 0 is valid with chroma 3 (GBR really is GBR)
+    "h264_rgb": ("h264", "67f4001e919b281405ff1380b702020040000003004000000c83c58b6580"),
+    # constrained baseline without a colour description
+    "h264_none": ("h264", "6742c01ed900b0126c0440000003004000000c83c58b92"),
+    "h265_bad": ("h265", "420101016000000300900000030000030078a003c08010e596566924caf014200000030080000003008000000c84"),
+    "h265_709": ("h265", "420101016000000300900000030000030078a003c08010e596566924caf016a020202080000003008000000c84"),
+    # Intel QSV HEVC: 8 short-term RPS with inter prediction and long-term refs in the SPS
+    "h265_qsv_bad": ("h265", "420101214000000300900000030000030096a001402005a164149b91b01289e846ba6fcb8f5e627644e658fb01420000030028000003000800000300c840"),
+    # x265 Main 10 with scaling lists
+    "h265_m10_bad": ("h265", "42010102200000030090000003000003003fa005020169365959649395e0ad40000003010000030001000003001908"),
+}
+PPS = {"h264": bytes.fromhex("68ebe3cb22c0"), "h265": bytes.fromhex("4401c172b46240")}
+VPS = bytes.fromhex("40010c01ffff016000000300900000030000030078959809")
+
+
+def sps(name: str) -> bytes:
+    return bytes.fromhex(SPS[name][1])
+
+
+@pytest.mark.parametrize("name, profile, level, chroma, vui, bad", [
+    ("h264_bad", "high", "5.1", 1, "0/0/0", True),
+    ("h264_709", "high", "5.1", 1, "1/1/1", False),
+    ("h264_rgb", "high444", "3.0", 3, "2/2/0", False),
+    ("h264_none", "constrained_baseline", "3.0", 1, None, False),
+    ("h265_bad", "main", "4", 1, "0/0/0", True),
+    ("h265_709", "main", "4", 1, "1/1/1", False),
+    ("h265_qsv_bad", "main", "5", 1, "0/0/0", True),
+    ("h265_m10_bad", "main10", "2.1", 1, "0/0/0", True),
+])
+def test_sps_reading(name, profile, level, chroma, vui, bad):
+    codec = SPS[name][0]
+    f = video_vui.parse_sps(sps(name), codec)
+    assert f is not None
+    assert (f.codec, f.profile, f.level, f.chroma_format_idc, f.vui, f.bad_colour) == (codec, profile, level, chroma, vui, bad)
+    assert f.as_dict()["bad_colour"] is bad
+
+
+def test_sps_reader_refuses_what_is_not_an_sps():
+    assert video_vui.parse_sps(PPS["h264"], "h264") is None
+    assert video_vui.parse_sps(sps("h264_bad")[:6], "h264") is None  # cut short
+    assert video_vui.parse_sps(sps("h264_bad"), "h265") is None  # the other codec's header
+    assert video_vui.parse_sps(b"", "h264") is None
+    assert video_vui.parse_sps(b"\x67" + b"\xff" * 40, "h264") is None  # garbage never raises
+
+
+def _annexb(codec: str, sps_name: str, long_start: bool = True) -> bytes:
+    sc = b"\x00\x00\x00\x01" if long_start else b"\x00\x00\x01"
+    aud = b"\x09\xf0" if codec == "h264" else b"\x46\x01\x50"
+    head = [aud] + ([VPS] if codec == "h265" else []) + [sps(sps_name), PPS[codec]]
+    return b"".join(sc + n for n in head) + sc + (b"\x65\x88" if codec == "h264" else b"\x26\x01") + b"\x00" * 20
+
+
+@pytest.mark.parametrize("name", ["h264_bad", "h265_bad", "h265_qsv_bad"])
+def test_annexb_scanner_finds_the_sps_fed_in_any_pieces(name):
+    codec = SPS[name][0]
+    data = _annexb(codec, name)
+    whole = video_vui.from_annexb(data, codec)
+    assert whole is not None and whole.bad_colour
+    for step in (1, 2, 3, 7, 50):
+        sc = video_vui.AnnexBScanner(codec)
+        got = None
+        for i in range(0, len(data), step):
+            got = got or sc.feed(data[i:i + step])
+        assert got == whole, step
+    assert video_vui.from_annexb(_annexb(codec, name, long_start=False), codec) == whole
+    # an SPS not followed by another start code yet is not complete
+    cut = data[:data.index(sps(name)) + len(sps(name))]
+    assert video_vui.from_annexb(cut, codec) is None
+
+
+# ------------------------------------------------------------------------------------------------ MPEG-TS and MP4 heads built here
+
+def _ts_packets(pid: int, payload: bytes) -> bytes:
+    out, first, cc = b"", True, 0
+    while payload or first:
+        chunk, payload = payload[:184], payload[184:]
+        head = bytes([0x47, (0x40 if first else 0) | (pid >> 8), pid & 0xFF])
+        if len(chunk) < 184:
+            n = 183 - len(chunk)
+            af = bytes([n]) + (bytes([0]) + b"\xff" * (n - 1) if n else b"")
+            out += head + bytes([0x30 | cc]) + af + chunk
+        else:
+            out += head + bytes([0x10 | cc]) + chunk
+        first, cc = False, (cc + 1) & 0xF
+    return out
+
+
+def _section(table: bytes) -> bytes:
+    return b"\x00" + table + b"\x00\x00\x00\x00"  # pointer field, the table, a CRC the reader does not check
+
+
+def make_ts(codec: str | None, sps_name: str | None = None) -> bytes:
+    vpid, pmt = 0x100, 0x1000
+    pat_body = b"\x00\x01\xc1\x00\x00" + b"\x00\x01" + bytes([0xE0 | pmt >> 8, pmt & 0xFF])
+    pat = bytes([0x00, 0xB0, len(pat_body) + 4]) + pat_body
+    stype = {"h264": 0x1B, "h265": 0x24, None: 0x0F}[codec]  # 0x0F: AAC only
+    es = bytes([stype, 0xE0 | vpid >> 8, vpid & 0xFF, 0xF0, 0x00])
+    pmt_body = b"\x00\x01\xc1\x00\x00" + bytes([0xE0 | vpid >> 8, vpid & 0xFF, 0xF0, 0x00]) + es
+    pmt_t = bytes([0x02, 0xB0, len(pmt_body) + 4]) + pmt_body
+    out = _ts_packets(0, _section(pat)[:-4] + b"\x00" * 4) + _ts_packets(pmt, _section(pmt_t)[:-4] + b"\x00" * 4)
+    if codec and sps_name:
+        pes = b"\x00\x00\x01\xe0\x00\x00\x80\x00\x00" + _annexb(codec, sps_name)
+        out += _ts_packets(vpid, pes)
+    return out
+
+
+def _box(kind: bytes, body: bytes) -> bytes:
+    return (8 + len(body)).to_bytes(4, "big") + kind + body
+
+
+def make_init(codec: str, sps_name: str) -> bytes:
+    s = sps(sps_name)
+    if codec == "h264":
+        rec = bytes([1, s[1], s[2], s[3], 0xFF, 0xE1]) + len(s).to_bytes(2, "big") + s + b"\x01" + len(PPS["h264"]).to_bytes(2, "big") + PPS["h264"]
+        entry = _box(b"avc1", b"\x00" * 78 + _box(b"avcC", rec))
+    else:
+        arrays = [(32, VPS), (33, s), (34, PPS["h265"])]
+        rec = bytes([1]) + b"\x00" * 21 + bytes([len(arrays)]) + b"".join(bytes([0x80 | t]) + b"\x00\x01" + len(n).to_bytes(2, "big") + n for t, n in arrays)
+        entry = _box(b"hvc1", b"\x00" * 78 + _box(b"hvcC", rec))
+    return _box(b"ftyp", b"iso5\x00\x00\x02\x00iso5iso6mp41") + _box(b"moov", _box(b"trak", _box(b"stsd", b"\x00" * 8 + entry)))
+
+
+@pytest.mark.parametrize("name", ["h264_bad", "h264_709", "h265_bad", "h265_709", "h265_qsv_bad"])
+def test_ts_and_mp4_heads(name):
+    codec = SPS[name][0]
+    want = video_vui.parse_sps(sps(name), codec)
+    ts = make_ts(codec, name)
+    assert video_vui.ts_video(ts) == (0x100, codec)
+    assert video_vui.from_ts(ts) == want
+    assert video_vui.from_ts(b"\x00" * 3 + ts) == want, "a head that does not start on a packet boundary"
+    assert video_vui.from_mp4(make_init(codec, name)) == want
+
+
+def test_heads_without_readable_video():
+    assert video_vui.from_ts(make_ts(None)) is None and video_vui.ts_video(make_ts(None)) is None  # audio only
+    assert video_vui.from_ts(make_ts("h264")) is None  # the PMT but no video yet
+    assert video_vui.from_ts(b"") is None and video_vui.from_ts(b"\x47" * 500) is None
+    assert video_vui.from_mp4(b"") is None and video_vui.from_mp4(_box(b"ftyp", b"isom")) is None
+    init = make_init("h264", "h264_bad")
+    assert video_vui.from_mp4(init[:len(init) - 10]) is None, "a box cut short is not read"
+
+
+# ------------------------------------------------------------------------------------------------ item 1: the export's remux
+
+
+def test_ffmpeg_arguments_of_the_fix():
+    assert vendor_io.color_fix_ffmpeg_args("h264") == ["-bsf:v", "h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1"]
+    assert vendor_io.color_fix_ffmpeg_args("H.265") == ["-bsf:v", "hevc_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1"]
+    assert vendor_io.color_fix_ffmpeg_args("hevc") == vendor_io.color_fix_ffmpeg_args("h265")
+    for other in (None, "", "MJPEG", "MPEG4", "h266"):
+        assert vendor_io.color_fix_ffmpeg_args(other) == [], other
+    # the live source's go2rtc parameters are the same filter (COLOR-FLAG-2620)
+    assert vendor_io.color_fix_params("h264") == [f"raw={a}" for a in vendor_io.color_fix_ffmpeg_args("h264")]
+
+
+@pytest.mark.parametrize("extra, codec, state", [
+    ({}, "h264", "applies"),
+    ({"color_fix": "on"}, "h265", "applies"),
+    ({"color_fix": "off"}, "h264", "off"),
+    ({"go2rtc_source": "rtsp"}, "h264", "native"),
+    ({"go2rtc_source": "RTSP", "color_fix": "on"}, "h265", "native"),
+    ({}, None, "codec"),
+    ({}, "mjpeg", "codec"),
+])
+def test_live_fix_state_of_a_provision_recorder(settings, extra, codec, state):
+    assert vendor_io.color_fix_state(settings_for(settings, **extra), codec) == state
+
+
+def test_live_fix_state_of_another_vendor(settings):
+    assert vendor_io.color_fix_state(settings, "h264") == "vendor"  # Hikvision: its go2rtc sources are not built by vendor_io
+
+
+def _write(tmp_path: Path, name: str, data: bytes) -> Path:
+    p = tmp_path / name
+    p.write_bytes(data)
+    return p
+
+
+def test_colour_check_reads_each_file_and_asks_for_the_filter_only_when_it_helps(tmp_path):
+    key = ("nvr-1", 3, "main")
+    on = ex._ColourCheck(True, key)
+    assert on.args_for(_write(tmp_path, "a.ps", make_ts("h264", "h264_bad"))) == vendor_io.color_fix_ffmpeg_args("h264")
+    assert on.args_for(_write(tmp_path, "b.ps", make_ts("h265", "h265_bad"))) == vendor_io.color_fix_ffmpeg_args("h265"), \
+        "the codec is read from the FILE, never from the registry"
+    assert on.args_for(_write(tmp_path, "c.ps", make_ts("h264", "h264_709"))) == [], "a clean file is remuxed as before"
+    assert on.args_for(_write(tmp_path, "d.ps", b"not a transport stream")) == [], "an unreadable file is remuxed as before"
+    assert on.args_for(tmp_path / "missing.ps") == []
+    m = on.manifest()
+    assert (m["files_read"], m["bad_colour_files"], m["fixed_files"], m["fix"]) == (3, 2, 2, "on")
+    assert (m["codec"], m["source_vui"], m["filter"]) == ("h264", "0/0/0", "h264_metadata,hevc_metadata")
+    assert "rewrote the description to BT.709" in on.notes()[0]
+    assert ce.readings()[key]["source"]["vui"] == "1/1/1", "the latest file's reading is kept (c.ps)"
+
+    off = ex._ColourCheck(False, None)
+    assert off.args_for(_write(tmp_path, "e.ps", make_ts("h264", "h264_bad"))) == []
+    assert off.manifest()["fix"] == "off" and off.manifest()["bad_colour_files"] == 1 and off.manifest()["fixed_files"] == 0
+    assert "colour fix is off" in off.notes()[0]
+    no_ff = ex._ColourCheck(True, None)
+    no_ff.args_for(_write(tmp_path, "f.ps", make_ts("h264", "h264_bad")), read_only=True)
+    assert no_ff.fixed == 0 and "ffmpeg was not available" in no_ff.notes()[0]
+    assert ex._ColourCheck(True, None).notes() == []
+
+
+def test_the_remux_command_keeps_stream_copy(tmp_path, monkeypatch):
+    """The filter joins the TS -> MP4 remux; the video is still copied (no decoder, no encoder), the concat and the cut are unchanged."""
+    calls: list[list[str]] = []
+
+    def fake_ffmpeg(ff, args, cwd=None):
+        calls.append(args)
+        Path(args[-1]).write_bytes(b"\x00" * 64)
+
+    monkeypatch.setattr(ex, "_ffmpeg", fake_ffmpeg)
+    monkeypatch.setattr(ex, "ffmpeg_path", lambda: "ffmpeg")
+    d = tmp_path / "job"
+    d.mkdir()
+    files = [ex.ExportFile(name=f"f{i}", start_at="2026-10-04T09:00:00Z", end_at="2026-10-04T09:05:00Z", start_raw="", end_raw="", size=None, state="downloaded")
+             for i in range(2)]
+    (d / "000.ps").write_bytes(make_ts("h265", "h265_bad"))
+    (d / "001.ps").write_bytes(make_ts("h265", "h265_709"))
+    payload = ex.Payload(files=files, estimate_bytes=None, timezone="Asia/Jerusalem", coverage="full")
+    row = {"requested_from": "2026-10-04T09:00:00Z", "requested_to": "2026-10-04T09:05:00Z", "camera_id": "c1", "camera_name": "Gate"}
+    ex.WORKER._finish("j1", d, payload, files, row, ts=True, fix_colour=True, stream_key=("nvr-1", 1, "main"))
+    remux = [a for a in calls if a[:2] == ["-f", "mpegts"]]
+    assert len(remux) == 2
+    first, second = remux
+    i = first.index("-c:v")
+    assert first[i:i + 4] == ["-c:v", "copy", *vendor_io.color_fix_ffmpeg_args("h265")]
+    assert "-bsf:v" not in second and second[second.index("-c:v") + 1] == "copy"
+    assert not any(x in a for a in calls for x in ("libx264", "libx265", "-vf", "-filter:v", "-c:v:0"))
+    manifest = json.loads((d / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["colour"]["fixed_files"] == 1 and manifest["colour"]["bad_colour_files"] == 1 and manifest["colour"]["filter"] == "hevc_metadata"
+    assert manifest["source"]["kind"] == "provision-isr-rtsp-backup"
+
+
+def test_a_hikvision_export_has_no_colour_step(tmp_path, monkeypatch):
+    calls: list[list[str]] = []
+    monkeypatch.setattr(ex, "_ffmpeg", lambda ff, args, cwd=None: calls.append(args) or Path(args[-1]).write_bytes(b"\x00"))
+    monkeypatch.setattr(ex, "ffmpeg_path", lambda: "ffmpeg")
+    d = tmp_path / "job"
+    d.mkdir()
+    (d / "000.ps").write_bytes(make_ts("h264", "h264_bad"))
+    files = [ex.ExportFile(name="f", start_at="2026-10-04T09:00:00Z", end_at="2026-10-04T09:05:00Z", start_raw="", end_raw="", size=None)]
+    payload = ex.Payload(files=files, estimate_bytes=None, timezone="Asia/Jerusalem", coverage="full")
+    row = {"requested_from": "2026-10-04T09:00:00Z", "requested_to": "2026-10-04T09:05:00Z", "camera_id": "c1", "camera_name": "Gate"}
+    ex.WORKER._finish("j2", d, payload, files, row)
+    assert not any("-bsf:v" in a for a in calls)
+    assert "colour" not in json.loads((d / "manifest.json").read_text(encoding="utf-8"))
+    assert ce.readings() == {}
+
+
+# --------------------------------------------------------------------------- item 1 end to end: the real worker and the real ffmpeg
+
+FF = shutil.which("ffmpeg")
+
+
+def _synthetic_ts(path: Path, codec: str) -> None:
+    """A 2 s clip with the recorders' flag (0/0/0), made by ffmpeg here (testsrc; never a recorder's video)."""
+    enc = ["-c:v", "libx264"] if codec == "h264" else ["-c:v", "libx265", "-x265-params", "log-level=none"]
+    filt = "h264_metadata" if codec == "h264" else "hevc_metadata"
+    r = subprocess.run([FF, "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=10", "-frames:v", "20", *enc,
+                        "-pix_fmt", "yuv420p", "-bsf:v", f"{filt}=colour_primaries=0:transfer_characteristics=0:matrix_coefficients=0", "-f", "mpegts", str(path)],
+                       capture_output=True, text=True, timeout=120)
+    if r.returncode != 0:
+        pytest.skip(f"this ffmpeg cannot make a {codec} clip: {r.stderr[-200:]}")
+
+
+def _frame_hashes(path: Path) -> list[str]:
+    r = subprocess.run([FF, "-hide_banner", "-loglevel", "error", "-i", str(path), "-map", "0:v:0", "-f", "framemd5", "-"], capture_output=True, text=True, timeout=120)
+    assert r.returncode == 0, r.stderr
+    return [line.rsplit(",", 1)[1].strip() for line in r.stdout.splitlines() if line and not line.startswith("#")]
+
+
+@pytest.fixture()
+def pworld(settings, monkeypatch, request):
+    from fake_provision_playback import FakeProvisionPlayback
+
+    from smplwise.main import create_app
+    from smplwise.services import recordings
+    from smplwise.services.recorders import provision_isr as pisr
+    from smplwise.services.recorders import provision_playback as pp
+
+    pisr.clear_auth_cache()
+    pp.clear_caches()
+    recordings.invalidate()
+    fake = FakeProvisionPlayback()
+    fake.shape = "live"
+    fake.recordings = {1: [("2026-10-04 12:00:00", 600, "motion")]}
+    fake.install(monkeypatch)
+    s = settings_for(settings, auth="basic", osd_names=False, **getattr(request, "param", {}))
+    app = create_app(s)
+    with TestClient(app) as c:
+        deadline = time.monotonic() + 20
+        cam = None
+        while time.monotonic() < deadline and cam is None:
+            with app.state.db.connection(mode="read") as conn:
+                cam = conn.execute("SELECT id, capabilities_json FROM cameras WHERE recorder_id = 'nvr-1' AND channel = 1").fetchone()
+            time.sleep(0.05)
+        yield app, c, s, cam["id"]
+
+
+def _export(app, c, s, cid, src: Path, monkeypatch) -> tuple[dict, Path]:
+    monkeypatch.setattr(ex.WORKER, "downloader", lambda st, uri, dest, progress=None: shutil.copyfile(src, dest))
+    r = c.post("/api/v1/exports", json={"camera_id": cid, "from_at": "2026-10-04T09:00:00Z", "to_at": "2026-10-04T09:05:00Z"})
+    assert r.status_code == 201, r.text
+    job = r.json()["id"]
+    deadline = time.monotonic() + 90
+    state = None
+    while time.monotonic() < deadline:
+        with app.state.db.connection(mode="read") as conn:
+            state = conn.execute("SELECT state, error FROM export_jobs WHERE id = ?", (job,)).fetchone()
+        if state["state"] in ("done", "failed"):
+            break
+        time.sleep(0.1)
+    assert state is not None and state["state"] == "done", dict(state) if state else None
+    d = ex.job_dir(s, job)
+    return json.loads((d / "manifest.json").read_text(encoding="utf-8")), d / "clip.mp4"
+
+
+@pytest.mark.skipif(FF is None, reason="ffmpeg is not installed")
+@pytest.mark.parametrize("codec", ["h264", "h265"])
+def test_export_end_to_end_rewrites_the_flag_losslessly(pworld, tmp_path, monkeypatch, codec):
+    app, c, s, cid = pworld
+    src = tmp_path / f"src_{codec}.ts"
+    _synthetic_ts(src, codec)
+    assert video_vui.from_ts(src.read_bytes()).vui == "0/0/0"
+    manifest, clip = _export(app, c, s, cid, src, monkeypatch)
+    col = manifest["colour"]
+    assert (col["codec"], col["source_vui"], col["output_vui"], col["fixed_files"], col["fix"]) == (codec, "0/0/0", "1/1/1", 1, "on")
+    out = video_vui.from_mp4(clip.read_bytes()[:4 << 20])
+    assert out is not None and out.vui == "1/1/1" and not out.bad_colour and out.codec == codec
+    assert _frame_hashes(clip) == _frame_hashes(src), "the same decoded pictures: the bitstream was copied, not re-encoded"
+    assert any("BT.709" in n for n in manifest["notes"])
+    assert ce.readings()[("nvr-1", 1, "main")]["source"]["bad_colour"] is True
+
+
+@pytest.mark.skipif(FF is None, reason="ffmpeg is not installed")
+@pytest.mark.parametrize("pworld", [{"color_fix": "off"}], indirect=True)
+def test_export_with_the_fix_off_keeps_the_flag_and_health_warns(pworld, tmp_path, monkeypatch):
+    app, c, s, cid = pworld
+    src = tmp_path / "src.ts"
+    _synthetic_ts(src, "h264")
+    manifest, clip = _export(app, c, s, cid, src, monkeypatch)
+    assert manifest["colour"]["fix"] == "off" and manifest["colour"]["fixed_files"] == 0 and manifest["colour"]["output_vui"] == "0/0/0"
+    assert video_vui.from_mp4(clip.read_bytes()[:4 << 20]).vui == "0/0/0"
+    check = next(x for x in c.get("/api/v1/health/report").json()["checks"] if x["id"] == "video_colour")
+    assert (check["status"], check["level"]) == ("warn", "warning")
+    assert check["meta"]["reasons"] == ["off"] and check["meta"]["streams"][0]["stage"] == "source"
+    assert "תיקון צבעים בזרם" in check["detail"]
+
+
+# ------------------------------------------------------------------------------------------------ item 2: the evidence and the rule
+
+
+def test_stream_names_of_recorder_cameras_only():
+    assert ce.key_of("smplwise_nvr-1_ch5_main") == ("nvr-1", 5, "main")
+    assert ce.key_of("smplwise_nvr-12_ch11_sub_h264") == ("nvr-12", 11, "sub"), "a transcode variant counts for its camera stream"
+    for other in ("smplwise_ha_camera_x_ch1_main", "smplwise_pb_a_b_g1", "smplwise_cam_abc_main", "intercom_door_1", "", None,
+                  "smplwise_nvr-1_ch5_other", "xsmplwise_nvr-1_ch5_main"):
+        assert ce.key_of(other) is None, other
+
+
+def test_init_probe_reads_the_mse_init_segment_once():
+    p = ce.InitProbe("smplwise_nvr-1_ch2_main")
+    init = make_init("h264", "h264_bad")
+    assert p.feed(init[:40]) is True, "the init segment is not complete yet"
+    assert p.feed(init[40:]) is False, "found: the relay stops calling"
+    assert p.facts is not None and p.facts.bad_colour
+    assert ce.readings()[("nvr-1", 2, "main")]["delivered"]["vui"] == "0/0/0"
+    gives_up = ce.InitProbe("smplwise_nvr-1_ch3_sub")
+    assert [gives_up.feed(b"\x00" * 100) for _ in range(3)] == [True, True, False]
+    assert ("nvr-1", 3, "sub") not in ce.readings()
+    assert ce.InitProbe("smplwise_ha_cam_main").feed(init) is False and ce.InitProbe("smplwise_ha_cam_main").key is None
+
+
+def test_the_store_is_bounded_and_registered(monkeypatch):
+    monkeypatch.setattr(ce, "MAX_STREAMS", 2)
+    facts = video_vui.parse_sps(sps("h264_bad"), "h264")
+    for ch in range(1, 5):
+        ce.record(("nvr-1", ch, "main"), facts, "delivered")
+    ce.record(("nvr-1", 1, "main"), facts, "source")  # a stream already kept takes its other stage
+    ce.record(("nvr-1", 1, "main"), facts, "nonsense")
+    ce.record(None, facts, "source")
+    ce.record(("nvr-1", 1, "main"), None, "source")
+    assert sorted(ce.readings()) == [("nvr-1", 1, "main"), ("nvr-1", 2, "main")]
+    assert set(ce.readings()[("nvr-1", 1, "main")]) == {"delivered", "source"}
+    assert "smplwise.services.colour_evidence" in _RESETS
+    ce.reset()
+    assert ce.readings() == {}
+
+
+def _cams_db() -> sqlite3.Connection:
+    conn = sqlite3.connect(":memory:")
+    conn.row_factory = sqlite3.Row
+    conn.execute("CREATE TABLE cameras (id TEXT, recorder_id TEXT, channel INTEGER, alias TEXT, name_source TEXT, enabled INTEGER, sort_order INTEGER, capabilities_json TEXT)")
+    enc = lambda main, sub: json.dumps({"encoding": {"main": {"codec": main}, "sub": {"codec": sub}}})  # noqa: E731
+    conn.executemany("INSERT INTO cameras VALUES (?, ?, ?, ?, ?, ?, 0, ?)", [
+        ("c1", "nvr-1", 1, "Gate", "", 1, enc("H.264", "H.264")),
+        ("c2", "nvr-1", 2, None, "Lobby", 1, enc("H.265", "H.264")),
+        ("c3", "nvr-1", 3, None, "", 1, enc(None, None)),
+        ("c4", "nvr-1", 4, "Off", "", 0, enc("H.264", "H.264")),
+    ])
+    return conn
+
+
+def _facts(name: str) -> video_vui.StreamFacts:
+    return video_vui.parse_sps(sps(name), SPS[name][0])
+
+
+def test_findings_rule(settings):
+    conn = _cams_db()
+    prov = settings_for(settings)  # automatic colour fix: on for a Provision recorder
+    # a bad source reading the live fix applies to: nothing to say; a clean one: nothing either
+    ce.record(("nvr-1", 1, "main"), _facts("h264_bad"), "source")
+    ce.record(("nvr-1", 1, "sub"), _facts("h264_709"), "source")
+    assert ce.findings(conn, prov) == []
+    # the viewers still get it although the fix applies: pending
+    ce.record(("nvr-1", 1, "main"), _facts("h264_bad"), "delivered")
+    assert [(f["camera_id"], f["profile"], f["stage"], f["reason"]) for f in ce.findings(conn, prov)] == [("c1", "main", "delivered", "pending")]
+    # a clean delivered reading wins over a bad source one
+    ce.record(("nvr-1", 1, "main"), _facts("h264_709"), "delivered")
+    assert ce.findings(conn, prov) == []
+    # the export shows another codec than the registry (registry H.265, the stream H.264): the live fix is built for the wrong codec
+    ce.record(("nvr-1", 2, "main"), _facts("h264_bad"), "source")
+    assert [(f["camera_id"], f["name"], f["reason"]) for f in ce.findings(conn, prov)] == [("c2", "Lobby", "mismatch")]
+    ce.reset()
+    # the registry does not know the codec: the live fix cannot be built
+    ce.record(("nvr-1", 3, "main"), _facts("h265_bad"), "source")
+    assert [(f["name"], f["reason"]) for f in ce.findings(conn, prov)] == [("ערוץ 3", "codec")]
+    ce.reset()
+    ce.record(("nvr-1", 1, "main"), _facts("h264_bad"), "source")
+    assert [f["reason"] for f in ce.findings(conn, settings_for(settings, color_fix="off"))] == ["off"]
+    assert [f["reason"] for f in ce.findings(conn, settings_for(settings, go2rtc_source="rtsp"))] == ["native"]
+    assert [f["reason"] for f in ce.findings(conn, settings)] == ["vendor"]
+    # a disabled camera, a camera that is gone, another recorder's channel: skipped
+    ce.record(("nvr-1", 4, "main"), _facts("h264_bad"), "delivered")
+    ce.record(("nvr-1", 9, "main"), _facts("h264_bad"), "delivered")
+    ce.record(("nvr-7", 1, "main"), _facts("h264_bad"), "delivered")
+    assert [f["camera_id"] for f in ce.findings(conn, settings)] == ["c1"]
+    one = ce.findings(conn, settings)[0]
+    assert set(one) == {"camera_id", "name", "recorder_id", "channel", "profile", "stage", "codec", "stream_profile", "level", "vui", "reason"}
+
+
+def test_health_check_and_summary_are_an_orange_warning_in_both_languages(settings):
+    conn = _cams_db()
+    s = settings_for(settings, color_fix="off")
+    assert health_report._colour_check(s, conn) is None, "nothing read: no check at all"
+    for ch in (1, 2):
+        ce.record(("nvr-1", ch, "main"), _facts("h264_bad" if ch == 1 else "h265_bad"), "source")
+    check = health_report._colour_check(s, conn)
+    assert check is not None and check["id"] == "video_colour" and check["status"] == "warn"
+    from smplwise.services import health_levels
+
+    health_levels.add_levels([check])
+    assert check["level"] == "warning"
+    assert check["meta"]["reasons"] == ["off"] and [x["camera_id"] for x in check["meta"]["streams"]] == ["c1", "c2"]
+    he, en = str(check["detail"]), localize(check["detail"], "en")
+    assert "Gate (זרם ראשי): תיקון הצבעים כבוי" in he and "הגדרות › חיבורים › המקליט › הגדרות מתקדמות › תיקון צבעים בזרם" in he
+    assert "Gate (main stream): the colour fix is off" in en and "Settings › Connections › the recorder › Advanced settings › Fix stream colour metadata" in en
+    assert not any("֐" <= ch <= "׿" for ch in en.replace("Gate", "")), en
+    assert localize(check["label"], "en") == "Video colours"
+
+
+def test_many_cameras_are_counted_and_actions_are_not_repeated(settings):
+    conn = sqlite3.connect(":memory:")
+    conn.row_factory = sqlite3.Row
+    conn.execute("CREATE TABLE cameras (id TEXT, recorder_id TEXT, channel INTEGER, alias TEXT, name_source TEXT, enabled INTEGER, sort_order INTEGER, capabilities_json TEXT)")
+    enc = json.dumps({"encoding": {"main": {"codec": "H.265"}}})
+    conn.executemany("INSERT INTO cameras VALUES (?, 'nvr-1', ?, ?, '', 1, 0, ?)", [(f"c{i}", i, f"Cam {i}", enc) for i in range(1, 10)])
+    for i in range(1, 10):
+        ce.record(("nvr-1", i, "main"), _facts("h264_bad"), "source")  # registry H.265, the export H.264: mismatch on every camera
+    check = health_report._colour_check(settings_for(settings), conn)
+    en = localize(check["detail"], "en")
+    assert "and 3 more" in en and en.count("Run camera discovery") == 1 and check["meta"]["reasons"] == ["mismatch"]
+
+
+def test_the_summary_item_is_a_warning_and_never_a_notification(client: TestClient, settings):
+    client.get("/api/v1/me")
+    cam = client.post("/api/v1/cameras", json={"channel": 5, "alias": "Yard"})
+    assert cam.status_code in (200, 201), cam.text
+    ce.record(("nvr-1", 5, "main"), _facts("h264_bad"), "delivered")
+    summ = client.get("/api/v1/health/summary").json()
+    item = next(i for i in summ["items"] if i["id"] == "video_colour")
+    assert (item["status"], item["level"]) == ("warn", "warning")
+    assert item["label"] == "צבעי הווידאו של 1 מצלמות עלולים להיראות שגויים (ירוק וסגול) — הפרטים בבריאות המערכת"
+    assert summ["banner_warnings"] is False, "a warning shows no banner unless the administrator asked for it (HEALTH-WARN-2620)"
+    assert "video_colour" not in notify_sources.HEALTH_ITEMS, "a colour flag never raises a bell notice"
+    report = client.get("/api/v1/health/report").json()
+    check = next(x for x in report["checks"] if x["id"] == "video_colour")
+    assert check["level"] == "warning" and check["meta"]["reasons"] == ["vendor"]
+    assert dict(module_health.MODULES)["video"].count("video_colour") == 1
+    assert client.put("/api/v1/me/prefs", json={"ui.lang": "en"}).status_code == 200
+    item_en = next(i for i in client.get("/api/v1/health/summary").json()["items"] if i["id"] == "video_colour")
+    assert item_en["label"].startswith("The video colours of 1 cameras may look wrong")
+    check_en = next(x for x in client.get("/api/v1/health/report").json()["checks"] if x["id"] == "video_colour")
+    assert not any("֐" <= ch <= "׿" for ch in check_en["detail"] + check_en["label"]), check_en
+
+
+def test_every_new_text_has_both_languages_with_the_same_slots():
+    import re
+
+    keys = [k for k in CATALOGUE if k.startswith(("health.colour.", "health.sum.video_colour"))]
+    assert len(keys) == 19, keys  # label, meaning, item, 2 streams, 6 reasons, more, 5 actions, 2 summary labels
+    for k in keys:
+        he, en = CATALOGUE[k]["he"], CATALOGUE[k]["en"]
+        assert re.search(f"[{HEB}]", he) or k == "health.colour.item", k
+        assert en and not re.search(f"[{HEB}]", en), k
+        assert sorted(re.findall(r"\{(\w+)\}", he)) == sorted(re.findall(r"\{(\w+)\}", en)), k
+    for r in health_report.REASON_ORDER:
+        assert f"health.colour.reason.{r}" in CATALOGUE
+        assert f"health.colour.action.{health_report.ACTION_OF.get(r, r)}" in CATALOGUE
+
+
+# ------------------------------------------------------------------------------------------------ item 2: the relay and the live route
+
+
+def test_relay_hands_binary_frames_to_the_observer_unchanged():
+    import websockets
+
+    init, media = make_init("h264", "h264_bad"), [b"\x01" * 1000, b"\x02" * 2000]
+
+    class Browser:
+        def __init__(self):
+            self.got: list[bytes | str] = []
+
+        async def send_bytes(self, b):
+            self.got.append(b)
+
+        async def send_text(self, t):
+            self.got.append(t)
+
+        async def receive(self):
+            await asyncio.sleep(3600)
+
+    async def go(observer):
+        async def handler(ws):
+            await ws.send('{"type":"mse","value":"video/mp4; codecs=\\"avc1.640033\\""}')
+            for m in (init, *media):
+                await ws.send(m)
+
+        async with websockets.serve(handler, "127.0.0.1", 0) as server:
+            port = server.sockets[0].getsockname()[1]
+            browser = Browser()
+            from smplwise.services.relay import relay_ws
+
+            reason = await relay_ws(browser, f"ws://127.0.0.1:{port}/api/ws?src=x", {}, lambda n: None, on_bytes=observer)
+            return reason, browser.got
+
+    seen: list[bytes] = []
+    probe = ce.InitProbe("smplwise_nvr-1_ch7_main")
+
+    def observer(b):
+        seen.append(b)
+        return probe.feed(b)
+
+    reason, got = asyncio.run(go(observer))
+    assert reason == "upstream_closed" and got[1:] == [init, *media], "every frame reaches the browser, in order and unchanged"
+    assert seen == [init], "the observer stops after the init segment"
+    assert ce.readings()[("nvr-1", 7, "main")]["delivered"]["bad_colour"] is True
+
+    def boom(b):
+        raise RuntimeError("an observer bug")
+
+    reason, got = asyncio.run(go(boom))
+    assert reason == "upstream_closed" and got[1:] == [init, *media], "an observer that raises never breaks the relay"
+
+
+@pytest.fixture
+def live(settings, monkeypatch):
+    from smplwise.main import create_app
+    from smplwise.routers import media
+
+    s = replace(settings, nvr_host="nvr.local", nvr_user="u", nvr_password="p", go2rtc_url="http://go2rtc.test:1984")
+    app = create_app(s)
+    c = TestClient(app)
+    cam = c.post("/api/v1/cameras", json={"channel": 5, "alias": "ch5"}).json()
+
+    class FakeGo2rtc:
+        def __init__(self, *a, **k):
+            pass
+
+        def list_streams(self):
+            return {}
+
+        def ensure_stream(self, name, src, check=None):
+            return "created"
+
+        def ws_url(self, name):
+            return f"ws://go2rtc.test/api/ws?src={name}"
+
+        def ws_headers(self):
+            return {}
+
+    monkeypatch.setattr(media.g2, "Go2rtc", FakeGo2rtc)
+    calls: list[dict] = []
+
+    async def relay(websocket, upstream_url, headers, on_down, should_stop=None, on_text=None, **kw):
+        calls.append({"src": upstream_url.rsplit("src=", 1)[1], **kw})
+        if kw.get("on_bytes"):
+            kw["on_bytes"](make_init("h265", "h265_bad"))
+        return "client_closed"
+
+    monkeypatch.setattr(media, "relay_ws", relay)
+    yield c, cam, calls
+
+
+def test_the_live_route_reads_the_init_segment_of_a_recorder_camera(live):
+    c, cam, calls = live
+    with c.websocket_connect(f"/api/v1/media/live/{cam['id']}/ws?profile=main&mode=mse"):
+        pass
+    deadline = time.monotonic() + 5
+    while not calls and time.monotonic() < deadline:
+        time.sleep(0.02)
+    assert calls and calls[0]["src"] == "smplwise_nvr-1_ch5_main" and "on_bytes" in calls[0]
+    reading = ce.readings()[("nvr-1", 5, "main")]["delivered"]
+    assert (reading["codec"], reading["vui"], reading["bad_colour"]) == ("h265", "0/0/0", True)
+
+
+# ------------------------------------------------------------------------------------------------ item 3: the registry's profile
+
+
+def test_registry_profile_is_the_streams_not_the_setting():
+    assert px.registry_profile_fields("baseline") == {"profile": None, "profile_setting": "baseline"}
+    entry = vendor_io._registry_entry({"codec": "H.264", "codec_raw": "h264", "profile": "baseline", "gop": 50, "webrtc": "unknown",
+                                       "webrtc_reason": "b_frames_unknown"})
+    assert entry["profile"] is None and entry["profile_setting"] == "baseline"
+    assert (entry["codec"], entry["gov_length"], entry["source"], entry["webrtc"], entry["reason"]) == ("H.264", 50, "provision_isr", "unknown", "b_frames_unknown")
+    # the verdict never read it (live 2026-10-04: baseLine reported for a High stream)
+    assert px.webrtc_verdict("H.264", "baseline") == px.webrtc_verdict("H.264", None) == px.webrtc_verdict("H.264", "high")
+
+
+def test_discovery_and_the_encoding_editor_after_the_registry_fix(pworld):
+    app, c, s, cid = pworld
+    with app.state.db.connection(mode="read") as conn:
+        row = conn.execute("SELECT * FROM cameras WHERE id = ?", (cid,)).fetchone()
+    enc = json.loads(row["capabilities_json"])["encoding"]
+    # the fake recorder: main H.265 "mainProfile", sub H.264 "baseLine" (what the real units report whatever they send)
+    assert enc["main"]["profile"] is None and enc["main"]["profile_setting"] == "main"
+    assert enc["sub"]["profile"] is None and enc["sub"]["profile_setting"] == "baseline"
+    assert (enc["main"]["codec"], enc["sub"]["codec"]) == ("H.265", "H.264"), "the codecs (what the live fix reads) are unchanged"
+    from smplwise.services import nvr_settings
+
+    shown = {x["role"]: x["profile"] for x in nvr_settings._registry_streams(row, 1)}
+    assert shown == {"main": "main", "sub": "baseline"}, "the encoding editor's offline view still shows the recorder's setting"
+
+
+def test_registry_encoding_of_a_written_item_carries_the_setting_aside():
+    from smplwise.services.recorders.provision_isr import ProvisionIsrAdapter
+
+    item = ("<item id=\"0\"><name><![CDATA[rtsp://h/chID=1&streamType=main]]></name><resolution>2592x1520</resolution><frameRate>25</frameRate>"
+            "<bitRateType>VBR</bitRateType><maxBitRate>4096</maxBitRate><encodeType>h264</encodeType><encodeLevel>baseLine</encodeLevel>"
+            "<quality>higher</quality><GOP>50</GOP></item>")
+    parsed = ProvisionIsrAdapter.parse_element(item)
+    assert parsed["profile"] == "baseline", "the adapter's own reading (the encoding editor) keeps the setting as its profile"
+    reg = ProvisionIsrAdapter.registry_encoding(item)
+    assert reg is not None and reg["codec"] == "H.264" and reg["profile"] is None and reg["profile_setting"] == "baseline"

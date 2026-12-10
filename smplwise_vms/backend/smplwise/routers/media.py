@@ -612,10 +612,17 @@ async def _live_relay(
         # the shared fixed code (services/relay.sanitize_upstream_frame); a route with its own rule passes one built on it
         return (on_text or sanitize_upstream_frame)(text)
 
+    # COLOR-FOLLOWUP-2621: the SPS of the MSE init segment go2rtc sends first says whether this viewer receives the bad colour flag
+    # (services/colour_evidence.py; a recorder camera's stream only, read once, a few KB, never a frame kept)
+    from ..services.colour_evidence import InitProbe
+
+    colour_probe = InitProbe(name)
+
     reason = "ended"
     try:
         await run_in_threadpool(_audit, "video.live.start", {"session": session.id, "stream": name, **(extra or {})})
-        reason = await relay_ws(websocket, client.ws_url(name), client.ws_headers(), on_down, should_stop=lease.should_stop, on_text=observed_text)
+        probe_kw = {"on_bytes": colour_probe.feed} if colour_probe.key is not None else {}
+        reason = await relay_ws(websocket, client.ws_url(name), client.ws_headers(), on_down, should_stop=lease.should_stop, on_text=observed_text, **probe_kw)
         if lease.lost:
             reason = "access_lost"
         # T074: `answer N ms` appended (WebRTC media flows outside this socket, so its first media is "-"; the answer is the
