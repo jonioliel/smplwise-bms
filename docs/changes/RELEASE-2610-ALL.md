@@ -176,3 +176,53 @@ NOT_RUN on the PC: the runner (build:addon, pixel lane, the gate), the full back
   the head within 20 commits / 36 h / 40 product files"), so the FULL tier: `GATE_BACKEND_SHARDS=3 GATE_PW_SLOTS=6
   ~/gate2/release_gate2.sh release/2610-all --full` at `37b986ac9`, started 23:03 runner time, limit 300 min, estimate 164-194 min.
   Log `~/smplwise-results/gate2_2610_run2610r1.log`, reports `gate_release-2610-all_37b986ac9.{json,md,gate2.md}`.
+
+## 9. Gate run 2610r1 (full tier at `37b986ac9`) and its fix (10.12)
+
+**Verdict: FAIL** (engine `fail`, tier L, 160 min 57 s, 23:02-01:43 runner time; report
+`~/smplwise-results/gate_release-2610-all_37b986ac9.{md,json,gate2.md}`). Hard failures 0; frontend, pixel (526 passed), visual (72
+passed), dev, fixture and preview lanes: 0 failures. **5 backend tests failed twice** (in the run and again alone). **Flaky: 47**
+(failed once, passed alone): 39 backend (`test_wiskey_pkg_2590` 21, `test_wiskey_feed_2600` 10, `test_util3_replace_2571` 2, `test_wiskey_feed_ssrf_2600` 2, one each in `test_tickets_public_server`, `test_tickets_monitor`, `test_provision_sec2590`, `test_gate_speed`) and 8 preview specs. Backend 48,272 passed.
+
+All five come from AKUVOX-READONLY-2610 (row 4). None is a product defect: the code keeps every safety property the old tests pinned;
+four tests pinned an object identity the approved read-only design deliberately changed, and one list missed the row's new scanners.
+
+| # | test | cause | decision and fix |
+|---|---|---|---|
+| 1 | `test_door_engine_live_2310::test_install_makes_the_live_engine_the_process_engine_and_uninstall_restores` | `door_windows_engine.emergency_engine()` now hands every emergency engine out inside `ReadOnlyEmergency` (review finding 5: the per-door send refuses a read-only station). `emergency_engine(None) is eng` compared the guard with the live engine | **Test updated, intent kept.** The installed engine is asserted to be the one INSIDE the guard (`_inner is eng`, the guard asserted present); installing twice keeps the one engine; added: with no read-only station known the guard passes `apply` / `release` through unchanged to the live engine (fake join, the v2 engine receives both calls) and passes `simulated`, `lock_supported`, `open_supported`, `new_request_per_attempt` through (`door_emergency.v2_new_attempts` still true); after `uninstall` the factory **is** the original `_emergency_engine` again (stronger than before) and the engine inside the guard is `WiskeyEmergencyEngine` |
+| 2 | `test_door_engine_live_2310::test_nothing_is_installed_when_the_emergency_flag_is_off_or_the_permit_is_missing` | Same wrapper. The safety assertions held (`install()` returned None with the flag off and with the permit missing); only the final `isinstance(emergency_engine(None), WiskeyEmergencyEngine)` met the guard | **Test updated, intent kept.** Both `install() is None` assertions unchanged; added: `_INSTALLED` stays None and the factory is still the original (nothing was replaced); the engine inside the guard is `WiskeyEmergencyEngine` |
+| 3 | `test_wkcap_295::test_the_door_emergency_dispatcher_and_its_constants_are_not_changed_by_this_branch` | Same wrapper: `emergency_engine(None) is eng` after `wiskey_emergency_direct.install(eng)`. The constants line passed (`DW09_OPEN_RETRY_AFTER_UNKNOWN is False`, `LIVE_ENGINE_BUILT is False`) - neither constant changed | **Test updated, intent kept.** The constants assertion is unchanged; the installed Direct engine is the one inside `ReadOnlyEmergency`; added: an OPEN through the guard reaches the Direct engine unchanged (its own `refused relay_map_missing`, nothing sent, no intent row) |
+| 4 | `test_wiskey_owner26_callers_297::test_the_live_program_engine_delegates_to_the_native_commands_through_the_installed_join` | `window_engine()` wraps every engine that may send in `ReadOnlyWindows` (only the tier-D `PreparedEngine` is handed out bare) | **Test updated, intent kept.** The program engine inside the guard is `WiskeyProgramEngine` (`tier` "program" passes through); added: a read through the guard reaches the same native `technical_program_list` command over the installed join. The permit refusal above it is unchanged |
+| 5 | `test_gate_always_run::test_every_package_scanner_is_listed_or_reviewed` | AKUVOX-READONLY-2610 added three tests that walk `services/` / `routers/` (AST ratchets): `test_akuvox_readonly_ratchet_2610.py`, `test_akuvox_readonly_round2_2610.py` (M4), `test_akuvox_readonly_round3_2610.py` (L4 / L6). Not FOLLOWUPS-2610 | **List updated** (`tests/gate_always_run.json`, `backend`): all three really walk the package, so they run in every gate from now on |
+
+No product code changed: `door_windows_engine.py`, `door_engine_live.py`, `door_emergency.py`, `wiskey_emergency_direct.py` and
+`akuvox_readonly.py` are as reviewed. The guard's refusals themselves (an Akuvox station refused `station_read_only`, nothing sent; a
+hold-open release allowed as a removal; a lock-secure release refused) stay covered by `test_akuvox_readonly_review_2610` and the round
+2 / 3 suites.
+
+Why the row's own checks missed them: AKUVOX-READONLY-2610 ran its Akuvox groups and a named list of emergency / door-window suites
+(its section 7: `test_door_emergency`, `test_capemergency*`, `test_wkr5_295_emergency`, ...), but not the older suites that pin the
+engine factories' identity (`test_door_engine_live_2310`, `test_wkcap_295`, `test_wiskey_owner26_callers_297`), and not
+`test_gate_always_run`. The PC sweep below is grep-driven instead of hand-picked.
+
+### 9.1 PC results (venv `C:\cloude\smplwisebms\.venv`, `SW_WIRE_STRICT=1`)
+
+| run | command | result |
+|---|---|---|
+| the 5 failures, before the fix | `pytest tests/test_door_engine_live_2310.py tests/test_wkcap_295.py::<constants test> tests/test_wiskey_owner26_callers_297.py::<program engine test> tests/test_gate_always_run.py` | exit 1: the same 5 failed (reproduced on the PC) |
+| the four changed files, after | `pytest tests/test_door_engine_live_2310.py tests/test_wkcap_295.py tests/test_wiskey_owner26_callers_297.py tests/test_gate_always_run.py` | exit 0, 104 passed |
+| grep-driven sweep: every backend test naming `door_windows_engine`, `door_engine_live`, `emergency_engine`, `WiskeyProgramEngine`, `door_dispatch` or `akuvox` (42 files) + `test_gate_always_run.py` | three pytest processes, 15 / 14 / 14 files | 912 passed, 3 xfailed, **1 failed**: `test_owner30_doors.py::test_absolute_budget_clamps_rpc_and_removes_sync_margin` (asserts every RPC of a 0.12 s budget scope gets a remaining time > 0) |
+| that one again, alone | same test, 3 runs | 1 passed, 2 failed (11 s per run: the scope's 0.12 s is spent before the first call on this PC). Not caused by this change or by 2.61: neither the test, `wiskey_capture_direct.py` nor `wiskey_call_budget.py` changed since before 2.60, and it passed in gate run 2610r1 on the runner. Recorded as a PC timing sensitivity, not fixed here |
+| Hikvision regression probes of the Akuvox review round 3 (`test_r3_c*`, C1-C10 with their parametrisations) | `private/planning/akuvox_2610_probes/test_review_akx_round3.py -k test_r3_c` on a `git archive` copy of `36ea26d3f` (the probe file is never committed) | exit 0, **26 passed** |
+
+The sweep files: test_akuvox_readonly_2610, _grants_worker_2610, _ratchet_2610, _review_2610, _round2_2610, _round3_2610,
+_round3_handoff_2610, _writes_2610, test_audited_refusals_sa2_04, test_capemergency2_295, test_capemergency_295, test_door_emergency,
+test_door_emergency_retry_open_295, test_door_emergency_roles_emrole_295, test_door_engine_live_2310, test_doorwin2_review2,
+test_doorwin_api, test_doorwin_watch, test_doorwrite_297, test_f3a_doorwin_dw03_295, test_f3a_doorwin_dw05_295,
+test_fake_doorwin_closed_rule_sr1, test_fix_wa3_2572, test_fix_wiskey2_2570, test_followups_2610, test_owner30_doors,
+test_settings_patch_audit_order, test_smallfix_safety_2580, test_smallfixa_wiskey_switches_295, test_splitswitch2_297,
+test_splitswitch_297, test_t06_admission_295, test_t06_work_states_297, test_wiskey_join_live_2382, test_wiskey_nofallback_2520,
+test_wiskey_owner26_callers_297, test_wiskey_pkg_2590, test_wiskey_rc4_deadline_2310, test_wkcap_295, test_wkr5_295_bdg,
+test_wkr5_295_emergency, test_wxd10_door_jobs, test_gate_always_run.
+
+NOT_RUN on the PC: the full backend suite, every frontend lane (nothing frontend changed).

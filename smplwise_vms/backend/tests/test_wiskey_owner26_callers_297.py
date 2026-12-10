@@ -142,7 +142,12 @@ def test_the_live_program_engine_delegates_to_the_native_commands_through_the_in
     assert e.value.kind == "not_permitted" and len(port.calls) == 1
     monkeypatch.setattr(dwe, "GO_LIVE_PERMITTED", True)
     monkeypatch.setattr(dwe, "LIVE_ENGINE_BUILT", True)  # inside this test only
-    assert isinstance(dwe.window_engine(None), dwe.WiskeyProgramEngine)
+    # RELEASE-2610-ALL gate run 2610r1: AKUVOX-READONLY-2610 hands every engine that may send out behind `ReadOnlyWindows`; the live
+    # program engine is the one inside the guard, and with no read-only station known a read passes through to the same native command
+    handed = dwe.window_engine(None)
+    assert isinstance(handed, dwe.ReadOnlyWindows) and isinstance(handed._inner, dwe.WiskeyProgramEngine) and handed.tier == "program"
+    assert handed.read("entry-1", 1).revision == 2
+    assert port.calls == [(wpd.LIST, {"station_id": "entry-1"})] * 2
 
 
 # ======================================================================================================================================
