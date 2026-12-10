@@ -131,6 +131,25 @@ Read as a timing flake under load; to be watched in the runner gate. The fronten
 Against the expectation of the brief: the release consistency failures are "one version everywhere" (from the kept DRAFT mark) and the
 missing tag; the "UI built from older sources" rows are warnings while the head is a DRAFT, not failures.
 
+### 4.2 After HEALTH-WARN, COLOR-FLAG, NVR-PUSH-AUTOCONF, CAMWALL-FILL and XBROWSER-FIX
+
+Same PC and settings. The PC was heavily loaded by other work (pytest group H1 took 4 h 26 min for 857 tests; less than 1 GB free RAM
+at times), so the frontend chain ran once per merge step, not per row.
+
+| step / tree | check | result |
+|---|---|---|
+| after merges 5-7 (`002516403`) | tsc app / tests / scripts, lint, lazy-tags-check, design ratchet, `i18n_missing_keys --ratchet`, `i18n_backend_errors`, vite build, bundle budget | all exit 0 except **`unused-exports --enforce` exit 1**: one new file-local export `BannerTone` (HEALTH-WARN) - fixed `fd8cf0932`, re-run OK (tsc app and eslint on the file exit 0). Entry 644,698 B gzip |
+| same | unit specs: `unit-health-warn-2620`, `unit-module-health-2610`, `unit-recorder-push-apply-2620` (its last English-string change re-run here), `unit-recorder-push-help-2600`, `unit-provision-push-setup-2590`, the 11 `unit-i18n-*` | 137 passed, **1 failed**: `unit-i18n-api-2442` "completeness: msg/api-core" (unused `'לתשומת לב'`, HEALTH-WARN) - fixed `3394be48b`; re-run of the 11 `unit-i18n-*` + `unit-health-warn-2620`: 104 passed |
+| same | pytest H1 (50 files): `test_health_*`, `test_provision_*`, `test_recorder_health*`, `test_module_health_2610`, `test_notify_sources`, `test_notify_core`, `test_user_prefs`, settings (`test_settings_patch_audit_order`, `test_setting_callers_2440`, `test_setting_value_parity`, `test_docs_settings_2550`, `test_secfix_restore_settings_2520`, `test_settings_nav_pref`), `test_singletons_registered`, `test_nvr_less`, `test_installation_capabilities`, `test_onboarding_2530`, `test_ui_lang_pref`, `test_tabs_mode`, `test_nvr_push_autoconf_2620`, `test_gate_always_run` | exit 0, **857 passed** |
+| same | pytest H2 (45 files): `test_wire_*`, `test_media`, `test_media_api`, `test_video_services_2431`, `test_video_transport_2400`, `test_live_socket_caps_2440`, `test_live_h265`, `test_webrtc_reach_2590`, `test_i18n_backend_2490*`, `test_i18n_runtime_errors_2520`, `test_i18n_errors_en_2520`, `test_color_flag_2620`, `test_autosync`, `test_playback_*`, `test_go2rtc_*`, `test_stream_codecs` | exit 0, **900 passed, 1 skipped** |
+| same | `scripts/api_inventory.py` | 1992 routes (the one new route), version 2.62.0 |
+| after CAMWALL-FILL (`f727e63c5`) | the frontend chain above | all exit 0 (unused-exports OK, px-literal 25503); entry 645,071 B gzip |
+| same | unit specs (17): `unit-camwall-*` (3), `unit-wall-*` (11), `unit-kiosk-idle`, `unit-followups-2610`, `unit-recorder-push-apply-2620`, `unit-health-warn-2620` | exit 0, **292 passed** |
+| same | pytest: `test_camwall_*`, `test_settings*`, `test_setting_*`, `test_docs_settings_2550`, `test_secfix_restore_settings_2520`, `test_gate_always_run`, `test_wire_drift_2550`, `test_wire_ratchet_2480`, `test_version`, `test_release_notes_marker`, `test_health_warn_2620`, `test_color_flag_2620`, `test_nvr_push_autoconf_2620` | exit 0, **214 passed** |
+| after XBROWSER-FIX (`929a49ff7`) | the frontend chain above | all exit 0 (lazy tags: 2109 files, eager 373, notInEntry 46; unused-exports OK; px-literal 25502); entry **646,147 B gzip** (23,853 under 670,000) |
+| same | unit specs (22): `unit-xbrowser-fix-2620`, `unit-modal-stack-guard-2442`, `unit-review-2610-lows`, `unit-entry-diet-2610`, `unit-health-warn-2620`, `unit-sw-lang-2520`, `unit-designtokens-297`, `unit-akuvox-open-2620`, `unit-android-download`, `unit-settings-index`, the 11 `unit-i18n-*`, `unit-pwa*` | exit 0, **183 passed** |
+| runner build at `6af194654` | `npm run build:addon`, `bundle-budget --dir ../smplwise_vms/www --enforce`, `release_check.py` | rc 0; entry 646,099 B gzip; release_check FAIL only "one version everywhere" (DRAFT head) and the tag; rebuilt UI committed as `11de1cfd3` (tree `40cb691c0` equal on both sides) |
+
 ## 5. Owner answers 10.12 (AKUVOX-OPEN-2620 section 4)
 
 - Q1 = a: an emergency OPEN / lock-secure at a station whose capabilities were not read yet keeps going through. No change; the item 3
