@@ -1730,7 +1730,7 @@ export const en = {
   'לפי המקסימום של ההתקנה (מומלץ)': 'Follow the installation maximum (recommended)',
   'כמה אריחים בעמוד אחד של הקיר או הקיוסק מנגנים וידאו חי; שאר האריחים מציגים תמונה שמתרעננת. ברירת המחדל: לפי המקסימום של ההתקנה כולה (למטה), שחל תמיד. מספר כאן מגביל עמוד אחד עוד יותר': 'How many tiles on one wall or kiosk page play live video; the other tiles show a refreshing picture. Default: the installation-wide maximum (below), which always applies. A number here limits one page further',
   'עמוד גדול: תמונות בלבד': 'Large page: stills only',
-  'עמוד שיש בו יותר אריחים מהמספר הזה מציג רק תמונות מתרעננות, בלי וידאו חי (לחיצה על אריח פותחת את המצלמה). מומלץ: 48': 'A page with more tiles than this shows refreshing stills only, no live video (a tap on a tile opens the camera). Recommended: 48',
+  'עמוד שיש בו יותר אריחים מהמספר הזה מציג רק תמונות מתרעננות, בלי וידאו חי (לחיצה על אריח פותחת את המצלמה). מומלץ: 64': 'A page with more tiles than this shows refreshing stills only, no live video (a tap on a tile opens the camera). Recommended: 64',
   'אף פעם': 'Never',
   'מעל {n} (מומלץ)': 'Above {n} (recommended)',
   'מעל {n}': 'Above {n}',
@@ -1741,4 +1741,9 @@ export const en = {
   '{n} שניות': '{n} seconds',
   'לכל ההתקנה יחד - כל המסכים וכל המשתמשים. מגן על המקליטים ועל שרת הווידאו; מעבר למכסה מוצג צילום מתרענן. מומלץ: 16 לכל מסך קיר שפתוח בו־זמנית ועוד כ־10% מרווח לצפייה במצלמה בודדת ולהשמעה (למשל 36 לשני מסכים), בגבול מה שהמקליטים מחזיקים': 'For the whole installation - every screen and every user. Protects the recorders and the video server; beyond it a refreshing still is shown. Recommended: 16 for each wall screen open at once plus about 10% headroom for single-camera viewing and playback (e.g. 36 for two screens), within what the recorders can carry',
   'מומלץ: 16 לפחות - כמה אריחים בעמוד של הקיר מנגנים וידאו חי': 'Recommended: at least 16 - how many tiles on a wall page play live video',
+  // CAMWALL-FILL-2620
+  'מילוי המסך באריחים': 'Fill the screen with tiles',
+  'בקיר המצלמות במחשב ובטאבלט: כל אריח ממלא את התא שלו (מצורה של 4:3 ועד 21:9), ולא נשאר שטח ריק בצדי המסך; שולי התמונה נחתכים מעט. הצג את כל התמונה: אריחים של 16:9, עם שטח ריק בצדדים במסך רחב. הטלפון והקיוסק לא משתנים': 'On the camera wall of a computer or a tablet: every tile fills its cell (shaped from 4:3 to 21:9) and no empty space is left at the sides of the screen; the edges of the picture are cropped slightly. Show the whole picture: 16:9 tiles, with empty space at the sides of a wide screen. The phone and the kiosk do not change',
+  'מילוי המסך באריחים (מומלץ)': 'Fill the screen with tiles (recommended)',
+  'הצג את כל התמונה': 'Show the whole picture',
 };

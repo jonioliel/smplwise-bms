@@ -28,7 +28,8 @@ test.describe('L3: the wall row keeps room for the placement-3 chips after the t
   test('wiring: the shell publishes the room only in placement 3, sw-page reserves it and fits again when it changes', () => {
     const page = src('components/sw-page.ts');
     expect(page).toMatch(/const chipsRoom = px\(getComputedStyle\(this\)\.getPropertyValue\('--sw-dd-title-room'\)\);/);
-    expect(page).toMatch(/inner - title - px\(hs\.columnGap\) - chipsRoom, inner \+ reserve\)/);
+    // CAMWALL-FILL-2620: the stack row is the header's full width (no start or end reserve there)
+    expect(page).toMatch(/inner - title - px\(hs\.columnGap\) - chipsRoom, full\)/);
     // the row keeps that gap free in the layout too, so the chips land there
     expect(page).toMatch(/:host\(\[actions-inline\]\[data-actions='row'\]\) \.head \{\s*margin-inline-end: var\(--sw-dd-title-room, 0\);/);
     expect(page).toMatch(/window\.addEventListener\(DD_ROOM_EVENT, this\.onDdRoom\)/);

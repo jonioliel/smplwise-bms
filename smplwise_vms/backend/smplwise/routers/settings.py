@@ -138,6 +138,8 @@ class SettingsPatch(BaseModel):
     ui_wall_layout_max: int | None = Field(default=None, ge=4, le=100, alias="ui.wall_layout_max")
     # review 08.12: 0 = no rotation, else at least 15 s (a page needs that long to start its streams)
     ui_kiosk_rotate_s: int | None = Field(default=None, ge=0, le=3600, alias="ui.kiosk_rotate_s")
+    # CAMWALL-FILL-2620: the desktop wall's tiles fill the screen (true, default) or stay 16:9 (false)
+    ui_wall_fill_screen: str | None = Field(default=None, pattern="^(true|false)$", alias="ui.wall_fill_screen")
 
     @field_validator("ui_kiosk_rotate_s")
     @classmethod

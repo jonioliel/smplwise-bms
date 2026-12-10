@@ -37,6 +37,9 @@ export class SwCameraTile extends LitElement {
   @property({ reflect: true }) scene: SceneKind = 'lobby';
   @property({ type: Boolean, reflect: true }) selected = false;
   @property({ type: Boolean, reflect: true }) compact = false;
+  /** CAMWALL-FILL-2620: a short wall tile (the wall sets it under 100 px tall - pages of 56 / 64, the filled rows of a wide screen): the
+   * down field keeps its ring, its reason and the name inside the tile (a smaller ring, tighter gaps). Nothing else changes. */
+  @property({ type: Boolean, reflect: true }) short = false;
   @property({ type: Boolean, reflect: true }) dark = false;
   @property({ type: Boolean, reflect: true }) noDemo = false;
   @property() stamp = '';
@@ -654,6 +657,15 @@ export class SwCameraTile extends LitElement {
       img.poster.blink2 {
         animation: none;
       }
+    }
+    /* CAMWALL-FILL-2620: the down field of a short compact tile (the short property) - 24 px ring, 2 px gaps: ring, reason and name fit 70 px */
+    :host([short][compact]) .off {
+      gap: calc(var(--sw-s-1) / 2);
+      padding: var(--sw-s-1);
+    }
+    :host([short][compact]) .off .ring {
+      inline-size: var(--sw-s-6);
+      block-size: var(--sw-s-6);
     }
   `;
 

@@ -206,7 +206,9 @@ test.describe('CAMWALL-ONE-ROW-2600: the wall toolbar on one row', () => {
 
   test('16 cameras at 1920: an even split - no half-empty last row ("עמודות אוטו")', async ({ page }, info) => {
     test.skip(info.project.name !== 'desktop', 'sets its own desktop sizes');
-    for (const size of [{ width: 1920, height: 1080 }, { width: 1920, height: 760 }]) {
+    // CAMWALL-FILL-2620 (lead decision 10.12): the automatic choice is the largest tile; an even split wins only within 5 % of its area.
+    // 1920 x 1080 stays 4 x 4; the short 1920 x 760 room (6 + 6 + 4: its 4 x 4 tile is a fifth smaller) left this check with the rule
+    for (const size of [{ width: 1920, height: 1080 }]) {
       await page.setViewportSize(size);
       await openWall(page);
       const cols = Number(await page.locator('live-wall .grid').getAttribute('data-wall-cols'));

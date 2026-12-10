@@ -64,27 +64,58 @@ export function emptyCells(spans: number[], cols: number): number {
 
 /** The smallest tile (px wide) the automatic fit accepts (unchanged from T018). */
 const AUTO_MIN_TILE = 80;
-/** CAMWALL-ONE-ROW-2600: a column count is a candidate of the automatic choice when its tiles are at least this share of the biggest
- * possible tile (width; 0.75 = 56% of the area) - "an even split, while still making good use of the screen". Not 0.8: on a width-bound
- * wall 5 columns are almost exactly 0.8 of 4 (10 cameras: 5 x 2 rather than 4 + 4 + 2 is the owner's example), so 0.8 flipped on a pixel. */
-export const AUTO_COLS_MIN_SHARE = 0.75;
 
-/** CAMWALL-ONE-ROW-2600 (owner 09.12: 16 cameras came out 6 + 6 + 4, the last row half empty): the automatic column count ("עמודות אוטו").
- * Among the column counts whose tiles fit w x h at no less than AUTO_COLS_MIN_SHARE of the biggest tile (and AUTO_MIN_TILE), the one with
- * 1. the fewest empty cells (an even split: 16 -> 4 x 4, 10 -> 5 x 2, 9 -> 3 x 3), then 2. the biggest tile, then 3. the fewer columns -
- * which is what the wall picked before (the first count reaching the biggest tile). null = not measured / nothing fits (the caller keeps
- * its static ladder). A manual column choice never comes here. */
-export function chooseAutoCols(spans: number[], w: number, h: number, gap: number): { cols: number; tile: number } | null {
+/** CAMWALL-FILL-2620 (owner 10.12, "המון שטח מבוזבז בצדדים"): with "מילוי המסך באריחים" (`ui.wall_fill_screen`, on by default) a tile takes
+ * its whole grid cell, so long as the cell's shape stays between 4:3 and 21:9 (the picture is cropped a little, `object-fit: cover`). A cell
+ * wider than 21:9 keeps a 21:9 tile (centred), a cell narrower than 4:3 keeps a 4:3 tile (the spare height under the grid). */
+export const FILL_MIN_ASPECT = 4 / 3;
+export const FILL_MAX_ASPECT = 21 / 9;
+
+/** CAMWALL-FILL-2620 (lead decision 10.12): the automatic choice takes the layout with the LARGEST tile; an even split (fewer empty cells)
+ * wins only among the layouts whose tile area is within this share of the best one (about 5 %). */
+export const AUTO_NEAR_BEST_AREA = 0.95;
+
+/** One span-1 tile of the wall at `cols` columns in w x h: its width and height (px, not rounded). `fill` = "מילוי המסך באריחים" (the tile
+ * takes its cell, its shape clamped to FILL_MIN_ASPECT .. FILL_MAX_ASPECT); otherwise a 16:9 tile as big as fits (fitTileWidth). An `h` of
+ * 120 px or less (a phone, a box not measured yet) means no height limit: a 16:9 tile from the width alone, in both modes. */
+export function tileBox(spans: number[], cols: number, w: number, h: number, gap: number, fill = false): { w: number; h: number } {
+  if (!fill || h <= 120) {
+    const tw = fitTileWidth(spans, cols, w, h, gap);
+    return { w: tw, h: (tw * 9) / 16 };
+  }
+  const rows = simulateStrictRows(spans.map((s) => Math.min(Math.max(1, s), cols)), cols);
+  const cw = (w - gap * (cols - 1)) / cols;
+  const ch = (h - gap * Math.max(0, rows - 1)) / Math.max(1, rows);
+  if (!(cw > 0 && ch > 0)) return { w: 0, h: 0 }; // the gaps alone take the room: nothing fits
+  if (cw / ch > FILL_MAX_ASPECT) return { w: ch * FILL_MAX_ASPECT, h: ch };
+  if (cw / ch < FILL_MIN_ASPECT) return { w: cw, h: cw / FILL_MIN_ASPECT };
+  return { w: cw, h: ch };
+}
+
+/** The automatic column count ("עמודות אוטו"). CAMWALL-FILL-2620 (lead decision 10.12, the owner's 48 tiles at 2000 px left about 190 px empty
+ * on each side): every column count is tried against the grid's real width AND height, and the layout with the largest tile AREA wins; the
+ * even split of CAMWALL-ONE-ROW-2600 (owner 09.12: 16 cameras as 6 + 6 + 4) is kept only as the preference AMONG the layouts within
+ * AUTO_NEAR_BEST_AREA of that best area: 1. the fewest empty cells, then 2. the biggest tile, then 3. the fewer columns. A tile must be
+ * wider than AUTO_MIN_TILE. `fill`: the tiles take their cells ("מילוי המסך באריחים", tileBox). `tileH` is the row height the grid draws.
+ * null = not measured / nothing fits (the caller keeps its static ladder). A manual column choice never comes here, nor does the kiosk
+ * (explicit cols x rows). */
+export function chooseAutoCols(spans: number[], w: number, h: number, gap: number, fill = false): { cols: number; tile: number; tileH: number } | null {
   const total = spans.reduce((a, s) => a + s, 0);
   if (!w || h < 120 || total < 1) return null;
-  const all: { cols: number; tile: number; empty: number }[] = [];
-  for (let cols = 1; cols <= total; cols++) all.push({ cols, tile: Math.floor(fitTileWidth(spans, cols, w, h, gap)), empty: emptyCells(spans, cols) });
-  const best = Math.max(...all.map((c) => c.tile));
-  if (best <= AUTO_MIN_TILE) return null;
-  const floor = Math.max(AUTO_MIN_TILE + 1, best * AUTO_COLS_MIN_SHARE);
-  const pick = all.filter((c) => c.tile >= floor).sort((a, b) => a.empty - b.empty || b.tile - a.tile || a.cols - b.cols)[0];
-  return { cols: pick.cols, tile: pick.tile };
+  const all: { cols: number; w: number; h: number; area: number; empty: number }[] = [];
+  for (let cols = 1; cols <= total; cols++) {
+    const b = tileBox(spans, cols, w, h, gap, fill);
+    if (b.w > AUTO_MIN_TILE) all.push({ cols, w: b.w, h: b.h, area: b.w * b.h, empty: emptyCells(spans, cols) });
+  }
+  if (!all.length) return null;
+  const best = Math.max(...all.map((c) => c.area));
+  const pick = all.filter((c) => c.area >= best * AUTO_NEAR_BEST_AREA).sort((a, b) => a.empty - b.empty || b.area - a.area || a.cols - b.cols)[0];
+  return { cols: pick.cols, tile: tilePx(pick.w, fill), tileH: tilePx(pick.h, fill) };
 }
+
+/** A tile size as the grid draws it: whole pixels for the 16:9 tiles (as before); with the tiles filling their cells, hundredths - a whole
+ * pixel lost per column (9 columns: 9 px) left a visible strip at the sides. Always rounded DOWN, so the columns never exceed the room. */
+export const tilePx = (v: number, fill = false): number => (fill ? Math.floor(v * 100) / 100 : Math.floor(v));
 
 /** What the wall picked before CAMWALL-ONE-ROW-2600: the first column count reaching the biggest tile (kept for the before / after table
  * of the unit spec). */

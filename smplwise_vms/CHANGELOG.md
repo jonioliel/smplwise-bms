@@ -1,5 +1,10 @@
 # Changelog — SmplWise Arx add-on
 
+## 2.62.0 (pilot) - DRAFT (CAMWALL-FILL-2620 row; folded into the release section at release) - the camera wall fills the screen
+
+### שופר - Improved
+- קיר המצלמות במחשב: הגדרה חדשה "מילוי המסך באריחים" (הגדרות › וידאו ומדיה, פעילה כברירת מחדל) - כל אריח ממלא את התא שלו (מ־4:3 עד 21:9) ולא נשאר שטח ריק בצדי המסך; "הצג את כל התמונה" מחזיר את אריחי ה־16:9. "עמודות אוטו" בוחר את הפריסה עם האריח הגדול ביותר, וחלוקה שווה רק כשהיא כמעט באותו גודל. אפשר לבחור 56 ו־64 מצלמות בעמוד כשמכסת הזרמים מכסה אותן. שורת הבקרות שמתחת לכותרת מתחילה מימין גם כשרשימות התפריט בתחילת שורת הכותרת. הרשת בטלפון והקיוסק לא משתנים (בטלפון נוספות רק האפשרויות 56 ו־64 בעמוד). - The camera wall on a computer: a new setting "Fill the screen with tiles" (Settings > Video & media, on by default) - every tile fills its cell (4:3 to 21:9) and no empty space is left at the sides of the screen; "Show the whole picture" brings the 16:9 tiles back. "Auto columns" picks the layout with the largest tile, an even split only when it is almost as big. 56 and 64 cameras a page can be chosen while the live-stream limit covers them. The controls' row under the title starts at the right also when the menu chips sit at the start of the title's row. The phone's grid and the kiosk do not change (the phone only gains the 56 and 64 per-page choices).
+
 ## 2.61.0 (pilot) - 2026-12-10 - Akuvox door stations read only, the Android app 2.1.2 with a new signature, a tidier settings column, a faster first load
 
 תקציר: עמדת כניסה של Akuvox מוצגת לקריאה בלבד - מידע, בריאות, תמונה ווידאו, הצלצול ויומן הכניסות - ושום פקודה לא נשלחת אליה (לא פתיחת דלת, לא דיבור, לא אנשים, כרטיסים או גישות). מתג בדיקות למנהל מערכת מאפשר כתיבה, כבוי כברירת מחדל. דף הכניסה מציע כברירת מחדל את אפליקציית האנדרואיד החתומה 2.1.2 מעמוד השחרור ב־GitHub; היא חתומה במפתח חדש - רק בטלפון עם גרסה 2.0 ומטה יש להסיר את הישנה לפני ההתקנה, ו־2.1.1 מתעדכנת אליה ישירות. עמודת ההגדרות מקבלת קבוצה חדשה "תחזוקה ואבחון", והטעינה הראשונה של האפליקציה קלה יותר.
