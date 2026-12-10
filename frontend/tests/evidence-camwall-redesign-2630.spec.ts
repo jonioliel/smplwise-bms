@@ -125,7 +125,9 @@ test.describe('CAMWALL-REDESIGN-2630: the wall', () => {
       await page.setViewportSize(d.size);
       await openWall(page);
       await expect(page.locator('live-wall sw-camera-tile[data-cam]')).toHaveCount(d.tiles);
-      await expect(page.locator('live-wall [data-wall-page]')).toHaveText('עמוד 1 מתוך 3'.replace('3', String(Math.ceil(63 / d.tiles))));
+      const pages = Math.ceil(63 / d.tiles);
+      // below 1280 px the toolbar's pager is short ("1 / 3"); the full words are its title
+      await expect(page.locator('live-wall [data-wall-page]')).toHaveText(d.size.width < 1280 ? `1 / ${pages}` : `עמוד 1 מתוך ${pages}`);
       if (d.tree) {
         await expect(page.locator('live-wall [data-wall-tree]')).toBeVisible();
         await expect(page.locator('live-wall sw-dropdown[data-wall-area]')).toHaveCount(0);
@@ -203,6 +205,7 @@ test.describe('CAMWALL-REDESIGN-2630: the wall', () => {
     await stable(page);
     await expectOneRow(page);
     await expectNoScroll(page);
+    await settle(page); // stable() settles too; named here for the spec-wait lint
     const big = (await page.locator('live-wall [data-wall-focus]').boundingBox())!;
     const small = (await page.locator('live-wall [data-wall-focus-grid] > sw-camera-tile[data-cam]').first().boundingBox())!;
     expect(big.width * big.height, 'the focus is the large one').toBeGreaterThan(small.width * small.height * 6);
@@ -233,6 +236,7 @@ test.describe('CAMWALL-REDESIGN-2630: the wall', () => {
     await expect(page.locator('live-wall sw-camera-tile[data-cam]')).toHaveCount(63);
     await stable(page);
     await expectNoScroll(page);
+    await settle(page); // stable() settles too; named here for the spec-wait lint
     for (const f of ['f1', 'f2', 'f3']) {
       const band = (await page.locator(`live-wall [data-wall-floor="${f}"]`).boundingBox())!;
       const tiles = await page.locator(`live-wall [data-wall-floor="${f}"] sw-camera-tile`).evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => ({ t: r.top, b: r.bottom })));
@@ -286,7 +290,7 @@ test.describe('CAMWALL-REDESIGN-2630: the wall', () => {
     await page.locator('live-wall [data-wall-place-tree] [data-place-pick="f2"]').click();
     await expect(page.locator('live-wall sw-camera-tile[data-cam]')).toHaveCount(21);
     await page.locator('live-wall [data-wall-recorder-chip="r1"]').click();
-    await expect(page.locator('live-wall sw-camera-tile[data-cam]')).toHaveCount(11);
+    await expect(page.locator('live-wall sw-camera-tile[data-cam]')).toHaveCount(10); // the second floor's cameras on the first recorder
     await page.locator('live-wall [data-wall-tree-fold]').click();
     await expect(page.locator('live-wall [data-wall-tree]')).toHaveCount(0);
     await expect(page.locator('live-wall [data-wall-tree-open]')).toBeVisible();
@@ -295,6 +299,41 @@ test.describe('CAMWALL-REDESIGN-2630: the wall', () => {
     await expectOneRow(page);
     await expectNoScroll(page);
   });
+
+  // HEADER-ORDER-2620 merged (placement 4 by default): the chips at the start edge, the title right after them on ONE row; the wall's toolbar
+  // (sw-page actions-stack) always its own row right under it, flush at the start edge. The mockup agent saw the shell's header fit read a
+  // toolbar touching the chips as a collision and fall back to placement 1 (data-dd-fallback) - the header's row gap keeps them apart.
+  for (const width of [1920, 1440, 1280]) {
+    test(`${width}: the chips and the title on one row, the toolbar right under it at the start edge - no placement fallback`, async ({ page }, info) => {
+      test.skip(info.project.name !== 'desktop', 'sets its own sizes');
+      await page.setViewportSize({ width, height: width >= 1920 ? 1080 : 800 });
+      await openWall(page, { extra: { 'ui.tabs_mode': 'dropdown', 'ui.dd_style': 'capsule' } });
+      await expect(page.locator('sw-app')).toHaveAttribute('data-dd-fit', '', { timeout: 15_000 });
+      // past the collision wait (DD_COLLIDE_MS): a fallback would have happened by now
+      await page.waitForTimeout(1500);
+      await stable(page);
+      await expect(page.locator('sw-app')).toHaveAttribute('data-dd-place', '4');
+      await expect(page.locator('sw-app')).not.toHaveAttribute('data-dd-fallback', /.*/);
+      await expect(page.locator('live-wall sw-page')).toHaveAttribute('data-actions', 'stack');
+      const chips = await page.locator('sw-app .tabpair:not(.single) > sw-dropdown, sw-app .tabpair:not(.single) > sw-tabs, sw-app .subnav[data-tabstyle="dropdown"] > sw-tabs').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0).map((r) => ({ t: r.top, b: r.bottom, l: r.left, r: r.right })));
+      expect(chips.length, 'the dropdown chips').toBeGreaterThan(0);
+      const title = (await page.locator('live-wall sw-page h1').boundingBox())!;
+      const header = (await page.locator('live-wall sw-page header').boundingBox())!;
+      const controls = await page.locator('live-wall sw-page > [slot="actions"]').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0).map((r) => ({ t: r.top, b: r.bottom, l: r.left, r: r.right })));
+      const rowBottom = Math.max(title.y + title.height, ...chips.map((c) => c.b));
+      const chipTop = Math.min(...chips.map((c) => c.t));
+      expect(chipTop < title.y + title.height && Math.max(...chips.map((c) => c.b)) > title.y, 'the chips on the title\'s row').toBe(true);
+      const top = Math.min(...controls.map((c) => c.t));
+      expect(top - rowBottom, `the toolbar right under the chips + title row (${top} - ${rowBottom})`).toBeGreaterThanOrEqual(2);
+      expect(top - rowBottom, 'no dead band').toBeLessThanOrEqual(16);
+      const start = Math.max(...controls.map((c) => c.r)); // RTL: the start edge is the right
+      expect(Math.abs(header.x + header.width - start), 'the toolbar starts at the start edge').toBeLessThanOrEqual(4);
+      for (const c of chips) for (const b of controls) expect(b.t >= c.b - 0.5 || b.b <= c.t + 0.5 || b.r <= c.l + 0.5 || b.l >= c.r - 0.5, 'a control clear of a chip').toBe(true);
+      await expectOneRow(page);
+      await expectNoScroll(page);
+      if (process.env.SW_SHOTS) await page.screenshot({ path: `${process.env.SW_SHOTS}/camwall-2630-header-${width}.png` });
+    });
+  }
 
   test('the phone: 12 a page in two columns, one row of keys, the pager under the tiles, no scroll; "עוד" opens as a sheet', async ({ page }, info) => {
     test.skip(info.project.name !== 'mobile', 'the phone');

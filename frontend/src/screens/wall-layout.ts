@@ -22,7 +22,7 @@ export const WALL_PAGE_LIMIT = 100;
 export const WIDE_MIN = 1600;
 
 export type WallMode = 'grid' | 'focus' | 'floors';
-export type WallView = 'tiles' | 'list';
+type WallView = 'tiles' | 'list';
 
 /** `ui.wall_mode` / the device's own choice / `?mode=` - anything unknown is the regular grid. */
 export function wallModeOf(raw: unknown): WallMode {
@@ -42,7 +42,7 @@ export function flagSetting(raw: unknown, def: boolean): boolean {
 
 // ---------- the regular grid's density ----------
 
-export interface DensityKey {
+interface DensityKey {
   /** the key's id: the number, or `all` */
   id: string;
   /** the tiles a page shows with it */
@@ -97,7 +97,7 @@ export const FOCUS_STEPS: readonly number[] = [7, 18, 28, 46];
 /** The phone's focus page: the focus on top, six tiles under it. */
 export const FOCUS_PHONE = 6;
 
-export interface FocusShape {
+interface FocusShape {
   /** the grid's columns and rows */
   cols: number;
   rows: number;
@@ -238,7 +238,7 @@ export function eventMarkMinutes(raw: unknown): number {
   return Number.isFinite(n) ? Math.min(120, Math.max(0, Math.round(n))) : 15;
 }
 
-export interface MarkEvent {
+interface MarkEvent {
   camera_id: string | null;
   occurred_at: string;
   type: string;

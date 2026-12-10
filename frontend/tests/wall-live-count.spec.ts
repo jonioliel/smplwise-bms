@@ -75,7 +75,8 @@ test('the recorder filter re-cuts the ladder to that recorder', async ({ page })
   // CAMWALL-REDESIGN-2630: 10 cameras are one page of every key - no density control at all
   expect(await offered(page)).toEqual([]);
   await pickWallArea(page, 'r:r2');
-  await expect(tiles(page)).toHaveCount(12);
+  // the stored "all" holds: the 14 cameras of the second recorder on one page; the keys are cut to 12 and "all"
+  await expect(tiles(page)).toHaveCount(14);
   expect(await offered(page)).toEqual(['12', 'all']);
 });
 
@@ -114,8 +115,8 @@ test('the phone: "עוד" is a sheet and its columns are the phone\'s own picker
   await openWall(page, 12);
   const menu = await openWallMenu(page);
   await expect(menu.locator('select[data-wall-cols-select]')).toBeVisible();
-  const box = (await menu.boundingBox())!;
-  expect(box.y + box.height, 'inside the window').toBeLessThanOrEqual(page.viewportSize()!.height + 1);
+  // the sheet slides up from the bottom edge: measured once it has arrived
+  await expect.poll(async () => { const b = (await menu.boundingBox())!; return b.y + b.height; }, { message: 'inside the window' }).toBeLessThanOrEqual(page.viewportSize()!.height + 1);
 });
 
 // the layout guard at 320 / 390 / 1440 over the wall (toolbar and grid), closed and with the columns list open

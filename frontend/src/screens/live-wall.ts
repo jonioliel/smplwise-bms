@@ -1300,15 +1300,28 @@ export class LiveWall extends LitElement {
       flex: 1;
       min-inline-size: 0;
     }
-    /* the phone's keys are 44 px touch targets */
+    /* the phone's keys are 44 px touch targets, shaped as the row's picker keys (.ikey) */
     .pbar .tbkey {
       flex: none;
       inline-size: calc(var(--sw-s-10) + var(--sw-s-1));
       block-size: calc(var(--sw-s-10) + var(--sw-s-1));
+      border-radius: var(--sw-dd-radius, calc(var(--sw-s-2) + var(--sw-s-1) / 2));
     }
     .pbar2 sw-field.wsearch {
       flex: 1 1 100%;
       inline-size: auto;
+    }
+    /* a laptop / tablet: the one toolbar row a little tighter (see NARROW_BAR) */
+    @media (min-width: 768px) and (max-width: 1279px) {
+      sw-page {
+        --sw-page-actions-gap: var(--sw-s-1h);
+      }
+      .pager.tb .pgtext {
+        min-inline-size: calc(var(--sw-s-10) * 1.2);
+      }
+      sw-field.tb.wsearch {
+        min-inline-size: calc(var(--sw-s-10) * 2.5);
+      }
     }
     @media (max-width: 767px) {
       .wbody {
@@ -2381,9 +2394,10 @@ export class LiveWall extends LitElement {
     return !this.explicit && treeUseful(this.floors.length, this.recorders.length);
   }
 
-  /** the side tree: a desktop / tablet, ui.wall_tree on, and open (this device's choice; by default from 1600 px) */
+  /** the side tree (owner decision 4): a large screen only (1600 px and up), ui.wall_tree on, and open (this device's choice, open by default);
+   * a laptop, a tablet and a phone use the area dropdown */
   private get treeShown(): boolean {
-    return !this.phone.matches && this.treeAvailable && this.treeSetting && (this.treeOpen ?? window.innerWidth >= WIDE_MIN);
+    return !this.phone.matches && window.innerWidth >= WIDE_MIN && this.treeAvailable && this.treeSetting && (this.treeOpen ?? true);
   }
 
   private get treeSetting(): boolean {
@@ -2494,7 +2508,7 @@ export class LiveWall extends LitElement {
     }
     const keys = densityKeys(total, this.layoutMax);
     if (keys.length < 2) return nothing;
-    const options: SegmentOption[] = keys.map((k) => ({ value: k.id, label: k.all ? tr('הכול {n}', { n: total }) : String(k.n), title: k.all ? tr('כל המצלמות ({n})', { n: total }) : tr('{n} בעמוד', { n: k.n }), attrs: { 'data-wall-density-key': k.id } }));
+    const options: SegmentOption[] = keys.map((k) => ({ value: k.id, label: k.all ? (window.innerWidth < NARROW_BAR ? tr('הכול') : tr('הכול {n}', { n: total })) : String(k.n), title: k.all ? tr('כל המצלמות ({n})', { n: total }) : tr('{n} בעמוד', { n: k.n }), attrs: { 'data-wall-density-key': k.id } }));
     return html`<sw-segmented slot="actions" class="tb" size="sm" data-wall-density label=${tr('מצלמות בעמוד')} .options=${options} .value=${this.densityValue(total)}
       @change=${(e: CustomEvent<SegmentedChange>) => this.pickCount(e.detail.value === 'all' ? COUNT_ALL : Number(e.detail.value))}></sw-segmented>`;
   }
@@ -2648,7 +2662,7 @@ export class LiveWall extends LitElement {
     const range = label || tr('מצלמות {from}–{to} מתוך {total}', { from, to, total });
     return html`<div slot=${place === 'toolbar' ? 'actions' : nothing} class="pager ${place === 'toolbar' ? 'tb' : ''}" role="group" aria-label=${tr('עמודים')} data-wall-pager data-place=${place}>
       <button type="button" class="pg" data-wall-page-prev aria-label=${tr('העמוד הקודם')} title=${tr('העמוד הקודם')} @click=${() => this.turnPage(-1)}><sw-icon name="chevronBack" size=${18}></sw-icon></button>
-      <span class="pgtext" data-wall-page aria-live="polite" title=${range}>${tr('עמוד {page} מתוך {pages}', { page: page + 1, pages })}</span>
+      <span class="pgtext" data-wall-page aria-live="polite" title=${range}>${place === 'toolbar' && window.innerWidth < NARROW_BAR ? `${page + 1} / ${pages}` : tr('עמוד {page} מתוך {pages}', { page: page + 1, pages })}</span>
       <button type="button" class="pg" data-wall-page-next aria-label=${tr('העמוד הבא')} title=${tr('העמוד הבא')} @click=${() => this.turnPage(1)}><sw-icon name="chevron" size=${18}></sw-icon></button>
     </div>`;
   }
@@ -2837,7 +2851,7 @@ export class LiveWall extends LitElement {
     const mode = this.mode;
     const folded = this.treeAvailable && !this.treeShown;
     return html`
-      ${folded && this.treeSetting ? html`<button slot="actions" type="button" class="tbkey" data-wall-tree-open aria-pressed="false" aria-label=${tr('עץ האזורים')} title=${tr('עץ האזורים')} @click=${() => this.setTreeOpen(true)}><sw-icon name="building" size=${18}></sw-icon></button>` : nothing}
+      ${folded && this.treeSetting && window.innerWidth >= WIDE_MIN ? html`<button slot="actions" type="button" class="tbkey" data-wall-tree-open aria-pressed="false" aria-label=${tr('עץ האזורים')} title=${tr('עץ האזורים')} @click=${() => this.setTreeOpen(true)}><sw-icon name="building" size=${18}></sw-icon></button>` : nothing}
       ${folded ? this.areaDropdown() : nothing}
       ${this.densityControl(total)}
       ${this.renderPager('toolbar')}
@@ -2853,6 +2867,9 @@ export class LiveWall extends LitElement {
 
 const streamable = (c: Camera) => c.status !== 'offline' && c.can_view_live !== false;
 const isStill = (c: Camera) => c.live_kind === 'still'; // NN5-F1B: a refreshing snapshot, never a stream, never counted in the live budget
+/** CAMWALL-REDESIGN-2630: below this window width the toolbar's one row is tight (a laptop, a tablet): the pager says "2 / 5", the "all" key
+ * has no count (both are in the key's title), the keys sit a little closer */
+const NARROW_BAR = 1280;
 /** CAMWALL-REDESIGN-2630: a phone row of the wall's grid never gets shorter than this (else the page scrolls, as before) */
 const PHONE_ROW_MIN = 48;
 const clampPage = (page: number, pages: number): number => (pages > 0 ? ((page % pages) + pages) % pages : 0);

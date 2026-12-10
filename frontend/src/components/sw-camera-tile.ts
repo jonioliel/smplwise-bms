@@ -816,6 +816,11 @@ export class SwCameraTile extends LitElement {
     zoomReady(this.surface)?.reset();
   }
 
+  /** CAMWALL-REDESIGN-2630 (owner decision 8): a fresh event - the orange ring and a small tag with its kind and time */
+  private renderMark() {
+    return this.mark ? html`<span class="evring" aria-hidden="true"></span><span class="mark" data-tile-mark>${this.mark}</span>` : nothing;
+  }
+
   render() {
     const off = this.state === 'offline' || this.state === 'forbidden' || this.state === 'unknown';
     if (off) {
@@ -823,7 +828,7 @@ export class SwCameraTile extends LitElement {
         <span class="ring" aria-hidden="true"><sw-icon name=${this.state === 'forbidden' ? 'lock' : 'offline'} size=${this.compact ? 16 : 20}></sw-icon></span>
         <span>${this.offMessage()}</span>
         ${this.name ? html`<span class="label"><span class="dot"></span>${this.name}</span>` : nothing}
-      </div>`;
+      </div>${this.renderMark()}`; // CAMWALL-REDESIGN-2630: an offline camera's fresh event (its going offline too) is marked as well
     }
     const real = this.live && (this.cameraId || this.livePath) ? 'live' : this.poster ? 'poster' : 'scene';
     // CR-008 D7: on the remote channel the tile keeps its own profile (the wall's) but plays it by the remote policy
@@ -837,7 +842,7 @@ export class SwCameraTile extends LitElement {
       <div class="shade"></div>
       ${real === 'poster' && !this.noLabel && this.arrival && this.stillRefresh > 0 ? this.renderStillBadge() : real === 'scene' && !this.noDemo ? html`<span class="demo">${tr('דמו')}</span>` : real === 'poster' && !this.noLabel && this.arrival !== 'issue' ? html`<span class="demo" data-snapshot-label data-still=${this.stillRefresh > 0 ? (this.stillStale ? 'stale' : 'refreshing') : nothing}>${this.stillRefresh > 0 && this.stillStale ? he.frigate.live.stillStale : this.stillRefresh > 0 ? (this.compact ? he.frigate.live.stillLabel : `${he.frigate.live.stillLabelEvery} ${Math.round(stillIntervalMs(this.stillRefresh) / 1000)} ${he.frigate.live.seconds}`) : this.snapshotOnly ? tr('תמונה · לחץ לצפייה חיה') : tr('צילום')}</span>` : nothing}
       ${this.state === 'stale' || this.state === 'recorded' || this.state === 'historic' ? html`<sw-badge class="pill" onImage kind=${this.state}></sw-badge>` : nothing}
-      ${this.mark ? html`<span class="evring" aria-hidden="true"></span><span class="mark" data-tile-mark>${this.mark}</span>` : nothing}
+      ${this.renderMark()}
       <div class="foot">
         ${this.name ? html`<span class="label"><span class="dot"></span>${this.name}</span>` : nothing}
         ${this.stamp ? html`<span class="stamp">${this.stamp}</span>` : this.meta && !this.compact ? html`<span class="meta">${this.meta}</span>` : nothing}

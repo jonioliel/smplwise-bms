@@ -9,7 +9,7 @@ const KEY = 'sw.wall.origin';
 /** An origin older than this is forgotten (a camera screen left open overnight goes back to the plain wall). */
 const ORIGIN_TTL_MS = 12 * 3_600_000;
 
-export interface WallOrigin {
+interface WallOrigin {
   /** the hash route to go back to, e.g. `#/live/wall?view=v1` */
   href: string;
   /** the wall's page when the camera was opened (0-based) */
@@ -29,7 +29,7 @@ export function rememberOrigin(o: Omit<WallOrigin, 'at'>, now = Date.now()): voi
   }
 }
 
-export function readOrigin(now = Date.now()): WallOrigin | null {
+function readOrigin(now = Date.now()): WallOrigin | null {
   try {
     return parseOrigin(sessionStorage.getItem(KEY), now);
   } catch {

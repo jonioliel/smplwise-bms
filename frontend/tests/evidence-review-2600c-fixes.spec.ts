@@ -84,7 +84,7 @@ for (const coarse of [false, true]) {
       const errors: string[] = [];
       page.on('pageerror', (e) => errors.push(e.message));
       await openWall(page, '12', 48); // CAMWALL-REDESIGN-2630: 12 is a density key (an older 4 shows 12)
-      await expect(page.locator('live-wall [data-wall-pager][data-place="toolbar"] [data-wall-page]')).toHaveText('עמוד 1 מתוך 4');
+      await expect(page.locator('live-wall [data-wall-pager][data-place="toolbar"] [data-wall-page]')).toHaveText(coarse ? '1 / 4' : 'עמוד 1 מתוך 4'); // CAMWALL-REDESIGN-2630: below 1280 px the toolbar's pager is short
       if (coarse) expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches), 'the coarse pointer is emulated').toBe(true);
       const ks = await keyBoxes(page);
       for (const k of ks) {
@@ -110,7 +110,7 @@ for (const coarse of [false, true]) {
       expect(b.x, 'no overlap').toBeGreaterThanOrEqual(a.x + a.width - 0.5);
       // the pager still turns the page with a press
       await page.locator('live-wall [data-wall-pager][data-place="toolbar"] [data-wall-page-next]').click();
-      await expect(page.locator('live-wall [data-wall-pager][data-place="toolbar"] [data-wall-page]')).toHaveText('עמוד 2 מתוך 4');
+      await expect(page.locator('live-wall [data-wall-pager][data-place="toolbar"] [data-wall-page]')).toHaveText(coarse ? '2 / 4' : 'עמוד 2 מתוך 4'); // CAMWALL-REDESIGN-2630: below 1280 px the toolbar's pager is short
       // the keyboard ring sits on the drawn key
       await page.locator('live-wall [data-wall-full-open]').focus();
       await page.keyboard.press('Shift+Tab');

@@ -55,11 +55,12 @@ export async function openWall(page: Page, skin: string, scheme: Scheme, o: { ba
       // CAMWALL-REDESIGN-2630: `recorders` puts the cameras on two recorders - the phone row then has its area key (a select over an icon key)
       return json({ cameras, recorder: null, ...(o.recorders ? { recorders: [{ id: 'r1', name: 'מקליט ראשי' }, { id: 'r2', name: 'מקליט חניון' }] } : {}), can_sync: true, media: {} });
     }
+    // CAMWALL-REDESIGN-2630: these walls measure the tile tag against the arrival / profile badges - the "always" form draws them
     if (p === 'settings') {
       // CAMWALL-SCALE-2590: media.wall_mse_fallback (default on) plays a WebRTC wall tile as `auto`, and an `auto` tile whose sub is
       // remembered dead (c1, c2) opens main over MSE first - which the drawn fake media never plays. These specs measure the tag of a
       // playing tile over WebRTC, so the fallback is off here, as in evidence-webrtc-only / evidence-wall-pano (474d55c11).
-      return json({ settings: { 'media.transport_default': 'webrtc', 'media.wall_mse_fallback': 'false', 'media.max_live_sessions': 16, 'media.wall_profile': 'sub', 'media.video_notices': 'false', 'snapshots.max_age_s': 60, 'remote.max_live_streams': 16, 'remote.wall_profile': 'sub', 'remote.mse_fallback': 'true', 'ui.wall_phone_bar': o.bar ?? 'icons' }, can_edit: false });
+      return json({ settings: { 'media.transport_default': 'webrtc', 'media.wall_mse_fallback': 'false', 'media.max_live_sessions': 16, 'media.wall_profile': 'sub', 'media.video_notices': 'false', 'snapshots.max_age_s': 60, 'remote.max_live_streams': 16, 'remote.wall_profile': 'sub', 'remote.mse_fallback': 'true', 'ui.wall_phone_bar': o.bar ?? 'icons', 'ui.wall_arrival_badge': 'always' }, can_edit: false });
     }
     if (p === 'health/summary') return json({ status: 'ok', items: [], checked_at: '2026-11-04T00:00:00Z', version: 'test' });
     if (/^cameras\/[^/]+\/snapshot\.jpg$/.test(p)) return route.fulfill({ status: 200, contentType: 'image/jpeg', body: GIF });

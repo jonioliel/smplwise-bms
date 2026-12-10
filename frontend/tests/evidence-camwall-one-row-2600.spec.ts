@@ -194,7 +194,8 @@ test.describe('CAMWALL-ONE-ROW-2600: the wall toolbar on one row', () => {
       // the controls: one row of their own at most (beside the title when the chips leave room, else the full row under it)
       expect(rowsOf(bs.slice(1)).length, JSON.stringify(bs)).toBe(1);
       expect(rowsOf(bs).length).toBeLessThanOrEqual(2);
-      if (size.width >= 2560) await expect(page.locator('live-wall sw-page')).toHaveAttribute('data-actions', 'row');
+      // CAMWALL-REDESIGN-2630 (owner approved the mockup, 10.12): the wall's toolbar is always its own row (sw-page actions-stack)
+      await expect(page.locator('live-wall sw-page')).toHaveAttribute('data-actions', 'stack');
       expect(await page.evaluate(() => document.scrollingElement!.scrollHeight - innerHeight), 'no page scroll').toBeLessThanOrEqual(1);
       if (process.env.SW_SHOTS) await page.screenshot({ path: `${process.env.SW_SHOTS}/camwall-place3-${size.width}.png` });
     });
