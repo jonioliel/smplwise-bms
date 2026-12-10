@@ -73,12 +73,14 @@ class LiveSources:
 
     def url(self, settings: Settings, recorder_id: str, channel: int, profile: str, codec: str | None = None) -> str:
         """`codec`: the profile's codec family from the camera registry (`h264` | `h265` | None), which picks the colour fix's
-        bitstream filter (COLOR-FLAG-2620, `go2rtc_source`)."""
+        bitstream filter (COLOR-FLAG-2620, `go2rtc_source`) - unless the stream was seen live to carry another codec
+        (COLOR-FOLLOWUP-2621, `live_fix_codec`). The live open (routers/media.py) and the stream sync (autosync) both build here, so
+        they write one source."""
         _enabled(settings)
         a = self._adapters.get(recorder_id)
         if a is None:
             a = self._adapters[recorder_id] = adapter(settings, recorder_id)
-        return go2rtc_source(settings, a.live_source(str(channel), profile), codec)
+        return go2rtc_source(settings, a.live_source(str(channel), profile), live_fix_codec(recorder_id, channel, profile, codec))
 
 
 def snapshot(settings: Settings, recorder_id: str, channel: int) -> bytes:
@@ -242,6 +244,29 @@ def color_fix_state(settings: Settings, codec: str | None) -> str:
     if str(extra.get("go2rtc_source") or "ffmpeg").lower() == "rtsp":
         return "native"
     return "applies" if color_fix_params(codec) else "codec"
+
+
+def live_fix_codec(recorder_id: str, channel: int, profile: str, codec: str | None) -> str | None:
+    """COLOR-FOLLOWUP-2621, the codec guard: the codec whose colour filter a live source of this camera stream gets.
+
+    The registry's codec (`codec`), unless the stream was SEEN to carry another one - go2rtc's producer codec in a listing the add-on
+    made anyway, or the SPS of a live viewer's MSE init segment (services/colour_evidence.observed_codec) - then None: no filter,
+    because a filter of the wrong codec stops the stream (ffmpeg exits: no video at all) while the unfiltered stream only shows the
+    recorder's colour flag (health: `mismatch`). Nothing seen yet: the registry's codec, as COLOR-FLAG-2620 built it. An unknown
+    registry codec: None, as before (no filter).
+
+    It reads memory only, and the result depends on (the registry codec, the latest observation) alone, so the live open and the stream
+    sync build the same source, and `Go2rtc.ensure_stream` rewrites a stream only when that source really changes - once when an
+    observation first disagrees, once more when the registry is corrected to agree. A stream without the filter keeps being seen with its
+    real codec, so the decision holds (no flapping); an export is never an observation (an old recording may be another codec)."""
+    from ..colour_evidence import observed_codec
+    from ..live_codec import codec_family
+
+    family = codec_family({"codec": codec}) if codec else None
+    if family not in COLOR_FIX_FILTERS:
+        return codec  # unknown / another codec: no filter anyway (color_fix_params)
+    seen = observed_codec((recorder_id, int(channel), profile))
+    return codec if seen is None or seen == family else None
 
 
 def two_way_talk(settings: Settings) -> bool:

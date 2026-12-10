@@ -697,3 +697,236 @@ def test_registry_encoding_of_a_written_item_carries_the_setting_aside():
     assert parsed["profile"] == "baseline", "the adapter's own reading (the encoding editor) keeps the setting as its profile"
     reg = ProvisionIsrAdapter.registry_encoding(item)
     assert reg is not None and reg["codec"] == "H.264" and reg["profile"] is None and reg["profile_setting"] == "baseline"
+
+
+# ------------------------------------------------------------------------------------------------ the codec guard of the live source
+
+GUARD_URL = "rtsp://nvr.test:554/chID=4&streamType=main"
+
+
+def test_guard_agree_disagree_and_unknown(settings):
+    key = ("nvr-1", 4, "main")
+    assert vendor_io.live_fix_codec("nvr-1", 4, "main", "h265") == "h265", "nothing seen yet: the registry's codec, as COLOR-FLAG-2620 built it"
+    ce.observe_codec(key, "hevc", "producer")
+    assert vendor_io.live_fix_codec("nvr-1", 4, "main", "H.265") == "H.265", "seen, and it agrees"
+    ce.observe_codec(key, "h264", "delivered")
+    assert vendor_io.live_fix_codec("nvr-1", 4, "main", "h265") is None, "seen as another codec: no filter (the wrong one stops the stream)"
+    assert vendor_io.live_fix_codec("nvr-1", 4, "main", "H.264") == "H.264"
+    assert vendor_io.live_fix_codec("nvr-1", 4, "sub", "h265") == "h265", "each stream of a camera is its own"
+    assert vendor_io.live_fix_codec("nvr-2", 4, "main", "h265") == "h265", "and each recorder's"
+    ce.observe_codec(key, None, "producer")
+    ce.observe_codec(key, "", "delivered")
+    assert ce.observed_codec(key) == "h264", "an unknown codec never clears what was seen"
+    for registry in (None, "", "mjpeg", "mpeg4"):  # unknown at build time: no filter, as before
+        assert vendor_io.color_fix_params(vendor_io.live_fix_codec("nvr-1", 4, "main", registry)) == []
+    s = settings_for(settings)
+    assert vendor_io.go2rtc_source(s, GUARD_URL, vendor_io.live_fix_codec("nvr-1", 4, "main", "h265")) == f"ffmpeg:{GUARD_URL}#video=copy#backchannel=0"
+
+
+def test_the_guard_sees_only_the_cameras_own_live_stream(tmp_path):
+    from smplwise.services import go2rtc as g2
+
+    key = ("nvr-1", 4, "main")
+    info = lambda codec: g2.StreamInfo(name="x", sources=[], online=True, video_codec=codec)  # noqa: E731
+    ce.note_listing({"smplwise_nvr-1_ch4_main_h264": info("h264"),  # the H.264 transcode of an H.265 stream: another codec by design
+                     "smplwise_ha_door_main": info("h264"), "smplwise_cam_x1_main": info("h264"), "intercom_door_1": info("h264"),
+                     "smplwise_nvr-1_ch4_main": info(None)})
+    assert ce.observed_codec(key) is None
+    probe = ce.InitProbe("smplwise_nvr-1_ch4_main_h264")
+    assert probe.feed(make_init("h264", "h264_bad")) is False
+    assert ce.observed_codec(key) is None and ce.readings()[key]["delivered"]["bad_colour"], "a variant's colour counts, its codec does not"
+    ex._ColourCheck(True, key).args_for(_write(tmp_path, "old.ps", make_ts("h264", "h264_bad")))
+    assert ce.observed_codec(key) is None, "an export is never a codec observation (an old recording may be another codec)"
+    ce.note_listing({"smplwise_nvr-1_ch4_main": info("hevc")})
+    assert ce.observed_codec(key) == "h265"
+    ce.note_listing(None)
+    ce.note_listing({"smplwise_nvr-1_ch4_main": object()})  # never raises
+    ce.note_listing(["not", "a", "listing"])
+    assert ce.observed_codec(key) == "h265"
+
+
+class MiniGo2rtc:
+    """go2rtc's stream API in memory, for the real `Go2rtc` adapter: a stream's producer reports the codec the camera really sends -
+    unless its colour filter is for the other codec (ffmpeg exits: no producer codec, no video)."""
+
+    def __init__(self, real: str):
+        self.real = real
+        self.streams: dict[str, str] = {}
+        self.writes: list[str] = []
+
+    def handler(self, request):
+        import httpx
+
+        if request.method == "GET":
+            return httpx.Response(200, json={n: {"producers": [self._producer(s)]} for n, s in self.streams.items()})
+        if request.method == "DELETE":
+            self.streams.pop(request.url.params["src"], None)
+            return httpx.Response(200)
+        name, src = request.url.params["name"], request.url.params["src"]
+        self.streams[name] = src
+        self.writes.append(src)
+        return httpx.Response(200)
+
+    def _producer(self, src: str) -> dict:
+        wrong = ("hevc_metadata" in src and self.real == "h264") or ("h264_metadata" in src and self.real == "h265")
+        return {"url": src} if wrong else {"url": src, "receivers": [{"codec": {"codec_name": self.real, "codec_type": "video"}}]}
+
+
+@pytest.fixture()
+def mini(settings, monkeypatch):
+    import httpx
+
+    from smplwise.services import go2rtc as g2
+
+    def make(real: str):
+        m = MiniGo2rtc(real)
+        monkeypatch.setattr(g2.Go2rtc, "_client_for", lambda self, timeout_s: httpx.Client(base_url=self.base, transport=httpx.MockTransport(m.handler)))
+        s = replace(settings_for(settings), go2rtc_url="http://go2rtc.test:1984")
+        client = g2.Go2rtc(s)
+        name = "smplwise_nvr-1_ch4_main"
+
+        def sync(registry: str | None) -> str:
+            """What the stream sync and the live open both do now: read the listing they fetch anyway, build the source (the guard of
+            LiveSources.url), ensure it with that listing."""
+            listed = client.list_streams()
+            return client.ensure_stream(name, vendor_io.go2rtc_source(s, GUARD_URL, vendor_io.live_fix_codec("nvr-1", 4, "main", registry)), streams=listed)
+
+        return m, sync, name
+
+    return make
+
+
+def test_agreeing_stream_keeps_its_filter_and_is_written_once(mini):
+    m, sync, name = mini("h264")
+    assert sync("h264") == "created" and "h264_metadata" in m.streams[name]
+    assert [sync("h264") for _ in range(3)] == ["unchanged"] * 3, "go2rtc's producer agrees: the same source, never rewritten"
+    assert ce.observed_codec(("nvr-1", 4, "main")) == "h264", "the producer codec came from the listings the sync makes anyway"
+    assert len(m.writes) == 1
+
+
+def test_a_running_stream_seen_as_another_codec_never_gets_the_wrong_filter(mini):
+    """go2rtc still runs the 2.61 source (no filter); the registry says H.265 but the camera sends H.264 (a stale registry). The
+    listing read before the source is built shows H.264, so the H.265 filter - which would stop the stream - is never written."""
+    m, sync, name = mini("h264")
+    m.streams[name] = f"ffmpeg:{GUARD_URL}#video=copy#backchannel=0"
+    assert [sync("h265") for _ in range(3)] == ["unchanged"] * 3
+    assert m.writes == [] and "metadata" not in m.streams[name]
+
+
+def test_unknown_at_build_time_then_a_later_reading_corrects_it_once(mini, settings):
+    """Nothing seen yet: today's source (the registry's filter). The stream does not play (the wrong codec), so go2rtc reports no codec
+    and nothing changes. A later reading of the stream disagrees: the next sync drops the filter - one rewrite - and then holds, because
+    the unfiltered stream keeps being seen with its real codec. The registry corrected by discovery brings the right filter, once."""
+    m, sync, name = mini("h264")
+    key = ("nvr-1", 4, "main")
+    assert sync("h265") == "created" and "hevc_metadata" in m.streams[name]
+    assert [sync("h265") for _ in range(2)] == ["unchanged"] * 2 and ce.observed_codec(key) is None, "a dead stream says nothing"
+    ce.observe_codec(key, "h264", "delivered")  # a later reading (e.g. a viewer's MSE init segment) disagrees
+    assert sync("h265") == "updated" and "metadata" not in m.streams[name]
+    assert [sync("h265") for _ in range(4)] == ["unchanged"] * 4, "no flapping: the producer keeps reporting H.264"
+    assert ce.observed_codec(key) == "h264"
+    assert sync("h264") == "updated" and "h264_metadata" in m.streams[name], "the registry now agrees: the filter is back"
+    assert [sync("h264") for _ in range(3)] == ["unchanged"] * 3
+    assert len(m.writes) == 3
+
+
+def test_the_live_open_reads_the_listing_before_it_builds(settings, monkeypatch, mini):
+    """routers/media.ensure_camera_stream with the real go2rtc adapter: the listing it fetches anyway is read first, so the guard sees
+    the running stream's codec on the very first open."""
+    from smplwise.routers import media
+
+    m, _sync, name = mini("h264")
+    m.streams[name] = f"ffmpeg:{GUARD_URL}#video=copy#backchannel=0"
+
+    class Adapter:
+        def live_source(self, channel, profile):
+            return GUARD_URL
+
+    monkeypatch.setattr(vendor_io, "adapter", lambda s, rid: Adapter())
+    monkeypatch.setattr(vendor_io, "_enabled", lambda s: None)
+    monkeypatch.setattr("smplwise.recorder_scope.camera_settings", lambda s, cam: s)
+    s = replace(settings_for(settings), go2rtc_url="http://go2rtc.test:1984")
+    cam = {"id": "c4", "recorder_id": "nvr-1", "channel": 4, "main_track": 4,
+           "capabilities_json": json.dumps({"encoding": {"main": {"codec": "H.265"}, "sub": {"codec": "H.264"}}})}
+    assert media.ensure_camera_stream(s, cam, "main") == name
+    assert m.writes == [], "the H.265 filter was never written over the running H.264 stream"
+
+
+def test_live_sources_and_playback_apply_the_guard(settings, monkeypatch):
+    from smplwise.services import playback as pb
+
+    class Adapter:
+        def live_source(self, channel, profile):
+            return GUARD_URL
+
+    monkeypatch.setattr(vendor_io, "adapter", lambda s, rid: Adapter())
+    monkeypatch.setattr(vendor_io, "_enabled", lambda s: None)
+    s = settings_for(settings)
+    assert "hevc_metadata" in vendor_io.LiveSources().url(s, "nvr-1", 4, "main", "h265")
+    ce.observe_codec(("nvr-1", 4, "main"), "h264", "producer")
+    assert "metadata" not in vendor_io.LiveSources().url(s, "nvr-1", 4, "main", "h265")
+    assert "hevc_metadata" in vendor_io.LiveSources().url(s, "nvr-1", 4, "sub", "h265")
+    cam = {"id": "c4", "recorder_id": "nvr-1", "channel": 4, "main_track": 4, "capabilities_json": json.dumps({"encoding": {"main": {"codec": "H.265"}}})}
+    assert pb._recording_codec(cam) is None, "the recording of a main stream seen as H.264 gets no H.265 filter either"
+    assert pb._recording_codec({**cam, "channel": 5}) == "h265"
+
+
+def test_health_reports_a_live_disagreement_as_mismatch(settings):
+    conn = _cams_db()  # c2: registry main H.265
+    prov = settings_for(settings)
+    ce.observe_codec(("nvr-1", 2, "main"), "h264", "producer")
+    got = ce.findings(conn, prov)
+    assert [(f["camera_id"], f["stage"], f["codec"], f["reason"]) for f in got] == [("c2", "codec", "h264", "mismatch")], \
+        "the guard withholds the fix: said even before a colour reading"
+    ce.record(("nvr-1", 2, "main"), _facts("h264_bad"), "delivered")
+    assert [(f["stage"], f["reason"], f["vui"]) for f in ce.findings(conn, prov)] == [("delivered", "mismatch", "0/0/0")]
+    ce.record(("nvr-1", 2, "main"), _facts("h264_709"), "delivered")
+    assert ce.findings(conn, prov) == [], "viewers get a clean stream: nothing to say"
+    ce.reset()
+    ce.observe_codec(("nvr-1", 2, "main"), "h265", "producer")  # agrees: nothing
+    assert ce.findings(conn, prov) == []
+    ce.observe_codec(("nvr-1", 2, "main"), "h264", "producer")
+    assert ce.findings(conn, settings_for(settings, color_fix="off")) == [], "with the fix off the guard has nothing to withhold"
+    check = health_report._colour_check(prov, conn)
+    assert check["meta"]["reasons"] == ["mismatch"] and "Run camera discovery" in localize(check["detail"], "en")
+
+
+def test_a_go2rtc_failure_at_the_early_listing_changes_nothing(settings, monkeypatch):
+    """The live open: go2rtc does not answer the early listing -> the source is built and ensured exactly as before (ensure_stream
+    lists and reports go2rtc's failure itself). The stream sync: the failure is kept and raised where the listing is first needed -
+    one request, the same error."""
+    from smplwise.errors import ApiError
+    from smplwise.routers import media
+    from smplwise.services import autosync
+    from smplwise.services import go2rtc as g2
+
+    calls: list[tuple] = []
+
+    class Down(g2.Go2rtc):
+        def list_streams(self):
+            calls.append(("list",))
+            raise ApiError(503, "media_unavailable", "down", retryable=True)
+
+        def ensure_stream(self, name, src, check=None, streams=None):
+            calls.append(("ensure", name, streams))
+            return "created"
+
+    class Adapter:
+        def live_source(self, channel, profile):
+            return GUARD_URL
+
+    monkeypatch.setattr(g2, "Go2rtc", Down)
+    monkeypatch.setattr(vendor_io, "adapter", lambda s, rid: Adapter())
+    monkeypatch.setattr(vendor_io, "_enabled", lambda s: None)
+    monkeypatch.setattr("smplwise.recorder_scope.camera_settings", lambda s, cam: s)
+    s = replace(settings_for(settings), go2rtc_url="http://go2rtc.test:1984")
+    cam = {"id": "c4", "recorder_id": "nvr-1", "channel": 4, "main_track": 4, "capabilities_json": json.dumps({"encoding": {"main": {"codec": "H.264"}}})}
+    assert media.ensure_camera_stream(s, cam, "main") == "smplwise_nvr-1_ch4_main"
+    assert calls == [("list",), ("ensure", "smplwise_nvr-1_ch4_main", None)]
+
+    calls.clear()
+    conn = _cams_db()
+    monkeypatch.setattr(autosync, "unlocked", lambda c: __import__("contextlib").nullcontext())
+    with pytest.raises(ApiError) as err:
+        autosync.ensure_streams(s, conn, reason="manual")
+    assert err.value.code == "media_unavailable" and calls.count(("list",)) == 1

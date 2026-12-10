@@ -170,14 +170,24 @@ def ensure_camera_stream(settings: Settings, cam: sqlite3.Row, profile: str) -> 
     if not vendor_io.handles(rs):
         client.ensure_stream(name, g2.hikvision_rtsp_url(rs, cam["channel"], profile))
         return name
+    # COLOR-FOLLOWUP-2621: the listing ensure_stream fetches anyway is read first, so the colour fix's codec guard sees go2rtc's producer
+    # codec of this stream before the source is built (vendor_io.live_fix_codec); no extra request. A stand-in without `streams=` is
+    # called as before.
+    try:
+        listed = client.list_streams() if g2.takes_listing(client) else None
+    except ApiError:
+        listed = None  # go2rtc did not answer: built and ensured as before (ensure_stream reports go2rtc's failure as it did)
     try:
         # COLOR-FLAG-2620: the registry codec picks the colour fix's filter - the same value the stream sync uses, so both write one source
         src = vendor_io.LiveSources().url(rs, cam["recorder_id"], cam["channel"], profile, lc.registry_codecs(cam).get(profile))
     except ApiError as exc:
-        if not _keep_existing_stream(client, name, exc):
+        if not _keep_existing_stream(client, name, exc, listed):
             raise
         return name
-    client.ensure_stream(name, src)
+    if listed is None:
+        client.ensure_stream(name, src)
+    else:
+        client.ensure_stream(name, src, streams=listed)
     return name
 
 
@@ -267,14 +277,14 @@ async def refuse_media(websocket: WebSocket, settings: Settings, code: str) -> N
 LIVE_SOURCE_TRANSIENT = frozenset({"source_unavailable", "source_timeout", "deadline_exceeded", "nvr_busy", "source_invalid", "source_too_large"})
 
 
-def _keep_existing_stream(client: g2.Go2rtc, name: str, exc: ApiError) -> bool:
+def _keep_existing_stream(client: g2.Go2rtc, name: str, exc: ApiError, listed: dict[str, g2.StreamInfo] | None = None) -> bool:
     """A Provision live source could not be rebuilt from the device (transient read failure): when go2rtc already holds our
     stream with a source (written by the stream sync or an earlier viewer), the viewer gets that stream instead of a refused
     socket. Nothing is written to go2rtc here."""
     if exc.code not in LIVE_SOURCE_TRANSIENT:
         return False
     try:
-        existing = client.list_streams().get(name)
+        existing = (listed if listed is not None else client.list_streams()).get(name)  # the caller's listing when it has one
     except ApiError:
         return False
     if existing is None or not existing.sources:

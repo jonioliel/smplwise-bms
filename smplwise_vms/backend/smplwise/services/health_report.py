@@ -459,8 +459,9 @@ def _colour_findings(settings: Settings, conn: sqlite3.Connection) -> list[dict[
 def _colour_check(settings: Settings, conn: sqlite3.Connection) -> dict[str, Any] | None:
     """COLOR-FOLLOWUP-2621: camera streams whose viewers receive the bad colour flag of COLOR-FLAG-2620 (an identity / GBR colour
     description on ordinary YCbCr video: green and purple in browsers), read from the MSE init segments the live relay forwards and from
-    the exports the add-on remuxes (services/colour_evidence.py) - no device call, no poll. A WARNING (orange, HEALTH-WARN-2620): the
-    video plays, only its colours are wrong. Shown only when there is something to say."""
+    the exports the add-on remuxes (services/colour_evidence.py) - no device call, no poll; and streams whose live codec disagrees with
+    the registry, where the codec guard withholds the fix (`mismatch`, vendor_io.live_fix_codec). A WARNING (orange, HEALTH-WARN-2620):
+    the video plays, only its colours are wrong. Shown only when there is something to say."""
     found = _colour_findings(settings, conn)
     if not found:
         return None

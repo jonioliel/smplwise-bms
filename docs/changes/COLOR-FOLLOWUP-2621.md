@@ -1,6 +1,7 @@
 # COLOR-FOLLOWUP-2621 - the colour flag in exports, an orange health warning, and the registry's Provision profile
 
-Branch `pilot/COLOR-FOLLOWUP-2621` from `release/2620-all` (470a427d1). Target: 2.62.1. Follow-ups of COLOR-FLAG-2620.
+Branch `pilot/COLOR-FOLLOWUP-2621` from `release/2620-all` (470a427d1). Target: 2.62.1. Follow-ups of COLOR-FLAG-2620, and (section 4,
+the lead's decision of 2026-12-11) a codec guard on COLOR-FLAG-2620's live source.
 
 ## Why
 
@@ -50,15 +51,16 @@ Evidence, from what the add-on already handles - no new poll, no device call, no
   registered with `test_reset`), so a restart starts empty.
 
 The rule (`colour_evidence.findings`): a camera stream (enabled camera) is reported when its latest `delivered` reading carries the
-flag, or - without a delivered reading - when its `source` reading does while the live fix cannot apply (`vendor_io.color_fix_state`).
-A clean delivered reading wins. Each finding says why (`reason`):
+flag, or - without a delivered reading - when its `source` reading does while the live fix cannot apply (`vendor_io.color_fix_state`),
+or when the codec guard (section 4) withholds the fix because the live stream is another codec than the registry says. A clean
+reading wins. Each finding says why (`reason`):
 
 | reason | meaning | action in the text |
 |---|---|---|
 | `off` | the recorder's colour fix is off | turn it on (the settings path below) |
 | `native` | `go2rtc_source = rtsp`: go2rtc's own RTSP client, no ffmpeg to carry the filter | choose "Through ffmpeg" |
 | `codec` | the registry does not know the profile's codec, so no filter is built | run camera discovery |
-| `mismatch` | the export is another codec than the registry says (the live filter would be the wrong one) | run camera discovery |
+| `mismatch` | the stream is another codec than the registry says - seen live (go2rtc's producer, a viewer's init segment: the guard of section 4 builds no filter) or in an export | run camera discovery |
 | `pending` | the fix applies by the settings, but viewers still get the flag (restart / stream sync pending) | sync the streams; else support |
 | `vendor` | not a Provision-ISR recorder (the fix exists only for them) | set the camera / recorder to BT.709 if possible |
 
@@ -98,18 +100,55 @@ media tab later, only these strings change.
   editor's offline fallback (`nvr_settings._registry_streams`): it now shows `profile_setting` when present, so that screen is
   unchanged. Hikvision registry entries are untouched (no `profile_setting` key; the fallback reads `profile` as before).
 
-## Risk found (COLOR-FLAG-2620's live source, not changed here)
+## 4. The codec guard of the live source
 
-One NMC recorder channel's bitstream (the 2026-12-10 MSE capture) is H.264, while that recorder's 2026-12-08 `GetVideoStreamConfig`
-says `h265`. If the registry holds H.265 for a stream that is H.264, the live source built by COLOR-FLAG-2620 carries
-`hevc_metadata` on an H.264 stream and ffmpeg exits: no live video for that stream. Exports are immune (the codec is read from the
-file). This change makes it visible after an export of that camera (reason `mismatch`), but does not change the live source. Suggested
-follow-up for the lead: before 2.62 reaches NMC, compare the registry codec with go2rtc's producer codec (`/api/streams`
-`receivers[].codec`, already read by `live_choice`) or the delivered reading, and build no filter when they disagree.
+The risk: COLOR-FLAG-2620 picks the live filter from the camera registry's codec. If the registry says H.265 for a stream that is
+H.264 (or the reverse), the source carries `hevc_metadata` on H.264 and go2rtc's ffmpeg exits: no live video for that stream, where
+2.61 showed it with wrong colours. The NMC evidence (lead, 2026-12-10): `/api/v1/media/live/<camera>?profile=main` reports
+`{"main":"h264","sub":"h264"}` for the channel whose 2026-12-08 configuration read said `h265`, so today's registry agrees with that
+channel's bitstream; the guard is for the next stale registry. 2.62 ships without it; this is for 2.62.1.
+
+- The rule (`vendor_io.live_fix_codec(recorder, channel, profile, registry_codec)`): the registry's codec picks the filter, unless the
+  stream was SEEN to carry another codec - then no filter (the stream plays with the recorder's colour flag instead of not at all).
+  Nothing seen: the registry's codec, exactly as COLOR-FLAG-2620 built it. An unknown registry codec: no filter, as before.
+- Applied in `LiveSources.url`, the one builder of the live source for both the live open (`routers/media.ensure_camera_stream`) and
+  the stream sync (`autosync.ensure_streams`), so they always write one source; and in the playback session's codec
+  (`playback._recording_codec`, the camera's main stream).
+- What is "seen" (`colour_evidence.observe_codec` / `observed_codec`, process memory, at most 1024 streams, reset with the evidence):
+  - go2rtc's producer codec (`receivers[].codec`, `producer_video_codec`, as `live_choice` reads it) from listings the add-on makes
+    anyway: `Go2rtc.list_streams` and `probe_video_codec` hand their result to `colour_evidence.note_listing` (never raises, no request
+    of its own). No new polling.
+  - the SPS codec of a live viewer's MSE init segment (`InitProbe`, section 2).
+  - Only the camera's OWN stream counts (`own_stream`): never a transcode variant (`<stream>_h264` is another codec by design), never a
+    Home Assistant, playback or manual-source stream, never an export (an old recording may be another codec than the live stream; it
+    still raises `mismatch` in health as before, but does not move the live source).
+  - The latest observation wins; an unknown codec (no producer yet, a dead stream) never replaces a known one.
+- Read before build: the live open now fetches the listing that `ensure_stream` fetched anyway BEFORE it builds the source and hands it
+  to `ensure_stream(streams=)`; the stream sync reads its one listing per run at the start (it was read at the first write). So a
+  running 2.61 stream (no filter, producer codec known) never gets the wrong filter, even on the first build. Request counts are
+  unchanged (the live open's transient-source fallback reuses the same listing: one request fewer there). A go2rtc failure surfaces
+  where and as it did: the sync keeps the failure and raises it where the listing is first needed; the live open falls back to the old
+  call.
+- Unknown at build time, corrected later: a stream built with the wrong filter is dead, so go2rtc reports no codec and nothing changes;
+  when a reading later disagrees (a viewer's init segment, or a listing that shows the real codec, e.g. after the registry was
+  corrected), the next live open or sync (at most `autosync.INTERVAL_S` = 600 s) builds the source without the filter, and
+  `ensure_stream` writes it only because it really differs (`stream_up_to_date`).
+- No flapping: the decision depends only on (registry codec, latest observation). A stream without the filter keeps being seen with its
+  real codec, so the next builds give the same source (`unchanged`). When discovery corrects the registry to the real codec, the filter
+  comes back - one more write - and stays.
+- Health: a disagreement is the finding's reason `mismatch` (stage `codec` when no colour reading exists yet; with a bad delivered
+  reading, stage `delivered`), shown as "run camera discovery". A clean delivered reading clears it (viewers are fine). With the fix
+  off there is nothing to withhold, so no finding.
+- Limits: observations live in memory (a restart forgets them until the first listing after it, which comes with the first sync or
+  live open). A stream that is ALREADY dead from a wrong filter yields no reading (go2rtc reports no codec, a viewer gets no init
+  segment), so the guard cannot see it; it recovers when camera discovery corrects the registry (the filter then matches). That
+  includes a stream 2.62 wrote with a wrong filter before 2.62.1 is installed. The guard prevents the wrong filter on every stream
+  that was seen running (2.61's unfiltered streams, any stream after a correct build); it does not detect a dead stream. Exports are
+  unaffected (their codec is read from the file, section 1).
 
 ## Tests
 
-- New `tests/test_color_followup_2621.py` (46 tests, no skips: the real-ffmpeg ones ran): the SPS reader on synthetic SPS (x264 High 0/0/0 and 1/1/1, x264rgb High 4:4:4
+- New `tests/test_color_followup_2621.py` (55 tests, no skips: the real-ffmpeg ones ran): the SPS reader on synthetic SPS (x264 High 0/0/0 and 1/1/1, x264rgb High 4:4:4
   2/2/0 not flagged, constrained baseline without a description, x265 Main 0/0/0 and 1/1/1, QSV HEVC with inter-predicted RPS and
   long-term refs, x265 Main 10 with scaling lists) and on garbage; the Annex-B scanner fed in pieces; TS and MP4 heads built in the
   test; the ffmpeg arguments and the live-fix state matrix; `_ColourCheck` (fix on / off / no ffmpeg, codec from the file); the remux
@@ -121,6 +160,16 @@ follow-up for the lead: before 2.62 reaches NMC, compare the registry codec with
   browser unchanged while the observer sees only the init segment (and an observer that raises breaks nothing), against a local
   WebSocket server; the live route passes the probe for a recorder camera and records the reading; the registry fix (discovery,
   written item, the editor's fallback).
+- The codec guard (section 4), 9 of the 55: agree / disagree / unknown (`live_fix_codec`, per stream and recorder, an unknown codec
+  never clears a known one, an unknown registry codec builds no filter); only the camera's own stream is an observation (a transcode
+  variant, HA / manual / foreign names and an export are not; a bad listing never raises); with the REAL `Go2rtc` adapter on an
+  in-memory go2rtc whose producer dies on a wrong-codec filter: an agreeing stream keeps its filter and is written once; a running
+  2.61 stream seen as H.264 never gets the H.265 filter (no write at all); unknown at build -> the registry's filter (dead stream, no
+  codec, no change) -> a later reading disagrees -> exactly one rewrite without the filter -> stable over further syncs -> the
+  registry corrected -> one rewrite back to the right filter (3 writes in total); the live open (`ensure_camera_stream`) reads the
+  listing before it builds; `LiveSources.url` and the playback session codec apply the guard; health reports a live disagreement as
+  `mismatch` (stage `codec`, then `delivered`), cleared by a clean reading, none with the fix off; a go2rtc failure at the early
+  listing leaves the live open's calls and the sync's error and request count as before.
 - Existing suites (PC, Python 3.12 venv, `SW_WIRE_STRICT=1`, ffmpeg 9.0.1 on PATH), all green:
   - 599 passed: test_color_flag_2620, test_exports, test_export_scheduling, test_exports_housekeeping_2440,
     test_provision_export_credentials, test_provision_playback, test_provision_p3_wiring, test_provision_isr, test_provision_isr_p2,
@@ -135,6 +184,20 @@ follow-up for the lead: before 2.62 reaches NMC, compare the registry codec with
   - 67 passed (after the last edits): test_color_followup_2621, test_i18n_errors_en_2520, test_i18n_runtime_errors_2520,
     test_default_names_i18n_2600; and 54 passed: test_color_followup_2621, test_provision_export_credentials, test_exports.
   - ruff (the project's `F` rules, ruff 0.17.5) on every changed Python file: clean.
+- After the codec guard (final tree, same environment):
+  - 685 passed, 1 failed: the new suite, test_color_flag_2620, test_autosync, test_cam_h264_verify_2361, test_camera_sources_2410,
+    test_frigate_live_0180, test_frigate_restream, test_go2rtc_owned_streams, test_go2rtc_stream_sync_2436, test_multi_nvr,
+    test_multi_nvr_identity, test_multi_nvr_live, test_playback_cap / dst_2580 / race / release / scrub_2341 / stall_settings / sync /
+    timing_t074, test_stream_codecs, test_live_h265, test_live_socket_caps_2440, test_live_review_fixes, test_ha_camera_live,
+    test_intercom_media, test_media, test_provision_wiring, test_provision_live_source_cache, test_provision_p3_wiring,
+    test_provision_backchannel, test_provision_v2_2590, test_provision_playback, test_exports, test_provision_export_credentials.
+    The failure: `test_multi_nvr_live::test_disabling_a_recorder_applies_at_once...` - `two.hits` holds one
+    `GET /ISAPI/Event/notification/alertStream` of the disabled recorder's event-listener thread (a path this change does not touch),
+    the load-sensitive flake recorded in CR-RESPONSE-MODELS-D-2470 and NVR-PUSH-AUTOCONF-2620. Alone on the final tree: passed in the
+    three-file re-run, then 1 failed and 1 passed. On the base 470a427d1 (a scratch worktree, removed afterwards), alone, 4 runs:
+    2 failed the same way, 2 passed - pre-existing, not caused here.
+  - 292 passed: the health, i18n, wire and ratchet suites listed above plus test_recorder_health.
+  - ruff `F` on every changed Python file: clean.
 - Runner (light, 2026-12-10, `nice -n 19`, a scratch directory removed afterwards; no gate unit or gate file touched): ffmpeg 6.1.1
   (the add-on image carries 6.1.2) on synthetic 0/0/0 clips (libx264 + MP2 audio, libx265): the exact remux command of
   `exports._finish` with the filter gives `h264 High bt709/bt709/bt709` and `hevc Main bt709/bt709/bt709` (ffprobe) and VUI 1/1/1
@@ -146,6 +209,8 @@ follow-up for the lead: before 2.62 reaches NMC, compare the registry codec with
 ## NOT_RUN
 
 - The full gate and the frontend suites (no frontend file changed).
+- The codec guard against a real go2rtc (covered by the real adapter on an in-memory go2rtc API; go2rtc's producer codec field is the
+  one `live_choice` and LIVE-H265-2341 already read).
 - A live MSE session against a real go2rtc 1.10 with this branch (the init-segment path is covered by the NMC captures and the relay
   test; COLOR-FLAG-2620's runner table showed go2rtc's fMP4 carries the same `avcC` / `hvcC`).
 - The site: nothing was written to any recorder, go2rtc or site.
@@ -159,5 +224,5 @@ setting "תיקון צבעים בזרם" to "כבוי" makes new exports keep th
 ## DRAFT CHANGELOG line (for the 2.62.1 section; the release lead pastes it)
 
 ```
-- ייצוא הקלטות ממקליטי Provision-ISR: קובץ ה־MP4 מקבל את אותו תיקון סימון הצבעים כמו הווידאו החי (בלי קידוד מחדש), כשתיקון הצבעים של המקליט מופעל. בבריאות המערכת מופיעה אזהרה כתומה כשצופים במצלמה עדיין מקבלים את סימון הצבעים השגוי, עם הסבר ומה לעשות. רישום המצלמות כבר לא שומר פרופיל "baseline" שגוי לזרמים של מקליטי Provision-ISR (זו הגדרת המקליט, לא הפרופיל של הזרם). - Provision-ISR recording exports: the MP4 gets the same colour-marking fix as live video (no re-encoding) when the recorder's colour fix is on. System health shows an orange warning when a camera's viewers still receive the wrong colour marking, with what it means and what to do. The camera registry no longer records a wrong "baseline" profile for Provision-ISR streams (that is the recorder's setting, not the stream's profile).
+- ייצוא הקלטות ממקליטי Provision-ISR: קובץ ה־MP4 מקבל את אותו תיקון סימון הצבעים כמו הווידאו החי (בלי קידוד מחדש), כשתיקון הצבעים של המקליט מופעל. בבריאות המערכת מופיעה אזהרה כתומה כשצופים במצלמה עדיין מקבלים את סימון הצבעים השגוי, עם הסבר ומה לעשות. רישום המצלמות כבר לא שומר פרופיל "baseline" שגוי לזרמים של מקליטי Provision-ISR (זו הגדרת המקליט, לא הפרופיל של הזרם). תיקון הצבעים בווידאו החי לא מופעל על זרם שנראה בפועל בקידוד אחר מזה שרשום למצלמה, כדי שהזרם לא ייעצר; בבריאות המערכת מופיעה על כך אזהרה עם הצעה להריץ גילוי מצלמות. - Provision-ISR recording exports: the MP4 gets the same colour-marking fix as live video (no re-encoding) when the recorder's colour fix is on. System health shows an orange warning when a camera's viewers still receive the wrong colour marking, with what it means and what to do. The camera registry no longer records a wrong "baseline" profile for Provision-ISR streams (that is the recorder's setting, not the stream's profile). The live colour fix is no longer applied to a stream seen to carry a different codec from the one the camera registry records, so that stream keeps playing; system health warns about it and suggests running camera discovery.
 ```

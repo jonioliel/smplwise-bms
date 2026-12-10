@@ -10,10 +10,17 @@
 A WebRTC session carries its media outside the add-on, so it gives no reading; an MSE session (the fallback of the automatic transport,
 the camera wall, the MSE choice) or an export does.
 
+The codec each live stream really carries (`observe_codec` / `observed_codec`), for the colour fix's codec guard
+(`vendor_io.live_fix_codec`): go2rtc's producer codec from the listings the add-on makes anyway (`go2rtc.Go2rtc.list_streams` /
+`probe_video_codec` -> `note_listing`) and the delivered SPS. Only the camera's own stream counts - never a transcode variant
+(`<stream>_h264`, another codec by design) and never an export (old recordings may be another codec than the live stream: the guard
+would flip). The latest observation wins; an unknown codec never replaces a known one.
+
 `findings` (the health report and the summary): a camera stream whose latest delivered reading is bad; or, without a delivered reading,
-whose source reading is bad while the live fix cannot apply to it (`vendor_io.color_fix_state`). A clean delivered reading clears it.
-Each finding says why the fix did not help (`reason`: off | vendor | native | codec | mismatch | pending; `mismatch`: the export's
-stream is another codec than the camera registry says, so the live fix, built for the registry's codec, cannot apply).
+whose source reading is bad while the live fix cannot apply to it (`vendor_io.color_fix_state`); or whose live codec disagrees with the
+registry (the guard withholds the fix) unless a clean reading shows its viewers are fine. A clean delivered reading clears the rest.
+Each finding says why the fix did not help (`reason`: off | vendor | native | codec | mismatch | pending; `mismatch`: the stream is
+another codec than the camera registry says - seen live, or in an export - so the fix, built for the registry's codec, is not applied).
 
 Process memory only (a restart starts empty), at most MAX_STREAMS streams. Names, numbers and states only - never a frame, an
 address or a stream source."""
@@ -36,16 +43,55 @@ PROBE_MAX_BYTES = 1 << 20
 
 # our own recorder stream names (services/go2rtc.stream_name), with an optional suffix (a transcode variant); never the Home Assistant
 # camera streams (`smplwise_ha_`) nor the playback streams (`smplwise_pb_`, they name no camera)
-_NAME = re.compile(r"^smplwise_(?!ha_|pb_)(?P<rid>[A-Za-z0-9-]+?)_ch(?P<ch>\d{1,4})_(?P<profile>main|sub)(?:_[A-Za-z0-9_-]*)?$")
+_NAME = re.compile(r"^smplwise_(?!ha_|pb_)(?P<rid>[A-Za-z0-9-]+?)_ch(?P<ch>\d{1,4})_(?P<profile>main|sub)(?P<variant>_[A-Za-z0-9_-]*)?$")
+CODEC_ORIGINS = ("producer", "delivered")
 
 _LOCK = threading.Lock()
 _SEEN: dict[tuple[str, int, str], dict[str, dict[str, Any]]] = {}  # (recorder, channel, profile) -> stage -> reading
+_CODECS: dict[tuple[str, int, str], dict[str, Any]] = {}  # (recorder, channel, profile) -> {codec, origin, at}: what the live stream carries
 
 
 def key_of(stream: str | None) -> tuple[str, int, str] | None:
     """(recorder id, channel, profile) of one of our recorder camera streams, None for any other name."""
     m = _NAME.match(stream or "")
     return (m.group("rid"), int(m.group("ch")), m.group("profile")) if m else None
+
+
+def own_stream(stream: str | None) -> tuple[str, int, str] | None:
+    """`key_of` for the camera's OWN stream only: None for a transcode variant (`<stream>_h264`) too."""
+    m = _NAME.match(stream or "")
+    return (m.group("rid"), int(m.group("ch")), m.group("profile")) if m and not m.group("variant") else None
+
+
+def observe_codec(key: tuple[str, int, str] | None, codec: str | None, origin: str, now: float | None = None) -> None:
+    """The codec the live stream `key` was seen to carry (`origin`: producer | delivered). An unknown codec is no observation. Never
+    raises."""
+    if key is None or not codec or origin not in CODEC_ORIGINS:
+        return
+    from .live_codec import codec_family
+
+    family = codec_family({"codec": codec}) or str(codec).lower()
+    with _LOCK:
+        if key not in _CODECS and len(_CODECS) >= MAX_STREAMS:
+            return
+        _CODECS[key] = {"codec": family, "origin": origin, "at": time.time() if now is None else now}
+
+
+def observed_codec(key: tuple[str, int, str]) -> str | None:
+    """The codec family the live stream was last seen to carry; None when it was never seen (since this process started)."""
+    with _LOCK:
+        seen = _CODECS.get(key)
+    return seen["codec"] if seen else None
+
+
+def note_listing(streams: Any) -> None:
+    """go2rtc's producer codecs from a listing the add-on fetched anyway (`{name: StreamInfo}`): our camera streams' own codecs. Never
+    raises (a listing is never refused because of this)."""
+    try:
+        for name, info in (streams or {}).items():
+            observe_codec(own_stream(name), getattr(info, "video_codec", None), "producer")
+    except Exception:  # noqa: BLE001 - an observer never breaks its caller
+        return
 
 
 def record(key: tuple[str, int, str] | None, facts: StreamFacts | None, stage: str, now: float | None = None) -> None:
@@ -71,6 +117,7 @@ class InitProbe:
 
     def __init__(self, stream: str | None) -> None:
         self.key = key_of(stream)
+        self.own = own_stream(stream)  # the codec counts for the guard only from the camera's own stream, never a transcode variant
         self.facts: StreamFacts | None = None
         self._buf = bytearray()
         self._seen = 0
@@ -84,6 +131,7 @@ class InitProbe:
         if facts is not None:
             self.facts = facts
             record(self.key, facts, "delivered")
+            observe_codec(self.own, facts.codec, "delivered")
             self._buf = bytearray()
             return False
         if self._seen >= PROBE_MAX_MESSAGES or len(self._buf) >= PROBE_MAX_BYTES:
@@ -102,7 +150,9 @@ def findings(conn: sqlite3.Connection, settings: Any) -> list[dict[str, Any]]:
     """The camera streams whose viewers get the bad colour flag, with the reason the fix does not help. Enabled cameras only; a stream
     of a camera that is gone is skipped. Never a device call: memory, the camera rows and the recorder connections in memory."""
     seen = readings()
-    if not seen:
+    with _LOCK:
+        codecs = {k: dict(v) for k, v in _CODECS.items()}
+    if not seen and not codecs:
         return []
     from ..recorder_scope import PRIMARY, settings_for
     from .recorders import vendor_io
@@ -114,25 +164,32 @@ def findings(conn: sqlite3.Connection, settings: Any) -> list[dict[str, Any]]:
         return []
     cams = {(r["recorder_id"] or PRIMARY, int(r["channel"])): r for r in rows}
     out: list[dict[str, Any]] = []
-    for (rid, ch, profile), by_stage in sorted(seen.items()):
+    for (rid, ch, profile) in sorted(set(seen) | set(codecs)):
         row = cams.get((rid, ch))
         if row is None:
             continue
+        by_stage = seen.get((rid, ch, profile), {})
         delivered, source = by_stage.get("delivered"), by_stage.get("source")
         reading = delivered or source
-        if reading is None or not reading.get("bad_colour"):
+        if reading is not None and not reading.get("bad_colour"):
             continue  # the viewer's stream is clean (a clean delivered reading wins over a bad source one)
         registry = _registry_codec(row, profile)
         state = vendor_io.color_fix_state(settings_for(settings, rid), registry)
-        if state == "applies" and delivered is None and (source or {}).get("codec") not in (None, registry):
-            # the export shows the recorder sends another codec than its registry entry says: the live fix is built for the registry's
-            # codec, and a filter of the wrong codec stops the stream (a delivered reading - maybe a transcode - is not compared)
+        live = (codecs.get((rid, ch, profile)) or {}).get("codec")
+        if state == "applies" and live not in (None, registry):
+            state = "mismatch"  # the live stream is another codec than the registry: the guard withholds the fix (vendor_io.live_fix_codec)
+        elif state == "applies" and delivered is None and (source or {}).get("codec") not in (None, registry):
+            # an export shows another codec than the registry: the live fix is built for the registry's codec, and a filter of the
+            # wrong codec stops the stream
             state = "mismatch"
+        if reading is None and state != "mismatch":
+            continue  # only a codec was seen, and it agrees: nothing to say
         if delivered is None and state == "applies":
             continue  # only the recorder's own stream is known to be bad, and the live fix applies to it
+        stage = "delivered" if delivered is not None else "source" if source is not None else "codec"
         out.append({"camera_id": row["id"], "name": camera_name(row), "recorder_id": rid, "channel": ch, "profile": profile,
-                    "stage": "delivered" if delivered is not None else "source", "codec": reading.get("codec"),
-                    "stream_profile": reading.get("profile"), "level": reading.get("level"), "vui": reading.get("vui"),
+                    "stage": stage, "codec": (reading or {}).get("codec") or live, "stream_profile": (reading or {}).get("profile"),
+                    "level": (reading or {}).get("level"), "vui": (reading or {}).get("vui"),
                     "reason": "pending" if state == "applies" else state})
     return out
 
@@ -140,8 +197,10 @@ def findings(conn: sqlite3.Connection, settings: Any) -> list[dict[str, Any]]:
 def reset() -> None:
     with _LOCK:
         _SEEN.clear()
+        _CODECS.clear()
 
 
-register_reset(__name__, ("_SEEN",), reset)  # tests/test_singletons_registered.py
+register_reset(__name__, ("_SEEN", "_CODECS"), reset)  # tests/test_singletons_registered.py
 
-__all__ = ["InitProbe", "findings", "key_of", "readings", "record", "reset", "STAGES"]
+__all__ = ["InitProbe", "findings", "key_of", "note_listing", "observe_codec", "observed_codec", "own_stream", "readings", "record", "reset",
+           "CODEC_ORIGINS", "STAGES"]
