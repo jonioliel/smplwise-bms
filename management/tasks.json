@@ -37982,5 +37982,157 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "REVIEW-2610-LOWS",
+    "title": "The low findings of the 2.61 general review (L1-L6) and the branch review fixes (M1, M2)",
+    "epic": "UX",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "While the settings column chunk loads its place is held (no jump); a failed load offers \"Try again\" without a page reload, then \"Reload the page\" after a failed press; the bridge-key notice has its own failed line; the old group's label finds the moved settings rows; the sign-in page shows the reinstall note for an unlabelled administrator download address; the user guide and the operator Android guide are updated; merged into the 2.62.0 train (release/2620-all), change note docs/changes/REVIEW-2610-LOWS.md."
+    ],
+    "requirement_ids": [
+      "R-REVIEW-2610-LOWS-1"
+    ],
+    "test_ids": [
+      "AT-REVIEW-2610-LOWS-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/REVIEW-2610-LOWS, change note docs/changes/REVIEW-2610-LOWS.md, unit and evidence specs"
+    ],
+    "evidence": [
+      "2026-12-10 (RELEASE-2620-ALL): Registered. Head 739e7c5f1 merged into release/2620-all at fae46d7dc. Train note docs/changes/RELEASE-2620-ALL.md. Acceptance test NOT_RUN as a catalog record (the PC checks are in the change note and docs/changes/RELEASE-2620-ALL.md)."
+    ],
+    "owner": null,
+    "commit": "739e7c5f1",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "CR-ROUTER-SQL-2620",
+    "title": "Router SQL ratchet over the whole router layer",
+    "epic": "CODE_REVIEW",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "tests/test_router_sql_ratchet_2620.py holds every router module (routers/ and any APIRouter module) at or below its baseline of execute calls and SQL literals, and is listed on tests/gate_always_run.json; no product code changes; merged into the 2.62.0 train (release/2620-all), change note docs/changes/CR-ROUTER-SQL-2620.md."
+    ],
+    "requirement_ids": [
+      "R-CR-ROUTER-SQL-2620-1"
+    ],
+    "test_ids": [
+      "AT-CR-ROUTER-SQL-2620-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/CR-ROUTER-SQL-2620, change note docs/changes/CR-ROUTER-SQL-2620.md, backend test_router_sql_ratchet_2620"
+    ],
+    "evidence": [
+      "2026-12-10 (RELEASE-2620-ALL): Registered. Head c129b64e3 merged into release/2620-all at 4564316dd; gate_always_run.json keeps both the router SQL ratchet and the three Akuvox read-only scanners of e18c81ac5. Train note docs/changes/RELEASE-2620-ALL.md. Acceptance test NOT_RUN as a catalog record (the PC checks are in docs/changes/RELEASE-2620-ALL.md)."
+    ],
+    "owner": null,
+    "commit": "c129b64e3",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "AKUVOX-OPEN-2620",
+    "title": "The remaining open questions of the Akuvox read-only work",
+    "epic": "ACCESS",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Once a site's WisKey offered the capabilities read, the add wizard refuses the relay test of a new device (409 intercom_new_device_not_read), Arx door automations do not pulse a door of a station not read yet, the acceptance page offers no pulse there (capabilities_not_read), the profiles apply re-checks the stations at apply time, and the bulk people dry run lists skipped_stations; the emergency OPEN at a station not read yet is unchanged (owner answer 10.12, Q1 = a); merged into the 2.62.0 train (release/2620-all), change note docs/changes/AKUVOX-OPEN-2620.md."
+    ],
+    "requirement_ids": [
+      "R-AKUVOX-OPEN-2620-1"
+    ],
+    "test_ids": [
+      "AT-AKUVOX-OPEN-2620-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/AKUVOX-OPEN-2620, change note docs/changes/AKUVOX-OPEN-2620.md, backend test_akuvox_open_*_2620, unit spec unit-akuvox-open-2620"
+    ],
+    "evidence": [
+      "2026-12-10 (RELEASE-2620-ALL): Registered. Head d3b95dfaa merged into release/2620-all at a8e854190. Owner answers 10.12: Q1 = a (emergency OPEN at a station not read yet still sent), Q3 = a (keep the bulk dry-run flag), Q2 pending an explanation (current recommended behaviour kept). Train note docs/changes/RELEASE-2620-ALL.md. Acceptance test NOT_RUN as a catalog record."
+    ],
+    "owner": null,
+    "commit": "d3b95dfaa",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "RELEASE-2620-ALL",
+    "title": "RELEASE-2620-ALL - the 2.62.0 combined release (2.61.0 plus the 2.62 rows)",
+    "epic": "RELEASE",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "release",
+    "requires_hardware": false,
+    "acceptance": [
+      "The 2.62.0 train on release/2620-all (cut from v2.61.0) passes ONE release gate with targeted re-runs, then is tagged, pushed and installed only after the owner's approval."
+    ],
+    "requirement_ids": [
+      "R-RELEASE-2620-ALL-1"
+    ],
+    "test_ids": [
+      "AT-RELEASE-2620-ALL-1"
+    ],
+    "status": "IN_PROGRESS",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Train merges, version bump, bilingual changelog, UI rebuild, the release gate on the runner; the tag and the publish are the lead's after the owner's approval"
+    ],
+    "evidence": [
+      "2026-12-10 (RELEASE-2620-ALL): Registered. release/2620-all assembled on the PC from v2.61.0 (25ba15b82): REVIEW-2610-LOWS, CR-ROUTER-SQL-2620 and AKUVOX-OPEN-2620 merged with no conflicts; version bumped to 2.62.0 with a DRAFT CHANGELOG section. HEALTH-WARN-2620 still to merge; UI rebuild, pixel baselines and the release gate on the runner NOT_RUN; nothing tagged or published. Train note docs/changes/RELEASE-2620-ALL.md."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]
