@@ -23,6 +23,9 @@ export interface ValidationStation {
   /** FOLLOWUPS-2610 (AKUVOX-READONLY-2610 open question 3): a station Arx connects read only - the pulse is hidden there, and the page
    * says so (false for a caller who could not pulse anyway). */
   read_only: boolean;
+  /** AKUVOX-OPEN-2620: a station of the copy whose capabilities were not read yet (just added) - no pulse there either, the page says
+   * why (false for a caller who could not pulse anyway). */
+  capabilities_not_read: boolean;
 }
 
 interface ValidationCheckDef {

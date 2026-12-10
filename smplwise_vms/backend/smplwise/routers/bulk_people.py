@@ -217,7 +217,21 @@ def dry_run(request: Request, job_id: str = Path(pattern=_JOB), auth: ia.Authori
         raise _engine_error(exc) from None
     with db.connection(label="bulk_people.dry_run.store") as conn:
         job = bp.store_preview(conn, job, principal, plan, report, _rid(request))
-        return {"job": bp.job_view(job), "rows": rows}
+    # AKUVOX-OPEN-2620 (item 4): the stations this dry run skips for the read-only rule, with the reason (the screen words it, he / en)
+    return {"job": bp.job_view(job), "rows": rows, "skipped_stations": bp.skipped_stations(rows, _station_names(request, rows))}
+
+
+def _station_names(request: Request, rows: list[dict[str, Any]]) -> dict[str, str]:
+    """The served copy's names of the stations the dry run skipped (memory only; none when the copy is not there)."""
+    if not any(r.get("stations") for r in rows):
+        return {}
+    from ..services import intercom_sync
+
+    try:
+        _state, overview = intercom_sync.SYNC.served(settings_of(request))
+    except Exception:  # noqa: BLE001 - a name is a nicety: the ids are listed anyway
+        return {}
+    return {str(s["id"]): str(s.get("name") or "") for s in (overview or {}).get("stations") or [] if isinstance(s, dict) and s.get("id") and s.get("name")}
 
 
 class ConfirmIn(BaseModel):

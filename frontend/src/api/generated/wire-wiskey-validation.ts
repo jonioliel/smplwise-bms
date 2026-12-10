@@ -41,6 +41,7 @@ export interface WiskeyValidationOverviewStation {
   doors: Record<string, unknown>[];
   can_pulse: boolean;
   read_only: boolean;
+  capabilities_not_read: boolean;
 }
 
 export interface WiskeyValidationPulse {

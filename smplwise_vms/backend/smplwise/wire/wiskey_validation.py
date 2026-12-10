@@ -19,6 +19,7 @@ class WiskeyValidationOverviewStation(ExactModel):
     doors: list[dict[str, Any]]
     can_pulse: bool
     read_only: bool  # FOLLOWUPS-2610: a station Arx connects read only (the pulse is hidden there)
+    capabilities_not_read: bool  # AKUVOX-OPEN-2620: a station of the copy whose capabilities were not read yet (the pulse is hidden there too)
 
 
 class WiskeyValidationOverviewCheck(ExactModel):

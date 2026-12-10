@@ -91,6 +91,8 @@ export const en = {
   r_door_rate_hour: 'The door reached its hourly limit',
   r_door_rate_day: 'The door reached its daily limit',
   r_restored: 'Turned off after a backup restore',
+  r_station_read_only: 'The station is connected read only - not sent',
+  r_capabilities_not_read: 'The station\'s capabilities have not been read yet - not sent',
   o_sent: 'Sent',
   o_refused: 'Not sent',
   o_unknown: 'Unknown whether sent',

@@ -46,8 +46,8 @@ const WITNESS_TEXT: Record<WitnessVerdict, string> = { opened: tr('הדלת נפ
 const DEMO_OVERVIEW: ValidationOverview = {
   feed_state: 'ready',
   stations: [
-    { id: 'demo-lobby', name: 'לובי ראשי', online: true, doors: [{ door: 1, name: 'כניסה' }], can_pulse: false, read_only: false },
-    { id: 'demo-garage', name: 'חניון', online: true, doors: [], can_pulse: false, read_only: false },
+    { id: 'demo-lobby', name: 'לובי ראשי', online: true, doors: [{ door: 1, name: 'כניסה' }], can_pulse: false, read_only: false, capabilities_not_read: false },
+    { id: 'demo-garage', name: 'חניון', online: true, doors: [], can_pulse: false, read_only: false, capabilities_not_read: false },
   ],
   checks: [],
   runs: [],
@@ -424,6 +424,7 @@ export class SystemWiskeyValidation extends LitElement {
     if (!d.rights.pulse_local) return html`<p class="muted" data-lv-pulse-remote>${tr('פתיחת דלת עם עד אפשרית רק מחיבור מקומי.')}</p>`;
     // FOLLOWUPS-2610 (AKUVOX-READONLY-2610 open question 3): the reason the pulse is hidden at a read-only station, not "no permission"
     if (s.read_only) return html`<p class="muted" data-lv-pulse-read-only>${tr('העמדה מחוברת לקריאה בלבד בגרסה הזו, ולכן אין פתיחת דלת עם עד.')}</p>`;
+    if (s.capabilities_not_read) return html`<p class="muted" data-lv-pulse-not-read>${tr('יכולות העמדה עוד לא נקראו, ולכן אין עדיין פתיחת דלת עם עד. נסו שוב בעוד כמה דקות.')}</p>`;
     if (!s.can_pulse) return html`<p class="muted" data-lv-pulse-off>${s.doors.length ? tr('אין לך הרשאה לפתוח דלתות בעמדה הזו.') : tr('פתיחת דלת עם עד: אין לעמדה דלת משויכת.')}</p>`;
     return html`<div class="pulse idle">
       <sw-button size="sm" variant="danger" icon="doorOpen" ?disabled=${!isApi() || running || this.busy} data-lv-pulse-open=${s.id} @click=${() => this.openPulse(s)}>${PHYSICAL}</sw-button>

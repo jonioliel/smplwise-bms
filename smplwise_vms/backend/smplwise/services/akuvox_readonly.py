@@ -593,6 +593,26 @@ def not_read_refusal(station_ids: Any) -> ApiError:
     return ApiError(409, NOT_READ_CODE, NOT_READ_TEXT, details={"reason": "capabilities_not_read", "stations": ids, "retry_after_s": NOT_READ_RETRY_S})
 
 
+# AKUVOX-OPEN-2620 (item 1, round-2 open question 1): a NEW device in the onboarding wizard (`kind=add`) has no station id until WisKey
+# creates it, so no capabilities read can name its maker before its relay test. Once this WisKey offered the capabilities read (a site
+# where a station may be of another maker), the wizard's relay pulse of a new device is refused: the installer finishes the new station
+# as camera only and maps its door later with "reconnect" (`kind=reconfigure`), which is judged against the station's read capabilities.
+NEW_DEVICE_CODE = "intercom_new_device_not_read"
+NEW_DEVICE_TEXT = "יכולות העמדה החדשה עוד לא נקראו, ולכן אין בדיקת ממסר באשף ההוספה. סיימו את ההוספה כ'מצלמה בלבד', ואחרי שיכולות העמדה ייקראו מפו את הדלת דרך 'התחברות מחדש לעמדה'."
+
+
+def new_device_refusal(settings: Settings | None) -> ApiError | None:
+    """The refusal of a relay pulse at a device that is not a station yet (the wizard's `kind=add`), or None. Refused once this WisKey
+    offered the capabilities read (`offered`); a site whose WisKey never offered it keeps the base behaviour (the Hikvision guarantee, as
+    `unread_ids`). Never raises."""
+    try:
+        if not offered(settings):
+            return None
+    except Exception:  # noqa: BLE001 - unreadable: fail closed like a site that offered the read
+        pass
+    return ApiError(409, NEW_DEVICE_CODE, NEW_DEVICE_TEXT, details={"reason": "new_device_not_read"})
+
+
 # ---------------------------------------------------------------- removals (READ_ONLY_ALLOWS_REMOVALS)
 
 _REMOVAL: ContextVar[bool] = ContextVar("sw_read_only_removal", default=False)
