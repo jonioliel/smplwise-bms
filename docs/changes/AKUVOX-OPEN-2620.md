@@ -92,10 +92,9 @@ the gap rated Low by review round 3 is accepted. The options as they were asked:
    with "resume").    - a. Keep - the dry run says what will happen, and a re-run after the read plans the row normally. **Recommended; chosen by the owner.**
    - b. Plan the row as before and let the apply answer `not_sent`.
 
-**Owner answers 10.12:** Q1 = a (an emergency OPEN / lock-secure at a station not read yet keeps going through; no change, the
-item 3 pins stay). Q3 = a (keep the bulk dry-run flag). Q2 pending: the owner asked for an explanation; the current recommended
-behaviour (a., no relay test for a new device once the capabilities read is offered) is kept meanwhile. Recorded on release/2620-all
-(`docs/changes/RELEASE-2620-ALL.md`).
+**Owner answers 10.12 (as recorded on release/2620-all, `docs/changes/RELEASE-2620-ALL.md` section 5):** Q1 = a (an emergency OPEN /
+lock-secure at a station not read yet keeps going through; no change, the item 3 pins stay). Q3 = a (keep the bulk dry-run flag).
+Q2 = b (after the explanation): the add wizard's relay test of a new device goes through, audited - follow-up `165cdf0de`.
 
 Still open from earlier rows (unchanged here): the WisKey entity list of an Akuvox station (review round 1 finding 10), stored HA-side
 automations triggered by Home Assistant itself (round 2 question 2), the first-load moment of the screens (question 2 of section 4).

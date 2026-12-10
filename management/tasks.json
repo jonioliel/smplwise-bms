@@ -38070,7 +38070,7 @@
     "owner_role": "engineering",
     "requires_hardware": false,
     "acceptance": [
-      "Once a site's WisKey offered the capabilities read, the add wizard refuses the relay test of a new device (409 intercom_new_device_not_read), Arx door automations do not pulse a door of a station not read yet, the acceptance page offers no pulse there (capabilities_not_read), the profiles apply re-checks the stations at apply time, and the bulk people dry run lists skipped_stations; the emergency OPEN at a station not read yet is unchanged (owner answer 10.12, Q1 = a); merged into the 2.62.0 train (release/2620-all), change note docs/changes/AKUVOX-OPEN-2620.md."
+      "Once a site's WisKey offered the capabilities read, Arx door automations do not pulse a door of a station not read yet, the acceptance page offers no pulse there (capabilities_not_read), the profiles apply re-checks the stations at apply time, and the bulk people dry run lists skipped_stations; the emergency OPEN at a station not read yet is unchanged (owner answer 10.12, Q1 = a) and the add wizard's relay test of a new device goes through, audited (owner answer 10.12, Q2 = b); merged into the 2.62.0 train (release/2620-all), change note docs/changes/AKUVOX-OPEN-2620.md."
     ],
     "requirement_ids": [
       "R-AKUVOX-OPEN-2620-1"
@@ -38091,10 +38091,11 @@
       "Branch pilot/AKUVOX-OPEN-2620, change note docs/changes/AKUVOX-OPEN-2620.md, backend test_akuvox_open_*_2620, unit spec unit-akuvox-open-2620"
     ],
     "evidence": [
-      "2026-12-10 (RELEASE-2620-ALL): Registered. Head d3b95dfaa merged into release/2620-all at a8e854190. Owner answers 10.12: Q1 = a (emergency OPEN at a station not read yet still sent), Q3 = a (keep the bulk dry-run flag), Q2 pending an explanation (current recommended behaviour kept). Train note docs/changes/RELEASE-2620-ALL.md. Acceptance test NOT_RUN as a catalog record."
+      "2026-12-10 (RELEASE-2620-ALL): Registered. Head d3b95dfaa merged into release/2620-all at a8e854190. Owner answers 10.12: Q1 = a (emergency OPEN at a station not read yet still sent), Q3 = a (keep the bulk dry-run flag), Q2 pending at registration. Train note docs/changes/RELEASE-2620-ALL.md. Acceptance test NOT_RUN as a catalog record.",
+      "2026-12-10 (RELEASE-2620-ALL): Owner answer Q2 = b (10.12): follow-up head 165cdf0de (the add wizard's new-device relay test allowed again, audited; the intercom_new_device_not_read refusal removed) merged into release/2620-all at faab36517."
     ],
     "owner": null,
-    "commit": "d3b95dfaa",
+    "commit": "165cdf0de",
     "actual_cost_usd": null
   },
   {

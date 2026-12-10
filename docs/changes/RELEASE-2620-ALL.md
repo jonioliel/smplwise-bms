@@ -11,7 +11,7 @@ A fourth row, `pilot/HEALTH-WARN-2620` (the health warning level and its banner)
 |---|---|---|---|---|
 | 1 | `REVIEW-2610-LOWS` | `739e7c5f1` | `37b986ac9` | The low findings of the 2.61 general review (L1-L6) and its branch review (M1, M2, L1-L6): while the settings column chunk loads its place is held (`settingsNavSlot()`, sizes from new `--sw-settings-nav-*` tokens); a failed load offers "נסו שוב" (re-import past the module map through the chunk loader's `landed` argument) and only after a failed press "רענן את הדף"; the bridge-key notice has its own failed line; the old group's label finds the moved settings rows; the reinstall note for an unlabelled administrator download address; the service worker keys `?retry=` asset requests under the clean address; user guide (seven settings groups), `DOCS.md` / `DOCS_HE.md` and the operator Android guide (reinstall steps, assetlinks line). Frontend and docs only |
 | 2 | `CR-ROUTER-SQL-2620` | `c129b64e3` | `37b986ac9` | `tests/test_router_sql_ratchet_2620.py`: no router module (routers/ and any APIRouter module) may hold more execute calls / SQL literals than its baseline; listed on `tests/gate_always_run.json`. Test only, no product code |
-| 3 | `AKUVOX-OPEN-2620` | `d3b95dfaa` | `25ba15b82` (`v2.61.0`) | The remaining Akuvox read-only open questions: once a site's WisKey offered the capabilities read, the add wizard refuses the relay test of a new device (409 `intercom_new_device_not_read`), Arx door automations do not pulse a door of a station not read yet, the acceptance page offers no pulse there (`capabilities_not_read`), the profiles apply re-checks the stations at apply time, the bulk people dry run lists `skipped_stations`; the emergency OPEN at a station not read yet is unchanged and pinned. No new route, migration or setting |
+| 3 | `AKUVOX-OPEN-2620` | `d3b95dfaa`, follow-up `165cdf0de` | `25ba15b82` (`v2.61.0`) | The remaining Akuvox read-only open questions: once a site's WisKey offered the capabilities read, Arx door automations do not pulse a door of a station not read yet, the acceptance page offers no pulse there (`capabilities_not_read`), the profiles apply re-checks the stations at apply time, the bulk people dry run lists `skipped_stations`; the emergency OPEN at a station not read yet is unchanged and pinned. The follow-up (owner Q2 = b) removes the first commit's 409 `intercom_new_device_not_read` refusal of the add wizard's new-device relay test, its helper and its English text: that test goes through again, audited, and is pinned by `test_akuvox_open_2620.py`. No new route, migration or setting |
 
 Migrations: none (`release_check.py`: "migrations contiguous: 231 files, last 0231_access_grant_hold_reason.sql"; "v2.61.0 -> this
 tree: 0 migration(s) added"). No new route (`scripts/api_inventory.py`: 1991 routes; only the version line of
@@ -27,6 +27,7 @@ Each merge's second parent was checked equal to the row head.
 | 1 | `fae46d7dc` | `25ba15b82` (`v2.61.0`) | `739e7c5f1` (`origin/pilot/REVIEW-2610-LOWS`) | none |
 | 2 | `4564316dd` | `fae46d7dc` | `c129b64e3` (`origin/pilot/CR-ROUTER-SQL-2620`) | none (`gate_always_run.json` auto-merged) |
 | 3 | `a8e854190` | `4564316dd` | `d3b95dfaa` (`origin/pilot/AKUVOX-OPEN-2620`) | none |
+| 4 | `faab36517` | `a618cd3d6` | `165cdf0de` (`origin/pilot/AKUVOX-OPEN-2620`, follow-up: owner Q2 = b) | none (`docs/changes/AKUVOX-OPEN-2620.md` auto-merged; the stale "Q2 pending" line from `84de70039` then corrected) |
 
 Then on the release branch:
 
@@ -35,6 +36,8 @@ Then on the release branch:
 | `615be63ff` | Version bump 2.62.0 (the 2.61.0 pattern of `23e1d4ab1`): `smplwise_vms/config.yaml`, the Dockerfile `io.hass.version` label, backend `__version__`; `contracts/API_INVENTORY.md` regenerated; the DRAFT 2.62.0 CHANGELOG section |
 | `e589814de` | Registry: `REVIEW-2610-LOWS`, `CR-ROUTER-SQL-2620`, `AKUVOX-OPEN-2620` (REVIEW, with their heads) and `RELEASE-2620-ALL` (IN_PROGRESS) in `management/tasks.json`, `requirements.json`, `test_catalog.json` (catalog records NOT_RUN); `scripts/project_status.py --write`: PASS (898 tasks, 1012 requirements); views and cards committed |
 | `84de70039` | `docs/changes/AKUVOX-OPEN-2620.md` section 4: the owner answers of 10.12 (section 5 here) |
+| `a618cd3d6` | This note (first version) |
+| after `faab36517` | Q2 = b: the DRAFT CHANGELOG loses the add-wizard line and the `intercom_new_device_not_read` API line, the summaries say the wizard's relay test stays; the `AKUVOX-OPEN-2620` registry row (acceptance, requirement, catalog text, commit `165cdf0de`, evidence) follows; the AKUVOX-OPEN note's owner-answers line says Q2 = b; this note |
 
 ### 2.1 Notes on the merges
 
@@ -85,6 +88,22 @@ Windows PC, Node 24.21.0, `%LOCALAPPDATA%\Programs\Python\Python312` for the scr
 | release check | `python scripts/release_check.py` | exit 1, "NOT ready": FAIL "one version everywhere" (section 3) and FAIL "git tag for this version" (`v2.62.0` not yet). WARN (not FAIL, since the head is a DRAFT): "shipped UI bundle built for this version" (`www/arx-sw.js` arx-shell-2.61.0) and "built from these sources" (`www/build-stamp.json` 2.61.0) - cleared by the runner rebuild; WARN "green gate" NOT_CHECKED on the PC. Every other row ok (bridge 0.10.12 copies identical, migrations, downgrade-safe since v2.61.0, no APK / key / WisKey package tracked, design ratchet, base image, Dockerfile) |
 | API inventory | `python scripts/api_inventory.py` | exit 0, 1991 routes, only the version line changed |
 
+### 4.1 After the AKUVOX-OPEN-2620 follow-up (`165cdf0de`, merged `faab36517`; Q2 = b)
+
+Same PC and settings, on the working tree of the follow-up bookkeeping commit (CHANGELOG, registry and notes only on top of `faab36517`).
+
+| check | command | result |
+|---|---|---|
+| Akuvox suites + always-run + touched areas | `pytest tests/test_akuvox_*.py tests/test_gate_always_run.py tests/test_wiskey_installer_*.py tests/test_i18n_errors_en_2520.py tests/test_error_contract_inventory_2490.py tests/test_wire_drift_2550.py tests/test_wire_ratchet_2480.py tests/test_version.py` | exit 1: 319 passed, **1 failed** - `test_akuvox_readonly_round2_2610.py::test_h2_without_a_read_only_station_a_review_arx_does_not_hold_applies_as_on_the_base` (no `platform/config_apply` frame seen by the fake in a 42-minute run on a loaded PC) |
+| that test alone | `pytest tests/test_akuvox_readonly_round2_2610.py::test_h2_without_...` | exit 0, 1 passed |
+| its file | `pytest tests/test_akuvox_readonly_round2_2610.py` | exit 0, 30 passed |
+| backend i18n | `python scripts/i18n_backend_errors.py` | exit 0, without English: 0 (the removed text took its English with it) |
+| API inventory | `python scripts/api_inventory.py` | exit 0, 1991 routes, no change |
+
+The one failure did not reproduce alone or with its file, passed in pytest A at `84de70039`, and the follow-up does not touch the fleet
+configuration path it exercises (the follow-up changes the installer lifecycle router, `akuvox_readonly.py` and `error_text_en.json`).
+Read as a timing flake under load; to be watched in the runner gate. The frontend is unchanged by the follow-up (no re-run).
+
 Against the expectation of the brief: the release consistency failures are "one version everywhere" (from the kept DRAFT mark) and the
 missing tag; the "UI built from older sources" rows are warnings while the head is a DRAFT, not failures.
 
@@ -93,11 +112,12 @@ missing tag; the "UI built from older sources" rows are warnings while the head 
 - Q1 = a: an emergency OPEN / lock-secure at a station whose capabilities were not read yet keeps going through. No change; the item 3
   pins of `test_akuvox_open_2620.py` stay.
 - Q3 = a: keep the bulk dry-run flag (`capabilities_not_read` rows and `skipped_stations`).
-- Q2 pending: the owner asked for an explanation of the add wizard's relay test on a site that offers the capabilities read. The current
-  (recommended) behaviour is kept meanwhile: no relay test for a new device; the door is mapped with "reconnect" once the station's
-  capabilities were read.
+- Q2 = b (owner, 10.12, after the explanation): the add wizard's relay test of a new device (`kind=add`) goes through on every site,
+  audited by the write envelope; the gap rated Low by review round 3 is accepted. Done in the row's follow-up `165cdf0de` (merged
+  `faab36517`): the 409 `intercom_new_device_not_read` refusal, its helper in `services/akuvox_readonly.py` and its English text are
+  removed (both files back to `v2.61.0`). The acceptance-page and door-automation refusals stay.
 
-Recorded in `docs/changes/AKUVOX-OPEN-2620.md` section 4 (`84de70039`) and in the `AKUVOX-OPEN-2620` registry evidence.
+Recorded in `docs/changes/AKUVOX-OPEN-2620.md` section 4 and in the `AKUVOX-OPEN-2620` registry evidence.
 
 ## 6. Still to come
 

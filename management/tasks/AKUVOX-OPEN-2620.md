@@ -23,7 +23,7 @@
 ```
 
 ## Acceptance
-- **R-AKUVOX-OPEN-2620-1 / AT-AKUVOX-OPEN-2620-1:** Once a site's WisKey offered the capabilities read, the add wizard refuses the relay test of a new device (409 intercom_new_device_not_read), Arx door automations do not pulse a door of a station not read yet, the acceptance page offers no pulse there (capabilities_not_read), the profiles apply re-checks the stations at apply time, and the bulk people dry run lists skipped_stations; the emergency OPEN at a station not read yet is unchanged (owner answer 10.12, Q1 = a); merged into the 2.62.0 train (release/2620-all), change note docs/changes/AKUVOX-OPEN-2620.md.
+- **R-AKUVOX-OPEN-2620-1 / AT-AKUVOX-OPEN-2620-1:** Once a site's WisKey offered the capabilities read, Arx door automations do not pulse a door of a station not read yet, the acceptance page offers no pulse there (capabilities_not_read), the profiles apply re-checks the stations at apply time, and the bulk people dry run lists skipped_stations; the emergency OPEN at a station not read yet is unchanged (owner answer 10.12, Q1 = a) and the add wizard's relay test of a new device goes through, audited (owner answer 10.12, Q2 = b); merged into the 2.62.0 train (release/2620-all), change note docs/changes/AKUVOX-OPEN-2620.md.
 
 ## Deliverables
 - Branch pilot/AKUVOX-OPEN-2620, change note docs/changes/AKUVOX-OPEN-2620.md, backend test_akuvox_open_*_2620, unit spec unit-akuvox-open-2620
