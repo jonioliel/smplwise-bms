@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-10T18:49:11.568487+00:00
+Generated: 2026-12-10T19:25:36.275833+00:00
 
-Tasks: 902 | Requirements: 1016 | Tests: 1033 | Screens: 32
+Tasks: 903 | Requirements: 1017 | Tests: 1034 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,13 +13,13 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 535
 - IN_PROGRESS: 9
-- REVIEW: 319
+- REVIEW: 320
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 35
-- V1: 807
+- V1: 808
 - V2: 29
 - V3: 3
 
@@ -957,3 +957,4 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [COLOR-FLAG-2620](tasks/COLOR-FLAG-2620.md) | V1 | REVIEW | Provision-ISR sources rewrite the bad VUI colour flag (green / magenta) losslessly | — |
 | [NVR-PUSH-AUTOCONF-2620](tasks/NVR-PUSH-AUTOCONF-2620.md) | V1 | REVIEW | Arx sets a Provision-ISR recorder's alarm push itself ("Configure the recorder automatically") | — |
 | [CAMWALL-FILL-2620](tasks/CAMWALL-FILL-2620.md) | V1 | REVIEW | The computer camera wall: tiles that fill the screen, a full last row, pages of 56 / 64 | — |
+| [XBROWSER-FIX-2620](tasks/XBROWSER-FIX-2620.md) | V1 | REVIEW | Cross-browser fixes: the iPhone install guide under sheets, no false update card in Firefox, the WebKit ResizeObserver loop | — |

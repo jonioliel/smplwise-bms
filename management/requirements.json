@@ -17287,5 +17287,21 @@
     "test_ids": [
       "AT-CAMWALL-FILL-2620-1"
     ]
+  },
+  {
+    "id": "R-XBROWSER-FIX-2620-1",
+    "title": "Cross-browser fixes: the iPhone install guide under sheets, no false update card in Firefox, the WebKit ResizeObserver loop",
+    "statement": "On iPhone the install guide steps aside while a sheet, dialog or the user menu is open and the page keeps room for it (0 when no card shows); Firefox shows no false update card on the first load; the home screen avoids the WebKit ResizeObserver loop; no wire, backend or settings change; merged into the 2.62.0 train (release/2620-all), change note docs/changes/XBROWSER-FIX-2620.md.",
+    "task_ids": [
+      "XBROWSER-FIX-2620"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-XBROWSER-FIX-2620-1"
+    ]
   }
 ]

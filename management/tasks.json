@@ -38132,7 +38132,8 @@
     "evidence": [
       "2026-12-10 (RELEASE-2620-ALL): Registered. release/2620-all assembled on the PC from v2.61.0 (25ba15b82): REVIEW-2610-LOWS, CR-ROUTER-SQL-2620 and AKUVOX-OPEN-2620 merged with no conflicts; version bumped to 2.62.0 with a DRAFT CHANGELOG section. HEALTH-WARN-2620 still to merge; UI rebuild, pixel baselines and the release gate on the runner NOT_RUN; nothing tagged or published. Train note docs/changes/RELEASE-2620-ALL.md.",
       "2026-12-10 (RELEASE-2620-ALL): AKUVOX-OPEN-2620 follow-up 165cdf0de (owner Q2 = b) merged at faab36517; HEALTH-WARN-2620 (89239a53a) at d2354c1e5, COLOR-FLAG-2620 (09b9a08a3) at 62ce5b579, NVR-PUSH-AUTOCONF-2620 (9a8f2bae9) at 4ff765c97 (conflicts: API inventory version line, en components pack - both sides kept). CAMWALL-FILL-2620 and XBROWSER-FIX still to come; runner build, pixels and gate NOT_RUN.",
-      "2026-12-10 (RELEASE-2620-ALL): CAMWALL-FILL-2620 (f388139b1) merged at f589d1b99, no conflicts; merge fixes fd8cf0932 (HEALTH-WARN BannerTone file-private, unused-exports) and 3394be48b (unused en api-core entry, unit-i18n-api-2442). XBROWSER-FIX-2620 and HEADER-ORDER-2620 still to come."
+      "2026-12-10 (RELEASE-2620-ALL): CAMWALL-FILL-2620 (f388139b1) merged at f589d1b99, no conflicts; merge fixes fd8cf0932 (HEALTH-WARN BannerTone file-private, unused-exports) and 3394be48b (unused en api-core entry, unit-i18n-api-2442). XBROWSER-FIX-2620 and HEADER-ORDER-2620 still to come.",
+      "2026-12-10 (RELEASE-2620-ALL): XBROWSER-FIX-2620 (ce7094038) merged at 60fed3a0e, no conflicts. The runner is off the network (21:35); runner steps wait for the lead."
     ],
     "owner": null,
     "commit": null,
@@ -38288,6 +38289,44 @@
     ],
     "owner": null,
     "commit": "f388139b1",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "XBROWSER-FIX-2620",
+    "title": "Cross-browser fixes: the iPhone install guide under sheets, no false update card in Firefox, the WebKit ResizeObserver loop",
+    "epic": "UX",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "On iPhone the install guide steps aside while a sheet, dialog or the user menu is open and the page keeps room for it (0 when no card shows); Firefox shows no false update card on the first load; the home screen avoids the WebKit ResizeObserver loop; no wire, backend or settings change; merged into the 2.62.0 train (release/2620-all), change note docs/changes/XBROWSER-FIX-2620.md."
+    ],
+    "requirement_ids": [
+      "R-XBROWSER-FIX-2620-1"
+    ],
+    "test_ids": [
+      "AT-XBROWSER-FIX-2620-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/XBROWSER-FIX-2620, change note docs/changes/XBROWSER-FIX-2620.md, unit and evidence specs"
+    ],
+    "evidence": [
+      "2026-12-10 (RELEASE-2620-ALL): Registered. Head ce7094038 merged into release/2620-all at 60fed3a0e. Train note docs/changes/RELEASE-2620-ALL.md. Acceptance test NOT_RUN as a catalog record (the PC checks are in the change note and docs/changes/RELEASE-2620-ALL.md)."
+    ],
+    "owner": null,
+    "commit": "ce7094038",
     "actual_cost_usd": null
   }
 ]
