@@ -157,21 +157,19 @@ def _local_address_towards(host: str) -> str | None:
 def push_target(settings: Any, recorder_id: str) -> dict[str, Any]:
     """What the device must be told (configure_push): the address and port the ADD-ON is reachable at from the recorder, the
     path carrying the token, and the auth mode. `push_advertise_host` / `push_advertise_port` (recorder extras) win: inside the
-    add-on the container's own address is not the host's, so the installer sets the HA host's LAN address and the host port
-    mapped to 18091/tcp. Without them the local address towards the recorder is offered (right outside a container) and
-    `advertise_source` says so. Never logged; returned only to system administrators."""
+    add-on the container's own address is not the host's. NVR-PUSH-AUTOCONF-2620: without them the HA host's LAN address is read
+    from the Supervisor (`/network/info`: the interface whose network holds the recorder's address, else the primary one;
+    `advertise_source` = `supervisor`) and the port from the add-on's own 18091/tcp mapping (`/addons/self/info`); inside the
+    add-on the container's own address is never offered (`unknown`). Outside a container the local address towards the recorder
+    is offered (`detected`). Never logged; returned only to system administrators."""
     extra = _extra(settings)
-    host = str(extra.get("push_advertise_host") or "").strip() or None
-    source = "configured" if host else "detected"
-    if host is None:
-        host = _local_address_towards(settings.nvr_host or "")
-        source = "detected" if host else "unknown"
-    port = int(extra.get("push_advertise_port") or DEFAULT_PUSH_PORT)
+    adv = advertise(settings)
     mode = str(extra.get("push_auth") or "token")
     mode = mode if mode in AUTH_MODES else "token"
     token = push_token(settings, recorder_id) if mode != "address" else None
-    return {"host": host, "port": port, "path": f"/{token}/SendAlarmStatus" if token else "/SendAlarmStatus", "auth": mode,
-            "advertise_source": source, "listen_port": int(extra.get("push_port") or DEFAULT_PUSH_PORT)}
+    return {"host": adv["host"], "port": adv["port"], "path": f"/{token}/SendAlarmStatus" if token else "/SendAlarmStatus", "auth": mode,
+            "advertise_source": adv["host_source"], "port_source": adv["port_source"], "listen_port": adv["listen_port"],
+            "port_mapping": adv["port_mapping"], "mapped_port": adv["mapped_port"], "in_addon": adv["in_addon"]}
 
 
 # PROVISION-V2-2590: the NVR's alarm-server form (GetAlarmServerConfig on the NMC units, 2026-12-08): serverAddr maxLen 15 (IPv4
@@ -211,9 +209,14 @@ def addon_port_mapping(settings: Any) -> dict[str, Any]:
     return {"state": "not_mapped", "host_port": None}
 
 
-def _host_address(settings: Any) -> tuple[str | None, str]:
-    """The HA host's LAN address as the recorder sees it: the host interface whose network holds the recorder's address, else the
-    host's first site interface (Supervisor `/network/info`), else the local address towards the recorder (outside a container)."""
+def _in_addon(settings: Any) -> bool:
+    return bool(getattr(settings, "in_addon", False))
+
+
+def _supervisor_address(settings: Any) -> str | None:
+    """NVR-PUSH-AUTOCONF-2620: the HA host's LAN IPv4 as the recorder sees it, from the Supervisor's `/network/info` (the
+    allow-listed read of camera_discovery.ranges, cached there): the host interface whose network holds the recorder's address,
+    else the primary interface (ranges lists it first). None without a Supervisor answer."""
     try:
         from ..camera_discovery import ranges
 
@@ -223,42 +226,101 @@ def _host_address(settings: Any) -> tuple[str | None, str]:
     nvr = _ipv4(settings.nvr_host)
     for iface in ifaces:
         if nvr is not None and nvr in iface.network:
-            return str(iface.ip), "host_network"
-    if ifaces:
-        return str(ifaces[0].ip), "host_network"
-    got = _local_address_towards(settings.nvr_host or "")
-    return (got, "detected") if got else (None, "unknown")
+            return str(iface.ip)
+    return str(ifaces[0].ip) if ifaces else None
 
 
-def push_setup(settings: Any, recorder_id: str, *, push_only: bool | None = None) -> dict[str, Any]:
-    """PROVISION-V2-2590: what the owner types into the NVR's alarm-server page by hand (host, port, the url path with the token,
-    heartbeat) and whether it fits that form (serverAddr: IPv4, at most 15 characters; url at most 60). The token is a secret:
-    returned only to system administrators, never logged. Read-only: nothing is written to the device."""
+def advertise(settings: Any) -> dict[str, Any]:
+    """Where the recorder must post (NVR-PUSH-AUTOCONF-2620), and where each value came from.
+    host: `push_advertise_host` (configured) > the Supervisor's host interface (supervisor) > outside the add-on only, the local
+    address towards the recorder (detected) > None (unknown). Inside the add-on the detected address is the container's, so it is
+    never used there.
+    port: `push_advertise_port` (configured) > the add-on's host port mapped to 18091/tcp (mapping) > the listener's own port
+    (default: right outside a container; inside the add-on it is only a guess and `port_mapping` says why)."""
     extra = _extra(settings)
-    target = push_target(settings, recorder_id)
+    listen = int(extra.get("push_port") or DEFAULT_PUSH_PORT)
     host = str(extra.get("push_advertise_host") or "").strip() or None
     host_source = "configured" if host else "unknown"
-    mapping = addon_port_mapping(settings)
     if host is None:
-        host, host_source = _host_address(settings)
+        host = _supervisor_address(settings)
+        host_source = "supervisor" if host else "unknown"
+    if host is None and not _in_addon(settings):
+        host = _local_address_towards(settings.nvr_host or "")
+        host_source = "detected" if host else "unknown"
+    mapping = addon_port_mapping(settings)
     port = extra.get("push_advertise_port")
     port_source = "configured" if port else ("mapping" if mapping["host_port"] else "default")
-    port = int(port or mapping["host_port"] or target["listen_port"])
+    return {"host": host, "host_source": host_source, "port": int(port or mapping["host_port"] or listen), "port_source": port_source,
+            "listen_port": listen, "port_mapping": mapping["state"], "mapped_port": mapping["host_port"], "in_addon": _in_addon(settings)}
+
+
+def host_fits(host: str | None) -> bool:
+    """The NVR's serverAddr: an IPv4 address of at most ADDR_MAX characters (GetAlarmServerConfig of the NMC units)."""
+    return _ipv4(host) is not None and len(host or "") <= ADDR_MAX
+
+
+# NVR-PUSH-AUTOCONF-2620: why "configure the recorder automatically" cannot run now (checked before anything is sent), worst first
+APPLY_REASONS = ("writes_off", "host_unknown", "host_unfit", "port_not_mapped", "port_unknown", "path_too_long")
+
+
+def apply_blockers(target: dict[str, Any], *, writes_enabled: bool) -> list[str]:
+    """Every APPLY_REASONS entry that stops the automatic configuration now, worst first (empty: it may run). `target` = push_target.
+    Inside the add-on a port that is neither configured nor read from the add-on's mapping is refused (the listener's own port is the
+    container's)."""
+    out: list[str] = []
+    if not writes_enabled:
+        out.append("writes_off")
+    if not target.get("host"):
+        out.append("host_unknown")
+    elif not host_fits(target["host"]):
+        out.append("host_unfit")
+    if target.get("in_addon") and target.get("port_source") == "default":
+        out.append("port_not_mapped" if target.get("port_mapping") == "not_mapped" else "port_unknown")
+    if len(str(target.get("path") or "")) > URL_MAX:
+        out.append("path_too_long")
+    return out
+
+
+def apply_blocker(target: dict[str, Any], *, writes_enabled: bool) -> str | None:
+    """The first of apply_blockers, or None."""
+    found = apply_blockers(target, writes_enabled=writes_enabled)
+    return found[0] if found else None
+
+
+def push_setup(settings: Any, recorder_id: str, *, push_only: bool | None = None, writes_enabled: bool = False) -> dict[str, Any]:
+    """PROVISION-V2-2590: what the owner types into the NVR's alarm-server page by hand (host, port, the url path with the token,
+    heartbeat) and whether it fits that form (serverAddr: IPv4, at most 15 characters; url at most 60). The token is a secret:
+    returned only to system administrators, never logged. Read-only: nothing is written to the device.
+    NVR-PUSH-AUTOCONF-2620: the same values `apply` would send (push_target / advertise), whether the recorder's writes switch is
+    on, and whether "configure the recorder automatically" can run now (`auto_configure`: ready, or the first blocking reason)."""
+    extra = _extra(settings)
+    target = push_target(settings, recorder_id)
+    host = target["host"]
+    port = int(target["port"])
     heartbeat = max(HEARTBEAT_MIN, int(extra.get("push_heartbeat_s") or DEFAULT_HEARTBEAT_S))
     path = target["path"]
     receiver = _RECEIVERS.get(recorder_id)
+    blockers = apply_blockers(target, writes_enabled=writes_enabled)
     return {
         "recorder_id": recorder_id,
         "event_mode": "push" if extra.get("event_mode") == "push" else "poll",
         "push_only": push_only,
-        "host": host, "host_source": host_source, "host_fits": _ipv4(host) is not None and len(host or "") <= ADDR_MAX, "host_max": ADDR_MAX,
-        "port": port, "port_source": port_source, "port_fits": PORT_MIN <= port <= 65535,
+        "host": host, "host_source": target["advertise_source"], "host_fits": host_fits(host), "host_max": ADDR_MAX,
+        "port": port, "port_source": target["port_source"], "port_fits": PORT_MIN <= port <= 65535,
         "path": path, "path_length": len(path), "path_fits": len(path) <= URL_MAX, "path_max": URL_MAX,
         "auth": target["auth"], "heartbeat_s": heartbeat,
-        "listen_port": target["listen_port"], "port_mapping": mapping["state"], "mapped_port": mapping["host_port"],
+        "listen_port": target["listen_port"], "port_mapping": target["port_mapping"], "mapped_port": target["mapped_port"],
         "listening": receiver is not None,
         "received": receiver.state() if receiver is not None else None,
+        "writes_enabled": writes_enabled,
+        "auto_configure": {"ready": not blockers, "reason": blockers[0] if blockers else None, "reasons": blockers},
     }
+
+
+def receiver_state(recorder_id: str) -> tuple[bool, dict[str, Any] | None]:
+    """(listening, the receiver's counters) of this recorder in this process - counts only, never an address or the token."""
+    receiver = _RECEIVERS.get(recorder_id)
+    return receiver is not None, (receiver.state() if receiver is not None else None)
 
 
 def _register_push(listener: "AlertStreamListener", adapter: ProvisionIsrAdapter) -> PushReceiver | None:

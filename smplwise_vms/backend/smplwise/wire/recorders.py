@@ -185,6 +185,19 @@ class RecorderPushReceived(WireModel):
     last_message_age_s: float | None
 
 
+PushApplyReason = Literal["writes_off", "host_unknown", "host_unfit", "port_not_mapped", "port_unknown", "path_too_long"]
+
+
+class RecorderPushAutoConfigure(WireModel):
+    """NVR-PUSH-AUTOCONF-2620: whether "הגדר את המקליט אוטומטית" can run now (nothing was sent to find out). A v1 firmware that cannot
+    take the setting is known only when it runs."""
+    ready: bool
+    reason: PushApplyReason | None
+    """The first of `reasons`."""
+    reasons: list[PushApplyReason]
+    """Every reason that stops it now, worst first (the screen drops `writes_off` when the switch is turned on beside it)."""
+
+
 class RecorderPushSetup(WireModel):
     """PROVISION-V2-2590: the values the owner types into a Provision-ISR NVR's alarm-server page by hand
     (services/recorders/provision_events.push_setup). `path` carries the recorder's push token (a secret: administrators only).
@@ -194,7 +207,9 @@ class RecorderPushSetup(WireModel):
     push_only: bool | None
     """True: the device's own API list names no alarm-status read (alarms only by push); None: not known yet (no test since start)."""
     host: str | None
-    host_source: Literal["configured", "host_network", "detected", "unknown"]
+    host_source: Literal["configured", "supervisor", "detected", "unknown"]
+    """NVR-PUSH-AUTOCONF-2620: `supervisor` = the HA host's LAN address read from the Supervisor (was `host_network`); inside the add-on
+    the container's own address is never offered (`unknown`)."""
     host_fits: bool
     host_max: int
     port: int
@@ -209,6 +224,52 @@ class RecorderPushSetup(WireModel):
     listen_port: int
     port_mapping: Literal["mapped", "not_mapped", "unknown"]
     mapped_port: int | None
+    listening: bool
+    received: RecorderPushReceived | None
+    writes_enabled: bool
+    """NVR-PUSH-AUTOCONF-2620: the recorder's writes switch ("אפשר שינויי הגדרות ב־NVR") as its adapter sees it."""
+    auto_configure: RecorderPushAutoConfigure
+
+
+class RecorderPushReadback(WireModel):
+    """NVR-PUSH-AUTOCONF-2620: the recorder's alarm-server configuration read back after the write - booleans and numbers only (never
+    the address or the path)."""
+    address_configured: bool
+    address_matches: bool
+    port: int | None
+    port_matches: bool
+    heartbeat_enabled: bool | None
+    """None: the recorder's form has no heartbeat switch."""
+    heartbeat_s: int | None
+    enabled: bool | None
+    """The v2 `switch`; None on a form without it."""
+    path_supported: bool
+    """The recorder's form has a url field (the path with the token can be stored)."""
+    path_matches: bool | None
+    """None: no path was sent (no url field on the form)."""
+
+
+class RecorderPushPrevious(WireModel):
+    configured: bool
+    """An address was set before the write (the address itself is never answered)."""
+    port: int | None
+
+
+class RecorderPushApplied(WireModel):
+    """NVR-PUSH-AUTOCONF-2620: POST /recorders/{id}/push-setup/apply - the recorder's alarm server set by Arx and verified by reading it
+    back (services/recorders/provision_push_apply.py). Never the address, the port or the token."""
+    recorder_id: str
+    applied: bool
+    reason: Literal["readback_mismatch"] | None
+    readback: RecorderPushReadback
+    previous: RecorderPushPrevious
+    heartbeat_s: int
+    auth: Literal["token", "address", "token_and_address"]
+    advertise_source: Literal["configured", "supervisor", "detected", "unknown"]
+    port_source: Literal["configured", "mapping", "default"]
+    event_mode: Literal["poll", "push"]
+    event_mode_action: Literal["none", "set_push"]
+    """`set_push`: the recorder's "אירועים" is still "poll" - Arx does not change it here; the connection editor does (restart)."""
     listening: bool
     received: RecorderPushReceived | None
 
