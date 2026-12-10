@@ -1451,7 +1451,8 @@ export class SwApp extends LitElement {
         inset: -6px;
       }
     }
-    /* Header dropdown placement (owner 2026-10-17; setting ui.dd_place, installation default + personal override, default 1). On a wide screen
+    /* Header dropdown placement (owner 2026-10-17; setting ui.dd_place, installation default + personal override, default 3 since
+       HEADER-ORDER-2620 - owner 10.12: the title at the start edge, the chips right after it; it was 1). On a wide screen
        (>= 1100 px) the dropdown form of a tab group (the single chip of an area, or the two chips + alarm button of the pair) can share the
        page title's row instead of taking a row above it. The chrome row then collapses to zero height and its chips hang on the page's first
        row. data-dd-place is the EFFECTIVE placement, written by updated(): 1 own row (also below 1100 px and on the phone; for the areas in
@@ -1506,11 +1507,19 @@ export class SwApp extends LitElement {
       :host([data-design='a'][data-dd-head='2'][data-dd-place='2']) {
         --sw-float-reserve: var(--sw-dd-end, 520px);
       }
-      /* 3: right after the title: --sw-dd-title-offset is measured by fitDd (the title's far edge, or the first free gap past it, + a gap) */
+      /* 3: right after the title: --sw-dd-title-offset is measured by the header fit (shell/header-fit.ts: the title's far edge + a gap).
+         HEADER-ORDER-2620: when the title's row has no room right after the title, the chips take the row under the title, at its start
+         edge (--sw-dd-drop moves them down; the page keeps that row free, sw-page --sw-dd-under-room) - never further along the title row */
       :host([data-design='a'][data-dd-head][data-dd-place='3']) .subnav[data-tabstyle='dropdown'],
       :host([data-design='a'][data-dd-head][data-dd-place='3']) .tabpair:not(.single) {
         justify-content: flex-start;
         padding-inline: var(--sw-dd-title-offset, 360px) 84px;
+      }
+      :host([data-design='a'][data-dd-head][data-dd-place='3']) .subnav[data-tabstyle='dropdown'] sw-tabs,
+      :host([data-design='a'][data-dd-head][data-dd-place='3']) .tabpair > sw-tabs,
+      :host([data-design='a'][data-dd-head][data-dd-place='3']) .tabpair > sw-dropdown,
+      :host([data-design='a'][data-dd-head][data-dd-place='3']) .tabpair > a.alarmpin {
+        margin-block-start: var(--sw-dd-drop, 0);
       }
       /* 4: the start edge: fixed-width chips, the page header leaves --sw-lead-reserve at its start */
       :host([data-design='a'][data-dd-head][data-dd-place='4']) .subnav[data-tabstyle='dropdown'],

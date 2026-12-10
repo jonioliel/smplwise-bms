@@ -47,11 +47,12 @@ PICKERS: tuple[str, ...] = ("dropdown", "chips")
 DEFAULT_PICKER = "dropdown"
 
 # Header dropdown placement (owner 2026-10-17): where a tab group's dropdown chip sits on a wide screen - `1` its own row above the page
-# title, `2` the far end of the title row, `3` right after the title, `4` the start edge before the title. The default is `1` (2-4 are experimental). One global value:
+# title, `2` the far end of the title row, `3` right after the title, `4` the start edge before the title. HEADER-ORDER-2620 (owner 10.12): the default
+# is `3` (it was `1`); a stored value is kept as it is - nothing is migrated. One global value:
 # `ui.dd_place` as the installation's default and as a user's own choice (null = follow the installation). Presentation only; narrow
 # screens always use their own row.
 PLACES: tuple[str, ...] = ("1", "2", "3", "4")
-DEFAULT_PLACE = "1"
+DEFAULT_PLACE = "3"
 
 
 def normalize_place(value: Any) -> str:
