@@ -57,6 +57,11 @@ export const recorderHealth = (id: string) => get<Wire.RecorderHealth>(`recorder
  * (never stored by the browser: `no-store`). Read-only: nothing is sent to the device. 409 for another vendor. */
 export type RecorderPushSetup = Wire.RecorderPushSetup;
 export const recorderPushSetup = (id: string) => get<RecorderPushSetup>(`recorders/${enc(id)}/push-setup`);
+/** NVR-PUSH-AUTOCONF-2620: Arx sets the recorder's alarm server itself (address, port, the path with the token, a 30 s heartbeat) and
+ * reads it back. A system administrator, `confirm: true`, the recorder's writes switch on (409 `nvr_writes_off`), Provision-ISR only; every
+ * attempt is audited. `applied: false` = the read-back differs. The events mode is not changed (`event_mode_action`). */
+export type RecorderPushApplied = Wire.RecorderPushApplied;
+export const applyRecorderPushSetup = (id: string) => post<RecorderPushApplied>(`recorders/${enc(id)}/push-setup/apply`, { confirm: true });
 
 /** Operator wording of a recorder's state (one short word or phrase; no infrastructure names). */
 export const STATE_TEXT: Record<RecorderState, string> = {
