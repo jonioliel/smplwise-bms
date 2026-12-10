@@ -2437,5 +2437,14 @@
 "רק מנהל מערכת יכול לצפות ביומן החי.": "Only a system administrator can view the live log.",
 "רק מנהל מערכת משנה את אכיפת היכולות של עמדות הכניסה.": "Only a system administrator changes how the entry stations' capabilities are enforced.",
 "המקליט עסוק בתמונות אחרות. התמונה תיטען שוב בעוד רגע.": "The recorder is busy with other pictures. The picture will load again in a moment.",
-"רק מנהל מערכת יכול לצפות ביעד דחיפת ההתראות של המקליט.": "Only a system administrator can view the recorder's alarm push target."
+"רק מנהל מערכת יכול לצפות ביעד דחיפת ההתראות של המקליט.": "Only a system administrator can view the recorder's alarm push target.",
+"רק מנהל מערכת יכול להגדיר את המקליט אוטומטית.": "Only a system administrator can configure the recorder automatically.",
+"יש לאשר את הגדרת המקליט.": "Confirm the recorder setup first.",
+"שינויי הגדרות ב־NVR כבויים עבור המקליט הזה. אפשר להפעיל אותם בהגדרות החיבור של ה־NVR.": "Settings changes on the NVR are turned off for this recorder. You can turn them on in the NVR connection settings.",
+"כתובת השרת כפי שהמקליט רואה אותה לא זוהתה. הזינו אותה ידנית בהגדרות המתקדמות של החיבור.": "The server address as the recorder sees it was not detected. Enter it by hand in the connection's advanced settings.",
+"המקליט מקבל רק כתובת IPv4 של עד 15 תווים. הזינו את כתובת ה־IPv4 של השרת בהגדרות המתקדמות של החיבור.": "The recorder accepts only an IPv4 address of up to 15 characters. Enter the server's IPv4 address in the connection's advanced settings.",
+"פורט הדחיפה של Arx עדיין לא פתוח במערכת הבית. פתחו אותו בהגדרות הרשת של התוסף ונסו שוב.": "Arx's push port is not open in the home system yet. Open it in the add-on's network settings and try again.",
+"לא ידוע איזה פורט פתוח במערכת הבית לדחיפות. הזינו אותו ידנית בהגדרות המתקדמות של החיבור.": "It is not known which port is open in the home system for pushes. Enter it by hand in the connection's advanced settings.",
+"הנתיב ארוך מדי לשדה של המקליט.": "The path is too long for the recorder's field.",
+"הגדרת המקליט כבר מתבצעת. נסו שוב בעוד רגע.": "The recorder is already being set up. Try again in a moment."
 }

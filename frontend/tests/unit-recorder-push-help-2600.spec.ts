@@ -15,11 +15,12 @@ const read = (f: string) => readFileSync(path.join(SRC, f), 'utf8');
 
 const base: RecorderPushSetup = {
   recorder_id: 'nvr-1', event_mode: 'push', push_only: true,
-  host: '192.0.2.40', host_source: 'host_network', host_fits: true, host_max: 15,
+  host: '192.0.2.40', host_source: 'supervisor', host_fits: true, host_max: 15,
   port: 18091, port_source: 'mapping', port_fits: true,
   path: `/${'a'.repeat(32)}/SendAlarmStatus`, path_length: 49, path_fits: true, path_max: 60,
   auth: 'token', heartbeat_s: 30, listen_port: 18091, port_mapping: 'mapped', mapped_port: 18091, listening: true,
   received: { messages: 4, invalid: 0, unknown: 0, unknown_paths: 0, timeouts: 0, last_message_age_s: 12 },
+  writes_enabled: true, auto_configure: { ready: true, reason: null, reasons: [] },
 };
 
 test.describe('the three steps', () => {

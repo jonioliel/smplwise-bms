@@ -67,10 +67,13 @@ def _site_interface(text: Any) -> IPv4Iface | None:
 
 def parse_network_info(data: Any) -> list[IPv4Iface]:
     """The site interfaces from the Supervisor's `/network/info` data: every enabled, connected interface's IPv4 addresses
-    (`ipv4.address`: ["192.0.2.10/24", ...]) that pass `_site_interface`. Anything malformed is skipped."""
+    (`ipv4.address`: ["192.0.2.10/24", ...]) that pass `_site_interface`. Anything malformed is skipped. NVR-PUSH-AUTOCONF-2620:
+    the host's primary interface (`primary: true`) comes first (the address offered to a recorder outside every host network,
+    and the scan's suggested range); the others keep the Supervisor's order."""
     out: list[IPv4Iface] = []
     ifaces = data.get("interfaces") if isinstance(data, dict) else None
-    for it in ifaces if isinstance(ifaces, list) else []:
+    ifaces = sorted((it for it in ifaces if isinstance(it, dict)), key=lambda it: it.get("primary") is not True) if isinstance(ifaces, list) else []
+    for it in ifaces:
         if not isinstance(it, dict) or it.get("enabled") is False or it.get("connected") is False:
             continue
         ipv4 = it.get("ipv4") if isinstance(it.get("ipv4"), dict) else {}
