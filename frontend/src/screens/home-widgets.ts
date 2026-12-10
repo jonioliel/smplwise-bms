@@ -186,10 +186,24 @@ export class HomeWidgetsView extends LitElement {
     this.ticker.stop();
     this.poll.cancel('media'); // the controller pauses on disconnect anyway; dropped so a reconnect registers it afresh
     this.barRo?.disconnect();
+    window.cancelAnimationFrame(this.barRaf);
+    this.barRaf = 0;
+    this.barHeights.clear();
   }
 
   /** POLISH4-WP4 (D2): each card's edit bar reports its height to its card (--wg-e-h), which keeps that much room under its content. */
   private barRo: ResizeObserver | null = null;
+  /** XBROWSER-FIX-2620: the measured bar heights, written to their cards in one frame (writeBarHeights). */
+  private barHeights = new Map<HTMLElement, number>();
+  private barRaf = 0;
+  private writeBarHeights = () => {
+    this.barRaf = 0;
+    for (const [bar, h] of this.barHeights) {
+      const card = bar.parentElement;
+      if (card && card.style.getPropertyValue('--wg-e-h') !== `${h}px`) card.style.setProperty('--wg-e-h', `${h}px`);
+    }
+    this.barHeights.clear();
+  };
   private watchEditBars() {
     if (typeof ResizeObserver === 'undefined') return;
     this.barRo?.disconnect();
@@ -198,9 +212,11 @@ export class HomeWidgetsView extends LitElement {
       for (const e of entries) {
         const bar = e.target as HTMLElement;
         const h = Math.ceil(e.borderBoxSize?.[0]?.blockSize ?? bar.getBoundingClientRect().height);
-        const card = bar.parentElement;
-        if (card && h > 0 && card.style.getPropertyValue('--wg-e-h') !== `${h}px`) card.style.setProperty('--wg-e-h', `${h}px`);
+        if (h > 0) this.barHeights.set(bar, h);
       }
+      // XBROWSER-FIX-2620 (cross-browser run of 2.61.0, D3): the card (the bar's parent, a shallower box) is resized in the next frame,
+      // never inside this delivery - WebKit raises "ResizeObserver loop completed with undelivered notifications" for a write here
+      if (!this.barRaf) this.barRaf = window.requestAnimationFrame(this.writeBarHeights);
     });
     // re-observed after every render: a render may replace a card (or reset its style attribute), and observe() reports at once
     for (const bar of this.renderRoot.querySelectorAll<HTMLElement>('.wg-e')) this.barRo.observe(bar);

@@ -281,6 +281,10 @@ export const TOKEN_GROUPS: TokenGroup[] = [
       '--sw-rail-w-wide': same('70px'),
       '--sw-topbar-h': same('0px'),
       '--sw-bottomnav-h': same('50px'),
+      // XBROWSER-FIX-2620: the room the PWA's install cards (pwa/arx-pwa-hints.ts) take above the bottom edge, and the same while they are in
+      // sight; the cards write both on the document while they show (the shell's page keeps clear of the room, the update card sits above)
+      '--sw-pwa-hint-room': same('0px'),
+      '--sw-pwa-hint-lift': same('0px'),
       '--sw-drawer-w': same('360px'),
       '--sw-touch': same('36px'),
       '--sw-content-max': same('none'),

@@ -3,6 +3,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+// XBROWSER-FIX-2620 (cross-browser run H1): the app's service worker answers requests past page.route in WebKit and Firefox (every
+// mocked API answer was bypassed there); these specs mock the API, so the worker is kept out (Chromium passes either way).
+test.use({ serviceWorkers: 'block' });
+
 // CR-013 (docs/changes/CR-013-SHELL.md): the app shell - the user avatar as the navigation's last item (side rail on a
 // wide screen, bottom bar on the phone) with the user menu (התראות, סדר הלשוניות, מערכת, sign-out), the security
 // sections as a sticky row, a horizontally scrolling tab row, and a per-user tab order stored on the server.

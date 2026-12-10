@@ -73,7 +73,8 @@ const ALLOWED: Record<string, { n: number; why: string }> = {
   'components/sw-popover.ts': { n: 1, why: 'a non-modal card (aria-modal="false") beside the page; its Escape acts only with focus inside it and skips a key already taken' },
   'components/sw-recorded-month.ts': { n: 1, why: 'a native popover="auto": the browser owns its top layer, Escape and light dismiss' },
   'map/room-pill-view.ts': { n: 1, why: 'a hover / focus popover of a map pill (non-modal, leaves with the pointer)' },
-  'pwa/arx-pwa-prompts.ts': { n: 2, why: 'non-modal install cards (no scrim, no Escape, the page stays in use)' },
+  // XBROWSER-FIX-2620: the install cards moved out of arx-pwa-prompts; they read the stack through pwa/layer-watch.ts to step aside
+  'pwa/arx-pwa-hints.ts': { n: 2, why: 'non-modal install cards (no scrim, no Escape, the page stays in use); they only step aside while a layer is open, never join the stack' },
   'screens/home-edit-drawer.ts': { n: 1, why: 'edit mode\'s docked panel (aria-modal="false", open the whole time beside the page it edits); a layer would hold Escape over the page' },
   'screens/scenario-recipients.ts': { n: 1, why: 'an inline picker of a form field; Escape acts only with focus inside it' },
   'temperature/detail.ts': { n: 1, why: 'a footer popover inside the modal sw-drawer, already ordered by the drawer\'s data-nested-open walk' },

@@ -68,7 +68,7 @@ test.describe('phone PWA shell', () => {
         e.userChoice = Promise.resolve({ outcome: 'dismissed' });
         window.dispatchEvent(e);
       });
-      const card = page.locator('arx-pwa-prompts [data-pwa-install]');
+      const card = page.locator('arx-pwa-hints [data-pwa-install]');
       await expect(card).toBeVisible();
       for (const sel of ['[data-pwa-install-go]', '[data-pwa-install-later]']) {
         const box = (await card.locator(sel).boundingBox())!;
