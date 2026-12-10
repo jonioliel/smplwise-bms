@@ -3,7 +3,7 @@
 Assembled on the PC. Branch `release/2620-all`, worktree `C:\cloude\smplwise-2620all` (`frontend\node_modules` is a junction to
 `C:\cloude\smplwise-2590all\frontend\node_modules`, removed only with `cmd /c rmdir`), cut from tag `v2.61.0` (`25ba15b82`). PC only:
 no runner job, no UI rebuild of `www`, no pixel baselines, no gate, no tag, `main` untouched, no install, no site / device contact.
-A fourth row, `pilot/HEALTH-WARN-2620` (the health warning level and its banner), is still being built and merges later (section 6).
+Eight rows (section 1), merged in the lead's order. The runner steps (rebuild, pixel baselines, gate) wait for the lead's go (section 6).
 
 ## 1. Contents per row
 
@@ -143,22 +143,41 @@ missing tag; the "UI built from older sources" rows are warnings while the head 
 
 Recorded in `docs/changes/AKUVOX-OPEN-2620.md` section 4 and in the `AKUVOX-OPEN-2620` registry evidence.
 
-## 6. Still to come
+Scope notes (lead, 10.12): "הוסף מצלמה" (add camera) is NOT in 2.62; it moves to the 2.63 redesign, under the user menu.
+HEADER-ORDER-2620 is NOT in 2.62 (never merged here): the owner changed the order, and it is reworked for 2.62.1.
 
-1. Merge `pilot/HEALTH-WARN-2620` (health warning level, banner) when its owner says it is ready; add its CHANGELOG lines and registry row.
-2. Runner: rebuild the shipped UI (`www`, `www-public`, build stamp), pixel baselines, the release gate (one gate with targeted re-runs).
-3. Release step after the owner's approval: drop the DRAFT mark and date the CHANGELOG head, tag `v2.62.0`, publish.
+## 6. Runner steps (the lead's go at 22:05; the runner was off the network from about 21:10 and came back after a crash and reboot)
+
+1. Push `release/2620-all`; on the runner `npm run build:addon` from the pushed head (rebuilt `www`, `www-public`, build stamp); apply
+   the www patch on the PC as in 2.61 (`release: 2.62.0 - rebuilt UI at <sha>`).
+2. Pixel lane on 127.0.0.1 (not the LAN address: secure context), then refresh only what the rows changed. Baselines the rows name:
+   - HEALTH-WARN-2620: `evidence-health`, `layout-recorder-health`, `layout-camera-image-health`, `evidence-shell`
+     `shell-desktop-status-error`, `evidence-status-pill`, and the settings Media tab shots (new row "הצג אזהרות לא משביתות בראש המסך");
+   - CAMWALL-FILL-2620: `visual-matrix` `live-wall-ready-{light,dark}-{desktop,tablet}` (the `-mobile` pair should not move), and the
+     settings Video & media card (new row "מילוי המסך באריחים", new list values);
+   - XBROWSER-FIX-2620 claims NO baseline change (in Chromium the reserved room is 0 when no install card shows): to be confirmed by
+     the pixel lane, not refreshed blindly;
+   - NVR-PUSH-AUTOCONF-2620 and COLOR-FLAG-2620: no baseline spec covers their blocks.
+3. The gate: `GATE_BACKEND_SHARDS=3 GATE_PW_SLOTS=6`, with the WisKey acceptance run on the runner kept running (gate priority, watch
+   `free -g`, never stop either). Specs listed by XBROWSER-FIX-2620 as unstable under load - re-run them targeted before calling them
+   red: `evidence-client-resilience-2540:152` (mobile), `evidence-shell:148` (mobile), `evidence-notifications:305` (desktop; also fails
+   on `v2.61.0`). Also watch `test_akuvox_readonly_round2_2610::test_h2_...` (section 4.1).
+4. Release step after the owner's approval: drop the DRAFT mark and date the CHANGELOG head (this also clears `release_check.py`'s
+   "one version everywhere"), tag `v2.62.0`, publish.
 
 ## 7. NOT_RUN
 
-- Browser evidence / layout specs and the pixel suite (runner only): the settings column placeholder and retry, the bulk preview's
-  skipped-stations block and the acceptance page's not-read line were not looked at in a browser on this tree.
-- The full backend suite and the release gate; the runner UI rebuild; the full unit lane beyond the 23 specs above.
-- A real phone (reinstall steps, assetlinks), Firefox / Safari retry behaviour, the service worker retry keying in an installed PWA.
-- Anything on a device, the lab, a site or WisKey (out of scope).
-- `HEALTH-WARN-2620` (not merged yet).
+- Everything on the runner: the UI rebuild, the pixel suite, the browser evidence / layout specs of the rows on this tree, the full
+  backend suite and the release gate.
+- On the PC: the full unit lane (only the rows' and the related specs, section 4); no browser (Playwright evidence) spec was run on
+  the merged tree.
+- A real phone (reinstall steps, assetlinks; the iPhone install guide), Firefox / Safari behaviour (retry, the update card, the
+  ResizeObserver loop), the service worker in an installed PWA.
+- Anything on a device, the lab, a site, a recorder (the push apply, the colour fix) or WisKey.
 
 ## 8. Rollback
 
-Each row reverts with its merge commit (`git revert -m 1 <merge>`); no migration, no new setting, no stored key. The version bump reverts
-with `615be63ff`.
+Each row reverts with its merge commit (`git revert -m 1 <merge>`); no migration. Reverting HEALTH-WARN-2620 or CAMWALL-FILL-2620 leaves
+their stored setting keys unread; reverting CAMWALL-FILL-2620 restores the old default of `media.wall_stills_above` (48) for
+installations that never saved it. The merge fixes `fd8cf0932` and `3394be48b` go with
+HEALTH-WARN-2620. The version bump reverts with `615be63ff`.
