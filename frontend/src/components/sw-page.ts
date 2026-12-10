@@ -156,9 +156,14 @@ export class SwPage extends LitElement {
     /* stack: the title's row keeps clear of the hanging chips by the title block's own end padding; the actions' row is the full width */
     :host([actions-inline][data-actions='stack']) header {
       padding-inline-end: 0;
+      padding-inline-start: 0;
     }
+    /* CAMWALL-FILL-2620 (owner 10.12: the controls' row started under the title, a large empty space at its start side): the START reserve
+       too - placement 4 hangs the chips at the start edge of the title's row (--sw-lead-reserve, the header's start padding), and that
+       padding held the actions' row as well. The title block carries it now; the actions' row starts at the start edge (RTL: the right). */
     :host([actions-inline][data-actions='stack']) .head {
       padding-inline-end: var(--sw-float-reserve, 0);
+      padding-inline-start: var(--sw-lead-reserve, 0);
     }
     :host([actions-inline][data-actions='stack']) .actions {
       flex-basis: 100%;
@@ -294,10 +299,14 @@ export class SwPage extends LitElement {
     const hs = getComputedStyle(header);
     const ds = getComputedStyle(head);
     const stacked = this.getAttribute('data-actions') === 'stack';
+    // the reserves (the chips' at the start edge - placement 4 - and the floating corner's at the end) are the header's paddings in the row
+    // mode and the title block's in the stack mode (CAMWALL-FILL-2620: the start one too), where the header has none
+    const lead = stacked ? px(ds.paddingInlineStart) : px(hs.paddingInlineStart);
     const reserve = stacked ? px(ds.paddingInlineEnd) : px(hs.paddingInlineEnd);
-    const title = head.getBoundingClientRect().width - px(ds.paddingInlineEnd);
-    // the header's end padding is the reserve in the row mode and 0 in the stack mode, where the title block carries the reserve instead
-    const inner = header.clientWidth - px(hs.paddingInlineStart) - px(hs.paddingInlineEnd) - (stacked ? reserve : 0);
+    const title = head.getBoundingClientRect().width - (stacked ? lead + reserve : 0);
+    // the full width (clientWidth includes the paddings); the title's row is that less both reserves, the stack's row is all of it
+    const full = header.clientWidth;
+    const inner = full - lead - reserve;
     const items = slot.assignedElements().filter((el) => getComputedStyle(el).display !== 'none' && !el.hasAttribute('hidden'));
     // REVIEW-2600C M4: an action is laid out by its margin box (the wall's keys are 44 px hit boxes with a -3 px margin: a 38 px footprint)
     const widths = items.map((el) => {
@@ -306,7 +315,7 @@ export class SwPage extends LitElement {
       return (px(cs.flexGrow) > 0 ? px(cs.minInlineSize) || el.getBoundingClientRect().width : el.getBoundingClientRect().width) + margins;
     });
     const chipsRoom = px(getComputedStyle(this).getPropertyValue('--sw-dd-title-room'));
-    const mode = actionsPlacement(widths, px(getComputedStyle(actions).columnGap), inner - title - px(hs.columnGap) - chipsRoom, inner + reserve);
+    const mode = actionsPlacement(widths, px(getComputedStyle(actions).columnGap), inner - title - px(hs.columnGap) - chipsRoom, full);
     if (this.getAttribute('data-actions') !== mode) this.setAttribute('data-actions', mode);
   }
 

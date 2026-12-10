@@ -174,6 +174,8 @@ export interface ProductSettings {
   /** CAMWALL-SCALE-2590: the most tiles one wall page shows; the kiosk's seconds a page when its address carries no rotate (0 = none). */
   'ui.wall_layout_max'?: number | string;
   'ui.kiosk_rotate_s'?: number | string;
+  /** CAMWALL-FILL-2620: "מילוי המסך באריחים" on the desktop wall - 'true' (default: the tiles take their cells, 4:3 to 21:9) | 'false' (16:9). */
+  'ui.wall_fill_screen'?: 'true' | 'false' | boolean;
   /** WALL-PHONE-TOOLBAR-2401: the camera wall's toolbar on a phone - icons (default: one row of icon keys) | labels (two rows, full labels). */
   'ui.wall_phone_bar'?: 'icons' | 'labels';
   'ui.hide_search'?: string;

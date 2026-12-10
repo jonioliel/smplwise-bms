@@ -24,7 +24,7 @@ import { listCameras, updateCamera } from '../api/maps';
 import { effectiveTransport, productSettings } from '../api/prefs';
 import { describeError } from '../api/client';
 import type { Camera } from '../api/types';
-import { chooseAutoCols, fitTileWidth } from './wall-grid';
+import { chooseAutoCols, tileBox, tilePx as roundTile } from './wall-grid';
 import { buildPatches, canMove, moveRow as moveLayoutRow, originalsOf, rowsFromCameras, setHidden as setRowHidden, setSpan as setRowSpan, wallCameras, wallFooterCount, type LayoutRow, type Original } from './wall-arrangement';
 import { remoteVideo } from '../api/video-policy';
 import { repeat } from 'lit/directives/repeat.js';
@@ -36,7 +36,7 @@ import { t as vt } from '../i18n/he';
 import { PollController } from '../components/poll-controller';
 import { CAMERA_REFRESH_MS, mergeById } from './wall-refresh';
 import { tr } from '../i18n/msg/live';
-import { StillBusts, fullscreenStep, keyPageStep, pageLiveCap, pageProfile, pageSlice, reserveBelow, stepPage, swipeStep, viewRetryMs, wallLayoutMax, wallTileFit, wallTransport } from './wall-paging';
+import { StillBusts, fullscreenStep, keyPageStep, pageLiveCap, pageProfile, pageSlice, reserveBelow, stepPage, swipeStep, viewRetryMs, wallFillScreen, wallPageMax, wallTileFit, wallTransport } from './wall-paging';
 import { SEARCH_DEBOUNCE_MS, SEARCH_FROM, debounced, filterActive, filterParams, filterWallCameras, type WallFilter } from './wall-filter';
 import { listViews } from '../api/views';
 
@@ -65,6 +65,8 @@ const WALL_GAP_PHONE = 8;
 const wallGap = () => (window.innerWidth < 768 ? WALL_GAP_PHONE : WALL_GAP);
 /** CAMWALL-SCALE-2590: the padding around the grid in the full-wall mode (the fit maths reserves it under the grid). */
 const FULL_PAD = 8;
+/** CAMWALL-FILL-2620: a compact tile under this height (px) is `short` (sw-camera-tile: a tighter down field that still fits). */
+const SHORT_TILE_PX = 100;
 const COUNT_KEY = 'sw.wall.count';
 /** CAMWALL-ONE-ROW-2600 (owner 09.12): the desktop toolbar's dropdowns at the small size of the dropdown dial (38 px), whatever the size
  * dial says elsewhere - the controls share the title's row. The style (capsule, pill, ...) still follows the installation. */
@@ -214,6 +216,15 @@ export class LiveWall extends LitElement {
     .grid.fit {
       grid-template-columns: repeat(var(--cols), var(--tile));
       justify-content: center;
+    }
+    /* CAMWALL-FILL-2620 (owner 10.12, "המון שטח מבוזבז בצדדים"; ui.wall_fill_screen, on by default): "מילוי המסך באריחים" - every row is
+       the fitted tile height and a tile takes its whole cell (4:3 to 21:9, wall-grid.ts tileBox), the picture cropped a little (cover); the
+       tile's own 16:9 box gives way. A spanned tile is N columns at the same row height. */
+    .grid.fit.fill {
+      grid-auto-rows: var(--tile-h);
+    }
+    .grid.fit.fill sw-camera-tile {
+      aspect-ratio: auto;
     }
     .note {
       font-size: var(--sw-fs-xs);
@@ -930,17 +941,32 @@ export class LiveWall extends LitElement {
    * ends included - not the ideal-packing `Math.ceil(sum/cols)` estimate, which undercounts spans like
    * [3,3,3,3] at 4 columns - T018 re-review). The automatic search and a manual column choice both size tiles
    * through the same fitTile(). */
-  private bestFit(spans: number[]): { cols: number; tile: number } | null {
-    // CAMWALL-ONE-ROW-2600 (owner 09.12, 16 cameras as 6 + 6 + 4): an even split first, then the biggest tile (wall-grid.ts chooseAutoCols)
-    return chooseAutoCols(spans, this.box.w, this.box.h, wallGap());
+  private bestFit(spans: number[], fill = false): { cols: number; tile: number; tileH: number } | null {
+    // CAMWALL-FILL-2620 (lead decision 10.12): the largest tile for the grid's real width and height; an even split only among the layouts
+    // within about 5 % of that tile's area (wall-grid.ts chooseAutoCols); `fill` = "מילוי המסך באריחים" (the tiles take their cells)
+    return chooseAutoCols(spans, this.box.w, this.box.h, wallGap(), fill);
   }
 
   /** The widest a span-1 column can be at `cols` columns so the wall fits inside w × h (any `h` <= 120 px, including
    * a not-yet-measured 0, means no height limit - width alone decides; bestFit() already returns null for h < 120
    * before searching, so in practice only the manual-column path reaches this with a tiny or unmeasured `h`).
    * Shared by the automatic search (bestFit) and a manual column choice, so both size tiles identically. */
-  private fitTile(spans: number[], cols: number, w: number, h: number): number {
-    return fitTileWidth(spans, cols, w, h, wallGap());
+  private fitTile(spans: number[], cols: number, w: number, h: number, fill = false): { w: number; h: number } {
+    return tileBox(spans, cols, w, h, wallGap(), fill);
+  }
+
+  /** CAMWALL-FILL-2620: "מילוי המסך באריחים" (ui.wall_fill_screen, on by default) applies to the desktop / tablet wall (768 px and up) only -
+   * the phone's grid and the kiosk keep their tiles. */
+  private get fillScreen(): boolean {
+    return window.innerWidth >= 768 && wallFillScreen(this.settings?.['ui.wall_fill_screen']);
+  }
+
+  /** CAMWALL-FILL-2620 (owner 10.12, "אי אפשר לבחור ביותר מ־48 מצלמות במסך"): the page maximum ("all cameras" pages by it, unchanged) and
+   * the largest per-page choice - 56 / 64 while the page's live budget (the footer's "מכסת זרמים") covers them (wall-paging.ts wallPageMax). */
+  private get pageLimits(): { max: number; extraMax: number } {
+    const remoteCap = remoteVideo() ? Number(this.settings?.['remote.max_live_streams'] ?? 16) : null;
+    const channelCap = effectiveLiveCap(this.settings?.['media.max_live_sessions'] ?? 16, remoteCap);
+    return wallPageMax(this.settings?.['ui.wall_layout_max'], channelCap, this.settings?.['media.wall_live_per_page'], this.settings?.['media.wall_stills_above']);
   }
 
   protected willUpdate(changed: Map<PropertyKey, unknown>) {
@@ -1463,8 +1489,8 @@ export class LiveWall extends LitElement {
     if (!pool.length && filterActive(this.filter)) return html`<sw-state-panel icon="camera" state="empty" heading=${tr('אין מצלמות שמתאימות לסינון')} actionLabel=${tr('נקה סינון')} data-wall-filter-empty @action=${() => this.clearFilter()}></sw-state-panel>`;
     // CAMWALL-SCALE-2590: a page never holds more than ui.wall_layout_max tiles ("all cameras" of 120 = pages of 48); a map selection is one
     // page as before (up to the maximum), a saved view follows the per-page choice
-    const max = wallLayoutMax(this.settings?.['ui.wall_layout_max']);
-    const n = this.cameras ? Math.min(Math.max(1, pool.length), max) : pageSize(this.perPage, pool.length, max);
+    const { max, extraMax } = this.pageLimits;
+    const n = this.cameras ? Math.min(Math.max(1, pool.length), max) : pageSize(this.perPage, pool.length, max, extraMax);
     // CAMWALL-SCALE-2590 (owner 08.12): a layout of N is N cameras a PAGE - every camera is reachable (pager, arrows, swipe); only the page
     // shown has tiles, so only its cameras stream (a page left behind closes its streams at once: its tiles leave the page)
     const paged = pageSlice(pool, n, this.page);
@@ -1483,26 +1509,31 @@ export class LiveWall extends LitElement {
     // instead of a flat tile count. The spans are passed UNclamped on purpose: fitTile() clamps each one to the
     // column count being tried at that moment (a span-3 camera occupies 3 columns at 4 columns but only 2 at 2),
     // so a single pre-clamped list could not serve every candidate column count of the search.
-    const autoFit = window.innerWidth >= 768 ? this.bestFit(fitSpans) : null;
+    const fill = this.fillScreen;
+    const autoFit = window.innerWidth >= 768 ? this.bestFit(fitSpans, fill) : null;
     const cols = this.colsOverride ? Math.min(this.colsOverride, Math.max(1, fitSpans.length)) : autoFit ? autoFit.cols : n === 1 ? 1 : n === 2 ? 2 : n <= 4 ? 2 : n <= 9 ? 3 : n <= 16 ? 4 : n <= 25 ? 5 : 6;
     // S1: below 768px without a manual override, the phone media query further caps the RENDERED grid at
     // min(cols, 2) columns (see `.grid:not([data-wall-cols-manual])` below) - a span (and the fit-sizing
     // math below, T091 re-review nit) must both use what CSS actually renders, or a span of 3-4 adds extra
     // implicit auto-columns and a zero-width column.
     const gridCols = !this.colsOverride && window.innerWidth < 768 ? Math.min(cols, 2) : cols;
-    let fit: { cols: number; tile: number } | null = autoFit && !this.colsOverride ? autoFit : null;
+    let fit: { cols: number; tile: number; tileH: number } | null = autoFit && !this.colsOverride ? autoFit : null;
     if (this.box.w && (this.colsOverride || !fit)) {
       // the same sizing as bestFit()'s own search (fitTile), only at the column count chosen above
       // a phone scrolls: with a manual column choice the tile is sized by WIDTH only (fitting the whole wall into the
       // viewport height made a one-column wall of 11 cameras render as a narrow strip of small tiles - owner 2026-09-30)
-      const tile = this.fitTile(fitSpans.map((s) => Math.min(s, gridCols)), cols, this.box.w, window.innerWidth < 768 ? 0 : this.box.h);
-      if (tile > 80 && Number.isFinite(tile)) fit = { cols, tile: Math.floor(tile) };
+      const tile = this.fitTile(fitSpans.map((s) => Math.min(s, gridCols)), cols, this.box.w, window.innerWidth < 768 ? 0 : this.box.h, fill);
+      if (tile.w > 80 && Number.isFinite(tile.w)) fit = { cols, tile: roundTile(tile.w, fill && this.box.h > 120), tileH: roundTile(tile.h, fill && this.box.h > 120) };
     }
+    // CAMWALL-FILL-2620: the tiles take their cells only where the fit is the one the browser draws (768 px and up, measured)
+    const filled = fill && !!fit && this.box.h > 120;
     // The fitted tile width is what the browser really renders only when `.grid.fit`'s fixed columns apply - on a
     // phone without a manual column choice the media query below swaps in plain 1fr columns instead (and the
     // phone gap is 8px, not 12). A spanned tile's exact one-row ratio needs the rendered width, so it falls back
     // to the 16N:9 approximation when that width is not known.
     const tilePx = fit && (this.colsOverride || window.innerWidth >= 768) ? fit.tile : 0;
+    // CAMWALL-FILL-2620: the drawn row height (the filled row, else the 16:9 tile's) - a short tile tightens its down field (sw-camera-tile)
+    const rowPx = filled && fit ? fit.tileH : (tilePx * 9) / 16;
     const gapPx = wallGap();
     // hotfix: on the remote channel the budget is min(installation cap, remote.max_live_streams of this sign-in)
     const remoteCap = remoteVideo() ? Number(this.settings?.['remote.max_live_streams'] ?? 16) : null;
@@ -1524,7 +1555,7 @@ export class LiveWall extends LitElement {
       ? { live: cap, of: this.liveOrder.length, where: remoteCap != null && remoteCap <= mediaCap && cap === remoteCap ? tr('גישה מרחוק') : tr('מדיה') }
       : null;
     return html`
-      <div class="grid ${fit ? 'fit' : ''}" style="--cols:${cols};--tile:${fit ? `${fit.tile}px` : 'auto'}" data-wall-cols=${cols} ?data-wall-cols-manual=${!!this.colsOverride}
+      <div class="grid ${fit ? 'fit' : ''} ${filled ? 'fill' : ''}" style="--cols:${cols};--tile:${fit ? `${fit.tile}px` : 'auto'}${filled && fit ? `;--tile-h:${fit.tileH}px` : ''}" data-wall-cols=${cols} ?data-wall-cols-manual=${!!this.colsOverride} ?data-wall-fill=${filled}
         ?data-paged=${paged.pages > 1} data-wall-page-index=${paged.page}
         @pointerdown=${this.onSwipeStart} @pointerup=${this.onSwipeEnd} @pointercancel=${this.onSwipeCancel} @click=${this.onSwipeClick}>
         ${repeat(shown, (c) => c.id, (c) => {
@@ -1538,7 +1569,8 @@ export class LiveWall extends LitElement {
           // both sides. Owner decisions 2026-09-27: edge to edge, and stretched rather than cropped (a normal 16:9
           // camera looks wider than reality in a span-2 strip; the full field of view stays visible). A plain
           // tile keeps `contain` (16:9 box, 16:9 stream: nothing to stretch or crop).
-          const ratio = span > 1 ? (tilePx ? `${span * tilePx + (span - 1) * gapPx} / ${(tilePx * 9) / 16}` : `${16 * span} / 9`) : '';
+          // CAMWALL-FILL-2620: with the tiles filling their cells the row height is the grid's own (grid-auto-rows) - no ratio at all
+          const ratio = span > 1 && !filled ? (tilePx ? `${span * tilePx + (span - 1) * gapPx} / ${(tilePx * 9) / 16}` : `${16 * span} / 9`) : '';
           return html`<sw-camera-tile
             name=${c.name}
             state=${c.status === 'online' ? 'live' : c.status === 'offline' ? 'offline' : 'unknown'}
@@ -1554,6 +1586,7 @@ export class LiveWall extends LitElement {
             .encoding=${c.encoding ?? null}
             poster=${c.status === 'offline' ? '' : snapshotUrl(c.id, isStill(c) ? undefined : streamable(c) && !isLive && this.inView.has(c.id) ? this.stills.bust(c.id, this.snapBust) : this.posterBust)}
             ?compact=${n >= 9}
+            ?short=${n >= 9 && rowPx > 0 && rowPx < SHORT_TILE_PX}
             arrival="short"
             @player-status=${(e: Event) => this.onPlayerStatus(e)}
             fit=${wallTileFit(fitSetting, span)}
@@ -1571,10 +1604,13 @@ export class LiveWall extends LitElement {
     const count = effectiveCount(this.count, demoWall.length);
     const cams = demoWall.slice(0, count);
     // NOSCROLL-297: the demo wall is sized like the real one (bestFit: the tiles as big as fit the window, no page scroll on a desktop)
-    const fit = window.innerWidth >= 768 ? this.bestFit(cams.map(() => 1)) : null;
+    // CAMWALL-FILL-2620: and filled like it ("מילוי המסך באריחים")
+    const fill = this.fillScreen;
+    const fit = window.innerWidth >= 768 ? this.bestFit(cams.map(() => 1), fill) : null;
+    const filled = fill && !!fit;
     const cols = fit ? fit.cols : count === 1 ? 1 : count === 2 ? 2 : count <= 4 ? 2 : count <= 9 ? 3 : 4;
     return html`
-      <div class="grid ${fit ? 'fit' : ''}" style="--cols:${cols};--tile:${fit ? `${fit.tile}px` : 'auto'}">
+      <div class="grid ${fit ? 'fit' : ''} ${filled ? 'fill' : ''}" style="--cols:${cols};--tile:${fit ? `${fit.tile}px` : 'auto'}${filled && fit ? `;--tile-h:${fit.tileH}px` : ''}" ?data-wall-fill=${filled}>
         ${cams.map((c) => html`<sw-camera-tile name=${c.name} meta=${`${c.floor} · ${this.stream === 'auto' ? (count > 4 ? tr('משני') : tr('ראשי')) : this.stream === 'main' ? tr('ראשי') : tr('משני')}`} state=${c.state} scene=${demoScene[c.id] ?? 'lobby'} ?compact=${count >= 9} @click=${() => navigate(`/live/cameras/${c.id}`)}></sw-camera-tile>`)}
       </div>
       <div class="note">${tr('נתוני הדגמה: קיר של {n} אריחים אינו פותח {n} זרמים ראשיים במקביל; במצב אוטומטי מוצג הזרם המשני במטריצה והראשי במיקוד.', { n: count })}</div>
@@ -1722,13 +1758,14 @@ export class LiveWall extends LitElement {
   /** The layout (cameras a page) as one compact dropdown in the toolbar - it replaces the row of 16 number keys (owner 08.12). */
   private countDropdown(total: number) {
     // CAMWALL-SCALE-2590: up to the page maximum (ui.wall_layout_max); "all" only while every camera fits one page
-    const max = wallLayoutMax(this.settings?.['ui.wall_layout_max']);
-    const { steps, all } = pageChoices(total, max);
+    // CAMWALL-FILL-2620: and 56 / 64 above it while the page's live budget covers them
+    const { max, extraMax } = this.pageLimits;
+    const { steps, all } = pageChoices(total, max, extraMax);
     const items: DropdownItem[] = [
       ...steps.map((n) => ({ id: String(n), label: tr('{n} בעמוד', { n }) })),
       ...(all ? [{ id: COUNT_ALL_ID, label: tr('כל המצלמות ({n})', { n: total }) }] : []),
     ];
-    const value = this.cameras ? '' : pageChoiceId(this.perPage, total, max);
+    const value = this.cameras ? '' : pageChoiceId(this.perPage, total, max, extraMax);
     return html`<sw-dropdown slot="actions" class="tb" data-wall-count-dd tall label=${tr('מצלמות בעמוד')} icon="grid" placeholder=${tr('נבחרו במפה')}
       dd-style=${this.tabsMode.ddStyle} dd-size=${DESK_DD_SIZE} dd-ring=${this.tabsMode.ddRing} dd-panel=${this.tabsMode.ddPanel}
       .items=${items} .value=${value} @change=${(e: CustomEvent<DropdownChange>) => { this.pickCount(parseCountId(e.detail.id)); if (this.cameras) navigate('/live/wall'); }}></sw-dropdown>`;
@@ -1772,9 +1809,9 @@ export class LiveWall extends LitElement {
 
   /** The phone's per-page options (the same ladder and maximum as the desktop dropdown). */
   private pageOptions(total: number) {
-    const max = wallLayoutMax(this.settings?.['ui.wall_layout_max']);
-    const { steps, all } = pageChoices(total, max);
-    const id = pageChoiceId(this.perPage, total, max);
+    const { max, extraMax } = this.pageLimits;
+    const { steps, all } = pageChoices(total, max, extraMax);
+    const id = pageChoiceId(this.perPage, total, max, extraMax);
     return html`${steps.map((n) => html`<option value=${n} ?selected=${String(n) === id && !this.cameras}>${tr('{n} מצלמות', { n })}</option>`)}
       ${all ? html`<option value=${COUNT_ALL_ID} ?selected=${id === COUNT_ALL_ID && !this.cameras}>${tr('כל המצלמות ({n})', { n: total })}</option>` : nothing}`;
   }
@@ -1819,7 +1856,8 @@ export class LiveWall extends LitElement {
    * of 44 px keys; each key's full name on a long press, as its tooltip and as its accessible name. */
   private renderPhoneBarIcons(api: boolean, total: number) {
     const quality = keyHint(tr('איכות'), this.stream === 'auto' ? tr('אוטו') : this.stream === 'sub' ? tr('רגילה') : tr('גבוהה'));
-    const choice = pageChoiceId(this.perPage, total, wallLayoutMax(this.settings?.['ui.wall_layout_max']));
+    const { max, extraMax } = this.pageLimits;
+    const choice = pageChoiceId(this.perPage, total, max, extraMax);
     const count = keyHint(tr('מספר מצלמות'), this.cameras ? tr('נבחרו במפה') : choice === COUNT_ALL_ID ? tr('כל המצלמות ({n})', { n: total }) : tr('{n} מצלמות', { n: choice }));
     const recorder = keyHint(vt('videoCopy.recorder'), this.recorders.find((r) => r.id === this.recorderFilter)?.name ?? vt('videoCopy.recorderAll'));
     const area = keyHint(tr('אזור'), this.floors.find((f) => f.id === this.areaFilter)?.name ?? tr('כל האזורים'));

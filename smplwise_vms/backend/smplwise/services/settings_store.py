@@ -38,8 +38,10 @@ DEFAULTS: dict[str, str] = {
     # those caps, so a site that raised media.max_live_sessions is not silently lowered by the upgrade.
     "media.wall_live_per_page": "0",
     # CAMWALL-SCALE-2590: a page with MORE tiles than this shows refreshing stills only - no live stream at all (a tap opens the camera);
-    # 0 = never. With the default layout maximum (48) it only applies when that maximum is raised.
-    "media.wall_stills_above": "48",
+    # 0 = never. With the default layout maximum (48) it only applies when that maximum is raised above 64.
+    # CAMWALL-FILL-2620 (owner 10.12): 64 (was 48) - the wall offers pages of 56 and 64 while the live budget covers them, and such a page
+    # must not turn into stills by default. A value an administrator stored is kept as it is (nothing is rewritten).
+    "media.wall_stills_above": "64",
     # owner 2026-10-01: the notes the live player draws about HOW it plays (the banner "WebRTC לא זמין לזרם הזה · MSE דרך המנהרה", the
     # remote-policy hint and the "מנגן דרך MSE" line). "false" (default) keeps the screen clean - the badge stays and carries the same
     # text as its tooltip; "true" shows them (an installer chasing a transport problem).
@@ -74,6 +76,10 @@ DEFAULTS: dict[str, str] = {
     "ui.wall_layout_max": "48",
     # CAMWALL-SCALE-2590: seconds a kiosk page stays before the next one when the kiosk address carries no `rotate` (0 = no rotation).
     "ui.kiosk_rotate_s": "0",
+    # CAMWALL-FILL-2620 (owner 10.12, "a lot of wasted space at the sides"): "true" (default) = "מילוי המסך באריחים" - on the desktop / tablet
+    # wall (768 px and up) every tile takes its whole grid cell, shaped anywhere from 4:3 to 21:9, the picture cropped a little; "false" =
+    # "הצג את כל התמונה", the 16:9 tiles of before (empty sides on a wide screen). The phone and the kiosk do not read it.
+    "ui.wall_fill_screen": "true",
     # WALL-PHONE-TOOLBAR-2401 (owner 04.11 evening): the camera wall's toolbar on a phone (under 768 px). icons (default) = ONE row of
     # icon keys, each control's full name on a long press / as its tooltip and accessible name; labels = the earlier two rows with the
     # full labels (each control a 150 px basis). Installation-wide; the desktop toolbar is the same in both.
