@@ -65,14 +65,17 @@ def test_read_by_a_viewer_written_only_with_system_configure(settings):
 # ---------- part 2: the page maximum, the per-page budget, the stills rule, the kiosk rotation; views and the area filter ----------
 
 INTS = {  # key: (default, accepted, refused)
-    "ui.wall_layout_max": (48, [4, 100, 48], [3, 101, 0]),
+    # CAMWALL-REDESIGN-2630 (owner decision 6): the default is 100 (was 48)
+    "ui.wall_layout_max": (100, [4, 48, 100], [3, 101, 0]),
     # review 08.12: 0 (default) = follow media.max_live_sessions / remote.max_live_streams - a site that raised those keeps them
     "media.wall_live_per_page": (0, [1, 64, 16, 0], [-1, 65]),
     # CAMWALL-FILL-2620: the default is 64 (was 48) - pages of 56 and 64 within the live budget are not stills by default
-    "media.wall_stills_above": (64, [0, 100, 48], [-1, 101]),
+    # CAMWALL-REDESIGN-2630 (owner decision 6): the default is 0 = never (live within the quota, stills beyond it, on any page)
+    "media.wall_stills_above": (0, [100, 48, 0], [-1, 101]),
     # review 08.12: 0 = no rotation, else 15 s or more (1-14 refused: a page needs that long to start its streams)
     "ui.kiosk_rotate_s": (0, [3600, 15, 20, 0], [-1, 1, 10, 14, 3601]),
-    "ui.wall_count": (4, [100, 48, 4], [0, 101]),
+    # CAMWALL-REDESIGN-2630 (owner decision 5): 0 (the default) = by the screen (42 / 30 / 12)
+    "ui.wall_count": (0, [100, 48, 4, 0], [-1, 101]),
     "ui.kiosk_cols": (3, [8, 3], [0, 9]),
     "ui.kiosk_rows": (2, [6, 2], [0, 7]),
 }

@@ -71,8 +71,13 @@ export class SwCameraTile extends LitElement {
   @property({ type: Boolean }) noLabel = false;
   /** PLAYER-HA2612-2590 (owner decision 2, 08.12): the "how the video arrives" badge - passed to the live player; on a refreshing still
    * the tile draws it itself ("תמונה מתרעננת", a thin bar that fills up to the next picture, the countdown in the `full` form) with the same
-   * explanation panel. `full` on a camera's own screen, `short` on the wall, '' = the tile's own label as before. */
-  @property({ reflect: true }) arrival: '' | 'full' | 'short' = '';
+   * explanation panel. `full` on a camera's own screen, `short` on the wall, '' = the tile's own label as before.
+   * CAMWALL-REDESIGN-2630 (owner decision 11): `issue` = the wall's default form - the short badge only when the picture is not plain live
+   * video (a still camera's badge here, the live player's server route, fallback or still); no label on a tile beyond the live quota (the
+   * wall's "עוד" says it). */
+  @property({ reflect: true }) arrival: '' | 'full' | 'short' | 'issue' = '';
+  /** CAMWALL-REDESIGN-2630 (owner decision 8): the wall's event tag (a fresh camera event) - drawn at the tile's top start corner, '' = none. */
+  @property() mark = '';
   /** PLAYER-HA2612-2590: digital zoom of the still (a camera's own screen when the camera has stills only); the tile is then a picture,
    * not a button (no press scale, no hover lift) */
   @property({ type: Boolean, reflect: true }) zoomable = false;
@@ -312,6 +317,38 @@ export class SwCameraTile extends LitElement {
       inset-inline-start: 8px;
       inset-block-start: 8px;
     }
+    /* CAMWALL-REDESIGN-2630 (owner decision 8): a fresh camera event - an orange ring inside the tile's edge and a small tag at its top start */
+    .evring {
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      border: calc(var(--sw-s-1) / 2) solid var(--sw-warning);
+      border-radius: inherit;
+      pointer-events: none;
+    }
+    .mark {
+      position: absolute;
+      z-index: 2;
+      inset-inline-start: var(--sw-s-2);
+      inset-block-start: var(--sw-s-2);
+      max-inline-size: calc(100% - var(--sw-s-4));
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      padding: calc(var(--sw-s-1) / 2) var(--sw-s-2);
+      border-radius: var(--sw-r-pill);
+      background: var(--sw-warning);
+      color: var(--sw-text-inverse);
+      font-size: var(--sw-fs-xs);
+      font-weight: var(--sw-fw-semibold);
+      font-variant-numeric: tabular-nums;
+      pointer-events: none;
+    }
+    :host([short]) .mark {
+      inset-inline-start: var(--sw-s-1);
+      inset-block-start: var(--sw-s-1);
+      padding-block: 0;
+    }
     .label {
       position: absolute;
       inset-inline-start: 10px;
@@ -527,6 +564,7 @@ export class SwCameraTile extends LitElement {
       inset: 0;
     }
     :host([arrival='short']),
+    :host([arrival='issue']),
     :host([arrival='full']) {
       container: swct / inline-size;
     }
@@ -561,7 +599,8 @@ export class SwCameraTile extends LitElement {
       position: absolute;
       inset: calc(var(--sw-s-1) * -2.25);
     }
-    :host([arrival='short']) .abadge {
+    :host([arrival='short']) .abadge,
+    :host([arrival='issue']) .abadge {
       min-block-size: calc(var(--sw-s-1) * 5.5);
       padding: calc(var(--sw-s-1) * 0.5) var(--sw-s-1h);
       padding-inline-start: var(--sw-s-2);
@@ -717,7 +756,7 @@ export class SwCameraTile extends LitElement {
   };
 
   private renderStillBadge() {
-    const short = this.arrival === 'short';
+    const short = this.arrival === 'short' || this.arrival === 'issue';
     const period = Math.round(stillIntervalMs(this.stillRefresh) / 1000);
     const words = this.stillStale ? he.frigate.live.stillStale : arrivalLabel('still', 'sub', short ? 'short' : 'full');
     const facts = arrivalFacts('still', { profile: 'sub', stillSeconds: period });
@@ -796,8 +835,9 @@ export class SwCameraTile extends LitElement {
           ? this.renderPoster()
           : html`<sw-scene kind=${this.scene}></sw-scene>`}
       <div class="shade"></div>
-      ${real === 'poster' && !this.noLabel && this.arrival && this.stillRefresh > 0 ? this.renderStillBadge() : real === 'scene' && !this.noDemo ? html`<span class="demo">${tr('דמו')}</span>` : real === 'poster' && !this.noLabel ? html`<span class="demo" data-snapshot-label data-still=${this.stillRefresh > 0 ? (this.stillStale ? 'stale' : 'refreshing') : nothing}>${this.stillRefresh > 0 && this.stillStale ? he.frigate.live.stillStale : this.stillRefresh > 0 ? (this.compact ? he.frigate.live.stillLabel : `${he.frigate.live.stillLabelEvery} ${Math.round(stillIntervalMs(this.stillRefresh) / 1000)} ${he.frigate.live.seconds}`) : this.snapshotOnly ? tr('תמונה · לחץ לצפייה חיה') : tr('צילום')}</span>` : nothing}
+      ${real === 'poster' && !this.noLabel && this.arrival && this.stillRefresh > 0 ? this.renderStillBadge() : real === 'scene' && !this.noDemo ? html`<span class="demo">${tr('דמו')}</span>` : real === 'poster' && !this.noLabel && this.arrival !== 'issue' ? html`<span class="demo" data-snapshot-label data-still=${this.stillRefresh > 0 ? (this.stillStale ? 'stale' : 'refreshing') : nothing}>${this.stillRefresh > 0 && this.stillStale ? he.frigate.live.stillStale : this.stillRefresh > 0 ? (this.compact ? he.frigate.live.stillLabel : `${he.frigate.live.stillLabelEvery} ${Math.round(stillIntervalMs(this.stillRefresh) / 1000)} ${he.frigate.live.seconds}`) : this.snapshotOnly ? tr('תמונה · לחץ לצפייה חיה') : tr('צילום')}</span>` : nothing}
       ${this.state === 'stale' || this.state === 'recorded' || this.state === 'historic' ? html`<sw-badge class="pill" onImage kind=${this.state}></sw-badge>` : nothing}
+      ${this.mark ? html`<span class="evring" aria-hidden="true"></span><span class="mark" data-tile-mark>${this.mark}</span>` : nothing}
       <div class="foot">
         ${this.name ? html`<span class="label"><span class="dot"></span>${this.name}</span>` : nothing}
         ${this.stamp ? html`<span class="stamp">${this.stamp}</span>` : this.meta && !this.compact ? html`<span class="meta">${this.meta}</span>` : nothing}

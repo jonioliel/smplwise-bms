@@ -72,11 +72,14 @@ async function openWall(page: Page, shell: Shell = {}, cams = 16, cols = 0) {
     .toBe(true);
 }
 
-const CONTROLS = ['[data-wall-recorder]', 'sw-dropdown[data-wall-count-dd]', 'sw-dropdown[data-wall-cols-dd]', '[data-wall-quality]', '[data-wall-search]', '[data-wall-full-open]', '[data-open-kiosk]'];
+// CAMWALL-REDESIGN-2630 (owner, 10.12): the row is the area (a dropdown when the side tree is folded or below 1600 px), the density keys, the
+// search, the focus key, tiles / list, "עוד" and the full wall; quality, columns and the kiosk moved into "עוד", the recorder into the area
+const CONTROLS = ['[data-wall-density]', '[data-wall-search]', '[data-wall-focus-key]', '[data-wall-view]', '[data-wall-more]', '[data-wall-full-open]'];
 
 async function boxes(page: Page) {
   const out: { sel: string; x: number; y: number; w: number; h: number; mid: number }[] = [];
-  for (const sel of ['sw-page h1', ...CONTROLS]) {
+  const area = (await page.locator('live-wall sw-dropdown[data-wall-area]').count()) ? ['sw-dropdown[data-wall-area]'] : [];
+  for (const sel of ['sw-page h1', ...area, ...CONTROLS]) {
     const b = (await page.locator(`live-wall ${sel}`).first().boundingBox())!;
     expect(b, sel).not.toBeNull();
     out.push({ sel, x: b.x, y: b.y, w: b.width, h: b.height, mid: b.y + b.height / 2 });
@@ -89,20 +92,23 @@ const rowsOf = (bs: { y: number }[]) => bs.map((b) => b.y).sort((a, b) => a - b)
 
 test.describe('CAMWALL-ONE-ROW-2600: the wall toolbar on one row', () => {
   for (const size of [{ width: 1920, height: 1080 }, { width: 1440, height: 900 }]) {
-    test(`${size.width}: the title and every control share one row, the tiles start right under it`, async ({ page }, info) => {
+    test(`${size.width}: every control shares one row (the title's, or its own right under it), the tiles start right under it`, async ({ page }, info) => {
       test.skip(info.project.name !== 'desktop', 'sets its own desktop sizes');
       await page.setViewportSize(size);
       await openWall(page);
       const bs = await boxes(page);
       const title = bs[0];
-      for (const b of bs) expect(Math.abs(b.mid - title.mid), `${b.sel} centred on the title's row ${JSON.stringify(bs)}`).toBeLessThanOrEqual(6);
+      // CAMWALL-REDESIGN-2630: the toolbar is one row; beside the title while it fits, or (HEADER-ORDER-2620's actions-stack) under it
+      const inRow = (await page.locator('live-wall sw-page').getAttribute('data-actions')) === 'row';
+      const lead = inRow ? title : bs[1];
+      for (const b of inRow ? bs : bs.slice(1)) expect(Math.abs(b.mid - lead.mid), `${b.sel} centred on one row ${JSON.stringify(bs)}`).toBeLessThanOrEqual(6);
       // nothing overlaps: every control is its own box, side by side
       const xs = bs.slice(1).sort((a, b) => a.x - b.x);
       for (let i = 1; i < xs.length; i++) expect(xs[i].x, `${xs[i].sel} after ${xs[i - 1].sel}`).toBeGreaterThanOrEqual(xs[i - 1].x + xs[i - 1].w - 0.5);
       // compact: the pills are drawn at the small size (38 px; their hit box stays 44), the keys too - not the 46 px pills of before
       for (const b of bs.slice(1)) expect(b.h, b.sel).toBeLessThanOrEqual(44.5); // XBROWSER-FIX-2620 (H3): Firefox lays a 44 px box out at 44.0000038
       // REVIEW-2600C M4: the keys are DRAWN 38 px (their ::before) inside a 44 px hit box (the button), as the small capsules
-      for (const k of ['[data-wall-full-open]', '[data-open-kiosk]']) {
+      for (const k of ['[data-wall-full-open]', '[data-wall-more]']) {
         const key = await page.locator(`live-wall ${k}`).first().evaluate((b) => ({ hit: b.getBoundingClientRect().height, drawn: parseFloat(getComputedStyle(b, '::before').height) }));
         expect(key.drawn, k).toBeLessThanOrEqual(38.5);
         expect(key.hit, k).toBeGreaterThanOrEqual(44);
@@ -113,9 +119,8 @@ test.describe('CAMWALL-ONE-ROW-2600: the wall toolbar on one row', () => {
       // the tiles start at the title's 58 px and a gap (with the shell's chips beside the title, before: 106 px - the controls had a row of
       // their own; the fail-before run on origin/release/2600-all). With the shell's tabs on their own row the wall already shared one row
       // here; this case guards it (the 46 px pills and keys are now 38 px)
-      expect(grid.y - bs[0].y, 'the tiles gained the freed height').toBeLessThanOrEqual(76);
+      expect(grid.y - bs[0].y, 'the tiles gained the freed height').toBeLessThanOrEqual(inRow ? 76 : 130);
       expect(await page.evaluate(() => document.scrollingElement!.scrollHeight - innerHeight), 'no page scroll').toBeLessThanOrEqual(1);
-      await expect(page.locator('live-wall sw-page')).toHaveAttribute('data-actions', 'row');
     });
   }
 
@@ -127,19 +132,24 @@ test.describe('CAMWALL-ONE-ROW-2600: the wall toolbar on one row', () => {
     const bs = await boxes(page);
     // every capsule on the bar is the small one: drawn 38 px (before: 46 px pills, 180 px wide at least)
     const drawn = await page.locator('live-wall sw-page > sw-dropdown, live-wall sw-page > sw-field[capsule]').evaluateAll((els) => els.map((e) => getComputedStyle(e).getPropertyValue('--_ch').trim() || e.getAttribute('dd-size')));
-    expect(drawn.length).toBeGreaterThanOrEqual(4);
+    // CAMWALL-REDESIGN-2630: the capsules left on the bar (the area dropdown below 1600 px / with the tree folded) are the small ones
     for (const d of drawn) expect(['38px', 'sm']).toContain(d);
     for (const b of bs.slice(1)) expect(b.h, b.sel).toBeLessThanOrEqual(44.5); // XBROWSER-FIX-2620 (H3): a half-pixel tolerance, as the other box checks
     const chips = await page.locator('sw-app .tabpair:not(.single) > sw-dropdown, sw-app .tabpair:not(.single) > sw-tabs, sw-app .subnav[data-tabstyle="dropdown"] > sw-tabs').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0).map((r) => ({ y: r.top, h: r.height, x: r.left, r: r.right })));
     expect(chips.length).toBeGreaterThan(0);
     const title = bs[0];
-    for (const b of bs) expect(Math.abs(b.mid - title.mid), `${b.sel} ${JSON.stringify(bs)}`).toBeLessThanOrEqual(6);
+    const inRow = (await page.locator('live-wall sw-page').getAttribute('data-actions')) === 'row';
+    const lead = inRow ? title : bs[1];
+    for (const b of inRow ? bs : bs.slice(1)) expect(Math.abs(b.mid - lead.mid), `${b.sel} ${JSON.stringify(bs)}`).toBeLessThanOrEqual(6);
     for (const c of chips) {
-      expect(Math.abs(c.y + c.h / 2 - title.mid), 'the chips on the same row').toBeLessThanOrEqual(8);
-      for (const b of bs) expect(b.x + b.w <= c.x + 0.5 || b.x >= c.r - 0.5, `${b.sel} clear of a chip`).toBe(true);
+      expect(Math.abs(c.y + c.h / 2 - title.mid), 'the chips on the row of the title').toBeLessThanOrEqual(8);
+      for (const b of bs.slice(1)) {
+        const apart = b.x + b.w <= c.x + 0.5 || b.x >= c.r - 0.5 || b.y >= c.y + c.h - 0.5 || b.y + b.h <= c.y + 0.5;
+        expect(apart, `${b.sel} clear of a chip`).toBe(true);
+      }
     }
     const grid = (await page.locator('live-wall .grid').boundingBox())!;
-    expect(grid.y - bs[0].y, 'before: 106 px').toBeLessThanOrEqual(76);
+    expect(grid.y - bs[0].y, 'before: 106 px').toBeLessThanOrEqual(inRow ? 76 : 130);
   });
 
   test('1440 with those chips: the controls take the full row under the title - two rows, never three', async ({ page }, info) => {

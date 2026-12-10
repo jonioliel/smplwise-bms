@@ -337,8 +337,8 @@ test.describe('SKIN-QA-2403 · the camera wall: phone toolbar and the tile tag',
         test.setTimeout(180_000);
         const bad: string[] = [];
         const all = new Map<string, ContrastRow & { where: string }>();
-        // 1. the icon row (default)
-        await openWall(page, skin, scheme);
+        // 1. the icon row (default); CAMWALL-REDESIGN-2630: two recorders give the row its area key (quality and the kiosk moved into "עוד")
+        await openWall(page, skin, scheme, { recorders: true });
         const bar = page.locator('live-wall [data-wall-phone-bar]');
         await expect(bar).toHaveAttribute('data-mode', 'icons');
         await page.waitForTimeout(400);
@@ -361,18 +361,18 @@ test.describe('SKIN-QA-2403 · the camera wall: phone toolbar and the tile tag',
         if (geo.keys.length && geo.keys[0].right < geo.keys[geo.keys.length - 1].right) bad.push('icons: the row does not start at the right (RTL)');
         keep(all, await measureContrast(page, await collectTargets(bar, { icons: true })), 'icons');
         // the focus ring of a key (the select inside takes the focus; the key draws the ring)
-        const ring = await bar.locator('[data-wall-quality]').evaluate((sel) => {
+        const ring = await bar.locator('[data-wall-area]').evaluate((sel) => {
           (sel as HTMLElement).focus();
           const key = sel.closest('[data-wall-key]') as HTMLElement;
           const cs = getComputedStyle(key);
           return { shadow: cs.boxShadow, border: cs.borderTopColor, focusWithin: key.matches(':focus-within') };
         });
         if (!ring.focusWithin || ring.shadow === 'none') bad.push(`icons: a focused key draws no ring (${ring.shadow})`);
-        await bar.locator('[data-wall-quality]').evaluate((sel) => (sel as HTMLElement).blur());
-        // pressing a key gives feedback (the kiosk key and a picker key)
+        await bar.locator('[data-wall-area]').evaluate((sel) => (sel as HTMLElement).blur());
+        // pressing a key gives feedback (the "עוד" key and a picker key)
         await page.emulateMedia({ reducedMotion: 'no-preference' });
         const token = await pressScale(page);
-        for (const sel of ['[data-open-kiosk]', '.ikey:has([data-wall-count-select])']) {
+        for (const sel of ['[data-wall-more]', '.ikey:has([data-wall-area])']) {
           const k = bar.locator(sel).first();
           const b = (await k.boundingBox())!;
           // a real press (a synthetic event does not set :active); released away from the key, so nothing opens
@@ -395,7 +395,7 @@ test.describe('SKIN-QA-2403 · the camera wall: phone toolbar and the tile tag',
         await page.waitForTimeout(300);
         await shot(page, info, `wall-phone-icons-${skin}-${scheme}`);
         // 2. the long-press name
-        const kiosk = (await bar.locator('[data-open-kiosk]').boundingBox())!;
+        const kiosk = (await bar.locator('.ikey:has([data-wall-area])').boundingBox())!;
         await page.mouse.move(kiosk.x + kiosk.width / 2, kiosk.y + kiosk.height / 2);
         await page.mouse.down();
         await page.waitForTimeout(800);
@@ -418,7 +418,7 @@ test.describe('SKIN-QA-2403 · the camera wall: phone toolbar and the tile tag',
         await shot(page, info, `wall-phone-tag-${skin}-${scheme}`);
         // 4. two rows of labels
         await page.goto('about:blank');
-        await openWall(page, skin, scheme, { bar: 'labels', cols: 3 });
+        await openWall(page, skin, scheme, { bar: 'labels', cols: 3, recorders: true });
         const lbar = page.locator('live-wall [data-wall-phone-bar]');
         await expect(lbar).toHaveAttribute('data-mode', 'labels');
         await page.waitForTimeout(400);

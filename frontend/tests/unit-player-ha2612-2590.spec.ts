@@ -416,8 +416,10 @@ test.describe('the screens', () => {
     expect(cam).toMatch(/if \(!this\.player\?\.canPip && !this\.pipOn\) return nothing;/);
   });
 
-  test('the wall passes the short badge to every tile; the player keeps its old look where no badge is asked', () => {
-    expect(src('screens/live-wall.ts')).toContain('arrival="short"');
+  test('the wall passes its badge form to every tile; the player keeps its old look where no badge is asked', () => {
+    // CAMWALL-REDESIGN-2630 (owner decision 11): the wall's form is `issue` (the short badge on a problem only) unless
+    // ui.wall_arrival_badge = always (the short badge on every tile)
+    expect(src('screens/live-wall.ts')).toContain("arrival=${wallArrivalForm(this.settings?.['ui.wall_arrival_badge'])}");
     const p = src('components/sw-live-player.ts');
     expect(p).toContain("${this.arrival ? this.renderArrival() : this.laddered ? this.renderPlan() : nothing}");
     expect(p).toContain('${this.zoomable ? html`<div class="hudrow">${statusPill}${mute}</div>` : statusPill}');

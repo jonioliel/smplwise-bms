@@ -14,7 +14,7 @@ export const CAMS = 4;
 
 /** The wall with 4 live cameras (drawn video, tests/live-fake-media.ts); cameras c1 and c2 are remembered as "sub gives nothing", so they
  * open on main and carry the tag. `bar` = the installation's ui.wall_phone_bar; `cols` = the columns chosen on this device (0 = auto). */
-export async function openWall(page: Page, skin: string, scheme: Scheme, o: { bar?: 'icons' | 'labels'; cols?: number; channel?: 'local' | 'remote'; names?: Record<string, string>; still?: boolean } = {}) {
+export async function openWall(page: Page, skin: string, scheme: Scheme, o: { bar?: 'icons' | 'labels'; cols?: number; channel?: 'local' | 'remote'; names?: Record<string, string>; still?: boolean; recorders?: boolean } = {}) {
   const channel = o.channel ?? 'local';
   await page.addInitScript(
     (x) => {
@@ -49,10 +49,11 @@ export async function openWall(page: Page, skin: string, scheme: Scheme, o: { ba
     if (p === 'media/video-policy') return json({ choice: 'webrtc', source: 'installation', explicit: true, installation: 'webrtc', personal: null, channel, order: ['webrtc'], remote: channel === 'remote' ? { default_profile: 'main', mse_fallback: true } : null });
     if (p === 'cameras') {
       const cameras = Array.from({ length: CAMS }, (_, i) => ({
-        id: `c${i + 1}`, recorder_id: 'r', channel: i + 1, name: o.names?.[`c${i + 1}`] ?? `מצלמה ${i + 1}`, name_source: 'nvr', alias: null, enabled: true, sort_order: i, grid_col_span: 1, main_track: 1, sub_track: 2,
+        id: `c${i + 1}`, recorder_id: o.recorders ? `r${(i % 2) + 1}` : 'r', channel: i + 1, name: o.names?.[`c${i + 1}`] ?? `מצלמה ${i + 1}`, name_source: 'nvr', alias: null, enabled: true, sort_order: i, grid_col_span: 1, main_track: 1, sub_track: 2,
         status: 'online', last_seen_at: null, can_view_live: true, encoding: ENCODING,
       }));
-      return json({ cameras, recorder: null, can_sync: true, media: {} });
+      // CAMWALL-REDESIGN-2630: `recorders` puts the cameras on two recorders - the phone row then has its area key (a select over an icon key)
+      return json({ cameras, recorder: null, ...(o.recorders ? { recorders: [{ id: 'r1', name: 'מקליט ראשי' }, { id: 'r2', name: 'מקליט חניון' }] } : {}), can_sync: true, media: {} });
     }
     if (p === 'settings') {
       // CAMWALL-SCALE-2590: media.wall_mse_fallback (default on) plays a WebRTC wall tile as `auto`, and an `auto` tile whose sub is

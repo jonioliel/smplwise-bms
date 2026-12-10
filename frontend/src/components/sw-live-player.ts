@@ -199,8 +199,9 @@ export class SwLivePlayer extends LitElement {
   @property({ type: Boolean, reflect: true }) zoomable = false;
   /** PLAYER-HA2612-2590 (owner decision 2): the "how the video arrives" badge in plain words, a button that opens its explanation panel.
    * `full` on a camera's own screen ("קו ישיר · איכות גבוהה"), `short` on a wall tile ("ישיר"; a dot only on a narrow tile); '' = none
-   * (the remote plan's technical badge as before). */
-  @property({ reflect: true }) arrival: '' | 'full' | 'short' = '';
+   * (the remote plan's technical badge as before). CAMWALL-REDESIGN-2630 (owner decision 11): `issue` = the short badge only when there is
+   * a problem (through the server, a fallback, a still) - nothing on a direct stream or while it connects. */
+  @property({ reflect: true }) arrival: '' | 'full' | 'short' | 'issue' = '';
   /** the screen can switch this camera to its economy stream (the explanation panel then offers it after a fallback) */
   @property({ type: Boolean }) canEconomy = false;
   /** LIVE-H265-2341: the installation's `media.h265_policy` (read with the product settings) */
@@ -725,7 +726,8 @@ export class SwLivePlayer extends LitElement {
     .vbadge.arr .num {
       font-variant-numeric: tabular-nums;
     }
-    :host([arrival='short']) .vbadge.arr {
+    :host([arrival='short']) .vbadge.arr,
+    :host([arrival='issue']) .vbadge.arr {
       min-block-size: calc(var(--sw-s-1) * 5.5);
       padding: calc(var(--sw-s-1) * 0.5) var(--sw-s-1h);
       padding-inline-start: var(--sw-s-2);
@@ -2147,7 +2149,8 @@ export class SwLivePlayer extends LitElement {
     const still = this.stillShown;
     if (!still && (this.status === 'error' || this.status === 'idle' || this.status === 'ended')) return nothing;
     const m = this.arrivalNow;
-    const short = this.arrival === 'short';
+    if (this.arrival === 'issue' && !still && (arrivalTone(m) === 'ok' || arrivalTone(m) === 'idle')) return nothing;
+    const short = this.arrival === 'short' || this.arrival === 'issue';
     const profile = this.served?.profile ?? this.effectiveProfile;
     const words = arrivalLabel(m, profile, short ? 'short' : 'full');
     const full = arrivalLabel(m, profile, 'full');

@@ -102,37 +102,40 @@ test.describe('the keys', () => {
 test.describe('the wiring', () => {
   test('the wall draws the bar in the installation\'s mode, icons unless the setting says labels', () => {
     expect(WALL).toContain("wallPhoneBarMode(this.settings?.['ui.wall_phone_bar'])");
-    expect(WALL).toContain("this.phoneBarMode === 'labels' ? this.renderPhoneBarLabels(api, total) : this.renderPhoneBarIcons(api, total)");
-    expect(WALL).toContain('data-wall-phone-bar data-mode="icons"');
-    expect(WALL).toContain('data-wall-phone-bar data-mode="labels"');
+    // CAMWALL-REDESIGN-2630: one bar function for both modes (the area, the count, the search key, tiles / list, "עוד")
+    expect(WALL).toContain("const labels = this.phoneBarMode === 'labels';");
+    expect(WALL).toContain("data-wall-phone-bar data-mode=${labels ? 'labels' : 'icons'}");
   });
 
-  test('the icon row keeps every control and its test hooks; the columns stay the shared dropdown (icon-only)', () => {
-    const icons = WALL.slice(WALL.indexOf('private renderPhoneBarIcons('), WALL.indexOf('render() {', WALL.indexOf('private renderPhoneBarIcons(')));
-    expect(icons).toContain('this.qualityControl(quality)');
-    expect(icons).toContain('this.countControl(total, count)');
-    expect(icons).toContain('this.columnsDropdown(true, true)');
-    expect(icons).toContain('this.recorderControl(true, recorder)');
-    expect(icons).toContain('this.kioskKey(');
-    expect(icons).toContain('data-wall-key-hint');
-    expect(WALL).toMatch(/\?icon-only=\$\{key\}/);
-    for (const hook of ['data-wall-quality', 'data-wall-count-select', 'data-wall-cols-dd', 'data-wall-recorder', 'data-open-kiosk']) expect(WALL, hook).toContain(hook);
+  test('the icon row keeps its controls and their test hooks; quality, columns and the kiosk are in "עוד" (CAMWALL-REDESIGN-2630)', () => {
+    const bar = WALL.slice(WALL.indexOf('private renderPhoneBar('), WALL.indexOf('render() {', WALL.indexOf('private renderPhoneBar(')));
+    expect(bar).toContain("this.iconKey('layers', area, '', this.areaSelectEl(area))");
+    expect(bar).toContain("this.iconKey('grid', count,");
+    expect(bar).toContain('this.densitySelect(total, count)');
+    expect(bar).toContain("this.key('search', 'search'");
+    expect(bar).toContain('this.viewSeg(false, true)');
+    expect(bar).toContain('this.moreKey(false)');
+    expect(bar).toContain('data-wall-key-hint');
+    expect(bar).not.toContain('data-wall-quality');
+    expect(bar).not.toContain('data-open-kiosk');
+    const menu = WALL.slice(WALL.indexOf('private renderMenu('), WALL.indexOf('private techNote('));
+    for (const hook of ['data-wall-quality', 'data-wall-cols-select', 'data-open-kiosk', 'data-wall-fill-toggle']) expect(menu, hook).toContain(hook);
+    for (const hook of ['data-wall-count-select', 'data-wall-area']) expect(WALL, hook).toContain(hook);
   });
 
-  test('the labels mode is the earlier toolbar: a 150 px basis for every labelled control, wrapping into rows', () => {
+  test('the labels mode: a 150 px basis for every labelled control, wrapping into rows', () => {
     expect(WALL).toMatch(/\.pbar sw-field \{\s*flex: 1 1 150px;/);
-    expect(WALL).toMatch(/\.pbar sw-dropdown\[block\] \{\s*flex: 1 1 150px;/);
     expect(WALL).toMatch(/\.pbar \{[^}]*flex-wrap: wrap;/);
-    const labels = WALL.slice(WALL.indexOf('private renderPhoneBarLabels('), WALL.indexOf('private iconKey('));
-    expect(labels).toContain('this.columnsDropdown(true)');
-    expect(labels).toContain('this.recorderSelect(true)');
+    const bar = WALL.slice(WALL.indexOf('private renderPhoneBar('), WALL.indexOf('render() {', WALL.indexOf('private renderPhoneBar(')));
+    expect(bar).toContain("labels ? html`<sw-field ?capsule=${this.capsuleField} dd-size=${this.tabsMode.ddSize} icon=\"layers\">${this.areaSelectEl(area)}</sw-field>`");
   });
 
   test('the icon row is one row of 44 px keys, the select laid over the key, the long press caught before a click opens anything', () => {
     expect(WALL).toMatch(/\.pbar\[data-mode='icons'\] \{[^}]*flex-wrap: nowrap;/);
     expect(WALL).toMatch(/\.pbar\[data-mode='icons'\] \.ikey \{[^}]*inline-size: 44px;[^}]*block-size: 44px;/);
     expect(WALL).toMatch(/\.pbar\[data-mode='icons'\] \.ikey > select \{[^}]*position: absolute;[^}]*inset: calc\(-1 \* var\(--_kb\)\);[^}]*block-size: calc\(100% \+ 2 \* var\(--_kb\)\);[^}]*opacity: 0;/);
-    expect(WALL).toMatch(/\.pbar\[data-mode='icons'\] \.kiosk \{\s*inline-size: 44px;\s*block-size: 44px;/);
+    // CAMWALL-REDESIGN-2630: the bar's plain keys (the search, "עוד") are 44 px touch targets too
+    expect(WALL).toMatch(/\.pbar \.tbkey \{[^}]*inline-size: calc\(var\(--sw-s-10\) \+ var\(--sw-s-1\)\);[^}]*block-size: calc\(var\(--sw-s-10\) \+ var\(--sw-s-1\)\);/);
     expect(WALL).toMatch(/onKeyClick = \{[\s\S]*?capture: true,/);
     expect(WALL).toContain('@click=${this.onKeyClick}');
     // the select of a key stays in sw-field (its own focus treatment, no second ring from the focus policy)

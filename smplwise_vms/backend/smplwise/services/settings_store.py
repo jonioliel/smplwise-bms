@@ -41,7 +41,9 @@ DEFAULTS: dict[str, str] = {
     # 0 = never. With the default layout maximum (48) it only applies when that maximum is raised above 64.
     # CAMWALL-FILL-2620 (owner 10.12): 64 (was 48) - the wall offers pages of 56 and 64 while the live budget covers them, and such a page
     # must not turn into stills by default. A value an administrator stored is kept as it is (nothing is rewritten).
-    "media.wall_stills_above": "64",
+    # CAMWALL-REDESIGN-2630 (owner decision 6, 10.12): 0 (never) - a page of up to 100 plays live video within the quota and shows
+    # refreshing stills beyond it, replacing the rule "a large page: stills only". A stored value is kept as it is.
+    "media.wall_stills_above": "0",
     # owner 2026-10-01: the notes the live player draws about HOW it plays (the banner "WebRTC לא זמין לזרם הזה · MSE דרך המנהרה", the
     # remote-policy hint and the "מנגן דרך MSE" line). "false" (default) keeps the screen clean - the badge stays and carries the same
     # text as its tooltip; "true" shows them (an installer chasing a transport problem).
@@ -68,12 +70,15 @@ DEFAULTS: dict[str, str] = {
     # (an old client or a backup may still send them) but nothing reads them: the value 'b' changes nothing.
     "ui.design": "a",
     "ui.design_names": '{"a": "SW A", "b": "SW B"}',
-    "ui.wall_count": "4",  # tiles the camera wall opens with (a browser can override it for itself)
+    # tiles the camera wall opens with (a browser keeps its own last choice). CAMWALL-REDESIGN-2630 (owner decision 5): 0 (default) =
+    # by the screen - 42 on a large screen (1600 px and wider), 30 on a laptop or tablet, 12 on a phone; 1-100 = that many on every screen
+    "ui.wall_count": "0",
     "ui.kiosk_cols": "3",  # kiosk page layout when the URL carries none
     "ui.kiosk_rows": "2",
     # CAMWALL-SCALE-2590 (owner 08.12, a site of 120+ cameras): the most tiles ONE page of the camera wall shows (the layout "all cameras"
     # included); more cameras = more pages (pager, arrows, swipe). 48 = an 8x6 page on a 4K / large TV.
-    "ui.wall_layout_max": "48",
+    # CAMWALL-REDESIGN-2630 (owner decision 6): 100 (was 48) - the density keys 12 / 20 / 30 / 42 / "all" offer "all" up to 100 cameras.
+    "ui.wall_layout_max": "100",
     # CAMWALL-SCALE-2590: seconds a kiosk page stays before the next one when the kiosk address carries no `rotate` (0 = no rotation).
     "ui.kiosk_rotate_s": "0",
     # CAMWALL-FILL-2620 (owner 10.12, "a lot of wasted space at the sides"): "true" (default) = "מילוי המסך באריחים" - on the desktop / tablet
@@ -84,6 +89,16 @@ DEFAULTS: dict[str, str] = {
     # icon keys, each control's full name on a long press / as its tooltip and accessible name; labels = the earlier two rows with the
     # full labels (each control a 150 px basis). Installation-wide; the desktop toolbar is the same in both.
     "ui.wall_phone_bar": "icons",
+    # CAMWALL-REDESIGN-2630 (owner approved the round-2 mockup, 10.12): the camera wall's mode a device opens with until it picks one -
+    # grid (default: the regular wall) | focus ("מוקד": one camera large, the rest around it, the events panel at the side) | floors
+    # (the operator / control-room wall: the tiles in a band per floor)
+    "ui.wall_mode": "grid",
+    # the area tree as a side panel on a wide screen (1600 px and up; a device can fold it); "false" = the area dropdown only
+    "ui.wall_tree": "true",
+    # minutes a camera event marks its wall tile (an orange ring and a small tag); 0 = no marks
+    "ui.wall_event_marks": "15",
+    # the "how the video arrives" badge on a wall tile: issue (default: only when there is a problem) | always (every tile, as before)
+    "ui.wall_arrival_badge": "issue",
     "ui.hide_search": "false",  # hide the AI search tab (the owner's choice while it is not in use)
     # TOPPILL-295 (owner 2026-10-24): the search button in the top-left pill. OFF by default - a search is a way to reach places a person
     # was not sent to. `ui.global_search` = off | admins | roles | all; `roles` reads `ui.global_search_roles` (comma-separated role ids).
@@ -668,7 +683,7 @@ DEFAULTS: dict[str, str] = {
 }
 
 SCHEDULE_CLASSES = ("light", "switch", "cover", "climate", "fan", "alarm", "lock", "door", "script", "scene", "helper", "humidifier", "vacuum", "siren", "media", "number", "select")
-INT_KEYS = ("media.wall_live_per_page", "media.wall_stills_above", "ui.wall_layout_max", "ui.kiosk_rotate_s", "media.video_notice_after_min", "ha.state_reconcile_min", "privacy.local_purge_days", "security.local_admin_session_days", "security.local_password_min", "security.step_up_minutes", "backup.password_min", "security.local_link_ttl_h", "media.max_live_sessions", "media.h265_max_transcodes", "access.station_media_max_talk_s", "snapshots.max_age_s", "playback.max_sessions", "playback.lease_s", "playback.max_seeks_per_min", "playback.stall_s", "playback.auto_resume_attempts", "exports.max_mb", "exports.retention_days", "events.retention_days", "audit.retention_days", "cases.import_max_mb", "storage.min_free_mb", "ai.budget_daily", "skins.budget_renders_per_floor", "skins.budget_monthly", "remote.idle_lock_minutes", "remote.max_live_streams", "schedules.runs_retention_days", "device_activity.retention_days", "history.range_max_days", "history.presence_retention_days", "ui.page_size.schedules", "ui.page_size.schedules_phone", "ui.page_size.automations", "ui.page_size.automations_phone", "ui.page_size.automations_cards", "ui.page_size.automations_cards_phone", *automation_settings.INT_KEYS)
+INT_KEYS = ("media.wall_live_per_page", "media.wall_stills_above", "ui.wall_layout_max", "ui.wall_event_marks", "ui.kiosk_rotate_s", "media.video_notice_after_min", "ha.state_reconcile_min", "privacy.local_purge_days", "security.local_admin_session_days", "security.local_password_min", "security.step_up_minutes", "backup.password_min", "security.local_link_ttl_h", "media.max_live_sessions", "media.h265_max_transcodes", "access.station_media_max_talk_s", "snapshots.max_age_s", "playback.max_sessions", "playback.lease_s", "playback.max_seeks_per_min", "playback.stall_s", "playback.auto_resume_attempts", "exports.max_mb", "exports.retention_days", "events.retention_days", "audit.retention_days", "cases.import_max_mb", "storage.min_free_mb", "ai.budget_daily", "skins.budget_renders_per_floor", "skins.budget_monthly", "remote.idle_lock_minutes", "remote.max_live_streams", "schedules.runs_retention_days", "device_activity.retention_days", "history.range_max_days", "history.presence_retention_days", "ui.page_size.schedules", "ui.page_size.schedules_phone", "ui.page_size.automations", "ui.page_size.automations_phone", "ui.page_size.automations_cards", "ui.page_size.automations_cards_phone", *automation_settings.INT_KEYS)
 # BUBBLE-FREEZE-295 (owner 2026-10-26): skins that are frozen - kept in the code, rejected by new writes, and a stored value is read as the fallback.
 # Keep in step with FROZEN_SKINS / FROZEN_FALLBACK_SKIN in frontend/src/design/skins/index.ts. Unfreeze = empty FROZEN_SKINS.
 FROZEN_SKINS = ("bubble",)

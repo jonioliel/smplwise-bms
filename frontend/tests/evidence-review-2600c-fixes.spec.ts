@@ -47,7 +47,8 @@ async function openWall(page: Page, count: string, cams = 16) {
   await settle(page);
 }
 
-const KEYS = ['[data-wall-full-open]', '[data-open-kiosk]', '[data-wall-pager][data-place="toolbar"] [data-wall-page-prev]', '[data-wall-pager][data-place="toolbar"] [data-wall-page-next]'];
+// CAMWALL-REDESIGN-2630: the kiosk key moved into "עוד"; the "עוד" key (beside the full-wall key) is measured in its place
+const KEYS = ['[data-wall-full-open]', '[data-wall-more]', '[data-wall-pager][data-place="toolbar"] [data-wall-page-prev]', '[data-wall-pager][data-place="toolbar"] [data-wall-page-next]'];
 
 /** Each key: its hit box (the button), its drawn key (::before), and whether a point inside the hit box but outside the drawn key hits it. */
 async function keyBoxes(page: Page) {
@@ -77,12 +78,12 @@ async function keyBoxes(page: Page) {
 for (const coarse of [false, true]) {
   test.describe(`M4: the wall keys are 44 px hit boxes around a 38 px key${coarse ? ' (a touch tablet)' : ''}`, () => {
     if (coarse) test.use({ hasTouch: true, isMobile: true, viewport: { width: 1024, height: 768 } });
-    test(`the full-wall, kiosk and pager keys${coarse ? ', coarse pointer' : ''}`, async ({ page }, info) => {
+    test(`the full-wall, "עוד" and pager keys${coarse ? ', coarse pointer' : ''}`, async ({ page }, info) => {
       test.skip(info.project.name !== 'desktop', 'sets its own sizes');
       if (!coarse) await page.setViewportSize({ width: 1440, height: 900 });
       const errors: string[] = [];
       page.on('pageerror', (e) => errors.push(e.message));
-      await openWall(page, '4');
+      await openWall(page, '12', 48); // CAMWALL-REDESIGN-2630: 12 is a density key (an older 4 shows 12)
       await expect(page.locator('live-wall [data-wall-pager][data-place="toolbar"] [data-wall-page]')).toHaveText('עמוד 1 מתוך 4');
       if (coarse) expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches), 'the coarse pointer is emulated').toBe(true);
       const ks = await keyBoxes(page);
@@ -103,8 +104,8 @@ for (const coarse of [false, true]) {
       expect(look.border).toBe('0px');
       expect(parseFloat(look.pBorder)).toBeGreaterThan(0);
       expect(look.pBg).not.toBe('rgba(0, 0, 0, 0)');
-      // two neighbouring keys' hit boxes do not overlap (the kiosk key follows the full-wall key)
-      const [full, kiosk] = await Promise.all(['[data-wall-full-open]', '[data-open-kiosk]'].map((s) => page.locator(`live-wall ${s}`).first().boundingBox()));
+      // two neighbouring keys' hit boxes do not overlap (the "עוד" key precedes the full-wall key)
+      const [full, kiosk] = await Promise.all(['[data-wall-full-open]', '[data-wall-more]'].map((s) => page.locator(`live-wall ${s}`).first().boundingBox()));
       const [a, b] = [full!, kiosk!].sort((x, y) => x.x - y.x);
       expect(b.x, 'no overlap').toBeGreaterThanOrEqual(a.x + a.width - 0.5);
       // the pager still turns the page with a press

@@ -134,7 +134,8 @@ class SettingsPatch(BaseModel):
     ui_design: str | None = Field(default=None, pattern="^(a|b)$", alias="ui.design")
     ui_design_names: str | None = Field(default=None, max_length=200, alias="ui.design_names")
     # CAMWALL-SCALE-2590 (owner 08.12): up to 100 tiles a wall page, kiosk pages up to 8x6, the wall page maximum and the kiosk rotation
-    ui_wall_count: int | None = Field(default=None, ge=1, le=100, alias="ui.wall_count")
+    # CAMWALL-REDESIGN-2630: 0 (the new default) = by the screen (42 / 30 / 12)
+    ui_wall_count: int | None = Field(default=None, ge=0, le=100, alias="ui.wall_count")
     ui_kiosk_cols: int | None = Field(default=None, ge=1, le=8, alias="ui.kiosk_cols")
     ui_kiosk_rows: int | None = Field(default=None, ge=1, le=6, alias="ui.kiosk_rows")
     ui_wall_layout_max: int | None = Field(default=None, ge=4, le=100, alias="ui.wall_layout_max")
@@ -151,6 +152,11 @@ class SettingsPatch(BaseModel):
         return v
 
     ui_wall_phone_bar: str | None = Field(default=None, pattern="^(icons|labels)$", alias="ui.wall_phone_bar")  # WALL-PHONE-TOOLBAR-2401
+    # CAMWALL-REDESIGN-2630: the wall's opening mode, its side tree, its event marks (minutes, 0 = off) and the tiles' arrival badge
+    ui_wall_mode: str | None = Field(default=None, pattern="^(grid|focus|floors)$", alias="ui.wall_mode")
+    ui_wall_tree: str | None = Field(default=None, pattern="^(true|false)$", alias="ui.wall_tree")
+    ui_wall_event_marks: Literal[0, 5, 15, 30, 60] | None = Field(default=None, alias="ui.wall_event_marks")
+    ui_wall_arrival_badge: str | None = Field(default=None, pattern="^(issue|always)$", alias="ui.wall_arrival_badge")
     ui_hide_search: str | None = Field(default=None, pattern="^(true|false)$", alias="ui.hide_search")
     ui_global_search: str | None = Field(default=None, pattern="^(off|admins|roles|all)$", alias="ui.global_search")
     ui_global_search_roles: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_.\-]+(,[A-Za-z0-9_.\-]+)*$|^$", max_length=600, alias="ui.global_search_roles")
