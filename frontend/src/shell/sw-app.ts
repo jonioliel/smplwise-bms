@@ -344,6 +344,9 @@ export class SwApp extends LitElement {
       display: flex;
       flex-direction: column;
       padding-block-start: var(--sw-banner-h, 0px);
+      /* XBROWSER-FIX-2620: the PWA's install cards (pwa/arx-pwa-hints.ts) lie over the bottom of the screen while they show; the page
+         keeps clear of the room they take (0 when they do not show) */
+      padding-block-end: var(--sw-pwa-hint-room);
     }
     .subnav {
       padding: 12px 24px 0;
@@ -435,6 +438,9 @@ export class SwApp extends LitElement {
            bottom edge) is pinned over the page's lower edge; a field that takes focus or is scrolled to is kept clear of it, never left under it.
            The row sits in the flow (sticky), so at the end of a page it is in its own place and covers nothing: no bottom padding is needed. */
         scroll-padding-block-end: calc(var(--sw-s-2) + 66px);
+        /* XBROWSER-FIX-2620: the cards' room above the bottom edge, less the bottom bar that already holds part of it (a negative
+           result is clamped to 0) */
+        padding-block-end: calc(var(--sw-pwa-hint-room) - var(--sw-bottomnav-h) - env(safe-area-inset-bottom));
       }
       nav.rail {
         display: none;

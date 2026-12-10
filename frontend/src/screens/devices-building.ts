@@ -487,6 +487,8 @@ export class DevicesBuilding extends LitElement {
   private fitAreaObs: ResizeObserver | null = null;
   private fitArea: HTMLElement | null = null;
   private fitAreaKids = new WeakSet<Element>();
+  /** XBROWSER-FIX-2620: the frame that observes the page area's new children (onPageArea). */
+  private fitAreaRaf = 0;
   /** The widget whose settings are open in edit mode (a card's "הגדרות" button, or its row). */
   @state() private openWidget: WidgetId | '' = '';
   /** HOME-EDIT-DRAWER-2351: edit mode's drawer (home-edit-drawer.ts) - open or closed (Escape), and its tab. */
@@ -1662,7 +1664,15 @@ export class DevicesBuilding extends LitElement {
 
   private onPageArea = () => {
     if (!this.isConnected) return;
-    this.watchPageArea(); // a child that arrived since (its first notification comes back here once)
+    // XBROWSER-FIX-2620 (cross-browser run of 2.61.0, D3): a child that arrived since is observed in the next frame, never inside this
+    // delivery - observe() reports at once, and a new observation at the depth just delivered is skipped: WebKit then raises "ResizeObserver
+    // loop completed with undelivered notifications" (Chromium let it pass). Its first notification still comes back here once.
+    if (!this.fitAreaRaf) {
+      this.fitAreaRaf = window.requestAnimationFrame(() => {
+        this.fitAreaRaf = 0;
+        if (this.isConnected) this.watchPageArea();
+      });
+    }
     if (!this.fitTimer) this.fitTimer = window.requestAnimationFrame(this.measureFit);
   };
 
@@ -1791,6 +1801,8 @@ export class DevicesBuilding extends LitElement {
     this.fitObserved = null;
     this.fitAreaObs?.disconnect(); // HOME-FIT-FOLLOWUPS-2550
     this.fitAreaObs = this.fitArea = null;
+    window.cancelAnimationFrame(this.fitAreaRaf);
+    this.fitAreaRaf = 0;
     this.fitSync = 0;
     window.clearTimeout(this.looseTimer);
     window.removeEventListener('sw-multi-building', this.onMulti);

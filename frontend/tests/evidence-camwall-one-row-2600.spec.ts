@@ -1,6 +1,10 @@
 import { test, expect, type Page } from '@playwright/test';
 import { settle } from './helpers/settle';
 
+// XBROWSER-FIX-2620 (cross-browser run H1): the app's service worker answers requests past page.route in WebKit and Firefox (every
+// mocked API answer was bypassed there); these specs mock the API, so the worker is kept out (Chromium passes either way).
+test.use({ serviceWorkers: 'block' });
+
 // CAMWALL-ONE-ROW-2600 (owner 09.12, the wall "כל המצלמות" at about 2000 px: "the dropdown bars look bad and waste a lot of space at the
 // top - all of them should sit in one row"; and "עמודות אוטו": 16 cameras came out 6 + 6 + 4). Mocked API (page.route), 16 cameras on two
 // recorders (so the recorder filter shows) and the name search (from 13 cameras); offline cameras - no stream is opened, the tiles still
@@ -96,7 +100,7 @@ test.describe('CAMWALL-ONE-ROW-2600: the wall toolbar on one row', () => {
       const xs = bs.slice(1).sort((a, b) => a.x - b.x);
       for (let i = 1; i < xs.length; i++) expect(xs[i].x, `${xs[i].sel} after ${xs[i - 1].sel}`).toBeGreaterThanOrEqual(xs[i - 1].x + xs[i - 1].w - 0.5);
       // compact: the pills are drawn at the small size (38 px; their hit box stays 44), the keys too - not the 46 px pills of before
-      for (const b of bs.slice(1)) expect(b.h, b.sel).toBeLessThanOrEqual(44);
+      for (const b of bs.slice(1)) expect(b.h, b.sel).toBeLessThanOrEqual(44.5); // XBROWSER-FIX-2620 (H3): Firefox lays a 44 px box out at 44.0000038
       // REVIEW-2600C M4: the keys are DRAWN 38 px (their ::before) inside a 44 px hit box (the button), as the small capsules
       for (const k of ['[data-wall-full-open]', '[data-open-kiosk]']) {
         const key = await page.locator(`live-wall ${k}`).first().evaluate((b) => ({ hit: b.getBoundingClientRect().height, drawn: parseFloat(getComputedStyle(b, '::before').height) }));
@@ -125,7 +129,7 @@ test.describe('CAMWALL-ONE-ROW-2600: the wall toolbar on one row', () => {
     const drawn = await page.locator('live-wall sw-page > sw-dropdown, live-wall sw-page > sw-field[capsule]').evaluateAll((els) => els.map((e) => getComputedStyle(e).getPropertyValue('--_ch').trim() || e.getAttribute('dd-size')));
     expect(drawn.length).toBeGreaterThanOrEqual(4);
     for (const d of drawn) expect(['38px', 'sm']).toContain(d);
-    for (const b of bs.slice(1)) expect(b.h, b.sel).toBeLessThanOrEqual(44);
+    for (const b of bs.slice(1)) expect(b.h, b.sel).toBeLessThanOrEqual(44.5); // XBROWSER-FIX-2620 (H3): a half-pixel tolerance, as the other box checks
     const chips = await page.locator('sw-app .tabpair:not(.single) > sw-dropdown, sw-app .tabpair:not(.single) > sw-tabs, sw-app .subnav[data-tabstyle="dropdown"] > sw-tabs').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0).map((r) => ({ y: r.top, h: r.height, x: r.left, r: r.right })));
     expect(chips.length).toBeGreaterThan(0);
     const title = bs[0];

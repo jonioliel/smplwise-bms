@@ -1,6 +1,10 @@
 import { test, expect, type Page } from '@playwright/test';
 import { settle } from './helpers/settle';
 
+// XBROWSER-FIX-2620 (cross-browser run H1): the app's service worker answers requests past page.route in WebKit and Firefox (every
+// mocked API answer was bypassed there); these specs mock the API, so the worker is kept out (Chromium passes either way).
+test.use({ serviceWorkers: 'block' });
+
 // REVIEW-2600C-FIXES (docs/changes/REVIEW-2600C-FIXES.md; review private/planning/review_2600c.md) in the browser, on the preview build:
 // - M4: the wall toolbar's full-wall key, kiosk key and pager arrows keep their 38 px drawn key but are 44 px hit boxes (the product's touch
 //   rule; before: 38 x 38 buttons); the title row is not moved by it (the negative margin keeps the layout footprint at 38).

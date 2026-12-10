@@ -31,16 +31,39 @@ const always = () => true;
 /** A layer that was taken out of the page without leaving the stack must never hold the key. Plain objects (the unit spec) count. */
 const live = (layer: object) => (layer as { isConnected?: boolean }).isConnected !== false;
 
+/** XBROWSER-FIX-2620: who wants to know when a layer opens or closes (the PWA's install cards step aside while one is open). */
+const WATCHERS = new Set<() => void>();
+
+/** Called after the stack changed (a layer entered or left); returns the stop function. A watcher that throws never stops the others. */
+export function onLayersChange(fn: () => void): () => void {
+  WATCHERS.add(fn);
+  return () => WATCHERS.delete(fn);
+}
+
+function changed(): void {
+  for (const fn of [...WATCHERS]) {
+    try {
+      fn();
+    } catch {
+      /* a watcher's own fault stays its own */
+    }
+  }
+}
+
 /** `layer` opened: it becomes the top one (a layer that is already in the stack moves to the top). */
 export function pushLayer(layer: object, options: LayerOptions = {}): void {
-  removeLayer(layer);
+  const at = STACK.findIndex((e) => e.layer === layer);
+  if (at >= 0) STACK.splice(at, 1);
   STACK.push({ layer, traps: options.traps ?? always });
+  changed();
 }
 
 /** `layer` closed or left the page. */
 export function removeLayer(layer: object): void {
   const at = STACK.findIndex((e) => e.layer === layer);
-  if (at >= 0) STACK.splice(at, 1);
+  if (at < 0) return;
+  STACK.splice(at, 1);
+  changed();
 }
 
 /**
@@ -51,6 +74,8 @@ export function syncLayer(layer: object, open: boolean, options: LayerOptions = 
   const at = STACK.findIndex((e) => e.layer === layer);
   if (open && at < 0) STACK.push({ layer, traps: options.traps ?? always });
   else if (!open && at >= 0) STACK.splice(at, 1);
+  else return;
+  changed();
 }
 
 /** Options of a layer that does not keep Tab inside itself (an anchored popover: the page beside it stays in reach). */
