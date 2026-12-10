@@ -83,9 +83,11 @@ def test_stream_sync_uses_the_device_paths_and_only_the_namespace(settings, fake
         with app.state.db.connection() as conn:
             r = autosync.ensure_streams(s, conn, reason="manual")
     srcs = dict(seen)
-    # live finding: go2rtc plays this NVR only through its ffmpeg source (vendor_io.go2rtc_source)
-    assert srcs["smplwise_nvr-1_ch1_main"] == f"ffmpeg:rtsp://{USER}:{PASSWORD}@{HOST}:554/chID=1&streamType=main#video=copy#backchannel=0"
-    assert srcs["smplwise_nvr-1_ch1_sub"] == f"ffmpeg:rtsp://{USER}:{PASSWORD}@{HOST}:554/chID=1&streamType=sub1#video=copy#backchannel=0"
+    # live finding: go2rtc plays this NVR only through its ffmpeg source (vendor_io.go2rtc_source); COLOR-FLAG-2620: the colour
+    # description is rewritten to BT.709 with the filter of the registry's codec (the fake's main stream is H.265, its sub H.264)
+    vui = "colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1"
+    assert srcs["smplwise_nvr-1_ch1_main"] == f"ffmpeg:rtsp://{USER}:{PASSWORD}@{HOST}:554/chID=1&streamType=main#video=copy#raw=-bsf:v#raw=hevc_metadata={vui}#backchannel=0"
+    assert srcs["smplwise_nvr-1_ch1_sub"] == f"ffmpeg:rtsp://{USER}:{PASSWORD}@{HOST}:554/chID=1&streamType=sub1#video=copy#raw=-bsf:v#raw=h264_metadata={vui}#backchannel=0"
     assert all(n.startswith("smplwise_") for n in srcs) and r["foreign_streams_untouched"] == 1
 
 

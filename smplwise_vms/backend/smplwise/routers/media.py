@@ -171,7 +171,8 @@ def ensure_camera_stream(settings: Settings, cam: sqlite3.Row, profile: str) -> 
         client.ensure_stream(name, g2.hikvision_rtsp_url(rs, cam["channel"], profile))
         return name
     try:
-        src = vendor_io.LiveSources().url(rs, cam["recorder_id"], cam["channel"], profile)
+        # COLOR-FLAG-2620: the registry codec picks the colour fix's filter - the same value the stream sync uses, so both write one source
+        src = vendor_io.LiveSources().url(rs, cam["recorder_id"], cam["channel"], profile, lc.registry_codecs(cam).get(profile))
     except ApiError as exc:
         if not _keep_existing_stream(client, name, exc):
             raise

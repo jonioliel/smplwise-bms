@@ -37,6 +37,7 @@ const he = {
   'field.rtsp_style': 'כתובת RTSP',
   'field.go2rtc_source': 'חיבור go2rtc לווידאו',
   'field.backchannel': 'דיבור דו-כיווני דרך המקליט',
+  'field.color_fix': 'תיקון צבעים בזרם',
   'field.suppress_insecure_warning': 'להסתיר את אזהרת החיבור הלא מוצפן',
   'field.suppress_tls_warning': 'להסתיר את אזהרת התעודה',
   // Frigate (frigate.register): its own wording of shared fields, and its live-video fields
@@ -62,6 +63,9 @@ const he = {
   'opt.rtsp_style._': 'לפי המכשיר',
   'opt.go2rtc_source.ffmpeg': 'דרך ffmpeg (מומלץ למכשיר הזה)',
   'opt.go2rtc_source.rtsp': 'RTSP ישיר',
+  'opt.color_fix.auto': 'אוטומטי (מומלץ)',
+  'opt.color_fix.on': 'מופעל',
+  'opt.color_fix.off': 'כבוי',
   'opt.restream.auto': 'כשהמקליט מפרסם אותו',
   'opt.restream.off': 'כבוי - תמונות מתעדכנות בלבד',
   'opt.restream_auth.none': 'ללא',

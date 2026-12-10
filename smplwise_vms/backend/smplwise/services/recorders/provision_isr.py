@@ -272,8 +272,9 @@ class ProvisionIsrAdapter:
     `auth` ("basic" | "digest", default: detected from the device's 401 challenge), `rtsp_style` ("query" | "path",
     default "query" = the guide's `?chID=` form), `device_kind` ("nvr" | "ipc", default from GetDeviceInfo),
     `osd_names` (bool, default True: read each channel's OSD name), `long_polling_port` (int, default from GetPortConfig),
-    `go2rtc_source` ("ffmpeg" | "rtsp") and `backchannel` (bool, default False: go2rtc sources carry `#backchannel=0`,
-    see `vendor_io.go2rtc_source`)."""
+    `go2rtc_source` ("ffmpeg" | "rtsp"), `backchannel` (bool, default False: go2rtc sources carry `#backchannel=0`,
+    see `vendor_io.go2rtc_source`) and `color_fix` ("auto" | "on" | "off", default auto = on: the ffmpeg source rewrites the
+    stream's colour description to BT.709, COLOR-FLAG-2620, see `vendor_io.color_fix_on`)."""
 
     vendor: ClassVar[str] = VENDOR
 
@@ -1516,6 +1517,8 @@ def register(*, selectable: bool = False) -> Callable[[], None] | None:
         sel("go2rtc_source", "חיבור go2rtc לווידאו", (("ffmpeg", "דרך ffmpeg (מומלץ למכשיר הזה)"), ("rtsp", "RTSP ישיר")), advanced=True),
         # live 2026-10-31: off (default) adds go2rtc's `#backchannel=0` - with the talk-back request this NVR sends no video
         adv("backchannel", "דיבור דו-כיווני דרך המקליט", "bool"),
+        # COLOR-FLAG-2620 (NMC 10.12): the recorder marks its YCbCr video as GBR; auto (default) = on here, lossless (vendor_io.color_fix_on)
+        sel("color_fix", "תיקון צבעים בזרם", (("auto", "אוטומטי (מומלץ)"), ("on", "מופעל"), ("off", "כבוי")), advanced=True),
         adv("suppress_insecure_warning", "להסתיר את אזהרת החיבור הלא מוצפן", "bool"),
         adv("suppress_tls_warning", "להסתיר את אזהרת התעודה", "bool"),
     )
