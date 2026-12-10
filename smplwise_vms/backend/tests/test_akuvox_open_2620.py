@@ -1,8 +1,8 @@
 """AKUVOX-OPEN-2620 (docs/changes/AKUVOX-OPEN-2620.md): the remaining open questions of the Akuvox read-only work.
 
-- item 1: a station whose capabilities were not read yet never gets a relay pulse - the onboarding wizard's relay test of a NEW device
-  (`kind=add`, no station id yet) once this WisKey offered the capabilities read, the acceptance page (no pulse offered, refused, audited
-  with its own reason); a site whose WisKey never offered the read is unchanged;
+- item 1: a station whose capabilities were not read yet never gets a relay pulse from the acceptance page (no pulse offered, refused,
+  audited with its own reason); a site whose WisKey never offered the read is unchanged. The onboarding wizard's relay test of a NEW
+  device (`kind=add`, no station id yet) goes through, audited - the owner's answer of 10.12.2026 (question 2 = b), pinned here;
 - item 2: a preview made before a restart and applied after it is judged at the apply against the stations known NOW (the durable set
   loaded at the start), never from the preview's own check - the fleet configuration and the station replacement;
 - item 3: the emergency engine at a station not read yet - the CURRENT behaviour pinned (an OPEN, a lock-secure and their release reach
@@ -59,7 +59,7 @@ def _restart(settings: Any, monkeypatch: pytest.MonkeyPatch, learned: dict[str, 
     monkeypatch.setattr(sc, "due", lambda settings: False, raising=False)
 
 
-# ---------------------------------------------------------------- item 1: the add wizard never pulses a new device's relay
+# ---------------------------------------------------------------- item 1: the add wizard's relay test of a new device (owner Q2 = b)
 
 
 def _to_locks(c: Any) -> str:
@@ -71,58 +71,34 @@ def _to_locks(c: Any) -> str:
     return fid
 
 
-def test_item1_the_add_wizard_refuses_the_relay_test_of_a_new_device_once_the_read_was_offered(wx, flows, clean):  # noqa: F811
-    _fake, c, s = wx
-    _offered(s)
-    fid = _to_locks(c)
-    r = _post(c, f"/onboarding/{fid}/steps/locks", input={"mode": "map_active_relay"})
-    assert r.status_code == 409 and r.json()["code"] == ro.NEW_DEVICE_CODE, r.text
-    assert r.json()["details"]["outcome"] == "not_sent" and r.json()["details"]["reason"] == "new_device_not_read"
-    r = _post(c, f"/onboarding/{fid}/steps/mapping", input={"api_id": 1, "test_unlock": True}, typed_confirmation=wl.PULSE_PHRASE)
-    assert r.status_code == 409, r.text
-    assert flows.pulses == 0, "the relay of a device whose maker Arx cannot tell was never pulsed"
-    refused = [a for a in _audit(s, "intercom.installer.onboarding_step") if a["decision"] == "denied"]
-    assert refused and refused[0]["reason"] == ro.NEW_DEVICE_CODE, refused
-    done = _post(c, f"/onboarding/{fid}/steps/locks", input={"mode": "camera_only", "lock_name": ""})
-    assert done.status_code == 200 and done.json()["data"]["type"] == "create_entry", "camera only still adds the station"
-
-
-def test_item1_the_mapping_step_itself_is_refused_for_a_new_device(wx, flows, clean, monkeypatch):  # noqa: F811
-    """A flow that reached `mapping` (the read was offered only after the `locks` step): the pulse step itself is refused, nothing sent."""
-    _fake, c, s = wx
+def _pulse_new_device(c: Any) -> Any:
     fid = _to_locks(c)
     r = _post(c, f"/onboarding/{fid}/steps/locks", input={"mode": "map_active_relay"})
     assert r.status_code == 200 and r.json()["data"]["step_id"] == "mapping", r.text
+    return _post(c, f"/onboarding/{fid}/steps/mapping", input={"api_id": 1, "test_unlock": True}, typed_confirmation=wl.PULSE_PHRASE)
+
+
+def test_item1_pinned_the_add_wizard_pulses_a_new_devices_relay_on_a_site_that_offered_the_read(wx, flows, clean):  # noqa: F811
+    """The owner's decision of 10.12.2026 (owner question 2 = b): a NEW device (`kind=add`, no station id before WisKey creates it) keeps
+    the wizard's relay test also once this WisKey offered the capabilities read - the gap review round 3 rated Low (a system administrator
+    in person, the typed phrase, the installer's own deliberate test). The step is audited like every other; nothing is refused.
+    (Re-onboarding a station KNOWN read only stays refused: test_akuvox_readonly_round2_2610.py::test_m1_*.)"""
+    _fake, c, s = wx
     _offered(s)
-    r = _post(c, f"/onboarding/{fid}/steps/mapping", input={"api_id": 1, "test_unlock": True}, typed_confirmation=wl.PULSE_PHRASE)
-    assert r.status_code == 409 and r.json()["code"] == ro.NEW_DEVICE_CODE, r.text
-    assert flows.pulses == 0
+    r = _pulse_new_device(c)
+    assert r.status_code == 200, r.text
+    assert flows.pulses == 1, "the relay test of the new device was sent"
+    steps = _audit(s, "intercom.installer.onboarding_step")
+    assert steps and all(a["decision"] != "denied" for a in steps), steps
+    assert len(steps) >= 4, f"user, confirm_device, locks and mapping are each audited: {steps}"
 
 
 def test_item1_a_wiskey_that_never_offered_the_read_keeps_the_add_wizards_relay_test(wx, flows, clean):  # noqa: F811
     _fake, c, s = wx
     Database(s.db_path).migrate()
     assert not ro.offered(s)
-    fid = _to_locks(c)
-    assert _post(c, f"/onboarding/{fid}/steps/locks", input={"mode": "map_active_relay"}).json()["data"]["step_id"] == "mapping"
-    r = _post(c, f"/onboarding/{fid}/steps/mapping", input={"api_id": 1, "test_unlock": True}, typed_confirmation=wl.PULSE_PHRASE)
+    r = _pulse_new_device(c)
     assert r.status_code == 200 and flows.pulses == 1, r.text
-
-
-def test_item1_new_device_refusal_is_none_without_the_offer_and_a_409_with_it(settings, clean):
-    Database(settings.db_path).migrate()
-    assert ro.new_device_refusal(settings) is None and ro.new_device_refusal(None) is None
-    _offered(settings)
-    refusal = ro.new_device_refusal(settings)
-    assert refusal is not None and (refusal.status, refusal.code) == (409, ro.NEW_DEVICE_CODE)
-
-
-def test_item1_the_new_device_refusal_has_its_english_text():
-    import json
-    from pathlib import Path
-
-    en = json.loads((Path(ro.__file__).resolve().parents[1] / "error_text_en.json").read_text(encoding="utf-8"))
-    assert en.get(ro.NEW_DEVICE_TEXT), "the refusal has its English text"
 
 
 # ---------------------------------------------------------------- item 1: the acceptance page at a station not read yet
