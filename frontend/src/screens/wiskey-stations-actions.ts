@@ -44,6 +44,22 @@ export function failure(err: unknown, text: StationsText = ws()): { tone: Tone; 
   return { tone: 'warn', text: text.call.unknown, unknown: true };
 }
 
+/** AKUVOX-UNLOCK-2621: how far a door release's answer goes - the backend's `release.outcome` (services/intercom_sync.py
+ * release_outcome). `accepted` - the station accepted the command (every Hikvision station; an Akuvox answer whose relay facts do not
+ * show more); `completed` - the station acknowledged it and the relay read back in its initial state after the pulse. Neither is
+ * "the door opened": a relay state is not a door that moved (only a verified door sensor or someone on site shows that). */
+export type ReleaseLevel = 'accepted' | 'completed';
+
+export function releaseLevel(reply: unknown): ReleaseLevel {
+  const outcome = (reply as { release?: { outcome?: unknown } | null } | null | undefined)?.release?.outcome;
+  return outcome === 'completed' ? 'completed' : 'accepted';
+}
+
+/** The result line of a release the backend answered with success (`accepted: true`), worded by its level. */
+export function releaseText(reply: unknown, at: string, text: StationsText = ws()): string {
+  return fill(releaseLevel(reply) === 'completed' ? text.door.completedAt : text.door.sentAt, { at });
+}
+
 /** Only what WisKey's answer says: the device acknowledgement and the call state observed afterwards. */
 export function callText(c: IntercomCallResult, text: StationsText = ws()): string {
   const labels: Record<string, string> = { answer: text.call.answer, reject: text.call.reject, hangUp: text.call.hangUp };
@@ -159,9 +175,10 @@ export class StationActions {
     this.releasing = new Set([...this.releasing, key]);
     this.deps.changed();
     try {
-      // a success reply always means `accepted: true` (anything else is raised as "outcome unknown" by the backend)
-      await this.deps.release(c.stationId, c.lock);
-      this.setResult(c.stationId, 'ok', fill(ws().door.sentAt, { at: this.deps.stamp() }));
+      // a success reply always means `accepted: true` (anything else is raised as "outcome unknown" by the backend); AKUVOX-UNLOCK-2621:
+      // the station's relay facts, when its answer carried them and they agree, word it as "completed" - never "opened"
+      const reply = await this.deps.release(c.stationId, c.lock);
+      this.setResult(c.stationId, 'ok', releaseText(reply, this.deps.stamp()));
     } catch (err) {
       const f = failure(err);
       this.setResult(c.stationId, f.tone, f.unknown ? ws().door.unknown : f.text);

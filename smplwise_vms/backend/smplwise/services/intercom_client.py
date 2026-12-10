@@ -130,7 +130,18 @@ PRE_DEVICE: dict[str, frozenset[str]] = {
     # client.async_unlock. NOT here: `release_unconfirmed` (the device call errored - the door may have opened - or the
     # runtime closed AFTER a successful open), `action_failed` (any other exception, anywhere), and the client's 1 s
     # per-door debounce, which has no code of its own (a HikvisionBusyError, reported as `release_unconfirmed`).
-    "stations/test_unlock": frozenset({"station_offline", "connection_closed", "lock_not_managed", "release_in_progress"}),
+    # AKUVOX-UNLOCK-2621 (WisKey's Akuvox release contract of 10.12, AKUVOX_DOOR_RELEASE_WIRE.md, read only): the same command
+    # releases an Akuvox relay. WisKey documents these as pre-send refusals - no physical command was sent (its release code turns
+    # every failure after the request may have reached the station into `release_unconfirmed`, which stays unknown): the station's
+    # model / firmware (`unrecognized_model_or_firmware`, `firmware_below_unified_api_threshold`, `akuvox_legacy_profile_unsupported`),
+    # the owner's commissioning (`akuvox_relay_level_not_commissioned`, `akuvox_write_not_authorized`), the station's local
+    # authentication (`authentication_or_permission_refused`), its identity (`station_identity_changed`) and a preflight that could
+    # not be completed safely (`release_preflight_failed`). WisKey's Hikvision release never sends any of them.
+    "stations/test_unlock": frozenset({"station_offline", "connection_closed", "lock_not_managed", "release_in_progress",
+                                       "unrecognized_model_or_firmware", "firmware_below_unified_api_threshold",
+                                       "akuvox_legacy_profile_unsupported", "akuvox_relay_level_not_commissioned",
+                                       "akuvox_write_not_authorized", "authentication_or_permission_refused",
+                                       "station_identity_changed", "release_preflight_failed"}),
     # health_api.py:52-81: `device_busy` (a signal already running for the station, :55-58) comes before any device
     # call. NOT here: `device_unavailable` - ANY HikvisionError, including a failure of the callSignal PUT itself after
     # it may have reached the device - and NOT `station_unloaded`: the extraction places it at dispatch_health's early
@@ -297,7 +308,9 @@ async def release_door(call: Call, station_id: str, lock: int) -> dict[str, Any]
     station's relay `lock` (an `integrated_locks[].physical_index`; WisKey's backend then sends ISAPI
     `PUT .../RemoteControl/door/{api_id}` `<cmd>open</cmd>`). WisKey answers `{accepted: true}` once the command was
     accepted: that is NOT proof the door moved (the open time is the device's own setting; WISKEY_SOURCE_EXTRACTION.md,
-    media part, quirk 6). WisKey itself throttles one release per door per second."""
+    media part, quirk 6). WisKey itself throttles one release per door per second. AKUVOX-UNLOCK-2621: an Akuvox station's
+    answer adds `outcome` and the relay `verification` facts beside `accepted` (intercom_sync.project_release keeps them); its
+    pre-send refusals are in PRE_DEVICE above."""
     if type(lock) is not int:  # WisKey's strict typing: bool-as-int is `invalid_fields` (refused locally, nothing sent)
         raise IntercomError("invalid_fields", "stations/test_unlock")
     frame = await call(command_type("stations/test_unlock"), station_id=station_id, lock=lock, api_contract=API_CONTRACT)

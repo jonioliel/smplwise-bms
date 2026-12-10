@@ -18,6 +18,19 @@ export interface AccessControlDoorRelease {
 
 export interface AccessControlDoorReleaseAccepted {
   accepted: boolean;
+  outcome?: string;
+  verification?: AccessControlDoorReleaseVerification;
+}
+
+/**
+ * AKUVOX-UNLOCK-2621: WisKey's relay verification facts of the release, by WisKey's names (services/intercom_sync.py
+ * release_verification). A relay state is the station's raw status 0 / 1, null without a trusted sample; none of it says the door moved.
+ */
+export interface AccessControlDoorReleaseVerification {
+  station_acknowledged: boolean | null;
+  relay_state_before: number | null;
+  relay_state_after: number | null;
+  relay_returned_to_initial_state: boolean | null;
 }
 
 /** The answer of every modelled route of this family: `'METHOD path'` -> type. */

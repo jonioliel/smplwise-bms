@@ -78,8 +78,9 @@ export const en = {
     confirmPlain: 'Open the door {inPlace}?',
     send: 'Send open',
     cancel: 'Cancel',
-    sent: 'Open sent · the command was received',
-    sentAt: 'Open sent · the command was received · {at}',
+    sent: 'Open sent · the station accepted the command',
+    sentAt: 'Open sent · the station accepted the command · {at}',
+    completedAt: 'Open sent · the station accepted the command and it completed: the relay read back in its initial state · {at}',
     unknown: 'It is not known whether the door was opened · check on site before sending again',
   },
   drawer: {

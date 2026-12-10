@@ -83,8 +83,11 @@ const he = {
     confirmPlain: 'לפתוח את הדלת {inPlace}?',
     send: 'שלח פתיחה',
     cancel: 'ביטול',
-    sent: 'פתיחה נשלחה · הפקודה התקבלה',
-    sentAt: 'פתיחה נשלחה · הפקודה התקבלה · {at}',
+    sent: 'פתיחה נשלחה · הפקודה התקבלה בעמדה',
+    sentAt: 'פתיחה נשלחה · הפקודה התקבלה בעמדה · {at}',
+    /** AKUVOX-UNLOCK-2621: the release completed by the station's relay facts (screens/wiskey-stations-actions.ts releaseLevel). A relay
+     * read back in its initial state is not a door that moved: never "opened". */
+    completedAt: 'פתיחה נשלחה · הפקודה התקבלה בעמדה והושלמה: הממסר נקרא שוב במצבו ההתחלתי · {at}',
     unknown: 'לא ידוע אם הפתיחה בוצעה · בדקו במקום לפני שליחה חוזרת',
   },
   drawer: {
