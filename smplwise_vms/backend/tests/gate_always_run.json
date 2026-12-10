@@ -33,6 +33,7 @@
   "test_raw_body_order.py": "router registry: raw-body routes read the body before the write connection",
   "test_remote_access.py": "router registry: every route needs a remote session; the kill switch is reachable",
   "test_routers_table_2440.py": "router registry: every API router is mounted exactly once by the table in routers/__init__.py (CR-MAIN-ROUTERS-TABLE-2440)",
+  "test_router_sql_ratchet_2620.py": "routers walk: no router module (routers/ and any APIRouter module) holds more execute calls / SQL literals than its baseline (CR-ROUTER-SQL-2620)",
   "test_security_review_246_poc.py": "package walk: only image_guard sets Pillow's process-wide threshold",
   "test_self_update_s3.py": "package walk: the HTTP supervisor appears only in the known modules",
   "test_self_update_s3_fixes.py": "package walk: minimal child-process environment; nothing writes the add-on options",
