@@ -63,7 +63,7 @@ def release(request: Request, station_id: str, principal: Principal = Depends(_d
         raise act.refuse(ApiError(409, "confirmation_required", "שחרור דלת דורש אישור מפורש."))
     reply = open_door(act, station_id, lock, entry_point, not_after, decision)
     if "state" in reply:  # the interim transport (`stations/test_unlock` through the feed): worded by what the station's answer says
-        reply["note"] = intercom_sync.release_note(reply.get("release"))  # AKUVOX-UNLOCK-2621: accepted / completed
+        reply["note"] = intercom_sync.release_note(reply.get("release"))  # AKUVOX-UNLOCK-2621: received / accepted / completed
     else:  # the signed transport: the bridge acknowledged it
         reply["note"] = "WisKey קיבל את הפקודה. זה אינו אישור שהדלת נפתחה בפועל."
     return reply

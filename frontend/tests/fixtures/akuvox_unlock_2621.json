@@ -98,6 +98,23 @@
    },
    "level": "accepted"
   },
+  "akuvox_success_acknowledgement_not_reported": {
+   "status": 200,
+   "body": {
+    "release": {
+     "accepted": true,
+     "outcome": "accepted",
+     "verification": {
+      "station_acknowledged": null,
+      "relay_state_before": null,
+      "relay_state_after": null,
+      "relay_returned_to_initial_state": null
+     }
+    },
+    "note": "WisKey קיבל את הפקודה. זה אינו אישור שהדלת נפתחה בפועל."
+   },
+   "level": "received"
+  },
   "akuvox_success_completed": {
    "status": 200,
    "body": {
@@ -179,26 +196,9 @@
       "relay_returned_to_initial_state": null
      }
     },
-    "note": "הפקודה התקבלה בעמדה. זה אינו אישור שהדלת נפתחה בפועל."
+    "note": "WisKey קיבל את הפקודה. זה אינו אישור שהדלת נפתחה בפועל."
    },
-   "level": "accepted"
-  },
-  "akuvox_success_outcome_not_documented": {
-   "status": 200,
-   "body": {
-    "release": {
-     "accepted": true,
-     "outcome": "accepted",
-     "verification": {
-      "station_acknowledged": true,
-      "relay_state_before": 0,
-      "relay_state_after": 0,
-      "relay_returned_to_initial_state": true
-     }
-    },
-    "note": "הפקודה התקבלה בעמדה. זה אינו אישור שהדלת נפתחה בפועל."
-   },
-   "level": "accepted"
+   "level": "received"
   },
   "akuvox_success_outcome_without_facts": {
    "status": 200,
@@ -231,6 +231,56 @@
     }
    }
   },
+  "akuvox_unknown_not_acknowledged_without_outcome": {
+   "status": 504,
+   "body": {
+    "code": "intercom_outcome_unknown",
+    "details": {
+     "outcome": "unknown",
+     "wiskey_code": "invalid_response"
+    }
+   }
+  },
+  "akuvox_unknown_outcome_not_documented": {
+   "status": 504,
+   "body": {
+    "code": "intercom_outcome_unknown",
+    "details": {
+     "outcome": "unknown",
+     "wiskey_code": "invalid_response"
+    }
+   }
+  },
+  "akuvox_unknown_outcome_null": {
+   "status": 504,
+   "body": {
+    "code": "intercom_outcome_unknown",
+    "details": {
+     "outcome": "unknown",
+     "wiskey_code": "invalid_response"
+    }
+   }
+  },
+  "akuvox_unknown_outcome_release_unconfirmed": {
+   "status": 504,
+   "body": {
+    "code": "intercom_outcome_unknown",
+    "details": {
+     "outcome": "unknown",
+     "wiskey_code": "invalid_response"
+    }
+   }
+  },
+  "akuvox_unknown_outcome_unrecognized_string": {
+   "status": 504,
+   "body": {
+    "code": "intercom_outcome_unknown",
+    "details": {
+     "outcome": "unknown",
+     "wiskey_code": "invalid_response"
+    }
+   }
+  },
   "akuvox_unknown_release_unconfirmed": {
    "status": 504,
    "body": {
@@ -238,6 +288,16 @@
     "details": {
      "outcome": "unknown",
      "wiskey_code": "release_unconfirmed"
+    }
+   }
+  },
+  "akuvox_unknown_station_not_acknowledged": {
+   "status": 504,
+   "body": {
+    "code": "intercom_outcome_unknown",
+    "details": {
+     "outcome": "unknown",
+     "wiskey_code": "invalid_response"
     }
    }
   },

@@ -506,11 +506,21 @@ def project_release(raw: Any) -> dict[str, Any]:
     `outcome` (`accepted` / `completed`) and `verification` (the station's acknowledgement and the relay's state read before and after
     the pulse) beside `accepted: true`. Both are kept (release_outcome, release_verification); `outcome` is Arx's reading - `completed`
     only when WisKey says so AND the facts agree. Without either key (a Hikvision station, an older WisKey) the projection is
-    `{accepted: true}` exactly as before."""
+    `{accepted: true}` exactly as before.
+
+    Review H1 (the owner's rule: `release_unconfirmed` reads "unknown", never success): an `outcome` key WisKey has not documented
+    (anything but `accepted` / `completed` - `release_unconfirmed`, another word, null, another type) or `verification.station_acknowledged:
+    false` raises too, so the release is "outcome unknown" (504, the relay held, never retried) - never a green "accepted". An
+    acknowledgement that is null (or not a bool) is not known: it projects as `accepted` and is worded neutrally (release_level `received`)."""
     if not isinstance(raw, dict) or raw.get("accepted") is not True:
         raise ValueError("unexpected stations/test_unlock answer")
+    if "outcome" in raw and not (type(raw["outcome"]) is str and raw["outcome"] in RELEASE_OUTCOMES):
+        raise ValueError("stations/test_unlock answered an outcome WisKey has not documented")
+    verification = raw.get("verification")
+    if isinstance(verification, dict) and verification.get("station_acknowledged") is False:
+        raise ValueError("stations/test_unlock answered that the station did not acknowledge the release")
     out: dict[str, Any] = {"accepted": True}
-    facts = release_verification(raw.get("verification"))
+    facts = release_verification(verification)
     reported = raw.get("outcome")
     if facts is None and reported is None:
         return out
@@ -524,6 +534,8 @@ def project_release(raw: Any) -> dict[str, Any]:
 # null, a key Arx does not know is dropped, a value of the wrong type is null - never a guess. They describe the relay only: they cannot
 # show a transition between the two samples, and they are never proof that the door moved (WisKey, 10.12).
 RELEASE_FACTS = ("station_acknowledged", "relay_state_before", "relay_state_after", "relay_returned_to_initial_state")
+# WisKey's documented success outcomes of an Akuvox release; any other `outcome` is "outcome unknown" (project_release, review H1)
+RELEASE_OUTCOMES = ("accepted", "completed")
 
 
 def _relay_state(value: Any) -> int | None:
@@ -548,22 +560,32 @@ def release_verification(raw: Any) -> dict[str, Any] | None:
 def release_outcome(reported: Any, facts: dict[str, Any] | None) -> str:
     """Arx's reading of an accepted release: `completed` only when WisKey says `completed` AND its facts agree - the station acknowledged,
     both samples are known and equal, and WisKey says the relay returned to its initial state. Anything less (no facts, a sample missing,
-    a contradiction, an outcome WisKey has not documented) reads `accepted`: never more than the facts show, never `unknown` (WisKey's
-    `accepted: true` already says the station acknowledged the command), never "the door opened"."""
+    a contradiction, an acknowledgement not reported) reads `accepted`: never more than the facts show, never "the door opened". An outcome
+    WisKey has not documented and a station that did not acknowledge never reach here: project_release raises them as "unknown" (review H1)."""
     agree = (facts is not None and facts["station_acknowledged"] is True and facts["relay_returned_to_initial_state"] is True
              and facts["relay_state_before"] is not None and facts["relay_state_before"] == facts["relay_state_after"])
     return "completed" if reported == "completed" and agree else "accepted"
 
 
 def release_level(release: Any) -> str:
-    """How a projected release reads: `completed` or `accepted` (no outcome at all reads `accepted`). The screens word it the same way
-    (frontend/src/screens/wiskey-stations-actions.ts releaseLevel)."""
-    return "completed" if isinstance(release, dict) and release.get("outcome") == "completed" else "accepted"
+    """How a projected release reads: `completed`, `accepted` (no outcome at all reads `accepted`), or `received` - review H1: the
+    answer carried relay facts whose `station_acknowledged` is not `true` (null: not reported), so only WisKey's acceptance is known and
+    the older neutral wording is kept. The screens word it the same way (frontend/src/screens/wiskey-stations-actions.ts releaseLevel)."""
+    if not isinstance(release, dict):
+        return "accepted"
+    if release.get("outcome") == "completed":
+        return "completed"
+    facts = release.get("verification")
+    if isinstance(facts, dict) and facts.get("station_acknowledged") is not True:
+        return "received"
+    return "accepted"
 
 
-# The release route's `note`, by level. Neither says the door opened: an acknowledged command and a relay read back in its initial state
-# are not a door that moved (that needs a verified door sensor or someone on site).
+# The release route's `note`, by level. None says the door opened: an acknowledged command and a relay read back in its initial state
+# are not a door that moved (that needs a verified door sensor or someone on site). `received` is the older neutral note (the signed
+# transport's too): WisKey accepted the command; the station's acknowledgement is not known.
 RELEASE_NOTES = {
+    "received": "WisKey קיבל את הפקודה. זה אינו אישור שהדלת נפתחה בפועל.",
     "accepted": "הפקודה התקבלה בעמדה. זה אינו אישור שהדלת נפתחה בפועל.",
     "completed": "הפקודה התקבלה בעמדה והושלמה: מצב הממסר נקרא לפני הפעימה ואחריה, והממסר חזר למצבו ההתחלתי. זה אינו אישור שהדלת נפתחה בפועל.",
 }
@@ -844,8 +866,8 @@ RELEASE_REFUSALS: dict[str, tuple[int, str, str]] = {
                                  "העמדה שענתה אינה העמדה שהוגדרה (הדגם, הקושחה או הזהות שלה השתנו). הפקודה לא נשלחה לעמדה. פתחו את הדלת "
                                  "בדרך אחרת ובדקו את העמדה בבקרת הכניסה."),
     "release_preflight_failed": (409, "intercom_release_preflight_failed",
-                                 "הבדיקה שלפני פתיחת הדלת לא הושלמה בבטחה. הפקודה לא נשלחה לעמדה. פתחו את הדלת בדרך אחרת, או נסו "
-                                 "שוב מ־Arx בעוד רגע."),
+                                 "הבדיקה שלפני פתיחת הדלת לא הושלמה בבטחה. הפקודה לא נשלחה לעמדה. פתחו את הדלת בדרך אחרת ובדקו "
+                                 "את העמדה בבקרת הכניסה."),
 }
 # codes of a malformed or over-capacity draft (WisKey's build_user / _validate): the caller's to fix
 WRITE_INVALID_PREFIXES = ("invalid_", "unsupported_", "schedule_", "duplicate_card", "unmanaged_lock", "station_not_found", "station_has_no_managed_lock",
