@@ -460,6 +460,9 @@ a.st-pill::after, button.st-pill::after {content: ""; position: absolute; inset:
 /* RELEASE-2570-TRAIN: an amber edge for "not known whether it ran" (a lost answer) - never the look of a failure */
 .toast2[data-tone="warn"] {outline: .15em solid var(--c); outline-offset: -.15em;}
 .toast2 > span {padding-inline-end: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;}
+/* REVIEW-FIXES-2631 (review 2630 M1): an amber line carries what to do ("check that the door is locked", "check on site") at its end - it
+   wraps instead of being cut on a phone */
+.toast2[data-tone="warn"] > span {white-space: normal; overflow-wrap: anywhere; min-inline-size: 0; padding-block: .4em;}
 .toasts .toast2 button {min-block-size: var(--hit); padding: 0 18px; border-radius: 14px; color: var(--hs-toast-act); font-weight: 700; font-size: 17px; cursor: pointer;}
 @starting-style { .toast2 {transform: translateY(14px);} }
 .toast2.out {opacity: 0; transform: translateY(8px); transition-duration: 160ms;}
