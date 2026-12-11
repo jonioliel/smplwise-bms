@@ -1,25 +1,25 @@
 # Project status — generated view
 
-Generated: 2026-12-10T19:25:36.275833+00:00
+Generated: 2026-12-11T10:55:58.163998+00:00
 
-Tasks: 903 | Requirements: 1017 | Tests: 1034 | Screens: 32
+Tasks: 916 | Requirements: 1030 | Tests: 1047 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
 Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DONE; READY, IN_PROGRESS, VALIDATION and DONE need every dependency DONE. OBSOLETE cards are BLOCKED with a blocker starting "Excluded - OBSOLETE" and an EXCLUDED evidence line (the registry has no OBSOLETE status); a dependency on an OBSOLETE card counts as satisfied under every rule (BOARD-DECISIONS-2407, owner decision 2026-11-07).
 
 ## Status counts
-- BACKLOG: 12
+- BACKLOG: 9
 - BLOCKED: 27
-- DONE: 535
-- IN_PROGRESS: 9
-- REVIEW: 320
+- DONE: 540
+- IN_PROGRESS: 15
+- REVIEW: 325
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 35
-- V1: 808
+- V1: 821
 - V2: 29
 - V3: 3
 
@@ -89,8 +89,8 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [T032](tasks/T032.md) | PILOT | REVIEW | Inbox אירועים, פילטרים ו־Ack | T029, T031 |
 | [T033](tasks/T033.md) | PILOT | REVIEW | מסך Health ודיאגנוסטיקה | T012, T015, T024, T027 |
 | [T034](tasks/T034.md) | PILOT | REVIEW | רספונסיביות ו־RTL למסלול הראשי | T018, T022, T025, T029, T032 |
-| [T035](tasks/T035.md) | PILOT | BACKLOG | בדיקות Pilot, ניתוקים ובטיחות | T004, T011, T026, T028, T030, T032, T033, T034, T083 |
-| [T036](tasks/T036.md) | PILOT | BACKLOG | שחרור Pilot עם Rollback | T035 |
+| [T035](tasks/T035.md) | PILOT | REVIEW | בדיקות Pilot, ניתוקים ובטיחות | T004, T011, T026, T028, T030, T032, T033, T034, T083 |
+| [T036](tasks/T036.md) | PILOT | REVIEW | שחרור Pilot עם Rollback | T035 |
 | [T037](tasks/T037.md) | BETA | REVIEW | שכבות, קבוצות וחיפוש במפה | T022, T025 |
 | [T038](tasks/T038.md) | BETA | REVIEW | גרסאות מפה, נעילה והחלפת תוכנית | T021, T026 |
 | [T039](tasks/T039.md) | BETA | REVIEW | חדרים, אזורים וגרף מעבר בין קומות | T019, T021 |
@@ -149,7 +149,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [T092](tasks/T092.md) | V1 | REVIEW | Arx remote access (CR-008) — /arx, התחברות HA במסך שלנו, PWA ואפליקציה | T011 |
 | [T093](tasks/T093.md) | V1 | REVIEW | אבטחה: לייב | חקירה | אזעקה — אזעקה מתשתית המערכת (CR-010) | — |
 | [T094](tasks/T094.md) | V1 | DONE | מעטפת האפליקציה: המשתמש בסוף סרגל הניווט, בלי סרגל עליון בטלפון, סדר לשוניות אישי (CR-013) | — |
-| [T095](tasks/T095.md) | V3 | BACKLOG | גורם אימות שני ל-Arx (CR-011) — מדיניות כניסה, step-up לפעולות רגישות, passkeys | T092 |
+| [T095](tasks/T095.md) | V3 | REVIEW | גורם אימות שני ל-Arx (CR-011) — מדיניות כניסה, step-up לפעולות רגישות, passkeys | T092 |
 | [T096](tasks/T096.md) | V1 | BLOCKED | התראות באפליקציית Android (CR-012) — השכמת FCM דרך ממסר, חלופת UnifiedPush | T092 |
 | [T097](tasks/T097.md) | V1 | REVIEW | חלל משותף לשתי קומות (CR-009) — אולם בגובה כפול, שלם בכל קומה | T085 |
 | [T098](tasks/T098.md) | V1 | DONE | מולטימדיה - מסכים ושלט (CR-015): מסך המסכים, השלט, כרטיסי מדיה באזורים ובמסך הראשי | — |
@@ -243,7 +243,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [WXN6](tasks/WXN6.md) | V1 | DONE | WisKey native screens S6-S10: stations and doors, people, events, schedules, status and groups | WXN34, WXN5 |
 | [WXN11](tasks/WXN11.md) | V1 | DONE | WisKey native screens S11-S14: station-scoped writes, per-screen switch, gate, lab verification | WXN6 |
 | [WXW](tasks/WXW.md) | V2 | DONE | WisKey new writes (including doors), allowed now by the owner decision | WXN11 |
-| [WXAV](tasks/WXAV.md) | V2 | IN_PROGRESS | WisKey local live video and two-way audio (S18) | — |
+| [WXAV](tasks/WXAV.md) | V2 | REVIEW | WisKey local live video and two-way audio (S18) | — |
 | [WKS9](tasks/WKS9.md) | V1 | DONE | WisKey native screens S9: read-only door schedules screen (access.ui.schedules) | — |
 | [WKS11](tasks/WKS11.md) | V1 | DONE | WisKey native screens S11: person and card writes on the station chain (archive, on/off, cards, photo, PIN, capture) | — |
 | [WKS12](tasks/WKS12.md) | V1 | DONE | WisKey native screens S12: stage-1 gap analysis, parity report, action-log filters, S13 suite manifest | — |
@@ -742,7 +742,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [MFA-FACTOR-HARDEN-2520](tasks/MFA-FACTOR-HARDEN-2520.md) | V1 | REVIEW | Second factor hardening after the 2.51 review (owner 25.11: N-1, N-5, N-6) | — |
 | [MULTI-BUILDING-FILTER-2520](tasks/MULTI-BUILDING-FILTER-2520.md) | V1 | REVIEW | Multi-building filter follow-up: the filter setting names the home interface lists; phone building control row | — |
 | [GEN-UNITS-FIELD-2520](tasks/GEN-UNITS-FIELD-2520.md) | V1 | REVIEW | Generator routing: minute fields carry their unit inside the frame | — |
-| [RELEASE-2520-TRAIN](tasks/RELEASE-2520-TRAIN.md) | V1 | IN_PROGRESS | RELEASE-2520-TRAIN - the 2.52.0 train | — |
+| [RELEASE-2520-TRAIN](tasks/RELEASE-2520-TRAIN.md) | V1 | DONE | RELEASE-2520-TRAIN - the 2.52.0 train | — |
 | [NOTIFY-RECIPIENT-LANG-2520](tasks/NOTIFY-RECIPIENT-LANG-2520.md) | V1 | REVIEW | Notifications go out in each recipient's language | — |
 | [ADR019-L14-STRICT-F123-2520](tasks/ADR019-L14-STRICT-F123-2520.md) | V1 | REVIEW | Web-UI request bodies extra=forbid, families 1-3 (ADR-019 L14) | — |
 | [STARTING-STYLE-AUDIT-2520](tasks/STARTING-STYLE-AUDIT-2520.md) | V1 | REVIEW | Every @starting-style entrance audited for the two sw-dialog faults | — |
@@ -774,7 +774,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [WISKEY-KNOWN-TREES-RC20-2530](tasks/WISKEY-KNOWN-TREES-RC20-2530.md) | V1 | REVIEW | Arx recognises the published WisKey rc.20 / rc.19 / rc.17 trees by exact digest | — |
 | [WISKEY-A2-EXEC-2530](tasks/WISKEY-A2-EXEC-2530.md) | V1 | REVIEW | WisKey A2 schedule execution: status only (operations status / pending / review reads), off by default | — |
 | [GATE-FIXTURE-LANE-2530](tasks/GATE-FIXTURE-LANE-2530.md) | V1 | REVIEW | The release gate runs the fixture specs as a lane (one job per fixture group) | — |
-| [RELEASE-2530-TRAIN](tasks/RELEASE-2530-TRAIN.md) | V1 | IN_PROGRESS | RELEASE-2530-TRAIN - the 2.53.0 train | — |
+| [RELEASE-2530-TRAIN](tasks/RELEASE-2530-TRAIN.md) | V1 | DONE | RELEASE-2530-TRAIN - the 2.53.0 train | — |
 | [HOME-SCROLL-FIX-2530](tasks/HOME-SCROLL-FIX-2530.md) | V1 | REVIEW | Direction b of the home screen without a page scroll (the widget column fits the viewport) | — |
 | [STALE-FIXTURE-SPECS-2530](tasks/STALE-FIXTURE-SPECS-2530.md) | V1 | REVIEW | The four stale fixture specs into the gate (media players live, WisKey people / editor / capture) and the media leave-group fix | — |
 | [HOME-SCROLL-2-2530](tasks/HOME-SCROLL-2-2530.md) | V1 | REVIEW | The home screen fits low screens too (one more squeeze step for every direction and view, default info style) | — |
@@ -795,7 +795,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [GATE-TRUST-2540](tasks/GATE-TRUST-2540.md) | V1 | REVIEW | The release gate's green can be trusted (lint lane tree, count-drop reference, coverage anchor, build stamp) | — |
 | [HOME-SCROLL-3-2530](tasks/HOME-SCROLL-3-2530.md) | V1 | REVIEW | The band of large cards folds on the last fit step (the cards info style) | — |
 | [LAB-2540-RUNBOOKS](tasks/LAB-2540-RUNBOOKS.md) | V1 | REVIEW | Lab acceptance plan for 2.54, bridge-key rotation unblock plan, WisKey rc.20 lab install runbook | — |
-| [RELEASE-2540-TRAIN](tasks/RELEASE-2540-TRAIN.md) | V1 | IN_PROGRESS | RELEASE-2540-TRAIN - the 2.54.0 train | — |
+| [RELEASE-2540-TRAIN](tasks/RELEASE-2540-TRAIN.md) | V1 | DONE | RELEASE-2540-TRAIN - the 2.54.0 train | — |
 | [DST-TIMELINE-2540](tasks/DST-TIMELINE-2540.md) | V1 | REVIEW | Rooms timeline and resident time bar on a wall-clock axis on the DST change days | — |
 | [HOME-SPEC-STABLE-2540](tasks/HOME-SPEC-STABLE-2540.md) | V1 | REVIEW | The release gate's home screen spec is stable | — |
 | [DATA-RULES-2540](tasks/DATA-RULES-2540.md) | V1 | REVIEW | Backend data rules: billing cycle change, automatic drafts, generator battery system, generator mute | — |
@@ -804,7 +804,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [LEGACY-IMPORT-UI-2550](tasks/LEGACY-IMPORT-UI-2550.md) | V1 | REVIEW | The legacy import screen on Settings > Backup and restore (T070) | — |
 | [PILOT-ROLLBACK-2550](tasks/PILOT-ROLLBACK-2550.md) | V1 | REVIEW | Safe rollback of an add-on version: downgrade-safety check of migrations, pilot runbook, commit-time disk-full and clock-jump fixes (T035, T036) | — |
 | [ANDROID-PUSH-2550](tasks/ANDROID-PUSH-2550.md) | V1 | REVIEW | Android push without Google (UnifiedPush), server side, off by default (CR-012 4C, T096) | — |
-| [RELEASE-2550-TRAIN](tasks/RELEASE-2550-TRAIN.md) | V1 | IN_PROGRESS | RELEASE-2550-TRAIN - the 2.55.0 train | — |
+| [RELEASE-2550-TRAIN](tasks/RELEASE-2550-TRAIN.md) | V1 | DONE | RELEASE-2550-TRAIN - the 2.55.0 train | — |
 | [LOWS-BACKEND-2550](tasks/LOWS-BACKEND-2550.md) | V1 | REVIEW | The open LOW backend findings of the 2.52 deep review: security, video, core, domain modules | — |
 | [LOWS-BRIDGE-GATE-2550](tasks/LOWS-BRIDGE-GATE-2550.md) | V1 | REVIEW | The open low findings of the bridge (WB-) and the gate tooling (TR-) of the 2.52 deep review; bridge 0.10.10 | — |
 | [LOWS-FRONTEND-2550](tasks/LOWS-FRONTEND-2550.md) | V1 | REVIEW | The open low frontend findings of the 2.52 deep review (SCR-41..57, FC-07..12) | — |
@@ -833,7 +833,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [FIX-TICKETS-2560](tasks/FIX-TICKETS-2560.md) | V1 | REVIEW | Final review fixes TK-01..TK-03: request body digest on idempotent replay, multi-vendor award order | — |
 | [FIX-SERVER-CLOCK-2560](tasks/FIX-SERVER-CLOCK-2560.md) | V1 | REVIEW | Final review fixes VD-01, VD-03, FE-01, FE-03, FE-04, WA-01: server clock for command expiry, upper bound on expires_at | — |
 | [FIX-MH01-2560](tasks/FIX-MH01-2560.md) | V1 | REVIEW | Final review fix MH-01 (high): the room area field and link-dropping writes run the building RemapGuard | — |
-| [RELEASE-2570-TRAIN](tasks/RELEASE-2570-TRAIN.md) | V1 | IN_PROGRESS | RELEASE-2570-TRAIN - the 2.57.0 train | — |
+| [RELEASE-2570-TRAIN](tasks/RELEASE-2570-TRAIN.md) | V1 | REVIEW | RELEASE-2570-TRAIN - the 2.57.0 train | — |
 | [FIX-WISKEY-2570](tasks/FIX-WISKEY-2570.md) | V1 | REVIEW | Deep review fixes WA-02, WA-03, SCR-51 (part): WisKey schedule execution counts, visit status filter refusal, call banner unread line | — |
 | [FIX-COMMS-2570](tasks/FIX-COMMS-2570.md) | V1 | REVIEW | Deep review fixes CU-01..CU-04: generator mute delays events, no late tell for acked alerts, 24 V latch reset, far calendar series check fails closed | — |
 | [FIX-FE-2570](tasks/FIX-FE-2570.md) | V1 | REVIEW | Deep review fixes FE-02, FE-05 (+ FE2-17 guard): home admin switches controlled, route segments decoded with decodeSegment | — |
@@ -948,7 +948,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [ANDROID-DEFAULT-URL-2610](tasks/ANDROID-DEFAULT-URL-2610.md) | V1 | REVIEW | The sign-in page offers the signed Android app 2.1.2 from the GitHub release by default | — |
 | [FOLLOWUPS-2610](tasks/FOLLOWUPS-2610.md) | V1 | REVIEW | 2.60 review follow-ups L3, L4, L8 and the Akuvox read-only open questions 2 and 3 | — |
 | [ANDROID-OFFER-SWITCH-2610](tasks/ANDROID-OFFER-SWITCH-2610.md) | V1 | REVIEW | A switch to offer the Android app download on the sign-in page (on by default) | — |
-| [RELEASE-2610-ALL](tasks/RELEASE-2610-ALL.md) | V1 | IN_PROGRESS | RELEASE-2610-ALL - the 2.61.0 combined release (2.60.0 plus the 2.61 rows) | — |
+| [RELEASE-2610-ALL](tasks/RELEASE-2610-ALL.md) | V1 | DONE | RELEASE-2610-ALL - the 2.61.0 combined release (2.60.0 plus the 2.61 rows) | — |
 | [REVIEW-2610-LOWS](tasks/REVIEW-2610-LOWS.md) | V1 | REVIEW | The low findings of the 2.61 general review (L1-L6) and the branch review fixes (M1, M2) | — |
 | [CR-ROUTER-SQL-2620](tasks/CR-ROUTER-SQL-2620.md) | V1 | REVIEW | Router SQL ratchet over the whole router layer | — |
 | [AKUVOX-OPEN-2620](tasks/AKUVOX-OPEN-2620.md) | V1 | REVIEW | The remaining open questions of the Akuvox read-only work | — |
@@ -958,3 +958,16 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [NVR-PUSH-AUTOCONF-2620](tasks/NVR-PUSH-AUTOCONF-2620.md) | V1 | REVIEW | Arx sets a Provision-ISR recorder's alarm push itself ("Configure the recorder automatically") | — |
 | [CAMWALL-FILL-2620](tasks/CAMWALL-FILL-2620.md) | V1 | REVIEW | The computer camera wall: tiles that fill the screen, a full last row, pages of 56 / 64 | — |
 | [XBROWSER-FIX-2620](tasks/XBROWSER-FIX-2620.md) | V1 | REVIEW | Cross-browser fixes: the iPhone install guide under sheets, no false update card in Firefox, the WebKit ResizeObserver loop | — |
+| [AKUVOX-UNLOCK-2621](tasks/AKUVOX-UNLOCK-2621.md) | V1 | IN_PROGRESS | Arx consumer of stations/test_unlock for an Akuvox door release: WisKey's answer and its pre-send refusals | — |
+| [HEADER-ORDER-2620](tasks/HEADER-ORDER-2620.md) | V1 | IN_PROGRESS | Header order: the navigation chips at the start edge, the page title right after them, the controls row flush under it | — |
+| [COLOR-FOLLOWUP-2621](tasks/COLOR-FOLLOWUP-2621.md) | V1 | IN_PROGRESS | Follow-ups of COLOR-FLAG-2620: the colour flag fix in exports, an orange health warning, the registry Provision profile and a codec guard | — |
+| [CAMWALL-REDESIGN-2630](tasks/CAMWALL-REDESIGN-2630.md) | V1 | IN_PROGRESS | The camera wall and the single-camera screen, round-2 redesign | — |
+| [PHONE-LAYOUT-SAVE-2630](tasks/PHONE-LAYOUT-SAVE-2630.md) | V1 | IN_PROGRESS | Phone layout save (2.63.0 row) | — |
+| [SETTLE-SHADOW-2630](tasks/SETTLE-SHADOW-2630.md) | V1 | IN_PROGRESS | Settle / shadow follow-up (2.63.0 row) | — |
+| [WISKEY-ONECLICK-2630](tasks/WISKEY-ONECLICK-2630.md) | V1 | IN_PROGRESS | WisKey one-click action (2.63.0 row) | — |
+| [WALL-ROOMS-2630](tasks/WALL-ROOMS-2630.md) | V1 | IN_PROGRESS | Wall rooms (2.63.0 row) | — |
+| [DOOR-RESULT-2630](tasks/DOOR-RESULT-2630.md) | V1 | IN_PROGRESS | Door result (2.63.0 row) | — |
+| [I18N-SYSNOTES-2630](tasks/I18N-SYSNOTES-2630.md) | V1 | IN_PROGRESS | System notes translation (2.63.0 row) | — |
+| [RECORDER-ALERT-LINK-2630](tasks/RECORDER-ALERT-LINK-2630.md) | V1 | IN_PROGRESS | Recorder alert link (2.63.0 row) | — |
+| [ECC-READBACK-2630](tasks/ECC-READBACK-2630.md) | V1 | IN_PROGRESS | ECC readback (2.63.0 row) | — |
+| [RELEASE-2630-ALL](tasks/RELEASE-2630-ALL.md) | V1 | IN_PROGRESS | RELEASE-2630-ALL - the 2.63.0 combined release (2.62.0 plus the 2.63 rows) | — |

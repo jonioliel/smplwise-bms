@@ -2023,7 +2023,7 @@
       "AT069",
       "AT070"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P0",
     "model_policy": {
@@ -2042,7 +2042,8 @@
       "pre-evidence (2026-09-16, 0.1.21, disconnection visibility part): services/health_report.summary() + GET /health/summary (any signed-in user, no probes) derive ok|warn|error from cached states - alert stream down > 60 s = error 'NVR מנותק', discovery failure error/warn, go2rtc stream sync warn, HA sync disconnected warn, ffmpeg missing warn, backup missing/older than 2 days warn; tests/test_health_summary.py (unconfigured NVR = warn, viewer 200, simulated stream loss = error). UI: sw-app polls it every 60 s, top-bar pill (colour + text + tooltip listing the items, click -> הגדרות?tab=health), degraded banner under the top bar on every screen while status is error; system-diagnostics opens the tab from ?tab=. frontend/tests/evidence-status-pill.spec.ts (real Chrome, dev backend). Open: the actual disconnection drills on the lab (pull the NVR / camera network) need the owner present; player/recording states during an outage are covered by the media path's own errors",
       "commit 63bec7133 (release 0.1.21, on origin/main) - 2026-11-04 (REGISTRY-AUDIT-20261103): implemented. first implementation commit naming this card on origin/main (2026-09-16: \"0.1.21: system status pill and degraded banner (T035 pre-evidence)\"); the existing pre-evidence lines describe the scope.",
       "2026-11-06 (T035-OUTAGE-RUN-2405, branch chore/T035-OUTAGE-RUN-2405 @ 384b5acb4, not merged): the recorded outage / safety run ON FAKES, no lab contact. tests/test_outage_run_t035.py (15 tests, 8 scenarios: HA restart, HA unreachable, HA token revoked, WisKey restarting / unavailable, NVR and go2rtc down, remote tunnel drop, disk full, add-on restart mid-write) - each proves no door opens, no write is replayed, a clear operator state and recovery without manual steps where it should. Defects found and fixed with tests: D1 a bridge execute cut after sending was recorded failed / retryable -> unknown + 504 action_outcome_unknown, not retryable; D2 disk full answered a bare 500 / 'busy' -> 507 storage_full; D3 a refused add-on token was a warn and read 'reconnecting' -> summary error + UI text; D4 a full disk was missing from the top bar; D5 a full disk failed READ requests through the last-seen stamp. Runner receipts: suite 15 passed (run 4), full backend 9698 + 11139 passed, 0 failed (run 2), unit spec 3 passed (run 3); base code 3 failed / 12 passed (run 0, workstation). docs/changes/T035-OUTAGE-RUN-2405.md + docs/changes/receipts/T035-OUTAGE-RUN-2405/. Open: AT069 / AT070 on the real equipment stay NOT_RUN (needs the lab and the owner).",
-      "commit 384b5acb4 (release 2.40.5, on origin/main); also 05963dfa6, merge 8fff6f930 (release 2.40.5, on origin/main) - 2026-11-07 (BOARD-HYGIENE-2407): the T035 outage run on fakes is merged and released in v2.40.5 (the line above saying 'not merged' is stale). Status kept BACKLOG: dependencies T011, T026, T028, T030, T032, T033, T034, T083 are BACKLOG (chain pinned at T005 / T006)."
+      "commit 384b5acb4 (release 2.40.5, on origin/main); also 05963dfa6, merge 8fff6f930 (release 2.40.5, on origin/main) - 2026-11-07 (BOARD-HYGIENE-2407): the T035 outage run on fakes is merged and released in v2.40.5 (the line above saying 'not merged' is stale). Status kept BACKLOG: dependencies T011, T026, T028, T030, T032, T033, T034, T083 are BACKLOG (chain pinned at T005 / T006).",
+      "2026-12-11 (TASKS-SYNC-2630): Shipped: commit 384b5acb4 is an ancestor of v2.61.0 (git merge-base --is-ancestor). Status BACKLOG -> REVIEW (shipped, formal acceptance still to be recorded; not DONE: AT tests NOT_RUN)."
     ],
     "owner": null,
     "commit": "63bec7133",
@@ -2076,7 +2077,7 @@
       "AT071",
       "AT072"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P0",
     "model_policy": {
@@ -2094,7 +2095,8 @@
     "evidence": [
       "pre-evidence (2026-09-16, 0.1.17, rollback safety part): backup.pre_upgrade() runs in create_app before migrations - when settings.app.version differs from the build, the existing data is written to backups/auto-pre-upgrade-<stamp>.zip (last 5 kept) and the version is recorded after the migrations; daily_loop() writes auto-daily copies (last 7); tests/test_backup.py::test_pre_upgrade_backup_and_prune. Rollback procedure documented in DOCS.md (previous version via HA + restore 'לפני עדכון' with replace). Open: release checklist, staged rollout, smoke test after upgrade",
       "pre-evidence (2026-09-17, 0.1.55): scripts/smoke_after_upgrade.py — sixteen read-only checks after an upgrade (health facts, NVR discovery, alert stream, HA sync, summary, identity, cameras, sites, events, saved views, snapshot, a playback session created and closed, export estimate, storage, audit, built UI; bridge state on the owner's installation via --live through the Ingress session), skip instead of fail where the caller has no role or no NVR, exit 1 on breakage; ran PASS 16/16 against the dev backend (0.1.54); tests/test_smoke_after_upgrade.py (fresh backend without NVR, user without a role, unreachable health). Release checklist + rollback in docs/release/RELEASE_PACKAGE_V1.md. Open: run --live after the owner's next upgrade (needs a VMS role for the codex user for the privileged checks), staged rollout on the owner's installation",
-      "commit d7cc059e6 (release 0.1.17, on origin/main) - 2026-11-04 (REGISTRY-AUDIT-20261103): implemented. first implementation commit naming this card on origin/main (2026-09-16: \"0.1.17: project backups and rollback safety (T026 / T036 pre-evidence)\"); the existing pre-evidence lines describe the scope."
+      "commit d7cc059e6 (release 0.1.17, on origin/main) - 2026-11-04 (REGISTRY-AUDIT-20261103): implemented. first implementation commit naming this card on origin/main (2026-09-16: \"0.1.17: project backups and rollback safety (T026 / T036 pre-evidence)\"); the existing pre-evidence lines describe the scope.",
+      "2026-12-11 (TASKS-SYNC-2630): Shipped: commit d7cc059e6 is an ancestor of v2.61.0 (git merge-base --is-ancestor). Status BACKLOG -> REVIEW (shipped, formal acceptance still to be recorded; not DONE: AT tests NOT_RUN)."
     ],
     "owner": null,
     "commit": "d7cc059e6",
@@ -3963,7 +3965,8 @@
       "commit fb396fcab (release 2.40.6, on origin/main); also 74d395672 (release 2.40.6, on origin/main) - 2026-11-07 (BOARD-HYGIENE-2407): the long soak harness (T068-SOAK-2406) and the alert-stream write-hold fix found by the overnight run (T068-INGEST-LOCK-2406) are released in v2.40.6. Status kept BACKLOG: dependencies T042, T048, T051, T057, T058 are BACKLOG (chain pinned at T005 / T006).",
       "2026-11-19 (TASKS-SYNC-1911): stays BACKLOG. Core shipped (probe, budget, soak recorded; BACKLOG-HYGIENE-2443). The missing edge tests (disconnects, full disk) are the 2.45.0 row T068-EDGE-2450 (IN_PROGRESS); the card moves when that row is delivered.",
       "2026-11-25 (MGMT-SYNC-2520): status unchanged. The edge row T068-EDGE-2450 named as its trigger is released in v2.50.0 (merge 54967cb7e, head 856b234af) and is now REVIEW; this card moves with its dependency chain (the registry rule), not on git alone.",
-      "2026-11-25 (RELEASE-2530-TRAIN): LOAD-BUDGET-2530 (head 8c299c508, merge 3fe6bf2c3 on release/2530-train) delivers part of this task - see docs/changes/LOAD-BUDGET-2530.md for what is built and what is still open. Status unchanged (dependencies and acceptance not all recorded); merged into the 2.53.0 train, NOT released."
+      "2026-11-25 (RELEASE-2530-TRAIN): LOAD-BUDGET-2530 (head 8c299c508, merge 3fe6bf2c3 on release/2530-train) delivers part of this task - see docs/changes/LOAD-BUDGET-2530.md for what is built and what is still open. Status unchanged (dependencies and acceptance not all recorded); merged into the 2.53.0 train, NOT released.",
+      "2026-12-11 (TASKS-SYNC-2630): decision pending (drift appendix of versions_plan_2026-12-11_HE.html: old generic row with no current scope; the lead / owner decides close or keep). Status unchanged."
     ],
     "owner": null,
     "commit": null,
@@ -4077,7 +4080,8 @@
       "pre-evidence (2026-09-17): scripts/migrate_legacy.py — migration dry run from the legacy Hikvision NVR Panel 1.5.27: reads the add-on options, /config/hikvision_nvr_override.json (NVR overrides, camera_names, recording display offset, manual_recording) and the JSONL event store; maps every option to its VMS place (PINs -> HA users + roles), matches legacy aliases to VMS cameras by channel (set_alias / same / keep_vms_alias / no_vms_camera / vms_only), computes the legacy's effective display offset and warns when it is not 0 (the VMS shows NVR wall-clock times, T014), names what is not migrated (manual recording = NVR write, legacy events), lists feature parity, a six-step rollout and the rollback (start the legacy again; the NVR is never written); secrets never printed, hosts masked; the only write is --apply-aliases to the VMS (empty aliases only, --force-aliases to overwrite). Shadow comparison ran against the dev VMS with a synthetic legacy config (report under private-evidence/migration/). tests/test_migrate_legacy.py; docs/operations/MIGRATION_FROM_LEGACY_HE.md. Open: golden traces / characterization (T003/T004) need the owner's access to the legacy add-on; the staged rollout itself runs on the owner's installation",
       "2026-09-22: the legacy parity comparison is no longer gated on T003/T004 - the owner excluded both (the new adapter proved itself in six test rounds on the installation). What remains for this card is the staged rollout with a real rollback on the owner's installation and the decommission approval; the dry run, the mapping and the runbook are in place.",
       "2026-11-06 (T070-T006-2406, branch docs/T070-T006-2406 from release/2405-train a8e1ef724, not merged; docs/changes/T070-T006-2406.md): static parity check scripts/legacy_parity.py (legacy surface extracted from the 1.5.27 source: 47 routes, 14 option keys, 0 HA entities/services; docs/legacy/PARITY_MAP.json 25 capabilities; checks C1-C8 PASS: every route claimed once, Arx routes in the API inventory, evidence present, gaps decided, options mapped to current Arx targets, HA exposure, go2rtc names disjoint, distinct slugs) - report docs/legacy/PARITY_REPORT.md; status counts better 8 / same 6 / replaced 5 / dropped 3 / partial 1 / missing 2 (camera reboot, recorded-days summary: owner questions). migrate_legacy.py fixed: the NVR connection maps to Settings > Connections > NVR (not the deprecated nvr_password option). Migration plan, cutover/rollback and LAB-T070-01..07 in the change doc. Tests (workstation): test_legacy_parity_t070.py 10 + test_migrate_legacy.py 3 passed. NOT_RUN: every LAB item; AT139/AT140 NOT_RUN; status stays BACKLOG.",
-      "2026-11-07 (BOARD-DECISIONS-2407): dependencies T004 removed (owner decision 2026-11-07, relayed by the lead; no written answers file). Both are OBSOLETE (owner exclusion 2026-09-22, marked 2026-11-05 in BOARD-RULE-2404); the legacy comparison they stood for is done in the lab session now. Dependencies now: T036, T055, T068. Status BACKLOG unchanged; acceptance tests unchanged."
+      "2026-11-07 (BOARD-DECISIONS-2407): dependencies T004 removed (owner decision 2026-11-07, relayed by the lead; no written answers file). Both are OBSOLETE (owner exclusion 2026-09-22, marked 2026-11-05 in BOARD-RULE-2404); the legacy comparison they stood for is done in the lab session now. Dependencies now: T036, T055, T068. Status BACKLOG unchanged; acceptance tests unchanged.",
+      "2026-12-11 (TASKS-SYNC-2630): decision pending (drift appendix of versions_plan_2026-12-11_HE.html: old generic row with no current scope; the lead / owner decides close or keep). Status unchanged."
     ],
     "owner": null,
     "commit": null,
@@ -4137,7 +4141,8 @@
       "2026-09-29 (0.1.133, merge of pilot/T071-setup-wizard e15803a): the wizard is real - GET /setup/state (no device contact) + POST /setup/check/{step} (read-only probes, 5 s per user+step, 20 s deadline, no DB txn during device calls, audited), six steps with evidence + Hebrew explanations + deep links (install, nvr incl. clock drift/DST, ha incl. bridge restart pending, go2rtc smplwise_ streams, floor, camera), 'מוכן לעבודה' summary, shell hint for system admins, no serial/MAC/IP in responses. Tests: 31 wizard + 48 set, Playwright 4 (desktop+phone) + demo 2 + sc26 6; Opus review APPROVED_WITH_NITS (NTP address + deadline fixed). Guides exist in Hebrew (docs/user-guide/he).",
       "2026-09-29 (0.1.138, merge of pilot/nvr-less-mode cf0ba14, owner request): NVR-less mode 'ha_only' derived from the options (mode.py) - no NVR threads, neutral health with HA as the required subsystem, wizard skips NVR/camera steps by mode, 409 nvr_not_configured after each route's permission check, nav hides camera areas for everyone with a direct-link panel, Lovelace/settings/storage/map degrade, switching modes without migration; test/dev launches keep full mode via a labelled placeholder host unless SW_MODE=ha_only. Tests: 54 + 240 set, Playwright 18, existing specs unchanged; Opus review (2 medium) + re-review APPROVED.",
       "2026-10-31 (TASKS-SYNC-3110): merged into main and shipped in v2.7.2 (commit 977ca1e3b); registry status was stale. Status REVIEW = shipped; the formal acceptance record (tests PASS tied to a commit) is still to be written before DONE. Kept BACKLOG: its dependencies are not formally DONE yet (registry rule)",
-      "2026-11-25 (RELEASE-2530-TRAIN): DOCS-ONBOARDING-2530 (head 76873fac1, merge 11cf23be5 on release/2530-train) delivers part of this task - see docs/changes/DOCS-ONBOARDING-2530.md for what is built and what is still open. Status unchanged (dependencies and acceptance not all recorded); merged into the 2.53.0 train, NOT released."
+      "2026-11-25 (RELEASE-2530-TRAIN): DOCS-ONBOARDING-2530 (head 76873fac1, merge 11cf23be5 on release/2530-train) delivers part of this task - see docs/changes/DOCS-ONBOARDING-2530.md for what is built and what is still open. Status unchanged (dependencies and acceptance not all recorded); merged into the 2.53.0 train, NOT released.",
+      "2026-12-11 (TASKS-SYNC-2630): decision pending (drift appendix of versions_plan_2026-12-11_HE.html: old generic row with no current scope; the lead / owner decides close or keep). Status unchanged."
     ],
     "owner": null,
     "commit": null,
@@ -5553,7 +5558,7 @@
       "AT194",
       "AT195"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P1",
     "model_policy": {
@@ -5575,7 +5580,8 @@
       "NOT DONE (unchanged by 2.2.1 / 2.3.0): the remote.mfa_policy off|admins|sensitive|all policy with the HA refresh-token check (acceptance 1), step-up for sensitive actions with server challenges and proofs (acceptance 2), the Android Keystore biometric device key, passkeys / WebAuthn with the assetlinks route, push approval with number matching, the alarm-PIN fallback. Not proven: a sign-in from a real phone with a real authenticator app on the owner's installation; the override and lockout behaviour on the owner's installation. Evidence is not acceptance; AT193-AT195 NOT_RUN, AT237 and AT238 NOT_RUN; status stays BACKLOG.",
       "2026-11-22 (MGMT-OWNER-ANSWERS-2211): the scope split is now owner-decided (Q44-Q53) and tracked by MFA-STEPUP-TRAIN-2490; this card stays the CR-011 umbrella.",
       "2026-11-25 (MGMT-SYNC-2520): status unchanged (CR-011 umbrella). The second-factor train it points to (MFA-STEPUP-TRAIN-2490) shipped slices 1-11 in v2.51.0 (main = tag 3d71fb183); slice 12 and MFA-HA-PASSKEY-2520 / MFA-FACTOR-HARDEN-2520 are 2.52 rows. Whether the umbrella's remaining items (push approval with number matching, alarm-PIN fallback, real-phone sign-in) are covered is a lead / owner reading, not a git fact.",
-      "2026-11-25 (RELEASE-2530-TRAIN): MFA-T095-REST-2530 (head 08e3ed5b6, merge 46692b29e on release/2530-train) delivers part of this task - see docs/changes/MFA-T095-REST-2530.md for what is built and what is still open. Status unchanged (dependencies and acceptance not all recorded); merged into the 2.53.0 train, NOT released."
+      "2026-11-25 (RELEASE-2530-TRAIN): MFA-T095-REST-2530 (head 08e3ed5b6, merge 46692b29e on release/2530-train) delivers part of this task - see docs/changes/MFA-T095-REST-2530.md for what is built and what is still open. Status unchanged (dependencies and acceptance not all recorded); merged into the 2.53.0 train, NOT released.",
+      "2026-12-11 (TASKS-SYNC-2630): Lead decision 2026-12-11 (drift appendix of versions_plan_2026-12-11_HE.html): the CR-011 umbrella is superseded by MFA-STEPUP-TRAIN-2490, which shipped (v2.51.0 and the 2.52/2.53 rows). Status BACKLOG -> REVIEW (not DONE: AT193-AT195 NOT_RUN; the items listed above as NOT DONE - push approval with number matching, alarm-PIN fallback, real-phone sign-in - are not re-verified here)."
     ],
     "owner": null,
     "commit": null,
@@ -9925,7 +9931,7 @@
     "test_ids": [
       "AT319"
     ],
-    "status": "IN_PROGRESS",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -9941,7 +9947,8 @@
     ],
     "evidence": [
       "2026-10-11 (REGISTRY-sync-1011): owner wants it as early as possible after stage 1; blocked on W10 (stream descriptor and audio hook) from WisKey.",
-      "commit 3113349b3 (release 2.4.9, on origin/main); also 5753a4a1d (release 2.38.1, on origin/main) - 2026-11-04 (REGISTRY-AUDIT-20261103): partly shipped. S18 live video and push-to-talk in the station drawer shipped (integ/249, access.station_media, off by default); the station socket path fix shipped in 2.38.1; the owner saw live video in Arx on the installation on 2026-11-03 (Arx's own go2rtc source). Missing: talk and video through WisKey W10 are built but not selectable; in flight on pilot/WISKEY-TALK-DIAL-2382 @ 604fe0c73 and pilot/WISKEY-TALK-CAPS-2382 @ 670506b99 (both merged into release/2382-train, not released). Status BLOCKED -> IN_PROGRESS."
+      "commit 3113349b3 (release 2.4.9, on origin/main); also 5753a4a1d (release 2.38.1, on origin/main) - 2026-11-04 (REGISTRY-AUDIT-20261103): partly shipped. S18 live video and push-to-talk in the station drawer shipped (integ/249, access.station_media, off by default); the station socket path fix shipped in 2.38.1; the owner saw live video in Arx on the installation on 2026-11-03 (Arx's own go2rtc source). Missing: talk and video through WisKey W10 are built but not selectable; in flight on pilot/WISKEY-TALK-DIAL-2382 @ 604fe0c73 and pilot/WISKEY-TALK-CAPS-2382 @ 670506b99 (both merged into release/2382-train, not released). Status BLOCKED -> IN_PROGRESS.",
+      "2026-12-11 (TASKS-SYNC-2630): Shipped: commit 3113349b3 is an ancestor of v2.61.0 (git merge-base --is-ancestor). Status IN_PROGRESS -> REVIEW (shipped; formal acceptance still to be recorded: the recorded AT319 PASS is tied to another commit, so not DONE)."
     ],
     "owner": null,
     "commit": "3113349b3",
@@ -22043,7 +22050,8 @@
       "Change note docs/changes/CR-BRIDGE-STRUCT-2440.md and the code it records"
     ],
     "evidence": [
-      "2026-11-19 (TASKS-SYNC-1911): the change note docs/changes/CR-BRIDGE-STRUCT-2440.md (note commit 83ee10144, in 2.43.8) records that NO code was changed: the row's premise does not hold (the suite pins the shape the finding wants to remove). Lead decision needed; card stays BACKLOG. The acceptance test is NOT_RUN."
+      "2026-11-19 (TASKS-SYNC-1911): the change note docs/changes/CR-BRIDGE-STRUCT-2440.md (note commit 83ee10144, in 2.43.8) records that NO code was changed: the row's premise does not hold (the suite pins the shape the finding wants to remove). Lead decision needed; card stays BACKLOG. The acceptance test is NOT_RUN.",
+      "2026-12-11 (TASKS-SYNC-2630): decision pending (drift appendix of versions_plan_2026-12-11_HE.html: old generic row with no current scope; the lead / owner decides close or keep). Status unchanged."
     ],
     "owner": null,
     "commit": null,
@@ -28006,7 +28014,8 @@
     ],
     "evidence": [
       "2026-11-22 (MGMT-OWNER-ANSWERS-2211): registered from the owner answers of 22.11 night (private/planning/answers_2026-11-22_night.txt; questions in questions_all_open_2026-11-22.html). Target 2.49.0. Owner Q35-Q37 note: \"already done (and passed)\" - closed on the owner statement; Arx holds no run record of its own, so the card stands in REVIEW (closed by the owner, no PASS claimed); it can flip to DONE when a run record is added.",
-      "2026-11-23 (LAB-ACCEPT-2311): stays REVIEW - card class D; AT-LAB-V2-DRILLS-2490-1 NOT_RUN (class D)"
+      "2026-11-23 (LAB-ACCEPT-2311): stays REVIEW - card class D; AT-LAB-V2-DRILLS-2490-1 NOT_RUN (class D)",
+      "2026-12-11 (TASKS-SYNC-2630): finished: the lab drills were done (owner 2026-11-22, see the 2026-11-22 line); kept REVIEW (acceptance test not PASS-recorded)."
     ],
     "owner": null,
     "commit": null,
@@ -30094,7 +30103,7 @@
     "test_ids": [
       "AT-RELEASE-2520-TRAIN-1"
     ],
-    "status": "IN_PROGRESS",
+    "status": "DONE",
     "blocker": null,
     "priority": "P1",
     "model_policy": {
@@ -30115,10 +30124,11 @@
       "2026-11-25 (RELEASE-2520-TRAIN): rows 22-32 merged - ADR019-FAMILY678-2520 22ba0e9fb (+ ratchet 53a6b8da8), STARTING-STYLE-AUDIT-2520 a605434f8, MFA-PASSKEY-ADMIN-REMOVE-2520 299dda4d9 (+ 48536a4e4), MFA-RESET-CHANNEL-UI-2520 b6cd0d9aa, NOTIFY-LANG-SENDERS-2520 bb80821ed, WISKEY-SCHED-READS-2520 c3af014da (+ f8fa8c508, 493beba09), GEN-UNITS-FIELD-2520 890a645cf, DOOR-TECH-HOLD-FIX-2520 35365a2be, I18N-RUNTIME-ERRORS-2520 189ec3f4a, WISKEY-STATUS-I18N-2520 9d42de979, WISKEY-VISITS-ENDED-FILTER-2520 f343f829b. Nine cards registered at the merge (NOTIFY-RECIPIENT-LANG-2520 and ADR019-L14-STRICT-F123-2520 per the lead, and the seven other merged rows that had none). Gate NOT_RUN; nothing released.",
       "2026-11-25 (RELEASE-2520-TRAIN): rows 33-38 merged - GEN-SENSOR-NAMES-EN-2520 78a8ad1f2, WISKEY-NOFALLBACK-FIX-2520 af0021b2c, WISKEY-PAIRING-I18N-2520 7109362dc (+ 9fb9b9cfa), SCREENS-FIX-B-2520 026d1e55f, OVERLAY-FADE-2520 c5adefc60 (+ 997dbe643), BRIDGE-REPAIR-LEGACY-2520 764e442c7 (+ capmap 628c0e259); train fixes bd20831e6 (schedule-reads legacy 422), 928f05e64 (CHANGELOG head), e328f3ca2 (two Node unit guards). Gate NOT_RUN; nothing released.",
       "2026-11-25 (RELEASE-2520-TRAIN): rows 39-42 merged - VIDEO-SECFIX-2520 0a9d23c01 (+ T06 2b9810f38), FE-SAFETY-FIX-2520 88070190a, SCREENS-FIX-A-2520 91de5c377, GATE-HARDEN-2520 78e1a68d0; train fix cff4e13b6 (wiskeyarx N07). Before the gate: the UI rebuild commit (build:addon + build:public:addon, www/arx-sw.js arx-shell-2.52.0). Gate NOT_RUN; nothing released.",
-      "2026-11-25 (RELEASE-2520-TRAIN): rows 43-44 merged - SCREENS-FIX-B2-2520 bf59244c0, SEC-FIX-2520 53788848e (the complete 2.52 scope: 44 rows); train fixes cff4e13b6 (wiskeyarx N07), c128c2f86 (two Node unit guards), 9fb8109fb (gate list + inventory legacy-shape check). Before the gate: the UI rebuild commit (build:addon + build:public:addon, www/arx-sw.js arx-shell-2.52.0). Gate NOT_RUN; nothing released."
+      "2026-11-25 (RELEASE-2520-TRAIN): rows 43-44 merged - SCREENS-FIX-B2-2520 bf59244c0, SEC-FIX-2520 53788848e (the complete 2.52 scope: 44 rows); train fixes cff4e13b6 (wiskeyarx N07), c128c2f86 (two Node unit guards), 9fb8109fb (gate list + inventory legacy-shape check). Before the gate: the UI rebuild commit (build:addon + build:public:addon, www/arx-sw.js arx-shell-2.52.0). Gate NOT_RUN; nothing released.",
+      "2026-12-11 (TASKS-SYNC-2630): Released as v2.52.0; gate run 2 (--after run 1, 34 min): PASS, 0 hard, 0 test failures, 1 flaky at 20fc43ef9 (docs/changes/RELEASE-2520-TRAIN.md section 6). Gated commit verified an ancestor of v2.52.0 (git merge-base --is-ancestor). Acceptance test PASS recorded from that documented gate result. Closed."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "20fc43ef9",
     "actual_cost_usd": null
   },
   {
@@ -31322,7 +31332,7 @@
     "test_ids": [
       "AT-RELEASE-2530-TRAIN-1"
     ],
-    "status": "IN_PROGRESS",
+    "status": "DONE",
     "blocker": null,
     "priority": "P1",
     "model_policy": {
@@ -31339,10 +31349,11 @@
       "2026-11-26 (RELEASE-2530-TRAIN): runner run A at 0a4286b4c, run B at 8cf1444db, run C at 014ee92ae (docs/changes/RELEASE-2530-TRAIN.md section 3); train fixes 8dfd46115, f41473bbc, 7b888872e, b2f3ae668, 548e81acf, 8cf1444db, 0d76a0980, 014ee92ae and the schedule-exec baselines; T120 DONE. Open: the 2.52 train's 17 unused exports, the 2.53 gate engine install (lead, after 2.52). Gate NOT_RUN; nothing released.",
       "2026-11-26 (RELEASE-2530-TRAIN): 2.52.0 released - main = v2.52.0 bf4e6da76 merged 1c5183244 (CHANGELOG: the 2.53.0 DRAFT section on top of the final 2.52.0 text); STALE-FIXTURE-SPECS-2530 1336cca07; HOME-SCROLL-2-2530 8ae83adfa. Gate NOT_RUN; nothing released.",
       "2026-11-26 (RELEASE-2530-TRAIN): GEN-UNITS-ARRU-2530 579652ec6 (row 14); GEN-UNITS-FIELD-2490 -> DONE (AT PASS at 579652ec6, lead); UI rebuilt for 2.53.0 f73b4b270 (arx-shell-2.53.0; release_check ready except the tag); 2.53 gate engine installed from 8ae83adfa, drift check exit 0. Gate NOT_RUN; nothing released.",
-      "2026-11-26 (RELEASE-2530-TRAIN): 2.53 gate run 1 at aeb05ad3d FAIL (211 min, 0 hard, 6 test failures) - the six fixed at their root causes in 788bc6c5b; rows TEST-STABILITY-2530 4219db78d, PLAYER-ERROR-TEXT-2530 14383b9db, REVIEW-FINDINGS-INDEX-2530 b85eded27; HOME-SCROLL-3-2530 moved to 2.54 (lead). Gate run 2 (--after) is the lead's."
+      "2026-11-26 (RELEASE-2530-TRAIN): 2.53 gate run 1 at aeb05ad3d FAIL (211 min, 0 hard, 6 test failures) - the six fixed at their root causes in 788bc6c5b; rows TEST-STABILITY-2530 4219db78d, PLAYER-ERROR-TEXT-2530 14383b9db, REVIEW-FINDINGS-INDEX-2530 b85eded27; HOME-SCROLL-3-2530 moved to 2.54 (lead). Gate run 2 (--after) is the lead's.",
+      "2026-12-11 (TASKS-SYNC-2630): Released as v2.53.0; gate run 3 (--after run 1, 125 min): PASS, 0 hard, 0 test failures, 24 flaky passed alone at 5613a0ace (docs/changes/RELEASE-2530-TRAIN.md section 10). Gated commit verified an ancestor of v2.53.0 (git merge-base --is-ancestor). Acceptance test PASS recorded from that documented gate result. Closed."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "5613a0ace",
     "actual_cost_usd": null
   },
   {
@@ -32125,7 +32136,7 @@
     "test_ids": [
       "AT-RELEASE-2540-TRAIN-1"
     ],
-    "status": "IN_PROGRESS",
+    "status": "DONE",
     "blocker": null,
     "priority": "P1",
     "model_policy": {
@@ -32141,10 +32152,11 @@
       "2026-11-26 (RELEASE-2540-TRAIN): release/2540-train cut from origin/main = v2.53.0 3b4654f8b. Merged: HONEST-STATES-2540 98c52bfb4, CONTROLLED-TOGGLES-2540 7261730f2, AREA-HONEST-COUNT-2540 9f3d1670c, PHYSICAL-CONFIRM-2540 a56d90414, CAST-RELAY-HARDEN-2540 d71faa640, LISTENER-DEADLINE-2540 b70544b83, CORE-RELIABILITY-2540 170191750, STALE-ANSWERS-2540 e96a8666f, TIME-CORRECT-2540 1b1341b59, CLIENT-RESILIENCE-2540 f9b650a16, GATE-TRUST-2540 f1fc6b088, HOME-SCROLL-3-2530 557859a3c, LAB-2540-RUNBOOKS 6ba8c359b; version bump 174ff0469 (2.54.0, draft changelog, API inventory 1958 routes); train fix 4c71dfbea (two file-local exports). DATA-RULES-2540 and HOME-SPEC-STABLE-2540 still to come. GATE-TRUST-2540 engine NOT installed (lead, before the gate). Gate NOT_RUN; nothing released.",
       "2026-11-26 (RELEASE-2540-TRAIN): registry 1ff111f25 (rows 1-13); DST-TIMELINE-2540 7eef2eb42 (row 14, contains rows 8 and 9); train fix 8eafe5ac7 (three file-local exports). Runner checks and the UI rebuild in docs/changes/RELEASE-2540-TRAIN.md. Gate NOT_RUN; nothing released.",
       "2026-11-26 (RELEASE-2540-TRAIN): UI rebuilt 26e5d9030 (first build stamp); HOME-SPEC-STABLE-2540 cf6fcae70 (row 15), DATA-RULES-2540 8a1e5e67b (row 16, API inventory 1959 routes), MEDIUM-REST-2540 edc766955 (row 17); train fixes d9e953b66 (generator alert drawer: mute refusal, shortened end, un-mute), 2fc1743b7 (settle lint). All 2.54 rows merged. The UI is rebuilt again at the final head. Gate NOT_RUN; GATE-TRUST-2540 engine NOT installed; nothing released.",
-      "2026-11-27 (RELEASE-2540-TRAIN): 2.54 gate run 1 at f9217db8a FAIL (192 min, 0 hard, 9 test failures, 8 flaky; the new engine's lint lane 0 findings). A: layout-worstcase-screens-297 tablet x8 - HOME-SCROLL-3-2530's squeezed band (bisected: first failing merge 557859a3c) left the alarm state 86 px in an 81 px box -> product fix 9c5fc334c (one line, ellipsis, full state as title). B: evidence-multibuilding-home-2330:124 tablet - a one-frame re-pack after the building switch read once, present at v2.53.0 (1 of 10 there) -> test fix 7accbe97d (polled). Proof: base 8 failed / 1 of 10 failed, fix 21 passed / 10 of 10 and 20 of 20. UI rebuilt c768bfc8a (stamp 683e70eff9b1). docs/changes/RELEASE-2540-TRAIN.md section 6. The --after run is the lead's."
+      "2026-11-27 (RELEASE-2540-TRAIN): 2.54 gate run 1 at f9217db8a FAIL (192 min, 0 hard, 9 test failures, 8 flaky; the new engine's lint lane 0 findings). A: layout-worstcase-screens-297 tablet x8 - HOME-SCROLL-3-2530's squeezed band (bisected: first failing merge 557859a3c) left the alarm state 86 px in an 81 px box -> product fix 9c5fc334c (one line, ellipsis, full state as title). B: evidence-multibuilding-home-2330:124 tablet - a one-frame re-pack after the building switch read once, present at v2.53.0 (1 of 10 there) -> test fix 7accbe97d (polled). Proof: base 8 failed / 1 of 10 failed, fix 21 passed / 10 of 10 and 20 of 20. UI rebuilt c768bfc8a (stamp 683e70eff9b1). docs/changes/RELEASE-2540-TRAIN.md section 6. The --after run is the lead's.",
+      "2026-12-11 (TASKS-SYNC-2630): Released as v2.54.0; gate run 3 (--after run 1, 37 min): PASS, 0 hard, 0 test failures, 0 flaky at c768bfc8a (docs/changes/RELEASE-2540-TRAIN.md section 7). Gated commit verified an ancestor of v2.54.0 (git merge-base --is-ancestor). Acceptance test PASS recorded from that documented gate result. Closed."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "c768bfc8a",
     "actual_cost_usd": null
   },
   {
@@ -32470,7 +32482,7 @@
     "test_ids": [
       "AT-RELEASE-2550-TRAIN-1"
     ],
-    "status": "IN_PROGRESS",
+    "status": "DONE",
     "blocker": null,
     "priority": "P1",
     "model_policy": {
@@ -32494,10 +32506,11 @@
       "2026-11-27 (RELEASE-2550-TRAIN): HOME-FIT-FOLLOWUPS-2550 e39d511e4 (row 14; evidence-multibuilding-home-2330 keeps the 2.54 gate fix 7accbe97d and the row's appended test). PC: unused-exports OK, tsc / typecheck / lint / build 0, design ratchet holds, spec lint 0. Only HA-STATE-RECONCILE-2550 left. UI NOT rebuilt; gate NOT_RUN; nothing released.",
       "2026-11-27 (RELEASE-2550-TRAIN): 2.54.0 released today, main = v2.54.0 = 3a0f02036, already in the train (ac6b2063e). WIRE-DRIFT-2550 d1a7ab692 (row 15, wire models only). PC: gen_wire_types --check 0, wire_ratchet 897 = baseline, unused-exports OK, tsc 0; test_wire_drift_2550 15, test_access_control_wire 23, test_wiskey_live_validation_2390 58 passed. Only HA-STATE-RECONCILE-2550 left. UI NOT rebuilt; gate NOT_RUN.",
       "2026-11-27 (RELEASE-2550-TRAIN): HA-STATE-RECONCILE-2550 0d4b71a92 (row 16, the last row; ha_sync.py merged cleanly with row 5); guide top-up 11bfcad19 (DOCS-GUIDE-2550 Q1 a; test_docs_settings_2550 lists ha.state_reconcile_min); UI rebuilt e1a746197 (build of 11bfcad19: arx-shell-2.55.0, stamp 2134 files 73709d2b8c66, 0 maps). Final PC checks: generators / ratchets / lints / downgrade check green; release_check ready for the owner's approval (only the v2.55.0 tag missing); release / stamp / bundle tests passed; unused-exports OK; tsc / typecheck / lint / build / bundle budget 0; row 16 backend 76 passed; docs tests 12 + 7 passed. Ready for the gate; gate NOT_RUN (the lead installs the engine and starts it); nothing released.",
-      "2026-11-27 (RELEASE-2550-TRAIN): gate run 1 at 15ba75f92 FAIL (187 min, 0 hard, 4 test failures, 23 flaky; lint lane clean). A: unit-shell-timers :355 x3 - A11Y-NEW-2550's restoreFocus 100 ms DOM wait in components/modal-stack.ts unrecorded -> 9a11d27d0 (LOCAL_CLOCKS entry, spec not loosened); runner before 3 failed, after 51 passed. B: evidence-curved-walls :108 mobile beforeAll timeout - page.screenshot of a blank page hung under load; passes at v2.54.0 3a0f02036, at 15ba75f92 and twice at 7a34865fe (fixture_job PASS 6/6); not a product defect; test fix 7a34865fe (PNG built in the spec). No product change, no UI rebuild (stamp holds). The --after run is the lead's."
+      "2026-11-27 (RELEASE-2550-TRAIN): gate run 1 at 15ba75f92 FAIL (187 min, 0 hard, 4 test failures, 23 flaky; lint lane clean). A: unit-shell-timers :355 x3 - A11Y-NEW-2550's restoreFocus 100 ms DOM wait in components/modal-stack.ts unrecorded -> 9a11d27d0 (LOCAL_CLOCKS entry, spec not loosened); runner before 3 failed, after 51 passed. B: evidence-curved-walls :108 mobile beforeAll timeout - page.screenshot of a blank page hung under load; passes at v2.54.0 3a0f02036, at 15ba75f92 and twice at 7a34865fe (fixture_job PASS 6/6); not a product defect; test fix 7a34865fe (PNG built in the spec). No product change, no UI rebuild (stamp holds). The --after run is the lead's.",
+      "2026-12-11 (TASKS-SYNC-2630): Released as v2.55.0; gate run 2 (--after run 1, 19 min): PASS, 0 hard, 0 test failures, 0 flaky at 15831f640 (docs/changes/RELEASE-2550-TRAIN.md section 9). Gated commit verified an ancestor of v2.55.0 (git merge-base --is-ancestor). Acceptance test PASS recorded from that documented gate result. Closed."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "15831f640",
     "actual_cost_usd": null
   },
   {
@@ -33584,7 +33597,7 @@
     "test_ids": [
       "AT-RELEASE-2570-TRAIN-1"
     ],
-    "status": "IN_PROGRESS",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -33599,7 +33612,8 @@
     "evidence": [
       "2026-11-28 (RELEASE-2570-TRAIN): release/2570-train at v2.56.0 6ea807b2e. Merged: FIX-WISKEY-2570, FIX-COMMS-2570, FIX-FE-2570, FIX-HOME-MAPS-2570 (no conflicts; m5.txt stray file dropped); version 2.57.0, DRAFT changelog. Checks in docs/changes/RELEASE-2570-TRAIN.md. More fix rows to come from the lead. UI NOT rebuilt; gate NOT_RUN; nothing released.",
       "2026-11-28 (RELEASE-2570-TRAIN): all 20 rows merged (lead: all rows in); train fixes, checks and install steps in docs/changes/RELEASE-2570-TRAIN.md. UI rebuild next; gate NOT_RUN (the lead's).",
-      "2026-12-08 (RELEASE-2580-TRAIN): 2.57.0 was never tagged. Gate runs 2-5 on release/2570-train (run 4 FULL at 703b0f898: 0 real test failures, one crashed preview chunk; run 5 cut short by the runner's ssh outage). Lead decision 08.12: no separate 2.57.0 - the train is folded into RELEASE-2580-TRAIN (release/2580-train, version 2.58.0) and released there."
+      "2026-12-08 (RELEASE-2580-TRAIN): 2.57.0 was never tagged. Gate runs 2-5 on release/2570-train (run 4 FULL at 703b0f898: 0 real test failures, one crashed preview chunk; run 5 cut short by the runner's ssh outage). Lead decision 08.12: no separate 2.57.0 - the train is folded into RELEASE-2580-TRAIN (release/2580-train, version 2.58.0) and released there.",
+      "2026-12-11 (TASKS-SYNC-2630): The train was never tagged as 2.57.0; it was folded into RELEASE-2580-TRAIN and shipped as v2.58.0 (tag 1d13955b8, see the 2026-12-08 line above). Status IN_PROGRESS -> REVIEW (shipped through another release; its own acceptance test stays NOT_RUN because no gate ran on release/2570-train as a release)."
     ],
     "owner": null,
     "commit": null,
@@ -35388,7 +35402,8 @@
       "Branch pilot/WIRE-ACCESS-2580, change note docs/changes/WIRE-ACCESS-2580.md, tests"
     ],
     "evidence": [
-      "2026-12-08 (RELEASE-2580-TRAIN): Registered at the 2.58 cut. pilot/WIRE-ACCESS-2580 head 64a1b445d merged 761eef1ee into release/2580-train. Change note docs/changes/WIRE-ACCESS-2580.md. Target 2.58.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks and the release gate are in docs/changes/RELEASE-2580-TRAIN.md)."
+      "2026-12-08 (RELEASE-2580-TRAIN): Registered at the 2.58 cut. pilot/WIRE-ACCESS-2580 head 64a1b445d merged 761eef1ee into release/2580-train. Change note docs/changes/WIRE-ACCESS-2580.md. Target 2.58.0. REVIEW until the release; acceptance test NOT_RUN as a catalog record (the train checks and the release gate are in docs/changes/RELEASE-2580-TRAIN.md).",
+      "2026-12-11 (TASKS-SYNC-2630): shipped through another merge: squash merge 761eef1ee on release/2580-train, in v2.58.0 (ancestor of v2.61.0 verified); kept REVIEW (acceptance test not PASS-recorded)."
     ],
     "owner": null,
     "commit": "64a1b445d",
@@ -37963,7 +37978,7 @@
     "test_ids": [
       "AT-RELEASE-2610-ALL-1"
     ],
-    "status": "IN_PROGRESS",
+    "status": "DONE",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -37977,10 +37992,11 @@
     ],
     "evidence": [
       "2026-12-09 (RELEASE-2610-ALL): Registered. release/2610-all assembled on the PC from release/2600-all fe94199fc: ENTRY-DIET-2610, SETTINGS-NAV-ROOM-2610, ANDROID-STAGE-2610 (with ANDROID-211), AKUVOX-READONLY-2610 and REGISTRY-2590-2610 merged. Version bump, UI rebuild and the release gate NOT_RUN; nothing tagged or published. Train note docs/changes/RELEASE-2610-ALL.md. Acceptance test NOT_RUN as a catalog record (the PC checks are in docs/changes/RELEASE-2610-ALL.md).",
-      "2026-12-10 (RELEASE-2610-ALL): ANDROID-DEFAULT-URL-2610 (with ANDROID-212) FOLLOWUPS-2610 and ANDROID-OFFER-SWITCH-2610 (82441db68) merged; v2.60.0 (dbb0bdb34) merged in; version bumped to 2.61.0 (23e1d4ab1, CHANGELOG head 2.61.0 dated 2026-12-10). UI rebuild and the release gate on the runner NOT_RUN yet; nothing tagged or published. PC checks in docs/changes/RELEASE-2610-ALL.md."
+      "2026-12-10 (RELEASE-2610-ALL): ANDROID-DEFAULT-URL-2610 (with ANDROID-212) FOLLOWUPS-2610 and ANDROID-OFFER-SWITCH-2610 (82441db68) merged; v2.60.0 (dbb0bdb34) merged in; version bumped to 2.61.0 (23e1d4ab1, CHANGELOG head 2.61.0 dated 2026-12-10). UI rebuild and the release gate on the runner NOT_RUN yet; nothing tagged or published. PC checks in docs/changes/RELEASE-2610-ALL.md.",
+      "2026-12-11 (TASKS-SYNC-2630): Released as v2.61.0; gate run 2610r2 (targeted at e18c81ac5): PASS, 0 hard, 0 test failures, 0 flaky at e18c81ac5 (docs/changes/RELEASE-2610-ALL.md section 9.2). Gated commit verified an ancestor of v2.61.0 (git merge-base --is-ancestor). Acceptance test PASS recorded from that documented gate result. Closed."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "e18c81ac5",
     "actual_cost_usd": null
   },
   {
@@ -38327,6 +38343,500 @@
     ],
     "owner": null,
     "commit": "ce7094038",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "AKUVOX-UNLOCK-2621",
+    "title": "Arx consumer of stations/test_unlock for an Akuvox door release: WisKey's answer and its pre-send refusals",
+    "epic": "ACCESS",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Arx reads WisKey's Akuvox door release answer and its pre-send refusals (stations/test_unlock): a firmware refusal is shown clear, refused, nothing sent and never retried; the historical access log is out of scope and its events stay unknown; code and tests only, no device, lab, WisKey or station contact; target 2.63.0 (first planned as 2.62.1); change note docs/changes/AKUVOX-UNLOCK-2621.md."
+    ],
+    "requirement_ids": [
+      "R-AKUVOX-UNLOCK-2621-1"
+    ],
+    "test_ids": [
+      "AT-AKUVOX-UNLOCK-2621-1"
+    ],
+    "status": "IN_PROGRESS",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/AKUVOX-UNLOCK-2621, change note docs/changes/AKUVOX-UNLOCK-2621.md, tests"
+    ],
+    "evidence": [
+      "2026-12-11 (TASKS-SYNC-2630): Registered as IN_PROGRESS, target 2.63.0. Branch pilot/AKUVOX-UNLOCK-2621 (head 4832ec677, cut from v2.61.0 25ba15b82), not merged. Acceptance test NOT_RUN as a catalog record."
+    ],
+    "owner": null,
+    "commit": "4832ec677",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "HEADER-ORDER-2620",
+    "title": "Header order: the navigation chips at the start edge, the page title right after them, the controls row flush under it",
+    "epic": "UX",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "On a wide screen the navigation chips sit at the start edge, the page title follows them and the page controls row starts flush under it at the start edge (RTL: the right), the logos and status dot stay at the far end, LTR mirrors it; placement 4 is the default everywhere and stays changeable in the settings (sw-page actions-stack attribute); target 2.63.0 (first planned as 2.62.1, owner decisions of 10.12); change note docs/changes/HEADER-ORDER-2620.md."
+    ],
+    "requirement_ids": [
+      "R-HEADER-ORDER-2620-1"
+    ],
+    "test_ids": [
+      "AT-HEADER-ORDER-2620-1"
+    ],
+    "status": "IN_PROGRESS",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/HEADER-ORDER-2620, change note docs/changes/HEADER-ORDER-2620.md, tests"
+    ],
+    "evidence": [
+      "2026-12-11 (TASKS-SYNC-2630): Registered as IN_PROGRESS, target 2.63.0. Branch pilot/HEADER-ORDER-2620 (head ff5ff38f1, from pilot/CAMWALL-FILL-2620), merged into pilot/CAMWALL-REDESIGN-2630, not merged into a release branch. Acceptance test NOT_RUN as a catalog record."
+    ],
+    "owner": null,
+    "commit": "ff5ff38f1",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "COLOR-FOLLOWUP-2621",
+    "title": "Follow-ups of COLOR-FLAG-2620: the colour flag fix in exports, an orange health warning, the registry Provision profile and a codec guard",
+    "epic": "NVR",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "The Provision-ISR colour-flag rewrite also applies to exports, the health report carries the orange warning for it, the registry has the Provision profile and the live colour fix has a codec guard (lead decision 2026-12-11); review follow-ups (export filter retry, go2rtc names, summary cache) are in; target 2.63.0 (first planned as 2.62.1); change note docs/changes/COLOR-FOLLOWUP-2621.md."
+    ],
+    "requirement_ids": [
+      "R-COLOR-FOLLOWUP-2621-1"
+    ],
+    "test_ids": [
+      "AT-COLOR-FOLLOWUP-2621-1"
+    ],
+    "status": "IN_PROGRESS",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/COLOR-FOLLOWUP-2621, change note docs/changes/COLOR-FOLLOWUP-2621.md, tests"
+    ],
+    "evidence": [
+      "2026-12-11 (TASKS-SYNC-2630): Registered as IN_PROGRESS, target 2.63.0. Branch pilot/COLOR-FOLLOWUP-2621 (head 0a48555cb, from release/2620-all 470a427d1), not merged. Acceptance test NOT_RUN as a catalog record."
+    ],
+    "owner": null,
+    "commit": "0a48555cb",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "CAMWALL-REDESIGN-2630",
+    "title": "The camera wall and the single-camera screen, round-2 redesign",
+    "epic": "UX",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "The camera wall (one toolbar row from 1024 px, density keys, side tree, focus / floors / list, event marks, marks on offline tiles) and the single-camera screen follow the round-2 mockup the owner approved on 2026-12-10 (spec private/planning/camwall_redesign_r2_2026-12-10/DECISIONS.md), with \"add camera\" in the user menu; target 2.63.0; change note docs/changes/CAMWALL-REDESIGN-2630.md."
+    ],
+    "requirement_ids": [
+      "R-CAMWALL-REDESIGN-2630-1"
+    ],
+    "test_ids": [
+      "AT-CAMWALL-REDESIGN-2630-1"
+    ],
+    "status": "IN_PROGRESS",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/CAMWALL-REDESIGN-2630, change note docs/changes/CAMWALL-REDESIGN-2630.md, tests"
+    ],
+    "evidence": [
+      "2026-12-11 (TASKS-SYNC-2630): Registered as IN_PROGRESS, target 2.63.0. Branch pilot/CAMWALL-REDESIGN-2630 (head 25ca2ec88 at registration, 5 commits over release/2620-all 35d941a06; includes HEADER-ORDER-2620), not merged. Acceptance test NOT_RUN as a catalog record."
+    ],
+    "owner": null,
+    "commit": "25ca2ec88",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "PHONE-LAYOUT-SAVE-2630",
+    "title": "Phone layout save (2.63.0 row)",
+    "epic": "UX",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Saving of the phone layout, as scoped in the change note docs/changes/PHONE-LAYOUT-SAVE-2630.md; target 2.63.0."
+    ],
+    "requirement_ids": [
+      "R-PHONE-LAYOUT-SAVE-2630-1"
+    ],
+    "test_ids": [
+      "AT-PHONE-LAYOUT-SAVE-2630-1"
+    ],
+    "status": "IN_PROGRESS",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/PHONE-LAYOUT-SAVE-2630, change note docs/changes/PHONE-LAYOUT-SAVE-2630.md, tests"
+    ],
+    "evidence": [
+      "2026-12-11 (TASKS-SYNC-2630): Registered as IN_PROGRESS, target 2.63.0. Branch pilot/PHONE-LAYOUT-SAVE-2630 exists; the change note docs/changes/PHONE-LAYOUT-SAVE-2630.md is the scope record where present. Not merged into any release branch. Title and acceptance are placeholders taken from the row name: the owning agent refines them with its change note. Acceptance test NOT_RUN as a catalog record."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "SETTLE-SHADOW-2630",
+    "title": "Settle / shadow follow-up (2.63.0 row)",
+    "epic": "UX",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "The settle and shadow follow-up, as scoped in the change note docs/changes/SETTLE-SHADOW-2630.md; target 2.63.0."
+    ],
+    "requirement_ids": [
+      "R-SETTLE-SHADOW-2630-1"
+    ],
+    "test_ids": [
+      "AT-SETTLE-SHADOW-2630-1"
+    ],
+    "status": "IN_PROGRESS",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/SETTLE-SHADOW-2630, change note docs/changes/SETTLE-SHADOW-2630.md, tests"
+    ],
+    "evidence": [
+      "2026-12-11 (TASKS-SYNC-2630): Registered as IN_PROGRESS, target 2.63.0. Branch pilot/SETTLE-SHADOW-2630 exists; the change note docs/changes/SETTLE-SHADOW-2630.md is the scope record where present. Not merged into any release branch. Title and acceptance are placeholders taken from the row name: the owning agent refines them with its change note. Acceptance test NOT_RUN as a catalog record."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "WISKEY-ONECLICK-2630",
+    "title": "WisKey one-click action (2.63.0 row)",
+    "epic": "ACCESS",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "The WisKey one-click action, as scoped in the change note docs/changes/WISKEY-ONECLICK-2630.md; target 2.63.0."
+    ],
+    "requirement_ids": [
+      "R-WISKEY-ONECLICK-2630-1"
+    ],
+    "test_ids": [
+      "AT-WISKEY-ONECLICK-2630-1"
+    ],
+    "status": "IN_PROGRESS",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/WISKEY-ONECLICK-2630, change note docs/changes/WISKEY-ONECLICK-2630.md, tests"
+    ],
+    "evidence": [
+      "2026-12-11 (TASKS-SYNC-2630): Registered as IN_PROGRESS, target 2.63.0. Branch pilot/WISKEY-ONECLICK-2630 exists; the change note docs/changes/WISKEY-ONECLICK-2630.md is the scope record where present. Not merged into any release branch. Title and acceptance are placeholders taken from the row name: the owning agent refines them with its change note. Acceptance test NOT_RUN as a catalog record."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "WALL-ROOMS-2630",
+    "title": "Wall rooms (2.63.0 row)",
+    "epic": "UX",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Wall rooms, as scoped in the change note docs/changes/WALL-ROOMS-2630.md; target 2.63.0."
+    ],
+    "requirement_ids": [
+      "R-WALL-ROOMS-2630-1"
+    ],
+    "test_ids": [
+      "AT-WALL-ROOMS-2630-1"
+    ],
+    "status": "IN_PROGRESS",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/WALL-ROOMS-2630, change note docs/changes/WALL-ROOMS-2630.md, tests"
+    ],
+    "evidence": [
+      "2026-12-11 (TASKS-SYNC-2630): Registered as IN_PROGRESS, target 2.63.0. Branch pilot/WALL-ROOMS-2630 exists; the change note docs/changes/WALL-ROOMS-2630.md is the scope record where present. Not merged into any release branch. Title and acceptance are placeholders taken from the row name: the owning agent refines them with its change note. Acceptance test NOT_RUN as a catalog record."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "DOOR-RESULT-2630",
+    "title": "Door result (2.63.0 row)",
+    "epic": "ACCESS",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "The door action result, as scoped in the change note docs/changes/DOOR-RESULT-2630.md; target 2.63.0."
+    ],
+    "requirement_ids": [
+      "R-DOOR-RESULT-2630-1"
+    ],
+    "test_ids": [
+      "AT-DOOR-RESULT-2630-1"
+    ],
+    "status": "IN_PROGRESS",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/DOOR-RESULT-2630, change note docs/changes/DOOR-RESULT-2630.md, tests"
+    ],
+    "evidence": [
+      "2026-12-11 (TASKS-SYNC-2630): Registered as IN_PROGRESS, target 2.63.0. Branch pilot/DOOR-RESULT-2630 exists; the change note docs/changes/DOOR-RESULT-2630.md is the scope record where present. Not merged into any release branch. Title and acceptance are placeholders taken from the row name: the owning agent refines them with its change note. Acceptance test NOT_RUN as a catalog record."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "I18N-SYSNOTES-2630",
+    "title": "System notes translation (2.63.0 row)",
+    "epic": "UX",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "The system notes translation, as scoped in the change note docs/changes/I18N-SYSNOTES-2630.md; target 2.63.0."
+    ],
+    "requirement_ids": [
+      "R-I18N-SYSNOTES-2630-1"
+    ],
+    "test_ids": [
+      "AT-I18N-SYSNOTES-2630-1"
+    ],
+    "status": "IN_PROGRESS",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/I18N-SYSNOTES-2630, change note docs/changes/I18N-SYSNOTES-2630.md, tests"
+    ],
+    "evidence": [
+      "2026-12-11 (TASKS-SYNC-2630): Registered as IN_PROGRESS, target 2.63.0. Branch pilot/I18N-SYSNOTES-2630 exists; the change note docs/changes/I18N-SYSNOTES-2630.md is the scope record where present. Not merged into any release branch. Title and acceptance are placeholders taken from the row name: the owning agent refines them with its change note. Acceptance test NOT_RUN as a catalog record."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "RECORDER-ALERT-LINK-2630",
+    "title": "Recorder alert link (2.63.0 row)",
+    "epic": "NVR",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "The recorder alert link, as scoped in the change note docs/changes/RECORDER-ALERT-LINK-2630.md; target 2.63.0."
+    ],
+    "requirement_ids": [
+      "R-RECORDER-ALERT-LINK-2630-1"
+    ],
+    "test_ids": [
+      "AT-RECORDER-ALERT-LINK-2630-1"
+    ],
+    "status": "IN_PROGRESS",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/RECORDER-ALERT-LINK-2630, change note docs/changes/RECORDER-ALERT-LINK-2630.md, tests"
+    ],
+    "evidence": [
+      "2026-12-11 (TASKS-SYNC-2630): Registered as IN_PROGRESS, target 2.63.0. Branch pilot/RECORDER-ALERT-LINK-2630 exists; the change note docs/changes/RECORDER-ALERT-LINK-2630.md is the scope record where present. Not merged into any release branch. Title and acceptance are placeholders taken from the row name: the owning agent refines them with its change note. Acceptance test NOT_RUN as a catalog record."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "ECC-READBACK-2630",
+    "title": "ECC readback (2.63.0 row)",
+    "epic": "OPS",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "The ECC readback, as scoped in the change note docs/changes/ECC-READBACK-2630.md; target 2.63.0."
+    ],
+    "requirement_ids": [
+      "R-ECC-READBACK-2630-1"
+    ],
+    "test_ids": [
+      "AT-ECC-READBACK-2630-1"
+    ],
+    "status": "IN_PROGRESS",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/ECC-READBACK-2630, change note docs/changes/ECC-READBACK-2630.md, tests"
+    ],
+    "evidence": [
+      "2026-12-11 (TASKS-SYNC-2630): Registered as IN_PROGRESS, target 2.63.0. Branch pilot/ECC-READBACK-2630 exists; the change note docs/changes/ECC-READBACK-2630.md is the scope record where present. Not merged into any release branch. Title and acceptance are placeholders taken from the row name: the owning agent refines them with its change note. Acceptance test NOT_RUN as a catalog record."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "RELEASE-2630-ALL",
+    "title": "RELEASE-2630-ALL - the 2.63.0 combined release (2.62.0 plus the 2.63 rows)",
+    "epic": "RELEASE",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "release",
+    "requires_hardware": false,
+    "acceptance": [
+      "The 2.63.0 train (cut from the released 2.62.0) passes ONE release gate with targeted re-runs, then is tagged, pushed and installed only after the owner's approval."
+    ],
+    "requirement_ids": [
+      "R-RELEASE-2630-ALL-1"
+    ],
+    "test_ids": [
+      "AT-RELEASE-2630-ALL-1"
+    ],
+    "status": "IN_PROGRESS",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Train merges, version bump, bilingual changelog, UI rebuild, the release gate on the runner; the tag and the publish are the lead's after the owner's approval"
+    ],
+    "evidence": [
+      "2026-12-11 (TASKS-SYNC-2630): Registered as IN_PROGRESS, target 2.63.0. Rows: AKUVOX-UNLOCK-2621, HEADER-ORDER-2620, COLOR-FOLLOWUP-2621, CAMWALL-REDESIGN-2630, PHONE-LAYOUT-SAVE-2630, SETTLE-SHADOW-2630, WISKEY-ONECLICK-2630, WALL-ROOMS-2630, DOOR-RESULT-2630, I18N-SYSNOTES-2630, RECORDER-ALERT-LINK-2630, ECC-READBACK-2630. Nothing assembled, tagged or published. Acceptance test NOT_RUN as a catalog record."
+    ],
+    "owner": null,
+    "commit": null,
     "actual_cost_usd": null
   }
 ]
