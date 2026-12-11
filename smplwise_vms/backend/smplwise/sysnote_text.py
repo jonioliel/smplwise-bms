@@ -179,4 +179,18 @@ NOTES: dict[str, tuple[str, str]] = {
     "offbox.gdrive_api_disabled": ("Google Drive API לא הופעל בפרויקט ב־Google Cloud", "The Google Drive API is not enabled in the Google Cloud project"),
     "offbox.remote_error": ("תשובה לא צפויה מהיעד", "An unexpected answer from the destination"),
     "offbox.transfer_error": ("שגיאה בהעברה", "Transfer error"),
+
+    # ---------------------------------------------------------------- a door opening's answer (I18N-SYSNOTES-2631; computed per request, not stored)
+    # services/intercom_sync.RELEASE_NOTES (AKUVOX-UNLOCK-2621): the release route's `note` by level; the signed transport's note is
+    # `received`. None says the door opened (the frontend's words: i18n/lang/en/i18n/wiskey-stations.ts, msg/wiskey.ts).
+    "door.release_received": ("WisKey קיבל את הפקודה. זה אינו אישור שהדלת נפתחה בפועל.",
+                              "WisKey received the command. This is not a confirmation that the door actually opened."),
+    "door.release_accepted": ("הפקודה התקבלה בעמדה. זה אינו אישור שהדלת נפתחה בפועל.",
+                              "The station accepted the command. This is not a confirmation that the door actually opened."),
+    "door.release_completed": ("הפקודה התקבלה בעמדה והושלמה: מצב הממסר נקרא לפני הפעימה ואחריה, והממסר חזר למצבו ההתחלתי. זה אינו אישור שהדלת נפתחה בפועל.",
+                               "The station accepted the command and it completed: the relay state was read before and after the pulse, and the relay "
+                               "returned to its initial state. This is not a confirmation that the door actually opened."),
+    # routers/access_control_door.open_from_tile: the devices tile's answer
+    "door.tile_sent": ("נשלח. זה אינו אישור שהדלת נפתחה בפועל.", "Sent. This is not a confirmation that the door actually opened."),
+
 }

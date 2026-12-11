@@ -320,6 +320,28 @@ def test_notification_note_params_in_the_readers_language():
     assert "טקסט אחר" in notify_policy.render("recorder.disk", folded, "en")[1]
 
 
+# ---------------------------------------------------------------- I18N-SYSNOTES-2631: a door opening's answer
+
+
+def test_the_door_answer_notes_keep_their_hebrew_and_have_english():
+    from smplwise.services import intercom_sync
+
+    old = {  # the literals of AKUVOX-UNLOCK-2621 (services/intercom_sync.RELEASE_NOTES) and of the devices tile's answer
+        "received": "WisKey קיבל את הפקודה. זה אינו אישור שהדלת נפתחה בפועל.",
+        "accepted": "הפקודה התקבלה בעמדה. זה אינו אישור שהדלת נפתחה בפועל.",
+        "completed": "הפקודה התקבלה בעמדה והושלמה: מצב הממסר נקרא לפני הפעימה ואחריה, והממסר חזר למצבו ההתחלתי. זה אינו אישור שהדלת נפתחה בפועל.",
+    }
+    assert set(intercom_sync.RELEASE_NOTES) == set(old)
+    for level, text in old.items():
+        m = intercom_sync.RELEASE_NOTES[level]
+        assert isinstance(m, Msg) and m == text and m.render("he") == text and type(m.render("he")) is str, level
+        en = m.render("en")
+        assert en.endswith("This is not a confirmation that the door actually opened.") and en.count("opened") == 1, en
+    assert intercom_sync.RELEASE_NOTES["completed"].render("en").startswith("The station accepted the command and it completed")
+    assert intercom_sync.release_note({"accepted": True}).render("en").startswith("The station accepted the command.")
+    assert note("door.tile_sent") == "נשלח. זה אינו אישור שהדלת נפתחה בפועל." and note("door.tile_sent").render("en").startswith("Sent.")
+
+
 # ---------------------------------------------------------------- the ratchet
 
 
