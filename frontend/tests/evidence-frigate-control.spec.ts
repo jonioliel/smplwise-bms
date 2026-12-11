@@ -22,6 +22,13 @@ async function start(page: Page, hash: string, over: Partial<FrigateMock> = {}, 
   const m = newFrigateMock({ perms: CONTROL_PERMS, ctl: newControlMock({ classes: { analytics: true, record: true, profile: true, review: false, events: false, ptz: false }, ...ctl }), ...over });
   await installFrigate(page, m);
   await openApp(page, hash);
+  // CAMWALL-REDESIGN-2630 (owner decision 13): the camera's settings, the recorder's switches among them, are in the settings drawer
+  if (hash.startsWith('/live/cameras/')) {
+    const key = page.locator('live-camera [data-camera-settings]');
+    await expect(key).toBeVisible({ timeout: 20_000 });
+    await key.click();
+    await expect(page.locator('live-camera [data-camera-settings-body]')).toBeVisible();
+  }
   return m;
 }
 

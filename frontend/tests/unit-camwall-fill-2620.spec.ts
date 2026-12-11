@@ -171,20 +171,23 @@ test.describe('CAMWALL-FILL-2620: pages of 56 and 64 within the live budget', ()
   });
 
   test('wallPageMax: the budget is the channel cap and the page budget, bounded by the stills-only rule (default 64 now)', () => {
-    expect(wallPageMax(undefined, 64, undefined, undefined)).toEqual({ max: 48, extraMax: 64 });
-    expect(wallPageMax(undefined, 16, undefined, undefined)).toEqual({ max: 48, extraMax: 48 });
-    expect(wallPageMax(undefined, 64, 56, undefined)).toEqual({ max: 48, extraMax: 56 });
+    // CAMWALL-REDESIGN-2630: the defaults are a maximum of 100 and no stills-only threshold (pass 48 / 64 to keep the 2.62 reading)
+    expect(wallPageMax(undefined, 64, undefined, undefined)).toEqual({ max: 100, extraMax: 100 });
+    expect(wallPageMax(48, 64, undefined, 64)).toEqual({ max: 48, extraMax: 64 });
+    expect(wallPageMax(48, 16, undefined, 64)).toEqual({ max: 48, extraMax: 48 });
+    expect(wallPageMax(48, 64, 56, 64)).toEqual({ max: 48, extraMax: 56 });
     // an administrator's stored "stills above 48" keeps every bigger page out of the choices (rather than offering a page of stills)
-    expect(wallPageMax(undefined, 64, undefined, 48)).toEqual({ max: 48, extraMax: 48 });
-    expect(wallPageMax(undefined, 64, undefined, 0)).toEqual({ max: 48, extraMax: 64 }); // 0 = never stills
+    expect(wallPageMax(48, 64, undefined, 48)).toEqual({ max: 48, extraMax: 48 });
+    expect(wallPageMax(48, 64, undefined, 0)).toEqual({ max: 48, extraMax: 64 }); // 0 = never stills
     expect(wallPageMax(32, 64, undefined, undefined)).toEqual({ max: 32, extraMax: 64 });
   });
 
   test('a page of 56 / 64 plays up to the budget; tiles beyond it stay stills; the stored 48 threshold still turns it to stills', () => {
     expect(pageLiveBudget(64, undefined)).toBe(64);
-    expect(pageLiveCap(64, undefined, 64, undefined)).toBe(64); // the default threshold is 64: a page of 64 plays
-    expect(pageLiveCap(60, undefined, 64, undefined)).toBe(60); // 4 stills
-    expect(pageLiveCap(64, undefined, 80, undefined)).toBe(0); // above 64: stills only, as before above 48
+    expect(pageLiveCap(64, undefined, 64, 64)).toBe(64); // the 2.62 threshold of 64: a page of 64 plays
+    expect(pageLiveCap(60, undefined, 64, 64)).toBe(60); // 4 stills
+    expect(pageLiveCap(64, undefined, 80, 64)).toBe(0); // above 64: stills only, as before above 48
+    expect(pageLiveCap(16, undefined, 100, undefined)).toBe(16); // CAMWALL-REDESIGN-2630: by default never stills only - 16 live of 100
     expect(pageLiveCap(64, undefined, 56, 48)).toBe(0); // a stored 48 is honoured
   });
 

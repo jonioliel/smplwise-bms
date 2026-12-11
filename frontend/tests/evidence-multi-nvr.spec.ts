@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installMulti } from './multi-nvr-mock';
 import { appReady } from './helpers/app-ready';
+import { pickWallArea } from './helpers/wall-menu';
 
 // CR-024 (multi-NVR) against a MOCKED backend (tests/multi-nvr-mock.ts): the recorders card in Settings › connections (list, connection,
 // rename, disable, add), the recorder filter and recorder names in the camera settings table, the wall's and the event log's recorder
@@ -136,9 +137,9 @@ test.describe('multi-NVR screens (mocked backend)', () => {
     });
     await open(page, '/live/wall');
     await expect(page.locator('live-wall sw-camera-tile[data-cam]')).toHaveCount(6);
-    const wallFilter = page.locator('live-wall select[data-wall-recorder]');
-    await expect(wallFilter).toBeVisible();
-    await wallFilter.selectOption('nvr-2');
+    // CAMWALL-REDESIGN-2630: the recorder filter is the area dropdown (the side tree from 1600 px; a native select on a phone)
+    await expect(page.locator('live-wall [data-wall-area], live-wall [data-wall-tree]').first()).toBeVisible();
+    await pickWallArea(page, 'r:nvr-2');
     await expect(page.locator('live-wall sw-camera-tile[data-cam]')).toHaveCount(3);
     // CAMWALL-SCALE-2590 (owner 08.12, the slim toolbar): the wall page has no subheading any more - the count lives in the pager and the
     // footer - so the filter is proven by the tiles themselves: three, all of the second recorder (w-cam-*)
@@ -221,7 +222,7 @@ test.describe('multi-NVR screens (mocked backend)', () => {
     await installMulti(page, { count: 1 });
     await open(page, '/live/wall');
     await expect(page.locator('live-wall sw-camera-tile[data-cam]').first()).toBeAttached();
-    await expect(page.locator('live-wall select[data-wall-recorder]')).toHaveCount(0);
+    await expect(page.locator('live-wall [data-wall-area], live-wall [data-wall-tree], live-wall [data-wall-recorder-chip]')).toHaveCount(0);
     await open(page, '/investigate/events');
     await expect(page.locator('investigate-events select[aria-label="מצלמה"]').first()).toBeAttached();
     await expect(page.locator('investigate-events select[data-filter-recorder]')).toHaveCount(0);

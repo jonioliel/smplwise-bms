@@ -78,7 +78,7 @@ test.describe('touch targets (phone)', () => {
 
   test('a shared field select is 44 px; the tickets view switch keys are 44 x 44', async ({ page }) => {
     await openDemo(page, '/live/wall');
-    const q = page.locator('live-wall [data-wall-quality]');
+    const q = page.locator('live-wall [data-wall-demo-view]'); // CAMWALL-REDESIGN-2630: the quality moved into "עוד"
     if (await q.count()) expect(Math.round((await q.first().boundingBox())!.height), 'select in a field').toBeGreaterThanOrEqual(44);
     await installTicketsMock(page);
     await page.goto('about:blank');

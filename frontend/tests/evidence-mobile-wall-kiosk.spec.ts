@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pickCols } from './wall-count-helpers';
+import { openWallMenu } from './helpers/wall-menu';
 
 // Mobile audit 2026-09-30 (owner screenshots, real Android Chrome, 390 wide):
 //  1. the camera wall's toolbar (quality dropdown, an 11-button count row, "סידור הקיר", the kiosk button, the column chips, the
@@ -15,6 +16,8 @@ import { pickCols } from './wall-count-helpers';
 // WALL-PHONE-TOOLBAR-2401 (owner 04.11 evening): the toolbar is ONE row of icon keys by default (<= 56 px at 390 px, 44 px keys, the full name
 // on a long press / as the tooltip and accessible name); the setting ui.wall_phone_bar = labels brings back the two rows with full labels.
 // Neither mode cuts a label with an ellipsis, neither scrolls sideways.
+// CAMWALL-REDESIGN-2630 (owner, 10.12): the phone's row is the area, the density (12 / 20 / ... / all), the search key, tiles / list and
+// "עוד" (quality, columns, the tile fill, the kiosk ... moved into it); 30 cameras on two recorders give every key.
 // Against a MOCKED backend (page.route; snapshots only, no relay). Runs in the "mobile" project (Pixel 7, touch).
 // npm run build first; the preview serves dist/.
 const OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../docs/evidence/UIR2-mobile');
@@ -23,7 +26,7 @@ const CAMS = 8;
 
 test.skip(({ hasTouch }) => !hasTouch, 'the phone project (Pixel 7, touch)');
 
-async function mock(page: Page, extra: Record<string, unknown> = {}) {
+async function mock(page: Page, extra: Record<string, unknown> = {}, cams = CAMS) {
   await page.route('**/api/v1/**', async (route) => {
     const p = new URL(route.request().url()).pathname.replace(/^.*\/api\/v1\//, '');
     const json = (body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
@@ -32,11 +35,11 @@ async function mock(page: Page, extra: Record<string, unknown> = {}) {
       return json({ user: { id: 'u', username: 'dana', display_name: 'Dana', source: 'ingress' }, channel: 'local', remote: null, bindings: [], permissions_installation: perms, permissions_any: perms, has_access: true, permission_revision: 1, bootstrap_state: 'done' });
     }
     if (p === 'cameras') {
-      const cameras = Array.from({ length: CAMS }, (_, i) => ({
-        id: `c${i + 1}`, recorder_id: 'r', channel: i + 1, name: `מצלמה ${i + 1}`, name_source: 'nvr', alias: null, enabled: true, sort_order: i, grid_col_span: 1, main_track: 1, sub_track: 2,
+      const cameras = Array.from({ length: cams }, (_, i) => ({
+        id: `c${i + 1}`, recorder_id: cams > CAMS ? `r${(i % 2) + 1}` : 'r', channel: i + 1, name: `מצלמה ${i + 1}`, name_source: 'nvr', alias: null, enabled: true, sort_order: i, grid_col_span: 1, main_track: 1, sub_track: 2,
         status: 'online', last_seen_at: null, can_view_live: false, encoding: { main: { codec: 'H.264', webrtc: 'ok' }, sub: { codec: 'H.264', webrtc: 'ok' } },
       }));
-      return json({ cameras, recorder: null, can_sync: true, media: {} });
+      return json({ cameras, recorder: null, ...(cams > CAMS ? { recorders: [{ id: 'r1', name: 'מקליט ראשי' }, { id: 'r2', name: 'מקליט חניון' }] } : {}), can_sync: true, media: {} });
     }
     if (p === 'settings') return json({ settings: { 'media.transport_default': 'mse', 'media.max_live_sessions': 16, 'media.wall_profile': 'sub', 'snapshots.max_age_s': 60, 'ui.kiosk_cols': 3, 'ui.kiosk_rows': 2, ...extra }, can_edit: false });
     if (p === 'health/summary') return json({ status: 'ok', items: [], checked_at: '2026-09-30T00:00:00Z', version: 'test' });
@@ -61,70 +64,74 @@ async function shot(page: Page, name: string) {
 const noSideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
 
 test.describe('camera wall on a phone: one short toolbar row', () => {
-  test('quality, count and columns are compact selects in one row and the first camera starts high', async ({ page }) => {
+  test('the area, the count, the search, tiles / list and "עוד" in one row; the first camera starts high', async ({ page }) => {
     await page.addInitScript(() => { try { localStorage.setItem('sw.wall.count', '9'); localStorage.removeItem('sw.wall.cols'); } catch { /* */ } });
-    await mock(page);
+    await mock(page, {}, 30);
     await open(page, '/live/wall');
     const wall = page.locator('live-wall');
     const bar = wall.locator('[data-wall-phone-bar]');
     await expect(bar).toBeVisible();
     const b = (await bar.boundingBox())!;
     expect(b.height, 'one row').toBeLessThanOrEqual(56);
-    for (const sel of ['[data-wall-quality]', '[data-wall-count-select]', '[data-wall-cols-dd]']) {
-      const s = (await bar.locator(sel).boundingBox())!;
-      expect(s.height, `${sel} is a touch-sized control`).toBeGreaterThanOrEqual(sel === '[data-wall-cols-dd]' ? 32 : 40); // the dropdown chip is 32 px with a 44 px hit area (::after)
+    for (const sel of ['[data-wall-area]', '[data-wall-count-select]', '[data-wall-key-name="search"]', '[data-wall-view]', '[data-wall-more]']) {
+      const s = (await bar.locator(sel).first().boundingBox())!;
+      expect(s.height, `${sel} is a touch-sized control`).toBeGreaterThanOrEqual(sel === '[data-wall-view]' ? 32 : 44);
       expect(s.x + s.width, `${sel} stays inside the screen`).toBeLessThanOrEqual(390);
+      expect(s.x, `${sel} stays inside the screen`).toBeGreaterThanOrEqual(0);
     }
     // WALL-PHONE-TOOLBAR-2401: the default is the icon row - every key a 44 px target with no text on it (nothing to cut, no ellipsis), its
     // full name as the accessible name and the tooltip
     await expect(bar).toHaveAttribute('data-mode', 'icons');
     const keys = await bar.evaluate((el) => Array.from(el.querySelectorAll('[data-wall-key]')).map((k) => {
       const r = k.getBoundingClientRect();
-      const chip = k.shadowRoot?.querySelector('.chip');
-      const own = (chip ?? k) as Element;
-      // the words drawn on the key: a dropdown's label text, or the key's own text nodes (the select inside is invisible, the badge is a number)
-      const drawn = chip ? chip.querySelector('.txt')?.textContent ?? '' : Array.from(k.childNodes).filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent ?? '').join('');
-      return { w: r.width, h: r.height, right: r.right, hint: k.getAttribute('data-hint') ?? '', title: own.getAttribute('title') ?? '', text: drawn.trim(), ellipsis: getComputedStyle(own).textOverflow === 'ellipsis' };
+      const drawn = Array.from(k.childNodes).filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent ?? '').join('');
+      return { w: r.width, h: r.height, right: r.right, hint: k.getAttribute('data-hint') ?? '', title: k.getAttribute('title') ?? '', text: drawn.trim(), ellipsis: getComputedStyle(k).textOverflow === 'ellipsis' };
     }));
-    expect(keys.length, 'quality, count, columns, kiosk').toBe(4);
+    expect(keys.length, 'the area and the count').toBe(2);
     for (const k of keys) {
       expect(Math.min(k.w, k.h), `${k.hint}: a touch-sized key`).toBeGreaterThanOrEqual(44);
       expect(k.right, `${k.hint}: inside the screen`).toBeLessThanOrEqual(390);
-      expect(k.hint, 'a full name').toMatch(/^(איכות|מספר מצלמות|עמודות בקיר|קיוסק): .+/);
+      expect(k.hint, 'a full name').toMatch(/^(אזור|מספר מצלמות): .+/);
       expect(k.title, `${k.hint}: the tooltip is the full name`).not.toBe('');
       expect(k.text, `${k.hint}: no label on the key`).toBe('');
       expect(k.ellipsis).toBe(false);
     }
-    await expect(bar.locator('[data-wall-quality]')).toHaveAttribute('aria-label', 'איכות');
-    await expect(bar.locator('sw-dropdown[data-wall-cols-dd] [data-dropdown-chip]')).toHaveAttribute('aria-label', 'עמודות בקיר: עמודות אוטו');
-    expect(await bar.locator('[data-wall-count-select]').evaluate((s) => s.closest('[data-wall-key]')?.getAttribute('data-hint'))).toBe('מספר מצלמות: כל המצלמות (8)'); // 9 stored, 8 cameras: all
-    await expect(bar.locator('.kbadge')).toHaveText('8');
-    for (const sel of ['[data-wall-quality]', '[data-wall-count-select]']) {
+    expect(await bar.locator('[data-wall-count-select]').evaluate((s) => s.closest('[data-wall-key]')?.getAttribute('data-hint'))).toBe('מספר מצלמות: 12 מצלמות'); // an older 9 shows the key above it
+    expect(await bar.locator('[data-wall-area]').evaluate((s) => s.closest('[data-wall-key]')?.getAttribute('data-hint'))).toBe('אזור: כל הבניין');
+    await expect(bar.locator('.kbadge')).toHaveText('12');
+    for (const sel of ['[data-wall-area]', '[data-wall-count-select]']) {
       const s = (await bar.locator(sel).boundingBox())!;
       expect(Math.min(s.width, s.height), `${sel}: the select covers the whole 44 px key`).toBeGreaterThanOrEqual(44);
     }
-    // the old controls are gone from the phone: no 11-button row, no column chips
+    // the old controls are gone from the phone: no 11-button row, no column chips, no quality / columns / kiosk keys in the row
     await expect(wall.locator('.layouts')).toHaveCount(0);
     await expect(wall.locator('[data-wall-cols-row]')).toHaveCount(0);
+    await expect(bar.locator('[data-wall-quality], [data-open-kiosk], sw-dropdown[data-wall-cols-dd]')).toHaveCount(0);
     // the first camera starts in the top third of the screen
     const first = (await wall.locator('sw-camera-tile[data-cam]').first().boundingBox())!;
     expect(first.y, 'the first camera is high on the screen').toBeLessThan(260);
     expect(await noSideways(page)).toBeLessThanOrEqual(0);
     await shot(page, 'wall-phone-toolbar');
-    // the choices work with two taps: the count select and the columns select
-    await bar.locator('[data-wall-count-select]').selectOption('4');
-    await expect(wall.locator('sw-camera-tile[data-cam]')).toHaveCount(4);
+    // the choices work with two taps: the count select, the area select, the columns in "עוד"
+    await bar.locator('[data-wall-count-select]').selectOption('20');
+    await expect(wall.locator('sw-camera-tile[data-cam]')).toHaveCount(20);
+    await expect(bar.locator('.kbadge')).toHaveText('20');
+    await bar.locator('[data-wall-area]').selectOption('r:r2');
+    await expect(wall.locator('sw-camera-tile[data-cam]')).toHaveCount(15);
+    await bar.locator('[data-wall-area]').selectOption('all');
     await pickCols(page, 1);
     await expect(wall.locator('.grid')).toHaveAttribute('data-wall-cols', '1');
     await pickCols(page, 0);
     await expect(wall.locator('.grid')).not.toHaveAttribute('data-wall-cols-manual', '');
-    // the count key carries the number chosen; the columns key a number only when chosen by hand
-    await expect(bar.locator('.kbadge')).toHaveText('4');
-    await expect(bar.locator('sw-dropdown[data-wall-cols-dd] [data-dd-badge]')).toHaveCount(0);
+    // the search key opens the field under the row; the kiosk is in "עוד"
+    await bar.locator('[data-wall-key-name="search"]').click();
+    await expect(wall.locator('sw-field[data-wall-search]')).toBeVisible();
+    const menu = await openWallMenu(page);
+    await expect(menu.locator('[data-open-kiosk]')).toBeVisible();
   });
 
   test('a long press shows the key\'s full name and does not also open the control', async ({ page }) => {
-    await mock(page);
+    await mock(page, {}, 30);
     await open(page, '/live/wall');
     const bar = page.locator('live-wall [data-wall-phone-bar]');
     await expect(bar).toHaveAttribute('data-mode', 'icons');
@@ -134,10 +141,10 @@ test.describe('camera wall on a phone: one short toolbar row', () => {
       await page.mouse.down();
       await page.waitForTimeout(800);
     };
-    // the columns key: the name shows while the finger rests, the release does not open the list
-    await press('sw-dropdown[data-wall-cols-dd]');
+    // the area key: the name shows while the finger rests; the row keeps its height
+    await press('[data-wall-area]');
     const hint = bar.locator('[data-wall-key-hint]');
-    await expect(hint).toHaveText('עמודות בקיר: עמודות אוטו');
+    await expect(hint).toHaveText('אזור: כל הבניין');
     const hb = (await hint.boundingBox())!;
     expect(hb.x).toBeGreaterThanOrEqual(0);
     expect(hb.x + hb.width, 'the name stays inside the screen').toBeLessThanOrEqual(390);
@@ -145,30 +152,27 @@ test.describe('camera wall on a phone: one short toolbar row', () => {
     expect(before.height, 'the name floats: the row keeps its height').toBeLessThanOrEqual(56);
     await page.mouse.up();
     await page.waitForTimeout(300);
-    await expect(bar.locator('sw-dropdown[data-wall-cols-dd] [data-dropdown-chip]')).toHaveAttribute('aria-expanded', 'false');
     await shot(page, 'wall-phone-toolbar-longpress');
-    // the kiosk key: a long press names it and does not open a new tab
-    const tabs = page.context().pages().length;
-    await press('[data-open-kiosk]');
-    await expect(hint).toHaveText('קיוסק: פותח את הקיוסק בלשונית חדשה');
+    // the count key: named, the choice unchanged
+    await press('[data-wall-count-select]');
+    await expect(hint).toHaveText(/^מספר מצלמות: /);
     await page.mouse.up();
     await page.waitForTimeout(500);
-    expect(page.context().pages().length, 'no kiosk tab from a long press').toBe(tabs);
+    await expect(page.locator('live-wall sw-camera-tile[data-cam]')).toHaveCount(12);
     // the name goes away by itself
     await expect(hint).toHaveCount(0, { timeout: 5000 });
     expect(await noSideways(page)).toBeLessThanOrEqual(0);
   });
 
-  test('the option "two rows with full labels": every label whole, no ellipsis, no sideways scroll', async ({ page }) => {
+  test('the option "full labels": every label whole, no ellipsis, no sideways scroll', async ({ page }) => {
     await page.addInitScript(() => { try { localStorage.setItem('sw.wall.count', '9'); localStorage.removeItem('sw.wall.cols'); } catch { /* */ } });
-    await mock(page, { 'ui.wall_phone_bar': 'labels' });
+    await mock(page, { 'ui.wall_phone_bar': 'labels' }, 30);
     await open(page, '/live/wall');
     const wall = page.locator('live-wall');
     const bar = wall.locator('[data-wall-phone-bar]');
     await expect(bar).toHaveAttribute('data-mode', 'labels');
     await expect(bar.locator('[data-wall-key]')).toHaveCount(0);
     const b = (await bar.boundingBox())!;
-    expect(b.height, 'two rows').toBeGreaterThan(56);
     expect(b.height, 'not more than two rows').toBeLessThanOrEqual(120);
     const controls = await bar.evaluate((el) => {
       const canvas = document.createElement('canvas').getContext('2d')!;
@@ -184,16 +188,10 @@ test.describe('camera wall on a phone: one short toolbar row', () => {
         const r = sel.getBoundingClientRect();
         out.push({ name: sel.getAttribute('aria-label') ?? '?', text, fits: canvas.measureText(text).width <= avail + 0.5, ellipsis: cs.textOverflow === 'ellipsis', right: r.right, h: r.height });
       }
-      const dd = el.querySelector('sw-dropdown[data-wall-cols-dd]');
-      const txt = dd?.shadowRoot?.querySelector('.chip .txt') as HTMLElement | null;
-      if (dd && txt) {
-        const r = dd.getBoundingClientRect();
-        out.push({ name: 'עמודות בקיר', text: txt.textContent?.trim() ?? '', fits: txt.scrollWidth <= txt.clientWidth + 0.5 && txt.scrollHeight <= txt.clientHeight + 3, ellipsis: getComputedStyle(txt).textOverflow === 'ellipsis', right: r.right, h: r.height });
-      }
       return out;
     });
-    expect(controls.map((c) => c.name), 'quality, count, columns').toEqual(['איכות', 'מספר מצלמות', 'עמודות בקיר']);
-    expect(controls.map((c) => c.text)).toEqual(['איכות: אוטו', 'כל המצלמות (8)', 'עמודות אוטו']); // 9 stored, 8 cameras: all
+    expect(controls.map((c) => c.name), 'the area and the count').toEqual(['אזור', 'מספר מצלמות']);
+    expect(controls.map((c) => c.text)).toEqual(['כל הבניין', '12 מצלמות']); // an older 9 shows the key above it
     for (const c of controls) {
       expect(c.fits, `${c.name}: "${c.text}" is shown whole`).toBe(true);
       expect(c.ellipsis, `${c.name}: no ellipsis`).toBe(false);
@@ -203,8 +201,8 @@ test.describe('camera wall on a phone: one short toolbar row', () => {
     expect(await noSideways(page)).toBeLessThanOrEqual(0);
     await shot(page, 'wall-phone-toolbar-two-rows');
     // the controls work the same
-    await bar.locator('[data-wall-count-select]').selectOption('4');
-    await expect(wall.locator('sw-camera-tile[data-cam]')).toHaveCount(4);
+    await bar.locator('[data-wall-count-select]').selectOption('20');
+    await expect(wall.locator('sw-camera-tile[data-cam]')).toHaveCount(20);
   });
 });
 
@@ -303,9 +301,9 @@ test.describe('one focus ring for everything (not the browser\'s amber)', () => 
   });
 
   test('an input inside a shared field keeps the field\'s own focus style (no second ring)', async ({ page }) => {
-    await mock(page);
+    await mock(page, {}, 30);
     await open(page, '/live/wall');
-    const q = page.locator('live-wall [data-wall-quality]');
+    const q = page.locator('live-wall [data-wall-count-select]'); // CAMWALL-REDESIGN-2630: the quality moved into "עוד"; the count is a select in a field
     await q.focus();
     const st = await q.evaluate((el) => ({ outline: getComputedStyle(el).outlineStyle, shadow: getComputedStyle(el).boxShadow }));
     expect(st.outline, 'sw-field draws its own ring: no outline on top of it').toBe('none');

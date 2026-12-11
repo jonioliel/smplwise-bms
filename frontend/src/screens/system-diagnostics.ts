@@ -98,9 +98,12 @@ import { loadOwnMode, saveOwnMode } from '../api/plan-quality';
 import { planViewPrefs, type SiteLocation } from '../api/plan-view';
 import { timeText, dayTimeText } from '../api/day-format';
 import { WALL_PHONE_BAR_HINT, WALL_PHONE_BAR_LABEL, WALL_PHONE_BAR_OPTIONS, wallPhoneBarMode, type WallPhoneBarMode } from './wall-phone-bar';
-import { COUNT_STEPS } from './wall-count';
 import { wallFillScreen } from './wall-paging';
+import { DENSITY_STEPS, eventMarkMinutes, flagSetting, wallModeOf, type WallMode } from './wall-layout';
 import { ToastController } from '../components/toast-controller';
+const WALL_MODE_OPTIONS: [WallMode, string][] = [['grid', tr('רשת (מומלץ)')], ['focus', tr('מוקד')], ['floors', tr('לפי קומות (חדר בקרה)')]];
+/** CAMWALL-REDESIGN-2630: the wall's density keys; a count stored before them (e.g. 16) stays listed as itself (the wall shows the key above it) */
+const wallCountSteps = (cur: number): number[] => (cur > 0 && !DENSITY_STEPS.includes(cur) ? [...DENSITY_STEPS, cur].sort((a, b) => a - b) : [...DENSITY_STEPS]);
 
 /** הגדרות › מתגי מסכי כניסה: the SMPLWISE WisKey screens that can show either WisKey's own panel or the screen built here. */
 const ACCESS_SCREENS: { screen: WiskeyScreen; label: string; href: string; detail: string }[] = [
@@ -1282,21 +1285,38 @@ export class SystemDiagnostics extends LitElement {
           <sw-field class="ctl"><select data-set-wall-mse-fallback ?disabled=${!api || !this.canEdit} @change=${(e: Event) => this.set('media.wall_mse_fallback', (e.target as HTMLSelectElement).value as 'true' | 'false')}>
             <option value="true" ?selected=${String(this.value('media.wall_mse_fallback') ?? 'true') !== 'false'}>${tr('פעיל (מומלץ)')}</option><option value="false" ?selected=${String(this.value('media.wall_mse_fallback') ?? 'true') === 'false'}>${tr('כבוי')}</option>
           </select></sw-field></div>
-        <div class="row"><span class="lbl">${tr('מצלמות בקיר כברירת מחדל')}<span class="muted">${tr('כל דפדפן זוכר את הבחירה האחרונה שלו; זו נקודת הפתיחה. מעל מכסת הזרמים החיים האריחים מציגים צילום')}</span></span>
+        <div class="row"><span class="lbl">${tr('מצלמות בקיר כברירת מחדל')}<span class="muted">${tr('כל דפדפן זוכר את הבחירה האחרונה שלו; זו נקודת הפתיחה. לפי גודל המסך: 42 במסך גדול, 30 במחשב נייד ובטאבלט, 12 בטלפון. מעל מכסת הזרמים החיים האריחים מציגים תמונה מתרעננת')}</span></span>
           <sw-field class="ctl"><select data-set-wall-count ?disabled=${!api || !this.canEdit} @change=${(e: Event) => this.set('ui.wall_count', Number((e.target as HTMLSelectElement).value))}>
-            ${COUNT_STEPS.map((n) => html`<option value=${n} ?selected=${Number(this.value('ui.wall_count') ?? 4) === n}>${n}</option>`)}
+            <option value="0" ?selected=${Number(this.value('ui.wall_count') ?? 0) === 0}>${tr('לפי גודל המסך (מומלץ)')}</option>
+            ${wallCountSteps(Number(this.value('ui.wall_count') ?? 0)).map((n) => html`<option value=${n} ?selected=${Number(this.value('ui.wall_count') ?? 0) === n}>${n}</option>`)}
           </select></sw-field></div>
-        <div class="row" data-set-wall-layout-max-row><span class="lbl">${tr('מקסימום אריחים בעמוד של הקיר')}<span class="muted">${tr('כשיש יותר מצלמות, הקיר מתחלק לעמודים (חיצים, החלקה, מקשי המקלדת) - גם בבחירה "כל המצלמות". 48 = ‏8×6 למסך גדול. מומלץ: 48')}</span></span>
+        <div class="row" data-set-wall-mode-row><span class="lbl">${tr('מצב הקיר בפתיחה')}<span class="muted">${tr('רשת: הקיר הרגיל. מוקד: מצלמה אחת גדולה, השאר סביבה ולוח האירועים בצד. לפי קומות: קיר לחדר בקרה, האריחים בפס לכל קומה. כל מכשיר זוכר את המצב שבחר בתפריט "עוד" של הקיר')}</span></span>
+          <sw-field class="ctl"><select data-set-wall-mode ?disabled=${!api || !this.canEdit} @change=${(e: Event) => this.set('ui.wall_mode', wallModeOf((e.target as HTMLSelectElement).value))}>
+            ${WALL_MODE_OPTIONS.map(([v, l]) => html`<option value=${v} ?selected=${wallModeOf(this.value('ui.wall_mode')) === v}>${l}</option>`)}
+          </select></sw-field></div>
+        <div class="row" data-set-wall-tree-row><span class="lbl">${tr('עץ האזורים בצד הקיר')}<span class="muted">${tr('במסך רחב (1600 פיקסלים ומעלה) עץ הקומות והמקליטים פתוח בצד הקיר, וכל מכשיר יכול לקפל אותו. במחשב נייד ובטלפון יש תמיד רשימה נפתחת. כבוי: רק הרשימה הנפתחת')}</span></span>
+          <sw-field class="ctl"><select data-set-wall-tree ?disabled=${!api || !this.canEdit} @change=${(e: Event) => this.set('ui.wall_tree', (e.target as HTMLSelectElement).value as 'true' | 'false')}>
+            <option value="true" ?selected=${flagSetting(this.value('ui.wall_tree'), true)}>${tr('פתוח במסך רחב (מומלץ)')}</option><option value="false" ?selected=${!flagSetting(this.value('ui.wall_tree'), true)}>${tr('רק רשימה נפתחת')}</option>
+          </select></sw-field></div>
+        <div class="row" data-set-wall-marks-row><span class="lbl">${tr('סימון אירועים על אריחי הקיר')}<span class="muted">${tr('אירוע של מצלמה (תנועה, חציית קו, אדם, רכב) מסמן את האריח שלה במסגרת כתומה ובתגית קטנה למשך הזמן הזה. תלוי באירועים שהמקליטים שולחים')}</span></span>
+          <sw-field class="ctl"><select data-set-wall-marks ?disabled=${!api || !this.canEdit} @change=${(e: Event) => this.set('ui.wall_event_marks', Number((e.target as HTMLSelectElement).value))}>
+            ${[0, 5, 15, 30, 60].map((n) => html`<option value=${n} ?selected=${eventMarkMinutes(this.value('ui.wall_event_marks')) === n}>${n === 0 ? tr('בלי סימון') : n === 15 ? tr('{n} דקות (מומלץ)', { n }) : tr('{n} דקות', { n })}</option>`)}
+          </select></sw-field></div>
+        <div class="row" data-set-wall-arrival-row><span class="lbl">${tr('סמל "איך הווידאו מגיע" באריחי הקיר')}<span class="muted">${tr('רק כשיש בעיה: האריח מציג את הסמל רק כשהווידאו לא מגיע בדרך הרגילה (תמונה מתרעננת, מעבר דרך השרת). תמיד: בכל אריח, כמו קודם')}</span></span>
+          <sw-field class="ctl"><select data-set-wall-arrival ?disabled=${!api || !this.canEdit} @change=${(e: Event) => this.set('ui.wall_arrival_badge', (e.target as HTMLSelectElement).value === 'always' ? 'always' : 'issue')}>
+            <option value="issue" ?selected=${this.value('ui.wall_arrival_badge') !== 'always'}>${tr('רק כשיש בעיה (מומלץ)')}</option><option value="always" ?selected=${this.value('ui.wall_arrival_badge') === 'always'}>${tr('תמיד')}</option>
+          </select></sw-field></div>
+        <div class="row" data-set-wall-layout-max-row><span class="lbl">${tr('מקסימום אריחים בעמוד של הקיר')}<span class="muted">${tr('כשיש יותר מצלמות, הקיר מתחלק לעמודים (חיצים, החלקה, מקשי המקלדת) - גם בבחירה "הכול". וידאו חי לפי מכסת הזרמים, ושאר האריחים תמונה מתרעננת. מומלץ: 100')}</span></span>
           <sw-field class="ctl"><select data-set-wall-layout-max ?disabled=${!api || !this.canEdit} @change=${(e: Event) => this.set('ui.wall_layout_max', Number((e.target as HTMLSelectElement).value))}>
-            ${[16, 20, 25, 32, 40, 48, 56, 64, 80, 100].map((n) => html`<option value=${n} ?selected=${Number(this.value('ui.wall_layout_max') ?? 48) === n}>${n === 48 ? tr('{n} (מומלץ)', { n }) : n}</option>`)}
+            ${[16, 20, 25, 30, 32, 40, 42, 48, 56, 64, 80, 100].map((n) => html`<option value=${n} ?selected=${Number(this.value('ui.wall_layout_max') ?? 100) === n}>${n === 100 ? tr('{n} (מומלץ)', { n }) : n}</option>`)}
           </select></sw-field></div>
         <div class="row" data-set-wall-live-page-row><span class="lbl">${tr('וידאו חי בעמוד')}<span class="muted">${tr('כמה אריחים בעמוד אחד של הקיר או הקיוסק מנגנים וידאו חי; שאר האריחים מציגים תמונה שמתרעננת. ברירת המחדל: לפי המקסימום של ההתקנה כולה (למטה), שחל תמיד. מספר כאן מגביל עמוד אחד עוד יותר')}</span></span>
           <sw-field class="ctl"><select data-set-wall-live-page ?disabled=${!api || !this.canEdit} @change=${(e: Event) => this.set('media.wall_live_per_page', Number((e.target as HTMLSelectElement).value))}>
             ${[0, 4, 6, 8, 9, 12, 16, 20, 25, 32, 48, 56, 64].map((n) => html`<option value=${n} ?selected=${Number(this.value('media.wall_live_per_page') ?? 0) === n}>${n === 0 ? tr('לפי המקסימום של ההתקנה (מומלץ)') : n}</option>`)}
           </select></sw-field></div>
-        <div class="row" data-set-wall-stills-row><span class="lbl">${tr('עמוד גדול: תמונות בלבד')}<span class="muted">${tr('עמוד שיש בו יותר אריחים מהמספר הזה מציג רק תמונות מתרעננות, בלי וידאו חי (לחיצה על אריח פותחת את המצלמה). מומלץ: 64')}</span></span>
+        <div class="row" data-set-wall-stills-row><span class="lbl">${tr('עמוד גדול: תמונות בלבד')}<span class="muted">${tr('עמוד שיש בו יותר אריחים מהמספר הזה מציג רק תמונות מתרעננות, בלי וידאו חי (לחיצה על אריח פותחת את המצלמה). מומלץ: אף פעם - כל עמוד מנגן וידאו חי לפי המכסה')}</span></span>
           <sw-field class="ctl"><select data-set-wall-stills-above ?disabled=${!api || !this.canEdit} @change=${(e: Event) => this.set('media.wall_stills_above', Number((e.target as HTMLSelectElement).value))}>
-            ${[0, 16, 25, 32, 36, 48, 56, 64, 80].map((n) => html`<option value=${n} ?selected=${Number(this.value('media.wall_stills_above') ?? 64) === n}>${n === 0 ? tr('אף פעם') : n === 64 ? tr('מעל {n} (מומלץ)', { n }) : tr('מעל {n}', { n })}</option>`)}
+            ${[0, 16, 25, 32, 36, 48, 56, 64, 80].map((n) => html`<option value=${n} ?selected=${Number(this.value('media.wall_stills_above') ?? 0) === n}>${n === 0 ? tr('אף פעם (מומלץ)') : tr('מעל {n}', { n })}</option>`)}
           </select></sw-field></div>
         <div class="row"><span class="lbl">${tr('פריסת קיוסק כברירת מחדל')}<span class="muted">${tr('עמודות × שורות בעמוד; קישור קיוסק עם cols/rows גובר')}</span></span>
           <sw-field class="ctl"><select data-set-kiosk-layout ?disabled=${!api || !this.canEdit} @change=${(e: Event) => { const [c, r] = (e.target as HTMLSelectElement).value.split('x').map(Number); this.set('ui.kiosk_cols', c); this.set('ui.kiosk_rows', r); }}>

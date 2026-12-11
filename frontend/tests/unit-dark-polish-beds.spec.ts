@@ -370,7 +370,8 @@ const SEG_INVENTORY: [file: string, chosen: string][] = [
   ['screens/investigate-ha-events.ts', '.rangepick button.on'],
   ['screens/investigate-incidents.ts', ".ptabs button[aria-pressed='true']"],
   ['screens/investigate-reviews.ts', ".layers button[aria-selected='true']"],
-  ['screens/live-camera-css.ts', '.round .transport button.on'],
+  // CAMWALL-REDESIGN-2630 step 4: screens/live-camera-css.ts left the list - the transport choice of the camera screen is the shared
+  // sw-segmented in "עוד" (the round key deck and its own .transport keys are gone)
   ['screens/schedule-create-dialog.ts', ".tabs button[aria-selected='true']"],
   ['screens/security-alarm.ts', ".vt button[aria-pressed='true']"],
   ['screens/system-brand-installer.ts', ".tabs button[aria-selected='true']"],

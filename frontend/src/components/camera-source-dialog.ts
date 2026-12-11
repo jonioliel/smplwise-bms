@@ -45,6 +45,9 @@ export class CameraSourceDialog extends LitElement {
   /** ONVIF-UI-2500: `add` only - a camera the search found without a usable stream opens this dialog with its address started
    * (`rtsp://<address>:554/`); the installer types the rest. Never a credential. */
   @property({ attribute: 'prefill-url' }) prefillUrl = '';
+  /** CAMWALL-REDESIGN-2630 (owner decision 1): `add` opened from the user menu - the address of the network search (the discovery wizard
+   * of the recorder settings); a link to it closes the dialog. Empty (the settings card, which has the search beside it): no link. */
+  @property({ attribute: 'find-href' }) findHref = '';
 
   @state() private src: CameraSource | null = null;
   @state() private choice: 'nvr' | 'manual' = 'nvr';
@@ -101,6 +104,16 @@ export class CameraSourceDialog extends LitElement {
       text-align: left;
       font-family: var(--sw-font-mono, ui-monospace, monospace);
       font-size: var(--sw-fs-sm);
+    }
+    a.find {
+      color: var(--sw-accent-text);
+      font-weight: var(--sw-fw-medium);
+      text-underline-offset: 3px;
+    }
+    a.find:focus-visible {
+      outline: var(--sw-focus-w) solid var(--sw-focus);
+      outline-offset: var(--sw-focus-offset);
+      border-radius: var(--sw-r-sm);
     }
     .bad {
       color: var(--sw-danger-text, var(--sw-danger));
@@ -302,6 +315,7 @@ export class CameraSourceDialog extends LitElement {
                 .options=${(['nvr', 'manual'] as const).map((m) => ({ value: m, label: m === 'nvr' ? cst('fromNvr') : cst('manual'), attrs: { 'data-source-mode': m } }))}></sw-segmented>
               <p class="lead">${this.choice === 'nvr' ? cst('fromNvrLead') : cst('manualLead')}</p>`}
         ${this.choice === 'manual' && !this.loading ? this.renderManual() : nothing}
+        ${add && this.findHref ? html`<p class="lead"><a class="find" data-source-find href=${this.findHref} @click=${() => this.close()}>${cst('findLink')}</a></p>` : nothing}
         ${this.error ? html`<p class="bad" role="alert" data-source-error>${this.error}</p>` : nothing}
       </div>
       <div slot="footer">

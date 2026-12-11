@@ -104,7 +104,7 @@ export function settingInt(raw: unknown, def: number, min: number, max: number):
 }
 
 /** `ui.wall_layout_max`: the most tiles one wall page shows ("all cameras" included); more cameras = more pages. */
-const WALL_LAYOUT_MAX_DEFAULT = 48;
+const WALL_LAYOUT_MAX_DEFAULT = 100; // CAMWALL-REDESIGN-2630 (owner decision 6): up to 100 a page (was 48)
 /** Snapped down to a step of the wall's per-page ladder (4 ... 100), so the largest choice is always one the browser can keep. */
 export function wallLayoutMax(raw: unknown): number {
   const n = settingInt(raw, WALL_LAYOUT_MAX_DEFAULT, 4, 100);
@@ -116,7 +116,7 @@ export function wallLayoutMax(raw: unknown): number {
  * wall now offers pages of 56 and 64 within the live budget (owner 10.12), and a page the wall offers for live video must not be a page of
  * stills by default. A stored value (an administrator's choice) is read as it is; nothing is rewritten. */
 const PAGE_LIVE_DEFAULT = 0;
-const STILLS_ABOVE_DEFAULT = 64;
+const STILLS_ABOVE_DEFAULT = 0; // CAMWALL-REDESIGN-2630 (owner decision 6): never - live within the quota, stills beyond it (was 64)
 
 /** The live budget of one page before the stills-only rule: the channel's cap (media.max_live_sessions, remote.max_live_streams -
  * effectiveLiveCap) and the per-page budget when one is set, the smaller wins. */

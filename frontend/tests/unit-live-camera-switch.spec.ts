@@ -75,7 +75,8 @@ async function openCamera(page: Page, id: string) {
 /** The settings accordion and its zones row (a camera change re-draws the screen, so both start closed again). */
 async function openZones(page: Page) {
   await expect(screen(page).locator('[data-camera-settings]')).toBeVisible({ timeout: 20_000 });
-  await screen(page).locator('[data-camera-settings] > summary').click();
+  // CAMWALL-REDESIGN-2630: the settings are a drawer that stays open across a camera change; its rows start closed again
+  if ((await screen(page).locator('[data-camera-settings]').getAttribute('aria-expanded')) !== 'true') await screen(page).locator('[data-camera-settings]').click();
   await screen(page).locator('[data-acc-zones] > summary').click();
 }
 

@@ -147,102 +147,9 @@ export const liveCameraStyles = [css`
     .cast-status .low {
       color: var(--sw-stale);
     }
-    .controls {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      flex-wrap: wrap;
-    }
-    .round {
-      display: flex;
-      align-items: center;
-      flex-wrap: wrap;
-    }
-    .round button {
-      border-radius: 50%;
-      border: 1px solid var(--sw-border-strong);
-      display: grid;
-      place-items: center;
-      cursor: pointer;
-    }
-    @media (hover: hover) and (pointer: fine) {
-      .round button:hover {
-        background: var(--sw-surface-2);
-        color: var(--sw-text);
-      }
-    }
-    .round button:disabled {
-      opacity: var(--sw-disabled-opacity);
-      cursor: not-allowed;
-    }
-    .round button,
-    .zoom button {
-      transition: background var(--sw-t-fast) var(--sw-ease), color var(--sw-t-fast) var(--sw-ease), transform var(--sw-t-fast) var(--sw-ease);
-    }
-    .round button:active,
-    .zoom button:active {
-      transform: scale(0.94);
-    }
-    .round button:focus-visible,
-    .zoom button:focus-visible,
-    .round .transport button:focus-visible,
     summary:focus-visible {
       outline: var(--sw-focus-w) solid var(--sw-focus);
       outline-offset: var(--sw-focus-offset);
-    }
-    @media (prefers-reduced-motion: reduce) {
-      .round button:active,
-      .zoom button:active {
-        transform: none;
-      }
-    }
-    .round .q {
-      inline-size: auto;
-      border-radius: var(--sw-r-pill);
-      font: inherit;
-    }
-    .round .q.on {
-      background: var(--sw-accent);
-      border-color: var(--sw-accent);
-      color: var(--sw-text-inverse);
-    }
-    .transport {
-      display: inline-flex;
-      gap: 2px;
-      background: var(--sw-surface-3);
-      border-radius: var(--sw-r-sm);
-      padding: 2px;
-    }
-    .round .transport button {
-      display: inline-block;
-      inline-size: auto;
-      border: 0;
-      background: transparent;
-      box-shadow: none;
-      font: inherit;
-      color: var(--sw-text-2);
-      cursor: pointer;
-    }
-    .round .transport button.on {
-      background: var(--sw-seg-key, var(--sw-surface));
-      color: var(--sw-seg-key-ink, var(--sw-accent-text));
-      box-shadow: var(--sw-seg-thumb-shadow, var(--sw-shadow-1));
-    }
-    .zoom {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
-    .zoom button {
-      inline-size: 28px;
-      block-size: 28px;
-      border-radius: var(--sw-r-sm);
-      border: 1px solid var(--sw-border-strong);
-      background: var(--sw-surface);
-      color: var(--sw-text-2);
-      display: grid;
-      place-items: center;
-      cursor: pointer;
     }
     .grid {
       display: grid;
@@ -379,10 +286,9 @@ export const liveCameraStyles = [css`
     .acc-content {
       padding: 0 2px 12px;
     }
-    /* R5-LIVE-297 (the HOMEFABLE method on the single camera): the picture is the hero (radius 2xl, the third shadow); the stream
-       choice is a pair of raised keys with the chosen one a filled accent key, 14 px bold; the round tools are 42 px raised keys that
-       sink on pointer-down and tint on hover only under a fine pointer; the details card's facts are WELLS (label over a 15 px bold
-       value) instead of grey label / value text; a camera that is down is a filled offline field */
+    /* R5-LIVE-297 (the HOMEFABLE method on the single camera): the picture is the hero (radius 2xl, the third shadow); the details
+       card's facts are WELLS (label over a 15 px bold value) instead of grey label / value text; a camera that is down is a filled
+       offline field */
     .video {
       border-radius: var(--sw-r-2xl);
       box-shadow: var(--sw-shadow-3);
@@ -398,48 +304,6 @@ export const liveCameraStyles = [css`
     .quality {
       font-size: var(--sw-fs-sm);
       font-weight: var(--sw-fw-bold);
-    }
-    /* visible-difference test (50 %): on a desktop the picture is most of the frame, so the tool row became a tier-2 strip - the
-       surface, the first shadow, rounded - that reads as the camera's control deck under the hero */
-    .controls {
-      margin-block-start: 14px;
-      border: 1px solid var(--sw-border);
-      background: var(--sw-surface);
-    }
-    .round button {
-      border-color: var(--sw-border);
-      color: var(--sw-heading);
-      -webkit-tap-highlight-color: transparent;
-      touch-action: manipulation;
-    }
-    .round button:hover {
-      background: var(--sw-surface);
-      color: var(--sw-heading);
-    }
-    @media (hover: hover) and (pointer: fine) {
-      .round button:hover:not(:disabled) {
-        background: var(--sw-surface-2);
-        box-shadow: var(--sw-shadow-2);
-      }
-      /* DARK-SEG-ALL-2380: a hovered chosen transport key keeps the dark light pill (its label is the key's dark ink); light: surface-2 as before */
-      .round .transport button.on:hover:not(:disabled) {
-        background: var(--sw-seg-key, var(--sw-surface-2));
-      }
-    }
-    .round button:active:not(:disabled),
-    .zoom button:active {
-      transform: scale(var(--sw-press-scale, 0.94));
-      box-shadow: none;
-    }
-    .round .q {
-      font-variant-numeric: tabular-nums;
-    }
-    .round .q.on,
-    .round .q.on:hover {
-      background: var(--sw-accent);
-      border-color: var(--sw-accent);
-      color: var(--sw-text-inverse);
-      box-shadow: var(--sw-shadow-primary);
     }
     .grid {
       gap: 16px;
@@ -485,90 +349,8 @@ export const liveCameraStyles = [css`
       font-weight: var(--sw-fw-bold);
       color: var(--sw-heading);
     }
-    @media (prefers-reduced-motion: reduce) {
-      .round button:active:not(:disabled) {
-        transform: none;
-      }
-    }
-    /* R5-LIVE-297 Fable pass (the Opus deck was a full-width strip, 80 % empty, that vanished in the flat skins): the deck hugs its
-       keys - a raised remote (radius xl, the second shadow) at the start edge under the picture, not a band; 44 px keys with the first
-       shadow, the stream choice 40 px / 15 px bold with the chosen one a filled accent key; the player's state is a filled field in the
-       deck (the same slot as the old "playing through…" note, so the order of controls is unchanged); a camera that is down shows a
-       64 px ring with its reason in 15 px semibold */
-    .controls {
-      inline-size: fit-content;
-      max-inline-size: 100%;
-      margin-inline-end: auto;
-      padding: 10px 12px;
-      gap: 10px 14px;
-      border-color: transparent;
-      border-radius: var(--sw-r-xl);
-      /* loop 1: in the flat skins (tesla, Arx Infra, Arx Soft) a surface deck with a faint shadow melted into the page - the deck is a
-         7 % tone step in the heading ink, so it reads as a tray in every skin, light and dark, and the surface keys float on it */
-      background: color-mix(in srgb, var(--sw-heading) 7%, var(--sw-surface));
-      box-shadow: var(--sw-shadow-2);
-    }
-    .round {
-      gap: 8px;
-    }
-    .round button {
-      inline-size: 44px;
-      block-size: 44px;
-      background: var(--sw-surface);
-      box-shadow: var(--sw-shadow-1);
-    }
-    .round .q {
-      block-size: 40px;
-      padding-inline: 16px;
-      font-size: var(--sw-fs-lg);
-      font-weight: 800;
-      letter-spacing: -0.01em;
-    }
-    .round .transport {
-      background: var(--sw-surface-2);
-      border-radius: var(--sw-r-md);
-      padding: 3px;
-    }
-    .round .transport button {
-      block-size: 34px;
-      font-size: var(--sw-fs-md);
-      font-weight: var(--sw-fw-bold);
-      padding: 0 12px;
-      border-radius: var(--sw-r-sm);
-    }
-    .controls > .note {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      min-block-size: 32px;
-      padding: 0 14px;
-      border-radius: var(--sw-r-pill);
-      background: color-mix(in srgb, var(--sw-live) 20%, var(--sw-surface));
-      color: var(--sw-heading);
-      font-size: var(--sw-fs-sm);
-      font-weight: var(--sw-fw-bold);
-      white-space: nowrap;
-    }
-    .controls > .note::before {
-      content: '';
-      inline-size: 8px;
-      block-size: 8px;
-      border-radius: 50%;
-      background: var(--sw-live);
-      flex: none;
-    }
-    .controls[data-player='error'] > .note {
-      background: color-mix(in srgb, var(--sw-danger) 20%, var(--sw-surface));
-    }
-    .controls[data-player='error'] > .note::before {
-      background: var(--sw-danger);
-    }
-    .controls[data-player='connecting'] > .note {
-      background: color-mix(in srgb, var(--sw-stale) 22%, var(--sw-surface));
-    }
-    .controls[data-player='connecting'] > .note::before {
-      background: var(--sw-stale);
-    }
+    /* R5-LIVE-297 Fable pass: a camera that is down shows a 64 px ring with its reason in 15 px semibold. (The round key deck this
+       pass dressed is gone - CAMWALL-REDESIGN-2630 put the keys on the picture, screens/live-camera-frame-css.ts.) */
     .video.off .center {
       font-size: var(--sw-fs-md);
       font-weight: var(--sw-fw-semibold);
@@ -592,85 +374,8 @@ export const liveCameraStyles = [css`
       border-color: transparent;
       box-shadow: var(--sw-shadow-2);
     }
-    /* PLAYER-HA2612-2590 (the approved player mockup of 08.12): the digital zoom group (minus, the level, plus), the floating-window key
-       pressed while the video floats, the "screen stays on" mark and its panel's content. The keys keep the deck's own look. */
-    .round .zoomg {
-      display: inline-flex;
-      align-items: center;
-      block-size: calc(var(--sw-s-10) + var(--sw-s-1));
-      border: calc(var(--sw-s-1) * 0.25) solid var(--sw-border);
-      border-radius: var(--sw-r-pill);
-      background: var(--sw-surface);
-      box-shadow: var(--sw-shadow-1);
-    }
-    .round .zoomg button {
-      inline-size: auto;
-      min-inline-size: calc(var(--sw-s-10) + var(--sw-s-1));
-      block-size: 100%;
-      border: 0;
-      border-radius: var(--sw-r-pill);
-      background: transparent;
-      box-shadow: none;
-      color: var(--sw-heading);
-      font: inherit;
-    }
-    .round .zoomg .zv {
-      min-inline-size: calc(var(--sw-s-1) * 13.5);
-      padding-inline: var(--sw-s-1h);
-      font-weight: var(--sw-fw-bold);
-      font-variant-numeric: tabular-nums;
-      direction: ltr;
-    }
-    .round .zoomg button:disabled {
-      opacity: var(--sw-disabled-opacity, 0.45);
-      cursor: default;
-      box-shadow: none;
-    }
-    .round button[aria-pressed='true'] {
-      background: var(--sw-accent);
-      border-color: var(--sw-accent);
-      color: var(--sw-text-inverse);
-    }
-    .round .awake {
-      display: inline-flex;
-      align-items: center;
-      gap: calc(var(--sw-s-1) * 1.75);
-      inline-size: auto;
-      block-size: calc(var(--sw-s-10) + var(--sw-s-1));
-      padding: 0 var(--sw-s-3h);
-      border-radius: var(--sw-r-pill);
-      border-color: transparent;
-      background: var(--sw-success-soft);
-      color: var(--sw-success-text);
-      box-shadow: none;
-      font: inherit;
-      font-size: var(--sw-fs-sm);
-      font-weight: var(--sw-fw-semibold);
-      white-space: nowrap;
-    }
-    .round .awake:not([data-awake='on']) {
-      background: var(--sw-offline-soft);
-      color: var(--sw-offline-text, var(--sw-text-2));
-    }
-    /* the deck's key hover (surface, shadow) does not repaint the mark */
-    .round .awake:hover {
-      background: var(--sw-success-soft);
-      color: var(--sw-success-text);
-    }
-    .round .awake:not([data-awake='on']):hover {
-      background: var(--sw-offline-soft);
-      color: var(--sw-offline-text, var(--sw-text-2));
-    }
-    @media (max-width: 37.4375em) {
-      .round .awake {
-        inline-size: calc(var(--sw-s-10) + var(--sw-s-1));
-        padding: 0;
-        justify-content: center;
-      }
-      .round .awake .tx {
-        display: none;
-      }
-    }
+    /* PLAYER-HA2612-2590 (the approved player mockup of 08.12): the "screen stays on" panel's content. (The zoom group, the floating-window
+       key and the mark are keys on the picture / rows of "עוד" since CAMWALL-REDESIGN-2630.) */
     .pop-lead,
     .pop-fine {
       margin: 0;

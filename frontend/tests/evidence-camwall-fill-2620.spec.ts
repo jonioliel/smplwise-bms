@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { settle } from './helpers/settle';
+import { openWallMenu } from './helpers/wall-menu';
 
 // CAMWALL-FILL-2620 (owner 10.12, "כל המצלמות" with 63 cameras on a ~2000 px desktop, 2.61.0): three problems.
 //  1. The controls' row under the title hugged the far side with a large empty space at its start: in the stack mode the header kept the
@@ -201,26 +202,29 @@ test.describe('CAMWALL-FILL-2620: the controls at the start, pages of 64, tiles 
     }
   }
 
-  test('the per-page choice offers 56 and 64 within a live budget of 64, not within 16', async ({ page }, info) => {
+  // CAMWALL-REDESIGN-2630 (owner decisions 5, 6): the density keys 12 / 20 / 30 / 42 / "all" replaced the 56 / 64 steps; a page of up to 100
+  // plays live within the budget and shows refreshing stills beyond it, whatever the budget
+  test('the density keys end with "all 63" within a live budget of 64; the technical line in "עוד" says 64', async ({ page }, info) => {
     test.skip(info.project.name !== 'desktop', 'desktop toolbar');
     await page.setViewportSize({ width: 2000, height: 1000 });
     await openWall(page, { cams: 63, perPage: '48' });
-    await expect(page.locator('live-wall sw-camera-tile[data-cam]')).toHaveCount(48);
-    const dd = page.locator('live-wall sw-dropdown[data-wall-count-dd]');
-    const ids = await dd.evaluate((el) => ((el as unknown as { items: { id: string }[] }).items ?? []).map((i) => i.id));
-    expect(ids.slice(-3)).toEqual(['48', '56', '64']);
-    expect(await page.locator('live-wall .note').last().textContent()).toContain('64');
+    await expect(page.locator('live-wall sw-camera-tile[data-cam]')).toHaveCount(63); // an older stored 48 marks the next key up: all 63
+    const ids = await page.locator('live-wall [data-wall-density] [data-wall-density-key]').evaluateAll((els) => els.map((e) => e.getAttribute('data-wall-density-key')));
+    expect(ids).toEqual(['12', '20', '30', '42', 'all']);
+    const menu = await openWallMenu(page);
+    await expect(menu.locator('[data-wall-note]')).toContainText('64');
   });
 
-  test('a live budget of 16: no page above 48 is offered (a stored 64 shows pages of 48, nothing written)', async ({ page }, info) => {
+  test('a live budget of 16: "all 63" is still offered - 16 play live, the rest are refreshing stills (a stored 64 is not rewritten)', async ({ page }, info) => {
     test.skip(info.project.name !== 'desktop', 'desktop toolbar');
     await page.setViewportSize({ width: 2000, height: 1000 });
     await openWall(page, { cams: 63, perPage: '64', liveCap: 16 });
-    await expect(page.locator('live-wall sw-camera-tile[data-cam]')).toHaveCount(48);
-    const ids = await page.locator('live-wall sw-dropdown[data-wall-count-dd]').evaluate((el) => ((el as unknown as { items: { id: string }[] }).items ?? []).map((i) => i.id));
-    expect(ids).not.toContain('56');
-    expect(ids).not.toContain('64');
+    await expect(page.locator('live-wall sw-camera-tile[data-cam]')).toHaveCount(63);
+    const ids = await page.locator('live-wall [data-wall-density] [data-wall-density-key]').evaluateAll((els) => els.map((e) => e.getAttribute('data-wall-density-key')));
+    expect(ids).toContain('all');
     expect(await page.evaluate(() => localStorage.getItem('sw.wall.count'))).toBe('64');
+    const menu = await openWallMenu(page);
+    await expect(menu.locator('[data-wall-note]')).toContainText('מכסת זרמים 16');
   });
 
   test('"הצג את כל התמונה" (ui.wall_fill_screen=false): the 16:9 tiles of before, centred', async ({ page }, info) => {
@@ -236,11 +240,15 @@ test.describe('CAMWALL-FILL-2620: the controls at the start, pages of 64, tiles 
     expectReadableAndNoScroll(g);
   });
 
-  test('the phone keeps its grid: no filled tiles below 768 px', async ({ page }, info) => {
+  // CAMWALL-REDESIGN-2630 (owner: no page scroll on a control screen): the phone's rows share the room's height too (12 a page, 2 columns)
+  test('the phone: 12 tiles share the room in two columns, no page scroll', async ({ page }, info) => {
     test.skip(info.project.name !== 'mobile', 'the phone');
     await openWall(page, { cams: 12, perPage: '12' });
-    await expect(page.locator('live-wall .grid')).not.toHaveAttribute('data-wall-fill', '');
+    await expect(page.locator('live-wall .grid')).toHaveAttribute('data-wall-fill', '');
+    const xs = await page.locator('live-wall sw-camera-tile[data-cam]').evaluateAll((els) => new Set(els.map((e) => Math.round(e.getBoundingClientRect().left))).size);
+    expect(xs, 'two columns').toBe(2);
     const t = (await page.locator('live-wall sw-camera-tile[data-cam]').first().boundingBox())!;
-    expect(Math.abs(t.width / t.height - 16 / 9)).toBeLessThanOrEqual(0.02);
+    expect(t.height, 'a readable row').toBeGreaterThanOrEqual(48);
+    expect(await page.evaluate(() => document.scrollingElement!.scrollHeight - innerHeight)).toBeLessThanOrEqual(1);
   });
 });

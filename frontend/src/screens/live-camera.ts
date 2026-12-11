@@ -58,6 +58,25 @@ import { changeText } from '../i18n/bidi';
 import { fx } from '../i18n/frigate-text';
 import { timeText } from '../api/day-format';
 import { liveCameraStyles } from './live-camera-css';
+import { camToolbarStyles } from './cam-toolbar-css';
+import { liveCameraFrameStyles } from './live-camera-frame-css';
+import '../components/sw-drawer';
+import '../components/sw-segmented';
+import '../components/sw-timeline';
+import type { SegmentOption, SegmentedChange } from '../components/sw-segmented';
+import type { IconName } from '../components/sw-icon';
+import { PhoneWidth } from '../shell/phone';
+import { EVENT_LABEL, cameraEvents, markerKind, thumbnailUrl } from '../api/events';
+import { dateInZone, minuteInZone, recordingsForDay } from '../api/recordings';
+import { apiBlob } from '../api/client';
+import { saveBlob } from '../api/download';
+import { demoSegments } from '../fixtures/catalog';
+import { readOrigin } from './wall-context';
+import { swipeStep } from './wall-paging';
+import { FRAME, backTarget, besideCameras, besideKind, cameraForm, cameraKeyStep, dayEvents, daySpans, phoneBesideRows, pictureBox, ownsArrowKeys, recordingTarget, sidePanelFit, stackedBeside, stackedReserve, stepOrder, stripFit, type CameraForm, type DayEvent } from './camera-frame';
+
+/** characters a file name may not hold (the snapshot's name is the camera's); built from a string so the i18n scan reads the file */
+const FILE_UNSAFE = new RegExp('[\\\\/:*?\\x22<>|]+', 'g');
 
 /**
  * SC08 — live camera view (board 1 screen 5). With a backend: real stream through the relay
@@ -175,7 +194,10 @@ export class LiveCamera extends LitElement {
     this.playerTransport = '';
     this.zoomZ = 1;
     this.pipOn = false;
-    this.wakeOpen = false;
+    this.menuOpen = false;
+    this.day = null;
+    this.muted = true;
+    this.snapBusy = false;
     if (isApi()) this.loading = true; // load() follows in updated(); no frame of the old camera's settings in between
   }
 
@@ -702,26 +724,53 @@ export class LiveCamera extends LitElement {
   @state() private castNote = '';
   private castWatch = new CastWatch(this);
   private castNoteTimer = 0;
-  @query('[data-cast-button]') private castBtn?: HTMLElement;
   /** PLAYER-HA2612-2590 (owner decisions 08.12): the digital zoom level shown by the zoom group, the floating window, and the screen kept
    * on while watching (decision 5: on by default, an off switch per device) */
   @state() private zoomZ = 1;
   @state() private pipOn = false;
   @state() private wakePref = keepAwakePref();
-  @state() private wakeOpen = false;
   private wake = new WakeKeeper(
     typeof navigator === 'undefined' ? null : (navigator as unknown as WakeNavigatorLike),
     typeof document === 'undefined' ? null : (document as unknown as WakeDocumentLike),
     () => this.requestUpdate(),
   );
-  @query('[data-awake]') private awakeBtn?: HTMLElement;
 
-  static styles = liveCameraStyles;
+  // ---- CAMWALL-REDESIGN-2630 step 2: the frame (screens/camera-frame.ts, live-camera-frame-css.ts)
+  private readonly phone = new PhoneWidth(this);
+  /** decision 13: the settings drawer */
+  @state() private gear = false;
+  /** "עוד" */
+  @state() private menuOpen = false;
+  @state() private menuAnchor: HTMLElement | null = null;
+  /** the frame's measured height and the picture column's width (the screen never scrolls) */
+  /** w, h: the picture column's width and the frame's height; fw: the whole frame's width (the column plus what is beside it) */
+  @state() private box = { w: 0, h: 0, fw: 0 };
+  @state() private floors: { id: string; name: string }[] = [];
+  /** decision 16: the camera's day - recorded spans and events on the installation's wall clock; null until read (or nothing to read) */
+  @state() private day: { camId: string; date: string; tz: string; spans: ReturnType<typeof daySpans>; events: DayEvent[]; hasRec: boolean; hasEvents: boolean } | null = null;
+  @state() private nowMs = Date.now();
+  @state() private muted = true;
+  @state() private snapBusy = false;
+  private dayTimer = 0;
+  private frameRo?: ResizeObserver;
+  private frameRaf = 0;
+  /** the installation's zone once a day answer named it (the browser's zone until then) */
+  private zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+
+  static styles = [...liveCameraStyles, camToolbarStyles, liveCameraFrameStyles];
 
   connectedCallback() {
     super.connectedCallback();
     this.wake.attach();
     void this.load();
+    window.addEventListener('resize', this.measureSoon);
+    window.addEventListener('keydown', this.onStepKey); // step 4: previous / next by the keyboard
+    this.frameRo = new ResizeObserver(this.measureSoon);
+    // the day timeline follows the clock: the "now" mark every minute, the day's spans and events with it
+    this.dayTimer = window.setInterval(() => {
+      this.nowMs = Date.now();
+      void this.loadDay();
+    }, 60_000);
     if (this.hasUpdated && this.rec?.active) void this.loadRecord(); // re-attached: the poll stopped in disconnectedCallback
   }
 
@@ -732,6 +781,14 @@ export class LiveCamera extends LitElement {
     this.recTimer = 0;
     this.castNoteTimer = 0;
     this.wake.detach(); // PLAYER-HA2612-2590: leaving the camera gives the screen back its own behaviour
+    window.removeEventListener('resize', this.measureSoon);
+    window.removeEventListener('keydown', this.onStepKey);
+    this.swipeFrom = null;
+    this.frameRo?.disconnect();
+    this.frameRo = undefined;
+    cancelAnimationFrame(this.frameRaf);
+    window.clearInterval(this.dayTimer);
+    this.dayTimer = 0;
     super.disconnectedCallback();
   }
 
@@ -756,6 +813,10 @@ export class LiveCamera extends LitElement {
     }
     if (changed.has('cam') && this.cam && isApi() && !this.cam.standalone && (!this.caps || this.caps.camera_id !== this.cam.id)) void this.loadCaps();
     if (changed.has('cam') && this.cam) void this.loadCastTargets();
+    if (changed.has('cam') && this.cam && (!this.day || this.day.camId !== this.cam.id)) void this.loadDay();
+    const page = this.renderRoot.querySelector('sw-page');
+    if (page) this.frameRo?.observe(page);
+    this.measureSoon();
   }
 
   private async loadZones(refresh = false) {
@@ -945,6 +1006,7 @@ export class LiveCamera extends LitElement {
         const [list, settings] = await Promise.all([listCameras(), productSettings()]);
         if (gen !== this.camGen) return; // the route moved on to another camera; its own load() fills the screen
         this.cams = list.cameras;
+        this.floors = list.floors ?? [];
         this.cam = list.cameras.find((c) => c.id === this.cameraId) ?? null;
         this.canConfigure = list.can_sync;
         this.settings = settings;
@@ -1002,115 +1064,455 @@ export class LiveCamera extends LitElement {
     this.zoomZ = e.detail.z;
   };
 
-  /** The zoom group (owner decision 6: up to x6): minus, the level (a press goes back to the whole picture), plus. It replaces the PTZ
-   * zoom pair of the demo, which had no action. */
-  private renderZoomGroup() {
-    const z = this.zoomZ;
-    return html`<span class="zoomg" role="group" aria-label=${tr('הגדלה')} data-zoom-group>
-      <button type="button" data-zoom-out aria-label=${tr('הקטן')} ?disabled=${!isZoomed({ z, tx: 0, ty: 0 })} @click=${() => this.zoomTarget()?.zoomBy(1 / ZOOM_BUTTON_STEP)}><sw-icon name="minus" size=${16}></sw-icon></button>
-      <button type="button" class="zv" data-zoom-value title=${tr('חזרה לתמונה המלאה')} aria-label=${`${tr('חזרה לתמונה המלאה')} (${zoomLabel(z)})`} @click=${() => this.zoomTarget()?.reset()}>${zoomLabel(z)}</button>
-      <button type="button" data-zoom-in aria-label=${tr('הגדל')} ?disabled=${z >= ZOOM_MAX - 0.01} @click=${() => this.zoomTarget()?.zoomBy(ZOOM_BUTTON_STEP)}><sw-icon name="plus" size=${16}></sw-icon></button>
-    </span>`;
-  }
-
-  /** The floating window's button: drawn only where the browser can float this video (no dead control). */
-  private renderPipButton() {
-    if (!this.player?.canPip && !this.pipOn) return nothing;
-    return html`<button type="button" data-pip-button title=${tr('חלון צף')} aria-label=${tr('חלון צף')} aria-pressed=${this.pipOn ? 'true' : 'false'} @click=${() => void this.player?.togglePip()}><sw-icon name="pip" size=${16}></sw-icon></button>`;
-  }
-
-  /** Decision 5: the mark "the screen stays on" (green), grey when switched off or when this browser cannot keep the screen on; a press
-   * opens a short explanation with the off switch. */
-  private renderAwake() {
-    const view = wakeView(this.wakePref, this.wake.supported, this.wake.refused);
-    const text = view === 'on' ? tr('המסך נשאר דלוק') : tr('המסך עלול לכבות');
-    return html`<button type="button" class="awake" data-awake=${view} aria-haspopup="dialog" aria-expanded=${this.wakeOpen ? 'true' : 'false'} aria-label=${text} @click=${() => (this.wakeOpen = !this.wakeOpen)}><sw-icon name="awake" size=${16}></sw-icon><span class="tx">${text}</span></button>`;
-  }
-
-  private renderAwakePop() {
-    return html`<sw-player-pop .open=${this.wakeOpen} .anchor=${this.awakeBtn ?? null} heading=${tr('המסך נשאר דלוק')} data-awake-pop @pop-close=${() => (this.wakeOpen = false)}>
-      ${this.wakeOpen
-        ? html`<p class="pop-lead">${tr('כל עוד הווידאו מנגן, המסך לא יכבה ולא יינעל. כשעוצרים את הווידאו או עוברים למסך אחר, המסך חוזר להתנהג כרגיל.')}</p>
-            <label class="pop-switch"><span>${tr('להשאיר את המסך דלוק בזמן צפייה')}</span><sw-toggle labelHidden in-label label=${tr('להשאיר את המסך דלוק בזמן צפייה')} data-awake-switch .checked=${this.wakePref} @change=${(e: Event) => this.setWake(toggled(e))}></sw-toggle></label>
-            <p class="pop-fine">${this.wake.supported ? tr('בדפדפן שלא תומך בזה הסימון מוצג באפור: "המסך עלול לכבות".') : tr('הדפדפן הזה לא מאפשר להשאיר את המסך דלוק, ולכן הסימון אפור.')}</p>`
-        : nothing}
-    </sw-player-pop>`;
-  }
-
   private setWake(on: boolean) {
     this.wakePref = on;
     setKeepAwakePref(on);
   }
 
-  private renderApi() {
-    const cam = this.cam;
-    if (this.loading) return html`<sw-state-panel state="loading"></sw-state-panel>`;
-    if (this.error) return html`<sw-state-panel state="error" hint=${this.error} actionLabel=${tr('נסה שוב')} @action=${() => this.load()}></sw-state-panel>`;
-    if (!cam) return html`<sw-state-panel state="forbidden" heading=${tr('המצלמה לא זמינה')} hint=${tr('המצלמה לא נמצאה או שאין לך הרשאת צפייה בה.')}></sw-state-panel>`;
-    const canView = cam.can_view_live !== false && cam.status !== 'offline';
-    const pane = cameraPane(cam, webrtcServer()); // EVIDENCE-CAMERAS-2412: no video server - the notice also over a stale offline status
-    const poster = snapshotUrl(cam.id, this.posterBust);
-    const stream = cam.stream;
-    const remote = remoteVideoFor(this.transport);
-    const plan = playerPlan(this.profile, cam.encoding, this.transport);
-    const zoomable = pane === 'still' || pane === 'player';
-    return html`<div class="stage"><div class="stage-main"><div class="vbox">
-      <div class="video ${pane === 'off' ? 'off' : ''}" @zoom-change=${this.onZoom}>
-        ${pane === 'still'
-          ? html`<sw-camera-tile data-live-still name=${cam.name} state="live" cameraId=${cam.id} poster=${snapshotUrl(cam.id)} .stillRefresh=${cam.still_refresh_s ?? 10} noDemo zoomable arrival="full"></sw-camera-tile>`
-          : pane === 'webrtc_required' // NVRLESS-CAMERAS-2411 (owner, 08.11): no video server - say so instead of an empty player
-          ? html`<div class="center" data-webrtc-required><div><sw-icon name="camera" size=${32}></sw-icon><span>${WEBRTC_REQUIRED_TEXT}</span> <a href=${WEBRTC_SETTINGS_HREF}>${WEBRTC_SETTINGS_LABEL}</a></div></div>`
-          : pane === 'player'
-          ? html`<sw-live-player .cameraId=${cam.id} .profile=${this.profile} .mode=${this.transport} .plan=${plan.plan} .preferred=${plan.preferred} .gop=${plan.gop} .encoding=${cam.encoding ?? null} .poster=${poster} zoomable arrival="full" canEconomy @player-status=${this.onPlayer} @player-pip=${(e: CustomEvent<{ active: boolean }>) => (this.pipOn = e.detail.active)} @player-economy=${() => (this.profile = 'sub')}></sw-live-player>`
-          : html`<div class="center"><div><sw-icon name="offline" size=${32}></sw-icon><span data-camera-off-reason>${cam.recorder_enabled === false ? tr('המקליט של המצלמה מושבת') : cam.status === 'offline' && cam.video_source === 'manual' ? cst('offline') : cam.status === 'offline' ? tr('המצלמה מנותקת מהמקליט (לפי הסנכרון האחרון)') : tr('אין הרשאת צפייה חיה במצלמה זו')}</span></div></div>`}
-      </div></div>
-      ${canView && cam.live_kind === 'still' ? html`<div class="note" data-live-still-note>${fx().live.stillExplain.replace('{n}', String(cam.still_refresh_s ?? 10))}</div>` : nothing}
-      <div class="controls" data-player=${this.playerStatus === 'playing' ? 'playing' : this.playerStatus === 'error' ? 'error' : 'connecting'}>
-        <div class="round" role="group" aria-label=${tr('פקדי מצלמה')}>
-          <button title=${tr('רענון תמונה')} aria-label=${tr('רענון תמונה')} @click=${() => (this.posterBust = Date.now())}><sw-icon name="aperture" size=${16}></sw-icon></button>
-          <button title=${tr('מסך מלא')} aria-label=${tr('מסך מלא')} ?disabled=${this.playerStatus !== 'playing'} @click=${() => this.player?.fullscreen()}><sw-icon name="expand" size=${16}></sw-icon></button>
-          ${pane === 'player' ? this.renderPipButton() : nothing}
-          ${this.castShown ? html`<button type="button" data-cast-button title=${heT('cast.button')} aria-label=${heT('cast.button')} aria-haspopup="dialog" aria-expanded=${this.castOpen ? 'true' : 'false'} @click=${() => (this.castOpen = !this.castOpen)}><sw-icon name="cast" size=${16}></sw-icon></button>` : nothing}
-          <button title=${tr('התחבר מחדש')} aria-label=${tr('התחבר מחדש')} @click=${() => this.player?.reconnect()}><sw-icon name="refresh" size=${16}></sw-icon></button>
-          ${zoomable ? this.renderZoomGroup() : nothing}
-          <button class="q ${this.profile === 'main' ? 'on' : ''}" @click=${() => (this.profile = 'main')}>${tr('ראשי')}</button>
-          <button class="q ${this.profile === 'sub' ? 'on' : ''}" @click=${() => (this.profile = 'sub')}>${tr('משני')}</button>
-          <div class="transport" role="group" aria-label=${tr('תעבורה')} data-transport-choice=${this.transport}>
-            ${(['auto', 'webrtc', 'mse'] as Transport[]).map((t) => html`<button class=${this.transport === t ? 'on' : ''} aria-pressed=${String(this.transport === t)} @click=${() => this.setTransport(t)}>${t === 'auto' ? tr('אוטומטי') : t === 'webrtc' ? 'WebRTC' : 'MSE'}</button>`)}
-          </div>
-          ${cachedVideoPolicy()?.source === 'personal' ? html`<span class="note" data-transport-own>${tr('ברירת המחדל של המערכת:')} ${transportLabel(cachedVideoPolicy()?.installation ?? this.settings?.['media.transport_default'] ?? TRANSPORT_DEFAULT)}</span>` : nothing}
-          ${remote && this.settings?.['media.video_notices'] === 'true'
-            ? html`<span class="note" data-remote-video-policy>${tr('גישה מרחוק:')} ${this.transport === 'mse' ? tr('MSE בלבד') : this.transport === 'webrtc' ? tr('WebRTC בלבד · בלי MSE') : `${tr('WebRTC תחילה')} · ${remote.mseFallback ? tr('MSE רק כמוצא אחרון') : tr('בלי MSE')}`}</span>`
-            : nothing}
-          ${zoomable ? this.renderAwake() : nothing}
-        </div>
-        ${this.playerStatus === 'playing' && this.settings?.['media.video_notices'] !== 'true' ? nothing : html`<div class="note">${this.playerStatus === 'playing' ? tr('מנגן דרך {transport}', { transport: this.playerTransport === 'webrtc' ? 'WebRTC' : 'MSE' }) : this.playerStatus === 'error' ? tr('הזרם לא זמין') : this.playerStatus === 'ended' ? tr('הסתיים') : tr('מתחבר…')}</div>`}
-      </div>
-      ${this.renderCast(cam)}
-      ${zoomable ? this.renderAwakePop() : nothing}
-      </div><div class="stage-side">
-      <frigate-camera-control camera-id=${cam.id} recorder-id=${cam.recorder_id} data-live-frigate-control></frigate-camera-control>
-      ${this.renderSettingsAccordion(cam, stream)}
-    </div></div>`;
+  // ------------------------------------------------------------------ CAMWALL-REDESIGN-2630 step 2: the frame
+
+  private measureSoon = () => {
+    cancelAnimationFrame(this.frameRaf);
+    this.frameRaf = requestAnimationFrame(this.measure);
+  };
+
+  /** The frame ends at the window's bottom (a control screen never scrolls): its height is what is left under its top edge, less the
+   * page's own bottom padding and, on a phone, the bottom navigation the shell's main area ends at. */
+  private measure = () => {
+    const fit = this.renderRoot.querySelector<HTMLElement>('[data-fit]');
+    if (!fit) return;
+    const pad = this.phone.matches ? 16 + this.bottomNavReserve() : 24;
+    const h = Math.max(240, Math.floor(window.innerHeight - fit.getBoundingClientRect().top - pad));
+    const main = fit.querySelector<HTMLElement>('[data-main]');
+    const w = Math.floor((main ?? fit).clientWidth);
+    const fw = Math.floor(fit.clientWidth);
+    if (h !== this.box.h || w !== this.box.w || fw !== this.box.fw) this.box = { w, h, fw };
+  };
+
+  private bottomNavReserve(): number {
+    if (!this.phone.matches) return 0;
+    const root = this.getRootNode() as ShadowRoot | Document;
+    const under = root.elementsFromPoint?.(window.innerWidth / 2, window.innerHeight - 6) ?? [];
+    const nav = under.find((el) => el !== this && !this.contains(el) && (el.localName === 'nav' || getComputedStyle(el).position === 'fixed'));
+    return nav ? Math.max(0, window.innerHeight - nav.getBoundingClientRect().top) : 0;
   }
 
-  /** CR-028: the status line of MY cast of this camera (screen, countdown, stop) and the picker. Nothing is drawn when the person cannot cast. */
-  private renderCast(cam: Camera) {
+  /** a refused read is not asked again for this camera (events.read / the recording search belong to other roles too) */
+  private dayDenied = { rec: false, ev: false };
+  private recReadAt = 0;
+
+  /** Decision 16: the camera's recorded spans and events of today. The events follow every minute; the recording search asks the
+   * recorder itself, so it is read once and then every five minutes. A camera without a recorder has neither. */
+  private async loadDay() {
+    const cam = this.cam;
+    if (!cam || !isApi() || cam.standalone || cam.id !== this.cameraId || document.hidden) return;
+    const gen = this.camGen;
+    const prev = this.day && this.day.camId === cam.id ? this.day : null;
+    const wantRec = !this.dayDenied.rec && (!prev || Date.now() - this.recReadAt >= 5 * 60_000);
+    const wantEv = !this.dayDenied.ev && canAnywhere('events.read');
+    const read = async (zone: string) => {
+      const date = dateInZone(new Date(), zone);
+      const [rec, ev] = await Promise.all([
+        wantRec ? recordingsForDay(cam.id, date).catch(() => ((this.dayDenied.rec = true), null)) : null,
+        wantEv ? cameraEvents(cam.id, date).catch(() => ((this.dayDenied.ev = true), null)) : null,
+      ]);
+      return { date, rec, ev };
+    };
+    let r = await read(this.zone);
+    const tz = r.rec?.timezone || r.ev?.timezone || this.zone;
+    if (tz !== this.zone) {
+      this.zone = tz;
+      if (dateInZone(new Date(), tz) !== r.date) r = await read(tz); // the browser's day is not the installation's day
+    }
+    if (gen !== this.camGen) return;
+    if (r.rec) this.recReadAt = Date.now();
+    const same = prev && prev.date === r.date ? prev : null;
+    this.nowMs = Date.now();
+    this.day = {
+      camId: cam.id,
+      date: r.date,
+      tz,
+      spans: r.rec ? daySpans(r.rec.segments, r.date, tz, minuteInZone(new Date(), tz)) : (same?.spans ?? []),
+      events: r.ev ? dayEvents(r.ev.events, r.date, tz) : (same?.events ?? []),
+      hasRec: !!r.rec || !!same?.hasRec,
+      hasEvents: !!r.ev || !!same?.hasEvents,
+    };
+  }
+
+  private get form(): CameraForm {
+    return this.phone.matches ? 'phone' : cameraForm(window.innerWidth);
+  }
+
+  /** Decisions 14 and 18: the wall this camera was opened from (its address, its order). */
+  private originFor(id: string) {
+    const o = readOrigin();
+    return o && o.ids.includes(id) ? o : null;
+  }
+
+  private goCamera(id: string) {
+    if (id) navigate(`/live/cameras/${id}`);
+  }
+
+  // ------------------------------------------------------------------ step 4: previous / next by the keyboard and by a swipe
+
+  /** The step order of the camera on screen (the wall it came from; every camera otherwise); null with one camera. */
+  private stepNow() {
+    if (!isApi()) return stepOrder(this.originFor(this.cameraId), demoWall, this.cameraId);
+    return this.cam ? stepOrder(this.originFor(this.cam.id), this.cams, this.cam.id) : null;
+  }
+
+  private get rtl(): boolean {
+    return getComputedStyle(this).direction === 'rtl';
+  }
+
+  /** nothing may take the step while something of the screen is open over the picture, or while the picture is enlarged */
+  private get stepBlocked(): boolean {
+    return this.menuOpen || this.gear || this.castOpen || this.mapTicket || this.renameTo !== null || !!document.fullscreenElement || this.zoomZ > 1.01;
+  }
+
+  /** The arrow keys (by the page's direction) and Page Up / Page Down step to the previous / next camera. Never while a field, a
+   * choice, the timeline, a menu, the drawer or a dialog has the focus (the arrows are theirs), and never with a modifier key. */
+  private onStepKey = (e: KeyboardEvent) => {
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const dir = cameraKeyStep(e.key, this.rtl);
+    if (!dir || this.stepBlocked) return;
+    if (e.composedPath().some((n) => n instanceof HTMLElement && ownsArrowKeys({ tag: n.localName, role: n.getAttribute('role'), editable: n.isContentEditable }))) return;
+    const step = this.stepNow();
+    if (!step) return;
+    e.preventDefault();
+    this.goCamera(dir > 0 ? step.next : step.prev);
+  };
+
+  /** a one-finger (or pen) drag that started on the picture, and how many pointers are down (a pinch is never a swipe) */
+  private swipeFrom: { x: number; y: number; id: number } | null = null;
+  private swipePointers = 0;
+
+  private onSwipeStart = (e: PointerEvent) => {
+    if (e.pointerType === 'mouse') return;
+    this.swipePointers += 1;
+    const onKey = e.composedPath().some((n) => n instanceof HTMLElement && (n.localName === 'button' || n.localName === 'a' || n.classList.contains('vbar') || n.classList.contains('vtop')));
+    this.swipeFrom = this.swipePointers === 1 && !onKey && !this.stepBlocked ? { x: e.clientX, y: e.clientY, id: e.pointerId } : null;
+  };
+
+  /** A sideways swipe on the picture is the next / previous camera, in the direction the wall's pages turn (swipeStep). */
+  private onSwipeEnd = (e: PointerEvent) => {
+    if (e.pointerType === 'mouse') return;
+    this.swipePointers = Math.max(0, this.swipePointers - 1);
+    const from = this.swipeFrom;
+    this.swipeFrom = null;
+    if (!from || from.id !== e.pointerId || this.stepBlocked) return;
+    const dir = swipeStep(e.clientX - from.x, e.clientY - from.y, this.rtl);
+    const step = dir ? this.stepNow() : null;
+    if (step) this.goCamera(dir > 0 ? step.next : step.prev);
+  };
+
+  private onSwipeCancel = (e: PointerEvent) => {
+    if (e.pointerType === 'mouse') return;
+    this.swipePointers = Math.max(0, this.swipePointers - 1);
+    this.swipeFrom = null;
+  };
+
+  /** Where the camera is: the floor it is placed on ('' for a camera that is not placed). */
+  private placeOf(cam: Camera): string {
+    return (cam.floor_ids ?? []).map((f) => this.floors.find((x) => x.id === f)?.name).find((n) => !!n) ?? '';
+  }
+
+  /** The previous / next keys of the toolbar: "מצלמה 3 מתוך 28" between two arrows, in the order of the wall the camera came from. */
+  private renderPager(step: ReturnType<typeof stepOrder>) {
+    if (!step) return nothing;
+    return html`<div slot="actions" class="pager tb" role="group" aria-label=${tr('מעבר בין מצלמות')} data-camera-pager>
+      <button type="button" class="pg" data-camera-prev aria-label=${tr('המצלמה הקודמת')} title=${tr('המצלמה הקודמת')} @click=${() => this.goCamera(step.prev)}><sw-icon name="chevronBack" size=${18}></sw-icon></button>
+      <span class="pgtext" data-camera-count>${tr('מצלמה {n} מתוך {total}', { n: step.index, total: step.total })}</span>
+      <button type="button" class="pg" data-camera-next aria-label=${tr('המצלמה הבאה')} title=${tr('המצלמה הבאה')} @click=${() => this.goCamera(step.next)}><sw-icon name="chevron" size=${18}></sw-icon></button>
+    </div>`;
+  }
+
+  /** The toolbar's keys of every form: live / recordings, the pager (not on a phone - its arrows are on the picture), settings, "עוד". */
+  private renderToolbar(o: { recordings: string | null; step: ReturnType<typeof stepOrder>; settings: boolean }) {
+    const modes: SegmentOption[] = [
+      { value: 'live', label: tr('חי'), attrs: { 'data-camera-mode-key': 'live' } },
+      { value: 'rec', label: tr('הקלטות'), attrs: { 'data-camera-mode-key': 'rec' } },
+    ];
+    const phone = this.phone.matches;
+    return html`
+      ${o.recordings !== null
+        ? html`<sw-segmented slot="actions" class="tb" size="sm" data-camera-mode label=${tr('מצב צפייה')} .options=${modes} value="live"
+            @change=${(e: CustomEvent<SegmentedChange>) => { if (e.detail.value === 'rec') navigate('/investigate/playback', o.recordings ? { camera: o.recordings } : undefined); }}></sw-segmented>`
+        : nothing}
+      ${phone ? html`<span slot="actions" class="sp"></span>` : this.renderPager(o.step)}
+      ${o.settings
+        ? html`<button slot="actions" type="button" class="tbkey" data-camera-settings aria-label=${tr('הגדרות מצלמה')} title=${tr('הגדרות מצלמה')} aria-haspopup="dialog" aria-expanded=${String(this.gear)} @click=${() => (this.gear = !this.gear)}><sw-icon name="system" size=${18}></sw-icon></button>`
+        : nothing}
+      <button slot="actions" type="button" class="tbkey" data-camera-more aria-label=${tr('עוד')} title=${tr('עוד')} aria-haspopup="dialog" aria-expanded=${String(this.menuOpen)}
+        @click=${(e: Event) => { this.menuAnchor = e.currentTarget as HTMLElement; this.menuOpen = !this.menuOpen; }}><sw-icon name="more" size=${18}></sw-icon></button>`;
+  }
+
+  /** a row of "עוד"; `go` = it leads to another screen (a chevron), otherwise it acts in place */
+  private menuGo(icon: IconName, label: string, attr: string, run: () => void, go = true) {
+    return html`<button type="button" class="mrow" data-camera-menu-item=${attr} @click=${() => { this.menuOpen = false; run(); }}><span><sw-icon name=${icon} size=${16}></sw-icon>${label}</span>${go ? html`<sw-icon name="chevron" size=${14}></sw-icon>` : nothing}</button>`;
+  }
+
+  /** Decision 15, "עוד": quality, transport, the screen stays on, refresh, cast to a screen, show on the map (and a ticket about the
+   * camera, where tickets are on); the technical lines at the bottom, as on the wall. */
+  private renderMenu(cam: Camera, pane: string, floorId: string) {
+    const close = () => (this.menuOpen = false);
+    const quality: SegmentOption[] = [
+      { value: 'main', label: tr('ראשי'), attrs: { 'data-quality-key': 'main' } },
+      { value: 'sub', label: tr('משני'), attrs: { 'data-quality-key': 'sub' } },
+    ];
+    const transport: SegmentOption[] = (['auto', 'webrtc', 'mse'] as Transport[]).map((t) => ({ value: t, label: t === 'auto' ? tr('אוטומטי') : t === 'webrtc' ? 'WebRTC' : 'MSE', attrs: { 'data-transport-key': t } }));
+    const zoomable = pane === 'still' || pane === 'player';
+    const view = wakeView(this.wakePref, this.wake.supported, this.wake.refused);
+    const remote = remoteVideoFor(this.transport);
+    const notices = this.settings?.['media.video_notices'] === 'true';
+    const canView = cam.can_view_live !== false && cam.status !== 'offline';
+    return html`<sw-player-pop .open=${this.menuOpen} .anchor=${this.menuAnchor} heading=${tr('עוד')} data-camera-menu @pop-close=${close}>
+      ${this.menuOpen
+        ? html`<div class="menu">
+            <div class="mrow"><span><sw-icon name="aperture" size=${16}></sw-icon>${tr('איכות')}</span><sw-segmented size="sm" label=${tr('איכות')} data-quality .options=${quality} .value=${this.profile} @change=${(e: CustomEvent<SegmentedChange>) => (this.profile = e.detail.value === 'sub' ? 'sub' : 'main')}></sw-segmented></div>
+            <div class="mrow"><span><sw-icon name="signal" size=${16}></sw-icon>${tr('תעבורה')}</span><sw-segmented size="sm" label=${tr('תעבורה')} data-transport-choice=${this.transport} .options=${transport} .value=${this.transport} @change=${(e: CustomEvent<SegmentedChange>) => this.setTransport(e.detail.value as Transport)}></sw-segmented></div>
+            ${zoomable
+              ? html`<div class="mrow" data-awake=${view}><span><sw-icon name="awake" size=${16}></sw-icon>${view === 'on' ? tr('המסך נשאר דלוק') : tr('המסך עלול לכבות')}</span><sw-toggle size="sm" labelHidden label=${tr('להשאיר את המסך דלוק בזמן צפייה')} data-awake-switch .checked=${this.wakePref} @change=${(e: Event) => this.setWake(toggled(e))}></sw-toggle></div>`
+              : nothing}
+            <hr />
+            ${this.menuGo('refresh', tr('רענון תמונה'), 'refresh', () => { this.posterBust = Date.now(); this.player?.reconnect(); }, false)}
+            ${this.castShown ? html`<button type="button" class="mrow" data-cast-button data-camera-menu-item="cast" aria-haspopup="dialog" @click=${() => { close(); this.castOpen = true; }}><span><sw-icon name="cast" size=${16}></sw-icon>${heT('cast.button')}</span><sw-icon name="chevron" size=${14}></sw-icon></button>` : nothing}
+            ${floorId ? this.menuGo('map', tr('הצגה במפה'), 'map', () => navigate(`/explore/floors/${floorId}`)) : nothing}
+            ${mapTicketsOn() ? html`<button type="button" class="mrow" data-camera-ticket data-camera-menu-item="ticket" @click=${() => { close(); this.mapTicket = true; }}><span><sw-icon name="plus" size=${16}></sw-icon>${mapCreateLabel()}</span><sw-icon name="chevron" size=${14}></sw-icon></button>` : nothing}
+            <hr />
+            ${zoomable ? html`<p class="note" data-awake-note>${this.wake.supported ? tr('כל עוד הווידאו מנגן, המסך לא יכבה ולא יינעל.') : tr('הדפדפן הזה לא מאפשר להשאיר את המסך דלוק, ולכן הסימון אפור.')}</p>` : nothing}
+            ${pane === 'player' && (this.playerStatus !== 'playing' || notices)
+              ? html`<p class="note" data-player-note>${this.playerStatus === 'playing' ? tr('מנגן דרך {transport}', { transport: this.playerTransport === 'webrtc' ? 'WebRTC' : 'MSE' }) : this.playerStatus === 'error' ? tr('הזרם לא זמין') : this.playerStatus === 'ended' ? tr('הסתיים') : tr('מתחבר…')}</p>`
+              : nothing}
+            ${cachedVideoPolicy()?.source === 'personal' ? html`<p class="note" data-transport-own>${tr('ברירת המחדל של המערכת:')} ${transportLabel(cachedVideoPolicy()?.installation ?? this.settings?.['media.transport_default'] ?? TRANSPORT_DEFAULT)}</p>` : nothing}
+            ${remote && notices
+              ? html`<p class="note" data-remote-video-policy>${tr('גישה מרחוק:')} ${this.transport === 'mse' ? tr('MSE בלבד') : this.transport === 'webrtc' ? tr('WebRTC בלבד · בלי MSE') : `${tr('WebRTC תחילה')} · ${remote.mseFallback ? tr('MSE רק כמוצא אחרון') : tr('בלי MSE')}`}</p>`
+              : nothing}
+            ${canView && cam.live_kind === 'still' ? html`<p class="note" data-live-still-note>${fx().live.stillExplain.replace('{n}', String(cam.still_refresh_s ?? 10))}</p>` : nothing}
+          </div>`
+        : nothing}
+    </sw-player-pop>`;
+  }
+
+  /** Decision 15: a still of the picture, saved by the browser (the camera's current snapshot from the server). */
+  private async saveSnapshot(cam: Camera) {
+    if (this.snapBusy) return;
+    this.snapBusy = true;
+    try {
+      const r = await apiBlob(`cameras/${encodeURIComponent(cam.id)}/snapshot.jpg?t=${Date.now()}`);
+      const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+      saveBlob(r.blob, `${(cam.alias || cam.name || 'camera').replace(FILE_UNSAFE, '_')}-${stamp}.jpg`);
+    } catch (err) {
+      this.flashCast(describeError(err));
+    } finally {
+      this.snapBusy = false;
+    }
+  }
+
+  private toggleAudio() {
+    this.player?.toggleMute();
+    this.muted = this.player?.muted ?? true;
+  }
+
+  /** The zoom group (owner decision 6: up to x6): minus, the level (a press goes back to the whole picture), plus. */
+  private renderZoomGroup(size = 18) {
+    const z = this.zoomZ;
+    const stepOut = 1 / ZOOM_BUTTON_STEP;
+    return html`<span role="group" style="display:contents" aria-label=${tr('הגדלה')} data-zoom-group>
+      <button type="button" data-zoom-out title=${tr('הקטן')} aria-label=${tr('הקטן')} ?disabled=${!isZoomed({ z, tx: 0, ty: 0 })} @click=${() => this.zoomTarget()?.zoomBy(stepOut)}><sw-icon name="minus" size=${size}></sw-icon></button>
+      <button type="button" class="zv" data-zoom-value title=${tr('חזרה לתמונה המלאה')} aria-label=${`${tr('חזרה לתמונה המלאה')} (${zoomLabel(z)})`} @click=${() => this.zoomTarget()?.reset()}>${zoomLabel(z)}</button>
+      <button type="button" data-zoom-in title=${tr('הגדל')} aria-label=${tr('הגדל')} ?disabled=${z >= ZOOM_MAX - 0.01} @click=${() => this.zoomTarget()?.zoomBy(ZOOM_BUTTON_STEP)}><sw-icon name="plus" size=${size}></sw-icon></button>
+    </span>`;
+  }
+
+  /** Decision 15, the keys on the picture: snapshot, full screen, floating window, audio, zoom, record. A key that has nothing to act on
+   * is not drawn (the floating window where the browser has none, audio before the video plays, record without the permission). */
+  private renderPictureKeys(cam: Camera, pane: string, phone: boolean) {
+    const canView = cam.can_view_live !== false && cam.status !== 'offline';
+    const playing = this.playerStatus === 'playing';
+    const zoomable = pane === 'still' || pane === 'player';
+    const size = phone ? 20 : 18;
+    const rec = this.rec && this.rec.can_write && (this.rec.active || this.rec.track_id) ? this.rec : null;
+    const left = rec?.active ? `${Math.floor(rec.active.remaining_s / 60)}:${String(rec.active.remaining_s % 60).padStart(2, '0')}` : '';
+    const recLabel = rec?.active ? tr('עצור הקלטה') : tr('הקלט עכשיו ({n} דק׳)', { n: this.recMinutes });
+    return html`<div class=${phone ? 'pkeys' : 'vbar'} role="toolbar" aria-label=${tr('פקדי מצלמה')} data-camera-bar data-player=${playing ? 'playing' : this.playerStatus === 'error' ? 'error' : 'connecting'}>
+      <button type="button" data-snapshot title=${tr('צילום תמונה')} aria-label=${tr('צילום תמונה')} ?disabled=${!canView || this.snapBusy} @click=${() => void this.saveSnapshot(cam)}><sw-icon name="image" size=${size}></sw-icon></button>
+      <button type="button" data-fullscreen title=${tr('מסך מלא')} aria-label=${tr('מסך מלא')} ?disabled=${!playing} @click=${() => this.player?.fullscreen()}><sw-icon name="expand" size=${size}></sw-icon></button>
+      ${pane === 'player' && !phone && (this.player?.canPip || this.pipOn)
+        ? html`<button type="button" data-pip-button title=${tr('חלון צף')} aria-label=${tr('חלון צף')} aria-pressed=${this.pipOn ? 'true' : 'false'} @click=${() => void this.player?.togglePip()}><sw-icon name="pip" size=${size}></sw-icon></button>`
+        : nothing}
+      ${pane === 'player' && playing
+        ? html`<button type="button" data-audio-key title=${this.muted ? tr('הפעל שמע') : tr('השתק')} aria-label=${this.muted ? tr('הפעל שמע') : tr('השתק')} aria-pressed=${this.muted ? 'false' : 'true'} @click=${() => this.toggleAudio()}><sw-icon name=${this.muted ? 'volumeOff' : 'volume'} size=${size}></sw-icon></button>`
+        : nothing}
+      ${zoomable ? html`${phone ? nothing : html`<span class="sep"></span>`}${this.renderZoomGroup(size)}` : nothing}
+      ${rec
+        ? html`${phone ? nothing : html`<span class="sep"></span>`}<button type="button" class="rec" data-record-key ?data-active=${!!rec.active} ?disabled=${this.recBusy} title=${recLabel} aria-label=${recLabel}
+            @click=${() => this.toggleRecord()}>${rec.active ? html`<i></i>${phone ? left : `${tr('עצור')} · ${left}`}` : html`<sw-icon name="target" size=${size}></sw-icon>${phone ? nothing : tr('הקלט')}`}</button>`
+        : nothing}
+    </div>`;
+  }
+
+  /** Decision 16: the day under the picture - the recorded spans, the event marks, now. A press opens the recording of that hour. */
+  private renderTimeline(cam: Camera) {
+    const d = this.day && this.day.camId === cam.id ? this.day : null;
+    const nowMin = minuteInZone(new Date(this.nowMs), d?.tz ?? this.zone);
+    const off = cam.status === 'offline';
+    const marks = (d?.events ?? []).map((e) => ({ minute: e.minute, kind: markerKind(e.type), label: `${EVENT_LABEL[e.type]} ${e.time}` }));
+    return html`<div class="tl" data-camera-timeline data-ready=${d ? 'yes' : 'no'}>
+      <span class="livemark" ?data-off=${off}><i></i>${off ? tr('מנותקת') : tr('חי')}</span>
+      <span class="now" dir="ltr" data-camera-now>${`${String(Math.floor(nowMin / 60)).padStart(2, '0')}:${String(Math.floor(nowMin % 60)).padStart(2, '0')}`}</span>
+      ${d && (d.hasRec || d.hasEvents)
+        ? html`<sw-timeline compact .segments=${d.spans} .events=${marks} .cursor=${nowMin} .limit=${nowMin} .windowMinutes=${1440} .viewStart=${0} .follow=${false} title=${tr('לחיצה פותחת את ההקלטה של אותה שעה')}
+            @seek=${(e: CustomEvent<{ minute: number }>) => { const t = recordingTarget(cam.id, d.date, e.detail.minute, d.tz, 'hour'); navigate(t.path, t.params); }}></sw-timeline>`
+        : html`<span class="tlnote">${d ? tr('אין נתוני הקלטה או אירועים ליום הזה.') : tr('קורא את היום של המצלמה…')}</span>`}
+    </div>`;
+  }
+
+  private besideTile(c: Camera) {
+    return html`<div class="tw" data-beside-cam=${c.id}><sw-camera-tile compact noLabel fit="cover" name=${c.name} state=${c.status === 'online' ? 'live' : c.status === 'offline' ? 'offline' : 'unknown'} cameraId=${c.id}
+      poster=${c.status === 'offline' ? '' : snapshotUrl(c.id)} noDemo title=${c.name} @click=${() => this.goCamera(c.id)}></sw-camera-tile></div>`;
+  }
+
+  private besideHeading(kind: 'area' | 'floor' | 'other'): string {
+    return kind === 'area' ? tr('באותו אזור') : kind === 'floor' ? tr('באותה קומה') : tr('מצלמות נוספות');
+  }
+
+  /** Decision 17: the place of the camera movement keys, kept only on a camera the recorder says can move. Nothing to press: moving a
+   * camera is a write to the device and waits for the owner's approval and a lab test. */
+  private renderPtzPlace() {
+    if (this.caps?.ptz.state !== 'supported') return nothing;
+    return html`<div class="ptzpad" data-ptz-place><span class="ring" aria-hidden="true"><sw-icon name="move" size=${18}></sw-icon></span><span><b>${tr('הזזת מצלמה')}</b>${tr('המצלמה נעה. לוח ההזזה יופעל כאן אחרי אישור ובדיקה.')}</span></div>`;
+  }
+
+  /** Decision 12 (B, a large screen): the camera's events of today and, in the room left, its neighbours. */
+  private renderSide(cam: Camera, beside: Camera[], kind: 'area' | 'floor' | 'other', place: string) {
+    const d = this.day && this.day.camId === cam.id && this.day.hasEvents ? this.day : null;
+    const ptzH = this.caps?.ptz.state === 'supported' ? 64 + FRAME.gap : 0;
+    const fit = sidePanelFit(this.box.h - ptzH, d ? d.events.length : 0, beside.length);
+    const rows = d ? d.events.slice(0, fit.eventRows) : [];
+    // without the events block (no permission, a camera without a recorder) the neighbours take the whole panel
+    const tileRows = d ? fit.tileRows : Math.max(0, Math.min(Math.ceil(beside.length / 2), Math.floor((this.box.h - 32 - FRAME.head - ptzH + FRAME.gap) / (FRAME.tile + FRAME.gap))));
+    return html`<sw-card class="side" data-camera-side style="block-size:${this.box.h}px"><div class="sidein">
+      ${d
+        ? html`<div class="sidehead"><h2>${tr('אירועי המצלמה')}</h2><span class="hnote">${tr('היום')}</span></div>
+            ${rows.length
+              ? html`<div class="evlist" data-camera-events>${rows.map((e) => html`<button type="button" class="evrow" data-camera-event=${e.id} @click=${() => { const t = recordingTarget(cam.id, d.date, e.minute, d.tz, 'event'); navigate(t.path, t.params); }}>
+                  <img alt="" loading="lazy" src=${thumbnailUrl(e.id)} @error=${(ev: Event) => ((ev.target as HTMLElement).style.visibility = 'hidden')} />
+                  <span><span class="n">${EVENT_LABEL[e.type]}</span><span class="k" dir="ltr">${e.time}</span></span>
+                </button>`)}</div>`
+              : html`<div class="evnone" data-camera-events-none>${tr('אין אירועים היום במצלמה הזאת.')}</div>`}
+            <a class="all" data-camera-events-all href=${`#/investigate/events?camera=${encodeURIComponent(cam.id)}`}>${tr('כל האירועים של המצלמה')}</a>`
+        : nothing}
+      ${this.renderPtzPlace()}
+      ${tileRows
+        ? html`<div class="sidehead"><h2>${this.besideHeading(kind)}</h2><span class="hnote">${place}</span></div>
+            <div class="cells" data-camera-beside style="--c:2;--r:${tileRows};flex:none;block-size:${tileRows * (FRAME.tile + FRAME.gap) - FRAME.gap}px">${beside.slice(0, tileRows * 2).map((c) => this.besideTile(c))}</div>`
+        : nothing}
+    </div></sw-card>`;
+  }
+
+  /** The picture's box: 16:9 as large as the column allows. A little height left over (under 12 %) goes to the picture too, so nothing
+   * stays empty: a 16:9 stream then fills the box (cropped by a few per cent at most), any other stream keeps its bars. */
+  private pictureSize(roomH: number, cam: Camera | null): { w: number; h: number; cover: boolean } {
+    const b = pictureBox(this.box.w, roomH);
+    const left = roomH - b.h;
+    if (left <= 0 || left > b.h * 0.12 || b.w < this.box.w) return { ...b, cover: false };
+    const m = /(\d{3,5})\D+(\d{3,5})/.exec(cam?.encoding?.main?.resolution ?? cam?.stream?.resolution ?? '');
+    const wide = !!m && Math.abs(Number(m[1]) / Number(m[2]) - 16 / 9) < 0.02;
+    return { w: b.w, h: Math.floor(roomH), cover: wide };
+  }
+
+  private renderState(panel: unknown) {
+    return html`<div class="cfit" data-fit style="block-size:${this.box.h}px"><div class="cstate">${panel}</div></div>`;
+  }
+
+  private renderApi() {
+    const cam = this.cam;
+    if (this.loading) return this.renderState(html`<sw-state-panel state="loading"></sw-state-panel>`);
+    if (this.error) return this.renderState(html`<sw-state-panel state="error" hint=${this.error} actionLabel=${tr('נסה שוב')} @action=${() => this.load()}></sw-state-panel>`);
+    if (!cam) return this.renderState(html`<sw-state-panel state="forbidden" heading=${tr('המצלמה לא זמינה')} hint=${tr('המצלמה לא נמצאה או שאין לך הרשאת צפייה בה.')}></sw-state-panel>`);
+    const pane = cameraPane(cam, webrtcServer()); // EVIDENCE-CAMERAS-2412: no video server - the notice also over a stale offline status
+    const poster = snapshotUrl(cam.id, this.posterBust);
+    const plan = playerPlan(this.profile, cam.encoding, this.transport);
+    const form = this.form;
+    const phone = form === 'phone';
+    const origin = this.originFor(cam.id);
+    const step = stepOrder(origin, this.cams, cam.id);
+    const beside = besideCameras(this.cams, cam, origin?.ids ?? []);
+    const kind = besideKind(this.cams, cam);
+    const place = this.placeOf(cam);
+    const timeline = !cam.standalone;
+    const side = !this.gear && form === 'wide';
+    // step 4: a tall window (a tablet held upright) - the neighbours go under the timeline, the picture takes the whole width
+    const stacked = !this.gear && form === 'laptop' ? stackedBeside(this.box.fw, this.box.h, timeline, beside.length) : null;
+    const stripN = !this.gear && form === 'laptop' && !stacked ? stripFit(this.box.h, beside.length) : 0;
+    const below = (timeline ? FRAME.timeline + FRAME.gap : 0) + (phone ? FRAME.phoneKeys + FRAME.gap : 0) + (stacked ? stackedReserve(stacked.rows) : 0);
+    const size = phone ? { ...pictureBox(this.box.w, Math.max(120, this.box.h - below)), cover: false } : this.pictureSize(this.box.h - below, cam);
+    const phoneRows = phone ? phoneBesideRows(this.box.h, size.h, timeline, beside.length) : 0;
+    return html`<div class="cfit" data-fit data-form=${form} ?data-gear=${this.gear} style="block-size:${this.box.h}px">
+      <div class="cmain" data-main>
+        <div class="cstage"><div class="video ${pane === 'off' ? 'off' : ''}" data-camera-picture @pointerdown=${this.onSwipeStart} @pointerup=${this.onSwipeEnd} @pointercancel=${this.onSwipeCancel} style="inline-size:${size.w}px;block-size:${size.h}px" @zoom-change=${this.onZoom} @click=${() => (this.muted = this.player?.muted ?? true)}>
+          ${pane === 'still'
+            ? html`<sw-camera-tile data-live-still name=${cam.name} state="live" cameraId=${cam.id} poster=${snapshotUrl(cam.id)} .stillRefresh=${cam.still_refresh_s ?? 10} noDemo zoomable arrival="full"></sw-camera-tile>`
+            : pane === 'webrtc_required' // NVRLESS-CAMERAS-2411 (owner, 08.11): no video server - say so instead of an empty player
+            ? html`<div class="center" data-webrtc-required><div><sw-icon name="camera" size=${32}></sw-icon><span>${WEBRTC_REQUIRED_TEXT}</span> <a href=${WEBRTC_SETTINGS_HREF}>${WEBRTC_SETTINGS_LABEL}</a></div></div>`
+            : pane === 'player'
+            ? html`<sw-live-player .cameraId=${cam.id} .profile=${this.profile} .mode=${this.transport} .plan=${plan.plan} .preferred=${plan.preferred} .gop=${plan.gop} .encoding=${cam.encoding ?? null} .poster=${poster} fit=${size.cover ? 'cover' : 'contain'} zoomable no-mute arrival="full" canEconomy @player-status=${this.onPlayer} @player-pip=${(e: CustomEvent<{ active: boolean }>) => (this.pipOn = e.detail.active)} @player-economy=${() => (this.profile = 'sub')}></sw-live-player>`
+            : html`<div class="center"><div><sw-icon name="offline" size=${32}></sw-icon><span data-camera-off-reason>${cam.recorder_enabled === false ? tr('המקליט של המצלמה מושבת') : cam.status === 'offline' && cam.video_source === 'manual' ? cst('offline') : cam.status === 'offline' ? tr('המצלמה מנותקת מהמקליט (לפי הסנכרון האחרון)') : tr('אין הרשאת צפייה חיה במצלמה זו')}</span></div></div>`}
+          ${this.renderCastStatus(cam)}
+          ${phone && step
+            ? html`<button type="button" class="vnav prev" data-camera-prev aria-label=${tr('המצלמה הקודמת')} @click=${() => this.goCamera(step.prev)}><sw-icon name="chevronBack" size=${20}></sw-icon></button>
+                <button type="button" class="vnav next" data-camera-next aria-label=${tr('המצלמה הבאה')} @click=${() => this.goCamera(step.next)}><sw-icon name="chevron" size=${20}></sw-icon></button>`
+            : nothing}
+          ${phone ? nothing : this.renderPictureKeys(cam, pane, false)}
+        </div></div>
+        ${phone ? this.renderPictureKeys(cam, pane, true) : nothing}
+        ${timeline ? this.renderTimeline(cam) : nothing}
+        ${phoneRows
+          ? html`<div class="beside-phone"><div class="sidehead"><h2>${this.besideHeading(kind)}</h2><span class="hnote">${place}</span></div>
+              <div class="cells" data-camera-beside style="--c:2;--r:${phoneRows}">${beside.slice(0, phoneRows * 2).map((c) => this.besideTile(c))}</div></div>`
+          : nothing}
+        ${stacked
+          ? html`<div class="beside-phone" data-camera-stacked><div class="sidehead"><h2>${this.besideHeading(kind)}</h2><span class="hnote">${place}</span></div>
+              <div class="cells" data-camera-beside style="--c:${stacked.cols};--r:${stacked.rows}">${beside.slice(0, stacked.rows * stacked.cols).map((c) => this.besideTile(c))}</div></div>`
+          : nothing}
+      </div>
+      ${side ? this.renderSide(cam, beside, kind, place) : nothing}
+      ${stripN
+        ? html`<div class="strip" data-camera-strip style="block-size:${this.box.h}px"><div class="sidehead"><h2>${this.besideHeading(kind)}</h2><span class="hnote">${place}</span></div>
+            <div class="cells" data-camera-beside style="--c:1;--r:${stripN}">${beside.slice(0, stripN).map((c) => this.besideTile(c))}</div></div>`
+        : nothing}
+      ${this.renderDrawer(cam, place)}
+    </div>
+    ${this.renderMenu(cam, pane, (cam.floor_ids ?? []).find((f) => this.floors.some((x) => x.id === f)) ?? '')}
+    ${this.renderCastPicker(cam)}`;
+  }
+
+  /** CR-028: the status line of MY cast of this camera (screen, countdown, stop), a short note (a cast started / stopped, a snapshot that
+   * failed) and a manual recording's message - on the picture, where the viewer looks. Nothing is drawn when there is nothing to say. */
+  private renderCastStatus(cam: Camera) {
     void this.castWatch;
-    if (!this.castShown && !castStore.open().some((x) => x.mine && x.camera_id === cam.id)) return nothing;
     const now = castStore.now;
     const mine = castStore.open().filter((x) => x.mine && x.camera_id === cam.id);
-    return html`
+    if (!mine.length && !this.castNote && !(this.recMsg && !this.gear)) return nothing;
+    return html`<div class="vtop">
       ${mine.map((x: CastSession) => html`<div class="cast-status" data-cast-status data-cast-status-state=${x.state} role="status">
         <sw-icon name="cast" size=${15}></sw-icon>
         <span class="who">${x.state === 'not_confirmed' ? heT('cast.notConfirmed') : x.state === 'starting' ? `${heT('cast.starting2')} · ${x.screen_name}` : `${heT('cast.playing')}: ${x.screen_name}`}</span>
         ${x.state === 'playing' ? html`<span class=${isLow(x, now) ? 'low' : ''} data-cast-status-left>${leftText(x, now)}</span>` : nothing}
         <sw-cast-stop .session=${x} @cast-stopped=${() => this.flashCast(heT('cast.stopped'))}></sw-cast-stop>
       </div>`)}
-      ${this.castNote ? html`<div class="note" data-cast-note role="status">${this.castNote}</div>` : nothing}
-      <sw-cast-picker .open=${this.castOpen} .cameraId=${cam.id} .cameraName=${cam.alias || cam.name} .anchor=${this.castBtn ?? null} .profile=${this.profile}
-        .phone=${isPhoneWidth()} .ddPhone=${document.documentElement.getAttribute('data-dd-phone') ?? ''} ?remote=${onRemote()}
-        @close=${() => (this.castOpen = false)} @cast-started=${() => this.flashCast(heT('cast.started'))}></sw-cast-picker>`;
+      ${this.castNote ? html`<div data-cast-note role="status">${this.castNote}</div>` : nothing}
+      ${this.recMsg && !this.gear ? html`<div data-record-note role="status">${this.recMsg}</div>` : nothing}
+    </div>`;
+  }
+
+  /** The cast picker opens from "עוד" (decision 15) and is anchored to its key. */
+  private renderCastPicker(cam: Camera) {
+    if (!this.castShown) return nothing;
+    return html`<sw-cast-picker .open=${this.castOpen} .cameraId=${cam.id} .cameraName=${cam.alias || cam.name} .anchor=${this.menuAnchor} .profile=${this.profile}
+      .phone=${isPhoneWidth()} .ddPhone=${document.documentElement.getAttribute('data-dd-phone') ?? ''} ?remote=${onRemote()}
+      @close=${() => (this.castOpen = false)} @cast-started=${() => this.flashCast(heT('cast.started'))}></sw-cast-picker>`;
   }
 
   private flashCast(msg: string) {
@@ -1134,19 +1536,32 @@ export class LiveCamera extends LitElement {
     }
   }
 
-  /** Owner round 4 (2.6): the video used to share the screen with everything expanded below it - four cards plus
-   * loose capability/record/OSD rows. All of it now lives under one "camera settings" toggle, collapsed by
-   * default, and each setting inside is its own collapsed row so the video stays the first thing you see. */
-  private renderSettingsAccordion(cam: Camera, stream: Camera['stream']) {
+  /** Decision 13: the camera's settings in a side drawer - the picture moves aside and stays in sight; on a phone, a sheet from the
+   * bottom. The rows are the ones the screen had under "הגדרות מצלמה" (owner round 4), each still its own collapsed row. */
+  private renderDrawer(cam: Camera, place: string) {
+    const stream = cam.stream;
     const caps = this.renderCaps();
     const record = this.renderRecord();
     const osd = this.renderOsd();
     const reboot = this.renderReboot();
     const source = this.renderSource(cam);
     const rec = recorderActions(cam);
-    return html`<details class="acc-root" data-camera-settings>
-      <summary><sw-icon class="chev" name="chevron" size=${16}></sw-icon>${tr('הגדרות מצלמה')}</summary>
-      <div class="acc-body">
+    const phone = this.phone.matches;
+    return html`<sw-drawer ?open=${this.gear} ?modal=${phone} heading=${tr('הגדרות מצלמה')} subheading=${cam.name} data-camera-drawer @close=${() => (this.gear = false)}>
+      ${this.gear
+        ? html`<div class="dbody" data-camera-settings-body>
+        <dl class="facts" data-camera-facts>
+          <div><dt>${tr('מצב')}</dt><dd>${cam.status === 'online' ? tr('פעילה') : cam.status === 'offline' ? tr('מנותקת') : tr('לא ידוע')}</dd></div>
+          <div><dt>${cam.standalone ? cst('section') : tr('ערוץ')}</dt><dd>${cam.standalone ? cst('noRecorder') : `${cam.channel}${cam.recorder_name ? ` · ${cam.recorder_name}` : ''}`}</dd></div>
+          ${place ? html`<div><dt>${tr('מיקום')}</dt><dd>${place}</dd></div>` : nothing}
+          <div><dt>${tr('זרם ראשי')}</dt><dd>${stream?.resolution ? `${stream.codec ? `${stream.codec} · ` : ''}${stream.resolution}` : tr('לא נבדק')}</dd></div>
+        </dl>
+        ${this.canConfigure
+          ? html`<div class="namerow"><span class="nm">${cam.alias || cam.name}</span><sw-button size="sm" variant="ghost" icon="edit" data-camera-rename @click=${() => { this.renameMsg = ''; this.renameTo = cam.alias ?? cam.name ?? ''; }}>${tr('שנה שם')}</sw-button></div>`
+          : nothing}
+        ${this.renderRename()}
+        ${this.form === 'wide' ? nothing : this.renderPtzPlace()}
+        <frigate-camera-control camera-id=${cam.id} recorder-id=${cam.recorder_id} data-live-frigate-control></frigate-camera-control>
         ${source !== nothing
           ? html`<details class="acc" data-acc-source ?open=${this.sourceOpen || !!this.sourceMsg || this.source?.health?.state === 'failing'}>
               <summary><span class="lbl"><sw-icon class="chev" name="chevron" size=${14}></sw-icon>${cst('section')}</span>${this.source?.mode === 'manual' ? html`<sw-badge kind=${this.source.health?.state === 'failing' ? 'offline' : 'neutral'} label=${cst('manual')}></sw-badge>` : nothing}</summary>
@@ -1199,80 +1614,93 @@ export class LiveCamera extends LitElement {
               <div class="acc-content">${reboot}</div>
             </details>`
           : nothing}
-        <details class="acc" data-acc-more>
-          <summary><span class="lbl"><sw-icon class="chev" name="chevron" size=${14}></sw-icon>${tr('מצלמות נוספות')}</span></summary>
-          <div class="acc-content tiles">
-            ${this.cams.filter((c) => c.id !== cam.id).slice(0, 4).map((c) => html`<sw-camera-tile compact name=${c.name} state=${c.status === 'online' ? 'live' : c.status === 'offline' ? 'offline' : 'unknown'} poster=${c.status === 'offline' ? '' : snapshotUrl(c.id)} @click=${() => navigate(`/live/cameras/${c.id}`)}></sw-camera-tile>`)}
-          </div>
-        </details>
-      </div>
-    </details>`;
+      </div>`
+        : nothing}
+    </sw-drawer>`;
   }
 
-  /** The demo camera (no backend). PLAYER-MINIMAP-2600: no PTZ joystick and no PTZ mode chips (saved positions, auto tracking, patrol) -
-   * the arrows moved nothing and the chips only changed which chip was lit (no dead control, as the zoom pair before them). A real
-   * installation never drew either: PTZ there is the device's capability badge only (renderCaps). */
+  /** The demo camera (no backend): the same frame around the drawn scene - the picture with its keys on it, the day of the demo under it,
+   * the floor's cameras beside it. No PTZ pad and no settings drawer (there is no device behind it; PLAYER-MINIMAP-2600: no dead control). */
   private renderDemo() {
     const cam = demoWall.find((c) => c.id === this.cameraId) ?? demoWall[0];
     const canView = cam.state === 'live' || cam.state === 'stale';
     const scene = demoScene[cam.id] ?? 'lobby';
-    return html`<div class="stage"><div class="stage-main"><div class="vbox">
-      <div class="video ${canView ? scene : 'off'} ${canView && isZoomed({ z: this.zoomZ, tx: 0, ty: 0 }) ? 'zoomed' : ''}">
-        ${canView
-          ? html`<sw-zoom-surface data-demo-zoom label=${cam.name} @zoom-change=${this.onZoom}><sw-scene kind=${scene}></sw-scene><sw-scene slot="map" kind=${scene}></sw-scene></sw-zoom-surface><div class="shade"></div><span class="demo">${tr('דמו · אין שרת מחובר')}</span>
-              <span class="stamp">2026-09-14 10:24:36</span>
-              <span class="quality">${this.profile === 'main' ? '1440p · H.265' : '360p · H.264'}</span>`
-          : html`<div class="center"><div>
-              <sw-icon name=${cam.state === 'offline' ? 'offline' : 'lock'} size=${32}></sw-icon>
-              <span>${cam.state === 'offline' ? tr('המצלמה אינה מחוברת למקליט') : tr('אין הרשאת צפייה במצלמה זו')}</span>
-            </div></div>`}
-      </div></div>
-      <div class="controls" data-player=${canView ? 'playing' : 'error'}>
-        <div class="round" role="group" aria-label=${tr('פקדי מצלמה')}>
-          ${cam.audio ? html`<button title=${tr('מיקרופון')} aria-label=${tr('מיקרופון')} ?disabled=${!canView}><sw-icon name="mic" size=${16}></sw-icon></button><button title=${tr('שמע')} aria-label=${tr('שמע')} ?disabled=${!canView}><sw-icon name="volume" size=${16}></sw-icon></button>` : nothing}
-          <button title=${tr('צילום מסך')} aria-label=${tr('צילום מסך')} ?disabled=${!canView}><sw-icon name="aperture" size=${16}></sw-icon></button>
-          <button title=${tr('מסך מלא')} aria-label=${tr('מסך מלא')} ?disabled=${!canView}><sw-icon name="expand" size=${16}></sw-icon></button>
-          ${canView ? this.renderZoomGroup() : nothing}
-          <button class="q ${this.profile === 'main' ? 'on' : ''}" @click=${() => (this.profile = 'main')}>1440p</button>
-          <button class="q ${this.profile === 'sub' ? 'on' : ''}" @click=${() => (this.profile = 'sub')}>360p</button>
+    const form = this.form;
+    const phone = form === 'phone';
+    const beside = [...demoWall.filter((c) => c.floor === cam.floor && c.id !== cam.id), ...demoWall.filter((c) => c.floor !== cam.floor)];
+    const step = stepOrder(this.originFor(cam.id), demoWall, cam.id);
+    const below = FRAME.timeline + FRAME.gap + (phone ? FRAME.phoneKeys + FRAME.gap : 0);
+    const size = phone ? pictureBox(this.box.w, Math.max(120, this.box.h - below)) : this.pictureSize(this.box.h - below, null);
+    const stripN = phone ? 0 : stripFit(this.box.h, beside.length);
+    const phoneRows = phone ? phoneBesideRows(this.box.h, size.h, true, beside.length) : 0;
+    const tile = (c: (typeof demoWall)[number]) => html`<div class="tw" data-beside-cam=${c.id}><sw-camera-tile compact noLabel name=${c.name} state=${c.state} scene=${demoScene[c.id] ?? 'lobby'} title=${c.name} @click=${() => this.goCamera(c.id)}></sw-camera-tile></div>`;
+    const keys = html`<div class=${phone ? 'pkeys' : 'vbar'} role="toolbar" aria-label=${tr('פקדי מצלמה')} data-camera-bar data-player=${canView ? 'playing' : 'error'}>
+      ${canView ? html`${this.renderZoomGroup(phone ? 20 : 18)}${phone ? nothing : html`<span class="sep"></span>`}` : nothing}
+      <button type="button" data-demo-quality="main" aria-pressed=${String(this.profile === 'main')} @click=${() => (this.profile = 'main')}>1440p</button>
+      <button type="button" data-demo-quality="sub" aria-pressed=${String(this.profile === 'sub')} @click=${() => (this.profile = 'sub')}>360p</button>
+    </div>`;
+    return html`<div class="cfit" data-fit data-form=${form} style="block-size:${this.box.h}px">
+      <div class="cmain" data-main>
+        <div class="cstage"><div class="video ${canView ? scene : 'off'} ${canView && isZoomed({ z: this.zoomZ, tx: 0, ty: 0 }) ? 'zoomed' : ''}" data-camera-picture @pointerdown=${this.onSwipeStart} @pointerup=${this.onSwipeEnd} @pointercancel=${this.onSwipeCancel} style="inline-size:${size.w}px;block-size:${size.h}px">
+          ${canView
+            ? html`<sw-zoom-surface data-demo-zoom label=${cam.name} @zoom-change=${this.onZoom}><sw-scene kind=${scene}></sw-scene><sw-scene slot="map" kind=${scene}></sw-scene></sw-zoom-surface><div class="shade"></div><span class="demo">${tr('דמו · אין שרת מחובר')}</span>
+                <span class="stamp">2026-09-14 10:24:36</span>
+                <span class="quality">${this.profile === 'main' ? '1440p · H.265' : '360p · H.264'}</span>`
+            : html`<div class="center"><div>
+                <sw-icon name=${cam.state === 'offline' ? 'offline' : 'lock'} size=${32}></sw-icon>
+                <span>${cam.state === 'offline' ? tr('המצלמה אינה מחוברת למקליט') : tr('אין הרשאת צפייה במצלמה זו')}</span>
+              </div></div>`}
+          ${phone && step
+            ? html`<button type="button" class="vnav prev" data-camera-prev aria-label=${tr('המצלמה הקודמת')} @click=${() => this.goCamera(step.prev)}><sw-icon name="chevronBack" size=${20}></sw-icon></button>
+                <button type="button" class="vnav next" data-camera-next aria-label=${tr('המצלמה הבאה')} @click=${() => this.goCamera(step.next)}><sw-icon name="chevron" size=${20}></sw-icon></button>`
+            : nothing}
+          ${phone ? nothing : keys}
+        </div></div>
+        ${phone ? keys : nothing}
+        <div class="tl" data-camera-timeline data-ready="yes">
+          <span class="livemark" ?data-off=${!canView}><i></i>${canView ? tr('חי') : tr('מנותקת')}</span>
+          <span class="now" dir="ltr">10:24</span>
+          <sw-timeline compact .segments=${demoSegments} .events=${[]} .cursor=${624} .limit=${624} .windowMinutes=${1440} .viewStart=${0} .follow=${false} @seek=${() => navigate('/investigate/playback')}></sw-timeline>
         </div>
+        ${phoneRows
+          ? html`<div class="beside-phone"><div class="sidehead"><h2>${tr('באותה קומה')}</h2><span class="hnote">${cam.floor}</span></div>
+              <div class="cells" data-camera-beside style="--c:2;--r:${phoneRows}">${beside.slice(0, phoneRows * 2).map(tile)}</div></div>`
+          : nothing}
       </div>
-      ${cam.ptz
-        ? nothing
-        : html`<div class="note" style="margin-block-start:8px">${tr('PTZ ושמע אינם מוצגים במצלמה זו: היכולת לא אומתה. פקד שלא נתמך מוסתר או מוסבר, לא מדומה.')}</div>`}
-      </div><div class="stage-side">
-      <div class="grid">
-        <sw-card heading=${tr('פרטים')}>
-          <dl>
-            <dt>${tr('מצב')}</dt><dd><sw-badge kind=${cam.state}></sw-badge></dd>
-            <dt>${tr('הקלטה')}</dt><dd>${{ continuous: tr('רציפה'), motion: tr('לפי תנועה'), off: tr('כבויה'), unknown: tr('לא ידוע') }[cam.recording]}</dd>
-            <dt>${tr('זרם')}</dt><dd>${cam.fps ? `${cam.fps} fps · ${cam.bitrateKbps} kbps` : '—'}</dd>
-            <dt>${tr('קושחה')}</dt><dd><span class="ltr">${cam.firmware}</span></dd>
-            <dt>${tr('אירוע אחרון')}</dt><dd>${cam.lastEvent}</dd>
-          </dl>
-        </sw-card>
-        <sw-card heading=${tr('מצלמות באותה קומה')}>
-          <div class="tiles">
-            ${demoWall.filter((c) => c.floor === cam.floor && c.id !== cam.id).slice(0, 4).map((c) => html`<sw-camera-tile compact name=${c.name} state=${c.state} scene=${demoScene[c.id] ?? 'lobby'} @click=${() => navigate(`/live/cameras/${c.id}`)}></sw-camera-tile>`)}
-          </div>
-        </sw-card>
-      </div>
-    </div></div>`;
+      ${stripN
+        ? html`<div class="strip" data-camera-strip style="block-size:${this.box.h}px"><div class="sidehead"><h2>${tr('באותה קומה')}</h2><span class="hnote">${cam.floor}</span></div>
+            <div class="cells" data-camera-beside style="--c:1;--r:${stripN}">${beside.slice(0, stripN).map(tile)}</div></div>`
+        : nothing}
+    </div>
+    <sw-player-pop .open=${this.menuOpen} .anchor=${this.menuAnchor} heading=${tr('עוד')} data-camera-menu @pop-close=${() => (this.menuOpen = false)}>
+      ${this.menuOpen
+        ? html`<div class="menu">
+            ${this.menuGo('map', tr('הצגה במפה'), 'map', () => navigate('/explore/floors/f0'))}
+            <hr />
+            <p class="note">${tr('נתוני הדגמה')}${cam.ptz ? '' : ` · ${tr('PTZ ושמע אינם מוצגים במצלמה זו: היכולת לא אומתה. פקד שלא נתמך מוסתר או מוסבר, לא מדומה.')}`}</p>
+          </div>`
+        : nothing}
+    </sw-player-pop>`;
   }
 
   render() {
     const api = isApi();
-    const title = api ? this.cam?.name ?? tr('מצלמה') : (demoWall.find((c) => c.id === this.cameraId) ?? demoWall[0]).name;
-    const sub = api ? (this.cam ? (this.cam.standalone ? cst('noRecorder') : `${tr('ערוץ {n}', { n: this.cam.channel })} · ${this.cam.name_source || ''}`) : '') : `${(demoWall.find((c) => c.id === this.cameraId) ?? demoWall[0]).floor} · ${tr('נתוני הדגמה')}`;
+    const demo = api ? null : (demoWall.find((c) => c.id === this.cameraId) ?? demoWall[0]);
+    const cam = api ? this.cam : null;
+    const title = api ? cam?.name ?? tr('מצלמה') : demo!.name;
+    // the place first (the floor the camera is on); a camera that is not placed keeps its channel line
+    const place = cam ? this.placeOf(cam) : '';
+    const sub = api ? (cam ? place || (cam.standalone ? cst('noRecorder') : `${tr('ערוץ {n}', { n: cam.channel })} · ${cam.name_source || ''}`) : '') : `${demo!.floor} · ${tr('נתוני הדגמה')}`;
+    const id = api ? (cam?.id ?? this.cameraId) : demo!.id;
+    const back = backTarget(this.originFor(id), id);
+    const phone = this.phone.matches;
+    const step = api ? (cam ? stepOrder(this.originFor(cam.id), this.cams, cam.id) : null) : stepOrder(this.originFor(demo!.id), demoWall, demo!.id);
+    const status = cam ? cam.status : null;
     return html`
-      <sw-page heading=${title} subheading=${sub} crumbs=${`${tr('מצלמות')} | ${tr('שידור חי')}`} backHref="/live/wall">
-        ${this.cam ? html`<sw-badge slot="actions" kind=${this.cam.status === 'online' ? 'live' : this.cam.status === 'offline' ? 'offline' : 'unknown'}></sw-badge>` : nothing}
-        ${api && this.cam && this.canConfigure ? html`<sw-button slot="actions" variant="ghost" icon="edit" data-camera-rename @click=${() => { this.renameMsg = ''; this.renameTo = this.cam?.alias ?? this.cam?.name ?? ''; }}>${tr('שנה שם')}</sw-button>` : nothing}
-        ${this.renderRename()}
-        ${api && this.cam?.standalone ? nothing : html`<a slot="actions" href=${api && this.cam ? `#/investigate/playback?camera=${this.cam.id}` : '#/investigate/playback'}><sw-button icon="history">${tr('הקלטות')}</sw-button></a>`}
-        <a slot="actions" href="#/explore/floors/f0"><sw-button variant="ghost" iconOnly icon="map" label=${tr('במפה')}></sw-button></a>
-        ${api && this.cam && mapTicketsOn() ? html`<sw-button slot="actions" variant="ghost" icon="plus" data-camera-ticket @click=${() => (this.mapTicket = true)}>${mapCreateLabel()}</sw-button>` : nothing}
-        ${this.mapTicket && this.cam ? html`<ticket-map-create open .element=${{ pick: { resource: { type: 'camera', id: this.cam.id } }, name: this.cam.alias || this.cam.name, floorName: '' }} @close=${() => (this.mapTicket = false)}></ticket-map-create>` : nothing}
+      <sw-page heading=${title} subheading=${sub} crumbs=${`${tr('מצלמות')} | ${tr('שידור חי')}`} backHref=${back.href} wide ?actions-inline=${!phone} ?actions-stack=${!phone} data-camera-form=${this.form} data-back-label=${back.label || nothing}>
+        ${status && status !== 'online' ? html`<sw-badge slot="actions" class="tb" data-camera-status kind=${status === 'offline' ? 'offline' : 'unknown'}></sw-badge>` : nothing}
+        ${api && !cam ? nothing : this.renderToolbar({ recordings: api ? (cam && !cam.standalone ? cam.id : null) : '', step, settings: !!cam })}
+        ${this.mapTicket && cam ? html`<ticket-map-create open .element=${{ pick: { resource: { type: 'camera', id: cam.id } }, name: cam.alias || cam.name, floorName: '' }} @close=${() => (this.mapTicket = false)}></ticket-map-create>` : nothing}
         ${api ? this.renderApi() : this.renderDemo()}
       </sw-page>
     `;

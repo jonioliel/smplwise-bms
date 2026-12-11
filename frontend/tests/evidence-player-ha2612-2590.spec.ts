@@ -4,6 +4,7 @@ import path from 'node:path';
 import { FAKE_MEDIA } from './live-fake-media';
 import { settlePage } from './pixel-settle';
 import { settle } from './helpers/settle';
+import { openCameraMore } from './helpers/camera-menu';
 
 // PLAYER-HA2612-2590 (owner decisions 08.12; the approved mockup private/planning/mockup_player_shades_2026-12-08.html, tab "נגן מצלמה"):
 // the camera screen's digital zoom (the zoom group, double click, Ctrl + wheel, the hint of a plain wheel, the keys, drag, the mini-map
@@ -68,7 +69,7 @@ const STUBS = () => {
   };
 };
 
-async function setup(page: Page, o: { noWake?: boolean } = {}) {
+async function setup(page: Page, o: { noWake?: boolean; arrival?: 'issue' | 'always' } = {}) {
   await page.addInitScript((x) => {
     const w = window as unknown as Record<string, unknown>;
     w.__rtc = { main: 'ok', sub: 'ok' };
@@ -98,7 +99,7 @@ async function setup(page: Page, o: { noWake?: boolean } = {}) {
       const cameras = CAMS.map((c, i) => ({ recorder_id: 'r', channel: i + 1, name_source: 'nvr', alias: null, enabled: true, sort_order: i, grid_col_span: 1, main_track: 1, sub_track: 2, last_seen_at: null, can_view_live: true, encoding: ENCODING, ...c }));
       return json({ cameras, recorder: null, can_sync: false, media: {} });
     }
-    if (p === 'settings') return json({ settings: { 'media.transport_default': 'webrtc', 'media.max_live_sessions': 16, 'media.wall_profile': 'sub', 'media.video_notices': 'false', 'snapshots.max_age_s': 60, 'ui.wall_phone_bar': 'icons' }, can_edit: false });
+    if (p === 'settings') return json({ settings: { 'media.transport_default': 'webrtc', 'media.max_live_sessions': 16, 'media.wall_profile': 'sub', 'media.video_notices': 'false', 'snapshots.max_age_s': 60, 'ui.wall_phone_bar': 'icons', ...(o.arrival ? { 'ui.wall_arrival_badge': o.arrival } : {}) }, can_edit: false });
     if (p === 'health/summary') return json({ status: 'ok', items: [], checked_at: '2026-12-08T00:00:00Z', version: 'test' });
     if (/^cameras\/[^/]+\/snapshot\.jpg$/.test(p)) return route.fulfill({ status: 200, contentType: 'image/jpeg', body: GIF });
     return json({ code: 'not_found', user_message: 'לא נמצא', retryable: false, correlation_id: '', details: {} }, 404);
@@ -128,9 +129,11 @@ test.describe('PLAYER-HA2612-2590: the camera player', () => {
     await expect(badge.locator('[data-arrival-words]')).toHaveText('קו ישיר · איכות גבוהה');
     await expect(badge).not.toContainText('WebRTC');
     await expect(badge).toHaveAttribute('aria-expanded', 'false');
-    // the live label no longer carries the technical name, and the audio button sits beside it (decision 9)
+    // the live label no longer carries the technical name. CAMWALL-REDESIGN-2630 step 4: the camera screen has ONE audio control - the
+    // key on the picture; the player's own button beside the label (decision 9) is not drawn there
     await expect(player(page).locator('.hudrow .status')).toHaveText('חי');
-    await expect(player(page).locator('.hudrow .mute')).toBeVisible();
+    await expect(player(page).locator('.hudrow .mute')).toHaveCount(0);
+    await expect(page.locator('live-camera [data-audio-key]')).toBeVisible();
     await badge.click();
     const pop = player(page).locator('[data-arrival-pop] .pop');
     await expect(pop).toBeVisible();
@@ -269,10 +272,11 @@ test.describe('PLAYER-HA2612-2590: the camera player', () => {
     await openCamera(page);
     const wake = () => page.evaluate(() => (window as unknown as { __wake: string[] }).__wake.slice());
     await expect.poll(wake).toEqual(['request screen']);
+    // CAMWALL-REDESIGN-2630 (owner decision 15): "keep the screen on" is a row of "עוד"
+    await openCameraMore(page);
     const mark = cam(page).locator('[data-awake]');
     await expect(mark).toHaveAttribute('data-awake', 'on');
-    await mark.click();
-    const sw = cam(page).locator('[data-awake-pop] [data-awake-switch]');
+    const sw = mark.locator('[data-awake-switch]');
     await expect(sw).toBeVisible();
     await sw.click();
     await expect.poll(wake).toEqual(['request screen', 'release']);
@@ -295,10 +299,13 @@ test.describe('PLAYER-HA2612-2590: the camera player', () => {
       }
     });
     await openCamera(page);
+    await openCameraMore(page);
     await expect(cam(page).locator('[data-awake]')).toHaveAttribute('data-awake', 'unavailable');
   });
 
-  test('picture-in-picture: the key floats the video, the player says where it went, "bring it back here" returns it', async ({ page }) => {
+  test('picture-in-picture: the key floats the video, the player says where it went, "bring it back here" returns it', async ({ page }, info) => {
+    // CAMWALL-REDESIGN-2630 (step 2): the phone's row of keys under the picture has no floating-window key (the row is 390 px wide)
+    test.skip(info.project.name === 'mobile', 'the phone row has no floating-window key');
     await setup(page);
     await openCamera(page);
     const key = cam(page).locator('[data-pip-button]');
@@ -339,7 +346,8 @@ test.describe('PLAYER-HA2612-2590: the camera player', () => {
   });
 
   test('the camera wall: a short badge per live tile, the refreshing still, the offline tile without a badge; a badge press does not open the camera', async ({ page }, info) => {
-    await setup(page);
+    // CAMWALL-REDESIGN-2630 (owner decision 11): the badge on every tile is the "always" form of ui.wall_arrival_badge
+    await setup(page, { arrival: 'always' });
     await page.goto('/?design=a#/live/wall');
     await page.waitForSelector('live-wall');
     const tile = (id: string) => page.locator(`live-wall sw-camera-tile[data-cam="${id}"]`);
@@ -358,6 +366,18 @@ test.describe('PLAYER-HA2612-2590: the camera player', () => {
     await page.screenshot({ path: info.outputPath(`wall-panel-${info.project.name}.png`) });
     await page.keyboard.press('Escape');
     await expect(page).toHaveURL(/#\/live\/wall/);
+  });
+
+  test('the camera wall by default (CAMWALL-REDESIGN-2630, owner decision 11): no badge on a plain live tile, the still keeps its badge', async ({ page }) => {
+    await setup(page);
+    await page.goto('/?design=a#/live/wall');
+    await page.waitForSelector('live-wall');
+    const tile = (id: string) => page.locator(`live-wall sw-camera-tile[data-cam="${id}"]`);
+    await expect(tile('c1').locator('sw-live-player')).toBeAttached({ timeout: 20_000 });
+    await expect(tile('c2').locator('[data-arrival="still"] [data-arrival-words]')).toHaveText('תמונה מתרעננת');
+    // the "always" form above shows c1's direct badge within seconds; the default form never draws it
+    await page.waitForTimeout(4_000);
+    await expect(tile('c1').locator('sw-live-player .vbadge.arr')).toHaveCount(0);
   });
 
   test('the demo camera has no dead PTZ zoom keys: its zoom group zooms the scene', async ({ page }, info) => {
@@ -423,9 +443,9 @@ test.describe('PLAYER-MINIMAP-2600: the mini-map takes a press in each of its fo
     await page.waitForSelector('live-camera');
     await expect(cam(page).locator('[data-zoom-group]')).toBeVisible();
     // the joystick: four arrows that moved nothing
-    await expect(cam(page).locator('.controls .joy, .controls .ptz')).toHaveCount(0);
+    await expect(cam(page).locator('[data-camera-bar] .joy, [data-camera-bar] .ptz')).toHaveCount(0);
     await expect(cam(page).locator('[role="group"][aria-label="בקרת PTZ"]')).toHaveCount(0);
-    for (const name of ['למעלה', 'למטה', 'שמאלה', 'ימינה']) await expect(cam(page).locator(`.controls button[aria-label="${name}"]`)).toHaveCount(0);
+    for (const name of ['למעלה', 'למטה', 'שמאלה', 'ימינה']) await expect(cam(page).locator(`[data-camera-bar] button[aria-label="${name}"]`)).toHaveCount(0);
     // the mode chips (saved positions, auto tracking, patrol): they only changed which chip was lit
     await expect(cam(page).locator('.modes')).toHaveCount(0);
     await expect(cam(page).locator('sw-chip[icon="bookmark"], sw-chip[icon="target"], sw-chip[icon="route"]')).toHaveCount(0);

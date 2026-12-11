@@ -178,6 +178,13 @@ export interface ProductSettings {
   'ui.wall_fill_screen'?: 'true' | 'false' | boolean;
   /** WALL-PHONE-TOOLBAR-2401: the camera wall's toolbar on a phone - icons (default: one row of icon keys) | labels (two rows, full labels). */
   'ui.wall_phone_bar'?: 'icons' | 'labels';
+  /** CAMWALL-REDESIGN-2630 (owner, 10.12): the wall's opening mode (grid | focus "מוקד" | floors, the operator wall), its side area tree on a
+   * wide screen ('true' default), the minutes an event marks its tile (0 = off, 15 default) and the tiles' "how the video arrives" badge
+   * (issue = only on a problem, the default | always). `ui.wall_count` 0 (the new default) = by the screen: 42 / 30 / 12. */
+  'ui.wall_mode'?: 'grid' | 'focus' | 'floors';
+  'ui.wall_tree'?: 'true' | 'false' | boolean;
+  'ui.wall_event_marks'?: number | string;
+  'ui.wall_arrival_badge'?: 'issue' | 'always';
   'ui.hide_search'?: string;
   /** TOPPILL-295: the pill's search: off (default) | admins | roles | all; `roles` reads ui.global_search_roles (comma-separated role ids). */
   'ui.global_search'?: 'off' | 'admins' | 'roles' | 'all';
