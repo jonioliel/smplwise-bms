@@ -38,6 +38,7 @@ from ..audit import audit
 from ..config import Settings
 from ..db import get_setting
 from ..errors import ApiError
+from ..sysnote import note as sysnote
 from ..recorder_scope import PRIMARY, settings_for
 from . import nvr, nvr_write_guard
 from .nvr import _client, _get
@@ -215,7 +216,7 @@ def read_mask(settings: Settings, channel: int, *, client: httpx.Client | None =
 # ---------------------------------------------------------------- change records
 
 def _rec(conn: sqlite3.Connection, principal: Any, *, settings: Settings, camera_id: str, channel: int, before: str | None, after: str | None, status: str,
-         error: str | None = None, note: str = "", rollback_of: str | None = None) -> dict[str, Any]:
+         error: str | None = None, note: Any = "", rollback_of: str | None = None) -> dict[str, Any]:
     rec = _record(conn, principal, kind=KIND, permission=PERMISSION, target=f"privacy-{channel}", path=mask_path(channel), before=before, after=after,
                   status=status, error=error, rollback_of=rollback_of, note=note, recorder_id=settings.nvr_recorder_id)
     sb, sa = (state(before) if before else None), (state(after) if after else None)
@@ -234,7 +235,7 @@ def write_camera(settings: Settings, conn: sqlite3.Connection, principal: Any, *
     nvr_write_guard.guard(settings, conn, principal, KIND, request_id=request_id, target=f"privacy-{channel}")
     own = client is None
     c = client or _client(settings)
-    note = f"מסכת פרטיות: {'פעילה' if enabled else 'כבויה'} · {len(regions)} אזורים"
+    note = sysnote("nvr.privacy", state=sysnote("nvr.privacy.on" if enabled else "nvr.privacy.off"), count=len(regions))
     try:
         info = read_mask(settings, channel, client=c)
         before = info["xml"]
@@ -300,7 +301,7 @@ def restore_change(settings: Settings, conn: sqlite3.Connection, principal: Any,
     if ok:
         conn.execute("UPDATE nvr_changes SET status = 'rolled_back' WHERE id = ?", (change_id,))
     rec = _rec(conn, principal, settings=settings, camera_id=orig["camera_id"] or "", channel=channel, before=current, after=verify,
-               status="applied" if ok else "diverged", error=None if ok else "verify_mismatch", note=f"החזר של {change_id}", rollback_of=change_id)
+               status="applied" if ok else "diverged", error=None if ok else "verify_mismatch", note=sysnote("nvr.rollback", id=change_id), rollback_of=change_id)
     audit(conn, actor=principal, action="nvr.rollback", decision="allowed" if ok else "denied", resource_type="nvr", resource_id=f"privacy-{channel}",
           reason=None if ok else "verify_mismatch", request_id=request_id, details={"kind": KIND, "change_id": rec["id"], "rollback_of": change_id})
     if not ok:

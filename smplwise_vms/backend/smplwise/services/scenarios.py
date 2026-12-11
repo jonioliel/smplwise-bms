@@ -20,6 +20,7 @@ from ..audit import audit
 from ..db import new_id, now_iso
 from ..errors import ApiError, field_error, issue_problems
 from ..rbac import INSTALLATION, Principal, all_roles, authorize, role_name
+from ..sysnote import note as sysnote
 from . import scenario_model as m
 from . import scenario_settings as cfg
 from . import scenario_signals as sig
@@ -374,8 +375,9 @@ def _ticket(conn: sqlite3.Connection, row: Mapping[str, Any], a: Mapping[str, An
 
     spec = create.TicketSpec(department_id=a["department_id"], title=(a.get("title") or f"תרחיש: {row['name']}")[:200], description=text[:4000],
                              priority_key=a.get("priority_key") or None, origin="rule", rule_ref=f"scenario:{row['id']}", dedupe_key=f"scenario:{row['id']}")
-    r = create.create_by_rule(conn, spec, source_note=f"נפתח על ידי התרחיש \"{row['name']}\" (זהות שירות {service_identity_of(row['id'])}).\n{text}"[:4000],
-                              absorb_note="התרחיש הופעל שוב בזמן שהבקשה פתוחה.", data={"scenario_id": row["id"], "run_id": run_id})
+    source = sysnote("ticket.scenario_source", name=row["name"], identity=service_identity_of(row["id"]), text=text)
+    r = create.create_by_rule(conn, spec, source_note=source if len(source) <= 4000 else str.__str__(source)[:4000],
+                              absorb_note=sysnote("ticket.scenario_again"), data={"scenario_id": row["id"], "run_id": run_id})
     if r.kind == "created":
         conn.execute("UPDATE scenario_rules SET tickets_today = tickets_today + 1 WHERE id = ?", (row["id"],))
     return {"type": "create_service_request", "status": "ok", "result": r.kind, "ticket_id": r.ticket_id, "number": r.number}

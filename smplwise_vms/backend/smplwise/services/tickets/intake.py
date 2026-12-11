@@ -27,6 +27,7 @@ import sqlite3
 from typing import Any, Mapping
 
 from ...audit import audit
+from ... import sysnote
 from ...db import new_id
 from ...errors import ApiError, field_error
 from .. import default_names
@@ -46,7 +47,7 @@ ORG_MAX = 80
 REJECT_REASONS = ("not_a_request", "duplicate", "spam", "abusive", "out_of_scope", "test")
 NOTIFY_NEW = "ticket.intake_new"
 NOTIFY_UNLISTED = "ticket.intake_unlisted"
-NEEDS_REVIEW_NOTE = "נפתחה מפנייה בטקסט חופשי (וואטסאפ) - לבדיקה"
+NEEDS_REVIEW_NOTE = sysnote.note("ticket.intake_review")  # I18N-SYSNOTES-2630: a system note (its value is the old Hebrew)
 EDIT_KEYS = ("department_id", "category_id", "priority_key", "location_id", "place_other", "title", "description")
 PRIORITY_KEYS = ("urgent", "high", "normal", "low")
 LEXICON_KINDS = ("category", "place", "urgency", "stop", "domain_map")

@@ -13,6 +13,7 @@ from typing import Any, Callable
 
 from ..db import new_id, now_iso
 from ..errors import ApiError, conflict
+from ..sysnote import note as sysnote
 from . import plan_catalog
 from . import plan_geometry as pg
 
@@ -320,7 +321,7 @@ def copy_from(conn: sqlite3.Connection, target: sqlite3.Row, source: sqlite3.Row
     if not _same_drawing(source, target):
         doc = pg.rebase(source_doc, target, _asset(conn, target))
         unc = doc.get("uncertainty") or {"overall": 0.5, "notes": []}
-        doc["uncertainty"] = {**unc, "notes": [*unc.get("notes", []), "המבנה הועתק מגרסה עם שרטוט אחר, בלי יישור — בדוק מיקומים."]}
+        doc["uncertainty"] = {**unc, "notes": [*unc.get("notes", []), sysnote("geometry.copied_other_drawing")]}
     else:
         if not target["scale_m_per_px"]:  # after the refusals above: a refused copy (409, committed for its audit) changes nothing
             carry_calibration(conn, source, target)

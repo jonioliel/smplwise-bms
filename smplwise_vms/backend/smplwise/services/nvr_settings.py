@@ -33,6 +33,7 @@ from ..audit import audit
 from ..config import Settings
 from ..db import is_busy, new_id, now_iso, unlocked
 from ..errors import ApiError, field_error
+from .. import sysnote
 from . import nvr, stream_codecs, xmlsafe
 from .access import CameraScope
 from .nvr_write import _row as change_row
@@ -566,14 +567,16 @@ def refuse_attempt(conn: sqlite3.Connection, principal: Any, camera_id: str, str
 
 
 def _insert_pending(conn: sqlite3.Connection, principal: Any, *, rid: str, camera_id: str, stream_ref: str, path: str, before: str, after: str,
-                    fields: dict[str, list[Any]], etag_before: str, rollback_of: str | None = None, note: str = "", adopt: str | None = None) -> str:
+                    fields: dict[str, list[Any]], etag_before: str, rollback_of: str | None = None, note: Any = "", adopt: str | None = None) -> str:
+    # I18N-SYSNOTES-2630: a system note keeps its key + params in `note_i18n` (a plain note leaves the placeholder's own key in place)
     if adopt is not None:  # phase C: a batch item claims its `queued` placeholder (a user stop that won the race leaves 0 rows)
         try:
             n = conn.execute(
                 "UPDATE nvr_changes SET status = 'pending', error = NULL, path = ?, before_xml = ?, after_xml = ?, rollback_of = ?, note = ?, actor_id = ?, actor_username = ?,"
-                " created_at = ?, recorder_id = ?, camera_id = ?, stream_ref = ?, fields_json = ?, etag_before = ? WHERE id = ? AND status = 'queued'",
-                (path, before, after, rollback_of, note, getattr(principal, "user_id", None), getattr(principal, "username", None), now_iso(), rid, camera_id, stream_ref,
-                 json.dumps(fields), etag_before, adopt),
+                " created_at = ?, recorder_id = ?, camera_id = ?, stream_ref = ?, fields_json = ?, etag_before = ?, note_i18n = COALESCE(?, note_i18n)"
+                " WHERE id = ? AND status = 'queued'",
+                (path, before, after, rollback_of, sysnote.plain(note), getattr(principal, "user_id", None), getattr(principal, "username", None), now_iso(), rid, camera_id,
+                 stream_ref, json.dumps(fields), etag_before, sysnote.dumps(note), adopt),
             ).rowcount
         except sqlite3.IntegrityError as exc:  # the partial unique index: another pending change of this stream
             raise ApiError(409, "write_in_progress", "שינוי אחר של הזרם הזה עדיין מתבצע.", retryable=True) from exc
@@ -584,9 +587,9 @@ def _insert_pending(conn: sqlite3.Connection, principal: Any, *, rid: str, camer
     try:
         conn.execute(
             "INSERT INTO nvr_changes(id, kind, permission, target, path, before_xml, after_xml, status, error, rollback_of, note, actor_id, actor_username, created_at,"
-            " recorder_id, camera_id, stream_ref, fields_json, etag_before) VALUES (?,?,?,?,?,?,?,'pending',NULL,?,?,?,?,?,?,?,?,?,?)",
-            (cid, KIND, WRITE_PERMISSION, f"stream-{stream_ref}", path, before, after, rollback_of, note, getattr(principal, "user_id", None), getattr(principal, "username", None),
-             now_iso(), rid, camera_id, stream_ref, json.dumps(fields), etag_before),
+            " recorder_id, camera_id, stream_ref, fields_json, etag_before, note_i18n) VALUES (?,?,?,?,?,?,?,'pending',NULL,?,?,?,?,?,?,?,?,?,?,?)",
+            (cid, KIND, WRITE_PERMISSION, f"stream-{stream_ref}", path, before, after, rollback_of, sysnote.plain(note), getattr(principal, "user_id", None),
+             getattr(principal, "username", None), now_iso(), rid, camera_id, stream_ref, json.dumps(fields), etag_before, sysnote.dumps(note)),
         )
     except sqlite3.IntegrityError as exc:  # the partial unique index: a parallel request inserted its pending row first
         raise ApiError(409, "write_in_progress", "שינוי אחר של הזרם הזה עדיין מתבצע.", retryable=True) from exc
@@ -798,7 +801,7 @@ def rollback_stream(conn: sqlite3.Connection, settings: Settings, principal: Any
             authorize(conn)
         _clear_pending(conn, settings, rid, stream_ref)
         cid = _insert_pending(conn, principal, rid=rid, camera_id=camera_id, stream_ref=stream_ref, path=f"{opts.write_via}:{stream_ref}", before=snap.element,
-                              after=document, fields=fields, etag_before=snap.etag, rollback_of=orig["id"], note=f"החזר של {orig['id']}", adopt=adopt)
+                              after=document, fields=fields, etag_before=snap.etag, rollback_of=orig["id"], note=sysnote.note("nvr.rollback", id=orig["id"]), adopt=adopt)
     except ApiError as exc:
         raise _refuse(conn, principal, "nvr.rollback", camera_id or "*", exc, base, request_id) from None
     audit(conn, actor=principal, action="nvr.rollback", decision="allowed", resource_type="camera", resource_id=camera_id, request_id=request_id,

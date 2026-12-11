@@ -18,8 +18,9 @@ from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn, settings_of
 from ..db import unlocked
 from ..errors import ApiError, forbidden
-from ..i18n import Lit
+from ..i18n import Lit, localize_for
 from ..i18n import t as _t
+from ..sysnote import note as sysnote, notes_join
 from ..mode import ensure_nvr  # NVR-less mode: 409 nvr_not_configured
 from ..rbac import INSTALLATION, Principal, authorize, require
 from ..recorder_scope import PRIMARY, camera_settings, settings_for
@@ -35,6 +36,11 @@ from ..services.settings_store import setting_value
 
 router = APIRouter()
 NOTIFY_PERMISSION = "nvr.config.events"
+
+
+def _type_word(code: str, fallback: str) -> Any:
+    """I18N-SYSNOTES-2630: an event type's word in a change note (nvr_write.TYPE_LABEL as a system note; another code as it is)."""
+    return sysnote(f"nvr.type.{code}") if code in nvr_write.TYPE_LABEL else fallback
 
 
 class _Body(BaseModel):
@@ -147,7 +153,7 @@ def set_notify(body: NotifyIn, request: Request, principal: Principal = Depends(
                 try:
                     with unlocked(conn):
                         rec = nvr_write.apply_change(settings, conn, principal, kind="notify_center", permission=NOTIFY_PERMISSION, target=f"{t}-{ch}", path=path,
-                                                     mutate=lambda x, on=body.enabled: nvr_write.with_center(x, on), note=("הפעלת" if body.enabled else "כיבוי") + " Notify Surveillance Center",
+                                                     mutate=lambda x, on=body.enabled: nvr_write.with_center(x, on), note=sysnote("nvr.notify_on" if body.enabled else "nvr.notify_off"),
                                                      request_id=_rid(request), client=client, camera_id=cam_of_ch)
                     results.append({"channel": ch, "type": t, "status": rec["status"], "change_id": rec["id"]})
                 except ApiError as exc:
@@ -189,11 +195,12 @@ def set_motion(camera_id: str, body: MotionIn, request: Request, principal: Prin
     if sensitivity is not None:
         with unlocked(conn):
             sensitivity = nvr_write.snap_sensitivity(sensitivity, nvr_write.motion_capabilities(camera_settings(settings_of(request), cam), ch))
-    parts = [p for p, v in (("רשת", body.cells), (f"רגישות {sensitivity}", sensitivity), ("הפעלה", body.enabled)) if v is not None]
+    parts = [p for p, v in ((sysnote("nvr.part.grid"), body.cells), (sysnote("nvr.part.sensitivity", value=sensitivity), sensitivity),
+                            (sysnote("nvr.part.enabled"), body.enabled)) if v is not None]
     with unlocked(conn):
         rec = nvr_write.apply_change(camera_settings(settings_of(request), cam), conn, principal, kind="detection", permission="nvr.config.detection", target=f"motion-{ch}",
                                      path=nvr_write.motion_path(ch), mutate=lambda x: nvr_write.motion_document(x, cells=body.cells, sensitivity=sensitivity, enabled=body.enabled),
-                                     note="זיהוי תנועה: " + " + ".join(parts), request_id=_rid(request), camera_id=camera_id)
+                                     note=sysnote("nvr.motion", parts=notes_join(" + ", parts)), request_id=_rid(request), camera_id=camera_id)
     _ZONES_CACHE.pop(camera_id, None)
     rec["sensitivity_written"] = sensitivity
     return rec
@@ -471,14 +478,15 @@ def get_osd(camera_id: str, request: Request, principal: Principal = Depends(cur
 def set_osd(camera_id: str, body: OsdIn, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     require(conn, principal, "nvr.config.osd", INSTALLATION)
     cam, ch = _channel_of(conn, camera_id, principal, "nvr.config.osd")
-    parts = [p for p, v in (("שם", body.name_enabled), ("תאריך ושעה", body.datetime_enabled), ("פורמט תאריך", body.date_style), ("פורמט שעה", body.time_style), ("יום בשבוע", body.display_week)) if v is not None]
+    parts = [sysnote(p) for p, v in (("nvr.part.name", body.name_enabled), ("nvr.part.datetime", body.datetime_enabled), ("nvr.part.date_style", body.date_style),
+                                     ("nvr.part.time_style", body.time_style), ("nvr.part.weekday", body.display_week)) if v is not None]
     if not parts:
         raise ApiError(422, "validation", "אין מה לכתוב.")
     _guard(camera_settings(settings_of(request), cam), conn, principal, "osd", request, f"osd-{ch}")
     with unlocked(conn):
         return nvr_write.apply_change(camera_settings(settings_of(request), cam), conn, principal, kind="osd", permission="nvr.config.osd", target=f"osd-{ch}", path=nvr_system.overlays_path(ch),
                                       mutate=lambda x: nvr_system.osd_document(x, name_enabled=body.name_enabled, datetime_enabled=body.datetime_enabled, date_style=body.date_style, time_style=body.time_style, display_week=body.display_week),
-                                      note="OSD: " + " + ".join(parts), request_id=_rid(request), camera_id=camera_id)
+                                      note=sysnote("nvr.osd", parts=notes_join(" + ", parts)), request_id=_rid(request), camera_id=camera_id)
 
 
 class NameIn(_Body):
@@ -559,7 +567,7 @@ def set_arming(camera_id: str, kind: str, body: WeekIn, request: Request, princi
             if status != 200:
                 raise ApiError(409, "nvr_not_supported", "לערוץ הזה אין לוח זימון מהסוג הזה ב־NVR.", details={"kind": kind, "status": status})
             return nvr_write.apply_change(settings, conn, principal, kind="schedule", permission="nvr.config.events", target=f"{kind}-schedule-{ch}", path=path,
-                                          mutate=lambda x: nvr_schedule.schedule_document(x, days), note=f"לוח זימון {nvr_write.TYPE_LABEL.get(nvr_schedule.SCHEDULE_KINDS[kind][1], kind)}: {active} טווחים", request_id=_rid(request), client=client, camera_id=camera_id)
+                                          mutate=lambda x: nvr_schedule.schedule_document(x, days), note=sysnote("nvr.arming", type=_type_word(nvr_schedule.SCHEDULE_KINDS[kind][1], kind), count=active), request_id=_rid(request), client=client, camera_id=camera_id)
         finally:
             client.close()
 
@@ -579,11 +587,11 @@ def set_record_schedule(camera_id: str, body: RecordScheduleIn, request: Request
     days = nvr_schedule.check_week(body.days, modes=True) if body.days is not None else None
     if days is None and body.enabled is None and body.schedule_enabled is None:
         raise ApiError(422, "validation", "אין מה לכתוב.")
-    parts = [p for p, v in (("לוח שבועי", days), ("הקלטה", body.enabled), ("לוח פעיל", body.schedule_enabled)) if v is not None]
+    parts = [sysnote(p) for p, v in (("nvr.part.week", days), ("nvr.part.recording", body.enabled), ("nvr.part.schedule_on", body.schedule_enabled)) if v is not None]
     _guard(camera_settings(settings_of(request), cam), conn, principal, "record_schedule", request, f"track-{track}")
     with unlocked(conn):
         return nvr_write.apply_change(camera_settings(settings_of(request), cam), conn, principal, kind="record_schedule", permission="nvr.config.schedule", target=f"track-{track}", path=nvr_schedule.track_path(track),
-                                      mutate=lambda x: nvr_schedule.track_document(x, days, enabled=body.enabled, schedule_enabled=body.schedule_enabled), note="לוח הקלטה: " + " + ".join(parts), request_id=_rid(request), camera_id=camera_id)
+                                      mutate=lambda x: nvr_schedule.track_document(x, days, enabled=body.enabled, schedule_enabled=body.schedule_enabled), note=sysnote("nvr.record_schedule", parts=notes_join(" + ", parts)), request_id=_rid(request), camera_id=camera_id)
 
 
 @router.get("/cameras/{camera_id}/smart")
@@ -622,7 +630,7 @@ def set_smart(camera_id: str, body: SmartRulesIn, request: Request, principal: P
     _guard(settings, conn, principal, "smart", request, f"smart-{ch}")
     results: dict[str, Any] = {}
 
-    def write(key: str, spec: dict[str, Any], path: str, build: Any, note: str) -> None:
+    def write(key: str, spec: dict[str, Any], path: str, build: Any, note: Any) -> None:
         """The lab firmware writes shapes and parameters but answers invalidOperation when the document is enabled
         through the NVR (the camera's own VCA resource decides): retry without the enable flag and say so."""
         try:
@@ -631,15 +639,15 @@ def set_smart(camera_id: str, body: SmartRulesIn, request: Request, principal: P
             if exc.code != "source_forbidden" or not spec.get("enabled"):
                 raise
             shapes = {k: v for k, v in spec.items() if k != "enabled"}
-            results[key] = nvr_write.apply_change(settings, conn, principal, kind="smart", permission="nvr.config.smart", target=f"{key}-{ch}", path=path, mutate=lambda x: build(x, shapes), note=note + " (ההפעלה נדחתה)", request_id=_rid(request), camera_id=camera_id)
+            results[key] = nvr_write.apply_change(settings, conn, principal, kind="smart", permission="nvr.config.smart", target=f"{key}-{ch}", path=path, mutate=lambda x: build(x, shapes), note=sysnote("nvr.enable_refused", note=note), request_id=_rid(request), camera_id=camera_id)
             results[key]["enable_refused"] = True
 
     with unlocked(conn):
         if body.line is not None:
-            write("line", body.line, f"/ISAPI/Smart/LineDetection/{ch}", nvr_schedule.line_document, f"חציית קו: {len((body.line or {}).get('lines') or [])} קווים")
+            write("line", body.line, f"/ISAPI/Smart/LineDetection/{ch}", nvr_schedule.line_document, sysnote("nvr.smart_line", count=len((body.line or {}).get('lines') or [])))
         if body.field is not None:
             try:
-                write("field", body.field, f"/ISAPI/Smart/FieldDetection/{ch}", nvr_schedule.field_document, f"פריצה לאזור: {len((body.field or {}).get('regions') or [])} אזורים")
+                write("field", body.field, f"/ISAPI/Smart/FieldDetection/{ch}", nvr_schedule.field_document, sysnote("nvr.smart_field", count=len((body.field or {}).get('regions') or [])))
             except ApiError as exc:
                 if (results.get("line") or {}).get("status") in (None, "unchanged"):
                     raise  # nothing was written before it: the refusal stands as it is
@@ -743,7 +751,7 @@ def list_changes(request: Request, principal: Principal = Depends(current_princi
         if rid not in on:
             on[rid] = nvr_write_guard.writes_on(settings_for(settings_of(request), rid))
         row["writes_enabled"] = on[rid]
-    return {"changes": rows}
+    return localize_for(conn, principal, {"changes": rows})  # I18N-SYSNOTES-2630: each note in the reader's language
 
 
 @router.get("/nvr/changes/{change_id}")
@@ -759,7 +767,7 @@ def get_change(change_id: str, principal: Principal = Depends(current_principal_
         _require_stream_change(conn, principal, r)
     else:
         _require_change_cameras(conn, principal, r, (r["permission"], *(p for p in READ_PERMISSIONS if p != r["permission"])))
-    return nvr_write.change_detail(r)
+    return localize_for(conn, principal, nvr_write.change_detail(r))  # I18N-SYSNOTES-2630: the note in the reader's language
 
 
 def json_body(raw: bytes) -> Any:

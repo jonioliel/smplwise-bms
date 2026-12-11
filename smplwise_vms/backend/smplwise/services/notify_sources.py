@@ -34,6 +34,8 @@ from typing import Any, Callable
 from ..config import Settings
 from ..db import Database, retry_locked
 from .. import __version__
+from ..i18n import cat
+from ..sysnote import note as sysnote
 from . import notify, self_update
 from .notify_policy import get_policy
 from .timeutil import iso_utc, parse_utc
@@ -333,14 +335,16 @@ def tick(db: Database, settings: Settings, now: dt.datetime | None = None) -> di
 # ---------------------------------------------------------------- health, NVR, backups
 
 # summary() item ids that mean the system itself is unwell (CR section 5). The NVR has its own source; these are `system.health`.
-HEALTH_ITEMS = {"ha": "תשתית המערכת מנותקת", "go2rtc": "שירות הווידאו לא מסתנכרן", "discovery": "גילוי המצלמות נכשל", "thumbnails": "תמונות האירועים אינן נוצרות",
+# I18N-SYSNOTES-2630: each text is a system note (smplwise/sysnote_text.py `health.<id>`; its value is the Hebrew it always was) - the
+# notification stores its key beside the Hebrew and an English reader gets its English.
+HEALTH_ITEMS = {"ha": sysnote("health.ha"), "go2rtc": sysnote("health.go2rtc"), "discovery": sysnote("health.discovery"), "thumbnails": sysnote("health.thumbnails"),
                 # HEALTH-GO2RTC-2430: the video service did not answer for the administrator's delay (HEALTH-GO2RTC-FOLLOWUP-2431:
                 # media.video_notice_after_min, 15 minutes by default - not the policy's after_s); resolved when it answers again
-                "video_service": "שירות הווידאו לא זמין",
+                "video_service": sysnote("health.video_service"),
                 # SEC-2590-FIXES finding 1: the first recorder is push-only and its push path is silent (health_report.summary)
-                "nvr_push": "לא מתקבלים אירועים מהמקליט",
+                "nvr_push": sysnote("health.nvr_push"),
                 # HEALTH-WARN-2620: the first recorder's API does not answer while its video plays (a warning: a normal notice)
-                "nvr_api": "המקליט לא עונה לשאילתות"}
+                "nvr_api": sysnote("health.nvr_api")}
 
 
 def _backup_facts(settings: Settings) -> dict[str, Any]:
@@ -375,22 +379,23 @@ def health_tick(conn: sqlite3.Connection, summary: dict[str, Any], backups: dict
         res[source] = reconcile(conn, source, due, active, now)
 
     nvr = items.get("nvr")
-    run("nvr.offline", [(notify.Signal("nvr.offline", "system", "nvr", params={"name": "המקליט"}), bool(nvr and nvr["status"] == "error"))])
+    run("nvr.offline", [(notify.Signal("nvr.offline", "system", "nvr", params={"name": sysnote("health.the_recorder")}), bool(nvr and nvr["status"] == "error"))])
     # HEALTH-GO2RTC-FOLLOWUP-2431 (owner 11.11): the video service item waits the ADMINISTRATOR's delay (media.video_notice_after_min, 15 min by
     # default) instead of the policy's after_s, and its text lists the video services last found (services/video_services, cache only)
     from . import video_services
 
-    texts = {**HEALTH_ITEMS, "video_service": HEALTH_ITEMS["video_service"] + video_services.notice_suffix()}
+    suffix = video_services.notice_suffix()
+    texts = {**HEALTH_ITEMS, "video_service": cat(HEALTH_ITEMS["video_service"], suffix) if suffix else HEALTH_ITEMS["video_service"]}
     # HEALTH-WARN-2620 (owner 10.12): a warning is a normal notice (severity info) in the bell, an error keeps the policy's severity
     run("system.health", [(notify.Signal("system.health", "system", iid, params={"name": text},
                                          severity="info" if items.get(iid) and items[iid]["status"] == "warn" else None),
                            bool(items.get(iid) and items[iid]["status"] in ("warn", "error"))) for iid, text in texts.items()],
         holds={"video_service": video_services.notice_after_min(conn) * 60})
     stale = False
-    text = "הגיבוי האחרון ישן מיומיים"
+    text = sysnote("health.backup_old")
     if backups.get("known"):
         if backups.get("none"):
-            stale, text = backups.get("uptime_s", 0) > BACKUP_STALE_S, "אין גיבוי של הפרויקט"
+            stale, text = backups.get("uptime_s", 0) > BACKUP_STALE_S, sysnote("health.backup_none")
         else:
             stale = (backups.get("age_s") or 0) > BACKUP_STALE_S
     run("backup.stale", [(notify.Signal("backup.stale", "system", "backups", params={"name": text}), stale)])
@@ -451,7 +456,7 @@ def cameras_tick(conn: sqlite3.Connection, now: dt.datetime) -> dict[str, dict[s
     return {"camera.offline": reconcile(conn, "camera.offline", due, active, now)}
 
 
-STORAGE_TEXT = {"diskfull": "הדיסק במקליט מלא", "diskerror": "תקלה בדיסק במקליט"}
+STORAGE_TEXT = {"diskfull": sysnote("health.storage_full"), "diskerror": sysnote("health.storage_disk_error")}  # I18N-SYSNOTES-2630: system notes
 
 
 def storage_tick(conn: sqlite3.Connection, now: dt.datetime) -> dict[str, dict[str, int]]:
@@ -461,7 +466,7 @@ def storage_tick(conn: sqlite3.Connection, now: dt.datetime) -> dict[str, dict[s
     ev = conn.execute(
         "SELECT id, raw_type FROM events WHERE source = 'alertstream' AND type = 'storage' AND state = 'active' AND COALESCE(ended_at, occurred_at) >= ? ORDER BY occurred_at DESC LIMIT 1", (since,)
     ).fetchone()
-    sig = notify.Signal("nvr.storage", "system", "nvr-storage", params={"name": STORAGE_TEXT.get(str(ev["raw_type"] if ev else "").lower(), "תקלת אחסון במקליט")}, origin={"event_id": ev["id"] if ev else None})
+    sig = notify.Signal("nvr.storage", "system", "nvr-storage", params={"name": STORAGE_TEXT.get(str(ev["raw_type"] if ev else "").lower(), sysnote("health.storage_fault"))}, origin={"event_id": ev["id"] if ev else None})
     key = notify.dedupe_key_of(sig)
     return {"nvr.storage": reconcile(conn, "nvr.storage", {key: sig} if ev else {}, {key} if ev else set(), now)}
 

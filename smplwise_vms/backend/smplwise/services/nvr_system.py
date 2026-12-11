@@ -23,6 +23,7 @@ from .nvr import _client, _get
 from .nvr_write import NOT_SENT_TRANSPORT_ERRORS as NOT_SENT_TRANSPORT_ERRORS, _put, _record, apply_change, put_outcome_unknown  # re-exported (FIX-NVR-PULSE-2560 name)
 from ..error_text import tpl
 from ..recorder_scope import PRIMARY
+from ..sysnote import note as sysnote
 from ..test_reset import register_reset
 
 TIME_PATH = "/ISAPI/System/time"
@@ -148,7 +149,7 @@ def sync_clock(settings: Settings, conn: sqlite3.Connection, principal: Any, *, 
         before_mode = tag(_get(c, TIME_PATH), "timeMode") or "manual"
         at = now or dt.datetime.now(dt.timezone.utc)
         rec = apply_change(settings, conn, principal, kind="time", permission="nvr.config.time", target="clock", path=TIME_PATH,
-                           mutate=lambda x: time_document(x, mode="manual", at=at, tz=tz), note="סנכרון השעון לשעון השרת", request_id=request_id, client=c, keep_before=False)
+                           mutate=lambda x: time_document(x, mode="manual", at=at, tz=tz), note=sysnote("nvr.clock_sync"), request_id=request_id, client=c, keep_before=False)
         # read the clock back: the write's encoding (wall clock under the device's own offset tag) is inferred from how the
         # device reports its time, so a device that reads the tag literally would end up an hour off - say so instead of
         # leaving it unseen (a check against the real time only when the caller did not fix `now`)
@@ -161,7 +162,7 @@ def sync_clock(settings: Settings, conn: sqlite3.Connection, principal: Any, *, 
         final = mode or before_mode
         if final != "manual":
             apply_change(settings, conn, principal, kind="time", permission="nvr.config.time", target="time-mode", path=TIME_PATH,
-                         mutate=lambda x: time_document(x, mode=final, at=None), note=f"מצב שעון: {final}", request_id=request_id, client=c, keep_before=False)
+                         mutate=lambda x: time_document(x, mode=final, at=None), note=sysnote("nvr.clock_mode", mode=final), request_id=request_id, client=c, keep_before=False)
         if drift is not None and abs(drift) > CLOCK_VERIFY_S:
             audit(conn, actor=principal, action="nvr.clock.verify_failed", decision="denied", resource_type="nvr", resource_id="clock", request_id=request_id, details={"drift_s": drift})
             raise ApiError(502, "clock_verify_failed", tpl("אחרי הסנכרון שעון ה־NVR סוטה ב־{drift} שניות. בדקו את השעון במסך המערכת; במצב NTP הוא יתוקן בסנכרון הבא.", drift=drift), details={"drift_s": drift})
@@ -173,7 +174,7 @@ def sync_clock(settings: Settings, conn: sqlite3.Connection, principal: Any, *, 
 
 def set_time_mode(settings: Settings, conn: sqlite3.Connection, principal: Any, *, mode: str, request_id: str | None = None, client: httpx.Client | None = None) -> dict[str, Any]:
     return apply_change(settings, conn, principal, kind="time", permission="nvr.config.time", target="time-mode", path=TIME_PATH,
-                        mutate=lambda x: time_document(x, mode=mode, at=None), note=f"מצב שעון: {mode}", request_id=request_id, client=client, keep_before=False)
+                        mutate=lambda x: time_document(x, mode=mode, at=None), note=sysnote("nvr.clock_mode", mode=mode), request_id=request_id, client=client, keep_before=False)
 
 
 def ntp_document(xml: str, *, host: str, port: int, interval_min: int | None) -> str:
@@ -189,7 +190,7 @@ def ntp_document(xml: str, *, host: str, port: int, interval_min: int | None) ->
 def set_ntp(settings: Settings, conn: sqlite3.Connection, principal: Any, *, host: str, port: int = 123, interval_min: int | None = None,
             request_id: str | None = None, client: httpx.Client | None = None) -> dict[str, Any]:
     return apply_change(settings, conn, principal, kind="time", permission="nvr.config.time", target="ntp", path=NTP_PATH,
-                        mutate=lambda x: ntp_document(x, host=host, port=port, interval_min=interval_min), note=f"שרת NTP: {host}", request_id=request_id, client=client)
+                        mutate=lambda x: ntp_document(x, host=host, port=port, interval_min=interval_min), note=sysnote("nvr.ntp", host=host), request_id=request_id, client=client)
 
 
 # ---------------------------------------------------------------- D1: OSD and channel name
@@ -248,7 +249,7 @@ def set_channel_name(settings: Settings, conn: sqlite3.Connection, principal: An
     """The camera's name on the NVR (and so on its OSD) becomes the VMS name; the InputProxy document is written back as read.
     `camera_id` (VIDEO-SECFIX-2520): recorded on the change row, so its undo keeps the camera scope."""
     return apply_change(settings, conn, principal, kind="osd", permission="nvr.config.osd", target=f"name-{channel}", path=proxy_channel_path(channel),
-                        mutate=lambda x: set_tag(x, "name", name), note=f"שם ערוץ {channel}: {name}", request_id=request_id, client=client, camera_id=camera_id)
+                        mutate=lambda x: set_tag(x, "name", name), note=sysnote("nvr.channel_name", channel=channel, name=name), request_id=request_id, client=client, camera_id=camera_id)
 
 
 # ---------------------------------------------------------------- A3: alarm outputs
@@ -346,18 +347,18 @@ def _pulse_once(settings: Settings, conn: sqlite3.Connection, principal: Any, ou
         except ApiError as exc:
             if pulse_outcome_unknown(exc):
                 # VD-02: sent, no good answer: neither "failed" nor "denied" - the operator is told to check on site
-                _record(conn, principal, kind="alarm_output", permission="nvr.alarm_output", target=f"output-{output_id}", path=path, before=None, after=PULSE_XML, status="unknown", error=exc.code, note="הפעלת יציאה - לא ידוע, לבדוק במקום")
+                _record(conn, principal, kind="alarm_output", permission="nvr.alarm_output", target=f"output-{output_id}", path=path, before=None, after=PULSE_XML, status="unknown", error=exc.code, note=sysnote("nvr.output_unknown"))
                 audit(conn, actor=principal, action="nvr.write", decision="allowed", resource_type="nvr", resource_id=f"output-{output_id}", reason=exc.code, request_id=request_id,
                       details={"kind": "alarm_output", "path": path, "outcome": "unknown"})
                 raise ApiError(504, "action_outcome_unknown", PULSE_UNKNOWN_TEXT, retryable=False,
                                details={**(exc.details or {}), "outcome": "unknown", "message_en": PULSE_UNKNOWN_TEXT_EN}) from exc
-            _record(conn, principal, kind="alarm_output", permission="nvr.alarm_output", target=f"output-{output_id}", path=path, before=None, after=PULSE_XML, status="failed", error=exc.code, note="הפעלת יציאה")
+            _record(conn, principal, kind="alarm_output", permission="nvr.alarm_output", target=f"output-{output_id}", path=path, before=None, after=PULSE_XML, status="failed", error=exc.code, note=sysnote("nvr.output_failed"))
             audit(conn, actor=principal, action="nvr.write", decision="denied", resource_type="nvr", resource_id=f"output-{output_id}", reason=exc.code, request_id=request_id, details={"kind": "alarm_output", "path": path, "outcome": "refused"})
             raise
     finally:
         if own:
             c.close()
-    rec = _record(conn, principal, kind="alarm_output", permission="nvr.alarm_output", target=f"output-{output_id}", path=path, before=None, after=PULSE_XML, status="applied", note="הפעלת יציאה (pulse)")
+    rec = _record(conn, principal, kind="alarm_output", permission="nvr.alarm_output", target=f"output-{output_id}", path=path, before=None, after=PULSE_XML, status="applied", note=sysnote("nvr.output_pulse"))
     audit(conn, actor=principal, action="nvr.write", decision="allowed", resource_type="nvr", resource_id=f"output-{output_id}", request_id=request_id, details={"kind": "alarm_output", "path": path, "change_id": rec["id"]})
     return rec
 
@@ -398,12 +399,12 @@ REBOOT_UNKNOWN_TEXT = "לא ידוע אם ה־NVR מופעל מחדש: הקשר 
 
 
 def _command_failed(conn: sqlite3.Connection, principal: Any, exc: ApiError, *, kind: str, permission: str, target: str, path: str, after: str | None,
-                    note: str, request_id: str | None, unknown_text: str, recorder_id: str = PRIMARY) -> ApiError:
+                    note: Any, request_id: str | None, unknown_text: str, recorder_id: str = PRIMARY) -> ApiError:
     """The change-log row and the audit row of a device command whose PUT raised; the error to raise. Sent with no good answer
     (`put_outcome_unknown`): `unknown` / `allowed` + outcome unknown, 504 `action_outcome_unknown`. Otherwise `failed` / `denied`."""
     if put_outcome_unknown(exc):
         rec = _record(conn, principal, kind=kind, permission=permission, target=target, path=path, before=None, after=after, status="unknown", error=exc.code,
-                      note=f"{note} - לא ידוע, לבדוק", recorder_id=recorder_id)
+                      note=sysnote("nvr.outcome_unknown", note=note), recorder_id=recorder_id)
         audit(conn, actor=principal, action="nvr.write", decision="allowed", resource_type="nvr", resource_id=target, reason=exc.code, request_id=request_id,
               details={"kind": kind, "path": path, "change_id": rec["id"], "outcome": "unknown"})
         return ApiError(504, "action_outcome_unknown", unknown_text, retryable=False,
@@ -482,7 +483,7 @@ def start_smart_test(settings: Settings, conn: sqlite3.Connection, principal: An
                 _put(c, path, xml)
             except ApiError as exc:
                 out = _command_failed(conn, principal, exc, kind="storage_test", permission="nvr.storage.test", target=f"hdd-{hdd_id}", path=path, after=xml,
-                                      note=f"בדיקת SMART {kind}", request_id=request_id, unknown_text=COMMAND_UNKNOWN_TEXT, recorder_id=rid)
+                                      note=sysnote("nvr.smart_test", kind=kind), request_id=request_id, unknown_text=COMMAND_UNKNOWN_TEXT, recorder_id=rid)
                 if out is exc:
                     raise
                 raise out from exc
@@ -490,7 +491,7 @@ def start_smart_test(settings: Settings, conn: sqlite3.Connection, principal: An
             if own:
                 c.close()
         rec = _record(conn, principal, kind="storage_test", permission="nvr.storage.test", target=f"hdd-{hdd_id}", path=path, before=None, after=xml, status="applied",
-                      note=f"בדיקת SMART {kind}", recorder_id=rid)
+                      note=sysnote("nvr.smart_test", kind=kind), recorder_id=rid)
     audit(conn, actor=principal, action="nvr.write", decision="allowed", resource_type="nvr", resource_id=f"hdd-{hdd_id}", request_id=request_id, details={"kind": "storage_test", "path": path, "change_id": rec["id"]})
     return rec
 
@@ -510,7 +511,7 @@ def reboot(settings: Settings, conn: sqlite3.Connection, principal: Any, *, requ
                 _put(c, REBOOT_PATH, "")
             except ApiError as exc:
                 out = _command_failed(conn, principal, exc, kind="reboot", permission="nvr.system.reboot", target="system", path=REBOOT_PATH, after=None,
-                                      note="הפעלה מחדש", request_id=request_id, unknown_text=REBOOT_UNKNOWN_TEXT, recorder_id=rid)
+                                      note=sysnote("nvr.restart"), request_id=request_id, unknown_text=REBOOT_UNKNOWN_TEXT, recorder_id=rid)
                 if out is exc:
                     raise
                 raise out from exc
@@ -518,7 +519,7 @@ def reboot(settings: Settings, conn: sqlite3.Connection, principal: Any, *, requ
             if own:
                 c.close()
         rec = _record(conn, principal, kind="reboot", permission="nvr.system.reboot", target="system", path=REBOOT_PATH, before=None, after=None, status="applied",
-                      note="הפעלה מחדש של ה־NVR", recorder_id=rid)
+                      note=sysnote("nvr.restart_done"), recorder_id=rid)
     audit(conn, actor=principal, action="nvr.write", decision="allowed", resource_type="nvr", resource_id="system", request_id=request_id, details={"kind": "reboot", "change_id": rec["id"]})
     return rec
 

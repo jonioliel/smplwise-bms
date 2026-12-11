@@ -1148,7 +1148,9 @@ DOWN_DEDUPE = "notify.channel:email"
 
 
 def _signal(db: Any, resolve: bool) -> None:
-    sig = notify.Signal("notify.channel", "system", "email", params={"name": "דואר יוצא"}, dedupe_key=DOWN_DEDUPE, resolve=resolve)
+    from ..sysnote import note as sysnote
+
+    sig = notify.Signal("notify.channel", "system", "email", params={"name": sysnote("health.mail_out")}, dedupe_key=DOWN_DEDUPE, resolve=resolve)
     try:
         with db.connection(label="notify.email.channel") as conn:
             notify.emit(conn, sig)
