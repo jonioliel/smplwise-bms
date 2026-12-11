@@ -20,6 +20,13 @@ Delivered in steps, each pushed: (1) the wall, (2) the single-camera screen, (3)
   "עוד", קיר מלא); עד 100 מצלמות בעמוד - וידאו חי בתוך המכסה ותמונות מתרעננות מעבר לה; עץ אזורים מתקפל לצד הקיר במסך רחב; מצב מוקד
   (מצלמה אחת גדולה, השאר סביבה ולוח אירועים); מצב קומות לחדר בקרה; תצוגת רשימה; אירועים טריים מסומנים על האריחים; הסימן "איך הווידאו מגיע"
   רק כשיש בעיה.
+- EN (step 2): Camera screen redesign: the picture as large as the screen allows with its keys on it, a day timeline under it (a press
+  opens that hour's recording), the camera's events and neighbouring cameras beside it, previous / next in the order of the wall you came
+  from and back to that same wall page, settings in a side drawer that keeps the picture in sight. "Add camera" moved to the user menu
+  (system administrators, every screen).
+- HE (שלב 2): עיצוב חדש למסך המצלמה: התמונה בגודל המרבי עם הכפתורים עליה, ציר היום מתחתיה (לחיצה פותחת את ההקלטה של אותה שעה), אירועי
+  המצלמה והמצלמות השכנות לצידה, הקודמת / הבאה לפי סדר הקיר שממנו הגעת וחזרה לאותו עמוד בקיר, הגדרות במגירה צדדית שמשאירה את התמונה
+  גלויה. "הוסף מצלמה" עבר לתפריט המשתמש (מנהלי מערכת, בכל המסכים).
 
 ## Step 1 - the wall
 
@@ -93,9 +100,81 @@ Run on the PC (see the step report for the exact results):
 
 Revert the step commits. Settings keys added here are ignored by an older build; the changed defaults return with it.
 
+## Step 2 - the single-camera screen, and step 3 - "הוסף מצלמה" in the user menu
+
+Decisions 1 and 12-18 of `DECISIONS.md`. The screen is rebuilt on the real `live-camera` screen (not a new route); the player, the cast
+picker, the Frigate control, the manual recording, the source, OSD, schedules, zones and reboot rows are the existing code, moved.
+
+### What the user sees
+
+- One toolbar row under the title (the header placement 4): the status badge (only when the camera is not online), "חי / הקלטות"
+  ("הקלטות" opens the camera's recordings), "מצלמה 5 מתוך 63" with a chevron on each side, the settings key and "עוד". The camera's floor
+  is the subtitle. Nothing scrolls at 1920 x 1080, 1440 x 900, 1366 x 768, 1024 x 768 and 390 x 844.
+- Decision 14 - back returns to where the camera was opened from (the wall on the same page and filter, a saved view, the map selection);
+  a camera opened by its address returns to the plain wall. Decision 18 - previous / next walk the order of that wall (the whole list when
+  there is no origin); on a phone the two keys are on the picture.
+- Decision 12 - form B from 1600 px (the picture, the day timeline, a side card with the camera's events of today and its neighbours),
+  form A below it (the picture, the timeline, a strip of neighbours), the phone form (the picture, a row of keys, the timeline, the
+  neighbours when room is left). The neighbours are the cameras of the same area, then the same floor, then the others, in the wall order.
+- Decision 15 - on the picture: snapshot (saves the server's JPEG), full screen, floating window, audio, zoom out / in, and "הקלט" (the
+  existing manual recording, 10 minutes, only when the recorder answers `can_write`). A key with nothing to do is not drawn. Under "עוד":
+  quality, transport, keep the screen on, refresh, cast, show on the map, open a ticket (module on), and the technical notes.
+- Decision 16 - the day timeline (`sw-timeline`, compact): recorded spans and event marks of today on the installation's wall clock; a
+  press opens the recording at the start of that hour, an event row opens it a few seconds before the event. Events are read every minute,
+  the recording search (it asks the recorder) once and then every five minutes. A camera without a recorder has no timeline. Without
+  `events.read` no event request is made and the side card holds the neighbours only.
+- Decision 13 - the settings key opens a side drawer (`sw-drawer`, not modal): the picture moves aside and stays whole in sight; a bottom
+  sheet on a phone. The old "הגדרות מצלמה" accordion and its "מצלמות נוספות" row are gone (the neighbours are on the screen).
+- Decision 17 - on a camera whose capabilities say PTZ is supported, the side card keeps the place of the movement pad with a sentence
+  and nothing to press. Nothing on a fixed camera. No write to a device was added.
+- Decision 1 (step 3) - "הוסף מצלמה" is a row of the user menu on every screen, only for a user holding `sources.configure` and
+  `system.configure`. It opens the existing `camera-source-dialog` in add mode with a new "search the network" link to Settings > Security >
+  NVR; after a save the new camera's screen opens. The wall never offers it.
+
+### Gaps against the spec (stated plainly)
+
+- The neighbours use the camera's `area_id`, then its floor. Rooms need the additive backend field of open question 1.
+- The audio key mirrors the player's own mute; the player keeps its mute control too (two controls for one state).
+- "הקלט" starts the default 10 minutes; a duration is chosen in the drawer's recording row as before.
+- No keyboard shortcut and no swipe for previous / next.
+- The toolbar key CSS is a copy of the wall's (`live-camera-frame-css.ts`); `live-wall.ts` was not edited in this step. Dedupe in step 4.
+- `live-camera-css.ts` still carries rules of the removed round key group (`.round ...`); two source-scanning unit specs read them. Step 4.
+- No new settings rows in this step.
+
+### Code
+
+- new: `frontend/src/screens/camera-frame.ts` (pure: form, picture box, neighbours, step order, back target, day spans and events,
+  recording target, what fits), `frontend/src/screens/live-camera-frame-css.ts`, `frontend/src/shell/add-camera.ts`,
+  `frontend/src/shell/add-camera-logic.ts`
+- changed: `frontend/src/screens/live-camera.ts`, `frontend/src/screens/wall-context.ts` (exports `WallOrigin`, `readOrigin`),
+  `frontend/src/shell/sw-app.ts` (mounts `sw-add-camera`), `frontend/src/components/camera-source-dialog.ts` (`find-href`),
+  i18n: `camera-sources.ts` (he, en), `lang/en/i18n/msg/live.ts`, `lang/en/i18n/msg/shell.ts`
+- no backend change, no new endpoint, no new setting
+
+### Tests (step 2)
+
+- unit: `unit-camera-frame-2630.spec.ts` (new)
+- evidence: `evidence-camera-screen-2630.spec.ts` (new: the five sizes with no scroll and no header fallback, wall -> camera -> next ->
+  back to the same page, the drawer, "עוד", the timeline and the event row, no `events.read`, the PTZ place, the record key, the phone,
+  the user-menu row with and without the two permissions, the add dialog)
+- updated to the new screen, not deleted: `helpers/camera-menu.ts` (new helper), `evidence-cast-ui`, `evidence-player-ha2612-2590`,
+  `evidence-tickets-map-internal`, `evidence-video-transport-2400`, `evidence-remote-video`, `evidence-webrtc-only`, and the specs that
+  opened the old settings accordion (`evidence-fix-video-2570`, `evidence-honest-states-2540`, `evidence-nvr-motion`, `evidence-nvr-record`,
+  `evidence-nvrless-cameras-2412`, `evidence-zones-nvr`, `medium-rest-2540-mocks.ts`, `unit-live-camera-switch`)
+
+### Pixel baselines to refresh on the runner (step 2)
+
+- none found by name for `#/live/cameras/<id>` (no `toHaveScreenshot` spec opens it); check on the runner
+- user-menu baselines taken as a user with `sources.configure` + `system.configure` gain the "הוסף מצלמה" row; check on the runner
+
 ## Open questions for the owner
 
 1. Rooms in the area tree: the tree lists floors (and recorders). Rooms per camera need a small additive backend field. Recommendation: later
    (2.64), floors are enough for one building.
 2. "הוסף מצלמה" permission: the decision names `sources.configure`; the existing endpoints (`POST /cameras/standalone`,
    `POST /cameras/source/test`) require `system.configure`. The menu item is shown only to a user who has both. Recommendation: keep both.
+3. The record key on the picture starts 10 minutes at one press. Recommendation: keep; other durations stay in the drawer.
+4. Audio: the key on the picture and the player's own mute control both exist. Recommendation: remove the player's own control on this
+   screen in the polish step.
+5. Moving a camera (PTZ): the place is kept, nothing can be pressed. Enabling it is a device write and needs an approval and a lab test.
+   Recommendation: a separate row after 2.63.
