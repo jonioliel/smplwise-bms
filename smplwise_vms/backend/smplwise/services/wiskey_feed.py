@@ -55,7 +55,13 @@ REVIEW-2630 M3: the first scheduled check runs 2 minutes after start-up, possibl
 and an unchecked `ha_min` must not let an automatic install through. An automatic install while wiskey_package.auto_wait_reason() says
 the Home Assistant (or bridge) version is unknown is "not yet": the package stays downloaded, nothing is verified for an install and
 no audit row is written; `auto_wait` in feed.json says so, and the next tick after the version became known runs ONE check (trigger
-`versions_known`) that installs. The administrator's "install the latest" keeps its rules."""
+`versions_known`) that installs. The administrator's "install the latest" keeps its rules.
+
+REVIEW-2630 L7: an automatic install of a stored package that is refused (not for a passing reason: TRANSIENT_INSTALL_CODES) is
+remembered in feed.json (`auto_refused`: version, sha256, code, and what the verdict depended on - this Arx, the Home Assistant and
+bridge versions, the installed WisKey, the lab mark). The following scheduled checks do not verify the zip again and write no further
+denied row until one of those changes, a new package comes, or the source's settings change (update_settings forgets it). The
+administrator's click always tries; a successful install forgets it."""
 from __future__ import annotations
 
 import base64
@@ -156,6 +162,8 @@ INDEX_FIELDS = ("format", "kind", "channel", "sequence", "generated_at", "expire
 ENTRY_FIELDS = ("version", "channel", "sha256", "size", "url", "min_arx", "rollback_safe_to")
 STORED_ENTRY_FIELDS = tuple(f for f in ENTRY_FIELDS if f != "url")  # feed.json keeps no package address (it may be pre-signed)
 REMEMBERED_DOWNLOAD_CODES = frozenset({"hash_mismatch"})  # a size_mismatch may be a proxy that closed early: tried again
+# REVIEW-2630 L7: an automatic install refused for one of these is no verdict on the package (another run, the disk): not remembered
+TRANSIENT_INSTALL_CODES = frozenset({"busy", "extract_failed", "swap_failed", "store_failed"})
 
 # test seams: the HTTP transport (httpx.MockTransport), the clock, the sleep between retries, the socket layer under the pinned
 # transport (NETWORK: an httpcore.NetworkBackend; None = the real one). The resolver is services/partner/ssrf.RESOLVE.
@@ -494,6 +502,8 @@ def update_settings(conn: sqlite3.Connection, data_dir: Path, changes: Mapping[s
         if v is not None and bool(v) != current:
             set_setting(conn, key, "on" if v else "off")
             rows.append({"key": key, "before": "on" if current else "off", "after": "on" if v else "off"})
+    if rows:  # REVIEW-2630 L7: a changed setting lets a once-refused automatic install be tried again
+        _forget_auto_refusal(Path(data_dir) / "wiskey")
     return rows
 
 
@@ -526,6 +536,13 @@ def _forget_source(root: Path) -> None:
     for k in (*SOURCE_STATE_KEYS, "origin"):
         doc.pop(k, None)
     _write_state_at(root, doc)
+
+
+def _forget_auto_refusal(root: Path) -> None:
+    doc = _read_state_at(root)
+    if "auto_refused" in doc:
+        doc.pop("auto_refused")
+        _write_state_at(root, doc)
 
 
 def _write_state(settings: Settings, doc: dict[str, Any]) -> None:
@@ -1002,7 +1019,9 @@ def _check(db: Database, settings: Settings, *, trigger: str, actor: Any, reques
     channel = cfg.effective_channel
     rejected: dict[str, Any] = state.get("rejected") if isinstance(state.get("rejected"), dict) else {}
     seqs: dict[str, Any] = state.get("sequence") if isinstance(state.get("sequence"), dict) else {}
-    memo: dict[str, Any] = {"auto_wait": None}  # REVIEW-2630 M3: what this run's automatic install waits for
+    # REVIEW-2630 M3: what this run's automatic install waits for; L7: the remembered refusal of an automatic install
+    memo: dict[str, Any] = {"auto_wait": None,
+                            "auto_refused": state.get("auto_refused") if isinstance(state.get("auto_refused"), dict) else None}
     events: list[tuple[str, str, str | None, dict[str, Any]]] = []
     started = CLOCK()
     code, http_status, version = "up_to_date", None, None
@@ -1031,10 +1050,11 @@ def _check(db: Database, settings: Settings, *, trigger: str, actor: Any, reques
                  rejected=dict(list(rejected.items())[-MAX_REJECTED:]))
     # M3: only what THIS run waited for - a run that failed before deciding clears it too, so the `versions_known` retry of tick()
     # happens once and never repeats every minute against a source that is down (the schedule's own retry takes over)
-    if memo["auto_wait"] is not None:
-        state["auto_wait"] = memo["auto_wait"]
-    else:
-        state.pop("auto_wait", None)
+    for k in ("auto_wait", "auto_refused"):
+        if memo[k] is not None:
+            state[k] = memo[k]
+        else:
+            state.pop(k, None)
     if index_ok:
         state["last_ok_at"] = _iso(now)
     if code not in OK_CODES:
@@ -1082,7 +1102,7 @@ def _act(client: httpx.Client, cfg: Config, settings: Settings, idx: Mapping[str
                 return "needs_newer_arx", None, max(too_new, key=lambda e: pv.semver_key(e["version"]) or ())["version"]
             return ("up_to_date" if installed else "no_package"), None, None
         if best in ready:
-            return _install_stored(cfg, settings, best, events, trigger=trigger, installed=installed, automatic=False)
+            return _install_stored(cfg, settings, best, events, trigger=trigger, installed=installed, automatic=False, memo=memo)
         return _fetch_and_store(client, cfg, settings, best, rejected, events, trigger=trigger, installed=installed, install=True,
                                 memo=memo)
     if download_version is not None:
@@ -1132,7 +1152,7 @@ def _fetch_and_store(client: httpx.Client, cfg: Config, settings: Settings, e: M
         tmp.unlink(missing_ok=True)
     events.append(("wiskey.feed.downloaded", "allowed", None, {**base, "result": res["code"]}))
     if install:
-        return _install_stored(cfg, settings, e, events, trigger=trigger, installed=installed, automatic=False)
+        return _install_stored(cfg, settings, e, events, trigger=trigger, installed=installed, automatic=False, memo=memo)
     if _auto_installable(cfg, e, installed):
         return _auto_install(cfg, settings, e, events, {} if memo is None else memo, trigger=trigger, installed=installed)
     return "downloaded", None, v
@@ -1144,23 +1164,37 @@ def _auto_installable(cfg: Config, e: Mapping[str, Any], installed: str | None) 
     return bool(cfg.auto_install and installed and e["channel"] == "stable" and pv.semver_compare(e["version"], installed) == 1)
 
 
+def _auto_context(cfg: Config, installed: str | None) -> dict[str, Any]:
+    """REVIEW-2630 L7: what an automatic install's verdict depends on besides the package itself (its version and sha256): this Arx (its
+    pinned keys and their floors come with it), the Home Assistant version, the shipped bridge, the installed WisKey and the lab mark."""
+    return {"arx": __version__, "ha": wp._ha_version(), "bridge": wp._bridge_version(), "installed": installed, "lab_site": cfg.lab_site}
+
+
 def _auto_install(cfg: Config, settings: Settings, e: Mapping[str, Any], events: list[tuple[str, str, str | None, dict[str, Any]]],
                   memo: dict[str, Any], *, trigger: str, installed: str | None) -> tuple[str, int | None, str | None]:
-    """The scheduler's install of a stored package (REVIEW-2630 M3): while the Home Assistant or bridge version is unknown the package
-    only stays downloaded - no verification for an install, no audit row; `memo["auto_wait"]` tells tick() to look again."""
+    """The scheduler's install of a stored package. REVIEW-2630 M3: while the Home Assistant or bridge version is unknown the package
+    only stays downloaded - no verification for an install, no audit row; `memo["auto_wait"]` tells tick() to look again.
+    L7: the same package refused before, with nothing relevant changed since (`memo["auto_refused"]`), is not tried again."""
+    v = e["version"]
     reason = wp.auto_wait_reason()
     if reason is not None:
-        memo["auto_wait"] = {"version": e["version"], "reason": reason}
-        return "downloaded", None, e["version"]
-    return _install_stored(cfg, settings, e, events, trigger=trigger, installed=installed, automatic=True)
+        memo["auto_wait"] = {"version": v, "reason": reason}
+        return "downloaded", None, v
+    context = _auto_context(cfg, installed)
+    old = memo.get("auto_refused")
+    if isinstance(old, dict) and old.get("version") == v and old.get("sha256") == e["sha256"] and old.get("context") == context:
+        return "downloaded", None, v
+    return _install_stored(cfg, settings, e, events, trigger=trigger, installed=installed, automatic=True, memo=memo, context=context)
 
 
 def _install_stored(cfg: Config, settings: Settings, e: Mapping[str, Any], events: list[tuple[str, str, str | None, dict[str, Any]]], *,
-                    trigger: str, installed: str | None, automatic: bool) -> tuple[str, int | None, str | None]:
+                    trigger: str, installed: str | None, automatic: bool, memo: dict[str, Any] | None = None,
+                    context: dict[str, Any] | None = None) -> tuple[str, int | None, str | None]:
     """Install a package that is in the store, through the SAME wiskey_package.install as the administrator's install button (the
     package is verified again, the installed folder is backed up, the swap is atomic, a restart is asked for and never done).
     `automatic`: the scheduler's upgrade (a refusal leaves the outcome `downloaded`, as before); otherwise the administrator's
-    "install the latest" (a refusal is the outcome `install_refused`; the reason is in the audit row and in the package card)."""
+    "install the latest" (a refusal is the outcome `install_refused`; the reason is in the audit row and in the package card).
+    `memo` / `context` (REVIEW-2630 L7): an automatic refusal that is not transient is remembered with `context`; any success forgets it."""
     v = e["version"]
     action = "wiskey.feed.auto_installed" if automatic else "wiskey.feed.installed"
     try:
@@ -1168,7 +1202,12 @@ def _install_stored(cfg: Config, settings: Settings, e: Mapping[str, Any], event
     except wp.PackageRefused as exc:
         codes = sorted({f.get("code", "") for f in exc.findings if f.get("level") == "error"})[:40]
         events.append((action, "denied", exc.code, {"version": v, "from_version": installed, "trigger": trigger, "codes": codes}))
+        if automatic and memo is not None and exc.code not in TRANSIENT_INSTALL_CODES:
+            memo["auto_refused"] = {"version": v, "sha256": e["sha256"], "code": exc.code, "codes": codes, "at": _iso(CLOCK()),
+                                    "context": context if context is not None else _auto_context(cfg, installed)}
         return ("downloaded" if automatic else "install_refused"), None, v
+    if memo is not None:
+        memo["auto_refused"] = None
     events.append((action, "allowed", None, {"version": v, "from_version": installed, "result": out["code"], "trigger": trigger,
                                                "restart_needed": bool(out.get("restart_needed"))}))
     return "installed", None, v

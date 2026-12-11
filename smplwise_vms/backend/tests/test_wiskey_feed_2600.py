@@ -535,6 +535,81 @@ def test_m3_the_administrators_install_is_not_held_back_by_an_unknown_version(en
     assert [r["decision"] for r in audit_rows(env, "wiskey.feed.installed")] == ["allowed"]
 
 
+def _spy_checks(monkeypatch) -> list[int]:
+    calls: list[int] = []
+    real = wp.check
+    monkeypatch.setattr(wp, "check", lambda *a, **k: calls.append(1) or real(*a, **k))
+    return calls
+
+
+def test_l7_a_refused_automatic_install_is_not_tried_again_until_something_relevant_changes(env, monkeypatch):
+    """REVIEW-2630 L7: a stored newer package whose automatic install is refused is remembered per (version, sha256, reason) with
+    what the decision depended on (Arx, Home Assistant and bridge versions, the installed WisKey, the lab mark); the following
+    scheduled checks do not verify the zip again and write no further denied row until one of those changes, the feed's settings
+    change, or a new package comes. The administrator's click always tries."""
+    _installed_by_hand(env)  # 2.0.0; Home Assistant not known yet
+    set_cfg(env, auto_install=True)
+    feed = env["feed"]
+    feed.publish("stable", [offer(feed, pkg(env, "2.0.1", ha_min="2027.1.0"))])
+    assert run(env, "schedule")["code"] == "downloaded"  # stored; its install waits for the version (M3)
+    P.pin_ha_version(monkeypatch, HA_NOW)  # HA sync connected: 2026.12.0 is older than 2.0.1 needs
+    assert wf.tick(env["db"], env["settings"])["code"] == "downloaded"
+    rows = audit_rows(env, "wiskey.feed.auto_installed")
+    assert [(r["decision"], r["reason"], r["details"]["codes"]) for r in rows] == [("denied", "package_refused", ["ha_too_old"])]
+    memo = wf.read_state(env["settings"])["auto_refused"]
+    assert (memo["version"], memo["code"], memo["context"]["ha"]) == ("2.0.1", "package_refused", HA_NOW)
+    checks = _spy_checks(monkeypatch)
+    for _ in range(3):
+        assert run(env, "schedule")["code"] == "downloaded"
+    assert checks == [] and len(audit_rows(env, "wiskey.feed.auto_installed")) == 1, "no re-verification, no new denied row"
+    # a setting of the source changed: one more try (refused again, remembered again)
+    set_cfg(env, interval_h=6)
+    assert run(env, "schedule")["code"] == "downloaded" and len(checks) == 1
+    assert run(env, "schedule")["code"] == "downloaded" and len(checks) == 1
+    # another bridge (an Arx update): one more try
+    monkeypatch.setattr(wp, "_bridge_version", lambda: "9.9.9")
+    assert run(env, "schedule")["code"] == "downloaded" and len(checks) == 2
+    assert run(env, "schedule")["code"] == "downloaded" and len(checks) == 2
+    assert [r["decision"] for r in audit_rows(env, "wiskey.feed.auto_installed")] == ["denied"] * 3
+    # the administrator's click is never held back by the memory
+    assert run(env, install=True)["code"] == "install_refused" and len(checks) == 3
+    # Home Assistant was upgraded: installed, and the memory is gone
+    P.pin_ha_version(monkeypatch, "2027.1.2")
+    assert run(env, "schedule")["code"] == "installed" and wp.read_installed_version(env["target"]) == "2.0.1"
+    assert "auto_refused" not in wf.read_state(env["settings"])
+    assert [r["decision"] for r in audit_rows(env, "wiskey.feed.auto_installed")] == ["denied"] * 3 + ["allowed"]
+
+
+def test_l7_a_new_package_is_tried_even_while_an_older_refusal_is_remembered(env, monkeypatch):
+    _installed_by_hand(env)
+    set_cfg(env, auto_install=True)
+    feed = env["feed"]
+    refused = offer(feed, pkg(env, "2.0.1", ha_min="2027.1.0"))
+    feed.publish("stable", [refused])
+    run(env, "schedule")
+    P.pin_ha_version(monkeypatch, HA_NOW)
+    wf.tick(env["db"], env["settings"])
+    assert wf.read_state(env["settings"])["auto_refused"]["version"] == "2.0.1"
+    feed.publish("stable", [refused, offer(feed, pkg(env, "2.0.2"))], sequence=2)
+    assert run(env, "schedule")["code"] == "installed" and wp.read_installed_version(env["target"]) == "2.0.2"
+
+
+def test_l7_a_transient_failure_of_an_automatic_install_is_not_remembered(env, monkeypatch):
+    """A disk or busy failure is not a verdict on the package: the next scheduled check tries again."""
+    P.pin_ha_version(monkeypatch, HA_NOW)
+    _installed_by_hand(env)
+    set_cfg(env, auto_install=True)
+    monkeypatch.setattr(wp, "EXTRACT_HOOK", lambda i, rel: (_ for _ in ()).throw(OSError("disk full (synthetic)")))
+    feed = env["feed"]
+    feed.publish("stable", [offer(feed, pkg(env, "2.0.1"))])
+    assert run(env, "schedule")["code"] == "downloaded"
+    assert run(env, "schedule")["code"] == "downloaded"
+    assert [r["reason"] for r in audit_rows(env, "wiskey.feed.auto_installed")] == ["extract_failed", "extract_failed"]
+    assert "auto_refused" not in wf.read_state(env["settings"])
+    monkeypatch.setattr(wp, "EXTRACT_HOOK", None)
+    assert run(env, "schedule")["code"] == "installed"
+
+
 # ================================================================ settings, secrets, the scheduler
 
 def test_settings_are_validated_and_the_license_is_sealed_and_write_only(env):
