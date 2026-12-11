@@ -70,6 +70,8 @@ async function boot(page: Page, o: Opts = {}, scheme: 'light' | 'dark' = 'light'
         ? { state: 'present', version: st.installed, integrity: 'match', changed: 0, from_package: true, installed_at: '2026-12-08T11:40:00Z', rollback_safe_to: '2.0.1-rc.10' }
         : { state: 'absent', version: null, integrity: 'not_installed', changed: 0, from_package: false, installed_at: null, rollback_safe_to: null },
       packages: rows, bundled: [], backups: st.backups, restart_needed: st.restart, restart_since: st.restart ? '2026-12-08T11:40:00Z' : null,
+      // WISKEY-BUNDLE-2631: this version includes no WisKey package (the empty slot): the card shows nothing about it
+      bundle: { state: 'none', file: null, version: null, channel: null, installed_version: null, codes: [], blocked: null, auto_install: false },
       busy: false, last_result: st.last, keys_pinned: 1,
       limits: { max_zip_bytes: 40 * 1024 * 1024, max_files: 5000, keep_packages: 3, keep_backups: 3 },
     };
@@ -142,6 +144,7 @@ test('installed version, integrity, packages and the restart notice in plain lan
   await expect(c.locator('[data-wp-package="2.0.1-rc.10"]')).toHaveAttribute('data-offer', 'downgrade');
   await expect(c.locator('[data-wp-rollback]')).toBeVisible();
   await expect(c.locator('[data-wp-no-key]')).toHaveCount(0);
+  await expect(c.locator('[data-wp-bundle], [data-wp-bundle-refused]')).toHaveCount(0); // WISKEY-BUNDLE-2631: no included package, no line
   const face = (await c.locator('[data-wp-card]').innerText()).toLowerCase();
   expect(face).not.toMatch(/home assistant|supervisor|hikvision_intercom|custom_components/);
   await expect(page.locator(`${SCREEN} [data-wiskey-switch]`)).toHaveCount(5); // the switches card above is unchanged
