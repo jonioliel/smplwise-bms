@@ -242,6 +242,39 @@ UTC), memwatch's minute samples: lowest 1,579 MB at 18:21:18 UTC, 15 samples und
 product regression is fixed (lead's decision). After that fix: merge `fix/2630r1` and the fix, then a FULL re-run (the hard failures
 need one).
 
+### 6.4 Gate run 2630r2 (full tier at `ef4bb6261`)
+
+Lead's decisions of 11.12 night; the steps by the release operator (op2630b). Runner clock UTC, local = UTC+2.
+
+- **The train at `cbf21f36f`** = the run-1 head `0c348b87f` + `0510cff35` (sections 6.2 / 6.3) + the product fix `a9ce6df8a` (the
+  camera settings drawer closes only on its own `close` event - the 2630r1 regression of `evidence-nvrless-cameras-2412:339`) + the
+  merge of `fix/2630r1` (`051f5c9e6`: the three spec lint hard failures, the settings chunk budget 575,000 -> 621,000).
+- **`9b03efe0a` quarantine** (`gate_quarantine.py add`): match `evidence-header-order-2620.spec.ts:428 [desktop] wall /live/wall 1100
+  ltr:`, category `dev`, ticket `HEADER-ORDER-WARMUP-2631`, owner lead, added 2026-12-11, **expires 2026-12-18**. The lead asked for
+  2026-12-31; the owner rule (ENTRY-CHECK-2310, `gate2_verdict.MAX_QUARANTINE_DAYS` = 7) refuses a longer entry and the loader would
+  ignore it, so the 7-day maximum. The runner's live list `~/gate2/gate2_quarantine.json` (equal to the repository copy before; backup
+  `gate2_quarantine.json.bak-20261211`) was replaced by the committed file (sha256 `d4a74c66075e`): `gate_quarantine.py check` 1 active,
+  0 expired, 0 invalid; applied to the 2630r1 report it marks exactly that item quarantined (hard 3, real 7, quarantined 1). The test
+  still runs; only when EVERY failure is quarantined does the wrapper re-run those tests alone once, and a second red is a real failure
+  (the case failed 2 of 3 alone on the dev server in 2630r1, so that re-run is not a formality). The fix (warm the wall's modules before
+  recording) goes to 2.63.1 under the same ticket (not yet in `management/tasks.json`).
+- **`ef4bb6261` rebuilt UI**: `~/work/r2630b2.sh 9b03efe0a` started through `runner_queue.py run --kind build` (queued 21 min behind the
+  WisKey acceptance run `wkha-akd908-outer`; started 21:33:40): `npm run build:addon` rc 0, package-lock identical, 403 source maps
+  archived (none shipped), build stamp 2248 inputs, version 2.63.0; entry **650,725 B gzip** (`bundle-budget --enforce` OK);
+  `release_check.py` on the runner: FAIL only the tag. Patch 6,180,760 B (372 files) applied on the PC: tree `401cd3ea6` equal on both
+  sides (www `ce1e7a7f9f3f`, www-public `f2ad708f558a` unchanged). `release_check.py` on the PC: FAIL only "git tag for this version"
+  (the green-gate WARN NOT_CHECKED, no `~/smplwise-results` on the PC).
+- **Pixel**: no separate pixel lane run and no baseline refreshed - the drawer fix moves no baseline by design; the gate's own pixel
+  lane is the check.
+
+Start: `GATE_BACKEND_SHARDS=3 GATE_PW_SLOTS=10 ~/gate2/release_gate2.sh release/2630-all --full` at `ef4bb6261`, by `~/work/r2630g2.sh`
+under `setsid nohup`, **2026-12-11 21:36:30 UTC (23:36:30 local)**, pid 789711 (the queue was free, the shared tests lock free at
+once); it holds the runner queue (BUSY - release gate "release/2630-all"). Plan lines: engine sync - the installed engine equals the
+tree's (`8764ba10a025`); backend lint lane (ruff F): 0 findings; base `v2.62.0`; time limit 17,400 s (290 min); memory plan "14730 MB
+available: 3 backend shard(s) x 2980 MB + 1200 MB reserve + 400 MB /dev/shm + 2000 MB kept free leave room for 2 of the 10 requested
+Playwright worker slots (1000 MB each); the cap rises as shards end". Log `~/smplwise-results/gate2_2630_run2630r2.log`; read-only
+memory log `~/work/memwatch2630r2.sh` -> `~/smplwise-results/memwatch_2630r2.log` (as in 6.2). Nothing else heavy on the runner.
+
 ## 7. NOT_RUN
 
 - On the PC: the full backend suite (only section 4's files), the full unit lane (only the rows' unit specs and the i18n units),
