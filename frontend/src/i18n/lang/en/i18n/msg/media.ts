@@ -1318,4 +1318,7 @@ export const en = {
   // CAMWALL-SCALE-2590 part 2
   'התצוגה השמורה לא נמצאה': 'The saved view was not found',
   'ייתכן שנמחקה, או שאינה משותפת איתך.': 'It may have been deleted, or it is not shared with you.',
+  // CAMWALL-FOLLOWUP-2631: a kiosk address whose area is gone
+  'האזור לא נמצא': 'The area was not found',
+  'ייתכן שהחדר או הקומה הוסרו, או שאינם משותפים איתך.': 'The room or the floor may have been removed, or it is not shared with you.',
 };

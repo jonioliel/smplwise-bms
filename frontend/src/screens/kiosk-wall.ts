@@ -20,7 +20,8 @@ import { tr } from '../i18n/msg/media';
 import { PollController } from '../components/poll-controller';
 import { CAMERA_REFRESH_MS, mergeById, systemTile } from './wall-refresh';
 import { StillBusts, clampPage, keyPageStep, kioskRotateS, pageCount, pageLiveCap, rotationArmed, stepPage, swipeStep, viewRetryMs, wallTileFit, wallTransport } from './wall-paging';
-import { filterActive, filterFromParams, filterParams, filterWallCameras, type WallFilter } from './wall-filter';
+import { filterActive, filterFromParams, filterParams, filterWallCameras, resolveArea, type WallFilter } from './wall-filter';
+import type { CameraRoomRef } from '../api/generated/wire-cameras';
 import { listViews } from '../api/views';
 import { effectiveLiveCap, snapshotRefreshMs } from '../api/live-budget';
 import { remoteVideo } from '../api/video-policy';
@@ -80,6 +81,10 @@ function viewParams(def = defaultLayout(), settings?: ProductSettings | null, sa
 export class KioskWall extends LitElement {
   private readonly phone = new PhoneWidth(this);
   @state() private cams: Camera[] | null = null;
+  /** CAMWALL-FOLLOWUP-2631: the floors and rooms of the same camera list - an `area=` address (a floor, `room:<floor>:<room>`,
+   * `room::<room>`) is read against them exactly as the wall reads its filter (wall-filter.ts `resolveArea`) */
+  @state() private floors: { id: string; name: string }[] = [];
+  @state() private rooms: CameraRoomRef[] = [];
   @state() private settings: ProductSettings | null = null;
   @state() private clock = { time: '', date: '' };
   /** The last touch / click on the screen: after IDLE_DIM_MS the chrome recedes (data-idle), never the video. */
@@ -280,7 +285,27 @@ export class KioskWall extends LitElement {
       font-size: var(--sw-fs-lg);
       color: var(--sw-on-video-2);
     }
-    .overlay .mark {
+    /* CAMWALL-FOLLOWUP-2631: an address whose area is gone - said in the grid's place (the header and its exit stay usable) */
+    .gone {
+      flex: 1;
+      display: grid;
+      place-content: center;
+      gap: var(--sw-s-2);
+      text-align: center;
+    }
+    .gone b {
+      font-size: var(--sw-fs-2xl);
+      font-weight: 800;
+    }
+    .gone span:not(.mark) {
+      font-size: var(--sw-fs-lg);
+      color: var(--sw-on-video-2);
+    }
+    .grid[hidden] {
+      display: none;
+    }
+    .overlay .mark,
+    .gone .mark {
       inline-size: 56px;
       block-size: 56px;
       margin: 0 auto 8px;
@@ -805,11 +830,16 @@ export class KioskWall extends LitElement {
     // ("לא להציג" in סידור הקיר); "all" follows the wall arrangement and leaves those out
     // CAMWALL-SCALE-2590: a saved view (`view=`) is such a list too, read from the server; the filter (recorder / area / words) narrows any
     const ids = this.view.view ? this.saved?.cameras ?? [] : this.view.cameras;
-    const cams = filterWallCameras(this.cams ?? [], this.view.filter);
+    const cams = filterWallCameras(this.cams ?? [], this.view.filter, this.area.floorIds);
     if (this.view.view && !this.saved) return [];
     if (!ids.length) return cams.filter((c) => isOnWall(c));
     const byId = new Map(cams.map((c) => [c.id, c]));
     return ids.map((id) => byId.get(id)).filter((c): c is Camera => !!c);
+  }
+
+  /** CAMWALL-FOLLOWUP-2631: the address's area against the list (its floors for "on no floor", its name, whether it is still there) */
+  private get area() {
+    return resolveArea(this.view.filter.area, this.floors, this.rooms);
   }
 
   private get pages() {
@@ -830,6 +860,8 @@ export class KioskWall extends LitElement {
     try {
       const [list, settings] = await Promise.all([listCameras(), productSettings()]);
       this.cams = list.cameras.filter((c) => c.enabled && c.recorder_enabled !== false); // CR-024: a disabled recorder leaves the kiosk wall too
+      this.floors = list.floors ?? [];
+      this.rooms = list.rooms ?? [];
       this.settings = settings;
       this.restartSnapTimer();
       this.view = viewParams(defaultLayout(settings), settings, this.saved);
@@ -848,6 +880,9 @@ export class KioskWall extends LitElement {
       const list = await listCameras();
       if (!this.isConnected) return;
       this.cams = mergeById(this.cams, list.cameras.filter((c) => c.enabled && c.recorder_enabled !== false));
+      // CAMWALL-FOLLOWUP-2631: the list as it is now (a room that was removed is gone: the kiosk then says so)
+      this.floors = mergeById(this.floors, list.floors ?? []);
+      this.rooms = mergeById(this.rooms, list.rooms ?? []);
     } catch {
       /* the next tick tries again; the health poll shows a lost server */
     }
@@ -874,10 +909,13 @@ export class KioskWall extends LitElement {
     const cap = pageLiveCap(effectiveLiveCap(Number(this.settings?.['media.max_live_sessions'] ?? 16), remoteCap), this.settings?.['media.wall_live_per_page'], this.pageSize, this.settings?.['media.wall_stills_above']);
     const transport = wallTransport(effectiveTransport(this.settings), this.settings?.['media.wall_mse_fallback']);
     const fit = wallTileFit(this.settings?.['media.wall_fit'], 1);
+    // CAMWALL-FOLLOWUP-2631: an `area=` address names its floor / room in the title; one that names nothing of the list says so
+    const area = api && this.cams !== null ? this.area : null;
+    const areaGone = !!area?.missing;
     return html`
       <header>
         <sw-brand kind="product" scheme="dark" .h=${24} data-kiosk-product-logo></sw-brand>
-        <h1 data-kiosk-title>${this.saved?.name || tr('ניטור חי')}</h1>
+        <h1 data-kiosk-title>${this.saved?.name || (area?.name ? `${tr('ניטור חי')} · ${area.name}` : tr('ניטור חי'))}</h1>
         <sw-brand kind="company" scheme="dark" .h=${24} .maxw=${120} data-kiosk-company-logo></sw-brand>
         <span class="spacer"></span>
         <sw-badge kind="live" label=${tr('{n} מצלמות · {online} חיות', { n: api ? this.selected.length : demo.length, online })}></sw-badge>
@@ -895,7 +933,8 @@ export class KioskWall extends LitElement {
       </header>
       ${api && this.savedMissing ? html`<div class="overlay" data-kiosk-view-missing><span class="mark"><sw-icon name="warning" size=${28}></sw-icon></span><b>${tr('התצוגה השמורה לא נמצאה')}</b><span>${tr('ייתכן שנמחקה, או שאינה משותפת איתך.')}</span></div>` : nothing}
       ${this.disconnected ? html`<div class="overlay" data-kiosk-disconnected><span class="mark"><sw-icon name="warning" size=${28}></sw-icon></span><b>${tr('אין קשר לשרת Arx')}</b><span>${tr('הזרמים אינם חיים · מנסה להתחבר מחדש')}</span></div>` : nothing}
-      <div class="grid" style=${`--cols:${api ? this.view.cols : 3}`} ?data-paged=${api && this.pages > 1} @pointerdown=${this.onSwipeStart} @pointerup=${this.onSwipeEnd} @pointercancel=${() => (this.swipeFrom = null)}>
+      ${areaGone ? html`<div class="gone" role="status" data-kiosk-area-missing><span class="mark"><sw-icon name="warning" size=${28}></sw-icon></span><b>${tr('האזור לא נמצא')}</b><span>${tr('ייתכן שהחדר או הקומה הוסרו, או שאינם משותפים איתך.')}</span></div>` : nothing}
+      <div class="grid" style=${`--cols:${api ? this.view.cols : 3}`} ?hidden=${areaGone} ?data-paged=${api && this.pages > 1} @pointerdown=${this.onSwipeStart} @pointerup=${this.onSwipeEnd} @pointercancel=${() => (this.swipeFrom = null)}>
         ${api
           ? real.map((c, i) => html`<div class="cell"><sw-camera-tile dark data-kiosk-tile data-cam=${c.id} name=${c.name} state=${this.disconnected ? 'unknown' : c.status === 'online' ? 'live' : c.status === 'offline' ? 'offline' : 'unknown'} ?live=${!this.disconnected && c.status !== 'offline' && c.live_kind !== 'still' && i < cap && i < this.started} ?snapshotOnly=${!this.disconnected && c.status !== 'offline' && c.live_kind !== 'still' && i >= cap} .stillRefresh=${c.live_kind === 'still' && c.status !== 'offline' ? c.still_refresh_s ?? 10 : 0} cameraId=${c.id} profile="sub" autoProfile fastFallback transport=${transport} fit=${fit} poster=${c.status === 'offline' ? '' : snapshotUrl(c.id, c.live_kind === 'still' ? undefined : i >= cap ? this.stills.bust(c.id, this.snapBust) : undefined)} noDemo></sw-camera-tile></div>`)
           : demo.map((c) => html`<div class="cell"><sw-camera-tile dark name=${c.name} state=${c.state} scene=${demoScene[c.id] ?? 'lobby'} noDemo></sw-camera-tile></div>`)}
