@@ -138,6 +138,7 @@ picker, the Frigate control, the manual recording, the source, OSD, schedules, z
 - "הקלט" starts the default 10 minutes; a duration is chosen in the drawer's recording row as before.
 - No keyboard shortcut and no swipe for previous / next.
 - The toolbar key CSS is a copy of the wall's (`live-camera-frame-css.ts`); `live-wall.ts` was not edited in this step. Dedupe in step 4.
+- The settings drawer scrolls inside itself when its rows are opened (as the old accordion grew the page); the screen itself does not.
 - `live-camera-css.ts` still carries rules of the removed round key group (`.round ...`); two source-scanning unit specs read them. Step 4.
 - No new settings rows in this step.
 
@@ -158,7 +159,8 @@ picker, the Frigate control, the manual recording, the source, OSD, schedules, z
   back to the same page, the drawer, "עוד", the timeline and the event row, no `events.read`, the PTZ place, the record key, the phone,
   the user-menu row with and without the two permissions, the add dialog)
 - updated to the new screen, not deleted: `helpers/camera-menu.ts` (new helper), `evidence-cast-ui`, `evidence-player-ha2612-2590`,
-  `evidence-tickets-map-internal`, `evidence-video-transport-2400`, `evidence-remote-video`, `evidence-webrtc-only`, and the specs that
+  `evidence-tickets-map-internal`, `evidence-video-transport-2400`, `evidence-remote-video`, `evidence-webrtc-only`,
+  `evidence-webrtc-first`, `evidence-frigate-control`, `unit-player-ha2612-2590`, and the specs that
   opened the old settings accordion (`evidence-fix-video-2570`, `evidence-honest-states-2540`, `evidence-nvr-motion`, `evidence-nvr-record`,
   `evidence-nvrless-cameras-2412`, `evidence-zones-nvr`, `medium-rest-2540-mocks.ts`, `unit-live-camera-switch`)
 
