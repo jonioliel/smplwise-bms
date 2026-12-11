@@ -148,7 +148,24 @@ used (a gate was running):
 | `scripts/i18n_backend_errors.py` | without English 0, run-time f-strings 0 |
 | `scripts/i18n_system_notes.py` | 43 sites, equal to the new baseline |
 
-The related-test sweep (173 files) is running; its counts follow in the next commit of this branch.
+Related-test sweep at `4a7608999`, one process, `SW_WIRE_STRICT=1`: **1027 passed, 3 skipped, 0 failed** (1030 tests, 60 files). The
+files: the new test; the NVR change log (`nvr_write`, `nvr_write_guard_2438`, `nvr_system`, `nvr_schedule`, `nvr_privacy_mask`,
+`nvr_pulse_confirm_2560`, `nvr_forced_undo_record_2540`, `nvr_undo_changed_since_2540`, the four `nvr_stream_batch*`,
+`camera_reboot_2407`, `provision_nvr_write_script`); tickets (`tickets_rules`, `tickets_detail`, `tickets_monitor`,
+`tickets_image_intake`, `intake_rules_098`, `intake_service_098`, `maintenance_215`, `maintenance_215b`, `xscenario109_295`); plans,
+cases and geometry (`plan_versions`, `plan_geometry_api`, `plan_geometry_integration`, `plan_geometry_store`, `cases`, `correlation`,
+`route`); the bell and health (`notify_sources`, `notify_sensors`, `notify_email`, `notify_recipients`, `notify_lang_senders_2520`,
+`notify_recipient_lang_2520`, `health_report`, `health_warn_2620`, `health_go2rtc_2430`, `recorder_health`, `recorder_health_nn6`,
+`video_services_2431`, `backup_offbox`, `offbox_api`, `offbox_gdrive`, `offbox_restore`, `offbox_s3`, `gdrive_api`,
+`gdrive_connect_ready`); i18n (`i18n_backend_2490`, `_2490b`, `_2490c`, `i18n_errors_en_2520`, `i18n_runtime_errors_2520`,
+`default_names_i18n_2490`, `_2490b`, `_2600`); `singletons_registered`, `db_template`.
+
+NOT_RUN:
+- `tests/test_offbox_sftp.py`: `paramiko` is not installed in the PC venv, so collection failed.
+- The full backend suite (1,280 files). A first wider sweep of 173 files was stopped at about 6 % (all green to that point), because
+  the shared PC would have needed hours.
+- The release gate and the runner.
+- Frontend: nothing changed there.
 
 ## 4. Known limits
 
