@@ -18,6 +18,7 @@ export const en = {
   'לוח הודעות': 'Notice board',
   'מערכת': 'System',
   'הגדרות': 'Settings',
+  'הוסף מצלמה': 'Add camera',
   'יומנים': 'Calendars',
   'לייב': 'Live',
   'חקירה': 'Investigate',

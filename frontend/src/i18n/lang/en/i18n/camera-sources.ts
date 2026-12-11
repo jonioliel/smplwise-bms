@@ -39,6 +39,7 @@ export const en = {
   area: 'Area',
   noArea: 'No area',
   add: 'Add',
+  findLink: 'Search for cameras on the network (in the recorder settings)',
   added: 'Camera added.',
   listTitle: 'Cameras without a recorder',
   listEmpty: 'No cameras without a recorder.',

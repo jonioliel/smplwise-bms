@@ -31,6 +31,7 @@ import { UPDATE_HREF, onUpdateState, refreshUpdateMarker, updateAvailable, resta
 import { openAlertsText } from './sw-user-menu';
 import { loadNavOrder, navOrder, onNavOrder, resetNavOrder, saveNavOrder } from './nav-order';
 import { findScreenEdit, onScreenEdits, screenEdits } from './screen-edit';
+import './add-camera'; // CAMWALL-REDESIGN-2630 (owner decision 1): "הוסף מצלמה" in the user menu, on every screen
 import { findScreenView, onScreenViews, screenViews } from './screen-view';
 import { loadNavSize, navCssVars, navDims, navSize, navSizeIsBuiltIn, onNavSize, setInstallationNavSize, type NavDims } from './nav-size';
 import { onPairChip, pairChip } from './tab-pair';
@@ -3394,6 +3395,7 @@ export class SwApp extends LitElement {
             ${this.renderMe('bottom')}
           </nav>`}
       ${this.renderUserMenu()}
+      ${this.gated ? nothing : html`<sw-add-camera></sw-add-camera>`}
       <maint-close-prompt></maint-close-prompt>
     `;
   }
