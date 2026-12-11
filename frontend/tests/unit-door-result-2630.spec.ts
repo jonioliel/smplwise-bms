@@ -135,6 +135,19 @@ test('failures on the tile route: any 4xx is a refusal before anything was sent;
   expect(doorFailure(new TypeError('Failed to fetch'), 'tile').outcome).toBe('unknown');
 });
 
+test('review 2630 L4: on the tile route a 4xx WITHOUT the server\'s error body is unknown - the command may have been sent', () => {
+  // a proxy's 4xx page, an empty body, a time-out answered by something in between: nothing says the server refused it before sending
+  for (const status of [400, 404, 408, 413, 429, 499]) {
+    const r = doorFailure(apiErr(status, `http_${status}`, {}, 'Request Timeout'), 'tile');
+    expect(r, String(status)).toMatchObject({ outcome: 'unknown', tone: 'warn', text: doorUnknownText(), holdMs: DOOR_HOLD_FALLBACK_MS });
+  }
+  // the server's own 4xx answers stay refusals with their reason (the tile route refuses before anything is sent)
+  expect(doorFailure(apiErr(403, 'forbidden'), 'tile')).toMatchObject({ outcome: 'refused', tone: 'err', text: 'msg forbidden' });
+  expect(doorFailure(apiErr(422, 'validation'), 'tile')).toMatchObject({ outcome: 'refused', tone: 'err' });
+  // the release route keeps its own rule (only a structured not sent / refused is a refusal; a bare 4xx was already unknown there)
+  expect(doorFailure(apiErr(408, 'http_408'), 'release').outcome).toBe('unknown');
+});
+
 test('a tile / map record: only a WisKey door\'s confirmed unlock is worded as a door; a repeated click reads "received"', () => {
   const rec = (x: Record<string, unknown>) => ({ status: 'confirmed', ...x });
   expect(doorOfRecord('lock.unlock', rec({ via: 'trusted_door', release: { accepted: true } }))?.outcome).toBe('accepted');

@@ -114,14 +114,17 @@ export function doorOfRecord(actionId: string, a: { status?: string; via?: strin
 
 /** How a failure reads on each route. `release` (POST /intercom/stations/{id}/release - the stations screen's rule, api/intercom.ts
  * actionOutcome): only a structured "not sent" / "refused" (or no permission / step-up) is a refusal. `tile` (POST /ha/entities/{id}/actions,
- * the tiles' existing rule, api/physical-outcome.ts physicalOutcome): any other 4xx is one too - the tile route answers a refusal before
- * anything is sent (validation, permission, the bridge not paired) without `details.outcome`. */
+ * the tiles' existing rule, api/physical-outcome.ts physicalOutcome): any other 4xx OF THE SERVER is one too - the tile route answers a
+ * refusal before anything is sent (validation, permission, the bridge not paired) without `details.outcome`. Review 2630 L4: a 4xx
+ * without the server's error body (`http_<status>`: a proxy's page, an empty answer) is not the server refusing - the command may have
+ * been sent, so it is unknown (amber, held), never "refused / not sent". */
 type DoorRoute = 'release' | 'tile';
 
 function failureOutcome(err: unknown, route: DoorRoute): 'not_sent' | 'refused' | 'unknown' {
   if (route === 'release') return actionOutcome(err);
   const marked = err instanceof ApiError ? err.body?.details?.outcome : undefined;
   if (marked === 'not_sent' || marked === 'refused') return marked;
+  if (err instanceof ApiError && err.code.startsWith('http_')) return 'unknown';
   return physicalOutcome(err);
 }
 
