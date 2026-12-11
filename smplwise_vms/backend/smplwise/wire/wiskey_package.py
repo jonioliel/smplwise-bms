@@ -136,10 +136,22 @@ class WiskeyPackageFeedLimits(ExactModel):
     max_zip_bytes: int
 
 
+class WiskeyPackageFeedOneClick(ExactModel):
+    """WISKEY-ONECLICK-2630: the one state of the simple panel (services/wiskey_feed.one_click_view)."""
+    state: str  # working | needs_source | needs_key | no_target | restart_needed | not_installed | update_available | up_to_date | not_checked | problem
+    action: str | None  # install | update
+    installed_version: str | None
+    target_version: str | None
+    restart_needed: bool
+    problem_code: str | None
+
+
 class WiskeyPackageFeedView(ExactModel):
     """WISKEY-FEED-2600: the WisKey updates source - settings (the license only as set + last 4), state, last / next check, the index."""
     state: str  # running | not_configured | off | never | ok | error
     url: str | None
+    url_default: bool
+    one_click: WiskeyPackageFeedOneClick
     license_set: bool
     license_unreadable: bool
     license_last4: str | None
