@@ -399,6 +399,11 @@ export const stationsCss = css`
     background: var(--sw-success-soft);
     color: var(--sw-success-text);
   }
+  /* review 2630 L3: a release that was only received - neutral, never the success colour */
+  .result.info {
+    background: var(--sw-surface-2);
+    color: var(--sw-text-2);
+  }
   .result.warn {
     background: var(--sw-warning-soft);
     color: var(--sw-warning-text);

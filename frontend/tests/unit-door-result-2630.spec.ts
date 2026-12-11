@@ -40,8 +40,9 @@ test('every success vector reads at the backend\'s level or below - never above,
 });
 
 test('the levels: completed needs the facts, an unacknowledged station or no release reads "received"', () => {
-  expect(doorLevel({ accepted: true })).toBe('accepted'); // Hikvision, the signed transport
-  expect(doorLevel({ accepted: true, outcome: 'completed' })).toBe('accepted'); // "completed" without its facts is not shown as completed
+  expect(doorLevel({ accepted: true })).toBe('accepted'); // Hikvision
+  // review 2630 L3: an Akuvox answer without a reported acknowledgement is "received" (and "completed" without its facts never completed)
+  expect(doorLevel({ accepted: true, outcome: 'completed' })).toBe('received');
   const facts = { station_acknowledged: true, relay_state_before: 0, relay_state_after: 0, relay_returned_to_initial_state: true };
   expect(doorLevel({ accepted: true, outcome: 'completed', verification: facts })).toBe('completed');
   expect(doorLevel({ accepted: true, outcome: 'completed', verification: { ...facts, relay_returned_to_initial_state: null } })).toBe('accepted');
@@ -54,6 +55,23 @@ test('the levels: completed needs the facts, an unacknowledged station or no rel
   // review 2630 L2: a `verification` that is not an object is 504 "unknown" from the backend; read defensively, it is never above "received"
   for (const bad of [false, true, 0, 'failed', [], [facts]]) expect(doorLevel({ accepted: true, verification: bad }), JSON.stringify(bad)).toBe('received');
   expect(doorLevel({ accepted: true, verification: null })).toBe('accepted');
+});
+
+test('review 2630 L3: an acknowledgement not reported reads "received" with or without `verification`; the signed answer too', () => {
+  const unknownAck = { station_acknowledged: null, relay_state_before: null, relay_state_after: null, relay_returned_to_initial_state: null };
+  for (const outcome of ['accepted', 'completed']) {
+    for (const v of [{}, { verification: null }, { verification: unknownAck }]) {
+      const release = { accepted: true, outcome, ...v };
+      expect(doorLevel(release), JSON.stringify(release)).toBe('received');
+      expect(doorSuccess({ release }), JSON.stringify(release)).toMatchObject({ outcome: 'received', tone: 'info', text: 'פתיחה נשלחה · הפקודה התקבלה' });
+    }
+  }
+  expect(doorLevel({ accepted: true })).toBe('accepted'); // a Hikvision answer is unchanged
+  // the signed transport (`signed: true`): the bridge said WisKey received it - nothing about the station, so never "accepted at the station"
+  expect(doorSuccess({ release: { accepted: true, signed: true } })).toMatchObject({ outcome: 'received', tone: 'info', text: 'פתיחה נשלחה · הפקודה התקבלה' });
+  const facts = { station_acknowledged: true, relay_state_before: 0, relay_state_after: 0, relay_returned_to_initial_state: true };
+  expect(doorLevel({ accepted: true, signed: true, outcome: 'completed', verification: facts })).toBe('received');
+  expect(doorOfRecord('lock.unlock', { status: 'confirmed', via: 'trusted_door', release: { accepted: true, signed: true } })?.tone).toBe('info');
 });
 
 test('review 2630 M1: an acknowledged release whose relay did not read back at rest is amber "check the door", never green', () => {

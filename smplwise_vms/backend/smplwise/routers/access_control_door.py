@@ -45,7 +45,8 @@ def release(request: Request, station_id: str, principal: Principal = Depends(_d
     `details.outcome` says whether the command was not sent, refused, or has an unknown outcome. Reply: `{state,
     configured, last_error, fetched_at, release, sync, note, command_id, door_request_id}`. AKUVOX-UNLOCK-2621: `release.outcome` and
     `release.verification` (present only when the station's answer carried them - an Akuvox station) and WisKey's Akuvox pre-send
-    refusals (409, outcome `refused`, nothing sent: intercom_sync.RELEASE_REFUSALS)."""
+    refusals (409, outcome `refused`, nothing sent: intercom_sync.RELEASE_REFUSALS). Review 2630 L3: `release.signed: true` on the signed
+    transport's answer (WisKey received it; read as `received`, like its note)."""
     act = _Action(request, conn, principal, "intercom.release", station_id)
     body: ReleaseBody = _parse(act, ReleaseBody, raw)
     not_after = _envelope(act, body)
@@ -62,10 +63,10 @@ def release(request: Request, station_id: str, principal: Principal = Depends(_d
     if body.confirmed is not True:
         raise act.refuse(ApiError(409, "confirmation_required", "שחרור דלת דורש אישור מפורש."))
     reply = open_door(act, station_id, lock, entry_point, not_after, decision)
-    if "state" in reply:  # the interim transport (`stations/test_unlock` through the feed): worded by what the station's answer says
-        reply["note"] = intercom_sync.release_note(reply.get("release"))  # AKUVOX-UNLOCK-2621: received / accepted / completed
-    else:  # the signed transport: the bridge acknowledged it
-        reply["note"] = "WisKey קיבל את הפקודה. זה אינו אישור שהדלת נפתחה בפועל."
+    # worded by what the answer says (AKUVOX-UNLOCK-2621: received / accepted / completed / relay_not_restored); review 2630 L3: one rule
+    # for both transports - the signed transport's `release` is marked `signed`, so its note is `received` ("WisKey received the command"),
+    # the same level every door surface reads it at
+    reply["note"] = intercom_sync.release_note(reply.get("release"))
     return reply
 
 
@@ -199,7 +200,8 @@ def _perform_signed(act: _Action, station_id: str, lock: int, request_id: str, n
     outcome, code = trusted_door.classify(answer, request_id)
     if outcome == "sent":
         act.outcome("ok", None, {"result": {"accepted": True}, "code": code})
-        return {"release": {"accepted": True}, "command_id": act.details["command_id"]}
+        # review 2630 L3: marked - the bridge says WisKey received it, nothing about the station (intercom_sync.release_level `received`)
+        return {"release": {"accepted": True, "signed": True}, "command_id": act.details["command_id"]}
     if outcome == "refused":
         act.outcome("refused", code, {"code": code})
         raise ApiError(409, "door_refused", trusted_door.refusal_text(code), details={"outcome": "refused"})

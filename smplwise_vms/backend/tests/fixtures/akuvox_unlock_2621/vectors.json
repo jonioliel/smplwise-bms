@@ -605,7 +605,7 @@
   },
   "akuvox_success_outcome_without_facts": {
    "provider": "akuvox",
-   "note": "`completed` with no facts to show it",
+   "note": "`completed` with no facts to show it; the station's acknowledgement is not reported, so it reads received (review 2630 L3)",
    "frame": {
     "success": true,
     "result": {
@@ -617,7 +617,7 @@
     "status": 200,
     "code": null,
     "outcome": "ok",
-    "level": "accepted",
+    "level": "received",
     "release": {
      "accepted": true,
      "outcome": "accepted"

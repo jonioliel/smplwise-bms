@@ -151,7 +151,8 @@ def test_no_level_ever_says_the_door_opened():
         assert "נפתחה" not in note.replace("שהדלת נפתחה", ""), note
     assert set(intercom_sync.RELEASE_NOTES) == {"accepted", "completed", "received", "relay_not_restored"}
     assert intercom_sync.release_note({"accepted": True}).startswith("הפקודה התקבלה בעמדה")
-    assert intercom_sync.release_note({"accepted": True, "outcome": "completed"}).startswith("הפקודה התקבלה בעמדה והושלמה")
+    agree = {"station_acknowledged": True, "relay_state_before": 0, "relay_state_after": 0, "relay_returned_to_initial_state": True}
+    assert intercom_sync.release_note({"accepted": True, "outcome": "completed", "verification": agree}).startswith("הפקודה התקבלה בעמדה והושלמה")
     # review H1: an acknowledgement not reported keeps the older neutral wording (WisKey accepted it; the station's receipt is not known)
     unknown_ack = {"station_acknowledged": None, "relay_state_before": None, "relay_state_after": None, "relay_returned_to_initial_state": None}
     assert intercom_sync.release_note({"accepted": True, "outcome": "accepted", "verification": unknown_ack}) == \
@@ -182,6 +183,26 @@ def test_an_outcome_short_of_success_is_never_read_as_accepted():
         got = intercom_sync.project_release({"accepted": True, "outcome": "completed", "verification": facts})
         assert got["outcome"] == "accepted" and got["verification"]["station_acknowledged"] is None
         assert intercom_sync.release_level(got) == "received"
+
+
+def test_review_2630_l3_an_acknowledgement_not_reported_reads_received_with_or_without_the_verification_key():
+    """Review 2630 L3 (lead decision): an Akuvox answer (any `outcome` key) whose station acknowledgement is not reported reads the
+    neutral `received` - whether `verification` is absent, null, or carries `station_acknowledged: null` - never the green "the station
+    accepted the command" for one and the neutral line for the other. A Hikvision answer (no `outcome`, no facts) keeps `accepted`. The
+    signed transport's answer is marked `signed: true` (the bridge said WisKey received it, nothing about the station) and reads
+    `received`, the wording of the route's own note."""
+    unknown_ack = {"station_acknowledged": None, "relay_state_before": None, "relay_state_after": None, "relay_returned_to_initial_state": None}
+    for outcome in ("accepted", "completed"):
+        for verification in ({}, {"verification": None}, {"verification": unknown_ack}):
+            got = intercom_sync.project_release({"accepted": True, "outcome": outcome, **verification})
+            assert intercom_sync.release_level(got) == "received", (outcome, verification)
+            assert intercom_sync.release_note(got) == intercom_sync.RELEASE_NOTES["received"], (outcome, verification)
+    assert intercom_sync.release_level({"accepted": True}) == "accepted", "a Hikvision answer is unchanged"
+    assert intercom_sync.release_level({"accepted": True, "signed": True}) == "received"
+    assert intercom_sync.release_note({"accepted": True, "signed": True}) == "WisKey קיבל את הפקודה. זה אינו אישור שהדלת נפתחה בפועל."
+    # the marker is not upgraded by anything else on the answer
+    agree = {"station_acknowledged": True, "relay_state_before": 0, "relay_state_after": 0, "relay_returned_to_initial_state": True}
+    assert intercom_sync.release_level({"accepted": True, "signed": True, "outcome": "completed", "verification": agree}) == "received"
 
 
 def test_facts_never_carry_more_than_wiskeys_keys():

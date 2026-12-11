@@ -13,10 +13,11 @@
  *   completed - the backend read `outcome: completed` AND the facts it carries agree (the station acknowledged, the relay read back
  *               in its initial state): "the station accepted the command and it completed". A relay read back is not a door that
  *               moved, so not even this says "the door opened" - nothing here ever does.
- *   accepted  - the station accepted the command (every Hikvision station; an Akuvox answer whose facts show no more).
- *   received  - relay facts without the station's acknowledgement (AKUVOX-UNLOCK-2621 review H1), or a success that carries no
- *               `release` at all (an older add-on, a repeated tile click answered from its record): only "the command was received",
- *               in a neutral tone (never the success colour).
+ *   accepted  - the station accepted the command (every Hikvision station; an Akuvox answer whose acknowledged facts show no more).
+ *   received  - an Akuvox answer without the station's acknowledgement - relay facts with it null (AKUVOX-UNLOCK-2621 review H1), or an
+ *               `outcome` with no facts at all (review 2630 L3) - the signed transport's answer (`signed: true`: the bridge says WisKey
+ *               received it, review 2630 L3), or a success that carries no `release` at all (an older add-on, a repeated tile click
+ *               answered from its record): only "the command was received", in a neutral tone (never the success colour).
  *   relay_not_restored - (review 2630 M1) the station acknowledged it, but the relay did not read back at rest (WisKey says it did not
  *               return to its initial state, or both samples are known and differ): "accepted, but the relay did not read back at rest -
  *               check that the door is locked", amber (`warn`) - a success of the request, never the success colour.
@@ -67,6 +68,8 @@ function relayNotRestored(facts: Record<string, unknown>): boolean {
 export function doorLevel(release: unknown): DoorLevel {
   const r = obj(release);
   if (!r || r.accepted !== true) return 'received';
+  // review 2630 L3: the signed transport's answer (`signed: true`) says only that the bridge - WisKey - received the command
+  if (r.signed === true) return 'received';
   // review 2630 L2: the backend answers a `verification` that is not an object as "outcome unknown"; should one ever reach here, it is
   // never read as more than "received"
   if (r.verification !== undefined && r.verification !== null && !obj(r.verification)) return 'received';
@@ -77,7 +80,10 @@ export function doorLevel(release: unknown): DoorLevel {
     if (r.outcome === 'completed' && facts.relay_returned_to_initial_state === true) return 'completed';
     return 'accepted';
   }
-  return 'accepted'; // `{accepted: true}` (Hikvision, the signed transport); a `completed` without its facts is not shown as completed
+  // review 2630 L3: an Akuvox answer (an `outcome`) without facts did not report the station's acknowledgement - "received", like the
+  // same answer with `station_acknowledged: null`
+  if (r.outcome !== undefined && r.outcome !== null) return 'received';
+  return 'accepted'; // `{accepted: true}`: a Hikvision station (an older WisKey)
 }
 
 const LEVEL_TEXT: Record<DoorLevel, () => string> = {

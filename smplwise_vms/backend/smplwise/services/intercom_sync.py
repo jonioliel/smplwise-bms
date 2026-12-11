@@ -591,11 +591,19 @@ def release_level(release: Any) -> str:
     answer carried relay facts whose `station_acknowledged` is not `true` (null: not reported), so only WisKey's acceptance is known and
     the older neutral wording is kept - or `relay_not_restored` (review 2630 M1): acknowledged, but the relay did not read back at rest
     (relay_not_restored) - amber "check that the door is locked" on every door surface, never the plain success line. The screens word it
-    the same way (frontend/src/api/door-result.ts doorLevel, frontend/src/screens/wiskey-stations-actions.ts releaseLevel)."""
+    the same way (frontend/src/api/door-result.ts doorLevel, frontend/src/screens/wiskey-stations-actions.ts releaseLevel).
+
+    Review 2630 L3 (lead decision): `received` too for an Akuvox answer (an `outcome` key) without any facts - its acknowledgement is not
+    reported either, exactly like `station_acknowledged: null` - and for the signed transport's answer (`signed: true`, routers/
+    access_control_door.py _perform_signed): the bridge says WisKey received the command, nothing about the station."""
     if not isinstance(release, dict):
         return "accepted"
+    if release.get("signed") is True:
+        return "received"
     facts = release.get("verification")
     if isinstance(facts, dict) and facts.get("station_acknowledged") is not True:
+        return "received"
+    if not isinstance(facts, dict) and release.get("outcome") is not None:
         return "received"
     if relay_not_restored(facts):
         return "relay_not_restored"
@@ -606,7 +614,7 @@ def release_level(release: Any) -> str:
 
 # The release route's `note`, by level. None says the door opened: an acknowledged command and a relay read back in its initial state
 # are not a door that moved (that needs a verified door sensor or someone on site). `received` is the older neutral note (the signed
-# transport's too): WisKey accepted the command; the station's acknowledgement is not known. `relay_not_restored` (review 2630 M1): the
+# transport's too, review 2630 L3 - one note for both transports): WisKey accepted the command; the station's acknowledgement is not known. `relay_not_restored` (review 2630 M1): the
 # one fact that signals an unsafe state is said, not dropped - a catalogue note (smplwise/sysnote_text.py `door.relay_not_restored`, its
 # value the Hebrew, with its English), as the system-notes ratchet asks of every new note.
 RELEASE_NOTES = {

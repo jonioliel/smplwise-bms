@@ -19,7 +19,8 @@ import type { AccessStation } from '../api/access-stations';
 import { fill, ws, type StationsText } from '../i18n/wiskey-stations';
 import { ARM_MIN_MS, ARM_MS, UNKNOWN_HOLD_FALLBACK_MS, callWord } from './wiskey-stations-logic';
 
-export type Tone = 'ok' | 'warn' | 'err';
+/** info (review 2630 L3): the neutral line of a release that was only received (eleaseLevel eceived) - never the success colour. */
+export type Tone = 'ok' | 'info' | 'warn' | 'err';
 export interface ActionResult {
   tone: Tone;
   text: string;
@@ -70,8 +71,12 @@ export function releaseText(reply: unknown, at: string, text: StationsText = ws(
   return fill(words[releaseLevel(reply)], { at });
 }
 
-/** The tone of a release's success line: amber when the relay did not read back at rest (review 2630 M1). */
-const releaseTone = (reply: unknown): Tone => (releaseLevel(reply) === 'relay_not_restored' ? 'warn' : 'ok');
+/** The tone of a release's success line (api/door-result.ts LEVEL_TONE): amber when the relay did not read back at rest (review 2630 M1),
+ * neutral when it was only received (review 2630 L3: never the success colour). */
+const releaseTone = (reply: unknown): Tone => {
+  const level = releaseLevel(reply);
+  return level === 'relay_not_restored' ? 'warn' : level === 'received' ? 'info' : 'ok';
+};
 
 /** Only what WisKey's answer says: the device acknowledgement and the call state observed afterwards. */
 export function callText(c: IntercomCallResult, text: StationsText = ws()): string {

@@ -241,9 +241,9 @@
      "accepted": true,
      "outcome": "accepted"
     },
-    "note": "הפקודה התקבלה בעמדה. זה אינו אישור שהדלת נפתחה בפועל."
+    "note": "WisKey קיבל את הפקודה. זה אינו אישור שהדלת נפתחה בפועל."
    },
-   "level": "accepted"
+   "level": "received"
   },
   "akuvox_success_relay_facts_of_the_wrong_type": {
    "status": 200,

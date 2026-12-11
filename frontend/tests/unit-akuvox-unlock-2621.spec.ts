@@ -89,9 +89,13 @@ test('the browser reads every success answer at the backend\'s level, and never 
     expect(releaseLevel({ release: { accepted: true, outcome: 'accepted', verification: { station_acknowledged: ack } } }), String(ack)).toBe('received');
   }
   expect(releaseLevel({ release: { accepted: true, outcome: 'accepted', verification: { station_acknowledged: true } } })).toBe('accepted');
-  for (const odd of [null, undefined, {}, { release: { accepted: true, outcome: null } }, { release: { accepted: true, outcome: 'opened' } }]) {
+  for (const odd of [null, undefined, {}, { release: { accepted: true, outcome: null } }]) {
     expect(releaseLevel(odd)).toBe('accepted');
   }
+  // review 2630 L3: an `outcome` without facts (the backend answers an undocumented one as "unknown") never reads above "received"
+  expect(releaseLevel({ release: { accepted: true, outcome: 'opened' } })).toBe('received');
+  // review 2630 L3: the signed transport's answer - WisKey received it
+  expect(releaseText({ release: { accepted: true, signed: true } }, '08:21', heStationsText)).toBe('פתיחה נשלחה · הפקודה התקבלה · 08:21');
   // facts without the station's acknowledgement never read as "the station accepted" (the backend's release_level, review H1)
   expect(releaseLevel({ release: { accepted: true, verification: { relay_returned_to_initial_state: true } } })).toBe('received');
 });
@@ -104,8 +108,9 @@ test('the stations screen: one request per confirmation, worded by the answer; r
     expect(h.releases, name).toEqual([['lobby', 1]]);
     const result = h.actions.results.lobby;
     if (a.status === 200) {
-      // review 2630 M1: a relay not back at rest is amber (and, being a success, holds nothing)
-      expect(result, name).toMatchObject({ tone: a.level === 'relay_not_restored' ? 'warn' : 'ok', text: releaseText(a.body, '08:21') });
+      // review 2630 M1: a relay not back at rest is amber (and, being a success, holds nothing); review 2630 L3: "received" is neutral
+      const tone = a.level === 'relay_not_restored' ? 'warn' : a.level === 'received' ? 'info' : 'ok';
+      expect(result, name).toMatchObject({ tone, text: releaseText(a.body, '08:21') });
       expect(h.actions.isHeld('lobby/1'), name).toBe(false);
       continue;
     }
