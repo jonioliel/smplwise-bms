@@ -79,7 +79,8 @@ def test_the_vectors_cover_what_the_lead_asked_for():
     assert {v["expect"]["level"] for v in VECTORS.values() if v["expect"]["outcome"] == "ok"} == {"accepted", "completed", "received"}
     # review H1: `release_unconfirmed` as an outcome, an undocumented outcome and a station that did not acknowledge are all unknown
     for name in ("akuvox_unknown_outcome_release_unconfirmed", "akuvox_unknown_outcome_not_documented", "akuvox_unknown_outcome_unrecognized_string",
-                 "akuvox_unknown_station_not_acknowledged", "akuvox_unknown_not_acknowledged_without_outcome"):
+                 "akuvox_unknown_station_not_acknowledged", "akuvox_unknown_not_acknowledged_without_outcome",
+                 "akuvox_unknown_ack_of_the_wrong_type", "akuvox_unknown_ack_one", "akuvox_unknown_ack_string_false"):
         assert VECTORS[name]["frame"]["success"] is True and VECTORS[name]["expect"]["outcome"] == "unknown", name
     assert {v["provider"] for v in VECTORS.values()} == {"akuvox", "hikvision"}
     # every documented pre-send refusal with a text of its own has its vector
@@ -158,11 +159,17 @@ def test_an_outcome_short_of_success_is_never_read_as_accepted():
     for outcome in ({}, {"outcome": "accepted"}, {"outcome": "completed"}):
         with pytest.raises(ValueError):
             intercom_sync.project_release({"accepted": True, **outcome, "verification": {**ack, "station_acknowledged": False}})
-    # the two documented outcomes still project; an acknowledgement of the wrong type or null is not known - accepted, neutral wording
+    # lead, 11.12: an acknowledgement of the wrong type is a contract violation - unknown as well, never the neutral `received`
+    for odd in (1, 0, "false", "true", "", [], {}, 1.0):
+        for outcome in ({}, {"outcome": "accepted"}, {"outcome": "completed"}):
+            with pytest.raises(ValueError):
+                intercom_sync.project_release({"accepted": True, **outcome, "verification": {**ack, "station_acknowledged": odd}})
+    # the two documented outcomes still project; only a genuine null / absent acknowledgement is not known - accepted, neutral wording
     assert intercom_sync.project_release({"accepted": True, "outcome": "completed", "verification": ack})["outcome"] == "completed"
     assert intercom_sync.project_release({"accepted": True, "outcome": "accepted"}) == {"accepted": True, "outcome": "accepted"}
-    for odd in (None, 0, "false"):
-        got = intercom_sync.project_release({"accepted": True, "outcome": "completed", "verification": {**ack, "station_acknowledged": odd}})
+    absent = {k: v for k, v in ack.items() if k != "station_acknowledged"}
+    for facts in ({**ack, "station_acknowledged": None}, absent):
+        got = intercom_sync.project_release({"accepted": True, "outcome": "completed", "verification": facts})
         assert got["outcome"] == "accepted" and got["verification"]["station_acknowledged"] is None
         assert intercom_sync.release_level(got) == "received"
 

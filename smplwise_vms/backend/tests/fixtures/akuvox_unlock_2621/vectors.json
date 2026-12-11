@@ -191,9 +191,9 @@
     }
    }
   },
-  "akuvox_success_facts_of_the_wrong_type": {
+  "akuvox_unknown_ack_of_the_wrong_type": {
    "provider": "akuvox",
-   "note": "wrong types are null, never guessed; an acknowledgement that is not a bool is not known (review H1): the neutral wording",
+   "note": "an acknowledgement of the wrong type (1) is a contract violation (lead, 11.12): unknown, the relay held - never the neutral `received`",
    "frame": {
     "success": true,
     "result": {
@@ -208,15 +208,84 @@
     }
    },
    "expect": {
+    "status": 504,
+    "code": "intercom_outcome_unknown",
+    "outcome": "unknown",
+    "wiskey_code": "invalid_response"
+   }
+  },
+  "akuvox_unknown_ack_one": {
+   "provider": "akuvox",
+   "note": "`station_acknowledged: 1` beside otherwise agreeing facts (lead, 11.12): unknown",
+   "frame": {
+    "success": true,
+    "result": {
+     "accepted": true,
+     "outcome": "completed",
+     "verification": {
+      "station_acknowledged": 1,
+      "relay_state_before": 0,
+      "relay_state_after": 0,
+      "relay_returned_to_initial_state": true
+     }
+    }
+   },
+   "expect": {
+    "status": 504,
+    "code": "intercom_outcome_unknown",
+    "outcome": "unknown",
+    "wiskey_code": "invalid_response"
+   }
+  },
+  "akuvox_unknown_ack_string_false": {
+   "provider": "akuvox",
+   "note": "`station_acknowledged: \"false\"` (a string) (lead, 11.12): unknown",
+   "frame": {
+    "success": true,
+    "result": {
+     "accepted": true,
+     "outcome": "accepted",
+     "verification": {
+      "station_acknowledged": "false",
+      "relay_state_before": 0,
+      "relay_state_after": 0,
+      "relay_returned_to_initial_state": true
+     }
+    }
+   },
+   "expect": {
+    "status": 504,
+    "code": "intercom_outcome_unknown",
+    "outcome": "unknown",
+    "wiskey_code": "invalid_response"
+   }
+  },
+  "akuvox_success_relay_facts_of_the_wrong_type": {
+   "provider": "akuvox",
+   "note": "relay facts of the wrong type beside a true acknowledgement: null, never guessed; `completed` is not shown, so `accepted`",
+   "frame": {
+    "success": true,
+    "result": {
+     "accepted": true,
+     "outcome": "completed",
+     "verification": {
+      "station_acknowledged": true,
+      "relay_state_before": "0",
+      "relay_state_after": 2,
+      "relay_returned_to_initial_state": "true"
+     }
+    }
+   },
+   "expect": {
     "status": 200,
     "code": null,
     "outcome": "ok",
-    "level": "received",
+    "level": "accepted",
     "release": {
      "accepted": true,
      "outcome": "accepted",
      "verification": {
-      "station_acknowledged": null,
+      "station_acknowledged": true,
       "relay_state_before": null,
       "relay_state_after": null,
       "relay_returned_to_initial_state": null

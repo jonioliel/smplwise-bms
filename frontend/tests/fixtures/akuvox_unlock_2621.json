@@ -183,29 +183,29 @@
    },
    "level": "accepted"
   },
-  "akuvox_success_facts_of_the_wrong_type": {
-   "status": 200,
-   "body": {
-    "release": {
-     "accepted": true,
-     "outcome": "accepted",
-     "verification": {
-      "station_acknowledged": null,
-      "relay_state_before": null,
-      "relay_state_after": null,
-      "relay_returned_to_initial_state": null
-     }
-    },
-    "note": "WisKey קיבל את הפקודה. זה אינו אישור שהדלת נפתחה בפועל."
-   },
-   "level": "received"
-  },
   "akuvox_success_outcome_without_facts": {
    "status": 200,
    "body": {
     "release": {
      "accepted": true,
      "outcome": "accepted"
+    },
+    "note": "הפקודה התקבלה בעמדה. זה אינו אישור שהדלת נפתחה בפועל."
+   },
+   "level": "accepted"
+  },
+  "akuvox_success_relay_facts_of_the_wrong_type": {
+   "status": 200,
+   "body": {
+    "release": {
+     "accepted": true,
+     "outcome": "accepted",
+     "verification": {
+      "station_acknowledged": true,
+      "relay_state_before": null,
+      "relay_state_after": null,
+      "relay_returned_to_initial_state": null
+     }
     },
     "note": "הפקודה התקבלה בעמדה. זה אינו אישור שהדלת נפתחה בפועל."
    },
@@ -220,6 +220,36 @@
     "note": "הפקודה התקבלה בעמדה. זה אינו אישור שהדלת נפתחה בפועל."
    },
    "level": "accepted"
+  },
+  "akuvox_unknown_ack_of_the_wrong_type": {
+   "status": 504,
+   "body": {
+    "code": "intercom_outcome_unknown",
+    "details": {
+     "outcome": "unknown",
+     "wiskey_code": "invalid_response"
+    }
+   }
+  },
+  "akuvox_unknown_ack_one": {
+   "status": 504,
+   "body": {
+    "code": "intercom_outcome_unknown",
+    "details": {
+     "outcome": "unknown",
+     "wiskey_code": "invalid_response"
+    }
+   }
+  },
+  "akuvox_unknown_ack_string_false": {
+   "status": 504,
+   "body": {
+    "code": "intercom_outcome_unknown",
+    "details": {
+     "outcome": "unknown",
+     "wiskey_code": "invalid_response"
+    }
+   }
   },
   "akuvox_unknown_answer_shape": {
    "status": 504,
