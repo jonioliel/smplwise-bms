@@ -198,7 +198,7 @@ test.describe('the shell wiring (shell/sw-app.ts)', () => {
 
   test('the header fit is the HeaderFit controller, synced after every render', () => {
     expect(app).toMatch(/private headerFit = new HeaderFit\(this\);/);
-    expect(app).toMatch(/this\.headerFit\.enterRoute\(route\);/);
+    expect(app).toMatch(/this\.headerFit\.enterRoute\(route, asked\);/); // 2.62.1 (M3): the asked placement - a remembered squeeze starts on the own row
     expect(app).toMatch(/this\.headerFit\.sync\(`\$\{route\}\|\$\{place\}\|\$\{dd \?\? ''\}`\);/);
     expect(app).toMatch(/const place = declined \|\| this\.headerFit\.collideRoute \? '1' : asked;/);
     const fit = src('shell/header-fit.ts');

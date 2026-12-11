@@ -107,6 +107,55 @@ NOT_RUN: the pixel suite (linux baselines, runner only - the runner is down), th
 of the browser specs (layout-dd-place covers 1024 and 390 px inside the desktop project; placement needs >= 1100 px, the phone path is
 untouched). The first commit's results (placement 3 as the default) are superseded by these.
 
+## 2.62.1 review follow-ups (2026-12-11)
+
+- M2: `evidence-header-order-2620.spec.ts` had no project gate; it sets its own 1100-1920 px viewports, so the tablet and mobile
+  projects ran its cases again. A `test.beforeEach` skips every project but `desktop` (as `evidence-camwall-fill-2620` /
+  `evidence-camwall-one-row-2600` do).
+- M3: at 1100-1279 px (the dropdown placements start at 1100; the iPad in landscape is 1180 / 1194) a title the start-edge chips
+  squeezed (placement 4) was drawn wrapped for DD_COLLIDE_MS (900 ms) and then moved to the own row, on every entry to the route.
+  `header-fit.ts` now:
+  - falls back in the pass that measured the squeeze (no 900 ms wait). While a web font is still loading the measure can change, so
+    that case keeps the old wait and measures again the moment `document.fonts.ready` resolves;
+  - keeps the per-frame burst after a route entry running (at most DD_FIT_FRAMES more frames) while placement 4 has not seen the
+    screen's title yet - a screen that draws its heading when its data arrives was otherwise measured only by the 1.2 s tick, the
+    wrapped title on screen meanwhile - and observes the measured title for size changes (the resize observer runs before paint), so
+    a title that wraps after it was first drawn is measured before that frame is painted;
+  - remembers the squeezed route per window width and interface language (`squeezedAt`); `sw-app` passes the asked placement to
+    `enterRoute`, and the next entry of that route at that width starts on the own row from its first frame. Other collisions (a
+    chip over a control, the corner, off the page) keep the DD_COLLIDE_MS wait as before (a loading screen's provisional header).
+  - The evidence: `evidence-header-order-2620.spec.ts` "no jump on entering the route" - the app is opened on another screen first,
+    the route is entered as the user does (twice), and every frame is sampled after it was painted: one placement and one line count
+    from the title's first painted frame on (the screen's own title text; a screen moving its title while its data loads is its own
+    business). 8 screens with chips + settings x 1180 / 1100 x RTL / LTR. `assertScreen` allows the own row below 1280 px (was: at
+    1100 only).
+  - Residual, allowed by the check on the FIRST entry only: one painted frame (16 ms) of the squeezed title, when a screen draws its
+    heading from its own animation-frame / resize callback after the shell's per-frame measurement of that frame (seen once in three
+    runs of the wall at 1100 px RTL). The second entry of the route allows none (the remembered own row from its first frame).
+  - Before / after (same check, 1100 px, first entry; painted frames of the wrapped title before the own row): with the fix reverted
+    the wall RTL 87, the wall LTR 50, the camera RTL 57, the tickets RTL 12; with the fix 0 (one run of the wall RTL: 1).
+  - At 1180 px no screen of the evidence mocks squeezes (placement 4 holds on all 8); the 1180 cases show the title steady there.
+- L2: `tabs-mode.ts` said the default placement is 3; it is 4 (`DD_PLACE_DEFAULT`).
+- L6 (checked, not reproduced, no change): `brand.logo_side = start` with the tallest logo (company size `xl`, 51 px at 8 px from the
+  top), a 900 px action injected into the page's actions slot so the row wraps, single-line and wrapped titles, tabs mode and
+  placement 4, 820 / 1100 / 1180 px, on `/devices/schedules`, `/wiskey/overview`, `/devices/notices` (22 cases): the wrapped actions'
+  row starts at 82 px (the title block is 58 px tall from 14 px, plus the 10 px row gap) - 23 px below the logo's bottom; no overlap.
+  The row could reach the logo only with a title block under about 45 px (a much smaller `--sw-h1`); measured in design a (the
+  default skin) only - the other skins' title sizes were not measured. Not fixed.
+
+### 2.62.1 tests (PC, Vite dev server with mocked APIs, workers 2-3; the PC was shared and loaded)
+
+| What | Result |
+| --- | --- |
+| tsc (app, tests) | PASS, PASS |
+| eslint (`header-fit.ts`, `sw-app.ts`, `tabs-mode.ts`) | PASS |
+| desktop: `evidence-header-order-2620` (104 + 36 new), `layout-dd-place`, `layout-dd-first-paint`, `layout-dd-click`, `unit-dd-place`, `unit-shell-timers`, `unit-followups-2610` | 278 passed, 6 failed under load; the 6 re-run alone: 22 passed (the -g matched every placement of them). The 6: three 1920 RTL evidence cases timed out at 120 s (the first cases after a dev-server restart, cold module compile), first paint of devices / tickets in placement 3 (chip followed the title), the safety net (5 s poll) |
+| desktop, the placement-3 first-paint cases, `--repeat-each=3` | fix: 6 failed while tsc ran beside it, then 6 passed quiet; base (HEAD sources): 6 passed quiet - load-sensitive, the placement-3 path is not touched by this change |
+| tablet sample: `evidence-header-order-2620`, `layout-dd-first-paint`, `layout-dd-click`, `unit-dd-place` | 43 passed, 140 skipped (the evidence spec's new desktop gate), 1 failed (the same placement-3 first-paint case, tsc running beside it) |
+| desktop: `evidence-camwall-fill-2620`, `evidence-camwall-one-row-2600`, `layout-header-logo-295`, `layout-logo-side-295` | 69 passed, 4 skipped (their own project rules) |
+
+NOT_RUN: the pixel suite, the mobile project, the full gate.
+
 ## Pixel baselines
 
 The default tab mode is `tabs` (`TAB_MODE_DEFAULT`); a placement only exists in the dropdown mode. No `toHaveScreenshot` spec (`pixel-*`

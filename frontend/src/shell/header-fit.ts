@@ -130,6 +130,12 @@ export class HeaderFit implements ReactiveController {
   /** CR-WAVE1B-COMBINED-2436: when placement 3 first found no title on this route (it waits DD_TITLE_WAIT_MS for the heading). */
   private titleWaitSince = 0;
   private route = '';
+  /** HEADER-ORDER-2620 (2.62.1, review M3): the routes whose title placement 4 squeezed (it wrapped beside the start-edge chips), per window
+   * width and language. A squeezed title is a fact of the layout, not a provisional header: it falls back in the frame it was measured
+   * (no DD_COLLIDE_MS wait with the wrapped title on screen), and the next visit of that route at that width starts on the own row. */
+  private readonly squeezedAt = new Set<string>();
+  /** a squeezed title measured while a web font was still loading: measure again the moment the fonts are in (M3) */
+  private fontWait = false;
 
   /** FIX2231C-295: first paint of the hanging chips. Placements 2 and 3 are MEASURED (the floating corner's extent, the title's far edge), so
    * the first frame after a route / placement change used to draw the chips at the CSS defaults and the next frame moved them (a visible
@@ -151,6 +157,11 @@ export class HeaderFit implements ReactiveController {
   private stickWidth = 0;
   /** when the title's row was first seen without room after the title (DD_UNDER_WAIT_MS) */
   private blockSince = 0;
+  /** M3: placement 4 has not seen the screen's title yet (a screen draws its heading when its data arrives) */
+  private awaitTitle = false;
+  /** M3: the title placement 4 measured - observed for size changes, so a title that wraps after it was first drawn (its block
+   * narrowed by a control that arrived) is measured again before that frame is painted */
+  private titleObs: Element | null = null;
 
   private readonly sched: FitScheduler;
   private ro: ResizeObserver | null = null;
@@ -175,16 +186,23 @@ export class HeaderFit implements ReactiveController {
     this.ro?.disconnect();
     this.ro = null;
     this.observed = [];
+    this.titleObs = null;
   }
 
-  /** A new route: a collision or a title wait seen on the previous screen does not count here. */
-  enterRoute(route: string): void {
+  /** A new route: a collision or a title wait seen on the previous screen does not count here. `asked`: the placement the settings ask
+   * for - a route whose title placement 4 squeezed at this width before starts on the own row (M3). */
+  enterRoute(route: string, asked?: string): void {
     if (route !== this.collideRoute) this.collideRoute = '';
     if (route !== this.route) {
       this.route = route;
       this.missSince = 0;
       this.titleWaitSince = 0;
+      if (asked === '4' && this.squeezedAt.has(this.squeezeKey(route))) this.collideRoute = route;
     }
+  }
+
+  private squeezeKey(route: string): string {
+    return `${route}|${window.innerWidth}|${document.documentElement.lang}`;
   }
 
   /** After every render of the shell: a new route / placement / chip count starts the first-paint burst; one measurement a frame later;
@@ -225,7 +243,10 @@ export class HeaderFit implements ReactiveController {
       this.pass();
       // HEADER-ORDER-2620: a placement-3 row still waiting to leave the title's row (DD_UNDER_WAIT_MS) keeps the burst going (at most
       // DD_FIT_FRAMES / 2 more frames), so the chips are first painted where they settle, not on the title's row and then moved
-      if (--this.fitFrames > 0 || (this.blockSince && this.fitFrames > -DD_FIT_FRAMES / 2)) this.fitPump = requestAnimationFrame(step);
+      // 2.62.1 (review M3): placement 4 whose title has not arrived yet keeps measuring every frame for up to DD_FIT_FRAMES more, so a
+      // title the chips squeeze is taken to the own row in the frame it is drawn (it waited for the 1.2 s tick, drawn wrapped meanwhile)
+      if (--this.fitFrames > 0 || (this.blockSince && this.fitFrames > -DD_FIT_FRAMES / 2) || (this.awaitTitle && this.fitFrames > -DD_FIT_FRAMES))
+        this.fitPump = requestAnimationFrame(step);
       else this.markFitted();
     };
     this.fitPump = requestAnimationFrame(step);
@@ -247,7 +268,15 @@ export class HeaderFit implements ReactiveController {
       this.sched.wake();
     });
     for (const e of els) this.ro.observe(e);
+    if (this.titleObs?.isConnected) this.ro.observe(this.titleObs);
     this.observed = els;
+  }
+
+  private watchTitle(el: Element | null): void {
+    if (el === this.titleObs) return;
+    if (this.titleObs) this.ro?.unobserve(this.titleObs);
+    this.titleObs = el;
+    if (el) this.ro?.observe(el);
   }
 
   /** HEADER-ORDER-2620: placement 3's row - the title's (`title`), the one under it (`under`, `page` keeps it free: --sw-dd-under-room on
@@ -282,7 +311,9 @@ export class HeaderFit implements ReactiveController {
   private pass(): FitPass {
     const host = this.host;
     const place = host.getAttribute('data-dd-place');
+    this.awaitTitle = place === '4';
     if (!place || place === '1' || !host.hasAttribute('data-dd-head') || !window.matchMedia('(min-width: 1100px)').matches) {
+      this.awaitTitle = false;
       this.missSince = 0;
       this.setRow(null, null, 0, 0);
       return 'idle';
@@ -313,6 +344,8 @@ export class HeaderFit implements ReactiveController {
     // actions-inline, the stack mode, reads it as --sw-dd-hang-h)
     set('--sw-dd-chip-h', Math.max(...chips.map((c) => c.height)));
     const { title, titleEl, obstacles } = ddHeader(screen, band);
+    if (titleEl) this.awaitTitle = false;
+    this.watchTitle(place === '4' ? titleEl : null);
     // HEADER-ORDER-2620 (placement 4, the default): the title beside the start-edge chips must fit on that row on one line; a title the
     // chips' reserve made wrap (it fits in its own width plus that reserve) has no room there - the route takes the own row, as a collision
     // (the reserve as laid out: the start padding of the title's block - sw-page's .head, a screen's own lead-head / .dh-row header)
@@ -414,7 +447,20 @@ export class HeaderFit implements ReactiveController {
     }
     const now = performance.now();
     if (!this.missSince) this.missSince = now;
-    if (now - this.missSince < DD_COLLIDE_MS) return 'pending';
+    // M3: a title the chips squeezed falls back now - waiting DD_COLLIDE_MS showed it wrapped for 900 ms and then moved it (1100-1279 px,
+    // the iPad in landscape, on every visit). Only while a web font is still loading can the measure change: then it waits as before, and
+    // measures again the moment the fonts are in.
+    const fontsIn = typeof document.fonts === 'undefined' || document.fonts.status !== 'loading';
+    const decided = squeezed && fontsIn;
+    if (squeezed && !fontsIn && !this.fontWait) {
+      this.fontWait = true;
+      void document.fonts.ready.then(() => {
+        this.fontWait = false;
+        if (this.host.isConnected) this.fit();
+      });
+    }
+    if (!decided && now - this.missSince < DD_COLLIDE_MS) return 'pending';
+    if (squeezed) this.squeezedAt.add(this.squeezeKey(location.hash));
     this.missSince = 0;
     this.setRow(null, null, 0, 0);
     this.collideRoute = location.hash;
