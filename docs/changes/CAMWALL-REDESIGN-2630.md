@@ -5,7 +5,9 @@ Spec: `private/planning/camwall_redesign_r2_2026-12-10/DECISIONS.md` (owner appr
 answered, 3-18 take the recommendation). Mockup code: scratch branch `mockup/CAMWALL-R2` @ 54f58ca6c - layout ideas and CSS reused; the mock
 routes, the review edit mode, the review server and the recorded API are NOT shipped.
 
-Merged in: `pilot/HEADER-ORDER-2620` @ ff5ff38f1 (placement 4 by default, the `sw-page` `actions-stack` attribute). This branch does not edit
+Merged in: `pilot/HEADER-ORDER-2620` @ ff5ff38f1 (placement 4 by default, the `sw-page` `actions-stack` attribute) and again @ 20c3b9315
+(step 4: the squeezed title falls back in the same pass, per-route memory); `pilot/WALL-ROOMS-2630` @ 2a5bc8f52 (step 4: the rooms backend,
+its own note `WALL-ROOMS-2630.md`). This branch does not edit
 `sw-page`, `header-fit.ts`, `dd-place-fit.ts` or `tabs-mode.ts`.
 
 Delivered in steps, each pushed: (1) the wall, (2) the single-camera screen, (3) "הוסף מצלמה" in the user menu, (4) the polish pass.
@@ -24,6 +26,12 @@ Delivered in steps, each pushed: (1) the wall, (2) the single-camera screen, (3)
   opens that hour's recording), the camera's events and neighbouring cameras beside it, previous / next in the order of the wall you came
   from and back to that same wall page, settings in a side drawer that keeps the picture in sight. "Add camera" moved to the user menu
   (system administrators, every screen).
+- EN (step 4): Camera screen: previous / next camera from the keyboard (arrow keys, Page Up / Page Down) and by a swipe on a touch
+  screen; one audio key. Camera wall: rooms in the area tree and the area list; pictures refresh only for the tiles on screen and a
+  busy recorder is asked again a little later instead of leaving an empty tile.
+- HE (שלב 4): מסך המצלמה: מעבר למצלמה הקודמת / הבאה מהמקלדת (חצים, Page Up / Page Down) ובהחלקה במסך מגע; כפתור שמע אחד.
+  קיר המצלמות: חדרים בעץ האזורים וברשימת האזורים; התמונות מתרעננות רק באריחים שעל המסך, ומקליט עמוס נשאל שוב מעט אחר כך במקום
+  להשאיר אריח ריק.
 - HE (שלב 2): עיצוב חדש למסך המצלמה: התמונה בגודל המרבי עם הכפתורים עליה, ציר היום מתחתיה (לחיצה פותחת את ההקלטה של אותה שעה), אירועי
   המצלמה והמצלמות השכנות לצידה, הקודמת / הבאה לפי סדר הקיר שממנו הגעת וחזרה לאותו עמוד בקיר, הגדרות במגירה צדדית שמשאירה את התמונה
   גלויה. "הוסף מצלמה" עבר לתפריט המשתמש (מנהלי מערכת, בכל המסכים).
@@ -133,10 +141,10 @@ picker, the Frigate control, the manual recording, the source, OSD, schedules, z
 
 ### Gaps against the spec (stated plainly)
 
-- The neighbours use the camera's `area_id`, then its floor. Rooms need the additive backend field of open question 1.
-- The audio key mirrors the player's own mute; the player keeps its mute control too (two controls for one state).
+- The neighbours use the camera's `area_id`, then its floor. Rooms need the additive backend field of open question 1. (Step 4: done.)
+- The audio key mirrors the player's own mute; the player keeps its mute control too (two controls for one state). (Step 4: one control.)
 - "הקלט" starts the default 10 minutes; a duration is chosen in the drawer's recording row as before.
-- No keyboard shortcut and no swipe for previous / next.
+- No keyboard shortcut and no swipe for previous / next. (Step 4: both.)
 - The toolbar key CSS is a copy of the wall's (`live-camera-frame-css.ts`); `live-wall.ts` was not edited in this step. Dedupe in step 4.
 - The settings drawer scrolls inside itself when its rows are opened (as the old accordion grew the page); the screen itself does not.
 - `live-camera-css.ts` still carries rules of the removed round key group (`.round ...`); two source-scanning unit specs read them. Step 4.
@@ -169,7 +177,113 @@ picker, the Frigate control, the manual recording, the source, OSD, schedules, z
 - none found by name for `#/live/cameras/<id>` (no `toHaveScreenshot` spec opens it); check on the runner
 - user-menu baselines taken as a user with `sources.configure` + `system.configure` gain the "הוסף מצלמה" row; check on the runner
 
+## Step 4 - the polish pass (and the rooms of WALL-ROOMS-2630 on the wall)
+
+### Decisions applied (lead, 11.12; they close open questions 2-5 below)
+
+1. The record key on the picture stays one press = the default 10 minutes; other durations stay in the drawer. No change.
+2. One audio control: `sw-live-player` gained `no-mute`; the camera screen sets it, so the key on the picture (the phone: in the row under
+   it) is the only one. The key's icon now shows the state too (`volumeOff` when muted), not the tint alone.
+3. PTZ stays a reserved place with nothing to press (no PTZ cameras on any site). No change.
+4. "הוסף מצלמה" needs both `sources.configure` and `system.configure` (owner confirmed). No change.
+
+### What changed
+
+- **One toolbar sheet.** `screens/cam-toolbar-css.ts` holds the pager, `.tbkey` and the drawn 38 px key inside its 44 px hit box for the wall
+  and the camera screen; both screens dropped their copies. The "on" look (`aria-pressed` / `aria-expanded`) is drawn on the key, not on
+  the hit box (the wall painted the whole 44 px box at desktop sizes); "עוד" and the settings key show it while open on both screens.
+- **Dead rules.** `live-camera-css.ts` lost the removed round key group (`.round`, `.controls`, `.transport`, `.zoom`, `.zoomg`, `.awake`,
+  `.q`): 692 -> 397 lines. `unit-dark-polish-beds` and `unit-player-ha2612-2590` follow (the 44 px checks now read the frame sheet).
+- **Previous / next by the keyboard.** Arrow keys by the page direction (right-to-left: the left arrow is the next camera, as the toolbar's
+  chevron points), Page Down / Page Up. Off while a menu, the drawer, the cast picker, a dialog or full screen is open, while the picture is
+  zoomed, with a modifier key, and when the focus is in a control that owns the arrows (`camera-frame.ts` `cameraKeyStep`, `ownsArrowKeys`).
+- **Swipe.** A sideways swipe on the picture (touch / pen, one pointer, not from a key on the picture) steps the same way. No scrolling added.
+- **Stills.** The wall's refresh round asks only for the tiles on screen (`stillTickIds`). A tile whose still was answered "busy" (503 or 429
+  WITH `Retry-After`, the server's `snapshot_busy`) asks again after the server's delay, doubled each time (cap 30 s, up to a quarter more
+  by the camera id so a page does not ask in one burst), 4 times at most, only while the tile is on screen and the tab visible; any other
+  failure is not retried (`components/still-retry.ts`, `sw-camera-tile.ts`).
+- **Rooms (WALL-ROOMS-2630 frontend hook).** The tree shows the rooms under their floors (a floor with rooms folds; the fold is this
+  device's, `sw.wall.tree_folded`), a room of cameras on no floor as its own row; the laptop dropdown and the phone picker list the rooms in a
+  group per floor. Filter keys `room:<floor>:<room>` / `room::<room>` (`wall-filter.ts`), kept across `load()` while the room (and its floor)
+  is listed. The tree is offered from two rooms on (a site with no map). The camera screen's neighbours put the same room first
+  (`room_id`, else the `area_id` of a camera without a recorder), then the floor. A server without rooms keeps the floors-only tree.
+
+### Design pass (skills: emil-design-eng, ui-ux-pro-max; 1920 / 1440 / 1366 / 1024 / tablet 820x1180 / phone, light and dark)
+
+Fixed:
+
+- a tablet held upright: the picture sat small beside a full-height strip with about 540 px empty under the timeline - the neighbours are
+  now rows under the timeline and the picture takes the width (`stackedBeside`, from 220 px of empty band; laptops keep the strip)
+- 1024 px, focus mode: the toolbar was 8 px too wide (the events-panel key) and the full-wall key dropped to a second row - the search
+  starts from its smallest width at 768-1279 px
+- the drawer's fact tiles took the older `dt, dd` rule (a 40 px box with its own fill and one-sided corners): two odd lighter boxes per
+  tile in the dark scheme
+- the wall's pressed key painted the 44 px hit box instead of the 38 px key (desktop)
+- the audio key said its state by tint only
+- picture keys are 44 px under a coarse pointer; press feedback on the picture's arrows, event rows and menu rows; hover no longer
+  repaints the chosen event row; the new presses respect reduced motion
+
+Left (not in this row):
+
+- `live-camera-css.ts` still holds other rules nothing draws (`.stage*`, `.pop-*`, `.acc-root`, `.tiles`, `.vbox`): they were not part of the
+  removed key group; a separate clean-up
+- at 1920 the wall's title sits on its own row over the toolbar (header placement 4, as decided in HEADER-ORDER-2620)
+- the settings drawer scrolls inside itself when its rows are opened (as before)
+- the manual-room control in the camera settings drawer (WALL-ROOMS-2630 hook item 5, optional) is not built
+- the kiosk wall filters a `room::<room>` address without the list of floors (a camera on any floor is "on a floor")
+- the demo list has no rooms (the tree stays floors-only in the demo)
+
+### Performance (100 cameras)
+
+`evidence-camwall-polish-2630` opens a wall of 100 cameras (11 of them offline) on one page with a recorder that answers `503
+snapshot_busy` + `Retry-After: 1` to the first still of every third camera, twice to one camera, and 404 to another. Measured in the run:
+every still tile ends with its picture; a busy tile asks again no sooner than the server's delay and exactly once more per busy answer
+(3 requests for the camera refused twice); the 404 is asked once more and then left alone; no camera is asked more than its share; the
+page does not scroll. Numbers of the runs: 73 still tiles (100 less 16 live and 11 offline), 37 of them answered busy, 136-152 snapshot
+requests in all until every picture was up. The live quota (16) is unchanged. The later rounds ask only for the tiles on screen (unit: `stillTickIds`).
+
+### Tests (step 4) - PC, Windows, `vite preview` of the build, workers 2, 11.12
+
+- `npm run typecheck:app`: exit 0. `npm run typecheck` (tests + scripts): exit 0. `npm run lint`: exit 0. `npx vite build`: OK.
+- `py -3.12 scripts/design_ratchet.py`: no count above the baseline (px-literal 25497 / 25509, native-select 262 / 263, the rest equal).
+- unit (`playwright.unit.config.ts`, 25 specs: the wall / camera / player / still units, `unit-i18n-en-ratchet-2490`, `unit-icon-registries`,
+  `unit-dd-place`, `unit-shell-timers`, ...): 407 passed, 1 failed - the i18n ratchet named the new "חדרים" group text; its English was
+  added and the ratchet re-run with two wall units: 38 passed.
+- wall / camera evidence on desktop + tablet + mobile (`evidence-camwall-redesign-2630`, `evidence-camera-screen-2630`,
+  `evidence-camwall-polish-2630`, `evidence-wall-rooms-2630`, `layout-dropdown-fit`, `evidence-player-ha2612-2590`,
+  `evidence-header-order-2620`), run beside tsc and lint: 243 passed, 4 failed, 440 skipped. The four:
+  - the keyboard test pressed the second key before the first step was on screen (the spec now waits for the camera's number): passes alone
+  - `evidence-header-order-2620` "wall 1100 ltr, no jump": two squeezed frames instead of one under the load; the wall's 12 tests of that
+    spec pass when run alone (12 passed)
+  - `layout-dropdown-fit` crystal at 320 px: the count's label was 2 px wider than its capsule in the labelled phone bar (two capsules in
+    one row since the fixture has two recorders) - fixed (a labelled capsule is 160 px at least and wraps); the spec and
+    `evidence-camwall-redesign-2630` + `evidence-wall-rooms-2630` re-run on the three projects after the fix: 29 passed, 46 skipped
+  - `evidence-player-ha2612-2590` floating window on the phone project: the phone's row has no floating-window key (step 2); the test
+    is skipped there with that reason
+- the other specs that open `#/live/cameras/<id>`, desktop (`evidence-audit30g-video`, `-camera-card`, `-capabilities`, `-cast-ui`,
+  `-fix-video-2570`, `-frigate-control`, `-frigate-settings`, `-honest-states-2540`, `-lovelace`, `-multi-nvr`, `-nn1-p2`, `-notifications`,
+  `-nvr-motion`, `-nvr-record`, `-nvrless-cameras-2412`, `-remote-video`, `-security-polish`, `-tickets-map-internal`, `-video-conn-test`,
+  `-video-transport-2400`, `-video`, `-webrtc-first`, `-webrtc-only`, `-zones-nvr`, `layout-noscroll-1366`): 273 passed, 1 failed, 39 skipped,
+  7 did not run. The failure is `evidence-camera-card` (needs the real backend's control server on :8100 - BLOCKED on the PC; its 7 serial
+  tests did not run).
+- NOT_RUN: `screens.spec.ts` (pixel baselines are Linux), `r5-live-shoot`, the backend tests of WALL-ROOMS-2630 (its own note), the Ubuntu
+  runner. Tracked evidence pictures the runs rewrote were restored (`git checkout`), new ones removed.
+
+### Pixel baselines to refresh on the runner (step 4)
+
+- `live-wall-ready-*` (desktop / tablet, light / dark; mobile if present): the pressed key look, the event rows; with rooms in the list the
+  tree gains rows (the baseline fixture has none - check)
+- any baseline of the camera screen's settings drawer in the dark scheme (the fact tiles), and of a tablet held upright
+- user-menu baselines are untouched by step 4
+
+### Rollback (step 4)
+
+Revert the step-4 commits; nothing is stored on the server. `sw.wall.tree_folded` is a device key and is ignored by older builds; a stored
+`sw.wall.area` room key is dropped by an older build's `load()` (it names no floor).
+
 ## Open questions for the owner
+
+Questions 2-5 are closed by the lead's decisions of 11.12 (step 4 above); question 1 (rooms) is done in step 4.
 
 1. Rooms in the area tree: the tree lists floors (and recorders). Rooms per camera need a small additive backend field. Recommendation: later
    (2.64), floors are enough for one building.
