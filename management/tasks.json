@@ -38776,6 +38776,46 @@
     "actual_cost_usd": null
   },
   {
+    "id": "I18N-FOLLOWUP-2632",
+    "title": "System notes follow-up: bell words, work-mobile notices, correlation texts",
+    "epic": "UX",
+    "phase": "V1",
+    "dependencies": [
+      "I18N-SYSNOTES-2631"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "The follow-ups of I18N-SYSNOTES-2631 in the reader's language, as scoped in the change note docs/changes/I18N-FOLLOWUP-2632.md: the bell notification params (bell family, place included), the two work-mobile notices through the tickets display-name layer, the correlation links' labels / notes and the correlation / route policies; Hebrew readers and stored rows keep the old bytes; ratchet 15 -> 4. Target: the train that takes I18N-SYSNOTES-2631."
+    ],
+    "requirement_ids": [
+      "R-I18N-FOLLOWUP-2632-1"
+    ],
+    "test_ids": [
+      "AT-I18N-FOLLOWUP-2632-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/I18N-FOLLOWUP-2632 (cut from pilot/I18N-SYSNOTES-2631 at 75fa5d07c), change note docs/changes/I18N-FOLLOWUP-2632.md, tests (test_i18n_sysnotes_2630 extended, test_correlation, test_route), ratchet docs/i18n/SYSNOTES_RATCHET.json 15 -> 4"
+    ],
+    "evidence": [
+      "2026-12-11: implemented on pilot/I18N-FOLLOWUP-2632 (code head 07efa1bae); PC test results in the change note section 3. Not merged into any release branch; no tag. Acceptance test NOT_RUN as a catalog record (the runner gate is the proof)."
+    ],
+    "owner": null,
+    "commit": "07efa1bae",
+    "actual_cost_usd": null
+  },
+  {
     "id": "RECORDER-ALERT-LINK-2630",
     "title": "Recorder alert link (2.63.0 row)",
     "epic": "NVR",

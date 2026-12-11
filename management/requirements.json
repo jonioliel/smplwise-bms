@@ -17481,6 +17481,22 @@
     ]
   },
   {
+    "id": "R-I18N-FOLLOWUP-2632-1",
+    "title": "System notes follow-up translation",
+    "statement": "The follow-ups of I18N-SYSNOTES-2631 in the reader's language, as scoped in the change note docs/changes/I18N-FOLLOWUP-2632.md: the bell notification params (bell family, place included), the two work-mobile notices through the tickets display-name layer, the correlation links' labels / notes and the correlation / route policies; Hebrew readers and stored rows keep the old bytes; ratchet 15 -> 4. Target: the train that takes I18N-SYSNOTES-2631.",
+    "task_ids": [
+      "I18N-FOLLOWUP-2632"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-I18N-FOLLOWUP-2632-1"
+    ]
+  },
+  {
     "id": "R-RECORDER-ALERT-LINK-2630-1",
     "title": "Recorder alert link (2.63.0 row)",
     "statement": "The recorder alert link, as scoped in the change note docs/changes/RECORDER-ALERT-LINK-2630.md; target 2.63.0.",

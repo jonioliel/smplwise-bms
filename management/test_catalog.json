@@ -27003,6 +27003,31 @@
     "executed_at": null
   },
   {
+    "id": "AT-I18N-FOLLOWUP-2632-1",
+    "requirement_ids": [
+      "R-I18N-FOLLOWUP-2632-1"
+    ],
+    "task_ids": [
+      "I18N-FOLLOWUP-2632"
+    ],
+    "title": "System notes follow-up translation",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The follow-ups of I18N-SYSNOTES-2631 in the reader's language, as scoped in the change note docs/changes/I18N-FOLLOWUP-2632.md: the bell notification params (bell family, place included), the two work-mobile notices through the tickets display-name layer, the correlation links' labels / notes and the correlation / route policies; Hebrew readers and stored rows keep the old bytes; ratchet 15 -> 4. Target: the train that takes I18N-SYSNOTES-2631.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-11; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
     "id": "AT-RECORDER-ALERT-LINK-2630-1",
     "requirement_ids": [
       "R-RECORDER-ALERT-LINK-2630-1"

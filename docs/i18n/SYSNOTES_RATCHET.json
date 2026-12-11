@@ -1,17 +1,13 @@
 {
  "note": "I18N-SYSNOTES-2630: written by `py -3.12 scripts/i18n_system_notes.py --ratchet` (it only lowers); read by smplwise_vms/backend/tests/test_i18n_sysnotes_2630.py",
- "total": 15,
+ "total": 4,
  "byKind": {
-  "constant": 4,
-  "params": 11
+  "constant": 4
  },
  "modules": {
   "routers/access_control_capture.py": 1,
   "routers/access_control_people.py": 1,
   "services/bundle.py": 1,
-  "services/notify_sources.py": 7,
-  "services/signing.py": 1,
-  "services/tickets/phone_verify.py": 2,
-  "services/tickets/staff_links.py": 2
+  "services/signing.py": 1
  }
 }
