@@ -247,6 +247,7 @@ test.describe('CAMWALL-REDESIGN-2630 step 2: the camera screen', () => {
     await expect(cam(page).locator('[data-camera-settings]')).toHaveAttribute('aria-expanded', 'true');
     await stable(page);
     await expect(cam(page).locator('[data-camera-side]')).toHaveCount(0);
+    await settle(page); // stable() settled and polled already; the spec lint asks for the wait right before the measures
     const drawer = await panel.evaluate((el) => { const r = el.shadowRoot!.querySelector('.panel')!.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom }; });
     const pic = (await cam(page).locator('[data-camera-picture]').boundingBox())!;
     // Hebrew: the drawer opens from the right; the picture is wholly to its left, still 16:9 and still large

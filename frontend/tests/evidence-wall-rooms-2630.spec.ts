@@ -105,6 +105,7 @@ test.describe('WALL-ROOMS-2630: the rooms on the wall', () => {
     expect(await page.evaluate(() => localStorage.getItem('sw.wall.tree_folded'))).toBe('f1');
     await page.reload();
     await expect(tree(page).locator('[data-place-fold="f1"]')).toHaveAttribute('aria-expanded', 'false', { timeout: 30_000 });
+    await settle(page);
     // nothing scrolls
     const over = await page.evaluate(() => ({ y: document.scrollingElement!.scrollHeight - innerHeight, x: document.documentElement.scrollWidth - document.documentElement.clientWidth }));
     expect(over.y).toBeLessThanOrEqual(1);
