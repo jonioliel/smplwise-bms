@@ -1,0 +1,200 @@
+# RELEASE-2630-ALL - 2.63.0, the combined release on top of 2.62.0
+
+Assembled on the PC on 2026-12-11. Branch `release/2630-all`, worktree `C:\cloude\smplwise-2630all` (`frontend\node_modules` is a
+junction to `C:\cloude\smplwisebms\frontend\node_modules`, removed only with `cmd /c rmdir`), cut from tag `v2.62.0` (`edd280db2`). No
+row changes `frontend/package.json` or the lock file. The UI rebuild (`smplwise_vms/www`, `www-public`), the pixel lane and the gate run
+on the runner after the lead's go (section 6). No tag, `main` untouched, no install, no site / device contact, the Ubuntu runner not used
+by this assembly. Thirteen rows (section 1), merged in the lead's order; the three late rows (`CAMWALL-REDESIGN-2630`,
+`I18N-SYSNOTES-2630`, `RECORDER-ALERT-LINK-2630`) were handed over by the lead during the assembly and merged after the first ten
+(before the registry row `TASKS-SYNC-2630`). Every row head equals the sha the lead named (fetched 11.12 ~16:50 local; none had moved).
+
+## 1. Contents per row
+
+| # | row | head | base | what |
+|---|---|---|---|---|
+| 1 | `GATE-MEM-2630` (+ `RUNNER-QUEUE-2630`) | `aee7bbf3a` | `006b32f5b` | Gate tooling only (`scripts/gate/`): a memory plan that matches the runner (measured per-slot / per-shard costs), a live pool guard, one heavy job at a time (`runner_queue.py`), the refreshed backend cost seed. Merged first: the gate engine's drift check requires the train to carry it. No product code |
+| 2 | `AKUVOX-UNLOCK-2621` | `49790ddc5` | `25ba15b82` (`v2.61.0`) | Arx reads WisKey's Akuvox door release answer (`release.outcome` `accepted` / `completed`, `release.verification`) and its eight pre-send refusals (409, `refused`); an answer short of success (`release_unconfirmed`, an undocumented outcome, `station_acknowledged` false or of the wrong type - lead, 11.12) is 504 `intercom_outcome_unknown`, never green. No route, migration or setting |
+| 3 | `DOOR-RESULT-2630` | `e7a701dc7` | `25ba15b82` (carries `AKUVOX-UNLOCK-2621` up to `49790ddc5`) | Every place that opens a door (tile, map, home door, room card, entry centre, call banner, notification dialog) words the answer like the stations screen (`api/door-result.ts`); the door tile's answer (`POST /ha/entities/{id}/actions`, 202) carries `release`; four honesty fixes; evidence pictures |
+| 4 | `HEADER-ORDER-2620` | `20c3b9315` | `4706f0c51` | Header placement 4 by default (`ui.dd_place` 1 -> 4): the dropdown chips at the start edge, the title right after them; exact lead reserve; a title with no room takes its own row |
+| 5 | `COLOR-FOLLOWUP-2621` | `a0a9a4b66` | `470a427d1` | Provision-ISR colour fix in recording exports, the codec guard on the live colour fix (and its cold start, M1), an orange health warning while viewers still get the wrong colour marking, no wrong "baseline" profile in the camera registry |
+| 6 | `WALL-ROOMS-2630` | `2a5bc8f52` | `006b32f5b` | Each camera's room for the wall's area tree, with a manual override: `GET` / `PUT` / `DELETE /cameras/{camera_id}/room`, `room_id` / `rooms` on `GET /cameras`, migration `0232_camera_rooms.sql` (new table), backup coverage |
+| 7 | `WISKEY-ONECLICK-2630` | `aa526e6af` | `006b32f5b` | One-click install / update of the newest signed WisKey package from the download service with the site's download key: `POST /wiskey/package/feed/install-latest`, `one_click` / `url_default` on the feed view, the one-click line in the WisKey updates source panel, `FEED_PROTOCOL_v1.md` section 9, a local fake download service |
+| 8 | `PHONE-LAYOUT-SAVE-2630` | `4612f9c2b` | `470a427d1` | Test only: review 2600c L4 on the phone itself (a no-change save keeps cameras first) |
+| 9 | `SETTLE-SHADOW-2630` | `c5fbd5132` | `470a427d1` | Test helper only: `settlePage()` waits for the animations inside shadow roots too |
+| 10 | `CAMWALL-REDESIGN-2630` | `0f812253a` | `006b32f5b` (carries `HEADER-ORDER-2620` `20c3b9315` and `WALL-ROOMS-2630` `2a5bc8f52`) | The camera wall redesign (one toolbar row, 12 / 20 / 30 / 42 / all a page up to 100, side area tree with rooms, focus / floors / list, event marks, the arrival badge only on a problem), the single-camera screen (picture-first, day timeline, events and neighbours, previous / next by keys and swipe, settings drawer), "הוסף מצלמה" in the user menu. New settings `ui.wall_mode`, `ui.wall_tree`, `ui.wall_event_marks`, `ui.wall_arrival_badge`; default changes `ui.wall_count` 4 -> 0, `ui.wall_layout_max` 48 -> 100, `media.wall_stills_above` 64 -> 0 |
+| 11 | `I18N-SYSNOTES-2630` | `f68761004` | `006b32f5b` | System notes in the reader's language (NVR change history, ticket notes, case items, restored plan versions, structure notes, bell health / recorder texts): the Hebrew bytes stay, a language-neutral key is stored beside them (`sysnote.py`, `sysnote_text.py`, 135 pairs); migration renumbered here to `0233_system_note_keys.sql` (section 2.2) |
+| 12 | `RECORDER-ALERT-LINK-2630` | `c05c8c166` | `006b32f5b` | "No events from the recorder" gets a direct "איך מגדירים?": the bell opens that recorder's push-setup steps in place, health (and the alert's link) opens them on the health page; additive wire (`recorder_id` / `recorder_name` on health summary items, `push_help` on the notification) |
+| 13 | `TASKS-SYNC-2630` | `0af9e6b6f` | `006b32f5b` | Registry only: closes shipped drift, registers the 2.63.0 rows (IN_PROGRESS) |
+
+Migrations: two, both additive (`release_check.py`: "migrations contiguous: 233 files, last 0233_system_note_keys.sql"; "v2.62.0 ->
+this tree: 2 migration(s) added, 2 backward-compatible"). Four new routes (`scripts/api_inventory.py`: 1996 routes, was 1992). No bridge
+change (0.10.12, both copies identical).
+
+## 2. Merge log
+
+`git -c rerere.enabled=false merge --no-ff` (with `--no-commit` where a check came first), one merge commit each, message
+`merge: RELEASE-2630-ALL - <branch> (<sha>)`. Each merge's second parent is the row head.
+
+| order | merge commit | first parent | second parent (= row head) | conflicts |
+|---|---|---|---|---|
+| 1 | `835ec869f` | `edd280db2` (`v2.62.0`) | `aee7bbf3a` (`pilot/GATE-MEM-2630`) | none |
+| 2 | `1c375619e` | `835ec869f` | `49790ddc5` (`pilot/AKUVOX-UNLOCK-2621`) | **1**: `error_text_en.json` (section 2.1) |
+| 3 | `b5cfd741e` | `1c375619e` | `e7a701dc7` (`pilot/DOOR-RESULT-2630`) | none (merge base `49790ddc5`: the AKUVOX-UNLOCK part was already in) |
+| 4 | `a239b0693` | `b5cfd741e` | `20c3b9315` (`pilot/HEADER-ORDER-2620`) | none (`sw-app.ts`, `settings_store.py`, `80-settings_HE.md`, `DOCS.md`, `DOCS_HE.md` auto-merged) |
+| 5 | `0c147e699` | `a239b0693` | `a0a9a4b66` (`pilot/COLOR-FOLLOWUP-2621`) | none |
+| 6 | `317868525` | `0c147e699` | `2a5bc8f52` (`pilot/WALL-ROOMS-2630`) | none |
+| 7 | `7cd63e8e2` | `317868525` | `aa526e6af` (`pilot/WISKEY-ONECLICK-2630`) | **1**: `contracts/API_INVENTORY.md` (section 2.1); `error_text_en.json` auto-merged |
+| 8 | `d671c445b` | `7cd63e8e2` | `4612f9c2b` (`pilot/PHONE-LAYOUT-SAVE-2630`) | none |
+| 9 | `8edd4fb61` | `d671c445b` | `c5fbd5132` (`pilot/SETTLE-SHADOW-2630`) | none |
+| 10 | `bb3fd2224` | `8edd4fb61` | `0f812253a` (`pilot/CAMWALL-REDESIGN-2630`) | none (82 files auto-merged; its HEADER-ORDER and WALL-ROOMS parts were already in) |
+| 11 | `b437b61ad` | `bb3fd2224` | `f68761004` (`pilot/I18N-SYSNOTES-2630`) | **migration number clash**, resolved in the merge (section 2.2); `nvr_settings.py` auto-merged |
+| 12 | `d3b5fc177` | `b437b61ad` | `c05c8c166` (`pilot/RECORDER-ALERT-LINK-2630`) | **1**: `services/notify_sources.py` (section 2.3); `notify.py`, `health_report.py`, `notify-center.ts`, `system-diagnostics.ts` auto-merged |
+| 13 | `fda85c74a` | `d3b5fc177` | `0af9e6b6f` (`pilot/TASKS-SYNC-2630`) | none (no other row edits `management/`) |
+
+Then on the release branch:
+
+| commit | what |
+|---|---|
+| `d0a3f4aad` | `scripts/project_status.py --write` after the TASKS-SYNC merge: PASS (916 tasks, 1030 requirements); only the `STATUS.md` timestamp changed |
+| `2dd0622fe` | Version bump 2.63.0 (the 2.62.0 pattern of `615be63ff`): `smplwise_vms/config.yaml`, the Dockerfile `io.hass.version` label, backend `__version__`; `contracts/API_INVENTORY.md` regenerated (1996 routes, only the version line changed); the DRAFT 2.63.0 CHANGELOG section |
+| `36b8c1cc3` | Registry: the eleven merged 2.63 rows to REVIEW with their heads and an evidence line naming their merge; `RELEASE-2630-ALL` stays IN_PROGRESS; catalog records NOT_RUN; `project_status.py --write` PASS (916 tasks, 1030 requirements) |
+| `81daa0c8b` | Merge fix: six file-local exports made file-private (`unused-exports --enforce`; section 4.1) |
+| `d187339d0` | Merge fix: the system notes ratchet counts AKUVOX-UNLOCK's three release notes (section 4.1) |
+| `fafede083` | Merge fix: en `'בלי סימון'` in `msg/system-a` = `'No marking'` (section 4.1) |
+| next commit | This note |
+
+### 2.1 The two textual conflicts of the early rows
+
+- **`smplwise_vms/backend/smplwise/error_text_en.json` (AKUVOX-UNLOCK-2621, `1c375619e`).** Both sides appended at the tail of the
+  object: 2.62's nine recorder push-setup entries (ending "The recorder is already being set up. Try again in a moment.") and the row's
+  eight Akuvox refusal entries. Resolved as section 10 (M4) of `docs/changes/AKUVOX-UNLOCK-2621.md` says: both blocks kept, the release
+  block first, a comma added after its last entry, one closing `}`. `json.load` OK, 2456 keys, no duplicate key (checked with an
+  `object_pairs_hook`); `test_i18n_errors_en_2520.py` 9 passed on the merged tree before the commit.
+- **`contracts/API_INVENTORY.md` (WISKEY-ONECLICK-2630, `7cd63e8e2`).** The route count line (WALL-ROOMS 1995, the row 1993) and the
+  route table. Resolved by regenerating with `scripts/api_inventory.py` (venv Python; the system Python has no FastAPI): 1996 routes;
+  the diff against the row is the count line and WALL-ROOMS' three `/cameras/{camera_id}/room` rows.
+
+### 2.2 Migration number clash: `0232` (I18N-SYSNOTES-2630, `b437b61ad`)
+
+`WALL-ROOMS-2630` (merged 6th) adds `0232_camera_rooms.sql`; `I18N-SYSNOTES-2630` added a provisional `0232_system_note_keys.sql` (its
+file and its change note both say "renumber at integration if another row takes 0232"). Lead's rule: `camera_rooms` keeps 0232. In the
+merge, before its commit: `git mv` to `0233_system_note_keys.sql` (content unchanged except the comment that named the provisional
+number), and `docs/changes/I18N-SYSNOTES-2630.md` section 2 now names `0233`. No test, fixture or script named either number except
+`test_wall_rooms_2630.py`, which pins exactly one `0232_*.sql` (= `camera_rooms`) - it passes on this tree. Neither migration was ever
+released, so the rename changes nothing for an installation. `release_check.py`: contiguous, 233 files, both backward-compatible.
+
+### 2.3 `services/notify_sources.py` (RECORDER-ALERT-LINK-2630, `d3b5fc177`)
+
+Not separate functions as expected: both rows changed adjacent lines of `health_tick`. I18N-SYSNOTES-2630 rewrote the video service text
+as `cat(HEALTH_ITEMS["video_service"], suffix) if suffix else ...` (a language-neutral note); RECORDER-ALERT-LINK-2630 replaced the old
+string-concatenation line and added the `links` map (`push_help_link` of the `nvr_push` item's recorder). Kept I18N-SYSNOTES' two
+`suffix` / `texts` lines and the row's comment, two imports and `links`; the `notify.Signal(..., link=links.get(iid), ...)` line
+auto-merged. In `services/notify.py` the two rows touch different functions (`serialize` gains `push_help`; the reader-language
+rendering) and auto-merged. `ruff check --select F smplwise`: clean.
+
+## 3. Version and CHANGELOG
+
+`config.yaml`, Dockerfile label, backend `__init__`, API inventory = 2.63.0; CHANGELOG head section `## 2.63.0 (pilot) - DRAFT
+(RELEASE-2630-ALL; final text at release) - ...` (Improved: camera wall + camera screen + "הוסף מצלמה" + rooms, rooms of cameras,
+header order, WisKey one click, door answers, Akuvox release answer, the recorder alert link, system notes in the reader's language;
+Fixed: Provision-ISR colour follow-ups, the door honesty fixes; API change; Install). Rows with no line: `GATE-MEM-2630`,
+`PHONE-LAYOUT-SAVE-2630`, `SETTLE-SHADOW-2630`, `TASKS-SYNC-2630` (tooling, test and registry only).
+
+**Because the head is a DRAFT, `release_check.py` reads the CHANGELOG head as 2.62.0 and FAILS "one version everywhere"** (and
+`test_release_check.py::test_repository_is_release_consistent` with it), exactly as on 2.62 (RELEASE-2620-ALL section 3). In gate run
+2620r1 this was a hard failure of the gate (RELEASE-2620-ALL section 6.3). **The DRAFT mark must be removed (heading dated
+`2026-12-11`) before the gate starts** - in the runner's rebuild commit or one commit before it - or the gate fails on it again. With the
+mark removed, the release check's remaining failures on the PC are the two UI-bundle rows (cleared by the runner rebuild) and the tag.
+
+## 4. PC results
+
+Windows PC, Node 24.21.0, `%LOCALAPPDATA%\Programs\Python\Python312` for the scripts (`PYTHONUTF8=1`), venv
+`C:\cloude\smplwisebms\.venv` for pytest and the scripts that import the app (run from `smplwise_vms/backend`, `-p no:xdist`,
+`SW_WIRE_STRICT=1`). At `36b8c1cc3` unless named; the three merge fixes (section 4.1) were re-checked by the named commands after them, and `release_check.py` re-run at `fafede083` gave the same rows. Smoke per row only (lead, 11.12): the runner gate is the proof.
+
+| check | command | result |
+|---|---|---|
+| backend i18n | `scripts/i18n_backend_errors.py` | exit 0, without English: 0 (2366 distinct texts) |
+| JSON (merge 2) | `json.load` of `error_text_en.json` with a duplicate-key hook | OK, 2456 keys, no duplicate |
+| ruff F | `python -m ruff check --select F smplwise` (Python312, ruff 0.17.5) | All checks passed |
+| wire types | `scripts/gen_wire_types.py --check` (venv) | exit 0, up to date |
+| wire ratchet | `scripts/wire_ratchet.py` (venv) | exit 0, every count equals its baseline (897 unmodelled JSON routes in 118 router modules) |
+| API inventory | `scripts/api_inventory.py` (venv) | exit 0, 1996 routes, version 2.63.0 |
+| registry | `scripts/project_status.py --write` | PASS, 916 tasks, 1030 requirements |
+| release check | `scripts/release_check.py` (at `2dd0622fe`) | exit 1, "NOT ready": **FAIL "one version everywhere"** (CHANGELOG head read as 2.62.0 because of the DRAFT mark - section 3) and **FAIL "git tag for this version"**; WARN (DRAFT head, so not FAIL) "shipped UI bundle built for this version" (`www/arx-sw.js` arx-shell-2.62.0) and "built from these sources" (`www/build-stamp.json` 2.62.0) - cleared by the runner rebuild; WARN "green gate" NOT_CHECKED on the PC. Every other row ok: bridge 0.10.12 copies identical, migrations contiguous (233, last `0233_system_note_keys.sql`), downgrade-safe since v2.62.0 (2 added, 2 backward-compatible), no APK / key / WisKey package tracked, design ratchet (color 1984, px 25500, undefined-token 0, native-dialog 3, native-select 262, native-table 58, hand-switch 160, scroll-container 13), base image, Dockerfile |
+| gate tooling (GATE-MEM-2630) | `scripts/gate/selftest_gate_mem_2630.py`, `selftest_engine_sync.py`, `selftest_gate_oom_2590.py`, `selftest_gate_plan_mem_2600.py` | each exit 0, SELFTEST PASSED |
+| pytest A: release, version, migrations, wire, error texts | `pytest tests/test_gate_always_run.py tests/test_release_check.py tests/test_version.py tests/test_release_notes_marker.py tests/test_migrations.py tests/test_migration_downgrade_check.py tests/test_wire_drift_2550.py tests/test_wire_ratchet_2480.py tests/test_i18n_errors_en_2520.py tests/test_error_contract_inventory_2490.py` | exit 1: **101 passed, 1 failed** - `test_release_check.py::test_repository_is_release_consistent` on "one version everywhere" (the DRAFT head, section 3; expected, as on 2.62) |
+| pytest B: each row's own tests | `pytest tests/test_akuvox_unlock_2621.py tests/test_door_result_2630.py tests/test_dd_style.py tests/test_color_followup_2621.py tests/test_live_h265.py tests/test_live_socket_caps_2440.py tests/test_video_secfix_2520.py tests/test_wall_rooms_2630.py tests/test_wiskey_oneclick_2630.py tests/test_camwall_redesign_2630.py tests/test_camwall_fill_2620.py tests/test_camwall_scale_2590.py tests/test_i18n_sysnotes_2630.py tests/test_recorder_alert_link_2630.py` | exit 1: **360 passed, 1 failed** - `test_i18n_sysnotes_2630.py::test_new_hebrew_only_system_notes_fail` (a row interaction, fixed `d187339d0`, section 4.1); after the fix `test_i18n_sysnotes_2630.py` alone: **13 passed** |
+| app types | `npx tsc --noEmit -p tsconfig.json` | exit 0 (at `36b8c1cc3`, and again after `81daa0c8b`) |
+| tests types | `npx tsc --noEmit -p tsconfig.tests.json` | exit 0 |
+| scripts types | `npx tsc --noEmit -p tsconfig.scripts.json` | exit 0 |
+| lint | `npm run lint` | exit 0 (and `eslint` on the five files of `81daa0c8b`: exit 0) |
+| lazy tags | `node scripts/lazy-tags-check.mjs` | exit 0, OK (2119 files, eager 379, notInEntry 46) |
+| unused exports | `node scripts/unused-exports.mjs --enforce` | **exit 1: 6 new file-local exports** (DOOR-RESULT-2630, CAMWALL-REDESIGN-2630) - fixed `81daa0c8b`; re-run exit 0, OK (unreferenced 46, file-local 52 = baseline) |
+| i18n (frontend) | `node scripts/i18n_missing_keys.mjs --ratchet` (repo root) | exit 0: hard-coded 0 -> 0, missing 20, identical 3, gap 4, placeholder 1, kept 873; `EN_RATCHET.json` unchanged |
+| system notes ratchet | `scripts/i18n_system_notes.py` | 46 sites in 14 modules after `d187339d0` (was 43 on the row; section 4.1) |
+| unit specs | `npx playwright test -c playwright.unit.config.ts <35 specs> --workers=2`: the rows' unit specs (`unit-akuvox-unlock-2621`, `unit-camera-frame-2630`, `unit-camwall-fill-2620`, `unit-camwall-redesign-2630`, `unit-camwall-scale-2590`, `unit-dark-polish-beds`, `unit-dd-place`, `unit-door-result-2630`, `unit-followups-2610`, `unit-icon-registries`, `unit-live-camera-switch`, `unit-notifications`, `unit-player-ha2612-2590`, `unit-recorder-alert-link-2630`, `unit-recorder-push-help-2600`, `unit-review-2600c-fixes`, `unit-settle-shadow-2630`, `unit-shell-timers`, `unit-still-retry-2630`, `unit-wall-phone-bar-2401`, `unit-wall-rooms-2630`, `unit-wiskey-feed-2600`, `unit-wiskey-oneclick-2630`, `unit-wiskey-stations`) + the 11 `unit-i18n-*` | exit 1: **492 passed, 1 failed** - `unit-i18n-plan-view-2443` "the words shared with the neighbouring tables carry the same English" (CAMWALL-REDESIGN's `'בלי סימון': 'No marks'` vs `'No marking'`) - fixed `fafede083`; re-run of the 11 `unit-i18n-*` + `unit-camwall-redesign-2630`: **114 passed** |
+| production build + entry budget | `npx vite build` (to `frontend/dist`, not `www`); `node scripts/bundle-budget.mjs --dir dist --enforce` | exit 0; **entry 650,761 B gzip** (19,239 under 670,000; raw 2,236,625 B); deny-list 0 mock modules |
+| evidence smoke (desktop) | `SW_BASE_URL=http://127.0.0.1:4863/ npx playwright test tests/evidence-camwall-redesign-2630.spec.ts tests/evidence-camera-screen-2630.spec.ts tests/evidence-camwall-polish-2630.spec.ts tests/evidence-wall-rooms-2630.spec.ts tests/evidence-door-result-2630.spec.ts --project=desktop --workers=2 --retries=0 --ignore-snapshots` (`vite preview` of that build) | exit 0, **64 passed, 16 skipped** (project-bound). The seven tracked DOOR-RESULT evidence pictures the run rewrote were restored (`git checkout`) |
+
+### 4.1 Merge fixes (row interactions the rows could not see)
+
+- `81daa0c8b` - `unused-exports --enforce`: `DoorRoute`, `RoomCardDoorResult`, `DOOR_SHOWN_MS`, `DOOR_UNKNOWN_SHOWN_MS` (DOOR-RESULT-2630),
+  `STACK_MIN`, `WallRoom` (CAMWALL-REDESIGN-2630) are used only in their own file; the `export` keyword dropped (as `fd8cf0932` in 2.62).
+- `d187339d0` - the system notes ratchet of I18N-SYSNOTES-2630 (cut before AKUVOX-UNLOCK-2621) counted AKUVOX-UNLOCK's three Hebrew
+  `RELEASE_NOTES` constants in `services/intercom_sync.py` (the release route's `note`, computed per request, not stored). Raised with
+  `--ratchet --allow-raise` (intercom_sync.py 3; total 43 -> 46) and explained in `docs/changes/I18N-SYSNOTES-2630.md` section 1b.
+  Converting those three notes to `sysnote` keys is a follow-up row, not train work.
+- `fafede083` - `msg/system-a` `'בלי סימון'` English `'No marks'` -> `'No marking'` (the word `msg/api-plan-view` already uses; the
+  i18n consistency spec requires one English per shared Hebrew word). The row's branch would fail the same way on its own (the same two tables and the spec are there; not run on the branch - it did not run
+  `unit-i18n-plan-view-2443`). (Correction: that commit's message says "the 13 unit-i18n-* specs"; there are 11 - the 114 tests were
+  the 11 `unit-i18n-*` specs and `unit-camwall-redesign-2630`.)
+
+## 5. Scope notes
+
+- The lead's original list said "NOT yet" for `CAMWALL-REDESIGN-2630`, `I18N-SYSNOTES-2630` and `RECORDER-ALERT-LINK-2630`; the lead
+  then handed all three over during the assembly (owner: 2.63.0 tonight). The train is complete with them.
+- `ECC-READBACK-2630` is registered (TASKS-SYNC-2630) but is not in this train.
+- `CAMWALL-REDESIGN-2630` open questions 2-5 are closed by the lead's decisions of 11.12 (its note, step 4); question 5 (PTZ on the
+  camera screen) stays a separate row after 2.63.
+
+## 6. Runner steps (the lead's)
+
+1. Remove the DRAFT mark of the CHANGELOG head (date it 2026-12-11; section 3).
+2. On the runner `npm run build:addon` from the pushed head (rebuilt `www`, `www-public`, build stamp; `bundle-budget --dir
+   ../smplwise_vms/www --enforce`); apply the www patch on the PC as in 2.62 (`release: 2.63.0 - rebuilt UI at <sha>`).
+3. Pixel lane on 127.0.0.1, then refresh only what the rows changed (check each by eye; never refresh blindly):
+   - `CAMWALL-REDESIGN-2630` step 4: `visual-matrix` `live-wall-ready-{light,dark}-{desktop,tablet}` (and `-mobile` if it moves) - the
+     pressed key look, the event rows, the rooms in the tree (the baseline fixture has none - check);
+   - `CAMWALL-REDESIGN-2630` step 4: any baseline of the camera screen's settings drawer in the dark scheme (the fact tiles) and of a
+     tablet held upright;
+   - `CAMWALL-REDESIGN-2630` step 1: `pixel-skin-qa-2403` `wall-icons-crystal-dark-390.png`, `wall-icons-domus-light-390.png` (the
+     phone wall's icon row); `pixel-skin-qa-followup-2404` `chip-3col-*-390.png` (the phone wall's tile size); any settings-screen
+     baseline that shows the video rows (new rows; none found by name);
+   - `CAMWALL-REDESIGN-2630` step 2/3: user-menu baselines taken as a user with `sources.configure` + `system.configure` (the new
+     "הוסף מצלמה" row); no baseline opens `#/live/cameras/<id>` by name - check;
+   - `WISKEY-ONECLICK-2630`: `evidence-wiskey-package-2590` renders the new one-click line - its baselines;
+   - `HEADER-ORDER-2620` expects none (the default tab mode is `tabs`; a placement exists only in dropdown mode) - to be confirmed;
+   - `RECORDER-ALERT-LINK-2630`, `DOOR-RESULT-2630`, `I18N-SYSNOTES-2630`, `SETTLE-SHADOW-2630`, `PHONE-LAYOUT-SAVE-2630`: no baseline
+     named (SETTLE-SHADOW changes how the pixel specs settle; a newly failing shot there is a timing change, not a picture change).
+4. The gate (`~/gate2/release_gate2.sh release/2630-all --full`; the knobs per GATE-MEM-2630, which this train carries - the runner's
+   installed engine must equal the tree's, `engine_sync.py`), nothing else heavy on the runner (no WisKey acceptance run beside it -
+   memory feedback of 10.12).
+5. Release step after the owner's approval: tag `v2.63.0`, merge into main, refresh the addon branch.
+
+## 7. NOT_RUN
+
+- On the PC: the full backend suite (only section 4's files), the full unit lane (only the rows' unit specs and the i18n units),
+  the evidence specs on tablet / mobile and every evidence / layout spec not named in section 4 (e.g. `evidence-header-order-2620`,
+  `layout-dropdown-fit`, `evidence-wiskey-package-2590`), every pixel comparison (Linux baselines), the `www` rebuild (the
+  runner's), `build_guide.py --check`, `selftest_entry_check.py` and the other gate self-tests not named in section 4.
+- Anything on a device, the lab, a site, a recorder, a station, WisKey or the WisKey download service (the one-click flow was tested by
+  its row against a local fake service only).
+- A real phone / tablet, Firefox / Safari.
+
+## 8. Rollback
+
+Each row reverts with its merge commit (`git revert -m 1 <merge>`). The two migrations are additive and downgrade-safe (older code never
+reads `camera_rooms` or the three `*_i18n` columns). Reverting `CAMWALL-REDESIGN-2630` or `HEADER-ORDER-2620` restores the old defaults
+for installations that never saved the keys; the new `ui.wall_*` keys are then unread. An installation goes back to 2.62.0 by restoring
+the "auto-pre-upgrade" backup "before upgrade 2.62.0 -> 2.63.0".
