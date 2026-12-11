@@ -48,7 +48,7 @@ SLOWEST_MAX = 8
 # (`recorder_time_<id>`) goes to "video".
 MODULES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("core", ("db", "storage", "backups", "process_restarts", "secret_options")),
-    ("video", ("nvr", "go2rtc", "video_webrtc", "discovery", "thumbnails", "exports", "sessions")),
+    ("video", ("nvr", "go2rtc", "video_webrtc", "video_colour", "discovery", "thumbnails", "exports", "sessions")),
     ("events", ("events_ingest", "events_derive")),
     ("home", ("ha_sync", "bridge")),
     ("access", ()),

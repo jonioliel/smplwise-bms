@@ -211,10 +211,18 @@ def _delete_stream(settings: Settings, name: str) -> None:
 
 
 def _recording_codec(camera: Any) -> str | None:
-    """COLOR-FLAG-2620: the codec family of the camera's main profile in the registry (`h264` | `h265` | None)."""
+    """COLOR-FLAG-2620: the codec family of the camera's main profile in the registry (`h264` | `h265` | None). COLOR-FOLLOWUP-2621: None
+    (no colour filter) when the live main stream was seen to carry another codec (vendor_io.live_fix_codec, the guard of the live
+    source)."""
     from .live_codec import registry_codecs
+    from .recorders import vendor_io
 
-    return registry_codecs(camera).get("main")
+    codec = registry_codecs(camera).get("main")
+    try:
+        rid = str(camera["recorder_id"]) if "recorder_id" in camera.keys() else "nvr-1"
+        return vendor_io.live_fix_codec(rid, int(camera["channel"]), "main", codec)
+    except (KeyError, IndexError, TypeError, ValueError, AttributeError):
+        return codec
 
 
 def create(settings: Settings, principal: Any, camera: Any, start: dt.datetime, segment_end: dt.datetime, tz_name: str, cap: int,

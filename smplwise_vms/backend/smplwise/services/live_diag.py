@@ -10,6 +10,10 @@ frame) and adds to the `video.live.stop` row:
 - `upstream_error` / `upstream_error_text`: go2rtc's first error frame, classified and SANITIZED - addresses, URLs and anything
   after `@` are replaced (a source URL can carry the station's credentials), the text is bounded. Never the raw frame.
 
+COLOR-FOLLOWUP-2621 (M1): two facts of go2rtc's error frames for the colour fix's codec guard (`start_outcome`, read by
+services/colour_evidence.note_session) - whether ffmpeg's words name a bitstream filter (`filter_error`) and whether go2rtc says its
+producer ran but its codecs did not suit the viewer (`producer_ran`). Booleans only; the text itself is kept as before (sanitized).
+
 WEBRTC-REACH-2590: the ICE candidates go2rtc offers (in its `webrtc/answer` SDP and its trickled `webrtc/candidate` frames) are handed
 to services/webrtc_reach.SessionWatch, which keeps their CLASSES only (private / VPN / public on the WebRTC port / public on a random
 port / relay) for the administrator's "WebRTC from outside" check; filed once, when the session's details are read. No address is kept.
@@ -40,6 +44,13 @@ _CLASSES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("busy", re.compile(r"busy|\b453\b|not enough bandwidth|too many|limit", re.IGNORECASE)),
     ("eof", re.compile(r"\beof\b|closed", re.IGNORECASE)),
 )
+
+
+# COLOR-FOLLOWUP-2621 (M1): ffmpeg's own words when a bitstream filter cannot run on the stream ("... is not supported by the bitstream
+# filter ...", "Error initializing bitstream filter", "Unknown bitstream filter"); a source's options never contain them (`-bsf:v`)
+_FILTER_WORDS = re.compile(r"bitstream filter", re.IGNORECASE)
+# go2rtc's error when its producer ran but its tracks do not suit the consumer (streams.formatError, no producer error): the source started
+_PRODUCER_RAN = re.compile(r"codecs not matched", re.IGNORECASE)
 
 
 def sanitize(text: str) -> str:
@@ -74,6 +85,8 @@ class LiveDiag:
         self.error_code = ""
         self.error_text = ""
         self.errors = 0
+        self.filter_error = False  # COLOR-FOLLOWUP-2621 (M1): an error frame named a bitstream filter (ffmpeg's words)
+        self.producer_ran = False  # an error frame said go2rtc's producer ran (`codecs not matched`)
         self.reach: Any = None  # WEBRTC-REACH-2590: services/webrtc_reach.SessionWatch, made on go2rtc's first WebRTC frame
 
     def _ms(self, now: float | None) -> int:
@@ -92,8 +105,10 @@ class LiveDiag:
             self.transport = self.transport or "mse"
         elif kind == "error":
             self.errors += 1
+            raw = msg.get("value") if isinstance(msg.get("value"), str) else ""
+            self.filter_error = self.filter_error or bool(_FILTER_WORDS.search(raw))
+            self.producer_ran = self.producer_ran or bool(_PRODUCER_RAN.search(raw))
             if not self.error_code:
-                raw = msg.get("value") if isinstance(msg.get("value"), str) else ""
                 self.error_text = sanitize(raw)
                 self.error_code = classify(raw)
 
@@ -110,6 +125,12 @@ class LiveDiag:
     def down_bytes(self, now: float | None = None) -> None:
         if self.ttff_ms is None:
             self.ttff_ms = self._ms(now)
+
+    def start_outcome(self) -> dict[str, Any]:
+        """COLOR-FOLLOWUP-2621 (M1): did go2rtc start the stream for this socket - its answer (`answered`), else its first error's class
+        and the two facts above (services/colour_evidence.note_session)."""
+        return {"answered": bool(self.transport), "error_class": self.error_code or None, "filter_error": self.filter_error,
+                "producer_ran": self.producer_ran}
 
     def details(self) -> dict[str, Any]:
         if self.reach is not None:

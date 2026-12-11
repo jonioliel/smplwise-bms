@@ -733,8 +733,9 @@ class ProvisionIsrAdapter:
             p = px.parse_element(element)
         except ET.ParseError:
             return None
-        keep = ("codec", "codec_raw", "profile", "b_frames", "svc", "smart_codec", "resolution", "fps", "gop", "webrtc", "webrtc_reason")
+        keep = ("codec", "codec_raw", "b_frames", "svc", "smart_codec", "resolution", "fps", "gop", "webrtc", "webrtc_reason")
         out = {k: p.get(k) for k in keep}
+        out.update(px.registry_profile_fields(p.get("profile")))  # COLOR-FOLLOWUP-2621: encodeLevel is a setting, not the stream's profile
         out["reason"] = out.pop("webrtc_reason")
         out["source"] = "provision_isr"
         return out

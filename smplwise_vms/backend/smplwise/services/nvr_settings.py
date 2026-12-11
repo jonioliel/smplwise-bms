@@ -168,7 +168,10 @@ def _registry_streams(row: sqlite3.Row | None, channel: int) -> list[dict[str, A
         raw = e.get("codec_raw")
         out.append({
             "stream_ref": f"{channel}0{kind}", "role": role, "enabled": None,
-            "codec": e.get("codec"), "codec_raw": raw, "codec_plus": (str(raw).endswith("+") or e.get("smart_codec") is True) if raw else None, "profile": e.get("profile"),
+            # COLOR-FOLLOWUP-2621: this is the encoding editor's view - its `profile` is the recorder's SETTING, which a Provision-ISR
+            # registry entry keeps as `profile_setting` (its `profile`, the stream's own, is not reported: None)
+            "codec": e.get("codec"), "codec_raw": raw, "codec_plus": (str(raw).endswith("+") or e.get("smart_codec") is True) if raw else None,
+            "profile": e.get("profile_setting", e.get("profile")),
             "resolution": e.get("resolution"), "fps": e.get("fps"), "fps_full": False,
             "bitrate_mode": None, "bitrate_kbps": None, "quality": None, "gop": e.get("gov_length"),
             "svc": e.get("svc"), "smart_codec": e.get("smart_codec"), "b_frames": e.get("b_frames"),
