@@ -634,11 +634,18 @@ async def _live_relay(
 
     colour_probe = colour_evidence.InitProbe(name)
 
+    def observed_up(payload: str | bytes) -> None:
+        # REVIEW-FIXES-2631 (review 2630 M2): when the viewer's `mse` / WebRTC request went upstream - only the wait since then counts
+        # as "go2rtc did not answer" (an idle or stalled client never asked, so it is no evidence about the colour filter)
+        if isinstance(payload, str):
+            diag.up_text(payload)
+
     reason = "ended"
     try:
         await run_in_threadpool(_audit, "video.live.start", {"session": session.id, "stream": name, **(extra or {})})
         probe_kw = {"on_bytes": colour_probe.feed} if colour_probe.key is not None else {}
-        reason = await relay_ws(websocket, client.ws_url(name), client.ws_headers(), on_down, should_stop=lease.should_stop, on_text=observed_text, **probe_kw)
+        reason = await relay_ws(websocket, client.ws_url(name), client.ws_headers(), on_down, should_stop=lease.should_stop, on_text=observed_text,
+                                on_up=observed_up, **probe_kw)
         if lease.lost:
             reason = "access_lost"
         # T074: `answer N ms` appended (WebRTC media flows outside this socket, so its first media is "-"; the answer is the
@@ -675,7 +682,8 @@ async def _live_relay(
         # COLOR-FOLLOWUP-2621 (M1): a recorder camera stream built WITH the colour filter that never started for this socket is the
         # codec guard's cold-start evidence (services/colour_evidence.note_session: the next build leaves the filter out)
         with contextlib.suppress(Exception):
-            colour_evidence.note_session(name, seconds=seconds, upstream_failed=reason == "upstream_failure", **diag.start_outcome())
+            colour_evidence.note_session(name, seconds=seconds, asked_seconds=diag.asked_seconds(), upstream_failed=reason == "upstream_failure",
+                                         **diag.start_outcome())
         await run_in_threadpool(_audit, "video.live.stop", {"session": session.id, "seconds": int(seconds), "bytes_down": session.bytes_down, "reason": reason,
                                                             **diag_details, **(extra or {})})
         if on_end is not None:

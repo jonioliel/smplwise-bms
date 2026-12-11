@@ -1102,16 +1102,18 @@ def clock(monkeypatch):
     return c
 
 
-def session(stream: str, frames: list[dict], seconds: float, clock: Clock) -> dict:
-    """One live session as routers/media._live_relay sees it: go2rtc's text frames through LiveDiag; at the end, its outcome to the guard
-    (the same call the route makes)."""
+def session(stream: str, frames: list[dict], seconds: float, clock: Clock, asked_after: float | None = 0.0) -> dict:
+    """One live session as routers/media._live_relay sees it: the viewer's request (`mse`, `asked_after` seconds after the socket opened;
+    None: it never asked) and go2rtc's text frames through LiveDiag; at the end, its outcome to the guard (the same call the route makes)."""
     from smplwise.services.live_diag import LiveDiag
 
     diag = LiveDiag(now=0.0)
+    if asked_after is not None:
+        diag.up_text(json.dumps({"type": "mse", "value": "avc1.640029,hvc1.1.6.L153.B0,mp4a.40.2"}), now=asked_after)
     for f in frames:
         diag.down_text(json.dumps(f), now=0.5)
     clock.tick(seconds)
-    ce.note_session(stream, seconds=seconds, **diag.start_outcome())
+    ce.note_session(stream, seconds=seconds, asked_seconds=diag.asked_seconds(now=seconds), **diag.start_outcome())
     return diag.details()
 
 
@@ -1244,6 +1246,118 @@ def test_a_socket_that_waits_N_seconds_without_an_answer_is_evidence_and_a_short
     assert not ce.withheld(KEY4, "h265") and ce.guard_view(KEY4)["failing_since"] is None
     session(NAME4, [], ce.SUSPECT_AFTER_S, clock)  # go2rtc kept the viewer waiting SUSPECT_AFTER_S: the stream did not start
     assert ce.withheld(KEY4, "h265") and ce.guard_view(KEY4)["suspect"]["why"] == "no_answer"
+
+
+def test_m2_only_the_time_since_the_viewer_asked_counts_an_idle_or_stalled_client_is_no_evidence(clock):
+    """Review 2630 M2: `no_answer` counted from the socket's OPEN - a client that opened the socket and never sent its `mse` / WebRTC
+    request (a stalled tab, a background page, a player that gave up before asking) waited SUSPECT_AFTER_S "without an answer" and marked
+    the colour filter suspect though go2rtc was never asked. Now only the time since the request was forwarded upstream counts."""
+    ce.note_build(KEY4, "h265")
+    for _ in range(ce.MAX_TRIES + 1):  # never asked: no evidence, however long the socket stays open
+        session(NAME4, [], 120.0, clock, asked_after=None)
+        clock.tick(60.0)
+    assert not ce.withheld(KEY4, "h265") and ce.guard_view(KEY4)["failing_since"] is None and ce.guard_view(KEY4)["suspect"] is None
+    session(NAME4, [], 40.0, clock, asked_after=30.0)  # open 40 s, but asked only 10 s before it closed: the viewer left
+    assert not ce.withheld(KEY4, "h265") and ce.guard_view(KEY4)["failing_since"] is None
+    clock.tick(60.0)
+    session(NAME4, [], 60.0, clock, asked_after=60.0 - ce.SUSPECT_AFTER_S)  # asked, and kept waiting SUSPECT_AFTER_S: the stream did not start
+    assert ce.withheld(KEY4, "h265") and ce.guard_view(KEY4)["suspect"]["why"] == "no_answer"
+    # an error frame is still evidence without the request seen (go2rtc said why it did not start)
+    ce.reset()
+    ce.note_build(KEY4, "h265")
+    session(NAME4, [{"type": "error", "value": BSF_ERROR}], 2.0, clock, asked_after=None)
+    assert ce.withheld(KEY4, "h265") and ce.guard_view(KEY4)["suspect"]["why"] == "filter"
+
+
+def test_m2_live_diag_notes_the_viewers_first_stream_request_only():
+    from smplwise.services.live_diag import LiveDiag
+
+    d = LiveDiag(now=0.0)
+    assert d.asked_seconds(now=30.0) is None
+    for other in ('{"type":"webrtc/candidate","value":"candidate:1"}', "not json", "[]", '{"type":"ping"}', '{"value":"mse"}'):
+        d.up_text(other, now=1.0)
+    assert d.asked_seconds(now=30.0) is None, "only the stream request counts"
+    d.up_text('{"type":"mse","value":"avc1.640029"}', now=5.0)
+    d.up_text('{"type":"webrtc/offer","value":"v=0"}', now=20.0)  # a second request: the first one counts
+    assert d.asked_seconds(now=30.0) == 25.0
+    d = LiveDiag(now=0.0)
+    d.up_text('{"type":"webrtc/offer","value":"v=0"}', now=2.0)
+    assert d.asked_seconds(now=3.0) == 1.0
+    d = LiveDiag(now=0.0)
+    d.up_text('{"type":"webrtc","value":"v=0"}', now=2.0)  # go2rtc's older single-message WebRTC request
+    assert d.asked_seconds(now=2.0) == 0.0
+
+
+def test_m2_the_relay_hands_the_viewers_frames_to_the_observer_after_forwarding_them():
+    import websockets
+
+    got: list[str | bytes] = []
+
+    class Browser:
+        def __init__(self):
+            self.queue = [{"type": "websocket.receive", "text": '{"type":"mse","value":"avc1.640029"}'}, {"type": "websocket.receive", "bytes": b"\x01\x02"}]
+
+        async def send_bytes(self, b):
+            pass
+
+        async def send_text(self, t):
+            pass
+
+        async def receive(self):
+            if self.queue:
+                return self.queue.pop(0)
+            await asyncio.sleep(3600)
+
+    async def go(observer):
+        async def handler(ws):
+            got.append(await ws.recv())
+            got.append(await ws.recv())
+
+        async with websockets.serve(handler, "127.0.0.1", 0) as server:
+            port = server.sockets[0].getsockname()[1]
+            from smplwise.services.relay import relay_ws
+
+            return await relay_ws(Browser(), f"ws://127.0.0.1:{port}/api/ws?src=x", {}, lambda n: None, on_up=observer)
+
+    seen: list[str | bytes] = []
+    assert asyncio.run(go(seen.append)) == "upstream_closed"
+    assert got == ['{"type":"mse","value":"avc1.640029"}', b"\x01\x02"] and seen == got, "forwarded unchanged, then observed"
+    got.clear()
+
+    def boom(payload):
+        raise RuntimeError("an observer bug")
+
+    assert asyncio.run(go(boom)) == "upstream_closed" and got == ['{"type":"mse","value":"avc1.640029"}', b"\x01\x02"], "an observer that raises never breaks the relay"
+
+
+def test_m2_the_live_route_reports_when_the_viewer_asked(live, monkeypatch):
+    from smplwise.routers import media
+
+    c, cam, calls = live
+    noted: list[dict] = []
+    monkeypatch.setattr(ce, "note_session", lambda stream, **kw: noted.append(kw))
+    ask = [True]
+
+    async def relay(websocket, upstream_url, headers, on_down, should_stop=None, on_text=None, **kw):
+        calls.append({"src": upstream_url.rsplit("src=", 1)[1], **kw})
+        if ask[0]:
+            kw["on_up"]('{"type":"mse","value":"avc1.640029"}')
+        return "client_closed"
+
+    def wait_for(cond) -> None:
+        deadline = time.monotonic() + 5
+        while not cond() and time.monotonic() < deadline:
+            time.sleep(0.02)
+
+    monkeypatch.setattr(media, "relay_ws", relay)
+    with c.websocket_connect(f"/api/v1/media/live/{cam['id']}/ws?profile=main"):
+        wait_for(lambda: noted)
+    # (two clocks: the session's wall-clock seconds and the request's monotonic time - only "asked, a moment ago" is compared)
+    assert len(noted) == 1 and noted[0]["asked_seconds"] is not None and 0.0 <= noted[0]["asked_seconds"] < 5.0
+    ask[0] = False
+    with c.websocket_connect(f"/api/v1/media/live/{cam['id']}/ws?profile=main"):
+        wait_for(lambda: len(noted) == 2)
+    assert len(noted) == 2 and noted[1]["asked_seconds"] is None, "a viewer that never asked: no time without an answer is counted"
 
 
 def test_a_start_clears_the_failing_clock(clock):

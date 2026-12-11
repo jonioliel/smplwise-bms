@@ -45,11 +45,11 @@ def _no_leak(text: str, where: str) -> None:
 
 def _scripted(frames: list[str], seen: dict[str, Any] | None = None):
     """Stands in for services/relay.relay_ws: hands go2rtc's frames to the route's on_text exactly as the real relay does. `on_bytes`
-    (COLOR-FOLLOWUP-2621: the route's init-segment probe of a recorder camera stream) is accepted like the real relay's; no binary
-    frame is scripted here."""
+    (COLOR-FOLLOWUP-2621: the route's init-segment probe of a recorder camera stream) and `on_up` (REVIEW-FIXES-2631: the viewer's
+    frames) are accepted like the real relay's; no binary frame and no viewer frame is scripted here."""
 
     async def relay(websocket, upstream_url, headers, on_down, should_stop=None, on_text=None, stop_event=None, close_timeout=None,
-                    on_bytes=None):
+                    on_bytes=None, on_up=None):
         if seen is not None:
             seen["on_text"] = on_text
         for f in frames:
