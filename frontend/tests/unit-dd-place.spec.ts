@@ -139,4 +139,9 @@ test('wiring: placement 4 reserves the chips (and the alarm button) before the t
   const fit = src('shell/header-fit.ts');
   expect(fit).toMatch(/const squeezed = place === '4' && !!titleEl && squeezedTitle\(textLines\(titleEl\), titleEl\.getBoundingClientRect\(\)\.width \+ lead\);/);
   expect(fit).toMatch(/let hit = offPage \|\| offset === 'none' \|\| squeezed \|\|/);
+  // 2.62.1 (review M3): a squeezed title falls back in the pass that measured it (fonts in), not after DD_COLLIDE_MS, and the route
+  // remembers it per width and language - the next entry starts on the own row (evidence-header-order-2620 "no jump" shows it)
+  expect(fit).toMatch(/const decided = squeezed && fontsIn;\s*[\s\S]*?if \(!decided && now - this\.missSince < DD_COLLIDE_MS\) return 'pending';\s*if \(squeezed\) this\.squeezedAt\.add\(this\.squeezeKey\(location\.hash\)\);/);
+  expect(fit).toMatch(/if \(asked === '4' && this\.squeezedAt\.has\(this\.squeezeKey\(route\)\)\) this\.collideRoute = route;/);
+  expect(app).toMatch(/const asked = ddPlaceOf\(\);\s*\/\/[^\n]*\n\s*this\.headerFit\.enterRoute\(route, asked\);/);
 });

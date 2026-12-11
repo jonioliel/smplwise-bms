@@ -2372,8 +2372,9 @@ export class SwApp extends LitElement {
     // HEADER-ORDER-2620: the pair's alarm button hangs beside the chips too - placement 4 keeps its room before the title
     this.toggleAttribute('data-dd-pin', !!dd && !!this.renderRoot.querySelector('.tabpair:not(.single) > a.alarmpin'));
     const route = location.hash;
-    this.headerFit.enterRoute(route); // a collision or a title wait seen on the previous screen does not count here
     const asked = ddPlaceOf();
+    // a collision or a title wait seen on the previous screen does not count here; a title placement 4 squeezed here before: the own row
+    this.headerFit.enterRoute(route, asked);
     const declined = ddPlaceDeclined(areaOf(this.route) ?? '', route, asked); // the area's table + the screen's (dd-place-fit.ts)
     const place = declined || this.headerFit.collideRoute ? '1' : asked;
     const fallback = declined ? 'declared' : this.headerFit.collideRoute ? 'collision' : null;

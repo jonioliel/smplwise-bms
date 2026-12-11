@@ -515,7 +515,7 @@ export const settingsNavOf = (): SettingsNav => settingsNavChoice.own ?? SETTING
 export const ownSettingsNav = (): SettingsNav | null => settingsNavChoice.own;
 export const saveOwnSettingsNav = (mode: SettingsNav | null): Promise<void> => settingsNavChoice.save(mode);
 
-/** The effective header-dropdown placement: the user's own over the installation's (an unreadable value is the default, 3). */
+/** The effective header-dropdown placement: the user's own over the installation's (an unreadable value is the default, DD_PLACE_DEFAULT: 4). */
 export const ddPlaceOf = (): DdPlace => placeChoice.resolve().value;
 export const installationDdPlace = (): DdPlace => placeChoice.inst;
 /** The user's own placement; null = follows the installation. */

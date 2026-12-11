@@ -21,6 +21,9 @@ import { DD_GAP, DD_PLACE_DECLINED, DD_PLACE_DECLINED_SCREENS } from '../src/she
 //   $env:SW_API_PORT='59999'; npx vite --host 127.0.0.1 --port 5262
 //   $env:SW_BASE_URL='http://127.0.0.1:5262/'; npx playwright test tests/evidence-header-order-2620.spec.ts --project=desktop --workers=2
 // HDR_SHOTS=<dir> saves a screenshot of every case (the evidence pictures).
+// 2.62.1 (review M3, "no jump on entering the route" below): at 1100-1279 px (1180: the iPad in landscape) a title the start-edge chips
+// squeeze takes the own row in the frame it is measured, and the route remembers it - painted frames sampled on entering the route.
+// Desktop project only (review M2): every case sets its own viewport.
 
 const WIDTHS = [1920, 1440, 1280, 1100] as const;
 const DIRS = ['rtl', 'ltr'] as const;
@@ -279,8 +282,8 @@ function assertScreen(f: Facts, s: Screen, width: number, dir: Dir) {
     if (f.corner) expect(overlap(c, f.corner), `${s.id}: chip ${fmt(c)} over the floating corner ${fmt(f.corner)}`).toBe(false);
     for (const o of f.others) expect(overlap(c, o.r), `${s.id}: chip ${fmt(c)} over ${o.what} ${fmt(o.r)}`).toBe(false);
   }
-  // the own row: declared by the area, or - at 1100 px only - a title with no room beside the chips
-  const ownRow = declined || (width <= 1100 && f.fallback === 'collision');
+  // the own row: declared by the area, or - below 1280 px only (1100, the iPad's 1180) - a title with no room beside the chips
+  const ownRow = declined || (width < 1280 && f.fallback === 'collision');
   if (ownRow) {
     expect(f.place).toBe('1');
     if (f.title) expect(Math.max(...f.chips.map((c) => c.bottom)) <= f.title.top + 0.5, `${s.id}: the own row above the title ${fmt(f.title)}`).toBe(true);
@@ -313,6 +316,10 @@ function assertScreen(f: Facts, s: Screen, width: number, dir: Dir) {
 // every case is its own page and mock: no shared state
 test.describe.configure({ mode: 'parallel' });
 
+test.beforeEach(({}, info) => {
+  test.skip(info.project.name !== 'desktop', 'sets its own desktop sizes');
+});
+
 for (const dir of DIRS) {
   for (const width of WIDTHS) {
     for (const s of SCREENS) {
@@ -323,6 +330,118 @@ for (const dir of DIRS) {
         if (SHOTS) await page.screenshot({ path: `${SHOTS}/header-order-${s.id}-${width}-${dir}.png` });
         test.info().annotations.push({ type: 'facts', description: JSON.stringify({ place: f.place, row: f.row, fallback: f.fallback, title: f.title, chips: f.chips }) });
         assertScreen(f, s, width, dir);
+      });
+    }
+  }
+}
+
+type FrameRec = { t: number; text: string; title: number[] | null; lines: number; place: string | null; fallback: string | null; fonts: string };
+
+/** From `__hdrStart()` on, every frame sampled after it was painted (a task queued from the frame's animation callback runs after its
+ * rendering step - the header fit's own animation-frame pass and resize observer included), for HDR_RECORD_MS: the page title's text and
+ * text box (the first visible <h1> of the screen, through the shadow roots), its line count and the shell's placement - what the user saw. */
+const HDR_RECORD_MS = 6000;
+async function installFrameRecorder(page: Page) {
+  await page.addInitScript((ms) => {
+    type Rec = { t: number; text: string; title: number[] | null; lines: number; place: string | null; fallback: string | null; fonts: string };
+    const w = window as unknown as { __hdrFrames: Rec[]; __hdrStart: () => void };
+    let until = 0;
+    let h1: HTMLElement | null = null;
+    const shown = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      const cs = getComputedStyle(el);
+      return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none';
+    };
+    const find = (root: ParentNode, depth: number): HTMLElement | null => {
+      for (const el of root.querySelectorAll<HTMLElement>('*')) {
+        if (el.localName === 'h1' && shown(el)) return el;
+        if (el.shadowRoot && depth < 12) {
+          const hit = find(el.shadowRoot, depth + 1);
+          if (hit) return hit;
+        }
+      }
+      return null;
+    };
+    const tick = () => {
+      const app = document.querySelector('sw-app');
+      const screen = app?.shadowRoot?.querySelector('.screen');
+      if (!h1 || !h1.isConnected || !shown(h1)) h1 = screen ? find(screen, 0) : null;
+      let title: number[] | null = null;
+      let lines = 0;
+      if (h1) {
+        const range = document.createRange();
+        range.selectNodeContents(h1);
+        const b = range.getBoundingClientRect();
+        title = [b.left, b.top, b.right, b.bottom].map((v) => Math.round(v));
+        lines = new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top + r.height / 2))).size;
+      }
+      w.__hdrFrames.push({ t: Math.round(performance.now()), text: h1?.textContent?.trim() ?? '', title, lines, place: app?.getAttribute('data-dd-place') ?? null, fallback: app?.getAttribute('data-dd-fallback') ?? null, fonts: document.fonts.status });
+      if (performance.now() < until) requestAnimationFrame(() => setTimeout(tick, 0));
+    };
+    w.__hdrFrames = [];
+    w.__hdrStart = () => {
+      w.__hdrFrames = [];
+      h1 = null;
+      const idle = performance.now() >= until;
+      until = performance.now() + ms;
+      if (idle) requestAnimationFrame(() => setTimeout(tick, 0));
+    };
+  }, HDR_RECORD_MS);
+}
+
+/** The frames of one route entry: the screen's own title (a screen may draw a provisional heading while its data loads, and move it when
+ * its data arrives: that is the screen's business), from its first painted frame on - the header fit decided before it was painted: one
+ * placement and one line count throughout, so never a title wrapped beside the chips for DD_COLLIDE_MS and then moved to the own row.
+ * `firstFrame`: the first painted frame of the title may still be the squeezed one - a screen that draws its heading from its own
+ * animation-frame / resize callback, after the shell's per-frame measurement of that frame, is measured in the next one (16 ms; it
+ * was 900 ms and more). A remembered route allows none. */
+async function enterAndRecord(page: Page, hash: string, label: string, firstFrame: 0 | 1) {
+  await page.evaluate((h) => {
+    (window as unknown as { __hdrStart: () => void }).__hdrStart();
+    location.hash = h;
+  }, hash);
+  await page.waitForTimeout(HDR_RECORD_MS + 500);
+  const frames = await page.evaluate(() => (window as unknown as { __hdrFrames: FrameRec[] }).__hdrFrames);
+  const last = [...frames].reverse().find((x) => x.title);
+  expect(last, `${label}: the title was drawn`).toBeTruthy();
+  const drawn = frames.filter((x) => x.title && x.text === last!.text);
+  expect(drawn.length, `${label}: frames with the title`).toBeGreaterThan(10);
+  const key = (x: FrameRec) => JSON.stringify({ place: x.place, fallback: x.fallback, lines: x.lines });
+  const counts: Record<string, number> = {};
+  for (const x of drawn) counts[key(x)] = (counts[key(x)] ?? 0) + 1;
+  test.info().annotations.push({ type: label, description: JSON.stringify({ frames: drawn.length, counts }) });
+  const settled = key(drawn[drawn.length - 1]);
+  const before = drawn.findIndex((x) => key(x) === settled);
+  expect(before, `${label}: painted frames before the settled placement ${settled} (${JSON.stringify(counts)})`).toBeLessThanOrEqual(firstFrame);
+  expect(drawn.slice(before).every((x) => key(x) === settled), `${label}: once settled, the placement and the title's lines hold (${JSON.stringify(counts)})`).toBe(true);
+}
+
+// 2.62.1 (review M3): at 1100-1279 px a title the start-edge chips squeeze used to be drawn wrapped for DD_COLLIDE_MS (900 ms) and then
+// moved to the own row, on every entry to the route. The app is opened on another screen first (its fonts loaded), then the route is
+// entered as the user does - twice (the second entry starts on the remembered own row). 1180 px is the iPad in landscape.
+const JUMP_WIDTHS = [1180, 1100] as const;
+const LOBBY = '/system/diagnostics';
+
+for (const dir of DIRS) {
+  for (const width of JUMP_WIDTHS) {
+    for (const s of SCREENS.filter((x) => !x.noChips)) {
+      test(`${s.id} ${s.hash} ${width} ${dir}: no jump on entering the route - the title is drawn once where it stays (M3)`, async ({ page }) => {
+        test.setTimeout(120_000);
+        await installFrameRecorder(page);
+        await (s.install ?? installGeneric)(page);
+        await stageSettings(page, dir);
+        await page.setViewportSize({ width, height: 1000 });
+        await page.goto(`/?design=a#${s.hash === LOBBY ? '/devices/notices' : LOBBY}`);
+        await page.waitForSelector('sw-app[data-shell-ready]', { timeout: 60_000 });
+        await page.evaluate(() => document.fonts.ready);
+        await page.waitForTimeout(1500);
+        await enterAndRecord(page, s.hash, 'first entry', 1);
+        const f = await facts(page);
+        test.info().annotations.push({ type: 'final', description: JSON.stringify({ place: f.place, fallback: f.fallback }) });
+        assertScreen(f, s, width, dir);
+        await page.evaluate((h) => (location.hash = h), s.hash === LOBBY ? '/devices/notices' : LOBBY);
+        await page.waitForTimeout(1500);
+        await enterAndRecord(page, s.hash, 'second entry', 0);
       });
     }
   }
