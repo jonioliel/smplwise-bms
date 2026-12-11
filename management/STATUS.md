@@ -1,6 +1,6 @@
 # Project status — generated view
 
-Generated: 2026-12-11T15:01:05.951125+00:00
+Generated: 2026-12-11T15:11:24.155186+00:00
 
 Tasks: 916 | Requirements: 1030 | Tests: 1047 | Screens: 32
 
@@ -12,8 +12,8 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BACKLOG: 9
 - BLOCKED: 27
 - DONE: 540
-- IN_PROGRESS: 15
-- REVIEW: 325
+- IN_PROGRESS: 4
+- REVIEW: 336
 
 ## Release scope counts
 - BETA: 20
@@ -958,16 +958,16 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [NVR-PUSH-AUTOCONF-2620](tasks/NVR-PUSH-AUTOCONF-2620.md) | V1 | REVIEW | Arx sets a Provision-ISR recorder's alarm push itself ("Configure the recorder automatically") | — |
 | [CAMWALL-FILL-2620](tasks/CAMWALL-FILL-2620.md) | V1 | REVIEW | The computer camera wall: tiles that fill the screen, a full last row, pages of 56 / 64 | — |
 | [XBROWSER-FIX-2620](tasks/XBROWSER-FIX-2620.md) | V1 | REVIEW | Cross-browser fixes: the iPhone install guide under sheets, no false update card in Firefox, the WebKit ResizeObserver loop | — |
-| [AKUVOX-UNLOCK-2621](tasks/AKUVOX-UNLOCK-2621.md) | V1 | IN_PROGRESS | Arx consumer of stations/test_unlock for an Akuvox door release: WisKey's answer and its pre-send refusals | — |
-| [HEADER-ORDER-2620](tasks/HEADER-ORDER-2620.md) | V1 | IN_PROGRESS | Header order: the navigation chips at the start edge, the page title right after them, the controls row flush under it | — |
-| [COLOR-FOLLOWUP-2621](tasks/COLOR-FOLLOWUP-2621.md) | V1 | IN_PROGRESS | Follow-ups of COLOR-FLAG-2620: the colour flag fix in exports, an orange health warning, the registry Provision profile and a codec guard | — |
-| [CAMWALL-REDESIGN-2630](tasks/CAMWALL-REDESIGN-2630.md) | V1 | IN_PROGRESS | The camera wall and the single-camera screen, round-2 redesign | — |
-| [PHONE-LAYOUT-SAVE-2630](tasks/PHONE-LAYOUT-SAVE-2630.md) | V1 | IN_PROGRESS | Phone layout save (2.63.0 row) | — |
-| [SETTLE-SHADOW-2630](tasks/SETTLE-SHADOW-2630.md) | V1 | IN_PROGRESS | Settle / shadow follow-up (2.63.0 row) | — |
-| [WISKEY-ONECLICK-2630](tasks/WISKEY-ONECLICK-2630.md) | V1 | IN_PROGRESS | WisKey one-click action (2.63.0 row) | — |
-| [WALL-ROOMS-2630](tasks/WALL-ROOMS-2630.md) | V1 | IN_PROGRESS | Wall rooms (2.63.0 row) | — |
-| [DOOR-RESULT-2630](tasks/DOOR-RESULT-2630.md) | V1 | IN_PROGRESS | Door result (2.63.0 row) | — |
-| [I18N-SYSNOTES-2630](tasks/I18N-SYSNOTES-2630.md) | V1 | IN_PROGRESS | System notes translation (2.63.0 row) | — |
-| [RECORDER-ALERT-LINK-2630](tasks/RECORDER-ALERT-LINK-2630.md) | V1 | IN_PROGRESS | Recorder alert link (2.63.0 row) | — |
+| [AKUVOX-UNLOCK-2621](tasks/AKUVOX-UNLOCK-2621.md) | V1 | REVIEW | Arx consumer of stations/test_unlock for an Akuvox door release: WisKey's answer and its pre-send refusals | — |
+| [HEADER-ORDER-2620](tasks/HEADER-ORDER-2620.md) | V1 | REVIEW | Header order: the navigation chips at the start edge, the page title right after them, the controls row flush under it | — |
+| [COLOR-FOLLOWUP-2621](tasks/COLOR-FOLLOWUP-2621.md) | V1 | REVIEW | Follow-ups of COLOR-FLAG-2620: the colour flag fix in exports, an orange health warning, the registry Provision profile and a codec guard | — |
+| [CAMWALL-REDESIGN-2630](tasks/CAMWALL-REDESIGN-2630.md) | V1 | REVIEW | The camera wall and the single-camera screen, round-2 redesign | — |
+| [PHONE-LAYOUT-SAVE-2630](tasks/PHONE-LAYOUT-SAVE-2630.md) | V1 | REVIEW | Phone layout save (2.63.0 row) | — |
+| [SETTLE-SHADOW-2630](tasks/SETTLE-SHADOW-2630.md) | V1 | REVIEW | Settle / shadow follow-up (2.63.0 row) | — |
+| [WISKEY-ONECLICK-2630](tasks/WISKEY-ONECLICK-2630.md) | V1 | REVIEW | WisKey one-click action (2.63.0 row) | — |
+| [WALL-ROOMS-2630](tasks/WALL-ROOMS-2630.md) | V1 | REVIEW | Wall rooms (2.63.0 row) | — |
+| [DOOR-RESULT-2630](tasks/DOOR-RESULT-2630.md) | V1 | REVIEW | Door result (2.63.0 row) | — |
+| [I18N-SYSNOTES-2630](tasks/I18N-SYSNOTES-2630.md) | V1 | REVIEW | System notes translation (2.63.0 row) | — |
+| [RECORDER-ALERT-LINK-2630](tasks/RECORDER-ALERT-LINK-2630.md) | V1 | REVIEW | Recorder alert link (2.63.0 row) | — |
 | [ECC-READBACK-2630](tasks/ECC-READBACK-2630.md) | V1 | IN_PROGRESS | ECC readback (2.63.0 row) | — |
 | [RELEASE-2630-ALL](tasks/RELEASE-2630-ALL.md) | V1 | IN_PROGRESS | RELEASE-2630-ALL - the 2.63.0 combined release (2.62.0 plus the 2.63 rows) | — |

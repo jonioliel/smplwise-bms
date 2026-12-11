@@ -38364,7 +38364,7 @@
     "test_ids": [
       "AT-AKUVOX-UNLOCK-2621-1"
     ],
-    "status": "IN_PROGRESS",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -38377,10 +38377,11 @@
       "Branch pilot/AKUVOX-UNLOCK-2621, change note docs/changes/AKUVOX-UNLOCK-2621.md, tests"
     ],
     "evidence": [
-      "2026-12-11 (TASKS-SYNC-2630): Registered as IN_PROGRESS, target 2.63.0. Branch pilot/AKUVOX-UNLOCK-2621 (head 4832ec677, cut from v2.61.0 25ba15b82), not merged. Acceptance test NOT_RUN as a catalog record."
+      "2026-12-11 (TASKS-SYNC-2630): Registered as IN_PROGRESS, target 2.63.0. Branch pilot/AKUVOX-UNLOCK-2621 (head 4832ec677, cut from v2.61.0 25ba15b82), not merged. Acceptance test NOT_RUN as a catalog record.",
+      "2026-12-11 (RELEASE-2630-ALL): Head 49790ddc5 merged into release/2630-all at 1c375619e. Train note docs/changes/RELEASE-2630-ALL.md. Acceptance test NOT_RUN as a catalog record (the PC smoke checks are in the train note; the runner gate is the proof)."
     ],
     "owner": null,
-    "commit": "4832ec677",
+    "commit": "49790ddc5",
     "actual_cost_usd": null
   },
   {
@@ -38402,7 +38403,7 @@
     "test_ids": [
       "AT-HEADER-ORDER-2620-1"
     ],
-    "status": "IN_PROGRESS",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -38415,10 +38416,11 @@
       "Branch pilot/HEADER-ORDER-2620, change note docs/changes/HEADER-ORDER-2620.md, tests"
     ],
     "evidence": [
-      "2026-12-11 (TASKS-SYNC-2630): Registered as IN_PROGRESS, target 2.63.0. Branch pilot/HEADER-ORDER-2620 (head ff5ff38f1, from pilot/CAMWALL-FILL-2620), merged into pilot/CAMWALL-REDESIGN-2630, not merged into a release branch. Acceptance test NOT_RUN as a catalog record."
+      "2026-12-11 (TASKS-SYNC-2630): Registered as IN_PROGRESS, target 2.63.0. Branch pilot/HEADER-ORDER-2620 (head ff5ff38f1, from pilot/CAMWALL-FILL-2620), merged into pilot/CAMWALL-REDESIGN-2630, not merged into a release branch. Acceptance test NOT_RUN as a catalog record.",
+      "2026-12-11 (RELEASE-2630-ALL): Head 20c3b9315 merged into release/2630-all at a239b0693. Train note docs/changes/RELEASE-2630-ALL.md. Acceptance test NOT_RUN as a catalog record (the PC smoke checks are in the train note; the runner gate is the proof)."
     ],
     "owner": null,
-    "commit": "ff5ff38f1",
+    "commit": "20c3b9315",
     "actual_cost_usd": null
   },
   {
@@ -38440,7 +38442,7 @@
     "test_ids": [
       "AT-COLOR-FOLLOWUP-2621-1"
     ],
-    "status": "IN_PROGRESS",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -38453,10 +38455,11 @@
       "Branch pilot/COLOR-FOLLOWUP-2621, change note docs/changes/COLOR-FOLLOWUP-2621.md, tests"
     ],
     "evidence": [
-      "2026-12-11 (TASKS-SYNC-2630): Registered as IN_PROGRESS, target 2.63.0. Branch pilot/COLOR-FOLLOWUP-2621 (head 0a48555cb, from release/2620-all 470a427d1), not merged. Acceptance test NOT_RUN as a catalog record."
+      "2026-12-11 (TASKS-SYNC-2630): Registered as IN_PROGRESS, target 2.63.0. Branch pilot/COLOR-FOLLOWUP-2621 (head 0a48555cb, from release/2620-all 470a427d1), not merged. Acceptance test NOT_RUN as a catalog record.",
+      "2026-12-11 (RELEASE-2630-ALL): Head a0a9a4b66 merged into release/2630-all at 0c147e699. Train note docs/changes/RELEASE-2630-ALL.md. Acceptance test NOT_RUN as a catalog record (the PC smoke checks are in the train note; the runner gate is the proof)."
     ],
     "owner": null,
-    "commit": "0a48555cb",
+    "commit": "a0a9a4b66",
     "actual_cost_usd": null
   },
   {
@@ -38478,7 +38481,7 @@
     "test_ids": [
       "AT-CAMWALL-REDESIGN-2630-1"
     ],
-    "status": "IN_PROGRESS",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -38491,10 +38494,11 @@
       "Branch pilot/CAMWALL-REDESIGN-2630, change note docs/changes/CAMWALL-REDESIGN-2630.md, tests"
     ],
     "evidence": [
-      "2026-12-11 (TASKS-SYNC-2630): Registered as IN_PROGRESS, target 2.63.0. Branch pilot/CAMWALL-REDESIGN-2630 (head 25ca2ec88 at registration, 5 commits over release/2620-all 35d941a06; includes HEADER-ORDER-2620), not merged. Acceptance test NOT_RUN as a catalog record."
+      "2026-12-11 (TASKS-SYNC-2630): Registered as IN_PROGRESS, target 2.63.0. Branch pilot/CAMWALL-REDESIGN-2630 (head 25ca2ec88 at registration, 5 commits over release/2620-all 35d941a06; includes HEADER-ORDER-2620), not merged. Acceptance test NOT_RUN as a catalog record.",
+      "2026-12-11 (RELEASE-2630-ALL): Head 0f812253a merged into release/2630-all at bb3fd2224. Train note docs/changes/RELEASE-2630-ALL.md. Acceptance test NOT_RUN as a catalog record (the PC smoke checks are in the train note; the runner gate is the proof)."
     ],
     "owner": null,
-    "commit": "25ca2ec88",
+    "commit": "0f812253a",
     "actual_cost_usd": null
   },
   {
@@ -38516,7 +38520,7 @@
     "test_ids": [
       "AT-PHONE-LAYOUT-SAVE-2630-1"
     ],
-    "status": "IN_PROGRESS",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -38529,10 +38533,11 @@
       "Branch pilot/PHONE-LAYOUT-SAVE-2630, change note docs/changes/PHONE-LAYOUT-SAVE-2630.md, tests"
     ],
     "evidence": [
-      "2026-12-11 (TASKS-SYNC-2630): Registered as IN_PROGRESS, target 2.63.0. Branch pilot/PHONE-LAYOUT-SAVE-2630 exists; the change note docs/changes/PHONE-LAYOUT-SAVE-2630.md is the scope record where present. Not merged into any release branch. Title and acceptance are placeholders taken from the row name: the owning agent refines them with its change note. Acceptance test NOT_RUN as a catalog record."
+      "2026-12-11 (TASKS-SYNC-2630): Registered as IN_PROGRESS, target 2.63.0. Branch pilot/PHONE-LAYOUT-SAVE-2630 exists; the change note docs/changes/PHONE-LAYOUT-SAVE-2630.md is the scope record where present. Not merged into any release branch. Title and acceptance are placeholders taken from the row name: the owning agent refines them with its change note. Acceptance test NOT_RUN as a catalog record.",
+      "2026-12-11 (RELEASE-2630-ALL): Head 4612f9c2b merged into release/2630-all at d671c445b. Train note docs/changes/RELEASE-2630-ALL.md. Acceptance test NOT_RUN as a catalog record (the PC smoke checks are in the train note; the runner gate is the proof)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "4612f9c2b",
     "actual_cost_usd": null
   },
   {
@@ -38554,7 +38559,7 @@
     "test_ids": [
       "AT-SETTLE-SHADOW-2630-1"
     ],
-    "status": "IN_PROGRESS",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -38567,10 +38572,11 @@
       "Branch pilot/SETTLE-SHADOW-2630, change note docs/changes/SETTLE-SHADOW-2630.md, tests"
     ],
     "evidence": [
-      "2026-12-11 (TASKS-SYNC-2630): Registered as IN_PROGRESS, target 2.63.0. Branch pilot/SETTLE-SHADOW-2630 exists; the change note docs/changes/SETTLE-SHADOW-2630.md is the scope record where present. Not merged into any release branch. Title and acceptance are placeholders taken from the row name: the owning agent refines them with its change note. Acceptance test NOT_RUN as a catalog record."
+      "2026-12-11 (TASKS-SYNC-2630): Registered as IN_PROGRESS, target 2.63.0. Branch pilot/SETTLE-SHADOW-2630 exists; the change note docs/changes/SETTLE-SHADOW-2630.md is the scope record where present. Not merged into any release branch. Title and acceptance are placeholders taken from the row name: the owning agent refines them with its change note. Acceptance test NOT_RUN as a catalog record.",
+      "2026-12-11 (RELEASE-2630-ALL): Head c5fbd5132 merged into release/2630-all at 8edd4fb61. Train note docs/changes/RELEASE-2630-ALL.md. Acceptance test NOT_RUN as a catalog record (the PC smoke checks are in the train note; the runner gate is the proof)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "c5fbd5132",
     "actual_cost_usd": null
   },
   {
@@ -38592,7 +38598,7 @@
     "test_ids": [
       "AT-WISKEY-ONECLICK-2630-1"
     ],
-    "status": "IN_PROGRESS",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -38605,10 +38611,11 @@
       "Branch pilot/WISKEY-ONECLICK-2630, change note docs/changes/WISKEY-ONECLICK-2630.md, tests"
     ],
     "evidence": [
-      "2026-12-11 (TASKS-SYNC-2630): Registered as IN_PROGRESS, target 2.63.0. Branch pilot/WISKEY-ONECLICK-2630 exists; the change note docs/changes/WISKEY-ONECLICK-2630.md is the scope record where present. Not merged into any release branch. Title and acceptance are placeholders taken from the row name: the owning agent refines them with its change note. Acceptance test NOT_RUN as a catalog record."
+      "2026-12-11 (TASKS-SYNC-2630): Registered as IN_PROGRESS, target 2.63.0. Branch pilot/WISKEY-ONECLICK-2630 exists; the change note docs/changes/WISKEY-ONECLICK-2630.md is the scope record where present. Not merged into any release branch. Title and acceptance are placeholders taken from the row name: the owning agent refines them with its change note. Acceptance test NOT_RUN as a catalog record.",
+      "2026-12-11 (RELEASE-2630-ALL): Head aa526e6af merged into release/2630-all at 7cd63e8e2. Train note docs/changes/RELEASE-2630-ALL.md. Acceptance test NOT_RUN as a catalog record (the PC smoke checks are in the train note; the runner gate is the proof)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "aa526e6af",
     "actual_cost_usd": null
   },
   {
@@ -38630,7 +38637,7 @@
     "test_ids": [
       "AT-WALL-ROOMS-2630-1"
     ],
-    "status": "IN_PROGRESS",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -38643,10 +38650,11 @@
       "Branch pilot/WALL-ROOMS-2630, change note docs/changes/WALL-ROOMS-2630.md, tests"
     ],
     "evidence": [
-      "2026-12-11 (TASKS-SYNC-2630): Registered as IN_PROGRESS, target 2.63.0. Branch pilot/WALL-ROOMS-2630 exists; the change note docs/changes/WALL-ROOMS-2630.md is the scope record where present. Not merged into any release branch. Title and acceptance are placeholders taken from the row name: the owning agent refines them with its change note. Acceptance test NOT_RUN as a catalog record."
+      "2026-12-11 (TASKS-SYNC-2630): Registered as IN_PROGRESS, target 2.63.0. Branch pilot/WALL-ROOMS-2630 exists; the change note docs/changes/WALL-ROOMS-2630.md is the scope record where present. Not merged into any release branch. Title and acceptance are placeholders taken from the row name: the owning agent refines them with its change note. Acceptance test NOT_RUN as a catalog record.",
+      "2026-12-11 (RELEASE-2630-ALL): Head 2a5bc8f52 merged into release/2630-all at 317868525. Train note docs/changes/RELEASE-2630-ALL.md. Acceptance test NOT_RUN as a catalog record (the PC smoke checks are in the train note; the runner gate is the proof)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "2a5bc8f52",
     "actual_cost_usd": null
   },
   {
@@ -38668,7 +38676,7 @@
     "test_ids": [
       "AT-DOOR-RESULT-2630-1"
     ],
-    "status": "IN_PROGRESS",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -38681,10 +38689,11 @@
       "Branch pilot/DOOR-RESULT-2630, change note docs/changes/DOOR-RESULT-2630.md, tests"
     ],
     "evidence": [
-      "2026-12-11 (TASKS-SYNC-2630): Registered as IN_PROGRESS, target 2.63.0. Branch pilot/DOOR-RESULT-2630 exists; the change note docs/changes/DOOR-RESULT-2630.md is the scope record where present. Not merged into any release branch. Title and acceptance are placeholders taken from the row name: the owning agent refines them with its change note. Acceptance test NOT_RUN as a catalog record."
+      "2026-12-11 (TASKS-SYNC-2630): Registered as IN_PROGRESS, target 2.63.0. Branch pilot/DOOR-RESULT-2630 exists; the change note docs/changes/DOOR-RESULT-2630.md is the scope record where present. Not merged into any release branch. Title and acceptance are placeholders taken from the row name: the owning agent refines them with its change note. Acceptance test NOT_RUN as a catalog record.",
+      "2026-12-11 (RELEASE-2630-ALL): Head e7a701dc7 merged into release/2630-all at b5cfd741e. Train note docs/changes/RELEASE-2630-ALL.md. Acceptance test NOT_RUN as a catalog record (the PC smoke checks are in the train note; the runner gate is the proof)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "e7a701dc7",
     "actual_cost_usd": null
   },
   {
@@ -38706,7 +38715,7 @@
     "test_ids": [
       "AT-I18N-SYSNOTES-2630-1"
     ],
-    "status": "IN_PROGRESS",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -38719,10 +38728,11 @@
       "Branch pilot/I18N-SYSNOTES-2630, change note docs/changes/I18N-SYSNOTES-2630.md, tests"
     ],
     "evidence": [
-      "2026-12-11 (TASKS-SYNC-2630): Registered as IN_PROGRESS, target 2.63.0. Branch pilot/I18N-SYSNOTES-2630 exists; the change note docs/changes/I18N-SYSNOTES-2630.md is the scope record where present. Not merged into any release branch. Title and acceptance are placeholders taken from the row name: the owning agent refines them with its change note. Acceptance test NOT_RUN as a catalog record."
+      "2026-12-11 (TASKS-SYNC-2630): Registered as IN_PROGRESS, target 2.63.0. Branch pilot/I18N-SYSNOTES-2630 exists; the change note docs/changes/I18N-SYSNOTES-2630.md is the scope record where present. Not merged into any release branch. Title and acceptance are placeholders taken from the row name: the owning agent refines them with its change note. Acceptance test NOT_RUN as a catalog record.",
+      "2026-12-11 (RELEASE-2630-ALL): Head f68761004 merged into release/2630-all at b437b61ad. The migration was renumbered 0232 -> 0233 in that merge (WALL-ROOMS-2630 took 0232). Train note docs/changes/RELEASE-2630-ALL.md. Acceptance test NOT_RUN as a catalog record (the PC smoke checks are in the train note; the runner gate is the proof)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "f68761004",
     "actual_cost_usd": null
   },
   {
@@ -38744,7 +38754,7 @@
     "test_ids": [
       "AT-RECORDER-ALERT-LINK-2630-1"
     ],
-    "status": "IN_PROGRESS",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -38757,10 +38767,11 @@
       "Branch pilot/RECORDER-ALERT-LINK-2630, change note docs/changes/RECORDER-ALERT-LINK-2630.md, tests"
     ],
     "evidence": [
-      "2026-12-11 (TASKS-SYNC-2630): Registered as IN_PROGRESS, target 2.63.0. Branch pilot/RECORDER-ALERT-LINK-2630 exists; the change note docs/changes/RECORDER-ALERT-LINK-2630.md is the scope record where present. Not merged into any release branch. Title and acceptance are placeholders taken from the row name: the owning agent refines them with its change note. Acceptance test NOT_RUN as a catalog record."
+      "2026-12-11 (TASKS-SYNC-2630): Registered as IN_PROGRESS, target 2.63.0. Branch pilot/RECORDER-ALERT-LINK-2630 exists; the change note docs/changes/RECORDER-ALERT-LINK-2630.md is the scope record where present. Not merged into any release branch. Title and acceptance are placeholders taken from the row name: the owning agent refines them with its change note. Acceptance test NOT_RUN as a catalog record.",
+      "2026-12-11 (RELEASE-2630-ALL): Head c05c8c166 merged into release/2630-all at d3b5fc177. Train note docs/changes/RELEASE-2630-ALL.md. Acceptance test NOT_RUN as a catalog record (the PC smoke checks are in the train note; the runner gate is the proof)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "c05c8c166",
     "actual_cost_usd": null
   },
   {
