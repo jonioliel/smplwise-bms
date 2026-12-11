@@ -1,6 +1,6 @@
 # Changelog — SmplWise Arx add-on
 
-## 2.63.0 (pilot) - DRAFT (RELEASE-2630-ALL; final text at release) - a new camera wall and camera screen, rooms in the area tree, WisKey installed in one click, every door says what the station answered, system notes in English, the recorder alert links to its setup steps
+## 2.63.0 (pilot) - 2026-12-11 - a new camera wall and camera screen, rooms in the area tree, WisKey installed in one click, every door says what the station answered, system notes in English, the recorder alert links to its setup steps
 
 תקציר: קיר המצלמות ומסך המצלמה עוצבו מחדש, ו"הוסף מצלמה" עבר לתפריט המשתמש. למצלמות יש חדר, והחדרים מופיעים בעץ האזורים של הקיר. את WisKey אפשר להתקין ולעדכן בלחיצה אחת עם מפתח ההורדה של האתר. כל מקום שפותח דלת אומר מה העמדה ענתה, ולעולם לא "הדלת נפתחה". הערות שהמערכת כותבת מוצגות באנגלית למי שבחר באנגלית. להתראה "לא מתקבלים אירועים מהמקליט" יש "איך מגדירים?" ישיר. תיקון הצבעים של Provision-ISR חל גם על ייצוא הקלטות.
 
