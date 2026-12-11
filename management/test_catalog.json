@@ -21345,12 +21345,12 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "The 2.52.0 train on release/2520-train passes ONE release gate with targeted re-runs, then is tagged, pushed and installed in the lab only after the owner's approval (publish and the bridge 0.10.9 HA Core restart are not pre-approved).",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-11-25 (MGMT-SYNC-2520); NOT_RUN as a catalog record.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-11-25 (MGMT-SYNC-2520); NOT_RUN as a catalog record. | 2026-12-11 (TASKS-SYNC-2630): PASS recorded from the documented gate result in docs/changes/RELEASE-2520-TRAIN.md section 6 (precedent: RELEASE-2500-TRAIN); gated commit 20fc43ef9 is an ancestor of v2.52.0.",
+    "commit": "20fc43ef9",
+    "environment": "Release gate on the runner (Linux, Ubuntu 24.04) on the train branch, gate run 2 (--after run 1, 34 min): PASS, 0 hard, 0 test failures, 1 flaky; tag v2.52.0 = bf4e6da76",
+    "evidence": "docs/changes/RELEASE-2520-TRAIN.md section 6; tag v2.52.0",
+    "executed_at": "2026-11-26"
   },
   {
     "id": "AT-NOTIFY-RECIPIENT-LANG-2520-1",
@@ -22145,12 +22145,12 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "The 2.53.0 train on release/2530-train takes 2.52.0 in once it is released, passes ONE release gate with targeted re-runs, then is tagged, pushed and installed in the lab only after the owner's approval.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-11-25 (RELEASE-2530-TRAIN); NOT_RUN as a catalog record.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-11-25 (RELEASE-2530-TRAIN); NOT_RUN as a catalog record. | 2026-12-11 (TASKS-SYNC-2630): PASS recorded from the documented gate result in docs/changes/RELEASE-2530-TRAIN.md section 10 (precedent: RELEASE-2500-TRAIN); gated commit 5613a0ace is an ancestor of v2.53.0.",
+    "commit": "5613a0ace",
+    "environment": "Release gate on the runner (Linux, Ubuntu 24.04) on the train branch, gate run 3 (--after run 1, 125 min): PASS, 0 hard, 0 test failures, 24 flaky passed alone; tag v2.53.0 = 3b4654f8b",
+    "evidence": "docs/changes/RELEASE-2530-TRAIN.md section 10; tag v2.53.0",
+    "executed_at": "2026-11-26"
   },
   {
     "id": "AT-HOME-SCROLL-FIX-2530-1",
@@ -22670,12 +22670,12 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "The 2.54.0 train on release/2540-train (cut from v2.53.0) passes ONE release gate with targeted re-runs, then is tagged, pushed and installed in the lab only after the owner's approval.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-11-26 (RELEASE-2540-TRAIN); NOT_RUN as a catalog record.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-11-26 (RELEASE-2540-TRAIN); NOT_RUN as a catalog record. | 2026-12-11 (TASKS-SYNC-2630): PASS recorded from the documented gate result in docs/changes/RELEASE-2540-TRAIN.md section 7 (precedent: RELEASE-2500-TRAIN); gated commit c768bfc8a is an ancestor of v2.54.0.",
+    "commit": "c768bfc8a",
+    "environment": "Release gate on the runner (Linux, Ubuntu 24.04) on the train branch, gate run 3 (--after run 1, 37 min): PASS, 0 hard, 0 test failures, 0 flaky; tag v2.54.0 = 3a0f02036",
+    "evidence": "docs/changes/RELEASE-2540-TRAIN.md section 7; tag v2.54.0",
+    "executed_at": "2026-11-27"
   },
   {
     "id": "AT-DST-TIMELINE-2540-1",
@@ -22895,12 +22895,12 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "The 2.55.0 train on release/2550-train (cut from release/2540-train) passes ONE release gate with targeted re-runs, then is tagged, pushed and installed in the lab only after the owner's approval.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-11-26 (RELEASE-2550-TRAIN); NOT_RUN as a catalog record.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-11-26 (RELEASE-2550-TRAIN); NOT_RUN as a catalog record. | 2026-12-11 (TASKS-SYNC-2630): PASS recorded from the documented gate result in docs/changes/RELEASE-2550-TRAIN.md section 9 (precedent: RELEASE-2500-TRAIN); gated commit 15831f640 is an ancestor of v2.55.0.",
+    "commit": "15831f640",
+    "environment": "Release gate on the runner (Linux, Ubuntu 24.04) on the train branch, gate run 2 (--after run 1, 19 min): PASS, 0 hard, 0 test failures, 0 flaky; tag v2.55.0 = ad778e4ea",
+    "evidence": "docs/changes/RELEASE-2550-TRAIN.md section 9; tag v2.55.0",
+    "executed_at": "2026-11-27"
   },
   {
     "id": "AT-LOWS-BACKEND-2550-1",
@@ -26395,12 +26395,12 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "The 2.61.0 train on release/2610-all (cut from release/2600-all) passes ONE release gate with targeted re-runs, then is tagged, pushed and installed only after the owner's approval.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-09; NOT_RUN as a catalog record.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-09; NOT_RUN as a catalog record. | 2026-12-11 (TASKS-SYNC-2630): PASS recorded from the documented gate result in docs/changes/RELEASE-2610-ALL.md section 9.2 (precedent: RELEASE-2500-TRAIN); gated commit e18c81ac5 is an ancestor of v2.61.0.",
+    "commit": "e18c81ac5",
+    "environment": "Release gate on the runner (Linux, Ubuntu 24.04) on the train branch, gate run 2610r2 (targeted at e18c81ac5): PASS, 0 hard, 0 test failures, 0 flaky; tag v2.61.0 = 25ba15b82",
+    "evidence": "docs/changes/RELEASE-2610-ALL.md section 9.2; tag v2.61.0",
+    "executed_at": "2026-12-10"
   },
   {
     "id": "AT-ANDROID-212-1",
@@ -26722,6 +26722,331 @@
     "expected": "On iPhone the install guide steps aside while a sheet, dialog or the user menu is open and the page keeps room for it (0 when no card shows); Firefox shows no false update card on the first load; the home screen avoids the WebKit ResizeObserver loop; no wire, backend or settings change; merged into the 2.62.0 train (release/2620-all), change note docs/changes/XBROWSER-FIX-2620.md.",
     "status": "NOT_RUN",
     "notes": "Registered 2026-12-10; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-AKUVOX-UNLOCK-2621-1",
+    "requirement_ids": [
+      "R-AKUVOX-UNLOCK-2621-1"
+    ],
+    "task_ids": [
+      "AKUVOX-UNLOCK-2621"
+    ],
+    "title": "Arx consumer of stations/test_unlock for an Akuvox door release: WisKey's answer and its pre-send refusals",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Arx reads WisKey's Akuvox door release answer and its pre-send refusals (stations/test_unlock): a firmware refusal is shown clear, refused, nothing sent and never retried; the historical access log is out of scope and its events stay unknown; code and tests only, no device, lab, WisKey or station contact; target 2.63.0 (first planned as 2.62.1); change note docs/changes/AKUVOX-UNLOCK-2621.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-11; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-HEADER-ORDER-2620-1",
+    "requirement_ids": [
+      "R-HEADER-ORDER-2620-1"
+    ],
+    "task_ids": [
+      "HEADER-ORDER-2620"
+    ],
+    "title": "Header order: the navigation chips at the start edge, the page title right after them, the controls row flush under it",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "On a wide screen the navigation chips sit at the start edge, the page title follows them and the page controls row starts flush under it at the start edge (RTL: the right), the logos and status dot stay at the far end, LTR mirrors it; placement 4 is the default everywhere and stays changeable in the settings (sw-page actions-stack attribute); target 2.63.0 (first planned as 2.62.1, owner decisions of 10.12); change note docs/changes/HEADER-ORDER-2620.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-11; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-COLOR-FOLLOWUP-2621-1",
+    "requirement_ids": [
+      "R-COLOR-FOLLOWUP-2621-1"
+    ],
+    "task_ids": [
+      "COLOR-FOLLOWUP-2621"
+    ],
+    "title": "Follow-ups of COLOR-FLAG-2620: the colour flag fix in exports, an orange health warning, the registry Provision profile and a codec guard",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The Provision-ISR colour-flag rewrite also applies to exports, the health report carries the orange warning for it, the registry has the Provision profile and the live colour fix has a codec guard (lead decision 2026-12-11); review follow-ups (export filter retry, go2rtc names, summary cache) are in; target 2.63.0 (first planned as 2.62.1); change note docs/changes/COLOR-FOLLOWUP-2621.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-11; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-CAMWALL-REDESIGN-2630-1",
+    "requirement_ids": [
+      "R-CAMWALL-REDESIGN-2630-1"
+    ],
+    "task_ids": [
+      "CAMWALL-REDESIGN-2630"
+    ],
+    "title": "The camera wall and the single-camera screen, round-2 redesign",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The camera wall (one toolbar row from 1024 px, density keys, side tree, focus / floors / list, event marks, marks on offline tiles) and the single-camera screen follow the round-2 mockup the owner approved on 2026-12-10 (spec private/planning/camwall_redesign_r2_2026-12-10/DECISIONS.md), with \"add camera\" in the user menu; target 2.63.0; change note docs/changes/CAMWALL-REDESIGN-2630.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-11; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-PHONE-LAYOUT-SAVE-2630-1",
+    "requirement_ids": [
+      "R-PHONE-LAYOUT-SAVE-2630-1"
+    ],
+    "task_ids": [
+      "PHONE-LAYOUT-SAVE-2630"
+    ],
+    "title": "Phone layout save (2.63.0 row)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Saving of the phone layout, as scoped in the change note docs/changes/PHONE-LAYOUT-SAVE-2630.md; target 2.63.0.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-11; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-SETTLE-SHADOW-2630-1",
+    "requirement_ids": [
+      "R-SETTLE-SHADOW-2630-1"
+    ],
+    "task_ids": [
+      "SETTLE-SHADOW-2630"
+    ],
+    "title": "Settle / shadow follow-up (2.63.0 row)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The settle and shadow follow-up, as scoped in the change note docs/changes/SETTLE-SHADOW-2630.md; target 2.63.0.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-11; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-WISKEY-ONECLICK-2630-1",
+    "requirement_ids": [
+      "R-WISKEY-ONECLICK-2630-1"
+    ],
+    "task_ids": [
+      "WISKEY-ONECLICK-2630"
+    ],
+    "title": "WisKey one-click action (2.63.0 row)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The WisKey one-click action, as scoped in the change note docs/changes/WISKEY-ONECLICK-2630.md; target 2.63.0.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-11; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-WALL-ROOMS-2630-1",
+    "requirement_ids": [
+      "R-WALL-ROOMS-2630-1"
+    ],
+    "task_ids": [
+      "WALL-ROOMS-2630"
+    ],
+    "title": "Wall rooms (2.63.0 row)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Wall rooms, as scoped in the change note docs/changes/WALL-ROOMS-2630.md; target 2.63.0.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-11; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-DOOR-RESULT-2630-1",
+    "requirement_ids": [
+      "R-DOOR-RESULT-2630-1"
+    ],
+    "task_ids": [
+      "DOOR-RESULT-2630"
+    ],
+    "title": "Door result (2.63.0 row)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The door action result, as scoped in the change note docs/changes/DOOR-RESULT-2630.md; target 2.63.0.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-11; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-I18N-SYSNOTES-2630-1",
+    "requirement_ids": [
+      "R-I18N-SYSNOTES-2630-1"
+    ],
+    "task_ids": [
+      "I18N-SYSNOTES-2630"
+    ],
+    "title": "System notes translation (2.63.0 row)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The system notes translation, as scoped in the change note docs/changes/I18N-SYSNOTES-2630.md; target 2.63.0.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-11; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-RECORDER-ALERT-LINK-2630-1",
+    "requirement_ids": [
+      "R-RECORDER-ALERT-LINK-2630-1"
+    ],
+    "task_ids": [
+      "RECORDER-ALERT-LINK-2630"
+    ],
+    "title": "Recorder alert link (2.63.0 row)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The recorder alert link, as scoped in the change note docs/changes/RECORDER-ALERT-LINK-2630.md; target 2.63.0.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-11; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-ECC-READBACK-2630-1",
+    "requirement_ids": [
+      "R-ECC-READBACK-2630-1"
+    ],
+    "task_ids": [
+      "ECC-READBACK-2630"
+    ],
+    "title": "ECC readback (2.63.0 row)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The ECC readback, as scoped in the change note docs/changes/ECC-READBACK-2630.md; target 2.63.0.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-11; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-RELEASE-2630-ALL-1",
+    "requirement_ids": [
+      "R-RELEASE-2630-ALL-1"
+    ],
+    "task_ids": [
+      "RELEASE-2630-ALL"
+    ],
+    "title": "RELEASE-2630-ALL - the 2.63.0 combined release (2.62.0 plus the 2.63 rows)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The 2.63.0 train (cut from the released 2.62.0) passes ONE release gate with targeted re-runs, then is tagged, pushed and installed only after the owner's approval.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-11; NOT_RUN as a catalog record.",
     "commit": null,
     "environment": null,
     "evidence": [],
