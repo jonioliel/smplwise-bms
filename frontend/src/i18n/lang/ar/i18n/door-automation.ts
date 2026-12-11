@@ -68,6 +68,8 @@ export const ar = {
   r_door_rate_hour: 'وصل الباب إلى حده في الساعة',
   r_door_rate_day: 'وصل الباب إلى حده اليومي',
   r_restored: 'أُوقف بعد استعادة نسخة احتياطية',
+  r_station_read_only: 'المحطة متصلة للقراءة فقط - لم يُرسل',
+  r_capabilities_not_read: 'لم تُقرأ قدرات المحطة بعد - لم يُرسل',
   // I18N-ARRU-2550: the keys added in Hebrew / English only (initial translation, dev-marked; a native review is still needed)
   g_armed: 'مفعّل',
   g_feature: 'متاح في هذا الإصدار',

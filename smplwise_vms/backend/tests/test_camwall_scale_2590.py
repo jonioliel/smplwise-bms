@@ -68,7 +68,8 @@ INTS = {  # key: (default, accepted, refused)
     "ui.wall_layout_max": (48, [4, 100, 48], [3, 101, 0]),
     # review 08.12: 0 (default) = follow media.max_live_sessions / remote.max_live_streams - a site that raised those keeps them
     "media.wall_live_per_page": (0, [1, 64, 16, 0], [-1, 65]),
-    "media.wall_stills_above": (48, [0, 100, 48], [-1, 101]),
+    # CAMWALL-FILL-2620: the default is 64 (was 48) - pages of 56 and 64 within the live budget are not stills by default
+    "media.wall_stills_above": (64, [0, 100, 48], [-1, 101]),
     # review 08.12: 0 = no rotation, else 15 s or more (1-14 refused: a page needs that long to start its streams)
     "ui.kiosk_rotate_s": (0, [3600, 15, 20, 0], [-1, 1, 10, 14, 3601]),
     "ui.wall_count": (4, [100, 48, 4], [0, 101]),

@@ -61,7 +61,8 @@ def test_a_silent_push_path_on_a_push_only_recorder_is_not_reported_healthy(sett
     assert seen[0] == (True, None, False)
     # an hour of silence on a device that has no alarm read: NOT connected, the error named, the outage clock running
     assert seen[1] == seen[2] == seen[3] == (False, "push_silent", True)
-    assert health[1]["state"] == "error" and health[1]["error"] == "push_silent" and health[1]["mode"] == "push"
+    # HEALTH-WARN-2620 (owner 10.12): a missing event channel is a warning, not an error (video and recordings are not affected)
+    assert health[1]["state"] == "warn" and health[1]["error"] == "push_silent" and health[1]["mode"] == "push"
     assert "לא מתקבלים אירועים מהמקליט" in health[1]["text"] and "מיפוי הפורט" in health[1]["text"]
     assert localize(health[1], "en")["text"].startswith("No events are arriving from the recorder")
     # push messages arrive again: one coverage gap for the silent stretch, connected, no error
@@ -112,7 +113,8 @@ def test_the_top_bar_names_a_silent_push_path_not_a_disconnected_nvr(settings, m
     monkeypatch.setattr(events_ingest, "STATE", st)
     with Database(s.db_path).connection() as conn:
         items = {i["id"]: i for i in health_report.summary(s, conn)["items"]}
-    assert items["nvr_push"]["status"] == "error" and "nvr" not in items
+    # HEALTH-WARN-2620: a warning (orange, no top banner), not an error
+    assert items["nvr_push"]["status"] == "warn" and items["nvr_push"]["level"] == "warning" and "nvr" not in items
     assert localize(items["nvr_push"]["label"], "en").startswith("No events are arriving")
 
 
@@ -133,6 +135,15 @@ def _connect_from(src: str, port: int) -> socket.socket:
     s.bind((src, 0))
     s.connect(("127.0.0.1", port))
     return s
+
+
+def _counted(rx, n: int, within_s: float = 5.0) -> bool:
+    """The listener answers 200 BEFORE it hands the body to the receiver (the device is never kept waiting), so the count can trail
+    the answer by a moment; gate 2620r1 (runner under load) read it in between and saw 0. Waits for it, never longer than `within_s`."""
+    end = time.monotonic() + within_s
+    while rx.messages != n and time.monotonic() < end:
+        time.sleep(0.02)
+    return rx.messages == n
 
 
 def _post_from(src: str, port: int, path: str, body: bytes) -> int:
@@ -159,7 +170,7 @@ def test_unknown_sources_cannot_take_the_slots_of_a_registered_recorder():
         time.sleep(0.5)
         assert lst._server.open_connections() <= provision_push.OPEN_SLOTS, "unknown sources share the smaller pool"
         assert _post_from("127.0.0.1", lst.port, "/SendAlarmStatus", V2_KEEPALIVE) == 200
-        assert rx.messages == 1
+        assert _counted(rx, 1), rx.messages
         assert lst.limited > 0 and lst.limited_recently()
     finally:
         for s in idle:
@@ -189,7 +200,7 @@ def test_the_request_line_and_headers_must_arrive_within_three_seconds_but_a_bod
             time.sleep(4.0)
             s.sendall(body)
             head = s.recv(64).decode("ascii", "replace")
-        assert int(head.split()[1]) == 200 and rx.messages == 1
+        assert int(head.split()[1]) == 200 and _counted(rx, 1), (head, rx.messages)
     finally:
         lst.stop()
 

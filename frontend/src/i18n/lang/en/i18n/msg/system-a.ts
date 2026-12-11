@@ -1347,6 +1347,9 @@ export const en = {
   'התראה על שירות וידאו לא זמין': 'Alert when the video service is unavailable',
   'כמה זמן שירות הווידאו לא עונה לפני שמנהלי המערכת מקבלים התראה. הפסקה קצרה (הפעלה מחדש של השירות) לא שולחת התראה': 'How long the video service may not answer before system admins get an alert. A short break (a service restart) sends no alert',
   'אחרי {noticeAfterLabel}': 'After {noticeAfterLabel}',
+  'הצג אזהרות לא משביתות בראש המסך': 'Show non-blocking warnings at the top of the screen',
+  'כבוי (ברירת מחדל): רק תקלה משביתה (וידאו, הקלטות, מאגר או אחסון) מוצגת בפס האדום בראש המסך. אזהרה (כתום) - למשל מקליט שלא עונה לשאילתות בזמן שהווידאו עובד - מוצגת בבריאות המערכת, בפעמון ובנקודת המצב. פעיל: גם האזהרות מוצגות בפס, בכתום': 'Off (default): only a blocking failure (video, recordings, database or storage) shows in the red bar at the top of the screen. A warning (orange) - for example a recorder that does not answer queries while its video works - shows in system health, in the bell and on the status dot. On: the warnings show in the bar too, in orange',
+  'איך מגדירים?': 'How do I set it up?',
   'שירות וידאו': 'Video service',
   'שירותי הווידאו שנמצאו בהתקנה, מצבם, ובאיזה מהם המערכת משתמשת': 'The video services found in the installation, their state, and which one the system uses',
   'נדרשת הרשאת מנהל מערכת.': 'System admin permission is required.',
@@ -1730,7 +1733,7 @@ export const en = {
   'לפי המקסימום של ההתקנה (מומלץ)': 'Follow the installation maximum (recommended)',
   'כמה אריחים בעמוד אחד של הקיר או הקיוסק מנגנים וידאו חי; שאר האריחים מציגים תמונה שמתרעננת. ברירת המחדל: לפי המקסימום של ההתקנה כולה (למטה), שחל תמיד. מספר כאן מגביל עמוד אחד עוד יותר': 'How many tiles on one wall or kiosk page play live video; the other tiles show a refreshing picture. Default: the installation-wide maximum (below), which always applies. A number here limits one page further',
   'עמוד גדול: תמונות בלבד': 'Large page: stills only',
-  'עמוד שיש בו יותר אריחים מהמספר הזה מציג רק תמונות מתרעננות, בלי וידאו חי (לחיצה על אריח פותחת את המצלמה). מומלץ: 48': 'A page with more tiles than this shows refreshing stills only, no live video (a tap on a tile opens the camera). Recommended: 48',
+  'עמוד שיש בו יותר אריחים מהמספר הזה מציג רק תמונות מתרעננות, בלי וידאו חי (לחיצה על אריח פותחת את המצלמה). מומלץ: 64': 'A page with more tiles than this shows refreshing stills only, no live video (a tap on a tile opens the camera). Recommended: 64',
   'אף פעם': 'Never',
   'מעל {n} (מומלץ)': 'Above {n} (recommended)',
   'מעל {n}': 'Above {n}',
@@ -1741,4 +1744,9 @@ export const en = {
   '{n} שניות': '{n} seconds',
   'לכל ההתקנה יחד - כל המסכים וכל המשתמשים. מגן על המקליטים ועל שרת הווידאו; מעבר למכסה מוצג צילום מתרענן. מומלץ: 16 לכל מסך קיר שפתוח בו־זמנית ועוד כ־10% מרווח לצפייה במצלמה בודדת ולהשמעה (למשל 36 לשני מסכים), בגבול מה שהמקליטים מחזיקים': 'For the whole installation - every screen and every user. Protects the recorders and the video server; beyond it a refreshing still is shown. Recommended: 16 for each wall screen open at once plus about 10% headroom for single-camera viewing and playback (e.g. 36 for two screens), within what the recorders can carry',
   'מומלץ: 16 לפחות - כמה אריחים בעמוד של הקיר מנגנים וידאו חי': 'Recommended: at least 16 - how many tiles on a wall page play live video',
+  // CAMWALL-FILL-2620
+  'מילוי המסך באריחים': 'Fill the screen with tiles',
+  'בקיר המצלמות במחשב ובטאבלט: כל אריח ממלא את התא שלו (מצורה של 4:3 ועד 21:9), ולא נשאר שטח ריק בצדי המסך; שולי התמונה נחתכים מעט. הצג את כל התמונה: אריחים של 16:9, עם שטח ריק בצדדים במסך רחב. הטלפון והקיוסק לא משתנים': 'On the camera wall of a computer or a tablet: every tile fills its cell (shaped from 4:3 to 21:9) and no empty space is left at the sides of the screen; the edges of the picture are cropped slightly. Show the whole picture: 16:9 tiles, with empty space at the sides of a wide screen. The phone and the kiosk do not change',
+  'מילוי המסך באריחים (מומלץ)': 'Fill the screen with tiles (recommended)',
+  'הצג את כל התמונה': 'Show the whole picture',
 };

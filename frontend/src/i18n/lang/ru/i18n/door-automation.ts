@@ -68,6 +68,8 @@ export const ru = {
   r_door_rate_hour: 'Дверь достигла часового лимита',
   r_door_rate_day: 'Дверь достигла дневного лимита',
   r_restored: 'Отключено после восстановления из резервной копии',
+  r_station_read_only: 'Станция подключена только для чтения - не отправлено',
+  r_capabilities_not_read: 'Возможности станции ещё не прочитаны - не отправлено',
   // I18N-ARRU-2550: the keys added in Hebrew / English only (initial translation, dev-marked; a native review is still needed)
   g_armed: 'Активно',
   g_feature: 'Доступно в этой версии',

@@ -65,6 +65,7 @@ export interface BulkPeopleConfirmJob {
 export interface BulkPeopleDryRun {
   job: BulkPeopleDryRunJob;
   rows: BulkPeopleDryRunRow[];
+  skipped_stations: BulkPeopleDryRunSkippedStation[];
 }
 
 export interface BulkPeopleDryRunJob {
@@ -105,6 +106,15 @@ export interface BulkPeopleDryRunRow {
   fields: string[];
   name?: string;
   diff?: Record<string, unknown>[];
+  stations?: string[];
+}
+
+/** AKUVOX-OPEN-2620 (item 4): one station the dry run skips for the read-only rule, and why. */
+export interface BulkPeopleDryRunSkippedStation {
+  station_id: string;
+  name: string | null;
+  reason: "capabilities_not_read" | "station_read_only";
+  rows: number[];
 }
 
 export interface BulkPeopleJob {

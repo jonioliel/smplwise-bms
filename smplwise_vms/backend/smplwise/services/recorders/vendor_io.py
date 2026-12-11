@@ -68,12 +68,14 @@ class LiveSources:
     def __init__(self) -> None:
         self._adapters: dict[str, ProvisionIsrAdapter] = {}
 
-    def url(self, settings: Settings, recorder_id: str, channel: int, profile: str) -> str:
+    def url(self, settings: Settings, recorder_id: str, channel: int, profile: str, codec: str | None = None) -> str:
+        """`codec`: the profile's codec family from the camera registry (`h264` | `h265` | None), which picks the colour fix's
+        bitstream filter (COLOR-FLAG-2620, `go2rtc_source`)."""
         _enabled(settings)
         a = self._adapters.get(recorder_id)
         if a is None:
             a = self._adapters[recorder_id] = adapter(settings, recorder_id)
-        return go2rtc_source(settings, a.live_source(str(channel), profile))
+        return go2rtc_source(settings, a.live_source(str(channel), profile), codec)
 
 
 def snapshot(settings: Settings, recorder_id: str, channel: int) -> bytes:
@@ -138,7 +140,7 @@ def time_note(settings: Settings, recorder_id: str, tz_name: str) -> dict[str, A
 
 
 
-def go2rtc_source(settings: Settings, rtsp_url: str) -> str:
+def go2rtc_source(settings: Settings, rtsp_url: str, codec: str | None = None) -> str:
     """The go2rtc source for a Provision RTSP URL. Live finding 2026-10-04 (owner's NVR, HA2's go2rtc 1.9.14): go2rtc's own
     RTSP client gets NO tracks from this NVR (live and playback alike: "codecs not matched:  => ..."), while the same URL
     through go2rtc's ffmpeg source plays (1920x1080 H.264 over MSE in the browser). So the default wraps the URL in
@@ -151,13 +153,65 @@ def go2rtc_source(settings: Settings, rtsp_url: str) -> str:
     same path returns H.264 video (very likely also the cause of the 2026-10-04 native-client finding above). So every go2rtc
     source of a Provision recorder carries go2rtc's `#backchannel=0` (ffmpeg's own RTSP client never asks for the talk-back
     channel; the parameter is harmless there and keeps the source right if go2rtc ever pulls it natively).
-    `nvr_extra.backchannel = true` ("two-way talk through the recorder", default off) leaves it out: talk-back needs it."""
+    `nvr_extra.backchannel = true` ("two-way talk through the recorder", default off) leaves it out: talk-back needs it.
+
+    COLOR-FLAG-2620: the ffmpeg source also rewrites the stream's colour description (`color_fix_params`, `codec` = the
+    profile's codec family from the registry); the native client (`go2rtc_source = "rtsp"`) runs no ffmpeg and cannot."""
     extra = settings.nvr_extra if isinstance(settings.nvr_extra, dict) else {}
     if str(extra.get("go2rtc_source") or "ffmpeg").lower() == "rtsp":
         src = rtsp_url
     else:
-        src = f"ffmpeg:{rtsp_url}#video=copy"
+        fix = color_fix_params(codec) if color_fix_on(settings) else []
+        src = "#".join([f"ffmpeg:{rtsp_url}", "video=copy", *fix])
     return src if two_way_talk(settings) else with_backchannel_off(src)
+
+
+# ---------------------------------------------------------------------------------------------- COLOR-FLAG-2620
+# NMC site 2026-12-10 (private diagnosis, read-only): all three Provision-ISR recorders send H.264 whose SPS VUI says
+# `colour_primaries=0`, `transfer_characteristics=0`, `matrix_coefficients=0` (identity / GBR) while the pixels are ordinary
+# YCbCr 4:2:0. A client that honours the flag (the owner's Chrome, likely macOS) shows every camera green / magenta; Chrome on
+# Windows ignores it. go2rtc only remuxes, so the fix is a lossless rewrite of the VUI in the ffmpeg remux go2rtc already runs:
+# ffmpeg's `h264_metadata` / `hevc_metadata` bitstream filter with BT.709 (1/1/1) - no decode, no re-encode, the same codec,
+# profile and level.
+#
+# go2rtc (1.9.14 and 1.10.0, runner check 2026-12-10) refuses an API-written source with a space ("source with spaces may be
+# insecure"), so `#raw=-bsf:v <filter>` cannot be written as one parameter. go2rtc keeps every repeated `#raw=` in order and
+# joins them into its ffmpeg command after `-i <input>`, so the option and its value are two `#raw=` parameters:
+#   ffmpeg:<rtsp>#video=copy#raw=-bsf:v#raw=h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1
+# (go2rtc runs `ffmpeg ... -i <rtsp> -bsf:v h264_metadata=... -c:v copy -an ... -f rtsp <go2rtc>`). The filter must match the
+# codec: `h264_metadata` on an H.265 stream makes ffmpeg exit before any video, so a profile whose codec the registry does not
+# know (or that is neither H.264 nor H.265) gets no filter. The value is a constant of this module, never input.
+COLOR_FIX_KEY = "color_fix"
+COLOR_FIX_MODES = ("auto", "on", "off")
+COLOR_FIX_VUI = "colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1"  # BT.709 (ITU-T H.264 / H.265 table E-3..E-5)
+COLOR_FIX_FILTERS = {"h264": "h264_metadata", "h265": "hevc_metadata"}
+
+
+def color_fix_mode(settings: Settings) -> str:
+    """`nvr_extra.color_fix` ("תיקון צבעים בזרם"): `auto` (default, also for any unknown value), `on` or `off`."""
+    extra = settings.nvr_extra if isinstance(settings.nvr_extra, dict) else {}
+    v = str(extra.get(COLOR_FIX_KEY) or "auto").strip().lower()
+    return v if v in COLOR_FIX_MODES else "auto"
+
+
+def color_fix_on(settings: Settings) -> bool:
+    """Whether this recorder's go2rtc sources get the colour fix: `on`, or `auto` on a Provision-ISR recorder (the only vendor
+    whose sources this module builds; the NMC units send the bad flag on every stream and an MC=0 4:2:0 stream is never valid,
+    so the rewrite cannot spoil a correct one beyond pinning it to BT.709); `off` never."""
+    mode = color_fix_mode(settings)
+    if mode == "off":
+        return False
+    return mode == "on" or handles(settings)
+
+
+def color_fix_params(codec: str | None) -> list[str]:
+    """The go2rtc `#` parameters of the colour fix for a codec family (`h264` | `h265`; `hevc` / `avc` and the vendors' spellings
+    are folded); [] when the codec is unknown or another one."""
+    from ..live_codec import codec_family
+
+    family = codec_family({"codec": codec}) if codec else None
+    name = COLOR_FIX_FILTERS.get(family or "")
+    return [] if name is None else ["raw=-bsf:v", f"raw={name}={COLOR_FIX_VUI}"]
 
 
 def two_way_talk(settings: Settings) -> bool:

@@ -11,7 +11,7 @@ export const en = {
   'האישור נקלט. לחצו שוב כדי לבצע את הפעולה.': 'Confirmed. Press again to carry out the action.',
   // api/health.ts
   'תקין': 'OK',
-  'לתשומת לב': 'Needs attention',
+  'אזהרה': 'Warning',
   'שגיאה': 'Error',
   'לא מוגדר': 'Not set',
   // api/prefs.ts

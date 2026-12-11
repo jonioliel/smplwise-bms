@@ -1,6 +1,7 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import './sw-button';
+import './recorder-push-apply';
 import { describeError } from '../api/client';
 import { PRIMARY_RECORDER, recorderPushSetup, type RecorderPushSetup } from '../api/recorders';
 import { copyText } from './architect-request';
@@ -13,7 +14,8 @@ import { hostBlockStyles, ltrStyles } from '../styles/fragments';
  * PROVISION-V2-2590: "יעד דחיפת התראות" - what the owner types by hand into a Provision-ISR NVR's alarm-server page (switch on, server
  * address, port, url with this recorder's token, heartbeat). Shown in the NVR connection settings of a Provision-ISR recorder to holders
  * of `system.configure`. The values are read on request ("הצג"), the url path is a secret and is copied, never logged. Nothing is sent to
- * the device: setting the NVR is a manual step (or the approved device-write path).
+ * the device by this panel itself. NVR-PUSH-AUTOCONF-2620: once the values are read, "הגדר את המקליט אוטומטית" (recorder-push-apply) sets
+ * the recorder's alarm server through Arx (system administrator, the recorder's writes switch on, confirmed, audited).
  */
 @customElement('nvr-push-setup')
 export class NvrPushSetup extends LitElement {
@@ -83,6 +85,7 @@ export class NvrPushSetup extends LitElement {
         ${this.row('heartbeat', tr('פעימת חיים'), tr('מופעל, כל {n} שניות', { n: v.heartbeat_s }), false, false)}
         ${pushSetupNotes(v).map((n) => html`<div class=${`note ${n.tone}`} role="note" data-push-note=${n.code}>${n.text}</div>`)}
         ${v.received ? html`<span class="hint" data-push-received>${v.received.messages ? tr('התקבלו {n} הודעות מה־NVR', { n: v.received.messages }) : tr('עוד לא התקבלה הודעה מה־NVR')}</span>` : nothing}
+        <recorder-push-apply recorder-id=${this.recorderId} .setup=${v} @push-recheck=${() => void this.load()}></recorder-push-apply>
       ` : nothing}
       ${this.help ? html`<recorder-push-help open recorder-id=${this.recorderId} .setup=${v} @close=${() => (this.help = false)}></recorder-push-help>` : nothing}
     </div>`;

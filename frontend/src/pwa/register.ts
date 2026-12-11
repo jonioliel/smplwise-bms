@@ -10,6 +10,7 @@ import { inAndroidApp } from '../arx/android-app';
 import { inNativeApp } from '../arx/native-app';
 import { quietScreenLoads } from '../shell/lazy-screens';
 import { currentUiLang } from '../i18n/ui-lang-boot';
+import { UpdateFlag } from './update-flag';
 
 /** Chromium's install prompt event (not in the DOM typings). */
 interface InstallPromptEvent extends Event {
@@ -218,9 +219,13 @@ export function applyUpdate(): void {
   });
 }
 
-function watchUpdates(reg: ServiceWorkerRegistration) {
+function watchUpdates(reg: ServiceWorkerRegistration, controlledAtLoad: boolean) {
+  // XBROWSER-FIX-2620 (D2): a waiting worker is a new release only behind a worker that already ran this page (pwa/update-flag.ts);
+  // Firefox's first install showed a waiting worker and a controller together for a moment and the card latched on a fresh load
+  const flag = new UpdateFlag(controlledAtLoad);
+  const view = () => ({ controller: navigator.serviceWorker.controller, waiting: reg.waiting, active: reg.active });
   const mark = () => {
-    if (reg.waiting && navigator.serviceWorker.controller) {
+    if (flag.look(view())) {
       pwa.updateReady = true;
       changed();
     }
@@ -231,6 +236,14 @@ function watchUpdates(reg: ServiceWorkerRegistration) {
     w?.addEventListener('statechange', () => {
       if (w.state === 'installed') mark();
     });
+  });
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    // the first install's take-over with nothing waiting: a flag that is up is the first install's, never a release (the server's
+    // own version notice, noteServerBuild, is kept)
+    if (flag.controllerChanged(view()) && !pwa.serverBuild) {
+      pwa.updateReady = false;
+      changed();
+    }
   });
   let last = Date.now();
   document.addEventListener('visibilitychange', () => {
@@ -284,10 +297,12 @@ export async function startPwa(): Promise<void> {
     const d = e.data as { type?: string; hash?: string } | null;
     if (d?.type === 'arx-navigate' && typeof d.hash === 'string' && /^#\//.test(d.hash)) window.location.hash = d.hash;
   });
+  // XBROWSER-FIX-2620 (D2): read before the registration, which may claim this page during a first install
+  const controlledAtLoad = !!navigator.serviceWorker.controller;
   try {
     const reg = await navigator.serviceWorker.register(new URL('arx-sw.js', document.baseURI).href, { scope: appBase() });
     pwa.registration = reg;
-    watchUpdates(reg);
+    watchUpdates(reg, controlledAtLoad);
     changed();
     const ready = await navigator.serviceWorker.ready;
     // I18N-RUNTIME-ERRORS-2520: the user's interface language too (the worker's offline page and notification buttons)

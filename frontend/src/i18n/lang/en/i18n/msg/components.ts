@@ -269,6 +269,7 @@ export const en = {
   'מצב שמע': 'Sound mode',
   'תקין': 'OK',
   'לתשומת לב': 'Needs attention',
+  'אזהרה': 'Warning',
   'תקלה': 'Fault',
   'מצלמה לא מקליטה': 'Camera not recording',
   'דקות': 'min',
@@ -1166,4 +1167,24 @@ export const en = {
   'לא ניתן להציג את הפרטים': 'The details cannot be shown',
   // ENTRY-DIET-2610: the settings navigation column's chunk did not load
   'ניווט ההגדרות לא נטען': 'The settings navigation did not load',
+  // REVIEW-2610-LOWS: the failed state first retries the chunk without a reload; the bridge-key notice line's own failed line
+  'ייתכן שהחיבור נקטע לרגע': 'The connection may have dropped for a moment',
+  'בדיקת הודעות האבטחה לא נטענה': 'The security notice check did not load',
+  'ייתכן שיש הודעת אבטחה פתוחה על מפתח הגשר': 'There may be an open security notice about the bridge key',
+  // NVR-PUSH-AUTOCONF-2620: "הגדר את המקליט אוטומטית" (components/recorder-push-apply*.ts)
+  'הגדר את המקליט אוטומטית': 'Configure the recorder automatically',
+  'Arx יכתוב בעמוד שרת ההתראות של המקליט את הכתובת, הפורט, הנתיב ופעימת חיים כל {n} שניות, במקום מה שמוגדר שם עכשיו. הפעולה נרשמת ביומן.': 'Arx will write the address, the port, the path and a heartbeat every {n} seconds on the recorder\'s alarm server page, replacing what is set there now. The action is recorded in the log.',
+  'מגדיר…': 'Configuring…',
+  'הגדר': 'Configure',
+  'למתג': 'Go to the switch',
+  'בדוק שוב': 'Check again',
+  'שינויי הגדרות במקליט כבויים. הפעילו את „אפשר שינויי הגדרות ב־NVR” בהגדרות החיבור.': 'Settings changes on the recorder are off. Turn on "Allow setting changes on the NVR" in the connection settings.',
+  'כתובת השרת לא זוהתה. הזינו אותה בהגדרות המתקדמות של החיבור.': 'The server address was not detected. Enter it in the connection\'s advanced settings.',
+  'המקליט מקבל רק כתובת IPv4 של עד {n} תווים. הזינו אותה בהגדרות המתקדמות של החיבור.': 'The recorder accepts only an IPv4 address of up to {n} characters. Enter it in the connection\'s advanced settings.',
+  'פורט הדחיפה {port} עדיין לא פתוח במערכת הבית (שלב 1 ב„איך מגדירים?”).': 'Push port {port} is not open in the home system yet (step 1 in "How do I set it up?").',
+  'לא ידוע איזה פורט פתוח במערכת הבית. הזינו אותו בהגדרות המתקדמות של החיבור.': 'It is not known which port is open in the home system. Enter it in the connection\'s advanced settings.',
+  'הנתיב ארוך מ־{n} תווים ולא ייכנס לשדה של המקליט.': 'The path is longer than {n} characters and will not fit the recorder\'s field.',
+  'המקליט קיבל את הבקשה, אבל הערכים שנקראו ממנו בחזרה שונים. בדקו את עמוד שרת ההתראות במקליט, או הגדירו אותו ידנית.': 'The recorder accepted the request, but the values read back from it differ. Check the recorder\'s alarm server page, or set it by hand.',
+  'המקליט הוגדר. ממתין להודעה ראשונה…': 'The recorder is configured. Waiting for the first message…',
+  'המקליט לא שומר את הנתיב, ולכן Arx לא יזהה את הדחיפות שלו. בחרו בהגדרות המתקדמות של החיבור „אימות דחיפות: לפי כתובת המכשיר”.': 'The recorder does not keep the path, so Arx will not recognise its pushes. In the connection\'s advanced settings choose "Push authentication: by the device\'s address".',
 };

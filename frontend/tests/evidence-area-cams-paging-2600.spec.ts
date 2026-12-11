@@ -404,8 +404,10 @@ test.describe('AREA-CAMS-PAGING-2600: 128 camera cards in one area', () => {
     await cdp.detach();
   }
 
-  test('REVIEW-2600B finding 1: a touch drag on a brightness slider does not turn the camera page; a swipe on a camera does', async ({ page, request }, testInfo) => {
+  test('REVIEW-2600B finding 1: a touch drag on a brightness slider does not turn the camera page; a swipe on a camera does', async ({ page, request, browserName }, testInfo) => {
     test.skip(testInfo.project.name !== 'mobile', 'a touch screen');
+    // XBROWSER-FIX-2620 (cross-browser run H2): the touch drag is driven through a CDP session, which only Chromium has
+    test.skip(browserName !== 'chromium', 'CDP touch events: Chromium only');
     test.setTimeout(180_000);
     await seed(request);
     await putLayout(request);

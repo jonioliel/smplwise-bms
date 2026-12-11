@@ -26501,5 +26501,230 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-REVIEW-2610-LOWS-1",
+    "requirement_ids": [
+      "R-REVIEW-2610-LOWS-1"
+    ],
+    "task_ids": [
+      "REVIEW-2610-LOWS"
+    ],
+    "title": "The low findings of the 2.61 general review (L1-L6) and the branch review fixes (M1, M2)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "While the settings column chunk loads its place is held (no jump); a failed load offers \"Try again\" without a page reload, then \"Reload the page\" after a failed press; the bridge-key notice has its own failed line; the old group's label finds the moved settings rows; the sign-in page shows the reinstall note for an unlabelled administrator download address; the user guide and the operator Android guide are updated; merged into the 2.62.0 train (release/2620-all), change note docs/changes/REVIEW-2610-LOWS.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-10; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-CR-ROUTER-SQL-2620-1",
+    "requirement_ids": [
+      "R-CR-ROUTER-SQL-2620-1"
+    ],
+    "task_ids": [
+      "CR-ROUTER-SQL-2620"
+    ],
+    "title": "Router SQL ratchet over the whole router layer",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "tests/test_router_sql_ratchet_2620.py holds every router module (routers/ and any APIRouter module) at or below its baseline of execute calls and SQL literals, and is listed on tests/gate_always_run.json; no product code changes; merged into the 2.62.0 train (release/2620-all), change note docs/changes/CR-ROUTER-SQL-2620.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-10; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-AKUVOX-OPEN-2620-1",
+    "requirement_ids": [
+      "R-AKUVOX-OPEN-2620-1"
+    ],
+    "task_ids": [
+      "AKUVOX-OPEN-2620"
+    ],
+    "title": "The remaining open questions of the Akuvox read-only work",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Once a site's WisKey offered the capabilities read, Arx door automations do not pulse a door of a station not read yet, the acceptance page offers no pulse there (capabilities_not_read), the profiles apply re-checks the stations at apply time, and the bulk people dry run lists skipped_stations; the emergency OPEN at a station not read yet is unchanged (owner answer 10.12, Q1 = a) and the add wizard's relay test of a new device goes through, audited (owner answer 10.12, Q2 = b); merged into the 2.62.0 train (release/2620-all), change note docs/changes/AKUVOX-OPEN-2620.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-10; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-RELEASE-2620-ALL-1",
+    "requirement_ids": [
+      "R-RELEASE-2620-ALL-1"
+    ],
+    "task_ids": [
+      "RELEASE-2620-ALL"
+    ],
+    "title": "RELEASE-2620-ALL - the 2.62.0 combined release (2.61.0 plus the 2.62 rows)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The 2.62.0 train on release/2620-all (cut from v2.61.0) passes ONE release gate with targeted re-runs, then is tagged, pushed and installed only after the owner's approval.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-10; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-HEALTH-WARN-2620-1",
+    "requirement_ids": [
+      "R-HEALTH-WARN-2620-1"
+    ],
+    "task_ids": [
+      "HEALTH-WARN-2620"
+    ],
+    "title": "Non-blocking recorder problems: an orange warning level, no permanent top banner",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Health reports carry level ok / warning / error beside status; a recorder API, alarm channel or discovery problem is a warning when live video of that recorder is not failing (Provision: played or unknown; Hikvision: played within 15 min), else an error; push recorders read \"not in use - events by push\" or warn when silent; only error items raise the top banner unless the setting health.banner_warnings (default false) is on; \"Hide\" holds per user until the problems change or 24 h; merged into the 2.62.0 train (release/2620-all), change note docs/changes/HEALTH-WARN-2620.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-10; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-COLOR-FLAG-2620-1",
+    "requirement_ids": [
+      "R-COLOR-FLAG-2620-1"
+    ],
+    "task_ids": [
+      "COLOR-FLAG-2620"
+    ],
+    "title": "Provision-ISR sources rewrite the bad VUI colour flag (green / magenta) losslessly",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Provision-ISR live and playback go2rtc sources rewrite the stream's GBR colour description to BT.709 without re-encoding when the recorder option color_fix is auto (default, on) or on; off leaves the source as before; merged into the 2.62.0 train (release/2620-all), change note docs/changes/COLOR-FLAG-2620.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-10; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-NVR-PUSH-AUTOCONF-2620-1",
+    "requirement_ids": [
+      "R-NVR-PUSH-AUTOCONF-2620-1"
+    ],
+    "task_ids": [
+      "NVR-PUSH-AUTOCONF-2620"
+    ],
+    "title": "Arx sets a Provision-ISR recorder's alarm push itself (\"Configure the recorder automatically\")",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "POST /recorders/{id}/push-setup/apply (system administrator, confirm true, the NVR writes switch on) writes the alarm server address, port, path and a 30 s heartbeat once and reads them back; refusals are audited and send nothing; the push-setup read carries writes_enabled and auto_configure; the recorder screens offer the button; merged into the 2.62.0 train (release/2620-all), change note docs/changes/NVR-PUSH-AUTOCONF-2620.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-10; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-CAMWALL-FILL-2620-1",
+    "requirement_ids": [
+      "R-CAMWALL-FILL-2620-1"
+    ],
+    "task_ids": [
+      "CAMWALL-FILL-2620"
+    ],
+    "title": "The computer camera wall: tiles that fill the screen, a full last row, pages of 56 / 64",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "On a computer the camera wall's tiles fill their cells (4:3 to 21:9) with no empty side space while the new setting ui.wall_fill_screen is true (default); auto columns keep the last row full or one tile short and pick the largest tile within that; 56 and 64 per page can be chosen while the live-stream limit covers them; the controls' row starts at the right; media.wall_stills_above defaults to 64 (was 48); phone grid and kiosk unchanged; merged into the 2.62.0 train (release/2620-all), change note docs/changes/CAMWALL-FILL-2620.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-10; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-XBROWSER-FIX-2620-1",
+    "requirement_ids": [
+      "R-XBROWSER-FIX-2620-1"
+    ],
+    "task_ids": [
+      "XBROWSER-FIX-2620"
+    ],
+    "title": "Cross-browser fixes: the iPhone install guide under sheets, no false update card in Firefox, the WebKit ResizeObserver loop",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "On iPhone the install guide steps aside while a sheet, dialog or the user menu is open and the page keeps room for it (0 when no card shows); Firefox shows no false update card on the first load; the home screen avoids the WebKit ResizeObserver loop; no wire, backend or settings change; merged into the 2.62.0 train (release/2620-all), change note docs/changes/XBROWSER-FIX-2620.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-10; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]

@@ -125,7 +125,8 @@ def _no_pulse_at_read_only(w: Write, flow: Any, step_id: str, data: dict[str, An
     `mapping` step (WisKey PULSES the relay) and the `locks` choice that leads to it (`map_active_relay`) are refused (409
     `intercom_station_read_only`, audited, nothing sent); `camera_only` and `keep_confirmed_mapping` stay. Decided at the step, against the
     stations read only NOW (a station learned after the flow started is caught too). A NEW device (`kind=add`) has no station id before
-    WisKey creates it: an open question in the change note."""
+    WisKey creates it: its relay test goes through (audited by the write envelope like every step) - the owner's decision of 10.12.2026,
+    accepting the gap rated Low by review round 3 (docs/changes/AKUVOX-OPEN-2620.md, owner question 2 = b)."""
     if flow.kind != "reconfigure" or not flow.entry_id:
         return
     pulses = step_id == "mapping" or (step_id == "locks" and data.get("mode") == "map_active_relay")

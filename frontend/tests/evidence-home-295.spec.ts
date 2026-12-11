@@ -3,6 +3,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+// XBROWSER-FIX-2620 (cross-browser run H1): the app's service worker answers requests past page.route in WebKit and Firefox (every
+// mocked API answer was bypassed there); these specs mock the API, so the worker is kept out (Chromium passes either way).
+test.use({ serviceWorkers: 'block' });
+
 // HOME-295 (2.22.0): the new home screen of the approved mockup round 2 (private/review/HOME_MOCKUP_R2_2026-10-25.html) with the owner's
 // answers - BOTH views (cards, tiles), three screens (desktop 1366x768 = the no-scroll reference, landscape tablet 1180x820 first, phone
 // 390x844), light and dark, and the states normal / alarm / no connection / empty / more than four floors, plus the phone's floor tree

@@ -17,7 +17,16 @@ import './sw-nav-order';
 import '../components/nvr-restart-banner';
 // WXH-LEFTOVERS-2405: the bridge-key notice line on every Settings screen while no owner contact is set - ENTRY-DIET-2610: with the
 // settings navigation column, an on-demand chunk (shell/settings-chrome-lazy.ts)
-import { loadSettingsChrome, settingsNavFailedPanel } from './settings-chrome-lazy';
+import {
+  bridgeKeyNoticeFailed,
+  bridgeKeyNoticeFailedLine,
+  loadBridgeKeyBanner,
+  loadSettingsChrome,
+  retryOnRoute,
+  settingsNavFailed,
+  settingsNavFailedPanel,
+  settingsNavSlot,
+} from './settings-chrome-lazy';
 import { UPDATE_HREF, onUpdateState, refreshUpdateMarker, updateAvailable, restartRequired } from './update-marker';
 import { openAlertsText } from './sw-user-menu';
 import { loadNavOrder, navOrder, onNavOrder, resetNavOrder, saveNavOrder } from './nav-order';
@@ -63,6 +72,8 @@ import '../components/notify-center'; // CR-018: the notification center, opened
 import { decodeSegment, navigate, onRouteChange, type RouteState, parseRoute } from '../router';
 import { KIND_ICON, KIND_LABEL, routeFor, search as apiSearch, type SearchResult } from '../api/search';
 import { healthSummary, type HealthSummary } from '../api/health';
+import { bannerOf, bannerSig, isHidden } from './health-banner-logic';
+import { bannerHidden, bannerHiddenLoaded, hideBanner, loadBannerHidden, resetBannerFor } from './health-banner';
 import { setupState } from '../api/setup';
 import { dismissHint, loadDismissal, onDismissal, resetDismissalFor } from '../api/setup-hint';
 import { dismissOnboarding, loadOnboardingDismissal, ONBOARDING_HREF, onboardingActive, onboardingLoaded, onOnboardingDismissed, onOnboardingEnabled, parseEnabled, resetOnboardingFor, setOnboardingEnabled } from '../api/onboarding';
@@ -124,6 +135,8 @@ export class SwApp extends LitElement {
   @state() private route: RouteState | null = null;
   @state() private session: Session = { mode: 'loading', me: null, error: null, capabilities: ALL_CAPABILITIES };
   @state() private sys: HealthSummary | null = null;
+  /** HEALTH-WARN-2620: bumped when this user's "הסתר" of the top health banner is read or changed (the store is shell/health-banner.ts). */
+  @state() private bannerRev = 0;
   /** The system status poll has been started for this session (the summary pill and the alert counts). */
   private sysStarted = false;
   /** CR-SHELL-TIMERS-2439 (07:F14): the 60 s re-read of the system summary and the alert counts - paused while the page is hidden, never
@@ -344,6 +357,9 @@ export class SwApp extends LitElement {
       display: flex;
       flex-direction: column;
       padding-block-start: var(--sw-banner-h, 0px);
+      /* XBROWSER-FIX-2620: the PWA's install cards (pwa/arx-pwa-hints.ts) lie over the bottom of the screen while they show; the page
+         keeps clear of the room they take (0 when they do not show) */
+      padding-block-end: var(--sw-pwa-hint-room);
     }
     .subnav {
       padding: 12px 24px 0;
@@ -376,7 +392,7 @@ export class SwApp extends LitElement {
     /* ENTRY-DIET-2610: the column's failed state (its chunk did not load) keeps the column's place, never the page's */
     main > .screen[data-settings] > .settings-nav-failed {
       flex: none;
-      inline-size: 236px;
+      inline-size: var(--sw-settings-nav-w);
       box-sizing: border-box;
     }
     @media (max-width: 1100px) {
@@ -384,8 +400,27 @@ export class SwApp extends LitElement {
         inline-size: auto;
       }
     }
-    main > .screen[data-settings] > :not(system-nav):not(.settings-nav-failed) {
+    /* REVIEW-2610-LOWS (review 2.61 L1): the column's place while its chunk is in flight - empty, the size the system-nav column will take (the same design/tokens.ts tokens it reads: 236 px
+       wide; up to 1100 px its search row: 12 px above a 44 px field, 10 px on a phone), so the page never jumps when it lands */
+    main > .screen[data-settings] > .settings-nav-slot {
+      flex: none;
+      inline-size: var(--sw-settings-nav-w);
+    }
+    @media (max-width: 1100px) {
+      main > .screen[data-settings] > .settings-nav-slot {
+        inline-size: auto;
+        block-size: calc(var(--sw-settings-nav-row-pad) + var(--sw-settings-nav-field-h));
+      }
+      main > .screen[data-settings] > .settings-nav-slot[data-compact] {
+        block-size: calc(var(--sw-settings-nav-row-pad-compact) + var(--sw-settings-nav-field-h));
+      }
+    }
+    main > .screen[data-settings] > :not(system-nav):not(.settings-nav-failed):not(.settings-nav-slot) {
       min-inline-size: 0;
+    }
+    /* branch review 2620 M1: the bridge-key notice line's own failed line sits where the line would, with its side margins */
+    main > .bridge-key-failed {
+      margin: var(--sw-s-3) var(--sw-page-pad) 0;
     }
     @media (max-width: 1100px) {
       main > .screen[data-settings] {
@@ -435,6 +470,9 @@ export class SwApp extends LitElement {
            bottom edge) is pinned over the page's lower edge; a field that takes focus or is scrolled to is kept clear of it, never left under it.
            The row sits in the flow (sticky), so at the end of a page it is in its own place and covers nothing: no bottom padding is needed. */
         scroll-padding-block-end: calc(var(--sw-s-2) + 66px);
+        /* XBROWSER-FIX-2620: the cards' room above the bottom edge, less the bottom bar that already holds part of it (a negative
+           result is clamped to 0) */
+        padding-block-end: calc(var(--sw-pwa-hint-room) - var(--sw-bottomnav-h) - env(safe-area-inset-bottom));
       }
       nav.rail {
         display: none;
@@ -1145,6 +1183,33 @@ export class SwApp extends LitElement {
       color: inherit;
       font-weight: var(--sw-fw-semibold);
       margin-inline-start: auto;
+    }
+    /* HEALTH-WARN-2620: non-blocking warnings join the banner only by the administrator's setting - orange, the shared warning tokens */
+    .sysbanner.warning {
+      background: var(--sw-warning-soft);
+      color: var(--sw-warning-text);
+      border-block-end-color: var(--sw-warning-soft);
+    }
+    /* "הסתר": a quiet text key at the far end (after the link when there is one) */
+    .sysbanner .hide {
+      all: unset;
+      cursor: pointer;
+      flex: none;
+      padding: var(--sw-s-1) var(--sw-s-2);
+      border-radius: var(--sw-r-xs);
+      font-weight: var(--sw-fw-semibold);
+      text-decoration: underline;
+      text-underline-offset: var(--sw-focus-offset);
+    }
+    .sysbanner a + .hide {
+      margin-inline-start: var(--sw-s-1);
+    }
+    .sysbanner span + .hide {
+      margin-inline-start: auto;
+    }
+    .sysbanner .hide:focus-visible {
+      outline: var(--sw-focus-w) solid currentColor;
+      outline-offset: var(--sw-focus-offset);
     }
     :host([data-design='a']) .subnav {
       padding: 14px 30px 0;
@@ -1984,6 +2049,7 @@ export class SwApp extends LitElement {
       setReadinessChip(s.mode === 'api' ? s.me?.readiness : null); // CR-READY96: the score chip on the settings entry (configure holders only)
       // TKFIX260 (review A F13): the setup-hint dismissal is one user's - a sign-out or another user on this tab starts clean
       if (resetOnboardingFor(s.mode === 'api' ? s.me?.user.id ?? null : null) && this.sysStarted) void loadOnboardingDismissal(); // DOCS-ONBOARDING-2530: the same per-user rule
+      if (resetBannerFor(s.mode === 'api' ? s.me?.user.id ?? null : null)) this.bannerRev += 1; // HEALTH-WARN-2620: the banner's "הסתר" is one user's
       if (resetDismissalFor(s.mode === 'api' ? s.me?.user.id ?? null : null) && this.sysStarted) {
         this.setupDis = null;
         this.setupSum = null;
@@ -2127,6 +2193,13 @@ export class SwApp extends LitElement {
       // the alarm tab: entering the security area while the "is there a panel" answer is not a yes asks again (a panel may
       // have appeared since a negative answer)
       if (areaOf(route) === 'security' && alarmPresence() !== true) void refreshAlarmPresence(true, ENTER_GAP_MS);
+      // REVIEW-2610-LOWS (review 2.61 L2): a settings chrome chunk that did not load is asked for again on a move into / within הגדרות
+      // while the browser is online (never on every render), until one retry failed (branch review 2620 M2: then the failed state's own
+      // "נסו שוב" / "רענן את הדף" is the way back, and nothing is fetched again on every navigation)
+      if (areaOf(route) === 'system' && navigator.onLine) {
+        const again = retryOnRoute();
+        if (again) void again.then(() => this.requestUpdate());
+      }
       this.toggleAttribute('data-kiosk', route.segments[0] === 'kiosk');
       // embed=1 (Lovelace card iframe, T056): no chrome for the rest of the session, whatever the in-app navigation does
       if (route.params.get('embed') === '1') {
@@ -2247,8 +2320,9 @@ export class SwApp extends LitElement {
     // PERF-HOME-DEVICES-2342: a route screen rendered before its lazy chunk arrived starts the chunk here; the shell is not "ready"
     // while one is in flight (the screen's element upgrades when it lands, and the re-render after it settles sets the flag)
     loadPendingScreens(this.renderRoot, () => this.requestUpdate());
-    // ENTRY-DIET-2610: nor while the settings chrome's chunk (the navigation column of a הגדרות page) is in flight
-    this.toggleAttribute('data-shell-ready', this.session.mode !== 'loading' && (this.session.mode !== 'api' || this.startResolved) && pendingScreens() === 0 && loadSettingsChrome.state() !== 'loading');
+    // ENTRY-DIET-2610: nor while the settings chrome's chunk (the navigation column of a הגדרות page) is in flight, nor (REVIEW-2610-LOWS)
+    // the bridge-key notice line's own chunk
+    this.toggleAttribute('data-shell-ready', this.session.mode !== 'loading' && (this.session.mode !== 'api' || this.startResolved) && pendingScreens() === 0 && loadBridgeKeyBanner.state() !== 'loading' && loadSettingsChrome.state() !== 'loading');
     if (this.hasAttribute('data-shell-ready') && isHomeRoute(this.route)) warmHomeDrillDown();
     if (this.hasAttribute('data-shell-ready')) warmCommonScreens(); // WARMUP-POLISH-2421: the common screens' chunks, idle, one at a time
     if (this.hasAttribute('data-shell-ready')) warmOverlays(); // PERF-2490: the device popup's chunk, idle
@@ -2435,11 +2509,22 @@ export class SwApp extends LitElement {
     return tabAllowed('#/system/diagnostics', canNav);
   }
 
+  private onHideBanner(sig: string) {
+    void hideBanner(sig); // hidden at once; the server keeps it for this user's other devices
+    this.bannerRev += 1;
+  }
+
+  /** HEALTH-WARN-2620 (owner 10.12): the banner is for BLOCKING problems (level error) only; the non-blocking warnings (orange) show in
+   * Health, in the bell and as the status dot - in the banner too only when the administrator turned `health.banner_warnings` on.
+   * "הסתר" hides it for this user until the problems shown change or 24 hours pass (shell/health-banner-logic.ts). */
   private renderSysBanner() {
-    const s = this.sys;
-    if (!s || s.status !== 'error') return nothing;
-    const errors = s.items.filter((i) => i.status === 'error');
-    return html`<div class="sysbanner" role="alert" data-sys-banner><sw-icon name="warning" size=${16}></sw-icon><span>${errors.map((i) => i.label).join(' · ')}</span>${this.canOpenHealth() ? html`<a href="#/system/diagnostics?tab=health">${tr('לבריאות המערכת')}</a>` : nothing}</div>`;
+    void this.bannerRev; // re-render when the stored "הסתר" was read or changed
+    const b = bannerOf(this.sys, this.sys?.banner_warnings === true);
+    if (!b) return nothing;
+    const sig = bannerSig(b.items);
+    if (!bannerHiddenLoaded()) void loadBannerHidden().then(() => (this.bannerRev += 1)); // read once, only when a banner is due
+    if (isHidden(bannerHidden(), sig, Date.now())) return nothing;
+    return html`<div class="sysbanner ${b.tone}" role=${b.tone === 'error' ? 'alert' : 'status'} data-sys-banner data-tone=${b.tone}><sw-icon name="warning" size=${16}></sw-icon><span>${b.items.map((i) => i.label).join(' · ')}</span>${this.canOpenHealth() ? html`<a href="#/system/diagnostics?tab=health">${tr('לבריאות המערכת')}</a>` : nothing}<button type="button" class="hide" data-sys-banner-hide title=${tr('מוסתר עד שהמצב משתנה, ולכל היותר 24 שעות')} @click=${() => this.onHideBanner(sig)}>${tr('הסתר')}</button></div>`;
   }
 
   // ---- setup hint (T071) ----
@@ -3264,7 +3349,7 @@ export class SwApp extends LitElement {
         ${this.renderHomeBrand(editor)}
         ${this.renderSetupHint()}
         ${this.embedded() || this.gated || this.session.mode !== 'api' ? nothing : html`<nvr-restart-banner></nvr-restart-banner>`}
-        ${area !== 'system' || editor || this.embedded() || this.gated || this.session.mode !== 'api' || !this.settingsChrome() ? nothing : html`<sw-bridge-key-banner></sw-bridge-key-banner>`}
+        ${this.renderBridgeKeyNotice(area, editor)}
         ${this.renderGate() || html`
           ${this.renderChrome(section, tabs, editor, rowMode, rowStyle, showSections)}
           <div class="screen" ?data-settings=${this.settingsNav(area, editor)}>${this.settingsNav(area, editor) ? this.renderSettingsNav() : nothing}${this.session.mode === 'loading' ? nothing : this.renderScreen()}</div>`}
@@ -3408,20 +3493,39 @@ export class SwApp extends LitElement {
     return html`<div class="subnav" data-tabstyle=${rowStyle} data-tickets-row>${l1}${l2}</div>`;
   }
 
-  /** ENTRY-DIET-2610: whether the settings chrome's chunk (shell/settings-chrome.ts: the system-nav column and the bridge-key banner) has landed;
-   * asking starts it once (memoised) and re-renders when it settles. A failed load is not asked for again on every render - the
-   * failed state's "רענן את הדף" is the way back (after an add-on update only a reload helps). */
+  /** ENTRY-DIET-2610: whether the settings chrome's chunk (shell/settings-chrome.ts: the system-nav column) has landed; asking starts it
+   * once (memoised) and re-renders when it settles. A failed load is not asked for again on every render - REVIEW-2610-LOWS: the failed
+   * state's "נסו שוב" and the next route change into הגדרות ask again (settings-chrome-lazy.ts, until one retry failed), and after a failed press its "רענן את הדף". */
   private settingsChrome(): boolean {
     const st = loadSettingsChrome.state();
     if (st === 'idle') void loadSettingsChrome().then(() => this.requestUpdate());
     return st === 'ok';
   }
 
-  /** ENTRY-DIET-2610: the settings navigation column once its chunk landed, its failed state when it did not, nothing while in flight
-   * (data-shell-ready stays off meanwhile). */
-  private renderSettingsNav(): TemplateResult | typeof nothing {
+  /** REVIEW-2610-LOWS (review 2.61 L2): the same for the bridge-key notice line, a chunk of its own so a failed column does not hide it. */
+  private bridgeKeyBanner(): boolean {
+    const st = loadBridgeKeyBanner.state();
+    if (st === 'idle') void loadBridgeKeyBanner().then(() => this.requestUpdate());
+    return st === 'ok';
+  }
+
+  /** WXH-LEFTOVERS-2405 / REVIEW-2610-LOWS: the bridge-key notice line on a הגדרות page, only for the users it is for - a system
+   * administrator on a local API session (the line's own rule; branch review 2620 L6: nobody else fetches its chunk, and the ready flag
+   * waits for it only for them). Once its chunk failed, its own failed line with "נסו שוב" (branch review 2620 M1), independent of
+   * the column. */
+  private renderBridgeKeyNotice(area: ReturnType<typeof areaOf>, editor: boolean): TemplateResult | typeof nothing {
+    if (area !== 'system' || editor || this.embedded() || this.gated || this.session.mode !== 'api') return nothing;
+    if (!isApi() || onRemote() || !can('system.configure')) return nothing;
+    if (bridgeKeyNoticeFailed()) return bridgeKeyNoticeFailedLine(() => this.requestUpdate());
+    return this.bridgeKeyBanner() ? html`<sw-bridge-key-banner></sw-bridge-key-banner>` : nothing;
+  }
+
+  /** ENTRY-DIET-2610: the settings navigation column once its chunk landed, its failed state when it did not; REVIEW-2610-LOWS (review
+   * 2.61 L1): an empty box of the column's size on the first load, so the page does not jump when it lands (data-shell-ready stays off
+   * meanwhile); while a retry after a failure is in flight the failed state stays (branch review 2620 L2). */
+  private renderSettingsNav(): TemplateResult {
     if (this.settingsChrome()) return html`<system-nav ?compact=${this.phone}></system-nav>`;
-    return loadSettingsChrome.state() === 'failed' ? settingsNavFailedPanel() : nothing;
+    return settingsNavFailed() ? settingsNavFailedPanel(() => this.requestUpdate()) : settingsNavSlot(this.phone);
   }
 
   /** SET-polish: the settings navigation column is drawn on every הגדרות page except the wizard (a guided flow) and, on a wide

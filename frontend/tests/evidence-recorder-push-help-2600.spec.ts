@@ -22,10 +22,11 @@ const me = (admin: boolean) => ({
 });
 
 const PUSH_SETUP = {
-  recorder_id: 'nvr-1', event_mode: 'poll', push_only: true, host: '192.0.2.40', host_source: 'host_network', host_fits: true, host_max: 15,
+  recorder_id: 'nvr-1', event_mode: 'poll', push_only: true, host: '192.0.2.40', host_source: 'supervisor', host_fits: true, host_max: 15,
   port: 18091, port_source: 'default', port_fits: true, path: `/${TOKEN}/SendAlarmStatus`, path_length: 49, path_fits: true, path_max: 60,
   auth: 'token', heartbeat_s: 30, listen_port: 18091, port_mapping: 'not_mapped', mapped_port: null, listening: false,
   received: { messages: 0, invalid: 0, unknown: 0, unknown_paths: 0, timeouts: 0, last_message_age_s: null },
+  writes_enabled: false, auto_configure: { ready: false, reason: 'writes_off', reasons: ['writes_off'] },
 };
 
 /** GET /recorders/{id}/push-setup the server's way (SEC-2590-FIXES finding 6): the values for a system administrator, 403 otherwise. */

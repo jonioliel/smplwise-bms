@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-09T21:54:12.765670+00:00
+Generated: 2026-12-10T19:25:36.275833+00:00
 
-Tasks: 894 | Requirements: 1008 | Tests: 1025 | Screens: 32
+Tasks: 903 | Requirements: 1017 | Tests: 1034 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -12,14 +12,14 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BACKLOG: 12
 - BLOCKED: 27
 - DONE: 535
-- IN_PROGRESS: 8
-- REVIEW: 312
+- IN_PROGRESS: 9
+- REVIEW: 320
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 35
-- V1: 799
+- V1: 808
 - V2: 29
 - V3: 3
 
@@ -949,3 +949,12 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [FOLLOWUPS-2610](tasks/FOLLOWUPS-2610.md) | V1 | REVIEW | 2.60 review follow-ups L3, L4, L8 and the Akuvox read-only open questions 2 and 3 | — |
 | [ANDROID-OFFER-SWITCH-2610](tasks/ANDROID-OFFER-SWITCH-2610.md) | V1 | REVIEW | A switch to offer the Android app download on the sign-in page (on by default) | — |
 | [RELEASE-2610-ALL](tasks/RELEASE-2610-ALL.md) | V1 | IN_PROGRESS | RELEASE-2610-ALL - the 2.61.0 combined release (2.60.0 plus the 2.61 rows) | — |
+| [REVIEW-2610-LOWS](tasks/REVIEW-2610-LOWS.md) | V1 | REVIEW | The low findings of the 2.61 general review (L1-L6) and the branch review fixes (M1, M2) | — |
+| [CR-ROUTER-SQL-2620](tasks/CR-ROUTER-SQL-2620.md) | V1 | REVIEW | Router SQL ratchet over the whole router layer | — |
+| [AKUVOX-OPEN-2620](tasks/AKUVOX-OPEN-2620.md) | V1 | REVIEW | The remaining open questions of the Akuvox read-only work | — |
+| [RELEASE-2620-ALL](tasks/RELEASE-2620-ALL.md) | V1 | IN_PROGRESS | RELEASE-2620-ALL - the 2.62.0 combined release (2.61.0 plus the 2.62 rows) | — |
+| [HEALTH-WARN-2620](tasks/HEALTH-WARN-2620.md) | V1 | REVIEW | Non-blocking recorder problems: an orange warning level, no permanent top banner | — |
+| [COLOR-FLAG-2620](tasks/COLOR-FLAG-2620.md) | V1 | REVIEW | Provision-ISR sources rewrite the bad VUI colour flag (green / magenta) losslessly | — |
+| [NVR-PUSH-AUTOCONF-2620](tasks/NVR-PUSH-AUTOCONF-2620.md) | V1 | REVIEW | Arx sets a Provision-ISR recorder's alarm push itself ("Configure the recorder automatically") | — |
+| [CAMWALL-FILL-2620](tasks/CAMWALL-FILL-2620.md) | V1 | REVIEW | The computer camera wall: tiles that fill the screen, a full last row, pages of 56 / 64 | — |
+| [XBROWSER-FIX-2620](tasks/XBROWSER-FIX-2620.md) | V1 | REVIEW | Cross-browser fixes: the iPhone install guide under sheets, no false update card in Firefox, the WebKit ResizeObserver loop | — |

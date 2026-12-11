@@ -192,9 +192,9 @@ test('PROVISION-V2-2590: the push target of a Provision-ISR recorder - read on r
   await page.route('**/api/v1/recorders/nvr-1/push-setup', (route) => {
     asked += 1;
     return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'cache-control': 'private, no-store' }, body: JSON.stringify({
-      recorder_id: 'nvr-1', event_mode: 'poll', push_only: true, host: '192.0.2.40', host_source: 'host_network', host_fits: true, host_max: 15,
+      recorder_id: 'nvr-1', event_mode: 'poll', push_only: true, host: '192.0.2.40', host_source: 'supervisor', host_fits: true, host_max: 15,
       port: 18091, port_source: 'default', port_fits: true, path: `/${token}/SendAlarmStatus`, path_length: 49, path_fits: true, path_max: 60,
-      auth: 'token', heartbeat_s: 30, listen_port: 18091, port_mapping: 'not_mapped', mapped_port: null, listening: false, received: null }) });
+      auth: 'token', heartbeat_s: 30, listen_port: 18091, port_mapping: 'not_mapped', mapped_port: null, listening: false, received: null, writes_enabled: false, auto_configure: { ready: false, reason: 'writes_off', reasons: ['writes_off'] } }) });
   });
   await page.route('**/api/v1/recorders/nvr-1/writes', (route) => route.fulfill({ status: 200, contentType: 'application/json',
     body: JSON.stringify({ recorder_id: 'nvr-1', vendor: 'provision_isr', supported: true, enabled: false, explicit: false, default: false, last_change: null, can_change: true }) }));

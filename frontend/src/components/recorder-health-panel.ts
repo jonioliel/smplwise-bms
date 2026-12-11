@@ -17,7 +17,8 @@ import { loadPushHelp, pushHelpFailedPanel } from './recorder-push-help-lazy';
 import { ltrStyles } from '../styles/fragments';
 
 const KIND: Record<HealthState, StateKind> = { ok: 'live', warn: 'stale', error: 'offline', unknown: 'unknown', off: 'neutral' };
-const STATUS_TEXT: Record<HealthState, string> = { ok: tr('תקין'), warn: tr('לתשומת לב'), error: tr('תקלה'), unknown: tr('לא ידוע'), off: '' };
+// HEALTH-WARN-2620: a degraded recorder (its API does not answer, its video plays) is an orange "אזהרה", a blocking one a red "תקלה"
+const STATUS_TEXT: Record<HealthState, string> = { ok: tr('תקין'), warn: tr('אזהרה'), error: tr('תקלה'), unknown: tr('לא ידוע'), off: '' };
 
 /** The thresholds the settings card edits, in screen order: key, label, unit. */
 const FIELDS: { key: Exclude<keyof HealthThresholds, 'continuous_recorders' | 'camera_recording'>; label: string; unit: string }[] = [

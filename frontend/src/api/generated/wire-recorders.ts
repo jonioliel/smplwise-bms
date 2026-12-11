@@ -165,6 +165,57 @@ export interface RecorderProbeTransport {
   insecure: boolean;
 }
 
+/**
+ * NVR-PUSH-AUTOCONF-2620: POST /recorders/{id}/push-setup/apply - the recorder's alarm server set by Arx and verified by reading it
+ * back (services/recorders/provision_push_apply.py). Never the address, the port or the token.
+ */
+export interface RecorderPushApplied {
+  recorder_id: string;
+  applied: boolean;
+  reason: "readback_mismatch" | null;
+  readback: RecorderPushReadback;
+  previous: RecorderPushPrevious;
+  heartbeat_s: number;
+  auth: "address" | "token" | "token_and_address";
+  advertise_source: "configured" | "detected" | "supervisor" | "unknown";
+  port_source: "configured" | "default" | "mapping";
+  event_mode: "poll" | "push";
+  event_mode_action: "none" | "set_push";
+  listening: boolean;
+  received: RecorderPushReceived | null;
+}
+
+/**
+ * NVR-PUSH-AUTOCONF-2620: whether "הגדר את המקליט אוטומטית" can run now (nothing was sent to find out). A v1 firmware that cannot
+ * take the setting is known only when it runs.
+ */
+export interface RecorderPushAutoConfigure {
+  ready: boolean;
+  reason: "host_unfit" | "host_unknown" | "path_too_long" | "port_not_mapped" | "port_unknown" | "writes_off" | null;
+  reasons: ("host_unfit" | "host_unknown" | "path_too_long" | "port_not_mapped" | "port_unknown" | "writes_off")[];
+}
+
+export interface RecorderPushPrevious {
+  configured: boolean;
+  port: number | null;
+}
+
+/**
+ * NVR-PUSH-AUTOCONF-2620: the recorder's alarm-server configuration read back after the write - booleans and numbers only (never
+ * the address or the path).
+ */
+export interface RecorderPushReadback {
+  address_configured: boolean;
+  address_matches: boolean;
+  port: number | null;
+  port_matches: boolean;
+  heartbeat_enabled: boolean | null;
+  heartbeat_s: number | null;
+  enabled: boolean | null;
+  path_supported: boolean;
+  path_matches: boolean | null;
+}
+
 /** What the add-on's push listener has received from this recorder since the process started (counts only). */
 export interface RecorderPushReceived {
   messages: number;
@@ -185,7 +236,7 @@ export interface RecorderPushSetup {
   event_mode: "poll" | "push";
   push_only: boolean | null;
   host: string | null;
-  host_source: "configured" | "detected" | "host_network" | "unknown";
+  host_source: "configured" | "detected" | "supervisor" | "unknown";
   host_fits: boolean;
   host_max: number;
   port: number;
@@ -202,6 +253,8 @@ export interface RecorderPushSetup {
   mapped_port: number | null;
   listening: boolean;
   received: RecorderPushReceived | null;
+  writes_enabled: boolean;
+  auto_configure: RecorderPushAutoConfigure;
 }
 
 export interface RecorderRemoved {
@@ -253,6 +306,7 @@ export interface RecordersRoutes {
   "GET /api/v1/recorders/{recorder_id}/connection": RecorderConnection;
   "POST /api/v1/recorders/{recorder_id}/connection/test": RecorderProbe;
   "GET /api/v1/recorders/{recorder_id}/push-setup": RecorderPushSetup;
+  "POST /api/v1/recorders/{recorder_id}/push-setup/apply": RecorderPushApplied;
   "PUT /api/v1/recorders/{recorder_id}/connection": RecorderConnectionSaved;
   "GET /api/v1/recorders/{recorder_id}/writes": RecorderWrites;
   "PATCH /api/v1/recorders/{recorder_id}/writes": RecorderWrites;

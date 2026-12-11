@@ -2,6 +2,7 @@ import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import './sw-button';
 import './sw-dialog';
+import './recorder-push-apply';
 import { describeError } from '../api/client';
 import { PRIMARY_RECORDER, recorderPushSetup, type RecorderPushSetup } from '../api/recorders';
 import { session } from '../api/session';
@@ -24,6 +25,7 @@ import { hostBlockStyles, ltrStyles } from '../styles/fragments';
  * A host that already read them (nvr-push-setup) hands them over in `setup` and nothing is read again. Anyone else gets the steps
  * without the secret path and "פנה למנהל המערכת". The status lines are the server's (port mapping, listener, events mode, messages
  * received); nothing is guessed. Fires `close`.
+ * NVR-PUSH-AUTOCONF-2620: under the values, "הגדר את המקליט אוטומטית" (recorder-push-apply) does step 3 through Arx instead of by hand.
  */
 @customElement('recorder-push-help')
 export class RecorderPushHelp extends LitElement {
@@ -78,7 +80,9 @@ export class RecorderPushHelp extends LitElement {
         ${this.value('port', tr('פורט'), String(v.port), String(v.port))}
         ${this.value('path', tr('כתובת URL'), this.reveal ? v.path : maskedPath(v.path), v.path)}
         ${this.value('heartbeat', tr('פעימת חיים'), tr('{n} שניות', { n: v.heartbeat_s }), null, false)}
-      </div>`;
+      </div>
+      <recorder-push-apply recorder-id=${this.recorderId} .setup=${v} @push-recheck=${() => void this.load()}
+        @push-writes-goto=${() => this.dispatchEvent(new Event('close'))}></recorder-push-apply>`;
     }
     if (!this.admin) {
       return html`<div class="ask" role="note" data-push-help-ask-admin>${tr('הכתובת והנתיב הסודי מוצגים רק למנהל המערכת. פנה למנהל המערכת.')}</div>`;

@@ -2,6 +2,10 @@ import { expect, test, type Page } from '@playwright/test';
 import { settle } from './helpers/settle';
 import { mockHome, type HomeDataset } from './home-simple-mocks';
 
+// XBROWSER-FIX-2620 (cross-browser run H1): the app's service worker answers requests past page.route in WebKit and Firefox (every
+// mocked API answer was bypassed there); these specs mock the API, so the worker is kept out (Chromium passes either way).
+test.use({ serviceWorkers: 'block' });
+
 // HOME-SIMPLE-2420: the home interface at the three sizes the owner checks (tablet 1280x800, phone 390x844, desktop 1440x900):
 // no control screen scrolls, touch targets of at least 56 px on the tablet (44 on the phone), right-to-left, and no platform or
 // internal word on any screen. Mocked backend (tests/home-simple-mocks.ts); screenshots under docs/changes/evidence/HOME-SIMPLE-2420/.

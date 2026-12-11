@@ -91,9 +91,14 @@ test('the banner is local, read only, and drawn only in the Settings area', () =
   expect(src).not.toMatch(/\b(post|put|del)\(/);
   expect(src).not.toMatch(/localStorage|sessionStorage|indexedDB|material|secret/);
   const app = readFileSync(new URL('../src/shell/sw-app.ts', import.meta.url), 'utf8');
-  const line = app.split('\n').find((l) => l.includes('<sw-bridge-key-banner>')) ?? '';
-  expect(line).toContain("area !== 'system'");
+  // REVIEW-2610-LOWS moved the line into renderBridgeKeyNotice(), whose first guard is the Settings area (RELEASE-2620 gate 2620r1)
+  const start = app.indexOf('private renderBridgeKeyNotice(');
+  expect(start).toBeGreaterThan(0);
+  const body = app.slice(start, app.indexOf('\n  }\n', start));
+  expect(body).toContain('<sw-bridge-key-banner>');
+  expect(body).toContain("area !== 'system'");
   expect(app.match(/<sw-bridge-key-banner>/g)?.length).toBe(1);
+  expect(app.match(/this\.renderBridgeKeyNotice\(/g)?.length).toBe(1);
 });
 
 // WXH4-EMERGENCY-REVOKE-2407: the emergency revocation, its confirm dialog and the reveal with a fresh re-authentication.

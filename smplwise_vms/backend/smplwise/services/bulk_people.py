@@ -467,10 +467,11 @@ def edit_rows(conn: sqlite3.Connection, body: dict[str, Any]) -> list[dict[str, 
 # ---------------------------------------------------------------- the data a row writes
 
 class RowError(Exception):
-    def __init__(self, code: str, fields: Iterable[str] = ()) -> None:
+    def __init__(self, code: str, fields: Iterable[str] = (), stations: Iterable[str] = ()) -> None:
         super().__init__(code)
         self.code = code
         self.fields = list(fields)
+        self.stations = sorted({s for s in stations if isinstance(s, str)})  # AKUVOX-OPEN-2620: the stations behind a read-only refusal (ids)
 
 
 def _same_instant(a: Any, b: Any) -> bool:
@@ -552,11 +553,24 @@ def read_only_now(eng: Any) -> frozenset[str]:
     return akuvox_readonly.read_only_ids(getattr(eng, "settings", None))
 
 
+def unread_now(eng: Any) -> frozenset[str]:
+    """AKUVOX-OPEN-2620 (item 4): the stations of the copy whose capabilities were not read yet, for one dry run (the engine's settings when
+    it has them, else the capabilities cache). Empty on a site whose WisKey never offered the read."""
+    from . import akuvox_readonly
+
+    return akuvox_readonly.unread_ids(getattr(eng, "settings", None))
+
+
+SKIP_REASONS = ("station_read_only", "capabilities_not_read")  # AKUVOX-OPEN-2620 (item 4): the row codes the dry run lists per station
+
+
 def gate_row(auth: ia.Authority, row: dict[str, Any], person: BulkPerson | None, data: dict[str, Any], touched: list[str],
-             *, revision: int | None, read_only: frozenset[str] = frozenset()) -> None:
+             *, revision: int | None, read_only: frozenset[str] = frozenset(), unread: frozenset[str] = frozenset()) -> None:
     """The S11 station-scope gate for one row (raises RowError with the gate's code). AKUVOX-READONLY-2610 (review finding 3): after the
     scope rule, a row whose stations - the ones it names, the groups it touches, the person's own - include a read-only station is refused
-    `station_read_only` (in the dry run and again at the apply: nothing is sent)."""
+    `station_read_only` (in the dry run and again at the apply: nothing is sent). AKUVOX-OPEN-2620 (item 4): the RowError carries those
+    stations, and the dry run (`unread`) refuses a row at a station whose capabilities were not read yet `capabilities_not_read` (the apply
+    leaves that case to the engine port: `not_sent`, retried)."""
     from . import akuvox_readonly
 
     named = [*iw.draft_stations(data), *touched]
@@ -568,8 +582,29 @@ def gate_row(auth: ia.Authority, row: dict[str, Any], person: BulkPerson | None,
     except ApiError as exc:
         raise RowError(API_CODES.get(exc.code, "refused")) from None
     own = ia.person_station_ids(person.superset) if person is not None else []
-    if akuvox_readonly.hits(read_only, [*named, *(own or [])]):
-        raise RowError("station_read_only", ["doors"])
+    hit = akuvox_readonly.hits(read_only, [*named, *(own or [])])
+    if hit:
+        raise RowError("station_read_only", ["doors"], hit)
+    miss = akuvox_readonly.hits(unread, [*named, *(own or [])])
+    if miss:
+        raise RowError("capabilities_not_read", ["doors"], miss)
+
+
+def skipped_stations(rows: list[dict[str, Any]], names: dict[str, str] | None = None) -> list[dict[str, Any]]:
+    """AKUVOX-OPEN-2620 (item 4): the stations a dry run skips for the read-only rule, one entry per station and reason -
+    `{station_id, name, reason: station_read_only | capabilities_not_read, rows: [row numbers]}` - built from the dry run's own rows (ids,
+    a station name from the served copy, row numbers; never a person's value). Sorted by reason, then station id."""
+    names = names or {}
+    out: dict[tuple[str, str], dict[str, Any]] = {}
+    for r in rows:
+        codes = r.get("codes") or []
+        reason = next((c for c in codes if c in SKIP_REASONS), None)
+        if reason is None:
+            continue
+        for sid in r.get("stations") or []:
+            entry = out.setdefault((reason, sid), {"station_id": sid, "name": names.get(sid), "reason": reason, "rows": []})
+            entry["rows"].append(r["row"])
+    return [out[k] for k in sorted(out)]
 
 
 def _visible(auth: ia.Authority, person: BulkPerson | None) -> bool:
@@ -684,6 +719,7 @@ def dry_run(auth: ia.Authority, job: dict[str, Any], eng: BulkEngine) -> tuple[l
     groups = eng.groups(who) if needs_groups else None
     report = {e["row"]: e for e in json.loads(job["report_json"] or "[]")}
     read_only = read_only_now(eng)  # AKUVOX-READONLY-2610: once per dry run
+    unread = unread_now(eng)  # AKUVOX-OPEN-2620 (item 4): once per dry run
     plan: list[dict[str, Any]] = []
     out: list[dict[str, Any]] = []
     for row in rows:
@@ -708,9 +744,11 @@ def dry_run(auth: ia.Authority, job: dict[str, Any], eng: BulkEngine) -> tuple[l
             bad = _person_data_check(data)
             if bad:
                 raise RowError("invalid", bad)
-            gate_row(auth, row, person, data, touched, revision=None, read_only=read_only)
+            gate_row(auth, row, person, data, touched, revision=None, read_only=read_only, unread=unread)
         except RowError as err:
             entry.update(status="error", codes=[err.code], fields=err.fields)
+            if err.stations:
+                entry["stations"] = err.stations  # AKUVOX-OPEN-2620 (item 4): which stations the read-only rule skipped (ids)
             report[n] = {"row": n, "status": "error", "codes": [err.code], "fields": err.fields}
             out.append(entry)
             continue

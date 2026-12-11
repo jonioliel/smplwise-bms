@@ -1,5 +1,8 @@
 import { test, expect } from '@playwright/test';
-import { BUNDLED_PATH, NEW_SIGNATURE_SINCE, formatSize, isAndroidUserAgent, loadAndroidOffer, needsReinstallNote, offerText, parseOffer, supersededNotice } from '../src/arx/android-download';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { BUNDLED_PATH, NEW_SIGNATURE_SINCE, formatSize, isAndroidUserAgent, loadAndroidOffer, needsReinstallNote, offerText, parseOffer, showReinstallNote, supersededNotice } from '../src/arx/android-download';
 
 // Owner request 2026-10-06: the sign-in page's "download the Android app" offer. The user-agent decision over a table of real
 // strings, the parsing of the public answer (an https address, or the add-on's own bundled APK route) and the "no request off Android"
@@ -76,10 +79,11 @@ test('offerText: Hebrew by default, English for an English browser', () => {
 
 test('ANDROID-STAGE-2610: the new-signature note from 2.1.1 on, in Hebrew and English', () => {
   expect(NEW_SIGNATURE_SINCE).toEqual([2, 1, 1]);
-  for (const v of ['2.1.1', '2.1.2', '2.2.0', '3.0.0', '2.10.0', '2.1.10', ' 2.1.1 ', '2.1.1-rc1', '2.1.1 beta']) {
+  // branch review 2620 L5: x.y reads as x.y.0, the way the server reads a label (app_download.version_key)
+  for (const v of ['2.1.1', '2.1.2', '2.2.0', '3.0.0', '2.10.0', '2.1.10', ' 2.1.1 ', '2.1.1-rc1', '2.1.1 beta', '2.2', '3.0', '21.1x']) {
     expect(needsReinstallNote(v), v).toBe(true);
   }
-  for (const v of ['2.1.0', '2.0.2', '1.9.9', '0.9.1', '1.4.2', '', '2.1', 'abc', '21.1x', null, undefined]) {
+  for (const v of ['2.1.0', '2.0.2', '1.9.9', '0.9.1', '1.4.2', '', '2.1', '2.0', 'abc', 'v2.2', null, undefined]) {
     expect(needsReinstallNote(v), String(v)).toBe(false);
   }
   // review M1 (ANDROID-DEFAULT-URL-2610): the note names the affected versions and tells 2.1.1+ users NOT to uninstall
@@ -90,6 +94,28 @@ test('ANDROID-STAGE-2610: the new-signature note from 2.1.1 on, in Hebrew and En
     expect(offerText(lang).reinstall).toContain('2.1.1');
     expect(offerText(lang).reinstall).not.toMatch(/old app|האפליקציה הישנה/);
   }
+});
+
+test('REVIEW-2610-LOWS (review 2.61 L5): an administrator address without a version label still shows the signature note', () => {
+  const url = 'https://files.example.test/SmplWiseArx.apk';
+  // an admin address saved without a version: parsed with version '' and not bundled -> the note (it names the affected versions)
+  const unlabelled = parseOffer({ android: { url } })!;
+  expect(unlabelled).toMatchObject({ version: '', bundled: false });
+  expect(showReinstallNote(unlabelled)).toBe(true);
+  // a label that is not x.y.z (kept by parseOffer) counts as unlabelled
+  expect(showReinstallNote(parseOffer({ android: { url, version: 'latest' } })!)).toBe(true);
+  // a labelled version still decides by needsReinstallNote
+  expect(showReinstallNote({ version: '2.1.2', bundled: false })).toBe(true);
+  expect(showReinstallNote({ version: '2.0.2', bundled: false })).toBe(false);
+  // a bundled file without a version label stays without the note (stage_apk always writes the version)
+  expect(showReinstallNote({ version: '', bundled: true })).toBe(false);
+  // branch review 2620 L5: a two-part label is a version (as on the server), bundled or not
+  expect(showReinstallNote({ version: '2.2', bundled: true })).toBe(true);
+  expect(showReinstallNote({ version: '2.2', bundled: false })).toBe(true);
+  expect(showReinstallNote({ version: '2.0', bundled: false })).toBe(false);
+  // the sign-in page reads the offer through showReinstallNote
+  const login = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '../src/arx/arx-login.ts'), 'utf8');
+  expect(login).toContain('${showReinstallNote(o) ? html`<p class="reinstall"');
 });
 
 test('ANDROID-DEFAULT-URL-2610: the built-in default (https GitHub asset) keeps its size; an admin address never gets one', () => {

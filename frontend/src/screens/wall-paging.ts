@@ -9,7 +9,7 @@
  *     whole frame with bands); a tile that spans several columns keeps `fill` (owner decision 2026-09-27).
  */
 import type { Transport } from '../api/media';
-import { COUNT_STEPS } from './wall-count';
+import { COUNT_STEPS, budgetPageMax } from './wall-count';
 
 /** How many pages `total` items make at `size` per page (always at least one page; size <= 0 = everything on one page). */
 export function pageCount(total: number, size: number): number {
@@ -88,6 +88,13 @@ export function wallTileFit(raw: unknown, span: number): 'cover' | 'contain' | '
   return span > 1 ? 'fill' : wallFitSetting(raw);
 }
 
+/** CAMWALL-FILL-2620 (owner 10.12, "המון שטח מבוזבז בצדדים"): `ui.wall_fill_screen` - "מילוי המסך באריחים" ('true', the default: the desktop
+ * wall's tiles take their whole grid cell, shaped anywhere from 4:3 to 21:9, wall-grid.ts tileBox) or "הצג את כל התמונה" ('false': 16:9
+ * tiles, the look before). Anything but 'false' = on. The phone and the kiosk do not read it. */
+export function wallFillScreen(raw: unknown): boolean {
+  return !(raw === false || String(raw ?? '').trim().toLowerCase() === 'false');
+}
+
 // ---------- CAMWALL-SCALE-2590 part 2: the page maximum, the per-page live budget, the stills-only rule, the kiosk rotation ----------
 
 /** A stored numeric setting (a number or its string) clamped to [min, max]; anything unusable = `def`. */
@@ -105,17 +112,35 @@ export function wallLayoutMax(raw: unknown): number {
 }
 
 /** `media.wall_live_per_page` (0 = follow the channel's cap: a site that raised media.max_live_sessions keeps it - review 08.12) and
- * `media.wall_stills_above` (0 = never) as the wall and the kiosk read them. */
+ * `media.wall_stills_above` (0 = never) as the wall and the kiosk read them. CAMWALL-FILL-2620: the stills-only default is 64 (was 48) - the
+ * wall now offers pages of 56 and 64 within the live budget (owner 10.12), and a page the wall offers for live video must not be a page of
+ * stills by default. A stored value (an administrator's choice) is read as it is; nothing is rewritten. */
 const PAGE_LIVE_DEFAULT = 0;
-const STILLS_ABOVE_DEFAULT = 48;
+const STILLS_ABOVE_DEFAULT = 64;
 
-/** The live tiles one page may hold: the channel's cap (media.max_live_sessions, remote.max_live_streams - effectiveLiveCap) and the
- * per-page budget when one is set, the smaller wins; 0 when the page has more tiles than `media.wall_stills_above` (stills only). */
+/** The live budget of one page before the stills-only rule: the channel's cap (media.max_live_sessions, remote.max_live_streams -
+ * effectiveLiveCap) and the per-page budget when one is set, the smaller wins. */
+export function pageLiveBudget(channelCap: number, perPageRaw: unknown): number {
+  const perPage = settingInt(perPageRaw, PAGE_LIVE_DEFAULT, 0, 64);
+  return Math.max(0, perPage > 0 ? Math.min(channelCap, perPage) : channelCap);
+}
+
+/** The live tiles one page may hold: pageLiveBudget; 0 when the page has more tiles than `media.wall_stills_above` (stills only). */
 export function pageLiveCap(channelCap: number, perPageRaw: unknown, tiles: number, stillsAboveRaw: unknown): number {
   const stillsAbove = settingInt(stillsAboveRaw, STILLS_ABOVE_DEFAULT, 0, 100);
   if (stillsAbove > 0 && tiles > stillsAbove) return 0;
-  const perPage = settingInt(perPageRaw, PAGE_LIVE_DEFAULT, 0, 64);
-  return Math.max(0, perPage > 0 ? Math.min(channelCap, perPage) : channelCap);
+  return pageLiveBudget(channelCap, perPageRaw);
+}
+
+/** CAMWALL-FILL-2620 (owner 10.12, "אי אפשר לבחור ביותר מ־48 מצלמות במסך"): the wall's per-page limits. `max` = the page maximum
+ * (`ui.wall_layout_max`; what "all cameras" pages by, unchanged); `extraMax` = the largest number a page may be chosen at: the maximum,
+ * raised to 56 / 64 while the page's live budget (the footer's "מכסת זרמים") covers them and the stills-only rule does not turn such a
+ * page into stills. Tiles beyond the live budget stay refreshing stills (pageLiveCap, unchanged). */
+export function wallPageMax(layoutMaxRaw: unknown, channelCap: number, perPageRaw: unknown, stillsAboveRaw: unknown): { max: number; extraMax: number } {
+  const max = wallLayoutMax(layoutMaxRaw);
+  const stillsAbove = settingInt(stillsAboveRaw, STILLS_ABOVE_DEFAULT, 0, 100);
+  const budget = pageLiveBudget(channelCap, perPageRaw);
+  return { max, extraMax: budgetPageMax(max, stillsAbove > 0 ? Math.min(budget, stillsAbove) : budget) };
 }
 
 /** A page of more tiles than this never plays the main (high) profile, whatever the choice: 48 tiles are 48 sub streams, not 48 main. */

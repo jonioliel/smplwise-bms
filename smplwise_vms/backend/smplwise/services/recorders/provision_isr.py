@@ -272,8 +272,9 @@ class ProvisionIsrAdapter:
     `auth` ("basic" | "digest", default: detected from the device's 401 challenge), `rtsp_style` ("query" | "path",
     default "query" = the guide's `?chID=` form), `device_kind` ("nvr" | "ipc", default from GetDeviceInfo),
     `osd_names` (bool, default True: read each channel's OSD name), `long_polling_port` (int, default from GetPortConfig),
-    `go2rtc_source` ("ffmpeg" | "rtsp") and `backchannel` (bool, default False: go2rtc sources carry `#backchannel=0`,
-    see `vendor_io.go2rtc_source`)."""
+    `go2rtc_source` ("ffmpeg" | "rtsp"), `backchannel` (bool, default False: go2rtc sources carry `#backchannel=0`,
+    see `vendor_io.go2rtc_source`) and `color_fix` ("auto" | "on" | "off", default auto = on: the ffmpeg source rewrites the
+    stream's colour description to BT.709, COLOR-FLAG-2620, see `vendor_io.color_fix_on`)."""
 
     vendor: ClassVar[str] = VENDOR
 
@@ -569,7 +570,7 @@ class ProvisionIsrAdapter:
         except ApiError as exc:
             if exc.code == "nvr_not_configured":
                 raise
-            return RecorderHealth(online=False, model=None, firmware=None, error=exc.code)
+            return RecorderHealth(online=False, model=None, firmware=None, error=exc.code, reason=error_summary(exc))
         return RecorderHealth(online=True, model=info.get("model"), firmware=info.get("firmware"), error=None)
 
     def list_channels(self) -> list[ChannelInfo]:
@@ -974,10 +975,13 @@ class ProvisionIsrAdapter:
         """(supported, reason) for SetAlarmServerConfig on this device; `before` = parse_alarm_server of its answer."""
         return px.alarm_server_support(self.kind(), set(before.get("fields") or ()), self.supported_apis())
 
-    # test-only: no product caller; used by tests/test_provision_isr_p2.py, tests/test_provision_push_addon.py. Kept (owner decision O10 a, CR-BE-DEAD-CODE-2442).
     def configure_push(self, server: str, port: int, *, heartbeat_s: int = 30, path: str | None = None) -> dict[str, Any]:
         """SetAlarmServerConfig (a device configuration write: needs writes enabled for this recorder). Points the device's
-        alarm push at the add-on's listener; reads the configuration back to verify."""
+        alarm push at the add-on's listener; reads the configuration back to verify. NVR-PUSH-AUTOCONF-2620: the product caller is
+        POST /recorders/{id}/push-setup/apply (services/recorders/provision_push_apply.py). Sent once, never retried; the url
+        (path with the token) is verified too when the device's form has it; a read-back that fails after the Set is an unknown
+        outcome (503 `source_unavailable`, `outcome: unknown`), never "not applied". `readback` = booleans and numbers only (never
+        the address or the path)."""
         if not self.writes_enabled:
             raise ApiError(409, "nvr_not_supported", "כתיבה ל־NVR הזה כבויה עד לאישור.", details={"op": "push_config", "reason": "writes_disabled"})
         before = self._xml("GetAlarmServerConfig", None, px.parse_alarm_server, True)
@@ -990,11 +994,20 @@ class ProvisionIsrAdapter:
         except ValueError as exc:
             raise field_error("הערך אינו מותר.", [str(exc)], code="value_not_allowed", legacy={"field": str(exc)}) from exc
         self._xml("SetAlarmServerConfig", None, body=body, allowed=WRITE_COMMANDS)
-        got = self._xml("GetAlarmServerConfig", None, px.parse_alarm_server, True)
-        ok = (got.get("address") == server and got.get("port") == port and (got.get("heartbeat") is not False)
-              and (got.get("enabled") is not False))
+        try:
+            got = self._xml("GetAlarmServerConfig", None, px.parse_alarm_server, True)
+        except ApiError as exc:
+            raise ApiError(503, "source_unavailable", "ה־NVR קיבל את השינוי אבל לא ניתן לאמת אותו. המצב ייבדק מחדש.", retryable=False,
+                           details={"op": "verify", "cause": exc.code, "outcome": "unknown"}) from exc
+        path_sent = bool(path) and bool(before.get("has_url"))
+        readback = {"address_configured": bool(got.get("configured")), "address_matches": got.get("address") == server,
+                    "port": got.get("port"), "port_matches": got.get("port") == port,
+                    "heartbeat_enabled": got.get("heartbeat"), "heartbeat_s": got.get("heartbeat_s"), "enabled": got.get("enabled"),
+                    "path_supported": bool(before.get("has_url")), "path_matches": (got.get("url") == path) if path_sent else None}
+        ok = (readback["address_matches"] and readback["port_matches"] and (got.get("heartbeat") is not False)
+              and (got.get("enabled") is not False) and readback["path_matches"] is not False)
         return {"applied": ok, "port": got.get("port"), "heartbeat_s": got.get("heartbeat_s"), "path_supported": bool(before.get("has_url")),
-                "previous": {"configured": before.get("configured"), "port": before.get("port")}}
+                "previous": {"configured": before.get("configured"), "port": before.get("port")}, "readback": readback}
 
     # ------------------------------------------------------------------------------------------ smart events
 
@@ -1516,6 +1529,8 @@ def register(*, selectable: bool = False) -> Callable[[], None] | None:
         sel("go2rtc_source", "חיבור go2rtc לווידאו", (("ffmpeg", "דרך ffmpeg (מומלץ למכשיר הזה)"), ("rtsp", "RTSP ישיר")), advanced=True),
         # live 2026-10-31: off (default) adds go2rtc's `#backchannel=0` - with the talk-back request this NVR sends no video
         adv("backchannel", "דיבור דו-כיווני דרך המקליט", "bool"),
+        # COLOR-FLAG-2620 (NMC 10.12): the recorder marks its YCbCr video as GBR; auto (default) = on here, lossless (vendor_io.color_fix_on)
+        sel("color_fix", "תיקון צבעים בזרם", (("auto", "אוטומטי (מומלץ)"), ("on", "מופעל"), ("off", "כבוי")), advanced=True),
         adv("suppress_insecure_warning", "להסתיר את אזהרת החיבור הלא מוצפן", "bool"),
         adv("suppress_tls_warning", "להסתיר את אזהרת התעודה", "bool"),
     )

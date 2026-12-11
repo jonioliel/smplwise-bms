@@ -3,7 +3,7 @@
 /* eslint-disable */
 
 export const en = {
-  // pwa/arx-pwa-prompts.ts: the install / update / connection banners
+  // pwa/arx-pwa-prompts.ts, pwa/arx-pwa-hints.ts: the update / connection banners, the install cards
   'אין חיבור · מוצגים נתונים אחרונים': 'No connection · showing the latest data',
   'החיבור חזר': 'Connection restored',
   'גרסה חדשה של Arx זמינה': 'A new version of Arx is available',

@@ -26,10 +26,11 @@ import {
   type BulkSettings,
   type CsvOperation,
   type DryRunRow,
+  type SkippedStation,
   type VerifiedPreview,
 } from '../api/bulk-people';
 import { blockerKey, canConfirm, expiryText, pageCount, pageOf, resultWords, shouldPoll, verifyMode, POLL_MS } from '../access-control/people-csv-verify-logic';
-import { attention, codesText, editRequest, EMPTY_EDIT, precheckFile, previewCounts, shouldContinue, stepOf, valueText, type EditForm } from '../access-control/bulk-people-logic';
+import { attention, codesText, editRequest, EMPTY_EDIT, precheckFile, previewCounts, shouldContinue, skippedText, stepOf, valueText, type EditForm } from '../access-control/bulk-people-logic';
 import { bt, btDynamic, btLang } from '../i18n/bulk-people';
 import { dateInputLang } from '../api/day-format';
 import { serverNow } from '../api/server-clock'; // FIX-SERVER-CLOCK-2560 (WA-01): the preview's expiry is the server's instant
@@ -58,6 +59,7 @@ export class SwBulkPeopleDialog extends LitElement {
   @state() private settings: BulkSettings | null = null;
   @state() private job: BulkJob | null = null;
   @state() private rows: DryRunRow[] = [];
+  @state() private skipped: SkippedStation[] = []; // AKUVOX-OPEN-2620 (item 4): the stations the dry run skips for the read-only rule
   @state() private busy = false;
   @state() private error = '';
   @state() private note = '';
@@ -194,6 +196,7 @@ export class SwBulkPeopleDialog extends LitElement {
   private async load(): Promise<void> {
     this.job = null;
     this.rows = [];
+    this.skipped = [];
     this.error = '';
     this.note = '';
     this.typed = '';
@@ -319,6 +322,7 @@ export class SwBulkPeopleDialog extends LitElement {
     if (out) {
       this.job = out.job;
       this.rows = out.rows;
+      this.skipped = out.skipped_stations ?? [];
     }
   }
 
@@ -344,6 +348,7 @@ export class SwBulkPeopleDialog extends LitElement {
     const out = await this.run(() => cancelJob(this.job!.id));
     if (out) this.job = null;
     this.rows = [];
+    this.skipped = [];
     this.vp = null;
     this.op = null;
     this.file = null;
@@ -417,6 +422,10 @@ export class SwBulkPeopleDialog extends LitElement {
       return html`<strong>${bt('dry_title')}</strong>
         <div class="chips" data-bulk-preview><span class="chip">${bt('will_create', { n: c.create })}</span><span class="chip">${bt('will_update', { n: c.update })}</span>
           <span class="chip">${bt('unchanged', { n: c.unchanged })}</span><span class="chip">${bt('errors', { n: c.error })}</span></div>
+        ${this.skipped.length
+          ? html`<div class="line warn" data-bulk-skipped><sw-icon name="lock" size=${16}></sw-icon><div><strong>${bt('skip_title')}</strong>
+              ${this.skipped.map((st) => html`<div data-bulk-skipped-station=${st.station_id} data-reason=${st.reason}>${skippedText(st)}</div>`)}</div></div>`
+          : nothing}
         <div class="rows">${this.rows.filter((r) => r.status !== 'unchanged').map((r) => this.previewRow(r))}</div>
         ${writes > 0
           ? this.settings?.system_admin

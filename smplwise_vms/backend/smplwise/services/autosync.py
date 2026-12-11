@@ -357,7 +357,8 @@ def ensure_streams(settings: Settings, conn: sqlite3.Connection, actor: Any | No
             for profile in ("sub", "main"):
                 name = g2.stream_name(cam["recorder_id"], cam["channel"], profile)
                 try:
-                    src = (sources.url(rs, cam["recorder_id"], cam["channel"], profile) if vendor_io.handles(rs)
+                    # COLOR-FLAG-2620: the registry codec picks the colour fix's filter (routers/media.py passes the same)
+                    src = (sources.url(rs, cam["recorder_id"], cam["channel"], profile, live_codec.registry_codecs(cam).get(profile)) if vendor_io.handles(rs)
                            else g2.hikvision_rtsp_url(rs, cam["channel"], profile))
                 except ApiError:
                     if rs is settings:

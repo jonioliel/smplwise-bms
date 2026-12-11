@@ -186,7 +186,7 @@ test.describe('PWA shell (CR-008 P3)', () => {
         return e.defaultPrevented;
       });
     expect(await fire(), 'the browser mini-infobar is suppressed; our banner decides').toBe(true);
-    const banner = page.locator('arx-pwa-prompts [data-pwa-install]');
+    const banner = page.locator('arx-pwa-hints [data-pwa-install]');
     await expect(banner).toBeVisible();
     await expect(banner).toContainText('התקן את Arx');
     await shot(page, 'install-banner', info.project.name);
@@ -217,7 +217,7 @@ test.describe('PWA shell (CR-008 P3)', () => {
     });
     const page = await ctx.newPage();
     await page.goto('/');
-    const hint = page.locator('arx-pwa-prompts [data-pwa-ios]');
+    const hint = page.locator('arx-pwa-hints [data-pwa-ios]');
     await expect(hint).toBeVisible();
     await expect(hint).toContainText('הוספה למסך הבית');
     await shot(page, 'ios-hint', info.project.name);
@@ -254,8 +254,8 @@ test.describe('PWA shell (CR-008 P3)', () => {
     await page.goto('/');
     await page.waitForFunction(() => !!customElements.get('arx-pwa-prompts'));
     await page.waitForTimeout(300);
-    await expect(page.locator('arx-pwa-prompts [data-pwa-ios]')).toBeHidden();
-    await expect(page.locator('arx-pwa-prompts [data-pwa-install]')).toBeHidden();
+    await expect(page.locator('arx-pwa-hints [data-pwa-ios]')).toBeHidden();
+    await expect(page.locator('arx-pwa-hints [data-pwa-install]')).toBeHidden();
     // the notifications tab no longer needs the "install first" hint: push works in the installed app (a denied
     // browser permission is a separate, unrelated state - this only checks the iOS "install it first" branch)
     await page.goto('/#/system/notifications?section=chan');
@@ -312,10 +312,12 @@ test.describe('PWA shell (CR-008 P3)', () => {
       const messages: unknown[] = [];
       (window as unknown as { __swMessages: unknown[] }).__swMessages = messages;
       const target = new EventTarget();
+      // XBROWSER-FIX-2620: a new release is a waiting worker that is NOT the active one (the one that controls the page)
+      const active = { postMessage: () => undefined };
       const worker = { postMessage: (m: unknown) => messages.push(m) };
-      const registration = { waiting: worker, installing: null, active: worker, addEventListener: () => undefined, update: async () => undefined };
+      const registration = { waiting: worker, installing: null, active, addEventListener: () => undefined, update: async () => undefined };
       const container = {
-        controller: worker,
+        controller: active,
         ready: Promise.resolve(registration),
         register: async () => registration,
         getRegistration: async () => registration,
@@ -334,6 +336,68 @@ test.describe('PWA shell (CR-008 P3)', () => {
       page.waitForEvent('load'),
       page.evaluate(() => (navigator.serviceWorker as unknown as { dispatchEvent: (e: Event) => void }).dispatchEvent(new Event('controllerchange'))),
     ]);
+  });
+
+  // XBROWSER-FIX-2620 (cross-browser run of 2.61.0, D2): Firefox showed the update card on a FRESH load now and then - during the first
+  // install the page saw a waiting worker and a controller together for a moment, and the flag latched. A stubbed first install that
+  // shows exactly that moment: the page loaded uncontrolled, the registration has a waiting worker and the controller is already set.
+  // No card; the take-over (controllerchange, nothing waiting) leaves none; a real release found later (updatefound -> installed, a new
+  // worker waiting behind the active one) does show it.
+  test('first install: a waiting worker seen with the controller is no release; a later new worker is (stubbed registration)', async ({ page }) => {
+    await page.addInitScript(() => {
+      const target = new EventTarget();
+      const regEvents = new EventTarget();
+      const first = Object.assign(new EventTarget(), { state: 'installed', postMessage: () => undefined });
+      const registration = {
+        waiting: first as unknown,
+        installing: null as unknown,
+        active: null as unknown,
+        addEventListener: (type: string, cb: EventListenerOrEventListenerObject) => regEvents.addEventListener(type, cb),
+        update: async () => undefined,
+      };
+      const container = {
+        controller: null as unknown,
+        ready: Promise.resolve(registration),
+        // the race: by the time register() resolves, the first worker already claimed the page while the registration still lists it as waiting
+        register: async () => {
+          container.controller = first;
+          return registration;
+        },
+        getRegistration: async () => registration,
+        addEventListener: (type: string, cb: EventListenerOrEventListenerObject) => target.addEventListener(type, cb),
+        removeEventListener: (type: string, cb: EventListenerOrEventListenerObject) => target.removeEventListener(type, cb),
+        dispatchEvent: (e: Event) => target.dispatchEvent(e),
+      };
+      Object.defineProperty(window.navigator, 'serviceWorker', { value: container, configurable: true });
+      (window as unknown as { __sw: unknown }).__sw = {
+        settle() {
+          registration.waiting = null;
+          registration.active = first;
+          target.dispatchEvent(new Event('controllerchange'));
+        },
+        release() {
+          const next = Object.assign(new EventTarget(), { state: 'installing', postMessage: () => undefined });
+          registration.installing = next;
+          regEvents.dispatchEvent(new Event('updatefound'));
+          registration.installing = null;
+          registration.waiting = next;
+          next.state = 'installed';
+          next.dispatchEvent(new Event('statechange'));
+        },
+      };
+    });
+    await page.goto('/');
+    await page.waitForFunction(() => !!customElements.get('arx-pwa-prompts'));
+    const card = page.locator('arx-pwa-prompts [data-pwa-update]');
+    // the app registered (the stub's register() set the controller): only then is "no card" a real answer
+    await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller), { timeout: 10_000 }).toBe(true);
+    await page.waitForTimeout(400);
+    await expect(card, 'a fresh load shows no update card').toHaveCount(0);
+    await page.evaluate(() => (window as unknown as { __sw: { settle: () => void } }).__sw.settle());
+    await page.waitForTimeout(300);
+    await expect(card, 'the first take-over shows none either').toHaveCount(0);
+    await page.evaluate(() => (window as unknown as { __sw: { release: () => void } }).__sw.release());
+    await expect(card, 'a new worker waiting behind the active one is a release').toBeVisible({ timeout: 10_000 });
   });
 
   test('notification click opens the deep link under the app base', async ({ page, context }) => {

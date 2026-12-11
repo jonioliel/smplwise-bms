@@ -265,6 +265,8 @@ def _switch(conn: sqlite3.Connection, module: str) -> bool | None:
 
 # ------------------------------------------------------------------------------------------------------------- modules
 
+from .health_levels import level_of  # noqa: E402 - HEALTH-WARN-2620: `level` (ok | warning | error) beside every status
+
 _ORDER = {"error": 3, "warn": 2, "ok": 1, "off": 0}
 
 
@@ -288,7 +290,7 @@ def modules_view(checks: list[dict[str, Any]], conn: sqlite3.Connection | None, 
     by_module: dict[str, list[dict[str, Any]]] = {m: [] for m in MODULE_IDS}
     for c in checks:
         by_module[module_of(str(c.get("id") or ""))].append({"id": c.get("id"), "label": c.get("label"), "status": c.get("status"),
-                                                             "detail": c.get("detail")})
+                                                             "level": level_of(c.get("status")), "detail": c.get("detail")})
     out: list[dict[str, Any]] = []
     with BOOT._lock:
         marks = dict(BOOT.marks)
@@ -317,7 +319,7 @@ def modules_view(checks: list[dict[str, Any]], conn: sqlite3.Connection | None, 
         if status != "off" and not started and running:
             seen = min(_SEEN[f"{mid}.{w['id']}"][1] for w in running)
             started, how = seen, "seen"
-        out.append({"id": mid, "status": status, "on": switch, "active_since": iso_utc(started) if started and status != "off" else None,
+        out.append({"id": mid, "status": status, "level": level_of(status), "on": switch, "active_since": iso_utc(started) if started and status != "off" else None,
                     "since_kind": how if status != "off" else None, "checks": by_module[mid], "workers": rows})
     return out
 
@@ -442,6 +444,7 @@ def build(settings: Any, conn: sqlite3.Connection, report: dict[str, Any], *, fr
         "checked_at": iso_utc(now),
         "uptime_s": int(now - BOOT.process_started),
         "status": report.get("status"),
+        "level": level_of(report.get("status")),  # HEALTH-WARN-2620
         "modules": modules_view(report.get("checks") or [], conn, now=now),
         "boot": {**BOOT.view(), "history": list(reversed(history))},
         "ha": ha_view(settings, fresh=fresh, now=now),

@@ -88,6 +88,9 @@ class PlaybackSession:
     # CR-024 experimental cross-recorder sync: the recorder's clock minus this server's (s); the RTSP request asks for
     # [start + offset, end + offset] in `tz_name`, the recorder's own zone. 0 everywhere else (the proven path).
     clock_offset_s: float = 0.0
+    # COLOR-FLAG-2620: the recording's codec family (the camera registry's main profile: the recorder records the main stream), which
+    # picks the colour fix's bitstream filter of a Provision-ISR playback source; None = unknown, no filter
+    codec: str | None = None
     # PLAYBACK-SCRUB-2341: the open relay socket per generation, the per-session seek lock and the seek times of the last minute
     relays: dict[int, RelayHandle] = field(default_factory=dict)
     seek_lock: threading.Lock = field(default_factory=threading.Lock)
@@ -184,7 +187,7 @@ def _create_stream(settings: Settings, session: PlaybackSession, start: dt.datet
     from .recorders import vendor_io
 
     if vendor_io.handles(rs):
-        src = vendor_io.go2rtc_source(rs, src)  # CR-025 live finding: go2rtc plays this NVR through its ffmpeg source
+        src = vendor_io.go2rtc_source(rs, src, session.codec)  # CR-025 live finding: go2rtc plays this NVR through its ffmpeg source
     # CR-GO2RTC-ADAPTER-2436 (review 03 F03): a generation's name is new by construction - written without listing go2rtc first
     create = getattr(client, "create_stream", None) or client.ensure_stream
     _OWNED.note_written(name)
@@ -207,6 +210,13 @@ def _delete_stream(settings: Settings, name: str) -> None:
         log.warning("could not delete playback stream %s: %s", name, exc.code)
 
 
+def _recording_codec(camera: Any) -> str | None:
+    """COLOR-FLAG-2620: the codec family of the camera's main profile in the registry (`h264` | `h265` | None)."""
+    from .live_codec import registry_codecs
+
+    return registry_codecs(camera).get("main")
+
+
 def create(settings: Settings, principal: Any, camera: Any, start: dt.datetime, segment_end: dt.datetime, tz_name: str, cap: int,
            clock_offset_s: float = 0.0) -> PlaybackSession:
     with REGISTRY.lock:
@@ -225,6 +235,7 @@ def create(settings: Settings, principal: Any, camera: Any, start: dt.datetime, 
             tz_name=tz_name,
             recorder_id=str(camera["recorder_id"]) if "recorder_id" in camera.keys() else "nvr-1",
             clock_offset_s=float(clock_offset_s or 0),
+            codec=_recording_codec(camera),
         )
         REGISTRY.sessions[session.id] = session
     try:

@@ -47,6 +47,9 @@ class RecorderHealth:
     firmware: str | None
     error: str | None  # an ApiError code
     clock_drift_s: float | None = None
+    # HEALTH-WARN-2620: the log-safe reason of a failure (the command and the exception class or device code, never an address),
+    # when the adapter knows it - e.g. "source_unavailable (GetDeviceInfo, ConnectTimeout)"
+    reason: str | None = None
 
 
 @dataclass(frozen=True)

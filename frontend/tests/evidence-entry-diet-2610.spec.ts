@@ -4,7 +4,7 @@ import { test, expect } from '@playwright/test';
 // - the settings navigation column (screens/system-nav.ts) is no longer in the entry chunk: a הגדרות page fetches its chunk
 //   (assets/settings-chrome-*.js) and draws the column once it landed; the home screen never fetches it;
 // - when that chunk cannot load (an add-on update under an open tab: the old hashed chunk is gone) the column's place shows a visible
-//   failed state with "רענן את הדף", the settings page itself still renders, and nothing throws.
+//   failed state ("נסו שוב", then "רענן את הדף" - REVIEW-2610-LOWS), the settings page itself still renders, and nothing throws.
 //   npx playwright test tests/evidence-entry-diet-2610.spec.ts --workers=1
 
 const CHUNK = /\/assets\/settings-chrome-[\w-]{8}\.js$/;
@@ -34,7 +34,7 @@ test.describe('ENTRY-DIET-2610', () => {
     expect(errors).toEqual([]);
   });
 
-  test('a settings chrome chunk that cannot load shows "רענן את הדף" in the column\'s place; the page still renders', async ({ page }, info) => {
+  test('a settings chrome chunk that cannot load shows its failed state in the column\'s place; the page still renders', async ({ page }, info) => {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.route(CHUNK, (route) => route.fulfill({ status: 404, contentType: 'text/plain', body: 'gone' }));
@@ -43,7 +43,8 @@ test.describe('ENTRY-DIET-2610', () => {
     const failed = page.locator('sw-app [data-settings-nav-failed]');
     await expect(failed).toBeVisible();
     await expect(failed).toHaveAttribute('heading', 'ניווט ההגדרות לא נטען');
-    await expect(failed.locator('sw-button')).toHaveText('רענן את הדף');
+    // REVIEW-2610-LOWS: the first action retries the chunk without a reload; "רענן את הדף" follows a failed retry (evidence-review-2610-lows)
+    await expect(failed.locator('sw-button')).toHaveText('נסו שוב');
     await expect(page.locator('sw-app system-nav')).toHaveCount(0);
     // the page itself is there, beside (wide) or under (narrow) the failed column
     const screen = page.locator('sw-app main > .screen[data-settings] > :not(.settings-nav-failed)').first();

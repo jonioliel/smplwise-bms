@@ -24,12 +24,15 @@ def test_health_report_shape_statuses_and_permissions(settings):
     assert checks["storage"]["status"] in ("ok", "warn", "error") and checks["storage"]["meta"]["total"] > 0 and "פנוי" in checks["storage"]["detail"]
     for dev in ("nvr", "go2rtc", "ha_sync", "events_ingest"):
         assert checks[dev]["status"] == "warn" and checks[dev]["meta"].get("configured") is False, dev
-    assert checks["backups"]["status"] == "error" and checks["backups"]["meta"]["count"] == 0
+    # HEALTH-WARN-2620: no backup yet is a warning (nothing stops working), with its level beside the status
+    assert checks["backups"]["status"] == "warn" and checks["backups"]["level"] == "warning" and checks["backups"]["meta"]["count"] == 0
+    assert all(x["level"] == {"ok": "ok", "off": "ok", "warn": "warning", "error": "error"}[x["status"]] for x in body["checks"])
     def worst(checks_list):
         st = [c["status"] for c in checks_list]
         return "error" if "error" in st else "warn" if "warn" in st else "ok"
 
-    assert body["status"] == worst(body["checks"]) == "error", "the worst check drives the overall status"
+    assert body["status"] == worst(body["checks"]), "the worst check drives the overall status"
+    assert body["level"] == {"ok": "ok", "warn": "warning", "error": "error"}[body["status"]]
     # a backup makes that check green (and the overall status is then the worst of the rest)
     assert c.post("/api/v1/backups", json={"note": "health"}).status_code == 201
     body2 = c.get("/api/v1/health/report").json()
