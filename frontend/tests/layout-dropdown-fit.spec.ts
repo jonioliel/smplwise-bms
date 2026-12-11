@@ -16,6 +16,7 @@ import { skinsUnderTest } from './helpers/frozen-skins';
 // no label on its keys (evidence-mobile-wall-kiosk.spec.ts guards it).
 // No backend: the app (dev server or preview), the API answered by page.route. DROPDOWNFIT_SHOT_DIR=<dir> (+ DROPDOWNFIT_SHOT_NAME) also writes a PNG at 411 px; DROPDOWNFIT_SHOT_ONLY=1 only takes it.
 const WIDTHS = [320, 360, 411, 1280];
+const CAMS = 14;
 const SKINS = skinsUnderTest(['crystal', 'bubble']);
 const GIF = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
 
@@ -33,12 +34,14 @@ async function mock(page: Page, size: string) {
       });
     }
     if (p === 'cameras') {
-      const cameras = Array.from({ length: 6 }, (_, i) => ({
-        id: `c${i + 1}`, recorder_id: i < 3 ? 'r1' : 'r2', channel: i + 1, name: `מצלמה ${i + 1}`, name_source: 'nvr', alias: null, enabled: true, sort_order: i, grid_col_span: 1, main_track: 1, sub_track: 2,
+      // CAMWALL-REDESIGN-2630: 14 cameras on two recorders - the phone bar's labelled mode has the area and the per-page pickers to fit
+      // (the columns moved into "עוד"; a wall of 12 or fewer cameras has no per-page choice)
+      const cameras = Array.from({ length: CAMS }, (_, i) => ({
+        id: `c${i + 1}`, recorder_id: i < 7 ? 'r1' : 'r2', channel: i + 1, name: `מצלמה ${i + 1}`, name_source: 'nvr', alias: null, enabled: true, sort_order: i, grid_col_span: 1, main_track: 1, sub_track: 2,
         status: 'online', last_seen_at: null, can_view_live: false,
         encoding: { main: { codec: 'H.264', webrtc: 'ok' }, sub: { codec: 'H.264', webrtc: 'ok' } },
       }));
-      return json({ cameras, recorder: null, can_sync: false, media: {} });
+      return json({ cameras, recorder: null, recorders: [{ id: 'r1', name: 'מקליט ראשי' }, { id: 'r2', name: 'מקליט חניון' }], can_sync: false, media: {} });
     }
     if (p === 'settings') {
       return json({
@@ -125,7 +128,8 @@ async function openWall(page: Page, skin: string, width: number, size = 'md') {
   await page.setViewportSize({ width, height: width > 1000 ? 900 : 844 });
   await page.goto(`./?design=a&skin=${skin}&scheme=light#/live/wall`);
   await page.waitForSelector('live-wall');
-  await expect(page.locator('live-wall sw-camera-tile[data-cam]')).toHaveCount(6);
+  // a page of 12 (a phone) or all 14 - the count is not what this spec measures
+  await expect.poll(() => page.locator('live-wall sw-camera-tile[data-cam]').count()).toBeGreaterThanOrEqual(12);
   await page.waitForTimeout(700);
   await settle(page);
 }
@@ -159,7 +163,8 @@ for (const skin of SKINS) {
         const alike = controls.filter((c) => !c.name.startsWith('TOUCH') && c.group === group);
         if (new Set(alike.map(key)).size > 1) problems.push(`${skin} ${w}px: the capsules differ (${group}): ${alike.map((c) => `${c.name} [${key(c)}]`).join('  vs  ')}`);
       }
-      if (w >= 768) expect(controls.filter((c) => c.group === 'toolbar').length, `${w}px: the toolbar's compact capsules`).toBeGreaterThanOrEqual(2);
+      // CAMWALL-REDESIGN-2630: the wall's toolbar keeps one capsule dropdown (the area); the per-page count is a row of keys and the rest is in "עוד"
+      if (w >= 768) expect(controls.filter((c) => c.group === 'toolbar').length, `${w}px: the toolbar's compact capsule`).toBeGreaterThanOrEqual(1);
       const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       if (over > 0) problems.push(`${skin} ${w}px: horizontal page overflow ${over}px`);
       if (w === 411) await shot(page, skin);

@@ -92,6 +92,16 @@ async function expectNoScroll(page: Page) {
   const g = await page.evaluate(() => ({ y: document.scrollingElement!.scrollHeight - innerHeight, x: document.documentElement.scrollWidth - document.documentElement.clientWidth, h: innerHeight, w: innerWidth }));
   expect(g.y, 'no page scroll').toBeLessThanOrEqual(1);
   expect(g.x, 'no sideways scroll').toBeLessThanOrEqual(0);
+  // the shell's main area and the screen itself do not scroll either (the NOSCROLL-297 probe), and the side cards end inside the window
+  const inner = await page.evaluate(() => {
+    const main = document.querySelector('sw-app')?.shadowRoot?.querySelector('main');
+    const wall = main?.querySelector('live-wall') as HTMLElement | null;
+    const over = (el: Element | null | undefined) => (el ? el.scrollHeight - el.clientHeight : 0);
+    const sides = [...(wall?.shadowRoot?.querySelectorAll('sw-card.side') ?? [])].map((c) => c.getBoundingClientRect().bottom);
+    return { main: over(main), wall: over(wall), side: sides.length ? Math.max(...sides) : 0 };
+  });
+  expect(Math.max(inner.main, inner.wall), 'the shell and the wall do not scroll').toBeLessThanOrEqual(1);
+  expect(inner.side, 'a side card ends inside the window').toBeLessThanOrEqual(g.h + 0.5);
   const tiles = await page.locator('live-wall sw-camera-tile[data-cam]').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => ({ t: r.top, b: r.bottom, l: r.left, r: r.right, w: r.width, h: r.height })));
   for (const t of tiles) {
     expect(t.b, 'the tile inside the window').toBeLessThanOrEqual(g.h + 0.5);
@@ -341,6 +351,7 @@ test.describe('CAMWALL-REDESIGN-2630: the wall', () => {
     await expect(page.locator('live-wall sw-camera-tile[data-cam]')).toHaveCount(12);
     await expect(page.locator('live-wall [data-wall-phone-bar]')).toBeVisible();
     await expect(page.locator('live-wall [data-wall-pager][data-place="below"]')).toBeVisible();
+    await stable(page);
     await expectNoScroll(page);
     const keys = await page.locator('live-wall [data-wall-phone-bar] > *').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0).map((r) => r.top + r.height / 2));
     expect(Math.max(...keys) - Math.min(...keys), 'one row of keys').toBeLessThanOrEqual(6);

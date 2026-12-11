@@ -929,6 +929,8 @@ export class LiveWall extends LitElement {
     }
     sw-card.side {
       flex: none;
+      /* the card's padding and border are inside the wall's height (the card is content-box by default: 30 px over the grid's room) */
+      box-sizing: border-box;
       inline-size: var(--cw-side);
       block-size: var(--wall-h, auto);
       overflow: hidden;
@@ -1444,9 +1446,11 @@ export class LiveWall extends LitElement {
     const below = reserveBelow(gridBox.bottom, after);
     // sw-page's own static padding-block-end (src/components/sw-page.ts) - a fixed, known constant, not a guess about content that can
     // vary; the full-wall mode has no sw-page, only its own padding (CAMWALL-SCALE-2590)
-    const hostBottomPad = this.full ? FULL_PAD : 24;
-    // CAMWALL-REDESIGN-2630 (no page scroll on a phone either): the phone's bottom navigation floats over the page - the wall ends above it
-    const h = Math.round(window.innerHeight - gridBox.top - below - Math.max(hostBottomPad, this.full ? 0 : this.bottomNavReserve()));
+    // (12 px 12 px 16 px on a phone)
+    const hostBottomPad = this.full ? FULL_PAD : this.phone.matches ? 16 : 24;
+    // CAMWALL-REDESIGN-2630 (no page scroll on a phone either): the shell's main area ends at the phone's bottom navigation - the wall and the
+    // page's own bottom padding end above it (measured on a Pixel 7: the shell scrolled 5-8 px when the padding was not counted)
+    const h = Math.round(window.innerHeight - gridBox.top - below - hostBottomPad - (this.full ? 0 : this.bottomNavReserve()));
     if (w !== this.box.w || h !== this.box.h) this.box = { w, h };
   };
 
@@ -1456,7 +1460,7 @@ export class LiveWall extends LitElement {
     const root = this.getRootNode() as ShadowRoot | Document;
     const under = root.elementsFromPoint?.(window.innerWidth / 2, window.innerHeight - 6) ?? [];
     const nav = under.find((el) => el !== this && !this.contains(el) && (el.localName === 'nav' || getComputedStyle(el).position === 'fixed'));
-    return nav ? Math.max(0, window.innerHeight - nav.getBoundingClientRect().top) + 8 : 0;
+    return nav ? Math.max(0, window.innerHeight - nav.getBoundingClientRect().top) : 0;
   }
 
   /** Columns and tile width that make the tiles biggest inside w × h; null when not measured. `spans` is
