@@ -152,6 +152,7 @@ test.describe('CAMWALL-REDESIGN-2630 step 4: previous / next by the keyboard and
     await openCamera(page, 'c5');
     await cam(page).locator('[data-camera-settings]').click();
     await expect(cam(page).locator('sw-drawer[data-camera-drawer] [data-camera-settings-body]')).toBeVisible();
+    await settle(page); // the drawer's opening animation ends before the fact tile is measured
     // the design pass: a fact tile is one box (the older rows' own fill and 40 px boxes no longer reach its name and value)
     const fact = await cam(page).locator('[data-camera-facts] dd').first().evaluate((el) => { const s = getComputedStyle(el); return { bg: s.backgroundColor, h: el.getBoundingClientRect().height }; });
     expect(fact.bg).toBe('rgba(0, 0, 0, 0)');

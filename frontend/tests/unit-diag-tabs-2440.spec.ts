@@ -147,7 +147,12 @@ test('a tab is drawn only after its chunk landed; a failed fetch offers a retry'
 // rows' settings: screens/system-brand-installer.ts +6.5 kB (LOGO-INSTALLER-2590, the installer logo's placement), screens/
 // system-diagnostics.ts +6.1 kB (CAMWALL-SCALE-2590 wall page budget, WEBRTC-REACH-2590 "WebRTC outside the site" section) and api/
 // brand.ts +0.2 kB. New budget: the measured size plus about five percent (docs/changes/RELEASE-2590-ALL.md, runner prep).
-const OWN_BUDGET = 575_000;
+// RELEASE-2630-ALL (11.12, gate 2630r1): 41 modules, 591,609 B (v2.62.0: 40 modules, 564,839 B) - no card back in the chunk. The
+// screen's wall rows (CAMWALL-REDESIGN-2630) import DENSITY_STEPS / eventMarkMinutes / flagSetting / wallModeOf from screens/
+// wall-layout.ts, which brings wall-layout.ts (+15.8 kB) and wall-filter.ts (+5.7 kB) into the chunk; screens/system-diagnostics.ts
+// +6.7 kB (the new wall rows); components/recorder-push-help-lazy.ts (-1.3 kB) moved to the entry chunk (notify-center imports it,
+// RECORDER-ALERT-LINK-2630). New budget: the measured size plus about five percent (docs/changes/RELEASE-2630-ALL.md section 6.3).
+const OWN_BUDGET = 621_000;
 
 test('source-size budget of the settings screen\'s own chunk', () => {
   const eager = closure(['main.ts']);
