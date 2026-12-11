@@ -191,9 +191,9 @@
     }
    }
   },
-  "akuvox_success_facts_of_the_wrong_type": {
+  "akuvox_unknown_ack_of_the_wrong_type": {
    "provider": "akuvox",
-   "note": "wrong types are null, never guessed",
+   "note": "an acknowledgement of the wrong type (1) is a contract violation (lead, 11.12): unknown, the relay held - never the neutral `received`",
    "frame": {
     "success": true,
     "result": {
@@ -201,6 +201,75 @@
      "outcome": "completed",
      "verification": {
       "station_acknowledged": 1,
+      "relay_state_before": "0",
+      "relay_state_after": 2,
+      "relay_returned_to_initial_state": "true"
+     }
+    }
+   },
+   "expect": {
+    "status": 504,
+    "code": "intercom_outcome_unknown",
+    "outcome": "unknown",
+    "wiskey_code": "invalid_response"
+   }
+  },
+  "akuvox_unknown_ack_one": {
+   "provider": "akuvox",
+   "note": "`station_acknowledged: 1` beside otherwise agreeing facts (lead, 11.12): unknown",
+   "frame": {
+    "success": true,
+    "result": {
+     "accepted": true,
+     "outcome": "completed",
+     "verification": {
+      "station_acknowledged": 1,
+      "relay_state_before": 0,
+      "relay_state_after": 0,
+      "relay_returned_to_initial_state": true
+     }
+    }
+   },
+   "expect": {
+    "status": 504,
+    "code": "intercom_outcome_unknown",
+    "outcome": "unknown",
+    "wiskey_code": "invalid_response"
+   }
+  },
+  "akuvox_unknown_ack_string_false": {
+   "provider": "akuvox",
+   "note": "`station_acknowledged: \"false\"` (a string) (lead, 11.12): unknown",
+   "frame": {
+    "success": true,
+    "result": {
+     "accepted": true,
+     "outcome": "accepted",
+     "verification": {
+      "station_acknowledged": "false",
+      "relay_state_before": 0,
+      "relay_state_after": 0,
+      "relay_returned_to_initial_state": true
+     }
+    }
+   },
+   "expect": {
+    "status": 504,
+    "code": "intercom_outcome_unknown",
+    "outcome": "unknown",
+    "wiskey_code": "invalid_response"
+   }
+  },
+  "akuvox_success_relay_facts_of_the_wrong_type": {
+   "provider": "akuvox",
+   "note": "relay facts of the wrong type beside a true acknowledgement: null, never guessed; `completed` is not shown, so `accepted`",
+   "frame": {
+    "success": true,
+    "result": {
+     "accepted": true,
+     "outcome": "completed",
+     "verification": {
+      "station_acknowledged": true,
       "relay_state_before": "0",
       "relay_state_after": 2,
       "relay_returned_to_initial_state": "true"
@@ -216,7 +285,7 @@
      "accepted": true,
      "outcome": "accepted",
      "verification": {
-      "station_acknowledged": null,
+      "station_acknowledged": true,
       "relay_state_before": null,
       "relay_state_after": null,
       "relay_returned_to_initial_state": null
@@ -224,9 +293,9 @@
     }
    }
   },
-  "akuvox_success_outcome_not_documented": {
+  "akuvox_unknown_outcome_not_documented": {
    "provider": "akuvox",
-   "note": "an outcome WisKey has not documented reads `accepted`",
+   "note": "an outcome WisKey has not documented (review H1): unknown, the relay held - never read as accepted",
    "frame": {
     "success": true,
     "result": {
@@ -241,18 +310,143 @@
     }
    },
    "expect": {
-    "status": 200,
-    "code": null,
-    "outcome": "ok",
-    "level": "accepted",
-    "release": {
+    "status": 504,
+    "code": "intercom_outcome_unknown",
+    "outcome": "unknown",
+    "wiskey_code": "invalid_response"
+   }
+  },
+  "akuvox_unknown_outcome_release_unconfirmed": {
+   "provider": "akuvox",
+   "note": "`release_unconfirmed` as an outcome beside `accepted: true` (review H1): the owner's rule - unknown, never success",
+   "frame": {
+    "success": true,
+    "result": {
      "accepted": true,
-     "outcome": "accepted",
+     "outcome": "release_unconfirmed"
+    }
+   },
+   "expect": {
+    "status": 504,
+    "code": "intercom_outcome_unknown",
+    "outcome": "unknown",
+    "wiskey_code": "invalid_response"
+   }
+  },
+  "akuvox_unknown_outcome_unrecognized_string": {
+   "provider": "akuvox",
+   "note": "another undocumented outcome string, without facts (review H1): unknown",
+   "frame": {
+    "success": true,
+    "result": {
+     "accepted": true,
+     "outcome": "pending"
+    }
+   },
+   "expect": {
+    "status": 504,
+    "code": "intercom_outcome_unknown",
+    "outcome": "unknown",
+    "wiskey_code": "invalid_response"
+   }
+  },
+  "akuvox_unknown_outcome_null": {
+   "provider": "akuvox",
+   "note": "an `outcome` key that is present but null (review H1): not a documented outcome - unknown",
+   "frame": {
+    "success": true,
+    "result": {
+     "accepted": true,
+     "outcome": null,
      "verification": {
       "station_acknowledged": true,
       "relay_state_before": 0,
       "relay_state_after": 0,
       "relay_returned_to_initial_state": true
+     }
+    }
+   },
+   "expect": {
+    "status": 504,
+    "code": "intercom_outcome_unknown",
+    "outcome": "unknown",
+    "wiskey_code": "invalid_response"
+   }
+  },
+  "akuvox_unknown_station_not_acknowledged": {
+   "provider": "akuvox",
+   "note": "`station_acknowledged: false` beside `accepted: true` (review H1): the station did not confirm receipt - unknown",
+   "frame": {
+    "success": true,
+    "result": {
+     "accepted": true,
+     "outcome": "accepted",
+     "verification": {
+      "station_acknowledged": false,
+      "relay_state_before": 0,
+      "relay_state_after": null,
+      "relay_returned_to_initial_state": null
+     }
+    }
+   },
+   "expect": {
+    "status": 504,
+    "code": "intercom_outcome_unknown",
+    "outcome": "unknown",
+    "wiskey_code": "invalid_response"
+   }
+  },
+  "akuvox_unknown_not_acknowledged_without_outcome": {
+   "provider": "akuvox",
+   "note": "`station_acknowledged: false` and no `outcome` (review H1): unknown",
+   "frame": {
+    "success": true,
+    "result": {
+     "accepted": true,
+     "verification": {
+      "station_acknowledged": false,
+      "relay_state_before": 0,
+      "relay_state_after": 0,
+      "relay_returned_to_initial_state": true
+     }
+    }
+   },
+   "expect": {
+    "status": 504,
+    "code": "intercom_outcome_unknown",
+    "outcome": "unknown",
+    "wiskey_code": "invalid_response"
+   }
+  },
+  "akuvox_success_acknowledgement_not_reported": {
+   "provider": "akuvox",
+   "note": "`station_acknowledged: null` (review H1): WisKey accepted the command, the station's acknowledgement is not known - the older neutral wording",
+   "frame": {
+    "success": true,
+    "result": {
+     "accepted": true,
+     "outcome": "accepted",
+     "verification": {
+      "station_acknowledged": null,
+      "relay_state_before": null,
+      "relay_state_after": null,
+      "relay_returned_to_initial_state": null
+     }
+    }
+   },
+   "expect": {
+    "status": 200,
+    "code": null,
+    "outcome": "ok",
+    "level": "received",
+    "release": {
+     "accepted": true,
+     "outcome": "accepted",
+     "verification": {
+      "station_acknowledged": null,
+      "relay_state_before": null,
+      "relay_state_after": null,
+      "relay_returned_to_initial_state": null
      }
     }
    }

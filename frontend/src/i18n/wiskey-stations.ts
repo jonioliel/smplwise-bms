@@ -88,6 +88,9 @@ const he = {
     /** AKUVOX-UNLOCK-2621: the release completed by the station's relay facts (screens/wiskey-stations-actions.ts releaseLevel). A relay
      * read back in its initial state is not a door that moved: never "opened". */
     completedAt: 'פתיחה נשלחה · הפקודה התקבלה בעמדה והושלמה: הממסר נקרא שוב במצבו ההתחלתי · {at}',
+    /** AKUVOX-UNLOCK-2621 review H1: relay facts without the station's acknowledgement - the older neutral wording, never "the station
+     * accepted" (screens/wiskey-stations-actions.ts releaseLevel `received`). */
+    receivedAt: 'פתיחה נשלחה · הפקודה התקבלה · {at}',
     unknown: 'לא ידוע אם הפתיחה בוצעה · בדקו במקום לפני שליחה חוזרת',
   },
   drawer: {

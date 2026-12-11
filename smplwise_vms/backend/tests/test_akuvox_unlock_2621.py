@@ -4,7 +4,10 @@ AKUVOX_DOOR_RELEASE_WIRE.md: `accepted: true` plus `outcome` and `verification`)
 The golden vectors (tests/fixtures/akuvox_unlock_2621/vectors.json) are WisKey answers and what Arx makes of them:
 - success with `outcome: completed` and relay facts that agree -> 200, `release.outcome == "completed"`, the facts kept, "the command
   was accepted and completed" - never "the door opened";
-- success whose facts do not show more (a sample missing, a contradiction, an undocumented outcome) -> 200, `outcome: accepted`;
+- success whose facts do not show more (a sample missing, a contradiction) -> 200, `outcome: accepted`; the station's acknowledgement
+  not reported (`station_acknowledged: null`) -> 200, `outcome: accepted`, the older neutral wording "WisKey accepted the command";
+- review H1: success with an `outcome` WisKey has not documented (`release_unconfirmed` among them) or `station_acknowledged: false` ->
+  504, outcome `unknown`, the relay held - never a green "accepted";
 - success WITHOUT `outcome` / `verification` (every Hikvision station, an older WisKey) -> 200, `release == {accepted: true}` as before;
 - WisKey's pre-send refusals (the firmware and model, the legacy profile, the relay's commissioning, the owner grant, the station's
   sign-in and identity, the preflight) -> 409, outcome `refused`, a clear text in Hebrew and English, nothing more sent;
@@ -73,7 +76,12 @@ def test_the_vectors_cover_what_the_lead_asked_for():
     assert {"akuvox_success_completed", "akuvox_success_without_facts", "akuvox_firmware_refused", "akuvox_unknown_release_unconfirmed"} <= names
     outcomes = {v["expect"]["outcome"] for v in VECTORS.values()}
     assert outcomes == {"ok", "refused", "unknown"}
-    assert {v["expect"]["level"] for v in VECTORS.values() if v["expect"]["outcome"] == "ok"} == {"accepted", "completed"}
+    assert {v["expect"]["level"] for v in VECTORS.values() if v["expect"]["outcome"] == "ok"} == {"accepted", "completed", "received"}
+    # review H1: `release_unconfirmed` as an outcome, an undocumented outcome and a station that did not acknowledge are all unknown
+    for name in ("akuvox_unknown_outcome_release_unconfirmed", "akuvox_unknown_outcome_not_documented", "akuvox_unknown_outcome_unrecognized_string",
+                 "akuvox_unknown_station_not_acknowledged", "akuvox_unknown_not_acknowledged_without_outcome",
+                 "akuvox_unknown_ack_of_the_wrong_type", "akuvox_unknown_ack_one", "akuvox_unknown_ack_string_false"):
+        assert VECTORS[name]["frame"]["success"] is True and VECTORS[name]["expect"]["outcome"] == "unknown", name
     assert {v["provider"] for v in VECTORS.values()} == {"akuvox", "hikvision"}
     # every documented pre-send refusal with a text of its own has its vector
     assert {v["expect"].get("wiskey_code") for v in VECTORS.values() if v["expect"]["outcome"] == "refused"} >= set(REFUSAL_CODES)
@@ -119,6 +127,8 @@ def test_each_refusal_text_is_clear_in_hebrew_and_english_and_not_retryable(code
     if code in ("firmware_below_unified_api_threshold", "unrecognized_model_or_firmware", "akuvox_legacy_profile_unsupported",
                 "akuvox_relay_level_not_commissioned", "akuvox_write_not_authorized"):
         assert "ניסיון חוזר לא יעזור" in he and "trying again will not help" in en, "pressing again cannot change a setup refusal"
+    # review L1: not retryable, so no refusal text invites trying again from Arx
+    assert "נסו שוב" not in he and "try again" not in en.lower(), "retryable is false: the text must not invite a retry"
     if code == "firmware_below_unified_api_threshold":
         assert he.startswith("קושחת העמדה ישנה מדי לפתיחת דלת מ־Arx") and en.startswith("The station's firmware is too old for opening a door from Arx")
     # the same codes on a people write or the capture lane keep their own meaning (only a release can be refused with them)
@@ -129,9 +139,39 @@ def test_no_level_ever_says_the_door_opened():
     for note in intercom_sync.RELEASE_NOTES.values():
         assert "אינו אישור שהדלת נפתחה" in note, note
         assert "נפתחה" not in note.replace("שהדלת נפתחה", ""), note
-    assert set(intercom_sync.RELEASE_NOTES) == {"accepted", "completed"}
+    assert set(intercom_sync.RELEASE_NOTES) == {"accepted", "completed", "received"}
     assert intercom_sync.release_note({"accepted": True}).startswith("הפקודה התקבלה בעמדה")
     assert intercom_sync.release_note({"accepted": True, "outcome": "completed"}).startswith("הפקודה התקבלה בעמדה והושלמה")
+    # review H1: an acknowledgement not reported keeps the older neutral wording (WisKey accepted it; the station's receipt is not known)
+    unknown_ack = {"station_acknowledged": None, "relay_state_before": None, "relay_state_after": None, "relay_returned_to_initial_state": None}
+    assert intercom_sync.release_note({"accepted": True, "outcome": "accepted", "verification": unknown_ack}) == \
+        "WisKey קיבל את הפקודה. זה אינו אישור שהדלת נפתחה בפועל."
+
+
+def test_an_outcome_short_of_success_is_never_read_as_accepted():
+    """Review H1 (the owner's rule): `release_unconfirmed` - or any outcome WisKey has not documented, or a station that did not
+    acknowledge - must read "unknown" (the relay held), never a green "the station accepted the command"."""
+    ack = {"station_acknowledged": True, "relay_state_before": 0, "relay_state_after": 0, "relay_returned_to_initial_state": True}
+    for outcome in ("release_unconfirmed", "door_opened", "pending", "unknown", "ACCEPTED", "", None, 1, True, ["accepted"]):
+        for extra in ({}, {"verification": ack}):
+            with pytest.raises(ValueError):
+                intercom_sync.project_release({"accepted": True, "outcome": outcome, **extra})
+    for outcome in ({}, {"outcome": "accepted"}, {"outcome": "completed"}):
+        with pytest.raises(ValueError):
+            intercom_sync.project_release({"accepted": True, **outcome, "verification": {**ack, "station_acknowledged": False}})
+    # lead, 11.12: an acknowledgement of the wrong type is a contract violation - unknown as well, never the neutral `received`
+    for odd in (1, 0, "false", "true", "", [], {}, 1.0):
+        for outcome in ({}, {"outcome": "accepted"}, {"outcome": "completed"}):
+            with pytest.raises(ValueError):
+                intercom_sync.project_release({"accepted": True, **outcome, "verification": {**ack, "station_acknowledged": odd}})
+    # the two documented outcomes still project; only a genuine null / absent acknowledgement is not known - accepted, neutral wording
+    assert intercom_sync.project_release({"accepted": True, "outcome": "completed", "verification": ack})["outcome"] == "completed"
+    assert intercom_sync.project_release({"accepted": True, "outcome": "accepted"}) == {"accepted": True, "outcome": "accepted"}
+    absent = {k: v for k, v in ack.items() if k != "station_acknowledged"}
+    for facts in ({**ack, "station_acknowledged": None}, absent):
+        got = intercom_sync.project_release({"accepted": True, "outcome": "completed", "verification": facts})
+        assert got["outcome"] == "accepted" and got["verification"]["station_acknowledged"] is None
+        assert intercom_sync.release_level(got) == "received"
 
 
 def test_facts_never_carry_more_than_wiskeys_keys():

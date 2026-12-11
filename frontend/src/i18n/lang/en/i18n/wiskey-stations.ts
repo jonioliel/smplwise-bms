@@ -81,6 +81,7 @@ export const en = {
     sent: 'Open sent · the station accepted the command',
     sentAt: 'Open sent · the station accepted the command · {at}',
     completedAt: 'Open sent · the station accepted the command and it completed: the relay read back in its initial state · {at}',
+    receivedAt: 'Open sent · the command was received · {at}',
     unknown: 'It is not known whether the door was opened · check on site before sending again',
   },
   drawer: {
