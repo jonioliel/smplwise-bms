@@ -543,7 +543,7 @@ def test_every_new_text_has_both_languages_with_the_same_slots():
     import re
 
     keys = [k for k in CATALOGUE if k.startswith(("health.colour.", "health.sum.video_colour"))]
-    assert len(keys) == 19, keys  # label, meaning, item, 2 streams, 6 reasons, more, 5 actions, 2 summary labels
+    assert len(keys) == 20, keys  # label, meaning, item, 2 streams, 7 reasons, more, 5 actions, 2 summary labels
     for k in keys:
         he, en = CATALOGUE[k]["he"], CATALOGUE[k]["en"]
         assert re.search(f"[{HEB}]", he) or k == "health.colour.item", k
@@ -1058,3 +1058,418 @@ def test_the_health_summary_reads_the_cameras_only_when_something_changed(settin
     health_report._colour_findings(prov, conn)
     health_report._colour_findings(prov, conn)
     assert len(runs) == 3
+
+
+# ------------------------------------------------------------------------------------------------ M1: the cold start of the codec guard
+#
+# After a restart nothing is observed, so the first build takes the registry's codec. A stale registry gives the filter of the wrong
+# codec: ffmpeg exits, go2rtc never attaches a consumer (it does so only once a producer started), so its listing shows the stream with
+# no consumer and no codec - exactly like an idle one - and the guard of section 4 never learns. What a live viewer's socket says does:
+# go2rtc answers with an error frame instead of its `mse` / `webrtc/answer`. That outcome, for a stream this process built WITH the
+# filter, is the suspect evidence; the next build leaves the filter out; a bounded retry brings a correct filter back.
+
+BSF_ERROR = ("streams: exec/rtsp\n[hevc_metadata @ 0x1] Codec 'h264' (27) is not supported by the bitstream filter 'hevc_metadata'. "
+             "Supported codecs are: hevc (173)\nError opening output files: Invalid argument")
+NO_BSF_ERROR = "streams: exec/rtsp\n[vost#0:0/copy @ 0x1] Unknown bitstream filter h264_metadata\nError opening output files: Option not found"
+EXIT_ERROR = "streams: exec/rtsp: exit status 234"
+UNMATCHED = "streams: codecs not matched: video:H265 => video:H264"
+INPUT_ERRORS = ("streams: exec/rtsp\n[rtsp @ 0x1] method DESCRIBE failed: 401 Unauthorized",
+                "streams: exec/rtsp\n[tcp @ 0x1] Connection to tcp://<host> failed: Connection timed out",
+                "streams: exec/rtsp\n[tcp @ 0x1] Connection to tcp://<host> failed: Connection refused",
+                "streams: exec/rtsp\n[rtsp @ 0x1] method DESCRIBE failed: 404 Not Found",
+                "streams: exec/rtsp\n[rtsp @ 0x1] method SETUP failed: 453 Not Enough Bandwidth")
+KEY4 = ("nvr-1", 4, "main")
+NAME4 = "smplwise_nvr-1_ch4_main"
+MSE_ANSWER = {"type": "mse", "value": 'video/mp4; codecs="avc1.640033"'}
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.t = 1_800_000_000.0
+
+    def __call__(self) -> float:
+        return self.t
+
+    def tick(self, s: float) -> float:
+        self.t += s
+        return self.t
+
+
+@pytest.fixture()
+def clock(monkeypatch):
+    c = Clock()
+    monkeypatch.setattr(ce, "_now", c)
+    return c
+
+
+def session(stream: str, frames: list[dict], seconds: float, clock: Clock) -> dict:
+    """One live session as routers/media._live_relay sees it: go2rtc's text frames through LiveDiag; at the end, its outcome to the guard
+    (the same call the route makes)."""
+    from smplwise.services.live_diag import LiveDiag
+
+    diag = LiveDiag(now=0.0)
+    for f in frames:
+        diag.down_text(json.dumps(f), now=0.5)
+    clock.tick(seconds)
+    ce.note_session(stream, seconds=seconds, **diag.start_outcome())
+    return diag.details()
+
+
+class ViewGo2rtc(MiniGo2rtc):
+    """MiniGo2rtc plus a viewer's socket. go2rtc attaches a consumer only once the stream's producer started: a source whose ffmpeg exits
+    answers the viewer with an error frame and stays listed with no consumer and no codec - like an idle stream. A stream lists its
+    producer codec only while someone watches. `bsf_missing`: an ffmpeg without the metadata filters (every filtered source exits)."""
+
+    def __init__(self, real: str, bsf_missing: bool = False, error: str | None = None):
+        super().__init__(real)
+        self.bsf_missing = bsf_missing
+        self.error = error
+        self.watching: set[str] = set()
+
+    def dead(self, src: str) -> bool:
+        wrong = ("hevc_metadata" in src and self.real == "h264") or ("h264_metadata" in src and self.real == "h265")
+        return wrong or (self.bsf_missing and "_metadata" in src)
+
+    def handler(self, request):
+        import httpx
+
+        if request.method == "GET":
+            return httpx.Response(200, json={n: self._entry(n, s) for n, s in self.streams.items()})
+        if request.method == "DELETE":
+            self.watching.discard(request.url.params["src"])  # go2rtc drops the stream's consumers with it
+        return super().handler(request)
+
+    def _entry(self, name: str, src: str) -> dict:
+        if self.dead(src) or name not in self.watching:
+            return {"producers": [{"url": src}], "consumers": None}
+        return {"producers": [{"url": src, "receivers": [{"codec": {"codec_name": self.real, "codec_type": "video"}}]}], "consumers": [{"type": "MSE"}]}
+
+    def frames(self, name: str) -> list[dict]:
+        src = self.streams[name]
+        if self.dead(src):
+            return [{"type": "error", "value": self.error or (NO_BSF_ERROR if self.bsf_missing else BSF_ERROR)}]
+        self.watching.add(name)
+        return [MSE_ANSWER]
+
+
+@pytest.fixture()
+def mview(settings, monkeypatch, clock):
+    import httpx
+
+    from smplwise.services import go2rtc as g2
+
+    class Adapter:
+        def live_source(self, channel, profile):
+            return GUARD_URL
+
+    monkeypatch.setattr(vendor_io, "adapter", lambda s, rid: Adapter())
+    monkeypatch.setattr(vendor_io, "_enabled", lambda s: None)
+
+    def make(real: str, **kw):
+        m = ViewGo2rtc(real, **kw)
+        monkeypatch.setattr(g2.Go2rtc, "_client_for", lambda self, timeout_s: httpx.Client(base_url=self.base, transport=httpx.MockTransport(m.handler)))
+        s = replace(settings_for(settings), go2rtc_url="http://go2rtc.test:1984")
+        client = g2.Go2rtc(s)
+
+        def sync(registry: str | None) -> str:
+            """The stream sync / live open: the listing they fetch anyway, the source from LiveSources.url (the one builder), ensure."""
+            listed = client.list_streams()
+            return client.ensure_stream(NAME4, vendor_io.LiveSources().url(s, "nvr-1", 4, "main", registry), streams=listed)
+
+        def view(seconds: float = 2.0, stream: str = NAME4) -> dict:
+            return session(stream, m.frames(NAME4), seconds, clock)
+
+        return m, sync, view
+
+    return make
+
+
+def test_cold_start_with_a_stale_registry_drops_the_filter_after_one_failed_view(mview, clock, settings):
+    """NMC 08.12: the registry said H.265 for a channel that sends H.264. After a restart nothing is observed: the first build carries
+    the H.265 filter and the stream is dead; the listings cannot tell (no consumer, no codec, as for an idle stream). The first viewer's
+    socket gets go2rtc's error naming the bitstream filter: the next build leaves the filter out and the stream plays; once seen as H.264
+    the normal guard holds it (no flapping); discovery's corrected registry brings the right filter back."""
+    m, sync, view = mview("h264")
+    assert sync("h265") == "created" and "hevc_metadata" in m.streams[NAME4]
+    assert [sync("h265") for _ in range(2)] == ["unchanged"] * 2 and ce.observed_codec(KEY4) is None, "dead or idle: the listing cannot tell"
+    assert vendor_io.live_fix_codec("nvr-1", 4, "main", "h265") == "h265"
+    d = view(2.0)
+    assert d["transport"] is None and d["upstream_error"] == "codecs"
+    assert vendor_io.live_fix_codec("nvr-1", 4, "main", "h265") is None, "ffmpeg said its bitstream filter failed: held off at once"
+    assert vendor_io.live_fix_codec("nvr-1", 4, "sub", "h265") == "h265" and vendor_io.live_fix_codec("nvr-1", 4, "main", "h264") == "h264", \
+        "only that stream, and only the filter that failed"
+    assert sync("h265") == "updated" and "metadata" not in m.streams[NAME4], "one rewrite, the source otherwise unchanged"
+    assert m.streams[NAME4] == f"ffmpeg:{GUARD_URL}#video=copy#backchannel=0"
+    assert view(30.0)["transport"] == "mse", "the stream plays (with the recorder's colour flag)"
+    assert sync("h265") == "unchanged" and ce.observed_codec(KEY4) == "h264", "the listing made anyway now shows the real codec"
+    clock.tick(30 * 86400.0)
+    assert [sync("h265") for _ in range(4)] == ["unchanged"] * 4, "no flapping: seen as H.264 while the registry says H.265"
+    assert sync("h264") == "updated" and "h264_metadata" in m.streams[NAME4], "discovery corrected the registry: the right filter"
+    assert view(30.0)["transport"] == "mse" and [sync("h264") for _ in range(3)] == ["unchanged"] * 3
+    assert len(m.writes) == 3
+
+
+def test_a_correct_registry_keeps_its_filter(mview, clock):
+    m, sync, view = mview("h264")
+    assert sync("h264") == "created" and "h264_metadata" in m.streams[NAME4]
+    for _ in range(5):
+        assert view(60.0)["transport"] == "mse"
+        assert sync("h264") == "unchanged"
+        clock.tick(3600.0)
+    assert len(m.writes) == 1 and ce.guard_view(KEY4)["suspect"] is None
+
+
+def test_an_unexplained_failure_withholds_only_after_N_seconds_of_failing(mview, clock):
+    """go2rtc's error without ffmpeg's words (`exit status 234`): a suspect only once the stream has failed for SUSPECT_AFTER_S with no
+    start in between - the player's retries (3 s, 6 s, 12 s ...) get there; one failed attempt does not."""
+    assert ce.SUSPECT_AFTER_S == 15.0
+    m, sync, view = mview("h264", error=EXIT_ERROR)
+    sync("h265")
+    view(2.0)
+    assert not ce.withheld(KEY4, "h265")
+    clock.tick(5.0)
+    view(2.0)  # failing for 9 s
+    assert not ce.withheld(KEY4, "h265") and ce.guard_view(KEY4)["failing_since"] is not None
+    clock.tick(5.0)
+    view(2.0)  # failing for 16 s
+    assert ce.withheld(KEY4, "h265") and ce.guard_view(KEY4)["suspect"]["why"] == "failed"
+    assert sync("h265") == "updated" and "metadata" not in m.streams[NAME4]
+
+
+def test_a_socket_that_waits_N_seconds_without_an_answer_is_evidence_and_a_short_one_is_not(clock):
+    ce.note_build(KEY4, "h265")
+    session(NAME4, [], 4.0, clock)  # the viewer left before go2rtc answered: says nothing
+    clock.tick(60.0)
+    session(NAME4, [], 4.0, clock)
+    assert not ce.withheld(KEY4, "h265") and ce.guard_view(KEY4)["failing_since"] is None
+    session(NAME4, [], ce.SUSPECT_AFTER_S, clock)  # go2rtc kept the viewer waiting SUSPECT_AFTER_S: the stream did not start
+    assert ce.withheld(KEY4, "h265") and ce.guard_view(KEY4)["suspect"]["why"] == "no_answer"
+
+
+def test_a_start_clears_the_failing_clock(clock):
+    ce.note_build(KEY4, "h264")
+    session(NAME4, [{"type": "error", "value": EXIT_ERROR}], 2.0, clock)
+    clock.tick(10.0)
+    session(NAME4, [MSE_ANSWER], 30.0, clock)  # it started (a camera blip): the clock starts over
+    clock.tick(2.0)
+    session(NAME4, [{"type": "error", "value": EXIT_ERROR}], 2.0, clock)
+    assert not ce.withheld(KEY4, "h264")
+    ce.observe_codec(KEY4, "h264", "producer")  # so does a listing that shows the producer's codec
+    assert ce.guard_view(KEY4)["failing_since"] is None
+    clock.tick(20.0)
+    session(NAME4, [{"type": "error", "value": EXIT_ERROR}], 2.0, clock)
+    assert not ce.withheld(KEY4, "h264")
+
+
+def test_the_recorder_side_failing_never_withholds_the_filter(clock):
+    """A refused login, a timeout, a refused connection, a wrong path, no bandwidth: ffmpeg failed on its INPUT, before its output and
+    the filter - the unfiltered stream would fail the same way. go2rtc's `codecs not matched` means its producer RAN (the viewer's
+    browser does not take that codec): the filter worked."""
+    ce.note_build(KEY4, "h264")
+    for _ in range(3):
+        for text in INPUT_ERRORS:
+            session(NAME4, [{"type": "error", "value": text}], 5.0, clock)
+            clock.tick(20.0)
+    assert not ce.withheld(KEY4, "h264") and ce.guard_view(KEY4)["suspect"] is None
+    session(NAME4, [{"type": "error", "value": EXIT_ERROR}], 2.0, clock)
+    clock.tick(20.0)
+    session(NAME4, [{"type": "error", "value": UNMATCHED}], 2.0, clock)
+    assert ce.guard_view(KEY4)["failing_since"] is None, "the producer ran"
+    for _ in range(3):  # the add-on's own socket to go2rtc failed (go2rtc down): nothing about the stream
+        ce.note_session(NAME4, answered=False, error_class=None, filter_error=False, producer_ran=False, seconds=60.0, upstream_failed=True)
+        clock.tick(20.0)
+    assert not ce.withheld(KEY4, "h264") and ce.guard_view(KEY4)["failing_since"] is None
+
+
+def test_the_transcode_variant_counts_for_its_camera_stream(clock):
+    """`<stream>_h264` reads our own stream through go2rtc's RTSP server: when that stream is dead the variant's ffmpeg gets a 404 (or a
+    dropped connection) from go2rtc itself - evidence for the camera stream, never a recorder-side failure."""
+    ce.note_build(KEY4, "h265")
+    variant = f"{NAME4}_h264"
+    session(variant, [{"type": "error", "value": INPUT_ERRORS[3]}], 2.0, clock)
+    assert not ce.withheld(KEY4, "h265")
+    clock.tick(15.0)
+    session(variant, [{"type": "error", "value": INPUT_ERRORS[3]}], 2.0, clock)
+    assert ce.withheld(KEY4, "h265")
+    ce.reset()
+    ce.note_build(KEY4, "h265")
+    session(variant, [{"type": "error", "value": BSF_ERROR}], 2.0, clock)
+    assert ce.withheld(KEY4, "h265")
+
+
+def test_a_stream_built_without_the_filter_is_never_suspect(clock):
+    for built in (None, "unbuilt"):
+        ce.reset()
+        if built != "unbuilt":
+            ce.note_build(KEY4, built)  # the fix off, the native client, an unknown codec, or already withheld
+        for _ in range(3):
+            session(NAME4, [{"type": "error", "value": BSF_ERROR}], 20.0, clock)
+            clock.tick(20.0)
+        assert not ce.withheld(KEY4, "h265") and not ce.withheld(KEY4, "h264")
+        assert (ce.guard_view(KEY4) or {}).get("suspect") is None
+    for name in ("smplwise_ha_door_main", "smplwise_cam_x1_main", "smplwise_pb_a_b_g1", "intercom_door_1", None):
+        ce.note_session(name, answered=False, error_class="other", filter_error=True, producer_ran=False, seconds=60.0)  # never raises
+
+
+def test_a_filter_that_never_runs_is_retried_twice_then_left_off(mview, clock):
+    """The registry's codec is right but the filter fails anyway (here: an ffmpeg without the metadata filters). Each failure holds the
+    filter off; a retry comes only after the unfiltered stream was seen with the filter's codec, RETRY_S after the first failure and twice
+    that after the second; the third failure leaves it off for this process. Six writes in all, then stable."""
+    assert (ce.RETRY_S, ce.MAX_TRIES) == (600.0, 3)
+    m, sync, view = mview("h264", bsf_missing=True)
+    assert sync("h264") == "created"
+    for attempt in (1, 2, 3):
+        d = view(2.0)
+        assert d["upstream_error"] and ce.withheld(KEY4, "h264") and ce.guard_view(KEY4)["tries"] == attempt
+        assert sync("h264") == "updated" and "metadata" not in m.streams[NAME4]
+        assert view(60.0)["transport"] == "mse" and sync("h264") == "unchanged" and ce.observed_codec(KEY4) == "h264"
+        if attempt == 3:
+            break
+        wait = ce.RETRY_S * 2 ** (attempt - 1)
+        clock.tick(wait - 70.0)
+        assert sync("h264") == "unchanged", "not before the back-off"
+        clock.tick(10.0)
+        assert sync("h264") == "updated" and "h264_metadata" in m.streams[NAME4], f"retry {attempt}"
+    clock.tick(90 * 86400.0)
+    assert [sync("h264") for _ in range(4)] == ["unchanged"] * 4 and ce.withheld(KEY4, "h264")
+    assert len(m.writes) == 6
+    assert ce.guard_view(KEY4)["suspect"]["final"] is True
+
+
+def test_a_retry_needs_the_filter_s_codec_seen_first(clock):
+    ce.note_build(KEY4, "h264")
+    session(NAME4, [{"type": "error", "value": BSF_ERROR}], 2.0, clock)
+    clock.tick(10 * ce.RETRY_S)
+    assert ce.withheld(KEY4, "h264"), "never seen since (WebRTC viewers, no listing while watched): the working source stays"
+    ce.observe_codec(KEY4, "h264", "producer")
+    assert not ce.withheld(KEY4, "h264"), "seen with the filter's codec, the back-off long over: retried on the next build"
+
+
+def test_a_transient_failure_is_retried_and_the_filter_comes_back_for_good(mview, clock):
+    """A failure the filter did not cause (the camera dropped out with an unexplained error) holds the filter off; the retry runs, which
+    clears the count: a later blip starts again from one try."""
+    m, sync, view = mview("h264")
+    sync("h264")
+    for _ in range(2):
+        session(NAME4, [{"type": "error", "value": EXIT_ERROR}], 2.0, clock)
+        clock.tick(14.0)
+    assert ce.withheld(KEY4, "h264")
+    assert sync("h264") == "updated" and view(60.0)["transport"] == "mse" and sync("h264") == "unchanged"
+    clock.tick(ce.RETRY_S)
+    assert sync("h264") == "updated" and "h264_metadata" in m.streams[NAME4]
+    assert view(60.0)["transport"] == "mse", "the filter runs"
+    g = ce.guard_view(KEY4)
+    assert g["suspect"] is None and g["tries"] == 0
+    clock.tick(3600.0)
+    assert [sync("h264") for _ in range(3)] == ["unchanged"] * 3
+    for _ in range(2):
+        session(NAME4, [{"type": "error", "value": EXIT_ERROR}], 2.0, clock)
+        clock.tick(14.0)
+    assert ce.guard_view(KEY4)["tries"] == 1, "not cumulative across runs"
+    assert len(m.writes) == 3
+
+
+def test_the_guard_state_is_bounded_and_reset(monkeypatch, clock):
+    monkeypatch.setattr(ce, "MAX_STREAMS", 2)
+    for ch in range(1, 5):
+        ce.note_build(("nvr-1", ch, "main"), "h264")
+    assert ce.guard_view(("nvr-1", 3, "main")) is None and ce.guard_view(("nvr-1", 2, "main"))["built"] == "h264"
+    ce.note_build(None, "h264")
+    session("smplwise_nvr-1_ch1_main", [{"type": "error", "value": BSF_ERROR}], 2.0, clock)
+    assert ce.withheld(("nvr-1", 1, "main"), "h264")
+    ce.reset()
+    assert ce.guard_view(("nvr-1", 1, "main")) is None and not ce.withheld(("nvr-1", 1, "main"), "h264")
+
+
+def test_live_diag_keeps_two_facts_of_go2rtc_s_error_and_never_its_text():
+    from smplwise.services.live_diag import LiveDiag
+
+    d = LiveDiag(now=0.0)
+    d.down_text(json.dumps({"type": "error", "value": BSF_ERROR}), now=1.0)
+    assert d.start_outcome() == {"answered": False, "error_class": "codecs", "filter_error": True, "producer_ran": False}
+    assert not any(BSF_ERROR in str(v) for v in vars(d).values()), "the raw text is not kept"
+    d = LiveDiag(now=0.0)
+    d.down_text(json.dumps({"type": "error", "value": UNMATCHED}), now=1.0)
+    assert d.start_outcome() == {"answered": False, "error_class": "codecs", "filter_error": False, "producer_ran": True}
+    d = LiveDiag(now=0.0)
+    d.down_text(json.dumps(MSE_ANSWER), now=1.0)
+    assert d.start_outcome() == {"answered": True, "error_class": None, "filter_error": False, "producer_ran": False}
+    d = LiveDiag(now=0.0)
+    d.down_text(json.dumps({"type": "error", "value": INPUT_ERRORS[0]}), now=1.0)
+    assert d.start_outcome()["error_class"] == "auth"
+
+
+def test_the_live_route_reports_each_session_to_the_guard(live, clock, monkeypatch):
+    """routers/media._live_relay: go2rtc's error frame (the viewer still gets only the fixed `upstream_error`) is the suspect evidence;
+    go2rtc's answer is a start, noted as it arrives."""
+    from smplwise.routers import media
+
+    c, cam, calls = live
+    key = ("nvr-1", 5, "main")
+    ce.note_build(key, "h265")  # as LiveSources.url notes it for a Provision camera
+    frames: list[str] = [json.dumps({"type": "error", "value": BSF_ERROR})]
+    got: list[str | None] = []
+
+    async def relay(websocket, upstream_url, headers, on_down, should_stop=None, on_text=None, **kw):
+        calls.append({"src": upstream_url.rsplit("src=", 1)[1]})
+        got.extend(on_text(f) for f in frames)
+        return "client_closed"
+
+    def wait_for(cond) -> None:
+        deadline = time.monotonic() + 5
+        while not cond() and time.monotonic() < deadline:
+            time.sleep(0.02)
+
+    monkeypatch.setattr(media, "relay_ws", relay)
+    with c.websocket_connect(f"/api/v1/media/live/{cam['id']}/ws?profile=main"):
+        wait_for(lambda: ce.withheld(key, "h265"))  # the route's end runs while the test client still holds the socket
+    assert ce.withheld(key, "h265") and ce.guard_view(key)["suspect"]["why"] == "filter"
+    assert got == [json.dumps({"type": "error", "value": "upstream_error"})], "the viewer never sees go2rtc's text"
+    ce.reset()
+    ce.note_build(key, "h265")
+    session("smplwise_nvr-1_ch5_main", [{"type": "error", "value": EXIT_ERROR}], 2.0, clock)
+    assert ce.guard_view(key)["failing_since"] is not None
+    frames[:] = [json.dumps(MSE_ANSWER)]
+    with c.websocket_connect(f"/api/v1/media/live/{cam['id']}/ws?profile=main"):
+        wait_for(lambda: ce.guard_view(key)["failing_since"] is None)
+    assert ce.guard_view(key)["failing_since"] is None, "go2rtc answered: the stream started"
+
+
+def test_health_says_the_fix_is_held_off_until_the_codec_is_known(settings, clock):
+    conn = _cams_db()  # c2: registry main H.265
+    prov = settings_for(settings)
+    key = ("nvr-1", 2, "main")
+    ce.note_build(key, "h265")
+    session("smplwise_nvr-1_ch2_main", [{"type": "error", "value": BSF_ERROR}], 2.0, clock)
+    got = ce.findings(conn, prov)
+    assert [(f["camera_id"], f["stage"], f["reason"]) for f in got] == [("c2", "start", "suspect")]
+    assert got[0]["suspect"] == {"why": "filter", "tries": 1, "final": False}
+    check = health_report._colour_check(prov, conn)
+    from smplwise.services import health_levels
+
+    health_levels.add_levels([check])
+    assert check["level"] == "warning" and check["meta"]["reasons"] == ["suspect"]
+    assert check["meta"]["streams"][0]["suspect"]["why"] == "filter"
+    he, en = str(check["detail"]), localize(check["detail"], "en")
+    assert "Lobby (main stream): the stream did not start with the colour fix" in en and "Run camera discovery" in en
+    assert "Lobby (זרם ראשי): הזרם לא עלה עם תיקון הצבעים" in he
+    assert [f["reason"] for f in ce.summary_findings(conn, prov)] == ["suspect"]
+    ce.observe_codec(key, "h264", "producer")  # the unfiltered stream plays and is seen: the codec guard's own finding
+    assert [(f["stage"], f["reason"]) for f in ce.findings(conn, prov)] == [("codec", "mismatch")]
+    ce.record(key, _facts("h264_709"), "delivered")
+    assert ce.findings(conn, prov) == [], "viewers get a clean stream: nothing to say"
+    ce.reset()
+    ce.note_build(key, "h265")
+    session("smplwise_nvr-1_ch2_main", [{"type": "error", "value": BSF_ERROR}], 2.0, clock)
+    assert ce.findings(conn, settings_for(settings, color_fix="off")) == [], "with the fix off there is nothing held off"
+
+
+def test_playback_follows_the_held_off_live_filter(settings, monkeypatch, clock):
+    from smplwise.services import playback as pb
+
+    cam = {"id": "c4", "recorder_id": "nvr-1", "channel": 4, "main_track": 4, "capabilities_json": json.dumps({"encoding": {"main": {"codec": "H.265"}}})}
+    ce.note_build(KEY4, "h265")
+    assert pb._recording_codec(cam) == "h265"
+    session(NAME4, [{"type": "error", "value": BSF_ERROR}], 2.0, clock)
+    assert pb._recording_codec(cam) is None, "the main stream did not start with the H.265 filter: its recordings get none either"
+    assert ce.guard_view(KEY4)["built"] == "h265", "a playback session is not a build of the live stream"

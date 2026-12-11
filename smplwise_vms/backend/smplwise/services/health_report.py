@@ -443,8 +443,8 @@ def _secret_options_check() -> dict[str, Any] | None:
 
 
 COLOUR_LIST_MAX = 6  # cameras named in the check's detail; the rest are counted
-REASON_ORDER = ("off", "native", "codec", "mismatch", "pending", "vendor")  # services/colour_evidence.findings `reason`, the most actionable first
-ACTION_OF = {"mismatch": "codec"}  # a reason that shares another one's action
+REASON_ORDER = ("off", "native", "codec", "mismatch", "suspect", "pending", "vendor")  # services/colour_evidence.findings `reason`, the most actionable first
+ACTION_OF = {"mismatch": "codec", "suspect": "codec"}  # a reason that shares another one's action
 
 
 def _colour_findings(settings: Settings, conn: sqlite3.Connection, summary: bool = False) -> list[dict[str, Any]]:
@@ -461,8 +461,9 @@ def _colour_check(settings: Settings, conn: sqlite3.Connection) -> dict[str, Any
     """COLOR-FOLLOWUP-2621: camera streams whose viewers receive the bad colour flag of COLOR-FLAG-2620 (an identity / GBR colour
     description on ordinary YCbCr video: green and purple in browsers), read from the MSE init segments the live relay forwards and from
     the exports the add-on remuxes (services/colour_evidence.py) - no device call, no poll; and streams whose live codec disagrees with
-    the registry, where the codec guard withholds the fix (`mismatch`, vendor_io.live_fix_codec). A WARNING (orange, HEALTH-WARN-2620):
-    the video plays, only its colours are wrong. Shown only when there is something to say."""
+    the registry, where the codec guard withholds the fix (`mismatch`, vendor_io.live_fix_codec); and streams that did not start with
+    the fix, which the guard holds off (`suspect`, M1 - the video plays without it). A WARNING (orange, HEALTH-WARN-2620): the video
+    plays, only its colours are wrong. Shown only when there is something to say."""
     found = _colour_findings(settings, conn)
     if not found:
         return None
@@ -473,7 +474,8 @@ def _colour_check(settings: Settings, conn: sqlite3.Connection) -> dict[str, Any
     reasons = sorted({f["reason"] for f in found}, key=lambda r: REASON_ORDER.index(r))
     actions = list(dict.fromkeys(t(f"health.colour.action.{ACTION_OF.get(r, r)}") for r in reasons))
     detail = join(" · ", [t("health.colour.meaning", n=len(found)), join(", ", items), *actions])
-    streams = [{k: f[k] for k in ("camera_id", "recorder_id", "channel", "profile", "stage", "codec", "stream_profile", "level", "vui", "reason")} for f in found]
+    streams = [{**{k: f[k] for k in ("camera_id", "recorder_id", "channel", "profile", "stage", "codec", "stream_profile", "level", "vui", "reason")},
+                **({"suspect": f["suspect"]} if "suspect" in f else {})} for f in found]
     return _check("video_colour", t("health.colour.label"), "warn", detail, streams=streams, reasons=reasons)
 
 

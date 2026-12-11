@@ -135,6 +135,8 @@ TEXTS: dict[str, tuple[str, str]] = {
     "colour.reason.codec": ("סוג הקידוד של הזרם עוד לא ידוע", "the stream's codec is not known yet"),
     "colour.reason.vendor": ("התיקון קיים רק במקליטי Provision-ISR", "the fix exists only for Provision-ISR recorders"),
     "colour.reason.mismatch": ("המקליט מדווח על קידוד אחר מזה שהוא שולח בפועל, ולכן התיקון לא יכול לחול", "the recorder reports a different codec from the one it sends, so the fix cannot apply"),
+    "colour.reason.suspect": ("הזרם לא עלה עם תיקון הצבעים, ולכן התיקון הושהה בו כדי שהווידאו יוצג",
+                              "the stream did not start with the colour fix, so the fix is held off for it to keep the video playing"),
     "colour.reason.pending": ("התיקון מופעל, אבל הצופים עדיין מקבלים את הסימון השגוי", "the fix is on, but viewers still receive the wrong marking"),
     "colour.more": ("ועוד {n}", "and {n} more"),
     "colour.action.off": ("הפעילו את תיקון הצבעים: הגדרות › חיבורים › המקליט › הגדרות מתקדמות › תיקון צבעים בזרם",

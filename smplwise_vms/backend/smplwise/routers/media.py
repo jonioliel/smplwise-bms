@@ -613,9 +613,15 @@ async def _live_relay(
         session.bytes_down += n
         diag.down_bytes()
 
+    started = [False]
+
     def observed_text(text: str) -> str | None:
         try:
             diag.down_text(text)
+            if diag.transport and not started[0]:
+                # COLOR-FOLLOWUP-2621 (M1): go2rtc answered, so the stream's source started (the codec guard's evidence, at once)
+                started[0] = True
+                colour_evidence.note_started(name)
         except Exception:  # noqa: BLE001 - an observer never breaks the relay
             pass
         # VIDEO-SECFIX-2520 (deep review V-01): no route forwards go2rtc's error text - a recorder or manual-source camera gets
@@ -624,9 +630,9 @@ async def _live_relay(
 
     # COLOR-FOLLOWUP-2621: the SPS of the MSE init segment go2rtc sends first says whether this viewer receives the bad colour flag
     # (services/colour_evidence.py; a recorder camera's stream only, read once, a few KB, never a frame kept)
-    from ..services.colour_evidence import InitProbe
+    from ..services import colour_evidence
 
-    colour_probe = InitProbe(name)
+    colour_probe = colour_evidence.InitProbe(name)
 
     reason = "ended"
     try:
@@ -666,6 +672,10 @@ async def _live_relay(
                 video_evidence.record(name, ok=False)
             elif diag.transport:
                 video_evidence.record(name, ok=True)
+        # COLOR-FOLLOWUP-2621 (M1): a recorder camera stream built WITH the colour filter that never started for this socket is the
+        # codec guard's cold-start evidence (services/colour_evidence.note_session: the next build leaves the filter out)
+        with contextlib.suppress(Exception):
+            colour_evidence.note_session(name, seconds=seconds, upstream_failed=reason == "upstream_failure", **diag.start_outcome())
         await run_in_threadpool(_audit, "video.live.stop", {"session": session.id, "seconds": int(seconds), "bytes_down": session.bytes_down, "reason": reason,
                                                             **diag_details, **(extra or {})})
         if on_end is not None:

@@ -80,7 +80,13 @@ class LiveSources:
         a = self._adapters.get(recorder_id)
         if a is None:
             a = self._adapters[recorder_id] = adapter(settings, recorder_id)
-        return go2rtc_source(settings, a.live_source(str(channel), profile), live_fix_codec(recorder_id, channel, profile, codec))
+        fix_codec = live_fix_codec(recorder_id, channel, profile, codec)
+        src = go2rtc_source(settings, a.live_source(str(channel), profile), fix_codec)
+        # M1: what this build carries, so a live socket that never starts is judged against it (services/colour_evidence.note_session)
+        from ..colour_evidence import note_build
+
+        note_build((recorder_id, int(channel), profile), live_filter_family(settings, fix_codec))
+        return src
 
 
 def snapshot(settings: Settings, recorder_id: str, channel: int) -> bytes:
@@ -246,6 +252,17 @@ def color_fix_state(settings: Settings, codec: str | None) -> str:
     return "applies" if color_fix_params(codec) else "codec"
 
 
+def live_filter_family(settings: Settings, codec: str | None) -> str | None:
+    """The codec family whose colour filter `go2rtc_source(settings, url, codec)` puts in the source (`h264` | `h265`), None when it
+    puts none (the fix off, go2rtc's native RTSP client, an unknown or other codec)."""
+    from ..live_codec import codec_family
+
+    if color_fix_state(settings, codec) != "applies":
+        return None
+    family = codec_family({"codec": codec}) if codec else None
+    return family if family in COLOR_FIX_FILTERS else None
+
+
 def live_fix_codec(recorder_id: str, channel: int, profile: str, codec: str | None) -> str | None:
     """COLOR-FOLLOWUP-2621, the codec guard: the codec whose colour filter a live source of this camera stream gets.
 
@@ -255,18 +272,24 @@ def live_fix_codec(recorder_id: str, channel: int, profile: str, codec: str | No
     recorder's colour flag (health: `mismatch`). Nothing seen yet: the registry's codec, as COLOR-FLAG-2620 built it. An unknown
     registry codec: None, as before (no filter).
 
-    It reads memory only, and the result depends on (the registry codec, the latest observation) alone, so the live open and the stream
-    sync build the same source, and `Go2rtc.ensure_stream` rewrites a stream only when that source really changes - once when an
-    observation first disagrees, once more when the registry is corrected to agree. A stream without the filter keeps being seen with its
-    real codec, so the decision holds (no flapping); an export is never an observation (an old recording may be another codec)."""
-    from ..colour_evidence import observed_codec
+    It reads memory only, and the result depends on (the registry codec, the latest observation, the M1 hold-off) alone, so the live
+    open and the stream sync build the same source, and `Go2rtc.ensure_stream` rewrites a stream only when that source really changes -
+    once when an observation first disagrees, once more when the registry is corrected to agree. A stream without the filter keeps being seen with its
+    real codec, so the decision holds (no flapping); an export is never an observation (an old recording may be another codec).
+
+    M1, the cold start: None too while the stream is held off because it did not start with this filter (a live viewer's socket got
+    go2rtc's error instead of its answer - services/colour_evidence.withheld), until the bounded retry is due."""
+    from ..colour_evidence import observed_codec, withheld
     from ..live_codec import codec_family
 
     family = codec_family({"codec": codec}) if codec else None
     if family not in COLOR_FIX_FILTERS:
         return codec  # unknown / another codec: no filter anyway (color_fix_params)
-    seen = observed_codec((recorder_id, int(channel), profile))
-    return codec if seen is None or seen == family else None
+    key = (recorder_id, int(channel), profile)
+    seen = observed_codec(key)
+    if seen is not None and seen != family:
+        return None
+    return None if withheld(key, family) else codec
 
 
 def two_way_talk(settings: Settings) -> bool:

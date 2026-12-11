@@ -1,7 +1,8 @@
 # COLOR-FOLLOWUP-2621 - the colour flag in exports, an orange health warning, and the registry's Provision profile
 
-Branch `pilot/COLOR-FOLLOWUP-2621` from `release/2620-all` (470a427d1). Target: 2.62.1. Follow-ups of COLOR-FLAG-2620, and (section 4,
-the lead's decision of 2026-12-11) a codec guard on COLOR-FLAG-2620's live source.
+Branch `pilot/COLOR-FOLLOWUP-2621` from `release/2620-all` (470a427d1). Target: 2.62.1, then 2.63.0 (section 6). Follow-ups of
+COLOR-FLAG-2620, and (section 4, the lead's decision of 2026-12-11) a codec guard on COLOR-FLAG-2620's live source, with its cold start
+(section 6, M1, the lead's task of 2026-12-11 for 2.63.0).
 
 ## Why
 
@@ -61,6 +62,7 @@ reading wins. Each finding says why (`reason`):
 | `native` | `go2rtc_source = rtsp`: go2rtc's own RTSP client, no ffmpeg to carry the filter | choose "Through ffmpeg" |
 | `codec` | the registry does not know the profile's codec, so no filter is built | run camera discovery |
 | `mismatch` | the stream is another codec than the registry says - seen live (go2rtc's producer, a viewer's init segment: the guard of section 4 builds no filter) or in an export | run camera discovery |
+| `suspect` | the stream did not start WITH the filter, so the guard holds the filter off (section 6); stage `start` until a colour reading exists | run camera discovery |
 | `pending` | the fix applies by the settings, but viewers still get the flag (restart / stream sync pending) | sync the streams; else support |
 | `vendor` | not a Provision-ISR recorder (the fix exists only for them) | set the camera / recorder to BT.709 if possible |
 
@@ -144,7 +146,7 @@ channel's bitstream; the guard is for the next stale registry. 2.62 ships withou
   segment), so the guard cannot see it; it recovers when camera discovery corrects the registry (the filter then matches). That
   includes a stream 2.62 wrote with a wrong filter before 2.62.1 is installed. The guard prevents the wrong filter on every stream
   that was seen running (2.61's unfiltered streams, any stream after a correct build); it does not detect a dead stream. Exports are
-  unaffected (their codec is read from the file, section 1).
+  unaffected (their codec is read from the file, section 1). Section 6 (M1) closes the dead-stream gap from the live sockets.
 
 ## 5. Review follow-ups (2.62.1 review, 2026-12-11)
 
@@ -165,27 +167,92 @@ channel's bitstream; the guard is for the next stale registry. 2.62 ships withou
   move it) and it is younger than `SUMMARY_CACHE_S` (30 s), keyed by the settings object and data directory. A new observation is seen
   at once; a camera or settings change within 30 s. The administrator's full health report calls `findings` directly (always fresh).
 
-## Limits / next (2.62.2 proposal, M1 - design only, not implemented)
+## 6. M1: the cold start of the codec guard (2.63.0)
 
-The cold-start gap (section 4, Limits): after a restart nothing is observed, so the first build uses the registry's codec; if the
-registry is stale, the filter of the wrong codec stops the stream, and a dead stream yields no observation, so the guard never learns.
-Proposal for 2.62.2, in order of preference:
+The gap (section 4, Limits): after a restart nothing is observed, so the first build takes the registry's codec. A stale registry (NMC,
+08.12: `h265` for a channel that sent H.264) gives the filter of the wrong codec, go2rtc's ffmpeg exits, and nothing is ever observed.
 
-1. A suspect observation (no request of its own). When a stream the add-on built WITH the colour filter shows, in a listing it already
-   made, consumers > 0 and no producer codec for N seconds (N about 15 s, longer than go2rtc's normal RTSP start), or a live MSE relay
-   of that stream ends without an init segment (`InitProbe` saw no SPS and the relay closed), record a `suspect` mark for that stream in
-   `colour_evidence` (memory, same bound and reset). `vendor_io.live_fix_codec` treats `suspect` like a disagreeing codec: the next build
-   (live open or sync) writes the source WITHOUT the filter. When the unfiltered stream is then seen with its real codec, the normal
-   rule takes over (filter back if it agrees with the registry, otherwise `mismatch` in health). A suspect mark expires after a
-   successful observation, so a transient camera outage cannot keep the filter off for good; to avoid flapping, a stream gets at most
-   one suspect-driven rewrite per process lifetime unless an observation clears it.
-2. Alternative: one probe before the first filter write. Before the first build that would ADD a filter to a stream not observed
-   since start, call the existing `probe_video_codec` once (already used by the live path; bounded timeout) and feed its result to
-   `note_listing`. Cost: one go2rtc request per stream per process start, only for Provision streams with the fix on; the build waits for
-   it (bounded). Simpler than (1) but adds latency to the first live open after a restart.
+### Why not the listing ("consumers > 0 and no producer codec for N seconds")
 
-Either way: health keeps saying `mismatch` (or a new `suspect` reason) so the installer runs camera discovery; tests would cover a
-dead filtered stream recovering without the filter, no flapping across syncs, and the expiry.
+The preferred option of the earlier M1 proposal (design only, in this note at 0a48555cb) read go2rtc's listing. It cannot see this
+failure: go2rtc attaches a consumer only after one of the stream's producers started and its tracks matched (go2rtc's `AddConsumer`: the
+error is returned to the viewer and the consumer is not added), so a source whose ffmpeg exits is listed with `consumers: null` and a
+producer with only its `url` - exactly like an idle stream. And the rule would misfire on a working stream whose only consumer asked for
+audio (no video receiver, so no video codec). Not implemented; the same idea is read where the failure IS visible: the live viewer's
+socket, which the add-on relays anyway. (go2rtc's behaviour here is from its stream code as known, not re-checked against a running
+go2rtc in this change - NOT_RUN below.)
+
+### The evidence: what a live socket says (no request of its own)
+
+- `routers/media._live_relay` already watches go2rtc's text frames (`live_diag.LiveDiag`). go2rtc answers a socket with its `mse` codec
+  line or its `webrtc/answer` only after the consumer was attached (the producer started); a dead source gets an `error` frame instead.
+  `LiveDiag.start_outcome()`: `answered`, the first error's class (`live_diag.classify`, unchanged), and two booleans read from go2rtc's
+  error text (the text itself is kept only sanitized, as before, and never reaches the viewer - VIDEO-SECFIX-2520 unchanged):
+  `filter_error` (ffmpeg's words "bitstream filter": "... is not supported by the bitstream filter ...", "Error initializing bitstream
+  filter", "Unknown bitstream filter"; a source's own options say `-bsf:v`, never these words) and `producer_ran` (go2rtc's
+  `codecs not matched`: its producer ran, the viewer's browser does not take that codec).
+- When go2rtc answers, `colour_evidence.note_started(stream)` runs at once; when the socket ends, `colour_evidence.note_session(stream,
+  seconds=..., **start_outcome)`. Recorder camera streams only (`smplwise_<rid>_ch<n>_<main|sub>` and its transcode variant, which reads
+  the camera stream through go2rtc's RTSP server, so its failure is evidence for the camera stream); never HA, playback, manual-source or
+  foreign names. Never raises.
+- `vendor_io.LiveSources.url` (the one builder of the live open and the stream sync) records what it built: `note_build(key, family)`,
+  the filter's codec family or None (`vendor_io.live_filter_family`: the fix off, the native client, an unknown codec, or held off).
+  A playback session's codec (`playback._recording_codec`) follows the guard but is not a build of the live stream.
+
+### The rule (`colour_evidence`, process memory, same bound and reset)
+
+A socket of a stream this process built WITH the filter, that never got go2rtc's answer:
+
+| what the socket saw | meaning | effect |
+|---|---|---|
+| an error naming the bitstream filter | ffmpeg says the filter cannot run on this stream | suspect at once (`why: filter`) |
+| another error frame, not on the recorder's side | the stream did not start, cause unknown (`exit status 234`, a cut stderr, a dropped connection) | a failure (`why: failed`) |
+| no answer and no error for `SUSPECT_AFTER_S` | go2rtc kept the viewer waiting: the stream did not start | a failure (`why: no_answer`) |
+| an error of class auth / timeout / refused / not_found / busy (`INPUT_FAILURES`), camera's own stream | ffmpeg's INPUT failed (the recorder), before its output and the filter; the unfiltered stream would fail the same way | nothing |
+| `codecs not matched`, or go2rtc answered | the producer ran, so the filter ran | a start: the failing clock stops; with the filter built, the count is cleared |
+| closed sooner, no answer, no error | the viewer left | nothing |
+| the add-on's own socket to go2rtc failed | go2rtc down | nothing |
+
+A failure becomes a suspect once the stream has failed for `SUSPECT_AFTER_S` with no start in between (the failing clock: the first
+failed socket's start; a start, a producer codec in a listing, or a delivered init segment stop it; a new build starts it over). The player
+retries a failed stream at 3, 6, 12 ... 30 s (and falls back from sub to main), so a dead stream gets there in two to four sockets; a
+single blip does not. A stream built WITHOUT the filter is never a suspect.
+
+**N = `SUSPECT_AFTER_S` = 15 s.** go2rtc's normal start of an ffmpeg source is a few seconds (the RTSP handshake under ffmpeg's 5 s
+`-timeout`, its input probe, the first keyframe of a GOP of up to ~4-6 s); 15 s is clear of that, and it is below the player's own
+give-up on an MSE start (`MSE_TIMEOUT_MS` 20 s), so a socket left waiting is still counted. The proposal's "about 15 s" for the same
+reason. A definite error (`filter`) needs no N.
+
+**Held off.** `vendor_io.live_fix_codec` returns None while `colour_evidence.withheld(key, family)`: the next build (live open or sync)
+writes the source WITHOUT the filter - the same source otherwise (`ffmpeg:<rtsp>#video=copy#backchannel=0`), one write because it really
+differs (`stream_up_to_date`). Only that stream, only that filter's codec (a registry corrected to the other codec builds its own filter).
+
+**Bounded retry.** The held-off filter is tried again only when (a) the unfiltered stream was seen with the filter's codec after the
+mark (a producer codec in a listing made anyway, or a viewer's init segment) - so it is the right filter for that stream - and (b)
+`RETRY_S * 2^(tries-1)` passed since the mark: 600 s (one stream-sync interval) after the first, 1200 s after the second. After
+`MAX_TRIES` = 3 marks in a row with no start of the filtered stream between them, the filter stays off in this process (until a restart,
+or until discovery changes the registry's codec). A start of the filtered stream clears the count, so separate blips months apart never
+add up. Seen with ANOTHER codec instead: section 4's rule takes over (`mismatch`, held until discovery corrects the registry). Worst
+case of a filter that never runs although the codec agrees: 3 failed sockets and 5 rewrites (each followed by the player's retry that
+plays), then stable.
+
+**Log and health.** A mark logs a warning with the stream name, the filter's codec, why, and the try ("colour fix held off on
+`smplwise_<rid>_ch<n>_<profile>`: the stream did not start with its h265 filter (filter; try 1 of 3); the next build leaves it out"; the
+third: "... for good ... until the add-on restarts or camera discovery changes the codec"); a retry and a filter that runs again log
+at info. Names and codecs only - never a source or an address. Health: the `video_colour` check (WARNING, orange, no banner, no bell -
+section 2) gets the reason `suspect` ("הזרם לא עלה עם תיקון הצבעים, ולכן התיקון הושהה בו כדי שהווידאו יוצג" / "the stream did not start
+with the colour fix, so the fix is held off for it to keep the video playing"; action: run camera discovery), stage `start` until a
+colour reading exists, and `meta.streams[].suspect` = `{why, tries, final}` for support. Once the unfiltered stream is seen as another
+codec the finding is `mismatch` (section 4); a clean delivered reading clears it.
+
+### Limits
+
+- Evidence needs a live viewer: a stream nobody opens stays as built (it is not needed either). WebRTC and MSE sockets both count.
+- go2rtc's error text: the bitstream-filter words come from ffmpeg's stderr, which go2rtc puts in its error frame (VIDEO-SECFIX-2520
+  records that it does). If a go2rtc version cuts it, the error is an unexplained failure and the 15 s path still applies.
+- A transcode variant that fails for its own reason (its encoder) while the camera stream works is read as the camera stream failing;
+  the camera stream's producer codec in the listing each live open makes stops the clock while it runs, and the retry bounds the rest.
+- Memory only: a restart forgets marks and counts (a dead stream is found again by its first viewer).
 
 ## Tests
 
@@ -252,6 +319,35 @@ dead filtered stream recovering without the filter, no flapping across syncs, an
   test_export_scheduling, test_exports_housekeeping_2440, test_provision_export_credentials, test_singletons_registered. ruff `F` on
   the changed Python files: clean.
 
+- M1 (section 6, PC, Python 3.12 venv, `SW_WIRE_STRICT=1`, 2026-12-11), written first and seen red: 16 new tests in
+  test_color_followup_2621 (78 in the file). With the REAL `Go2rtc` adapter on an in-memory go2rtc that also answers a viewer's socket
+  (a consumer only once the producer started; a dead source lists no consumer and no codec, like an idle one): cold start with a stale
+  registry (H.265 registry, H.264 camera) -> one failed socket naming the bitstream filter -> one rewrite without the filter -> plays ->
+  seen as H.264 -> stable for 30 days of syncs -> the corrected registry brings the H.264 filter (3 writes); a correct registry keeps its
+  filter (1 write, never held off); an unexplained error needs 15 s of failing (2 sockets: no, 3: yes); a socket left 15 s without an
+  answer counts, a shorter one does not; a start, or a listing's producer codec, stops the failing clock; recorder-side errors (401,
+  timeout, refused, 404, 453) never hold the filter off, `codecs not matched` is a start, the add-on's own go2rtc socket failing is
+  nothing; the transcode variant's failure counts for its camera stream; a stream built without the filter is never a suspect (nor HA /
+  manual / playback / foreign names); flapping bounded: a filter that never runs is retried after 600 s and 1200 s only, then stays off
+  (6 writes in all, stable after 90 days); no retry before the filter's codec is seen; a retry that runs clears the count; the state is
+  bounded and reset; `LiveDiag.start_outcome` keeps two booleans, never the text; the live route notes go2rtc's error (the viewer still
+  gets `upstream_error`) and its answer; health `suspect` (stage `start`, `meta.streams[].suspect`, Hebrew and English, warning level),
+  then `mismatch` once the codec is seen, cleared by a clean reading, none with the fix off; playback follows the hold-off.
+  - Before the change (head 0a48555cb): the requested suites - test_color_followup_2621, test_color_flag_2620, test_health_warn_2620,
+    test_health_summary, test_health_report, test_live_h265, test_live_socket_caps_2440, test_go2rtc_stream_sync_2436 - 212 passed.
+  - After: the same suites 228 passed (212 + the 16 new); on the final tree, the same suites plus test_singletons_registered: 232
+    passed.
+  - Neighbours (same tree but for the last docstring wraps): 537 passed, 1 failed - test_singletons_registered, test_video_secfix_2520,
+    test_video_transport_2400, test_webrtc_reach_2590, test_intercom_capture_lease, test_multi_nvr_live, test_media,
+    test_live_review_fixes, test_live_logs_2610, test_autosync, test_provision_live_source_cache, test_provision_wiring,
+    test_provision_p3_wiring, test_playback_sync, test_stream_codecs, test_module_health_2610, test_log_export_t033,
+    test_wire_drift_2550, test_ha_camera_live, test_intercom_media, test_recorder_health, test_i18n_backend_2490 / b / c,
+    test_provision_v2_2590, test_cam_h264_verify_2361. The failure,
+    `test_video_secfix_2520::test_recorder_camera_live_never_forwards_or_logs_the_error_text` (TypeError in its stand-in relay), is
+    PRE-EXISTING on this branch: it fails the same way at 0a48555cb (a scratch worktree, removed afterwards) - the stand-in had no
+    `on_bytes` parameter since section 2 added it. Fixed here (the stand-in accepts it); test_video_secfix_2520 then 10 passed.
+  - ruff `F` (0.17.5) on every changed Python file: clean.
+
 ## NOT_RUN
 
 - The full gate and the frontend suites (no frontend file changed).
@@ -259,6 +355,9 @@ dead filtered stream recovering without the filter, no flapping across syncs, an
   one `live_choice` and LIVE-H265-2341 already read).
 - A live MSE session against a real go2rtc 1.10 with this branch (the init-segment path is covered by the NMC captures and the relay
   test; COLOR-FLAG-2620's runner table showed go2rtc's fMP4 carries the same `avcC` / `hvcC`).
+- M1 against a real go2rtc: the dead-source behaviour (no consumer attached, the error frame with ffmpeg's stderr) is from go2rtc's
+  stream code as known and VIDEO-SECFIX-2520's record of its error text; the tests use an in-memory go2rtc. A runner check (a
+  `smplwise_` test stream with a wrong-codec filter, a WebSocket `mse` request, the frames and the listing read back) is the next step.
 - The site: nothing was written to any recorder, go2rtc or site.
 
 ## Rollback
@@ -266,6 +365,12 @@ dead filtered stream recovering without the filter, no flapping across syncs, an
 Revert the branch's commit. No migration and no stored data: the evidence is process memory; the registry's `profile_setting` key is
 rewritten by the next discovery after a revert (and is ignored by older code). An export made with the fix keeps BT.709 in its MP4;
 setting "תיקון צבעים בזרם" to "כבוי" makes new exports keep the recorder's flag.
+
+## DRAFT CHANGELOG line for 2.63.0 (section 6, M1; the release lead pastes it)
+
+```
+- תיקון הצבעים בווידאו החי של מקליטי Provision-ISR: זרם שלא עלה עם התיקון (למשל אחרי הפעלה מחדש, כשרישום המצלמה מציין קידוד שגוי) נבנה מחדש בלי התיקון כדי שהווידאו יוצג, והתיקון נוסה שוב מאוחר יותר במספר מוגבל של פעמים; בבריאות המערכת מופיעה על כך אזהרה כתומה עם הצעה להריץ גילוי מצלמות. - Provision-ISR live colour fix: a stream that does not start with the fix (for example after a restart, when the camera registry records the wrong codec) is rebuilt without it so the video plays, and the fix is retried later a limited number of times; system health shows an orange warning with a suggestion to run camera discovery.
+```
 
 ## DRAFT CHANGELOG line (for the 2.62.1 section; the release lead pastes it)
 
