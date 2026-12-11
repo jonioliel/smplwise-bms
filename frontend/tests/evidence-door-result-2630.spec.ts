@@ -62,6 +62,18 @@ test.describe('the incoming-call banner says what the release answer says', () =
       await expect(line).toHaveAttribute('data-call-note', c.tone);
       await expect(line).toContainText(c.text);
       if (c.tone !== 'error') await expect(line).not.toHaveText(OPENED);
+      if (c.tone === 'info') {
+        // "received" is neutral: never the success colour of an accepted / completed release
+        const [mine, success] = await line.evaluate((el) => {
+          const probe = document.createElement('span');
+          probe.style.color = 'var(--sw-success-text)';
+          el.parentElement!.appendChild(probe);
+          const s = getComputedStyle(probe).color;
+          probe.remove();
+          return [getComputedStyle(el).color, s];
+        });
+        expect(mine, 'received is not shown in the success colour').not.toBe(success);
+      }
       expect(releases).toBe(1);
       if (c.outcome === 'unknown') {
         // the relay is held: the door button waits, and nothing was sent again
@@ -96,7 +108,7 @@ test.describe('the home door says what the door tile answer says', () => {
       await page.route('**/api/v1/ha/entities/*/actions', (r) => { sent.push(r.request().postDataJSON()); return c.answer(r); });
       await page.goto('/#/home/doors');
       await inHome(page).waitFor();
-      await expect.poll(() => page.evaluate(() => !!document.querySelector('sw-app')?.shadowRoot?.querySelector('sw-home')?.shadowRoot?.querySelector('.hs.v2'))).toBe(true);
+      await expect.poll(() => page.evaluate(() => !!document.querySelector('sw-app')?.shadowRoot?.querySelector('sw-home')?.shadowRoot?.querySelector('.hs.v2')), { timeout: 30_000 }).toBe(true); // a loaded PC boots the home slowly
       await inHome(page).locator('.drow', { hasText: 'דלת הכניסה' }).locator('[data-act="doorAsk"]').click();
       await inHome(page).locator('[data-act="doorOpen"]').click();
       const toast = inHome(page).locator('.toast2');

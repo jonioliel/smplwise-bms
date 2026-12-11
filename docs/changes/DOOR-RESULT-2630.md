@@ -1,6 +1,7 @@
 # DOOR-RESULT-2630 - every place that opens a door says what the answer says
 
-Row DOOR-RESULT-2630 (target 2.63.0). Branch `pilot/DOOR-RESULT-2630`, cut from `origin/pilot/AKUVOX-UNLOCK-2621` (4832ec677).
+Row DOOR-RESULT-2630 (target 2.63.0). Branch `pilot/DOOR-RESULT-2630`, cut from `origin/pilot/AKUVOX-UNLOCK-2621` (4832ec677); that branch merged in again at 49790ddc5
+(its review fixes H1 / L1 and the lead's decision on a wrong-typed acknowledgement, section 10 of AKUVOX-UNLOCK-2621.md).
 Closes the known limit / review finding L7 of AKUVOX-UNLOCK-2621: the backend reads WisKey's door-release answer into levels
 (accepted / completed, plus relay facts), but only the stations screen showed them - the door tile, the map, the home door, the entry
 centre, the call banner and the notification dialog still said a plain "sent" (and two of them said worse, see "Honesty bugs fixed").
@@ -14,11 +15,15 @@ relay read back in its initial state - a relay read back is not a door that move
 
 | outcome | when | Hebrew | English | tone |
 |---|---|---|---|---|
-| `completed` | success, `release.outcome === 'completed'` AND the facts agree (`station_acknowledged: true`, `relay_returned_to_initial_state: true`) | פתיחה נשלחה · הפקודה התקבלה בעמדה והושלמה: הממסר נקרא שוב במצבו ההתחלתי | Open sent · the station accepted the command and it completed: the relay read back in its initial state | ok (neutral success line) |
+| `completed` | success, `release.outcome === 'completed'` AND the facts agree (`station_acknowledged: true`, `relay_returned_to_initial_state: true`) | פתיחה נשלחה · הפקודה התקבלה בעמדה והושלמה: הממסר נקרא שוב במצבו ההתחלתי | Open sent · the station accepted the command and it completed: the relay read back in its initial state | ok (each surface's success line) |
 | `accepted` | success, `release.accepted === true` (Hikvision, the signed transport, an Akuvox answer whose facts show no more) | פתיחה נשלחה · הפקודה התקבלה בעמדה | Open sent · the station accepted the command | ok |
-| `received` | success with facts but no station acknowledgement (review H1), or a success with no `release` at all (an older add-on, a repeated tile click answered from its record) | פתיחה נשלחה · הפקודה התקבלה | Open sent · the command was received | ok |
+| `received` | success whose facts carry no station acknowledgement (`station_acknowledged` null / absent - 2621 review H1; `false` or a wrong type is a 504 since then), or a success with no `release` at all (an older add-on, a repeated tile click answered from its record) | פתיחה נשלחה · הפקודה התקבלה | Open sent · the command was received | info (neutral - never the success colour) |
 | `refused` / `not_sent` | an error answer the server marks so (`details.outcome`), no permission / step-up, or (tile route only) any other 4xx | the server's own sentence (the mapped WisKey reason) | the server's English | err (red) |
 | `unknown` | anything else: 504 "outcome unknown", a dropped connection, a proxy error | לא ידוע אם הפתיחה בוצעה · בדקו במקום לפני שליחה חוזרת | Not known whether the open command was carried out · check on site before sending again | warn (amber), never green; the button waits out `retry_after_s` where the surface holds |
+
+Tones per surface: `ok` = the surface's own success style (banner green line, entry centre green box, dialog green check; the tiles,
+map, room card and home toast have only a neutral line); `info` = the surface's neutral style (banner plain line, entry centre grey box,
+dialog grey ring with the door icon); `warn` = its amber; `err` = its red.
 
 Rules:
 - A level never claims more than the stations screen's `releaseLevel` for the same answer (checked against every vector of
@@ -69,16 +74,51 @@ style. No platform branding.
 
 ## 5. Tests
 
-RESULTS_PLACEHOLDER
+New specs:
+- `frontend/tests/unit-door-result-2630.spec.ts` (7, Node): the levels against every vector of the 2621 fixture (never more than the
+  stations screen, `received` is `info`), the level rules, Hebrew / English texts, release-route and tile-route failures,
+  `doorOfRecord`, and the notification reducer (refused / not_sent red, anything unreadable amber "not known").
+- `frontend/tests/evidence-door-result-2630.spec.ts` (14 per size, mocked backend): the call banner for completed / accepted /
+  received / refused / unknown (the unknown one also checks the held door button and that nothing was sent twice; `received` is
+  checked not to use the success colour), the home door for the same five plus a repeated click and a plain lock that keeps its own
+  words, the room card in its three tones (computed colours). Pictures: `docs/design/evidence/DOOR-RESULT-2630/`.
+- `smplwise_vms/backend/tests/test_door_result_2630.py`: every vector of `tests/fixtures/akuvox_unlock_2621/vectors.json` through
+  the tile route (a success carries the release route's `release` object; a failure carries none), a repeated click answered from
+  the row (same id, no `release`, one frame), and no `release` column on `ha_actions`.
+
+Updated specs: `unit-notifications`, `evidence-notifications`, `evidence-incoming-call` (the new wording and `data-door-outcome`),
+`evidence-wiskey-actions` (live only).
+
+Run locally on 2026-12-11 (Windows workstation shared with other agents, heavily loaded; `npm run build`, then
+`SW_BASE_URL=http://127.0.0.1:4263/ npx playwright test ... --workers=2`):
+
+| check | result |
+|---|---|
+| `npm run build` (`tsc --noEmit` + `vite build`) | exit 0 |
+| `tsc --noEmit -p tsconfig.tests.json` | exit 0 (before the last one-line edit: a 30 s option on one `expect.poll` in the evidence spec) |
+| eslint, the changed source files | 0 errors |
+| `scripts/i18n_missing_keys.mjs` | unchanged against the base (missing 20 / identical 3 / hebrew 0 / gap 4 / placeholder 1) |
+| Playwright desktop: unit-door-result-2630 7, evidence-door-result-2630 14, evidence-incoming-call 13, evidence-notifications 32, unit-notifications 52, unit-notify-center 21, unit-incoming-calls 13, unit-physical-confirm-2540 13, unit-akuvox-unlock-2621 5, unit-i18n-api-2442 28, unit-i18n-en-ratchet-2490 6, home-simple-2420 22 (226) | 221 passed, 2 skipped, 3 failed. The 3 (`home-simple-2420` screen fit / phone, `home-simple-2420` cost estimate, `evidence-notifications` step-up) timed out at 5 s waiting for the page right after loading it, none on a door line; re-run alone (`--workers=1`): 5 passed (the 3 plus the two sibling sizes) |
+| Playwright tablet + mobile: evidence-door-result-2630, evidence-incoming-call, evidence-notifications (118) | 108 passed, 9 skipped, 1 failed (`home door: unknown` on mobile: the home took more than 5 s to boot; the spec now waits up to 30 s for it) |
+| Playwright evidence-door-result-2630, desktop + tablet + mobile, final spec (42) | 42 passed |
+| pytest (`SW_WIRE_STRICT=1`): test_door_result_2630, test_akuvox_unlock_2621, test_wiskey_door_path + one test_intercom test (137) | 136 passed, 1 failed: `test_intercom.py::test_absent_wiskey_is_re_probed_on_the_ladder_and_comes_back_by_itself` (a timing ratio of the re-probe ladder: gaps 0.22 / 0.33 s against "more than 1.5x"). Not touched by this row; it failed the same way in an earlier run and passed alone, on this branch (1 passed) and on the base 49790ddc5 (1 passed) |
+| pytest related suites on the merged code: test_intercom, test_ha_authority, test_wire_drift_2550, test_wire_ratchet_2480, test_wire_consumption_2450, test_wire_route_coverage_2460, test_wire_doors_2470, test_wire_access_2580 | 231 passed (the ladder test among them) |
+| `scripts/gen_wire_types.py --check` | exit 0 |
+| `ruff check --select F` on the changed backend files | all checks passed |
+
+NOT_RUN: `evidence-wiskey-actions.spec.ts` (needs the live fixture backend, SW_LIVE), `evidence-devices-tiles` and the map in a
+browser (no mocked spec covers the door line there), the full gate, and anything against a real station or door - no door was
+opened for this row.
 
 ## 6. Not done / known limits
 
-- The stations screen (`screens/wiskey-stations-actions.ts`, `i18n/wiskey-stations.ts`) is untouched: it is being changed on
-  `pilot/AKUVOX-UNLOCK-2621` right now (review H1 adds a `received` level there). `door-result.ts` already reads H1's
-  `received` (facts without `station_acknowledged: true`), so the two agree once both land.
+- The stations screen (`screens/wiskey-stations-actions.ts`, `i18n/wiskey-stations.ts`) is untouched here; it has its own `received` level
+  since 2621's review fixes (merged in). `door-result.ts` reads the same three levels from the same answer.
 - A converted Arx automation / schedule run that opens a door (`door_run_guard.open_plan_doors`) still reports per-door "sent"
   in its run result; out of this row's scope.
 - The signed transport (`_perform_signed`) answers `{accepted: true}`; it reads `accepted`, like the stations screen.
+- The automation / schedule test dialog shows the level's words but keeps its own "done" mark for `received` too (its outcome model
+  has only done / unknown / error).
 - The entry centre and the devices tiles / map have no mocked-backend browser spec; the entry centre's live spec
   (`evidence-wiskey-actions.spec.ts`) was updated but needs the fixture backend (SW_LIVE) - NOT_RUN here.
 - The room card's line is checked by rendering the card with a model; the map's own model building is covered by the unit spec of
@@ -91,7 +131,6 @@ answer, a newer browser against an older add-on reads `received`.
 
 ## 8. Merge notes
 
-- Built on 2621 at 4832ec677. The other agent's uncommitted H1 work edits `wiskey-stations-actions.ts`, `i18n/wiskey-stations.ts`,
-  `intercom_sync.py` and one comment line in `routers/access_control_door.py` (the release route's note); this row's hunk in that
-  file is in `open_from_tile` only - expect no textual conflict.
+- `origin/pilot/AKUVOX-UNLOCK-2621` at 49790ddc5 is merged into this branch (a normal merge, no conflict): merging this branch brings
+  2621 with it. This row's hunk in `routers/access_control_door.py` is in `open_from_tile` only.
 - `frontend/src/api/generated/wire-ha.ts` must be regenerated after merging if 2621 changes `AccessControlDoorReleaseAccepted`.

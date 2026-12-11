@@ -570,7 +570,7 @@ export class SwIncomingCall extends LitElement {
       // DOOR-RESULT-2630: worded by what the release answer says (api/door-result.ts - the stations screen's words): accepted / completed /
       // received, never "opened"
       const r = doorSuccess(await releaseIntercomDoor(c.station_id, lock));
-      this.note(c.call_id, { text: r.text, tone: r.tone === 'info' ? 'info' : 'ok', door: r.outcome }); // eceived: neutral, not green
+      this.note(c.call_id, { text: r.text, tone: r.tone === 'info' ? 'info' : 'ok', door: r.outcome }); // `received`: neutral, not green
     } catch (err) {
       const f = doorFailure(err);
       this.note(c.call_id, f.unknown ? { text: t.banner.doorUnknown, tone: 'warn', door: 'unknown' } : { text: fill(t.banner.doorFailed, { why: describeError(err) }), tone: 'error', door: doorResultFailure(err).outcome });
