@@ -497,7 +497,10 @@ def test_new_hebrew_only_system_notes_fail():
     assert not grown, ("new Hebrew-only system notes: write them as smplwise/sysnote.note(...) with their English in smplwise/sysnote_text.py "
                        f"(scripts/i18n_system_notes.py --list): {grown}")
     assert now["total"] <= ratchet["total"]
-    for done in ("services/nvr_system.py", "routers/nvr_write.py", "services/recorder_health.py", "services/tickets/rule_engine.py"):
+    for done in ("services/nvr_system.py", "routers/nvr_write.py", "services/recorder_health.py", "services/tickets/rule_engine.py",
+                 # I18N-SYSNOTES-2631
+                 "services/intercom_sync.py", "services/energy_billing.py", "services/water_billing.py", "services/bill_pdf_engine.py",
+                 "services/correlation.py", "services/storage.py", "routers/events.py"):
         assert ratchet["modules"].get(done, 0) == 0, done
 
 

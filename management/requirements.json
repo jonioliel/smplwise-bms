@@ -17465,6 +17465,22 @@
     ]
   },
   {
+    "id": "R-I18N-SYSNOTES-2631-1",
+    "title": "Remaining system notes translation",
+    "statement": "The remaining system notes in the reader's language, as scoped in the change note docs/changes/I18N-SYSNOTES-2631.md: the AKUVOX-UNLOCK door answer notes, the bill notes (stored as text_he + text_i18n in the sealed snapshot, shown per reader outside it) and the notes computed per request; ratchet 46 -> 15. Target: the next train after 2.63.0.",
+    "task_ids": [
+      "I18N-SYSNOTES-2631"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-I18N-SYSNOTES-2631-1"
+    ]
+  },
+  {
     "id": "R-RECORDER-ALERT-LINK-2630-1",
     "title": "Recorder alert link (2.63.0 row)",
     "statement": "The recorder alert link, as scoped in the change note docs/changes/RECORDER-ALERT-LINK-2630.md; target 2.63.0.",
