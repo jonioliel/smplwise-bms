@@ -116,13 +116,19 @@ def open_door(act: _Action, station_id: str, lock: int, entry_point: str, not_af
             before_attempt(act.conn)
         except BaseException:
             RELAYS.settle(entry)
+            RELAYS.finish(entry)
             raise
     try:
-        if mode == "on":
-            reply = _perform_signed(act, station_id, lock, request_id, not_after, on_settled=lambda: RELAYS.settle(entry), on_unknown=lambda: RELAYS.mark_unknown(entry))
-        else:
-            reply = _perform(act, "release", lambda call: intercom_client.release_door(call, station_id, lock), intercom_sync.project_release, not_after,
-                             on_settled=lambda: RELAYS.settle(entry), on_unknown=lambda: RELAYS.mark_unknown(entry))
+        try:
+            if mode == "on":
+                reply = _perform_signed(act, station_id, lock, request_id, not_after, on_settled=lambda: RELAYS.settle(entry), on_unknown=lambda: RELAYS.mark_unknown(entry))
+            else:
+                reply = _perform(act, "release", lambda call: intercom_client.release_door(call, station_id, lock), intercom_sync.project_release, not_after,
+                                 on_settled=lambda: RELAYS.settle(entry), on_unknown=lambda: RELAYS.mark_unknown(entry))
+        finally:
+            # review 2630 L1: the relay is free only once the call is over AND this request decided its outcome (an unknown one marked the
+            # hold before getting here) - the call's done-callback alone, which runs before the answer is read, no longer frees it
+            RELAYS.finish(entry)
     except ApiError as exc:
         if exc.details.get("outcome") == "unknown":
             exc.details["retry_after_s"] = round(RELAYS.remaining((station_id, lock)), 1)  # the UI holds the button this long
