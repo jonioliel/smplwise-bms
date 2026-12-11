@@ -212,9 +212,14 @@ class EnergyAccountHistory(WireModel):
 
 
 class EnergyNote(WireModel):
-    """A note of a computation (a meter that did not report, an opening reading ...); the extra keys depend on the code."""
+    """A note of a computation (a meter that did not report, an opening reading ...): `text_he` as the snapshot stores it (the bill
+    paper and the PDF print it) and - I18N-SYSNOTES-2631 (services/energy_billing.note_texts) - `text`, the note in the reader's language
+    (a Hebrew reader: the same text). `meter_id` / `at` when the note has them."""
     code: str
     text_he: str
+    text: str = None
+    meter_id: str = None
+    at: str = None
 
 
 class EnergyStatusMeter(WireModel):
@@ -521,6 +526,9 @@ class EnergyBill(EnergyBillSummary):
     void: EnergyBillVoid | None
     actions: list[Literal["recalculate", "delete", "issue", "pdf", "sent", "paid", "correct", "void"]]
     pdf: EnergyBillPdf
+    notes: list[EnergyNote]
+    """I18N-SYSNOTES-2631: the snapshot's notes for the screens, in the reader's language (outside the sealed snapshot, whose bytes
+    and hash do not change)."""
 
 
 class EnergyBillCounts(WireModel):

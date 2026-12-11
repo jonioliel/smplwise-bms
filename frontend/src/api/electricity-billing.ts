@@ -254,6 +254,8 @@ export interface Bill extends BillSummary {
   actions: BillAction[];
   /** absent from an older server: treated as "ready" */
   pdf?: BillPdf;
+  /** I18N-SYSNOTES-2631: the snapshot's notes in the reader's language (`text`); absent from an older server: `snapshot.notes` */
+  notes?: Wire.EnergyBill['notes'];
 }
 /** POST /energy/bills/{id}/sent: `at` a date (`YYYY-MM-DD`, default today on the server) */
 interface SentBody {
@@ -339,7 +341,8 @@ export interface AccountStatus {
   amount_so_far?: string;
   rows: StatusRow[];
   stale: { meter: string; since: string } | null;
-  notes: { code: string; text_he: string }[];
+  /** I18N-SYSNOTES-2631: `text` is the note in the reader's language (absent from an older server: show `text_he`) */
+  notes: { code: string; text_he: string; text?: string }[];
   /** DATA-RULES-2-2550: days between the account's issued bills that no bill covers (`to` inclusive), oldest first. */
   gaps: { from: string; to: string }[];
   next: { from: string; to: string; number: string; draft_on: string } | null;

@@ -21,6 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from ..auth import get_conn, get_read_conn, read_gate, settings_of
 from ..audit import audit
 from ..errors import ApiError
+from ..i18n import lang_of
 from ..rbac import INSTALLATION, Principal, authorize, require
 from ..services import energy_billing as eb
 from ..services import energy_billing_store as store
@@ -438,7 +439,8 @@ def account_status(aid: str, request: Request, principal: Principal = Depends(_v
     out["kwh_so_far"] = snap["totals"]["kwh"]
     out["meters"] = [{"meter_id": m["meter_id"], "name": m["name"], "kwh": m["consumption_kwh"], "last_report_at": m["last_report_at"],
                       "reporting": m["reported_to_end"] or (m["last_report_at"] is not None and m["last_report_at"] >= eb._iso(eb.now_utc() - eb.stale_after(conn)))} for m in snap["meters"]]
-    out["notes"] = [n for n in snap["notes"] if n["code"] not in ("meter_not_reporting", "opening_first_reading", "reading_difference", "readings_pruned")]
+    shown = [n for n in snap["notes"] if n["code"] not in ("meter_not_reporting", "opening_first_reading", "reading_difference", "readings_pruned")]
+    out["notes"] = eb.note_texts(shown, lang_of(conn, principal))  # I18N-SYSNOTES-2631: `text` in the reader's language
     if _has(conn, principal, BILLS):
         out["amount_so_far"] = snap["totals"]["total"]
     return out
@@ -830,7 +832,7 @@ def create_bill(aid: str, request: Request, principal: Principal = Depends(_bill
     body = _parse(request, raw, BillCreate)
     existing = eb.by_create_request(rconn, body.client_request_id)
     if existing is not None:
-        return _same_request(rconn, existing, aid)
+        return _same_request(rconn, existing, aid, principal)
     acc = eb.get_account(rconn, aid)
     p = eb.resolve_period(acc, {"from": body.period.from_, "to": body.period.to} if body.period else None, eb.now_utc())
     hit = eb._overlapping(rconn, aid, p)
@@ -840,23 +842,23 @@ def create_bill(aid: str, request: Request, principal: Principal = Depends(_bill
     with _db(request).connection(label="energy.bill.create") as w:
         again = eb.by_create_request(w, body.client_request_id)
         if again is not None:
-            return _same_request(w, again, aid)
+            return _same_request(w, again, aid, principal)
         cur = eb.get_account(w, aid)
         if cur["revision"] != acc["revision"]:
             raise ApiError(409, "revision_conflict", "החשבון שונה בזמן החישוב. יש לנסות שוב.", details={"current_revision": cur["revision"]})
         bid = eb.insert_draft(w, cur, p, comp, actor=principal, origin="manual", request_id=_rid(request), client_request_id=body.client_request_id)
-        return JSONResponse(status_code=201, content=eb.bill_dict(w, eb.get_bill(w, bid)))
+        return JSONResponse(status_code=201, content=eb.bill_dict(w, eb.get_bill(w, bid), lang_of(w, principal)))
 
 
-def _same_request(conn: sqlite3.Connection, row: sqlite3.Row, aid: str) -> JSONResponse:
+def _same_request(conn: sqlite3.Connection, row: sqlite3.Row, aid: str, principal: Principal) -> JSONResponse:
     if row["account_id"] != aid:
         raise ApiError(409, "request_reused", "מזהה הבקשה כבר שימש לחשבון אחר.")
-    return JSONResponse(status_code=200, content=eb.bill_dict(conn, row))
+    return JSONResponse(status_code=200, content=eb.bill_dict(conn, row, lang_of(conn, principal)))
 
 
 @router.get("/energy/bills/{bid}", **wire(W.EnergyBill))
 def get_bill(bid: str, principal: Principal = Depends(_bills), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
-    return eb.bill_dict(conn, eb.get_bill(conn, bid))
+    return eb.bill_dict(conn, eb.get_bill(conn, bid), lang_of(conn, principal))
 
 
 @router.get("/energy/bills/{bid}/events", **wire(W.EnergyBillEvents))
@@ -882,7 +884,7 @@ def recalculate(bid: str, request: Request, principal: Principal = Depends(_bill
         comp = eb.compute(rconn, get_provider(rconn, settings_of(request)), acc, p, origin=bill["origin"], replaces=_replaces(rconn, bill), bill_id=bid)
         with _db(request).connection(label="energy.bill.recalculate") as w:
             eb.store_recalculated(w, bill, comp, principal, _rid(request), body.row_version)
-            return eb.bill_dict(w, eb.get_bill(w, bid))
+            return eb.bill_dict(w, eb.get_bill(w, bid), lang_of(w, principal))
 
 
 @router.delete("/energy/bills/{bid}", status_code=204)
@@ -897,7 +899,7 @@ def issue(bid: str, request: Request, principal: Principal = Depends(_bills), ra
     bill = eb.get_bill(rconn, bid)
     if bill["state"] != "draft":
         if bill["issue_request_id"] and bill["issue_request_id"] == body.client_request_id:
-            return eb.bill_dict(rconn, bill)  # a double click: the same issued bill
+            return eb.bill_dict(rconn, bill, lang_of(rconn, principal))  # a double click: the same issued bill
         raise ApiError(409, "bill_not_draft", "החיוב כבר הונפק.", details={"state": bill["state"], "number": bill["number"]})
     if bill["row_version"] != body.row_version:
         raise ApiError(409, "revision_conflict", "החיוב שונה בינתיים. יש לרענן ולנסות שוב.", details={"current_revision": bill["row_version"]})
@@ -915,7 +917,7 @@ def issue(bid: str, request: Request, principal: Principal = Depends(_bills), ra
         cur = eb.get_bill(w, bid)
         if cur["state"] != "draft":
             if cur["issue_request_id"] and cur["issue_request_id"] == body.client_request_id:
-                return eb.bill_dict(w, cur)
+                return eb.bill_dict(w, cur, lang_of(w, principal))
             raise ApiError(409, "bill_not_draft", "החיוב כבר הונפק.", details={"state": cur["state"], "number": cur["number"]})
         if cur["row_version"] != body.row_version:
             raise ApiError(409, "revision_conflict", "החיוב שונה בינתיים. יש לרענן ולנסות שוב.", details={"current_revision": cur["row_version"]})
@@ -926,7 +928,7 @@ def issue(bid: str, request: Request, principal: Principal = Depends(_bills), ra
             raise ApiError(409, "draft_stale", "הנתונים התעדכנו מאז שהטיוטה הוצגה. יש לעיין בטיוטה המעודכנת ולהנפיק שוב.",
                            details={"old_total": bill["total"], "new_total": comp.total, "old_kwh": bill["kwh"], "new_kwh": comp.kwh, "row_version": fresh["row_version"]})
         eb.seal(w, cur, comp, actor=principal, issue_date=issue_date, request_id=_rid(request), client_request_id=body.client_request_id)
-        return eb.bill_dict(w, eb.get_bill(w, bid))
+        return eb.bill_dict(w, eb.get_bill(w, bid), lang_of(w, principal))
 
 
 @router.post("/energy/bills/{bid}/sent", **wire(W.EnergyBill))
@@ -935,7 +937,7 @@ def mark_sent(bid: str, request: Request, principal: Principal = Depends(_bills)
     bill = eb.get_bill(conn, bid)
     at = (body.at or _today(eb.get_account_any(conn, bill["account_id"])["timezone"])).isoformat()
     eb.mark_sent(conn, bid, at, body.how, body.note, principal, _rid(request), body.row_version)
-    return eb.bill_dict(conn, eb.get_bill(conn, bid))
+    return eb.bill_dict(conn, eb.get_bill(conn, bid), lang_of(conn, principal))
 
 
 @router.post("/energy/bills/{bid}/paid", **wire(W.EnergyBill))
@@ -944,14 +946,14 @@ def mark_paid(bid: str, request: Request, principal: Principal = Depends(_bills)
     bill = eb.get_bill(conn, bid)
     at = (body.at or _today(eb.get_account_any(conn, bill["account_id"])["timezone"])).isoformat()
     eb.mark_paid(conn, bid, at, body.reference, principal, _rid(request), body.row_version)
-    return eb.bill_dict(conn, eb.get_bill(conn, bid))
+    return eb.bill_dict(conn, eb.get_bill(conn, bid), lang_of(conn, principal))
 
 
 @router.post("/energy/bills/{bid}/void", **wire(W.EnergyBill))
 def void(bid: str, request: Request, principal: Principal = Depends(_bills), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     body = _parse(request, raw, VoidIn)
     eb.void_bill(conn, bid, body.reason, principal, _rid(request), body.row_version)
-    return eb.bill_dict(conn, eb.get_bill(conn, bid))
+    return eb.bill_dict(conn, eb.get_bill(conn, bid), lang_of(conn, principal))
 
 
 @router.post("/energy/bills/{bid}/correct", status_code=201, **wire(W.EnergyBill))
@@ -959,7 +961,7 @@ def correct(bid: str, request: Request, principal: Principal = Depends(_bills), 
     body = _parse(request, raw, CorrectIn)
     existing = eb.by_create_request(rconn, body.client_request_id)
     if existing is not None and existing["replaces_bill_id"] == bid:
-        return JSONResponse(status_code=200, content=eb.bill_dict(rconn, existing))
+        return JSONResponse(status_code=200, content=eb.bill_dict(rconn, existing, lang_of(rconn, principal)))
     orig = eb.get_bill(rconn, bid)
     eb.check_correctable(rconn, orig)
     acc = eb.get_account_any(rconn, orig["account_id"])
@@ -968,11 +970,11 @@ def correct(bid: str, request: Request, principal: Principal = Depends(_bills), 
     with _db(request).connection(label="energy.bill.correct") as w:
         again = eb.by_create_request(w, body.client_request_id)
         if again is not None and again["replaces_bill_id"] == bid:
-            return JSONResponse(status_code=200, content=eb.bill_dict(w, again))
+            return JSONResponse(status_code=200, content=eb.bill_dict(w, again, lang_of(w, principal)))
         cur = eb.get_bill(w, bid)
         eb.check_correctable(w, cur)
         nid = eb.insert_draft(w, acc, p, comp, actor=principal, origin="manual", request_id=_rid(request), client_request_id=body.client_request_id, replaces=cur)
-        return JSONResponse(status_code=201, content=eb.bill_dict(w, eb.get_bill(w, nid)))
+        return JSONResponse(status_code=201, content=eb.bill_dict(w, eb.get_bill(w, nid), lang_of(w, principal)))
 
 
 PDF_ERROR_HE = {

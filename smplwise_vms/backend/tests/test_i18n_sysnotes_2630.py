@@ -342,6 +342,79 @@ def test_the_door_answer_notes_keep_their_hebrew_and_have_english():
     assert note("door.tile_sent") == "נשלח. זה אינו אישור שהדלת נפתחה בפועל." and note("door.tile_sent").render("en").startswith("Sent.")
 
 
+# ---------------------------------------------------------------- I18N-SYSNOTES-2631: a bill's notes
+
+
+def test_the_bill_notes_keep_the_old_hebrew_bytes():
+    import datetime as dt
+    from types import SimpleNamespace
+
+    from smplwise.services import energy_billing as eb
+
+    name, at, tz = "לוח ראשי", dt.datetime(2026, 9, 25, 21, tzinfo=dt.timezone.utc), "Asia/Jerusalem"
+    local = eb._fmt_local(at, tz)
+    assert local == "26.09.2026 00:00"
+    # the f-strings energy_billing / water_billing wrote before, against the catalogue notes (and the shared producers)
+    assert eb.not_reporting_note("m1", name, at, tz)["text_he"] == f"המונה {name} לא מדווח {f'מאז {local}'}. הצריכה שלאחר מכן תחויב בחיוב הבא."
+    assert eb.not_reporting_note("m1", name, None, tz)["text_he"] == f"המונה {name} לא מדווח {'מעולם'}. הצריכה שלאחר מכן תחויב בחיוב הבא."
+    assert eb.first_reading_note("m1", name, at, tz)["text_he"] == f"קריאת הפתיחה של המונה {name} היא הקריאה הראשונה שנקלטה במערכת, ב-{local}. צריכה שלפניה לא נמדדה ולא חויבה."
+    assert eb.manual_reading_note("m1", name, at, tz)["text_he"] == f"כולל קריאה ידנית של המונה {name} מ-{local}."
+    pieces = [SimpleNamespace(start=dt.date(2026, 9, 1)), SimpleNamespace(start=dt.date(2026, 9, 15)), SimpleNamespace(start=dt.date(2026, 9, 20))]
+    assert eb.period_split_note(pieces)["text_he"] == "התקופה פוצלה ב-" + ", ".join(["15.09.2026", "20.09.2026"]) + " בגלל שינוי מחיר או שיעור מע״מ."
+    pruned = eb.pruned_note("m1", name)
+    assert pruned["text_he"] == f"הקריאות הגולמיות של המונה {name} מתקופה זו כבר לא נשמרות במערכת, ולכן קריאת הפתיחה לא מוצגת. הצריכה מחושבת מנתוני רבע השעה שנמדדו."
+    assert pruned["text_en"] == f"The raw readings of meter {name} for this period are no longer kept, so the opening reading is not shown. The consumption is calculated from the measured quarter-hour data."
+    old = {
+        note("bill.opening_unknown", name=name): f"קריאת הפתיחה של המונה {name} לא נקלטה. מנהל יכול להזין אותה ידנית; עד אז החיוב כולל רק צריכה שנמדדה.",
+        note("bill.reading_difference", name=name, usage="13.85", delta="13.90"): f"הצריכה של המונה {name} ({'13.85'} קוט״ש) שונה מהפרש הקריאות ({'13.90'} קוט״ש) בגלל כיול או קריאה ידנית. החיוב לפי הצריכה שנמדדה.",
+        note("bill.calibrated", name=name, day="16.09.2026", factor="1.1"): f"קריאות המונה {name} מכוילות לפי המונה הפיזי מ-{'16.09.2026'} (מקדם {'1.1'}).",
+        note("bill.carried_in_kwh", amount="50.00", name=name): f"כולל {'50.00'} קוט״ש של {name} מתקופה קודמת שדווחו באיחור.",
+        note("bill.carried_in_m3", amount="1.250", name=name): f"כולל {'1.250'} מ״ק של {name} מתקופה קודמת שדווחו באיחור.",
+        note("bill.meter_reset", name=name, at=local): f"כולל איפוס מונה {name} ב-{local}.",
+        note("bill.meter_reset_or_replaced", name=name, at=local): f"כולל איפוס או החלפה של המונה {name} ב-{local}.",
+        note("bill.allocated_by_time", name=name, start=local, end=local): f"הצריכה של {name} בין {local} ל-{local} חולקה לפי זמן בגבול התקופה.",
+        note("bill.tou_spread_gap", name=name, start=local, end=local): f"המונה {name} לא דיווח בין {local} ל-{local}; הצריכה בזמן זה חולקה לפי זמן בין פסי התעריף.",
+        note("bill.tou_spread_gap_more", count=3): f"ועוד {3} פערי דיווח שהצריכה בהם חולקה לפי זמן.",
+        note("bill.pdf_readings"): "הקריאות הן קריאות מונה מצטברות שנמדדו בפועל; הצריכה של כל מונה היא קריאת הסוף פחות קריאת הפתיחה.",
+        note("bill.pdf_previous", kwh="701.10"): f"צריכה בתקופה הקודמת: {'701.10'} קוט״ש.",
+    }
+    for m, text in old.items():
+        assert m == text and isinstance(m, Msg), m.key
+        assert not HEB.search(m.render("en").replace(name, "")), m.key
+    # the special days: a day's own name is data, a day without one is named by its kind (energy_calendar.KIND_HE)
+    from smplwise.i18n import cat
+    from smplwise.services import energy_calendar as ecal
+
+    items = sysnote.notes_join(", ", [cat("03.10.2026", " ", "שמיני עצרת"), cat("02.10.2026", " ", note("bill.day_kind.holiday_eve"))])
+    old_items = ", ".join(["03.10.2026 שמיני עצרת", f"02.10.2026 {ecal.KIND_HE['holiday_eve']}"])
+    assert note("bill.tou_special_days", items=items) == f"ימים מיוחדים בתקופה (חושבו כחג או ערב חג): {old_items}{''}."
+    assert note("bill.tou_special_days_more", items=items, count=2) == f"ימים מיוחדים בתקופה (חושבו כחג או ערב חג): {old_items}{f' ועוד {2}'}."
+    assert note("bill.tou_special_days", items=items).render("en") == "Special days in the period (calculated as a holiday or a holiday eve): 03.10.2026 שמיני עצרת, 02.10.2026 holiday eve."
+    assert all(note(f"bill.day_kind.{k}") == ecal.KIND_HE[k] for k in ("holiday", "holiday_eve"))
+
+
+def test_bill_notes_for_the_reader_keyed_old_and_tampered():
+    import datetime as dt
+
+    from smplwise.services import energy_billing as eb
+
+    keyed = eb.not_reporting_note("m1", "לוח ראשי", dt.datetime(2026, 9, 25, 21, tzinfo=dt.timezone.utc), "Asia/Jerusalem")
+    assert set(keyed) == {"code", "meter_id", "at", "text_he", "text_i18n"} and json.loads(json.dumps(keyed, ensure_ascii=False)) == keyed
+    old = {k: v for k, v in keyed.items() if k != "text_i18n"}  # a bill computed before this version
+    tampered = {**keyed, "text_he": keyed["text_he"].replace("לוח ראשי", "לוח אחר")}  # the key no longer gives the stored text
+    typed = {"code": "x", "text_he": "הערה שנכתבה ידנית"}
+    he = eb.note_texts([keyed, old, tampered, typed, "junk"], "he")
+    assert [n["text"] for n in he] == [keyed["text_he"], keyed["text_he"], tampered["text_he"], typed["text_he"]], "Hebrew: the stored bytes"
+    en = eb.note_texts([keyed, old, tampered, typed], "en")
+    want = "Meter לוח ראשי has not reported since 26.09.2026 00:00. The usage after that will be billed in the next bill."
+    assert [n["text"] for n in en] == [want, want, "Meter לוח אחר has not reported since 26.09.2026 00:00. The usage after that will be billed in the next bill.", typed["text_he"]]
+    assert all(set(n) <= set(eb.NOTE_KEYS) for n in en), "nothing internal leaves"
+    never = eb.not_reporting_note("m2", "מזגן", None, "Asia/Jerusalem")
+    assert eb.note_texts([{k: v for k, v in never.items() if k != "text_i18n"}], "en")[0]["text"] == "Meter מזגן has not reported at all. The usage after that will be billed in the next bill."
+    pruned = {k: v for k, v in eb.pruned_note("m1", "לוח").items() if k != "text_i18n"}
+    assert eb.note_texts([pruned], "en")[0]["text"] == pruned["text_en"], "the catalogue's English is the English CAL-BILL-2580 stored"
+
+
 # ---------------------------------------------------------------- the ratchet
 
 

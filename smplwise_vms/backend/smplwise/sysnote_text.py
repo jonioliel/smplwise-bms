@@ -193,4 +193,55 @@ NOTES: dict[str, tuple[str, str]] = {
     # routers/access_control_door.open_from_tile: the devices tile's answer
     "door.tile_sent": ("נשלח. זה אינו אישור שהדלת נפתחה בפועל.", "Sent. This is not a confirmation that the door actually opened."),
 
+    # ---------------------------------------------------------------- a bill's notes (I18N-SYSNOTES-2631): `notes[].text_he` of a bill's snapshot
+    # services/energy_billing.py (the electricity bill, its time-of-use part, and the notes it shares with the water bill),
+    # services/water_billing.py. The sealed snapshot keeps the Hebrew in `text_he` (the bill paper and the PDF print it) and the note's
+    # key + params in `text_i18n`; the bill's answer and the account status give `text` in the reader's language. The English uses the
+    # words of the frontend's electricity catalogue (i18n/lang/en/...: "usage", "spread over time", "kWh").
+    "bill.opening_unknown": ("קריאת הפתיחה של המונה {name} לא נקלטה. מנהל יכול להזין אותה ידנית; עד אז החיוב כולל רק צריכה שנמדדה.",
+                             "The opening reading of meter {name} was not captured. An administrator can enter it manually; until then the bill "
+                             "includes only measured usage."),
+    "bill.opening_first_reading": ("קריאת הפתיחה של המונה {name} היא הקריאה הראשונה שנקלטה במערכת, ב-{at}. צריכה שלפניה לא נמדדה ולא חויבה.",
+                                   "The opening reading of meter {name} is the first reading the system captured, on {at}. Usage before it was not "
+                                   "measured and not billed."),
+    "bill.reading_difference": ("הצריכה של המונה {name} ({usage} קוט״ש) שונה מהפרש הקריאות ({delta} קוט״ש) בגלל כיול או קריאה ידנית. החיוב לפי הצריכה שנמדדה.",
+                                "The usage of meter {name} ({usage} kWh) differs from the difference of its readings ({delta} kWh) because of a "
+                                "calibration or a manual reading. The bill follows the measured usage."),
+    # the English is the `text_en` CAL-BILL-2580 already stored beside it
+    "bill.readings_pruned": ("הקריאות הגולמיות של המונה {name} מתקופה זו כבר לא נשמרות במערכת, ולכן קריאת הפתיחה לא מוצגת. הצריכה מחושבת מנתוני רבע השעה שנמדדו.",
+                             "The raw readings of meter {name} for this period are no longer kept, so the opening reading is not shown. "
+                             "The consumption is calculated from the measured quarter-hour data."),
+    "bill.not_reporting": ("המונה {name} לא מדווח {since}. הצריכה שלאחר מכן תחויב בחיוב הבא.",
+                           "Meter {name} has not reported {since}. The usage after that will be billed in the next bill."),
+    "bill.since": ("מאז {at}", "since {at}"),
+    "bill.never": ("מעולם", "at all"),
+    "bill.calibrated": ("קריאות המונה {name} מכוילות לפי המונה הפיזי מ-{day} (מקדם {factor}).",
+                        "The readings of meter {name} are calibrated to the physical meter from {day} (factor {factor})."),
+    "bill.manual_reading": ("כולל קריאה ידנית של המונה {name} מ-{at}.", "Includes a manual reading of meter {name} from {at}."),
+    "bill.carried_in_kwh": ("כולל {amount} קוט״ש של {name} מתקופה קודמת שדווחו באיחור.",
+                            "Includes {amount} kWh of {name} from an earlier period that were reported late."),
+    "bill.carried_in_m3": ("כולל {amount} מ״ק של {name} מתקופה קודמת שדווחו באיחור.",
+                           "Includes {amount} m³ of {name} from an earlier period that were reported late."),
+    "bill.meter_reset": ("כולל איפוס מונה {name} ב-{at}.", "Includes a reset of meter {name} on {at}."),
+    "bill.meter_reset_or_replaced": ("כולל איפוס או החלפה של המונה {name} ב-{at}.", "Includes a reset or a replacement of meter {name} on {at}."),
+    "bill.allocated_by_time": ("הצריכה של {name} בין {start} ל-{end} חולקה לפי זמן בגבול התקופה.",
+                               "The usage of {name} between {start} and {end} was spread over time at the period boundary."),
+    "bill.period_split": ("התקופה פוצלה ב-{dates} בגלל שינוי מחיר או שיעור מע״מ.", "The period was split on {dates} because of a change of price or VAT rate."),
+    # the time-of-use part (energy_billing: the special days, the reporting gaps spread between the bands)
+    "bill.tou_special_days": ("ימים מיוחדים בתקופה (חושבו כחג או ערב חג): {items}.",
+                              "Special days in the period (calculated as a holiday or a holiday eve): {items}."),
+    "bill.tou_special_days_more": ("ימים מיוחדים בתקופה (חושבו כחג או ערב חג): {items} ועוד {count}.",
+                                   "Special days in the period (calculated as a holiday or a holiday eve): {items} and {count} more."),
+    "bill.day_kind.holiday": ("חג", "holiday"),  # = services/energy_calendar.KIND_HE: a special day without a name of its own
+    "bill.day_kind.holiday_eve": ("ערב חג", "holiday eve"),
+    "bill.tou_spread_gap": ("המונה {name} לא דיווח בין {start} ל-{end}; הצריכה בזמן זה חולקה לפי זמן בין פסי התעריף.",
+                            "Meter {name} did not report between {start} and {end}; the usage in that time was spread over time between the "
+                            "tariff bands."),
+    "bill.tou_spread_gap_more": ("ועוד {count} פערי דיווח שהצריכה בהם חולקה לפי זמן.", "And {count} more reporting gaps whose usage was spread over time."),
+    # services/bill_pdf_engine.py: two fixed sentences of the PDF. The PDF is a Hebrew document (Hebrew font, right-to-left shaping, every
+    # title and label Hebrew): it prints the Hebrew; the English waits for a bill language of its own.
+    "bill.pdf_readings": ("הקריאות הן קריאות מונה מצטברות שנמדדו בפועל; הצריכה של כל מונה היא קריאת הסוף פחות קריאת הפתיחה.",
+                          "The readings are cumulative meter readings actually measured; the usage of each meter is the closing reading minus the "
+                          "opening reading."),
+    "bill.pdf_previous": ("צריכה בתקופה הקודמת: {kwh} קוט״ש.", "Usage in the previous period: {kwh} kWh."),
 }

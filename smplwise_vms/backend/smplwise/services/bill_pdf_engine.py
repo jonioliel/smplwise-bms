@@ -18,6 +18,7 @@ from typing import Any, Callable
 from .bill_pdf_html import (ASSET_SCHEME, BRAND_FILE, BRAND_URL, FONT_FILES, LOGO_URL, STATE_MARKS, build_html, chart_series, dmy, kwh, moment,
                             money, price, reading)
 from .bill_pdf_model import BillSnapshot
+from ..sysnote import note
 
 ASSET_DIR = Path(__file__).resolve().parent.parent / "assets" / "bill"
 FONT_DIR = ASSET_DIR / "fonts"
@@ -262,9 +263,10 @@ def render_fpdf2(s: BillSnapshot, logo_png: bytes | None, max_pages: int = MAX_P
     notes = []
     if s.price_note:
         notes.append(s.price_note)
-    notes.append("הקריאות הן קריאות מונה מצטברות שנמדדו בפועל; הצריכה של כל מונה היא קריאת הסוף פחות קריאת הפתיחה.")
+    # I18N-SYSNOTES-2631: catalogue notes (smplwise/sysnote_text.py `bill.pdf_*`); the PDF is a Hebrew document and prints their Hebrew
+    notes.append(note("bill.pdf_readings"))
     if s.previous_kwh is not None:
-        notes.append(f"צריכה בתקופה הקודמת: {kwh(s.previous_kwh)} קוט״ש.")
+        notes.append(note("bill.pdf_previous", kwh=kwh(s.previous_kwh)))
     write(" ".join(notes), 9)
     for m in flagged:
         if m.report_note:
