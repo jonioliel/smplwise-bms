@@ -94,9 +94,19 @@ def test_a_hikvision_answer_is_projected_exactly_as_before():
     for bad in (None, {}, {"accepted": "true"}, {"accepted": 1}, [True], {"outcome": "completed", "verification": {"station_acknowledged": True}}):
         with pytest.raises(ValueError):
             intercom_sync.project_release(bad)
-    # a `verification` that is not an object is no facts at all (accepted, nothing invented, no key added)
-    for not_facts in (None, [], "completed", True, 1):
-        assert intercom_sync.project_release({"accepted": True, "verification": not_facts}) == {"accepted": True}
+    # a `verification` that is null is no facts at all (accepted, nothing invented, no key added)
+    assert intercom_sync.project_release({"accepted": True, "verification": None}) == {"accepted": True}
+
+
+def test_a_verification_that_is_not_an_object_is_unknown_like_an_acknowledgement_of_the_wrong_type():
+    """Review 2630 L2: `verification: false` / `"failed"` / `[]` is WisKey saying something about the station that Arx cannot read - a
+    contract violation, exactly like an acknowledgement of the wrong type. It raises (the action path's "outcome unknown", the relay held),
+    never the plain `accepted` of a Hikvision answer. Only an absent or null `verification` is "no facts"."""
+    for not_facts in (False, True, 0, 1, "failed", "completed", "", [], [True], 1.5):
+        for extra in ({}, {"outcome": "accepted"}, {"outcome": "completed"}):
+            with pytest.raises(ValueError):
+                intercom_sync.project_release({"accepted": True, **extra, "verification": not_facts})
+    assert intercom_sync.project_release({"accepted": True, "outcome": "accepted", "verification": None}) == {"accepted": True, "outcome": "accepted"}
 
 
 def test_wiskeys_documented_refusals_are_pre_send_refusals_of_the_release_only():

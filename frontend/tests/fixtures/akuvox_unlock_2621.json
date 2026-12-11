@@ -392,6 +392,36 @@
     }
    }
   },
+  "akuvox_unknown_verification_array": {
+   "status": 504,
+   "body": {
+    "code": "intercom_outcome_unknown",
+    "details": {
+     "outcome": "unknown",
+     "wiskey_code": "invalid_response"
+    }
+   }
+  },
+  "akuvox_unknown_verification_false": {
+   "status": 504,
+   "body": {
+    "code": "intercom_outcome_unknown",
+    "details": {
+     "outcome": "unknown",
+     "wiskey_code": "invalid_response"
+    }
+   }
+  },
+  "akuvox_unknown_verification_string": {
+   "status": 504,
+   "body": {
+    "code": "intercom_outcome_unknown",
+    "details": {
+     "outcome": "unknown",
+     "wiskey_code": "invalid_response"
+    }
+   }
+  },
   "akuvox_write_not_authorized": {
    "status": 409,
    "body": {

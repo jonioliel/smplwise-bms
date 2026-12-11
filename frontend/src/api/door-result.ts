@@ -67,6 +67,9 @@ function relayNotRestored(facts: Record<string, unknown>): boolean {
 export function doorLevel(release: unknown): DoorLevel {
   const r = obj(release);
   if (!r || r.accepted !== true) return 'received';
+  // review 2630 L2: the backend answers a `verification` that is not an object as "outcome unknown"; should one ever reach here, it is
+  // never read as more than "received"
+  if (r.verification !== undefined && r.verification !== null && !obj(r.verification)) return 'received';
   const facts = obj(r.verification);
   if (facts) {
     if (facts.station_acknowledged !== true) return 'received';

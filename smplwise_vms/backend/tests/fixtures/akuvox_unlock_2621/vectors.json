@@ -359,6 +359,59 @@
     "wiskey_code": "invalid_response"
    }
   },
+  "akuvox_unknown_verification_false": {
+   "provider": "akuvox",
+   "note": "`verification` that is not an object (false) is a contract violation, like an acknowledgement of the wrong type: unknown, the relay held - never `accepted` (review 2630 L2)",
+   "frame": {
+    "success": true,
+    "result": {
+     "accepted": true,
+     "verification": false,
+     "outcome": "completed"
+    }
+   },
+   "expect": {
+    "status": 504,
+    "code": "intercom_outcome_unknown",
+    "outcome": "unknown",
+    "wiskey_code": "invalid_response"
+   }
+  },
+  "akuvox_unknown_verification_string": {
+   "provider": "akuvox",
+   "note": "`verification` that is not an object (\"failed\") is a contract violation, like an acknowledgement of the wrong type: unknown, the relay held - never `accepted` (review 2630 L2)",
+   "frame": {
+    "success": true,
+    "result": {
+     "accepted": true,
+     "verification": "failed",
+     "outcome": "accepted"
+    }
+   },
+   "expect": {
+    "status": 504,
+    "code": "intercom_outcome_unknown",
+    "outcome": "unknown",
+    "wiskey_code": "invalid_response"
+   }
+  },
+  "akuvox_unknown_verification_array": {
+   "provider": "akuvox",
+   "note": "`verification` that is not an object ([]) is a contract violation, like an acknowledgement of the wrong type: unknown, the relay held - never `accepted` (review 2630 L2)",
+   "frame": {
+    "success": true,
+    "result": {
+     "accepted": true,
+     "verification": []
+    }
+   },
+   "expect": {
+    "status": 504,
+    "code": "intercom_outcome_unknown",
+    "outcome": "unknown",
+    "wiskey_code": "invalid_response"
+   }
+  },
   "akuvox_success_relay_facts_of_the_wrong_type": {
    "provider": "akuvox",
    "note": "relay facts of the wrong type beside a true acknowledgement: null, never guessed; `completed` is not shown, so `accepted`",

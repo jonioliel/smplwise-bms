@@ -511,13 +511,18 @@ def project_release(raw: Any) -> dict[str, Any]:
     Review H1 (the owner's rule: `release_unconfirmed` reads "unknown", never success): an `outcome` key WisKey has not documented
     (anything but `accepted` / `completed` - `release_unconfirmed`, another word, null, another type) or `verification.station_acknowledged:
     false` raises too, so the release is "outcome unknown" (504, the relay held, never retried) - never a green "accepted". So does an
-    acknowledgement of the wrong type (`1`, `0`, `"false"` ...: a contract violation, lead 11.12). Only an acknowledgement that is null or
-    absent is not known: it projects as `accepted` and is worded neutrally (release_level `received`)."""
+    acknowledgement of the wrong type (`1`, `0`, `"false"` ...: a contract violation, lead 11.12), and so does a `verification` that is
+    not an object (`false`, `"failed"`, `[]` ...: review 2630 L2). Only an acknowledgement that is null or absent is not known: it projects
+    as `accepted` and is worded neutrally (release_level `received`); a null or absent `verification` is no facts at all."""
     if not isinstance(raw, dict) or raw.get("accepted") is not True:
         raise ValueError("unexpected stations/test_unlock answer")
     if "outcome" in raw and not (type(raw["outcome"]) is str and raw["outcome"] in RELEASE_OUTCOMES):
         raise ValueError("stations/test_unlock answered an outcome WisKey has not documented")
     verification = raw.get("verification")
+    # review 2630 L2: a `verification` that is neither an object nor null (`false`, `"failed"`, `[]` ...) is a contract violation like an
+    # acknowledgement of the wrong type - unknown, never the plain `accepted` of an answer without facts
+    if verification is not None and not isinstance(verification, dict):
+        raise ValueError("stations/test_unlock answered a verification that is not an object")
     # only `true` or a genuine null / absent acknowledgement projects; `false` and every other value (1, 0, "false" ...) is unknown
     ack = verification.get("station_acknowledged") if isinstance(verification, dict) else None
     if not (ack is True or ack is None):

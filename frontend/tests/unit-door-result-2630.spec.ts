@@ -51,6 +51,9 @@ test('the levels: completed needs the facts, an unacknowledged station or no rel
   expect(doorLevel({ accepted: true, outcome: 'accepted', verification: { relay_state_before: 0 } })).toBe('received'); // acknowledgement absent
   expect(doorLevel({ accepted: true, outcome: 'completed', verification: { ...facts, station_acknowledged: null } })).toBe('received');
   for (const none of [undefined, null, 'yes', [], {}, { accepted: false }, { accepted: 'true' }]) expect(doorLevel(none)).toBe('received');
+  // review 2630 L2: a `verification` that is not an object is 504 "unknown" from the backend; read defensively, it is never above "received"
+  for (const bad of [false, true, 0, 'failed', [], [facts]]) expect(doorLevel({ accepted: true, verification: bad }), JSON.stringify(bad)).toBe('received');
+  expect(doorLevel({ accepted: true, verification: null })).toBe('accepted');
 });
 
 test('review 2630 M1: an acknowledged release whose relay did not read back at rest is amber "check the door", never green', () => {
