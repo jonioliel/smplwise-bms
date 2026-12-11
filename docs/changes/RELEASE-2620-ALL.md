@@ -212,6 +212,27 @@ reports `gate_release-2620-all_470a427d1.{json,md,gate2.md}`. The WisKey accepta
 read-only memory log (`~/work/memwatch2620.sh` -> `~/smplwise-results/memwatch_2620r1.log`, one line a minute, `LOW` when available
 < 3 GB; ends with the gate) records the RAM. Result: section 6.3 when the gate ends.
 
+### 6.3 Gate run 2620r1 result: FAIL; fixes; gate run 2620r2: PASS (11.12)
+
+- **2620r1** (full at `470a427d1`): FAIL, wall 199 min. Two hard failures: release_check "one version everywhere" (CHANGELOG head still
+  DRAFT) and its baseline row. 41 test failures. The WisKey acceptance run beside it was OOM-killed (see GATE-MEM-2630).
+- **Fixes**, merged as `29cbcd01b` (`fix/2620r1-backend`) and `006b32f5b` (`fix/2620r1-ui`):
+  - CHANGELOG head 2.62.0 dated 2026-12-11 (DRAFT mark removed).
+  - WisKey package / feed tests pin the HA version per test. The shared `ha_sync.STATE.ha_version` leaked from an earlier test, so the
+    tests failed with `ha_too_old`. No product change.
+  - IP-literal allowlist line for the synthetic RFC 1918 networks of `test_nvr_push_autoconf_2620`.
+  - util3 time anchors are read per test.
+  - The push-listener tests wait for the receiver's count.
+  - **Product fix** in `db.py` / `door_run_guard.py`: the next door of a converted run takes the write lock through the gate. This was
+    SQLITE_BUSY_SNAPSHOT after the first door; it existed before 2.62 and recurred in gates since 2.41.
+  - 5 UI specs fixed for intended 2.62 changes and animation timing, with no product change. The other UI failures were runner load.
+- **2620r2** (full at `006b32f5b`, `GATE_BACKEND_SHARDS=3 GATE_PW_SLOTS=6`, nothing else on the runner): **PASS**. Wall 172 min.
+  0 hard failures, 0 test failures, 27 flaky (failed once, passed alone). Report `~/smplwise-results/gate_release-2620-all_006b32f5b.gate2.md`.
+  MemAvailable was below 3 GB for most of the backend phase, down to ~80 MB, with swap full and no OOM kill. The planner fix is in
+  GATE-MEM-2630.
+- **Release step** (owner pre-approval 10.12 23:10): tag `v2.62.0`, merge into main, refresh the addon branch. No HA restart. The owner
+  installs at NMC.
+
 ## 7. NOT_RUN
 
 - On the runner before the gate: the full backend suite and the browser evidence / layout specs of the rows on this tree (the gate
