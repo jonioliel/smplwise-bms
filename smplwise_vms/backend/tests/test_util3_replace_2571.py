@@ -31,12 +31,27 @@ START = Q - 6 * 86400          # six days of 15-minute readings ...
 LAST = Q - 12 * 3600           # ... up to twelve hours ago (the gap the final reading closes)
 
 
+@pytest.fixture(autouse=True)
+def _clock_at_test_start() -> None:
+    """The anchors above are taken again when each test starts, not once at import. Gate 2620r1: the module was collected 1 h 37 min
+    before these tests ran in a long shard, so the gap the final reading closes was ~13.6 h instead of 12 h (expected 57.5 kWh, not
+    <= 51) and "25 hours later" was only 23.4 h after the reading (the undo went through instead of `undo_window_passed`). The
+    server reads the real clock, so the test's clock must be read at the same time."""
+    global NOW, Q, START, LAST
+    NOW = int(time.time())
+    Q = NOW - NOW % 900
+    START = Q - 6 * 86400
+    LAST = Q - 12 * 3600
+
+
 def iso(t: int) -> str:
     return dt.datetime.fromtimestamp(t, UTC).isoformat().replace("+00:00", "Z")
 
 
-def steady(per_day: int, *, base: int, start: int = START, end: int = LAST) -> list[tuple[int, int]]:
-    """One reading every 15 minutes, `per_day` base units (Wh / mL) a day."""
+def steady(per_day: int, *, base: int, start: int | None = None, end: int | None = None) -> list[tuple[int, int]]:
+    """One reading every 15 minutes, `per_day` base units (Wh / mL) a day; from START to LAST unless given (read at call time)."""
+    start = START if start is None else start
+    end = LAST if end is None else end
     step = per_day * 900 // 86400
     return [(t, base + i * step) for i, t in enumerate(range(start, end + 1, 900))]
 

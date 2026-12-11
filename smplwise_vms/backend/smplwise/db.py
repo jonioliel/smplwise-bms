@@ -1274,6 +1274,19 @@ def commit_now(conn: sqlite3.Connection, *, keep_reading: bool = True) -> None:
         conn.execute("BEGIN")
 
 
+def write_again(conn: sqlite3.Connection) -> None:
+    """Take the write lock back on a request connection that commit_now() / savepoints.begin_deferred() left reading, before it
+    writes again: the deferred read transaction is ended (committed: it wrote nothing) and a fresh IMMEDIATE one is started,
+    queued at the write gate like any writer (retried while busy, as after unlocked()). Writing on the deferred transaction
+    instead fails at once with "database is locked" (SQLITE_BUSY_SNAPSHOT) whenever another connection committed after its
+    first read - no wait, no queue (gate 2620r1: the second door of a converted run, tests/test_wxd11_t19_fake_ha_context.py).
+    Nothing to do while the connection already holds the write lock."""
+    if id(conn) in _holders:
+        return
+    commit_now(conn, keep_reading=False)
+    _relock(conn)
+
+
 def rollback_now(conn: sqlite3.Connection) -> None:
     """Drop the open transaction (if any) and hand the write lock on, without starting another one - THE way to roll back by
     hand (a bare conn.rollback() keeps this process's write gate; tests/test_db_gate.py forbids it outside db.py)."""

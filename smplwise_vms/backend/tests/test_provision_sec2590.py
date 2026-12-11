@@ -137,6 +137,15 @@ def _connect_from(src: str, port: int) -> socket.socket:
     return s
 
 
+def _counted(rx, n: int, within_s: float = 5.0) -> bool:
+    """The listener answers 200 BEFORE it hands the body to the receiver (the device is never kept waiting), so the count can trail
+    the answer by a moment; gate 2620r1 (runner under load) read it in between and saw 0. Waits for it, never longer than `within_s`."""
+    end = time.monotonic() + within_s
+    while rx.messages != n and time.monotonic() < end:
+        time.sleep(0.02)
+    return rx.messages == n
+
+
 def _post_from(src: str, port: int, path: str, body: bytes) -> int:
     with _connect_from(src, port) as s:
         s.sendall(f"POST {path} HTTP/1.0\r\nHost: x\r\nContent-Length: {len(body)}\r\n\r\n".encode() + body)
@@ -161,7 +170,7 @@ def test_unknown_sources_cannot_take_the_slots_of_a_registered_recorder():
         time.sleep(0.5)
         assert lst._server.open_connections() <= provision_push.OPEN_SLOTS, "unknown sources share the smaller pool"
         assert _post_from("127.0.0.1", lst.port, "/SendAlarmStatus", V2_KEEPALIVE) == 200
-        assert rx.messages == 1
+        assert _counted(rx, 1), rx.messages
         assert lst.limited > 0 and lst.limited_recently()
     finally:
         for s in idle:
@@ -191,7 +200,7 @@ def test_the_request_line_and_headers_must_arrive_within_three_seconds_but_a_bod
             time.sleep(4.0)
             s.sendall(body)
             head = s.recv(64).decode("ascii", "replace")
-        assert int(head.split()[1]) == 200 and rx.messages == 1
+        assert int(head.split()[1]) == 200 and _counted(rx, 1), (head, rx.messages)
     finally:
         lst.stop()
 

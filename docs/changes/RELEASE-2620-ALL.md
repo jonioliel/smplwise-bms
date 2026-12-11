@@ -1,9 +1,9 @@
 # RELEASE-2620-ALL - 2.62.0, the combined release on top of 2.61.0
 
 Assembled on the PC. Branch `release/2620-all`, worktree `C:\cloude\smplwise-2620all` (`frontend\node_modules` is a junction to
-`C:\cloude\smplwise-2590all\frontend\node_modules`, removed only with `cmd /c rmdir`), cut from tag `v2.61.0` (`25ba15b82`). PC only:
-no runner job, no UI rebuild of `www`, no pixel baselines, no gate, no tag, `main` untouched, no install, no site / device contact.
-Eight rows (section 1), merged in the lead's order. The runner steps (rebuild, pixel baselines, gate) wait for the lead's go (section 6).
+`C:\cloude\smplwise-2590all\frontend\node_modules`, removed only with `cmd /c rmdir`), cut from tag `v2.61.0` (`25ba15b82`). The UI
+rebuild, the pixel lane and the gate ran on the runner after the lead's go (section 6). No tag, `main` untouched, no install, no
+site / device contact. Eight rows (section 1), merged in the lead's order.
 
 ## 1. Contents per row
 
@@ -16,6 +16,7 @@ Eight rows (section 1), merged in the lead's order. The runner steps (rebuild, p
 | 5 | `COLOR-FLAG-2620` | `09b9a08a3` | `25ba15b82` | Provision-ISR live and playback go2rtc sources rewrite the GBR colour description to BT.709 without re-encoding; recorder option `color_fix` (`auto` default = on, `on`, `off`) |
 | 6 | `NVR-PUSH-AUTOCONF-2620` | `9a8f2bae9` | `25ba15b82` | "Configure the recorder automatically": new route `POST /recorders/{id}/push-setup/apply` (system administrator, `confirm: true`, the NVR writes switch on) writes the Provision-ISR alarm server address, port, path and a 30 s heartbeat once and reads them back; audited; the push-setup read gains `writes_enabled` and `auto_configure` |
 | 7 | `CAMWALL-FILL-2620` | `f388139b1` | `25ba15b82` | The computer camera wall: tiles that fill their cells (new setting `ui.wall_fill_screen`, default `true`), auto columns that keep the last row full, pages of 56 / 64, the controls' row at the start. **Default change: `media.wall_stills_above` 48 -> 64** (a wall page of more tiles than this shows stills only) |
+| 8 | `XBROWSER-FIX-2620` | `ce7094038` | `25ba15b82` | Real defects of the cross-browser run of `v2.61.0` (Firefox, WebKit): the iPhone install guide and the install banner move to a new page-layer `arx-pwa-hints` (under every sheet and dialog), step aside while a modal-stack layer is open, and the page keeps `--sw-pwa-hint-room` clear for them; Firefox: the update flag (`pwa/update-flag.ts`) is raised only for a controlled page with a distinct waiting worker (no false "new version" card on the first load); WebKit: no ResizeObserver loop on the home screen. Test harness: service workers blocked in the mocked specs, the CDP touch drag skipped outside Chromium. Frontend and tests only |
 
 Migrations: none (`release_check.py`: "migrations contiguous: 231 files, last 0231_access_grant_hold_reason.sql"; "v2.61.0 -> this
 tree: 0 migration(s) added"). One new route (NVR-PUSH-AUTOCONF-2620; `scripts/api_inventory.py`: 1992 routes). New settings:
@@ -37,6 +38,7 @@ Each merge's second parent was checked equal to the row head.
 | 6 | `62ce5b579` | `d2354c1e5` | `09b9a08a3` (`origin/pilot/COLOR-FLAG-2620`) | none (`routers/media.py`, `provision_isr.py` auto-merged; checked: HEALTH-WARN's live evidence hook and COLOR-FLAG's codec argument sit in different functions) |
 | 7 | `4ff765c97` | `62ce5b579` | `9a8f2bae9` (`origin/pilot/NVR-PUSH-AUTOCONF-2620`) | **2 conflicts**, section 2.2 |
 | 8 | `f589d1b99` | `3394be48b` | `f388139b1` (`origin/pilot/CAMWALL-FILL-2620`) | none (`settings_store.py`, `routers/settings.py`, `system-diagnostics.ts`, `api/media.ts`, en `msg/system-a.ts` auto-merged next to HEALTH-WARN's lines) |
+| 9 | `60fed3a0e` | `13318a0d7` | `ce7094038` (`origin/pilot/XBROWSER-FIX-2620`) | none (`design/tokens.ts`, `sw-app.ts`, `evidence-camwall-one-row-2600.spec.ts` auto-merged) |
 
 Then on the release branch:
 
@@ -52,6 +54,12 @@ Then on the release branch:
 | `fd8cf0932` | Merge fix: HEALTH-WARN's `BannerTone` type made file-private (`unused-exports --enforce` failed on one new file-local export; the row did not run that check) |
 | `3394be48b` | Merge fix: the en `msg/api-core` table drops `'לתשומת לב'` - HEALTH-WARN renamed the health warn word in `api/health.ts`, so `unit-i18n-api-2442` ("completeness: msg/api-core") failed with an unused entry (the row ran only its own two unit specs) |
 | `f727e63c5` | DRAFT CHANGELOG and registry for CAMWALL-FILL-2620 (902 tasks, 1016 requirements) |
+| `13318a0d7` | This note (rows 4-7, merges 5-8, work in progress) |
+| `929a49ff7` | DRAFT CHANGELOG and registry for XBROWSER-FIX-2620 (903 tasks, 1017 requirements) |
+| `6af194654` | This note (XBROWSER merge, scope notes, runner steps) - the head the runner built |
+| `11de1cfd3` | `release: 2.62.0 - rebuilt UI at 6af194654` (the runner's `www` / `www-public` patch applied on the PC; tree `40cb691c0` equal on both sides) |
+| `35d941a06` | This note, section 4.2 |
+| next commit | `test(pixel)`: the four refreshed `visual-matrix` `live-wall-ready` baselines (section 6.1) and this note |
 
 ### 2.1 Notes on the merges
 
@@ -184,10 +192,30 @@ HEADER-ORDER-2620 is NOT in 2.62 (never merged here): the owner changed the orde
 4. Release step after the owner's approval: drop the DRAFT mark and date the CHANGELOG head (this also clears `release_check.py`'s
    "one version everywhere"), tag `v2.62.0`, publish.
 
+### 6.1 Runner results (10.12 evening; runner clock UTC, local = UTC+2)
+
+| step | result |
+|---|---|
+| health after the reboot | kernel 6.8.0-155, 15 GB RAM; `~/gate_clean.sh` freed 14.7 GB (disk 44% used; the 2.61 gate checkout removed); the stale `~/work/xb2610` worktree removed; failed units: only `systemd-networkd-wait-online` (harmless); the WisKey acceptance run (`run_vendor_acceptance.py`) active beside us and never touched |
+| `npm run build:addon` at `6af194654` | rc 0 (section 4.2); committed as `11de1cfd3` |
+| pixel lane (`-g pixel-stable`, desktop + mobile, 127.0.0.1) at `6af194654` | **572 passed, 89 skipped, 2 failed**: `[desktop] visual-matrix.spec.ts:120 vm live-wall ready light` / `dark` - the CAMWALL-FILL-2620 change (tiles fill their cells, compact controls' row), as the row said. No other failure: XBROWSER-FIX-2620's "no baseline change" is confirmed; HEALTH-WARN-2620's named specs hold no `toHaveScreenshot` (no baselines to refresh); every other `pixel-stable` shot passed |
+| refresh | `--update-snapshots=changed` on `visual-matrix` `live wall ready`, desktop / tablet / mobile: 6 passed, 4 files changed: `live-wall-ready-{light,dark}-{desktop,tablet}-linux.png` (the `-mobile` pair unchanged, as the row said). Old and new desktop images compared by eye on the PC: the new wall uses the full width, the controls' row is smaller |
+| verify | the whole `visual-matrix` spec on desktop / tablet / mobile without `-u`: rc 0, **75 passed** |
+
+### 6.2 Gate run 2620r1 (full tier at `470a427d1`)
+
+`GATE_BACKEND_SHARDS=3 GATE_PW_SLOTS=6 ~/gate2/release_gate2.sh release/2620-all --full` at `470a427d1` (the pushed head: the
+refreshed baselines and this note), started **2026-12-10 20:23:49 UTC (22:23:49 local)**. Engine sync: the installed engine equals
+the tree's (sha256 `36805bf96745`); backend lint lane (ruff F): 0 findings; base `v2.61.0`; time limit 17,700 s (295 min; estimate high
+236 min); memory plan: 11,975 MB available, 3 shards and 6 slots need 11,100 MB. Log `~/smplwise-results/gate2_2620_run2620r1.log`,
+reports `gate_release-2620-all_470a427d1.{json,md,gate2.md}`. The WisKey acceptance run kept running beside it (never touched). A
+read-only memory log (`~/work/memwatch2620.sh` -> `~/smplwise-results/memwatch_2620r1.log`, one line a minute, `LOW` when available
+< 3 GB; ends with the gate) records the RAM. Result: section 6.3 when the gate ends.
+
 ## 7. NOT_RUN
 
-- Everything on the runner: the UI rebuild, the pixel suite, the browser evidence / layout specs of the rows on this tree, the full
-  backend suite and the release gate.
+- On the runner before the gate: the full backend suite and the browser evidence / layout specs of the rows on this tree (the gate
+  runs them; section 6.2 when it ends).
 - On the PC: the full unit lane (only the rows' and the related specs, section 4); no browser (Playwright evidence) spec was run on
   the merged tree.
 - A real phone (reinstall steps, assetlinks; the iPhone install guide), Firefox / Safari behaviour (retry, the update card, the

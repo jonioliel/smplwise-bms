@@ -27,6 +27,18 @@ async function deep(page: Page, sel: string): Promise<Hit[]> {
 async function open(page: Page, hash: string) {
   await page.goto(`./?skin=domus&scheme=light#${hash}`);
   await page.waitForFunction(() => !!document.querySelector('sw-app')?.shadowRoot?.querySelector('main'));
+  // RELEASE-2620 gate 2620r1: a screen's lazy chunk can take longer than the fixed wait on a busy machine (cold /devices/schedules:
+  // 1.3-2.2 s on the PC, the 2.61 build the same); wait for its heading first (no throw: the checks below say what is missing)
+  await page
+    .waitForFunction(() => {
+      const walk = (root: Document | ShadowRoot): boolean => {
+        for (const el of root.querySelectorAll('h1')) if ((el.textContent ?? '').trim() && getComputedStyle(el).display !== 'none') return true;
+        for (const x of root.querySelectorAll('*')) if (x.shadowRoot && walk(x.shadowRoot)) return true;
+        return false;
+      };
+      return walk(document);
+    }, undefined, { timeout: 15_000, polling: 100 })
+    .catch(() => undefined);
   await page.waitForTimeout(1800);
 }
 

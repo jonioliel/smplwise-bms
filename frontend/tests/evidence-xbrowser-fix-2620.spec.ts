@@ -96,6 +96,9 @@ test.describe('XBROWSER-FIX-2620: the iPhone install guide', () => {
     const menu = page.locator('sw-app sw-user-menu [data-user-menu]');
     await expect(menu).toBeVisible();
     await expect(hint, 'the guide steps aside while the sheet is open').toBeHidden();
+    // RELEASE-2620 gate 2620r1: the sheet slides up (a --sw-t-med transform transition); when a busy machine's frames lag, a hit test
+    // during the slide finds row 1 still below the viewport ('none'). Hit-test the sheet where it rests.
+    await menu.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished.catch(() => undefined))));
     const rows = menu.locator('ul[data-menu-level="main"] > li');
     const n = await rows.count();
     expect(n).toBeGreaterThan(1);
