@@ -362,3 +362,67 @@ def test_the_ratchet_sees_each_kind_of_sink(tmp_path: Path):
     inv = mod.inventory(tmp_path)
     kinds = sorted(k for _, k, _ in inv["sites"]["m.py"])
     assert kinds == ["call", "call", "call", "call", "call", "constant", "list", "params", "params"], inv
+
+
+# ---------------------------------------------------------------- REVIEW-FIXES-2631 L5: the fallback matcher is linear
+
+
+def _adversarial_texts(size: int) -> list[str]:
+    """For every slotted note: its fixed head, the fixed parts between its slots repeated to `size` characters, and a tail that does not
+    (or, once, does) end it - the text that made the anchored lazy pattern backtrack quadratically - plus person-typed notes."""
+    out: list[str] = []
+    for key in (k for k in CATALOGUE if k.startswith("note.")):
+        lits = SLOT.split(CATALOGUE[key]["he"])[0::2]
+        if len(lits) < 2:
+            continue
+        mids = [x for x in lits[1:-1] if x] or [" "]
+        body = "".join(mids) * (size // max(1, sum(len(m) for m in mids)))
+        out += [lits[0] + body + "x", lits[0] + body + lits[-1] + "x", "x" + body + lits[-1], lits[0] + body + lits[-1]]
+    out += [("השערת מסלול · קשר · מ" * (size // 21))[:size], ("א · " * size)[:size], "ב" * size, (" + " * size)[:size]]
+    return out
+
+
+def test_l5_a_long_person_typed_note_is_matched_in_linear_time():
+    """Review 2630 L5: the fallback for a row without a key matched the stored text against each template as `^head(.+?)sep(.+?)tail$` -
+    on a long person-typed note that repeats a separator (a route case's free note, an NVR change's note) the lazy groups backtracked
+    quadratically: 15 s for 48k characters of `note.case.route_hypothesis`, ~300 ms at 4k for `note.nvr.arming`. The split is now
+    computed directly (the same leftmost split, in linear time), so every such text is answered at once - shown as stored."""
+    import time
+
+    texts = _adversarial_texts(48_000)
+    assert len(texts) > 60
+    slowest = 0.0
+    for text in texts:
+        best = min(_timed(time, text) for _ in range(3))  # the best of three: a CI scheduler hiccup is not the matcher
+        slowest = max(slowest, best)
+        assert best < 0.05, (round(best * 1000, 1), text[:60])
+    print(f"slowest of {len(texts)} 48k-character texts: {slowest * 1000:.1f} ms")
+
+
+def _timed(time, text: str) -> float:
+    t0 = time.perf_counter()
+    sysnote.restore(text, None, None)
+    sysnote.restore(text, None, ("case", "nvr"))
+    return time.perf_counter() - t0
+
+
+def test_l5_the_linear_split_takes_exactly_what_the_pattern_took():
+    """The same leftmost split as the old anchored pattern: a value that itself contains a separator's text stays whole when the next
+    fixed part does not follow it; each slot needs at least one character; head and tail must both be there."""
+    m = note("case.route_hypothesis", relation="אותו כיוון · המשך", camera="לובי · צפון")
+    got = sysnote.match(str(m), ("case",))
+    assert isinstance(got, Msg) and str(got) == str(m)
+    assert got.key == "note.case.route_hypothesis" and got.params == {"relation": "אותו כיוון · המשך", "camera": "לובי · צפון"}
+    for key in (k for k in CATALOGUE if k.startswith("note.")):
+        he = CATALOGUE[key]["he"]
+        slots = SLOT.findall(he)
+        if not slots:
+            continue
+        lits = SLOT.split(he)[0::2]
+        # the old anchored lazy pattern, on texts it handles fast: the same values
+        rx = re.compile("^" + "".join(re.escape(lit) + ("(.+?)" if i < len(slots) else "") for i, lit in enumerate(lits)) + "$", re.S)
+        for values in (["א"] * len(slots), ["שם ארוך" + lits[1 if len(lits) > 2 else 0]] + ["ב"] * (len(slots) - 1), ["7"] * len(slots)):
+            text = SLOT.sub(lambda mm, it=iter(values): next(it), he)
+            want = rx.match(text)
+            assert sysnote._split(text, tuple(lits)) == (list(want.groups()) if want else None), (key, text)
+        assert sysnote._split(lits[0] + lits[-1], tuple(lits)) is None or len(slots) == 0, key  # a slot is never empty

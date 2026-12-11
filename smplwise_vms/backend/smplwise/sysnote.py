@@ -134,11 +134,12 @@ def family(key: str) -> str:
 
 
 def _index() -> dict[str, Any]:
-    """Fixed texts (no slot) by their Hebrew, and the templates as anchored patterns (built once per catalogue size)."""
+    """Fixed texts (no slot) by their Hebrew, and the templates as their fixed parts - before, between and after the slots (built once
+    per catalogue size)."""
     if _INDEX["size"] == len(CATALOGUE):
         return _INDEX
     fixed: dict[str, list[str]] = {}
-    templates: list[tuple[int, str, re.Pattern[str], list[str]]] = []
+    templates: list[tuple[int, str, tuple[str, ...], list[str]]] = []
     for key, entry in CATALOGUE.items():
         if not key.startswith(_PREFIX):
             continue
@@ -147,16 +148,35 @@ def _index() -> dict[str, Any]:
         if not slots:
             fixed.setdefault(he, []).append(key)
             continue
-        pattern, pos = "", 0
-        for m in _SLOT.finditer(he):
-            pattern += re.escape(he[pos:m.start()]) + "(.+?)"
-            pos = m.end()
-        pattern += re.escape(he[pos:])
         literal = len(re.sub(r"\s", "", _SLOT.sub("", he)))
-        templates.append((literal, key, re.compile(f"^{pattern}$", re.S), slots))
+        templates.append((literal, key, tuple(_SLOT.split(he)[0::2]), slots))
     templates.sort(key=lambda x: -x[0])  # the most specific template first
     _INDEX.update(size=len(CATALOGUE), fixed=fixed, templates=templates)
     return _INDEX
+
+
+def _split(text: str, lits: tuple[str, ...]) -> list[str] | None:
+    """The slot values of `text` under a template whose fixed parts are `lits` (before, between and after its slots) - exactly what the
+    anchored pattern `^lit0(.+?)lit1(.+?)...litN$` (re.S) took: each slot non-empty, each separator at its leftmost place - or None.
+    Review 2630 L5: computed directly, in linear time. The pattern backtracked quadratically on a long text that repeats a separator
+    (15 s for a 48k-character person-typed note). The leftmost place is enough: when a later place of a separator leaves a valid split,
+    the leftmost one does too (the next slot takes the difference), so no other place is ever tried."""
+    head, tail = lits[0], lits[-1]
+    end = len(text) - len(tail)
+    if end <= len(head) or not text.startswith(head) or not text.endswith(tail):
+        return None
+    values: list[str] = []
+    pos = len(head)
+    for sep in lits[1:-1]:
+        i = text.find(sep, pos + 1, end)  # at least one character in the slot before it
+        if i < 0:
+            return None
+        values.append(text[pos:i])
+        pos = i + len(sep)
+    if pos >= end:
+        return None
+    values.append(text[pos:end])
+    return values
 
 
 def _fixed(text: str, fams: frozenset[str] | None) -> Msg | None:
@@ -186,13 +206,13 @@ def _match(text: str, depth: int, fams: frozenset[str] | None) -> Msg | None:
     word = _fixed(text, fams)
     if word is not None:
         return word
-    for literal, key, rx, slots in _index()["templates"]:
+    for literal, key, lits, slots in _index()["templates"]:
         if (fams is not None and family(key) not in fams) or (depth == 0 and literal < MIN_LITERAL):
             continue
-        m = rx.match(text)
-        if m is None:
+        values = _split(text, lits)
+        if values is None:
             continue
-        params = {s: _value(s, v, depth, frozenset({family(key)})) for s, v in zip(slots, m.groups())}
+        params = {s: _value(s, v, depth, frozenset({family(key)})) for s, v in zip(slots, values)}
         try:
             msg = Msg(key, **params)
         except (KeyError, IndexError):
