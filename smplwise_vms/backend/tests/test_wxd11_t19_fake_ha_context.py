@@ -181,3 +181,42 @@ def test_t19_a_permission_revoked_mid_run_stops_the_next_door_before_it_is_sent(
     # the next run is refused as a whole before anything runs
     r = c.post(f"{API}/automations/script/conv_script/run", json={"client_request_id": _rid(), "confirm": True}, headers=as_user("omer"))
     assert r.status_code == 403 and _runs(autos["tr"]) == ["run_script"] and len(feed.sent) == 1
+
+
+def test_t19_a_commit_by_another_request_between_two_doors_does_not_fail_the_next_door(autos, monkeypatch):
+    """Gate 2620r1 (and the older gates' 'database is locked' flake of the concurrent test above): after a door was sent, the run's
+    request connection continued in a DEFERRED read transaction (savepoints.begin_deferred), and the next door's attempt row was then
+    written on it. A deferred transaction that reads first and writes later fails at once with "database is locked"
+    (SQLITE_BUSY_SNAPSHOT) whenever another connection committed after its first read - here another request commits while the
+    second door is being judged. Every door's attempt now takes the write lock through the write gate first (db.write_again), so
+    the other request waits its turn and both succeed."""
+    c, app, feed, fake = autos["c"], autos["app"], autos["feed"], _model(autos)
+    door_run_guard.set_conversion_source(FakeConversions({("script", "conv_script"): [door_run_guard.ConvertedDoor(ENTRY, 1, "lock.entrance"),
+                                                                                       door_run_guard.ConvertedDoor(DOCK, 2)]}))
+    real_check = door_run_guard.door_authority.check
+    other: dict[str, Any] = {}
+
+    def other_request() -> None:
+        try:
+            with app.state.db.write_aside(label="t19 another request") as w:
+                w.execute("INSERT OR REPLACE INTO settings(key, value) VALUES ('t19.another_request', ?)", (now_iso(),))
+            other["result"] = "committed"
+        except BaseException as exc:  # noqa: BLE001 - asserted below
+            other["result"] = exc
+
+    def check(conn: Any, principal: Any, station_id: str, relay: Any, **kw: Any) -> Any:
+        decision = real_check(conn, principal, station_id, relay, **kw)  # reads on the run's connection
+        if len(feed.sent) == 1 and "thread" not in other:  # the first door was sent; the second is being judged
+            other["thread"] = threading.Thread(target=other_request)
+            other["thread"].start()
+            other["thread"].join(1.0)  # commits at once when the run holds no write lock; otherwise waits its turn
+        return decision
+
+    monkeypatch.setattr(door_run_guard.door_authority, "check", check)
+    r = c.post(f"{API}/automations/script/conv_script/run", json={"client_request_id": _rid(), "confirm": True})
+    other["thread"].join(15)
+    assert r.status_code == 202 and [d["outcome"] for d in r.json()["doors"]] == ["sent", "sent"], r.text
+    assert other["result"] == "committed", other
+    assert sorted(x["frames"][0]["lock"] for x in feed.sent) == [1, 2]
+    attempts = [a for a in _attempts(app.state.db) if a.get("phase") == "attempt"]
+    assert sorted(a["lock"] for a in attempts) == [1, 2]

@@ -249,8 +249,13 @@ def open_plan_doors(request: Any, conn: sqlite3.Connection, principal: Principal
     next one and is reported per door. The door authority is asked again right before each send."""
     from ..routers import access_control as ac
 
+    from ..db import write_again
+
     out: list[dict[str, Any]] = []
     for d in plan.doors:
+        # a door sent before this one left the connection in a deferred read transaction (open_door's _perform): the write lock is
+        # taken back through the gate before this door is judged and its attempt row written (gate 2620r1, db.write_again)
+        write_again(conn)
         station = intercom_sync.SYNC.station(d.station_id)
         name = station["name"] if station else ""
         act = ac._Action(request, conn, principal, "intercom.release", d.station_id)
