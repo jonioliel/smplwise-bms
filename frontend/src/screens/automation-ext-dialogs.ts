@@ -8,9 +8,9 @@ import {
 import { ACTION_ERROR_LABEL, ACTION_STATUS_LABEL, awaitAction, runAction, type HaActionRecord } from '../api/ha';
 import { describeError } from '../api/client';
 import { physicalOutcome } from '../api/physical-outcome';
-import { doorOfRecord } from '../api/door-result'; // DOOR-RESULT-2630
+import { doorFailure, doorOfRecord } from '../api/door-result'; // DOOR-RESULT-2630
 import { confirmDialog } from '../components/confirm-dialog';
-import { continueAfter, needsConfirm, recordOutcome, worstOutcome, type DeviceOutcome } from './automation-device-test-logic';
+import { continueAfter, doorStepOutcome, needsConfirm, recordOutcome, restoreSettled, worstOutcome, type DeviceOutcome } from './automation-device-test-logic';
 import '../components/sw-tabs';
 import { icon } from './automation-builder-icons';
 import { tr } from '../i18n/msg/automation';
@@ -27,11 +27,14 @@ import { tr } from '../i18n/msg/automation';
  *                      device is an error with its reason, no state report is "unknown" (amber), never "done"; a sensitive step (lock,
  *                      alarm panel, siren) and a restore that holds one run only from their own confirmation (focus on cancel), which
  *                      is what the confirmation grant now stands for.
+ *                      SMALL-FIXES-2631: a door step follows the shared door levels (api/door-result.ts): the check mark only for
+ *                      completed / accepted; `received` is neutral (`sent`: the door icon in the plain grey ring, never the success
+ *                      colour); an unknown outcome is amber with the door's own "check on site" line, never done.
  *   <kav-merge>        "השוואה ומיזוג": per changed part, mine or the other person's; a part changed on BOTH sides is pre-marked with the other version
  *                      and waits for a click (owner 366) before "שמירת המיזוג" is enabled. Emits `merge-save` with the merged draft.
  */
 
-type StepState = 'idle' | 'busy' | 'done' | 'unknown' | 'error';
+type StepState = 'idle' | 'busy' | DeviceOutcome;
 
 /** The reason of one device's record that did not end confirmed, in the screen's words. */
 function recordText(r: HaActionRecord): string {
@@ -99,14 +102,19 @@ export class KavDeviceTest extends LitElement {
     try {
       rec = await runAction(entityId, action, data, confirmed);
     } catch (e) {
+      if (action === 'lock.unlock') { // SMALL-FIXES-2631: a door that did not open reads as every door surface (the tile route's rule)
+        const d = doorFailure(e, 'tile');
+        return { o: doorStepOutcome(d.outcome), text: d.text, sent: d.outcome === 'unknown' };
+      }
       return physicalOutcome(e) === 'refused' ? { o: 'error', text: describeError(e), sent: false } : { o: 'unknown', text: tr('לא ידוע אם הפעולה בוצעה · בדקו במקום לפני הפעלה חוזרת'), sent: true };
     }
     if (rec.status === 'pending' && rec.id) {
       try { rec = await awaitAction(rec.id, () => undefined, undefined, entityId); } catch { return { o: 'unknown', text: ACTION_STATUS_LABEL.unknown, sent: true }; }
     }
-    // DOOR-RESULT-2630: a WisKey door opened through the door path reads as the stations screen's door (accepted / completed / received)
+    // DOOR-RESULT-2630: a WisKey door opened through the door path reads as the stations screen's door (accepted / completed / received);
+    // SMALL-FIXES-2631: and is marked by that level - done only for accepted / completed, `received` neutral
     const door = doorOfRecord(action, rec);
-    if (door) return { o: 'done', text: door.text, sent: true };
+    if (door) return { o: doorStepOutcome(door.outcome), text: door.text, sent: true };
     const o = recordOutcome(rec);
     const sent = rec.status !== 'denied'; // a denied action never reached the device
     if (o === 'done') return { o, text: rec.confirmation === 'none' ? tr('נשלח · ההתקן אינו מדווח מצב') : tr('הופעל'), sent };
@@ -174,10 +182,10 @@ export class KavDeviceTest extends LitElement {
       for (const a of actions) {
         const r = await this.sendOne(a.entity_id, a.action, a.arguments, a.sensitive);
         outcomes.push(r.o);
-        if (r.o !== 'done' && !text) text = r.text;
+        if (!restoreSettled(r.o) && !text) text = r.text;
       }
       const o = worstOutcome(outcomes);
-      if (o === 'done') { this.restored = true; this.asking = false; return 'ok'; }
+      if (restoreSettled(o)) { this.restored = true; this.asking = false; return 'ok'; }
       this.restoreNote = { tone: o === 'error' ? 'error' : 'unknown', text: o === 'error' ? tr('לא כל ההתקנים הוחזרו: {why}', { why: text }) : tr('לא ידוע אם כל ההתקנים חזרו למצב הקודם · בדקו במקום') };
       return o === 'error' ? 'failed' : 'unknown';
     } catch (e) {
@@ -221,7 +229,7 @@ export class KavDeviceTest extends LitElement {
       ${p.steps.length ? p.steps.map((s) => {
         const st = this.steps[s.path] ?? { st: 'idle' as StepState, note: '' };
         const now = s.now.map((x) => x.state ?? '?').join(', ');
-        return html`<div class="kav-step ${st.st}" data-kav-step=${s.path} data-kav-step-state=${st.st}><span class="sn">${st.st === 'done' ? icon('check') : String(++n)}</span>
+        return html`<div class="kav-step ${st.st}" data-kav-step=${s.path} data-kav-step-state=${st.st}><span class="sn">${st.st === 'done' ? icon('check') : st.st === 'sent' ? icon('door') : String(++n)}</span>
           <div><b>${s.sentence}</b><span class="s">${st.note || (now ? tr('עכשיו: {now}', { now }) : '')}</span></div>
           <button class="btn sm primary" type="button" ?disabled=${Object.values(this.steps).some((x) => x.st === 'busy') || !s.entity_ids.length || (this.source === 'schedule' && !this.armed)} @click=${() => void this.runStep(s.path)}>${icon('play')}${st.st === 'idle' || st.st === 'busy' ? tr('הפעלה') : tr('שוב')}</button></div>`;
       }) : html`<div class="kvrow"><span>${tr('אין צעדים שמפעילים התקנים')}</span></div>`}
