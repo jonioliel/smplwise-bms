@@ -1763,7 +1763,7 @@ export const en = {
   'רק רשימה נפתחת': 'Dropdown only',
   'סימון אירועים על אריחי הקיר': 'Event marks on the wall tiles',
   'אירוע של מצלמה (תנועה, חציית קו, אדם, רכב) מסמן את האריח שלה במסגרת כתומה ובתגית קטנה למשך הזמן הזה. תלוי באירועים שהמקליטים שולחים': 'A camera event (motion, line crossing, person, vehicle) marks its tile with an orange ring and a small tag for this long. Depends on the events the recorders send',
-  'בלי סימון': 'No marks',
+  'בלי סימון': 'No marking',
   '{n} דקות (מומלץ)': '{n} minutes (recommended)',
   'סמל "איך הווידאו מגיע" באריחי הקיר': 'The "how the video arrives" icon on wall tiles',
   'רק כשיש בעיה: האריח מציג את הסמל רק כשהווידאו לא מגיע בדרך הרגילה (תמונה מתרעננת, מעבר דרך השרת). תמיד: בכל אריח, כמו קודם': 'Only on a problem: a tile shows the icon only when the video does not arrive the usual way (a refreshing picture, through the server). Always: on every tile, as before',
