@@ -73,7 +73,8 @@ version floors - the same call as a manual upload. Finding codes: `bundle_unread
 - Start-up (`main.py`, a daemon thread, `SW_WISKEY_BUNDLE_STARTUP=0` turns it off; the tests do): `bundle_startup()` scans the slot,
   logs a refused slot, and - only when the switch is ON and the state is `included_newer` - installs through the same `install()`.
   Audited as `wiskey.package.auto_installed` (allowed / denied, with `trigger: bundle_startup`, `source: bundled`, the result). The
-  same, older, blocked or invalid states never install.
+  same, older, blocked or invalid states never install. Since review fix M3 (section 8) it first waits until the Home Assistant version
+  is known, so `ha_min` is always checked on this path.
 
 ### 2.4 Frontend
 
@@ -136,7 +137,8 @@ The counts and what was NOT_RUN are in section 7.
 ## 6. Owner decisions / notes
 
 1. The automatic switch is OFF by default, so "first setup" installs by itself only if someone turned the switch on before; with the
-   default the installer presses "התקן" once. If the owner wants a true zero-click first install, the default must change (one line).
+   default the installer presses "התקן" once. ANSWERED by the owner (11.12): installing the included WisKey is ONE CLICK and
+   `wiskey.package.bundle.auto_install` stays default OFF - no change to the default.
 2. Each bundled WisKey version adds its zip (about 4-5 MB) to the public repository's history for good. A release that replaces it
    adds another.
 3. `THIRD_PARTY_NOTICES` is not changed: the slot carries its own NOTICE. If the owner wants the repository-level notice to name it too,
@@ -168,7 +170,87 @@ NOT_RUN: the full backend suite and the full frontend gate (the runner was not u
 install with a REAL signed WisKey package (none has been delivered - the slot ships empty); `scripts/wiskey_bundle.py place` against a
 real delivery folder (only synthetic deliveries in the tests).
 
-## 8. Draft CHANGELOG line (2.63.0)
+## 8. Review fixes (private/review/REVIEW_2630_FABLE_2026-12-11.md: M3, L7, L8) and the owner's one-click decision
+
+Owner decision 11.12: installing the WisKey included in a release is ONE CLICK ("WisKey <version> כלולה בגרסה - התקן" on the WisKey
+version card); `wiskey.package.bundle.auto_install` stays default OFF (section 6 note 1). Nothing in this section changes the click.
+
+The branch first merged `origin/fix/2630-onbytes` (the relay stand-ins accept `on_bytes`; the known base failure of
+`test_rbac_camera_scope`). Each fix below was written test-first (the new tests failed before the change) and is one commit.
+
+### 8.1 M3 - automatic installs wait for the Home Assistant version
+
+The start-up install (and the updates source's automatic install, whose first check runs 2 minutes after boot) ran before HA sync had
+told the Home Assistant version, so `ha_min` was skipped (`_ha_version()` unknown -> rule not checked).
+
+- `wiskey_package.auto_wait_reason()`: `ha_version_unknown` while `ha_sync.STATE.ha_version` is unknown, `bridge_version_unknown` while
+  the shipped bridge's version is unknown, else None. On the AUTOMATIC paths that is "not yet": nothing is installed, the package is
+  not verified for an install, and no denied audit row is written.
+- `bundle_startup()` (its own daemon thread) waits until HA sync has told the version (polls every `VERSION_POLL_S` = 5 s; no time
+  limit by default, `wait_s` for tests), then reads the switch, the slot and the installed WisKey AGAIN (the administrator may have
+  turned the switch off or clicked install meanwhile) and installs through `install(..., automatic=True)`. An unknown bridge version
+  is answered at once (it is the image's own; no wait can change it). `auto_result` carries the wait reason when it gives up.
+- `install()` / `check()` / `arx_findings()` take `automatic`: with it an unknown version is a refusal finding (`ha_version_unknown`,
+  `bridge_version_unknown`) instead of an unchecked rule - the second line behind the wait.
+- Updates source: the scheduler's install of a stored package goes through `_auto_install()`. While a version is unknown the package
+  stays downloaded and `feed.json` keeps `auto_wait: {version, reason}`; `tick()` runs ONE check with trigger `versions_known` as soon
+  as `auto_wait_reason()` is None (only while automatic installation is on and the schedule is on). Every run rewrites `auto_wait`,
+  so a failed retry never turns into a check every minute; the schedule's own retry takes over.
+- The administrator's click (the install route, "install the latest") keeps its rules: a version that is not known is not checked.
+
+### 8.2 L7 - a refused automatic install is not retried on every scheduled check
+
+An automatic install of a stored package that is refused is remembered in `feed.json` as `auto_refused`: version, sha256, code, the
+error codes, the time, and `context` = what the verdict depended on (`arx` version - its pinned keys and floors come with it -, `ha`,
+`bridge`, the `installed` WisKey version, `lab_site`). The next scheduled checks skip that package - no re-verification of the zip, no
+new denied row - until the context changes, another package (version / sha256) is the one to install, or a setting of the updates
+source changes (`update_settings` forgets it). Not remembered: passing failures (`busy`, `extract_failed`, `swap_failed`,
+`store_failed`) - the disk may be fixed. The administrator's click always tries; any successful install forgets it.
+
+### 8.3 L8 - the add-on image build cannot stop at a COPY
+
+- Confirmed: `COPY wiskey_bundled/ /app/wiskey_bundled/` has a source in every build: `smplwise_vms/wiskey_bundled/NOTICE.txt` is
+  tracked, so the folder exists in a fresh checkout, at the tag, and in the addon-branch refresh. The refresh (the tag's `smplwise_vms`
+  tree minus `*.map`) was simulated with `git archive HEAD smplwise_vms`: it carries `smplwise_vms/wiskey_bundled/NOTICE.txt`, no
+  `smplwise_vms/vendor/`, no `.map`. The `addon` branch today (2.62.0, `4af761ead`) still carries `smplwise_vms/vendor/wiskey/README.txt`
+  and no `wiskey_bundled/`: the 2.63.0 refresh must REPLACE `smplwise_vms` (remove it, then copy the tag's tree), not copy over it.
+- New release-check row "every Dockerfile COPY source is in the add-on tree (tracked, not docker-ignored)"
+  (`release_check.dockerfile_copy_sources_check`): every COPY / ADD build-context source (stage copies `--from=` and flags left out,
+  the JSON form read) must match a file that is tracked in git (`git ls-files`) and present, after `smplwise_vms/.dockerignore`; an
+  empty or untracked folder fails (git would not carry it and the Supervisor build would stop there). Outside a git checkout (a
+  test tree) the files on disk count.
+- `python scripts/release_check.py --addon-ref origin/addon` runs only that row against a COMMIT's own Dockerfile, `.dockerignore` and
+  tree - the check for the addon branch right after its refresh (exit 0 / 1). Today it passes for 2.62.0's addon commit (its
+  Dockerfile does not copy `wiskey_bundled/` yet).
+- The stale `vendor/wiskey` mention in the Dockerfile comment is gone. Kept on purpose: the `.gitignore` entry for the retired
+  `smplwise_vms/vendor/` (it stops an accidental add) and the legacy `SW_WISKEY_VENDOR_DIR` alias of `SW_WISKEY_BUNDLE_DIR` (tests and
+  `scripts/wiskey_fake_download_service.py` set it; no image or run script does).
+- `docker build`: NOT_RUN - no Docker (nor WSL) on this PC, and the runner was not to be used.
+
+### 8.4 Results
+
+PC, repo `.venv`, `SW_WIRE_STRICT=1`, one run of 32 files at `e5eed17e4`, 1823 tests: **1822 passed, 1 failed** (54 min).
+- WisKey: `test_wiskey_bundle_2631.py` 47 (37 + M3 6 + L8 4), `test_wiskey_pkg_2590.py` 83, `test_wiskey_feed_2600.py` 51 (45 + M3 3 +
+  L7 3), `test_wiskey_feed_ssrf_2600.py` 50, `test_wiskey_oneclick_2630.py` 28 - all passed.
+- `test_release_check_green_2560.py` 14 passed; `test_release_check.py` 2 passed, 1 failed - `test_repository_is_release_consistent`,
+  the same PRE-EXISTING failure as in section 7 (the shipped UI is the 2.62.0 build, no `v2.63.0` tag yet). The new COPY row passes on
+  the repository (`scripts/release_check.py`: "11 COPY source(s), each tracked in git: ..., wiskey_bundled/, run.sh");
+  `--addon-ref origin/addon` and `--addon-ref HEAD` both exit 0.
+- Merged `fix/2630-onbytes`: `test_rbac_camera_scope.py` 101, `test_ha_camera_live.py` 86, `test_intercom_media.py` 35 - all passed.
+- Ratchets passed: singletons registered 4; wire ratchet 7, consumption 13, routers b 66 / c 58 / d 190 / e 101, access 3, drift 15,
+  route coverage 5; request strict 28; MFA step-up gates 21; i18n errors (English) 9; body limit 12; GET routes read connection 757;
+  async routes (no write connection 3, no inline db 4); local auth inventory 4; unique plan routes 1; raw body order 16; router SQL 4;
+  Akuvox read-only 4.
+- Test-first evidence: M3 8 of the 9 new tests failed before the fix (the click-not-held-back test passed before, as it should); L7 2
+  of 3 (the transient-failure test passed before, as it should); L8 4 of 4.
+
+NOT_RUN: `docker build` of `smplwise_vms` (no Docker / WSL on this PC; the runner was not used); the full backend suite and the
+frontend gate (no frontend change in these fixes); an automatic install against a real Home Assistant start-up and a real signed
+WisKey package. Known, not changed: the bundle card's verdict cache is keyed by the slot and the lab mark, not by the Home Assistant
+version, so the card can show `included_newer` for a package whose `ha_min` a later Home Assistant check refuses; the install itself
+always verifies again (`_install`), so nothing is installed on that stale view.
+
+## 9. Draft CHANGELOG line (2.63.0)
 
 - EN: WisKey can now ship inside Arx: a signed stable WisKey package included in the add-on is verified with the pinned key and offered
   as "WisKey <version> included - Install" in Settings > Security > WisKey (optional automatic install of a newer included version,
