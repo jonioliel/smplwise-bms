@@ -89,11 +89,13 @@ export type { DdSearch, DdPicker };
 export const DD_SEARCHES: readonly DdSearch[] = DD_SEARCH_IDS;
 export const DD_SEARCH_LABEL: Record<DdSearch, string> = { always: tr('תמיד'), '4': tr('מ־4 מצלמות'), '8': tr('מ־8 מצלמות'), never: tr('אף פעם') };
 /** 2026-10-17: where a tab group's dropdown chip sits on a wide screen (>= 1100 px; narrower always uses its own row): 1 its own row above
- * the page title, 2 the far end of the title row, 3 right after the title, 4 the start edge before the title; the default is 1 (2-4 are experimental, 2.7.2). One global value,
+ * the page title, 2 the far end of the title row, 3 right after the title, 4 the start edge before the title. HEADER-ORDER-2620 (owner 10.12):
+ * the default is 4 - the chips at the start edge, the page title after them on the same row (it was 1); a stored installation or personal
+ * value is kept as it is. One global value,
  * installation `ui.dd_place` and personal (/me/prefs; null = follow the installation). Backend twin: services/dd_style.py. */
 export type DdPlace = '1' | '2' | '3' | '4';
 export const DD_PLACES: readonly DdPlace[] = ['1', '2', '3', '4'];
-export const DD_PLACE_DEFAULT: DdPlace = '1';
+export const DD_PLACE_DEFAULT: DdPlace = '4';
 export function asDdPlace(v: unknown): DdPlace | null {
   return typeof v === 'string' && (DD_PLACES as readonly string[]).includes(v) ? (v as DdPlace) : null;
 }
@@ -513,7 +515,7 @@ export const settingsNavOf = (): SettingsNav => settingsNavChoice.own ?? SETTING
 export const ownSettingsNav = (): SettingsNav | null => settingsNavChoice.own;
 export const saveOwnSettingsNav = (mode: SettingsNav | null): Promise<void> => settingsNavChoice.save(mode);
 
-/** The effective header-dropdown placement: the user's own over the installation's (an unreadable value is the default, 1). */
+/** The effective header-dropdown placement: the user's own over the installation's (an unreadable value is the default, DD_PLACE_DEFAULT: 4). */
 export const ddPlaceOf = (): DdPlace => placeChoice.resolve().value;
 export const installationDdPlace = (): DdPlace => placeChoice.inst;
 /** The user's own placement; null = follows the installation. */

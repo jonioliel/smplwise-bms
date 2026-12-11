@@ -26,6 +26,102 @@ export const DD_COLLIDE_MS = 900;
  * placement for the route (layout-dd-place: tickets and devices fell back to 1). The chips stay hidden while waiting (data-dd-fit). */
 export const DD_TITLE_WAIT_MS = 4000;
 
+/** HEADER-ORDER-2620: the block gap between the title block and the chips when placement 3 opens the row under the title. */
+export const DD_UNDER_GAP = 8;
+
+/** HEADER-ORDER-2620: a small control (an icon key: the camera switcher's chevron, a rename pencil) this close after the title, on the
+ * title's line, belongs to the title: the chips follow it. Wider controls (the page's actions) never do - the chips do not jump past them. */
+const DD_ATTACH_GAP = 20;
+const DD_ATTACH_MAX_W = 48;
+
+/** HEADER-ORDER-2620: how long the title's row must stay without room after the title before placement 3 takes the row under it (a page
+ * with its actions on the title's row makes the room only after the shell published it, a frame or two later). The chips are not moved
+ * meanwhile. */
+export const DD_UNDER_WAIT_MS = 400;
+
+/** HEADER-ORDER-2620: a title drawn lower than the chips' own hang (under a row of the screen's own tabs or segments) by more than this
+ * brings the chips down to its line - they follow the title, not the top of the page. */
+const DD_TITLE_DROP_MIN = 24;
+
+/** HEADER-ORDER-2620 (owner 10.12): what placement 3 does on a screen - the chips on the title's row right after the title (`title`), on
+ * the row under the title at its start edge (`under`: the page opens that row, sw-page only), or nothing fits (`none`: the own row). */
+type AfterTitle = { row: 'title'; at: number; drop: number } | { row: 'under'; at: number; drop: number; room: number } | { row: 'none' };
+
+export interface AfterTitleIn {
+  rtl: boolean;
+  /** the chips' row: its start edge (RTL: its right edge) */
+  rowStart: number;
+  /** the title's glyphs */
+  title: DdBox;
+  /** the controls of the screen's top rows (ddHeader) */
+  obstacles: readonly DdBox[];
+  /** the floating corner, when drawn */
+  corner: DdBox | null;
+  /** the chips' span (first to last, gaps included) and height */
+  span: number;
+  chipH: number;
+  /** where the chips' top is with no drop (their own row's hang) */
+  naturalTop: number;
+  vw: number;
+  /** the page's title block (sw-page .head, its contents): its start edge and bottom - null when the page cannot open a row under the title */
+  block: { start: number; bottom: number } | null;
+  /** the route already chose the row under the title (kept until the width or the route changes, so the room it opens never flips it back) */
+  stickUnder: boolean;
+}
+
+const hits = (a: DdBox, b: DdBox) => a.left < b.right - 0.5 && a.right > b.left + 0.5 && a.top < b.bottom - 0.5 && a.bottom > b.top + 0.5;
+
+/**
+ * HEADER-ORDER-2620 (owner 10.12: the title at the start edge, the chips DIRECTLY after it): where placement 3 puts its chips. Pure.
+ *  1. the title row, a DD_GAP after the title - the title here is its glyphs, a control that wraps or overlaps them (the devices area selector
+ *     draws the area name as its heading), and the small icon keys attached right after it; never further along the row (the old first free
+ *     gap of the row sent the chips past the page's actions, to the middle or the far end);
+ *  2. else the row under the title, at the title block's start edge (the page keeps that row free: sw-page, --sw-dd-under-room);
+ *  3. else nothing here: the caller falls back to the own row.
+ * Offsets (`at`) are from the row's start edge; `drop` moves the chips down from their own hang; `room` is the height the page keeps free.
+ */
+export function afterTitle(i: AfterTitleIn): AfterTitle {
+  const fromStart = (x: number) => (i.rtl ? i.rowStart - x : x - i.rowStart);
+  const box = { left: i.title.left, right: i.title.right, top: i.title.top, bottom: i.title.bottom };
+  for (const o of i.obstacles) {
+    if (o.left < box.right && o.right > box.left && o.top < box.bottom && o.bottom > box.top) {
+      box.left = Math.min(box.left, o.left);
+      box.right = Math.max(box.right, o.right);
+    }
+  }
+  // the icon keys attached after the title, one after another
+  for (let more = true; more; ) {
+    more = false;
+    for (const o of i.obstacles) {
+      const w = o.right - o.left;
+      if (w > DD_ATTACH_MAX_W || o.top >= box.bottom || o.bottom <= box.top) continue;
+      const gap = i.rtl ? box.left - o.right : o.left - box.right;
+      if (gap >= -0.5 && gap <= DD_ATTACH_GAP) {
+        box.left = Math.min(box.left, o.left);
+        box.right = Math.max(box.right, o.right);
+        more = true;
+      }
+    }
+  }
+  const inside = (o: DdBox) => o.left >= box.left - 0.5 && o.right <= box.right + 0.5 && o.top < box.bottom && o.bottom > box.top;
+  const at = fromStart(i.rtl ? box.left : box.right) + DD_GAP;
+  const a = i.rtl ? i.rowStart - at - i.span : i.rowStart + at;
+  // on the title's line: centred on it when the title is drawn clearly lower than the chips' own hang
+  const centred = Math.round((i.title.top + i.title.bottom - i.chipH) / 2 - i.naturalTop);
+  const drop = centred > DD_TITLE_DROP_MIN ? centred : 0;
+  const rect = { left: a, right: a + i.span, top: i.naturalTop + drop, bottom: i.naturalTop + drop + i.chipH };
+  const blocked = [...i.obstacles.filter((o) => !inside(o)), ...(i.corner ? [i.corner] : [])];
+  const free = rect.left >= -0.5 && rect.right <= i.vw + 0.5 && !blocked.some((o) => hits(rect, o));
+  if (free && !i.stickUnder) return { row: 'title', at, drop };
+  if (!i.block) return { row: 'none' };
+  return {
+    row: 'under',
+    at: Math.max(0, fromStart(i.block.start)),
+    drop: Math.max(0, Math.round(i.block.bottom + DD_UNDER_GAP - i.naturalTop)),
+    room: Math.round(i.chipH + DD_UNDER_GAP),
+  };
+}
+
 /**
  * Placements an AREA does not support on a wide screen: they draw as placement 1 there, deliberately (data-dd-fallback="declared").
  * Each entry needs its reason; tests/layout-dd-place.spec.ts holds the same table and fails when either side changes alone.
@@ -76,7 +172,7 @@ const CONTROLS = 'h1,h2,h3,button,a[href],input,select,textarea,sw-dropdown,sw-t
  * whose box starts above `band` (the bottom of the hanging chips), searched through the shadow roots. A subtree that starts below the band
  * is skipped, so the walk stays short on a long page. A control wider than half the viewport is a container, not a header element.
  */
-export function ddHeader(screen: ParentNode, band: number): { title: DdBox | null; obstacles: DdBox[] } {
+export function ddHeader(screen: ParentNode, band: number): { title: DdBox | null; titleEl: HTMLElement | null; obstacles: DdBox[] } {
   let h1: HTMLElement | null = null;
   const obstacles: DdBox[] = [];
   const half = window.innerWidth / 2;
@@ -107,11 +203,44 @@ export function ddHeader(screen: ParentNode, band: number): { title: DdBox | nul
     walk(el, depth + 1);
   };
   walk(screen, 0);
-  return { title: h1 ? textBox(h1) : null, obstacles };
+  return { title: h1 ? textBox(h1) : null, titleEl: h1, obstacles };
+}
+
+/** HEADER-ORDER-2620: an element's text line by line (the range's fragments grouped by their line), in reading order. */
+export function textLines(el: Element): DdBox[] {
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  return lineBoxes([...range.getClientRects()]);
+}
+
+/** Fragments (DOMRect-like) grouped into lines: one box a line, fragments whose vertical centres lie within half a line of each other. */
+export function lineBoxes(frags: readonly DdBox[]): DdBox[] {
+  const lines: DdBox[] = [];
+  for (const f of frags) {
+    if (f.right - f.left <= 0 || f.bottom - f.top <= 0) continue;
+    const mid = (f.top + f.bottom) / 2;
+    const line = lines.find((l) => Math.abs((l.top + l.bottom) / 2 - mid) < (l.bottom - l.top) / 2);
+    if (!line) lines.push({ left: f.left, right: f.right, top: f.top, bottom: f.bottom });
+    else {
+      line.left = Math.min(line.left, f.left);
+      line.right = Math.max(line.right, f.right);
+      line.top = Math.min(line.top, f.top);
+      line.bottom = Math.max(line.bottom, f.bottom);
+    }
+  }
+  return lines.sort((a, b) => a.top - b.top);
+}
+
+/** HEADER-ORDER-2620 (placement 4, the default): a title drawn on more than one line beside the chips at the start edge, which would fit on
+ * one line in its own width plus the chips' reserve (`room`), has no room on that row - only the chips made it wrap. A title that wraps
+ * even without them is the page's own business. */
+export function squeezedTitle(lines: readonly DdBox[], room: number): boolean {
+  if (lines.length < 2) return false;
+  return lines.reduce((s, l) => s + (l.right - l.left), 0) <= room - 4;
 }
 
 /** An element's text as a box (a range over its contents), or null when it draws no text. */
-function textBox(el: Element): DdBox | null {
+export function textBox(el: Element): DdBox | null {
   const range = document.createRange();
   range.selectNodeContents(el);
   const t = range.getBoundingClientRect();
