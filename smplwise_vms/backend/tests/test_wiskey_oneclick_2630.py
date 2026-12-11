@@ -22,7 +22,6 @@ import test_wiskey_pkg_2590 as P
 from smplwise.db import Database
 from smplwise.services import wiskey_feed as wf
 from smplwise.services import wiskey_package as wp
-from smplwise.services import wiskey_package_verify as pv
 from smplwise.services.partner import ssrf
 
 API = "/api/v1/wiskey/package/feed"

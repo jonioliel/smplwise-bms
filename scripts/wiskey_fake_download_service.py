@@ -13,7 +13,7 @@ real site key. It listens on the loopback interface only and is never deployed: 
 
     py -3.12 scripts/wiskey_fake_download_service.py demo
         The whole one-click flow against this service, in one process and a temporary folder: a fresh Arx backend (the real API), the
-        key typed once, "install the latest", an update, a wrong key, a tampered package, a cut download and a rollback. Uses the
+        key typed once, "install the latest", a cut download, an update, a tampered package, a wrong key and a rollback. Uses the
         backend's own test seams (transport, resolver, extra signing key) - nothing in the product is switched off. Needs the
         backend's Python environment (the workstation venv).
 
@@ -335,15 +335,13 @@ def _demo(_args: argparse.Namespace) -> int:
             show("3. ONE CLICK: install the latest", c.post(api + "/install-latest"), "restart_needed")
             c.post("/api/v1/wiskey/package/restart-done")
             show("4. the administrator restarted the home system", c.get(api), "up_to_date")
-            service.add_package(sample_package(pv, work, "2.0.1", service.signing_key))
+            service.add_package(sample_package(pv, work, "2.0.1", service.signing_key, rollback_safe_to="2.0.0"))
             service.publish()
-            show("5. a newer version is published; a check finds it", c.post(api + "/check"), "update_available")
-            path = "/v1/stable/wiskey-ha-2.0.1.zip"
-            service.cut[path] = [200, 1]
-            show("6. ONE CLICK: update (the download is cut once)", c.post(api + "/install-latest"), "restart_needed")
+            service.cut["/v1/stable/wiskey-ha-2.0.1.zip"] = [200, 1]
+            show("5. a newer version: the check downloads it (cut once)", c.post(api + "/check"), "update_available")
+            show("6. ONE CLICK: update", c.post(api + "/install-latest"), "restart_needed")
             c.post("/api/v1/wiskey/package/restart-done")
-            bad = sample_package(pv, work, "2.0.2", service.signing_key)
-            service.add_package(bad)
+            service.add_package(sample_package(pv, work, "2.0.2", service.signing_key, rollback_safe_to="2.0.0"))
             service.tamper.add("/v1/stable/wiskey-ha-2.0.2.zip")
             service.publish()
             show("7. a tampered package is refused, nothing changes", c.post(api + "/install-latest"), "problem")
