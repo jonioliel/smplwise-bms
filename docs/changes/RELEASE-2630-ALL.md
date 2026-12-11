@@ -206,6 +206,42 @@ Windows PC, Node 24.21.0, `%LOCALAPPDATA%\Programs\Python\Python312` for the scr
 | review by eye (PC) | `live-wall ready`: the CAMWALL-REDESIGN wall - one toolbar row (area dropdown, "עוד", full wall), the "by screen" count (`ui.wall_count` 0: 9 tiles in 3 x 3 on desktop / tablet, 2 columns on the phone instead of 4 tiles), no side tree (a 1600 px+ panel; the desktop project is 1440); light and dark alike. `wall-icons`: the phone wall's icon row is now tiles / list + "עוד" (the row's step 1). **`stations-classic-sent-{1440,390}`: NOT named by the rows** - the only change is the result line's words `פתיחה נשלחה · הפקודה התקבלה · 11:14` -> `פתיחה נשלחה · הפקודה התקבלה בעמדה · 11:14` (188 px on desktop), the `sentAt` text of `i18n/wiskey-stations.ts` changed by AKUVOX-UNLOCK-2621 (`4832ec677`) / DOOR-RESULT-2630 (`19c54b516`) and listed in the CHANGELOG ("הפקודה התקבלה בעמדה"); AKUVOX-UNLOCK-2621's note section 6 says "no visual change beyond a result line's words" without naming this shot. Refreshed as an intended copy change. Observation (not a regression of a baseline, no change made): on the phone wall the "הנתונים אינם עדכניים" chip of a stale tile covers most of that tile's "דמו" badge |
 | refresh (`~/work/r2630u.sh`) | `--update-snapshots=changed` on exactly those three selections, 3 projects: 10 files changed (`live-wall-ready-{light,dark}-{desktop,tablet,mobile}`, `wall-icons-{crystal-dark,domus-light}-390-mobile`, `stations-classic-sent-1440-desktop`, `stations-classic-sent-390-mobile`), each byte-identical to the lane's reviewed `-actual` image; verify of the whole three spec files (`visual-matrix`, `pixel-skin-qa-2403`, `pixel-wiskey-stations`) on desktop / tablet / mobile without `-u`: rc 0, **97 passed, 20 skipped**. The patch applied on the PC; the 10 files' sha256 equal on both sides |
 
+### 6.2 Gate run 2630r1 (full tier at `0c348b87f`)
+
+`GATE_BACKEND_SHARDS=3 GATE_PW_SLOTS=10 ~/gate2/release_gate2.sh release/2630-all --full` at `0c348b87f` (the pushed head: the
+rebuilt UI, the refreshed baselines and this note up to section 6.1), under `setsid nohup`, started **2026-12-11 17:41:27 UTC (19:41:27
+local)**, pid 54666; it holds the runner queue (`runner_queue.py status`: BUSY - release gate "release/2630-all"). The push watcher was
+checking `pilot/CAMWALL-REDESIGN-2630` (a backend step) at 17:40; the starter (`~/work/r2630g.sh`) set `~/.gate-pending` (the
+documented yield flag), waited 80 s for the watcher's in-flight step to release the shared tests lock, removed its flag and started the
+gate (which sets its own). Plan lines: engine sync - the installed engine equals the tree's (sha256 `8764ba10a025`); backend lint lane
+(ruff F): 0 findings; base `v2.62.0`; time limit 17,400 s (290 min) = max(derived full cap 14,400 s, estimate high 232 min x 1.25);
+memory plan: "14769 MB available: 3 backend shard(s) x 2991 MB + 1200 MB reserve + 400 MB /dev/shm + 2000 MB kept free leave room for 2
+of the 10 requested Playwright worker slots (1000 MB each); the cap rises as shards end". Log `~/smplwise-results/gate2_2630_run2630r1.log`.
+A read-only memory log (`~/work/memwatch2630r1.sh` -> `~/smplwise-results/memwatch_2630r1.log`: available / free / used / swap / load1
+every minute, `LOW` under 3 GB, the minimum at the end; it ends with the gate). Nothing else heavy on the runner (no WisKey acceptance).
+
+### 6.3 Gate run 2630r1 result: FAIL - one real product regression; NOT published
+
+**2630r1**: FAIL, 17:41:42 - 20:26:45 UTC, wall 165 min (limit 290). `release_check` rc 0 (only the tag), tsc / build / fe-static
+pass; backend: 0 failures (2 flaky, passed alone: `test_gate_speed::test_plan_runs_nothing_and_prints_both_schedules`,
+`test_presence::test_config_and_people_answer_while_the_write_lock_is_held`); preview 28,420 passed / 4 failed, dev 1,316 / 1, fixture
+321 / 3, visual 72 / 0, pixel 526 / 0. Memory: no OOM kill (kernel log); the guard's lowest MemAvailable 1,250 MB (t + 2,425 s, ~18:22
+UTC), memwatch's minute samples: lowest 1,579 MB at 18:21:18 UTC, 15 samples under 3 GB; balanced shards peaked at 4,683 / 4,157 /
+3,604 MB RSS (the plan reserved 2,991 MB each; sum peak 12,180 MB); swap barely used. Report
+`~/smplwise-results/gate_release-2630-all_0c348b87f.{json,md,gate2.md}`.
+
+| failure | class | evidence (runner, idle, after the gate) | action |
+|---|---|---|---|
+| 3 hard: spec lint (`lint_spec_waits.py`) - a geometry read after a click with no animation wait: `evidence-camera-screen-2630:250`, `evidence-camwall-polish-2630:156`, `evidence-wall-rooms-2630:109` | stale spec (the rows' new specs) | - | fixed on `fix/2630r1` (`051f5c9e6`): `settle(page)` before the measures; `--new-since v2.62.0`: 0 findings |
+| `unit-diag-tabs-2440:152` x3 "source-size budget of the settings screen's own chunk": 591,609 > 575,000 | stale budget (train content) | v2.62.0: 40 modules 564,839 B; head: 41 modules 591,609 B. The screen's wall rows (CAMWALL-REDESIGN-2630) import `DENSITY_STEPS` / `eventMarkMinutes` / `flagSetting` / `wallModeOf` from `screens/wall-layout.ts`, which brings `wall-layout.ts` (+15,772 B) and `wall-filter.ts` (+5,683 B); `system-diagnostics.ts` +6,661 B; `recorder-push-help-lazy.ts` (-1,346 B) moved to the entry. No card back in the chunk | budget 621,000 (measured + ~5 %, as RELEASE-2438 / RELEASE-2590) on `fix/2630r1`; PC: the spec 6 passed. (A lazy split would mean moving the four helpers into a small module of their own - product code, not done here) |
+| `evidence-fix-video-2570:173` [desktop] schedules bulk: the page-2 schedule still enabled after "הושבתו 1" (failed in the pool and in its retry, both under the gate's load) | load-sensitive, not reproduced | alone on the preview: 1 passed, then `--repeat-each=5`: 5 passed; neither the schedules screen nor its mock changed since v2.62.0 | none |
+| `evidence-header-order-2620:428` [desktop, dev lane] wall `/live/wall` 1100 ltr "no jump on entering the route" (M3): 2-3 frames in placement 4 (title on 2 lines) before settling at placement 1 / `collision` | Vite dev server timing | the production build (preview): `--repeat-each=3` 3 passed; the dev server: 2 failed / 1 passed; all 36 M3 jump cases on the dev server: 35 passed, only this one failed. The spec needs the dev server (its header says so), so the gate runs it there | none - for the lead: on the dev server the wall's modules arrive over several frames after the title; the shipped build shows no jump. Options: warm the wall's module graph in the spec before recording, or a quarantine entry with a ticket |
+| **`evidence-nvrless-cameras-2412:339` x3 (fixture lane, real backend)**: after saving the video source dialog, `live-camera [data-camera-source-msg]` ("נשמר") never appears | **REAL PRODUCT REGRESSION (CAMWALL-REDESIGN-2630)** | `components/camera-source-dialog.ts` raises `close` with `bubbles: true, composed: true` (line 214, also after a save, line 256); since CAMWALL-REDESIGN the dialog is rendered INSIDE the camera settings drawer (`renderDrawer` -> `renderSource`), and `live-camera` closes the drawer on any `close` that reaches `<sw-drawer ... @close=${() => (this.gear = false)}>`. Reproduced on the preview (mocked API, a temporary spec, not committed): drawer open (`aria-expanded` true, body 1) -> open the source dialog -> "ביטול" -> drawer CLOSED (`aria-expanded` false, body 0). So every close of the source dialog (cancel or save) also closes the settings drawer, and the "נשמר" status after a save is never seen. Up to 2.62 the settings were an accordion in the page, so the bubbling `close` was harmless | **stop** (lead, 11.12: a real product regression -> stop and report). Not fixed here (product code). The likely one-line fix: the drawer's handler acts only on its own event (`e.target === e.currentTarget`), or the dialog stops its `close` from leaving it; any other dialog inside the drawer that raises a bubbling `close` (rename, reboot, OSD) should be checked the same way |
+
+`fix/2630r1` (`051f5c9e6`, test-only, pushed) is NOT merged into the train: the gate is not re-run and nothing is published until the
+product regression is fixed (lead's decision). After that fix: merge `fix/2630r1` and the fix, then a FULL re-run (the hard failures
+need one).
+
 ## 7. NOT_RUN
 
 - On the PC: the full backend suite (only section 4's files), the full unit lane (only the rows' unit specs and the i18n units),
