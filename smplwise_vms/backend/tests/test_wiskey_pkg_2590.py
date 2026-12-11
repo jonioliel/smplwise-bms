@@ -554,9 +554,42 @@ def site(tmp_path, monkeypatch, settings, key):
     vendor.mkdir()
     monkeypatch.setenv("SW_HA_CONFIG_DIR", str(cfg))
     monkeypatch.setenv("SW_WISKEY_VENDOR_DIR", str(vendor))
+    pin_ha_version(monkeypatch, None)
     wp.EXTRA_KEYS[KID] = key.public_key()
     return {"cfg": cfg, "target": cfg / "custom_components" / "hikvision_intercom", "vendor": vendor, "settings": settings, "key": key,
             "tmp": tmp_path}
+
+
+_REAL_HA_VERSION = wp._ha_version
+
+
+def pin_ha_version(monkeypatch, version: str | None) -> None:
+    """The Home Assistant version the package rule `ha_min` is checked against (wiskey_package._ha_version reads ha_sync.STATE).
+    Gate 2620r1: STATE.ha_version is process-wide and not reset between tests (ha_sync's reset puts back only the link), so a test
+    run earlier in the same process whose app synced with a fake Home Assistant (2026.9.x) left it older than these packages'
+    ha_min 2026.11.0, and every package was refused `ha_too_old`. Pinned per test; None = unknown, so the rule is not checked
+    (a site whose sync has not answered yet). Both the state and the reader are pinned: a sync thread a previous test left running
+    cannot change the answer in the middle of this test."""
+    from smplwise.services import ha_sync
+
+    monkeypatch.setattr(ha_sync.STATE, "ha_version", version)
+    monkeypatch.setattr(wp, "_ha_version", lambda: version)
+
+
+def test_a_package_for_a_newer_home_assistant_is_refused_and_an_unknown_version_is_not_checked(site, monkeypatch):
+    """The `ha_min` rule itself, read from the sync state the way the service reads it: an older known Home Assistant refuses,
+    the same or a newer one passes, an unknown one is not checked."""
+    from smplwise.services import ha_sync
+
+    monkeypatch.setattr(wp, "_ha_version", _REAL_HA_VERSION)
+    monkeypatch.setattr(ha_sync.STATE, "ha_version", "2026.10.4")
+    with pytest.raises(wp.PackageRefused) as exc:
+        accept(site, "2.0.1-rc.12")
+    assert {f["code"] for f in exc.value.findings} == {"ha_too_old"}
+    for ok in ("2026.11.0", "2026.12.1", None):
+        monkeypatch.setattr(ha_sync.STATE, "ha_version", ok)
+        found = wp.check(build(site["tmp"] / f"c-{ok}", site["key"]), site_is_lab=False).findings
+        assert "ha_too_old" not in {f.code for f in found}, (ok, found)
 
 
 def tree(d: Path) -> dict[str, str]:
