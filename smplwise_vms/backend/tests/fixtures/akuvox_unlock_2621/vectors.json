@@ -1,0 +1,725 @@
+{
+ "format": "arx-door-release-consumer.v2",
+ "note": "SYNTHETIC golden vectors of Arx's consumer of `hikvision_intercom/stations/test_unlock` (AKUVOX-UNLOCK-2621). `frame` is the Home Assistant result frame as WisKey answers it (without `id` / `type`), by WisKey's Akuvox release contract of 10.12 (`accepted`, `outcome`, `verification.{station_acknowledged, relay_state_before, relay_state_after, relay_returned_to_initial_state}`, the pre-send refusal codes); `expect` is what Arx makes of it: the HTTP status and code of POST /intercom/stations/{id}/release, `details.outcome`, the projected `release` on success and the wording level. No real station, address, serial or firmware.",
+ "command": "stations/test_unlock",
+ "vectors": {
+  "akuvox_success_completed": {
+   "provider": "akuvox",
+   "frame": {
+    "success": true,
+    "result": {
+     "accepted": true,
+     "outcome": "completed",
+     "verification": {
+      "station_acknowledged": true,
+      "relay_state_before": 0,
+      "relay_state_after": 0,
+      "relay_returned_to_initial_state": true
+     }
+    }
+   },
+   "expect": {
+    "status": 200,
+    "code": null,
+    "outcome": "ok",
+    "level": "completed",
+    "release": {
+     "accepted": true,
+     "outcome": "completed",
+     "verification": {
+      "station_acknowledged": true,
+      "relay_state_before": 0,
+      "relay_state_after": 0,
+      "relay_returned_to_initial_state": true
+     }
+    }
+   }
+  },
+  "akuvox_success_completed_nc_relay": {
+   "provider": "akuvox",
+   "note": "a relay whose raw status at rest is 1; unknown keys are dropped",
+   "frame": {
+    "success": true,
+    "result": {
+     "accepted": true,
+     "outcome": "completed",
+     "verification": {
+      "station_acknowledged": true,
+      "relay_state_before": 1,
+      "relay_state_after": 1,
+      "relay_returned_to_initial_state": true,
+      "station_host": "must-not-pass",
+      "raw": {
+       "RelayA": 1
+      }
+     },
+     "debug": "must-not-pass"
+    }
+   },
+   "expect": {
+    "status": 200,
+    "code": null,
+    "outcome": "ok",
+    "level": "completed",
+    "release": {
+     "accepted": true,
+     "outcome": "completed",
+     "verification": {
+      "station_acknowledged": true,
+      "relay_state_before": 1,
+      "relay_state_after": 1,
+      "relay_returned_to_initial_state": true
+     }
+    }
+   }
+  },
+  "akuvox_success_accepted_inconclusive": {
+   "provider": "akuvox",
+   "note": "the readback after the pulse had no trusted sample",
+   "frame": {
+    "success": true,
+    "result": {
+     "accepted": true,
+     "outcome": "accepted",
+     "verification": {
+      "station_acknowledged": true,
+      "relay_state_before": 0,
+      "relay_state_after": null,
+      "relay_returned_to_initial_state": null
+     }
+    }
+   },
+   "expect": {
+    "status": 200,
+    "code": null,
+    "outcome": "ok",
+    "level": "accepted",
+    "release": {
+     "accepted": true,
+     "outcome": "accepted",
+     "verification": {
+      "station_acknowledged": true,
+      "relay_state_before": 0,
+      "relay_state_after": null,
+      "relay_returned_to_initial_state": null
+     }
+    }
+   }
+  },
+  "akuvox_success_without_facts": {
+   "provider": "akuvox",
+   "note": "an older WisKey: exactly the Hikvision answer",
+   "frame": {
+    "success": true,
+    "result": {
+     "accepted": true
+    }
+   },
+   "expect": {
+    "status": 200,
+    "code": null,
+    "outcome": "ok",
+    "level": "accepted",
+    "release": {
+     "accepted": true
+    }
+   }
+  },
+  "akuvox_success_completed_contradicted": {
+   "provider": "akuvox",
+   "note": "`completed` while the samples differ: Arx reads only `accepted`",
+   "frame": {
+    "success": true,
+    "result": {
+     "accepted": true,
+     "outcome": "completed",
+     "verification": {
+      "station_acknowledged": true,
+      "relay_state_before": 0,
+      "relay_state_after": 1,
+      "relay_returned_to_initial_state": false
+     }
+    }
+   },
+   "expect": {
+    "status": 200,
+    "code": null,
+    "outcome": "ok",
+    "level": "accepted",
+    "release": {
+     "accepted": true,
+     "outcome": "accepted",
+     "verification": {
+      "station_acknowledged": true,
+      "relay_state_before": 0,
+      "relay_state_after": 1,
+      "relay_returned_to_initial_state": false
+     }
+    }
+   }
+  },
+  "akuvox_success_completed_returned_but_samples_differ": {
+   "provider": "akuvox",
+   "note": "`relay_returned_to_initial_state: true` beside different samples",
+   "frame": {
+    "success": true,
+    "result": {
+     "accepted": true,
+     "outcome": "completed",
+     "verification": {
+      "station_acknowledged": true,
+      "relay_state_before": 0,
+      "relay_state_after": 1,
+      "relay_returned_to_initial_state": true
+     }
+    }
+   },
+   "expect": {
+    "status": 200,
+    "code": null,
+    "outcome": "ok",
+    "level": "accepted",
+    "release": {
+     "accepted": true,
+     "outcome": "accepted",
+     "verification": {
+      "station_acknowledged": true,
+      "relay_state_before": 0,
+      "relay_state_after": 1,
+      "relay_returned_to_initial_state": true
+     }
+    }
+   }
+  },
+  "akuvox_unknown_ack_of_the_wrong_type": {
+   "provider": "akuvox",
+   "note": "an acknowledgement of the wrong type (1) is a contract violation (lead, 11.12): unknown, the relay held - never the neutral `received`",
+   "frame": {
+    "success": true,
+    "result": {
+     "accepted": true,
+     "outcome": "completed",
+     "verification": {
+      "station_acknowledged": 1,
+      "relay_state_before": "0",
+      "relay_state_after": 2,
+      "relay_returned_to_initial_state": "true"
+     }
+    }
+   },
+   "expect": {
+    "status": 504,
+    "code": "intercom_outcome_unknown",
+    "outcome": "unknown",
+    "wiskey_code": "invalid_response"
+   }
+  },
+  "akuvox_unknown_ack_one": {
+   "provider": "akuvox",
+   "note": "`station_acknowledged: 1` beside otherwise agreeing facts (lead, 11.12): unknown",
+   "frame": {
+    "success": true,
+    "result": {
+     "accepted": true,
+     "outcome": "completed",
+     "verification": {
+      "station_acknowledged": 1,
+      "relay_state_before": 0,
+      "relay_state_after": 0,
+      "relay_returned_to_initial_state": true
+     }
+    }
+   },
+   "expect": {
+    "status": 504,
+    "code": "intercom_outcome_unknown",
+    "outcome": "unknown",
+    "wiskey_code": "invalid_response"
+   }
+  },
+  "akuvox_unknown_ack_string_false": {
+   "provider": "akuvox",
+   "note": "`station_acknowledged: \"false\"` (a string) (lead, 11.12): unknown",
+   "frame": {
+    "success": true,
+    "result": {
+     "accepted": true,
+     "outcome": "accepted",
+     "verification": {
+      "station_acknowledged": "false",
+      "relay_state_before": 0,
+      "relay_state_after": 0,
+      "relay_returned_to_initial_state": true
+     }
+    }
+   },
+   "expect": {
+    "status": 504,
+    "code": "intercom_outcome_unknown",
+    "outcome": "unknown",
+    "wiskey_code": "invalid_response"
+   }
+  },
+  "akuvox_success_relay_facts_of_the_wrong_type": {
+   "provider": "akuvox",
+   "note": "relay facts of the wrong type beside a true acknowledgement: null, never guessed; `completed` is not shown, so `accepted`",
+   "frame": {
+    "success": true,
+    "result": {
+     "accepted": true,
+     "outcome": "completed",
+     "verification": {
+      "station_acknowledged": true,
+      "relay_state_before": "0",
+      "relay_state_after": 2,
+      "relay_returned_to_initial_state": "true"
+     }
+    }
+   },
+   "expect": {
+    "status": 200,
+    "code": null,
+    "outcome": "ok",
+    "level": "accepted",
+    "release": {
+     "accepted": true,
+     "outcome": "accepted",
+     "verification": {
+      "station_acknowledged": true,
+      "relay_state_before": null,
+      "relay_state_after": null,
+      "relay_returned_to_initial_state": null
+     }
+    }
+   }
+  },
+  "akuvox_unknown_outcome_not_documented": {
+   "provider": "akuvox",
+   "note": "an outcome WisKey has not documented (review H1): unknown, the relay held - never read as accepted",
+   "frame": {
+    "success": true,
+    "result": {
+     "accepted": true,
+     "outcome": "door_opened",
+     "verification": {
+      "station_acknowledged": true,
+      "relay_state_before": 0,
+      "relay_state_after": 0,
+      "relay_returned_to_initial_state": true
+     }
+    }
+   },
+   "expect": {
+    "status": 504,
+    "code": "intercom_outcome_unknown",
+    "outcome": "unknown",
+    "wiskey_code": "invalid_response"
+   }
+  },
+  "akuvox_unknown_outcome_release_unconfirmed": {
+   "provider": "akuvox",
+   "note": "`release_unconfirmed` as an outcome beside `accepted: true` (review H1): the owner's rule - unknown, never success",
+   "frame": {
+    "success": true,
+    "result": {
+     "accepted": true,
+     "outcome": "release_unconfirmed"
+    }
+   },
+   "expect": {
+    "status": 504,
+    "code": "intercom_outcome_unknown",
+    "outcome": "unknown",
+    "wiskey_code": "invalid_response"
+   }
+  },
+  "akuvox_unknown_outcome_unrecognized_string": {
+   "provider": "akuvox",
+   "note": "another undocumented outcome string, without facts (review H1): unknown",
+   "frame": {
+    "success": true,
+    "result": {
+     "accepted": true,
+     "outcome": "pending"
+    }
+   },
+   "expect": {
+    "status": 504,
+    "code": "intercom_outcome_unknown",
+    "outcome": "unknown",
+    "wiskey_code": "invalid_response"
+   }
+  },
+  "akuvox_unknown_outcome_null": {
+   "provider": "akuvox",
+   "note": "an `outcome` key that is present but null (review H1): not a documented outcome - unknown",
+   "frame": {
+    "success": true,
+    "result": {
+     "accepted": true,
+     "outcome": null,
+     "verification": {
+      "station_acknowledged": true,
+      "relay_state_before": 0,
+      "relay_state_after": 0,
+      "relay_returned_to_initial_state": true
+     }
+    }
+   },
+   "expect": {
+    "status": 504,
+    "code": "intercom_outcome_unknown",
+    "outcome": "unknown",
+    "wiskey_code": "invalid_response"
+   }
+  },
+  "akuvox_unknown_station_not_acknowledged": {
+   "provider": "akuvox",
+   "note": "`station_acknowledged: false` beside `accepted: true` (review H1): the station did not confirm receipt - unknown",
+   "frame": {
+    "success": true,
+    "result": {
+     "accepted": true,
+     "outcome": "accepted",
+     "verification": {
+      "station_acknowledged": false,
+      "relay_state_before": 0,
+      "relay_state_after": null,
+      "relay_returned_to_initial_state": null
+     }
+    }
+   },
+   "expect": {
+    "status": 504,
+    "code": "intercom_outcome_unknown",
+    "outcome": "unknown",
+    "wiskey_code": "invalid_response"
+   }
+  },
+  "akuvox_unknown_not_acknowledged_without_outcome": {
+   "provider": "akuvox",
+   "note": "`station_acknowledged: false` and no `outcome` (review H1): unknown",
+   "frame": {
+    "success": true,
+    "result": {
+     "accepted": true,
+     "verification": {
+      "station_acknowledged": false,
+      "relay_state_before": 0,
+      "relay_state_after": 0,
+      "relay_returned_to_initial_state": true
+     }
+    }
+   },
+   "expect": {
+    "status": 504,
+    "code": "intercom_outcome_unknown",
+    "outcome": "unknown",
+    "wiskey_code": "invalid_response"
+   }
+  },
+  "akuvox_success_acknowledgement_not_reported": {
+   "provider": "akuvox",
+   "note": "`station_acknowledged: null` (review H1): WisKey accepted the command, the station's acknowledgement is not known - the older neutral wording",
+   "frame": {
+    "success": true,
+    "result": {
+     "accepted": true,
+     "outcome": "accepted",
+     "verification": {
+      "station_acknowledged": null,
+      "relay_state_before": null,
+      "relay_state_after": null,
+      "relay_returned_to_initial_state": null
+     }
+    }
+   },
+   "expect": {
+    "status": 200,
+    "code": null,
+    "outcome": "ok",
+    "level": "received",
+    "release": {
+     "accepted": true,
+     "outcome": "accepted",
+     "verification": {
+      "station_acknowledged": null,
+      "relay_state_before": null,
+      "relay_state_after": null,
+      "relay_returned_to_initial_state": null
+     }
+    }
+   }
+  },
+  "akuvox_success_outcome_without_facts": {
+   "provider": "akuvox",
+   "note": "`completed` with no facts to show it",
+   "frame": {
+    "success": true,
+    "result": {
+     "accepted": true,
+     "outcome": "completed"
+    }
+   },
+   "expect": {
+    "status": 200,
+    "code": null,
+    "outcome": "ok",
+    "level": "accepted",
+    "release": {
+     "accepted": true,
+     "outcome": "accepted"
+    }
+   }
+  },
+  "akuvox_firmware_refused": {
+   "provider": "akuvox",
+   "frame": {
+    "success": false,
+    "error": {
+     "code": "firmware_below_unified_api_threshold",
+     "message": "synthetic"
+    }
+   },
+   "expect": {
+    "status": 409,
+    "code": "intercom_firmware_too_old",
+    "outcome": "refused",
+    "wiskey_code": "firmware_below_unified_api_threshold"
+   }
+  },
+  "akuvox_model_or_firmware_unrecognized": {
+   "provider": "akuvox",
+   "frame": {
+    "success": false,
+    "error": {
+     "code": "unrecognized_model_or_firmware",
+     "message": "synthetic"
+    }
+   },
+   "expect": {
+    "status": 409,
+    "code": "intercom_firmware_unrecognized",
+    "outcome": "refused",
+    "wiskey_code": "unrecognized_model_or_firmware"
+   }
+  },
+  "akuvox_legacy_profile_unsupported": {
+   "provider": "akuvox",
+   "frame": {
+    "success": false,
+    "error": {
+     "code": "akuvox_legacy_profile_unsupported",
+     "message": "synthetic"
+    }
+   },
+   "expect": {
+    "status": 409,
+    "code": "intercom_station_profile_unsupported",
+    "outcome": "refused",
+    "wiskey_code": "akuvox_legacy_profile_unsupported"
+   }
+  },
+  "akuvox_relay_level_not_commissioned": {
+   "provider": "akuvox",
+   "frame": {
+    "success": false,
+    "error": {
+     "code": "akuvox_relay_level_not_commissioned",
+     "message": "synthetic"
+    }
+   },
+   "expect": {
+    "status": 409,
+    "code": "intercom_relay_not_commissioned",
+    "outcome": "refused",
+    "wiskey_code": "akuvox_relay_level_not_commissioned"
+   }
+  },
+  "akuvox_write_not_authorized": {
+   "provider": "akuvox",
+   "frame": {
+    "success": false,
+    "error": {
+     "code": "akuvox_write_not_authorized",
+     "message": "synthetic"
+    }
+   },
+   "expect": {
+    "status": 409,
+    "code": "intercom_release_not_authorized",
+    "outcome": "refused",
+    "wiskey_code": "akuvox_write_not_authorized"
+   }
+  },
+  "akuvox_authentication_refused": {
+   "provider": "akuvox",
+   "frame": {
+    "success": false,
+    "error": {
+     "code": "authentication_or_permission_refused",
+     "message": "synthetic"
+    }
+   },
+   "expect": {
+    "status": 409,
+    "code": "intercom_station_login_refused",
+    "outcome": "refused",
+    "wiskey_code": "authentication_or_permission_refused"
+   }
+  },
+  "akuvox_station_identity_changed": {
+   "provider": "akuvox",
+   "frame": {
+    "success": false,
+    "error": {
+     "code": "station_identity_changed",
+     "message": "synthetic"
+    }
+   },
+   "expect": {
+    "status": 409,
+    "code": "intercom_station_identity_changed",
+    "outcome": "refused",
+    "wiskey_code": "station_identity_changed"
+   }
+  },
+  "akuvox_release_preflight_failed": {
+   "provider": "akuvox",
+   "frame": {
+    "success": false,
+    "error": {
+     "code": "release_preflight_failed",
+     "message": "synthetic"
+    }
+   },
+   "expect": {
+    "status": 409,
+    "code": "intercom_release_preflight_failed",
+    "outcome": "refused",
+    "wiskey_code": "release_preflight_failed"
+   }
+  },
+  "akuvox_refused_lock_not_managed": {
+   "provider": "akuvox",
+   "note": "a shared pre-send code keeps the generic refusal",
+   "frame": {
+    "success": false,
+    "error": {
+     "code": "lock_not_managed",
+     "message": "synthetic"
+    }
+   },
+   "expect": {
+    "status": 502,
+    "code": "intercom_action_refused",
+    "outcome": "refused",
+    "wiskey_code": "lock_not_managed"
+   }
+  },
+  "akuvox_unknown_release_unconfirmed": {
+   "provider": "akuvox",
+   "frame": {
+    "success": false,
+    "error": {
+     "code": "release_unconfirmed",
+     "message": "synthetic"
+    }
+   },
+   "expect": {
+    "status": 504,
+    "code": "intercom_outcome_unknown",
+    "outcome": "unknown",
+    "wiskey_code": "release_unconfirmed"
+   }
+  },
+  "akuvox_unknown_undocumented_code": {
+   "provider": "akuvox",
+   "frame": {
+    "success": false,
+    "error": {
+     "code": "relay_readback_failed",
+     "message": "synthetic"
+    }
+   },
+   "expect": {
+    "status": 504,
+    "code": "intercom_outcome_unknown",
+    "outcome": "unknown",
+    "wiskey_code": "relay_readback_failed"
+   }
+  },
+  "akuvox_unknown_answer_shape": {
+   "provider": "akuvox",
+   "frame": {
+    "success": true,
+    "result": {
+     "accepted": "true",
+     "outcome": "completed",
+     "verification": {
+      "station_acknowledged": true,
+      "relay_state_before": 0,
+      "relay_state_after": 0,
+      "relay_returned_to_initial_state": true
+     }
+    }
+   },
+   "expect": {
+    "status": 504,
+    "code": "intercom_outcome_unknown",
+    "outcome": "unknown",
+    "wiskey_code": "invalid_response"
+   }
+  },
+  "hikvision_success": {
+   "provider": "hikvision",
+   "frame": {
+    "success": true,
+    "result": {
+     "accepted": true
+    }
+   },
+   "expect": {
+    "status": 200,
+    "code": null,
+    "outcome": "ok",
+    "level": "accepted",
+    "release": {
+     "accepted": true
+    }
+   }
+  },
+  "hikvision_refused_lock_not_managed": {
+   "provider": "hikvision",
+   "frame": {
+    "success": false,
+    "error": {
+     "code": "lock_not_managed",
+     "message": "synthetic"
+    }
+   },
+   "expect": {
+    "status": 502,
+    "code": "intercom_action_refused",
+    "outcome": "refused",
+    "wiskey_code": "lock_not_managed"
+   }
+  },
+  "hikvision_unknown_release_unconfirmed": {
+   "provider": "hikvision",
+   "frame": {
+    "success": false,
+    "error": {
+     "code": "release_unconfirmed",
+     "message": "synthetic"
+    }
+   },
+   "expect": {
+    "status": 504,
+    "code": "intercom_outcome_unknown",
+    "outcome": "unknown",
+    "wiskey_code": "release_unconfirmed"
+   }
+  }
+ }
+}

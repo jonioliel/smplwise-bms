@@ -424,7 +424,8 @@ test.describe('the catalogues', () => {
   });
 
   test('a sent door command is "sent", never "opened"', () => {
-    for (const s of [he.door.sent, he.door.sentAt, enStationsText.door.sent, enStationsText.door.sentAt]) {
+    for (const s of [he.door.sent, he.door.sentAt, enStationsText.door.sent, enStationsText.door.sentAt,
+      he.door.completedAt, enStationsText.door.completedAt]) {
       expect(s).not.toMatch(/נפתח|נפתחה|opened/i);
     }
     expect(he.door.sentAt).toContain('פתיחה נשלחה');
@@ -504,7 +505,7 @@ test.describe('door release', () => {
     expect(h.actions.confirm).toEqual({ stationId: 'lobby', lock: 1 });
     await h.actions.confirmRelease();
     expect(h.releases).toEqual([['lobby', 1]]);
-    expect(h.actions.results.lobby).toMatchObject({ tone: 'ok', text: 'פתיחה נשלחה · הפקודה התקבלה · 08:21' });
+    expect(h.actions.results.lobby).toMatchObject({ tone: 'ok', text: 'פתיחה נשלחה · הפקודה התקבלה בעמדה · 08:21' });
     expect(h.actions.confirm).toBeNull();
     expect(h.actions.releasing.size).toBe(0);
   });

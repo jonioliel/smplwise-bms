@@ -500,10 +500,103 @@ def project_person(raw: dict[str, Any]) -> dict[str, Any]:
 def project_release(raw: Any) -> dict[str, Any]:
     """`stations/test_unlock`'s answer: WisKey ACCEPTED the command. It never says the door moved. WisKey's documented
     answer is `{accepted: true}`; anything else after `success: true` raises, which the action path reports as
-    "outcome unknown" (the command may well have been carried out), never as refused."""
+    "outcome unknown" (the command may well have been carried out), never as refused.
+
+    AKUVOX-UNLOCK-2621 (WisKey's Akuvox release contract of 10.12, AKUVOX_DOOR_RELEASE_WIRE.md): an Akuvox station's answer adds
+    `outcome` (`accepted` / `completed`) and `verification` (the station's acknowledgement and the relay's state read before and after
+    the pulse) beside `accepted: true`. Both are kept (release_outcome, release_verification); `outcome` is Arx's reading - `completed`
+    only when WisKey says so AND the facts agree. Without either key (a Hikvision station, an older WisKey) the projection is
+    `{accepted: true}` exactly as before.
+
+    Review H1 (the owner's rule: `release_unconfirmed` reads "unknown", never success): an `outcome` key WisKey has not documented
+    (anything but `accepted` / `completed` - `release_unconfirmed`, another word, null, another type) or `verification.station_acknowledged:
+    false` raises too, so the release is "outcome unknown" (504, the relay held, never retried) - never a green "accepted". So does an
+    acknowledgement of the wrong type (`1`, `0`, `"false"` ...: a contract violation, lead 11.12). Only an acknowledgement that is null or
+    absent is not known: it projects as `accepted` and is worded neutrally (release_level `received`)."""
     if not isinstance(raw, dict) or raw.get("accepted") is not True:
         raise ValueError("unexpected stations/test_unlock answer")
-    return {"accepted": True}
+    if "outcome" in raw and not (type(raw["outcome"]) is str and raw["outcome"] in RELEASE_OUTCOMES):
+        raise ValueError("stations/test_unlock answered an outcome WisKey has not documented")
+    verification = raw.get("verification")
+    # only `true` or a genuine null / absent acknowledgement projects; `false` and every other value (1, 0, "false" ...) is unknown
+    ack = verification.get("station_acknowledged") if isinstance(verification, dict) else None
+    if not (ack is True or ack is None):
+        raise ValueError("stations/test_unlock answered that the station did not acknowledge the release, or an acknowledgement of the wrong type")
+    out: dict[str, Any] = {"accepted": True}
+    facts = release_verification(verification)
+    reported = raw.get("outcome")
+    if facts is None and reported is None:
+        return out
+    out["outcome"] = release_outcome(reported, facts)
+    if facts is not None:
+        out["verification"] = facts
+    return out
+
+
+# AKUVOX-UNLOCK-2621: WisKey's relay verification facts of one Akuvox release, by WisKey's own names. A key WisKey does not send is
+# null, a key Arx does not know is dropped, a value of the wrong type is null - never a guess. They describe the relay only: they cannot
+# show a transition between the two samples, and they are never proof that the door moved (WisKey, 10.12).
+RELEASE_FACTS = ("station_acknowledged", "relay_state_before", "relay_state_after", "relay_returned_to_initial_state")
+# WisKey's documented success outcomes of an Akuvox release; any other `outcome` is "outcome unknown" (project_release, review H1)
+RELEASE_OUTCOMES = ("accepted", "completed")
+
+
+def _relay_state(value: Any) -> int | None:
+    """A relay state as WisKey reports it: the station's raw status 0 or 1; anything else is not a trusted sample."""
+    return value if type(value) is int and value in (0, 1) else None
+
+
+def release_verification(raw: Any) -> dict[str, Any] | None:
+    """WisKey's verification facts of an accepted release (the closed keys of RELEASE_FACTS), or None when the answer carries none."""
+    if not isinstance(raw, dict):
+        return None
+    ack = raw.get("station_acknowledged")
+    returned = raw.get("relay_returned_to_initial_state")
+    return {
+        "station_acknowledged": ack if type(ack) is bool else None,
+        "relay_state_before": _relay_state(raw.get("relay_state_before")),
+        "relay_state_after": _relay_state(raw.get("relay_state_after")),
+        "relay_returned_to_initial_state": returned if type(returned) is bool else None,
+    }
+
+
+def release_outcome(reported: Any, facts: dict[str, Any] | None) -> str:
+    """Arx's reading of an accepted release: `completed` only when WisKey says `completed` AND its facts agree - the station acknowledged,
+    both samples are known and equal, and WisKey says the relay returned to its initial state. Anything less (no facts, a sample missing,
+    a contradiction, an acknowledgement not reported) reads `accepted`: never more than the facts show, never "the door opened". An outcome
+    WisKey has not documented and a station that did not acknowledge never reach here: project_release raises them as "unknown" (review H1)."""
+    agree = (facts is not None and facts["station_acknowledged"] is True and facts["relay_returned_to_initial_state"] is True
+             and facts["relay_state_before"] is not None and facts["relay_state_before"] == facts["relay_state_after"])
+    return "completed" if reported == "completed" and agree else "accepted"
+
+
+def release_level(release: Any) -> str:
+    """How a projected release reads: `completed`, `accepted` (no outcome at all reads `accepted`), or `received` - review H1: the
+    answer carried relay facts whose `station_acknowledged` is not `true` (null: not reported), so only WisKey's acceptance is known and
+    the older neutral wording is kept. The screens word it the same way (frontend/src/screens/wiskey-stations-actions.ts releaseLevel)."""
+    if not isinstance(release, dict):
+        return "accepted"
+    if release.get("outcome") == "completed":
+        return "completed"
+    facts = release.get("verification")
+    if isinstance(facts, dict) and facts.get("station_acknowledged") is not True:
+        return "received"
+    return "accepted"
+
+
+# The release route's `note`, by level. None says the door opened: an acknowledged command and a relay read back in its initial state
+# are not a door that moved (that needs a verified door sensor or someone on site). `received` is the older neutral note (the signed
+# transport's too): WisKey accepted the command; the station's acknowledgement is not known.
+RELEASE_NOTES = {
+    "received": "WisKey קיבל את הפקודה. זה אינו אישור שהדלת נפתחה בפועל.",
+    "accepted": "הפקודה התקבלה בעמדה. זה אינו אישור שהדלת נפתחה בפועל.",
+    "completed": "הפקודה התקבלה בעמדה והושלמה: מצב הממסר נקרא לפני הפעימה ואחריה, והממסר חזר למצבו ההתחלתי. זה אינו אישור שהדלת נפתחה בפועל.",
+}
+
+
+def release_note(release: Any) -> str:
+    """The release route's `note` for a projected release (project_release)."""
+    return RELEASE_NOTES[release_level(release)]
 
 
 def project_signal(raw: Any) -> dict[str, Any]:
@@ -749,6 +842,36 @@ CAPTURE_REFUSALS: dict[str, tuple[int, str, str]] = {
     "capture_not_ready": (409, "intercom_capture_not_ready", "אין כרטיס שנקרא וממתין לאישור."),
     "invalid_text": (422, "intercom_invalid_request", "תווית הכרטיס אינה תקינה (עד 64 תווים, ללא תווי בקרה)."),
 }
+# AKUVOX-UNLOCK-2621: an Akuvox door release WisKey refused before anything was sent (intercom_client.PRE_DEVICE; WisKey's release
+# contract of 10.12). Refused, nothing sent, never retried by Arx - and each text says why and what to do instead. The station's own
+# firmware is the likely answer on a site that keeps older firmware (lead, 10.12), so that text is the most specific. The Hikvision
+# codes of the same command (`station_offline`, `lock_not_managed` ...) keep the generic refusal below.
+RELEASE_REFUSALS: dict[str, tuple[int, str, str]] = {
+    "firmware_below_unified_api_threshold": (409, "intercom_firmware_too_old",
+                                             "קושחת העמדה ישנה מדי לפתיחת דלת מ־Arx. הפקודה לא נשלחה לעמדה, וניסיון חוזר לא יעזור. פתחו את הדלת "
+                                             "בדרך אחרת; פתיחה מ־Arx תתאפשר רק אחרי עדכון קושחת העמדה או אחרי שבקרת הכניסה תוגדר לגרסה המותקנת."),
+    "unrecognized_model_or_firmware": (409, "intercom_firmware_unrecognized",
+                                       "דגם העמדה או גרסת הקושחה שלה אינם מוכרים לפתיחת דלת מ־Arx. הפקודה לא נשלחה לעמדה, וניסיון חוזר לא "
+                                       "יעזור. פתחו את הדלת בדרך אחרת ובדקו את פרטי העמדה במסך העמדות."),
+    "akuvox_legacy_profile_unsupported": (409, "intercom_station_profile_unsupported",
+                                          "לדגם העמדה ולגרסת הקושחה שלה אין בבקרת הכניסה הגדרה לפתיחת דלת. הפקודה לא נשלחה לעמדה, וניסיון "
+                                          "חוזר לא יעזור. פתחו את הדלת בדרך אחרת; פתיחה מ־Arx תתאפשר אחרי שבקרת הכניסה תוגדר לגרסה הזו."),
+    "akuvox_relay_level_not_commissioned": (409, "intercom_relay_not_commissioned",
+                                            "חיווט הממסר של הדלת הזו עדיין לא אושר בבקרת הכניסה. הפקודה לא נשלחה לעמדה, וניסיון חוזר לא "
+                                            "יעזור. פתחו את הדלת בדרך אחרת; פתיחה מ־Arx תתאפשר אחרי שהבעלים יאשר את חיווט הממסר בבקרת הכניסה."),
+    "akuvox_write_not_authorized": (409, "intercom_release_not_authorized",
+                                    "פתיחת דלת בעמדה הזו לא הותרה בבקרת הכניסה. הפקודה לא נשלחה לעמדה, וניסיון חוזר לא יעזור. פתחו את "
+                                    "הדלת בדרך אחרת; פתיחה מ־Arx תתאפשר אחרי שהבעלים יתיר פתיחת דלת לעמדה הזו בבקרת הכניסה."),
+    "authentication_or_permission_refused": (409, "intercom_station_login_refused",
+                                             "העמדה לא אישרה את ההתחברות של בקרת הכניסה. הפקודה לא נשלחה לעמדה. פתחו את הדלת בדרך אחרת "
+                                             "ובדקו את פרטי ההתחברות לעמדה בבקרת הכניסה."),
+    "station_identity_changed": (409, "intercom_station_identity_changed",
+                                 "העמדה שענתה אינה העמדה שהוגדרה (הדגם, הקושחה או הזהות שלה השתנו). הפקודה לא נשלחה לעמדה. פתחו את הדלת "
+                                 "בדרך אחרת ובדקו את העמדה בבקרת הכניסה."),
+    "release_preflight_failed": (409, "intercom_release_preflight_failed",
+                                 "הבדיקה שלפני פתיחת הדלת לא הושלמה בבטחה. הפקודה לא נשלחה לעמדה. פתחו את הדלת בדרך אחרת ובדקו "
+                                 "את העמדה בבקרת הכניסה."),
+}
 # codes of a malformed or over-capacity draft (WisKey's build_user / _validate): the caller's to fix
 WRITE_INVALID_PREFIXES = ("invalid_", "unsupported_", "schedule_", "duplicate_card", "unmanaged_lock", "station_not_found", "station_has_no_managed_lock",
                           "person_exceeds_capabilities", "pin_device_managed", "pin_exceeds_capabilities", "card_capacity", "card_exceeds_capabilities",
@@ -800,6 +923,9 @@ def action_error(reply: dict[str, Any], outcome: str, lane: str = "action") -> A
         return ApiError(status, own, message, details=details)
     if config and code and code.startswith(WRITE_INVALID_PREFIXES):
         return ApiError(422, "intercom_invalid_request", tpl("WisKey דחה את פרטי האדם ({code}), ולכן השינוי לא נשמר.", code=code), details=details)
+    if lane == "action" and code in RELEASE_REFUSALS:  # AKUVOX-UNLOCK-2621: only `stations/test_unlock` can be refused with these
+        status, own, message = RELEASE_REFUSALS[code]
+        return ApiError(status, own, message, retryable=False, details=details)
     return ApiError(502, "intercom_action_refused", tpl("WisKey דחה את הפקודה ({code}). לפי WisKey היא לא בוצעה.", code=code), details=details)
 
 
