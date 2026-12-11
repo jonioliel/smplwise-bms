@@ -97,11 +97,21 @@ test('no custom element drawn by the screen is left without a definition: static
   const screen = code(SCREEN);
   const own = closure([SCREEN]);
   const lazy = closure(TAB_FILES);
+  // HEALTH-WARN-2620: a dialog with a chunk of its own (a `*-lazy.ts` chunkLoader the screen imports statically, e.g. "איך מגדירים?"
+  // through recorder-push-help-lazy) is drawn only after its loader settled, so its module counts as defined (RELEASE-2620 gate 2620r1)
+  const onDemand = new Set<string>();
+  for (const f of own) {
+    if (!/-lazy\.ts$/.test(f)) continue;
+    for (const m of code(f).matchAll(/chunkLoader\(\s*\(\)\s*=>\s*import\(\s*['"]([^'"]+)['"]\s*\)/g)) {
+      const to = resolveModule(f, m[1]);
+      if (to) onDemand.add(to);
+    }
+  }
   const missing: string[] = [];
   for (const m of screen.matchAll(/<([a-z][a-z0-9]*-[a-z0-9-]+)[\s>/]/g)) {
     const mod = def.get(m[1]);
     if (!mod) continue; // not an element of this code base
-    if (!own.has(mod) && !lazy.has(mod)) missing.push(m[1]);
+    if (!own.has(mod) && !lazy.has(mod) && !onDemand.has(mod)) missing.push(m[1]);
   }
   expect([...new Set(missing)]).toEqual([]);
   // the first page's cards stay static: it is the tab the screen opens on
