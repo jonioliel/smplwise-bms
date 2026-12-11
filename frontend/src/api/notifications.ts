@@ -30,6 +30,7 @@ import type { Severity, Weekday } from './types';
 import { tr } from '../i18n/msg/api-notify';
 import { isoZ } from './day-format';
 import { serverNow } from './server-clock'; // FIX-SERVER-CLOCK-2560: the door release from a notification, on the server's clock
+import { doorFailure, doorSuccess, doorUnknownText, type DoorOutcome, type DoorTone } from './door-result'; // DOOR-RESULT-2630
 import { packTable } from '../i18n/lang-packs';
 import type * as Wire from './generated/wire-notifications';
 
@@ -956,20 +957,24 @@ export interface DoorOpenState {
   error: string | null;
   /** The line to show after `done` / `failed`. */
   text: string | null;
+  /** DOOR-RESULT-2630: after `done` / `failed` - what the answer says (api/door-result.ts) and its tone: `ok`, `info` (neutral: only
+   * "received"), `warn` (amber: the outcome is
+   * not known - never shown as failed or done), `err` (refused / not sent). Absent before. */
+  outcome?: DoorOutcome;
+  tone?: DoorTone;
 }
 export const DOOR_OPEN_IDLE: DoorOpenState = { phase: 'idle', notification_id: null, door: null, error: null, text: null };
 type DoorOpenEvent =
   | { type: 'press'; notification: Pick<Notification, 'id' | 'state' | 'door'> }
   | { type: 'confirm' }
   | { type: 'cancel' }
-  | { type: 'accepted' }
-  | { type: 'error'; code: string }
+  | { type: 'accepted'; reply?: unknown }
+  | { type: 'error'; code: string; outcome?: DoorOutcome; text?: string }
   | { type: 'step_up_done' }
   | { type: 'dismiss' };
 /** The button is shown only on a doorbell row that is not resolved, to a caller who may open that door (`door.can_open`, computed by the server). */
 export const doorButtonVisible = (n: Pick<Notification, 'door' | 'state'>): boolean => !!n.door && n.door.can_open && n.state !== 'resolved';
 export const doorOpenQuestion = (name: string): string => tr('האם אתה בטוח שברצונך לפתוח את {name}?', { name });
-const doorOpenResultText = (name: string): string => tr('הפקודה נשלחה אל {name}', { name });
 const DOOR_ERROR_TEXT: Record<string, string> = { ...NOTIFY_ERROR_LABEL, forbidden: tr('אין הרשאה לפתוח את הדלת') };
 /** The flow: a press only OPENS the confirmation; nothing is sent until `confirm` follows it (and `step_up_done` after a step-up); the notification
  * never opens a door by itself. A press on a row without `door.can_open` is ignored (no button exists for that user); `cancel` is not possible while a
@@ -983,10 +988,22 @@ export function reduceDoorOpen(s: DoorOpenState, e: DoorOpenEvent): DoorOpenStat
     case 'confirm': return s.phase === 'confirm' ? { ...s, phase: 'sending' } : s;
     case 'step_up_done': return s.phase === 'step_up' ? { ...s, phase: 'sending', error: null } : s;
     case 'cancel': return s.phase === 'confirm' || s.phase === 'step_up' ? DOOR_OPEN_IDLE : s;
-    case 'accepted': return s.phase === 'sending' && s.door ? { ...s, phase: 'done', error: null, text: doorOpenResultText(s.door.name) } : s;
+    case 'accepted': {
+      // DOOR-RESULT-2630: worded by the release answer (accepted / completed / received - the stations screen's words), never "opened"
+      if (s.phase !== 'sending' || !s.door) return s;
+      const r = doorSuccess(e.reply);
+      return { ...s, phase: 'done', error: null, text: r.text, outcome: r.outcome, tone: r.tone };
+    }
     case 'error':
       if (s.phase !== 'sending') return s;
-      return e.code === 'step_up_required' ? { ...s, phase: 'step_up', error: e.code, text: null } : { ...s, phase: 'failed', error: e.code, text: DOOR_ERROR_TEXT[e.code] ?? tr('הפתיחה נכשלה') };
+      if (e.code === 'step_up_required') return { ...s, phase: 'step_up', error: e.code, text: null };
+      // DOOR-RESULT-2630: only a structured "not sent" / "refused" (or a code this dialog knows, e.g. no permission) is a failure, with
+      // its reason; anything else - a 504 "outcome unknown", no answer - is amber "not known whether it opened", never "failed"
+      // (every code the dialog knows - no permission, rate limited, the notification gone - is answered before anything is sent)
+      if (e.outcome === 'refused' || e.outcome === 'not_sent' || e.code in DOOR_ERROR_TEXT) {
+        return { ...s, phase: 'failed', error: e.code, text: DOOR_ERROR_TEXT[e.code] ?? e.text ?? tr('הפתיחה נכשלה'), outcome: e.outcome === 'refused' ? 'refused' : 'not_sent', tone: 'err' };
+      }
+      return { ...s, phase: 'failed', error: e.code, text: doorUnknownText(), outcome: 'unknown', tone: 'warn' };
     case 'dismiss': return s.phase === 'done' || s.phase === 'failed' ? DOOR_OPEN_IDLE : s;
   }
 }
@@ -996,10 +1013,10 @@ export async function runDoorOpen(adapter: Pick<NotifyAdapter, 'openDoor'>, stat
   if (state.phase !== 'sending' || !state.door || !state.notification_id) return state;
   let next: DoorOpenState;
   try {
-    await adapter.openDoor(state.notification_id, state.door.id);
-    next = reduceDoorOpen(state, { type: 'accepted' });
+    next = reduceDoorOpen(state, { type: 'accepted', reply: await adapter.openDoor(state.notification_id, state.door.id) });
   } catch (err) {
-    next = reduceDoorOpen(state, { type: 'error', code: errorCode(err) ?? 'failed' });
+    const f = doorFailure(err);
+    next = reduceDoorOpen(state, { type: 'error', code: errorCode(err) ?? 'failed', outcome: f.outcome, text: f.text });
   }
   onState(next);
   return next;
@@ -1188,7 +1205,7 @@ export interface NotifyAdapter {
   /** The push action endpoint (no session): the one-time token authorises exactly `ack` or `snooze` on one row. */
   action(token: string, action: 'ack' | 'snooze'): Promise<void>;
   /** Runs AFTER the in-app confirmation: the existing door release with the notification as its origin. Never called by a notification surface itself. */
-  openDoor(notificationId: string, doorId: string): Promise<void>;
+  openDoor(notificationId: string, doorId: string): Promise<unknown>;
   // notify.manage
   settings(): Promise<NotifySettings>;
   saveSettings(body: SettingsBody, baseRevision: number): Promise<NotifySettings>;
@@ -1233,7 +1250,7 @@ export const httpNotify: NotifyAdapter = {
   deliveries: (id) => call('user', async () => rows<Delivery>(await get<unknown>(`notifications/deliveries${qs({ notification_id: id })}`), 'deliveries')),
   action: (t, a) => call('action', async () => { await post('notifications/action', { t, a }); }),
   // the existing WisKey release route (routers/access_control.py): `confirmed` is sent only after the in-app confirmation; `origin` names the notification
-  openDoor: (notificationId, doorId) => call('user', async () => { await post(`intercom/stations/${enc(doorId)}/release`, { confirmed: true, origin: `notification:${notificationId}`, ...commandEnvelope() }); }),
+  openDoor: (notificationId, doorId) => call('user', () => post<unknown>(`intercom/stations/${enc(doorId)}/release`, { confirmed: true, origin: `notification:${notificationId}`, ...commandEnvelope() })), // DOOR-RESULT-2630: the answer words the result
   settings: () => call('settings', () => get<NotifySettings>('notify/settings')),
   saveSettings: (body, base) => call('settings', () => api<NotifySettings>('notify/settings', { method: 'PUT', body: JSON.stringify({ ...body, base_revision: base }), headers: { 'If-Match': String(base) } })),
   policies: () => call('policy', async () => rows<NotifyPolicy>(await get<unknown>('notify/policies'), 'policies')),

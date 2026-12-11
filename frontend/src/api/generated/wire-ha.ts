@@ -3,6 +3,23 @@
 // sent as null instead); `unknown` is a value the backend passes through as stored. Code review 07:F8 step 2.
 /* eslint-disable */
 
+export interface AccessControlDoorReleaseAccepted {
+  accepted: boolean;
+  outcome?: string;
+  verification?: AccessControlDoorReleaseVerification;
+}
+
+/**
+ * AKUVOX-UNLOCK-2621: WisKey's relay verification facts of the release, by WisKey's names (services/intercom_sync.py
+ * release_verification). A relay state is the station's raw status 0 / 1, null without a trusted sample; none of it says the door moved.
+ */
+export interface AccessControlDoorReleaseVerification {
+  station_acknowledged: boolean | null;
+  relay_state_before: number | null;
+  relay_state_after: number | null;
+  relay_returned_to_initial_state: boolean | null;
+}
+
 /** Poll a pending action: confirmed when the entity reached the expected state after the request, unknown after 20 s. */
 export interface HaAction {
   id: string;
@@ -267,6 +284,7 @@ export interface HaRunAction {
   confirmation?: string;
   note?: string | null;
   timing_ms?: HaRunActionTimingMs;
+  release?: AccessControlDoorReleaseAccepted;
 }
 
 export interface HaRunActionTimingMs {

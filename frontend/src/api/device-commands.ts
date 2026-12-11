@@ -31,6 +31,7 @@ import { ACTION_ERROR_LABEL, getAction, haPushLive, onEntityPush, runAction, sub
 import { isApi } from './session';
 import { physicalOutcome } from './physical-outcome';
 import { tr } from '../i18n/msg/api-devices';
+import { doorFailure, doorOfRecord, type DoorResult } from './door-result';
 
 export type CommandPhase = 'pending' | 'confirmed' | 'sent' | 'rolled_back';
 
@@ -47,6 +48,10 @@ export interface CommandState<T> {
   /** FIX-MH3-2571 (additive): rolled_back WITHOUT an answer - no reply (a dropped connection, a time-out, a 5xx) or not confirmed in
    * time: the command may have run, so a caller that reads it shows "unknown" (amber), never "failed". Absent = a real refusal / failure. */
   unknown?: boolean;
+  /** DOOR-RESULT-2630 (additive): a door opening's result as the stations screen words it (api/door-result.ts) - on a `lock.unlock` that
+   * settled `sent` through the door path (the answer's `release`: accepted / completed / received), or one that was rolled back by an error
+   * answer (refused with its reason, red; unknown, amber). A screen that shows a door shows this instead of "sent" / the bare note. */
+  door?: DoorResult;
 }
 
 export interface CommandOptions {
@@ -170,7 +175,9 @@ function noteTiming(t: CommandTiming): void {
   }
 }
 
-function settled<T>(a: HaActionRecord, optimistic: T, label: string, since: number): CommandState<T> {
+function settled<T>(a: HaActionRecord, optimistic: T, label: string, since: number, actionId: string): CommandState<T> {
+  const door = doorOfRecord(actionId, a); // DOOR-RESULT-2630: a WisKey door opened through the door path - "sent", worded by its release
+  if (door) return { phase: 'sent', optimistic, label, note: null, since, door };
   if (a.status === 'confirmed') return { phase: a.confirmation === 'none' ? 'sent' : 'confirmed', optimistic, label, note: null, since };
   if (a.status === 'denied') return { phase: 'rolled_back', optimistic, label, note: ACTION_ERROR_LABEL[a.error ?? ''] ?? tr('נדחה על ידי תשתית המערכת'), since };
   if (a.status === 'failed') return { phase: 'rolled_back', optimistic, label, note: ACTION_ERROR_LABEL[a.error ?? ''] ?? tr('הפעולה נכשלה'), since };
@@ -219,6 +226,10 @@ export async function runCommand<T>(
     let a = await runAction(entityId, actionId, args, opts.confirmed === true, opts.building ?? '');
     answerMs = Math.round(performance.now() - t0);
     if (done) {
+      // DOOR-RESULT-2630: a WisKey door's lock entity can report "unlocked" before the door path answers - the answer still words the
+      // result (the stations screen's words), so the row never keeps a bare "confirmed" for a door
+      const door = doorOfRecord(actionId, a);
+      if (door && isCurrent()) onUpdate({ phase: 'sent', optimistic, label, note: null, since, door });
       // confirmed by the push already: one look lets the add-on record its own confirmation (ha_actions), result unused
       if (a.status === 'pending') void getAction(a.id).catch(() => undefined);
       return;
@@ -238,11 +249,13 @@ export async function runCommand<T>(
       if (!isCurrent()) return;
     }
     if (done) return;
-    finish(settled(a, optimistic, label, since), a.status === 'pending' || a.status === 'unknown' ? 'timeout' : a.status === 'confirmed' ? 'poll' : 'answer');
+    finish(settled(a, optimistic, label, since, actionId), a.status === 'pending' || a.status === 'unknown' ? 'timeout' : a.status === 'confirmed' ? 'poll' : 'answer');
   } catch (err) {
     if (done || !isCurrent()) return;
     const msg = err instanceof ApiError && err.code === 'bridge_not_paired' ? tr('הגשר אינו מצומד.') : describeError(err);
-    finish({ phase: 'rolled_back', optimistic, label, note: msg, since, ...(physicalOutcome(err) === 'unknown' ? { unknown: true } : {}) }, 'error');
+    // DOOR-RESULT-2630: a door opening that failed reads as the stations screen's door - refused with the server's reason, or unknown (amber)
+    const door = actionId === 'lock.unlock' ? { door: doorFailure(err, 'tile') } : {};
+    finish({ phase: 'rolled_back', optimistic, label, note: msg, since, ...(physicalOutcome(err) === 'unknown' ? { unknown: true } : {}), ...door }, 'error');
   } finally {
     stopPush();
     inFlight--;

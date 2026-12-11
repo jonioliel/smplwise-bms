@@ -468,7 +468,8 @@ test.describe('notifications client: the door-open flow (CR §9)', () => {
     expect(reduceDoorOpen(s, { type: 'cancel' }).phase).toBe('sending'); // not while in flight
     expect(reduceDoorOpen(s, { type: 'press', notification: ring() })).toBe(s);
     s = reduceDoorOpen(s, { type: 'accepted' });
-    expect(s).toMatchObject({ phase: 'done', text: 'הפקודה נשלחה אל דלת הכניסה' });
+    // DOOR-RESULT-2630: worded by the answer - none here, so only "the command was received" (never "opened")
+    expect(s).toMatchObject({ phase: 'done', text: 'פתיחה נשלחה · הפקודה התקבלה', outcome: 'received', tone: 'info' });
     expect(reduceDoorOpen(s, { type: 'dismiss' })).toEqual(DOOR_OPEN_IDLE);
     expect(reduceDoorOpen(DOOR_OPEN_IDLE, { type: 'dismiss' })).toEqual(DOOR_OPEN_IDLE);
   });
@@ -493,10 +494,11 @@ test.describe('notifications client: the door-open flow (CR §9)', () => {
     s = reduceDoorOpen(s, { type: 'step_up_done' });
     expect(s.phase).toBe('sending');
     s = reduceDoorOpen(s, { type: 'error', code: 'forbidden' });
-    expect(s).toMatchObject({ phase: 'failed', error: 'forbidden', text: 'אין הרשאה לפתוח את הדלת' });
+    expect(s).toMatchObject({ phase: 'failed', error: 'forbidden', text: 'אין הרשאה לפתוח את הדלת', outcome: 'not_sent', tone: 'err' });
     expect(reduceDoorOpen(s, { type: 'press', notification: ring() }).phase).toBe('confirm');
     const unknown = reduceDoorOpen(reduceDoorOpen(reduceDoorOpen(DOOR_OPEN_IDLE, { type: 'press', notification: ring() }), { type: 'confirm' }), { type: 'error', code: 'zzz' });
-    expect(unknown.text).toBe('הפתיחה נכשלה');
+    // DOOR-RESULT-2630: an answer this dialog cannot read is not "failed" - it is not known whether the door was released (amber)
+    expect(unknown).toMatchObject({ phase: 'failed', outcome: 'unknown', tone: 'warn', text: 'לא ידוע אם הפתיחה בוצעה · בדקו במקום לפני שליחה חוזרת' });
     expect(reduceDoorOpen(DOOR_OPEN_IDLE, { type: 'error', code: 'forbidden' })).toBe(DOOR_OPEN_IDLE);
   });
 
@@ -520,7 +522,7 @@ test.describe('notifications client: the door-open flow (CR §9)', () => {
     s = reduceDoorOpen(s, { type: 'confirm' });
     const seen: string[] = [];
     const done = await runDoorOpen(m, s, (x) => seen.push(x.phase));
-    expect(done).toMatchObject({ phase: 'done', text: 'הפקודה נשלחה אל דלת הכניסה' });
+    expect(done).toMatchObject({ phase: 'done', text: 'פתיחה נשלחה · הפקודה התקבלה בעמדה', outcome: 'accepted', tone: 'ok' }); // DOOR-RESULT-2630
     expect(seen).toEqual(['done']);
     expect(m.doorOpens).toEqual([{ notification_id: N(2), door_id: 'st-main', origin: `notification:${N(2)}`, by: 'u-uri' }]);
   });

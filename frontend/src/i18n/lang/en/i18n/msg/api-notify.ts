@@ -168,7 +168,6 @@ export const en = {
   'נשלח רק {v}': 'only {v} is sent',
   'שעות שקט עד {v} · {what}': 'Quiet hours until {v} · {what}',
   'האם אתה בטוח שברצונך לפתוח את {name}?': 'Are you sure you want to open {name}?',
-  'הפקודה נשלחה אל {name}': 'The command was sent to {name}',
   'אין הרשאה לפתוח את הדלת': 'No permission to open the door',
   'הפתיחה נכשלה': 'Opening failed',
   'כל מי שרואה': 'Everyone who can see it',

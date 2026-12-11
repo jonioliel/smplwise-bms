@@ -290,4 +290,9 @@ export const en = {
   'עד: {witness_name}': 'Witness: {witness_name}',
   'מהעותק השמור': 'From the saved copy',
   'קריאה עדכנית': 'Fresh reading',
+  // DOOR-RESULT-2630 (api/door-result.ts): a door release's result on every door surface - the stations screen's words
+  'פתיחה נשלחה · הפקודה התקבלה בעמדה והושלמה: הממסר נקרא שוב במצבו ההתחלתי': 'Open sent · the station accepted the command and it completed: the relay read back in its initial state',
+  'פתיחה נשלחה · הפקודה התקבלה בעמדה': 'Open sent · the station accepted the command',
+  'פתיחה נשלחה · הפקודה התקבלה': 'Open sent · the command was received',
+  'לא ידוע אם הפתיחה בוצעה · בדקו במקום לפני שליחה חוזרת': 'Not known whether the open command was carried out · check on site before sending again',
 };

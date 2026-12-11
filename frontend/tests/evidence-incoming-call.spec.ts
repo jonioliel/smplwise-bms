@@ -120,7 +120,9 @@ test.describe('incoming call banner', () => {
     expect(m.stations.released).toEqual([]);
     await shot(page, info, 'banner-door-ask');
     await inBanner(page, '[data-call-door-yes]').click();
-    await expect(inBanner(page, '[data-call-note="ok"]')).toContainText('נשלחה פקודת פתיחה');
+    // DOOR-RESULT-2630: worded by the release answer (the mock's `{accepted: true}`: the station accepted the command), never "opened"
+    await expect(inBanner(page, '[data-call-note="ok"]')).toHaveText('פתיחה נשלחה · הפקודה התקבלה בעמדה');
+    await expect(inBanner(page, '[data-call-note="ok"]')).toHaveAttribute('data-door-outcome', 'accepted');
     expect(m.stations.released.length).toBe(1);
     expect(m.stations.released[0]).toMatchObject({ station: 'gate', body: { lock: 1, confirmed: true } });
     // cancel sends nothing

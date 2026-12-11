@@ -504,8 +504,6 @@ export const en = {
   'הבקשה ל־WisKey לא הושלמה. הניסיון יחזור אוטומטית.': 'The request to WisKey did not complete. It will be retried automatically.',
   'מחובר ל־WisKey': 'Connected to WisKey',
   'מתחבר': 'Connecting',
-  'הפקודה נשלחה ו־WisKey קיבל אותה ({at}). אין אישור שהדלת נפתחה בפועל - בדקו במצלמה או במקום.':
-    'The command was sent and WisKey received it ({at}). There is no confirmation that the door actually opened - check on the camera or on site.',
   'אין בתשתית המערכת מנוע הקראה (TTS) ש־WisKey יכול להשתמש בו.': 'The server has no text-to-speech (TTS) engine that WisKey can use.',
   'גרסת WisKey המותקנת אינה תומכת בהכרזות.': 'The installed WisKey version does not support announcements.',
   'רשימת מנועי ההקראה אינה זמינה כרגע ({reason}).': 'The list of speech engines is not available right now ({reason}).',
