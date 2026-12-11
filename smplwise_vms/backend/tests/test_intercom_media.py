@@ -44,7 +44,7 @@ def mode(c: TestClient, value: str) -> None:
 
 
 def scripted_relay(frames: list[str], seen: dict[str, Any]):
-    async def relay(websocket, upstream_url, headers, on_down, should_stop=None, on_text=None):
+    async def relay(websocket, upstream_url, headers, on_down, should_stop=None, on_text=None, **_kw):  # COLOR-FOLLOWUP-2621: on_bytes
         seen["url"] = upstream_url
         seen["sessions"] = [(x.camera_id, x.stream) for x in media.REGISTRY.sessions.values()]
         seen["viewers"] = im.MEDIA.viewers("entry-a")
@@ -279,7 +279,7 @@ def test_a_lost_permission_ends_the_live_view(feed, fake_go2rtc, fake_provider, 
     mode(c, "video")
     lease_box: dict[str, Any] = {}
 
-    async def relay(websocket, upstream_url, headers, on_down, should_stop=None, on_text=None):
+    async def relay(websocket, upstream_url, headers, on_down, should_stop=None, on_text=None, **_kw):  # COLOR-FOLLOWUP-2621: on_bytes
         lease_box["stop"] = should_stop
         return "client_closed"
 
