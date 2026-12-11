@@ -24,14 +24,19 @@ export function pictureBox(roomW: number, roomH: number): { w: number; h: number
   return { w, h: Math.floor((w * 9) / 16) };
 }
 
-/** The cameras beside the picture: the same area first, then the same floor, then the rest - each group in the order given (the wall's
- * order when the camera was opened from a wall, else the list's). The camera itself is never among them. */
+/** WALL-ROOMS-2630: the room a camera sits in - the server's `room_id` (a manual choice, else the room of its map anchor / its device),
+ * else the area a camera without a recorder was given. */
+const roomOf = (c: Camera): string => c.room_id || c.area_id || '';
+
+/** The cameras beside the picture: the same room (area) first, then the same floor, then the rest - each group in the order given (the
+ * wall's order when the camera was opened from a wall, else the list's). The camera itself is never among them. */
 export function besideCameras(cams: readonly Camera[], cam: Camera, order: readonly string[] = []): Camera[] {
   const rank = new Map(order.map((id, i) => [id, i]));
   const at = (c: Camera, i: number) => rank.get(c.id) ?? order.length + i;
   const others = cams.map((c, i) => ({ c, i })).filter((x) => x.c.id !== cam.id).sort((a, b) => at(a.c, a.i) - at(b.c, b.i)).map((x) => x.c);
   const floors = new Set(cam.floor_ids ?? []);
-  const sameArea = (c: Camera) => !!cam.area_id && c.area_id === cam.area_id;
+  const room = roomOf(cam);
+  const sameArea = (c: Camera) => !!room && roomOf(c) === room;
   const sameFloor = (c: Camera) => (c.floor_ids ?? []).some((f) => floors.has(f));
   return [...others.filter(sameArea), ...others.filter((c) => !sameArea(c) && sameFloor(c)), ...others.filter((c) => !sameArea(c) && !sameFloor(c))];
 }
@@ -39,7 +44,8 @@ export function besideCameras(cams: readonly Camera[], cam: Camera, order: reado
 /** What the strip's heading says about the cameras it shows first. */
 export function besideKind(cams: readonly Camera[], cam: Camera): 'area' | 'floor' | 'other' {
   const floors = new Set(cam.floor_ids ?? []);
-  if (cam.area_id && cams.some((c) => c.id !== cam.id && c.area_id === cam.area_id)) return 'area';
+  const room = roomOf(cam);
+  if (room && cams.some((c) => c.id !== cam.id && roomOf(c) === room)) return 'area';
   if (cams.some((c) => c.id !== cam.id && (c.floor_ids ?? []).some((f) => floors.has(f)))) return 'floor';
   return 'other';
 }

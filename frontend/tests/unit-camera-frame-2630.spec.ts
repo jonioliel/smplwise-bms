@@ -165,6 +165,21 @@ test.describe('what fits without a scroll (owner rule: a control screen never sc
   });
 });
 
+test.describe('WALL-ROOMS-2630: the neighbours prefer the same room before the same floor', () => {
+  const c = (id: string, room_id: string | null, floor: string, area_id: string | null = null) => ({ id, name: id, room_id, area_id, floor_ids: [floor] }) as unknown as Parameters<typeof besideCameras>[1];
+  test('the room of the server comes first, then the floor, then the rest; a camera without a room keeps the floor rule', () => {
+    const cams = [c('a', 'lobby', 'f1'), c('b', 'yard', 'f1'), c('d', 'lobby', 'f2'), c('e', null, 'f1'), c('g', 'yard', 'f2')];
+    expect(besideCameras(cams, cams[0]).map((x) => x.id)).toEqual(['d', 'b', 'e', 'g']);
+    expect(besideKind(cams, cams[0])).toBe('area');
+    expect(besideCameras(cams, cams[3]).map((x) => x.id)).toEqual(['a', 'b', 'd', 'g']);
+    expect(besideKind(cams, cams[3])).toBe('floor');
+    // the area of a camera without a recorder still counts as its room
+    const alone = [c('s1', null, 'f9', 'gate'), c('s2', null, 'f8', 'gate'), c('s3', null, 'f9')];
+    expect(besideCameras(alone, alone[0]).map((x) => x.id)).toEqual(['s2', 's3']);
+    expect(besideKind(alone, alone[0])).toBe('area');
+  });
+});
+
 test.describe('step 4: a tall window in the laptop form stacks the neighbours under the timeline', () => {
   test('a tablet held upright: rows of tiles across the width; a laptop, a tablet on its side and a desktop keep the strip', () => {
     // 820 x 1180 (the frame about 764 x 940): beside the strip the picture would be 544 x 306 with 540 px empty under it

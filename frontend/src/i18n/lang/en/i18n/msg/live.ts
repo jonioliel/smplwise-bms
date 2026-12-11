@@ -517,6 +517,7 @@ export const en = {
   'קורא את היום של המצלמה…': 'Reading the camera’s day…',
   'באותו אזור': 'In the same area',
   'באותה קומה': 'On the same floor',
+  'חדרים': 'Rooms',
   'הזזת מצלמה': 'Camera movement',
   'המצלמה נעה. לוח ההזזה יופעל כאן אחרי אישור ובדיקה.': 'This camera can move. The movement pad will be enabled here after approval and a test.',
   'אירועי המצלמה': 'Camera events',

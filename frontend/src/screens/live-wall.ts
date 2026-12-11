@@ -47,7 +47,7 @@ import { tr } from '../i18n/msg/live';
 import { camToolbarStyles } from './cam-toolbar-css';
 import { stillTickIds } from '../components/still-retry';
 import { StillBusts, fullscreenStep, keyPageStep, pageLiveCap, pageProfile, pageSlice, reserveBelow, stepPage, swipeStep, viewRetryMs, wallFillScreen, wallTileFit, wallTransport } from './wall-paging';
-import { SEARCH_DEBOUNCE_MS, SEARCH_FROM, debounced, filterActive, filterParams, filterWallCameras, type WallFilter } from './wall-filter';
+import { SEARCH_DEBOUNCE_MS, SEARCH_FROM, areaStillListed, debounced, filterActive, filterParams, filterWallCameras, parseRoomKey, type WallFilter } from './wall-filter';
 import { listViews } from '../api/views';
 import { EVENT_LABEL, listEvents, thumbnailUrl, type VmsEvent } from '../api/events';
 import { isoZ } from '../api/day-format';
@@ -89,6 +89,8 @@ const VIEW_KEY = 'sw.wall.view';
 const TREE_KEY = 'sw.wall.tree';
 const FOCUS_N_KEY = 'sw.wall.focus_n';
 const FLOORS_KEY = 'sw.wall.floors';
+/** WALL-ROOMS-2630: the floors of the tree the viewer folded (ids, comma separated; this device) */
+const TREE_FOLDED_KEY = 'sw.wall.tree_folded';
 const EVENTS_KEY = 'sw.wall.events';
 const FILL_KEY = 'sw.wall.fill';
 const readKey = (k: string): string => {
@@ -208,6 +210,10 @@ export class LiveWall extends LitElement {
    * the name search (this visit only). */
   @state() private areaFilter = (() => { try { return localStorage.getItem('sw.wall.area') ?? ''; } catch { return ''; } })();
   @state() private floors: { id: string; name: string }[] = [];
+  /** WALL-ROOMS-2630: the rooms the visible cameras sit in (GET /cameras `rooms`, the area registry's order); [] on an older server */
+  @state() private rooms: { id: string; name: string; floor_id?: string | null }[] = [];
+  /** the floors of the tree the viewer folded */
+  @state() private treeFolded: ReadonlySet<string> = new Set(readKey(TREE_FOLDED_KEY).split(',').filter(Boolean));
   @state() private query = '';
   /** CAMWALL-REDESIGN-2630 (owner decision 3): the mode this device picked in "עוד" ('' = the installation's ui.wall_mode); `?mode=` wins */
   @state() private modeChoice = readKey(MODE_KEY);
@@ -400,8 +406,10 @@ export class LiveWall extends LitElement {
       inline-size: auto;
       min-inline-size: 0;
     }
+    /* CAMWALL-REDESIGN-2630 step 4: a labelled capsule is 160 px wide at least (it wraps instead) - at 320 px two of them (the area and
+       the count) shared a row at about 150 px each and the count's label ("12 מצלמות") was 2 px wider than its capsule (crystal) */
     .pbar sw-field[capsule] {
-      min-inline-size: 0;
+      min-inline-size: min(calc(var(--sw-s-10) * 4), 100%);
     }
     .pbar sw-dropdown[block] {
       flex: 1 1 150px;
@@ -1436,11 +1444,23 @@ export class LiveWall extends LitElement {
   private filteredPool(): Camera[] | null {
     if (!this.cams) return null;
     const picked = this.picked;
-    const cams = filterWallCameras(this.cams, this.filter);
+    const cams = filterWallCameras(this.cams, this.filter, this.floorIdSet);
     if (!picked.length) return wallCameras(cams);
     if (this.cameras) return cams.filter((c) => picked.includes(c.id));
     const byId = new Map(cams.map((c) => [c.id, c]));
     return picked.map((id) => byId.get(id)).filter((c): c is Camera => !!c);
+  }
+
+  /** the listed floors' ids: a room key of "no floor" means none of THESE (wall-filter.ts inArea) */
+  private get floorIdSet(): ReadonlySet<string> {
+    return new Set(this.floors.map((f) => f.id));
+  }
+
+  private toggleTreeFloor(id: string) {
+    const next = new Set(this.treeFolded);
+    if (!next.delete(id)) next.add(id);
+    this.treeFolded = next;
+    writeKey(TREE_FOLDED_KEY, [...next].join(','));
   }
 
   private setArea(id: string) {
@@ -1768,7 +1788,9 @@ export class LiveWall extends LitElement {
       this.recorders = list.recorders ?? [];
       if (this.recorderFilter && !this.recorders.some((r) => r.id === this.recorderFilter)) this.recorderFilter = '';
       this.floors = list.floors ?? [];
-      if (this.areaFilter && !this.floors.some((f) => f.id === this.areaFilter)) {
+      this.rooms = list.rooms ?? [];
+      // WALL-ROOMS-2630: a room filter stays while its room (and its floor, when it names one) is still listed
+      if (!areaStillListed(this.areaFilter, this.floors, this.rooms)) {
         this.areaFilter = '';
         this.setPage(0); // review 08.12: the page index belonged to the narrower list
       }
@@ -1795,7 +1817,8 @@ export class LiveWall extends LitElement {
       this.recorders = mergeById(this.recorders, list.recorders ?? []);
       if (this.recorderFilter && !this.recorders.some((r) => r.id === this.recorderFilter)) this.recorderFilter = '';
       this.floors = mergeById(this.floors, list.floors ?? []); // review 08.12: an area added / renamed since the wall opened
-      if (this.areaFilter && !this.floors.some((f) => f.id === this.areaFilter)) {
+      this.rooms = mergeById(this.rooms, list.rooms ?? []);
+      if (!areaStillListed(this.areaFilter, this.floors, this.rooms)) {
         this.areaFilter = '';
         this.setPage(0);
       }
@@ -1933,7 +1956,7 @@ export class LiveWall extends LitElement {
 
   private renderApi() {
     // CAMWALL-SCALE-2590: the filter (recorder, area, name search) narrows the wall and an explicit selection alike
-    const enabled = this.cams ? filterWallCameras(this.cams, this.filter) : this.cams;
+    const enabled = this.cams ? filterWallCameras(this.cams, this.filter, this.floorIdSet) : this.cams;
     const cams = enabled ? wallCameras(enabled) : enabled; // "לא להציג" cameras are out of the wall grid, its stream budget and its footer count
     const hiddenCount = enabled && cams ? enabled.length - cams.length : 0;
     if (this.error) return html`<sw-state-panel state="error" hint=${this.error} actionLabel=${tr('נסה שוב')} @action=${() => this.load()}></sw-state-panel>`;
@@ -2263,7 +2286,7 @@ export class LiveWall extends LitElement {
 
   /** the tree / the area dropdown are offered with two or more floors or recorders, never on an explicit selection */
   private get treeAvailable(): boolean {
-    return !this.explicit && treeUseful(this.floors.length, this.recorders.length);
+    return !this.explicit && treeUseful(this.floors.length, this.recorders.length, this.rooms.length);
   }
 
   /** the side tree (owner decision 4): a large screen only (1600 px and up), ui.wall_tree on, and open (this device's choice, open by default);
@@ -2286,8 +2309,9 @@ export class LiveWall extends LitElement {
     return html`<sw-card class="side" data-wall-tree><div class="sidein">
       <div class="sidehead"><h2>${tr('אזורים')}</h2><button type="button" class="tbkey" data-wall-tree-fold aria-label=${tr('קיפול העץ')} title=${tr('קיפול העץ')} @click=${() => this.setTreeOpen(false)}><sw-icon name="chevron" size=${16}></sw-icon></button></div>
       <div class="sidescroll">
-        ${this.floors.length ? html`<sw-place-tree heading="" .rows=${wallTreeRows(all, this.floors, tr('כל הבניין'))} .selected=${this.areaFilter || 'all'} data-wall-place-tree
-          @place-select=${(e: CustomEvent<string>) => this.setArea(e.detail === 'all' ? '' : e.detail)}></sw-place-tree>` : nothing}
+        ${this.floors.length || this.rooms.length ? html`<sw-place-tree heading="" .rows=${wallTreeRows(all, this.floors, tr('כל הבניין'), this.rooms, this.treeFolded)} .selected=${this.areaFilter || 'all'} data-wall-place-tree
+          @place-select=${(e: CustomEvent<string>) => this.setArea(e.detail === 'all' ? '' : e.detail)}
+          @place-toggle=${(e: CustomEvent<string>) => this.toggleTreeFloor(e.detail)}></sw-place-tree>` : nothing}
         ${this.recorders.length >= 2
           ? html`<div class="lbl">${tr('מקליטים')}</div>
             <div class="chips">${this.recorders.map((r) => html`<sw-chip ?selected=${this.recorderFilter === r.id} icon="storage" .count=${all.filter((c) => c.recorder_id === r.id).length} data-wall-recorder-chip=${r.id} @click=${() => this.setRecorder(this.recorderFilter === r.id ? '' : r.id)}>${r.name}</sw-chip>`)}</div>`
@@ -2301,7 +2325,14 @@ export class LiveWall extends LitElement {
     const all = this.cams ? wallCameras(this.cams) : [];
     const floors = this.floors.map((f) => ({ id: `f:${f.id}`, label: f.name, group: tr('קומות'), count: all.filter((c) => (c.floor_ids ?? []).includes(f.id)).length })).filter((i) => i.count > 0);
     const recs = this.recorders.length >= 2 ? this.recorders.map((r) => ({ id: `r:${r.id}`, label: r.name, group: tr('מקליטים'), count: all.filter((c) => c.recorder_id === r.id).length })) : [];
-    return [{ id: 'all', label: tr('כל הבניין'), count: all.length }, ...floors, ...recs];
+    // WALL-ROOMS-2630: the rooms, a group per floor (the tree's rows - every floor open); a room of cameras on no floor: its own group
+    const rooms = wallTreeRows(all, this.floors, '', this.rooms)
+      .filter((r) => parseRoomKey(r.id))
+      .map((r) => {
+        const floor = parseRoomKey(r.id)?.floor ?? '';
+        return { id: `f:${r.id}`, label: r.name, group: floor ? `${this.floors.find((f) => f.id === floor)?.name ?? ''} · ${tr('חדרים')}` : tr('חדרים'), count: r.count ?? 0 };
+      });
+    return [{ id: 'all', label: tr('כל הבניין'), count: all.length }, ...floors, ...rooms, ...recs];
   }
 
   private get areaValue(): string {
@@ -2331,11 +2362,11 @@ export class LiveWall extends LitElement {
   private areaSelectEl(title: string) {
     const items = this.areaItems();
     const v = this.areaValue;
-    const group = (g: string) => items.filter((i) => i.group === g);
+    // the groups in the list's own order: the floors, (WALL-ROOMS-2630) the rooms of each floor, the recorders
+    const groups = [...new Set(items.map((i) => i.group).filter((g): g is string => !!g))];
     return html`<select aria-label=${tr('אזור')} data-wall-area title=${title} @change=${(e: Event) => this.pickArea((e.target as HTMLSelectElement).value)}>
       <option value="all" ?selected=${v === 'all'}>${tr('כל הבניין')}</option>
-      ${group(tr('קומות')).length ? html`<optgroup label=${tr('קומות')}>${group(tr('קומות')).map((i) => html`<option value=${i.id} ?selected=${i.id === v}>${i.label}</option>`)}</optgroup>` : nothing}
-      ${group(tr('מקליטים')).length ? html`<optgroup label=${tr('מקליטים')}>${group(tr('מקליטים')).map((i) => html`<option value=${i.id} ?selected=${i.id === v}>${i.label}</option>`)}</optgroup>` : nothing}
+      ${groups.map((g) => html`<optgroup label=${g}>${items.filter((i) => i.group === g).map((i) => html`<option value=${i.id} ?selected=${i.id === v}>${i.label}</option>`)}</optgroup>`)}
     </select>`;
   }
 

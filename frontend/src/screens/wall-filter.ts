@@ -6,7 +6,8 @@
 export interface WallFilter {
   /** recorder id; '' = every recorder */
   recorder: string;
-  /** floor id (CameraList.floors); '' = every area */
+  /** floor id (CameraList.floors), or a room key (WALL-ROOMS-2630: `room:<floor>:<room>` - the room's cameras placed on that floor;
+   * `room::<room>` - the room's cameras that are on no listed floor); '' = every area */
   area: string;
   /** free text: every word must appear in the camera's name, alias or recorder name */
   query: string;
@@ -20,6 +21,42 @@ interface FilterCamera {
   recorder_id: string;
   recorder_name?: string | null;
   floor_ids?: string[];
+  room_id?: string | null;
+}
+
+// ---------- rooms (WALL-ROOMS-2630: GET /cameras gives each camera its room and the list its rooms) ----------
+
+const ROOM_PREFIX = 'room:';
+
+/** The filter value of a room row: the room's cameras on floor `floorId`, or ('' floor) the room's cameras that are on no listed floor. */
+export const roomKey = (floorId: string, roomId: string): string => `${ROOM_PREFIX}${floorId}:${roomId}`;
+
+/** A room key's parts; null for anything else (a plain floor id, ''). The room is what follows the LAST colon (a floor id may hold one). */
+export function parseRoomKey(area: string): { floor: string; room: string } | null {
+  if (!area.startsWith(ROOM_PREFIX)) return null;
+  const rest = area.slice(ROOM_PREFIX.length);
+  const cut = rest.lastIndexOf(':');
+  if (cut < 0 || cut === rest.length - 1) return null;
+  return { floor: rest.slice(0, cut), room: rest.slice(cut + 1) };
+}
+
+/** Whether a stored area filter still names something of the list: a listed floor, or a room that is still listed (on a floor that is
+ * still listed, when the key names one). A filter that names nothing is dropped by the wall. */
+export function areaStillListed(area: string, floors: readonly { id: string }[], rooms: readonly { id: string }[]): boolean {
+  if (!area) return true;
+  const r = parseRoomKey(area);
+  if (!r) return floors.some((f) => f.id === area);
+  return rooms.some((x) => x.id === r.room) && (r.floor === '' || floors.some((f) => f.id === r.floor));
+}
+
+/** The area part of the filter. `floorIds` = the listed floors (for "on no listed floor"); not given: every floor a camera names counts. */
+export function inArea(c: Pick<FilterCamera, 'floor_ids' | 'room_id'>, area: string, floorIds?: ReadonlySet<string>): boolean {
+  if (!area) return true;
+  const r = parseRoomKey(area);
+  if (!r) return (c.floor_ids ?? []).includes(area);
+  if (c.room_id !== r.room) return false;
+  if (r.floor) return (c.floor_ids ?? []).includes(r.floor);
+  return !(c.floor_ids ?? []).some((id) => !floorIds || floorIds.has(id));
 }
 
 /** Lower case, no Hebrew points / cantillation, single spaces - so "מצלמה" finds "מַצלֵמָה" and "Lobby" finds "lobby". */
@@ -39,8 +76,8 @@ export function filterActive(f: WallFilter): boolean {
 }
 
 /** The cameras that pass every part of the filter, in the wall's own order. */
-export function filterWallCameras<T extends FilterCamera>(cams: readonly T[], f: WallFilter): T[] {
-  return cams.filter((c) => (!f.recorder || c.recorder_id === f.recorder) && (!f.area || (c.floor_ids ?? []).includes(f.area)) && matchesQuery(c, f.query));
+export function filterWallCameras<T extends FilterCamera>(cams: readonly T[], f: WallFilter, floorIds?: ReadonlySet<string>): T[] {
+  return cams.filter((c) => (!f.recorder || c.recorder_id === f.recorder) && inArea(c, f.area, floorIds) && matchesQuery(c, f.query));
 }
 
 /** The search box is offered from this many cameras on (a small site needs no search). */

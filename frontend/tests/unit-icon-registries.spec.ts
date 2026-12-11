@@ -62,9 +62,9 @@ for (const [registry, before] of Object.entries(BEFORE)) {
   });
 }
 
-test('the fixture is complete: 11 registries, 491 icons (486 + notify horn, RESPONSE-HINTS-2480, + home building, MULTI-BUILDING-HOME-2500, + sw-icon pip / screen / awake, PLAYER-HA2612-2590)', () => {
+test('the fixture is complete: 11 registries, 492 icons (486 + notify horn, RESPONSE-HINTS-2480, + home building, MULTI-BUILDING-HOME-2500, + sw-icon pip / screen / awake, PLAYER-HA2612-2590, + sw-icon volumeOff, CAMWALL-REDESIGN-2630)', () => {
   expect(Object.keys(BEFORE)).toHaveLength(11);
-  expect(Object.values(BEFORE).reduce((n, r) => n + Object.keys(r).length, 0)).toBe(491);
+  expect(Object.values(BEFORE).reduce((n, r) => n + Object.keys(r).length, 0)).toBe(492);
 });
 
 /** The markup a Lit template would write, with its expressions inlined (attributes and the unsafeSVG payload). */

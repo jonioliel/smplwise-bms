@@ -303,7 +303,9 @@ test.describe('PLAYER-HA2612-2590: the camera player', () => {
     await expect(cam(page).locator('[data-awake]')).toHaveAttribute('data-awake', 'unavailable');
   });
 
-  test('picture-in-picture: the key floats the video, the player says where it went, "bring it back here" returns it', async ({ page }) => {
+  test('picture-in-picture: the key floats the video, the player says where it went, "bring it back here" returns it', async ({ page }, info) => {
+    // CAMWALL-REDESIGN-2630 (step 2): the phone's row of keys under the picture has no floating-window key (the row is 390 px wide)
+    test.skip(info.project.name === 'mobile', 'the phone row has no floating-window key');
     await setup(page);
     await openCamera(page);
     const key = cam(page).locator('[data-pip-button]');

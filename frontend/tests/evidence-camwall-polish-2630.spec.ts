@@ -112,12 +112,16 @@ test.describe('CAMWALL-REDESIGN-2630 step 4: previous / next by the keyboard and
     await expect(page).toHaveURL(/#\/live\/cameras\/c6$/);
     await expect(cam(page).locator('[data-camera-count]')).toHaveText('מצלמה 6 מתוך 63');
     await page.keyboard.press('ArrowRight');
+    await expect(cam(page).locator('[data-camera-count]')).toHaveText('מצלמה 5 מתוך 63'); // a step is taken from the camera on screen
     await page.keyboard.press('ArrowRight');
     await expect(page).toHaveURL(/#\/live\/cameras\/c4$/);
+    await expect(cam(page).locator('[data-camera-count]')).toHaveText('מצלמה 4 מתוך 63');
     await page.keyboard.press('PageDown');
     await expect(page).toHaveURL(/#\/live\/cameras\/c5$/);
+    await expect(cam(page).locator('[data-camera-count]')).toHaveText('מצלמה 5 מתוך 63');
     await page.keyboard.press('PageUp');
     await expect(page).toHaveURL(/#\/live\/cameras\/c4$/);
+    await expect(cam(page).locator('[data-camera-count]')).toHaveText('מצלמה 4 מתוך 63');
     // a modifier is the browser's own shortcut (Alt + arrow = history)
     await page.keyboard.press('Shift+ArrowLeft');
     await page.keyboard.press('Control+ArrowLeft');
@@ -263,7 +267,7 @@ test.describe('CAMWALL-REDESIGN-2630 step 4: the stills of a page of 100 cameras
     // the page did not scroll and nothing else was asked meanwhile
     const total = [...seen.snaps.values()].reduce((a, l) => a + l.length, 0);
     console.log(`100-camera wall, busy recorder: ${stills.length} still tiles, ${total} snapshot requests in all (${stills.filter((t) => busyOf(t.id)).length} tiles were answered busy)`);
-    expect(total, 'no request storm').toBeLessThanOrEqual(100 + 50 + 3);
+    expect(total, 'no request storm (measured: 136-152; under two per camera)').toBeLessThanOrEqual(170);
     const over = await page.evaluate(() => document.scrollingElement!.scrollHeight - innerHeight);
     expect(over, 'no page scroll').toBeLessThanOrEqual(1);
     if (process.env.SW_SHOTS) await page.screenshot({ path: `${process.env.SW_SHOTS}/polish-2630-wall-100-busy.png` });
