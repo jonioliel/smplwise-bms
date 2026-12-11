@@ -72,6 +72,7 @@ from ..audit import audit
 from ..config import Settings
 from ..db import commit_now, get_setting, new_id, now_iso, set_setting, unlocked
 from ..errors import ApiError, field_error
+from .. import sysnote
 from ..rbac import INSTALLATION, require
 from . import nvr, nvr_settings
 from .access import camera_scope, require_camera
@@ -419,9 +420,10 @@ def _new_batch(conn: sqlite3.Connection, principal: Any, *, kind: str, rid: str,
     for i, it in enumerate(items):
         conn.execute(
             "INSERT INTO nvr_changes(id, kind, permission, target, path, before_xml, after_xml, status, error, rollback_of, note, actor_id, actor_username, created_at,"
-            " recorder_id, camera_id, stream_ref, fields_json, etag_before, batch_id, batch_index) VALUES (?,?,?,?,'',NULL,NULL,'queued',NULL,?,?,?,?,?,?,?,?,?,?,?,?)",
-            (new_id(), nvr_settings.KIND, WRITE_PERMISSION, f"stream-{it['stream_ref']}", it.get("rollback_of"), it.get("note", ""), getattr(principal, "user_id", None),
-             getattr(principal, "username", None), now, rid, it["camera_id"], it["stream_ref"], json.dumps(it["fields"]), it["etag"], bid, i),
+            " recorder_id, camera_id, stream_ref, fields_json, etag_before, batch_id, batch_index, note_i18n) VALUES (?,?,?,?,'',NULL,NULL,'queued',NULL,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (new_id(), nvr_settings.KIND, WRITE_PERMISSION, f"stream-{it['stream_ref']}", it.get("rollback_of"), sysnote.plain(it.get("note", "")), getattr(principal, "user_id", None),
+             getattr(principal, "username", None), now, rid, it["camera_id"], it["stream_ref"], json.dumps(it["fields"]), it["etag"], bid, i,
+             sysnote.dumps(it.get("note"))),
         )
     _save_meta(conn, bid, {"v": 1, "kind": kind, "recorder_id": rid, "total": len(items), "state": "running", "stopped_reason": None, "stopped_at": None,
                            "created_at": now, "actor_id": getattr(principal, "user_id", None), "actor_username": getattr(principal, "username", None),
@@ -492,7 +494,7 @@ def create_rollback_batch(conn: sqlite3.Connection, db: Any, settings: Settings,
             orig = json.loads(r["fields_json"] or "{}")
         except ValueError:
             orig = {}
-        items.append({"camera_id": r["camera_id"], "stream_ref": r["stream_ref"], "etag": r["etag_after"], "rollback_of": r["id"], "note": f"החזר של {r['id']}",
+        items.append({"camera_id": r["camera_id"], "stream_ref": r["stream_ref"], "etag": r["etag_after"], "rollback_of": r["id"], "note": sysnote.note("nvr.rollback", id=r["id"]),
                       "fields": {k: [v[1], v[0]] for k, v in orig.items() if isinstance(v, list) and len(v) == 2}})
     mode = meta.get("mode") or "svc"
     extra = {"on_refusal": refusal_policy(conn), "roles": meta.get("roles") or {}} if mode == "encoding" else {}  # CAM-H264-VERIFY-2361

@@ -11,7 +11,8 @@ from __future__ import annotations
 import json
 from typing import Any, Mapping
 
-from . import access, model, store
+from ...i18n import lang_of
+from . import access, model, store, sysnotes
 from .access import Seen, Viewer, event_visible
 
 FILTERS = ("all", "messages", "notes", "status", "costs")
@@ -55,13 +56,14 @@ def classify(ev: Mapping[str, Any]) -> str:
     return "system"
 
 
-def _item(ev: Mapping[str, Any], uid: str, *, can_forward: bool) -> dict[str, Any]:
+def _item(ev: Mapping[str, Any], uid: str, *, can_forward: bool, conn: Any = None, lang: str = "he") -> dict[str, Any]:
     data = _data(ev)
     typ = classify(ev)
     item: dict[str, Any] = {
         "id": f"ev:{ev['id']}", "type": typ, "kind": ev["kind"], "at": ev["at"],
         "actor": {"kind": ev["actor_kind"], "name": ev.get("actor_name") or "", "me": ev.get("actor_user_id") == uid},
-        "body": ev.get("body"), "external": bool(ev.get("visible_external")),
+        # I18N-SYSNOTES-2630: a system note in the reader's language (services/tickets/sysnotes.py); a person's note as written
+        "body": sysnotes.body_in(conn, ev, data, lang), "external": bool(ev.get("visible_external")),
     }
     if typ == "message":
         if ev["kind"] == "note":
@@ -139,7 +141,8 @@ def build(conn, viewer: Viewer, seen: Seen, *, flt: str = "all", limit: int = LI
     limit = max(1, min(int(limit), LIMIT_MAX))
     uid = viewer.uid
     can_forward = seen.manager and viewer.holds(access.EXTERNAL, seen.row) and seen.row["status"] not in model.FINAL
-    items = [_item(e, uid, can_forward=can_forward) for e in store.events(conn, seen.row["id"]) if event_visible(seen, e, uid)]
+    lang = lang_of(conn, viewer.principal)
+    items = [_item(e, uid, can_forward=can_forward, conn=conn, lang=lang) for e in store.events(conn, seen.row["id"]) if event_visible(seen, e, uid)]
     if seen.manager or viewer.holds(access.EXTERNAL, seen.row):
         items += _pending_outbox(conn, seen)
     items.sort(key=_key)

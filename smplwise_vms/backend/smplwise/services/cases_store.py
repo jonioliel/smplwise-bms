@@ -126,18 +126,19 @@ def insert_item(conn: sqlite3.Connection, item_id: str, case_id: str, kind: str,
 
 
 def insert_event_item(conn: sqlite3.Connection, item_id: str, case_id: str, camera_id: str | None, event_id: str, from_at: str, to_at: str, note: str,
-                      added_by: str | None, added_by_username: str | None, at: str) -> None:
+                      added_by: str | None, added_by_username: str | None, at: str, note_i18n: str | None = None) -> None:
+    """`note_i18n` (I18N-SYSNOTES-2630): a system note's key + params (smplwise/sysnote.py) beside its Hebrew in `note`."""
     conn.execute(
-        "INSERT INTO case_items(id, case_id, kind, camera_id, event_id, export_job_id, from_at, to_at, note, added_by, added_by_username, created_at, sort_order, file_path, file_sha256) VALUES (?,?,'event',?,?,NULL,?,?,?,?,?,?,0,NULL,NULL)",
-        (item_id, case_id, camera_id, event_id, from_at, to_at, note, added_by, added_by_username, at),
+        "INSERT INTO case_items(id, case_id, kind, camera_id, event_id, export_job_id, from_at, to_at, note, added_by, added_by_username, created_at, sort_order, file_path, file_sha256, note_i18n) VALUES (?,?,'event',?,?,NULL,?,?,?,?,?,?,0,NULL,NULL,?)",
+        (item_id, case_id, camera_id, event_id, from_at, to_at, note, added_by, added_by_username, at, note_i18n),
     )
 
 
 def insert_clip_item(conn: sqlite3.Connection, item_id: str, case_id: str, camera_id: str, from_at: str, to_at: str, note: str,
-                     added_by: str | None, added_by_username: str | None, at: str) -> None:
+                     added_by: str | None, added_by_username: str | None, at: str, note_i18n: str | None = None) -> None:
     conn.execute(
-        "INSERT INTO case_items(id, case_id, kind, camera_id, event_id, export_job_id, from_at, to_at, note, added_by, added_by_username, created_at, sort_order, file_path, file_sha256) VALUES (?,?,'clip',?,NULL,NULL,?,?,?,?,?,?,0,NULL,NULL)",
-        (item_id, case_id, camera_id, from_at, to_at, note, added_by, added_by_username, at),
+        "INSERT INTO case_items(id, case_id, kind, camera_id, event_id, export_job_id, from_at, to_at, note, added_by, added_by_username, created_at, sort_order, file_path, file_sha256, note_i18n) VALUES (?,?,'clip',?,NULL,NULL,?,?,?,?,?,?,0,NULL,NULL,?)",
+        (item_id, case_id, camera_id, from_at, to_at, note, added_by, added_by_username, at, note_i18n),
     )
 
 

@@ -39,6 +39,7 @@ from .recorders.base import HealthReading
 from ..test_reset import register_reset
 from ..error_text import tpl
 from ..i18n import register as register_texts, t
+from ..sysnote import note as sysnote
 
 log = logging.getLogger("smplwise.recorder_health")
 
@@ -97,6 +98,25 @@ def error_text(code: str | None) -> str:
 _FORBIDDEN_FIX = ("פתחו הגדרות › חיבורים, בחרו את המקליט, הזינו מחדש את שם המשתמש והסיסמה של משתמש קיים ב־{dev}, "
                   "לחצו על „בדיקת חיבור” ושמרו. אחרי השמירה יש להפעיל את המערכת מחדש.")
 NOTIFY_DETAIL = {"source_forbidden": "פרטי הגישה נדחו - יש לעדכן שם משתמש וסיסמה בהגדרות › חיבורים"}
+
+
+# I18N-SYSNOTES-2630: the notification's `detail` as a system note (smplwise/sysnote_text.py `recorder.*`; each value is the Hebrew of
+# ERROR_TEXT / DISK_TEXT / NOTIFY_DETAIL it always was - the health screen keeps reading those tables)
+_ERROR_NOTE = {"source_unavailable": "source_unavailable", "source_timeout": "timeout", "deadline_exceeded": "timeout", "source_forbidden": "source_forbidden",
+               "tls_pin_mismatch": "tls_pin_mismatch", "tls_pin_missing": "tls_pin_missing", "vendor_not_supported": "vendor_not_supported",
+               "recorder_unavailable": "recorder_unavailable"}
+
+
+def _error_note(code: str | None) -> Any:
+    if code == "source_forbidden":
+        return sysnote("recorder.err.forbidden_fix")
+    return sysnote(f"recorder.err.{_ERROR_NOTE.get(code or '', 'no_answer')}")
+
+
+def _disk_note(ref: Any, state: str) -> Any:
+    if state == "missing":
+        return sysnote("recorder.no_disk")
+    return sysnote("recorder.disk", ref=ref, state=sysnote(f"recorder.disk.{state}") if state in DISK_TEXT else state)
 
 
 def error_action(code: str | None, vendor: str | None = None) -> str | None:
@@ -362,13 +382,13 @@ def evaluate(state: RecState, th: dict[str, Any], now_ts: float, cameras: dict[i
     sys = dict(subject_kind="system", subject_id=rid, link=LINK, origin={"recorder_id": rid})
     if not fresh(state, th["interval_s"], now_ts):
         return conds, set(SOURCES)
-    conds.append(Cond("recorder.unreachable", f"recorder.unreachable:{rid}:api", params={"name": name, "detail": NOTIFY_DETAIL.get(state.error or "", error_text(state.error))},
+    conds.append(Cond("recorder.unreachable", f"recorder.unreachable:{rid}:api", params={"name": name, "detail": _error_note(state.error)},
                       active=state.reachable is False, **sys))
     if state.reachable is False:
         return conds, set(DETAIL_SOURCES) | {"recorder.slow"}
     lim = th["latency_ms"]
     slow = _band(f"recorder.slow:{rid}:api", state.latency_ms, lim, lim * 0.7)
-    conds.append(Cond("recorder.slow", f"recorder.slow:{rid}:api", params={"name": name, "detail": f"זמן תגובה {state.latency_ms or 0} מ״ש"}, active=slow, **sys))
+    conds.append(Cond("recorder.slow", f"recorder.slow:{rid}:api", params={"name": name, "detail": sysnote("recorder.latency", ms=state.latency_ms or 0)}, active=slow, **sys))
     r = state.reading
     if r is None or not state.detail_supported:
         return conds, set(DETAIL_SOURCES)
@@ -378,15 +398,15 @@ def evaluate(state: RecState, th: dict[str, Any], now_ts: float, cameras: dict[i
     else:
         for d in r.disks:
             sev = BAD_DISK.get(d.state)
-            label = "אין דיסק במקליט" if d.state == "missing" else f"דיסק {d.ref}: {DISK_TEXT.get(d.state, d.state)}"
+            label = _disk_note(d.ref, d.state)
             conds.append(Cond("recorder.disk", f"recorder.disk:{rid}:{d.ref}", params={"name": name, "detail": label}, active=sev is not None,
                               severity=sev, **sys))
-        conds.append(Cond("recorder.disk", f"recorder.disk:{rid}:alarm", params={"name": name, "detail": "המקליט מדווח על תקלת דיסק"},
+        conds.append(Cond("recorder.disk", f"recorder.disk:{rid}:alarm", params={"name": name, "detail": sysnote("recorder.disk_alarm")},
                           active=bool(r.disk_alarms), severity="critical", **sys))
         days = fill_projection(list(state.samples))
         limit = th["disk_fill_days"]
         on = bool(limit) and _band(f"recorder.disk_space:{rid}:fill", -days if days is not None else -10_000.0, -limit, -limit * 1.5)
-        conds.append(Cond("recorder.disk_space", f"recorder.disk_space:{rid}:fill", params={"name": name, "detail": f"יתמלא בעוד כ־{days} ימים" if days is not None else "מתמלא"},
+        conds.append(Cond("recorder.disk_space", f"recorder.disk_space:{rid}:fill", params={"name": name, "detail": sysnote("recorder.fill_days", days=days) if days is not None else sysnote("recorder.filling")},
                           active=on, **sys))
     # recording
     if r.channels is None or all(c.record_state is None for c in r.channels):
@@ -404,7 +424,7 @@ def evaluate(state: RecState, th: dict[str, Any], now_ts: float, cameras: dict[i
                 elif camera_continuous(th, rid, cam["id"]) and c.record_state == "idle":
                     stopped = now_ts - state.idle_since.get(c.channel, now_ts) >= gap
             cname = _camera_name(cam, c.channel)
-            detail = "תקלת הקלטה" if c.record_state == "exception" else f"לא מקליט יותר מ־{th['recording_gap_min']} דקות"
+            detail = sysnote("recorder.record_fault") if c.record_state == "exception" else sysnote("recorder.not_recording", minutes=th["recording_gap_min"])
             conds.append(Cond("recorder.recording", f"recorder.recording:{rid}:{c.channel}", subject_kind="camera", subject_id=str(cam["id"]),
                               params={"name": cname, "place": name, "detail": detail}, active=stopped, origin={"recorder_id": rid, "camera_id": cam["id"]}))
     # clock
@@ -414,8 +434,8 @@ def evaluate(state: RecState, th: dict[str, Any], now_ts: float, cameras: dict[i
     else:
         lim_s = th["clock_drift_s"]
         on = _band(f"recorder.clock:{rid}:drift", abs(r.clock_drift_s), lim_s, lim_s / 2)
-        ahead = "מקדים" if r.clock_drift_s > 0 else "מאחר"
-        conds.append(Cond("recorder.clock", f"recorder.clock:{rid}:drift", params={"name": name, "detail": f"{ahead} ב־{abs(round(r.clock_drift_s))} שניות"}, active=on, **sys))
+        drift = sysnote("recorder.clock_ahead" if r.clock_drift_s > 0 else "recorder.clock_behind", seconds=abs(round(r.clock_drift_s)))
+        conds.append(Cond("recorder.clock", f"recorder.clock:{rid}:drift", params={"name": name, "detail": drift}, active=on, **sys))
     # certificate (pinned HTTPS only)
     if "certificate" in r.errors:
         unjudged.add("recorder.certificate")
@@ -423,7 +443,7 @@ def evaluate(state: RecState, th: dict[str, Any], now_ts: float, cameras: dict[i
         left = cert_days_left(str(r.certificate["not_after"]), now_ts)
         if left is not None:
             on = left < th["cert_days"]
-            detail = "התעודה פגה" if left <= 0 else f"פגה בעוד {int(left)} ימים"
+            detail = sysnote("recorder.cert_expired") if left <= 0 else sysnote("recorder.cert_days", days=int(left))
             conds.append(Cond("recorder.certificate", f"recorder.certificate:{rid}:tls", params={"name": name, "detail": detail}, active=on,
                               severity="critical" if left <= 0 else None, **sys))
     return conds, unjudged

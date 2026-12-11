@@ -31,6 +31,8 @@ from ..auth import current_principal, current_principal_ro, get_conn, get_read_c
 from ..config import Settings
 from ..db import Database, new_id, now_iso, unlocked
 from ..errors import ApiError, conflict, not_found
+from ..i18n import cat, localize_for
+from .. import sysnote
 from ..mode import ensure_nvr, nvr_ready as _nvr_ready  # NVR-less mode: 409 nvr_not_configured
 from ..rbac import INSTALLATION, Principal, authorize, require
 from ..services import bundle as bundle_svc
@@ -205,6 +207,27 @@ def _preservation(settings: Settings, conn: sqlite3.Connection, item: sqlite3.Ro
     return ("missing" if result.coverage != "unknown" else "unknown"), export
 
 
+def _note_of(r: sqlite3.Row) -> Any:
+    """I18N-SYSNOTES-2630: an item's note; a system note (the proposed route's) as a `Msg` the answer renders in the reader's language."""
+    return sysnote.restore(r["note"], r["note_i18n"] if "note_i18n" in r.keys() else None, ("case",))
+
+
+def _relation_word(s: dict[str, Any]) -> Any:
+    """The route suggestion's relation (services/correlation.py) as a note word, when it is exactly the Hebrew label shown; else the label."""
+    label = s.get("relation_label") or ""
+    via = s.get("via") or {}
+    try:
+        if s.get("relation") == "via_connector" and via:
+            kind = sysnote.note(f"case.connector.{via.get('kind')}")
+            arrow = label[len(kind) + 1:len(kind) + 2]
+            word = sysnote.note("case.relation.via", kind=kind, arrow=arrow, floor=via.get("floor_name") or "")
+        else:
+            word = sysnote.note(f"case.relation.{s.get('relation')}")
+    except KeyError:
+        return label
+    return word if str(word) == label else label
+
+
 def _items(settings: Settings, conn: sqlite3.Connection, case_id: str, scope: set[str] | None, check: bool) -> tuple[list[dict[str, Any]], int]:
     rows = store.case_items(conn, case_id)
     cams = {r["id"]: r for r in store.cameras(conn)}
@@ -237,7 +260,7 @@ def _items(settings: Settings, conn: sqlite3.Connection, case_id: str, scope: se
             "id": r["id"], "case_id": case_id, "kind": r["kind"], "camera_id": r["camera_id"],
             "camera_name": _camera_name(cam) if cam else (origin or {}).get("camera_name"),
             "event_id": r["event_id"], "event": event,
-            "export_job_id": r["export_job_id"], "from_at": r["from_at"], "to_at": r["to_at"], "note": r["note"],
+            "export_job_id": r["export_job_id"], "from_at": r["from_at"], "to_at": r["to_at"], "note": _note_of(r),
             "added_by_username": r["added_by_username"], "created_at": r["created_at"], "preservation": preservation, "export": export,
             "file_path": r["file_path"], "file_sha256": r["file_sha256"],
             "file_url": f"api/v1/cases/{case_id}/items/{r['id']}/file" if r["file_path"] else None,
@@ -318,10 +341,10 @@ def list_bookmarks(
         preservation, _export = _preservation(settings, conn, r, cam, tz_name, False)
         out.append({
             "id": r["id"], "case_id": r["case_id"], "case_title": r["case_title"], "case_status": r["case_status"], "kind": r["kind"],
-            "event_id": r["event_id"], "from_at": r["from_at"], "to_at": r["to_at"], "note": r["note"], "added_by_username": r["added_by_username"],
+            "event_id": r["event_id"], "from_at": r["from_at"], "to_at": r["to_at"], "note": _note_of(r), "added_by_username": r["added_by_username"],
             "preservation": preservation if preservation in ("preserved", "preserving") else "nvr",
         })
-    return {"camera_id": camera_id, "date": date, "bookmarks": out}
+    return localize_for(conn, principal, {"camera_id": camera_id, "date": date, "bookmarks": out})
 
 
 @router.get("/cases/{case_id}", **wire(W.CaseDetail))
@@ -331,7 +354,8 @@ def get_case(case_id: str, request: Request, principal: Principal = Depends(curr
     scope = _read_scope(conn, principal)
     r = _get(conn, case_id)
     items, hidden = _items(settings, conn, case_id, scope, check)
-    return {**case_row(r, _counts(conn, [case_id])[case_id]), "items": items, "hidden_items": hidden, "can_manage": _can_manage(conn, principal), "checked": bool(check and _nvr_ready(settings))}
+    return localize_for(conn, principal, {**case_row(r, _counts(conn, [case_id])[case_id]), "items": items, "hidden_items": hidden, "can_manage": _can_manage(conn, principal),
+                                          "checked": bool(check and _nvr_ready(settings))})
 
 
 @router.patch("/cases/{case_id}", **wire(W.CaseRow))
@@ -460,7 +484,7 @@ def add_item(case_id: str, body: ItemIn, request: Request, principal: Principal 
     store.touch_case(conn, case_id, now)
     audit(conn, actor=principal, action="case.item.add", decision="allowed", resource_type="case", resource_id=case_id, request_id=_rid(request),
           details={"item": iid, "kind": body.kind, "camera_id": camera_id, "event_id": event_id, "from": from_at, "to": to_at})
-    return _item(settings_of(request), conn, case_id, iid)
+    return localize_for(conn, principal, _item(settings_of(request), conn, case_id, iid))
 
 
 class RouteConfirmIn(BaseModel):
@@ -517,19 +541,22 @@ def confirm_route(event_id: str, body: RouteConfirmIn, request: Request, princip
         t0 = parse_utc(ev["occurred_at"])
         t1 = parse_utc(ev["ended_at"]) if ev["ended_at"] else t0
         iid = new_id()
+        origin_note = sysnote.note("case.route_origin")
         store.insert_event_item(conn, iid, cid, ev["camera_id"], ev["id"], iso_utc(t0 - dt.timedelta(seconds=EVENT_BEFORE_S)), iso_utc(t1 + dt.timedelta(seconds=EVENT_AFTER_S)),
-                                "נקודת המוצא של המסלול המוצע", principal.user_id, principal.username, now)
+                                sysnote.plain(origin_note), principal.user_id, principal.username, now, note_i18n=sysnote.dumps(origin_note))
         added.append({"id": iid, "kind": "event", "camera_id": ev["camera_id"], "event_id": ev["id"]})
     for cam_id in wanted:
         s = offered[cam_id]
         if not camera_allowed(conn, principal, cam_id, "video.playback"):
             skipped.append({"camera_id": cam_id, "reason": "אין הרשאת צפייה בהקלטות של המצלמה"})
             continue
-        note = f"השערת מסלול · {s['relation_label']} · מ{ev.get('camera_name') or ev['camera_id']} — לא זיהוי של אותו אדם או רכב"
+        # I18N-SYSNOTES-2630: a system note (its Hebrew as before) + the operator's own words after it, kept as data
+        note: Any = sysnote.note("case.route_hypothesis", relation=_relation_word(s), camera=ev.get("camera_name") or ev["camera_id"])
         if body.note.strip():
-            note = f"{note} · {body.note.strip()}"
+            note = cat(note, " · ", body.note.strip())
         iid = new_id()
-        store.insert_clip_item(conn, iid, cid, cam_id, route["window"]["from"], route["window"]["to"], note[:4000], principal.user_id, principal.username, now)
+        store.insert_clip_item(conn, iid, cid, cam_id, route["window"]["from"], route["window"]["to"], sysnote.plain(note)[:4000], principal.user_id, principal.username, now,
+                               note_i18n=sysnote.dumps(note) if len(note) <= 4000 else None)
         added.append({"id": iid, "kind": "clip", "camera_id": cam_id, "relation": s["relation"], "via": s.get("via")})
     store.touch_case(conn, cid, now)
     audit(conn, actor=principal, action="case.route.confirm", decision="allowed", resource_type="case", resource_id=cid, request_id=_rid(request),
@@ -596,7 +623,7 @@ def preserve_item(case_id: str, item_id: str, request: Request, principal: Princ
     store.touch_case(conn, case_id, now_iso())
     audit(conn, actor=principal, action="case.item.preserve", decision="allowed", resource_type="case", resource_id=case_id, request_id=_rid(request),
           details={"item": item_id, "job": job["id"], "camera_id": cam["id"], "from": it["from_at"], "to": it["to_at"]})
-    return _item(settings, conn, case_id, item_id)
+    return localize_for(conn, principal, _item(settings, conn, case_id, item_id))
 
 
 # ---------------------------------------------------------------- item files, evidence bundles (T050) and verification

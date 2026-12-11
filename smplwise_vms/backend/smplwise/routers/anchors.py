@@ -13,6 +13,7 @@ from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn, settings_of
 from ..db import bump_permission_revision, new_id, now_iso
 from ..errors import ApiError, conflict, not_found
+from ..i18n import localize_for
 from ..rbac import Principal, authorize, require
 from ..services import anchors_store as store
 from ..services import door_authority, floor_images, plan_anchor_scope, plan_bakes
@@ -311,7 +312,7 @@ def floor_map(floor_id: str, request: Request, principal: Principal = Depends(cu
         "floor": floor_row(conn, f),
         "building": building_row(b),
         "site": site_row(s),
-        "plan": version_row(version) if version else None,
+        "plan": localize_for(conn, principal, version_row(version)) if version else None,  # I18N-SYSNOTES-2630: a restored version's note
         "geometry": geometry,
         "catalog_revision": plan_catalog.revision(conn),
         "levels": levels,

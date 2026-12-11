@@ -18,7 +18,9 @@ from ..auth import current_principal, current_principal_ro, get_conn, get_read_c
 from ..config import Settings
 from ..db import new_id, now_iso, unlocked
 from ..errors import ApiError, conflict, not_found
+from ..i18n import localize_for
 from ..rbac import Principal, require
+from .. import sysnote
 from ..services import geometry_store
 from ..services import default_names as dn
 from ..services import plans_store as store
@@ -45,7 +47,9 @@ def version_row(r: sqlite3.Row) -> dict[str, Any]:
     return {
         "id": r["id"], "floor_id": r["floor_id"], "asset_id": r["asset_id"], "page": r["page"], "rotation": r["rotation"],
         "crop": json.loads(r["crop_json"]) if r["crop_json"] else None, "width_px": r["width_px"], "height_px": r["height_px"],
-        "scale_m_per_px": r["scale_m_per_px"], "status": r["status"], "revision": r["revision"], "notes": r["notes"],
+        "scale_m_per_px": r["scale_m_per_px"], "status": r["status"], "revision": r["revision"],
+        # I18N-SYSNOTES-2630: a restored version's system note (rendered in the reader's language by the routes that localize)
+        "notes": sysnote.restore(r["notes"], r["notes_i18n"] if "notes_i18n" in r.keys() else None, ("plan",)),
         "calibration": json.loads(r["calibration_json"]) if "calibration_json" in r.keys() and r["calibration_json"] else None,
         "created_at": r["created_at"], "published_at": r["published_at"], "archived_at": r["archived_at"],
         "created_by": r["created_by"], "published_by": r["published_by"],
@@ -353,7 +357,7 @@ def list_versions(floor_id: str, principal: Principal = Depends(current_principa
     require(conn, principal, "map.edit", ("floor", floor_id))
     rows = store.floor_versions_newest_first(conn, floor_id)
     counts = {r["plan_version_id"]: r["n"] for r in store.anchors_per_version(conn, floor_id)}
-    return {"versions": [dict(version_row(r), anchors_on=counts.get(r["id"], 0)) for r in rows]}
+    return localize_for(conn, principal, {"versions": [dict(version_row(r), anchors_on=counts.get(r["id"], 0)) for r in rows]})
 
 
 @router.get("/plan-versions/{version_id}/image.png")
@@ -393,7 +397,7 @@ def publish_version(version_id: str, request: Request, principal: Principal = De
           details={"version_id": version_id, "previous_version_id": previous["id"] if previous else None, "anchors_carried": carried, "needs_alignment": pending,
                    "same_geometry": bool(previous) and _geometry(previous) == _geometry(v),
                    "structure_published": bool(structure and not structure["unchanged"])})
-    return version_row(get_version(conn, version_id))
+    return localize_for(conn, principal, version_row(get_version(conn, version_id)))
 
 
 @router.get("/plan-versions/{version_id}/diff", **wire(W.PlanDiff))
@@ -451,16 +455,17 @@ def rollback_version(version_id: str, body: RollbackIn, request: Request, princi
     if previous:
         store.archive_version(conn, previous["id"], now)
     store.bump_version(conn, version_id)
-    notes = f"שחזור של גרסה שפורסמה ב־{v['published_at'] or v['created_at']}"
+    notes = sysnote.note("plan.restored", at=v["published_at"] or v["created_at"])
     store.insert_restored(conn, (restored_id, v["floor_id"], v["asset_id"], v["page"], v["rotation"], v["crop_json"], v["width_px"], v["height_px"], str(out.relative_to(settings.data_dir).as_posix()),
-                                 v["scale_m_per_px"], v["calibration_json"], notes, principal.user_id, now, principal.user_id, now, v["render_mode"] if stylized_rel else "source", stylized_rel,
+                                 v["scale_m_per_px"], v["calibration_json"], sysnote.plain(notes), principal.user_id, now, principal.user_id, now, v["render_mode"] if stylized_rel else "source", stylized_rel,
                                  v["stylize_json"] if stylized_rel else None))
+    store.set_notes_key(conn, restored_id, sysnote.dumps(notes))  # I18N-SYSNOTES-2630: the note's key + params beside its Hebrew
     restored = get_version(conn, restored_id)
     carried, pending = _carry_anchors(conn, restored, now)
     geometry_store.copy_published(conn, v, restored, principal.user_id, now)
     audit(conn, actor=principal, action="plan.version.rollback", decision="allowed", resource_type="floor", resource_id=v["floor_id"], request_id=_rid(request),
           details={"restored_from": version_id, "version_id": restored_id, "previous_version_id": previous["id"] if previous else None, "anchors_carried": carried, "needs_alignment": pending})
-    return version_row(restored)
+    return localize_for(conn, principal, version_row(restored))
 
 
 @router.delete("/plan-versions/{version_id}", status_code=204)
@@ -504,7 +509,7 @@ def _readable(conn: sqlite3.Connection, principal: Principal, v: sqlite3.Row) ->
 def get_version_api(version_id: str, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     v = get_version(conn, version_id)
     _readable(conn, principal, v)
-    return version_row(v)
+    return localize_for(conn, principal, version_row(v))  # I18N-SYSNOTES-2630: a restored version's note in the reader's language
 
 
 @router.get("/plan-versions/{version_id}/source.png")
@@ -557,7 +562,7 @@ def patch_version(version_id: str, body: RenderModeIn, request: Request, princip
         raise conflict("stylized_missing", "הרץ קודם את העיבוד לשפת Arx.")
     store.set_render_mode(conn, version_id, body.render_mode)
     audit(conn, actor=principal, action="plan.render_mode", decision="allowed", resource_type="plan_version", resource_id=version_id, request_id=_rid(request), details={"render_mode": body.render_mode})
-    return version_row(get_version(conn, version_id))
+    return localize_for(conn, principal, version_row(get_version(conn, version_id)))
 
 
 # ---------------------------------------------------------------- DXF options (T065)

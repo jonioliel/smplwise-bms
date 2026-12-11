@@ -1,0 +1,182 @@
+"""I18N-SYSNOTES-2630: the catalogue of system notes (namespace `note`, smplwise/sysnote.py). {name: (Hebrew, English)}.
+
+The Hebrew of every entry is the literal (or the f-string's literal text) the code wrote before - so a Hebrew reader and every stored
+row keep their bytes (tests/test_i18n_sysnotes_2630.py checks the old f-strings against these entries). The English is written by hand
+with the words of the frontend's English catalogue (frontend/src/i18n/lang/en/i18n/msg/*.ts: the NVR change log, health, tickets).
+`{name}` slots take data (a camera name, a number, an id) or another note (a word inside a sentence).
+"""
+from __future__ import annotations
+
+NOTES: dict[str, tuple[str, str]] = {
+    # ---------------------------------------------------------------- the NVR change log (nvr_changes.note)
+    # routers/nvr_write.py
+    "nvr.notify_on": ("הפעלת Notify Surveillance Center", "Turn on Notify Surveillance Center"),
+    "nvr.notify_off": ("כיבוי Notify Surveillance Center", "Turn off Notify Surveillance Center"),
+    "nvr.motion": ("זיהוי תנועה: {parts}", "Motion detection: {parts}"),
+    "nvr.part.grid": ("רשת", "grid"),
+    "nvr.part.sensitivity": ("רגישות {value}", "sensitivity {value}"),
+    "nvr.part.enabled": ("הפעלה", "on / off"),
+    "nvr.osd": ("OSD: {parts}", "OSD: {parts}"),
+    "nvr.part.name": ("שם", "name"),
+    "nvr.part.datetime": ("תאריך ושעה", "date and time"),
+    "nvr.part.date_style": ("פורמט תאריך", "date format"),
+    "nvr.part.time_style": ("פורמט שעה", "time format"),
+    "nvr.part.weekday": ("יום בשבוע", "day of the week"),
+    "nvr.arming": ("לוח זימון {type}: {count} טווחים", "{type} arming schedule: {count} ranges"),
+    "nvr.type.VMD": ("זיהוי תנועה", "Motion detection"),
+    "nvr.type.linedetection": ("חציית קו", "Line crossing"),
+    "nvr.type.fielddetection": ("פריצה לאזור", "Intrusion"),
+    "nvr.type.regionEntrance": ("כניסה לאזור", "Region entrance"),
+    "nvr.type.regionExiting": ("יציאה מאזור", "Region exiting"),
+    "nvr.record_schedule": ("לוח הקלטה: {parts}", "Recording schedule: {parts}"),
+    "nvr.part.week": ("לוח שבועי", "weekly schedule"),
+    "nvr.part.recording": ("הקלטה", "recording"),
+    "nvr.part.schedule_on": ("לוח פעיל", "schedule on"),
+    "nvr.smart_line": ("חציית קו: {count} קווים", "Line crossing: {count} lines"),
+    "nvr.smart_field": ("פריצה לאזור: {count} אזורים", "Intrusion: {count} areas"),
+    "nvr.enable_refused": ("{note} (ההפעלה נדחתה)", "{note} (turning it on was refused)"),
+    # services/nvr_system.py
+    "nvr.clock_sync": ("סנכרון השעון לשעון השרת", "Clock synced to the server's clock"),
+    "nvr.clock_mode": ("מצב שעון: {mode}", "Clock mode: {mode}"),
+    "nvr.ntp": ("שרת NTP: {host}", "NTP server: {host}"),
+    "nvr.channel_name": ("שם ערוץ {channel}: {name}", "Channel {channel} name: {name}"),
+    "nvr.output_unknown": ("הפעלת יציאה - לא ידוע, לבדוק במקום", "Output triggered - outcome unknown, check on site"),
+    "nvr.output_failed": ("הפעלת יציאה", "Output trigger"),
+    "nvr.output_pulse": ("הפעלת יציאה (pulse)", "Output trigger (pulse)"),
+    "nvr.outcome_unknown": ("{note} - לא ידוע, לבדוק", "{note} - outcome unknown, check"),
+    "nvr.smart_test": ("בדיקת SMART {kind}", "SMART test {kind}"),
+    "nvr.restart": ("הפעלה מחדש", "Restart"),
+    "nvr.restart_done": ("הפעלה מחדש של ה־NVR", "NVR restart"),
+    # services/nvr_write.py, nvr_settings.py, nvr_batch.py, nvr_privacy.py (the undo of a change)
+    "nvr.rollback": ("החזר של {id}", "Undo of {id}"),
+    # services/nvr_privacy.py
+    "nvr.privacy": ("מסכת פרטיות: {state} · {count} אזורים", "Privacy mask: {state} · {count} areas"),
+    "nvr.privacy.on": ("פעילה", "on"),
+    "nvr.privacy.off": ("כבויה", "off"),
+    # services/camera_reboot.py
+    "nvr.camera_restart": ("הפעלה מחדש של מצלמה בערוץ {channel}", "Camera restart on channel {channel}"),
+
+    # ---------------------------------------------------------------- automatic notes on a ticket (ticket_events.body, actor "system")
+    # services/tickets/intake.py
+    "ticket.intake_review": ("נפתחה מפנייה בטקסט חופשי (וואטסאפ) - לבדיקה", "Opened from a free-text message (WhatsApp) - to review"),
+    # services/maintenance/reminders.py
+    "ticket.maint_source": ("נפתח אוטומטית מתוכנית אחזקה.", "Opened automatically from a maintenance plan."),
+    "ticket.maint_again": ("תזכורת נוספת מתוכנית האחזקה.", "Another reminder from the maintenance plan."),
+    # services/scenarios.py (`text` is the scenario's own text - data)
+    "ticket.scenario_source": ("נפתח על ידי התרחיש \"{name}\" (זהות שירות {identity}).\n{text}",
+                               "Opened by the scenario \"{name}\" (service identity {identity}).\n{text}"),
+    "ticket.scenario_again": ("התרחיש הופעל שוב בזמן שהבקשה פתוחה.", "The scenario ran again while the request is open."),
+
+    # ---------------------------------------------------------------- plans and maps
+    # routers/plans.py (plan_versions.notes of a restored version)
+    "plan.restored": ("שחזור של גרסה שפורסמה ב־{at}", "Restore of the version published on {at}"),
+    # services/geometry_store.py, services/plan_geometry.py (the structure's uncertainty notes, stored in the geometry document)
+    "geometry.copied_other_drawing": ("המבנה הועתק מגרסה עם שרטוט אחר, בלי יישור — בדוק מיקומים.",
+                                      "The structure was copied from a version with another drawing, without alignment - check the positions."),
+    "geometry.moved_crop": ("המבנה הועבר מגרסה עם חיתוך אחר; נקודות שמחוץ לחיתוך הוצמדו לשוליים.",
+                            "The structure was moved from a version with another crop; points outside the crop were snapped to the edges."),
+    "geometry.arc_to_polyline": ("קיר מעוגל שהחיתוך החדש חוצה הומר לקו שבור.",
+                                 "A curved wall that the new crop cuts through was turned into a polyline."),
+    "geometry.dropped_one": ("פריט אחד שמחוץ לחיתוך החדש הושמט.", "One item outside the new crop was left out."),
+    "geometry.dropped": ("{count} פריטים שמחוץ לחיתוך החדש הושמטו.", "{count} items outside the new crop were left out."),
+    # routers/cases.py (the proposed route case: case_items.note of its starting event and of each camera's clip)
+    "case.route_origin": ("נקודת המוצא של המסלול המוצע", "The starting point of the proposed route"),
+    "case.route_hypothesis": ("השערת מסלול · {relation} · מ{camera} — לא זיהוי של אותו אדם או רכב",
+                              "Route hypothesis · {relation} · from {camera} - not an identification of the same person or vehicle"),
+    # the relation words (= services/correlation.RELATION_LABEL / CONNECTOR_KIND_LABEL)
+    "case.relation.same_zone": ("אותו חדר", "same room"),
+    "case.relation.adjacent_zone": ("חדר סמוך", "adjacent room"),
+    "case.relation.nearby": ("בקרבת מקום", "nearby"),
+    "case.relation.via": ("{kind} {arrow} {floor}", "{kind} {arrow} {floor}"),
+    "case.connector.stairs": ("מדרגות", "stairs"),
+    "case.connector.elevator": ("מעלית", "elevator"),
+    "case.connector.ramp": ("רמפה", "ramp"),
+    "case.connector.corridor": ("מעבר", "passage"),
+    "case.connector.ladder": ("סולם", "ladder"),
+
+    # ---------------------------------------------------------------- health texts inside a bell notification (params name / detail)
+    # services/notify_sources.HEALTH_ITEMS (system.health), the backup and recorder items
+    "health.ha": ("תשתית המערכת מנותקת", "The system infrastructure is disconnected"),
+    "health.go2rtc": ("שירות הווידאו לא מסתנכרן", "The video service is not syncing"),
+    "health.discovery": ("גילוי המצלמות נכשל", "Camera discovery failed"),
+    "health.thumbnails": ("תמונות האירועים אינן נוצרות", "Event images are not being created"),
+    "health.video_service": ("שירות הווידאו לא זמין", "The video service is unavailable"),
+    "health.nvr_push": ("לא מתקבלים אירועים מהמקליט", "No events are arriving from the recorder"),
+    "health.nvr_api": ("המקליט לא עונה לשאילתות", "The recorder does not answer queries"),
+    "health.video_found": (" · שירותי וידאו שנמצאו: {list} — אפשר לבחור בהגדרות › וידאו ומדיה › שירות וידאו",
+                           " · video services found: {list} - you can choose one in Settings › Video and media › Video service"),
+    "health.video_found_item": ("{name} ({state})", "{name} ({state})"),
+    "health.video_state.started": ("פועל", "running"),
+    "health.video_state.stopped": ("כבוי", "stopped"),
+    "health.video_state.unknown": ("מצב לא ידוע", "state unknown"),
+    "health.backup_old": ("הגיבוי האחרון ישן מיומיים", "The last backup is more than two days old"),
+    "health.backup_none": ("אין גיבוי של הפרויקט", "There is no backup of the project"),
+    "health.the_recorder": ("המקליט", "The recorder"),
+    # services/notify_sources.storage_tick (nvr.storage) and services/notify_email (notify.channel)
+    "health.storage_full": ("הדיסק במקליט מלא", "The recorder's disk is full"),
+    "health.storage_disk_error": ("תקלה בדיסק במקליט", "A disk fault in the recorder"),
+    "health.storage_fault": ("תקלת אחסון במקליט", "A storage fault in the recorder"),
+    "health.mail_out": ("דואר יוצא", "Outgoing mail"),
+    # services/recorder_health.py (recorder.* notifications: the detail)
+    "recorder.err.source_unavailable": ("אין תקשורת", "No communication"),
+    "recorder.err.timeout": ("אין תשובה בזמן", "No answer in time"),
+    "recorder.err.source_forbidden": ("פרטי הגישה נדחו", "The credentials were refused"),
+    "recorder.err.tls_pin_mismatch": ("תעודת המקליט השתנתה", "The recorder's certificate changed"),
+    "recorder.err.tls_pin_missing": ("לא נשמרה תעודה למקליט", "No certificate was saved for the recorder"),
+    "recorder.err.vendor_not_supported": ("סוג המקליט אינו נתמך", "This recorder type is not supported"),
+    "recorder.err.recorder_unavailable": ("המקליט אינו מחובר", "The recorder is not connected"),
+    "recorder.err.no_answer": ("אין תשובה", "No answer"),
+    "recorder.err.forbidden_fix": ("פרטי הגישה נדחו - יש לעדכן שם משתמש וסיסמה בהגדרות › חיבורים",
+                                   "The credentials were refused - update the user name and password in Settings › Connections"),
+    "recorder.latency": ("זמן תגובה {ms} מ״ש", "Response time {ms} ms"),
+    "recorder.no_disk": ("אין דיסק במקליט", "There is no disk in the recorder"),
+    "recorder.disk": ("דיסק {ref}: {state}", "Disk {ref}: {state}"),
+    "recorder.disk.ok": ("תקין", "healthy"),
+    "recorder.disk.read_only": ("לקריאה בלבד", "read-only"),
+    "recorder.disk.locked": ("נעול", "locked"),
+    "recorder.disk.unformatted": ("לא מאותחל", "not formatted"),
+    "recorder.disk.formatting": ("באתחול", "formatting"),
+    "recorder.disk.error": ("תקלה", "fault"),
+    "recorder.disk.missing": ("אין דיסק", "no disk"),
+    "recorder.disk.unknown": ("לא ידוע", "unknown"),
+    "recorder.disk_alarm": ("המקליט מדווח על תקלת דיסק", "The recorder reports a disk fault"),
+    "recorder.fill_days": ("יתמלא בעוד כ־{days} ימים", "Full in about {days} days"),
+    "recorder.filling": ("מתמלא", "Filling up"),
+    "recorder.record_fault": ("תקלת הקלטה", "Recording fault"),
+    "recorder.not_recording": ("לא מקליט יותר מ־{minutes} דקות", "Not recording for more than {minutes} minutes"),
+    "recorder.clock_ahead": ("מקדים ב־{seconds} שניות", "{seconds} seconds ahead"),
+    "recorder.clock_behind": ("מאחר ב־{seconds} שניות", "{seconds} seconds behind"),
+    "recorder.cert_expired": ("התעודה פגה", "The certificate has expired"),
+    "recorder.cert_days": ("פגה בעוד {days} ימים", "Expires in {days} days"),
+    # services/notify_sensors.py (device.battery_low detail of a binary battery sensor)
+    "sensor.battery_low": ("נמוכה", "low"),
+
+    # ---------------------------------------------------------------- the off-machine backup copy (backup.offbox_failed: the detail)
+    # services/offbox_runtime.REASON_HE
+    "offbox.auth_failed": ("הפרטים לכניסה נדחו", "The sign-in details were refused"),
+    "offbox.host_key_mismatch": ("מפתח השרת לא תואם למפתח השמור", "The server key does not match the saved key"),
+    "offbox.bucket_missing": ("הדלי לא קיים", "The bucket does not exist"),
+    "offbox.destination_unavailable": ("היעד לא זמין", "The destination is unavailable"),
+    "offbox.permission_denied": ("אין הרשאת כתיבה ביעד", "No permission to write at the destination"),
+    "offbox.verify_hash_mismatch": ("העותק שהועלה לא תואם", "The uploaded copy does not match"),
+    "offbox.verify_plain_mismatch": ("העותק שהועלה לא נפתח כמו המקור", "The uploaded copy does not open like the original"),
+    "offbox.credential_missing": ("חסרים פרטי גישה", "Access details are missing"),
+    "offbox.archive_missing": ("אין גיבוי להעלאה", "There is no backup to upload"),
+    "offbox.transport_not_available": ("רכיב ההעברה לא מותקן", "The transfer component is not installed"),
+    "offbox.quota_exceeded": ("אין מספיק מקום פנוי ב־Google Drive", "There is not enough free space in Google Drive"),
+    "offbox.rate_limited": ("Google Drive מגביל כרגע את קצב הבקשות; ננסה שוב בגיבוי הבא",
+                            "Google Drive is limiting the request rate right now; it will be tried again at the next backup"),
+    "offbox.gdrive_reconnect_required": ("החיבור ל־Google Drive פג או בוטל; יש לחבר מחדש",
+                                         "The connection to Google Drive expired or was revoked; connect it again"),
+    "offbox.gdrive_not_connected": ("לא חובר חשבון Google", "No Google account is connected"),
+    "offbox.gdrive_client_invalid": ("Google דחה את פרטי הלקוח (Client ID / Secret)", "Google refused the client details (Client ID / Secret)"),
+    "offbox.gdrive_client_missing": ("חסרים פרטי הלקוח של Google", "The Google client details are missing"),
+    "offbox.gdrive_scope_refused": ("Google לא אישר גישה לתיקיית הגיבוי", "Google did not allow access to the backup folder"),
+    "offbox.gdrive_client_type": ("סוג הלקוח ב־Google שגוי (צריך TVs and Limited Input devices)",
+                                  "The Google client type is wrong (it must be TVs and Limited Input devices)"),
+    "offbox.gdrive_client_not_found": ("Google לא מכיר את מזהה הלקוח", "Google does not know the client ID"),
+    "offbox.gdrive_consent_not_configured": ("מסך ההסכמה לא הוגדר בפרויקט ב־Google Cloud", "The consent screen is not set up in the Google Cloud project"),
+    "offbox.gdrive_api_disabled": ("Google Drive API לא הופעל בפרויקט ב־Google Cloud", "The Google Drive API is not enabled in the Google Cloud project"),
+    "offbox.remote_error": ("תשובה לא צפויה מהיעד", "An unexpected answer from the destination"),
+    "offbox.transfer_error": ("שגיאה בהעברה", "Transfer error"),
+}
