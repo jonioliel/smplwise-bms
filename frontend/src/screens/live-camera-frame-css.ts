@@ -8,8 +8,8 @@ import { css } from 'lit';
  * (screens/camera-frame.ts FRAME).
  *
  * Composed AFTER the older sheets (live-camera-css.ts), which still dress what lives inside the drawer (the settings rows, the zone
- * editors) and the picture's stamps. The toolbar keys, the pager, the side card, the event rows and the "עוד" rows are the camera wall's
- * own look (screens/live-wall.ts, step 1) - the same rules, so the two screens of the module read as one.
+ * editors) and the picture's stamps, and after the toolbar keys and pager the wall and this screen share (cam-toolbar-css.ts). The side
+ * card, the event rows and the "עוד" rows follow the camera wall's own look (screens/live-wall.ts), so the two screens read as one.
  */
 export const liveCameraFrameStyles = css`
   :host {
@@ -21,150 +21,7 @@ export const liveCameraFrameStyles = css`
     --sw-drawer-sheet-h: auto;
     --sw-drawer-sheet-max-h: 88dvh;
   }
-  /* ---- the toolbar row (the wall's keys) ---- */
-  .tb {
-    flex: none;
-  }
-  .pager {
-    display: inline-flex;
-    align-items: center;
-    gap: calc(var(--sw-s-1) / 2);
-    padding: var(--sw-s-1);
-    border-radius: var(--sw-r-lg);
-    background: var(--sw-surface);
-    box-shadow: var(--sw-shadow-1);
-  }
-  .pager .pg,
-  .tbkey {
-    display: grid;
-    place-items: center;
-    padding: 0;
-    color: var(--sw-heading);
-    cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
-    touch-action: manipulation;
-    transition: background-color var(--sw-t-fast) var(--sw-ease), transform var(--sw-t-press) var(--sw-ease-out);
-  }
-  .pager .pg {
-    inline-size: var(--sw-touch);
-    block-size: var(--sw-touch);
-    border: 0;
-    border-radius: var(--sw-r-md);
-    background: transparent;
-  }
-  .tbkey {
-    inline-size: calc(var(--sw-s-10) + var(--sw-s-1));
-    block-size: calc(var(--sw-s-10) + var(--sw-s-1));
-    border: thin solid var(--sw-border);
-    border-radius: var(--sw-r-md);
-    background: var(--sw-surface);
-    box-shadow: var(--sw-shadow-1);
-  }
-  .pager .pg:active,
-  .tbkey:active {
-    transform: scale(var(--sw-press-scale, 0.95));
-  }
-  .pager .pg:focus-visible,
-  .tbkey:focus-visible {
-    outline: var(--sw-focus-w) solid var(--sw-focus);
-    outline-offset: var(--sw-focus-offset);
-  }
-  .pager .pgtext {
-    min-inline-size: calc(var(--sw-s-10) * 2.3);
-    padding-inline: calc(var(--sw-s-1) * 1.5);
-    text-align: center;
-    font-size: var(--sw-fs-sm);
-    font-weight: var(--sw-fw-semibold);
-    color: var(--sw-heading);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
-  .tbkey[aria-expanded='true'],
-  .tbkey[aria-pressed='true'] {
-    color: var(--sw-accent-text);
-    background: var(--sw-accent-soft);
-    border-color: var(--sw-accent);
-  }
-  @media (hover: hover) and (pointer: fine) {
-    .pager .pg:hover,
-    .tbkey:hover {
-      background: var(--sw-surface-2);
-    }
-  }
-  /* the wall's desktop keys: drawn 38 px inside a hit box of the touch target (REVIEW-2600C M4) */
-  @media (min-width: 768px) {
-    .pager.tb {
-      padding: 0;
-    }
-    .tbkey,
-    .pager.tb .pg {
-      --_key: calc(var(--sw-s-10) - var(--sw-s-1) / 2);
-      --_hit: max(var(--sw-touch-desktop), var(--_key));
-      position: relative;
-      isolation: isolate;
-      inline-size: var(--_hit);
-      block-size: var(--_hit);
-      margin: calc((var(--_key) - var(--_hit)) / 2);
-      border: 0;
-      border-radius: var(--sw-r-md);
-      background: transparent;
-      box-shadow: none;
-    }
-    .tbkey::before,
-    .pager.tb .pg::before {
-      content: '';
-      position: absolute;
-      z-index: -1;
-      inset: calc((var(--_hit) - var(--_key)) / 2);
-      box-sizing: border-box;
-      border-radius: var(--sw-r-md);
-      pointer-events: none;
-      transition: background-color var(--sw-t-fast) var(--sw-ease);
-    }
-    .tbkey::before {
-      border: thin solid var(--sw-border);
-      background: var(--sw-surface);
-      box-shadow: var(--sw-shadow-1);
-    }
-    .tbkey[aria-expanded='true'],
-    .tbkey[aria-pressed='true'] {
-      background: transparent;
-    }
-    .tbkey[aria-expanded='true']::before,
-    .tbkey[aria-pressed='true']::before {
-      background: var(--sw-accent-soft);
-      border-color: var(--sw-accent);
-    }
-    .tbkey:focus-visible,
-    .pager.tb .pg:focus-visible {
-      outline: none;
-    }
-    .tbkey:focus-visible::before,
-    .pager.tb .pg:focus-visible::before {
-      outline: var(--sw-focus-w) solid var(--sw-focus);
-      outline-offset: var(--sw-focus-offset);
-    }
-  }
-  @media (min-width: 768px) and (pointer: coarse) {
-    .tbkey,
-    .pager.tb .pg {
-      --_hit: max(var(--sw-check-touch), var(--_key));
-    }
-  }
-  @media (min-width: 768px) and (hover: hover) and (pointer: fine) {
-    .tbkey:hover,
-    .pager.tb .pg:hover {
-      background: transparent;
-    }
-    .tbkey:hover::before,
-    .pager.tb .pg:hover::before {
-      background: var(--sw-surface-2);
-    }
-    .tbkey[aria-expanded='true']:hover::before,
-    .tbkey[aria-pressed='true']:hover::before {
-      background: var(--sw-accent-soft);
-    }
-  }
+  /* ---- the toolbar row: the keys and the pager are the wall's (screens/cam-toolbar-css.ts, composed before this sheet) ---- */
   /* the phone: the keys share one row under the title; the spacer pushes the settings key and "עוד" to the far end */
   .sp {
     flex: 1;
@@ -268,6 +125,13 @@ export const liveCameraFrameStyles = css`
     opacity: 0.45;
     cursor: default;
   }
+  /* a finger (the wall tablet, an iPad): the keys on the picture are 44 px touch targets */
+  @media (pointer: coarse) {
+    .vbar button {
+      min-inline-size: calc(var(--sw-s-10) + var(--sw-s-1));
+      block-size: calc(var(--sw-s-10) + var(--sw-s-1));
+    }
+  }
   .vbar button:focus-visible {
     outline: var(--sw-focus-w) solid var(--sw-on-video);
     outline-offset: calc(var(--sw-focus-w) * -1);
@@ -363,6 +227,19 @@ export const liveCameraFrameStyles = css`
     color: var(--sw-on-video);
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
+  }
+  .vnav {
+    transition: transform var(--sw-t-press) var(--sw-ease-out);
+  }
+  .vnav:active {
+    transform: scale(var(--sw-press-scale, 0.95));
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .vnav:active,
+    .vbar button:active:not(:disabled),
+    .pkeys button:active:not(:disabled) {
+      transform: none;
+    }
   }
   .vnav.prev {
     inset-inline-start: var(--sw-s-2);
@@ -537,6 +414,10 @@ export const liveCameraFrameStyles = css`
     .evrow:hover {
       background: var(--sw-surface-2);
     }
+  }
+  /* step 4: a pressed row answers at once (a finger has no hover) */
+  .evrow:active {
+    background: var(--sw-surface-3);
   }
   .evrow:focus-visible {
     outline: var(--sw-focus-w) solid var(--sw-focus);
@@ -725,6 +606,9 @@ export const liveCameraFrameStyles = css`
       background: var(--sw-surface-2);
     }
   }
+  .menu button.mrow:active {
+    background: var(--sw-surface-3);
+  }
   .menu button.mrow:focus-visible {
     outline: var(--sw-focus-w) solid var(--sw-focus);
     outline-offset: var(--sw-focus-offset);
@@ -755,6 +639,16 @@ export const liveCameraFrameStyles = css`
     padding: var(--sw-s-2) var(--sw-s-3);
     border-radius: var(--sw-r-md);
     background: var(--sw-surface-2);
+  }
+  /* step 4 (the design pass): the older two-column rows' rule (live-camera-css.ts "dt, dd": a 40 px box with its own fill and
+     one-sided corners) reached these tiles - in the dark scheme each tile showed two lighter boxes with odd corners */
+  .facts dt,
+  .facts dd {
+    display: block;
+    min-block-size: 0;
+    background: none;
+    border-radius: 0;
+    text-align: start;
   }
   .facts dt {
     display: block;

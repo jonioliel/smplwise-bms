@@ -129,9 +129,11 @@ test.describe('PLAYER-HA2612-2590: the camera player', () => {
     await expect(badge.locator('[data-arrival-words]')).toHaveText('קו ישיר · איכות גבוהה');
     await expect(badge).not.toContainText('WebRTC');
     await expect(badge).toHaveAttribute('aria-expanded', 'false');
-    // the live label no longer carries the technical name, and the audio button sits beside it (decision 9)
+    // the live label no longer carries the technical name. CAMWALL-REDESIGN-2630 step 4: the camera screen has ONE audio control - the
+    // key on the picture; the player's own button beside the label (decision 9) is not drawn there
     await expect(player(page).locator('.hudrow .status')).toHaveText('חי');
-    await expect(player(page).locator('.hudrow .mute')).toBeVisible();
+    await expect(player(page).locator('.hudrow .mute')).toHaveCount(0);
+    await expect(page.locator('live-camera [data-audio-key]')).toBeVisible();
     await badge.click();
     const pop = player(page).locator('[data-arrival-pop] .pop');
     await expect(pop).toBeVisible();

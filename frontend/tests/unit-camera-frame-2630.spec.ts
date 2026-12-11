@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { FRAME, backTarget, besideCameras, besideKind, cameraForm, dayEvents, daySpans, phoneBesideRows, pictureBox, recordingTarget, sidePanelFit, stepOrder, stripFit } from '../src/screens/camera-frame';
+import { FRAME, backTarget, besideCameras, besideKind, cameraForm, cameraKeyStep, dayEvents, daySpans, ownsArrowKeys, phoneBesideRows, pictureBox, recordingTarget, sidePanelFit, stackedBeside, stackedReserve, stepOrder, stripFit } from '../src/screens/camera-frame';
 import { mayAddCamera } from '../src/shell/add-camera-logic';
 import type { Camera } from '../src/api/types';
 
@@ -162,6 +162,49 @@ test.describe('what fits without a scroll (owner rule: a control screen never sc
     expect(phoneBesideRows(660, 219, true, 1)).toBe(1);
     expect(phoneBesideRows(380, 219, true, 62)).toBe(0);
     expect(phoneBesideRows(660, 219, true, 0)).toBe(0);
+  });
+});
+
+test.describe('step 4: a tall window in the laptop form stacks the neighbours under the timeline', () => {
+  test('a tablet held upright: rows of tiles across the width; a laptop, a tablet on its side and a desktop keep the strip', () => {
+    // 820 x 1180 (the frame about 764 x 940): beside the strip the picture would be 544 x 306 with 540 px empty under it
+    expect(stackedBeside(764, 940, true, 62)).toEqual({ cols: 3, rows: 3 });
+    expect(stackedBeside(764, 940, true, 2)).toEqual({ cols: 3, rows: 1 });
+    expect(stackedBeside(764, 940, true, 0)).toBeNull();
+    // 1024 x 768, 1366 x 768, 1440 x 900: the picture is as tall as the room - the strip stays
+    expect(stackedBeside(950, 540, true, 62)).toBeNull();
+    expect(stackedBeside(1290, 540, true, 62)).toBeNull();
+    expect(stackedBeside(1290, 660, true, 62)).toBeNull();
+    // a camera without a recorder has no timeline: the same rule on the taller room
+    expect(stackedBeside(764, 940, false, 62)).not.toBeNull();
+    expect(stackedBeside(0, 0, true, 5)).toBeNull();
+    // the rows always fit under the picture and the timeline
+    for (const [w, h] of [[764, 940], [700, 1000], [900, 1300], [800, 760]]) {
+      const s = stackedBeside(w, h, true, 62);
+      if (!s) continue;
+      const pic = pictureBox(w, h - (FRAME.timeline + FRAME.gap) - stackedReserve(s.rows));
+      expect(pic.h + FRAME.timeline + FRAME.gap + stackedReserve(s.rows), `${w}x${h}`).toBeLessThanOrEqual(h);
+      expect(pic.w, `${w}x${h}: the picture keeps most of the width`).toBeGreaterThanOrEqual(w * 0.6);
+    }
+  });
+});
+
+test.describe('step 4: previous / next by the keyboard', () => {
+  test('the arrows follow the page direction, Page Down / Page Up are next / previous, nothing else is a step', () => {
+    expect([cameraKeyStep('ArrowLeft', true), cameraKeyStep('ArrowRight', true)]).toEqual([1, -1]);
+    expect([cameraKeyStep('ArrowLeft', false), cameraKeyStep('ArrowRight', false)]).toEqual([-1, 1]);
+    for (const rtl of [true, false]) expect([cameraKeyStep('PageDown', rtl), cameraKeyStep('PageUp', rtl)]).toEqual([1, -1]);
+    for (const k of ['Home', 'End', 'ArrowUp', 'ArrowDown', 'Enter', ' ', 'a', 'Escape', 'Tab']) expect(cameraKeyStep(k, true), k).toBe(0);
+  });
+
+  test('a field, a choice, the timeline, the drawer, a menu or a dialog keeps the arrows to itself', () => {
+    const el = (tag: string, role: string | null = null, editable = false) => ({ tag, role, editable });
+    for (const tag of ['input', 'SELECT', 'textarea', 'sw-dialog', 'sw-player-pop', 'sw-drawer', 'sw-segmented', 'sw-timeline', 'sw-dropdown', 'sw-cast-picker', 'video']) expect(ownsArrowKeys(el(tag)), tag).toBe(true);
+    for (const role of ['listbox', 'radiogroup', 'slider', 'tablist', 'menu', 'dialog', 'grid', 'tree']) expect(ownsArrowKeys(el('div', role)), role).toBe(true);
+    expect(ownsArrowKeys(el('div', null, true))).toBe(true);
+    for (const tag of ['button', 'div', 'live-camera', 'sw-page', 'sw-camera-tile', 'body', 'a']) expect(ownsArrowKeys(el(tag)), tag).toBe(false);
+    expect(ownsArrowKeys(el('div', 'toolbar'))).toBe(false);
+    expect(ownsArrowKeys(el('div', 'group'))).toBe(false);
   });
 });
 

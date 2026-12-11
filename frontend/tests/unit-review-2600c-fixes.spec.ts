@@ -155,7 +155,10 @@ test('L5 wired: the camera picker dialog draws a failed state instead of a blank
 });
 
 test('M4: the wall keys keep a 38 px drawn key inside a hit box of at least the touch target, without moving the row', () => {
-  const wall = src('screens/live-wall.ts');
+  // CAMWALL-REDESIGN-2630 step 4: the keys' rules are one sheet the wall and the single-camera screen share
+  const wall = src('screens/cam-toolbar-css.ts');
+  expect(src('screens/live-wall.ts')).toMatch(/static styles = \[camToolbarStyles, css`/);
+  expect(src('screens/live-camera.ts')).toMatch(/static styles = \[\.\.\.liveCameraStyles, camToolbarStyles, liveCameraFrameStyles\];/);
   expect(wall).toMatch(/--_key: calc\(var\(--sw-s-10\) - var\(--sw-s-1\) \/ 2\);/);
   expect(wall).toMatch(/--_hit: max\(var\(--sw-touch-desktop\), var\(--_key\)\);/);
   expect(wall).toMatch(/--_hit: max\(var\(--sw-check-touch\), var\(--_key\)\);/); // a coarse pointer: always 44

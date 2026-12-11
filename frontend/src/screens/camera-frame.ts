@@ -62,6 +62,25 @@ export function stepOrder(origin: Pick<WallOrigin, 'ids'> | null, cams: readonly
   return n && n.total > 1 ? n : null;
 }
 
+/** Step 4: the keyboard on the camera screen - the arrow keys follow the page's direction (in a right-to-left page the LEFT arrow is
+ * the next camera, as the toolbar's chevrons point), Page Down / Page Up are next / previous in every direction. 0 = not a step key. */
+export function cameraKeyStep(key: string, rtl: boolean): 1 | -1 | 0 {
+  if (key === 'PageDown') return 1;
+  if (key === 'PageUp') return -1;
+  if (key === 'ArrowLeft') return rtl ? 1 : -1;
+  if (key === 'ArrowRight') return rtl ? -1 : 1;
+  return 0;
+}
+
+const ARROW_TAGS = new Set(['input', 'select', 'textarea', 'sw-dialog', 'sw-player-pop', 'sw-drawer', 'sw-segmented', 'sw-timeline', 'sw-dropdown', 'sw-cast-picker', 'video']);
+const ARROW_ROLES = new Set(['listbox', 'radiogroup', 'slider', 'tablist', 'menu', 'dialog', 'grid', 'tree']);
+
+/** An element that uses the arrow keys itself (a field, a segmented choice, the timeline, an open menu or dialog): while the focus is
+ * inside one, the arrows are its own and never change the camera. */
+export function ownsArrowKeys(el: { tag: string; role: string | null; editable: boolean }): boolean {
+  return el.editable || ARROW_TAGS.has(el.tag.toLowerCase()) || (!!el.role && ARROW_ROLES.has(el.role));
+}
+
 /** Decision 14: where the back button goes - the wall (the same page and filter), a saved view or the map's selection the camera was
  * opened from; the plain wall otherwise. `href` is a router path (no leading #). */
 export function backTarget(origin: Pick<WallOrigin, 'href' | 'ids' | 'label'> | null, id: string): { href: string; label: string } {
@@ -166,6 +185,28 @@ export function stripFit(height: number, beside: number): number {
   const room = height - FRAME.head;
   return Math.max(0, Math.min(beside, Math.floor((room + FRAME.gap) / (104 + FRAME.gap))));
 }
+
+/** Step 4 (the design pass, a tablet held upright): in the laptop form the picture beside the strip is as wide as the column allows; in a
+ * TALL window that leaves a large empty band under the timeline while the strip runs down the whole side. When that band would be
+ * STACK_MIN px or more, the neighbours go under the timeline instead (rows of tiles across the full width) and the picture takes the
+ * whole width. null = keep the strip. `width` is the whole frame's width (not the picture column's). */
+export const STACK_MIN = 220;
+const STACK_TILE = { w: 200, h: 104 };
+
+export function stackedBeside(width: number, height: number, timeline: boolean, beside: number): { cols: number; rows: number } | null {
+  if (beside <= 0 || width <= 0) return null;
+  const below = timeline ? FRAME.timeline + FRAME.gap : 0;
+  const withStrip = pictureBox(Math.max(0, width - FRAME.sideLaptop - 12), Math.max(0, height - below));
+  if (height - below - withStrip.h < STACK_MIN) return null;
+  const cols = Math.max(2, Math.floor((width + FRAME.gap) / (STACK_TILE.w + FRAME.gap)));
+  const picture = pictureBox(width, Math.max(0, height - below - FRAME.head - STACK_TILE.h - 3 * FRAME.gap));
+  const left = height - below - picture.h - FRAME.head - 2 * FRAME.gap;
+  const rows = Math.max(0, Math.min(Math.ceil(beside / cols), Math.floor((left + FRAME.gap) / (STACK_TILE.h + FRAME.gap))));
+  return rows > 0 ? { cols, rows } : null;
+}
+
+/** the height the stacked neighbours need at least under the timeline (their heading and rows) */
+export const stackedReserve = (rows: number): number => FRAME.head + FRAME.gap + rows * STACK_TILE.h + (rows - 1) * FRAME.gap + FRAME.gap;
 
 /** The phone: rows of two neighbour tiles under the picture, its keys and the timeline (0 when nothing is left). */
 export function phoneBesideRows(height: number, pictureH: number, timeline: boolean, beside: number): number {

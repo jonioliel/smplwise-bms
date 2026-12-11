@@ -204,6 +204,9 @@ export class SwLivePlayer extends LitElement {
   @property({ reflect: true }) arrival: '' | 'full' | 'short' | 'issue' = '';
   /** the screen can switch this camera to its economy stream (the explanation panel then offers it after a fallback) */
   @property({ type: Boolean }) canEconomy = false;
+  /** CAMWALL-REDESIGN-2630 step 4 (lead decision, open question 4): the host screen draws the audio key itself (the single-camera screen's
+   * keys on the picture), so the player does not draw its own - one control for one state. `toggleMute()` / `muted` stay the API. */
+  @property({ type: Boolean, attribute: 'no-mute' }) noMute = false;
   /** LIVE-H265-2341: the installation's `media.h265_policy` (read with the product settings) */
   private h265Policy: H265Policy = 'auto';
   /** what the server chose for the current socket (its `arx/stream` frame); a fallback shows a tag on the picture */
@@ -2192,7 +2195,7 @@ export class SwLivePlayer extends LitElement {
     const poster = this.poster && showPoster ? html`<img class="poster" src=${this.posterSrc()} alt="" />` : nothing;
     const video = html`<video class=${showPoster ? 'hidden' : ''} autoplay playsinline muted @playing=${this.onPlaying} @timeupdate=${this.onTimeUpdate} @enterpictureinpicture=${this.onPipEnter} @leavepictureinpicture=${this.onPipLeave}></video>`;
     const statusPill = html`<span class="status ${this.status}"><i></i><span class="t">${this.status === 'playing' ? (this.arrival ? (this.wsUrl ? tr('הקלטה') : tr('חי')) : `${this.wsUrl ? tr('הקלטה') : tr('חי')} · ${this.transport === 'webrtc' ? 'WebRTC' : 'MSE'}`) : this.status === 'connecting' ? tr('מתחבר') : this.status === 'error' ? (this.stillShown && this.arrival ? tr('תמונה') : this.capped ? tr('מכסה') : tr('לא זמין')) : this.status === 'ended' ? tr('הסתיים') : tr('תמונה')}</span></span>`;
-    const mute = this.status === 'playing' ? html`<button class="mute" title=${this.muted ? tr('הפעל שמע') : tr('השתק')} aria-label=${this.muted ? tr('הפעל שמע') : tr('השתק')} @click=${this.toggleMute}><sw-icon name=${this.muted ? 'volume' : 'mic'} size=${13}></sw-icon></button>` : nothing;
+    const mute = this.status === 'playing' && !this.noMute ? html`<button class="mute" title=${this.muted ? tr('הפעל שמע') : tr('השתק')} aria-label=${this.muted ? tr('הפעל שמע') : tr('השתק')} @click=${this.toggleMute}><sw-icon name=${this.muted ? 'volume' : 'mic'} size=${13}></sw-icon></button>` : nothing;
     return html`
       ${this.zoomable
         ? html`<sw-zoom-surface .thumb=${showPoster ? (this.renderRoot?.querySelector?.('img.poster') as HTMLImageElement | null) ?? null : this.video ?? null} label=${tr('תמונת המצלמה')} data-player-zoom>${poster}${video}</sw-zoom-surface>`

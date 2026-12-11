@@ -409,7 +409,7 @@ test.describe('the screens', () => {
     expect(cam).toMatch(/data-zoom-out[\s\S]{0,300}?@click=/);
     expect(cam).toMatch(/data-zoom-in[\s\S]{0,300}?@click=/);
     expect(cam).toMatch(/data-zoom-value[\s\S]{0,300}?@click=/);
-    expect(cam).toContain('zoomable arrival="full" canEconomy');
+    expect(cam).toContain('zoomable no-mute arrival="full" canEconomy'); // step 4: one audio control - the key on the picture
     expect(cam).toContain('noDemo zoomable arrival="full"');
     expect(cam).toContain('data-demo-zoom');
     // the floating window's key only where the browser can float the video
@@ -435,10 +435,15 @@ test.describe('the screens', () => {
     expect(pop).toContain('prefers-reduced-motion: reduce');
     expect(src('components/sw-arrival-panel.ts')).toMatch(hit('button', 'min-block-size'));
     expect(src('components/sw-zoom-surface.ts')).toContain('prefers-reduced-motion: reduce');
-    const css = src('screens/live-camera-css.ts');
-    expect(css).toMatch(hit('.round .zoomg', 'block-size'));
-    expect(css).toMatch(hit('.round .zoomg button', 'min-inline-size'));
-    expect(css).toMatch(hit('.round .awake', 'block-size'));
+    // CAMWALL-REDESIGN-2630 step 4: the round key deck is gone (its dead rules left screens/live-camera-css.ts). The keys on the
+    // picture are 44 px under a coarse pointer, the phone's previous / next keys and the toolbar keys are 44 px
+    const frame = src('screens/live-camera-frame-css.ts');
+    expect(frame).toMatch(hit('.vbar button', 'min-inline-size'));
+    expect(frame).toMatch(hit('.vbar button', 'block-size'));
+    expect(frame).toMatch(hit('.vnav', 'inline-size'));
+    expect(frame).toMatch(hit('.vnav', 'block-size'));
+    expect(src('screens/cam-toolbar-css.ts')).toMatch(hit('.tbkey', 'block-size'));
+    expect(src('screens/live-camera-css.ts')).not.toMatch(/\.round\b/);
     const tile = src('components/sw-camera-tile.ts');
     expect(tile).toMatch(/@media \(prefers-reduced-motion: reduce\) \{[^@]*img\.poster\.blink,\s*img\.poster\.blink2 \{\s*animation: none;/s);
     expect(src('components/sw-live-player.ts')).toMatch(/\.vbadge\.arr::after \{[^}]*inset: calc\(var\(--sw-s-1\) \* -2\.25\);/s); // the 44 px hit area of the 26 px badge

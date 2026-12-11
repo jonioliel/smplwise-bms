@@ -58,6 +58,7 @@ import { changeText } from '../i18n/bidi';
 import { fx } from '../i18n/frigate-text';
 import { timeText } from '../api/day-format';
 import { liveCameraStyles } from './live-camera-css';
+import { camToolbarStyles } from './cam-toolbar-css';
 import { liveCameraFrameStyles } from './live-camera-frame-css';
 import '../components/sw-drawer';
 import '../components/sw-segmented';
@@ -71,7 +72,8 @@ import { apiBlob } from '../api/client';
 import { saveBlob } from '../api/download';
 import { demoSegments } from '../fixtures/catalog';
 import { readOrigin } from './wall-context';
-import { FRAME, backTarget, besideCameras, besideKind, cameraForm, dayEvents, daySpans, phoneBesideRows, pictureBox, recordingTarget, sidePanelFit, stepOrder, stripFit, type CameraForm, type DayEvent } from './camera-frame';
+import { swipeStep } from './wall-paging';
+import { FRAME, backTarget, besideCameras, besideKind, cameraForm, cameraKeyStep, dayEvents, daySpans, phoneBesideRows, pictureBox, ownsArrowKeys, recordingTarget, sidePanelFit, stackedBeside, stackedReserve, stepOrder, stripFit, type CameraForm, type DayEvent } from './camera-frame';
 
 /** characters a file name may not hold (the snapshot's name is the camera's); built from a string so the i18n scan reads the file */
 const FILE_UNSAFE = new RegExp('[\\\\/:*?\\x22<>|]+', 'g');
@@ -741,7 +743,8 @@ export class LiveCamera extends LitElement {
   @state() private menuOpen = false;
   @state() private menuAnchor: HTMLElement | null = null;
   /** the frame's measured height and the picture column's width (the screen never scrolls) */
-  @state() private box = { w: 0, h: 0 };
+  /** w, h: the picture column's width and the frame's height; fw: the whole frame's width (the column plus what is beside it) */
+  @state() private box = { w: 0, h: 0, fw: 0 };
   @state() private floors: { id: string; name: string }[] = [];
   /** decision 16: the camera's day - recorded spans and events on the installation's wall clock; null until read (or nothing to read) */
   @state() private day: { camId: string; date: string; tz: string; spans: ReturnType<typeof daySpans>; events: DayEvent[]; hasRec: boolean; hasEvents: boolean } | null = null;
@@ -754,13 +757,14 @@ export class LiveCamera extends LitElement {
   /** the installation's zone once a day answer named it (the browser's zone until then) */
   private zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 
-  static styles = [...liveCameraStyles, liveCameraFrameStyles];
+  static styles = [...liveCameraStyles, camToolbarStyles, liveCameraFrameStyles];
 
   connectedCallback() {
     super.connectedCallback();
     this.wake.attach();
     void this.load();
     window.addEventListener('resize', this.measureSoon);
+    window.addEventListener('keydown', this.onStepKey); // step 4: previous / next by the keyboard
     this.frameRo = new ResizeObserver(this.measureSoon);
     // the day timeline follows the clock: the "now" mark every minute, the day's spans and events with it
     this.dayTimer = window.setInterval(() => {
@@ -778,6 +782,8 @@ export class LiveCamera extends LitElement {
     this.castNoteTimer = 0;
     this.wake.detach(); // PLAYER-HA2612-2590: leaving the camera gives the screen back its own behaviour
     window.removeEventListener('resize', this.measureSoon);
+    window.removeEventListener('keydown', this.onStepKey);
+    this.swipeFrom = null;
     this.frameRo?.disconnect();
     this.frameRo = undefined;
     cancelAnimationFrame(this.frameRaf);
@@ -1079,7 +1085,8 @@ export class LiveCamera extends LitElement {
     const h = Math.max(240, Math.floor(window.innerHeight - fit.getBoundingClientRect().top - pad));
     const main = fit.querySelector<HTMLElement>('[data-main]');
     const w = Math.floor((main ?? fit).clientWidth);
-    if (h !== this.box.h || w !== this.box.w) this.box = { w, h };
+    const fw = Math.floor(fit.clientWidth);
+    if (h !== this.box.h || w !== this.box.w || fw !== this.box.fw) this.box = { w, h, fw };
   };
 
   private bottomNavReserve(): number {
@@ -1145,6 +1152,65 @@ export class LiveCamera extends LitElement {
   private goCamera(id: string) {
     if (id) navigate(`/live/cameras/${id}`);
   }
+
+  // ------------------------------------------------------------------ step 4: previous / next by the keyboard and by a swipe
+
+  /** The step order of the camera on screen (the wall it came from; every camera otherwise); null with one camera. */
+  private stepNow() {
+    if (!isApi()) return stepOrder(this.originFor(this.cameraId), demoWall, this.cameraId);
+    return this.cam ? stepOrder(this.originFor(this.cam.id), this.cams, this.cam.id) : null;
+  }
+
+  private get rtl(): boolean {
+    return getComputedStyle(this).direction === 'rtl';
+  }
+
+  /** nothing may take the step while something of the screen is open over the picture, or while the picture is enlarged */
+  private get stepBlocked(): boolean {
+    return this.menuOpen || this.gear || this.castOpen || this.mapTicket || this.renameTo !== null || !!document.fullscreenElement || this.zoomZ > 1.01;
+  }
+
+  /** The arrow keys (by the page's direction) and Page Up / Page Down step to the previous / next camera. Never while a field, a
+   * choice, the timeline, a menu, the drawer or a dialog has the focus (the arrows are theirs), and never with a modifier key. */
+  private onStepKey = (e: KeyboardEvent) => {
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const dir = cameraKeyStep(e.key, this.rtl);
+    if (!dir || this.stepBlocked) return;
+    if (e.composedPath().some((n) => n instanceof HTMLElement && ownsArrowKeys({ tag: n.localName, role: n.getAttribute('role'), editable: n.isContentEditable }))) return;
+    const step = this.stepNow();
+    if (!step) return;
+    e.preventDefault();
+    this.goCamera(dir > 0 ? step.next : step.prev);
+  };
+
+  /** a one-finger (or pen) drag that started on the picture, and how many pointers are down (a pinch is never a swipe) */
+  private swipeFrom: { x: number; y: number; id: number } | null = null;
+  private swipePointers = 0;
+
+  private onSwipeStart = (e: PointerEvent) => {
+    if (e.pointerType === 'mouse') return;
+    this.swipePointers += 1;
+    const onKey = e.composedPath().some((n) => n instanceof HTMLElement && (n.localName === 'button' || n.localName === 'a' || n.classList.contains('vbar') || n.classList.contains('vtop')));
+    this.swipeFrom = this.swipePointers === 1 && !onKey && !this.stepBlocked ? { x: e.clientX, y: e.clientY, id: e.pointerId } : null;
+  };
+
+  /** A sideways swipe on the picture is the next / previous camera, in the direction the wall's pages turn (swipeStep). */
+  private onSwipeEnd = (e: PointerEvent) => {
+    if (e.pointerType === 'mouse') return;
+    this.swipePointers = Math.max(0, this.swipePointers - 1);
+    const from = this.swipeFrom;
+    this.swipeFrom = null;
+    if (!from || from.id !== e.pointerId || this.stepBlocked) return;
+    const dir = swipeStep(e.clientX - from.x, e.clientY - from.y, this.rtl);
+    const step = dir ? this.stepNow() : null;
+    if (step) this.goCamera(dir > 0 ? step.next : step.prev);
+  };
+
+  private onSwipeCancel = (e: PointerEvent) => {
+    if (e.pointerType === 'mouse') return;
+    this.swipePointers = Math.max(0, this.swipePointers - 1);
+    this.swipeFrom = null;
+  };
 
   /** Where the camera is: the floor it is placed on ('' for a camera that is not placed). */
   private placeOf(cam: Camera): string {
@@ -1276,7 +1342,7 @@ export class LiveCamera extends LitElement {
         ? html`<button type="button" data-pip-button title=${tr('חלון צף')} aria-label=${tr('חלון צף')} aria-pressed=${this.pipOn ? 'true' : 'false'} @click=${() => void this.player?.togglePip()}><sw-icon name="pip" size=${size}></sw-icon></button>`
         : nothing}
       ${pane === 'player' && playing
-        ? html`<button type="button" data-audio-key title=${this.muted ? tr('הפעל שמע') : tr('השתק')} aria-label=${this.muted ? tr('הפעל שמע') : tr('השתק')} aria-pressed=${this.muted ? 'false' : 'true'} @click=${() => this.toggleAudio()}><sw-icon name="volume" size=${size}></sw-icon></button>`
+        ? html`<button type="button" data-audio-key title=${this.muted ? tr('הפעל שמע') : tr('השתק')} aria-label=${this.muted ? tr('הפעל שמע') : tr('השתק')} aria-pressed=${this.muted ? 'false' : 'true'} @click=${() => this.toggleAudio()}><sw-icon name=${this.muted ? 'volumeOff' : 'volume'} size=${size}></sw-icon></button>`
         : nothing}
       ${zoomable ? html`${phone ? nothing : html`<span class="sep"></span>`}${this.renderZoomGroup(size)}` : nothing}
       ${rec
@@ -1377,19 +1443,21 @@ export class LiveCamera extends LitElement {
     const place = this.placeOf(cam);
     const timeline = !cam.standalone;
     const side = !this.gear && form === 'wide';
-    const stripN = !this.gear && form === 'laptop' ? stripFit(this.box.h, beside.length) : 0;
-    const below = (timeline ? FRAME.timeline + FRAME.gap : 0) + (phone ? FRAME.phoneKeys + FRAME.gap : 0);
+    // step 4: a tall window (a tablet held upright) - the neighbours go under the timeline, the picture takes the whole width
+    const stacked = !this.gear && form === 'laptop' ? stackedBeside(this.box.fw, this.box.h, timeline, beside.length) : null;
+    const stripN = !this.gear && form === 'laptop' && !stacked ? stripFit(this.box.h, beside.length) : 0;
+    const below = (timeline ? FRAME.timeline + FRAME.gap : 0) + (phone ? FRAME.phoneKeys + FRAME.gap : 0) + (stacked ? stackedReserve(stacked.rows) : 0);
     const size = phone ? { ...pictureBox(this.box.w, Math.max(120, this.box.h - below)), cover: false } : this.pictureSize(this.box.h - below, cam);
     const phoneRows = phone ? phoneBesideRows(this.box.h, size.h, timeline, beside.length) : 0;
     return html`<div class="cfit" data-fit data-form=${form} ?data-gear=${this.gear} style="block-size:${this.box.h}px">
       <div class="cmain" data-main>
-        <div class="cstage"><div class="video ${pane === 'off' ? 'off' : ''}" data-camera-picture style="inline-size:${size.w}px;block-size:${size.h}px" @zoom-change=${this.onZoom} @click=${() => (this.muted = this.player?.muted ?? true)}>
+        <div class="cstage"><div class="video ${pane === 'off' ? 'off' : ''}" data-camera-picture @pointerdown=${this.onSwipeStart} @pointerup=${this.onSwipeEnd} @pointercancel=${this.onSwipeCancel} style="inline-size:${size.w}px;block-size:${size.h}px" @zoom-change=${this.onZoom} @click=${() => (this.muted = this.player?.muted ?? true)}>
           ${pane === 'still'
             ? html`<sw-camera-tile data-live-still name=${cam.name} state="live" cameraId=${cam.id} poster=${snapshotUrl(cam.id)} .stillRefresh=${cam.still_refresh_s ?? 10} noDemo zoomable arrival="full"></sw-camera-tile>`
             : pane === 'webrtc_required' // NVRLESS-CAMERAS-2411 (owner, 08.11): no video server - say so instead of an empty player
             ? html`<div class="center" data-webrtc-required><div><sw-icon name="camera" size=${32}></sw-icon><span>${WEBRTC_REQUIRED_TEXT}</span> <a href=${WEBRTC_SETTINGS_HREF}>${WEBRTC_SETTINGS_LABEL}</a></div></div>`
             : pane === 'player'
-            ? html`<sw-live-player .cameraId=${cam.id} .profile=${this.profile} .mode=${this.transport} .plan=${plan.plan} .preferred=${plan.preferred} .gop=${plan.gop} .encoding=${cam.encoding ?? null} .poster=${poster} fit=${size.cover ? 'cover' : 'contain'} zoomable arrival="full" canEconomy @player-status=${this.onPlayer} @player-pip=${(e: CustomEvent<{ active: boolean }>) => (this.pipOn = e.detail.active)} @player-economy=${() => (this.profile = 'sub')}></sw-live-player>`
+            ? html`<sw-live-player .cameraId=${cam.id} .profile=${this.profile} .mode=${this.transport} .plan=${plan.plan} .preferred=${plan.preferred} .gop=${plan.gop} .encoding=${cam.encoding ?? null} .poster=${poster} fit=${size.cover ? 'cover' : 'contain'} zoomable no-mute arrival="full" canEconomy @player-status=${this.onPlayer} @player-pip=${(e: CustomEvent<{ active: boolean }>) => (this.pipOn = e.detail.active)} @player-economy=${() => (this.profile = 'sub')}></sw-live-player>`
             : html`<div class="center"><div><sw-icon name="offline" size=${32}></sw-icon><span data-camera-off-reason>${cam.recorder_enabled === false ? tr('המקליט של המצלמה מושבת') : cam.status === 'offline' && cam.video_source === 'manual' ? cst('offline') : cam.status === 'offline' ? tr('המצלמה מנותקת מהמקליט (לפי הסנכרון האחרון)') : tr('אין הרשאת צפייה חיה במצלמה זו')}</span></div></div>`}
           ${this.renderCastStatus(cam)}
           ${phone && step
@@ -1403,6 +1471,10 @@ export class LiveCamera extends LitElement {
         ${phoneRows
           ? html`<div class="beside-phone"><div class="sidehead"><h2>${this.besideHeading(kind)}</h2><span class="hnote">${place}</span></div>
               <div class="cells" data-camera-beside style="--c:2;--r:${phoneRows}">${beside.slice(0, phoneRows * 2).map((c) => this.besideTile(c))}</div></div>`
+          : nothing}
+        ${stacked
+          ? html`<div class="beside-phone" data-camera-stacked><div class="sidehead"><h2>${this.besideHeading(kind)}</h2><span class="hnote">${place}</span></div>
+              <div class="cells" data-camera-beside style="--c:${stacked.cols};--r:${stacked.rows}">${beside.slice(0, stacked.rows * stacked.cols).map((c) => this.besideTile(c))}</div></div>`
           : nothing}
       </div>
       ${side ? this.renderSide(cam, beside, kind, place) : nothing}
@@ -1569,7 +1641,7 @@ export class LiveCamera extends LitElement {
     </div>`;
     return html`<div class="cfit" data-fit data-form=${form} style="block-size:${this.box.h}px">
       <div class="cmain" data-main>
-        <div class="cstage"><div class="video ${canView ? scene : 'off'} ${canView && isZoomed({ z: this.zoomZ, tx: 0, ty: 0 }) ? 'zoomed' : ''}" data-camera-picture style="inline-size:${size.w}px;block-size:${size.h}px">
+        <div class="cstage"><div class="video ${canView ? scene : 'off'} ${canView && isZoomed({ z: this.zoomZ, tx: 0, ty: 0 }) ? 'zoomed' : ''}" data-camera-picture @pointerdown=${this.onSwipeStart} @pointerup=${this.onSwipeEnd} @pointercancel=${this.onSwipeCancel} style="inline-size:${size.w}px;block-size:${size.h}px">
           ${canView
             ? html`<sw-zoom-surface data-demo-zoom label=${cam.name} @zoom-change=${this.onZoom}><sw-scene kind=${scene}></sw-scene><sw-scene slot="map" kind=${scene}></sw-scene></sw-zoom-surface><div class="shade"></div><span class="demo">${tr('דמו · אין שרת מחובר')}</span>
                 <span class="stamp">2026-09-14 10:24:36</span>

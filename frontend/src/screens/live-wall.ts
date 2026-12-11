@@ -44,6 +44,8 @@ import { KEY_HINT_MOVE_PX, KEY_HINT_PRESS_MS, KEY_HINT_SHOW_MS, countBadge, keyH
 import { PollController } from '../components/poll-controller';
 import { CAMERA_REFRESH_MS, mergeById } from './wall-refresh';
 import { tr } from '../i18n/msg/live';
+import { camToolbarStyles } from './cam-toolbar-css';
+import { stillTickIds } from '../components/still-retry';
 import { StillBusts, fullscreenStep, keyPageStep, pageLiveCap, pageProfile, pageSlice, reserveBelow, stepPage, swipeStep, viewRetryMs, wallFillScreen, wallTileFit, wallTransport } from './wall-paging';
 import { SEARCH_DEBOUNCE_MS, SEARCH_FROM, debounced, filterActive, filterParams, filterWallCameras, type WallFilter } from './wall-filter';
 import { listViews } from '../api/views';
@@ -250,7 +252,7 @@ export class LiveWall extends LitElement {
    * itself still only lists the enabled ones in `this.cams`, same as the grid. */
   private allCams: Camera[] = [];
 
-  static styles = [css`
+  static styles = [camToolbarStyles, css`
     .layouts {
       display: inline-flex;
     }
@@ -654,54 +656,10 @@ export class LiveWall extends LitElement {
       padding: 10px 12px;
     }
     /* ---- CAMWALL-SCALE-2590 (owner 08.12): one slim toolbar row, the pager, the full-wall mode ---- */
-    /* the pager: the same raised tray as the old tile-count row, a 36 px key at each end and "עמוד x מתוך y" between them */
-    .pager {
-      display: inline-flex;
-      align-items: center;
-      gap: calc(var(--sw-s-1) / 2);
-      padding: var(--sw-s-1);
-      border-radius: var(--sw-r-lg);
-      background: var(--sw-surface);
-      box-shadow: var(--sw-shadow-1);
-    }
-    .pager .pg {
-      display: grid;
-      place-items: center;
-      inline-size: var(--sw-touch);
-      block-size: var(--sw-touch);
-      padding: 0;
-      border: 0;
-      border-radius: var(--sw-r-md);
-      background: transparent;
-      color: var(--sw-heading);
-      cursor: pointer;
-      -webkit-tap-highlight-color: transparent;
-      touch-action: manipulation;
-      transition: background-color var(--sw-t-fast) var(--sw-ease), transform var(--sw-t-press) var(--sw-ease-out);
-    }
-    @media (hover: hover) and (pointer: fine) {
-      .pager .pg:hover {
-        background: var(--sw-surface-2);
-      }
-    }
-    .pager .pg:active {
-      transform: scale(var(--sw-press-scale, 0.94));
-    }
-    .pager .pg:focus-visible,
-    .tbkey:focus-visible,
+    /* the pager and the icon keys (.pager, .pg, .pgtext, .tbkey) are shared with the single-camera screen: screens/cam-toolbar-css.ts */
     .fullbar button:focus-visible {
       outline: var(--sw-focus-w) solid var(--sw-focus);
       outline-offset: var(--sw-focus-offset);
-    }
-    .pager .pgtext {
-      min-inline-size: calc(var(--sw-s-10) * 2.3);
-      padding-inline: calc(var(--sw-s-1) * 1.5);
-      text-align: center;
-      font-size: var(--sw-fs-sm);
-      font-weight: var(--sw-fw-semibold);
-      color: var(--sw-heading);
-      font-variant-numeric: tabular-nums;
-      white-space: nowrap;
     }
     /* the phone: the pager is its own row under the grid (the phone's toolbar is one row of keys already) */
     .pager[data-place='below'] {
@@ -718,30 +676,6 @@ export class LiveWall extends LitElement {
     }
     sw-field.wsearch:focus-within {
       inline-size: calc(var(--sw-s-10) * 5);
-    }
-    /* the full-wall key and the kiosk key of the desktop toolbar: 40 px icon keys */
-    .tbkey {
-      display: grid;
-      place-items: center;
-      inline-size: var(--sw-s-10);
-      block-size: var(--sw-s-10);
-      padding: 0;
-      border: thin solid var(--sw-border);
-      border-radius: var(--sw-r-md);
-      background: var(--sw-surface);
-      color: var(--sw-heading);
-      box-shadow: var(--sw-shadow-1);
-      cursor: pointer;
-      -webkit-tap-highlight-color: transparent;
-      transition: transform var(--sw-t-press) var(--sw-ease-out), background-color var(--sw-t-fast) var(--sw-ease);
-    }
-    @media (hover: hover) and (pointer: fine) {
-      .tbkey:hover {
-        background: var(--sw-surface-2);
-      }
-    }
-    .tbkey:active {
-      transform: scale(var(--sw-press-scale, 0.95));
     }
     /* a wall of several pages takes the horizontal swipe itself (the page still scrolls vertically on a phone) */
     .grid[data-paged] {
@@ -811,12 +745,6 @@ export class LiveWall extends LitElement {
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
     }
-    @media (prefers-reduced-motion: reduce) {
-      .pager .pg:active,
-      .tbkey:active {
-        transform: none;
-      }
-    }
     /* ---- CAMWALL-ONE-ROW-2600 (owner 09.12): the desktop / tablet toolbar on the title's row, compact. The pills are the small dropdown
        size (38 px drawn; the hit box stays the 44 px touch target - sw-dropdown / sw-field), the keys and the pager 38 px, every control
        sized by its own label (no 180 px floor) and never stretched; the search alone is elastic - it gives up its width (down to 120 px)
@@ -838,70 +766,7 @@ export class LiveWall extends LitElement {
         inline-size: auto;
         max-inline-size: calc(var(--sw-s-10) * 5.5);
       }
-      .pager.tb {
-        padding: 0;
-      }
-      /* REVIEW-2600C M4: the full-wall key, the kiosk key and the pager arrows are DRAWN 38 px (--_key, the ::before) inside a hit box
-         of the touch target (--_hit: the installation's desktop touch size, 44 px by default; always 44 px under a coarse pointer - the
-         wall tablet, an iPad), as the small capsules draw their pill inside a 44 px select. Before, they were real 38 x 38 buttons 6-8 px
-         apart. The negative margin keeps the layout footprint at 38 px, so the one-row fit and the row's height are unchanged; the hit
-         boxes of two neighbours still do not meet (the actions' gap is wider than the 2 x 3 px they grow). */
-      .tbkey,
-      .pager.tb .pg {
-        --_key: calc(var(--sw-s-10) - var(--sw-s-1) / 2);
-        --_hit: max(var(--sw-touch-desktop), var(--_key));
-        position: relative;
-        isolation: isolate;
-        inline-size: var(--_hit);
-        block-size: var(--_hit);
-        margin: calc((var(--_key) - var(--_hit)) / 2);
-        border: 0;
-        border-radius: var(--sw-r-md);
-        background: transparent;
-        box-shadow: none;
-      }
-      .tbkey::before,
-      .pager.tb .pg::before {
-        content: '';
-        position: absolute;
-        z-index: -1;
-        inset: calc((var(--_hit) - var(--_key)) / 2);
-        box-sizing: border-box;
-        border-radius: var(--sw-r-md);
-        pointer-events: none;
-        transition: background-color var(--sw-t-fast) var(--sw-ease);
-      }
-      .tbkey::before {
-        border: thin solid var(--sw-border);
-        background: var(--sw-surface);
-        box-shadow: var(--sw-shadow-1);
-      }
-      /* the keyboard ring sits on the drawn key, not on the larger hit box */
-      .tbkey:focus-visible,
-      .pager.tb .pg:focus-visible {
-        outline: none;
-      }
-      .tbkey:focus-visible::before,
-      .pager.tb .pg:focus-visible::before {
-        outline: var(--sw-focus-w) solid var(--sw-focus);
-        outline-offset: var(--sw-focus-offset);
-      }
-    }
-    @media (min-width: 768px) and (pointer: coarse) {
-      .tbkey,
-      .pager.tb .pg {
-        --_hit: max(var(--sw-check-touch), var(--_key));
-      }
-    }
-    @media (min-width: 768px) and (hover: hover) and (pointer: fine) {
-      .tbkey:hover,
-      .pager.tb .pg:hover {
-        background: transparent;
-      }
-      .tbkey:hover::before,
-      .pager.tb .pg:hover::before {
-        background: var(--sw-surface-2);
-      }
+      /* the 38 px drawn key inside the touch-target hit box (REVIEW-2600C M4): screens/cam-toolbar-css.ts */
     }
     /* ---- CAMWALL-REDESIGN-2630 (owner approved the round-2 mockup, 10.12): the side tree, the focus and floors modes, the list, "עוד" ---- */
     :host {
@@ -987,15 +852,6 @@ export class LiveWall extends LitElement {
     a.all:focus-visible {
       outline: var(--sw-focus-w) solid var(--sw-focus);
       outline-offset: var(--sw-focus-offset);
-    }
-    .tbkey[aria-pressed='true'] {
-      color: var(--sw-accent-text);
-      background: var(--sw-accent-soft);
-      border-color: var(--sw-accent);
-    }
-    .tbkey[aria-pressed='true']::before {
-      background: var(--sw-accent-soft);
-      border-color: var(--sw-accent);
     }
     sw-segmented.tb {
       flex: none;
@@ -1169,14 +1025,20 @@ export class LiveWall extends LitElement {
       color: inherit;
       cursor: pointer;
       text-align: start;
+      -webkit-tap-highlight-color: transparent;
+      transition: background-color var(--sw-t-fast) var(--sw-ease);
     }
     .evrow[aria-current='true'] {
       background: var(--sw-accent-soft);
     }
     @media (hover: hover) and (pointer: fine) {
-      .evrow:hover {
+      .evrow:hover:not([aria-current='true']) {
         background: var(--sw-surface-2);
       }
+    }
+    /* step 4: a pressed row answers at once (a finger has no hover) */
+    .evrow:active:not([aria-current='true']) {
+      background: var(--sw-surface-3);
     }
     .evrow:focus-visible {
       outline: var(--sw-focus-w) solid var(--sw-focus);
@@ -1279,6 +1141,9 @@ export class LiveWall extends LitElement {
         background: var(--sw-surface-2);
       }
     }
+    .menu button.mrow:active {
+      background: var(--sw-surface-3);
+    }
     .menu button.mrow:focus-visible {
       outline: var(--sw-focus-w) solid var(--sw-focus);
       outline-offset: var(--sw-focus-offset);
@@ -1321,7 +1186,10 @@ export class LiveWall extends LitElement {
       .pager.tb .pgtext {
         min-inline-size: calc(var(--sw-s-10) * 1.2);
       }
+      /* step 4 (the design pass): the search starts from its smallest width here - with the focus mode's extra key (the events
+         panel) the row was 8 px too wide at 1024 px and the full-wall key dropped to a second row */
       sw-field.tb.wsearch {
+        flex-basis: calc(var(--sw-s-10) * 2.5);
         min-inline-size: calc(var(--sw-s-10) * 2.5);
       }
     }
@@ -1704,7 +1572,7 @@ export class LiveWall extends LitElement {
   /** (Re)start the snapshots' refresh with the period the settings give (called again once they are read). */
   private restartSnapTimer() {
     if (!this.isConnected) return; // 06:LW-1: never armed for an element that left the page
-    this.poller.every('snap', snapshotRefreshMs(Number(this.settings?.['snapshots.max_age_s'] ?? 60)), () => this.stills.tick(this.pageIds));
+    this.poller.every('snap', snapshotRefreshMs(Number(this.settings?.['snapshots.max_age_s'] ?? 60)), () => this.stills.tick(stillTickIds(this.pageIds, this.inView, typeof IntersectionObserver !== 'undefined')));
   }
 
   /** The stream the wall plays: this device's choice, else the installation's (`remote.wall_profile` on the remote
@@ -2144,7 +2012,7 @@ export class LiveWall extends LitElement {
       fastFallback
       transport=${o.transport}
       .encoding=${c.encoding ?? null}
-      poster=${c.status === 'offline' ? '' : snapshotUrl(c.id, isStill(c) ? undefined : streamable(c) && !isLive && this.inView.has(c.id) ? this.stills.bust(c.id, this.snapBust) : this.posterBust)}
+      poster=${c.status === 'offline' ? '' : snapshotUrl(c.id, isStill(c) ? undefined : streamable(c) && !isLive ? this.stills.bust(c.id, this.snapBust) : this.posterBust)}
       ?compact=${o.n >= 9}
       ?short=${o.n >= 9 && o.rowPx > 0 && o.rowPx < SHORT_TILE_PX}
       arrival=${wallArrivalForm(this.settings?.['ui.wall_arrival_badge'])}

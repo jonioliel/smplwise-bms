@@ -15,6 +15,7 @@ import { tr } from '../i18n/msg/components';
 import { arrivalPopFor, loadArrivalPop, loadZoomSurface, zoomReady } from './player-lazy';
 import type { SwZoomSurface } from './sw-zoom-surface';
 import { arrivalFacts, arrivalLabel, stillCountdown } from './player-arrival';
+import { isBusyAnswer, retryAfterSeconds, stillRetryDue, stillRetryMs } from './still-retry';
 
 export type { SceneKind } from './sw-scene';
 
@@ -24,10 +25,6 @@ export type { SceneKind } from './sw-scene';
  * stream is attached (T017) the picture is an illustrated scene tagged "דמו"; it never pretends to be a
  * real frame. Offline / forbidden / unknown tiles show a grey card with an icon and the reason.
  */
-/** HOME-V3-AUDITFIX-2437 (audit item 6): a still that fails to load is hidden (the tile's dark ground shows), never the browser's
- * broken-image glyph; the next still that loads shows again. */
-const posterFailed = (e: Event) => { (e.target as HTMLImageElement).style.visibility = 'hidden'; };
-const posterLoaded = (e: Event) => { (e.target as HTMLImageElement).style.visibility = ''; };
 
 @customElement('sw-camera-tile')
 export class SwCameraTile extends LitElement {
@@ -95,7 +92,77 @@ export class SwCameraTile extends LitElement {
   private stillTimer = 0;
   private stillObs: IntersectionObserver | null = null;
 
+  // CAMWALL-REDESIGN-2630 step 4: a picture the server could not fetch because the recorder was busy (503 + Retry-After) is asked
+  // again by the tile itself, with a growing wait, only while the tile is on screen (components/still-retry.ts)
+  /** the picture a retry fetched, and the address it stands for */
+  @state() private retryBlob = '';
+  private retryFor = '';
+  private retryTimer = 0;
+  private retryAttempt = 0;
+  /** the server refused this camera's picture for a real reason: not asked again until a picture loads */
+  private retryDead = false;
+
+  private stopRetry() {
+    window.clearTimeout(this.retryTimer);
+    this.retryTimer = 0;
+    this.retryAttempt = 0;
+    this.retryFor = '';
+    if (this.retryBlob) URL.revokeObjectURL(this.retryBlob);
+    this.retryBlob = '';
+  }
+
+  private get onScreen(): boolean {
+    const r = this.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 && r.bottom > 0 && r.right > 0 && r.top < window.innerHeight && r.left < window.innerWidth;
+  }
+
+  /** HOME-V3-AUDITFIX-2437 (audit item 6): a still that fails to load is hidden (the tile's dark ground shows), never the browser's
+   * broken-image glyph; the next still that loads shows again. Step 4: and it may be asked again (a busy recorder). */
+  private onPosterError = (e: Event) => {
+    const img = e.target as HTMLImageElement;
+    img.style.visibility = 'hidden';
+    const url = img.getAttribute('src') ?? '';
+    if (!url || /^(blob|data):/.test(url) || this.retryTimer || this.retryFor === url) return;
+    this.scheduleRetry(url, null);
+  };
+
+  private onPosterLoad = (e: Event) => {
+    (e.target as HTMLImageElement).style.visibility = '';
+    this.retryDead = false;
+  };
+
+  private scheduleRetry(url: string, retryAfterS: number | null) {
+    if (!stillRetryDue({ attempt: this.retryAttempt, hidden: document.hidden, onScreen: this.onScreen, dead: this.retryDead })) return;
+    this.retryFor = url;
+    this.retryTimer = window.setTimeout(() => void this.retryStill(url), stillRetryMs(this.retryAttempt, retryAfterS, this.cameraId || url));
+  }
+
+  private async retryStill(url: string) {
+    this.retryTimer = 0;
+    // the tile left the screen, the tab was hidden or the picture's address changed while waiting: the wall's next refresh asks again
+    if (!this.isConnected || this.retryFor !== url || document.hidden || !this.onScreen) return;
+    this.retryAttempt += 1;
+    try {
+      const r = await fetch(url, { credentials: 'same-origin' });
+      if (!this.isConnected || this.retryFor !== url) return;
+      if (r.ok) {
+        const blob = await r.blob();
+        if (!this.isConnected || this.retryFor !== url) return;
+        if (this.retryBlob) URL.revokeObjectURL(this.retryBlob);
+        this.retryBlob = URL.createObjectURL(blob);
+        this.retryAttempt = 0;
+        return;
+      }
+      const after = r.headers.get('Retry-After');
+      if (isBusyAnswer(r.status, after)) this.scheduleRetry(url, retryAfterSeconds(after));
+      else this.retryDead = true;
+    } catch {
+      // the network itself failed: not a busy recorder, the next refresh of the wall asks again
+    }
+  }
+
   protected willUpdate(changed: Map<string, unknown>) {
+    if (changed.has('poster')) this.stopRetry();
     if (changed.has('stillRefresh')) {
       this.stopStill();
       if (this.stillRefresh > 0) this.startStill();
@@ -250,7 +317,7 @@ export class SwCameraTile extends LitElement {
     sw-scene,
     sw-live-player,
     img.poster {
-      color: transparent; /* HOME-V3-AUDITFIX-2437: no alt text / broken-image glyph while a still fails (hidden by posterFailed too) */
+      color: transparent; /* HOME-V3-AUDITFIX-2437: no alt text / broken-image glyph while a still fails (hidden by onPosterError too) */
       position: absolute;
       inset: 0;
       inline-size: 100%;
@@ -726,6 +793,7 @@ export class SwCameraTile extends LitElement {
     document.removeEventListener('visibilitychange', this.stillTick);
     this.removeEventListener('keydown', this.onKey);
     this.stopStill();
+    this.stopRetry();
   }
 
   private onKey = (e: KeyboardEvent) => {
@@ -801,8 +869,10 @@ export class SwCameraTile extends LitElement {
 
   /** The tile's picture: the plain image, or (zoomable) the image inside the digital zoom with its copy as the mini-map. */
   private renderPoster() {
-    const src = this.stillRefresh > 0 ? this.stillBlob || withBust(this.poster, this.stillBust) : this.poster;
-    const img = html`<img class="poster ${this.arrival && this.stillRefresh > 0 && this.stillBlink ? (this.stillBlink % 2 ? 'blink' : 'blink2') : ''}" src=${src} alt="" loading="lazy" @error=${posterFailed} @load=${posterLoaded} />`;
+    const asked = this.stillRefresh > 0 ? this.stillBlob || withBust(this.poster, this.stillBust) : this.poster;
+    // a picture a retry fetched stands in for the address that failed (until the next address)
+    const src = this.retryBlob && this.retryFor === asked ? this.retryBlob : asked;
+    const img = html`<img class="poster ${this.arrival && this.stillRefresh > 0 && this.stillBlink ? (this.stillBlink % 2 ? 'blink' : 'blink2') : ''}" src=${src} alt="" loading="lazy" @error=${this.onPosterError} @load=${this.onPosterLoad} />`;
     if (!this.zoomable) return img;
     return html`<sw-zoom-surface label=${this.name}>${img}<img slot="map" src=${src} alt="" /></sw-zoom-surface>`;
   }
