@@ -36,18 +36,27 @@
 #      after the verdict this wrapper starts timing_lane.sh <branch> in the background (non-blocking, waits for a quiet machine,
 #      report in ~/smplwise-results/timing-lane/); GATE_TIMING_LANE=off skips it (docs/testing/GATE_LANES.md)
 # After a GREEN gate of a release, refresh scripts/gate/gate_baselines.json from "baseline_candidate" in that gate's .json.
+# RUNNER-QUEUE-2630: also the runner queue (runner_queue.py next to this script, ~/.smplwise-runner-queue.lock): a WisKey HA acceptance
+# run and a gate never run side by side; waits GATE_QUEUE_WAIT_SECS (21600; 0 = refuse, exit 3); GATE_ALLOW_BUSY=1 = explicit override.
 # One gate at a time (flock; it also holds the nightly lock, so cron's nightly/watcher skip meanwhile); total timeout 90 min
 # (GATE_TOTAL_SECS to change). Never kills by name: only process groups this script started. Free ports only.
 # Install: copy release_gate.sh, release_gate.py and gate_baselines.json to the same directory on the runner (~/ is the convention);
 # see scripts/gate/INSTALL_ON_RUNNER.md. The self-test is scripts/gate/selftest_gate.py.
 set -uo pipefail
 export PATH="$HOME/smplwisebms/.venv/bin:/usr/local/bin:/usr/bin:/bin:$PATH"
-case "${1:-}" in -h|--help|"") sed -n 2,42p "$0"; exit 0;; esac
+case "${1:-}" in -h|--help|"") sed -n 2,44p "$0"; exit 0;; esac
 DIR="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 [ -f "$DIR/release_gate.py" ] || { echo "release_gate.py must sit next to release_gate.sh ($DIR)"; exit 2; }
 mkdir -p "$HOME/smplwise-results" "$HOME/work"
 exec 9>"$HOME/.smplwise-gate.lock"
 flock -n 9 || { echo "another release gate is running"; exit 3; }
+if [ -f "$DIR/runner_queue.py" ]; then   # RUNNER-QUEUE-2630 (fd 7 stays with this wrapper; the engine does not inherit it)
+  trap 'python3 "$DIR/runner_queue.py" release --pid $$ >/dev/null 2>&1' EXIT
+  exec 7>>"${RUNNER_QUEUE_LOCK:-$HOME/.smplwise-runner-queue.lock}"
+  QAB=""; [ "${GATE_ALLOW_BUSY:-0}" = 1 ] && QAB="--allow-busy"
+  python3 "$DIR/runner_queue.py" acquire --fd 7 --kind gate --who "${1:-?}" --what "release_gate.sh $*" --pid $$ \
+    --wait "${GATE_QUEUE_WAIT_SECS:-21600}" $QAB || { echo "the runner queue is busy (see above); nothing was run"; exit 3; }
+fi
 exec 8>"$HOME/.smplwise-tests.lock"
 flock -n 8 || { echo "the nightly/manual test run holds ~/.smplwise-tests.lock"; exit 3; }
 # GATE-FAST-2291 (item 4): without an explicit GATE_TOTAL_SECS the cap is derived (sum of the phase budgets x 1.5, gate_budget.py next to this
@@ -55,12 +64,12 @@ flock -n 8 || { echo "the nightly/manual test run holds ~/.smplwise-tests.lock";
 DERIVED="$(python3 "$DIR/gate_budget.py" cap --results "$HOME/smplwise-results" --mode full 2>/dev/null)"
 TOTAL="${GATE_TOTAL_SECS:-${DERIVED:-5400}}"
 [ -f "$DIR/gate_holder.py" ] && python3 "$DIR/gate_holder.py" claim --kind gate --who "release gate" --what "release_gate.sh $*" --pid $$ >/dev/null 2>&1   # GATE-FAST-2291 item 8
-timeout -k 30 "$TOTAL" python3 "$DIR/release_gate.py" "$@"
+timeout -k 30 "$TOTAL" python3 "$DIR/release_gate.py" "$@" 7>&-
 RC=$?
 [ -f "$DIR/gate_holder.py" ] && python3 "$DIR/gate_holder.py" release --pid $$ >/dev/null 2>&1
 # GATELANES-297 timing lane (docs/testing/GATE_LANES.md): the '@timing-lane' / timing_lane tests this gate left out run AFTER it, in the
 # background, once the machine is quiet (timing_lane.sh waits for that). NON-BLOCKING: the gate's verdict and exit code above are final;
-# the lane writes its own report to ~/smplwise-results/timing-lane/. GATE_TIMING_LANE=off skips it. The lane gets neither lock fd.
+# the lane writes its own report to ~/smplwise-results/timing-lane/. GATE_TIMING_LANE=off skips it. The lane gets no lock fd (nor the queue).
 BR=""; skip=0
 for a in "$@"; do
   if [ "$skip" -eq 1 ]; then skip=0; continue; fi
@@ -73,7 +82,7 @@ for a in "$@"; do
 done
 if [ -n "$BR" ] && [ "${GATE_TIMING_LANE:-on}" != "off" ] && [ -x "$DIR/timing_lane.sh" ]; then
   mkdir -p "$HOME/smplwise-results/timing-lane"
-  nohup setsid "$DIR/timing_lane.sh" "$BR" > "$HOME/smplwise-results/timing-lane/lane_last.log" 2>&1 < /dev/null 8>&- 9>&- &
+  nohup setsid "$DIR/timing_lane.sh" "$BR" > "$HOME/smplwise-results/timing-lane/lane_last.log" 2>&1 < /dev/null 7>&- 8>&- 9>&- &
   echo "timing lane queued for $BR (non-blocking; runs when the machine is quiet): ~/smplwise-results/timing-lane/lane_last.log"
 fi
 exit "$RC"

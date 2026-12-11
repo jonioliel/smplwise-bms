@@ -50,6 +50,8 @@ gd = REPO / "scripts" / "gate"
 files = {f: f"# {f} v1\n" for f in ["release_gate.py", "release_gate2.sh", "engine_sync.py", "selftest_gate.py", "gate_release.sh", "gate2_select.py",
                                      "gate2_verdict.py", "gate_entry.py", "gate_quarantine.py", "gate_summary.py", "gate_budget.py", "lint_backend.py",
                                      "select_tests.py", "gate2/select_tests.py", "lint_spec_waits.py", "branch_check.sh"]}
+for _rel, _, _ in es.CHECK_RELEASE:   # RUNNER-QUEUE-2630: every file the release check compares (runner_queue.py joined it)
+    files.setdefault(_rel, f"# {_rel} v1\n")
 for f, body in files.items():
     (gd / f).write_bytes((body).encode("utf-8"))
 subprocess.run(["git", "init", "-q", str(REPO)], check=True)

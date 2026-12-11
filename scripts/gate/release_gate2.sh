@@ -23,11 +23,17 @@
 #                   pin); the reason is written into gate_<b>_<sha>.engine.json. Env: GATE2_ENGINE_DRIFT_OK="<reason>"
 #     --dry-run     print the selection and the estimate; takes NO lock, starts no test, writes only under /tmp; uses a temporary
 #                   detached worktree of origin/<branch> (removed afterwards), or --root <an existing checkout of the head>
+#     --queue-wait SECS  RUNNER-QUEUE-2630: how long to wait in the runner queue while a WisKey HA acceptance run holds the runner
+#                   (default GATE_QUEUE_WAIT_SECS or 21600 = 6 h, the acceptance's own limit; 0 = refuse at once, exit 3)
+#     --allow-busy  RUNNER-QUEUE-2630, explicit only: start even while the runner queue is held (a WARNING names the holder; OOM risk).
+#                   Env: GATE_ALLOW_BUSY=1
 # What a real run does:
 #   0. GATE-HARDEN-2520 (TR-02): engine_sync.py check - the sha256 of the installed engine (~/release_gate.py, ~/gate2/release_gate.py)
 #      against scripts/gate/release_gate.py of origin/<branch>; a difference REFUSES the gate (exit 2) unless --engine-drift-ok;
 #      the rest of the gate-2 tooling is compared and reported loudly; the record is gate_<b>_<sha>.engine.json
-#   1. takes the same two locks as release_gate.sh (one gate at a time; the nightly/manual test lock)
+#   1. takes the same two locks as release_gate.sh (one gate at a time; the nightly/manual test lock) and, between them, the runner
+#      queue (RUNNER-QUEUE-2630, runner_queue.py: ~/.smplwise-runner-queue.lock, shared with the WisKey HA acceptance runs - they never
+#      run side by side; the gate waits up to --queue-wait for a running acceptance, ~/.gate-pending is set while it waits)
 #   2. refreshes ~/gate2/release_gate.py (+ gate_baselines.json, gate_durations.json, select_tests.py as select_tests_v1.py)
 #      from the v1 install (GATE2_V1_DIR, default ~) - the engine is byte-identical to v1's, only select_tests.py is the gate-2 shim
 #   3. checks the nightly safety net (gate2_select.py nightly); not healthy -> full tier, said in the output
@@ -45,16 +51,18 @@
 #      only those tests on the same sha once (the first report is kept as .gate2-first.json); quarantined VISUAL cases are re-checked
 #      by the engine itself in that re-run (GATE2_RERUN_ONLY overrides the --no-visual below, T074); a re-run that falls back to
 #      the full tier gets the full-tier limit (FIX-GATE3-2571, CD3-06; gate2_select.py rerun)
-# Exit: 0 pass, 1 fail (also: the backend lint blocks, TR-05), 2 usage or engine drift refused (TR-02), 3 lock busy.
+# Exit: 0 pass, 1 fail (also: the backend lint blocks, TR-05), 2 usage or engine drift refused (TR-02), 3 lock busy (also: the runner
+# queue stayed busy for --queue-wait, RUNNER-QUEUE-2630).
 set -uo pipefail
 export PATH="$HOME/smplwisebms/.venv/bin:/usr/local/bin:/usr/bin:/bin:$PATH"
-case "${1:-}" in -h|--help|"") sed -n 2,48p "$0"; exit 0;; esac
+case "${1:-}" in -h|--help|"") sed -n 2,55p "$0"; exit 0;; esac
 G2="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 V1="${GATE2_V1_DIR:-$HOME}"
 REPO="${GATE2_REPO:-$HOME/smplwisebms}"
 RES="${GATE_RESULTS_DIR:-$HOME/smplwise-results}"
 PY3="${GATE2_PYTHON:-python3}"
 BR="" BASE="" AFTER="" FULL=0 DRY=0 ROOT="" STALE_OK=0 DEPTH="" PASS=() DRIFT_OK="${GATE2_ENGINE_DRIFT_OK:-}" NOANCHOR_OK="${GATE2_ACCEPT_NO_ANCHOR:-}"
+QWAIT="${GATE_QUEUE_WAIT_SECS:-21600}" ALLOW_BUSY=""; [ "${GATE_ALLOW_BUSY:-0}" = 1 ] && ALLOW_BUSY=1   # RUNNER-QUEUE-2630
 while [ $# -gt 0 ]; do
   case "$1" in
     --base) BASE="${2:-}"; shift 2;;
@@ -67,6 +75,8 @@ while [ $# -gt 0 ]; do
     --engine-drift-ok) DRIFT_OK="${2:-}"; [ -n "$DRIFT_OK" ] || { echo "--engine-drift-ok needs a reason"; exit 2; }; shift 2;;
     --accept-no-anchor) NOANCHOR_OK="${2:-}"; [ -n "$NOANCHOR_OK" ] || { echo "--accept-no-anchor needs a reason"; exit 2; }; shift 2;;
     --dry-run) DRY=1; shift;;
+    --queue-wait) QWAIT="${2:-}"; case "$QWAIT" in ''|*[!0-9]*) echo "--queue-wait needs seconds"; exit 2;; esac; shift 2;;
+    --allow-busy) ALLOW_BUSY=1; shift;;
     --root) ROOT="${2:-}"; shift 2;;
     --) shift; PASS=("$@"); break;;
     -*) echo "unknown option $1 (see --help)"; exit 2;;
@@ -133,6 +143,7 @@ if [ "$DRY" = 1 ]; then
     BASE="$(git -C "$ROOT" describe --tags --abbrev=0 --match 'v[0-9]*' HEAD 2>/dev/null)" || { echo "no v* tag below the head; pass --base"; exit 2; }
   fi
   echo "gate2 dry-run: branch $BR (head $(git -C "$ROOT" rev-parse --short HEAD)), base $BASE, checkout $ROOT"
+  [ -f "$G2/runner_queue.py" ] && "$PY3" "$G2/runner_queue.py" status | sed 's/^/  /'   # RUNNER-QUEUE-2630: read only
   [ -f "$G2/engine_sync.py" ] && "$PY3" "$G2/engine_sync.py" check --repo "$REPO" --ref "origin/$BR" --warn-only
   "$PY3" "$G2/gate2_select.py" nightly --results "$RES" 2>/dev/null | sed -n 's/^ *"\(ok\|why\)": /  nightly safety net: \1 = /p'
   if [ -n "$AFTER" ] && same_sha_after "$ROOT" HEAD; then
@@ -164,13 +175,23 @@ fi
 mkdir -p "$RES" "$HOME/work"
 exec 9>"$HOME/.smplwise-gate.lock"
 flock -n 9 || { echo "another release gate is running"; exit 3; }
-exec 8>"$HOME/.smplwise-tests.lock"
-flock -n 8 || { echo "the nightly/manual test run holds ~/.smplwise-tests.lock"; exit 3; }
 MADE_PENDING=0
 if [ ! -e "$HOME/.gate-pending" ]; then touch "$HOME/.gate-pending"; MADE_PENDING=1; fi
+trap '[ "$MADE_PENDING" = 1 ] && rm -f "$HOME/.gate-pending"; [ -f "$G2/gate_holder.py" ] && "$PY3" "$G2/gate_holder.py" release --pid $$ >/dev/null 2>&1; [ -f "$G2/runner_queue.py" ] && "$PY3" "$G2/runner_queue.py" release --pid $$ >/dev/null 2>&1' EXIT
+# RUNNER-QUEUE-2630: the runner queue - a WisKey HA acceptance run and a release gate never run side by side (10.12: an acceptance run
+# was OOM-killed next to a gate). Waits up to --queue-wait (~/.gate-pending is already set, so entry checks yield meanwhile); fd 7
+# keeps the lock until this wrapper exits (the engine does not inherit it: 7>&- below)
+if [ -f "$G2/runner_queue.py" ]; then
+  exec 7>>"${RUNNER_QUEUE_LOCK:-$HOME/.smplwise-runner-queue.lock}"
+  "$PY3" "$G2/runner_queue.py" acquire --fd 7 --kind gate --who "$BR" --what "release_gate2.sh $BR" --pid $$ --wait "$QWAIT" \
+    ${ALLOW_BUSY:+--allow-busy} || { echo "gate2: the runner queue is busy (see above); nothing was run"; exit 3; }
+else
+  echo "gate2: WARNING - $G2/runner_queue.py is not installed: the runner queue (RUNNER-QUEUE-2630) is NOT taken - a WisKey acceptance run could start beside this gate"
+fi
+exec 8>"$HOME/.smplwise-tests.lock"
+flock -n 8 || { echo "the nightly/manual test run holds ~/.smplwise-tests.lock"; exit 3; }
 # GATE-FAST-2291 (item 8): say who holds the machine; agent test runs (run_guarded.sh / gate_holder.py guard) are refused meanwhile
 [ -f "$G2/gate_holder.py" ] && "$PY3" "$G2/gate_holder.py" claim --kind gate --who "release gate $BR" --what "release_gate2.sh $BR" --pid $$ >/dev/null 2>&1
-trap '[ "$MADE_PENDING" = 1 ] && rm -f "$HOME/.gate-pending"; [ -f "$G2/gate_holder.py" ] && "$PY3" "$G2/gate_holder.py" release --pid $$ >/dev/null 2>&1' EXIT
 
 for f in release_gate.py select_tests.py; do
   [ -f "$V1/$f" ] || { echo "the v1 gate is not installed in $V1 ($f missing)"; exit 2; }
@@ -295,7 +316,7 @@ if [ -e "$R.json" ] || [ -d "$R.logs" ]; then        # an earlier gate of the sa
 fi
 
 echo "gate2: $BR @ $SHA, base $BASE, full=$FULL, shards=${GATE_BACKEND_SHARDS:-default} slots=${GATE_PW_SLOTS:-default}, limit ${GATE_TOTAL_SECS}s"
-timeout -k 30 "$GATE_TOTAL_SECS" "$PY3" "$G2/release_gate.py" "${ENGINE[@]}" "${PASS[@]}"
+timeout -k 30 "$GATE_TOTAL_SECS" "$PY3" "$G2/release_gate.py" "${ENGINE[@]}" "${PASS[@]}" 7>&-
 erc=$?
 [ -f "$R.json" ] || { echo "gate2: the engine wrote no report (rc=$erc)"; exit 1; }
 "$PY3" "$G2/gate2_verdict.py" "$R.json" --branch "$BR"
@@ -317,7 +338,7 @@ if [ "$vrc" = 10 ]; then
     echo "gate2: targeted re-run ($(printf %s "$RMODE" | sed -n 's/.*"why": "\(.*\)"}$/\1/p')), limit ${RLIM}s"
   fi
   GATE_TOTAL_SECS="$RLIM" GATE2_AFTER_REPORT="$R.gate2-first.json" GATE2_RERUN_ONLY=1 GATE_SELECT_ENABLE=1 \
-    timeout -k 30 "$RLIM" "$PY3" "$G2/release_gate.py" "$BR" --tier L --schedule v2 --no-visual --select-base "$SHA"
+    timeout -k 30 "$RLIM" "$PY3" "$G2/release_gate.py" "$BR" --tier L --schedule v2 --no-visual --select-base "$SHA" 7>&-
   "$PY3" "$G2/gate2_verdict.py" "$R.json" --branch "$BR" --second
   vrc=$?
 fi
