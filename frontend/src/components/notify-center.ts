@@ -414,6 +414,10 @@ export class NotifyCenter extends LitElement {
         background: var(--dv-success-soft);
         color: var(--dv-success);
       }
+      .dlg .dh3 .ring.info {
+        background: var(--dv-surface-2);
+        color: var(--dv-text-2);
+      }
       .dlg .dh3 .ring.bad {
         background: var(--dv-danger-soft);
         color: var(--dv-danger);
@@ -699,10 +703,12 @@ export class NotifyCenter extends LitElement {
       acts = html`<button type="button" class="btn quiet" data-door-cancel @click=${() => (this.door = reduceDoorOpen(d, { type: 'cancel' }))}>${tr('ביטול')}</button>
         <button type="button" class="btn door" data-door-stepup @click=${() => void this.doorStepUp()}>${nIcon('shield')}${tr('אימות')}</button>`;
     } else if (d.phase === 'done' || d.phase === 'failed') {
-      const ok = d.phase === 'done';
+      // DOOR-RESULT-2630: the tone of what the answer says - green only for a success, amber (the ring's own colour) for an outcome that is
+      // not known, red for a refusal
+      const tone = d.tone ?? (d.phase === 'done' ? 'ok' : 'err');
       head = d.text ?? '';
-      ring = ok ? 'check' : 'warning';
-      ringCls = ok ? 'ok' : 'bad';
+      ring = tone === 'ok' ? 'check' : tone === 'info' ? 'doorOpen' : 'warning';
+      ringCls = tone === 'ok' ? 'ok' : tone === 'err' ? 'bad' : tone === 'info' ? 'info' : ''; // info: a release only "received" - neutral
       body = nothing;
       acts = html`<button type="button" class="btn" data-door-close @click=${() => (this.door = reduceDoorOpen(d, { type: 'dismiss' }))}>${tr('סגור')}</button>`;
     }
@@ -710,7 +716,7 @@ export class NotifyCenter extends LitElement {
     // box, the door's name and the close button on top, the actions on the bottom, focus trap, focus return). A close request (✕, Escape,
     // the scrim) is cancelled and answered by the door flow itself: it cancels a question, dismisses a result, and does nothing while the
     // command is on its way.
-    return html`<sw-dialog open heading=${name} data-door-dialog=${d.phase} ?locked=${sending} @beforeclose=${(e: Event) => { e.preventDefault(); this.doorCloseRequest(); }}>
+    return html`<sw-dialog open heading=${name} data-door-dialog=${d.phase} data-door-outcome=${d.outcome ?? nothing} ?locked=${sending} @beforeclose=${(e: Event) => { e.preventDefault(); this.doorCloseRequest(); }}>
         <div class="dlg"><div class="dh3"><span class=${classMap({ ring: true, [ringCls]: !!ringCls })}>${nIcon(ring)}</span><h3 id="door-h" data-door-text>${head}</h3></div>
         ${body}</div>
         <div slot="footer" class="acts">${acts}</div>

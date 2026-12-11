@@ -16,6 +16,7 @@ import { openMic } from '../wiskey/talk-mic';
 import { TalkSession, type TalkDeps } from '../wiskey/talk-session';
 import { answerPlan, clockText, doorFailure, doorLabel, elapsedNow, frontCall, frontSettled, pollDelay, pollFailure, shouldRing, talkReasonText, visibleCalls } from './incoming-call-logic';
 import { srOnlyStyles } from '../styles/fragments';
+import { doorFailure as doorResultFailure, doorSuccess, type DoorOutcome } from '../api/door-result';
 // STATION-CAPS-2600: a door is offered only when the station reports its relay (today's behaviour while not reported)
 import { loadStationCaps } from '../api/station-capabilities';
 import { canCall, canDoor, capsNote, capsView, LEGACY_VIEW, type CapsView } from '../access-control/station-caps-logic';
@@ -23,7 +24,8 @@ import { canCall, canDoor, capsNote, capsView, LEGACY_VIEW, type CapsView } from
 const HIDDEN_KEY = 'sw.calls.hidden';
 const PICTURE_MS = 2_000;
 
-type Note = { text: string; tone: 'ok' | 'warn' | 'error' };
+/** DOOR-RESULT-2630: door - the door release's outcome when the note is one (api/door-result.ts), on the line as data-door-outcome. */
+type Note = { text: string; tone: 'ok' | 'info' | 'warn' | 'error'; door?: DoorOutcome };
 
 /**
  * WISKEY-INBOUND-CALLS-2382: the incoming-call banner, over every screen of the application (sw-app mounts it once). When someone
@@ -565,11 +567,13 @@ export class SwIncomingCall extends LitElement {
     if (this.doorSending.has(key) || this.isHeld(key)) return;
     this.doorSending = new Set([...this.doorSending, key]);
     try {
-      await releaseIntercomDoor(c.station_id, lock);
-      this.note(c.call_id, { text: t.banner.doorSent, tone: 'ok' });
+      // DOOR-RESULT-2630: worded by what the release answer says (api/door-result.ts - the stations screen's words): accepted / completed /
+      // received, never "opened"
+      const r = doorSuccess(await releaseIntercomDoor(c.station_id, lock));
+      this.note(c.call_id, { text: r.text, tone: r.tone === 'info' ? 'info' : 'ok', door: r.outcome }); // `received`: neutral, not green
     } catch (err) {
       const f = doorFailure(err);
-      this.note(c.call_id, f.unknown ? { text: t.banner.doorUnknown, tone: 'warn' } : { text: fill(t.banner.doorFailed, { why: describeError(err) }), tone: 'error' });
+      this.note(c.call_id, f.unknown ? { text: t.banner.doorUnknown, tone: 'warn', door: 'unknown' } : { text: fill(t.banner.doorFailed, { why: describeError(err) }), tone: 'error', door: doorResultFailure(err).outcome });
       if (f.holdMs > 0) this.hold(key, f.holdMs);
     } finally {
       const next = new Set(this.doorSending);
@@ -701,7 +705,7 @@ export class SwIncomingCall extends LitElement {
         ${st === 'ringing' ? html`<button class="icon-btn" data-call-hide aria-label=${t.hide} title=${t.hide} @click=${() => this.hide(c)}><sw-icon name="close" size=${18}></sw-icon></button>` : nothing}
       </div>
       ${this.picture_(c)}
-      ${n ? html`<p class="line" data-tone=${n.tone} role="status" data-call-note=${n.tone}>${n.text}</p>` : nothing}
+      ${n ? html`<p class="line" data-tone=${n.tone} role="status" data-call-note=${n.tone} data-door-outcome=${n.door ?? nothing}>${n.text}</p>` : nothing}
       ${this.unread ? html`<p class="line" data-tone="warn" role="status" data-call-unread>${t.unread}</p>` : nothing}
       ${this.capsLine(c)}
       ${st === 'ringing' ? this.soundLine() : this.talkLine(c)}

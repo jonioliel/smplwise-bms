@@ -8,6 +8,7 @@ import { followBulk, previewBulk, runBulk, type BulkScope } from '../api/device-
 import { httpAutomations } from '../api/automations';
 import { describeError } from '../api/client';
 import { physicalOutcome } from '../api/physical-outcome';
+import type { DoorResult } from '../api/door-result';
 import { tr } from '../i18n/msg/home';
 import { makeTargetSender } from './home-target';
 import { runHomeScene, type SceneOutcome } from './home-scene-run';
@@ -16,8 +17,9 @@ import type { HLight, HLoad, HRoom, HShade, HZone, HDoor, HScene } from './home-
 import type { ShadeCmd } from './home-shades-logic';
 
 /** `unknown`: the command may have left and its result is not known (amber, "check before sending again" - never "failed", never
- * "done"). `superseded`: a newer command for the same control replaced it (only `run(..., settleSuperseded)` reports it). */
-export type Outcome = { ok: boolean; note: string | null; unknown?: boolean; superseded?: boolean };
+ * "done"). `superseded`: a newer command for the same control replaced it (only `run(..., settleSuperseded)` reports it). `door`
+ * (DOOR-RESULT-2630): a door opening's result - the stations screen's words (api/door-result.ts); a door shows it instead of its own words. */
+export type Outcome = { ok: boolean; note: string | null; unknown?: boolean; superseded?: boolean; door?: DoorResult };
 /** FIX-MH3-2571 (MH3-04): a turn-off of several devices - how many were asked and how many did not confirm (or were not sent). */
 export type OffOutcome = Outcome & { total: number; missing: number };
 const domainOf = (id: string) => id.split('.')[0];
@@ -72,7 +74,7 @@ function run(key: string, id: string, action: string, args: Record<string, unkno
       if (s.phase === 'pending') return;
       settled = true;
       // FIX-MH3-2571: a rollback without an answer is unknown (amber), not a failure (the review of the row: a lost turn-on answer read red)
-      resolve({ ok: s.phase !== 'rolled_back', note: s.note, ...(s.phase === 'rolled_back' && s.unknown ? { unknown: true } : {}) });
+      resolve({ ok: s.phase !== 'rolled_back', note: s.note, ...(s.phase === 'rolled_back' && s.unknown ? { unknown: true } : {}), ...(s.door ? { door: s.door } : {}) });
     }, { confirmed }).finally(() => {
       release();
       if (settleSuperseded && !settled) resolve({ ok: false, note: null, superseded: true });

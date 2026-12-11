@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import Any
 
 from . import ExactModel, Num
+from .access_control_door import AccessControlDoorReleaseAccepted
 
 # routes without a JSON body
 NO_JSON: frozenset[str] = frozenset()
@@ -249,6 +250,7 @@ class HaRunAction(ExactModel):
     confirmation: str = None
     note: str | None = None
     timing_ms: HaRunActionTimingMs = None
+    release: AccessControlDoorReleaseAccepted = None  # DOOR-RESULT-2630: a WisKey door's release (routers/access_control_door.py open_from_tile)
 
 
 class HaAction(ExactModel):

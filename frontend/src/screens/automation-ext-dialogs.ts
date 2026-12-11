@@ -8,6 +8,7 @@ import {
 import { ACTION_ERROR_LABEL, ACTION_STATUS_LABEL, awaitAction, runAction, type HaActionRecord } from '../api/ha';
 import { describeError } from '../api/client';
 import { physicalOutcome } from '../api/physical-outcome';
+import { doorOfRecord } from '../api/door-result'; // DOOR-RESULT-2630
 import { confirmDialog } from '../components/confirm-dialog';
 import { continueAfter, needsConfirm, recordOutcome, worstOutcome, type DeviceOutcome } from './automation-device-test-logic';
 import '../components/sw-tabs';
@@ -103,6 +104,9 @@ export class KavDeviceTest extends LitElement {
     if (rec.status === 'pending' && rec.id) {
       try { rec = await awaitAction(rec.id, () => undefined, undefined, entityId); } catch { return { o: 'unknown', text: ACTION_STATUS_LABEL.unknown, sent: true }; }
     }
+    // DOOR-RESULT-2630: a WisKey door opened through the door path reads as the stations screen's door (accepted / completed / received)
+    const door = doorOfRecord(action, rec);
+    if (door) return { o: 'done', text: door.text, sent: true };
     const o = recordOutcome(rec);
     const sent = rec.status !== 'denied'; // a denied action never reached the device
     if (o === 'done') return { o, text: rec.confirmation === 'none' ? tr('נשלח · ההתקן אינו מדווח מצב') : tr('הופעל'), sent };

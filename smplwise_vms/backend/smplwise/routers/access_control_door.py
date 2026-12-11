@@ -257,7 +257,7 @@ def open_from_tile(request: Request, principal: Principal, entity_id: str, actio
                 log.exception("door.open tile: the answer of %s could not be recorded", aid)
 
         try:
-            open_door(act, target.station_id, lock, "devices_tile", not_after, decision, before_attempt=pending_row)
+            reply = open_door(act, target.station_id, lock, "devices_tile", not_after, decision, before_attempt=pending_row)
         except ApiError as exc:
             outcome = exc.details.get("outcome")
             record("unknown" if outcome == "unknown" else "failed", exc.code)
@@ -266,4 +266,10 @@ def open_from_tile(request: Request, principal: Principal, entity_id: str, actio
     with db.connection(mode="read", label="door.open tile row") as r:
         out = ha_actions.action_row(r, aid)
     out["note"] = "נשלח. זה אינו אישור שהדלת נפתחה בפועל."
+    # DOOR-RESULT-2630: the release exactly as the door path read it (the release route's `release`: `accepted`, and for an Akuvox station
+    # `outcome` + `verification` - intercom_sync.project_release), so the tile / map / home card word it like the stations screen
+    # (frontend/src/api/door-result.ts). Not stored on the ha_actions row: a repeated click answered from the row above carries none.
+    release_answer = reply.get("release")
+    if isinstance(release_answer, dict):
+        out["release"] = release_answer
     return out

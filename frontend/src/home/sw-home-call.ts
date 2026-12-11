@@ -96,7 +96,7 @@ export class SwHomeCall extends SwIncomingCall {
       }) : [];
       side = html`<p class="ring-line">${hi('bell')}${mine ? tr('בשיחה') : tr('מצלצלים עכשיו')} <span class="num">${clockText(sec)}</span></p><h1>${mine ? tr('מדברים עם ') + c.station_name : tr('מישהו ב') + c.station_name.replace(/^ה/, '')}</h1>
         <p class="sub">${mine ? (s?.muted ? tr('המיקרופון מושתק.') : tr('שומעים אותך בכניסה. אפשר לדבר.')) : talkable ? tr('אפשר לענות, לפתוח או להתעלם.') : tr('אפשר לפתוח או להתעלם. דיבור עם הכניסה הזו לא זמין מכאן.')}</p>
-        ${n ? html`<p class="sub" role="status" data-call-note=${n.tone}>${n.text}</p>` : nothing}
+        ${n ? html`<p class="sub" role="status" data-call-note=${n.tone} data-door-outcome=${n.door ?? nothing}>${n.text}</p>` : nothing}
         <div class="call-acts">
           ${mine
             ? html`<button class="hbtn xl" data-call-hangup aria-pressed="true" ?disabled=${busy === 'hangUp'} @click=${() => void this.signal(c, 'hangUp')}>${hi('mic')}${tr('סיים שיחה')}</button>${s && s.phase !== 'starting' && s.phase !== 'idle' ? html`<button class="hbtn xl" data-call-mute @click=${() => s.toggleMute()}>${hi('mic')}${s.muted ? tr('בטל השתקה') : tr('השתק')}</button>` : nothing}`
