@@ -27051,5 +27051,30 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-WISKEY-BUNDLE-2631-1",
+    "requirement_ids": [
+      "R-WISKEY-BUNDLE-2631-1"
+    ],
+    "task_ids": [
+      "WISKEY-BUNDLE-2631"
+    ],
+    "title": "WisKey signed package included in the add-on (2.63.0 row)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The bundle slot, its states, the install through the existing route, the automatic switch (default off) and the lead's tool behave as scoped in docs/changes/WISKEY-BUNDLE-2631.md; target 2.63.0.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-11; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]

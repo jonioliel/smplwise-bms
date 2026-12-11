@@ -17511,5 +17511,21 @@
     "test_ids": [
       "AT-RELEASE-2630-ALL-1"
     ]
+  },
+  {
+    "id": "R-WISKEY-BUNDLE-2631-1",
+    "title": "WisKey signed package included in the add-on (2.63.0 row)",
+    "statement": "A signed stable WisKey package included in the add-on (bundle slot smplwise_vms/wiskey_bundled/) is verified with the same pinned key and verifier as a manual upload, reported against the installed WisKey, installed only through the existing install route (or at start-up when the default-off setting is on and it is newer), never when invalid and never as an automatic downgrade; as scoped in docs/changes/WISKEY-BUNDLE-2631.md; target 2.63.0.",
+    "task_ids": [
+      "WISKEY-BUNDLE-2631"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-WISKEY-BUNDLE-2631-1"
+    ]
   }
 ]
