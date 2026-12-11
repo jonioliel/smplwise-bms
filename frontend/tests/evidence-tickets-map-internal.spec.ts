@@ -7,6 +7,7 @@ import { installTicketsDeviceMock } from './tickets-device-mocks';
 import { DH_NOW } from './devhist-mocks';
 import { drawerScrollers } from './tickets-scrollers';
 import { installMapMock, ATTACHED, GONE, TEXT_ONLY, T_MAP, F0, F1, F2, AC, CAMERA, LOBBY, DOTS } from './tickets-map-mocks';
+import { openCameraMore } from './helpers/camera-menu';
 
 // TKMAPSPEC (TKMAP1, owner 16.10) against the MOCKED backend (tests/tickets-map-mocks.ts over tests/tickets-mocks.ts / tickets-device-mocks.ts):
 //   1. the request drawer's map chip (Overview tab): empty, attached, "the element is no longer on the map", text-only (no picture), the
@@ -296,8 +297,10 @@ test.describe('TKMAP1 internal: "פתח בקשת שירות" from the map', () =
     const tm = await installTicketsMock(page, { persona: 'admin' });
     const mm = await installMapMock(page);
     await page.goto(url(`/live/cameras/${CAMERA.camera}`));
+    await expect(page.locator('live-camera [data-camera-more]')).toBeVisible({ timeout: 20_000 });
+    await openCameraMore(page); // CAMWALL-REDESIGN-2630: the ticket action is a row of "עוד"
     const btn = page.locator('[data-camera-ticket]');
-    await expect(btn).toBeVisible({ timeout: 20_000 });
+    await expect(btn).toBeVisible();
     await btn.click();
     await createFrom(page, /מצלמת לובי/, 'התמונה קפואה');
     await expect.poll(() => mm.writes.length).toBe(1);

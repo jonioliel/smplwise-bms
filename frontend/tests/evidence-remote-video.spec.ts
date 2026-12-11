@@ -1,4 +1,5 @@
 import { test, expect, request as pwRequest, type APIRequestContext, type Page } from '@playwright/test';
+import { openCameraMore } from './helpers/camera-menu';
 
 // CR-008 step 6 (D7) - the remote video policy, against the fixture backend tests/fixtures/setup_fake_devices.py (the
 // real backend; its NVR and go2rtc are fakes on `.test` hosts - how to start it is at the top of that file):
@@ -283,7 +284,9 @@ test.describe('remote video policy against the fixture backend (fake NVR / go2rt
     await expect(player(page).locator('[data-video-notice]')).toHaveCount(0);
     expect(await sockets(page)).toEqual([{ profile: 'main', kind: 'webrtc' }]);
     expect(await watchListeners(page), 're-review F1: the first-frame watch ends on `playing`').toBe(0);
+    await openCameraMore(page);
     await expect(page.locator('live-camera [data-remote-video-policy]')).toContainText('WebRTC תחילה');
+    await page.keyboard.press('Escape');
     await page.screenshot({ path: test.info().outputPath('remote-main-webrtc.png') });
   });
 

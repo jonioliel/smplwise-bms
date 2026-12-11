@@ -28,7 +28,7 @@ test.describe('detection zones from the NVR (SW A)', () => {
     const screen = page.locator('live-camera');
     // round 4 (2.6) moved detection zones under the collapsed "הגדרות מצלמה" accordion, its own "אזורי זיהוי ומסכות"
     // row, and dropped the old [data-zones] wrapper this test looked for (round 10, 2026-09-26)
-    await screen.locator('[data-camera-settings] summary').first().click();
+    await screen.locator('[data-camera-settings]').click();
     await screen.locator('[data-acc-zones] summary').first().click();
     const card = screen.locator('[data-acc-zones]');
     await expect(card.locator('[data-zones-loaded]')).toBeVisible({ timeout: 30_000 });

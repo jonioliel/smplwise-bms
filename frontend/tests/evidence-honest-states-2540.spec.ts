@@ -131,7 +131,7 @@ test.describe('HONEST-STATES-2540 camera OSD switches (SCR-29 / FC-01)', () => {
     await page.goto('/?design=a#/live/cameras/cam-1');
     await page.waitForSelector('sw-app');
     await expect(cam(page).locator('[data-camera-settings]')).toBeVisible({ timeout: 20_000 });
-    await cam(page).locator('[data-camera-settings] > summary').click();
+    await cam(page).locator('[data-camera-settings]').click();
     await cam(page).locator('[data-acc-osd] > summary').click();
     const sw = cam(page).locator('[data-osd-name-enabled]');
     const btn = sw.locator('button');

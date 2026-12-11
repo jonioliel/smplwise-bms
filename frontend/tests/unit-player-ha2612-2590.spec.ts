@@ -413,7 +413,7 @@ test.describe('the screens', () => {
     expect(cam).toContain('noDemo zoomable arrival="full"');
     expect(cam).toContain('data-demo-zoom');
     // the floating window's key only where the browser can float the video
-    expect(cam).toMatch(/if \(!this\.player\?\.canPip && !this\.pipOn\) return nothing;/);
+    expect(cam).toMatch(/\(this\.player\?\.canPip \|\| this\.pipOn\)\s*\? html`<button type="button" data-pip-button/);
   });
 
   test('the wall passes its badge form to every tile; the player keeps its old look where no badge is asked', () => {

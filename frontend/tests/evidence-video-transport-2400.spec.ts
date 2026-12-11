@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { FAKE_MEDIA, type RtcMode } from './live-fake-media';
+import { openCameraMore } from './helpers/camera-menu';
 
 // VIDEO-TRANSPORT-2400 (owner decisions 2026-11-04, lab audit 2026-11-04): the transport is exactly what the viewer's choice says, on
 // every channel and surface; the personal choice (server-side, /me/prefs `video.transport`) wins over the installation's; a retry
@@ -135,6 +136,7 @@ test.describe('the transport is exactly the choice (VIDEO-TRANSPORT-2400)', () =
     await cameraPage(page);
     await walked(page, 1);
     expect(await kinds(page)).toEqual(['mse']);
+    await openCameraMore(page);
     await expect(page.locator('live-camera [data-transport-choice]')).toHaveAttribute('data-transport-choice', 'mse');
     await expect(page.locator('live-camera [data-transport-own]')).toBeVisible();
   });
@@ -158,7 +160,8 @@ test.describe('the transport is exactly the choice (VIDEO-TRANSPORT-2400)', () =
   test('picking a transport on the camera page saves the personal choice on the server', async ({ page }) => {
     const seen = await setup(page, { channel: 'local', installation: 'auto', rtc: { main: 'ok', sub: 'ok' } });
     await cameraPage(page);
-    await page.locator('live-camera .transport button', { hasText: 'MSE' }).click();
+    await openCameraMore(page);
+    await page.locator('live-camera [data-transport-key="mse"]').click();
     await expect.poll(() => seen.prefPuts).toEqual([{ 'video.transport': 'mse' }]);
     expect(await page.evaluate(() => localStorage.getItem('sw.transport'))).toBeNull();
   });
