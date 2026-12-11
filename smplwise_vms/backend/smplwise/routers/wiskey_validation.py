@@ -75,6 +75,9 @@ def overview(request: Request, auth: ia.Authority = Depends(_gate)) -> dict[str,
     from ..services import akuvox_readonly
 
     read_only = akuvox_readonly.read_only_ids(settings_of(request)) if admin and local else frozenset()  # review round 2 (H4)
+    # AKUVOX-OPEN-2620 (item 1): a station of the copy whose capabilities were not read yet (just added; empty on a site whose WisKey never
+    # offered the read) is not offered the pulse either - the route refuses it (409 `intercom_capabilities_not_read`)
+    unread = akuvox_readonly.unread_ids(settings_of(request)) if admin and local else frozenset()
     stations = []
     for s in served:
         sid = str(s.get("id") or "")
@@ -86,8 +89,10 @@ def overview(request: Request, auth: ia.Authority = Depends(_gate)) -> dict[str,
         # (the page shows its own line instead of "no door permission"); judged for the caller who could pulse at all (a local system
         # administrator), as `can_pulse` - false for everyone else
         ro_station = bool(akuvox_readonly.hits(read_only, [sid]))
+        not_read = not ro_station and bool(akuvox_readonly.hits(unread, [sid]))
         stations.append({"id": sid, "name": s.get("name") or "", "online": bool(s.get("online")), "doors": doors,
-                         "can_pulse": admin and local and bool(doors) and auth.station(ia.DOORS_OPEN, sid) and not ro_station, "read_only": ro_station})
+                         "can_pulse": admin and local and bool(doors) and auth.station(ia.DOORS_OPEN, sid) and not ro_station and not not_read,
+                         "read_only": ro_station, "capabilities_not_read": not_read})
     return {
         "feed_state": feed_state,
         "stations": stations,
@@ -200,7 +205,8 @@ def pulse(request: Request, body: PulseBody, auth: ia.Authority = Depends(_gate)
     refusal = akuvox_readonly.read_only_refusal(settings_of(request), sid, conn=auth.conn)
     if refusal is not None:
         audit(auth.conn, actor=auth.principal, action="wiskey.validation.pulse", decision="denied", resource_type="intercom_station", resource_id=sid,
-              reason="station_read_only", request_id=_rid(request), details={"reason": refusal.details.get("reason")})
+              reason="station_read_only" if akuvox_readonly.is_read_only_refusal(refusal) else "capabilities_not_read", request_id=_rid(request),
+              details={"reason": refusal.details.get("reason")})
         refusal.details["outcome"] = "not_sent"
         raise refusal
     if not auth.station(ia.DOORS_OPEN, sid):

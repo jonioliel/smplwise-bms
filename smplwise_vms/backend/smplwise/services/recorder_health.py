@@ -27,7 +27,7 @@ import sqlite3
 import threading
 import time
 from collections import deque
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from ..config import Settings
@@ -448,9 +448,10 @@ def _cameras_by_recorder(conn: sqlite3.Connection) -> dict[str, dict[int, Any]]:
     return out
 
 
-def tick(conn: sqlite3.Connection, now: dt.datetime) -> dict[str, dict[str, int]]:
+def tick(conn: sqlite3.Connection, now: dt.datetime, settings: Settings | None = None) -> dict[str, dict[str, int]]:
     """Every recorder's conditions -> `reconcile` per source. A recorder no longer monitored has no conditions, so its open
-    rows are resolved."""
+    rows are resolved. HEALTH-WARN-2620: with `settings`, a recorder that does not answer while its video plays
+    (health_levels.recorder_problem) is a normal notice (severity info), not the policy's critical one."""
     from . import notify
     from .notify_policy import get_policy
     from .notify_sources import held, reconcile
@@ -464,6 +465,8 @@ def tick(conn: sqlite3.Connection, now: dt.datetime) -> dict[str, dict[str, int]
     keep: list[tuple[str, str]] = []  # (source, key prefix) whose open rows stay open (not judged this pass)
     for st in states:
         c, unjudged = evaluate(st, th, ts, cams.get(st.recorder_id, {}))
+        if settings is not None and st.reachable is False and not _problem(settings, conn, st.recorder_id)["blocking"]:
+            c = [replace(x, severity="info") if x.source == "recorder.unreachable" else x for x in c]
         conds.extend(c)
         keep.extend((s, f"{s}:{st.recorder_id}:") for s in unjudged)
     # the primary NVR's "not answering" is already told by nvr.offline (its alert stream): one announcement per root cause
@@ -630,17 +633,32 @@ def view(conn: sqlite3.Connection, settings: Settings, now_ts: float | None = No
             out.append({"id": rid, "name": names.get(rid) or rid, "status": "unknown", "checked_at": None, "detail_supported": False,
                         "api": _section("unknown"), "disks": None, "recording": None, "channels": None, "clock": None, "certificate": None})
             continue
-        out.append(_recorder_view(st, th, now_ts, cams.get(rid, {}), names.get(rid)))
+        out.append(_recorder_view(st, th, now_ts, cams.get(rid, {}), names.get(rid), judge=lambda r: _problem(settings, conn, r)))
     return out
+
+
+def _problem(settings: Settings, conn: sqlite3.Connection, recorder_id: str) -> dict[str, Any]:
+    """HEALTH-WARN-2620: is a recorder's API failure blocking? (services/health_levels.recorder_problem; never raises)"""
+    from . import health_levels
+
+    try:
+        return health_levels.recorder_problem(settings, conn, recorder_id)
+    except Exception:  # noqa: BLE001 - the screen never fails because of it; unknown = as before (an error)
+        return {"blocking": True, "video": "unknown"}
 
 
 _iso = iso_from_epoch_or_none  # CR-TIMEUTIL-2436 (04:F14): the shared helper under this module's name, same text
 
 
-def _recorder_view(st: RecState, th: dict[str, Any], now_ts: float, cams: dict[int, Any], name: str | None) -> dict[str, Any]:
+def _recorder_view(st: RecState, th: dict[str, Any], now_ts: float, cams: dict[int, Any], name: str | None, judge: Any = None) -> dict[str, Any]:
     is_fresh = fresh(st, th["interval_s"], now_ts)
+    prob = judge(st.recorder_id) if (judge is not None and is_fresh and st.reachable is False) else None
     if not is_fresh:
         api = _section("unknown", latency_ms=None, error=None)
+    elif st.reachable is False and prob is not None and not prob["blocking"]:
+        # HEALTH-WARN-2620 (owner 10.12): the API does not answer, the video plays (or is expected to) - a warning that says so
+        api = _section("warn", latency_ms=None, error=st.error, text=t(f"recorder_health.api_degraded_{prob['video']}"), degraded=True,
+                       **({"action": act} if (act := error_action(st.error, st.vendor)) else {}))
     elif st.reachable is False:
         api = _section("error", latency_ms=None, error=st.error, text=error_text(st.error),
                        **({"action": act} if (act := error_action(st.error, st.vendor)) else {}))
@@ -719,6 +737,10 @@ EVENT_TEXTS = {
     # SEC-2590-FIXES finding 2: the push listener refused connections for load (too many at once, or too fast) in the last minutes
     "push_limited": ("שרת ההתראות דחה חיבורים בגלל עומס בדקות האחרונות; ייתכן שהתראות מהמקליט לא התקבלו",
                      "The alarm server refused connections because of load in the last few minutes; alarms from the recorder may not have arrived"),
+    # HEALTH-WARN-2620: the recorder's API does not answer while its video plays (ok) or is expected to (unknown)
+    "api_degraded_ok": ("המקליט לא עונה לשאילתות – וידאו חי והקלטות עובדים כרגיל", "The recorder does not answer queries – live video and recordings work as usual"),
+    "api_degraded_unknown": ("המקליט לא עונה לשאילתות – וידאו חי והקלטות אמורים להמשיך לעבוד",
+                             "The recorder does not answer queries – live video and recordings should keep working"),
 }
 register_texts("recorder_health", EVENT_TEXTS)
 PUSH_SILENT = "push_silent"  # = services/recorders/provision_events.PUSH_SILENT
@@ -740,7 +762,8 @@ def events_section(recorder_id: str) -> dict[str, Any] | None:
     age = push["last_message_age_s"] if push else None
     limited = int(push["limited"]) if push else 0  # SEC-2590-FIXES finding 2: the listener's load refusals since the start
     if err == PUSH_SILENT:
-        return _section("error", mode="push", error=PUSH_SILENT, text=t("recorder_health.push_silent"), last_message_age_s=age, limited=limited)
+        # HEALTH-WARN-2620: a missing event channel is a warning (live video and recordings are not affected); the card links the help
+        return _section("warn", mode="push", error=PUSH_SILENT, text=t("recorder_health.push_silent"), last_message_age_s=age, limited=limited)
     if push and push["limited_recently"]:
         return _section("warn", mode="push", error="push_limited", text=t("recorder_health.push_limited"), last_message_age_s=age, limited=limited)
     return _section("ok", mode="push", error=None, last_message_age_s=age, limited=limited)

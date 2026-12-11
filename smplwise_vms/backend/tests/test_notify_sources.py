@@ -168,7 +168,7 @@ def test_system_health_covers_ha_go2rtc_discovery_and_thumbnails_after_five_minu
     clock.advance(seconds=20)
     run(ha="warn", go2rtc="warn")
     rows = w.rows("system.health")
-    assert sorted(r["subject_id"] for r in rows) == ["go2rtc", "ha"] and all(r["severity"] == "alert" and r["category"] == "system" for r in rows)
+    assert sorted(r["subject_id"] for r in rows) == ["go2rtc", "ha"] and all(r["severity"] == "info" and r["category"] == "system" for r in rows)  # HEALTH-WARN-2620: a warning is a normal notice
     assert not any("Home Assistant" in r["body"] or "HA" in r["body"].split() for r in rows), "operator wording: the system's own infrastructure, never the product's name"
     run(ha="warn")
     assert {r["subject_id"]: r["state"] for r in w.rows("system.health")} == {"ha": "open", "go2rtc": "resolved"}

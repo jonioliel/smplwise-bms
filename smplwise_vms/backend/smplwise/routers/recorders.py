@@ -45,6 +45,7 @@ router = APIRouter()
 
 PERMISSION = nc.PERMISSION  # system.configure
 PUSH_SETUP_READ = "recorder.push_setup.read"  # SEC-2590-FIXES finding 6: the audit action of a push-setup read (allowed or refused)
+PUSH_SETUP_APPLY = "recorder.push_setup.apply"  # NVR-PUSH-AUTOCONF-2620: the attempt, its refusal and its outcome
 NAME_MAX = 60
 READ_PERMISSIONS = ("system.configure", "nvr.configure", "nvr.config.write", "nvr.config.events", "nvr.config.detection", "nvr.config.privacy",
                     "nvr.config.smart", "nvr.config.schedule", "nvr.config.osd", "nvr.config.time", "nvr.record.manual", "nvr.record.lock",
@@ -377,11 +378,73 @@ def recorder_push_setup(recorder_id: str, request: Request, response: Response, 
     from ..services.recorders.provision_isr import ProvisionIsrAdapter
 
     response.headers["Cache-Control"] = "private, no-store"
-    push_only = ProvisionIsrAdapter(recorder_id, settings).push_only_known()
-    answer = pe.push_setup(settings, recorder_id, push_only=push_only)
+    adapter = ProvisionIsrAdapter(recorder_id, settings)
+    answer = pe.push_setup(settings, recorder_id, push_only=adapter.push_only_known(), writes_enabled=adapter.writes_enabled)
     audit(conn, actor=principal, action=PUSH_SETUP_READ, decision="allowed", resource_type="recorder", resource_id=recorder_id,
           request_id=_rid(request))  # the recorder id only: never the token, the path or an address
     return answer
+
+
+class PushApplyIn(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)  # only the JSON literal true confirms ("yes", 1 are refused)
+    confirm: bool = False
+
+
+@router.post("/recorders/{recorder_id}/push-setup/apply", **wire(W.RecorderPushApplied))
+def apply_recorder_push_setup(recorder_id: str, request: Request, response: Response, principal: Principal = Depends(_admin_ro),
+                              raw: bytes = Depends(nc._raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """NVR-PUSH-AUTOCONF-2620 (owner 10.12): "הגדר את המקליט אוטומטית" - Arx sets the Provision-ISR recorder's alarm server (address,
+    port, the url path with the recorder's push token, a 30 s heartbeat) itself, instead of the installer typing the values
+    (services/recorders/provision_push_apply.py).
+    The house pattern of a device write: system administrators only (`require_system_admin`, like the push-setup read: the path is a
+    secret), `confirm: true` (the screen's dialog), the recorder's writes switch on (409 `nvr_writes_off`), Provision-ISR only (409
+    `nvr_not_supported`), the target known and fitting the recorder's form (409 with `details.reason`), and audited: every refusal, the
+    attempt (before anything is sent) and the outcome are rows `recorder.push_setup.apply` carrying the recorder id, the stage and
+    booleans only - never the address, the port or the token. A v1 firmware is refused before anything is sent. The events mode is not
+    changed here (`event_mode_action` says whether it still has to be set). `no-store`."""
+    require(conn, principal, PERMISSION, INSTALLATION)
+    require_system_admin(conn, principal, action=PUSH_SETUP_APPLY, text="רק מנהל מערכת יכול להגדיר את המקליט אוטומטית.",
+                         request_id=_rid(request), resource_type="recorder", resource_id=recorder_id, configure_checked=True)
+    response.headers["Cache-Control"] = "private, no-store"
+
+    def deny(exc: ApiError, reason: str) -> ApiError:
+        audit(conn, actor=principal, action=PUSH_SETUP_APPLY, decision="denied", resource_type="recorder", resource_id=recorder_id,
+              reason=reason, request_id=_rid(request))
+        return exc
+
+    body: PushApplyIn = nc._parse(request, raw, PushApplyIn)
+    if body.confirm is not True:
+        raise deny(ApiError(422, "confirm_required", "יש לאשר את הגדרת המקליט."), "confirm_required")
+    settings = recorder_settings(request, conn, recorder_id)
+    if settings.nvr_vendor != "provision_isr":
+        raise deny(ApiError(409, "nvr_not_supported", "הגדרת דחיפת התראות קיימת רק ל־NVR של Provision-ISR.", details={"op": "push_setup"}),
+                   "nvr_not_supported")
+    from ..services.recorders import provision_push_apply as ppa
+    from ..services.recorders.provision_isr import ProvisionIsrAdapter
+
+    adapter = ProvisionIsrAdapter(recorder_id, settings)
+    reason, target = ppa.blocker(settings, recorder_id, adapter)
+    if reason is not None:
+        exc = ppa.refusal(reason)
+        raise deny(exc, exc.code)
+    audit(conn, actor=principal, action=PUSH_SETUP_APPLY, decision="allowed", resource_type="recorder", resource_id=recorder_id,
+          request_id=_rid(request), details={"stage": "attempt", "host_source": target["advertise_source"], "port_source": target["port_source"],
+                                             "heartbeat_s": ppa.HEARTBEAT_S})
+    try:
+        with unlocked(conn), nvr.deadline(20.0):
+            out = ppa.apply(settings, recorder_id, adapter, target)
+    except ApiError as exc:
+        outcome = "unknown" if (exc.details or {}).get("outcome") == "unknown" else "refused"
+        audit(conn, actor=principal, action=PUSH_SETUP_APPLY, decision="denied", resource_type="recorder", resource_id=recorder_id, reason=exc.code,
+              request_id=_rid(request), details={"stage": "outcome", "outcome": outcome, "cause": (exc.details or {}).get("reason")})
+        raise
+    rb = out["readback"]
+    audit(conn, actor=principal, action=PUSH_SETUP_APPLY, decision="allowed", resource_type="recorder", resource_id=recorder_id,
+          request_id=_rid(request), details={"stage": "outcome", "outcome": "applied" if out["applied"] else "mismatch", "applied": out["applied"],
+                                             "address_matches": rb["address_matches"], "port_matches": rb["port_matches"],
+                                             "path_supported": rb["path_supported"], "path_matches": rb["path_matches"],
+                                             "previous_configured": out["previous"]["configured"], "event_mode": out["event_mode"]})
+    return out
 
 
 @router.put("/recorders/{recorder_id}/connection", **wire(W.RecorderConnectionSaved))

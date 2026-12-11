@@ -1,1 +1,0 @@
-import{bg as a,bo as t,c3 as e,F as i,c5 as c}from"./index-BD0daTe0.js";const w=()=>a("views"),l=s=>i("views",s),d=(s,o)=>t(e`views/${s}`,o),p=s=>c(e`views/${s}`),V=200,v=[1,2,3,4,5,6,7,8],r=[1,2,3,4,5,6],k=s=>`#/live/wall?view=${encodeURIComponent(s.id)}`,I=s=>`#/kiosk/all?view=${encodeURIComponent(s.id)}`;export{V as M,v as V,r as a,l as c,p as d,I as k,w as l,d as u,k as w};

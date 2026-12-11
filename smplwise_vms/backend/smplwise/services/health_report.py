@@ -21,6 +21,7 @@ from ..i18n import cat, join, t
 from . import health_report_text  # noqa: F401 - registers the `health.*` texts (I18N-BACKEND-2490)
 from . import autosync, events_derive, events_ingest, ha_bridge, ha_client, ha_sync, media_store, thumbnails
 from . import backup as backup_svc
+from . import health_levels
 from .ttl_cache import TtlCache
 from ..mode import installation_mode, is_ha_only
 from ..test_reset import register_reset
@@ -120,7 +121,9 @@ def _probe_nvr(settings: Settings) -> dict[str, Any]:
         else:
             h = vendor_io.adapter(settings, getattr(settings, "nvr_recorder_id", None) or "nvr-1").health()
         if not h.online:
-            return {"status": "error", "detail": t("health.nvr.no_answer", error=h.error), "configured": True, "error": h.error}
+            reason = getattr(h, "reason", None)  # HEALTH-WARN-2620: the command and the exception class (log-safe), when known
+            return {"status": "error", "detail": t("health.nvr.no_answer", error=reason or h.error), "configured": True, "error": h.error,
+                    **({"reason": reason} if reason else {})}
         return {"status": "ok", "detail": _connected(h.model, h.firmware), "configured": True, "model": h.model, "firmware": h.firmware,
                 "ms": int((time.time() - t0) * 1000)}
     try:
@@ -230,6 +233,13 @@ def _device_checks(settings: Settings, conn: sqlite3.Connection, caps: Any, ha_o
     nvr, go = _device_states(settings, caps, ha_only, probe)
     from .recorders import vendor_io
 
+    if nvr.get("status") == "error" and nvr.get("configured") and not ha_only:
+        # HEALTH-WARN-2620: the recorder's API does not answer; with its video known or expected to play that is a warning
+        prob = health_levels.recorder_problem(settings, conn, _primary(settings))
+        if not prob["blocking"]:
+            nvr = {**nvr, "status": "warn", "detail": t(f"health.nvr.api_degraded_{prob['video']}", error=nvr.get("reason") or nvr.get("error") or "?"),
+                   "degraded": True, "video": prob["video"]}
+
     nvr_label = "NVR (Provision-ISR)" if vendor_io.handles(settings) else "NVR (Hikvision ISAPI)"
     checks = [_check("nvr", nvr_label, nvr["status"], nvr["detail"], **{k: v for k, v in nvr.items() if k not in ("status", "detail")})]
     checks.extend(_recorder_time_checks(settings, conn))
@@ -291,18 +301,50 @@ def _event_checks(settings: Settings, conn: sqlite3.Connection, ha_only: bool) -
     elif not (settings.nvr_host and settings.nvr_user):
         checks.append(_check("events_ingest", t("health.ingest.label_short"), "warn", t("health.ingest.not_configured"), configured=False))
     else:
-        hb = _age_s(ing.get("last_heartbeat_at"))
-        detail = t("health.ingest.detail", state=_conn_word(ing.get("connected")), heartbeat=t("health.s_ago", n=int(hb)) if hb is not None else "—",
-                   stored=ing.get("events_stored", 0), reconnects=ing.get("reconnects", 0), error=" · " + str(ing.get("last_error")) if ing.get("last_error") else "")
-        checks.append(_check("events_ingest", t("health.ingest.label"), "ok" if ing.get("connected") else "error", detail, **ing))
+        checks.append(_ingest_check(settings, conn, ing))
     dv = dict(events_derive.STATE)
     dage = _age_s(dv.get("last_ok"))
     if not ha_only:
         state = (t("health.derive.error", error=str(dv["last_error"])) if dv.get("last_error")
                  else t("health.updated_min_ago", n=int(dage // 60)) if dage is not None else t("health.not_run_yet"))
         detail = t("health.derive.detail", state=state, derived=dv.get("derived", 0), events=conn.execute("SELECT COUNT(*) FROM events").fetchone()[0])
-        checks.append(_check("events_derive", t("health.derive.label"), "error" if dv.get("last_error") else ("ok" if dv.get("last_ok") else "warn"), detail, **dv))
+        # HEALTH-WARN-2620: a failing derive job is degraded (live video, recordings and alerts work), not blocking
+        checks.append(_check("events_derive", t("health.derive.label"), "warn" if dv.get("last_error") or not dv.get("last_ok") else "ok", detail, **dv))
     return checks
+
+
+def _primary(settings: Settings) -> str:
+    return getattr(settings, "nvr_recorder_id", None) or "nvr-1"
+
+
+def _ingest_check(settings: Settings, conn: sqlite3.Connection, ing: dict[str, Any]) -> dict[str, Any]:
+    """The first recorder's alarm channel. HEALTH-WARN-2620 (owner 10.12): a recorder whose alarms come by push (Provision-ISR) does not
+    use the alert stream - "not in use - events by push", ok while events arrive, a warning with the push-setup help (`push_help`) when
+    they do not. Any other recorder: connected is ok; disconnected is an error, or a warning when its video still plays
+    (health_levels.recorder_problem)."""
+    rid = _primary(settings)
+    label = t("health.ingest.label")
+    if health_levels.push_recorder(settings, rid):
+        from .recorders import vendor_io
+
+        try:
+            push_mode = vendor_io.adapter(settings, rid).event_mode() == "push"
+        except Exception:  # noqa: BLE001
+            push_mode = False
+        if not push_mode:
+            return _check("events_ingest", label, "warn", t("health.ingest.push_not_set"), events="push", push_help=True, **ing)
+        if ing.get("connected"):
+            return _check("events_ingest", label, "ok", t("health.ingest.push_ok", stored=ing.get("events_stored", 0)), events="push", push_help=False, **ing)
+        return _check("events_ingest", label, "warn", t("health.ingest.push_silent"), events="push", push_help=True, **ing)
+    hb = _age_s(ing.get("last_heartbeat_at"))
+    detail = t("health.ingest.detail", state=_conn_word(ing.get("connected")), heartbeat=t("health.s_ago", n=int(hb)) if hb is not None else "—",
+               stored=ing.get("events_stored", 0), reconnects=ing.get("reconnects", 0), error=" · " + str(ing.get("last_error")) if ing.get("last_error") else "")
+    if ing.get("connected"):
+        return _check("events_ingest", label, "ok", detail, **ing)
+    prob = health_levels.recorder_problem(settings, conn, rid)
+    if prob["blocking"]:
+        return _check("events_ingest", label, "error", detail, **ing)
+    return _check("events_ingest", label, "warn", join(" · ", [detail, t(f"health.video_note.{prob['video']}")]), degraded=True, video=prob["video"], **ing)
 
 
 def _job_checks(settings: Settings, conn: sqlite3.Connection, ha_only: bool) -> list[dict[str, Any]]:
@@ -314,14 +356,23 @@ def _job_checks(settings: Settings, conn: sqlite3.Connection, ha_only: bool) -> 
     if not ha_only:
         detail = t("health.discovery.detail", cameras=cams, age=t("health.updated_min_ago", n=int(cage // 60)) if cage is not None else t("health.not_run_yet"),
                    every=autosync.INTERVAL_S // 60, error=" · " + str(ds.get("cameras_last_error")) if ds.get("cameras_last_error") else "")
-        checks.append(_check("discovery", t("health.discovery.label"), "error" if ds.get("cameras_last_error") else ("ok" if ds.get("cameras_last_ok") else "warn"), detail, cameras=cams, **ds))
+        st = "error" if ds.get("cameras_last_error") else ("ok" if ds.get("cameras_last_ok") else "warn")
+        extra: dict[str, Any] = {}
+        if st == "error":
+            # HEALTH-WARN-2620: the camera list already known keeps live video and recordings going - a warning, unless nothing can play
+            prob = health_levels.recorder_problem(settings, conn, _primary(settings))
+            if not prob["blocking"]:
+                st, extra = "warn", {"degraded": True, "video": prob["video"]}
+                detail = join(" · ", [detail, t("health.discovery.kept"), t(f"health.video_note.{prob['video']}")])
+        checks.append(_check("discovery", t("health.discovery.label"), st, detail, cameras=cams, **extra, **ds))
     if not ha_only:
         checks.append(_video_check(settings, conn))
     th = dict(thumbnails.STATE)
     if not ha_only:
         detail = t("health.thumbs.detail", generated=th.get("generated", 0), failed=th.get("failed", 0), queued=th.get("queued", 0),
                    last=t("health.thumbs.last", error=str(th.get("last_error"))) if th.get("last_error") else "")
-        checks.append(_check("thumbnails", t("health.thumbs.label"), "error" if th.get("last_error") == "ffmpeg_missing" else ("warn" if th.get("failed", 0) > th.get("generated", 0) and th.get("failed", 0) > 3 else "ok"), detail, **th))
+        # HEALTH-WARN-2620: no event pictures (ffmpeg missing) is degraded, not blocking (the summary always said `warn`)
+        checks.append(_check("thumbnails", t("health.thumbs.label"), "warn" if th.get("last_error") == "ffmpeg_missing" or (th.get("failed", 0) > th.get("generated", 0) and th.get("failed", 0) > 3) else "ok", detail, **th))
     jobs = {r[0]: r[1] for r in conn.execute("SELECT state, COUNT(*) FROM export_jobs GROUP BY state").fetchall()}
     from . import exports as exports_svc
 
@@ -341,7 +392,8 @@ def _job_checks(settings: Settings, conn: sqlite3.Connection, ha_only: bool) -> 
     bage = _age_s(last["created_at"]) if last else None
     detail = t("health.backups.detail", count=len(backups), last=last["name"] + " (" + last["kind"] + ")" if last else t("health.backups.none_yet"),
                age=t("health.backups.h_ago", n=int(bage // 3600)) if bage is not None else "")
-    checks.append(_check("backups", t("health.backups.label"), "error" if not last else ("warn" if bage is not None and bage > 2 * 86400 else "ok"), detail, count=len(backups), last=last["name"] if last else None, last_kind=last["kind"] if last else None, last_age_s=bage))
+    # HEALTH-WARN-2620: no backup yet is a warning (nothing stops working; the summary always said `warn`)
+    checks.append(_check("backups", t("health.backups.label"), "warn" if not last or (bage is not None and bage > 2 * 86400) else "ok", detail, count=len(backups), last=last["name"] if last else None, last_kind=last["kind"] if last else None, last_age_s=bage))
     return checks
 
 
@@ -415,7 +467,9 @@ def build(settings: Settings, conn: sqlite3.Connection, probe: bool = True) -> d
     for extra in (_portal_check(), _transit_check(conn), _restarts_check(settings), _secret_options_check()):
         if extra:
             checks.append(extra)
-    return {"status": _worst(checks), "mode": installation_mode(settings), "version": __version__, "uptime_s": int(time.time() - STARTED), "checked_at": now_iso(), "probe_ttl_s": PROBE_TTL_S,
+    health_levels.add_levels(checks)  # HEALTH-WARN-2620: `level` (ok | warning | error) beside every status
+    worst = _worst(checks)
+    return {"status": worst, "level": health_levels.level_of(worst), "mode": installation_mode(settings), "version": __version__, "uptime_s": int(time.time() - STARTED), "checked_at": now_iso(), "probe_ttl_s": PROBE_TTL_S,
             # NN1: the report is for system administrators only, so the recorder detail is included
             "capabilities": caps.as_dict(with_recorders=True), "installation": installation_block(caps), "checks": checks}
 
@@ -454,17 +508,10 @@ def summary(settings: Settings, conn: sqlite3.Connection) -> dict[str, Any]:
     if is_ha_only(settings):
         pass  # NVR-less mode: no NVR is expected, so its absence is not something to check (mode.py)
     elif nvr:
-        # PILOT-ROLLBACK-2550: the monotonic length (a wall clock moved back made a down stream read as negative: silent top bar)
-        measured = events_ingest.outage_of(ing)
-        down_for = (measured if measured is not None else time.time() - ing.disconnected_since) if (not ing.connected and ing.disconnected_since) else 0
-        if not ing.connected and ing.last_error == "push_silent":
-            # SEC-2590-FIXES finding 1: the recorder answers (video works) but its push path is silent - say that, not "NVR disconnected"
-            items.append({"id": "nvr_push", "status": "error", "label": t("health.sum.push_silent")})
-        elif not ing.connected and (down_for > 60 or not ing.last_heartbeat_at):
-            items.append({"id": "nvr", "status": "error", "label": t("health.sum.nvr_down")})
+        items += _recorder_items(settings, conn, ing)
         ds = autosync.STATE
         if ds.get("cameras_last_error") and not ds.get("cameras_last_ok"):
-            items.append({"id": "discovery", "status": "error", "label": t("health.sum.discovery_failed")})
+            pass  # HEALTH-WARN-2620: judged with the recorder's other problems (_recorder_items)
         elif ds.get("cameras_last_error"):
             items.append({"id": "discovery", "status": "warn", "label": t("health.sum.discovery_last_failed")})
         if not go2rtc_url(settings):
@@ -539,7 +586,58 @@ def summary(settings: Settings, conn: sqlite3.Connection) -> dict[str, Any]:
             worst = "error"
             break
         worst = "warn"
-    return {"status": worst, "mode": installation_mode(settings), "items": items, "checked_at": now_iso(), "version": __version__}
+    health_levels.add_levels(items)  # HEALTH-WARN-2620: `level` (ok | warning | error) beside every status
+    return {"status": worst, "level": health_levels.level_of(worst), "mode": installation_mode(settings), "items": items, "checked_at": now_iso(),
+            "version": __version__, "banner_warnings": health_levels.banner_warnings(conn)}
+
+
+def _recorder_items(settings: Settings, conn: sqlite3.Connection, ing: Any) -> list[dict[str, Any]]:
+    """The first recorder's summary items: its alarm channel and its camera discovery. HEALTH-WARN-2620 (owner 10.12): a recorder whose
+    API, alarm channel or discovery fails while its video plays (health_levels.recorder_problem) is a WARNING that says what still
+    works (`nvr_api`, `discovery` warn) - never the red top banner; a recorder that takes its alarms by push and receives none is a
+    warning too (`nvr_push`). Blocking (no video, no camera known, a Hikvision recorder without a recent live session) stays the error
+    it was (`nvr`, `discovery` error)."""
+    out: list[dict[str, Any]] = []
+    rid = _primary(settings)
+    # PILOT-ROLLBACK-2550: the monotonic length (a wall clock moved back made a down stream read as negative: silent top bar)
+    measured = events_ingest.outage_of(ing)
+    down_for = (measured if measured is not None else time.time() - ing.disconnected_since) if (not ing.connected and ing.disconnected_since) else 0
+    down = not ing.connected and (down_for > 60 or not ing.last_heartbeat_at)
+    prob: dict[str, Any] | None = None
+
+    def problem() -> dict[str, Any]:
+        nonlocal prob
+        if prob is None:
+            prob = health_levels.recorder_problem(settings, conn, rid)
+        return prob
+
+    push = health_levels.push_recorder(settings, rid)
+    api_down = False
+    if not ing.connected and ing.last_error == "push_silent":
+        # SEC-2590-FIXES finding 1: the recorder answers (video works) but its push path is silent - say that, not "NVR disconnected";
+        # HEALTH-WARN-2620: a missing event channel is a warning (the health card links to the push-setup help)
+        out.append({"id": "nvr_push", "status": "warn", "label": t("health.sum.push_silent")})
+    elif down and push:
+        # a push recorder that is not connected: no pushed event arrives; its last error, when any, is the API's (the fallback poll)
+        out.append({"id": "nvr_push", "status": "warn", "label": t("health.sum.push_silent")})
+        api_down = bool(ing.last_error)
+    elif down:
+        if problem()["blocking"]:
+            out.append({"id": "nvr", "status": "error", "label": t("health.sum.nvr_down")})
+        else:
+            api_down = True
+    ds = autosync.STATE
+    if ds.get("cameras_last_error") and not ds.get("cameras_last_ok"):
+        if problem()["blocking"]:
+            out.append({"id": "discovery", "status": "error", "label": t("health.sum.discovery_failed")})
+        else:
+            out.append({"id": "discovery", "status": "warn", "label": t("health.sum.discovery_kept")})
+            api_down = True
+    if api_down and not problem()["blocking"]:
+        out.insert(0, {"id": "nvr_api", "status": "warn", "label": t(f"health.sum.nvr_api_{problem()['video']}")})
+    elif api_down and push:
+        out.insert(0, {"id": "nvr", "status": "error", "label": t("health.sum.nvr_down")})
+    return out
 
 
 

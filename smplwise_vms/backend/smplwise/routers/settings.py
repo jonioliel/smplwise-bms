@@ -90,6 +90,8 @@ class SettingsPatch(BaseModel):
     media_video_notices: str | None = Field(default=None, pattern="^(true|false)$", alias="media.video_notices")
     # HEALTH-GO2RTC-FOLLOWUP-2431: minutes before the "video service unavailable" administrators' notice (1 / 5 / 15 / 30 / 60)
     media_video_notice_after_min: Literal[1, 5, 15, 30, 60] | None = Field(default=None, alias="media.video_notice_after_min")
+    # HEALTH-WARN-2620: the non-blocking (orange) health warnings in the top banner too ("false" by default: blocking problems only)
+    health_banner_warnings: str | None = Field(default=None, pattern="^(true|false)$", alias="health.banner_warnings")
     media_h265_policy: str | None = Field(default=None, pattern="^(auto|sub|transcode|off)$", alias="media.h265_policy")  # LIVE-H265-2341
     media_h265_max_transcodes: int | None = Field(default=None, ge=0, le=16, alias="media.h265_max_transcodes")
     nvr_batch_on_refusal: str | None = Field(default=None, pattern="^(skip|stop)$", alias="nvr.batch_on_refusal")  # CAM-H264-VERIFY-2361
@@ -138,6 +140,8 @@ class SettingsPatch(BaseModel):
     ui_wall_layout_max: int | None = Field(default=None, ge=4, le=100, alias="ui.wall_layout_max")
     # review 08.12: 0 = no rotation, else at least 15 s (a page needs that long to start its streams)
     ui_kiosk_rotate_s: int | None = Field(default=None, ge=0, le=3600, alias="ui.kiosk_rotate_s")
+    # CAMWALL-FILL-2620: the desktop wall's tiles fill the screen (true, default) or stay 16:9 (false)
+    ui_wall_fill_screen: str | None = Field(default=None, pattern="^(true|false)$", alias="ui.wall_fill_screen")
 
     @field_validator("ui_kiosk_rotate_s")
     @classmethod

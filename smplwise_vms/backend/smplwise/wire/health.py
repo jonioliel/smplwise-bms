@@ -363,6 +363,7 @@ class HealthHealthReportCheck(ExactModel):
     id: str
     label: str
     status: str
+    level: str  # HEALTH-WARN-2620: ok | warning | error, beside `status` (services/health_levels.py)
     detail: str
     meta: dict[str, Any]
 
@@ -370,6 +371,7 @@ class HealthHealthReportCheck(ExactModel):
 class HealthHealthReport(ExactModel):
     """One status per subsystem (T033)."""
     status: str
+    level: str  # HEALTH-WARN-2620: ok | warning | error, beside `status` (services/health_levels.py)
     mode: str
     version: str
     uptime_s: Num
@@ -383,6 +385,7 @@ class HealthHealthReport(ExactModel):
 class HealthHealthSummaryItem(ExactModel):
     id: str
     status: str
+    level: str  # HEALTH-WARN-2620: ok | warning | error, beside `status` (services/health_levels.py)
     label: str
     since: str = None
 
@@ -390,10 +393,12 @@ class HealthHealthSummaryItem(ExactModel):
 class HealthHealthSummary(ExactModel):
     """What the top bar shows every signed-in user: cached states only, no device probes, no details that a non-administrator should not see (labels are operator wording, never addresses or credentials)."""
     status: str
+    level: str  # HEALTH-WARN-2620: ok | warning | error, beside `status` (services/health_levels.py)
     mode: str
     items: list[HealthHealthSummaryItem]
     checked_at: str
     version: str
+    banner_warnings: bool  # HEALTH-WARN-2620: the setting health.banner_warnings - non-blocking warnings in the top banner too (default false)
 
 
 # MODULE-HEALTH-2610: GET /health/modules - a health page per module, the start-up times and the Home Assistant components we depend on
@@ -402,6 +407,7 @@ class HealthModulesCheck(ExactModel):
     id: str
     label: str
     status: str
+    level: str  # HEALTH-WARN-2620: ok | warning | error, beside `status` (services/health_levels.py)
     detail: str
 
 
@@ -414,6 +420,7 @@ class HealthModulesWorker(ExactModel):
 class HealthModulesModule(ExactModel):
     id: str
     status: str
+    level: str  # HEALTH-WARN-2620: ok | warning | error, beside `status` (services/health_levels.py)
     on: bool | None
     active_since: str | None
     since_kind: str | None
@@ -481,6 +488,7 @@ class HealthModules(ExactModel):
     checked_at: str
     uptime_s: Num
     status: str
+    level: str  # HEALTH-WARN-2620: ok | warning | error, beside `status` (services/health_levels.py)
     modules: list[HealthModulesModule]
     boot: HealthModulesBoot
     ha: HealthModulesHa

@@ -304,7 +304,7 @@ def tick(db: Database, settings: Settings, now: dt.datetime | None = None) -> di
         from . import recorder_health  # CR-026: the poller's readings -> recorder.* notifications (no device I/O here)
 
         with db.connection(label="notify.recorders") as conn:
-            return recorder_health.tick(conn, now)
+            return recorder_health.tick(conn, now, settings)  # HEALTH-WARN-2620: settings judge a non-blocking outage
 
     group("health", health)
     group("faults", cameras)
@@ -338,7 +338,9 @@ HEALTH_ITEMS = {"ha": "תשתית המערכת מנותקת", "go2rtc": "שיר�
                 # media.video_notice_after_min, 15 minutes by default - not the policy's after_s); resolved when it answers again
                 "video_service": "שירות הווידאו לא זמין",
                 # SEC-2590-FIXES finding 1: the first recorder is push-only and its push path is silent (health_report.summary)
-                "nvr_push": "לא מתקבלים אירועים מהמקליט"}
+                "nvr_push": "לא מתקבלים אירועים מהמקליט",
+                # HEALTH-WARN-2620: the first recorder's API does not answer while its video plays (a warning: a normal notice)
+                "nvr_api": "המקליט לא עונה לשאילתות"}
 
 
 def _backup_facts(settings: Settings) -> dict[str, Any]:
@@ -379,7 +381,10 @@ def health_tick(conn: sqlite3.Connection, summary: dict[str, Any], backups: dict
     from . import video_services
 
     texts = {**HEALTH_ITEMS, "video_service": HEALTH_ITEMS["video_service"] + video_services.notice_suffix()}
-    run("system.health", [(notify.Signal("system.health", "system", iid, params={"name": text}), bool(items.get(iid) and items[iid]["status"] in ("warn", "error"))) for iid, text in texts.items()],
+    # HEALTH-WARN-2620 (owner 10.12): a warning is a normal notice (severity info) in the bell, an error keeps the policy's severity
+    run("system.health", [(notify.Signal("system.health", "system", iid, params={"name": text},
+                                         severity="info" if items.get(iid) and items[iid]["status"] == "warn" else None),
+                           bool(items.get(iid) and items[iid]["status"] in ("warn", "error"))) for iid, text in texts.items()],
         holds={"video_service": video_services.notice_after_min(conn) * 60})
     stale = False
     text = "הגיבוי האחרון ישן מיומיים"

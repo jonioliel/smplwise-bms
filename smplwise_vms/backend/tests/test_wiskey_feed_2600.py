@@ -116,6 +116,7 @@ def site(tmp_path, monkeypatch, settings, key):
     vendor.mkdir()
     monkeypatch.setenv("SW_HA_CONFIG_DIR", str(cfg))
     monkeypatch.setenv("SW_WISKEY_VENDOR_DIR", str(vendor))
+    P.pin_ha_version(monkeypatch, None)  # gate 2620r1: an earlier test's fake Home Assistant (2026.9.x) made every package `ha_too_old`
     wp.EXTRA_KEYS[P.KID] = key.public_key()
     return {"cfg": cfg, "target": cfg / "custom_components" / "hikvision_intercom", "settings": settings, "key": key, "tmp": tmp_path}
 

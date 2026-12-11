@@ -308,6 +308,18 @@ def profiles_apply(request: Request, principal: Principal = Depends(_editor_ro),
         raise act.refuse(ApiError(404, "profiles_review_not_found", "התצוגה המקדימה אינה קיימת עוד. הפיקו תצוגה מקדימה חדשה - לא נשלח דבר."))
     if review.state == "applied" and review.result is not None:
         return {**review.result, "repeated": True}  # the same confirmation again: the stored result, nothing is sent
+    # AKUVOX-OPEN-2620 (item 2): the read-only rule is judged again at the apply, against the stations read only / not read NOW - never
+    # from the preview's own check. A station learned read only (or reported again as not read) after the preview is refused here, before
+    # the review is claimed and before anything is sent. (A restart drops the review itself: the apply then answers 404 above.)
+    from ..services import akuvox_readonly
+
+    settings = settings_of(request)
+    added = wp.stations_added(review.before, review.values)
+    refusal = akuvox_readonly.stations_refusal(akuvox_readonly.read_only_ids(settings, conn=conn), added,
+                                               akuvox_readonly.unread_ids(settings, conn=conn)) if added else None
+    if refusal is not None:
+        refusal.details["outcome"] = "not_sent"
+        raise act.refuse(refusal)
     blocked = wp.REVIEWS.claim(review)
     if blocked == "expired":
         raise act.refuse(ApiError(409, "profiles_review_expired", "התצוגה המקדימה פגה. הפיקו תצוגה מקדימה חדשה - לא נשלח דבר."))

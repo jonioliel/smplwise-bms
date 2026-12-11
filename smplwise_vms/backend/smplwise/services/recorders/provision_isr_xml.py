@@ -726,8 +726,8 @@ def parse_pull_messages(xml: str | bytes) -> dict[str, Any]:
 # ------------------------------------------------------------------------------------------------ device push
 
 def parse_alarm_server(xml: str | bytes, raw_address: bool = False) -> dict[str, Any]:
-    """`GetAlarmServerConfig` -> {configured, port, heartbeat, heartbeat_s} (+ `address` only for the verify step after our
-    own write; never returned to a client)."""
+    """`GetAlarmServerConfig` -> {configured, port, heartbeat, heartbeat_s} (+ `address` and `url` only for the verify step after
+    our own write; never returned to a client)."""
     root = parse(xml)
     srv = child(root, "alarmServer")
     if srv is None:
@@ -739,6 +739,7 @@ def parse_alarm_server(xml: str | bytes, raw_address: bool = False) -> dict[str,
                            "enabled": to_bool(text(srv, "switch"))}  # v2 only (`switch`, required there); None on v1 answers
     if raw_address:
         out["address"] = address
+        out["url"] = text(srv, "url", cap=255) if out["has_url"] else None  # NVR-PUSH-AUTOCONF-2620: the path (with the token) read back
     return out
 
 
