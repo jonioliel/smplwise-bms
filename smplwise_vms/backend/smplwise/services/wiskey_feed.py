@@ -49,7 +49,13 @@ DOWNLOAD key, not a licence (the wire and the stored setting keep the name `lice
 - DEFAULT_SOURCE_URL: the address used while the administrator has not typed one (empty until the owner deploys the service; a release
   sets it). The key then is the only thing a site types;
 - automatic installation installs only a `stable` package, and also one that was downloaded before the switch was turned on;
-- the view carries `one_click`: one closed state for the simple panel (never "installed" before the files on disk say so)."""
+- the view carries `one_click`: one closed state for the simple panel (never "installed" before the files on disk say so).
+
+REVIEW-2630 M3: the first scheduled check runs 2 minutes after start-up, possibly before HA sync has told the Home Assistant version,
+and an unchecked `ha_min` must not let an automatic install through. An automatic install while wiskey_package.auto_wait_reason() says
+the Home Assistant (or bridge) version is unknown is "not yet": the package stays downloaded, nothing is verified for an install and
+no audit row is written; `auto_wait` in feed.json says so, and the next tick after the version became known runs ONE check (trigger
+`versions_known`) that installs. The administrator's "install the latest" keeps its rules."""
 from __future__ import annotations
 
 import base64
@@ -996,6 +1002,7 @@ def _check(db: Database, settings: Settings, *, trigger: str, actor: Any, reques
     channel = cfg.effective_channel
     rejected: dict[str, Any] = state.get("rejected") if isinstance(state.get("rejected"), dict) else {}
     seqs: dict[str, Any] = state.get("sequence") if isinstance(state.get("sequence"), dict) else {}
+    memo: dict[str, Any] = {"auto_wait": None}  # REVIEW-2630 M3: what this run's automatic install waits for
     events: list[tuple[str, str, str | None, dict[str, Any]]] = []
     started = CLOCK()
     code, http_status, version = "up_to_date", None, None
@@ -1012,7 +1019,7 @@ def _check(db: Database, settings: Settings, *, trigger: str, actor: Any, reques
                                   "expires_at": idx["expires_at"],
                                   "packages": [{k: v for k, v in e.items() if k != "url"} for e in idx["packages"]]}
                 code, http_status, version = _act(client, cfg, settings, idx, rejected, events, trigger=trigger,
-                                                  download_version=download_version, install=install)
+                                                  download_version=download_version, install=install, memo=memo)
         except _Fail as exc:
             code, http_status = exc.code, exc.http_status
         except Exception as exc:  # noqa: BLE001 - an answer httpx cannot read (a bad encoding, a bad redirect address) or a bug:
@@ -1022,6 +1029,12 @@ def _check(db: Database, settings: Settings, *, trigger: str, actor: Any, reques
     now = CLOCK()
     state.update(last_check_at=_iso(now), last_code=code, last_http_status=http_status, last_trigger=trigger, sequence=seqs,
                  rejected=dict(list(rejected.items())[-MAX_REJECTED:]))
+    # M3: only what THIS run waited for - a run that failed before deciding clears it too, so the `versions_known` retry of tick()
+    # happens once and never repeats every minute against a source that is down (the schedule's own retry takes over)
+    if memo["auto_wait"] is not None:
+        state["auto_wait"] = memo["auto_wait"]
+    else:
+        state.pop("auto_wait", None)
     if index_ok:
         state["last_ok_at"] = _iso(now)
     if code not in OK_CODES:
@@ -1038,7 +1051,8 @@ def _check(db: Database, settings: Settings, *, trigger: str, actor: Any, reques
 
 def _act(client: httpx.Client, cfg: Config, settings: Settings, idx: Mapping[str, Any], rejected: dict[str, Any],
          events: list[tuple[str, str, str | None, dict[str, Any]]], *, trigger: str, download_version: str | None,
-         install: bool = False) -> tuple[str, int | None, str | None]:
+         install: bool = False, memo: dict[str, Any] | None = None) -> tuple[str, int | None, str | None]:
+    memo = {} if memo is None else memo
     stored = {row["version"]: str(row.get("zip_sha256") or "") for row in wp._stored(settings)}
     installed = _installed_version(settings)
     # an administrator's explicit download / install tries a once-refused package again
@@ -1069,25 +1083,26 @@ def _act(client: httpx.Client, cfg: Config, settings: Settings, idx: Mapping[str
             return ("up_to_date" if installed else "no_package"), None, None
         if best in ready:
             return _install_stored(cfg, settings, best, events, trigger=trigger, installed=installed, automatic=False)
-        return _fetch_and_store(client, cfg, settings, best, rejected, events, trigger=trigger, installed=installed, install=True)
+        return _fetch_and_store(client, cfg, settings, best, rejected, events, trigger=trigger, installed=installed, install=True,
+                                memo=memo)
     if download_version is not None:
         target = next((e for e in candidates if e["version"] == download_version), None)
         if target is None:
             return "not_offered", None, download_version
     elif not candidates:
         if ready and _auto_installable(cfg, ready[0], installed):  # downloaded before the switch was on, or its install was refused
-            return _install_stored(cfg, settings, ready[0], events, trigger=trigger, installed=installed, automatic=True)
+            return _auto_install(cfg, settings, ready[0], events, memo, trigger=trigger, installed=installed)
         return "up_to_date", None, None
     elif not cfg.auto_download:
         return "available", None, candidates[0]["version"]
     else:
         target = candidates[0]
-    return _fetch_and_store(client, cfg, settings, target, rejected, events, trigger=trigger, installed=installed)
+    return _fetch_and_store(client, cfg, settings, target, rejected, events, trigger=trigger, installed=installed, memo=memo)
 
 
 def _fetch_and_store(client: httpx.Client, cfg: Config, settings: Settings, e: Mapping[str, Any], rejected: dict[str, Any],
                      events: list[tuple[str, str, str | None, dict[str, Any]]], *, trigger: str, installed: str | None,
-                     install: bool = False) -> tuple[str, int | None, str | None]:
+                     install: bool = False, memo: dict[str, Any] | None = None) -> tuple[str, int | None, str | None]:
     v = e["version"]
     base = {"version": v, "sha256": e["sha256"], "size": e["size"], "channel": e["channel"], "trigger": trigger}
 
@@ -1119,7 +1134,7 @@ def _fetch_and_store(client: httpx.Client, cfg: Config, settings: Settings, e: M
     if install:
         return _install_stored(cfg, settings, e, events, trigger=trigger, installed=installed, automatic=False)
     if _auto_installable(cfg, e, installed):
-        return _install_stored(cfg, settings, e, events, trigger=trigger, installed=installed, automatic=True)
+        return _auto_install(cfg, settings, e, events, {} if memo is None else memo, trigger=trigger, installed=installed)
     return "downloaded", None, v
 
 
@@ -1127,6 +1142,17 @@ def _auto_installable(cfg: Config, e: Mapping[str, Any], installed: str | None) 
     """Automatic installation: only when switched on, only an upgrade of an installed WisKey, only a `stable` package
     (WISKEY-ONECLICK-2630: a lab build is never installed without the administrator's click, also at the lab)."""
     return bool(cfg.auto_install and installed and e["channel"] == "stable" and pv.semver_compare(e["version"], installed) == 1)
+
+
+def _auto_install(cfg: Config, settings: Settings, e: Mapping[str, Any], events: list[tuple[str, str, str | None, dict[str, Any]]],
+                  memo: dict[str, Any], *, trigger: str, installed: str | None) -> tuple[str, int | None, str | None]:
+    """The scheduler's install of a stored package (REVIEW-2630 M3): while the Home Assistant or bridge version is unknown the package
+    only stays downloaded - no verification for an install, no audit row; `memo["auto_wait"]` tells tick() to look again."""
+    reason = wp.auto_wait_reason()
+    if reason is not None:
+        memo["auto_wait"] = {"version": e["version"], "reason": reason}
+        return "downloaded", None, e["version"]
+    return _install_stored(cfg, settings, e, events, trigger=trigger, installed=installed, automatic=True)
 
 
 def _install_stored(cfg: Config, settings: Settings, e: Mapping[str, Any], events: list[tuple[str, str, str | None, dict[str, Any]]], *,
@@ -1138,7 +1164,7 @@ def _install_stored(cfg: Config, settings: Settings, e: Mapping[str, Any], event
     v = e["version"]
     action = "wiskey.feed.auto_installed" if automatic else "wiskey.feed.installed"
     try:
-        out = wp.install(settings, v, site_is_lab=cfg.lab_site)
+        out = wp.install(settings, v, site_is_lab=cfg.lab_site, automatic=automatic)
     except wp.PackageRefused as exc:
         codes = sorted({f.get("code", "") for f in exc.findings if f.get("level") == "error"})[:40]
         events.append((action, "denied", exc.code, {"version": v, "from_version": installed, "trigger": trigger, "codes": codes}))
@@ -1242,14 +1268,23 @@ def view(db: Database, settings: Settings, conn: sqlite3.Connection | None = Non
 # ---------------------------------------------------------------- the scheduler and "check now"
 
 def tick(db: Database, settings: Settings) -> dict[str, Any] | None:
-    """One scheduler step: runs a check when one is due (never while another run is going)."""
+    """One scheduler step: runs a check when one is due (never while another run is going). REVIEW-2630 M3: also ONE check (trigger
+    `versions_known`) as soon as an automatic install that waited for the Home Assistant / bridge version (`auto_wait`) can go on."""
     with db.connection(mode="read", label="wiskey.feed tick") as conn:
         cfg = read_config(conn, settings.data_dir)
-    nxt = next_check_at(cfg, read_state(settings), CLOCK())
-    if nxt is None or nxt > CLOCK() or running():
+    state = read_state(settings)
+    now = CLOCK()
+    nxt = next_check_at(cfg, state, now)
+    if nxt is None or running():
+        return None
+    if nxt <= now:
+        trigger = "schedule"
+    elif cfg.auto_install and isinstance(state.get("auto_wait"), dict) and wp.auto_wait_reason() is None:
+        trigger = "versions_known"
+    else:
         return None
     try:
-        return check(db, settings, trigger="schedule")
+        return check(db, settings, trigger=trigger)
     except FeedError:
         return None
 

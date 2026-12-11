@@ -367,7 +367,8 @@ def test_without_a_mapped_config_folder_nothing_is_offered(env, monkeypatch):
 
 # ================================================================ automatic installation: stable only, also a package downloaded before
 
-def test_automatic_installation_installs_a_package_that_was_downloaded_before_the_switch(env):
+def test_automatic_installation_installs_a_package_that_was_downloaded_before_the_switch(env, monkeypatch):
+    P.pin_ha_version(monkeypatch, "2026.12.0")  # REVIEW-2630 M3: an automatic install needs a known Home Assistant version
     offer(env, "2.0.0")
     one_click(env)
     wp.acknowledge_restart(env["settings"])
@@ -378,7 +379,8 @@ def test_automatic_installation_installs_a_package_that_was_downloaded_before_th
     assert F.audit_rows(env, "wiskey.feed.auto_installed")[-1]["details"]["from_version"] == "2.0.0"
 
 
-def test_automatic_installation_never_makes_a_first_install_and_never_installs_a_lab_build(env):
+def test_automatic_installation_never_makes_a_first_install_and_never_installs_a_lab_build(env, monkeypatch):
+    P.pin_ha_version(monkeypatch, "2026.12.0")  # a known version: what is tested here is the rule, not the M3 wait
     F.set_cfg(env, auto_install=True)
     offer(env, "2.0.0")
     assert wf.check(env["db"], env["settings"], trigger="schedule")["code"] == "downloaded" and installed(env) is None

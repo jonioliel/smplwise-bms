@@ -26,6 +26,7 @@ from smplwise.services import wiskey_package_verify as pv
 
 API = "/api/v1/wiskey/package"
 key = P.key  # the fixture (a key made at test time)
+HA_NOW = "2026.12.0"  # a known Home Assistant new enough for the synthetic packages (ha_min 2026.11.0)
 
 
 @pytest.fixture()
@@ -300,7 +301,8 @@ def test_the_switch_is_off_by_default_and_start_up_only_reports(site):
     assert not site["target"].exists() and audit_rows(site, "wiskey.package.auto_installed") == []
 
 
-def test_the_switch_on_installs_a_newer_version_at_start_up_also_the_first_time(client, site, settings):
+def test_the_switch_on_installs_a_newer_version_at_start_up_also_the_first_time(client, site, settings, monkeypatch):
+    P.pin_ha_version(monkeypatch, HA_NOW)  # REVIEW-2630 M3: the automatic install needs a known Home Assistant version
     place(site, build(site, "2.1.0"))
     r = client.put(API + "/bundle", json={"auto_install": True})
     assert r.status_code == 200 and r.json()["bundle"]["auto_install"] is True, r.text
@@ -322,7 +324,8 @@ def test_the_switch_on_installs_a_newer_version_at_start_up_also_the_first_time(
     assert r.status_code == 422, "the request body is strict"
 
 
-def test_the_switch_on_upgrades_but_never_downgrades_and_never_installs_an_invalid_package(site):
+def test_the_switch_on_upgrades_but_never_downgrades_and_never_installs_an_invalid_package(site, monkeypatch):
+    P.pin_ha_version(monkeypatch, HA_NOW)
     install_by_hand(site, "2.0.9")
     set_auto(site, True)
     place(site, build(site, "2.1.0"))
@@ -347,6 +350,7 @@ def test_the_switch_on_upgrades_but_never_downgrades_and_never_installs_an_inval
 
 
 def test_an_automatic_install_that_fails_is_audited_and_changes_nothing(site, monkeypatch):
+    P.pin_ha_version(monkeypatch, HA_NOW)
     set_auto(site, True)
     place(site, build(site, "2.1.0"))
     monkeypatch.setattr(wp, "EXTRACT_HOOK", lambda i, name: (_ for _ in ()).throw(OSError("disk")) if i == 1 else None)
@@ -354,6 +358,100 @@ def test_an_automatic_install_that_fails_is_audited_and_changes_nothing(site, mo
     assert out["auto_result"] == "extract_failed" and not site["target"].exists()
     rows = audit_rows(site, "wiskey.package.auto_installed")
     assert [(x["decision"], x["reason"]) for x in rows] == [("denied", "extract_failed")]
+
+
+# ================================================================ REVIEW-2630 M3: an unknown Home Assistant / bridge version is "not yet"
+
+def _ha_later(monkeypatch, value: str | None, *, on_sleep: Any = None) -> list[float]:
+    """Home Assistant's version is unknown at start-up and becomes `value` at the first wait (HA sync connected)."""
+    known: dict[str, str | None] = {"v": None}
+    monkeypatch.setattr(wp, "_ha_version", lambda: known["v"])
+    sleeps: list[float] = []
+
+    def sleep(s: float) -> None:
+        sleeps.append(s)
+        if on_sleep is not None:
+            on_sleep()
+        known["v"] = value
+
+    monkeypatch.setattr(wp, "SLEEP", sleep)
+    return sleeps
+
+
+def test_m3_an_unknown_home_assistant_version_installs_verifies_and_audits_nothing_at_start_up(site):
+    """Before HA sync has answered, `ha_min` cannot be checked: the automatic start-up waits (wait_s=0: it gives up at once) - no
+    install, no verification of the package for an install, no denied audit row."""
+    set_auto(site, True)
+    place(site, build(site, "2.1.0"))
+    out = wp.bundle_startup(site["db"], site["settings"], wait_s=0)
+    assert out["state"] == "included_newer" and out["auto_result"] == "ha_version_unknown"
+    assert not site["target"].exists() and audit_rows(site, "wiskey.package.auto_installed") == []
+    assert wp.status(site["settings"], site_is_lab=False)["last_result"] is None, "no install was tried"
+
+
+def test_m3_the_start_up_waits_for_the_home_assistant_version_and_installs_when_it_is_new_enough(site, monkeypatch):
+    set_auto(site, True)
+    place(site, build(site, "2.1.0"))
+    sleeps = _ha_later(monkeypatch, HA_NOW)
+    out = wp.bundle_startup(site["db"], site["settings"], wait_s=600)
+    assert sleeps == [wp.VERSION_POLL_S], "it looked again after one poll"
+    assert out["auto_result"] == "installed" and wp.read_installed_version(site["target"]) == "2.1.0"
+    assert [(x["decision"], x["reason"]) for x in audit_rows(site, "wiskey.package.auto_installed")] == [("allowed", None)]
+
+
+def test_m3_the_start_up_applies_ha_min_once_the_version_is_known(site, monkeypatch):
+    """The finding's scenario: the included WisKey needs a newer Home Assistant than the site has - refused like the click would be."""
+    set_auto(site, True)
+    place(site, build(site, "2.1.0", ha_min="2026.12.1"))
+    _ha_later(monkeypatch, HA_NOW)
+    out = wp.bundle_startup(site["db"], site["settings"], wait_s=600)
+    assert out["auto_result"] == "package_refused" and not site["target"].exists()
+    rows = audit_rows(site, "wiskey.package.auto_installed")
+    assert [(x["decision"], x["reason"]) for x in rows] == [("denied", "package_refused")]
+    assert json.loads(rows[0]["details_json"])["codes"] == ["ha_too_old"]
+
+
+def test_m3_what_changed_while_waiting_is_read_again(site, monkeypatch):
+    set_auto(site, True)
+    place(site, build(site, "2.1.0"))
+    _ha_later(monkeypatch, HA_NOW, on_sleep=lambda: set_auto(site, False))  # the administrator turned the switch off meanwhile
+    out = wp.bundle_startup(site["db"], site["settings"], wait_s=600)
+    assert out["auto_result"] is None and out["auto_install"] is False and not site["target"].exists()
+    set_auto(site, True)
+    _ha_later(monkeypatch, HA_NOW, on_sleep=lambda: install_by_hand(site, "2.1.0"))  # ... or clicked "install"
+    out = wp.bundle_startup(site["db"], site["settings"], wait_s=600)
+    assert out["state"] == "included_same" and out["auto_result"] is None
+    assert audit_rows(site, "wiskey.package.auto_installed") == []
+
+
+def test_m3_an_unknown_bridge_version_is_not_yet_and_is_not_waited_for(site, monkeypatch):
+    """The bridge shipped in the image does not appear later: no wait, no install, no audit row."""
+    set_auto(site, True)
+    P.pin_ha_version(monkeypatch, HA_NOW)
+    place(site, build(site, "2.1.0"))
+    monkeypatch.setattr(wp, "_bridge_version", lambda: None)
+    monkeypatch.setattr(wp, "SLEEP", lambda s: pytest.fail("no wait for the bridge version"))
+    out = wp.bundle_startup(site["db"], site["settings"], wait_s=600)
+    assert out["auto_result"] == "bridge_version_unknown" and not site["target"].exists()
+    assert audit_rows(site, "wiskey.package.auto_installed") == []
+
+
+def test_m3_the_automatic_install_refuses_rules_it_cannot_check_and_the_click_keeps_its_rules(client, site, monkeypatch):
+    """The second line: install(automatic=True) refuses an unknown Home Assistant / bridge version itself. The administrator's click
+    keeps the 2.59 semantics (a version that is not known is not checked) - through the route as before."""
+    place(site, build(site, "2.1.0"))
+    with pytest.raises(wp.PackageRefused) as exc:
+        wp.install(site["settings"], "2.1.0", site_is_lab=False, automatic=True)
+    assert exc.value.code == "package_refused" and "ha_version_unknown" in {f["code"] for f in exc.value.findings}
+    P.pin_ha_version(monkeypatch, HA_NOW)
+    monkeypatch.setattr(wp, "_bridge_version", lambda: None)
+    with pytest.raises(wp.PackageRefused) as exc:
+        wp.install(site["settings"], "2.1.0", site_is_lab=False, automatic=True)
+    assert {f["code"] for f in exc.value.findings if f["level"] == "error"} == {"bridge_version_unknown"}
+    P.pin_ha_version(monkeypatch, None)
+    r = client.post(API + "/install", json={"version": "2.1.0"})
+    assert r.status_code == 200 and r.json()["last_result"]["code"] == "installed", r.text
+    assert wp.read_installed_version(site["target"]) == "2.1.0"
 
 
 def test_the_setting_is_kept_by_the_settings_backup_prefix():
