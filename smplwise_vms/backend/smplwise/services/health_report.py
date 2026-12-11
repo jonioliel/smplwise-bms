@@ -331,11 +331,13 @@ def _ingest_check(settings: Settings, conn: sqlite3.Connection, ing: dict[str, A
             push_mode = vendor_io.adapter(settings, rid).event_mode() == "push"
         except Exception:  # noqa: BLE001
             push_mode = False
+        # RECORDER-ALERT-LINK-2630: the card's "איך מגדירים?" opens the steps of this recorder (its id and saved name in the meta)
+        who = {"recorder_id": rid, "recorder_name": health_levels.recorder_name(conn, rid)}
         if not push_mode:
-            return _check("events_ingest", label, "warn", t("health.ingest.push_not_set"), events="push", push_help=True, **ing)
+            return _check("events_ingest", label, "warn", t("health.ingest.push_not_set"), events="push", push_help=True, **who, **ing)
         if ing.get("connected"):
             return _check("events_ingest", label, "ok", t("health.ingest.push_ok", stored=ing.get("events_stored", 0)), events="push", push_help=False, **ing)
-        return _check("events_ingest", label, "warn", t("health.ingest.push_silent"), events="push", push_help=True, **ing)
+        return _check("events_ingest", label, "warn", t("health.ingest.push_silent"), events="push", push_help=True, **who, **ing)
     hb = _age_s(ing.get("last_heartbeat_at"))
     detail = t("health.ingest.detail", state=_conn_word(ing.get("connected")), heartbeat=t("health.s_ago", n=int(hb)) if hb is not None else "—",
                stored=ing.get("events_stored", 0), reconnects=ing.get("reconnects", 0), error=" · " + str(ing.get("last_error")) if ing.get("last_error") else "")
@@ -655,13 +657,18 @@ def _recorder_items(settings: Settings, conn: sqlite3.Connection, ing: Any) -> l
 
     push = health_levels.push_recorder(settings, rid)
     api_down = False
+
+    def push_item() -> dict[str, Any]:
+        # RECORDER-ALERT-LINK-2630: the item names its recorder, so the alert's "איך מגדירים?" opens the push-setup steps of THAT one
+        return {"id": "nvr_push", "status": "warn", "label": t("health.sum.push_silent"), "recorder_id": rid, "recorder_name": health_levels.recorder_name(conn, rid)}
+
     if not ing.connected and ing.last_error == "push_silent":
         # SEC-2590-FIXES finding 1: the recorder answers (video works) but its push path is silent - say that, not "NVR disconnected";
         # HEALTH-WARN-2620: a missing event channel is a warning (the health card links to the push-setup help)
-        out.append({"id": "nvr_push", "status": "warn", "label": t("health.sum.push_silent")})
+        out.append(push_item())
     elif down and push:
         # a push recorder that is not connected: no pushed event arrives; its last error, when any, is the API's (the fallback poll)
-        out.append({"id": "nvr_push", "status": "warn", "label": t("health.sum.push_silent")})
+        out.append(push_item())
         api_down = bool(ing.last_error)
     elif down:
         if problem()["blocking"]:

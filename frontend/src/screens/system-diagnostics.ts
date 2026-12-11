@@ -82,6 +82,7 @@ import {
 import { sct } from '../i18n/settings-cards';
 import { tr } from '../i18n/msg/system-a';
 import { loadPushHelp, pushHelpFailedPanel } from '../components/recorder-push-help-lazy';
+import { pushHelpOfCheck, pushHelpParam, type PushHelpTarget } from '../components/recorder-alert-link-logic';
 import { tr as trm } from '../i18n/msg/mfa';
 import { loadTree } from '../api/catalog';
 import type { Site } from '../api/types';
@@ -225,6 +226,8 @@ export class SystemDiagnostics extends LitElement {
   /** HEALTH-WARN-2620: "איך מגדירים?" under the alarm channel of a recorder that sends its alarms by push (the dialog is its own chunk). */
   @state() private pushHelpOpen = false;
   @state() private pushHelpFailed = false;
+  /** RECORDER-ALERT-LINK-2630: the recorder the open steps are for (null = the first recorder, the dialog's own default). */
+  @state() private pushHelpTarget: PushHelpTarget | null = null;
   /** The viewer's own 3D mode (null = the installation default; undefined = not read / no backend). */
   @state() private ownQuality: QualityMode | null | undefined = undefined;
   /** CR-029 S2: the location the sun uses (GET /plan-view/prefs `location`); null = not read / no backend. */
@@ -751,6 +754,13 @@ export class SystemDiagnostics extends LitElement {
       this.requestUpdate();
     }
     if (wanted !== this.tab && (TABS.some((x) => x.id === wanted) || wanted === VOICE_TAB)) this.openTab(wanted, false);
+    // RECORDER-ALERT-LINK-2630: `?tab=health&push_help=<recorder>` (the "no events from the recorder" alert) opens the push-setup steps
+    // of that recorder at once; the parameter is taken off the address, so a reload or "back" does not open them again
+    const help = wanted === 'health' ? pushHelpParam(params) : null;
+    if (help && this.tab === 'health') {
+      replaceRoute('/system/diagnostics', new URLSearchParams({ tab: 'health' }));
+      this.openPushHelp({ id: help, name: '' });
+    }
   }
 
   /** SETTINGS-INTERCOM-CARDS-2401: the layout is known once the settings are read (always in the demo, which has no server). */
@@ -1976,7 +1986,6 @@ export class SystemDiagnostics extends LitElement {
         <div class="hsum"><sw-badge kind=${STATUS_KIND[r.status]} label=${r.status === 'ok' ? tr('הכל תקין') : r.status === 'warn' ? tr('יש מה לבדוק') : tr('יש תקלה')}></sw-badge><span>${tr('גרסה')} <span class="ltr">${r.version}</span> ${tr('· פעיל {fmtUptime} · נבדק', { fmtUptime: fmtUptime(r.uptime_s) })} <span class="ltr" data-health-checked>${checked}</span></span><span class="grow"></span><sw-button size="sm" icon="refresh" ?disabled=${this.reportBusy} @click=${() => this.loadReport(true)}>${this.reportBusy ? tr('בודק…') : tr('בדוק עכשיו')}</sw-button></div>
         ${r.installation && !r.installation.supported ? html`<div class="hcard error" role="alert" data-health-unsupported=${r.installation.reason ?? ""}><div class="hh"><span>${tr('התקנה לא נתמכת')}</span></div><div class="hd">${r.installation.message} ${r.installation.action}</div></div>` : nothing}
         <div class="hgrid">${r.checks.map((c) => html`<div class="hcard ${c.status}" data-health-card=${c.id}><div class="hh"><span>${c.label}</span><sw-badge kind=${STATUS_KIND[c.status]} label=${STATUS_LABEL[c.status]}></sw-badge></div><div class="hd">${c.detail}</div>${this.renderVideoHints(c)}${this.renderFeedCounters(c)}${this.renderPushHelpKey(c)}</div>`)}</div>
-        ${this.pushHelpOpen ? html`<recorder-push-help open @close=${() => (this.pushHelpOpen = false)}></recorder-push-help>` : nothing}
         <div class="muted" style="margin-block-start:10px">${tr('בדיקות המכשירים (NVR, go2rtc) נשמרות {probe_ttl_s} שניות; "בדוק עכשיו" מריץ אותן מחדש. זרמים זרים ב־go2rtc לעולם אינם נוגעים.', { probe_ttl_s: r.probe_ttl_s })}</div>
       </sw-card>
       ${this.renderModuleHealth()}
@@ -2005,15 +2014,36 @@ export class SystemDiagnostics extends LitElement {
    * none arrive (or push is not on for it) the card is orange and leads to the push-setup steps (RECORDER-PUSH-HELP-2600). */
   private renderPushHelpKey(c: HealthReport['checks'][number]) {
     if (c.id !== 'events_ingest' || c.meta.push_help !== true) return nothing;
-    return html`<button type="button" class="linkbtn" data-health-push-help aria-haspopup="dialog" @click=${this.openPushHelp}>${tr('איך מגדירים?')}</button>${this.pushHelpFailed ? pushHelpFailedPanel() : nothing}`;
+    return html`<button type="button" class="linkbtn" data-health-push-help aria-haspopup="dialog" @click=${() => this.openPushHelp(pushHelpOfCheck(c.meta))}>${tr('איך מגדירים?')}</button>${this.pushHelpFailed ? pushHelpFailedPanel() : nothing}`;
   }
 
-  private openPushHelp = () => {
+  /** RECORDER-ALERT-LINK-2630: the steps of `target` (the card's recorder, or the one the alert's link names); null = the first recorder. */
+  private openPushHelp(target: PushHelpTarget | null) {
+    this.pushHelpTarget = target;
     void loadPushHelp().then((ok) => {
       this.pushHelpFailed = !ok;
       this.pushHelpOpen = ok;
     });
-  };
+  }
+
+  /** The recorder's saved name for the dialog's sub-heading: the link names only the id; the alarm-channel card knows the name. */
+  private pushHelpNameOf(id: string): string {
+    const card = this.report?.checks.find((c) => c.id === 'events_ingest');
+    const who = card ? pushHelpOfCheck(card.meta) : null;
+    return who && who.id === id ? who.name : '';
+  }
+
+  /** The push-setup dialog of the health tab - outside the report, so the alert's link opens it while the report still loads. */
+  private renderPushHelpDialog() {
+    const t = this.pushHelpTarget;
+    if (this.pushHelpOpen) {
+      return html`<recorder-push-help open recorder-id=${t?.id ?? nothing} name=${t ? t.name || this.pushHelpNameOf(t.id) : ''} data-health-push-help-for=${t?.id ?? ''}
+        @close=${() => { this.pushHelpOpen = false; this.pushHelpTarget = null; }}></recorder-push-help>`;
+    }
+    // the dialog's chunk did not load after the alert's link, and no alarm-channel card is there to show the failure under
+    const card = this.report?.checks.some((c) => c.id === 'events_ingest' && c.meta.push_help === true);
+    return this.pushHelpFailed && !card ? pushHelpFailedPanel() : nothing;
+  }
 
   private renderFeedCounters(c: HealthReport['checks'][number]) {
     if (c.id !== 'ha_sync') return nothing;
@@ -2047,7 +2077,7 @@ export class SystemDiagnostics extends LitElement {
   }
 
   private renderHealth() {
-    if (isApi()) return this.renderReport();
+    if (isApi()) return html`${this.renderReport()}${this.renderPushHelpDialog()}`;
     return html`<div class="sections">
       <sw-card heading=${tr('מצבים נפרדים, לא נורה אחת')}>${demoHealth.map((h) => html`<div class="row"><span class="lbl">${h.name}<span class="muted">${h.detail}</span></span><sw-badge kind=${h.state}></sw-badge></div>`)}
         <div class="row"><span class="lbl">${tr('הקלטה ב־NVR')}<span class="muted">${tr('5/10 ערוצים מקליטים כרגע (לפי תצורה)')}</span></span><sw-badge kind="live"></sw-badge></div>

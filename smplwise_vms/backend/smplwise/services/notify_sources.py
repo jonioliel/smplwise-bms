@@ -386,8 +386,14 @@ def health_tick(conn: sqlite3.Connection, summary: dict[str, Any], backups: dict
 
     suffix = video_services.notice_suffix()
     texts = {**HEALTH_ITEMS, "video_service": cat(HEALTH_ITEMS["video_service"], suffix) if suffix else HEALTH_ITEMS["video_service"]}
+    # RECORDER-ALERT-LINK-2630: "no events from the recorder" links to the push-setup steps of its recorder (the health tab opens them;
+    # a web push's "open" lands there too); every other item keeps the default link (#/system/diagnostics)
+    from ..recorder_scope import PRIMARY
+    from .health_levels import push_help_link
+
+    links = {"nvr_push": push_help_link((items.get("nvr_push") or {}).get("recorder_id") or PRIMARY)}
     # HEALTH-WARN-2620 (owner 10.12): a warning is a normal notice (severity info) in the bell, an error keeps the policy's severity
-    run("system.health", [(notify.Signal("system.health", "system", iid, params={"name": text},
+    run("system.health", [(notify.Signal("system.health", "system", iid, params={"name": text}, link=links.get(iid),
                                          severity="info" if items.get(iid) and items[iid]["status"] == "warn" else None),
                            bool(items.get(iid) and items[iid]["status"] in ("warn", "error"))) for iid, text in texts.items()],
         holds={"video_service": video_services.notice_after_min(conn) * 60})
