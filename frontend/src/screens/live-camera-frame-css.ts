@@ -712,7 +712,4 @@ export const liveCameraFrameStyles = css`
   .dbody > .acc:first-of-type {
     border-block-start: 0;
   }
-  .dbody .tiles {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 `;

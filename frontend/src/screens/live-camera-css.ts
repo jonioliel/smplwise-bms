@@ -151,11 +151,6 @@ export const liveCameraStyles = [css`
       outline: var(--sw-focus-w) solid var(--sw-focus);
       outline-offset: var(--sw-focus-offset);
     }
-    .grid {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-      align-items: start;
-    }
     dl {
       display: grid;
       grid-template-columns: auto 1fr;
@@ -164,92 +159,14 @@ export const liveCameraStyles = [css`
     dd {
       margin: 0;
     }
-    .tiles {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 8px;
-    }
-    @media (max-width: 767px) {
-      .grid {
-        grid-template-columns: 1fr;
-      }
-    }
-    /* NOSCROLL-1366-2437 (owner rule: a control screen never scrolls; audit round 30: 464 px at 1366x768). The wrappers are inert
-       below 1024 px (display: contents: the tablet and the phone keep the stacked page). From 1024 px the page takes the screen's
-       height and splits in two: the player column (the video as large as the room allows at 16:9, its controls under it, always on
-       screen) and a side column with the details / settings, which scrolls inside itself when the settings are opened. */
-    .stage,
-    .stage-main,
-    .stage-side,
-    .vbox {
-      display: contents;
-    }
+    /* NOSCROLL-1366-2437: from 1024 px the page takes the screen's height (the frame inside it never scrolls - CAMWALL-REDESIGN-2630).
+       CAMWALL-FOLLOWUP-2631: the old two-column stage (.stage / .stage-main / .stage-side / .vbox), the settings accordion's root
+       (.acc-root / .acc-body), the fact grid (.grid / .tiles) and the "screen stays on" panel's text (.pop-*) left this sheet - no template
+       draws them since the camera screen's step 2 / 4 (source scan of live-camera.ts, the only user of this sheet). */
     @media (min-width: 1024px) {
       sw-page {
         block-size: 100%;
       }
-      .stage {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) clamp(300px, 27vw, 400px);
-        gap: 14px;
-        flex: 1 1 0;
-        min-block-size: 0;
-      }
-      .stage-main {
-        display: flex;
-        flex-direction: column;
-        min-block-size: 0;
-        min-inline-size: 0;
-      }
-      .vbox {
-        display: block;
-        /* as tall as 16:9 of the column when there is room (the controls sit right under the picture), shorter when there is not
-           (the picture then narrows to keep 16:9, centred) */
-        aspect-ratio: 16 / 9;
-        flex: 0 1 auto;
-        min-block-size: 160px;
-        container-type: size;
-      }
-      .vbox > .video {
-        inline-size: min(100cqw, calc(100cqh * 16 / 9));
-        max-block-size: none;
-      }
-      .stage-side {
-        display: flex;
-        flex-direction: column;
-        gap: 12px;
-        min-block-size: 0;
-        overflow-y: auto;
-        overscroll-behavior: contain;
-        /* room for the cards' shadow and the focus ring inside the scroller */
-        padding: 2px 4px 6px;
-        margin: -2px -4px 0;
-      }
-      .stage-side > .grid {
-        grid-template-columns: minmax(0, 1fr);
-        margin-block-start: 0;
-      }
-      .stage-side > .acc-root {
-        margin-block-start: 0;
-      }
-    }
-    /* settings accordion (owner round 4, 2.6): the video keeps its place, everything below starts collapsed
-       under one "camera settings" toggle, and each setting inside is its own collapsed row. */
-    .acc-root {
-      margin-block-start: 12px;
-      border: 1px solid var(--sw-border);
-      background: var(--sw-surface);
-    }
-    .acc-root > summary {
-      padding: 12px 14px;
-    }
-    .acc-root[open] > summary {
-      border-block-end: 1px solid var(--sw-border);
-    }
-    .acc-body {
-      padding: 4px 14px 8px;
-      display: flex;
-      flex-direction: column;
     }
     summary {
       cursor: pointer;
@@ -305,10 +222,6 @@ export const liveCameraStyles = [css`
       font-size: var(--sw-fs-sm);
       font-weight: var(--sw-fw-bold);
     }
-    .grid {
-      gap: 16px;
-      margin-block-start: 16px;
-    }
     /* each label / value pair is one well row: the two cells share the surface-2 fill and round the row's outer corners */
     dl {
       gap: 5px 0;
@@ -341,14 +254,6 @@ export const liveCameraStyles = [css`
       font-size: var(--sw-fs-sm);
       color: var(--sw-text-2);
     }
-    .acc-root {
-      border-radius: var(--sw-r-lg);
-    }
-    .acc-root > summary {
-      font-size: var(--sw-fs-lg);
-      font-weight: var(--sw-fw-bold);
-      color: var(--sw-heading);
-    }
     /* R5-LIVE-297 Fable pass: a camera that is down shows a 64 px ring with its reason in 15 px semibold. (The round key deck this
        pass dressed is gone - CAMWALL-REDESIGN-2630 put the keys on the picture, screens/live-camera-frame-css.ts.) */
     .video.off .center {
@@ -369,29 +274,5 @@ export const liveCameraStyles = [css`
       background: var(--sw-surface);
       box-shadow: var(--sw-shadow-2);
       color: var(--sw-offline-text, var(--sw-text-2));
-    }
-    .acc-root {
-      border-color: transparent;
-      box-shadow: var(--sw-shadow-2);
-    }
-    /* PLAYER-HA2612-2590 (the approved player mockup of 08.12): the "screen stays on" panel's content. (The zoom group, the floating-window
-       key and the mark are keys on the picture / rows of "עוד" since CAMWALL-REDESIGN-2630.) */
-    .pop-lead,
-    .pop-fine {
-      margin: 0;
-      color: var(--sw-text-2);
-    }
-    .pop-fine {
-      font-size: var(--sw-fs-xs);
-      color: var(--sw-text-3);
-    }
-    .pop-switch {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: var(--sw-s-3);
-      min-block-size: calc(var(--sw-s-10) + var(--sw-s-1));
-      font-weight: var(--sw-fw-semibold);
-      color: var(--sw-heading);
     }
   `, bubbleChrome];
