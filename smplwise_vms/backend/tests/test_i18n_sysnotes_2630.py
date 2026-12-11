@@ -415,6 +415,70 @@ def test_bill_notes_for_the_reader_keyed_old_and_tampered():
     assert eb.note_texts([pruned], "en")[0]["text"] == pruned["text_en"], "the catalogue's English is the English CAL-BILL-2580 stored"
 
 
+# ---------------------------------------------------------------- I18N-SYSNOTES-2631: notes computed per request
+
+
+def test_the_answer_notes_keep_the_old_hebrew_bytes():
+    from smplwise.routers import events
+    from smplwise.services import storage
+
+    assert [str(n) for n in storage.LIMITS["notes"]] == [
+        "קריאה בלבד: אין format, אין RAID, אין מחיקת הקלטות ואין שינוי quota מתוך המערכת.",
+        "שינוי מצב הקלטה, pre/post או quota דורש תמיכה מוכחת ב־ISAPI של הדגם, diff, אישור ותוכנית חזרה (לא בפיילוט).",
+        "ISAPI ContentMgmt/Storage/quota ו־System/Video/inputs/…/overwrite מחזירים 403 ב־NVR של המעבדה (KNOWN_QUIRKS S9): מדיניות הדריסה אינה נקראת.",
+    ] and all(isinstance(n, Msg) for n in storage.LIMITS["notes"])
+    old_reasons = {
+        "person": "ה־NVR לא שלח אירוע זיהוי אדם ב־{days} הימים האחרונים; דורש אירועים חכמים (VCA) במצלמה או ב־NVR",
+        "vehicle": "ה־NVR לא שלח אירוע זיהוי רכב ב־{days} הימים האחרונים; דורש אירועים חכמים (VCA) במצלמה או ב־NVR",
+        "line": "ה־NVR לא שלח חציית קו ב־{days} הימים האחרונים; דורש הגדרת line crossing במצלמה",
+        "field": "ה־NVR לא שלח חדירה לאזור ב־{days} הימים האחרונים; דורש הגדרת intrusion במצלמה",
+        "door": "לא נרשמו מעברי מצב של חיישני דלת או מנעולים ב־{days} הימים האחרונים",
+        "coverage_gap": "לא נרשמו פערי כיסוי ב־{days} הימים האחרונים (זה טוב)",
+        "motion": "סוג האירוע לא הופיע ב־{days} הימים האחרונים; המערכת מציגה רק סוגים שהמקורות שלה מפיקים בפועל",
+    }
+    for t, text in old_reasons.items():
+        assert events._type_reason(t, 90) == text.format(days=90) and not HEB.search(events._type_reason(t, 90).render("en")), t
+    lag, name, state = 95, "חיישן דלת", "unavailable"
+    assert note("correlation.delayed_clock", seconds=lag) == f"האירוע התקבל {lag} שניות אחרי זמן ההתרחשות שדווח; ייתכן שעון מכשיר לא מסונכרן או עיכוב מסירה. חלון ההשוואה מבוסס על זמן ההתרחשות המדווח."
+    assert note("correlation.missing_state", name=name, state=state) == f"{name}: אין מצב ידוע כרגע ({state or 'ללא מצב'}); היעדר אירוע מחיישן זה אינו הוכחה שדבר לא קרה."
+    assert note("correlation.missing_state", name=name, state=note("correlation.no_state")) == f"{name}: אין מצב ידוע כרגע ({None or 'ללא מצב'}); היעדר אירוע מחיישן זה אינו הוכחה שדבר לא קרה."
+    assert note("correlation.missing_state", name=name, state=note("correlation.no_state")).render("en") == \
+        f"{name}: no known state right now (no state); the lack of an event from this sensor does not prove that nothing happened."
+    assert note("events.no_device_events") == "אין אירועי חיישני התקנים בתקופה: או שתשתית המערכת לא מחוברת, או שאין חיישני דלת / תנועה / מנעולים שהשתנו"
+    assert note("events.no_camera_placed") == "אף מצלמה לא מוצבת על תוכנית: חיפוש לפי מקום אינו אפשרי עד שמציבים מצלמות בעורך התוכנית"
+    assert note("correlation.route_no_camera") == "אירוע ללא מצלמה; אין נקודת מוצא למסלול."
+    assert note("correlation.route_twin_unpublished") == "לחלק ממעברי הקומה אין תאום מפורסם בקומה השנייה; מיקומו שם הונח לפי אותה מסגרת תוכנית."
+
+
+def test_answer_notes_in_the_readers_language(client: TestClient, settings):
+    from smplwise.services import correlation
+
+    client.get(f"{API}/me")
+    he = client.get(f"{API}/events/facets").json()
+    assert he["notes"] == [note("events.no_device_events"), note("events.no_camera_placed")] and all(type(n) is str for n in he["notes"])
+    assert any(u["reason"] == "ה־NVR לא שלח חציית קו ב־90 הימים האחרונים; דורש הגדרת line crossing במצלמה" for u in he["unavailable_types"])
+    st = client.get(f"{API}/storage")
+    assert st.status_code == 200, st.text
+    assert st.json()["limits"]["notes"][0] == "קריאה בלבד: אין format, אין RAID, אין מחיקת הקלטות ואין שינוי quota מתוך המערכת."
+    english(client)
+    en = client.get(f"{API}/events/facets").json()
+    assert en["notes"][0].startswith("No device sensor events in the period") and en["notes"][1].startswith("No camera is placed on a floor plan")
+    assert any(u["reason"] == "The NVR sent no line crossing in the last 90 days; this needs line crossing set up in the camera" for u in en["unavailable_types"])
+    assert client.get(f"{API}/storage").json()["limits"]["notes"][0] == "Read only: no format, no RAID, no deleting recordings and no quota change from the system."
+    assert [str(n) for n in client.get(f"{API}/events/facets").json()["notes"]] == en["notes"], "the cached answer is rendered, never changed"
+    # the correlation and the route notes (the route renders them with localize_for, as the facets above)
+    ev = {"id": "e1", "occurred_at": "2026-12-01T10:00:00Z", "received_at": "2026-12-01T10:05:00Z", "details": {}}
+    with Database(settings.db_path).connection(mode="read") as conn:
+        out = correlation.correlate(conn, ev, include_entities=False)
+        route = correlation.suggest_route(conn, ev)
+    codes = {n["code"]: n["text"] for n in out["notes"]}
+    assert codes["delayed_clock"].startswith("האירוע התקבל 300 שניות") and set(codes) == {"delayed_clock", "unplaced", "entities_hidden"}
+    en_notes = {n["code"]: n["text"] for n in localize(out, "en")["notes"]}
+    assert en_notes["delayed_clock"].startswith("The event arrived 300 seconds after") and en_notes["entities_hidden"] == "No permission to read device states; only camera events are shown."
+    assert route["notes"] == ["אירוע ללא מצלמה; אין נקודת מוצא למסלול."] and localize(route, "en")["notes"] == ["An event without a camera; there is no starting point for a route."]
+    assert out["notes"][0]["text"] == codes["delayed_clock"], "localize copies: the answer itself is not changed"
+
+
 # ---------------------------------------------------------------- the ratchet
 
 

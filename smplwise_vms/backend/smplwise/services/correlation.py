@@ -14,6 +14,7 @@ import uuid
 from typing import Any
 
 from ..db import now_iso
+from ..sysnote import note
 from .events_ingest import DEDUP_WINDOW_S, row_to_event
 from .timeutil import iso_utc, parse_utc
 
@@ -410,7 +411,7 @@ def correlate(conn: sqlite3.Connection, ev: dict[str, Any], window_s: int = 120,
         except ValueError:
             lag = 0.0
         if abs(lag) > DELAYED_CLOCK_S:
-            notes.append({"code": "delayed_clock", "text": f"האירוע התקבל {int(lag)} שניות אחרי זמן ההתרחשות שדווח; ייתכן שעון מכשיר לא מסונכרן או עיכוב מסירה. חלון ההשוואה מבוסס על זמן ההתרחשות המדווח."})
+            notes.append({"code": "delayed_clock", "text": note("correlation.delayed_clock", seconds=int(lag))})
     details = ev.get("details") or {}
     if ev.get("camera_id"):
         subject = {"kind": "camera", "id": ev["camera_id"]}
@@ -432,7 +433,7 @@ def correlate(conn: sqlite3.Connection, ev: dict[str, Any], window_s: int = 120,
             if dist <= NEAR_RADIUS or same_zone:
                 neighbours.append({"resource_type": a["resource_type"], "resource_id": a["resource_id"], "distance": round(dist, 3), "same_zone": same_zone})
     else:
-        notes.append({"code": "unplaced", "text": "הפריט אינו מוצב על תוכנית קומה; ההשוואה לפי זמן בלבד, מול כל החיישנים הנעקבים."})
+        notes.append({"code": "unplaced", "text": note("correlation.unplaced")})
     entity_ids = [n["resource_id"] for n in neighbours if n["resource_type"] == "ha_entity"]
     if subject["kind"] == "entity":
         entity_ids.insert(0, subject["id"])
@@ -456,11 +457,11 @@ def correlate(conn: sqlite3.Connection, ev: dict[str, Any], window_s: int = 120,
                 "distance": dist_of.get(r["entity_id"], {}).get("distance"), "same_zone": dist_of.get(r["entity_id"], {}).get("same_zone", False),
             })
             if missing:
-                notes.append({"code": "missing_state", "text": f"{r['name'] or r['entity_id']}: אין מצב ידוע כרגע ({r['state'] or 'ללא מצב'}); היעדר אירוע מחיישן זה אינו הוכחה שדבר לא קרה."})
+                notes.append({"code": "missing_state", "text": note("correlation.missing_state", name=r["name"] or r["entity_id"], state=r["state"] or note("correlation.no_state"))})
         if anchor is None:
             entity_ids = [e["entity_id"] for e in entities]
     elif not include_entities:
-        notes.append({"code": "entities_hidden", "text": "אין הרשאה לקרוא מצבי התקנים; מוצגים אירועי מצלמות בלבד."})
+        notes.append({"code": "entities_hidden", "text": note("correlation.entities_hidden")})
         entity_ids = []
     links: list[dict[str, Any]] = []
     if entity_ids:
@@ -580,12 +581,12 @@ def suggest_route(conn: sqlite3.Connection, ev: dict[str, Any], window_s: int = 
     out: dict[str, Any] = {"event_id": ev["id"], "hypothetical": True, "spatial": False, "subject": None, "location": None, "window": {"from": lo, "to": hi}, "suggestions": [], "notes": [], "policy": ROUTE_POLICY}
     names = {r["id"]: (r["alias"] or r["name_source"] or f"ערוץ {r['channel']}") for r in conn.execute("SELECT id, alias, name_source, channel FROM cameras").fetchall()}
     if not ev.get("camera_id"):
-        out["notes"].append("אירוע ללא מצלמה; אין נקודת מוצא למסלול.")
+        out["notes"].append(note("correlation.route_no_camera"))
         return out
     out["subject"] = {"camera_id": ev["camera_id"], "name": names.get(ev["camera_id"], ev["camera_id"]), "zone": None}
     anchor = _anchor(conn, "camera", ev["camera_id"])
     if anchor is None:
-        out["notes"].append("המצלמה אינה מוצבת על תוכנית קומה; אין טופולוגיה להציע ממנה.")
+        out["notes"].append(note("correlation.route_camera_unplaced"))
         return out
     out["spatial"] = True
     out["location"] = {"floor_id": anchor["floor_id"], "floor_name": anchor["floor_name"], "building_name": anchor["building_name"]}
@@ -681,13 +682,13 @@ def suggest_route(conn: sqlite3.Connection, ev: dict[str, Any], window_s: int = 
                 out["suggestions"][out["suggestions"].index(prev)] = cand
     out["suggestions"].sort(key=lambda s_: (RELATION_RANK[s_["relation"]], s_["distance"]))
     if not zones:
-        out["notes"].append("אין חדרים או אזורים מוגדרים בקומה; ההצעה לפי מרחק בלבד.")
+        out["notes"].append(note("correlation.route_no_zones"))
     if not connectors:
-        out["notes"].append("אין מעברי קומה (מדרגות, מעליות) מקושרים בתוכנית הקומה; ההצעה נשארת באותה קומה.")
+        out["notes"].append(note("correlation.route_no_connectors"))
     elif not reachable:
-        out["notes"].append("מעברי הקומה בתוכנית רחוקים מהמצלמה; ההצעה נשארת באותה קומה.")
+        out["notes"].append(note("correlation.route_connectors_far"))
     elif any(not cx["twin_published"] for cx, _d in reachable):
-        out["notes"].append("לחלק ממעברי הקומה אין תאום מפורסם בקומה השנייה; מיקומו שם הונח לפי אותה מסגרת תוכנית.")
+        out["notes"].append(note("correlation.route_twin_unpublished"))
     if not out["suggestions"]:
-        out["notes"].append("אין מצלמות נוספות בסביבה על התוכנית.")
+        out["notes"].append(note("correlation.route_no_cameras"))
     return out

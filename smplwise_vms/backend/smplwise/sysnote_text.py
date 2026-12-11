@@ -244,4 +244,61 @@ NOTES: dict[str, tuple[str, str]] = {
                           "The readings are cumulative meter readings actually measured; the usage of each meter is the closing reading minus the "
                           "opening reading."),
     "bill.pdf_previous": ("צריכה בתקופה הקודמת: {kwh} קוט״ש.", "Usage in the previous period: {kwh} kWh."),
+
+    # ---------------------------------------------------------------- notes computed per request (I18N-SYSNOTES-2631; never stored)
+    # Each answer is rendered in the reader's language by its route (i18n.localize_for); a cached answer keeps the notes (their value is
+    # the Hebrew) and is never changed in place.
+    # services/correlation.correlate: GET /events/{id}/correlation
+    "correlation.delayed_clock": ("האירוע התקבל {seconds} שניות אחרי זמן ההתרחשות שדווח; ייתכן שעון מכשיר לא מסונכרן או עיכוב מסירה. חלון ההשוואה מבוסס על זמן ההתרחשות המדווח.",
+                                  "The event arrived {seconds} seconds after the reported time it happened; a device clock may be out of sync or the "
+                                  "delivery was delayed. The comparison window is based on the reported time of the event."),
+    "correlation.unplaced": ("הפריט אינו מוצב על תוכנית קומה; ההשוואה לפי זמן בלבד, מול כל החיישנים הנעקבים.",
+                             "The item is not placed on a floor plan; the comparison is by time only, against every tracked sensor."),
+    "correlation.missing_state": ("{name}: אין מצב ידוע כרגע ({state}); היעדר אירוע מחיישן זה אינו הוכחה שדבר לא קרה.",
+                                  "{name}: no known state right now ({state}); the lack of an event from this sensor does not prove that nothing happened."),
+    "correlation.no_state": ("ללא מצב", "no state"),
+    "correlation.entities_hidden": ("אין הרשאה לקרוא מצבי התקנים; מוצגים אירועי מצלמות בלבד.",
+                                    "No permission to read device states; only camera events are shown."),
+    # services/correlation.suggest_route: GET /events/{id}/route
+    "correlation.route_no_camera": ("אירוע ללא מצלמה; אין נקודת מוצא למסלול.", "An event without a camera; there is no starting point for a route."),
+    "correlation.route_camera_unplaced": ("המצלמה אינה מוצבת על תוכנית קומה; אין טופולוגיה להציע ממנה.",
+                                          "The camera is not placed on a floor plan; there is no layout to suggest from."),
+    "correlation.route_no_zones": ("אין חדרים או אזורים מוגדרים בקומה; ההצעה לפי מרחק בלבד.",
+                                   "No rooms or areas are defined on the floor; the suggestion is by distance only."),
+    "correlation.route_no_connectors": ("אין מעברי קומה (מדרגות, מעליות) מקושרים בתוכנית הקומה; ההצעה נשארת באותה קומה.",
+                                        "No inter-floor connectors (stairs, elevators) are linked on the floor plan; the suggestion stays on the same floor."),
+    "correlation.route_connectors_far": ("מעברי הקומה בתוכנית רחוקים מהמצלמה; ההצעה נשארת באותה קומה.",
+                                         "The inter-floor connectors on the plan are far from the camera; the suggestion stays on the same floor."),
+    "correlation.route_twin_unpublished": ("לחלק ממעברי הקומה אין תאום מפורסם בקומה השנייה; מיקומו שם הונח לפי אותה מסגרת תוכנית.",
+                                           "Some inter-floor connectors have no published twin on the other floor; their position there was taken from the "
+                                           "same plan frame."),
+    "correlation.route_no_cameras": ("אין מצלמות נוספות בסביבה על התוכנית.", "There are no other cameras nearby on the plan."),
+    # routers/events.py: GET /events/facets - the notes, and the reason a search field has no data (TYPE_REASON)
+    "events.no_device_events": ("אין אירועי חיישני התקנים בתקופה: או שתשתית המערכת לא מחוברת, או שאין חיישני דלת / תנועה / מנעולים שהשתנו",
+                                "No device sensor events in the period: either the system's infrastructure is not connected, or no door / motion / "
+                                "lock sensors changed"),
+    "events.no_camera_placed": ("אף מצלמה לא מוצבת על תוכנית: חיפוש לפי מקום אינו אפשרי עד שמציבים מצלמות בעורך התוכנית",
+                                "No camera is placed on a floor plan: searching by place is not possible until cameras are placed in the plan editor"),
+    "events.reason.person": ("ה־NVR לא שלח אירוע זיהוי אדם ב־{days} הימים האחרונים; דורש אירועים חכמים (VCA) במצלמה או ב־NVR",
+                             "The NVR sent no person detection event in the last {days} days; this needs smart events (VCA) in the camera or the NVR"),
+    "events.reason.vehicle": ("ה־NVR לא שלח אירוע זיהוי רכב ב־{days} הימים האחרונים; דורש אירועים חכמים (VCA) במצלמה או ב־NVR",
+                              "The NVR sent no vehicle detection event in the last {days} days; this needs smart events (VCA) in the camera or the NVR"),
+    "events.reason.line": ("ה־NVR לא שלח חציית קו ב־{days} הימים האחרונים; דורש הגדרת line crossing במצלמה",
+                           "The NVR sent no line crossing in the last {days} days; this needs line crossing set up in the camera"),
+    "events.reason.field": ("ה־NVR לא שלח חדירה לאזור ב־{days} הימים האחרונים; דורש הגדרת intrusion במצלמה",
+                            "The NVR sent no intrusion in the last {days} days; this needs intrusion set up in the camera"),
+    "events.reason.door": ("לא נרשמו מעברי מצב של חיישני דלת או מנעולים ב־{days} הימים האחרונים",
+                           "No state changes of door sensors or locks were recorded in the last {days} days"),
+    "events.reason.coverage_gap": ("לא נרשמו פערי כיסוי ב־{days} הימים האחרונים (זה טוב)", "No coverage gaps were recorded in the last {days} days (that is good)"),
+    "events.reason.other": ("סוג האירוע לא הופיע ב־{days} הימים האחרונים; המערכת מציגה רק סוגים שהמקורות שלה מפיקים בפועל",
+                            "This event type did not appear in the last {days} days; the system shows only the types its sources actually produce"),
+    # services/storage.LIMITS: GET /storage - the recorder's storage is read only
+    "storage.read_only": ("קריאה בלבד: אין format, אין RAID, אין מחיקת הקלטות ואין שינוי quota מתוך המערכת.",
+                          "Read only: no format, no RAID, no deleting recordings and no quota change from the system."),
+    "storage.writes_need_proof": ("שינוי מצב הקלטה, pre/post או quota דורש תמיכה מוכחת ב־ISAPI של הדגם, diff, אישור ותוכנית חזרה (לא בפיילוט).",
+                                  "Changing the recording mode, pre/post or quota needs proven ISAPI support of the model, a diff, an approval and a "
+                                  "rollback plan (not in the pilot)."),
+    "storage.quota_403": ("ISAPI ContentMgmt/Storage/quota ו־System/Video/inputs/…/overwrite מחזירים 403 ב־NVR של המעבדה (KNOWN_QUIRKS S9): מדיניות הדריסה אינה נקראת.",
+                          "ISAPI ContentMgmt/Storage/quota and System/Video/inputs/…/overwrite answer 403 on the lab NVR (KNOWN_QUIRKS S9): the "
+                          "overwrite policy is not read."),
 }
