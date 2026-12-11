@@ -217,6 +217,11 @@ def test_a_relay_that_did_not_come_back_to_rest_is_never_the_plain_success_line(
             assert intercom_sync.release_level(got) == "relay_not_restored", (outcome, facts)
             note = intercom_sync.release_note(got)
             assert note.startswith("הפקודה התקבלה בעמדה, אך הממסר לא נקרא שוב במצב מנוחה") and "בדקו שהדלת נעולה" in note, note
+    # a catalogue note (the system-notes ratchet): the Hebrew above, and its English for an English reader
+    from smplwise.i18n import localize
+
+    en = localize(intercom_sync.RELEASE_NOTES["relay_not_restored"], "en")
+    assert "did not read back at rest" in en and "check that the door is locked" in en and "opened" not in en.replace("actually opened", "")
     # what is NOT a relay left energised: agreeing samples, a sample missing with `returned` unknown, no acknowledgement reported
     for facts, level in (({**ack}, "accepted"), ({**ack, "relay_state_after": None, "relay_returned_to_initial_state": None}, "accepted"),
                          ({**ack, "station_acknowledged": None, "relay_state_after": 1, "relay_returned_to_initial_state": False}, "received")):

@@ -179,4 +179,9 @@ NOTES: dict[str, tuple[str, str]] = {
     "offbox.gdrive_api_disabled": ("Google Drive API לא הופעל בפרויקט ב־Google Cloud", "The Google Drive API is not enabled in the Google Cloud project"),
     "offbox.remote_error": ("תשובה לא צפויה מהיעד", "An unexpected answer from the destination"),
     "offbox.transfer_error": ("שגיאה בהעברה", "Transfer error"),
+    # ---------------------------------------------------------------- a door release's note (services/intercom_sync.RELEASE_NOTES)
+    # REVIEW-FIXES-2631 (review 2630 M1): the station acknowledged the release, but its relay did not read back at rest
+    "door.relay_not_restored": ("הפקודה התקבלה בעמדה, אך הממסר לא נקרא שוב במצב מנוחה: בדקו שהדלת נעולה. זה אינו אישור שהדלת נפתחה בפועל.",
+                                "The station accepted the command, but the relay did not read back at rest: check that the door is locked. "
+                                "This does not confirm that the door actually opened."),
 }

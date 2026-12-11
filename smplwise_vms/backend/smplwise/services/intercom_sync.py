@@ -82,6 +82,7 @@ from . import ha_client, intercom_client
 from .intercom_client import IntercomError
 from .wiskey_feed_session import FeedSession
 from ..error_text import tpl
+from ..sysnote import note as _sysnote
 
 log = logging.getLogger("smplwise.intercom")
 
@@ -606,12 +607,13 @@ def release_level(release: Any) -> str:
 # The release route's `note`, by level. None says the door opened: an acknowledged command and a relay read back in its initial state
 # are not a door that moved (that needs a verified door sensor or someone on site). `received` is the older neutral note (the signed
 # transport's too): WisKey accepted the command; the station's acknowledgement is not known. `relay_not_restored` (review 2630 M1): the
-# one fact that signals an unsafe state is said, not dropped.
+# one fact that signals an unsafe state is said, not dropped - a catalogue note (smplwise/sysnote_text.py `door.relay_not_restored`, its
+# value the Hebrew, with its English), as the system-notes ratchet asks of every new note.
 RELEASE_NOTES = {
     "received": "WisKey קיבל את הפקודה. זה אינו אישור שהדלת נפתחה בפועל.",
     "accepted": "הפקודה התקבלה בעמדה. זה אינו אישור שהדלת נפתחה בפועל.",
     "completed": "הפקודה התקבלה בעמדה והושלמה: מצב הממסר נקרא לפני הפעימה ואחריה, והממסר חזר למצבו ההתחלתי. זה אינו אישור שהדלת נפתחה בפועל.",
-    "relay_not_restored": "הפקודה התקבלה בעמדה, אך הממסר לא נקרא שוב במצב מנוחה: בדקו שהדלת נעולה. זה אינו אישור שהדלת נפתחה בפועל.",
+    "relay_not_restored": _sysnote("door.relay_not_restored"),
 }
 
 
