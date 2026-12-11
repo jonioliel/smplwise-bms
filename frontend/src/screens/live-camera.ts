@@ -1547,7 +1547,7 @@ export class LiveCamera extends LitElement {
     const source = this.renderSource(cam);
     const rec = recorderActions(cam);
     const phone = this.phone.matches;
-    return html`<sw-drawer ?open=${this.gear} ?modal=${phone} heading=${tr('הגדרות מצלמה')} subheading=${cam.name} data-camera-drawer @close=${() => (this.gear = false)}>
+    return html`<sw-drawer ?open=${this.gear} ?modal=${phone} heading=${tr('הגדרות מצלמה')} subheading=${cam.name} data-camera-drawer @close=${(e: Event) => { if (e.target === e.currentTarget) this.gear = false; }}>
       ${this.gear
         ? html`<div class="dbody" data-camera-settings-body>
         <dl class="facts" data-camera-facts>
