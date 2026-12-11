@@ -49,7 +49,22 @@ from pathlib import Path
 from typing import Any, Callable, Iterable, Iterator, Mapping, TypeVar
 
 MIGRATIONS_DIR = Path(__file__).parent / "migrations"
-GUARDED_MIGRATIONS = ("0036", "0037")  # verified by their objects at start-up, whatever schema_migrations says (Database.ensure_migration_objects)
+# verified by their objects at start-up, whatever schema_migrations says (Database.ensure_migration_objects); a column one of them adds
+# that is already there is not added again (Database.migrate). Review 2630 M4: 0232 / 0233 - the system note keys were 0232 on their
+# pilot branch (0233 at integration, 0232 is the camera rooms), so a database that ran the pilot records 232 without camera_rooms
+GUARDED_MIGRATIONS = ("0036", "0037", "0232", "0233")
+# one `ALTER TABLE <t> ADD COLUMN <c> ...;` statement of a migration file (its table and column)
+_ADD_COLUMN = re.compile(r"^ALTER TABLE (\w+) ADD COLUMN (\w+)[^;]*;", re.M)
+
+
+def _columns(conn: sqlite3.Connection, table: str) -> set[str]:
+    return {r[1] for r in conn.execute(f"PRAGMA table_info({table})").fetchall()}  # `table`: a \w+ name from a migration file
+
+
+def _without_present_columns(conn: sqlite3.Connection, sql: str) -> str:
+    """A guarded migration without its `ADD COLUMN` statements whose column is already there (review 2630 M4: a database that ran the
+    same content under another number) - the rest of it runs as written."""
+    return _ADD_COLUMN.sub(lambda m: "" if m.group(2) in _columns(conn, m.group(1)) else m.group(0), sql)
 BUSY_TIMEOUT_S = 10.0  # how long a writer waits for the write lock before "database is locked"
 BUSY_SHORTEN_SLACK_MS = 50  # a gate-queue wait shorter than this does not shorten SQLite's own busy wait (_begin_immediate)
 SLOW_HOLD_S = float(os.environ.get("SW_DB_SLOW_HOLD_S", "3"))  # a longer write-lock hold is logged with its holder
@@ -1026,6 +1041,8 @@ class Database:
                 # executescript() commits any open transaction first, so the migration carries its own
                 # BEGIN/COMMIT and records itself inside the same transaction.
                 sql = file.read_text(encoding="utf-8")
+                if file.name[:4] in GUARDED_MIGRATIONS:  # review 2630 M4: another numbering may have added the column already
+                    sql = _without_present_columns(conn, sql)
                 conn.executescript(f"BEGIN;\n{sql}\nINSERT INTO schema_migrations(version, applied_at) VALUES({version}, '{now_iso()}');\nCOMMIT;")
                 applied.append(version)
         finally:
@@ -1039,7 +1056,8 @@ class Database:
         recorded 0036 / 0037 in schema_migrations from another numbering never runs ours, yet the alarm tables,
         `ha_entities.config_entry_id` and `user_prefs` must exist whatever the table of applied versions says. Checks the
         objects themselves and creates what is missing (idempotent: CREATE TABLE IF NOT EXISTS, the column only when
-        absent); returns what it created, which the caller logs as a warning. Run after `migrate()`."""
+        absent); returns what it created, which the caller logs as a warning. Run after `migrate()`. Review 2630 M4: 0232 / 0233 too
+        (camera_rooms; the three system-note key columns) - and every guarded `ADD COLUMN` the same way 0036's was."""
         added: list[str] = []
         conn = self._open()
         try:
@@ -1049,16 +1067,20 @@ class Database:
                 for file in sorted(MIGRATIONS_DIR.glob(f"{prefix}_*.sql")):
                     sql = file.read_text(encoding="utf-8")
                     missing = [t for t in re.findall(r"^CREATE TABLE (?:IF NOT EXISTS )?(\w+)", sql, flags=re.M) if t not in tables]
-                    if not missing:
+                    if missing:
+                        body = re.sub(r"^ALTER TABLE .*?;", "", sql, flags=re.M | re.S)  # the column is checked below
+                        body = re.sub(r"^CREATE (TABLE|INDEX) (?!IF NOT EXISTS)", r"CREATE \1 IF NOT EXISTS ", body, flags=re.M)
+                        conn.executescript(body)
+                        added.extend(missing)
+                        tables.update(missing)
+                    # only when the migration is recorded as applied: on a database below it the migration itself adds the column
+                    if int(file.name.split("_", 1)[0]) not in recorded:
                         continue
-                    body = re.sub(r"^ALTER TABLE .*?;", "", sql, flags=re.M | re.S)  # the column is checked below
-                    body = re.sub(r"^CREATE (TABLE|INDEX) (?!IF NOT EXISTS)", r"CREATE \1 IF NOT EXISTS ", body, flags=re.M)
-                    conn.executescript(body)
-                    added.extend(missing)
-            # only when 0036 is recorded as applied: on a database below 0036 the migration itself adds the column
-            if 36 in recorded and "ha_entities" in tables and "config_entry_id" not in {r[1] for r in conn.execute("PRAGMA table_info(ha_entities)").fetchall()}:
-                conn.execute("ALTER TABLE ha_entities ADD COLUMN config_entry_id TEXT")
-                added.append("ha_entities.config_entry_id")
+                    for m in _ADD_COLUMN.finditer(sql):
+                        table, column = m.group(1), m.group(2)
+                        if table in tables and column not in _columns(conn, table):
+                            conn.execute(m.group(0).rstrip(";"))
+                            added.append(f"{table}.{column}")
         finally:
             conn.close()
         if added:

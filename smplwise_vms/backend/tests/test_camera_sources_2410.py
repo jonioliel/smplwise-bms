@@ -496,6 +496,20 @@ def test_removing_a_camera_without_a_recorder(world):
     assert audit_rows(world.app, "camera.standalone.delete")[-1]["decision"] == "allowed"
 
 
+def test_review_2630_l6_removing_a_camera_forgets_the_room_chosen_for_it(world):
+    """Review 2630 L6: a removed camera's manual room (camera_rooms, WALL-ROOMS-2630) went with nothing - a camera added again under the
+    same id inherited it. Its row goes with the camera."""
+    cam = add_standalone(world).json()
+    other = add_standalone(world, name="שער אחורי", main=MAIN.replace("/101", "/201"), sub=SUB.replace("/102", "/202")).json()
+    for cid in (cam["id"], other["id"]):
+        assert world.c.put(f"{API}/cameras/{cid}/room", json={"area_id": None}).status_code == 200
+    with world.app.state.db.connection(mode="read") as conn:
+        assert {r[0] for r in conn.execute("SELECT camera_id FROM camera_rooms")} == {cam["id"], other["id"]}
+    assert world.c.delete(f"{API}/cameras/standalone/{cam['id']}").status_code == 200
+    with world.app.state.db.connection(mode="read") as conn:
+        assert {r[0] for r in conn.execute("SELECT camera_id FROM camera_rooms")} == {other["id"]}, "only the removed camera's room"
+
+
 def test_a_camera_without_a_recorder_is_offered_to_the_area_camera_cards(world):
     cam = add_standalone(world).json()
     world.app.state.settings = replace(world.s, ha_url="http://ha.local:8123", ha_token="t")
