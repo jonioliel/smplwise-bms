@@ -1,8 +1,8 @@
 {
  "note": "I18N-SYSNOTES-2630: written by `py -3.12 scripts/i18n_system_notes.py --ratchet` (it only lowers); read by smplwise_vms/backend/tests/test_i18n_sysnotes_2630.py",
- "total": 43,
+ "total": 46,
  "byKind": {
-  "constant": 4,
+  "constant": 7,
   "list": 28,
   "params": 11
  },
@@ -14,6 +14,7 @@
   "services/bundle.py": 1,
   "services/correlation.py": 4,
   "services/energy_billing.py": 10,
+  "services/intercom_sync.py": 3,
   "services/notify_sources.py": 7,
   "services/signing.py": 1,
   "services/storage.py": 3,

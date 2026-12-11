@@ -45,6 +45,10 @@ rules' 5 note templates keep their Hebrew constants and get their English beside
 
 ### 1b. Left Hebrew (43 counted sites, the ratchet baseline `docs/i18n/SYSNOTES_RATCHET.json`)
 
+- RELEASE-2630-ALL (11.12): the train raised the ratchet to 46 (`--ratchet --allow-raise`): `services/intercom_sync.py` 3 - the
+  release route's `RELEASE_NOTES` (received / accepted / completed) of `AKUVOX-UNLOCK-2621`, which this row was cut before. They are
+  answer texts computed per request and not stored (the same class as `correlation.py` / `events.py` / `storage.py` below); the
+  screens word the door answer themselves (`DOOR-RESULT-2630`, `api/door-result.ts`). Converting them is a later row.
 - Billing notes: `energy_billing.py` 10, `water_billing.py` 7, `bill_pdf_engine.py` 2. These are notes printed on a tenant's bill (PDF
   and stored bill document). They are a billing-document wording question, not an interface one (open question 1).
 - Notes computed per request and not stored: `correlation.py` 4, `routers/events.py` 2, `storage.py` 3. These are answer texts, like
