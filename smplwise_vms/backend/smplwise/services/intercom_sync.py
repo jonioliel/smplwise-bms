@@ -570,27 +570,43 @@ def release_outcome(reported: Any, facts: dict[str, Any] | None) -> str:
     return "completed" if reported == "completed" and agree else "accepted"
 
 
+def relay_not_restored(facts: Any) -> bool:
+    """Review 2630 M1: the station acknowledged the release, but its relay did NOT read back at rest - WisKey says it did not return to its
+    initial state, or both samples are known and differ (a stuck relay, a hold-open mode, a wrong relay level commissioned). The command
+    was accepted; the door may be standing unlocked. Only facts of the right type count (a relay state is the int 0 / 1, never True)."""
+    if not isinstance(facts, dict) or facts.get("station_acknowledged") is not True:
+        return False
+    before, after = _relay_state(facts.get("relay_state_before")), _relay_state(facts.get("relay_state_after"))
+    return facts.get("relay_returned_to_initial_state") is False or (before is not None and after is not None and before != after)
+
+
 def release_level(release: Any) -> str:
-    """How a projected release reads: `completed`, `accepted` (no outcome at all reads `accepted`), or `received` - review H1: the
+    """How a projected release reads: `completed`, `accepted` (no outcome at all reads `accepted`), `received` - review H1: the
     answer carried relay facts whose `station_acknowledged` is not `true` (null: not reported), so only WisKey's acceptance is known and
-    the older neutral wording is kept. The screens word it the same way (frontend/src/screens/wiskey-stations-actions.ts releaseLevel)."""
+    the older neutral wording is kept - or `relay_not_restored` (review 2630 M1): acknowledged, but the relay did not read back at rest
+    (relay_not_restored) - amber "check that the door is locked" on every door surface, never the plain success line. The screens word it
+    the same way (frontend/src/api/door-result.ts doorLevel, frontend/src/screens/wiskey-stations-actions.ts releaseLevel)."""
     if not isinstance(release, dict):
         return "accepted"
-    if release.get("outcome") == "completed":
-        return "completed"
     facts = release.get("verification")
     if isinstance(facts, dict) and facts.get("station_acknowledged") is not True:
         return "received"
+    if relay_not_restored(facts):
+        return "relay_not_restored"
+    if release.get("outcome") == "completed":
+        return "completed"
     return "accepted"
 
 
 # The release route's `note`, by level. None says the door opened: an acknowledged command and a relay read back in its initial state
 # are not a door that moved (that needs a verified door sensor or someone on site). `received` is the older neutral note (the signed
-# transport's too): WisKey accepted the command; the station's acknowledgement is not known.
+# transport's too): WisKey accepted the command; the station's acknowledgement is not known. `relay_not_restored` (review 2630 M1): the
+# one fact that signals an unsafe state is said, not dropped.
 RELEASE_NOTES = {
     "received": "WisKey קיבל את הפקודה. זה אינו אישור שהדלת נפתחה בפועל.",
     "accepted": "הפקודה התקבלה בעמדה. זה אינו אישור שהדלת נפתחה בפועל.",
     "completed": "הפקודה התקבלה בעמדה והושלמה: מצב הממסר נקרא לפני הפעימה ואחריה, והממסר חזר למצבו ההתחלתי. זה אינו אישור שהדלת נפתחה בפועל.",
+    "relay_not_restored": "הפקודה התקבלה בעמדה, אך הממסר לא נקרא שוב במצב מנוחה: בדקו שהדלת נעולה. זה אינו אישור שהדלת נפתחה בפועל.",
 }
 
 

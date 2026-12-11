@@ -51,7 +51,7 @@ test('the fixture covers success with and without facts, the pre-send refusals a
   for (const n of ['akuvox_success_completed', 'akuvox_success_without_facts', 'akuvox_firmware_refused', 'akuvox_unknown_release_unconfirmed', 'hikvision_success']) {
     expect(names).toContain(n);
   }
-  expect(new Set(ANSWERS.filter(([, a]) => a.status === 200).map(([, a]) => a.level))).toEqual(new Set(['accepted', 'completed', 'received']));
+  expect(new Set(ANSWERS.filter(([, a]) => a.status === 200).map(([, a]) => a.level))).toEqual(new Set(['accepted', 'completed', 'received', 'relay_not_restored']));
   // review H1: `release_unconfirmed` as an outcome, an undocumented outcome and a station that did not acknowledge are unknown, never green
   for (const n of ['akuvox_unknown_outcome_release_unconfirmed', 'akuvox_unknown_outcome_not_documented', 'akuvox_unknown_outcome_unrecognized_string',
     'akuvox_unknown_station_not_acknowledged', 'akuvox_unknown_not_acknowledged_without_outcome']) {
@@ -61,16 +61,25 @@ test('the fixture covers success with and without facts, the pre-send refusals a
   expect(ANSWERS.filter(([, a]) => a.body.details?.outcome === 'refused').length).toBeGreaterThanOrEqual(8);
 });
 
+const WORDS: Record<ReleaseLevel, 'completedAt' | 'receivedAt' | 'sentAt' | 'notRestoredAt'> = {
+  completed: 'completedAt', received: 'receivedAt', accepted: 'sentAt', relay_not_restored: 'notRestoredAt',
+};
+
 test('the browser reads every success answer at the backend\'s level, and never as "opened"', () => {
   for (const [name, a] of ANSWERS.filter(([, x]) => x.status === 200)) {
     expect(releaseLevel(a.body), name).toBe(a.level);
-    const want = a.level === 'completed' ? heStationsText.door.completedAt : a.level === 'received' ? heStationsText.door.receivedAt : heStationsText.door.sentAt;
+    const want = heStationsText.door[WORDS[a.level!]];
     expect(releaseText(a.body, '08:21', heStationsText), name).toBe(fill(want, { at: '08:21' }));
     for (const text of [heStationsText, enStationsText]) expect(releaseText(a.body, '08:21', text), name).not.toMatch(/נפתח|נפתחה|opened/i);
   }
   // a Hikvision answer and an answer whose facts do not show more read exactly like before: the station accepted the command
   expect(releaseText(FIXTURE.answers.hikvision_success.body, '08:21', heStationsText)).toBe('פתיחה נשלחה · הפקודה התקבלה בעמדה · 08:21');
-  expect(releaseText(FIXTURE.answers.akuvox_success_completed_contradicted.body, '08:21', enStationsText)).toBe('Open sent · the station accepted the command · 08:21');
+  expect(releaseText(FIXTURE.answers.akuvox_success_accepted_inconclusive.body, '08:21', enStationsText)).toBe('Open sent · the station accepted the command · 08:21');
+  // review 2630 M1: the relay did not read back at rest - said, not dropped
+  expect(releaseText(FIXTURE.answers.akuvox_success_completed_contradicted.body, '08:21', heStationsText))
+    .toBe('פתיחה נשלחה · הפקודה התקבלה בעמדה, אך הממסר לא נקרא שוב במצב מנוחה · בדקו שהדלת נעולה · 08:21');
+  expect(releaseText(FIXTURE.answers.akuvox_success_completed_contradicted.body, '08:21', enStationsText))
+    .toBe('Open sent · the station accepted the command, but the relay did not read back at rest · check that the door is locked · 08:21');
   expect(releaseText(FIXTURE.answers.akuvox_success_completed.body, '08:21', heStationsText))
     .toBe('פתיחה נשלחה · הפקודה התקבלה בעמדה והושלמה: הממסר נקרא שוב במצבו ההתחלתי · 08:21');
   // review H1: the station's acknowledgement not reported - the older neutral wording, not "the station accepted"
@@ -95,7 +104,9 @@ test('the stations screen: one request per confirmation, worded by the answer; r
     expect(h.releases, name).toEqual([['lobby', 1]]);
     const result = h.actions.results.lobby;
     if (a.status === 200) {
-      expect(result, name).toMatchObject({ tone: 'ok', text: releaseText(a.body, '08:21') });
+      // review 2630 M1: a relay not back at rest is amber (and, being a success, holds nothing)
+      expect(result, name).toMatchObject({ tone: a.level === 'relay_not_restored' ? 'warn' : 'ok', text: releaseText(a.body, '08:21') });
+      expect(h.actions.isHeld('lobby/1'), name).toBe(false);
       continue;
     }
     const outcome = a.body.details?.outcome;
@@ -123,11 +134,12 @@ test('the pre-send refusals (the firmware among them) are refusals, never "outco
 
 test('the new texts keep the screen\'s copy rules in both languages', () => {
   for (const text of [heStationsText, enStationsText]) {
-    for (const s of [text.door.sent, text.door.sentAt, text.door.completedAt, text.door.receivedAt]) {
+    for (const s of [text.door.sent, text.door.sentAt, text.door.completedAt, text.door.receivedAt, text.door.notRestoredAt]) {
       expect(s).not.toMatch(/wiskey|home assistant|hikvision|akuvox|נפתח|opened/i);
     }
     expect([...text.door.completedAt.matchAll(/\{(\w+)\}/g)].map((m) => m[1])).toEqual(['at']);
     expect([...text.door.receivedAt.matchAll(/\{(\w+)\}/g)].map((m) => m[1])).toEqual(['at']);
+    expect([...text.door.notRestoredAt.matchAll(/\{(\w+)\}/g)].map((m) => m[1])).toEqual(['at']);
   }
   expect(heStationsText.door.sentAt).toContain('הפקודה התקבלה בעמדה');
   expect(heStationsText.door.completedAt).toContain('הושלמה');

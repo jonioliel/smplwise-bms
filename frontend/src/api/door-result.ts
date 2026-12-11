@@ -17,22 +17,26 @@
  *   received  - relay facts without the station's acknowledgement (AKUVOX-UNLOCK-2621 review H1), or a success that carries no
  *               `release` at all (an older add-on, a repeated tile click answered from its record): only "the command was received",
  *               in a neutral tone (never the success colour).
+ *   relay_not_restored - (review 2630 M1) the station acknowledged it, but the relay did not read back at rest (WisKey says it did not
+ *               return to its initial state, or both samples are known and differ): "accepted, but the relay did not read back at rest -
+ *               check that the door is locked", amber (`warn`) - a success of the request, never the success colour.
  *   refused / not_sent - nothing was sent, or the station refused it: the backend's own sentence (the mapped reason), red.
  *   unknown   - anything else (a 504 "outcome unknown", a dropped connection, a proxy error): amber, never green, "check on site
  *               before sending again"; the backend holds the relay for `retry_after_s`.
  *
- * Each level never claims more than the stations screen's `releaseLevel` for the same answer: `completed` also needs the facts on the
- * answer (the backend never sends it without them - an answer that did would read `accepted`).
+ * The stations screen's `releaseLevel` is this `doorLevel` (REVIEW-FIXES-2631): `completed` also needs the facts on the answer (the
+ * backend never sends it without them - an answer that did would read `accepted`).
  */
 import { ApiError, describeError } from './client';
 import { actionOutcome } from './intercom';
 import { physicalOutcome } from './physical-outcome';
 import { tr } from '../i18n/msg/api-devices';
 
-export type DoorLevel = 'completed' | 'accepted' | 'received';
+export type DoorLevel = 'completed' | 'accepted' | 'received' | 'relay_not_restored';
 export type DoorOutcome = DoorLevel | 'refused' | 'not_sent' | 'unknown';
 /** The stations screen's tones: `ok` (a success line: accepted / completed), `info` (neutral, never the success colour: `received` -
- * AKUVOX-UNLOCK-2621 review H1, "the command was received" only), `warn` (amber: unknown), `err` (red: refused / not sent). */
+ * AKUVOX-UNLOCK-2621 review H1, "the command was received" only), `warn` (amber: unknown, and a success whose relay did not read back at
+ * rest - `relay_not_restored`, review 2630 M1), `err` (red: refused / not sent). */
 export type DoorTone = 'ok' | 'info' | 'warn' | 'err';
 
 export interface DoorResult {
@@ -48,6 +52,17 @@ export const DOOR_HOLD_FALLBACK_MS = 70_000;
 
 const obj = (v: unknown): Record<string, unknown> | null => (v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
 
+/** A relay state as WisKey reports it: the station's raw status 0 or 1 (services/intercom_sync.py _relay_state). */
+const relayState = (v: unknown): number | null => (v === 0 || v === 1 ? v : null);
+
+/** Review 2630 M1 (services/intercom_sync.py relay_not_restored): the station acknowledged, but the relay did not read back at rest. */
+function relayNotRestored(facts: Record<string, unknown>): boolean {
+  if (facts.station_acknowledged !== true) return false;
+  const before = relayState(facts.relay_state_before);
+  const after = relayState(facts.relay_state_after);
+  return facts.relay_returned_to_initial_state === false || (before !== null && after !== null && before !== after);
+}
+
 /** The level of a success answer's `release` (absent / not an object: `received`). */
 export function doorLevel(release: unknown): DoorLevel {
   const r = obj(release);
@@ -55,6 +70,7 @@ export function doorLevel(release: unknown): DoorLevel {
   const facts = obj(r.verification);
   if (facts) {
     if (facts.station_acknowledged !== true) return 'received';
+    if (relayNotRestored(facts)) return 'relay_not_restored';
     if (r.outcome === 'completed' && facts.relay_returned_to_initial_state === true) return 'completed';
     return 'accepted';
   }
@@ -65,7 +81,10 @@ const LEVEL_TEXT: Record<DoorLevel, () => string> = {
   completed: () => tr('פתיחה נשלחה · הפקודה התקבלה בעמדה והושלמה: הממסר נקרא שוב במצבו ההתחלתי'),
   accepted: () => tr('פתיחה נשלחה · הפקודה התקבלה בעמדה'),
   received: () => tr('פתיחה נשלחה · הפקודה התקבלה'),
+  relay_not_restored: () => tr('פתיחה נשלחה · הפקודה התקבלה בעמדה, אך הממסר לא נקרא שוב במצב מנוחה · בדקו שהדלת נעולה'),
 };
+
+const LEVEL_TONE: Record<DoorLevel, DoorTone> = { completed: 'ok', accepted: 'ok', received: 'info', relay_not_restored: 'warn' };
 
 /** The unknown line (the stations screen's `door.unknown`). */
 export const doorUnknownText = (): string => tr('לא ידוע אם הפתיחה בוצעה · בדקו במקום לפני שליחה חוזרת');
@@ -73,7 +92,7 @@ export const doorUnknownText = (): string => tr('לא ידוע אם הפתיחה
 /** A success answer (`{release, ...}` of either route), as the line to show. */
 export function doorSuccess(reply: unknown): DoorResult {
   const level = doorLevel(obj(reply)?.release);
-  return { outcome: level, tone: level === 'received' ? 'info' : 'ok', text: LEVEL_TEXT[level](), holdMs: 0 };
+  return { outcome: level, tone: LEVEL_TONE[level], text: LEVEL_TEXT[level](), holdMs: 0 };
 }
 
 function holdOf(err: unknown): number {

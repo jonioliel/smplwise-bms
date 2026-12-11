@@ -13,6 +13,7 @@
  * - nothing acts on a last-known copy (`live()` false): a stale screen is for reading.
  */
 import { ApiError, describeError } from '../api/client';
+import { doorLevel, type DoorLevel } from '../api/door-result';
 import { actionOutcome, type IntercomCallCommand, type IntercomCallResult, type IntercomTtsStatus } from '../api/intercom';
 import type { AccessStation } from '../api/access-stations';
 import { fill, ws, type StationsText } from '../i18n/wiskey-stations';
@@ -48,26 +49,29 @@ export function failure(err: unknown, text: StationsText = ws()): { tone: Tone; 
  * release_outcome / release_level). `accepted` - the station accepted the command (every Hikvision station; an Akuvox answer whose relay
  * facts do not show more); `completed` - the station acknowledged it and the relay read back in its initial state after the pulse;
  * `received` (review H1) - the answer carried relay facts without the station's acknowledgement (`station_acknowledged` not `true`), so
- * only the older neutral "the command was received" is said. None is "the door opened": a relay state is not a door that moved (only a
+ * only the older neutral "the command was received" is said; `relay_not_restored` (review 2630 M1) - acknowledged, but the relay did not
+ * read back at rest: amber, "check that the door is locked". None is "the door opened": a relay state is not a door that moved (only a
  * verified door sensor or someone on site shows that). An outcome short of these (`release_unconfirmed` ...) never reaches here: the
- * backend answers it as "outcome unknown". */
-export type ReleaseLevel = 'accepted' | 'completed' | 'received';
+ * backend answers it as "outcome unknown". REVIEW-FIXES-2631: the one rule of every door surface (api/door-result.ts doorLevel), so the
+ * stations screen and the tiles can never word the same answer differently. */
+export type ReleaseLevel = DoorLevel;
 
 export function releaseLevel(reply: unknown): ReleaseLevel {
-  const release = (reply as { release?: { outcome?: unknown; verification?: unknown } | null } | null | undefined)?.release;
-  if (release?.outcome === 'completed') return 'completed';
-  const facts = release?.verification;
-  if (facts !== null && typeof facts === 'object' && !Array.isArray(facts) && (facts as { station_acknowledged?: unknown }).station_acknowledged !== true) {
-    return 'received';
-  }
-  return 'accepted';
+  const release = (reply as { release?: unknown } | null | undefined)?.release;
+  if (release === null || typeof release !== 'object' || Array.isArray(release)) return 'accepted'; // (a success always carries one)
+  return doorLevel({ accepted: true, ...(release as Record<string, unknown>) });
 }
 
 /** The result line of a release the backend answered with success (`accepted: true`), worded by its level. */
 export function releaseText(reply: unknown, at: string, text: StationsText = ws()): string {
-  const level = releaseLevel(reply);
-  return fill(level === 'completed' ? text.door.completedAt : level === 'received' ? text.door.receivedAt : text.door.sentAt, { at });
+  const words: Record<ReleaseLevel, string> = {
+    completed: text.door.completedAt, accepted: text.door.sentAt, received: text.door.receivedAt, relay_not_restored: text.door.notRestoredAt,
+  };
+  return fill(words[releaseLevel(reply)], { at });
 }
+
+/** The tone of a release's success line: amber when the relay did not read back at rest (review 2630 M1). */
+const releaseTone = (reply: unknown): Tone => (releaseLevel(reply) === 'relay_not_restored' ? 'warn' : 'ok');
 
 /** Only what WisKey's answer says: the device acknowledgement and the call state observed afterwards. */
 export function callText(c: IntercomCallResult, text: StationsText = ws()): string {
@@ -187,7 +191,7 @@ export class StationActions {
       // a success reply always means `accepted: true` (anything else is raised as "outcome unknown" by the backend); AKUVOX-UNLOCK-2621:
       // the station's relay facts, when its answer carried them and they agree, word it as "completed" - never "opened"
       const reply = await this.deps.release(c.stationId, c.lock);
-      this.setResult(c.stationId, 'ok', releaseText(reply, this.deps.stamp()));
+      this.setResult(c.stationId, releaseTone(reply), releaseText(reply, this.deps.stamp()));
     } catch (err) {
       const f = failure(err);
       this.setResult(c.stationId, f.tone, f.unknown ? ws().door.unknown : f.text);

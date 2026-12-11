@@ -350,7 +350,7 @@ export class WiskeyOverview extends LitElement {
       // by what the answer says - accepted / completed / received (api/door-result.ts, the stations screen's words), never "opened"
       const r = doorSuccess(await releaseIntercomDoor(c.station.id, c.lock.physical_index));
       const at = timeText(new Date(), { seconds: true });
-      this.setResult(c.station.id, r.tone === 'info' ? 'info' : 'ok', `${r.text} · ${at}`, r.outcome);
+      this.setResult(c.station.id, r.tone, `${r.text} · ${at}`, r.outcome); // review 2630 M1: `warn` when the relay did not read back at rest
     } catch (err) {
       const f = failure(err);
       this.setResult(c.station.id, f.tone, f.text, doorFailure(err).outcome);

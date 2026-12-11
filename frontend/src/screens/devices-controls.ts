@@ -332,7 +332,8 @@ export class DeviceControls implements ReactiveController {
     const pending = all.find((c) => pendingVisible(c));
     if (pending) return html`<div class="cmd-status pending" data-cmd-status="pending" role="status"><span class="dot"></span>${tr('ממתין לאישור')}${pending.label ? ` · ${pending.label}` : ''}</div>`;
     const door = all.find((c) => c.door && c.phase !== 'pending')?.door; // DOOR-RESULT-2630
-    if (door) return html`<div class="cmd-status door ${door.tone}" data-cmd-status=${door.tone === 'ok' || door.tone === 'info' ? 'sent' : 'rolled_back'} data-door-outcome=${door.outcome} role="status">${door.text}</div>`;
+    // review 2630 M1: `relay_not_restored` was sent (and accepted) - amber, but not a rollback
+    if (door) return html`<div class="cmd-status door ${door.tone}" data-cmd-status=${door.tone === 'ok' || door.tone === 'info' || door.outcome === 'relay_not_restored' ? 'sent' : 'rolled_back'} data-door-outcome=${door.outcome} role="status">${door.text}</div>`;
     const rolled = pick('rolled_back');
     if (rolled) return html`<div class="rollback-note" data-rollback data-cmd-status="rolled_back" role="status">${rolled.label ? `${rolled.label}: ` : ''}${rolled.note}</div>`;
     const sent = pick('sent');

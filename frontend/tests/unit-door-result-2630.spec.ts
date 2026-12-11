@@ -16,7 +16,9 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 interface Answer { status: number; level?: DoorLevel; body: { release?: unknown; code?: string; details?: { outcome: string; wiskey_code: string } } }
 const FIXTURE = JSON.parse(fs.readFileSync(path.join(HERE, 'fixtures', 'akuvox_unlock_2621.json'), 'utf-8')) as { answers: Record<string, Answer> };
 const ANSWERS = Object.entries(FIXTURE.answers);
-const RANK: Record<DoorLevel, number> = { received: 0, accepted: 1, completed: 2 };
+// review 2630 M1: a relay that did not read back at rest is below every success line (amber, never green)
+const RANK: Record<DoorLevel, number> = { relay_not_restored: -1, received: 0, accepted: 1, completed: 2 };
+const TONE: Record<DoorLevel, string> = { relay_not_restored: 'warn', received: 'info', accepted: 'ok', completed: 'ok' };
 /** A success line never claims a moved door - in Hebrew or English. */
 const OPENED = /הדלת נפתחה|נפתחה בהצלחה|door (was |is )?opened|door opened|opened the door|unlocked/i;
 
@@ -30,8 +32,9 @@ test('every success vector reads at the backend\'s level or below - never above,
     const mine = doorLevel(a.body.release);
     expect(RANK[mine], name).toBeLessThanOrEqual(RANK[a.level!]);
     if (a.level === 'completed') expect(mine, name).toBe('completed');
+    if (a.level === 'relay_not_restored') expect(mine, name).toBe('relay_not_restored'); // M1: never read as a plain success
     const r = doorSuccess(a.body);
-    expect(r.tone, name).toBe(mine === 'received' ? 'info' : 'ok'); // "received" is neutral, never the success colour
+    expect(r.tone, name).toBe(TONE[mine]); // "received" is neutral, a relay not back at rest amber: never the success colour
     expect(r.text, name).not.toMatch(OPENED);
   }
 });
@@ -48,6 +51,32 @@ test('the levels: completed needs the facts, an unacknowledged station or no rel
   expect(doorLevel({ accepted: true, outcome: 'accepted', verification: { relay_state_before: 0 } })).toBe('received'); // acknowledgement absent
   expect(doorLevel({ accepted: true, outcome: 'completed', verification: { ...facts, station_acknowledged: null } })).toBe('received');
   for (const none of [undefined, null, 'yes', [], {}, { accepted: false }, { accepted: 'true' }]) expect(doorLevel(none)).toBe('received');
+});
+
+test('review 2630 M1: an acknowledged release whose relay did not read back at rest is amber "check the door", never green', () => {
+  const facts = { station_acknowledged: true, relay_state_before: 0, relay_state_after: 0, relay_returned_to_initial_state: true };
+  for (const v of [
+    { ...facts, relay_state_after: 1, relay_returned_to_initial_state: false }, // WisKey says it did not return
+    { ...facts, relay_state_before: null, relay_state_after: null, relay_returned_to_initial_state: false },
+    { ...facts, relay_state_after: 1 }, // WisKey's "returned" contradicted by its own samples
+    { ...facts, relay_state_before: 1, relay_state_after: 0, relay_returned_to_initial_state: null }, // a relay at rest at 1
+  ]) {
+    for (const outcome of ['accepted', 'completed']) {
+      expect(doorLevel({ accepted: true, outcome, verification: v }), JSON.stringify(v)).toBe('relay_not_restored');
+      const r = doorSuccess({ release: { accepted: true, outcome, verification: v } });
+      expect(r).toMatchObject({ outcome: 'relay_not_restored', tone: 'warn', holdMs: 0 });
+      expect(r.text).toBe('פתיחה נשלחה · הפקודה התקבלה בעמדה, אך הממסר לא נקרא שוב במצב מנוחה · בדקו שהדלת נעולה');
+      expect(r.text).not.toMatch(OPENED);
+    }
+  }
+  expect((en as Readonly<Record<string, string>>)['פתיחה נשלחה · הפקודה התקבלה בעמדה, אך הממסר לא נקרא שוב במצב מנוחה · בדקו שהדלת נעולה'])
+    .toBe('Open sent · the station accepted the command, but the relay did not read back at rest · check that the door is locked');
+  // not a relay left energised: agreeing samples; a missing sample with "returned" unknown; a sample of the wrong type (true is not 1)
+  expect(doorLevel({ accepted: true, outcome: 'completed', verification: facts })).toBe('completed');
+  expect(doorLevel({ accepted: true, outcome: 'accepted', verification: { ...facts, relay_state_after: null, relay_returned_to_initial_state: null } })).toBe('accepted');
+  expect(doorLevel({ accepted: true, outcome: 'accepted', verification: { ...facts, relay_state_before: true, relay_returned_to_initial_state: null } })).toBe('accepted');
+  // without the station's acknowledgement the relay facts are not read at all: the neutral "received"
+  expect(doorLevel({ accepted: true, outcome: 'accepted', verification: { ...facts, station_acknowledged: null, relay_returned_to_initial_state: false } })).toBe('received');
 });
 
 test('the Hebrew and English lines per outcome; none says the door opened', () => {
