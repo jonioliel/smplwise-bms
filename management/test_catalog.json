@@ -27051,5 +27051,30 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-HA-TOKEN-ROTATION-2631-1",
+    "requirement_ids": [
+      "R-HA-TOKEN-ROTATION-2631-1"
+    ],
+    "task_ids": [
+      "HA-TOKEN-ROTATION-2631"
+    ],
+    "title": "Store the refresh token HA returns on a refresh (HA 2027.1, core#195110) - 2.63.x row",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only: a fake sign-in token endpoint and a mocked session exchange; no real HA, no real tokens"
+    ],
+    "procedure": [
+      "cd frontend; npx playwright test -c playwright.unit.config.ts tests/unit-ha-token-rotation-2631.spec.ts tests/unit-arx-resilience-2540.spec.ts tests/unit-arx-pending-tokens.spec.ts"
+    ],
+    "expected": "When the sign-in service answers a refresh with refresh_token, the remote channel stores it in place of the old one in the same write as the access token (same storage, same protections), keeps working when no refresh_token comes back (HA up to 2026.12), never logs it, loses no newer token to concurrent refreshes (one page, several tabs, the WisKey frame) and never drops the session silently when the write fails - as scoped in docs/changes/HA-TOKEN-ROTATION-2631.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-11; NOT_RUN as a catalog record (the PC runs are in the change note; the runner gate is the proof). Against a real HA 2027.1: NOT_RUN (not released yet).",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]

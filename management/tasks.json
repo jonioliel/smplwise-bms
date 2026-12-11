@@ -38849,5 +38849,43 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "HA-TOKEN-ROTATION-2631",
+    "title": "Store the refresh token HA returns on a refresh (HA 2027.1, core#195110) - 2.63.x row",
+    "epic": "HA",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "When the sign-in service answers a refresh with refresh_token, the remote channel stores it in place of the old one in the same write as the access token (same storage, same protections), keeps working when no refresh_token comes back (HA up to 2026.12), never logs it, loses no newer token to concurrent refreshes (one page, several tabs, the WisKey frame) and never drops the session silently when the write fails - as scoped in docs/changes/HA-TOKEN-ROTATION-2631.md."
+    ],
+    "requirement_ids": [
+      "R-HA-TOKEN-ROTATION-2631-1"
+    ],
+    "test_ids": [
+      "AT-HA-TOKEN-ROTATION-2631-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/HA-TOKEN-ROTATION-2631 (from origin/release/2630-all 0c348b87f), change note docs/changes/HA-TOKEN-ROTATION-2631.md, frontend/tests/unit-ha-token-rotation-2631.spec.ts"
+    ],
+    "evidence": [
+      "2026-12-11: Implemented on pilot/HA-TOKEN-ROTATION-2631 (frontend/src/arx/auth.ts, hass-tokens.ts, arx-login.ts, en msg/misc.ts). No backend code refreshes HA tokens (grep), so no backend change. PC runs: the new unit spec 12/12 against a fake token endpoint (legacy / 2027.1 same token / strict rotation); the existing remote sign-in unit specs unchanged and green. Real HA 2027.1 NOT_RUN (not released; no lab use). Runner gate NOT_RUN. Not merged into any release branch."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]
