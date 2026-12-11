@@ -61,7 +61,9 @@ Then on the release branch:
 | `81daa0c8b` | Merge fix: six file-local exports made file-private (`unused-exports --enforce`; section 4.1) |
 | `d187339d0` | Merge fix: the system notes ratchet counts AKUVOX-UNLOCK's three release notes (section 4.1) |
 | `fafede083` | Merge fix: en `'בלי סימון'` in `msg/system-a` = `'No marking'` (section 4.1) |
-| next commit | This note |
+| `2c3539c4b` | This note |
+| `4f964ee0a` | CHANGELOG head `## 2.63.0 (pilot) - 2026-12-11 - ...` (DRAFT mark removed; section 3). `release_check.py` on the PC: FAIL only the two UI-bundle rows (`www` still 2.62.0) and "git tag for this version"; "one version everywhere" ok |
+| `89a7324b9` | Merge fix: `fix/2630-onbytes` (`eee136442`, test-only; section 4.1) |
 
 ### 2.1 The two textual conflicts of the early rows
 
@@ -149,6 +151,12 @@ Windows PC, Node 24.21.0, `%LOCALAPPDATA%\Programs\Python\Python312` for the scr
   i18n consistency spec requires one English per shared Hebrew word). The row's branch would fail the same way on its own (the same two tables and the spec are there; not run on the branch - it did not run
   `unit-i18n-plan-view-2443`). (Correction: that commit's message says "the 13 unit-i18n-* specs"; there are 11 - the 114 tests were
   the 11 `unit-i18n-*` specs and `unit-camwall-redesign-2630`.)
+- `89a7324b9` (merge of `fix/2630-onbytes` `eee136442`, found by the lead on the PC after `4f964ee0a`) - COLOR-FOLLOWUP-2621's live
+  route passes `on_bytes=` to `relay_ws` for recorder cameras; the fake relay of
+  `test_rbac_camera_scope::test_session_downgrade_refuses_and_closes_the_lease` did not take it and failed. The relay stand-ins of
+  `test_rbac_camera_scope`, `test_ha_camera_live` and `test_intercom_media` take `**_kw`. Test-only, no product change. The fix
+  branch: 6 relay test files, 266 passed (lead); on the merged tree the three changed files: 222 passed, exit 0 (PC, venv,
+  `SW_WIRE_STRICT=1`, `-p no:xdist`).
 
 ## 5. Scope notes
 
