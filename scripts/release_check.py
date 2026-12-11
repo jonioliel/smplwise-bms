@@ -11,7 +11,8 @@ service-worker shell cache name `arx-shell-<config.yaml version>`; a mismatch FA
 warning while the head is still a DRAFT, i.e. on a train branch before the release rebuild commit), the shipped bundle built from THESE sources (GATE-TRUST-2540, TR-04 remainder: www/build-stamp.json, written by
 `npm run build:addon`, carries the digest of the frontend build inputs; the digest is recomputed on this checkout - a frontend change
 committed after the rebuild, or a partial rebuild, fails the release; required from STAMP_REQUIRED_FROM, a warning before the release
-or on an older version), the design-debt ratchet (scripts/design_ratchet.py: no count above its baseline), and whether a git
+or on an older version), the design-debt ratchet (scripts/design_ratchet.py: no count above its baseline), the WisKey bundle slot
+(WISKEY-BUNDLE-2631: empty, or one signed stable package that verifies against the pinned key), and whether a git
 tag already exists for the version. Prints a checklist; exits 1 when a check fails. With --tag it prints the tag commands to run after the
 owner's approval (it never creates the tag itself).
 
@@ -58,6 +59,53 @@ def changelog_head(text: str) -> str | None:
         if m and not re.search(r"\bDRAFT\b", m.group(2)):
             return m.group(1)
     return None
+
+
+BUNDLE_SLOT = "smplwise_vms/wiskey_bundled"
+WISKEY_CORE = "smplwise_vms/backend/smplwise/services/wiskey_package_verify.py"
+
+
+def wiskey_bundle_check(root: Path, release_version: str | None) -> tuple[bool, str]:
+    """WISKEY-BUNDLE-2631: the bundle slot ships in every release with its NOTICE.txt and either nothing else, or exactly one WisKey
+    package that passes the slot rules and the package verifier (wiskey_package_verify.scan_bundle_slot + verify: the pinned keys and
+    their floors, the customer-site channel rule, the checksum line; and its `arx_min` must not be above THIS release). Anything that
+    cannot be verified - also a verifier that cannot be loaded - fails."""
+    slot = root / BUNDLE_SLOT
+    if not (slot / "NOTICE.txt").is_file():
+        return False, f"{BUNDLE_SLOT}/NOTICE.txt missing (the slot and its notice ship in every release)"
+    try:
+        others = sorted(p.name for p in slot.iterdir() if p.name != "NOTICE.txt")
+    except OSError:
+        return False, "the slot cannot be listed"
+    if not others:
+        return True, "empty: no WisKey package is included in this release"
+    core = root / WISKEY_CORE
+    try:
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location("release_check_wiskey_verify", core)
+        if spec is None or spec.loader is None:
+            raise ImportError(str(core))
+        pv = importlib.util.module_from_spec(spec)
+        sys.modules["release_check_wiskey_verify"] = pv
+        spec.loader.exec_module(pv)
+    except Exception as exc:  # noqa: BLE001 - unverifiable is a failure, never a pass
+        return False, f"the slot holds {', '.join(others[:4])} but the verifier cannot be loaded ({type(exc).__name__})"
+    pinned = core.with_name("wiskey_package_keys.json")
+    keys, floors = pv.load_pinned_keys(pinned), pv.load_key_floors(pinned)
+
+    def judge(path: Path, name: str):
+        r = pv.verify(path, keys=keys, file_name=name, site_is_lab=False, min_versions=floors)
+        arx_min = (r.manifest or {}).get("arx_min")
+        if r.manifest is not None and release_version and pv.semver_compare(release_version, arx_min) == -1:
+            r.error("arx_too_old", f"needs Arx {arx_min}, this release is {release_version}")
+        return r
+
+    scan = pv.scan_bundle_slot(slot, verify_package=judge)
+    if scan.state == "package" and scan.result is not None:
+        m = scan.result.manifest or {}
+        return True, f"WisKey {scan.version} (stable, key {m.get('key_id')}, sha256 {(scan.result.zip_sha256 or '')[:12]}...)"
+    return False, "refused: " + ", ".join(scan.codes[:8]) + " (scripts/wiskey_bundle.py check prints every finding)"
 
 
 def dir_identical(a: Path, b: Path) -> tuple[bool, list[str]]:
@@ -715,14 +763,17 @@ def run_checks(root: Path, require_green: bool = False, green_dirs: list[Path] |
         tracked = []
     bad = [t for t in tracked if not t.endswith("downloads/README.txt")]
     check("no APK or signing key tracked in git", not bad, ", ".join(bad) if bad else "none")
-    # WISKEY-PKG-2590: the public repository never carries a WisKey package (bundled packages are placed by the release step only)
+    # WISKEY-PKG-2590 / WISKEY-BUNDLE-2631 (owner decision 11.12): a WisKey package may be tracked ONLY in the bundle slot
+    # smplwise_vms/wiskey_bundled/ (the retired smplwise_vms/vendor/ holds nothing), and the slot holds nothing that does not verify
     try:
-        vendored = subprocess.run(["git", "-C", str(root), "ls-files", "smplwise_vms/vendor"],
-                                  capture_output=True, text=True, timeout=20).stdout.split()
+        tracked_wk = subprocess.run(["git", "-C", str(root), "ls-files", "smplwise_vms/vendor", "*wiskey-ha-*.zip", "*wiskey-package.sig",
+                                     "*wiskey-package.json"], capture_output=True, text=True, timeout=20).stdout.split()
     except (OSError, subprocess.SubprocessError):
-        vendored = []
-    bad_vendor = [t for t in vendored if not t.endswith("vendor/wiskey/README.txt")]
-    check("no WisKey package tracked in git", not bad_vendor, ", ".join(bad_vendor[:4]) if bad_vendor else "none")
+        tracked_wk = []
+    bad_vendor = sorted({t for t in tracked_wk if not t.startswith(f"{BUNDLE_SLOT}/")})
+    check("no WisKey package tracked outside the bundle slot", not bad_vendor, ", ".join(bad_vendor[:4]) if bad_vendor else "none")
+    ok, detail = wiskey_bundle_check(root, cfg_v)
+    check("WisKey bundle slot: empty, or one verified signed stable package", ok, detail)
 
     for name, ok, detail in supervisor_build_checks(addon):   # SUPERVISOR-BUILD-GATE-2341 (the 2.31.0 digest pin)
         check(name, ok, detail)

@@ -52,6 +52,14 @@ def janitor_tick(db: Database, settings: Settings) -> None:
     janitors.run_pass(db, settings)
 
 
+def _bundle_startup_safe(svc, db: Database, settings: Settings) -> None:
+    """WISKEY-BUNDLE-2631: the start-up look at the included WisKey package (services/wiskey_package.bundle_startup); never fails start-up."""
+    try:
+        svc.bundle_startup(db, settings)
+    except Exception:  # noqa: BLE001 - a background thread; the view shows the slot's state anyway
+        log.warning("WisKey: the start-up check of the included package failed", exc_info=True)
+
+
 def warm_route_tables(app: FastAPI) -> int:
     """Build every included router's route table now; returns the number of routes.
 
@@ -463,6 +471,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             # WISKEY-FEED-2600: the WisKey updates source - looks once a minute whether a check is due; idle while no source address
             # and license are set or the interval is 0. Never installs unless the administrator switched automatic installation on.
             app.state.wiskey_feed_task = asyncio.create_task(wiskey_feed.worker_loop(app.state.db, settings))
+        if os.environ.get("SW_WISKEY_BUNDLE_STARTUP", "1") != "0":
+            from .services import wiskey_package as wiskey_package_svc
+
+            # WISKEY-BUNDLE-2631: the WisKey package included in this release (the add-on's bundle slot) is found and verified once
+            # in the background (the same verifier and pinned keys as an upload); it is installed by itself ONLY with
+            # `wiskey.package.bundle.auto_install` on (default off) and only when newer. Nothing at all when the slot is empty.
+            threading.Thread(target=_bundle_startup_safe, args=(wiskey_package_svc, app.state.db, settings), name="wiskey-bundle-startup",
+                             daemon=True).start()
         from .services import push as push_svc
 
         push_svc.NOTIFIER.start(app.state.db)  # CR-008 P3: Web Push for rule alerts (only to subscribed users in scope)

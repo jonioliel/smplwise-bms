@@ -2,7 +2,8 @@
 
 STANDALONE on purpose: Python 3.12 standard library + `cryptography` only, no import of the rest of Arx. The add-on service
 (services/wiskey_package.py), the developer tool `scripts/wiskey_pkg_verify.py` (WisKey runs it before every delivery) and the reference
-builder `scripts/wiskey_pkg_build_example.py` all use THIS file, so the three can never disagree about a rule.
+builder `scripts/wiskey_pkg_build_example.py` all use THIS file, so the three can never disagree about a rule. WISKEY-BUNDLE-2631: the
+rules of the add-on's bundle slot (`scan_bundle_slot`) live here too, for the add-on, `scripts/wiskey_bundle.py` and the release check.
 
 `verify(zip_path, keys=...)` reads the zip once for its structure and once for the content, never extracts anything to disk and never
 trusts a declared size: every entry is read in chunks and counted, and the read stops at the contract's limits (a zip bomb ends there).
@@ -411,6 +412,138 @@ def verify(zip_path: str | os.PathLike[str], *, keys: Mapping[str, Ed25519Public
         _verify_open(zf, r, keys=keys, file_name=file_name, site_is_lab=site_is_lab, scan_secrets=scan_secrets,
                      min_versions=min_versions or {})
     return r
+
+
+# ---------------------------------------------------------------- WISKEY-BUNDLE-2631: the add-on's bundle slot
+
+# The slot `smplwise_vms/wiskey_bundled/` (in the image `/app/wiskey_bundled/`) holds NOTHING but the notice, or the notice plus exactly
+# one signed `stable` package and its checksum line. The add-on (services/wiskey_package.py), the lead's tool (scripts/wiskey_bundle.py)
+# and the release check (scripts/release_check.py) all scan it with `scan_bundle_slot`; the package itself is judged by the caller's
+# `verify_package` - always `verify` above with the PINNED keys (plus the add-on's own minimums), never a second verifier.
+BUNDLE_NOTICE = "NOTICE.txt"
+BUNDLE_CHECKSUMS = "CHECKSUMS.sha256"
+BUNDLE_CHECKSUMS_MAX = 4096
+_BUNDLE_ZIP = re.compile(r"^wiskey-ha-[0-9A-Za-z.+-]{1,64}\.zip$")
+_CHECKSUM_LINE = re.compile(r"^([0-9A-Fa-f]{64}) [ *](\S(?:.*\S)?)$")
+
+
+@dataclass
+class BundleScan:
+    """What the bundle slot holds. `state`: `none` (no package: the notice only, or no slot at all), `package` (exactly one signed
+    `stable` package that passed every rule) or `invalid` (anything else; `findings` + the package verdict say why). `files`: the
+    package file names found; `result`: the verdict of the one package (None with zero or several)."""
+    state: str
+    files: list[str] = field(default_factory=list)
+    findings: list[Finding] = field(default_factory=list)
+    result: Result | None = None
+
+    @property
+    def file(self) -> str | None:
+        return self.files[0] if len(self.files) == 1 else None
+
+    @property
+    def version(self) -> str | None:
+        return self.result.version if self.result is not None else None
+
+    @property
+    def channel(self) -> str | None:
+        return self.result.channel if self.result is not None else None
+
+    @property
+    def errors(self) -> list[Finding]:
+        own = [f for f in self.findings if f.level == "error"]
+        return own + ([f for f in self.result.findings if f.level == "error"] if self.result is not None else [])
+
+    @property
+    def codes(self) -> list[str]:
+        return sorted({f.code for f in self.errors})
+
+
+def parse_checksums(data: bytes, *, strict: bool = True) -> dict[str, str] | None:
+    """`<sha256 hex>  <name>` lines (the `sha256sum` text or `*` binary mark; empty lines skipped) -> {name: lower-case hex}. None when a
+    line does not read or a name repeats. `strict` (the slot's own file): plain file names only, no folder part."""
+    try:
+        text = data.decode("ascii")
+    except UnicodeDecodeError:
+        return None
+    out: dict[str, str] = {}
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        m = _CHECKSUM_LINE.match(line)
+        if m is None:
+            return None
+        name = m.group(2)
+        if name in out or (strict and ("/" in name or "\\" in name)):
+            return None
+        out[name] = m.group(1).lower()
+    return out
+
+
+def scan_bundle_slot(slot: str | os.PathLike[str] | None, *, verify_package: Any) -> BundleScan:
+    """Every rule of the bundle slot. `verify_package(path, file_name) -> Result` judges the one package (the caller passes `verify` with
+    the pinned keys and floors, the add-on adds its own minimums). The slot rules on top of the package's own:
+    - only `NOTICE.txt`, `CHECKSUMS.sha256` and `wiskey-ha-<version>.zip` as plain files (`bundle_unexpected_entry`: anything else,
+      a folder, a link);
+    - at most one package (`bundle_multiple_packages`);
+    - a package comes with `CHECKSUMS.sha256` holding exactly its one line (`bundle_checksums_missing`, `bundle_checksums_invalid`),
+      whose sha256 is the file's (`bundle_checksum_mismatch`); a checksum file without a package is `bundle_checksums_without_package`;
+    - the package is a `stable` one, at every site, the lab included (`bundle_not_stable`)."""
+    if slot is None:
+        return BundleScan("none")
+    d = Path(slot)
+    if not d.is_dir():
+        return BundleScan("none")
+    s = BundleScan("none")
+    checksums: Path | None = None
+    try:
+        entries = sorted(os.scandir(d), key=lambda e: e.name)
+    except OSError:
+        s.findings.append(Finding("error", "bundle_unreadable", "the slot cannot be listed"))
+        s.state = "invalid"
+        return s
+    for e in entries:
+        try:
+            plain = e.is_file(follow_symlinks=False)
+        except OSError:
+            plain = False
+        if plain and e.name == BUNDLE_NOTICE:
+            continue
+        if plain and e.name == BUNDLE_CHECKSUMS:
+            checksums = Path(e.path)
+            continue
+        if plain and _BUNDLE_ZIP.match(e.name):
+            s.files.append(e.name)
+            continue
+        s.findings.append(Finding("error", "bundle_unexpected_entry", e.name[:MAX_PATH_CHARS]))
+    if len(s.files) > 1:
+        s.findings.append(Finding("error", "bundle_multiple_packages", f"{len(s.files)} packages, one allowed"))
+    elif not s.files and checksums is not None:
+        s.findings.append(Finding("error", "bundle_checksums_without_package", BUNDLE_CHECKSUMS))
+    elif s.files:
+        name = s.files[0]
+        s.result = verify_package(d / name, name)
+        if checksums is None:
+            s.findings.append(Finding("error", "bundle_checksums_missing", BUNDLE_CHECKSUMS))
+        else:
+            try:
+                with checksums.open("rb") as fh:
+                    raw = fh.read(BUNDLE_CHECKSUMS_MAX + 1)
+            except OSError:
+                raw = b""
+            rows = parse_checksums(raw) if 0 < len(raw) <= BUNDLE_CHECKSUMS_MAX else None
+            if rows is None or set(rows) != {name}:
+                s.findings.append(Finding("error", "bundle_checksums_invalid", f"one line for {name} expected"))
+            elif s.result.zip_sha256 is not None and rows[name] != s.result.zip_sha256:
+                s.findings.append(Finding("error", "bundle_checksum_mismatch", name))
+        channel = (s.result.manifest or {}).get("channel")
+        if s.result.manifest is not None and channel != "stable":
+            s.findings.append(Finding("error", "bundle_not_stable", str(channel)[:16]))
+    if s.errors:
+        s.state = "invalid"
+    elif s.files:
+        s.state = "package"
+    return s
 
 
 _EOCD = struct.Struct("<4s4H2LH")  # the end-of-central-directory record (22 bytes)
