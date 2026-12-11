@@ -378,6 +378,8 @@ export interface HealthHealthSummaryItem {
   level: string;
   label: string;
   since?: string;
+  recorder_id?: string;
+  recorder_name?: string;
 }
 
 export interface HealthHealthVideoCodecs {

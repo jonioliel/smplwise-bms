@@ -474,7 +474,20 @@ def serialize(conn: sqlite3.Connection, row: sqlite3.Row, principal: Principal, 
             out["digest"] = localize_for(conn, principal, notify_matrix.detail_for(conn, principal, n["params"]))
         except Exception:  # noqa: BLE001 - the row itself still reads
             log.warning("digest detail failed for %s", n["id"], exc_info=True)
+    if n["source"] == "system.health" and n["subject_id"] == "nvr_push":
+        out["push_help"] = _push_help(conn, n["link"])
     return out
+
+
+def _push_help(conn: sqlite3.Connection, link: str | None) -> dict[str, str]:
+    """RECORDER-ALERT-LINK-2630: the recorder of the "no events from the recorder" row - the one its link names (rows made since this
+    change link to the push-setup steps of their recorder), else the first recorder (an older row's link names none; the `nvr_push`
+    item always concerns the first recorder, health_report._recorder_items). Its saved name, read now."""
+    from ..recorder_scope import PRIMARY
+    from .health_levels import push_help_recorder, recorder_name
+
+    rid = push_help_recorder(link) or PRIMARY
+    return {"recorder_id": rid, "name": recorder_name(conn, rid)}
 
 
 def _in_reader_language(conn: sqlite3.Connection, principal: Principal, n: dict[str, Any], out: dict[str, Any]) -> None:

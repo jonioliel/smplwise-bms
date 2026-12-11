@@ -116,6 +116,7 @@ export interface Notification {
   timeline: NotificationTimelineEntry[];
   my_deliveries: NotificationOwnDelivery[];
   digest?: Record<string, unknown>;
+  push_help?: NotificationPushHelp | null;
 }
 
 /** A doorbell row's deep-link target of "open door": never a token, never an action. */
@@ -143,6 +144,15 @@ export interface NotificationOwnDelivery {
 export interface NotificationPage {
   notifications: Notification[];
   next_before: string | null;
+}
+
+/**
+ * RECORDER-ALERT-LINK-2630: on the "no events from the recorder" row (`system.health` / `nvr_push`) only - the recorder whose
+ * push-setup steps ("איך מגדירים?") the centre opens in place. Never a secret: the steps' values are read by a separate audited call.
+ */
+export interface NotificationPushHelp {
+  recorder_id: string;
+  name: string;
 }
 
 export interface NotificationSubject {

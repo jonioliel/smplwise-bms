@@ -20,6 +20,8 @@ import type { RowAction } from './notify-row';
 import type { DetailAction } from './notify-detail';
 import { tr } from '../i18n/msg/components';
 import { chunkLoader, reloadPage, type ChunkState } from './chunk-loader';
+import { loadPushHelp } from './recorder-push-help-lazy';
+import { pushHelpOfNotification, type PushHelpTarget } from './recorder-alert-link-logic';
 
 /**
  * RELEASE-2600-ALL (entry-chunk budget, 2.60 pre-gate): the detail view (`<notify-detail>`, 11.6 KB raw) is a chunk of its own - it is
@@ -60,6 +62,8 @@ export class NotifyCenter extends LitElement {
   @state() private toast: { text: string; bad: boolean } | null = null;
   /** REVIEW-2600C M3: where the detail view's chunk stands (see loadDetail). */
   @state() private detailChunk: ChunkState = customElements.get('notify-detail') ? 'ok' : 'idle';
+  /** RECORDER-ALERT-LINK-2630: the recorder whose push-setup steps are open over the centre ("איך מגדירים?" on the "no events" row). */
+  @state() private pushHelp: PushHelpTarget | null = null;
   @state() private phone = false;
   private phoneMq = window.matchMedia('(max-width: 767px)');
   private stop: (() => void) | null = null;
@@ -556,6 +560,7 @@ export class NotifyCenter extends LitElement {
         this.srcMenu = false;
         this.detailId = null;
         this.door = DOOR_OPEN_IDLE;
+        this.pushHelp = null;
         this.deepDone = false;
         void notifyStore.load();
         if (this.detailChunk === 'failed') this.detailChunk = 'idle'; // a new open tries the detail's chunk once more
@@ -563,6 +568,7 @@ export class NotifyCenter extends LitElement {
         this.tickTimer = window.setInterval(() => notifyStore.tick(), 30_000);
       } else {
         window.clearInterval(this.tickTimer);
+        this.pushHelp = null; // RECORDER-ALERT-LINK-2630: the steps close with the centre
       }
     }
     // the detail's chunk is asked for as soon as the center is open (long before a press); a failed one is not asked for again here (a
@@ -649,6 +655,17 @@ export class NotifyCenter extends LitElement {
     }
     if (action === 'door') {
       this.door = reduceDoorOpen(this.door, { type: 'press', notification: n });
+      return;
+    }
+    if (action === 'push_help') {
+      // RECORDER-ALERT-LINK-2630: the push-setup steps of the row's recorder, in place over the centre (any reader of the row: the dialog
+      // itself shows the values only to the system administrator, on a press, and tells anyone else to ask for them)
+      const target = pushHelpOfNotification(n);
+      if (!target) return;
+      if (n.me.read_at === null) void notifyStore.read(id);
+      const ok = await loadPushHelp();
+      if (ok) this.pushHelp = target;
+      else this.say(`${tr('ההסבר לא נטען')} · ${tr('רעננו את הדף ונסו שוב')}`, true);
       return;
     }
     const err = action === 'ack' ? await notifyStore.ack(id) : await notifyStore.snooze(id, action === 'snooze' ? 60 : 'until_morning');
@@ -807,7 +824,13 @@ export class NotifyCenter extends LitElement {
         <div class="inner">${n ? this.renderDetailView(n) : this.renderListView()}</div>
         ${this.toast ? html`<div class="toast ${this.toast.bad ? 'bad' : ''}" role="status" data-center-toast>${nIcon(this.toast.bad ? 'warning' : 'check')}${this.toast.text}</div>` : nothing}
       </div>
-      ${this.renderDoorDialog()}`;
+      ${this.renderDoorDialog()}
+      ${this.pushHelp ? html`<recorder-push-help open recorder-id=${this.pushHelp.id} name=${this.pushHelp.name} data-center-push-help=${this.pushHelp.id} @close=${(e: Event) => {
+        // the inner sw-dialog's own `close` is bubbles + composed: past this host it would reach the shell's `@close` on the centre
+        // and close the centre with the steps (the door dialog avoids it with `beforeclose`); the steps close alone
+        e.stopPropagation();
+        this.pushHelp = null;
+      }}></recorder-push-help>` : nothing}`;
   }
 }
 
