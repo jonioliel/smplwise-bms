@@ -3,10 +3,12 @@
  * verified, stored and installed by the server only; the screen words what the server says (system administrator + system.configure).
  * WISKEY-FEED-2600: the updates source (GET / PUT /wiskey/package/feed, POST .../feed/check, .../feed/download): the server checks the
  * signed index and downloads by itself; the license key is write-only (the answers carry `license_set` and its last 4 characters).
+ * WISKEY-ONECLICK-2630: "install the latest" (POST .../feed/install-latest) and the view's `one_click` state, decided by the server. The
+ * site's key is a DOWNLOAD key, not a licence: the wire keeps the field name `license`, the screen says "download key".
  */
 import { ApiError, get, post, put, upload } from './client';
 import type {
-  WiskeyPackageFeedEntry, WiskeyPackageFeedView, WiskeyPackageFinding, WiskeyPackagePackage, WiskeyPackageRoutes, WiskeyPackageView,
+  WiskeyPackageFeedEntry, WiskeyPackageFeedOneClick, WiskeyPackageFeedView, WiskeyPackageFinding, WiskeyPackagePackage, WiskeyPackageRoutes, WiskeyPackageView,
 } from './generated/wire-wiskey-package';
 import type { WireFit, WireFits } from './wire-fit';
 
@@ -15,6 +17,7 @@ export type PackageRow = WiskeyPackagePackage;
 export type PackageFinding = WiskeyPackageFinding;
 export type FeedView = WiskeyPackageFeedView;
 export type FeedEntry = WiskeyPackageFeedEntry;
+export type OneClick = WiskeyPackageFeedOneClick;
 
 const BASE = 'wiskey/package';
 export const getPackages = () => get<PackageView>(BASE);
@@ -86,6 +89,8 @@ export const getFeed = () => get<FeedView>(`${BASE}/feed`);
 export const putFeed = (changes: FeedChanges) => put<FeedView>(`${BASE}/feed`, changes);
 export const checkFeed = () => post<FeedView>(`${BASE}/feed/check`);
 export const downloadFeed = (version: string) => post<FeedView>(`${BASE}/feed/download`, { version });
+/** WISKEY-ONECLICK-2630: one click - the server downloads the newest usable package, verifies it and installs it. */
+export const installLatest = () => post<FeedView>(`${BASE}/feed/install-latest`);
 
 /** The codes after which the scheduler tries again within the hour (the source did not answer, or answered 5xx). */
 const FEED_TRANSIENT = new Set(['feed_offline', 'feed_unavailable', 'download_failed', 'busy']);
@@ -95,6 +100,24 @@ export function feedTone(v: Pick<FeedView, 'state' | 'last_code'>): 'ok' | 'warn
   if (v.state === 'ok') return 'ok';
   if (v.state === 'error') return v.last_code && FEED_TRANSIENT.has(v.last_code) ? 'warn' : 'danger';
   return 'info';
+}
+
+/** WISKEY-ONECLICK-2630: the tone of the one-click line. Installed-and-current is the only green; a restart that is still needed
+ * and a passing failure are warnings; a refusal is danger. */
+export function oneClickTone(o: Pick<OneClick, 'state' | 'problem_code'>): 'ok' | 'warn' | 'danger' | 'info' {
+  if (o.state === 'up_to_date') return 'ok';
+  if (o.state === 'restart_needed' || o.state === 'no_target') return 'warn';
+  if (o.state === 'problem') return o.problem_code && FEED_TRANSIENT.has(o.problem_code) ? 'warn' : 'danger';
+  return 'info';
+}
+
+/** The words key of the one button, or null when the server offers no action now (working, a missing key or address, up to date,
+ * waiting for the restart). */
+export function oneClickButton(o: Pick<OneClick, 'state' | 'action' | 'target_version'>): 'ocInstall' | 'ocUpdateTo' | 'ocUpdate' | 'ocRetry' | null {
+  if (!o.action) return null;
+  if (o.state === 'problem') return 'ocRetry';
+  if (o.action === 'install') return 'ocInstall';
+  return o.target_version ? 'ocUpdateTo' : 'ocUpdate';
 }
 
 /** The same address rule as the server (services/wiskey_feed.url_problem): https, a host, no user, query or fragment. */
@@ -142,7 +165,7 @@ export function intervalChoices(current: number): number[] {
 export function feedChanges(v: FeedView, form: { url: string; license: string; channel: 'stable' | 'lab'; interval_h: number;
   auto_download: boolean; auto_install: boolean }): FeedChanges {
   const out: FeedChanges = {};
-  if (form.url.trim() !== (v.url ?? '')) out.url = form.url.trim();
+  if (form.url.trim() !== (v.url_default ? '' : v.url ?? '')) out.url = form.url.trim();  // the built-in address shows as an empty field
   if (form.license) out.license = form.license;
   if (form.channel !== v.channel) out.channel = form.channel;
   if (form.interval_h !== v.interval_h) out.interval_h = form.interval_h;
@@ -164,5 +187,6 @@ export type WireContract = WireFits<
     WireFit<WiskeyPackageRoutes['PUT /api/v1/wiskey/package/feed'], FeedView>,
     WireFit<WiskeyPackageRoutes['POST /api/v1/wiskey/package/feed/check'], FeedView>,
     WireFit<WiskeyPackageRoutes['POST /api/v1/wiskey/package/feed/download'], FeedView>,
+    WireFit<WiskeyPackageRoutes['POST /api/v1/wiskey/package/feed/install-latest'], FeedView>,
   ]
 >;

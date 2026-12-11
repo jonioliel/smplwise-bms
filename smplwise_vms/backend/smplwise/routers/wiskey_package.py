@@ -14,6 +14,10 @@ WISKEY-FEED-2600, the updates source (services/wiskey_feed.py, docs/wiskey/FEED_
 - POST /wiskey/package/feed/check      check now (index + automatic download); answers when done, or after 25 s with `running`
 - POST /wiskey/package/feed/download   `{version}`: download one offered package now (also when automatic download is off)
 
+WISKEY-ONECLICK-2630, "install the latest" (docs/changes/WISKEY-ONECLICK-2630.md):
+- POST /wiskey/package/feed/install-latest   one click: read the index, download the newest usable package when it is not stored
+                                       yet, verify and install it (first install too; never a downgrade; never restarts HA)
+
 All need `system.configure` at the installation AND a system administrator (require_system_admin: audited refusal, and the step-up gate
 of a write route through require()). Every action and every refusal after the permission check is audited with closed codes only
 (version, zip sha256, finding codes)."""
@@ -61,8 +65,8 @@ _TEXT = {
     # FEED-SSRF-NAVFIT-2600: the address guard (services/partner/ssrf.py)
     "feed_url_refused": "כתובת מקור העדכונים נדחתה: היא מפנה לכתובת פנימית, מקומית או שמורה. מותרת רק כתובת אינטרנט ציבורית.",
     "feed_url_unresolved": "לא ניתן לאתר את שם השרת של מקור העדכונים. יש לבדוק את הכתובת ולנסות שוב.",
-    "license_invalid_format": "מפתח הרישיון אינו בפורמט תקין.",
-    "license_store_failed": "שמירת מפתח הרישיון נכשלה.",
+    "license_invalid_format": "מפתח ההורדה אינו בפורמט תקין.",
+    "license_store_failed": "שמירת מפתח ההורדה נכשלה.",
     "channel_invalid": "ערוץ העדכונים אינו מוכר.",
     "channel_needs_lab_site": "ערוץ המעבדה זמין רק באתר שמסומן כמעבדה.",
     "interval_invalid": "מרווח הבדיקה חייב להיות מספר שלם של שעות בין 0 ל־168.",
@@ -255,4 +259,16 @@ def download_feed(body: FeedDownloadIn, request: Request, principal: Principal =
                      download_version=body.version)
     except wf.FeedError as exc:
         raise _feed_refused(request, principal, "wiskey.feed.downloaded", exc, {"version": body.version}) from None
+    return _feed_view(request)
+
+
+@router.post(BASE + "/feed/install-latest", **wire(W.WiskeyPackageFeedView))
+def install_latest(request: Request, principal: Principal = Depends(current_principal_ro)) -> dict[str, Any]:
+    """WISKEY-ONECLICK-2630: one click - download the newest usable WisKey package and install it (system administrator; audited)."""
+    _gate(request, principal, "wiskey.feed.installed")
+    try:
+        wf.start_run(request.app.state.db, request.app.state.settings, trigger="one_click", actor=principal, request_id=_rid(request),
+                     install=True)
+    except wf.FeedError as exc:
+        raise _feed_refused(request, principal, "wiskey.feed.installed", exc, {"trigger": "one_click"}) from None
     return _feed_view(request)
