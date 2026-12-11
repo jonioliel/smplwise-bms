@@ -29,6 +29,11 @@ load time ("Unsupported decorator location: field") and wrote an EMPTY report th
     the shard schedule into the slot cap per minute, simulate_pool() runs the pool under it, pool_order() starts the long jobs first
     when the cap binds (the order with the shortest simulated pool; unchanged "largest area first" when it does not bind), and the
     plans warn when the expected wall exceeds the limit minus the retry reserve;
+  * GATE-MEM-2630 (docs/changes/GATE-MEM-2630.md): the memory model is recalibrated from the 2.62 gates (a balanced shard reserves
+    its share of the whole backend's measured growth, a worker slot 1000 MB, plus /dev/shm and a 2 GB floor that MemAvailable keeps),
+    and the pool's live guard is need-aware: a job starts only while MemAvailable minus the live shards' growth over the job's window,
+    minus the jobs still starting and the job's own need stays above the floor; otherwise it waits (running work is never stopped);
+    a job wider than the binding cap waits for the shards; the early layout stage runs on the live guard alone (its jobs are short);
   * each category's passed count is compared with its baseline; below the category's drop threshold of the baseline is a FAIL
     unless the run started with --allow-count-drop "<reason>" (check_baselines()). GATE-TRUST-2540 (TR-07): the baseline of a category
     is the HIGHER of gate_baselines.json (a tracked floor) and that category's passed count in the newest GREEN FULL tier-L run of the
@@ -777,9 +782,41 @@ def need_modules(wt, log):
 # mark at the END of an hour-long shard), the six 2.57 shards held 9.8 GB together (1.6 GB each) when shard 5 was killed; reserving every
 # shard's peak (2.8 GB) would leave a 4-shard full run 1-2 Playwright slots for three hours. The tail is covered by the renderer
 # guard (a renderer dies first) and the shard re-run. Tune from the report's environment section (peak resident memory per shard).
-MEM_PER_SHARD_MB = int(os.environ.get("GATE_MEM_PER_SHARD_MB") or "2000")
-MEM_PER_PW_WORKER_MB = int(os.environ.get("GATE_MEM_PER_PW_WORKER_MB") or "650")   # one Playwright worker: its node worker + a browser + renderers
+#
+# GATE-MEM-2630 (docs/changes/GATE-MEM-2630.md): those numbers were ~4 GB short. The 2.62 gates (3 shards, 6 slots, 10/11.12) planned
+# "need 11,100 MB" and ran MemAvailable under 3 GB for an hour (min 102 / 79 MB, swap full, load1 128): measured balanced-shard peaks
+# 2466 / 2859 / 3592 MB (the share of a 3-way split, growing over the shard's ~60-85 min), Playwright ~770 MB PSS per worker slot in
+# the pool-only phase (node worker ~410, renderer ~200 on average and up to ~480 RSS each, browser/gpu/utility ~150) plus ~210 MB per
+# job's runner. New model:
+#   * a balanced shard reserves GATE_MEM_SHARD_BASE_MB (500) + its share of the whole backend's growth GATE_MEM_BACKEND_GROWTH_MB
+#     (7500; share = its weight / the weight of ALL backend files, so 3 equal shards of a full run -> ~3000 MB each, 4 -> ~2375, 6 ->
+#     ~1750 - the 2.57 / 2.58 / 2.62 measurements); a heavy one-file shard GATE_MEM_HEAVY_SHARD_MB (1200, measured 788-1197).
+#     GATE_MEM_PER_SHARD_MB, when set, is the old flat reservation for every shard (the GATE-OOM-2590 model);
+#   * a worker slot GATE_MEM_PER_PW_WORKER_MB (1000: the measured ~770 + the runner's share + renderer peaks);
+#   * GATE_MEM_SHM_MB (400) for the shards' basetemp / TMPDIR on /dev/shm (shared memory, not in any RSS; 149 MB were left after the
+#     2620r2 shards), and GATE_MEM_FLOOR_MB (2000): MemAvailable the plan and the live guard keep free at all times.
+_FLAT_SHARD = (os.environ.get("GATE_MEM_PER_SHARD_MB") or "").strip()            # set: the GATE-OOM-2590 flat reservation per shard
+MEM_SHARD_BASE_MB = int(os.environ.get("GATE_MEM_SHARD_BASE_MB") or "500")       # a fresh balanced shard (python + the app + pytest)
+MEM_BACKEND_GROWTH_MB = int(os.environ.get("GATE_MEM_BACKEND_GROWTH_MB") or "7500")   # what the whole backend suite grows by, spread by share
+MEM_HEAVY_SHARD_MB = int(os.environ.get("GATE_MEM_HEAVY_SHARD_MB") or "1200")     # a heavy one-file shard (GATE-ENGINE-2580), ~a minute
+# MEM_PER_SHARD_MB: the flat value when set, else the 3-shard reference (3000) - the re-run parallelism and the texts use it
+MEM_PER_SHARD_MB = int(_FLAT_SHARD) if _FLAT_SHARD else MEM_SHARD_BASE_MB + MEM_BACKEND_GROWTH_MB // 3
+MEM_PER_PW_WORKER_MB = int(os.environ.get("GATE_MEM_PER_PW_WORKER_MB") or "1000")  # one Playwright worker: node worker + browser + renderers + runner share
 MEM_RESERVE_MB = int(os.environ.get("GATE_MEM_RESERVE_MB") or "1200")            # vite servers, the engine, tsc / ESLint / the image build
+MEM_SHM_MB = int(os.environ.get("GATE_MEM_SHM_MB") or "400")                     # GATE-MEM-2630: the shards' scratch on /dev/shm (shared memory)
+MEM_FLOOR_MB = int(os.environ.get("GATE_MEM_FLOOR_MB") or "2000")                # GATE-MEM-2630: MemAvailable kept free (plan + live guard)
+MEM_SHARD_MIN_GROWTH_MB = int(os.environ.get("GATE_MEM_SHARD_MIN_GROWTH_MB") or "300")   # a live shard past its reservation may still grow this much
+MEM_EST_FACTOR = float(os.environ.get("GATE_MEM_EST_FACTOR") or "1.5")           # a job's memory window = its estimate x this (+ the ramp)
+MEM_RAMP_SECS = float(os.environ.get("GATE_MEM_RAMP_SECS") or "90")              # a job started this recently is not yet in MemAvailable: count its need
+MEM_EMPTY_WAIT_SECS = float(os.environ.get("GATE_MEM_EMPTY_WAIT_SECS") or "1800")  # an empty pool held this long by the guard starts its job anyway
+MEM_SERIES_SECS = float(os.environ.get("GATE_MEM_SERIES_SECS") or "60")
+POOL_RECHECK_SECS = 10.0   # a waiting pool re-checks memory / the cap this often (and whenever a job ends); the self-tests shorten it
+MEM_EARLY_LIVE = (os.environ.get("GATE_MEM_EARLY_LIVE") or "1").strip() != "0"   # 1 = the early layout stage runs on the live guard, not the cap          # the shards' resident memory is sampled this often for the report
+SHARD_MB = {}        # GATE-MEM-2630: backend shard k -> its reservation (MB) in this run
+SHARD_WALL = {}      # GATE-MEM-2630: backend shard k -> its expected seconds (its weight), for the growth rate
+MEM_GUARD = {"holds": 0, "held_s": 0.0, "min_free_mb": None, "events": [], "wide_waits": 0}   # the live guard's record (the report)
+_SERIES_LAST = {"t": None}   # when the guard thread last sampled the shards' resident memory
+BACKEND_FULL_WEIGHT = [0.0]  # GATE-MEM-2630: the weight of ALL backend test files of the tree (a shard's memory share is of the whole suite)
 PW_MIN_SLOTS = max(1, int(os.environ.get("GATE_PW_MIN_SLOTS") or "2"))           # the cap never goes below this (a pool must move)
 MEM_SIZING = (os.environ.get("GATE_MEM_SIZING") or "1").strip() != "0"           # 0 = the slot count as requested (the old behaviour)
 SHARD_RERUN = (os.environ.get("GATE_SHARD_RERUN") or "1").strip() != "0"         # 0 = a killed shard is a FAIL at once (the old behaviour)
@@ -1129,6 +1166,37 @@ def descendants(table, root):
     return out
 
 
+def proc_kind(cmd):
+    """GATE-MEM-2630: the kind of a process below the engine, for the report's memory breakdown."""
+    c = cmd or ""
+    if "workerProcessEntry" in c:
+        return "pw_worker"
+    if "--type=renderer" in c:
+        return "chrome_renderer"
+    if "chrome" in c or "chromium" in c:
+        return "chrome_other"
+    if "playwright" in c:
+        return "pw_runner"
+    if "vite" in c or "esbuild" in c:
+        return "vite"
+    if "eslint" in c or "tsc" in c:
+        return "lint_tsc"
+    if "pytest" in c:
+        return "pytest_other"
+    return "other"
+
+
+def meminfo_mb(key, proc_root="/proc"):
+    """GATE-MEM-2630: one /proc/meminfo value in MB (MemAvailable, Shmem, ...); None without it."""
+    try:
+        for line in Path(proc_root, "meminfo").read_text().splitlines():
+            if line.startswith(key + ":"):
+                return int(line.split()[1]) // 1024
+    except (OSError, ValueError, IndexError):
+        pass
+    return None
+
+
 def renderer_target():
     v = RENDERER_OOM_ADJ.lower()
     if v in ("", "off", "none", "0"):
@@ -1164,13 +1232,18 @@ def raise_renderer_oom(table, mine, proc_root="/proc", target=None):
 
 def live_shards():
     """The backend shard processes of this run that are still running."""
-    n = 0
-    for p, _ in list(SHARD_PROCS.values()):
+    return len(live_shard_keys())
+
+
+def live_shard_keys():
+    """GATE-MEM-2630: the keys k of the backend shards of this run that are still running."""
+    out = []
+    for k, (p, _) in list(SHARD_PROCS.items()):
         poll = getattr(p, "poll", None)
         with contextlib.suppress(Exception):
             if poll is not None and poll() is None:
-                n += 1
-    return n
+                out.append(k)
+    return out
 
 
 def shard_rss_mb(table=None):
@@ -1184,47 +1257,117 @@ def shard_rss_mb(table=None):
     return out
 
 
-def shard_growth_mb(rss=None):
-    """MB the live shards may still grow by before their reservation (MEM_PER_SHARD_MB each): a shard's resident memory only rises
-    over its run, so a Playwright job admitted now must leave room for it."""
+def shard_reservations(walls, alone=None, total=None):
+    """GATE-MEM-2630: the memory (MB) each backend shard reserves, in the order of `walls` (its weight / expected seconds).
+    A heavy one-file shard (alone[i]) reserves GATE_MEM_HEAVY_SHARD_MB; a balanced one GATE_MEM_SHARD_BASE_MB + its share of the whole
+    backend's growth (GATE_MEM_BACKEND_GROWTH_MB x weight / total; total = the weight of ALL backend files of the tree, so a selection's
+    small shards reserve little; default: the sum of the balanced weights given). GATE_MEM_PER_SHARD_MB set: that flat value each."""
+    walls = [max(0.0, float(w or 0.0)) for w in walls]
+    alone = list(alone) if alone is not None else [False] * len(walls)
+    if _FLAT_SHARD:
+        return [MEM_PER_SHARD_MB] * len(walls)
+    bal = [w for w, a in zip(walls, alone) if not a]
+    tot = float(total) if total else sum(bal)
+    out = []
+    for w, a in zip(walls, alone):
+        if a:
+            out.append(MEM_HEAVY_SHARD_MB)
+            continue
+        share = (w / tot) if tot > 0 else 1.0 / max(1, len(bal))
+        out.append(int(round(MEM_SHARD_BASE_MB + MEM_BACKEND_GROWTH_MB * min(1.0, share))))
+    return out
+
+
+def equal_shard_mb(n):
+    """GATE-MEM-2630: the reservations of n equal balanced shards of a full backend run (the planner's shard-count search)."""
+    return [MEM_PER_SHARD_MB] * n if _FLAT_SHARD else [int(round(MEM_SHARD_BASE_MB + MEM_BACKEND_GROWTH_MB / max(1, n)))] * n
+
+
+def shard_growth_mb(rss=None, window_s=None):
+    """MB the live shards may still grow by: a shard's resident memory only rises over its run, so a Playwright job admitted now must
+    leave room for it. Per live shard k: its reservation (SHARD_MB, else MEM_PER_SHARD_MB) minus its resident memory now; a shard
+    already past its reservation may still grow GATE_MEM_SHARD_MIN_GROWTH_MB. GATE-MEM-2630: with `window_s` (the job's expected
+    seconds) only the growth inside that window counts - the reservation's growth rate (reservation - base) / the shard's expected
+    seconds x window, never more than what is left to its reservation (a short job early in a shard's hour leaves room a long one does not)."""
     rss = shard_rss_mb() if rss is None else rss
-    return sum(max(0, MEM_PER_SHARD_MB - v) for v in rss.values())
+    tot = 0
+    for k, v in rss.items():
+        res = SHARD_MB.get(k, MEM_PER_SHARD_MB)
+        left = res - v
+        if left <= 0:
+            tot += MEM_SHARD_MIN_GROWTH_MB
+        elif window_s is None:
+            tot += left
+        else:
+            rate = max(0, res - MEM_SHARD_BASE_MB) / max(60.0, float(SHARD_WALL.get(k) or 3600.0))
+            tot += int(min(left, rate * max(0.0, float(window_s))))
+    return tot
 
 
-def pool_free_mb():
-    """The pool's memory guard: the memory left now minus what the live shards may still take (None without /proc: guard off)."""
+def pool_free_mb(window_s=None):
+    """The pool's memory guard: the memory left now minus what the live shards may still take (None without /proc: guard off).
+    GATE-MEM-2630: `window_s` limits the shards' growth to a job's window (shard_growth_mb)."""
     m = mem_budget_mb()
-    return None if m is None else m - shard_growth_mb()
+    return None if m is None else m - shard_growth_mb(window_s=window_s)
 
 
-def slot_cap(budget0, live, req, per_shard=None, per_worker=None, reserve=None, min_slots=None):
-    """Playwright worker slots that fit next to `live` backend shards: floor((budget0 - reserve - live x per_shard) / per_worker),
-    at least min_slots (a pool must move), at most req. budget0 None (no /proc) or GATE_MEM_SIZING=0: req."""
+def job_mem_mb(job):
+    """GATE-MEM-2630: the memory a Playwright job needs (its workers x GATE_MEM_PER_PW_WORKER_MB; 0 with GATE_MEM_SIZING=0)."""
+    return int(job.get("workers", 1)) * MEM_PER_PW_WORKER_MB if MEM_SIZING else 0
+
+
+def job_window_s(job):
+    """GATE-MEM-2630: the seconds a job will hold its memory: its estimate x GATE_MEM_EST_FACTOR + the ramp (None: no estimate)."""
+    est = job.get("est")
+    return None if not est else float(est) * MEM_EST_FACTOR + MEM_RAMP_SECS
+
+
+def slot_cap(budget0, live, req, per_shard=None, per_worker=None, reserve=None, min_slots=None, shm=None, floor=None):
+    """Playwright worker slots that fit next to the live backend shards: floor((budget0 - reserve - shm - floor - the shards'
+    reservation) / per_worker), at least min_slots (a pool must move), at most req. `live` = a number of shards (x per_shard, the old
+    form) or GATE-MEM-2630 the list of their reservations in MB. budget0 None (no /proc) or GATE_MEM_SIZING=0: req."""
     if budget0 is None or not MEM_SIZING:
         return req
     ps = MEM_PER_SHARD_MB if per_shard is None else per_shard
     pw = MEM_PER_PW_WORKER_MB if per_worker is None else per_worker
     rs = MEM_RESERVE_MB if reserve is None else reserve
+    sh = MEM_SHM_MB if shm is None else shm
+    fl = MEM_FLOOR_MB if floor is None else floor
     ms = PW_MIN_SLOTS if min_slots is None else min_slots
-    fit = int((budget0 - rs - live * ps) // max(1, pw))
+    live_mb = sum(live) if isinstance(live, (list, tuple)) else live * ps
+    fit = int((budget0 - rs - sh - fl - live_mb) // max(1, pw))
     return max(min(ms, req), min(req, fit))
 
 
-def mem_plan(budget0, shards, req):
-    """The memory plan the report and the log show: what was asked, what fits, the cap the pool starts with."""
-    cap = slot_cap(budget0, shards, req)
-    need = MEM_RESERVE_MB + shards * MEM_PER_SHARD_MB + req * MEM_PER_PW_WORKER_MB
+def mem_plan(budget0, shards, req, shard_mb=None):
+    """The memory plan the report and the log show: what was asked, what fits, the cap the pool starts with. GATE-MEM-2630: shard_mb =
+    the balanced shards' reservations (default: shards x MEM_PER_SHARD_MB); the need includes /dev/shm and the floor."""
+    res = [int(x) for x in shard_mb] if shard_mb is not None else [MEM_PER_SHARD_MB] * shards
+    cap = slot_cap(budget0, res, req)
+    need = MEM_RESERVE_MB + MEM_SHM_MB + sum(res) + req * MEM_PER_PW_WORKER_MB + MEM_FLOOR_MB
     plan = {"budget_mb": budget0, "shards": shards, "requested_slots": req, "slots": cap, "need_mb_at_request": need,
-            "per_shard_mb": MEM_PER_SHARD_MB, "per_worker_mb": MEM_PER_PW_WORKER_MB, "reserve_mb": MEM_RESERVE_MB, "sizing": MEM_SIZING}
+            "per_shard_mb": max(res) if res else MEM_PER_SHARD_MB, "shard_mb": res, "per_worker_mb": MEM_PER_PW_WORKER_MB,
+            "reserve_mb": MEM_RESERVE_MB, "shm_mb": MEM_SHM_MB, "floor_mb": MEM_FLOOR_MB, "sizing": MEM_SIZING,
+            "model": "flat GATE_MEM_PER_SHARD_MB" if _FLAT_SHARD else f"share of {MEM_BACKEND_GROWTH_MB} MB growth + {MEM_SHARD_BASE_MB} MB base"}
+    sh_txt = (f"{shards} backend shard(s) x {res[0]} MB" if res and len(set(res)) == 1
+              else f"{shards} backend shard(s) ({'+'.join(str(x) for x in res) or '0'} MB)")
+    extra = (f" + {MEM_SHM_MB} MB /dev/shm" if MEM_SHM_MB else "") + (f" + {MEM_FLOOR_MB} MB kept free" if MEM_FLOOR_MB else "")
     if budget0 is None:
         plan["note"] = "no /proc/meminfo: memory sizing off, the requested slots"
     elif not MEM_SIZING:
         plan["note"] = f"GATE_MEM_SIZING=0: the requested {req} slots (need {need} MB, {budget0} MB available)"
     elif cap < req:
-        plan["note"] = (f"{budget0} MB available: {shards} backend shard(s) x {MEM_PER_SHARD_MB} MB + {MEM_RESERVE_MB} MB reserve leave room "
+        plan["note"] = (f"{budget0} MB available: {sh_txt} + {MEM_RESERVE_MB} MB reserve{extra} leave room "
                         f"for {cap} of the {req} requested Playwright worker slots ({MEM_PER_PW_WORKER_MB} MB each); the cap rises as shards end")
     else:
         plan["note"] = f"{budget0} MB available: {shards} backend shard(s) and the {req} requested slots fit (need {need} MB)"
+    if budget0 is not None and MEM_SIZING:   # GATE-MEM-2630: the shards alone eat the floor - the cap's minimum cannot keep it
+        floor_need = MEM_RESERVE_MB + MEM_SHM_MB + MEM_FLOOR_MB + sum(res) + min(PW_MIN_SLOTS, req) * MEM_PER_PW_WORKER_MB
+        if floor_need > budget0:
+            plan["warning"] = (f"WARNING: {shards} backend shard(s) leave less than the {MEM_FLOOR_MB} MB floor even at the minimum "
+                               f"{min(PW_MIN_SLOTS, req)} Playwright slot(s) ({floor_need} MB > {budget0} MB): run fewer GATE_BACKEND_SHARDS "
+                               f"(the live guard still holds new jobs while memory is short)")
+            plan["note"] += "; " + plan["warning"]
     return plan
 
 
@@ -1286,6 +1429,13 @@ def oom_guard_tick(proc_root="/proc"):
             if pid in table:
                 in_shards |= descendants(table, pid)
         rest = sum(table[p][2] for p in mine if p not in in_shards)
+        kinds = {}   # GATE-MEM-2630: the rest by kind (RSS; shared pages of a browser count in every process)
+        for p in mine:
+            if p not in in_shards:
+                kd = proc_kind(table[p][1])
+                kinds[kd] = kinds.get(kd, 0) + table[p][2]
+        shm, avail = meminfo_mb("Shmem", proc_root), meminfo_mb("MemAvailable", proc_root)
+        now_s = int(time.time() - T0)
         with _LOCK:
             g = ENVIRONMENT.setdefault("guard", {"renderers_raised": 0, "renderer_oom_score_adj": renderer_target(),
                                                  "shard_rss_max_mb": {}, "shards_rss_sum_max_mb": 0, "rest_rss_max_mb": 0})
@@ -1294,6 +1444,21 @@ def oom_guard_tick(proc_root="/proc"):
                 g["shard_rss_max_mb"][str(k)] = max(v, g["shard_rss_max_mb"].get(str(k), 0))
             g["shards_rss_sum_max_mb"] = max(g["shards_rss_sum_max_mb"], sum(rss.values()))
             g["rest_rss_max_mb"] = max(g["rest_rss_max_mb"], rest)
+            # GATE-MEM-2630: the numbers to recalibrate the model with - the shards' growth over time, the rest by kind, /dev/shm
+            rk = g.setdefault("rest_by_kind_max_mb", {})
+            for kd, v in kinds.items():
+                rk[kd] = max(v, rk.get(kd, 0))
+            if shm is not None:
+                g["shmem_max_mb"] = max(shm, g.get("shmem_max_mb") or 0)
+            if avail is not None and (g.get("mem_available_min_mb") is None or avail < g["mem_available_min_mb"]):
+                g["mem_available_min_mb"], g["mem_available_min_at_s"] = avail, now_s
+            ser = g.setdefault("shard_rss_series", {})
+            if rss and (_SERIES_LAST["t"] is None or now_s - _SERIES_LAST["t"] >= MEM_SERIES_SECS):
+                _SERIES_LAST["t"] = now_s
+                for k, v in rss.items():
+                    s = ser.setdefault(str(k), [])
+                    if len(s) < 600:
+                        s.append([now_s, v])
     for k, (p, log) in list(SHARD_PROCS.items()):
         if k in RERUN_EST or getattr(p, "poll", None) is None:
             continue
@@ -2335,9 +2500,10 @@ def backend_start_v2(wt, logd, n, shm=None, only=None):
     With `shm` the basetemp and TMPDIR of every shard live there (one filesystem, as /tmp and the home are on the runner)."""
     bd = wt / "smplwise_vms" / "backend"
     files = [(os.path.basename(f), os.path.getsize(f)) for f in sorted(glob.glob(str(bd / "tests" / "test_*.py")))]
+    costs = backend_prior_costs()
+    BACKEND_FULL_WEIGHT[0] = sum(backend_weights(files, costs).values())   # GATE-MEM-2630: a shard's memory share is of the WHOLE suite
     if only is not None:
         files = [(f, s) for f, s in files if f in only]
-    costs = backend_prior_costs()
     parts = plan_backend_shards(files, n, costs)   # GATE-ENGINE-2580: the heavy files each in a process of their own
     FILE_WEIGHT.update(backend_weights(files, costs))   # GATE-OOM-2590: a killed shard's re-run time estimate
     procs, plan = [], []
@@ -3097,16 +3263,25 @@ def simulate_pool(jobs, slots, cap=None, order=None):
     """Expected makespan of run_pool(): the same greedy list scheduling (first job of the order whose workers fit), with est as the
     duration. GATE-PLAN-MEM-2600: `cap` = a cap_profile() step function [(t, slots)] lowers the slot budget over the pool's time as
     run_pool()'s memory cap does (pool_cap_fn: the live shards' reservation), `order` = the start order (default _order()). Without
-    either it is the old simulation, step for step. Returns (makespan_seconds, {label: start_seconds})."""
+    either it is the old simulation, step for step. Returns (makespan_seconds, {label: start_seconds}).
+    GATE-MEM-2630: under a cap, a job wider than the binding cap does not start alone while the cap can still rise (the engine's pool
+    holds it while backend shards run, run_pool); once the cap has reached its last step the old "alone when the pool is empty" rule
+    applies."""
     pending, running, t, used, starts = (list(order) if order is not None else _order(jobs)), [], 0.0, 0, {}
     changes = [x for x, _ in cap[1:]] if cap else []
+    last_change = changes[-1] if changes else 0.0
 
     def lim(at):
         return max(1, min(slots, cap_at(cap, at))) if cap else slots
 
+    def ok(j, L):
+        if not _fits(j["workers"], L - used, L):
+            return False
+        return not (cap and j["workers"] > L and L < slots and t < last_change)
+
     while pending or running:
         L = lim(t)
-        pick = next((j for j in pending if _fits(j["workers"], L - used, L)), None)
+        pick = next((j for j in pending if ok(j, L)), None)
         if pick is not None:
             pending.remove(pick)
             used += pick["workers"]
@@ -3141,15 +3316,18 @@ def plan_mem_budget():
     return mem_budget_mb()
 
 
-def cap_profile(budget0, shard_walls, req, head_s=0.0):
+def cap_profile(budget0, shard_walls, req, head_s=0.0, shard_mb=None):
     """The Playwright slot cap over the pool's time as a step function [(t, cap), ...], t = seconds from the pool's start (the first
     t is 0, the caps only rise). shard_walls = the expected seconds of every backend shard of the run (the balanced ones and the heavy
     ones alone - they all start together, head_s seconds before the pool); cap(t) = slot_cap(budget0, the shards still running at t,
-    req). [(0, req)] without a memory model (budget0 None, GATE_MEM_SIZING=0)."""
-    ends = sorted(round(float(w) - head_s) for w in shard_walls if w and round(float(w) - head_s) > 0)   # whole seconds: equal ends merge
-    prof = [(0.0, slot_cap(budget0, len(ends), req))]
-    for i, e in enumerate(ends):
-        c = slot_cap(budget0, len(ends) - i - 1, req)
+    req). [(0, req)] without a memory model (budget0 None, GATE_MEM_SIZING=0). GATE-MEM-2630: shard_mb = each shard's reservation
+    (aligned with shard_walls; default shard_reservations(shard_walls)), so a shard that ends frees its own share."""
+    walls = list(shard_walls or [])
+    mbs = list(shard_mb) if shard_mb is not None and len(shard_mb) == len(walls) else shard_reservations(walls)
+    left = sorted((round(float(w) - head_s), mb) for w, mb in zip(walls, mbs) if w and round(float(w) - head_s) > 0)   # whole seconds: equal ends merge
+    prof = [(0.0, slot_cap(budget0, [mb for _, mb in left], req))]
+    for i, (e, _) in enumerate(left):
+        c = slot_cap(budget0, [mb for _, mb in left[i + 1:]], req)
         if prof[-1][0] == e:
             prof[-1] = (e, c)
         elif c != prof[-1][1]:
@@ -3159,10 +3337,11 @@ def cap_profile(budget0, shard_walls, req, head_s=0.0):
 
 def shards_fit(budget0, n):
     """True when n backend shards' reservation, the reserve and GATE_PW_MIN_SLOTS workers fit in budget0 (no memory model: True).
-    The engine's cap only lowers the Playwright slots; more shards than this would put the shards themselves at OOM risk."""
+    The engine's cap only lowers the Playwright slots; more shards than this would put the shards themselves at OOM risk.
+    GATE-MEM-2630: n equal shards of a full run (equal_shard_mb), /dev/shm and the floor are in the sum."""
     if budget0 is None or not MEM_SIZING:
         return True
-    return MEM_RESERVE_MB + n * MEM_PER_SHARD_MB + PW_MIN_SLOTS * MEM_PER_PW_WORKER_MB <= budget0
+    return (MEM_RESERVE_MB + MEM_SHM_MB + MEM_FLOOR_MB + sum(equal_shard_mb(n)) + PW_MIN_SLOTS * MEM_PER_PW_WORKER_MB) <= budget0
 
 
 def cap_at(prof, t):
@@ -3247,20 +3426,32 @@ def wall_warning(expected_s, total_s, label="expected wall"):
             f"GATE_BACKEND_SHARDS, or tune GATE_MEM_* from the last run's peaks")
 
 
-def run_pool(jobs, slots, runner, min_free_mb=None, mem=None, cap=None, order=None):
+def run_pool(jobs, slots, runner, min_free_mb=None, mem=None, cap=None, order=None, need=None, shards_live=None):
     """Run every job (runner(job) in a thread) in _order() while the workers of the running jobs fit in `slots`. Memory guard:
-    while the free memory is under min_free_mb (GATE_MIN_FREE_MB, 1500) no further job starts unless the pool is empty.
+    while the free memory is under min_free_mb (GATE_MIN_FREE_MB; 1500 before GATE-MEM-2630) no further job starts unless the pool is empty.
     GATE-OOM-2590: the free memory (default pool_free_mb) is the smaller of MemAvailable and the gate cgroup's headroom, minus what the
     live backend shards may still grow by; `cap` (a callable) lowers the slot budget below `slots` while it says so (slot_cap()).
     GATE-PLAN-MEM-2600: `order` (pool_order()) replaces the default start order when it holds exactly these jobs.
+    GATE-MEM-2630 (the live guard): a job starts only while free - the jobs started in the last GATE_MEM_RAMP_SECS (not yet in
+    MemAvailable) - its own need (need(job), default job_mem_mb: workers x GATE_MEM_PER_PW_WORKER_MB) >= min_free_mb (GATE_MIN_FREE_MB,
+    default GATE_MEM_FLOOR_MB = 2000); with the default `mem` the shards' growth counts only over the job's window (job_window_s).
+    Otherwise it WAITS and the pool tries the next job of the order that fits; when memory recovers it starts (logged both ways);
+    running work is never stopped. An empty pool starts its first job anyway when no backend shard runs (shards_live(), default
+    live_shards: memory will not improve) or after GATE_MEM_EMPTY_WAIT_SECS (1800) of waiting. With `cap`, a job wider than a
+    binding cap waits while shards run (it would take the memory the cap keeps for them) instead of starting alone.
     Returns {label: (result, start_offset_s, wall_s)}; an exception of a job is its result."""
     same = order is not None and len(order) == len(jobs) and {id(j) for j in order} == {id(j) for j in jobs}
     pending, threads, out = (list(order) if same else _order(jobs)), [], {}
     cond = threading.Condition()
     state = {"used": 0}
     t0 = time.time()
-    min_free_mb = knob("GATE_MIN_FREE_MB", 1500, 1500) if min_free_mb is None else min_free_mb
+    min_free_mb = knob("GATE_MIN_FREE_MB", MEM_FLOOR_MB, MEM_FLOOR_MB) if min_free_mb is None else min_free_mb
+    default_mem = mem is None
     mem = pool_free_mb if mem is None else mem
+    need = job_mem_mb if need is None else need
+    shards_live = live_shards if shards_live is None else shards_live
+    started = {}     # label -> (start time, need) of the running jobs: a job's memory shows in MemAvailable after the ramp
+    g = {"held_since": None, "held_label": None, "empty_since": None, "wide": set()}
 
     def limit():
         if cap is None:
@@ -3271,9 +3462,46 @@ def run_pool(jobs, slots, runner, min_free_mb=None, mem=None, cap=None, order=No
             return slots
         return max(1, min(slots, int(c))) if c is not None else slots
 
-    def low_memory():
-        m = mem()
-        return m is not None and m < min_free_mb and state["used"] > 0
+    def n_shards():
+        try:
+            return int(shards_live() or 0)
+        except Exception:   # noqa: BLE001
+            return 0
+
+    def free_for(j, now):
+        """None (no measurement: the guard is off) or the MB left after this job and the jobs still ramping up."""
+        try:
+            m = mem(window_s=job_window_s(j)) if default_mem else mem()
+        except Exception:   # noqa: BLE001 - a broken measurement never stops the pool
+            return None
+        if m is None:
+            return None
+        ramp = sum(n for (st, n) in started.values() if now - st < MEM_RAMP_SECS)
+        return m - ramp - need(j)
+
+    def mem_ok(j, now):
+        f = free_for(j, now)
+        if f is None or f >= min_free_mb:
+            return True, f
+        if state["used"] == 0:   # the pool is empty: it must move once memory cannot improve, or after the longest wait
+            if not n_shards():
+                return True, f
+            if g["empty_since"] is not None and now - g["empty_since"] >= MEM_EMPTY_WAIT_SECS:
+                return True, f
+        return False, f
+
+    def slot_ok(j, lim):
+        if not _fits(j["workers"], lim - state["used"], lim):
+            return False
+        if cap is not None and j["workers"] > lim and lim < slots and n_shards():
+            if j["label"] not in g["wide"]:
+                g["wide"].add(j["label"])
+                with _LOCK:
+                    MEM_GUARD["wide_waits"] += 1
+                print(f"memory guard: {j['label']} ({j['workers']} workers) is wider than the memory cap {lim}: it waits until the "
+                      f"backend shards have ended (the cap keeps their memory)", flush=True)
+            return False
+        return True
 
     def wrap(j, st):
         try:
@@ -3282,18 +3510,53 @@ def run_pool(jobs, slots, runner, min_free_mb=None, mem=None, cap=None, order=No
             r = e
         with cond:
             state["used"] -= j["workers"]
+            started.pop(j["label"], None)
             out[j["label"]] = (r, round(st - t0), round(time.time() - st))
             cond.notify_all()
 
     with cond:
         while pending:
             lim = limit()
-            pick = None if low_memory() else next((j for j in pending if _fits(j["workers"], lim - state["used"], lim)), None)
+            now = time.time()
+            if state["used"] == 0:
+                g["empty_since"] = g["empty_since"] or now
+            else:
+                g["empty_since"] = None
+            pick, first_free, held = None, None, None
+            for j in pending:
+                if not slot_ok(j, lim):
+                    continue
+                ok, f = mem_ok(j, now)
+                if ok:
+                    pick, first_free = j, f
+                    break
+                if held is None:
+                    held, first_free = j, f
             if pick is None:
-                cond.wait(timeout=10)
+                if held is not None and g["held_since"] is None:   # the guard starts holding: say so once
+                    g["held_since"], g["held_label"] = now, held["label"]
+                    with _LOCK:
+                        MEM_GUARD["holds"] += 1
+                        MEM_GUARD["min_free_mb"] = first_free if MEM_GUARD["min_free_mb"] is None else min(MEM_GUARD["min_free_mb"], first_free)
+                        if len(MEM_GUARD["events"]) < 40:
+                            MEM_GUARD["events"].append({"at_s": int(now - T0), "hold": held["label"], "free_after_mb": first_free})
+                    print(f"memory guard: holding {held['label']} ({held['workers']} worker(s), ~{need(held)} MB): {first_free} MB would be "
+                          f"left, under the {min_free_mb} MB floor - no new Playwright job starts until memory recovers (running work "
+                          f"is not stopped; {state['used']} slot(s) busy, {n_shards()} backend shard(s) running)", flush=True)
+                cond.wait(timeout=POOL_RECHECK_SECS)
                 continue
+            if g["held_since"] is not None and (held is None or pick["label"] == g["held_label"]):
+                waited = now - g["held_since"]
+                with _LOCK:
+                    MEM_GUARD["held_s"] = round(MEM_GUARD["held_s"] + waited, 1)
+                    if len(MEM_GUARD["events"]) < 40:
+                        MEM_GUARD["events"].append({"at_s": int(now - T0), "resume": pick["label"], "waited_s": int(waited), "free_after_mb": first_free})
+                print(f"memory guard: memory recovered after {waited:.0f} s ({first_free if first_free is not None else '?'} MB left after "
+                      f"the job) - starting {pick['label']}", flush=True)
+                g["held_since"], g["held_label"] = None, None
             pending.remove(pick)
             state["used"] += pick["workers"]
+            started[pick["label"]] = (now, need(pick))
             th = threading.Thread(target=wrap, args=(pick, time.time()), daemon=True)
             th.start()
             threads.append(th)
@@ -3392,7 +3655,7 @@ def live_cap_profile(slots, now=None):
     already run. Without a recorded shard schedule: the cap for no shard (the budget alone)."""
     now = time.time() if now is None else now
     head = max(0.0, now - T0 - float(MEM_PLAN.get("shards_at_s") or 0))
-    return cap_profile(MEM_PLAN.get("budget_mb"), MEM_PLAN.get("shard_walls") or [], slots, head)
+    return cap_profile(MEM_PLAN.get("budget_mb"), MEM_PLAN.get("shard_walls") or [], slots, head, MEM_PLAN.get("shard_mb_all"))
 
 
 def pool_cap_fn(slots):
@@ -3403,13 +3666,16 @@ def pool_cap_fn(slots):
     last = {"cap": None}
 
     def cap():
-        live = live_shards()
-        c = slot_cap(MEM_PLAN["budget_mb"], live, slots)
+        keys = live_shard_keys()   # GATE-MEM-2630: each live shard frees its own reservation when it ends
+        res = [SHARD_MB.get(k, MEM_PER_SHARD_MB) for k in keys]
+        live = len(keys)
+        c = slot_cap(MEM_PLAN["budget_mb"], res, slots)
         if c != last["cap"]:
             last["cap"] = c
             with _LOCK:
-                MEM_PLAN.setdefault("cap_changes", []).append({"at_s": int(time.time() - T0), "live_shards": live, "slots": c})
-            print(f"memory plan: {live} backend shard(s) running -> Playwright slot cap {c} of {slots}", flush=True)
+                MEM_PLAN.setdefault("cap_changes", []).append({"at_s": int(time.time() - T0), "live_shards": live, "slots": c,
+                                                               "reserved_mb": sum(res)})
+            print(f"memory plan: {live} backend shard(s) running ({sum(res)} MB reserved) -> Playwright slot cap {c} of {slots}", flush=True)
         return c
     return cap
 
@@ -3500,7 +3766,10 @@ def run_frontend_v2(wt, fe, logd, cls, dead):
             EARLY.update(specs=sorted(early), jobs=[j["label"] for j in early_jobs], failfast=EARLY_FAILFAST, stopped=False)
             status("running", f"early layout stage: {len(early)} specs, {len(early_jobs)} jobs")
             with Phase("early-layout", "early layout stage (Playwright, dist preview)"):
-                res_e = run_pool(early_jobs, slots, runner, cap=cap)
+                # GATE-MEM-2630: the early jobs are short (minutes) and the shards have only started - the live guard with each job's
+                # window alone keeps the floor; the shards' peak reservation (the cap) would squeeze the fail-fast stage for nothing
+                early_cap = None if MEM_EARLY_LIVE else cap
+                res_e = run_pool(early_jobs, slots, runner, cap=early_cap)
             with Phase("early-layout-settle", "early layout stage: retry failures alone"):
                 settle_jobs(early_jobs, res_e)
             bad = [i for i in ITEMS[first:] if i["status"] == "FAIL"]
@@ -3530,6 +3799,9 @@ def run_frontend_v2(wt, fe, logd, cls, dead):
         status("running", f"Playwright pool: {len(jobs)} jobs, {slots} worker slots" + (f" (memory cap {cap()} now)" if cap else ""))
         with Phase("playwright-pool", "Playwright pool (v2)"):
             res = run_pool(jobs, slots, runner, cap=cap, order=order)
+        if MEM_PLAN:   # GATE-MEM-2630: what the live guard held back (the report's pool / environment sections)
+            with _LOCK:
+                MEM_PLAN["guard"] = dict(MEM_GUARD, events=list(MEM_GUARD["events"]))
         with Phase("playwright-settle", "Playwright: retry failures alone"):
             settle_jobs(jobs, res)
     finally:
@@ -3916,11 +4188,21 @@ def environment_md(env):
         if mp.get("cap_changes"):
             md.append("- slot cap over the run (s: live shards -> slots): "
                       + ", ".join(f"{c['at_s']}: {c['live_shards']} -> {c['slots']}" for c in mp["cap_changes"][:30]))
+        mg = mp.get("guard") or {}
+        if mg:   # GATE-MEM-2630
+            md.append(f"- live memory guard: held a job {mg.get('holds', 0)} time(s), {mg.get('held_s', 0):.0f} s in all"
+                      + (f", lowest 'left after the job' {mg['min_free_mb']} MB" if mg.get("min_free_mb") is not None else "")
+                      + f"; {mg.get('wide_waits', 0)} job(s) wider than the memory cap waited for the shards")
     g = env.get("guard") or {}
     if g:
         md.append(f"- guard: {g.get('renderers_raised', 0)} headless Chrome renderer(s) raised to oom_score_adj {g.get('renderer_oom_score_adj')}; "
                   f"peak resident memory: shards together {g.get('shards_rss_sum_max_mb')} MB (per shard "
                   + ", ".join(f"{k}: {v}" for k, v in sorted((g.get("shard_rss_max_mb") or {}).items(), key=lambda kv: kv[0])) + f"), the rest {g.get('rest_rss_max_mb')} MB")
+        if g.get("rest_by_kind_max_mb") or g.get("shmem_max_mb") is not None:   # GATE-MEM-2630: the numbers to recalibrate GATE_MEM_* with
+            md.append("- peaks by kind (RSS, MB): " + ", ".join(f"{k} {v}" for k, v in sorted((g.get("rest_by_kind_max_mb") or {}).items()))
+                      + (f"; /dev/shm (Shmem) peak {g['shmem_max_mb']} MB" if g.get("shmem_max_mb") is not None else "")
+                      + (f"; lowest MemAvailable {g['mem_available_min_mb']} MB at {g.get('mem_available_min_at_s')} s"
+                         if g.get("mem_available_min_mb") is not None else ""))
     if "kernel_log" in env:
         md.append(f"- kernel log: {env['kernel_log']}; OOM kills since the start: {len(env.get('oom_events') or [])}"
                   + (f"; the gate cgroup's oom_kill counter: +{env['cgroup_oom_kills']}" if env.get("cgroup_oom_kills") is not None else ""))
@@ -4220,9 +4502,17 @@ def main():
                     shards_at = time.time()
                     procs, nbackend, extra["backend_shards"] = backend_start_v2(wt, logd, n, shm, only=only)
                     balanced = sum(1 for x in extra["backend_shards"] if not x.get("alone"))   # the heavy ones live about a minute
-                    MEM_PLAN.update(mem_plan(budget0, balanced, knob("GATE_PW_SLOTS", 12, 12)))
+                    # GATE-MEM-2630: every shard's own reservation (its share of the suite's growth; a heavy one-file shard its own)
+                    bsh = extra["backend_shards"]
+                    res_all = shard_reservations([x["weight"] for x in bsh], [bool(x.get("alone")) for x in bsh], BACKEND_FULL_WEIGHT[0] or None)
+                    for x, mb in zip(bsh, res_all):
+                        SHARD_MB[x["shard"]], SHARD_WALL[x["shard"]] = mb, float(x["weight"] or 0.0)
+                        x["reserve_mb"] = mb
+                    MEM_PLAN.update(mem_plan(budget0, balanced, knob("GATE_PW_SLOTS", 12, 12),
+                                             shard_mb=[mb for x, mb in zip(bsh, res_all) if not x.get("alone")]))
                     # GATE-PLAN-MEM-2600: the shard schedule, for the pool's cap profile and start order
                     MEM_PLAN.update(shard_walls=[x["weight"] for x in extra["backend_shards"]], shards_at_s=round(shards_at - T0))
+                    MEM_PLAN.update(shard_mb_all=res_all)   # GATE-MEM-2630: aligned with shard_walls
                     print("memory plan: " + MEM_PLAN["note"], flush=True)
             else:
                 with Phase("backend-start", "backend: 3 shards started"):
@@ -4468,8 +4758,11 @@ def plan(root, tier):
                 jobs = v2_jobs(cls, costs, tier, SKIP_DEV)
                 # GATE-PLAN-MEM-2600: the pool under the memory cap of this machine (or GATE_PLAN_MEM_BUDGET_MB) and the v2 shard schedule
                 budget = plan_mem_budget()
-                walls = [w for names, w, _ in plan_backend_shards(files, n, bcosts) if names] if files else []
-                prof = cap_profile(budget, walls, slots, PLAN_SHARD_HEAD_S) if budget is not None else None
+                parts = [(w, alone) for names, w, alone in plan_backend_shards(files, n, bcosts) if names] if files else []
+                walls = [w for w, _ in parts]
+                # GATE-MEM-2630: each shard's own reservation (its share of the whole suite's growth; a heavy one-file shard its own)
+                smb = shard_reservations(walls, [a for _, a in parts], sum(backend_weights(files, bcosts).values()) or None)
+                prof = cap_profile(budget, walls, slots, PLAN_SHARD_HEAD_S, smb) if budget is not None else None
                 pp = planned_pool(jobs, slots, prof)
                 fe_est, fe_nomem, starts, order = pp["makespan_s"], pp["makespan_nomem_s"], pp["starts"], pool_order(jobs, slots, prof)[0]
                 work = sum(j["est"] * j["workers"] for j in jobs)
@@ -4477,7 +4770,9 @@ def plan(root, tier):
                 if budget is None:
                     mem_lines = ["  memory: no budget known (no /proc, GATE_PLAN_MEM_BUDGET_MB unset): the pool is planned on the full slot count"]
                 else:
-                    mem_lines = [f"  memory: budget {budget} MB, {len(walls)} shard(s) x {MEM_PER_SHARD_MB} MB + {MEM_RESERVE_MB} MB reserve, "
+                    bal = [mb for (_, a), mb in zip(parts, smb) if not a]
+                    mem_lines = [f"  memory: budget {budget} MB, {len(walls)} shard(s) ({len(bal)} balanced x ~{max(bal, default=0)} MB) + "
+                                 f"{MEM_RESERVE_MB} MB reserve + {MEM_SHM_MB} MB /dev/shm + {MEM_FLOOR_MB} MB kept free, "
                                  f"{MEM_PER_PW_WORKER_MB} MB per worker -> {profile_text(prof, slots)}; {pp['mean_slots']} effective slots; "
                                  f"start order {pp['order']}; pool ~{fe_est / 60:.0f} min with the cap vs ~{fe_nomem / 60:.0f} min without"]
                 extra_lines += mem_lines

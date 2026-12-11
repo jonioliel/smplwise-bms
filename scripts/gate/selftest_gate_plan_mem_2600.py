@@ -33,6 +33,10 @@ HERE = Path(__file__).resolve().parent
 TMP = Path(tempfile.mkdtemp(prefix="gate_plan_mem_2600_"))
 for _k in [k for k in os.environ if k.startswith(("GATE_", "GATE2_"))]:
     del os.environ[_k]
+# GATE-MEM-2630: this self-test checks the GATE-OOM-2590 / GATE-PLAN-MEM-2600 mechanism on the numbers it was written with, so it
+# pins that (flat) model; the recalibrated defaults are checked by selftest_gate_mem_2630.py
+os.environ.update(GATE_MEM_PER_SHARD_MB="2000", GATE_MEM_PER_PW_WORKER_MB="650", GATE_MEM_RESERVE_MB="1200", GATE_MEM_SHM_MB="0",
+                  GATE_MEM_FLOOR_MB="0", GATE_MEM_SHARD_MIN_GROWTH_MB="0", GATE_MEM_EARLY_LIVE="1")
 os.environ["GATE_HOME"] = str(TMP / "home")
 os.environ["GATE_RESULTS_DIR"] = str(TMP / "results")
 os.environ["GATE_SCHEDULE"] = "v2"
@@ -133,7 +137,9 @@ def part_b(rg):
 
 # ------------------------------------------------------------------------------------------------------------ Part C: the order
 def case_jobs():
-    return [job("wide", 1200, 3), job("long", 3000), job("s1", 500), job("s2", 500), job("s3", 500), job("s4", 500)]
+    # GATE-MEM-2630: the wide job fits the starting cap (2 workers) - a job WIDER than a binding cap no longer starts alone while the
+    # cap can still rise (it was 3 workers, 1200 s here), so "area first" loses by taking the early slots, not by an overshoot
+    return [job("wide", 1600, 2), job("long", 3000), job("s1", 500), job("s2", 500), job("s3", 500), job("s4", 500)]
 
 
 def part_c(rg):
@@ -241,16 +247,17 @@ def part_f():
     check("F the backend side is unchanged by the memory model", e["backend_wall_s"] == e0["backend_wall_s"] == 1800.0)
     lines = g2.mem_lines(e)
     check("F the memory lines: budget, shards, the cap over time, effective slots, both makespans",
-          len(lines) == 2 and "budget 10000 MB, 4 shard(s) x 2000 MB + 1200 MB reserve" in lines[0] and "2 of 8 slots at the start" in lines[0]
+          len(lines) == 2 and "budget 10000 MB, 4 shard(s) x ~2000 MB + 1200 MB reserve" in lines[0] and "2 of 8 slots at the start" in lines[0]
           and "effective slots" in lines[1] and "with the cap vs" in lines[1], lines)
     check("F the memory line without a budget says so; with a budget that does not bind, one line",
           "no budget known" in g2.mem_lines(e0)[0] and g2.mem_lines(big)[0].endswith("the cap does not bind"))
     srch = g2.estimate(root, None, costs, mem_budget=14000)
     srch0 = g2.estimate(root, None, costs)
-    check("F shard search with 14000 MB: only counts whose reservation fits (<= 5)", 4 <= srch["backend_shards"] <= 5, srch["backend_shards"])
+    # GATE-MEM-2630: with a budget the search starts at 3 shards (the recalibrated model fits 3, not 4, on the ~14.7 GB runner)
+    check("F shard search with 14000 MB: only counts whose reservation fits (<= 5)", 3 <= srch["backend_shards"] <= 5, srch["backend_shards"])
     check("F shard search without a budget: the old search (4..10)", 4 <= srch0["backend_shards"] <= 10 and srch0["mem"] is None)
     tiny = g2.estimate(root, None, costs, mem_budget=3000)
-    check("F no count fits (3000 MB): 4 shards, the smallest", tiny["backend_shards"] == 4, tiny["backend_shards"])
+    check("F no count fits (3000 MB): 3 shards, the smallest of the search (GATE-MEM-2630)", tiny["backend_shards"] == 3, tiny["backend_shards"])
     sel = {"full": {"backend": [], "frontend": []}}
     os.environ["GATE_TOTAL_SECS"] = "3600"
     w = g2.time_warning(sel, 50, 58, 160, 190, TMP / "results")
@@ -322,7 +329,7 @@ def part_g():
     src = (HERE / "release_gate.py").read_text(encoding="utf-8")
     check("G wiring: the main pool runs in pool_order() under the live cap profile; the early stage keeps the old order",
           "run_pool(jobs, slots, runner, cap=cap, order=order)" in src and "order, order_name = pool_order(jobs, slots, prof)" in src
-          and "prof = live_cap_profile(slots)" in src and "run_pool(early_jobs, slots, runner, cap=cap)" in src)
+          and "prof = live_cap_profile(slots)" in src and "run_pool(early_jobs, slots, runner, cap=early_cap)" in src)   # GATE-MEM-2630
     check("G wiring: main() records the shard schedule next to the memory plan",
           "MEM_PLAN.update(shard_walls=[x[\"weight\"] for x in extra[\"backend_shards\"]], shards_at_s=" in src)
     g2src = (HERE / "gate2_select.py").read_text(encoding="utf-8")

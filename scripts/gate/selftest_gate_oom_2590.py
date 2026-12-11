@@ -37,6 +37,10 @@ HERE = Path(__file__).resolve().parent
 TMP = Path(tempfile.mkdtemp(prefix="gate_oom_2590_"))
 for _k in [k for k in os.environ if k.startswith(("GATE_", "GATE2_"))]:
     del os.environ[_k]
+# GATE-MEM-2630: this self-test checks the GATE-OOM-2590 / GATE-PLAN-MEM-2600 mechanism on the numbers it was written with, so it
+# pins that (flat) model; the recalibrated defaults are checked by selftest_gate_mem_2630.py
+os.environ.update(GATE_MEM_PER_SHARD_MB="2000", GATE_MEM_PER_PW_WORKER_MB="650", GATE_MEM_RESERVE_MB="1200", GATE_MEM_SHM_MB="0",
+                  GATE_MEM_FLOOR_MB="0", GATE_MEM_SHARD_MIN_GROWTH_MB="0", GATE_MEM_EARLY_LIVE="1")
 os.environ["GATE_HOME"] = str(TMP / "home")
 os.environ["GATE_RESULTS_DIR"] = str(TMP / "results")
 (TMP / "home").mkdir()
@@ -529,7 +533,8 @@ def part_f(rg):
     # wiring
     src = (HERE / "release_gate.py").read_text(encoding="utf-8")
     check("F wiring: the pool's Playwright processes run with until=pool_deadline; the pool gets the memory cap",
-          src.count("until=pool_deadline") >= 2 and "run_pool(jobs, slots, runner, cap=cap" in src and "run_pool(early_jobs, slots, runner, cap=cap)" in src)
+          src.count("until=pool_deadline") >= 2 and "run_pool(jobs, slots, runner, cap=cap" in src and "run_pool(early_jobs, slots, runner, cap=early_cap)" in src
+          and "early_cap = None if MEM_EARLY_LIVE else cap" in src)   # GATE-MEM-2630: the early stage on the live guard
     check("F wiring: main() starts the guard thread, records the cgroup's OOM counter and the memory plan",
           "target=oom_guard" in src and "cgroup_oom_kills_start=cgroup_oom_kills()" in src and "MEM_PLAN.update(mem_plan(budget0, balanced" in src)
     check("F wiring: the killed shards are settled inside backend_finish, before the count-drop check",

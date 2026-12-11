@@ -162,8 +162,8 @@ the measured numbers: `docs/changes/GATE-OOM-2590.md`.
 | renderer guard | a thread (every GATE_OOM_GUARD_SECS, 5) raises every headless Chrome renderer below the engine (`--type=renderer`) to oom_score_adj GATE_RENDERER_OOM_SCORE_ADJ (1000): the OOM killer takes a renderer (one page crashes, its test is retried alone) before a shard. It also records the shards' and the rest's resident-memory peaks (report: environment section) for tuning the knobs |
 | time reserve | the pool's Playwright processes end at the global deadline minus GATE_SETTLE_RESERVE_SECS (default 6 % of the limit, 300..1200 s; 972 s at 16200 s) minus the re-run estimate of every shard that already died (set the moment the guard sees it die; at most a quarter of the limit) |
 
-Knobs (environment of the engine; defaults in brackets): `GATE_MEM_PER_SHARD_MB` (2000), `GATE_MEM_PER_PW_WORKER_MB` (650),
-`GATE_MEM_RESERVE_MB` (1200), `GATE_PW_MIN_SLOTS` (2), `GATE_MEM_SIZING` (1; 0 = slots as requested), `GATE_SHARD_RERUN` (1; 0 = the old
+Knobs (environment of the engine; defaults in brackets, GATE-MEM-2630 values - see below): `GATE_MEM_PER_SHARD_MB` (unset: per-shard
+reservations; set = one flat value for every shard), `GATE_MEM_PER_PW_WORKER_MB` (1000; was 650), `GATE_MEM_RESERVE_MB` (1200), `GATE_PW_MIN_SLOTS` (2), `GATE_MEM_SIZING` (1; 0 = slots as requested), `GATE_SHARD_RERUN` (1; 0 = the old
 FAIL at once), `GATE_RENDERER_OOM_SCORE_ADJ` (1000; `off`), `GATE_OOM_GUARD_SECS` (5), `GATE_SETTLE_RESERVE_SECS` (derived).
 Self-test (Windows PC and runner): `python3 scripts/gate/selftest_gate_oom_2590.py` (installed as `~/gate2/selftest_gate_oom_2590.py`).
 
@@ -179,7 +179,7 @@ planned and the deadline could cut the retries (`docs/changes/GATE-PLAN-MEM-2600
   effective slots, the pool with and without the cap, the start order). Its `ESTIMATE gate2:` line - which `gate_budget.py limit`
   turns into the time limit - now includes the cap, so the derived limit follows it.
 - The shard-count search only tries counts whose reservation fits the budget (`GATE_MEM_RESERVE_MB` + n x `GATE_MEM_PER_SHARD_MB` +
-  `GATE_PW_MIN_SLOTS` workers); none fits -> 4.
+  `GATE_PW_MIN_SLOTS` workers; since GATE-MEM-2630 also /dev/shm + the floor, counts from 3); none fits -> 3 (was 4).
 - Start order (`pool_order()`; the engine's main pool uses the same function on the live profile): a cap that never binds keeps
   "largest area first"; a binding cap takes the order with the shortest simulated pool of `area`, `longest` (longest first: the long
   chains start at once, short and wide jobs fill in as the cap rises) and `longest-narrow` (the jobs that fit the starting cap first,
@@ -191,3 +191,33 @@ planned and the deadline could cut the retries (`docs/changes/GATE-PLAN-MEM-2600
   the engine logs the same check before its main pool (elapsed + planned pool).
 
 Self-test: `python3 scripts/gate/selftest_gate_plan_mem_2600.py` (installed as `~/gate2/selftest_gate_plan_mem_2600.py`).
+
+### Recalibrated memory model, live guard and runner queue (GATE-MEM-2630, RUNNER-QUEUE-2630)
+
+Why: the 2.62 gates planned "need 11100 MB of 14698 available" for 3 shards + 6 slots; with nothing else on the runner MemAvailable
+stayed under 3 GB for most of the first hour, fell to ~80-500 MB and swap filled (4 GB). The guard's own peaks: balanced shards
+2466 / 2859 / 3592 MB (not 2000), ~900 MB PSS per Playwright slot (not 650), /dev/shm and nothing kept free were not in the model.
+A WisKey HA acceptance run was OOM-killed beside a gate on 10.12. Details and the measured numbers: `docs/changes/GATE-MEM-2630.md`.
+
+- Model: a balanced backend shard reserves `GATE_MEM_SHARD_BASE_MB` (500) + its share of the whole suite's growth
+  `GATE_MEM_BACKEND_GROWTH_MB` (7500): 3 shards ~3000 MB each, 4 ~2375, 6 ~1750; a heavy one-file shard `GATE_MEM_HEAVY_SHARD_MB` (1200);
+  a Playwright worker `GATE_MEM_PER_PW_WORKER_MB` (1000); plus `GATE_MEM_SHM_MB` (400, /dev/shm) and `GATE_MEM_FLOOR_MB` (2000, kept
+  free). Slot cap = (budget - reserve - shm - floor - the live shards' reservations) / per worker. On the 14.7 GB runner with 3 shards
+  that is 2 slots until the shards end, then the request (up to 11). 4 shards do not fit the floor: the plan says WARNING and the
+  shard search (`gate2_select.py plan` with a budget) starts at 3.
+- Live guard (`run_pool`): a job starts only while (free memory - the jobs started in the last `GATE_MEM_RAMP_SECS` (90) - its own
+  need) >= `GATE_MIN_FREE_MB` (default the floor, 2000); the shards' growth counts over the job's window (estimate x
+  `GATE_MEM_EST_FACTOR` 1.5 + ramp) at each shard's own rate. Otherwise it waits and a narrower job that fits starts; it starts when
+  memory recovers. Logged "memory guard: holding ..." / "memory recovered after N s"; running work is never stopped. An empty pool
+  starts anyway when no shard runs or after `GATE_MEM_EMPTY_WAIT_SECS` (1800). A job wider than a binding cap waits for the shards
+  (no 6-worker job alone beside 3 shards). The early layout stage runs on the live guard (`GATE_MEM_EARLY_LIVE`, 1).
+- Record: the report's environment section adds the guard's holds, the peaks by process kind, the Shmem peak, the lowest MemAvailable
+  and a per-shard RSS series (`GATE_MEM_SERIES_SECS`, 60) for the next calibration.
+- The cost seed `gate2_costs.json` has the 2620r1 backend seconds (18297 s; the 2.54.0 seed's 42018 s made a 3-shard backend look
+  ~4 h long, and the capped plan waits for the shards).
+- Runner queue (`runner_queue.py`, `~/.smplwise-runner-queue.lock`): `release_gate2.sh` / `release_gate.sh` and the WisKey acceptance
+  wrapper take one shared flock; a gate waits up to `--queue-wait SECS` / `GATE_QUEUE_WAIT_SECS` (21600; 0 = refuse, exit 3) and
+  `--allow-busy` / `GATE_ALLOW_BUSY=1` is the explicit override; a heavy job of the other kind that runs without the lock counts as
+  busy too. `python3 ~/gate2/runner_queue.py status` says who holds the runner.
+
+Self-test: `python3 scripts/gate/selftest_gate_mem_2630.py` (installed as `~/gate2/selftest_gate_mem_2630.py`).

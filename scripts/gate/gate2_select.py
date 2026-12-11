@@ -797,6 +797,7 @@ def estimate(root: Path, sel: dict | None, costs: dict, slots: int = 12, shards:
     pick = allb if names is None else [n for n in allb if n in set(names)]
     med = sorted(bsec.values())[len(bsec) // 2] if bsec else 30.0
     be_work = sum(bsec.get(n, med) for n in pick)
+    be_full = sum(bsec.get(n, med) for n in allb)   # GATE-MEM-2630: a shard's memory share is of the WHOLE suite
 
     def be_wall_of(n):
         split = rg.split_backend([(x, 1) for x in pick], n, {x: bsec.get(x, med) for x in pick}) if pick else []
@@ -807,9 +808,13 @@ def estimate(root: Path, sel: dict | None, costs: dict, slots: int = 12, shards:
         if mem_budget is None:
             return rg.simulate_pool(jobs, s)[0], None
         bc = {x: bsec.get(x, med) for x in pick}
-        walls = [w for names, w, _ in rg.plan_backend_shards([(x, 1) for x in pick], n, bc) if names] if pick else []
-        pp = rg.planned_pool(jobs, s, rg.cap_profile(mem_budget, walls, s, rg.PLAN_SHARD_HEAD_S))
+        parts = [(w, alone) for names, w, alone in rg.plan_backend_shards([(x, 1) for x in pick], n, bc) if names] if pick else []
+        walls = [w for w, _ in parts]
+        smb = rg.shard_reservations(walls, [a for _, a in parts], be_full or None)   # GATE-MEM-2630: each shard's own reservation
+        pp = rg.planned_pool(jobs, s, rg.cap_profile(mem_budget, walls, s, rg.PLAN_SHARD_HEAD_S, smb))
         pp["shards"] = len(walls)
+        pp["shard_mb"] = [mb for (_, a), mb in zip(parts, smb) if not a]
+        pp["heavy_mb"] = [mb for (_, a), mb in zip(parts, smb) if a]
         return pp["makespan_s"], pp
 
     if shards is None:
@@ -820,7 +825,8 @@ def estimate(root: Path, sel: dict | None, costs: dict, slots: int = 12, shards:
         best = None
         # GATE-PLAN-MEM-2600: with a memory budget only the shard counts whose reservation fits (rg.shards_fit) are tried - more
         # shards end sooner, but beyond the budget they are an OOM risk the slot cap cannot remove; none fits -> 4, the smallest
-        counts = [n for n in range(4, 11) if mem_budget is None or rg.shards_fit(mem_budget, n)] or [4]
+        # GATE-MEM-2630: from 3 (the recalibrated model: on a ~14.7 GB runner 3 shards fit, 4 do not) - without a budget still 4..10
+        counts = ([n for n in range(3, 11) if rg.shards_fit(mem_budget, n)] or [3]) if mem_budget is not None else list(range(4, 11))
         for n in counts:
             s = slots if fixed_slots else max(6, UNITS - n)
             mk, pp = pool_of(n, s)
@@ -832,8 +838,9 @@ def estimate(root: Path, sel: dict | None, costs: dict, slots: int = 12, shards:
         makespan, mem = pool_of(shards, slots)
     be_wall = be_wall_of(shards)
     if mem is not None:
-        mem = {"budget_mb": mem_budget, "per_shard_mb": rg.MEM_PER_SHARD_MB, "per_worker_mb": rg.MEM_PER_PW_WORKER_MB,
-               "reserve_mb": rg.MEM_RESERVE_MB, "shards": mem["shards"], "profile": mem["profile"], "binds": mem["binds"],
+        mem = {"budget_mb": mem_budget, "per_shard_mb": max(mem.get("shard_mb") or [rg.MEM_PER_SHARD_MB]),
+               "shard_mb": mem.get("shard_mb") or [], "heavy_mb": mem.get("heavy_mb") or [], "per_worker_mb": rg.MEM_PER_PW_WORKER_MB, "shm_mb": rg.MEM_SHM_MB,
+               "floor_mb": rg.MEM_FLOOR_MB, "reserve_mb": rg.MEM_RESERVE_MB, "shards": mem["shards"], "profile": mem["profile"], "binds": mem["binds"],
                "order": mem["order"], "mean_slots": mem["mean_slots"], "makespan_nomem_s": mem["makespan_nomem_s"]}
     return {"jobs": len(jobs), "pw_worker_s": work, "pw_makespan_s": makespan, "pw_longest_job_s": longest, "pw_slots": slots,
             "backend_files": len(pick), "backend_work_s": be_work, "backend_shards": shards, "backend_wall_s": be_wall,
@@ -894,8 +901,12 @@ def mem_lines(est: dict) -> list[str]:
     if not m:
         return ["  memory: no budget known (no /proc, GATE_PLAN_MEM_BUDGET_MB unset): the pool is planned on the full slot count"]
     import release_gate as rg
-    head = (f"  memory: budget {m['budget_mb']} MB, {m['shards']} shard(s) x {m['per_shard_mb']} MB + {m['reserve_mb']} MB reserve, "
-            f"{m['per_worker_mb']} MB per worker -> Playwright {rg.profile_text(m['profile'], est['pw_slots'])}")
+    hv = m.get("heavy_mb") or []
+    bal = m["shards"] - len(hv) if hv else m["shards"]
+    head = (f"  memory: budget {m['budget_mb']} MB, {bal} shard(s) x ~{m['per_shard_mb']} MB"
+            + (f" + {len(hv)} one-file shard(s) x ~{max(hv)} MB (short)" if hv else "") + f" + {m['reserve_mb']} MB reserve"
+            + (f" + {m['shm_mb']} MB /dev/shm" if m.get("shm_mb") else "") + (f" + {m['floor_mb']} MB kept free" if m.get("floor_mb") else "")
+            + f", {m['per_worker_mb']} MB per worker -> Playwright {rg.profile_text(m['profile'], est['pw_slots'])}")
     if not m["binds"]:
         return [head + "; the cap does not bind"]
     return [head, f"          {m['mean_slots']} effective slots over the pool; start order {m['order']}; pool makespan "
