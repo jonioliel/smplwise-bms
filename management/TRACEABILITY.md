@@ -1034,3 +1034,4 @@ Generated from canonical registries; NOT_RUN does not mean passing.
 | R-RECORDER-ALERT-LINK-2630-1 | V1 | RECORDER-ALERT-LINK-2630 | AT-RECORDER-ALERT-LINK-2630-1 | The recorder alert link, as scoped in the change note docs/changes/RECORDER-ALERT-LINK-2630.md; target 2.63.0. |
 | R-ECC-READBACK-2630-1 | V1 | ECC-READBACK-2630 | AT-ECC-READBACK-2630-1 | The ECC readback, as scoped in the change note docs/changes/ECC-READBACK-2630.md; target 2.63.0. |
 | R-RELEASE-2630-ALL-1 | V1 | RELEASE-2630-ALL | AT-RELEASE-2630-ALL-1 | The 2.63.0 train (cut from the released 2.62.0) passes ONE release gate with targeted re-runs, then is tagged, pushed and installed only after the owner's approval. |
+| R-REVIEW-FIXES-2631-1 | V1 | REVIEW-FIXES-2631 | AT-REVIEW-FIXES-2631-1 | The 2.63.0 review findings M1, M2, M4 and L1-L6 fixed test-first, one commit per finding, as recorded in the change note docs/changes/REVIEW-FIXES-2631.md; target the 2.63.x train. |

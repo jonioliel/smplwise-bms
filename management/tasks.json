@@ -38849,5 +38849,43 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "REVIEW-FIXES-2631",
+    "title": "Fixes for the 2.63.0 senior review (M1, M2, M4, L1-L6)",
+    "epic": "ACCESS",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "The 2.63.0 review findings M1, M2, M4 and L1-L6 fixed test-first, one commit per finding, as recorded in the change note docs/changes/REVIEW-FIXES-2631.md; target the 2.63.x train."
+    ],
+    "requirement_ids": [
+      "R-REVIEW-FIXES-2631-1"
+    ],
+    "test_ids": [
+      "AT-REVIEW-FIXES-2631-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/REVIEW-FIXES-2631, change note docs/changes/REVIEW-FIXES-2631.md, tests"
+    ],
+    "evidence": [
+      "2026-12-11 (REVIEW-FIXES-2631): branch pilot/REVIEW-FIXES-2631 from origin/release/2630-all (0c348b87f), pushed; not merged into any release branch. Workstation runs (not the runner) are recorded in the change note; the runner gate is the proof. Acceptance test NOT_RUN as a catalog record."
+    ],
+    "owner": null,
+    "commit": "50cb3ed00",
+    "actual_cost_usd": null
   }
 ]
