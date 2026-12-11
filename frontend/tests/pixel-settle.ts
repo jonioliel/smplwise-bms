@@ -9,7 +9,8 @@ import type { Page } from '@playwright/test';
  * Before waiting, the font selection is re-resolved once (see the comment inside): a line's metrics must not depend on the order
  * the web-font subsets happened to arrive in.
  * Settled means, for `quietMs` of consecutive animation frames: fonts loaded, no image still loading, no Lit element with a pending
- * update (shadow roots included), no finite animation or transition running, and the element count / document height unchanged.
+ * update (shadow roots included), no finite animation or transition running (the shadow roots' own included), and the element
+ * count / document height unchanged.
  * The quiet window restarts whenever any of that moves, so it adapts to the load; `timeout` only bounds a page that never settles.
  */
 export async function settlePage(page: Page, opts: { quietMs?: number; timeout?: number } = {}): Promise<void> {
@@ -18,24 +19,33 @@ export async function settlePage(page: Page, opts: { quietMs?: number; timeout?:
   await page.waitForLoadState('networkidle', { timeout }).catch(() => undefined);
   const settled = await page.evaluate(
     async ({ quietMs: quiet, timeout: limit }) => {
-      const walk = (root: ParentNode, out: Element[]): Element[] => {
+      // `roots` collects every open shadow root on the way: document.getAnimations() lists only the animations of the document's
+      // own tree, never those inside a shadow root (an sw-dialog's @starting-style entrance, a Lit component's transition), so each
+      // shadow root's own getAnimations() is counted as well (SETTLE-SHADOW-2630, gate 2620r1 triage)
+      const walk = (root: ParentNode, out: Element[], roots: ShadowRoot[]): Element[] => {
         for (const el of Array.from(root.querySelectorAll('*'))) {
           out.push(el);
           const sr = (el as Element & { shadowRoot: ShadowRoot | null }).shadowRoot;
-          if (sr) walk(sr, out);
+          if (sr) {
+            roots.push(sr);
+            walk(sr, out, roots);
+          }
         }
         return out;
       };
       const frame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
+      const finiteRunning = (a: Animation) => a.playState === 'running' && Number.isFinite(a.effect?.getTiming().iterations ?? 1);
       const snapshot = (): string => {
-        const els = walk(document, []);
+        const roots: ShadowRoot[] = [];
+        const els = walk(document, [], roots);
         let pending = 0;
         let loading = 0;
         for (const el of els) {
           if ((el as Element & { isUpdatePending?: boolean }).isUpdatePending) pending++;
           if (el instanceof HTMLImageElement && !el.complete) loading++;
         }
-        const animating = document.getAnimations().filter((a) => a.playState === 'running' && Number.isFinite(a.effect?.getTiming().iterations ?? 1)).length;
+        let animating = document.getAnimations().filter(finiteRunning).length;
+        for (const sr of roots) animating += sr.getAnimations().filter(finiteRunning).length;
         return JSON.stringify([els.length, pending, loading, animating, document.documentElement.scrollHeight, document.fonts.status]);
       };
       // Re-resolve every font once all faces are in. Heebo ships as two unicode-range faces per weight (Hebrew, Latin) with
