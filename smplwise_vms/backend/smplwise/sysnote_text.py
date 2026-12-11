@@ -93,6 +93,8 @@ NOTES: dict[str, tuple[str, str]] = {
     "case.connector.ramp": ("רמפה", "ramp"),
     "case.connector.corridor": ("מעבר", "passage"),
     "case.connector.ladder": ("סולם", "ladder"),
+    # I18N-FOLLOWUP-2632: the fourth relation word (= RELATION_LABEL["via_connector"]); a route's own via label is `case.relation.via`
+    "case.relation.via_connector": ("דרך מעבר קומה", "via a change of floor"),
 
     # ---------------------------------------------------------------- health texts inside a bell notification (params name / detail)
     # services/notify_sources.HEALTH_ITEMS (system.health), the backup and recorder items
@@ -150,6 +152,67 @@ NOTES: dict[str, tuple[str, str]] = {
     "recorder.cert_days": ("פגה בעוד {days} ימים", "Expires in {days} days"),
     # services/notify_sensors.py (device.battery_low detail of a binary battery sensor)
     "sensor.battery_low": ("נמוכה", "low"),
+
+    # ---------------------------------------------------------------- I18N-FOLLOWUP-2632: the other words inside a bell notification's params
+    # services/notify_sources.py: the values the bell's own templates take (name / place / detail / channel). A name a person gave (a
+    # scene, a schedule, an automation, a station, a place) is data; these are the words the server puts there itself.
+    # a scene that did not run (bulk.partial, services/notify_sources.ha_action_failures)
+    "bell.scene": ("סצנה · {name}", "Scene · {name}"),
+    "bell.scene_not_confirmed": ("ההפעלה לא אושרה", "The activation was not confirmed"),
+    "bell.scene_failed": ("ההפעלה נכשלה", "The activation failed"),
+    # a sensitive schedule's run (schedule.not_confirmed)
+    "bell.schedule": ("תזמון", "Schedule"),
+    "bell.run_not_confirmed": ("הריצה לא אושרה במלואה", "The run was not fully confirmed"),
+    "bell.run_skipped": ("הריצה דולגה: התקן לא זמין", "The run was skipped: the device is unavailable"),
+    # an automation's run (automation.failed / automation.notify; the details come from services/automation_runs._announce, `step` is
+    # the step's own sentence - data)
+    "bell.automation": ("אוטומציה", "Automation"),
+    "bell.step_not_completed": ("הצעד \"{step}\" לא הושלם", "The step \"{step}\" did not complete"),
+    "bell.run_error": ("הריצה נעצרה בשגיאה", "The run stopped with an error"),
+    # a bulk device action's result (bulk.partial, on_bulk_finished): the action's label (= services/device_bulk.KIND_LABELS) and the count
+    "bell.action": ("פעולה", "Action"),
+    "bell.not_confirmed_of": ("{bad} מתוך {total} לא אושרו", "{bad} of {total} were not confirmed"),
+    "bell.bulk.lights_off": ("כיבוי תאורה", "Turn off the lights"),
+    "bell.bulk.covers_close": ("סגירת תריסים", "Close the blinds"),
+    "bell.bulk.covers_open": ("פתיחת תריסים", "Open the blinds"),
+    "bell.bulk.covers_stop": ("עצירת תריסים", "Stop the blinds"),
+    "bell.bulk.covers_position": ("מיקום תריסים", "Blinds position"),
+    "bell.bulk.climate_off": ("כיבוי מיזוג", "Turn off the air conditioning"),
+    "bell.bulk.heating_off": ("כיבוי חימום", "Turn off the heating"),
+    "bell.bulk.screens_off": ("כיבוי מסכים", "Turn off screens"),
+    "bell.bulk.all_off": ("כיבוי הכל", "Turn everything off"),
+    "bell.bulk.switches_off": ("כיבוי מתגים", "Turn off switches"),
+    "bell.bulk.switches_on": ("הדלקת מתגים", "Turn on switches"),
+    "bell.bulk.lights_on": ("הדלקת תאורה", "Turn on the lights"),
+    "bell.bulk.screens_on": ("הדלקת מסכים", "Turn on screens"),
+    "bell.bulk.group_join": ("צירוף רמקולים לקבוצה", "Add speakers to a group"),
+    "bell.bulk.group_leave": ("הוצאת רמקולים מקבוצה", "Remove speakers from a group"),
+    "bell.bulk.group_volume": ("עוצמה לקבוצה", "Group volume"),
+    "bell.bulk.players_pause": ("עצירת מוזיקה", "Stop the music"),
+    # security: a code lockout (security.lockout), a sign-in from a device the browser does not name (security.new_signin)
+    "bell.alarm_code": ("קוד אזעקה", "Alarm code"),
+    "bell.alarm": ("אזעקה", "Alarm"),
+    "bell.unknown_device": ("מכשיר לא מזוהה", "Unknown device"),
+    # a ringing WisKey station without a name (door.ring: "Someone is ringing at {name}.")
+    "bell.station": ("העמדה", "the station"),
+    # an administrator's reset of a user's factors (security.second_factor_reset_by_admin {channel} = CHANNEL_NAMES_HE) and an added
+    # factor (security.second_factor_added {name} = FACTOR_NAMES_HE)
+    "bell.channel.remote": ("מרחוק", "remotely"),
+    "bell.channel.local": ("מהרשת המקומית", "from the local network"),
+    "bell.factor.totp": ("אפליקציית אימות", "Authenticator app"),
+    "bell.factor.passkey": ("מפתח גישה", "Passkey"),
+
+    # ---------------------------------------------------------------- I18N-FOLLOWUP-2632: the in-app notices about a user's work mobile
+    # services/tickets/phone_verify._tell_marked and staff_links.tell_user (`ticket.staff_mobile`, whose templates are "{title}" /
+    # "{body}"): the title and the body, made through the tickets module's display-name layer (services/tickets/access.note). The English
+    # uses the frontend's words ("Mobile number for work links", "My account").
+    "mobile.marked_title": ("מנהל אישר את הנייד שלך לקישורי עבודה", "An administrator confirmed your mobile number for work links"),
+    "mobile.marked_body": ("אם זה לא המספר שלך, בטלו את האישור בתפריט החשבון שלי.",
+                           "If this is not your number, cancel the confirmation in the My account menu."),
+    "mobile.changed_title": ("הנייד שלך לקישורי עבודה עודכן", "Your mobile number for work links was updated"),
+    "mobile.changed_body": ("מנהל עדכן את הנייד שלך לקישורי עבודה בוואטסאפ. בדקו ואשרו אותו בתפריט החשבון שלי; עד האישור לא יישלחו קישורים.",
+                            "An administrator updated your mobile number for WhatsApp work links. Check and confirm it in the My account menu; "
+                            "no links are sent until it is confirmed."),
 
     # ---------------------------------------------------------------- the off-machine backup copy (backup.offbox_failed: the detail)
     # services/offbox_runtime.REASON_HE
@@ -259,6 +322,22 @@ NOTES: dict[str, tuple[str, str]] = {
     "correlation.no_state": ("ללא מצב", "no state"),
     "correlation.entities_hidden": ("אין הרשאה לקרוא מצבי התקנים; מוצגים אירועי מצלמות בלבד.",
                                     "No permission to read device states; only camera events are shown."),
+    # I18N-FOLLOWUP-2632: the answer's `policy` (= POLICY) and each link's `label` words and `note` (a name, an event type, a state, a
+    # command id, its status code and an entity id are data)
+    "correlation.policy": ("הקורלציה מציגה ראיות בלבד. שום פעולה (פתיחה, נטרול, unlock/disarm) אינה מופעלת אוטומטית מתוצאה של קורלציה או של ניתוח וידאו.",
+                           "The correlation shows evidence only. No action (opening, disarming, unlock/disarm) is triggered automatically by a "
+                           "correlation result or by video analysis."),
+    "correlation.event": ("אירוע", "event"),
+    "correlation.unknown": ("לא ידוע", "unknown"),
+    "correlation.sensor_lost": ("החיישן איבד קשר", "The sensor lost its connection"),
+    "correlation.sensor_restored": ("החיישן חזר לדווח", "The sensor is reporting again"),
+    "correlation.sensor_measured": ("מצב שנמדד בחיישן (זמן מדווח)", "A state measured by the sensor (reported time)"),
+    "correlation.command": ("פקודה {action} ({status}) על {entity}", "Command {action} ({status}) on {entity}"),
+    "correlation.command_confirmed": ("הפקודה אושרה לפי מצב הישות", "The command was confirmed by the entity's state"),
+    "correlation.command_not_confirmed": ("הפקודה לא אושרה לפי מצב", "The command was not confirmed by a state"),
+    "correlation.open_not_proof": ("פקודת פתיחה אינה הוכחה שהדלת נפתחה בפועל", "An open command is not proof that the door actually opened"),
+    "correlation.camera_inferred": ("נגזר ממטא־דאטה של הקלטה", "Inferred from recording metadata"),
+    "correlation.camera_nvr": ("התראה מה־NVR", "An alert from the NVR"),
     # services/correlation.suggest_route: GET /events/{id}/route
     "correlation.route_no_camera": ("אירוע ללא מצלמה; אין נקודת מוצא למסלול.", "An event without a camera; there is no starting point for a route."),
     "correlation.route_camera_unplaced": ("המצלמה אינה מוצבת על תוכנית קומה; אין טופולוגיה להציע ממנה.",
@@ -273,6 +352,12 @@ NOTES: dict[str, tuple[str, str]] = {
                                            "Some inter-floor connectors have no published twin on the other floor; their position there was taken from the "
                                            "same plan frame."),
     "correlation.route_no_cameras": ("אין מצלמות נוספות בסביבה על התוכנית.", "There are no other cameras nearby on the plan."),
+    # I18N-FOLLOWUP-2632: the route's `policy` (= ROUTE_POLICY); its relation and connector words are the case.relation / case.connector
+    # words above
+    "correlation.route_policy": ("הצעה לפי טופולוגיית המפה בלבד (אותו חדר, חדר סמוך, קרבה, מעבר קומה במדרגות או במעלית). אין כאן טענה שמדובר באותו אדם או רכב; המפעיל בוחר את הרצף ומאשר אותו בתיק. שום פעולת אבטחה אינה מופעלת מהצעה.",
+                                 "A suggestion from the map's layout only (same room, adjacent room, nearby, a change of floor by stairs or "
+                                 "elevator). It does not claim that this is the same person or vehicle; the operator chooses the sequence and "
+                                 "confirms it in the case. No security action is triggered by a suggestion."),
     # routers/events.py: GET /events/facets - the notes, and the reason a search field has no data (TYPE_REASON)
     "events.no_device_events": ("אין אירועי חיישני התקנים בתקופה: או שתשתית המערכת לא מחוברת, או שאין חיישני דלת / תנועה / מנעולים שהשתנו",
                                 "No device sensor events in the period: either the system's infrastructure is not connected, or no door / motion / "

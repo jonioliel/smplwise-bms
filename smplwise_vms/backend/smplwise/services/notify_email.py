@@ -1249,7 +1249,7 @@ class EmailChannel(Channel):
             shown = note_in(n, lang)
             rendered[lang] = compose_notification(shown, mode=d.mode, tz_name=d.tz, link_base=cfg.link_base, resolve_text=resolve_text_in(n.get("source"), resolve_text, lang),
                                                   brand=brand, installer=installer, lang=lang)
-            items[lang] = HeldItem("", d.nid, oneline(shown.get("title"), 80), oneline(n.get("place"), 80), n.get("severity") or "info", int(n.get("count") or 1), _mono(), lang)
+            items[lang] = HeldItem("", d.nid, oneline(shown.get("title"), 80), oneline(shown.get("place"), 80), n.get("severity") or "info", int(n.get("count") or 1), _mono(), lang)
         d.scratch["email_rendered"], d.scratch["email_item"], d.scratch["email_langs"] = rendered, items, langs
         if d.held(self.name):
             return [Target(self.name, None, mask_address(a), "skipped", d.held_reason(self.name)) for a in cfg.recipients]

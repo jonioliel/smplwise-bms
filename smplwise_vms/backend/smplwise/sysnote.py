@@ -230,7 +230,8 @@ def signal_params(**params: Any) -> dict[str, Any]:
     return out
 
 
-NOTIFY_FAMILIES = ("health", "recorder", "sensor")  # the notes a notification's params may hold
+# the notes a notification's params may hold (I18N-FOLLOWUP-2632: + the bell's own words and the work-mobile notices; services/notify_policy.NOTE_PARAMS)
+NOTIFY_FAMILIES = ("health", "recorder", "sensor", "offbox", "bell", "mobile")
 
 
 def param_values(params: Mapping[str, Any], lang: str, fallback: Mapping[str, tuple[str, ...]] | None = None) -> dict[str, str]:

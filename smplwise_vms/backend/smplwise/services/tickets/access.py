@@ -64,6 +64,25 @@ def text(conn: sqlite3.Connection, template: str) -> str:
     return naming.render_for(conn, template, "he")
 
 
+def note(conn: sqlite3.Connection, name: str, /, **params: Any) -> Any:
+    """I18N-FOLLOWUP-2632: a system note of the module (smplwise/sysnote_text.py `note.<name>`) through the display-name layer (D33), in
+    every interface language: its Hebrew is exactly what `text(conn, <the catalogue's Hebrew>)` gives (the bytes the module wrote before),
+    and another language's text is that language's catalogue text with that language's configured name of the module. A note whose
+    texts hold no name token is the catalogue note itself (its key is what a notification stores beside the Hebrew, smplwise/sysnote.py);
+    one whose texts hold a token is a `Lit` of the texts already worded with this installation's names. A value is never read as a token
+    (the tokens are rendered first, as notify_bridge.text does)."""
+    from ...i18n import CATALOGUE, LANGS, Lit, fill, text as in_lang
+    from ...sysnote import note as sysnote_note
+
+    m = sysnote_note(name, **params)
+    entry = CATALOGUE[m.key]
+    raw = {lang: entry.get(lang) or entry["he"] for lang in LANGS}
+    named = {lang: naming.render_for(conn, raw[lang], lang) for lang in LANGS}
+    if named == raw:
+        return m
+    return Lit({lang: fill(named[lang], {k: in_lang(v, lang) for k, v in params.items()}) for lang in LANGS})
+
+
 def require_module(conn: sqlite3.Connection) -> None:
     """The uniform answer of every tickets route while the module is off (the `multimedia` precedent)."""
     if not module_on(conn):

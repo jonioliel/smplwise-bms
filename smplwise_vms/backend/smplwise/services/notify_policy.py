@@ -418,6 +418,17 @@ NOTE_PARAMS: dict[str, dict[str, tuple[str, ...]]] = {
     "backup.offbox_failed": {"detail": ("offbox",)},
     **{f"recorder.{k}": {"detail": ("recorder",)} for k in ("unreachable", "slow", "disk", "disk_space", "recording", "clock", "certificate")},
     "device.battery_low": {"level": ("sensor",)},
+    # I18N-FOLLOWUP-2632: the bell's own words (services/notify_sources.py) and the work-mobile notices (services/tickets)
+    "bulk.partial": {"name": ("bell",), "detail": ("bell",)},
+    "schedule.not_confirmed": {"name": ("bell",), "detail": ("bell",)},
+    "automation.failed": {"name": ("bell",), "place": ("bell",), "detail": ("bell",)},
+    "automation.notify": {"name": ("bell",), "place": ("bell",)},
+    "security.lockout": {"name": ("bell",), "place": ("bell",)},
+    "security.new_signin": {"name": ("bell",), "place": ("bell",)},
+    "door.ring": {"name": ("bell",), "place": ("bell",)},
+    "security.second_factor_reset_by_admin": {"channel": ("bell",)},
+    "security.second_factor_added": {"name": ("bell",)},
+    "ticket.staff_mobile": {"title": ("mobile",), "body": ("mobile",)},
 }
 
 
@@ -426,6 +437,25 @@ def _note_overlay(p: _Safe, params: dict[str, Any], lang: str, source: str) -> N
     from .. import sysnote
 
     p.update(sysnote.param_values(params, lang, NOTE_PARAMS.get(source)))
+
+
+def _passes_through(s: "Source") -> bool:
+    """A source whose templates are only its `title` / `body` params (the tickets module renders its own texts, services/tickets): it has
+    no English template, and a param that is a system note is the whole text, so it can be shown in another language on its own."""
+    return (s.title, s.body) == ("{title}", "{body}")
+
+
+def place_in(source: str, params: dict[str, Any], place: Any, lang: str) -> Any:
+    """I18N-FOLLOWUP-2632: the row's place (the label beside its title) in `lang` when it is the signal's own `place` param and that param
+    is a system note (its stored key, else - for a row written before - the catalogue's match in the source's NOTE_PARAMS families); any
+    other place (a room, a device, a name a person gave) as stored. Hebrew: as stored."""
+    if lang == "he" or not isinstance(place, str) or not place or params.get("place") != place:
+        return place
+    from .. import sysnote
+
+    fams = NOTE_PARAMS.get(base_key(source)) or {}
+    only = {k: v for k, v in params.items() if k in ("place", I18N_PARAM)}
+    return sysnote.param_values(only, lang, {"place": fams["place"]} if "place" in fams else None).get("place", place)
 
 
 def render(source: str, params: dict[str, Any], lang: str = "he") -> tuple[str, str]:
@@ -452,6 +482,9 @@ def render(source: str, params: dict[str, Any], lang: str = "he") -> tuple[str, 
             for k, values in PARAM_VALUES_EN.get(base_key(source), {}).items():
                 if p.get(k) in values:
                     p[k] = values[p[k]]
+        elif _passes_through(s) and not params.get("_template"):
+            # I18N-FOLLOWUP-2632: no English template, but the title / body ARE the params - a keyed (or matched) note is shown in `lang`
+            _note_overlay(p, params, lang, base_key(source))
     try:
         body = (str(params.get("_template")) if params.get("_template") else body_t).format_map(p)  # CR-031: a generator alert may carry its own body template
     except (ValueError, IndexError, KeyError):

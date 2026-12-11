@@ -479,6 +479,163 @@ def test_answer_notes_in_the_readers_language(client: TestClient, settings):
     assert out["notes"][0]["text"] == codes["delayed_clock"], "localize copies: the answer itself is not changed"
 
 
+# ---------------------------------------------------------------- I18N-FOLLOWUP-2632: the bell's own words, the work-mobile notices, the correlation
+
+
+def test_the_followup_notes_keep_the_old_hebrew_bytes():
+    from smplwise.services import correlation, device_bulk, notify_sources as ns
+
+    name, bad, total, step = "ערב", 2, 5, "הדלק את האור בלובי"
+    # the literals / f-strings services/notify_sources.py and services/automation_runs.py wrote before
+    old = {
+        note("bell.scene", name=name): f"סצנה · {name}",
+        note("bell.scene_not_confirmed"): "ההפעלה לא אושרה", note("bell.scene_failed"): "ההפעלה נכשלה",
+        note("bell.schedule"): "תזמון", note("bell.run_not_confirmed"): "הריצה לא אושרה במלואה", note("bell.run_skipped"): "הריצה דולגה: התקן לא זמין",
+        note("bell.automation"): "אוטומציה", note("bell.step_not_completed", step=step[:60]): f"הצעד \"{step[:60]}\" לא הושלם",
+        note("bell.run_error"): "הריצה נעצרה בשגיאה", note("bell.action"): "פעולה", note("bell.not_confirmed_of", bad=bad, total=total): f"{bad} מתוך {total} לא אושרו",
+        note("bell.alarm_code"): "קוד אזעקה", note("bell.alarm"): "אזעקה", note("bell.unknown_device"): "מכשיר לא מזוהה", note("bell.station"): "העמדה",
+        # services/tickets/phone_verify._tell_marked, staff_links.tell_user
+        note("mobile.marked_title"): "מנהל אישר את הנייד שלך לקישורי עבודה",
+        note("mobile.marked_body"): "אם זה לא המספר שלך, בטלו את האישור בתפריט החשבון שלי.",
+        note("mobile.changed_title"): "הנייד שלך לקישורי עבודה עודכן",
+        note("mobile.changed_body"): "מנהל עדכן את הנייד שלך לקישורי עבודה בוואטסאפ. בדקו ואשרו אותו בתפריט החשבון שלי; עד האישור לא יישלחו קישורים.",
+        # services/correlation.py
+        note("correlation.sensor_lost"): "החיישן איבד קשר", note("correlation.sensor_restored"): "החיישן חזר לדווח",
+        note("correlation.sensor_measured"): "מצב שנמדד בחיישן (זמן מדווח)", note("correlation.camera_inferred"): "נגזר ממטא־דאטה של הקלטה",
+        note("correlation.camera_nvr"): "התראה מה־NVR", note("correlation.command", action="lock.unlock", status="sent", entity="lock.x"): f"פקודה {'lock.unlock'} ({'sent'}) על {'lock.x'}",
+    }
+    for m, text in old.items():
+        assert m == text and isinstance(m, Msg), m.key
+        assert not HEB.search(m.render("en").replace(name, "").replace(step, "")), m.key
+    assert ns.CHANNEL_NAMES_HE == {"remote": "מרחוק", "local": "מהרשת המקומית"} and all(isinstance(v, Msg) for v in ns.CHANNEL_NAMES_HE.values())
+    assert ns.FACTOR_NAMES_HE == {"totp": "אפליקציית אימות", "passkey": "מפתח גישה"} and all(isinstance(v, Msg) for v in ns.FACTOR_NAMES_HE.values())
+    # every bulk action's label is a note with the same Hebrew (a new kind without one stays data - its label as written)
+    assert {k[len("note.bell.bulk."):] for k in CATALOGUE if k.startswith("note.bell.bulk.")} == set(device_bulk.KIND_LABELS)
+    for kind, label in device_bulk.KIND_LABELS.items():
+        assert ns._bulk_word(kind, label) == label and isinstance(ns._bulk_word(kind, label), Msg), kind
+    assert not isinstance(ns._bulk_word("lights_off", "כיבוי תאורה בלובי"), Msg) and ns._bulk_word("new_kind", None) == "new_kind"
+    # the command note was the two halves joined by " · "; the policies and the relation / connector words are the old literals
+    for confirmed, first in ((True, "הפקודה אושרה לפי מצב הישות"), (False, "הפקודה לא אושרה לפי מצב")):
+        joined = Cat(note("correlation.command_confirmed" if confirmed else "correlation.command_not_confirmed"), " · ", note("correlation.open_not_proof"))
+        assert joined == first + " · פקודת פתיחה אינה הוכחה שהדלת נפתחה בפועל"
+    assert correlation.POLICY == "הקורלציה מציגה ראיות בלבד. שום פעולה (פתיחה, נטרול, unlock/disarm) אינה מופעלת אוטומטית מתוצאה של קורלציה או של ניתוח וידאו."
+    assert correlation.ROUTE_POLICY == ("הצעה לפי טופולוגיית המפה בלבד (אותו חדר, חדר סמוך, קרבה, מעבר קומה במדרגות או במעלית). אין כאן טענה שמדובר באותו "
+                                        "אדם או רכב; המפעיל בוחר את הרצף ומאשר אותו בתיק. שום פעולת אבטחה אינה מופעלת מהצעה.")
+    assert correlation.RELATION_LABEL == {"same_zone": "אותו חדר", "adjacent_zone": "חדר סמוך", "nearby": "בקרבת מקום", "via_connector": "דרך מעבר קומה"}
+    assert correlation.CONNECTOR_KIND_LABEL == {"stairs": "מדרגות", "elevator": "מעלית", "ramp": "רמפה", "corridor": "מעבר", "ladder": "סולם"}
+    assert note("case.relation.via", kind=correlation.CONNECTOR_KIND_LABEL["stairs"], arrow="↑", floor="קומה 3") == f"{'מדרגות'} {'↑'} {'קומה 3'}"
+
+
+def _settings_conn() -> sqlite3.Connection:
+    db = sqlite3.connect(":memory:")
+    db.row_factory = sqlite3.Row
+    db.execute("CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT)")
+    return db
+
+
+def test_a_tickets_module_note_goes_through_the_display_name_layer(monkeypatch):
+    from smplwise.services.tickets import access
+
+    conn = _settings_conn()
+    m = access.note(conn, "mobile.changed_body")
+    assert isinstance(m, Msg) and m.key == "note.mobile.changed_body", "no name token: the catalogue note itself (its key is stored)"
+    assert m == access.text(conn, "מנהל עדכן את הנייד שלך לקישורי עבודה בוואטסאפ. בדקו ואשרו אותו בתפריט החשבון שלי; עד האישור לא יישלחו קישורים.")
+    # a note whose texts hold the module's name tokens: each language worded with that language's configured name; a value is data
+    monkeypatch.setitem(CATALOGUE, "note.mobile.zz_named", {"he": "{the_ticket} {n} {f:נסגרה|m:נסגר}", "en": "{ticket} {n} was closed"})
+    named = access.note(conn, "mobile.zz_named", n="{ticket}")
+    assert access.text(conn, "{the_ticket} {f:נסגרה|m:נסגר}") == "בקשת השירות נסגרה"
+    assert named == "בקשת השירות {ticket} נסגרה" and named.render("en") == "Ticket {ticket} was closed", "the tokens first; a value is never a token"
+    conn.execute("INSERT INTO settings(key, value) VALUES ('tickets.name', ?)",
+                 (json.dumps({"revision": 1, "he": {"one": "קריאה", "many": "קריאות", "gender": "f"}, "en": {"one": "Call", "many": "Calls", "gender": ""}}),))
+    again = access.note(conn, "mobile.zz_named", n=7)
+    assert again == "הקריאה 7 נסגרה" and again.render("en") == "Call 7 was closed"
+    assert sysnote.restore(str(again), sysnote.pack(again), ()).render("en") == "Call 7 was closed", "what a notification stores beside it"
+
+
+def test_bell_words_and_work_mobile_params_for_the_reader():
+    from smplwise.services import notify, notify_delivery_lang as dl, notify_policy
+    from smplwise.services import notify_sources as ns
+
+    lock = _stored("security.lockout", {"name": note("bell.alarm_code"), "place": note("bell.alarm")})
+    lock["place"] = lock["params"]["place"]
+    assert (lock["params"]["name"], lock["place"]) == ("קוד אזעקה", "אזעקה") and dl.note_in(lock, "he") is lock
+    en = dl.note_in(lock, "en")
+    assert (en["title"], en["place"]) == ("Code lockout", "Alarm") and lock["place"] == "אזעקה", "a copy; the row is not changed"
+    old = _stored("security.lockout", {"name": "קוד אזעקה", "place": "אזעקה"})
+    old["place"] = "אזעקה"
+    assert "_i18n" not in old["params"] and dl.note_in(old, "en")["place"] == "Alarm", "a row written before: matched"
+    room = {**old, "params": {"name": "x", "place": "לובי"}, "place": "לובי"}
+    room["title"], room["body"] = notify_policy.render("security.lockout", room["params"])
+    assert dl.note_in(room, "en")["place"] == "לובי", "a place that is no note is data"
+    # a bulk action's result: the label and the count in the reader's language, the scope's name as written
+    bulk = _stored("bulk.partial", {"name": Cat(ns._bulk_word("lights_off", "כיבוי תאורה"), " · קומה 1"), "place": "קומה 1",
+                                    "detail": note("bell.not_confirmed_of", bad=2, total=5)})
+    assert bulk["body"] == "כיבוי תאורה · קומה 1: 2 מתוך 5 לא אושרו."
+    assert dl.note_in(bulk, "en")["body"] == "Turn off the lights · קומה 1: 2 of 5 were not confirmed."
+    scene = _stored("bulk.partial", {"name": note("bell.scene", name="ערב"), "place": "", "detail": note("bell.scene_failed")})
+    assert scene["body"] == "סצנה · ערב: ההפעלה נכשלה." and dl.note_in(scene, "en")["body"] == "Scene · ערב: The activation failed."
+    old_scene = _stored("bulk.partial", {"name": "סצנה · ערב", "place": "", "detail": "ההפעלה נכשלה"})
+    assert dl.note_in(old_scene, "en")["body"] == "Scene · ערב: The activation failed.", "a row written before: matched"
+    sched = _stored("schedule.not_confirmed", {"name": "השקיה", "place": "השקיה", "detail": note("bell.run_skipped")})
+    assert dl.note_in(sched, "en")["body"] == "השקיה: The run was skipped: the device is unavailable.", "the schedule's own name is data"
+    reset = _stored("security.second_factor_reset_by_admin", {"channel": ns.CHANNEL_NAMES_HE["local"]})
+    assert "(from the local network)" in dl.note_in(reset, "en")["body"] and "(מהרשת המקומית)" in reset["body"]
+    added = _stored("security.second_factor_added", {"name": ns.FACTOR_NAMES_HE["passkey"]})
+    assert dl.note_in(added, "en")["body"].startswith("A sign-in method was added to your account: Passkey.")
+    # the work-mobile notice (a source whose templates are "{title}" / "{body}"): keyed, written before, and another ticket row
+    conn = _settings_conn()
+    from smplwise.services.tickets import access
+
+    mob = _stored("ticket.staff_mobile", {"title": access.note(conn, "mobile.marked_title"), "body": access.note(conn, "mobile.marked_body")})
+    assert (mob["title"], mob["body"]) == ("מנהל אישר את הנייד שלך לקישורי עבודה", "אם זה לא המספר שלך, בטלו את האישור בתפריט החשבון שלי.")
+    assert dl.note_in(mob, "he") is mob
+    shown = dl.note_in(mob, "en")
+    assert (shown["title"], shown["body"]) == ("An administrator confirmed your mobile number for work links",
+                                               "If this is not your number, cancel the confirmation in the My account menu.")
+    before = _stored("ticket.staff_mobile", {"title": "הנייד שלך לקישורי עבודה עודכן", "body": "טקסט אחר"})
+    assert (dl.note_in(before, "en")["title"], dl.note_in(before, "en")["body"]) == ("Your mobile number for work links was updated", "טקסט אחר")
+    other = _stored("ticket.assigned", {"title": "בקשת שירות #12 הועברה אליך", "body": "לובי"})
+    assert dl.note_in(other, "en") is other, "a ticket row without a note keeps its Hebrew (no English template)"
+    assert notify._note_params({"title": "x"}) == {"title": "x"}
+
+
+def test_bell_words_end_to_end_in_the_notification_centre(client: TestClient, settings):
+    from smplwise.services import notify_sources as ns
+    from smplwise.services.tickets import phone_verify, staff_links
+
+    client.get(f"{API}/me")
+    with Database(settings.db_path).connection() as conn:
+        uid = conn.execute("SELECT id FROM users WHERE username = 'joni'").fetchone()[0]
+        conn.execute("INSERT INTO settings(key, value) VALUES ('tickets.enabled', 'true') ON CONFLICT(key) DO UPDATE SET value = 'true'")
+        ns.on_bulk_finished(conn, {"id": "b1", "kind": "lights_off", "kind_label": "כיבוי תאורה", "scope_name": "קומה 1",
+                                   "counts": {"total": 5, "not_confirmed": 2}, "principal_user_id": uid})
+        ns.code_lockout(conn, uid)
+        phone_verify._tell_marked(conn, uid)
+        staff_links.tell_user(conn, uid)
+        stored = {r["source"]: dict(r) for r in conn.execute("SELECT source, title, body, place, params_json FROM notifications").fetchall()}
+    assert stored["bulk.partial"]["body"] == "כיבוי תאורה · קומה 1: 2 מתוך 5 לא אושרו." and stored["security.lockout"]["place"] == "אזעקה"
+    assert json.loads(stored["security.lockout"]["params_json"])["_i18n"]["keys"]["place"]["k"] == "note.bell.alarm"
+    mobile_titles = {"מנהל אישר את הנייד שלך לקישורי עבודה", "הנייד שלך לקישורי עבודה עודכן"}
+
+    def centre() -> list[dict]:
+        r = client.get(f"{API}/notifications")
+        assert r.status_code == 200, r.text
+        return r.json()["notifications"]
+
+    he = centre()
+    assert {n["title"] for n in he if n["source"] == "ticket.staff_mobile"} == mobile_titles
+    assert next(n for n in he if n["source"] == "security.lockout")["place_name"] == "אזעקה"
+    english(client)
+    en = centre()
+    assert {n["title"] for n in en if n["source"] == "ticket.staff_mobile"} == {"An administrator confirmed your mobile number for work links",
+                                                                                 "Your mobile number for work links was updated"}
+    assert next(n for n in en if n["source"] == "bulk.partial")["body"] == "Turn off the lights · קומה 1: 2 of 5 were not confirmed."
+    lockout = next(n for n in en if n["source"] == "security.lockout")
+    assert (lockout["title"], lockout["place_name"]) == ("Code lockout", "Alarm")
+    with Database(settings.db_path).connection(mode="read") as conn:
+        assert conn.execute("SELECT place FROM notifications WHERE source = 'security.lockout'").fetchone()[0] == "אזעקה", "nothing is written back"
+
+
 # ---------------------------------------------------------------- the ratchet
 
 
@@ -500,7 +657,9 @@ def test_new_hebrew_only_system_notes_fail():
     for done in ("services/nvr_system.py", "routers/nvr_write.py", "services/recorder_health.py", "services/tickets/rule_engine.py",
                  # I18N-SYSNOTES-2631
                  "services/intercom_sync.py", "services/energy_billing.py", "services/water_billing.py", "services/bill_pdf_engine.py",
-                 "services/correlation.py", "services/storage.py", "routers/events.py"):
+                 "services/correlation.py", "services/storage.py", "routers/events.py",
+                 # I18N-FOLLOWUP-2632
+                 "services/notify_sources.py", "services/tickets/phone_verify.py", "services/tickets/staff_links.py"):
         assert ratchet["modules"].get(done, 0) == 0, done
 
 

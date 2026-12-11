@@ -432,8 +432,8 @@ def _tell_marked(conn, user_id: str) -> None:
         notify.emit_full(conn, notify.Signal(
             source="ticket.staff_mobile", subject_kind="session", subject_id=user_id,
             dedupe_key=f"ticket.staff_mobile:{user_id}:marked:{handler_links.iso(handler_links.now_utc())}",
-            params={"title": text(conn, "מנהל אישר את הנייד שלך לקישורי עבודה"),
-                    "body": text(conn, "אם זה לא המספר שלך, בטלו את האישור בתפריט החשבון שלי.")},
+            # I18N-FOLLOWUP-2632: notes through the display-name layer (their Hebrew = text(conn, the old literal); the key is stored beside it)
+            params={"title": access.note(conn, "mobile.marked_title"), "body": access.note(conn, "mobile.marked_body")},
             initiator_user_id=user_id, link="#/tickets"))
     except Exception:  # noqa: BLE001 - a notice never fails the change
         log.warning("staff mobile notice failed", exc_info=True)
