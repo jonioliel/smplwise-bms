@@ -135,6 +135,22 @@ async function lowContrast(page: Page, selector: string, min = 4.5): Promise<str
 
 /** Every visible button / sw-button inside `root` is at least 44 px tall. */
 async function smallTargets(root: Locator): Promise<string[]> {
+  // RELEASE-2620 gate 2620r1: measured during sw-dialog's entrance (scale(0.96)) every 44 px target read 42-43 px on the busy runner;
+  // measure once the finite animations and transitions ran out (every shadow root's own: document.getAnimations() leaves them out)
+  await root.page().evaluate(() => {
+    const all: Animation[] = [...document.getAnimations()];
+    const walk = (r: ParentNode) => {
+      for (const el of Array.from(r.querySelectorAll('*'))) {
+        const sr = (el as Element & { shadowRoot: ShadowRoot | null }).shadowRoot;
+        if (sr) {
+          all.push(...sr.getAnimations());
+          walk(sr);
+        }
+      }
+    };
+    walk(document);
+    return Promise.all(all.filter((a) => a.playState === 'running' && Number.isFinite(a.effect?.getTiming().iterations ?? 1)).map((a) => a.finished.catch(() => undefined)));
+  });
   return root.evaluate((host) => {
     const out: string[] = [];
     const walk = (r: ParentNode) => {
