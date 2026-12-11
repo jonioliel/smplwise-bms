@@ -10,6 +10,7 @@ import hashlib
 import importlib.util
 import json
 import shutil
+import subprocess
 import sys
 import zipfile
 from pathlib import Path
@@ -639,6 +640,94 @@ def test_the_release_check_runs_the_row_on_the_repository(monkeypatch, tmp_path)
     by = {c["name"]: c for c in rc.run_checks(P.REPO)["checks"]}
     assert by["WisKey bundle slot: empty, or one verified signed stable package"]["ok"]
     assert by["no WisKey package tracked outside the bundle slot"]["ok"], by["no WisKey package tracked outside the bundle slot"]["detail"]
+    assert by[COPY_ROW]["ok"], by[COPY_ROW]["detail"]  # REVIEW-2630 L8
+
+
+# ================================================================ REVIEW-2630 L8: the image build cannot stop at a COPY
+
+COPY_ROW = "every Dockerfile COPY source is in the add-on tree (tracked, not docker-ignored)"
+
+
+def test_l8_every_copy_source_of_the_dockerfile_is_tracked_in_the_add_on_tree():
+    """The repository's Dockerfile: each COPY source (also `wiskey_bundled/`, which holds only its NOTICE.txt today) is a tracked file
+    or a folder with a tracked file - what the tag and the addon-branch refresh (smplwise_vms of the tag minus *.map) carry."""
+    rc = _release_check()
+    ok, detail = rc.dockerfile_copy_sources_check(P.REPO)
+    assert ok, detail
+    assert "tracked in git" in detail and "wiskey_bundled/" in detail
+    assert rc.copy_sources((P.REPO / "smplwise_vms" / "Dockerfile").read_text(encoding="utf-8"))[-2:] == ["wiskey_bundled/", "run.sh"]
+    tracked = subprocess.run(["git", "-C", str(P.REPO), "ls-tree", "-r", "--name-only", "HEAD", "--", "smplwise_vms/wiskey_bundled"],
+                             capture_output=True, text=True, check=True).stdout.split()
+    assert tracked == ["smplwise_vms/wiskey_bundled/NOTICE.txt"], "the committed slot carries its notice: the COPY always finds it"
+
+
+def _docker_tree(tmp: Path, dockerfile: str, files: dict[str, str], ignore: str = "") -> Path:
+    root = tmp / "dk"
+    addon = root / "smplwise_vms"
+    addon.mkdir(parents=True)
+    (addon / "Dockerfile").write_text(dockerfile, encoding="utf-8")
+    if ignore:
+        (addon / ".dockerignore").write_text(ignore, encoding="utf-8")
+    for rel, body in files.items():
+        p = addon / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(body, encoding="utf-8")
+    return root
+
+
+DOCKERFILE = ("ARG BUILD_FROM=x\nFROM ${BUILD_FROM}\nCOPY backend/smplwise /app/smplwise\n# COPY nothing/ /x/\n"
+              "COPY --chown=1:1 a.txt b.txt /app/\nCOPY wiskey_bundled/ /app/wiskey_bundled/\nCOPY --from=base /opt /opt\n"
+              'COPY ["www", "/app/www"]\nADD run.sh /run.sh\n')
+
+
+def test_l8_the_row_fails_for_a_copy_source_missing_from_the_tree(tmp_path):
+    rc = _release_check()
+    root = _docker_tree(tmp_path, DOCKERFILE, {"backend/smplwise/x.py": "", "a.txt": "", "www/index.html": "", "run.sh": ""})
+    ok, detail = rc.dockerfile_copy_sources_check(root)
+    assert not ok and "b.txt" in detail and "wiskey_bundled/" in detail, detail
+    assert "/opt" not in detail and "nothing/" not in detail, "a stage copy and a comment are not build-context sources"
+    (root / "smplwise_vms" / "wiskey_bundled").mkdir()
+    ok, detail = rc.dockerfile_copy_sources_check(root)
+    assert not ok and "wiskey_bundled/" in detail, "an empty folder is not carried by git: the COPY would fail"
+    (root / "smplwise_vms" / "wiskey_bundled" / "NOTICE.txt").write_text("n", encoding="utf-8")
+    (root / "smplwise_vms" / "b.txt").write_text("", encoding="utf-8")
+    ok, detail = rc.dockerfile_copy_sources_check(root)
+    assert ok and detail.startswith("6 COPY source(s)"), detail
+
+
+def test_l8_a_source_the_dockerignore_removes_entirely_fails(tmp_path):
+    rc = _release_check()
+    root = _docker_tree(tmp_path, "FROM x\nCOPY www /app/www\nCOPY maps/ /app/maps/\n",
+                        {"www/index.html": "", "www/a.js.map": "", "maps/a.js.map": "", "maps/sub/b.css.map": ""},
+                        ignore="# debug maps\nwww/**/*.map\nmaps/**/*.map\n")
+    ok, detail = rc.dockerfile_copy_sources_check(root)
+    assert not ok and "maps/" in detail and "www" not in detail.split(":", 1)[1], detail
+    assert rc.docker_ignored("www/assets/x.js.map", rc.dockerignore_rules("www/**/*.map"))
+    assert not rc.docker_ignored("www/assets/x.js", rc.dockerignore_rules("www/**/*.map"))
+    assert not rc.docker_ignored("www/keep.map", rc.dockerignore_rules("www/**/*.map\n!www/keep.map"))
+
+
+def test_l8_an_untracked_folder_fails_in_a_git_checkout_and_a_ref_is_checked_as_committed(tmp_path):
+    """What the tag / the addon branch carries is what git tracks: a folder present on disk but not committed fails, and
+    `--addon-ref` checks a commit's own Dockerfile against that commit's tree (the addon branch right after its refresh)."""
+    rc = _release_check()
+    root = _docker_tree(tmp_path, "FROM x\nCOPY backend /app/backend\nCOPY wiskey_bundled/ /app/wiskey_bundled/\n", {"backend/m.py": ""})
+    git = ["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"]
+    subprocess.run([*git, "init", "-q"], check=True)
+    subprocess.run([*git, "add", "-A"], check=True)
+    subprocess.run([*git, "commit", "-q", "-m", "a"], check=True)
+    (root / "smplwise_vms" / "wiskey_bundled").mkdir()
+    (root / "smplwise_vms" / "wiskey_bundled" / "NOTICE.txt").write_text("n", encoding="utf-8")
+    ok, detail = rc.dockerfile_copy_sources_check(root)
+    assert not ok and "wiskey_bundled/" in detail and "tracked in git" in detail, detail
+    assert rc.main(["--root", str(root), "--addon-ref", "HEAD"]) == 1
+    subprocess.run([*git, "add", "-A"], check=True)
+    subprocess.run([*git, "commit", "-q", "-m", "b"], check=True)
+    assert rc.dockerfile_copy_sources_check(root)[0] is True
+    ok, detail = rc.dockerfile_copy_sources_check(root, "HEAD")
+    assert ok and "tracked at HEAD" in detail, detail
+    assert rc.dockerfile_copy_sources_check(root, "HEAD~1")[0] is False, "the earlier commit did not carry the slot"
+    assert rc.main(["--root", str(root), "--addon-ref", "HEAD"]) == 0
 
 
 # ================================================================ the add-on image and the words
