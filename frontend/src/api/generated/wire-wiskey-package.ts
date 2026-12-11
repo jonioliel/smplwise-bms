@@ -50,10 +50,22 @@ export interface WiskeyPackageFeedLimits {
   max_zip_bytes: number;
 }
 
+/** WISKEY-ONECLICK-2630: the one state of the simple panel (services/wiskey_feed.one_click_view). */
+export interface WiskeyPackageFeedOneClick {
+  state: string;
+  action: string | null;
+  installed_version: string | null;
+  target_version: string | null;
+  restart_needed: boolean;
+  problem_code: string | null;
+}
+
 /** WISKEY-FEED-2600: the WisKey updates source - settings (the license only as set + last 4), state, last / next check, the index. */
 export interface WiskeyPackageFeedView {
   state: string;
   url: string | null;
+  url_default: boolean;
+  one_click: WiskeyPackageFeedOneClick;
   license_set: boolean;
   license_unreadable: boolean;
   license_last4: string | null;
@@ -162,4 +174,5 @@ export interface WiskeyPackageRoutes {
   "PUT /api/v1/wiskey/package/feed": WiskeyPackageFeedView;
   "POST /api/v1/wiskey/package/feed/check": WiskeyPackageFeedView;
   "POST /api/v1/wiskey/package/feed/download": WiskeyPackageFeedView;
+  "POST /api/v1/wiskey/package/feed/install-latest": WiskeyPackageFeedView;
 }

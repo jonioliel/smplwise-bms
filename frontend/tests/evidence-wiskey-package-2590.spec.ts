@@ -33,6 +33,9 @@ const feedView = () => ({
   channel_effective: 'stable', lab_site: false, interval_h: 12, auto_download: false, auto_install: false, running: false,
   last_check_at: null, last_ok_at: null, next_check_at: null, last_code: null, last_http_status: null, last_error: null, index: null,
   entries: [], limits: { interval_max_h: 168, interval_default_h: 12, max_zip_bytes: 40 * 1024 * 1024 },
+  // WISKEY-ONECLICK-2630: the one-click line of the same site (no address yet)
+  url_default: false,
+  one_click: { state: 'needs_source', action: null, installed_version: null, target_version: null, restart_needed: false, problem_code: null },
 });
 
 interface Opts {
