@@ -76,7 +76,7 @@ export interface GeometryRef {
 type CameraWire = import('./generated/wire-cameras').CameraListed;
 export interface Camera
   extends Pick<CameraWire, 'id' | 'recorder_id' | 'channel' | 'name' | 'name_source' | 'alias' | 'enabled' | 'sort_order' | 'grid_col_span' | 'main_track' | 'sub_track' | 'last_seen_at'>,
-    Partial<Pick<CameraWire, 'wall_hidden' | 'can_view_live' | 'recorder_name' | 'recorder_enabled' | 'live_kind' | 'video_source' | 'standalone' | 'area_id' | 'floor_ids'>> {
+    Partial<Pick<CameraWire, 'wall_hidden' | 'can_view_live' | 'recorder_name' | 'recorder_enabled' | 'live_kind' | 'video_source' | 'standalone' | 'area_id' | 'floor_ids' | 'room_id'>> {
   status: 'online' | 'offline' | 'unknown';
   stream?: { codec?: string; resolution?: string; fps?: number; bitrate_kbps?: number } | null;
   /** CR-008 D7: the main / sub stream encodings the discovery read from the NVR, with the WebRTC verdict of each. */

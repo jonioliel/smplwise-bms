@@ -47,6 +47,8 @@ class CameraListed(CameraRow):
     """Only for a camera without a recorder: its home-platform area (null when none was chosen)."""
     floor_ids: list[str] = None
     """CAMWALL-SCALE-2590: the floors (of `CameraList.floors`) the camera is placed on - absent when it is on no floor the caller reads."""
+    room_id: str = None
+    """WALL-ROOMS-2630: the camera's room (an id of `CameraList.rooms`: a home-platform area) - absent when it is in no room."""
 
 
 class CameraRecorderRef(WireModel):
@@ -59,6 +61,14 @@ class CameraFloorRef(WireModel):
     """CAMWALL-SCALE-2590: a floor of the visible cameras, for the wall's area filter (the building's name leads when there are 2+)."""
     id: str
     name: str
+
+
+class CameraRoomRef(WireModel):
+    """WALL-ROOMS-2630: a room of the visible cameras (a home-platform area), for the wall's area tree (floors -> rooms)."""
+    id: str
+    name: str
+    floor_id: str | None
+    """Our floor the home mapping puts the room on - only when it is one of `CameraList.floors` (else null)."""
 
 
 class CameraRecorder(WireModel):
@@ -77,9 +87,45 @@ class CameraList(WireModel):
     recorder: CameraRecorder | None
     floors: list[CameraFloorRef] = None
     """CAMWALL-SCALE-2590: the floors the visible cameras are placed on (map anchors), the caller's readable floors only; absent when none."""
+    rooms: list[CameraRoomRef] = None
+    """WALL-ROOMS-2630: the rooms of the visible cameras, in the area registry's order; absent when no listed camera is in a room."""
     can_sync: bool
     media: dict[str, Any]
     """The media settings document (routers/settings.read_settings)."""
+
+
+class CameraRoomName(WireModel):
+    id: str
+    name: str
+
+
+class CameraRoomAuto(WireModel):
+    """The room the camera gets without a manual choice: `home` (the area of its home-platform camera entity) or `standalone` (the area
+    chosen when a camera without a recorder was added)."""
+    id: str
+    name: str
+    source: Literal["standalone", "home"]
+
+
+class CameraRoomChoice(WireModel):
+    """A room the editor may choose: a known home-platform area; `floor_name` is the home platform's floor of the area (a picker group)."""
+    id: str
+    name: str
+    floor_name: str | None
+
+
+class CameraRoom(WireModel):
+    """WALL-ROOMS-2630: `GET / PUT / DELETE /cameras/{camera_id}/room` - one camera's room for the editor (services/camera_rooms.detail)."""
+    camera_id: str
+    room: CameraRoomName | None
+    """The room the lists show (null = none)."""
+    source: Literal["manual", "standalone", "home"] | None
+    """Why: `manual` (chosen by hand - also "no room" by hand, then `room` is null), `standalone`, `home`; null = no room and no choice."""
+    automatic: CameraRoomAuto | None
+    """What the camera gets without a manual choice (null = no room)."""
+    manual: bool
+    """A manual choice is stored (a choice whose area left the home platform is stored but not used: `source` is then the automatic one)."""
+    choices: list[CameraRoomChoice]
 
 
 class CameraSyncRecorder(WireModel):

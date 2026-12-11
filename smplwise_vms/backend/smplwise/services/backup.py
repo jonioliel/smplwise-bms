@@ -77,6 +77,9 @@ PROJECT_TABLES = PROJECT_TABLES + ["home_user_prefs", "home_favourites_seed"]
 PROJECT_TABLES = PROJECT_TABLES + ["home_room_image"]
 # HOME-V3-P2-2431 (migration 0214): each person's own "do not disturb" night window. An archive written before the table restores none.
 PROJECT_TABLES = PROJECT_TABLES + ["home_notify_quiet"]
+# WALL-ROOMS-2630 (migration 0232): the rooms of cameras chosen by hand (the automatic room is never stored). Travels with `cameras`;
+# an archive written before the table keeps the current choices (KEEP_WHEN_ABSENT below) - a row of a camera the archive lacks is ignored.
+PROJECT_TABLES = PROJECT_TABLES + ["camera_rooms"]
 # USR2 (owner answer Q8): the Arx-only identities' password hashes travel with the access part of a project backup (a restore to a
 # new host keeps the users) - the rows hold PHC hashes only, and since BACKUP-HASH-ENC (owner 2026-10-17) the hash column travels
 # ONLY inside the encrypted sensitive section (backup_sensitive.py; an export without a backup password leaves it out); sessions, links, the failure counters and the TOTP secrets
@@ -148,6 +151,7 @@ NEVER_EXPORTED_TABLES = frozenset({"auth_local_sessions", "auth_local_links", "a
 # Frigate: the change log and the reviewed state are history, so an archive written before them does not empty them; the write-class
 # policy is NOT kept (an older archive without it leaves every class OFF - the default - never a class that happened to be on).
 KEEP_WHEN_ABSENT = frozenset({"door_automations", "device_bulk_protected", "device_switch_classified", "frigate_changes", "frigate_review_state", *DEVICE_TYPE_TABLES, "plan_view_prefs", *MAINTENANCE_TABLES}) | _energy_backup.KEEP_WHEN_ABSENT | _water_backup.KEEP_WHEN_ABSENT
+KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | {"camera_rooms"}  # WALL-ROOMS-2630: an older archive does not forget the rooms chosen by hand
 OPTIONAL_TABLES = {"audit": ["audit_log"], "events": ["events"]}
 if NEVER_EXPORTED_TABLES & set(PROJECT_TABLES + ACCESS_TABLES + OPTIONAL_TABLES["audit"] + OPTIONAL_TABLES["events"]):
     raise RuntimeError("a never-exported table is listed for backup")
