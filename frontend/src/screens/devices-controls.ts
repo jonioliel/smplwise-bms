@@ -30,8 +30,8 @@ const HVAC_SELECTABLE = ['off', 'heat', 'cool', 'heat_cool', 'auto', 'dry', 'fan
  * risk in the allow-list, services/ha_bridge.py - a confirmation is required, but a modal is overkill for a card). */
 export const ARM_MS = 4000;
 /** DOOR-RESULT-2630: how long a door opening's result line stays under the row (an unknown outcome longer: check on site first). */
-export const DOOR_SHOWN_MS = 8000;
-export const DOOR_UNKNOWN_SHOWN_MS = 30_000;
+const DOOR_SHOWN_MS = 8000;
+const DOOR_UNKNOWN_SHOWN_MS = 30_000;
 
 /** A robot vacuum's states in words (the same words the activity feed uses, device-activity-logic.ts STATE_HE). */
 const VACUUM_HE: Record<string, string> = { docked: tr('בעגינה'), cleaning: tr('מנקה'), paused: tr('מושהה'), returning: tr('חוזר לעגינה'), idle: tr('ממתין'), error: tr('תקלה'), unavailable: tr('לא זמין'), unknown: tr('לא ידוע') };

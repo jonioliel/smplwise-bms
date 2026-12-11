@@ -217,7 +217,7 @@ interface TreeCamera {
 }
 
 /** WALL-ROOMS-2630: a room of the cameras list (`CameraList.rooms`, the area registry's order). */
-export interface WallRoom {
+interface WallRoom {
   id: string;
   name: string;
   floor_id?: string | null;

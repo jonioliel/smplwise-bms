@@ -94,7 +94,7 @@ export function doorOfRecord(actionId: string, a: { status?: string; via?: strin
  * actionOutcome): only a structured "not sent" / "refused" (or no permission / step-up) is a refusal. `tile` (POST /ha/entities/{id}/actions,
  * the tiles' existing rule, api/physical-outcome.ts physicalOutcome): any other 4xx is one too - the tile route answers a refusal before
  * anything is sent (validation, permission, the bridge not paired) without `details.outcome`. */
-export type DoorRoute = 'release' | 'tile';
+type DoorRoute = 'release' | 'tile';
 
 function failureOutcome(err: unknown, route: DoorRoute): 'not_sent' | 'refused' | 'unknown' {
   if (route === 'release') return actionOutcome(err);

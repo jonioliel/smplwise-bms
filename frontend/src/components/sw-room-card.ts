@@ -72,7 +72,7 @@ export interface RoomCardModel {
    * shown under the openings' heading; absent when none. */
   doorResult?: RoomCardDoorResult | null;
 }
-export interface RoomCardDoorResult {
+interface RoomCardDoorResult {
   entityId: string;
   label: string;
   text: string;

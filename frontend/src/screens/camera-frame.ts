@@ -196,7 +196,7 @@ export function stripFit(height: number, beside: number): number {
  * TALL window that leaves a large empty band under the timeline while the strip runs down the whole side. When that band would be
  * STACK_MIN px or more, the neighbours go under the timeline instead (rows of tiles across the full width) and the picture takes the
  * whole width. null = keep the strip. `width` is the whole frame's width (not the picture column's). */
-export const STACK_MIN = 220;
+const STACK_MIN = 220;
 const STACK_TILE = { w: 200, h: 104 };
 
 export function stackedBeside(width: number, height: number, timeline: boolean, beside: number): { cols: number; rows: number } | null {
