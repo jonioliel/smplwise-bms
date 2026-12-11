@@ -146,9 +146,50 @@ channel's bitstream; the guard is for the next stale registry. 2.62 ships withou
   that was seen running (2.61's unfiltered streams, any stream after a correct build); it does not detect a dead stream. Exports are
   unaffected (their codec is read from the file, section 1).
 
+## 5. Review follow-ups (2.62.1 review, 2026-12-11)
+
+- L3, the export remux: the remux with the colour filter was one ffmpeg call, and its failure sent the whole export to the raw
+  fallback (no MP4). Now a file whose remux with the filter fails is remuxed once more without it (`exports._finish`; only
+  `RuntimeError`, the non-zero exit of `_ffmpeg`; the partial output is removed first). The file keeps the recorder's description; the
+  manifest's `colour` block counts it (`filter_failed_files`, and it no longer counts in `fixed_files`), and the notes say the filter
+  failed on N files, which were remuxed without it. A second failure, or a failure of a file that had no filter, goes to the old raw
+  fallback exactly as before.
+- L4, the stream names: `colour_evidence._NAME` took `[A-Za-z0-9-]` for the recorder id and the variant suffix, while go2rtc's
+  `NAME_RE` (and so `stream_name`) also takes `_` and `.`. A recorder id such as `site_a` or `nvr.2` matched nothing, so the evidence,
+  the codec guard and the health finding were silently inactive for it. The class is now `[A-Za-z0-9_.-]` (lazy recorder id, still
+  bounded by `_ch<n>_<main|sub>`; `smplwise_ha_` and `smplwise_pb_` still excluded).
+- L5, the health summary: every summary (each operator's health poll) ran `SELECT * FROM cameras WHERE enabled = 1` and parsed each
+  row's registry JSON once any listing had been noted (a listing records every stream's codec). The summary now goes through
+  `colour_evidence.summary_findings`: nothing seen -> no query; otherwise the last result is reused while no reading or codec changed
+  (a generation counter moves only when a reading is recorded or a stream's codec family changes, so repeated equal listings do not
+  move it) and it is younger than `SUMMARY_CACHE_S` (30 s), keyed by the settings object and data directory. A new observation is seen
+  at once; a camera or settings change within 30 s. The administrator's full health report calls `findings` directly (always fresh).
+
+## Limits / next (2.62.2 proposal, M1 - design only, not implemented)
+
+The cold-start gap (section 4, Limits): after a restart nothing is observed, so the first build uses the registry's codec; if the
+registry is stale, the filter of the wrong codec stops the stream, and a dead stream yields no observation, so the guard never learns.
+Proposal for 2.62.2, in order of preference:
+
+1. A suspect observation (no request of its own). When a stream the add-on built WITH the colour filter shows, in a listing it already
+   made, consumers > 0 and no producer codec for N seconds (N about 15 s, longer than go2rtc's normal RTSP start), or a live MSE relay
+   of that stream ends without an init segment (`InitProbe` saw no SPS and the relay closed), record a `suspect` mark for that stream in
+   `colour_evidence` (memory, same bound and reset). `vendor_io.live_fix_codec` treats `suspect` like a disagreeing codec: the next build
+   (live open or sync) writes the source WITHOUT the filter. When the unfiltered stream is then seen with its real codec, the normal
+   rule takes over (filter back if it agrees with the registry, otherwise `mismatch` in health). A suspect mark expires after a
+   successful observation, so a transient camera outage cannot keep the filter off for good; to avoid flapping, a stream gets at most
+   one suspect-driven rewrite per process lifetime unless an observation clears it.
+2. Alternative: one probe before the first filter write. Before the first build that would ADD a filter to a stream not observed
+   since start, call the existing `probe_video_codec` once (already used by the live path; bounded timeout) and feed its result to
+   `note_listing`. Cost: one go2rtc request per stream per process start, only for Provision streams with the fix on; the build waits for
+   it (bounded). Simpler than (1) but adds latency to the first live open after a restart.
+
+Either way: health keeps saying `mismatch` (or a new `suspect` reason) so the installer runs camera discovery; tests would cover a
+dead filtered stream recovering without the filter, no flapping across syncs, and the expiry.
+
 ## Tests
 
-- New `tests/test_color_followup_2621.py` (55 tests, no skips: the real-ffmpeg ones ran): the SPS reader on synthetic SPS (x264 High 0/0/0 and 1/1/1, x264rgb High 4:4:4
+- New `tests/test_color_followup_2621.py` (55 tests at a2487d1e6, 62 after the review follow-ups of section 5, no skips: the real-ffmpeg ones ran): the SPS reader on synthetic SPS (x264 High 0/0/0 and 1/1/1, x264rgb High 4:4:4
   2/2/0 not flagged, constrained baseline without a description, x265 Main 0/0/0 and 1/1/1, QSV HEVC with inter-predicted RPS and
   long-term refs, x265 Main 10 with scaling lists) and on garbage; the Annex-B scanner fed in pieces; TS and MP4 heads built in the
   test; the ffmpeg arguments and the live-fix state matrix; `_ColourCheck` (fix on / off / no ffmpeg, codec from the file); the remux
@@ -205,6 +246,11 @@ channel's bitstream; the guard is for the next stale registry. 2.62 ships withou
   `h264_metadata` on the H.265 file exits 234 ("Error opening output files: Invalid argument").
 - go2rtc's MSE init segment: this branch's reader on the NMC MSE captures (read-only, numbers only, nothing copied): every stream
   `h264 high 5.1 chroma 1 vui 0/0/0` -> flagged; the capture made through the fixed source reads 1/1/1.
+
+- Review follow-ups (section 5, PC, Python 3.12 venv, 2026-12-11): 126 passed - test_color_followup_2621 (62),
+  test_color_flag_2620, test_health_warn_2620, test_health_summary, test_health_report; 24 passed - test_exports,
+  test_export_scheduling, test_exports_housekeeping_2440, test_provision_export_credentials, test_singletons_registered. ruff `F` on
+  the changed Python files: clean.
 
 ## NOT_RUN
 

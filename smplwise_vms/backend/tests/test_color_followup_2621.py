@@ -930,3 +930,131 @@ def test_a_go2rtc_failure_at_the_early_listing_changes_nothing(settings, monkeyp
     with pytest.raises(ApiError) as err:
         autosync.ensure_streams(s, conn, reason="manual")
     assert err.value.code == "media_unavailable" and calls.count(("list",)) == 1
+
+
+# ------------------------------------------------------------------------------------------------ review follow-ups (2.62.1)
+
+
+def _two_ts_files(tmp_path: Path) -> tuple[Path, ex.Payload, list[ex.ExportFile], dict]:
+    d = tmp_path / "job"
+    d.mkdir()
+    files = [ex.ExportFile(name=f"f{i}", start_at="2026-10-04T09:00:00Z", end_at="2026-10-04T09:05:00Z", start_raw="", end_raw="", size=None, state="downloaded")
+             for i in range(2)]
+    (d / "000.ps").write_bytes(make_ts("h264", "h264_bad"))
+    (d / "001.ps").write_bytes(make_ts("h265", "h265_bad"))
+    payload = ex.Payload(files=files, estimate_bytes=None, timezone="Asia/Jerusalem", coverage="full")
+    row = {"requested_from": "2026-10-04T09:00:00Z", "requested_to": "2026-10-04T09:05:00Z", "camera_id": "c1", "camera_name": "Gate"}
+    return d, payload, files, row
+
+
+def test_a_failing_colour_filter_retries_once_without_it_and_the_manifest_says_so(tmp_path, monkeypatch):
+    """L3: the remux with the filter fails (ffmpeg refuses the bitstream filter) -> the same file once more without it; the export stays
+    an MP4, the other file keeps its fix, and the manifest counts the file and says the description was kept."""
+    calls: list[list[str]] = []
+
+    def fake_ffmpeg(ff, args, cwd=None):
+        calls.append(args)
+        if "h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1" in args:
+            Path(args[-1]).write_bytes(b"half")  # a partial output the retry must not keep
+            raise RuntimeError("ffmpeg failed (1): Error initializing bitstream filter")
+        Path(args[-1]).write_bytes(b"\x00" * 64)
+
+    monkeypatch.setattr(ex, "_ffmpeg", fake_ffmpeg)
+    monkeypatch.setattr(ex, "ffmpeg_path", lambda: "ffmpeg")
+    d, payload, files, row = _two_ts_files(tmp_path)
+    ex.WORKER._finish("j-l3", d, payload, files, row, ts=True, fix_colour=True, stream_key=("nvr-1", 1, "main"))
+    remux = [a for a in calls if a[:2] == ["-f", "mpegts"]]
+    assert len(remux) == 3, "file 1 with the filter, file 1 again without it, file 2 with its own filter"
+    assert "-bsf:v" in remux[0] and "-bsf:v" not in remux[1] and remux[1][remux[1].index("-c:v") + 1] == "copy"
+    assert remux[2][remux[2].index("-c:v"):remux[2].index("-c:v") + 4] == ["-c:v", "copy", *vendor_io.color_fix_ffmpeg_args("h265")]
+    assert (payload.remux, payload.container, payload.output) == ("done", "mp4", "clip.mp4")
+    assert all(f.state == "remuxed" for f in files)
+    manifest = json.loads((d / "manifest.json").read_text(encoding="utf-8"))
+    col = manifest["colour"]
+    assert (col["bad_colour_files"], col["fixed_files"], col["filter_failed_files"]) == (2, 1, 1)
+    notes = " ".join(manifest["notes"])
+    assert "rewrote the description to BT.709" in notes and "bitstream filter failed on 1 file(s)" in notes and "kept as recorded" in notes
+
+
+def test_a_remux_that_fails_without_the_filter_too_is_the_old_raw_fallback(tmp_path, monkeypatch):
+    calls: list[list[str]] = []
+
+    def broken(ff, args, cwd=None):
+        calls.append(args)
+        raise RuntimeError("ffmpeg failed (1): broken input")
+
+    monkeypatch.setattr(ex, "_ffmpeg", broken)
+    monkeypatch.setattr(ex, "ffmpeg_path", lambda: "ffmpeg")
+    d, payload, files, row = _two_ts_files(tmp_path)
+    with pytest.raises(RuntimeError):
+        ex.WORKER._finish("j-l3b", d, payload, files, row, ts=True, fix_colour=True, stream_key=None)
+    assert len(calls) == 2 and "-bsf:v" in calls[0] and "-bsf:v" not in calls[1], "exactly one retry, then the caller's raw fallback"
+
+
+def test_a_clean_file_is_never_retried(tmp_path, monkeypatch):
+    calls: list[list[str]] = []
+
+    def broken(ff, args, cwd=None):
+        calls.append(args)
+        raise RuntimeError("ffmpeg failed (1)")
+
+    monkeypatch.setattr(ex, "_ffmpeg", broken)
+    monkeypatch.setattr(ex, "ffmpeg_path", lambda: "ffmpeg")
+    d, payload, files, row = _two_ts_files(tmp_path)
+    (d / "000.ps").write_bytes(make_ts("h264", "h264_709"))
+    with pytest.raises(RuntimeError):
+        ex.WORKER._finish("j-l3c", d, payload, files, row, ts=True, fix_colour=True, stream_key=None)
+    assert len(calls) == 1, "no filter, nothing to drop: the failure goes straight to the caller as before"
+
+
+@pytest.mark.parametrize("name, key", [
+    ("smplwise_site_a_ch4_main", ("site_a", 4, "main")),
+    ("smplwise_nvr.2_ch1_sub", ("nvr.2", 1, "sub")),
+    ("smplwise_b_1.x-y_ch12_main", ("b_1.x-y", 12, "main")),
+])
+def test_recorder_ids_with_every_character_go2rtc_allows(name, key):
+    """L4: go2rtc.NAME_RE takes `_` and `.`; a recorder id with them must still be guarded (it was silently not)."""
+    from smplwise.services import go2rtc as g2
+
+    assert g2.stream_name(key[0], key[1], key[2]) == name
+    assert ce.key_of(name) == key and ce.own_stream(name) == key
+    assert ce.key_of(f"{name}_h264") == key and ce.own_stream(f"{name}_h264") is None, "a transcode variant is not the camera's own stream"
+    assert ce.key_of(f"{name}_v.2") == key
+    ce.observe_codec(ce.own_stream(name), "hevc", "producer")
+    assert ce.observed_codec(key) == "h265"
+
+
+def test_the_health_summary_reads_the_cameras_only_when_something_changed(settings, monkeypatch):
+    """L5: the summary's colour item reads the camera rows once per change (or SUMMARY_CACHE_S), not on every poll."""
+    conn = _cams_db()
+    prov = settings_for(settings)
+    runs: list[int] = []
+    real = ce.findings
+    monkeypatch.setattr(ce, "findings", lambda c, s: runs.append(1) or real(c, s))
+    assert ce.summary_findings(conn, prov) == [] and runs == [], "nothing seen: no query at all"
+    ce.observe_codec(("nvr-1", 1, "main"), "h264", "producer")  # agrees with the registry: no finding
+    assert ce.summary_findings(conn, prov, now=100.0) == [] and len(runs) == 1
+    for _ in range(5):  # the next listings repeat the same codec: same generation, no new query
+        ce.observe_codec(("nvr-1", 1, "main"), "h264", "producer")
+        assert ce.summary_findings(conn, prov, now=110.0) == []
+    assert len(runs) == 1
+    ce.observe_codec(("nvr-1", 2, "main"), "h264", "producer")  # registry H.265: a new observation is seen at once
+    assert [f["reason"] for f in ce.summary_findings(conn, prov, now=111.0)] == ["mismatch"] and len(runs) == 2
+    assert [f["reason"] for f in ce.summary_findings(conn, prov, now=111.0 + ce.SUMMARY_CACHE_S - 1)] == ["mismatch"] and len(runs) == 2
+    # a camera change without a new observation: seen once the copy is SUMMARY_CACHE_S old
+    conn.execute("UPDATE cameras SET enabled = 0 WHERE id = 'c2'")
+    assert ce.summary_findings(conn, prov, now=111.0 + ce.SUMMARY_CACHE_S + 1) == [] and len(runs) == 3
+    ce.record(("nvr-1", 1, "main"), _facts("h264_bad"), "delivered")  # a new reading moves the generation
+    assert [f["reason"] for f in ce.summary_findings(conn, prov, now=150.0)] == ["pending"] and len(runs) == 4
+    assert [f["reason"] for f in ce.summary_findings(conn, settings_for(settings, color_fix="off"), now=150.0)] == ["off"], "other settings: own copy"
+    ce.reset()
+    assert ce.summary_findings(conn, prov) == []
+    # the full report is always fresh, the summary goes through the copy
+    ce.observe_codec(("nvr-1", 2, "main"), "h264", "producer")
+    conn.execute("UPDATE cameras SET enabled = 1 WHERE id = 'c2'")
+    runs.clear()
+    health_report._colour_findings(prov, conn, summary=True)
+    health_report._colour_findings(prov, conn, summary=True)
+    health_report._colour_findings(prov, conn)
+    health_report._colour_findings(prov, conn)
+    assert len(runs) == 3

@@ -447,11 +447,12 @@ REASON_ORDER = ("off", "native", "codec", "mismatch", "pending", "vendor")  # se
 ACTION_OF = {"mismatch": "codec"}  # a reason that shares another one's action
 
 
-def _colour_findings(settings: Settings, conn: sqlite3.Connection) -> list[dict[str, Any]]:
+def _colour_findings(settings: Settings, conn: sqlite3.Connection, summary: bool = False) -> list[dict[str, Any]]:
     from . import colour_evidence
 
     try:
-        return colour_evidence.findings(conn, settings)
+        # L5: the summary (every operator's health poll) reads the short-lived copy; the administrator's report is always fresh
+        return colour_evidence.summary_findings(conn, settings) if summary else colour_evidence.findings(conn, settings)
     except Exception:  # noqa: BLE001 - the report never fails because of a colour reading
         return []
 
@@ -614,7 +615,7 @@ def summary(settings: Settings, conn: sqlite3.Connection) -> dict[str, Any]:
     rv = _restarts_view(settings)
     if rv["crashes_24h"]:
         items.append({"id": "process_restarts", "status": "warn", "label": t("health.sum.crashed", n=rv["crashes_24h"])})
-    colour = _colour_findings(settings, conn)
+    colour = _colour_findings(settings, conn, summary=True)
     if colour:  # COLOR-FOLLOWUP-2621: a warning, never the banner (HEALTH-WARN-2620); not a notification source (notify_sources.HEALTH_ITEMS)
         n = len({f["camera_id"] for f in colour})
         off = any(f["reason"] == "off" for f in colour)

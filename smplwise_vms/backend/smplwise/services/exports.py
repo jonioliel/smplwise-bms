@@ -739,7 +739,19 @@ class Worker:
                 idx = payload.files.index(f)
                 src, mp4 = d / f"{idx:03d}.ps", d / f"{idx:03d}.mp4"
                 fix = colour.args_for(src) if colour is not None else []
-                _ffmpeg(ff, ["-f", "mpegts" if ts else "mpeg", "-i", str(src), "-map", "0:v:0", "-map", "0:a:0?", "-c:v", "copy", *fix, "-c:a", "aac", "-ar", "8000", "-b:a", "32k", "-movflags", "+faststart", str(mp4)])
+                head = ["-f", "mpegts" if ts else "mpeg", "-i", str(src), "-map", "0:v:0", "-map", "0:a:0?", "-c:v", "copy"]
+                tail = ["-c:a", "aac", "-ar", "8000", "-b:a", "32k", "-movflags", "+faststart", str(mp4)]
+                try:
+                    _ffmpeg(ff, [*head, *fix, *tail])
+                except RuntimeError as exc:
+                    if not fix or colour is None:
+                        raise
+                    # COLOR-FOLLOWUP-2621 (L3): the colour filter must never cost the operator the MP4 - one more remux without it
+                    # (the description stays as recorded; the manifest says so). A second failure is the old raw fallback.
+                    log.warning("export %s: the colour fix failed on file %d (%s); remuxed without it", job_id, idx, str(exc)[:120])
+                    colour.filter_failed()
+                    mp4.unlink(missing_ok=True)
+                    _ffmpeg(ff, [*head, *tail])
                 f.state = "remuxed"
                 parts.append(mp4)
                 src.unlink(missing_ok=True)
@@ -863,7 +875,8 @@ COLOUR_FIXED_NOTE = ("The recorder marks this video with an invalid colour descr
                      "bitstream filter during the remux: no decode, no re-encode, the pixels are the recorder's.")
 COLOUR_KEPT_NOTE = ("The recorder marks this video with an invalid colour description (SPS VUI {vui}: identity / GBR on YCbCr 4:2:0), which some "
                     "players show green and purple. {why}, so the description was kept as recorded.")
-COLOUR_KEPT_WHY = {"off": "The recorder's colour fix is off", "no_ffmpeg": "ffmpeg was not available to rewrite it"}
+COLOUR_KEPT_WHY = {"off": "The recorder's colour fix is off", "no_ffmpeg": "ffmpeg was not available to rewrite it",
+                   "filter_failed": "ffmpeg's bitstream filter failed on {n} file(s), which were remuxed without it"}
 
 
 class _ColourCheck:
@@ -877,7 +890,7 @@ class _ColourCheck:
         self.fix = fix
         self.key = stream_key
         self.first: dict[str, Any] | None = None
-        self.read = self.bad = self.fixed = 0
+        self.read = self.bad = self.fixed = self.failed = 0
         self.filters: list[str] = []
         self.output_vui: str | None = None
 
@@ -907,6 +920,11 @@ class _ColourCheck:
                 self.filters.append(name)
         return args
 
+    def filter_failed(self) -> None:
+        """The remux with the filter failed and the file was remuxed without it (L3): it is no longer a fixed file."""
+        self.fixed = max(0, self.fixed - 1)
+        self.failed += 1
+
     def read_output(self, clip: Path) -> None:
         from .video_vui import from_mp4
 
@@ -921,12 +939,15 @@ class _ColourCheck:
         first = self.first or {}
         return {"files_read": self.read, "codec": first.get("codec"), "stream_profile": first.get("profile"), "level": first.get("level"),
                 "source_vui": first.get("vui"), "bad_colour_files": self.bad, "fix": "on" if self.fix else "off", "fixed_files": self.fixed,
-                "filter": ",".join(self.filters) or None, "output_vui": self.output_vui}
+                "filter": ",".join(self.filters) or None, "filter_failed_files": self.failed, "output_vui": self.output_vui}
 
     def notes(self) -> list[str]:
         vui = (self.first or {}).get("vui") or "?"
-        if self.fixed:
-            return [COLOUR_FIXED_NOTE.format(vui=vui, filter=" / ".join(self.filters))]
+        out = [COLOUR_FIXED_NOTE.format(vui=vui, filter=" / ".join(self.filters))] if self.fixed else []
+        if self.failed:
+            out.append(COLOUR_KEPT_NOTE.format(vui=vui, why=COLOUR_KEPT_WHY["filter_failed"].format(n=self.failed)))
+        if out:
+            return out
         return [COLOUR_KEPT_NOTE.format(vui=vui, why=COLOUR_KEPT_WHY["no_ffmpeg" if self.fix else "off"])] if self.bad else []
 
 

@@ -42,13 +42,20 @@ PROBE_MAX_MESSAGES = 3
 PROBE_MAX_BYTES = 1 << 20
 
 # our own recorder stream names (services/go2rtc.stream_name), with an optional suffix (a transcode variant); never the Home Assistant
-# camera streams (`smplwise_ha_`) nor the playback streams (`smplwise_pb_`, they name no camera)
-_NAME = re.compile(r"^smplwise_(?!ha_|pb_)(?P<rid>[A-Za-z0-9-]+?)_ch(?P<ch>\d{1,4})_(?P<profile>main|sub)(?P<variant>_[A-Za-z0-9_-]*)?$")
+# camera streams (`smplwise_ha_`) nor the playback streams (`smplwise_pb_`, they name no camera). The recorder id and the suffix take
+# every character go2rtc.NAME_RE takes (`_` and `.` too, L4): a narrower class left such a recorder's streams silently unguarded
+_NAME = re.compile(r"^smplwise_(?!ha_|pb_)(?P<rid>[A-Za-z0-9_.-]+?)_ch(?P<ch>\d{1,4})_(?P<profile>main|sub)(?P<variant>_[A-Za-z0-9_.-]*)?$")
 CODEC_ORIGINS = ("producer", "delivered")
 
 _LOCK = threading.Lock()
 _SEEN: dict[tuple[str, int, str], dict[str, dict[str, Any]]] = {}  # (recorder, channel, profile) -> stage -> reading
 _CODECS: dict[tuple[str, int, str], dict[str, Any]] = {}  # (recorder, channel, profile) -> {codec, origin, at}: what the live stream carries
+# L5: the health summary's copy of `findings` - every summary would otherwise read and parse every enabled camera row once any listing
+# was noted. `_GEN` moves whenever a reading or a codec changes what `findings` can say (a repeated equal observation does not move it),
+# so a new observation is seen at once; a camera or settings change is seen within SUMMARY_CACHE_S.
+SUMMARY_CACHE_S = 30.0
+_GEN = [0]
+_SUMMARY: dict[str, Any] = {}  # {"key": (generation, settings id, data dir), "at": monotonic, "found": [...]}
 
 
 def key_of(stream: str | None) -> tuple[str, int, str] | None:
@@ -74,6 +81,8 @@ def observe_codec(key: tuple[str, int, str] | None, codec: str | None, origin: s
     with _LOCK:
         if key not in _CODECS and len(_CODECS) >= MAX_STREAMS:
             return
+        if (_CODECS.get(key) or {}).get("codec") != family:
+            _GEN[0] += 1
         _CODECS[key] = {"codec": family, "origin": origin, "at": time.time() if now is None else now}
 
 
@@ -102,6 +111,7 @@ def record(key: tuple[str, int, str] | None, facts: StreamFacts | None, stage: s
     with _LOCK:
         if key not in _SEEN and len(_SEEN) >= MAX_STREAMS:
             return
+        _GEN[0] += 1
         _SEEN.setdefault(key, {})[stage] = reading
 
 
@@ -194,13 +204,34 @@ def findings(conn: sqlite3.Connection, settings: Any) -> list[dict[str, Any]]:
     return out
 
 
+def summary_findings(conn: sqlite3.Connection, settings: Any, now: float | None = None) -> list[dict[str, Any]]:
+    """`findings` for the health summary (L5): nothing seen -> [] without a query; otherwise the last result while no reading or codec
+    changed and it is younger than SUMMARY_CACHE_S. The full health report calls `findings` itself (always fresh)."""
+    with _LOCK:
+        if not _SEEN and not _CODECS:
+            return []
+        key = (_GEN[0], id(settings), str(getattr(settings, "data_dir", "")))
+        cached = dict(_SUMMARY)
+    t = time.monotonic() if now is None else now
+    if cached.get("key") == key and 0 <= t - cached["at"] < SUMMARY_CACHE_S:
+        return [dict(f) for f in cached["found"]]
+    found = findings(conn, settings)
+    with _LOCK:
+        if _GEN[0] == key[0]:  # an observation that arrived meanwhile is not hidden behind an older result
+            _SUMMARY.clear()
+            _SUMMARY.update({"key": key, "at": t, "found": [dict(f) for f in found]})
+    return found
+
+
 def reset() -> None:
     with _LOCK:
         _SEEN.clear()
         _CODECS.clear()
+        _SUMMARY.clear()
+        _GEN[0] += 1
 
 
-register_reset(__name__, ("_SEEN", "_CODECS"), reset)  # tests/test_singletons_registered.py
+register_reset(__name__, ("_SEEN", "_CODECS", "_GEN", "_SUMMARY"), reset)  # tests/test_singletons_registered.py
 
-__all__ = ["InitProbe", "findings", "key_of", "note_listing", "observe_codec", "observed_codec", "own_stream", "readings", "record", "reset",
+__all__ = ["InitProbe", "findings", "summary_findings", "key_of", "note_listing", "observe_codec", "observed_codec", "own_stream", "readings", "record", "reset",
            "CODEC_ORIGINS", "STAGES"]
