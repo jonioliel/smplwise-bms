@@ -526,4 +526,11 @@ export const en = {
   'מיקום': 'Location',
   'הפעל שמע': 'Turn on sound',
   'השתק': 'Mute',
+  // CAMWALL-FOLLOWUP-2631: the camera's room in the settings drawer
+  'חדר': 'Room',
+  'אוטומטי ({name})': 'Automatic ({name})',
+  'אוטומטי (ללא חדר)': 'Automatic (no room)',
+  'ללא חדר': 'No room',
+  'ללא קומה': 'No floor',
+  'קורא…': 'Reading…',
 };

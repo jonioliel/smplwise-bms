@@ -3,7 +3,7 @@
  * synthetic plans when no backend is present.
  */
 import type { SVGTemplateResult } from 'lit';
-import { del, get, patch, path, post, put, query, resourceUrl, upload } from './client';
+import { api, del, get, patch, path, post, put, query, resourceUrl, upload } from './client';
 import { cap, isApi } from './session';
 import { visibleCameras, visibleRecorderGroups } from './camera-visibility';
 import { markStillCameras } from './frigate';
@@ -237,6 +237,12 @@ export const listCameras = () => get<Omit<CamWire.CameraList, 'cameras' | 'recor
 export const syncCameras = () => post<CamWire.CameraSync>('cameras/sync');
 export const registerCamera = (body: { channel: number; alias: string }) => post<Camera>('cameras', body);
 export const updateCamera = (id: string, body: { alias?: string; sort_order?: number; enabled?: boolean; grid_col_span?: number; wall_hidden?: boolean }) => patch<Camera>(path`cameras/${id}`, body);
+/** WALL-ROOMS-2630 / CAMWALL-FOLLOWUP-2631: one camera's room for the editor (sources.configure): the room, where it comes from, the
+ * automatic room and every known area to choose from. PUT stores a manual choice (`null` = "no room"); DELETE forgets it (back to the
+ * automatic room) - both answer the same model. */
+export const cameraRoom = (id: string) => get<CamWire.CameraRoom>(path`cameras/${id}/room`);
+export const setCameraRoom = (id: string, areaId: string | null) => put<CamWire.CameraRoom>(path`cameras/${id}/room`, { area_id: areaId });
+export const clearCameraRoom = (id: string) => api<CamWire.CameraRoom>(path`cameras/${id}/room`, { method: 'DELETE' });
 
 /** DXF source details and options (T065): what the drawing holds, what is drawn, what is skipped. */
 interface DxfLayer {

@@ -36,7 +36,11 @@ import { can, canAnywhere, canReadNvrConfig, isApi, onRemote, webrtcServer } fro
 import { WEBRTC_REQUIRED_TEXT, WEBRTC_SETTINGS_HREF, WEBRTC_SETTINGS_LABEL, cameraPane } from '../api/camera-visibility';
 import { cameraCapabilities, cameraZones, snapshotUrl, type CameraCapabilities, type CameraZones, type ProductSettings, type Transport } from '../api/media';
 import { cachedVideoPolicy, setPersonalTransport } from '../api/video-transport';
-import { listCameras, updateCamera } from '../api/maps';
+import { cameraRoom, clearCameraRoom, listCameras, setCameraRoom, updateCamera } from '../api/maps';
+import type { CameraRoom, CameraRoomRef } from '../api/generated/wire-cameras';
+import '../components/sw-dropdown';
+import type { DropdownChange } from '../components/sw-dropdown';
+import { listedRoomId, roomAfterPick, roomItems, roomPickChanges, roomRequest, roomValue } from './camera-room';
 import { effectiveTransport, productSettings, TRANSPORT_DEFAULT, transportLabel } from '../api/prefs';
 import { playerPlan, remoteVideo, remoteVideoFor } from '../api/video-policy';
 import { ApiError, describeError } from '../api/client';
@@ -185,6 +189,10 @@ export class LiveCamera extends LitElement {
     this.source = null;
     this.sourceOpen = false;
     this.sourceMsg = '';
+    this.roomInfo = null;
+    this.roomBusy = false;
+    this.roomMsg = '';
+    this.roomReading = '';
     this.caps = null;
     this.capsError = '';
     this.castShown = false;
@@ -524,6 +532,105 @@ export class LiveCamera extends LitElement {
     </sw-dialog>`;
   }
 
+  // ---- CAMWALL-FOLLOWUP-2631: the camera's room (WALL-ROOMS-2630, GET / PUT / DELETE /cameras/{id}/room, sources.configure)
+
+  /** Reads the room control's model for the camera on screen - once per camera (and again after an "unknown area" refusal). */
+  private async loadRoom(again = false) {
+    const cam = this.cam;
+    if (!cam || !isApi() || !this.canConfigure) return;
+    if (!again && (this.roomInfo?.camera_id === cam.id || this.roomReading === cam.id)) return;
+    const gen = this.camGen;
+    this.roomReading = cam.id;
+    try {
+      const info = await cameraRoom(cam.id);
+      if (gen !== this.camGen) return;
+      this.roomInfo = info;
+      if (!again) this.roomMsg = '';
+    } catch (err) {
+      if (gen === this.camGen) this.roomMsg = describeError(err);
+    } finally {
+      if (gen === this.camGen) this.roomReading = '';
+    }
+  }
+
+  /** The camera's room in the lists this screen holds (its neighbours put the same room first): the server's `room_id`, or none. */
+  private setListedRoom(camId: string, roomId: string | undefined) {
+    this.cams = this.cams.map((c) => (c.id === camId ? { ...c, room_id: roomId } : c));
+  }
+
+  /** A choice in the room control: shown at once (optimistic), saved (PUT a room / "no room", DELETE = automatic), and on an error put
+   * back as it was with the reason under the control. A refusal that names the area as unknown re-reads the choices (the home platform's
+   * area list changed). After a save the camera list is read again, so the neighbours - and the wall and its area tree when it opens -
+   * follow the server. */
+  private async pickRoom(value: string) {
+    const cam = this.cam;
+    const before = this.roomInfo;
+    if (!cam || !before || before.camera_id !== cam.id || this.roomBusy || !roomPickChanges(before, value)) {
+      this.requestUpdate(); // the dropdown already moved to the pressed option: draw the value in force again (live binding)
+      return;
+    }
+    const gen = this.camGen;
+    const listedBefore = this.cams.find((c) => c.id === cam.id)?.room_id;
+    const shown = roomAfterPick(before, value);
+    this.roomInfo = shown;
+    this.setListedRoom(cam.id, listedRoomId(shown));
+    this.roomBusy = true;
+    this.roomMsg = '';
+    const req = roomRequest(value);
+    try {
+      const saved = req.clear ? await clearCameraRoom(cam.id) : await setCameraRoom(cam.id, req.areaId);
+      if (gen !== this.camGen) return;
+      this.roomInfo = saved;
+      this.setListedRoom(cam.id, listedRoomId(saved));
+      void this.refreshList(gen);
+    } catch (err) {
+      if (gen !== this.camGen) return;
+      this.roomInfo = before;
+      this.setListedRoom(cam.id, listedBefore);
+      this.roomMsg = describeError(err);
+      if (err instanceof ApiError && err.body?.code === 'area_unknown') void this.loadRoom(true);
+    } finally {
+      if (gen === this.camGen) this.roomBusy = false;
+    }
+  }
+
+  /** The camera list again (after a room was saved): every camera's room, the rooms and floors - the camera itself is left as it is. */
+  private async refreshList(gen: number) {
+    try {
+      const list = await listCameras();
+      if (gen !== this.camGen) return;
+      this.cams = list.cameras;
+      this.floors = list.floors ?? [];
+      this.rooms = list.rooms ?? [];
+    } catch {
+      /* the next visit reads it; the saved choice is already on screen */
+    }
+  }
+
+  /** The room row of the drawer: only for a user who may set the room (the route's own permission, sources.configure) - nobody else sees
+   * it. "אוטומטי" shows the room the server would give, "ללא חדר" keeps the camera out of every room; the rooms of the camera's floor
+   * come first. */
+  private renderRoom(cam: Camera, place: string) {
+    if (!this.canConfigure) return nothing;
+    const info = this.roomInfo?.camera_id === cam.id ? this.roomInfo : null;
+    const here = new Set(this.rooms.filter((r) => r.floor_id && (cam.floor_ids ?? []).includes(r.floor_id)).map((r) => r.id));
+    const items = info
+      ? roomItems(info, {
+          floorName: place,
+          here,
+          labels: { auto: (name) => (name ? tr('אוטומטי ({name})', { name }) : tr('אוטומטי (ללא חדר)')), none: tr('ללא חדר'), noFloor: tr('ללא קומה') },
+        })
+      : [];
+    return html`<div class="roomrow" data-camera-room aria-busy=${String(this.roomBusy)}>
+      <span class="rl" aria-hidden="true">${tr('חדר')}</span>
+      ${info
+        ? html`<sw-dropdown tall block icon="door" label=${tr('חדר')} data-camera-room-pick .items=${items} .value=${live(roomValue(info))}
+            @change=${(e: CustomEvent<DropdownChange>) => { e.stopPropagation(); void this.pickRoom(e.detail.id); }}></sw-dropdown>`
+        : html`<span class="rv" data-camera-room-wait>${this.roomMsg ? '—' : tr('קורא…')}</span>`}
+      ${this.roomMsg ? html`<div class="rmsg" role="alert" data-camera-room-msg>${this.roomMsg}</div>` : nothing}
+    </div>`;
+  }
+
   private async loadOsd() {
     if (!this.cam || !isApi()) return;
     if (!canReadNvrConfig()) {
@@ -746,6 +853,14 @@ export class LiveCamera extends LitElement {
   /** w, h: the picture column's width and the frame's height; fw: the whole frame's width (the column plus what is beside it) */
   @state() private box = { w: 0, h: 0, fw: 0 };
   @state() private floors: { id: string; name: string }[] = [];
+  /** WALL-ROOMS-2630: the rooms of the listed cameras (GET /cameras `rooms`, each with our floor when the caller reads it) */
+  @state() private rooms: CameraRoomRef[] = [];
+  /** CAMWALL-FOLLOWUP-2631: the camera's room for the drawer's room control (GET /cameras/{id}/room, sources.configure); null until read */
+  @state() private roomInfo: CameraRoom | null = null;
+  @state() private roomBusy = false;
+  /** a save that failed (the choice was rolled back) or a read that failed */
+  @state() private roomMsg = '';
+  private roomReading = '';
   /** decision 16: the camera's day - recorded spans and events on the installation's wall clock; null until read (or nothing to read) */
   @state() private day: { camId: string; date: string; tz: string; spans: ReturnType<typeof daySpans>; events: DayEvent[]; hasRec: boolean; hasEvents: boolean } | null = null;
   @state() private nowMs = Date.now();
@@ -814,6 +929,8 @@ export class LiveCamera extends LitElement {
     if (changed.has('cam') && this.cam && isApi() && !this.cam.standalone && (!this.caps || this.caps.camera_id !== this.cam.id)) void this.loadCaps();
     if (changed.has('cam') && this.cam) void this.loadCastTargets();
     if (changed.has('cam') && this.cam && (!this.day || this.day.camId !== this.cam.id)) void this.loadDay();
+    // CAMWALL-FOLLOWUP-2631: the room control's model is read when the drawer opens (only for a user who may set the room)
+    if ((changed.has('gear') || changed.has('cam') || changed.has('canConfigure')) && this.gear) void this.loadRoom();
     const page = this.renderRoot.querySelector('sw-page');
     if (page) this.frameRo?.observe(page);
     this.measureSoon();
@@ -1007,6 +1124,7 @@ export class LiveCamera extends LitElement {
         if (gen !== this.camGen) return; // the route moved on to another camera; its own load() fills the screen
         this.cams = list.cameras;
         this.floors = list.floors ?? [];
+        this.rooms = list.rooms ?? [];
         this.cam = list.cameras.find((c) => c.id === this.cameraId) ?? null;
         this.canConfigure = list.can_sync;
         this.settings = settings;
@@ -1089,12 +1207,18 @@ export class LiveCamera extends LitElement {
     if (h !== this.box.h || w !== this.box.w || fw !== this.box.fw) this.box = { w, h, fw };
   };
 
+  /** CAMWALL-FOLLOWUP-2631: the bottom navigation's height as last seen. The settings sheet of a phone is modal - the shell under it is
+   * inert, so the navigation is not hit any more and the frame grew by its height (the shell's main area scrolled 60 px behind the sheet). */
+  private navSeen = 0;
+
   private bottomNavReserve(): number {
     if (!this.phone.matches) return 0;
     const root = this.getRootNode() as ShadowRoot | Document;
     const under = root.elementsFromPoint?.(window.innerWidth / 2, window.innerHeight - 6) ?? [];
     const nav = under.find((el) => el !== this && !this.contains(el) && (el.localName === 'nav' || getComputedStyle(el).position === 'fixed'));
-    return nav ? Math.max(0, window.innerHeight - nav.getBoundingClientRect().top) : 0;
+    if (nav) this.navSeen = Math.max(0, window.innerHeight - nav.getBoundingClientRect().top);
+    else if (!this.gear) this.navSeen = 0;
+    return this.navSeen;
   }
 
   /** a refused read is not asked again for this camera (events.read / the recording search belong to other roles too) */
@@ -1438,8 +1562,9 @@ export class LiveCamera extends LitElement {
     const phone = form === 'phone';
     const origin = this.originFor(cam.id);
     const step = stepOrder(origin, this.cams, cam.id);
-    const beside = besideCameras(this.cams, cam, origin?.ids ?? []);
-    const kind = besideKind(this.cams, cam);
+    const listed = this.cams.find((c) => c.id === cam.id) ?? cam; // CAMWALL-FOLLOWUP-2631: its room as saved in the drawer
+    const beside = besideCameras(this.cams, listed, origin?.ids ?? []);
+    const kind = besideKind(this.cams, listed);
     const place = this.placeOf(cam);
     const timeline = !cam.standalone;
     const side = !this.gear && form === 'wide';
@@ -1559,6 +1684,7 @@ export class LiveCamera extends LitElement {
         ${this.canConfigure
           ? html`<div class="namerow"><span class="nm">${cam.alias || cam.name}</span><sw-button size="sm" variant="ghost" icon="edit" data-camera-rename @click=${() => { this.renameMsg = ''; this.renameTo = cam.alias ?? cam.name ?? ''; }}>${tr('שנה שם')}</sw-button></div>`
           : nothing}
+        ${this.renderRoom(cam, place)}
         ${this.renderRename()}
         ${this.form === 'wide' ? nothing : this.renderPtzPlace()}
         <frigate-camera-control camera-id=${cam.id} recorder-id=${cam.recorder_id} data-live-frigate-control></frigate-camera-control>
