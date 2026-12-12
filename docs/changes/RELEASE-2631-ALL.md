@@ -266,7 +266,7 @@ spec's line is now `:67`, so the old `:62` entry would not have matched anyway).
 | `release_check.py` | FAIL only the two UI-bundle rows (www still 2.63.0 until the rebuild commit) and the tag; "one version everywhere" ok |
 | frontend unit, 2 workers: AKUVOX-CONTRACT's 12 files (`unit-akuvox-contract-2631`, `-unlock-2621`, `unit-door-result-2630`, `unit-small-fixes-2631`, `unit-wiskey-stations`, `-nav`, `unit-physical-confirm-2540`, `unit-i18n-en-ratchet-2490`, `unit-akuvox-open-2620`, `unit-akuvox-readonly-2610`, `unit-notifications`, `unit-wire-access-2580`) + `unit-recorder-reboot-2631` | **174 passed** |
 | `evidence-camgear-2631` (runner, 3 projects) | 7 passed, 2 skipped (section 6.1) |
-| pytest (venv, `SW_WIRE_STRICT=1`): AKUVOX-CONTRACT's door / intercom / access list (its section 6) + GATE-FLAKES' four files (`test_android_push_2550`, `test_gate_speed`, `test_presence`, `test_tempreport_297`) | RUNNING at this commit ([ 67%] of the group, no failure so far); result in the next commit |
+| pytest (venv, `SW_WIRE_STRICT=1`): AKUVOX-CONTRACT's door / intercom / access list (its section 6) + GATE-FLAKES' four files (`test_android_push_2550`, `test_gate_speed`, `test_presence`, `test_tempreport_297`) | exit 0, **852 passed**, 1 skipped (24 min) at `e4ef65644`, before the follow-up (section 6.4 re-runs the door list after it) |
 
 **Status at this commit (the owner may switch accounts):** all three handed-over rows are merged (`9699507d8`, `8dbe2a62a`,
 `55e323879`), the 16 baselines refreshed (`748568b4d`), both quarantine entries removed (`754e9d59e`, `e85e916c0`). AKUVOX-CONTRACT's
@@ -287,6 +287,32 @@ gate.** Next steps for whoever continues (scripts are installed on the runner, n
    `~/smplwise-results/gate2_2631_run2631r1.log`; start line in `~/work/r2631g_start.txt`) and the read-only memwatch
    (`~/smplwise-results/memwatch_2631r1.log`). Report `~/smplwise-results/gate_release-2631-all_<sha>.{md,json,gate2.md}`.
 5. On FAIL: test-only fixes on `fix/2631r1`; a real regression to the lead with a repro. On green: no tag, no publish - report.
+
+### 6.3 AKUVOX-CONTRACT follow-up, the UI rebuild and gate run 2631r1 (12.12)
+
+- **AKUVOX-CONTRACT-2631 follow-up** (lead, ~14:15 local): `origin/pilot/AKUVOX-CONTRACT-2631` at `aaa4d6e91` (code `2a0508976`: an Akuvox
+  `{accepted: true}` without verification facts reads the neutral `received`; optional wire field
+  `AccessControlDoorReleaseAccepted.unverified`, TS types regenerated) merged `--no-ff` at **`d1779879c`**, no conflict; the API inventory
+  is unchanged (2002 routes); `wire_ratchet.py` 897 = baseline. Its CHANGELOG line is already covered by AKUVOX-CONTRACT's Fixed line
+  (never green without both relay samples). PC re-checks after it: section 6.4.
+- **UI rebuild** (`~/work/r2631b.sh d1779879c` through `runner_queue.py run --kind build`): `npm run build:addon` rc 0, package-lock
+  identical, 403 source maps archived (none shipped), build stamp 2253 inputs, version 2.63.1; entry **652,168 B gzip** (`--enforce` OK);
+  `release_check.py` on the runner: "ready for the owner's approval" (only the tag fails). Patch 15,820,953 B, sha256 `c830945e0533`,
+  applied on the PC with the same `www` / `www-public` trees (`2df4eb782bc9` / `f2ad708f558a`): **`445fa9769`** `release: 2.63.1 - rebuilt
+  UI at d1779879c`.
+- **Runner before the gate:** `~/gate2/gate2_quarantine.json` backed up (`.bak-20261212c`) and replaced by the committed file (sha256
+  `a7db4dd602d6` both; check: 0 active, 0 expired, 0 invalid); `engine_sync.py check --ref origin/release/2631-all`: installed tooling
+  matches (engine sha256 `8764ba10a025`); queue free; no other gate, nightly or WisKey run.
+- **Gate run 2631r1:** `~/work/r2631g.sh` (sets `~/.gate-pending`, waited 120 s for the push watcher's tests lock) started
+  `GATE_BACKEND_SHARDS=3 GATE_PW_SLOTS=10 ~/gate2/release_gate2.sh release/2631-all --full` under `setsid nohup` at **12:32:54 UTC
+  (14:32:54 local)**, pid 3968027, at **`445fa9769`** (base `v2.63.0`; backend lint 0 findings; limit 17,850 s = 297 min; memory plan:
+  14,708 MB available, 3 shards x 2,982 MB, room for 2 of 10 Playwright slots at first, the cap rising as shards end). The queue shows
+  BUSY - release gate "release/2631-all".
+  - **Where to read it (runner):** log `~/smplwise-results/gate2_2631_run2631r1.log`; start record `~/work/r2631g_start.txt`; gate checkout
+    `~/work/gate-release-2631-all`; report `~/smplwise-results/gate_release-2631-all_445fa9769.{md,json,gate2.md}`; read-only memory log
+    `~/smplwise-results/memwatch_2631r1.log` (ends with "gate process gone; low samples=..; min avail_mb=..").
+  - Expected end: about 17:20 local (2.63.0's full gates took 163-165 min); hard limit 297 min (~19:30 local).
+  - On FAIL: test-only fixes on `fix/2631r1`; a real regression to the lead with a repro. On PASS: no tag, no publish - report to the lead.
 
 ## 7. NOT_RUN (phase A)
 
