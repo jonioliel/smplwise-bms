@@ -422,8 +422,10 @@ within 90 s. Backend shards ended ~08:12 UTC; the pool ran at 10 of 10 slots aft
 
 Publish (pre-approved by the owner after a green full gate; no HA restart, no lab/NMC install): annotated tag `v2.63.0` on this
 commit (a docs-only commit on top of the gated `e17838031`, as in 2.62.0), merge into `main` (`merge: release 2.63.0 (v2.63.0) into
-main`), refresh of the `addon` branch from the tag (`smplwise_vms` + `repository.yaml`, no `.map` files), `~/gate_clean.sh`, and the
-WisKey INBOX line `arx-2.63.0-released` (kind `arx-release`). The WisKey bundle (WISKEY-BUNDLE-2631) is not in 2.63.0.
+main`), refresh of the `addon` branch from the tag (`smplwise_vms` + `repository.yaml`, no `.map` files), and the WisKey INBOX
+line `arx-2.63.0-released` (kind `arx-release`). The WisKey bundle (WISKEY-BUNDLE-2631) is not in 2.63.0. `~/gate_clean.sh` after
+the gate is **deferred** (coordinator, 12.12 ~10:15 UTC): a WisKey acceptance run took the runner queue right after the gate ended
+(~10:11 UTC) and a second one follows it; the coordinator runs the clean-up in the next idle window. Publishing needs no runner.
 
 ## 7. NOT_RUN
 
