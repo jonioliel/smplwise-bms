@@ -27551,5 +27551,30 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-RELEASE-2640-ALL-1",
+    "requirement_ids": [
+      "R-RELEASE-2640-ALL-1"
+    ],
+    "task_ids": [
+      "RELEASE-2640-ALL"
+    ],
+    "title": "RELEASE-2640-ALL - the 2.64.0 release (2.63.2 plus HA-2701-READY, SETTINGS-SPLIT, RECORDING-PROOF, SITE-HANDOVER)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The 2.64.0 train (cut from release/2632-all, the 2.63.2 train) passes ONE full release gate with targeted re-runs; it is tagged, pushed and installed only after the owner's approval (2.64.0 publishing is not approved).",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-12; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]

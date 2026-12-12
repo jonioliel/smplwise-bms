@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-12T20:06:50.247810+00:00
+Generated: 2026-12-12T20:14:34.532119+00:00
 
-Tasks: 936 | Requirements: 1050 | Tests: 1067 | Screens: 32
+Tasks: 937 | Requirements: 1051 | Tests: 1068 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -12,14 +12,14 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BACKLOG: 9
 - BLOCKED: 27
 - DONE: 540
-- IN_PROGRESS: 8
+- IN_PROGRESS: 9
 - REVIEW: 352
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 35
-- V1: 841
+- V1: 842
 - V2: 29
 - V3: 3
 
@@ -991,3 +991,4 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [SETTINGS-SPLIT-2640](tasks/SETTINGS-SPLIT-2640.md) | V1 | REVIEW | Settings screen chunk split: tab rows load with their tab (2.63.x row) | — |
 | [RECORDING-PROOF-2640](tasks/RECORDING-PROOF-2640.md) | V1 | REVIEW | Recording proof: a nightly check per camera (gaps, days kept against a target), a morning alert, a monthly certificate | — |
 | [SITE-HANDOVER-2640](tasks/SITE-HANDOVER-2640.md) | V1 | REVIEW | Site handover report (one-click PDF) and equipment register (2.64 row) | — |
+| [RELEASE-2640-ALL](tasks/RELEASE-2640-ALL.md) | V1 | IN_PROGRESS | RELEASE-2640-ALL - the 2.64.0 release (2.63.2 plus HA-2701-READY, SETTINGS-SPLIT, RECORDING-PROOF, SITE-HANDOVER) | — |

@@ -17831,5 +17831,21 @@
     "test_ids": [
       "AT-SITE-HANDOVER-2640-1"
     ]
+  },
+  {
+    "id": "R-RELEASE-2640-ALL-1",
+    "title": "RELEASE-2640-ALL - the 2.64.0 release (2.63.2 plus HA-2701-READY, SETTINGS-SPLIT, RECORDING-PROOF, SITE-HANDOVER)",
+    "statement": "The 2.64.0 train (cut from release/2632-all, the 2.63.2 train) passes ONE full release gate with targeted re-runs; it is tagged, pushed and installed only after the owner's approval (2.64.0 publishing is not approved).",
+    "task_ids": [
+      "RELEASE-2640-ALL"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RELEASE-2640-ALL-1"
+    ]
   }
 ]

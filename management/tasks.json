@@ -39522,10 +39522,11 @@
       "Branch pilot/HA-2701-READY-2640, change note docs/changes/HA-2701-READY-2640.md, tests"
     ],
     "evidence": [
-      "2026-12-12 (HA-2701-READY-2640): Built on pilot/HA-2701-READY-2640 from origin/release/2631-all 1c3ab802e; not merged, no tag. PC only (no runner, no device, no Home Assistant). Test counts in the change note; acceptance test NOT_RUN as a catalog record (the runner gate is the proof)."
+      "2026-12-12 (HA-2701-READY-2640): Built on pilot/HA-2701-READY-2640 from origin/release/2631-all 1c3ab802e; not merged, no tag. PC only (no runner, no device, no Home Assistant). Test counts in the change note; acceptance test NOT_RUN as a catalog record (the runner gate is the proof).",
+      "2026-12-12 (RELEASE-2640-ALL): merged into release/2640-all at 458a42287 (second parent d7065e00a, the branch head); stays REVIEW until the 2.64.0 gate."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "d7065e00a",
     "actual_cost_usd": null
   },
   {
@@ -39560,10 +39561,11 @@
       "Branch pilot/SETTINGS-SPLIT-2640, change note docs/changes/SETTINGS-SPLIT-2640.md, the eight tab view modules, tests"
     ],
     "evidence": [
-      "2026-12-12 (SETTINGS-SPLIT-2640): branch pilot/SETTINGS-SPLIT-2640 from origin/release/2631-all (1c3ab802e), pushed; not merged into any release branch. PC only (no runner, no device). Settings chunk sources 41 modules 592,940 B -> 30 modules 364,125 B (budget 621,000 -> 383,000); built settings chunk 318,487 -> 180,402 B raw (77,764 -> 43,733 B gzip). Workstation runs are recorded in the change note; the runner gate is the proof. Acceptance test NOT_RUN as a catalog record."
+      "2026-12-12 (SETTINGS-SPLIT-2640): branch pilot/SETTINGS-SPLIT-2640 from origin/release/2631-all (1c3ab802e), pushed; not merged into any release branch. PC only (no runner, no device). Settings chunk sources 41 modules 592,940 B -> 30 modules 364,125 B (budget 621,000 -> 383,000); built settings chunk 318,487 -> 180,402 B raw (77,764 -> 43,733 B gzip). Workstation runs are recorded in the change note; the runner gate is the proof. Acceptance test NOT_RUN as a catalog record.",
+      "2026-12-12 (RELEASE-2640-ALL): merged into release/2640-all at a26a0f009 (second parent 090c3974f, the branch head); stays REVIEW until the 2.64.0 gate. The train moved NMC-VIDEO-2632's answer-wait row (media.webrtc_answer_s) into system-diagnostics-media-view.ts in the merge (this. -> h.)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "090c3974f",
     "actual_cost_usd": null
   },
   {
@@ -39598,10 +39600,11 @@
       "Branch pilot/RECORDING-PROOF-2640, change note docs/changes/RECORDING-PROOF-2640.md, backend tests/test_recording_proof_2640.py, unit spec tests/unit-recording-proof-2640.spec.ts, evidence spec tests/evidence-recording-proof-2640.spec.ts, shots docs/evidence/RECORDING-PROOF-2640/"
     ],
     "evidence": [
-      "PC 2026-12-12 at 64313087b: tests/test_recording_proof_2640.py 32 passed; neighbouring suites 414 passed, 2 failed (real PDF render, fpdf/WeasyPrint not installed on the PC - BLOCKED); test_migrations 7 passed; unit-recording-proof-2640 7 passed; evidence-recording-proof-2640 4 passed (desktop+mobile, docs/evidence/RECORDING-PROOF-2640/); build, eslint, unused exports, i18n, design, wire, request strict, error contract ratchets green. Full suite, runner gate, lab NOT_RUN."
+      "PC 2026-12-12 at 64313087b: tests/test_recording_proof_2640.py 32 passed; neighbouring suites 414 passed, 2 failed (real PDF render, fpdf/WeasyPrint not installed on the PC - BLOCKED); test_migrations 7 passed; unit-recording-proof-2640 7 passed; evidence-recording-proof-2640 4 passed (desktop+mobile, docs/evidence/RECORDING-PROOF-2640/); build, eslint, unused exports, i18n, design, wire, request strict, error contract ratchets green. Full suite, runner gate, lab NOT_RUN.",
+      "2026-12-12 (RELEASE-2640-ALL): merged into release/2640-all at 9a416f7be (second parent 9d6545b87, the branch head); stays REVIEW until the 2.64.0 gate. Migration 0234_recording_proof.sql keeps its number and is guarded (db.GUARDED_MIGRATIONS). Default checked: recording_proof.settings enabled = true (the owner's open question took the recommendation, ON; services/recording_proof.BOOLS, pinned by test_recording_proof_2640). Its settings card line moved into system-diagnostics-health-view.ts in the merge (SETTINGS-SPLIT-2640)."
     ],
     "owner": null,
-    "commit": "64313087b",
+    "commit": "9d6545b87",
     "actual_cost_usd": null
   },
   {
@@ -39637,7 +39640,46 @@
     ],
     "evidence": [
       "2026-12-12 (SITE-HANDOVER-2640): Built on pilot/SITE-HANDOVER-2640 from origin/release/2631-all 1c3ab802e; not merged (owner's choice). PC only (no runner, no device, no lab). Test counts in the change note; acceptance test NOT_RUN as a catalog record (the runner gate is the proof).",
-      "2026-12-12 (SITE-HANDOVER-2640, owner approval with two changes): device serials stored in the register (CR-024 section 7.4; e75d3cd9b) and the PDF look (logo band, page X of Y, whole camera cards and signatures; 4a5a1bf74). Results in the change note section 4; sample PDFs in docs/evidence/SITE-HANDOVER-2640/."
+      "2026-12-12 (SITE-HANDOVER-2640, owner approval with two changes): device serials stored in the register (CR-024 section 7.4; e75d3cd9b) and the PDF look (logo band, page X of Y, whole camera cards and signatures; 4a5a1bf74). Results in the change note section 4; sample PDFs in docs/evidence/SITE-HANDOVER-2640/.",
+      "2026-12-12 (RELEASE-2640-ALL): merged into release/2640-all at be021eaea (second parent f656c116e, the branch head); stays REVIEW until the 2.64.0 gate. Its migration 0234_equipment_register.sql was renumbered to 0235_equipment_register.sql in the merge (RECORDING-PROOF-2640 keeps 0234); db.GUARDED_MIGRATIONS guards 0234 and 0235; its migration tests rewritten for the real numbers."
+    ],
+    "owner": null,
+    "commit": "f656c116e",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "RELEASE-2640-ALL",
+    "title": "RELEASE-2640-ALL - the 2.64.0 release (2.63.2 plus HA-2701-READY, SETTINGS-SPLIT, RECORDING-PROOF, SITE-HANDOVER)",
+    "epic": "RELEASE",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "release",
+    "requires_hardware": false,
+    "acceptance": [
+      "The 2.64.0 train (cut from release/2632-all, the 2.63.2 train) passes ONE full release gate with targeted re-runs; it is tagged, pushed and installed only after the owner's approval (2.64.0 publishing is not approved)."
+    ],
+    "requirement_ids": [
+      "R-RELEASE-2640-ALL-1"
+    ],
+    "test_ids": [
+      "AT-RELEASE-2640-ALL-1"
+    ],
+    "status": "IN_PROGRESS",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch release/2640-all (worktree C:\\cloude\\smplwise-2640all), train merges, migration renumbering (SITE-HANDOVER 0234 -> 0235), version bump 2.64.0, bilingual CHANGELOG section, train note docs/changes/RELEASE-2640-ALL.md, UI rebuild and the release gate on the runner; the tag and the publish are the lead's after the owner's approval"
+    ],
+    "evidence": [
+      "2026-12-12: Registered as IN_PROGRESS, target 2.64.0. Cut from release/2632-all at 2d186436f (2.63.2 gating at 4c5caa777); rows merged: HA-2701-READY-2640 (458a42287), SETTINGS-SPLIT-2640 (a26a0f009), RECORDING-PROOF-2640 (9a416f7be), SITE-HANDOVER-2640 (be021eaea; its migration renumbered 0234 -> 0235). GATE-FLAKES-2640 already in 2.63.1 (ancestor, skipped). pilot/H265-FIRST-2640 not merged (the lead merges it later). Nothing tagged or published. Acceptance test NOT_RUN as a catalog record."
     ],
     "owner": null,
     "commit": null,
