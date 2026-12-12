@@ -540,7 +540,7 @@ export class RecordingCertificatesCard extends LitElement {
                   ? html`<sw-field label=${rpt('cIssueMonth')}><select data-rc-month @change=${(e: Event) => (this.month = (e.target as HTMLSelectElement).value)}>
                         ${d.months.map((m) => html`<option value=${m} .selected=${m === this.month}>${monthName(m, this.lang)}</option>`)}
                       </select></sw-field>
-                      <sw-button size="sm" variant="primary" data-rc-issue-btn ?disabled=${this.busy === 'issue' || !this.month || !d.enabled} @click=${() => void this.issue()}>${this.busy === 'issue' ? rpt('cIssuing') : rpt('cIssue')}</sw-button>`
+                      <sw-button size="sm" variant="primary" data-rc-issue-btn ?disabled=${this.busy === 'issue' || !this.month} @click=${() => void this.issue()}>${this.busy === 'issue' ? rpt('cIssuing') : rpt('cIssue')}</sw-button>`
                   : html`<span class="note" data-rc-nomonths>${rpt('cNoMonths')}</span>`}
               </div>`
             : html`<span></span>`}
@@ -657,7 +657,7 @@ export class RecordingCertificatesCard extends LitElement {
     return html`<sw-dialog open heading=${rpt('vHeading')} subheading=${rpt('vSub')} data-rc-verify-dialog @close=${() => (this.verifyOpen = false)}>
       <div class="vform">
         <sw-segmented radio block size="sm" label=${rpt('vHeading')} .options=${modes} value=${this.mode} data-rc-mode
-          @change=${(e: CustomEvent<SegmentedChange>) => ((this.mode = e.detail.value as VerifyMode), (this.result = null), (this.verifyError = ''))}></sw-segmented>
+          @change=${(e: CustomEvent<SegmentedChange>) => ((this.mode = e.detail.value as VerifyMode), (this.file = null), (this.result = null), (this.verifyError = ''))}></sw-segmented>
         ${this.mode === 'code'
           ? html`<sw-field label=${rpt('vCodeLabel')}><input type="text" class="ltr num" dir="ltr" autocomplete="off" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX" data-rc-code-input
               .value=${this.code} @input=${(e: Event) => ((this.code = (e.target as HTMLInputElement).value), (this.result = null))}

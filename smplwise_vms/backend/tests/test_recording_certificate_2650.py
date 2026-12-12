@@ -12,6 +12,8 @@ import base64
 import datetime as dt
 import hashlib
 import json
+import threading
+import time
 from dataclasses import replace
 from types import SimpleNamespace
 
@@ -317,6 +319,28 @@ def test_the_pdf_is_stored_once_and_an_uploaded_copy_is_checked_byte_for_byte(w)
     path.write_bytes(b"%PDF-1.7 tampered")
     fixed, _ = rc.pdf_bytes(w.db, w.settings, row, "he")
     assert fixed == data and len(calls) == 2
+
+
+def test_two_downloads_of_a_new_certificate_render_it_once(w):
+    november(w)
+    row = _issue(w)
+    calls: list[str] = []
+    started = threading.Event()
+
+    def slow(model):
+        calls.append(model["lang"])
+        started.set()
+        time.sleep(0.4)
+        return b"%PDF-1.7 slow " + model["lang"].encode()
+
+    cert_pdf.set_renderer(slow)
+    out: list[tuple[bytes, str]] = []
+    first = threading.Thread(target=lambda: out.append(rc.pdf_bytes(w.db, w.settings, row, "en")))
+    first.start()
+    assert started.wait(5)
+    out.append(rc.pdf_bytes(w.db, w.settings, row, "en"))  # waits for the first render, then serves its file
+    first.join(5)
+    assert calls == ["en"] and len(out) == 2 and out[0] == out[1]
 
 
 def test_a_second_certificate_of_the_month_keeps_the_first_and_says_which_is_newer(w):

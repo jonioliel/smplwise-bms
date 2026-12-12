@@ -156,7 +156,9 @@ class Mock {
       this.values = { ...this.values, ...(body as object) };
       return json({ values: this.values, ranges: { required_days: { default: 14, min: 1, max: 365 }, gap_min: { default: 30, min: 1, max: 720 }, check_hour: { default: 4, min: 0, max: 23 } }, cameras: [], source: 'recording.proof' });
     }
-    if (p === 'notify/policies/recording.proof') return json({ code: 'forbidden', user_message: 'אין הרשאה', retryable: false, correlation_id: '', details: {} }, 403);
+    if (p === 'notify/policies/recording.proof') {
+      return json({ source: 'recording.proof', label: 'הוכחת הקלטה: חור או מתחת ליעד', enabled: true, severity: 'alert', category: 'device_faults', recipients: { rule: 'managers' }, channels: { inbox: true }, revision: 1 });
+    }
     if (p === 'identity/users') return json({ users: [] });
     if (p === 'sites') return json({ sites: [], can_create_site: false });
     if (p === 'cameras') return json({ cameras: [], recorder: null, can_sync: false });

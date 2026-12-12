@@ -85,6 +85,7 @@ MARKS = "OGBXUN-"
 _PASS = Every(AUTO_EVERY_S)
 _MANUAL: dict[str, float] = {"at": 0.0}
 _ISSUE_LOCK = threading.Lock()
+_RENDER_LOCK = threading.Lock()   # one PDF render at a time (the render child is a whole Python process)
 
 
 class CertificateError(Exception):
@@ -585,29 +586,43 @@ def filename(row: dict[str, Any], lang: str) -> str:
     return f"recording-certificate-{row['month']}-{row['code'][:4].lower()}-{lang}.pdf"
 
 
+def _stored(db: Database, path: Path, cert_id: str, lang: str) -> tuple[bytes, str] | None:
+    """The stored file of a certificate when it is still the one recorded, else None."""
+    if not path.is_file():
+        return None
+    with db.connection(mode="read", label="recording_certificate.files") as conn:
+        known = {str(r[0]) for r in conn.execute("SELECT sha256 FROM recording_certificate_files WHERE certificate_id = ? AND lang = ?", (cert_id, lang)).fetchall()}
+    data = path.read_bytes()
+    sha = hashlib.sha256(data).hexdigest()
+    if sha in known:
+        return data, sha
+    log.warning("recording certificate %s: the stored %s file is not the one recorded; made again", cert_id, lang)
+    return None
+
+
 def pdf_bytes(db: Database, settings: Settings, row: dict[str, Any], lang: str) -> tuple[bytes, str]:
     """The certificate's PDF in `lang` and its SHA-256: the stored file when it is still the one recorded, else rendered from the stored
-    model, stored and recorded. Raises recording_certificate_pdf.PdfError."""
+    model, stored and recorded - one render at a time (two downloads of a new certificate make one file, not two children). Raises
+    recording_certificate_pdf.PdfError."""
     from . import recording_certificate_pdf as engine
 
     path = _file_path(settings, row["id"], lang)
-    with db.connection(mode="read", label="recording_certificate.files") as conn:
-        known = {str(r[0]) for r in conn.execute("SELECT sha256 FROM recording_certificate_files WHERE certificate_id = ? AND lang = ?", (row["id"], lang)).fetchall()}
-    if path.is_file():
-        data = path.read_bytes()
+    hit = _stored(db, path, row["id"], lang)
+    if hit is not None:
+        return hit
+    with _RENDER_LOCK:
+        hit = _stored(db, path, row["id"], lang)  # made by the download that held the lock
+        if hit is not None:
+            return hit
+        data = engine.render(doc_model(row, lang))
         sha = hashlib.sha256(data).hexdigest()
-        if sha in known:
-            return data, sha
-        log.warning("recording certificate %s: the stored %s file is not the one recorded; made again", row["id"], lang)
-    data = engine.render(doc_model(row, lang))
-    sha = hashlib.sha256(data).hexdigest()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_bytes(data)
-    tmp.replace(path)
-    with db.connection(label="recording_certificate.file") as conn:
-        conn.execute("INSERT OR IGNORE INTO recording_certificate_files(certificate_id, lang, sha256, bytes, engine, created_at) VALUES (?,?,?,?,?,?)",
-                     (row["id"], lang, sha, len(data), engine.LAST_ENGINE.get("engine"), iso_utc(dt.datetime.now(UTC))))
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_bytes(data)
+        tmp.replace(path)
+        with db.connection(label="recording_certificate.file") as conn:
+            conn.execute("INSERT OR IGNORE INTO recording_certificate_files(certificate_id, lang, sha256, bytes, engine, created_at) VALUES (?,?,?,?,?,?)",
+                         (row["id"], lang, sha, len(data), engine.LAST_ENGINE.get("engine"), iso_utc(dt.datetime.now(UTC))))
     return data, sha
 
 
