@@ -3,6 +3,7 @@ import { tt } from '../tickets/text';
 import { tr } from '../i18n/msg/system-b';
 import type { IconName } from '../components/sw-icon';
 import type { RouteState } from '../router';
+import { hot } from '../i18n/handover'; // SITE-HANDOVER-2640: the handover row's label
 
 /**
  * SET-polish (2026-10-10): the index of the settings - every destination an administrator can reach under הגדרות, grouped the
@@ -189,6 +190,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       { tab: 'update', label: tr('עדכונים'), href: '#/system/update', keywords: 'גרסה update שדרוג', keywordsEn: 'updates version update upgrade' },
       { tab: 'wizard', label: tr('אשף התקנה'), href: '#/system/wizard', keywords: 'התקנה שלבים', keywordsEn: 'setup wizard installation steps' },
       { tab: 'readiness', label: tr('מוכנות ההתקנה'), href: '#/system/readiness', keywords: 'ציון מסירה הדגמה demo בדיקות גיבוי מוכן', keywordsEn: 'installation readiness score handover demo checks backup ready' },
+      { tab: 'handover', get label() { return hot('title'); }, href: '#/system/handover', keywords: 'מסירה דוח מסירה קבלת אתר pdf חתימה לקוח מתקין פנקס ציוד אחריות מספר סידורי ספק חשבונית תאריך התקנה', keywordsEn: 'handover site acceptance report pdf signature customer installer equipment register warranty serial number supplier invoice install date' }, // SITE-HANDOVER-2640
       { tab: 'general', label: tr('תמיכה'), href: `${GEN}?tab=support`, keywords: 'לוגים חבילה', keywordsEn: 'support logs bundle diagnostics' },
       { tab: 'screens', label: tr('כל המסכים'), href: '#/screens', keywords: 'קטלוג מסכים', keywordsEn: 'all screens catalogue' },
     ],

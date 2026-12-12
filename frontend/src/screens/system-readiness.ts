@@ -20,6 +20,7 @@ import {
 } from '../api/readiness';
 import { SkinController } from '../design/skin';
 import '../components/sw-field';
+import { hot } from '../i18n/handover'; // SITE-HANDOVER-2640: the link to the handover PDF and the equipment register
 
 const STATUS_ICON: Record<ReadinessStatus, string> = { ok: 'check', attention: 'info', blocked: 'warning', pending: 'clock', not_applicable: 'minus' };
 const RING_R = 54;
@@ -261,6 +262,7 @@ export class SystemReadiness extends LitElement {
         : html`<div class="form"><label>${tr('שם הלקוח')}<input class="inp" type="text" maxlength="120" .value=${this.customer} @input=${(e: Event) => (this.customer = (e.target as HTMLInputElement).value)} data-customer></label>
             <label class="inline"><sw-toggle size="sm" labelHidden in-label label=${tr('המדריך המודפס נמסר')} data-readiness-printed .checked=${this.printed} @change=${(e: Event) => (this.printed = toggled(e))}></sw-toggle>${tr('המדריך המודפס נמסר')}</label></div>`}
       ${!done && !h.advice_met ? html`<p class="warn" data-below-advice><sw-icon name="info" size=${13}></sw-icon>${h.blockers.length ? tr('המסירה תירשם כמוקדמת: ציון {score} ו־{n} חסמים.', { score: r.score, n: h.blockers.length }) : tr('המסירה תירשם כמוקדמת: ציון {score}.', { score: r.score })}</p>` : nothing}
+      <p class="mut" data-handover-report-link><a href="#/system/handover">${hot('readinessCardLink')}</a></p>
       <div class="btns"><sw-button size="sm" variant=${done ? 'secondary' : 'primary'} ?disabled=${this.busy} data-handover-btn data-handover-armed=${this.unrecordArmed ? 'true' : nothing} @click=${() => void this.recordHandover(!done)}>${done ? (this.unrecordArmed ? tr('לחצו שוב לביטול רישום המסירה') : tr('ביטול רישום המסירה')) : h.advice_met ? tr('רישום מסירה') : tr('רישום מסירה מוקדמת')}</sw-button></div>
     </div>`;
   }

@@ -122,6 +122,13 @@ ERROR_CODES: dict[int, str] = {
 
 # ------------------------------------------------------------------------------------------------ system
 
+def parse_device_serial(xml: str | bytes) -> str | None:
+    """`GetDeviceInfo` `<sn>`, apart from `parse_device_info` on purpose: for the equipment register only (owner decision 2026-12-12,
+    CR-024 section 7.4), never part of the device info that health, kind and capabilities answer from."""
+    info = child(parse(xml), "deviceInfo")
+    return text(info, "sn") if info is not None else None
+
+
 def parse_device_info(xml: str | bytes) -> dict[str, Any]:
     """`GetDeviceInfo`. Keys: model, brand, firmware, build_date, hardware, api_version, device_description, chl_max_count,
     kind ("nvr" | "ipc"), alarm_in_count, alarm_out_count, support_long_polling, support_https, support_http_post,

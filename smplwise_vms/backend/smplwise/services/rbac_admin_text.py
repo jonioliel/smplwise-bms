@@ -158,6 +158,7 @@ PERMISSIONS: dict[str, tuple[str, str]] = {
     "insights.read": ("תובנות: פתיחות דלת לא מוסברות וצריכת אנרגיה", "Insights: unexplained door openings and energy use"),
     "insights.manage": ("תובנות: ספים וזוגות דלת", "Insights: thresholds and door pairs"),
     "reports.building": ("דוח בניין חודשי (PDF)", "Monthly building report (PDF)"),
+    "reports.handover": ("דוח מסירת אתר (PDF)", "Site handover report (PDF)"),
     "maintenance.view": ("אחזקה: צפייה בפנקס, בתוכניות ובסבבים", "Maintenance: view the log, the plans and the rounds"),
     "maintenance.perform": ("אחזקה: ביצוע סבבים וסימון עבודות שבוצעו", "Maintenance: do rounds and mark work as done"),
     "maintenance.manage": ("אחזקה: ניהול משימות, אישורים, מסמכי ספקים ותגיות", "Maintenance: manage tasks, certificates, vendor documents and tags"),
