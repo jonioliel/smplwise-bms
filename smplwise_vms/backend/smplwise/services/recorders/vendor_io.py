@@ -192,10 +192,23 @@ def go2rtc_source(settings: Settings, rtsp_url: str, codec: str | None = None) -
 # (go2rtc runs `ffmpeg ... -i <rtsp> -bsf:v h264_metadata=... -c:v copy -an ... -f rtsp <go2rtc>`). The filter must match the
 # codec: `h264_metadata` on an H.265 stream makes ffmpeg exit before any video, so a profile whose codec the registry does not
 # know (or that is neither H.264 nor H.265) gets no filter. The value is a constant of this module, never input.
+#
+# COLORFIX-FRAME-2633 (NMC 2026-12-12, nvr-2 sub streams: one picture lost after every keyframe, dark-green tiles on a hardware
+# decoder): `h264_metadata` / `hevc_metadata` parse EVERY unit of an access unit - SEI, filler, delimiters, not only the SPS they
+# rewrite - and one unit they cannot read fails the whole access unit; ffmpeg then logs "Error applying bitstream filters to a
+# packet" and goes on WITHOUT that packet, so the picture is silently gone (a plain `-c copy` never parses it and passes it). So the
+# metadata filter is never handed a unit it does not need: ffmpeg's `filter_units` (which splits a packet into units without
+# parsing their content) runs first in the same `-bsf:v` chain and passes only the coded pictures and the parameter sets -
+#   H.264: unit types 1-5 (slices) and 7-8 (SPS, PPS): `remove_types=6` (SEI) then `pass_types=1-8`;
+#   H.265: unit types 0-34 (slices, VPS, SPS, PPS): `pass_types=0-34`.
+# What goes: SEI, access unit delimiters, filler, end-of-sequence and vendor-private units. go2rtc's own H.264 depacketiser
+# already drops a leading SEI / delimiter and a browser needs none of them. The chain is written without `|` (filter_units' list
+# separator) and without spaces, so the go2rtc source keeps to characters already in use there plus the chain's comma.
 COLOR_FIX_KEY = "color_fix"
 COLOR_FIX_MODES = ("auto", "on", "off")
 COLOR_FIX_VUI = "colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1"  # BT.709 (ITU-T H.264 / H.265 table E-3..E-5)
 COLOR_FIX_FILTERS = {"h264": "h264_metadata", "h265": "hevc_metadata"}
+COLOR_FIX_GUARDS = {"h264": "filter_units=remove_types=6,filter_units=pass_types=1-8", "h265": "filter_units=pass_types=0-34"}
 
 
 def color_fix_mode(settings: Settings) -> str:
@@ -218,23 +231,37 @@ def color_fix_on(settings: Settings) -> bool:
 def color_fix_params(codec: str | None) -> list[str]:
     """The go2rtc `#` parameters of the colour fix for a codec family (`h264` | `h265`; `hevc` / `avc` and the vendors' spellings
     are folded); [] when the codec is unknown or another one."""
-    name = _color_fix_filter(codec)
-    return [] if name is None else ["raw=-bsf:v", f"raw={name}={COLOR_FIX_VUI}"]
+    chain = color_fix_chain(codec)
+    return [] if chain is None else ["raw=-bsf:v", f"raw={chain}"]
 
 
-def _color_fix_filter(codec: str | None) -> str | None:
+def _color_fix_family(codec: str | None) -> str | None:
     from ..live_codec import codec_family
 
     family = codec_family({"codec": codec}) if codec else None
-    return COLOR_FIX_FILTERS.get(family or "")
+    return family if family in COLOR_FIX_FILTERS else None
+
+
+def color_fix_filter_name(codec: str | None) -> str | None:
+    """The metadata filter that rewrites the colour description of this codec family (`h264_metadata` | `hevc_metadata`); None for
+    an unknown or other codec."""
+    return COLOR_FIX_FILTERS.get(_color_fix_family(codec) or "")
+
+
+def color_fix_chain(codec: str | None) -> str | None:
+    """COLORFIX-FRAME-2633: the whole `-bsf:v` value of the colour fix - the unit guard, then the metadata filter (see the block
+    comment above: the metadata filter drops a packet holding a unit it cannot read, so it only ever gets slices and parameter
+    sets). None for an unknown or other codec. One string without spaces; a constant of this module, never input."""
+    family = _color_fix_family(codec)
+    return None if family is None else f"{COLOR_FIX_GUARDS[family]},{COLOR_FIX_FILTERS[family]}={COLOR_FIX_VUI}"
 
 
 def color_fix_ffmpeg_args(codec: str | None) -> list[str]:
     """COLOR-FOLLOWUP-2621: the same lossless rewrite as ffmpeg command-line arguments, for a pipeline the add-on runs itself (an
-    export's remux, `-c:v copy`): `["-bsf:v", "h264_metadata=colour_primaries=1:..."]`; [] for an unknown or other codec. The value
-    is this module's constant, never input."""
-    name = _color_fix_filter(codec)
-    return [] if name is None else ["-bsf:v", f"{name}={COLOR_FIX_VUI}"]
+    export's remux, `-c:v copy`): `["-bsf:v", "<guard>,h264_metadata=colour_primaries=1:..."]` (`color_fix_chain`); [] for an unknown
+    or other codec. The value is this module's constant, never input."""
+    chain = color_fix_chain(codec)
+    return [] if chain is None else ["-bsf:v", chain]
 
 
 def color_fix_state(settings: Settings, codec: str | None) -> str:

@@ -39527,5 +39527,43 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "COLORFIX-FRAME-2633",
+    "title": "Colour fix: no picture lost after a keyframe (unit guard before the metadata filter)",
+    "epic": "VIDEO",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "The per-recorder colour fix (nvr_extra.color_fix, COLOR-FLAG-2620) never costs a picture: ffmpeg's h264_metadata / hevc_metadata drop a whole access unit when one of its units cannot be read (NMC 12.12: nvr-2 sub streams, 49 of 50 pictures per GOP, dark-green tiles on a hardware decoder), so the go2rtc source and the export's remux run filter_units first in the same -bsf:v chain and hand the metadata filter only coded slices and parameter sets (H.264 unit types 1-5 and 7-8, H.265 0-34); the colour description is still rewritten to BT.709 without re-encoding; the chain has no whitespace and no '|'; a stream holding the 2.62 source is rewritten once. Change note docs/changes/COLORFIX-FRAME-2633.md; target 2.63.3."
+    ],
+    "requirement_ids": [
+      "R-COLORFIX-FRAME-2633-1"
+    ],
+    "test_ids": [
+      "AT-COLORFIX-FRAME-2633-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch fix/COLORFIX-FRAME-2633 (from release/2632-all), change note docs/changes/COLORFIX-FRAME-2633.md, backend tests"
+    ],
+    "evidence": [
+      "2026-12-13 (COLORFIX-FRAME-2633): root cause reproduced on the PC (ffmpeg 9.0.1, local RTSP replay with go2rtc's command line, and offline on a synthetic clip): the bare metadata filter drops the access unit that holds an unreadable unit (49 of 50 pictures per GOP), the guarded chain keeps 50 of 50 and rewrites the VUI to 1/1/1. Backend related groups 760 passed, 0 failed, 0 skipped; new test file 15 passed; ruff F clean on the changed files. Branch fix/COLORFIX-FRAME-2633 pushed, not merged into any release branch. NOT_RUN: NMC confirmation (nvr-2 stays off until checked on site), a real go2rtc with its bundled ffmpeg, ffmpeg 6.x-8.x, the runner gate. Acceptance test NOT_RUN as a catalog record."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]
