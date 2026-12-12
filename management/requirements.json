@@ -17623,5 +17623,21 @@
     "test_ids": [
       "AT-WISKEY-BUNDLE-2631-1"
     ]
+  },
+  {
+    "id": "R-SETTINGS-SPLIT-2640-1",
+    "title": "Settings screen chunk split: tab rows load with their tab (2.63.x row)",
+    "statement": "The settings screen's own chunk (static closure of screens/system-diagnostics.ts less the entry chunk, tests/unit-diag-tabs-2440.spec.ts) is well under the original 575,000 source bytes and its budget is lowered back; the rows of every settings tab that has a chunk of its own come with that chunk (screens/system-diagnostics-<tab>-view.ts) and are drawn only after it landed, behind the existing loading panel; deep links to a tab, the settings search and RTL/LTR/phone layouts are unchanged. Scope and sizes: docs/changes/SETTINGS-SPLIT-2640.md; target the 2.63.x train.",
+    "task_ids": [
+      "SETTINGS-SPLIT-2640"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SETTINGS-SPLIT-2640-1"
+    ]
   }
 ]

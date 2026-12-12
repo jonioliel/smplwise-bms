@@ -91,9 +91,9 @@ test('wiring: only the generated phone order is re-ordered; a stored phone layou
 });
 
 test('the Settings switch: shared sw-toggle, Hebrew label, English text, search keywords', () => {
-  const diag = src('screens/system-diagnostics.ts');
+  const diag = src('screens/system-diagnostics-devices-view.ts'); // SETTINGS-SPLIT-2640: the devices tab's rows
   expect(diag).toMatch(/<sw-toggle data-set-devices-phone-cams-first [^>]*\.checked=\$\{p\.phoneCamsFirst\}/);
-  expect(diag).toContain("this.set('devices.phone_cameras_first', toggled(e) ? 'true' : 'false')");
+  expect(diag).toContain("h.set('devices.phone_cameras_first', toggled(e) ? 'true' : 'false')");
   expect(diag).toContain("'devices.area_design', 'devices.phone_cameras_first'] as const");
   expect(diag).toContain("tr('בטלפון: מצלמות לפני שאר הכרטיסים באזור')");
   const en = src('i18n/lang/en/i18n/msg/system-a.ts');

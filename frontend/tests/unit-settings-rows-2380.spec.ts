@@ -200,8 +200,9 @@ test('app sign-in: an admin card in הגדרות › גישה מרחוק, hidden
   expect(card).toContain('onLocked(this.saved, sw, remote)');
   expect(card).toContain('class="foot sticky"');
   expect(card).toContain('data-app-signin-confirm-go');
-  const diag = read('src/screens/system-diagnostics.ts');
+  const diag = read('src/screens/system-diagnostics-remote-view.ts'); // SETTINGS-SPLIT-2640: the remote-access tab's rows
   expect(diag).toContain("${api && can('system.configure') ? html`<system-app-signin></system-app-signin>` : nothing}");
-  const remote = diag.slice(diag.indexOf('private renderRemote()'), diag.indexOf('private renderCodecSummary()'));
+  const remote = diag.slice(diag.indexOf('function renderRemote(h: SystemDiagnostics)'), diag.indexOf('function renderCodecSummary(h: SystemDiagnostics)'));
+  expect(remote.length).toBeGreaterThan(1000);
   expect(remote).toContain('<system-app-signin>');
 });

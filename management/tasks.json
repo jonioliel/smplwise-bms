@@ -39127,5 +39127,43 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "SETTINGS-SPLIT-2640",
+    "title": "Settings screen chunk split: tab rows load with their tab (2.63.x row)",
+    "epic": "UX",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "The settings screen's own chunk (static closure of screens/system-diagnostics.ts less the entry chunk, tests/unit-diag-tabs-2440.spec.ts) is well under the original 575,000 source bytes and its budget is lowered back; the rows of every settings tab that has a chunk of its own come with that chunk (screens/system-diagnostics-<tab>-view.ts) and are drawn only after it landed, behind the existing loading panel; deep links to a tab, the settings search and RTL/LTR/phone layouts are unchanged. Scope and sizes: docs/changes/SETTINGS-SPLIT-2640.md; target the 2.63.x train."
+    ],
+    "requirement_ids": [
+      "R-SETTINGS-SPLIT-2640-1"
+    ],
+    "test_ids": [
+      "AT-SETTINGS-SPLIT-2640-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/SETTINGS-SPLIT-2640, change note docs/changes/SETTINGS-SPLIT-2640.md, the eight tab view modules, tests"
+    ],
+    "evidence": [
+      "2026-12-12 (SETTINGS-SPLIT-2640): branch pilot/SETTINGS-SPLIT-2640 from origin/release/2631-all (1c3ab802e), pushed; not merged into any release branch. PC only (no runner, no device). Settings chunk sources 41 modules 592,940 B -> 30 modules 364,125 B (budget 621,000 -> 383,000); built settings chunk 318,487 -> 180,402 B raw (77,764 -> 43,733 B gzip). Workstation runs are recorded in the change note; the runner gate is the proof. Acceptance test NOT_RUN as a catalog record."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]

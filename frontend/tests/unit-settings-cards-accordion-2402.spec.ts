@@ -31,7 +31,7 @@ test('short Hebrew labels that say which cards; the default is marked in the sel
   expect(heSettingsCardsText.layout.defaultMark).toBe('(ברירת מחדל)');
   expect(enSettingsCardsText.layout.accordion.length).toBeGreaterThan(0);
   expect(areaSummary(false, false, 'accordion')).toBe('האזור מוצג · הטמעה בטלפון: כבויה · כרטיסים: נפתחים במקום');
-  const diag = read('screens/system-diagnostics.ts');
+  const diag = read('screens/system-diagnostics-access-view.ts'); // SETTINGS-SPLIT-2640: the access tab's rows
   expect(diag).toContain('l === ACCESS_LAYOUT_DEFAULT ? `${t[l]} ${t.defaultMark}` : t[l]');
 });
 
@@ -41,9 +41,9 @@ test('in place, the open card folds on a second press at any width, and all may 
   expect(toggleCard('display', 'announce', false)).toBe('announce');
   expect(pickOpenCard('', ['screens', 'area'], false)).toBe('');
   expect(pickOpenCard(null, ['screens', 'area'], false)).toBe('screens');
-  const diag = read('screens/system-diagnostics.ts');
-  expect(diag).toContain('const wide = !inplace && this.accessWide;');
-  expect(diag).toContain("isCardsLayout(layout) ? this.renderAccessCards(layout === 'accordion')");
+  const diag = read('screens/system-diagnostics-access-view.ts'); // SETTINGS-SPLIT-2640: the access tab's rows
+  expect(diag).toContain('const wide = !inplace && h.accessWide;');
+  expect(diag).toContain("isCardsLayout(layout) ? renderAccessCards(h, layout === 'accordion')");
   expect(diag).toContain('?inplace=${inplace}');
 });
 

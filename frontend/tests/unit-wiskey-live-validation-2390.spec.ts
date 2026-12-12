@@ -51,7 +51,8 @@ test('the route, the station link and the wiring', () => {
   // CR-DIAG-TABS-2440: the card is imported by the tab's own module, fetched when "מתגי מסכי כניסה" is first opened
   expect(read('screens/system-diagnostics-access.ts')).toContain("import './system-wiskey-validation-card';");
   expect(diag).toContain("import('./system-diagnostics-access')");
-  expect(diag).toContain('<system-wiskey-validation-card></system-wiskey-validation-card>');
+  // SETTINGS-SPLIT-2640: the tab's rows come with that chunk too (its view module)
+  expect(read('screens/system-diagnostics-access-view.ts')).toContain('<system-wiskey-validation-card></system-wiskey-validation-card>');
   const views = read('screens/wiskey-stations-views.ts');
   expect(views.split('\n').filter((l) => l.includes('liveValidationRow(')).length).toBe(1);
   const tech = views.slice(views.indexOf('function technical('), views.indexOf('function fetchNote('));

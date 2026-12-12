@@ -81,8 +81,9 @@ test.describe('when the shell shows it', () => {
   });
 
   test('the support tab no longer carries the placeholder bundle (its button was "later" and its switches did nothing)', () => {
-    const d = read('screens/system-diagnostics.ts');
-    const body = d.slice(d.indexOf('private renderSupport()'), d.indexOf("/** The open tab's body."));
+    const d = read('screens/system-diagnostics-support-view.ts'); // SETTINGS-SPLIT-2640: the support tab's rows
+    const body = d.slice(d.indexOf('function renderSupport(h: SystemDiagnostics)'), d.indexOf('SystemDiagnostics.tabViews.support = renderSupport;'));
+    expect(body.length).toBeGreaterThan(1000);
     expect(body).not.toContain('(בהמשך)');
     expect(body).toContain('<health-log-export></health-log-export>');
     expect(body).toContain('data-set-onboarding');

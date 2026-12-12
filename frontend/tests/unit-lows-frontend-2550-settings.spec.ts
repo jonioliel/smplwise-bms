@@ -32,9 +32,9 @@ test.describe('SCR-46 notice board items', () => {
 
 test.describe('SCR-47 the backup tab', () => {
   test('the error panel follows the backup read\'s own failure, so "no backups yet" is reachable', () => {
-    const s = src('screens/system-diagnostics.ts');
-    expect(s).toMatch(/: this\.loadFailed\.backup \/\/ LOWS-FRONTEND-2550/);
-    expect(s).not.toMatch(/: this\.loadFailed\s*\n\s*\? html`<sw-state-panel compact state="error" heading=\$\{tr\('רשימת הגיבויים לא נטענה'\)\}/);
+    const s = src('screens/system-diagnostics-backup-view.ts'); // SETTINGS-SPLIT-2640: the backup tab's rows
+    expect(s).toMatch(/: h\.loadFailed\.backup \/\/ LOWS-FRONTEND-2550/);
+    expect(s).not.toMatch(/: h\.loadFailed\s*\n\s*\? html`<sw-state-panel compact state="error" heading=\$\{tr\('רשימת הגיבויים לא נטענה'\)\}/);
   });
 });
 

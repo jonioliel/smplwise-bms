@@ -18,7 +18,7 @@ import { SETTINGS_ROUTER, SETTINGS_STORE } from './backend-settings-source';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (rel: string) => readFileSync(path.join(ROOT, rel), 'utf8');
 const WALL = read('src/screens/live-wall.ts');
-const SETTINGS = read('src/screens/system-diagnostics.ts');
+const SETTINGS = read('src/screens/system-diagnostics-media-view.ts'); // SETTINGS-SPLIT-2640: the media tab's rows
 const DROPDOWN = read('src/components/sw-dropdown.ts');
 const MEDIA = read('src/api/media.ts');
 
@@ -46,8 +46,8 @@ test.describe('the setting', () => {
     const row = SETTINGS.indexOf('data-set-wall-phone-bar-row');
     expect(row).toBeGreaterThan(SETTINGS.indexOf('data-set-kiosk-layout'));
     expect(row).toBeLessThan(SETTINGS.indexOf('data-set-start-route'));
-    expect(SETTINGS).toContain("this.set('ui.wall_phone_bar', wallPhoneBarMode(");
-    expect(SETTINGS).toMatch(/data-set-wall-phone-bar \?disabled=\$\{!api \|\| !this\.canEdit\}/);
+    expect(SETTINGS).toContain("h.set('ui.wall_phone_bar', wallPhoneBarMode(");
+    expect(SETTINGS).toMatch(/data-set-wall-phone-bar \?disabled=\$\{!api \|\| !h\.canEdit\}/);
     expect(MEDIA).toContain("'ui.wall_phone_bar'?: 'icons' | 'labels';");
   });
 
