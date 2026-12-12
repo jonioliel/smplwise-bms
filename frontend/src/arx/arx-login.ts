@@ -30,6 +30,8 @@ const REASON_TEXT: Record<string, string> = {
   logout: tr('יצאת מ־SmplWise Arx.'),
   everywhere: tr('יצאת מ־SmplWise Arx בכל המכשירים.'),
   revoked: tr('הכניסה במכשיר הזה נותקה מרשימת הכניסות מרחוק. יש להיכנס שוב.'),
+  // HA-TOKEN-ROTATION-2631: the last refresh could not be written to this browser's storage (auth.ts saveTokens)
+  unsaved: tr('הדפדפן לא הצליח לשמור את הכניסה (ייתכן שהאחסון שלו מלא או חסום). יש להיכנס שוב.'),
 };
 
 /**

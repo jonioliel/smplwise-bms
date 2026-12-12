@@ -7,9 +7,15 @@
  * Tokens are kept under our own key `arx.auth.v1` (localStorage, or sessionStorage in the `browser_session` mode) and
  * seeded into HA's `hassTokens` (hass-tokens.ts). The access token is exchanged for the Arx session cookie
  * (`POST api/v1/auth/session`) after sign-in and after every refresh (5 minutes before expiry, or on a 401).
+ *
+ * HA-TOKEN-ROTATION-2631: from HA 2027.1 (home-assistant/core#195110) a refresh answer carries `refresh_token` too, and clients
+ * must store it: the same token for now, a new one once HA rotates refresh tokens. The returned token replaces the stored one in
+ * the same write as the access token; an answer without one (HA up to 2026.12) keeps the token as before. Refreshes are single-flight
+ * in this page and, through a Web Lock, across this browser's tabs; a tab adopts a newer token another tab (or the WisKey frame)
+ * stored, so a rotated token is never refreshed twice and never lost. No token is ever logged.
  */
 import { clientId, redirectUri } from './channel';
-import { clearHassTokens, readHassTokens, seedHassTokens } from './hass-tokens';
+import { clearHassTokens, readHassTokens, rotatedSeed, seedHassTokens } from './hass-tokens';
 import { tr } from '../i18n/msg/misc';
 import { holdNativeSession, releaseNativeSession, type NativeSignOutReason } from './native-app';
 import { createPasskey, getPasskey, type CreationOptionsJSON, type RequestOptionsJSON } from './webauthn';
@@ -100,31 +106,156 @@ export function loadTokens(): ArxTokens | null {
   }
 }
 
-function saveTokens(t: ArxTokens): void {
+/** The whole entry - refresh and access token together - in ONE write, so a reader never sees a half-updated pair. False = this
+ * browser refused the write (full or blocked storage): HA-TOKEN-ROTATION-2631 - the sign-in is kept in memory (it goes on while this
+ * page is open, and the next refresh or the page being hidden tries the write again), the console says so once (never the token), and
+ * the sign-in page says why when the next start finds no usable sign-in (`unsaved`). */
+function saveTokens(t: ArxTokens): boolean {
+  memory = t;
+  watchPeers();
   try {
     store().setItem(TOKENS_KEY, JSON.stringify(t));
+  } catch {
+    if (!unsaved) {
+      console.warn('Arx: this browser could not save the sign-in; it lasts while this page is open');
+      try {
+        window.sessionStorage.setItem(UNSAVED_KEY, '1');
+      } catch {
+        /* ignore */
+      }
+    }
+    unsaved = t;
+    return false;
+  }
+  unsaved = null;
+  try {
+    window.sessionStorage.removeItem(UNSAVED_KEY);
+  } catch {
+    /* ignore */
+  }
+  try {
     // the other storage never keeps a stale copy (a mode switch in the settings)
     (store() === window.localStorage ? window.sessionStorage : window.localStorage).removeItem(TOKENS_KEY);
   } catch {
-    /* private mode: the session lasts as long as this page */
+    /* ignore */
   }
-  memory = t;
+  return true;
 }
 
 let memory: ArxTokens | null = null;
+/** HA-TOKEN-ROTATION-2631: the entry whose write failed (memory holds it); written again before the next refresh and on pagehide. */
+let unsaved: ArxTokens | null = null;
+/** This tab's note (sessionStorage) that the stored entry may be behind memory; cleared by the next successful write. A refusal that
+ * ends the sign-in while it is set names the cause on the sign-in page (`unsaved`) instead of a plain "expired". */
+const UNSAVED_KEY = 'arx.unsaved';
 const currentTokens = () => memory ?? loadTokens();
+
+function retryUnsaved(): void {
+  if (unsaved && memory === unsaved) saveTokens(unsaved);
+}
+
+function markSignOut(reason: string): void {
+  try {
+    window.sessionStorage.setItem('arx.signout', reason);
+  } catch {
+    /* ignore */
+  }
+}
+
+/** True once when this tab noted an unsaved sign-in (the note is removed). */
+function takeUnsavedNote(): boolean {
+  try {
+    const was = window.sessionStorage.getItem(UNSAVED_KEY) !== null;
+    window.sessionStorage.removeItem(UNSAVED_KEY);
+    return was;
+  } catch {
+    return false;
+  }
+}
+
+/** HA-TOKEN-ROTATION-2631: the tokens a refresh returned, by the refresh token they replaced (memory only): answering the second
+ * factor after such a refresh adopts a rotated token of the SAME sign-in, which must not be treated as a new one (no revoke). */
+const rotatedFrom = new WeakMap<ArxTokens, string>();
+
+/** The same sign-in identity in two entries (both name the same user; loadTokens() already checked the client id). */
+const sameUser = (a: ArxTokens, b: ArxTokens): boolean => !!a.user_id && a.user_id === b.user_id && a.hassUrl === b.hassUrl;
 
 /** CLIENT-RESILIENCE-2540 (review FC-03): a NEW sign-in replaces the one this browser stored - the old refresh token is revoked at the
  * sign-in service (best effort) instead of staying valid there until its own expiry with no device holding it. The same refresh token
- * (a refresh that met the second factor, then answered) is kept as it is. */
+ * (a refresh that met the second factor, then answered) is kept as it is, and so is the token such a refresh replaced (rotation). */
 function adoptSignIn(t: ArxTokens): void {
   const prev = currentTokens();
   saveTokens(t);
-  if (prev?.refresh_token && prev.refresh_token !== t.refresh_token) void revoke(prev.refresh_token);
+  if (prev?.refresh_token && prev.refresh_token !== t.refresh_token && prev.refresh_token !== rotatedFrom.get(t)) void revoke(prev.refresh_token);
+}
+
+/** HA-TOKEN-ROTATION-2631: the entry another tab stored for this sign-in after `held` - renewed (a later expiry) or rotated (another
+ * refresh token of the same user, never older) - or null. Read inside the refresh lock, before a token is spent. */
+function storedNewer(held: ArxTokens): ArxTokens | null {
+  const s = loadTokens();
+  if (!s || s.expires < held.expires) return null;
+  if (s.refresh_token === held.refresh_token) return s.expires > held.expires ? s : null;
+  return sameUser(s, held) ? s : null;
+}
+
+/** A newer refresh token of this sign-in than `t` (adopted from a storage event, or stored by another tab), or null. */
+function newerToken(t: ArxTokens): ArxTokens | null {
+  if (memory && memory.refresh_token !== t.refresh_token && sameUser(memory, t)) return memory;
+  const s = storedNewer(t);
+  return s && s.refresh_token !== t.refresh_token ? s : null;
+}
+
+const newerWaiters = new Set<() => void>();
+
+/** Up to `ms` for a newer token of this sign-in to arrive (a storage event wakes the wait at once). */
+async function waitForNewer(t: ArxTokens, ms: number): Promise<ArxTokens | null> {
+  const now = newerToken(t);
+  if (now) return now;
+  await new Promise<void>((resolve) => {
+    const done = () => {
+      window.clearTimeout(timer);
+      newerWaiters.delete(done);
+      resolve();
+    };
+    const timer = window.setTimeout(done, ms);
+    newerWaiters.add(done);
+  });
+  return newerToken(t);
+}
+
+let watching = false;
+
+/** HA-TOKEN-ROTATION-2631: adopt what another window of this origin stored for this sign-in - another tab's refresh (our entry; in
+ * `browser_session` mode only a frame of this tab shares it), or the WisKey frame's own refresh of our token when the sign-in service
+ * rotated it (HA's entry). Never another user's sign-in; never an older entry. */
+function watchPeers(): void {
+  if (watching) return;
+  watching = true;
+  window.addEventListener('storage', (e) => {
+    const mine = memory;
+    if (!mine || !e.newValue) return;
+    let next: ArxTokens | null = null;
+    if (e.key === TOKENS_KEY && e.storageArea === store()) {
+      const s = loadTokens();
+      if (s && s.expires >= mine.expires && (s.refresh_token === mine.refresh_token ? s.expires > mine.expires : sameUser(s, mine))) next = s;
+      if (next) memory = next;
+    } else {
+      const seed = rotatedSeed(e, mine.refresh_token, mine.clientId);
+      if (seed) {
+        next = { ...mine, access_token: seed.access_token, refresh_token: seed.refresh_token, expires: seed.expires, expires_in: Number(seed.expires_in ?? 1800) };
+        saveTokens(next); // the frame's tokens are already in this browser's storage (HA's entry): ours follows them
+      }
+    }
+    if (!next) return;
+    if (refreshTimer) schedule();
+    for (const wake of [...newerWaiters]) wake();
+  });
+  window.addEventListener('pagehide', retryUnsaved);
 }
 
 function clearTokens(): void {
   memory = null;
+  unsaved = null;
   for (const s of [window.localStorage, window.sessionStorage]) {
     try {
       s.removeItem(TOKENS_KEY);
@@ -297,13 +428,16 @@ async function tokenRequest(form: Record<string, string>): Promise<Record<string
   return r.data;
 }
 
-function tokensFrom(data: Record<string, unknown>, refreshToken?: string): ArxTokens {
+/** HA-TOKEN-ROTATION-2631: a `refresh_token` in the answer always wins (HA 2027.1 returns one on a refresh too - core#195110, "clients
+ * must store it"); `previous` (the refresh token just used) is kept only when the answer has none (HA up to 2026.12). */
+function tokensFrom(data: Record<string, unknown>, previous?: string): ArxTokens {
   const expiresIn = Number(data.expires_in ?? 1800);
+  const returned = typeof data.refresh_token === 'string' && data.refresh_token ? data.refresh_token : '';
   return {
     hassUrl: `${window.location.protocol}//${window.location.host}`,
     clientId: clientId(),
     access_token: String(data.access_token),
-    refresh_token: String(refreshToken ?? data.refresh_token),
+    refresh_token: returned || (previous ?? ''),
     expires: Date.now() + expiresIn * 1000,
     expires_in: expiresIn,
   };
@@ -548,56 +682,38 @@ export function refreshNow(): Promise<boolean> {
   return refreshOutcome().then((r) => r === 'ok');
 }
 
+/** HA-TOKEN-ROTATION-2631: one refresh at a time across this browser's tabs (Web Locks; secure contexts - the remote channel is
+ * HTTPS). A lock not granted within LOCK_WAIT_MS (a tab stuck mid-refresh) is not waited for: the refresh goes on without it. */
+const REFRESH_LOCK = 'arx.auth.refresh';
+const LOCK_WAIT_MS = 20_000;
+/** How long a refused refresh waits for the newer token a parallel refresh (another tab, the WisKey frame) is about to store. */
+const PEER_WAIT_MS = 1_000;
+
+async function acrossTabs<T>(fn: () => Promise<T>): Promise<T> {
+  const locks = 'locks' in navigator ? navigator.locks : undefined;
+  if (!locks) return fn();
+  const ctl = new AbortController();
+  const timer = window.setTimeout(() => ctl.abort(), LOCK_WAIT_MS);
+  let ran = false;
+  try {
+    return await locks.request(REFRESH_LOCK, { signal: ctl.signal }, () => {
+      ran = true;
+      window.clearTimeout(timer);
+      return fn();
+    });
+  } catch (err) {
+    if (ran) throw err;
+    return fn();
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 /** refreshNow() with the reason (CLIENT-RESILIENCE-2540): the 401 handler and the start-up tell "unreachable" from "ended". */
 export function refreshOutcome(): Promise<RefreshOutcome> {
   if (refreshing) return refreshing;
-  refreshing = (async (): Promise<RefreshOutcome> => {
-    const t = currentTokens();
-    if (!t) return 'ended';
-    try {
-      const fresh = tokensFrom(await tokenRequest({ grant_type: 'refresh_token', refresh_token: t.refresh_token }), t.refresh_token);
-      fresh.user_id = t.user_id;
-      try {
-        await exchange(fresh);
-      } catch (e) {
-        if (e instanceof ArxAuthError && e.code === 'second_factor_required') {
-          // K11: the Arx session is gone (expired cookie) and this user has a second factor: keep the HA sign-in, ask for the code.
-          // The fresh tokens have not passed the Arx factor: they wait in memory only (security review 2.2.0, I3); the stored
-          // entry is the one this browser already had verified and stays as it was.
-          pendingFactor = fresh;
-          noteOffer(e);
-          onSignedOut?.('expired');
-          return 'ended';
-        }
-        throw e;
-      }
-      saveTokens(fresh);
-      seedHassTokens(fresh, true);
-      schedule();
-      return 'ok';
-    } catch (err) {
-      // no connection, or the server says "try again" (5xx - e.g. 503 remote_unavailable / ha_unavailable): keep the
-      // sign-in and retry; only an explicit refusal ends it (CR-008 P2 review follow-up)
-      if (unreachable(err)) {
-        window.clearTimeout(refreshTimer);
-        refreshTimer = window.setTimeout(() => void refreshNow(), 30_000);
-        return 'retry';
-      }
-      if (err instanceof ArxAuthError && err.status === 403) await revoke(t.refresh_token); // the policy refused this user
-      if (err instanceof ArxAuthError && err.code === 'remote_session_revoked') {
-        // CR-008 P2: this sign-in was ended from the sessions list - end it at HA too (the seed of this browser included)
-        await revoke(t.refresh_token);
-        try {
-          window.sessionStorage.setItem('arx.signout', 'revoked');
-        } catch {
-          /* ignore */
-        }
-      }
-      clearTokens();
-      clearHassTokens(clientId(), t.refresh_token);
-      return 'ended';
-    }
-  })();
+  const asked = currentTokens(); // what this tab held when the refresh was asked for
+  refreshing = acrossTabs(() => runRefresh(asked, false));
   // CLIENT-RESILIENCE-2540: cleared once settled - also when it settled at once (no tokens): an inner `finally` ran before this
   // assignment then, and the settled answer stayed shared with every later refresh
   const p = refreshing;
@@ -605,6 +721,68 @@ export function refreshOutcome(): Promise<RefreshOutcome> {
     if (refreshing === p) refreshing = null;
   }).catch(() => undefined);
   return p;
+}
+
+/** One refresh (inside the lock). `asked` = the tokens this tab held when the refresh was asked for; `again` = the one retry after a
+ * refusal that a parallel refresh explained. */
+async function runRefresh(asked: ArxTokens | null, again: boolean): Promise<RefreshOutcome> {
+  retryUnsaved();
+  const held = currentTokens();
+  if (!held) return 'ended';
+  // HA-TOKEN-ROTATION-2631: another tab (or the WisKey frame) may have renewed this sign-in while this one waited for the lock - its
+  // entry is the live one (a rotated token is accepted once). Still fresh: it is used as it is, without spending a token at all.
+  const t = storedNewer(held) ?? held;
+  if (t !== held) memory = t;
+  const renewed = !!asked && t.expires > asked.expires && t.expires - Date.now() > REFRESH_BEFORE_MS;
+  try {
+    const fresh = renewed ? t : tokensFrom(await tokenRequest({ grant_type: 'refresh_token', refresh_token: t.refresh_token }), t.refresh_token);
+    fresh.user_id = t.user_id;
+    if (fresh.refresh_token !== t.refresh_token) rotatedFrom.set(fresh, t.refresh_token);
+    try {
+      await exchange(fresh);
+    } catch (e) {
+      if (e instanceof ArxAuthError && e.code === 'second_factor_required') {
+        // K11: the Arx session is gone (expired cookie) and this user has a second factor: keep the HA sign-in, ask for the code.
+        // The fresh tokens have not passed the Arx factor: they wait in memory only (security review 2.2.0, I3); the stored
+        // entry is the one this browser already had verified and stays as it was.
+        pendingFactor = fresh;
+        noteOffer(e);
+        onSignedOut?.('expired');
+        return 'ended';
+      }
+      // HA-TOKEN-ROTATION-2631: the server could not be reached after the sign-in service rotated the token - the new token is the
+      // live one now. It is held in memory (never stored before the server confirmed it) and the retry refreshes with it.
+      if (unreachable(e) && fresh.refresh_token !== t.refresh_token) memory = fresh;
+      throw e;
+    }
+    saveTokens(fresh);
+    seedHassTokens(fresh, true, t.refresh_token);
+    schedule();
+    return 'ok';
+  } catch (err) {
+    // no connection, or the server says "try again" (5xx - e.g. 503 remote_unavailable / ha_unavailable): keep the
+    // sign-in and retry; only an explicit refusal ends it (CR-008 P2 review follow-up)
+    if (unreachable(err)) {
+      window.clearTimeout(refreshTimer);
+      refreshTimer = window.setTimeout(() => void refreshNow(), 30_000);
+      return 'retry';
+    }
+    // HA-TOKEN-ROTATION-2631: refused - but a parallel refresh of the same sign-in (a tab without the lock, the WisKey frame) may
+    // have spent this token a moment earlier and be storing its successor: take that one and try once more instead of ending
+    if (!again && err instanceof ArxAuthError && err.code === 'invalid_grant' && (await waitForNewer(t, PEER_WAIT_MS))) return runRefresh(t, true);
+    if (err instanceof ArxAuthError && err.status === 403) await revoke(t.refresh_token); // the policy refused this user
+    const unsavedBefore = takeUnsavedNote(); // HA-TOKEN-ROTATION-2631: this tab could not store its last refresh - say so, not "expired"
+    if (err instanceof ArxAuthError && err.code === 'remote_session_revoked') {
+      // CR-008 P2: this sign-in was ended from the sessions list - end it at HA too (the seed of this browser included)
+      await revoke(t.refresh_token);
+      markSignOut('revoked');
+    } else if (unsavedBefore) {
+      markSignOut('unsaved');
+    }
+    clearTokens();
+    clearHassTokens(clientId(), t.refresh_token);
+    return 'ended';
+  }
 }
 
 function schedule(): void {
@@ -629,6 +807,7 @@ export async function resume(): Promise<RefreshOutcome> {
   const t = loadTokens();
   if (!t) return 'ended';
   memory = t;
+  watchPeers();
   if (idleExpired()) {
     await logout('idle');
     return 'ended';
@@ -724,7 +903,9 @@ export async function logout(reason: SignOutReason = 'logout', native: NativeSig
   // 401); until then no other hint (a background 401) may reach it first
   holdNativeSession();
   let ended = false;
-  const t = currentTokens();
+  const held = currentTokens();
+  // HA-TOKEN-ROTATION-2631: another tab may hold this sign-in's newer (rotated) token - that one is the live one to revoke
+  const t = held ? (storedNewer(held) ?? held) : null;
   window.clearTimeout(refreshTimer);
   window.clearInterval(idleTimer);
   idleTimer = 0;
@@ -733,6 +914,7 @@ export async function logout(reason: SignOutReason = 'logout', native: NativeSig
     // deleted as this user); best effort, bounded, loaded on demand (the sign-in page never needs the push module)
     await import('../pwa/push-signout').then((m) => m.dropOnSignOut()).catch(() => false);
     if (t) await revoke(t.refresh_token);
+    if (held && t && held.refresh_token !== t.refresh_token) await revoke(held.refresh_token);
     try {
       const res = await fetch('api/v1/auth/session', { method: 'DELETE', credentials: 'same-origin' });
       ended = res.ok || res.status === 401;

@@ -121,6 +121,7 @@ export const en = {
   'יצאת מ־SmplWise Arx.': 'You signed out of SmplWise Arx.',
   'יצאת מ־SmplWise Arx בכל המכשירים.': 'You signed out of SmplWise Arx on every device.',
   'הכניסה במכשיר הזה נותקה מרשימת הכניסות מרחוק. יש להיכנס שוב.': 'The sign-in on this device was ended from the list of remote sign-ins. Sign in again.',
+  'הדפדפן לא הצליח לשמור את הכניסה (ייתכן שהאחסון שלו מלא או חסום). יש להיכנס שוב.': 'This browser could not save the sign-in (its storage may be full or blocked). Sign in again.',
   'יש למלא שם משתמש וסיסמה.': 'Enter a username and a password.',
   'יש להזין את קוד האימות.': 'Enter the verification code.',
   'שגיאה לא צפויה. נסה שוב.': 'Unexpected error. Try again.',

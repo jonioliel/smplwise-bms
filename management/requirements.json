@@ -17511,5 +17511,21 @@
     "test_ids": [
       "AT-RELEASE-2630-ALL-1"
     ]
+  },
+  {
+    "id": "R-HA-TOKEN-ROTATION-2631-1",
+    "title": "Store the refresh token HA returns on a refresh (HA 2027.1, core#195110) - 2.63.x row",
+    "statement": "When the sign-in service answers a refresh with refresh_token, the remote channel stores it in place of the old one in the same write as the access token (same storage, same protections), keeps working when no refresh_token comes back (HA up to 2026.12), never logs it, loses no newer token to concurrent refreshes (one page, several tabs, the WisKey frame) and never drops the session silently when the write fails - as scoped in docs/changes/HA-TOKEN-ROTATION-2631.md.",
+    "task_ids": [
+      "HA-TOKEN-ROTATION-2631"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-HA-TOKEN-ROTATION-2631-1"
+    ]
   }
 ]
