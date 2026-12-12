@@ -74,17 +74,14 @@ def summary(request: Request, principal: Principal = Depends(current_principal_r
     """What the PDF will hold (counts only: no picture, no device is asked), the readiness score, the register's counts and the settings."""
     gen, conf = _require_reader(conn, principal)
     lang = lang_of(conn, principal)
-    cams = conn.execute("SELECT status, enabled FROM cameras").fetchall()
-    live = [c for c in cams if c["enabled"]]
+    cams = svc.camera_counts(conn)
     ready = svc.readiness_block(conn, settings_of(request), lang)
     devices = reg.devices(conn, lang)
     days = svc.number(conn, "handover.warranty_notice_days")
     open_issues = len(svc.issues(conn, ready, lang)) if svc.flag(conn, "handover.include_issues") else 0
     return {
         "site_name": svc.site_name(conn), "copies": list(svc.COPIES),
-        "counts": {"recorders": sum(1 for d in devices if d["kind"] == "recorder"), "cameras": len(live),
-                   "online": sum(1 for c in live if c["status"] == "online"), "offline": sum(1 for c in live if c["status"] == "offline"),
-                   "unknown": sum(1 for c in live if c["status"] not in ("online", "offline")), "disabled": len(cams) - len(live),
+        "counts": {"recorders": sum(1 for d in devices if d["kind"] == "recorder"), **cams,
                    "stations": sum(1 for d in devices if d["kind"] == "station")},
         "readiness": {k: ready[k] for k in ("score", "level", "level_text", "advice_score", "advice_met", "handover_done")},
         "issues": open_issues,
@@ -127,7 +124,7 @@ def _pictures(request: Request, conn: sqlite3.Connection, principal: Principal) 
     folder = settings.data_dir / "snapshots"
     facts: dict[str, dict[str, Any]] = {}
     pictures: dict[str, bytes] = {}
-    rows = conn.execute("SELECT id, status FROM cameras WHERE enabled = 1 ORDER BY sort_order, channel LIMIT ?", (svc.MAX_CAMERAS,)).fetchall()
+    rows = svc.picture_cameras(conn)
     for i, cam in enumerate(rows):
         cid = cam["id"]
         if not scope.allows(cid):

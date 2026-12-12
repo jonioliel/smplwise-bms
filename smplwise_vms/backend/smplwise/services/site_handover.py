@@ -398,6 +398,20 @@ def stations() -> list[dict[str, Any]]:
     return out
 
 
+def camera_counts(conn: sqlite3.Connection) -> dict[str, int]:
+    """The summary's camera counts (routers/site_handover.summary): enabled cameras by state, and the disabled ones apart."""
+    cams = conn.execute("SELECT status, enabled FROM cameras").fetchall()
+    live = [c for c in cams if c["enabled"]]
+    return {"cameras": len(live), "online": sum(1 for c in live if c["status"] == "online"),
+            "offline": sum(1 for c in live if c["status"] == "offline"),
+            "unknown": sum(1 for c in live if c["status"] not in ("online", "offline")), "disabled": len(cams) - len(live)}
+
+
+def picture_cameras(conn: sqlite3.Connection) -> list[sqlite3.Row]:
+    """The enabled cameras whose picture the PDF may carry, in the report's order (id, status), at most MAX_CAMERAS."""
+    return conn.execute("SELECT id, status FROM cameras WHERE enabled = 1 ORDER BY sort_order, channel LIMIT ?", (MAX_CAMERAS,)).fetchall()
+
+
 def readiness_block(conn: sqlite3.Connection, settings: Settings, lang: str) -> dict[str, Any]:
     from . import readiness
 
