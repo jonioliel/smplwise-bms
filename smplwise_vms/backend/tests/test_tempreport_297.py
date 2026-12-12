@@ -272,8 +272,8 @@ def test_the_audit_row_names_sender_recipient_and_time_but_never_the_number_or_t
     assert token not in everything and PHONE_DIGITS not in everything and "/support/#d." not in everything
     # GATE-FLAKES-2640: the number's last four digits are looked for outside the random hex identifiers (row, binding, building and
     # request ids): nightly 12-12 failed on "0191" inside the building id "2c5aca0191b4590b" (each 16-hex id holds a given 4-digit
-    # string with p ~ 13/65536, and the log carries dozens of them). The number itself is kept, so "972505550191" is still a hit.
-    scrubbed = re.sub(r"(?<![0-9A-Za-z])[0-9a-f]{12,64}(?![0-9A-Za-z])", lambda m: m.group(0) if m.group(0) == PHONE_DIGITS else "<id>", everything)
+    # string with p ~ 13/65536, and the log carries dozens of them). Only runs with a hex letter are ids: a number of any length is kept.
+    scrubbed = re.sub(r"(?<![0-9A-Za-z])(?=[0-9]*[a-f])[0-9a-f]{12,64}(?![0-9A-Za-z])", "<id>", everything)  # a run of digits alone is never an id
     assert "0191" not in scrubbed, "no fragment of the number: " + scrubbed[max(0, scrubbed.find("0191") - 80):scrubbed.find("0191") + 20]
 
 
