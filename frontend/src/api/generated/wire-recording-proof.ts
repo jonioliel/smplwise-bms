@@ -3,6 +3,235 @@
 // sent as null instead); `unknown` is a value the backend passes through as stored. Code review 07:F8 step 2.
 /* eslint-disable */
 
+export interface RecordingCertificateAuto {
+  on: boolean;
+  month: string;
+  at: string;
+}
+
+export interface RecordingCertificateCamera {
+  id: string;
+  name: string;
+  recorder_id: string;
+  recorder: string;
+  status: string;
+  excluded_now: boolean;
+  in_service_from: string;
+  in_service_to: string;
+  expect: string;
+  days_in_service: number;
+  days_checked: number;
+  days_ok: number;
+  days_no_gap: number;
+  days_gap: number;
+  days_target_met: number;
+  days_below: number;
+  days_unknown: number;
+  days_not_checked: number;
+  recorded_s: number;
+  gap_s: number;
+  gaps_count: number;
+  gaps_capped: boolean;
+  longest_gap_s: number;
+  gaps: RecordingCertificateGap[];
+  gaps_more: number;
+  target_days: number;
+  days_kept_last: number | null;
+  days_kept_min: number | null;
+  oldest_at: string | null;
+  oldest_local: string | null;
+  oldest_checked_day: string | null;
+  ok_pct: string;
+  marks: string;
+}
+
+/**
+ * RECORDING-CERT-2650: one certificate - the stored document, its QR text, its signature against this installation's keys, the files
+ * handed out.
+ */
+export interface RecordingCertificateDetail {
+  id: string;
+  month: string;
+  first_day: string;
+  last_day: string;
+  complete: boolean;
+  trigger: string;
+  issued_at: string;
+  issued_by: string | null;
+  code: string;
+  kid: string;
+  newest: boolean;
+  totals: RecordingCertificateListTotals;
+  model: RecordingCertificateModel;
+  qr: string;
+  public_key: string | null;
+  signature: RecordingCertificateSignature;
+  files: RecordingCertificateFile[];
+}
+
+/** One issued certificate in the history: month, period, how and when it was issued, the verification code and the totals. */
+export interface RecordingCertificateEntry {
+  id: string;
+  month: string;
+  first_day: string;
+  last_day: string;
+  complete: boolean;
+  trigger: string;
+  issued_at: string;
+  issued_by: string | null;
+  code: string;
+  kid: string;
+  newest: boolean;
+  totals: RecordingCertificateListTotals;
+}
+
+export interface RecordingCertificateFile {
+  lang: string;
+  sha256: string;
+  bytes: number;
+  created_at: string;
+}
+
+export interface RecordingCertificateGap {
+  day: string;
+  start: string;
+  end: string;
+  s: number;
+  whole_day: boolean;
+  start_local: string;
+  end_local: string;
+}
+
+export interface RecordingCertificateInstaller {
+  name: string;
+  contact: string;
+}
+
+export interface RecordingCertificateListTotals {
+  cameras: number;
+  camera_days: number;
+  ok_days: number;
+  ok_pct: string;
+  gaps: number;
+  gap_s: number;
+  below_days: number;
+  unknown_days: number;
+  not_checked_days: number;
+  clean: boolean;
+}
+
+export interface RecordingCertificateModel {
+  schema: string;
+  id: string;
+  trigger: string;
+  month: string;
+  zone: string;
+  first_day: string;
+  last_day: string;
+  days: number;
+  complete: boolean;
+  issued_at: string;
+  site: string;
+  installer: RecordingCertificateInstaller | null;
+  rules: RecordingCertificateRules;
+  totals: RecordingCertificateTotals;
+  recorders: RecordingCertificateRecorder[];
+  cameras: RecordingCertificateCamera[];
+  excluded: string[];
+}
+
+export interface RecordingCertificateNewer {
+  id: string;
+  issued_at: string;
+  code: string;
+}
+
+export interface RecordingCertificateRecorder {
+  id: string;
+  name: string;
+  cameras: number;
+  camera_days: number;
+  ok_days: number;
+  gaps: number;
+  gap_s: number;
+  below_days: number;
+  not_checked_days: number;
+  unknown_days: number;
+  ok_pct: string;
+}
+
+export interface RecordingCertificateRules {
+  required_days: number;
+  gap_min: number;
+  check_hour: number;
+  slack_days: number;
+  enabled: boolean;
+}
+
+export interface RecordingCertificateSignature {
+  valid: boolean;
+  known: boolean;
+  retired: boolean | null;
+}
+
+export interface RecordingCertificateTotals {
+  cameras: number;
+  recorders: number;
+  camera_days: number;
+  checked_days: number;
+  ok_days: number;
+  ok_pct: string;
+  gaps: number;
+  gap_s: number;
+  gap_days: number;
+  below_days: number;
+  target_met_days: number;
+  unknown_days: number;
+  not_checked_days: number;
+  cameras_all_ok: number;
+  cameras_with_gaps: number;
+  cameras_below: number;
+  clean: boolean;
+  target_min: number;
+  target_max: number;
+}
+
+/** RECORDING-CERT-2650: a verification - by code, by the QR text or by the PDF file - and its answer in plain states. */
+export interface RecordingCertificateVerify {
+  how: string;
+  found: boolean;
+  valid: boolean;
+  reason: string | null;
+  key: RecordingCertificateVerifyKey | null;
+  certificate: RecordingCertificateEntry | null;
+  site: string;
+  newer: RecordingCertificateNewer | null;
+  file: RecordingCertificateVerifyFile | null;
+  statement: Record<string, string> | null;
+}
+
+export interface RecordingCertificateVerifyFile {
+  sha256: string;
+  bytes: number;
+  lang: string | null;
+}
+
+export interface RecordingCertificateVerifyKey {
+  kid: string | null;
+  known: boolean;
+  retired: boolean | null;
+}
+
+/** RECORDING-CERT-2650: the issued certificates (newest month first), the months with checked nights, the next automatic one. */
+export interface RecordingCertificates {
+  certificates: RecordingCertificateEntry[];
+  months: string[];
+  can_issue: boolean;
+  enabled: boolean;
+  timezone: string;
+  auto: RecordingCertificateAuto;
+}
+
 export interface RecordingProofCamera {
   id: string;
   name: string;
@@ -148,6 +377,8 @@ export interface RecordingProofSettingsValues {
   enabled: boolean;
   excluded: string[];
   targets: Record<string, number>;
+  cert_auto: boolean;
+  cert_site_name: string;
 }
 
 /** The answer of every modelled route of this family: `'METHOD path'` -> type. */
@@ -157,4 +388,9 @@ export interface RecordingProofRoutes {
   "GET /api/v1/recording-proof/settings": RecordingProofSettings;
   "PUT /api/v1/recording-proof/settings": RecordingProofSettings;
   "GET /api/v1/recording-proof/month": RecordingProofMonth;
+  "GET /api/v1/recording-proof/certificates": RecordingCertificates;
+  "GET /api/v1/recording-proof/certificates/{cert_id}": RecordingCertificateDetail;
+  "POST /api/v1/recording-proof/certificates": RecordingCertificateDetail;
+  "POST /api/v1/recording-proof/certificates/verify": RecordingCertificateVerify;
+  "POST /api/v1/recording-proof/certificates/verify-file": RecordingCertificateVerify;
 }

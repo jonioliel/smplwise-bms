@@ -49,8 +49,8 @@ LABELS: dict[str, dict[str, str]] = {
            "s_elevators": "{m} דקות השבתה", "s_generator": "{n} התראות ({c} קריטיות)", "s_generator_runs": "{r} הפעלות · {h} שעות עבודה",
            "runs": "הפעלות", "run_hours": "שעות עבודה", "longest": "ההפעלה הארוכה (דק׳)", "meter_hours": "מונה שעות הבקר", "s_temperature": "{a} אזעקות · {o} מחוץ לטווח",
            "s_doors": "{u} פתיחות לא מוסברות מתוך {n}", "s_cameras": "{n} תקלות · {m} דקות", "s_waste": "{e} דק׳ בחדר ריק · {n} דק׳ בלילה · {a} חריגות צריכה",
-           # RECORDING-PROOF-2640: the recording section and the monthly recording certificate
-           "recording": "הוכחת הקלטה", "certificate": "תעודת הקלטה חודשית", "rec_cameras": "מצלמות", "rec_nights": "לילות שנבדקו",
+           # RECORDING-PROOF-2640: the recording section
+           "recording": "הוכחת הקלטה", "rec_cameras": "מצלמות", "rec_nights": "לילות שנבדקו",
            "rec_hours": "שעות מוקלטות", "rec_gaps": "חורים", "rec_gap_time": "זמן חורים", "rec_kept": "ימי שמירה (הנמוך / אחרון)", "rec_target": "יעד",
            "rec_below": "מתחת ליעד", "rec_unknown": "לילות לא ידועים", "rec_period": "הלילות {a} עד {b} ({z})",
            "rec_clean": "כל המצלמות הוקלטו בלי חורים ונשמרו לפי היעד בכל לילות החודש.",
@@ -75,7 +75,7 @@ LABELS: dict[str, dict[str, str]] = {
            "s_elevators": "{m} minutes down", "s_generator": "{n} alerts ({c} critical)", "s_generator_runs": "{r} runs · {h} run hours",
            "runs": "Runs", "run_hours": "Run hours", "longest": "Longest run (min)", "meter_hours": "Controller hour meter", "s_temperature": "{a} alarms · {o} out of range",
            "s_doors": "{u} unexplained of {n} openings", "s_cameras": "{n} conditions · {m} minutes", "s_waste": "{e} min in empty rooms · {n} min at night · {a} anomalies",
-           "recording": "Recording proof", "certificate": "Monthly recording certificate", "rec_cameras": "Cameras", "rec_nights": "Nights checked",
+           "recording": "Recording proof", "rec_cameras": "Cameras", "rec_nights": "Nights checked",
            "rec_hours": "Recorded hours", "rec_gaps": "Gaps", "rec_gap_time": "Gap time", "rec_kept": "Days kept (lowest / last)", "rec_target": "Target",
            "rec_below": "Below the target", "rec_unknown": "Unknown nights", "rec_period": "Nights {a} to {b} ({z})",
            "rec_clean": "Every camera recorded without gaps and kept the target on every night of the month.",
@@ -405,28 +405,6 @@ def filename(model: dict[str, Any]) -> str:
     return f"building-report-{model['month']}.pdf"
 
 
-def certificate_filename(model: dict[str, Any]) -> str:
-    return f"recording-certificate-{model['month']}.pdf"
-
-
-def certificate_model(summary: dict[str, Any], lang: str, now_ts: float | None = None) -> dict[str, Any]:
-    """RECORDING-PROOF-2640: the monthly recording certificate - a report model with the recording section only and its own title, so the
-    building report's HTML, its render child and its fallback engine make it (one model: the PDF and the numbers always agree)."""
-    import time
-
-    lang = lang if lang in LABELS else "he"
-    tz = zone(summary["timezone"])
-    first = dt.date.fromisoformat(summary["first_day"])
-    last = dt.date.fromisoformat(summary["last_day"])
-    lo = int(dt.datetime.combine(first, dt.time(), tzinfo=tz).timestamp())
-    hi = int(dt.datetime.combine(max(first, last) + dt.timedelta(days=1), dt.time(), tzinfo=tz).timestamp())
-    model: dict[str, Any] = {"v": 1, "lang": lang, "kind": "certificate", "title_key": "certificate", "month": summary["month"], "zone": summary["timezone"],
-                             "from": lo, "to": hi, "generated": int(now_ts if now_ts is not None else time.time()), "sections": ["recording"], "omitted": [],
-                             "data": {"recording": summary}}
-    model["digest"] = digest(model)
-    return model
-
-
 # ---------------------------------------------------------------- the HTML (WeasyPrint)
 
 def _css(lang: str) -> str:
@@ -548,7 +526,7 @@ def _kept_text(c: dict[str, Any]) -> str:
 
 
 def recording_html(d: dict[str, Any], lang: str) -> str:
-    """RECORDING-PROOF-2640: the recording section (the building report and the certificate)."""
+    """RECORDING-PROOF-2640: the recording section of the building report."""
     L = LABELS[lang]
     t = d["totals"]
     if not d["cameras"] or not t["days"]:
@@ -571,8 +549,7 @@ def html_of(model: dict[str, Any]) -> str:
     gen = dt.datetime.fromtimestamp(model["generated"], dt.timezone.utc)
     foot = (f'<div class="foot">{E(L["site"])} · {E(L["generated"])} {gen.astimezone(tz):%d.%m.%Y %H:%M} ({E(model["zone"])}) · '
             f'<span class="n">{gen:%Y-%m-%dT%H:%M:%SZ}</span> · {E(L["digest"])} <span class="n">sha256 {model["digest"][:16]}</span></div>')
-    title = L[model.get("title_key") or "title"]  # RECORDING-PROOF-2640: the certificate's own title
-    parts = [f'<div class="hd"><div><h1>{E(title)}</h1><div class="sub">{E(L["month"])}: <span class="n">{E(model["month"])}</span></div></div>'
+    parts = [f'<div class="hd"><div><h1>{E(L["title"])}</h1><div class="sub">{E(L["month"])}: <span class="n">{E(model["month"])}</span></div></div>'
              f'<div class="brand"><img src="{BRAND_URL}" alt="SmplWise"></div></div>']
     for s in model["sections"]:
         d = model["data"].get(s)
@@ -582,7 +559,7 @@ def html_of(model: dict[str, Any]) -> str:
         elif d is not None:
             parts.append(f'<section data-section="{s}"><h2>{E(L[s])}</h2>{section_html(s, d, lang)}</section>')
     direction = "rtl" if lang == "he" else "ltr"
-    return (f'<!doctype html><html lang="{lang}" dir="{direction}"><head><meta charset="utf-8"><title>{E(title)}</title><style>{_css(lang)}</style></head>'
+    return (f'<!doctype html><html lang="{lang}" dir="{direction}"><head><meta charset="utf-8"><title>{E(L["title"])}</title><style>{_css(lang)}</style></head>'
             f'<body>{foot}{"".join(parts)}</body></html>')
 
 
@@ -590,7 +567,7 @@ def plain_lines(model: dict[str, Any]) -> list[tuple[str, float]]:
     """The fallback engine's content: (text, size) lines with the same numbers (no tables)."""
     lang = model["lang"]
     L = LABELS[lang]
-    out: list[tuple[str, float]] = [(L[model.get("title_key") or "title"], 16), (f'{L["month"]}: {model["month"]}', 10)]
+    out: list[tuple[str, float]] = [(L["title"], 16), (f'{L["month"]}: {model["month"]}', 10)]
     for s in model["sections"]:
         d = model["data"].get(s)
         if d is None:

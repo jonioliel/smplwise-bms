@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 // RECORDING-PROOF-2640 (docs/changes/RECORDING-PROOF-2640.md), a mocked backend (page.route on api/v1). The recording proof card on
 // אחסון ותוכנית הקלטה: the night's counts, a camera with a recording gap, one where nothing was recorded, one below the days-kept target, one
 // the busy recorder left unknown (with its reason in words, never the code), fine ones paged behind "more"; "check yesterday again" and the
-// monthly certificate download; then the settings card (הגדרות › בריאות ועבודות): the switch, the numbers, the per-camera target and the
+// signed monthly certificates are their own card (evidence-recording-cert-2650.spec.ts); then the settings card (הגדרות › בריאות ועבודות): the switch, the numbers, the per-camera target and the
 // recipients, saved with one PUT.
 // What it does not prove: the server's night (tests/test_recording_proof_2640.py), a real recorder (the lab / NMC check).
 //   SW_BASE_URL=http://127.0.0.1:4391/ npx playwright test tests/evidence-recording-proof-2640.spec.ts --workers=1
@@ -38,7 +38,7 @@ class Mock {
   checks = 0;
   puts: Record<string, unknown>[] = [];
   policyPuts: Record<string, unknown>[] = [];
-  values = { required_days: 14, gap_min: 30, check_hour: 4, enabled: true, excluded: ['c10'], targets: { c3: 21 } as Record<string, number> };
+  values = { required_days: 14, gap_min: 30, check_hour: 4, enabled: true, cert_auto: true, excluded: ['c10'], targets: { c3: 21 } as Record<string, number>, cert_site_name: '' };
 
   view() {
     const count = (s: string) => CAMERAS.filter((c) => c.state === s).length;
@@ -93,9 +93,8 @@ class Mock {
       this.checks += 1;
       return json({ ...this.view(), checked: this.checks === 1 });
     }
-    if (p === 'recording-proof/certificate.pdf') {
-      return route.fulfill({ status: 200, contentType: 'application/pdf', body: Buffer.from('%PDF-1.7\n% recording certificate (test)\n%%EOF\n'),
-        headers: { 'Content-Disposition': `attachment; filename="recording-certificate-${url.searchParams.get('month')}.pdf"` } });
+    if (p === 'recording-proof/certificates') {
+      return json({ certificates: [], months: ['2026-12', '2026-11'], can_issue: true, enabled: true, timezone: 'Asia/Jerusalem', auto: { on: true, month: '2026-12', at: '2027-01-01T02:00:00Z' } });
     }
     if (p === 'recording-proof/settings' && req.method() === 'GET') return json(this.settings());
     if (p === 'recording-proof/settings' && req.method() === 'PUT') {
@@ -143,7 +142,7 @@ test.describe('RECORDING-PROOF-2640 the nightly recording proof', () => {
     await page.route('**/api/v1/**', (r) => mock.handle(r));
   });
 
-  test('the storage screen card: counts, gaps, below the target, unknown in words, paging, check again, the certificate', async ({ page }, info) => {
+  test('the storage screen card: counts, gaps, below the target, unknown in words, paging, check again', async ({ page }, info) => {
     await open(page, '/system/storage');
     const card = page.locator('recording-proof-card');
     await expect(card.locator('[data-rp-table]')).toBeVisible({ timeout: 20000 });
@@ -174,10 +173,7 @@ test.describe('RECORDING-PROOF-2640 the nightly recording proof', () => {
     await card.locator('[data-rp-check]').click();
     await expect(card.locator('[data-rp-msg]')).toHaveText('הבדיקה תתחיל בדקות הקרובות');
     expect(mock.checks).toBe(1);
-
-    await card.locator('[data-rp-month]').fill('2026-11');
-    const [download] = await Promise.all([page.waitForEvent('download'), card.locator('[data-rp-download]').click()]);
-    expect(download.suggestedFilename()).toBe('recording-certificate-2026-11.pdf');
+    await expect(card.locator('[data-rp-month], [data-rp-download]')).toHaveCount(0); // the certificate moved to its own card (RECORDING-CERT-2650)
     await shot(page, card.locator('.actions'), `storage-card-actions-${info.project.name}`, info.project.name === 'mobile');
   });
 
