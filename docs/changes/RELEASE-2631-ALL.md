@@ -314,6 +314,17 @@ gate.** Next steps for whoever continues (scripts are installed on the runner, n
   - Expected end: about 17:20 local (2.63.0's full gates took 163-165 min); hard limit 297 min (~19:30 local).
   - On FAIL: test-only fixes on `fix/2631r1`; a real regression to the lead with a repro. On PASS: no tag, no publish - report to the lead.
 
+### 6.4 PC re-checks after the AKUVOX-CONTRACT follow-up (at `d1779879c` / `445fa9769`)
+
+| check | result |
+|---|---|
+| `tsc` app / tests / scripts; `npm run lint`; `unused-exports --enforce` (46 / 52); `lazy-tags-check`; `i18n_missing_keys.mjs --ratchet` | all exit 0 (i18n unchanged: missing 20, gap 4, placeholder 1, hard-coded 0) |
+| `gen_wire_types.py --check` (the follow-up's regenerated types); `wire_ratchet.py` | exit 0; 897 = baseline |
+| design ratchet; `error_contract_inventory.py --check` (0); `request_strict_ratchet.py --check` (144); `i18n_backend_errors.py --check` (0 without English); `i18n_system_notes.py` (4); ruff F; `lint_backend.py` (0); `wiskey_bundle.py check` (slot none) | all exit 0 |
+| `release_check.py` (after the rebuild commit) | **ready for the owner's approval** (exit 0) |
+| frontend unit, 2 workers: AKUVOX-CONTRACT's 12 files + `unit-recorder-reboot-2631` | **175 passed** |
+| pytest: AKUVOX-CONTRACT's door / intercom / access list (24 files: `test_akuvox_contract_2631`, `test_akuvox_unlock_2621`, `test_review_fixes_2631`, `test_door_result_2630`, `test_intercom`, the six `test_wiskey_door_*`, `test_door_automation_295`, `test_wxd10_door_jobs`, `test_security_review_wxd_fixes`, `test_bridge_key_pause_295`, `test_outage_run_t035`, `test_wire_access_2580`, `test_access_control_wire`, `test_mfa_stepup_gates_2490`, `test_i18n_errors_en_2520`, `test_error_contract_inventory_2490`, `test_i18n_sysnotes_2630`, `test_wire_ratchet_2480`, `test_wire_drift_2550`) | exit 0, **766 passed** (27 min; the same count the lead reported for the branch) |
+
 ## 7. NOT_RUN (phase A)
 
 - On the PC: the full backend suite (only section 4's groups), the full unit lane (only the rows' unit specs, their neighbours and the
