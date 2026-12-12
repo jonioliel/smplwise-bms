@@ -368,6 +368,27 @@ there, and one pixel shot 1 px over its limit under load, green alone 20 of 20).
 (`GATE_BACKEND_SHARDS=3 GATE_PW_SLOTS=10 ~/gate2/release_gate2.sh release/2630-all --full`, ~165 min), then the release step of
 section 6 (pre-approved after a green full gate).
 
+### 6.8 Gate run 2630r4 (full tier at `e17838031`)
+
+Lead decision (12.12 morning) after 6.7: quarantine the pixel shot, run gate 4, publish on green, no time cutoff. Before the run:
+`gate_quarantine.py add` for `pixel-home-next-2500.spec.ts:62 [desktop] pixel-stable: home next (wall notice board, wall settings) >
+wall notice board, all dark` (category pixel, ticket PIXEL-NOTICE-DARK-2631, owner lead, added 2026-12-12, expires 2026-12-18 - the
+7-day rule; reason: 41 px against a 40 px limit only under pool load, 20/20 on the idle runner and green in the nightly of 12.12, UI
+sources identical to 2630r2, where it passed), committed as `e17838031`. The runner's live list replaced by that file (sha256
+`8ad5a8487d85`, both sides; backup `gate2_quarantine.json.bak-20261212b`): `gate_quarantine.py check` 2 active, 0 expired, 0 invalid;
+`gate2_verdict.classify` of the 2630r3 report with the new list: 0 hard, 0 real, the one red case quarantined. No UI rebuild (the
+change is the quarantine list only, not a build-stamp input); `release_check.py` on the PC at `2647337e5`: FAIL only "git tag for this
+version" (green-gate line NOT_CHECKED on the PC). The nightly on main ran to its end untouched (engine run green 06:24 UTC, then the
+weekly coverage lane until its cap).
+
+Start: `GATE_BACKEND_SHARDS=3 GATE_PW_SLOTS=10 ~/gate2/release_gate2.sh release/2630-all --full` at `e17838031`, by `~/work/r2630g4b.sh`
+(waits for the tests lock, no cutoff) under `setsid nohup`, **2026-12-12 07:25:04 UTC (09:25:04 local)** - the moment the nightly's
+coverage lane released the tests lock (probe 84, ~1,680 s of waiting) - pid 3095435; it holds the runner queue. Plan lines: engine sync
+- installed equals tree (`8764ba10a025`); ruff F 0 findings; base `v2.62.0`; time limit 17,475 s (291 min); memory plan "14731 MB
+available: 3 backend shard(s) x 2983 MB + 1200 MB reserve + 400 MB /dev/shm + 2000 MB kept free leave room for 2 of the 10 requested
+Playwright worker slots (1000 MB each); the cap rises as shards end". Disk 66 GB free (71 % used). Log
+`~/smplwise-results/gate2_2630_run2630r4.log`; memory log `~/work/memwatch2630r4.sh` -> `~/smplwise-results/memwatch_2630r4.log`.
+
 ## 7. NOT_RUN
 
 - On the PC: the full backend suite (only section 4's files), the full unit lane (only the rows' unit specs and the i18n units),
