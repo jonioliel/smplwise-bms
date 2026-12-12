@@ -39167,7 +39167,7 @@
       "Branch release/2631-all (worktree C:\\cloude\\smplwise-2631all), train merges, version bump 2.63.1, bilingual CHANGELOG section, train note docs/changes/RELEASE-2631-ALL.md, UI rebuild, pixel lane and the release gate on the runner; the tag and the publish are the lead's after the owner's approval"
     ],
     "evidence": [
-      "2026-12-12: Registered as IN_PROGRESS, target 2.63.1. Rows merged: HA-TOKEN-ROTATION-2631, I18N-SYSNOTES-2631, I18N-FOLLOWUP-2632, SMALL-FIXES-2631, CAMWALL-FOLLOWUP-2631, REVIEW-FIXES-2631, WISKEY-BUNDLE-2631 (train note section 1). Nothing tagged or published. Acceptance test NOT_RUN as a catalog record."
+      "2026-12-12: Registered as IN_PROGRESS, target 2.63.1. Rows merged: HA-TOKEN-ROTATION-2631, I18N-SYSNOTES-2631, I18N-FOLLOWUP-2632, SMALL-FIXES-2631, CAMWALL-FOLLOWUP-2631, REVIEW-FIXES-2631, WISKEY-BUNDLE-2631, and BULK-REBOOT-2631 (handed over by the lead before the build) (train note section 1). Nothing tagged or published. Acceptance test NOT_RUN as a catalog record."
     ],
     "owner": null,
     "commit": null,
@@ -39281,10 +39281,11 @@
       "Branch pilot/BULK-REBOOT-2631 (from release/2630-all), change note docs/changes/BULK-REBOOT-2631.md, backend and frontend tests"
     ],
     "evidence": [
-      "2026-12-12 (BULK-REBOOT-2631): owner request 11.12 night, target 2.63.1. Branch pilot/BULK-REBOOT-2631 pushed, not merged into any release branch. Fakes only, no device contacted. Provision-ISR has no per-camera reboot in its HTTP API: the bulk camera reboot for Provision is reported unsupported and listed for an NMC check (2.64 at the earliest); the Provision recorder reboot is implemented from the vendor guide, not verified on a device. Results in the change note. Acceptance test NOT_RUN as a catalog record (the runner gate and the NMC / lab checks are open)."
+      "2026-12-12 (BULK-REBOOT-2631): owner request 11.12 night, target 2.63.1. Branch pilot/BULK-REBOOT-2631 pushed, not merged into any release branch. Fakes only, no device contacted. Provision-ISR has no per-camera reboot in its HTTP API: the bulk camera reboot for Provision is reported unsupported and listed for an NMC check (2.64 at the earliest); the Provision recorder reboot is implemented from the vendor guide, not verified on a device. Results in the change note. Acceptance test NOT_RUN as a catalog record (the runner gate and the NMC / lab checks are open).",
+      "2026-12-12 (RELEASE-2631-ALL): Head fa7b7ef1b merged into release/2631-all at 4be8e0be4. Train note docs/changes/RELEASE-2631-ALL.md. Acceptance test NOT_RUN as a catalog record (the PC checks are in the train note; the runner gate is the proof)."
     ],
     "owner": null,
-    "commit": "491aebf23",
+    "commit": "fa7b7ef1b",
     "actual_cost_usd": null
   }
 ]
