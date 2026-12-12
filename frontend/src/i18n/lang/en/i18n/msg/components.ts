@@ -926,6 +926,7 @@ export const en = {
   'MSE דרך המנהרה כבוי בהגדרות ‹ גישה מרחוק': 'MSE through the tunnel is turned off in Settings ‹ Remote access',
   'WebRTC לא התחבר (ייתכן ש-UDP חסום)': 'WebRTC did not connect (UDP may be blocked)',
   'WebRTC לא התחבר (UDP חסום?)': 'WebRTC did not connect (UDP blocked?)',
+  'שרת הווידאו לא ענה בזמן': 'The video server did not answer in time',
   'WebRTC התחבר אך הדפדפן לא מפענח את הזרם': 'WebRTC connected but the browser cannot decode the stream',
   'MSE לא נתמך בדפדפן': 'MSE is not supported in the browser',
   'לא התקבל וידאו ({mseTrace})': 'No video received ({mseTrace})',

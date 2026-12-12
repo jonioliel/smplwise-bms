@@ -41,6 +41,15 @@ _EMPTY_STATE = {"cameras_last_ok": None, "cameras_last_error": None, "cameras_la
 STATE: dict[str, Any] = dict(_EMPTY_STATE)
 # CR-024: every recorder's discovery outcome (the first recorder's is also in STATE); never an address
 RECORDER_STATE: dict[str, dict[str, Any]] = {}
+# NMC-VIDEO-2632: the recorders whose streams the last complete stream sync could not build - recorder id -> {"code", "streams", "at"}
+# (the first error code of the run, how many streams failed or were skipped, when). Read by the health summary and report (a warning);
+# replaced by every complete run, so a recorder that works again leaves it. Codes and counts only, never an address.
+STREAM_FAILURES: dict[str, dict[str, Any]] = {}
+_STREAM_FAILURE_LOGGED: dict[str, str] = {}  # recorder -> the code its failure was last logged with (one warning per change)
+# A refusal of ONE stream by a recorder that answered (the channel has no such stream, a document we cannot read, an API permission
+# refusal): the recorder's other cameras are still tried. Anything else - unreachable, a refused login, busy, disabled, not configured -
+# would fail the same way for every camera of that recorder, so its remaining cameras are skipped for this run (no timeout storm).
+_SOFT_SOURCE_ERRORS = frozenset({"nvr_not_supported", "source_error", "source_invalid", "value_not_allowed", "validation", "not_found"})
 
 
 def recorder_state(recorder_id: str) -> dict[str, Any]:
@@ -249,13 +258,48 @@ def _frigate_plan(rs: Settings, recorder_id: str, reason: str) -> dict[str, dict
     return None
 
 
+def _soft_source_error(exc: ApiError) -> bool:
+    """NMC-VIDEO-2632: True when a stream source error concerns that stream only (see _SOFT_SOURCE_ERRORS)."""
+    if exc.code in _SOFT_SOURCE_ERRORS:
+        return True
+    details = exc.details if isinstance(exc.details, dict) else {}
+    return exc.code == "source_forbidden" and details.get("device_code") == 4
+
+
+def _note_stream_failures(failures: dict[str, dict[str, Any]], reason: str) -> None:
+    """NMC-VIDEO-2632: the outcome of a complete stream sync per recorder - kept for health, and logged once per change (the periodic run
+    would otherwise say the same every 10 minutes)."""
+    STREAM_FAILURES.clear()
+    STREAM_FAILURES.update(failures)
+    for rid, f in sorted(failures.items()):
+        if _STREAM_FAILURE_LOGGED.get(rid) != f["code"]:
+            _STREAM_FAILURE_LOGGED[rid] = f["code"]
+            log.warning("go2rtc stream sync (%s): recorder %s: %d stream(s) not built (%s); the other recorders were synced", reason, rid,
+                        f["streams"], f["code"])
+    for rid in [r for r in _STREAM_FAILURE_LOGGED if r not in failures]:
+        _STREAM_FAILURE_LOGGED.pop(rid, None)
+        log.info("go2rtc stream sync (%s): recorder %s synced again", reason, rid)
+
+
 def ensure_streams(settings: Settings, conn: sqlite3.Connection, actor: Any | None = None, request_id: str | None = None, reason: str = "manual") -> dict[str, Any]:
     """Create/refresh the product's namespaced live streams in go2rtc for every enabled camera (idempotent). CR-024: each
     camera's source is built from its own recorder's connection; a camera whose recorder has no usable connection is skipped
     (counted), and the streams of a REMOVED recorder are deleted by their exact names (`smplwise_{recorder}_ch{n}_{profile}`)
-    so its credentials do not stay in go2rtc. Nothing outside the `smplwise_` namespace is ever created, changed or deleted."""
+    so its credentials do not stay in go2rtc. Nothing outside the `smplwise_` namespace is ever created, changed or deleted.
+
+    NMC-VIDEO-2632: a recorder whose source cannot be built (or whose stream go2rtc refuses) never stops the run - it used to end at the
+    first such error (NMC 12.12: one recorder's `nvr_not_supported` 60 times a day, so another recorder's 31 streams kept an old
+    source). The failure is counted per recorder (`failed_recorders`, STREAM_FAILURES for health) and the run goes on; only go2rtc itself
+    being unavailable (or its listing failing) is still the run's outcome."""
     client = g2.Go2rtc(settings)
     result: dict[str, Any] = {"created": 0, "updated": 0, "unchanged": 0, "skipped": 0, "removed": 0, "streams": []}
+    failures: dict[str, dict[str, Any]] = {}  # NMC-VIDEO-2632: recorder -> {"code", "streams", "at"}
+    given_up: set[str] = set()  # recorders whose source failed in a way every camera of them would (see _SOFT_SOURCE_ERRORS)
+
+    def failed(rid: str, code: str, n: int = 1) -> None:
+        f = failures.setdefault(rid, {"code": code, "streams": 0, "at": now_iso()})
+        f["streams"] += n
+        result["skipped"] += n
     from ..recorder_scope import DISABLED
 
     disabled = set(DISABLED)  # CR-024: a disabled recorder's streams leave go2rtc (by exact name) and are not re-created
@@ -364,18 +408,31 @@ def ensure_streams(settings: Settings, conn: sqlite3.Connection, actor: Any | No
                     result[outcome] += 1
                     result["streams"].append(name)
                 continue
-            for profile in ("sub", "main"):
-                name = g2.stream_name(cam["recorder_id"], cam["channel"], profile)
+            rid = cam["recorder_id"]
+            if rid in given_up:
+                failed(rid, failures[rid]["code"], 2)  # NMC-VIDEO-2632: its connection already failed in this run - not asked again
+                continue
+            for i, profile in enumerate(("sub", "main")):
+                name = g2.stream_name(rid, cam["channel"], profile)
                 try:
                     # COLOR-FLAG-2620: the registry codec picks the colour fix's filter (routers/media.py passes the same)
-                    src = (sources.url(rs, cam["recorder_id"], cam["channel"], profile, live_codec.registry_codecs(cam).get(profile)) if vendor_io.handles(rs)
+                    src = (sources.url(rs, rid, cam["channel"], profile, live_codec.registry_codecs(cam).get(profile)) if vendor_io.handles(rs)
                            else g2.hikvision_rtsp_url(rs, cam["channel"], profile))
-                except ApiError:
-                    if rs is settings:
-                        raise  # the first recorder keeps its old behaviour (the error is the run's outcome)
-                    result["skipped"] += 1  # a further recorder without a usable connection: its cameras wait for it
+                except ApiError as exc:
+                    # NMC-VIDEO-2632: counted for this recorder; the run goes on (it used to end here for the first recorder)
+                    if _soft_source_error(exc):
+                        failed(rid, exc.code)
+                        continue
+                    given_up.add(rid)
+                    failed(rid, exc.code, 2 - i)  # this stream and the camera's remaining one
+                    break
+                try:
+                    outcome = ensure(name, src)
+                except ApiError as exc:
+                    if exc.code != "media_error" or not isinstance(exc.details, dict) or exc.details.get("stream") != name:
+                        raise  # go2rtc itself is unavailable: the run's outcome, as before
+                    failed(rid, exc.code)  # go2rtc refused this one stream's source
                     continue
-                outcome = ensure(name, src)
                 result[outcome] += 1
                 result["streams"].append(name)
         listed = listing()
@@ -385,7 +442,9 @@ def ensure_streams(settings: Settings, conn: sqlite3.Connection, actor: Any | No
                 result["removed"] += 1
         foreign = [n for n in listed if not n.startswith(g2.STREAM_PREFIX)]
     result["foreign_streams_untouched"] = len(foreign)
-    if result["created"] or result["updated"] or result["removed"] or reason == "manual":
+    result["failed_recorders"] = {rid: f["code"] for rid, f in sorted(failures.items())}
+    _note_stream_failures(failures, reason)
+    if result["created"] or result["updated"] or result["removed"] or failures or reason == "manual":
         audit(conn, actor=actor, action="media.streams.sync", decision="allowed", resource_type="installation", resource_id="*", request_id=request_id,
               details={**{k: v for k, v in result.items() if k != "streams"}, "reason": reason})
     return result
@@ -466,6 +525,8 @@ def _reset_for_tests() -> None:
     STATE.clear()
     STATE.update(dict(_EMPTY_STATE))
     _PLAN_FAILED.clear()
+    STREAM_FAILURES.clear()
+    _STREAM_FAILURE_LOGGED.clear()
 
 
-register_reset(__name__, ("RECORDER_STATE", "STATE", "_PLAN_FAILED"), _reset_for_tests)  # CR-SINGLETON-RESETS-2460: module-level tables (tests/test_singletons_registered.py)
+register_reset(__name__, ("RECORDER_STATE", "STATE", "_PLAN_FAILED", "STREAM_FAILURES", "_STREAM_FAILURE_LOGGED"), _reset_for_tests)  # CR-SINGLETON-RESETS-2460: module-level tables (tests/test_singletons_registered.py)

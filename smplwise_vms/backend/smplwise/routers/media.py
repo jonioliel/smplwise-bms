@@ -423,8 +423,10 @@ def profile_fallback_details(profile: str, fallback: str | None) -> dict[str, An
 
 
 # WEBRTC-REACH-2590: why a player opened this MSE socket instead of WebRTC - its WebRTC attempt reached no ICE connection in the
-# player's bound (`ice_timeout`), or the tab remembers such a miss and started on MSE (`ice_remembered`). A closed set.
-TRANSPORT_FALLBACKS = ("ice_timeout", "ice_remembered")
+# player's bound (`ice_timeout`), or the tab remembers such a miss and started on MSE (`ice_remembered`). NMC-VIDEO-2632: or go2rtc did
+# not answer the offer within the player's answer bound (`answer_timeout`: the video server was slow to start the stream - not a
+# network fact, so never counted for the "WebRTC from outside" check). A closed set.
+TRANSPORT_FALLBACKS = ("ice_timeout", "ice_remembered", "answer_timeout")
 TRANSPORT_FALLBACK_PATTERN = "^(" + "|".join(TRANSPORT_FALLBACKS) + ")$"
 
 

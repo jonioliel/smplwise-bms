@@ -400,13 +400,46 @@ export function planMseFirst(mode: string, steps: VideoStep[], webrtcDown: boole
   return mode === 'auto' && webrtcDown && steps[0]?.transport === 'webrtc' && steps.some((s) => s.transport === 'mse');
 }
 
+/**
+ * NMC-VIDEO-2632 (field case 12.12): go2rtc answers a WebRTC offer only after it started the camera's stream (an ffmpeg source connects
+ * to the recorder first: 2.4 s median, p90 3.4 s, max 7.2 s at NMC). The ICE bound used to run from before the offer, so the slow answer
+ * ate it and ICE often had 1-2 s left - a site where WebRTC works ended on MSE ("עבר לחלופה") 90 times a day. The wait for the answer
+ * has its own bound now (the installation setting `media.webrtc_answer_s`, 10 s by default, 3..30 like the server), reported as
+ * `answer_timeout`, and the ICE bound and the first-frame cap run from the moment the answer arrived. A WebRTC attempt therefore decides
+ * within answer bound + ICE bound (+ the first-frame cap once connected) - bounded, never open-ended.
+ */
+export const WEBRTC_ANSWER_MS = 10000;
+const WEBRTC_ANSWER_MIN_S = 3;
+const WEBRTC_ANSWER_MAX_S = 30;
+
+/** The answer bound (ms) from the installation setting `media.webrtc_answer_s` (seconds); anything unreadable is the default. */
+export function webrtcAnswerMs(raw: unknown): number {
+  const s = typeof raw === 'number' ? raw : typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : NaN;
+  if (!Number.isFinite(s)) return WEBRTC_ANSWER_MS;
+  return Math.round(Math.min(WEBRTC_ANSWER_MAX_S, Math.max(WEBRTC_ANSWER_MIN_S, s)) * 1000);
+}
+
+type ConnectVerdict = '' | 'answer_timeout' | 'ice_timeout';
+
+/** One look at a WebRTC attempt's connect clock (performance.now() values; `answerAt` 0 = no answer yet; `connectMs` 0 = no ICE bound;
+ * `reached` = a byte arrived or the peer connection reported `connected`): `answer_timeout` when the video server did not answer within
+ * `answerMs` of the offer, `ice_timeout` when it answered but ICE reached nothing within `connectMs` of the answer, '' otherwise. */
+export function connectVerdict(c: { offerAt: number; answerAt: number; now: number; answerMs: number; connectMs: number; reached: boolean }): ConnectVerdict {
+  if (c.reached) return '';
+  if (!(c.answerAt > 0)) return c.now - c.offerAt >= c.answerMs ? 'answer_timeout' : '';
+  return c.connectMs > 0 && c.now - c.answerAt >= c.connectMs ? 'ice_timeout' : '';
+}
+
 /** Why an MSE socket replaces WebRTC, for the live session's audit rows (the socket's `transport_fallback`; routers/media.py):
  * `ice_timeout` - this player's WebRTC attempt reached no ICE connection within its bound; `ice_remembered` - it started on MSE because
- * the tab remembers such a miss; '' - anything else (an explicit MSE choice, a decode failure, a WebRTC socket). */
-export type TransportFallback = '' | 'ice_timeout' | 'ice_remembered';
+ * the tab remembers such a miss; `answer_timeout` (NMC-VIDEO-2632) - the video server did not answer this player's offer within the
+ * answer bound (slow to start the stream: not a network fact, so never the tab memory); '' - anything else (an explicit MSE choice, a
+ * decode failure, a WebRTC socket). */
+export type TransportFallback = '' | 'ice_timeout' | 'ice_remembered' | 'answer_timeout';
 
-export function transportFallbackReason(transport: StepTransport, iceMissed: boolean, onMemory: boolean): TransportFallback {
+export function transportFallbackReason(transport: StepTransport, iceMissed: boolean, onMemory: boolean, answerMissed = false): TransportFallback {
   if (transport !== 'mse') return '';
+  if (answerMissed) return 'answer_timeout';
   if (iceMissed) return 'ice_timeout';
   return onMemory ? 'ice_remembered' : '';
 }

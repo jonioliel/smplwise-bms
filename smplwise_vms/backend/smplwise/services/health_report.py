@@ -368,6 +368,9 @@ def _job_checks(settings: Settings, conn: sqlite3.Connection, ha_only: bool) -> 
                 detail = join(" · ", [detail, t("health.discovery.kept"), t(f"health.video_note.{prob['video']}")])
         checks.append(_check("discovery", t("health.discovery.label"), st, detail, cameras=cams, **extra, **ds))
     if not ha_only:
+        sync = _stream_sync_check(conn)  # NMC-VIDEO-2632
+        if sync is not None:
+            checks.append(sync)
         checks.append(_video_check(settings, conn))
     th = dict(thumbnails.STATE)
     if not ha_only:
@@ -558,6 +561,8 @@ def summary(settings: Settings, conn: sqlite3.Connection) -> dict[str, Any]:
             items.append({"id": "go2rtc", "status": "error", "label": t("health.sum.go2rtc_missing")})
         elif ds.get("streams_last_error") and not media_reach.REACH.unreachable(settings):  # unreachable: the item below says it all
             items.append({"id": "go2rtc", "status": "warn", "label": t("health.sum.go2rtc_sync")})
+        if go2rtc_url(settings) and not media_reach.REACH.unreachable(settings):
+            items += _stream_sync_items(conn)
     else:
         items.append({"id": "nvr", "status": "warn", "label": t("health.sum.nvr_not_set")})
     if media_reach.REACH.unreachable(settings):
@@ -633,6 +638,29 @@ def summary(settings: Settings, conn: sqlite3.Connection) -> dict[str, Any]:
     health_levels.add_levels(items)  # HEALTH-WARN-2620: `level` (ok | warning | error) beside every status
     return {"status": worst, "level": health_levels.level_of(worst), "mode": installation_mode(settings), "items": items, "checked_at": now_iso(),
             "version": __version__, "banner_warnings": health_levels.banner_warnings(conn)}
+
+
+def _stream_failures(conn: sqlite3.Connection) -> list[tuple[str, str, dict[str, Any]]]:
+    """NMC-VIDEO-2632: (recorder id, its saved name or the id, the failure) of every recorder the last complete stream sync could not
+    build streams for (autosync.STREAM_FAILURES; cached state only)."""
+    return [(rid, health_levels.recorder_name(conn, rid) or rid, f) for rid, f in sorted(autosync.STREAM_FAILURES.items())]
+
+
+def _stream_sync_items(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    """NMC-VIDEO-2632: one warning per such recorder (never the top banner by default: HEALTH-WARN-2620) - its existing streams keep
+    playing, only their refresh failed. Each item names its recorder."""
+    return [{"id": f"stream_sync_{rid}", "status": "warn", "label": t("health.sum.streams_recorder", name=name), "recorder_id": rid,
+             "recorder_name": name} for rid, name, _f in _stream_failures(conn)]
+
+
+def _stream_sync_check(conn: sqlite3.Connection) -> dict[str, Any] | None:
+    """NMC-VIDEO-2632: the report's line for the recorders above (None when every recorder was synced)."""
+    failed = _stream_failures(conn)
+    if not failed:
+        return None
+    listed = ", ".join(t("health.stream_sync.item", name=name, n=int(f.get("streams") or 0), code=str(f.get("code"))) for _rid, name, f in failed)
+    return _check("stream_sync", t("health.stream_sync.label"), "warn", t("health.stream_sync.detail", list=listed), degraded=True,
+                  recorders=[{"recorder_id": rid, "code": f.get("code"), "streams": f.get("streams"), "at": f.get("at")} for rid, _n, f in failed])
 
 
 def _recorder_items(settings: Settings, conn: sqlite3.Connection, ing: Any) -> list[dict[str, Any]]:

@@ -88,6 +88,8 @@ class SettingsPatch(BaseModel):
     media_wall_live_per_page: int | None = Field(default=None, ge=0, le=64, alias="media.wall_live_per_page")
     media_wall_stills_above: int | None = Field(default=None, ge=0, le=100, alias="media.wall_stills_above")
     media_video_notices: str | None = Field(default=None, pattern="^(true|false)$", alias="media.video_notices")
+    # NMC-VIDEO-2632: seconds a live player waits for the answer to its WebRTC offer (the ICE bound starts when it arrives)
+    media_webrtc_answer_s: int | None = Field(default=None, ge=3, le=30, alias="media.webrtc_answer_s")
     # HEALTH-GO2RTC-FOLLOWUP-2431: minutes before the "video service unavailable" administrators' notice (1 / 5 / 15 / 30 / 60)
     media_video_notice_after_min: Literal[1, 5, 15, 30, 60] | None = Field(default=None, alias="media.video_notice_after_min")
     # HEALTH-WARN-2620: the non-blocking (orange) health warnings in the top banner too ("false" by default: blocking problems only)
