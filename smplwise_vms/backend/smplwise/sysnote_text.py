@@ -256,7 +256,7 @@ NOTES: dict[str, tuple[str, str]] = {
     # REVIEW-FIXES-2631 (review 2630 M1): the station acknowledged the release, but its relay did not read back at rest
     "door.relay_not_restored": ("הפקודה התקבלה בעמדה, אך הממסר לא נקרא שוב במצב מנוחה: בדקו שהדלת נעולה. זה אינו אישור שהדלת נפתחה בפועל.",
                                 "The station accepted the command, but the relay did not read back at rest: check that the door is locked. "
-                                "This does not confirm that the door actually opened."),
+                                "This is not a confirmation that the door actually opened."),
     # routers/access_control_door.open_from_tile: the devices tile's answer
     "door.tile_sent": ("נשלח. זה אינו אישור שהדלת נפתחה בפועל.", "Sent. This is not a confirmation that the door actually opened."),
 

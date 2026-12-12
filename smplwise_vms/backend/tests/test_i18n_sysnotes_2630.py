@@ -330,6 +330,8 @@ def test_the_door_answer_notes_keep_their_hebrew_and_have_english():
         "received": "WisKey קיבל את הפקודה. זה אינו אישור שהדלת נפתחה בפועל.",
         "accepted": "הפקודה התקבלה בעמדה. זה אינו אישור שהדלת נפתחה בפועל.",
         "completed": "הפקודה התקבלה בעמדה והושלמה: מצב הממסר נקרא לפני הפעימה ואחריה, והממסר חזר למצבו ההתחלתי. זה אינו אישור שהדלת נפתחה בפועל.",
+        # REVIEW-FIXES-2631 M1 (a catalogue note from the start; no older literal)
+        "relay_not_restored": "הפקודה התקבלה בעמדה, אך הממסר לא נקרא שוב במצב מנוחה: בדקו שהדלת נעולה. זה אינו אישור שהדלת נפתחה בפועל.",
     }
     assert set(intercom_sync.RELEASE_NOTES) == set(old)
     for level, text in old.items():
@@ -338,6 +340,7 @@ def test_the_door_answer_notes_keep_their_hebrew_and_have_english():
         en = m.render("en")
         assert en.endswith("This is not a confirmation that the door actually opened.") and en.count("opened") == 1, en
     assert intercom_sync.RELEASE_NOTES["completed"].render("en").startswith("The station accepted the command and it completed")
+    assert intercom_sync.RELEASE_NOTES["relay_not_restored"].render("en").startswith("The station accepted the command, but the relay did not read back at rest")
     assert intercom_sync.release_note({"accepted": True}).render("en").startswith("The station accepted the command.")
     assert note("door.tile_sent") == "נשלח. זה אינו אישור שהדלת נפתחה בפועל." and note("door.tile_sent").render("en").startswith("Sent.")
 
