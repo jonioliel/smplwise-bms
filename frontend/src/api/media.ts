@@ -74,6 +74,8 @@ export interface ProductSettings {
   'media.wall_stills_above'?: number | string;
   /** Owner 2026-10-01: 'true' shows the live player's notes about how it plays (banner, remote-policy hint, "מנגן דרך" line); default 'false'. */
   'media.video_notices'?: 'true' | 'false';
+  /** NMC-VIDEO-2632: seconds a live player waits for the answer to its WebRTC offer (3..30, default 10); its ICE bound starts at the answer. */
+  'media.webrtc_answer_s'?: number | string;
   /** HEALTH-WARN-2620: the non-blocking (orange) health warnings in the top banner too - default off, administrators only */
   'health.banner_warnings'?: 'true' | 'false';
   /** HEALTH-GO2RTC-FOLLOWUP-2431 (owner 11.11): minutes the video service must stay unreachable before the administrators' notice - 1 | 5 | 15 | 30 | 60, default 15. */

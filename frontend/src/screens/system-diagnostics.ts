@@ -19,6 +19,7 @@ import { can, canAnywhere, isApi, nvrLess, onRemote, session, LOCAL_ONLY_GENERIC
 import { getSettings, listSessions, listStreams, patchSettings, streamStateLabel, syncStreams, type AndroidDownloadStatus, type MediaStream, type ProductSettings } from '../api/media';
 import { invalidateSettings, TRANSPORT_DEFAULT, transportLabel } from '../api/prefs';
 import { normalizePolicy, type H265Policy } from '../api/h265-support';
+import { webrtcAnswerMs } from '../api/video-policy'; // NMC-VIDEO-2632: the answer-wait setting, read like the player reads it
 
 /** LIVE-H265-2341: הגדרות › וידאו ומדיה › "קידוד H.265 בדפדפן" (media.h265_policy). */
 const H265_POLICY_OPTIONS: [H265Policy, string][] = [['auto', tr('אוטומטי — ברירת המחדל')], ['sub', tr('תמיד זרם משני')], ['transcode', tr('תמיד תרגום')], ['off', tr('כבוי (הזרם כמו שהוא)')]];
@@ -1294,6 +1295,10 @@ export class SystemDiagnostics extends LitElement {
         <div class="row" data-set-wall-mse-row><span class="lbl">${tr('קיר: מעבר אוטומטי ל־MSE')}<span class="muted">${tr('גם כשנבחר WebRTC בלבד: אריח בקיר או בקיוסק שלא מקבל וידאו ב־WebRTC תוך כמה שניות עובר ל־MSE, והדפדפן זוכר זאת לעשר דקות (אין אריחים תקועים על "מתחבר"). במסך של מצלמה אחת הבחירה נשמרת כמו שהיא')}</span></span>
           <sw-field class="ctl"><select data-set-wall-mse-fallback ?disabled=${!api || !this.canEdit} @change=${(e: Event) => this.set('media.wall_mse_fallback', (e.target as HTMLSelectElement).value as 'true' | 'false')}>
             <option value="true" ?selected=${String(this.value('media.wall_mse_fallback') ?? 'true') !== 'false'}>${tr('פעיל (מומלץ)')}</option><option value="false" ?selected=${String(this.value('media.wall_mse_fallback') ?? 'true') === 'false'}>${tr('כבוי')}</option>
+          </select></sw-field></div>
+        <div class="row" data-set-webrtc-answer-row><span class="lbl">${tr('המתנה לתשובת שרת הווידאו (WebRTC)')}<span class="muted">${tr('כמה שניות נגן ממתין שהשרת יתחיל את הזרם ויענה לפני שהוא עובר ל־MSE. זמן החיבור עצמו נספר רק אחרי התשובה. מומלץ: 10')}</span></span>
+          <sw-field class="ctl"><select data-set-webrtc-answer ?disabled=${!api || !this.canEdit} @change=${(e: Event) => this.set('media.webrtc_answer_s', Number((e.target as HTMLSelectElement).value))}>
+            ${[5, 8, 10, 15, 20, 30].map((n) => html`<option value=${n} ?selected=${webrtcAnswerMs(this.value('media.webrtc_answer_s')) === n * 1000}>${n === 10 ? tr('{n} שניות (מומלץ)', { n }) : tr('{n} שניות', { n })}</option>`)}
           </select></sw-field></div>
         <div class="row"><span class="lbl">${tr('מצלמות בקיר כברירת מחדל')}<span class="muted">${tr('כל דפדפן זוכר את הבחירה האחרונה שלו; זו נקודת הפתיחה. לפי גודל המסך: 42 במסך גדול, 30 במחשב נייד ובטאבלט, 12 בטלפון. מעל מכסת הזרמים החיים האריחים מציגים תמונה מתרעננת')}</span></span>
           <sw-field class="ctl"><select data-set-wall-count ?disabled=${!api || !this.canEdit} @change=${(e: Event) => this.set('ui.wall_count', Number((e.target as HTMLSelectElement).value))}>

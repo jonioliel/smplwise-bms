@@ -18,6 +18,7 @@ import httpx
 import pytest
 
 from smplwise.services import go2rtc as g2
+from smplwise.services import go2rtc_applied
 
 FIX = Path(__file__).parent / "fixtures" / "go2rtc"
 SRC_MAIN = "rtsp://viewer:p%40ss%3Aword@nvr.example.invalid:554/Streaming/Channels/101"
@@ -62,11 +63,11 @@ class FakeGo2rtcServer:
 
 @pytest.fixture(autouse=True)
 def _clean_written():
-    with g2._SOURCE_DIGEST_LOCK:
-        g2._SOURCE_DIGEST.clear()
+    # NMC-VIDEO-2632: the record of written sources moved to services/go2rtc_applied.py (kept across restarts when attached); the
+    # conftest reset puts it back to memory-only and empty, this fixture says so where the tests below rely on it
+    go2rtc_applied._reset_for_tests()
     yield
-    with g2._SOURCE_DIGEST_LOCK:
-        g2._SOURCE_DIGEST.clear()
+    go2rtc_applied._reset_for_tests()
 
 
 def client_for(server: FakeGo2rtcServer) -> g2.Go2rtc:
@@ -179,8 +180,8 @@ def test_compare_source(reported, wanted, verdict):
 def test_the_process_memory_holds_a_digest_never_the_source():
     server = FakeGo2rtcServer({}, redacts=True)
     client_for(server).ensure_stream("smplwise_nvr-1_ch1_main", SRC_MAIN)
-    held = json.dumps(g2._SOURCE_DIGEST)
-    assert "p%40ss" not in held and "nvr.example" not in held and len(g2._SOURCE_DIGEST["smplwise_nvr-1_ch1_main"]) == 64
+    held = json.dumps(go2rtc_applied._DIGESTS)
+    assert "p%40ss" not in held and "nvr.example" not in held and len(go2rtc_applied.recorded("smplwise_nvr-1_ch1_main") or "") == 64
 
 
 # --------------------------------------------------------------------------------------------------------- 2. online / state
@@ -424,7 +425,7 @@ def test_create_stream_guards_and_refusal():
     refusing.handler = lambda request: httpx.Response(400)  # type: ignore[method-assign]
     with pytest.raises(g2.ApiError) as e:
         client_for(refusing).create_stream("smplwise_pb_x_g0", SRC_MAIN)
-    assert e.value.code == "media_error" and "smplwise_pb_x_g0" not in g2._SOURCE_DIGEST
+    assert e.value.code == "media_error" and go2rtc_applied.recorded("smplwise_pb_x_g0") is None
 
 
 # --- F20: the four RTSP addresses with credentials (pinned before the shared builder; a user and a password with @ : / #)

@@ -8,7 +8,7 @@ import './sw-video-service-picker';
 import { productSettings } from '../api/prefs';
 import { PollController } from './poll-controller';
 import { LIVE_ICE_SERVERS } from '../api/ice-servers';
-import { badgeLabel, decodeLadder, FREEZE_FALLBACK_AFTER, FREEZE_POLL_MS, freezeFallback, freezeStep, lanLadder, mainFirst, mseFirst, noteSubDown, nextMseIndex, noteWebrtcUnreachable, noteWebrtcWorked, orderLadder, planMseFirst, rememberStep, rememberedStep, retryIndex, sameStep, subDown, subFallbackStep, transportFallbackReason, undecodableMessage, webrtcConnectBound, webrtcUnreachable, type FreezeMark, type Profile, type StepTransport, type SubFallbackReason, type TransportFallback, type VideoStep } from '../api/video-policy';
+import { badgeLabel, decodeLadder, FREEZE_FALLBACK_AFTER, FREEZE_POLL_MS, freezeFallback, freezeStep, lanLadder, mainFirst, mseFirst, noteSubDown, nextMseIndex, noteWebrtcUnreachable, noteWebrtcWorked, orderLadder, planMseFirst, rememberStep, rememberedStep, retryIndex, sameStep, subDown, subFallbackStep, transportFallbackReason, undecodableMessage, WEBRTC_ANSWER_MS, webrtcAnswerMs, webrtcConnectBound, connectVerdict, webrtcUnreachable, type FreezeMark, type Profile, type StepTransport, type SubFallbackReason, type TransportFallback, type VideoStep } from '../api/video-policy';
 import { frameSaysReplaced, replacedCloseCode } from '../api/socket-replaced';
 import { H265_ALTERNATE_HE, H265_REFUSAL_CLOSE, H265_UNSUPPORTED_HE, h265Param, h265Reaction, h265Support, normalizePolicy, orderForH265, parseServed, servedTag, streamCodec, transcodeCapHe, type H265Policy, type H265Refusal, type ServedStream } from '../api/h265-support';
 import type { CameraEncoding } from '../api/types';
@@ -275,6 +275,17 @@ export class SwLivePlayer extends LitElement {
   private iceMissed = false;
   /** WEBRTC-REACH-2590: why the socket being opened replaces WebRTC (its `transport_fallback`), '' when it does not */
   private transportWhy: TransportFallback = '';
+  /** NMC-VIDEO-2632: the video server did not answer this player's WebRTC offer within `answerMs` (the next MSE socket says so once;
+   * never the tab's "WebRTC unreachable" memory - the network was not tested) */
+  private answerMissed = false;
+  /** NMC-VIDEO-2632: the answer bound (ms) - the installation setting `media.webrtc_answer_s` */
+  private answerMs = WEBRTC_ANSWER_MS;
+  /** NMC-VIDEO-2632: performance.now() when the current WebRTC attempt sent its offer / received the answer (0 = not yet) - the ICE
+   * bound and the first-frame cap run from the answer, the answer bound from the offer */
+  private offerAt = 0;
+  private answerAt = 0;
+  /** NMC-VIDEO-2632: a WebRTC attempt without the first-frame watch arms its media timeout when the answer arrives */
+  private answerArrived?: () => void;
 
   @query('video') private video!: HTMLVideoElement;
   private ws: WebSocket | null = null;
@@ -841,6 +852,7 @@ export class SwLivePlayer extends LitElement {
     void productSettings()
       .then((s) => {
         this.showNotices = s['media.video_notices'] === 'true';
+        this.answerMs = webrtcAnswerMs(s['media.webrtc_answer_s']); // NMC-VIDEO-2632
         const policy = normalizePolicy(s['media.h265_policy']);
         if (policy === this.h265Policy) return;
         this.h265Policy = policy;
@@ -992,6 +1004,7 @@ export class SwLivePlayer extends LitElement {
     this.lastGood = null; // a new camera / profile / choice (or the viewer's own "reconnect"): the plan starts from its top
     this.freezes = 0;
     this.iceMissed = false;
+    this.answerMissed = false;
     this.planWebrtcDown = false;
     this.planWebrtcDown = this.laddered && planMseFirst(this.mode, this.steps(), webrtcUnreachable()); // WEBRTC-REACH-2590
     this.noteSubRemembered();
@@ -1072,7 +1085,7 @@ export class SwLivePlayer extends LitElement {
     // `auto` player of this tab starts on MSE until the memory expires), and this camera is not pinned to MSE for a day
     if (!decode && this.mode === 'auto' && this.chain[this.chainIndex]?.transport === 'webrtc') {
       this.chainConnectFailed = true;
-      noteWebrtcUnreachable();
+      if (!this.answerMissed) noteWebrtcUnreachable(); // NMC-VIDEO-2632: a late answer is the video server's, not the network's
     }
     if (this.chainRemembered && this.chainIndex === 0) rememberStep(this.cameraId, this.profile, this.mode, null);
     this.chainRemembered = false;
@@ -1171,8 +1184,9 @@ export class SwLivePlayer extends LitElement {
     this.lastPreferMse = mseNow;
     // WEBRTC-REACH-2590: an MSE socket that replaces WebRTC says why (an ICE miss of this player once, then the tab's memory)
     const opens: StepTransport = step?.transport ?? (mseNow || this.mode === 'mse' ? 'mse' : 'webrtc');
-    this.transportWhy = this.wsUrl ? '' : transportFallbackReason(opens, this.iceMissed, this.mode === 'auto' && webrtcUnreachable());
+    this.transportWhy = this.wsUrl ? '' : transportFallbackReason(opens, this.iceMissed, this.mode === 'auto' && webrtcUnreachable(), this.answerMissed);
     if (this.transportWhy === 'ice_timeout') this.iceMissed = false; // counted once; a later MSE socket of this walk is remembered
+    this.answerMissed = false; // NMC-VIDEO-2632: one attempt's fact - said by this socket at most, never carried further
     let ws: WebSocket;
     try {
       ws = new WebSocket(this.wsUrl || (this.livePath && !this.cameraId ? relayWsUrl(this.livePath, this.transportWhy) : liveWsUrl(this.cameraId, this.effectiveProfile, this.h265Flag(opens), this.subFellBack ? this.fallbackWhy || 'sub_error' : '', this.transportWhy)));
@@ -1458,8 +1472,9 @@ export class SwLivePlayer extends LitElement {
     // VIDEO-SUB-FALLBACK-2402: the sub stream gives nothing on this transport: its main twin first (never another transport for it)
     if (!decode && (this.failKind === 'sub_no_media' || this.failKind === 'sub_error') && this.trySubFallback()) return;
     if (decode) this.decodeFailed = true; // proven by the statistics (bytes, no frames), not merely "connected"
-    // WEBRTC-REACH-2590: ICE never connected - a fact of the network, not of the profile: the plan's next MSE step, no second WebRTC wait
-    const mse = !decode && this.iceMissed ? nextMseIndex(this.steps(), this.step) : -1;
+    // WEBRTC-REACH-2590: ICE never connected - a fact of the network, not of the profile: the plan's next MSE step, no second WebRTC wait.
+    // NMC-VIDEO-2632: the same when the video server did not answer in time (another WebRTC step would wait for it again)
+    const mse = !decode && (this.iceMissed || this.answerMissed) ? nextMseIndex(this.steps(), this.step) : -1;
     if (mse > 0) {
       this.step = mse;
       this.connect();
@@ -1496,6 +1511,9 @@ export class SwLivePlayer extends LitElement {
     this.triedWebrtc = true;
     this.transport = 'webrtc';
     this.webrtcConnected = false;
+    this.offerAt = 0;
+    this.answerAt = 0;
+    this.answerArrived = undefined;
     const gen = this.generation;
     let pc: RTCPeerConnection;
     try {
@@ -1527,13 +1545,15 @@ export class SwLivePlayer extends LitElement {
     };
     pc.addTransceiver('video', { direction: 'recvonly' });
     pc.addTransceiver('audio', { direction: 'recvonly' });
-    const started = performance.now();
     try {
       const offer = await pc.createOffer();
       if (gen !== this.generation) return; // torn down (another camera, profile or step) while awaiting: never send a stale offer
       await pc.setLocalDescription(offer);
       if (gen !== this.generation) return;
       this.send({ type: 'webrtc/offer', value: offer.sdp });
+      // NMC-VIDEO-2632: the clocks start here - the answer bound now, the ICE bound and the first-frame cap once the answer arrived
+      // (they ran from before the offer, so go2rtc's start of the stream ate the ICE bound: 90 needless MSE fallbacks a day at NMC)
+      this.offerAt = performance.now();
     } catch {
       if (gen !== this.generation) return;
       this.webrtcFailed(tr('WebRTC לא נתמך בדפדפן'));
@@ -1543,17 +1563,27 @@ export class SwLivePlayer extends LitElement {
     // every `auto` attempt is watched (the connect bound applies to a chain-less HA camera too); `webrtc` without a chain
     // keeps the fixed timeout below
     if (this.laddered || this.lanChained || this.mode === 'auto') {
-      this.watchFirstFrame(gen, pc, started);
+      this.watchFirstFrame(gen, pc);
       return;
     }
+    // NMC-VIDEO-2632: first the answer bound; WEBRTC_TIMEOUT_MS runs from the answer
     this.timer = window.setTimeout(() => {
-      if (this.status === 'playing') return;
-      // Connected but nothing rendered: the browser cannot decode this stream over RTP (e.g. H.264 Main/High
-      // 2560×1440 from the NVR main profile) — MSE plays the same stream. Not connected: UDP is blocked.
-      const connected = this.pc?.connectionState === 'connected';
-      if (connected) this.webrtcConnected = true;
-      this.webrtcFailed(connected ? tr('WebRTC התחבר אך הדפדפן לא מפענח את הזרם הזה — בחר MSE או אוטומטי') : tr('WebRTC לא התחבר (UDP חסום?)'));
-    }, WEBRTC_TIMEOUT_MS);
+      if (gen !== this.generation || this.status === 'playing' || this.answerAt > 0) return;
+      this.answerArrived = undefined;
+      this.answerMissed = true;
+      this.webrtcFailed(tr('שרת הווידאו לא ענה בזמן'));
+    }, this.answerMs);
+    this.answerArrived = () => {
+      window.clearTimeout(this.timer);
+      this.timer = window.setTimeout(() => {
+        if (gen !== this.generation || this.status === 'playing') return;
+        // Connected but nothing rendered: the browser cannot decode this stream over RTP (e.g. H.264 Main/High
+        // 2560×1440 from the NVR main profile) — MSE plays the same stream. Not connected: UDP is blocked.
+        const connected = this.pc?.connectionState === 'connected';
+        if (connected) this.webrtcConnected = true;
+        this.webrtcFailed(connected ? tr('WebRTC התחבר אך הדפדפן לא מפענח את הזרם הזה — בחר MSE או אוטומטי') : tr('WebRTC לא התחבר (UDP חסום?)'));
+      }, WEBRTC_TIMEOUT_MS);
+    };
   }
 
   /**
@@ -1567,10 +1597,12 @@ export class SwLivePlayer extends LitElement {
    *  - frames decoded → WebRTC works: never a failure, even before the `playing` event (a deferred autoplay);
    *  - the tab is hidden → no judgement; the clock restarts when it is visible again (the listener, or a tick that
    *    sees the tab visible after a gap longer than three poll intervals - JS frozen in the background);
+   *  - NMC-VIDEO-2632: until the video server answered the offer only the answer bound runs (`answerMs` from the offer:
+   *    `answer_timeout`); the ICE bound and the first-frame cap run from the answer's arrival;
    *  - a browser without the framesDecoded counter: a <video> with a current frame counts as decoding, otherwise the
    *    cap decides.
    */
-  private watchFirstFrame(gen: number, pc: RTCPeerConnection, started: number) {
+  private watchFirstFrame(gen: number, pc: RTCPeerConnection) {
     this.stopFirstFrameWatch?.();
     // LAN / Ingress keeps its shorter first-frame bound (no mobile link to wait for); a stream whose bytes arrive
     // undecoded is judged by the decode grace on both channels
@@ -1583,10 +1615,15 @@ export class SwLivePlayer extends LitElement {
     const connectCap = wallRemote ? WEBRTC_CONNECT_WALL_REMOTE_MS : webrtcConnectBound(this.mode, this.laddered, this.laddered ? this.steps().slice(this.step + 1) : [], WEBRTC_CONNECT_MS);
     let firstBytesAt = 0;
     let lastTickAt = performance.now();
+    // NMC-VIDEO-2632: the answer bound runs from the offer; `started` (the ICE bound and the first-frame cap) from the answer - 0 until then
+    let offerAt = this.offerAt || lastTickAt;
+    let started = 0;
     // re-review: a background tab defers play() and throttles timers - no judgement while hidden, and a fresh clock
     // (the monotonic performance.now(), not the wall clock) once the tab is visible again
     const restart = () => {
-      started = performance.now();
+      const now = performance.now();
+      offerAt = now;
+      if (started) started = now;
       firstBytesAt = 0;
     };
     const onVisibility = () => {
@@ -1644,8 +1681,21 @@ export class SwLivePlayer extends LitElement {
       }
       const now = performance.now();
       if (bytes > 0 && !firstBytesAt) firstBytesAt = now;
-      // no ICE connection and no byte within the connect bound: WebRTC is unreachable from here - MSE, now
-      if (connectCap && now - started >= connectCap && bytes <= 0 && pc.connectionState !== 'connected' && !this.webrtcConnected) {
+      const reached = bytes > 0 || pc.connectionState === 'connected' || this.webrtcConnected;
+      if (!started && this.answerAt > 0) started = Math.max(this.answerAt, offerAt); // a restart after the answer counts from the restart
+      if (!started && !reached) {
+        // NMC-VIDEO-2632: no answer yet - the video server is still starting the stream; only the answer bound decides
+        if (connectVerdict({ offerAt, answerAt: 0, now, answerMs: this.answerMs, connectMs: connectCap, reached }) === 'answer_timeout') {
+          stop();
+          this.answerMissed = true; // the MSE socket that follows says so; never the tab memory (the network was not tested)
+          this.webrtcFailed(tr('שרת הווידאו לא ענה בזמן'));
+          return;
+        }
+        return rearm();
+      }
+      if (!started) started = now; // media without an answer seen (a browser quirk): judge from here
+      // no ICE connection and no byte within the connect bound (from the answer): WebRTC is unreachable from here - MSE, now
+      if (connectVerdict({ offerAt, answerAt: started, now, answerMs: this.answerMs, connectMs: connectCap, reached }) === 'ice_timeout') {
         stop();
         this.iceMissed = true; // WEBRTC-REACH-2590: the MSE socket that follows says so (audit)
         // the LAN chain and a chain-less player note it on their own paths; a remote plan (a wall tile's included) here. The
@@ -1725,7 +1775,8 @@ export class SwLivePlayer extends LitElement {
       return;
     }
     if (this.mode === 'auto') {
-      if (!decode) noteWebrtcUnreachable(); // never connected: a network fact this tab's next `auto` players act on
+      // never connected: a network fact this tab's next `auto` players act on - unless the video server did not answer (NMC-VIDEO-2632)
+      if (!decode && !this.answerMissed) noteWebrtcUnreachable();
       // Fresh socket for MSE so go2rtc does not keep a dead WebRTC consumer on the old one.
       this.disconnect();
       this.connect(true);
@@ -1844,6 +1895,12 @@ export class SwLivePlayer extends LitElement {
     }
     switch (msg.type) {
       case 'webrtc/answer':
+        if (this.pc && this.transport === 'webrtc' && !this.answerAt) {
+          this.answerAt = performance.now(); // NMC-VIDEO-2632: the ICE bound and the first-frame cap start now
+          const armed = this.answerArrived;
+          this.answerArrived = undefined;
+          armed?.();
+        }
         void this.pc?.setRemoteDescription({ type: 'answer', sdp: msg.value ?? '' }).catch(() => this.webrtcFailed(tr('WebRTC: תשובה לא תקינה')));
         break;
       case 'webrtc/candidate':

@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-12T11:58:43.873445+00:00
+Generated: 2026-12-12T18:19:33.711991+00:00
 
-Tasks: 930 | Requirements: 1044 | Tests: 1061 | Screens: 32
+Tasks: 931 | Requirements: 1045 | Tests: 1062 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,13 +13,13 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 540
 - IN_PROGRESS: 7
-- REVIEW: 347
+- REVIEW: 348
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 35
-- V1: 835
+- V1: 836
 - V2: 29
 - V3: 3
 
@@ -985,3 +985,4 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [GATE-FLAKES-2640](tasks/GATE-FLAKES-2640.md) | V1 | REVIEW | Gate flakes: the repeat offenders of the 2.59-2.63 gates fixed at the cause (2.63.x row) | — |
 | [AKUVOX-CONTRACT-2631](tasks/AKUVOX-CONTRACT-2631.md) | V1 | REVIEW | Arx's reading of WisKey's Akuvox door-release answer aligned with WisKey's contract of 12.12: a missing relay sample neutral, the twelve pre-send codes worded | AKUVOX-UNLOCK-2621, REVIEW-FIXES-2631 |
 | [CAMGEAR-2631](tasks/CAMGEAR-2631.md) | V1 | REVIEW | CAMGEAR-2631 - the single-camera screen froze on Provision-ISR recorder cameras (gear, quality, day timeline): a recorder clock label is never used as a time zone | — |
+| [NMC-VIDEO-2632](tasks/NMC-VIDEO-2632.md) | V1 | REVIEW | NMC live video: WebRTC answer bound, per-recorder stream sync, no needless go2rtc rewrites | — |

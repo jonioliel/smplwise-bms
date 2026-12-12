@@ -94,6 +94,11 @@ TEXTS: dict[str, tuple[str, str]] = {
     # jobs
     "discovery.label": ("גילוי מצלמות מה־NVR", "Camera discovery from the NVR"),
     "discovery.detail": ("{cameras} מצלמות רשומות · {age} · כל {every} דק׳{error}", "{cameras} cameras registered · {age} · every {every} min{error}"),
+    # NMC-VIDEO-2632: a recorder whose live streams the periodic sync could not build (the other recorders were synced) - a warning
+    "stream_sync.label": ("סנכרון זרמי הווידאו לפי מקליט", "Video stream sync per recorder"),
+    "stream_sync.detail": ("לא עודכנו: {list} · שאר המקליטים סונכרנו; הזרמים הקיימים ממשיכים לפעול",
+                           "Not updated: {list} · the other recorders were synced; the existing streams keep working"),
+    "stream_sync.item": ("{name} ({n} זרמים, {code})", "{name} ({n} streams, {code})"),
     "thumbs.label": ("תמונות אירועים (ffmpeg)", "Event pictures (ffmpeg)"),
     "thumbs.last": (" · אחרונה: {error}", " · last: {error}"),
     "thumbs.detail": ("{generated} נוצרו · {failed} נכשלו · {queued} בתור{last}", "{generated} created · {failed} failed · {queued} queued{last}"),
@@ -181,6 +186,8 @@ TEXTS: dict[str, tuple[str, str]] = {
     "sum.go2rtc_missing": ("שרת המדיה (go2rtc) לא הוגדר — אין וידאו חי ואין ניגון הקלטות; התקנה עם NVR אינה נתמכת בלעדיו",
                            "The media server (go2rtc) is not set — no live video and no playback; an installation with an NVR is not supported without it"),
     "sum.go2rtc_sync": ("סנכרון הזרמים ל־go2rtc נכשל", "Syncing the streams to go2rtc failed"),
+    "sum.streams_recorder": ("זרמי הווידאו של המקליט {name} לא עודכנו בסנכרון האחרון; הזרמים הקיימים ממשיכים לפעול",
+                             "The video streams of recorder {name} were not updated by the last sync; the existing streams keep working"),
     "sum.nvr_not_set": ("ה־NVR לא הוגדר", "The NVR is not set"),
     "sum.video_service": ("שירות הווידאו לא זמין — אין וידאו חי ואין ניגון הקלטות", "The video service is unavailable — no live video and no playback"),
     "sum.ha_forbidden": ("תשתית המערכת דחתה את הרשאת הגישה של התוסף — מצבי התקנים אינם מתעדכנים ופקודות לא יישלחו עד לחידוש ההרשאה",
