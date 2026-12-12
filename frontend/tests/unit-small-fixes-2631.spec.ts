@@ -22,7 +22,8 @@ const apiErr = (status: number, code: string, details: Record<string, unknown> =
   new ApiError(status, { code, user_message: `msg ${code}`, retryable: false, correlation_id: '', details });
 
 test('a door level as the dialog\'s outcome: done only for completed / accepted, received neutral, unknown amber, a refusal an error', () => {
-  const all: Record<DoorOutcome, DeviceOutcome> = { completed: 'done', accepted: 'done', received: 'sent', unknown: 'unknown', refused: 'error', not_sent: 'error' };
+  // relay_not_restored: REVIEW-FIXES-2631 M1 (amber on every door surface), merged with this row in RELEASE-2631-ALL
+  const all: Record<DoorOutcome, DeviceOutcome> = { completed: 'done', accepted: 'done', received: 'sent', relay_not_restored: 'unknown', unknown: 'unknown', refused: 'error', not_sent: 'error' };
   for (const [outcome, want] of Object.entries(all) as [DoorOutcome, DeviceOutcome][]) expect(doorStepOutcome(outcome), outcome).toBe(want);
 });
 
@@ -36,7 +37,7 @@ test('every vector of the 2621 fixture through the tile record: the success mark
     expect(door, name).not.toBeNull();
     const o = doorStepOutcome(door!.outcome);
     if (door!.outcome === 'received') received += 1;
-    expect(o, name).toBe(door!.outcome === 'received' ? 'sent' : 'done');
+    expect(o, name).toBe(door!.outcome === 'received' ? 'sent' : door!.outcome === 'relay_not_restored' ? 'unknown' : 'done');
     expect(o === 'done', name).toBe(door!.tone === 'ok'); // the success mark exactly where the shared tone is the success one
   }
   expect(received).toBeGreaterThanOrEqual(1); // the fixture carries a "received" answer (2621 review H1: no acknowledgement)

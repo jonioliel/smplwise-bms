@@ -25,7 +25,9 @@ export function recordOutcome(r: Pick<HaActionRecord, 'status'>): DeviceOutcome 
 }
 
 /** SMALL-FIXES-2631: a door's result (api/door-result.ts `DoorResult.outcome`) as the dialog's outcome - the success mark only for
- * `completed` / `accepted`; `received` neutral; `unknown` amber; a refusal or "not sent" an error. */
+ * `completed` / `accepted`; `received` neutral; `unknown` amber; a refusal or "not sent" an error. REVIEW-FIXES-2631 M1 (merged in
+ * RELEASE-2631-ALL): `relay_not_restored` (the station acknowledged, the relay did not read back at rest) is amber on every door surface,
+ * so here the amber step too, with the door's own words ("... בדקו שהדלת נעולה") - never the success mark, never a red refusal. */
 export function doorStepOutcome(outcome: DoorOutcome): DeviceOutcome {
   switch (outcome) {
     case 'completed':
@@ -34,6 +36,7 @@ export function doorStepOutcome(outcome: DoorOutcome): DeviceOutcome {
     case 'received':
       return 'sent';
     case 'unknown':
+    case 'relay_not_restored':
       return 'unknown';
     default:
       return 'error'; // refused / not_sent
