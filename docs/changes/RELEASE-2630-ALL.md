@@ -389,6 +389,42 @@ available: 3 backend shard(s) x 2983 MB + 1200 MB reserve + 400 MB /dev/shm + 20
 Playwright worker slots (1000 MB each); the cap rises as shards end". Disk 66 GB free (71 % used). Log
 `~/smplwise-results/gate2_2630_run2630r4.log`; memory log `~/work/memwatch2630r4.sh` -> `~/smplwise-results/memwatch_2630r4.log`.
 
+### 6.9 Gate run 2630r4 result: PASS - 2.63.0 is published (owner pre-approval)
+
+Verdict **PASS** (engine verdict pass, tier L, full; wall 163 min; engine 07:25:30-10:09:03 UTC, i.e. 09:25-12:09 local): 0 hard
+failures, 0 test failures, 0 quarantined failures, 7 flaky (failed once, passed alone). Report
+`~/smplwise-results/gate_release-2630-all_e17838031.md` (+ `.json`, `.gate2.md`).
+
+| lane | passed / failed | flaky |
+|------|-----------------|-------|
+| requirements, tsc, build, fe_static (3), release_check, addon_build | all pass | 0 |
+| backend lint (ruff F) | 0 findings | - |
+| backend (3 shards) | 48,704 / 0 | 4 |
+| preview | 28,563 / 0 | 1 |
+| dev | 1,177 / 0 | 0 |
+| fixture | 324 / 0 | 0 |
+| visual | 72 / 0 | 0 |
+| pixel | 524 / 0 | 2 |
+
+Flaky, each green when re-run alone: preview `evidence-wiskey-people-native.spec.ts:100 [desktop]` (every server-side filter becomes a
+query parameter); pixel `pixel-home-next-2500.spec.ts:62 [desktop]` (wall notice board, all dark - the PIXEL-NOTICE-DARK-2631 case: it
+went red once in the pool and passed alone, so it counts as flaky and the quarantine did not decide the verdict) and
+`pixel-mb-filter-2520.spec.ts:30 [desktop]` (home notice board on tower B dark - also flaky in 2630r3); backend
+`test_gate_speed.py::test_plan_runs_nothing_and_prints_both_schedules` and `test_presence.py::test_config_and_people_answer_while_the_write_lock_is_held`
+(both also flaky in 2630r3), `test_notify_channels.py::test_rule_alerts_are_notifications_folded_and_acknowledged_both_ways`,
+`test_adoptr6_295.py::test_wr6_01_a_previous_receipt_is_never_the_receipt_of_a_later_local_mismatch[first0-result]`. The
+header-order M3 case (HEADER-ORDER-WARMUP-2631) did not go red: the spec ran on the preview lane. Quarantine list at the verdict: 2
+active, 0 expired, 0 invalid (both entries expire 2026-12-18; the 2.63.1 train carries both tickets).
+
+Memory (environment, not product): memwatch minimum 1,341 MB available at 08:00:55 UTC (while the three backend shards ran), 17 samples
+under 3 GB, swap at most ~1.1 GB, no OOM (kernel log clean); the memory guard held new Playwright jobs several times and each resumed
+within 90 s. Backend shards ended ~08:12 UTC; the pool ran at 10 of 10 slots after that.
+
+Publish (pre-approved by the owner after a green full gate; no HA restart, no lab/NMC install): annotated tag `v2.63.0` on this
+commit (a docs-only commit on top of the gated `e17838031`, as in 2.62.0), merge into `main` (`merge: release 2.63.0 (v2.63.0) into
+main`), refresh of the `addon` branch from the tag (`smplwise_vms` + `repository.yaml`, no `.map` files), `~/gate_clean.sh`, and the
+WisKey INBOX line `arx-2.63.0-released` (kind `arx-release`). The WisKey bundle (WISKEY-BUNDLE-2631) is not in 2.63.0.
+
 ## 7. NOT_RUN
 
 - On the PC: the full backend suite (only section 4's files), the full unit lane (only the rows' unit specs and the i18n units),
