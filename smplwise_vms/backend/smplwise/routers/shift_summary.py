@@ -6,7 +6,10 @@
 * `GET /reports/shift/status` - whether the part is on and the caller may open it (drives navigation only; computes nothing, no audit row).
 * `PUT /reports/shift/status` - turn the part on or off (`system.configure`; audited).
 
-Nothing here sends anything anywhere: delivery (a scheduled push or WhatsApp text) is a later slice."""
+Nothing here sends anything anywhere: delivery (a scheduled push or WhatsApp text) is a later slice.
+
+SHIFT-HANDOVER-2640: the answers are wire-modelled (smplwise/wire/shift_summary.py) and the summary is written in the reader's interface
+language (`ui.lang`; Hebrew without one). The shift handover (routers/shift_handover.py) rides on the same switch and permission."""
 from __future__ import annotations
 
 import sqlite3
@@ -20,8 +23,11 @@ from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn
 from ..db import get_setting, set_setting
 from ..errors import ApiError, not_found
+from ..i18n import lang_of
 from ..rbac import INSTALLATION, Principal, authorize, permissions_anywhere, require
 from ..services import shift_summary as svc
+from ..wire import shift_summary as W
+from ..wire import wire
 
 router = APIRouter()
 
@@ -44,7 +50,7 @@ def switch_on(conn: sqlite3.Connection) -> bool:
         return False
 
 
-@router.get("/reports/shift/status")
+@router.get("/reports/shift/status", **wire(W.ShiftSummaryStatus))
 def status(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     on = switch_on(conn)
     return {"enabled": on, "available": on and PERMISSION in set(permissions_anywhere(conn, principal)),
@@ -56,7 +62,7 @@ class StatusIn(BaseModel):
     enabled: bool
 
 
-@router.put("/reports/shift/status")
+@router.put("/reports/shift/status", **wire(W.ShiftSummarySwitch))
 def put_status(body: StatusIn, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """Turn the shift summary on or off (system.configure, installation)."""
     require(conn, principal, CONFIGURE, INSTALLATION)
@@ -67,7 +73,7 @@ def put_status(body: StatusIn, principal: Principal = Depends(current_principal)
     return {"enabled": body.enabled}
 
 
-@router.get("/reports/shift")
+@router.get("/reports/shift", **wire(W.ShiftSummary))
 def shift(range: Literal["8h", "12h", "24h", "custom"] = "24h", start: str | None = Query(None, alias="from", max_length=40),  # noqa: A002
           end: str | None = Query(None, alias="to", max_length=40), principal: Principal = Depends(current_principal_ro),
           conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
@@ -80,7 +86,7 @@ def shift(range: Literal["8h", "12h", "24h", "custom"] = "24h", start: str | Non
         lo, hi = svc.parse_window(range, start, end, now_ts())
     except svc.WindowError as e:
         raise ApiError(422, "validation", MESSAGE["he"], details={"fields": [str(e)], "message_en": MESSAGE["en"]}) from None
-    model = svc.build(conn, principal, lo, hi)
+    model = svc.build(conn, principal, lo, hi, lang_of(conn, principal))
     audit(conn, actor=principal, action="reports.shift.read", decision="allowed", resource_type="shift_summary", resource_id=range,
           details=svc.audit_details(model))
     return model

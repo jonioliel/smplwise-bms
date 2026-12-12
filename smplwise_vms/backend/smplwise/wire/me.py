@@ -50,6 +50,7 @@ class MeModules(WireModel):
     tickets_long_press: Literal["sheet", "menu"]
     incidents: bool
     announce: bool
+    shift: bool  # SHIFT-HANDOVER-2640: the shift summary and handover switch
 
 
 class MeWall(WireModel):

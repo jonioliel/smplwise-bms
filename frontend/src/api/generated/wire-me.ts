@@ -114,6 +114,7 @@ export interface MeModules {
   tickets_long_press: "menu" | "sheet";
   incidents: boolean;
   announce: boolean;
+  shift: boolean;
 }
 
 /** CR-READY96: the last recorded readiness score (services/readiness.chip). */
