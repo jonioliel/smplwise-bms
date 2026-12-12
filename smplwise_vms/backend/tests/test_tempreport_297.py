@@ -11,6 +11,7 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import json
+import re
 
 import pytest
 from conftest import as_user, bind
@@ -268,7 +269,12 @@ def test_the_audit_row_names_sender_recipient_and_time_but_never_the_number_or_t
         everything = json.dumps([dict(r) for r in conn.execute("SELECT * FROM audit_log").fetchall()], default=str)
         opens = conn.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'report.document.open' AND resource_id = ?", (a["resource_id"],)).fetchone()[0]
     assert opens == 1, "each download is audited and counted"
-    assert token not in everything and PHONE_DIGITS not in everything and "0191" not in everything and "/support/#d." not in everything
+    assert token not in everything and PHONE_DIGITS not in everything and "/support/#d." not in everything
+    # GATE-FLAKES-2640: the number's last four digits are looked for outside the random hex identifiers (row, binding, building and
+    # request ids): nightly 12-12 failed on "0191" inside the building id "2c5aca0191b4590b" (each 16-hex id holds a given 4-digit
+    # string with p ~ 13/65536, and the log carries dozens of them). The number itself is kept, so "972505550191" is still a hit.
+    scrubbed = re.sub(r"(?<![0-9A-Za-z])[0-9a-f]{12,64}(?![0-9A-Za-z])", lambda m: m.group(0) if m.group(0) == PHONE_DIGITS else "<id>", everything)
+    assert "0191" not in scrubbed, "no fragment of the number: " + scrubbed[max(0, scrubbed.find("0191") - 80):scrubbed.find("0191") + 20]
 
 
 # ---------------------------------------------------------------- the text
