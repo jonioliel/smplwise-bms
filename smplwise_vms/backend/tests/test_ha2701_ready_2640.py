@@ -103,7 +103,9 @@ def wiskey_at(tmp_path, monkeypatch):
 
 
 def test_no_item_when_everything_fits(settings, wiskey_at):
-    wiskey_at({"version": "2.0.1", "requirements": WISKEY_REQS}, "2026.12.2")
+    wiskey_at({"version": "2.0.2", "requirements": ["cryptography>=48.0.1,<52", "aiohttp>=3.9"]}, "2026.12.2")  # a fixed manifest
+    assert health_report._wiskey_requirements_check(settings) is None
+    wiskey_at(None, "2027.1.0")
     assert health_report._wiskey_requirements_check(settings) is None
 
 
@@ -127,7 +129,7 @@ def test_orange_warning_in_both_languages_when_the_ceiling_is_below_the_core_pin
     health_levels.add_levels([check])
     assert check["level"] == "warning", "orange, never red: nothing is broken until the upgrade"
     assert check["meta"]["conflicts"] == [{"package": "cryptography", "requirement": "cryptography>=48.0.1,<51", "pin": "51.0.1"}]
-    assert check["meta"]["ha_version"] == "2027.1.0" and check["meta"]["wiskey_version"] == "2.0.1-rc.10"
+    assert check["meta"]["ha_version"] == "2027.1.0" and check["meta"]["wiskey_version"] == "2.0.1-rc.10" and check["meta"]["when"] == "now"
     he, en = str(check["detail"]), localize(check["detail"], "en")
     assert "WisKey" in he and "cryptography" in he and "51.0.1" in he and "חבילת WisKey חדשה" in he
     assert "WisKey" in en and "cryptography" in en and "51.0.1" in en and "newer WisKey package" in en
@@ -154,7 +156,7 @@ def test_the_report_carries_the_item(client, settings, wiskey_at):
 
 def test_every_new_text_has_both_languages_with_the_same_slots():
     keys = [k for k in CATALOGUE if k.startswith("health.wiskey_req.")]
-    assert len(keys) == 4, keys  # label, meaning, item, action
+    assert len(keys) == 5, keys  # label, meaning, item, action, next_meaning
     for k in keys:
         he, en = CATALOGUE[k]["he"], CATALOGUE[k]["en"]
         assert re.search(f"[{HEB}]", he), k
@@ -203,3 +205,57 @@ def test_code_is_registered_and_counted(autos_app):
     assert body["counts"]["trigger_behavior_legacy"] == before + 1
     hit = next(i for i in body["items"] if i["id"] == "1727000000002")
     assert hit["name"] and any(x["code"] == "trigger_behavior_legacy" and x["behavior"] == "any" for x in hit["issues"])
+
+
+# ------------------------------------------------------------------------------------------------ the advance warning (before the upgrade)
+
+def test_core_pins_record_their_source_and_the_day_they_were_read():
+    assert ha_requirements.CORE_PINS and all(p.source and re.fullmatch(r"\d{4}-\d{2}-\d{2}", p.read_on) for p in ha_requirements.CORE_PINS)
+    new = next(p for p in ha_requirements.CORE_PINS if p.floor == (2027, 1, 0))
+    assert new.pins == {"cryptography": "51.0.1"} and "dev" in new.source and new.read_on == "2026-12-11"
+
+
+@pytest.mark.parametrize("ha, expect", [
+    ("2026.12.2", "2027.1"), ("2026.12.0", "2027.1"), ("2026.11.3", "2027.1"),   # older than the first pin: the next one still breaks
+    ("2027.1.0", None), ("2027.1.0b0", None), ("2027.2.1", None),               # already there (the running rule speaks) or past the known pins
+    (None, None), ("weird", None)])
+def test_advance_conflicts_name_the_next_breaking_version(ha, expect):
+    got = ha_requirements.advance_conflicts(WISKEY_REQS, ha)
+    assert (got["version"] if got else None) == expect, got
+    if got:
+        assert got["conflicts"] == [{"package": "cryptography", "requirement": "cryptography>=48.0.1,<51", "pin": "51.0.1"}]
+
+
+def test_advance_is_silent_for_a_fixed_manifest():
+    assert ha_requirements.advance_conflicts(["cryptography>=48.0.1,<52"], "2026.12.2") is None
+    assert ha_requirements.advance_conflicts(["cryptography>=48.0.1"], "2026.12.2") is None
+    assert ha_requirements.advance_conflicts(None, "2026.12.2") is None
+
+
+def test_health_advance_warning_before_the_upgrade(settings, wiskey_at):
+    wiskey_at({"version": "2.0.1-rc.10", "requirements": WISKEY_REQS}, "2026.12.2")
+    check = health_report._wiskey_requirements_check(settings)
+    assert check is not None and check["id"] == "wiskey_requirements" and check["status"] == "warn"
+    assert check["meta"]["when"] == "next" and check["meta"]["next_version"] == "2027.1" and check["meta"]["ha_version"] == "2026.12.2"
+    assert check["meta"]["conflicts"] == [{"package": "cryptography", "requirement": "cryptography>=48.0.1,<51", "pin": "51.0.1"}]
+    he, en = str(check["detail"]), localize(check["detail"], "en")
+    assert "גרסת Home Assistant הבאה (2027.1) לא תטען את רכיב WisKey המותקן. לא לשדרג עד שתותקן גרסת WisKey מעודכנת." in he
+    assert "The next Home Assistant version (2027.1) will not load the installed WisKey component. Do not upgrade until an updated WisKey version is installed." in en
+    assert not re.search(f"[{HEB}]", en), en
+
+
+def test_running_version_item_wins_when_both_apply(settings, wiskey_at):
+    wiskey_at({"version": "2.0.1-rc.10", "requirements": WISKEY_REQS}, "2027.1.0")
+    check = health_report._wiskey_requirements_check(settings)
+    assert check["meta"]["when"] == "now" and "next_version" not in check["meta"]
+    assert "הבאה" not in str(check["detail"])
+
+
+def test_advance_item_is_report_only_in_the_access_module(client, settings, wiskey_at):
+    client.get("/api/v1/me")
+    wiskey_at({"version": "2.0.1-rc.10", "requirements": WISKEY_REQS}, "2026.12.2")
+    report = client.get("/api/v1/health/report").json()
+    check = next(c for c in report["checks"] if c["id"] == "wiskey_requirements")
+    assert (check["status"], check["level"], check["meta"]["when"]) == ("warn", "warning", "next")
+    summ = client.get("/api/v1/health/summary").json()
+    assert not any(i["id"] == "wiskey_requirements" for i in summ["items"]) and summ["banner_warnings"] is False

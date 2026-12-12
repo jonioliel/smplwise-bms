@@ -486,25 +486,36 @@ def _wiskey_requirements_check(settings: Settings) -> dict[str, Any] | None:
     packages break - Home Assistant 2027.1 pins `cryptography` 51.0.1 while WisKey 2.0.1-rc.10 asks for `<51` (services/ha_requirements.py).
     A WARNING (orange, HEALTH-WARN-2620, owner: never a permanent top banner for a non-blocking issue): the rest of the system works,
     only WisKey does not load. Shown only when both facts are readable (the config folder is mapped and WisKey is installed; the
-    platform's version is known) and a known pin is broken; never a device call, never a platform call."""
+    platform's version is known) and a known pin is broken; never a device call, never a platform call. Advance warning: when the running
+    version is fine but the next known release's pin breaks the installed requirements, the same check says "do not upgrade" (`when: next`);
+    the running-version problem (`when: now`) wins when both apply."""
     from . import ha_requirements, wiskey_package
 
     try:
         cfg = wiskey_package.ha_config_dir()
         ha = ha_sync.STATE.ha_version
-        if cfg is None or not ha_requirements.core_pins(ha):
+        if cfg is None or ha_requirements.ha_key(ha) is None:
             return None
         target = wiskey_package.target_dir(cfg)
-        found = ha_requirements.conflicts(wiskey_package.read_installed_requirements(target), ha)
+        reqs = wiskey_package.read_installed_requirements(target)
+        found = ha_requirements.conflicts(reqs, ha)
+        ahead = None if found else ha_requirements.advance_conflicts(reqs, ha)  # the running version's problem wins over the advance one
         version = wiskey_package.read_installed_version(target) or "?"
     except Exception:  # noqa: BLE001 - the report never fails because of this reading
         return None
-    if not found:
+    if not found and not ahead:
         return None
+    if ahead:
+        found = ahead["conflicts"]
     items = [t("health.wiskey_req.item", package=f["package"], requirement=f["requirement"], pin=f["pin"]) for f in found]
+    if ahead:
+        # HA-2701-READY-2640 (advance warning): the running version still loads WisKey; the NEXT known release will not - do not upgrade
+        detail = join(" · ", [t("health.wiskey_req.next_meaning", next=ahead["version"]), join(", ", items)])
+        return _check("wiskey_requirements", t("health.wiskey_req.label"), "warn", detail, when="next", next_version=ahead["version"], conflicts=found,
+                      ha_version=ha, wiskey_version=version)
     actions = [t("health.wiskey_req.action", package=f["package"], pin=f["pin"]) for f in found]
     detail = join(" · ", [t("health.wiskey_req.meaning", version=version, ha=ha), join(", ", items), *actions])
-    return _check("wiskey_requirements", t("health.wiskey_req.label"), "warn", detail, conflicts=found, ha_version=ha, wiskey_version=version)
+    return _check("wiskey_requirements", t("health.wiskey_req.label"), "warn", detail, when="now", conflicts=found, ha_version=ha, wiskey_version=version)
 
 
 def _worst(checks: list[dict[str, Any]]) -> str:

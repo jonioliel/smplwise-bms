@@ -15,12 +15,20 @@ from the manifest."""
 from __future__ import annotations
 
 import re
-from typing import Any
+from typing import Any, NamedTuple
 
-# (first Home Assistant version the pins hold from, {package: pinned version}); newest last. Extend when a new core publishes a pin.
-CORE_PINS: tuple[tuple[tuple[int, int, int], dict[str, str]], ...] = (
-    ((2026, 12, 2), {"cryptography": "50.0.2"}),  # core 2026.12.2 package_constraints.txt
-    ((2027, 1, 0), {"cryptography": "51.0.1"}),   # core dev (2027.1.0.dev0) package_constraints.txt, core#197485
+class CorePin(NamedTuple):
+    floor: tuple[int, int, int]  # the first Home Assistant version the pins hold from
+    pins: dict[str, str]
+    source: str                  # where the pins were read
+    read_on: str                 # the day they were read (YYYY-MM-DD)
+
+
+# Newest last. RE-CHECK the 2027.1 entry at 2027.1.0b0 and at the 2027.1.0 release (it is core `dev`, not a release). Extend when a new core
+# publishes a pin.
+CORE_PINS: tuple[CorePin, ...] = (
+    CorePin((2026, 12, 2), {"cryptography": "50.0.2"}, "core 2026.12.2 homeassistant/package_constraints.txt", "2026-12-11"),
+    CorePin((2027, 1, 0), {"cryptography": "51.0.1"}, "core dev (2027.1.0.dev0) homeassistant/package_constraints.txt, core#197485", "2026-12-11"),
 )
 
 _HA_VERSION = re.compile(r"^(\d{4})\.(\d{1,2})\.(\d{1,3})")
@@ -40,9 +48,9 @@ def core_pins(ha_version: Any) -> dict[str, str]:
     found: dict[str, str] = {}
     if key is None:
         return found
-    for floor, pins in CORE_PINS:
-        if key >= floor:
-            found = pins
+    for entry in CORE_PINS:
+        if key >= entry.floor:
+            found = entry.pins
     return dict(found)
 
 
@@ -57,7 +65,25 @@ def _num(v: str) -> tuple[int, ...]:
 
 def conflicts(requirements: Any, ha_version: Any) -> list[dict[str, str]]:
     """[{package, requirement, pin}] for each requirement whose ceiling the platform's pin of that package breaks, in the manifest's order."""
-    pins = {_norm(k): v for k, v in core_pins(ha_version).items()}
+    return _broken(requirements, core_pins(ha_version))
+
+
+def advance_conflicts(requirements: Any, ha_version: Any) -> dict[str, Any] | None:
+    """The first LATER known Home Assistant release (a later year.month than the running one) whose pins break a ceiling:
+    `{"version": "2027.1", "conflicts": [...]}`, or None (nothing breaks, the version is unknown, or the running version is the newest known)."""
+    key = ha_key(ha_version)
+    if key is None:
+        return None
+    for entry in CORE_PINS:
+        if entry.floor[:2] > key[:2]:
+            found = _broken(requirements, entry.pins)
+            if found:
+                return {"version": f"{entry.floor[0]}.{entry.floor[1]}", "conflicts": found}
+    return None
+
+
+def _broken(requirements: Any, core: dict[str, str]) -> list[dict[str, str]]:
+    pins = {_norm(k): v for k, v in core.items()}
     if not pins or not isinstance(requirements, list):
         return []
     out: list[dict[str, str]] = []
