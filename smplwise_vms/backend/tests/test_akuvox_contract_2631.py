@@ -207,3 +207,55 @@ def test_a_neutral_success_through_the_route_carries_the_neutral_note(case, fram
     assert r.status_code == 200, r.text
     assert r.json()["note"] == intercom_sync.RELEASE_NOTES["received"], case
     assert r.json()["release"]["verification"] == frame["result"]["verification"], "the facts are kept as WisKey sent them"
+
+
+# ---------------------------------------------------------------- lead decision 12.12: never green without facts
+
+
+def test_a_release_marked_unverified_reads_received():
+    """An Akuvox station's `{accepted: true}` without `verification` (WisKey's contract says it never sends one) is marked
+    `unverified: true` by the door path and reads the neutral `received`; the plain `{accepted: true}` stays `accepted` (Hikvision)."""
+    assert intercom_sync.release_level({"accepted": True, "unverified": True}) == "received"
+    assert intercom_sync.release_note({"accepted": True, "unverified": True}) == intercom_sync.RELEASE_NOTES["received"]
+    assert intercom_sync.release_level({"accepted": True}) == "accepted"
+
+
+def _plain_success(feed: Any, monkeypatch: pytest.MonkeyPatch | None, result: dict[str, Any]) -> tuple[Any, Any]:  # noqa: F811
+    app, fakes, c = actions_feed(feed, _answering({"success": True, "result": result}), overview=copy.deepcopy(ACTIONS_OVERVIEW))
+    if monkeypatch is not None:
+        _akuvox_station(monkeypatch, feed[1], "on")
+    return fakes, c
+
+
+def test_an_akuvox_station_answering_without_verification_reads_received(feed, monkeypatch, clean_caps):  # noqa: F811
+    fakes, c = _plain_success(feed, monkeypatch, {"accepted": True})
+    r = release(c, STATION_ID)
+    assert r.status_code == 200, r.text
+    assert r.json()["release"] == {"accepted": True, "unverified": True}
+    assert r.json()["note"] == intercom_sync.RELEASE_NOTES["received"]
+    assert len(sent(fakes, "stations/test_unlock")) == 1
+
+
+def test_an_akuvox_outcome_without_verification_is_not_marked_again(feed, monkeypatch, clean_caps):  # noqa: F811
+    """Already `received` by its `outcome` (review 2630 L3): the release stays exactly as projected."""
+    fakes, c = _plain_success(feed, monkeypatch, {"accepted": True, "outcome": "accepted"})
+    r = release(c, STATION_ID)
+    assert r.status_code == 200 and r.json()["release"] == {"accepted": True, "outcome": "accepted"}, r.text
+    assert r.json()["note"] == intercom_sync.RELEASE_NOTES["received"]
+
+
+def test_a_hikvision_station_answering_accepted_true_is_unchanged(feed, clean_caps):  # noqa: F811
+    fakes, c = _plain_success(feed, None, {"accepted": True})
+    r = release(c, STATION_ID)
+    assert r.status_code == 200, r.text
+    assert r.json()["release"] == {"accepted": True}, "no marker for a Hikvision station"
+    assert r.json()["note"] == intercom_sync.RELEASE_NOTES["accepted"]
+
+
+def test_the_devices_tile_carries_the_unverified_marker(feed, monkeypatch, clean_caps):  # noqa: F811
+    from test_door_result_2630 import _door_tile, _tap
+
+    fakes, c = _plain_success(feed, monkeypatch, {"accepted": True})
+    _door_tile(c, feed[1])
+    r = _tap(c)
+    assert r.status_code == 202 and r.json()["release"] == {"accepted": True, "unverified": True}, r.text

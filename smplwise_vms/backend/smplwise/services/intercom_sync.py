@@ -609,10 +609,12 @@ def release_level(release: Any) -> str:
     AKUVOX-CONTRACT-2631 (WisKey's contract of 12.12): an Akuvox answer is green only as `completed` with the facts behind it
     (relay_agrees). Anything short of that - a relay sample missing (`relay_returned_to_initial_state` null), WisKey's own `accepted`
     (verification unavailable or inconclusive), `completed` beside a missing sample - is the neutral `received`, never the green
-    `accepted`; `accepted` is left to an answer without an outcome or facts (a Hikvision station, unchanged)."""
+    `accepted`; `accepted` is left to an answer without an outcome or facts (a Hikvision station, unchanged). Lead, 12.12 (never green
+    without facts): an Akuvox station's `{accepted: true}` without `verification` - WisKey's contract says it never sends one - is marked
+    `unverified: true` by the door path (routers/access_control_door.py open_door) and reads `received` too."""
     if not isinstance(release, dict):
         return "accepted"
-    if release.get("signed") is True:
+    if release.get("signed") is True or release.get("unverified") is True:
         return "received"
     facts = release.get("verification")
     if isinstance(facts, dict):
