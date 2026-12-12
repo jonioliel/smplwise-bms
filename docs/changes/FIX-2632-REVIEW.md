@@ -120,7 +120,8 @@ A damaged key file (present, wrong length) keeps the loaded digests but answers 
 - Frontend (Node 24.21.0): `tsc --noEmit -p tsconfig.json` exit 0; eslint on the 4 changed files exit 0;
   `scripts/i18n_missing_keys.mjs --ratchet` 33,931 keys (+8), missing 20, identical 3, gap 4, placeholder 1, hard-coded 0 (as
   before; `EN_RATCHET.json` unchanged); unit spec `unit-fix-2632-review` 3 passed.
-- `tsc --noEmit -p tsconfig.tests.json`: TSC_TESTS_RESULT
+- `tsc --noEmit -p tsconfig.tests.json`: exit 0; `scripts/unused-exports.mjs --enforce` OK (unreferenced 46, file-local 52 = baseline). The two
+  result types in `api/media.ts` were made file-local after the app typecheck ran (the `export` keyword only).
 - NOT_RUN on the PC: `vite build`, bundle budget, unused-exports, lazy-tags, the other unit specs, every evidence / layout / pixel
   spec (the PC ran at 0.4 GB free RAM with about 11 agents; heavy jobs were queued through the shared limiter).
 
