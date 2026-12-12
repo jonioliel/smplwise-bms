@@ -108,7 +108,7 @@
   },
   "akuvox_success_without_facts": {
    "provider": "akuvox",
-   "note": "an older WisKey: exactly the Hikvision answer",
+   "note": "an older WisKey: exactly the Hikvision answer; AKUVOX-CONTRACT-2631 (lead, 12.12: never green without facts): through the route, a station Arx knows as Akuvox gets `release.unverified: true` and reads `received`; the pieces (no station) keep `accepted`",
    "frame": {
     "success": true,
     "result": {
@@ -122,6 +122,13 @@
     "level": "accepted",
     "release": {
      "accepted": true
+    }
+   },
+   "route": {
+    "level": "received",
+    "release": {
+     "accepted": true,
+     "unverified": true
     }
    }
   },

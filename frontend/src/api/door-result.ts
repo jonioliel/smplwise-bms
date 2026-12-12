@@ -79,8 +79,9 @@ function relayNotRestored(facts: Record<string, unknown>): boolean {
 export function doorLevel(release: unknown): DoorLevel {
   const r = obj(release);
   if (!r || r.accepted !== true) return 'received';
-  // review 2630 L3: the signed transport's answer (`signed: true`) says only that the bridge - WisKey - received the command
-  if (r.signed === true) return 'received';
+  // review 2630 L3: the signed transport's answer (`signed: true`) says only that the bridge - WisKey - received the command;
+  // AKUVOX-CONTRACT-2631 (lead, 12.12 - never green without facts): an Akuvox station's `{accepted: true}` without facts is `unverified`
+  if (r.signed === true || r.unverified === true) return 'received';
   // review 2630 L2: the backend answers a `verification` that is not an object as "outcome unknown"; should one ever reach here, it is
   // never read as more than "received"
   if (r.verification !== undefined && r.verification !== null && !obj(r.verification)) return 'received';

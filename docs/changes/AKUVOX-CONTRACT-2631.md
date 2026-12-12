@@ -51,16 +51,23 @@ device test's `sent` step); amber = `warn`.
 | 12 | routing / auth codes | refused (PRE_DISPATCH): 422 / 429 / 502 | match | unchanged |
 | 13 | Hikvision `{accepted: true}` (interim transport) | `accepted`, green "פתיחה נשלחה · הפקודה התקבלה בעמדה"; note `door.release_accepted` | match | unchanged |
 | 14 | the four shared codes on a Hikvision station | 502 `intercom_action_refused`, the generic text | - | **unchanged** on purpose (section 3); pinned by a test |
+| 15 | an Akuvox station answering `{accepted: true}` without `verification` (not a contract case: WisKey never sends it) | green `accepted` (indistinguishable from Hikvision by the answer) | gap by the lead's rule "never green without facts" | follow-up: marked `release.unverified: true` by the door path, neutral `received` everywhere; Hikvision unchanged |
 
-Residual, not changed (not a contract case): an Akuvox station answering `{accepted: true}` without `outcome` / `verification` still reads
-the green `accepted`. WisKey's contract and source say it never sends that (its `project_release` always adds both), and Arx cannot tell it
-from a Hikvision answer by the answer alone; reading it neutral would need the station's vendor on the wire (a `release` field). Lead's call.
+Lead decisions of 12.12 (after the first push):
 
-Wording choice for the neutral cases: the existing `received` level ("the command was received") rather than a new level. It is true for
-every neutral case, keeps one neutral line on every surface, and needs no new text, tone or style. WisKey's document also says "show station
-acknowledgment and any verified relay status"; the acknowledgement and the samples stay in `release.verification` and the audit outcome row.
-If the owner wants the acknowledgement on screen ("the station accepted the command; the relay was not verified", neutral), that is a new
-level on every door surface and a new catalogue note - a separate row.
+- **Neutral cases (lead decision):** keep the existing `received` level ("the command was received") and add no new level. It is true for
+  every neutral case, keeps one neutral line on every surface, and needs no new text, tone or style. WisKey's document also says "show
+  station acknowledgment and any verified relay status"; the acknowledgement and the samples stay in `release.verification` and the audit
+  outcome row.
+- **Never green without facts (lead decision, follow-up commit):** an Akuvox station answering `{accepted: true}` without `verification`
+  (WisKey's contract and source say it never does: its `project_release` always adds `outcome` and `verification`) read the green
+  `accepted`, because the answer alone looks like Hikvision's. Now the one door path (`routers/access_control_door.open_door`, interim
+  transport) marks it `release.unverified: true` when Arx knows the station as Akuvox (the same identification as the four shared codes:
+  `akuvox_readonly.provider_of`), and every door surface reads it `received` (backend `release_level`, frontend `doorLevel`; wire
+  `AccessControlDoorReleaseAccepted.unverified`, optional, TS regenerated). Defensive only. The audit keeps WisKey's answer as projected
+  (`{accepted: true}`); an `outcome` without facts is already `received` and is not marked; a Hikvision station's `{accepted: true}` is
+  unchanged (no marker, green `accepted`), pinned by a test. Vector `akuvox_success_without_facts` gained a `route` expectation (the pieces,
+  which know no station, keep `accepted`; the release route and the door tile mark it).
 
 ## 3. Hikvision `{accepted: true}` and 2.63.1's L3
 
@@ -79,7 +86,10 @@ level on every door surface and a new catalogue note - a separate row.
 - **Reach today: none.** `doors.trusted_path` cannot be switched on in 2.63.1: `MIN_BRIDGE_FOR_TRUSTED_PATH` is `None`, so
   `PUT /doors/settings {trusted_path: on}` is refused (409 `trusted_path_unavailable`); the default is `off` and a backup never restores it.
   No Hikvision door on any site shows the change now; it shows the day the signed path is enabled (an owner-approved step). Not changed
-  here, by instruction - for the owner to confirm or reverse.
+  here, by instruction (lead, 12.12: leave it as is).
+- **Open owner question (lead, 12.12 - the lead puts it to the owner later):** on the signed path, should a Hikvision door's success keep
+  L3's neutral "פתיחה נשלחה · הפקודה התקבלה" (the bridge reports only that WisKey received it), or go back to the green "פתיחה נשלחה ·
+  הפקודה התקבלה בעמדה" it showed before L3? Unreachable in 2.63.1.
 - The four shared refusal codes keep their existing Hikvision text (section 4): changing a Hikvision refusal's words is not this row's call.
 
 ## 4. The twelve pre-send codes and their words
@@ -110,13 +120,14 @@ changes. English is in `smplwise/error_text_en.json` (the existing catalogue). W
 
 | file | change |
 |---|---|
-| `smplwise/services/intercom_sync.py` | `relay_agrees` (the facts behind `completed`, shared by `release_outcome` and `release_level`); `release_level`: with facts, anything short of `completed` + `relay_agrees` is `received` (amber `relay_not_restored` and the ack rules unchanged; no facts and no outcome stays `accepted`); `RELEASE_SHARED_REFUSALS`, `akuvox_refusal_words` |
-| `smplwise/routers/access_control_door.py` | `open_door`: an Akuvox station's refusal with a shared code gets its words (interim transport) |
+| `smplwise/services/intercom_sync.py` | `relay_agrees` (the facts behind `completed`, shared by `release_outcome` and `release_level`); `release_level`: with facts, anything short of `completed` + `relay_agrees` is `received` (amber `relay_not_restored` and the ack rules unchanged; no facts and no outcome stays `accepted`); `RELEASE_SHARED_REFUSALS`, `akuvox_refusal_words`; follow-up: `unverified: true` reads `received` |
+| `smplwise/routers/access_control_door.py` | `open_door`: an Akuvox station's refusal with a shared code gets its words (interim transport); follow-up: an Akuvox station's `{accepted: true}` is marked `unverified: true`; `_akuvox` (the identification both use) |
+| `smplwise/wire/access_control_door.py` + `frontend/src/api/generated/wire-access-control-door.ts`, `wire-ha.ts` | follow-up: `AccessControlDoorReleaseAccepted.unverified` (optional), TS regenerated |
 | `smplwise/error_text_en.json` | the English of the four texts |
-| `frontend/src/api/door-result.ts` | `relayAgrees`; `doorLevel`: facts short of `completed` read `received` |
+| `frontend/src/api/door-result.ts` | `relayAgrees`; `doorLevel`: facts short of `completed` read `received`; follow-up: `unverified: true` reads `received` |
 | tests | new `tests/test_akuvox_contract_2631.py`, `frontend/tests/unit-akuvox-contract-2631.spec.ts`; vectors +8 (`akuvox_contract_*` x5, `akuvox_refused_{station_offline,connection_closed,release_in_progress}`), two vectors now `received` (`akuvox_success_accepted_inconclusive`, `akuvox_success_relay_facts_of_the_wrong_type`), the browser fixture regenerated; the old expectations that pinned green for those answers updated in `test_akuvox_unlock_2621.py`, `unit-akuvox-unlock-2621.spec.ts`, `unit-door-result-2630.spec.ts` |
 
-No wire, route, setting, migration, style, pixel baseline or new UI text key (the neutral line is the existing `received` text).
+No route, setting, migration, style, pixel baseline or new UI text key (the neutral line is the existing `received` text). One optional wire field (the follow-up's `release.unverified`); absent everywhere it was absent before except an Akuvox station's `{accepted: true}`.
 
 ## 6. Tests
 
@@ -149,6 +160,17 @@ After the fix:
 | design ratchet | `scripts/design_ratchet.py` | no count above the baseline |
 | ruff F | `ruff check --select F` on the changed backend files | clean |
 | registry | `scripts/project_status.py --write` | PASS, 927 tasks, 1041 requirements (CRLF output converted back to LF) |
+
+Follow-up (lead, 12.12 - never green without facts), the same PC and limits:
+
+| check | result |
+|---|---|
+| before the fix: the five new backend tests (`-k "unverified or without_verification or accepted_true_is_unchanged"`) | 3 failed (the marker's level, the release route, the door tile), 2 passed (Hikvision unchanged, an outcome without facts not marked) |
+| before the fix: frontend `unit-akuvox-contract-2631` | 1 failed (the new test), 4 passed |
+| after: the backend door / intercom / access group (the same 24 files) | **766 passed** in 20 min (`test_akuvox_contract_2631` 57, `test_akuvox_unlock_2621` 117, `test_door_result_2630` 49) |
+| after: frontend unit, the same 12 files, `--workers=2` | **163 passed** |
+| after: `tsc` app / tests / scripts, `eslint src` | exit 0 each |
+| after: `gen_wire_types.py` (regenerated `wire-access-control-door.ts`, `wire-ha.ts`), `--check`, `wire_ratchet.py`, ruff F | regenerated; `--check` exit 0; `wire_ratchet.py` 897 = baseline; ruff F clean (finished just after `2a0508976`) |
 
 NOT_RUN: the full backend and frontend suites and the runner gate (the train's gate runs them); browser evidence and pixel specs (no
 pixel or evidence spec mocks an Akuvox answer whose level changes: their mocks are `completed` with agreeing facts, a stuck relay, an

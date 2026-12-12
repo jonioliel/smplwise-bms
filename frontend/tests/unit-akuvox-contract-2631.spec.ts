@@ -94,3 +94,16 @@ test('the backend\'s contract vectors (generated fixture) read neutral in the br
   }
   expect(doorSuccess(FIXTURE.answers.hikvision_success!.body)).toMatchObject({ outcome: 'accepted', tone: 'ok', text: ACCEPTED });
 });
+
+test('lead, 12.12 - never green without facts: an Akuvox `{accepted: true}` marked `unverified` reads "received"; Hikvision unchanged', () => {
+  const marked = { accepted: true, unverified: true };
+  expect(doorLevel(marked)).toBe('received');
+  expect(doorSuccess({ release: marked })).toMatchObject({ outcome: 'received', tone: 'info', text: RECEIVED });
+  expect(releaseText({ release: marked }, '08:21', heStationsText)).toBe('פתיחה נשלחה · הפקודה התקבלה · 08:21');
+  expect(doorStepOutcome(doorSuccess({ release: marked }).outcome)).toBe('sent');
+  // nothing on the answer upgrades the marker
+  expect(doorLevel({ ...marked, outcome: 'completed', verification: facts(0, 0, true) })).toBe('received');
+  // the plain answer (a Hikvision station) stays green
+  expect(doorSuccess({ release: { accepted: true } })).toMatchObject({ outcome: 'accepted', tone: 'ok', text: ACCEPTED });
+  expect(doorLevel({ accepted: true, unverified: false })).toBe('accepted');
+});

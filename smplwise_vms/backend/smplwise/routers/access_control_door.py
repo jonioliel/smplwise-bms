@@ -138,17 +138,29 @@ def open_door(act: _Action, station_id: str, lock: int, entry_point: str, not_af
             exc.details["retry_after_s"] = round(RELAYS.remaining((station_id, lock)), 1)  # the UI holds the button this long
         # AKUVOX-CONTRACT-2631: a pre-send code an Akuvox station shares with the Hikvision release gets plain words (status and code kept);
         # a Hikvision station keeps its existing text
-        if (mode != "on" and exc.code == "intercom_action_refused"
-                and akuvox_readonly.normalise_provider(akuvox_readonly.provider_of(station_id)) == akuvox_readonly.AKUVOX):
+        if mode != "on" and exc.code == "intercom_action_refused" and _akuvox(station_id):
             intercom_sync.akuvox_refusal_words(exc)
         if mode == "on":
             exc.details["door_request_id"] = request_id  # the status read asks about it (the interim transport has none)
         raise
+    release_answer = reply.get("release")
+    if mode != "on" and isinstance(release_answer, dict) and set(release_answer) == {"accepted"} and _akuvox(station_id):
+        # AKUVOX-CONTRACT-2631 (lead, 12.12 - never green without facts): an Akuvox station's success without `verification` (WisKey's
+        # contract says every Akuvox success carries it) is marked, so every door surface reads it `received`; a Hikvision station's
+        # `{accepted: true}` is unchanged. The audit keeps WisKey's answer as projected.
+        release_answer["unverified"] = True
     reply["door_request_id"] = request_id
     from ..services import intercom_calls  # WISKEY-INBOUND-CALLS-2382: a door opened during (or just after) a call joins that call's log row
 
     intercom_calls.note_door(station_id, act.principal)
     return reply
+
+
+def _akuvox(station_id: str) -> bool:
+    """AKUVOX-CONTRACT-2631: whether Arx knows the station as an Akuvox station (its verified provider, akuvox_readonly.provider_of)."""
+    from ..services import akuvox_readonly
+
+    return akuvox_readonly.normalise_provider(akuvox_readonly.provider_of(station_id)) == akuvox_readonly.AKUVOX
 
 
 # the add-on's own call to the bridge failed before anything could reach it: nothing was sent

@@ -299,8 +299,10 @@ def test_each_vector_through_the_release_route(name, feed, monkeypatch, clean_ca
     assert frame == {"id": frame["id"], "type": UNLOCK, "station_id": STATION_ID, "lock": 1, "api_contract": 1}, "the same frame for both makers"
     [outcome] = audit_rows(s, "intercom.release", "outcome")
     if want["outcome"] == "ok":
-        assert body["release"] == want["release"] and body["state"] == "ready" and body["command_id"]
-        assert body["note"] == intercom_sync.RELEASE_NOTES[want["level"]]
+        # AKUVOX-CONTRACT-2631: `route` - what the route adds once it knows the station (an Akuvox `{accepted: true}` is marked `unverified`)
+        route = v.get("route", want)
+        assert body["release"] == route["release"] and body["state"] == "ready" and body["command_id"]
+        assert body["note"] == intercom_sync.RELEASE_NOTES[route["level"]]
         assert outcome["details"]["outcome"] == "ok" and outcome["details"]["result"] == want["release"], "the facts are kept in the audit"
         return
     assert body["code"] == want["code"] and body["details"]["outcome"] == want["outcome"] and body["details"]["wiskey_code"] == want["wiskey_code"]
