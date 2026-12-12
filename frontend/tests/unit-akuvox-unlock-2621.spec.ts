@@ -72,9 +72,10 @@ test('the browser reads every success answer at the backend\'s level, and never 
     expect(releaseText(a.body, '08:21', heStationsText), name).toBe(fill(want, { at: '08:21' }));
     for (const text of [heStationsText, enStationsText]) expect(releaseText(a.body, '08:21', text), name).not.toMatch(/נפתח|נפתחה|opened/i);
   }
-  // a Hikvision answer and an answer whose facts do not show more read exactly like before: the station accepted the command
+  // a Hikvision answer reads exactly like before: the station accepted the command; AKUVOX-CONTRACT-2631: an Akuvox answer whose facts
+  // do not show more (a missing sample) is the neutral "the command was received", never green
   expect(releaseText(FIXTURE.answers.hikvision_success.body, '08:21', heStationsText)).toBe('פתיחה נשלחה · הפקודה התקבלה בעמדה · 08:21');
-  expect(releaseText(FIXTURE.answers.akuvox_success_accepted_inconclusive.body, '08:21', enStationsText)).toBe('Open sent · the station accepted the command · 08:21');
+  expect(releaseText(FIXTURE.answers.akuvox_success_accepted_inconclusive.body, '08:21', enStationsText)).toBe('Open sent · the command was received · 08:21');
   // review 2630 M1: the relay did not read back at rest - said, not dropped
   expect(releaseText(FIXTURE.answers.akuvox_success_completed_contradicted.body, '08:21', heStationsText))
     .toBe('פתיחה נשלחה · הפקודה התקבלה בעמדה, אך הממסר לא נקרא שוב במצב מנוחה · בדקו שהדלת נעולה · 08:21');
@@ -88,7 +89,7 @@ test('the browser reads every success answer at the backend\'s level, and never 
   for (const ack of [null, 0, 'true', undefined]) {
     expect(releaseLevel({ release: { accepted: true, outcome: 'accepted', verification: { station_acknowledged: ack } } }), String(ack)).toBe('received');
   }
-  expect(releaseLevel({ release: { accepted: true, outcome: 'accepted', verification: { station_acknowledged: true } } })).toBe('accepted');
+  expect(releaseLevel({ release: { accepted: true, outcome: 'accepted', verification: { station_acknowledged: true } } })).toBe('received'); // AKUVOX-CONTRACT-2631: no sample
   for (const odd of [null, undefined, {}, { release: { accepted: true, outcome: null } }]) {
     expect(releaseLevel(odd)).toBe('accepted');
   }

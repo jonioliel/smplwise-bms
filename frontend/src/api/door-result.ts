@@ -13,11 +13,15 @@
  *   completed - the backend read `outcome: completed` AND the facts it carries agree (the station acknowledged, the relay read back
  *               in its initial state): "the station accepted the command and it completed". A relay read back is not a door that
  *               moved, so not even this says "the door opened" - nothing here ever does.
- *   accepted  - the station accepted the command (every Hikvision station; an Akuvox answer whose acknowledged facts show no more).
+ *   accepted  - the station accepted the command: an answer without an outcome or facts (every Hikvision station). AKUVOX-CONTRACT-2631:
+ *               never an Akuvox answer - one short of `completed` is `received`.
  *   received  - an Akuvox answer without the station's acknowledgement - relay facts with it null (AKUVOX-UNLOCK-2621 review H1), or an
  *               `outcome` with no facts at all (review 2630 L3) - the signed transport's answer (`signed: true`: the bridge says WisKey
  *               received it, review 2630 L3), or a success that carries no `release` at all (an older add-on, a repeated tile click
- *               answered from its record): only "the command was received", in a neutral tone (never the success colour).
+ *               answered from its record); AKUVOX-CONTRACT-2631 (WisKey's contract of 12.12): an acknowledged Akuvox answer short of
+ *               `completed` - a relay sample missing (`relay_returned_to_initial_state` null), WisKey's own `accepted` (verification
+ *               inconclusive), `completed` beside a missing sample: only "the command was received", in a neutral tone (never the success
+ *               colour).
  *   relay_not_restored - (review 2630 M1) the station acknowledged it, but the relay did not read back at rest (WisKey says it did not
  *               return to its initial state, or both samples are known and differ): "accepted, but the relay did not read back at rest -
  *               check that the door is locked", amber (`warn`) - a success of the request, never the success colour.
@@ -56,6 +60,13 @@ const obj = (v: unknown): Record<string, unknown> | null => (v !== null && typeo
 /** A relay state as WisKey reports it: the station's raw status 0 or 1 (services/intercom_sync.py _relay_state). */
 const relayState = (v: unknown): number | null => (v === 0 || v === 1 ? v : null);
 
+/** AKUVOX-CONTRACT-2631 (services/intercom_sync.py relay_agrees): the facts behind a `completed` - acknowledged, both relay samples known and
+ * equal, WisKey says the relay returned to its initial state. The relay at two moments, never a door that moved. */
+function relayAgrees(facts: Record<string, unknown>): boolean {
+  const before = relayState(facts.relay_state_before);
+  return facts.station_acknowledged === true && facts.relay_returned_to_initial_state === true && before !== null && before === relayState(facts.relay_state_after);
+}
+
 /** Review 2630 M1 (services/intercom_sync.py relay_not_restored): the station acknowledged, but the relay did not read back at rest. */
 function relayNotRestored(facts: Record<string, unknown>): boolean {
   if (facts.station_acknowledged !== true) return false;
@@ -77,8 +88,9 @@ export function doorLevel(release: unknown): DoorLevel {
   if (facts) {
     if (facts.station_acknowledged !== true) return 'received';
     if (relayNotRestored(facts)) return 'relay_not_restored';
-    if (r.outcome === 'completed' && facts.relay_returned_to_initial_state === true) return 'completed';
-    return 'accepted';
+    if (r.outcome === 'completed' && relayAgrees(facts)) return 'completed';
+    // AKUVOX-CONTRACT-2631: an Akuvox answer short of `completed` (a sample missing, WisKey's own `accepted`) is neutral, never green
+    return 'received';
   }
   // review 2630 L3: an Akuvox answer (an `outcome`) without facts did not report the station's acknowledgement - "received", like the
   // same answer with `station_acknowledged: null`

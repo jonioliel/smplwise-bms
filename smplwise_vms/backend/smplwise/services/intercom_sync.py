@@ -572,9 +572,17 @@ def release_outcome(reported: Any, facts: dict[str, Any] | None) -> str:
     both samples are known and equal, and WisKey says the relay returned to its initial state. Anything less (no facts, a sample missing,
     a contradiction, an acknowledgement not reported) reads `accepted`: never more than the facts show, never "the door opened". An outcome
     WisKey has not documented and a station that did not acknowledge never reach here: project_release raises them as "unknown" (review H1)."""
-    agree = (facts is not None and facts["station_acknowledged"] is True and facts["relay_returned_to_initial_state"] is True
-             and facts["relay_state_before"] is not None and facts["relay_state_before"] == facts["relay_state_after"])
-    return "completed" if reported == "completed" and agree else "accepted"
+    return "completed" if reported == "completed" and relay_agrees(facts) else "accepted"
+
+
+def relay_agrees(facts: Any) -> bool:
+    """The facts behind a `completed` (WisKey's contract of 12.12: the station's acknowledgement AND two reliable relay samples that are
+    equal): acknowledged, both samples known (0 / 1) and equal, and `relay_returned_to_initial_state` true. Equal samples describe the
+    relay at two moments; they never prove that the door moved."""
+    if not isinstance(facts, dict) or facts.get("station_acknowledged") is not True or facts.get("relay_returned_to_initial_state") is not True:
+        return False
+    before = _relay_state(facts.get("relay_state_before"))
+    return before is not None and before == _relay_state(facts.get("relay_state_after"))
 
 
 def relay_not_restored(facts: Any) -> bool:
@@ -596,20 +604,25 @@ def release_level(release: Any) -> str:
 
     Review 2630 L3 (lead decision): `received` too for an Akuvox answer (an `outcome` key) without any facts - its acknowledgement is not
     reported either, exactly like `station_acknowledged: null` - and for the signed transport's answer (`signed: true`, routers/
-    access_control_door.py _perform_signed): the bridge says WisKey received the command, nothing about the station."""
+    access_control_door.py _perform_signed): the bridge says WisKey received the command, nothing about the station.
+
+    AKUVOX-CONTRACT-2631 (WisKey's contract of 12.12): an Akuvox answer is green only as `completed` with the facts behind it
+    (relay_agrees). Anything short of that - a relay sample missing (`relay_returned_to_initial_state` null), WisKey's own `accepted`
+    (verification unavailable or inconclusive), `completed` beside a missing sample - is the neutral `received`, never the green
+    `accepted`; `accepted` is left to an answer without an outcome or facts (a Hikvision station, unchanged)."""
     if not isinstance(release, dict):
         return "accepted"
     if release.get("signed") is True:
         return "received"
     facts = release.get("verification")
-    if isinstance(facts, dict) and facts.get("station_acknowledged") is not True:
+    if isinstance(facts, dict):
+        if facts.get("station_acknowledged") is not True:
+            return "received"
+        if relay_not_restored(facts):
+            return "relay_not_restored"
+        return "completed" if release.get("outcome") == "completed" and relay_agrees(facts) else "received"
+    if release.get("outcome") is not None:
         return "received"
-    if not isinstance(facts, dict) and release.get("outcome") is not None:
-        return "received"
-    if relay_not_restored(facts):
-        return "relay_not_restored"
-    if release.get("outcome") == "completed":
-        return "completed"
     return "accepted"
 
 
@@ -905,6 +918,30 @@ RELEASE_REFUSALS: dict[str, tuple[int, str, str]] = {
                                  "הבדיקה שלפני פתיחת הדלת לא הושלמה בבטחה. הפקודה לא נשלחה לעמדה. פתחו את הדלת בדרך אחרת ובדקו "
                                  "את העמדה בבקרת הכניסה."),
 }
+# AKUVOX-CONTRACT-2631 (WisKey's contract of 12.12: twelve pre-send refusal codes): the four codes WisKey's Hikvision release raises too,
+# also before anything is sent (its runtime.async_unlock). They keep the generic refusal's status and code (502 `intercom_action_refused`,
+# outcome `refused`, not retryable); an Akuvox station's door words them plainly, without a vendor name or a code
+# (routers/access_control_door.py open_door - akuvox_refusal_words). A Hikvision station keeps its existing text (not changed here).
+RELEASE_SHARED_REFUSALS: dict[str, str] = {
+    "station_offline": "העמדה אינה מחוברת כרגע, או שלא ניתן היה לאמת את זהותה. הפקודה לא נשלחה לעמדה. פתחו את הדלת בדרך אחרת ובדקו את חיבור "
+                       "העמדה במסך העמדות.",
+    "lock_not_managed": "הממסר של הדלת הזו אינו מנוהל בבקרת הכניסה לעמדה הזו. הפקודה לא נשלחה לעמדה, וניסיון חוזר לא יעזור. פתחו את הדלת "
+                        "בדרך אחרת ובדקו את שיוך הממסרים של העמדה בבקרת הכניסה.",
+    "connection_closed": "החיבור של בקרת הכניסה לעמדה נסגר לפני שהפתיחה התחילה. הפקודה לא נשלחה לעמדה. פתחו את הדלת בדרך אחרת ובדקו את "
+                         "חיבור העמדה במסך העמדות.",
+    "release_in_progress": "פתיחה קודמת בעמדה הזו עדיין בטיפול. הפקודה לא נשלחה לעמדה. פתחו את הדלת בדרך אחרת, או המתינו עד שהפתיחה הקודמת "
+                           "תסתיים.",
+}
+
+
+def akuvox_refusal_words(exc: ApiError) -> None:
+    """AKUVOX-CONTRACT-2631: an Akuvox station's release refused with one of the shared pre-send codes gets its own words (in place, the
+    status, code and details unchanged). Called by the one door path for an Akuvox station only."""
+    words = RELEASE_SHARED_REFUSALS.get(str((exc.details or {}).get("wiskey_code")))
+    if words is not None and exc.code == "intercom_action_refused" and (exc.details or {}).get("outcome") == "refused":
+        exc.user_message = words
+
+
 # codes of a malformed or over-capacity draft (WisKey's build_user / _validate): the caller's to fix
 WRITE_INVALID_PREFIXES = ("invalid_", "unsupported_", "schedule_", "duplicate_card", "unmanaged_lock", "station_not_found", "station_has_no_managed_lock",
                           "person_exceeds_capabilities", "pin_device_managed", "pin_exceeds_capabilities", "card_capacity", "card_exceeds_capabilities",

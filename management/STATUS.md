@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-12T11:36:47.857210+00:00
+Generated: 2026-12-12T11:37:27.675141+00:00
 
-Tasks: 928 | Requirements: 1042 | Tests: 1059 | Screens: 32
+Tasks: 929 | Requirements: 1043 | Tests: 1060 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,13 +13,13 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 540
 - IN_PROGRESS: 7
-- REVIEW: 345
+- REVIEW: 346
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 35
-- V1: 833
+- V1: 834
 - V2: 29
 - V3: 3
 
@@ -983,3 +983,4 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [PIXEL-NOTICE-DARK-2631](tasks/PIXEL-NOTICE-DARK-2631.md) | V1 | IN_PROGRESS | PIXEL-NOTICE-DARK-2631 - the 'wall notice board, all dark' pixel shot (41 px over a 40 px limit under pool load): find the unstable pixels, fix the cause or the mask | — |
 | [BULK-REBOOT-2631](tasks/BULK-REBOOT-2631.md) | V1 | REVIEW | Reboot all cameras of a recorder and reboot the recorder (Hikvision; Provision-ISR recorder only) | — |
 | [GATE-FLAKES-2640](tasks/GATE-FLAKES-2640.md) | V1 | REVIEW | Gate flakes: the repeat offenders of the 2.59-2.63 gates fixed at the cause (2.63.x row) | — |
+| [AKUVOX-CONTRACT-2631](tasks/AKUVOX-CONTRACT-2631.md) | V1 | REVIEW | Arx's reading of WisKey's Akuvox door-release answer aligned with WisKey's contract of 12.12: a missing relay sample neutral, the twelve pre-send codes worded | AKUVOX-UNLOCK-2621, REVIEW-FIXES-2631 |
