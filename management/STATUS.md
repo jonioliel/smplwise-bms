@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-12T07:33:44.421693+00:00
+Generated: 2026-12-12T11:00:58.180696+00:00
 
-Tasks: 923 | Requirements: 1037 | Tests: 1054 | Screens: 32
+Tasks: 924 | Requirements: 1038 | Tests: 1055 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,13 +13,13 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 540
 - IN_PROGRESS: 4
-- REVIEW: 343
+- REVIEW: 344
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 35
-- V1: 828
+- V1: 829
 - V2: 29
 - V3: 3
 
@@ -978,3 +978,4 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [CAMWALL-FOLLOWUP-2631](tasks/CAMWALL-FOLLOWUP-2631.md) | V1 | REVIEW | The camera wall's follow-ups: the room control in the camera's settings drawer, the kiosk's room address, demo rooms, dead CSS | CAMWALL-REDESIGN-2630, WALL-ROOMS-2630 |
 | [REVIEW-FIXES-2631](tasks/REVIEW-FIXES-2631.md) | V1 | REVIEW | Fixes for the 2.63.0 senior review (M1, M2, M4, L1-L6) | — |
 | [WISKEY-BUNDLE-2631](tasks/WISKEY-BUNDLE-2631.md) | V1 | REVIEW | WisKey signed package included in the add-on (2.63.0 row) | WISKEY-ONECLICK-2630 |
+| [GATE-FLAKES-2640](tasks/GATE-FLAKES-2640.md) | V1 | REVIEW | Gate flakes: the repeat offenders of the 2.59-2.63 gates fixed at the cause (2.63.x row) | — |
