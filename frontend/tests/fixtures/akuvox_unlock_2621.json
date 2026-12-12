@@ -61,6 +61,57 @@
     }
    }
   },
+  "akuvox_relay_not_restored_accepted": {
+   "status": 200,
+   "body": {
+    "release": {
+     "accepted": true,
+     "outcome": "accepted",
+     "verification": {
+      "station_acknowledged": true,
+      "relay_state_before": 0,
+      "relay_state_after": 1,
+      "relay_returned_to_initial_state": false
+     }
+    },
+    "note": "הפקודה התקבלה בעמדה, אך הממסר לא נקרא שוב במצב מנוחה: בדקו שהדלת נעולה. זה אינו אישור שהדלת נפתחה בפועל."
+   },
+   "level": "relay_not_restored"
+  },
+  "akuvox_relay_not_restored_nc_relay": {
+   "status": 200,
+   "body": {
+    "release": {
+     "accepted": true,
+     "outcome": "accepted",
+     "verification": {
+      "station_acknowledged": true,
+      "relay_state_before": 1,
+      "relay_state_after": 0,
+      "relay_returned_to_initial_state": null
+     }
+    },
+    "note": "הפקודה התקבלה בעמדה, אך הממסר לא נקרא שוב במצב מנוחה: בדקו שהדלת נעולה. זה אינו אישור שהדלת נפתחה בפועל."
+   },
+   "level": "relay_not_restored"
+  },
+  "akuvox_relay_not_restored_samples_unknown": {
+   "status": 200,
+   "body": {
+    "release": {
+     "accepted": true,
+     "outcome": "accepted",
+     "verification": {
+      "station_acknowledged": true,
+      "relay_state_before": null,
+      "relay_state_after": null,
+      "relay_returned_to_initial_state": false
+     }
+    },
+    "note": "הפקודה התקבלה בעמדה, אך הממסר לא נקרא שוב במצב מנוחה: בדקו שהדלת נעולה. זה אינו אישור שהדלת נפתחה בפועל."
+   },
+   "level": "relay_not_restored"
+  },
   "akuvox_release_preflight_failed": {
    "status": 409,
    "body": {
@@ -145,9 +196,9 @@
       "relay_returned_to_initial_state": false
      }
     },
-    "note": "הפקודה התקבלה בעמדה. זה אינו אישור שהדלת נפתחה בפועל."
+    "note": "הפקודה התקבלה בעמדה, אך הממסר לא נקרא שוב במצב מנוחה: בדקו שהדלת נעולה. זה אינו אישור שהדלת נפתחה בפועל."
    },
-   "level": "accepted"
+   "level": "relay_not_restored"
   },
   "akuvox_success_completed_nc_relay": {
    "status": 200,
@@ -179,9 +230,9 @@
       "relay_returned_to_initial_state": true
      }
     },
-    "note": "הפקודה התקבלה בעמדה. זה אינו אישור שהדלת נפתחה בפועל."
+    "note": "הפקודה התקבלה בעמדה, אך הממסר לא נקרא שוב במצב מנוחה: בדקו שהדלת נעולה. זה אינו אישור שהדלת נפתחה בפועל."
    },
-   "level": "accepted"
+   "level": "relay_not_restored"
   },
   "akuvox_success_outcome_without_facts": {
    "status": 200,
@@ -190,9 +241,9 @@
      "accepted": true,
      "outcome": "accepted"
     },
-    "note": "הפקודה התקבלה בעמדה. זה אינו אישור שהדלת נפתחה בפועל."
+    "note": "WisKey קיבל את הפקודה. זה אינו אישור שהדלת נפתחה בפועל."
    },
-   "level": "accepted"
+   "level": "received"
   },
   "akuvox_success_relay_facts_of_the_wrong_type": {
    "status": 200,
@@ -338,6 +389,36 @@
     "details": {
      "outcome": "unknown",
      "wiskey_code": "relay_readback_failed"
+    }
+   }
+  },
+  "akuvox_unknown_verification_array": {
+   "status": 504,
+   "body": {
+    "code": "intercom_outcome_unknown",
+    "details": {
+     "outcome": "unknown",
+     "wiskey_code": "invalid_response"
+    }
+   }
+  },
+  "akuvox_unknown_verification_false": {
+   "status": 504,
+   "body": {
+    "code": "intercom_outcome_unknown",
+    "details": {
+     "outcome": "unknown",
+     "wiskey_code": "invalid_response"
+    }
+   }
+  },
+  "akuvox_unknown_verification_string": {
+   "status": 504,
+   "body": {
+    "code": "intercom_outcome_unknown",
+    "details": {
+     "outcome": "unknown",
+     "wiskey_code": "invalid_response"
     }
    }
   },

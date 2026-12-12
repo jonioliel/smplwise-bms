@@ -6,7 +6,10 @@ import type { Page, Route } from '@playwright/test';
 // test_onvif_client_2500.py) - this mock proves the screens. Every address is from the documentation range 192.0.2.0/24 (RFC 5737),
 // every maker / model / password is made up; no device, frame or credential is real.
 
-export const ADMIN = ['video.live', 'map.read', 'devices.read', 'events.read', 'system.configure'];
+// REVIEW-FIXES-2631 (review 2630 L6): adding a camera needs `sources.configure` as well; a system administrator holds both
+export const ADMIN = ['video.live', 'map.read', 'devices.read', 'events.read', 'system.configure', 'sources.configure'];
+/** `system.configure` without `sources.configure`: the card lists and edits, but offers no adding (review 2630 L6). */
+export const CONFIG_ONLY = ['video.live', 'map.read', 'devices.read', 'events.read', 'system.configure'];
 export const OPERATOR = ['video.live', 'map.read', 'devices.read', 'events.read'];
 /** The one password the fake cameras accept (d-37 wants its own). */
 export const GOOD = 'fixture-pass-1';

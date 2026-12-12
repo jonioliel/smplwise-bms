@@ -13,26 +13,31 @@
  *   completed - the backend read `outcome: completed` AND the facts it carries agree (the station acknowledged, the relay read back
  *               in its initial state): "the station accepted the command and it completed". A relay read back is not a door that
  *               moved, so not even this says "the door opened" - nothing here ever does.
- *   accepted  - the station accepted the command (every Hikvision station; an Akuvox answer whose facts show no more).
- *   received  - relay facts without the station's acknowledgement (AKUVOX-UNLOCK-2621 review H1), or a success that carries no
- *               `release` at all (an older add-on, a repeated tile click answered from its record): only "the command was received",
- *               in a neutral tone (never the success colour).
+ *   accepted  - the station accepted the command (every Hikvision station; an Akuvox answer whose acknowledged facts show no more).
+ *   received  - an Akuvox answer without the station's acknowledgement - relay facts with it null (AKUVOX-UNLOCK-2621 review H1), or an
+ *               `outcome` with no facts at all (review 2630 L3) - the signed transport's answer (`signed: true`: the bridge says WisKey
+ *               received it, review 2630 L3), or a success that carries no `release` at all (an older add-on, a repeated tile click
+ *               answered from its record): only "the command was received", in a neutral tone (never the success colour).
+ *   relay_not_restored - (review 2630 M1) the station acknowledged it, but the relay did not read back at rest (WisKey says it did not
+ *               return to its initial state, or both samples are known and differ): "accepted, but the relay did not read back at rest -
+ *               check that the door is locked", amber (`warn`) - a success of the request, never the success colour.
  *   refused / not_sent - nothing was sent, or the station refused it: the backend's own sentence (the mapped reason), red.
  *   unknown   - anything else (a 504 "outcome unknown", a dropped connection, a proxy error): amber, never green, "check on site
  *               before sending again"; the backend holds the relay for `retry_after_s`.
  *
- * Each level never claims more than the stations screen's `releaseLevel` for the same answer: `completed` also needs the facts on the
- * answer (the backend never sends it without them - an answer that did would read `accepted`).
+ * The stations screen's `releaseLevel` is this `doorLevel` (REVIEW-FIXES-2631): `completed` also needs the facts on the answer (the
+ * backend never sends it without them - an answer that did would read `accepted`).
  */
 import { ApiError, describeError } from './client';
 import { actionOutcome } from './intercom';
 import { physicalOutcome } from './physical-outcome';
 import { tr } from '../i18n/msg/api-devices';
 
-export type DoorLevel = 'completed' | 'accepted' | 'received';
+export type DoorLevel = 'completed' | 'accepted' | 'received' | 'relay_not_restored';
 export type DoorOutcome = DoorLevel | 'refused' | 'not_sent' | 'unknown';
 /** The stations screen's tones: `ok` (a success line: accepted / completed), `info` (neutral, never the success colour: `received` -
- * AKUVOX-UNLOCK-2621 review H1, "the command was received" only), `warn` (amber: unknown), `err` (red: refused / not sent). */
+ * AKUVOX-UNLOCK-2621 review H1, "the command was received" only), `warn` (amber: unknown, and a success whose relay did not read back at
+ * rest - `relay_not_restored`, review 2630 M1), `err` (red: refused / not sent). */
 export type DoorTone = 'ok' | 'info' | 'warn' | 'err';
 
 export interface DoorResult {
@@ -48,24 +53,47 @@ export const DOOR_HOLD_FALLBACK_MS = 70_000;
 
 const obj = (v: unknown): Record<string, unknown> | null => (v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
 
+/** A relay state as WisKey reports it: the station's raw status 0 or 1 (services/intercom_sync.py _relay_state). */
+const relayState = (v: unknown): number | null => (v === 0 || v === 1 ? v : null);
+
+/** Review 2630 M1 (services/intercom_sync.py relay_not_restored): the station acknowledged, but the relay did not read back at rest. */
+function relayNotRestored(facts: Record<string, unknown>): boolean {
+  if (facts.station_acknowledged !== true) return false;
+  const before = relayState(facts.relay_state_before);
+  const after = relayState(facts.relay_state_after);
+  return facts.relay_returned_to_initial_state === false || (before !== null && after !== null && before !== after);
+}
+
 /** The level of a success answer's `release` (absent / not an object: `received`). */
 export function doorLevel(release: unknown): DoorLevel {
   const r = obj(release);
   if (!r || r.accepted !== true) return 'received';
+  // review 2630 L3: the signed transport's answer (`signed: true`) says only that the bridge - WisKey - received the command
+  if (r.signed === true) return 'received';
+  // review 2630 L2: the backend answers a `verification` that is not an object as "outcome unknown"; should one ever reach here, it is
+  // never read as more than "received"
+  if (r.verification !== undefined && r.verification !== null && !obj(r.verification)) return 'received';
   const facts = obj(r.verification);
   if (facts) {
     if (facts.station_acknowledged !== true) return 'received';
+    if (relayNotRestored(facts)) return 'relay_not_restored';
     if (r.outcome === 'completed' && facts.relay_returned_to_initial_state === true) return 'completed';
     return 'accepted';
   }
-  return 'accepted'; // `{accepted: true}` (Hikvision, the signed transport); a `completed` without its facts is not shown as completed
+  // review 2630 L3: an Akuvox answer (an `outcome`) without facts did not report the station's acknowledgement - "received", like the
+  // same answer with `station_acknowledged: null`
+  if (r.outcome !== undefined && r.outcome !== null) return 'received';
+  return 'accepted'; // `{accepted: true}`: a Hikvision station (an older WisKey)
 }
 
 const LEVEL_TEXT: Record<DoorLevel, () => string> = {
   completed: () => tr('פתיחה נשלחה · הפקודה התקבלה בעמדה והושלמה: הממסר נקרא שוב במצבו ההתחלתי'),
   accepted: () => tr('פתיחה נשלחה · הפקודה התקבלה בעמדה'),
   received: () => tr('פתיחה נשלחה · הפקודה התקבלה'),
+  relay_not_restored: () => tr('פתיחה נשלחה · הפקודה התקבלה בעמדה, אך הממסר לא נקרא שוב במצב מנוחה · בדקו שהדלת נעולה'),
 };
+
+const LEVEL_TONE: Record<DoorLevel, DoorTone> = { completed: 'ok', accepted: 'ok', received: 'info', relay_not_restored: 'warn' };
 
 /** The unknown line (the stations screen's `door.unknown`). */
 export const doorUnknownText = (): string => tr('לא ידוע אם הפתיחה בוצעה · בדקו במקום לפני שליחה חוזרת');
@@ -73,7 +101,7 @@ export const doorUnknownText = (): string => tr('לא ידוע אם הפתיחה
 /** A success answer (`{release, ...}` of either route), as the line to show. */
 export function doorSuccess(reply: unknown): DoorResult {
   const level = doorLevel(obj(reply)?.release);
-  return { outcome: level, tone: level === 'received' ? 'info' : 'ok', text: LEVEL_TEXT[level](), holdMs: 0 };
+  return { outcome: level, tone: LEVEL_TONE[level], text: LEVEL_TEXT[level](), holdMs: 0 };
 }
 
 function holdOf(err: unknown): number {
@@ -92,14 +120,17 @@ export function doorOfRecord(actionId: string, a: { status?: string; via?: strin
 
 /** How a failure reads on each route. `release` (POST /intercom/stations/{id}/release - the stations screen's rule, api/intercom.ts
  * actionOutcome): only a structured "not sent" / "refused" (or no permission / step-up) is a refusal. `tile` (POST /ha/entities/{id}/actions,
- * the tiles' existing rule, api/physical-outcome.ts physicalOutcome): any other 4xx is one too - the tile route answers a refusal before
- * anything is sent (validation, permission, the bridge not paired) without `details.outcome`. */
+ * the tiles' existing rule, api/physical-outcome.ts physicalOutcome): any other 4xx OF THE SERVER is one too - the tile route answers a
+ * refusal before anything is sent (validation, permission, the bridge not paired) without `details.outcome`. Review 2630 L4: a 4xx
+ * without the server's error body (`http_<status>`: a proxy's page, an empty answer) is not the server refusing - the command may have
+ * been sent, so it is unknown (amber, held), never "refused / not sent". */
 type DoorRoute = 'release' | 'tile';
 
 function failureOutcome(err: unknown, route: DoorRoute): 'not_sent' | 'refused' | 'unknown' {
   if (route === 'release') return actionOutcome(err);
   const marked = err instanceof ApiError ? err.body?.details?.outcome : undefined;
   if (marked === 'not_sent' || marked === 'refused') return marked;
+  if (err instanceof ApiError && err.code.startsWith('http_')) return 'unknown';
   return physicalOutcome(err);
 }
 

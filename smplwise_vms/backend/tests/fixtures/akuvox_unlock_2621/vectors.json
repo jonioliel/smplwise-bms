@@ -127,7 +127,7 @@
   },
   "akuvox_success_completed_contradicted": {
    "provider": "akuvox",
-   "note": "`completed` while the samples differ: Arx reads only `accepted`",
+   "note": "`completed` while the samples differ and WisKey says the relay did not return: Arx reads `accepted`, worded `relay_not_restored` (M1, review 2630)",
    "frame": {
     "success": true,
     "result": {
@@ -145,7 +145,7 @@
     "status": 200,
     "code": null,
     "outcome": "ok",
-    "level": "accepted",
+    "level": "relay_not_restored",
     "release": {
      "accepted": true,
      "outcome": "accepted",
@@ -160,7 +160,7 @@
   },
   "akuvox_success_completed_returned_but_samples_differ": {
    "provider": "akuvox",
-   "note": "`relay_returned_to_initial_state: true` beside different samples",
+   "note": "`relay_returned_to_initial_state: true` beside different samples: the samples say the relay did not come back (M1, review 2630)",
    "frame": {
     "success": true,
     "result": {
@@ -178,7 +178,7 @@
     "status": 200,
     "code": null,
     "outcome": "ok",
-    "level": "accepted",
+    "level": "relay_not_restored",
     "release": {
      "accepted": true,
      "outcome": "accepted",
@@ -187,6 +187,105 @@
       "relay_state_before": 0,
       "relay_state_after": 1,
       "relay_returned_to_initial_state": true
+     }
+    }
+   }
+  },
+  "akuvox_relay_not_restored_accepted": {
+   "provider": "akuvox",
+   "note": "M1 (review 2630): the station acknowledged, but the relay did not read back at rest - amber `relay_not_restored`, never the plain success line",
+   "frame": {
+    "success": true,
+    "result": {
+     "accepted": true,
+     "outcome": "accepted",
+     "verification": {
+      "station_acknowledged": true,
+      "relay_state_before": 0,
+      "relay_state_after": 1,
+      "relay_returned_to_initial_state": false
+     }
+    }
+   },
+   "expect": {
+    "status": 200,
+    "code": null,
+    "outcome": "ok",
+    "level": "relay_not_restored",
+    "release": {
+     "accepted": true,
+     "outcome": "accepted",
+     "verification": {
+      "station_acknowledged": true,
+      "relay_state_before": 0,
+      "relay_state_after": 1,
+      "relay_returned_to_initial_state": false
+     }
+    }
+   }
+  },
+  "akuvox_relay_not_restored_samples_unknown": {
+   "provider": "akuvox",
+   "note": "M1: WisKey says the relay did not return; no trusted sample - still `relay_not_restored`",
+   "frame": {
+    "success": true,
+    "result": {
+     "accepted": true,
+     "outcome": "accepted",
+     "verification": {
+      "station_acknowledged": true,
+      "relay_state_before": null,
+      "relay_state_after": null,
+      "relay_returned_to_initial_state": false
+     }
+    }
+   },
+   "expect": {
+    "status": 200,
+    "code": null,
+    "outcome": "ok",
+    "level": "relay_not_restored",
+    "release": {
+     "accepted": true,
+     "outcome": "accepted",
+     "verification": {
+      "station_acknowledged": true,
+      "relay_state_before": null,
+      "relay_state_after": null,
+      "relay_returned_to_initial_state": false
+     }
+    }
+   }
+  },
+  "akuvox_relay_not_restored_nc_relay": {
+   "provider": "akuvox",
+   "note": "M1: a relay whose raw status at rest is 1 read 0 after the pulse (returned not reported) - `relay_not_restored`",
+   "frame": {
+    "success": true,
+    "result": {
+     "accepted": true,
+     "outcome": "completed",
+     "verification": {
+      "station_acknowledged": true,
+      "relay_state_before": 1,
+      "relay_state_after": 0,
+      "relay_returned_to_initial_state": null
+     }
+    }
+   },
+   "expect": {
+    "status": 200,
+    "code": null,
+    "outcome": "ok",
+    "level": "relay_not_restored",
+    "release": {
+     "accepted": true,
+     "outcome": "accepted",
+     "verification": {
+      "station_acknowledged": true,
+      "relay_state_before": 1,
+      "relay_state_after": 0,
+      "relay_returned_to_initial_state": null
      }
     }
    }
@@ -251,6 +350,59 @@
       "relay_state_after": 0,
       "relay_returned_to_initial_state": true
      }
+    }
+   },
+   "expect": {
+    "status": 504,
+    "code": "intercom_outcome_unknown",
+    "outcome": "unknown",
+    "wiskey_code": "invalid_response"
+   }
+  },
+  "akuvox_unknown_verification_false": {
+   "provider": "akuvox",
+   "note": "`verification` that is not an object (false) is a contract violation, like an acknowledgement of the wrong type: unknown, the relay held - never `accepted` (review 2630 L2)",
+   "frame": {
+    "success": true,
+    "result": {
+     "accepted": true,
+     "verification": false,
+     "outcome": "completed"
+    }
+   },
+   "expect": {
+    "status": 504,
+    "code": "intercom_outcome_unknown",
+    "outcome": "unknown",
+    "wiskey_code": "invalid_response"
+   }
+  },
+  "akuvox_unknown_verification_string": {
+   "provider": "akuvox",
+   "note": "`verification` that is not an object (\"failed\") is a contract violation, like an acknowledgement of the wrong type: unknown, the relay held - never `accepted` (review 2630 L2)",
+   "frame": {
+    "success": true,
+    "result": {
+     "accepted": true,
+     "verification": "failed",
+     "outcome": "accepted"
+    }
+   },
+   "expect": {
+    "status": 504,
+    "code": "intercom_outcome_unknown",
+    "outcome": "unknown",
+    "wiskey_code": "invalid_response"
+   }
+  },
+  "akuvox_unknown_verification_array": {
+   "provider": "akuvox",
+   "note": "`verification` that is not an object ([]) is a contract violation, like an acknowledgement of the wrong type: unknown, the relay held - never `accepted` (review 2630 L2)",
+   "frame": {
+    "success": true,
+    "result": {
+     "accepted": true,
+     "verification": []
     }
    },
    "expect": {
@@ -453,7 +605,7 @@
   },
   "akuvox_success_outcome_without_facts": {
    "provider": "akuvox",
-   "note": "`completed` with no facts to show it",
+   "note": "`completed` with no facts to show it; the station's acknowledgement is not reported, so it reads received (review 2630 L3)",
    "frame": {
     "success": true,
     "result": {
@@ -465,7 +617,7 @@
     "status": 200,
     "code": null,
     "outcome": "ok",
-    "level": "accepted",
+    "level": "received",
     "release": {
      "accepted": true,
      "outcome": "accepted"

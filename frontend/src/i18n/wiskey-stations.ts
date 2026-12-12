@@ -91,6 +91,8 @@ const he = {
     /** AKUVOX-UNLOCK-2621 review H1: relay facts without the station's acknowledgement - the older neutral wording, never "the station
      * accepted" (screens/wiskey-stations-actions.ts releaseLevel `received`). */
     receivedAt: 'פתיחה נשלחה · הפקודה התקבלה · {at}',
+    /** Review 2630 M1: the station acknowledged it, but the relay did not read back at rest - amber (releaseLevel `relay_not_restored`). */
+    notRestoredAt: 'פתיחה נשלחה · הפקודה התקבלה בעמדה, אך הממסר לא נקרא שוב במצב מנוחה · בדקו שהדלת נעולה · {at}',
     unknown: 'לא ידוע אם הפתיחה בוצעה · בדקו במקום לפני שליחה חוזרת',
   },
   drawer: {

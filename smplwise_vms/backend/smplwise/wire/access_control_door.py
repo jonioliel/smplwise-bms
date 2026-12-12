@@ -32,6 +32,7 @@ class AccessControlDoorReleaseAccepted(ExactModel):
     accepted: bool
     outcome: str = None  # AKUVOX-UNLOCK-2621: `accepted` | `completed` (Arx's reading: release_outcome); only when the answer carried it
     verification: AccessControlDoorReleaseVerification = None  # AKUVOX-UNLOCK-2621: only when the station's answer carried facts
+    signed: bool = None  # review 2630 L3: `true` on the signed transport's answer (the bridge says WisKey received it) - it reads `received`
 
 
 class AccessControlDoorRelease(ExactModel):

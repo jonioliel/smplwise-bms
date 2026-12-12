@@ -20,6 +20,7 @@ export interface AccessControlDoorReleaseAccepted {
   accepted: boolean;
   outcome?: string;
   verification?: AccessControlDoorReleaseVerification;
+  signed?: boolean;
 }
 
 /**

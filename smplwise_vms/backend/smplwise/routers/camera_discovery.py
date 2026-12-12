@@ -20,7 +20,8 @@
   `scan_not_active`. The preview of a found camera is the `{scan_id, device_id, profile}` form of `POST /cameras/source/test`.
 
 Every route needs `system.configure` at the installation (the permission of the recorder connection and of the cameras without a
-recorder), checked by the service; a refusal is the audited 403. The two body routes check it on a READ connection before the body
+recorder), checked by the service; a refusal is the audited 403. Adding the found cameras needs `sources.configure` as well (review 2630
+L6: "add a camera", routers/camera_sources.ADD_PERMISSIONS). The two body routes check it on a READ connection before the body
 is read (review L7, the raw-body pattern of routers/camera_sources.py): an unauthorised caller gets the 403 whatever it sent. A scan
 another person started is `404 scan_not_found` (no existence leak). Errors are the five-key envelope; a refusal about request fields
 names them in `details.fields` and `details.problems` (ADR-019 D1) and never echoes a value. No answer, error, audit row or log
@@ -45,6 +46,7 @@ from ..services.camera_discovery import service as svc
 from ..wire import camera_discovery as W
 from ..wire import wire
 from ._common import raw_body as _raw_body, rid as _rid
+from .camera_sources import require_add_camera
 
 router = APIRouter()
 PERMISSION = svc.PERMISSION
@@ -52,6 +54,8 @@ BODY_MAX = 16 * 1024
 DEVICE_ID_MAX = 32
 
 _admin_ro = read_gate(lambda conn, principal: require(conn, principal, PERMISSION, INSTALLATION))
+# review 2630 L6: adding the found cameras is "add a camera" - `system.configure` AND `sources.configure`, like POST /cameras/standalone
+_adder_ro = read_gate(lambda conn, principal: require_add_camera(conn, principal))
 
 
 class ScanIn(BaseModel):
@@ -170,7 +174,7 @@ def identify(scan_id: str, request: Request, principal: Principal = Depends(_adm
 
 
 @router.post("/cameras/discovery/scans/{scan_id}/add", **wire(W.AddResult))
-def add(scan_id: str, request: Request, principal: Principal = Depends(_admin_ro), raw: bytes = Depends(_raw_body),
+def add(scan_id: str, request: Request, principal: Principal = Depends(_adder_ro), raw: bytes = Depends(_raw_body),
         conn: sqlite3.Connection = Depends(get_conn)) -> Any:
     """Add the chosen identified cameras as cameras without a recorder (ONVIF-CLIENT-2500; design 4.5). Each one goes through the
     existing `create_standalone` (sealed addresses, origin `onvif`); partial success is reported per camera. A camera behind the

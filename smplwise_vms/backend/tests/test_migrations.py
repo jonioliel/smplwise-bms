@@ -129,3 +129,79 @@ def test_0050_nvr_stream_changes_on_a_0049_database(settings, tmp_path, monkeypa
             conn.execute(ins, ("p4", "pending", "nvr-1", "101"))
     c = TestClient(create_app(settings))
     assert c.get("/api/v1/access/roles").status_code == 200
+
+
+REAL_MIGRATIONS = dbmod.MIGRATIONS_DIR
+
+
+def _history(tmp_path, name: str, below: int, extra: dict[str, str]):
+    """A migrations folder of another numbering: every file below `below`, plus `extra` ({file name: the real file whose content it has})."""
+    folder = tmp_path / name
+    folder.mkdir()
+    for f in dbmod.MIGRATIONS_DIR.glob("*.sql"):
+        if int(f.name.split("_", 1)[0]) < below:
+            shutil.copy(f, folder / f.name)
+    for target, source in extra.items():
+        shutil.copy(dbmod.MIGRATIONS_DIR / source, folder / target)
+    return folder
+
+
+NOTE_COLUMNS = (("nvr_changes", "note_i18n"), ("plan_versions", "notes_i18n"), ("case_items", "note_i18n"))
+
+
+def _columns(conn, table: str) -> set[str]:
+    return {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+
+
+def test_review_2630_m4_a_database_that_ran_the_pilot_numbering_of_the_note_keys_still_migrates(settings, tmp_path, monkeypatch, caplog):
+    """Review 2630 M4: the system note keys were 0232 on their pilot branch and became 0233 at integration (0232 is the camera rooms). A
+    database that ran the pilot records 232 with the note columns and has no camera_rooms. Before: 0232_camera_rooms was skipped (232
+    recorded) and 0233 failed on its first ALTER (duplicate column) - the add-on did not start. Now 0232 / 0233 are guarded: a column that
+    is already there is not added again, and the start-up guard creates the missing table."""
+    import logging
+
+    monkeypatch.setattr(dbmod, "MIGRATIONS_DIR", _history(tmp_path, "pilot", 232, {"0232_system_note_keys.sql": "0233_system_note_keys.sql"}))
+    database = dbmod.Database(settings.db_path)
+    assert database.migrate()[-1] == 232
+    with database.connection() as conn:
+        assert all(col in _columns(conn, table) for table, col in NOTE_COLUMNS)
+        assert not conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'camera_rooms'").fetchone()
+    monkeypatch.setattr(dbmod, "MIGRATIONS_DIR", REAL_MIGRATIONS)
+    assert database.migrate() == [233], "the note keys again under their final number: their columns are there, nothing fails"
+    with caplog.at_level(logging.WARNING, logger="smplwise"):
+        c = TestClient(create_app(settings))
+    assert any("schema guard created" in r.getMessage() and "camera_rooms" in r.getMessage() for r in caplog.records)
+    with database.connection() as conn:
+        assert conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'camera_rooms'").fetchone()
+        assert all(col in _columns(conn, table) for table, col in NOTE_COLUMNS)
+        assert {v for (v,) in conn.execute("SELECT version FROM schema_migrations")} >= {232, 233}
+    assert database.ensure_migration_objects() == [], "idempotent"
+    cam = c.post("/api/v1/cameras", json={"channel": 3, "alias": "ch3"}).json()["id"]
+    assert c.put(f"/api/v1/cameras/{cam}/room", json={"area_id": None}).status_code == 200, "and the rooms work"
+
+
+def test_review_2630_m4_a_database_that_recorded_0233_for_something_else_gets_the_note_columns(settings, tmp_path, monkeypatch):
+    """The other order: a branch where the camera rooms took 0233. 233 is recorded without the note columns; 0232 (the rooms, IF NOT
+    EXISTS) runs harmlessly; the start-up guard adds the three columns 0233 would have added."""
+    monkeypatch.setattr(dbmod, "MIGRATIONS_DIR", _history(tmp_path, "other", 232, {"0233_camera_rooms.sql": "0232_camera_rooms.sql"}))
+    database = dbmod.Database(settings.db_path)
+    assert database.migrate()[-1] == 233
+    monkeypatch.setattr(dbmod, "MIGRATIONS_DIR", REAL_MIGRATIONS)
+    assert database.migrate() == [232]
+    with database.connection() as conn:
+        assert not any(col in _columns(conn, table) for table, col in NOTE_COLUMNS)
+    assert sorted(database.ensure_migration_objects()) == sorted(f"{t}.{c}" for t, c in NOTE_COLUMNS)
+    with database.connection() as conn:
+        assert all(col in _columns(conn, table) for table, col in NOTE_COLUMNS)
+    assert database.ensure_migration_objects() == [], "idempotent"
+
+
+def test_review_2630_m4_the_normal_history_is_unchanged(settings):
+    database = dbmod.Database(settings.db_path)
+    applied = database.migrate()
+    assert 232 in applied and 233 in applied
+    assert database.ensure_migration_objects() == []
+    with database.connection() as conn:
+        assert conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'camera_rooms'").fetchone()
+        assert all(col in _columns(conn, table) for table, col in NOTE_COLUMNS)
+    assert {"0232", "0233"} <= set(dbmod.GUARDED_MIGRATIONS)

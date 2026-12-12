@@ -513,13 +513,18 @@ def project_release(raw: Any) -> dict[str, Any]:
     Review H1 (the owner's rule: `release_unconfirmed` reads "unknown", never success): an `outcome` key WisKey has not documented
     (anything but `accepted` / `completed` - `release_unconfirmed`, another word, null, another type) or `verification.station_acknowledged:
     false` raises too, so the release is "outcome unknown" (504, the relay held, never retried) - never a green "accepted". So does an
-    acknowledgement of the wrong type (`1`, `0`, `"false"` ...: a contract violation, lead 11.12). Only an acknowledgement that is null or
-    absent is not known: it projects as `accepted` and is worded neutrally (release_level `received`)."""
+    acknowledgement of the wrong type (`1`, `0`, `"false"` ...: a contract violation, lead 11.12), and so does a `verification` that is
+    not an object (`false`, `"failed"`, `[]` ...: review 2630 L2). Only an acknowledgement that is null or absent is not known: it projects
+    as `accepted` and is worded neutrally (release_level `received`); a null or absent `verification` is no facts at all."""
     if not isinstance(raw, dict) or raw.get("accepted") is not True:
         raise ValueError("unexpected stations/test_unlock answer")
     if "outcome" in raw and not (type(raw["outcome"]) is str and raw["outcome"] in RELEASE_OUTCOMES):
         raise ValueError("stations/test_unlock answered an outcome WisKey has not documented")
     verification = raw.get("verification")
+    # review 2630 L2: a `verification` that is neither an object nor null (`false`, `"failed"`, `[]` ...) is a contract violation like an
+    # acknowledgement of the wrong type - unknown, never the plain `accepted` of an answer without facts
+    if verification is not None and not isinstance(verification, dict):
+        raise ValueError("stations/test_unlock answered a verification that is not an object")
     # only `true` or a genuine null / absent acknowledgement projects; `false` and every other value (1, 0, "false" ...) is unknown
     ack = verification.get("station_acknowledged") if isinstance(verification, dict) else None
     if not (ack is True or ack is None):
@@ -572,28 +577,53 @@ def release_outcome(reported: Any, facts: dict[str, Any] | None) -> str:
     return "completed" if reported == "completed" and agree else "accepted"
 
 
+def relay_not_restored(facts: Any) -> bool:
+    """Review 2630 M1: the station acknowledged the release, but its relay did NOT read back at rest - WisKey says it did not return to its
+    initial state, or both samples are known and differ (a stuck relay, a hold-open mode, a wrong relay level commissioned). The command
+    was accepted; the door may be standing unlocked. Only facts of the right type count (a relay state is the int 0 / 1, never True)."""
+    if not isinstance(facts, dict) or facts.get("station_acknowledged") is not True:
+        return False
+    before, after = _relay_state(facts.get("relay_state_before")), _relay_state(facts.get("relay_state_after"))
+    return facts.get("relay_returned_to_initial_state") is False or (before is not None and after is not None and before != after)
+
+
 def release_level(release: Any) -> str:
-    """How a projected release reads: `completed`, `accepted` (no outcome at all reads `accepted`), or `received` - review H1: the
+    """How a projected release reads: `completed`, `accepted` (no outcome at all reads `accepted`), `received` - review H1: the
     answer carried relay facts whose `station_acknowledged` is not `true` (null: not reported), so only WisKey's acceptance is known and
-    the older neutral wording is kept. The screens word it the same way (frontend/src/screens/wiskey-stations-actions.ts releaseLevel)."""
+    the older neutral wording is kept - or `relay_not_restored` (review 2630 M1): acknowledged, but the relay did not read back at rest
+    (relay_not_restored) - amber "check that the door is locked" on every door surface, never the plain success line. The screens word it
+    the same way (frontend/src/api/door-result.ts doorLevel, frontend/src/screens/wiskey-stations-actions.ts releaseLevel).
+
+    Review 2630 L3 (lead decision): `received` too for an Akuvox answer (an `outcome` key) without any facts - its acknowledgement is not
+    reported either, exactly like `station_acknowledged: null` - and for the signed transport's answer (`signed: true`, routers/
+    access_control_door.py _perform_signed): the bridge says WisKey received the command, nothing about the station."""
     if not isinstance(release, dict):
         return "accepted"
-    if release.get("outcome") == "completed":
-        return "completed"
+    if release.get("signed") is True:
+        return "received"
     facts = release.get("verification")
     if isinstance(facts, dict) and facts.get("station_acknowledged") is not True:
         return "received"
+    if not isinstance(facts, dict) and release.get("outcome") is not None:
+        return "received"
+    if relay_not_restored(facts):
+        return "relay_not_restored"
+    if release.get("outcome") == "completed":
+        return "completed"
     return "accepted"
 
 
 # The release route's `note`, by level. None says the door opened: an acknowledged command and a relay read back in its initial state
 # are not a door that moved (that needs a verified door sensor or someone on site). `received` is the older neutral note (the signed
-# transport's too): WisKey accepted the command; the station's acknowledgement is not known. I18N-SYSNOTES-2631: catalogue notes
-# (smplwise/sysnote_text.py `door.release_*`) whose value is the Hebrew as before; the route renders them in the reader's language.
+# transport's too, review 2630 L3 - one note for both transports): WisKey accepted the command; the station's acknowledgement is not
+# known. `relay_not_restored` (review 2630 M1): the one fact that signals an unsafe state is said, not dropped. I18N-SYSNOTES-2631: every
+# note is a catalogue note (smplwise/sysnote_text.py `door.release_*`, `door.relay_not_restored`) whose value is the Hebrew as before;
+# the route renders them in the reader's language.
 RELEASE_NOTES: dict[str, Msg] = {
     "received": note("door.release_received"),
     "accepted": note("door.release_accepted"),
     "completed": note("door.release_completed"),
+    "relay_not_restored": note("door.relay_not_restored"),
 }
 
 
