@@ -39443,10 +39443,49 @@
       "Branch pilot/NMC-VIDEO-2632 (from release/2631-all), change note docs/changes/NMC-VIDEO-2632.md, backend and frontend tests"
     ],
     "evidence": [
-      "2026-12-12 (NMC-VIDEO-2632): NMC field diagnosis 12.12 (90 ice_timeout fallbacks, 60 nvr_not_supported sync aborts, 93 go2rtc rewrites a day), target 2.63.2. Branch pilot/NMC-VIDEO-2632 pushed, not merged into any release branch. PC only: fakes, no NMC / device / go2rtc access. Dark-green first-frame guard proposed for 2.64. Workstation results in the change note; acceptance test NOT_RUN as a catalog record (runner gate and NMC check open)."
+      "2026-12-12 (NMC-VIDEO-2632): NMC field diagnosis 12.12 (90 ice_timeout fallbacks, 60 nvr_not_supported sync aborts, 93 go2rtc rewrites a day), target 2.63.2. Branch pilot/NMC-VIDEO-2632 pushed, not merged into any release branch. PC only: fakes, no NMC / device / go2rtc access. Dark-green first-frame guard proposed for 2.64. Workstation results in the change note; acceptance test NOT_RUN as a catalog record (runner gate and NMC check open).",
+      "2026-12-12 (RELEASE-2632-ALL): merged into release/2632-all at 0b72d9cc9 (second parent e488bcd0b, the branch head); stays REVIEW until the 2.63.2 gate and the NMC check."
     ],
     "owner": null,
-    "commit": "4747cea52",
+    "commit": "e488bcd0b",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "RELEASE-2632-ALL",
+    "title": "RELEASE-2632-ALL - the 2.63.2 release (2.63.1 plus NMC-VIDEO-2632)",
+    "epic": "RELEASE",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "release",
+    "requires_hardware": false,
+    "acceptance": [
+      "The 2.63.2 train (cut from release/2631-all, the 2.63.1 train) passes ONE full release gate with targeted re-runs; it is tagged, pushed and installed only after the owner's approval (2.63.2 publishing is not approved)."
+    ],
+    "requirement_ids": [
+      "R-RELEASE-2632-ALL-1"
+    ],
+    "test_ids": [
+      "AT-RELEASE-2632-ALL-1"
+    ],
+    "status": "IN_PROGRESS",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch release/2632-all (worktree C:\\cloude\\smplwise-2632all), train merges, version bump 2.63.2, bilingual CHANGELOG section, train note docs/changes/RELEASE-2632-ALL.md, UI rebuild and the release gate on the runner; the tag and the publish are the lead's after the owner's approval"
+    ],
+    "evidence": [
+      "2026-12-12: Registered as IN_PROGRESS, target 2.63.2. Cut from release/2631-all at 185d9b2f6; rows merged: NMC-VIDEO-2632 (merge 0b72d9cc9), then the 2.63.1 gate-PASS note (release/2631-all f24f3183e, merge 8f5fec2c6). Nothing tagged or published. Acceptance test NOT_RUN as a catalog record."
+    ],
+    "owner": null,
+    "commit": null,
     "actual_cost_usd": null
   }
 ]

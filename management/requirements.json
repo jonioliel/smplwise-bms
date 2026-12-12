@@ -17751,5 +17751,21 @@
     "test_ids": [
       "AT-NMC-VIDEO-2632-1"
     ]
+  },
+  {
+    "id": "R-RELEASE-2632-ALL-1",
+    "title": "RELEASE-2632-ALL - the 2.63.2 release (2.63.1 plus NMC-VIDEO-2632)",
+    "statement": "The 2.63.2 train (cut from release/2631-all, the 2.63.1 train) passes ONE full release gate with targeted re-runs; it is tagged, pushed and installed only after the owner's approval (2.63.2 publishing is not approved).",
+    "task_ids": [
+      "RELEASE-2632-ALL"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RELEASE-2632-ALL-1"
+    ]
   }
 ]
