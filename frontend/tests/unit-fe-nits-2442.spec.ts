@@ -42,11 +42,13 @@ test('NOOP-1: the no-op ternary, the unused parameters, the double imports and t
   expect(hw).toContain('const WIND = GLYPHS.wind;');
   expect(hw).toContain('const HAVDALAH = GLYPHS.moon;');
   // system-diagnostics: each doc comment sits on its own method (two stood stacked on the wrong one)
+  // SETTINGS-SPLIT-2640: the backup tab's functions moved to their view module (top level there); renderNvrLessNotice is read by the views
   const diag = src('screens/system-diagnostics.ts');
-  expect(diag).toMatch(/could only fail\. \*\/\n {2}private renderNvrLessNotice\(/);
-  expect(diag).toMatch(/like the other switches\. \*\/\n {2}private async toggleLocalSafety\(/);
+  const backup = src('screens/system-diagnostics-backup-view.ts');
+  expect(diag).toMatch(/could only fail\. \*\/\n {2}renderNvrLessNotice\(/);
+  expect(backup).toMatch(/like the other switches\. \*\/\nasync function toggleLocalSafety\(/);
   expect(diag).not.toMatch(/\*\/\n {2}\/\*\* POLISH4-WP7/);
-  expect(diag).not.toMatch(/\*\/\n {2}\/\*\* OFFBOX-RESTORE-2300 \(owner answer 2026-10-30\)/);
+  expect(backup).not.toMatch(/\*\/\n\/\*\* OFFBOX-RESTORE-2300 \(owner answer 2026-10-30\)/);
 });
 
 // ------------------------------------------------------------------------------------------------ 06:STORE-1

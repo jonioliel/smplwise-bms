@@ -18,17 +18,18 @@ test('every column has every key with the same placeholders', () => {
 });
 
 test('the screen clears the password after create and restore and sends it only when typed', () => {
-  const src = readFileSync(new URL('../src/screens/system-diagnostics.ts', import.meta.url), 'utf8');
+  // SETTINGS-SPLIT-2640: the backup tab's rows and actions are in their view module; the state stays on the screen - read both
+  const src = ['system-diagnostics.ts', 'system-diagnostics-backup-view.ts'].map((f) => readFileSync(new URL(`../src/screens/${f}`, import.meta.url), 'utf8')).join('\n');
   expect(src).toContain("...(pw ? { backup_password: pw } : {})");
-  expect(src).toContain("this.backupPassword = '';");
-  expect(src).toContain("this.restorePassword = '';");
+  expect(src).toContain("h.backupPassword = '';");
+  expect(src).toContain("h.restorePassword = '';");
   expect(src).toContain('type="password" autocomplete="new-password" data-backup-password');
   expect(src).not.toMatch(/backupMsg = [^;]*Password/);
   expect(src).not.toMatch(/localStorage[^;]*[pP]assword/);
 });
 
 test('the minimum-length setting: 8-64 on the screen, the placeholder names the minimum in force', () => {
-  const src = readFileSync(new URL('../src/screens/system-diagnostics.ts', import.meta.url), 'utf8');
+  const src = readFileSync(new URL('../src/screens/system-diagnostics-backup-view.ts', import.meta.url), 'utf8'); // SETTINGS-SPLIT-2640
   expect(src).toContain('type="number" min="8" max="64" data-ltr data-backup-min');
   expect(src).toContain('n < 8 || n > 64');
   expect(src).toContain("patchSettings({ 'backup.password_min': n })");

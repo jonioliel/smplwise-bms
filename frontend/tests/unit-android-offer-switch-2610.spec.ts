@@ -38,17 +38,17 @@ test('switched off: the server reports source "off" and no superseded line', () 
 });
 
 test('the Settings row: shared sw-toggle in the Android download card, before the address; the texts in Hebrew and English', () => {
-  const diag = src('screens/system-diagnostics.ts');
+  const diag = src('screens/system-diagnostics-remote-view.ts'); // SETTINGS-SPLIT-2640: the remote-access tab's rows
   const card = diag.slice(diag.indexOf('data-card="remote.android-download"'), diag.indexOf('</sw-card>', diag.indexOf('data-card="remote.android-download"')));
   expect(card).toContain('data-android-offer-row');
   expect(card.indexOf('data-android-offer-row')).toBeLessThan(card.indexOf("data-set-remote=\"app.android_url\""));
   expect(card).toMatch(/<sw-toggle data-set-remote="app\.android_offer" \?disabled=\$\{ro\} \.checked=\$\{offerOn\} [^>]*labelHidden/);
-  expect(card).toContain("this.set('app.android_offer', toggled(e) ? 'true' : 'false')");
+  expect(card).toContain("h.set('app.android_offer', toggled(e) ? 'true' : 'false')");
   expect(card).toContain("tr('הצג הורדת אפליקציה בדף הכניסה')");
   expect(card).toContain("tr('כבוי: דף הכניסה לא מציע את האפליקציה')");
   // the "older version" line shows only while the switch is on
-  expect(card).toContain('${offerOn ? androidDownloadNote(this.androidDownload) : nothing}');
-  expect(diag).toContain("const offerOn = offerSwitchOn(this.value('app.android_offer'));");
+  expect(card).toContain('${offerOn ? androidDownloadNote(h.androidDownload) : nothing}');
+  expect(diag).toContain("const offerOn = offerSwitchOn(h.value('app.android_offer'));");
   // the key is part of the card's save set
   expect(diag).toMatch(/'remote\.wall_profile', 'app\.android_offer', 'app\.android_url'/);
   const en = src('i18n/lang/en/i18n/msg/system-a.ts');

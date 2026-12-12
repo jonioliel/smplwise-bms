@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-12T19:51:39.754417+00:00
+Generated: 2026-12-12T19:55:53.335534+00:00
 
-Tasks: 933 | Requirements: 1047 | Tests: 1064 | Screens: 32
+Tasks: 934 | Requirements: 1048 | Tests: 1065 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,13 +13,13 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 540
 - IN_PROGRESS: 8
-- REVIEW: 349
+- REVIEW: 350
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 35
-- V1: 838
+- V1: 839
 - V2: 29
 - V3: 3
 
@@ -988,3 +988,4 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [NMC-VIDEO-2632](tasks/NMC-VIDEO-2632.md) | V1 | REVIEW | NMC live video: WebRTC answer bound, per-recorder stream sync, no needless go2rtc rewrites | — |
 | [RELEASE-2632-ALL](tasks/RELEASE-2632-ALL.md) | V1 | IN_PROGRESS | RELEASE-2632-ALL - the 2.63.2 release (2.63.1 plus NMC-VIDEO-2632) | — |
 | [HA-2701-READY-2640](tasks/HA-2701-READY-2640.md) | V1 | REVIEW | Home Assistant 2027.1 readiness: an orange health warning when the installed WisKey requirements cannot be met, and the legacy trigger behavior values in the automation compatibility scan (2.64.0 row) | WISKEY-BUNDLE-2631 |
+| [SETTINGS-SPLIT-2640](tasks/SETTINGS-SPLIT-2640.md) | V1 | REVIEW | Settings screen chunk split: tab rows load with their tab (2.63.x row) | — |

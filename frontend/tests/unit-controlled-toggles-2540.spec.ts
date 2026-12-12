@@ -94,7 +94,9 @@ guard('system settings', {
   'screens/system-calendars.ts': 1, // a calendar's approval (the settings switches save optimistically and put themselves back)
   'calendars/connect-dialogs.ts': 1, // a feed's remote address (on waits for the confirmation)
   'screens/system-cast.ts': 5,
-  'screens/system-diagnostics.ts': 3, // the local restore scope, the safety backup, the first-run guide
+  // SETTINGS-SPLIT-2640: the three switches of screens/system-diagnostics.ts moved with their tabs' rows into the view modules
+  'screens/system-diagnostics-backup-view.ts': 2, // the local restore scope, the safety backup
+  'screens/system-diagnostics-support-view.ts': 1, // the first-run guide
   'screens/system-fleet-report.ts': 1,
   'screens/system-local-users.ts': 1, // a passkey as the first factor
   'screens/system-multimedia.ts': 2, // a device public, the module
@@ -134,7 +136,8 @@ const SAVE_CALL = /(\bsave\w*\(|\bput\w*\(|\bpost\w*\(|\bpatch\w*\(|\bset\w*Sett
 
 /** The body of the class method / arrow property `name` in `src` (from its head to the matching brace), or '' when there is none. */
 function methodBody(src: string, name: string): string {
-  const head = new RegExp(`\\n\\s*(?:(?:private|protected|public|static|readonly|override)\\s+)*(?:async\\s+)?${name}\\s*(?:=\\s*(?:async\\s*)?\\([^)]*\\)[^=\\n{]*=>\\s*|\\([^)]*\\)[^{\\n;]*)\\{`);
+  // SETTINGS-SPLIT-2640: also a module function (`async function toggleX(h: Host, on: boolean) {`, a settings tab's view module)
+  const head = new RegExp(`\\n\\s*(?:(?:private|protected|public|static|readonly|override)\\s+)*(?:async\\s+)?(?:function\\s+)?${name}\\s*(?:=\\s*(?:async\\s*)?\\([^)]*\\)[^=\\n{]*=>\\s*|\\([^)]*\\)[^{\\n;]*)\\{`);
   const m = head.exec(src);
   if (!m) return '';
   let depth = 0;
@@ -162,6 +165,8 @@ function changeExpr(tag: string): string {
 function savesAtOnce(tag: string, src: string): boolean {
   if (SAVES_AT_ONCE.test(tag)) return true;
   for (const m of changeExpr(tag).matchAll(/\bthis\.(\w+)\b/g)) if (SAVE_CALL.test(methodBody(src, m[1]))) return true;
+  // SETTINGS-SPLIT-2640: a view module's function that takes the screen first (`toggleLocalScope(h, e.detail.checked)`)
+  for (const m of changeExpr(tag).matchAll(/(?<![.\w])(\w+)\(h\b/g)) if (SAVE_CALL.test(methodBody(src, m[1]))) return true;
   return false;
 }
 // FIX-FE3-2571 (FE3-15): the named-method discovery added frigate-camera-control (2, an `undo` puts the switch back), frigate-control-

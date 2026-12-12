@@ -164,6 +164,6 @@ test.describe('source guards', () => {
     const host = read('screens/system-security-cameras.ts');
     expect(host).toContain('<nvr-verify-report');
     expect(host).toMatch(/@verify-report=/);
-    expect(read('screens/system-diagnostics.ts')).toContain("this.set('nvr.batch_on_refusal'");
+    expect(read('screens/system-diagnostics-media-view.ts')).toContain("h.set('nvr.batch_on_refusal'"); // SETTINGS-SPLIT-2640
   });
 });
