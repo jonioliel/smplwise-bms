@@ -24,6 +24,8 @@ import { docLang } from '../i18n/core';
 import { tr } from '../i18n/msg/system-a';
 import { settingsStyles } from '../styles/settings';
 import { SkinController } from '../design/skin';
+import { PhoneWidth } from '../shell/phone';
+import { readinessHeading, readinessTabStrip, readinessTabsOffered } from './readiness-tabs'; // SITE-HANDOVER-TABS-2640: the row's two tabs
 
 const KIND_KEY: Record<string, HandoverKey> = { recorder: 'kindRecorder', camera: 'kindCamera', station: 'kindStation' };
 const SETTING_KEY: Record<string, HandoverKey> = {
@@ -47,6 +49,7 @@ type Row = RegisterDevice & Record<string, unknown>;
 @customElement('system-handover')
 export class SystemHandover extends LitElement {
   readonly skin = new SkinController(this);
+  private readonly phone = new PhoneWidth(this); // SITE-HANDOVER-TABS-2640: the tab strip's short labels
   @state() private loadState: 'loading' | 'ready' | 'forbidden' | 'error' = 'loading';
   @state() private summary: HandoverSummary | null = null;
   @state() private register: RegisterList | null = null;
@@ -71,6 +74,9 @@ export class SystemHandover extends LitElement {
   static styles = [settingsStyles, css`
     :host {
       display: block;
+    }
+    .rtabs {
+      flex: none;
     }
     .layout {
       display: grid;
@@ -510,14 +516,17 @@ export class SystemHandover extends LitElement {
   }
 
   render(): TemplateResult {
-    const heading = hot('title');
+    // SITE-HANDOVER-TABS-2640 (lead decision 13.12, owner rule 402): the second tab of הגדרות › מוכנות ומסירה (`#/system/readiness?tab=handover`)
+    const offered = readinessTabsOffered();
+    const heading = readinessHeading(offered, hot('title'));
+    const tabs = readinessTabStrip('handover', offered, this.phone.matches);
     if (this.loadState === 'loading') {
-      return html`<sw-page crumbs=${tr('הגדרות')} heading=${heading} subheading=${hot('sub')} data-handover data-state="loading">
+      return html`<sw-page crumbs=${tr('הגדרות')} heading=${heading} subheading=${hot('sub')} data-handover data-state="loading">${tabs}
         <sw-state-panel state="loading" heading=${hot('loading')}></sw-state-panel></sw-page>`;
     }
     if (this.loadState !== 'ready' || !this.summary || !this.register) {
       const forbidden = this.loadState === 'forbidden';
-      return html`<sw-page crumbs=${tr('הגדרות')} heading=${heading} data-handover data-state=${this.loadState}>
+      return html`<sw-page crumbs=${tr('הגדרות')} heading=${heading} data-handover data-state=${this.loadState}>${tabs}
         <sw-state-panel icon="list" state=${forbidden ? 'forbidden' : 'error'} heading=${forbidden ? hot('forbiddenTitle') : hot('errorTitle')}
           hint=${forbidden ? hot('forbiddenHint') : hot('errorHint')} actionLabel=${forbidden ? '' : hot('retry')} @action=${() => { this.loadState = 'loading'; void this.load(); }}></sw-state-panel></sw-page>`;
     }
@@ -525,6 +534,7 @@ export class SystemHandover extends LitElement {
     const sub = `${hot('sub')}${isApi() ? '' : ` · ${hot('demo')}`}`;
     return html`<sw-page wide crumbs=${tr('הגדרות')} heading=${heading} subheading=${sub} data-handover data-state="ready">
       ${s.can_configure ? html`<span slot="actions"><sw-button icon="wrench" data-handover-open-settings @click=${() => this.openSettings()}>${hot('settings')}</sw-button></span>` : nothing}
+      ${tabs}
       <div class="layout">${this.renderReport(s)}${this.renderRegister(this.register)}</div>
       ${this.renderEditDialog()}${s.can_configure ? this.renderSettingsDialog() : nothing}
     </sw-page>`;
