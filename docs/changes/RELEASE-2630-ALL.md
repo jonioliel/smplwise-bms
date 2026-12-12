@@ -354,7 +354,19 @@ The nightly full run on `main` (`a7d43e968`, cron 02:00 UTC, waiting for the tes
 it, and holds `~/.smplwise-tests.lock` (last nightly: 145 min); a gate cannot start beside it (`release_gate2.sh` takes that lock with
 `flock -n`). Operator's decision (the second re-run the lead left to the operator, ending before ~12:00 local): **gate run 2630r4** at
 the pushed head, started by `~/work/r2630g4.sh` as soon as the nightly releases the lock (it waits up to 4 h; expected start ~06:20 UTC,
-end ~09:10 UTC = ~11:10 local). Nothing is stopped; nothing is published unless it is green.
+end ~09:10 UTC = ~11:10 local), not after 07:00 UTC. Nothing is stopped; nothing is published unless it is green.
+
+**2630r4 was not started.** The nightly's engine run ended at 06:24 UTC (PASS, 152 min: backend 48,435 / 0, preview 28,058 / 0,
+dev 1,165 / 0, fixture 324 / 0, pixel 526 / 0 - `pixel-home-next-2500` included), but the nightly then started its weekly report-only
+coverage lane (Saturday, `coverage_lane.sh`, cap 3,600 s), which keeps `~/.smplwise-tests.lock` until ~07:24:42 UTC (9 % done after
+26 min, so it ends at its cap). A full gate started then ends at ~10:10 - 10:30 UTC (12:10 - 12:30 local), after the lead's limit. The
+operator stopped its own starter at 06:51 UTC and removed the `~/.gate-pending` flag it had made; the nightly was not touched.
+**2.63.0 is NOT published** (no tag, `main` and `addon` untouched, no INBOX line). For the lead: the train head is product-green in
+2630r2 and 2630r3 (every product failure fixed; the remaining reds are one dev-lane frame check, now on the production build and green
+there, and one pixel shot 1 px over its limit under load, green alone 20 of 20). Next: a quarantine decision on
+`pixel-home-next-2500.spec.ts:62 [desktop] wall notice board, all dark` (ticket + <= 7 days) and gate run 2630r4 on a free runner
+(`GATE_BACKEND_SHARDS=3 GATE_PW_SLOTS=10 ~/gate2/release_gate2.sh release/2630-all --full`, ~165 min), then the release step of
+section 6 (pre-approved after a green full gate).
 
 ## 7. NOT_RUN
 
