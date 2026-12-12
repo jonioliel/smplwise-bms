@@ -29,6 +29,7 @@ LABELS: dict[str, tuple[str, str]] = {
     "recorder.clock": ("שעון המקליט", "Recorder clock"),
     "recorder.certificate": ("תעודת המקליט", "Recorder certificate"),
     "camera.image": ("תמונת מצלמה לא תקינה", "Faulty camera picture"),
+    "recording.proof": ("הוכחת הקלטה: חור או מתחת ליעד", "Recording proof: gap or below the target"),
     "camera.source": ("מקור וידאו ידני לא עובד", "Manual video source not working"),
     "device.unavailable": ("התקן לא זמין", "Device unavailable"),
     "elevator.fire_service": ("מעלית: פיקוד כבאים", "Elevator: firefighter service"),

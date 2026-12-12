@@ -58,7 +58,7 @@ _NUM: dict[str, dict[str, tuple[float, float, float]]] = {
 _INTS = {"before_s", "after_s", "min_open_s", "empty_after_min", "min_waste_min", "night_min_min", "baseline_weeks", "min_run_s"}
 RUNS_MODES = ("report_readers", "generator_viewers", "off")  # who sees the generator run counts in the report (owner answer 262: report readers, editable)
 WASTE_DOMAINS = ("light", "climate", "fan", "switch")
-SECTIONS = ("summary", "tickets", "energy", "elevators", "generator", "temperature", "doors", "cameras", "waste")
+SECTIONS = ("summary", "tickets", "energy", "elevators", "generator", "temperature", "doors", "cameras", "recording", "waste")  # recording: RECORDING-PROOF-2640
 
 
 class Invalid(ServiceInvalid):

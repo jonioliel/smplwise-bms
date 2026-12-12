@@ -152,6 +152,12 @@ NOTES: dict[str, tuple[str, str]] = {
     "recorder.cert_days": ("פגה בעוד {days} ימים", "Expires in {days} days"),
     # services/notify_sensors.py (device.battery_low detail of a binary battery sensor)
     "sensor.battery_low": ("נמוכה", "low"),
+    # services/recording_proof.py (recording.proof notifications: the detail) - RECORDING-PROOF-2640
+    "recproof.gap": ("חור בהקלטה ב־{day}: הארוך {longest} ({n} חורים)", "Recording gap on {day}: the longest {longest} ({n} gaps)"),
+    "recproof.nothing": ("לא הוקלט דבר ב־{day}", "Nothing was recorded on {day}"),
+    "recproof.below": ("נשמרים {days} ימים מתוך {target} הנדרשים", "{days} days kept of the {target} required"),
+    "recproof.hm": ("{h} שע׳ ו־{m} דק׳", "{h} h {m} min"),
+    "recproof.m": ("{m} דק׳", "{m} min"),
 
     # ---------------------------------------------------------------- I18N-FOLLOWUP-2632: the other words inside a bell notification's params
     # services/notify_sources.py: the values the bell's own templates take (name / place / detail / channel). A name a person gave (a

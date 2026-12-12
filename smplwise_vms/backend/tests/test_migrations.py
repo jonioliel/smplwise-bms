@@ -132,6 +132,8 @@ def test_0050_nvr_stream_changes_on_a_0049_database(settings, tmp_path, monkeypa
 
 
 REAL_MIGRATIONS = dbmod.MIGRATIONS_DIR
+# the real migrations numbered after the note keys (RECORDING-PROOF-2640: these history tests must not assume 0233 is the last one)
+LATER = sorted(n for n in (int(f.name.split("_", 1)[0]) for f in REAL_MIGRATIONS.glob("*.sql")) if n > 233)
 
 
 def _history(tmp_path, name: str, below: int, extra: dict[str, str]):
@@ -167,7 +169,7 @@ def test_review_2630_m4_a_database_that_ran_the_pilot_numbering_of_the_note_keys
         assert all(col in _columns(conn, table) for table, col in NOTE_COLUMNS)
         assert not conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'camera_rooms'").fetchone()
     monkeypatch.setattr(dbmod, "MIGRATIONS_DIR", REAL_MIGRATIONS)
-    assert database.migrate() == [233], "the note keys again under their final number: their columns are there, nothing fails"
+    assert database.migrate() == [233, *LATER], "the note keys again under their final number: their columns are there, nothing fails"
     with caplog.at_level(logging.WARNING, logger="smplwise"):
         c = TestClient(create_app(settings))
     assert any("schema guard created" in r.getMessage() and "camera_rooms" in r.getMessage() for r in caplog.records)
@@ -187,7 +189,7 @@ def test_review_2630_m4_a_database_that_recorded_0233_for_something_else_gets_th
     database = dbmod.Database(settings.db_path)
     assert database.migrate()[-1] == 233
     monkeypatch.setattr(dbmod, "MIGRATIONS_DIR", REAL_MIGRATIONS)
-    assert database.migrate() == [232]
+    assert database.migrate() == [232, *LATER]
     with database.connection() as conn:
         assert not any(col in _columns(conn, table) for table, col in NOTE_COLUMNS)
     assert sorted(database.ensure_migration_objects()) == sorted(f"{t}.{c}" for t, c in NOTE_COLUMNS)

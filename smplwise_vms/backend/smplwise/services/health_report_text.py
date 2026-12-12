@@ -201,6 +201,11 @@ TEXTS: dict[str, tuple[str, str]] = {
     "sum.transit_provider": ("מקור נתוני התחבורה הציבורית אינו זמין זמן רב (תקלה אצל הספק)", "The public transport data source has been unavailable for a long time (a provider fault)"),
     "sum.transit_stale": ("נתוני התחבורה הציבורית אינם מתעדכנים", "The public transport data is not updating"),
     "sum.crashed": ("שרת התוסף קרס והופעל מחדש אוטומטית ({n} ביממה האחרונה)", "The add-on server crashed and was restarted automatically ({n} in the last day)"),
+    # RECORDING-PROOF-2640: the nightly recording proof (a warning: the cameras record, the proof says what is missing)
+    "sum.recording_proof": ("הוכחת הקלטה: {n} מצלמות עם חור בהקלטה או מתחת ליעד ימי השמירה — הפרטים במסך האחסון",
+                            "Recording proof: {n} cameras with a recording gap or below the days-kept target — details on the storage screen"),
+    "recproof.label": ("הוכחת הקלטה", "Recording proof"),
+    "recproof.detail": ("{cameras} מצלמות · {gap} עם חור · {below} מתחת ליעד · {unknown} לא ידועות", "{cameras} cameras · {gap} with a gap · {below} below the target · {unknown} unknown"),
 }
 
 register("health", TEXTS)

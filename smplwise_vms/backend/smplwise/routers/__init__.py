@@ -227,6 +227,7 @@ ROUTERS: tuple[Mount | Load | Step, ...] = (
     Load("frigate"),
     Mount("recorder_health", "nvr"),  # CR-026: recorder health cards and thresholds
     Mount("camera_image_health", "nvr"),  # CAMHEALTH091: camera image health (dark / blurred / frozen / shifted)
+    Mount("recording_proof", "nvr"),  # RECORDING-PROOF-2640: the nightly recording proof (gaps, days kept against the target)
     Mount("frigate", "frigate"),  # NN5 F1: the Frigate provider API (read-only toward Frigate)
     Mount("frigate_control", "frigate"),  # NN5 F2: the only routes that write to Frigate (every write class is off until switched on)
     Mount("frigate_f2b", "frigate"),  # NN5 F2b: auto profile on alarm change, native exports / cases, manual events (classes off by default)

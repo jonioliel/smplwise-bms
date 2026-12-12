@@ -82,6 +82,11 @@ SOURCES: tuple[Source, ...] = (
     # problem kind. The sampling job is OFF by default (Settings > Health), so nothing fires until it is switched on; recipients here.
     _s("camera.image", "תמונת מצלמה לא תקינה", "device_faults", "alert", "בעיה בתמונת המצלמה", "{name}: {detail}.", who="managers", push=False,
        subject="camera", resolve_text="התמונה תקינה"),
+    # RECORDING-PROOF-2640 (services/recording_proof.py): the nightly recording proof - a camera whose yesterday has a gap longer than the
+    # threshold (one row per checked day) or whose recorder keeps fewer days than the required target (one row until it keeps enough). ON by
+    # default with the check (Settings > Health); recipients and channels here (default: the administrators).
+    _s("recording.proof", "הוכחת הקלטה: חור או מתחת ליעד", "device_faults", "alert", "הוכחת הקלטה", "{name}: {detail}.", who="managers",
+       subject="camera", resolve_text="ההקלטה תקינה"),
     # CAMERA-STREAM-SOURCES-2410 (services/camera_sources.py, owner answer 5): a camera whose video comes from its own RTSP address (manual source)
     # and that address stopped answering. No fallback to the recorder: the row stays until the source works again, is changed or removed.
     _s("camera.source", "מקור וידאו ידני לא עובד", "device_faults", "alert", "מקור הווידאו של המצלמה לא עובד", "{name}: {detail}.", after_s=120,
