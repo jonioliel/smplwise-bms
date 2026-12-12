@@ -49,6 +49,23 @@ export function areaStillListed(area: string, floors: readonly { id: string }[],
   return rooms.some((x) => x.id === r.room) && (r.floor === '' || floors.some((f) => f.id === r.floor));
 }
 
+/**
+ * CAMWALL-FOLLOWUP-2631 (the kiosk): an address's area read against the camera list it filters - the same answer (`floors`, `rooms`) the
+ * wall reads, so a kiosk address shows exactly the cameras the wall showed for that filter. `floorIds` = the listed floors ("on no listed
+ * floor" for `room::<room>`); `name` = what the area is called (a floor, "<floor> · <room>", a room); `missing` = the area names nothing
+ * of this list (a room or a floor that is gone, or a server that sends no rooms) - the kiosk then says so instead of an empty wall.
+ */
+export function resolveArea(area: string, floors: readonly { id: string; name: string }[], rooms: readonly { id: string; name: string }[]): { floorIds: ReadonlySet<string>; name: string; missing: boolean } {
+  const floorIds = new Set(floors.map((f) => f.id));
+  if (!area) return { floorIds, name: '', missing: false };
+  if (!areaStillListed(area, floors, rooms)) return { floorIds, name: '', missing: true };
+  const r = parseRoomKey(area);
+  if (!r) return { floorIds, name: floors.find((f) => f.id === area)?.name ?? '', missing: false };
+  const room = rooms.find((x) => x.id === r.room)?.name ?? '';
+  const floor = r.floor ? floors.find((f) => f.id === r.floor)?.name ?? '' : '';
+  return { floorIds, name: floor ? `${floor} · ${room}` : room, missing: false };
+}
+
 /** The area part of the filter. `floorIds` = the listed floors (for "on no listed floor"); not given: every floor a camera names counts. */
 export function inArea(c: Pick<FilterCamera, 'floor_ids' | 'room_id'>, area: string, floorIds?: ReadonlySet<string>): boolean {
   if (!area) return true;

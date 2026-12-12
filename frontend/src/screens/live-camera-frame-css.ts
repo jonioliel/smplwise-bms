@@ -679,6 +679,31 @@ export const liveCameraFrameStyles = css`
     color: var(--sw-heading);
     overflow-wrap: anywhere;
   }
+  /* CAMWALL-FOLLOWUP-2631: the camera's room - the word, the room dropdown in the rest of the row; a failed save's reason under it. While
+     a choice is being saved the control is dimmed and takes no second press (the new room is already shown). */
+  .roomrow {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    column-gap: var(--sw-s-3);
+    row-gap: var(--sw-s-1);
+    margin-block-end: var(--sw-s-2);
+  }
+  .roomrow .rl,
+  .roomrow .rv {
+    color: var(--sw-text-2);
+    font-size: var(--sw-fs-sm);
+  }
+  .roomrow[aria-busy='true'] sw-dropdown {
+    opacity: 0.6;
+    pointer-events: none;
+  }
+  .roomrow .rmsg {
+    grid-column: 1 / -1;
+    color: var(--sw-danger-text);
+    font-size: var(--sw-fs-xs);
+    line-height: 1.45;
+  }
   /* inside the drawer the settings rows are the drawer's own list: no outer card, no outer toggle */
   .dbody {
     display: flex;
@@ -686,8 +711,5 @@ export const liveCameraFrameStyles = css`
   }
   .dbody > .acc:first-of-type {
     border-block-start: 0;
-  }
-  .dbody .tiles {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 `;

@@ -22,7 +22,7 @@ import type { TableColumn } from '../components/sw-table';
 import '../components/sw-player-pop';
 import { TabsModeController } from '../shell/tabs-mode';
 import { COLUMN_CHOICES, COUNT_ALL, effectiveCount, pageSize, storeCount, viewCount } from './wall-count';
-import { demoScene, demoWall } from '../fixtures/catalog';
+import { demoScene, demoWall, demoWallFloors, demoWallRooms, demoWallTreeCameras } from '../fixtures/catalog';
 import { navigate } from '../router';
 import { registerScreenEdit } from '../shell/screen-edit';
 import { PhoneWidth, phoneRestricted } from '../shell/phone';
@@ -47,7 +47,7 @@ import { tr } from '../i18n/msg/live';
 import { camToolbarStyles } from './cam-toolbar-css';
 import { stillTickIds } from '../components/still-retry';
 import { StillBusts, fullscreenStep, keyPageStep, pageLiveCap, pageProfile, pageSlice, reserveBelow, stepPage, swipeStep, viewRetryMs, wallFillScreen, wallTileFit, wallTransport } from './wall-paging';
-import { SEARCH_DEBOUNCE_MS, SEARCH_FROM, areaStillListed, debounced, filterActive, filterParams, filterWallCameras, parseRoomKey, type WallFilter } from './wall-filter';
+import { SEARCH_DEBOUNCE_MS, SEARCH_FROM, areaStillListed, debounced, filterActive, filterParams, filterWallCameras, inArea, parseRoomKey, type WallFilter } from './wall-filter';
 import { listViews } from '../api/views';
 import { EVENT_LABEL, listEvents, thumbnailUrl, type VmsEvent } from '../api/events';
 import { isoZ } from '../api/day-format';
@@ -2284,9 +2284,23 @@ export class LiveWall extends LitElement {
 
   // ---------- the area tree (owner decision 4) ----------
 
+  /** CAMWALL-FOLLOWUP-2631: what the tree, the area dropdown and the area filter read - the server's list, or (no backend) the demo wall's
+   * cameras with their floors and rooms (fixtures/catalog.ts), so the demo shows the rooms too */
+  private get placeData(): { cams: readonly { id: string; status: string; recorder_id: string; floor_ids?: string[]; room_id?: string | null }[]; floors: readonly { id: string; name: string }[]; rooms: readonly { id: string; name: string; floor_id?: string | null }[] } {
+    if (!isApi()) return { cams: DEMO_TREE, floors: demoWallFloors, rooms: demoWallRooms };
+    return { cams: this.cams ? wallCameras(this.cams) : [], floors: this.floors, rooms: this.rooms };
+  }
+
+  /** the area filter in force: the stored one, or in the demo only one that names a demo floor / room (a real site's key is ignored) */
+  private get areaKey(): string {
+    if (isApi()) return this.areaFilter;
+    return areaStillListed(this.areaFilter, demoWallFloors, demoWallRooms) ? this.areaFilter : '';
+  }
+
   /** the tree / the area dropdown are offered with two or more floors or recorders, never on an explicit selection */
   private get treeAvailable(): boolean {
-    return !this.explicit && treeUseful(this.floors.length, this.recorders.length, this.rooms.length);
+    const p = this.placeData;
+    return !this.explicit && treeUseful(p.floors.length, isApi() ? this.recorders.length : 0, p.rooms.length);
   }
 
   /** the side tree (owner decision 4): a large screen only (1600 px and up), ui.wall_tree on, and open (this device's choice, open by default);
@@ -2305,14 +2319,14 @@ export class LiveWall extends LitElement {
   }
 
   private renderTree() {
-    const all = this.cams ? wallCameras(this.cams) : [];
+    const { cams: all, floors, rooms } = this.placeData;
     return html`<sw-card class="side" data-wall-tree><div class="sidein">
       <div class="sidehead"><h2>${tr('אזורים')}</h2><button type="button" class="tbkey" data-wall-tree-fold aria-label=${tr('קיפול העץ')} title=${tr('קיפול העץ')} @click=${() => this.setTreeOpen(false)}><sw-icon name="chevron" size=${16}></sw-icon></button></div>
       <div class="sidescroll">
-        ${this.floors.length || this.rooms.length ? html`<sw-place-tree heading="" .rows=${wallTreeRows(all, this.floors, tr('כל הבניין'), this.rooms, this.treeFolded)} .selected=${this.areaFilter || 'all'} data-wall-place-tree
+        ${floors.length || rooms.length ? html`<sw-place-tree heading="" .rows=${wallTreeRows(all, floors, tr('כל הבניין'), rooms, this.treeFolded)} .selected=${this.areaKey || 'all'} data-wall-place-tree
           @place-select=${(e: CustomEvent<string>) => this.setArea(e.detail === 'all' ? '' : e.detail)}
           @place-toggle=${(e: CustomEvent<string>) => this.toggleTreeFloor(e.detail)}></sw-place-tree>` : nothing}
-        ${this.recorders.length >= 2
+        ${isApi() && this.recorders.length >= 2
           ? html`<div class="lbl">${tr('מקליטים')}</div>
             <div class="chips">${this.recorders.map((r) => html`<sw-chip ?selected=${this.recorderFilter === r.id} icon="storage" .count=${all.filter((c) => c.recorder_id === r.id).length} data-wall-recorder-chip=${r.id} @click=${() => this.setRecorder(this.recorderFilter === r.id ? '' : r.id)}>${r.name}</sw-chip>`)}</div>`
           : nothing}
@@ -2322,21 +2336,21 @@ export class LiveWall extends LitElement {
 
   /** the area dropdown (a laptop, a phone, or the tree folded): the building, its floors and the recorders - one choice */
   private areaItems(): DropdownItem[] {
-    const all = this.cams ? wallCameras(this.cams) : [];
-    const floors = this.floors.map((f) => ({ id: `f:${f.id}`, label: f.name, group: tr('קומות'), count: all.filter((c) => (c.floor_ids ?? []).includes(f.id)).length })).filter((i) => i.count > 0);
-    const recs = this.recorders.length >= 2 ? this.recorders.map((r) => ({ id: `r:${r.id}`, label: r.name, group: tr('מקליטים'), count: all.filter((c) => c.recorder_id === r.id).length })) : [];
+    const { cams: all, floors: listed, rooms: roomList } = this.placeData;
+    const floors = listed.map((f) => ({ id: `f:${f.id}`, label: f.name, group: tr('קומות'), count: all.filter((c) => (c.floor_ids ?? []).includes(f.id)).length })).filter((i) => i.count > 0);
+    const recs = isApi() && this.recorders.length >= 2 ? this.recorders.map((r) => ({ id: `r:${r.id}`, label: r.name, group: tr('מקליטים'), count: all.filter((c) => c.recorder_id === r.id).length })) : [];
     // WALL-ROOMS-2630: the rooms, a group per floor (the tree's rows - every floor open); a room of cameras on no floor: its own group
-    const rooms = wallTreeRows(all, this.floors, '', this.rooms)
+    const rooms = wallTreeRows(all, listed, '', roomList)
       .filter((r) => parseRoomKey(r.id))
       .map((r) => {
         const floor = parseRoomKey(r.id)?.floor ?? '';
-        return { id: `f:${r.id}`, label: r.name, group: floor ? `${this.floors.find((f) => f.id === floor)?.name ?? ''} · ${tr('חדרים')}` : tr('חדרים'), count: r.count ?? 0 };
+        return { id: `f:${r.id}`, label: r.name, group: floor ? `${listed.find((f) => f.id === floor)?.name ?? ''} · ${tr('חדרים')}` : tr('חדרים'), count: r.count ?? 0 };
       });
     return [{ id: 'all', label: tr('כל הבניין'), count: all.length }, ...floors, ...rooms, ...recs];
   }
 
   private get areaValue(): string {
-    return this.recorderFilter ? `r:${this.recorderFilter}` : this.areaFilter ? `f:${this.areaFilter}` : 'all';
+    return isApi() && this.recorderFilter ? `r:${this.recorderFilter}` : this.areaKey ? `f:${this.areaKey}` : 'all';
   }
 
   private pickArea(id: string) {
@@ -2428,21 +2442,33 @@ export class LiveWall extends LitElement {
 
   // ---------- pages, keyboard, swipe, the full-wall mode (CAMWALL-SCALE-2590) ----------
 
+  /** CAMWALL-FOLLOWUP-2631: the demo wall's cameras after the area filter (a demo floor or room of the tree / the area dropdown) */
+  private demoCams() {
+    const area = this.areaKey;
+    if (!area) return demoWall;
+    const inIt = new Set(DEMO_TREE.filter((c) => inArea(c, area, DEMO_FLOOR_IDS)).map((c) => c.id));
+    return demoWall.filter((c) => inIt.has(c.id));
+  }
+
   private renderDemo() {
-    const count = effectiveCount(this.count || 9, demoWall.length);
-    const cams = demoWall.slice(0, count);
+    const pool = this.demoCams();
+    const count = effectiveCount(this.count || 9, pool.length);
+    const cams = pool.slice(0, count);
     // NOSCROLL-297: the demo wall is sized like the real one (bestFit: the tiles as big as fit the window, no page scroll on a desktop)
     // CAMWALL-FILL-2620: and filled like it ("מילוי המסך באריחים")
     const fill = this.fillScreen;
     const fit = window.innerWidth >= 768 ? this.bestFit(cams.map(() => 1), fill) : null;
     const filled = fill && !!fit;
     const cols = fit ? fit.cols : count === 1 ? 1 : count === 2 ? 2 : count <= 4 ? 2 : count <= 9 ? 3 : 4;
-    return html`
+    const wall = html`
       <div class="grid ${fit ? 'fit' : ''} ${filled ? 'fill' : ''}" data-wall-room style="--cols:${cols};--tile:${fit ? `${fit.tile}px` : 'auto'}${filled && fit ? `;--tile-h:${fit.tileH}px` : ''}" ?data-wall-fill=${filled}>
-        ${cams.map((c) => html`<sw-camera-tile name=${c.name} meta=${`${c.floor} · ${this.stream === 'auto' ? (count > 4 ? tr('משני') : tr('ראשי')) : this.stream === 'main' ? tr('ראשי') : tr('משני')}`} state=${c.state} scene=${demoScene[c.id] ?? 'lobby'} ?compact=${count >= 9} @click=${() => navigate(`/live/cameras/${c.id}`)}></sw-camera-tile>`)}
+        ${cams.map((c) => html`<sw-camera-tile name=${c.name} data-demo-cam=${c.id} meta=${`${c.floor} · ${this.stream === 'auto' ? (count > 4 ? tr('משני') : tr('ראשי')) : this.stream === 'main' ? tr('ראשי') : tr('משני')}`} state=${c.state} scene=${demoScene[c.id] ?? 'lobby'} ?compact=${count >= 9} @click=${() => navigate(`/live/cameras/${c.id}`)}></sw-camera-tile>`)}
       </div>
       <div class="note">${tr('נתוני הדגמה: קיר של {n} אריחים אינו פותח {n} זרמים ראשיים במקביל; במצב אוטומטי מוצג הזרם המשני במטריצה והראשי במיקוד.', { n: count })}</div>
     `;
+    // CAMWALL-FOLLOWUP-2631: the area tree beside the demo wall on a large screen, as on a real site (floors, their rooms, a room off the map)
+    if (this.full || !this.treeShown) return wall;
+    return html`<div class="wbody" data-wall-body style=${`--wall-h:${Math.max(0, this.box.h)}px`}>${this.renderTree()}<div class="wmain" data-wall-main>${wall}</div></div>`;
   }
 
   /** Shows page `n` (0-based, wrapping). A new page is a new set of tiles: the observer of the old ones is dropped with them. */
@@ -2699,7 +2725,7 @@ export class LiveWall extends LitElement {
     const area = keyHint(tr('אזור'), areaName);
     const densityId = this.densityValue(total);
     const count = keyHint(tr('מספר מצלמות'), densityId === 'all' ? tr('כל המצלמות ({n})', { n: total }) : tr('{n} מצלמות', { n: densityId || this.perPage }));
-    const showArea = api && this.treeAvailable;
+    const showArea = this.treeAvailable; // CAMWALL-FOLLOWUP-2631: the demo too (its floors and rooms)
     const showDensity = !this.cameras && !this.listView && this.mode === 'grid' && densityKeys(total, this.layoutMax).length > 1;
     const searchable = api && ((this.cams ? wallCameras(this.cams).length : 0) >= SEARCH_FROM || !!this.query);
     const searchOn = this.searchOpen || !!this.query;
@@ -2723,7 +2749,7 @@ export class LiveWall extends LitElement {
   render() {
     const api = isApi();
     const pool = this.filteredPool();
-    const total = api ? (pool ? pool.length : 0) : demoWall.length;
+    const total = api ? (pool ? pool.length : 0) : this.demoCams().length;
     if (!api) this.pageInfo = { page: 0, pages: 1, from: 0, to: 0, total };
     const body = api ? this.renderApi() : this.renderDemo(); // first: it works out the budget note and the pager the toolbar shows
     // CAMWALL-SCALE-2590: the full-wall mode - the grid alone over the window, a small floating bar for the pages and the way back
@@ -2744,17 +2770,21 @@ export class LiveWall extends LitElement {
 
   /** CAMWALL-REDESIGN-2630: the desktop / tablet toolbar, in the reading order. */
   private renderDeskBar(api: boolean, total: number) {
+    const folded = this.treeAvailable && !this.treeShown;
+    const treeKey = folded && this.treeSetting && window.innerWidth >= WIDE_MIN ? html`<button slot="actions" type="button" class="tbkey" data-wall-tree-open aria-pressed="false" aria-label=${tr('עץ האזורים')} title=${tr('עץ האזורים')} @click=${() => this.setTreeOpen(true)}><sw-icon name="building" size=${18}></sw-icon></button>` : nothing;
     if (!api) {
+      // CAMWALL-FOLLOWUP-2631: the demo's area (its floors and rooms) - the side tree on a large screen, else the area dropdown
       return html`
+        ${treeKey}
+        ${folded ? this.areaDropdown() : nothing}
         <sw-field slot="actions" class="tb" ?capsule=${this.capsuleField} dd-size=${DESK_DD_SIZE} icon="grid">${this.demoViewSelect('')}</sw-field>
         ${this.moreKey()}
         ${this.key('full', 'fit', tr('קיר מלא'), null, () => this.setFull(true))}
       `;
     }
     const mode = this.mode;
-    const folded = this.treeAvailable && !this.treeShown;
     return html`
-      ${folded && this.treeSetting && window.innerWidth >= WIDE_MIN ? html`<button slot="actions" type="button" class="tbkey" data-wall-tree-open aria-pressed="false" aria-label=${tr('עץ האזורים')} title=${tr('עץ האזורים')} @click=${() => this.setTreeOpen(true)}><sw-icon name="building" size=${18}></sw-icon></button>` : nothing}
+      ${treeKey}
       ${folded ? this.areaDropdown() : nothing}
       ${this.densityControl(total)}
       ${this.renderPager('toolbar')}
@@ -2768,6 +2798,9 @@ export class LiveWall extends LitElement {
   }
 }
 
+/** CAMWALL-FOLLOWUP-2631: the demo wall's cameras in the shape the tree and the filter read, and its floors' ids */
+const DEMO_TREE = demoWallTreeCameras();
+const DEMO_FLOOR_IDS: ReadonlySet<string> = new Set(demoWallFloors.map((f) => f.id));
 const streamable = (c: Camera) => c.status !== 'offline' && c.can_view_live !== false;
 const isStill = (c: Camera) => c.live_kind === 'still'; // NN5-F1B: a refreshing snapshot, never a stream, never counted in the live budget
 /** CAMWALL-REDESIGN-2630: below this window width the toolbar's one row is tight (a laptop, a tablet): the pager says "2 / 5", the "all" key

@@ -17575,5 +17575,21 @@
     "test_ids": [
       "AT-SMALL-FIXES-2631-1"
     ]
+  },
+  {
+    "id": "R-CAMWALL-FOLLOWUP-2631-1",
+    "title": "The camera wall's follow-ups: the room control in the camera's settings drawer, the kiosk's room address, demo rooms, dead CSS",
+    "statement": "An administrator (sources.configure) sets a camera's room in its settings drawer (the camera's floor's rooms first, the other rooms, \"no room\", or back to automatic) through PUT / DELETE /cameras/{id}/room, optimistic with a rollback and its reason on an error, the wall's tree following; a viewer without the permission sees no control; a kiosk address with a room (room::<R> / room:<F>:<R>) shows the wall's cameras of that room from the camera list's own floors and rooms, names it in the title and says so when it is gone; the demo wall shows floors and rooms in its area tree / dropdown / phone picker; dead rules of live-camera-css.ts removed with no visual change; target after 2.63.0; change note docs/changes/CAMWALL-FOLLOWUP-2631.md.",
+    "task_ids": [
+      "CAMWALL-FOLLOWUP-2631"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-CAMWALL-FOLLOWUP-2631-1"
+    ]
   }
 ]
