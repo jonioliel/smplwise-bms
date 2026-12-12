@@ -124,6 +124,8 @@ export interface Batch {
   mode?: BatchMode;
   /** CR-020 phase D: the target settings of an encoding batch. */
   settings?: EncodingSettings | null;
+  /** H265-FIRST-2640: the per-role targets of a layout batch ("ראשי H.265 · משני H.264") */
+  role_settings?: RoleSettings | null;
   /** CAM-H264-VERIFY-2361: this batch's answer to a refused stream (older servers: absent = stop). */
   on_refusal?: RefusalPolicy;
   /** CAM-H264-VERIFY-2361: how many streams the batch stepped over. */
@@ -183,9 +185,17 @@ export interface PlanItem {
   before?: Record<string, unknown> | null;
 }
 
+/** H265-FIRST-2640: a role's own target ("ראשי H.265 · משני H.264"); a stream of a role not named takes `settings`. */
+interface RoleSettings {
+  main?: EncodingSettings;
+  sub?: EncodingSettings;
+}
+
 export interface EncodingPreview {
   recorder_id: string;
   settings: EncodingSettings;
+  /** H265-FIRST-2640: echoed when the preview was asked with it */
+  role_settings?: RoleSettings;
   items: PlanItem[];
   counts: { change: number; unchanged: number; skip: number };
   changes_total: number;
@@ -197,6 +207,7 @@ export interface EncodingPreview {
 
 interface EncodingPreviewRequest {
   settings: EncodingSettings;
+  role_settings?: RoleSettings;
   targets: StreamRef[];
   recorder_id?: string;
 }
@@ -204,6 +215,7 @@ interface EncodingPreviewRequest {
 export interface EncodingStartRequest {
   confirm: true;
   settings: EncodingSettings;
+  role_settings?: RoleSettings;
   targets: (StreamRef & { if_match: string; changes: Record<string, unknown> })[];
   recorder_id?: string;
   /** CAM-H264-VERIFY-2361: absent = the installation setting. */

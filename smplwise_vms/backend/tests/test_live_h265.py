@@ -127,7 +127,7 @@ def test_transcode_budget_caps_distinct_streams():
 
 def test_h265_settings_schema(client):
     s = client.get("/api/v1/settings").json()["settings"]
-    assert s["media.h265_policy"] == "auto" and s["media.h265_max_transcodes"] == 2
+    assert s["media.h265_policy"] == "auto" and s["media.h265_max_transcodes"] == 4  # H265-FIRST-2640: was 2
     for v in ("auto", "sub", "transcode", "off"):
         assert client.patch("/api/v1/settings", json={"media.h265_policy": v}).status_code == 200
     for bad in ("", "always", "AUTO", "main"):
@@ -229,7 +229,8 @@ def test_ws_transcode_writes_one_namespaced_stream_from_our_own(live):
     live.codecs("H.265", "H.265")
     frames, _ = _frames(live, "profile=main&h265=0")
     assert live.opened == ["smplwise_nvr-1_ch5_main_h264"]
-    assert ("smplwise_nvr-1_ch5_main_h264", "ffmpeg:smplwise_nvr-1_ch5_main#video=h264") in FakeGo2rtc.writes
+    # H265-FIRST-2640: `media.h265_transcode_hw` is auto by default - go2rtc's own hardware probe on OUR transcode source
+    assert ("smplwise_nvr-1_ch5_main_h264", "ffmpeg:smplwise_nvr-1_ch5_main#video=h264#hardware") in FakeGo2rtc.writes
     assert all(n.startswith("smplwise_") for n, _ in FakeGo2rtc.writes) and FakeGo2rtc.store["res18"] == ["rtsp://***@x/1"]
     assert frames[0]["value"]["variant"] == "h264"
     assert lc.BUDGET.active() == set()  # released when the socket ended
@@ -281,4 +282,67 @@ def test_live_info_reports_codecs_and_the_policy(live):
     live.codecs("H.265", "H.264")
     info = live.c.get(f"/api/v1/media/live/{live.cam['id']}?profile=main").json()
     assert info["codecs"] == {"main": "h265", "sub": "h264"}
-    assert info["h265"] == {"policy": "auto", "max_transcodes": 2, "active_transcodes": 0}
+    assert info["h265"] == {"policy": "auto", "max_transcodes": 4, "active_transcodes": 0, "transcode_hw": "auto"}
+
+
+# ---------------------------------------------------------------- H265-FIRST-2640
+
+
+@pytest.mark.parametrize("enc, fam", [
+    ({"codec": None, "codec_raw": "h265plus"}, "h265"),  # Provision's H.265+ token
+    ({"codec": None, "codec_raw": "h265smart"}, "h265"),
+    ({"codec": None, "codec_raw": "h264plus"}, "h264"),
+    ({"codec": "H.265", "codec_raw": "h265plus", "smart_codec": True}, "h265"),
+])
+def test_codec_family_folds_the_smart_codec_tokens(enc, fam):
+    assert lc.codec_family(enc) == fam
+
+
+def test_transcode_source_hardware_flag_and_setting_values():
+    assert lc.transcode_source("smplwise_nvr-1_ch3_sub", hardware=True) == "ffmpeg:smplwise_nvr-1_ch3_sub#video=h264#hardware"
+    assert lc.transcode_source("smplwise_nvr-1_ch3_sub") == "ffmpeg:smplwise_nvr-1_ch3_sub#video=h264"
+    assert [lc.normalize_transcode_hw(v) for v in ("auto", "off", "OFF", "", None, "vaapi")] == ["auto", "off", "off", "auto", "auto", "auto"]
+    assert lc.DEFAULT_MAX_TRANSCODES == 4 and lc.DEFAULT_TRANSCODE_HW == "auto"
+    assert lc.choose("auto", "main", H265_BOTH, False).kind == "transcode"  # the default cap (4) allows it
+
+
+def test_transcode_hw_setting_schema(client):
+    s = client.get("/api/v1/settings").json()["settings"]
+    assert s["media.h265_transcode_hw"] == "auto"
+    assert client.patch("/api/v1/settings", json={"media.h265_transcode_hw": "off"}).json()["settings"]["media.h265_transcode_hw"] == "off"
+    for bad in ("", "on", "AUTO", "vaapi", 1):
+        assert client.patch("/api/v1/settings", json={"media.h265_transcode_hw": bad}).status_code == 422, bad
+    assert client.patch("/api/v1/settings", json={"media.h265_max_transcodes": 16}).status_code == 200  # the limit stays 16
+
+
+def test_an_explicitly_saved_cap_is_kept_and_an_untouched_one_reads_the_new_default(client):
+    assert client.get("/api/v1/settings").json()["settings"]["media.h265_max_transcodes"] == 4
+    assert client.patch("/api/v1/settings", json={"media.h265_max_transcodes": 2}).status_code == 200
+    assert client.get("/api/v1/settings").json()["settings"]["media.h265_max_transcodes"] == 2
+
+
+def test_ws_transcode_without_hardware_when_switched_off(live):
+    live.codecs("H.265", "H.265")
+    assert live.c.patch("/api/v1/settings", json={"media.h265_transcode_hw": "off"}).status_code == 200
+    _frames(live, "profile=main&h265=0")
+    assert ("smplwise_nvr-1_ch5_main_h264", "ffmpeg:smplwise_nvr-1_ch5_main#video=h264") in FakeGo2rtc.writes
+    assert not any(src.endswith("#hardware") for _n, src in FakeGo2rtc.writes)
+
+
+def test_ws_all_h265_wall_tile_sub_stream(live):
+    """The owner's "everything H.265" layout: a wall tile asks for the SUB stream, which is H.265 too. A device that decodes H.265 gets it as
+    it is; one that does not gets the sub's own H.264 transcode (never an assumption that the sub stream is H.264)."""
+    live.codecs("H.265", "H.265")
+    frames, _ = _frames(live, "profile=sub&h265=1")
+    assert live.opened == ["smplwise_nvr-1_ch5_sub"] and frames[0]["value"] == {"requested": "sub", "profile": "sub", "variant": "", "kind": "native", "codec": "h265"}
+    frames, _ = _frames(live, "profile=sub&h265=0")
+    assert live.opened[-1] == "smplwise_nvr-1_ch5_sub_h264" and frames[0]["value"]["kind"] == "transcode" and frames[0]["value"]["profile"] == "sub"
+    assert any(n == "smplwise_nvr-1_ch5_sub_h264" and src.startswith("ffmpeg:smplwise_nvr-1_ch5_sub#video=h264") for n, src in FakeGo2rtc.writes)
+
+
+def test_ws_all_h265_beyond_the_cap_is_the_snapshot_notice(live):
+    live.codecs("H.265", "H.265")
+    for i in range(4):  # four other cameras already transcode: the default cap (4) is full
+        assert lc.BUDGET.acquire(f"other{i}", f"smplwise_nvr-1_ch{10 + i}_sub_h264", 4)
+    frames, code = _frames(live, "profile=sub&h265=0")
+    assert code == 4430 and frames[0]["value"] == "transcode_cap" and frames[0]["max"] == 4 and "(4)" in frames[0]["message"]

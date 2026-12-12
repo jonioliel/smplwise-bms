@@ -80,10 +80,12 @@ export interface ProductSettings {
   'health.banner_warnings'?: 'true' | 'false';
   /** HEALTH-GO2RTC-FOLLOWUP-2431 (owner 11.11): minutes the video service must stay unreachable before the administrators' notice - 1 | 5 | 15 | 30 | 60, default 15. */
   'media.video_notice_after_min'?: number;
-  /** LIVE-H265-2341: an H.265 stream this browser cannot decode - auto (the other profile, else transcoded) | sub | transcode | off. */
+  /** LIVE-H265-2341: an H.265 stream this device cannot decode - auto (the other profile, else transcoded) | sub | transcode | off. */
   'media.h265_policy'?: 'auto' | 'sub' | 'transcode' | 'off';
-  /** LIVE-H265-2341: distinct transcoded streams at once (0 = never). */
+  /** LIVE-H265-2341: distinct transcoded streams at once (0 = never; default 4 since H265-FIRST-2640). */
   'media.h265_max_transcodes'?: number;
+  /** H265-FIRST-2640: go2rtc's hardware acceleration on the H.264 transcode - auto (its own probe, software otherwise) | off. */
+  'media.h265_transcode_hw'?: 'auto' | 'off';
   /** NVRMASK-295: privacy-mask preview / write to the NVR; off by default. */
   'nvr.privacy_mask_write'?: 'true' | 'false';
   /** CAM-H264-VERIFY-2361: a bulk encoding change whose stream the NVR refuses - skip it and continue (default) | stop the whole change. */
@@ -352,7 +354,7 @@ interface LiveInfo {
   media_configured: boolean;
   /** LIVE-H265-2341: the codec family of each profile as the registry knows it */
   codecs?: { main: string | null; sub: string | null };
-  h265?: { policy: 'auto' | 'sub' | 'transcode' | 'off'; max_transcodes: number; active_transcodes: number };
+  h265?: { policy: 'auto' | 'sub' | 'transcode' | 'off'; max_transcodes: number; active_transcodes: number; transcode_hw?: 'auto' | 'off' };
 }
 
 // CR-FE-DEAD-CODE-2442 (O15 a): no caller yet - kept; built ahead by live video (go2rtc adapter, 0.1.x).
@@ -379,7 +381,7 @@ export function snapshotUrl(cameraId: string, bust?: number): string {
 }
 
 /** ws(s):// URL of the live relay for a camera, relative to the page (works under Ingress). */
-/** `h265` (LIVE-H265-2341): whether this browser decodes H.265 over the transport of this attempt (api/h265-support.ts);
+/** `h265` (LIVE-H265-2341): whether this device decodes H.265 over the transport of this attempt (api/h265-support.ts);
  * '' = not said (the server plays the stream as it is). `fallback` (VIDEO-SUB-FALLBACK-2402): why this main socket replaces the sub stream
  * (sw-live-player; recorded on the session's audit rows). */
 /** WEBRTC-REACH-2590: `transportFallback` (`ice_timeout` | `ice_remembered`) - this MSE socket replaces a WebRTC attempt whose ICE never

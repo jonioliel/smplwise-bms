@@ -90,10 +90,13 @@ const pxOf = (r: string) => {
 
 /** A small model of the server's plan (services/nvr_encoding_batch.plan_stream) over the mock's cameras and the write mock's options. */
 export function planEncoding(st: Mock, bm: BatchMock, body: any) { // eslint-disable-line @typescript-eslint/no-explicit-any
-  const settings = (body?.settings ?? {}) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const common = (body?.settings ?? {}) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  // H265-FIRST-2640: `role_settings` gives a main / sub stream its own target (the server's target_for)
+  const roleSettings = (body?.role_settings ?? null) as Record<string, Record<string, any>> | null; // eslint-disable-line @typescript-eslint/no-explicit-any
   const items = ((body?.targets ?? []) as { camera_id: string; stream_ref: string }[]).map((t, index) => {
     const cam = st.cameras.find((c) => c.camera_id === t.camera_id);
     const s: Stream | undefined = cam?.streams.find((x: Stream) => x.stream_ref === t.stream_ref);
+    const settings = (s && roleSettings?.[s.role]) || common;
     const base = { index, camera_id: t.camera_id, stream_ref: t.stream_ref, role: s?.role ?? null, if_match: s?.etag ?? null, changes: {} as Record<string, unknown>, fields: {} as Record<string, [unknown, unknown]>, notes: [] as any[], reason: null as string | null, message: null as string | null }; // eslint-disable-line @typescript-eslint/no-explicit-any
     const skip = (reason: string) => ({ ...base, status: 'skip', reason, message: SKIP_HE[reason] ?? 'השינוי אינו תקין למצלמה הזו.' });
     if (!s) return skip('not_found');
@@ -150,7 +153,7 @@ export function planEncoding(st: Mock, bm: BatchMock, body: any) { // eslint-dis
   const counts = { change: 0, unchanged: 0, skip: 0 } as Record<string, number>;
   for (const i of items) counts[i.status] += 1;
   return {
-    recorder_id: 'nvr-1', settings, items, counts, changes_total: items.reduce((a, i) => a + (i.status === 'change' ? Object.keys(i.fields).length : 0), 0),
+    recorder_id: 'nvr-1', settings: common, ...(roleSettings ? { role_settings: roleSettings } : {}), items, counts, changes_total: items.reduce((a, i) => a + (i.status === 'change' ? Object.keys(i.fields).length : 0), 0),
     adjusted: items.filter((i) => i.status === 'change' && i.notes.some((n: { kind: string }) => n.kind === 'adjusted')).length, batch_in_progress: bm.batches.some((b) => b.state === 'running'),
   };
 }
@@ -415,7 +418,7 @@ export async function installBatch(page: Page, st: Mock, bm: BatchMock): Promise
       if (fault === 'abort') return route.abort('failed');
       if (fault === 'in_progress' || d.running) return json(err('batch_in_progress', 'מתבצע שינוי מרובה'), 409);
       const targets = (body?.targets ?? []) as { camera_id: string; stream_ref: string; if_match: string; changes: Record<string, unknown> }[];
-      const plan = planEncoding(st, bm, { settings: body.settings, targets });
+      const plan = planEncoding(st, bm, { settings: body.settings, role_settings: body.role_settings, targets });
       for (let index = 0; index < targets.length; index++) {
         const it = plan.items[index];
         if (fault === 'stale' || it.if_match !== targets[index].if_match) return json(err('stale', 'ההגדרות השתנו ב־NVR. יש להציג שוב את התצוגה המקדימה.', { index }), 409);

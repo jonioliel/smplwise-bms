@@ -383,7 +383,9 @@ test.describe('remote video policy against the fixture backend (fake NVR / go2rt
     const visibleAt = Date.now();
     await expect(badge(page)).toHaveAttribute('data-step', 'main·MSE', { timeout: 15000 });
     expect(Date.now() - visibleAt, 'judged on a fresh clock after the tab became visible').toBeGreaterThanOrEqual(5000);
-    expect(await sockets(page)).toEqual([{ profile: 'main', kind: 'webrtc' }, { profile: 'main', kind: 'mse' }]);
+    // H265-FIRST-2640: the badge names the step when it starts; the MSE socket asks for `mse` on `sourceopen`, a moment later (polled
+    // like the same pair above - a full serial run once read the socket in between)
+    await expect.poll(() => sockets(page)).toEqual([{ profile: 'main', kind: 'webrtc' }, { profile: 'main', kind: 'mse' }]);
   });
 
   test('MSE off: main that cannot decode (bytes, no frames) falls to sub·WebRTC with the message', async ({ page }) => {

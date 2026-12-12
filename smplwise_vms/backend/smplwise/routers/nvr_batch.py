@@ -53,15 +53,19 @@ _SETTINGS_SCHEMA: dict[str, Any] = {"type": "object", "minProperties": 1, "addit
     "bitrate_mode": {"type": "string", "enum": ["CBR", "VBR"]}, "bitrate_kbps": {"type": "integer", "minimum": 1, "maximum": 1_000_000},
     "quality": {"type": "integer", "minimum": 0, "maximum": 100}, "gop": {"type": "integer", "minimum": 1, "maximum": 10_000},
     "svc": {"type": "boolean"}, "smart_codec": {"type": "boolean"}}}
+# H265-FIRST-2640: a role's own target settings (one batch for "main H.265 · sub H.264"); absent = `settings` for every stream
+_ROLE_SETTINGS_SCHEMA: dict[str, Any] = {"type": "object", "minProperties": 1, "additionalProperties": False,
+                                         "properties": {"main": _SETTINGS_SCHEMA, "sub": _SETTINGS_SCHEMA},
+                                         "description": "per-role target settings; a stream of another role takes `settings`"}
 _STREAM_TARGET: dict[str, Any] = {"camera_id": {"type": "string", "maxLength": 64}, "stream_ref": {"type": "string", "pattern": r"^\d{1,6}$"}}
 ENC_PREVIEW_OPENAPI: dict[str, Any] = {"requestBody": {"required": True, "content": {"application/json": {"schema": {
     "type": "object", "required": ["settings", "targets"], "additionalProperties": False,
-    "properties": {"settings": _SETTINGS_SCHEMA, "recorder_id": {"type": "string", "pattern": r"^[A-Za-z0-9_.-]{1,40}$"},
+    "properties": {"settings": _SETTINGS_SCHEMA, "role_settings": _ROLE_SETTINGS_SCHEMA, "recorder_id": {"type": "string", "pattern": r"^[A-Za-z0-9_.-]{1,40}$"},
                    "targets": {"type": "array", "minItems": nvr_encoding_batch.MIN_TARGETS, "maxItems": nvr_encoding_batch.MAX_TARGETS, "items": {
                        "type": "object", "required": ["camera_id", "stream_ref"], "additionalProperties": False, "properties": _STREAM_TARGET}}}}}}}}
 ENC_CREATE_OPENAPI: dict[str, Any] = {"requestBody": {"required": True, "content": {"application/json": {"schema": {
     "type": "object", "required": ["confirm", "settings", "targets"], "additionalProperties": False,
-    "properties": {"confirm": {"type": "boolean", "enum": [True]}, "settings": _SETTINGS_SCHEMA,
+    "properties": {"confirm": {"type": "boolean", "enum": [True]}, "settings": _SETTINGS_SCHEMA, "role_settings": _ROLE_SETTINGS_SCHEMA,
                    "recorder_id": {"type": "string", "pattern": r"^[A-Za-z0-9_.-]{1,40}$"},
                    "on_refusal": {"type": "string", "enum": list(nvr_batch.REFUSAL_POLICIES),
                                   "description": "a stream the NVR refuses: skip it and continue, or stop (default: the setting nvr.batch_on_refusal)"},
@@ -148,14 +152,16 @@ def rollback_batch(request: Request, batch_id: str, principal: Principal = Depen
 def preview_encoding_batch(request: Request, principal: Principal = Depends(_gate_ro), raw: bytes = Depends(_raw_body),
                            conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """CR-020 phase D: the plan of one encoding change on many streams - before/after per stream, skips with the reason (read-only; nvr.configure + every camera)."""
+    body = json_body(raw)
     try:
-        target, targets, rid = nvr_encoding_batch.parse_preview_body(json_body(raw))
+        target, targets, rid = nvr_encoding_batch.parse_preview_body(body)
+        roles = nvr_encoding_batch.parse_role_settings(body.get("role_settings"))
     except ApiError as exc:
         raise nvr_batch.refuse(conn, principal, exc, _rid(request), kind="preview", mode=nvr_encoding_batch.MODE) from None
     nvr_batch.authorize_targets(conn, principal, sorted({t.camera_id for t in targets}))
     settings = settings_of(request)
     ensure_nvr(settings)
-    return nvr_encoding_batch.preview(conn, settings, principal, target, targets, rid, request_id=_rid(request))
+    return nvr_encoding_batch.preview(conn, settings, principal, target, targets, rid, request_id=_rid(request), role_target=roles)
 
 
 @router.post("/nvr/encoding-batches", status_code=202, openapi_extra=ENC_CREATE_OPENAPI)
@@ -166,13 +172,14 @@ def create_encoding_batch(request: Request, principal: Principal = Depends(_gate
     try:
         target, targets, rid = nvr_encoding_batch.parse_start_body(body)
         policy = nvr_encoding_batch.parse_on_refusal(body)
+        roles = nvr_encoding_batch.parse_role_settings(body.get("role_settings"))
     except ApiError as exc:
         raise nvr_batch.refuse(conn, principal, exc, _rid(request), mode=nvr_encoding_batch.MODE) from None
     nvr_batch.authorize_targets(conn, principal, sorted({t.camera_id for t in targets}))
     settings = settings_of(request)
     ensure_nvr(settings)
     out = nvr_encoding_batch.create_encoding_batch(conn, request.app.state.db, settings, principal, target, targets, rid, request_id=_rid(request),
-                                                   on_refusal=policy)
+                                                   on_refusal=policy, role_target=roles)
     return JSONResponse(status_code=202, content=out)
 
 

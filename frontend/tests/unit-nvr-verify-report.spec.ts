@@ -100,6 +100,9 @@ test.describe('the report: rows, tabs, summary', () => {
     expect(list.map((x) => x.batch_id)).toEqual(['new', 'old']);
     expect(recentLabel(list[1])).toMatch(/^המרה ל־H\.264 · \d\d\.\d\d \d\d:\d\d$/);
     expect(recentLabel(list[0])).toMatch(/^החזרה לערכים הקודמים/);
+    // H265-FIRST-2640: a "ראשי H.265 · משני H.264" layout batch names both targets
+    const mixed = recentReports([batch([], { batch_id: 'mix', created_at: '2026-11-03T10:00:00Z', settings: { codec: 'H.264' }, role_settings: { main: { codec: 'H.265' }, sub: { codec: 'H.264' } } })]);
+    expect(recentLabel(mixed[0])).toMatch(/^ראשי H\.265 · משני H\.264 · \d\d\.\d\d \d\d:\d\d$/);
     expect(recheckErrorLine({ status: 429, code: 'verify_too_soon' })).toBe('בדיקה חוזרת אפשרית בעוד כמה שניות.');
     expect(recheckErrorLine({ status: 409, code: 'nothing_to_verify' })).toBe('אין מצלמות לבדיקה חוזרת.');
     expect(recheckErrorLine({ status: 403, code: 'forbidden' })).toBe('אין הרשאה לפעולה הזו.');

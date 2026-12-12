@@ -55,7 +55,7 @@ import {
   type VerdictFilter,
   isH265,
 } from './nvr-cameras-logic';
-import { H265_ADMIN_HINT } from '../api/h265-support';
+import { H265_ADMIN_HINT, smartCodecAdminHint } from '../api/h265-support';
 import { SkinController } from '../design/skin';
 import { bubbleChrome } from '../styles/bubble-chrome';
 import { tr } from '../i18n/msg/system-b';
@@ -1109,11 +1109,16 @@ export class SystemSecurityCameras extends LitElement {
     </tr>${line ? html`<tr class="msg" data-row-line-row><td colspan=${COLUMNS.length + 1} data-nvr-line role="status">${line}</td></tr>` : nothing}`;
   }
 
-  /** LIVE-H265-2341: an H.265 stream is a small badge; its hint says what a browser that cannot decode H.265 gets. */
+  /** LIVE-H265-2341: an H.265 stream is a small badge; its hint says what a device that cannot decode H.265 gets. H265-FIRST-2640: a smart
+   * codec stream (H.265+ / H.264+) adds why its live view may take a few seconds to open. */
   private codecCell(s: StreamRow['stream']) {
+    const smart = s?.codec_plus || s?.smart_codec ? smartCodecAdminHint(codecLabel(s)) : '';
+    const hint = [isH265(s) ? H265_ADMIN_HINT : '', smart].filter(Boolean).join(' · ');
     return isH265(s)
-      ? html`<bdi class="h265" data-h265-badge title=${H265_ADMIN_HINT} aria-label=${`${codecLabel(s)} · ${H265_ADMIN_HINT}`}>${codecLabel(s)}</bdi>`
-      : html`<bdi>${codecLabel(s)}</bdi>`;
+      ? html`<bdi class="h265" data-h265-badge ?data-smart-codec=${!!smart} title=${hint} aria-label=${`${codecLabel(s)} · ${hint}`}>${codecLabel(s)}</bdi>`
+      : smart
+        ? html`<bdi data-smart-codec title=${hint} aria-label=${`${codecLabel(s)} · ${hint}`}>${codecLabel(s)}</bdi>`
+        : html`<bdi>${codecLabel(s)}</bdi>`;
   }
 
   private renderCard(r: StreamRow) {

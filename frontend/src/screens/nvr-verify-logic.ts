@@ -170,6 +170,9 @@ export function whenLabel(iso: string | null | undefined): string {
 }
 
 export function recentLabel(b: Batch): string {
-  const what = b.kind === 'rollback' ? tr('החזרה לערכים הקודמים') : b.settings?.codec ? tr('המרה ל־{codec}', { codec: b.settings.codec }) : tr('שינוי קידוד');
+  const roles = b.role_settings;
+  const what = b.kind === 'rollback' ? tr('החזרה לערכים הקודמים')
+    : roles?.main?.codec && roles?.sub?.codec ? tr('ראשי {main} · משני {sub}', { main: roles.main.codec, sub: roles.sub.codec }) // H265-FIRST-2640: a layout batch
+      : b.settings?.codec ? tr('המרה ל־{codec}', { codec: b.settings.codec }) : tr('שינוי קידוד');
   return join([what, whenLabel(b.created_at)]);
 }

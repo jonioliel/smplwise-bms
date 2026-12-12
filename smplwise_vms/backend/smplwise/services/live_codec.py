@@ -1,8 +1,11 @@
-"""LIVE-H265-2341: live video of a camera whose stream is H.265, in a browser that cannot decode H.265.
+"""LIVE-H265-2341: live video of a camera whose stream is H.265, on a device that cannot decode H.265.
 
 The azia lab (2026-11-01, private/planning/AZIA_LIVE_DIAG_2026-11-01_HE.md section 7): every `smplwise_` stream of the
-recorder returned frames, yet some tiles stayed black - the recorder reports H.265 on those channels, and Chrome / Edge
-do not decode H.265 over WebRTC (and over MSE only with hardware support). Nothing here changes the recorder's encoding.
+recorder returned frames, yet some tiles stayed black - the recorder reports H.265 on those channels and that browser did
+not decode it. H265-FIRST-2640: whether a device decodes H.265 is the device's own answer per transport, never a browser
+name (Chrome 136+ decodes it over WebRTC and MSE with a hardware decoder, Edge over MSE with the HEVC extension, Safari 18+
+on both, Firefox not) - the player asks the device (frontend/src/api/h265-support.ts) and says so per attempt. H.265 plays
+as it is wherever the device decodes it; everything below is the safety net. Nothing here changes the recorder's encoding.
 
 What a live socket does (routers/media.py `live_ws`):
   - the player says, per attempt, whether this browser decodes H.265 over the transport it is about to use
@@ -17,9 +20,14 @@ What a live socket does (routers/media.py `live_ws`):
       sub        only the other profile;
       transcode  only the transcoded variant;
       off        the stream as it is (today's behaviour);
-  - transcoding is CPU-heavy on the go2rtc host: at most `media.h265_max_transcodes` (default 2, 0 = never) distinct
-    transcoded streams run at once (TranscodeBudget; several viewers of one transcoded stream share go2rtc's one ffmpeg).
-    Beyond the cap the socket is refused with `transcode_cap` and the tile keeps a refreshing snapshot with a notice.
+  - transcoding is CPU-heavy on the go2rtc host: at most `media.h265_max_transcodes` (default 4 since H265-FIRST-2640, was 2;
+    0 = never, at most 16) distinct transcoded streams run at once (TranscodeBudget; several viewers of one transcoded stream
+    share go2rtc's one ffmpeg). Beyond the cap the socket is refused with `transcode_cap` and the tile keeps a refreshing
+    snapshot with a notice. The transcoding runs inside the external go2rtc (its ffmpeg), not in this add-on;
+  - `media.h265_transcode_hw` (H265-FIRST-2640, `auto` by default | `off`): `auto` appends go2rtc's `#hardware` to OUR
+    transcode source only - go2rtc probes the host's encoders (VAAPI / QSV, CUDA, V4L2 M2M, VideoToolbox) and, when none
+    works, keeps the software encoder; `off` is the source exactly as before. Upstream marks hardware acceleration as
+    possibly unstable and off by default; an NVIDIA decoder fails on an input codec it does not support.
 
 The transcoded stream is one of OUR streams (the `smplwise_` namespace, a name derived from the camera's own stream name)
 and its source names only that stream (`ffmpeg:<our stream>#video=h264`) - no address, no credentials. It is written to
@@ -38,7 +46,9 @@ from ..test_reset import register_reset
 
 POLICIES = ("auto", "sub", "transcode", "off")
 DEFAULT_POLICY = "auto"
-DEFAULT_MAX_TRANSCODES = 2
+DEFAULT_MAX_TRANSCODES = 4  # H265-FIRST-2640 (owner 12.12): was 2; an explicitly stored value is kept
+TRANSCODE_HW = ("auto", "off")
+DEFAULT_TRANSCODE_HW = "auto"
 MAX_TRANSCODES_LIMIT = 16
 TRANSCODE_SUFFIX = "_h264"
 PROFILES = ("main", "sub")
@@ -58,6 +68,7 @@ def codec_family(enc: dict[str, Any] | None) -> str | None:
     if not raw:
         return "h265" if enc.get("reason") == "h265" else None
     n = str(raw).strip().lower().replace(".", "").replace("+", "").replace("-", "").replace(" ", "").replace("smart", "")
+    n = n[:-4] if n.endswith("plus") else n  # H265-FIRST-2640: Provision's `h265plus` / `h264plus` are the same family
     if n in ("h264", "avc", "avc1"):
         return "h264"
     if n in ("h265", "hevc", "hvc1", "hev1"):
@@ -102,12 +113,18 @@ def is_transcode_stream(name: str) -> bool:
     return name.startswith(g2.STREAM_PREFIX) and not name.startswith(g2.HA_STREAM_PREFIX) and name.endswith(TRANSCODE_SUFFIX)
 
 
-def transcode_source(base_name: str) -> str:
+def normalize_transcode_hw(value: Any) -> str:
+    v = str(value or "").strip().lower()
+    return v if v in TRANSCODE_HW else DEFAULT_TRANSCODE_HW
+
+
+def transcode_source(base_name: str, *, hardware: bool = False) -> str:
     """go2rtc's own transcoding of one of our streams to H.264 (its ffmpeg source over a stream name). Only ever one of
-    our stream names: the source never carries an address or a credential."""
+    our stream names: the source never carries an address or a credential. `hardware` (H265-FIRST-2640,
+    `media.h265_transcode_hw` = auto): go2rtc's `#hardware` - its own probe picks the host's encoder, software otherwise."""
     if not base_name.startswith(g2.STREAM_PREFIX) or not g2.NAME_RE.match(base_name) or base_name.endswith(TRANSCODE_SUFFIX):
         raise ValueError("a transcode source must name one of our own (untranscoded) streams")
-    return f"ffmpeg:{base_name}#video=h264"
+    return f"ffmpeg:{base_name}#video=h264" + ("#hardware" if hardware else "")
 
 
 @dataclass(frozen=True)

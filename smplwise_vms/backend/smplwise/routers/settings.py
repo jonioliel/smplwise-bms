@@ -96,6 +96,7 @@ class SettingsPatch(BaseModel):
     health_banner_warnings: str | None = Field(default=None, pattern="^(true|false)$", alias="health.banner_warnings")
     media_h265_policy: str | None = Field(default=None, pattern="^(auto|sub|transcode|off)$", alias="media.h265_policy")  # LIVE-H265-2341
     media_h265_max_transcodes: int | None = Field(default=None, ge=0, le=16, alias="media.h265_max_transcodes")
+    media_h265_transcode_hw: str | None = Field(default=None, pattern="^(auto|off)$", alias="media.h265_transcode_hw")  # H265-FIRST-2640
     nvr_batch_on_refusal: str | None = Field(default=None, pattern="^(skip|stop)$", alias="nvr.batch_on_refusal")  # CAM-H264-VERIFY-2361
     nvr_privacy_mask_write: str | None = Field(default=None, pattern="^(true|false)$", alias="nvr.privacy_mask_write")  # NVRMASK-295
     nvr_privacy_mask_copy: str | None = Field(default=None, pattern="^(true|false)$", alias="nvr.privacy_mask_copy")  # MASKCOPY62-295

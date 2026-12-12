@@ -124,7 +124,7 @@ test.describe('CR-020 phase D bulk encoding change (mocked backend)', () => {
     await expect(dlg.locator('[data-nvr-enc-preview]')).toHaveAttribute('disabled', ''); // nothing chosen: nothing to preview
     await expect(dlg.locator('sw-dropdown[data-nvr-enc-dd="codec-target"] [data-dropdown-chip]')).toContainText('ללא שינוי');
     await pick(page, 'codec-target', 'H.264');
-    await expect(dlg.locator('[data-nvr-enc-webrtc]')).toHaveText('הצפייה החיה מנגנת ב־WebRTC רק H.264.');
+    await expect(dlg.locator('[data-nvr-enc-webrtc]')).toHaveText('בשידור חי H.265 מוצג כמו שהוא בכל מכשיר שמפענח אותו (מומלץ Chrome, או Safari במכשירי Apple); במכשיר אחר מוצג זרם חלופי או תרגום ל־H.264.'); // H265-FIRST-2640
     await dlg.locator('[data-nvr-enc-input="gop"]').fill('9999');
     await expect(dlg.locator('[data-nvr-enc-preview]')).toHaveAttribute('disabled', ''); // out of every device's range
     await dlg.locator('[data-nvr-enc-input="gop"]').fill('25');
