@@ -292,6 +292,12 @@ def test_plan_runs_nothing_and_prints_both_schedules(g, monkeypatch):
         raise AssertionError("--plan must not start a process")
 
     monkeypatch.setattr(subprocess, "Popen", no_process)
+    # GATE-FLAKES-2640: the v2 pool is planned under a memory cap, by default this machine's MemAvailable NOW. Inside a gate's backend
+    # shard on the runner that is ~1-3 GB (the shards themselves hold the rest), the cap leaves 1-2 Playwright slots and v2 plans
+    # slower than v1 (28,699 s vs 21,653 s, gate 2630r3); the retry alone ran after the shards with ~14 GB free and passed - red in
+    # every full gate since 2600r1. This test compares the two schedules, so it pins the budget (the documented knob for "a plan made
+    # elsewhere, or a test"): a runner-sized machine with nothing else running. The memory model itself: selftest_gate_plan_mem_2600.
+    monkeypatch.setenv("GATE_PLAN_MEM_BUDGET_MB", "14700")
     buf = io.StringIO()
     with redirect_stdout(buf):
         out = g.plan(ROOT, "L")
