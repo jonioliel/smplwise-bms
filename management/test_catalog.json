@@ -27226,5 +27226,30 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-SITE-HANDOVER-2640-1",
+    "requirement_ids": [
+      "R-SITE-HANDOVER-2640-1"
+    ],
+    "task_ids": [
+      "SITE-HANDOVER-2640"
+    ],
+    "title": "Site handover report (one-click PDF) and equipment register (2.64 row)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run smplwise_vms/backend/tests/test_site_handover_2640.py, frontend tests/unit-site-handover-2640.spec.ts (unit config) and tests/evidence-site-handover-2640.spec.ts (desktop, mobile) against the commit recorded here, plus the checks named in the change note; on the runner / lab: produce one PDF with WeasyPrint on the add-on and look at it."
+    ],
+    "expected": "An authorised user (new permission reports.handover: site_admin, system_admin) downloads ONE site handover PDF (installer's or customer's copy, Hebrew or English): site and date, every recorder and enabled camera with a current picture (only cameras the caller may watch live; stale pictures refreshed through the snapshot route's path within a time budget, offline cameras not asked), name, floor / room, stream settings, retention measured or configured, model / firmware where known, online state, the readiness score with its checks, open issues, the equipment register and installer / customer signature lines; serial numbers only when the copy's setting allows (installer on, customer off by default), recorder network addresses only with a setting (default off), no MAC stored or printed; the PDF is audited without private values. The equipment register (migration 0234, guarded for both upgrade orders) records install date, warranty end, supplier / invoice note and a typed serial per recorder, camera and intercom station; editing needs system.configure and is audited without the serial's value; a warranty ending within a configurable number of days raises an orange health warning. Every behaviour is a handover.* setting. Scope: docs/changes/SITE-HANDOVER-2640.md; target 2.64.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-12; NOT_RUN as a catalog record (the PC runs are in the change note; the runner gate is the proof).",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]
