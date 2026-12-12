@@ -239,9 +239,10 @@ def test_health_advance_warning_before_the_upgrade(settings, wiskey_at):
     assert check["meta"]["when"] == "next" and check["meta"]["next_version"] == "2027.1" and check["meta"]["ha_version"] == "2026.12.2"
     assert check["meta"]["conflicts"] == [{"package": "cryptography", "requirement": "cryptography>=48.0.1,<51", "pin": "51.0.1"}]
     he, en = str(check["detail"]), localize(check["detail"], "en")
-    assert "גרסת Home Assistant הבאה (2027.1) לא תטען את רכיב WisKey המותקן. לא לשדרג עד שתותקן גרסת WisKey מעודכנת." in he
-    assert "The next Home Assistant version (2027.1) will not load the installed WisKey component. Do not upgrade until an updated WisKey version is installed." in en
+    assert "גרסת הפלטפורמה הבאה (2027.1) לא תטען את רכיב WisKey המותקן. לא לשדרג עד שתותקן גרסת WisKey מעודכנת." in he
+    assert "The next platform version (2027.1) will not load the installed WisKey component. Do not upgrade until an updated WisKey version is installed." in en
     assert not re.search(f"[{HEB}]", en), en
+    assert "Home Assistant" not in he + en, "the platform is never named (no HA branding in the UI)"
 
 
 def test_running_version_item_wins_when_both_apply(settings, wiskey_at):
