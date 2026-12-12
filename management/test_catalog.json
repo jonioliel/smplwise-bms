@@ -27301,5 +27301,30 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-AKUVOX-CONTRACT-2631-1",
+    "requirement_ids": [
+      "R-AKUVOX-CONTRACT-2631-1"
+    ],
+    "task_ids": [
+      "AKUVOX-CONTRACT-2631"
+    ],
+    "title": "Arx's reading of WisKey's Akuvox door-release answer aligned with WisKey's contract of 12.12: a missing relay sample neutral, the twelve pre-send codes worded",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run smplwise_vms/backend/tests/test_akuvox_contract_2631.py and tests/test_akuvox_unlock_2621.py (SW_WIRE_STRICT=1) and frontend/tests/unit-akuvox-contract-2631.spec.ts, unit-akuvox-unlock-2621, unit-door-result-2630, unit-small-fixes-2631 (unit config) against the commit recorded here, plus the checks named in the change note."
+    ],
+    "expected": "An Akuvox door-release success is green only as `completed` with both relay samples known and equal; a missing sample (`relay_returned_to_initial_state` null), WisKey's own `accepted` and `completed` beside a missing sample read the neutral `received` on every door surface (backend release_level, frontend doorLevel); samples known and different stay amber; `release_unconfirmed` stays unknown with no resend; all twelve pre-send refusal codes of WisKey's contract are refused with plain vendor-neutral Hebrew/English words (the four codes shared with the Hikvision release keep their status and code and get their own words on an Akuvox station; a Hikvision station keeps its text); a Hikvision `{accepted: true}` is unchanged; target the 2.63.1 train; change note docs/changes/AKUVOX-CONTRACT-2631.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-12; NOT_RUN as a catalog record (the PC runs are in the change note; the runner gate is the proof).",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]

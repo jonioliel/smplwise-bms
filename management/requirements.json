@@ -17671,5 +17671,21 @@
     "test_ids": [
       "AT-PIXEL-NOTICE-DARK-2631-1"
     ]
+  },
+  {
+    "id": "R-AKUVOX-CONTRACT-2631-1",
+    "title": "Arx's reading of WisKey's Akuvox door-release answer aligned with WisKey's contract of 12.12: a missing relay sample neutral, the twelve pre-send codes worded",
+    "statement": "An Akuvox door-release success is green only as `completed` with both relay samples known and equal; a missing sample (`relay_returned_to_initial_state` null), WisKey's own `accepted` and `completed` beside a missing sample read the neutral `received` on every door surface (backend release_level, frontend doorLevel); samples known and different stay amber; `release_unconfirmed` stays unknown with no resend; all twelve pre-send refusal codes of WisKey's contract are refused with plain vendor-neutral Hebrew/English words (the four codes shared with the Hikvision release keep their status and code and get their own words on an Akuvox station; a Hikvision station keeps its text); a Hikvision `{accepted: true}` is unchanged; target the 2.63.1 train; change note docs/changes/AKUVOX-CONTRACT-2631.md.",
+    "task_ids": [
+      "AKUVOX-CONTRACT-2631"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-AKUVOX-CONTRACT-2631-1"
+    ]
   }
 ]

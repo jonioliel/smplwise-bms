@@ -136,6 +136,11 @@ def open_door(act: _Action, station_id: str, lock: int, entry_point: str, not_af
     except ApiError as exc:
         if exc.details.get("outcome") == "unknown":
             exc.details["retry_after_s"] = round(RELAYS.remaining((station_id, lock)), 1)  # the UI holds the button this long
+        # AKUVOX-CONTRACT-2631: a pre-send code an Akuvox station shares with the Hikvision release gets plain words (status and code kept);
+        # a Hikvision station keeps its existing text
+        if (mode != "on" and exc.code == "intercom_action_refused"
+                and akuvox_readonly.normalise_provider(akuvox_readonly.provider_of(station_id)) == akuvox_readonly.AKUVOX):
+            intercom_sync.akuvox_refusal_words(exc)
         if mode == "on":
             exc.details["door_request_id"] = request_id  # the status read asks about it (the interim transport has none)
         raise

@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-12T07:39:25.796514+00:00
+Generated: 2026-12-12T10:55:58.373702+00:00
 
-Tasks: 926 | Requirements: 1040 | Tests: 1057 | Screens: 32
+Tasks: 927 | Requirements: 1041 | Tests: 1058 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,13 +13,13 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 540
 - IN_PROGRESS: 7
-- REVIEW: 343
+- REVIEW: 344
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 35
-- V1: 831
+- V1: 832
 - V2: 29
 - V3: 3
 
@@ -981,3 +981,4 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [RELEASE-2631-ALL](tasks/RELEASE-2631-ALL.md) | V1 | IN_PROGRESS | RELEASE-2631-ALL - the 2.63.1 combined release (2.63.0 plus the 2.63.1 rows) | — |
 | [HEADER-ORDER-WARMUP-2631](tasks/HEADER-ORDER-WARMUP-2631.md) | V1 | IN_PROGRESS | HEADER-ORDER-WARMUP-2631 - the header-order wall M3 frame check on the production build; its gate quarantine entry removed once green there | — |
 | [PIXEL-NOTICE-DARK-2631](tasks/PIXEL-NOTICE-DARK-2631.md) | V1 | IN_PROGRESS | PIXEL-NOTICE-DARK-2631 - the 'wall notice board, all dark' pixel shot (41 px over a 40 px limit under pool load): find the unstable pixels, fix the cause or the mask | — |
+| [AKUVOX-CONTRACT-2631](tasks/AKUVOX-CONTRACT-2631.md) | V1 | REVIEW | Arx's reading of WisKey's Akuvox door-release answer aligned with WisKey's contract of 12.12: a missing relay sample neutral, the twelve pre-send codes worded | AKUVOX-UNLOCK-2621, REVIEW-FIXES-2631 |

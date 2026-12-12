@@ -39248,5 +39248,46 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "AKUVOX-CONTRACT-2631",
+    "title": "Arx's reading of WisKey's Akuvox door-release answer aligned with WisKey's contract of 12.12: a missing relay sample neutral, the twelve pre-send codes worded",
+    "epic": "ACCESS",
+    "phase": "V1",
+    "dependencies": [
+      "AKUVOX-UNLOCK-2621",
+      "REVIEW-FIXES-2631"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "An Akuvox door-release success is green only as `completed` with both relay samples known and equal; a missing sample (`relay_returned_to_initial_state` null), WisKey's own `accepted` and `completed` beside a missing sample read the neutral `received` on every door surface (backend release_level, frontend doorLevel); samples known and different stay amber; `release_unconfirmed` stays unknown with no resend; all twelve pre-send refusal codes of WisKey's contract are refused with plain vendor-neutral Hebrew/English words (the four codes shared with the Hikvision release keep their status and code and get their own words on an Akuvox station; a Hikvision station keeps its text); a Hikvision `{accepted: true}` is unchanged; target the 2.63.1 train; change note docs/changes/AKUVOX-CONTRACT-2631.md."
+    ],
+    "requirement_ids": [
+      "R-AKUVOX-CONTRACT-2631-1"
+    ],
+    "test_ids": [
+      "AT-AKUVOX-CONTRACT-2631-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/AKUVOX-CONTRACT-2631 (from release/2631-all 3905906fe), change note docs/changes/AKUVOX-CONTRACT-2631.md, smplwise_vms/backend/tests/test_akuvox_contract_2631.py, frontend/tests/unit-akuvox-contract-2631.spec.ts"
+    ],
+    "evidence": [
+      "2026-12-12: Implemented on pilot/AKUVOX-CONTRACT-2631, not merged into any release branch. PC checks and their counts are in the change note; the runner gate is NOT_RUN."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]

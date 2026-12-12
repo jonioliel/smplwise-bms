@@ -11,6 +11,91 @@
     }
    }
   },
+  "akuvox_contract_accepted_no_preparation_read": {
+   "status": 200,
+   "body": {
+    "release": {
+     "accepted": true,
+     "outcome": "accepted",
+     "verification": {
+      "station_acknowledged": true,
+      "relay_state_before": null,
+      "relay_state_after": 1,
+      "relay_returned_to_initial_state": null
+     }
+    },
+    "note": "WisKey קיבל את הפקודה. זה אינו אישור שהדלת נפתחה בפועל."
+   },
+   "level": "received"
+  },
+  "akuvox_contract_accepted_no_read_back": {
+   "status": 200,
+   "body": {
+    "release": {
+     "accepted": true,
+     "outcome": "accepted",
+     "verification": {
+      "station_acknowledged": true,
+      "relay_state_before": 0,
+      "relay_state_after": null,
+      "relay_returned_to_initial_state": null
+     }
+    },
+    "note": "WisKey קיבל את הפקודה. זה אינו אישור שהדלת נפתחה בפועל."
+   },
+   "level": "received"
+  },
+  "akuvox_contract_accepted_no_samples": {
+   "status": 200,
+   "body": {
+    "release": {
+     "accepted": true,
+     "outcome": "accepted",
+     "verification": {
+      "station_acknowledged": true,
+      "relay_state_before": null,
+      "relay_state_after": null,
+      "relay_returned_to_initial_state": null
+     }
+    },
+    "note": "WisKey קיבל את הפקודה. זה אינו אישור שהדלת נפתחה בפועל."
+   },
+   "level": "received"
+  },
+  "akuvox_contract_accepted_samples_equal": {
+   "status": 200,
+   "body": {
+    "release": {
+     "accepted": true,
+     "outcome": "accepted",
+     "verification": {
+      "station_acknowledged": true,
+      "relay_state_before": 1,
+      "relay_state_after": 1,
+      "relay_returned_to_initial_state": true
+     }
+    },
+    "note": "WisKey קיבל את הפקודה. זה אינו אישור שהדלת נפתחה בפועל."
+   },
+   "level": "received"
+  },
+  "akuvox_contract_completed_sample_missing": {
+   "status": 200,
+   "body": {
+    "release": {
+     "accepted": true,
+     "outcome": "accepted",
+     "verification": {
+      "station_acknowledged": true,
+      "relay_state_before": 0,
+      "relay_state_after": null,
+      "relay_returned_to_initial_state": true
+     }
+    },
+    "note": "WisKey קיבל את הפקודה. זה אינו אישור שהדלת נפתחה בפועל."
+   },
+   "level": "received"
+  },
   "akuvox_firmware_refused": {
    "status": 409,
    "body": {
@@ -41,6 +126,16 @@
     }
    }
   },
+  "akuvox_refused_connection_closed": {
+   "status": 502,
+   "body": {
+    "code": "intercom_action_refused",
+    "details": {
+     "outcome": "refused",
+     "wiskey_code": "connection_closed"
+    }
+   }
+  },
   "akuvox_refused_lock_not_managed": {
    "status": 502,
    "body": {
@@ -48,6 +143,26 @@
     "details": {
      "outcome": "refused",
      "wiskey_code": "lock_not_managed"
+    }
+   }
+  },
+  "akuvox_refused_release_in_progress": {
+   "status": 502,
+   "body": {
+    "code": "intercom_action_refused",
+    "details": {
+     "outcome": "refused",
+     "wiskey_code": "release_in_progress"
+    }
+   }
+  },
+  "akuvox_refused_station_offline": {
+   "status": 502,
+   "body": {
+    "code": "intercom_action_refused",
+    "details": {
+     "outcome": "refused",
+     "wiskey_code": "station_offline"
     }
    }
   },
@@ -145,9 +260,9 @@
       "relay_returned_to_initial_state": null
      }
     },
-    "note": "הפקודה התקבלה בעמדה. זה אינו אישור שהדלת נפתחה בפועל."
+    "note": "WisKey קיבל את הפקודה. זה אינו אישור שהדלת נפתחה בפועל."
    },
-   "level": "accepted"
+   "level": "received"
   },
   "akuvox_success_acknowledgement_not_reported": {
    "status": 200,
@@ -258,9 +373,9 @@
       "relay_returned_to_initial_state": null
      }
     },
-    "note": "הפקודה התקבלה בעמדה. זה אינו אישור שהדלת נפתחה בפועל."
+    "note": "WisKey קיבל את הפקודה. זה אינו אישור שהדלת נפתחה בפועל."
    },
-   "level": "accepted"
+   "level": "received"
   },
   "akuvox_success_without_facts": {
    "status": 200,

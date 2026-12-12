@@ -45,8 +45,9 @@ test('the levels: completed needs the facts, an unacknowledged station or no rel
   expect(doorLevel({ accepted: true, outcome: 'completed' })).toBe('received');
   const facts = { station_acknowledged: true, relay_state_before: 0, relay_state_after: 0, relay_returned_to_initial_state: true };
   expect(doorLevel({ accepted: true, outcome: 'completed', verification: facts })).toBe('completed');
-  expect(doorLevel({ accepted: true, outcome: 'completed', verification: { ...facts, relay_returned_to_initial_state: null } })).toBe('accepted');
-  expect(doorLevel({ accepted: true, outcome: 'accepted', verification: facts })).toBe('accepted');
+  // AKUVOX-CONTRACT-2631: an Akuvox answer short of `completed` (WisKey's own `accepted`, a missing sample) is the neutral "received"
+  expect(doorLevel({ accepted: true, outcome: 'completed', verification: { ...facts, relay_returned_to_initial_state: null } })).toBe('received');
+  expect(doorLevel({ accepted: true, outcome: 'accepted', verification: facts })).toBe('received');
   // (the backend answers an acknowledgement of `false` / of the wrong type as 504 "unknown" since 2621 review H1; read defensively all the same)
   expect(doorLevel({ accepted: true, outcome: 'completed', verification: { ...facts, station_acknowledged: false } })).toBe('received');
   expect(doorLevel({ accepted: true, outcome: 'accepted', verification: { relay_state_before: 0 } })).toBe('received'); // acknowledgement absent
@@ -94,8 +95,9 @@ test('review 2630 M1: an acknowledged release whose relay did not read back at r
     .toBe('Open sent · the station accepted the command, but the relay did not read back at rest · check that the door is locked');
   // not a relay left energised: agreeing samples; a missing sample with "returned" unknown; a sample of the wrong type (true is not 1)
   expect(doorLevel({ accepted: true, outcome: 'completed', verification: facts })).toBe('completed');
-  expect(doorLevel({ accepted: true, outcome: 'accepted', verification: { ...facts, relay_state_after: null, relay_returned_to_initial_state: null } })).toBe('accepted');
-  expect(doorLevel({ accepted: true, outcome: 'accepted', verification: { ...facts, relay_state_before: true, relay_returned_to_initial_state: null } })).toBe('accepted');
+  // (AKUVOX-CONTRACT-2631: a missing sample is the neutral "received", never green)
+  expect(doorLevel({ accepted: true, outcome: 'accepted', verification: { ...facts, relay_state_after: null, relay_returned_to_initial_state: null } })).toBe('received');
+  expect(doorLevel({ accepted: true, outcome: 'accepted', verification: { ...facts, relay_state_before: true, relay_returned_to_initial_state: null } })).toBe('received');
   // without the station's acknowledgement the relay facts are not read at all: the neutral "received"
   expect(doorLevel({ accepted: true, outcome: 'accepted', verification: { ...facts, station_acknowledged: null, relay_returned_to_initial_state: false } })).toBe('received');
 });
