@@ -120,7 +120,39 @@ No wire, route, setting, migration, style, pixel baseline or new UI text key (th
 
 ## 6. Tests
 
-See section 7 (filled in after the runs).
+PC, 2026-12-12 (Python 3.12 venv, `SW_WIRE_STRICT=1`, `-p no:xdist`; Node 24.21.0). The PC was overloaded (other agents testing): one
+suite at a time, Playwright with at most two workers, targeted files only.
+
+Tests first (the new and updated tests against the unchanged code):
+
+| suite | result before the fix |
+|---|---|
+| `tests/test_akuvox_contract_2631.py` | 24 failed (the seven neutral success rows, the null-sample sweep, the twelve-code mapping, the four shared-code texts, the four route texts, the seven neutral route notes) |
+| `tests/test_akuvox_unlock_2621.py` (8 new vectors, 2 vectors now `received`) | 16 failed (7 pieces, 7 route, the M1 test's two neutral expectations, the browser fixture) |
+| frontend `unit-akuvox-contract-2631`, `unit-akuvox-unlock-2621`, `unit-door-result-2630`, `unit-small-fixes-2631` (fixture regenerated) | 9 failed, 15 passed |
+
+After the fix:
+
+| check | command | result |
+|---|---|---|
+| backend door / intercom / access group | `pytest` on `test_akuvox_contract_2631`, `test_akuvox_unlock_2621`, `test_review_fixes_2631`, `test_door_result_2630`, `test_intercom`, `test_wiskey_door_{path,signed,gate,enable,inventory,overrides}`, `test_door_automation_295`, `test_wxd10_door_jobs`, `test_security_review_wxd_fixes`, `test_bridge_key_pause_295`, `test_outage_run_t035`, `test_wire_access_2580`, `test_access_control_wire`, `test_mfa_stepup_gates_2490`, `test_i18n_errors_en_2520`, `test_error_contract_inventory_2490`, `test_i18n_sysnotes_2630`, `test_wire_ratchet_2480`, `test_wire_drift_2550` | **761 passed** in 22 min (`test_akuvox_contract_2631` 52, `test_akuvox_unlock_2621` 117) |
+| frontend unit | `npx playwright test -c playwright.unit.config.ts --workers=1` on `unit-akuvox-contract-2631`, `unit-akuvox-unlock-2621`, `unit-door-result-2630`, `unit-small-fixes-2631` | 24 passed |
+| frontend unit (neighbours) | same config, `--workers=2`: `unit-wiskey-stations`, `unit-wiskey-stations-nav`, `unit-physical-confirm-2540`, `unit-i18n-en-ratchet-2490`, `unit-akuvox-open-2620`, `unit-akuvox-readonly-2610`, `unit-notifications`, `unit-wire-access-2580` + the four above | **162 passed** |
+| app types | `tsc --noEmit -p tsconfig.json` | exit 0 |
+| tests / scripts types | `tsc --noEmit -p tsconfig.tests.json`, `-p tsconfig.scripts.json` | exit 0, exit 0 |
+| lint | `eslint src --pass-on-unpruned-suppressions` | exit 0 |
+| i18n ratchet | `node scripts/i18n_missing_keys.mjs --ratchet` | exit 0: missing 20, identical 3, hebrew 0, gap 4, placeholder 1, hard-coded 0 (unchanged; `EN_RATCHET.json` unchanged) |
+| backend i18n | `scripts/i18n_backend_errors.py --check` | without English 0 |
+| system notes | `scripts/i18n_system_notes.py` (+ `test_i18n_sysnotes_2630` in the group) | 4 Hebrew-only sites in 4 modules (no note added) |
+| wire | `scripts/gen_wire_types.py --check`; `scripts/wire_ratchet.py` | exit 0 (no wire change); 897 = baseline |
+| error contract | `scripts/error_contract_inventory.py --check`; `scripts/request_strict_ratchet.py --check` | 0 legacy 422 sites; 144 (holds) |
+| design ratchet | `scripts/design_ratchet.py` | no count above the baseline |
+| ruff F | `ruff check --select F` on the changed backend files | clean |
+| registry | `scripts/project_status.py --write` | PASS, 927 tasks, 1041 requirements (CRLF output converted back to LF) |
+
+NOT_RUN: the full backend and frontend suites and the runner gate (the train's gate runs them); browser evidence and pixel specs (no
+pixel or evidence spec mocks an Akuvox answer whose level changes: their mocks are `completed` with agreeing facts, a stuck relay, an
+acknowledgement not reported, or Hikvision's plain answer - none expected to change); anything against a real station, WisKey or the lab.
 
 ## 7. Migration and rollback
 
