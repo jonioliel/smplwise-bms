@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-12T07:08:52.497893+00:00
+Generated: 2026-12-12T07:12:02.107617+00:00
 
-Tasks: 919 | Requirements: 1033 | Tests: 1050 | Screens: 32
+Tasks: 920 | Requirements: 1034 | Tests: 1051 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,13 +13,13 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 540
 - IN_PROGRESS: 4
-- REVIEW: 339
+- REVIEW: 340
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 35
-- V1: 824
+- V1: 825
 - V2: 29
 - V3: 3
 
@@ -974,3 +974,4 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [ECC-READBACK-2630](tasks/ECC-READBACK-2630.md) | V1 | IN_PROGRESS | ECC readback (2.63.0 row) | — |
 | [RELEASE-2630-ALL](tasks/RELEASE-2630-ALL.md) | V1 | IN_PROGRESS | RELEASE-2630-ALL - the 2.63.0 combined release (2.62.0 plus the 2.63 rows) | — |
 | [HA-TOKEN-ROTATION-2631](tasks/HA-TOKEN-ROTATION-2631.md) | V1 | REVIEW | Store the refresh token HA returns on a refresh (HA 2027.1, core#195110) - 2.63.x row | — |
+| [SMALL-FIXES-2631](tasks/SMALL-FIXES-2631.md) | V1 | REVIEW | Small fixes after 2.63.0: the automation device test marks a door by its shared level, demo mode seeds the cameras' rooms, the GATE-MEM runner self-test step | DOOR-RESULT-2630, WALL-ROOMS-2630 |

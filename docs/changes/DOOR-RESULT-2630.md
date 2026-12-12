@@ -118,7 +118,7 @@ opened for this row.
   in its run result; out of this row's scope.
 - The signed transport (`_perform_signed`) answers `{accepted: true}`; it reads `accepted`, like the stations screen.
 - The automation / schedule test dialog shows the level's words but keeps its own "done" mark for `received` too (its outcome model
-  has only done / unknown / error).
+  has only done / unknown / error). Closed by SMALL-FIXES-2631 (after 2.63.0): `received` is neutral there now.
 - The entry centre and the devices tiles / map have no mocked-backend browser spec; the entry centre's live spec
   (`evidence-wiskey-actions.spec.ts`) was updated but needs the fixture backend (SW_LIVE) - NOT_RUN here.
 - The room card's line is checked by rendering the card with a model; the map's own model building is covered by the unit spec of

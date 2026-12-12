@@ -172,9 +172,11 @@ python3 ~/work/install-2630/scripts/gate/engine_sync.py install --src ~/work/ins
 python3 ~/work/install-2630/scripts/gate/engine_sync.py install --src ~/work/install-2630 --apply --suffix .bak_2630
 python3 ~/work/install-2630/scripts/gate/engine_sync.py install --src ~/work/install-2630 --apply --suffix .bak_2630 \
     --files runner_queue.py,release_gate.sh,gate2_costs.json,selftest_gate_mem_2630.py,selftest_gate_oom_2590.py,selftest_gate_plan_mem_2600.py
-# 3. self-tests on the runner (part Q's flock cases run only there)
-cd ~/gate2 && python3 selftest_gate_mem_2630.py && python3 selftest_gate_oom_2590.py && python3 selftest_gate_plan_mem_2600.py \
-    && python3 selftest_engine_sync.py && python3 selftest_gate_engine_2580.py
+# 3. self-tests on the runner (part Q's flock cases run only there). Two run from the checkout, not from ~/gate2 (SMALL-FIXES-2631,
+#    found at the 2.63.0 deploy, RELEASE-2630-ALL section 6.1): selftest_gate_mem_2630.py part W reads release_gate.sh next to itself
+#    (the installer puts release_gate.sh in ~, not in ~/gate2), and selftest_engine_sync.py is in neither --files set above
+cd ~/gate2 && python3 selftest_gate_oom_2590.py && python3 selftest_gate_plan_mem_2600.py && python3 selftest_gate_engine_2580.py
+cd ~/work/install-2630/scripts/gate && python3 selftest_gate_mem_2630.py && python3 selftest_engine_sync.py
 python3 ~/selftest_gate.py
 # 4. the queue: free, and the drift check against the branch the next gate runs
 python3 ~/gate2/runner_queue.py status
