@@ -229,6 +229,27 @@ const he = {
   code_channel_invalid: 'ערוץ העדכונים אינו מוכר',
   code_channel_needs_lab_site: 'ערוץ המעבדה זמין רק באתר שמסומן כמעבדה',
   code_interval_invalid: 'מרווח הבדיקה אינו תקין',
+  // WISKEY-BUNDLE-2631: the WisKey package included in this version of the system (shown only when the version includes one)
+  bl_included_newer: 'WisKey {version} כלולה בגרסה',
+  bl_included_blocked: 'WisKey {version} כלולה בגרסה, אבל אי אפשר להתקין אותה כאן',
+  blInstalledNow: 'מותקן כעת: {installed}',
+  blInstall: 'התקן',
+  blAuto: 'התקנה אוטומטית של WisKey הכלולה בגרסה',
+  blAutoHint: 'בהפעלת המערכת, רק כשהגרסה הכלולה חדשה מהמותקנת. אף פעם לא לגרסה ישנה יותר.',
+  blAutoOnQ: 'להפעיל התקנה אוטומטית של WisKey הכלולה?',
+  blAutoOnText: 'בכל הפעלה של המערכת, אם הגרסה הכלולה חדשה מהמותקנת (או ש־WisKey לא מותקן), היא תיבדק ותותקן, והגרסה הקודמת תישמר כגיבוי. אחרי התקנה נדרשת הפעלה מחדש של תשתית המערכת.',
+  blAutoOffQ: 'לכבות את ההתקנה האוטומטית של WisKey הכלולה?',
+  blAutoOffText: 'הגרסה הכלולה תותקן רק בלחיצה.',
+  blInvalid: 'חבילת WisKey הכלולה בגרסה נדחתה בבדיקה ולא תותקן.',
+  code_bundle_invalid: 'חבילת WisKey הכלולה בגרסה נדחתה בבדיקה ולא תותקן',
+  f_bundle_unreadable: 'תיקיית החבילה הכלולה אינה קריאה',
+  f_bundle_unexpected_entry: 'בתיקיית החבילה הכלולה יש קובץ שאינו שייך לה',
+  f_bundle_multiple_packages: 'בתיקיית החבילה הכלולה יש יותר מחבילה אחת',
+  f_bundle_checksums_without_package: 'קובץ סיכום ביקורת בלי חבילה',
+  f_bundle_checksums_missing: 'חסר קובץ סיכום הביקורת של החבילה',
+  f_bundle_checksums_invalid: 'קובץ סיכום הביקורת אינו תקין',
+  f_bundle_checksum_mismatch: 'סיכום הביקורת אינו תואם לחבילה',
+  f_bundle_not_stable: 'רק חבילה יציבה יכולה להיכלל בגרסה',
 };
 type Key = keyof typeof he;
 
@@ -247,8 +268,8 @@ export function wpt(key: Key, vars?: Record<string, string | number>, lang: WpLa
 }
 
 /** A word for a closed key family (`int_`, `ch_`, `src_`, `ref_`, `done_`, `code_`, `f_`; the updates source: `fs_` state, `fe_` error,
- * `fd_` outcome, `st_` offered-version status, `oc_` one-click state), or null when the code has none. */
-type WpFamily ='int_' | 'ch_' | 'src_' | 'ref_' | 'done_' | 'code_' | 'f_' | 'fs_' | 'fe_' | 'fd_' | 'st_' | 'oc_';
+ * `fd_` outcome, `st_` offered-version status, `oc_` one-click state; `bl_` the included package's state), or null when the code has none. */
+type WpFamily ='int_' | 'ch_' | 'src_' | 'ref_' | 'done_' | 'code_' | 'f_' | 'fs_' | 'fe_' | 'fd_' | 'st_' | 'oc_' | 'bl_';
 export function wptOf(prefix: WpFamily, code: string | null | undefined, lang: WpLang = wpLang(), vars?: Record<string, string | number>): string | null {
   if (!code) return null;
   const k = `${prefix}${code}`;

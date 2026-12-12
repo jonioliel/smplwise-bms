@@ -8,8 +8,8 @@ import '../components/sw-state-panel';
 import { toggled } from '../components/sw-toggle';
 import { describeError } from '../api/client';
 import {
-  findingsOf, getPackages, installPackage, integrityTone, megabytes, offerOf, packageRefusal, putLabSite, refusalCode, restartDone,
-  rollbackPackage, uploadPackage, type PackageFinding, type PackageRow, type PackageView,
+  bundleOffer, findingsOf, getPackages, installPackage, integrityTone, megabytes, offerOf, packageRefusal, putBundleAuto, putLabSite,
+  refusalCode, restartDone, rollbackPackage, uploadPackage, type PackageFinding, type PackageRow, type PackageView,
 } from '../api/wiskey-package';
 import { dayTimeText } from '../api/day-format';
 import { ltrIsolate } from '../i18n/bidi';
@@ -22,6 +22,7 @@ type Pending =
   | { kind: 'install'; version: string; older: boolean }
   | { kind: 'rollback'; version: string }
   | { kind: 'site'; lab: boolean }
+  | { kind: 'bundleAuto'; on: boolean }
   | { kind: 'restart' };
 
 const MAX_FINDINGS = 6;
@@ -40,6 +41,9 @@ function when(iso: string | null | undefined): string {
  * closed code and the verifier's finding codes. Hidden for a non-administrator (the screen above already shows the forbidden panel).
  * WISKEY-FEED-2600: below the packages, the updates source (system-security-wiskey-feed): its install buttons open this card's own
  * install dialog, and a run that stored a package reloads the list here.
+ * WISKEY-BUNDLE-2631: above the packages, the WisKey package included in this version: "WisKey <version> כלולה בגרסה - התקן" when it is
+ * newer than the installed one (or WisKey is absent), through the same install dialog and route; the automatic switch beside a valid
+ * package; a quiet foot-note when the included package was refused. Nothing at all when the version includes no package.
  */
 @customElement('system-security-wiskey-package')
 export class SystemSecurityWiskeyPackage extends LitElement {
@@ -97,10 +101,15 @@ export class SystemSecurityWiskeyPackage extends LitElement {
       .ack { display: flex; gap: var(--sw-s-2); align-items: center; margin-block-start: var(--sw-s-3); font-size: var(--sw-fs-sm); color: var(--sw-text); }
       .err-line { margin: calc(var(--sw-s-5) / 2) 0 0; color: var(--sw-danger-text, var(--sw-danger)); font-size: var(--sw-fs-sm); }
       .foot { display: flex; gap: var(--sw-s-2); justify-content: flex-end; flex-wrap: wrap; margin-block-start: var(--sw-s-3h); }
+      .bundle { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sw-s-2) var(--sw-s-3h); align-items: center; padding: var(--sw-s-3) var(--sw-s-3h); border-block-start: thin solid var(--sw-border); }
+      .bundle .t { margin: 0; color: var(--sw-heading); font-weight: var(--sw-fw-bold); font-size: var(--sw-fs-md); display: flex; gap: var(--sw-s-2); align-items: center; flex-wrap: wrap; }
+      .bundle .x { margin: calc(var(--sw-s-1) / 2) 0 0; color: var(--sw-text-2); font-size: var(--sw-fs-sm); }
+      .bundle .auto { grid-column: 1 / -1; display: flex; gap: var(--sw-s-2); align-items: center; font-size: var(--sw-fs-sm); color: var(--sw-text); }
+      .bundle .auto .x { display: block; margin: 0; color: var(--sw-text-3); font-size: var(--sw-fs-xs); }
       @media (max-width: 47.9375em) {
         .facts { grid-template-columns: minmax(0, 1fr); }
         .fact + .fact { border-inline-start: 0; border-block-start: thin solid var(--sw-border); }
-        .pkg, .restart { grid-template-columns: minmax(0, 1fr); }
+        .pkg, .restart, .bundle { grid-template-columns: minmax(0, 1fr); }
         .actions sw-button, .actions .upl { flex: 1 1 100%; }
       }
     `,
@@ -186,6 +195,7 @@ export class SystemSecurityWiskeyPackage extends LitElement {
       if (p.kind === 'install') this.view = await installPackage(p.version, p.older);
       else if (p.kind === 'rollback') this.view = await rollbackPackage();
       else if (p.kind === 'site') this.view = await putLabSite(p.lab);
+      else if (p.kind === 'bundleAuto') this.view = await putBundleAuto(p.on);
       else this.view = await restartDone();
       if (p.kind === 'install' || p.kind === 'rollback') this.notice = wptOf('done_', this.view.last_result?.code) ?? wpt('lastOk');
       this.pending = null;
@@ -261,6 +271,28 @@ export class SystemSecurityWiskeyPackage extends LitElement {
     </div>`;
   }
 
+  /** WISKEY-BUNDLE-2631: the package included in this version (nothing when there is none). */
+  private bundleLine(v: PackageView) {
+    const b = v.bundle;
+    const offer = bundleOffer(b);
+    if (offer === 'none' || offer === 'invalid') return nothing;
+    const dis = !this.canEdit || this.busy || this.uploading;
+    const version = b.version ?? '—';
+    const head = offer === 'offer' ? html`<div><p class="t">${wpt('bl_included_newer', { version })}</p>
+        ${b.installed_version ? html`<p class="x">${wpt('blInstalledNow', { installed: b.installed_version })}</p>` : nothing}</div>
+      <sw-button variant="primary" data-wp-bundle-install ?disabled=${dis}
+        @click=${() => this.ask({ kind: 'install', version, older: false })}>${wpt('blInstall')}</sw-button>`
+      : offer === 'blocked' ? html`<div><p class="t">${wpt('bl_included_blocked', { version })}</p>
+        ${b.blocked ? html`<p class="x" data-wp-bundle-blocked=${b.blocked}>${wptOf('code_', b.blocked) ?? b.blocked}</p>` : nothing}</div><span></span>`
+        : nothing;
+    return html`<div class="bundle" data-wp-bundle=${b.state} data-wp-bundle-version=${version}>
+      ${head}
+      <label class="auto"><sw-toggle size="sm" labelHidden in-label controlled label=${wpt('blAuto')} data-wp-bundle-auto .checked=${b.auto_install}
+        ?disabled=${dis} @change=${(e: Event) => this.ask({ kind: 'bundleAuto', on: toggled(e) })}></sw-toggle>
+        <span>${wpt('blAuto')}<span class="x" data-wp-bundle-auto-hint>${wpt('blAutoHint')}</span></span></label>
+    </div>`;
+  }
+
   private packages(v: PackageView) {
     return html`<div class="sec" data-wp-packages>
       <h4>${wpt('packagesTitle')}</h4>
@@ -284,13 +316,13 @@ export class SystemSecurityWiskeyPackage extends LitElement {
   private messages(v: PackageView) {
     const last = v.last_result;
     const lastBad = !this.error && !this.notice && last && !last.ok;
-    const bundledBad = v.bundled.filter((b) => !b.ok).length;
+    const bundleBad = bundleOffer(v.bundle) === 'invalid';
     return html`
       ${this.error ? html`<div class="msg top"><div class="note err" role="alert" data-wp-error><sw-icon name="warning" size="16"></sw-icon><span>${this.error}${this.findingList(this.errorFindings)}</span></div></div>` : nothing}
       ${this.notice && !this.error ? html`<div class="msg top"><div class="note info" role="status" data-wp-notice><sw-icon name="check" size="16"></sw-icon><span>${this.notice}</span></div></div>` : nothing}
       ${lastBad ? html`<div class="msg top"><div class="note stale" data-wp-last=${last.code}><sw-icon name="info" size="16"></sw-icon>
         <span>${wpt('lastFailed')}: ${wptOf('code_', last.code) ?? last.code}${last.version ? html` <span class="ver">${last.version}</span>` : nothing}${this.findingList(findingsOf(last.findings))}</span></div></div>` : nothing}
-      ${bundledBad ? html`<p class="foot-note" data-wp-bundled-refused>${wpt('bundledRefused', { n: bundledBad })}</p>` : nothing}
+      ${bundleBad ? html`<div class="foot-note" data-wp-bundle-refused>${wpt('blInvalid')}${this.findingList(v.bundle.codes.map((code): PackageFinding => ({ code, level: 'error', detail: '' })))}</div>` : nothing}
       ${v.keys_pinned === 0 ? html`<p class="foot-note" data-wp-no-key>${wpt('noKey')}</p>` : nothing}`;
   }
 
@@ -308,6 +340,9 @@ export class SystemSecurityWiskeyPackage extends LitElement {
     } else if (p.kind === 'site') {
       heading = wpt(p.lab ? 'siteLabQ' : 'siteCustomerQ');
       text = wpt(p.lab ? 'siteLabText' : 'siteCustomerText');
+    } else if (p.kind === 'bundleAuto') {
+      heading = wpt(p.on ? 'blAutoOnQ' : 'blAutoOffQ');
+      text = wpt(p.on ? 'blAutoOnText' : 'blAutoOffText');
     } else {
       heading = wpt('restartQ');
       text = wpt('restartQText');
@@ -338,6 +373,7 @@ export class SystemSecurityWiskeyPackage extends LitElement {
       <p class="lead">${wpt('lead')}</p>
       ${this.facts(v)}
       ${this.restart(v)}
+      ${this.bundleLine(v)}
       ${this.packages(v)}
       <system-security-wiskey-feed .packages=${v} ?editable=${this.canEdit} @wp-feed-changed=${() => void this.refresh()}
         @wp-feed-install=${(e: CustomEvent<{ version: string }>) => this.ask({ kind: 'install', version: e.detail.version, older: false })}></system-security-wiskey-feed>

@@ -15,6 +15,18 @@ export interface WiskeyPackageBackup {
   at: string;
 }
 
+/** WISKEY-BUNDLE-2631: the WisKey package included in this release (the add-on's bundle slot) against the installed one. */
+export interface WiskeyPackageBundle {
+  state: string;
+  file: string | null;
+  version: string | null;
+  channel: string | null;
+  installed_version: string | null;
+  codes: string[];
+  blocked: string | null;
+  auto_install: boolean;
+}
+
 export interface WiskeyPackageBundled {
   file: string;
   ok: boolean;
@@ -153,6 +165,7 @@ export interface WiskeyPackageView {
   installed: WiskeyPackageInstalled;
   packages: WiskeyPackagePackage[];
   bundled: WiskeyPackageBundled[];
+  bundle: WiskeyPackageBundle;
   backups: WiskeyPackageBackup[];
   restart_needed: boolean;
   restart_since: string | null;
@@ -169,6 +182,7 @@ export interface WiskeyPackageRoutes {
   "POST /api/v1/wiskey/package/install": WiskeyPackageView;
   "POST /api/v1/wiskey/package/rollback": WiskeyPackageView;
   "PUT /api/v1/wiskey/package/site": WiskeyPackageView;
+  "PUT /api/v1/wiskey/package/bundle": WiskeyPackageView;
   "POST /api/v1/wiskey/package/restart-done": WiskeyPackageView;
   "GET /api/v1/wiskey/package/feed": WiskeyPackageFeedView;
   "PUT /api/v1/wiskey/package/feed": WiskeyPackageFeedView;

@@ -2395,6 +2395,7 @@
 "התריס לא נמצא בממשק הביתי שלך.": "The shade is not in your home interface.",
 "אין לך הרשאה להזיז את התריס הזה, ולכן גם לא לשמור לו מיקומים.": "You may not move this shade, so you cannot save positions for it either.",
 "החבילה נדחתה: היא אינה עומדת בחוזה החבילות של WisKey.": "The package was refused: it does not meet the WisKey package contract.",
+"חבילת WisKey הכלולה בגרסה נדחתה בבדיקה ולא תותקן. הפרטים בכרטיס הגרסה.": "The WisKey package included in this release was refused by the check and will not be installed. The details are in the version card.",
 "הקובץ גדול מהמותר לחבילת WisKey.": "The file is larger than a WisKey package may be.",
 "גרסה זו כבר התקבלה עם תוכן אחר. גרסה שנמסרה אינה מוחלפת: תיקון הוא גרסה חדשה.": "This version was already received with different content. A delivered version is never replaced: a fix is a new version.",
 "שמירת החבילה נכשלה.": "Saving the package failed.",

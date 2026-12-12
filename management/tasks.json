@@ -39087,5 +39087,45 @@
     "owner": null,
     "commit": "50cb3ed00",
     "actual_cost_usd": null
+  },
+  {
+    "id": "WISKEY-BUNDLE-2631",
+    "title": "WisKey signed package included in the add-on (2.63.0 row)",
+    "epic": "ACCESS",
+    "phase": "V1",
+    "dependencies": [
+      "WISKEY-ONECLICK-2630"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Owner decision 11.12: the add-on carries a bundle slot smplwise_vms/wiskey_bundled/ (NOTICE + at most one signed stable WisKey package + its checksum line), verified with the same pinned key and verifier as the manual upload; the package status API reports none / included_newer / included_same / included_older / included_blocked / invalid; one-click install of the included version goes through the existing install route (permissions, step-up, audit, restart notice); an automatic install of a newer included version at start-up is a setting, default off, never a downgrade; an invalid slot is refused with its reasons and never installed; scripts/wiskey_bundle.py places a delivered package after checksum + signature checks (never re-signs, refuses lab); release_check fails on an unverifiable slot; the card shows the included line only when it applies and nothing for an empty slot. Scope: docs/changes/WISKEY-BUNDLE-2631.md; target 2.63.0."
+    ],
+    "requirement_ids": [
+      "R-WISKEY-BUNDLE-2631-1"
+    ],
+    "test_ids": [
+      "AT-WISKEY-BUNDLE-2631-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/WISKEY-BUNDLE-2631, change note docs/changes/WISKEY-BUNDLE-2631.md, scripts/wiskey_bundle.py, tests"
+    ],
+    "evidence": [
+      "2026-12-11 (WISKEY-BUNDLE-2631): Built on pilot/WISKEY-BUNDLE-2631 from origin/release/2630-all 4f964ee0a; not merged. PC only (no runner, no device, no cloud). The slot ships empty (NOTICE only): no signed stable WisKey package has been delivered yet. Test counts in the change note and the row's report; acceptance test NOT_RUN as a catalog record (the runner gate is the proof)."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]

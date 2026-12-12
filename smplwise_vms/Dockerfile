@@ -37,9 +37,11 @@ COPY integration /app/integration
 # SmplWiseArx.apk.json in downloads/ of the build context before a release. downloads/ always exists (a tracked README), so
 # this COPY works with or without an APK - when none was staged the add-on offers nothing at the login screen.
 COPY downloads/ /app/downloads/
-# WISKEY-PKG-2590: bundled signed WisKey packages (vendor/wiskey: git-ignored, a tracked README keeps the folder); Arx verifies each
-# again before it offers it (services/wiskey_package.py)
-COPY vendor/ /app/vendor/
+# WISKEY-BUNDLE-2631 (owner decision 11.12): the WisKey package included in this release - the slot holds its NOTICE.txt and at most one
+# signed stable package + its checksum line. Arx verifies it with the same checks and pinned key as an upload before it offers it
+# (services/wiskey_package.py); release_check.py refuses an unverifiable slot. The NOTICE.txt is tracked, so the folder exists in every
+# checkout, tag and addon-branch refresh and this COPY always finds it (release_check.py: every COPY source must be tracked).
+COPY wiskey_bundled/ /app/wiskey_bundled/
 RUN chmod -R a-w /app/downloads
 COPY run.sh /run.sh
 RUN chmod a+x /run.sh
