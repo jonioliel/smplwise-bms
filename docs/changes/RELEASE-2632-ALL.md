@@ -135,6 +135,13 @@ The runner was busy during phase A (the 2.63.1 gate, then a WisKey acceptance ru
 | 5. engine sync | `engine_sync.py check --ref origin/release/2632-all` at `2e9a44598` and again at `b13e646bc`: installed gate tooling matches (engine sha256 `8764ba10a025`), rc 0 |
 | 6. gate run 2632r1 | at the commit that carries this note (the pushed head): `~/work/r2632g.sh` (a copy of `r2631g2.sh` with a preflight that refuses to start beside an active `wkha-*` unit, a running release gate or Playwright job, or with MemAvailable <= 10 GB) starts `GATE_BACKEND_SHARDS=3 GATE_PW_SLOTS=10 ~/gate2/release_gate2.sh release/2632-all --full` under `setsid nohup`, then the read-only `~/work/memwatch2632r1.sh`. Log `~/smplwise-results/gate2_2632_run2632r1.log`; start record (time, pid) `~/work/r2632g_start.txt`; gate checkout `~/work/gate-release-2632-all`; report `~/smplwise-results/gate_release-2632-all_<sha9>.{md,json,gate2.md}`; memory log `~/smplwise-results/memwatch_2632r1.log`. Expected wall about 165 min (2.63.1's full gates: 164-165 min) |
 
+**Gate run 2632r1 started** at **19:37:11 UTC (21:37:11 local)**, pid 1252311, at **`4c5caa777`** (`b13e646bc` + the note above; base
+`v2.63.1`): preflight 0 active `wkha-*` units, 0 release-gate / Playwright processes, MemAvailable 14,765 MB; the queue free and the
+tests lock free at once; backend lint 0 findings; limit 14,550 s (242 min); memory plan 14,677 MB available, 3 shards x 2,984 MB, room for
+2 of 10 Playwright slots at first. Report `~/smplwise-results/gate_release-2632-all_4c5caa777.{md,json,gate2.md}`. Expected end about
+22:25 UTC (00:25 local, 13.12); hard limit about 23:40 UTC (01:40 local). This start record is a docs-only commit after the gate's head.
+On PASS: no tag, no publish - report to the lead.
+
 ## 7. NOT_RUN (phase A)
 
 - On the PC: the full backend suite (only section 4's 59 files), the full unit lane (only section 4's 36 files), the tablet / mobile
