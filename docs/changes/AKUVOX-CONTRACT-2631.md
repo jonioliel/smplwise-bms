@@ -170,7 +170,7 @@ Follow-up (lead, 12.12 - never green without facts), the same PC and limits:
 | after: the backend door / intercom / access group (the same 24 files) | **766 passed** in 20 min (`test_akuvox_contract_2631` 57, `test_akuvox_unlock_2621` 117, `test_door_result_2630` 49) |
 | after: frontend unit, the same 12 files, `--workers=2` | **163 passed** |
 | after: `tsc` app / tests / scripts, `eslint src` | exit 0 each |
-| after: `gen_wire_types.py` (regenerated `wire-access-control-door.ts`, `wire-ha.ts`), `--check`, `wire_ratchet.py`, ruff F | regenerated; `--check`, `wire_ratchet.py` and ruff were still running when this was committed (NOT_RUN at this commit) |
+| after: `gen_wire_types.py` (regenerated `wire-access-control-door.ts`, `wire-ha.ts`), `--check`, `wire_ratchet.py`, ruff F | regenerated; `--check` exit 0; `wire_ratchet.py` 897 = baseline; ruff F clean (finished just after `2a0508976`) |
 
 NOT_RUN: the full backend and frontend suites and the runner gate (the train's gate runs them); browser evidence and pixel specs (no
 pixel or evidence spec mocks an Akuvox answer whose level changes: their mocks are `completed` with agreeing facts, a stuck relay, an
