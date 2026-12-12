@@ -1,0 +1,219 @@
+# RELEASE-2631-ALL - 2.63.1, the combined release on top of 2.63.0
+
+Assembled on the PC on 2026-12-12. Branch `release/2631-all`, worktree `C:\cloude\smplwise-2631all` (`frontend\node_modules` is a
+junction to `C:\cloude\smplwisebms\frontend\node_modules`, removed only with `cmd /c rmdir`), cut from `origin/release/2630-all` at
+`e17838031` (the 2.63.0 train while its final gate 2630r4 runs; not tagged yet). No row changes `frontend/package.json` or the lock file,
+no row adds a migration, no row changes the bridge integration. The UI rebuild (`smplwise_vms/www`, `www-public`), the pixel lane and the
+gate run on the runner in phase B (section 6), after `v2.63.0` exists and the final `release/2630-all` is merged in. No tag, `main`
+untouched, no install, no site / device contact, the runner not used in phase A. **2.63.1 publishing is NOT approved**: the train stops
+at a green gate. Eight rows (section 1): seven merged in the lead's order (lowest conflict risk first), then `BULK-REBOOT-2631`, handed
+over by the lead during phase A (before the runner build). Every row head equals the sha the lead named (fetched 12.12 ~09:00 local,
+BULK-REBOOT ~11:20; none had moved).
+
+## 1. Contents per row
+
+| # | row | head | base | what |
+|---|---|---|---|---|
+| 1 | `HA-TOKEN-ROTATION-2631` | `ef58b772f` | `0c348b87f` | Frontend only (`arx/auth.ts`, `arx/hass-tokens.ts`, `arx-login.ts`): the remote channel stores the `refresh_token` a refresh returns (HA 2027.1, core#195110), single-flight across tabs (Web Lock), adopts a rotated token from another tab or the WisKey frame, keeps the session when a storage write fails (new sign-out reason `unsaved`). No backend change |
+| 2 | `I18N-SYSNOTES-2631` | `75fa5d07c` | `4f964ee0a` | The remaining system notes as catalogue notes in the reader's language: the door answer (`intercom_sync.RELEASE_NOTES`, the tile's "sent"), the bill notes (energy, water, PDF; `notes[].text_i18n` beside `text_he` in the sealed snapshot, `notes` outside it on the bill answers), notes computed per request (correlation, route, events facets, storage). Ratchet 46 -> 15. Wire `EnergyNote` / `EnergyBill.notes` / `WaterBill.notes`. No migration |
+| 3 | `I18N-FOLLOWUP-2632` | `837a2ef3d` | `75fa5d07c` (carries row 2) | The bell's own words (`bell` family), the two work-mobile notices (`mobile`, through the tickets display-name layer), the correlation / route labels, notes and policy; `place_name` of the notification centre in the reader's language. Ratchet 15 -> 4. No migration, no wire shape change |
+| 4 | `SMALL-FIXES-2631` | `29bf26a01` | `0c348b87f` | The automation / schedule device test marks a door step by the shared door level (`received` neutral, unknown amber, never done); demo mode seeds the cameras' rooms (`services/demo_mode.py`, demo file only); GATE-MEM-2630 runbook step 3 |
+| 5 | `CAMWALL-FOLLOWUP-2631` | `127801101` | `4f964ee0a` | Frontend only: the camera's room in its settings drawer (`GET` / `PUT` / `DELETE /cameras/{id}/room`, optimistic with rollback), the kiosk's room address (`resolveArea`, "האזור לא נמצא"), demo rooms on the wall, dead CSS out of the camera screen's sheet, the phone sheet's bottom-nav reserve |
+| 6 | `REVIEW-FIXES-2631` | `2a6ef64a9` | `0c348b87f` | The 2.63.0 senior review: M1 `relay_not_restored` (amber, "check that the door is locked", on every door surface; the phone toast wraps), M2 the colour guard's "no answer" counts only from the viewer's stream request, M4 0232 / 0233 self-healing (pilot numbering), L1 relay hold until decided, L2 / L3 / L4 door honesty, L5 linear system-note matcher, L6 add camera needs `sources.configure` too, a removed camera forgets its room. Wire `AccessControlDoorReleaseAccepted.signed` |
+| 7 | `WISKEY-BUNDLE-2631` | `8b311fe21` | `4f964ee0a` (+ `fix/2630-onbytes` `eee136442`) | The signed WisKey package ships inside the add-on: tracked slot `smplwise_vms/wiskey_bundled/` (today `NOTICE.txt` only - no signed stable package delivered yet), one verifier, `bundle` on the WisKey version card's answers, "WisKey <version> כלולה בגרסה - התקן", `PUT /wiskey/package/bundle` (`wiskey.package.bundle.auto_install`, default off), `scripts/wiskey_bundle.py`, release-check rows (bundle slot, every Dockerfile COPY source tracked), review 2630 M3 / L7 / L8 |
+| 8 | `BULK-REBOOT-2631` | `fa7b7ef1b` (code `491aebf23` + its change note) | `0c348b87f` | Reboot every camera of a recorder (Hikvision, through the NVR's InputProxy reboot, a server-side job: up to 4 in flight, 3 s apart, stop, an honest result per camera) and restart the recorder (Hikvision `PUT /ISAPI/System/reboot`; Provision-ISR `POST /Reboot`, vendor guide, not tested on a real recorder); Provision camera reboot unsupported (no vendor command). Five new routes (`/recorders/{id}/reboot*`), wire family `RecorderReboot`, a bounded "rebooting" window that holds the offline / recorder alerts, the panel in Settings > connections > "מערכת ה־NVR". No migration, no setting |
+
+Routes: six new (`PUT /wiskey/package/bundle`; BULK-REBOOT's five `/recorders/{id}/reboot*`; `scripts/api_inventory.py`: 2002 routes,
+was 1996 at 2.63.0). Migrations: none added
+(233 files, last `0233_system_note_keys.sql`). Bridge: unchanged (0.10.12). Image: the Dockerfile copies `wiskey_bundled/`
+(`NOTICE.txt` tracked, so the COPY always has a source).
+
+## 2. Merge log
+
+`git -c rerere.enabled=false merge --no-ff --no-commit`, then one merge commit each, message `merge: RELEASE-2631-ALL - <branch> (<sha>)`.
+Each merge's second parent is the row head.
+
+| order | merge commit | first parent | second parent (= row head) | conflicts |
+|---|---|---|---|---|
+| 1 | `0a5d1a610` | `e17838031` (`release/2630-all`) | `ef58b772f` (`pilot/HA-TOKEN-ROTATION-2631`) | none |
+| 2 | `8a90bbb33` | `0a5d1a610` | `75fa5d07c` (`pilot/I18N-SYSNOTES-2631`) | generated views only (`PROJECT_BOARD.html`, `management/STATUS.md`) |
+| 3 | `abbcf0e9c` | `8a90bbb33` | `837a2ef3d` (`pilot/I18N-FOLLOWUP-2632`) | generated views only (merge base `75fa5d07c`: row 2 already in) |
+| 4 | `1e2aa2536` | `abbcf0e9c` | `29bf26a01` (`pilot/SMALL-FIXES-2631`) | registry + generated views |
+| 5 | `49cb7a5ae` | `1e2aa2536` | `127801101` (`pilot/CAMWALL-FOLLOWUP-2631`) | registry + generated views |
+| 6 | `5c8c08550` | `49cb7a5ae` | `2a6ef64a9` (`pilot/REVIEW-FIXES-2631`) | **3 code files** (section 2.1) + registry + generated views; `sysnote.py`, `test_akuvox_unlock_2621.py`, `test_i18n_sysnotes_2630.py`, `door-result.ts` auto-merged |
+| 7 | `1c3ab802e` | `d528703ee` | `8b311fe21` (`pilot/WISKEY-BUNDLE-2631`) | registry + generated views (its `fix/2630-onbytes` merge was already in the train) |
+| 8 | `4be8e0be4` | `3905906fe` | `fa7b7ef1b` (`pilot/BULK-REBOOT-2631`) | `contracts/API_INVENTORY.md` (regenerated: 2002 routes) + registry + generated views; `error_text_en.json` (2466 keys, no duplicate - checked with a duplicate-key hook) and `services/notify_sources.py` (the row's reboot-window guards beside I18N-FOLLOWUP's bell notes; no Hebrew literal added) auto-merged |
+
+Then on the release branch:
+
+| commit | what |
+|---|---|
+| `d528703ee` | Merge fix after merge 6 (section 4.1): the relay-not-at-rest door note follows I18N-SYSNOTES' door-note rule |
+| `cef19de01` | Version bump 2.63.1 (the 2.63.0 pattern of `2dd0622fe`): `smplwise_vms/config.yaml`, the Dockerfile `io.hass.version` label, backend `__version__`; `contracts/API_INVENTORY.md` regenerated (1997 routes; the version line and REVIEW-FIXES' add-camera docstring); the 2.63.1 CHANGELOG section (section 3) |
+| `f2566c724` | Registry: the seven merged rows keep REVIEW with `commit` = their head and an evidence line naming their merge; new IN_PROGRESS rows `RELEASE-2631-ALL`, `HEADER-ORDER-WARMUP-2631`, `PIXEL-NOTICE-DARK-2631` (section 5); catalog records NOT_RUN; `project_status.py --write` PASS (926 tasks, 1040 requirements), LF |
+| `3905906fe` | Merge fix (section 4.1): the device test reads a relay not back at rest as the amber step |
+| `b0dab415f` | BULK-REBOOT-2631's CHANGELOG lines (its draft: Improved after the WisKey line, API change; the heading and both summaries name it); registry: BULK-REBOOT-2631 stays REVIEW with `commit` `fa7b7ef1b` and its merge's evidence line; `project_status.py --write` PASS (927 tasks, 1041 requirements), LF |
+
+### 2.1 The registry and the generated views
+
+Every row appended its own task / requirement / acceptance rows at the end of `management/tasks.json`, `requirements.json` and
+`test_catalog.json`, so from merge 4 on both sides had appended at the same place. Resolved by a three-way merge by `id` (the stage-1 /
+2 / 3 files): every row of both sides kept, a row changed only by one side takes that side; checked per merge that no row head changed
+an EXISTING row (none did) and that nothing was dropped. The generated views (`PROJECT_BOARD.html`, `management/STATUS.md`,
+`management/TRACEABILITY.md`, `management/tasks/*.md`) were never hand-merged: regenerated by `scripts/project_status.py --write` after
+each merge (PASS every time: 918 / 919 / 920 / 921 / 922 / 923 / 927 tasks), then converted back to LF (the script writes CRLF on this PC).
+
+### 2.2 The three code conflicts of REVIEW-FIXES-2631 (`5c8c08550`)
+
+REVIEW-FIXES-2631 was cut from `0c348b87f`, before I18N-SYSNOTES-2631 turned the door release notes into catalogue notes. Both intents
+kept:
+
+- **`services/intercom_sync.py`.** I18N-SYSNOTES: `RELEASE_NOTES: dict[str, Msg]` of `note("door.release_received" / _accepted /
+  _completed)`; REVIEW-FIXES (M1): the old Hebrew literals plus `"relay_not_restored": _sysnote("door.relay_not_restored")` (an alias
+  import). Resolved: I18N-SYSNOTES' catalogue notes plus `note("door.relay_not_restored")`; the `_sysnote` alias dropped (no other use);
+  one merged comment (L3: one note rule for both transports; M1; the catalogue). `release_note()` keeps I18N-SYSNOTES' `-> Msg`.
+- **`sysnote_text.py`.** Both rows added door notes at the end of `NOTES`. REVIEW-FIXES' `door.relay_not_restored` now sits in
+  I18N-SYSNOTES' door section after `door.release_completed`.
+- **`routers/access_control_door.py` `release`.** I18N-SYSNOTES: interim transport -> `release_note(...)`, signed transport ->
+  `RELEASE_NOTES["received"]`, rendered with `localize_for`; REVIEW-FIXES (L3): one rule for both transports (the signed answer is marked
+  `release.signed` and reads `received`). Resolved: REVIEW-FIXES' single `release_note(reply.get("release"))`, rendered with
+  I18N-SYSNOTES' `localize_for(conn, principal, ...)`.
+
+`frontend/src/api/door-result.ts`: SMALL-FIXES (merged 4th) and REVIEW-FIXES both touch the door-result consumers; it auto-merged, as
+REVIEW-FIXES' note (section 2, "Compatibility with SMALL-FIXES-2631") says: one added level, a `signed` reading, the tile `http_*` rule,
+no export renamed or removed.
+
+## 3. Version and CHANGELOG
+
+`config.yaml`, Dockerfile label, backend `__init__`, API inventory = 2.63.1; CHANGELOG head `## 2.63.1 (pilot) - 2026-12-12 - ...`
+written from the rows' draft lines (Improved: WISKEY-BUNDLE, BULK-REBOOT (added with its merge, `b0dab415f`), CAMWALL-FOLLOWUP with SMALL-FIXES' demo-mode rooms, HA-TOKEN-ROTATION,
+I18N-SYSNOTES-2631, I18N-FOLLOWUP-2632; Fixed: REVIEW-FIXES' five lines, SMALL-FIXES' device test door mark; API change: the WisKey bundle
+(written from WISKEY-BUNDLE section 2.3, the row's draft had no API line), BULK-REBOOT, REVIEW-FIXES, I18N-SYSNOTES, I18N-FOLLOWUP; Install: no
+migration, no bridge update, the 0232 / 0233 self-healing, rollback to 2.63.0). **No DRAFT mark** - the lesson of RELEASE-2630-ALL
+section 3 (a DRAFT head fails `release_check`'s "one version everywhere" and the gate with it). The release step may re-date it.
+
+## 4. PC results
+
+Windows PC (shared with other agents), Node 24.21.0, `py -3.12` for the scripts that do not import the app (`PYTHONUTF8=1`), venv
+`C:\cloude\smplwisebms\.venv` for pytest and the scripts that import the app (run from `smplwise_vms/backend`, `-p no:xdist -o
+addopts=""`, `SW_WIRE_STRICT=1`). Static checks at `f2566c724` unless named; the merge fix `3905906fe` (section 4.1) was re-checked by
+the named commands after it.
+
+| check | command | result |
+|---|---|---|
+| app types | `npx tsc --noEmit -p tsconfig.json` | exit 0 (at `f2566c724` and at `3905906fe`) |
+| tests types | `npx tsc --noEmit -p tsconfig.tests.json` | **exit 2 at `f2566c724`: 1 error** - `unit-small-fixes-2631.spec.ts(25,9)`, `relay_not_restored` missing in `Record<DoorOutcome, DeviceOutcome>` (a row interaction, fixed `3905906fe`, section 4.1); exit 0 at `3905906fe` |
+| scripts types | `npx tsc --noEmit -p tsconfig.scripts.json` | exit 0 |
+| lint | `npm run lint` (`eslint src --pass-on-unpruned-suppressions`) | exit 0; `eslint src/screens/automation-device-test-logic.ts` after `3905906fe`: exit 0 |
+| unused exports | `node scripts/unused-exports.mjs --enforce` | exit 0, OK (unreferenced 46, file-local 52 = baseline) |
+| lazy tags | `node scripts/lazy-tags-check.mjs` | exit 0, OK (2120 files, eager 379, notInEntry 46) |
+| i18n (frontend) | `node scripts/i18n_missing_keys.mjs --ratchet` (repo root) | exit 0: 164 catalogues, 33,863 keys; hard-coded 0 -> 0, missing 20, identical 3, gap 4, placeholder 1, kept 873; `EN_RATCHET.json` unchanged |
+| design ratchet | `scripts/design_ratchet.py` | exit 0, no count above the baseline (color 1984, px 25478, undefined-token 0, native-dialog 3, native-select 262, native-table 58, hand-switch 160, scroll-container 13) |
+| wire types | `scripts/gen_wire_types.py --check` (venv) | exit 0, up to date (REVIEW-FIXES' `signed`, I18N-SYSNOTES' bill notes already generated by the rows) |
+| wire ratchet | `scripts/wire_ratchet.py` (venv) | exit 0, every count equals its baseline (897 unmodelled JSON routes in 118 router modules) |
+| error contract | `scripts/error_contract_inventory.py --check` (venv) | exit 0, 0 legacy 422 sites |
+| request strict | `scripts/request_strict_ratchet.py --check` (venv) | exit 0, 144 tolerant web-UI models (holds) |
+| backend i18n | `scripts/i18n_backend_errors.py --check` | exit 0: without English 0 (2366 distinct constant texts, 238 run-time templates), run-time Hebrew f-strings 0 |
+| system notes | `scripts/i18n_system_notes.py` | 4 sites in 4 modules (constant 4) = the ratchet baseline of I18N-FOLLOWUP-2632 (`access_control_capture`, `access_control_people`, `bundle`, `signing`); REVIEW-FIXES' new note is a catalogue note |
+| ruff F / backend lint | `python -m ruff check --select F smplwise`; `scripts/gate/lint_backend.py --root ../.. --strict` | All checks passed; 0 findings (ruff 0.17.5) |
+| API inventory | `scripts/api_inventory.py` (venv) | exit 0, 1997 routes, version 2.63.1 |
+| WisKey slot | `scripts/wiskey_bundle.py check` | `slot: none`, OK |
+| registry | `scripts/project_status.py --write` | PASS, 926 tasks, 1040 requirements |
+| release check | `scripts/release_check.py` (venv) | exit 1, "NOT ready": FAIL only the two UI-bundle rows (`www/arx-sw.js` arx-shell-2.63.0, `www/build-stamp.json` 2.63.0 - cleared by the runner rebuild) and "git tag for this version"; WARN green gate NOT_CHECKED (no `~/smplwise-results` on the PC). Every other row ok: one version everywhere (2.63.1 x5), bridge 0.10.12 copies identical, migrations contiguous (233), downgrade-safe since v2.62.0, design ratchet, no WisKey package outside the slot, the slot empty, 11 Dockerfile COPY sources tracked (incl. `wiskey_bundled/`) |
+| unit specs (rows) | `npx playwright test -c playwright.unit.config.ts <73 specs> --workers=3`: `unit-ha-token-rotation-2631`, `unit-small-fixes-2631`, `unit-camwall-followup-2631`, `unit-wiskey-*` (incl. `-bundle-2631`), `unit-door-*`, `unit-akuvox-unlock-2621`, `unit-physical-confirm-2540`, the camera wall / camera screen units, `unit-arx-*`, `unit-fe-safety-fix-2520*`, `unit-no-ha-branding-2443`, `unit-notifications`, `unit-sw-tabs-2460`, `unit-review-*`, every `unit-i18n-*` | at `3905906fe`: exit 0, **771 passed, 4 skipped** |
+| unit lane (full) | `npx playwright test -c playwright.unit.config.ts --workers=3` | at `3905906fe`: exit 0, **6,343 passed, 36 skipped**, 0 failed (10.3 min) |
+| pytest: migrations | `test_migrations`, `test_migrations_263_upgrade`, `test_migration_downgrade_check` | exit 0, **38 passed** |
+| pytest: release | `test_release_check`, `test_release_check_green_2560`, `test_version`, `test_release_notes_marker`, `test_gate_always_run`, `test_wire_drift_2550`, `test_wire_ratchet_2480`, `test_error_contract_inventory_2490`, `test_remote_access` | exit 1: **139 passed, 1 failed** - `test_release_check.py::test_repository_is_release_consistent` (the shipped `www` is the 2.63.0 build: the two UI-bundle rows above; "one version everywhere" passes). Expected before the runner rebuild, as on 2.63.0 |
+| pytest: WisKey bundle / package / feed | `test_wiskey_bundle_2631`, `test_wiskey_pkg_2590`, `test_wiskey_feed_2600`, `test_wiskey_feed_ssrf_2600`, `test_wiskey_oneclick_2630` | exit 0, **259 passed** |
+| pytest: door / intercom / access | `test_review_fixes_2631`, `test_akuvox_unlock_2621`, `test_door_result_2630`, `test_intercom`, `test_wiskey_door_path` / `_signed` / `_gate` / `_enable` / `_inventory` / `_overrides`, `test_door_automation_295`, `test_wxd10_door_jobs`, `test_security_review_wxd_fixes`, `test_access_control_wire`, `test_wire_access_2580`, `test_mfa_stepup_gates_2490`, `test_devices` | exit 0, **655 passed** |
+| pytest: camera / relay / rooms | `test_color_followup_2621`, `test_color_flag_2620`, `test_video_secfix_2520`, `test_ha_camera_live`, `test_intercom_media`, `test_live_h265`, `test_live_socket_caps_2440`, `test_rbac_camera_scope`, `test_wall_rooms_2630`, `test_camera_sources_2410`, `test_camera_discovery_2500`, `test_camera_discovery_api_2500`, `test_demo_rooms_2631`, `test_readiness_96`, `test_camwall_redesign_2630` | exit 0, **570 passed** |
+| pytest: i18n / system notes | `test_i18n_sysnotes_2630`, `test_i18n_errors_en_2520`, `test_i18n_backend_2490`, `test_i18n_runtime_errors_2520`, `test_correlation`, `test_route`, `test_storage`, `test_events_cache`, `test_energy_billing_api`, `test_water_billing_s3`, `test_notify_sources`, `test_notify_core`, `test_notify_email`, `test_notify_lang_senders_2520`, `test_notify_recipient_lang_2520`, `test_notify_factor_changed_en_2520`, `test_automations_notify`, `test_tickets_phone_verify`, `test_tickets_staff_links`, `test_cases`, `test_singletons_registered` | exit 0, **366 passed** |
+| pytest: door notes after merge 6 | `test_i18n_sysnotes_2630`, `test_akuvox_unlock_2621`, `test_review_fixes_2631`, `test_door_result_2630` | at `5c8c08550`: **1 failed** (`test_the_door_answer_notes_keep_their_hebrew_and_have_english`; section 4.1) after 11 passed (`-x`); at `d528703ee`: **168 passed** |
+| HA token rotation | (frontend only; no backend code refreshes HA tokens - the row's note section 5) | `unit-ha-token-rotation-2631` in the unit runs above |
+
+### 4.0 Re-run after BULK-REBOOT-2631 (at `b0dab415f`)
+
+The lead handed over `BULK-REBOOT-2631` after the checks above; the checks it can affect were run again on the merged tree:
+
+| check | result |
+|---|---|
+| `tsc` app / tests / scripts | exit 0 / 0 / 0 |
+| `npm run lint`; `unused-exports --enforce`; `lazy-tags-check` | exit 0; OK (46 / 52 = baseline); OK (2124 files, eager 379) |
+| `i18n_missing_keys.mjs --ratchet` | exit 0: 33,919 keys (+56), missing 20, identical 3, gap 4, placeholder 1, hard-coded 0; `EN_RATCHET.json` unchanged |
+| design ratchet | exit 0, the same counts |
+| `gen_wire_types.py --check`; `wire_ratchet.py` | exit 0 (the row's `RecorderReboot` family is generated); 897 = baseline |
+| `error_contract_inventory.py --check`; `request_strict_ratchet.py --check` | 0 legacy 422 sites; 144 (holds) |
+| `i18n_backend_errors.py --check` | exit 0, without English 0 (2373 distinct constant texts, +7 vs `f2566c724`) |
+| `i18n_system_notes.py` | 4 sites in 4 modules (= baseline; the row's notification guards add no Hebrew literal) |
+| ruff F; `lint_backend.py --strict` | All checks passed; 0 findings |
+| `api_inventory.py` | 2002 routes, 2.63.1 |
+| `release_check.py` | the same three FAIL rows as above (the two UI-bundle rows, the tag) and the gate WARN; "one version everywhere" ok (2.63.1 x5) |
+| pytest: BULK-REBOOT + neighbours | `test_bulk_reboot_2631`, `test_camera_reboot_2407`, `test_nvr_system`, `test_provision_vendor_guard`, `test_provision_isr`, `test_provision_isr_p2`, `test_provision_v2_2590`, `test_provision_nvr_write_script`, `test_provision_disabled`, `test_recorder_health`, `test_recorder_health_nn6`, `test_notify_sources`, `test_singletons_registered`, `test_i18n_errors_en_2520`, `test_i18n_sysnotes_2630`, `test_error_contract_inventory_2490`, `test_request_strict_f123_2520`, `test_router_common_helpers`, `test_router_sql_ratchet_2620`, `test_routers_table_2440`, `test_wire_ratchet_2480`, `test_wire_route_coverage_2460`, `test_wire_recorders_2470`, `test_wire_drift_2550`, `test_nvr_less`, `test_nvr_push_autoconf_2620`, `test_review_fixes_2631`: exit 0, **461 passed** |
+| unit lane (full) | 6,391 tests: **6,343 passed, 36 skipped, 12 failed** in 33.5 min (10.3 min at `3905906fe`): all 12 are `Test timeout of 30000ms exceeded` in specs the row does not touch (`unit-arx-pending-tokens`, `unit-fe-safety-fix-2520-signout` x2, `unit-fix-fe3-2571-ui` x4, `unit-review-2600b-fixes` x3, `unit-step-up-queue-2540` x2), with the PC at 100 % CPU and ~2 GB free (the BULK-REBOOT pytest group and other agents beside it). Those five files plus `unit-recorder-reboot-2631`, run again on their own: **32 passed, 4 skipped, 0 failed** (2.4 min). Load timeouts, not a defect; the runner gate is the proof |
+
+### 4.1 Merge fixes (row interactions the rows could not see)
+
+- `d528703ee` - **the relay-not-at-rest door note follows I18N-SYSNOTES' door-note rule.** I18N-SYSNOTES-2631 pinned the door release
+  notes in `test_i18n_sysnotes_2630` (exactly three levels; every English ends "This is not a confirmation that the door actually
+  opened."); REVIEW-FIXES-2631 M1 added a fourth level whose English ended "This does not confirm that the door actually opened." The
+  note's English now ends with the shared sentence (Hebrew unchanged; REVIEW-FIXES' own assertions - "did not read back at rest",
+  "check that the door is locked", no other "opened" - still hold) and the test knows the fourth level.
+- `3905906fe` - **the device test reads a relay not back at rest as the amber step.** SMALL-FIXES-2631's `doorStepOutcome()` (the
+  automation / schedule device test) maps the shared door outcomes; REVIEW-FIXES-2631 added `relay_not_restored`, which fell into its
+  `default` branch: a RED "refused" step that also stops the step - the opposite of M1 ("amber on every door surface"). Now
+  `relay_not_restored` -> `unknown`, the dialog's existing amber step, with the door's own words ("... בדקו שהדלת נעולה"): never the
+  success mark, never a red refusal; no new state, text, colour or control. The unit spec's exhaustive map and its fixture walk know the
+  level (found by `tsconfig.tests.json` in this train's own run at `f2566c724`; another agent reported the same failure at `1c3ab802e`
+  to the lead, who asked for exactly this - the fixture follows the new level union, not weakened). **For the lead:** the device test has no amber state of its own for "accepted but unsafe"; the
+  amber `unknown` step is the closest existing look (its restore then reads "not known whether every device returned", the safe side).
+  If a distinct look is wanted, that is a follow-up row.
+
+## 5. Registry rows added by this train
+
+- `RELEASE-2631-ALL` (IN_PROGRESS): this train.
+- `HEADER-ORDER-WARMUP-2631` (IN_PROGRESS): `evidence-header-order-2620` moved to the production-build (preview) lane on the 2.63.0 train
+  (`fix/2630r2`, `ad954a856`) and was 140 / 0 there under load in 2630r3 (the M3 wall case included). Its quarantine entry
+  (`evidence-header-order-2620.spec.ts:432 [desktop] wall /live/wall 1100 ltr:`, expires 2026-12-18) is removed in this train in phase B,
+  after the final 2.63.0 gate's result is read and `release/2630-all` is merged in (that merge also brings any later edit of
+  `gate2_quarantine.json`).
+- `PIXEL-NOTICE-DARK-2631` (IN_PROGRESS): `pixel-home-next-2500.spec.ts:62 [desktop]` "wall notice board, all dark", 41 px of 40 under
+  load (2630r3), quarantined until 2026-12-18 on `release/2630-all` (`e17838031`). Phase B: capture its diff images on the runner under
+  load, then fix the cause or the mask - not a blind `maxDiffPixels` raise.
+
+## 6. Phase B plan (after `v2.63.0` exists on origin; the runner only after the lead's explicit go)
+
+Lead, 12.12: right after 2.63.0 is published, WisKey's two acceptance runs take the runner first (about 1-1.5 h); the runner work below
+starts only when the lead says the runner is free. A small extra row (`AKUVOX-CONTRACT-2631`) may still be handed over before the build.
+
+1. Merge the final `origin/release/2630-all` into `release/2631-all` (quarantine and docs commits of the 2.63.0 release); push.
+2. HEADER-ORDER-WARMUP-2631: if the spec was green in the final 2.63.0 gate (preview lane), `gate_quarantine.py remove` its entry (kept in
+   history); the runner's live list replaced by the committed file.
+3. Build: `npm run build:addon` + `bundle-budget --dir ../smplwise_vms/www --enforce` on the runner through `runner_queue.py run --kind
+   build`; the rebuilt `www`, `www-public` and build stamp back on the PC as one commit `release: 2.63.1 - rebuilt UI at <sha>`.
+4. Pixel lane (`-g pixel-stable`, desktop / tablet / mobile, 127.0.0.1) on the built dist; refresh only baselines whose diffs the rows
+   clearly cause, each looked at by eye and recorded: CAMWALL-FOLLOWUP (`visual-matrix` `live-wall-ready-{light,dark}-{desktop,tablet,
+   mobile}` - the demo wall's area dropdown / phone area key), REVIEW-FIXES (none expected; the amber phone toast is in no pixel spec),
+   WISKEY-BUNDLE (the WisKey version card; none expected with an empty slot), BULK-REBOOT (the NVR system card's reboot section is now
+   the panel: watch `pixel-physical-confirm-2540` - its system card shots - and any Settings > connections baseline showing "מערכת
+   ה־NVR"; lead, 12.12). PIXEL-NOTICE-DARK-2631: the shot's diff images under load.
+5. Gate: `GATE_BACKEND_SHARDS=3 GATE_PW_SLOTS=10 ~/gate2/release_gate2.sh release/2631-all --full` under `setsid nohup`, with a read-only
+   memwatch log; the queue lock respected, no `ALLOW_BUSY`, no WisKey acceptance beside it, the nightly and other gates untouched.
+6. On FAIL: test-only / stale-spec fixes on `fix/2631r1` merged into the train, then a re-run; a real product regression goes to the lead
+   with a repro. On green: no tag, no publish - report.
+
+## 7. NOT_RUN (phase A)
+
+- On the PC: the full backend suite (only section 4's groups), the full unit lane (only the rows' unit specs, their neighbours and the
+  i18n units), every evidence / layout spec in a browser, every pixel comparison (Linux baselines), the `www` rebuild, `docker build`.
+- Anything on a device, the lab, a site, a recorder (BULK-REBOOT's Hikvision and Provision reboots are tested against fakes only), a
+  station, WisKey, the WisKey download service or a real Home Assistant (HA 2027.1
+  is not released; the token rotation is tested against a fake `/auth/token`).
+
+## 8. Rollback
+
+Each row reverts with its merge commit (`git revert -m 1 <merge>`); the merge fixes `d528703ee` and `3905906fe` go with REVIEW-FIXES-2631's
+revert (`3905906fe` also with SMALL-FIXES-2631's). BULK-REBOOT-2631 stores nothing new (change-log and audit rows only; a running job
+ends with an add-on restart). No
+migration was added; REVIEW-FIXES' 0232 / 0233 self-healing only adds missing objects. The WisKey bundle slot ships `NOTICE.txt` only,
+so reverting WISKEY-BUNDLE-2631 changes nothing installed. An installation goes back to 2.63.0 by restoring the "auto-pre-upgrade"
+backup "before upgrade 2.63.0 -> 2.63.1".
