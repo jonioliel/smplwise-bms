@@ -53,6 +53,8 @@ Then on the release branch:
 | `f2566c724` | Registry: the seven merged rows keep REVIEW with `commit` = their head and an evidence line naming their merge; new IN_PROGRESS rows `RELEASE-2631-ALL`, `HEADER-ORDER-WARMUP-2631`, `PIXEL-NOTICE-DARK-2631` (section 5); catalog records NOT_RUN; `project_status.py --write` PASS (926 tasks, 1040 requirements), LF |
 | `3905906fe` | Merge fix (section 4.1): the device test reads a relay not back at rest as the amber step |
 | `b0dab415f` | BULK-REBOOT-2631's CHANGELOG lines (its draft: Improved after the WisKey line, API change; the heading and both summaries name it); registry: BULK-REBOOT-2631 stays REVIEW with `commit` `fa7b7ef1b` and its merge's evidence line; `project_status.py --write` PASS (927 tasks, 1041 requirements), LF |
+| `754e9d59e` | `HEADER-ORDER-WARMUP-2631`: its quarantine entry removed (`gate_quarantine.py remove`, kept in history with the reason; check: 1 active, 0 expired, 0 invalid; LF) after the final 2.63.0 gate 2630r4 passed with the M3 wall case not red; the quarantine-reading tests (`test_gate_trust_2571`, `test_gate_visual_block_t074`, `test_gate2_select`) 61 passed, 5 skipped; evidence line, `project_status.py --write` PASS, LF |
+| `699c785be` | Merge of the final `release/2630-all` = `v2.63.0` (annotated tag `ec2ba1b28` -> `5b5a2ca9e`): three docs-only commits on top of the gated `e17838031` (RELEASE-2630-ALL 6.8 / 6.9 and its gate_clean note); no conflict |
 
 ### 2.1 The registry and the generated views
 
@@ -175,7 +177,8 @@ The lead handed over `BULK-REBOOT-2631` after the checks above; the checks it ca
   (`fix/2630r2`, `ad954a856`) and was 140 / 0 there under load in 2630r3 (the M3 wall case included). Its quarantine entry
   (`evidence-header-order-2620.spec.ts:432 [desktop] wall /live/wall 1100 ltr:`, expires 2026-12-18) is removed in this train in phase B,
   after the final 2.63.0 gate's result is read and `release/2630-all` is merged in (that merge also brings any later edit of
-  `gate2_quarantine.json`).
+  `gate2_quarantine.json`). **Done 12.12** (`754e9d59e`): 2630r4 passed with the M3 wall case not red; the row stays IN_PROGRESS until the 2.63.1
+  gate passes without the entry.
 - `PIXEL-NOTICE-DARK-2631` (IN_PROGRESS): `pixel-home-next-2500.spec.ts:62 [desktop]` "wall notice board, all dark", 41 px of 40 under
   load (2630r3), quarantined until 2026-12-18 on `release/2630-all` (`e17838031`). Phase B: capture its diff images on the runner under
   load, then fix the cause or the mask - not a blind `maxDiffPixels` raise.
