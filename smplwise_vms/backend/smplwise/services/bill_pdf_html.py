@@ -14,6 +14,7 @@ from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 
 from .bill_pdf_model import BillSnapshot, HistoryPoint
+from ..sysnote import note
 
 E = html.escape
 
@@ -403,10 +404,12 @@ def build_html(s: BillSnapshot, has_logo: bool, logo_size: tuple[int, int] | Non
     base = []
     if s.price_note:
         base.append(E(s.price_note))
-    base.append("הקריאות הן קריאות מונה מצטברות שנמדדו בפועל; הצריכה של כל מונה היא קריאת הסוף פחות קריאת הפתיחה.")
+    # I18N-SYSNOTES-2631: the catalogue notes of bill_pdf_engine's plain layout (smplwise/sysnote_text.py `bill.pdf_*`); the bill is a
+    # Hebrew document and prints their Hebrew, byte for byte as before
+    base.append(note("bill.pdf_readings"))
     line = " ".join(base)
     if s.previous_kwh is not None:
-        line += f" צריכה בתקופה הקודמת: {num(kwh(s.previous_kwh))} קוט״ש."
+        line += " " + note("bill.pdf_previous", kwh=num(kwh(s.previous_kwh)))
     notes_html.append(f'<div class="note">{line}</div>')
     for m in flagged:
         text = (f"* המונה {E(m.name)} לא דיווח בעת הפקת החשבון. תאריך הדיווח האחרון: {num(moment(m.last_report))}. "

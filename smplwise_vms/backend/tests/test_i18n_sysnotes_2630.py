@@ -320,6 +320,325 @@ def test_notification_note_params_in_the_readers_language():
     assert "טקסט אחר" in notify_policy.render("recorder.disk", folded, "en")[1]
 
 
+# ---------------------------------------------------------------- I18N-SYSNOTES-2631: a door opening's answer
+
+
+def test_the_door_answer_notes_keep_their_hebrew_and_have_english():
+    from smplwise.services import intercom_sync
+
+    old = {  # the literals of AKUVOX-UNLOCK-2621 (services/intercom_sync.RELEASE_NOTES) and of the devices tile's answer
+        "received": "WisKey קיבל את הפקודה. זה אינו אישור שהדלת נפתחה בפועל.",
+        "accepted": "הפקודה התקבלה בעמדה. זה אינו אישור שהדלת נפתחה בפועל.",
+        "completed": "הפקודה התקבלה בעמדה והושלמה: מצב הממסר נקרא לפני הפעימה ואחריה, והממסר חזר למצבו ההתחלתי. זה אינו אישור שהדלת נפתחה בפועל.",
+        # REVIEW-FIXES-2631 M1 (a catalogue note from the start; no older literal)
+        "relay_not_restored": "הפקודה התקבלה בעמדה, אך הממסר לא נקרא שוב במצב מנוחה: בדקו שהדלת נעולה. זה אינו אישור שהדלת נפתחה בפועל.",
+    }
+    assert set(intercom_sync.RELEASE_NOTES) == set(old)
+    for level, text in old.items():
+        m = intercom_sync.RELEASE_NOTES[level]
+        assert isinstance(m, Msg) and m == text and m.render("he") == text and type(m.render("he")) is str, level
+        en = m.render("en")
+        assert en.endswith("This is not a confirmation that the door actually opened.") and en.count("opened") == 1, en
+    assert intercom_sync.RELEASE_NOTES["completed"].render("en").startswith("The station accepted the command and it completed")
+    assert intercom_sync.RELEASE_NOTES["relay_not_restored"].render("en").startswith("The station accepted the command, but the relay did not read back at rest")
+    assert intercom_sync.release_note({"accepted": True}).render("en").startswith("The station accepted the command.")
+    assert note("door.tile_sent") == "נשלח. זה אינו אישור שהדלת נפתחה בפועל." and note("door.tile_sent").render("en").startswith("Sent.")
+
+
+# ---------------------------------------------------------------- I18N-SYSNOTES-2631: a bill's notes
+
+
+def test_the_bill_notes_keep_the_old_hebrew_bytes():
+    import datetime as dt
+    from types import SimpleNamespace
+
+    from smplwise.services import energy_billing as eb
+
+    name, at, tz = "לוח ראשי", dt.datetime(2026, 9, 25, 21, tzinfo=dt.timezone.utc), "Asia/Jerusalem"
+    local = eb._fmt_local(at, tz)
+    assert local == "26.09.2026 00:00"
+    # the f-strings energy_billing / water_billing wrote before, against the catalogue notes (and the shared producers)
+    assert eb.not_reporting_note("m1", name, at, tz)["text_he"] == f"המונה {name} לא מדווח {f'מאז {local}'}. הצריכה שלאחר מכן תחויב בחיוב הבא."
+    assert eb.not_reporting_note("m1", name, None, tz)["text_he"] == f"המונה {name} לא מדווח {'מעולם'}. הצריכה שלאחר מכן תחויב בחיוב הבא."
+    assert eb.first_reading_note("m1", name, at, tz)["text_he"] == f"קריאת הפתיחה של המונה {name} היא הקריאה הראשונה שנקלטה במערכת, ב-{local}. צריכה שלפניה לא נמדדה ולא חויבה."
+    assert eb.manual_reading_note("m1", name, at, tz)["text_he"] == f"כולל קריאה ידנית של המונה {name} מ-{local}."
+    pieces = [SimpleNamespace(start=dt.date(2026, 9, 1)), SimpleNamespace(start=dt.date(2026, 9, 15)), SimpleNamespace(start=dt.date(2026, 9, 20))]
+    assert eb.period_split_note(pieces)["text_he"] == "התקופה פוצלה ב-" + ", ".join(["15.09.2026", "20.09.2026"]) + " בגלל שינוי מחיר או שיעור מע״מ."
+    pruned = eb.pruned_note("m1", name)
+    assert pruned["text_he"] == f"הקריאות הגולמיות של המונה {name} מתקופה זו כבר לא נשמרות במערכת, ולכן קריאת הפתיחה לא מוצגת. הצריכה מחושבת מנתוני רבע השעה שנמדדו."
+    assert pruned["text_en"] == f"The raw readings of meter {name} for this period are no longer kept, so the opening reading is not shown. The consumption is calculated from the measured quarter-hour data."
+    old = {
+        note("bill.opening_unknown", name=name): f"קריאת הפתיחה של המונה {name} לא נקלטה. מנהל יכול להזין אותה ידנית; עד אז החיוב כולל רק צריכה שנמדדה.",
+        note("bill.reading_difference", name=name, usage="13.85", delta="13.90"): f"הצריכה של המונה {name} ({'13.85'} קוט״ש) שונה מהפרש הקריאות ({'13.90'} קוט״ש) בגלל כיול או קריאה ידנית. החיוב לפי הצריכה שנמדדה.",
+        note("bill.calibrated", name=name, day="16.09.2026", factor="1.1"): f"קריאות המונה {name} מכוילות לפי המונה הפיזי מ-{'16.09.2026'} (מקדם {'1.1'}).",
+        note("bill.carried_in_kwh", amount="50.00", name=name): f"כולל {'50.00'} קוט״ש של {name} מתקופה קודמת שדווחו באיחור.",
+        note("bill.carried_in_m3", amount="1.250", name=name): f"כולל {'1.250'} מ״ק של {name} מתקופה קודמת שדווחו באיחור.",
+        note("bill.meter_reset", name=name, at=local): f"כולל איפוס מונה {name} ב-{local}.",
+        note("bill.meter_reset_or_replaced", name=name, at=local): f"כולל איפוס או החלפה של המונה {name} ב-{local}.",
+        note("bill.allocated_by_time", name=name, start=local, end=local): f"הצריכה של {name} בין {local} ל-{local} חולקה לפי זמן בגבול התקופה.",
+        note("bill.tou_spread_gap", name=name, start=local, end=local): f"המונה {name} לא דיווח בין {local} ל-{local}; הצריכה בזמן זה חולקה לפי זמן בין פסי התעריף.",
+        note("bill.tou_spread_gap_more", count=3): f"ועוד {3} פערי דיווח שהצריכה בהם חולקה לפי זמן.",
+        note("bill.pdf_readings"): "הקריאות הן קריאות מונה מצטברות שנמדדו בפועל; הצריכה של כל מונה היא קריאת הסוף פחות קריאת הפתיחה.",
+        note("bill.pdf_previous", kwh="701.10"): f"צריכה בתקופה הקודמת: {'701.10'} קוט״ש.",
+    }
+    for m, text in old.items():
+        assert m == text and isinstance(m, Msg), m.key
+        assert not HEB.search(m.render("en").replace(name, "")), m.key
+    # the special days: a day's own name is data, a day without one is named by its kind (energy_calendar.KIND_HE)
+    from smplwise.i18n import cat
+    from smplwise.services import energy_calendar as ecal
+
+    items = sysnote.notes_join(", ", [cat("03.10.2026", " ", "שמיני עצרת"), cat("02.10.2026", " ", note("bill.day_kind.holiday_eve"))])
+    old_items = ", ".join(["03.10.2026 שמיני עצרת", f"02.10.2026 {ecal.KIND_HE['holiday_eve']}"])
+    assert note("bill.tou_special_days", items=items) == f"ימים מיוחדים בתקופה (חושבו כחג או ערב חג): {old_items}{''}."
+    assert note("bill.tou_special_days_more", items=items, count=2) == f"ימים מיוחדים בתקופה (חושבו כחג או ערב חג): {old_items}{f' ועוד {2}'}."
+    assert note("bill.tou_special_days", items=items).render("en") == "Special days in the period (calculated as a holiday or a holiday eve): 03.10.2026 שמיני עצרת, 02.10.2026 holiday eve."
+    assert all(note(f"bill.day_kind.{k}") == ecal.KIND_HE[k] for k in ("holiday", "holiday_eve"))
+
+
+def test_bill_notes_for_the_reader_keyed_old_and_tampered():
+    import datetime as dt
+
+    from smplwise.services import energy_billing as eb
+
+    keyed = eb.not_reporting_note("m1", "לוח ראשי", dt.datetime(2026, 9, 25, 21, tzinfo=dt.timezone.utc), "Asia/Jerusalem")
+    assert set(keyed) == {"code", "meter_id", "at", "text_he", "text_i18n"} and json.loads(json.dumps(keyed, ensure_ascii=False)) == keyed
+    old = {k: v for k, v in keyed.items() if k != "text_i18n"}  # a bill computed before this version
+    tampered = {**keyed, "text_he": keyed["text_he"].replace("לוח ראשי", "לוח אחר")}  # the key no longer gives the stored text
+    typed = {"code": "x", "text_he": "הערה שנכתבה ידנית"}
+    he = eb.note_texts([keyed, old, tampered, typed, "junk"], "he")
+    assert [n["text"] for n in he] == [keyed["text_he"], keyed["text_he"], tampered["text_he"], typed["text_he"]], "Hebrew: the stored bytes"
+    en = eb.note_texts([keyed, old, tampered, typed], "en")
+    want = "Meter לוח ראשי has not reported since 26.09.2026 00:00. The usage after that will be billed in the next bill."
+    assert [n["text"] for n in en] == [want, want, "Meter לוח אחר has not reported since 26.09.2026 00:00. The usage after that will be billed in the next bill.", typed["text_he"]]
+    assert all(set(n) <= set(eb.NOTE_KEYS) for n in en), "nothing internal leaves"
+    never = eb.not_reporting_note("m2", "מזגן", None, "Asia/Jerusalem")
+    assert eb.note_texts([{k: v for k, v in never.items() if k != "text_i18n"}], "en")[0]["text"] == "Meter מזגן has not reported at all. The usage after that will be billed in the next bill."
+    pruned = {k: v for k, v in eb.pruned_note("m1", "לוח").items() if k != "text_i18n"}
+    assert eb.note_texts([pruned], "en")[0]["text"] == pruned["text_en"], "the catalogue's English is the English CAL-BILL-2580 stored"
+
+
+# ---------------------------------------------------------------- I18N-SYSNOTES-2631: notes computed per request
+
+
+def test_the_answer_notes_keep_the_old_hebrew_bytes():
+    from smplwise.routers import events
+    from smplwise.services import storage
+
+    assert [str(n) for n in storage.LIMITS["notes"]] == [
+        "קריאה בלבד: אין format, אין RAID, אין מחיקת הקלטות ואין שינוי quota מתוך המערכת.",
+        "שינוי מצב הקלטה, pre/post או quota דורש תמיכה מוכחת ב־ISAPI של הדגם, diff, אישור ותוכנית חזרה (לא בפיילוט).",
+        "ISAPI ContentMgmt/Storage/quota ו־System/Video/inputs/…/overwrite מחזירים 403 ב־NVR של המעבדה (KNOWN_QUIRKS S9): מדיניות הדריסה אינה נקראת.",
+    ] and all(isinstance(n, Msg) for n in storage.LIMITS["notes"])
+    old_reasons = {
+        "person": "ה־NVR לא שלח אירוע זיהוי אדם ב־{days} הימים האחרונים; דורש אירועים חכמים (VCA) במצלמה או ב־NVR",
+        "vehicle": "ה־NVR לא שלח אירוע זיהוי רכב ב־{days} הימים האחרונים; דורש אירועים חכמים (VCA) במצלמה או ב־NVR",
+        "line": "ה־NVR לא שלח חציית קו ב־{days} הימים האחרונים; דורש הגדרת line crossing במצלמה",
+        "field": "ה־NVR לא שלח חדירה לאזור ב־{days} הימים האחרונים; דורש הגדרת intrusion במצלמה",
+        "door": "לא נרשמו מעברי מצב של חיישני דלת או מנעולים ב־{days} הימים האחרונים",
+        "coverage_gap": "לא נרשמו פערי כיסוי ב־{days} הימים האחרונים (זה טוב)",
+        "motion": "סוג האירוע לא הופיע ב־{days} הימים האחרונים; המערכת מציגה רק סוגים שהמקורות שלה מפיקים בפועל",
+    }
+    for t, text in old_reasons.items():
+        assert events._type_reason(t, 90) == text.format(days=90) and not HEB.search(events._type_reason(t, 90).render("en")), t
+    lag, name, state = 95, "חיישן דלת", "unavailable"
+    assert note("correlation.delayed_clock", seconds=lag) == f"האירוע התקבל {lag} שניות אחרי זמן ההתרחשות שדווח; ייתכן שעון מכשיר לא מסונכרן או עיכוב מסירה. חלון ההשוואה מבוסס על זמן ההתרחשות המדווח."
+    assert note("correlation.missing_state", name=name, state=state) == f"{name}: אין מצב ידוע כרגע ({state or 'ללא מצב'}); היעדר אירוע מחיישן זה אינו הוכחה שדבר לא קרה."
+    assert note("correlation.missing_state", name=name, state=note("correlation.no_state")) == f"{name}: אין מצב ידוע כרגע ({None or 'ללא מצב'}); היעדר אירוע מחיישן זה אינו הוכחה שדבר לא קרה."
+    assert note("correlation.missing_state", name=name, state=note("correlation.no_state")).render("en") == \
+        f"{name}: no known state right now (no state); the lack of an event from this sensor does not prove that nothing happened."
+    assert note("events.no_device_events") == "אין אירועי חיישני התקנים בתקופה: או שתשתית המערכת לא מחוברת, או שאין חיישני דלת / תנועה / מנעולים שהשתנו"
+    assert note("events.no_camera_placed") == "אף מצלמה לא מוצבת על תוכנית: חיפוש לפי מקום אינו אפשרי עד שמציבים מצלמות בעורך התוכנית"
+    assert note("correlation.route_no_camera") == "אירוע ללא מצלמה; אין נקודת מוצא למסלול."
+    assert note("correlation.route_twin_unpublished") == "לחלק ממעברי הקומה אין תאום מפורסם בקומה השנייה; מיקומו שם הונח לפי אותה מסגרת תוכנית."
+
+
+def test_answer_notes_in_the_readers_language(client: TestClient, settings):
+    from smplwise.services import correlation
+
+    client.get(f"{API}/me")
+    he = client.get(f"{API}/events/facets").json()
+    assert he["notes"] == [note("events.no_device_events"), note("events.no_camera_placed")] and all(type(n) is str for n in he["notes"])
+    assert any(u["reason"] == "ה־NVR לא שלח חציית קו ב־90 הימים האחרונים; דורש הגדרת line crossing במצלמה" for u in he["unavailable_types"])
+    st = client.get(f"{API}/storage")
+    assert st.status_code == 200, st.text
+    assert st.json()["limits"]["notes"][0] == "קריאה בלבד: אין format, אין RAID, אין מחיקת הקלטות ואין שינוי quota מתוך המערכת."
+    english(client)
+    en = client.get(f"{API}/events/facets").json()
+    assert en["notes"][0].startswith("No device sensor events in the period") and en["notes"][1].startswith("No camera is placed on a floor plan")
+    assert any(u["reason"] == "The NVR sent no line crossing in the last 90 days; this needs line crossing set up in the camera" for u in en["unavailable_types"])
+    assert client.get(f"{API}/storage").json()["limits"]["notes"][0] == "Read only: no format, no RAID, no deleting recordings and no quota change from the system."
+    assert [str(n) for n in client.get(f"{API}/events/facets").json()["notes"]] == en["notes"], "the cached answer is rendered, never changed"
+    # the correlation and the route notes (the route renders them with localize_for, as the facets above)
+    ev = {"id": "e1", "occurred_at": "2026-12-01T10:00:00Z", "received_at": "2026-12-01T10:05:00Z", "details": {}}
+    with Database(settings.db_path).connection(mode="read") as conn:
+        out = correlation.correlate(conn, ev, include_entities=False)
+        route = correlation.suggest_route(conn, ev)
+    codes = {n["code"]: n["text"] for n in out["notes"]}
+    assert codes["delayed_clock"].startswith("האירוע התקבל 300 שניות") and set(codes) == {"delayed_clock", "unplaced", "entities_hidden"}
+    en_notes = {n["code"]: n["text"] for n in localize(out, "en")["notes"]}
+    assert en_notes["delayed_clock"].startswith("The event arrived 300 seconds after") and en_notes["entities_hidden"] == "No permission to read device states; only camera events are shown."
+    assert route["notes"] == ["אירוע ללא מצלמה; אין נקודת מוצא למסלול."] and localize(route, "en")["notes"] == ["An event without a camera; there is no starting point for a route."]
+    assert out["notes"][0]["text"] == codes["delayed_clock"], "localize copies: the answer itself is not changed"
+
+
+# ---------------------------------------------------------------- I18N-FOLLOWUP-2632: the bell's own words, the work-mobile notices, the correlation
+
+
+def test_the_followup_notes_keep_the_old_hebrew_bytes():
+    from smplwise.services import correlation, device_bulk, notify_sources as ns
+
+    name, bad, total, step = "ערב", 2, 5, "הדלק את האור בלובי"
+    # the literals / f-strings services/notify_sources.py and services/automation_runs.py wrote before
+    old = {
+        note("bell.scene", name=name): f"סצנה · {name}",
+        note("bell.scene_not_confirmed"): "ההפעלה לא אושרה", note("bell.scene_failed"): "ההפעלה נכשלה",
+        note("bell.schedule"): "תזמון", note("bell.run_not_confirmed"): "הריצה לא אושרה במלואה", note("bell.run_skipped"): "הריצה דולגה: התקן לא זמין",
+        note("bell.automation"): "אוטומציה", note("bell.step_not_completed", step=step[:60]): f"הצעד \"{step[:60]}\" לא הושלם",
+        note("bell.run_error"): "הריצה נעצרה בשגיאה", note("bell.action"): "פעולה", note("bell.not_confirmed_of", bad=bad, total=total): f"{bad} מתוך {total} לא אושרו",
+        note("bell.alarm_code"): "קוד אזעקה", note("bell.alarm"): "אזעקה", note("bell.unknown_device"): "מכשיר לא מזוהה", note("bell.station"): "העמדה",
+        # services/tickets/phone_verify._tell_marked, staff_links.tell_user
+        note("mobile.marked_title"): "מנהל אישר את הנייד שלך לקישורי עבודה",
+        note("mobile.marked_body"): "אם זה לא המספר שלך, בטלו את האישור בתפריט החשבון שלי.",
+        note("mobile.changed_title"): "הנייד שלך לקישורי עבודה עודכן",
+        note("mobile.changed_body"): "מנהל עדכן את הנייד שלך לקישורי עבודה בוואטסאפ. בדקו ואשרו אותו בתפריט החשבון שלי; עד האישור לא יישלחו קישורים.",
+        # services/correlation.py
+        note("correlation.sensor_lost"): "החיישן איבד קשר", note("correlation.sensor_restored"): "החיישן חזר לדווח",
+        note("correlation.sensor_measured"): "מצב שנמדד בחיישן (זמן מדווח)", note("correlation.camera_inferred"): "נגזר ממטא־דאטה של הקלטה",
+        note("correlation.camera_nvr"): "התראה מה־NVR", note("correlation.command", action="lock.unlock", status="sent", entity="lock.x"): f"פקודה {'lock.unlock'} ({'sent'}) על {'lock.x'}",
+    }
+    for m, text in old.items():
+        assert m == text and isinstance(m, Msg), m.key
+        assert not HEB.search(m.render("en").replace(name, "").replace(step, "")), m.key
+    assert ns.CHANNEL_NAMES_HE == {"remote": "מרחוק", "local": "מהרשת המקומית"} and all(isinstance(v, Msg) for v in ns.CHANNEL_NAMES_HE.values())
+    assert ns.FACTOR_NAMES_HE == {"totp": "אפליקציית אימות", "passkey": "מפתח גישה"} and all(isinstance(v, Msg) for v in ns.FACTOR_NAMES_HE.values())
+    # every bulk action's label is a note with the same Hebrew (a new kind without one stays data - its label as written)
+    assert {k[len("note.bell.bulk."):] for k in CATALOGUE if k.startswith("note.bell.bulk.")} == set(device_bulk.KIND_LABELS)
+    for kind, label in device_bulk.KIND_LABELS.items():
+        assert ns._bulk_word(kind, label) == label and isinstance(ns._bulk_word(kind, label), Msg), kind
+    assert not isinstance(ns._bulk_word("lights_off", "כיבוי תאורה בלובי"), Msg) and ns._bulk_word("new_kind", None) == "new_kind"
+    # the command note was the two halves joined by " · "; the policies and the relation / connector words are the old literals
+    for confirmed, first in ((True, "הפקודה אושרה לפי מצב הישות"), (False, "הפקודה לא אושרה לפי מצב")):
+        joined = Cat(note("correlation.command_confirmed" if confirmed else "correlation.command_not_confirmed"), " · ", note("correlation.open_not_proof"))
+        assert joined == first + " · פקודת פתיחה אינה הוכחה שהדלת נפתחה בפועל"
+    assert correlation.POLICY == "הקורלציה מציגה ראיות בלבד. שום פעולה (פתיחה, נטרול, unlock/disarm) אינה מופעלת אוטומטית מתוצאה של קורלציה או של ניתוח וידאו."
+    assert correlation.ROUTE_POLICY == ("הצעה לפי טופולוגיית המפה בלבד (אותו חדר, חדר סמוך, קרבה, מעבר קומה במדרגות או במעלית). אין כאן טענה שמדובר באותו "
+                                        "אדם או רכב; המפעיל בוחר את הרצף ומאשר אותו בתיק. שום פעולת אבטחה אינה מופעלת מהצעה.")
+    assert correlation.RELATION_LABEL == {"same_zone": "אותו חדר", "adjacent_zone": "חדר סמוך", "nearby": "בקרבת מקום", "via_connector": "דרך מעבר קומה"}
+    assert correlation.CONNECTOR_KIND_LABEL == {"stairs": "מדרגות", "elevator": "מעלית", "ramp": "רמפה", "corridor": "מעבר", "ladder": "סולם"}
+    assert note("case.relation.via", kind=correlation.CONNECTOR_KIND_LABEL["stairs"], arrow="↑", floor="קומה 3") == f"{'מדרגות'} {'↑'} {'קומה 3'}"
+
+
+def _settings_conn() -> sqlite3.Connection:
+    db = sqlite3.connect(":memory:")
+    db.row_factory = sqlite3.Row
+    db.execute("CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT)")
+    return db
+
+
+def test_a_tickets_module_note_goes_through_the_display_name_layer(monkeypatch):
+    from smplwise.services.tickets import access
+
+    conn = _settings_conn()
+    m = access.note(conn, "mobile.changed_body")
+    assert isinstance(m, Msg) and m.key == "note.mobile.changed_body", "no name token: the catalogue note itself (its key is stored)"
+    assert m == access.text(conn, "מנהל עדכן את הנייד שלך לקישורי עבודה בוואטסאפ. בדקו ואשרו אותו בתפריט החשבון שלי; עד האישור לא יישלחו קישורים.")
+    # a note whose texts hold the module's name tokens: each language worded with that language's configured name; a value is data
+    monkeypatch.setitem(CATALOGUE, "note.mobile.zz_named", {"he": "{the_ticket} {n} {f:נסגרה|m:נסגר}", "en": "{ticket} {n} was closed"})
+    named = access.note(conn, "mobile.zz_named", n="{ticket}")
+    assert access.text(conn, "{the_ticket} {f:נסגרה|m:נסגר}") == "בקשת השירות נסגרה"
+    assert named == "בקשת השירות {ticket} נסגרה" and named.render("en") == "Ticket {ticket} was closed", "the tokens first; a value is never a token"
+    conn.execute("INSERT INTO settings(key, value) VALUES ('tickets.name', ?)",
+                 (json.dumps({"revision": 1, "he": {"one": "קריאה", "many": "קריאות", "gender": "f"}, "en": {"one": "Call", "many": "Calls", "gender": ""}}),))
+    again = access.note(conn, "mobile.zz_named", n=7)
+    assert again == "הקריאה 7 נסגרה" and again.render("en") == "Call 7 was closed"
+    assert sysnote.restore(str(again), sysnote.pack(again), ()).render("en") == "Call 7 was closed", "what a notification stores beside it"
+
+
+def test_bell_words_and_work_mobile_params_for_the_reader():
+    from smplwise.services import notify, notify_delivery_lang as dl, notify_policy
+    from smplwise.services import notify_sources as ns
+
+    lock = _stored("security.lockout", {"name": note("bell.alarm_code"), "place": note("bell.alarm")})
+    lock["place"] = lock["params"]["place"]
+    assert (lock["params"]["name"], lock["place"]) == ("קוד אזעקה", "אזעקה") and dl.note_in(lock, "he") is lock
+    en = dl.note_in(lock, "en")
+    assert (en["title"], en["place"]) == ("Code lockout", "Alarm") and lock["place"] == "אזעקה", "a copy; the row is not changed"
+    old = _stored("security.lockout", {"name": "קוד אזעקה", "place": "אזעקה"})
+    old["place"] = "אזעקה"
+    assert "_i18n" not in old["params"] and dl.note_in(old, "en")["place"] == "Alarm", "a row written before: matched"
+    room = {**old, "params": {"name": "x", "place": "לובי"}, "place": "לובי"}
+    room["title"], room["body"] = notify_policy.render("security.lockout", room["params"])
+    assert dl.note_in(room, "en")["place"] == "לובי", "a place that is no note is data"
+    # a bulk action's result: the label and the count in the reader's language, the scope's name as written
+    bulk = _stored("bulk.partial", {"name": Cat(ns._bulk_word("lights_off", "כיבוי תאורה"), " · קומה 1"), "place": "קומה 1",
+                                    "detail": note("bell.not_confirmed_of", bad=2, total=5)})
+    assert bulk["body"] == "כיבוי תאורה · קומה 1: 2 מתוך 5 לא אושרו."
+    assert dl.note_in(bulk, "en")["body"] == "Turn off the lights · קומה 1: 2 of 5 were not confirmed."
+    scene = _stored("bulk.partial", {"name": note("bell.scene", name="ערב"), "place": "", "detail": note("bell.scene_failed")})
+    assert scene["body"] == "סצנה · ערב: ההפעלה נכשלה." and dl.note_in(scene, "en")["body"] == "Scene · ערב: The activation failed."
+    old_scene = _stored("bulk.partial", {"name": "סצנה · ערב", "place": "", "detail": "ההפעלה נכשלה"})
+    assert dl.note_in(old_scene, "en")["body"] == "Scene · ערב: The activation failed.", "a row written before: matched"
+    sched = _stored("schedule.not_confirmed", {"name": "השקיה", "place": "השקיה", "detail": note("bell.run_skipped")})
+    assert dl.note_in(sched, "en")["body"] == "השקיה: The run was skipped: the device is unavailable.", "the schedule's own name is data"
+    reset = _stored("security.second_factor_reset_by_admin", {"channel": ns.CHANNEL_NAMES_HE["local"]})
+    assert "(from the local network)" in dl.note_in(reset, "en")["body"] and "(מהרשת המקומית)" in reset["body"]
+    added = _stored("security.second_factor_added", {"name": ns.FACTOR_NAMES_HE["passkey"]})
+    assert dl.note_in(added, "en")["body"].startswith("A sign-in method was added to your account: Passkey.")
+    # the work-mobile notice (a source whose templates are "{title}" / "{body}"): keyed, written before, and another ticket row
+    conn = _settings_conn()
+    from smplwise.services.tickets import access
+
+    mob = _stored("ticket.staff_mobile", {"title": access.note(conn, "mobile.marked_title"), "body": access.note(conn, "mobile.marked_body")})
+    assert (mob["title"], mob["body"]) == ("מנהל אישר את הנייד שלך לקישורי עבודה", "אם זה לא המספר שלך, בטלו את האישור בתפריט החשבון שלי.")
+    assert dl.note_in(mob, "he") is mob
+    shown = dl.note_in(mob, "en")
+    assert (shown["title"], shown["body"]) == ("An administrator confirmed your mobile number for work links",
+                                               "If this is not your number, cancel the confirmation in the My account menu.")
+    before = _stored("ticket.staff_mobile", {"title": "הנייד שלך לקישורי עבודה עודכן", "body": "טקסט אחר"})
+    assert (dl.note_in(before, "en")["title"], dl.note_in(before, "en")["body"]) == ("Your mobile number for work links was updated", "טקסט אחר")
+    other = _stored("ticket.assigned", {"title": "בקשת שירות #12 הועברה אליך", "body": "לובי"})
+    assert dl.note_in(other, "en") is other, "a ticket row without a note keeps its Hebrew (no English template)"
+    assert notify._note_params({"title": "x"}) == {"title": "x"}
+
+
+def test_bell_words_end_to_end_in_the_notification_centre(client: TestClient, settings):
+    from smplwise.services import notify_sources as ns
+    from smplwise.services.tickets import phone_verify, staff_links
+
+    client.get(f"{API}/me")
+    with Database(settings.db_path).connection() as conn:
+        uid = conn.execute("SELECT id FROM users WHERE username = 'joni'").fetchone()[0]
+        conn.execute("INSERT INTO settings(key, value) VALUES ('tickets.enabled', 'true') ON CONFLICT(key) DO UPDATE SET value = 'true'")
+        ns.on_bulk_finished(conn, {"id": "b1", "kind": "lights_off", "kind_label": "כיבוי תאורה", "scope_name": "קומה 1",
+                                   "counts": {"total": 5, "not_confirmed": 2}, "principal_user_id": uid})
+        ns.code_lockout(conn, uid)
+        phone_verify._tell_marked(conn, uid)
+        staff_links.tell_user(conn, uid)
+        stored = {r["source"]: dict(r) for r in conn.execute("SELECT source, title, body, place, params_json FROM notifications").fetchall()}
+    assert stored["bulk.partial"]["body"] == "כיבוי תאורה · קומה 1: 2 מתוך 5 לא אושרו." and stored["security.lockout"]["place"] == "אזעקה"
+    assert json.loads(stored["security.lockout"]["params_json"])["_i18n"]["keys"]["place"]["k"] == "note.bell.alarm"
+    mobile_titles = {"מנהל אישר את הנייד שלך לקישורי עבודה", "הנייד שלך לקישורי עבודה עודכן"}
+
+    def centre() -> list[dict]:
+        r = client.get(f"{API}/notifications")
+        assert r.status_code == 200, r.text
+        return r.json()["notifications"]
+
+    he = centre()
+    assert {n["title"] for n in he if n["source"] == "ticket.staff_mobile"} == mobile_titles
+    assert next(n for n in he if n["source"] == "security.lockout")["place_name"] == "אזעקה"
+    english(client)
+    en = centre()
+    assert {n["title"] for n in en if n["source"] == "ticket.staff_mobile"} == {"An administrator confirmed your mobile number for work links",
+                                                                                 "Your mobile number for work links was updated"}
+    assert next(n for n in en if n["source"] == "bulk.partial")["body"] == "Turn off the lights · קומה 1: 2 of 5 were not confirmed."
+    lockout = next(n for n in en if n["source"] == "security.lockout")
+    assert (lockout["title"], lockout["place_name"]) == ("Code lockout", "Alarm")
+    with Database(settings.db_path).connection(mode="read") as conn:
+        assert conn.execute("SELECT place FROM notifications WHERE source = 'security.lockout'").fetchone()[0] == "אזעקה", "nothing is written back"
+
+
 # ---------------------------------------------------------------- the ratchet
 
 
@@ -338,7 +657,12 @@ def test_new_hebrew_only_system_notes_fail():
     assert not grown, ("new Hebrew-only system notes: write them as smplwise/sysnote.note(...) with their English in smplwise/sysnote_text.py "
                        f"(scripts/i18n_system_notes.py --list): {grown}")
     assert now["total"] <= ratchet["total"]
-    for done in ("services/nvr_system.py", "routers/nvr_write.py", "services/recorder_health.py", "services/tickets/rule_engine.py"):
+    for done in ("services/nvr_system.py", "routers/nvr_write.py", "services/recorder_health.py", "services/tickets/rule_engine.py",
+                 # I18N-SYSNOTES-2631
+                 "services/intercom_sync.py", "services/energy_billing.py", "services/water_billing.py", "services/bill_pdf_engine.py",
+                 "services/correlation.py", "services/storage.py", "routers/events.py",
+                 # I18N-FOLLOWUP-2632
+                 "services/notify_sources.py", "services/tickets/phone_verify.py", "services/tickets/staff_links.py"):
         assert ratchet["modules"].get(done, 0) == 0, done
 
 
@@ -362,3 +686,67 @@ def test_the_ratchet_sees_each_kind_of_sink(tmp_path: Path):
     inv = mod.inventory(tmp_path)
     kinds = sorted(k for _, k, _ in inv["sites"]["m.py"])
     assert kinds == ["call", "call", "call", "call", "call", "constant", "list", "params", "params"], inv
+
+
+# ---------------------------------------------------------------- REVIEW-FIXES-2631 L5: the fallback matcher is linear
+
+
+def _adversarial_texts(size: int) -> list[str]:
+    """For every slotted note: its fixed head, the fixed parts between its slots repeated to `size` characters, and a tail that does not
+    (or, once, does) end it - the text that made the anchored lazy pattern backtrack quadratically - plus person-typed notes."""
+    out: list[str] = []
+    for key in (k for k in CATALOGUE if k.startswith("note.")):
+        lits = SLOT.split(CATALOGUE[key]["he"])[0::2]
+        if len(lits) < 2:
+            continue
+        mids = [x for x in lits[1:-1] if x] or [" "]
+        body = "".join(mids) * (size // max(1, sum(len(m) for m in mids)))
+        out += [lits[0] + body + "x", lits[0] + body + lits[-1] + "x", "x" + body + lits[-1], lits[0] + body + lits[-1]]
+    out += [("השערת מסלול · קשר · מ" * (size // 21))[:size], ("א · " * size)[:size], "ב" * size, (" + " * size)[:size]]
+    return out
+
+
+def test_l5_a_long_person_typed_note_is_matched_in_linear_time():
+    """Review 2630 L5: the fallback for a row without a key matched the stored text against each template as `^head(.+?)sep(.+?)tail$` -
+    on a long person-typed note that repeats a separator (a route case's free note, an NVR change's note) the lazy groups backtracked
+    quadratically: 15 s for 48k characters of `note.case.route_hypothesis`, ~300 ms at 4k for `note.nvr.arming`. The split is now
+    computed directly (the same leftmost split, in linear time), so every such text is answered at once - shown as stored."""
+    import time
+
+    texts = _adversarial_texts(48_000)
+    assert len(texts) > 60
+    slowest = 0.0
+    for text in texts:
+        best = min(_timed(time, text) for _ in range(3))  # the best of three: a CI scheduler hiccup is not the matcher
+        slowest = max(slowest, best)
+        assert best < 0.05, (round(best * 1000, 1), text[:60])
+    print(f"slowest of {len(texts)} 48k-character texts: {slowest * 1000:.1f} ms")
+
+
+def _timed(time, text: str) -> float:
+    t0 = time.perf_counter()
+    sysnote.restore(text, None, None)
+    sysnote.restore(text, None, ("case", "nvr"))
+    return time.perf_counter() - t0
+
+
+def test_l5_the_linear_split_takes_exactly_what_the_pattern_took():
+    """The same leftmost split as the old anchored pattern: a value that itself contains a separator's text stays whole when the next
+    fixed part does not follow it; each slot needs at least one character; head and tail must both be there."""
+    m = note("case.route_hypothesis", relation="אותו כיוון · המשך", camera="לובי · צפון")
+    got = sysnote.match(str(m), ("case",))
+    assert isinstance(got, Msg) and str(got) == str(m)
+    assert got.key == "note.case.route_hypothesis" and got.params == {"relation": "אותו כיוון · המשך", "camera": "לובי · צפון"}
+    for key in (k for k in CATALOGUE if k.startswith("note.")):
+        he = CATALOGUE[key]["he"]
+        slots = SLOT.findall(he)
+        if not slots:
+            continue
+        lits = SLOT.split(he)[0::2]
+        # the old anchored lazy pattern, on texts it handles fast: the same values
+        rx = re.compile("^" + "".join(re.escape(lit) + ("(.+?)" if i < len(slots) else "") for i, lit in enumerate(lits)) + "$", re.S)
+        for values in (["א"] * len(slots), ["שם ארוך" + lits[1 if len(lits) > 2 else 0]] + ["ב"] * (len(slots) - 1), ["7"] * len(slots)):
+            text = SLOT.sub(lambda mm, it=iter(values): next(it), he)
+            want = rx.match(text)
+            assert sysnote._split(text, tuple(lits)) == (list(want.groups()) if want else None), (key, text)
+        assert sysnote._split(lits[0] + lits[-1], tuple(lits)) is None or len(slots) == 0, key  # a slot is never empty

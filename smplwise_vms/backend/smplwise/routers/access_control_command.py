@@ -108,11 +108,12 @@ def tts_length_bucket(length: int) -> str:
 class _Relay:
     """One relay's release in progress (see _RelayGuard)."""
 
-    __slots__ = ("since", "settled", "unknown", "hold_until")
+    __slots__ = ("since", "settled", "decided", "unknown", "hold_until")
 
     def __init__(self) -> None:
         self.since = time.monotonic()
         self.settled = False
+        self.decided = False
         self.unknown = False
         self.hold_until = 0.0
 
@@ -122,7 +123,12 @@ class _RelayGuard:
     a release is accepted for sending until the WisKey call is really over - IntercomSync.action's `on_settled`, called
     when WisKey answers, the session ends or ha_client's own limit expires, which can be long after the HTTP request
     gave up with "outcome unknown" - and, after an unknown outcome, for UNKNOWN_HOLD_S more, so nobody can fire a second
-    release into an ambiguous state straight away."""
+    release into an ambiguous state straight away.
+
+    Review 2630 L1: the call's done-callback settles the entry on the feed loop, typically BEFORE the request thread has read the
+    answer - and that reading can still say "outcome unknown" (an answer Arx cannot read), which marks the hold only then. So the relay
+    is free only once BOTH are through: the call is over (`settle`) AND the request decided its outcome (`finish`, called by the one
+    door path on every way out). GUARD_MAX_S still frees an entry whatever happened."""
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
@@ -132,7 +138,7 @@ class _RelayGuard:
         now = time.monotonic()
         with self._lock:
             held = self._relays.get(key)
-            if held is not None and now - held.since < GUARD_MAX_S and (not held.settled or now < held.hold_until):
+            if held is not None and now - held.since < GUARD_MAX_S and (not (held.settled and held.decided) or now < held.hold_until):
                 return None
             entry = self._relays[key] = _Relay()
             return entry
@@ -143,16 +149,23 @@ class _RelayGuard:
             if entry.unknown:
                 entry.hold_until = max(entry.hold_until, time.monotonic() + UNKNOWN_HOLD_S)
 
+    def finish(self, entry: _Relay) -> None:
+        """The request decided its outcome (review 2630 L1); an unknown one was marked before (mark_unknown)."""
+        with self._lock:
+            entry.decided = True
+
     def remaining(self, key: tuple[str, int]) -> float:
         """An upper bound, in seconds, on how long this relay stays blocked: the rest of the hold when the call already
-        settled, else the rest of ha_client's own call limit plus the hold."""
+        settled and the request decided, the hold that may still follow while the request is deciding (L1), else the rest of
+        ha_client's own call limit plus the hold."""
         now = time.monotonic()
         with self._lock:
             held = self._relays.get(key)
             if held is None or now - held.since >= GUARD_MAX_S:
                 return 0.0
             if held.settled:
-                return max(0.0, held.hold_until - now)
+                rest = max(0.0, held.hold_until - now)
+                return rest if held.decided or held.unknown else max(rest, UNKNOWN_HOLD_S)
             return max(0.0, CALL_LIMIT_S - (now - held.since)) + (UNKNOWN_HOLD_S if held.unknown else 0.0)
 
     def mark_unknown(self, entry: _Relay) -> None:

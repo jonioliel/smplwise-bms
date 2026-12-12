@@ -69,7 +69,9 @@ export async function openHomeList(page: Page, route: string, o: HomeOpen): Prom
   await page.route('**/api/v1/home/prefs', (r) => (r.request().method() === 'GET' ? json(r, { favourites: {}, layout, seed: {} }) : r.fallback()));
   await page.goto('about:blank');
   await page.addInitScript(() => { try { localStorage.removeItem('sw.building_filter'); localStorage.removeItem('home.building'); } catch { /* */ } });
-  await page.goto(`/#/home/${route}`);
+  // GATE-FLAKES-2640 / PIXEL-NOTICE-DARK-2631: the performance tier pinned (no PERF-2490 idle probe layer in the bottom-left corner of
+  // the pixel shots; see pixel-home-next-2500 openWall) - flaky 56 px in the dark board shot (gates 2590r1, 2600r1, 2630r2, 2630r3).
+  await page.goto(`/?look=performance:full#/home/${route}`);
   await homeOf(page).waitFor();
   await expect.poll(() => page.evaluate(() => !!document.querySelector('sw-app')?.shadowRoot?.querySelector('sw-home')?.shadowRoot?.querySelector('.hs.v2'))).toBe(true);
   await expect(homeOf(page)).toHaveAttribute('data-hs-scheme', o.scheme);

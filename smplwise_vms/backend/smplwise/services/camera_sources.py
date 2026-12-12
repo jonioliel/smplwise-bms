@@ -601,13 +601,17 @@ def create_standalone(conn: sqlite3.Connection, settings: Settings, principal: A
 
 
 def delete_standalone(conn: sqlite3.Connection, settings: Settings, principal: Any, camera_id: str, request_id: str | None = None) -> dict[str, Any]:
-    """`DELETE /cameras/standalone/{id}`: the camera row, its source and its map placements go; its go2rtc streams are deleted.
-    A camera on a recorder is refused (it is removed with its recorder). History rows that name the camera id stay (audit)."""
+    """`DELETE /cameras/standalone/{id}`: the camera row, its source, its room chosen by hand and its map placements go; its go2rtc streams
+    are deleted. A camera on a recorder is refused (it is removed with its recorder). History rows that name the camera id stay (audit)."""
     cam = _camera(conn, camera_id)
     if not is_standalone(cam):
         raise ApiError(409, "not_standalone", MSG["not_standalone"])
     conn.execute("DELETE FROM camera_stream_sources WHERE camera_id = ?", (camera_id,))
     conn.execute("DELETE FROM cameras WHERE id = ?", (camera_id,))
+    try:  # review 2630 L6: a camera added again under the same id never inherits the removed one's room (WALL-ROOMS-2630, 0232)
+        conn.execute("DELETE FROM camera_rooms WHERE camera_id = ?", (camera_id,))
+    except sqlite3.OperationalError:
+        pass  # a database without the table (the reads tolerate it too)
     try:
         conn.execute("UPDATE map_anchors SET effective_to = ? WHERE resource_type = 'camera' AND resource_id = ? AND effective_to IS NULL", (now_iso(), camera_id))
     except sqlite3.OperationalError:

@@ -38736,6 +38736,88 @@
     "actual_cost_usd": null
   },
   {
+    "id": "I18N-SYSNOTES-2631",
+    "title": "Remaining system notes translation: door answers, bill notes, answer-time notes",
+    "epic": "UX",
+    "phase": "V1",
+    "dependencies": [
+      "I18N-SYSNOTES-2630"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "The remaining system notes in the reader's language, as scoped in the change note docs/changes/I18N-SYSNOTES-2631.md: the AKUVOX-UNLOCK door answer notes, the bill notes (stored as text_he + text_i18n in the sealed snapshot, shown per reader outside it) and the notes computed per request; ratchet 46 -> 15. Target: the next train after 2.63.0."
+    ],
+    "requirement_ids": [
+      "R-I18N-SYSNOTES-2631-1"
+    ],
+    "test_ids": [
+      "AT-I18N-SYSNOTES-2631-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/I18N-SYSNOTES-2631 (cut from release/2630-all at 4f964ee0a), change note docs/changes/I18N-SYSNOTES-2631.md, tests (test_i18n_sysnotes_2630 extended, test_akuvox_unlock_2621, test_energy_billing_api, test_correlation), ratchet docs/i18n/SYSNOTES_RATCHET.json 46 -> 15"
+    ],
+    "evidence": [
+      "2026-12-11: implemented on pilot/I18N-SYSNOTES-2631 (head b00a950e3); PC test results in the change note section 3. Not merged into any release branch; no tag. Acceptance test NOT_RUN as a catalog record (the runner gate is the proof).",
+      "2026-12-12 (RELEASE-2631-ALL): Head 75fa5d07c merged into release/2631-all at 8a90bbb33. Train note docs/changes/RELEASE-2631-ALL.md. Acceptance test NOT_RUN as a catalog record (the PC checks are in the train note; the runner gate is the proof)."
+    ],
+    "owner": null,
+    "commit": "75fa5d07c",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "I18N-FOLLOWUP-2632",
+    "title": "System notes follow-up: bell words, work-mobile notices, correlation texts",
+    "epic": "UX",
+    "phase": "V1",
+    "dependencies": [
+      "I18N-SYSNOTES-2631"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "The follow-ups of I18N-SYSNOTES-2631 in the reader's language, as scoped in the change note docs/changes/I18N-FOLLOWUP-2632.md: the bell notification params (bell family, place included), the two work-mobile notices through the tickets display-name layer, the correlation links' labels / notes and the correlation / route policies; Hebrew readers and stored rows keep the old bytes; ratchet 15 -> 4. Target: the train that takes I18N-SYSNOTES-2631."
+    ],
+    "requirement_ids": [
+      "R-I18N-FOLLOWUP-2632-1"
+    ],
+    "test_ids": [
+      "AT-I18N-FOLLOWUP-2632-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/I18N-FOLLOWUP-2632 (cut from pilot/I18N-SYSNOTES-2631 at 75fa5d07c), change note docs/changes/I18N-FOLLOWUP-2632.md, tests (test_i18n_sysnotes_2630 extended, test_correlation, test_route), ratchet docs/i18n/SYSNOTES_RATCHET.json 15 -> 4"
+    ],
+    "evidence": [
+      "2026-12-11: implemented on pilot/I18N-FOLLOWUP-2632 (code head 07efa1bae); PC test results in the change note section 3. Not merged into any release branch; no tag. Acceptance test NOT_RUN as a catalog record (the runner gate is the proof).",
+      "2026-12-12 (RELEASE-2631-ALL): Head 837a2ef3d merged into release/2631-all at abbcf0e9c. Train note docs/changes/RELEASE-2631-ALL.md. Acceptance test NOT_RUN as a catalog record (the PC checks are in the train note; the runner gate is the proof)."
+    ],
+    "owner": null,
+    "commit": "837a2ef3d",
+    "actual_cost_usd": null
+  },
+  {
     "id": "RECORDER-ALERT-LINK-2630",
     "title": "Recorder alert link (2.63.0 row)",
     "epic": "NVR",
@@ -38848,6 +38930,485 @@
     ],
     "owner": null,
     "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "HA-TOKEN-ROTATION-2631",
+    "title": "Store the refresh token HA returns on a refresh (HA 2027.1, core#195110) - 2.63.x row",
+    "epic": "HA",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "When the sign-in service answers a refresh with refresh_token, the remote channel stores it in place of the old one in the same write as the access token (same storage, same protections), keeps working when no refresh_token comes back (HA up to 2026.12), never logs it, loses no newer token to concurrent refreshes (one page, several tabs, the WisKey frame) and never drops the session silently when the write fails - as scoped in docs/changes/HA-TOKEN-ROTATION-2631.md."
+    ],
+    "requirement_ids": [
+      "R-HA-TOKEN-ROTATION-2631-1"
+    ],
+    "test_ids": [
+      "AT-HA-TOKEN-ROTATION-2631-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/HA-TOKEN-ROTATION-2631 (from origin/release/2630-all 0c348b87f), change note docs/changes/HA-TOKEN-ROTATION-2631.md, frontend/tests/unit-ha-token-rotation-2631.spec.ts"
+    ],
+    "evidence": [
+      "2026-12-11: Implemented on pilot/HA-TOKEN-ROTATION-2631 (frontend/src/arx/auth.ts, hass-tokens.ts, arx-login.ts, en msg/misc.ts). No backend code refreshes HA tokens (grep), so no backend change. PC runs: the new unit spec 12/12 against a fake token endpoint (legacy / 2027.1 same token / strict rotation); the existing remote sign-in unit specs unchanged and green. Real HA 2027.1 NOT_RUN (not released; no lab use). Runner gate NOT_RUN. Not merged into any release branch.",
+      "2026-12-12 (RELEASE-2631-ALL): Head ef58b772f merged into release/2631-all at 0a5d1a610. Train note docs/changes/RELEASE-2631-ALL.md. Acceptance test NOT_RUN as a catalog record (the PC checks are in the train note; the runner gate is the proof)."
+    ],
+    "owner": null,
+    "commit": "ef58b772f",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "SMALL-FIXES-2631",
+    "title": "Small fixes after 2.63.0: the automation device test marks a door by its shared level, demo mode seeds the cameras' rooms, the GATE-MEM runner self-test step",
+    "epic": "UX",
+    "phase": "V1",
+    "dependencies": [
+      "DOOR-RESULT-2630",
+      "WALL-ROOMS-2630"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "The automation / schedule device test (<kav-device-test>) marks a door step by the shared door level (api/door-result.ts): the check mark and success colour only for completed / accepted, `received` neutral (door icon, plain ring), an unknown outcome amber and never done, a failed lock.unlock worded like every door surface; demo mode (services/demo_mode.py) seeds each dataset's rooms (the example's home-platform floors linked to the demo floors, the rooms as its areas, each listed camera's room as a manual camera_rooms row) only on the demo file, idempotent, none in the real database; GATE-MEM-2630 section 7 runs the two self-tests that need the checkout from there; target after 2.63.0; change note docs/changes/SMALL-FIXES-2631.md."
+    ],
+    "requirement_ids": [
+      "R-SMALL-FIXES-2631-1"
+    ],
+    "test_ids": [
+      "AT-SMALL-FIXES-2631-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/SMALL-FIXES-2631 (from release/2630-all 0c348b87f), change note docs/changes/SMALL-FIXES-2631.md, frontend/tests/unit-small-fixes-2631.spec.ts, frontend/tests/evidence-small-fixes-2631.spec.ts, smplwise_vms/backend/tests/test_demo_rooms_2631.py, docs/design/evidence/SMALL-FIXES-2631/"
+    ],
+    "evidence": [
+      "2026-12-11: Implemented on pilot/SMALL-FIXES-2631 (frontend: the device test's door mark; backend: demo rooms; doc: the GATE-MEM runbook step), not merged into any release branch. PC checks and their counts are in the change note; the runner gate and the pixel lane are NOT_RUN.",
+      "2026-12-12 (RELEASE-2631-ALL): Head 29bf26a01 merged into release/2631-all at 1e2aa2536. Train note docs/changes/RELEASE-2631-ALL.md. Acceptance test NOT_RUN as a catalog record (the PC checks are in the train note; the runner gate is the proof)."
+    ],
+    "owner": null,
+    "commit": "29bf26a01",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "CAMWALL-FOLLOWUP-2631",
+    "title": "The camera wall's follow-ups: the room control in the camera's settings drawer, the kiosk's room address, demo rooms, dead CSS",
+    "epic": "UX",
+    "phase": "V1",
+    "dependencies": [
+      "CAMWALL-REDESIGN-2630",
+      "WALL-ROOMS-2630"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "An administrator (sources.configure) sets a camera's room in its settings drawer (the camera's floor's rooms first, the other rooms, \"no room\", or back to automatic) through PUT / DELETE /cameras/{id}/room, optimistic with a rollback and its reason on an error, the wall's tree following; a viewer without the permission sees no control; a kiosk address with a room (room::<R> / room:<F>:<R>) shows the wall's cameras of that room from the camera list's own floors and rooms, names it in the title and says so when it is gone; the demo wall shows floors and rooms in its area tree / dropdown / phone picker; dead rules of live-camera-css.ts removed with no visual change; target after 2.63.0; change note docs/changes/CAMWALL-FOLLOWUP-2631.md."
+    ],
+    "requirement_ids": [
+      "R-CAMWALL-FOLLOWUP-2631-1"
+    ],
+    "test_ids": [
+      "AT-CAMWALL-FOLLOWUP-2631-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/CAMWALL-FOLLOWUP-2631 (from release/2630-all 4f964ee0a), change note docs/changes/CAMWALL-FOLLOWUP-2631.md, tests/unit-camwall-followup-2631.spec.ts, tests/evidence-camwall-followup-2631.spec.ts"
+    ],
+    "evidence": [
+      "2026-12-11: Implemented on pilot/CAMWALL-FOLLOWUP-2631 (frontend only), not merged into any release branch. PC checks and their counts are in the change note; the runner gate and the pixel baseline refresh listed there are NOT_RUN.",
+      "2026-12-12 (RELEASE-2631-ALL): Head 127801101 merged into release/2631-all at 49cb7a5ae. Train note docs/changes/RELEASE-2631-ALL.md. Acceptance test NOT_RUN as a catalog record (the PC checks are in the train note; the runner gate is the proof)."
+    ],
+    "owner": null,
+    "commit": "127801101",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "REVIEW-FIXES-2631",
+    "title": "Fixes for the 2.63.0 senior review (M1, M2, M4, L1-L6)",
+    "epic": "ACCESS",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "The 2.63.0 review findings M1, M2, M4 and L1-L6 fixed test-first, one commit per finding, as recorded in the change note docs/changes/REVIEW-FIXES-2631.md; target the 2.63.x train."
+    ],
+    "requirement_ids": [
+      "R-REVIEW-FIXES-2631-1"
+    ],
+    "test_ids": [
+      "AT-REVIEW-FIXES-2631-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/REVIEW-FIXES-2631, change note docs/changes/REVIEW-FIXES-2631.md, tests"
+    ],
+    "evidence": [
+      "2026-12-11 (REVIEW-FIXES-2631): branch pilot/REVIEW-FIXES-2631 from origin/release/2630-all (0c348b87f), pushed; not merged into any release branch. Workstation runs (not the runner) are recorded in the change note; the runner gate is the proof. Acceptance test NOT_RUN as a catalog record.",
+      "2026-12-12 (RELEASE-2631-ALL): Head 2a6ef64a9 merged into release/2631-all at 5c8c08550. Train note docs/changes/RELEASE-2631-ALL.md. Acceptance test NOT_RUN as a catalog record (the PC checks are in the train note; the runner gate is the proof)."
+    ],
+    "owner": null,
+    "commit": "2a6ef64a9",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "WISKEY-BUNDLE-2631",
+    "title": "WisKey signed package included in the add-on (2.63.0 row)",
+    "epic": "ACCESS",
+    "phase": "V1",
+    "dependencies": [
+      "WISKEY-ONECLICK-2630"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Owner decision 11.12: the add-on carries a bundle slot smplwise_vms/wiskey_bundled/ (NOTICE + at most one signed stable WisKey package + its checksum line), verified with the same pinned key and verifier as the manual upload; the package status API reports none / included_newer / included_same / included_older / included_blocked / invalid; one-click install of the included version goes through the existing install route (permissions, step-up, audit, restart notice); an automatic install of a newer included version at start-up is a setting, default off, never a downgrade; an invalid slot is refused with its reasons and never installed; scripts/wiskey_bundle.py places a delivered package after checksum + signature checks (never re-signs, refuses lab); release_check fails on an unverifiable slot; the card shows the included line only when it applies and nothing for an empty slot. Scope: docs/changes/WISKEY-BUNDLE-2631.md; target 2.63.0."
+    ],
+    "requirement_ids": [
+      "R-WISKEY-BUNDLE-2631-1"
+    ],
+    "test_ids": [
+      "AT-WISKEY-BUNDLE-2631-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/WISKEY-BUNDLE-2631, change note docs/changes/WISKEY-BUNDLE-2631.md, scripts/wiskey_bundle.py, tests"
+    ],
+    "evidence": [
+      "2026-12-11 (WISKEY-BUNDLE-2631): Built on pilot/WISKEY-BUNDLE-2631 from origin/release/2630-all 4f964ee0a; not merged. PC only (no runner, no device, no cloud). The slot ships empty (NOTICE only): no signed stable WisKey package has been delivered yet. Test counts in the change note and the row's report; acceptance test NOT_RUN as a catalog record (the runner gate is the proof).",
+      "2026-12-12 (RELEASE-2631-ALL): Head 8b311fe21 merged into release/2631-all at 1c3ab802e. Train note docs/changes/RELEASE-2631-ALL.md. Acceptance test NOT_RUN as a catalog record (the PC checks are in the train note; the runner gate is the proof)."
+    ],
+    "owner": null,
+    "commit": "8b311fe21",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "RELEASE-2631-ALL",
+    "title": "RELEASE-2631-ALL - the 2.63.1 combined release (2.63.0 plus the 2.63.1 rows)",
+    "epic": "RELEASE",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "release",
+    "requires_hardware": false,
+    "acceptance": [
+      "The 2.63.1 train (cut from release/2630-all, the 2.63.0 train) passes ONE full release gate with targeted re-runs; it is tagged, pushed and installed only after the owner's approval (2.63.1 publishing is not approved)."
+    ],
+    "requirement_ids": [
+      "R-RELEASE-2631-ALL-1"
+    ],
+    "test_ids": [
+      "AT-RELEASE-2631-ALL-1"
+    ],
+    "status": "IN_PROGRESS",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch release/2631-all (worktree C:\\cloude\\smplwise-2631all), train merges, version bump 2.63.1, bilingual CHANGELOG section, train note docs/changes/RELEASE-2631-ALL.md, UI rebuild, pixel lane and the release gate on the runner; the tag and the publish are the lead's after the owner's approval"
+    ],
+    "evidence": [
+      "2026-12-12: Registered as IN_PROGRESS, target 2.63.1. Rows merged: HA-TOKEN-ROTATION-2631, I18N-SYSNOTES-2631, I18N-FOLLOWUP-2632, SMALL-FIXES-2631, CAMWALL-FOLLOWUP-2631, REVIEW-FIXES-2631, WISKEY-BUNDLE-2631, BULK-REBOOT-2631, and with the lead's go CAMGEAR-2631 (fix/2631-camgear), GATE-FLAKES-2640 and AKUVOX-CONTRACT-2631 (train note section 1). Nothing tagged or published. Acceptance test NOT_RUN as a catalog record."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "HEADER-ORDER-WARMUP-2631",
+    "title": "HEADER-ORDER-WARMUP-2631 - the header-order wall M3 frame check on the production build; its gate quarantine entry removed once green there",
+    "epic": "QA",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "evidence-header-order-2620.spec.ts runs in the gate's preview lane on the production build (moved there on the 2.63.0 train, fix/2630r2 ad954a856); when the spec is green there, the gate2_quarantine.json entry 'evidence-header-order-2620.spec.ts:432 [desktop] wall /live/wall 1100 ltr:' (ticket HEADER-ORDER-WARMUP-2631, expires 2026-12-18) is removed with gate_quarantine.py remove (kept in history) in the 2.63.1 train, and the 2.63.1 gate passes without it. The 2-frame title seen only on the Vite dev server stays a product question, not a gate failure."
+    ],
+    "requirement_ids": [
+      "R-HEADER-ORDER-WARMUP-2631-1"
+    ],
+    "test_ids": [
+      "AT-HEADER-ORDER-WARMUP-2631-1"
+    ],
+    "status": "IN_PROGRESS",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "release/2631-all: scripts/gate/gate2_quarantine.json (entry to history), the runner's live list refreshed from the committed file; docs/changes/RELEASE-2631-ALL.md records the evidence"
+    ],
+    "evidence": [
+      "2026-12-12 (RELEASE-2631-ALL): Registered as IN_PROGRESS. Evidence so far (RELEASE-2630-ALL 6.5-6.7): production build 10/10 alone, the whole spec 140/140 under the gate's load in 2630r3 (the M3 wall case included; the quarantine entry was not needed). The removal waits for the 2.63.0 final gate's result (phase B of the train). Acceptance test NOT_RUN as a catalog record.",
+      "2026-12-12 (RELEASE-2631-ALL): The final 2.63.0 gate 2630r4 PASSED at e17838031 with the M3 wall case not red (the spec on the preview lane; RELEASE-2630-ALL 6.9). The quarantine entry is removed in the train with gate_quarantine.py remove (kept in history; check: 1 active, 0 expired, 0 invalid). Stays IN_PROGRESS until the 2.63.1 gate passes without it (the runner's live list is refreshed from the train in phase B)."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "PIXEL-NOTICE-DARK-2631",
+    "title": "PIXEL-NOTICE-DARK-2631 - the 'wall notice board, all dark' pixel shot (41 px over a 40 px limit under pool load): find the unstable pixels, fix the cause or the mask",
+    "epic": "QA",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "pixel-home-next-2500.spec.ts:62 [desktop] 'wall notice board, all dark' (quarantined until 2026-12-18) is explained by its diff images captured on the runner under load; the cause (a paint that is not settled at the shot, an animation, a clock-dependent area) is fixed, or the unstable area masked with the evidence recorded; maxDiffPixels is not raised without that evidence; the quarantine entry is removed once the shot is green in a full gate."
+    ],
+    "requirement_ids": [
+      "R-PIXEL-NOTICE-DARK-2631-1"
+    ],
+    "test_ids": [
+      "AT-PIXEL-NOTICE-DARK-2631-1"
+    ],
+    "status": "IN_PROGRESS",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Diff images (expected / actual / diff) of the shot from the runner under load, the cause, the spec or product fix, docs/changes/RELEASE-2631-ALL.md"
+    ],
+    "evidence": [
+      "2026-12-12 (RELEASE-2631-ALL): Registered as IN_PROGRESS. Gate 2630r3: 41 px of 40 in the pool and its retry; 20/20 alone on the idle runner; green in the nightly of 12.12 and in 2630r1 / 2630r2; the diff images were not kept. Quarantined on release/2630-all (e17838031, expires 2026-12-18). Acceptance test NOT_RUN as a catalog record.",
+      "2026-12-12 (RELEASE-2631-ALL): Cause found by GATE-FLAKES-2640 (e9f339d8d, merged at 8dbe2a62a): the PERF-2490 frame probe layer (380 x 280, bottom inline-end corner) caught in the Linux baselines; the notice-board specs now open with ?look=performance:full so the probe never starts. Remaining in this train: refresh the 12 baselines on the runner (GATE-FLAKES-2640 section 6), review them by eye, then remove the quarantine entry from the repository and the runner's copy.",
+      "2026-12-12 (RELEASE-2631-ALL): Diff images captured on the runner at e4ef65644 (pinned spec, old baselines): the 41 px (and 56 px of pixel-mb-filter-2520:30, the same counts as 2630r3) are the first card's title - grayscale antialiasing in the baselines, taken while the PERF-2490 probe layer was up, against subpixel antialiasing at rest; the probe's bars in the corner stay under the threshold. The 12 baselines of GATE-FLAKES-2640 section 6 refreshed and reviewed by eye (748568b4d); verify without -u 99 passed, the board / rooms tests --repeat-each=5 60 passed. Quarantine entry removed (gate_quarantine.py remove, kept in history; the spec line is now :67, so the old entry no longer matched anyway); the runner's live list is refreshed from the committed file before the gate. Stays IN_PROGRESS until the shot is green in the 2.63.1 full gate."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "BULK-REBOOT-2631",
+    "title": "Reboot all cameras of a recorder and reboot the recorder (Hikvision; Provision-ISR recorder only)",
+    "epic": "NVR",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "GET /recorders/{id}/reboot reports what may be rebooted and why not; POST /recorders/{id}/reboot-cameras (nvr.camera.reboot, confirm true, the NVR writes switch on, one job per recorder) reboots every camera of a Hikvision recorder staggered on the server (default 4 at a time, 3 s apart) with an honest per-camera result (sent / refused / not sent / timeout / unknown), never retried, audited per request and per camera, stoppable; POST /recorders/{id}/reboot (nvr.system.reboot, typed RESTART, writes switch) reboots a Hikvision or Provision-ISR recorder once and is refused while a camera job runs; Provision camera reboot is reported unsupported (no per-channel command in the vendor API); camera / recorder offline alerts are held back for a bounded reboot window only; the NVR system card offers both buttons with confirmation, progress and results in Hebrew and English. Change note docs/changes/BULK-REBOOT-2631.md; target 2.63.1."
+    ],
+    "requirement_ids": [
+      "R-BULK-REBOOT-2631-1"
+    ],
+    "test_ids": [
+      "AT-BULK-REBOOT-2631-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/BULK-REBOOT-2631 (from release/2630-all), change note docs/changes/BULK-REBOOT-2631.md, backend and frontend tests"
+    ],
+    "evidence": [
+      "2026-12-12 (BULK-REBOOT-2631): owner request 11.12 night, target 2.63.1. Branch pilot/BULK-REBOOT-2631 pushed, not merged into any release branch. Fakes only, no device contacted. Provision-ISR has no per-camera reboot in its HTTP API: the bulk camera reboot for Provision is reported unsupported and listed for an NMC check (2.64 at the earliest); the Provision recorder reboot is implemented from the vendor guide, not verified on a device. Results in the change note. Acceptance test NOT_RUN as a catalog record (the runner gate and the NMC / lab checks are open).",
+      "2026-12-12 (RELEASE-2631-ALL): Head fa7b7ef1b merged into release/2631-all at 4be8e0be4. Train note docs/changes/RELEASE-2631-ALL.md. Acceptance test NOT_RUN as a catalog record (the PC checks are in the train note; the runner gate is the proof)."
+    ],
+    "owner": null,
+    "commit": "fa7b7ef1b",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "GATE-FLAKES-2640",
+    "title": "Gate flakes: the repeat offenders of the 2.59-2.63 gates fixed at the cause (2.63.x row)",
+    "epic": "QA",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "The top repeat offenders of the release gates 2590r1-2630r3 and the nightlies 27.11-12.12 are fixed at their cause, one commit each, test code only: the presence write-lock test no longer inherits UnifiedPush from an environment variable an earlier test leaked; the gate_speed plan test compares v1 and v2 under a pinned runner-sized memory budget; the tempreport audit check ignores the number's digits inside random ids; the Ink / Sign notice-board test waits for each turn to settle instead of 1.5 s; the dark notice-board pixel specs pin the performance tier so the PERF-2490 idle probe layer is never in the shot (also PIXEL-NOTICE-DARK-2631; 12 Linux baselines need the train's runner refresh). Table, causes, stress runs and what was not reproduced: docs/changes/GATE-FLAKES-2640.md; target the 2.63.x train."
+    ],
+    "requirement_ids": [
+      "R-GATE-FLAKES-2640-1"
+    ],
+    "test_ids": [
+      "AT-GATE-FLAKES-2640-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/GATE-FLAKES-2640, change note docs/changes/GATE-FLAKES-2640.md, tests (test code only)"
+    ],
+    "evidence": [
+      "2026-12-12 (GATE-FLAKES-2640): Built on pilot/GATE-FLAKES-2640 from origin/release/2631-all 1c3ab802e; not merged, no tag. Runner read-only (gate reports and lane logs); all test runs on the PC. Five causes fixed, test code only, one commit per cause (plus one refinement): 9aca28fd0 (presence env leak), b60495aec (gate_speed memory budget), 367158ad3 + 625a3dee6 (tempreport id collision), 1ac739fe6 (Ink / Sign turns), e9f339d8d (performance tier pinned in the notice-board pixel specs; also PIXEL-NOTICE-DARK-2631). 12 Linux pixel baselines need the train's runner refresh (change note section 6). Stress runs and what was not reproduced in docs/changes/GATE-FLAKES-2640.md; acceptance test NOT_RUN as a catalog record (the runner gate is the proof).",
+      "2026-12-12 (RELEASE-2631-ALL): Head ef80786ed merged into release/2631-all at 8dbe2a62a. Train note docs/changes/RELEASE-2631-ALL.md. Acceptance test NOT_RUN as a catalog record (the PC checks are in the train note; the runner gate is the proof)."
+    ],
+    "owner": null,
+    "commit": "ef80786ed",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "AKUVOX-CONTRACT-2631",
+    "title": "Arx's reading of WisKey's Akuvox door-release answer aligned with WisKey's contract of 12.12: a missing relay sample neutral, the twelve pre-send codes worded",
+    "epic": "ACCESS",
+    "phase": "V1",
+    "dependencies": [
+      "AKUVOX-UNLOCK-2621",
+      "REVIEW-FIXES-2631"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "An Akuvox door-release success is green only as `completed` with both relay samples known and equal; a missing sample (`relay_returned_to_initial_state` null), WisKey's own `accepted` and `completed` beside a missing sample read the neutral `received` on every door surface (backend release_level, frontend doorLevel); samples known and different stay amber; `release_unconfirmed` stays unknown with no resend; all twelve pre-send refusal codes of WisKey's contract are refused with plain vendor-neutral Hebrew/English words (the four codes shared with the Hikvision release keep their status and code and get their own words on an Akuvox station; a Hikvision station keeps its text); a Hikvision `{accepted: true}` is unchanged; target the 2.63.1 train; change note docs/changes/AKUVOX-CONTRACT-2631.md."
+    ],
+    "requirement_ids": [
+      "R-AKUVOX-CONTRACT-2631-1"
+    ],
+    "test_ids": [
+      "AT-AKUVOX-CONTRACT-2631-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/AKUVOX-CONTRACT-2631 (from release/2631-all 3905906fe), change note docs/changes/AKUVOX-CONTRACT-2631.md, smplwise_vms/backend/tests/test_akuvox_contract_2631.py, frontend/tests/unit-akuvox-contract-2631.spec.ts"
+    ],
+    "evidence": [
+      "2026-12-12: Implemented on pilot/AKUVOX-CONTRACT-2631, not merged into any release branch. PC checks and their counts are in the change note; the runner gate is NOT_RUN.",
+      "2026-12-12 (RELEASE-2631-ALL): Head abbc57972 merged into release/2631-all at 55e323879. Train note docs/changes/RELEASE-2631-ALL.md. Acceptance test NOT_RUN as a catalog record (the PC checks are in the train note; the runner gate is the proof)."
+    ],
+    "owner": null,
+    "commit": "abbc57972",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "CAMGEAR-2631",
+    "title": "CAMGEAR-2631 - the single-camera screen froze on Provision-ISR recorder cameras (gear, quality, day timeline): a recorder clock label is never used as a time zone",
+    "epic": "UX",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "On the single-camera screen (CAMWALL-REDESIGN-2630) of a camera whose recording search answers a non-IANA zone label (Provision-ISR 'device:<POSIX TZ>'), the day is read and drawn, the gear opens the settings drawer, a dialog inside the drawer closes without closing the drawer (a9ce6df8a), 'More' changes the quality both ways, on desktop / tablet / phone and the 1920 form, for an administrator and a camera-only viewer, with no uncaught page error: knownZone() keeps only a zone Intl accepts (recording search, then the events answer's installation zone, else the screen's current zone)."
+    ],
+    "requirement_ids": [
+      "R-CAMGEAR-2631-1"
+    ],
+    "test_ids": [
+      "AT-CAMGEAR-2631-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "fix/2631-camgear (22b53f16e): frontend/src/api/recordings.ts knownZone(), frontend/src/screens/live-camera.ts loadDay(), frontend/tests/evidence-camgear-2631.spec.ts, docs/changes/CAMGEAR-2631.md"
+    ],
+    "evidence": [
+      "2026-12-12: Owner report from NMC on 2.63.0; root cause and fix in docs/changes/CAMGEAR-2631.md (the evidence spec fails on 0878d3e2f with 'Invalid time zone' and passes with the fix, per the change note). The fix branch carried no registry row; registered by the train.",
+      "2026-12-12 (RELEASE-2631-ALL): Head 22b53f16e merged into release/2631-all at 9699507d8. Train note docs/changes/RELEASE-2631-ALL.md. Acceptance test NOT_RUN as a catalog record (the PC checks are in the train note; the runner gate is the proof)."
+    ],
+    "owner": null,
+    "commit": "22b53f16e",
     "actual_cost_usd": null
   }
 ]

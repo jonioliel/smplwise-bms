@@ -1,8 +1,9 @@
 /**
  * CAMWALL-REDESIGN-2630 step 2 (owner decision 1, 10.12): "הוסף מצלמה" - a camera without a recorder, by its RTSP address - is an item of
  * the USER MENU on every screen, and only there (never in the wall's "עוד", never in its empty state). It is offered to a system
- * administrator only: a user holding BOTH `sources.configure` (the decision) and `system.configure` (what the two endpoints behind the
- * dialog - `POST /cameras/standalone`, `POST /cameras/source/test` - require); the server checks every call itself.
+ * administrator only: a user holding BOTH `sources.configure` (the decision) and `system.configure` - what `POST /cameras/standalone`
+ * requires (review 2630 L6; the dialog's stream test `POST /cameras/source/test` needs `system.configure`); the server checks every call
+ * itself.
  *
  * The shell mounts this element once. It registers the item through the screen-edit registry (shell/screen-edit.ts), so the menu shows
  * it like any other item, and opens the product's own dialog (components/camera-source-dialog.ts, `add` mode: name, area, main and sub

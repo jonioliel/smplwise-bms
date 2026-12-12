@@ -5,10 +5,13 @@
  * signed index and downloads by itself; the license key is write-only (the answers carry `license_set` and its last 4 characters).
  * WISKEY-ONECLICK-2630: "install the latest" (POST .../feed/install-latest) and the view's `one_click` state, decided by the server. The
  * site's key is a DOWNLOAD key, not a licence: the wire keeps the field name `license`, the screen says "download key".
+ * WISKEY-BUNDLE-2631: the view's `bundle` (the WisKey package included in this Arx version, against the installed one) and its automatic
+ * switch (PUT .../bundle); installing it is the ordinary POST .../install with its version.
  */
 import { ApiError, get, post, put, upload } from './client';
 import type {
-  WiskeyPackageFeedEntry, WiskeyPackageFeedOneClick, WiskeyPackageFeedView, WiskeyPackageFinding, WiskeyPackagePackage, WiskeyPackageRoutes, WiskeyPackageView,
+  WiskeyPackageBundle, WiskeyPackageFeedEntry, WiskeyPackageFeedOneClick, WiskeyPackageFeedView, WiskeyPackageFinding, WiskeyPackagePackage,
+  WiskeyPackageRoutes, WiskeyPackageView,
 } from './generated/wire-wiskey-package';
 import type { WireFit, WireFits } from './wire-fit';
 
@@ -18,6 +21,7 @@ export type PackageFinding = WiskeyPackageFinding;
 export type FeedView = WiskeyPackageFeedView;
 export type FeedEntry = WiskeyPackageFeedEntry;
 export type OneClick = WiskeyPackageFeedOneClick;
+export type Bundle = WiskeyPackageBundle;
 
 const BASE = 'wiskey/package';
 export const getPackages = () => get<PackageView>(BASE);
@@ -31,6 +35,22 @@ export const installPackage = (version: string, allowDowngrade = false) =>
 export const rollbackPackage = () => post<PackageView>(`${BASE}/rollback`);
 export const putLabSite = (lab: boolean) => put<PackageView>(`${BASE}/site`, { lab });
 export const restartDone = () => post<PackageView>(`${BASE}/restart-done`);
+/** WISKEY-BUNDLE-2631: the switch "install the included WisKey automatically" (off by default; at start-up, newer versions only). */
+export const putBundleAuto = (autoInstall: boolean) => put<PackageView>(`${BASE}/bundle`, { auto_install: autoInstall });
+
+/** WISKEY-BUNDLE-2631: what the card shows for the included package. `offer` - a valid package newer than the installed one, or WisKey
+ * absent (the install line and its button); `blocked` - a valid package that cannot be compared or installed here (a quiet line with the
+ * reason); `invalid` - the slot was refused (a quiet foot-note with the finding codes); `quiet` - the same or an older version (only the
+ * switch); `none` - this version includes no package (nothing at all). The switch shows only beside a valid package. */
+export function bundleOffer(b: Pick<Bundle, 'state' | 'version'> | null | undefined): 'offer' | 'blocked' | 'invalid' | 'quiet' | 'none' {
+  if (!b || b.state === 'none') return 'none';
+  if (b.state === 'invalid') return 'invalid';
+  if (!b.version) return 'none';
+  if (b.state === 'included_newer') return 'offer';
+  if (b.state === 'included_blocked') return 'blocked';
+  if (b.state === 'included_same' || b.state === 'included_older') return 'quiet';
+  return 'none';
+}
 
 /** What a package row offers: `install`, `downgrade` (only with the explicit approval), or nothing (installed / refused here). */
 export function offerOf(p: PackageRow): 'install' | 'downgrade' | 'installed' | 'refused' {
@@ -182,6 +202,7 @@ export type WireContract = WireFits<
     WireFit<WiskeyPackageRoutes['POST /api/v1/wiskey/package/install'], PackageView>,
     WireFit<WiskeyPackageRoutes['POST /api/v1/wiskey/package/rollback'], PackageView>,
     WireFit<WiskeyPackageRoutes['PUT /api/v1/wiskey/package/site'], PackageView>,
+    WireFit<WiskeyPackageRoutes['PUT /api/v1/wiskey/package/bundle'], PackageView>,
     WireFit<WiskeyPackageRoutes['POST /api/v1/wiskey/package/restart-done'], PackageView>,
     WireFit<WiskeyPackageRoutes['GET /api/v1/wiskey/package/feed'], FeedView>,
     WireFit<WiskeyPackageRoutes['PUT /api/v1/wiskey/package/feed'], FeedView>,

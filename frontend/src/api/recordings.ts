@@ -88,6 +88,19 @@ export function minuteInZone(at: Date, timeZone: string): number {
   return g('hour') * 60 + g('minute') + g('second') / 60;
 }
 
+/** CAMGEAR-2631: a zone name the browser knows (IANA). A Provision-ISR recording search names the recorder's own clock instead
+ * (`device:<POSIX TZ>`, backend provision_playback `_zone_label`): Intl throws a RangeError for it, so such a label is never a zone
+ * to compute a day with - dateInZone / minuteInZone above would throw. */
+export function knownZone(zone: string | null | undefined): zone is string {
+  if (!zone) return false;
+  try {
+    zoneFormat(dayFormats, zone, () => new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** The zone's offset (ms) at an instant: the wall clock read as UTC minus the instant. IANA zone through Intl - no fixed offset. */
 const offsetFormats = new Map<string, Intl.DateTimeFormat>();
 function offsetAt(t: number, timeZone: string): number {

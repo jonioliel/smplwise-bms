@@ -60,9 +60,12 @@ async def close_with_error(websocket: WebSocket, frame: str | dict[str, Any], co
 
 async def relay_ws(websocket: WebSocket, upstream_url: str, headers: dict[str, str], on_down: Callable[[int], None], should_stop: Callable[[], bool] | None = None,
                    on_text: Callable[[str], str | None] | None = None, stop_event: asyncio.Event | None = None,
-                   close_timeout: float | None = None, on_bytes: Callable[[bytes], bool] | None = None) -> str:
+                   close_timeout: float | None = None, on_bytes: Callable[[bytes], bool] | None = None,
+                   on_up: Callable[[str | bytes], None] | None = None) -> str:
     """`on_bytes` (COLOR-FOLLOWUP-2621): sees the binary frames from go2rtc, unchanged, until it returns False (or raises) - then it is
     not called again; it never alters, delays or drops a frame (the live route reads the SPS of the MSE init segment with it).
+    `on_up` (REVIEW-FIXES-2631, review 2630 M2): sees each frame from the browser AFTER it was forwarded to go2rtc, unchanged - the live
+    route notes when the viewer asked for the stream; an observer that raises is not called again and never breaks the relay.
     `on_text`: sees every text frame from go2rtc before it reaches the browser and returns the text to send (None drops it).
     VIDEO-SECFIX-2520: None means `sanitize_upstream_frame` - go2rtc's error texts never reach a viewer on any route (a caller
     that needs its own code or side effect passes a function built on that same sanitizer).
@@ -94,14 +97,22 @@ async def relay_ws(websocket: WebSocket, upstream_url: str, headers: dict[str, s
             return "upstream_closed"
 
         async def pump_up() -> str:
+            observe = on_up
             while True:
                 message = await websocket.receive()
                 if message["type"] == "websocket.disconnect":
                     return "client_closed"
-                if message.get("text") is not None:
-                    await upstream.send(message["text"])
-                elif message.get("bytes") is not None:
-                    await upstream.send(message["bytes"])
+                payload = message.get("text")
+                if payload is None:
+                    payload = message.get("bytes")
+                if payload is None:
+                    continue
+                await upstream.send(payload)
+                if observe is not None:
+                    try:
+                        observe(payload)
+                    except Exception:  # noqa: BLE001 - an observer never breaks the relay
+                        observe = None
 
         async def watch() -> str:
             while True:

@@ -93,6 +93,10 @@ class FakeProvision:
         self.device_alarms: dict[str, Any] = {}
         self.answers: dict[str, str] = {}
         self.fail_http: dict[str, int] = {}
+        # BULK-REBOOT-2631: the whole-device `POST /Reboot` (guide v1 8.3.1 / v2 8.2.1; Postman example `<config status="success"/>`).
+        # "ok" answers success, "drop" loses the connection after the request arrived (an unknown outcome). `reboots` counts them.
+        self.reboot_effect = "ok"
+        self.reboots = 0
 
     def _state(self, ch: int) -> dict[int, dict[str, Any]]:
         if ch not in self.streams:
@@ -306,6 +310,12 @@ class FakeProvision:
                              "interval": int(get("heartbeatInterval") or 30), "url": get("url")}
         if self.alarm_server_switch is not None:
             self.alarm_server_switch = get("switch") == "true"
+        return self._xml(request, '<?xml version="1.0" encoding="UTF-8"?><config status="success"/>')
+
+    def _Reboot(self, request: httpx.Request, ch: int) -> httpx.Response:
+        self.reboots += 1
+        if self.reboot_effect == "drop":
+            raise httpx.ReadError("fake device restarted before it answered", request=request)
         return self._xml(request, '<?xml version="1.0" encoding="UTF-8"?><config status="success"/>')
 
     def _GetSupportedAPIs(self, request: httpx.Request, ch: int) -> httpx.Response:

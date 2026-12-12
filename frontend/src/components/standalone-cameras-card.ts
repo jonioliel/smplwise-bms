@@ -3,7 +3,9 @@
  * and snapshots straight from their own RTSP address), with "add", "source" (the same dialog as the camera screen) and "remove".
  * ONVIF-UI-2500: "חיפוש מצלמות ברשת" next to adding by hand - the discovery wizard (camera-discovery-dialog, its own chunk), shown
  * while the server offers discovery (GET /cameras/discovery/capabilities); a note when the setting is off.
- * Shown to holders of system.configure only; the server checks every call itself.
+ * Shown to holders of system.configure only; the server checks every call itself. REVIEW-FIXES-2631 (review 2630 L6): adding a camera -
+ * by hand or from the network search - needs `sources.configure` as well (the server's rule, routers/camera_sources.ADD_PERMISSIONS, and
+ * the user menu's, shell/add-camera-logic.ts); without it the card still lists, edits and removes.
  */
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
@@ -90,8 +92,13 @@ export class StandaloneCamerasCard extends LitElement {
     void this.loadCaps();
   }
 
+  /** Review 2630 L6: may this person add a camera here (see the header)? */
+  private get mayAdd(): boolean {
+    return !isApi() || can('sources.configure');
+  }
+
   private async loadCaps() {
-    if (!isApi() || !can('system.configure')) return;
+    if (!isApi() || !can('system.configure') || !this.mayAdd) return;
     try {
       this.caps = await discoveryCapabilities();
     } catch {
@@ -162,7 +169,9 @@ export class StandaloneCamerasCard extends LitElement {
         ${this.caps?.enabled
           ? html`<sw-button size="sm" variant="primary" icon="search" data-discovery-open @click=${() => void this.openFinder()}>${cdt('findButton')}</sw-button>`
           : nothing}
-        <sw-button size="sm" variant=${this.caps?.enabled ? 'secondary' : 'primary'} icon="plus" ?disabled=${!sourceControls(webrtcServer(), { ready: true, testing: false }).canAdd} data-standalone-add @click=${() => { this.msg = ''; this.manualUrl = ''; this.adding = true; }}>${cst('addButton')}</sw-button>
+        ${this.mayAdd
+          ? html`<sw-button size="sm" variant=${this.caps?.enabled ? 'secondary' : 'primary'} icon="plus" ?disabled=${!sourceControls(webrtcServer(), { ready: true, testing: false }).canAdd} data-standalone-add @click=${() => { this.msg = ''; this.manualUrl = ''; this.adding = true; }}>${cst('addButton')}</sw-button>`
+          : nothing}
         ${this.caps && !this.caps.enabled ? html`<span class="note" data-discovery-off>${cdt('findOff')}</span>` : nothing}
         ${this.msg ? html`<span role="status" class="note" data-standalone-msg>${this.msg}</span>` : nothing}
         ${sourceControls(webrtcServer(), { ready: true, testing: false }).note ? html`<span class="note" data-webrtc-required>${sourceControls(webrtcServer(), { ready: true, testing: false }).note}</span>` : nothing}

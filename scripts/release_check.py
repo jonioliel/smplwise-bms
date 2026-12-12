@@ -11,8 +11,10 @@ service-worker shell cache name `arx-shell-<config.yaml version>`; a mismatch FA
 warning while the head is still a DRAFT, i.e. on a train branch before the release rebuild commit), the shipped bundle built from THESE sources (GATE-TRUST-2540, TR-04 remainder: www/build-stamp.json, written by
 `npm run build:addon`, carries the digest of the frontend build inputs; the digest is recomputed on this checkout - a frontend change
 committed after the rebuild, or a partial rebuild, fails the release; required from STAMP_REQUIRED_FROM, a warning before the release
-or on an older version), the design-debt ratchet (scripts/design_ratchet.py: no count above its baseline), and whether a git
-tag already exists for the version. Prints a checklist; exits 1 when a check fails. With --tag it prints the tag commands to run after the
+or on an older version), the design-debt ratchet (scripts/design_ratchet.py: no count above its baseline), the WisKey bundle slot
+(WISKEY-BUNDLE-2631: empty, or one signed stable package that verifies against the pinned key), every Dockerfile COPY source tracked
+in the add-on tree (REVIEW-2630 L8; `--addon-ref REF` checks only that, against a commit such as the refreshed `addon` branch), and
+whether a git tag already exists for the version. Prints a checklist; exits 1 when a check fails. With --tag it prints the tag commands to run after the
 owner's approval (it never creates the tag itself).
 
 GATE-NIGHTLY-2560 (deep review TR-03, partial): the rule "tag a release only after a green nightly (or a green full gate) at this head
@@ -24,6 +26,7 @@ WARNING - never a silent pass. No qualifying report is a WARNING on a plain run 
 exists) and a FAILURE with --tag or --require-green.
 
 Usage: python scripts/release_check.py [--root .] [--json out.json] [--tag] [--require-green] [--green-max-age-days N] [--green-max-commits N]
+       python scripts/release_check.py --addon-ref origin/addon
 """
 from __future__ import annotations
 
@@ -58,6 +61,53 @@ def changelog_head(text: str) -> str | None:
         if m and not re.search(r"\bDRAFT\b", m.group(2)):
             return m.group(1)
     return None
+
+
+BUNDLE_SLOT = "smplwise_vms/wiskey_bundled"
+WISKEY_CORE = "smplwise_vms/backend/smplwise/services/wiskey_package_verify.py"
+
+
+def wiskey_bundle_check(root: Path, release_version: str | None) -> tuple[bool, str]:
+    """WISKEY-BUNDLE-2631: the bundle slot ships in every release with its NOTICE.txt and either nothing else, or exactly one WisKey
+    package that passes the slot rules and the package verifier (wiskey_package_verify.scan_bundle_slot + verify: the pinned keys and
+    their floors, the customer-site channel rule, the checksum line; and its `arx_min` must not be above THIS release). Anything that
+    cannot be verified - also a verifier that cannot be loaded - fails."""
+    slot = root / BUNDLE_SLOT
+    if not (slot / "NOTICE.txt").is_file():
+        return False, f"{BUNDLE_SLOT}/NOTICE.txt missing (the slot and its notice ship in every release)"
+    try:
+        others = sorted(p.name for p in slot.iterdir() if p.name != "NOTICE.txt")
+    except OSError:
+        return False, "the slot cannot be listed"
+    if not others:
+        return True, "empty: no WisKey package is included in this release"
+    core = root / WISKEY_CORE
+    try:
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location("release_check_wiskey_verify", core)
+        if spec is None or spec.loader is None:
+            raise ImportError(str(core))
+        pv = importlib.util.module_from_spec(spec)
+        sys.modules["release_check_wiskey_verify"] = pv
+        spec.loader.exec_module(pv)
+    except Exception as exc:  # noqa: BLE001 - unverifiable is a failure, never a pass
+        return False, f"the slot holds {', '.join(others[:4])} but the verifier cannot be loaded ({type(exc).__name__})"
+    pinned = core.with_name("wiskey_package_keys.json")
+    keys, floors = pv.load_pinned_keys(pinned), pv.load_key_floors(pinned)
+
+    def judge(path: Path, name: str):
+        r = pv.verify(path, keys=keys, file_name=name, site_is_lab=False, min_versions=floors)
+        arx_min = (r.manifest or {}).get("arx_min")
+        if r.manifest is not None and release_version and pv.semver_compare(release_version, arx_min) == -1:
+            r.error("arx_too_old", f"needs Arx {arx_min}, this release is {release_version}")
+        return r
+
+    scan = pv.scan_bundle_slot(slot, verify_package=judge)
+    if scan.state == "package" and scan.result is not None:
+        m = scan.result.manifest or {}
+        return True, f"WisKey {scan.version} (stable, key {m.get('key_id')}, sha256 {(scan.result.zip_sha256 or '')[:12]}...)"
+    return False, "refused: " + ", ".join(scan.codes[:8]) + " (scripts/wiskey_bundle.py check prints every finding)"
 
 
 def dir_identical(a: Path, b: Path) -> tuple[bool, list[str]]:
@@ -348,6 +398,132 @@ def supervisor_build_checks(addon: Path) -> list[tuple[str, bool, str]]:
     ok = cfg_v is not None and lv == cfg_v and (la is None or larch == sorted(archs))
     res.append(("image LABEL version and arch = config.yaml", ok, f"LABEL io.hass.version={lv} io.hass.arch={la}; config.yaml version={cfg_v} arch={archs}"))
     return res
+
+
+# REVIEW-2630 L8 (WISKEY-BUNDLE-2631): the Supervisor builds the add-on from the tracked smplwise_vms tree (a checkout of the tag, or the
+# `addon` branch refreshed from it); a COPY whose source is not in that tree stops the build on every site that updates.
+ADDON_DIR = "smplwise_vms"
+COPY_ROW = "every Dockerfile COPY source is in the add-on tree (tracked, not docker-ignored)"
+
+
+def dockerignore_rules(text: str) -> list[tuple[bool, re.Pattern[str]]]:
+    """The rules of a .dockerignore as [(negated, regex)] in file order - the last rule that matches decides (Docker's rule). `**`
+    spans folders, `*` and `?` stay inside one; a rule that matches a folder also matches everything under it."""
+    rules: list[tuple[bool, re.Pattern[str]]] = []
+    for raw in text.splitlines():
+        s = raw.strip()
+        if not s or s.startswith("#"):
+            continue
+        neg = s.startswith("!")
+        s = (s[1:].strip() if neg else s).strip("/")
+        if s.startswith("./"):
+            s = s[2:]
+        rx, i = "", 0
+        while i < len(s):
+            if s.startswith("**/", i):
+                rx, i = rx + "(?:.*/)?", i + 3
+            elif s.startswith("**", i):
+                rx, i = rx + ".*", i + 2
+            elif s[i] == "*":
+                rx, i = rx + "[^/]*", i + 1
+            elif s[i] == "?":
+                rx, i = rx + "[^/]", i + 1
+            else:
+                rx, i = rx + re.escape(s[i]), i + 1
+        rules.append((neg, re.compile(rx + r"(?:/.*)?\Z")))
+    return rules
+
+
+def docker_ignored(rel: str, rules: list[tuple[bool, re.Pattern[str]]]) -> bool:
+    ignored = False
+    for neg, rx in rules:
+        if rx.match(rel):
+            ignored = not neg
+    return ignored
+
+
+def copy_sources(dockerfile_text: str) -> list[str]:
+    """The build-context sources of every COPY / ADD in order (a `--from=` stage copy left out, flags dropped, the JSON form read)."""
+    out: list[str] = []
+    for kw, args in dockerfile_instructions(dockerfile_text):
+        if kw not in ("COPY", "ADD"):
+            continue
+        words = args.split()
+        if any(w.startswith("--from=") for w in words):
+            continue
+        rest = " ".join(w for w in words if not w.startswith("--"))
+        if rest.startswith("["):
+            try:
+                words = [str(w) for w in json.loads(rest)]
+            except ValueError:
+                words = rest.split()
+        else:
+            words = rest.split()
+        out.extend(words[:-1])
+    return out
+
+
+def _git_out(root: Path, *args: str) -> str | None:
+    try:
+        res = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, encoding="utf-8", timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return res.stdout if res.returncode == 0 else None
+
+
+def _is_checkout(root: Path) -> bool:
+    top = _git_out(root, "rev-parse", "--show-toplevel")
+    try:
+        return top is not None and Path(top.strip()).resolve() == root.resolve()
+    except OSError:
+        return False
+
+
+def dockerfile_copy_sources_check(root: Path, ref: str | None = None) -> tuple[bool, str]:
+    """REVIEW-2630 L8: every COPY / ADD source of smplwise_vms/Dockerfile is in the add-on tree that is really built - present, TRACKED in
+    git (a tag and the addon-branch refresh carry only tracked files: an empty or untracked folder is not there and the Supervisor build
+    stops at that COPY), and not wholly excluded by smplwise_vms/.dockerignore. `ref` (e.g. `origin/addon` right after its refresh): that
+    commit's own Dockerfile, .dockerignore and file list instead of this checkout. Not a git checkout (a test's tree): the files on disk."""
+    addon = root / ADDON_DIR
+    if ref is not None:
+        df_text = _git_out(root, "show", f"{ref}:{ADDON_DIR}/Dockerfile")
+        if df_text is None:
+            return False, f"{ref}: no {ADDON_DIR}/Dockerfile there (or not a git checkout)"
+        ignore_text = _git_out(root, "show", f"{ref}:{ADDON_DIR}/.dockerignore") or ""
+        listing = _git_out(root, "ls-tree", "-r", "--name-only", ref, "--", f"{ADDON_DIR}/")
+        where = f"tracked at {ref}"
+    else:
+        df_text, ignore_text = read(addon / "Dockerfile"), read(addon / ".dockerignore")
+        listing = _git_out(root, "ls-files", "--", f"{ADDON_DIR}/") if _is_checkout(root) else None
+        where = "tracked in git" if listing is not None else "on disk (not a git checkout)"
+    if not df_text:
+        return False, "no Dockerfile"
+    if listing is not None:
+        files = [p[len(ADDON_DIR) + 1:] for p in listing.splitlines() if p.startswith(ADDON_DIR + "/")]
+        if ref is None:
+            files = [f for f in files if (addon / f).exists()]  # tracked AND present: a deleted file is not built
+    else:
+        files = [p.relative_to(addon).as_posix() for p in addon.rglob("*") if p.is_file()] if addon.is_dir() else []
+    rules = dockerignore_rules(ignore_text)
+    built = [f for f in files if not docker_ignored(f, rules)]
+    sources = copy_sources(df_text)
+    if not sources:
+        return True, "the Dockerfile copies nothing from the build context"
+    missing = []
+    for src in sources:
+        s = src[2:] if src.startswith("./") else src
+        s = s.strip("/")
+        if any(c in s for c in "*?["):
+            rx = dockerignore_rules(s)[0][1]
+            hit = any(rx.match(f) for f in built)
+        else:
+            hit = any(f == s or f.startswith(s + "/") for f in built) if s else bool(built)
+        if not hit:
+            missing.append(src)
+    if missing:
+        return False, (f"{len(missing)} of {len(sources)} COPY source(s) not in the add-on tree ({where}, after .dockerignore): "
+                       + ", ".join(missing) + " - the Supervisor build would stop at that COPY")
+    return True, f"{len(sources)} COPY source(s), each {where}: " + ", ".join(sources)
 
 
 def git_tags(root: Path) -> list[str]:
@@ -715,17 +891,22 @@ def run_checks(root: Path, require_green: bool = False, green_dirs: list[Path] |
         tracked = []
     bad = [t for t in tracked if not t.endswith("downloads/README.txt")]
     check("no APK or signing key tracked in git", not bad, ", ".join(bad) if bad else "none")
-    # WISKEY-PKG-2590: the public repository never carries a WisKey package (bundled packages are placed by the release step only)
+    # WISKEY-PKG-2590 / WISKEY-BUNDLE-2631 (owner decision 11.12): a WisKey package may be tracked ONLY in the bundle slot
+    # smplwise_vms/wiskey_bundled/ (the retired smplwise_vms/vendor/ holds nothing), and the slot holds nothing that does not verify
     try:
-        vendored = subprocess.run(["git", "-C", str(root), "ls-files", "smplwise_vms/vendor"],
-                                  capture_output=True, text=True, timeout=20).stdout.split()
+        tracked_wk = subprocess.run(["git", "-C", str(root), "ls-files", "smplwise_vms/vendor", "*wiskey-ha-*.zip", "*wiskey-package.sig",
+                                     "*wiskey-package.json"], capture_output=True, text=True, timeout=20).stdout.split()
     except (OSError, subprocess.SubprocessError):
-        vendored = []
-    bad_vendor = [t for t in vendored if not t.endswith("vendor/wiskey/README.txt")]
-    check("no WisKey package tracked in git", not bad_vendor, ", ".join(bad_vendor[:4]) if bad_vendor else "none")
+        tracked_wk = []
+    bad_vendor = sorted({t for t in tracked_wk if not t.startswith(f"{BUNDLE_SLOT}/")})
+    check("no WisKey package tracked outside the bundle slot", not bad_vendor, ", ".join(bad_vendor[:4]) if bad_vendor else "none")
+    ok, detail = wiskey_bundle_check(root, cfg_v)
+    check("WisKey bundle slot: empty, or one verified signed stable package", ok, detail)
 
     for name, ok, detail in supervisor_build_checks(addon):   # SUPERVISOR-BUILD-GATE-2341 (the 2.31.0 digest pin)
         check(name, ok, detail)
+    ok, detail = dockerfile_copy_sources_check(root)   # REVIEW-2630 L8: no COPY of a folder the built tree does not carry
+    check(COPY_ROW, ok, detail)
 
     pkg = root / "docs" / "release" / "RELEASE_PACKAGE_V1.md"
     check("release package document present", pkg.exists(), str(pkg))
@@ -753,8 +934,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--accept-no-results", metavar="REASON", help="with --tag/--require-green and no results directory: accept that the green gate cannot be checked here, for this stated reason (printed)")
     ap.add_argument("--green-max-age-days", type=int, default=GREEN_MAX_AGE_DAYS)
     ap.add_argument("--green-max-commits", type=int, default=GREEN_MAX_COMMITS)
+    ap.add_argument("--addon-ref", metavar="REF", help="only check that every Dockerfile COPY source is in the add-on tree of this "
+                    "commit (e.g. origin/addon right after the addon-branch refresh); exit 1 when one is missing")
     args = ap.parse_args(argv)
     root = Path(args.root)
+    if args.addon_ref:
+        ok, detail = dockerfile_copy_sources_check(root, args.addon_ref)
+        print(f"  [{'ok' if ok else 'FAIL'}] {COPY_ROW} ({args.addon_ref}): {detail}")
+        return 0 if ok else 1
     res = run_checks(root, args.require_green or args.tag, None, args.green_max_age_days, args.green_max_commits, args.accept_no_results)
     try:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[attr-defined]

@@ -568,9 +568,10 @@ export class SwIncomingCall extends LitElement {
     this.doorSending = new Set([...this.doorSending, key]);
     try {
       // DOOR-RESULT-2630: worded by what the release answer says (api/door-result.ts - the stations screen's words): accepted / completed /
-      // received, never "opened"
+      // received / relay not back at rest, never "opened"
       const r = doorSuccess(await releaseIntercomDoor(c.station_id, lock));
-      this.note(c.call_id, { text: r.text, tone: r.tone === 'info' ? 'info' : 'ok', door: r.outcome }); // `received`: neutral, not green
+      // `received`: neutral, not green; review 2630 M1: a relay that did not read back at rest is amber
+      this.note(c.call_id, { text: r.text, tone: r.tone === 'info' || r.tone === 'warn' ? r.tone : 'ok', door: r.outcome });
     } catch (err) {
       const f = doorFailure(err);
       this.note(c.call_id, f.unknown ? { text: t.banner.doorUnknown, tone: 'warn', door: 'unknown' } : { text: fill(t.banner.doorFailed, { why: describeError(err) }), tone: 'error', door: doorResultFailure(err).outcome });

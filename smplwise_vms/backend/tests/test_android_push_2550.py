@@ -390,7 +390,12 @@ def test_the_option_is_wired_in_the_manifest_and_the_options_writer():
 def test_config_reads_the_option_into_the_environment(tmp_path, monkeypatch):
     from smplwise import config
 
-    monkeypatch.delenv(unifiedpush.ENV, raising=False)
+    # GATE-FLAKES-2640: load_settings() writes os.environ itself, outside monkeypatch. `delenv(raising=False)` of an ABSENT variable
+    # records nothing to restore, so the value it wrote stayed in the process for every later test of the shard: UnifiedPush was on
+    # there, and test_presence's "config answers while the write lock is held" waited 10 s for the lazy VAPID write and got 500
+    # `database_busy` (gates 2630r1-r3, nightly 11-30; passed alone). setenv first records "absent", so the teardown removes it again.
+    monkeypatch.setenv(unifiedpush.ENV, "placeholder")
+    monkeypatch.delenv(unifiedpush.ENV)
     opts = tmp_path / "options.json"
     opts.write_text(json.dumps({"bootstrap_admin_username": "joni", "unifiedpush_servers": "push.example.org"}), encoding="utf-8")
     config.load_settings(opts)

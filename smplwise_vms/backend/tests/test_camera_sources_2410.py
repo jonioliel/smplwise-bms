@@ -194,6 +194,45 @@ def test_every_route_needs_system_configure_and_the_refusal_is_audited(world, me
     assert not [w for w in world.go.writes() if w[1].startswith(cs.STREAM_PREFIX)]
 
 
+def _role(w, user: str, perms: list[str]) -> None:
+    """A custom role holding exactly `perms`, bound to `user` at the installation."""
+    from conftest import bind
+
+    from smplwise.db import now_iso
+
+    with w.app.state.db.connection() as conn:
+        conn.execute("INSERT INTO custom_roles(id, name_he, permissions_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+                     (f"r_{user}", f"r_{user}", json.dumps(perms), now_iso(), now_iso()))
+    bind(w.c, w.s, user, f"r_{user}", "installation", "*")
+
+
+def test_review_2630_l6_adding_a_camera_needs_sources_configure_as_well(world):
+    """Review 2630 L6 (owner decision 1 of CAMWALL-REDESIGN-2630): "add a camera" is offered to a holder of BOTH `sources.configure` and
+    `system.configure` (frontend/src/shell/add-camera-logic.ts mayAddCamera); the server required `system.configure` alone. Both add
+    routes - by address and from a discovery scan - now require both, on a read connection before the body is read (an audited 403,
+    nothing written). The stream test and the source editor of an existing camera keep `system.configure` alone (unchanged)."""
+    _role(world, "cfgonly", ["system.configure"])
+    _role(world, "srconly", ["sources.configure"])
+    _role(world, "both", ["system.configure", "sources.configure"])
+    r = add_standalone(world, headers=as_user("cfgonly"))
+    assert r.status_code == 403, r.text
+    denied = audit_rows(world.app, "sources.configure")
+    assert denied and denied[-1]["decision"] == "denied" and denied[-1]["actor_username"] == "cfgonly"
+    assert add_standalone(world, headers=as_user("srconly")).status_code == 403
+    assert not [w for w in world.go.writes() if w[1].startswith(cs.STREAM_PREFIX)], "nothing was written"
+    # refused before the body is read: a body that is not even JSON gets the same 403
+    r = world.c.post(f"{API}/cameras/standalone", content=b"not json", headers={**as_user("cfgonly"), "content-type": "text/plain"})
+    assert r.status_code == 403
+    # the discovery scan's add: the same rule, before its body
+    r = world.c.post(f"{API}/cameras/discovery/scans/s-1/add", content=b"not json", headers={**as_user("cfgonly"), "content-type": "text/plain"})
+    assert r.status_code == 403, r.text
+    assert world.c.post(f"{API}/cameras/discovery/scans/s-1/add", json={"cameras": []}, headers=as_user("both")).status_code != 403
+    r = add_standalone(world, headers=as_user("both"))
+    assert r.status_code == 201, r.text
+    # the stream test keeps system.configure alone (the source editor of an existing camera uses it too)
+    assert world.c.post(f"{API}/cameras/source/test", json={"url": MAIN}, headers=as_user("cfgonly")).status_code != 403
+
+
 def test_a_refused_caller_gets_the_403_before_the_body_is_read(world):
     world.c.get(f"{API}/me", headers=as_user("guard"))
     r = world.c.put(f"{API}/cameras/{world.nvr_cam}/source", content=b"not json at all", headers={**as_user("guard"), "content-type": "text/plain"})
@@ -494,6 +533,20 @@ def test_removing_a_camera_without_a_recorder(world):
     assert cam["id"] not in [c["id"] for c in world.c.get(f"{API}/cameras").json()["cameras"]]
     assert not [n for n in world.go.store if n.startswith(cs.STREAM_PREFIX)]
     assert audit_rows(world.app, "camera.standalone.delete")[-1]["decision"] == "allowed"
+
+
+def test_review_2630_l6_removing_a_camera_forgets_the_room_chosen_for_it(world):
+    """Review 2630 L6: a removed camera's manual room (camera_rooms, WALL-ROOMS-2630) went with nothing - a camera added again under the
+    same id inherited it. Its row goes with the camera."""
+    cam = add_standalone(world).json()
+    other = add_standalone(world, name="שער אחורי", main=MAIN.replace("/101", "/201"), sub=SUB.replace("/102", "/202")).json()
+    for cid in (cam["id"], other["id"]):
+        assert world.c.put(f"{API}/cameras/{cid}/room", json={"area_id": None}).status_code == 200
+    with world.app.state.db.connection(mode="read") as conn:
+        assert {r[0] for r in conn.execute("SELECT camera_id FROM camera_rooms")} == {cam["id"], other["id"]}
+    assert world.c.delete(f"{API}/cameras/standalone/{cam['id']}").status_code == 200
+    with world.app.state.db.connection(mode="read") as conn:
+        assert {r[0] for r in conn.execute("SELECT camera_id FROM camera_rooms")} == {other["id"]}, "only the removed camera's room"
 
 
 def test_a_camera_without_a_recorder_is_offered_to_the_area_camera_cards(world):

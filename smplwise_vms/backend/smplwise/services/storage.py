@@ -14,6 +14,7 @@ import logging
 
 from ..config import Settings
 from ..db import unlocked
+from ..sysnote import note
 from ..test_reset import register_reset
 from .settings_store import setting_value
 from . import nvr, recordings
@@ -35,11 +36,8 @@ MODE_LABEL = {"CMR": "רציף", "MOTION": "תנועה", "ALARM": "התראה", 
 DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 LIMITS = {
     "writes": False,
-    "notes": [
-        "קריאה בלבד: אין format, אין RAID, אין מחיקת הקלטות ואין שינוי quota מתוך המערכת.",
-        "שינוי מצב הקלטה, pre/post או quota דורש תמיכה מוכחת ב־ISAPI של הדגם, diff, אישור ותוכנית חזרה (לא בפיילוט).",
-        "ISAPI ContentMgmt/Storage/quota ו־System/Video/inputs/…/overwrite מחזירים 403 ב־NVR של המעבדה (KNOWN_QUIRKS S9): מדיניות הדריסה אינה נקראת.",
-    ],
+    # I18N-SYSNOTES-2631: catalogue notes (their value is the Hebrew); GET /storage renders them in the reader's language
+    "notes": [note("storage.read_only"), note("storage.writes_need_proof"), note("storage.quota_403")],
 }
 
 _cache: dict[str, tuple[float, dict[str, Any]]] = {}

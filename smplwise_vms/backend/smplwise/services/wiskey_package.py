@@ -2,9 +2,19 @@
 (docs/wiskey/PACKAGE_CONTRACT_v1.md, docs/changes/WISKEY-PKG-2590.md).
 
 What this module does, and nothing more:
-- accepts a package from two sources: (a) the add-on's bundled folder (`/app/vendor/wiskey`, git-ignored and empty in the public
-  repository; the add-on build copies whatever is there), (b) an administrator's upload through the API, (c) the updates source
-  (services/wiskey_feed.py, WISKEY-FEED-2600: downloaded by Arx, then `accept`ed here with the signed index's word as `expect`);
+- accepts a package from three sources: (a) the add-on's bundle slot (WISKEY-BUNDLE-2631, owner decision 11.12: `/app/wiskey_bundled`,
+  from `smplwise_vms/wiskey_bundled/` - the notice and at most ONE signed `stable` package with its checksum line, tracked in the
+  public repository by the owner's permission; empty until WisKey delivers a signed stable package), (b) an administrator's upload
+  through the API, (c) the updates source (services/wiskey_feed.py, WISKEY-FEED-2600: downloaded by Arx, then `accept`ed here with
+  the signed index's word as `expect`);
+- the bundle slot is scanned at start-up and on every view (cached by the slot's file sizes and times) with the slot rules of
+  wiskey_package_verify.scan_bundle_slot and THIS module's `check` (the same verifier and pinned keys as an upload); its state
+  (none / included_newer / included_same / included_older / included_blocked / invalid) is in the view. Installing it is the
+  administrator's click on the same install route; with `wiskey.package.bundle.auto_install` on (default OFF) the start-up installs
+  an included NEWER version (a first install too) - never the same, an older or an invalid one. REVIEW-2630 M3: an automatic install
+  (the start-up's, the updates source's) needs every package rule checkable - while the Home Assistant version is unknown (HA sync has
+  not answered yet) or the bridge version is unknown it is "not yet" (nothing verified, installed or audited) and the start-up waits
+  for HA sync; the administrator's click keeps its rules (a version that is not known is not checked);
 - verifies every package with services/wiskey_package_verify.py (contract sections 2-4: paths, sizes, manifest, files, the ed25519
   signature with a PINNED key looked up by key_id, the key's optional `min_version` floor, the channel rule, acceptance) plus the
   Arx-side minimums (arx_min, bridge_min);
@@ -34,14 +44,16 @@ import shutil
 import sqlite3
 import stat
 import threading
+import time
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterator, Mapping
 
 from .. import __version__
+from ..audit import audit
 from ..config import Settings
-from ..db import get_setting, now_iso, set_setting
+from ..db import Database, get_setting, now_iso, set_setting
 from ..test_reset import register_reset
 from . import wiskey_package_verify as pv
 
@@ -49,6 +61,16 @@ log = logging.getLogger("smplwise.wiskey.package")
 
 DOMAIN = pv.DOMAIN
 LAB_KEY = "wiskey.package.lab_site"  # "on" = this installation is the lab (lab packages allowed); anything else = a customer site
+# WISKEY-BUNDLE-2631: "on" = the start-up installs an included NEWER WisKey (a first install too); anything else (default) = the
+# administrator's click only (lead decision 11.12: install stays one explicit click). Kept by the settings backup (`wiskey.package.`).
+BUNDLE_AUTO_KEY = "wiskey.package.bundle.auto_install"
+BUNDLE_STATES = ("none", "included_newer", "included_same", "included_older", "included_blocked", "invalid")
+# REVIEW-2630 M3: why an automatic install waits ("not yet": no install, no verification for it, no audit row)
+AUTO_WAIT_CODES = ("ha_version_unknown", "bridge_version_unknown")
+VERSION_POLL_S = 5.0  # the start-up looks this often whether HA sync has told the Home Assistant version yet
+BUNDLE_VERSION_WAIT_S: float | None = None  # how long the start-up waits for it (None = until HA sync has connected)
+SLEEP: Callable[[float], None] = time.sleep  # test seam
+RID = "wiskey.package"
 KEEP_PACKAGES = 3
 KEEP_BACKUPS = 3
 STAGING_PREFIX = ".wiskey-arx-staging-"
@@ -64,7 +86,7 @@ EXTRA_FLOORS: dict[str, str] = {}
 EXTRACT_HOOK: Callable[[int, str], None] | None = None
 
 _lock = threading.Lock()
-_BUNDLED_CACHE: dict[str, tuple[tuple[int, int], dict[str, Any]]] = {}  # path -> ((size, mtime_ns), verdict)
+_BUNDLED_CACHE: dict[str, tuple[tuple[Any, ...], pv.BundleScan]] = {}  # slot|lab -> (the slot's names, sizes and times, the scan)
 
 
 def _reset() -> None:
@@ -107,14 +129,15 @@ def incoming_dir(settings: Settings) -> Path:
     return data_root(settings) / "incoming"
 
 
-def vendor_dir() -> Path | None:
-    """The bundled packages: SW_WISKEY_VENDOR_DIR, the add-on image copy, or the repository checkout (development)."""
-    env = os.environ.get("SW_WISKEY_VENDOR_DIR")
-    candidates = [Path(env)] if env else [Path("/app/vendor/wiskey")]
+def bundle_dir() -> Path | None:
+    """WISKEY-BUNDLE-2631: the bundle slot - SW_WISKEY_BUNDLE_DIR (SW_WISKEY_VENDOR_DIR, the 2.59 name, is still read), the add-on image
+    copy (/app/wiskey_bundled), or the repository checkout (smplwise_vms/wiskey_bundled, development). None when there is none."""
+    env = os.environ.get("SW_WISKEY_BUNDLE_DIR") or os.environ.get("SW_WISKEY_VENDOR_DIR")
+    candidates = [Path(env)] if env else [Path("/app/wiskey_bundled")]
     if not env:
         parents = Path(__file__).resolve().parents
         if len(parents) > 3:
-            candidates.append(parents[3] / "vendor" / "wiskey")  # smplwise_vms/vendor/wiskey in a checkout
+            candidates.append(parents[3] / "wiskey_bundled")  # smplwise_vms/wiskey_bundled in a checkout
     for c in candidates:
         if c.is_dir():
             return c
@@ -148,6 +171,18 @@ def set_lab_site(conn: sqlite3.Connection, value: bool) -> tuple[str, str]:
     before = "on" if lab_site(conn) else "off"
     after = "on" if value else "off"
     set_setting(conn, LAB_KEY, after)
+    return before, after
+
+
+def bundle_auto_install(conn: sqlite3.Connection) -> bool:
+    """WISKEY-BUNDLE-2631: only the exact string `on` is on; missing / anything else is OFF (the default)."""
+    return get_setting(conn, BUNDLE_AUTO_KEY) == "on"
+
+
+def set_bundle_auto_install(conn: sqlite3.Connection, value: bool) -> tuple[str, str]:
+    before = "on" if bundle_auto_install(conn) else "off"
+    after = "on" if value else "off"
+    set_setting(conn, BUNDLE_AUTO_KEY, after)
     return before, after
 
 
@@ -217,8 +252,11 @@ def _bridge_version() -> str | None:
     return bridge_install.read_version(src) if src else None
 
 
-def arx_findings(manifest: dict[str, Any]) -> list[pv.Finding]:
-    """The rules only Arx can check: this Arx release and its bridge are new enough, and the known Home Assistant version."""
+def arx_findings(manifest: dict[str, Any], *, automatic: bool = False) -> list[pv.Finding]:
+    """The rules only Arx can check: this Arx release and its bridge are new enough, and the known Home Assistant version.
+    `automatic` (REVIEW-2630 M3): an automatic install must not skip a rule - an unknown bridge or Home Assistant version is then a
+    refusal (`bridge_version_unknown`, `ha_version_unknown`). The callers ask `auto_wait_reason()` first, so this is the second line;
+    the administrator's click keeps the manual rule (a version that is not known is not checked)."""
     out: list[pv.Finding] = []
     arx_min = manifest.get("arx_min")
     if pv.semver_compare(__version__, arx_min) == -1:
@@ -226,17 +264,49 @@ def arx_findings(manifest: dict[str, Any]) -> list[pv.Finding]:
     bridge_min, bridge = manifest.get("bridge_min"), _bridge_version()
     if bridge and pv.semver_compare(bridge, bridge_min) == -1:
         out.append(pv.Finding("error", "bridge_too_old", f"needs bridge {bridge_min}, this Arx ships {bridge}"))
+    elif automatic and not bridge:
+        out.append(pv.Finding("error", "bridge_version_unknown", f"needs bridge {bridge_min}; the bridge version is not known"))
     ha_min, ha = _ha_key(manifest.get("ha_min")), _ha_key(_ha_version())
     if ha_min and ha and ha < ha_min:
         out.append(pv.Finding("error", "ha_too_old", f"needs Home Assistant {manifest.get('ha_min')}"))
+    elif automatic and ha is None:
+        out.append(pv.Finding("error", "ha_version_unknown", f"needs Home Assistant {manifest.get('ha_min')}; the version is not known yet"))
     return out
 
 
-def check(path: Path, *, site_is_lab: bool, file_name: str | None = None) -> pv.Result:
+def check(path: Path, *, site_is_lab: bool, file_name: str | None = None, automatic: bool = False) -> pv.Result:
     r = pv.verify(path, keys=pinned_keys(), file_name=file_name, site_is_lab=site_is_lab, min_versions=key_floors())
     if r.manifest is not None and r.signature_ok:
-        r.findings.extend(arx_findings(r.manifest))
+        r.findings.extend(arx_findings(r.manifest, automatic=automatic))
     return r
+
+
+def auto_wait_reason() -> str | None:
+    """REVIEW-2630 M3: None when an automatic install can check every rule now; else why it waits (AUTO_WAIT_CODES). The Home Assistant
+    version is known once HA sync connected (ha_sync.STATE.ha_version, set at the first connect); the bridge version is the one this
+    image ships (it does not appear later). Cheap: no package is read."""
+    if _ha_key(_ha_version()) is None:
+        return "ha_version_unknown"
+    if not _bridge_version():
+        return "bridge_version_unknown"
+    return None
+
+
+def _await_versions(wait_s: float | None) -> str | None:
+    """Wait until auto_wait_reason() is None, polling every VERSION_POLL_S; give up after `wait_s` (None = no limit). An unknown bridge
+    version is answered at once (no wait can change it)."""
+    deadline = None if wait_s is None else time.monotonic() + wait_s
+    logged = False
+    while True:
+        reason = auto_wait_reason()
+        if reason is None or reason == "bridge_version_unknown":
+            return reason
+        if deadline is not None and time.monotonic() >= deadline:
+            return reason
+        if not logged:
+            log.info("WisKey: the automatic installation waits until the Home Assistant version is known")
+            logged = True
+        SLEEP(VERSION_POLL_S)
 
 
 def _findings(r: pv.Result) -> list[dict[str, str]]:
@@ -385,34 +455,147 @@ def receive_upload(settings: Settings, stream: Any, *, site_is_lab: bool) -> dic
         tmp.unlink(missing_ok=True)
 
 
-# ---------------------------------------------------------------- the bundled folder
+# ---------------------------------------------------------------- the bundle slot (WISKEY-BUNDLE-2631)
+
+def _slot_stamp(d: Path) -> tuple[Any, ...] | None:
+    """The slot's names, kinds, sizes and change times: the scan is reused while it is the same (a 40 MB zip is not re-hashed per view)."""
+    try:
+        rows = []
+        for e in os.scandir(d):
+            st = e.stat(follow_symlinks=False)
+            rows.append((e.name, stat.S_IFMT(st.st_mode), st.st_size, st.st_mtime_ns))
+    except OSError:
+        return None
+    return tuple(sorted(rows))
+
+
+def bundle_scan(*, site_is_lab: bool) -> pv.BundleScan:
+    """The bundle slot with every rule (wiskey_package_verify.scan_bundle_slot) and the package judged by `check` - the SAME verifier,
+    pinned keys, key floors and Arx minimums as an upload. Discovered on demand (every view) and at start-up; cached by the slot's stamp."""
+    d = bundle_dir()
+    if d is None:
+        return pv.BundleScan("none")
+    stamp = _slot_stamp(d)
+    key = f"{d}|{int(site_is_lab)}"
+    hit = _BUNDLED_CACHE.get(key)
+    if hit is not None and stamp is not None and hit[0] == stamp:
+        return hit[1]
+    scan = pv.scan_bundle_slot(d, verify_package=lambda p, name: check(p, site_is_lab=site_is_lab, file_name=name))
+    if stamp is not None:
+        if len(_BUNDLED_CACHE) > 16:
+            _BUNDLED_CACHE.clear()
+        _BUNDLED_CACHE[key] = (stamp, scan)
+    return scan
+
 
 def bundled(settings: Settings, *, site_is_lab: bool) -> list[dict[str, Any]]:
-    """Every `wiskey-ha-*.zip` of the bundled folder with its verdict (cached by size + mtime: a 40 MB zip is not re-hashed per view)."""
-    d = vendor_dir()
-    if d is None:
+    """The package file(s) of the bundle slot with their verdict: `ok` only when the whole slot is valid (one signed stable package with
+    its checksum line); every slot finding is in the `codes` of the row(s)."""
+    scan = bundle_scan(site_is_lab=site_is_lab)
+    d = bundle_dir()
+    if d is None or not scan.files:
         return []
+    ok = scan.state == "package"
     out = []
-    for p in sorted(d.glob("wiskey-ha-*.zip")):
-        try:
-            st = p.stat()
-        except OSError:
-            continue
-        stamp = (st.st_size, st.st_mtime_ns)
-        key = f"{p}|{int(site_is_lab)}"
-        hit = _BUNDLED_CACHE.get(key)
-        if hit and hit[0] == stamp:
-            out.append(hit[1])
-            continue
-        r = check(p, site_is_lab=site_is_lab, file_name=p.name)
-        verdict: dict[str, Any] = {"file": p.name, "ok": r.ok, "version": r.version, "codes": r.codes, "_path": str(p)}
-        if r.ok and r.manifest is not None:
-            verdict["package"] = summary(r.manifest, zip_sha256=r.zip_sha256 or "", size=r.zip_bytes, source="bundled", accepted_at=None)
-        if len(_BUNDLED_CACHE) > 64:
-            _BUNDLED_CACHE.clear()
-        _BUNDLED_CACHE[key] = (stamp, verdict)
-        out.append(verdict)
+    for name in scan.files:
+        row: dict[str, Any] = {"file": name, "ok": ok, "version": scan.version if name == scan.file else None, "codes": scan.codes,
+                               "_path": str(d / name)}
+        r = scan.result
+        if ok and r is not None and r.manifest is not None:
+            row["package"] = summary(r.manifest, zip_sha256=r.zip_sha256 or "", size=r.zip_bytes, source="bundled", accepted_at=None)
+        out.append(row)
     return out
+
+
+def bundle_view(scan: pv.BundleScan, installed: Mapping[str, Any], *, auto_install: bool) -> dict[str, Any]:
+    """The `bundle` part of the view: the one closed state (BUNDLE_STATES) of the included package against the installed WisKey.
+    `included_blocked`: a valid package, but the installed folder cannot be compared or replaced here (`blocked` says why)."""
+    present = installed.get("state") == "present"
+    view: dict[str, Any] = {"state": "none", "file": None, "version": None, "channel": None,
+                            "installed_version": installed.get("version") if present else None, "codes": [], "blocked": None,
+                            "auto_install": auto_install}
+    if scan.state == "none":
+        return view
+    view.update(file=scan.file, version=scan.version, channel=scan.channel)
+    if scan.state != "package":
+        return {**view, "state": "invalid", "codes": scan.codes}
+    st = installed.get("state")
+    order = pv.semver_compare(scan.version, installed.get("version")) if present else None
+    if st == "not_mapped":
+        blocked = "ha_config_not_mapped"
+    elif st in ("link", "not_a_folder"):
+        blocked = "installed_not_a_folder"
+    elif present and order is None:
+        blocked = "installed_version_unknown"
+    else:
+        blocked = None
+    if blocked:
+        return {**view, "state": "included_blocked", "blocked": blocked}
+    if st == "absent" or order == 1:
+        return {**view, "state": "included_newer"}
+    return {**view, "state": "included_same" if order == 0 else "included_older"}
+
+
+def _bundle_now(db: Database, settings: Settings) -> tuple[bool, bool, pv.BundleScan, dict[str, Any] | None]:
+    """(lab site, the automatic switch, the slot's scan, the bundle view - None while the slot holds no valid package)."""
+    with db.connection(mode="read", label="wiskey.bundle startup") as conn:
+        lab = lab_site(conn)
+        auto = bundle_auto_install(conn)
+    scan = bundle_scan(site_is_lab=lab)
+    if scan.state != "package":
+        return lab, auto, scan, None
+    return lab, auto, scan, bundle_view(scan, installed_view(settings, ha_config_dir()), auto_install=auto)
+
+
+def bundle_startup(db: Database, settings: Settings, *, wait_s: float | None = None) -> dict[str, Any] | None:
+    """At start-up: discover and verify the bundle slot (one log line; the scan is cached for the first view). With
+    `wiskey.package.bundle.auto_install` on, an included NEWER version is installed through the same `install` as the administrator's
+    click (verified again, backup, atomic swap, a restart asked for and never done); also a first install. Never the same, an older,
+    a blocked or an invalid one. Audited `wiskey.package.auto_installed` (allowed / denied), actor = the system. Returns the bundle view
+    (with `auto_result`) or None when the slot holds no package.
+
+    REVIEW-2630 M3: the start-up runs before HA sync has told the Home Assistant version, so `ha_min` could not be checked. The install
+    therefore waits (this is the add-on's own background thread) until the version is known - `wait_s` seconds, default
+    BUNDLE_VERSION_WAIT_S (None: until HA sync connected) - and then reads the switch, the slot and the installed WisKey again (the
+    administrator may have acted meanwhile). Still unknown after the wait, or an unknown bridge version: `auto_result` is the reason
+    (AUTO_WAIT_CODES), nothing is installed, verified for it or audited. The install itself is `automatic`: it refuses a rule it cannot
+    check."""
+    lab, auto, scan, view = _bundle_now(db, settings)
+    if scan.state == "none":
+        return None
+    if view is None:
+        log.warning("WisKey: the package included in this release was refused (%s); it is not offered", ", ".join(scan.codes[:8]))
+        return {**bundle_view(scan, {}, auto_install=auto), "auto_result": None}
+    log.info("WisKey %s is included in this release (%s)", scan.version, view["state"])
+    if not auto or view["state"] != "included_newer":
+        return {**view, "auto_result": None}
+    reason = _await_versions(BUNDLE_VERSION_WAIT_S if wait_s is None else wait_s)
+    if reason is not None:
+        log.info("WisKey: the included %s is not installed automatically yet (%s)", scan.version, reason)
+        return {**view, "auto_result": reason}
+    lab, auto, scan, view = _bundle_now(db, settings)  # what changed while waiting
+    if view is None:
+        return {**bundle_view(scan, {}, auto_install=auto), "auto_result": None} if scan.state != "none" else None
+    if not auto or view["state"] != "included_newer":
+        return {**view, "auto_result": None}
+    version = scan.version or ""
+    details: dict[str, Any] = {"version": version, "from_version": view["installed_version"], "trigger": "bundle_startup", "source": "bundled"}
+    try:
+        out = install(settings, version, site_is_lab=lab, automatic=True)
+    except PackageRefused as exc:
+        codes = sorted({f.get("code", "") for f in exc.findings if f.get("level") == "error"})[:40]
+        _audit_system(db, "wiskey.package.auto_installed", "denied", exc.code, {**details, "codes": codes})
+        log.warning("WisKey: the automatic installation of the included %s was refused (%s)", version, exc.code)
+        return {**view, "auto_result": exc.code}
+    _audit_system(db, "wiskey.package.auto_installed", "allowed", None,
+                  {**details, "result": out["code"], "restart_needed": bool(out.get("restart_needed"))})
+    return {**view, "auto_result": out["code"]}
+
+
+def _audit_system(db: Database, action: str, decision: str, reason: str | None, details: dict[str, Any]) -> None:
+    with db.connection(label="wiskey.bundle audit") as conn:
+        audit(conn, actor=None, action=action, decision=decision, resource_type="installation", resource_id=RID, reason=reason,
+              details=details)
 
 
 # ---------------------------------------------------------------- the installed tree
@@ -420,6 +603,12 @@ def bundled(settings: Settings, *, site_is_lab: bool) -> list[dict[str, Any]]:
 def _installed_record(settings: Settings) -> dict[str, Any]:
     rec = _read_state(settings).get("installed")
     return rec if isinstance(rec, dict) else {}
+
+
+def installed_source(settings: Settings) -> str | None:
+    """Where the package installed by Arx came from (`bundled`, `upload`, `feed`), None when unknown (WISKEY-BUNDLE-2631: audit)."""
+    src = _installed_record(settings).get("source")
+    return src if src in ("bundled", "upload", "feed") else None
 
 
 def _tree_rows(target: Path) -> dict[str, tuple[str, int]] | None:
@@ -605,27 +794,32 @@ def _find(settings: Settings, version: str, *, site_is_lab: bool) -> dict[str, A
     for row in _stored(settings):
         if row["version"] == version:
             return row
-    for b in bundled(settings, site_is_lab=site_is_lab):
-        if b.get("version") == version and b.get("ok"):
-            return {"version": version, "_zip": Path(b["_path"]), "_bundled": True, "source": "bundled"}
+    scan = bundle_scan(site_is_lab=site_is_lab)
+    d = bundle_dir()
+    if d is not None and scan.file is not None and scan.version == version:
+        if scan.state != "package":  # WISKEY-BUNDLE-2631: an invalid slot is never installed - refused with its reasons
+            raise PackageRefused("bundle_invalid", 422, [f.as_dict() for f in scan.errors][:200], version)
+        return {"version": version, "_zip": d / scan.file, "_bundled": True, "source": "bundled"}
     raise PackageRefused("package_not_found", 404, version=version)
 
 
-def install(settings: Settings, version: str, *, site_is_lab: bool, allow_downgrade: bool = False) -> dict[str, Any]:
+def install(settings: Settings, version: str, *, site_is_lab: bool, allow_downgrade: bool = False, automatic: bool = False) -> dict[str, Any]:
     """Install a stored (or bundled) package. Raises PackageRefused with a closed code; returns the result (`installed` |
-    `already_installed`). Never restarts Home Assistant."""
+    `already_installed`). Never restarts Home Assistant. `automatic` (the start-up's / the updates source's own install, REVIEW-2630
+    M3): an unknown Home Assistant or bridge version refuses instead of leaving its rule unchecked."""
     with _busy():
         try:
-            return _install(settings, version, site_is_lab=site_is_lab, allow_downgrade=allow_downgrade)
+            return _install(settings, version, site_is_lab=site_is_lab, allow_downgrade=allow_downgrade, automatic=automatic)
         except PackageRefused as exc:
             _result(settings, "install", False, exc.code, exc.version or version, exc.findings)
             raise
 
 
-def _install(settings: Settings, version: str, *, site_is_lab: bool, allow_downgrade: bool) -> dict[str, Any]:
+def _install(settings: Settings, version: str, *, site_is_lab: bool, allow_downgrade: bool, automatic: bool = False) -> dict[str, Any]:
     row = _find(settings, version, site_is_lab=site_is_lab)
     zpath = Path(row["_zip"])
-    r = check(zpath, site_is_lab=site_is_lab, file_name=zpath.name)  # again: the stored file and the site's channel may have changed
+    # again: the stored file and the site's channel may have changed
+    r = check(zpath, site_is_lab=site_is_lab, file_name=zpath.name, automatic=automatic)
     if not r.ok or r.manifest is None:
         raise PackageRefused("package_refused", 422, _findings(r), version)
     if row.get("_bundled"):
@@ -746,7 +940,8 @@ def acknowledge_restart(settings: Settings) -> bool:
 
 # ---------------------------------------------------------------- the view
 
-def status(settings: Settings, *, site_is_lab: bool) -> dict[str, Any]:
+def status(settings: Settings, *, site_is_lab: bool, bundle_auto: bool = False) -> dict[str, Any]:
+    """The view. `bundle_auto`: the `wiskey.package.bundle.auto_install` switch (the router reads it; shown in `bundle`)."""
     cfg = ha_config_dir()
     if cfg is not None:
         _sweep_quiet(cfg)
@@ -786,6 +981,7 @@ def status(settings: Settings, *, site_is_lab: bool) -> dict[str, Any]:
         "installed": installed,
         "packages": packages,
         "bundled": bundle_rows,
+        "bundle": bundle_view(bundle_scan(site_is_lab=site_is_lab), installed, auto_install=bundle_auto),
         "backups": [{"version": b["version"], "at": b["at"]} for b in _backups(settings)],
         "restart_needed": bool(doc.get("restart_needed")),
         "restart_since": doc.get("restart_since") if doc.get("restart_needed") else None,

@@ -2,7 +2,7 @@ import { test, expect, type Page, type TestInfo } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { ADMIN, GOOD, OPERATOR, OTHER, installDiscovery, newDiscoveryMock, openApp, type DiscoveryMock } from './camera-discovery-mocks';
+import { ADMIN, CONFIG_ONLY, GOOD, OPERATOR, OTHER, installDiscovery, newDiscoveryMock, openApp, type DiscoveryMock } from './camera-discovery-mocks';
 
 // ONVIF-UI-2500: "חיפוש מצלמות ברשת" on the NVR settings page (הגדרות › אבטחה › NVR › מצלמות ללא מקליט) against a MOCKED backend
 // (tests/camera-discovery-mocks.ts - routers/camera_discovery.py's shapes; no device, NVR or go2rtc). Desktop 1440 and phone 390:
@@ -127,6 +127,17 @@ test.describe('ONVIF-UI-2500 camera discovery', () => {
     await expect(page.locator('[data-discovery-off]')).toBeVisible();
     await expect(page.locator('[data-discovery-open]')).toHaveCount(0);
     await expect(page.locator('[data-standalone-add]')).toBeVisible(); // adding by hand stays
+  });
+
+  test('review 2630 L6: system.configure without sources.configure lists the cameras but offers no adding', async ({ page }) => {
+    const cfg = newDiscoveryMock({ perms: CONFIG_ONLY });
+    await installDiscovery(page, cfg);
+    await openApp(page, NVR);
+    await expect(page.locator('[data-standalone-cameras]')).toBeVisible();
+    await page.waitForTimeout(1500);
+    await expect(page.locator('[data-standalone-add]')).toHaveCount(0);
+    await expect(page.locator('[data-discovery-open]')).toHaveCount(0);
+    expect(cfg.hits.filter((h) => h.includes('cameras/discovery'))).toEqual([]); // not even asked
   });
 
   test('the whole flow: scan, identify with one password, add with names and areas', async ({ page }, info) => {

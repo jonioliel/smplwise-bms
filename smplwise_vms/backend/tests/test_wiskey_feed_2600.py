@@ -34,6 +34,7 @@ OTHER = "https://objects.example.test"
 LICENSE = "test-license-0123456789-abcdefWXYZ"  # a made-up test value
 API = "/api/v1/wiskey/package/feed"
 PUBLIC_IP = "93.184.216.34"  # the public address the partner webhook tests use (tests/test_partner_api_113.py); never a lab or site one
+HA_NOW = "2026.12.0"  # a known Home Assistant new enough for the synthetic packages (ha_min 2026.11.0)
 
 
 @pytest.fixture(autouse=True)
@@ -460,7 +461,8 @@ def test_with_automatic_download_off_the_package_is_only_offered(env):
     assert run(env, download_version="9.9.9")["code"] == "not_offered"
 
 
-def test_automatic_installation_upgrades_an_installed_wiskey_only_when_switched_on(env):
+def test_automatic_installation_upgrades_an_installed_wiskey_only_when_switched_on(env, monkeypatch):
+    P.pin_ha_version(monkeypatch, HA_NOW)  # REVIEW-2630 M3: an automatic install needs a known Home Assistant version
     first = pkg(env, "2.0.0")
     wp.accept(env["settings"], first, site_is_lab=False, source="upload")
     wp.install(env["settings"], "2.0.0", site_is_lab=False)
@@ -476,6 +478,136 @@ def test_automatic_installation_upgrades_an_installed_wiskey_only_when_switched_
     st = wp.status(env["settings"], site_is_lab=False)
     assert st["restart_needed"] is True and st["backups"][0]["version"] == "2.0.0", "the same install: backup + restart notice"
     assert [r["details"].get("from_version") for r in audit_rows(env, "wiskey.feed.auto_installed")] == ["2.0.0"]
+
+
+def _installed_by_hand(env: dict[str, Any], version: str = "2.0.0") -> None:
+    """An installed WisKey (uploaded and installed by the administrator; the restart acknowledged)."""
+    wp.accept(env["settings"], pkg(env, version), site_is_lab=False, source="upload")
+    wp.install(env["settings"], version, site_is_lab=False)
+    wp.acknowledge_restart(env["settings"])
+
+
+def test_m3_an_automatic_install_waits_for_the_home_assistant_version_and_runs_once_it_is_known(env, monkeypatch):
+    """REVIEW-2630 M3: a check that runs before HA sync has answered (the first one, 2 minutes after start-up) downloads, but the
+    automatic install is "not yet": nothing verified for an install, no denied audit row. The next minute's tick runs ONE check as
+    soon as the version is known, and that check installs."""
+    _installed_by_hand(env)
+    set_cfg(env, auto_install=True)
+    feed = env["feed"]
+    feed.publish("stable", [offer(feed, pkg(env, "2.0.1"))])
+    assert run(env, "schedule")["code"] == "downloaded" and wp.read_installed_version(env["target"]) == "2.0.0"
+    assert audit_rows(env, "wiskey.feed.auto_installed") == [], "not yet: no denied row"
+    assert wp.status(env["settings"], site_is_lab=False)["last_result"]["action"] == "download", "no install was tried"
+    assert wf.read_state(env["settings"])["auto_wait"] == {"version": "2.0.1", "reason": "ha_version_unknown"}
+    n = len(feed.requests)
+    assert wf.tick(env["db"], env["settings"]) is None and len(feed.requests) == n, "still unknown: nothing runs"
+    P.pin_ha_version(monkeypatch, HA_NOW)  # HA sync connected
+    assert wf.tick(env["db"], env["settings"]) == {"code": "installed", "http_status": None, "version": "2.0.1"}
+    assert wp.read_installed_version(env["target"]) == "2.0.1"
+    rows = audit_rows(env, "wiskey.feed.auto_installed")
+    assert [(r["decision"], r["details"]["trigger"]) for r in rows] == [("allowed", "versions_known")]
+    assert wf.read_state(env["settings"]).get("auto_wait") is None
+    n = len(feed.requests)
+    assert wf.tick(env["db"], env["settings"]) is None and len(feed.requests) == n, "one check, not a loop"
+
+
+def test_m3_an_unknown_bridge_version_holds_the_automatic_install_without_a_retry_loop(env, monkeypatch):
+    _installed_by_hand(env)
+    set_cfg(env, auto_install=True)
+    P.pin_ha_version(monkeypatch, HA_NOW)
+    monkeypatch.setattr(wp, "_bridge_version", lambda: None)
+    feed = env["feed"]
+    feed.publish("stable", [offer(feed, pkg(env, "2.0.1"))])
+    assert run(env, "schedule")["code"] == "downloaded" and wp.read_installed_version(env["target"]) == "2.0.0"
+    assert wf.read_state(env["settings"])["auto_wait"] == {"version": "2.0.1", "reason": "bridge_version_unknown"}
+    n = len(feed.requests)
+    assert wf.tick(env["db"], env["settings"]) is None and len(feed.requests) == n
+    assert audit_rows(env, "wiskey.feed.auto_installed") == []
+
+
+def test_m3_the_administrators_install_is_not_held_back_by_an_unknown_version(env):
+    """The click keeps its rules: an unknown Home Assistant version is not checked (as in 2.59 / 2.63)."""
+    _installed_by_hand(env)
+    set_cfg(env, auto_install=True)
+    feed = env["feed"]
+    feed.publish("stable", [offer(feed, pkg(env, "2.0.1"))])
+    assert run(env, install=True)["code"] == "installed" and wp.read_installed_version(env["target"]) == "2.0.1"
+    assert [r["decision"] for r in audit_rows(env, "wiskey.feed.installed")] == ["allowed"]
+
+
+def _spy_checks(monkeypatch) -> list[int]:
+    calls: list[int] = []
+    real = wp.check
+    monkeypatch.setattr(wp, "check", lambda *a, **k: calls.append(1) or real(*a, **k))
+    return calls
+
+
+def test_l7_a_refused_automatic_install_is_not_tried_again_until_something_relevant_changes(env, monkeypatch):
+    """REVIEW-2630 L7: a stored newer package whose automatic install is refused is remembered per (version, sha256, reason) with
+    what the decision depended on (Arx, Home Assistant and bridge versions, the installed WisKey, the lab mark); the following
+    scheduled checks do not verify the zip again and write no further denied row until one of those changes, the feed's settings
+    change, or a new package comes. The administrator's click always tries."""
+    _installed_by_hand(env)  # 2.0.0; Home Assistant not known yet
+    set_cfg(env, auto_install=True)
+    feed = env["feed"]
+    feed.publish("stable", [offer(feed, pkg(env, "2.0.1", ha_min="2027.1.0"))])
+    assert run(env, "schedule")["code"] == "downloaded"  # stored; its install waits for the version (M3)
+    P.pin_ha_version(monkeypatch, HA_NOW)  # HA sync connected: 2026.12.0 is older than 2.0.1 needs
+    assert wf.tick(env["db"], env["settings"])["code"] == "downloaded"
+    rows = audit_rows(env, "wiskey.feed.auto_installed")
+    assert [(r["decision"], r["reason"], r["details"]["codes"]) for r in rows] == [("denied", "package_refused", ["ha_too_old"])]
+    memo = wf.read_state(env["settings"])["auto_refused"]
+    assert (memo["version"], memo["code"], memo["context"]["ha"]) == ("2.0.1", "package_refused", HA_NOW)
+    checks = _spy_checks(monkeypatch)
+    for _ in range(3):
+        assert run(env, "schedule")["code"] == "downloaded"
+    assert checks == [] and len(audit_rows(env, "wiskey.feed.auto_installed")) == 1, "no re-verification, no new denied row"
+    # a setting of the source changed: one more try (refused again, remembered again)
+    set_cfg(env, interval_h=6)
+    assert run(env, "schedule")["code"] == "downloaded" and len(checks) == 1
+    assert run(env, "schedule")["code"] == "downloaded" and len(checks) == 1
+    # another bridge (an Arx update): one more try
+    monkeypatch.setattr(wp, "_bridge_version", lambda: "9.9.9")
+    assert run(env, "schedule")["code"] == "downloaded" and len(checks) == 2
+    assert run(env, "schedule")["code"] == "downloaded" and len(checks) == 2
+    assert [r["decision"] for r in audit_rows(env, "wiskey.feed.auto_installed")] == ["denied"] * 3
+    # the administrator's click is never held back by the memory
+    assert run(env, install=True)["code"] == "install_refused" and len(checks) == 3
+    # Home Assistant was upgraded: installed, and the memory is gone
+    P.pin_ha_version(monkeypatch, "2027.1.2")
+    assert run(env, "schedule")["code"] == "installed" and wp.read_installed_version(env["target"]) == "2.0.1"
+    assert "auto_refused" not in wf.read_state(env["settings"])
+    assert [r["decision"] for r in audit_rows(env, "wiskey.feed.auto_installed")] == ["denied"] * 3 + ["allowed"]
+
+
+def test_l7_a_new_package_is_tried_even_while_an_older_refusal_is_remembered(env, monkeypatch):
+    _installed_by_hand(env)
+    set_cfg(env, auto_install=True)
+    feed = env["feed"]
+    refused = offer(feed, pkg(env, "2.0.1", ha_min="2027.1.0"))
+    feed.publish("stable", [refused])
+    run(env, "schedule")
+    P.pin_ha_version(monkeypatch, HA_NOW)
+    wf.tick(env["db"], env["settings"])
+    assert wf.read_state(env["settings"])["auto_refused"]["version"] == "2.0.1"
+    feed.publish("stable", [refused, offer(feed, pkg(env, "2.0.2"))], sequence=2)
+    assert run(env, "schedule")["code"] == "installed" and wp.read_installed_version(env["target"]) == "2.0.2"
+
+
+def test_l7_a_transient_failure_of_an_automatic_install_is_not_remembered(env, monkeypatch):
+    """A disk or busy failure is not a verdict on the package: the next scheduled check tries again."""
+    P.pin_ha_version(monkeypatch, HA_NOW)
+    _installed_by_hand(env)
+    set_cfg(env, auto_install=True)
+    monkeypatch.setattr(wp, "EXTRACT_HOOK", lambda i, rel: (_ for _ in ()).throw(OSError("disk full (synthetic)")))
+    feed = env["feed"]
+    feed.publish("stable", [offer(feed, pkg(env, "2.0.1"))])
+    assert run(env, "schedule")["code"] == "downloaded"
+    assert run(env, "schedule")["code"] == "downloaded"
+    assert [r["reason"] for r in audit_rows(env, "wiskey.feed.auto_installed")] == ["extract_failed", "extract_failed"]
+    assert "auto_refused" not in wf.read_state(env["settings"])
+    monkeypatch.setattr(wp, "EXTRACT_HOOK", None)
+    assert run(env, "schedule")["code"] == "installed"
 
 
 # ================================================================ settings, secrets, the scheduler

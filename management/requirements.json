@@ -17465,6 +17465,38 @@
     ]
   },
   {
+    "id": "R-I18N-SYSNOTES-2631-1",
+    "title": "Remaining system notes translation",
+    "statement": "The remaining system notes in the reader's language, as scoped in the change note docs/changes/I18N-SYSNOTES-2631.md: the AKUVOX-UNLOCK door answer notes, the bill notes (stored as text_he + text_i18n in the sealed snapshot, shown per reader outside it) and the notes computed per request; ratchet 46 -> 15. Target: the next train after 2.63.0.",
+    "task_ids": [
+      "I18N-SYSNOTES-2631"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-I18N-SYSNOTES-2631-1"
+    ]
+  },
+  {
+    "id": "R-I18N-FOLLOWUP-2632-1",
+    "title": "System notes follow-up translation",
+    "statement": "The follow-ups of I18N-SYSNOTES-2631 in the reader's language, as scoped in the change note docs/changes/I18N-FOLLOWUP-2632.md: the bell notification params (bell family, place included), the two work-mobile notices through the tickets display-name layer, the correlation links' labels / notes and the correlation / route policies; Hebrew readers and stored rows keep the old bytes; ratchet 15 -> 4. Target: the train that takes I18N-SYSNOTES-2631.",
+    "task_ids": [
+      "I18N-FOLLOWUP-2632"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-I18N-FOLLOWUP-2632-1"
+    ]
+  },
+  {
     "id": "R-RECORDER-ALERT-LINK-2630-1",
     "title": "Recorder alert link (2.63.0 row)",
     "statement": "The recorder alert link, as scoped in the change note docs/changes/RECORDER-ALERT-LINK-2630.md; target 2.63.0.",
@@ -17510,6 +17542,198 @@
     "status": "PLANNED",
     "test_ids": [
       "AT-RELEASE-2630-ALL-1"
+    ]
+  },
+  {
+    "id": "R-HA-TOKEN-ROTATION-2631-1",
+    "title": "Store the refresh token HA returns on a refresh (HA 2027.1, core#195110) - 2.63.x row",
+    "statement": "When the sign-in service answers a refresh with refresh_token, the remote channel stores it in place of the old one in the same write as the access token (same storage, same protections), keeps working when no refresh_token comes back (HA up to 2026.12), never logs it, loses no newer token to concurrent refreshes (one page, several tabs, the WisKey frame) and never drops the session silently when the write fails - as scoped in docs/changes/HA-TOKEN-ROTATION-2631.md.",
+    "task_ids": [
+      "HA-TOKEN-ROTATION-2631"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-HA-TOKEN-ROTATION-2631-1"
+    ]
+  },
+  {
+    "id": "R-SMALL-FIXES-2631-1",
+    "title": "Small fixes after 2.63.0: the automation device test marks a door by its shared level, demo mode seeds the cameras' rooms, the GATE-MEM runner self-test step",
+    "statement": "The automation / schedule device test (<kav-device-test>) marks a door step by the shared door level (api/door-result.ts): the check mark and success colour only for completed / accepted, `received` neutral (door icon, plain ring), an unknown outcome amber and never done, a failed lock.unlock worded like every door surface; demo mode (services/demo_mode.py) seeds each dataset's rooms (the example's home-platform floors linked to the demo floors, the rooms as its areas, each listed camera's room as a manual camera_rooms row) only on the demo file, idempotent, none in the real database; GATE-MEM-2630 section 7 runs the two self-tests that need the checkout from there; target after 2.63.0; change note docs/changes/SMALL-FIXES-2631.md.",
+    "task_ids": [
+      "SMALL-FIXES-2631"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SMALL-FIXES-2631-1"
+    ]
+  },
+  {
+    "id": "R-CAMWALL-FOLLOWUP-2631-1",
+    "title": "The camera wall's follow-ups: the room control in the camera's settings drawer, the kiosk's room address, demo rooms, dead CSS",
+    "statement": "An administrator (sources.configure) sets a camera's room in its settings drawer (the camera's floor's rooms first, the other rooms, \"no room\", or back to automatic) through PUT / DELETE /cameras/{id}/room, optimistic with a rollback and its reason on an error, the wall's tree following; a viewer without the permission sees no control; a kiosk address with a room (room::<R> / room:<F>:<R>) shows the wall's cameras of that room from the camera list's own floors and rooms, names it in the title and says so when it is gone; the demo wall shows floors and rooms in its area tree / dropdown / phone picker; dead rules of live-camera-css.ts removed with no visual change; target after 2.63.0; change note docs/changes/CAMWALL-FOLLOWUP-2631.md.",
+    "task_ids": [
+      "CAMWALL-FOLLOWUP-2631"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-CAMWALL-FOLLOWUP-2631-1"
+    ]
+  },
+  {
+    "id": "R-REVIEW-FIXES-2631-1",
+    "title": "Fixes for the 2.63.0 senior review (M1, M2, M4, L1-L6)",
+    "statement": "The 2.63.0 review findings M1, M2, M4 and L1-L6 fixed test-first, one commit per finding, as recorded in the change note docs/changes/REVIEW-FIXES-2631.md; target the 2.63.x train.",
+    "task_ids": [
+      "REVIEW-FIXES-2631"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-REVIEW-FIXES-2631-1"
+    ]
+  },
+  {
+    "id": "R-WISKEY-BUNDLE-2631-1",
+    "title": "WisKey signed package included in the add-on (2.63.0 row)",
+    "statement": "A signed stable WisKey package included in the add-on (bundle slot smplwise_vms/wiskey_bundled/) is verified with the same pinned key and verifier as a manual upload, reported against the installed WisKey, installed only through the existing install route (or at start-up when the default-off setting is on and it is newer), never when invalid and never as an automatic downgrade; as scoped in docs/changes/WISKEY-BUNDLE-2631.md; target 2.63.0.",
+    "task_ids": [
+      "WISKEY-BUNDLE-2631"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-WISKEY-BUNDLE-2631-1"
+    ]
+  },
+  {
+    "id": "R-RELEASE-2631-ALL-1",
+    "title": "RELEASE-2631-ALL - the 2.63.1 combined release (2.63.0 plus the 2.63.1 rows)",
+    "statement": "The 2.63.1 train (cut from release/2630-all, the 2.63.0 train) passes ONE full release gate with targeted re-runs; it is tagged, pushed and installed only after the owner's approval (2.63.1 publishing is not approved).",
+    "task_ids": [
+      "RELEASE-2631-ALL"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RELEASE-2631-ALL-1"
+    ]
+  },
+  {
+    "id": "R-HEADER-ORDER-WARMUP-2631-1",
+    "title": "HEADER-ORDER-WARMUP-2631 - the header-order wall M3 frame check on the production build; its gate quarantine entry removed once green there",
+    "statement": "evidence-header-order-2620.spec.ts runs in the gate's preview lane on the production build (moved there on the 2.63.0 train, fix/2630r2 ad954a856); when the spec is green there, the gate2_quarantine.json entry 'evidence-header-order-2620.spec.ts:432 [desktop] wall /live/wall 1100 ltr:' (ticket HEADER-ORDER-WARMUP-2631, expires 2026-12-18) is removed with gate_quarantine.py remove (kept in history) in the 2.63.1 train, and the 2.63.1 gate passes without it. The 2-frame title seen only on the Vite dev server stays a product question, not a gate failure.",
+    "task_ids": [
+      "HEADER-ORDER-WARMUP-2631"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-HEADER-ORDER-WARMUP-2631-1"
+    ]
+  },
+  {
+    "id": "R-PIXEL-NOTICE-DARK-2631-1",
+    "title": "PIXEL-NOTICE-DARK-2631 - the 'wall notice board, all dark' pixel shot (41 px over a 40 px limit under pool load): find the unstable pixels, fix the cause or the mask",
+    "statement": "pixel-home-next-2500.spec.ts:62 [desktop] 'wall notice board, all dark' (quarantined until 2026-12-18) is explained by its diff images captured on the runner under load; the cause (a paint that is not settled at the shot, an animation, a clock-dependent area) is fixed, or the unstable area masked with the evidence recorded; maxDiffPixels is not raised without that evidence; the quarantine entry is removed once the shot is green in a full gate.",
+    "task_ids": [
+      "PIXEL-NOTICE-DARK-2631"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-PIXEL-NOTICE-DARK-2631-1"
+    ]
+  },
+  {
+    "id": "R-BULK-REBOOT-2631-1",
+    "title": "Reboot all cameras of a recorder and reboot the recorder (Hikvision; Provision-ISR recorder only)",
+    "statement": "GET /recorders/{id}/reboot reports what may be rebooted and why not; POST /recorders/{id}/reboot-cameras (nvr.camera.reboot, confirm true, the NVR writes switch on, one job per recorder) reboots every camera of a Hikvision recorder staggered on the server (default 4 at a time, 3 s apart) with an honest per-camera result (sent / refused / not sent / timeout / unknown), never retried, audited per request and per camera, stoppable; POST /recorders/{id}/reboot (nvr.system.reboot, typed RESTART, writes switch) reboots a Hikvision or Provision-ISR recorder once and is refused while a camera job runs; Provision camera reboot is reported unsupported (no per-channel command in the vendor API); camera / recorder offline alerts are held back for a bounded reboot window only; the NVR system card offers both buttons with confirmation, progress and results in Hebrew and English. Change note docs/changes/BULK-REBOOT-2631.md; target 2.63.1.",
+    "task_ids": [
+      "BULK-REBOOT-2631"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BULK-REBOOT-2631-1"
+    ]
+  },
+  {
+    "id": "R-GATE-FLAKES-2640-1",
+    "title": "Gate flakes: the repeat offenders of the 2.59-2.63 gates fixed at the cause (2.63.x row)",
+    "statement": "The top repeat offenders of the release gates 2590r1-2630r3 and the nightlies 27.11-12.12 are fixed at their cause, one commit each, test code only: the presence write-lock test no longer inherits UnifiedPush from an environment variable an earlier test leaked; the gate_speed plan test compares v1 and v2 under a pinned runner-sized memory budget; the tempreport audit check ignores the number's digits inside random ids; the Ink / Sign notice-board test waits for each turn to settle instead of 1.5 s; the dark notice-board pixel specs pin the performance tier so the PERF-2490 idle probe layer is never in the shot (also PIXEL-NOTICE-DARK-2631; 12 Linux baselines need the train's runner refresh). Table, causes, stress runs and what was not reproduced: docs/changes/GATE-FLAKES-2640.md; target the 2.63.x train.",
+    "task_ids": [
+      "GATE-FLAKES-2640"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-GATE-FLAKES-2640-1"
+    ]
+  },
+  {
+    "id": "R-AKUVOX-CONTRACT-2631-1",
+    "title": "Arx's reading of WisKey's Akuvox door-release answer aligned with WisKey's contract of 12.12: a missing relay sample neutral, the twelve pre-send codes worded",
+    "statement": "An Akuvox door-release success is green only as `completed` with both relay samples known and equal; a missing sample (`relay_returned_to_initial_state` null), WisKey's own `accepted` and `completed` beside a missing sample read the neutral `received` on every door surface (backend release_level, frontend doorLevel); samples known and different stay amber; `release_unconfirmed` stays unknown with no resend; all twelve pre-send refusal codes of WisKey's contract are refused with plain vendor-neutral Hebrew/English words (the four codes shared with the Hikvision release keep their status and code and get their own words on an Akuvox station; a Hikvision station keeps its text); a Hikvision `{accepted: true}` is unchanged; target the 2.63.1 train; change note docs/changes/AKUVOX-CONTRACT-2631.md.",
+    "task_ids": [
+      "AKUVOX-CONTRACT-2631"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-AKUVOX-CONTRACT-2631-1"
+    ]
+  },
+  {
+    "id": "R-CAMGEAR-2631-1",
+    "title": "CAMGEAR-2631 - the single-camera screen froze on Provision-ISR recorder cameras (gear, quality, day timeline): a recorder clock label is never used as a time zone",
+    "statement": "On the single-camera screen (CAMWALL-REDESIGN-2630) of a camera whose recording search answers a non-IANA zone label (Provision-ISR 'device:<POSIX TZ>'), the day is read and drawn, the gear opens the settings drawer, a dialog inside the drawer closes without closing the drawer (a9ce6df8a), 'More' changes the quality both ways, on desktop / tablet / phone and the 1920 form, for an administrator and a camera-only viewer, with no uncaught page error: knownZone() keeps only a zone Intl accepts (recording search, then the events answer's installation zone, else the screen's current zone).",
+    "task_ids": [
+      "CAMGEAR-2631"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-CAMGEAR-2631-1"
     ]
   }
 ]

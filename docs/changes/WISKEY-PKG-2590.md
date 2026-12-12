@@ -37,7 +37,8 @@ site_is_lab=...)` returns closed finding codes (`level`, `code`, `detail`); a pa
 ### Service - `smplwise_vms/backend/smplwise/services/wiskey_package.py` (new)
 
 - Sources: the add-on's bundled folder (`/app/vendor/wiskey/`, from `smplwise_vms/vendor/wiskey/`, git-ignored except its README) and
-  an administrator's upload (streamed to disk in chunks, stopped at the cap).
+  an administrator's upload (streamed to disk in chunks, stopped at the cap). (Superseded by WISKEY-BUNDLE-2631, owner decision 11.12:
+  the bundled source is now the tracked slot `smplwise_vms/wiskey_bundled/` -> `/app/wiskey_bundled/`; see that change note.)
 - Arx-side minimums on top of the verifier: `arx_min` against the running Arx version, `bridge_min` against the bridge in this add-on,
   `ha_min` against the known Home Assistant version (finding codes `arx_too_old`, `bridge_too_old`, `ha_too_old`).
 - Store: `<data>/wiskey/packages/<version>/` (zip + manifest + summary), the newest 3 by version kept, the installed one never pruned.
@@ -99,7 +100,8 @@ box (TRAIN-2590-CLEANUP: the 2.59 train's design-debt ratchet went up by 56 px l
   builder (`config_policy.classify_service`) - and neither admits the name; a test holds both, and that no bridge source names it.
 
 - `.gitignore`: `smplwise_vms/vendor/wiskey/*` (README kept). `scripts/release_check.py`: a release fails if anything under
-  `smplwise_vms/vendor/` other than the README is tracked. `Dockerfile`: `COPY vendor/ /app/vendor/`.
+  `smplwise_vms/vendor/` other than the README is tracked. `Dockerfile`: `COPY vendor/ /app/vendor/`. (Superseded by
+  WISKEY-BUNDLE-2631: the vendor folder is retired; the release check verifies the bundle slot instead.)
 - Pinned keys: `smplwise_vms/backend/smplwise/services/wiskey_package_keys.json` - one row, `key_id` `wiskey-2026-12` (public key,
   its PEM sha256, `pinned_at` 2026-12-08, `approved_by` owner). A further key or a revocation is a reviewed commit.
 

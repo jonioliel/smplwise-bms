@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, Query, Request
 
 from ..audit import audit
 from ..db import unlocked
+from ..i18n import localize_for
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn, settings_of
 from ..rbac import INSTALLATION, Principal, require
 from ..services import bundle_import, db_usage, events_ingest, recordings_usage, storage
@@ -33,7 +34,8 @@ def storage_report(request: Request, principal: Principal = Depends(current_prin
         from .recorders import recorder_settings
 
         recorder_settings(request, conn, recorder_id)
-    return {**storage.report(settings, conn, fresh=fresh, recorder_id=recorder_id), "local": bundle_import.local_usage(settings, conn)}
+    out = {**storage.report(settings, conn, fresh=fresh, recorder_id=recorder_id), "local": bundle_import.local_usage(settings, conn)}
+    return localize_for(conn, principal, out)  # I18N-SYSNOTES-2631: the limits' notes in the reader's language (the cached report is not changed)
 
 
 def local_state(settings: Any, conn: sqlite3.Connection) -> dict[str, Any]:

@@ -870,12 +870,19 @@ def test_keeps_three_packages_and_three_backups(site):
 
 
 def test_a_bundled_package_is_offered_and_installed(site):
+    """WISKEY-BUNDLE-2631 changed the bundled folder into the slot: ONE package with its checksum line (tests/test_wiskey_bundle_2631.py
+    has every slot rule); a second file makes the whole slot invalid and nothing of it is offered."""
     p = build(site["tmp"] / "vb", site["key"], "2.0.1-rc.20")
     (site["vendor"] / p.name).write_bytes(p.read_bytes())
+    (site["vendor"] / "CHECKSUMS.sha256").write_text(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n", encoding="ascii")
+    st = wp.status(site["settings"], site_is_lab=False)
+    assert [(b["file"], b["ok"]) for b in st["bundled"]] == [("wiskey-ha-2.0.1-rc.20.zip", True)]
+    assert st["packages"][0]["version"] == "2.0.1-rc.20" and st["packages"][0]["source"] == "bundled"
     (site["vendor"] / "wiskey-ha-9.9.9.zip").write_bytes(b"not a zip")
     st = wp.status(site["settings"], site_is_lab=False)
-    assert [(b["file"], b["ok"]) for b in st["bundled"]] == [("wiskey-ha-2.0.1-rc.20.zip", True), ("wiskey-ha-9.9.9.zip", False)]
-    assert st["packages"][0]["version"] == "2.0.1-rc.20" and st["packages"][0]["source"] == "bundled"
+    assert [(b["file"], b["ok"]) for b in st["bundled"]] == [("wiskey-ha-2.0.1-rc.20.zip", False), ("wiskey-ha-9.9.9.zip", False)]
+    assert st["packages"] == [] and st["bundle"]["state"] == "invalid" and "bundle_multiple_packages" in st["bundle"]["codes"]
+    (site["vendor"] / "wiskey-ha-9.9.9.zip").unlink()
     assert wp.install(site["settings"], "2.0.1-rc.20", site_is_lab=False)["code"] == "installed"
     assert wp.status(site["settings"], site_is_lab=False)["packages"][0]["accepted_at"], "installing stored it"
 
@@ -1047,7 +1054,13 @@ def test_the_verifier_core_is_standalone():
 
 
 def test_no_wiskey_package_or_key_is_tracked():
-    vendor = REPO / "smplwise_vms" / "vendor" / "wiskey"
-    assert sorted(p.name for p in vendor.iterdir() if not p.name.startswith(".")) in (["README.txt"], sorted(["README.txt", *[p.name for p in vendor.glob("*.zip")]]))
-    ignore = (REPO / ".gitignore").read_text(encoding="utf-8")
-    assert "smplwise_vms/vendor/wiskey/*" in ignore and "!smplwise_vms/vendor/wiskey/README.txt" in ignore
+    """WISKEY-BUNDLE-2631 (owner decision 11.12): a signed stable package may ship ONLY in the slot smplwise_vms/wiskey_bundled/ (its
+    notice + at most one package + its checksum line); the 2.59 vendor folder is retired and ignored; no key is ever in the slot."""
+    assert not (REPO / "smplwise_vms" / "vendor" / "wiskey" / "README.txt").exists()
+    slot = REPO / "smplwise_vms" / "wiskey_bundled"
+    names = sorted(p.name for p in slot.iterdir())
+    zips = [n for n in names if n.endswith(".zip")]
+    assert names == sorted(["NOTICE.txt", *zips, *(["CHECKSUMS.sha256"] if zips else [])]) and len(zips) <= 1, names
+    assert not [n for n in names if n.endswith((".pem", ".key", ".sig", ".json"))]
+    rules = [ln.strip() for ln in (REPO / ".gitignore").read_text(encoding="utf-8").splitlines() if ln.strip() and not ln.startswith("#")]
+    assert "smplwise_vms/vendor/" in rules and not [r for r in rules if "wiskey_bundled" in r], "the slot itself is tracked"

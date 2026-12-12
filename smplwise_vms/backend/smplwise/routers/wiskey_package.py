@@ -18,6 +18,11 @@ WISKEY-ONECLICK-2630, "install the latest" (docs/changes/WISKEY-ONECLICK-2630.md
 - POST /wiskey/package/feed/install-latest   one click: read the index, download the newest usable package when it is not stored
                                        yet, verify and install it (first install too; never a downgrade; never restarts HA)
 
+WISKEY-BUNDLE-2631, the WisKey package included in this release (docs/changes/WISKEY-BUNDLE-2631.md): its state is the view's
+`bundle`; installing it is `POST /wiskey/package/install {version}` above (the same route, checks, audit and restart rule as any
+package; an invalid slot is refused `bundle_invalid` with its findings).
+- PUT  /wiskey/package/bundle          `{auto_install: bool}`: install an included NEWER version at start-up by itself (default off)
+
 All need `system.configure` at the installation AND a system administrator (require_system_admin: audited refusal, and the step-up gate
 of a write route through require()). Every action and every refusal after the permission check is audited with closed codes only
 (version, zip sha256, finding codes)."""
@@ -59,6 +64,8 @@ _TEXT = {
     "swap_failed": "החלפת התיקייה נכשלה. הגרסה הקודמת נשארה כפי שהייתה.",
     "no_backup": "אין גיבוי של גרסה קודמת שאפשר לחזור אליו.",
     "rollback_not_safe": "החבילה המותקנת אינה מתירה חזרה לגרסת הגיבוי בלי אובדן נתונים.",
+    # WISKEY-BUNDLE-2631: the package included in this release
+    "bundle_invalid": "חבילת WisKey הכלולה בגרסה נדחתה בבדיקה ולא תותקן. הפרטים בכרטיס הגרסה.",
     # WISKEY-FEED-2600: the updates source
     "feed_busy": "בדיקה של מקור העדכונים כבר רצה. יש להמתין לסיומה.",
     "feed_url_invalid": "כתובת מקור העדכונים חייבת להיות כתובת https מלאה, בלי שם משתמש, פרמטרים או עוגן.",
@@ -82,6 +89,12 @@ class InstallIn(BaseModel):
 class SiteIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     lab: bool
+
+
+class BundleIn(BaseModel):
+    """WISKEY-BUNDLE-2631: whether the start-up installs an included newer WisKey by itself."""
+    model_config = ConfigDict(extra="forbid")
+    auto_install: bool
 
 
 def _admin(conn: sqlite3.Connection, principal: Principal, request: Request, action: str) -> None:
@@ -112,15 +125,20 @@ def _gate(request: Request, principal: Principal, action: str) -> bool:
         return wp.lab_site(conn)
 
 
-def _view(request: Request, lab: bool) -> dict[str, Any]:
-    return wp.status(request.app.state.settings, site_is_lab=lab)
+def _view(request: Request, lab: bool, conn: sqlite3.Connection | None = None) -> dict[str, Any]:
+    if conn is None:
+        with request.app.state.db.connection(mode="read", label="wiskey.package view") as c:
+            auto = wp.bundle_auto_install(c)
+    else:
+        auto = wp.bundle_auto_install(conn)
+    return wp.status(request.app.state.settings, site_is_lab=lab, bundle_auto=auto)
 
 
 @router.get(BASE, **wire(W.WiskeyPackageView))
 def get_package(request: Request, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """WISKEY-PKG-2590: installed WisKey version and integrity, available packages, backups, restart notice (system administrator)."""
     _admin(conn, principal, request, "settings.read")
-    return _view(request, wp.lab_site(conn))
+    return _view(request, wp.lab_site(conn), conn)
 
 
 @router.post(BASE + "/upload", **wire(W.WiskeyPackageView))
@@ -145,9 +163,10 @@ def install_package(body: InstallIn, request: Request, principal: Principal = De
         res = wp.install(request.app.state.settings, body.version, site_is_lab=lab, allow_downgrade=body.allow_downgrade)
     except wp.PackageRefused as exc:
         raise _refused(request, principal, "wiskey.package.installed", exc) from None
+    # WISKEY-BUNDLE-2631: where the installed package came from (bundled / upload / feed) - provenance in the same row
     _audit(request, principal, "wiskey.package.installed", "allowed",
            details={"version": res["version"], "from_version": res.get("from_version"), "result": res["code"],
-                    "allow_downgrade": body.allow_downgrade})
+                    "allow_downgrade": body.allow_downgrade, "source": wp.installed_source(request.app.state.settings)})
     return _view(request, lab)
 
 
@@ -173,6 +192,19 @@ def put_site(body: SiteIn, request: Request, principal: Principal = Depends(curr
         audit(conn, actor=principal, action="settings.changed", decision="allowed", resource_type="installation", resource_id=RID,
               request_id=_rid(request), details={"key": wp.LAB_KEY, "before": before, "after": after})
     return _view(request, body.lab)
+
+
+@router.put(BASE + "/bundle", **wire(W.WiskeyPackageView))
+def put_bundle(body: BundleIn, request: Request, principal: Principal = Depends(current_principal_ro)) -> dict[str, Any]:
+    """WISKEY-BUNDLE-2631: whether the start-up installs an included NEWER WisKey version by itself (default off; system administrator;
+    audited). Never a downgrade, never the same version, never an invalid package."""
+    with request.app.state.db.connection(label="wiskey.package.bundle") as conn:
+        _admin(conn, principal, request, "settings.changed")
+        before, after = wp.set_bundle_auto_install(conn, body.auto_install)
+        audit(conn, actor=principal, action="settings.changed", decision="allowed", resource_type="installation", resource_id=RID,
+              request_id=_rid(request), details={"key": wp.BUNDLE_AUTO_KEY, "before": before, "after": after})
+        lab = wp.lab_site(conn)
+    return _view(request, lab)
 
 
 @router.post(BASE + "/restart-done", **wire(W.WiskeyPackageView))

@@ -57,6 +57,18 @@ class WiskeyPackageBundled(ExactModel):
     codes: list[str]
 
 
+class WiskeyPackageBundle(ExactModel):
+    """WISKEY-BUNDLE-2631: the WisKey package included in this release (the add-on's bundle slot) against the installed one."""
+    state: str  # none | included_newer | included_same | included_older | included_blocked | invalid
+    file: str | None
+    version: str | None
+    channel: str | None
+    installed_version: str | None
+    codes: list[str]  # the closed finding codes of an invalid slot
+    blocked: str | None  # included_blocked: ha_config_not_mapped | installed_not_a_folder | installed_version_unknown
+    auto_install: bool  # wiskey.package.bundle.auto_install (default off)
+
+
 class WiskeyPackageBackup(ExactModel):
     version: str | None
     at: str
@@ -95,6 +107,7 @@ class WiskeyPackageView(ExactModel):
     installed: WiskeyPackageInstalled
     packages: list[WiskeyPackagePackage]
     bundled: list[WiskeyPackageBundled]
+    bundle: WiskeyPackageBundle
     backups: list[WiskeyPackageBackup]
     restart_needed: bool
     restart_since: str | None

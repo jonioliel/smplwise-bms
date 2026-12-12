@@ -192,6 +192,8 @@ export class WaterBillsPage extends LitElement {
     const row = (l: BillLine, label: string) => html`<tr data-line=${l.component}><td>${label}${(s.lines ?? []).filter((x) => x.component === l.component).length > 1 ? html` <span class="mut num">${range(l)}</span>` : nothing}</td>
       <td class="n"><span class="num">${fmtM3(l.m3)}</span> ${wt('m3')}</td><td class="n"><span class="num">${fmtIls(l.unit_price_ex_vat)}</span></td><td class="n"><span class="num">${fmtIls(l.amount_ex_vat)}</span></td></tr>`;
     const vats = [...new Set((s.lines ?? []).map((l) => l.vat_rate_percent))];
+    // I18N-SYSNOTES-2631: the bill's `notes` carry `text` in the reader's language (this paper's labels follow the interface too)
+    const notes: { code: string; text_he: string; text?: string }[] = b.notes ?? s.notes ?? [];
     return html`<div class="paper" data-bill-paper>
       <div class="row" style="align-items:flex-start"><div><b class="h3">${s.business?.name ?? ''}</b>${s.business?.registration_no ? html`<div class="mut num">${s.business.registration_no}</div>` : nothing}${s.business?.address ? html`<div class="mut">${s.business.address}</div>` : nothing}</div>
         <span class="sp"></span><div style="text-align:end"><b>${s.doc?.title_he ?? wt('billDraft')}</b>${s.doc?.subtitle_he ? html`<div class="mut">${s.doc.subtitle_he}</div>` : nothing}<div class="num">${b.number ?? wt('tBillDrafts')}</div></div></div>
@@ -210,7 +212,7 @@ export class WaterBillsPage extends LitElement {
           <tr><td colspan="3">${wt('pVat', { p: vats.join(' / ') })}</td><td class="n"><span class="num" data-vat>${fmtIls(s.totals?.vat_amount)}</span></td></tr>
           <tr class="tot"><td colspan="3">${wt('pTotal')}</td><td class="n"><span class="num" data-total>${fmtIls(s.totals?.total)}</span></td></tr>
         </tfoot></table>
-      ${(s.notes ?? []).map((x) => html`<div class="mut">${x.text_he}</div>`)}
+      ${notes.map((x) => html`<div class="mut">${x.text ?? x.text_he}</div>`)}
     </div>`;
   }
 

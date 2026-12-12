@@ -93,6 +93,8 @@ NOTES: dict[str, tuple[str, str]] = {
     "case.connector.ramp": ("רמפה", "ramp"),
     "case.connector.corridor": ("מעבר", "passage"),
     "case.connector.ladder": ("סולם", "ladder"),
+    # I18N-FOLLOWUP-2632: the fourth relation word (= RELATION_LABEL["via_connector"]); a route's own via label is `case.relation.via`
+    "case.relation.via_connector": ("דרך מעבר קומה", "via a change of floor"),
 
     # ---------------------------------------------------------------- health texts inside a bell notification (params name / detail)
     # services/notify_sources.HEALTH_ITEMS (system.health), the backup and recorder items
@@ -151,6 +153,67 @@ NOTES: dict[str, tuple[str, str]] = {
     # services/notify_sensors.py (device.battery_low detail of a binary battery sensor)
     "sensor.battery_low": ("נמוכה", "low"),
 
+    # ---------------------------------------------------------------- I18N-FOLLOWUP-2632: the other words inside a bell notification's params
+    # services/notify_sources.py: the values the bell's own templates take (name / place / detail / channel). A name a person gave (a
+    # scene, a schedule, an automation, a station, a place) is data; these are the words the server puts there itself.
+    # a scene that did not run (bulk.partial, services/notify_sources.ha_action_failures)
+    "bell.scene": ("סצנה · {name}", "Scene · {name}"),
+    "bell.scene_not_confirmed": ("ההפעלה לא אושרה", "The activation was not confirmed"),
+    "bell.scene_failed": ("ההפעלה נכשלה", "The activation failed"),
+    # a sensitive schedule's run (schedule.not_confirmed)
+    "bell.schedule": ("תזמון", "Schedule"),
+    "bell.run_not_confirmed": ("הריצה לא אושרה במלואה", "The run was not fully confirmed"),
+    "bell.run_skipped": ("הריצה דולגה: התקן לא זמין", "The run was skipped: the device is unavailable"),
+    # an automation's run (automation.failed / automation.notify; the details come from services/automation_runs._announce, `step` is
+    # the step's own sentence - data)
+    "bell.automation": ("אוטומציה", "Automation"),
+    "bell.step_not_completed": ("הצעד \"{step}\" לא הושלם", "The step \"{step}\" did not complete"),
+    "bell.run_error": ("הריצה נעצרה בשגיאה", "The run stopped with an error"),
+    # a bulk device action's result (bulk.partial, on_bulk_finished): the action's label (= services/device_bulk.KIND_LABELS) and the count
+    "bell.action": ("פעולה", "Action"),
+    "bell.not_confirmed_of": ("{bad} מתוך {total} לא אושרו", "{bad} of {total} were not confirmed"),
+    "bell.bulk.lights_off": ("כיבוי תאורה", "Turn off the lights"),
+    "bell.bulk.covers_close": ("סגירת תריסים", "Close the blinds"),
+    "bell.bulk.covers_open": ("פתיחת תריסים", "Open the blinds"),
+    "bell.bulk.covers_stop": ("עצירת תריסים", "Stop the blinds"),
+    "bell.bulk.covers_position": ("מיקום תריסים", "Blinds position"),
+    "bell.bulk.climate_off": ("כיבוי מיזוג", "Turn off the air conditioning"),
+    "bell.bulk.heating_off": ("כיבוי חימום", "Turn off the heating"),
+    "bell.bulk.screens_off": ("כיבוי מסכים", "Turn off screens"),
+    "bell.bulk.all_off": ("כיבוי הכל", "Turn everything off"),
+    "bell.bulk.switches_off": ("כיבוי מתגים", "Turn off switches"),
+    "bell.bulk.switches_on": ("הדלקת מתגים", "Turn on switches"),
+    "bell.bulk.lights_on": ("הדלקת תאורה", "Turn on the lights"),
+    "bell.bulk.screens_on": ("הדלקת מסכים", "Turn on screens"),
+    "bell.bulk.group_join": ("צירוף רמקולים לקבוצה", "Add speakers to a group"),
+    "bell.bulk.group_leave": ("הוצאת רמקולים מקבוצה", "Remove speakers from a group"),
+    "bell.bulk.group_volume": ("עוצמה לקבוצה", "Group volume"),
+    "bell.bulk.players_pause": ("עצירת מוזיקה", "Stop the music"),
+    # security: a code lockout (security.lockout), a sign-in from a device the browser does not name (security.new_signin)
+    "bell.alarm_code": ("קוד אזעקה", "Alarm code"),
+    "bell.alarm": ("אזעקה", "Alarm"),
+    "bell.unknown_device": ("מכשיר לא מזוהה", "Unknown device"),
+    # a ringing WisKey station without a name (door.ring: "Someone is ringing at {name}.")
+    "bell.station": ("העמדה", "the station"),
+    # an administrator's reset of a user's factors (security.second_factor_reset_by_admin {channel} = CHANNEL_NAMES_HE) and an added
+    # factor (security.second_factor_added {name} = FACTOR_NAMES_HE)
+    "bell.channel.remote": ("מרחוק", "remotely"),
+    "bell.channel.local": ("מהרשת המקומית", "from the local network"),
+    "bell.factor.totp": ("אפליקציית אימות", "Authenticator app"),
+    "bell.factor.passkey": ("מפתח גישה", "Passkey"),
+
+    # ---------------------------------------------------------------- I18N-FOLLOWUP-2632: the in-app notices about a user's work mobile
+    # services/tickets/phone_verify._tell_marked and staff_links.tell_user (`ticket.staff_mobile`, whose templates are "{title}" /
+    # "{body}"): the title and the body, made through the tickets module's display-name layer (services/tickets/access.note). The English
+    # uses the frontend's words ("Mobile number for work links", "My account").
+    "mobile.marked_title": ("מנהל אישר את הנייד שלך לקישורי עבודה", "An administrator confirmed your mobile number for work links"),
+    "mobile.marked_body": ("אם זה לא המספר שלך, בטלו את האישור בתפריט החשבון שלי.",
+                           "If this is not your number, cancel the confirmation in the My account menu."),
+    "mobile.changed_title": ("הנייד שלך לקישורי עבודה עודכן", "Your mobile number for work links was updated"),
+    "mobile.changed_body": ("מנהל עדכן את הנייד שלך לקישורי עבודה בוואטסאפ. בדקו ואשרו אותו בתפריט החשבון שלי; עד האישור לא יישלחו קישורים.",
+                            "An administrator updated your mobile number for WhatsApp work links. Check and confirm it in the My account menu; "
+                            "no links are sent until it is confirmed."),
+
     # ---------------------------------------------------------------- the off-machine backup copy (backup.offbox_failed: the detail)
     # services/offbox_runtime.REASON_HE
     "offbox.auth_failed": ("הפרטים לכניסה נדחו", "The sign-in details were refused"),
@@ -179,4 +242,152 @@ NOTES: dict[str, tuple[str, str]] = {
     "offbox.gdrive_api_disabled": ("Google Drive API לא הופעל בפרויקט ב־Google Cloud", "The Google Drive API is not enabled in the Google Cloud project"),
     "offbox.remote_error": ("תשובה לא צפויה מהיעד", "An unexpected answer from the destination"),
     "offbox.transfer_error": ("שגיאה בהעברה", "Transfer error"),
+
+    # ---------------------------------------------------------------- a door opening's answer (I18N-SYSNOTES-2631; computed per request, not stored)
+    # services/intercom_sync.RELEASE_NOTES (AKUVOX-UNLOCK-2621): the release route's `note` by level; the signed transport's note is
+    # `received`. None says the door opened (the frontend's words: i18n/lang/en/i18n/wiskey-stations.ts, msg/wiskey.ts).
+    "door.release_received": ("WisKey קיבל את הפקודה. זה אינו אישור שהדלת נפתחה בפועל.",
+                              "WisKey received the command. This is not a confirmation that the door actually opened."),
+    "door.release_accepted": ("הפקודה התקבלה בעמדה. זה אינו אישור שהדלת נפתחה בפועל.",
+                              "The station accepted the command. This is not a confirmation that the door actually opened."),
+    "door.release_completed": ("הפקודה התקבלה בעמדה והושלמה: מצב הממסר נקרא לפני הפעימה ואחריה, והממסר חזר למצבו ההתחלתי. זה אינו אישור שהדלת נפתחה בפועל.",
+                               "The station accepted the command and it completed: the relay state was read before and after the pulse, and the relay "
+                               "returned to its initial state. This is not a confirmation that the door actually opened."),
+    # REVIEW-FIXES-2631 (review 2630 M1): the station acknowledged the release, but its relay did not read back at rest
+    "door.relay_not_restored": ("הפקודה התקבלה בעמדה, אך הממסר לא נקרא שוב במצב מנוחה: בדקו שהדלת נעולה. זה אינו אישור שהדלת נפתחה בפועל.",
+                                "The station accepted the command, but the relay did not read back at rest: check that the door is locked. "
+                                "This is not a confirmation that the door actually opened."),
+    # routers/access_control_door.open_from_tile: the devices tile's answer
+    "door.tile_sent": ("נשלח. זה אינו אישור שהדלת נפתחה בפועל.", "Sent. This is not a confirmation that the door actually opened."),
+
+    # ---------------------------------------------------------------- a bill's notes (I18N-SYSNOTES-2631): `notes[].text_he` of a bill's snapshot
+    # services/energy_billing.py (the electricity bill, its time-of-use part, and the notes it shares with the water bill),
+    # services/water_billing.py. The sealed snapshot keeps the Hebrew in `text_he` (the bill paper and the PDF print it) and the note's
+    # key + params in `text_i18n`; the bill's answer and the account status give `text` in the reader's language. The English uses the
+    # words of the frontend's electricity catalogue (i18n/lang/en/...: "usage", "spread over time", "kWh").
+    "bill.opening_unknown": ("קריאת הפתיחה של המונה {name} לא נקלטה. מנהל יכול להזין אותה ידנית; עד אז החיוב כולל רק צריכה שנמדדה.",
+                             "The opening reading of meter {name} was not captured. An administrator can enter it manually; until then the bill "
+                             "includes only measured usage."),
+    "bill.opening_first_reading": ("קריאת הפתיחה של המונה {name} היא הקריאה הראשונה שנקלטה במערכת, ב-{at}. צריכה שלפניה לא נמדדה ולא חויבה.",
+                                   "The opening reading of meter {name} is the first reading the system captured, on {at}. Usage before it was not "
+                                   "measured and not billed."),
+    "bill.reading_difference": ("הצריכה של המונה {name} ({usage} קוט״ש) שונה מהפרש הקריאות ({delta} קוט״ש) בגלל כיול או קריאה ידנית. החיוב לפי הצריכה שנמדדה.",
+                                "The usage of meter {name} ({usage} kWh) differs from the difference of its readings ({delta} kWh) because of a "
+                                "calibration or a manual reading. The bill follows the measured usage."),
+    # the English is the `text_en` CAL-BILL-2580 already stored beside it
+    "bill.readings_pruned": ("הקריאות הגולמיות של המונה {name} מתקופה זו כבר לא נשמרות במערכת, ולכן קריאת הפתיחה לא מוצגת. הצריכה מחושבת מנתוני רבע השעה שנמדדו.",
+                             "The raw readings of meter {name} for this period are no longer kept, so the opening reading is not shown. "
+                             "The consumption is calculated from the measured quarter-hour data."),
+    "bill.not_reporting": ("המונה {name} לא מדווח {since}. הצריכה שלאחר מכן תחויב בחיוב הבא.",
+                           "Meter {name} has not reported {since}. The usage after that will be billed in the next bill."),
+    "bill.since": ("מאז {at}", "since {at}"),
+    "bill.never": ("מעולם", "at all"),
+    "bill.calibrated": ("קריאות המונה {name} מכוילות לפי המונה הפיזי מ-{day} (מקדם {factor}).",
+                        "The readings of meter {name} are calibrated to the physical meter from {day} (factor {factor})."),
+    "bill.manual_reading": ("כולל קריאה ידנית של המונה {name} מ-{at}.", "Includes a manual reading of meter {name} from {at}."),
+    "bill.carried_in_kwh": ("כולל {amount} קוט״ש של {name} מתקופה קודמת שדווחו באיחור.",
+                            "Includes {amount} kWh of {name} from an earlier period that were reported late."),
+    "bill.carried_in_m3": ("כולל {amount} מ״ק של {name} מתקופה קודמת שדווחו באיחור.",
+                           "Includes {amount} m³ of {name} from an earlier period that were reported late."),
+    "bill.meter_reset": ("כולל איפוס מונה {name} ב-{at}.", "Includes a reset of meter {name} on {at}."),
+    "bill.meter_reset_or_replaced": ("כולל איפוס או החלפה של המונה {name} ב-{at}.", "Includes a reset or a replacement of meter {name} on {at}."),
+    "bill.allocated_by_time": ("הצריכה של {name} בין {start} ל-{end} חולקה לפי זמן בגבול התקופה.",
+                               "The usage of {name} between {start} and {end} was spread over time at the period boundary."),
+    "bill.period_split": ("התקופה פוצלה ב-{dates} בגלל שינוי מחיר או שיעור מע״מ.", "The period was split on {dates} because of a change of price or VAT rate."),
+    # the time-of-use part (energy_billing: the special days, the reporting gaps spread between the bands)
+    "bill.tou_special_days": ("ימים מיוחדים בתקופה (חושבו כחג או ערב חג): {items}.",
+                              "Special days in the period (calculated as a holiday or a holiday eve): {items}."),
+    "bill.tou_special_days_more": ("ימים מיוחדים בתקופה (חושבו כחג או ערב חג): {items} ועוד {count}.",
+                                   "Special days in the period (calculated as a holiday or a holiday eve): {items} and {count} more."),
+    "bill.day_kind.holiday": ("חג", "holiday"),  # = services/energy_calendar.KIND_HE: a special day without a name of its own
+    "bill.day_kind.holiday_eve": ("ערב חג", "holiday eve"),
+    "bill.tou_spread_gap": ("המונה {name} לא דיווח בין {start} ל-{end}; הצריכה בזמן זה חולקה לפי זמן בין פסי התעריף.",
+                            "Meter {name} did not report between {start} and {end}; the usage in that time was spread over time between the "
+                            "tariff bands."),
+    "bill.tou_spread_gap_more": ("ועוד {count} פערי דיווח שהצריכה בהם חולקה לפי זמן.", "And {count} more reporting gaps whose usage was spread over time."),
+    # services/bill_pdf_engine.py: two fixed sentences of the PDF. The PDF is a Hebrew document (Hebrew font, right-to-left shaping, every
+    # title and label Hebrew): it prints the Hebrew; the English waits for a bill language of its own.
+    "bill.pdf_readings": ("הקריאות הן קריאות מונה מצטברות שנמדדו בפועל; הצריכה של כל מונה היא קריאת הסוף פחות קריאת הפתיחה.",
+                          "The readings are cumulative meter readings actually measured; the usage of each meter is the closing reading minus the "
+                          "opening reading."),
+    "bill.pdf_previous": ("צריכה בתקופה הקודמת: {kwh} קוט״ש.", "Usage in the previous period: {kwh} kWh."),
+
+    # ---------------------------------------------------------------- notes computed per request (I18N-SYSNOTES-2631; never stored)
+    # Each answer is rendered in the reader's language by its route (i18n.localize_for); a cached answer keeps the notes (their value is
+    # the Hebrew) and is never changed in place.
+    # services/correlation.correlate: GET /events/{id}/correlation
+    "correlation.delayed_clock": ("האירוע התקבל {seconds} שניות אחרי זמן ההתרחשות שדווח; ייתכן שעון מכשיר לא מסונכרן או עיכוב מסירה. חלון ההשוואה מבוסס על זמן ההתרחשות המדווח.",
+                                  "The event arrived {seconds} seconds after the reported time it happened; a device clock may be out of sync or the "
+                                  "delivery was delayed. The comparison window is based on the reported time of the event."),
+    "correlation.unplaced": ("הפריט אינו מוצב על תוכנית קומה; ההשוואה לפי זמן בלבד, מול כל החיישנים הנעקבים.",
+                             "The item is not placed on a floor plan; the comparison is by time only, against every tracked sensor."),
+    "correlation.missing_state": ("{name}: אין מצב ידוע כרגע ({state}); היעדר אירוע מחיישן זה אינו הוכחה שדבר לא קרה.",
+                                  "{name}: no known state right now ({state}); the lack of an event from this sensor does not prove that nothing happened."),
+    "correlation.no_state": ("ללא מצב", "no state"),
+    "correlation.entities_hidden": ("אין הרשאה לקרוא מצבי התקנים; מוצגים אירועי מצלמות בלבד.",
+                                    "No permission to read device states; only camera events are shown."),
+    # I18N-FOLLOWUP-2632: the answer's `policy` (= POLICY) and each link's `label` words and `note` (a name, an event type, a state, a
+    # command id, its status code and an entity id are data)
+    "correlation.policy": ("הקורלציה מציגה ראיות בלבד. שום פעולה (פתיחה, נטרול, unlock/disarm) אינה מופעלת אוטומטית מתוצאה של קורלציה או של ניתוח וידאו.",
+                           "The correlation shows evidence only. No action (opening, disarming, unlock/disarm) is triggered automatically by a "
+                           "correlation result or by video analysis."),
+    "correlation.event": ("אירוע", "event"),
+    "correlation.unknown": ("לא ידוע", "unknown"),
+    "correlation.sensor_lost": ("החיישן איבד קשר", "The sensor lost its connection"),
+    "correlation.sensor_restored": ("החיישן חזר לדווח", "The sensor is reporting again"),
+    "correlation.sensor_measured": ("מצב שנמדד בחיישן (זמן מדווח)", "A state measured by the sensor (reported time)"),
+    "correlation.command": ("פקודה {action} ({status}) על {entity}", "Command {action} ({status}) on {entity}"),
+    "correlation.command_confirmed": ("הפקודה אושרה לפי מצב הישות", "The command was confirmed by the entity's state"),
+    "correlation.command_not_confirmed": ("הפקודה לא אושרה לפי מצב", "The command was not confirmed by a state"),
+    "correlation.open_not_proof": ("פקודת פתיחה אינה הוכחה שהדלת נפתחה בפועל", "An open command is not proof that the door actually opened"),
+    "correlation.camera_inferred": ("נגזר ממטא־דאטה של הקלטה", "Inferred from recording metadata"),
+    "correlation.camera_nvr": ("התראה מה־NVR", "An alert from the NVR"),
+    # services/correlation.suggest_route: GET /events/{id}/route
+    "correlation.route_no_camera": ("אירוע ללא מצלמה; אין נקודת מוצא למסלול.", "An event without a camera; there is no starting point for a route."),
+    "correlation.route_camera_unplaced": ("המצלמה אינה מוצבת על תוכנית קומה; אין טופולוגיה להציע ממנה.",
+                                          "The camera is not placed on a floor plan; there is no layout to suggest from."),
+    "correlation.route_no_zones": ("אין חדרים או אזורים מוגדרים בקומה; ההצעה לפי מרחק בלבד.",
+                                   "No rooms or areas are defined on the floor; the suggestion is by distance only."),
+    "correlation.route_no_connectors": ("אין מעברי קומה (מדרגות, מעליות) מקושרים בתוכנית הקומה; ההצעה נשארת באותה קומה.",
+                                        "No inter-floor connectors (stairs, elevators) are linked on the floor plan; the suggestion stays on the same floor."),
+    "correlation.route_connectors_far": ("מעברי הקומה בתוכנית רחוקים מהמצלמה; ההצעה נשארת באותה קומה.",
+                                         "The inter-floor connectors on the plan are far from the camera; the suggestion stays on the same floor."),
+    "correlation.route_twin_unpublished": ("לחלק ממעברי הקומה אין תאום מפורסם בקומה השנייה; מיקומו שם הונח לפי אותה מסגרת תוכנית.",
+                                           "Some inter-floor connectors have no published twin on the other floor; their position there was taken from the "
+                                           "same plan frame."),
+    "correlation.route_no_cameras": ("אין מצלמות נוספות בסביבה על התוכנית.", "There are no other cameras nearby on the plan."),
+    # I18N-FOLLOWUP-2632: the route's `policy` (= ROUTE_POLICY); its relation and connector words are the case.relation / case.connector
+    # words above
+    "correlation.route_policy": ("הצעה לפי טופולוגיית המפה בלבד (אותו חדר, חדר סמוך, קרבה, מעבר קומה במדרגות או במעלית). אין כאן טענה שמדובר באותו אדם או רכב; המפעיל בוחר את הרצף ומאשר אותו בתיק. שום פעולת אבטחה אינה מופעלת מהצעה.",
+                                 "A suggestion from the map's layout only (same room, adjacent room, nearby, a change of floor by stairs or "
+                                 "elevator). It does not claim that this is the same person or vehicle; the operator chooses the sequence and "
+                                 "confirms it in the case. No security action is triggered by a suggestion."),
+    # routers/events.py: GET /events/facets - the notes, and the reason a search field has no data (TYPE_REASON)
+    "events.no_device_events": ("אין אירועי חיישני התקנים בתקופה: או שתשתית המערכת לא מחוברת, או שאין חיישני דלת / תנועה / מנעולים שהשתנו",
+                                "No device sensor events in the period: either the system's infrastructure is not connected, or no door / motion / "
+                                "lock sensors changed"),
+    "events.no_camera_placed": ("אף מצלמה לא מוצבת על תוכנית: חיפוש לפי מקום אינו אפשרי עד שמציבים מצלמות בעורך התוכנית",
+                                "No camera is placed on a floor plan: searching by place is not possible until cameras are placed in the plan editor"),
+    "events.reason.person": ("ה־NVR לא שלח אירוע זיהוי אדם ב־{days} הימים האחרונים; דורש אירועים חכמים (VCA) במצלמה או ב־NVR",
+                             "The NVR sent no person detection event in the last {days} days; this needs smart events (VCA) in the camera or the NVR"),
+    "events.reason.vehicle": ("ה־NVR לא שלח אירוע זיהוי רכב ב־{days} הימים האחרונים; דורש אירועים חכמים (VCA) במצלמה או ב־NVR",
+                              "The NVR sent no vehicle detection event in the last {days} days; this needs smart events (VCA) in the camera or the NVR"),
+    "events.reason.line": ("ה־NVR לא שלח חציית קו ב־{days} הימים האחרונים; דורש הגדרת line crossing במצלמה",
+                           "The NVR sent no line crossing in the last {days} days; this needs line crossing set up in the camera"),
+    "events.reason.field": ("ה־NVR לא שלח חדירה לאזור ב־{days} הימים האחרונים; דורש הגדרת intrusion במצלמה",
+                            "The NVR sent no intrusion in the last {days} days; this needs intrusion set up in the camera"),
+    "events.reason.door": ("לא נרשמו מעברי מצב של חיישני דלת או מנעולים ב־{days} הימים האחרונים",
+                           "No state changes of door sensors or locks were recorded in the last {days} days"),
+    "events.reason.coverage_gap": ("לא נרשמו פערי כיסוי ב־{days} הימים האחרונים (זה טוב)", "No coverage gaps were recorded in the last {days} days (that is good)"),
+    "events.reason.other": ("סוג האירוע לא הופיע ב־{days} הימים האחרונים; המערכת מציגה רק סוגים שהמקורות שלה מפיקים בפועל",
+                            "This event type did not appear in the last {days} days; the system shows only the types its sources actually produce"),
+    # services/storage.LIMITS: GET /storage - the recorder's storage is read only
+    "storage.read_only": ("קריאה בלבד: אין format, אין RAID, אין מחיקת הקלטות ואין שינוי quota מתוך המערכת.",
+                          "Read only: no format, no RAID, no deleting recordings and no quota change from the system."),
+    "storage.writes_need_proof": ("שינוי מצב הקלטה, pre/post או quota דורש תמיכה מוכחת ב־ISAPI של הדגם, diff, אישור ותוכנית חזרה (לא בפיילוט).",
+                                  "Changing the recording mode, pre/post or quota needs proven ISAPI support of the model, a diff, an approval and a "
+                                  "rollback plan (not in the pilot)."),
+    "storage.quota_403": ("ISAPI ContentMgmt/Storage/quota ו־System/Video/inputs/…/overwrite מחזירים 403 ב־NVR של המעבדה (KNOWN_QUIRKS S9): מדיניות הדריסה אינה נקראת.",
+                          "ISAPI ContentMgmt/Storage/quota and System/Video/inputs/…/overwrite answer 403 on the lab NVR (KNOWN_QUIRKS S9): the "
+                          "overwrite policy is not read."),
 }

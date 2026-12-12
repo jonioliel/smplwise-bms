@@ -295,4 +295,6 @@ export const en = {
   'פתיחה נשלחה · הפקודה התקבלה בעמדה': 'Open sent · the station accepted the command',
   'פתיחה נשלחה · הפקודה התקבלה': 'Open sent · the command was received',
   'לא ידוע אם הפתיחה בוצעה · בדקו במקום לפני שליחה חוזרת': 'Not known whether the open command was carried out · check on site before sending again',
+  // REVIEW-FIXES-2631 (review 2630 M1): accepted, but the relay did not read back at rest - amber
+  'פתיחה נשלחה · הפקודה התקבלה בעמדה, אך הממסר לא נקרא שוב במצב מנוחה · בדקו שהדלת נעולה': 'Open sent · the station accepted the command, but the relay did not read back at rest · check that the door is locked',
 };

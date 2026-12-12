@@ -254,8 +254,10 @@ export async function runCommand<T>(
     if (done || !isCurrent()) return;
     const msg = err instanceof ApiError && err.code === 'bridge_not_paired' ? tr('הגשר אינו מצומד.') : describeError(err);
     // DOOR-RESULT-2630: a door opening that failed reads as the stations screen's door - refused with the server's reason, or unknown (amber)
-    const door = actionId === 'lock.unlock' ? { door: doorFailure(err, 'tile') } : {};
-    finish({ phase: 'rolled_back', optimistic, label, note: msg, since, ...(physicalOutcome(err) === 'unknown' ? { unknown: true } : {}), ...door }, 'error');
+    const door = actionId === 'lock.unlock' ? doorFailure(err, 'tile') : null;
+    // review 2630 L4: a door's "unknown" is the door rule's (a 4xx without the server's error body is unknown there), never a refusal
+    const unknown = door ? door.outcome === 'unknown' : physicalOutcome(err) === 'unknown';
+    finish({ phase: 'rolled_back', optimistic, label, note: msg, since, ...(unknown ? { unknown: true } : {}), ...(door ? { door } : {}) }, 'error');
   } finally {
     stopPush();
     inFlight--;

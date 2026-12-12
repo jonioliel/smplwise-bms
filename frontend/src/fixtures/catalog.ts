@@ -55,20 +55,40 @@ interface DemoWallCamera {
   recording: 'continuous' | 'motion' | 'off' | 'unknown';
   ptz: boolean;
   audio: boolean;
+  /** CAMWALL-FOLLOWUP-2631: the floor (demoWallFloors) and the room (demoWallRooms) - the demo wall's area tree and filter; null = none */
+  floorId: string | null;
+  roomId: string | null;
 }
 
 export const demoWall: DemoWallCamera[] = [
-  { id: 'cam-1', name: 'כניסה ראשית', floor: 'קומה 0', state: 'live', stream: 'sub', fps: 25, bitrateKbps: 3072, firmware: 'V5.8.10', lastEvent: 'לפני 2 דק׳', recording: 'continuous', ptz: false, audio: false },
-  { id: 'cam-2', name: 'לובי', floor: 'קומה 0', state: 'live', stream: 'sub', fps: 25, bitrateKbps: 3072, firmware: 'V5.8.10', lastEvent: 'לפני 5 דק׳', recording: 'motion', ptz: false, audio: true },
-  { id: 'cam-3', name: 'מסדרון מזרחי', floor: 'קומה 0', state: 'offline', stream: 'sub', fps: null, bitrateKbps: null, firmware: 'V5.8.10', lastEvent: 'לפני שעה', recording: 'unknown', ptz: false, audio: false },
-  { id: 'cam-4', name: 'אולם', floor: 'קומה 0', state: 'live', stream: 'main', fps: 25, bitrateKbps: 5120, firmware: 'V5.8.10', lastEvent: 'לפני 12 דק׳', recording: 'continuous', ptz: true, audio: false },
-  { id: 'cam-5', name: 'חדר מדרגות', floor: 'קומה 0', state: 'stale', stream: 'sub', fps: 20, bitrateKbps: 2048, firmware: 'V5.8.9', lastEvent: 'לפני 40 דק׳', recording: 'continuous', ptz: false, audio: false },
-  { id: 'cam-6', name: 'חניה מקורה', floor: 'קומה 0', state: 'forbidden', stream: 'sub', fps: null, bitrateKbps: null, firmware: '—', lastEvent: '—', recording: 'unknown', ptz: false, audio: false },
-  { id: 'cam-7', name: 'מחסן', floor: 'קומה 1-', state: 'live', stream: 'sub', fps: 25, bitrateKbps: 3072, firmware: 'V5.8.10', lastEvent: 'לפני 3 שעות', recording: 'motion', ptz: false, audio: false },
-  { id: 'cam-8', name: 'חדר מכונות', floor: 'קומה 1-', state: 'live', stream: 'sub', fps: 25, bitrateKbps: 3072, firmware: 'V5.8.10', lastEvent: 'אתמול', recording: 'continuous', ptz: false, audio: false },
-  { id: 'cam-9', name: 'מקלט', floor: 'קומה 1-', state: 'offline', stream: 'sub', fps: null, bitrateKbps: null, firmware: 'V5.8.10', lastEvent: 'לפני יומיים', recording: 'unknown', ptz: false, audio: false },
-  { id: 'cam-10', name: 'חצר אחורית', floor: 'חוץ', state: 'live', stream: 'sub', fps: 25, bitrateKbps: 4096, firmware: 'V5.8.10', lastEvent: 'לפני 8 דק׳', recording: 'continuous', ptz: true, audio: true },
+  { id: 'cam-1', name: 'כניסה ראשית', floor: 'קומה 0', state: 'live', stream: 'sub', fps: 25, bitrateKbps: 3072, firmware: 'V5.8.10', lastEvent: 'לפני 2 דק׳', recording: 'continuous', ptz: false, audio: false, floorId: 'f0', roomId: 'demo-entry' },
+  { id: 'cam-2', name: 'לובי', floor: 'קומה 0', state: 'live', stream: 'sub', fps: 25, bitrateKbps: 3072, firmware: 'V5.8.10', lastEvent: 'לפני 5 דק׳', recording: 'motion', ptz: false, audio: true, floorId: 'f0', roomId: 'demo-entry' },
+  { id: 'cam-3', name: 'מסדרון מזרחי', floor: 'קומה 0', state: 'offline', stream: 'sub', fps: null, bitrateKbps: null, firmware: 'V5.8.10', lastEvent: 'לפני שעה', recording: 'unknown', ptz: false, audio: false, floorId: 'f0', roomId: null },
+  { id: 'cam-4', name: 'אולם', floor: 'קומה 0', state: 'live', stream: 'main', fps: 25, bitrateKbps: 5120, firmware: 'V5.8.10', lastEvent: 'לפני 12 דק׳', recording: 'continuous', ptz: true, audio: false, floorId: 'f0', roomId: 'demo-hall' },
+  { id: 'cam-5', name: 'חדר מדרגות', floor: 'קומה 0', state: 'stale', stream: 'sub', fps: 20, bitrateKbps: 2048, firmware: 'V5.8.9', lastEvent: 'לפני 40 דק׳', recording: 'continuous', ptz: false, audio: false, floorId: 'f0', roomId: null },
+  { id: 'cam-6', name: 'חניה מקורה', floor: 'קומה 0', state: 'forbidden', stream: 'sub', fps: null, bitrateKbps: null, firmware: '—', lastEvent: '—', recording: 'unknown', ptz: false, audio: false, floorId: 'f0', roomId: null },
+  { id: 'cam-7', name: 'מחסן', floor: 'קומה 1-', state: 'live', stream: 'sub', fps: 25, bitrateKbps: 3072, firmware: 'V5.8.10', lastEvent: 'לפני 3 שעות', recording: 'motion', ptz: false, audio: false, floorId: 'f-1', roomId: 'demo-service' },
+  { id: 'cam-8', name: 'חדר מכונות', floor: 'קומה 1-', state: 'live', stream: 'sub', fps: 25, bitrateKbps: 3072, firmware: 'V5.8.10', lastEvent: 'אתמול', recording: 'continuous', ptz: false, audio: false, floorId: 'f-1', roomId: 'demo-service' },
+  { id: 'cam-9', name: 'מקלט', floor: 'קומה 1-', state: 'offline', stream: 'sub', fps: null, bitrateKbps: null, firmware: 'V5.8.10', lastEvent: 'לפני יומיים', recording: 'unknown', ptz: false, audio: false, floorId: 'f-1', roomId: null },
+  { id: 'cam-10', name: 'חצר אחורית', floor: 'חוץ', state: 'live', stream: 'sub', fps: 25, bitrateKbps: 4096, firmware: 'V5.8.10', lastEvent: 'לפני 8 דק׳', recording: 'continuous', ptz: true, audio: true, floorId: null, roomId: 'demo-yard' },
 ];
+
+/** CAMWALL-FOLLOWUP-2631: the demo wall's floors and rooms, in the shape of GET /cameras `floors` / `rooms` (the rooms in the area
+ * registry's order): a floor whose cameras sit in rooms, a room of cameras on no floor - so the demo shows the area tree with rooms. */
+export const demoWallFloors: { id: string; name: string }[] = [
+  { id: 'f0', name: 'קומה 0' },
+  { id: 'f-1', name: 'קומה 1-' },
+];
+export const demoWallRooms: { id: string; name: string; floor_id: string | null }[] = [
+  { id: 'demo-entry', name: 'כניסה ולובי', floor_id: 'f0' },
+  { id: 'demo-hall', name: 'אולם', floor_id: 'f0' },
+  { id: 'demo-service', name: 'חדרי שירות', floor_id: 'f-1' },
+  { id: 'demo-yard', name: 'חצר', floor_id: null },
+];
+
+/** The demo wall's cameras as the area tree and the filter read a listed camera (`floor_ids`, `room_id`, online or not). */
+export const demoWallTreeCameras = (): { id: string; recorder_id: string; status: string; floor_ids: string[]; room_id?: string }[] =>
+  demoWall.map((c) => ({ id: c.id, recorder_id: 'demo', status: c.state === 'live' || c.state === 'stale' ? 'online' : 'offline', floor_ids: c.floorId ? [c.floorId] : [], ...(c.roomId ? { room_id: c.roomId } : {}) }));
 
 /** Illustrative scene per camera for the placeholder tiles (never a real frame; tiles say "דמו"). */
 export const demoScene: Record<string, SceneKind> = {

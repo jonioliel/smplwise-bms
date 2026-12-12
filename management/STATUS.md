@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-11T15:11:24.155186+00:00
+Generated: 2026-12-12T11:58:43.873445+00:00
 
-Tasks: 916 | Requirements: 1030 | Tests: 1047 | Screens: 32
+Tasks: 930 | Requirements: 1044 | Tests: 1061 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -12,14 +12,14 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BACKLOG: 9
 - BLOCKED: 27
 - DONE: 540
-- IN_PROGRESS: 4
-- REVIEW: 336
+- IN_PROGRESS: 7
+- REVIEW: 347
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 35
-- V1: 821
+- V1: 835
 - V2: 29
 - V3: 3
 
@@ -968,6 +968,20 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [WALL-ROOMS-2630](tasks/WALL-ROOMS-2630.md) | V1 | REVIEW | Wall rooms (2.63.0 row) | — |
 | [DOOR-RESULT-2630](tasks/DOOR-RESULT-2630.md) | V1 | REVIEW | Door result (2.63.0 row) | — |
 | [I18N-SYSNOTES-2630](tasks/I18N-SYSNOTES-2630.md) | V1 | REVIEW | System notes translation (2.63.0 row) | — |
+| [I18N-SYSNOTES-2631](tasks/I18N-SYSNOTES-2631.md) | V1 | REVIEW | Remaining system notes translation: door answers, bill notes, answer-time notes | I18N-SYSNOTES-2630 |
+| [I18N-FOLLOWUP-2632](tasks/I18N-FOLLOWUP-2632.md) | V1 | REVIEW | System notes follow-up: bell words, work-mobile notices, correlation texts | I18N-SYSNOTES-2631 |
 | [RECORDER-ALERT-LINK-2630](tasks/RECORDER-ALERT-LINK-2630.md) | V1 | REVIEW | Recorder alert link (2.63.0 row) | — |
 | [ECC-READBACK-2630](tasks/ECC-READBACK-2630.md) | V1 | IN_PROGRESS | ECC readback (2.63.0 row) | — |
 | [RELEASE-2630-ALL](tasks/RELEASE-2630-ALL.md) | V1 | IN_PROGRESS | RELEASE-2630-ALL - the 2.63.0 combined release (2.62.0 plus the 2.63 rows) | — |
+| [HA-TOKEN-ROTATION-2631](tasks/HA-TOKEN-ROTATION-2631.md) | V1 | REVIEW | Store the refresh token HA returns on a refresh (HA 2027.1, core#195110) - 2.63.x row | — |
+| [SMALL-FIXES-2631](tasks/SMALL-FIXES-2631.md) | V1 | REVIEW | Small fixes after 2.63.0: the automation device test marks a door by its shared level, demo mode seeds the cameras' rooms, the GATE-MEM runner self-test step | DOOR-RESULT-2630, WALL-ROOMS-2630 |
+| [CAMWALL-FOLLOWUP-2631](tasks/CAMWALL-FOLLOWUP-2631.md) | V1 | REVIEW | The camera wall's follow-ups: the room control in the camera's settings drawer, the kiosk's room address, demo rooms, dead CSS | CAMWALL-REDESIGN-2630, WALL-ROOMS-2630 |
+| [REVIEW-FIXES-2631](tasks/REVIEW-FIXES-2631.md) | V1 | REVIEW | Fixes for the 2.63.0 senior review (M1, M2, M4, L1-L6) | — |
+| [WISKEY-BUNDLE-2631](tasks/WISKEY-BUNDLE-2631.md) | V1 | REVIEW | WisKey signed package included in the add-on (2.63.0 row) | WISKEY-ONECLICK-2630 |
+| [RELEASE-2631-ALL](tasks/RELEASE-2631-ALL.md) | V1 | IN_PROGRESS | RELEASE-2631-ALL - the 2.63.1 combined release (2.63.0 plus the 2.63.1 rows) | — |
+| [HEADER-ORDER-WARMUP-2631](tasks/HEADER-ORDER-WARMUP-2631.md) | V1 | IN_PROGRESS | HEADER-ORDER-WARMUP-2631 - the header-order wall M3 frame check on the production build; its gate quarantine entry removed once green there | — |
+| [PIXEL-NOTICE-DARK-2631](tasks/PIXEL-NOTICE-DARK-2631.md) | V1 | IN_PROGRESS | PIXEL-NOTICE-DARK-2631 - the 'wall notice board, all dark' pixel shot (41 px over a 40 px limit under pool load): find the unstable pixels, fix the cause or the mask | — |
+| [BULK-REBOOT-2631](tasks/BULK-REBOOT-2631.md) | V1 | REVIEW | Reboot all cameras of a recorder and reboot the recorder (Hikvision; Provision-ISR recorder only) | — |
+| [GATE-FLAKES-2640](tasks/GATE-FLAKES-2640.md) | V1 | REVIEW | Gate flakes: the repeat offenders of the 2.59-2.63 gates fixed at the cause (2.63.x row) | — |
+| [AKUVOX-CONTRACT-2631](tasks/AKUVOX-CONTRACT-2631.md) | V1 | REVIEW | Arx's reading of WisKey's Akuvox door-release answer aligned with WisKey's contract of 12.12: a missing relay sample neutral, the twelve pre-send codes worded | AKUVOX-UNLOCK-2621, REVIEW-FIXES-2631 |
+| [CAMGEAR-2631](tasks/CAMGEAR-2631.md) | V1 | REVIEW | CAMGEAR-2631 - the single-camera screen froze on Provision-ISR recorder cameras (gear, quality, day timeline): a recorder clock label is never used as a time zone | — |

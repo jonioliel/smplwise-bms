@@ -75,7 +75,7 @@
   },
   "akuvox_success_accepted_inconclusive": {
    "provider": "akuvox",
-   "note": "the readback after the pulse had no trusted sample",
+   "note": "the readback after the pulse had no trusted sample; AKUVOX-CONTRACT-2631 (WisKey's contract of 12.12): an Akuvox success short of `completed` is neutral (`received`), never green",
    "frame": {
     "success": true,
     "result": {
@@ -93,7 +93,7 @@
     "status": 200,
     "code": null,
     "outcome": "ok",
-    "level": "accepted",
+    "level": "received",
     "release": {
      "accepted": true,
      "outcome": "accepted",
@@ -108,7 +108,7 @@
   },
   "akuvox_success_without_facts": {
    "provider": "akuvox",
-   "note": "an older WisKey: exactly the Hikvision answer",
+   "note": "an older WisKey: exactly the Hikvision answer; AKUVOX-CONTRACT-2631 (lead, 12.12: never green without facts): through the route, a station Arx knows as Akuvox gets `release.unverified: true` and reads `received`; the pieces (no station) keep `accepted`",
    "frame": {
     "success": true,
     "result": {
@@ -123,11 +123,18 @@
     "release": {
      "accepted": true
     }
+   },
+   "route": {
+    "level": "received",
+    "release": {
+     "accepted": true,
+     "unverified": true
+    }
    }
   },
   "akuvox_success_completed_contradicted": {
    "provider": "akuvox",
-   "note": "`completed` while the samples differ: Arx reads only `accepted`",
+   "note": "`completed` while the samples differ and WisKey says the relay did not return: Arx reads `accepted`, worded `relay_not_restored` (M1, review 2630)",
    "frame": {
     "success": true,
     "result": {
@@ -145,7 +152,7 @@
     "status": 200,
     "code": null,
     "outcome": "ok",
-    "level": "accepted",
+    "level": "relay_not_restored",
     "release": {
      "accepted": true,
      "outcome": "accepted",
@@ -160,7 +167,7 @@
   },
   "akuvox_success_completed_returned_but_samples_differ": {
    "provider": "akuvox",
-   "note": "`relay_returned_to_initial_state: true` beside different samples",
+   "note": "`relay_returned_to_initial_state: true` beside different samples: the samples say the relay did not come back (M1, review 2630)",
    "frame": {
     "success": true,
     "result": {
@@ -178,7 +185,7 @@
     "status": 200,
     "code": null,
     "outcome": "ok",
-    "level": "accepted",
+    "level": "relay_not_restored",
     "release": {
      "accepted": true,
      "outcome": "accepted",
@@ -187,6 +194,105 @@
       "relay_state_before": 0,
       "relay_state_after": 1,
       "relay_returned_to_initial_state": true
+     }
+    }
+   }
+  },
+  "akuvox_relay_not_restored_accepted": {
+   "provider": "akuvox",
+   "note": "M1 (review 2630): the station acknowledged, but the relay did not read back at rest - amber `relay_not_restored`, never the plain success line",
+   "frame": {
+    "success": true,
+    "result": {
+     "accepted": true,
+     "outcome": "accepted",
+     "verification": {
+      "station_acknowledged": true,
+      "relay_state_before": 0,
+      "relay_state_after": 1,
+      "relay_returned_to_initial_state": false
+     }
+    }
+   },
+   "expect": {
+    "status": 200,
+    "code": null,
+    "outcome": "ok",
+    "level": "relay_not_restored",
+    "release": {
+     "accepted": true,
+     "outcome": "accepted",
+     "verification": {
+      "station_acknowledged": true,
+      "relay_state_before": 0,
+      "relay_state_after": 1,
+      "relay_returned_to_initial_state": false
+     }
+    }
+   }
+  },
+  "akuvox_relay_not_restored_samples_unknown": {
+   "provider": "akuvox",
+   "note": "M1: WisKey says the relay did not return; no trusted sample - still `relay_not_restored`",
+   "frame": {
+    "success": true,
+    "result": {
+     "accepted": true,
+     "outcome": "accepted",
+     "verification": {
+      "station_acknowledged": true,
+      "relay_state_before": null,
+      "relay_state_after": null,
+      "relay_returned_to_initial_state": false
+     }
+    }
+   },
+   "expect": {
+    "status": 200,
+    "code": null,
+    "outcome": "ok",
+    "level": "relay_not_restored",
+    "release": {
+     "accepted": true,
+     "outcome": "accepted",
+     "verification": {
+      "station_acknowledged": true,
+      "relay_state_before": null,
+      "relay_state_after": null,
+      "relay_returned_to_initial_state": false
+     }
+    }
+   }
+  },
+  "akuvox_relay_not_restored_nc_relay": {
+   "provider": "akuvox",
+   "note": "M1: a relay whose raw status at rest is 1 read 0 after the pulse (returned not reported) - `relay_not_restored`",
+   "frame": {
+    "success": true,
+    "result": {
+     "accepted": true,
+     "outcome": "completed",
+     "verification": {
+      "station_acknowledged": true,
+      "relay_state_before": 1,
+      "relay_state_after": 0,
+      "relay_returned_to_initial_state": null
+     }
+    }
+   },
+   "expect": {
+    "status": 200,
+    "code": null,
+    "outcome": "ok",
+    "level": "relay_not_restored",
+    "release": {
+     "accepted": true,
+     "outcome": "accepted",
+     "verification": {
+      "station_acknowledged": true,
+      "relay_state_before": 1,
+      "relay_state_after": 0,
+      "relay_returned_to_initial_state": null
      }
     }
    }
@@ -260,9 +366,62 @@
     "wiskey_code": "invalid_response"
    }
   },
+  "akuvox_unknown_verification_false": {
+   "provider": "akuvox",
+   "note": "`verification` that is not an object (false) is a contract violation, like an acknowledgement of the wrong type: unknown, the relay held - never `accepted` (review 2630 L2)",
+   "frame": {
+    "success": true,
+    "result": {
+     "accepted": true,
+     "verification": false,
+     "outcome": "completed"
+    }
+   },
+   "expect": {
+    "status": 504,
+    "code": "intercom_outcome_unknown",
+    "outcome": "unknown",
+    "wiskey_code": "invalid_response"
+   }
+  },
+  "akuvox_unknown_verification_string": {
+   "provider": "akuvox",
+   "note": "`verification` that is not an object (\"failed\") is a contract violation, like an acknowledgement of the wrong type: unknown, the relay held - never `accepted` (review 2630 L2)",
+   "frame": {
+    "success": true,
+    "result": {
+     "accepted": true,
+     "verification": "failed",
+     "outcome": "accepted"
+    }
+   },
+   "expect": {
+    "status": 504,
+    "code": "intercom_outcome_unknown",
+    "outcome": "unknown",
+    "wiskey_code": "invalid_response"
+   }
+  },
+  "akuvox_unknown_verification_array": {
+   "provider": "akuvox",
+   "note": "`verification` that is not an object ([]) is a contract violation, like an acknowledgement of the wrong type: unknown, the relay held - never `accepted` (review 2630 L2)",
+   "frame": {
+    "success": true,
+    "result": {
+     "accepted": true,
+     "verification": []
+    }
+   },
+   "expect": {
+    "status": 504,
+    "code": "intercom_outcome_unknown",
+    "outcome": "unknown",
+    "wiskey_code": "invalid_response"
+   }
+  },
   "akuvox_success_relay_facts_of_the_wrong_type": {
    "provider": "akuvox",
-   "note": "relay facts of the wrong type beside a true acknowledgement: null, never guessed; `completed` is not shown, so `accepted`",
+   "note": "relay facts of the wrong type beside a true acknowledgement: null, never guessed; `completed` is not shown, so `accepted`; AKUVOX-CONTRACT-2631 (WisKey's contract of 12.12): an Akuvox success short of `completed` is neutral (`received`), never green",
    "frame": {
     "success": true,
     "result": {
@@ -280,7 +439,7 @@
     "status": 200,
     "code": null,
     "outcome": "ok",
-    "level": "accepted",
+    "level": "received",
     "release": {
      "accepted": true,
      "outcome": "accepted",
@@ -453,7 +612,7 @@
   },
   "akuvox_success_outcome_without_facts": {
    "provider": "akuvox",
-   "note": "`completed` with no facts to show it",
+   "note": "`completed` with no facts to show it; the station's acknowledgement is not reported, so it reads received (review 2630 L3)",
    "frame": {
     "success": true,
     "result": {
@@ -465,7 +624,7 @@
     "status": 200,
     "code": null,
     "outcome": "ok",
-    "level": "accepted",
+    "level": "received",
     "release": {
      "accepted": true,
      "outcome": "accepted"
@@ -602,7 +761,7 @@
   },
   "akuvox_refused_lock_not_managed": {
    "provider": "akuvox",
-   "note": "a shared pre-send code keeps the generic refusal",
+   "note": "a shared pre-send code keeps the generic refusal (status and code); AKUVOX-CONTRACT-2631: an Akuvox station's own text",
    "frame": {
     "success": false,
     "error": {
@@ -719,6 +878,222 @@
     "code": "intercom_outcome_unknown",
     "outcome": "unknown",
     "wiskey_code": "release_unconfirmed"
+   }
+  },
+  "akuvox_contract_accepted_no_read_back": {
+   "provider": "akuvox",
+   "note": "AKUVOX-CONTRACT-2631: WisKey's `accepted` with the read-back after the pulse missing (returned null) - neutral, never green",
+   "frame": {
+    "success": true,
+    "result": {
+     "accepted": true,
+     "outcome": "accepted",
+     "verification": {
+      "station_acknowledged": true,
+      "relay_state_before": 0,
+      "relay_state_after": null,
+      "relay_returned_to_initial_state": null
+     }
+    }
+   },
+   "expect": {
+    "status": 200,
+    "code": null,
+    "outcome": "ok",
+    "level": "received",
+    "release": {
+     "accepted": true,
+     "outcome": "accepted",
+     "verification": {
+      "station_acknowledged": true,
+      "relay_state_before": 0,
+      "relay_state_after": null,
+      "relay_returned_to_initial_state": null
+     }
+    }
+   }
+  },
+  "akuvox_contract_accepted_no_preparation_read": {
+   "provider": "akuvox",
+   "note": "AKUVOX-CONTRACT-2631: WisKey's `accepted` with the preparation read missing (returned null) - neutral",
+   "frame": {
+    "success": true,
+    "result": {
+     "accepted": true,
+     "outcome": "accepted",
+     "verification": {
+      "station_acknowledged": true,
+      "relay_state_before": null,
+      "relay_state_after": 1,
+      "relay_returned_to_initial_state": null
+     }
+    }
+   },
+   "expect": {
+    "status": 200,
+    "code": null,
+    "outcome": "ok",
+    "level": "received",
+    "release": {
+     "accepted": true,
+     "outcome": "accepted",
+     "verification": {
+      "station_acknowledged": true,
+      "relay_state_before": null,
+      "relay_state_after": 1,
+      "relay_returned_to_initial_state": null
+     }
+    }
+   }
+  },
+  "akuvox_contract_accepted_no_samples": {
+   "provider": "akuvox",
+   "note": "AKUVOX-CONTRACT-2631: WisKey's `accepted` with neither sample (returned null) - neutral",
+   "frame": {
+    "success": true,
+    "result": {
+     "accepted": true,
+     "outcome": "accepted",
+     "verification": {
+      "station_acknowledged": true,
+      "relay_state_before": null,
+      "relay_state_after": null,
+      "relay_returned_to_initial_state": null
+     }
+    }
+   },
+   "expect": {
+    "status": 200,
+    "code": null,
+    "outcome": "ok",
+    "level": "received",
+    "release": {
+     "accepted": true,
+     "outcome": "accepted",
+     "verification": {
+      "station_acknowledged": true,
+      "relay_state_before": null,
+      "relay_state_after": null,
+      "relay_returned_to_initial_state": null
+     }
+    }
+   }
+  },
+  "akuvox_contract_accepted_samples_equal": {
+   "provider": "akuvox",
+   "note": "AKUVOX-CONTRACT-2631: WisKey's own `accepted` (verification inconclusive) although both samples agree - neutral, Arx never upgrades it",
+   "frame": {
+    "success": true,
+    "result": {
+     "accepted": true,
+     "outcome": "accepted",
+     "verification": {
+      "station_acknowledged": true,
+      "relay_state_before": 1,
+      "relay_state_after": 1,
+      "relay_returned_to_initial_state": true
+     }
+    }
+   },
+   "expect": {
+    "status": 200,
+    "code": null,
+    "outcome": "ok",
+    "level": "received",
+    "release": {
+     "accepted": true,
+     "outcome": "accepted",
+     "verification": {
+      "station_acknowledged": true,
+      "relay_state_before": 1,
+      "relay_state_after": 1,
+      "relay_returned_to_initial_state": true
+     }
+    }
+   }
+  },
+  "akuvox_contract_completed_sample_missing": {
+   "provider": "akuvox",
+   "note": "AKUVOX-CONTRACT-2631: `completed` beside a missing sample (a contradiction: WisKey needs two equal samples) - read `accepted`, neutral, never green",
+   "frame": {
+    "success": true,
+    "result": {
+     "accepted": true,
+     "outcome": "completed",
+     "verification": {
+      "station_acknowledged": true,
+      "relay_state_before": 0,
+      "relay_state_after": null,
+      "relay_returned_to_initial_state": true
+     }
+    }
+   },
+   "expect": {
+    "status": 200,
+    "code": null,
+    "outcome": "ok",
+    "level": "received",
+    "release": {
+     "accepted": true,
+     "outcome": "accepted",
+     "verification": {
+      "station_acknowledged": true,
+      "relay_state_before": 0,
+      "relay_state_after": null,
+      "relay_returned_to_initial_state": true
+     }
+    }
+   }
+  },
+  "akuvox_refused_station_offline": {
+   "provider": "akuvox",
+   "note": "AKUVOX-CONTRACT-2631: a pre-send code shared with the Hikvision release - the generic refusal (status and code); an Akuvox station's own text",
+   "frame": {
+    "success": false,
+    "error": {
+     "code": "station_offline",
+     "message": "synthetic"
+    }
+   },
+   "expect": {
+    "status": 502,
+    "code": "intercom_action_refused",
+    "outcome": "refused",
+    "wiskey_code": "station_offline"
+   }
+  },
+  "akuvox_refused_connection_closed": {
+   "provider": "akuvox",
+   "note": "AKUVOX-CONTRACT-2631: a pre-send code shared with the Hikvision release - the generic refusal (status and code); an Akuvox station's own text",
+   "frame": {
+    "success": false,
+    "error": {
+     "code": "connection_closed",
+     "message": "synthetic"
+    }
+   },
+   "expect": {
+    "status": 502,
+    "code": "intercom_action_refused",
+    "outcome": "refused",
+    "wiskey_code": "connection_closed"
+   }
+  },
+  "akuvox_refused_release_in_progress": {
+   "provider": "akuvox",
+   "note": "AKUVOX-CONTRACT-2631: a pre-send code shared with the Hikvision release - the generic refusal (status and code); an Akuvox station's own text",
+   "frame": {
+    "success": false,
+    "error": {
+     "code": "release_in_progress",
+     "message": "synthetic"
+    }
+   },
+   "expect": {
+    "status": 502,
+    "code": "intercom_action_refused",
+    "outcome": "refused",
+    "wiskey_code": "release_in_progress"
    }
   }
  }

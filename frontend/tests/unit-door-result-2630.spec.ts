@@ -16,7 +16,9 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 interface Answer { status: number; level?: DoorLevel; body: { release?: unknown; code?: string; details?: { outcome: string; wiskey_code: string } } }
 const FIXTURE = JSON.parse(fs.readFileSync(path.join(HERE, 'fixtures', 'akuvox_unlock_2621.json'), 'utf-8')) as { answers: Record<string, Answer> };
 const ANSWERS = Object.entries(FIXTURE.answers);
-const RANK: Record<DoorLevel, number> = { received: 0, accepted: 1, completed: 2 };
+// review 2630 M1: a relay that did not read back at rest is below every success line (amber, never green)
+const RANK: Record<DoorLevel, number> = { relay_not_restored: -1, received: 0, accepted: 1, completed: 2 };
+const TONE: Record<DoorLevel, string> = { relay_not_restored: 'warn', received: 'info', accepted: 'ok', completed: 'ok' };
 /** A success line never claims a moved door - in Hebrew or English. */
 const OPENED = /הדלת נפתחה|נפתחה בהצלחה|door (was |is )?opened|door opened|opened the door|unlocked/i;
 
@@ -30,24 +32,74 @@ test('every success vector reads at the backend\'s level or below - never above,
     const mine = doorLevel(a.body.release);
     expect(RANK[mine], name).toBeLessThanOrEqual(RANK[a.level!]);
     if (a.level === 'completed') expect(mine, name).toBe('completed');
+    if (a.level === 'relay_not_restored') expect(mine, name).toBe('relay_not_restored'); // M1: never read as a plain success
     const r = doorSuccess(a.body);
-    expect(r.tone, name).toBe(mine === 'received' ? 'info' : 'ok'); // "received" is neutral, never the success colour
+    expect(r.tone, name).toBe(TONE[mine]); // "received" is neutral, a relay not back at rest amber: never the success colour
     expect(r.text, name).not.toMatch(OPENED);
   }
 });
 
 test('the levels: completed needs the facts, an unacknowledged station or no release reads "received"', () => {
-  expect(doorLevel({ accepted: true })).toBe('accepted'); // Hikvision, the signed transport
-  expect(doorLevel({ accepted: true, outcome: 'completed' })).toBe('accepted'); // "completed" without its facts is not shown as completed
+  expect(doorLevel({ accepted: true })).toBe('accepted'); // Hikvision
+  // review 2630 L3: an Akuvox answer without a reported acknowledgement is "received" (and "completed" without its facts never completed)
+  expect(doorLevel({ accepted: true, outcome: 'completed' })).toBe('received');
   const facts = { station_acknowledged: true, relay_state_before: 0, relay_state_after: 0, relay_returned_to_initial_state: true };
   expect(doorLevel({ accepted: true, outcome: 'completed', verification: facts })).toBe('completed');
-  expect(doorLevel({ accepted: true, outcome: 'completed', verification: { ...facts, relay_returned_to_initial_state: null } })).toBe('accepted');
-  expect(doorLevel({ accepted: true, outcome: 'accepted', verification: facts })).toBe('accepted');
+  // AKUVOX-CONTRACT-2631: an Akuvox answer short of `completed` (WisKey's own `accepted`, a missing sample) is the neutral "received"
+  expect(doorLevel({ accepted: true, outcome: 'completed', verification: { ...facts, relay_returned_to_initial_state: null } })).toBe('received');
+  expect(doorLevel({ accepted: true, outcome: 'accepted', verification: facts })).toBe('received');
   // (the backend answers an acknowledgement of `false` / of the wrong type as 504 "unknown" since 2621 review H1; read defensively all the same)
   expect(doorLevel({ accepted: true, outcome: 'completed', verification: { ...facts, station_acknowledged: false } })).toBe('received');
   expect(doorLevel({ accepted: true, outcome: 'accepted', verification: { relay_state_before: 0 } })).toBe('received'); // acknowledgement absent
   expect(doorLevel({ accepted: true, outcome: 'completed', verification: { ...facts, station_acknowledged: null } })).toBe('received');
   for (const none of [undefined, null, 'yes', [], {}, { accepted: false }, { accepted: 'true' }]) expect(doorLevel(none)).toBe('received');
+  // review 2630 L2: a `verification` that is not an object is 504 "unknown" from the backend; read defensively, it is never above "received"
+  for (const bad of [false, true, 0, 'failed', [], [facts]]) expect(doorLevel({ accepted: true, verification: bad }), JSON.stringify(bad)).toBe('received');
+  expect(doorLevel({ accepted: true, verification: null })).toBe('accepted');
+});
+
+test('review 2630 L3: an acknowledgement not reported reads "received" with or without `verification`; the signed answer too', () => {
+  const unknownAck = { station_acknowledged: null, relay_state_before: null, relay_state_after: null, relay_returned_to_initial_state: null };
+  for (const outcome of ['accepted', 'completed']) {
+    for (const v of [{}, { verification: null }, { verification: unknownAck }]) {
+      const release = { accepted: true, outcome, ...v };
+      expect(doorLevel(release), JSON.stringify(release)).toBe('received');
+      expect(doorSuccess({ release }), JSON.stringify(release)).toMatchObject({ outcome: 'received', tone: 'info', text: 'פתיחה נשלחה · הפקודה התקבלה' });
+    }
+  }
+  expect(doorLevel({ accepted: true })).toBe('accepted'); // a Hikvision answer is unchanged
+  // the signed transport (`signed: true`): the bridge said WisKey received it - nothing about the station, so never "accepted at the station"
+  expect(doorSuccess({ release: { accepted: true, signed: true } })).toMatchObject({ outcome: 'received', tone: 'info', text: 'פתיחה נשלחה · הפקודה התקבלה' });
+  const facts = { station_acknowledged: true, relay_state_before: 0, relay_state_after: 0, relay_returned_to_initial_state: true };
+  expect(doorLevel({ accepted: true, signed: true, outcome: 'completed', verification: facts })).toBe('received');
+  expect(doorOfRecord('lock.unlock', { status: 'confirmed', via: 'trusted_door', release: { accepted: true, signed: true } })?.tone).toBe('info');
+});
+
+test('review 2630 M1: an acknowledged release whose relay did not read back at rest is amber "check the door", never green', () => {
+  const facts = { station_acknowledged: true, relay_state_before: 0, relay_state_after: 0, relay_returned_to_initial_state: true };
+  for (const v of [
+    { ...facts, relay_state_after: 1, relay_returned_to_initial_state: false }, // WisKey says it did not return
+    { ...facts, relay_state_before: null, relay_state_after: null, relay_returned_to_initial_state: false },
+    { ...facts, relay_state_after: 1 }, // WisKey's "returned" contradicted by its own samples
+    { ...facts, relay_state_before: 1, relay_state_after: 0, relay_returned_to_initial_state: null }, // a relay at rest at 1
+  ]) {
+    for (const outcome of ['accepted', 'completed']) {
+      expect(doorLevel({ accepted: true, outcome, verification: v }), JSON.stringify(v)).toBe('relay_not_restored');
+      const r = doorSuccess({ release: { accepted: true, outcome, verification: v } });
+      expect(r).toMatchObject({ outcome: 'relay_not_restored', tone: 'warn', holdMs: 0 });
+      expect(r.text).toBe('פתיחה נשלחה · הפקודה התקבלה בעמדה, אך הממסר לא נקרא שוב במצב מנוחה · בדקו שהדלת נעולה');
+      expect(r.text).not.toMatch(OPENED);
+    }
+  }
+  expect((en as Readonly<Record<string, string>>)['פתיחה נשלחה · הפקודה התקבלה בעמדה, אך הממסר לא נקרא שוב במצב מנוחה · בדקו שהדלת נעולה'])
+    .toBe('Open sent · the station accepted the command, but the relay did not read back at rest · check that the door is locked');
+  // not a relay left energised: agreeing samples; a missing sample with "returned" unknown; a sample of the wrong type (true is not 1)
+  expect(doorLevel({ accepted: true, outcome: 'completed', verification: facts })).toBe('completed');
+  // (AKUVOX-CONTRACT-2631: a missing sample is the neutral "received", never green)
+  expect(doorLevel({ accepted: true, outcome: 'accepted', verification: { ...facts, relay_state_after: null, relay_returned_to_initial_state: null } })).toBe('received');
+  expect(doorLevel({ accepted: true, outcome: 'accepted', verification: { ...facts, relay_state_before: true, relay_returned_to_initial_state: null } })).toBe('received');
+  // without the station's acknowledgement the relay facts are not read at all: the neutral "received"
+  expect(doorLevel({ accepted: true, outcome: 'accepted', verification: { ...facts, station_acknowledged: null, relay_returned_to_initial_state: false } })).toBe('received');
 });
 
 test('the Hebrew and English lines per outcome; none says the door opened', () => {
@@ -101,6 +153,19 @@ test('failures on the tile route: any 4xx is a refusal before anything was sent;
   expect(doorFailure(apiErr(409, 'intercom_firmware_too_old', { outcome: 'refused' }), 'tile')).toMatchObject({ outcome: 'refused', tone: 'err' });
   expect(doorFailure(apiErr(504, 'door_outcome_unknown', { outcome: 'unknown' }), 'tile')).toMatchObject({ outcome: 'unknown', tone: 'warn', text: doorUnknownText() });
   expect(doorFailure(new TypeError('Failed to fetch'), 'tile').outcome).toBe('unknown');
+});
+
+test('review 2630 L4: on the tile route a 4xx WITHOUT the server\'s error body is unknown - the command may have been sent', () => {
+  // a proxy's 4xx page, an empty body, a time-out answered by something in between: nothing says the server refused it before sending
+  for (const status of [400, 404, 408, 413, 429, 499]) {
+    const r = doorFailure(apiErr(status, `http_${status}`, {}, 'Request Timeout'), 'tile');
+    expect(r, String(status)).toMatchObject({ outcome: 'unknown', tone: 'warn', text: doorUnknownText(), holdMs: DOOR_HOLD_FALLBACK_MS });
+  }
+  // the server's own 4xx answers stay refusals with their reason (the tile route refuses before anything is sent)
+  expect(doorFailure(apiErr(403, 'forbidden'), 'tile')).toMatchObject({ outcome: 'refused', tone: 'err', text: 'msg forbidden' });
+  expect(doorFailure(apiErr(422, 'validation'), 'tile')).toMatchObject({ outcome: 'refused', tone: 'err' });
+  // the release route keeps its own rule (only a structured not sent / refused is a refusal; a bare 4xx was already unknown there)
+  expect(doorFailure(apiErr(408, 'http_408'), 'release').outcome).toBe('unknown');
 });
 
 test('a tile / map record: only a WisKey door\'s confirmed unlock is worded as a door; a repeated click reads "received"', () => {

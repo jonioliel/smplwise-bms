@@ -26,5 +26,11 @@ smplwise_vms/integration/hikvision_intercom/** -text
 smplwise_vms/integration/hikvision_intercom.pin.json -text
 smplwise_vms/integration/hikvision_intercom.managed_manifest.json -text
 
+# WISKEY-BUNDLE-2631: the included signed WisKey package and its checksum line are byte-exact to the delivery (the zip's sha256 is in
+# CHECKSUMS.sha256 and its signature covers the manifest); never normalised. `*.zip binary` above covers the zip too - stated here so a
+# change of the general rule cannot reach the slot.
+smplwise_vms/wiskey_bundled/*.zip binary
+smplwise_vms/wiskey_bundled/CHECKSUMS.sha256 -text
+
 # WISKEY-RC4-2310: the delivered synthetic WisKey contract fixture is byte-exact (size + SHA-256 are checked by the test).
 smplwise_vms/backend/tests/fixtures/wiskey/*.json -text

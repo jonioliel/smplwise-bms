@@ -14,7 +14,9 @@ from fastapi import APIRouter, Depends, Request
 from ..auth import get_conn, settings_of
 from ..db import Database, get_setting
 from ..errors import ApiError
+from ..i18n import localize_for
 from ..rbac import Principal, note_grant
+from ..sysnote import note
 from ..services import bridge_rotation, door_authority, ha_bridge, intercom_client, intercom_sync, savepoints, trusted_door
 from ..services.access_control_core import tile_action_answer, tile_action_id, tile_action_pending
 from ..services.timeutil import parse_utc
@@ -45,7 +47,8 @@ def release(request: Request, station_id: str, principal: Principal = Depends(_d
     `details.outcome` says whether the command was not sent, refused, or has an unknown outcome. Reply: `{state,
     configured, last_error, fetched_at, release, sync, note, command_id, door_request_id}`. AKUVOX-UNLOCK-2621: `release.outcome` and
     `release.verification` (present only when the station's answer carried them - an Akuvox station) and WisKey's Akuvox pre-send
-    refusals (409, outcome `refused`, nothing sent: intercom_sync.RELEASE_REFUSALS)."""
+    refusals (409, outcome `refused`, nothing sent: intercom_sync.RELEASE_REFUSALS). Review 2630 L3: `release.signed: true` on the signed
+    transport's answer (WisKey received it; read as `received`, like its note)."""
     act = _Action(request, conn, principal, "intercom.release", station_id)
     body: ReleaseBody = _parse(act, ReleaseBody, raw)
     not_after = _envelope(act, body)
@@ -62,10 +65,11 @@ def release(request: Request, station_id: str, principal: Principal = Depends(_d
     if body.confirmed is not True:
         raise act.refuse(ApiError(409, "confirmation_required", "שחרור דלת דורש אישור מפורש."))
     reply = open_door(act, station_id, lock, entry_point, not_after, decision)
-    if "state" in reply:  # the interim transport (`stations/test_unlock` through the feed): worded by what the station's answer says
-        reply["note"] = intercom_sync.release_note(reply.get("release"))  # AKUVOX-UNLOCK-2621: received / accepted / completed
-    else:  # the signed transport: the bridge acknowledged it
-        reply["note"] = "WisKey קיבל את הפקודה. זה אינו אישור שהדלת נפתחה בפועל."
+    # worded by what the answer says (AKUVOX-UNLOCK-2621: received / accepted / completed / relay_not_restored); review 2630 L3: one rule
+    # for both transports - the signed transport's `release` is marked `signed`, so its note is `received` ("WisKey received the command"),
+    # the same level every door surface reads it at
+    said = intercom_sync.release_note(reply.get("release"))
+    reply["note"] = localize_for(conn, principal, said)  # I18N-SYSNOTES-2631: in the reader's language (a Hebrew reader: the same bytes)
     return reply
 
 
@@ -116,24 +120,47 @@ def open_door(act: _Action, station_id: str, lock: int, entry_point: str, not_af
             before_attempt(act.conn)
         except BaseException:
             RELAYS.settle(entry)
+            RELAYS.finish(entry)
             raise
     try:
-        if mode == "on":
-            reply = _perform_signed(act, station_id, lock, request_id, not_after, on_settled=lambda: RELAYS.settle(entry), on_unknown=lambda: RELAYS.mark_unknown(entry))
-        else:
-            reply = _perform(act, "release", lambda call: intercom_client.release_door(call, station_id, lock), intercom_sync.project_release, not_after,
-                             on_settled=lambda: RELAYS.settle(entry), on_unknown=lambda: RELAYS.mark_unknown(entry))
+        try:
+            if mode == "on":
+                reply = _perform_signed(act, station_id, lock, request_id, not_after, on_settled=lambda: RELAYS.settle(entry), on_unknown=lambda: RELAYS.mark_unknown(entry))
+            else:
+                reply = _perform(act, "release", lambda call: intercom_client.release_door(call, station_id, lock), intercom_sync.project_release, not_after,
+                                 on_settled=lambda: RELAYS.settle(entry), on_unknown=lambda: RELAYS.mark_unknown(entry))
+        finally:
+            # review 2630 L1: the relay is free only once the call is over AND this request decided its outcome (an unknown one marked the
+            # hold before getting here) - the call's done-callback alone, which runs before the answer is read, no longer frees it
+            RELAYS.finish(entry)
     except ApiError as exc:
         if exc.details.get("outcome") == "unknown":
             exc.details["retry_after_s"] = round(RELAYS.remaining((station_id, lock)), 1)  # the UI holds the button this long
+        # AKUVOX-CONTRACT-2631: a pre-send code an Akuvox station shares with the Hikvision release gets plain words (status and code kept);
+        # a Hikvision station keeps its existing text
+        if mode != "on" and exc.code == "intercom_action_refused" and _akuvox(station_id):
+            intercom_sync.akuvox_refusal_words(exc)
         if mode == "on":
             exc.details["door_request_id"] = request_id  # the status read asks about it (the interim transport has none)
         raise
+    release_answer = reply.get("release")
+    if mode != "on" and isinstance(release_answer, dict) and set(release_answer) == {"accepted"} and _akuvox(station_id):
+        # AKUVOX-CONTRACT-2631 (lead, 12.12 - never green without facts): an Akuvox station's success without `verification` (WisKey's
+        # contract says every Akuvox success carries it) is marked, so every door surface reads it `received`; a Hikvision station's
+        # `{accepted: true}` is unchanged. The audit keeps WisKey's answer as projected.
+        release_answer["unverified"] = True
     reply["door_request_id"] = request_id
     from ..services import intercom_calls  # WISKEY-INBOUND-CALLS-2382: a door opened during (or just after) a call joins that call's log row
 
     intercom_calls.note_door(station_id, act.principal)
     return reply
+
+
+def _akuvox(station_id: str) -> bool:
+    """AKUVOX-CONTRACT-2631: whether Arx knows the station as an Akuvox station (its verified provider, akuvox_readonly.provider_of)."""
+    from ..services import akuvox_readonly
+
+    return akuvox_readonly.normalise_provider(akuvox_readonly.provider_of(station_id)) == akuvox_readonly.AKUVOX
 
 
 # the add-on's own call to the bridge failed before anything could reach it: nothing was sent
@@ -193,7 +220,8 @@ def _perform_signed(act: _Action, station_id: str, lock: int, request_id: str, n
     outcome, code = trusted_door.classify(answer, request_id)
     if outcome == "sent":
         act.outcome("ok", None, {"result": {"accepted": True}, "code": code})
-        return {"release": {"accepted": True}, "command_id": act.details["command_id"]}
+        # review 2630 L3: marked - the bridge says WisKey received it, nothing about the station (intercom_sync.release_level `received`)
+        return {"release": {"accepted": True, "signed": True}, "command_id": act.details["command_id"]}
     if outcome == "refused":
         act.outcome("refused", code, {"code": code})
         raise ApiError(409, "door_refused", trusted_door.refusal_text(code), details={"outcome": "refused"})
@@ -265,7 +293,7 @@ def open_from_tile(request: Request, principal: Principal, entity_id: str, actio
         record("confirmed", None)  # confirmation "none": the screens say "sent", never "opened"
     with db.connection(mode="read", label="door.open tile row") as r:
         out = ha_actions.action_row(r, aid)
-    out["note"] = "נשלח. זה אינו אישור שהדלת נפתחה בפועל."
+        out["note"] = localize_for(r, principal, note("door.tile_sent"))  # I18N-SYSNOTES-2631: in the reader's language
     # DOOR-RESULT-2630: the release exactly as the door path read it (the release route's `release`: `accepted`, and for an Akuvox station
     # `outcome` + `verification` - intercom_sync.project_release), so the tile / map / home card word it like the stations screen
     # (frontend/src/api/door-result.ts). Not stored on the ha_actions row: a repeated click answered from the row above carries none.
