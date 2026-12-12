@@ -27226,5 +27226,80 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-RELEASE-2631-ALL-1",
+    "requirement_ids": [
+      "R-RELEASE-2631-ALL-1"
+    ],
+    "task_ids": [
+      "RELEASE-2631-ALL"
+    ],
+    "title": "RELEASE-2631-ALL - the 2.63.1 combined release (2.63.0 plus the 2.63.1 rows)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The 2.63.1 train (cut from release/2630-all, the 2.63.0 train) passes ONE full release gate with targeted re-runs; it is tagged, pushed and installed only after the owner's approval (2.63.1 publishing is not approved).",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-12; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-HEADER-ORDER-WARMUP-2631-1",
+    "requirement_ids": [
+      "R-HEADER-ORDER-WARMUP-2631-1"
+    ],
+    "task_ids": [
+      "HEADER-ORDER-WARMUP-2631"
+    ],
+    "title": "HEADER-ORDER-WARMUP-2631 - the header-order wall M3 frame check on the production build; its gate quarantine entry removed once green there",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "evidence-header-order-2620.spec.ts runs in the gate's preview lane on the production build (moved there on the 2.63.0 train, fix/2630r2 ad954a856); when the spec is green there, the gate2_quarantine.json entry 'evidence-header-order-2620.spec.ts:432 [desktop] wall /live/wall 1100 ltr:' (ticket HEADER-ORDER-WARMUP-2631, expires 2026-12-18) is removed with gate_quarantine.py remove (kept in history) in the 2.63.1 train, and the 2.63.1 gate passes without it. The 2-frame title seen only on the Vite dev server stays a product question, not a gate failure.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-12; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-PIXEL-NOTICE-DARK-2631-1",
+    "requirement_ids": [
+      "R-PIXEL-NOTICE-DARK-2631-1"
+    ],
+    "task_ids": [
+      "PIXEL-NOTICE-DARK-2631"
+    ],
+    "title": "PIXEL-NOTICE-DARK-2631 - the 'wall notice board, all dark' pixel shot (41 px over a 40 px limit under pool load): find the unstable pixels, fix the cause or the mask",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "pixel-home-next-2500.spec.ts:62 [desktop] 'wall notice board, all dark' (quarantined until 2026-12-18) is explained by its diff images captured on the runner under load; the cause (a paint that is not settled at the shot, an animation, a clock-dependent area) is fixed, or the unstable area masked with the evidence recorded; maxDiffPixels is not raised without that evidence; the quarantine entry is removed once the shot is green in a full gate.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-12; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]

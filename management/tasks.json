@@ -38769,10 +38769,11 @@
       "Branch pilot/I18N-SYSNOTES-2631 (cut from release/2630-all at 4f964ee0a), change note docs/changes/I18N-SYSNOTES-2631.md, tests (test_i18n_sysnotes_2630 extended, test_akuvox_unlock_2621, test_energy_billing_api, test_correlation), ratchet docs/i18n/SYSNOTES_RATCHET.json 46 -> 15"
     ],
     "evidence": [
-      "2026-12-11: implemented on pilot/I18N-SYSNOTES-2631 (head b00a950e3); PC test results in the change note section 3. Not merged into any release branch; no tag. Acceptance test NOT_RUN as a catalog record (the runner gate is the proof)."
+      "2026-12-11: implemented on pilot/I18N-SYSNOTES-2631 (head b00a950e3); PC test results in the change note section 3. Not merged into any release branch; no tag. Acceptance test NOT_RUN as a catalog record (the runner gate is the proof).",
+      "2026-12-12 (RELEASE-2631-ALL): Head 75fa5d07c merged into release/2631-all at 8a90bbb33. Train note docs/changes/RELEASE-2631-ALL.md. Acceptance test NOT_RUN as a catalog record (the PC checks are in the train note; the runner gate is the proof)."
     ],
     "owner": null,
-    "commit": "b00a950e3",
+    "commit": "75fa5d07c",
     "actual_cost_usd": null
   },
   {
@@ -38809,10 +38810,11 @@
       "Branch pilot/I18N-FOLLOWUP-2632 (cut from pilot/I18N-SYSNOTES-2631 at 75fa5d07c), change note docs/changes/I18N-FOLLOWUP-2632.md, tests (test_i18n_sysnotes_2630 extended, test_correlation, test_route), ratchet docs/i18n/SYSNOTES_RATCHET.json 15 -> 4"
     ],
     "evidence": [
-      "2026-12-11: implemented on pilot/I18N-FOLLOWUP-2632 (code head 07efa1bae); PC test results in the change note section 3. Not merged into any release branch; no tag. Acceptance test NOT_RUN as a catalog record (the runner gate is the proof)."
+      "2026-12-11: implemented on pilot/I18N-FOLLOWUP-2632 (code head 07efa1bae); PC test results in the change note section 3. Not merged into any release branch; no tag. Acceptance test NOT_RUN as a catalog record (the runner gate is the proof).",
+      "2026-12-12 (RELEASE-2631-ALL): Head 837a2ef3d merged into release/2631-all at abbcf0e9c. Train note docs/changes/RELEASE-2631-ALL.md. Acceptance test NOT_RUN as a catalog record (the PC checks are in the train note; the runner gate is the proof)."
     ],
     "owner": null,
-    "commit": "07efa1bae",
+    "commit": "837a2ef3d",
     "actual_cost_usd": null
   },
   {
@@ -38962,10 +38964,11 @@
       "Branch pilot/HA-TOKEN-ROTATION-2631 (from origin/release/2630-all 0c348b87f), change note docs/changes/HA-TOKEN-ROTATION-2631.md, frontend/tests/unit-ha-token-rotation-2631.spec.ts"
     ],
     "evidence": [
-      "2026-12-11: Implemented on pilot/HA-TOKEN-ROTATION-2631 (frontend/src/arx/auth.ts, hass-tokens.ts, arx-login.ts, en msg/misc.ts). No backend code refreshes HA tokens (grep), so no backend change. PC runs: the new unit spec 12/12 against a fake token endpoint (legacy / 2027.1 same token / strict rotation); the existing remote sign-in unit specs unchanged and green. Real HA 2027.1 NOT_RUN (not released; no lab use). Runner gate NOT_RUN. Not merged into any release branch."
+      "2026-12-11: Implemented on pilot/HA-TOKEN-ROTATION-2631 (frontend/src/arx/auth.ts, hass-tokens.ts, arx-login.ts, en msg/misc.ts). No backend code refreshes HA tokens (grep), so no backend change. PC runs: the new unit spec 12/12 against a fake token endpoint (legacy / 2027.1 same token / strict rotation); the existing remote sign-in unit specs unchanged and green. Real HA 2027.1 NOT_RUN (not released; no lab use). Runner gate NOT_RUN. Not merged into any release branch.",
+      "2026-12-12 (RELEASE-2631-ALL): Head ef58b772f merged into release/2631-all at 0a5d1a610. Train note docs/changes/RELEASE-2631-ALL.md. Acceptance test NOT_RUN as a catalog record (the PC checks are in the train note; the runner gate is the proof)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "ef58b772f",
     "actual_cost_usd": null
   },
   {
@@ -39003,10 +39006,11 @@
       "Branch pilot/SMALL-FIXES-2631 (from release/2630-all 0c348b87f), change note docs/changes/SMALL-FIXES-2631.md, frontend/tests/unit-small-fixes-2631.spec.ts, frontend/tests/evidence-small-fixes-2631.spec.ts, smplwise_vms/backend/tests/test_demo_rooms_2631.py, docs/design/evidence/SMALL-FIXES-2631/"
     ],
     "evidence": [
-      "2026-12-11: Implemented on pilot/SMALL-FIXES-2631 (frontend: the device test's door mark; backend: demo rooms; doc: the GATE-MEM runbook step), not merged into any release branch. PC checks and their counts are in the change note; the runner gate and the pixel lane are NOT_RUN."
+      "2026-12-11: Implemented on pilot/SMALL-FIXES-2631 (frontend: the device test's door mark; backend: demo rooms; doc: the GATE-MEM runbook step), not merged into any release branch. PC checks and their counts are in the change note; the runner gate and the pixel lane are NOT_RUN.",
+      "2026-12-12 (RELEASE-2631-ALL): Head 29bf26a01 merged into release/2631-all at 1e2aa2536. Train note docs/changes/RELEASE-2631-ALL.md. Acceptance test NOT_RUN as a catalog record (the PC checks are in the train note; the runner gate is the proof)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "29bf26a01",
     "actual_cost_usd": null
   },
   {
@@ -39044,10 +39048,11 @@
       "Branch pilot/CAMWALL-FOLLOWUP-2631 (from release/2630-all 4f964ee0a), change note docs/changes/CAMWALL-FOLLOWUP-2631.md, tests/unit-camwall-followup-2631.spec.ts, tests/evidence-camwall-followup-2631.spec.ts"
     ],
     "evidence": [
-      "2026-12-11: Implemented on pilot/CAMWALL-FOLLOWUP-2631 (frontend only), not merged into any release branch. PC checks and their counts are in the change note; the runner gate and the pixel baseline refresh listed there are NOT_RUN."
+      "2026-12-11: Implemented on pilot/CAMWALL-FOLLOWUP-2631 (frontend only), not merged into any release branch. PC checks and their counts are in the change note; the runner gate and the pixel baseline refresh listed there are NOT_RUN.",
+      "2026-12-12 (RELEASE-2631-ALL): Head 127801101 merged into release/2631-all at 49cb7a5ae. Train note docs/changes/RELEASE-2631-ALL.md. Acceptance test NOT_RUN as a catalog record (the PC checks are in the train note; the runner gate is the proof)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "127801101",
     "actual_cost_usd": null
   },
   {
@@ -39082,10 +39087,11 @@
       "Branch pilot/REVIEW-FIXES-2631, change note docs/changes/REVIEW-FIXES-2631.md, tests"
     ],
     "evidence": [
-      "2026-12-11 (REVIEW-FIXES-2631): branch pilot/REVIEW-FIXES-2631 from origin/release/2630-all (0c348b87f), pushed; not merged into any release branch. Workstation runs (not the runner) are recorded in the change note; the runner gate is the proof. Acceptance test NOT_RUN as a catalog record."
+      "2026-12-11 (REVIEW-FIXES-2631): branch pilot/REVIEW-FIXES-2631 from origin/release/2630-all (0c348b87f), pushed; not merged into any release branch. Workstation runs (not the runner) are recorded in the change note; the runner gate is the proof. Acceptance test NOT_RUN as a catalog record.",
+      "2026-12-12 (RELEASE-2631-ALL): Head 2a6ef64a9 merged into release/2631-all at 5c8c08550. Train note docs/changes/RELEASE-2631-ALL.md. Acceptance test NOT_RUN as a catalog record (the PC checks are in the train note; the runner gate is the proof)."
     ],
     "owner": null,
-    "commit": "50cb3ed00",
+    "commit": "2a6ef64a9",
     "actual_cost_usd": null
   },
   {
@@ -39122,7 +39128,122 @@
       "Branch pilot/WISKEY-BUNDLE-2631, change note docs/changes/WISKEY-BUNDLE-2631.md, scripts/wiskey_bundle.py, tests"
     ],
     "evidence": [
-      "2026-12-11 (WISKEY-BUNDLE-2631): Built on pilot/WISKEY-BUNDLE-2631 from origin/release/2630-all 4f964ee0a; not merged. PC only (no runner, no device, no cloud). The slot ships empty (NOTICE only): no signed stable WisKey package has been delivered yet. Test counts in the change note and the row's report; acceptance test NOT_RUN as a catalog record (the runner gate is the proof)."
+      "2026-12-11 (WISKEY-BUNDLE-2631): Built on pilot/WISKEY-BUNDLE-2631 from origin/release/2630-all 4f964ee0a; not merged. PC only (no runner, no device, no cloud). The slot ships empty (NOTICE only): no signed stable WisKey package has been delivered yet. Test counts in the change note and the row's report; acceptance test NOT_RUN as a catalog record (the runner gate is the proof).",
+      "2026-12-12 (RELEASE-2631-ALL): Head 8b311fe21 merged into release/2631-all at 1c3ab802e. Train note docs/changes/RELEASE-2631-ALL.md. Acceptance test NOT_RUN as a catalog record (the PC checks are in the train note; the runner gate is the proof)."
+    ],
+    "owner": null,
+    "commit": "8b311fe21",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "RELEASE-2631-ALL",
+    "title": "RELEASE-2631-ALL - the 2.63.1 combined release (2.63.0 plus the 2.63.1 rows)",
+    "epic": "RELEASE",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "release",
+    "requires_hardware": false,
+    "acceptance": [
+      "The 2.63.1 train (cut from release/2630-all, the 2.63.0 train) passes ONE full release gate with targeted re-runs; it is tagged, pushed and installed only after the owner's approval (2.63.1 publishing is not approved)."
+    ],
+    "requirement_ids": [
+      "R-RELEASE-2631-ALL-1"
+    ],
+    "test_ids": [
+      "AT-RELEASE-2631-ALL-1"
+    ],
+    "status": "IN_PROGRESS",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch release/2631-all (worktree C:\\cloude\\smplwise-2631all), train merges, version bump 2.63.1, bilingual CHANGELOG section, train note docs/changes/RELEASE-2631-ALL.md, UI rebuild, pixel lane and the release gate on the runner; the tag and the publish are the lead's after the owner's approval"
+    ],
+    "evidence": [
+      "2026-12-12: Registered as IN_PROGRESS, target 2.63.1. Rows merged: HA-TOKEN-ROTATION-2631, I18N-SYSNOTES-2631, I18N-FOLLOWUP-2632, SMALL-FIXES-2631, CAMWALL-FOLLOWUP-2631, REVIEW-FIXES-2631, WISKEY-BUNDLE-2631 (train note section 1). Nothing tagged or published. Acceptance test NOT_RUN as a catalog record."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "HEADER-ORDER-WARMUP-2631",
+    "title": "HEADER-ORDER-WARMUP-2631 - the header-order wall M3 frame check on the production build; its gate quarantine entry removed once green there",
+    "epic": "QA",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "evidence-header-order-2620.spec.ts runs in the gate's preview lane on the production build (moved there on the 2.63.0 train, fix/2630r2 ad954a856); when the spec is green there, the gate2_quarantine.json entry 'evidence-header-order-2620.spec.ts:432 [desktop] wall /live/wall 1100 ltr:' (ticket HEADER-ORDER-WARMUP-2631, expires 2026-12-18) is removed with gate_quarantine.py remove (kept in history) in the 2.63.1 train, and the 2.63.1 gate passes without it. The 2-frame title seen only on the Vite dev server stays a product question, not a gate failure."
+    ],
+    "requirement_ids": [
+      "R-HEADER-ORDER-WARMUP-2631-1"
+    ],
+    "test_ids": [
+      "AT-HEADER-ORDER-WARMUP-2631-1"
+    ],
+    "status": "IN_PROGRESS",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "release/2631-all: scripts/gate/gate2_quarantine.json (entry to history), the runner's live list refreshed from the committed file; docs/changes/RELEASE-2631-ALL.md records the evidence"
+    ],
+    "evidence": [
+      "2026-12-12 (RELEASE-2631-ALL): Registered as IN_PROGRESS. Evidence so far (RELEASE-2630-ALL 6.5-6.7): production build 10/10 alone, the whole spec 140/140 under the gate's load in 2630r3 (the M3 wall case included; the quarantine entry was not needed). The removal waits for the 2.63.0 final gate's result (phase B of the train). Acceptance test NOT_RUN as a catalog record."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "PIXEL-NOTICE-DARK-2631",
+    "title": "PIXEL-NOTICE-DARK-2631 - the 'wall notice board, all dark' pixel shot (41 px over a 40 px limit under pool load): find the unstable pixels, fix the cause or the mask",
+    "epic": "QA",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "pixel-home-next-2500.spec.ts:62 [desktop] 'wall notice board, all dark' (quarantined until 2026-12-18) is explained by its diff images captured on the runner under load; the cause (a paint that is not settled at the shot, an animation, a clock-dependent area) is fixed, or the unstable area masked with the evidence recorded; maxDiffPixels is not raised without that evidence; the quarantine entry is removed once the shot is green in a full gate."
+    ],
+    "requirement_ids": [
+      "R-PIXEL-NOTICE-DARK-2631-1"
+    ],
+    "test_ids": [
+      "AT-PIXEL-NOTICE-DARK-2631-1"
+    ],
+    "status": "IN_PROGRESS",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Diff images (expected / actual / diff) of the shot from the runner under load, the cause, the spec or product fix, docs/changes/RELEASE-2631-ALL.md"
+    ],
+    "evidence": [
+      "2026-12-12 (RELEASE-2631-ALL): Registered as IN_PROGRESS. Gate 2630r3: 41 px of 40 in the pool and its retry; 20/20 alone on the idle runner; green in the nightly of 12.12 and in 2630r1 / 2630r2; the diff images were not kept. Quarantined on release/2630-all (e17838031, expires 2026-12-18). Acceptance test NOT_RUN as a catalog record."
     ],
     "owner": null,
     "commit": null,
