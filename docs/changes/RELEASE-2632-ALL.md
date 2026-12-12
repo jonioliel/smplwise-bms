@@ -57,8 +57,8 @@ everywhere"). The release step may re-date it.
 
 Windows PC (shared with other agents), Node 24.21.0, `py -3.12` for the scripts that do not import the app (`PYTHONUTF8=1`), venv
 `C:\cloude\smplwisebms\.venv` for pytest and the scripts that import the app (`SW_WIRE_STRICT=1`; pytest from `smplwise_vms/backend`
-with `-p no:xdist -o addopts=""`). At most 2 Playwright workers. All checks at `c3af1dcf8` (the merged row, the version bump and the
-registry; the later merge `8f5fec2c6` is docs only), run one after another.
+with `-p no:xdist -o addopts=""`). At most 2 Playwright workers. All checks at `c3af1dcf8` (the merged row, the version bump, the docs-only merge `8f5fec2c6` and the
+registry), run one after another.
 
 | check | command | result |
 |---|---|---|
