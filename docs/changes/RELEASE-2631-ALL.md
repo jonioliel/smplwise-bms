@@ -6,8 +6,9 @@ junction to `C:\cloude\smplwisebms\frontend\node_modules`, removed only with `cm
 no row adds a migration, no row changes the bridge integration. The UI rebuild (`smplwise_vms/www`, `www-public`), the pixel lane and the
 gate run on the runner in phase B (section 6), after `v2.63.0` exists and the final `release/2630-all` is merged in. No tag, `main`
 untouched, no install, no site / device contact, the runner not used in phase A. **2.63.1 publishing is NOT approved**: the train stops
-at a green gate. Eight rows (section 1): seven merged in the lead's order (lowest conflict risk first), then `BULK-REBOOT-2631`, handed
-over by the lead during phase A (before the runner build). Every row head equals the sha the lead named (fetched 12.12 ~09:00 local,
+at a green gate. Eleven rows (section 1): seven merged in the lead's order (lowest conflict risk first), then `BULK-REBOOT-2631`, handed
+over by the lead during phase A, then - with the lead's go for phase B (12.12 ~13:20 local) - `CAMGEAR-2631` (the owner's 2.63.0 bug),
+`GATE-FLAKES-2640` and `AKUVOX-CONTRACT-2631`, in that order, before the runner build. Every row head equals the sha the lead named (fetched 12.12 ~09:00 local,
 BULK-REBOOT ~11:20; none had moved).
 
 ## 1. Contents per row
@@ -22,6 +23,9 @@ BULK-REBOOT ~11:20; none had moved).
 | 6 | `REVIEW-FIXES-2631` | `2a6ef64a9` | `0c348b87f` | The 2.63.0 senior review: M1 `relay_not_restored` (amber, "check that the door is locked", on every door surface; the phone toast wraps), M2 the colour guard's "no answer" counts only from the viewer's stream request, M4 0232 / 0233 self-healing (pilot numbering), L1 relay hold until decided, L2 / L3 / L4 door honesty, L5 linear system-note matcher, L6 add camera needs `sources.configure` too, a removed camera forgets its room. Wire `AccessControlDoorReleaseAccepted.signed` |
 | 7 | `WISKEY-BUNDLE-2631` | `8b311fe21` | `4f964ee0a` (+ `fix/2630-onbytes` `eee136442`) | The signed WisKey package ships inside the add-on: tracked slot `smplwise_vms/wiskey_bundled/` (today `NOTICE.txt` only - no signed stable package delivered yet), one verifier, `bundle` on the WisKey version card's answers, "WisKey <version> כלולה בגרסה - התקן", `PUT /wiskey/package/bundle` (`wiskey.package.bundle.auto_install`, default off), `scripts/wiskey_bundle.py`, release-check rows (bundle slot, every Dockerfile COPY source tracked), review 2630 M3 / L7 / L8 |
 | 8 | `BULK-REBOOT-2631` | `fa7b7ef1b` (code `491aebf23` + its change note) | `0c348b87f` | Reboot every camera of a recorder (Hikvision, through the NVR's InputProxy reboot, a server-side job: up to 4 in flight, 3 s apart, stop, an honest result per camera) and restart the recorder (Hikvision `PUT /ISAPI/System/reboot`; Provision-ISR `POST /Reboot`, vendor guide, not tested on a real recorder); Provision camera reboot unsupported (no vendor command). Five new routes (`/recorders/{id}/reboot*`), wire family `RecorderReboot`, a bounded "rebooting" window that holds the offline / recorder alerts, the panel in Settings > connections > "מערכת ה־NVR". No migration, no setting |
+| 9 | `CAMGEAR-2631` (`fix/2631-camgear`) | `22b53f16e` | `0878d3e2f` (this train) | **The owner's bug in 2.63.0 (NMC):** the single-camera screen of a Provision-ISR recorder camera froze - the recording search's zone is the recorder's own clock label (`device:<POSIX TZ>`), stored as the screen's zone, so every render threw "Invalid time zone": the gear never drew the drawer, "עוד" (quality) never opened, the day timeline kept "reading". `knownZone()` (`api/recordings.ts`) and `loadDay()` keep only a zone Intl accepts. Frontend only; new `evidence-camgear-2631`. The branch carried no registry row: the train registered `CAMGEAR-2631` |
+| 10 | `GATE-FLAKES-2640` | `ef80786ed` | `1c3ab802e` | Test only: five repeat flakes fixed at the cause (presence env leak, gate_speed memory budget, tempreport id scrub, notice-board Ink / Sign turn wait, the notice-board pixel specs pinned to `?look=performance:full` - the PIXEL-NOTICE-DARK-2631 cause); 12 Linux baselines to refresh (its section 6) |
+| 11 | `AKUVOX-CONTRACT-2631` | `abbc57972` | `3905906fe` | The Akuvox door-release answer read by WisKey's written contract of 12.12: green `completed` only with both relay samples known and equal; anything short of that the existing neutral `received`; the four shared pre-send refusals on an Akuvox station get plain words (status, code, outcome kept). No wire, route or migration change |
 
 Routes: six new (`PUT /wiskey/package/bundle`; BULK-REBOOT's five `/recorders/{id}/reboot*`; `scripts/api_inventory.py`: 2002 routes,
 was 1996 at 2.63.0). Migrations: none added
@@ -43,6 +47,9 @@ Each merge's second parent is the row head.
 | 6 | `5c8c08550` | `49cb7a5ae` | `2a6ef64a9` (`pilot/REVIEW-FIXES-2631`) | **3 code files** (section 2.1) + registry + generated views; `sysnote.py`, `test_akuvox_unlock_2621.py`, `test_i18n_sysnotes_2630.py`, `door-result.ts` auto-merged |
 | 7 | `1c3ab802e` | `d528703ee` | `8b311fe21` (`pilot/WISKEY-BUNDLE-2631`) | registry + generated views (its `fix/2630-onbytes` merge was already in the train) |
 | 8 | `4be8e0be4` | `3905906fe` | `fa7b7ef1b` (`pilot/BULK-REBOOT-2631`) | `contracts/API_INVENTORY.md` (regenerated: 2002 routes) + registry + generated views; `error_text_en.json` (2466 keys, no duplicate - checked with a duplicate-key hook) and `services/notify_sources.py` (the row's reboot-window guards beside I18N-FOLLOWUP's bell notes; no Hebrew literal added) auto-merged |
+| 9 | `9699507d8` | `0878d3e2f` | `22b53f16e` (`fix/2631-camgear`) | none |
+| 10 | `8dbe2a62a` | `9699507d8` | `ef80786ed` (`pilot/GATE-FLAKES-2640`) | registry + generated views (merged by id, no row changed by either side; 928 tasks) |
+| 11 | `55e323879` | `8dbe2a62a` | `abbc57972` (`pilot/AKUVOX-CONTRACT-2631`) | registry + generated views (929 tasks); `error_text_en.json` auto-merged (2470 keys, no duplicate) |
 
 Then on the release branch:
 
@@ -55,6 +62,9 @@ Then on the release branch:
 | `b0dab415f` | BULK-REBOOT-2631's CHANGELOG lines (its draft: Improved after the WisKey line, API change; the heading and both summaries name it); registry: BULK-REBOOT-2631 stays REVIEW with `commit` `fa7b7ef1b` and its merge's evidence line; `project_status.py --write` PASS (927 tasks, 1041 requirements), LF |
 | `754e9d59e` | `HEADER-ORDER-WARMUP-2631`: its quarantine entry removed (`gate_quarantine.py remove`, kept in history with the reason; check: 1 active, 0 expired, 0 invalid; LF) after the final 2.63.0 gate 2630r4 passed with the M3 wall case not red; the quarantine-reading tests (`test_gate_trust_2571`, `test_gate_visual_block_t074`, `test_gate2_select`) 61 passed, 5 skipped; evidence line, `project_status.py --write` PASS, LF |
 | `699c785be` | Merge of the final `release/2630-all` = `v2.63.0` (annotated tag `ec2ba1b28` -> `5b5a2ca9e`): three docs-only commits on top of the gated `e17838031` (RELEASE-2630-ALL 6.8 / 6.9 and its gate_clean note); no conflict |
+| `e4ef65644` | CHANGELOG (Fixed: CAMGEAR first, the heading names it; AKUVOX-CONTRACT's draft line after the door line; API change: the release route's level / note for Akuvox answers and the four shared refusals' text; GATE-FLAKES none - test only); registry: GATE-FLAKES-2640 and AKUVOX-CONTRACT-2631 keep REVIEW with commit = head and their merge's evidence line, `CAMGEAR-2631` registered (REVIEW, `22b53f16e`, R- / AT- records NOT_RUN), PIXEL-NOTICE-DARK-2631's cause; `project_status.py --write` PASS (930 tasks, 1044 requirements), LF |
+| `748568b4d` | 16 Linux baselines refreshed on the runner, each reviewed by eye (section 6.1) |
+| `e85e916c0` | `PIXEL-NOTICE-DARK-2631`: its quarantine entry removed (kept in history; check: 0 active, 0 expired, 0 invalid; LF); evidence line |
 
 ### 2.1 The registry and the generated views
 
@@ -89,7 +99,8 @@ no export renamed or removed.
 
 `config.yaml`, Dockerfile label, backend `__init__`, API inventory = 2.63.1; CHANGELOG head `## 2.63.1 (pilot) - 2026-12-12 - ...`
 written from the rows' draft lines (Improved: WISKEY-BUNDLE, BULK-REBOOT (added with its merge, `b0dab415f`), CAMWALL-FOLLOWUP with SMALL-FIXES' demo-mode rooms, HA-TOKEN-ROTATION,
-I18N-SYSNOTES-2631, I18N-FOLLOWUP-2632; Fixed: REVIEW-FIXES' five lines, SMALL-FIXES' device test door mark; API change: the WisKey bundle
+I18N-SYSNOTES-2631, I18N-FOLLOWUP-2632; Fixed: CAMGEAR-2631 (first; written from its change note, which had no draft line), REVIEW-FIXES'
+five lines with AKUVOX-CONTRACT-2631's draft line after the door line, SMALL-FIXES' device test door mark; API change: the WisKey bundle
 (written from WISKEY-BUNDLE section 2.3, the row's draft had no API line), BULK-REBOOT, REVIEW-FIXES, I18N-SYSNOTES, I18N-FOLLOWUP; Install: no
 migration, no bridge update, the 0232 / 0233 self-healing, rollback to 2.63.0). **No DRAFT mark** - the lesson of RELEASE-2630-ALL
 section 3 (a DRAFT head fails `release_check`'s "one version everywhere" and the gate with it). The release step may re-date it.
@@ -204,6 +215,79 @@ starts only when the lead says the runner is free. A small extra row (`AKUVOX-CO
 6. On FAIL: test-only / stale-spec fixes on `fix/2631r1` merged into the train, then a re-run; a real product regression goes to the lead
    with a repro. On green: no tag, no publish - report.
 
+### 6.1 Phase B on the PC and the pixel lane (12.12; runner clock UTC, local = UTC+2)
+
+- `v2.63.0` appeared on origin at ~12:20 local (annotated tag `ec2ba1b28` -> `5b5a2ca9e`); merged (`699c785be`); HEADER-ORDER entry removed
+  (`754e9d59e`). The lead's go (~13:20 local, the runner free since 13:19 after WisKey's acceptance runs and `gate_clean`): merge CAMGEAR,
+  GATE-FLAKES, AKUVOX-CONTRACT; refresh GATE-FLAKES' 12 baselines and remove the PIXEL-NOTICE-DARK entry; at most 2 Playwright workers
+  on the PC; AKUVOX-CONTRACT's small follow-up (Akuvox `{accepted: true}` without verification read neutral) only if it arrives within
+  ~45 min of the PC re-checks.
+- Runner state before: queue free, 14.7 GB available, load ~0.6. Every runner job below ran through `runner_queue.py run --kind build`
+  (never `--allow-busy`), in its own detached worktree `~/work/r2631p` at the pushed head.
+
+| step | result |
+|---|---|
+| `~/work/r2631p.sh e4ef65644`: dist build + `bundle-budget --dir dist --enforce`, `vite preview` on the runner's own address (as 2.63.0) | rc 0; entry gzip 652,224 B (636.9 KB), budget OK; package-lock identical |
+| pixel lane `-g pixel-stable`, desktop + tablet + mobile, workers 4, no retries, no `-u` | rc 1: **616 passed, 6 failed, 366 skipped** (7.2 min): `pixel-home-next-2500:67` [desktop] wall notice board dark; `pixel-mb-filter-2520:30` [desktop] home notice board on tower B dark; `pixel-physical-confirm-2540:57` [mobile] light + dark; `visual-matrix` live-wall ready [mobile] light + dark |
+| the 4 screenshot specs outside `-g pixel-stable` (3 projects, no `-u`) | rc 0: 52 passed, 26 skipped |
+| `evidence-camgear-2631` (3 projects) | rc 0: 7 passed, 2 skipped |
+
+Review by eye of every expected / actual / diff (copied to the PC):
+
+- **Notice board, dark (GATE-FLAKES-2640 / PIXEL-NOTICE-DARK-2631).** The red pixels (41 and 56 - the same counts as 2630r3) are NOT in
+  the corner: they are the first card's title ("החלפת נורות בלובי"), drawn with grayscale antialiasing in the old baselines and with
+  subpixel (coloured-fringe) antialiasing in the pinned page; the corner differs by at most 4 levels (under the threshold). The old
+  baselines do carry the PERF-2490 probe's faint bars (seen by eye, e.g. `mb-filter-home-rooms-dark-1440`); the new ones are clean. So
+  the baselines were taken while the probe layer was up (which also switched the page's text to grayscale antialiasing); a shot taken
+  after the probe ended differed in the title - the 2630r3 failure. The pin removes the probe, so the refreshed baselines are the page at
+  rest. GATE-FLAKES' section 2.5 places the failing pixels in the corner; the corner bars are real but below the limit.
+- **`pixel-physical-confirm-2540` mobile, "unknown result" (BULK-REBOOT-2631).** The status line's element shot is 43 px tall instead of 42;
+  text, wrap and colours are the same. BULK-REBOOT moved the line above the new reboot panel (it was below the old reboot row): a sub-pixel
+  position change. Desktop and tablet pass; the confirm dialog and output-row shots pass.
+- **`visual-matrix` live-wall ready, mobile (CAMWALL-FOLLOWUP-2631, as its note says).** The demo wall now has rooms, so the phone's key
+  row gains the area key (three keys); the row now sits on its own line under the title; the grid is unchanged. Desktop and tablet still
+  pass (the note expected them to move too; they did not exceed the limit). Look question for the lead: the phone's title / key row now
+  takes two lines on the demo wall.
+
+`~/work/r2631u.sh` (dist of `r2631p`): refresh with `--update-snapshots` on exactly those tests - `pixel-home-next-2500 -g "wall notice
+board, all"` and `pixel-mb-filter-2520 -g "home (notice board|shared rooms) on tower B"` with `=all` (the 12 files of GATE-FLAKES section 6,
+light included), `pixel-physical-confirm-2540 -g "unknown result"` mobile and `visual-matrix -g "live-wall ready"` with `=changed`.
+**16 files changed** (the 12, `pulse-unknown-{light,dark}-390-mobile`, `live-wall-ready-{light,dark}-mobile`); verify without `-u` (the four
+spec files, 3 projects): **99 passed**, 15 skipped; the board / rooms tests `--repeat-each=5`: **60 passed**. Patch sha256 `d7af9a86d485`,
+applied on the PC and committed (`748568b4d`); every new baseline looked at. Then the PIXEL-NOTICE-DARK entry was removed (`e85e916c0`; the
+spec's line is now `:67`, so the old `:62` entry would not have matched anyway).
+
+### 6.2 PC re-checks after CAMGEAR / GATE-FLAKES / AKUVOX-CONTRACT (at `e4ef65644`) and where phase B stands (12.12 ~14:15 local)
+
+| check | result |
+|---|---|
+| `tsc` app / tests / scripts; `npm run lint`; `unused-exports --enforce`; `lazy-tags-check`; `i18n_missing_keys.mjs --ratchet` | all exit 0 (unused 46 / 52 = baseline; i18n: missing 20, gap 4, placeholder 1, hard-coded 0, `EN_RATCHET.json` unchanged) |
+| design ratchet; `gen_wire_types.py --check`; `wire_ratchet.py` (897); `error_contract_inventory.py --check` (0); `request_strict_ratchet.py --check` (144); `i18n_backend_errors.py --check` (0 without English); `i18n_system_notes.py` (4 = baseline); ruff F; `lint_backend.py` (0) | all exit 0 |
+| `release_check.py` | FAIL only the two UI-bundle rows (www still 2.63.0 until the rebuild commit) and the tag; "one version everywhere" ok |
+| frontend unit, 2 workers: AKUVOX-CONTRACT's 12 files (`unit-akuvox-contract-2631`, `-unlock-2621`, `unit-door-result-2630`, `unit-small-fixes-2631`, `unit-wiskey-stations`, `-nav`, `unit-physical-confirm-2540`, `unit-i18n-en-ratchet-2490`, `unit-akuvox-open-2620`, `unit-akuvox-readonly-2610`, `unit-notifications`, `unit-wire-access-2580`) + `unit-recorder-reboot-2631` | **174 passed** |
+| `evidence-camgear-2631` (runner, 3 projects) | 7 passed, 2 skipped (section 6.1) |
+| pytest (venv, `SW_WIRE_STRICT=1`): AKUVOX-CONTRACT's door / intercom / access list (its section 6) + GATE-FLAKES' four files (`test_android_push_2550`, `test_gate_speed`, `test_presence`, `test_tempreport_297`) | RUNNING at this commit ([ 67%] of the group, no failure so far); result in the next commit |
+
+**Status at this commit (the owner may switch accounts):** all three handed-over rows are merged (`9699507d8`, `8dbe2a62a`,
+`55e323879`), the 16 baselines refreshed (`748568b4d`), both quarantine entries removed (`754e9d59e`, `e85e916c0`). AKUVOX-CONTRACT's
+follow-up commit had not arrived (`origin/pilot/AKUVOX-CONTRACT-2631` still `abbc57972`). **Not started yet: the UI rebuild and the
+gate.** Next steps for whoever continues (scripts are installed on the runner, nothing of them has run):
+
+1. Wait for the AKUVOX follow-up up to ~45 min after the PC re-checks (lead); merge it `--no-ff` if it comes, re-run its unit / backend
+   tests, push.
+2. Build: on the runner `cd ~/work && setsid nohup python3 ~/gate2/runner_queue.py run --kind build --who op2631 --what
+   'op2631:build-addon <sha>' --wait 1800 -- bash ~/work/r2631b.sh <sha> > ~/work/r2631b_queue.log 2>&1 < /dev/null &` (the pushed head);
+   read `~/work/r2631b_out/summary.txt` (ALLDONE); copy `~/work/r2631b_out/www.patch` to the PC (`r.sh 'cat ...' > file`, compare
+   sha256), `git apply`, commit `release: 2.63.1 - rebuilt UI at <sha>`, run `release_check.py` (only the tag may fail), push.
+3. Quarantine: back up `~/gate2/gate2_quarantine.json` (`.bak-20261212c`) and replace it with the committed
+   `scripts/gate/gate2_quarantine.json` (0 active entries); `gate_quarantine.py --file ~/gate2/gate2_quarantine.json check`.
+   `engine_sync.py check --ref origin/release/2631-all` (the train changes no gate engine file).
+4. Gate: `setsid nohup bash ~/work/r2631g.sh > ~/work/r2631g.nohup 2>&1 < /dev/null &` - it waits for the shared tests lock, starts
+   `GATE_BACKEND_SHARDS=3 GATE_PW_SLOTS=10 ~/gate2/release_gate2.sh release/2631-all --full` (log
+   `~/smplwise-results/gate2_2631_run2631r1.log`; start line in `~/work/r2631g_start.txt`) and the read-only memwatch
+   (`~/smplwise-results/memwatch_2631r1.log`). Report `~/smplwise-results/gate_release-2631-all_<sha>.{md,json,gate2.md}`.
+5. On FAIL: test-only fixes on `fix/2631r1`; a real regression to the lead with a repro. On green: no tag, no publish - report.
+
 ## 7. NOT_RUN (phase A)
 
 - On the PC: the full backend suite (only section 4's groups), the full unit lane (only the rows' unit specs, their neighbours and the
@@ -216,7 +300,9 @@ starts only when the lead says the runner is free. A small extra row (`AKUVOX-CO
 
 Each row reverts with its merge commit (`git revert -m 1 <merge>`); the merge fixes `d528703ee` and `3905906fe` go with REVIEW-FIXES-2631's
 revert (`3905906fe` also with SMALL-FIXES-2631's). BULK-REBOOT-2631 stores nothing new (change-log and audit rows only; a running job
-ends with an add-on restart). No
+ends with an add-on restart). CAMGEAR-2631, GATE-FLAKES-2640 and AKUVOX-CONTRACT-2631 revert with their merges (`9699507d8`,
+`8dbe2a62a`, `55e323879`); reverting GATE-FLAKES also needs the 12 notice-board baselines of `748568b4d` reverted (the unpinned specs
+would draw the probe again) and the PIXEL-NOTICE-DARK quarantine entry back. No
 migration was added; REVIEW-FIXES' 0232 / 0233 self-healing only adds missing objects. The WisKey bundle slot ships `NOTICE.txt` only,
 so reverting WISKEY-BUNDLE-2631 changes nothing installed. An installation goes back to 2.63.0 by restoring the "auto-pre-upgrade"
 backup "before upgrade 2.63.0 -> 2.63.1".
