@@ -122,6 +122,19 @@ The runner was busy during phase A (the 2.63.1 gate, then a WisKey acceptance ru
 7. On FAIL: test-only / stale-spec fixes on `fix/2632r1` merged into the train, then a re-run; a real product regression goes to the
    lead with a repro. On green: no tag, no publish - report.
 
+### 6.1 Phase B (12.12; runner clock UTC, local = UTC+2)
+
+| step | result |
+|---|---|
+| 1. `origin/release/2631-all` | still `f24f3183e` (= `v2.63.1`, annotated tag `2d7cc4bff`), already merged (`8f5fec2c6`): nothing to merge |
+| 2. UI rebuild | `~/work/r2632b.sh 2e9a44598` (a copy of `r2631b.sh`) through `runner_queue.py run --kind build --wait 10800`, queued at 19:20 UTC behind WisKey's acceptance run `wkha-akcand263c-outer` (ended ~19:32), ran 19:32:29 - 19:33:52 UTC: `npm run build:addon` rc 0, package-lock identical, 403 source maps archived (none shipped), build stamp 2253 inputs, version 2.63.2; entry **652,668 B gzip** (`bundle-budget --enforce` OK); `release_check.py` on the runner: "ready for the owner's approval" (only the tag fails). Patch 12,390,735 B, sha256 `ac865d32dd66` (equal on both sides), `git apply` on the PC: www `7c82e8f5d4da`, www-public `f2ad708f558a` (unchanged from 2.63.1), full tree `d160eee42d5a` = the runner's; 374 files: **`b13e646bc`** `release: 2.63.2 - rebuilt UI at 2e9a44598` |
+| `release_check.py` on the PC (venv, at `b13e646bc`) | **ready for the owner's approval** (exit 0): FAIL only "git tag for this version" (v2.63.2); WARN green gate NOT_CHECKED (no `~/smplwise-results` on the PC); every other row ok, incl. one version everywhere, the shell cache `arx-shell-2.63.2`, the build stamp = this checkout's inputs (2253 files, `7840f858c08e`), no source map shipped, downgrade-safe since `v2.63.1` (0 migrations) |
+| 3. pixel lane | skipped: no pixel baseline shows the Video and media tab (`visual-matrix` `settings-diagnostics` is `?tab=health`; `pixel-sw-field` / `pixel-sw-segmented` draw specimen overlays over the General tab; the other diagnostics pixel specs open `access-control`, `backup`, `support`, `access-voice`). The gate's pixel lane compares every baseline |
+| 4. evidence on Linux | covered by the gate (its preview / dev / fixture lanes run every evidence spec on all three projects, with the real backend for `evidence-camera-card`) |
+| 5. quarantine | `~/gate2/gate2_quarantine.json` backed up (`.bak-20261212d`) and replaced by the committed `scripts/gate/gate2_quarantine.json` (sha256 `a7db4dd602d6` both - already identical); `gate_quarantine.py --file ~/gate2/gate2_quarantine.json check`: 0 active, 0 expired, 0 invalid |
+| 5. engine sync | `engine_sync.py check --ref origin/release/2632-all` at `2e9a44598` and again at `b13e646bc`: installed gate tooling matches (engine sha256 `8764ba10a025`), rc 0 |
+| 6. gate run 2632r1 | at the commit that carries this note (the pushed head): `~/work/r2632g.sh` (a copy of `r2631g2.sh` with a preflight that refuses to start beside an active `wkha-*` unit, a running release gate or Playwright job, or with MemAvailable <= 10 GB) starts `GATE_BACKEND_SHARDS=3 GATE_PW_SLOTS=10 ~/gate2/release_gate2.sh release/2632-all --full` under `setsid nohup`, then the read-only `~/work/memwatch2632r1.sh`. Log `~/smplwise-results/gate2_2632_run2632r1.log`; start record (time, pid) `~/work/r2632g_start.txt`; gate checkout `~/work/gate-release-2632-all`; report `~/smplwise-results/gate_release-2632-all_<sha9>.{md,json,gate2.md}`; memory log `~/smplwise-results/memwatch_2632r1.log`. Expected wall about 165 min (2.63.1's full gates: 164-165 min) |
+
 ## 7. NOT_RUN (phase A)
 
 - On the PC: the full backend suite (only section 4's 59 files), the full unit lane (only section 4's 36 files), the tablet / mobile
