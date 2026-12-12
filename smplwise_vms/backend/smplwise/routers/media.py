@@ -294,13 +294,19 @@ def _keep_existing_stream(client: g2.Go2rtc, name: str, exc: ApiError, listed: d
 
 
 @router.post("/media/streams/sync")
-def sync_streams(request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+def sync_streams(request: Request, force: bool = Query(False), principal: Principal = Depends(current_principal),
+                 conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """Pre-create our namespaced streams in go2rtc for every enabled camera (idempotent, bounded). Also runs
-    automatically after each discovery when go2rtc is configured."""
+    automatically after each discovery when go2rtc is configured.
+
+    FIX-2632-REVIEW: the answer names the recorders whose streams could not be built (`failed_recorders`, and
+    `failed_recorder_details`: name, code, `streams` of `of`) - the run itself is a 200 since NMC-VIDEO-2632. `force=true` writes every
+    recorder-channel stream again whatever go2rtc lists and whatever the add-on recorded (same permission; audited with `forced`);
+    everyone watching is reconnected, so the screen asks first."""
     require(conn, principal, "sources.configure", INSTALLATION)
     ensure_nvr(settings_of(request))  # NVR-less mode: no camera streams to create (after the permission check)
     ensure_capability(settings_of(request), "live_video")  # NN1: no go2rtc = 409 capability_unavailable, never a 503
-    return autosync.ensure_streams(settings_of(request), conn, actor=principal, request_id=_rid(request), reason="manual")
+    return autosync.ensure_streams(settings_of(request), conn, actor=principal, request_id=_rid(request), reason="manual", force=force)
 
 
 @router.get("/media/streams")

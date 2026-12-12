@@ -46,7 +46,10 @@ that the hidden part is unchanged was an in-memory digest lost at every restart.
 
 - New `services/go2rtc_applied.py`: the applied source per `smplwise_` stream, durably, as keyed HMAC-SHA256 digests in
   `<data>/go2rtc/applied_sources.json` (key in `<data>/keys/go2rtc_applied.key`, never in a backup; no source, password or host in
-  the file). Attached in `main.create_app`. A damaged file or a missing key starts empty (never trusted); foreign names are never loaded.
+  the file). Attached in `main.create_app`. A damaged state file or a missing key starts empty (never trusted); a damaged key file (present,
+  wrong length) keeps the loaded digests but answers them with a key made for this process, so each stream reads as "another source
+  was recorded" and is written once, viewers or not, as before this row (FIX-2632-REVIEW finding 6, wording corrected); foreign
+  names are never loaded.
 - `go2rtc.stream_decision`: SAME -> unchanged; DIFFERENT -> write; SAME_IF_HIDDEN -> the record decides; nothing recorded and viewers
   attached (`consumers > 0`) -> DEFER (left alone, logged once); nothing recorded and no viewers -> write once, recorded.
 - Concurrent opens (a stale listing) write once: per-name striped locks + `Listing.fetched_at` vs the last write time.
