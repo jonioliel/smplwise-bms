@@ -366,6 +366,16 @@ list 0 active; nothing else heavy on the runner. Log `~/smplwise-results/gate2_2
 report `~/smplwise-results/gate_release-2631-all_685410be4.{md,json,gate2.md}`; memory log `~/smplwise-results/memwatch_2631r2.log`.
 Expected end about 20:20 local (hard limit about 22:30). On PASS: no tag, no publish - report to the lead.
 
+### 6.7 Gate run 2631r2 result: PASS (at `685410be4`)
+
+Finished 18:20:14 UTC (20:20 local), 165 min, engine verdict pass, gate-2 verdict **PASS**. Report
+`~/smplwise-results/gate_release-2631-all_685410be4.{md,json,gate2.md}`. Counts: backend 48,921 passed / 0 failed (33 skipped);
+preview 28,763 / 0 (1 flaky: `evidence-tickets-calendar.spec.ts:47 [mobile]`, failed once, passed alone); dev 1,189 / 0;
+fixture 324 / 0; visual 72 / 0; pixel 526 / 0; tsc, build, fe_static, release_check, addon_build (Supervisor-like image build,
+healthz) all PASS; backend lint lane 0 findings; quarantine list empty; peak load 37.3. The only red line in the release check is
+the expected one: tag `v2.63.1` does not exist yet (created after the owner approves). Not published: publish needs the owner's
+explicit approval (not pre-approved for 2.63.1).
+
 ## 7. NOT_RUN (phase A)
 
 - On the PC: the full backend suite (only section 4's groups), the full unit lane (only the rows' unit specs, their neighbours and the
