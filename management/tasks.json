@@ -39127,5 +39127,43 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "RECORDING-PROOF-2640",
+    "title": "Recording proof: a nightly check per camera (gaps, days kept against a target), a morning alert, a monthly certificate",
+    "epic": "NVR",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Every night after the check hour (default 04:00, Asia/Jerusalem day) each camera's yesterday is read once, read-only, one camera per 15 s pass: gaps above the threshold (30 min) on a continuous camera or a day without any recording on an event camera, and the days kept against the target (14, per site or camera); a busy, silent, partial or unsupported recorder gives unknown (never no gaps); an alert through the recording.proof notification source (managers by default, editable), an orange health warning (no banner), a card on the storage screen, settings in Health and jobs, the recording section of the building report and the monthly certificate PDF (reports.building); change note docs/changes/RECORDING-PROOF-2640.md."
+    ],
+    "requirement_ids": [
+      "R-RECORDING-PROOF-2640-1"
+    ],
+    "test_ids": [
+      "AT-RECORDING-PROOF-2640-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/RECORDING-PROOF-2640, change note docs/changes/RECORDING-PROOF-2640.md, backend tests/test_recording_proof_2640.py, unit spec tests/unit-recording-proof-2640.spec.ts, evidence spec tests/evidence-recording-proof-2640.spec.ts, shots docs/evidence/RECORDING-PROOF-2640/"
+    ],
+    "evidence": [
+      "PC 2026-12-12 at 64313087b: tests/test_recording_proof_2640.py 32 passed; neighbouring suites 414 passed, 2 failed (real PDF render, fpdf/WeasyPrint not installed on the PC - BLOCKED); test_migrations 7 passed; unit-recording-proof-2640 7 passed; evidence-recording-proof-2640 4 passed (desktop+mobile, docs/evidence/RECORDING-PROOF-2640/); build, eslint, unused exports, i18n, design, wire, request strict, error contract ratchets green. Full suite, runner gate, lab NOT_RUN."
+    ],
+    "owner": null,
+    "commit": "64313087b",
+    "actual_cost_usd": null
   }
 ]

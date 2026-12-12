@@ -27226,5 +27226,30 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-RECORDING-PROOF-2640-1",
+    "requirement_ids": [
+      "R-RECORDING-PROOF-2640-1"
+    ],
+    "task_ids": [
+      "RECORDING-PROOF-2640"
+    ],
+    "title": "Recording proof: a nightly check per camera (gaps, days kept against a target), a morning alert, a monthly certificate",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Every night after the check hour (default 04:00, Asia/Jerusalem day) each camera's yesterday is read once, read-only, one camera per 15 s pass: gaps above the threshold (30 min) on a continuous camera or a day without any recording on an event camera, and the days kept against the target (14, per site or camera); a busy, silent, partial or unsupported recorder gives unknown (never no gaps); an alert through the recording.proof notification source (managers by default, editable), an orange health warning (no banner), a card on the storage screen, settings in Health and jobs, the recording section of the building report and the monthly certificate PDF (reports.building); change note docs/changes/RECORDING-PROOF-2640.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-12; NOT_RUN as a catalog record (the PC runs are in the change note and the task evidence). Not merged.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]

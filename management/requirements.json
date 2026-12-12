@@ -17623,5 +17623,21 @@
     "test_ids": [
       "AT-WISKEY-BUNDLE-2631-1"
     ]
+  },
+  {
+    "id": "R-RECORDING-PROOF-2640-1",
+    "title": "Recording proof: a nightly check per camera (gaps, days kept against a target), a morning alert, a monthly certificate",
+    "statement": "Every night after the check hour (default 04:00, Asia/Jerusalem day) each camera's yesterday is read once, read-only, one camera per 15 s pass: gaps above the threshold (30 min) on a continuous camera or a day without any recording on an event camera, and the days kept against the target (14, per site or camera); a busy, silent, partial or unsupported recorder gives unknown (never no gaps); an alert through the recording.proof notification source (managers by default, editable), an orange health warning (no banner), a card on the storage screen, settings in Health and jobs, the recording section of the building report and the monthly certificate PDF (reports.building); change note docs/changes/RECORDING-PROOF-2640.md.",
+    "task_ids": [
+      "RECORDING-PROOF-2640"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RECORDING-PROOF-2640-1"
+    ]
   }
 ]
