@@ -325,6 +325,39 @@ gate.** Next steps for whoever continues (scripts are installed on the runner, n
 | frontend unit, 2 workers: AKUVOX-CONTRACT's 12 files + `unit-recorder-reboot-2631` | **175 passed** |
 | pytest: AKUVOX-CONTRACT's door / intercom / access list (24 files: `test_akuvox_contract_2631`, `test_akuvox_unlock_2621`, `test_review_fixes_2631`, `test_door_result_2630`, `test_intercom`, the six `test_wiskey_door_*`, `test_door_automation_295`, `test_wxd10_door_jobs`, `test_security_review_wxd_fixes`, `test_bridge_key_pause_295`, `test_outage_run_t035`, `test_wire_access_2580`, `test_access_control_wire`, `test_mfa_stepup_gates_2490`, `test_i18n_errors_en_2520`, `test_error_contract_inventory_2490`, `test_i18n_sysnotes_2630`, `test_wire_ratchet_2480`, `test_wire_drift_2550`) | exit 0, **766 passed** (27 min; the same count the lead reported for the branch) |
 
+### 6.5 Gate run 2631r1 result: FAIL - two stale test items of CAMWALL-FOLLOWUP-2631; test-only fix, NOT published
+
+**2631r1**: FAIL (engine verdict fail; wall 164 min; 12:32:54 - ~15:17 UTC). Report `~/smplwise-results/gate_release-2631-all_445fa9769.{md,json,gate2.md}`
+(lane logs in `gate_release-2631-all_445fa9769.logs/`).
+
+| lane | passed / failed | flaky |
+|------|-----------------|-------|
+| backend lint (ruff F) | 0 findings | - |
+| backend (3 shards) | 48,918 / **1** | 2 |
+| preview | 28,762 / 0 | 2 |
+| dev | 1,189 / 0 | 0 |
+| fixture | 323 / 0 | 1 |
+| visual | 72 / 0 | 0 |
+| pixel | 526 / 0 | 0 |
+
+| failure | class | action |
+|---|---|---|
+| **hard**, spec lint (`lint_spec_waits.py --new-since v2.63.0`): `evidence-camwall-followup-2631.spec.ts:140` - a geometry read (`scrollHeight`) right after a click with no animation wait | stale spec (CAMWALL-FOLLOWUP-2631's new spec; the 2630r1 class) | `expectNoScroll()` runs `settle(page)` before its measures |
+| `test_scroll_allow_2480.py::test_the_real_allow_list_is_consistent` (failed twice): "allow-list entries that match no rule: screens/live-camera-css.ts `.stage-side`" | stale gate data (CAMWALL-FOLLOWUP removed that dead CSS, its allow entry stayed) | the entry removed from `scripts/design_ratchet_scroll_allow.json` |
+
+Flaky (failed once, passed alone; none of them touched by this train's rows): `evidence-local-user-create-2438:204` [desktop, fixture],
+`evidence-doorwin-295:157` [desktop], `evidence-frigate-ui:380` [desktop], `test_provision_sec2590` x2. The two pixel shots of
+PIXEL-NOTICE-DARK (no quarantine entry any more) and the GATE-FLAKES tests did not fail; the pixel lane was 526 / 0 with no flaky.
+Quarantine list at the verdict: 0 active. Memory (environment): memwatch minimum **1,410 MB** available at 13:15:45 UTC (three backend
+shards running), 26 samples under 3 GB, swap at most ~1.2 GB; the memory guard held Playwright jobs several times and each resumed; no
+OOM kill in the report's environment section.
+
+`fix/2631r1` (`dbc6176ec`, test / gate data only, pushed): PC - `lint_spec_waits --new-since v2.63.0` 0 findings in 12 files;
+`test_scroll_allow_2480` 4 passed; design ratchet unchanged (scroll-container 13); `tsc -p tsconfig.tests.json` exit 0; eslint on the
+spec exit 0. Merged into the train at **`ca6b816d5`**; `release_check.py`: the shipped UI still matches its build inputs (stamp
+`b7a042eb6269`, 2253 files; no rebuild needed), only the tag fails. A hard failure needs a FULL re-run (the engine's next step):
+gate run 2631r2 (section 6.6).
+
 ## 7. NOT_RUN (phase A)
 
 - On the PC: the full backend suite (only section 4's groups), the full unit lane (only the rows' unit specs, their neighbours and the
