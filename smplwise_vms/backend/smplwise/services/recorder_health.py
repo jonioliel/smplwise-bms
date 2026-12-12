@@ -492,6 +492,17 @@ def tick(conn: sqlite3.Connection, now: dt.datetime, settings: Settings | None =
     # the primary NVR's "not answering" is already told by nvr.offline (its alert stream): one announcement per root cause
     primary_offline = conn.execute("SELECT 1 FROM notifications WHERE source = 'nvr.offline' AND state != 'resolved' LIMIT 1").fetchone() is not None
     recover = th["recover_s"]
+    # BULK-REBOOT-2631: a recorder / camera inside the bounded window of a reboot Arx sent stays active here but is not announced
+    from . import reboot_window
+
+    rebooting = reboot_window.expected(conn, now)
+
+    def expected_down(c: Cond) -> bool:
+        if not rebooting:
+            return False
+        o = c.origin or {}
+        return rebooting.recorder(o.get("recorder_id")) is not None or (c.subject_kind == "camera" and rebooting.camera(c.subject_id) is not None)
+
     res: dict[str, dict[str, int]] = {}
     for source in SOURCES:
         hold = int((get_policy(conn, source) or {}).get("after_s") or 0)
@@ -504,7 +515,7 @@ def tick(conn: sqlite3.Connection, now: dt.datetime, settings: Settings | None =
             elif ts - _LAST_ACTIVE.get(c.key, -1e12) < recover:
                 active.add(c.key)  # cleared, but not for long enough to resolve (no flapping)
             sig = notify.Signal(source, c.subject_kind, c.subject_id, severity=c.severity, dedupe_key=c.key, params=c.params, origin=c.origin, link=c.link)
-            if held(c.key, c.active, hold, ts) and not (source == "recorder.unreachable" and c.subject_id == "nvr-1" and primary_offline):
+            if held(c.key, c.active, hold, ts) and not (source == "recorder.unreachable" and c.subject_id == "nvr-1" and primary_offline) and not expected_down(c):
                 due[c.key] = sig
         prefixes = [p for s, p in keep if s == source]
         if prefixes:
@@ -654,7 +665,32 @@ def view(conn: sqlite3.Connection, settings: Settings, now_ts: float | None = No
                         "api": _section("unknown"), "disks": None, "recording": None, "channels": None, "clock": None, "certificate": None})
             continue
         out.append(_recorder_view(st, th, now_ts, cams.get(rid, {}), names.get(rid), judge=lambda r: _problem(settings, conn, r)))
+    _mark_rebooting(conn, out, cams, now_ts)
     return out
+
+
+def _mark_rebooting(conn: sqlite3.Connection, out: list[dict[str, Any]], cams: dict[str, dict[int, Any]], now_ts: float) -> None:
+    """BULK-REBOOT-2631: a recorder inside the window of a reboot Arx sent (itself, or some of its cameras) carries `rebooting`
+    {recorder, until, cameras: [{channel, name, until}]} so the screen says "rebooting" instead of showing the outage as a fault. Only
+    set while a window is open (the key is absent otherwise)."""
+    from . import reboot_window
+
+    exp = reboot_window.expected(conn, dt.datetime.fromtimestamp(now_ts, dt.timezone.utc))
+    if not exp:
+        return
+    for entry in out:
+        rid = str(entry["id"])
+        rec_until = exp.recorder(rid)
+        down = []
+        for ch, row in sorted(cams.get(rid, {}).items()):
+            until = exp.camera(str(row["id"]))
+            if until is not None and rec_until is None:
+                down.append({"channel": ch, "name": _camera_name(row, ch), "until": reboot_window.until_iso(until)})
+        if rec_until is None and not down:
+            continue
+        ends = [u for u in (exp.camera(str(r["id"])) for r in cams.get(rid, {}).values()) if u is not None]
+        latest = max(ends + ([rec_until] if rec_until is not None else []))
+        entry["rebooting"] = {"recorder": rec_until is not None, "until": reboot_window.until_iso(latest), "cameras": down}
 
 
 def _problem(settings: Settings, conn: sqlite3.Connection, recorder_id: str) -> dict[str, Any]:

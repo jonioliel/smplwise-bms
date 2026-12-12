@@ -39248,5 +39248,43 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "BULK-REBOOT-2631",
+    "title": "Reboot all cameras of a recorder and reboot the recorder (Hikvision; Provision-ISR recorder only)",
+    "epic": "NVR",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "GET /recorders/{id}/reboot reports what may be rebooted and why not; POST /recorders/{id}/reboot-cameras (nvr.camera.reboot, confirm true, the NVR writes switch on, one job per recorder) reboots every camera of a Hikvision recorder staggered on the server (default 4 at a time, 3 s apart) with an honest per-camera result (sent / refused / not sent / timeout / unknown), never retried, audited per request and per camera, stoppable; POST /recorders/{id}/reboot (nvr.system.reboot, typed RESTART, writes switch) reboots a Hikvision or Provision-ISR recorder once and is refused while a camera job runs; Provision camera reboot is reported unsupported (no per-channel command in the vendor API); camera / recorder offline alerts are held back for a bounded reboot window only; the NVR system card offers both buttons with confirmation, progress and results in Hebrew and English. Change note docs/changes/BULK-REBOOT-2631.md; target 2.63.1."
+    ],
+    "requirement_ids": [
+      "R-BULK-REBOOT-2631-1"
+    ],
+    "test_ids": [
+      "AT-BULK-REBOOT-2631-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/BULK-REBOOT-2631 (from release/2630-all), change note docs/changes/BULK-REBOOT-2631.md, backend and frontend tests"
+    ],
+    "evidence": [
+      "2026-12-12 (BULK-REBOOT-2631): owner request 11.12 night, target 2.63.1. Branch pilot/BULK-REBOOT-2631 pushed, not merged into any release branch. Fakes only, no device contacted. Provision-ISR has no per-camera reboot in its HTTP API: the bulk camera reboot for Provision is reported unsupported and listed for an NMC check (2.64 at the earliest); the Provision recorder reboot is implemented from the vendor guide, not verified on a device. Results in the change note. Acceptance test NOT_RUN as a catalog record (the runner gate and the NMC / lab checks are open)."
+    ],
+    "owner": null,
+    "commit": "491aebf23",
+    "actual_cost_usd": null
   }
 ]

@@ -604,6 +604,9 @@ def tick(conn: sqlite3.Connection, now: dt.datetime) -> dict[str, int]:
         with _LOCK:
             states = [(k, v.ok_at, set(v.active), v) for k, v in STORE.items() if k in names]
         keep: list[str] = []
+        from . import reboot_window  # BULK-REBOOT-2631: a dark / frozen picture of a camera Arx just rebooted is expected, not announced
+
+        rebooting = reboot_window.expected(conn, now)
         for cid, _ok, kinds, st in states:
             if not fresh(st, th["interval_s"], ts):
                 keep.append(f"{SOURCE}:{cid}:")
@@ -618,7 +621,7 @@ def tick(conn: sqlite3.Connection, now: dt.datetime) -> dict[str, int]:
                     active.add(key)
                 sig = notify.Signal(SOURCE, "camera", cid, dedupe_key=key, params={"name": names[cid], "detail": KIND_TEXT[kind]},
                                     origin={"camera_id": cid, "kind": kind}, link="#/investigate/health")
-                if held(key, on, hold, ts):
+                if held(key, on, hold, ts) and rebooting.camera(cid) is None:
                     due_[key] = sig
         if keep:
             for (k,) in conn.execute("SELECT dedupe_key FROM notifications WHERE source = ? AND state != 'resolved'", (SOURCE,)).fetchall():

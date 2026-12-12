@@ -365,6 +365,12 @@ def health_tick(conn: sqlite3.Connection, summary: dict[str, Any], backups: dict
     ts = now.timestamp()
     items = {i["id"]: i for i in summary.get("items", [])}
     res: dict[str, dict[str, int]] = {}
+    # BULK-REBOOT-2631: while the first recorder is inside the window of a reboot Arx sent, its "not answering" items are expected
+    from ..recorder_scope import PRIMARY as _PRIMARY
+    from . import reboot_window
+
+    primary_rebooting = reboot_window.expected(conn, now).recorder(_PRIMARY) is not None
+    expected_down = {"nvr", "nvr_api", "nvr_push"} if primary_rebooting else set()
 
     def run(source: str, conds: list[tuple[notify.Signal, bool]], holds: dict[str, int] | None = None) -> None:
         hold = int((get_policy(conn, source) or {}).get("after_s") or 0)
@@ -374,7 +380,7 @@ def health_tick(conn: sqlite3.Connection, summary: dict[str, Any], backups: dict
             key = notify.dedupe_key_of(sig)
             if on:
                 active.add(key)
-            if held(key, on, (holds or {}).get(sig.subject_id, hold), ts):
+            if held(key, on, (holds or {}).get(sig.subject_id, hold), ts) and sig.subject_id not in expected_down:
                 due[key] = sig
         res[source] = reconcile(conn, source, due, active, now)
 
@@ -443,6 +449,9 @@ def cameras_tick(conn: sqlite3.Connection, now: dt.datetime) -> dict[str, dict[s
     ).fetchall()
     due: dict[str, notify.Signal] = {}
     active: set[str] = set()
+    from . import reboot_window  # BULK-REBOOT-2631: a camera Arx just rebooted (or whose recorder it rebooted) is "rebooting", not offline
+
+    rebooting = reboot_window.expected(conn, now)
     for r in rows:
         offline = r["status"] == "offline"
         if not offline and r["loss_at"]:
@@ -457,7 +466,8 @@ def cameras_tick(conn: sqlite3.Connection, now: dt.datetime) -> dict[str, dict[s
         key = notify.dedupe_key_of(sig)
         if offline:
             active.add(key)
-        if held(key, offline, hold, ts):
+        # BULK-REBOOT-2631: inside the bounded window the condition stays active (an open row is kept, the timer runs) but is not due
+        if held(key, offline, hold, ts) and rebooting.camera(r["id"]) is None:
             due[key] = sig
     return {"camera.offline": reconcile(conn, "camera.offline", due, active, now)}
 

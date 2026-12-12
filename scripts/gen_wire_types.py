@@ -126,6 +126,7 @@ FAMILIES_D: dict[str, tuple[str, tuple[str, ...]]] = {
     "MessagingAccounts": ("wire-messaging-accounts.ts", ("messaging_accounts",)),
     "NvrPrivacy": ("wire-nvr-privacy.ts", ("nvr_privacy",)),
     "NvrWrite": ("wire-nvr-write.ts", ("nvr_write",)),
+    "RecorderReboot": ("wire-recorder-reboot.ts", ("recorder_reboot",)),  # BULK-REBOOT-2631: bulk camera reboot / recorder reboot
     "Occupancy": ("wire-occupancy.ts", ("occupancy",)),
     "OfflineField": ("wire-offline-field.ts", ("offline_field",)),
     "Partner": ("wire-partner.ts", ("partner",)),
