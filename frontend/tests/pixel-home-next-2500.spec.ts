@@ -36,7 +36,12 @@ async function openWall(page: Page, route: string, scheme: 'light' | 'dark') {
   await page.route('**/api/v1/home/prefs', (r) => (r.request().method() === 'GET'
     ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ favourites: {}, layout, seed: {} }) }) : r.fallback()));
   await page.goto('about:blank');
-  await page.goto(`/#/home/${route}`);
+  // GATE-FLAKES-2640 / PIXEL-NOTICE-DARK-2631: the performance tier is pinned, as most pixel specs do (design/look.ts). Left at
+  // `auto`, the page runs the PERF-2490 frame probe at idle: a 380x280 layer of red / white / grey stripes at 2 % opacity in the
+  // bottom-left corner for ~700 ms. The Linux baselines caught it (faint bars at x 0-380, y 540-720 of the board), so a shot taken
+  // before or after it differs there: 41 px in dark on the runner, over the 40 allowed (gate 2630r3, nightly 12-01); in light the
+  // same layer stays under the limit (on the PC the layer alone is 33 px in dark, 8 px in light).
+  await page.goto(`/?look=performance:full#/home/${route}`);
   await home(page).waitFor();
   await expect.poll(() => page.evaluate(() => !!document.querySelector('sw-app')?.shadowRoot?.querySelector('sw-home')?.shadowRoot?.querySelector('.hs.v2'))).toBe(true);
   await expect(home(page)).toHaveAttribute('data-hs-scheme', scheme);
@@ -86,7 +91,7 @@ test.describe('pixel-stable: home next (wall notice board, wall settings)', () =
     await page.route('**/api/v1/access/roles**', (r) => r.fulfill(ok({ roles: [] })));
     await page.route('**/api/v1/access/groups**', (r) => r.fulfill(ok({ groups: [], can_manage: true })));
     await page.route('**/api/v1/sites?tree=true', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }));
-    await page.goto('/#/system/access?tab=home');
+    await page.goto('/?look=performance:full#/system/access?tab=home'); // no idle probe layer in the shot (see openWall)
     const admin = page.locator('sw-home-admin');
     await admin.waitFor();
     await admin.locator('[data-home-subtabs] [role="tab"]', { hasText: 'מסכי קיר' }).click();
