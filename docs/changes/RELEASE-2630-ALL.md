@@ -315,6 +315,22 @@ machine stays a product question for 2.63.1 (ticket `HEADER-ORDER-WARMUP-2631`).
 
 A real failure needs a full run: **gate run 2630r3** at the merged head (section 6.6).
 
+### 6.6 Gate run 2630r3 (full tier at `3db899d80`)
+
+Before the run: the runner's live quarantine list replaced by the committed file of `914594fdc` (sha256 `06c83639171a`, both sides;
+backup `gate2_quarantine.json.bak-20261212`): `gate_quarantine.py check` 1 active, 0 invalid. `engine_sync.py check --ref
+origin/release/2630-all`: the installed engine matches `3db899d80` (no gate tooling changed since 6.4). No UI rebuild: the changes since
+`ef4bb6261` are a spec, the quarantine list and this note - none is a build-stamp input (`frontend/scripts/build-stamp-inputs.json`);
+`release_check.py` on the PC at `3db899d80`: FAIL only "git tag for this version". `~/gate_clean.sh` rc 0 (104 GB free, 54 % used).
+No pixel refresh (the gate's pixel lane is the check, as in 6.4).
+
+Start: `GATE_BACKEND_SHARDS=3 GATE_PW_SLOTS=10 ~/gate2/release_gate2.sh release/2630-all --full` at `3db899d80`, by `~/work/r2630g3.sh`
+under `setsid nohup`, **2026-12-12 01:09:42 UTC (03:09:42 local)**, pid 1492746 (queue free, tests lock free at once); it holds the
+runner queue. Plan lines: engine sync - installed equals tree (`8764ba10a025`); ruff F 0 findings; base `v2.62.0`; time limit 17,475 s
+(291 min); memory plan "14722 MB available: 3 backend shard(s) x 2980 MB + 1200 MB reserve + 400 MB /dev/shm + 2000 MB kept free leave
+room for 2 of the 10 requested Playwright worker slots (1000 MB each); the cap rises as shards end". Log
+`~/smplwise-results/gate2_2630_run2630r3.log`; memory log `~/work/memwatch2630r3.sh` -> `~/smplwise-results/memwatch_2630r3.log`.
+
 ## 7. NOT_RUN
 
 - On the PC: the full backend suite (only section 4's files), the full unit lane (only the rows' unit specs and the i18n units),
