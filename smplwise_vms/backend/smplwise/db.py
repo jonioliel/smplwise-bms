@@ -51,8 +51,10 @@ from typing import Any, Callable, Iterable, Iterator, Mapping, TypeVar
 MIGRATIONS_DIR = Path(__file__).parent / "migrations"
 # verified by their objects at start-up, whatever schema_migrations says (Database.ensure_migration_objects); a column one of them adds
 # that is already there is not added again (Database.migrate). Review 2630 M4: 0232 / 0233 - the system note keys were 0232 on their
-# pilot branch (0233 at integration, 0232 is the camera rooms), so a database that ran the pilot records 232 without camera_rooms
-GUARDED_MIGRATIONS = ("0036", "0037", "0232", "0233")
+# pilot branch (0233 at integration, 0232 is the camera rooms), so a database that ran the pilot records 232 without camera_rooms.
+# SITE-HANDOVER-2640: 0234 (the equipment register) is a provisional number on a pilot branch - guarded from the start, so a database
+# that recorded 234 for another 2.64 migration still gets the table (and the train only has to guard the other file's number too)
+GUARDED_MIGRATIONS = ("0036", "0037", "0232", "0233", "0234")
 # one `ALTER TABLE <t> ADD COLUMN <c> ...;` statement of a migration file (its table and column)
 _ADD_COLUMN = re.compile(r"^ALTER TABLE (\w+) ADD COLUMN (\w+)[^;]*;", re.M)
 

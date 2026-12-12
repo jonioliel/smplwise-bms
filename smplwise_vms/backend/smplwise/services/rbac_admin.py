@@ -369,6 +369,9 @@ PERMISSION_LABELS: dict[str, str] = {
     "insights.read": "תובנות: פתיחות דלת לא מוסברות וצריכת אנרגיה",
     "insights.manage": "תובנות: ספים וזוגות דלת",
     "reports.building": "דוח בניין חודשי (PDF)",
+    # SITE-HANDOVER-2640: the site handover report (PDF, installation; site_admin, system_admin). Its settings and the equipment register are
+    # edited with system.configure.
+    "reports.handover": "דוח מסירת אתר (PDF)",
     # CR-MAINT215 (2.15.0, the maintenance module; OFF by default): view = the ledger, plans, rounds, supplier documents and a scanned tag
     # (operator, site_admin, system_admin); perform = walk a round, mark a plan done (same roles); manage = create / edit / delete tasks,
     # renew a certificate or a document, print and revoke tags (site_admin, system_admin). Scoped by the task's place (floor / building /

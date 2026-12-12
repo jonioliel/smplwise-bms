@@ -167,7 +167,8 @@ def test_review_2630_m4_a_database_that_ran_the_pilot_numbering_of_the_note_keys
         assert all(col in _columns(conn, table) for table, col in NOTE_COLUMNS)
         assert not conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'camera_rooms'").fetchone()
     monkeypatch.setattr(dbmod, "MIGRATIONS_DIR", REAL_MIGRATIONS)
-    assert database.migrate() == [233], "the note keys again under their final number: their columns are there, nothing fails"
+    # SITE-HANDOVER-2640: later migrations (0234+) run here too; this test is about 0232 / 0233 only
+    assert [v for v in database.migrate() if v <= 233] == [233], "the note keys again under their final number: their columns are there, nothing fails"
     with caplog.at_level(logging.WARNING, logger="smplwise"):
         c = TestClient(create_app(settings))
     assert any("schema guard created" in r.getMessage() and "camera_rooms" in r.getMessage() for r in caplog.records)
@@ -187,7 +188,7 @@ def test_review_2630_m4_a_database_that_recorded_0233_for_something_else_gets_th
     database = dbmod.Database(settings.db_path)
     assert database.migrate()[-1] == 233
     monkeypatch.setattr(dbmod, "MIGRATIONS_DIR", REAL_MIGRATIONS)
-    assert database.migrate() == [232]
+    assert [v for v in database.migrate() if v <= 233] == [232]  # SITE-HANDOVER-2640: later migrations (0234+) run here too
     with database.connection() as conn:
         assert not any(col in _columns(conn, table) for table, col in NOTE_COLUMNS)
     assert sorted(database.ensure_migration_objects()) == sorted(f"{t}.{c}" for t, c in NOTE_COLUMNS)

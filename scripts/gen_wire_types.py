@@ -116,6 +116,7 @@ FAMILIES_D: dict[str, tuple[str, tuple[str, ...]]] = {
     "Health": ("wire-health.ts", ("health",)),
     "HomeGaps": ("wire-home-gaps.ts", ("home_gaps",)),
     "Unmapped": ("wire-unmapped.ts", ("setup",)),  # UNMAPPED-2610: the found-but-not-mapped routes of routers/setup.py
+    "SiteHandover": ("wire-site-handover.ts", ("site_handover",)),  # SITE-HANDOVER-2640: the handover report and the equipment register
     "HomeInterface": ("wire-home-interface.ts", ("home_interface",)),
     "HomeV3": ("wire-home-v3.ts", ("home_v3",)),
     "HomeWallEvents": ("wire-home-wall-events.ts", ("home_wall_events",)),

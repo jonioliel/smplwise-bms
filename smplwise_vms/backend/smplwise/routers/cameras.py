@@ -370,6 +370,46 @@ def _fetch_snapshot(settings: Any, cam: Any, rs: Any, manual: bool) -> bytes:
     return vendor_io.snapshot(rs, cam["recorder_id"], cam["channel"]) if vendor_io.handles(rs) else nvr.fetch_snapshot(rs, cam["channel"])
 
 
+def refresh_still(settings: Any, conn: sqlite3.Connection, camera_id: str) -> bool:
+    """SITE-HANDOVER-2640: ONE new picture of a camera into the snapshot cache (`<data>/snapshots/<camera>.jpg`) for a report, through
+    this route's own path: the camera's source rule, the disabled-recorder rule, the per-camera single flight and the per-recorder slot
+    (never more than SNAP_PER_RECORDER fetches from one recorder, never a queue). True = a new picture was written; False = not asked
+    (NVR-less, disabled, busy, nothing to ask) or the recorder gave none. Never raises for a device problem. The CALLER checks the
+    caller's permission on the camera first (video.live), exactly as the route does."""
+    from ..recorder_scope import is_disabled
+    from ..services import camera_sources
+
+    cam = camera_sources.with_source(conn, store.camera(conn, camera_id))
+    if not cam or is_disabled(cam["recorder_id"]):
+        return False
+    manual = camera_sources.manual_of(cam) is not None
+    try:
+        if not manual:
+            ensure_nvr(settings)
+        folder = settings.data_dir / "snapshots"
+        folder.mkdir(parents=True, exist_ok=True)
+        rs = camera_settings(settings, cam)
+        with unlocked(conn), _snapshot_lock(camera_id):
+            slot = _recorder_slot(None if manual else cam["recorder_id"])
+            if not _take_slot(slot, cam["recorder_id"]):
+                return False
+            try:
+                data = _fetch_snapshot(settings, cam, rs, manual)
+            finally:
+                _give_slot(slot)
+            _write_atomic(folder / f"{camera_id}.jpg", data)
+            _SNAP_LAST[camera_id] = (time.monotonic(), None)
+        return True
+    except ApiError:
+        return False
+    except Exception as e:  # noqa: BLE001 - a report never fails because one camera did not answer
+        import logging
+
+        # the error's kind only: a device error text can carry an address (docs/security: no address in the log)
+        logging.getLogger("smplwise.cameras").info("report snapshot of %s failed (%s)", camera_id, type(e).__name__)
+        return False
+
+
 def _write_atomic(path: Any, data: bytes) -> None:
     """The new picture under a temporary name, then one rename over the old one: a reader gets the old file or the new one, never a cut one."""
     import os

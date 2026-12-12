@@ -1,0 +1,81 @@
+"""Response models of routers/site_handover.py (SITE-HANDOVER-2640: the site handover report and the equipment register)."""
+from __future__ import annotations
+
+from . import ExactModel, Num
+
+# routes without a JSON body
+NO_JSON: frozenset[str] = frozenset({"GET /reports/handover.pdf"})
+# JSON routes without a model yet (none)
+UNMODELLED: frozenset[str] = frozenset()
+
+HandoverSettings = dict[str, bool | int | str]
+
+
+class HandoverCounts(ExactModel):
+    recorders: Num
+    cameras: Num
+    online: Num
+    offline: Num
+    unknown: Num
+    disabled: Num
+    stations: Num
+
+
+class HandoverReadiness(ExactModel):
+    score: Num
+    level: str
+    level_text: str
+    advice_score: Num
+    advice_met: bool
+    handover_done: bool
+
+
+class HandoverRegisterCounts(ExactModel):
+    devices: Num
+    recorded: Num
+    warranty_soon: Num
+
+
+class HandoverSummary(ExactModel):
+    """The screen's header: what the PDF will hold, who may do what, and the settings."""
+    site_name: str
+    copies: list[str]
+    counts: HandoverCounts
+    readiness: HandoverReadiness
+    issues: Num
+    equipment: HandoverRegisterCounts
+    settings: HandoverSettings
+    can_generate: bool
+    can_configure: bool
+
+
+class HandoverSettingsAnswer(ExactModel):
+    settings: HandoverSettings
+    changed: list[str] = []
+
+
+class RegisterDevice(ExactModel):
+    kind: str
+    device_id: str
+    name: str
+    model: str | None
+    firmware: str | None
+    installed_on: str | None
+    warranty_until: str | None
+    supplier_note: str | None
+    updated_at: str | None
+    warranty_days_left: Num | None
+    serial: str | None = None
+
+
+class RegisterList(ExactModel):
+    """The equipment register: every known device and what was recorded for it (`serial` only for a caller who may edit)."""
+    devices: list[RegisterDevice]
+    today: str
+    warranty_notice_days: Num
+    can_edit: bool
+
+
+class RegisterSaved(ExactModel):
+    device: RegisterDevice
+    changed: list[str]

@@ -481,6 +481,24 @@ def _colour_check(settings: Settings, conn: sqlite3.Connection) -> dict[str, Any
     return _check("video_colour", t("health.colour.label"), "warn", detail, streams=streams, reasons=reasons)
 
 
+def _warranty_check(conn: sqlite3.Connection) -> dict[str, Any] | None:
+    """SITE-HANDOVER-2640: a WARNING (orange, never the banner) while a device in the equipment register has a warranty that ends within
+    `handover.warranty_notice_days` local days (0 = off). Shown only when there is something to say; never a device call."""
+    from . import equipment_register, site_handover
+
+    try:
+        days = site_handover.number(conn, "handover.warranty_notice_days")
+        soon = equipment_register.warranty_soon(conn, days)
+    except Exception:  # noqa: BLE001 - the health report never fails because of the register
+        return None
+    if not soon:
+        return None
+    first = soon[0]
+    when = f'{first["warranty_until"][8:10]}.{first["warranty_until"][5:7]}.{first["warranty_until"][:4]}'
+    return _check("warranty", t("handover.health.label"), "warn", t("handover.health.detail", n=len(soon), days=days, first=first["name"], date=when),
+                  items=len(soon), days=days)
+
+
 def _worst(checks: list[dict[str, Any]]) -> str:
     worst = "ok"  # "off" (not part of this installation) never lowers the overall status
     for c in checks:
@@ -503,7 +521,7 @@ def build(settings: Settings, conn: sqlite3.Connection, probe: bool = True) -> d
     checks += _event_checks(settings, conn, ha_only)
     checks += _job_checks(settings, conn, ha_only)
     # the optional checks: each shows only when it has something to say
-    for extra in (_portal_check(), _transit_check(conn), _restarts_check(settings), _secret_options_check(), _colour_check(settings, conn)):
+    for extra in (_portal_check(), _transit_check(conn), _restarts_check(settings), _secret_options_check(), _colour_check(settings, conn), _warranty_check(conn)):
         if extra:
             checks.append(extra)
     health_levels.add_levels(checks)  # HEALTH-WARN-2620: `level` (ok | warning | error) beside every status
