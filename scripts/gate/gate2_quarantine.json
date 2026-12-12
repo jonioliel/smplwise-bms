@@ -9,6 +9,15 @@
    "added": "2026-12-11",
    "expires": "2026-12-18",
    "reason": "frame-exact M3 check: red only on the Vite dev server (1 of 36 M3 cases; gates 2630r1 and 2630r2, 5 of 16 alone); production build 10/10, whole spec 140/140; the spec moved to the preview lane in 2630r2 (line 428 -> 432, any lane); a product look at the 2-frame title in 2.63.1"
+  },
+  {
+   "match": "pixel-home-next-2500.spec.ts:62 [desktop] pixel-stable: home next (wall notice board, wall settings) > wall notice board, all dark",
+   "category": "pixel",
+   "ticket": "PIXEL-NOTICE-DARK-2631",
+   "owner": "lead",
+   "added": "2026-12-12",
+   "expires": "2026-12-18",
+   "reason": "41 px against a 40 px limit only under pool load (gate 2630r3, pool and retry); 20/20 on the idle runner and green in the nightly of 12.12; UI sources identical to 2630r2, where it passed"
   }
  ],
  "history": [
