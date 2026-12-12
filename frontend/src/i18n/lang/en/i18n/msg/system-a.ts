@@ -1724,6 +1724,13 @@ export const en = {
   'המתנה לתשובת שרת הווידאו (WebRTC)': 'Wait for the video server\'s answer (WebRTC)',
   'כמה שניות נגן ממתין שהשרת יתחיל את הזרם ויענה לפני שהוא עובר ל־MSE. זמן החיבור עצמו נספר רק אחרי התשובה. מומלץ: 10': 'How many seconds a player waits for the server to start the stream and answer before it moves to MSE. The connection time itself is counted only after the answer. Recommended: 10',
   '{n} שניות (מומלץ)': '{n} seconds (recommended)',
+  // FIX-2632-REVIEW: the manual stream sync names the recorders it left unbuilt; "write every stream again"
+  '{summary} · לא עודכנו: {failed}': '{summary} · not updated: {failed}',
+  'הסנכרון לא עדכן את כל הזרמים — {failed}. בדקו את חיבור המקליט; הזרמים הקיימים ממשיכים לפעול.': 'The sync did not update every stream — {failed}. Check the recorder connection; the existing streams keep working.',
+  'כתיבה מחדש של כל הזרמים': 'Write every stream again',
+  'כתיבה מחדש': 'Write again',
+  'כל זרמי הווידאו של המצלמות ייכתבו מחדש בשרת הווידאו, גם אם נראה שלא השתנו. כל מי שצופה כעת יתנתק לרגע ויתחבר מחדש. להמשיך?': 'Every camera video stream will be written again on the video server, even if it looks unchanged. Everyone watching now is disconnected for a moment and reconnects. Continue?',
+  'כותב מחדש כל זרם בשרת הווידאו, גם אם נראה שלא השתנה. לשימוש אחרי שחזור או החלפה של שרת הווידאו': 'Writes every stream again on the video server, even if it looks unchanged. For use after the video server was restored or replaced',
   'קיר: מעבר אוטומטי ל־MSE': 'Wall: automatic move to MSE',
   'גם כשנבחר WebRTC בלבד: אריח בקיר או בקיוסק שלא מקבל וידאו ב־WebRTC תוך כמה שניות עובר ל־MSE, והדפדפן זוכר זאת לעשר דקות (אין אריחים תקועים על "מתחבר"). במסך של מצלמה אחת הבחירה נשמרת כמו שהיא': 'Even when WebRTC only is chosen: a wall or kiosk tile that gets no WebRTC video within a few seconds moves to MSE, and the browser remembers it for ten minutes (no tiles stuck on "connecting"). The single-camera screen keeps the choice as it is',
   'פעיל (מומלץ)': 'On (recommended)',

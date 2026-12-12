@@ -27451,5 +27451,30 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-FIX-2632-REVIEW-1",
+    "requirement_ids": [
+      "R-FIX-2632-REVIEW-1"
+    ],
+    "task_ids": [
+      "FIX-2632-REVIEW"
+    ],
+    "title": "FIX-2632-REVIEW - the 2.63.2 code review findings: watched streams are not re-created, sync audit on change, forced rewrite, failed recorders shown",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "A go2rtc stream whose producer is connected (listed by its connection's address: the ffmpeg input, the loopback address of a named base stream, a native address without its # parameters) is compared as far as that shows and the durable applied-source record decides: a watched stream with unchanged settings is never re-created by a live open or by repeated stream syncs (also after a restart), a changed colour fix, password or channel is written, a missing stream is written; the media.streams.sync audit row of a background run is written when a stream was written or the set of failing recorders changed; health says N of M streams; a playback generation is never recorded (no state-file write per seek); the manual sync answers failed_recorder_details and takes force=true (every recorder-channel stream written again, only smplwise_ names, audited), the screen and the setup wizard name the recorders that were not built. Change note docs/changes/FIX-2632-REVIEW.md; target 2.63.2.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-13; NOT_RUN as a catalog record. Workstation results in docs/changes/FIX-2632-REVIEW.md.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]

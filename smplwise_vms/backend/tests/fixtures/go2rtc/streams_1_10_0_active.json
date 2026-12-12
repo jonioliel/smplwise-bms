@@ -1,0 +1,354 @@
+{
+ "_note": "FIX-2632-REVIEW: the shape of go2rtc 1.10.0 GET /api/streams while streams are WATCHED. Not a capture: built from go2rtc v1.10.0's source (internal/streams/producer.go MarshalJSON: a connected producer is its connection's JSON; internal/ffmpeg + internal/exec setRemoteInfo: an `ffmpeg:` source runs as `exec:ffmpeg ...` and its connection's `url` is ffmpeg's `-i` argument, `source` the command; pkg/rtsp client Dial: a native source's `url` is the address without its `#` parameters; pkg/creds: every userinfo is `***`), and it matches what NMC's listing showed on 12.12 for watched Provision streams (a bare rtsp:// address). The shape was then confirmed on a real go2rtc 1.10.0 (official image, 13.12): a running ffmpeg producer has `url` = the bare masked input and `source` = the whole `exec:ffmpeg` command with `-bsf:v <chain>` as arguments after `-i`; a running native producer has the same bare `url` and no `source`; an idle producer shows the source as written, userinfo masked. Synthetic values only: example.invalid hosts, documentation addresses, a made-up output path.",
+ "smplwise_nvr-2_ch3_sub": {
+  "producers": [
+   {
+    "id": 21,
+    "format_name": "rtsp",
+    "protocol": "rtsp+tcp",
+    "remote_addr": "nvr-b.example.invalid:554",
+    "source": "exec:ffmpeg -hide_banner -v error -allowed_media_types video -fflags nobuffer -flags low_delay -timeout 5000000 -user_agent go2rtc/ffmpeg -rtsp_flags prefer_tcp -i rtsp://***@nvr-b.example.invalid:554/chID=3&streamType=sub -bsf:v h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1 -c:v copy -an -user_agent ffmpeg/go2rtc -rtsp_transport tcp -f rtsp rtsp://127.0.0.1:8554/0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+    "url": "rtsp://***@nvr-b.example.invalid:554/chID=3&streamType=sub",
+    "sdp": "v=0",
+    "user_agent": "Lavf61.7.100",
+    "medias": [
+     "video, recvonly, H264"
+    ],
+    "receivers": [
+     {
+      "id": 22,
+      "codec": {
+       "codec_name": "h264",
+       "codec_type": "video",
+       "level": "5.1",
+       "profile": "High"
+      },
+      "childs": [
+       23
+      ],
+      "bytes": 912345,
+      "packets": 800
+     }
+    ],
+    "bytes_recv": 912345
+   }
+  ],
+  "consumers": [
+   {
+    "id": 30,
+    "format_name": "webrtc",
+    "protocol": "udp",
+    "remote_addr": "198.51.100.5:40000",
+    "medias": [
+     "video, sendonly, H264"
+    ],
+    "senders": [
+     {
+      "id": 80,
+      "codec": {
+       "codec_name": "h264",
+       "codec_type": "video"
+      },
+      "bytes": 900000,
+      "packets": 790
+     }
+    ],
+    "bytes_send": 900000
+   },
+   {
+    "id": 31,
+    "format_name": "mse/fmp4",
+    "protocol": "ws",
+    "remote_addr": "198.51.100.6:41000",
+    "medias": [
+     "video, sendonly, H264"
+    ],
+    "senders": [
+     {
+      "id": 81,
+      "codec": {
+       "codec_name": "h264",
+       "codec_type": "video"
+      },
+      "bytes": 900000,
+      "packets": 790
+     }
+    ],
+    "bytes_send": 900000
+   }
+  ]
+ },
+ "smplwise_nvr-2_ch3_main": {
+  "producers": [
+   {
+    "url": "ffmpeg:rtsp://***@nvr-b.example.invalid:554/chID=3&streamType=main#video=copy#raw=-bsf:v#raw=h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1#backchannel=0"
+   }
+  ],
+  "consumers": null
+ },
+ "smplwise_nvr-2_ch3_sub_h264": {
+  "producers": [
+   {
+    "id": 41,
+    "format_name": "rtsp",
+    "protocol": "rtsp+tcp",
+    "remote_addr": "127.0.0.1:8554",
+    "source": "exec:ffmpeg -hide_banner -v error -allowed_media_types video -fflags nobuffer -flags low_delay -timeout 5000000 -user_agent go2rtc/ffmpeg -rtsp_flags prefer_tcp -i rtsp://127.0.0.1:8554/smplwise_nvr-2_ch3_sub?video&source=ffmpeg:smplwise_nvr-2_ch3_sub%23video%3Dh264 -c:v libx264 -g 50 -profile:v high -level:v 4.1 -preset:v superfast -tune:v zerolatency -pix_fmt:v yuv420p -an -user_agent ffmpeg/go2rtc -rtsp_transport tcp -f rtsp rtsp://127.0.0.1:8554/a1b2c3d4e5f60718293a4b5c6d7e8f90",
+    "url": "rtsp://127.0.0.1:8554/smplwise_nvr-2_ch3_sub?video&source=ffmpeg:smplwise_nvr-2_ch3_sub%23video%3Dh264",
+    "sdp": "v=0",
+    "user_agent": "Lavf61.7.100",
+    "medias": [
+     "video, recvonly, H264"
+    ],
+    "receivers": [
+     {
+      "id": 42,
+      "codec": {
+       "codec_name": "h264",
+       "codec_type": "video",
+       "level": "5.1",
+       "profile": "High"
+      },
+      "childs": [
+       43
+      ],
+      "bytes": 912345,
+      "packets": 800
+     }
+    ],
+    "bytes_recv": 512345
+   }
+  ],
+  "consumers": [
+   {
+    "id": 50,
+    "format_name": "webrtc",
+    "protocol": "udp",
+    "remote_addr": "198.51.100.5:40000",
+    "medias": [
+     "video, sendonly, H264"
+    ],
+    "senders": [
+     {
+      "id": 100,
+      "codec": {
+       "codec_name": "h264",
+       "codec_type": "video"
+      },
+      "bytes": 900000,
+      "packets": 790
+     }
+    ],
+    "bytes_send": 900000
+   }
+  ]
+ },
+ "smplwise_nvr-1_ch1_main": {
+  "producers": [
+   {
+    "id": 7,
+    "format_name": "rtsp",
+    "protocol": "rtsp+tcp",
+    "remote_addr": "192.0.2.10:554",
+    "url": "rtsp://***@nvr-a.example.invalid:554/Streaming/Channels/101",
+    "sdp": "v=0",
+    "user_agent": "go2rtc/1.10.0",
+    "medias": [
+     "video, recvonly, H264"
+    ],
+    "receivers": [
+     {
+      "id": 8,
+      "codec": {
+       "codec_name": "h264",
+       "codec_type": "video",
+       "level": "5.1",
+       "profile": "High"
+      },
+      "childs": [
+       9
+      ],
+      "bytes": 912345,
+      "packets": 800
+     }
+    ],
+    "bytes_recv": 812345
+   }
+  ],
+  "consumers": [
+   {
+    "id": 60,
+    "format_name": "webrtc",
+    "protocol": "udp",
+    "remote_addr": "198.51.100.5:40000",
+    "medias": [
+     "video, sendonly, H264"
+    ],
+    "senders": [
+     {
+      "id": 110,
+      "codec": {
+       "codec_name": "h264",
+       "codec_type": "video"
+      },
+      "bytes": 900000,
+      "packets": 790
+     }
+    ],
+    "bytes_send": 900000
+   }
+  ]
+ },
+ "smplwise_nvr-3_ch2_sub": {
+  "producers": [
+   {
+    "id": 71,
+    "format_name": "rtsp",
+    "protocol": "rtsp+tcp",
+    "remote_addr": "192.0.2.30:554",
+    "url": "rtsp://***@nvr-c.example.invalid:554/chID=2&streamType=sub",
+    "sdp": "v=0",
+    "user_agent": "go2rtc/1.10.0",
+    "medias": [
+     "video, recvonly, H264"
+    ],
+    "receivers": [
+     {
+      "id": 72,
+      "codec": {
+       "codec_name": "h264",
+       "codec_type": "video",
+       "level": "5.1",
+       "profile": "High"
+      },
+      "childs": [
+       73
+      ],
+      "bytes": 912345,
+      "packets": 800
+     }
+    ],
+    "bytes_recv": 412345
+   }
+  ],
+  "consumers": [
+   {
+    "id": 80,
+    "format_name": "webrtc",
+    "protocol": "udp",
+    "remote_addr": "198.51.100.5:40000",
+    "medias": [
+     "video, sendonly, H264"
+    ],
+    "senders": [
+     {
+      "id": 130,
+      "codec": {
+       "codec_name": "h264",
+       "codec_type": "video"
+      },
+      "bytes": 900000,
+      "packets": 790
+     }
+    ],
+    "bytes_send": 900000
+   },
+   {
+    "id": 81,
+    "format_name": "mse/fmp4",
+    "protocol": "ws",
+    "remote_addr": "198.51.100.6:41000",
+    "medias": [
+     "video, sendonly, H264"
+    ],
+    "senders": [
+     {
+      "id": 131,
+      "codec": {
+       "codec_name": "h264",
+       "codec_type": "video"
+      },
+      "bytes": 900000,
+      "packets": 790
+     }
+    ],
+    "bytes_send": 900000
+   },
+   {
+    "id": 82,
+    "format_name": "webrtc",
+    "protocol": "udp",
+    "remote_addr": "198.51.100.7:42000",
+    "medias": [
+     "video, sendonly, H264"
+    ],
+    "senders": [
+     {
+      "id": 132,
+      "codec": {
+       "codec_name": "h264",
+       "codec_type": "video"
+      },
+      "bytes": 900000,
+      "packets": 790
+     }
+    ],
+    "bytes_send": 900000
+   }
+  ]
+ },
+ "door_station_1": {
+  "producers": [
+   {
+    "id": 91,
+    "format_name": "rtsp",
+    "protocol": "rtsp+tcp",
+    "remote_addr": "192.0.2.40:554",
+    "url": "rtsp://***@door.example.invalid:554/Streaming/Channels/101",
+    "medias": [
+     "video, recvonly, H264"
+    ],
+    "receivers": [
+     {
+      "id": 92,
+      "codec": {
+       "codec_name": "h264",
+       "codec_type": "video",
+       "level": "5.1",
+       "profile": "High"
+      },
+      "childs": [
+       93
+      ],
+      "bytes": 912345,
+      "packets": 800
+     }
+    ],
+    "bytes_recv": 1000
+   }
+  ],
+  "consumers": [
+   {
+    "id": 95,
+    "format_name": "webrtc",
+    "protocol": "udp",
+    "remote_addr": "198.51.100.5:40000",
+    "medias": [
+     "video, sendonly, H264"
+    ],
+    "senders": [
+     {
+      "id": 145,
+      "codec": {
+       "codec_name": "h264",
+       "codec_type": "video"
+      },
+      "bytes": 900000,
+      "packets": 790
+     }
+    ],
+    "bytes_send": 900000
+   }
+  ]
+ }
+}
