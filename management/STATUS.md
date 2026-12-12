@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-12T10:22:36.812906+00:00
+Generated: 2026-12-12T12:19:19.685166+00:00
 
-Tasks: 927 | Requirements: 1041 | Tests: 1058 | Screens: 32
+Tasks: 928 | Requirements: 1042 | Tests: 1059 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,13 +13,13 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 540
 - IN_PROGRESS: 7
-- REVIEW: 344
+- REVIEW: 345
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 35
-- V1: 832
+- V1: 833
 - V2: 29
 - V3: 3
 
@@ -982,3 +982,4 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [HEADER-ORDER-WARMUP-2631](tasks/HEADER-ORDER-WARMUP-2631.md) | V1 | IN_PROGRESS | HEADER-ORDER-WARMUP-2631 - the header-order wall M3 frame check on the production build; its gate quarantine entry removed once green there | — |
 | [PIXEL-NOTICE-DARK-2631](tasks/PIXEL-NOTICE-DARK-2631.md) | V1 | IN_PROGRESS | PIXEL-NOTICE-DARK-2631 - the 'wall notice board, all dark' pixel shot (41 px over a 40 px limit under pool load): find the unstable pixels, fix the cause or the mask | — |
 | [BULK-REBOOT-2631](tasks/BULK-REBOOT-2631.md) | V1 | REVIEW | Reboot all cameras of a recorder and reboot the recorder (Hikvision; Provision-ISR recorder only) | — |
+| [NMC-VIDEO-2632](tasks/NMC-VIDEO-2632.md) | V1 | REVIEW | NMC live video: WebRTC answer bound, per-recorder stream sync, no needless go2rtc rewrites | — |

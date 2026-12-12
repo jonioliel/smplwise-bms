@@ -404,7 +404,7 @@ def test_the_health_routes_carry_the_recorder_warning_on_the_wire(settings):
     from conftest import as_user
     from smplwise.main import create_app
 
-    s = dataclasses.replace(settings, go2rtc_url="http://go2rtc.example.invalid:1984")
+    s = dataclasses.replace(settings, nvr_user="viewer", nvr_password="Canary-Pw-2632", go2rtc_url="http://go2rtc.example.invalid:1984")
     c = TestClient(create_app(s))
     c.headers.update(as_user("joni"))
     autosync.STREAM_FAILURES["nvr-2"] = {"code": "nvr_not_supported", "streams": 31, "at": "2026-12-12T08:00:00Z"}

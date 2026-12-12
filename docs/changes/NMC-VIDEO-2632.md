@@ -71,22 +71,30 @@ task could not reach.
 - Evidence `tests/evidence-nmc-video-2632.spec.ts` (slow answer 4.5 s + slow ICE 1.5 s plays WebRTC; no answer + 3 s setting -> MSE
   with `answer_timeout`, no tab memory; the settings select). Harness: `__answerDelay`, `__iceDelay`, `fallback` per socket entry.
 
-## State / next steps (WIP commit, account switch)
+## Checks run (PC, SW_WIRE_STRICT=1, at most 2 Playwright workers)
 
-Done and run on the PC (SW_WIRE_STRICT=1, at most 2 Playwright workers):
-- backend groups (relay, go2rtc, streams, health, media, multi-NVR, provision, settings, singletons, wire): 1378 passed, 0 failed
-  (before the last health-route test was added);
-- frontend: app + tests typecheck clean, eslint clean on changed files, unused exports OK (after making `ConnectVerdict` file-local),
-  i18n en ratchet unit spec passed; unit specs 32 passed; evidence `evidence-nmc-video-2632` + `evidence-webrtc-first` 13 passed;
-  player evidence specs 84 passed, 2 failed: `evidence-camera-card` needs the real backend (control port 8100 not running here) and
-  `evidence-wall-live-cap` LAN case timed out under load - passed 2/2 when rerun alone;
-- design ratchet, error contract, request strict, i18n backend errors, i18n system notes, wire ratchet: all hold.
+- Backend groups (relay, go2rtc, streams, health, media, multi-NVR, provision, settings, singletons, wire; 65 files): 1378 passed,
+  0 failed. Settings-catalog files (MFA screens, setting callers / value parity, restore validation, settings audit order, health
+  report characterization): all passed. After the last test was added: `test_nmc_video_2632` + health summary / report / warn /
+  report-char + singletons: 45 passed. `test_nmc_video_2632.py`: 18 tests (12 of the first 15 red on the base code).
+- Frontend: `tsc -p tsconfig.json` and `npm run typecheck` clean; eslint on the changed files clean; `unused-exports.mjs --enforce` OK
+  (`ConnectVerdict` kept file-local); `i18n_missing_keys.mjs` and the unit spec `unit-i18n-en-ratchet-2490` pass; unit specs
+  (`unit-nmc-video-2632`, `unit-webrtc-reach-2590`, `unit-camwall-followup-2631`, i18n ratchet): 32 passed; `vite build` exit 0,
+  `bundle-budget.mjs --enforce` OK (gzip 650.7 KB of 670 KB).
+- Evidence (built app, desktop project): `evidence-nmc-video-2632` + `evidence-webrtc-first`: 13 passed. Player specs
+  (camwall-scale, player-ha2612, remote-video, video-conn-test, video-sub-fallback, video-transport, wall-live-cap, webrtc-only,
+  camera-card): 84 passed, 24 skipped (other projects), 2 failed, 7 did not run - `evidence-camera-card` needs the real backend
+  (control port 8100 not running on this PC; the rest of its serial group did not run) and the `evidence-wall-live-cap` LAN case hit
+  its 5 s poll under load; that file rerun alone twice: 24 passed, 0 failed.
+- Scripts: design ratchet, error contract (0 legacy 422), request strict (144), i18n backend errors (0 without English), i18n system
+  notes, wire ratchet (897 = baseline) hold; `gen_wire_types.py` and `api_inventory.py` changed nothing (no response model changed:
+  GET /settings is a free dict, the summary item and report line use existing fields).
+- NOT_RUN: anything on NMC, the lab or the runner (real go2rtc answer / ICE timing, the gate).
 
-Open:
-1. `test_the_health_routes_carry_the_recorder_warning_on_the_wire` (last test in `tests/test_nmc_video_2632.py`) is RED: GET
-   `/api/v1/health/summary` did not return 200 in the test - investigate (the test setup, or the summary item failing the strict wire
-   model `HealthHealthSummaryItem`), fix, rerun the file and the health group.
-2. `scripts/gen_wire_types.py` / `scripts/api_inventory.py` check (no wire model changed so far), `vite build` + `bundle-budget.mjs
-   --enforce`.
-3. Task row in `management/tasks.json`, `scripts/project_status.py --write`, CRLF -> LF on the regenerated views.
-4. Final commit, push `pilot/NMC-VIDEO-2632` (no merge into a train, no tags), report.
+## Limits
+
+- The answer bound is measured from the moment the offer is sent on an open socket; socket opening keeps its own bound (unchanged).
+- A stream with viewers and no record (only the first start after the upgrade) is deferred while watched and written once nobody
+  watches; until then a credential change hidden by go2rtc waits for the viewers to leave (a visible change is written at once).
+- Per-recorder health needs the first recorder to be configured (the summary's recorder block); the failing recorder is named by its
+  saved name.

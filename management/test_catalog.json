@@ -27326,5 +27326,30 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-NMC-VIDEO-2632-1",
+    "requirement_ids": [
+      "R-NMC-VIDEO-2632-1"
+    ],
+    "task_ids": [
+      "NMC-VIDEO-2632"
+    ],
+    "title": "NMC live video: WebRTC answer bound, per-recorder stream sync, no needless go2rtc rewrites",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The live player's WebRTC ICE bound and first-frame cap start when go2rtc's answer arrives; the wait for the answer has its own bound (installation setting media.webrtc_answer_s, 3..30 s, default 10) and reason answer_timeout (audited on the MSE socket, never an ICE miss, never the tab's WebRTC-unreachable memory); the periodic go2rtc stream sync continues past a failing recorder (per-stream refusals per camera, recorder-level failures skip that recorder's remaining cameras once), records failed_recorders and shows each failing recorder as a health warning (summary item and report line); the applied source of every smplwise_ stream is recorded durably as keyed digests (key in keys/, no credentials in the file), an unchanged stream is never rewritten (also after a restart), a stream with viewers only on a proven source change, concurrent opens write once, foreign streams are never touched. Change note docs/changes/NMC-VIDEO-2632.md; target 2.63.2.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-12; NOT_RUN as a catalog record. Workstation results in docs/changes/NMC-VIDEO-2632.md.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]
