@@ -39205,7 +39205,8 @@
       "release/2631-all: scripts/gate/gate2_quarantine.json (entry to history), the runner's live list refreshed from the committed file; docs/changes/RELEASE-2631-ALL.md records the evidence"
     ],
     "evidence": [
-      "2026-12-12 (RELEASE-2631-ALL): Registered as IN_PROGRESS. Evidence so far (RELEASE-2630-ALL 6.5-6.7): production build 10/10 alone, the whole spec 140/140 under the gate's load in 2630r3 (the M3 wall case included; the quarantine entry was not needed). The removal waits for the 2.63.0 final gate's result (phase B of the train). Acceptance test NOT_RUN as a catalog record."
+      "2026-12-12 (RELEASE-2631-ALL): Registered as IN_PROGRESS. Evidence so far (RELEASE-2630-ALL 6.5-6.7): production build 10/10 alone, the whole spec 140/140 under the gate's load in 2630r3 (the M3 wall case included; the quarantine entry was not needed). The removal waits for the 2.63.0 final gate's result (phase B of the train). Acceptance test NOT_RUN as a catalog record.",
+      "2026-12-12 (RELEASE-2631-ALL): The final 2.63.0 gate 2630r4 PASSED at e17838031 with the M3 wall case not red (the spec on the preview lane; RELEASE-2630-ALL 6.9). The quarantine entry is removed in the train with gate_quarantine.py remove (kept in history; check: 1 active, 0 expired, 0 invalid). Stays IN_PROGRESS until the 2.63.1 gate passes without it (the runner's live list is refreshed from the train in phase B)."
     ],
     "owner": null,
     "commit": null,
