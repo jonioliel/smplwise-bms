@@ -39485,7 +39485,7 @@
       "2026-12-12 (H265-FIRST-2640): owner answers 12.12 ~22:10 / ~22:20 (all three encoding layouts equal, H.265+ support a must-have, transcode cap 4, hardware acceleration auto/off). Branch pilot/H265-FIRST-2640 pushed, not merged into any release branch. PC only: mocks and fakes, no device / NMC / lab / go2rtc / runner. Real-camera results come from the separate owner-approved NMC test. Workstation results in the change note; acceptance test NOT_RUN as a catalog record (runner gate, real browsers and the NMC check open)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "888f91ace",
     "actual_cost_usd": null
   },
   {
