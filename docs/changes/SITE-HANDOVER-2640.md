@@ -159,6 +159,21 @@ changed).
 | Frontend fail-before | NOT_RUN (the new helpers and screen do not exist before the row) |
 | WeasyPrint render, ruff, the pixel suites, the full gate, the lab / NMC check | NOT_RUN (PC only; WeasyPrint is not installed here) |
 
+After the owner's two changes (2026-12-12; same load rules, one suite at a time):
+
+| check | result |
+|---|---|
+| `tests/test_equipment_serials_2640.py` written first (Hikvision recorder + channel camera serials stored with a read time, the rediscovery / refresh / change / stop-reporting rules, a value that is not a plain serial refused, typed wins, clearing falls back, forgetting keeps the device value, editor-only answers and no serial in `/recorders`, `/cameras`, `/reports/handover`, `/health`, the PDF switches per copy, Provision `<sn>` stored but never in the adapter's cached info, no serial in the audit log or any log line, read-only) | red first (`KeyError` - nothing stored), then 7 passed |
+| `tests/test_site_handover_2640.py` (24, the HTML band / page counter asserted, real fpdf2 Hebrew and English renders with the new layout) + `tests/test_equipment_serials_2640.py` (7) | 31 passed |
+| Neighbours: `test_autosync`, `test_multi_nvr_identity`, `test_multi_nvr`, `test_multi_nvr_live`, `test_frigate_forbidden_2341`, `test_provision_isr`, `test_provision_isr_live_shape`, `test_provision_wiring`, `test_provision_v2_2590`, `test_provision_p3_wiring`, `test_provision_test_clarity_2590`, `test_migrations`, `test_backup`, `test_health_report`, `test_wire_routers_d_2470` (`SW_WIRE_STRICT=1`) | 393 passed |
+| `gen_wire_types.py --check`, `wire_ratchet.py`, `request_strict_ratchet.py --check`, `error_contract_inventory.py --check`, `api_inventory.py`, `design_ratchet.py` | exit 0 / 897 = baseline / holds 144 / holds 0 / inventory unchanged / no count above the baseline |
+| `tsc --noEmit -p tsconfig.tests.json` | the same 1 inherited error (`unit-small-fixes-2631.spec.ts(25,9)`), nothing new |
+| `tsc --noEmit -p tsconfig.json` (app), ESLint on the changed frontend files | exit 0 / exit 0 |
+| `unused-exports.mjs --enforce`, `i18n_missing_keys.mjs --ratchet` | OK / holds (875 kept, no new gap or placeholder key) |
+| Unit: `unit-site-handover-2640` (10, the serial precedence test added), `unit-nav-labels-2436`, `unit-i18n-lang-packs-2443`, `unit-i18n-en-ratchet-2490` (2 workers) | 32 passed |
+| Evidence spec (fresh `vite build`, desktop + mobile, 2 workers; the serial column's source per row, the dialog's device hint, still no sideways scroll) | 8 passed (a first run found the table 10 px too wide on desktop: the source line was shortened to the day, re-run green) |
+| Sample PDFs regenerated (fpdf2), every page looked at; scanned | Hebrew installer's copy 3 pages (DEMO serials typed and device-read), English customer's copy 3 pages (no serial); no IPv4- or MAC-like string; "עמוד X מתוך Y" / "Page X of Y" on every page |
+
 Evidence (`docs/evidence/SITE-HANDOVER-2640/`, invented data only - demo names, `DEMO-...` serials):
 
 * screenshots, desktop and phone: `report-installer-*`, `report-customer-downloaded-*`, `register-*` (the warranty chip, no sideways
