@@ -525,6 +525,8 @@ def _in_reader_language(conn: sqlite3.Connection, principal: Principal, n: dict[
             return
         shown = note_in(n, lang)  # NOTIFY-RECIPIENT-LANG-2520: the same rule the delivery channels use for each recipient
         out["title"], out["body"] = shown["title"], shown["body"]
+        if shown.get("place") != n.get("place"):  # I18N-FOLLOWUP-2632: a place that is a system note ("Alarm"); any other place as stored
+            out["place_name"] = shown["place"]
     except Exception:  # noqa: BLE001 - the row reads in Hebrew rather than not at all
         log.warning("notification %s: English rendering failed", n.get("id"), exc_info=True)
 

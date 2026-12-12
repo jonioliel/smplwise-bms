@@ -16,6 +16,7 @@ from typing import Any
 from ..db import unlocked
 from ..errors import ApiError
 from ..rbac import INSTALLATION, Principal, authorize, require
+from ..sysnote import note as sysnote
 from . import automation_draft as drafts
 from . import automation_model as model
 from . import automation_scope as scope
@@ -162,13 +163,15 @@ def _announce(conn: sqlite3.Connection, item_id: str, fresh: list[tuple[dict[str
     sentences = drafts.path_sentences(rd["draft"])
     meta = store.meta_rows(conn).get(("automation", item_id))
     owner = (meta["updated_by"] or meta["created_by"]) if meta is not None else None
-    name = str(rd["draft"].get("alias") or "אוטומציה")
+    # I18N-FOLLOWUP-2632: the fallback name and the details are notes of the bell (their Hebrew as before; the step's sentence is data)
+    alias = rd["draft"].get("alias")
+    name: Any = str(alias) if alias else sysnote("bell.automation")
     targets = list(facts["targets"])[:50]
     steps = _notify_steps(ctx, rd)
     for s, e in fresh:
         if s["result"] == "error":
             step = sentences.get(model.normalise_path(str(e.get("last_step") or "")), "")
-            detail = f"הצעד \"{step[:60]}\" לא הושלם" if step else "הריצה נעצרה בשגיאה"
+            detail = sysnote("bell.step_not_completed", step=step[:60]) if step else sysnote("bell.run_error")
             notify_sources.automation_failed(conn, item_id, name, detail, owner_user_id=owner, entity_ids=targets, run_id=s["run_id"])
         entry = details.get(s["run_id"])
         if steps and entry is not None:

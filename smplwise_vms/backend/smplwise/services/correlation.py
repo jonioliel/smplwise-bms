@@ -14,6 +14,7 @@ import uuid
 from typing import Any
 
 from ..db import now_iso
+from ..i18n import cat
 from ..sysnote import note
 from .events_ingest import DEDUP_WINDOW_S, row_to_event
 from .timeutil import iso_utc, parse_utc
@@ -24,7 +25,8 @@ DOOR_WORDS = ("door", "gate", "דלת", "שער", "כניסה")
 NEAR_RADIUS = 0.12  # normalized plan units: a room-scale neighbourhood on a typical floor plan
 DELAYED_CLOCK_S = 30
 OPEN_STATES = {"on", "open", "opening", "unlocked", "unlocking", "triggered", "detected"}
-POLICY = "הקורלציה מציגה ראיות בלבד. שום פעולה (פתיחה, נטרול, unlock/disarm) אינה מופעלת אוטומטית מתוצאה של קורלציה או של ניתוח וידאו."
+# I18N-FOLLOWUP-2632: a note (its value is the Hebrew as before); GET /events/{id}/correlation renders it in the reader's language
+POLICY = note("correlation.policy")
 
 
 # EVENTS-NONHIK-2600 (HA 2026.12 plan item 5): an `event.*` entity - a camera's line crossing, intrusion, person, ... from any maker.
@@ -471,19 +473,23 @@ def correlate(conn: sqlite3.Connection, ev: dict[str, Any], window_s: int = 120,
             if d.get("entity_id") not in entity_ids:
                 continue
             avail = d.get("availability")
+            # I18N-FOLLOWUP-2632: the label's words and the note are notes (the Hebrew as before); a name, an event type and a state are data
+            sensor = d.get("name") or d["entity_id"]
             links.append({
                 "kind": "sensor", "event_id": e["id"], "entity_id": d["entity_id"], "name": d.get("name") or d["entity_id"], "type": e["type"], "at": e["occurred_at"], "delta_s": _delta(e["occurred_at"], t),
-                "label": f"{d.get('name') or d['entity_id']}: {d.get('event_type') or 'אירוע'}" if d.get("domain") == "event" else f"{d.get('name') or d['entity_id']}: {d.get('from') or 'לא ידוע'} → {d.get('to')}",
+                "label": cat(sensor, ": ", d.get("event_type") or note("correlation.event")) if d.get("domain") == "event"
+                else cat(sensor, ": ", d.get("from") or note("correlation.unknown"), " → ", d.get("to")),
                 "certainty": "measured" if not avail else "availability",
-                "note": "החיישן איבד קשר" if avail == "lost" else "החיישן חזר לדווח" if avail == "restored" else "מצב שנמדד בחיישן (זמן מדווח)",
+                "note": note("correlation.sensor_lost") if avail == "lost" else note("correlation.sensor_restored") if avail == "restored" else note("correlation.sensor_measured"),
             })
         q = f"SELECT * FROM ha_actions WHERE entity_id IN ({','.join('?' * len(entity_ids))}) AND requested_at >= ? AND requested_at <= ? ORDER BY requested_at"
         for a in conn.execute(q, (*entity_ids, lo, hi)).fetchall():
             confirmed = a["status"] == "confirmed"
             links.append({
                 "kind": "command", "action_id": a["id"], "entity_id": a["entity_id"], "name": a["entity_id"], "action": a["action_id"], "status": a["status"], "by": a["principal_username"],
-                "at": a["requested_at"], "delta_s": _delta(a["requested_at"], t), "label": f"פקודה {a['action_id']} ({a['status']}) על {a['entity_id']}", "certainty": "command",
-                "note": ("הפקודה אושרה לפי מצב הישות" if confirmed else "הפקודה לא אושרה לפי מצב") + " · פקודת פתיחה אינה הוכחה שהדלת נפתחה בפועל",
+                "at": a["requested_at"], "delta_s": _delta(a["requested_at"], t), "certainty": "command",
+                "label": note("correlation.command", action=a["action_id"], status=a["status"], entity=a["entity_id"]),
+                "note": cat(note("correlation.command_confirmed") if confirmed else note("correlation.command_not_confirmed"), " · ", note("correlation.open_not_proof")),
             })
     if camera_ids:
         q = f"SELECT * FROM events WHERE camera_id IN ({','.join('?' * len(camera_ids))}) AND occurred_at >= ? AND occurred_at <= ? AND id != ? ORDER BY occurred_at"
@@ -493,7 +499,7 @@ def correlate(conn: sqlite3.Connection, ev: dict[str, Any], window_s: int = 120,
             links.append({
                 "kind": "camera", "event_id": e["id"], "camera_id": e["camera_id"], "name": names.get(e["camera_id"], e["camera_id"]), "type": e["type"], "at": e["occurred_at"], "delta_s": _delta(e["occurred_at"], t),
                 "label": f"{names.get(e['camera_id'], e['camera_id'])}: {e['type']}", "certainty": e["confidence"],
-                "note": "נגזר ממטא־דאטה של הקלטה" if e["confidence"] == "inferred" else "התראה מה־NVR",
+                "note": note("correlation.camera_inferred") if e["confidence"] == "inferred" else note("correlation.camera_nvr"),
             })
     links.sort(key=lambda l: abs(l["delta_s"]))
     return {
@@ -509,10 +515,13 @@ ROUTE_RADIUS = 0.2
 # M064: a stair / elevator within this of the event camera (or in its room) is a way to another floor worth suggesting
 CONNECTOR_REACH = 0.35
 ROUTE_BEFORE_S = 15
-ROUTE_POLICY = "הצעה לפי טופולוגיית המפה בלבד (אותו חדר, חדר סמוך, קרבה, מעבר קומה במדרגות או במעלית). אין כאן טענה שמדובר באותו אדם או רכב; המפעיל בוחר את הרצף ומאשר אותו בתיק. שום פעולת אבטחה אינה מופעלת מהצעה."
-RELATION_LABEL = {"same_zone": "אותו חדר", "adjacent_zone": "חדר סמוך", "nearby": "בקרבת מקום", "via_connector": "דרך מעבר קומה"}
+# I18N-FOLLOWUP-2632: the policy and the relation / connector words are notes (their values are the Hebrew as before: אותו חדר, חדר
+# סמוך, בקרבת מקום, דרך מעבר קומה; מדרגות, מעלית, רמפה, מעבר, סולם); GET /events/{id}/route renders them in the reader's language, and
+# routers/cases.py stores a confirmed route's relation word with its key
+ROUTE_POLICY = note("correlation.route_policy")
+RELATION_LABEL = {k: note(f"case.relation.{k}") for k in ("same_zone", "adjacent_zone", "nearby", "via_connector")}
 RELATION_RANK = {"same_zone": 0, "adjacent_zone": 1, "nearby": 2, "via_connector": 3}
-CONNECTOR_KIND_LABEL = {"stairs": "מדרגות", "elevator": "מעלית", "ramp": "רמפה", "corridor": "מעבר", "ladder": "סולם"}
+CONNECTOR_KIND_LABEL = {k: note(f"case.connector.{k}") for k in ("stairs", "elevator", "ramp", "corridor", "ladder")}
 
 
 def _polyline_middle(polyline: Any) -> tuple[float, float] | None:
@@ -672,7 +681,7 @@ def suggest_route(conn: sqlite3.Connection, ev: dict[str, Any], window_s: int = 
             arrow = "↑" if direction == "up" else "↓" if direction == "down" else "↔"
             cand = {
                 "camera_id": r["resource_id"], "name": names.get(r["resource_id"], r["resource_id"]), "relation": "via_connector",
-                "relation_label": f"{via['kind_label']} {arrow} {fname}", "distance": round(d1 + d2, 3), "zone": cz, "floor_id": fid, "floor_name": fname, "via": via,
+                "relation_label": note("case.relation.via", kind=via["kind_label"], arrow=arrow, floor=fname), "distance": round(d1 + d2, 3), "zone": cz, "floor_id": fid, "floor_name": fname, "via": via,
                 "activity_events": far_activity.get(r["resource_id"], 0), "playback_at": ev["occurred_at"],
             }
             prev = next((s_ for s_ in out["suggestions"] if s_["camera_id"] == cand["camera_id"]), None)

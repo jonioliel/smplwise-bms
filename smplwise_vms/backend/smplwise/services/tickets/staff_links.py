@@ -368,8 +368,8 @@ def tell_user(conn, user_id: str) -> None:
     try:
         notify.emit_full(conn, notify.Signal(
             source="ticket.staff_mobile", subject_kind="session", subject_id=user_id, dedupe_key=f"ticket.staff_mobile:{user_id}:{marker}",
-            params={"title": text(conn, "הנייד שלך לקישורי עבודה עודכן"),
-                    "body": text(conn, "מנהל עדכן את הנייד שלך לקישורי עבודה בוואטסאפ. בדקו ואשרו אותו בתפריט החשבון שלי; עד האישור לא יישלחו קישורים.")},
+            # I18N-FOLLOWUP-2632: notes through the display-name layer (their Hebrew = text(conn, the old literal); the key is stored beside it)
+            params={"title": access.note(conn, "mobile.changed_title"), "body": access.note(conn, "mobile.changed_body")},
             initiator_user_id=user_id, link="#/tickets"))
     except Exception:  # noqa: BLE001 - a notice never fails the change
         log.warning("staff mobile notice failed", exc_info=True)

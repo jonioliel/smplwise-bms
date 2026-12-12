@@ -593,8 +593,9 @@ def action_results(conn: sqlite3.Connection, now: dt.datetime) -> dict[str, int]
                 counts["arm_failed"] += 1
         elif a.get("principal_user_id"):
             key = f"bulk.partial:bulk_job:{aid}"
-            detail = "ההפעלה לא אושרה" if a["status"] == "unknown" else "ההפעלה נכשלה"
-            if not _any_row(conn, key) and notify.emit_full(conn, notify.Signal("bulk.partial", "bulk_job", aid, dedupe_key=key, params={"name": f"סצנה · {name}", "place": "", "detail": detail}, origin={"action_id": aid}, initiator_user_id=a["principal_user_id"])).action == "created":
+            # I18N-FOLLOWUP-2632: the words are notes (their Hebrew as before, the key stored beside it); the scene's name is data
+            detail = sysnote("bell.scene_not_confirmed") if a["status"] == "unknown" else sysnote("bell.scene_failed")
+            if not _any_row(conn, key) and notify.emit_full(conn, notify.Signal("bulk.partial", "bulk_job", aid, dedupe_key=key, params={"name": sysnote("bell.scene", name=name), "place": "", "detail": detail}, origin={"action_id": aid}, initiator_user_id=a["principal_user_id"])).action == "created":
                 counts["scene_failed"] += 1
     if len(_HANDLED) > 5000:
         _HANDLED.clear()
@@ -626,7 +627,7 @@ def on_stations(old: list[dict[str, Any]] | None, new: list[dict[str, Any]]) -> 
         ringing = s.get("call_state") == "ringing" and bool(s.get("online"))
         was = bool(before.get(sid) and before[sid].get("call_state") == "ringing" and before[sid].get("online"))
         if ringing and not was:
-            name = str(s.get("name") or "העמדה")
+            name: Any = str(s["name"]) if s.get("name") else sysnote("bell.station")  # I18N-FOLLOWUP-2632: the fallback word is a note
             submit(notify.Signal("door.ring", "door", str(sid), params={"name": name, "place": name}, origin={"station_id": str(sid)}))
             n += 1
         elif was and not ringing:
@@ -652,8 +653,8 @@ def on_schedule_run(conn: sqlite3.Connection, schedule_id: str, name: str, resul
     skipped signals `schedule.not_confirmed` (the administrators by default - the setting `notify.failures_audience`); the next confirmed run
     of that schedule resolves it. The wording is never "failed" (SCHEDULER_API)."""
     if result in ("not_confirmed", "skipped") and sensitive:
-        detail = "הריצה לא אושרה במלואה" if result == "not_confirmed" else "הריצה דולגה: התקן לא זמין"
-        notify.emit_full(conn, notify.Signal("schedule.not_confirmed", "schedule", schedule_id, params={"name": name or "תזמון", "place": name or "", "detail": detail},
+        detail = sysnote("bell.run_not_confirmed") if result == "not_confirmed" else sysnote("bell.run_skipped")  # I18N-FOLLOWUP-2632
+        notify.emit_full(conn, notify.Signal("schedule.not_confirmed", "schedule", schedule_id, params={"name": name or sysnote("bell.schedule"), "place": name or "", "detail": detail},
                                              origin={"run_id": run_id, "owner_user_id": owner_user_id, "entity_ids": list(entity_ids)[:50]}, initiator_user_id=owner_user_id))
     elif result == "confirmed":
         notify.emit_full(conn, notify.Signal("schedule.not_confirmed", "schedule", schedule_id, resolve=True, params={"resolution": "next_run_confirmed"}))
@@ -669,8 +670,9 @@ def _automation_link(automation_id: str, run_id: str | None = None) -> str:
 def automation_failed(conn: sqlite3.Connection, automation_id: str, name: str, detail: str, *, owner_user_id: str | None = None, entity_ids: list[str] | None = None, run_id: str | None = None) -> str | None:
     """The hook CR-017's runner calls when an automation run ends in an error (`automation.failed`; audience = the setting
     `notify.failures_audience`, default the administrators). Emits inside the caller's transaction; returns the new row's id (None when folded or
-    disabled). `detail` is a short Hebrew phrase about the step - never a person, a secret or raw output."""
-    return notify.emit(conn, notify.Signal("automation.failed", "automation", automation_id, params={"name": name or "אוטומציה", "place": name or "", "detail": detail},
+    disabled). `detail` is a short phrase about the step (a note of the `bell` catalogue, I18N-FOLLOWUP-2632) - never a person, a secret or
+    raw output."""
+    return notify.emit(conn, notify.Signal("automation.failed", "automation", automation_id, params={"name": name or sysnote("bell.automation"), "place": name or "", "detail": detail},
                                            origin={"run_id": run_id, "owner_user_id": owner_user_id, "entity_ids": (entity_ids or [])[:50]}, initiator_user_id=owner_user_id,
                                            link=_automation_link(automation_id, run_id)))
 
@@ -680,7 +682,7 @@ def automation_notify(conn: sqlite3.Connection, automation_id: str, name: str, *
     """CR-017's `notify` action: `automation.notify` for the automation (its policy's recipients, channels and quiet hours; a `critical` severity is
     the caller's to authorise - CR section 15). `key` separates the notifications of one automation."""
     return notify.emit(conn, notify.Signal("automation.notify", "automation", automation_id, severity=severity, dedupe_key=f"automation.notify:automation:{automation_id}:{key}" if key else None,
-                                           params={"name": name or "אוטומציה", "place": name or ""}, origin={"owner_user_id": owner_user_id, "entity_ids": (entity_ids or [])[:50]}, initiator_user_id=owner_user_id,
+                                           params={"name": name or sysnote("bell.automation"), "place": name or ""}, origin={"owner_user_id": owner_user_id, "entity_ids": (entity_ids or [])[:50]}, initiator_user_id=owner_user_id,
                                            link=_automation_link(automation_id)))
 
 
@@ -695,11 +697,23 @@ def on_bulk_finished(conn: sqlite3.Connection, body: dict[str, Any]) -> None:
     bad = sum(int(c.get(k) or 0) for k in ("not_confirmed", "refused", "unknown"))  # "sent" (nothing observable to confirm) and "confirmed" are not failures
     if not total or not bad or not body.get("principal_user_id"):
         return
-    name = str(body.get("kind_label") or body.get("kind") or "פעולה")
+    # I18N-FOLLOWUP-2632: the action's label, the fallback word and the count are notes (their Hebrew as before); the scope's name is data
+    name: Any = _bulk_word(body.get("kind"), body.get("kind_label")) if (body.get("kind_label") or body.get("kind")) else sysnote("bell.action")
     if body.get("scope_name"):
-        name += f" · {body['scope_name']}"
-    notify.emit_full(conn, notify.Signal("bulk.partial", "bulk_job", str(body["id"]), params={"name": name, "place": str(body.get("scope_name") or ""), "detail": f"{bad} מתוך {total} לא אושרו"},
+        name = cat(name, f" · {body['scope_name']}")
+    notify.emit_full(conn, notify.Signal("bulk.partial", "bulk_job", str(body["id"]), params={"name": name, "place": str(body.get("scope_name") or ""), "detail": sysnote("bell.not_confirmed_of", bad=bad, total=total)},
                                          origin={"bulk_id": body["id"]}, initiator_user_id=body["principal_user_id"]))
+
+
+def _bulk_word(kind: Any, label: Any) -> Any:
+    """A bulk action's label (services/device_bulk.KIND_LABELS) as its `bell.bulk.<kind>` note when it is exactly that note's Hebrew; any
+    other label (an unknown kind, a label worded otherwise) as given - data."""
+    text = str(label or kind or "")
+    try:
+        word = sysnote(f"bell.bulk.{kind}")
+    except KeyError:
+        return text
+    return word if str(word) == text else text
 
 
 # ---------------------------------------------------------------- security: remote sign-ins and code lockouts
@@ -717,7 +731,7 @@ def remote_sign_in(db: Database, user_id: str, meta: dict[str, str]) -> bool:
 
     family = agent_family(meta.get("user_agent") or "")
     h = device_hash(family)
-    label = family or "מכשיר לא מזוהה"
+    label: Any = family or sysnote("bell.unknown_device")  # I18N-FOLLOWUP-2632: the fallback word is a note; a named family is data
     with db.connection(label="notify.signin") as conn:
         if conn.execute("SELECT 1 FROM notify_known_devices WHERE user_id = ? AND device_hash = ?", (user_id, h)).fetchone():
             return False
@@ -734,7 +748,7 @@ def remote_sign_in(db: Database, user_id: str, meta: dict[str, str]) -> bool:
 def code_lockout(conn: sqlite3.Connection, user_id: str) -> None:
     """Too many wrong alarm codes locked a user out (routers/alarm.gate_code, inside its transaction): `security.lockout` for the administrators.
     Never the code, never the panel."""
-    notify.emit_full(conn, notify.Signal("security.lockout", "session", user_id, dedupe_key=f"security.lockout:session:{user_id}", params={"name": "קוד אזעקה", "place": "אזעקה"}, initiator_user_id=user_id,
+    notify.emit_full(conn, notify.Signal("security.lockout", "session", user_id, dedupe_key=f"security.lockout:session:{user_id}", params={"name": sysnote("bell.alarm_code"), "place": sysnote("bell.alarm")}, initiator_user_id=user_id,
                                          origin={"kind": "alarm_code"}))
 
 
@@ -746,7 +760,8 @@ def second_factor_reset(conn: sqlite3.Connection, user_id: str) -> None:
                                          initiator_user_id=user_id, link="#/system/notifications", origin={"kind": "second_factor"}))
 
 
-CHANNEL_NAMES_HE = {"remote": "מרחוק", "local": "מהרשת המקומית"}
+# I18N-FOLLOWUP-2632: notes (the Hebrew as before; the English template of the source says "({channel})")
+CHANNEL_NAMES_HE = {"remote": sysnote("bell.channel.remote"), "local": sysnote("bell.channel.local")}
 
 
 @safe
@@ -760,7 +775,7 @@ def second_factor_reset_by_admin(conn: sqlite3.Connection, user_id: str, *, remo
                                          link="#/system/notifications", origin={"kind": "second_factor"}))
 
 
-FACTOR_NAMES_HE = {"totp": "אפליקציית אימות", "passkey": "מפתח גישה"}
+FACTOR_NAMES_HE = {"totp": sysnote("bell.factor.totp"), "passkey": sysnote("bell.factor.passkey")}  # I18N-FOLLOWUP-2632: notes
 
 
 @safe
