@@ -1,1 +1,0 @@
-import{aX as a}from"./index-BW5qzKGf.js";const o=5*6e4;class l{constructor(t=a){this.newId=t,this.last=null}idFor(t,n){const s=this.last;return s&&s.sig===t&&n-s.at<o?s.id:this.newId()}unknown(t,n,s){this.last={sig:t,id:n,at:s}}answered(){this.last=null}}export{l as R};

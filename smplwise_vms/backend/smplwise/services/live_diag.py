@@ -51,6 +51,9 @@ _CLASSES: tuple[tuple[str, re.Pattern[str]], ...] = (
 _FILTER_WORDS = re.compile(r"bitstream filter", re.IGNORECASE)
 # go2rtc's error when its producer ran but its tracks do not suit the consumer (streams.formatError, no producer error): the source started
 _PRODUCER_RAN = re.compile(r"codecs not matched", re.IGNORECASE)
+# REVIEW-FIXES-2631 (review 2630 M2): the viewer's requests that ask go2rtc to start the stream (go2rtc api/ws: `mse`, `webrtc/offer`,
+# and the older single-message `webrtc`; the players: components/sw-live-player.ts, screens/video-conn-test.ts)
+ASK_TYPES = frozenset({"mse", "webrtc/offer", "webrtc"})
 
 
 def sanitize(text: str) -> str:
@@ -88,9 +91,26 @@ class LiveDiag:
         self.filter_error = False  # COLOR-FOLLOWUP-2621 (M1): an error frame named a bitstream filter (ffmpeg's words)
         self.producer_ran = False  # an error frame said go2rtc's producer ran (`codecs not matched`)
         self.reach: Any = None  # WEBRTC-REACH-2590: services/webrtc_reach.SessionWatch, made on go2rtc's first WebRTC frame
+        self.asked_at: float | None = None  # REVIEW-FIXES-2631 (review 2630 M2): when the viewer's stream request went upstream
 
     def _ms(self, now: float | None) -> int:
         return max(0, int(((time.monotonic() if now is None else now) - self.opened) * 1000))
+
+    def up_text(self, text: str, now: float | None = None) -> None:
+        """A text frame from the viewer, already forwarded to go2rtc (services/relay.relay_ws `on_up`). Review 2630 M2: the first stream
+        request - `mse`, `webrtc/offer`, or go2rtc's older single-message `webrtc` - is when go2rtc was asked to start the stream; only
+        the time since then is "waiting for go2rtc's answer". Kept: the time only, never the frame."""
+        if self.asked_at is not None:
+            return
+        msg = _parse(text)
+        if isinstance(msg, dict) and msg.get("type") in ASK_TYPES:
+            self.asked_at = time.monotonic() if now is None else now
+
+    def asked_seconds(self, now: float | None = None) -> float | None:
+        """Seconds since the viewer's stream request went upstream (None: it never asked - an idle or stalled client)."""
+        if self.asked_at is None:
+            return None
+        return max(0.0, (time.monotonic() if now is None else now) - self.asked_at)
 
     def down_text(self, text: str, now: float | None = None) -> None:
         """A text frame from go2rtc (seen BEFORE any rewrite that hides it from the browser)."""

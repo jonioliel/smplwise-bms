@@ -339,6 +339,45 @@ def test_unreported_meter_note_then_carried_into_the_next_bill_exactly_once(w):
     assert float(snap["totals"]["kwh"]) + float(second["totals"]["kwh"]) == 400.0  # nothing lost, nothing twice
 
 
+def test_bill_notes_in_the_readers_language_outside_the_sealed_snapshot(w):
+    """I18N-SYSNOTES-2631: a note of the snapshot keeps its Hebrew `text_he` (and the snapshot its hash) and carries its catalogue form
+    `text_i18n`; the bill's answer gives `notes[].text` in the reader's language, the account status too. A bill computed before (no
+    `text_i18n`) is matched against the catalogue; a text nothing explains is shown as stored."""
+    s = setup_billing(w)
+    w.r.read("m1", SEP1, 0)
+    w.r.read("m1", utc(2026, 9, 25, 21), 250_000)  # silent from 26.09
+    first = issue(w, draft(w, s["account"]["id"], SEPT).json()).json()
+    he_text = "המונה לוח ראשי לא מדווח מאז 26.09.2026 00:00. הצריכה שלאחר מכן תחויב בחיוב הבא."
+    [n] = [n for n in first["snapshot"]["notes"] if n["code"] == "meter_not_reporting"]
+    assert n["text_he"] == he_text and n["text_i18n"]["k"] == "note.bill.not_reporting" and n["text_i18n"]["p"]["since"]["k"] == "note.bill.since"
+    assert first["snapshot_sha256"] == eb.sha256_of(first["snapshot"]), "the answered snapshot is the sealed one"
+    [he] = [x for x in first["notes"] if x["code"] == "meter_not_reporting"]
+    assert he == {"code": "meter_not_reporting", "meter_id": "m1", "at": n["at"], "text_he": he_text, "text": he_text}, "a Hebrew reader: the same bytes"
+    assert w.c.put("/api/v1/me/prefs", json={"ui.lang": "en"}).status_code == 200
+    got = w.c.get(f"{API}/bills/{first['id']}").json()
+    assert got["snapshot"] == first["snapshot"] and got["snapshot_sha256"] == eb.sha256_of(got["snapshot"])
+    [en] = [x for x in got["notes"] if x["code"] == "meter_not_reporting"]
+    assert en["text"] == "Meter לוח ראשי has not reported since 26.09.2026 00:00. The usage after that will be billed in the next bill." and en["text_he"] == he_text
+    # the next period: the late energy is carried in - the account status shows that note in English too
+    w.r.read("m1", utc(2026, 10, 5, 21), 350_000)
+    w.clock.at = utc(2026, 10, 20, 9)
+    st = w.c.get(f"{API}/accounts/{s['account']['id']}/status").json()
+    [carried] = [x for x in st["notes"] if x["code"] == "carried_in"]
+    assert carried["text_he"] == "כולל 50.00 קוט״ש של לוח ראשי מתקופה קודמת שדווחו באיחור."
+    assert carried["text"] == "Includes 50.00 kWh of לוח ראשי from an earlier period that were reported late." and "text_i18n" not in carried
+    # a bill computed before this version: no `text_i18n` - matched; a text the catalogue does not explain - as stored
+    with w.db.connection() as conn:
+        snap = json.loads(conn.execute("SELECT snapshot_json FROM energy_bills WHERE id = ?", (first["id"],)).fetchone()[0])
+        for x in snap["notes"]:
+            x.pop("text_i18n", None)
+        snap["notes"].append({"code": "x", "text_he": "הערה שנכתבה אחרת"})
+        conn.execute("UPDATE energy_bills SET snapshot_json = ? WHERE id = ?", (json.dumps(snap, ensure_ascii=False), first["id"]))
+    old = w.c.get(f"{API}/bills/{first['id']}").json()["notes"]
+    assert [x["text"] for x in old if x["code"] in ("meter_not_reporting", "x")] == [en["text"], "הערה שנכתבה אחרת"]
+    assert w.c.put("/api/v1/me/prefs", json={"ui.lang": "he"}).status_code == 200
+    assert [x["text"] for x in w.c.get(f"{API}/bills/{first['id']}").json()["notes"] if x["code"] == "meter_not_reporting"] == [he_text]
+
+
 def test_correction_after_a_successor_keeps_the_original_end_points(w):
     s = setup_billing(w)
     w.r.read("m1", SEP1, 0)

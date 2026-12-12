@@ -93,12 +93,13 @@ def note_in(n: dict[str, Any], lang: str) -> dict[str, Any]:
         if (n.get("title"), n.get("body")) != policies.render(n["source"], params):
             return n
         title, body = policies.render(n["source"], params, lang)
+        place = policies.place_in(n["source"], params, n.get("place"), lang)  # I18N-FOLLOWUP-2632: a place that is a system note
     except Exception:  # noqa: BLE001 - the delivery goes out in Hebrew rather than not at all
         log.warning("notification %s: rendering in %s failed", n.get("id"), lang, exc_info=True)
         return n
-    if (title, body) == (n.get("title"), n.get("body")):
+    if (title, body, place) == (n.get("title"), n.get("body"), n.get("place")):
         return n
-    return {**n, "title": title, "body": body}
+    return {**n, "title": title, "body": body, "place": place}
 
 
 def resolve_text_in(source: str | None, text: str | None, lang: str) -> str | None:

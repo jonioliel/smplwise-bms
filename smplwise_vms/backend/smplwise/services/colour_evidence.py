@@ -22,7 +22,8 @@ started), so its listing shows that stream with no consumer and no codec, exactl
 live viewer's socket says does tell (`note_session`, `note_started`, from routers/media.py's relay): go2rtc answers a dead stream with an
 error frame instead of its `mse` / `webrtc/answer`. For a stream this process built WITH the filter (`note_build`, from
 vendor_io.LiveSources.url) that is a SUSPECT mark - at once when ffmpeg's words name the bitstream filter, otherwise once the stream has
-failed for SUSPECT_AFTER_S with no start in between - and `withheld` makes the next build leave the filter out. A failure on the
+failed for SUSPECT_AFTER_S with no start in between (a wait without an answer counts only from the viewer's own stream request: an idle
+or stalled client is no evidence, review 2630 M2) - and `withheld` makes the next build leave the filter out. A failure on the
 recorder's side (a refused login, a timeout, a wrong path: ffmpeg's INPUT, before the filter) is no evidence, and go2rtc's
 `codecs not matched` means its producer ran. A bounded retry: the filter is tried again only after the unfiltered stream was seen with
 the filter's codec, RETRY_S after the first mark and twice that after the second; after MAX_TRIES marks in a row with no start of the
@@ -207,25 +208,29 @@ def note_started(stream: str | None) -> None:
 
 
 def note_session(stream: str | None, *, answered: bool, error_class: str | None, filter_error: bool, producer_ran: bool, seconds: float,
-                 upstream_failed: bool = False, now: float | None = None) -> str | None:
+                 asked_seconds: float | None = None, upstream_failed: bool = False, now: float | None = None) -> str | None:
     """A live socket of `stream` ended (routers/media._live_relay; `answered`, `error_class`, `filter_error`, `producer_ran`:
-    live_diag.LiveDiag.start_outcome). For a recorder camera stream this process built WITH the colour filter - the camera's own stream or
-    its transcode variant, which reads it through go2rtc - a socket that never got go2rtc's answer is evidence the filter stopped it:
+    live_diag.LiveDiag.start_outcome; `asked_seconds`: live_diag.LiveDiag.asked_seconds - how long ago the viewer's `mse` / WebRTC request
+    was forwarded to go2rtc, None when it never asked). For a recorder camera stream this process built WITH the colour filter - the
+    camera's own stream or its transcode variant, which reads it through go2rtc - a socket that never got go2rtc's answer is evidence the
+    filter stopped it:
 
     - ffmpeg's words name the bitstream filter: a suspect at once;
     - another error frame (for the camera's own stream: not a failure on the recorder's side, INPUT_FAILURES), or no answer at all for
-      SUSPECT_AFTER_S: a failure; a suspect once the stream has failed for SUSPECT_AFTER_S with no start in between;
-    - a socket closed sooner without an answer or an error (the viewer left), or the add-on's own socket to go2rtc failing: nothing.
+      SUSPECT_AFTER_S SINCE THE VIEWER ASKED: a failure; a suspect once the stream has failed for SUSPECT_AFTER_S with no start in between;
+    - a socket closed sooner without an answer or an error (the viewer left), a viewer that never asked (review 2630 M2: an idle or
+      stalled client - go2rtc was not asked to start anything), or the add-on's own socket to go2rtc failing: nothing.
 
     Returns `started` | `suspect` | `failing` | None. Never raises."""
     try:
-        return _note_session(stream, answered, error_class, filter_error, producer_ran, float(seconds), upstream_failed, now)
+        asked = None if asked_seconds is None else float(asked_seconds)
+        return _note_session(stream, answered, error_class, filter_error, producer_ran, float(seconds), asked, upstream_failed, now)
     except Exception:  # noqa: BLE001 - an observer never breaks the live route
         return None
 
 
 def _note_session(stream: str | None, answered: bool, error_class: str | None, filter_error: bool, producer_ran: bool, seconds: float,
-                  upstream_failed: bool, now: float | None) -> str | None:
+                  asked_seconds: float | None, upstream_failed: bool, now: float | None) -> str | None:
     key = key_of(stream)
     if key is None or upstream_failed:
         return None
@@ -249,11 +254,11 @@ def _note_session(stream: str | None, answered: bool, error_class: str | None, f
             if not variant and error_class in INPUT_FAILURES:
                 return None  # the recorder's side failed before ffmpeg's output: the unfiltered stream would fail the same way
             why = "failed"
-        elif seconds >= SUSPECT_AFTER_S:
-            why = "no_answer"
+        elif asked_seconds is not None and asked_seconds >= SUSPECT_AFTER_S:
+            why = "no_answer"  # review 2630 M2: counted from the viewer's request, never from the socket's open
         else:
-            return None  # closed before go2rtc answered: the viewer left
-        start = t - max(0.0, seconds)
+            return None  # closed before go2rtc answered (the viewer left), or the viewer never asked (an idle or stalled client)
+        start = t - max(0.0, asked_seconds if why == "no_answer" and asked_seconds is not None else seconds)
         since = g["failing_since"] = start if g["failing_since"] is None else min(g["failing_since"], start)
         if why != "filter" and t - since < SUSPECT_AFTER_S:
             return "failing"

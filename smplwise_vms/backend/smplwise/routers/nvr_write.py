@@ -385,7 +385,9 @@ def reboot_nvr(body: RebootIn, request: Request, principal: Principal = Depends(
         raise ApiError(409, "nvr_writes_off", "שינויים ב־NVR כבויים. אפשר להפעיל אותם בהגדרות החיבור של ה־NVR.", details={"recorder_id": recorder_id})
     if body.confirm.strip().upper() != "RESTART":
         raise ApiError(422, "confirm_required", "יש להקליד RESTART כדי להפעיל מחדש.")
-    with unlocked(conn):
+    from ..services import bulk_reboot  # BULK-REBOOT-2631: refused (409 bulk_reboot_running) while a camera job of this recorder runs
+
+    with bulk_reboot.recorder_reboot_slot(conn, principal, settings.nvr_recorder_id or PRIMARY, _rid(request)), unlocked(conn):
         return nvr_system.reboot(settings, conn, principal, request_id=_rid(request))
 
 

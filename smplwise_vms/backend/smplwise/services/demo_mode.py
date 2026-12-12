@@ -21,7 +21,11 @@ Safety (the real database is never opened for writing while a demo runs; the sta
   * a restart exits demo mode (create_app deletes the demo folder; the handle always starts on the real file);
   * the janitor ends an expired demo (`tick`) and skips the rest of its pass while a demo runs.
 Slice 1 limits (the CR's S3/S4): the fake device adapters are not yet swapped in for the background workers, so a worker that reads a real device writes what it
-read into the DEMO file; the datasets are minimal (floors, cameras); the go2rtc `smplwise_demo_` sample streams and the PDF watermark are not built."""
+read into the DEMO file; the datasets are minimal (floors, cameras, and since SMALL-FIXES-2631 the cameras' rooms - `seed_rooms`); the go2rtc
+`smplwise_demo_` sample streams and the PDF watermark are not built. The demo cameras have no map anchors, so the camera list names no
+floors and a room's `floor_id` there stays null (routers/cameras.py lists only floors a camera is placed on). The same slice-1 limit applies
+to the rooms: a home-platform registry refresh that runs during a demo rewrites `ha_floors` / `ha_areas` in the demo file, after which the
+stored rooms are ignored (services/camera_rooms.py drops a manual area that is no longer known)."""
 from __future__ import annotations
 
 import datetime as dt
@@ -104,6 +108,18 @@ _NAMES = {
     "office": ("משרד לדוגמה", ["לובי", "דלת כניסה", "קבלה", "אולם עבודה", "חדר ישיבות", "מטבחון", "מחסן", "חניון", "גג", "מעלית", "מסדרון א", "מסדרון ב"], ["לובי", "קומה 1", "קומה 2"]),
     "retail": ("חנות לדוגמה", ["כניסה", "קופה 1", "קופה 2", "אולם מכירות", "מחסן", "רציף פריקה", "חניה", "מעבר א", "מעבר ב"], ["אולם מכירות", "מחסן"]),
 }
+# SMALL-FIXES-2631 (CAMWALL-FOLLOWUP-2631 section 3: "the backend's demo mode seeds no map anchors and no rooms"): the rooms of each
+# dataset, the shape of the frontend demo wall (frontend/src/fixtures/catalog.ts `demoWallRooms`): rooms on the dataset's floors, one room
+# on no floor, and some cameras in no room. A room is a home-platform area (services/camera_rooms.py), so the example also has the home
+# platform's floors (one per demo floor, linked to it) and areas; each camera's room is stored as a manual choice (`camera_rooms`, 0232) -
+# the demo has no home-platform camera entity to work one out from. (room key, name, index in the dataset's floors or None, channels)
+_ROOMS: dict[str, tuple[tuple[str, str, int | None, tuple[int, ...]], ...]] = {
+    "residential": (("entry", "כניסה", 0, (1,)), ("living", "סלון ומטבח", 0, (3, 4)), ("yard", "חצר", None, (2, 5))),
+    "office": (("lobby", "כניסה ולובי", 0, (1, 2, 3)), ("work", "אולם עבודה", 1, (4, 11)), ("meeting", "חדר ישיבות", 1, (5,)),
+               ("kitchen", "מטבחון", 2, (6, 12)), ("parking", "חניון", None, (8,))),
+    "retail": (("checkout", "כניסה וקופות", 0, (1, 2, 3)), ("sales", "אולם מכירות", 0, (4, 8)), ("stock", "מחסן ורציף", 1, (5, 6)),
+               ("parking", "חניה", None, (7,))),
+}
 _TABLES_COPIED = ("users", "groups", "group_members", "bindings", "custom_roles")
 _SETTING_PREFIXES = ("ui.", "time.", "readiness.", "bootstrap_state")
 
@@ -131,8 +147,10 @@ def _seed(demo: sqlite3.Connection, dataset: str, scenario: str, now: dt.datetim
     sid, bid = new_id(), new_id()
     demo.execute("INSERT INTO sites(id, name, address, timezone, sort_order, created_at, updated_at) VALUES (?,?,?,?,0,?,?)", (sid, site_name, "", "Asia/Jerusalem", stamp, stamp))
     demo.execute("INSERT INTO buildings(id, site_id, name, sort_order, created_at, updated_at) VALUES (?,?,?,0,?,?)", (bid, sid, "מבנה ראשי", stamp, stamp))
+    floor_ids: list[str] = []
     for i, name in enumerate(floor_names):
         fid = new_id()
+        floor_ids.append(fid)
         demo.execute("INSERT INTO floors(id, building_id, name, level, sort_order, created_at, updated_at) VALUES (?,?,?,?,?,?,?)", (fid, bid, name, i, i, stamp, stamp))
     set_setting(demo, "demo.example", "true")
     if scenario == "new_installation":
@@ -144,6 +162,31 @@ def _seed(demo: sqlite3.Connection, dataset: str, scenario: str, now: dt.datetim
         status = "offline" if ch > len(camera_names) - offline else "online"
         demo.execute("INSERT INTO cameras(id, recorder_id, channel, name_source, alias, enabled, sort_order, status, last_seen_at, created_at, updated_at) VALUES (?,?,?,?,?,1,?,?,?,?,?)",
                      (f"demo-cam-{ch}", rid, ch, name, name, ch, status, stamp if status == "online" else None, stamp, stamp))
+    seed_rooms(demo, dataset, list(zip(floor_ids, floor_names)), stamp)
+
+
+def seed_rooms(demo: sqlite3.Connection, dataset: str, floors: list[tuple[str, str]], stamp: str) -> None:
+    """SMALL-FIXES-2631: the dataset's rooms (`_ROOMS`) - the home platform's floors of the example (`ha_floors`, one per demo floor, in
+    its order) linked to the demo floors (`home_floor_links`), the rooms as its areas (`ha_areas`, on their floor or on none), and each
+    listed camera's room as a manual choice (`camera_rooms`). `floors`: the demo floors as (id, name), in the dataset's order. Called
+    only from `_seed`, i.e. only on the separate demo file (`build`); the real database never gets these rows. Every row has a fixed id
+    and is written with INSERT OR IGNORE, so a second call changes nothing. A camera that is not there (a dataset without it) gets no
+    row."""
+    rooms = _ROOMS.get(dataset, ())
+    if not rooms:
+        return
+    cams = {r[0] for r in demo.execute("SELECT id FROM cameras WHERE recorder_id = 'demo-recorder'").fetchall()}
+    for i, (fid, name) in enumerate(floors):
+        hfid = f"demo-ha-floor-{i}"
+        demo.execute("INSERT OR IGNORE INTO ha_floors(floor_id, name, level, icon, position, updated_at) VALUES (?,?,?,NULL,?,?)", (hfid, name, i, i, stamp))
+        demo.execute("INSERT OR IGNORE INTO home_floor_links(ha_floor_id, floor_id, updated_at, updated_by) VALUES (?,?,?,NULL)", (hfid, fid, stamp))
+    for pos, (key, name, floor, channels) in enumerate(rooms):
+        aid = f"demo-area-{key}"
+        hfid = f"demo-ha-floor-{floor}" if floor is not None and floor < len(floors) else None
+        demo.execute("INSERT OR IGNORE INTO ha_areas(area_id, name, floor_id, icon, position, updated_at) VALUES (?,?,?,NULL,?,?)", (aid, name, hfid, pos, stamp))
+        for ch in channels:
+            if f"demo-cam-{ch}" in cams:
+                demo.execute("INSERT OR IGNORE INTO camera_rooms(camera_id, area_id, updated_at, updated_by) VALUES (?,?,?,NULL)", (f"demo-cam-{ch}", aid, stamp))
 
 
 def build(settings: Settings, real_conn: sqlite3.Connection, dataset: str, scenario: str) -> Path:

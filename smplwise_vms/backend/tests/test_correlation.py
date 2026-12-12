@@ -126,3 +126,82 @@ def test_correlation_neighbourhood_certainty_and_notes(settings):
     bind(c, settings, "dan", "operator", "floor", floor)
     dd = c.get("/api/v1/events/cam1/correlation", headers=as_user("dan")).json()
     assert dd["entities"] == [] and any(n["code"] == "entities_hidden" for n in dd["notes"]) and [l["kind"] for l in dd["links"]] == ["camera"], "floor-scoped operator: no installation-wide entity read"
+    # I18N-SYSNOTES-2631: the notes follow the reader's interface language (a Hebrew reader keeps the bytes above)
+    hidden_he = next(n["text"] for n in dd["notes"] if n["code"] == "entities_hidden")
+    assert hidden_he == "אין הרשאה לקרוא מצבי התקנים; מוצגים אירועי מצלמות בלבד."
+    assert c.put("/api/v1/me/prefs", json={"ui.lang": "en"}, headers=as_user("dan")).status_code == 200
+    en = c.get("/api/v1/events/cam1/correlation", headers=as_user("dan")).json()
+    assert next(n["text"] for n in en["notes"] if n["code"] == "entities_hidden") == "No permission to read device states; only camera events are shown."
+    assert c.get("/api/v1/events/cam1/correlation").json()["notes"] == d["notes"], "another reader keeps the Hebrew"
+    # I18N-FOLLOWUP-2632: each link's label and note and the policy - the Hebrew reader's bytes are the old f-strings', the English
+    # reader's are English (names, event types, states, command ids and status codes are data)
+    assert [(l["label"], l["note"]) for l in d["links"]] == [
+        (f"פקודה {'lock.unlock'} ({'confirmed'}) על {'lock.front'}", "הפקודה אושרה לפי מצב הישות" + " · פקודת פתיחה אינה הוכחה שהדלת נפתחה בפועל"),
+        (f"{'דלת כניסה'}: {'off'} → {'on'}", "מצב שנמדד בחיישן (זמן מדווח)"),
+        (f"{'כניסה'}: {'motion'}", "נגזר ממטא־דאטה של הקלטה"),
+    ]
+    assert d["policy"] == "הקורלציה מציגה ראיות בלבד. שום פעולה (פתיחה, נטרול, unlock/disarm) אינה מופעלת אוטומטית מתוצאה של קורלציה או של ניתוח וידאו."
+    assert c.put("/api/v1/me/prefs", json={"ui.lang": "en"}).status_code == 200
+    e1 = c.get("/api/v1/events/cam1/correlation").json()
+    assert [(l["label"], l["note"]) for l in e1["links"]] == [
+        ("Command lock.unlock (confirmed) on lock.front", "The command was confirmed by the entity's state · An open command is not proof that the door actually opened"),
+        ("דלת כניסה: off → on", "A state measured by the sensor (reported time)"),
+        ("כניסה: motion", "Inferred from recording metadata"),
+    ]
+    assert e1["policy"].startswith("The correlation shows evidence only.") and "unlock/disarm" in e1["policy"]
+
+
+def _ha_event(app, eid: str, occurred: str, **details) -> None:
+    with app.state.db.connection() as conn:
+        conn.execute(
+            "INSERT INTO events(id, source, raw_type, type, camera_id, channel, occurred_at, ended_at, received_at, state, count, severity, confidence, details_json, dedup_key, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (eid, "ha", "binary_sensor", "door", None, None, occurred, None, occurred, "inactive", 1, "info", "measured",
+             json.dumps({"entity_id": "binary_sensor.door", "name": "דלת כניסה", "domain": "binary_sensor", **details}), f"t:{eid}", occurred),
+        )
+
+
+def test_every_link_wording_keeps_its_hebrew_and_has_english(settings):
+    """I18N-FOLLOWUP-2632: the sensor wordings (a state without a known `from`, a lost / restored sensor, an `event.*` entity with and
+    without its event type), a command not confirmed and an NVR camera event - time-only mode (nothing is placed)."""
+    from smplwise.i18n import localize
+
+    app = create_app(settings)
+    c = TestClient(app)
+    cam = c.post("/api/v1/cameras", json={"channel": 1, "alias": "כניסה"}).json()
+    with app.state.db.connection() as conn:
+        ha_sync.upsert_state(conn, _st("binary_sensor.door", "off", "2026-09-16T09:00:00+00:00", device_class="door", friendly_name="דלת כניסה"))
+        conn.execute(
+            "INSERT INTO ha_actions(id, entity_id, action_id, arguments_json, principal_user_id, principal_username, client_request_id, status, requested_at, expected_state, via) VALUES ('a1','binary_sensor.door','lock.unlock','{}','u','joni','r1','sent','2026-09-16T10:00:06Z','unlocked','bridge')"
+        )
+    _ha_event(app, "s1", "2026-09-16T10:00:01Z", **{"from": None, "to": "on", "availability": None})
+    _ha_event(app, "s2", "2026-09-16T10:00:02Z", **{"from": "on", "to": "unavailable", "availability": "lost"})
+    _ha_event(app, "s3", "2026-09-16T10:00:03Z", **{"from": "unavailable", "to": "off", "availability": "restored"})
+    _ha_event(app, "s4", "2026-09-16T10:00:04Z", domain="event", event_type=None)
+    _ha_event(app, "s5", "2026-09-16T10:00:05Z", domain="event", event_type="pressed")
+    _insert_camera_event(app, "cam1", cam["id"], "2026-09-16T10:00:00Z")
+    _insert_camera_event(app, "cam2", cam["id"], "2026-09-16T10:00:07Z")
+    ev = {"id": "cam1", "camera_id": cam["id"], "occurred_at": "2026-09-16T10:00:00Z", "details": {}}
+    with app.state.db.connection(mode="read") as conn:
+        out = correlation.correlate(conn, ev)
+    he = [(l["label"], l["note"]) for l in out["links"]]
+    assert he == [
+        (f"{'דלת כניסה'}: {None or 'לא ידוע'} → {'on'}", "מצב שנמדד בחיישן (זמן מדווח)"),
+        (f"{'דלת כניסה'}: {'on'} → {'unavailable'}", "החיישן איבד קשר"),
+        (f"{'דלת כניסה'}: {'unavailable'} → {'off'}", "החיישן חזר לדווח"),
+        (f"{'דלת כניסה'}: {None or 'אירוע'}", "מצב שנמדד בחיישן (זמן מדווח)"),
+        (f"{'דלת כניסה'}: {'pressed'}", "מצב שנמדד בחיישן (זמן מדווח)"),
+        (f"פקודה {'lock.unlock'} ({'sent'}) על {'binary_sensor.door'}", "הפקודה לא אושרה לפי מצב" + " · פקודת פתיחה אינה הוכחה שהדלת נפתחה בפועל"),
+        (f"{'כניסה'}: {'motion'}", "התראה מה־NVR"),
+    ], he
+    en = localize(out, "en")
+    assert [(l["label"], l["note"]) for l in en["links"]] == [
+        ("דלת כניסה: unknown → on", "A state measured by the sensor (reported time)"),
+        ("דלת כניסה: on → unavailable", "The sensor lost its connection"),
+        ("דלת כניסה: unavailable → off", "The sensor is reporting again"),
+        ("דלת כניסה: event", "A state measured by the sensor (reported time)"),
+        ("דלת כניסה: pressed", "A state measured by the sensor (reported time)"),
+        ("Command lock.unlock (sent) on binary_sensor.door", "The command was not confirmed by a state · An open command is not proof that the door actually opened"),
+        ("כניסה: motion", "An alert from the NVR"),
+    ]
+    assert [(l["label"], l["note"]) for l in out["links"]] == he, "localize copies: the answer itself is not changed"
+    assert all(type(v) is str for l in en["links"] for v in (l["label"], l["note"]))

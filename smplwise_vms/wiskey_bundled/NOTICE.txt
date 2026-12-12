@@ -1,0 +1,17 @@
+SmplWise Arx - the included WisKey package (WISKEY-BUNDLE-2631)
+
+WisKey (the Home Assistant integration "hikvision_intercom") is proprietary software of its owner. It is NOT covered by the
+LICENSE of this repository or of the SmplWise Arx add-on, and it is not open source. A signed WisKey package in this folder, when
+there is one, is distributed inside the SmplWise Arx add-on by its owner's permission (owner decision of 2026-12-11), only so that
+Arx can install it on the site where Arx is installed. No other right to copy, modify or redistribute it is granted by this
+repository. The package is signed by WisKey's publisher; Arx installs it only after verifying it with the same checks as any
+WisKey package (docs/wiskey/PACKAGE_CONTRACT_v1.md), including the signature against the publisher key pinned in Arx
+(smplwise_vms/backend/smplwise/services/wiskey_package_keys.json).
+
+This folder holds this notice and nothing else, or this notice and exactly:
+- wiskey-ha-<version>.zip   ONE signed "stable" WisKey package, byte-exact as WisKey delivered it (never a lab build, never re-signed)
+- CHECKSUMS.sha256          one line: "<sha256 of the zip>  wiskey-ha-<version>.zip"
+
+It holds only this notice until WisKey delivers a signed stable package. The lead places a delivered package with
+scripts/wiskey_bundle.py (it checks the delivered checksum and the signature against the pinned key and refuses a lab build);
+scripts/release_check.py fails a release whose folder holds anything that does not verify.

@@ -19,6 +19,8 @@ from ..auth import current_principal, current_principal_ro, get_conn, get_read_c
 from ..config import Settings
 from ..db import Database, database_of, new_id, now_iso
 from ..errors import ApiError
+from ..i18n import localize_for
+from ..sysnote import note
 from ..mode import is_ha_only
 from ..rbac import INSTALLATION, Principal, authorize, require
 from ..services import correlation, events_cache, events_derive, events_ingest, events_store as store, push_queue, revocation, spotlights, thumbnails
@@ -224,18 +226,13 @@ def _list_window(conn: sqlite3.Connection, wide: bool, ids: RowScope, date: str 
 
 # ---------------------------------------------------------------- spatial metadata search (T062)
 
-TYPE_REASON = {
-    "person": "ה־NVR לא שלח אירוע זיהוי אדם ב־{days} הימים האחרונים; דורש אירועים חכמים (VCA) במצלמה או ב־NVR",
-    "vehicle": "ה־NVR לא שלח אירוע זיהוי רכב ב־{days} הימים האחרונים; דורש אירועים חכמים (VCA) במצלמה או ב־NVR",
-    "line": "ה־NVR לא שלח חציית קו ב־{days} הימים האחרונים; דורש הגדרת line crossing במצלמה",
-    "field": "ה־NVR לא שלח חדירה לאזור ב־{days} הימים האחרונים; דורש הגדרת intrusion במצלמה",
-    "door": "לא נרשמו מעברי מצב של חיישני דלת או מנעולים ב־{days} הימים האחרונים",
-    "coverage_gap": "לא נרשמו פערי כיסוי ב־{days} הימים האחרונים (זה טוב)",
-}
+# I18N-SYSNOTES-2631: the reasons are catalogue notes (smplwise/sysnote_text.py `events.reason.*`, the Hebrew as before); the facets
+# answer renders them, and its notes, in the reader's language
+TYPE_REASON = ("person", "vehicle", "line", "field", "door", "coverage_gap")
 
 
-def _type_reason(t: str, days: int) -> str:
-    return TYPE_REASON.get(t, "סוג האירוע לא הופיע ב־{days} הימים האחרונים; המערכת מציגה רק סוגים שהמקורות שלה מפיקים בפועל").format(days=days)
+def _type_reason(t: str, days: int) -> Any:
+    return note(f"events.reason.{t if t in TYPE_REASON else 'other'}", days=days)
 
 
 _facet_rows = store.facet_rows  # the facet counts (SOAK-DBGROWTH-2412); tests call it by this name
@@ -299,7 +296,8 @@ def event_facets(principal: Principal = Depends(current_principal_ro), conn: sql
     # T055 nit: the places are limited to the caller's reach - floors they hold events.read on (per request, part of the key)
     floors_held = None if wide or ids.camera_less else tuple(sorted(f[0] for f in store.live_floor_ids(conn)
                                                                   if authorize(conn, principal, "events.read", ("floor", f[0])).allowed))
-    return _cached(conn, ("events.facets", days, _scope_key(wide, ids), floors_held), ("events_rows", "structure"), lambda: _facets(conn, wide, ids, days, floors_held))
+    facets = _cached(conn, ("events.facets", days, _scope_key(wide, ids), floors_held), ("events_rows", "structure"), lambda: _facets(conn, wide, ids, days, floors_held))
+    return localize_for(conn, principal, facets)  # I18N-SYSNOTES-2631: the notes and reasons in the reader's language (the cache is not changed)
 
 
 def _facets(conn: sqlite3.Connection, wide: bool, ids: RowScope, days: int, floors_held: tuple[str, ...] | None = None) -> dict[str, Any]:
@@ -348,9 +346,9 @@ def _facets(conn: sqlite3.Connection, wide: bool, ids: RowScope, days: int, floo
             places.append({"id": site["id"], "name": site["name"], "buildings": buildings})
     notes = []
     if "ha" not in sources:
-        notes.append("אין אירועי חיישני התקנים בתקופה: או שתשתית המערכת לא מחוברת, או שאין חיישני דלת / תנועה / מנעולים שהשתנו")
+        notes.append(note("events.no_device_events"))
     if not any(p["cameras"] for p in placed.values()):
-        notes.append("אף מצלמה לא מוצבת על תוכנית: חיפוש לפי מקום אינו אפשרי עד שמציבים מצלמות בעורך התוכנית")
+        notes.append(note("events.no_camera_placed"))
     return {
         "days": days, "since": since,
         "types": [{"type": t, "count": n} for t, n in sorted(types.items(), key=lambda kv: -kv[1])],
@@ -769,7 +767,7 @@ def event_correlation(event_id: str, principal: Principal = Depends(current_prin
     out = correlation.correlate(conn, ev, window_s=window, camera_ids_allowed=_camera_ids(wide, ids), include_entities=can_entities)
     _with_names(conn, [ev])
     out["event"] = {k: ev.get(k) for k in ("id", "type", "source", "camera_id", "camera_name", "occurred_at", "received_at", "confidence", "details")}
-    return out
+    return localize_for(conn, principal, out)  # I18N-SYSNOTES-2631: the notes in the reader's language
 
 
 @router.get("/events/{event_id}/route", **wire(W.EventRoute))
@@ -785,7 +783,7 @@ def event_route(event_id: str, principal: Principal = Depends(current_principal_
     else:
         require(conn, principal, "events.read", INSTALLATION)
     wide, ids = _scope(conn, principal)
-    return correlation.suggest_route(conn, ev, window_s=window, camera_ids_allowed=_camera_ids(wide, ids))
+    return localize_for(conn, principal, correlation.suggest_route(conn, ev, window_s=window, camera_ids_allowed=_camera_ids(wide, ids)))  # I18N-SYSNOTES-2631
 
 
 @router.post("/events/{event_id}/ack", **wire(W.EventNamed))

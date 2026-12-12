@@ -58,7 +58,8 @@ def test_each_vector_through_the_door_tile(name, feed, monkeypatch, clean_caps):
     body = r.json()
     if want["outcome"] == "ok":
         assert r.status_code == 202, r.text  # the entity-action route answers 202 (routers/ha.py)
-        assert body["release"] == want["release"], "the tile carries the release route's `release`, unchanged"
+        route = VECTORS[name].get("route", want)  # AKUVOX-CONTRACT-2631: an Akuvox `{accepted: true}` is marked `unverified` by the route
+        assert body["release"] == route["release"], "the tile carries the release route's `release`, unchanged"
         assert body["status"] == "confirmed" and body["via"] == "trusted_door" and body["action_id"] == "lock.unlock"
         assert "נפתחה בפועל" in body["note"], "the tile's own note still says this is no confirmation that the door opened"
     else:

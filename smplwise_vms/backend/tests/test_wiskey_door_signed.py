@@ -163,6 +163,22 @@ def test_d5b_the_signature_binds_actor_command_target_and_request_id(world, sign
     assert len(signed.records) == dispatched, "no altered message reached the door"
 
 
+def test_review_2630_l3_the_signed_answer_is_marked_and_every_surface_words_it_as_received(world, signed):
+    """Review 2630 L3: the signed transport knows only that the bridge (WisKey) received the command - its note says so. Its `release` is
+    marked `signed: true` (release route and door tile alike, on the wire), so the screens read it `received` (neutral), never "the
+    station accepted the command" in the success colour."""
+    from smplwise.services import intercom_sync
+
+    r = _open(world)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["release"] == {"accepted": True, "signed": True}
+    assert body["note"] == intercom_sync.RELEASE_NOTES["received"] and intercom_sync.release_level(body["release"]) == "received"
+    t = tile(world["c"], "lock.side", "dana")
+    assert t.status_code == 202, t.text
+    assert t.json()["release"] == {"accepted": True, "signed": True}, "the tile carries the release route's `release`"
+
+
 def test_d5b_a_replay_never_opens_twice(world, signed, monkeypatch):
     """The captured message sent again: the bridge answers from its store (never dispatched twice); sent after its 30 s
     lifetime it is refused at the time stage. Arx itself never re-sends: a repeated client request is a duplicate."""

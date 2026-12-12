@@ -10,7 +10,7 @@ from pydantic import Field
 
 from . import WireModel
 from .energy_billing import (AutoMode, BillState, EnergyAccountRef, EnergyAutoSettings, EnergyBillActor, EnergyBillCounts, EnergyCustomerRef,
-                             EnergyDraftsRecomputed, EnergyFormula, EnergyNumbering, EnergyPaymentTerms, EnergyPeriod, PriceMode)
+                             EnergyDraftsRecomputed, EnergyFormula, EnergyNote, EnergyNumbering, EnergyPaymentTerms, EnergyPeriod, PriceMode)
 
 
 class WaterVatRate(WireModel):
@@ -277,6 +277,8 @@ class WaterBill(WaterBillSummary):
     void: WaterBillVoid | None
     actions: list[Literal["recalculate", "delete", "issue", "sent", "paid", "correct", "void"]]
     pdf: WaterBillPdf
+    notes: list[EnergyNote]
+    """I18N-SYSNOTES-2631: the snapshot's notes for the screens, in the reader's language (outside the sealed snapshot)."""
 
 
 class WaterBillEvent(WireModel):

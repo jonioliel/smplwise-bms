@@ -31,6 +31,8 @@ from typing import Any
 from .. import __version__
 from ..db import Database, has_table, new_id, now_iso
 from ..errors import ApiError, conflict, not_found
+from ..i18n import DEFAULT_LANG
+from ..sysnote import note
 from . import bill_ledger as bl
 from . import energy_billing as eb
 from . import energy_counter as ec
@@ -676,21 +678,20 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
         if w.start.kind == "pruned":  # CAL-BILL-2580 (CU4-04): raw readings pruned; the measured quarter-hour data are billed
             notes.append(eb.pruned_note(mid, name))
         elif w.start.kind == "first_reading":
-            notes.append({"code": "opening_first_reading", "meter_id": mid, "at": _iso(w.start.at),
-                          "text_he": f"קריאת הפתיחה של המונה {name} היא הקריאה הראשונה שנקלטה במערכת, ב-{_fmt_local(w.start.at, tz)}. צריכה שלפניה לא נמדדה ולא חויבה."})
+            notes.append(eb.first_reading_note(mid, name, w.start.at, tz))
+        # I18N-SYSNOTES-2631: catalogue notes (`text_he` as before + `text_i18n`; energy_billing.bill_note), the sentences shared with
+        # the electricity bill from there
         if known_to is None or known_to < w_end - stale:
-            since = f"מאז {_fmt_local(known_to, tz)}" if known_to else "מעולם"
-            notes.append({"code": "meter_not_reporting", "meter_id": mid, "at": _iso(known_to),
-                          "text_he": f"המונה {name} לא מדווח {since}. הצריכה שלאחר מכן תחויב בחיוב הבא."})
+            notes.append(eb.not_reporting_note(mid, name, known_to, tz))
         if any(eff == "allocation" for _a, _v, eff in manual):
             at = next(a for a, _v, eff in manual if eff == "allocation")
-            notes.append({"code": "manual_reading", "meter_id": mid, "at": _iso(at), "text_he": f"כולל קריאה ידנית של המונה {name} מ-{_fmt_local(at, tz)}."})
+            notes.append(eb.manual_reading_note(mid, name, at, tz))
         if w.carried_in_wh > 0:
-            notes.append({"code": "carried_in", "meter_id": mid, "text_he": f"כולל {s3(m3(w.carried_in_wh))} מ״ק של {name} מתקופה קודמת שדווחו באיחור."})
+            notes.append(eb.bill_note("carried_in", note("bill.carried_in_m3", amount=s3(m3(w.carried_in_wh)), name=name), meter_id=mid))
         for r in w.resets:
-            notes.append({"code": "meter_reset", "meter_id": mid, "at": _iso(r), "text_he": f"כולל איפוס או החלפה של המונה {name} ב-{_fmt_local(r, tz)}."})
+            notes.append(eb.bill_note("meter_reset", note("bill.meter_reset_or_replaced", name=name, at=_fmt_local(r, tz)), meter_id=mid, at=_iso(r)))
     if len(pieces) > 1:
-        notes.append({"code": "period_split", "text_he": "התקופה פוצלה ב-" + ", ".join(_fmt_date(p.start) for p in pieces[1:]) + " בגלל שינוי מחיר או שיעור מע״מ."})
+        notes.append(eb.period_split_note(pieces))
     terms = settings["payment_terms"]
     names = {mid: names_all.get(mid, mid) for mid in comp.meter_ids}
     biz = dict(settings["business"])
@@ -866,9 +867,12 @@ def bill_summary(conn: sqlite3.Connection, row: sqlite3.Row, money: bool = True)
     return out
 
 
-def bill_dict(conn: sqlite3.Connection, row: sqlite3.Row) -> dict[str, Any]:
+def bill_dict(conn: sqlite3.Connection, row: sqlite3.Row, lang: str = DEFAULT_LANG) -> dict[str, Any]:
+    """A water bill for the API: the sealed `snapshot` exactly as stored and, outside it, `notes` - its notes in the reader's language
+    `lang` (I18N-SYSNOTES-2631, energy_billing.note_texts)."""
     out = bill_summary(conn, row)
-    out.update({"snapshot": json.loads(row["snapshot_json"]), "snapshot_sha256": row["snapshot_sha256"],
+    snapshot = json.loads(row["snapshot_json"])
+    out.update({"snapshot": snapshot, "notes": eb.note_texts(snapshot.get("notes"), lang), "snapshot_sha256": row["snapshot_sha256"],
                 "sent": {"at": row["sent_at"], "how": row["sent_how"], "note": row["sent_note"]} if row["sent_at"] else None,
                 "paid": {"at": row["paid_at"], "reference": row["paid_ref"]} if row["paid_at"] else None,
                 "void": {"at": row["voided_at"], "reason": row["void_reason"]} if row["state"] == "void" else None,

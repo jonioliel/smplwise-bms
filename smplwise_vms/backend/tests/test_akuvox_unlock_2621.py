@@ -76,7 +76,7 @@ def test_the_vectors_cover_what_the_lead_asked_for():
     assert {"akuvox_success_completed", "akuvox_success_without_facts", "akuvox_firmware_refused", "akuvox_unknown_release_unconfirmed"} <= names
     outcomes = {v["expect"]["outcome"] for v in VECTORS.values()}
     assert outcomes == {"ok", "refused", "unknown"}
-    assert {v["expect"]["level"] for v in VECTORS.values() if v["expect"]["outcome"] == "ok"} == {"accepted", "completed", "received"}
+    assert {v["expect"]["level"] for v in VECTORS.values() if v["expect"]["outcome"] == "ok"} == {"accepted", "completed", "received", "relay_not_restored"}
     # review H1: `release_unconfirmed` as an outcome, an undocumented outcome and a station that did not acknowledge are all unknown
     for name in ("akuvox_unknown_outcome_release_unconfirmed", "akuvox_unknown_outcome_not_documented", "akuvox_unknown_outcome_unrecognized_string",
                  "akuvox_unknown_station_not_acknowledged", "akuvox_unknown_not_acknowledged_without_outcome",
@@ -94,9 +94,19 @@ def test_a_hikvision_answer_is_projected_exactly_as_before():
     for bad in (None, {}, {"accepted": "true"}, {"accepted": 1}, [True], {"outcome": "completed", "verification": {"station_acknowledged": True}}):
         with pytest.raises(ValueError):
             intercom_sync.project_release(bad)
-    # a `verification` that is not an object is no facts at all (accepted, nothing invented, no key added)
-    for not_facts in (None, [], "completed", True, 1):
-        assert intercom_sync.project_release({"accepted": True, "verification": not_facts}) == {"accepted": True}
+    # a `verification` that is null is no facts at all (accepted, nothing invented, no key added)
+    assert intercom_sync.project_release({"accepted": True, "verification": None}) == {"accepted": True}
+
+
+def test_a_verification_that_is_not_an_object_is_unknown_like_an_acknowledgement_of_the_wrong_type():
+    """Review 2630 L2: `verification: false` / `"failed"` / `[]` is WisKey saying something about the station that Arx cannot read - a
+    contract violation, exactly like an acknowledgement of the wrong type. It raises (the action path's "outcome unknown", the relay held),
+    never the plain `accepted` of a Hikvision answer. Only an absent or null `verification` is "no facts"."""
+    for not_facts in (False, True, 0, 1, "failed", "completed", "", [], [True], 1.5):
+        for extra in ({}, {"outcome": "accepted"}, {"outcome": "completed"}):
+            with pytest.raises(ValueError):
+                intercom_sync.project_release({"accepted": True, **extra, "verification": not_facts})
+    assert intercom_sync.project_release({"accepted": True, "outcome": "accepted", "verification": None}) == {"accepted": True, "outcome": "accepted"}
 
 
 def test_wiskeys_documented_refusals_are_pre_send_refusals_of_the_release_only():
@@ -139,9 +149,10 @@ def test_no_level_ever_says_the_door_opened():
     for note in intercom_sync.RELEASE_NOTES.values():
         assert "אינו אישור שהדלת נפתחה" in note, note
         assert "נפתחה" not in note.replace("שהדלת נפתחה", ""), note
-    assert set(intercom_sync.RELEASE_NOTES) == {"accepted", "completed", "received"}
+    assert set(intercom_sync.RELEASE_NOTES) == {"accepted", "completed", "received", "relay_not_restored"}
     assert intercom_sync.release_note({"accepted": True}).startswith("הפקודה התקבלה בעמדה")
-    assert intercom_sync.release_note({"accepted": True, "outcome": "completed"}).startswith("הפקודה התקבלה בעמדה והושלמה")
+    agree = {"station_acknowledged": True, "relay_state_before": 0, "relay_state_after": 0, "relay_returned_to_initial_state": True}
+    assert intercom_sync.release_note({"accepted": True, "outcome": "completed", "verification": agree}).startswith("הפקודה התקבלה בעמדה והושלמה")
     # review H1: an acknowledgement not reported keeps the older neutral wording (WisKey accepted it; the station's receipt is not known)
     unknown_ack = {"station_acknowledged": None, "relay_state_before": None, "relay_state_after": None, "relay_returned_to_initial_state": None}
     assert intercom_sync.release_note({"accepted": True, "outcome": "accepted", "verification": unknown_ack}) == \
@@ -174,6 +185,26 @@ def test_an_outcome_short_of_success_is_never_read_as_accepted():
         assert intercom_sync.release_level(got) == "received"
 
 
+def test_review_2630_l3_an_acknowledgement_not_reported_reads_received_with_or_without_the_verification_key():
+    """Review 2630 L3 (lead decision): an Akuvox answer (any `outcome` key) whose station acknowledgement is not reported reads the
+    neutral `received` - whether `verification` is absent, null, or carries `station_acknowledged: null` - never the green "the station
+    accepted the command" for one and the neutral line for the other. A Hikvision answer (no `outcome`, no facts) keeps `accepted`. The
+    signed transport's answer is marked `signed: true` (the bridge said WisKey received it, nothing about the station) and reads
+    `received`, the wording of the route's own note."""
+    unknown_ack = {"station_acknowledged": None, "relay_state_before": None, "relay_state_after": None, "relay_returned_to_initial_state": None}
+    for outcome in ("accepted", "completed"):
+        for verification in ({}, {"verification": None}, {"verification": unknown_ack}):
+            got = intercom_sync.project_release({"accepted": True, "outcome": outcome, **verification})
+            assert intercom_sync.release_level(got) == "received", (outcome, verification)
+            assert intercom_sync.release_note(got) == intercom_sync.RELEASE_NOTES["received"], (outcome, verification)
+    assert intercom_sync.release_level({"accepted": True}) == "accepted", "a Hikvision answer is unchanged"
+    assert intercom_sync.release_level({"accepted": True, "signed": True}) == "received"
+    assert intercom_sync.release_note({"accepted": True, "signed": True}) == "WisKey קיבל את הפקודה. זה אינו אישור שהדלת נפתחה בפועל."
+    # the marker is not upgraded by anything else on the answer
+    agree = {"station_acknowledged": True, "relay_state_before": 0, "relay_state_after": 0, "relay_returned_to_initial_state": True}
+    assert intercom_sync.release_level({"accepted": True, "signed": True, "outcome": "completed", "verification": agree}) == "received"
+
+
 def test_facts_never_carry_more_than_wiskeys_keys():
     facts = intercom_sync.release_verification({"station_acknowledged": True, "relay_state_before": 0, "relay_state_after": 0,
                                                 "relay_returned_to_initial_state": True, "host": "x", "relay": 1, "user": "u"})
@@ -189,6 +220,36 @@ def test_facts_never_carry_more_than_wiskeys_keys():
     for key, value in (("station_acknowledged", None), ("relay_state_before", None), ("relay_state_after", None),
                        ("relay_state_after", 1), ("relay_returned_to_initial_state", None), ("relay_returned_to_initial_state", False)):
         assert intercom_sync.release_outcome("completed", {**agree, key: value}) == "accepted", key
+
+
+def test_a_relay_that_did_not_come_back_to_rest_is_never_the_plain_success_line():
+    """Review 2630 M1: the station acknowledged the release, but its relay did not read back at rest - WisKey says it did not return to its
+    initial state, or both samples are known and differ (a stuck relay, a hold-open mode, a wrong relay level). The command was accepted;
+    the door may be standing unlocked. It reads `relay_not_restored` (amber "check that the door is locked") - never `accepted` /
+    `completed` in the success colour, and never "the door opened"."""
+    ack = {"station_acknowledged": True, "relay_state_before": 0, "relay_state_after": 0, "relay_returned_to_initial_state": True}
+    for facts in ({**ack, "relay_state_after": 1, "relay_returned_to_initial_state": False},
+                  {**ack, "relay_state_before": None, "relay_state_after": None, "relay_returned_to_initial_state": False},
+                  {**ack, "relay_state_after": 1, "relay_returned_to_initial_state": True},  # WisKey's word contradicted by its own samples
+                  {**ack, "relay_state_before": 1, "relay_state_after": 0, "relay_returned_to_initial_state": None}):
+        for outcome in ("accepted", "completed"):
+            got = intercom_sync.project_release({"accepted": True, "outcome": outcome, "verification": facts})
+            assert got["outcome"] == "accepted" and got["verification"] == facts, (outcome, facts)
+            assert intercom_sync.release_level(got) == "relay_not_restored", (outcome, facts)
+            note = intercom_sync.release_note(got)
+            assert note.startswith("הפקודה התקבלה בעמדה, אך הממסר לא נקרא שוב במצב מנוחה") and "בדקו שהדלת נעולה" in note, note
+    # a catalogue note (the system-notes ratchet): the Hebrew above, and its English for an English reader
+    from smplwise.i18n import localize
+
+    en = localize(intercom_sync.RELEASE_NOTES["relay_not_restored"], "en")
+    assert "did not read back at rest" in en and "check that the door is locked" in en and "opened" not in en.replace("actually opened", "")
+    # what is NOT a relay left energised: agreeing samples, a sample missing with `returned` unknown, no acknowledgement reported
+    # (AKUVOX-CONTRACT-2631: WisKey's own `accepted` and a missing sample read the neutral `received`, never the green `accepted`)
+    for facts, level in (({**ack}, "received"), ({**ack, "relay_state_after": None, "relay_returned_to_initial_state": None}, "received"),
+                         ({**ack, "station_acknowledged": None, "relay_state_after": 1, "relay_returned_to_initial_state": False}, "received")):
+        assert intercom_sync.release_level({"accepted": True, "outcome": "accepted", "verification": facts}) == level, facts
+    # facts of the wrong type are null (release_verification), never read as "differ": True is not the relay state 1
+    assert not intercom_sync.relay_not_restored({**ack, "relay_state_before": True, "relay_state_after": 0, "relay_returned_to_initial_state": None})
 
 
 # ---------------------------------------------------------------- through the route
@@ -238,8 +299,10 @@ def test_each_vector_through_the_release_route(name, feed, monkeypatch, clean_ca
     assert frame == {"id": frame["id"], "type": UNLOCK, "station_id": STATION_ID, "lock": 1, "api_contract": 1}, "the same frame for both makers"
     [outcome] = audit_rows(s, "intercom.release", "outcome")
     if want["outcome"] == "ok":
-        assert body["release"] == want["release"] and body["state"] == "ready" and body["command_id"]
-        assert body["note"] == intercom_sync.RELEASE_NOTES[want["level"]]
+        # AKUVOX-CONTRACT-2631: `route` - what the route adds once it knows the station (an Akuvox `{accepted: true}` is marked `unverified`)
+        route = v.get("route", want)
+        assert body["release"] == route["release"] and body["state"] == "ready" and body["command_id"]
+        assert body["note"] == intercom_sync.RELEASE_NOTES[route["level"]]
         assert outcome["details"]["outcome"] == "ok" and outcome["details"]["result"] == want["release"], "the facts are kept in the audit"
         return
     assert body["code"] == want["code"] and body["details"]["outcome"] == want["outcome"] and body["details"]["wiskey_code"] == want["wiskey_code"]
@@ -256,6 +319,22 @@ def test_each_vector_through_the_release_route(name, feed, monkeypatch, clean_ca
         assert body["retryable"] is False
         assert again.status_code == want["status"] and again.json()["code"] == want["code"]
         assert len(sent(fakes, "stations/test_unlock")) == 2
+
+
+@pytest.mark.parametrize("name", ["akuvox_success_completed", "hikvision_success", "akuvox_success_acknowledgement_not_reported"])
+def test_the_release_note_follows_the_readers_language(name, feed, monkeypatch, clean_caps):  # noqa: F811
+    """I18N-SYSNOTES-2631: the route's `note` is a catalogue note - a Hebrew reader gets the bytes above (test_each_vector_through_the_release_route),
+    an English reader its English; neither ever says the door opened."""
+    v = VECTORS[name]
+    app, fakes, c = actions_feed(feed, _answering(v["frame"]), overview=copy.deepcopy(ACTIONS_OVERVIEW))
+    if v["provider"] == "akuvox":
+        _akuvox_station(monkeypatch, feed[1], "on")
+    assert c.put("/api/v1/me/prefs", json={"ui.lang": "en"}, headers=as_user("sam")).status_code == 200
+    r = release(c, STATION_ID)
+    assert r.status_code == 200, r.text
+    level = v["expect"]["level"]
+    assert r.json()["note"] == intercom_sync.RELEASE_NOTES[level].render("en") != intercom_sync.RELEASE_NOTES[level]
+    assert "not a confirmation that the door actually opened" in r.json()["note"]
 
 
 def test_an_akuvox_station_with_the_switch_off_is_refused_before_anything_is_sent(feed, monkeypatch, clean_caps):  # noqa: F811

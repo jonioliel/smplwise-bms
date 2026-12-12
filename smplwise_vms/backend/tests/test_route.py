@@ -3,7 +3,6 @@ window and the activity each reported; far cameras are not suggested; unplaced c
 answer is labelled hypothetical and carries the no-action policy; scope filtering applies."""
 from __future__ import annotations
 
-import datetime as dt
 import json
 
 from conftest import as_user, bind, png_bytes, seed_tree
@@ -168,3 +167,12 @@ def test_route_through_stairs_to_another_floor_and_confirm_into_case(settings):
     bind(c, settings, "vera", "viewer", "installation", "*")
     assert c.post("/api/v1/events/e0/route/confirm", json={"camera_ids": [cams["מסדרון"]]}, headers=as_user("vera")).status_code == 403
     assert c.post("/api/v1/events/nope/route/confirm", json={"camera_ids": [cams["מסדרון"]]}).status_code == 404
+    # I18N-FOLLOWUP-2632: the relation and connector words and the policy follow the reader's language (the Hebrew above is unchanged:
+    # the words are notes whose value is the old Hebrew); the floor's and the cameras' names are data
+    assert correlation.ROUTE_POLICY == r1["policy"] and type(r1["policy"]) is str
+    assert c.put("/api/v1/me/prefs", json={"ui.lang": "en"}).status_code == 200
+    en = c.get("/api/v1/events/e0/route").json()
+    assert [(s["name"], s["relation_label"]) for s in en["suggestions"]] == [("מסדרון", "adjacent room"), ("קומה 3 ליד המדרגות", "stairs ↑ קומה 3")]
+    assert en["suggestions"][1]["via"]["kind_label"] == "stairs" and en["connectors"][0]["kind_label"] == "stairs"
+    assert en["policy"].startswith("A suggestion from the map's layout only") and en["policy"] == correlation.ROUTE_POLICY.render("en")
+    assert c.get("/api/v1/events/e0/route", headers=as_user("omer")).json()["suggestions"][0]["relation_label"] == "חדר סמוך", "another reader keeps the Hebrew"
