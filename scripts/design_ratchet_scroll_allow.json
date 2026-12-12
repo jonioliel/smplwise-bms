@@ -795,12 +795,6 @@
    "screen": "kiosk wall"
   },
   {
-   "file": "screens/live-camera-css.ts",
-   "selector": ".stage-side",
-   "kind": "side-panel",
-   "screen": "live camera - side column"
-  },
-  {
    "file": "screens/live-wall.ts",
    "selector": ".settings-rows",
    "kind": "dialog",

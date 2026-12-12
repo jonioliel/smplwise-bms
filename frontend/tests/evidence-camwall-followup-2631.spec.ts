@@ -135,6 +135,7 @@ async function choose(page: Page, text: string) {
 
 /** nothing scrolls: the page, the shell's main area, the camera screen */
 async function expectNoScroll(page: Page) {
+  await settle(page); // RELEASE-2631-ALL gate 2631r1: the spec lint asks for an animation wait between a click and the measures
   const g = await page.evaluate(() => {
     const main = document.querySelector('sw-app')?.shadowRoot?.querySelector('main');
     const over = (el: Element | null | undefined) => (el ? el.scrollHeight - el.clientHeight : 0);
