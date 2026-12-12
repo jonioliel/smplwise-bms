@@ -71,7 +71,7 @@ import type { SegmentOption, SegmentedChange } from '../components/sw-segmented'
 import type { IconName } from '../components/sw-icon';
 import { PhoneWidth } from '../shell/phone';
 import { EVENT_LABEL, cameraEvents, markerKind, thumbnailUrl } from '../api/events';
-import { dateInZone, minuteInZone, recordingsForDay } from '../api/recordings';
+import { dateInZone, knownZone, minuteInZone, recordingsForDay } from '../api/recordings';
 import { apiBlob } from '../api/client';
 import { saveBlob } from '../api/download';
 import { demoSegments } from '../fixtures/catalog';
@@ -1243,7 +1243,9 @@ export class LiveCamera extends LitElement {
       return { date, rec, ev };
     };
     let r = await read(this.zone);
-    const tz = r.rec?.timezone || r.ev?.timezone || this.zone;
+    // CAMGEAR-2631: only a zone the browser knows - a Provision-ISR recorder names its own clock (`device:<POSIX TZ>`); kept as the
+    // screen's zone it made every render of the timeline throw, and the whole screen (the gear, "עוד", the day) stood still
+    const tz = [r.rec?.timezone, r.ev?.timezone].find(knownZone) ?? this.zone;
     if (tz !== this.zone) {
       this.zone = tz;
       if (dateInZone(new Date(), tz) !== r.date) r = await read(tz); // the browser's day is not the installation's day
