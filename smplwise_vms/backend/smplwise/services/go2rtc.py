@@ -298,6 +298,17 @@ def compare_source(reported: str, wanted: str) -> str:
     return SAME_IF_HIDDEN
 
 
+def _note_codecs(streams: dict[str, StreamInfo]) -> None:
+    """COLOR-FOLLOWUP-2621: the producer codecs of a listing (or a probe) the add-on made anyway go to the colour fix's codec guard
+    (services/colour_evidence.note_listing; our camera streams only, memory, never raises). No request of its own."""
+    try:
+        from .colour_evidence import note_listing
+
+        note_listing(streams)
+    except Exception:  # noqa: BLE001 - a listing never fails because of an observer
+        return
+
+
 def takes_listing(client: Any) -> bool:
     """True when `client.ensure_stream` accepts a caller's listing (`streams=`): the real adapter does; a stand-in with the older
     signature does not, and is then called exactly as before (one listing per call)."""
@@ -432,6 +443,7 @@ class Go2rtc:
             # GO2RTC-STREAM-SYNC-2436: a connected producer (any of its connection keys) or a consumer attached
             online = any(producer_connected(p) for p in producers) or n_consumers > 0
             out[name] = StreamInfo(name=name, sources=sources, online=online, video_codec=producer_video_codec(producers), consumers=n_consumers)
+        _note_codecs(out)
         return out
 
     def probe_video_codec(self, name: str, timeout_s: float = 12.0) -> tuple[bool, str | None]:
@@ -458,7 +470,9 @@ class Go2rtc:
         if isinstance(data, dict) and name in data and isinstance(data[name], dict) and "producers" not in data:
             data = data[name]  # an older go2rtc may answer `{name: {...}}`
         producers = data.get("producers") if isinstance(data, dict) else None
-        return True, producer_video_codec(producers if isinstance(producers, list) else [])
+        codec = producer_video_codec(producers if isinstance(producers, list) else [])
+        _note_codecs({name: StreamInfo(name=name, sources=[], online=True, video_codec=codec)})
+        return True, codec
 
     def ensure_stream(self, name: str, src: str, check: Callable[[dict[str, StreamInfo]], None] | None = None,
                       streams: dict[str, StreamInfo] | None = None) -> str:

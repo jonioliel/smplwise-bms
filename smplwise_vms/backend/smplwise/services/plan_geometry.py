@@ -13,6 +13,7 @@ import re
 from typing import Any, Mapping
 
 from ..db import new_id
+from ..sysnote import note as sysnote
 from .plan_schema import canonical_json as canonical_json
 from . import default_names as dn
 from . import plan_catalog
@@ -985,9 +986,9 @@ def transform_crop(doc: Mapping[str, Any], old_crop: Mapping[str, Any] | None, n
     unc = out.setdefault("uncertainty", {"overall": 0.5, "notes": []})
     notes = list(unc.get("notes", []))
     if rc.clamped:
-        notes.append("המבנה הועבר מגרסה עם חיתוך אחר; נקודות שמחוץ לחיתוך הוצמדו לשוליים.")
+        notes.append(sysnote("geometry.moved_crop"))
     if rc.flattened:
-        notes.append("קיר מעוגל שהחיתוך החדש חוצה הומר לקו שבור.")
+        notes.append(sysnote("geometry.arc_to_polyline"))
     if rc.dropped:
         notes.append(_dropped_note(rc.dropped))
     unc["notes"] = notes
@@ -995,8 +996,9 @@ def transform_crop(doc: Mapping[str, Any], old_crop: Mapping[str, Any] | None, n
 
 
 def _dropped_note(n: int) -> str:
-    """The note a re-crop leaves when it drops items (walls, openings, labels); singular for one."""
-    return "פריט אחד שמחוץ לחיתוך החדש הושמט." if n == 1 else f"{n} פריטים שמחוץ לחיתוך החדש הושמטו."
+    """The note a re-crop leaves when it drops items (walls, openings, labels); singular for one. I18N-SYSNOTES-2630: catalogue notes
+    (smplwise/sysnote_text.py); the geometry document stores their Hebrew (see docs/changes/I18N-SYSNOTES-2630.md)."""
+    return sysnote("geometry.dropped_one") if n == 1 else sysnote("geometry.dropped", count=n)
 
 
 def prune_unfit(doc: Mapping[str, Any]) -> tuple[dict[str, Any], int]:

@@ -60,8 +60,10 @@ async def close_with_error(websocket: WebSocket, frame: str | dict[str, Any], co
 
 async def relay_ws(websocket: WebSocket, upstream_url: str, headers: dict[str, str], on_down: Callable[[int], None], should_stop: Callable[[], bool] | None = None,
                    on_text: Callable[[str], str | None] | None = None, stop_event: asyncio.Event | None = None,
-                   close_timeout: float | None = None) -> str:
-    """`on_text`: sees every text frame from go2rtc before it reaches the browser and returns the text to send (None drops it).
+                   close_timeout: float | None = None, on_bytes: Callable[[bytes], bool] | None = None) -> str:
+    """`on_bytes` (COLOR-FOLLOWUP-2621): sees the binary frames from go2rtc, unchanged, until it returns False (or raises) - then it is
+    not called again; it never alters, delays or drops a frame (the live route reads the SPS of the MSE init segment with it).
+    `on_text`: sees every text frame from go2rtc before it reaches the browser and returns the text to send (None drops it).
     VIDEO-SECFIX-2520: None means `sanitize_upstream_frame` - go2rtc's error texts never reach a viewer on any route (a caller
     that needs its own code or side effect passes a function built on that same sanitizer).
     `stop_event` (PLAYBACK-SCRUB-2341): set from another thread (loop.call_soon_threadsafe) to stop at once - a seek waits for this
@@ -74,8 +76,15 @@ async def relay_ws(websocket: WebSocket, upstream_url: str, headers: dict[str, s
     async with websockets.connect(upstream_url, additional_headers=headers, max_size=None, open_timeout=8, ping_interval=20, **extra) as upstream:
 
         async def pump_down() -> str:
+            observe = on_bytes
             async for msg in upstream:
                 if isinstance(msg, (bytes, bytearray)):
+                    if observe is not None:
+                        try:
+                            if observe(bytes(msg)) is False:
+                                observe = None
+                        except Exception:  # noqa: BLE001 - an observer never breaks the relay
+                            observe = None
                     on_down(len(msg))
                     await websocket.send_bytes(bytes(msg))
                 else:

@@ -5,7 +5,8 @@ services/trusted_door.py): the interim transport (`stations/test_unlock` through
 (`state`, `configured`, `last_error`, `fetched_at`, `release`, `sync`) plus `command_id`, `door_request_id` and `note`; the signed
 transport (`door_open` through the bridge) answers `release`, `command_id`, `door_request_id` and `note` only. One model with the feed's
 keys optional (absent, never null, on the signed transport). `release.accepted` is always `true` here: anything short of WisKey's
-acceptance is an error answer (`details.outcome`), and acceptance is never a confirmation that the door moved."""
+acceptance is an error answer (`details.outcome`), and acceptance is never a confirmation that the door moved. AKUVOX-UNLOCK-2621:
+`release.outcome` and `release.verification` are present only when the station's answer carried them (an Akuvox station)."""
 from __future__ import annotations
 
 from typing import Any
@@ -18,8 +19,19 @@ NO_JSON: frozenset[str] = frozenset()
 UNMODELLED: frozenset[str] = frozenset()
 
 
+class AccessControlDoorReleaseVerification(ExactModel):
+    """AKUVOX-UNLOCK-2621: WisKey's relay verification facts of the release, by WisKey's names (services/intercom_sync.py
+    release_verification). A relay state is the station's raw status 0 / 1, null without a trusted sample; none of it says the door moved."""
+    station_acknowledged: bool | None
+    relay_state_before: int | None
+    relay_state_after: int | None
+    relay_returned_to_initial_state: bool | None
+
+
 class AccessControlDoorReleaseAccepted(ExactModel):
     accepted: bool
+    outcome: str = None  # AKUVOX-UNLOCK-2621: `accepted` | `completed` (Arx's reading: release_outcome); only when the answer carried it
+    verification: AccessControlDoorReleaseVerification = None  # AKUVOX-UNLOCK-2621: only when the station's answer carried facts
 
 
 class AccessControlDoorRelease(ExactModel):

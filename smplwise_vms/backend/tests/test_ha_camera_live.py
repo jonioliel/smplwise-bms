@@ -516,7 +516,7 @@ def test_the_janitor_runs_the_reconcile(live):
 def _fake_relay(frames, reason="upstream_closed"):
     """Stands in for the go2rtc socket: sends `frames` (through on_text, like the real relay) then ends."""
 
-    async def relay(websocket, upstream_url, headers, on_down, should_stop=None, on_text=None):
+    async def relay(websocket, upstream_url, headers, on_down, should_stop=None, on_text=None, **_kw):  # COLOR-FOLLOWUP-2621: on_bytes
         assert upstream_url == f"ws://go2rtc.test:1984/api/ws?src={STREAM}"  # the stream NAME only: no source in the URL
         for f in frames:
             out = on_text(f) if on_text else f
@@ -531,7 +531,7 @@ def test_a_viewer_plays_through_the_relay_with_the_budget_and_an_audit_row(live,
     enable(live)
     seen = {}
 
-    async def relay(websocket, upstream_url, headers, on_down, should_stop=None, on_text=None):
+    async def relay(websocket, upstream_url, headers, on_down, should_stop=None, on_text=None, **_kw):  # COLOR-FOLLOWUP-2621: on_bytes
         seen["sessions"] = [(s.camera_id, s.stream) for s in media.REGISTRY.sessions.values()]
         await websocket.send_text('{"type":"mse","value":"video/mp4"}')
         return "client_closed"

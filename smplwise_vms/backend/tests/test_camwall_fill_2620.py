@@ -20,7 +20,7 @@ KEY = "ui.wall_fill_screen"
 def test_default_on_and_the_patch_alias():
     assert DEFAULTS[KEY] == "true"
     assert SettingsPatch.model_fields["ui_wall_fill_screen"].alias == KEY
-    assert DEFAULTS["media.wall_stills_above"] == "64"
+    assert DEFAULTS["media.wall_stills_above"] == "0"  # CAMWALL-REDESIGN-2630 (owner decision 6): never (was 64)
 
 
 def test_round_trip_refusals_and_audit(settings):
@@ -49,6 +49,6 @@ def test_read_by_a_viewer_written_only_with_system_configure(settings):
 def test_a_stored_stills_threshold_is_kept(settings):
     """The new default does not rewrite a value an administrator chose (48 stays 48)."""
     with TestClient(create_app(settings)) as c:
-        assert int(c.get(URL).json()["settings"]["media.wall_stills_above"]) == 64
+        assert int(c.get(URL).json()["settings"]["media.wall_stills_above"]) == 0  # CAMWALL-REDESIGN-2630
         assert c.patch(URL, json={"media.wall_stills_above": 48}).status_code == 200
         assert int(c.get(URL).json()["settings"]["media.wall_stills_above"]) == 48

@@ -22,6 +22,7 @@ from ..config import Settings
 from ..db import is_busy, new_id, now_iso, unlocked
 from ..errors import ApiError
 from ..recorder_scope import PRIMARY, camera_settings, settings_for
+from .. import sysnote
 from . import nvr_write_guard
 from .nvr import _client, _get
 from . import device_http
@@ -121,14 +122,20 @@ def _fields(r: sqlite3.Row) -> dict[str, Any] | None:
     return value if isinstance(value, dict) else None
 
 
+def _note(r: sqlite3.Row) -> Any:
+    """I18N-SYSNOTES-2630: the change's note as a system note (rendered in the reader's language by the route) when its stored key - or,
+    for a row written before, the catalogue - explains the stored text; else the text as stored."""
+    return sysnote.restore(r["note"], r["note_i18n"] if "note_i18n" in r.keys() else None, ("nvr",))
+
+
 def _row(r: sqlite3.Row) -> dict[str, Any]:
-    return ({k: r[k] for k in r.keys() if k not in ("before_xml", "after_xml", "fields_json")}
-            | {"fields": _fields(r), "has_before": bool(r["before_xml"]), "has_after": bool(r["after_xml"])})
+    return ({k: r[k] for k in r.keys() if k not in ("before_xml", "after_xml", "fields_json", "note_i18n")}
+            | {"fields": _fields(r), "has_before": bool(r["before_xml"]), "has_after": bool(r["after_xml"]), "note": _note(r)})
 
 
 def change_detail(r: sqlite3.Row) -> dict[str, Any]:
     """One change with both documents (the "before / after" view); the caller has checked who may see them."""
-    return {k: r[k] for k in r.keys() if k != "fields_json"} | {"fields": _fields(r)}
+    return {k: r[k] for k in r.keys() if k not in ("fields_json", "note_i18n")} | {"fields": _fields(r), "note": _note(r)}
 
 
 STREAM_KIND = "stream_encoding"
@@ -176,17 +183,18 @@ def get_change(conn: sqlite3.Connection, change_id: str) -> sqlite3.Row | None:
 
 
 def _record(conn: sqlite3.Connection, principal: Any, *, kind: str, permission: str, target: str, path: str, before: str | None, after: str | None,
-            status: str, error: str | None = None, rollback_of: str | None = None, note: str = "", recorder_id: str = PRIMARY,
+            status: str, error: str | None = None, rollback_of: str | None = None, note: Any = "", recorder_id: str = PRIMARY,
             camera_id: str | None = None) -> dict[str, Any]:
     """CR-024: the row knows its recorder, so the undo reaches the same device. VIDEO-SECFIX-2520 (deep review V-04): and the
     camera whose settings it changed (None for an installation-level change), so its detail and its undo keep the camera scope
-    of the write; both are part of the one INSERT (no window in which the row names the wrong recorder)."""
+    of the write; both are part of the one INSERT (no window in which the row names the wrong recorder). I18N-SYSNOTES-2630: a
+    `note` that is a system note (smplwise/sysnote.py) keeps its Hebrew in `note` and its key + params in `note_i18n`."""
     cid = new_id()
     conn.execute(
         "INSERT INTO nvr_changes(id, kind, permission, target, path, before_xml, after_xml, status, error, rollback_of, note, actor_id, actor_username, created_at,"
-        " recorder_id, camera_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-        (cid, kind, permission, target, path, before, after, status, error, rollback_of, note, getattr(principal, "user_id", None), getattr(principal, "username", None), now_iso(),
-         recorder_id or PRIMARY, camera_id),
+        " recorder_id, camera_id, note_i18n) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        (cid, kind, permission, target, path, before, after, status, error, rollback_of, sysnote.plain(note), getattr(principal, "user_id", None),
+         getattr(principal, "username", None), now_iso(), recorder_id or PRIMARY, camera_id, sysnote.dumps(note)),
     )
     return _row(get_change(conn, cid))  # type: ignore[arg-type]
 
@@ -224,7 +232,7 @@ def change_cameras(conn: sqlite3.Connection, r: sqlite3.Row) -> tuple[bool, froz
 
 
 def apply_change(settings: Settings, conn: sqlite3.Connection, principal: Any, *, kind: str, permission: str, target: str, path: str,
-                 mutate: Callable[[str], str], note: str = "", request_id: str | None = None, client: httpx.Client | None = None, keep_before: bool = True,
+                 mutate: Callable[[str], str], note: Any = "", request_id: str | None = None, client: httpx.Client | None = None, keep_before: bool = True,
                  camera_id: str | None = None) -> dict[str, Any]:
     """GET → mutate → PUT → GET-verify → record + audit. `unchanged` when the document already says what was asked.
     The caller holds the request's connection; NVR I/O happens on `client` (opened here unless given).
@@ -446,7 +454,7 @@ def rollback(settings: Settings, conn: sqlite3.Connection, principal: Any, chang
             # is recorded as such (the document sent as `after`) and audited as unverified, then the same error is raised.
             conn.execute("UPDATE nvr_changes SET status = 'rolled_back' WHERE id = ?", (change_id,))
             rec = _record(conn, principal, kind=orig["kind"], permission=orig["permission"], target=orig["target"], path=orig["path"], before=current,
-                          after=orig["before_xml"], status="applied", error=VERIFY_FAILED, rollback_of=change_id, note=f"החזר של {change_id}", recorder_id=rec_id, camera_id=orig["camera_id"] if "camera_id" in orig.keys() else None)
+                          after=orig["before_xml"], status="applied", error=VERIFY_FAILED, rollback_of=change_id, note=sysnote.note("nvr.rollback", id=change_id), recorder_id=rec_id, camera_id=orig["camera_id"] if "camera_id" in orig.keys() else None)
             audit(conn, actor=principal, action="nvr.rollback", decision="allowed", resource_type="nvr", resource_id=orig["target"], request_id=request_id,
                   details={"kind": orig["kind"], "path": orig["path"], "change_id": rec["id"], "rollback_of": change_id, "verified": False, "verify_error": exc.code})
             raise
@@ -455,7 +463,7 @@ def rollback(settings: Settings, conn: sqlite3.Connection, principal: Any, chang
             c.close()
     conn.execute("UPDATE nvr_changes SET status = 'rolled_back' WHERE id = ?", (change_id,))
     rec = _record(conn, principal, kind=orig["kind"], permission=orig["permission"], target=orig["target"], path=orig["path"], before=current, after=verify,
-                  status="applied", rollback_of=change_id, note=f"החזר של {change_id}", recorder_id=rec_id, camera_id=orig["camera_id"] if "camera_id" in orig.keys() else None)
+                  status="applied", rollback_of=change_id, note=sysnote.note("nvr.rollback", id=change_id), recorder_id=rec_id, camera_id=orig["camera_id"] if "camera_id" in orig.keys() else None)
     audit(conn, actor=principal, action="nvr.rollback", decision="allowed", resource_type="nvr", resource_id=orig["target"], request_id=request_id,
           details={"kind": orig["kind"], "path": orig["path"], "change_id": rec["id"], "rollback_of": change_id, **({"forced": True} if force else {}),
                    **({"overwrote_device_change": True} if force and changed else {})})

@@ -9,8 +9,9 @@ import json
 import sqlite3
 from typing import Any
 
+from ...i18n import lang_of
 from ..timeutil import parse_utc
-from . import device_context, model, org_locations, store
+from . import device_context, model, org_locations, store, sysnotes
 from .access import Seen, Viewer, attachment_visible, event_visible, public_ready
 
 DESCRIPTION_EXCERPT = 240
@@ -161,11 +162,12 @@ def ticket_item(conn: sqlite3.Connection, seen: Seen, lk: Lookups, last_names: d
     }
 
 
-def _event(conn: sqlite3.Connection, ev: dict[str, Any], uid: str) -> dict[str, Any]:
+def _event(conn: sqlite3.Connection, ev: dict[str, Any], uid: str, lang: str = "he") -> dict[str, Any]:
     try:
         data = json.loads(ev.get("data_json") or "{}")
     except ValueError:
         data = {}
+    data = data if isinstance(data, dict) else {}
     return {
         "id": ev["id"],
         "at": ev["at"],
@@ -173,8 +175,8 @@ def _event(conn: sqlite3.Connection, ev: dict[str, Any], uid: str) -> dict[str, 
         "actor": {"kind": ev["actor_kind"], "name": ev.get("actor_name") or "", "me": ev.get("actor_user_id") == uid},
         "from": ev.get("from_status"),
         "to": ev.get("to_status"),
-        "body": ev.get("body"),
-        "data": data if isinstance(data, dict) else {},
+        "body": sysnotes.body_in(conn, ev, data, lang),  # I18N-SYSNOTES-2630: a system note in the reader's language
+        "data": sysnotes.data_out(data),
         "via": ev["via"],
         "external": bool(ev.get("visible_external")),
     }
@@ -211,7 +213,8 @@ def ticket_detail(conn: sqlite3.Connection, viewer: Viewer, seen: Seen, lk: Look
     # CR-ORG-LOCATIONS: the snapshot taken at creation (None: no location); ORGPLAN-291: display-only "show on map" for a viewer who may read the linked room's floor
     out["location"] = org_locations.present_request_with_area(conn, viewer.principal, row)
     now = dt.datetime.now(dt.timezone.utc)
-    events = [_event(conn, e, uid) for e in store.events(conn, row["id"]) if event_visible(seen, e, uid)]
+    lang = lang_of(conn, viewer.principal)
+    events = [_event(conn, e, uid, lang) for e in store.events(conn, row["id"]) if event_visible(seen, e, uid)]
     atts = [_attachment(seen, a, uid, now) for a in store.attachments(conn, row["id"]) if attachment_visible(seen, a, uid)]
     out.update({
         "events": events,

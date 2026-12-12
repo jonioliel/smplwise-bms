@@ -38,7 +38,18 @@ FEED-SSRF-FIX-2600 (review of the above):
   never `feed_url_refused` (which says "internal address"); a `#fragment` in a Location is dropped; a redirect target may be up to
   HOP_URL_MAX characters (a pre-signed object-storage query);
 - this machine's own addresses are listed once per run (Guard), and every lookup is bounded by RESOLVE_TIMEOUT_S (or what is left of
-  the connect timeout)."""
+  the connect timeout).
+
+WISKEY-ONECLICK-2630 (docs/changes/WISKEY-ONECLICK-2630.md): the same source is the download service, and the per-site key is a
+DOWNLOAD key, not a licence (the wire and the stored setting keep the name `license`):
+- "install the latest" (`check(..., install=True)`, POST .../feed/install-latest): one run reads the signed index, downloads the newest
+  package this site may use (or takes the one already downloaded), verifies it with the same verifier and installs it through the same
+  wiskey_package.install - also a FIRST install, never a downgrade. Home Assistant is never restarted: the answer says a restart is
+  needed;
+- DEFAULT_SOURCE_URL: the address used while the administrator has not typed one (empty until the owner deploys the service; a release
+  sets it). The key then is the only thing a site types;
+- automatic installation installs only a `stable` package, and also one that was downloaded before the switch was turned on;
+- the view carries `one_click`: one closed state for the simple panel (never "installed" before the files on disk say so)."""
 from __future__ import annotations
 
 import base64
@@ -82,6 +93,9 @@ CHANNEL_KEY = PREFIX + "channel"
 INTERVAL_KEY = PREFIX + "interval_h"
 AUTO_DOWNLOAD_KEY = PREFIX + "auto_download"
 AUTO_INSTALL_KEY = PREFIX + "auto_install"
+# WISKEY-ONECLICK-2630: the download service's address while the administrator has typed none. EMPTY until the owner has approved and
+# deployed the service (no cloud resource exists yet); the release that follows the deployment sets it, and a site then types its key only
+DEFAULT_SOURCE_URL = ""
 SETTING_KEYS = (URL_KEY, LICENSE_KEY, CHANNEL_KEY, INTERVAL_KEY, AUTO_DOWNLOAD_KEY, AUTO_INSTALL_KEY)
 
 STATE_FILE = "feed.json"
@@ -119,7 +133,11 @@ ERROR_CODES = ("not_configured", "license_unreadable", "license_invalid", "licen
                "feed_offline", "feed_bad_answer", "redirect_refused", "index_invalid", "index_too_large", "index_signature_bad",
                "index_unknown_key", "index_wrong_channel", "index_expired", "index_replayed", "entry_url_invalid", "package_missing",
                "download_failed", "size_mismatch", "hash_mismatch", "package_refused", "version_conflict", "store_failed", "busy",
-               "not_offered", "too_large", "wrong_channel", "feed_url_refused")
+               "not_offered", "too_large", "wrong_channel", "feed_url_refused",
+               # WISKEY-ONECLICK-2630: "install the latest"
+               "no_package", "needs_newer_arx", "install_refused")
+ONE_CLICK_STATES = ("working", "needs_source", "needs_key", "no_target", "restart_needed", "not_installed", "update_available",
+                    "up_to_date", "not_checked", "problem")
 TRANSIENT_CODES = frozenset({"feed_offline", "feed_unavailable", "download_failed", "busy"})
 
 _LICENSE = re.compile(r"^[A-Za-z0-9._~+/=-]{8,512}$")  # an RFC 6750 b64token
@@ -306,7 +324,8 @@ def save_problem(url: str, guard: Guard) -> str | None:
 
 @dataclass(frozen=True)
 class Config:
-    url: str | None
+    url: str | None  # the address in use: the administrator's, else DEFAULT_SOURCE_URL
+    url_default: bool  # no address was typed: `url` is the built-in one (WISKEY-ONECLICK-2630)
     license: str | None  # the plaintext, for the request only - never logged, returned or stored elsewhere
     license_state: str  # unset | set | unreadable
     channel: str  # what the administrator chose
@@ -347,6 +366,9 @@ def read_config(conn: sqlite3.Connection, data_dir: Path) -> Config:
     url = get_setting(conn, URL_KEY) or None
     if url and url_problem(url):
         url = None
+    url_default = url is None
+    if url is None:
+        url = _default_url()
     blob = get_setting(conn, LICENSE_KEY)
     lic, lic_state = None, "unset"
     if blob:
@@ -356,9 +378,14 @@ def read_config(conn: sqlite3.Connection, data_dir: Path) -> Config:
         except connection_store.SecretError:  # key file gone or replaced: not configured (fail closed)
             lic, lic_state = None, "unreadable"
     channel = get_setting(conn, CHANNEL_KEY)
-    return Config(url=url, license=lic, license_state=lic_state, channel=channel if channel in pv.CHANNELS else "stable",
+    return Config(url=url, url_default=url_default and url is not None, license=lic, license_state=lic_state, channel=channel if channel in pv.CHANNELS else "stable",
                   interval_h=_interval(conn), auto_download=_flag(conn, AUTO_DOWNLOAD_KEY, True),
                   auto_install=_flag(conn, AUTO_INSTALL_KEY, False), lab_site=wp.lab_site(conn))
+
+
+def _default_url() -> str | None:
+    """DEFAULT_SOURCE_URL when it is a usable address (the same rule as a typed one), else None."""
+    return DEFAULT_SOURCE_URL if DEFAULT_SOURCE_URL and url_problem(DEFAULT_SOURCE_URL) is None else None
 
 
 def _origin_of(raw: str | None) -> tuple[str, str, int] | None:
@@ -432,7 +459,9 @@ def update_settings(conn: sqlite3.Connection, data_dir: Path, changes: Mapping[s
         set_setting(conn, URL_KEY, url)
         rows.append({"key": URL_KEY, "before": "set" if old_url else "unset", "after": "set" if url else "unset",
                      "before_host": _host_of(old_url), "after_host": _host_of(url)})
-        origin_changed = _origin_key(old_url) != _origin_key(url)
+        # the origin in use: an empty address means the built-in one (WISKEY-ONECLICK-2630), so the key never follows a move to or
+        # from it either
+        origin_changed = _origin_key(old_url or _default_url()) != _origin_key(url or _default_url())
     if lic is not None:
         try:
             blob = connection_store.seal_wiskey_feed_license(data_dir, lic)
@@ -937,13 +966,16 @@ def _audit_rows(db: Database, actor: Any, rows: list[tuple[str, str, str | None,
 
 
 def check(db: Database, settings: Settings, *, trigger: str, actor: Any = None, request_id: str | None = None,
-          download_version: str | None = None) -> dict[str, Any]:
+          download_version: str | None = None, install: bool = False) -> dict[str, Any]:
     """One run: fetch + verify the index, download (automatic, or `download_version` on request), store, maybe install. Returns the
-    outcome {code, http_status, version}. Raises FeedError('feed_busy') while another run is going."""
+    outcome {code, http_status, version}. Raises FeedError('feed_busy') while another run is going.
+    `install` (WISKEY-ONECLICK-2630): the administrator's "install the latest" - the newest usable version is downloaded when it is
+    not stored yet and installed, also as a first install."""
     if not _run_lock.acquire(blocking=False):
         raise FeedError("feed_busy", 409)
     try:
-        return _check(db, settings, trigger=trigger, actor=actor, request_id=request_id, download_version=download_version)
+        return _check(db, settings, trigger=trigger, actor=actor, request_id=request_id, download_version=download_version,
+                      install=install)
     finally:
         _run_lock.release()
 
@@ -953,7 +985,7 @@ def running() -> bool:
 
 
 def _check(db: Database, settings: Settings, *, trigger: str, actor: Any, request_id: str | None,
-           download_version: str | None) -> dict[str, Any]:
+           download_version: str | None, install: bool = False) -> dict[str, Any]:
     with db.connection(mode="read", label="wiskey.feed config") as conn:
         cfg = read_config(conn, settings.data_dir)
     state = read_state(settings)
@@ -980,7 +1012,7 @@ def _check(db: Database, settings: Settings, *, trigger: str, actor: Any, reques
                                   "expires_at": idx["expires_at"],
                                   "packages": [{k: v for k, v in e.items() if k != "url"} for e in idx["packages"]]}
                 code, http_status, version = _act(client, cfg, settings, idx, rejected, events, trigger=trigger,
-                                                  download_version=download_version)
+                                                  download_version=download_version, install=install)
         except _Fail as exc:
             code, http_status = exc.code, exc.http_status
         except Exception as exc:  # noqa: BLE001 - an answer httpx cannot read (a bad encoding, a bad redirect address) or a bug:
@@ -1005,14 +1037,22 @@ def _check(db: Database, settings: Settings, *, trigger: str, actor: Any, reques
 
 
 def _act(client: httpx.Client, cfg: Config, settings: Settings, idx: Mapping[str, Any], rejected: dict[str, Any],
-         events: list[tuple[str, str, str | None, dict[str, Any]]], *, trigger: str, download_version: str | None
-         ) -> tuple[str, int | None, str | None]:
+         events: list[tuple[str, str, str | None, dict[str, Any]]], *, trigger: str, download_version: str | None,
+         install: bool = False) -> tuple[str, int | None, str | None]:
     stored = {row["version"]: str(row.get("zip_sha256") or "") for row in wp._stored(settings)}
     installed = _installed_version(settings)
-    retry_rejected = download_version is not None  # an administrator's explicit download tries a once-refused package again
+    # an administrator's explicit download / install tries a once-refused package again
+    retry_rejected = download_version is not None or install
     candidates = []
+    ready: list[Mapping[str, Any]] = []  # downloaded before, newer than what is installed (WISKEY-ONECLICK-2630)
+    too_new: list[Mapping[str, Any]] = []
     for e in idx["packages"]:
         st = entry_status(e, cfg, stored=stored, installed=installed, rejected={} if retry_rejected else rejected)
+        newer = not installed or pv.semver_compare(e["version"], installed) == 1
+        if st == "downloaded" and newer:
+            ready.append(e)
+        if st == "needs_newer_arx" and newer:
+            too_new.append(e)
         if st in ("too_large", "wrong_channel") and e["sha256"] not in rejected:
             rejected[e["sha256"]] = {"code": st, "version": e["version"]}
             events.append(("wiskey.feed.rejected", "denied", st, {"version": e["version"], "sha256": e["sha256"], "size": e["size"],
@@ -1020,11 +1060,23 @@ def _act(client: httpx.Client, cfg: Config, settings: Settings, idx: Mapping[str
         if st == "available":
             candidates.append(e)
     candidates.sort(key=lambda e: pv.semver_key(e["version"]) or (), reverse=True)
+    ready.sort(key=lambda e: pv.semver_key(e["version"]) or (), reverse=True)
+    if install:
+        best = max([*candidates[:1], *ready[:1]], key=lambda e: pv.semver_key(e["version"]) or (), default=None)
+        if best is None:
+            if too_new:  # the only newer version needs a newer Arx: say so, do not call the site up to date
+                return "needs_newer_arx", None, max(too_new, key=lambda e: pv.semver_key(e["version"]) or ())["version"]
+            return ("up_to_date" if installed else "no_package"), None, None
+        if best in ready:
+            return _install_stored(cfg, settings, best, events, trigger=trigger, installed=installed, automatic=False)
+        return _fetch_and_store(client, cfg, settings, best, rejected, events, trigger=trigger, installed=installed, install=True)
     if download_version is not None:
         target = next((e for e in candidates if e["version"] == download_version), None)
         if target is None:
             return "not_offered", None, download_version
     elif not candidates:
+        if ready and _auto_installable(cfg, ready[0], installed):  # downloaded before the switch was on, or its install was refused
+            return _install_stored(cfg, settings, ready[0], events, trigger=trigger, installed=installed, automatic=True)
         return "up_to_date", None, None
     elif not cfg.auto_download:
         return "available", None, candidates[0]["version"]
@@ -1034,8 +1086,8 @@ def _act(client: httpx.Client, cfg: Config, settings: Settings, idx: Mapping[str
 
 
 def _fetch_and_store(client: httpx.Client, cfg: Config, settings: Settings, e: Mapping[str, Any], rejected: dict[str, Any],
-                     events: list[tuple[str, str, str | None, dict[str, Any]]], *, trigger: str, installed: str | None
-                     ) -> tuple[str, int | None, str | None]:
+                     events: list[tuple[str, str, str | None, dict[str, Any]]], *, trigger: str, installed: str | None,
+                     install: bool = False) -> tuple[str, int | None, str | None]:
     v = e["version"]
     base = {"version": v, "sha256": e["sha256"], "size": e["size"], "channel": e["channel"], "trigger": trigger}
 
@@ -1064,19 +1116,76 @@ def _fetch_and_store(client: httpx.Client, cfg: Config, settings: Settings, e: M
     finally:
         tmp.unlink(missing_ok=True)
     events.append(("wiskey.feed.downloaded", "allowed", None, {**base, "result": res["code"]}))
-    if cfg.auto_install and installed and pv.semver_compare(v, installed) == 1:
-        try:
-            out = wp.install(settings, v, site_is_lab=cfg.lab_site)
-        except wp.PackageRefused as exc:
-            events.append(("wiskey.feed.auto_installed", "denied", exc.code, {"version": v, "from_version": installed, "trigger": trigger}))
-            return "downloaded", None, v
-        events.append(("wiskey.feed.auto_installed", "allowed", None, {"version": v, "from_version": installed, "result": out["code"],
-                                                                         "trigger": trigger}))
-        return "installed", None, v
+    if install:
+        return _install_stored(cfg, settings, e, events, trigger=trigger, installed=installed, automatic=False)
+    if _auto_installable(cfg, e, installed):
+        return _install_stored(cfg, settings, e, events, trigger=trigger, installed=installed, automatic=True)
     return "downloaded", None, v
 
 
+def _auto_installable(cfg: Config, e: Mapping[str, Any], installed: str | None) -> bool:
+    """Automatic installation: only when switched on, only an upgrade of an installed WisKey, only a `stable` package
+    (WISKEY-ONECLICK-2630: a lab build is never installed without the administrator's click, also at the lab)."""
+    return bool(cfg.auto_install and installed and e["channel"] == "stable" and pv.semver_compare(e["version"], installed) == 1)
+
+
+def _install_stored(cfg: Config, settings: Settings, e: Mapping[str, Any], events: list[tuple[str, str, str | None, dict[str, Any]]], *,
+                    trigger: str, installed: str | None, automatic: bool) -> tuple[str, int | None, str | None]:
+    """Install a package that is in the store, through the SAME wiskey_package.install as the administrator's install button (the
+    package is verified again, the installed folder is backed up, the swap is atomic, a restart is asked for and never done).
+    `automatic`: the scheduler's upgrade (a refusal leaves the outcome `downloaded`, as before); otherwise the administrator's
+    "install the latest" (a refusal is the outcome `install_refused`; the reason is in the audit row and in the package card)."""
+    v = e["version"]
+    action = "wiskey.feed.auto_installed" if automatic else "wiskey.feed.installed"
+    try:
+        out = wp.install(settings, v, site_is_lab=cfg.lab_site)
+    except wp.PackageRefused as exc:
+        codes = sorted({f.get("code", "") for f in exc.findings if f.get("level") == "error"})[:40]
+        events.append((action, "denied", exc.code, {"version": v, "from_version": installed, "trigger": trigger, "codes": codes}))
+        return ("downloaded" if automatic else "install_refused"), None, v
+    events.append((action, "allowed", None, {"version": v, "from_version": installed, "result": out["code"], "trigger": trigger,
+                                               "restart_needed": bool(out.get("restart_needed"))}))
+    return "installed", None, v
+
+
 # ---------------------------------------------------------------- the view
+
+def one_click_view(settings: Settings, cfg: Config, entries: list[dict[str, Any]], last_code: str | None) -> dict[str, Any]:
+    """WISKEY-ONECLICK-2630: ONE closed state for the simple panel, decided here (the screen only words it).
+    `installed_version` is what the files on disk say (never a version that was only downloaded); `restart_needed` is the package
+    service's own notice. `action`: what the one button does now - `install` (first install), `update`, or None."""
+    installed = _installed_version(settings)
+    restart = bool(wp._read_state(settings).get("restart_needed"))
+    target = None
+    for e in entries:  # newest first
+        if e["status"] in ("available", "downloaded") and (not installed or pv.semver_compare(e["version"], installed) == 1):
+            target = e["version"]
+            break
+    problem = last_code if last_code is not None and last_code not in OK_CODES else None
+    if running():
+        state = "working"
+    elif not cfg.url:
+        state = "needs_source"
+    elif not cfg.license:
+        state = "needs_key"
+    elif wp.ha_config_dir() is None:
+        state = "no_target"
+    elif problem and problem not in ("not_configured", "license_unreadable"):
+        state = "problem"
+    elif restart and installed and target is None:
+        state = "restart_needed"
+    elif not installed:
+        state = "not_installed"
+    elif target is not None:
+        state = "update_available"
+    else:
+        state = "up_to_date" if last_code is not None else "not_checked"
+    action = None
+    if state in ("not_installed", "update_available", "not_checked", "problem"):
+        action = "update" if installed else "install"
+    return {"state": state, "action": action, "installed_version": installed, "target_version": target, "restart_needed": restart,
+            "problem_code": problem if state == "problem" else None}
+
 
 def view(db: Database, settings: Settings, conn: sqlite3.Connection | None = None) -> dict[str, Any]:
     if conn is None:
@@ -1101,9 +1210,12 @@ def view(db: Database, settings: Settings, conn: sqlite3.Connection | None = Non
     idx = state.get("index") if isinstance(state.get("index"), dict) and state["index"].get("channel") == cfg.effective_channel \
         and _same_source(cfg, state) else None
     err = state.get("last_error") if isinstance(state.get("last_error"), dict) else None
+    entries = entries_view(settings, cfg, state)
     return {
         "state": st,
         "url": cfg.url,
+        "url_default": cfg.url_default,
+        "one_click": one_click_view(settings, cfg, entries, last_code),
         "license_set": cfg.license_state == "set",
         "license_unreadable": cfg.license_state == "unreadable",
         "license_last4": cfg.license_last4,
@@ -1122,7 +1234,7 @@ def view(db: Database, settings: Settings, conn: sqlite3.Connection | None = Non
         "last_error": {"code": str(err.get("code")), "at": str(err.get("at")),
                        "http_status": err.get("http_status") if isinstance(err.get("http_status"), int) else None} if err else None,
         "index": {"sequence": idx["sequence"], "generated_at": idx["generated_at"], "expires_at": idx["expires_at"]} if idx else None,
-        "entries": entries_view(settings, cfg, state),
+        "entries": entries,
         "limits": {"interval_max_h": INTERVAL_MAX_H, "interval_default_h": INTERVAL_DEFAULT_H, "max_zip_bytes": pv.MAX_ZIP_BYTES},
     }
 
@@ -1158,7 +1270,7 @@ async def worker_loop(db: Database, settings: Settings, first_delay_s: int = FIR
 
 
 def start_run(db: Database, settings: Settings, *, trigger: str, actor: Any, request_id: str | None,
-              download_version: str | None = None, wait_s: float = ROUTE_WAIT_S) -> None:
+              download_version: str | None = None, install: bool = False, wait_s: float = ROUTE_WAIT_S) -> None:
     """An administrator's "check now" / "download": the run goes on its own thread (a 40 MB download may outlast a request); the
     caller waits up to `wait_s` for it. Raises FeedError('feed_busy') when a run is going."""
     global _thread
@@ -1168,7 +1280,8 @@ def start_run(db: Database, settings: Settings, *, trigger: str, actor: Any, req
 
     def run() -> None:
         try:
-            _check(db, settings, trigger=trigger, actor=actor, request_id=request_id, download_version=download_version)
+            _check(db, settings, trigger=trigger, actor=actor, request_id=request_id, download_version=download_version,
+                   install=install)
         except Exception as exc:  # noqa: BLE001 - a bug must not leave the lock held
             log.warning("WisKey updates source run failed: %s", type(exc).__name__)
         finally:

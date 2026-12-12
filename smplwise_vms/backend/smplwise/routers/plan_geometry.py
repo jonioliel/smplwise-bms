@@ -17,6 +17,7 @@ from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn, settings_of
 from ..db import new_id, now_iso, rollback_and_restart, unlocked
 from ..errors import ApiError, conflict, not_found
+from ..i18n import localize_for
 from ..rbac import Principal, authorize, require
 from ..services import geometry_store as store
 from ..services import default_names as dn
@@ -604,7 +605,7 @@ def calibrate(version_id: str, body: CalibrationIn, request: Request, principal:
     store.save_draft(conn, v2, doc, row["revision"] if row is not None else 0, principal.user_id, now)
     audit(conn, actor=principal, action="plan.calibrate", decision="allowed", resource_type="floor", resource_id=v["floor_id"], request_id=_rid(request), details=details)
     warning = "הזוגות לא מסכימים ביניהם ביותר מ־3%: ייתכן שהסריקה מעוותת. כייל שוב או הוסף זוג." if residual is not None and residual > 3 else None
-    return {"version": version_row(v2), "scale_m_per_px": scale, "residual_pct": residual, "warning": warning, "status": status}
+    return {"version": localize_for(conn, principal, version_row(v2)), "scale_m_per_px": scale, "residual_pct": residual, "warning": warning, "status": status}
 
 
 # ---------------------------------------------------------------- detection (phase 3, T086)

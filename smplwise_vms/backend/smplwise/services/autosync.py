@@ -298,6 +298,8 @@ def ensure_streams(settings: Settings, conn: sqlite3.Connection, actor: Any | No
     held: dict[str, Any] = {}
 
     def listing() -> dict[str, Any]:
+        if "error" in held:
+            raise held["error"]  # the early read below failed: the same failure, where the run met it before (no second request)
         if "streams" not in held:
             held["streams"] = client.list_streams()
         return held["streams"]
@@ -308,6 +310,14 @@ def ensure_streams(settings: Settings, conn: sqlite3.Connection, actor: Any | No
         return client.ensure_stream(name, src, check=check, streams=listing())
 
     with unlocked(conn):
+        if shared:
+            # COLOR-FOLLOWUP-2621: the run's one listing is read BEFORE the first source is built (it was read at the first write), so
+            # the colour fix's codec guard sees go2rtc's producer codecs of this very listing (vendor_io.live_fix_codec); no extra request.
+            # A failure is kept and raised where the listing is first needed, so the run fails where and how it did before.
+            try:
+                listing()
+            except ApiError as exc:
+                held["error"] = exc
         plans: dict[str, dict[str, dict[str, str]] | None] = {}  # F-1: one discovery per Frigate recorder and run
         for cam in cams:
             if camera_sources.manual_of(cam) is not None:

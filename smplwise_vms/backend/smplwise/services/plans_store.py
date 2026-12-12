@@ -60,6 +60,12 @@ def insert_restored(conn: sqlite3.Connection, values: tuple[Any, ...]) -> None:
     )
 
 
+def set_notes_key(conn: sqlite3.Connection, version_id: str, packed: str | None) -> None:
+    """I18N-SYSNOTES-2630: the language-neutral form (key + params, smplwise/sysnote.py) of a version's system note."""
+    if packed is not None:
+        conn.execute("UPDATE plan_versions SET notes_i18n = ? WHERE id = ?", (packed, version_id))
+
+
 def archive_version(conn: sqlite3.Connection, version_id: str, at: str) -> None:
     conn.execute("UPDATE plan_versions SET status = 'archived', archived_at = ?, revision = revision + 1 WHERE id = ?", (at, version_id))
 

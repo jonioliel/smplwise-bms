@@ -29,7 +29,8 @@ from ...audit import audit
 from ...db import Database
 from ...errors import ApiError
 from ..timeutil import iso_utc, parse_utc
-from . import access, create, model, notify_bridge, rules_doc, sla, store, store_rules
+from . import access, create, model, naming, notify_bridge, rules_doc, sla, store, store_rules
+from .sysnotes import packed_engine
 from .timeutil import zone_of
 from ...test_reset import register_reset
 
@@ -39,11 +40,20 @@ EVERY_S = 60
 _LAST: dict[str, float] = {}
 STATS: dict[str, Any] = {"last_run_at": None, "created": 0, "absorbed": 0, "suppressed": 0, "refused": 0, "cleared": 0, "closed": 0, "errors": 0}
 
-SOURCE_NOTE = "נפתח אוטומטית מהכלל \"[rule]\".\nהתראה: [alert]\n[details]\nמקום: [place]\nפעילה מאז: [since]"
-ABSORB_NOTE = "ההתראה חזרה: [alert]. לא {f:נפתחה|m:נפתח} {ticket} {f:נוספת|m:נוסף} - הטיפול ממשיך כאן."
-CLEAR_NOTE = "ההתראה הסתיימה: [alert]."
-CLOSED_NOTE = " {the_ticket} {f:נסגרה|m:נסגר} אוטומטית כי עוד לא {f:הועברה|m:הועבר} לטיפול."
-NOT_CLOSED_NOTE = " {the_ticket} לא {f:נסגרה|m:נסגר} אוטומטית כי הטיפול כבר התחיל."
+SOURCE_NOTE = "נפתח אוטומטית מהכלל \"[rule]\".\nהתראה: [alert]\n[details]\nמקום: [place]\nפעילה מאז: [since]"  # i18n-sysnote: paired (ENGINE_NOTES)
+ABSORB_NOTE = "ההתראה חזרה: [alert]. לא {f:נפתחה|m:נפתח} {ticket} {f:נוספת|m:נוסף} - הטיפול ממשיך כאן."  # i18n-sysnote: paired (ENGINE_NOTES)
+CLEAR_NOTE = "ההתראה הסתיימה: [alert]."  # i18n-sysnote: paired (ENGINE_NOTES)
+CLOSED_NOTE = " {the_ticket} {f:נסגרה|m:נסגר} אוטומטית כי עוד לא {f:הועברה|m:הועבר} לטיפול."  # i18n-sysnote: paired (ENGINE_NOTES)
+NOT_CLOSED_NOTE = " {the_ticket} לא {f:נסגרה|m:נסגר} אוטומטית כי הטיפול כבר התחיל."  # i18n-sysnote: paired (ENGINE_NOTES)
+# I18N-SYSNOTES-2630: the engine's notes in English (the same name tokens and [value] slots; services/tickets/sysnotes.py). A note is
+# stored with its parts and values and shown in the reader's language; the Hebrew above stays the text every row stores.
+ENGINE_NOTES: dict[str, tuple[str, str]] = {
+    "source": (SOURCE_NOTE, "Opened automatically by the rule \"[rule]\".\nAlert: [alert]\n[details]\nPlace: [place]\nActive since: [since]"),
+    "absorb": (ABSORB_NOTE, "The alert came back: [alert]. No new {ticket} was opened - handling continues here."),
+    "clear": (CLEAR_NOTE, "The alert ended: [alert]."),
+    "closed": (CLOSED_NOTE, " {the_ticket} was closed automatically because it had not been passed on for handling yet."),
+    "not_closed": (NOT_CLOSED_NOTE, " {the_ticket} was not closed automatically because handling had already started."),
+}
 
 
 def utcnow() -> dt.datetime:
@@ -87,6 +97,16 @@ def _fill(conn, template: str, values: dict[str, str]) -> str:
     """A note of the engine: the module's name tokens (D33) first, then the alert's values (cleaned; a brace in them is plain text)."""
     text = access.text(conn, template)
     for k, v in values.items():
+        text = text.replace(f"[{k}]", model.clean_text(v))
+    return "\n".join(line for line in text.split("\n") if line.strip() and not line.strip().endswith(":"))
+
+
+def engine_text(conn, packed: dict[str, Any], lang: str) -> str:
+    """I18N-SYSNOTES-2630: a stored engine note (sysnotes.packed_engine) in `lang` - the same steps as `_fill`, with that language's
+    templates and module name (Hebrew gives exactly what `_fill` wrote). Raises KeyError for a part this version does not know."""
+    template = "".join(ENGINE_NOTES[p][0 if lang == "he" else 1] for p in packed["engine"])
+    text = naming.render_for(conn, template, lang)
+    for k, v in (packed.get("values") or {}).items():
         text = text.replace(f"[{k}]", model.clean_text(v))
     return "\n".join(line for line in text.split("\n") if line.strip() and not line.strip().endswith(":"))
 
@@ -173,8 +193,10 @@ def fire_one(conn, rule: dict[str, Any], n: dict[str, Any], now: dt.datetime, da
         category_id=rule.get("category_id"), priority_id=rule.get("priority_id"), origin="rule", rule_ref=f"rule:{rule['id']}", dedupe_key=key)
     conn.execute("SAVEPOINT ticket_rule_fire")
     try:
-        res = create.create_by_rule(conn, spec, source_note=_fill(conn, SOURCE_NOTE, {"rule": rule["name"], **values}),
-                                    absorb_note=_fill(conn, ABSORB_NOTE, values), data=data)
+        src_values = {"rule": rule["name"], **values}
+        res = create.create_by_rule(conn, spec, source_note=_fill(conn, SOURCE_NOTE, src_values),
+                                    absorb_note=_fill(conn, ABSORB_NOTE, values), data=data,
+                                    source_i18n=packed_engine(["source"], src_values), absorb_i18n=packed_engine(["absorb"], values))
         if not store_rules.insert_fire(conn, rule_id=rule["id"], notification_id=n["id"], dedupe_key=key, outcome=res.kind, ticket_id=res.ticket_id,
                                        day=day, at=stamp):
             conn.execute("ROLLBACK TO ticket_rule_fire")  # acted on meanwhile: nothing twice
@@ -215,9 +237,12 @@ def clear_one(conn, doc: dict[str, Any], fire: dict[str, Any], now: dt.datetime)
     wants_close = bool(rule and rule.get("on_clear") == "comment_close")
     others = store_rules.still_active_for_ticket(conn, row["id"], fire["id"])
     close = wants_close and row["status"] == "new" and not held and others == 0 and model.may_move("system", "new", "closed")
-    text = CLEAR_NOTE + (CLOSED_NOTE if close else NOT_CLOSED_NOTE if wants_close and others == 0 else "")
-    store.insert_event(conn, row["id"], "note", actor_kind="system", actor_name=create.SYSTEM_NAME, via="system", body=_fill(conn, text, values) or None,
-                       data={"rule_ref": f"rule:{fire['rule_id']}", "alert_ended": True, "notification_id": fire["notification_id"]}, at=stamp)
+    parts = ["clear", *(["closed"] if close else ["not_closed"] if wants_close and others == 0 else [])]
+    text = "".join(ENGINE_NOTES[p][0] for p in parts)
+    body = _fill(conn, text, values) or None
+    store.insert_event(conn, row["id"], "note", actor_kind="system", actor_name=create.SYSTEM_NAME, via="system", body=body,
+                       data={"rule_ref": f"rule:{fire['rule_id']}", "alert_ended": True, "notification_id": fire["notification_id"],
+                             **({store.NOTE_KEY: packed_engine(parts, values)} if body else {})}, at=stamp)
     store.update_ticket(conn, row["id"], {"last_activity_at": stamp}, bump=False)
     if close and _close(conn, store.ticket_row_system(conn, row["id"]) or row, stamp, fire["rule_id"]):
         return "closed"

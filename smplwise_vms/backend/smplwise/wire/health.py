@@ -388,6 +388,8 @@ class HealthHealthSummaryItem(ExactModel):
     level: str  # HEALTH-WARN-2620: ok | warning | error, beside `status` (services/health_levels.py)
     label: str
     since: str = None
+    recorder_id: str = None  # RECORDER-ALERT-LINK-2630: the `nvr_push` item only - the recorder whose push-setup steps the alert opens
+    recorder_name: str = None  # RECORDER-ALERT-LINK-2630: that recorder's saved name ("" when unknown)
 
 
 class HealthHealthSummary(ExactModel):

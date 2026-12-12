@@ -29,6 +29,7 @@ import httpx
 from ..audit import audit
 from ..config import Settings
 from ..errors import ApiError
+from ..sysnote import note as sysnote
 from . import nvr_write_switch
 from .nvr import _client
 from .nvr_write import NOT_SENT_TRANSPORT_ERRORS, _record, response_status
@@ -167,7 +168,7 @@ def prepare(settings: Settings, conn: sqlite3.Connection, principal: Any, cam: A
                     retry_after_s=USER_WINDOW_S, scope="user")
     path = reboot_path(int(channel))
     rec = _record(conn, principal, kind=KIND, permission=PERMISSION, target=f"camera-{int(channel)}", path=path, before=None, after=None, status="sending",
-                  note=f"הפעלה מחדש של מצלמה בערוץ {int(channel)}", recorder_id=settings.nvr_recorder_id)
+                  note=sysnote("nvr.camera_restart", channel=int(channel)), recorder_id=settings.nvr_recorder_id)
     conn.execute("UPDATE nvr_changes SET camera_id = ? WHERE id = ?", (camera_id, rec["id"]))
     return {"change_id": rec["id"], "camera_id": camera_id, "path": path}
 
