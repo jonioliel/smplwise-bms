@@ -5,8 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { en } from '../src/i18n/lang/en/i18n/handover';
 import { HO_KEYS, HO_TABLES, hot } from '../src/i18n/handover';
 import {
-  HANDOVER_HREF, PHONE_ROWS, ROWS_PER_PAGE, SETTING_FIELDS, changedSettings, copyIncludes, dayText, draftOf, draftProblem, pageOf, pdfPath, registerBody,
-  visibleDevices, warrantyState, type RegisterDevice, type RegisterDraft,
+  HANDOVER_HREF, PHONE_ROWS, ROWS_PER_PAGE, SETTING_FIELDS, changedSettings, copyIncludes, dayText, draftOf, draftProblem, momentText, pageOf, pdfPath, registerBody,
+  serialInUse, visibleDevices, warrantyState, type RegisterDevice, type RegisterDraft,
 } from '../src/api/handover';
 import { demoRegister, demoSaveDevice, demoSaveSettings, demoSummary } from '../src/api/handover-demo';
 import { AREA_TABS, HANDOVER_SETTINGS_HREF, INSTALLATION_ONLY_HREFS, TAB_PERMISSIONS } from '../src/shell/nav';
@@ -83,6 +83,23 @@ test('the edit draft is checked like the server checks it, and empty fields are 
   expect(draftOf(dev('camera', 'c', { installed_on: '2026-12-01', serial: null }))).toEqual(draft({ installed_on: '2026-12-01' }));
   expect(dayText('2026-12-01')).toBe('01.12.2026');
   expect(dayText(null)).toBe('');
+});
+
+test('the serial in use: typed wins over the device\'s, the edit draft holds only the typed override (owner decision 2026-12-12)', () => {
+  const read = { device_serial: 'FAKESERIAL0001', device_serial_at: '2026-12-12T08:00:00Z' };
+  const fromDevice = dev('recorder', 'nvr-1', { ...read, serial: 'FAKESERIAL0001', serial_source: 'device', typed_serial: null });
+  expect(serialInUse(fromDevice)).toEqual({ value: 'FAKESERIAL0001', source: 'device', readAt: momentText(read.device_serial_at) });
+  expect(momentText(read.device_serial_at)).toMatch(/^\d{2}\.12\.2026 \d{2}:\d{2}$/);
+  expect(draftOf(fromDevice).serial, 'the device value is never copied into the typed field').toBe('');
+  const typed = dev('recorder', 'nvr-1', { ...read, serial: 'FAKESERIAL-TYPED', serial_source: 'typed', typed_serial: 'FAKESERIAL-TYPED' });
+  expect(serialInUse(typed).source).toBe('typed');
+  expect(draftOf(typed).serial).toBe('FAKESERIAL-TYPED');
+  expect(serialInUse(dev('camera', 'c'))).toEqual({ value: '', source: 'none', readAt: '' });
+  expect(momentText('not a time')).toBe('');
+  // the demo store applies the same rule: clearing the typed serial falls back to the device's
+  const cam = demoSaveDevice('camera', 'cam-1', { installed_on: '2026-12-01', warranty_until: '2026-12-30', supplier_note: null, serial: null });
+  expect(cam.changed).toEqual(['serial']);
+  expect([cam.device.serial, cam.device.serial_source]).toEqual(['DEMO-CAM-0001', 'device']);
 });
 
 test('the settings dialog sends only what changed, and refuses a number out of range', () => {

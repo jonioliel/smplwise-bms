@@ -3,7 +3,7 @@
  *   GET  /reports/handover                     the screen's header (counts, readiness, register counts, settings, who may do what)
  *   GET  /reports/handover.pdf?copy=&lang=     the PDF (reports.handover; audited)
  *   PUT  /reports/handover/settings            the `handover.*` settings (system.configure; audited)
- *   GET  /equipment-register                   every known device and what was recorded for it (`serial` only for an editor)
+ *   GET  /equipment-register                   every known device and what was recorded for it (the serial fields only for an editor)
  *   PUT  /equipment-register/{kind}/{id}       one device's fields (system.configure; audited without the serial's value)
  * The pure helpers below are what tests/unit-site-handover-2640.spec.ts checks. Without a backend (the demo / design mode) the answers
  * come from api/handover-demo.ts.
@@ -55,7 +55,7 @@ export async function saveSettings(changes: HandoverSettings): Promise<HandoverS
   return put<HandoverSettingsAnswer>('reports/handover/settings', { changes });
 }
 
-/** The editable fields of one device (empty strings = not recorded). */
+/** The editable fields of one device (empty strings = not recorded). `serial` is the TYPED serial: it overrides the one the device reported. */
 export interface RegisterDraft {
   installed_on: string;
   warranty_until: string;
@@ -111,8 +111,14 @@ export function pageOf<T>(rows: readonly T[], page: number, per: number): { rows
 }
 
 export const draftOf = (d: RegisterDevice): RegisterDraft => ({
-  installed_on: d.installed_on ?? '', warranty_until: d.warranty_until ?? '', supplier_note: d.supplier_note ?? '', serial: d.serial ?? '',
+  installed_on: d.installed_on ?? '', warranty_until: d.warranty_until ?? '', supplier_note: d.supplier_note ?? '', serial: d.typed_serial ?? '',
 });
+
+/** The serial in use and where it came from (owner decision 2026-12-12: a typed serial wins over the one the device reported). */
+export function serialInUse(d: RegisterDevice): { value: string; source: 'typed' | 'device' | 'none'; readAt: string } {
+  const source = d.serial_source === 'typed' || d.serial_source === 'device' ? d.serial_source : 'none';
+  return { value: source === 'none' ? '' : (d.serial ?? ''), source, readAt: d.device_serial ? momentText(d.device_serial_at) : '' };
+}
 
 /** The body of PUT /equipment-register (empty = null). */
 export function registerBody(draft: RegisterDraft): Record<keyof RegisterDraft, string | null> {
@@ -155,6 +161,14 @@ export function changedSettings(before: HandoverSettings, draft: HandoverSetting
 }
 
 /** The local day `YYYY-MM-DD` as `DD.MM.YYYY` (the register's dates are local days; no time zone shift). */
+/** A UTC moment as the browser's local "dd.mm.yyyy hh:mm" ('' when missing or not a time). */
+export function momentText(iso: string | null | undefined): string {
+  const at = iso ? new Date(iso) : null;
+  if (!at || Number.isNaN(at.getTime())) return '';
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${two(at.getDate())}.${two(at.getMonth() + 1)}.${at.getFullYear()} ${two(at.getHours())}:${two(at.getMinutes())}`;
+}
+
 export function dayText(iso: string | null | undefined): string {
   if (!iso || !DAY.test(iso)) return '';
   return `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`;

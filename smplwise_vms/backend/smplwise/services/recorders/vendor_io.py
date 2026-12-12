@@ -42,7 +42,9 @@ def _registry_entry(enc: dict[str, Any]) -> dict[str, Any]:
 
 
 def discover(settings: Settings, recorder_id: str) -> tuple[dict[str, Any], list[nvr.DiscoveredChannel], dict[int, dict[str, Any]], str | None]:
-    """(device info {model, firmware}, channels, encodings {channel: {"main": entry, "sub": entry}}, encodings error code).
+    """(device info {model, firmware, serial}, channels, encodings {channel: {"main": entry, "sub": entry}}, encodings error code).
+    `serial` (GetDeviceInfo <sn>) is for the equipment register only (owner decision 2026-12-12, CR-024 section 7.4): the caller keeps
+    it there and never answers or logs it.
     Channel names come from the device (the live NVR's GetChannelList); no recording track ids (Provision playback is
     addressed by channel, CR-025 P3)."""
     from ...errors import ApiError
@@ -62,7 +64,7 @@ def discover(settings: Settings, recorder_id: str) -> tuple[dict[str, Any], list
             encodings[int(ch)] = by_role
     except ApiError as exc:
         error = exc.code
-    return {"model": info.get("model"), "firmware": info.get("firmware")}, channels, encodings, error
+    return {"model": info.get("model"), "firmware": info.get("firmware"), "serial": a.device_serial()}, channels, encodings, error
 
 
 class LiveSources:

@@ -133,6 +133,11 @@ def _time_doc(xml: str | bytes) -> dict[str, Any]:
     return parse_time_doc(xml)
 
 
+def _info_and_serial(xml: str | bytes) -> tuple[dict[str, Any], str | None]:
+    """GetDeviceInfo: the device info (never with the serial) and, apart from it, the serial for the equipment register."""
+    return px.parse_device_info(xml), px.parse_device_serial(xml)
+
+
 def clock_drift(facts: dict[str, Any], host_ts: float) -> float | None:
     """Device clock minus host clock, seconds: the device's wall clock read with the device's own POSIX rule (the rule that
     produced the digits; CR-025 P3), the IANA default zone when the rule is missing or unreadable. None when unreadable."""
@@ -283,6 +288,7 @@ class ProvisionIsrAdapter:
         self._settings = settings
         self._transport = transport  # tests: httpx.MockTransport(fake.handle)
         self._info: dict[str, Any] | None = None
+        self._serial: str | None = None  # GetDeviceInfo <sn>: kept OUT of `_info` (which health / kind / capabilities answer from)
         self._caps: dict[int, dict[str, Any]] = {}
 
     # ------------------------------------------------------------------------------------------ connection
@@ -546,7 +552,7 @@ class ProvisionIsrAdapter:
         )
     def device_info(self, *, refresh: bool = False) -> dict[str, Any]:
         if self._info is None or refresh:
-            self._info = self._xml("GetDeviceInfo", None, px.parse_device_info, timeout=HEALTH_TIMEOUT_S)
+            self._info, self._serial = self._xml("GetDeviceInfo", None, _info_and_serial, timeout=HEALTH_TIMEOUT_S)
             firmware = self._info.get("firmware")
             changed = False
             with _AUTH_LOCK:
@@ -559,6 +565,11 @@ class ProvisionIsrAdapter:
             if changed:
                 self.invalidate_support()  # PROVISION-V2-2590: another firmware may speak another API generation
         return self._info
+
+    def device_serial(self) -> str | None:
+        """The serial the last `device_info` read reported, for the equipment register only (owner decision 2026-12-12, CR-024 section
+        7.4: services/autosync stores it there). Never in an answer, a log line or the audit."""
+        return self._serial
 
     def kind(self) -> str:
         forced = str(self._extra.get("device_kind") or "").lower()

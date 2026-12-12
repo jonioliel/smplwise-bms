@@ -470,7 +470,10 @@ def build(conn: sqlite3.Connection, settings: Settings, *, lang: str, copy: str,
         "register": [], "issues": [],
     }
     if model["options"]["register"]:
-        model["register"] = [{k: v for k, v in r.items() if k != "serial" or serials} for r in (register_rows or []) if _has_entry(r)]
+        from .equipment_register import SERIAL_KEYS
+
+        shown = [{k: v for k, v in r.items() if k not in SERIAL_KEYS or (serials and k in ("serial", "serial_source"))} for r in (register_rows or [])]
+        model["register"] = [r for r in shown if _has_entry(r)]  # a row whose only entry is a serial this copy hides is not printed
     if model["options"]["issues"]:
         model["issues"] = issues(conn, ready, lang)
     model["counts"]["issues"] = len(model["issues"])

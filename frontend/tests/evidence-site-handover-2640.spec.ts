@@ -10,6 +10,8 @@ import { fileURLToPath } from 'node:url';
 // - the equipment register: a warranty ending soon is marked; the edit dialog refuses a warranty before the install date before any
 //   request, then saves (PUT /equipment-register/{kind}/{id}) and the row shows the new dates;
 // - the settings dialog sends only the changed key;
+// - the serial column says where each serial comes from: read from the device (with its time) or typed by hand (the typed one wins,
+//   owner decision 2026-12-12); the edit dialog shows what the device reported and edits only the typed override;
 // - a holder of the report right only (no system.configure): no edit button, no settings, no serial column.
 // What it does not prove: the server's rules and the PDF itself (tests/test_site_handover_2640.py), a real recorder (the lab / NMC check).
 //   SW_BASE_URL=http://127.0.0.1:4391/ npx playwright test tests/evidence-site-handover-2640.spec.ts --workers=1
@@ -19,6 +21,9 @@ const ADMIN = ['video.live', 'map.read', 'devices.read', 'events.read', 'system.
 const REPORTER = ['video.live', 'map.read', 'devices.read', 'reports.handover'];
 
 type Dev = Record<string, unknown> & { kind: string; device_id: string };
+const NO_SERIAL = { serial: null, serial_source: null, typed_serial: null, device_serial: null, device_serial_at: null };
+const READ = (serial: string) => ({ serial, serial_source: 'device', typed_serial: null, device_serial: serial, device_serial_at: '2026-12-12T08:00:00Z' });
+const SERIAL_KEYS = Object.keys(NO_SERIAL);
 
 class Mock {
   perms = ADMIN;
@@ -28,13 +33,13 @@ class Mock {
     'handover.include_register': true, 'handover.include_issues': true, 'handover.warranty_notice_days': 30,
   };
   devices: Dev[] = [
-    { kind: 'recorder', device_id: 'nvr-1', name: 'מקליט ראשי', model: 'NVR-16', firmware: 'V4.84', installed_on: '2026-12-01', warranty_until: '2028-11-30', supplier_note: 'ספק לדוגמה · חשבונית 1001', updated_at: '2026-12-01T10:00:00Z', warranty_days_left: 719, serial: 'DEMO-0001' },
-    { kind: 'recorder', device_id: 'nvr-2', name: 'מקליט חניון', model: null, firmware: null, installed_on: null, warranty_until: null, supplier_note: null, updated_at: null, warranty_days_left: null, serial: null },
-    { kind: 'camera', device_id: 'cam-1', name: 'כניסה ראשית', model: null, firmware: null, installed_on: '2026-12-01', warranty_until: '2026-12-31', supplier_note: null, updated_at: '2026-12-01T10:00:00Z', warranty_days_left: 19, serial: 'DEMO-CAM-1' },
+    { kind: 'recorder', device_id: 'nvr-1', name: 'מקליט ראשי', model: 'NVR-16', firmware: 'V4.84', installed_on: '2026-12-01', warranty_until: '2028-11-30', supplier_note: 'ספק לדוגמה · חשבונית 1001', updated_at: '2026-12-01T10:00:00Z', warranty_days_left: 719, ...READ('DEMO-0001') },
+    { kind: 'recorder', device_id: 'nvr-2', name: 'מקליט חניון', model: null, firmware: null, installed_on: null, warranty_until: null, supplier_note: null, updated_at: null, warranty_days_left: null, ...READ('DEMO-0002-DEV') },
+    { kind: 'camera', device_id: 'cam-1', name: 'כניסה ראשית', model: null, firmware: null, installed_on: '2026-12-01', warranty_until: '2026-12-31', supplier_note: null, updated_at: '2026-12-01T10:00:00Z', warranty_days_left: 19, ...READ('DEMO-CAM-0001'), serial: 'DEMO-CAM-1', serial_source: 'typed', typed_serial: 'DEMO-CAM-1' },
     ...['לובי', 'חניון תת-קרקעי', 'חצר אחורית', 'מחסן', 'גג', 'מעלית', 'חדר שרתים', 'שער אחורי'].map((name, i) => ({
-      kind: 'camera', device_id: `cam-${i + 2}`, name, model: null, firmware: null, installed_on: null, warranty_until: null, supplier_note: null, updated_at: null, warranty_days_left: null, serial: null,
+      kind: 'camera', device_id: `cam-${i + 2}`, name, model: null, firmware: null, installed_on: null, warranty_until: null, supplier_note: null, updated_at: null, warranty_days_left: null, ...NO_SERIAL,
     })),
-    { kind: 'station', device_id: 'st-1', name: 'עמדת כניסה', model: null, firmware: null, installed_on: null, warranty_until: null, supplier_note: null, updated_at: null, warranty_days_left: null, serial: null },
+    { kind: 'station', device_id: 'st-1', name: 'עמדת כניסה', model: null, firmware: null, installed_on: null, warranty_until: null, supplier_note: null, updated_at: null, warranty_days_left: null, ...NO_SERIAL },
   ];
   puts: { path: string; body: Record<string, unknown> }[] = [];
   pdfs: string[] = [];
@@ -56,8 +61,7 @@ class Mock {
   register() {
     const devices = this.devices.map((d) => {
       if (this.canConfigure) return d;
-      const { serial: _serial, ...rest } = d;
-      return rest;
+      return Object.fromEntries(Object.entries(d).filter(([k]) => !SERIAL_KEYS.includes(k)));
     });
     return { devices, today: '2026-12-12', warranty_notice_days: Number(this.settings['handover.warranty_notice_days']), can_edit: this.canConfigure };
   }
@@ -98,7 +102,9 @@ class Mock {
       const body = req.postDataJSON() as Record<string, unknown>;
       this.puts.push({ path: p, body });
       const d = this.devices.find((x) => x.kind === m[1] && x.device_id === m[2])!;
-      Object.assign(d, body, { updated_at: '2026-12-12T10:00:00Z' });
+      const typed = (body.serial as string | null) ?? null;
+      Object.assign(d, body, { updated_at: '2026-12-12T10:00:00Z', typed_serial: typed, serial: typed ?? d.device_serial ?? null,
+        serial_source: typed ? 'typed' : d.device_serial ? 'device' : null });
       if (typeof body.warranty_until === 'string') d.warranty_days_left = Math.round((Date.parse(`${body.warranty_until}T00:00:00Z`) - Date.parse('2026-12-12T00:00:00Z')) / 86400000);
       return json({ device: d, changed: Object.keys(body) });
     }
@@ -169,6 +175,11 @@ test.describe('SITE-HANDOVER-2640 handover report and equipment register', () =>
       await firstEdit.scrollIntoViewIfNeeded();
       await expect(firstEdit).toBeInViewport();
     }
+    if (!phone) { // the serial column (hidden on a phone): where each serial comes from
+      await expect(reg.locator('[data-register-row="recorder:nvr-1"] [data-serial-source="device"]')).toContainText('מהמכשיר · 12.12.2026');
+      await expect(reg.locator('[data-register-row="camera:cam-1"] [data-serial-source="typed"]')).toHaveText('הוקלד ידנית');
+      await expect(reg.locator('[data-register-row="camera:cam-1"]')).not.toContainText('DEMO-CAM-0001');
+    }
     await shot(page, `register-${info.project.name}`, reg);
 
     await reg.locator(phone ? '[data-register-row="recorder:nvr-2"]' : '[data-register-edit="recorder:nvr-2"]').click();
@@ -177,6 +188,8 @@ test.describe('SITE-HANDOVER-2640 handover report and equipment register', () =>
     await dialog.locator('[data-register-field="installed_on"]').fill('2026-12-10');
     await dialog.locator('[data-register-field="warranty_until"]').fill('2026-12-01');
     await dialog.locator('[data-register-field="supplier_note"]').fill('ספק החניון · חשבונית 2002');
+    await expect(dialog.locator('[data-register-field="serial"]')).toHaveValue(''); // the device's value is never copied into the typed field
+    await expect(dialog.locator('sw-field:has([data-register-field="serial"])')).toHaveAttribute('hint', /DEMO-0002-DEV/);
     await dialog.locator('[data-register-field="serial"]').fill('DEMO-0002');
     await dialog.locator('[data-register-save]').click();
     await expect(dialog.locator('[data-register-error]')).toHaveText('סוף האחריות לא יכול להיות לפני תאריך ההתקנה.');
@@ -191,6 +204,7 @@ test.describe('SITE-HANDOVER-2640 handover report and equipment register', () =>
     const row = reg.locator('sw-table [data-register-row="recorder:nvr-2"]');
     await expect(row).toContainText('10.12.2026');
     await expect(row).toContainText('09.12.2029');
+    if (!phone) await expect(row.locator('[data-serial-source="typed"]')).toHaveText('הוקלד ידנית');
     await shot(page, `register-saved-${info.project.name}`, reg);
   });
 
@@ -216,6 +230,7 @@ test.describe('SITE-HANDOVER-2640 handover report and equipment register', () =>
     await page.locator('system-handover [data-register-row="recorder:nvr-1"]').click(); // a row opens nothing without system.configure
     await expect(page.locator('system-handover [data-register-dialog]')).not.toHaveAttribute('open', '');
     await expect(page.locator('system-handover [data-handover-register]')).not.toContainText('DEMO-0001');
+    await expect(page.locator('system-handover [data-serial-source]')).toHaveCount(0);
     await expect(page.locator('system-handover [data-handover-register]')).toContainText('עריכת הפנקס פתוחה למי שמגדיר את המערכת.');
     await shot(page, `report-only-${info.project.name}`);
   });

@@ -16,7 +16,7 @@ import { ApiError, describeError } from '../api/client';
 import { isApi } from '../api/session';
 import {
   PHONE_ROWS, ROWS_PER_PAGE, SETTING_FIELDS, changedSettings, copyIncludes, dayText, downloadHandoverPdf, draftOf, draftProblem, loadRegister, loadSummary,
-  pageOf, saveDevice, saveSettings, visibleDevices, warrantyState,
+  pageOf, saveDevice, saveSettings, serialInUse, visibleDevices, warrantyState,
   type HandoverCopy, type HandoverLang, type HandoverSettings, type HandoverSummary, type RegisterDevice, type RegisterDraft, type RegisterFilter, type RegisterList,
 } from '../api/handover';
 import { hot, type HandoverKey } from '../i18n/handover';
@@ -408,7 +408,16 @@ export class SystemHandover extends LitElement {
       { key: 'supplier_note', label: hot('colSupplier'), kind: 'truncate', hideBelow: 'tablet', card: 'meta', render: (d) => d.supplier_note || hot('notRecorded') },
     ];
     if (canEdit) {
-      cols.push({ key: 'serial', label: hot('colSerial'), ltr: true, hideBelow: 'tablet', card: 'hide', render: (d) => d.serial || hot('notRecorded') });
+      // the serial in use, and (second line) where it came from: read from the device (with its time) or typed - the typed one wins
+      cols.push({
+        key: 'serial', label: hot('colSerial'), kind: 'truncate', hideBelow: 'tablet', card: 'hide', cellTitle: (d) => serialInUse(d).value, render: (d) => {
+          const s = serialInUse(d);
+          if (s.source === 'none') return hot('notRecorded');
+          // the day only here (the column stays narrow); the edit dialog says the full read time
+          const from = s.source === 'typed' ? hot('serialTyped') : s.readAt ? hot('serialFromDeviceAt', { at: s.readAt.slice(0, 10) }) : hot('serialFromDevice');
+          return html`<span class="t1" dir="ltr">${s.value}</span><span class="t2" data-serial-source=${s.source}>${from}</span>`;
+        },
+      });
       // an editor opens a row by tapping it (the phone's compact row has no button); the pencil keeps the action visible on wider screens
       cols.push({ key: 'actions', label: '', kind: 'actions', card: 'hide', render: (d) => html`<sw-button size="sm" variant="ghost" icon="edit" iconOnly label=${`${hot('edit')} · ${d.name}`} data-register-edit=${`${d.kind}:${d.device_id}`} @click=${(e: Event) => { e.stopPropagation(); this.openEdit(d); }}></sw-button>` });
     }
@@ -441,6 +450,12 @@ export class SystemHandover extends LitElement {
     </sw-card>`;
   }
 
+  /** The edit dialog's serial hint: what the device reported (and when) - the field is the typed override, empty = the device's. */
+  private serialHint(d: RegisterDevice | null): string {
+    if (!d?.device_serial) return hot('fSerialHint');
+    return hot('fSerialDeviceHint', { serial: d.device_serial, at: serialInUse(d).readAt || hot('notRecorded') });
+  }
+
   private renderEditDialog(): TemplateResult {
     const d = this.editing;
     const input = (key: keyof RegisterDraft, type: string, max: number) => html`<input type=${type} .value=${this.draft[key]} maxlength=${max} data-register-field=${key}
@@ -453,7 +468,7 @@ export class SystemHandover extends LitElement {
           <sw-field label=${hot('fWarranty')}>${input('warranty_until', 'date', 10)}</sw-field>
         </div>
         <sw-field label=${hot('fSupplier')} hint=${hot('fSupplierHint')}>${input('supplier_note', 'text', 200)}</sw-field>
-        <sw-field label=${hot('fSerial')} hint=${hot('fSerialHint')}>${input('serial', 'text', 64)}</sw-field>
+        <sw-field label=${hot('fSerial')} hint=${this.serialHint(d)}>${input('serial', 'text', 64)}</sw-field>
         ${this.editError ? html`<p class="err" role="alert" data-register-error>${this.editError}</p>` : nothing}
       </div>
       <div slot="footer" class="dfoot">

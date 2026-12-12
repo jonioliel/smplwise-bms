@@ -58,9 +58,13 @@ export interface RegisterDevice {
   updated_at: string | null;
   warranty_days_left: number | null;
   serial?: string | null;
+  serial_source?: string | null;
+  typed_serial?: string | null;
+  device_serial?: string | null;
+  device_serial_at?: string | null;
 }
 
-/** The equipment register: every known device and what was recorded for it (`serial` only for a caller who may edit). */
+/** The equipment register: every known device and what was recorded for it (the serial fields only for a caller who may edit). */
 export interface RegisterList {
   devices: RegisterDevice[];
   today: string;

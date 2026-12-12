@@ -5,10 +5,15 @@
 --   warranty_until  the last local day of the warranty, YYYY-MM-DD; NULL = not recorded (an orange health notice
 --                   `handover.warranty_notice_days` before it, services/health_report.py)
 --   supplier_note   supplier or invoice note, at most 200 characters (free text typed by the installer)
---   serial          the serial number TYPED by the installer, at most 64 characters. Private data: shown only to whoever may
---                   edit the register, printed in the handover PDF only when the copy's setting allows it, never written to the
---                   audit log (the audit row says only that it changed). Arx itself still never stores a serial it reads from a
---                   device (CR-024: those are hashed into device_fingerprint).
+--   serial          the serial number TYPED by the installer, at most 64 characters; when set it wins over device_serial
+--   device_serial   the serial Arx read from the device on its read-only discovery path (owner decision 2026-12-12, CR-024
+--                   section 7.4: Hikvision recorder deviceInfo, the camera behind a Hikvision channel, Provision GetDeviceInfo
+--                   <sn>), at most 128 characters; written by discovery only, never by a person
+--   device_serial_at  when the device last reported that value (refreshed at most hourly while unchanged)
+--   updated_at      when a person last changed the typed fields; NULL = nothing typed (a row may hold only device_serial)
+-- Both serials are private data: answered only to whoever may edit the register, printed in the handover PDF only when the copy's
+-- setting allows it, never logged and never written to the audit log (the audit row says only that the typed serial changed).
+-- device_fingerprint (CR-024) stays the keyed hash used for identity.
 -- Number 0234: the next free number on release/2631-all and on every open 2.64 branch (0233_system_note_keys.sql); renumber at the train
 -- if another branch took it - the file is guarded (db.GUARDED_MIGRATIONS): a database that recorded this number for another migration
 -- still gets the table at start-up (Database.ensure_migration_objects), whatever order the branches were installed in.
@@ -16,14 +21,16 @@
 -- forget the register).
 
 CREATE TABLE IF NOT EXISTS equipment_register (
-  device_kind    TEXT NOT NULL CHECK (device_kind IN ('camera', 'recorder', 'station')),
-  device_id      TEXT NOT NULL,
-  installed_on   TEXT,
-  warranty_until TEXT,
-  supplier_note  TEXT,
-  serial         TEXT,
-  updated_at     TEXT NOT NULL,
-  updated_by     TEXT,
+  device_kind      TEXT NOT NULL CHECK (device_kind IN ('camera', 'recorder', 'station')),
+  device_id        TEXT NOT NULL,
+  installed_on     TEXT,
+  warranty_until   TEXT,
+  supplier_note    TEXT,
+  serial           TEXT,
+  device_serial    TEXT,
+  device_serial_at TEXT,
+  updated_at       TEXT,
+  updated_by       TEXT,
   PRIMARY KEY (device_kind, device_id)
 );
 CREATE INDEX IF NOT EXISTS idx_equipment_register_warranty ON equipment_register(warranty_until);

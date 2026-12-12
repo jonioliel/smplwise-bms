@@ -65,11 +65,17 @@ class RegisterDevice(ExactModel):
     supplier_note: str | None
     updated_at: str | None
     warranty_days_left: Num | None
+    # the serial fields only for a caller who may edit the register (owner decision 2026-12-12, CR-024 section 7.4): `serial` is the
+    # one in use - typed wins over the device's; `serial_source` "typed" | "device" | null
     serial: str | None = None
+    serial_source: str | None = None
+    typed_serial: str | None = None
+    device_serial: str | None = None
+    device_serial_at: str | None = None
 
 
 class RegisterList(ExactModel):
-    """The equipment register: every known device and what was recorded for it (`serial` only for a caller who may edit)."""
+    """The equipment register: every known device and what was recorded for it (the serial fields only for a caller who may edit)."""
     devices: list[RegisterDevice]
     today: str
     warranty_notice_days: Num

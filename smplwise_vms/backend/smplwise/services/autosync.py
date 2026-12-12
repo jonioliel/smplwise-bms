@@ -143,6 +143,11 @@ def sync_cameras(settings: Settings, conn: sqlite3.Connection, actor: Any | None
                 enc_error = type(exc).__name__
     ensure_recorder(conn, model=info.get("model") or None, firmware=info.get("firmware") or None, recorder_id=rid)
     store_identity(conn, rid, device_identity(conn, info.get("model"), info.get("serial")))  # CR-024: which physical recorder this is
+    # owner decision 2026-12-12 (CR-024 section 7.4): the serial this read-only discovery already read is kept in the equipment register
+    # (no audit, never logged); a camera's below, by its row id
+    from .equipment_register import note_device_serial
+
+    note_device_serial(conn, "recorder", rid, info.get("serial"))
     _store_capabilities(conn, rs, rid)
     has_source_ref = _has_column(conn, "cameras", "source_ref")
     now = now_iso()
@@ -175,6 +180,7 @@ def sync_cameras(settings: Settings, conn: sqlite3.Connection, actor: Any | None
                     replaced += 1
                 conn.execute("UPDATE cameras SET source_ref = COALESCE(source_ref, ?), device_fingerprint = COALESCE(?, device_fingerprint) WHERE id = ?",
                              (source_ref, fp, existing["id"]))
+            note_device_serial(conn, "camera", existing["id"], getattr(ch, "device_serial", None))
             updated += 1
         else:
             cid = new_id()
@@ -186,6 +192,7 @@ def sync_cameras(settings: Settings, conn: sqlite3.Connection, actor: Any | None
                 conn.execute("UPDATE cameras SET source_ref = ?, device_fingerprint = ? WHERE id = ?", (source_ref, fp, cid))
             if getattr(ch, "frigate_enabled", True) is False:
                 conn.execute("UPDATE cameras SET enabled = 0 WHERE id = ?", (cid,))  # disabled in Frigate: the row is kept, disabled, with the reason in its capabilities
+            note_device_serial(conn, "camera", cid, getattr(ch, "device_serial", None))
             created += 1
     removed = 0
     if is_frigate and has_source_ref:  # a camera renamed / removed in Frigate's config: the old row stays (history) but is marked, never deleted

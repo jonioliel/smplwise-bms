@@ -11,12 +11,14 @@ const SETTINGS: Record<string, boolean | number | string> = {
 
 const dev = (kind: string, id: string, name: string, extra: Partial<RegisterDevice> = {}): RegisterDevice => ({
   kind, device_id: id, name, model: null, firmware: null, installed_on: null, warranty_until: null, supplier_note: null, updated_at: null,
-  warranty_days_left: null, serial: null, ...extra,
+  warranty_days_left: null, serial: null, serial_source: null, typed_serial: null, device_serial: null, device_serial_at: null, ...extra,
 });
+const fromDevice = (serial: string): Partial<RegisterDevice> => ({ serial, serial_source: 'device', device_serial: serial, device_serial_at: '2026-12-12T08:00:00Z' });
 
 const DEVICES: RegisterDevice[] = [
-  dev('recorder', 'nvr-1', 'מקליט ראשי', { model: 'NVR-16', installed_on: '2026-12-01', warranty_until: '2028-11-30', supplier_note: 'ספק לדוגמה · חשבונית 1001', updated_at: '2026-12-01T10:00:00Z', warranty_days_left: 718, serial: 'DEMO-0001' }),
-  dev('camera', 'cam-1', 'כניסה ראשית', { installed_on: '2026-12-01', warranty_until: '2026-12-30', updated_at: '2026-12-01T10:00:00Z', warranty_days_left: 18 }),
+  dev('recorder', 'nvr-1', 'מקליט ראשי', { model: 'NVR-16', installed_on: '2026-12-01', warranty_until: '2028-11-30', supplier_note: 'ספק לדוגמה · חשבונית 1001', updated_at: '2026-12-01T10:00:00Z', warranty_days_left: 718, ...fromDevice('DEMO-0001') }),
+  dev('camera', 'cam-1', 'כניסה ראשית', { installed_on: '2026-12-01', warranty_until: '2026-12-30', updated_at: '2026-12-01T10:00:00Z', warranty_days_left: 18,
+    ...fromDevice('DEMO-CAM-0001'), serial: 'DEMO-CAM-1-TYPED', serial_source: 'typed', typed_serial: 'DEMO-CAM-1-TYPED' }),
   dev('camera', 'cam-2', 'לובי'),
   dev('camera', 'cam-3', 'חניון'),
   dev('station', 'st-1', 'עמדת כניסה'),
@@ -39,7 +41,11 @@ export function demoSaveSettings(changes: Record<string, boolean | number | stri
 export function demoSaveDevice(kind: string, id: string, body: Record<string, string | null>): RegisterSaved {
   const d = DEVICES.find((x) => x.kind === kind && x.device_id === id);
   if (!d) throw new Error('unknown device');
-  const changed = (['installed_on', 'warranty_until', 'supplier_note', 'serial'] as const).filter((k) => (d[k] ?? null) !== body[k]);
-  Object.assign(d, body, { updated_at: '2026-12-12T10:00:00Z' });
+  const before: Record<string, string | null> = { installed_on: d.installed_on, warranty_until: d.warranty_until, supplier_note: d.supplier_note, serial: d.typed_serial ?? null };
+  const changed = ['installed_on', 'warranty_until', 'supplier_note', 'serial'].filter((k) => (before[k] ?? null) !== (body[k] ?? null));
+  const typed = body.serial ?? null;
+  Object.assign(d, { installed_on: body.installed_on ?? null, warranty_until: body.warranty_until ?? null, supplier_note: body.supplier_note ?? null }, {
+    typed_serial: typed, serial: typed ?? d.device_serial ?? null, serial_source: typed ? 'typed' : d.device_serial ? 'device' : null, updated_at: '2026-12-12T10:00:00Z',
+  });
   return { device: { ...d }, changed };
 }
