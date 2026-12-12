@@ -232,6 +232,7 @@ ROUTERS: tuple[Mount | Load | Step, ...] = (
     Mount("frigate_f2b", "frigate"),  # NN5 F2b: auto profile on alarm change, native exports / cases, manual events (classes off by default)
     Mount("frigate_config", "frigate"),  # FRGS: config schema, zones and camera settings (class `config`, off by default)
     Mount("nvr_write", "nvr"),
+    Mount("recorder_reboot", "nvr"),  # BULK-REBOOT-2631: reboot every camera of a recorder / the recorder (Hikvision, Provision-ISR)
     Mount("nvr_settings", "nvr"),  # CR-020 S1: read-only camera video settings
     Mount("nvr_privacy", "nvr"),  # NVRMASK-295: privacy-mask read / preview / guarded apply (off by default)
     Mount("mask_copy", "nvr"),  # MASKCOPY62-295: privacy-mask copy PLAN only, no device write (off by default)

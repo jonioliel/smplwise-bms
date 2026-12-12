@@ -67,6 +67,11 @@ EVENT_SESSION_COMMANDS = frozenset({"SetSubscribe", "SetRenew", "SetUnSubscribe"
 # Device writes (P2): only with nvr_extra.writes_enabled (owner approval per unit), only through write_stream_encoding /
 # configure_push, never retried. Reads used around them stay in READ_COMMANDS.
 WRITE_COMMANDS = frozenset({"SetVideoStreamConfig", "SetAlarmServerConfig"})
+# BULK-REBOOT-2631: the whole-device restart (v1 guide 8.3.1 "POST or GET /Reboot", v2 guide 8.2.1 "POST /Reboot", Channel ID: None -
+# the device itself, never a channel's camera; listed by the NMC units' GetSupportedAPIs). Sent only by reboot_device: writes switch on,
+# owner-approved route, once, never retried. NOT executed on a real unit yet (docs/changes/BULK-REBOOT-2631.md, NMC check).
+REBOOT_COMMANDS = frozenset({"Reboot"})
+REBOOT_TIMEOUT_S = 10.0
 
 XML_MAX_BYTES = 2_000_000
 SNAPSHOT_MAX_BYTES = 8_000_000
@@ -804,6 +809,36 @@ class ProvisionIsrAdapter:
         alarm-server page); polling it has no command. Unknown list (v1, or not answered) = False: the v1 path is unchanged."""
         apis = self.supported_apis()
         return apis is not None and not any(c in apis for c in ALARM_READS)
+
+    def reboot_listed_cached(self) -> bool | None:
+        """BULK-REBOOT-2631: from the cache only (no request) - True / False when this device's GetSupportedAPIs list is known (it
+        does / does not list `Reboot`), None when it was never read or the device answers no list (a v1 firmware: the v1 guide
+        documents Reboot for every device)."""
+        with _AUTH_LOCK:
+            hit = _SUPPORT.get(self.device_key)
+        if hit is None or hit[0] <= _monotonic() or hit[1] is None:
+            return None
+        return "Reboot" in hit[1]
+
+    def reboot_check(self) -> None:
+        """BULK-REBOOT-2631: everything before the restart request - refused (nothing sent) while the recorder's writes switch is off,
+        and when the device's own GetSupportedAPIs list is known and lacks Reboot; the credentials scheme is settled here too (a
+        read), so a failure in this step is never taken for a restart that may have happened."""
+        if not self.writes_enabled:
+            raise ApiError(409, "nvr_writes_off", "שינויים ב־NVR כבויים. אפשר להפעיל אותם בהגדרות החיבור של ה־NVR.",
+                           details={"op": "Reboot", "reason": "writes_disabled"})
+        apis = self.supported_apis()
+        if apis is not None and "Reboot" not in apis:
+            raise ApiError(409, "nvr_not_supported", "ה־NVR אינו תומך בבקשה הזו.", details={"op": "Reboot", "reason": "not_listed"})
+        self._auth()
+
+    def reboot_device(self, *, checked: bool = False) -> None:
+        """BULK-REBOOT-2631: restart the whole device (`POST /Reboot`, no channel, empty body) after `reboot_check`. Sent ONCE, never
+        retried; the device usually drops the link while it restarts, so a transport failure after the request left is an unknown
+        outcome for the caller (nvr_write.put_outcome_unknown), never a refusal. Every error of the request itself carries op Reboot."""
+        if not checked:
+            self.reboot_check()
+        self._xml("Reboot", None, allowed=REBOOT_COMMANDS, timeout=REBOOT_TIMEOUT_S)
 
     def push_only_known(self) -> bool | None:
         """push_only() from the cache only (no request): None when the API list was never read for this device (or it expired)."""

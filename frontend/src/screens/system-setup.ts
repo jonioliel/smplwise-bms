@@ -30,6 +30,7 @@ import { settingsStyles } from '../styles/settings';
 import '../components/nvr-connection-form';
 import '../components/nvr-recorders-card';
 import '../components/frigate-summary';
+import '../components/recorder-reboot-panel'; // BULK-REBOOT-2631: reboot every camera of a recorder / the recorder
 import '../components/sw-secrets-card'; // TKSECRETS2: הגדרות › חיבורים › סודות
 import '../components/sw-table';
 import type { TableColumn } from '../components/sw-table';
@@ -98,8 +99,6 @@ export class SystemSetup extends LitElement {
   @state() private sysMsg = '';
   @state() private sysBusy = false;
   @state() private ntpForm: { host: string; port: number; interval_min: number } | null = null;
-  @state() private rebootWord = '';
-  @state() private rebootOpen = false;
   @state() private changes: NvrChange[] = [];
   /** WisKey station RTSP accounts (0.1.109 API; this screen is the follow-up): the list is loaded only for a system
    * administrator; the form never holds a stored value, only what is being typed. */
@@ -291,6 +290,14 @@ export class SystemSetup extends LitElement {
     }
   }
 
+  /** BULK-REBOOT-2631 (owner request 11.12): "אתחול כל המצלמות" and "אתחול המקליט" of the selected recorder (Hikvision and Provision-ISR;
+   * components/recorder-reboot-panel.ts). Its own state read says what may be pressed and why not; a command refreshes the change list. */
+  private rebootSection() {
+    return html`${this.sectionHead('refresh', tr('הפעלה מחדש'))}
+      <recorder-reboot-panel recorder-id=${this.sysRecorder} recorder-name=${this.recorderName(this.sysRecorder)} data-nvr-reboot-panel
+        @recorder-reboot-changed=${() => void listNvrChanges(10).then((c) => (this.changes = c.changes)).catch(() => undefined)}></recorder-reboot-panel>`;
+  }
+
   private renderSystemCard() {
     const s = this.sys;
     const gb = (mb: number) => `${(mb / 1024).toFixed(0)} GB`;
@@ -305,7 +312,8 @@ export class SystemSetup extends LitElement {
       ${this.sysVendor === 'frigate'
         ? html`<frigate-summary recorder-id=${this.sysRecorder} data-nvr-system-frigate></frigate-summary>`
         : s && s.supported === false
-        ? html`<div class="hint" data-nvr-system-unsupported>${tr('פרטי השעון, הדיסקים והיציאות אינם זמינים עבור מקליט מסוג זה.')}</div>`
+        ? html`<div class="hint" data-nvr-system-unsupported>${tr('פרטי השעון, הדיסקים והיציאות אינם זמינים עבור מקליט מסוג זה.')}</div>
+          ${this.rebootSection()}`
         : html`${this.sysError ? html`<div class="msg err" role="alert" data-nvr-system-error><sw-icon name="warning" size=${13}></sw-icon>${this.sysError}</div>` : nothing}
       ${!s
         ? this.sysError ? nothing : html`<div class="hint">${tr('קורא את מצב המערכת מה־NVR…')}</div>`
@@ -349,20 +357,8 @@ export class SystemSetup extends LitElement {
                   : s.can.alarm ? html`<sw-button size="sm" icon="bell" ?disabled=${this.sysBusy || !o.enabled} data-nvr-pulse=${o.id} @click=${() => void this.pulse(o)}>${tr('הפעל (pulse)')}</sw-button>` : html`<span class="val">${o.enabled ? tr('פעיל') : tr('כבוי')}</span>`}
               </div>`)
             : html`<div class="hint">${tr('אין יציאות{v}.', { v: s.errors.outputs ? ` (${s.errors.outputs})` : '' })}</div>`}
-          ${this.sectionHead('refresh', tr('הפעלה מחדש'))}
-          ${s.can.reboot
-            ? html`<div class="actions"><sw-button size="sm" variant="danger" icon="refresh" ?disabled=${this.sysBusy} data-nvr-reboot @click=${() => { this.rebootWord = ''; this.rebootOpen = true; }}>${tr('הפעל מחדש את ה־NVR…')}</sw-button><span class="hint">${tr('1–2 דקות בלי לייב ובלי הקלטה')}</span></div>`
-            : s.writes_enabled === false
-            ? SystemSetup.writesOffHint('reboot')
-            : html`<div class="hint">${tr('הפעלה מחדש: הרשאה nvr.system.reboot (תפקיד מותאם).')}</div>`}
-          ${this.sysMsg ? SystemSetup.statusLine(this.sysMsg, this.sysOk, 'data-nvr-system-msg') : nothing}`}`}
-      ${this.rebootOpen
-        ? html`<sw-dialog open heading=${tr('הפעלה מחדש של ה־NVR')} subheading=${this.recorderName(this.sysRecorder) ? `${this.recorderName(this.sysRecorder)} · ${tr('במשך 1–2 דקות אין לייב ואין הקלטה')}` : tr('במשך 1–2 דקות אין לייב ואין הקלטה')} data-nvr-reboot-dialog @close=${() => (this.rebootOpen = false)}>
-            <div class="dlgtext">${tr('הקלד')} <b>RESTART</b> ${tr('כדי לאשר. הפעולה נרשמת באודיט עם שם המשתמש.')}</div>
-            <sw-field label=${tr('אישור')}><input data-ltr data-nvr-reboot-word .value=${this.rebootWord} @input=${(e: Event) => (this.rebootWord = (e.target as HTMLInputElement).value)} /></sw-field>
-            <div slot="footer"><sw-button variant="danger" ?disabled=${this.sysBusy || this.rebootWord.trim().toUpperCase() !== 'RESTART'} data-nvr-reboot-run @click=${() => { const w = this.rebootWord; const rid = this.sysRecorder; this.rebootOpen = false; void this.sysAction(tr('הפעלה מחדש'), () => nvrSystemApi(rid).rebootNvr(w), true); }}>${tr('הפעל מחדש')}</sw-button><sw-button variant="ghost" @click=${() => (this.rebootOpen = false)}>${tr('ביטול')}</sw-button></div>
-          </sw-dialog>`
-        : nothing}
+          ${this.sysMsg ? SystemSetup.statusLine(this.sysMsg, this.sysOk, 'data-nvr-system-msg') : nothing}
+          ${this.rebootSection()}`}`}
     </sw-card>`;
   }
 

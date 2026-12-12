@@ -77,10 +77,12 @@ def cooldown_left(conn: sqlite3.Connection, camera_id: str) -> int:
 
 
 def user_count(conn: sqlite3.Connection, user_id: str | None) -> int:
+    """Single reboots by this user in the window. BULK-REBOOT-2631: the rows of a bulk job (`batch_id`) are not counted - the bulk job
+    has its own limits (one job per recorder, the per-camera cooldown), and one bulk press must not lock the single button for 10 min."""
     if not user_id:
         return 0
-    return int(conn.execute("SELECT COUNT(*) FROM nvr_changes WHERE kind = ? AND actor_id = ? AND created_at >= ? AND status IN ('applied', 'failed', 'sending', 'unknown')",
-                            (KIND, user_id, _since(USER_WINDOW_S))).fetchone()[0])
+    return int(conn.execute("SELECT COUNT(*) FROM nvr_changes WHERE kind = ? AND actor_id = ? AND created_at >= ? AND status IN ('applied', 'failed', 'sending', 'unknown') "
+                            "AND batch_id IS NULL", (KIND, user_id, _since(USER_WINDOW_S))).fetchone()[0])
 
 
 def state(conn: sqlite3.Connection, settings: Settings, camera_id: str, *, permitted: bool) -> dict[str, Any]:
@@ -107,6 +109,13 @@ def _deny(conn: sqlite3.Connection, principal: Any, camera_id: str, code: str, s
 
 def _send(c: httpx.Client, path: str) -> tuple[bool, str, int]:
     """GET (the legacy request); one PUT only when the answer proves the GET was not executed. (ok, error code, http status)."""
+    ok, detail, status, _transport = _send_detail(c, path)
+    return ok, detail, status
+
+
+def _send_detail(c: httpx.Client, path: str) -> tuple[bool, str, int, str | None]:
+    """`_send` plus the transport failure's class name (None when the device answered). BULK-REBOOT-2631: the bulk job tells a read
+    time-out (the command left, no answer in time: `timeout`) from a dropped connection (`unknown`); both stay unknown outcomes."""
     method_used = "GET"
     try:
         r = c.get(path)
@@ -117,14 +126,15 @@ def _send(c: httpx.Client, path: str) -> tuple[bool, str, int]:
             code, sub = response_status(r.text)
     except httpx.HTTPError as exc:
         # FIX-VIDEO-2570 (second review, VD-02): no connection = nothing sent; any other transport failure came after the request left
-        return False, ("source_unavailable" if type(exc).__name__ in NOT_SENT_TRANSPORT_ERRORS else UNKNOWN), 0
+        name = type(exc).__name__
+        return False, ("source_unavailable" if name in NOT_SENT_TRANSPORT_ERRORS else UNKNOWN), 0, name
     if r.status_code == 200 and (code is None or code == 1):
-        return True, method_used, 200
+        return True, method_used, 200, None
     if r.status_code in (401, 403) and sub not in NOT_EXECUTED_SUB:
-        return False, "source_forbidden", r.status_code
+        return False, "source_forbidden", r.status_code, None
     if sub in NOT_EXECUTED_SUB or r.status_code == 405:
-        return False, "nvr_not_supported", r.status_code
-    return False, "nvr_rejected", r.status_code
+        return False, "nvr_not_supported", r.status_code, None
+    return False, "nvr_rejected", r.status_code, None
 
 
 UNKNOWN = "action_outcome_unknown"
@@ -159,6 +169,12 @@ def prepare(settings: Settings, conn: sqlite3.Connection, principal: Any, cam: A
                     recorder_id=settings.nvr_recorder_id)
     if confirm is not True:
         raise _deny(conn, principal, camera_id, "confirm_required", 422, "יש לאשר את ההפעלה מחדש של המצלמה.", request_id)
+    from . import bulk_reboot  # BULK-REBOOT-2631: the recorder's bulk job sends its own reboots; a single one beside it is refused
+
+    job_id = bulk_reboot.running_job_id(settings.nvr_recorder_id)
+    if job_id is not None:
+        raise _deny(conn, principal, camera_id, "bulk_reboot_running", 409, bulk_reboot.RUNNING_TEXT, request_id, job_id=job_id,
+                    recorder_id=settings.nvr_recorder_id)
     left = cooldown_left(conn, camera_id)
     if left > 0:
         raise _deny(conn, principal, camera_id, "rate_limited", 429, "המצלמה הופעלה מחדש לפני רגע. אפשר לנסות שוב בעוד כמה דקות.", request_id,
@@ -175,12 +191,18 @@ def prepare(settings: Settings, conn: sqlite3.Connection, principal: Any, cam: A
 
 def send(settings: Settings, path: str, *, client: httpx.Client | None = None) -> tuple[bool, str, int]:
     """The one device command (run outside the write lock). Never retried beyond the documented GET -> PUT method step."""
+    ok, detail, status, _transport = send_detail(settings, path, client=client)
+    return ok, detail, status
+
+
+def send_detail(settings: Settings, path: str, *, client: httpx.Client | None = None) -> tuple[bool, str, int, str | None]:
+    """`send` plus the transport failure's class name (BULK-REBOOT-2631; services/bulk_reboot.py)."""
     try:
         c = client or _client(settings)
     except ApiError as exc:  # NVR-less / disabled recorder / no credentials: nothing was sent
-        return False, exc.code, exc.status
+        return False, exc.code, exc.status, None
     try:
-        return _send(c, path)
+        return _send_detail(c, path)
     finally:
         if client is None:
             c.close()
