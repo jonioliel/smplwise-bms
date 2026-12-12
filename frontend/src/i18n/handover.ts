@@ -56,6 +56,12 @@ const he = {
   readinessCardLink: 'דוח מסירה (PDF) ופנקס ציוד ‹',
   disabledNote: '{n} מצלמות מושבתות לא ייכללו במסמך.',
 
+  // SITE-HANDOVER-TABS-2640: the settings row "מוכנות ומסירה" and its two tabs (the readiness, and this screen)
+  navRow: 'מוכנות ומסירה',
+  tabReadiness: 'מוכנות ההתקנה',
+  tabReadinessShort: 'מוכנות',
+  tabHandoverShort: 'מסירה',
+
   // the register
   registerTitle: 'פנקס ציוד',
   registerSub: 'תאריך התקנה, סוף אחריות, ספק או חשבונית ומספר סידורי לכל מקליט, מצלמה ועמדת אינטרקום.',

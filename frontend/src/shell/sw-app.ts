@@ -94,6 +94,7 @@ import { refreshWaterVisibility } from '../water/access'; // CR-WATER78: the wat
 import { refreshGeneratorVisibility } from '../generator/access'; // CR-031: the generator tab under תשתיות
 import { onTicketNames, setTicketNames } from '../tickets/naming'; // CR-038 D33: the tickets module's configurable name
 import { isTicketId } from '../tickets/ticket-id'; // ENTRY-DIET-2610: not tickets/model (its dictionaries stay out of the entry chunk)
+import { offeredReadinessTabs, readinessTabOf } from './readiness-route'; // SITE-HANDOVER-TABS-2640
 import { can, canNav, isApi, loadSession, onRemote, onSession, watchPermissions, type Session } from '../api/session';
 import { nvrLessHint } from '../api/camera-visibility'; // EVIDENCE-CAMERAS-2412: the no-NVR panel with cameras without a recorder
 import { SENSOR_LABEL } from '../api/presence'; // CR-027: the names of the sensors a required-sensors gate names
@@ -2973,7 +2974,11 @@ export class SwApp extends LitElement {
         if (s[1] === 'audit') return html`<system-audit></system-audit>`;
         if (s[1] === 'setup') return html`<system-setup></system-setup>`;
         if (s[1] === 'wizard') return html`<system-wizard></system-wizard>`;
-        if (s[1] === 'readiness') return html`<system-readiness></system-readiness>`; // הגדרות › מוכנות (CR-READY96)
+        // הגדרות › מוכנות ומסירה: the readiness (CR-READY96) and the handover (SITE-HANDOVER-2640) are the two tabs of one row (SITE-HANDOVER-TABS-2640)
+        if (s[1] === 'readiness') {
+          return readinessTabOf(r.params.get('tab'), offeredReadinessTabs(this.session.mode === 'api', canNav)) === 'handover'
+            ? html`<system-handover></system-handover>` : html`<system-readiness></system-readiness>`;
+        }
         if (s[1] === 'onboarding') return html`<system-onboarding></system-onboarding>`; // DOCS-ONBOARDING-2530: תחילת עבודה (T071)
         if (s[1] === 'wiskey-validation') return html`<system-wiskey-validation></system-wiskey-validation>`; // WISKEY-LIVE-VALIDATION-2390: הגדרות › בדיקת קבלה לעמדות
         if (s[1] === 'security') return html`<system-security .sub=${s[2] ?? ''} .panelId=${r.params.get('panel') ?? ''}></system-security>`;
@@ -2991,7 +2996,6 @@ export class SwApp extends LitElement {
         if (s[1] === 'fleet-report') return html`<system-fleet-report></system-fleet-report>`; // CR-FLEET215: דיווח בריאות
         if (s[1] === 'logs') return html`<system-live-logs></system-live-logs>`; // LIVE-LOGS-2610: יומן חי (system administrators)
         if (s[1] === 'unmapped') return html`<system-unmapped></system-unmapped>`; // UNMAPPED-2610: נמצא ולא ממופה
-        if (s[1] === 'handover') return html`<system-handover></system-handover>`; // SITE-HANDOVER-2640: מסירה ופנקס ציוד
         if (s[1] === 'intercom-installer') return html`<system-intercom-installer .view=${s[2] ?? ''}></system-intercom-installer>`; // WISKEY-INSTALLER-NATIVE-2400
         if (s[1] === 'intercom-operations') return html`<system-intercom-ops .view=${s[2] ?? ''}></system-intercom-ops>`; // WISKEY-OPS-VIEWS-2400: תפעול האינטרקום
         if (s[1] === 'messaging-accounts') return html`<system-messaging-accounts></system-messaging-accounts>`; // CR-038 S5a: ערוץ ההודעות

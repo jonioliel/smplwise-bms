@@ -621,6 +621,9 @@ export const INTERCOM_OPS_HREF = '#/system/intercom-operations';
 export const LIVE_LOGS_HREF = '#/system/logs'; // LIVE-LOGS-2610: הגדרות › יומן חי
 export const UNMAPPED_SETTINGS_HREF = '#/system/unmapped'; // UNMAPPED-2610: הגדרות › נמצא ולא ממופה
 export const HANDOVER_SETTINGS_HREF = '#/system/handover'; // SITE-HANDOVER-2640: הגדרות › מסירה (the handover PDF and the equipment register)
+/** SITE-HANDOVER-TABS-2640 (lead decision 13.12, owner rule 402): the handover is the second tab of the readiness row; `#/system/handover`
+ * (above: the settings tab that decides who is offered it) lands here (`legacyRedirect`). shell/readiness-route.ts picks the tab. */
+export const HANDOVER_TAB_HREF = '#/system/readiness?tab=handover';
 /** CR-017: the automations screen (the third tab of the home area: automations, scenes, scripts) and its settings page. */
 export const AUTOMATIONS_HREF = '#/devices/automations';
 export const AUTOMATIONS_SETTINGS_HREF = '#/system/automations';
@@ -1290,7 +1293,8 @@ export const AREA_TABS: Record<AreaId, TabItem[]> = {
     { id: 'logs', label: tr('יומן חי'), href: LIVE_LOGS_HREF },
     // UNMAPPED-2610: what the modules found that none uses yet, with "add as..." and "ignore" (system.configure at the installation)
     { id: 'unmapped', label: tr('נמצא ולא ממופה'), href: UNMAPPED_SETTINGS_HREF },
-    // SITE-HANDOVER-2640: the one-click handover PDF and the equipment register (reports.handover or system.configure at the installation)
+    // SITE-HANDOVER-2640: the one-click handover PDF and the equipment register (reports.handover or system.configure at the installation).
+    // SITE-HANDOVER-TABS-2640: drawn as the second tab of the readiness row (HANDOVER_TAB_HREF); this entry decides who is offered it
     { id: 'handover', get label() { return navHo('tab'); }, href: HANDOVER_SETTINGS_HREF },
   ],
 };
@@ -1327,6 +1331,7 @@ export function activeAreaTab(r: RouteState | null): string {
     case 'explore':
       return s[1] === 'buildings' || s[1] === 'floors' ? 'floors' : s[1] === 'presence' ? 'presence' : 'sites';
     case 'system':
+      if (s[1] === 'readiness' && r.params.get('tab') === 'handover') return 'handover'; // SITE-HANDOVER-TABS-2640: the readiness row's second tab
       return !s[1] || s[1] === 'diagnostics' ? 'general' : s[1];
     case 'wiskey':
       return wiskeyActiveTab(r);
@@ -1934,6 +1939,12 @@ export function legacyRedirect(r: RouteState | null, access?: LegacyAccess): str
   // (the intrusion alarm is #/security/alarm again since 0.1.147: a tab of the security area, and a page of הגדרות › אבטחה)
   // camera health left the live pages for the investigation
   if (r.mode === 'system' && s[1] === 'devices') return `/investigate/health${q}`;
+  // SITE-HANDOVER-TABS-2640: הגדרות › מסירה became the second tab of the readiness row; the old address (notes, documents) lands on it
+  if (r.mode === 'system' && s[1] === 'handover' && !s[2]) {
+    const rest = new URLSearchParams(r.params);
+    rest.set('tab', 'handover');
+    return `/system/readiness?${rest.toString()}`;
+  }
   // the alarm management was הגדרות › כללי › אזעקה (?tab=alarm)
   if (r.mode === 'system' && (!s[1] || s[1] === 'diagnostics') && r.params.get('tab') === 'alarm') {
     const rest = new URLSearchParams(r.params);

@@ -49,6 +49,10 @@ export const en = {
   readinessLink: 'To the readiness screen',
   readinessCardLink: 'Handover report (PDF) and equipment register ›',
   disabledNote: '{n} disabled cameras will not be in the document.',
+  navRow: 'Readiness and handover',
+  tabReadiness: 'Installation readiness',
+  tabReadinessShort: 'Readiness',
+  tabHandoverShort: 'Handover',
 
   registerTitle: 'Equipment register',
   registerSub: 'Install date, warranty end, supplier or invoice and serial number for every recorder, camera and intercom station.',

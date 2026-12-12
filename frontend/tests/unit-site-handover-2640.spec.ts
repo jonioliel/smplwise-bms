@@ -9,7 +9,10 @@ import {
   serialInUse, visibleDevices, warrantyState, type RegisterDevice, type RegisterDraft,
 } from '../src/api/handover';
 import { demoRegister, demoSaveDevice, demoSaveSettings, demoSummary } from '../src/api/handover-demo';
-import { AREA_TABS, HANDOVER_SETTINGS_HREF, INSTALLATION_ONLY_HREFS, TAB_PERMISSIONS } from '../src/shell/nav';
+import { AREA_TABS, HANDOVER_SETTINGS_HREF, HANDOVER_TAB_HREF, INSTALLATION_ONLY_HREFS, TAB_PERMISSIONS, activeAreaTab, legacyRedirect } from '../src/shell/nav';
+import { offeredReadinessTabs, readinessTabOf } from '../src/shell/readiness-route';
+import { SETTINGS_GROUPS, activeEntry, navActive, navTree, searchSettings, visibleGroups } from '../src/screens/system-index';
+import { parseRoute } from '../src/router';
 
 // SITE-HANDOVER-2640 (Node only): the handover screen's pure parts - what each copy prints (the server's settings rule), the warranty
 // chip, the register filters and pages, the edit draft (the server's validation, so a refusal is caught before the round trip), the
@@ -138,4 +141,79 @@ test('the shell: a settings tab for the report right or system.configure, instal
   expect(AREA_TABS.system.some((t) => t.id === 'handover' && t.href === HANDOVER_HREF)).toBe(true);
   expect(TAB_PERMISSIONS[HANDOVER_HREF]).toEqual(['reports.handover', 'system.configure']);
   expect(INSTALLATION_ONLY_HREFS.has(HANDOVER_HREF)).toBe(true);
+});
+
+// SITE-HANDOVER-TABS-2640 (lead decision 13.12, per owner rule 402: every settings group keeps room for 8 more rows): the handover report is
+// the second tab of ONE row, "מוכנות ומסירה", instead of a 10th row of "תחזוקה ואבחון"
+const SYS_ADMIN = (p: string) => p === 'system.configure' || p === 'reports.handover';
+const SITE_ADMIN = (p: string) => p === 'reports.handover'; // roles.json: site_admin holds the report right, not system.configure
+
+test('tabs: one settings row with two tabs; the group keeps 9 rows', () => {
+  const maint = SETTINGS_GROUPS.find((g) => g.id === 'maintenance')!;
+  const top = maint.entries.filter((e) => !e.sub);
+  expect(top).toHaveLength(9);
+  const row = top.find((e) => e.href === '#/system/readiness')!;
+  expect(row.label).toBe('מוכנות ומסירה');
+  expect(hot('navRow', undefined, 'en')).toBe('Readiness and handover');
+  expect(row.ownTabs).toBe(true);
+  expect(row.alsoTabs).toEqual(['handover']);
+  const sub = maint.entries.find((e) => e.href === HANDOVER_TAB_HREF)!;
+  expect([sub.sub, sub.tab, sub.label]).toEqual([true, 'handover', hot('title')]);
+  expect(maint.entries.indexOf(sub)).toBe(maint.entries.indexOf(row) + 1);
+  expect(maint.entries.some((e) => e.href === HANDOVER_HREF)).toBe(false); // the old address is no row of its own
+  for (const active of [null, ...maint.entries]) expect(navTree(maint, active).length).toBeLessThanOrEqual(9);
+  // either tab marks the row; the handover tab is its own deep link
+  expect(activeEntry(SETTINGS_GROUPS, parseRoute(HANDOVER_TAB_HREF))).toBe(sub);
+  expect(navActive(SETTINGS_GROUPS, sub)).toBe(row);
+  expect(activeEntry(SETTINGS_GROUPS, parseRoute('#/system/readiness'))).toBe(row);
+  // the search finds the register and the report under the row (Hebrew and English)
+  expect(searchSettings(SETTINGS_GROUPS, 'פנקס ציוד')[0]?.entry).toBe(sub);
+  expect(searchSettings(SETTINGS_GROUPS, 'equipment register').map((x) => x.entry)).toContain(sub);
+  expect(searchSettings(SETTINGS_GROUPS, 'מוכנות').map((x) => x.entry)).toContain(row);
+});
+
+test('tabs: who is offered which tab (system administrator both, site administrator the handover only, nobody nothing)', () => {
+  expect(offeredReadinessTabs(true, SYS_ADMIN)).toEqual(['readiness', 'handover']);
+  expect(offeredReadinessTabs(true, SITE_ADMIN)).toEqual(['handover']);
+  expect(offeredReadinessTabs(true, () => false)).toEqual([]);
+  expect(offeredReadinessTabs(false)).toEqual(['readiness', 'handover']); // the demo
+  expect(readinessTabOf(null, ['readiness', 'handover'])).toBe('readiness');
+  expect(readinessTabOf('handover', ['readiness', 'handover'])).toBe('handover');
+  expect(readinessTabOf('other', ['readiness', 'handover'])).toBe('readiness');
+  expect(readinessTabOf(null, ['handover'])).toBe('handover'); // the row opens on the one tab offered
+  expect(readinessTabOf('handover', ['readiness'])).toBe('readiness');
+  // the settings column offers the row to a site administrator too (through its handover tab), and nothing of it to nobody
+  const site = visibleGroups(true, SITE_ADMIN).flatMap((g) => g.entries).map((e) => e.href);
+  expect(site).toEqual(expect.arrayContaining(['#/system/readiness', HANDOVER_TAB_HREF]));
+  const none = visibleGroups(true, () => false).flatMap((g) => g.entries).map((e) => e.href);
+  expect(none).not.toContain('#/system/readiness');
+  expect(none).not.toContain(HANDOVER_TAB_HREF);
+});
+
+test('tabs: the old address lands on the handover tab, the query travels; the crumb names the tab', () => {
+  expect(HANDOVER_TAB_HREF).toBe('#/system/readiness?tab=handover');
+  expect(legacyRedirect(parseRoute('#/system/handover'))).toBe('/system/readiness?tab=handover');
+  expect(legacyRedirect(parseRoute('#/system/handover?copy=customer'))).toBe('/system/readiness?copy=customer&tab=handover');
+  expect(legacyRedirect(parseRoute(HANDOVER_TAB_HREF))).toBeNull();
+  expect(legacyRedirect(parseRoute('#/system/readiness'))).toBeNull();
+  expect(activeAreaTab(parseRoute(HANDOVER_TAB_HREF))).toBe('handover');
+  expect(activeAreaTab(parseRoute('#/system/readiness'))).toBe('readiness');
+});
+
+test('tabs: the shell routes the row by tab; both screens draw the strip; the readiness card links the tab', () => {
+  const SRC = path.join(HERE, '..', 'src');
+  const app = readFileSync(path.join(SRC, 'shell', 'sw-app.ts'), 'utf8');
+  expect(app).toMatch(/readinessTabOf\(r\.params\.get\('tab'\), offeredReadinessTabs\(this\.session\.mode === 'api', canNav\)\) === 'handover'/);
+  expect(app).not.toMatch(/s\[1\] === 'handover'\) return html/);
+  for (const [file, tab] of [['system-readiness.ts', 'readiness'], ['system-handover.ts', 'handover']] as const) {
+    const src = readFileSync(path.join(SRC, 'screens', file), 'utf8');
+    expect(src, file).toContain(`readinessTabStrip('${tab}', offered, this.phone.matches)`);
+    expect(src, file).toContain('readinessHeading(offered, ');
+  }
+  const ready = readFileSync(path.join(SRC, 'screens', 'system-readiness.ts'), 'utf8');
+  expect(ready).toContain('data-handover-report-link><a href=${HANDOVER_TAB_HREF}>');
+  expect(ready).not.toContain('href="#/system/handover"');
+  // the shell decides the tab without a dictionary (the words stay in the screens' chunks)
+  const route = readFileSync(path.join(SRC, 'shell', 'readiness-route.ts'), 'utf8');
+  expect(route).not.toMatch(/from '\.\.\/i18n/);
 });

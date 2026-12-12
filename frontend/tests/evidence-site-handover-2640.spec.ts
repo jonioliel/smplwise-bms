@@ -2,6 +2,7 @@ import { test, expect, type Locator, type Page, type Route } from '@playwright/t
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { demoReadiness } from '../src/api/readiness';
 
 // SITE-HANDOVER-2640 (docs/changes/SITE-HANDOVER-2640.md), a mocked backend (page.route on api/v1), desktop and phone:
 // - הגדרות › מסירה: the report card (what the PDF holds, the copy, the language, what this copy prints) and ONE download button that asks
@@ -13,6 +14,9 @@ import { fileURLToPath } from 'node:url';
 // - the serial column says where each serial comes from: read from the device (with its time) or typed by hand (the typed one wins,
 //   owner decision 2026-12-12); the edit dialog shows what the device reported and edits only the typed override;
 // - a holder of the report right only (no system.configure): no edit button, no settings, no serial column.
+// - SITE-HANDOVER-TABS-2640 (lead decision 13.12, owner rule 402): the report is the second tab of ONE settings row, "מוכנות ומסירה"
+//   (#/system/readiness?tab=handover): the strip on both tabs, the column keeps 9 rows in its group and marks the row on either tab, the
+//   old address lands on the tab, the search finds the register, a site administrator (the report right only) gets the one tab, no page scroll.
 // What it does not prove: the server's rules and the PDF itself (tests/test_site_handover_2640.py), a real recorder (the lab / NMC check).
 //   SW_BASE_URL=http://127.0.0.1:4391/ npx playwright test tests/evidence-site-handover-2640.spec.ts --workers=1
 
@@ -84,6 +88,7 @@ class Mock {
     if (p === 'health/summary') return json({ status: 'ok', level: 'ok', items: [], checked_at: '2026-12-12T10:00:00Z', version: 'test', banner_warnings: false });
     if (p === 'sites') return json({ sites: [], can_create_site: false });
     if (p === 'cameras') return json({ cameras: [], recorder: null, can_sync: false });
+    if (p === 'readiness') return json(demoReadiness()); // SITE-HANDOVER-TABS-2640: the row's first tab
     if (p === 'reports/handover') return json(this.summary());
     if (p === 'equipment-register') return json(this.register());
     if (p === 'reports/handover.pdf') {
@@ -114,7 +119,7 @@ class Mock {
 
 async function open(page: Page) {
   await page.goto('about:blank');
-  await page.goto('/?design=a#/system/handover');
+  await page.goto('/?design=a#/system/readiness?tab=handover'); // SITE-HANDOVER-TABS-2640: the readiness row's second tab
   await page.waitForSelector('sw-app');
   await expect(page.locator('system-handover [data-state="ready"]')).toBeVisible({ timeout: 20000 });
 }
@@ -233,5 +238,103 @@ test.describe('SITE-HANDOVER-2640 handover report and equipment register', () =>
     await expect(page.locator('system-handover [data-serial-source]')).toHaveCount(0);
     await expect(page.locator('system-handover [data-handover-register]')).toContainText('עריכת הפנקס פתוחה למי שמגדיר את המערכת.');
     await shot(page, `report-only-${info.project.name}`);
+  });
+});
+
+// SITE-HANDOVER-TABS-2640 (lead decision 13.12, per owner rule 402: every settings group keeps room for 8 more rows)
+const TABS = 'sw-app [data-readiness-tabs]';
+const COLUMN = 'sw-app system-nav';
+
+/** Overflow of the document and of the shell's scroller (the control-screen rule: neither scrolls). */
+async function overflow(page: Page) {
+  return page.evaluate(() => {
+    const doc = document.scrollingElement as HTMLElement;
+    const main = document.querySelector('sw-app')?.shadowRoot?.querySelector('main') as HTMLElement | null;
+    return { docY: doc.scrollHeight - doc.clientHeight, docX: doc.scrollWidth - doc.clientWidth, mainY: main ? main.scrollHeight - main.clientHeight : 0 };
+  });
+}
+
+test.describe('SITE-HANDOVER-TABS-2640 one settings row, two tabs', () => {
+  let mock: Mock;
+
+  test.beforeEach(async ({ page }) => {
+    mock = new Mock();
+    await page.route('**/api/v1/**', (r) => mock.handle(r));
+  });
+
+  test('the readiness tab and the handover tab: one strip, one row, no page scroll', async ({ page }, info) => {
+    const phone = info.project.name === 'mobile';
+    await page.goto('about:blank');
+    await page.goto('/?design=a#/system/readiness');
+    await expect(page.locator('sw-app system-readiness [data-readiness]')).toBeVisible({ timeout: 20000 });
+    const tabs = page.locator(TABS);
+    await expect(tabs).toBeVisible();
+    await expect(page.locator('sw-app system-readiness sw-page')).toHaveAttribute('heading', 'מוכנות ומסירה');
+    await expect(tabs.locator('[data-readiness-tab]')).toHaveCount(2);
+    await expect(tabs.locator('[data-readiness-tab="readiness"]')).toHaveAttribute('aria-selected', 'true');
+    await expect(tabs.locator('[data-readiness-tab="readiness"]')).toContainText(phone ? 'מוכנות' : 'מוכנות ההתקנה');
+    await expect(tabs.locator('[data-readiness-tab="handover"]')).toContainText(phone ? 'מסירה' : 'דוח מסירה ופנקס ציוד');
+    if (!phone) {
+      // the column: the "תחזוקה ואבחון" group keeps 9 rows, the row is "מוכנות ומסירה" and is the current page; the tab is no row of its own
+      const grp = page.locator(`${COLUMN} [data-settings-group="maintenance"]`);
+      await expect(grp.locator('a')).toHaveCount(9);
+      await expect(grp.locator('a[data-settings-link="#/system/readiness"]')).toHaveAttribute('aria-current', 'page');
+      await expect(grp.locator('a[data-settings-link="#/system/readiness"]')).toContainText('מוכנות ומסירה');
+      await expect(grp.locator('a[data-settings-link="#/system/readiness?tab=handover"]')).toHaveCount(0);
+    }
+    const o1 = await overflow(page);
+    expect(o1.docY, 'the readiness tab: the document does not scroll').toBeLessThanOrEqual(0);
+    expect(o1.mainY, 'the readiness tab: the shell does not scroll').toBeLessThanOrEqual(0);
+    expect(o1.docX).toBeLessThanOrEqual(0);
+    await page.screenshot({ path: path.join(EVIDENCE, `tabs-readiness-${info.project.name}.png`) });
+
+    await tabs.locator('[data-readiness-tab="handover"]').click();
+    await expect(page).toHaveURL(/#\/system\/readiness\?tab=handover$/);
+    await expect(page.locator('system-handover [data-state="ready"]')).toBeVisible({ timeout: 20000 });
+    await expect(page.locator(TABS).locator('[data-readiness-tab="handover"]')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('sw-app system-handover sw-page')).toHaveAttribute('heading', 'מוכנות ומסירה');
+    if (!phone) await expect(page.locator(`${COLUMN} [data-settings-group="maintenance"] a[data-settings-link="#/system/readiness"]`)).toHaveAttribute('aria-current', 'page');
+    const o2 = await overflow(page);
+    test.info().annotations.push({ type: 'overflow', description: `readiness ${JSON.stringify(o1)}; handover ${JSON.stringify(o2)}` });
+    if (!phone) { // the phone stacks the register under the report card (the row's approved layout, unchanged here)
+      expect(o2.docY, 'the handover tab: the document does not scroll').toBeLessThanOrEqual(0);
+      expect(o2.mainY, 'the handover tab: the shell does not scroll').toBeLessThanOrEqual(0);
+    }
+    expect(o2.docX).toBeLessThanOrEqual(0);
+    await page.screenshot({ path: path.join(EVIDENCE, `tabs-handover-${info.project.name}.png`) });
+  });
+
+  test('the old address lands on the handover tab; the search finds the register under the row', async ({ page }, info) => {
+    await page.goto('about:blank');
+    await page.goto('/?design=a#/system/handover');
+    await expect(page).toHaveURL(/#\/system\/readiness\?tab=handover$/, { timeout: 20000 });
+    await expect(page.locator('system-handover [data-state="ready"]')).toBeVisible({ timeout: 20000 });
+    await expect(page.locator(TABS).locator('[data-readiness-tab="handover"]')).toHaveAttribute('aria-selected', 'true');
+    test.skip(info.project.name === 'mobile', 'the settings column and its search are a desktop column');
+    await page.goto('/?design=a#/system/diagnostics');
+    const search = page.locator(`${COLUMN} [data-settings-search]`);
+    await search.fill('פנקס ציוד');
+    const first = page.locator(`${COLUMN} [data-settings-results] a`).first();
+    await expect(first).toHaveAttribute('data-settings-link', '#/system/readiness?tab=handover');
+    await page.screenshot({ path: path.join(EVIDENCE, `tabs-search-${info.project.name}.png`) });
+    await first.click();
+    await expect(page).toHaveURL(/#\/system\/readiness\?tab=handover$/);
+    await expect(page.locator('system-handover [data-state="ready"]')).toBeVisible({ timeout: 20000 });
+  });
+
+  test('a site administrator (the report right, not system.configure): the row opens on the one tab, no strip', async ({ page }, info) => {
+    mock.perms = REPORTER;
+    await page.goto('about:blank');
+    await page.goto('/?design=a#/system/readiness');
+    await expect(page.locator('system-handover [data-state="ready"]')).toBeVisible({ timeout: 20000 });
+    await expect(page.locator(TABS)).toHaveCount(0);
+    await expect(page.locator('sw-app system-handover sw-page')).toHaveAttribute('heading', 'דוח מסירה ופנקס ציוד');
+    expect(mock.puts).toHaveLength(0);
+    if (info.project.name !== 'mobile') {
+      const grp = page.locator(`${COLUMN} [data-settings-group="maintenance"]`);
+      await expect(grp.locator('a[data-settings-link="#/system/readiness"]')).toContainText('מוכנות ומסירה');
+      await expect(grp.locator('a[data-settings-link="#/system/readiness"]')).toHaveAttribute('aria-current', 'page');
+    }
+    await page.screenshot({ path: path.join(EVIDENCE, `tabs-report-only-${info.project.name}.png`) });
   });
 });
