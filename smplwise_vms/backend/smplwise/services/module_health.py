@@ -51,7 +51,7 @@ MODULES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("video", ("nvr", "go2rtc", "video_webrtc", "video_colour", "discovery", "thumbnails", "exports", "sessions")),
     ("events", ("events_ingest", "events_derive")),
     ("home", ("ha_sync", "bridge")),
-    ("access", ()),
+    ("access", ("wiskey_requirements",)),
     ("notifications", ()),
     ("energy", ()),
     ("generator", ()),

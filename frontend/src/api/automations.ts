@@ -264,8 +264,8 @@ export const REVIEW_LABEL: Record<ReviewIssue, string> = {
   owner_lost_rights: tr('ליוצר אין עוד הרשאה'), masked_values: tr('ערכים חסויים'), delegated_write: tr('נשמרה בהאצלה'), not_loaded: tr('לא נטענה'),
 };
 /** HA 2026.10 compatibility scan (§3.1 row 24, `GET /automations/compat`, `system.configure`): read-only over the mirror. */
-type CompatCode = 'state_for_attribute' | 'state_for_list' | 'state_for_input_helper' | 'admin_only_service';
-interface CompatIssue { code: CompatCode; path: string; service?: string }
+type CompatCode = 'state_for_attribute' | 'state_for_list' | 'state_for_input_helper' | 'admin_only_service' | 'trigger_behavior_legacy';
+interface CompatIssue { code: CompatCode; path: string; service?: string; behavior?: string }
 interface CompatItem { kind: ItemKind; id: string; entity_id: string | null; name: string; source: string; issues: CompatIssue[] }
 export interface CompatScan { scanned: number; mirror_seen_at: string | null; counts: Record<CompatCode, number>; items: CompatItem[]; truncated: boolean }
 export const COMPAT_LABEL: Record<CompatCode, string> = {
@@ -273,6 +273,7 @@ export const COMPAT_LABEL: Record<CompatCode, string> = {
   state_for_list: tr('"במשך" עם כמה מצבים'),
   state_for_input_helper: tr('"במשך" עם מצב מעזר קלט'),
   admin_only_service: tr('הפעלה ידנית למנהל בלבד'),
+  trigger_behavior_legacy: tr('התנהגות טריגר ישנה'),
 };
 /** What a create / replace / code-save answers (§3.2): 200/201 `{item, op_id}`, 202 `{status: "not_loaded"}`. */
 export type WriteResult = { item: ItemDetail; op_id: string; status?: undefined } | { status: 'not_loaded'; op_id: string; item?: ItemDetail };
