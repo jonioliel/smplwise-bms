@@ -142,6 +142,7 @@ export interface EnergyBill {
   void: EnergyBillVoid | null;
   actions: ("correct" | "delete" | "issue" | "paid" | "pdf" | "recalculate" | "sent" | "void")[];
   pdf: EnergyBillPdf;
+  notes: EnergyNote[];
 }
 
 export interface EnergyBillActor {
@@ -604,10 +605,17 @@ export interface EnergyNextNumber {
   customer_number: string;
 }
 
-/** A note of a computation (a meter that did not report, an opening reading ...); the extra keys depend on the code. */
+/**
+ * A note of a computation (a meter that did not report, an opening reading ...): `text_he` as the snapshot stores it (the bill
+ * paper and the PDF print it) and - I18N-SYSNOTES-2631 (services/energy_billing.note_texts) - `text`, the note in the reader's language
+ * (a Hebrew reader: the same text). `meter_id` / `at` when the note has them.
+ */
 export interface EnergyNote {
   code: string;
   text_he: string;
+  text?: string;
+  meter_id?: string;
+  at?: string;
 }
 
 export interface EnergyNumbering {
@@ -1028,6 +1036,7 @@ export interface WaterBill {
   void: WaterBillVoid | null;
   actions: ("correct" | "delete" | "issue" | "paid" | "recalculate" | "sent" | "void")[];
   pdf: WaterBillPdf;
+  notes: EnergyNote[];
 }
 
 export interface WaterBillEvent {

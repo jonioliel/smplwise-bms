@@ -170,7 +170,9 @@ export class ElecBillPage extends ElecBase {
     // i18n-keep: the bill document is issued in Hebrew (the watermark text is compared in elec-bill-paper)
     const wm = b.state === 'draft' ? 'טיוטה' : b.state === 'void' ? 'בוטל' : '';
     const actions = html`${b.actions.map((a) => this.btn(a, b))}`;
-    const warnings = b.state === 'draft' ? s.notes.filter((x) => x.code === 'meter_not_reporting' || x.code === 'carried_in') : [];
+    // I18N-SYSNOTES-2631: the bill's `notes` carry `text` in the reader's language; the paper below keeps the sealed Hebrew (like the PDF)
+    const notes: { code: string; text_he: string; text?: string }[] = b.notes ?? s.notes;
+    const warnings = b.state === 'draft' ? notes.filter((x) => x.code === 'meter_not_reporting' || x.code === 'carried_in') : [];
     const side = html`<div class="card"><div class="hd"><b class="h3">${tr('פרטים')}</b></div><dl class="kv" data-bill-details>
         <dt>${tr('חשבון')}</dt><dd><a class="lnk" href=${href.account(b.account_id)}>${b.account_name}</a></dd><dt>${tr('לקוח')}</dt><dd>${b.customer.name}</dd>
         <dt>${tr('תקופה')}</dt><dd>${n(fmtDate(b.period.from))} - ${n(fmtDate(b.period.to))}</dd>
@@ -189,7 +191,7 @@ export class ElecBillPage extends ElecBase {
       ${this.phone ? html`<div class="row" data-actions>${actions}</div>` : nothing}
       ${this.pdfNotice(b)}
       ${b.state === 'void' && b.void ? alertBox('err', html`<b>${tr('בוטל:')}</b> ${b.void.reason}`) : nothing}
-      ${warnings.map((x) => alertBox('warn', x.text_he))}
+      ${warnings.map((x) => alertBox('warn', x.text ?? x.text_he))}
       <div class="cols side-l"><div style="min-inline-size:0"><elec-bill-paper .snapshot=${s} watermark=${wm} .hash=${(b.snapshot_sha256 ?? '').slice(0, 12).replace(/(.{4})/g, '$1 ').trim()} .logo=${this.logoSrc()}></elec-bill-paper></div><div class="col">${side}</div></div>
       ${this.daily && s.tou ? this.dailyTable(s.tou) : nothing}
       ${this.dialogs(b)}

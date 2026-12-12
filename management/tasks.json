@@ -38736,6 +38736,46 @@
     "actual_cost_usd": null
   },
   {
+    "id": "I18N-SYSNOTES-2631",
+    "title": "Remaining system notes translation: door answers, bill notes, answer-time notes",
+    "epic": "UX",
+    "phase": "V1",
+    "dependencies": [
+      "I18N-SYSNOTES-2630"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "The remaining system notes in the reader's language, as scoped in the change note docs/changes/I18N-SYSNOTES-2631.md: the AKUVOX-UNLOCK door answer notes, the bill notes (stored as text_he + text_i18n in the sealed snapshot, shown per reader outside it) and the notes computed per request; ratchet 46 -> 15. Target: the next train after 2.63.0."
+    ],
+    "requirement_ids": [
+      "R-I18N-SYSNOTES-2631-1"
+    ],
+    "test_ids": [
+      "AT-I18N-SYSNOTES-2631-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/I18N-SYSNOTES-2631 (cut from release/2630-all at 4f964ee0a), change note docs/changes/I18N-SYSNOTES-2631.md, tests (test_i18n_sysnotes_2630 extended, test_akuvox_unlock_2621, test_energy_billing_api, test_correlation), ratchet docs/i18n/SYSNOTES_RATCHET.json 46 -> 15"
+    ],
+    "evidence": [
+      "2026-12-11: implemented on pilot/I18N-SYSNOTES-2631 (head b00a950e3); PC test results in the change note section 3. Not merged into any release branch; no tag. Acceptance test NOT_RUN as a catalog record (the runner gate is the proof)."
+    ],
+    "owner": null,
+    "commit": "b00a950e3",
+    "actual_cost_usd": null
+  },
+  {
     "id": "RECORDER-ALERT-LINK-2630",
     "title": "Recorder alert link (2.63.0 row)",
     "epic": "NVR",

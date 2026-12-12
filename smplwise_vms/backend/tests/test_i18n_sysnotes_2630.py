@@ -320,6 +320,165 @@ def test_notification_note_params_in_the_readers_language():
     assert "טקסט אחר" in notify_policy.render("recorder.disk", folded, "en")[1]
 
 
+# ---------------------------------------------------------------- I18N-SYSNOTES-2631: a door opening's answer
+
+
+def test_the_door_answer_notes_keep_their_hebrew_and_have_english():
+    from smplwise.services import intercom_sync
+
+    old = {  # the literals of AKUVOX-UNLOCK-2621 (services/intercom_sync.RELEASE_NOTES) and of the devices tile's answer
+        "received": "WisKey קיבל את הפקודה. זה אינו אישור שהדלת נפתחה בפועל.",
+        "accepted": "הפקודה התקבלה בעמדה. זה אינו אישור שהדלת נפתחה בפועל.",
+        "completed": "הפקודה התקבלה בעמדה והושלמה: מצב הממסר נקרא לפני הפעימה ואחריה, והממסר חזר למצבו ההתחלתי. זה אינו אישור שהדלת נפתחה בפועל.",
+    }
+    assert set(intercom_sync.RELEASE_NOTES) == set(old)
+    for level, text in old.items():
+        m = intercom_sync.RELEASE_NOTES[level]
+        assert isinstance(m, Msg) and m == text and m.render("he") == text and type(m.render("he")) is str, level
+        en = m.render("en")
+        assert en.endswith("This is not a confirmation that the door actually opened.") and en.count("opened") == 1, en
+    assert intercom_sync.RELEASE_NOTES["completed"].render("en").startswith("The station accepted the command and it completed")
+    assert intercom_sync.release_note({"accepted": True}).render("en").startswith("The station accepted the command.")
+    assert note("door.tile_sent") == "נשלח. זה אינו אישור שהדלת נפתחה בפועל." and note("door.tile_sent").render("en").startswith("Sent.")
+
+
+# ---------------------------------------------------------------- I18N-SYSNOTES-2631: a bill's notes
+
+
+def test_the_bill_notes_keep_the_old_hebrew_bytes():
+    import datetime as dt
+    from types import SimpleNamespace
+
+    from smplwise.services import energy_billing as eb
+
+    name, at, tz = "לוח ראשי", dt.datetime(2026, 9, 25, 21, tzinfo=dt.timezone.utc), "Asia/Jerusalem"
+    local = eb._fmt_local(at, tz)
+    assert local == "26.09.2026 00:00"
+    # the f-strings energy_billing / water_billing wrote before, against the catalogue notes (and the shared producers)
+    assert eb.not_reporting_note("m1", name, at, tz)["text_he"] == f"המונה {name} לא מדווח {f'מאז {local}'}. הצריכה שלאחר מכן תחויב בחיוב הבא."
+    assert eb.not_reporting_note("m1", name, None, tz)["text_he"] == f"המונה {name} לא מדווח {'מעולם'}. הצריכה שלאחר מכן תחויב בחיוב הבא."
+    assert eb.first_reading_note("m1", name, at, tz)["text_he"] == f"קריאת הפתיחה של המונה {name} היא הקריאה הראשונה שנקלטה במערכת, ב-{local}. צריכה שלפניה לא נמדדה ולא חויבה."
+    assert eb.manual_reading_note("m1", name, at, tz)["text_he"] == f"כולל קריאה ידנית של המונה {name} מ-{local}."
+    pieces = [SimpleNamespace(start=dt.date(2026, 9, 1)), SimpleNamespace(start=dt.date(2026, 9, 15)), SimpleNamespace(start=dt.date(2026, 9, 20))]
+    assert eb.period_split_note(pieces)["text_he"] == "התקופה פוצלה ב-" + ", ".join(["15.09.2026", "20.09.2026"]) + " בגלל שינוי מחיר או שיעור מע״מ."
+    pruned = eb.pruned_note("m1", name)
+    assert pruned["text_he"] == f"הקריאות הגולמיות של המונה {name} מתקופה זו כבר לא נשמרות במערכת, ולכן קריאת הפתיחה לא מוצגת. הצריכה מחושבת מנתוני רבע השעה שנמדדו."
+    assert pruned["text_en"] == f"The raw readings of meter {name} for this period are no longer kept, so the opening reading is not shown. The consumption is calculated from the measured quarter-hour data."
+    old = {
+        note("bill.opening_unknown", name=name): f"קריאת הפתיחה של המונה {name} לא נקלטה. מנהל יכול להזין אותה ידנית; עד אז החיוב כולל רק צריכה שנמדדה.",
+        note("bill.reading_difference", name=name, usage="13.85", delta="13.90"): f"הצריכה של המונה {name} ({'13.85'} קוט״ש) שונה מהפרש הקריאות ({'13.90'} קוט״ש) בגלל כיול או קריאה ידנית. החיוב לפי הצריכה שנמדדה.",
+        note("bill.calibrated", name=name, day="16.09.2026", factor="1.1"): f"קריאות המונה {name} מכוילות לפי המונה הפיזי מ-{'16.09.2026'} (מקדם {'1.1'}).",
+        note("bill.carried_in_kwh", amount="50.00", name=name): f"כולל {'50.00'} קוט״ש של {name} מתקופה קודמת שדווחו באיחור.",
+        note("bill.carried_in_m3", amount="1.250", name=name): f"כולל {'1.250'} מ״ק של {name} מתקופה קודמת שדווחו באיחור.",
+        note("bill.meter_reset", name=name, at=local): f"כולל איפוס מונה {name} ב-{local}.",
+        note("bill.meter_reset_or_replaced", name=name, at=local): f"כולל איפוס או החלפה של המונה {name} ב-{local}.",
+        note("bill.allocated_by_time", name=name, start=local, end=local): f"הצריכה של {name} בין {local} ל-{local} חולקה לפי זמן בגבול התקופה.",
+        note("bill.tou_spread_gap", name=name, start=local, end=local): f"המונה {name} לא דיווח בין {local} ל-{local}; הצריכה בזמן זה חולקה לפי זמן בין פסי התעריף.",
+        note("bill.tou_spread_gap_more", count=3): f"ועוד {3} פערי דיווח שהצריכה בהם חולקה לפי זמן.",
+        note("bill.pdf_readings"): "הקריאות הן קריאות מונה מצטברות שנמדדו בפועל; הצריכה של כל מונה היא קריאת הסוף פחות קריאת הפתיחה.",
+        note("bill.pdf_previous", kwh="701.10"): f"צריכה בתקופה הקודמת: {'701.10'} קוט״ש.",
+    }
+    for m, text in old.items():
+        assert m == text and isinstance(m, Msg), m.key
+        assert not HEB.search(m.render("en").replace(name, "")), m.key
+    # the special days: a day's own name is data, a day without one is named by its kind (energy_calendar.KIND_HE)
+    from smplwise.i18n import cat
+    from smplwise.services import energy_calendar as ecal
+
+    items = sysnote.notes_join(", ", [cat("03.10.2026", " ", "שמיני עצרת"), cat("02.10.2026", " ", note("bill.day_kind.holiday_eve"))])
+    old_items = ", ".join(["03.10.2026 שמיני עצרת", f"02.10.2026 {ecal.KIND_HE['holiday_eve']}"])
+    assert note("bill.tou_special_days", items=items) == f"ימים מיוחדים בתקופה (חושבו כחג או ערב חג): {old_items}{''}."
+    assert note("bill.tou_special_days_more", items=items, count=2) == f"ימים מיוחדים בתקופה (חושבו כחג או ערב חג): {old_items}{f' ועוד {2}'}."
+    assert note("bill.tou_special_days", items=items).render("en") == "Special days in the period (calculated as a holiday or a holiday eve): 03.10.2026 שמיני עצרת, 02.10.2026 holiday eve."
+    assert all(note(f"bill.day_kind.{k}") == ecal.KIND_HE[k] for k in ("holiday", "holiday_eve"))
+
+
+def test_bill_notes_for_the_reader_keyed_old_and_tampered():
+    import datetime as dt
+
+    from smplwise.services import energy_billing as eb
+
+    keyed = eb.not_reporting_note("m1", "לוח ראשי", dt.datetime(2026, 9, 25, 21, tzinfo=dt.timezone.utc), "Asia/Jerusalem")
+    assert set(keyed) == {"code", "meter_id", "at", "text_he", "text_i18n"} and json.loads(json.dumps(keyed, ensure_ascii=False)) == keyed
+    old = {k: v for k, v in keyed.items() if k != "text_i18n"}  # a bill computed before this version
+    tampered = {**keyed, "text_he": keyed["text_he"].replace("לוח ראשי", "לוח אחר")}  # the key no longer gives the stored text
+    typed = {"code": "x", "text_he": "הערה שנכתבה ידנית"}
+    he = eb.note_texts([keyed, old, tampered, typed, "junk"], "he")
+    assert [n["text"] for n in he] == [keyed["text_he"], keyed["text_he"], tampered["text_he"], typed["text_he"]], "Hebrew: the stored bytes"
+    en = eb.note_texts([keyed, old, tampered, typed], "en")
+    want = "Meter לוח ראשי has not reported since 26.09.2026 00:00. The usage after that will be billed in the next bill."
+    assert [n["text"] for n in en] == [want, want, "Meter לוח אחר has not reported since 26.09.2026 00:00. The usage after that will be billed in the next bill.", typed["text_he"]]
+    assert all(set(n) <= set(eb.NOTE_KEYS) for n in en), "nothing internal leaves"
+    never = eb.not_reporting_note("m2", "מזגן", None, "Asia/Jerusalem")
+    assert eb.note_texts([{k: v for k, v in never.items() if k != "text_i18n"}], "en")[0]["text"] == "Meter מזגן has not reported at all. The usage after that will be billed in the next bill."
+    pruned = {k: v for k, v in eb.pruned_note("m1", "לוח").items() if k != "text_i18n"}
+    assert eb.note_texts([pruned], "en")[0]["text"] == pruned["text_en"], "the catalogue's English is the English CAL-BILL-2580 stored"
+
+
+# ---------------------------------------------------------------- I18N-SYSNOTES-2631: notes computed per request
+
+
+def test_the_answer_notes_keep_the_old_hebrew_bytes():
+    from smplwise.routers import events
+    from smplwise.services import storage
+
+    assert [str(n) for n in storage.LIMITS["notes"]] == [
+        "קריאה בלבד: אין format, אין RAID, אין מחיקת הקלטות ואין שינוי quota מתוך המערכת.",
+        "שינוי מצב הקלטה, pre/post או quota דורש תמיכה מוכחת ב־ISAPI של הדגם, diff, אישור ותוכנית חזרה (לא בפיילוט).",
+        "ISAPI ContentMgmt/Storage/quota ו־System/Video/inputs/…/overwrite מחזירים 403 ב־NVR של המעבדה (KNOWN_QUIRKS S9): מדיניות הדריסה אינה נקראת.",
+    ] and all(isinstance(n, Msg) for n in storage.LIMITS["notes"])
+    old_reasons = {
+        "person": "ה־NVR לא שלח אירוע זיהוי אדם ב־{days} הימים האחרונים; דורש אירועים חכמים (VCA) במצלמה או ב־NVR",
+        "vehicle": "ה־NVR לא שלח אירוע זיהוי רכב ב־{days} הימים האחרונים; דורש אירועים חכמים (VCA) במצלמה או ב־NVR",
+        "line": "ה־NVR לא שלח חציית קו ב־{days} הימים האחרונים; דורש הגדרת line crossing במצלמה",
+        "field": "ה־NVR לא שלח חדירה לאזור ב־{days} הימים האחרונים; דורש הגדרת intrusion במצלמה",
+        "door": "לא נרשמו מעברי מצב של חיישני דלת או מנעולים ב־{days} הימים האחרונים",
+        "coverage_gap": "לא נרשמו פערי כיסוי ב־{days} הימים האחרונים (זה טוב)",
+        "motion": "סוג האירוע לא הופיע ב־{days} הימים האחרונים; המערכת מציגה רק סוגים שהמקורות שלה מפיקים בפועל",
+    }
+    for t, text in old_reasons.items():
+        assert events._type_reason(t, 90) == text.format(days=90) and not HEB.search(events._type_reason(t, 90).render("en")), t
+    lag, name, state = 95, "חיישן דלת", "unavailable"
+    assert note("correlation.delayed_clock", seconds=lag) == f"האירוע התקבל {lag} שניות אחרי זמן ההתרחשות שדווח; ייתכן שעון מכשיר לא מסונכרן או עיכוב מסירה. חלון ההשוואה מבוסס על זמן ההתרחשות המדווח."
+    assert note("correlation.missing_state", name=name, state=state) == f"{name}: אין מצב ידוע כרגע ({state or 'ללא מצב'}); היעדר אירוע מחיישן זה אינו הוכחה שדבר לא קרה."
+    assert note("correlation.missing_state", name=name, state=note("correlation.no_state")) == f"{name}: אין מצב ידוע כרגע ({None or 'ללא מצב'}); היעדר אירוע מחיישן זה אינו הוכחה שדבר לא קרה."
+    assert note("correlation.missing_state", name=name, state=note("correlation.no_state")).render("en") == \
+        f"{name}: no known state right now (no state); the lack of an event from this sensor does not prove that nothing happened."
+    assert note("events.no_device_events") == "אין אירועי חיישני התקנים בתקופה: או שתשתית המערכת לא מחוברת, או שאין חיישני דלת / תנועה / מנעולים שהשתנו"
+    assert note("events.no_camera_placed") == "אף מצלמה לא מוצבת על תוכנית: חיפוש לפי מקום אינו אפשרי עד שמציבים מצלמות בעורך התוכנית"
+    assert note("correlation.route_no_camera") == "אירוע ללא מצלמה; אין נקודת מוצא למסלול."
+    assert note("correlation.route_twin_unpublished") == "לחלק ממעברי הקומה אין תאום מפורסם בקומה השנייה; מיקומו שם הונח לפי אותה מסגרת תוכנית."
+
+
+def test_answer_notes_in_the_readers_language(client: TestClient, settings):
+    from smplwise.services import correlation
+
+    client.get(f"{API}/me")
+    he = client.get(f"{API}/events/facets").json()
+    assert he["notes"] == [note("events.no_device_events"), note("events.no_camera_placed")] and all(type(n) is str for n in he["notes"])
+    assert any(u["reason"] == "ה־NVR לא שלח חציית קו ב־90 הימים האחרונים; דורש הגדרת line crossing במצלמה" for u in he["unavailable_types"])
+    st = client.get(f"{API}/storage")
+    assert st.status_code == 200, st.text
+    assert st.json()["limits"]["notes"][0] == "קריאה בלבד: אין format, אין RAID, אין מחיקת הקלטות ואין שינוי quota מתוך המערכת."
+    english(client)
+    en = client.get(f"{API}/events/facets").json()
+    assert en["notes"][0].startswith("No device sensor events in the period") and en["notes"][1].startswith("No camera is placed on a floor plan")
+    assert any(u["reason"] == "The NVR sent no line crossing in the last 90 days; this needs line crossing set up in the camera" for u in en["unavailable_types"])
+    assert client.get(f"{API}/storage").json()["limits"]["notes"][0] == "Read only: no format, no RAID, no deleting recordings and no quota change from the system."
+    assert [str(n) for n in client.get(f"{API}/events/facets").json()["notes"]] == en["notes"], "the cached answer is rendered, never changed"
+    # the correlation and the route notes (the route renders them with localize_for, as the facets above)
+    ev = {"id": "e1", "occurred_at": "2026-12-01T10:00:00Z", "received_at": "2026-12-01T10:05:00Z", "details": {}}
+    with Database(settings.db_path).connection(mode="read") as conn:
+        out = correlation.correlate(conn, ev, include_entities=False)
+        route = correlation.suggest_route(conn, ev)
+    codes = {n["code"]: n["text"] for n in out["notes"]}
+    assert codes["delayed_clock"].startswith("האירוע התקבל 300 שניות") and set(codes) == {"delayed_clock", "unplaced", "entities_hidden"}
+    en_notes = {n["code"]: n["text"] for n in localize(out, "en")["notes"]}
+    assert en_notes["delayed_clock"].startswith("The event arrived 300 seconds after") and en_notes["entities_hidden"] == "No permission to read device states; only camera events are shown."
+    assert route["notes"] == ["אירוע ללא מצלמה; אין נקודת מוצא למסלול."] and localize(route, "en")["notes"] == ["An event without a camera; there is no starting point for a route."]
+    assert out["notes"][0]["text"] == codes["delayed_clock"], "localize copies: the answer itself is not changed"
+
+
 # ---------------------------------------------------------------- the ratchet
 
 
@@ -338,7 +497,10 @@ def test_new_hebrew_only_system_notes_fail():
     assert not grown, ("new Hebrew-only system notes: write them as smplwise/sysnote.note(...) with their English in smplwise/sysnote_text.py "
                        f"(scripts/i18n_system_notes.py --list): {grown}")
     assert now["total"] <= ratchet["total"]
-    for done in ("services/nvr_system.py", "routers/nvr_write.py", "services/recorder_health.py", "services/tickets/rule_engine.py"):
+    for done in ("services/nvr_system.py", "routers/nvr_write.py", "services/recorder_health.py", "services/tickets/rule_engine.py",
+                 # I18N-SYSNOTES-2631
+                 "services/intercom_sync.py", "services/energy_billing.py", "services/water_billing.py", "services/bill_pdf_engine.py",
+                 "services/correlation.py", "services/storage.py", "routers/events.py"):
         assert ratchet["modules"].get(done, 0) == 0, done
 
 

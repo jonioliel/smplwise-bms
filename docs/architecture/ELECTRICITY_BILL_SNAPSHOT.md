@@ -226,3 +226,22 @@ energy. New note codes: `tou_special_days` (the holidays and eves of the period)
 reporting gap of 2 hours or more whose energy was spread by time over more than one band). The renderer prints a band line as
 "צריכת חשמל - {band} ({season})" (+ the date range when the period has more than one price piece) and the daily table after
 the notes. Limits in the PDF model: 96 charge lines, 400 daily rows, 8 bands.
+
+## 7. A note's language-neutral form (I18N-SYSNOTES-2631; additive, `schema` stays `/1`)
+
+Every note the server writes from this version on carries, beside its `text_he`, the optional key `text_i18n`: the note's catalogue
+key and params (`smplwise/sysnote.py` `pack`, catalogue `smplwise/sysnote_text.py`, family `bill`). The same holds for the water bill's
+snapshot.
+
+```jsonc
+{"code": "meter_not_reporting", "meter_id": "...", "at": "2026-10-28T09:40:00Z",
+ "text_he": "המונה מזגן לובי לא מדווח מאז 28.10.2026 09:40. הצריכה שלאחר מכן תחויב בחיוב הבא.",
+ "text_i18n": {"k": "note.bill.not_reporting", "p": {"name": "מזגן לובי", "since": {"k": "note.bill.since", "p": {"at": "28.10.2026 09:40"}}}}}
+```
+
+- `text_he` is unchanged, byte for byte: the bill paper and the PDF print it (both are Hebrew documents), and the hash covers it.
+- `text_i18n` is used only when it renders exactly the stored `text_he` (a guard against an edited document); a note without it (a bill
+  computed before this version) is matched against the catalogue's `bill` templates, and anything they do not explain is shown as stored.
+- The screens do not read `text_i18n`: the bill's answer carries, outside the sealed snapshot, `notes[]` = `{code, text_he, text,
+  meter_id?, at?}` with `text` in the reader's interface language (`ui.lang`); `GET /energy/accounts/{id}/status` gives its notes the same
+  `text`. A renderer that ignores `text_i18n` still prints a correct bill.

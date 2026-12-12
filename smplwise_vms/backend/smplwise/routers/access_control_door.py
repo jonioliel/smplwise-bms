@@ -14,7 +14,9 @@ from fastapi import APIRouter, Depends, Request
 from ..auth import get_conn, settings_of
 from ..db import Database, get_setting
 from ..errors import ApiError
+from ..i18n import localize_for
 from ..rbac import Principal, note_grant
+from ..sysnote import note
 from ..services import bridge_rotation, door_authority, ha_bridge, intercom_client, intercom_sync, savepoints, trusted_door
 from ..services.access_control_core import tile_action_answer, tile_action_id, tile_action_pending
 from ..services.timeutil import parse_utc
@@ -63,9 +65,10 @@ def release(request: Request, station_id: str, principal: Principal = Depends(_d
         raise act.refuse(ApiError(409, "confirmation_required", "שחרור דלת דורש אישור מפורש."))
     reply = open_door(act, station_id, lock, entry_point, not_after, decision)
     if "state" in reply:  # the interim transport (`stations/test_unlock` through the feed): worded by what the station's answer says
-        reply["note"] = intercom_sync.release_note(reply.get("release"))  # AKUVOX-UNLOCK-2621: received / accepted / completed
+        said = intercom_sync.release_note(reply.get("release"))  # AKUVOX-UNLOCK-2621: received / accepted / completed
     else:  # the signed transport: the bridge acknowledged it
-        reply["note"] = "WisKey קיבל את הפקודה. זה אינו אישור שהדלת נפתחה בפועל."
+        said = intercom_sync.RELEASE_NOTES["received"]
+    reply["note"] = localize_for(conn, principal, said)  # I18N-SYSNOTES-2631: in the reader's language (a Hebrew reader: the same bytes)
     return reply
 
 
@@ -265,7 +268,7 @@ def open_from_tile(request: Request, principal: Principal, entity_id: str, actio
         record("confirmed", None)  # confirmation "none": the screens say "sent", never "opened"
     with db.connection(mode="read", label="door.open tile row") as r:
         out = ha_actions.action_row(r, aid)
-    out["note"] = "נשלח. זה אינו אישור שהדלת נפתחה בפועל."
+        out["note"] = localize_for(r, principal, note("door.tile_sent"))  # I18N-SYSNOTES-2631: in the reader's language
     # DOOR-RESULT-2630: the release exactly as the door path read it (the release route's `release`: `accepted`, and for an Akuvox station
     # `outcome` + `verification` - intercom_sync.project_release), so the tile / map / home card word it like the stations screen
     # (frontend/src/api/door-result.ts). Not stored on the ha_actions row: a repeated click answered from the row above carries none.

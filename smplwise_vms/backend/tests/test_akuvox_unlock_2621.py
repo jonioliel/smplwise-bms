@@ -258,6 +258,22 @@ def test_each_vector_through_the_release_route(name, feed, monkeypatch, clean_ca
         assert len(sent(fakes, "stations/test_unlock")) == 2
 
 
+@pytest.mark.parametrize("name", ["akuvox_success_completed", "hikvision_success", "akuvox_success_acknowledgement_not_reported"])
+def test_the_release_note_follows_the_readers_language(name, feed, monkeypatch, clean_caps):  # noqa: F811
+    """I18N-SYSNOTES-2631: the route's `note` is a catalogue note - a Hebrew reader gets the bytes above (test_each_vector_through_the_release_route),
+    an English reader its English; neither ever says the door opened."""
+    v = VECTORS[name]
+    app, fakes, c = actions_feed(feed, _answering(v["frame"]), overview=copy.deepcopy(ACTIONS_OVERVIEW))
+    if v["provider"] == "akuvox":
+        _akuvox_station(monkeypatch, feed[1], "on")
+    assert c.put("/api/v1/me/prefs", json={"ui.lang": "en"}, headers=as_user("sam")).status_code == 200
+    r = release(c, STATION_ID)
+    assert r.status_code == 200, r.text
+    level = v["expect"]["level"]
+    assert r.json()["note"] == intercom_sync.RELEASE_NOTES[level].render("en") != intercom_sync.RELEASE_NOTES[level]
+    assert "not a confirmation that the door actually opened" in r.json()["note"]
+
+
 def test_an_akuvox_station_with_the_switch_off_is_refused_before_anything_is_sent(feed, monkeypatch, clean_caps):  # noqa: F811
     """WisKey's message of 10.12: on the Arx side the release of an Akuvox station is gated by `access.akuvox_writes_allowed` (default
     off). Unchanged by this row - pinned here beside the vectors."""

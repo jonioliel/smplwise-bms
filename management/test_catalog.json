@@ -26978,6 +26978,31 @@
     "executed_at": null
   },
   {
+    "id": "AT-I18N-SYSNOTES-2631-1",
+    "requirement_ids": [
+      "R-I18N-SYSNOTES-2631-1"
+    ],
+    "task_ids": [
+      "I18N-SYSNOTES-2631"
+    ],
+    "title": "Remaining system notes translation",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The remaining system notes in the reader's language, as scoped in the change note docs/changes/I18N-SYSNOTES-2631.md: the AKUVOX-UNLOCK door answer notes, the bill notes (stored as text_he + text_i18n in the sealed snapshot, shown per reader outside it) and the notes computed per request; ratchet 46 -> 15. Target: the next train after 2.63.0.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-11; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
     "id": "AT-RECORDER-ALERT-LINK-2630-1",
     "requirement_ids": [
       "R-RECORDER-ALERT-LINK-2630-1"

@@ -126,3 +126,10 @@ def test_correlation_neighbourhood_certainty_and_notes(settings):
     bind(c, settings, "dan", "operator", "floor", floor)
     dd = c.get("/api/v1/events/cam1/correlation", headers=as_user("dan")).json()
     assert dd["entities"] == [] and any(n["code"] == "entities_hidden" for n in dd["notes"]) and [l["kind"] for l in dd["links"]] == ["camera"], "floor-scoped operator: no installation-wide entity read"
+    # I18N-SYSNOTES-2631: the notes follow the reader's interface language (a Hebrew reader keeps the bytes above)
+    hidden_he = next(n["text"] for n in dd["notes"] if n["code"] == "entities_hidden")
+    assert hidden_he == "אין הרשאה לקרוא מצבי התקנים; מוצגים אירועי מצלמות בלבד."
+    assert c.put("/api/v1/me/prefs", json={"ui.lang": "en"}, headers=as_user("dan")).status_code == 200
+    en = c.get("/api/v1/events/cam1/correlation", headers=as_user("dan")).json()
+    assert next(n["text"] for n in en["notes"] if n["code"] == "entities_hidden") == "No permission to read device states; only camera events are shown."
+    assert c.get("/api/v1/events/cam1/correlation").json()["notes"] == d["notes"], "another reader keeps the Hebrew"

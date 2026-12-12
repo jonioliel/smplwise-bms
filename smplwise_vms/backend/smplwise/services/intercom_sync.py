@@ -82,6 +82,8 @@ from . import ha_client, intercom_client
 from .intercom_client import IntercomError
 from .wiskey_feed_session import FeedSession
 from ..error_text import tpl
+from ..i18n import Msg
+from ..sysnote import note
 
 log = logging.getLogger("smplwise.intercom")
 
@@ -586,16 +588,17 @@ def release_level(release: Any) -> str:
 
 # The release route's `note`, by level. None says the door opened: an acknowledged command and a relay read back in its initial state
 # are not a door that moved (that needs a verified door sensor or someone on site). `received` is the older neutral note (the signed
-# transport's too): WisKey accepted the command; the station's acknowledgement is not known.
-RELEASE_NOTES = {
-    "received": "WisKey קיבל את הפקודה. זה אינו אישור שהדלת נפתחה בפועל.",
-    "accepted": "הפקודה התקבלה בעמדה. זה אינו אישור שהדלת נפתחה בפועל.",
-    "completed": "הפקודה התקבלה בעמדה והושלמה: מצב הממסר נקרא לפני הפעימה ואחריה, והממסר חזר למצבו ההתחלתי. זה אינו אישור שהדלת נפתחה בפועל.",
+# transport's too): WisKey accepted the command; the station's acknowledgement is not known. I18N-SYSNOTES-2631: catalogue notes
+# (smplwise/sysnote_text.py `door.release_*`) whose value is the Hebrew as before; the route renders them in the reader's language.
+RELEASE_NOTES: dict[str, Msg] = {
+    "received": note("door.release_received"),
+    "accepted": note("door.release_accepted"),
+    "completed": note("door.release_completed"),
 }
 
 
-def release_note(release: Any) -> str:
-    """The release route's `note` for a projected release (project_release)."""
+def release_note(release: Any) -> Msg:
+    """The release route's `note` for a projected release (project_release): a catalogue note (its value is the Hebrew)."""
     return RELEASE_NOTES[release_level(release)]
 
 

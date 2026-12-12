@@ -27,6 +27,9 @@ from .. import __version__
 from ..audit import audit
 from ..db import Database, get_setting, new_id, now_iso, set_setting
 from ..errors import ApiError, conflict, field_error, not_found
+from ..i18n import DEFAULT_LANG, Msg, cat
+from .. import sysnote
+from ..sysnote import note, notes_join
 from . import bill_ledger as bl
 from . import energy_calendar as ecal
 from . import energy_formula as fx
@@ -832,14 +835,64 @@ def edge_needs_intervals(mid: str) -> ApiError:
     return _err(422, "needs_interval_data", EDGE_NEEDS_INTERVALS_HE, meter_id=mid)
 
 
+# ---------------------------------------------------------------- a bill's notes (I18N-SYSNOTES-2631)
+
+BILL_FAMILIES = ("bill",)  # the catalogue family of a bill's notes (smplwise/sysnote_text.py `bill.*`)
+NOTE_KEYS = ("code", "meter_id", "at", "text_he", "text")  # a note in an answer (wire EnergyNote): nothing internal leaves
+
+
+def bill_note(code: str, text: Msg, **extra: Any) -> dict[str, Any]:
+    """One note of a bill's snapshot: `text_he` the Hebrew exactly as before (the bill paper and the PDF print it; the snapshot's hash
+    covers it) and, beside it, `text_i18n` - the note's language-neutral form (catalogue key and params, sysnote.pack), so the sealed
+    bill can be shown in the reader's language years later without matching texts. Additive (ELECTRICITY_BILL_SNAPSHOT.md 2)."""
+    return {"code": code, **extra, "text_he": sysnote.plain(text), "text_i18n": sysnote.pack(text)}
+
+
+def note_texts(notes: Any, lang: str = DEFAULT_LANG) -> list[dict[str, Any]]:
+    """A snapshot's notes for the interface: `code` (and `meter_id` / `at` when the note has them), `text_he` as stored, and `text` - the
+    note in `lang` when its `text_i18n` (or, for a bill computed before, the catalogue's `bill` templates) gives exactly the stored
+    Hebrew, else the stored Hebrew. A Hebrew reader gets `text == text_he`; `text_i18n` / `text_en` stay inside the snapshot."""
+    out: list[dict[str, Any]] = []
+    for n in notes if isinstance(notes, list) else []:
+        if not isinstance(n, dict):
+            continue
+        he = n.get("text_he") if isinstance(n.get("text_he"), str) else ""
+        item: dict[str, Any] = {"code": str(n.get("code") or ""), "text_he": he}
+        for k in ("meter_id", "at"):
+            if isinstance(n.get(k), str):
+                item[k] = n[k]
+        item["text"] = str.__str__(sysnote.shown(he, n.get("text_i18n"), lang, BILL_FAMILIES) or he)
+        out.append(item)
+    return out
+
+
 def pruned_note(mid: str, name: str) -> dict[str, Any]:
     """CAL-BILL-2580 (CU4-04, owner decision a): the bill of a period whose raw readings were pruned (`raw_retention_days`) before it was
     computed or corrected - the opening reading is not known any more, the consumption is the measured quarter-hour data (complete).
-    Shared by the electricity and the water bill (the unit is not part of the sentence)."""
-    return {"code": "readings_pruned", "meter_id": mid,
-            "text_he": f"הקריאות הגולמיות של המונה {name} מתקופה זו כבר לא נשמרות במערכת, ולכן קריאת הפתיחה לא מוצגת. הצריכה מחושבת מנתוני רבע השעה שנמדדו.",
-            "text_en": f"The raw readings of meter {name} for this period are no longer kept, so the opening reading is not shown. "
-                       "The consumption is calculated from the measured quarter-hour data."}
+    Shared by the electricity and the water bill (the unit is not part of the sentence). `text_en` (stored since CAL-BILL-2580) stays."""
+    text = note("bill.readings_pruned", name=name)
+    return {**bill_note("readings_pruned", text, meter_id=mid), "text_en": text.render("en")}
+
+
+def first_reading_note(mid: str, name: str, at: dt.datetime, tz: str) -> dict[str, Any]:
+    """The opening reading is the meter's first reading in the system (shared by the electricity and the water bill)."""
+    return bill_note("opening_first_reading", note("bill.opening_first_reading", name=name, at=_fmt_local(at, tz)), meter_id=mid, at=_iso(at))
+
+
+def not_reporting_note(mid: str, name: str, known_to: dt.datetime | None, tz: str) -> dict[str, Any]:
+    """The meter has not reported since `known_to` (None: never) - the usage after that is billed in the next bill (both bills)."""
+    since = note("bill.since", at=_fmt_local(known_to, tz)) if known_to else note("bill.never")
+    return bill_note("meter_not_reporting", note("bill.not_reporting", name=name, since=since), meter_id=mid, at=_iso(known_to))
+
+
+def manual_reading_note(mid: str, name: str, at: dt.datetime, tz: str) -> dict[str, Any]:
+    """The bill includes a manual reading of the meter (both bills)."""
+    return bill_note("manual_reading", note("bill.manual_reading", name=name, at=_fmt_local(at, tz)), meter_id=mid, at=_iso(at))
+
+
+def period_split_note(pieces: list[Any]) -> dict[str, Any]:
+    """The period was split by a change of price or VAT rate (both bills)."""
+    return bill_note("period_split", note("bill.period_split", dates=", ".join(_fmt_date(p.start) for p in pieces[1:])))
 
 
 def _opening_notes(mid: str, name: str, w: MeterWindow, start_kind: str, cons: Decimal, tz: str) -> list[dict[str, Any]]:
@@ -849,16 +902,13 @@ def _opening_notes(mid: str, name: str, w: MeterWindow, start_kind: str, cons: D
     if start_kind == "pruned":  # CAL-BILL-2580 (CU4-04): the raw readings are gone, the measured quarter-hour data are billed
         out.append(pruned_note(mid, name))
     elif w.start.reading_wh is None and (w.end.reading_wh is not None or cons != 0):  # a meter with no reading at all has its not-reporting note
-        out.append({"code": "opening_unknown", "meter_id": mid,
-                    "text_he": f"קריאת הפתיחה של המונה {name} לא נקלטה. מנהל יכול להזין אותה ידנית; עד אז החיוב כולל רק צריכה שנמדדה."})
+        out.append(bill_note("opening_unknown", note("bill.opening_unknown", name=name), meter_id=mid))
     elif start_kind == "first_reading":
-        out.append({"code": "opening_first_reading", "meter_id": mid, "at": _iso(w.start.at),
-                    "text_he": f"קריאת הפתיחה של המונה {name} היא הקריאה הראשונה שנקלטה במערכת, ב-{_fmt_local(w.start.at, tz)}. צריכה שלפניה לא נמדדה ולא חויבה."})
+        out.append(first_reading_note(mid, name, w.start.at, tz))
     if w.start.reading_wh is not None and w.end.reading_wh is not None and not w.resets:
         delta = _kwh(w.end.reading_wh - w.start.reading_wh)
         if abs(px.r2(delta) - px.r2(cons)) > Decimal("0.01"):
-            out.append({"code": "reading_difference", "meter_id": mid,
-                        "text_he": f"הצריכה של המונה {name} ({px.s2(cons)} קוט״ש) שונה מהפרש הקריאות ({px.s2(delta)} קוט״ש) בגלל כיול או קריאה ידנית. החיוב לפי הצריכה שנמדדה."})
+            out.append(bill_note("reading_difference", note("bill.reading_difference", name=name, usage=str(px.s2(cons)), delta=str(px.s2(delta))), meter_id=mid))
     return out
 
 
@@ -945,26 +995,21 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
         meters_out.append(entry)
         notes.extend(_opening_notes(mid, name, w, start_kind, cons, tz))
         if known_to is None or known_to < w_end - stale:
-            since = f"מאז {_fmt_local(known_to, tz)}" if known_to else "מעולם"
-            notes.append({"code": "meter_not_reporting", "meter_id": mid, "at": _iso(known_to),
-                          "text_he": f"המונה {name} לא מדווח {since}. הצריכה שלאחר מכן תחויב בחיוב הבא."})
+            notes.append(not_reporting_note(mid, name, known_to, tz))
         for s in cals:
             day = _fmt_date(dt.date.fromisoformat(s.effective_date)) if s.effective_date else ""
-            notes.append({"code": "meter_calibrated", "meter_id": mid,
-                          "text_he": f"קריאות המונה {name} מכוילות לפי המונה הפיזי מ-{day} (מקדם {s.factor})."})
+            notes.append(bill_note("meter_calibrated", note("bill.calibrated", name=name, day=day, factor=str(s.factor)), meter_id=mid))
         if any(eff == "allocation" for _a, _v, eff in manual):
             at = next(a for a, _v, eff in manual if eff == "allocation")
-            notes.append({"code": "manual_reading", "meter_id": mid, "at": _iso(at),
-                          "text_he": f"כולל קריאה ידנית של המונה {name} מ-{_fmt_local(at, tz)}."})
+            notes.append(manual_reading_note(mid, name, at, tz))
         if w.carried_in_wh > 0:
-            notes.append({"code": "carried_in", "meter_id": mid, "text_he": f"כולל {px.s2(_kwh(w.carried_in_wh))} קוט״ש של {name} מתקופה קודמת שדווחו באיחור."})
+            notes.append(bill_note("carried_in", note("bill.carried_in_kwh", amount=str(px.s2(_kwh(w.carried_in_wh))), name=name), meter_id=mid))
         for r in w.resets:
-            notes.append({"code": "meter_reset", "meter_id": mid, "at": _iso(r), "text_he": f"כולל איפוס מונה {name} ב-{_fmt_local(r, tz)}."})
+            notes.append(bill_note("meter_reset", note("bill.meter_reset", name=name, at=_fmt_local(r, tz)), meter_id=mid, at=_iso(r)))
         for g0, g1 in w.long_gaps:
-            notes.append({"code": "allocated_by_time", "meter_id": mid, "text_he": f"הצריכה של {name} בין {_fmt_local(g0, tz)} ל-{_fmt_local(g1, tz)} חולקה לפי זמן בגבול התקופה."})
+            notes.append(bill_note("allocated_by_time", note("bill.allocated_by_time", name=name, start=_fmt_local(g0, tz), end=_fmt_local(g1, tz)), meter_id=mid))
     if len(pieces) > 1:
-        cuts = ", ".join(_fmt_date(p.start) for p in pieces[1:])
-        notes.append({"code": "period_split", "text_he": f"התקופה פוצלה ב-{cuts} בגלל שינוי מחיר או שיעור מע״מ."})
+        notes.append(period_split_note(pieces))
     if tou_part is not None:
         notes.extend(tou_part.notes)
     terms = settings["payment_terms"]
@@ -1135,9 +1180,11 @@ def compute_tou(conn: sqlite3.Connection, provider: BillingReadings, period: per
     first_day = min([period.start] + [cs[0].date for cs in carried_segs.values() if cs])
     special = [s for s in cal.between(first_day, period.end) if s.kind != "regular"]
     if special:
-        items = ", ".join(f"{_fmt_date(s.date)} {s.name_he or ecal.KIND_HE[s.kind]}" for s in special[:12])
-        more = f" ועוד {len(special) - 12}" if len(special) > 12 else ""
-        notes.append({"code": "tou_special_days", "text_he": f"ימים מיוחדים בתקופה (חושבו כחג או ערב חג): {items}{more}."})
+        # a day's own name is data (the calendar's Hebrew name); a day without one is named by its kind (= ecal.KIND_HE, a catalogue word)
+        items = notes_join(", ", [cat(_fmt_date(s.date), " ", s.name_he or note(f"bill.day_kind.{s.kind}")) for s in special[:12]])
+        text = (note("bill.tou_special_days_more", items=items, count=len(special) - 12) if len(special) > 12
+                else note("bill.tou_special_days", items=items))
+        notes.append(bill_note("tou_special_days", text))
     gaps_fn = getattr(provider, "reporting_gaps", None)
     gap_notes = 0
     if gaps_fn is not None:
@@ -1153,11 +1200,10 @@ def compute_tou(conn: sqlite3.Connection, provider: BillingReadings, period: per
                 if len({s.band for s in segs if s.end > a and s.start < b}) < 2:
                     continue
                 if gap_notes < TOU_GAP_NOTES:
-                    notes.append({"code": "tou_spread_gap", "meter_id": mid,
-                                  "text_he": f"המונה {name} לא דיווח בין {_fmt_local(g0, tz)} ל-{_fmt_local(g1, tz)}; הצריכה בזמן זה חולקה לפי זמן בין פסי התעריף."})
+                    notes.append(bill_note("tou_spread_gap", note("bill.tou_spread_gap", name=name, start=_fmt_local(g0, tz), end=_fmt_local(g1, tz)), meter_id=mid))
                 gap_notes += 1
     if gap_notes > TOU_GAP_NOTES:
-        notes.append({"code": "tou_spread_gap_more", "text_he": f"ועוד {gap_notes - TOU_GAP_NOTES} פערי דיווח שהצריכה בהם חולקה לפי זמן."})
+        notes.append(bill_note("tou_spread_gap_more", note("bill.tou_spread_gap_more", count=gap_notes - TOU_GAP_NOTES)))
     # what the snapshot keeps to reproduce the bill without live tables
     versions, seen = [], set()
     names: dict[str, dict[str, str]] = {"seasons": {}, "day_types": {}, "bands": {}}
@@ -1350,10 +1396,14 @@ def pdf_state(conn: sqlite3.Connection, row: sqlite3.Row) -> dict[str, Any]:
     return out
 
 
-def bill_dict(conn: sqlite3.Connection, row: sqlite3.Row) -> dict[str, Any]:
+def bill_dict(conn: sqlite3.Connection, row: sqlite3.Row, lang: str = DEFAULT_LANG) -> dict[str, Any]:
+    """A bill for the API: its sealed `snapshot` exactly as stored (its hash is `snapshot_sha256`) and, outside it, `notes` - the
+    snapshot's notes in the reader's language `lang` (I18N-SYSNOTES-2631, note_texts)."""
     out = bill_summary(conn, row)
+    snapshot = json.loads(row["snapshot_json"])
     out.update({
-        "snapshot": json.loads(row["snapshot_json"]),
+        "snapshot": snapshot,
+        "notes": note_texts(snapshot.get("notes"), lang),
         "snapshot_sha256": row["snapshot_sha256"],
         "sent": {"at": row["sent_at"], "how": row["sent_how"], "note": row["sent_note"]} if row["sent_at"] else None,
         "paid": {"at": row["paid_at"], "reference": row["paid_ref"]} if row["paid_at"] else None,

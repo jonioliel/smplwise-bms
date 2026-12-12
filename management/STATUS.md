@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-11T20:23:38.201870+00:00
+Generated: 2026-12-12T07:03:00.857633+00:00
 
-Tasks: 917 | Requirements: 1031 | Tests: 1048 | Screens: 32
+Tasks: 918 | Requirements: 1032 | Tests: 1049 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,13 +13,13 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 540
 - IN_PROGRESS: 4
-- REVIEW: 337
+- REVIEW: 338
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 35
-- V1: 822
+- V1: 823
 - V2: 29
 - V3: 3
 
@@ -968,6 +968,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [WALL-ROOMS-2630](tasks/WALL-ROOMS-2630.md) | V1 | REVIEW | Wall rooms (2.63.0 row) | — |
 | [DOOR-RESULT-2630](tasks/DOOR-RESULT-2630.md) | V1 | REVIEW | Door result (2.63.0 row) | — |
 | [I18N-SYSNOTES-2630](tasks/I18N-SYSNOTES-2630.md) | V1 | REVIEW | System notes translation (2.63.0 row) | — |
+| [I18N-SYSNOTES-2631](tasks/I18N-SYSNOTES-2631.md) | V1 | REVIEW | Remaining system notes translation: door answers, bill notes, answer-time notes | I18N-SYSNOTES-2630 |
 | [RECORDER-ALERT-LINK-2630](tasks/RECORDER-ALERT-LINK-2630.md) | V1 | REVIEW | Recorder alert link (2.63.0 row) | — |
 | [ECC-READBACK-2630](tasks/ECC-READBACK-2630.md) | V1 | IN_PROGRESS | ECC readback (2.63.0 row) | — |
 | [RELEASE-2630-ALL](tasks/RELEASE-2630-ALL.md) | V1 | IN_PROGRESS | RELEASE-2630-ALL - the 2.63.0 combined release (2.62.0 plus the 2.63 rows) | — |
