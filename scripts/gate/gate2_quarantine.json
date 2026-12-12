@@ -2,13 +2,13 @@
  "_comment": "Gate 2 managed quarantine (GATE2-295, docs/release/GATE_V2.md section 5). A quarantined test ALWAYS runs; when every FAIL of a gate-2 run matches an active entry, release_gate2.sh re-runs only those tests once on the same sha, and a second red is a real FAIL. Each entry: match (substring of the report item id), category (backend|preview|dev|pixel|fixture|visual|*; visual since T074: match a `screen / state / scheme / project` case id), ticket, owner, added, expires (at most 7 days after added; owner decision 30.10 night, ENTRY-CHECK-2310), reason (all required). An EXPIRED entry explains nothing: its test counts as a failure again, and every gate, nightly and entry-check report lists it. Edit with gate_quarantine.py add|remove|check (validated). Candidates: gate2_verdict.py propose. Entries are added by the lead with a ticket; the list starts empty on purpose.",
  "entries": [
   {
-   "match": "evidence-header-order-2620.spec.ts:428 [desktop] wall /live/wall 1100 ltr:",
-   "category": "dev",
+   "match": "evidence-header-order-2620.spec.ts:432 [desktop] wall /live/wall 1100 ltr:",
+   "category": "*",
    "ticket": "HEADER-ORDER-WARMUP-2631",
    "owner": "lead",
    "added": "2026-12-11",
    "expires": "2026-12-18",
-   "reason": "dev lane only: the Vite dev server delivers the wall modules over several frames, so the 1100 ltr first entry paints placement 4 before settling (1 of 36 M3 cases; production build 3/3 green, RELEASE-2630-ALL 6.3); fix in 2.63.1: warm the wall modules before recording"
+   "reason": "frame-exact M3 check: red only on the Vite dev server (1 of 36 M3 cases; gates 2630r1 and 2630r2, 5 of 16 alone); production build 10/10, whole spec 140/140; the spec moved to the preview lane in 2630r2 (line 428 -> 432, any lane); a product look at the 2-frame title in 2.63.1"
   }
  ],
  "history": [
