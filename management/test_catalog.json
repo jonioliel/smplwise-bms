@@ -27376,5 +27376,30 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-CAMGEAR-2631-1",
+    "requirement_ids": [
+      "R-CAMGEAR-2631-1"
+    ],
+    "task_ids": [
+      "CAMGEAR-2631"
+    ],
+    "title": "CAMGEAR-2631 - the single-camera screen froze on Provision-ISR recorder cameras (gear, quality, day timeline): a recorder clock label is never used as a time zone",
+    "kind": "integration/e2e",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Mocked API only (the NMC answer shapes); no live device or recorder action"
+    ],
+    "procedure": [
+      "Run frontend/tests/evidence-camgear-2631.spec.ts (desktop, tablet, mobile) against the production build of the commit recorded here."
+    ],
+    "expected": "On the single-camera screen (CAMWALL-REDESIGN-2630) of a camera whose recording search answers a non-IANA zone label (Provision-ISR 'device:<POSIX TZ>'), the day is read and drawn, the gear opens the settings drawer, a dialog inside the drawer closes without closing the drawer (a9ce6df8a), 'More' changes the quality both ways, on desktop / tablet / phone and the 1920 form, for an administrator and a camera-only viewer, with no uncaught page error: knownZone() keeps only a zone Intl accepts (recording search, then the events answer's installation zone, else the screen's current zone).",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-12; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]

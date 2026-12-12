@@ -39167,7 +39167,7 @@
       "Branch release/2631-all (worktree C:\\cloude\\smplwise-2631all), train merges, version bump 2.63.1, bilingual CHANGELOG section, train note docs/changes/RELEASE-2631-ALL.md, UI rebuild, pixel lane and the release gate on the runner; the tag and the publish are the lead's after the owner's approval"
     ],
     "evidence": [
-      "2026-12-12: Registered as IN_PROGRESS, target 2.63.1. Rows merged: HA-TOKEN-ROTATION-2631, I18N-SYSNOTES-2631, I18N-FOLLOWUP-2632, SMALL-FIXES-2631, CAMWALL-FOLLOWUP-2631, REVIEW-FIXES-2631, WISKEY-BUNDLE-2631, and BULK-REBOOT-2631 (handed over by the lead before the build) (train note section 1). Nothing tagged or published. Acceptance test NOT_RUN as a catalog record."
+      "2026-12-12: Registered as IN_PROGRESS, target 2.63.1. Rows merged: HA-TOKEN-ROTATION-2631, I18N-SYSNOTES-2631, I18N-FOLLOWUP-2632, SMALL-FIXES-2631, CAMWALL-FOLLOWUP-2631, REVIEW-FIXES-2631, WISKEY-BUNDLE-2631, BULK-REBOOT-2631, and with the lead's go CAMGEAR-2631 (fix/2631-camgear), GATE-FLAKES-2640 and AKUVOX-CONTRACT-2631 (train note section 1). Nothing tagged or published. Acceptance test NOT_RUN as a catalog record."
     ],
     "owner": null,
     "commit": null,
@@ -39244,7 +39244,8 @@
       "Diff images (expected / actual / diff) of the shot from the runner under load, the cause, the spec or product fix, docs/changes/RELEASE-2631-ALL.md"
     ],
     "evidence": [
-      "2026-12-12 (RELEASE-2631-ALL): Registered as IN_PROGRESS. Gate 2630r3: 41 px of 40 in the pool and its retry; 20/20 alone on the idle runner; green in the nightly of 12.12 and in 2630r1 / 2630r2; the diff images were not kept. Quarantined on release/2630-all (e17838031, expires 2026-12-18). Acceptance test NOT_RUN as a catalog record."
+      "2026-12-12 (RELEASE-2631-ALL): Registered as IN_PROGRESS. Gate 2630r3: 41 px of 40 in the pool and its retry; 20/20 alone on the idle runner; green in the nightly of 12.12 and in 2630r1 / 2630r2; the diff images were not kept. Quarantined on release/2630-all (e17838031, expires 2026-12-18). Acceptance test NOT_RUN as a catalog record.",
+      "2026-12-12 (RELEASE-2631-ALL): Cause found by GATE-FLAKES-2640 (e9f339d8d, merged at 8dbe2a62a): the PERF-2490 frame probe layer (380 x 280, bottom inline-end corner) caught in the Linux baselines; the notice-board specs now open with ?look=performance:full so the probe never starts. Remaining in this train: refresh the 12 baselines on the runner (GATE-FLAKES-2640 section 6), review them by eye, then remove the quarantine entry from the repository and the runner's copy."
     ],
     "owner": null,
     "commit": null,
@@ -39321,10 +39322,11 @@
       "Branch pilot/GATE-FLAKES-2640, change note docs/changes/GATE-FLAKES-2640.md, tests (test code only)"
     ],
     "evidence": [
-      "2026-12-12 (GATE-FLAKES-2640): Built on pilot/GATE-FLAKES-2640 from origin/release/2631-all 1c3ab802e; not merged, no tag. Runner read-only (gate reports and lane logs); all test runs on the PC. Five causes fixed, test code only, one commit per cause (plus one refinement): 9aca28fd0 (presence env leak), b60495aec (gate_speed memory budget), 367158ad3 + 625a3dee6 (tempreport id collision), 1ac739fe6 (Ink / Sign turns), e9f339d8d (performance tier pinned in the notice-board pixel specs; also PIXEL-NOTICE-DARK-2631). 12 Linux pixel baselines need the train's runner refresh (change note section 6). Stress runs and what was not reproduced in docs/changes/GATE-FLAKES-2640.md; acceptance test NOT_RUN as a catalog record (the runner gate is the proof)."
+      "2026-12-12 (GATE-FLAKES-2640): Built on pilot/GATE-FLAKES-2640 from origin/release/2631-all 1c3ab802e; not merged, no tag. Runner read-only (gate reports and lane logs); all test runs on the PC. Five causes fixed, test code only, one commit per cause (plus one refinement): 9aca28fd0 (presence env leak), b60495aec (gate_speed memory budget), 367158ad3 + 625a3dee6 (tempreport id collision), 1ac739fe6 (Ink / Sign turns), e9f339d8d (performance tier pinned in the notice-board pixel specs; also PIXEL-NOTICE-DARK-2631). 12 Linux pixel baselines need the train's runner refresh (change note section 6). Stress runs and what was not reproduced in docs/changes/GATE-FLAKES-2640.md; acceptance test NOT_RUN as a catalog record (the runner gate is the proof).",
+      "2026-12-12 (RELEASE-2631-ALL): Head ef80786ed merged into release/2631-all at 8dbe2a62a. Train note docs/changes/RELEASE-2631-ALL.md. Acceptance test NOT_RUN as a catalog record (the PC checks are in the train note; the runner gate is the proof)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "ef80786ed",
     "actual_cost_usd": null
   },
   {
@@ -39362,10 +39364,50 @@
       "Branch pilot/AKUVOX-CONTRACT-2631 (from release/2631-all 3905906fe), change note docs/changes/AKUVOX-CONTRACT-2631.md, smplwise_vms/backend/tests/test_akuvox_contract_2631.py, frontend/tests/unit-akuvox-contract-2631.spec.ts"
     ],
     "evidence": [
-      "2026-12-12: Implemented on pilot/AKUVOX-CONTRACT-2631, not merged into any release branch. PC checks and their counts are in the change note; the runner gate is NOT_RUN."
+      "2026-12-12: Implemented on pilot/AKUVOX-CONTRACT-2631, not merged into any release branch. PC checks and their counts are in the change note; the runner gate is NOT_RUN.",
+      "2026-12-12 (RELEASE-2631-ALL): Head abbc57972 merged into release/2631-all at 55e323879. Train note docs/changes/RELEASE-2631-ALL.md. Acceptance test NOT_RUN as a catalog record (the PC checks are in the train note; the runner gate is the proof)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "abbc57972",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "CAMGEAR-2631",
+    "title": "CAMGEAR-2631 - the single-camera screen froze on Provision-ISR recorder cameras (gear, quality, day timeline): a recorder clock label is never used as a time zone",
+    "epic": "UX",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "On the single-camera screen (CAMWALL-REDESIGN-2630) of a camera whose recording search answers a non-IANA zone label (Provision-ISR 'device:<POSIX TZ>'), the day is read and drawn, the gear opens the settings drawer, a dialog inside the drawer closes without closing the drawer (a9ce6df8a), 'More' changes the quality both ways, on desktop / tablet / phone and the 1920 form, for an administrator and a camera-only viewer, with no uncaught page error: knownZone() keeps only a zone Intl accepts (recording search, then the events answer's installation zone, else the screen's current zone)."
+    ],
+    "requirement_ids": [
+      "R-CAMGEAR-2631-1"
+    ],
+    "test_ids": [
+      "AT-CAMGEAR-2631-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "fix/2631-camgear (22b53f16e): frontend/src/api/recordings.ts knownZone(), frontend/src/screens/live-camera.ts loadDay(), frontend/tests/evidence-camgear-2631.spec.ts, docs/changes/CAMGEAR-2631.md"
+    ],
+    "evidence": [
+      "2026-12-12: Owner report from NMC on 2.63.0; root cause and fix in docs/changes/CAMGEAR-2631.md (the evidence spec fails on 0878d3e2f with 'Invalid time zone' and passes with the fix, per the change note). The fix branch carried no registry row; registered by the train.",
+      "2026-12-12 (RELEASE-2631-ALL): Head 22b53f16e merged into release/2631-all at 9699507d8. Train note docs/changes/RELEASE-2631-ALL.md. Acceptance test NOT_RUN as a catalog record (the PC checks are in the train note; the runner gate is the proof)."
+    ],
+    "owner": null,
+    "commit": "22b53f16e",
     "actual_cost_usd": null
   }
 ]
