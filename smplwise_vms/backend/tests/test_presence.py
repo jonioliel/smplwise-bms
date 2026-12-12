@@ -605,7 +605,7 @@ def test_hardware_required_makes_unavailable_not_count_for_that_sensor_only(worl
 
 # ---------------------------------------------------------------- CR-W2-FOLLOWUPS-2441: the reads answer while the write lock is held
 
-def test_config_and_people_answer_while_the_write_lock_is_held(world):
+def test_config_and_people_answer_while_the_write_lock_is_held(world, monkeypatch):
     """GET /presence/config (session and device token) and GET /presence/people used to answer 500 `database_busy` while another
     connection held the write lock: the lazy push id, the phone's last-seen stamp and the throttled view audit row each waited for
     it. The id now exists from the start; the two side rows wait briefly and are left for the next poll."""
@@ -613,7 +613,12 @@ def test_config_and_people_answer_while_the_write_lock_is_held(world):
 
     from smplwise.db import get_setting
     from smplwise.services import presence_people as people_svc
+    from smplwise.services import unifiedpush
 
+    # GATE-FLAKES-2640: the installation default - UnifiedPush off (no `unifiedpush_servers` option). Stated here, not inherited from
+    # whatever an earlier test of the same process left in os.environ: with it on, this first read creates the VAPID pair (a write) and
+    # waits for the held lock - the shard-only failure of gates 2630r1-r3 (test_android_push_2550 leaked the variable; fixed there too).
+    monkeypatch.delenv(unifiedpush.ENV, raising=False)
     app, c, _ = world
     db = app.state.db
     with db.connection(mode="read") as conn:

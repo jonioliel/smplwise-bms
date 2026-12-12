@@ -27326,5 +27326,30 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-GATE-FLAKES-2640-1",
+    "requirement_ids": [
+      "R-GATE-FLAKES-2640-1"
+    ],
+    "task_ids": [
+      "GATE-FLAKES-2640"
+    ],
+    "title": "Gate flakes: the repeat offenders of the 2.59-2.63 gates fixed at the cause (2.63.x row)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The top repeat offenders of the release gates 2590r1-2630r3 and the nightlies 27.11-12.12 are fixed at their cause, one commit each, test code only: the presence write-lock test no longer inherits UnifiedPush from an environment variable an earlier test leaked; the gate_speed plan test compares v1 and v2 under a pinned runner-sized memory budget; the tempreport audit check ignores the number's digits inside random ids; the Ink / Sign notice-board test waits for each turn to settle instead of 1.5 s; the dark notice-board pixel specs pin the performance tier so the PERF-2490 idle probe layer is never in the shot (also PIXEL-NOTICE-DARK-2631; 12 Linux baselines need the train's runner refresh). Table, causes, stress runs and what was not reproduced: docs/changes/GATE-FLAKES-2640.md; target the 2.63.x train.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-12; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]

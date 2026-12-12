@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { LOBBY_NOTICES, lobbyFeed, serveFeed, tvUrl } from './notice-tv-fixtures';
+import { LOBBY_NOTICES, lobbyFeed, lobbyTurn, serveFeed, tvUrl } from './notice-tv-fixtures';
 import type { Display, Feed, FeedNotice } from '../src/notice-tv/tv-logic';
 
 // NOTICEBOARD-STYLES-2300 (release 2.30.0): the Ink (e-paper station display) and Sign (wayfinding signage) notice-board styles on the product TV page,
@@ -92,13 +92,17 @@ for (const skin of SKINS) {
         await expect(page.locator('#nbk')).toBeVisible();
         await expect(page.locator('#cv')).toBeHidden();
         await expect(page.locator('#nbk')).toHaveAttribute('data-orient', h > w ? 'p' : 'l');
-        // the urgent notice is first in the rotation; step through all seven (info, important, urgent, window) and check each one
+        // the urgent notice is first in the rotation; step through all seven (info, important, urgent, window) and check each one.
+        // GATE-FLAKES-2640: each check waits for the turn to have SETTLED (lobbyTurn: a new title, one message on the stage, no finite
+        // animation left), as the luxury and hi-tech specs do since 656b56147. A fixed 1.5 s was not enough for Sign's strips under a
+        // gate's load (gates 2600r1, 2620r1 x2, nightly 12-10: "Expected: 7, Received: 6" - the old notice was still on the stage).
         const seen = new Set<string>();
+        let cur = await lobbyTurn(page, ''); // the first notice is drawn and nothing moves
         for (let i = 0; i < LOBBY_NOTICES.length; i++) {
-          seen.add(await title(page));
+          seen.add(cur);
           await expectClean(page);
           await cmd(page, 'next');
-          await page.waitForTimeout(1500);
+          cur = await lobbyTurn(page, cur);
         }
         expect(seen.size).toBe(LOBBY_NOTICES.length);
         await expect(page.locator('#nbk .nb-st > .nb-msg')).toHaveCount(1);
