@@ -39641,7 +39641,8 @@
     "evidence": [
       "2026-12-12 (SITE-HANDOVER-2640): Built on pilot/SITE-HANDOVER-2640 from origin/release/2631-all 1c3ab802e; not merged (owner's choice). PC only (no runner, no device, no lab). Test counts in the change note; acceptance test NOT_RUN as a catalog record (the runner gate is the proof).",
       "2026-12-12 (SITE-HANDOVER-2640, owner approval with two changes): device serials stored in the register (CR-024 section 7.4; e75d3cd9b) and the PDF look (logo band, page X of Y, whole camera cards and signatures; 4a5a1bf74). Results in the change note section 4; sample PDFs in docs/evidence/SITE-HANDOVER-2640/.",
-      "2026-12-12 (RELEASE-2640-ALL): merged into release/2640-all at be021eaea (second parent f656c116e, the branch head); stays REVIEW until the 2.64.0 gate. Its migration 0234_equipment_register.sql was renumbered to 0235_equipment_register.sql in the merge (RECORDING-PROOF-2640 keeps 0234); db.GUARDED_MIGRATIONS guards 0234 and 0235; its migration tests rewritten for the real numbers."
+      "2026-12-12 (RELEASE-2640-ALL): merged into release/2640-all at be021eaea (second parent f656c116e, the branch head); stays REVIEW until the 2.64.0 gate. Its migration 0234_equipment_register.sql was renumbered to 0235_equipment_register.sql in the merge (RECORDING-PROOF-2640 keeps 0234); db.GUARDED_MIGRATIONS guards 0234 and 0235; its migration tests rewritten for the real numbers.",
+      "2026-12-13 (RELEASE-2640-ALL PC checks): ruff F401 (unused fastapi.Query in routers/site_handover.py) fixed on the train in 2e4ccf5b5. Open: the new settings column row makes the 'maintenance' group 10 rows - unit-settings-index.spec.ts:99 and layout-settings-nav-fit-402.spec.ts:83 (1440x900, -6 px with 8 more rows) fail, on this branch as in the train; needs a placement decision (docs/changes/RELEASE-2640-ALL.md section 4.3)."
     ],
     "owner": null,
     "commit": "f656c116e",
@@ -39667,7 +39668,7 @@
       "AT-RELEASE-2640-ALL-1"
     ],
     "status": "IN_PROGRESS",
-    "blocker": null,
+    "blocker": "SITE-HANDOVER-2640's settings column row (#/system/handover) breaks the 8-row headroom of owner decision 402 (SETTINGS-NAV-ROOM-2610): unit-settings-index.spec.ts:99 and layout-settings-nav-fit-402.spec.ts:83 at 1440x900 fail; where the row goes is the lead's / owner's choice (docs/changes/RELEASE-2640-ALL.md section 4.3).",
     "priority": "P2",
     "model_policy": {
       "implementation": "balanced",
@@ -39679,7 +39680,8 @@
       "Branch release/2640-all (worktree C:\\cloude\\smplwise-2640all), train merges, migration renumbering (SITE-HANDOVER 0234 -> 0235), version bump 2.64.0, bilingual CHANGELOG section, train note docs/changes/RELEASE-2640-ALL.md, UI rebuild and the release gate on the runner; the tag and the publish are the lead's after the owner's approval"
     ],
     "evidence": [
-      "2026-12-12: Registered as IN_PROGRESS, target 2.64.0. Cut from release/2632-all at 2d186436f (2.63.2 gating at 4c5caa777); rows merged: HA-2701-READY-2640 (458a42287), SETTINGS-SPLIT-2640 (a26a0f009), RECORDING-PROOF-2640 (9a416f7be), SITE-HANDOVER-2640 (be021eaea; its migration renumbered 0234 -> 0235). GATE-FLAKES-2640 already in 2.63.1 (ancestor, skipped). pilot/H265-FIRST-2640 not merged (the lead merges it later). Nothing tagged or published. Acceptance test NOT_RUN as a catalog record."
+      "2026-12-12: Registered as IN_PROGRESS, target 2.64.0. Cut from release/2632-all at 2d186436f (2.63.2 gating at 4c5caa777); rows merged: HA-2701-READY-2640 (458a42287), SETTINGS-SPLIT-2640 (a26a0f009), RECORDING-PROOF-2640 (9a416f7be), SITE-HANDOVER-2640 (be021eaea; its migration renumbered 0234 -> 0235). GATE-FLAKES-2640 already in 2.63.1 (ancestor, skipped). pilot/H265-FIRST-2640 not merged (the lead merges it later). Nothing tagged or published. Acceptance test NOT_RUN as a catalog record.",
+      "2026-12-13 (PC checks, docs/changes/RELEASE-2640-ALL.md section 4): tsc x3, lint, unused exports, lazy tags, i18n / design / wire / error / request ratchets, backend i18n, WisKey slot, migration downgrade (v2.63.1 PASS), API inventory (2014 routes) all exit 0; backend lint found one F401 in SITE-HANDOVER-2640's router, fixed in 2e4ccf5b5 (0 findings after); release_check fails only the two UI-bundle rows (phase B rebuild) and the tag. Backend pytest 81 files: 2622 passed, 4 failed (2 = no fpdf in the PC venv, 1 = the UI-bundle rows, 1 = a listener timing race that passed alone: 12 passed), 3 skipped. Unit 48 specs: 476 passed, 1 failed. Evidence / layout desktop 13 specs: 59 passed, 6 skipped, 2 failed (1 load flake, passed 12/12 alone). OPEN: SITE-HANDOVER-2640's new settings column row makes 'maintenance' 10 rows and breaks the headroom rule of owner decision 402 (unit-settings-index:99; layout-settings-nav-fit-402 1440x900 -6 px) - section 4.3; not pushed."
     ],
     "owner": null,
     "commit": null,

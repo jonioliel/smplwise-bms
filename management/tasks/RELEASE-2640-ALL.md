@@ -30,3 +30,6 @@
 
 ## Guardrails
 Read AGENTS.md and the linked master chapters. Inspect legacy code before replacement. No production configuration writes, physical commands, spending, or claims of passing unrun tests. Record commit, environment, commands and evidence.
+
+## Blocker
+SITE-HANDOVER-2640's settings column row (#/system/handover) breaks the 8-row headroom of owner decision 402 (SETTINGS-NAV-ROOM-2610): unit-settings-index.spec.ts:99 and layout-settings-nav-fit-402.spec.ts:83 at 1440x900 fail; where the row goes is the lead's / owner's choice (docs/changes/RELEASE-2640-ALL.md section 4.3).
