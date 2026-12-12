@@ -1,6 +1,7 @@
 # COLORFIX-FRAME-2633 - the colour fix dropped the picture after every keyframe
 
-Branch `fix/COLORFIX-FRAME-2633` from `origin/release/2632-all` (`2d186436f`), worktree `C:\cloude\wt-colorfix-2633`. Target 2.63.3.
+Branch `fix/COLORFIX-FRAME-2633` from `origin/release/2632-all` (`2d186436f`), worktree `C:\cloude\wt-colorfix-2633`. Target 2.63.2 (the lead, 13.12: merged into
+`release/2632-all` at `401734d36` for the second 2.63.2 gate; this note first said 2.63.3).
 Evidence: the private notes `private/planning/nmc_greentile_test_2026-12-12.md` (the decisive test) and
 `private/planning/nmc_webrtc_diag_2026-12-12.md` (the diagnosis). Raw captures stay in `private-evidence/`; nothing was copied.
 PC only: no NMC access, no runner, no device and no go2rtc contacted.
@@ -64,6 +65,8 @@ The same loss happens offline on a file (the regression test), so RTSP is not re
 - **The add-on's ffmpeg version is not verified.** go2rtc's image installs Alpine's `ffmpeg` package (no pinned version); the earlier
   synthetic test on the runner used 6.1.1. The reproduction here ran on 9.0.1 only. `filter_units` with `pass_types` / `remove_types`
   has been part of ffmpeg since 4.0, and the chain syntax (`a,b`) is older, per ffmpeg's documentation; not run here on 6.x - 8.x.
+  **Since then (13.12):** run through a real go2rtc 1.10.0 with its own ffmpeg 8.1.3, and file to file on 6.1.1 (section "Verification
+  through a real go2rtc 1.10.0"); the image NMC runs is still not verified, and 7.x was not run.
 - Why only the nvr-2 sub streams carry the unit (nvr-3 is the same model and firmware) is unknown; it is a camera or recorder setting.
 
 ## The fix
@@ -92,7 +95,11 @@ into units **without parsing their content** and passes only coded slices and pa
 
 - **One rewrite per stream after the upgrade.** The new source differs visibly from the 2.62 one, so each filtered stream is deleted
   and written once on its next live open or stream sync, also with viewers attached (NMC-VIDEO-2632 rule: a real change). This is
-  the same one-time blip as the 2.62 upgrade.
+  the same one-time blip as the 2.62 upgrade. In the 2.63.2 train (with FIX-2632-REVIEW) a WATCHED stream is listed by its
+  connection, which matches both sources; the change is seen in the ffmpeg command go2rtc 1.10.0 lists for the running producer
+  (the old chain), so it is still written once with viewers attached and then left alone
+  (`tests/test_release_2632_fixes_together.py`, RELEASE-2632-ALL). A go2rtc that lists no such command defers a watched stream
+  that has no record until nobody watches it.
 - **SEI is no longer passed on a filtered stream.** Browsers do not need it and go2rtc already dropped a leading one. An export that
   gets the colour fix loses the recorder's SEI and delimiters as well (it was already rewritten in the SPS); an export without the fix
   is copied as before.
@@ -136,7 +143,34 @@ and it is outside this fix. Proposed as its own row (below); not implemented.
 
 - NOT_RUN: **NMC confirmation** (the fix on nvr-2 with `auto`: 50 per GOP and no green tiles); the new source through a real go2rtc
   (1.10.0) and its bundled ffmpeg; ffmpeg 6.x - 8.x; a direct capture of the recorder's RTP that would show the unit; the lab; the
-  runner and the release gate; the frontend (no frontend change).
+  runner and the release gate; the frontend (no frontend change). The go2rtc and ffmpeg items were run afterwards (next section).
+
+## Verification through a real go2rtc 1.10.0 (13.12, after this branch)
+
+The lead's run on the runner, recorded in the private note `private/planning/colorfix_go2rtc_verify_2026-12-13.md` (raw outputs in a
+temporary scratch folder; nothing committed). Official image `alexxit/go2rtc:1.10.0` (go2rtc 1.10.0, Alpine 3.24.4, its own Alpine
+**ffmpeg 8.1.3**), one container with `--network none` (loopback only; no camera, recorder, Home Assistant, NMC or lab), pulled for the
+test and removed afterwards. A small RTSP server inside the container replayed the regression test's synthetic clips (testsrc, GOP
+50, VUI 0/0/0; on the `_bad` paths one truncated SEI with the keyframe's timestamp after every keyframe). The sources were generated
+by this branch's own `vendor_io.go2rtc_source()` (Provision, `auto`, synthetic credentials) and written with go2rtc's own
+`PUT /api/streams`, as the add-on does; the output was read from go2rtc's RTSP output and from `api/stream.mp4` (the path MSE uses).
+
+| case | new chain | 2.62 filter alone | no filter |
+|---|---|---|---|
+| H.264, clean clip | **PASS**: 50/50 per GOP, VUI 1/1/1, 0 errors | 50/50, VUI 1/1/1 | 50/50, VUI 0/0/0 |
+| H.264, truncated SEI after each keyframe | **PASS**: 50/50, VUI 1/1/1, 0 errors | **49/50**, 13 filter errors | 50/50, VUI 0/0/0 |
+| H.265, clean clip | **PASS**: 50/50, VUI 1/1/1, 0 errors | 50/50, VUI 1/1/1 | 50/50, VUI 0/0/0 |
+| H.265, truncated SEI after each keyframe | **PASS**: 50/50, VUI 1/1/1, 0 errors | **49/50**, 13 filter errors; ffmpeg decodes 1 picture per GOP | 50/50, VUI 0/0/0 |
+
+- The same on both outputs (RTSP, 6 full GOPs per case; MP4, 5 full GOPs per case). The new chain leaves only slices and parameter
+  sets.
+- go2rtc 1.10.0 hands `#raw=-bsf:v#raw=<chain>` to ffmpeg as `-bsf:v <chain>`, the chain one argument, intact (commas, colons and `=`
+  kept), after `-i` and before `-c:v copy`; every PUT answered 200.
+- The 2.62 filter's errors appear in go2rtc's log only at debug level (invisible at the add-on's `info`), as this note's follow-up says.
+- File to file with the runner's own ffmpeg **6.1.1** (no go2rtc): the same result for both codecs (new chain 50/50, VUI 1, 0 errors;
+  2.62 filter 49/49). So the chain behaves the same on 6.1.1, 8.1.3 (inside go2rtc) and 9.0.1 (this PC).
+- Not proven by it: the image NMC actually runs (its ffmpeg was not read; 7.x not run), the recorder's real unit (synthetic clip only)
+  and any browser or hardware decoder (the output was checked with ffmpeg). The on-site steps below are still needed.
 
 ## After release: nvr-2 back to `auto`
 

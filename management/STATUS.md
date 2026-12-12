@@ -1,6 +1,6 @@
 # Project status — generated view
 
-Generated: 2026-12-12T23:45:55.578819+00:00
+Generated: 2026-12-12T23:56:47.720263+00:00
 
 Tasks: 934 | Requirements: 1048 | Tests: 1065 | Screens: 32
 
@@ -986,6 +986,6 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [AKUVOX-CONTRACT-2631](tasks/AKUVOX-CONTRACT-2631.md) | V1 | REVIEW | Arx's reading of WisKey's Akuvox door-release answer aligned with WisKey's contract of 12.12: a missing relay sample neutral, the twelve pre-send codes worded | AKUVOX-UNLOCK-2621, REVIEW-FIXES-2631 |
 | [CAMGEAR-2631](tasks/CAMGEAR-2631.md) | V1 | REVIEW | CAMGEAR-2631 - the single-camera screen froze on Provision-ISR recorder cameras (gear, quality, day timeline): a recorder clock label is never used as a time zone | — |
 | [NMC-VIDEO-2632](tasks/NMC-VIDEO-2632.md) | V1 | REVIEW | NMC live video: WebRTC answer bound, per-recorder stream sync, no needless go2rtc rewrites | — |
-| [RELEASE-2632-ALL](tasks/RELEASE-2632-ALL.md) | V1 | IN_PROGRESS | RELEASE-2632-ALL - the 2.63.2 release (2.63.1 plus NMC-VIDEO-2632) | — |
+| [RELEASE-2632-ALL](tasks/RELEASE-2632-ALL.md) | V1 | IN_PROGRESS | RELEASE-2632-ALL - the 2.63.2 release (2.63.1 plus NMC-VIDEO-2632, FIX-2632-REVIEW, COLORFIX-FRAME-2633) | — |
 | [FIX-2632-REVIEW](tasks/FIX-2632-REVIEW.md) | V1 | REVIEW | FIX-2632-REVIEW - the 2.63.2 code review findings: watched streams are not re-created, sync audit on change, forced rewrite, failed recorders shown | NMC-VIDEO-2632 |
 | [COLORFIX-FRAME-2633](tasks/COLORFIX-FRAME-2633.md) | V1 | REVIEW | Colour fix: no picture lost after a keyframe (unit guard before the metadata filter) | — |
