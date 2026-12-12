@@ -358,6 +358,14 @@ spec exit 0. Merged into the train at **`ca6b816d5`**; `release_check.py`: the s
 `b7a042eb6269`, 2253 files; no rebuild needed), only the tag fails. A hard failure needs a FULL re-run (the engine's next step):
 gate run 2631r2 (section 6.6).
 
+### 6.6 Gate run 2631r2 (full tier at `685410be4`)
+
+`~/work/r2631g2.sh` started `GATE_BACKEND_SHARDS=3 GATE_PW_SLOTS=10 ~/gate2/release_gate2.sh release/2631-all --full` under `setsid nohup`
+at **15:34:56 UTC (17:34:56 local)**, pid 476893, at `685410be4` (`ca6b816d5` + this note; the tests lock was free); the runner's quarantine
+list 0 active; nothing else heavy on the runner. Log `~/smplwise-results/gate2_2631_run2631r2.log`; start record `~/work/r2631g2_start.txt`;
+report `~/smplwise-results/gate_release-2631-all_685410be4.{md,json,gate2.md}`; memory log `~/smplwise-results/memwatch_2631r2.log`.
+Expected end about 20:20 local (hard limit about 22:30). On PASS: no tag, no publish - report to the lead.
+
 ## 7. NOT_RUN (phase A)
 
 - On the PC: the full backend suite (only section 4's groups), the full unit lane (only the rows' unit specs, their neighbours and the
