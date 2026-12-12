@@ -275,6 +275,46 @@ available: 3 backend shard(s) x 2980 MB + 1200 MB reserve + 400 MB /dev/shm + 20
 Playwright worker slots (1000 MB each); the cap rises as shards end". Log `~/smplwise-results/gate2_2630_run2630r2.log`; read-only
 memory log `~/work/memwatch2630r2.sh` -> `~/smplwise-results/memwatch_2630r2.log` (as in 6.2). Nothing else heavy on the runner.
 
+### 6.5 Gate run 2630r2 result: FAIL - only the quarantined dev-lane case, red twice; test-only fix, NOT published
+
+**2630r2**: first run 21:36:41 - 00:22:45 UTC, wall 166 min (limit 290): engine verdict fail, gate-2 verdict "FAIL (quarantined
+tests only)". `release_check` rc 0 (only the tag), tsc / build / fe-static / addon build pass; backend **48,705 passed, 0 failed** (3
+flaky, passed alone: `test_gate_speed::test_plan_runs_nothing_and_prints_both_schedules`,
+`test_presence::test_config_and_people_answer_while_the_write_lock_is_held`, `test_f3a_doorwin_dw03_295::test_four_hung_doors_do_not_hold_back_the_other_four`);
+preview **28,422 / 0** (2 flaky); fixture **324 / 0**; dev **1,314 / 1** (2 flaky); visual **72 / 0**; pixel **525 / 0** (1 flaky:
+`pixel-mb-filter-2520:30` tower B dark). The camera drawer regression of 2630r1 (`evidence-nvrless-cameras-2412:339`) passed. The one
+failure: `evidence-header-order-2620.spec.ts:428 [desktop] wall /live/wall 1100 ltr` (M3), quarantined (6.4), so the wrapper re-ran
+it alone on the same sha (00:23 - 00:39 UTC, targeted: 1 spec, 990 s): **red again** ("first entry: painted frames before the settled
+placement" - 2 frames at placement 4 / 2 lines, then placement 1 / `collision`; the check allows 1) - a second red is a real failure:
+gate-2 FAIL, exit 1. Reports `~/smplwise-results/gate_release-2630-all_ef4bb6261.{gate2-first.json,gate2-first.md,gate2.md,gate2-rerun.md}`.
+Memory: no OOM kill (kernel log since 21:30 UTC: 0); the guard's lowest MemAvailable 970 MB; memwatch's minute samples: lowest
+**1,037 MB at 22:19:21 UTC**, 19 samples under 3 GB (the shard phase); balanced shards peaked at 3,845 / 4,400 / 3,311 MB RSS (2,980
+reserved each); swap at most ~490 MB. The guard held a job several times ("memory recovered after ~150 s") and kept the wide jobs
+waiting until the shards ended (~22:28 UTC), as planned.
+
+Classification and evidence (runner, idle, 12.12, through `runner_queue.py run --kind spec-check`; `~/work/r2630w_out`, `~/work/r2630p_out`):
+
+| run | environment | wall 1100 ltr M3 case |
+|---|---|---|
+| the spec at `ef4bb6261`, `--repeat-each=6`, 1 worker | Vite dev server | 1 failed, 5 passed |
+| the spec + the wall's lazy chunks loaded first (`whenScreen` of the app's `WARM_SCREENS`, the lead's suggested warm-up), `--repeat-each=10` | Vite dev server | **4 failed**, 6 passed - same signature (2 frames) |
+| the spec at `ef4bb6261`, `--repeat-each=10` | production build (`npm run build` + `vite preview`) | **10 passed** |
+| the whole spec, 3 workers | production build | **140 passed** |
+
+So the module waterfall is not the cause (the warm-up was dropped, not committed); the dev server's unbundled dev-mode code paints a
+frame the shipped build does not. Not a product regression of the shipped build on this evidence; the 2-frame title on a slow
+machine stays a product question for 2.63.1 (ticket `HEADER-ORDER-WARMUP-2631`). Fix on `fix/2630r2` (test-only, pushed), merged
+`7257f220c`:
+
+- `ad954a856` - the spec's header comment no longer names the dev server (the gate's `DEV_HDR` marker), so the gate runs it in the
+  preview lane on the production build, desktop only ("one project"; the spec skips the other projects itself); comments only, no
+  assertion, wait or threshold changed. The gate's classifier (replicated): before `dev [desktop]`, after `rest [desktop]`.
+- `914594fdc` - the quarantine entry follows the spec: match `evidence-header-order-2620.spec.ts:432 [desktop] wall /live/wall 1100
+  ltr:` (the test moved from line 428 to 432), category `*`; ticket, owner, added 2026-12-11 and expires 2026-12-18 unchanged.
+  `gate_quarantine.py check`: 1 active, 0 invalid.
+
+A real failure needs a full run: **gate run 2630r3** at the merged head (section 6.6).
+
 ## 7. NOT_RUN
 
 - On the PC: the full backend suite (only section 4's files), the full unit lane (only the rows' unit specs and the i18n units),
