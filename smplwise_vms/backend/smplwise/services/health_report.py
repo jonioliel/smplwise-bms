@@ -481,6 +481,32 @@ def _colour_check(settings: Settings, conn: sqlite3.Connection) -> dict[str, Any
     return _check("video_colour", t("health.colour.label"), "warn", detail, streams=streams, reasons=reasons)
 
 
+def _wiskey_requirements_check(settings: Settings) -> dict[str, Any] | None:
+    """HA-2701-READY-2640: the installed WisKey integration declares requirements (its manifest.json) that the running platform's own
+    packages break - Home Assistant 2027.1 pins `cryptography` 51.0.1 while WisKey 2.0.1-rc.10 asks for `<51` (services/ha_requirements.py).
+    A WARNING (orange, HEALTH-WARN-2620, owner: never a permanent top banner for a non-blocking issue): the rest of the system works,
+    only WisKey does not load. Shown only when both facts are readable (the config folder is mapped and WisKey is installed; the
+    platform's version is known) and a known pin is broken; never a device call, never a platform call."""
+    from . import ha_requirements, wiskey_package
+
+    try:
+        cfg = wiskey_package.ha_config_dir()
+        ha = ha_sync.STATE.ha_version
+        if cfg is None or not ha_requirements.core_pins(ha):
+            return None
+        target = wiskey_package.target_dir(cfg)
+        found = ha_requirements.conflicts(wiskey_package.read_installed_requirements(target), ha)
+        version = wiskey_package.read_installed_version(target) or "?"
+    except Exception:  # noqa: BLE001 - the report never fails because of this reading
+        return None
+    if not found:
+        return None
+    items = [t("health.wiskey_req.item", package=f["package"], requirement=f["requirement"], pin=f["pin"]) for f in found]
+    actions = [t("health.wiskey_req.action", package=f["package"], pin=f["pin"]) for f in found]
+    detail = join(" · ", [t("health.wiskey_req.meaning", version=version, ha=ha), join(", ", items), *actions])
+    return _check("wiskey_requirements", t("health.wiskey_req.label"), "warn", detail, conflicts=found, ha_version=ha, wiskey_version=version)
+
+
 def _worst(checks: list[dict[str, Any]]) -> str:
     worst = "ok"  # "off" (not part of this installation) never lowers the overall status
     for c in checks:
@@ -503,7 +529,7 @@ def build(settings: Settings, conn: sqlite3.Connection, probe: bool = True) -> d
     checks += _event_checks(settings, conn, ha_only)
     checks += _job_checks(settings, conn, ha_only)
     # the optional checks: each shows only when it has something to say
-    for extra in (_portal_check(), _transit_check(conn), _restarts_check(settings), _secret_options_check(), _colour_check(settings, conn)):
+    for extra in (_portal_check(), _transit_check(conn), _restarts_check(settings), _secret_options_check(), _colour_check(settings, conn), _wiskey_requirements_check(settings)):
         if extra:
             checks.append(extra)
     health_levels.add_levels(checks)  # HEALTH-WARN-2620: `level` (ok | warning | error) beside every status

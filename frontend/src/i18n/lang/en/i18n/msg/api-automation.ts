@@ -40,6 +40,7 @@ export const en = {
   '"במשך" עם כמה מצבים': '"For" with several states',
   '"במשך" עם מצב מעזר קלט': '"For" with an input helper state',
   'הפעלה ידנית למנהל בלבד': 'Manual run for administrators only',
+  'התנהגות טריגר ישנה': 'Old trigger behaviour',
   'אין הרשאה לפעולה זו בהיקף המבוקש.': 'You do not have permission for this action in the requested scope.',
   'אין לך הרשאת שליטה ב־{name}.': 'You do not have permission to control {name}.',
   'אין לך הרשאה ל{action} ב־{name}.': 'You do not have permission to {action} {name}.',

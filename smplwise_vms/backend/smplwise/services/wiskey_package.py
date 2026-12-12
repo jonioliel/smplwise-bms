@@ -640,12 +640,34 @@ def _target(cfg: Path) -> Path:
     return cfg / "custom_components" / DOMAIN
 
 
+target_dir = _target  # HA-2701-READY-2640: the read-only health check names the same folder
+
+
 def read_installed_version(target: Path) -> str | None:
     try:
         v = json.loads((target / "manifest.json").read_text(encoding="utf-8")).get("version")
     except (OSError, ValueError, AttributeError):
         return None
     return v if isinstance(v, str) and len(v) <= 64 else None
+
+
+MANIFEST_MAX_BYTES = 64 * 1024
+REQUIREMENTS_MAX = 64
+
+
+def read_installed_requirements(target: Path) -> list[str] | None:
+    """HA-2701-READY-2640: the installed integration's `requirements` (its own manifest.json; short texts only), or None when the folder or
+    the manifest cannot be read safely (absent, a link, larger than 64 KiB, not JSON, no list, more than 64 entries). Read-only."""
+    path = target / "manifest.json"
+    try:
+        if target.is_symlink() or path.is_symlink() or not path.is_file() or path.stat().st_size > MANIFEST_MAX_BYTES:
+            return None
+        reqs = json.loads(path.read_text(encoding="utf-8")).get("requirements")
+    except (OSError, ValueError, AttributeError):
+        return None
+    if not isinstance(reqs, list) or len(reqs) > REQUIREMENTS_MAX:
+        return None
+    return [r for r in reqs if isinstance(r, str) and len(r) <= 200]
 
 
 def installed_view(settings: Settings, cfg: Path | None) -> dict[str, Any]:

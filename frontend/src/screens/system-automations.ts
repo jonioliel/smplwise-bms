@@ -622,14 +622,16 @@ export class SystemAutomations extends LitElement {
     const scan = this.compat;
     if (!scan || !scan.items.length) return nothing;
     const href = (kind: string, id: string) => `#/devices/automations/${kind === 'automation' ? '' : `${kind === 'script' ? 'scripts' : 'scenes'}/`}${encodeURIComponent(id)}`;
-    return html`<sw-card heading=${tr('תאימות לתשתית המערכת 2026.10')} data-card="compat">
+    return html`<sw-card heading=${tr('תאימות לתשתית המערכת')} data-card="compat">
       <div class="muted" data-compat-summary>${scan.items.length === 1 ? tr('פריט אחד דורש תיקון לפני השדרוג.') : tr('{n} פריטים דורשים תיקון לפני השדרוג.', { n: scan.items.length })} ${tr('הבדיקה קוראת בלבד.')}</div>
       ${scan.items.map((i) => html`<div class="rev cmp" data-compat=${`${i.kind}:${i.id}`}>
         ${[...new Set(i.issues.map((x) => x.code))].map((code) => html`<span class="tag warn" data-compat-code=${code}>${COMPAT_LABEL[code]}</span>`)}
         <a href=${href(i.kind, i.id)}>${i.name}</a>
         <span class="muted">${i.issues.some((x) => x.code === 'admin_only_service')
           ? html`${tr('הפעלה ידנית תיכשל למי שאינו מנהל')} (<bdi>${i.issues.find((x) => x.service)?.service ?? ''}</bdi>)`
-          : tr('ייכשל בבדיקת התצורה ולא יפעל')}</span>
+          : i.issues.some((x) => x.code === 'trigger_behavior_legacy')
+            ? html`${tr('הטריגר משתמש בערך ישן ("any" / "last") ויפסיק לעבוד; יש להחליף ל־"each" / "all"')} (<bdi>${i.issues.find((x) => x.behavior)?.behavior ?? ''}</bdi>)`
+            : tr('ייכשל בבדיקת התצורה ולא יפעל')}</span>
       </div>`)}
       ${scan.truncated ? html`<div class="muted">${tr('מוצגים הפריטים הראשונים בלבד.')}</div>` : nothing}
     </sw-card>`;

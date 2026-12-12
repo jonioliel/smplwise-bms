@@ -17623,5 +17623,21 @@
     "test_ids": [
       "AT-WISKEY-BUNDLE-2631-1"
     ]
+  },
+  {
+    "id": "R-HA-2701-READY-2640-1",
+    "title": "Home Assistant 2027.1 readiness: an orange health warning when the installed WisKey requirements cannot be met, and the legacy trigger behavior values in the automation compatibility scan (2.64.0 row)",
+    "statement": "The health report warns (orange) when the installed WisKey integration's declared requirement ceilings are broken by the known core pins of the running Home Assistant version, and the automation compatibility scan flags the legacy entity-trigger behavior values any / last; as scoped in docs/changes/HA-2701-READY-2640.md; target 2.64.0.",
+    "task_ids": [
+      "HA-2701-READY-2640"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-HA-2701-READY-2640-1"
+    ]
   }
 ]

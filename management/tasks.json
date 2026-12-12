@@ -39127,5 +39127,45 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "HA-2701-READY-2640",
+    "title": "Home Assistant 2027.1 readiness: an orange health warning when the installed WisKey requirements cannot be met, and the legacy trigger behavior values in the automation compatibility scan (2.64.0 row)",
+    "epic": "ACCESS",
+    "phase": "V1",
+    "dependencies": [
+      "WISKEY-BUNDLE-2631"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Home Assistant 2027.1 readiness (scan of 2026-12-11, rows 1 and 10): the health report carries an orange (warning-level, never a banner, not in the top-bar summary, not a bell notice) item wiskey_requirements when the installed WisKey manifest declares a requirement ceiling that the known core pin of the running Home Assistant version breaks (cryptography <51 against 51.0.1 from 2027.1), read only from the installed manifest and the synced HA version, texts in Hebrew and English; the automation compatibility scan flags entity triggers whose options.behavior is the legacy any or last and names the value; scope docs/changes/HA-2701-READY-2640.md; target 2.64.0."
+    ],
+    "requirement_ids": [
+      "R-HA-2701-READY-2640-1"
+    ],
+    "test_ids": [
+      "AT-HA-2701-READY-2640-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/HA-2701-READY-2640, change note docs/changes/HA-2701-READY-2640.md, tests"
+    ],
+    "evidence": [
+      "2026-12-12 (HA-2701-READY-2640): Built on pilot/HA-2701-READY-2640 from origin/release/2631-all 1c3ab802e; not merged, no tag. PC only (no runner, no device, no Home Assistant). Test counts in the change note; acceptance test NOT_RUN as a catalog record (the runner gate is the proof)."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]

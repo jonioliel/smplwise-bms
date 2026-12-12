@@ -150,6 +150,12 @@ TEXTS: dict[str, tuple[str, str]] = {
                          "The video colours of {n} cameras may look wrong (green and purple) — details in system health"),
     "sum.video_colour_off": ("צבעי הווידאו של {n} מצלמות עלולים להיראות שגויים (ירוק וסגול) — הפעילו את תיקון הצבעים בהגדרות › חיבורים",
                              "The video colours of {n} cameras may look wrong (green and purple) — turn on the colour fix in Settings › Connections"),
+    # HA-2701-READY-2640: the installed WisKey component declares requirements the running platform does not satisfy (services/ha_requirements.py)
+    "wiskey_req.label": ("דרישות רכיב WisKey", "WisKey component requirements"),
+    "wiskey_req.meaning": ("רכיב WisKey המותקן (גרסה {version}) מצהיר על דרישות שתשתית המערכת (גרסה {ha}) לא מספקת, ולכן הוא לא ייטען: דלתות, עמדות וקריאות WisKey לא יפעלו דרך המערכת. שאר המערכת ממשיכה לעבוד.",
+                           "The installed WisKey component (version {version}) declares requirements that the platform (version {ha}) does not meet, so it will not load: WisKey doors, stations and calls will not work through the system. The rest of the system keeps working."),
+    "wiskey_req.item": ("{package}: נדרש {requirement}, בתשתית {pin}", "{package}: requires {requirement}, the platform has {pin}"),
+    "wiskey_req.action": ("התקינו חבילת WisKey חדשה שמתירה {package} {pin}", "Install a newer WisKey package that allows {package} {pin}"),
     "restarts.label": ("הפעלות מחדש אחרי קריסה", "Restarts after a crash"),
     "restarts.day": ("{n} קריסות ביממה האחרונה", "{n} crashes in the last day"),
     "restarts.total": ("{n} בסך הכול", "{n} in total"),
