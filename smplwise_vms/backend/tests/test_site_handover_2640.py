@@ -178,6 +178,8 @@ def test_the_model_lists_offline_unknown_and_partial_devices_without_inventing_d
     assert html.count(svc.SNAP_SCHEME) == 1, "only cameras with a picture reference one"
     assert "אין תמונה" in html and "לא נמדד" in html
     assert "http://" not in html.replace("http://www.w3.org", "") and "rtsp" not in html.lower()
+    assert '"עמוד " counter(page) " מתוך " counter(pages)' in html and html.count('class="band"') == 1, "the running band repeats on every page"
+    assert html.index('class="band"') < html.index(svc.BRAND_URL_REF) < html.index('class="hd"'), "the logo is in the band"
 
 
 def test_english_copy_for_the_customer_is_ltr(w):
@@ -189,8 +191,9 @@ def test_english_copy_for_the_customer_is_ltr(w):
     html = svc.html_of(m)
     assert 'dir="ltr"' in html and "Site handover report" in html and "Customer&#x27;s copy" in html
     assert svc.filename(m).startswith("site-handover-") and svc.filename(m).endswith("-customer.pdf")
-    lines = [t for t, _ in svc.plain_lines(m)] + [t for t, _ in svc.tail_lines(m)]
-    assert any("Recorders" in t for t in lines)
+    facts = svc.camera_facts(m["cameras"][0], m)
+    assert [f[0] for f in facts][:3] == ["Recorder", "Location", "State"] and facts[2][2] == m["cameras"][0]["state"]
+    assert 'class="band"' in html and "counter(page)" in html and '"Page " counter(page) " of " counter(pages)' in html, "every page: the band and page X of Y"
 
 
 def test_a_camera_the_caller_may_not_watch_has_no_picture(w):

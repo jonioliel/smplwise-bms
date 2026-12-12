@@ -81,6 +81,23 @@ Backend (`smplwise_vms/backend/smplwise`):
 * `services/equipment_register.py` (new) + migration `0234_equipment_register.sql` (new table, additive): known devices
   (recorders not removed, enabled cameras, the intercom stations of the served copy), validation (local days 2000-01-01..2100-12-31,
   the warranty not before the install date, note <= 200, serial <= 64, no control characters), upsert / forget, audit, `warranty_soon`.
+* Owner decision 2026-12-12 (device serials): 0234 gains `device_serial` / `device_serial_at` (`updated_at` = the typed fields' edit
+  time, NULL when nothing was typed). `equipment_register.note_device_serial` (no audit, no log line; at most 128 characters, no
+  control characters; the same value rewrites its read time at most hourly; a device that stops reporting keeps the last value) is
+  called by `services/autosync.sync_cameras` for the recorder (`info["serial"]`) and every camera row (`DiscoveredChannel.device_serial`).
+  Provision-ISR: `provision_isr_xml.parse_device_serial` reads `<sn>` apart from `parse_device_info`; the adapter keeps it in
+  `_serial` (`device_serial()`), never in the cached info that health / kind / capabilities answer from; `vendor_io.discover` returns
+  it for discovery only. `devices(with_serial=True)`: `serial` (typed wins), `serial_source`, `typed_serial`, `device_serial`,
+  `device_serial_at`; forgetting the typed fields keeps a row that holds a device serial. `site_handover.build` drops every serial key
+  when the copy's switch is off, and a row whose only entry was such a serial is not printed.
+* PDF look (owner 2026-12-12), both engines: a band on every page (the SmplWise logo `assets/bill/brand/smplwise-word.png` - the one
+  the building report prints - on the left in Hebrew / right in English, the site name, the title, the copy and the date), "עמוד X
+  מתוך Y" / "Page X of Y" with the digest in the foot, section titles with a rule, KPI tiles, tables on the full text width with a
+  light heading row (repeated after a page break) and thin row rules, each camera a bordered card (picture beside a label / value
+  grid) that is never split across pages, the signature boxes kept together on the last page. fpdf2: two passes (the first counts the
+  pages), `rtl_value` leads an LTR-only value of the Hebrew copy with an invisible left-to-right mark ("12.12.2026 14:46" in reading
+  order), `camera_facts` replaces the old text-line helpers. WeasyPrint: running band (`@top-center element(band)`), `@bottom-center`
+  page counter built from the same label (`page_counter`), `break-inside: avoid` on the cards and the signatures section.
 * `db.GUARDED_MIGRATIONS` += `0234`: a database that recorded 234 for another 2.64 migration still gets the table at start-up
   (`ensure_migration_objects`), in either upgrade order - the REVIEW-FIXES-2631 pattern for 0232 / 0233. If another 2.64 branch also
   takes 0234, the train renumbers one of them and guards both numbers (the second order test shows the register surviving that).
@@ -106,6 +123,8 @@ Frontend (`frontend/src`):
   pack (`i18n/lang/en/i18n/handover.ts`, moved by `scripts/i18n-split-langs.mjs`); the tab label in `i18n/nav-labels.ts` (`navHo`).
 * Shell: settings tab `handover` (last in the row), `TAB_PERMISSIONS` `['reports.handover', 'system.configure']`, installation only,
   lazy screen, route, settings search row; a link on the readiness screen's hand-over card.
+* Device serial on the screen: the serial column says "מהמכשיר · <day>" or "הוקלד ידנית" (`serialInUse`); the edit dialog's serial field is
+  the typed override (`draftOf` takes `typed_serial`), its hint shows what the device reported and when (`momentText`).
 * `docs/i18n/EN_RATCHET.json`: kept-on-purpose Hebrew 873 -> 875 (`--allow-raise`, reviewed): the Hebrew side of the new tab label in
   `i18n/nav-labels.ts` (the file's pattern for every table) and the Hebrew search words of the new settings search row
   (`screens/system-index.ts`, inside its existing keep block). No gap or placeholder key was added.
@@ -159,7 +178,13 @@ Evidence (`docs/evidence/SITE-HANDOVER-2640/`, invented data only - demo names, 
   "measure first" option.
 * **Model / firmware of a camera** behind a recorder are not known to Arx (only the recorder's, and a camera's own when it was added
   from the network scan); Provision-ISR recorders report no model / firmware - the PDF says "—", never a guess.
-* **Serial read from the device**: approved by the owner 2026-12-12 (CR-024 section 7.4); in progress - see section 6.
+* **Serial read from the device** (owner 2026-12-12, CR-024 section 7.4): built for the Hikvision recorder, the Hikvision cameras
+  behind it and the Provision-ISR recorder - the paths discovery already reads. Not covered: a camera with its own address (added
+  from the network scan: the ONVIF serial of that scan is not kept), Frigate cameras and Provision cameras (no serial on those paths).
+  Proven on fakes only; the first discovery on the lab / NMC recorder fills the real values. A typed serial keeps winning after the
+  physical device in that slot changes (the screen shows both values, so the installer sees the difference).
+* **PDF look on WeasyPrint**: the band, counters and cards are in the HTML / CSS and asserted by the HTML tests, but the WeasyPrint
+  render itself was not looked at on this PC (not installed); the sample PDFs show the fpdf2 engine's layout. Runner / lab check.
 * **Intercom stations**: listed from the served intercom copy (memory); when the intercom is not connected they are absent from the
   register and the PDF (their recorded rows stay in the table and come back with the stations).
 * fpdf2 fallback, English copy: a Hebrew name is drawn in visual order, so copying or searching it in that PDF reads it reversed, and
@@ -168,29 +193,8 @@ Evidence (`docs/evidence/SITE-HANDOVER-2640/`, invented data only - demo names, 
 * Rollback: revert the branch. The table `equipment_register` and the `handover.*` settings stay unread by older code (harmless); the
   permission `reports.handover` disappears from the roles with the code.
 
-## 6. State and next steps (2026-12-12, owner approval with two changes)
+## 6. State (2026-12-12, after the owner's two changes)
 
-The owner approved the row on 2026-12-12 with two changes. State at this WIP commit:
-
-* Done: the CR-024 amendment (owner decision 2026-12-12) in `docs/changes/CR-024-MULTI-NVR.md` section 7.4 and its Hebrew summary;
-  this note's section 2. Investigation: the read points are `nvr.device_info()` (`serial`), `nvr.discover_channels()`
-  (`DiscoveredChannel.device_serial`), Provision `GetDeviceInfo` `<sn>` (today dropped by `provision_isr_xml.parse_device_info`);
-  all are read during discovery in `services/autosync.sync_cameras`. Logo asset: `assets/bill/brand/smplwise-word.png`
-  (`bill_pdf_html.BRAND_URL`, the one the building report prints).
-* Next, change 1 (device serials), tests first:
-  1. migration 0234 (unreleased): `device_serial TEXT`, `device_serial_at TEXT`; `updated_at` nullable or set on a device-only row;
-  2. tests: discovery stores the Hikvision recorder serial, the channel camera serials and the Provision `<sn>` with a read time; a
-     typed serial wins and `serial_source` says so; clearing it falls back to the device value; forgetting the typed fields keeps the
-     device value; no serial in `audit_log` or in the log; the PDF per-copy switches unchanged;
-  3. `autosync.sync_cameras` stores them (no audit, no log of the value); Provision: read `<sn>` without putting it into the
-     adapter's cached info that other answers use; `equipment_register.devices` returns `serial`, `serial_source`,
-     `device_serial_at`, `typed_serial` (editors only);
-  4. wire models + generated TS, screen (which serial is in use, the read time; the edit dialog edits the typed override), demo
-     data, he/en texts, unit and evidence specs.
-* Next, change 2 (PDF look), both engines (WeasyPrint `html_of` and the fpdf2 fallback):
-  1. a header band on every page: the SmplWise logo (left in the Hebrew layout), site name, date;
-  2. a consistent grid and aligned tables; page numbers "עמוד X מתוך Y" / "Page X of Y";
-  3. a camera block never splits across pages; the signature block stays together on the last page;
-  4. regenerate `docs/evidence/SITE-HANDOVER-2640/sample-handover-he-installer.pdf` and `sample-handover-en-customer.pdf`, look at
-     every page, scan for addresses / MACs.
-* Then: the suites one at a time (load rule: at most 2 Playwright workers, targeted pytest files), update section 4, push.
+Both changes are built: the device serial (section 3, tests `tests/test_equipment_serials_2640.py`) and the PDF look (section 3;
+samples regenerated and looked at page by page). Open: the WeasyPrint look and the real devices' serials (runner / lab, section 5),
+the train merge (not part of this row).

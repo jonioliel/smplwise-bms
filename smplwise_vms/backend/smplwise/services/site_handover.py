@@ -7,7 +7,7 @@ service visit), built on the readiness score (services/readiness.py) and the rep
                     reference), the intercom stations Arx knows, the equipment register (services/equipment_register.py), the open
                     issues and the two signature lines
     html_of(model)       the printable HTML (Hebrew RTL first, English LTR; bundled fonts only; snapshots by reference only)
-    plain_lines(model)   the fallback engine's text lines (the same facts)
+    camera_facts(c, m)   a camera's facts for the fallback engine's card (services/site_handover_engine.py draws the same sections)
 
 What may leave the installation in this PDF (docs/security: a deliberate export by an authorised user, never by default):
 * a serial number only when the copy's setting allows it (`handover.serial_installer` default ON, `handover.serial_customer` default OFF);
@@ -172,7 +172,8 @@ LABELS: dict[str, dict[str, str]] = {
            "signatures": "חתימות", "signature": "חתימה", "sign_name": "שם", "none": "—", "no_cameras": "לא הוגדרו מצלמות.",
            "kind_camera": "מצלמה", "kind_recorder": "מקליט", "kind_station": "עמדת אינטרקום",
            "mode_CMR": "רציף", "mode_MOTION": "תנועה", "mode_ALARM": "התראה", "mode_EDR": "אירוע", "mode_MANUAL": "ידני", "mode_TIMING": "מתוזמן",
-           "mode_ALLEVENT": "כל אירוע", "mode_MOTIONALARM": "תנועה או התראה", "disabled_note": "{n} מצלמות מושבתות אינן בדוח."},
+           "mode_ALLEVENT": "כל אירוע", "mode_MOTIONALARM": "תנועה או התראה", "disabled_note": "{n} מצלמות מושבתות אינן בדוח.",
+           "page_of": "עמוד {n} מתוך {total}", "picture": "תמונה"},
     "en": {"title": "Site handover report", "copy_installer": "Installer's copy", "copy_customer": "Customer's copy", "site": "Site", "date": "Date",
            "installer": "Installer", "customer": "Customer", "generated": "Generated", "digest": "Content digest", "zone": "Time zone", "brand": "SmplWise Arx",
            "summary": "Summary", "recorders": "Recorders", "cameras": "Cameras", "online": "Online", "offline": "Offline", "unknown": "Unknown",
@@ -192,7 +193,8 @@ LABELS: dict[str, dict[str, str]] = {
            "signatures": "Signatures", "signature": "Signature", "sign_name": "Name", "none": "—", "no_cameras": "No cameras are set up.",
            "kind_camera": "Camera", "kind_recorder": "Recorder", "kind_station": "Intercom station",
            "mode_CMR": "Continuous", "mode_MOTION": "Motion", "mode_ALARM": "Alarm", "mode_EDR": "Event", "mode_MANUAL": "Manual", "mode_TIMING": "Scheduled",
-           "mode_ALLEVENT": "Any event", "mode_MOTIONALARM": "Motion or alarm", "disabled_note": "{n} disabled cameras are not in this report."},
+           "mode_ALLEVENT": "Any event", "mode_MOTIONALARM": "Motion or alarm", "disabled_note": "{n} disabled cameras are not in this report.",
+           "page_of": "Page {n} of {total}", "picture": "Picture"},
 }
 
 
@@ -586,11 +588,6 @@ def device_text(r: dict[str, Any], lang: str) -> str:
     return f'{r.get("name") or r.get("device_id")} · {LABELS[lang].get("kind_" + str(r.get("kind")), str(r.get("kind")))}'
 
 
-def title_line(model: dict[str, Any]) -> str:
-    L = LABELS[model["lang"]]
-    return f'{L["title"]} · {L["copy_" + model["copy"]]}'
-
-
 def generated_text(model: dict[str, Any]) -> str:
     gen = dt.datetime.fromtimestamp(model["generated"], UTC)
     return gen.astimezone(zone(model["zone"])).strftime("%d.%m.%Y %H:%M")
@@ -598,35 +595,55 @@ def generated_text(model: dict[str, Any]) -> str:
 
 # ---------------------------------------------------------------- the HTML (WeasyPrint)
 
+BRAND_URL_REF = "bill-brand:"  # the bundled SmplWise logo's scheme (bill_pdf_html.BRAND_URL), for the tests
+
+
+def page_counter(lang: str) -> str:
+    """ "page X of Y" as a CSS `content` value from the label (the words around the two counters)."""
+    word = LABELS[lang]["page_of"]
+    before, rest = word.split("{n}", 1)
+    middle, after = rest.split("{total}", 1)
+    q = lambda t: '"' + t.replace("\\", "").replace('"', "") + '"'  # noqa: E731 - the label's own words, quoted
+    return " ".join(x for x in (q(before) if before else "", "counter(page)", q(middle), "counter(pages)", q(after) if after else "") if x)
+
+
 def _css(lang: str) -> str:
     from .bill_pdf_html import ASSET_SCHEME
 
     fonts = "".join(f'@font-face {{ font-family: {fam}; src: url("{ASSET_SCHEME}{f}-{w}.ttf"); font-weight: {w}; }}\n'
                     for fam, f in (("HeeboHe", "Heebo-he"), ("HeeboLa", "Heebo-la"), ("NotoCy", "NotoSans-cy"), ("NotoAr", "NotoSansArabic-ar")) for w in (400, 700))
     side = "left" if lang == "he" else "right"
+    # every page: the band on top (the logo on the left in Hebrew, the site and the date), "page X of Y" in the middle of the foot, the
+    # digest on the other side; the same grid as the fallback engine (services/site_handover_engine.py)
     return fonts + f"""
-@page {{ size: A4; margin: 14mm 14mm 18mm;
-  @bottom-center {{ content: counter(page) " / " counter(pages); font: 8pt HeeboLa; color: #5b6a85; }}
+@page {{ size: A4; margin: 30mm 14mm 20mm;
+  @top-center {{ content: element(band); width: 100%; vertical-align: middle; }}
+  @bottom-center {{ content: {page_counter(lang)}; font: 8pt HeeboHe, HeeboLa; color: #5b6a85; }}
   @bottom-{side} {{ content: element(foot); }} }}
 body {{ font-family: HeeboHe, HeeboLa, NotoCy, NotoAr; font-size: 9.5pt; color: #1d2433; }}
-.hd {{ border-bottom: 1.5pt solid #1d2433; padding-bottom: 4pt; margin-bottom: 10pt; display: flex; justify-content: space-between; align-items: flex-end; }}
-.hd h1 {{ margin: 0; font-size: 17pt; }} .brand img {{ display: block; height: 8mm; width: auto; }}
+.band {{ position: running(band); display: flex; justify-content: space-between; align-items: center; gap: 8mm; background: #f3f6fb;
+  border-bottom: 1.6pt solid #1677ff; padding: 3mm 4mm; }}
+.band b {{ display: block; font-size: 11.5pt; }} .band span {{ color: #5b6a85; font-size: 8pt; }} .band img {{ display: block; height: 7mm; width: auto; flex: none; }}
+.hd {{ margin-bottom: 6pt; }}
+.hd h1 {{ margin: 0 0 2pt; font-size: 19pt; }}
 .sub {{ color: #5b6a85; font-size: 8.5pt; }} .copy {{ display: inline-block; border: 0.8pt solid #1d2433; border-radius: 3pt; padding: 1pt 5pt; font-weight: 700; font-size: 8pt; }}
 h2 {{ font-size: 12pt; margin: 14pt 0 5pt; border-bottom: 0.6pt solid #d5dbe6; padding-bottom: 2pt; break-after: avoid; }}
 .kpis {{ display: flex; gap: 5pt; margin: 4pt 0 8pt; }}
 .kpis div {{ flex: 1; border: 0.6pt solid #d5dbe6; border-radius: 4pt; padding: 4pt 6pt; }}
 .kpis span {{ display: block; color: #5b6a85; font-size: 7.5pt; }} .kpis b {{ font-size: 13pt; direction: ltr; unicode-bidi: isolate; }}
-table {{ width: 100%; border-collapse: collapse; font-size: 8.5pt; }} tr {{ break-inside: avoid; }}
-th, td {{ border-bottom: 0.5pt solid #e3e8f0; padding: 3pt 4pt; text-align: start; vertical-align: top; }} th {{ color: #5b6a85; font-weight: 700; }}
+table {{ width: 100%; border-collapse: collapse; font-size: 8.5pt; }} tr {{ break-inside: avoid; }} thead {{ display: table-header-group; }}
+th, td {{ border-bottom: 0.5pt solid #d5dbe6; padding: 4pt 4.5pt; text-align: start; vertical-align: top; }}
+th {{ color: #5b6a85; font-weight: 700; background: #f3f6fb; }}
 .n {{ direction: ltr; unicode-bidi: isolate; white-space: nowrap; }}
 .st-ok, .st-online {{ color: #1f7a45; }} .st-blocked, .st-offline {{ color: #b3261e; }} .st-attention, .st-pending, .st-unknown {{ color: #9a5b00; }}
-.cam {{ display: flex; gap: 8pt; border-bottom: 0.5pt solid #e3e8f0; padding: 5pt 0; break-inside: avoid; }}
+.cam {{ display: flex; gap: 8pt; border: 0.6pt solid #d5dbe6; border-radius: 4pt; padding: 3mm; margin-bottom: 2.5mm; break-inside: avoid; }}
 .cam .pic {{ width: 52mm; height: 29mm; flex: none; border: 0.5pt solid #d5dbe6; border-radius: 3pt; overflow: hidden; display: flex; align-items: center; justify-content: center;
   color: #8a94a8; font-size: 7.5pt; text-align: center; }}
 .cam .pic img {{ width: 52mm; height: 29mm; object-fit: cover; display: block; }}
 .cam h3 {{ margin: 0 0 2pt; font-size: 10pt; }} .cam dl {{ margin: 0; display: grid; grid-template-columns: auto 1fr; column-gap: 6pt; row-gap: 1pt; font-size: 8pt; }}
 .cam dt {{ color: #5b6a85; }} .cam dd {{ margin: 0; }}
-.sig {{ display: flex; gap: 14pt; margin-top: 10pt; break-inside: avoid; }} .sig div {{ flex: 1; border: 0.6pt solid #d5dbe6; border-radius: 4pt; padding: 6pt 8pt; min-height: 26mm; }}
+section[data-section="signatures"] {{ break-inside: avoid; }}
+.sig {{ display: flex; gap: 8mm; margin-top: 4pt; break-inside: avoid; }} .sig div {{ flex: 1; border: 0.6pt solid #d5dbe6; border-radius: 4pt; padding: 6pt 8pt; min-height: 26mm; }}
 .sig b {{ display: block; margin-bottom: 8pt; }} .sig p {{ margin: 6pt 0 0; border-bottom: 0.5pt solid #8a94a8; padding-bottom: 7pt; color: #5b6a85; font-size: 8pt; }}
 .foot {{ position: running(foot); font-size: 6.5pt; color: #8a94a8; }}
 """
@@ -685,10 +702,10 @@ def html_of(model: dict[str, Any]) -> str:
             f'<span class="n">{gen:%Y-%m-%dT%H:%M:%SZ}</span> · {E(L["digest"])} <span class="n">sha256 {model["digest"][:16]}</span></div>')
     site = model["site"]
     who = " · ".join(f"{L[k]}: {E(site[k])}" for k in ("customer", "installer") if site.get(k))
-    parts = [f'<div class="hd"><div><h1>{E(L["title"])}</h1><div class="sub">{E(L["site"])}: {E(site["name"] or L["none"])} · {E(L["date"])}: '
-             f'<span class="n">{E(generated_text(model)[:10])}</span>{(" · " + who) if who else ""}</div>'
-             f'<span class="copy" data-copy="{E(model["copy"])}">{E(L["copy_" + model["copy"]])}</span></div>'
-             f'<div class="brand"><img src="{BRAND_URL}" alt="SmplWise"></div></div>']
+    band = (f'<div class="band"><div><b>{E(site["name"] or L["none"])}</b><span>{E(L["title"])} · {E(L["copy_" + model["copy"]])} · {E(L["date"])}: '
+            f'<span class="n">{E(generated_text(model)[:10])}</span></span></div><img src="{BRAND_URL}" alt="SmplWise"></div>')
+    parts = [f'<div class="hd"><h1>{E(L["title"])}</h1><div class="sub"><span class="copy" data-copy="{E(model["copy"])}">{E(L["copy_" + model["copy"]])}</span> '
+             f'{E(L["generated"])} <span class="n">{E(generated_text(model))}</span> ({E(model["zone"])}){(" · " + who) if who else ""}</div></div>']
     k = model["counts"]
     ready = model["readiness"]
     kpis = [(L["recorders"], k["recorders"]), (L["cameras"], k["cameras"]), (L["online"], k["online"]), (L["offline"], k["offline"]),
@@ -727,69 +744,19 @@ def html_of(model: dict[str, Any]) -> str:
     parts.append(f'<section data-section="signatures"><h2>{E(L["signatures"])}</h2><div class="sig">{sig}</div></section>')
     direction = "rtl" if lang == "he" else "ltr"
     return (f'<!doctype html><html lang="{lang}" dir="{direction}"><head><meta charset="utf-8"><title>{E(L["title"])}</title><style>{_css(lang)}</style></head>'
-            f'<body>{foot}{"".join(parts)}</body></html>')
+            f'<body>{band}{foot}{"".join(parts)}</body></html>')
 
 
-def plain_lines(model: dict[str, Any]) -> list[tuple[str, float]]:
-    """The fallback engine's text (text, size) lines - the same facts as the HTML, without the pictures' layout (the fallback places them)."""
+def camera_facts(c: dict[str, Any], model: dict[str, Any]) -> list[tuple[str, str, str | None]]:
+    """One camera's facts for the fallback engine's card: (label, value, state class for the colour or None)."""
     lang = model["lang"]
     L = LABELS[lang]
-    site = model["site"]
-    out: list[tuple[str, float]] = [(title_line(model), 16),
-                                    (f'{L["site"]}: {site["name"] or L["none"]} · {L["date"]}: {generated_text(model)[:10]}', 10)]
-    for key in ("customer", "installer"):
-        if site.get(key):
-            out.append((f'{L[key]}: {site[key]}', 10))
-    k, ready = model["counts"], model["readiness"]
-    out.append((L["summary"], 12))
-    out.append((f'{L["recorders"]} {k["recorders"]} · {L["cameras"]} {k["cameras"]} · {L["online"]} {k["online"]} · {L["offline"]} {k["offline"]}', 9.5))
-    out.append((L["readiness"], 12))
-    out.append((f'{L["score"]}: {ready["score"]} {L["of100"]} · {ready["level_text"]}', 10))
-    out.append((L["advice_met" if ready["advice_met"] else "advice_not_met"].format(advice=ready["advice_score"]), 8.5))
-    out += [(f'{x["title"]}: {L["st_" + x["status"]]} · {x["summary"]}', 8.5) for x in ready["checks"]]
-    out.append((L["recorders"], 12))
-    for r in model["recorders"]:
-        bits = [r["name"], r.get("vendor"), r.get("model"), r.get("firmware"), f'{L["camera_count"]} {r["cameras"]}', state_text(r["state"], lang)]
-        if model["options"]["network"] and r.get("address"):
-            bits.append(r["address"])
-        out.append((" · ".join(str(b) for b in bits if b), 8.5))
-    return out
-
-
-def camera_lines(c: dict[str, Any], lang: str) -> list[str]:
-    """One camera's facts for the fallback engine (beside its picture)."""
-    L = LABELS[lang]
-    lines = [f'{L["recorder"]}: {source_text(c, lang)}', f'{L["place"]}: {place_text(c, lang)}', f'{L["state"]}: {state_text(c["state"], lang)}',
-             f'{L["main"]}: {stream_text(c.get("main"), lang)}', f'{L["sub"]}: {stream_text(c.get("sub"), lang)}',
-             f'{L["retention"]}: {retention_text(c.get("retention"), lang)}']
+    facts: list[tuple[str, str, str | None]] = [
+        (L["recorder"], source_text(c, lang), None), (L["place"], place_text(c, lang), None), (L["state"], state_text(c["state"], lang), c["state"]),
+        (L["last_seen"], local_time(c.get("last_seen_at"), model), None), (L["main"], stream_text(c.get("main"), lang), None),
+        (L["sub"], stream_text(c.get("sub"), lang), None), (L["retention"], retention_text(c.get("retention"), lang), None)]
     if c.get("model") or c.get("firmware"):
-        lines.append(f'{L["model"]}: {" · ".join(x for x in (c.get("model"), c.get("firmware")) if x)}')
-    lines.append(picture_note(c, lang))
-    return lines
-
-
-def tail_lines(model: dict[str, Any]) -> list[tuple[str, float]]:
-    """The fallback engine's lines after the cameras: stations, register, issues (the signatures are drawn by the engine)."""
-    lang = model["lang"]
-    L = LABELS[lang]
-    out: list[tuple[str, float]] = []
-    if model["stations"]:
-        out.append((L["stations"], 12))
-        out += [(" · ".join(str(b) for b in (s["name"], s.get("model"), s.get("firmware"), state_text(s["state"], lang)) if b), 8.5) for s in model["stations"]]
-    if model["options"]["register"]:
-        out.append((L["register"], 12))
-        if not model["register"]:
-            out.append((L["register_empty"], 8.5))
-        for r in model["register"]:
-            bits = [device_text(r, lang), f'{L["installed"]} {day_text(r.get("installed_on"), lang)}', f'{L["warranty"]} {day_text(r.get("warranty_until"), lang)}']
-            if r.get("supplier_note"):
-                bits.append(r["supplier_note"])
-            if model["options"]["serials"] and r.get("serial"):
-                bits.append(f'{L["serial"]} {r["serial"]}')
-            out.append((" · ".join(bits), 8.5))
-    if model["options"]["issues"]:
-        out.append((L["issues"], 12))
-        if not model["issues"]:
-            out.append((L["no_issues"], 8.5))
-        out += [(f'{i["title"]}' + (f' · {i["detail"]}' if i.get("detail") else ""), 8.5) for i in model["issues"]]
-    return out
+        facts.append((L["model"], " · ".join(x for x in (c.get("model"), c.get("firmware")) if x), None))
+    if has_picture(c):
+        facts.append((L["picture"], picture_note(c, lang), None))
+    return facts
