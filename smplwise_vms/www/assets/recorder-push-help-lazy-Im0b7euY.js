@@ -1,2 +1,0 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./index-FTIMe59U.css"])))=>i.map(i=>d[i]);
-import{_ as e}from"./sw-logo-art-PLtEZJxU.js";import{g4 as t,g5 as r,cz as a,b as o}from"./index-CSdXvlLn.js";const l=t(()=>e(()=>import("./recorder-push-help-GN4qe38f.js"),__vite__mapDeps([0]),import.meta.url),"recorder push help");function i(){return o`<sw-state-panel compact state="error" data-push-help-failed heading=${a("ההסבר לא נטען")} hint=${a("רעננו את הדף ונסו שוב")} actionLabel=${a("רענן את הדף")} @action=${r}></sw-state-panel>`}export{l,i as p};

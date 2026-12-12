@@ -1,25 +1,18 @@
 import type { Page } from '@playwright/test';
+import { setWallCols } from './helpers/wall-menu';
 
-/** LV1: the wall's columns picker is the shared compact dropdown; `n` = 0 is the automatic best fit. */
-/** CAMWALL-SCALE-2590: the layout (cameras a page) is the compact dropdown `data-wall-count-dd` on a desktop (it replaced the row of number
- * keys); `id` is a ladder step or 'all'. */
+/** CAMWALL-REDESIGN-2630: the layout (cameras a page) is the row of density keys `data-wall-density` on a desktop / tablet (12 / 20 / 30 /
+ * 42 / "all", cut at the cameras shown; it replaced the layout dropdown of CAMWALL-SCALE-2590); `id` is a key or 'all'. */
 export async function pickCount(page: Page, id: string): Promise<void> {
-  const dd = page.locator('live-wall sw-dropdown[data-wall-count-dd]');
-  await dd.locator('[data-dropdown-chip]').click();
-  await dd.locator(`.opt[data-id="${id}"]`).click();
+  await page.locator(`live-wall [data-wall-density] [data-wall-density-key="${id}"]`).click();
 }
 
-/** CAMWALL-SCALE-2590: the ids the desktop layout dropdown offers, in order. */
+/** The ids the desktop density keys offer, in order (none: one page holds every camera, the control is not shown). */
 export async function countOptions(page: Page): Promise<string[]> {
-  const dd = page.locator('live-wall sw-dropdown[data-wall-count-dd]');
-  await dd.locator('[data-dropdown-chip]').click();
-  const ids = await dd.locator('.opt').evaluateAll((os) => os.map((o) => o.getAttribute('data-id') ?? ''));
-  await page.keyboard.press('Escape');
-  return ids;
+  return page.locator('live-wall [data-wall-density] [data-wall-density-key]').evaluateAll((els) => els.map((e) => e.getAttribute('data-wall-density-key') ?? ''));
 }
 
+/** CAMWALL-REDESIGN-2630: the columns moved into "עוד"; `n` = 0 is the automatic best fit. */
 export async function pickCols(page: Page, n: number): Promise<void> {
-  const dd = page.locator('live-wall sw-dropdown[data-wall-cols-dd]');
-  await dd.locator('[data-dropdown-chip]').click();
-  await dd.locator(`.opt[data-id="${n}"]`).click();
+  await setWallCols(page, n);
 }

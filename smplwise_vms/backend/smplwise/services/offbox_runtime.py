@@ -17,6 +17,7 @@ from typing import Any, Callable
 
 from ..config import Settings
 from ..db import Database
+from ..sysnote import note as sysnote
 from . import backup as backup_svc
 from . import offbox_keys, offbox_store
 from .backup_offbox import CREDENTIAL_FIELDS, Destination, OffboxError, RetentionPolicy, build_destination, check_connection, open_file, push
@@ -31,32 +32,32 @@ SFTP_CLIENT: Callable[[Any], Any] | None = None
 # GDRIVEBK-2310: tests inject an httpx.Client factory in front of the fake Drive here; None = offbox_gdrive.default_http
 GDRIVE_HTTP: Callable[[], Any] | None = None
 
-REASON_HE = {
-    "auth_failed": "הפרטים לכניסה נדחו",
-    "host_key_mismatch": "מפתח השרת לא תואם למפתח השמור",
-    "bucket_missing": "הדלי לא קיים",
-    "destination_unavailable": "היעד לא זמין",
-    "permission_denied": "אין הרשאת כתיבה ביעד",
-    "verify_hash_mismatch": "העותק שהועלה לא תואם",
-    "verify_plain_mismatch": "העותק שהועלה לא נפתח כמו המקור",
-    "credential_missing": "חסרים פרטי גישה",
-    "archive_missing": "אין גיבוי להעלאה",
-    "transport_not_available": "רכיב ההעברה לא מותקן",
-    # GDRIVEBK-2310: Google Drive
-    "quota_exceeded": "אין מספיק מקום פנוי ב־Google Drive",
-    "rate_limited": "Google Drive מגביל כרגע את קצב הבקשות; ננסה שוב בגיבוי הבא",
-    "gdrive_reconnect_required": "החיבור ל־Google Drive פג או בוטל; יש לחבר מחדש",
-    "gdrive_not_connected": "לא חובר חשבון Google",
-    "gdrive_client_invalid": "Google דחה את פרטי הלקוח (Client ID / Secret)",
-    "gdrive_client_missing": "חסרים פרטי הלקוח של Google",
-    "gdrive_scope_refused": "Google לא אישר גישה לתיקיית הגיבוי",
-    # GDRIVE-READY-2351
-    "gdrive_client_type": "סוג הלקוח ב־Google שגוי (צריך TVs and Limited Input devices)",
-    "gdrive_client_not_found": "Google לא מכיר את מזהה הלקוח",
-    "gdrive_consent_not_configured": "מסך ההסכמה לא הוגדר בפרויקט ב־Google Cloud",
-    "gdrive_api_disabled": "Google Drive API לא הופעל בפרויקט ב־Google Cloud",
-    "remote_error": "תשובה לא צפויה מהיעד",
-}
+# I18N-SYSNOTES-2630: the reasons are system notes (smplwise/sysnote_text.py `offbox.<code>`; each value is the Hebrew it always was) -
+# the off-box alert's detail is shown in the reader's language
+REASON_HE = {code: sysnote(f"offbox.{code}") for code in (
+    "auth_failed",
+    "host_key_mismatch",
+    "bucket_missing",
+    "destination_unavailable",
+    "permission_denied",
+    "verify_hash_mismatch",
+    "verify_plain_mismatch",
+    "credential_missing",
+    "archive_missing",
+    "transport_not_available",
+    "quota_exceeded",
+    "rate_limited",
+    "gdrive_reconnect_required",
+    "gdrive_not_connected",
+    "gdrive_client_invalid",
+    "gdrive_client_missing",
+    "gdrive_scope_refused",
+    "gdrive_client_type",
+    "gdrive_client_not_found",
+    "gdrive_consent_not_configured",
+    "gdrive_api_disabled",
+    "remote_error",
+)}
 
 
 def workdir(settings: Settings) -> Path:
@@ -112,7 +113,7 @@ def _notify(db: Database, target: dict[str, Any], result: dict[str, Any]) -> Non
                 notify.emit_full(conn, notify.Signal(SOURCE, "system", f"offbox:{target['id']}", resolve=True, params={"name": target["name"]}))
             else:
                 notify.emit_full(conn, notify.Signal(SOURCE, "system", f"offbox:{target['id']}",
-                                                     params={"name": target["name"], "detail": REASON_HE.get(code, "שגיאה בהעברה")}))
+                                                     params={"name": target["name"], "detail": REASON_HE.get(code, sysnote("offbox.transfer_error"))}))
     except Exception:  # noqa: BLE001 - the alert never breaks the backup loop
         log.warning("off-box alert could not be recorded", exc_info=True)
 

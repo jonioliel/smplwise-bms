@@ -13,7 +13,9 @@ const view = (o: Partial<FeedView> = {}): FeedView => ({
   channel_effective: 'stable', lab_site: false, interval_h: 12, auto_download: true, auto_install: false, running: false,
   last_check_at: '2026-12-08T10:00:00Z', last_ok_at: '2026-12-08T10:00:00Z', next_check_at: '2026-12-08T22:00:00Z', last_code: 'up_to_date',
   last_http_status: null, last_error: null, index: { sequence: 3, generated_at: '2026-12-08T09:00:00Z', expires_at: '2026-12-15T09:00:00Z' },
-  entries: [], limits: { interval_max_h: 168, interval_default_h: 12, max_zip_bytes: 41943040 }, ...o,
+  entries: [], limits: { interval_max_h: 168, interval_default_h: 12, max_zip_bytes: 41943040 },
+  url_default: false,
+  one_click: { state: 'up_to_date', action: null, installed_version: '2.0.1', target_version: null, restart_needed: false, problem_code: null }, ...o,
 });
 
 const row = (version: string, o: Partial<PackageRow> = {}): PackageRow => ({
@@ -104,5 +106,5 @@ test('review fix 09.12: the stored license line shows the last 4 only when the s
   expect(licenseNote(view({ license_set: false, license_last4: null }))).toBe('fLicenseUnset');
   expect(licenseNote(view({ license_set: false, license_unreadable: true, license_last4: null }))).toBe('fLicenseUnreadable');
   expect(wpt(licenseNote(view({ license_last4: null })), { last4: '' }, 'en')).toBe('Set. Leaving the field empty keeps it.');
-  expect(wpt('fUrlHint', undefined, 'en')).toMatch(/deletes the stored license key/);
+  expect(wpt('fUrlHint', undefined, 'en')).toMatch(/deletes the stored download key/);
 });

@@ -69,7 +69,8 @@ export async function exportLogs(minutes: LogExportMinutes, minLevel: LogExportL
 export interface HealthSummary {
   status: CheckStatus;
   level?: HealthLevel;
-  items: { id: string; status: CheckStatus; level?: HealthLevel; label: string }[];
+  /** RECORDER-ALERT-LINK-2630: `recorder_id` / `recorder_name` on the `nvr_push` item only - the recorder whose push-setup steps the alert opens. */
+  items: { id: string; status: CheckStatus; level?: HealthLevel; label: string; recorder_id?: string; recorder_name?: string }[];
   checked_at: string;
   version: string;
   /** HEALTH-WARN-2620: the administrator's setting - the non-blocking warnings in the top banner too (absent = false) */

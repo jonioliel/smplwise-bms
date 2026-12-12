@@ -82,6 +82,7 @@ import {
 import { sct } from '../i18n/settings-cards';
 import { tr } from '../i18n/msg/system-a';
 import { loadPushHelp, pushHelpFailedPanel } from '../components/recorder-push-help-lazy';
+import { pushHelpOfCheck, pushHelpParam, type PushHelpTarget } from '../components/recorder-alert-link-logic';
 import { tr as trm } from '../i18n/msg/mfa';
 import { loadTree } from '../api/catalog';
 import type { Site } from '../api/types';
@@ -98,9 +99,12 @@ import { loadOwnMode, saveOwnMode } from '../api/plan-quality';
 import { planViewPrefs, type SiteLocation } from '../api/plan-view';
 import { timeText, dayTimeText } from '../api/day-format';
 import { WALL_PHONE_BAR_HINT, WALL_PHONE_BAR_LABEL, WALL_PHONE_BAR_OPTIONS, wallPhoneBarMode, type WallPhoneBarMode } from './wall-phone-bar';
-import { COUNT_STEPS } from './wall-count';
 import { wallFillScreen } from './wall-paging';
+import { DENSITY_STEPS, eventMarkMinutes, flagSetting, wallModeOf, type WallMode } from './wall-layout';
 import { ToastController } from '../components/toast-controller';
+const WALL_MODE_OPTIONS: [WallMode, string][] = [['grid', tr('רשת (מומלץ)')], ['focus', tr('מוקד')], ['floors', tr('לפי קומות (חדר בקרה)')]];
+/** CAMWALL-REDESIGN-2630: the wall's density keys; a count stored before them (e.g. 16) stays listed as itself (the wall shows the key above it) */
+const wallCountSteps = (cur: number): number[] => (cur > 0 && !DENSITY_STEPS.includes(cur) ? [...DENSITY_STEPS, cur].sort((a, b) => a - b) : [...DENSITY_STEPS]);
 
 /** הגדרות › מתגי מסכי כניסה: the SMPLWISE WisKey screens that can show either WisKey's own panel or the screen built here. */
 const ACCESS_SCREENS: { screen: WiskeyScreen; label: string; href: string; detail: string }[] = [
@@ -222,6 +226,8 @@ export class SystemDiagnostics extends LitElement {
   /** HEALTH-WARN-2620: "איך מגדירים?" under the alarm channel of a recorder that sends its alarms by push (the dialog is its own chunk). */
   @state() private pushHelpOpen = false;
   @state() private pushHelpFailed = false;
+  /** RECORDER-ALERT-LINK-2630: the recorder the open steps are for (null = the first recorder, the dialog's own default). */
+  @state() private pushHelpTarget: PushHelpTarget | null = null;
   /** The viewer's own 3D mode (null = the installation default; undefined = not read / no backend). */
   @state() private ownQuality: QualityMode | null | undefined = undefined;
   /** CR-029 S2: the location the sun uses (GET /plan-view/prefs `location`); null = not read / no backend. */
@@ -748,6 +754,13 @@ export class SystemDiagnostics extends LitElement {
       this.requestUpdate();
     }
     if (wanted !== this.tab && (TABS.some((x) => x.id === wanted) || wanted === VOICE_TAB)) this.openTab(wanted, false);
+    // RECORDER-ALERT-LINK-2630: `?tab=health&push_help=<recorder>` (the "no events from the recorder" alert) opens the push-setup steps
+    // of that recorder at once; the parameter is taken off the address, so a reload or "back" does not open them again
+    const help = wanted === 'health' ? pushHelpParam(params) : null;
+    if (help && this.tab === 'health') {
+      replaceRoute('/system/diagnostics', new URLSearchParams({ tab: 'health' }));
+      this.openPushHelp({ id: help, name: '' });
+    }
   }
 
   /** SETTINGS-INTERCOM-CARDS-2401: the layout is known once the settings are read (always in the demo, which has no server). */
@@ -1282,21 +1295,38 @@ export class SystemDiagnostics extends LitElement {
           <sw-field class="ctl"><select data-set-wall-mse-fallback ?disabled=${!api || !this.canEdit} @change=${(e: Event) => this.set('media.wall_mse_fallback', (e.target as HTMLSelectElement).value as 'true' | 'false')}>
             <option value="true" ?selected=${String(this.value('media.wall_mse_fallback') ?? 'true') !== 'false'}>${tr('פעיל (מומלץ)')}</option><option value="false" ?selected=${String(this.value('media.wall_mse_fallback') ?? 'true') === 'false'}>${tr('כבוי')}</option>
           </select></sw-field></div>
-        <div class="row"><span class="lbl">${tr('מצלמות בקיר כברירת מחדל')}<span class="muted">${tr('כל דפדפן זוכר את הבחירה האחרונה שלו; זו נקודת הפתיחה. מעל מכסת הזרמים החיים האריחים מציגים צילום')}</span></span>
+        <div class="row"><span class="lbl">${tr('מצלמות בקיר כברירת מחדל')}<span class="muted">${tr('כל דפדפן זוכר את הבחירה האחרונה שלו; זו נקודת הפתיחה. לפי גודל המסך: 42 במסך גדול, 30 במחשב נייד ובטאבלט, 12 בטלפון. מעל מכסת הזרמים החיים האריחים מציגים תמונה מתרעננת')}</span></span>
           <sw-field class="ctl"><select data-set-wall-count ?disabled=${!api || !this.canEdit} @change=${(e: Event) => this.set('ui.wall_count', Number((e.target as HTMLSelectElement).value))}>
-            ${COUNT_STEPS.map((n) => html`<option value=${n} ?selected=${Number(this.value('ui.wall_count') ?? 4) === n}>${n}</option>`)}
+            <option value="0" ?selected=${Number(this.value('ui.wall_count') ?? 0) === 0}>${tr('לפי גודל המסך (מומלץ)')}</option>
+            ${wallCountSteps(Number(this.value('ui.wall_count') ?? 0)).map((n) => html`<option value=${n} ?selected=${Number(this.value('ui.wall_count') ?? 0) === n}>${n}</option>`)}
           </select></sw-field></div>
-        <div class="row" data-set-wall-layout-max-row><span class="lbl">${tr('מקסימום אריחים בעמוד של הקיר')}<span class="muted">${tr('כשיש יותר מצלמות, הקיר מתחלק לעמודים (חיצים, החלקה, מקשי המקלדת) - גם בבחירה "כל המצלמות". 48 = ‏8×6 למסך גדול. מומלץ: 48')}</span></span>
+        <div class="row" data-set-wall-mode-row><span class="lbl">${tr('מצב הקיר בפתיחה')}<span class="muted">${tr('רשת: הקיר הרגיל. מוקד: מצלמה אחת גדולה, השאר סביבה ולוח האירועים בצד. לפי קומות: קיר לחדר בקרה, האריחים בפס לכל קומה. כל מכשיר זוכר את המצב שבחר בתפריט "עוד" של הקיר')}</span></span>
+          <sw-field class="ctl"><select data-set-wall-mode ?disabled=${!api || !this.canEdit} @change=${(e: Event) => this.set('ui.wall_mode', wallModeOf((e.target as HTMLSelectElement).value))}>
+            ${WALL_MODE_OPTIONS.map(([v, l]) => html`<option value=${v} ?selected=${wallModeOf(this.value('ui.wall_mode')) === v}>${l}</option>`)}
+          </select></sw-field></div>
+        <div class="row" data-set-wall-tree-row><span class="lbl">${tr('עץ האזורים בצד הקיר')}<span class="muted">${tr('במסך רחב (1600 פיקסלים ומעלה) עץ הקומות והמקליטים פתוח בצד הקיר, וכל מכשיר יכול לקפל אותו. במחשב נייד ובטלפון יש תמיד רשימה נפתחת. כבוי: רק הרשימה הנפתחת')}</span></span>
+          <sw-field class="ctl"><select data-set-wall-tree ?disabled=${!api || !this.canEdit} @change=${(e: Event) => this.set('ui.wall_tree', (e.target as HTMLSelectElement).value as 'true' | 'false')}>
+            <option value="true" ?selected=${flagSetting(this.value('ui.wall_tree'), true)}>${tr('פתוח במסך רחב (מומלץ)')}</option><option value="false" ?selected=${!flagSetting(this.value('ui.wall_tree'), true)}>${tr('רק רשימה נפתחת')}</option>
+          </select></sw-field></div>
+        <div class="row" data-set-wall-marks-row><span class="lbl">${tr('סימון אירועים על אריחי הקיר')}<span class="muted">${tr('אירוע של מצלמה (תנועה, חציית קו, אדם, רכב) מסמן את האריח שלה במסגרת כתומה ובתגית קטנה למשך הזמן הזה. תלוי באירועים שהמקליטים שולחים')}</span></span>
+          <sw-field class="ctl"><select data-set-wall-marks ?disabled=${!api || !this.canEdit} @change=${(e: Event) => this.set('ui.wall_event_marks', Number((e.target as HTMLSelectElement).value))}>
+            ${[0, 5, 15, 30, 60].map((n) => html`<option value=${n} ?selected=${eventMarkMinutes(this.value('ui.wall_event_marks')) === n}>${n === 0 ? tr('בלי סימון') : n === 15 ? tr('{n} דקות (מומלץ)', { n }) : tr('{n} דקות', { n })}</option>`)}
+          </select></sw-field></div>
+        <div class="row" data-set-wall-arrival-row><span class="lbl">${tr('סמל "איך הווידאו מגיע" באריחי הקיר')}<span class="muted">${tr('רק כשיש בעיה: האריח מציג את הסמל רק כשהווידאו לא מגיע בדרך הרגילה (תמונה מתרעננת, מעבר דרך השרת). תמיד: בכל אריח, כמו קודם')}</span></span>
+          <sw-field class="ctl"><select data-set-wall-arrival ?disabled=${!api || !this.canEdit} @change=${(e: Event) => this.set('ui.wall_arrival_badge', (e.target as HTMLSelectElement).value === 'always' ? 'always' : 'issue')}>
+            <option value="issue" ?selected=${this.value('ui.wall_arrival_badge') !== 'always'}>${tr('רק כשיש בעיה (מומלץ)')}</option><option value="always" ?selected=${this.value('ui.wall_arrival_badge') === 'always'}>${tr('תמיד')}</option>
+          </select></sw-field></div>
+        <div class="row" data-set-wall-layout-max-row><span class="lbl">${tr('מקסימום אריחים בעמוד של הקיר')}<span class="muted">${tr('כשיש יותר מצלמות, הקיר מתחלק לעמודים (חיצים, החלקה, מקשי המקלדת) - גם בבחירה "הכול". וידאו חי לפי מכסת הזרמים, ושאר האריחים תמונה מתרעננת. מומלץ: 100')}</span></span>
           <sw-field class="ctl"><select data-set-wall-layout-max ?disabled=${!api || !this.canEdit} @change=${(e: Event) => this.set('ui.wall_layout_max', Number((e.target as HTMLSelectElement).value))}>
-            ${[16, 20, 25, 32, 40, 48, 56, 64, 80, 100].map((n) => html`<option value=${n} ?selected=${Number(this.value('ui.wall_layout_max') ?? 48) === n}>${n === 48 ? tr('{n} (מומלץ)', { n }) : n}</option>`)}
+            ${[16, 20, 25, 30, 32, 40, 42, 48, 56, 64, 80, 100].map((n) => html`<option value=${n} ?selected=${Number(this.value('ui.wall_layout_max') ?? 100) === n}>${n === 100 ? tr('{n} (מומלץ)', { n }) : n}</option>`)}
           </select></sw-field></div>
         <div class="row" data-set-wall-live-page-row><span class="lbl">${tr('וידאו חי בעמוד')}<span class="muted">${tr('כמה אריחים בעמוד אחד של הקיר או הקיוסק מנגנים וידאו חי; שאר האריחים מציגים תמונה שמתרעננת. ברירת המחדל: לפי המקסימום של ההתקנה כולה (למטה), שחל תמיד. מספר כאן מגביל עמוד אחד עוד יותר')}</span></span>
           <sw-field class="ctl"><select data-set-wall-live-page ?disabled=${!api || !this.canEdit} @change=${(e: Event) => this.set('media.wall_live_per_page', Number((e.target as HTMLSelectElement).value))}>
             ${[0, 4, 6, 8, 9, 12, 16, 20, 25, 32, 48, 56, 64].map((n) => html`<option value=${n} ?selected=${Number(this.value('media.wall_live_per_page') ?? 0) === n}>${n === 0 ? tr('לפי המקסימום של ההתקנה (מומלץ)') : n}</option>`)}
           </select></sw-field></div>
-        <div class="row" data-set-wall-stills-row><span class="lbl">${tr('עמוד גדול: תמונות בלבד')}<span class="muted">${tr('עמוד שיש בו יותר אריחים מהמספר הזה מציג רק תמונות מתרעננות, בלי וידאו חי (לחיצה על אריח פותחת את המצלמה). מומלץ: 64')}</span></span>
+        <div class="row" data-set-wall-stills-row><span class="lbl">${tr('עמוד גדול: תמונות בלבד')}<span class="muted">${tr('עמוד שיש בו יותר אריחים מהמספר הזה מציג רק תמונות מתרעננות, בלי וידאו חי (לחיצה על אריח פותחת את המצלמה). מומלץ: אף פעם - כל עמוד מנגן וידאו חי לפי המכסה')}</span></span>
           <sw-field class="ctl"><select data-set-wall-stills-above ?disabled=${!api || !this.canEdit} @change=${(e: Event) => this.set('media.wall_stills_above', Number((e.target as HTMLSelectElement).value))}>
-            ${[0, 16, 25, 32, 36, 48, 56, 64, 80].map((n) => html`<option value=${n} ?selected=${Number(this.value('media.wall_stills_above') ?? 64) === n}>${n === 0 ? tr('אף פעם') : n === 64 ? tr('מעל {n} (מומלץ)', { n }) : tr('מעל {n}', { n })}</option>`)}
+            ${[0, 16, 25, 32, 36, 48, 56, 64, 80].map((n) => html`<option value=${n} ?selected=${Number(this.value('media.wall_stills_above') ?? 0) === n}>${n === 0 ? tr('אף פעם (מומלץ)') : tr('מעל {n}', { n })}</option>`)}
           </select></sw-field></div>
         <div class="row"><span class="lbl">${tr('פריסת קיוסק כברירת מחדל')}<span class="muted">${tr('עמודות × שורות בעמוד; קישור קיוסק עם cols/rows גובר')}</span></span>
           <sw-field class="ctl"><select data-set-kiosk-layout ?disabled=${!api || !this.canEdit} @change=${(e: Event) => { const [c, r] = (e.target as HTMLSelectElement).value.split('x').map(Number); this.set('ui.kiosk_cols', c); this.set('ui.kiosk_rows', r); }}>
@@ -1956,7 +1986,6 @@ export class SystemDiagnostics extends LitElement {
         <div class="hsum"><sw-badge kind=${STATUS_KIND[r.status]} label=${r.status === 'ok' ? tr('הכל תקין') : r.status === 'warn' ? tr('יש מה לבדוק') : tr('יש תקלה')}></sw-badge><span>${tr('גרסה')} <span class="ltr">${r.version}</span> ${tr('· פעיל {fmtUptime} · נבדק', { fmtUptime: fmtUptime(r.uptime_s) })} <span class="ltr" data-health-checked>${checked}</span></span><span class="grow"></span><sw-button size="sm" icon="refresh" ?disabled=${this.reportBusy} @click=${() => this.loadReport(true)}>${this.reportBusy ? tr('בודק…') : tr('בדוק עכשיו')}</sw-button></div>
         ${r.installation && !r.installation.supported ? html`<div class="hcard error" role="alert" data-health-unsupported=${r.installation.reason ?? ""}><div class="hh"><span>${tr('התקנה לא נתמכת')}</span></div><div class="hd">${r.installation.message} ${r.installation.action}</div></div>` : nothing}
         <div class="hgrid">${r.checks.map((c) => html`<div class="hcard ${c.status}" data-health-card=${c.id}><div class="hh"><span>${c.label}</span><sw-badge kind=${STATUS_KIND[c.status]} label=${STATUS_LABEL[c.status]}></sw-badge></div><div class="hd">${c.detail}</div>${this.renderVideoHints(c)}${this.renderFeedCounters(c)}${this.renderPushHelpKey(c)}</div>`)}</div>
-        ${this.pushHelpOpen ? html`<recorder-push-help open @close=${() => (this.pushHelpOpen = false)}></recorder-push-help>` : nothing}
         <div class="muted" style="margin-block-start:10px">${tr('בדיקות המכשירים (NVR, go2rtc) נשמרות {probe_ttl_s} שניות; "בדוק עכשיו" מריץ אותן מחדש. זרמים זרים ב־go2rtc לעולם אינם נוגעים.', { probe_ttl_s: r.probe_ttl_s })}</div>
       </sw-card>
       ${this.renderModuleHealth()}
@@ -1985,15 +2014,36 @@ export class SystemDiagnostics extends LitElement {
    * none arrive (or push is not on for it) the card is orange and leads to the push-setup steps (RECORDER-PUSH-HELP-2600). */
   private renderPushHelpKey(c: HealthReport['checks'][number]) {
     if (c.id !== 'events_ingest' || c.meta.push_help !== true) return nothing;
-    return html`<button type="button" class="linkbtn" data-health-push-help aria-haspopup="dialog" @click=${this.openPushHelp}>${tr('איך מגדירים?')}</button>${this.pushHelpFailed ? pushHelpFailedPanel() : nothing}`;
+    return html`<button type="button" class="linkbtn" data-health-push-help aria-haspopup="dialog" @click=${() => this.openPushHelp(pushHelpOfCheck(c.meta))}>${tr('איך מגדירים?')}</button>${this.pushHelpFailed ? pushHelpFailedPanel() : nothing}`;
   }
 
-  private openPushHelp = () => {
+  /** RECORDER-ALERT-LINK-2630: the steps of `target` (the card's recorder, or the one the alert's link names); null = the first recorder. */
+  private openPushHelp(target: PushHelpTarget | null) {
+    this.pushHelpTarget = target;
     void loadPushHelp().then((ok) => {
       this.pushHelpFailed = !ok;
       this.pushHelpOpen = ok;
     });
-  };
+  }
+
+  /** The recorder's saved name for the dialog's sub-heading: the link names only the id; the alarm-channel card knows the name. */
+  private pushHelpNameOf(id: string): string {
+    const card = this.report?.checks.find((c) => c.id === 'events_ingest');
+    const who = card ? pushHelpOfCheck(card.meta) : null;
+    return who && who.id === id ? who.name : '';
+  }
+
+  /** The push-setup dialog of the health tab - outside the report, so the alert's link opens it while the report still loads. */
+  private renderPushHelpDialog() {
+    const t = this.pushHelpTarget;
+    if (this.pushHelpOpen) {
+      return html`<recorder-push-help open recorder-id=${t?.id ?? nothing} name=${t ? t.name || this.pushHelpNameOf(t.id) : ''} data-health-push-help-for=${t?.id ?? ''}
+        @close=${() => { this.pushHelpOpen = false; this.pushHelpTarget = null; }}></recorder-push-help>`;
+    }
+    // the dialog's chunk did not load after the alert's link, and no alarm-channel card is there to show the failure under
+    const card = this.report?.checks.some((c) => c.id === 'events_ingest' && c.meta.push_help === true);
+    return this.pushHelpFailed && !card ? pushHelpFailedPanel() : nothing;
+  }
 
   private renderFeedCounters(c: HealthReport['checks'][number]) {
     if (c.id !== 'ha_sync') return nothing;
@@ -2027,7 +2077,7 @@ export class SystemDiagnostics extends LitElement {
   }
 
   private renderHealth() {
-    if (isApi()) return this.renderReport();
+    if (isApi()) return html`${this.renderReport()}${this.renderPushHelpDialog()}`;
     return html`<div class="sections">
       <sw-card heading=${tr('מצבים נפרדים, לא נורה אחת')}>${demoHealth.map((h) => html`<div class="row"><span class="lbl">${h.name}<span class="muted">${h.detail}</span></span><sw-badge kind=${h.state}></sw-badge></div>`)}
         <div class="row"><span class="lbl">${tr('הקלטה ב־NVR')}<span class="muted">${tr('5/10 ערוצים מקליטים כרגע (לפי תצורה)')}</span></span><sw-badge kind="live"></sw-badge></div>

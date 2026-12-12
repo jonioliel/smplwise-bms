@@ -408,6 +408,26 @@ def _overlay(p: _Safe, params: dict[str, Any], lang: str) -> None:
         p.update({k: str(v) for k, v in over.items() if k in params and k != I18N_PARAM and isinstance(v, (str, int, float))})
 
 
+# I18N-SYSNOTES-2630: the params of a source that hold a system note (smplwise/sysnote.py) and the note families a row written before the
+# notes were keyed is matched against (a value the catalogue does not explain - a name, a number - stays as written)
+NOTE_PARAMS: dict[str, dict[str, tuple[str, ...]]] = {
+    "system.health": {"name": ("health",)},
+    "backup.stale": {"name": ("health",)},
+    "nvr.storage": {"name": ("health",)},
+    "notify.channel": {"name": ("health",)},
+    "backup.offbox_failed": {"detail": ("offbox",)},
+    **{f"recorder.{k}": {"detail": ("recorder",)} for k in ("unreachable", "slow", "disk", "disk_space", "recording", "clock", "certificate")},
+    "device.battery_low": {"level": ("sensor",)},
+}
+
+
+def _note_overlay(p: _Safe, params: dict[str, Any], lang: str, source: str) -> None:
+    """A param that is a system note, in `lang` (its stored key, else the catalogue's match of the stored Hebrew)."""
+    from .. import sysnote
+
+    p.update(sysnote.param_values(params, lang, NOTE_PARAMS.get(source)))
+
+
 def render(source: str, params: dict[str, Any], lang: str = "he") -> tuple[str, str]:
     """(title, body) of a source from its template and the signal's params; each clipped to the contract's lengths.
     I18N-REST-2520: `lang="en"` renders with the English templates of services/notify_policy_en.py (a source without them, or a body
@@ -424,6 +444,7 @@ def render(source: str, params: dict[str, Any], lang: str = "he") -> tuple[str, 
         en = TEMPLATES_EN.get(base_key(source))  # NOTIFY-RECIPIENT-LANG-2520: a per-generator source reads its alert type's English
         if en is not None:
             _overlay(p, params, lang)  # only with the language's own template: never an English value inside a Hebrew sentence
+            _note_overlay(p, params, lang, base_key(source))
             title_t, label = en[0], en[0]
             if not params.get("_template"):
                 body_t = en[1]

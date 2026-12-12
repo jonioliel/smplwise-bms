@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { FAKE_MEDIA, type LiveSocketEntry, type RtcMode } from './live-fake-media';
+import { openCameraMore } from './helpers/camera-menu';
 
 // Owner decision 2026-10-05: the system's default video transport prefers WebRTC always and falls back to MSE only when
 // WebRTC cannot be used; the fallback is fast (a bounded connect attempt) and quiet (no error flashes, no retry loop of a
@@ -116,7 +117,8 @@ test.describe('WebRTC first, MSE only when WebRTC cannot be used (owner decision
     expect(await kinds(page), `sockets: ${(await sockets(page)).join(', ')}`).toEqual(['webrtc']);
     expect(await tabMemory(page)).toBeNull();
     // the camera page's own transport control shows the installation choice as automatic
-    await expect(page.locator('live-camera .transport button.on')).toHaveText('אוטומטי');
+    await openCameraMore(page);
+    await expect(page.locator('live-camera [data-transport-choice]')).toHaveAttribute('data-transport-choice', 'auto');
   });
 
   test('the server default `auto` on the wall: every tile over WebRTC, no MSE socket', async ({ page }) => {
@@ -181,7 +183,8 @@ test.describe('WebRTC first, MSE only when WebRTC cannot be used (owner decision
     await page.waitForTimeout(8000);
     expect(await kinds(page), `sockets: ${(await sockets(page)).join(', ')}`).toEqual(['webrtc']);
     expect(await tabMemory(page)).toBeNull();
-    await expect(page.locator('live-camera .transport button.on')).toHaveText('WebRTC');
+    await openCameraMore(page);
+    await expect(page.locator('live-camera [data-transport-choice]')).toHaveAttribute('data-transport-choice', 'webrtc');
   });
 
   test('MSE only: no WebRTC attempt at all, even where WebRTC would work', async ({ page }) => {
@@ -192,7 +195,8 @@ test.describe('WebRTC first, MSE only when WebRTC cannot be used (owner decision
     expect(await kinds(page), `sockets: ${(await sockets(page)).join(', ')}`).toEqual(['mse']);
     await cameraPage(page);
     await expect.poll(() => kinds(page), { timeout: 10000 }).toEqual(['mse']);
-    await expect(page.locator('live-camera .transport button.on')).toHaveText('MSE');
+    await openCameraMore(page);
+    await expect(page.locator('live-camera [data-transport-choice]')).toHaveAttribute('data-transport-choice', 'mse');
   });
 
   test('the settings screen: automatic is the default and named first, "MSE בלבד" is a deliberate choice', async ({ page }) => {

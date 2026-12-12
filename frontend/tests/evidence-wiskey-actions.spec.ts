@@ -105,8 +105,10 @@ test.describe('WisKey physical actions (T054 phase 3, access.release)', () => {
     await dialog.locator('[data-wiskey-release-confirm]').click();
     await expect(dialog).toHaveCount(0, { timeout: 15000 });
     const result = gate.locator('[data-wiskey-result]');
-    await expect(result).toContainText('WisKey קיבל אותה');
-    await expect(result).toContainText('אין אישור שהדלת נפתחה בפועל');
+    // DOOR-RESULT-2630: the stations screen's words for the answer (the fake answers `{accepted: true}`: the station accepted it), never "opened"
+    await expect(result).toContainText('פתיחה נשלחה · הפקודה התקבלה בעמדה');
+    await expect(result).toHaveAttribute('data-door-outcome', 'accepted');
+    await expect(result).not.toContainText('הדלת נפתחה');
     await page.screenshot({ path: testInfo.outputPath('release-accepted.png') });
     const frames = await sent('stations/test_unlock');
     expect(frames).toHaveLength(1);
@@ -180,7 +182,7 @@ test.describe('WisKey physical actions (T054 phase 3, access.release)', () => {
       const gate = page.locator('wiskey-overview [data-wiskey-door="gate"]');
       await gate.locator('[data-wiskey-release="1"]').click();
       await page.locator('wiskey-overview sw-dialog[data-wiskey-release-dialog] [data-wiskey-release-confirm]').click();
-      await expect(gate.locator('[data-wiskey-result]')).toContainText('WisKey קיבל אותה', { timeout: 15000 });
+      await expect(gate.locator('[data-wiskey-result]')).toContainText('פתיחה נשלחה · הפקודה התקבלה', { timeout: 15000 }); // DOOR-RESULT-2630
       const [attempt] = await auditRows(request, 'intercom.release', 'attempt');
       const expires = Date.parse(String(attempt.details.expires_at));
       expect(Math.abs(expires - Date.now()), `skew ${skewMin} min: expires_at is on the server's time line`).toBeLessThan(30_000);

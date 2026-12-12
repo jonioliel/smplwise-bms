@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import sqlite3
 from typing import Any
+from urllib.parse import parse_qs, quote
 
 LEVELS = ("ok", "warning", "error")
 _LEVEL_OF = {"ok": "ok", "off": "ok", "unknown": "ok", "warn": "warning", "error": "error"}
@@ -93,6 +94,35 @@ def recorder_problem(settings: Any, conn: sqlite3.Connection, recorder_id: str) 
     if provision:
         return {"blocking": False, "video": "unknown"}
     return {"blocking": True, "video": "unproven"}
+
+
+# RECORDER-ALERT-LINK-2630 (owner): the "no events from the recorder" alert - the summary item `nvr_push` and the bell's `system.health`
+# row - leads straight to the push-setup steps ("איך מגדירים?", frontend recorder-push-help) of THAT recorder. The health tab opens the
+# steps for the recorder its address names in `push_help=<id>`; the notification centre opens them in place (notify.serialize `push_help`).
+PUSH_HELP_PARAM = "push_help"
+PUSH_HELP_BASE = "#/system/diagnostics?tab=health"
+
+
+def push_help_link(recorder_id: str) -> str:
+    """The deep link of the push-setup steps of `recorder_id` (the health tab, the dialog open)."""
+    return f"{PUSH_HELP_BASE}&{PUSH_HELP_PARAM}={quote(str(recorder_id), safe='')}"
+
+
+def push_help_recorder(link: str | None) -> str | None:
+    """The recorder a push-help deep link names; None for any other link (an older row's plain `#/system/diagnostics`)."""
+    if not link or "?" not in link:
+        return None
+    values = parse_qs(link.split("?", 1)[1]).get(PUSH_HELP_PARAM) or []
+    return values[0] if values and values[0] else None
+
+
+def recorder_name(conn: sqlite3.Connection, recorder_id: str) -> str:
+    """The recorder's name as the administrator saved it ("" when unknown) - data, shown as written."""
+    try:
+        row = conn.execute("SELECT name FROM recorders WHERE id = ?", (recorder_id,)).fetchone()
+    except sqlite3.Error:
+        return ""
+    return str(row[0] or "") if row else ""
 
 
 def push_recorder(settings: Any, recorder_id: str) -> bool:

@@ -13,6 +13,8 @@ import { DD_PLACE_DECLINED, DD_PLACE_DECLINED_SCREENS } from '../src/shell/dd-pl
 //     fields, selectors, tabs, headings: a deep walk through the screen's shadow roots);
 //   - nothing is clipped outside the viewport and the page never scrolls sideways;
 //   - RTL: the effective placement sits where it says (1 above the title, 2 at the far end, 3 after the title, 4 at the start edge);
+//     HEADER-ORDER-2620 (owner 10.12): 3 is DIRECTLY after the title (a gap after it, or after an icon key attached to it) - or, when the
+//     title's row has no room there, on the row under the title at its start edge (data-dd-row="under") - never further along the row;
 //   - the effective placement (data-dd-place) is the one the screen supports: the deliberate per-screen fallbacks are in FALLBACK below.
 // Needs the Vite DEV server (the media-players harness imports /src/...):
 //   $env:SW_API_PORT='59999'; npx vite --host 127.0.0.1 --port 5196
@@ -26,7 +28,7 @@ const VIEWPORTS = [
   { name: 'tablet', width: 1024, height: 768 },
   { name: 'mobile', width: 390, height: 844 },
 ] as const;
-type Viewport = (typeof VIEWPORTS)[number];
+type Viewport = { readonly name: string; readonly width: number; readonly height: number };
 
 interface Screen {
   id: string;
@@ -57,7 +59,7 @@ const DECLINED_UNSWEPT: Record<string, readonly Place[]> = { infra: ['2', '3', '
 const DD_GAP = 12;
 
 /** The mocked product settings / own prefs get the dropdown mode and the placement merged in (whatever else the screen's mock answers). */
-async function overrideSettings(page: Page, place: Place, personal: boolean) {
+async function overrideSettings(page: Page, place: Place | 'unset', personal: boolean) {
   await page.addInitScript(
     ([p, own]) => {
       const orig = window.fetch.bind(window);
@@ -69,7 +71,8 @@ async function overrideSettings(page: Page, place: Place, personal: boolean) {
         const path = new URL(url, location.href).pathname;
         if (path.endsWith('/api/v1/settings')) {
           const body = (await res.clone().json()) as { settings?: Record<string, unknown> };
-          const settings = { ...(body.settings ?? {}), 'ui.tabs_mode': 'dropdown', 'ui.dd_place': own ? '1' : p };
+          const settings: Record<string, unknown> = { ...(body.settings ?? {}), 'ui.tabs_mode': 'dropdown', 'ui.dd_place': own ? '1' : p };
+          if (p === 'unset') delete settings['ui.dd_place']; // HEADER-ORDER-2620: an installation that never stored a placement
           return new Response(JSON.stringify({ ...body, settings }), { status: 200, headers: { 'content-type': 'application/json' } });
         }
         if (path.endsWith('/api/v1/me/prefs') && own) {
@@ -101,6 +104,7 @@ interface R {
 interface Facts {
   place: string | null;
   fallback: string | null;
+  row: string | null;
   head: string | null;
   dir: string;
   rowH: number;
@@ -160,6 +164,7 @@ const facts = (page: Page): Promise<Facts> =>
     return {
       place: app.getAttribute('data-dd-place'),
       fallback: app.getAttribute('data-dd-fallback'),
+      row: app.getAttribute('data-dd-row'),
       head: app.getAttribute('data-dd-head'),
       dir: getComputedStyle(document.documentElement).direction,
       rowH: row ? Math.round(row.getBoundingClientRect().height) : -1,
@@ -173,7 +178,7 @@ const facts = (page: Page): Promise<Facts> =>
     };
   });
 
-async function stage(page: Page, s: Screen, vp: Viewport, place: Place, personal = false) {
+async function stage(page: Page, s: Screen, vp: Viewport, place: Place | 'unset', personal = false) {
   await s.install(page);
   await overrideSettings(page, place, personal);
   await page.setViewportSize({ width: vp.width, height: vp.height });
@@ -229,16 +234,29 @@ function assertLayout(f: Facts, s: Screen, vp: Viewport, asked: Place) {
     // right beside the floating corner (it used to overlap it by 3-4 px)
     if (f.corner) expect(left - f.corner.right, `placement 2: ${span} a gap from the floating corner ${fmt(f.corner)}`).toBeLessThanOrEqual(DD_GAP + 2);
   }
-  if (effective === '3') {
+  if (effective === '3' && f.row === 'under') {
+    // HEADER-ORDER-2620: no room right after the title on its row - the row under the title, at its start edge (RTL: the right)
+    expect(top >= title.bottom - 0.5, `placement 3 under the title: ${span} below the title ${fmt(title)}`).toBe(true);
+    expect(right <= title.right + 48 && right >= title.right - 2, `placement 3 under the title: ${span} at the title's start edge ${fmt(title)}`).toBe(true);
+  } else if (effective === '3') {
+    expect(f.row, 'placement 3 on the title row').toBe('title');
     expect(sameRow, `placement 3: ${span} on the title's row ${fmt(title)}`).toBe(true);
     expect(right <= title.left, `placement 3: ${span} after the title ${fmt(title)}`).toBe(true);
-    // in the FIRST free gap past the title: the chips' near edge is a gap away from the title, or from a control that wraps or follows it
-    const near = [title, ...f.others.map((o) => o.r)].filter((o) => o.left >= right - 0.5 && o.top < bottom && o.bottom > top).map((o) => o.left - right);
-    expect(Math.min(...near), `placement 3: ${span} directly after the title or the controls that follow it`).toBeLessThanOrEqual(DD_GAP + 2);
+    // HEADER-ORDER-2620: DIRECTLY after the title - a gap from the title, or from an icon key (<= 48 px) attached to it; never past a wider
+    // control (the old "first free gap of the row" sent the chips past the page's actions, to the middle or the far end)
+    // (a control that wraps / overlaps the title - the devices area selector draws the area name as its heading - is part of the title)
+    const near = [title, ...f.others.map((o) => o.r).filter((o) => o.width <= 48 || overlap(o, title))].filter((o) => o.left >= right - 0.5 && o.top < bottom && o.bottom > top).map((o) => o.left - right);
+    expect(Math.min(...near), `placement 3: ${span} directly after the title`).toBeLessThanOrEqual(DD_GAP + 2);
   }
   if (effective === '4') {
     expect(right > f.vw / 2, `placement 4: ${span} in the start (right) half`).toBe(true);
-    if (sameRow) expect(left >= title.right, `placement 4: ${span} at the start edge, before the title ${fmt(title)}`).toBe(true);
+    // HEADER-ORDER-2620 (owner 10.12, the default): the title on the chips' row, right after them - the title or the control that starts
+    // its block (a back key, the area selector) at least DD_GAP after the last chip and not much more
+    expect(sameRow, `placement 4: ${span} on the title's row ${fmt(title)}`).toBe(true);
+    expect(left >= title.right, `placement 4: ${span} at the start edge, before the title ${fmt(title)}`).toBe(true);
+    const gap = Math.min(...[title, ...f.others.map((o) => o.r)].filter((o) => o.top < bottom && o.bottom > top && o.right <= left + 0.5).map((o) => left - o.right));
+    expect(gap, `placement 4: the title right after ${span}`).toBeGreaterThanOrEqual(DD_GAP - 1);
+    expect(gap, `placement 4: the title right after ${span}`).toBeLessThanOrEqual(48);
   }
 }
 
@@ -262,7 +280,36 @@ test('the declared fallbacks are the shell tables (DD_PLACE_DECLINED + _SCREENS)
   expect(FALLBACK).toEqual({ settings: [...new Set([...DD_PLACE_DECLINED.system, ...DD_PLACE_DECLINED_SCREENS['/system/tickets']])].sort() });
 });
 
-test('a personal placement overrides the installation default (1): placement 4 on the WisKey center', async ({ page }) => {
+test('HEADER-ORDER-2620: an installation that never stored a placement gets 4 (the chips at the start edge, the title after them)', async ({ page }) => {
+  const s = SCREENS[0];
+  await stage(page, s, VIEWPORTS[0], 'unset');
+  const f = await facts(page);
+  expect(f.place).toBe('4');
+  assertLayout(f, s, VIEWPORTS[0], '4');
+});
+
+// HEADER-ORDER-2620 (owner 10.12): the default on a wide desktop and a laptop too - every swept screen keeps placement 4 (no fallback)
+for (const s of SCREENS) {
+  for (const vp of [
+    { name: 'desktop', width: 1920, height: 1080 },
+    { name: 'desktop', width: 1280, height: 800 },
+  ] as const) {
+    test(`HEADER-ORDER-2620: ${s.id} ${s.hash} at ${vp.width}px, the default placement`, async ({ page }) => {
+      await stage(page, s, vp, 'unset');
+      const f = await facts(page);
+      if (process.env.SW_DD_SHOTS) await page.screenshot({ path: `${process.env.SW_DD_SHOTS}/dd-${s.id}-default-${vp.width}.png` });
+      assertLayout(f, s, vp, '4');
+    });
+  }
+}
+
+test('HEADER-ORDER-2620: a stored placement is kept - an installation that stored 1 keeps its own row', async ({ page }) => {
+  const s = SCREENS[0];
+  await stage(page, s, VIEWPORTS[0], '1');
+  assertLayout(await facts(page), s, VIEWPORTS[0], '1');
+});
+
+test('a personal placement overrides the installation value (1 here): placement 4 on the WisKey center', async ({ page }) => {
   const s = SCREENS[0];
   await stage(page, s, VIEWPORTS[0], '4', true);
   assertLayout(await facts(page), s, VIEWPORTS[0], '4');

@@ -22,7 +22,7 @@ test('page tab strips are 44 px, buttons 44 px, and a shared field 40 px on a ph
   const open1 = page.locator('explore-floors [data-floor-actions] sw-button').last();
   expect(await open1.evaluate((el) => el.shadowRoot!.querySelector('button')!.getBoundingClientRect().height), 'sw-button').toBeGreaterThanOrEqual(44);
   await open(page, '/live/wall');
-  const q = page.locator('live-wall [data-wall-quality]');
+  const q = page.locator('live-wall [data-wall-demo-view]'); // CAMWALL-REDESIGN-2630: the quality moved into "עוד"; the demo view is a select in a field
   expect(await h(q), 'select in a field').toBeGreaterThanOrEqual(40);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 });

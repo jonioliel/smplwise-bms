@@ -395,6 +395,54 @@ test.describe('AREA-CAMS-PAGING-2600: 128 camera cards in one area', () => {
     expect(back.desktop, 'the desktop layout is untouched').toBeTruthy();
   });
 
+  test('PHONE-LAYOUT-SAVE-2630 (review 2600c L4, on the phone itself): a no-change save leaves the cameras-first view as it was', async ({ page, request }, testInfo) => {
+    // the review's own scenario: an administrator opens the layout editor ON the phone (its default variant: phone) and presses "שמור"
+    // without a change. The viewer must come back to the same cameras-first pages: cameras only on the camera pages and the lighting
+    // card on a page of its own after them - not the "hand-arranged" view (lighting card above the slots, no cards page).
+    test.skip(testInfo.project.name !== 'mobile', 'the layout editor on the phone');
+    test.setTimeout(180_000);
+    await seed(request);
+    await putLayout(request);
+    await camsFirst(request, true);
+    await open(page, 'devices-camera-card');
+    const a = area(page);
+    const pager = a.locator('sw-pager[data-area-cam-pager]');
+    await expect.poll(() => mounted(page).count(), { timeout: 15_000 }).toBeGreaterThan(1);
+    const before = await pager.locator('[data-pager-at]').textContent();
+    expect(before, 'the cameras-first pages before the save').toMatch(/^1 \/ \d+$/);
+    await expect(a.locator('[data-lay-key="card:lighting"]'), 'the lighting card is not on a camera page').toHaveCount(0);
+    const puts: string[] = [];
+    page.on('request', (r) => {
+      if (r.method() === 'PUT' && r.url().includes(`/devices/layouts/area/${AREA}`)) puts.push(r.postData() ?? '');
+    });
+    await page.locator('sw-app').getByRole('button', { name: /תפריט המשתמש/ }).click();
+    await page.locator('[data-menu-screen-edit="devices-layout"]').click();
+    await expect(a.locator('[data-layout-bar]')).toBeVisible();
+    await expect(a.locator('[data-layout-variant="phone"]'), 'the phone edits its own variant').toHaveAttribute('aria-pressed', 'true');
+    await a.locator('sw-button[data-layout-save]').click();
+    await expect(a.locator('[data-layout-bar]')).toHaveCount(0, { timeout: 15_000 });
+    await expect(a.locator('[data-layout-note]')).toHaveText('לא היה שינוי: פריסת הטלפון נשארת אוטומטית.');
+    expect(puts, 'nothing stored').toEqual([]);
+    const back = await (await request.get(`/api/v1/devices/layouts/area/${AREA}`)).json();
+    expect(back.phone ?? null, 'no phone layout stored').toBeNull();
+    // the viewer is the cameras-first one again: the same page count (the cards page included), no lighting card on a camera page
+    await expect(a.locator('[data-area-cam-mode="slots"]')).toHaveCount(1);
+    await expect(pager.locator('[data-pager-at]')).toHaveText(before ?? '', { timeout: 15_000 });
+    await expect(a.locator('[data-lay-key="card:lighting"]')).toHaveCount(0);
+    await expect.poll(() => overflow(page), { timeout: 15_000, message: 'no scroll on the phone' }).toBeLessThanOrEqual(1);
+    // the cards page is still there: the next page, back to the first, back once more wraps to the last page - the lighting card alone
+    const pages = (before ?? '').split(' / ')[1];
+    await pager.locator('[data-pager-next]').click();
+    await expect(pager.locator('[data-pager-at]')).toHaveText(`2 / ${pages}`);
+    await page.keyboard.press('PageUp');
+    await expect(pager.locator('[data-pager-at]')).toHaveText(`1 / ${pages}`);
+    await page.keyboard.press('PageUp');
+    await expect(pager.locator('[data-pager-at]')).toHaveText(`${pages} / ${pages}`);
+    await expect(a.locator('[data-lay-key="card:lighting"]').first()).toBeVisible();
+    await expect(mounted(page)).toHaveCount(0);
+    await shot(page, 'phonesave-nochange-cards', testInfo.project.name);
+  });
+
   /** A real touch drag (CDP touch events: the page sees touch pointer events) from the middle of `sel`, `dx` px sideways. */
   async function touchDrag(page: Page, x: number, y: number, dx: number) {
     const cdp = await page.context().newCDPSession(page);

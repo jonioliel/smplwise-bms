@@ -178,3 +178,22 @@ The keys are kept by the settings backup (`wiskey.package.` prefix): never expor
 
 Never in a log line, an audit row, the state file or an answer: the license key (only its last 4 characters on the screen), a
 signature, index or package bytes, a package address (the state file keeps the index rows without `url`).
+
+## 9. One-click install (WISKEY-ONECLICK-2630, 2026-12-11)
+
+An addition; nothing above changes. `docs/changes/WISKEY-ONECLICK-2630.md` has the flow and the owner's open decisions.
+
+- The source is "the download service", and the per-site key is a DOWNLOAD key, not a licence. The header stays
+  `Authorization: Bearer <key>`; the setting and the wire field keep the name `license`; the screen says "download key".
+- "Install the latest" (`POST /api/v1/wiskey/package/feed/install-latest`, system administrator, audited `wiskey.feed.installed`):
+  one run reads the index (section 3), takes the newest row that is `available` or `downloaded` and newer than the installed
+  version, downloads it when needed (section 5) and installs it through the package install of `PACKAGE_CONTRACT_v1.md` section 6
+  (backup, atomic swap, a restart asked for and never done). A first install is allowed here; a downgrade never. Closed outcomes
+  besides those of section 6: `no_package` (nothing usable is offered and WisKey is not installed), `needs_newer_arx` (the only newer
+  version needs a newer Arx), `install_refused` (the install step refused; the installed version is untouched).
+- Automatic installation (section 7, default OFF) installs only a `stable` package, only as an upgrade of an installed WisKey, and
+  also a package that was downloaded before the switch was turned on.
+- A built-in address (`services/wiskey_feed.DEFAULT_SOURCE_URL`) is used while the administrator has typed none. It is EMPTY until
+  the owner has approved and deployed the service. The origin rule of section 2 (the key never follows the address to another
+  server) applies to the address in use, built-in or typed.
+- The local fake of this service, for tests and a demo: `scripts/wiskey_fake_download_service.py` (loopback only, synthetic).

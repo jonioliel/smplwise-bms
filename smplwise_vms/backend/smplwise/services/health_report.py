@@ -331,11 +331,13 @@ def _ingest_check(settings: Settings, conn: sqlite3.Connection, ing: dict[str, A
             push_mode = vendor_io.adapter(settings, rid).event_mode() == "push"
         except Exception:  # noqa: BLE001
             push_mode = False
+        # RECORDER-ALERT-LINK-2630: the card's "איך מגדירים?" opens the steps of this recorder (its id and saved name in the meta)
+        who = {"recorder_id": rid, "recorder_name": health_levels.recorder_name(conn, rid)}
         if not push_mode:
-            return _check("events_ingest", label, "warn", t("health.ingest.push_not_set"), events="push", push_help=True, **ing)
+            return _check("events_ingest", label, "warn", t("health.ingest.push_not_set"), events="push", push_help=True, **who, **ing)
         if ing.get("connected"):
             return _check("events_ingest", label, "ok", t("health.ingest.push_ok", stored=ing.get("events_stored", 0)), events="push", push_help=False, **ing)
-        return _check("events_ingest", label, "warn", t("health.ingest.push_silent"), events="push", push_help=True, **ing)
+        return _check("events_ingest", label, "warn", t("health.ingest.push_silent"), events="push", push_help=True, **who, **ing)
     hb = _age_s(ing.get("last_heartbeat_at"))
     detail = t("health.ingest.detail", state=_conn_word(ing.get("connected")), heartbeat=t("health.s_ago", n=int(hb)) if hb is not None else "—",
                stored=ing.get("events_stored", 0), reconnects=ing.get("reconnects", 0), error=" · " + str(ing.get("last_error")) if ing.get("last_error") else "")
@@ -442,6 +444,43 @@ def _secret_options_check() -> dict[str, Any] | None:
     return None
 
 
+COLOUR_LIST_MAX = 6  # cameras named in the check's detail; the rest are counted
+REASON_ORDER = ("off", "native", "codec", "mismatch", "suspect", "pending", "vendor")  # services/colour_evidence.findings `reason`, the most actionable first
+ACTION_OF = {"mismatch": "codec", "suspect": "codec"}  # a reason that shares another one's action
+
+
+def _colour_findings(settings: Settings, conn: sqlite3.Connection, summary: bool = False) -> list[dict[str, Any]]:
+    from . import colour_evidence
+
+    try:
+        # L5: the summary (every operator's health poll) reads the short-lived copy; the administrator's report is always fresh
+        return colour_evidence.summary_findings(conn, settings) if summary else colour_evidence.findings(conn, settings)
+    except Exception:  # noqa: BLE001 - the report never fails because of a colour reading
+        return []
+
+
+def _colour_check(settings: Settings, conn: sqlite3.Connection) -> dict[str, Any] | None:
+    """COLOR-FOLLOWUP-2621: camera streams whose viewers receive the bad colour flag of COLOR-FLAG-2620 (an identity / GBR colour
+    description on ordinary YCbCr video: green and purple in browsers), read from the MSE init segments the live relay forwards and from
+    the exports the add-on remuxes (services/colour_evidence.py) - no device call, no poll; and streams whose live codec disagrees with
+    the registry, where the codec guard withholds the fix (`mismatch`, vendor_io.live_fix_codec); and streams that did not start with
+    the fix, which the guard holds off (`suspect`, M1 - the video plays without it). A WARNING (orange, HEALTH-WARN-2620): the video
+    plays, only its colours are wrong. Shown only when there is something to say."""
+    found = _colour_findings(settings, conn)
+    if not found:
+        return None
+    items = [t("health.colour.item", name=f["name"], stream=t(f"health.colour.stream.{f['profile']}"), reason=t(f"health.colour.reason.{f['reason']}"))
+             for f in found[:COLOUR_LIST_MAX]]
+    if len(found) > COLOUR_LIST_MAX:
+        items.append(t("health.colour.more", n=len(found) - COLOUR_LIST_MAX))
+    reasons = sorted({f["reason"] for f in found}, key=lambda r: REASON_ORDER.index(r))
+    actions = list(dict.fromkeys(t(f"health.colour.action.{ACTION_OF.get(r, r)}") for r in reasons))
+    detail = join(" · ", [t("health.colour.meaning", n=len(found)), join(", ", items), *actions])
+    streams = [{**{k: f[k] for k in ("camera_id", "recorder_id", "channel", "profile", "stage", "codec", "stream_profile", "level", "vui", "reason")},
+                **({"suspect": f["suspect"]} if "suspect" in f else {})} for f in found]
+    return _check("video_colour", t("health.colour.label"), "warn", detail, streams=streams, reasons=reasons)
+
+
 def _worst(checks: list[dict[str, Any]]) -> str:
     worst = "ok"  # "off" (not part of this installation) never lowers the overall status
     for c in checks:
@@ -464,7 +503,7 @@ def build(settings: Settings, conn: sqlite3.Connection, probe: bool = True) -> d
     checks += _event_checks(settings, conn, ha_only)
     checks += _job_checks(settings, conn, ha_only)
     # the optional checks: each shows only when it has something to say
-    for extra in (_portal_check(), _transit_check(conn), _restarts_check(settings), _secret_options_check()):
+    for extra in (_portal_check(), _transit_check(conn), _restarts_check(settings), _secret_options_check(), _colour_check(settings, conn)):
         if extra:
             checks.append(extra)
     health_levels.add_levels(checks)  # HEALTH-WARN-2620: `level` (ok | warning | error) beside every status
@@ -580,6 +619,11 @@ def summary(settings: Settings, conn: sqlite3.Connection) -> dict[str, Any]:
     rv = _restarts_view(settings)
     if rv["crashes_24h"]:
         items.append({"id": "process_restarts", "status": "warn", "label": t("health.sum.crashed", n=rv["crashes_24h"])})
+    colour = _colour_findings(settings, conn, summary=True)
+    if colour:  # COLOR-FOLLOWUP-2621: a warning, never the banner (HEALTH-WARN-2620); not a notification source (notify_sources.HEALTH_ITEMS)
+        n = len({f["camera_id"] for f in colour})
+        off = any(f["reason"] == "off" for f in colour)
+        items.append({"id": "video_colour", "status": "warn", "label": t("health.sum.video_colour_off" if off else "health.sum.video_colour", n=n)})
     worst = "ok"
     for it in items:
         if it["status"] == "error":
@@ -613,13 +657,18 @@ def _recorder_items(settings: Settings, conn: sqlite3.Connection, ing: Any) -> l
 
     push = health_levels.push_recorder(settings, rid)
     api_down = False
+
+    def push_item() -> dict[str, Any]:
+        # RECORDER-ALERT-LINK-2630: the item names its recorder, so the alert's "איך מגדירים?" opens the push-setup steps of THAT one
+        return {"id": "nvr_push", "status": "warn", "label": t("health.sum.push_silent"), "recorder_id": rid, "recorder_name": health_levels.recorder_name(conn, rid)}
+
     if not ing.connected and ing.last_error == "push_silent":
         # SEC-2590-FIXES finding 1: the recorder answers (video works) but its push path is silent - say that, not "NVR disconnected";
         # HEALTH-WARN-2620: a missing event channel is a warning (the health card links to the push-setup help)
-        out.append({"id": "nvr_push", "status": "warn", "label": t("health.sum.push_silent")})
+        out.append(push_item())
     elif down and push:
         # a push recorder that is not connected: no pushed event arrives; its last error, when any, is the API's (the fallback poll)
-        out.append({"id": "nvr_push", "status": "warn", "label": t("health.sum.push_silent")})
+        out.append(push_item())
         api_down = bool(ing.last_error)
     elif down:
         if problem()["blocking"]:

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { pickWallArea } from './helpers/wall-menu';
 
 // CR-024 against the REAL backend with two fake recorders: tests/fixtures/multi_nvr_backend.py (the first recorder from the development
 // NVR_* values, the second stored in Arx; the fake NVRs and go2rtc of smplwise_vms/backend/tests/fixtures/fake_devices.py - nothing here
@@ -56,7 +57,7 @@ test.describe('multi-NVR against the fixture backend (two fake recorders)', () =
     });
     await open(page, '/live/wall');
     await expect(page.locator('live-wall sw-camera-tile[data-cam]')).toHaveCount(8, { timeout: 20_000 });
-    await page.locator('live-wall select[data-wall-recorder]').selectOption('nvr-1');
+    await pickWallArea(page, 'r:nvr-1'); // CAMWALL-REDESIGN-2630: the recorder filter is the area dropdown / the side tree
     await expect(page.locator('live-wall sw-camera-tile[data-cam]')).toHaveCount(4);
     // the event log asks the server for one recorder
     await open(page, '/investigate/events');

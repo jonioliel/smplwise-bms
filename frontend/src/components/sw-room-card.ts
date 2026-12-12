@@ -68,6 +68,17 @@ export interface RoomCardModel {
   busy: string | null;
   /** A stale screen: no control runs. */
   stale: boolean;
+  /** DOOR-RESULT-2630: the result of the last door opening from this card (api/door-result.ts - the stations screen's words and tones),
+   * shown under the openings' heading; absent when none. */
+  doorResult?: RoomCardDoorResult | null;
+}
+interface RoomCardDoorResult {
+  entityId: string;
+  label: string;
+  text: string;
+  /** `ok` / `info` a success line (never "opened"; `info` = only "received"), `warn` amber (not known whether it opened), `err` red (refused / not sent). */
+  tone: 'ok' | 'info' | 'warn' | 'err';
+  outcome: string;
 }
 export interface RoomCardActionDetail {
   entityId: string;
@@ -549,6 +560,10 @@ export class SwRoomCard extends LitElement {
     .empty.bulk-left {
       color: var(--sw-warning-text);
     }
+    /* DOOR-RESULT-2630: a door opening the station or the server refused - red, with the reason */
+    .empty.door-res.err {
+      color: var(--sw-danger-text);
+    }
     footer {
       margin-block-start: auto;
       display: flex;
@@ -687,6 +702,9 @@ export class SwRoomCard extends LitElement {
   private renderOpenings(m: RoomCardModel, per: number): TemplateResult {
     return html`<div class=${`sec${this.tab === 'opens' ? ' cur' : ''}`} data-tab="opens" data-room-openings>
       <h3>${tr('דלתות, חלונות ותריסים')}</h3>
+      ${m.doorResult
+        ? html`<div class=${`empty door-res${m.doorResult.tone === 'warn' ? ' bulk-left' : m.doorResult.tone === 'err' ? ' err' : ''}`} role="status" data-room-door-result=${m.doorResult.entityId} data-door-outcome=${m.doorResult.outcome}>${m.doorResult.label}: ${m.doorResult.text}</div>`
+        : nothing}
       ${m.openings.length
         ? this.paged('opens', m.openings, per, (o) => html`<div class=${`r${o.open ? ' open' : ''}${o.forbidden ? ' forbidden' : ''}`} data-room-opening=${o.entityId}><sw-icon name=${o.icon} size=${18}></sw-icon><span class="l">${o.label}</span><span class="st">${o.forbidden ? tr('אין הרשאה') : o.words}</span>
             ${o.spec && !o.forbidden ? html`<button type="button" class=${`do${o.spec.sensitive ? ' sens' : ''}`} data-room-opening-action=${o.spec.id} ?disabled=${m.stale || m.busy === o.entityId} @click=${() => this.run(o.entityId, o.spec!)}>${o.spec.label}</button>` : nothing}</div>`)

@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { settle } from './helpers/settle';
+import { openWallMenu, pickWallArea } from './helpers/wall-menu';
 
 // CAMWALL-SCALE-2590 (owner 08.12, a medical center with 62 cameras on three recorders, growing to 120+): the camera wall and the kiosk
 // page through any number of cameras, one slim toolbar row, a full-wall mode, the picture fills the tile, and a wall tile moves from
@@ -30,7 +31,8 @@ interface Opts {
   floors: boolean;
 }
 
-const BASE: Opts = { cams: 120, channel: 'local', mediaCap: 32, transport: 'auto', webrtcDead: false, count: '16', fallback: 'true', fit: null, extra: {}, views: [], floors: false };
+// CAMWALL-REDESIGN-2630: the stored counts are density keys (12 / 20 / 30 / 42 / all); an older 16 / 48 shows the key above it
+const BASE: Opts = { cams: 120, channel: 'local', mediaCap: 32, transport: 'auto', webrtcDead: false, count: '20', fallback: 'true', fit: null, extra: {}, views: [], floors: false };
 
 const FAKE_MEDIA = (o: { webrtcDead: boolean }) => {
   const w = window as unknown as Record<string, unknown>;
@@ -205,32 +207,32 @@ test.describe('camera wall: 120 / 200 cameras in pages', () => {
     test.skip(info.project.name === 'tablet', 'desktop + phone');
   });
 
-  test('120 cameras, 16 a page: 8 pages, the pager, the keys and the wrap reach every camera', async ({ page }) => {
+  test('120 cameras, 20 a page: 6 pages, the pager, the keys and the wrap reach every camera', async ({ page }) => {
     test.setTimeout(90000);
     await mockSite(page);
-    await openWall(page, 16);
+    await openWall(page, 20);
     const pager = page.locator('live-wall [data-wall-pager]');
-    await expect(pager.locator('[data-wall-page]')).toHaveText('עמוד 1 מתוך 8');
-    expect(await tileIds(page)).toEqual(range(1, 16));
+    await expect(pager.locator('[data-wall-page]')).toHaveText('עמוד 1 מתוך 6');
+    expect(await tileIds(page)).toEqual(range(1, 20));
     await pager.locator('[data-wall-page-next]').click();
-    await expect(pager.locator('[data-wall-page]')).toHaveText('עמוד 2 מתוך 8');
-    expect(await tileIds(page)).toEqual(range(17, 32));
+    await expect(pager.locator('[data-wall-page]')).toHaveText('עמוד 2 מתוך 6');
+    expect(await tileIds(page)).toEqual(range(21, 40));
     if (!isPhone(page)) {
-      // right-to-left: the arrow pointing left is "forward"; Page Up back; End the last page (8 cameras); forward again wraps to the first
+      // right-to-left: the arrow pointing left is "forward"; Page Up back; End the last page; forward again wraps to the first
       await page.keyboard.press('ArrowLeft');
-      await expect(pager.locator('[data-wall-page]')).toHaveText('עמוד 3 מתוך 8');
+      await expect(pager.locator('[data-wall-page]')).toHaveText('עמוד 3 מתוך 6');
       await page.keyboard.press('PageUp');
-      await expect(pager.locator('[data-wall-page]')).toHaveText('עמוד 2 מתוך 8');
+      await expect(pager.locator('[data-wall-page]')).toHaveText('עמוד 2 מתוך 6');
       await page.keyboard.press('End');
-      await expect(pager.locator('[data-wall-page]')).toHaveText('עמוד 8 מתוך 8');
-      expect(await tileIds(page)).toEqual(range(113, 120));
+      await expect(pager.locator('[data-wall-page]')).toHaveText('עמוד 6 מתוך 6');
+      expect(await tileIds(page)).toEqual(range(101, 120));
       await page.keyboard.press('ArrowLeft');
-      await expect(pager.locator('[data-wall-page]')).toHaveText('עמוד 1 מתוך 8');
+      await expect(pager.locator('[data-wall-page]')).toHaveText('עמוד 1 מתוך 6');
     } else {
       await pager.locator('[data-wall-page-prev]').click();
       await pager.locator('[data-wall-page-prev]').click();
-      await expect(pager.locator('[data-wall-page]')).toHaveText('עמוד 8 מתוך 8');
-      expect(await tileIds(page)).toEqual(range(113, 120));
+      await expect(pager.locator('[data-wall-page]')).toHaveText('עמוד 6 מתוך 6');
+      expect(await tileIds(page)).toEqual(range(101, 120));
     }
     // nothing sideways on any width
     await settle(page);
@@ -240,66 +242,70 @@ test.describe('camera wall: 120 / 200 cameras in pages', () => {
   test('only the page shown streams: turning the page closes the old page\'s streams at once', async ({ page }) => {
     test.setTimeout(90000);
     await mockSite(page);
-    await openWall(page, 16);
-    // a desktop shows the whole page, so all 16 stream; a phone streams only the tiles on its screen (the wall's IntersectionObserver,
-    // live-cap hotfix) - 16 tiles do not fit a 390 x 844 phone screen, so there it is "some, all of this page" (14 on the runner)
+    await openWall(page, 20);
+    // a desktop shows the whole page, so all 20 stream; a phone streams only the tiles on its screen (the wall's IntersectionObserver,
+    // live-cap hotfix) - 20 tiles do not fit a 390 x 844 phone screen, so there it is "some, all of this page"
     const live = async (n: number) => {
       if (!isPhone(page)) return expect.poll(async () => (await activeSocks(page)).length, { timeout: 20000 }).toBe(n);
       await expect.poll(async () => (await activeSocks(page)).length, { timeout: 20000 }).toBeGreaterThan(0);
       await page.waitForTimeout(1500);
     };
-    await live(16);
-    expect((await activeSocks(page)).every((s) => range(1, 16).includes(s.camera))).toBe(true);
+    await live(20);
+    expect((await activeSocks(page)).every((s) => range(1, 20).includes(s.camera))).toBe(true);
     await page.locator('live-wall [data-wall-page-next]').first().click();
-    await expect.poll(async () => (await activeSocks(page)).filter((s) => range(1, 16).includes(s.camera)).length, { timeout: 3000 }).toBe(0);
-    await live(16);
-    expect((await activeSocks(page)).every((s) => range(17, 32).includes(s.camera))).toBe(true);
+    await expect.poll(async () => (await activeSocks(page)).filter((s) => range(1, 20).includes(s.camera)).length, { timeout: 3000 }).toBe(0);
+    await live(20);
+    expect((await activeSocks(page)).every((s) => range(21, 40).includes(s.camera))).toBe(true);
     expect((await socks(page)).every((s) => s.profile === 'sub'), 'the wall plays the sub stream').toBe(true);
   });
 
-  test('a 48-tile page over a budget of 16: 16 stream, 32 refreshing stills marked as stills, never an empty tile', async ({ page }) => {
+  test('a 42-tile page over a budget of 16: 16 stream, 26 refreshing stills marked as stills, never an empty tile', async ({ page }) => {
     test.skip(isPhone(page), 'desktop layout');
     test.setTimeout(90000);
-    await mockSite(page, { count: '48', mediaCap: 16 });
-    await openWall(page, 48);
+    await mockSite(page, { count: '42', mediaCap: 16 });
+    await openWall(page, 42);
     await expect(page.locator('live-wall [data-wall-page]').first()).toHaveText('עמוד 1 מתוך 3');
     await expect.poll(async () => (await activeSocks(page)).length, { timeout: 20000 }).toBe(16);
-    await expect(page.locator('live-wall sw-camera-tile[snapshotonly]')).toHaveCount(32);
-    await expect(page.locator('live-wall sw-camera-tile[snapshotonly] [data-snapshot-label]').first()).toHaveText('תמונה · לחץ לצפייה חיה');
-    await expect(page.locator('live-wall [data-wall-cap-note]')).toContainText('מוצגות 16 מצלמות חיות מתוך 48');
+    await expect(page.locator('live-wall sw-camera-tile[snapshotonly]')).toHaveCount(26);
+    // CAMWALL-REDESIGN-2630 (owner decision 11): no label on a tile beyond the quota by default - the technical line in "עוד" says it
+    await expect(page.locator('live-wall sw-camera-tile[snapshotonly] [data-snapshot-label]')).toHaveCount(0);
+    await expect(page.locator('live-wall sw-camera-tile[snapshotonly]').first()).toHaveAttribute('poster', /snapshot\.jpg/);
+    await openWallMenu(page); // CAMWALL-REDESIGN-2630: the technical line moved into "עוד"
+    await expect(page.locator('live-wall [data-wall-cap-note]')).toContainText('מוצגות 16 מצלמות חיות מתוך 42');
     // every still fills its tile (cover), like the live picture
     const fit = await page.locator('live-wall sw-camera-tile[snapshotonly] img.poster').first().evaluate((img) => getComputedStyle(img).objectFit);
     expect(fit).toBe('cover');
   });
 
-  test('200 cameras at 48 a page: 5 pages, the last one holds 8', async ({ page }) => {
+  test('200 cameras at 42 a page: 5 pages, the last one holds 32', async ({ page }) => {
     test.skip(isPhone(page), 'desktop layout');
     test.setTimeout(90000);
-    await mockSite(page, { cams: 200, count: '48', mediaCap: 16 });
-    await openWall(page, 48);
+    await mockSite(page, { cams: 200, count: '42', mediaCap: 16 });
+    await openWall(page, 42);
     await expect(page.locator('live-wall [data-wall-page]').first()).toHaveText('עמוד 1 מתוך 5');
     await page.keyboard.press('End');
-    await expect(tiles(page)).toHaveCount(8);
-    expect(await tileIds(page)).toEqual(range(193, 200));
+    await expect(tiles(page)).toHaveCount(32);
+    expect(await tileIds(page)).toEqual(range(169, 200));
   });
 
-  test('the recorder filter re-pages: one recorder of 120 cameras is 40 cameras, 3 pages of 16', async ({ page }) => {
+  test('the recorder filter re-pages: one recorder of 120 cameras is 40 cameras, 2 pages of 20', async ({ page }) => {
     test.setTimeout(90000);
     await mockSite(page);
-    await openWall(page, 16);
+    await openWall(page, 20);
     await page.locator('live-wall [data-wall-page-next]').first().click();
-    await page.locator('live-wall [data-wall-recorder]').selectOption('r2');
-    await expect(page.locator('live-wall [data-wall-page]').first()).toHaveText('עמוד 1 מתוך 3');
+    await pickWallArea(page, 'r:r2');
+    await expect(page.locator('live-wall [data-wall-page]').first()).toHaveText('עמוד 1 מתוך 2');
     expect((await tileIds(page))[0], 'back to the first page of that recorder').toBe('c2');
   });
 
-  test('one slim toolbar row on a wide screen; the layout is a dropdown, not a row of number keys', async ({ page }) => {
+  // CAMWALL-REDESIGN-2630: the row holds the density keys, the pager, the search, the focus key, tiles / list, "עוד" and the full wall
+  test('one slim toolbar row on a wide screen', async ({ page }) => {
     test.skip(isPhone(page), 'desktop toolbar');
     await page.setViewportSize({ width: 1920, height: 1080 });
     await mockSite(page);
-    await openWall(page, 16);
+    await openWall(page, 20);
     await expect(page.locator('live-wall .layouts')).toHaveCount(0);
-    const controls = ['[data-wall-pager]', 'sw-dropdown[data-wall-count-dd]', 'sw-dropdown[data-wall-cols-dd]', '[data-wall-quality]', '[data-wall-recorder]', '[data-wall-full-open]', '[data-open-kiosk]'];
+    const controls = ['[data-wall-pager]', '[data-wall-density]', '[data-wall-search]', '[data-wall-focus-key]', '[data-wall-view]', '[data-wall-more]', '[data-wall-full-open]'];
     const boxes = [];
     for (const sel of controls) boxes.push({ sel, box: (await page.locator(`live-wall ${sel}`).first().boundingBox())! });
     const tops = boxes.map((b) => b.box.y + b.box.height / 2);
@@ -315,11 +321,11 @@ test.describe('camera wall: 120 / 200 cameras in pages', () => {
     test.skip(isPhone(page), 'desktop toolbar');
     test.setTimeout(60000);
     await mockSite(page);
-    await openWall(page, 16);
+    await openWall(page, 20);
     await page.locator('live-wall [data-wall-full-open]').click();
     await expect(page.locator('live-wall')).toHaveAttribute('data-full', '');
     await expect(page.locator('live-wall sw-page')).toHaveCount(0);
-    await expect(page.locator('live-wall [data-wall-fullbar] [data-wall-page]')).toHaveText('עמוד 1 מתוך 8');
+    await expect(page.locator('live-wall [data-wall-fullbar] [data-wall-page]')).toHaveText('עמוד 1 מתוך 6');
     await settle(page);
     const vp = page.viewportSize()!;
     const grid = (await page.locator('live-wall .grid').boundingBox())!;
@@ -328,25 +334,25 @@ test.describe('camera wall: 120 / 200 cameras in pages', () => {
     expect(grid.height, 'the grid has (almost) the whole height').toBeGreaterThan(vp.height * 0.85);
     // the tiles still stream in the full wall (the host is position: fixed - an observer rooted on the page scroller saw no tile, every
     // tile fell back to a still: found on the compare-page capture, 08.12)
-    await expect.poll(async () => tiles(page).evaluateAll((ts) => ts.filter((t) => t.hasAttribute('live')).length), { timeout: 10000 }).toBe(16);
+    await expect.poll(async () => tiles(page).evaluateAll((ts) => ts.filter((t) => t.hasAttribute('live')).length), { timeout: 10000 }).toBe(20);
     await page.locator('live-wall [data-wall-fullbar] [data-wall-page-next]').click();
-    expect(await tileIds(page)).toEqual(range(17, 32));
+    expect(await tileIds(page)).toEqual(range(21, 40));
     await page.keyboard.press('Escape');
     await expect(page.locator('live-wall')).not.toHaveAttribute('data-full', '');
     await expect(page.locator('live-wall sw-page')).toHaveCount(1);
-    await expect(page.locator('live-wall [data-wall-page]').first()).toHaveText('עמוד 2 מתוך 8');
+    await expect(page.locator('live-wall [data-wall-page]').first()).toHaveText('עמוד 2 מתוך 6');
   });
 
   test('the live picture fills the tile by default (cover); the installation may choose the whole picture (contain)', async ({ page }) => {
     test.setTimeout(60000);
-    await mockSite(page, { count: '4' });
-    await openWall(page, 4);
+    await mockSite(page, { count: '12' });
+    await openWall(page, 12);
     await expect(page.locator('live-wall sw-live-player').first()).toHaveAttribute('fit', 'cover', { timeout: 15000 });
     expect(await page.locator('live-wall sw-live-player video').first().evaluate((v) => getComputedStyle(v).objectFit)).toBe('cover');
     await page.goto('about:blank');
     await page.unrouteAll({ behavior: 'ignoreErrors' });
-    await mockSite(page, { count: '4', fit: 'contain' });
-    await openWall(page, 4);
+    await mockSite(page, { count: '12', fit: 'contain' });
+    await openWall(page, 12);
     await expect(page.locator('live-wall sw-live-player').first()).toHaveAttribute('fit', 'contain', { timeout: 15000 });
   });
 });
@@ -358,9 +364,9 @@ test.describe('camera wall: WebRTC that never connects (no port forward) falls b
 
   test('"WebRTC only" chosen, the wall fallback on (default): every tile moves to MSE within seconds, the next start on MSE', async ({ page }) => {
     test.setTimeout(90000);
-    await mockSite(page, { transport: 'webrtc', webrtcDead: true, count: '4' });
-    await openWall(page, 4);
-    await expect.poll(async () => new Set((await socks(page)).filter((s) => s.kind === 'mse').map((s) => s.camera)).size, { timeout: 15000, intervals: [500] }).toBe(4);
+    await mockSite(page, { transport: 'webrtc', webrtcDead: true, count: '12' });
+    await openWall(page, 12);
+    await expect.poll(async () => new Set((await socks(page)).filter((s) => s.kind === 'mse').map((s) => s.camera)).size, { timeout: 15000, intervals: [500] }).toBe(12);
     expect(await page.evaluate(() => sessionStorage.getItem('sw.live.webrtc_down')), 'this tab remembers WebRTC as unreachable').toBeTruthy();
     // the next page's tiles start on MSE without their own WebRTC wait
     const before = (await socks(page)).length;
@@ -371,8 +377,8 @@ test.describe('camera wall: WebRTC that never connects (no port forward) falls b
 
   test('the wall fallback turned off: "WebRTC only" stays WebRTC (the choice is respected)', async ({ page }) => {
     test.setTimeout(60000);
-    await mockSite(page, { transport: 'webrtc', webrtcDead: true, count: '4', fallback: 'false' });
-    await openWall(page, 4);
+    await mockSite(page, { transport: 'webrtc', webrtcDead: true, count: '12', fallback: 'false' });
+    await openWall(page, 12);
     await page.waitForTimeout(8000);
     const kinds = (await socks(page)).map((s) => s.kind).filter(Boolean);
     expect(kinds.length).toBeGreaterThan(0);
@@ -381,9 +387,9 @@ test.describe('camera wall: WebRTC that never connects (no port forward) falls b
 
   test('remote channel, automatic transport: a wall tile does not wait 30 s for WebRTC - MSE within about 8 s', async ({ page }) => {
     test.setTimeout(60000);
-    await mockSite(page, { channel: 'remote', webrtcDead: true, count: '4' });
-    await openWall(page, 4);
-    await expect.poll(async () => new Set((await socks(page)).filter((s) => s.kind === 'mse').map((s) => s.camera)).size, { timeout: 14000, intervals: [500] }).toBe(4);
+    await mockSite(page, { channel: 'remote', webrtcDead: true, count: '12' });
+    await openWall(page, 12);
+    await expect.poll(async () => new Set((await socks(page)).filter((s) => s.kind === 'mse').map((s) => s.camera)).size, { timeout: 14000, intervals: [500] }).toBe(12);
   });
 });
 
@@ -423,7 +429,7 @@ test.describe('camera wall part 2: filter, page maximum, stills rule', () => {
   test('the name search narrows the wall and re-pages; clearing it brings every camera back', async ({ page }) => {
     test.setTimeout(60000);
     await mockSite(page);
-    await openWall(page, 16);
+    await openWall(page, 20);
     const search = page.locator('live-wall sw-field[data-wall-search] input');
     await search.fill('מצלמה 11');
     await expect(tiles(page)).toHaveCount(11); // 11 and 110-119
@@ -432,24 +438,24 @@ test.describe('camera wall part 2: filter, page maximum, stills rule', () => {
     await search.fill('אין כזו');
     await expect(page.locator('live-wall [data-wall-filter-empty]')).toBeVisible();
     await search.fill('');
-    await expect(tiles(page)).toHaveCount(16);
-    await expect(page.locator('live-wall [data-wall-page]')).toHaveText('עמוד 1 מתוך 8');
+    await expect(tiles(page)).toHaveCount(20);
+    await expect(page.locator('live-wall [data-wall-page]')).toHaveText('עמוד 1 מתוך 6');
   });
 
-  test('the area filter (two floors): one floor of 120 cameras is 60, 4 pages of 16, and it is remembered', async ({ page }) => {
+  test('the area filter (two floors): one floor of 120 cameras is 60, 3 pages of 20, and it is remembered', async ({ page }) => {
     test.setTimeout(60000);
     await mockSite(page, { floors: true });
-    await openWall(page, 16);
-    await page.locator('live-wall select[data-wall-area]').selectOption('f2');
-    await expect(page.locator('live-wall [data-wall-page]')).toHaveText('עמוד 1 מתוך 4');
+    await openWall(page, 20);
+    await pickWallArea(page, 'f:f2');
+    await expect(page.locator('live-wall [data-wall-page]')).toHaveText('עמוד 1 מתוך 3');
     expect((await tileIds(page)).every((id) => Number(id.slice(1)) % 2 === 0)).toBe(true); // c2, c4 ... (index 1, 3 ... = f2)
     await page.reload();
-    await expect(page.locator('live-wall [data-wall-page]')).toHaveText('עמוד 1 מתוך 4', { timeout: 20000 });
+    await expect(page.locator('live-wall [data-wall-page]')).toHaveText('עמוד 1 מתוך 3', { timeout: 20000 });
   });
 
-  test('"all cameras" of 120 is pages of 48 (ui.wall_layout_max), and the dropdown offers no "all" above it', async ({ page }) => {
+  test('"all cameras" of 120 is pages of the maximum (ui.wall_layout_max 48 here), and no "all" key above it', async ({ page }) => {
     test.setTimeout(60000);
-    await mockSite(page, { count: 'all', mediaCap: 16 });
+    await mockSite(page, { count: 'all', mediaCap: 16, extra: { 'ui.wall_layout_max': 48 } });
     await openWall(page, 48);
     await expect(page.locator('live-wall [data-wall-page]')).toHaveText('עמוד 1 מתוך 3');
     await expect.poll(async () => (await activeSocks(page)).length, { timeout: 15000 }).toBe(16);
@@ -461,6 +467,7 @@ test.describe('camera wall part 2: filter, page maximum, stills rule', () => {
     await openWall(page, 64);
     await page.waitForTimeout(3000);
     expect((await activeSocks(page)).length).toBe(0);
+    await openWallMenu(page);
     await expect(page.locator('live-wall [data-wall-cap-note]')).toContainText('צילומים מתרעננים בלבד');
     await expect(tiles(page).first()).toHaveAttribute('poster', /snapshot\.jpg/);
   });
@@ -470,23 +477,22 @@ test.describe('camera wall part 2: filter, page maximum, stills rule', () => {
     const cams = range(61, 120);
     await mockSite(page, { views: [{ id: 'v1', name: 'כל הקומה', cameras: cams, cols: 8, rows: 6 }] });
     await page.goto('/?design=a#/live/wall?view=v1');
-    // review 08.12: the view's own layout (8 x 6 = 48), not this browser's per-page count (16)
+    // review 08.12: the view's own layout (8 x 6 = 48), not this browser's per-page count (20)
     await expect(tiles(page)).toHaveCount(48, { timeout: 20000 });
     expect(await tileIds(page)).toEqual(range(61, 108));
     await expect(page.locator('live-wall [data-wall-picked]')).toContainText('כל הקומה');
     await expect(page.locator('live-wall [data-wall-page]')).toHaveText('עמוד 1 מתוך 2');
-    const dd = page.locator('live-wall sw-dropdown[data-wall-count-dd]');
-    await dd.locator('[data-dropdown-chip]').click();
-    await dd.locator('[role="option"][data-id="20"]').click();
-    await expect(page.locator('live-wall [data-wall-page]')).toHaveText('עמוד 1 מתוך 3');
-    expect(await page.evaluate(() => localStorage.getItem('sw.wall.count')), 'the browser count of "all cameras" is left alone').toBe('16');
+    await page.locator('live-wall [data-wall-density-key="12"]').click();
+    await expect(page.locator('live-wall [data-wall-page]')).toHaveText('עמוד 1 מתוך 5');
+    expect(await page.evaluate(() => localStorage.getItem('sw.wall.count')), 'the browser count of "all cameras" is left alone').toBe('20');
   });
 
   test('the kiosk key carries the filter as references, never a list of camera ids', async ({ page, context }) => {
     test.setTimeout(60000);
     await mockSite(page);
-    await openWall(page, 16);
-    await page.locator('live-wall select[data-wall-recorder]').selectOption('r2');
+    await openWall(page, 20);
+    await pickWallArea(page, 'r:r2');
+    await openWallMenu(page); // CAMWALL-REDESIGN-2630: the kiosk key moved into "עוד"
     const [popup] = await Promise.all([context.waitForEvent('page'), page.locator('live-wall [data-open-kiosk]').click()]);
     expect(popup.url()).toContain('#/kiosk/all?recorder=r2');
     expect(popup.url()).not.toContain('cameras=');

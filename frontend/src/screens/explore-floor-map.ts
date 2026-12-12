@@ -92,6 +92,7 @@ import { tr } from '../i18n/msg/plan-editor';
 import { argKey, argsToSend } from './map-action-args';
 import { bulkBusyKind, bulkItemFailed, bulkResultOf, bulkThrownOutcome } from './map-room-bulk';
 import { physicalOutcome } from '../api/physical-outcome';
+import { doorFailure, doorOfRecord, type DoorResult } from '../api/door-result'; // DOOR-RESULT-2630
 
 /** Hebrew names for enum choices the adapters offer (T040). */
 const ARG_CHOICE_HE: Record<string, string> = { off: tr('כבוי'), heat: tr('חימום'), cool: tr('קירור'), heat_cool: tr('חימום/קירור'), auto: tr('אוטומטי'), dry: tr('ייבוש'), fan_only: tr('מאוורר בלבד') };
@@ -274,7 +275,9 @@ export class ExploreFloorMap extends LitElement {
   @state() private picked: string[] = [];
   @state() private narrow = false;
   @state() private syncConnected = true;
-  @state() private action: { entityId: string; spec: HaActionSpec; record: HaActionRecord | null; error: string; busy: boolean } | null = null;
+  /** DOOR-RESULT-2630: `door` - a door opening's result (api/door-result.ts), shown on the entity card and the room card instead of the
+   * generic action status (a WisKey door's row is "confirmed" by the door path, which is not "the state updated"). */
+  @state() private action: { entityId: string; spec: HaActionSpec; record: HaActionRecord | null; error: string; busy: boolean; door?: DoorResult } | null = null;
   @state() private confirmSpec: { entityId: string; spec: HaActionSpec } | null = null;
   private stopWs: (() => void) | null = null;
   @query('sw-plan-canvas') private canvas?: SwPlanCanvas;
@@ -978,6 +981,14 @@ export class ExploreFloorMap extends LitElement {
     }
     .warn {
       color: var(--sw-danger-text);
+      font-size: var(--sw-fs-xs);
+    }
+    /* DOOR-RESULT-2630: a door opening whose outcome is not known - amber, never the success line's colour */
+    .unk {
+      color: var(--sw-text);
+      background: var(--sw-warning-soft);
+      border-radius: var(--sw-r-sm);
+      padding: 2px 6px;
       font-size: var(--sw-fs-xs);
     }
     .actrow {
@@ -2491,6 +2502,10 @@ export class ExploreFloorMap extends LitElement {
       id: z.id, name: z.name, levelName, presence: !!st?.presence, quietMin: st && !st.presence && st.presenceAge !== null ? Math.round(st.presenceAge / 60) : null, open: sum?.open ?? st?.openings.length ?? 0,
       lights, climate, openings, cameras, areaHref: z.area_id ? `#/devices/areas/${encodeURIComponent(z.area_id)}` : null,
       busy: this.action?.busy ? this.action.entityId : null, stale: this.screenState === 'stale',
+      // DOOR-RESULT-2630: the last door opening of a door in this room, worded by its answer (never "opened")
+      doorResult: this.action?.door && openings.some((o) => o.entityId === this.action!.entityId)
+        ? { entityId: this.action.entityId, label: openings.find((o) => o.entityId === this.action!.entityId)!.label, text: this.action.door.text, tone: this.action.door.tone, outcome: this.action.door.outcome }
+        : null,
     };
   }
 
@@ -3055,7 +3070,8 @@ export class ExploreFloorMap extends LitElement {
     try {
       const ent = this.bundle?.anchors.find((a) => a.resource_type === 'ha_entity' && a.resource_id === entityId)?.entity;
       const r = await runAction(entityId, spec.id, ent ? this.argsFor(ent, spec) : {}, confirmed);
-      this.action = { entityId, spec, record: r, error: '', busy: r.status === 'pending' };
+      const door = doorOfRecord(spec.id, r); // DOOR-RESULT-2630: a WisKey door - worded by its release, never "confirmed · the state updated"
+      this.action = { entityId, spec, record: r, error: '', busy: r.status === 'pending', ...(door ? { door } : {}) };
       last = r;
       if (r.status === 'pending') {
         const token = this.action;
@@ -3067,7 +3083,7 @@ export class ExploreFloorMap extends LitElement {
       return bulkItemFailed('', (last as HaActionRecord | null)?.status) ? 'failed' : 'done';
     } catch (err) {
       const msg = err instanceof ApiError && err.code === 'bridge_not_paired' ? tr('הגשר אינו מצומד. התקנה וצימוד: הגדרות → כללי.') : describeError(err);
-      this.action = { entityId, spec, record: null, error: msg, busy: false };
+      this.action = { entityId, spec, record: null, error: msg, busy: false, ...(spec.id === 'lock.unlock' ? { door: doorFailure(err, 'tile') } : {}) }; // DOOR-RESULT-2630
       return bulkThrownOutcome(physicalOutcome(err));
     }
   }
@@ -3102,7 +3118,9 @@ export class ExploreFloorMap extends LitElement {
       ${!fresh ? html`<div class="warn">${e.state === 'unavailable' ? tr('ההתקן אינו זמין.') : tr('הסנכרון מול תשתית המערכת מנותק — המצב עלול להיות מיושן.')}</div>` : nothing}
       ${e.actions === undefined ? html`<div class="note">${t('entity.noControl')}</div>` : e.actions.length === 0 ? html`<div class="note">${tr('קריאה בלבד — אין פעולות מותרות ל־{domainLabel}.', { domainLabel: domainLabel(e.domain) })}</div>` : nothing}
       ${this.grantNote(e.actions)}
-      ${act
+      ${act?.door
+        ? html`<div class=${act.door.tone === 'err' ? 'warn' : act.door.tone === 'warn' ? 'unk' : 'note'} role="status" data-door-outcome=${act.door.outcome}>${act.spec.label}: ${act.door.text}</div>`
+        : act
         ? html`<div class=${act.error || act.record?.status === 'failed' || act.record?.status === 'denied' ? 'warn' : 'note'}>${act.spec.label}: ${act.error ? act.error : act.record ? `${ACTION_STATUS_LABEL[act.record.status]}${act.record.error ? ` — ${ACTION_ERROR_LABEL[act.record.error] ?? act.record.error}` : ''}` : tr('שולח…')}</div>`
         : nothing}
     `;

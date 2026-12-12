@@ -14,6 +14,7 @@ import type { PlayerLive } from './media-players';
 import { dayTimeText, isoZ } from './day-format';
 import { serverNow } from './server-clock'; // FIX-SERVER-CLOCK-2560 (FE-04): every entity action's expiry on the server's clock
 import { tr } from '../i18n/msg/api-devices';
+import type * as HaWire from './generated/wire-ha';
 
 export interface HaActionArgSpec {
   name: string;
@@ -113,6 +114,11 @@ export interface HaActionRecord {
   /** How the add-on confirms it (CR-007 slice 2 review): the entity's state, the attribute carrying the effect, or
    * "none" - nothing observable, so a `confirmed` status only means Home Assistant accepted the call ("sent"). */
   confirmation?: 'state' | 'attribute' | 'none';
+  /** How it was sent: `trusted_door` for a WisKey door opened through the door path (routers/access_control_door.py open_from_tile). */
+  via?: string | null;
+  /** DOOR-RESULT-2630: a WisKey door's release as the door path read it (the release route's `release`); absent on every other action and
+   * on a repeated click answered from the record. Worded by api/door-result.ts. */
+  release?: HaWire.AccessControlDoorReleaseAccepted | null;
 }
 
 export interface HaSyncState {

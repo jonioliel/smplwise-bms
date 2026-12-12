@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { FAKE_MEDIA, type RtcMode } from './live-fake-media';
+import { openCameraMore } from './helpers/camera-menu';
 
 // Owner bug 2026-10-01: "I set the stream setting to WebRTC only (הגדרות › וידאו ומדיה = media.transport_default webrtc)
 // and still get an MSE stream in the cameras screen." The owner reaches the system both on the LAN and through the remote
@@ -142,6 +143,7 @@ test.describe('an explicit WebRTC choice never opens an MSE stream (owner bug 20
     await walked(page, 2);
     expect(await kinds(page), `steps: ${(await sockets(page)).join(', ')}`).toEqual(['webrtc']);
     expect((await sockets(page)).slice(0, 2)).toEqual(['main:webrtc', 'sub:webrtc']);
+    await openCameraMore(page);
     await expect(page.locator('live-camera [data-remote-video-policy]')).toContainText('בלי MSE');
   });
 
@@ -200,6 +202,7 @@ test.describe('an explicit WebRTC choice never opens an MSE stream (owner bug 20
     await cameraPage(page);
     await expect.poll(() => kinds(page), { timeout: 20000 }).toContain('mse');
     expect((await sockets(page)).slice(0, 2)).toEqual(['main:webrtc', 'main:mse']);
+    await openCameraMore(page);
     await expect(page.locator('live-camera [data-remote-video-policy]')).toContainText('MSE רק כמוצא אחרון');
   });
 
@@ -216,6 +219,7 @@ test.describe('an explicit WebRTC choice never opens an MSE stream (owner bug 20
     await expect(live.locator('sw-live-player [data-arrival-pop] [data-arrival-note]')).toContainText('MSE דרך המנהרה');
     await page.keyboard.press('Escape');
     await expect(live.locator('[data-video-notice]')).toHaveCount(0);
+    await openCameraMore(page);
     await expect(live.locator('[data-remote-video-policy]')).toHaveCount(0);
     await expect(live).not.toContainText('מנגן דרך');
   });
@@ -226,6 +230,7 @@ test.describe('an explicit WebRTC choice never opens an MSE stream (owner bug 20
     await expect.poll(() => kinds(page), { timeout: 20000 }).toContain('mse');
     const live = page.locator('live-camera');
     await expect(live.locator('[data-video-notice]')).toContainText('MSE דרך המנהרה', { timeout: 20000 });
+    await openCameraMore(page);
     await expect(live.locator('[data-remote-video-policy]')).toContainText('MSE רק כמוצא אחרון');
   });
 

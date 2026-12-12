@@ -41,6 +41,7 @@ from urllib.parse import urlsplit
 
 from ..config import Settings
 from ..db import get_setting, set_setting
+from ..sysnote import note as sysnote, notes_join
 from ..test_reset import register_reset
 from . import self_update
 from .timeutil import iso_utc
@@ -314,11 +315,13 @@ def remember(conn: sqlite3.Connection, cand: dict[str, Any], by: str | None) -> 
     return _store(conn, cand, by)
 
 
-def notice_suffix() -> str:
-    """The candidates in the administrators' notice text (from the cache only; empty when nothing is known)."""
+def notice_suffix() -> Any:
+    """The candidates in the administrators' notice text (from the cache only; empty when nothing is known). I18N-SYSNOTES-2630: a system
+    note (smplwise/sysnote_text.py `health.video_found`; its value is the Hebrew it always was), shown in the reader's language."""
     found = cached()
     if not found or not found.get("candidates"):
         return ""
-    label = {"started": "פועל", "stopped": "כבוי"}
-    parts = [f"{c['name']} ({label.get(c['state'], 'מצב לא ידוע')})" for c in found["candidates"][:4]]
-    return " · שירותי וידאו שנמצאו: " + ", ".join(parts) + " — אפשר לבחור בהגדרות › וידאו ומדיה › שירות וידאו"
+    state = {"started": "started", "stopped": "stopped"}
+    parts = [sysnote("health.video_found_item", name=c["name"], state=sysnote(f"health.video_state.{state.get(c['state'], 'unknown')}"))
+             for c in found["candidates"][:4]]
+    return sysnote("health.video_found", list=notes_join(", ", parts))

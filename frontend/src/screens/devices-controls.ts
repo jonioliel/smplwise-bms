@@ -29,6 +29,9 @@ const HVAC_SELECTABLE = ['off', 'heat', 'cool', 'heat_cool', 'auto', 'dry', 'fan
 /** How long a "one gesture to arm, one tap to confirm" control stays armed (cover open / close / position: attention
  * risk in the allow-list, services/ha_bridge.py - a confirmation is required, but a modal is overkill for a card). */
 export const ARM_MS = 4000;
+/** DOOR-RESULT-2630: how long a door opening's result line stays under the row (an unknown outcome longer: check on site first). */
+const DOOR_SHOWN_MS = 8000;
+const DOOR_UNKNOWN_SHOWN_MS = 30_000;
 
 /** A robot vacuum's states in words (the same words the activity feed uses, device-activity-logic.ts STATE_HE). */
 const VACUUM_HE: Record<string, string> = { docked: tr('בעגינה'), cleaning: tr('מנקה'), paused: tr('מושהה'), returning: tr('חוזר לעגינה'), idle: tr('ממתין'), error: tr('תקלה'), unavailable: tr('לא זמין'), unknown: tr('לא ידוע') };
@@ -182,6 +185,22 @@ export const deviceControlStyles = css`
   .tile .cmd-status {
     white-space: normal;
   }
+  /* DOOR-RESULT-2630: a door opening's result in the stations screen's tones - a success line (never "opened"), amber when the outcome is
+     not known, red for a refusal with its reason */
+  .cmd-status.door.ok,
+  .cmd-status.door.info {
+    color: var(--sw-text-2);
+  }
+  .cmd-status.door.warn {
+    color: var(--sw-text);
+    background: var(--sw-warning-soft);
+    border-radius: var(--sw-r-sm);
+    padding: 2px var(--sw-s-1h);
+    font-weight: var(--sw-fw-medium);
+  }
+  .cmd-status.door.err {
+    color: var(--sw-danger-text);
+  }
   .ctl-note {
     font-size: var(--sw-fs-xs);
     color: var(--sw-text-3);
@@ -251,7 +270,9 @@ export class DeviceControls implements ReactiveController {
     // LAT1: a command still pending at PENDING_VISIBLE_MS is shown as such (the line, the dimmed row) - one more render then
     if (s.phase === 'pending') window.setTimeout(() => this.commands[key] === s && this.changed(), Math.max(0, (s.since ?? Date.now()) + PENDING_VISIBLE_MS - Date.now()) + 10);
     if (s.phase !== 'pending') this.onSettle?.();
-    if (s.phase === 'confirmed' || s.phase === 'sent') window.setTimeout(() => this.clearCmd(key, s), 2500);
+    // DOOR-RESULT-2630: a door's result stays long enough to be read (an unknown outcome longest: someone should check on site)
+    if (s.door) window.setTimeout(() => this.clearCmd(key, s), s.door.tone === 'warn' ? DOOR_UNKNOWN_SHOWN_MS : DOOR_SHOWN_MS);
+    else if (s.phase === 'confirmed' || s.phase === 'sent') window.setTimeout(() => this.clearCmd(key, s), 2500);
     else if (s.phase === 'rolled_back') window.setTimeout(() => this.clearCmd(key, s), 4000);
   };
 
@@ -310,6 +331,8 @@ export class DeviceControls implements ReactiveController {
     const pick = (p: CommandState<unknown>['phase']) => all.find((c) => c.phase === p);
     const pending = all.find((c) => pendingVisible(c));
     if (pending) return html`<div class="cmd-status pending" data-cmd-status="pending" role="status"><span class="dot"></span>${tr('ממתין לאישור')}${pending.label ? ` · ${pending.label}` : ''}</div>`;
+    const door = all.find((c) => c.door && c.phase !== 'pending')?.door; // DOOR-RESULT-2630
+    if (door) return html`<div class="cmd-status door ${door.tone}" data-cmd-status=${door.tone === 'ok' || door.tone === 'info' ? 'sent' : 'rolled_back'} data-door-outcome=${door.outcome} role="status">${door.text}</div>`;
     const rolled = pick('rolled_back');
     if (rolled) return html`<div class="rollback-note" data-rollback data-cmd-status="rolled_back" role="status">${rolled.label ? `${rolled.label}: ` : ''}${rolled.note}</div>`;
     const sent = pick('sent');
@@ -666,6 +689,8 @@ export class DeviceControls implements ReactiveController {
     const all = this.entityCommands(entityId);
     const pending = all.find((c) => pendingVisible(c));
     if (pending) return { text: `${tr('ממתין לאישור')}${pending.label ? ` · ${pending.label}` : ''}`, tone: 'pending' };
+    const door = all.find((c) => c.door && c.phase !== 'pending')?.door; // DOOR-RESULT-2630: amber for an unknown outcome, never "ok"
+    if (door) return { text: door.text, tone: door.tone === 'ok' || door.tone === 'info' ? 'ok' : door.tone === 'warn' ? 'pending' : 'bad' };
     const rolled = all.find((c) => c.phase === 'rolled_back');
     if (rolled) return { text: rolled.note ?? tr('לא בוצע'), tone: 'bad' };
     const sent = all.find((c) => c.phase === 'sent');

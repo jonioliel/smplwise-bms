@@ -106,6 +106,8 @@ test.describe('where it opens, and what it may read', () => {
     expect(read('components/nvr-push-setup.ts')).toContain('.setup=${v}'); // the values already read are handed over: no second audited read
     expect(read('components/nvr-connection-form.ts')).toMatch(/key === 'event_mode' && d\.vendor === 'provision_isr' && this\.context !== 'add'/);
     expect(read('components/recorder-push-help-lazy.ts')).toContain("import('./recorder-push-help')");
-    expect(read('screens/live-overview.ts')).toContain("it.id === 'nvr_push' ? '#/system/diagnostics?tab=health'");
+    // RECORDER-ALERT-LINK-2630: the item's link moved into summaryItemHref (the health tab, with the steps of its recorder open)
+    expect(read('screens/live-overview.ts')).toContain('link: summaryItemHref(it)');
+    expect(read('components/recorder-alert-link-logic.ts')).toContain("export const HEALTH_TAB_HREF = '#/system/diagnostics?tab=health'");
   });
 });

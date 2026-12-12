@@ -57,7 +57,7 @@ def capped(settings, monkeypatch):
     monkeypatch.setattr(media.g2, "Go2rtc", _CapGo2rtc)
     opened: list[str] = []
 
-    async def relay(websocket, upstream_url, headers, on_down, should_stop=None, on_text=None):
+    async def relay(websocket, upstream_url, headers, on_down, should_stop=None, on_text=None, **_kw):  # COLOR-FOLLOWUP-2621: on_bytes
         opened.append(upstream_url.rsplit("src=", 1)[1])
         return "client_closed"
 

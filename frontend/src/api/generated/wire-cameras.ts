@@ -39,6 +39,7 @@ export interface CameraList {
   recorders: CameraRecorderRef[];
   recorder: CameraRecorder | null;
   floors?: CameraFloorRef[];
+  rooms?: CameraRoomRef[];
   can_sync: boolean;
   media: Record<string, unknown>;
 }
@@ -69,6 +70,7 @@ export interface CameraListed {
   standalone: boolean;
   area_id?: string | null;
   floor_ids?: string[];
+  room_id?: string;
 }
 
 export interface CameraPreset {
@@ -96,6 +98,45 @@ export interface CameraRecorderRef {
   id: string;
   name: string;
   vendor: string | null;
+}
+
+/** WALL-ROOMS-2630: `GET / PUT / DELETE /cameras/{camera_id}/room` - one camera's room for the editor (services/camera_rooms.detail). */
+export interface CameraRoom {
+  camera_id: string;
+  room: CameraRoomName | null;
+  source: "home" | "manual" | "standalone" | null;
+  automatic: CameraRoomAuto | null;
+  manual: boolean;
+  choices: CameraRoomChoice[];
+}
+
+/**
+ * The room the camera gets without a manual choice: `home` (the area of its home-platform camera entity) or `standalone` (the area
+ * chosen when a camera without a recorder was added).
+ */
+export interface CameraRoomAuto {
+  id: string;
+  name: string;
+  source: "home" | "standalone";
+}
+
+/** A room the editor may choose: a known home-platform area; `floor_name` is the home platform's floor of the area (a picker group). */
+export interface CameraRoomChoice {
+  id: string;
+  name: string;
+  floor_name: string | null;
+}
+
+export interface CameraRoomName {
+  id: string;
+  name: string;
+}
+
+/** WALL-ROOMS-2630: a room of the visible cameras (a home-platform area), for the wall's area tree (floors -> rooms). */
+export interface CameraRoomRef {
+  id: string;
+  name: string;
+  floor_id: string | null;
 }
 
 /** One camera as `routers/anchors.camera_row` builds it (the registry row; `name` = alias, else the NVR's name, else "ערוץ N"). */
@@ -244,6 +285,9 @@ export interface CamerasRoutes {
   "GET /api/v1/cameras": CameraList;
   "POST /api/v1/cameras/sync": CameraSync;
   "PATCH /api/v1/cameras/{camera_id}": CameraRow;
+  "GET /api/v1/cameras/{camera_id}/room": CameraRoom;
+  "PUT /api/v1/cameras/{camera_id}/room": CameraRoom;
+  "DELETE /api/v1/cameras/{camera_id}/room": CameraRoom;
   "POST /api/v1/cameras": CameraRow;
   "GET /api/v1/cameras/{camera_id}/zones": CameraZones;
   "GET /api/v1/cameras/{camera_id}/capabilities": CameraCapabilities;

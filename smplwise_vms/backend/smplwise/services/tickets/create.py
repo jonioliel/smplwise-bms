@@ -15,6 +15,8 @@ from typing import Any, Literal
 from ...audit import audit
 from ...db import new_id, now_iso
 from ...errors import ApiError
+from ... import sysnote
+from ...i18n import Msg
 from . import access, assignees, device_context, model, notify_bridge, org_locations, place, service, sla, store
 from .access import Viewer, text
 
@@ -178,12 +180,24 @@ SYSTEM_AUTHOR = "system"  # `tickets.created_by` of a rule ticket: never a user 
 SYSTEM_NAME = "מערכת"
 
 
-def create_by_rule(conn, spec: TicketSpec, *, source_note: str, absorb_note: str, data: dict[str, Any] | None = None) -> CreateResult:
+def _note_key(text: Any, cleaned: str | None, given: dict[str, Any] | None) -> dict[str, Any] | None:
+    """I18N-SYSNOTES-2630: the language-neutral form stored beside a system note (`given`, else the note's own when it is a catalogue
+    note) - only when the text written is the note itself (the text checks did not shorten or clean it)."""
+    key = given if given is not None else (sysnote.pack(text) if isinstance(text, Msg) else None)
+    if key is None or not cleaned or cleaned != sysnote.plain(text):
+        return None
+    return {store.NOTE_KEY: key}
+
+
+def create_by_rule(conn, spec: TicketSpec, *, source_note: Any, absorb_note: Any, data: dict[str, Any] | None = None,
+                   source_i18n: dict[str, Any] | None = None, absorb_i18n: dict[str, Any] | None = None) -> CreateResult:
     """The system branch of the one creation path (phase 2, docs/changes/CR-038-TKRULES-NOTES.md): a rule of the installation opens a
     PLACELESS, UNASSIGNED ticket in its department. Same department / category / priority / text rules as a person's ticket; the author
     is the system (created_by "system", timeline actor `system`, audit actor None with origin `rule`); no device history is captured and
     nothing is assigned or sent. An OPEN ticket with the same `dedupe_key` absorbs the repeat (a system note `absorb_note`).
-    `source_note` (the alert the ticket came from) is the first internal note. Raises ApiError 422 like the person path."""
+    `source_note` (the alert the ticket came from) is the first internal note. Raises ApiError 422 like the person path.
+    I18N-SYSNOTES-2630: either note may be a system note (smplwise/sysnote.py) or come with its language-neutral form (`source_i18n` /
+    `absorb_i18n`, services/tickets/sysnotes.py); the timeline shows it in the reader's language."""
     if spec.origin != "rule" or not spec.dedupe_key or not spec.rule_ref or spec.assign_to is not None or spec.entity_id or spec.location_id:
         raise ValueError("a rule ticket is placeless and unassigned and carries its rule and its key")
     dept = store.department(conn, spec.department_id) if spec.department_id else None
@@ -201,7 +215,7 @@ def create_by_rule(conn, spec: TicketSpec, *, source_note: str, absorb_note: str
     existing = access.open_by_dedupe_key_system(conn, spec.dedupe_key)
     if existing is not None:
         store.insert_event(conn, existing["id"], "note", actor_kind="system", actor_name=SYSTEM_NAME, via="system", body=again or None,
-                           data={"absorbed": True, "rule_ref": spec.rule_ref, **(data or {})}, at=now)
+                           data={"absorbed": True, "rule_ref": spec.rule_ref, **(data or {}), **(_note_key(absorb_note, again, absorb_i18n) or {})}, at=now)
         store.update_ticket(conn, existing["id"], {"last_activity_at": now}, bump=False)
         return CreateResult("absorbed", existing["id"], existing["number"])
     ticket_id = new_id()
@@ -218,7 +232,7 @@ def create_by_rule(conn, spec: TicketSpec, *, source_note: str, absorb_note: str
                        data={"origin": "rule", "rule_ref": spec.rule_ref, **(data or {})}, at=now)
     if note:
         store.insert_event(conn, ticket_id, "note", actor_kind="system", actor_name=SYSTEM_NAME, via="system", body=note,
-                           data={"rule_ref": spec.rule_ref, "source": True, **(data or {})}, at=now)
+                           data={"rule_ref": spec.rule_ref, "source": True, **(data or {}), **(_note_key(source_note, note, source_i18n) or {})}, at=now)
     audit(conn, actor=None, action="ticket.create", decision="allowed", resource_type="ticket", resource_id=ticket_id,
           details={"number": number, "department_id": dept["id"], "origin": "rule", "rule_ref": spec.rule_ref, "actor": "system", **(data or {})})
     sla.refresh(conn, ticket_id)

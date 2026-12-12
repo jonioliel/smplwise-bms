@@ -55,6 +55,13 @@ class NotificationOwnDelivery(WireModel):
     at: str
 
 
+class NotificationPushHelp(WireModel):
+    """RECORDER-ALERT-LINK-2630: on the "no events from the recorder" row (`system.health` / `nvr_push`) only - the recorder whose
+    push-setup steps ("איך מגדירים?") the centre opens in place. Never a secret: the steps' values are read by a separate audited call."""
+    recorder_id: str
+    name: str
+
+
 class Notification(WireModel):
     """One inbox row (services/notify.serialize), re-checked against the caller's current visibility."""
     id: str
@@ -81,6 +88,8 @@ class Notification(WireModel):
     my_deliveries: list[NotificationOwnDelivery]
     digest: dict[str, Any] = {}
     """Only on a `ticket.digest` row: {total, hidden, items: [{ticket_id, number, title, event, event_label}]} rendered for this reader."""
+    push_help: NotificationPushHelp | None = None
+    """Only on the `system.health` row `nvr_push` (RECORDER-ALERT-LINK-2630): the recorder of the push-setup steps."""
 
 
 class NotificationPage(WireModel):

@@ -11,34 +11,48 @@ import '../components/sw-state-panel';
 import '../components/sw-dialog';
 import '../components/sw-dropdown';
 import type { DropdownChange, DropdownItem } from '../components/sw-dropdown';
+import '../components/sw-segmented';
+import type { SegmentOption, SegmentedChange } from '../components/sw-segmented';
+import '../components/sw-place-tree';
+import '../components/sw-card';
+import '../components/sw-chip';
+import '../components/sw-badge';
+import '../components/sw-table';
+import type { TableColumn } from '../components/sw-table';
+import '../components/sw-player-pop';
 import { TabsModeController } from '../shell/tabs-mode';
-import { COLUMN_CHOICES, COUNT_ALL_ID, effectiveCount, pageChoiceId, pageChoices, pageSize, parseCountId, parseStoredCount, storeCount, viewCount } from './wall-count';
+import { COLUMN_CHOICES, COUNT_ALL, effectiveCount, pageSize, storeCount, viewCount } from './wall-count';
 import { demoScene, demoWall } from '../fixtures/catalog';
 import { navigate } from '../router';
 import { registerScreenEdit } from '../shell/screen-edit';
 import { PhoneWidth, phoneRestricted } from '../shell/phone';
-import { isApi, webrtcServer } from '../api/session';
+import { canAnywhere, isApi, webrtcServer } from '../api/session';
 import { WEBRTC_REQUIRED_SHORT, WEBRTC_REQUIRED_TEXT, WEBRTC_SETTINGS_HREF, WEBRTC_SETTINGS_LABEL } from '../api/camera-visibility';
 import { snapshotUrl, type ProductSettings, type Transport } from '../api/media';
 import { listCameras, updateCamera } from '../api/maps';
 import { effectiveTransport, productSettings } from '../api/prefs';
-import { describeError } from '../api/client';
+import { ApiError, describeError } from '../api/client';
 import type { Camera } from '../api/types';
-import { chooseAutoCols, tileBox, tilePx as roundTile } from './wall-grid';
+import { chooseAutoCols, simulateStrictRows, tileBox, tilePx as roundTile } from './wall-grid';
 import { buildPatches, canMove, moveRow as moveLayoutRow, originalsOf, rowsFromCameras, setHidden as setRowHidden, setSpan as setRowSpan, wallCameras, wallFooterCount, type LayoutRow, type Original } from './wall-arrangement';
 import { remoteVideo } from '../api/video-policy';
 import { repeat } from 'lit/directives/repeat.js';
 import { REFUSED_MS, RELEASE_MS, allocateLive, effectiveLiveCap, sameSet, snapshotRefreshMs } from '../api/live-budget';
 import { SkinController } from '../design/skin';
 import { bubbleChrome } from '../styles/bubble-chrome';
-import { KEY_HINT_MOVE_PX, KEY_HINT_PRESS_MS, KEY_HINT_SHOW_MS, colsBadge, countBadge, keyHint, wallPhoneBarMode, type WallPhoneBarMode } from './wall-phone-bar';
-import { t as vt } from '../i18n/he';
+import { KEY_HINT_MOVE_PX, KEY_HINT_PRESS_MS, KEY_HINT_SHOW_MS, countBadge, keyHint, wallPhoneBarMode, type WallPhoneBarMode } from './wall-phone-bar';
 import { PollController } from '../components/poll-controller';
 import { CAMERA_REFRESH_MS, mergeById } from './wall-refresh';
 import { tr } from '../i18n/msg/live';
-import { StillBusts, fullscreenStep, keyPageStep, pageLiveCap, pageProfile, pageSlice, reserveBelow, stepPage, swipeStep, viewRetryMs, wallFillScreen, wallPageMax, wallTileFit, wallTransport } from './wall-paging';
-import { SEARCH_DEBOUNCE_MS, SEARCH_FROM, debounced, filterActive, filterParams, filterWallCameras, type WallFilter } from './wall-filter';
+import { camToolbarStyles } from './cam-toolbar-css';
+import { stillTickIds } from '../components/still-retry';
+import { StillBusts, fullscreenStep, keyPageStep, pageLiveCap, pageProfile, pageSlice, reserveBelow, stepPage, swipeStep, viewRetryMs, wallFillScreen, wallTileFit, wallTransport } from './wall-paging';
+import { SEARCH_DEBOUNCE_MS, SEARCH_FROM, areaStillListed, debounced, filterActive, filterParams, filterWallCameras, parseRoomKey, type WallFilter } from './wall-filter';
 import { listViews } from '../api/views';
+import { EVENT_LABEL, listEvents, thumbnailUrl, type VmsEvent } from '../api/events';
+import { isoZ } from '../api/day-format';
+import { WALL_PAGE_LIMIT, WIDE_MIN, defaultDensity, defaultFocus, densityKeyId, densityKeys, densityPageSize, eventMarkMinutes, flagSetting, floorBands, floorGroups, floorPages, floorsPerOf, floorsPerPage, focusKey, focusShape, FOCUS_PHONE, FOCUS_STEPS, freshMarks, listRowsFit, parseDensity, pickFocus, treeUseful, wallArrivalForm, wallMaxOf, wallModeOf, wallTreeRows, type FloorsPer, type WallMode } from './wall-layout';
+import { rememberOrigin, returnPage } from './wall-context';
 
 /** The wall's quality choice of THIS device (`sub` = רגילה, `main` = גבוהה); unset = follow the installation setting.
  * CR-FE-NITS-2442 (06:STORE-1): was named WALL_QUALITY_KEY, the name map/wall-plan-mode.ts gives ANOTHER key (the wall plan's 3D
@@ -68,6 +82,53 @@ const FULL_PAD = 8;
 /** CAMWALL-FILL-2620: a compact tile under this height (px) is `short` (sw-camera-tile: a tighter down field that still fits). */
 const SHORT_TILE_PX = 100;
 const COUNT_KEY = 'sw.wall.count';
+/** CAMWALL-REDESIGN-2630: this device's own choices on the wall - the mode, tiles or list, the side tree folded or open, the focus page,
+ * the floors a page, the events panel of the focus mode and the tile fill ("עוד"). Unset = the installation's setting / the screen's default. */
+const MODE_KEY = 'sw.wall.mode';
+const VIEW_KEY = 'sw.wall.view';
+const TREE_KEY = 'sw.wall.tree';
+const FOCUS_N_KEY = 'sw.wall.focus_n';
+const FLOORS_KEY = 'sw.wall.floors';
+/** WALL-ROOMS-2630: the floors of the tree the viewer folded (ids, comma separated; this device) */
+const TREE_FOLDED_KEY = 'sw.wall.tree_folded';
+const EVENTS_KEY = 'sw.wall.events';
+const FILL_KEY = 'sw.wall.fill';
+const readKey = (k: string): string => {
+  try {
+    return localStorage.getItem(k) ?? '';
+  } catch {
+    return '';
+  }
+};
+const writeKey = (k: string, v: string): void => {
+  try {
+    if (v) localStorage.setItem(k, v);
+    else localStorage.removeItem(k);
+  } catch {
+    /* private mode: the choice lasts until the page closes */
+  }
+};
+/** The events of the marks and the focus mode's panel are read again this often (and once when the wall opens). */
+const EVENTS_POLL_MS = 20_000;
+/** the band's own height around its tiles in the floors mode (its padding), the name column beside them and the line above them on a phone */
+const BAND_PAD = 16;
+const BAND_HEAD_W = 112;
+const BAND_HEAD_H_PHONE = 26;
+/** the list view's row and header heights (sw-table dense; a phone row is the two-line card) */
+const LIST_ROW = 53;
+const LIST_ROW_PHONE = 66;
+const LIST_HEAD = 44;
+const hashParam = (name: string): string => {
+  try {
+    return new URLSearchParams(window.location.hash.split('?')[1] ?? '').get(name) ?? '';
+  } catch {
+    return '';
+  }
+};
+const clock = (iso: string): string => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '' : `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+};
 /** CAMWALL-ONE-ROW-2600 (owner 09.12): the desktop toolbar's dropdowns at the small size of the dropdown dial (38 px), whatever the size
  * dial says elsewhere - the controls share the title's row. The style (capsule, pill, ...) still follows the installation. */
 const DESK_DD_SIZE = 'sm';
@@ -98,7 +159,8 @@ export class LiveWall extends LitElement {
   /** Review 08.12: a per-page choice made for the saved view in this visit (0 = the view's own cols x rows); never written to the browser. */
   @state() private viewChoice = 0;
   @state() private viewMissing = false;
-  @state() private count = 4;
+  /** the per-page count this device chose (0 = none: the installation's ui.wall_count, else the screen's default - 42 / 30 / 12) */
+  @state() private count = 0;
   @state() private stream: 'auto' | 'main' | 'sub' = storedQuality();
   /** Hotfix (remote live cap): the tiles that hold a live stream right now - in view (plus a tile of margin), within the
    * budget; every other tile shows its snapshot. See api/live-budget.ts. */
@@ -136,7 +198,7 @@ export class LiveWall extends LitElement {
    * browser allows full screen); a small floating bar keeps the pager and the way out. */
   @state() private full = false;
   /** what renderApi() worked out for the toolbar's pager (the page shown, how many, the range of cameras) */
-  private pageInfo = { page: 0, pages: 1, from: 0, to: 0, total: 0 };
+  private pageInfo: { page: number; pages: number; from: number; to: number; total: number; label?: string } = { page: 0, pages: 1, from: 0, to: 0, total: 0 };
   /** a touch / pen drag on the grid (its start), and a swipe that just turned a page (its click is not a tile press) */
   private swipeFrom: { x: number; y: number; id: number } | null = null;
   private swiped = false;
@@ -148,7 +210,37 @@ export class LiveWall extends LitElement {
    * the name search (this visit only). */
   @state() private areaFilter = (() => { try { return localStorage.getItem('sw.wall.area') ?? ''; } catch { return ''; } })();
   @state() private floors: { id: string; name: string }[] = [];
+  /** WALL-ROOMS-2630: the rooms the visible cameras sit in (GET /cameras `rooms`, the area registry's order); [] on an older server */
+  @state() private rooms: { id: string; name: string; floor_id?: string | null }[] = [];
+  /** the floors of the tree the viewer folded */
+  @state() private treeFolded: ReadonlySet<string> = new Set(readKey(TREE_FOLDED_KEY).split(',').filter(Boolean));
   @state() private query = '';
+  /** CAMWALL-REDESIGN-2630 (owner decision 3): the mode this device picked in "עוד" ('' = the installation's ui.wall_mode); `?mode=` wins */
+  @state() private modeChoice = readKey(MODE_KEY);
+  private urlMode = '';
+  /** owner decision 10: tiles or a list */
+  @state() private listView = readKey(VIEW_KEY) === 'list';
+  /** owner decision 4: the side tree on a wide screen - true / false = this device folded or opened it, null = open from 1600 px */
+  @state() private treeOpen: boolean | null = readKey(TREE_KEY) === 'open' ? true : readKey(TREE_KEY) === 'closed' ? false : null;
+  /** the "עוד" menu */
+  @state() private menuOpen = false;
+  /** the phone's search row (its toolbar has a search key) */
+  @state() private searchOpen = false;
+  /** the focus mode: the camera in focus ('' = the latest event's, else the first online), the small tiles around it (0 = the screen's
+   * default), the events panel shown and its kind filter */
+  @state() private focusId = '';
+  @state() private focusN = Number(readKey(FOCUS_N_KEY)) || 0;
+  @state() private evOpen = readKey(EVENTS_KEY) !== 'closed';
+  @state() private evKind: 'all' | 'motion' | 'line' | 'offline' = 'all';
+  /** the floors mode: floors a page ('' = the screen's default) */
+  @state() private floorsChoice = readKey(FLOORS_KEY);
+  /** owner decision 7: "מילוי האריח" in "עוד" - this device's own choice ('' = the installation's ui.wall_fill_screen) */
+  @state() private fillChoice = readKey(FILL_KEY);
+  /** owner decision 8: the recent events (the marks on the tiles, the focus mode's panel); null = not read (or not allowed) */
+  @state() private events: VmsEvent[] | null = null;
+  private eventsDenied = false;
+  /** what the "עוד" menu's technical line says (worked out by the body) */
+  private tech: { shown: number; total: number; profile: 'sub' | 'main'; transport: Transport; cap: number; n: number } | null = null;
   @state() private settings: ProductSettings | null = null;
   @state() private error = '';
   @state() private posterBust = Date.now();
@@ -166,7 +258,7 @@ export class LiveWall extends LitElement {
    * itself still only lists the enabled ones in `this.cams`, same as the grid. */
   private allCams: Camera[] = [];
 
-  static styles = [css`
+  static styles = [camToolbarStyles, css`
     .layouts {
       display: inline-flex;
     }
@@ -314,8 +406,10 @@ export class LiveWall extends LitElement {
       inline-size: auto;
       min-inline-size: 0;
     }
+    /* CAMWALL-REDESIGN-2630 step 4: a labelled capsule is 160 px wide at least (it wraps instead) - at 320 px two of them (the area and
+       the count) shared a row at about 150 px each and the count's label ("12 מצלמות") was 2 px wider than its capsule (crystal) */
     .pbar sw-field[capsule] {
-      min-inline-size: 0;
+      min-inline-size: min(calc(var(--sw-s-10) * 4), 100%);
     }
     .pbar sw-dropdown[block] {
       flex: 1 1 150px;
@@ -570,54 +664,10 @@ export class LiveWall extends LitElement {
       padding: 10px 12px;
     }
     /* ---- CAMWALL-SCALE-2590 (owner 08.12): one slim toolbar row, the pager, the full-wall mode ---- */
-    /* the pager: the same raised tray as the old tile-count row, a 36 px key at each end and "עמוד x מתוך y" between them */
-    .pager {
-      display: inline-flex;
-      align-items: center;
-      gap: calc(var(--sw-s-1) / 2);
-      padding: var(--sw-s-1);
-      border-radius: var(--sw-r-lg);
-      background: var(--sw-surface);
-      box-shadow: var(--sw-shadow-1);
-    }
-    .pager .pg {
-      display: grid;
-      place-items: center;
-      inline-size: var(--sw-touch);
-      block-size: var(--sw-touch);
-      padding: 0;
-      border: 0;
-      border-radius: var(--sw-r-md);
-      background: transparent;
-      color: var(--sw-heading);
-      cursor: pointer;
-      -webkit-tap-highlight-color: transparent;
-      touch-action: manipulation;
-      transition: background-color var(--sw-t-fast) var(--sw-ease), transform var(--sw-t-press) var(--sw-ease-out);
-    }
-    @media (hover: hover) and (pointer: fine) {
-      .pager .pg:hover {
-        background: var(--sw-surface-2);
-      }
-    }
-    .pager .pg:active {
-      transform: scale(var(--sw-press-scale, 0.94));
-    }
-    .pager .pg:focus-visible,
-    .tbkey:focus-visible,
+    /* the pager and the icon keys (.pager, .pg, .pgtext, .tbkey) are shared with the single-camera screen: screens/cam-toolbar-css.ts */
     .fullbar button:focus-visible {
       outline: var(--sw-focus-w) solid var(--sw-focus);
       outline-offset: var(--sw-focus-offset);
-    }
-    .pager .pgtext {
-      min-inline-size: calc(var(--sw-s-10) * 2.3);
-      padding-inline: calc(var(--sw-s-1) * 1.5);
-      text-align: center;
-      font-size: var(--sw-fs-sm);
-      font-weight: var(--sw-fw-semibold);
-      color: var(--sw-heading);
-      font-variant-numeric: tabular-nums;
-      white-space: nowrap;
     }
     /* the phone: the pager is its own row under the grid (the phone's toolbar is one row of keys already) */
     .pager[data-place='below'] {
@@ -634,30 +684,6 @@ export class LiveWall extends LitElement {
     }
     sw-field.wsearch:focus-within {
       inline-size: calc(var(--sw-s-10) * 5);
-    }
-    /* the full-wall key and the kiosk key of the desktop toolbar: 40 px icon keys */
-    .tbkey {
-      display: grid;
-      place-items: center;
-      inline-size: var(--sw-s-10);
-      block-size: var(--sw-s-10);
-      padding: 0;
-      border: thin solid var(--sw-border);
-      border-radius: var(--sw-r-md);
-      background: var(--sw-surface);
-      color: var(--sw-heading);
-      box-shadow: var(--sw-shadow-1);
-      cursor: pointer;
-      -webkit-tap-highlight-color: transparent;
-      transition: transform var(--sw-t-press) var(--sw-ease-out), background-color var(--sw-t-fast) var(--sw-ease);
-    }
-    @media (hover: hover) and (pointer: fine) {
-      .tbkey:hover {
-        background: var(--sw-surface-2);
-      }
-    }
-    .tbkey:active {
-      transform: scale(var(--sw-press-scale, 0.95));
     }
     /* a wall of several pages takes the horizontal swipe itself (the page still scrolls vertically on a phone) */
     .grid[data-paged] {
@@ -727,12 +753,6 @@ export class LiveWall extends LitElement {
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
     }
-    @media (prefers-reduced-motion: reduce) {
-      .pager .pg:active,
-      .tbkey:active {
-        transform: none;
-      }
-    }
     /* ---- CAMWALL-ONE-ROW-2600 (owner 09.12): the desktop / tablet toolbar on the title's row, compact. The pills are the small dropdown
        size (38 px drawn; the hit box stays the 44 px touch target - sw-dropdown / sw-field), the keys and the pager 38 px, every control
        sized by its own label (no 180 px floor) and never stretched; the search alone is elastic - it gives up its width (down to 120 px)
@@ -754,69 +774,452 @@ export class LiveWall extends LitElement {
         inline-size: auto;
         max-inline-size: calc(var(--sw-s-10) * 5.5);
       }
-      .pager.tb {
-        padding: 0;
-      }
-      /* REVIEW-2600C M4: the full-wall key, the kiosk key and the pager arrows are DRAWN 38 px (--_key, the ::before) inside a hit box
-         of the touch target (--_hit: the installation's desktop touch size, 44 px by default; always 44 px under a coarse pointer - the
-         wall tablet, an iPad), as the small capsules draw their pill inside a 44 px select. Before, they were real 38 x 38 buttons 6-8 px
-         apart. The negative margin keeps the layout footprint at 38 px, so the one-row fit and the row's height are unchanged; the hit
-         boxes of two neighbours still do not meet (the actions' gap is wider than the 2 x 3 px they grow). */
-      .tbkey,
-      .pager.tb .pg {
-        --_key: calc(var(--sw-s-10) - var(--sw-s-1) / 2);
-        --_hit: max(var(--sw-touch-desktop), var(--_key));
-        position: relative;
-        isolation: isolate;
-        inline-size: var(--_hit);
-        block-size: var(--_hit);
-        margin: calc((var(--_key) - var(--_hit)) / 2);
-        border: 0;
-        border-radius: var(--sw-r-md);
-        background: transparent;
-        box-shadow: none;
-      }
-      .tbkey::before,
-      .pager.tb .pg::before {
-        content: '';
-        position: absolute;
-        z-index: -1;
-        inset: calc((var(--_hit) - var(--_key)) / 2);
-        box-sizing: border-box;
-        border-radius: var(--sw-r-md);
-        pointer-events: none;
-        transition: background-color var(--sw-t-fast) var(--sw-ease);
-      }
-      .tbkey::before {
-        border: thin solid var(--sw-border);
-        background: var(--sw-surface);
-        box-shadow: var(--sw-shadow-1);
-      }
-      /* the keyboard ring sits on the drawn key, not on the larger hit box */
-      .tbkey:focus-visible,
-      .pager.tb .pg:focus-visible {
-        outline: none;
-      }
-      .tbkey:focus-visible::before,
-      .pager.tb .pg:focus-visible::before {
-        outline: var(--sw-focus-w) solid var(--sw-focus);
-        outline-offset: var(--sw-focus-offset);
+      /* the 38 px drawn key inside the touch-target hit box (REVIEW-2600C M4): screens/cam-toolbar-css.ts */
+    }
+    /* ---- CAMWALL-REDESIGN-2630 (owner approved the round-2 mockup, 10.12): the side tree, the focus and floors modes, the list, "עוד" ---- */
+    :host {
+      /* the side panels' width and a list / event row's height, built from existing tokens */
+      --cw-side: calc(var(--sw-s-10) * 6.5);
+      --cw-row: calc(var(--sw-s-10) + var(--sw-s-3));
+    }
+    .wbody {
+      display: flex;
+      gap: var(--sw-s-3);
+      align-items: flex-start;
+      min-inline-size: 0;
+    }
+    .wmain {
+      flex: 1;
+      min-inline-size: 0;
+      display: flex;
+      flex-direction: column;
+      gap: var(--sw-s-2);
+    }
+    .full .wbody,
+    .full .wmain {
+      flex: 1;
+      min-block-size: 0;
+    }
+    sw-card.side {
+      flex: none;
+      /* the card's padding and border are inside the wall's height (the card is content-box by default: 30 px over the grid's room) */
+      box-sizing: border-box;
+      inline-size: var(--cw-side);
+      block-size: var(--wall-h, auto);
+      overflow: hidden;
+    }
+    .sidein {
+      display: flex;
+      flex-direction: column;
+      gap: var(--sw-s-2);
+      block-size: 100%;
+      min-block-size: 0;
+      overflow: hidden;
+    }
+    .sidehead {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--sw-s-2);
+    }
+    .sidehead h2 {
+      margin: 0;
+      font-size: var(--sw-fs-lg);
+      font-weight: var(--sw-fw-bold);
+      color: var(--sw-heading);
+      letter-spacing: -0.01em;
+    }
+    .sidescroll {
+      flex: 1;
+      min-block-size: 0;
+      overflow: hidden auto;
+      overscroll-behavior: contain;
+    }
+    .lbl {
+      font-size: var(--sw-fs-xs);
+      color: var(--sw-text-3);
+      font-weight: var(--sw-fw-medium);
+      margin-block: var(--sw-s-2) var(--sw-s-1);
+    }
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--sw-s-1);
+    }
+    a.all {
+      display: block;
+      text-align: center;
+      padding: var(--sw-s-2);
+      border-radius: var(--sw-r-pill);
+      border: thin solid var(--sw-border);
+      color: var(--sw-accent-text);
+      text-decoration: none;
+      font-size: var(--sw-fs-sm);
+      font-weight: var(--sw-fw-medium);
+    }
+    a.all:focus-visible {
+      outline: var(--sw-focus-w) solid var(--sw-focus);
+      outline-offset: var(--sw-focus-offset);
+    }
+    sw-segmented.tb {
+      flex: none;
+    }
+    /* the focus and floors modes: a grid that fills its room both ways (cells of minmax(0, 1fr)); a tile takes its whole cell */
+    .cells {
+      display: grid;
+      gap: var(--sw-s-2);
+      grid-template-columns: repeat(var(--c), minmax(0, 1fr));
+      grid-template-rows: repeat(var(--r), minmax(0, 1fr));
+      min-block-size: 0;
+    }
+    .cells sw-camera-tile {
+      aspect-ratio: auto;
+      inline-size: 100%;
+      block-size: 100%;
+      min-block-size: 0;
+    }
+    .cells .cell-sel {
+      box-shadow: 0 0 0 var(--sw-focus-w) var(--sw-accent);
+    }
+    .focus {
+      position: relative;
+      min-inline-size: 0;
+      min-block-size: 0;
+      border-radius: var(--sw-r-lg);
+      box-shadow: var(--sw-shadow-2);
+    }
+    .focus sw-camera-tile {
+      position: absolute;
+      inset: 0;
+      border-radius: var(--sw-r-lg);
+    }
+    .vtop {
+      position: absolute;
+      inset-block-start: var(--sw-s-3);
+      inset-inline-end: var(--sw-s-3);
+      z-index: 3;
+      display: inline-flex;
+      align-items: center;
+      gap: var(--sw-s-2);
+      max-inline-size: calc(100% - var(--sw-s-6));
+      padding: var(--sw-s-1) var(--sw-s-3);
+      border-radius: var(--sw-r-pill);
+      background: color-mix(in srgb, var(--sw-video-bg) 62%, transparent);
+      color: var(--sw-on-video);
+      font-size: var(--sw-fs-sm);
+      font-weight: var(--sw-fw-semibold);
+      line-height: 1.25;
+      pointer-events: none;
+      overflow-wrap: anywhere;
+    }
+    .vtop small {
+      font-weight: var(--sw-fw-regular);
+      opacity: 0.85;
+      font-size: var(--sw-fs-xs);
+    }
+    .vbar {
+      position: absolute;
+      inset-block-end: var(--sw-s-3);
+      inset-inline: 0;
+      margin-inline: auto;
+      inline-size: max-content;
+      max-inline-size: calc(100% - var(--sw-s-4));
+      z-index: 3;
+      display: flex;
+      align-items: center;
+      gap: calc(var(--sw-s-1) / 2);
+      padding: var(--sw-s-1);
+      border-radius: var(--sw-r-pill);
+      background: color-mix(in srgb, var(--sw-video-bg) 72%, transparent);
+      color: var(--sw-on-video);
+      box-shadow: var(--sw-shadow-2);
+    }
+    .vbar button,
+    .vbar a {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: var(--sw-s-1);
+      min-inline-size: var(--sw-s-10);
+      block-size: var(--sw-s-10);
+      padding: 0 var(--sw-s-2);
+      border: 0;
+      border-radius: var(--sw-r-pill);
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      font-size: var(--sw-fs-sm);
+      text-decoration: none;
+      cursor: pointer;
+    }
+    @media (hover: hover) and (pointer: fine) {
+      .vbar button:hover,
+      .vbar a:hover {
+        background: var(--sw-video-hover);
       }
     }
-    @media (min-width: 768px) and (pointer: coarse) {
-      .tbkey,
-      .pager.tb .pg {
-        --_hit: max(var(--sw-check-touch), var(--_key));
-      }
+    .vbar button:focus-visible,
+    .vbar a:focus-visible {
+      outline: var(--sw-focus-w) solid var(--sw-focus);
+      outline-offset: var(--sw-focus-offset);
     }
-    @media (min-width: 768px) and (hover: hover) and (pointer: fine) {
-      .tbkey:hover,
-      .pager.tb .pg:hover {
-        background: transparent;
-      }
-      .tbkey:hover::before,
-      .pager.tb .pg:hover::before {
+    .bands {
+      display: flex;
+      flex-direction: column;
+      gap: var(--sw-s-2);
+      min-block-size: 0;
+    }
+    .band {
+      display: flex;
+      gap: var(--sw-s-2);
+      min-block-size: 0;
+      padding: var(--sw-s-2);
+      border-radius: var(--sw-r-lg);
+      background: var(--sw-surface-3);
+      box-sizing: border-box;
+    }
+    .band .cells {
+      flex: 1;
+      min-inline-size: 0;
+    }
+    .band .bh {
+      flex: none;
+      inline-size: calc(var(--sw-s-10) * 2.6);
+      box-sizing: border-box;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: calc(var(--sw-s-1) / 2);
+      padding-inline: var(--sw-s-2);
+      min-inline-size: 0;
+    }
+    .band .bh b {
+      font-size: var(--sw-fs-lg);
+      font-weight: var(--sw-fw-bold);
+      letter-spacing: -0.02em;
+      color: var(--sw-heading);
+      line-height: 1.15;
+      overflow-wrap: anywhere;
+    }
+    .band .bh span {
+      font-size: var(--sw-fs-xs);
+      color: var(--sw-text-2);
+      font-variant-numeric: tabular-nums;
+    }
+    .band .bh .bad {
+      color: var(--sw-danger);
+      font-weight: var(--sw-fw-semibold);
+    }
+    .band .bh .evn {
+      color: var(--sw-warning-text, var(--sw-warning));
+      font-weight: var(--sw-fw-semibold);
+    }
+    /* the events panel of the focus mode */
+    .evlist {
+      display: flex;
+      flex-direction: column;
+      gap: var(--sw-s-1);
+    }
+    .evrow {
+      display: flex;
+      align-items: center;
+      gap: var(--sw-s-3);
+      min-block-size: var(--cw-row);
+      padding: var(--sw-s-1);
+      border: 0;
+      border-radius: var(--sw-r-md);
+      background: transparent;
+      font: inherit;
+      color: inherit;
+      cursor: pointer;
+      text-align: start;
+      -webkit-tap-highlight-color: transparent;
+      transition: background-color var(--sw-t-fast) var(--sw-ease);
+    }
+    .evrow[aria-current='true'] {
+      background: var(--sw-accent-soft);
+    }
+    @media (hover: hover) and (pointer: fine) {
+      .evrow:hover:not([aria-current='true']) {
         background: var(--sw-surface-2);
+      }
+    }
+    /* step 4: a pressed row answers at once (a finger has no hover) */
+    .evrow:active:not([aria-current='true']) {
+      background: var(--sw-surface-3);
+    }
+    .evrow:focus-visible {
+      outline: var(--sw-focus-w) solid var(--sw-focus);
+      outline-offset: var(--sw-focus-offset);
+    }
+    .evrow img,
+    .evrow .noimg {
+      flex: none;
+      inline-size: calc(var(--sw-s-10) * 1.8);
+      aspect-ratio: 16 / 9;
+      object-fit: cover;
+      border-radius: var(--sw-r-sm);
+      background: var(--sw-surface-3);
+    }
+    .evrow > span {
+      min-inline-size: 0;
+      flex: 1;
+    }
+    .evrow .n {
+      display: block;
+      font-weight: var(--sw-fw-semibold);
+      color: var(--sw-heading);
+      font-size: var(--sw-fs-sm);
+      line-height: 1.3;
+      overflow-wrap: anywhere;
+    }
+    .evrow .k {
+      display: block;
+      color: var(--sw-text-2);
+      font-size: var(--sw-fs-xs);
+      font-variant-numeric: tabular-nums;
+    }
+    .evrow .k[data-kind='offline'] {
+      color: var(--sw-danger);
+    }
+    .evnone {
+      padding: var(--sw-s-3) var(--sw-s-1);
+      font-size: var(--sw-fs-sm);
+      color: var(--sw-text-3);
+    }
+    /* the list view */
+    .listroom {
+      min-block-size: 0;
+      overflow: hidden;
+    }
+    .thumb {
+      display: block;
+      inline-size: calc(var(--sw-s-10) * 1.9);
+      aspect-ratio: 16 / 9;
+      object-fit: cover;
+      border-radius: var(--sw-r-sm);
+      background: var(--sw-surface-3);
+    }
+    .rowact {
+      display: inline-flex;
+      gap: var(--sw-s-1);
+    }
+    /* "עוד": the rows of the menu (inside sw-player-pop - a card beside the key, a sheet on a phone) */
+    .menu {
+      display: flex;
+      flex-direction: column;
+      gap: var(--sw-s-1);
+      font-size: var(--sw-fs-sm);
+      color: var(--sw-text);
+    }
+    .mrow {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--sw-s-3);
+      min-block-size: var(--sw-s-10);
+    }
+    .mrow > span:first-child {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--sw-s-2);
+      color: var(--sw-heading);
+      font-weight: var(--sw-fw-medium);
+      white-space: nowrap;
+    }
+    .menu hr {
+      border: 0;
+      border-block-start: thin solid var(--sw-border);
+      margin: var(--sw-s-1) 0;
+      inline-size: 100%;
+    }
+    .menu button.mrow {
+      border: 0;
+      background: transparent;
+      font: inherit;
+      color: inherit;
+      cursor: pointer;
+      padding: 0 var(--sw-s-2);
+      margin-inline: calc(var(--sw-s-2) * -1);
+      border-radius: var(--sw-r-md);
+      text-align: start;
+    }
+    @media (hover: hover) and (pointer: fine) {
+      .menu button.mrow:hover {
+        background: var(--sw-surface-2);
+      }
+    }
+    .menu button.mrow:active {
+      background: var(--sw-surface-3);
+    }
+    .menu button.mrow:focus-visible {
+      outline: var(--sw-focus-w) solid var(--sw-focus);
+      outline-offset: var(--sw-focus-offset);
+    }
+    .menu sw-field {
+      inline-size: auto;
+      min-inline-size: calc(var(--sw-s-10) * 3);
+    }
+    .menu .note {
+      padding-block-start: var(--sw-s-1);
+    }
+    /* the phone's toolbar: one row of keys - the area, the density, the search, tiles / list, "עוד" */
+    .pbar2 {
+      display: flex;
+      align-items: center;
+      gap: var(--sw-s-2);
+      flex-wrap: wrap;
+      inline-size: 100%;
+    }
+    .pbar .sp {
+      flex: 1;
+      min-inline-size: 0;
+    }
+    /* the phone's keys are 44 px touch targets, shaped as the row's picker keys (.ikey) */
+    .pbar .tbkey {
+      flex: none;
+      inline-size: calc(var(--sw-s-10) + var(--sw-s-1));
+      block-size: calc(var(--sw-s-10) + var(--sw-s-1));
+      border-radius: var(--sw-dd-radius, calc(var(--sw-s-2) + var(--sw-s-1) / 2));
+    }
+    .pbar2 sw-field.wsearch {
+      flex: 1 1 100%;
+      inline-size: auto;
+    }
+    /* a laptop / tablet: the one toolbar row a little tighter (see NARROW_BAR) */
+    @media (min-width: 768px) and (max-width: 1279px) {
+      sw-page {
+        --sw-page-actions-gap: var(--sw-s-1h);
+      }
+      .pager.tb .pgtext {
+        min-inline-size: calc(var(--sw-s-10) * 1.2);
+      }
+      /* step 4 (the design pass): the search starts from its smallest width here - with the focus mode's extra key (the events
+         panel) the row was 8 px too wide at 1024 px and the full-wall key dropped to a second row */
+      sw-field.tb.wsearch {
+        flex-basis: calc(var(--sw-s-10) * 2.5);
+        min-inline-size: calc(var(--sw-s-10) * 2.5);
+      }
+    }
+    @media (max-width: 767px) {
+      .wbody {
+        flex-direction: column;
+        gap: var(--sw-s-2);
+      }
+      .wmain {
+        inline-size: 100%;
+      }
+      .band {
+        flex-direction: column;
+        padding: var(--sw-s-2);
+      }
+      .band .bh {
+        inline-size: auto;
+        flex-direction: row;
+        align-items: baseline;
+        justify-content: flex-start;
+        gap: var(--sw-s-2);
+        padding-inline: 0;
       }
     }
   `, bubbleChrome];
@@ -895,7 +1298,8 @@ export class LiveWall extends LitElement {
   private ro: ResizeObserver | undefined;
 
   private measure = () => {
-    const g = this.renderRoot.querySelector<HTMLElement>('.grid');
+    // CAMWALL-REDESIGN-2630: the room is the grid, the list, the focus grid or the floor bands - whichever the wall shows
+    const g = this.renderRoot.querySelector<HTMLElement>('[data-wall-room]');
     if (!g) return;
     const w = Math.round(g.clientWidth);
     const gridBox = g.getBoundingClientRect();
@@ -918,10 +1322,22 @@ export class LiveWall extends LitElement {
     const below = reserveBelow(gridBox.bottom, after);
     // sw-page's own static padding-block-end (src/components/sw-page.ts) - a fixed, known constant, not a guess about content that can
     // vary; the full-wall mode has no sw-page, only its own padding (CAMWALL-SCALE-2590)
-    const hostBottomPad = this.full ? FULL_PAD : 24;
-    const h = Math.round(window.innerHeight - gridBox.top - below - hostBottomPad);
+    // (12 px 12 px 16 px on a phone)
+    const hostBottomPad = this.full ? FULL_PAD : this.phone.matches ? 16 : 24;
+    // CAMWALL-REDESIGN-2630 (no page scroll on a phone either): the shell's main area ends at the phone's bottom navigation - the wall and the
+    // page's own bottom padding end above it (measured on a Pixel 7: the shell scrolled 5-8 px when the padding was not counted)
+    const h = Math.round(window.innerHeight - gridBox.top - below - hostBottomPad - (this.full ? 0 : this.bottomNavReserve()));
     if (w !== this.box.w || h !== this.box.h) this.box = { w, h };
   };
+
+  /** The height a floating bottom navigation (the phone shell) takes from the window's bottom; 0 on a desktop / tablet or without one. */
+  private bottomNavReserve(): number {
+    if (!this.phone.matches) return 0;
+    const root = this.getRootNode() as ShadowRoot | Document;
+    const under = root.elementsFromPoint?.(window.innerWidth / 2, window.innerHeight - 6) ?? [];
+    const nav = under.find((el) => el !== this && !this.contains(el) && (el.localName === 'nav' || getComputedStyle(el).position === 'fixed'));
+    return nav ? Math.max(0, window.innerHeight - nav.getBoundingClientRect().top) : 0;
+  }
 
   /** Columns and tile width that make the tiles biggest inside w × h; null when not measured. `spans` is
    * one grid_col_span per shown camera (plain 1 for every tile before T091).
@@ -958,15 +1374,12 @@ export class LiveWall extends LitElement {
   /** CAMWALL-FILL-2620: "מילוי המסך באריחים" (ui.wall_fill_screen, on by default) applies to the desktop / tablet wall (768 px and up) only -
    * the phone's grid and the kiosk keep their tiles. */
   private get fillScreen(): boolean {
-    return window.innerWidth >= 768 && wallFillScreen(this.settings?.['ui.wall_fill_screen']);
+    return window.innerWidth >= 768 && this.fillOn;
   }
 
-  /** CAMWALL-FILL-2620 (owner 10.12, "אי אפשר לבחור ביותר מ־48 מצלמות במסך"): the page maximum ("all cameras" pages by it, unchanged) and
-   * the largest per-page choice - 56 / 64 while the page's live budget (the footer's "מכסת זרמים") covers them (wall-paging.ts wallPageMax). */
-  private get pageLimits(): { max: number; extraMax: number } {
-    const remoteCap = remoteVideo() ? Number(this.settings?.['remote.max_live_streams'] ?? 16) : null;
-    const channelCap = effectiveLiveCap(this.settings?.['media.max_live_sessions'] ?? 16, remoteCap);
-    return wallPageMax(this.settings?.['ui.wall_layout_max'], channelCap, this.settings?.['media.wall_live_per_page'], this.settings?.['media.wall_stills_above']);
+  /** CAMWALL-REDESIGN-2630 (owner decision 7): "מילוי האריח" - this device's switch in "עוד", else the installation's ui.wall_fill_screen. */
+  private get fillOn(): boolean {
+    return this.fillChoice === 'on' ? true : this.fillChoice === 'off' ? false : wallFillScreen(this.settings?.['ui.wall_fill_screen']);
   }
 
   protected willUpdate(changed: Map<PropertyKey, unknown>) {
@@ -1031,11 +1444,23 @@ export class LiveWall extends LitElement {
   private filteredPool(): Camera[] | null {
     if (!this.cams) return null;
     const picked = this.picked;
-    const cams = filterWallCameras(this.cams, this.filter);
+    const cams = filterWallCameras(this.cams, this.filter, this.floorIdSet);
     if (!picked.length) return wallCameras(cams);
     if (this.cameras) return cams.filter((c) => picked.includes(c.id));
     const byId = new Map(cams.map((c) => [c.id, c]));
     return picked.map((id) => byId.get(id)).filter((c): c is Camera => !!c);
+  }
+
+  /** the listed floors' ids: a room key of "no floor" means none of THESE (wall-filter.ts inArea) */
+  private get floorIdSet(): ReadonlySet<string> {
+    return new Set(this.floors.map((f) => f.id));
+  }
+
+  private toggleTreeFloor(id: string) {
+    const next = new Set(this.treeFolded);
+    if (!next.delete(id)) next.add(id);
+    this.treeFolded = next;
+    writeKey(TREE_FOLDED_KEY, [...next].join(','));
   }
 
   private setArea(id: string) {
@@ -1068,6 +1493,7 @@ export class LiveWall extends LitElement {
 
   updated() {
     this.measure();
+    this.measureList();
     this.observeTiles();
     this.reallocate();
   }
@@ -1166,7 +1592,7 @@ export class LiveWall extends LitElement {
   /** (Re)start the snapshots' refresh with the period the settings give (called again once they are read). */
   private restartSnapTimer() {
     if (!this.isConnected) return; // 06:LW-1: never armed for an element that left the page
-    this.poller.every('snap', snapshotRefreshMs(Number(this.settings?.['snapshots.max_age_s'] ?? 60)), () => this.stills.tick(this.pageIds));
+    this.poller.every('snap', snapshotRefreshMs(Number(this.settings?.['snapshots.max_age_s'] ?? 60)), () => this.stills.tick(stillTickIds(this.pageIds, this.inView, typeof IntersectionObserver !== 'undefined')));
   }
 
   /** The stream the wall plays: this device's choice, else the installation's (`remote.wall_profile` on the remote
@@ -1205,6 +1631,9 @@ export class LiveWall extends LitElement {
     window.addEventListener('resize', this.measure);
     window.addEventListener('keydown', this.onKeyDown); // CAMWALL-SCALE-2590: the page keys
     document.addEventListener('fullscreenchange', this.onFullscreenChange);
+    // CAMWALL-REDESIGN-2630: `?mode=focus|floors|grid` opens that mode (this visit); a camera screen's back button returns to the same page
+    this.urlMode = hashParam('mode');
+    this.page = returnPage(window.location.hash);
     this.offScreenEdit = registerScreenEdit({ id: 'wall-arrange', label: tr('סידור הקיר'), icon: 'grid', can: () => isApi() && this.canManage && !!this.cams?.length && !phoneRestricted('wall_arrange'), run: () => this.openSettings() }); // hidden on a phone with the option "הסתרת סידור קיר המצלמות בנייד" (UX guard, not security)
     void this.load();
     this.poller.every('poster', 60_000, () => {
@@ -1213,6 +1642,8 @@ export class LiveWall extends LitElement {
     // MEDIUM-REST-2540 (SCR-26): the wall stays open for days - a camera back online gets its player without a reload (not while the
     // arrangement dialog is open: it works on the list it was opened with)
     this.poller.every('cameras', CAMERA_REFRESH_MS, () => this.refreshCameras(), { when: () => this.cams !== null && !this.editingRows });
+    // CAMWALL-REDESIGN-2630 (owner decision 8): the recent events - the marks on the tiles and the focus mode's panel
+    this.poller.every('events', EVENTS_POLL_MS, () => this.loadEvents(), { when: () => this.wantEvents, fresh: false });
     this.restartSnapTimer();
   }
 
@@ -1223,6 +1654,8 @@ export class LiveWall extends LitElement {
     this.poller.cancel('poster');
     this.poller.cancel('snap');
     this.poller.cancel('cameras');
+    this.poller.cancel('events');
+    this.menuOpen = false;
     this.typedQuery.cancel();
     this.stills.cancel();
     window.clearTimeout(this.viewRetry);
@@ -1252,7 +1685,78 @@ export class LiveWall extends LitElement {
 
   /** The per-page count in force: a saved view's own (viewCount), else this browser's choice. */
   private get perPage(): number {
-    return this.savedView ? viewCount(this.viewChoice, this.viewCams?.cols ?? 0, this.viewCams?.rows ?? 0) : this.count;
+    return this.savedView ? viewCount(this.viewChoice, this.viewCams?.cols ?? 0, this.viewCams?.rows ?? 0) : this.count || this.autoCount;
+  }
+
+  /** CAMWALL-REDESIGN-2630 (owner decision 5): the count a device starts with - the installation's ui.wall_count when it sets one, else by
+   * the screen: 42 on a large screen (1600 px and up), 30 on a laptop or a tablet, 12 on a phone. */
+  private get autoCount(): number {
+    return parseDensity(this.settings?.['ui.wall_count'] as string | number | undefined) || defaultDensity(window.innerWidth, this.phone.matches);
+  }
+
+  /** The page maximum (ui.wall_layout_max, 100 by default). */
+  private get layoutMax(): number {
+    return wallMaxOf(this.settings?.['ui.wall_layout_max']);
+  }
+
+  /** The mode in force: the address's `?mode=`, else this device's choice, else the installation's (ui.wall_mode). A map selection is one
+   * plain page. */
+  private get mode(): WallMode {
+    if (this.cameras) return 'grid';
+    return wallModeOf(this.urlMode || this.modeChoice || this.settings?.['ui.wall_mode']);
+  }
+
+  private setMode(m: WallMode) {
+    this.urlMode = '';
+    this.modeChoice = m;
+    writeKey(MODE_KEY, m);
+    this.setPage(0);
+    if (m === 'focus') void this.loadEvents();
+  }
+
+  private setListView(on: boolean) {
+    this.listView = on;
+    writeKey(VIEW_KEY, on ? 'list' : '');
+    this.setPage(0);
+  }
+
+  private get marksMinutes(): number {
+    return eventMarkMinutes(this.settings?.['ui.wall_event_marks']);
+  }
+
+  /** events.read somewhere (the server scopes the list to the caller's places); a refused read stops asking for this visit */
+  private get eventsAllowed(): boolean {
+    return isApi() && !this.eventsDenied && canAnywhere('events.read');
+  }
+
+  private get wantEvents(): boolean {
+    return this.eventsAllowed && !!this.cams?.length && !this.full && (this.marksMinutes > 0 || this.mode === 'focus');
+  }
+
+  /** The recent events: the marks' minutes back, or the last 24 hours for the focus mode's panel. A failed read keeps what is shown. */
+  private async loadEvents(): Promise<void> {
+    if (!this.wantEvents) return;
+    const now = Date.now();
+    const back = this.mode === 'focus' ? 24 * 60 : this.marksMinutes;
+    try {
+      const r = await listEvents({ from: isoZ(now - back * 60_000), to: isoZ(now + 60_000), limit: 200 });
+      if (!this.isConnected) return;
+      this.events = r.events.filter((e) => !!e.camera_id);
+    } catch (err) {
+      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+        this.eventsDenied = true;
+        this.events = null;
+      }
+    }
+  }
+
+  /** The tile marks: the latest fresh event of each camera (owner decision 8: an orange ring and a small tag). */
+  private markMap(): Map<string, VmsEvent> {
+    return this.events ? freshMarks(this.events, Date.now(), this.marksMinutes) : new Map();
+  }
+
+  private markText(e: VmsEvent | undefined): string {
+    return e ? `${EVENT_LABEL[e.type] ?? EVENT_LABEL.other} ${clock(e.occurred_at)}` : '';
   }
 
   /** The per-page picker: on a saved view it changes that view's paging for this visit only (the browser's own count is left alone). */
@@ -1284,21 +1788,18 @@ export class LiveWall extends LitElement {
       this.recorders = list.recorders ?? [];
       if (this.recorderFilter && !this.recorders.some((r) => r.id === this.recorderFilter)) this.recorderFilter = '';
       this.floors = list.floors ?? [];
-      if (this.areaFilter && !this.floors.some((f) => f.id === this.areaFilter)) {
+      this.rooms = list.rooms ?? [];
+      // WALL-ROOMS-2630: a room filter stays while its room (and its floor, when it names one) is still listed
+      if (!areaStillListed(this.areaFilter, this.floors, this.rooms)) {
         this.areaFilter = '';
         this.setPage(0); // review 08.12: the page index belonged to the narrower list
       }
       this.canManage = list.can_sync;
       this.settings = settings;
       this.restartSnapTimer();
-      let stored = 0;
-      try {
-        stored = parseStoredCount(localStorage.getItem(COUNT_KEY));
-      } catch {
-        /* private mode */
-      }
-      const pick = stored || parseStoredCount(String(settings['ui.wall_count'] ?? ''));
-      if (pick) this.count = pick;
+      // CAMWALL-REDESIGN-2630: this device's last choice (any count 1-100 or "all"); none = the installation's / the screen's (autoCount)
+      this.count = parseDensity(readKey(COUNT_KEY));
+      void this.loadEvents();
     } catch (err) {
       this.error = describeError(err);
     }
@@ -1316,7 +1817,8 @@ export class LiveWall extends LitElement {
       this.recorders = mergeById(this.recorders, list.recorders ?? []);
       if (this.recorderFilter && !this.recorders.some((r) => r.id === this.recorderFilter)) this.recorderFilter = '';
       this.floors = mergeById(this.floors, list.floors ?? []); // review 08.12: an area added / renamed since the wall opened
-      if (this.areaFilter && !this.floors.some((f) => f.id === this.areaFilter)) {
+      this.rooms = mergeById(this.rooms, list.rooms ?? []);
+      if (!areaStillListed(this.areaFilter, this.floors, this.rooms)) {
         this.areaFilter = '';
         this.setPage(0);
       }
@@ -1436,42 +1938,25 @@ export class LiveWall extends LitElement {
     }
   }
 
-  /** CR-024: the recorder filter - only when the visible cameras span two or more recorders. */
-  private recorderSelect(phone: boolean) {
-    if (this.recorders.length < 2 || this.explicit) return nothing;
-    return html`<sw-field slot=${phone ? '' : 'actions'} class=${phone ? '' : 'tb'} ?capsule=${this.capsuleField} dd-size=${phone ? this.tabsMode.ddSize : DESK_DD_SIZE} icon="layers">${this.recorderControl(phone)}</sw-field>`;
-  }
-
-  /** CAMWALL-SCALE-2590: the area filter - the floors of the maps the visible cameras are placed on, only with two or more. */
-  private areaSelect(phone: boolean) {
-    if (this.floors.length < 2 || this.explicit) return nothing;
-    return html`<sw-field slot=${phone ? '' : 'actions'} class=${phone ? '' : 'tb'} ?capsule=${this.capsuleField} dd-size=${phone ? this.tabsMode.ddSize : DESK_DD_SIZE} icon="map">${this.areaControl(phone)}</sw-field>`;
-  }
-
-  private areaControl(phone: boolean, title = '') {
-    return html`<select aria-label=${tr('אזור')} data-wall-area title=${title || nothing} @change=${(e: Event) => this.setArea((e.target as HTMLSelectElement).value)}>
-      <option value="" ?selected=${!this.areaFilter}>${phone ? tr('כל האזורים') : tr('אזור: הכול')}</option>
-      ${this.floors.map((f) => html`<option value=${f.id} ?selected=${f.id === this.areaFilter}>${f.name}</option>`)}
-    </select>`;
-  }
-
   /** CAMWALL-SCALE-2590: the name search - from SEARCH_FROM cameras on (a small site needs none); every word must appear in the name. */
-  private searchField(all: number) {
+  private searchField(all: number, slot = true) {
     if (all < SEARCH_FROM && !this.query) return nothing;
-    return html`<sw-field slot="actions" type="search" class="tb wsearch" data-wall-search placeholder=${tr('חיפוש מצלמה')} .value=${this.query}
+    return html`<sw-field slot=${slot ? 'actions' : nothing} type="search" class="tb wsearch" data-wall-search placeholder=${tr('חיפוש מצלמה')} .value=${this.query}
       @input=${(e: Event) => this.typedQuery.call((e.target as HTMLElement & { value: string }).value ?? '')} @search-clear=${() => this.typedQuery.flush('')}></sw-field>`;
   }
 
-  private recorderControl(phone: boolean, title = '') {
-    return html`<select aria-label=${vt('videoCopy.recorder')} data-wall-recorder title=${title || nothing} @change=${(e: Event) => this.setRecorder((e.target as HTMLSelectElement).value)}>
-      <option value="" ?selected=${!this.recorderFilter}>${phone ? tr('כל המקליטים') : tr('מקליט: הכול')}</option>
-      ${this.recorders.map((r) => html`<option value=${r.id} ?selected=${r.id === this.recorderFilter}>${r.name}</option>`)}
-    </select>`;
-  }
+  /** the wall's cameras in their order (the filter applied) when a tile opened a camera: the camera screen's previous / next */
+  private orderIds: string[] = [];
+  /** the cameras of the whole wall after the filter (the technical line's "of N") */
+  private wallTotal = 0;
+  /** the list view's measured row and header heights (sw-table draws them); 0 = not measured yet */
+  private listRowPx = 0;
+  private listHeadPx = 0;
+  private menuAnchor: HTMLElement | null = null;
 
   private renderApi() {
     // CAMWALL-SCALE-2590: the filter (recorder, area, name search) narrows the wall and an explicit selection alike
-    const enabled = this.cams ? filterWallCameras(this.cams, this.filter) : this.cams;
+    const enabled = this.cams ? filterWallCameras(this.cams, this.filter, this.floorIdSet) : this.cams;
     const cams = enabled ? wallCameras(enabled) : enabled; // "לא להציג" cameras are out of the wall grid, its stream budget and its footer count
     const hiddenCount = enabled && cams ? enabled.length - cams.length : 0;
     if (this.error) return html`<sw-state-panel state="error" hint=${this.error} actionLabel=${tr('נסה שוב')} @action=${() => this.load()}></sw-state-panel>`;
@@ -1487,121 +1972,464 @@ export class LiveWall extends LitElement {
     const pool = this.filteredPool() ?? [];
     // review 08.12: the search left nothing of an explicit selection - the same panel as on the whole wall, with its clear key
     if (!pool.length && filterActive(this.filter)) return html`<sw-state-panel icon="camera" state="empty" heading=${tr('אין מצלמות שמתאימות לסינון')} actionLabel=${tr('נקה סינון')} data-wall-filter-empty @action=${() => this.clearFilter()}></sw-state-panel>`;
-    // CAMWALL-SCALE-2590: a page never holds more than ui.wall_layout_max tiles ("all cameras" of 120 = pages of 48); a map selection is one
-    // page as before (up to the maximum), a saved view follows the per-page choice
-    const { max, extraMax } = this.pageLimits;
-    const n = this.cameras ? Math.min(Math.max(1, pool.length), max) : pageSize(this.perPage, pool.length, max, extraMax);
-    // CAMWALL-SCALE-2590 (owner 08.12): a layout of N is N cameras a PAGE - every camera is reachable (pager, arrows, swipe); only the page
-    // shown has tiles, so only its cameras stream (a page left behind closes its streams at once: its tiles leave the page)
-    const paged = pageSlice(pool, n, this.page);
-    const shown = paged.items;
-    this.pageIds = shown.map((c) => c.id);
-    this.pageInfo = { page: paged.page, pages: paged.pages, from: paged.from, to: paged.to, total: pool.length };
-    // A span is capped at 4 columns server-side already (CameraPatch), clamped again here defensively.
-    const spanOf = (c: Camera) => Math.max(1, Math.min(c.grid_col_span, 4));
-    // the fit is worked out for a FULL page (a short last page keeps the tile size of the others: nothing jumps between pages)
-    const fitSpans = shown.map(spanOf);
-    if (paged.pages > 1) while (fitSpans.length < n) fitSpans.push(1);
-    // owner round 4 (1.7): "עמודות" only ever adjusted `bestFit`'s own column count, so on any screen narrower
-    // than 768px - or before the grid's box was first measured - bestFit never ran and the buttons did nothing.
-    // Columns are chosen first (override beats auto-fit beats the static ladder); fit only sizes the tiles after.
-    // B2 review fix: bestFit is fed each shown camera's column span (1 for a plain tile, more for a spanned one)
-    // instead of a flat tile count. The spans are passed UNclamped on purpose: fitTile() clamps each one to the
-    // column count being tried at that moment (a span-3 camera occupies 3 columns at 4 columns but only 2 at 2),
-    // so a single pre-clamped list could not serve every candidate column count of the search.
-    const fill = this.fillScreen;
-    const autoFit = window.innerWidth >= 768 ? this.bestFit(fitSpans, fill) : null;
-    const cols = this.colsOverride ? Math.min(this.colsOverride, Math.max(1, fitSpans.length)) : autoFit ? autoFit.cols : n === 1 ? 1 : n === 2 ? 2 : n <= 4 ? 2 : n <= 9 ? 3 : n <= 16 ? 4 : n <= 25 ? 5 : 6;
-    // S1: below 768px without a manual override, the phone media query further caps the RENDERED grid at
-    // min(cols, 2) columns (see `.grid:not([data-wall-cols-manual])` below) - a span (and the fit-sizing
-    // math below, T091 re-review nit) must both use what CSS actually renders, or a span of 3-4 adds extra
-    // implicit auto-columns and a zero-width column.
-    const gridCols = !this.colsOverride && window.innerWidth < 768 ? Math.min(cols, 2) : cols;
-    let fit: { cols: number; tile: number; tileH: number } | null = autoFit && !this.colsOverride ? autoFit : null;
-    if (this.box.w && (this.colsOverride || !fit)) {
-      // the same sizing as bestFit()'s own search (fitTile), only at the column count chosen above
-      // a phone scrolls: with a manual column choice the tile is sized by WIDTH only (fitting the whole wall into the
-      // viewport height made a one-column wall of 11 cameras render as a narrow strip of small tiles - owner 2026-09-30)
-      const tile = this.fitTile(fitSpans.map((s) => Math.min(s, gridCols)), cols, this.box.w, window.innerWidth < 768 ? 0 : this.box.h, fill);
-      if (tile.w > 80 && Number.isFinite(tile.w)) fit = { cols, tile: roundTile(tile.w, fill && this.box.h > 120), tileH: roundTile(tile.h, fill && this.box.h > 120) };
-    }
-    // CAMWALL-FILL-2620: the tiles take their cells only where the fit is the one the browser draws (768 px and up, measured)
-    const filled = fill && !!fit && this.box.h > 120;
-    // The fitted tile width is what the browser really renders only when `.grid.fit`'s fixed columns apply - on a
-    // phone without a manual column choice the media query below swaps in plain 1fr columns instead (and the
-    // phone gap is 8px, not 12). A spanned tile's exact one-row ratio needs the rendered width, so it falls back
-    // to the 16N:9 approximation when that width is not known.
-    const tilePx = fit && (this.colsOverride || window.innerWidth >= 768) ? fit.tile : 0;
-    // CAMWALL-FILL-2620: the drawn row height (the filled row, else the 16:9 tile's) - a short tile tightens its down field (sw-camera-tile)
-    const rowPx = filled && fit ? fit.tileH : (tilePx * 9) / 16;
-    const gapPx = wallGap();
+    this.orderIds = pool.map((c) => c.id);
+    this.wallTotal = cams.length;
+    // CAMWALL-REDESIGN-2630 (owner, 10.12): one body for every mode - the side tree (a wide screen), the room (the grid, the focus grid, the
+    // floor bands or the list), the events panel of the focus mode
+    const marks = this.markMap();
+    const mode = this.mode;
+    const phone = this.phone.matches;
+    const content = this.listView ? this.renderList(pool, marks) : mode === 'focus' ? this.renderFocus(pool, marks) : mode === 'floors' ? this.renderFloors(pool, marks) : this.renderGrid(pool, marks);
+    const tree = !this.full && this.treeShown;
+    const events = !this.full && mode === 'focus' && !this.listView && !phone && this.evOpen && this.eventsAllowed;
+    return html`<div class="wbody" data-wall-body style=${`--wall-h:${Math.max(0, this.box.h)}px`}>
+      ${tree ? this.renderTree() : nothing}
+      <div class="wmain" data-wall-main>
+        ${content}
+        ${phone && !this.full ? this.renderPager('below') : nothing}
+        ${wanted.length ? html`<div class="note" data-wall-picked>${this.cameras ? tr('מפה: {n} מצלמות שנבחרו', { n: pool.length }) : tr('תצוגה שמורה "{name}": {n} מצלמות', { name: this.viewCams?.name ?? '', n: pool.length })}${pool.length < wanted.length && !filterActive(this.filter) ? ` ${tr('({n} לא זמינות)', { n: wanted.length - pool.length })}` : ''} ·<a href="#/live/wall">${tr('כל המצלמות')}</a>${this.fromMap ? html` · <a href="#" data-back-to-map @click=${(e: Event) => { e.preventDefault(); history.back(); }}>${tr('חזרה למפה')}</a>` : nothing}</div>` : nothing}
+      </div>
+      ${events ? this.renderEventsPanel(pool) : nothing}
+    </div>`;
+  }
+
+  /** The live budget of a page of `shown` tiles (`n` = the page's size): the live order, the cap, the profile and the transport; the
+   * technical line of "עוד" and the cap note follow it. */
+  private budgetFor(shown: Camera[], n: number): { profile: 'sub' | 'main'; transport: Transport } {
     // hotfix: on the remote channel the budget is min(installation cap, remote.max_live_streams of this sign-in)
     const remoteCap = remoteVideo() ? Number(this.settings?.['remote.max_live_streams'] ?? 16) : null;
     const channelCap = effectiveLiveCap(this.settings?.['media.max_live_sessions'] ?? 16, remoteCap);
-    // CAMWALL-SCALE-2590: and the per-page budget (media.wall_live_per_page); a page of more tiles than media.wall_stills_above = stills only
+    // CAMWALL-SCALE-2590: and the per-page budget (media.wall_live_per_page); CAMWALL-REDESIGN-2630 (owner decision 6): a page of up to 100
+    // plays live within that budget and shows refreshing stills beyond it (media.wall_stills_above, 0 = never, by default)
     const cap = pageLiveCap(channelCap, this.settings?.['media.wall_live_per_page'], n, this.settings?.['media.wall_stills_above']);
-    const streamable = (c: Camera) => c.status !== 'offline' && c.can_view_live !== false;
-    const isStill = (c: Camera) => c.live_kind === 'still'; // NN5-F1B: a refreshing snapshot, never a stream, never counted in the live budget
+    this.pageIds = shown.map((c) => c.id);
     this.liveOrder = shown.filter((c) => streamable(c) && !isStill(c)).map((c) => c.id);
     this.liveCap = cap;
     // CAMWALL-SCALE-2590: a page of more than 16 tiles plays the sub profile whatever the choice (48 tiles are never 48 main streams)
     const profile = pageProfile(this.wallProfile(), n);
     // CAMWALL-SCALE-2590: an explicit WebRTC choice still moves to MSE on the wall when WebRTC gives no media (media.wall_mse_fallback)
     const transport: Transport = wallTransport(effectiveTransport(this.settings), this.settings?.['media.wall_mse_fallback']);
-    const fitSetting = this.settings?.['media.wall_fit'];
-    // the toolbar note when the BUDGET (not the window) turns tiles into snapshots, naming the setting that binds
     const mediaCap = Number(this.settings?.['media.max_live_sessions'] ?? 16);
     this.capNote = this.liveOrder.length > cap
       ? { live: cap, of: this.liveOrder.length, where: remoteCap != null && remoteCap <= mediaCap && cap === remoteCap ? tr('גישה מרחוק') : tr('מדיה') }
       : null;
+    this.tech = { shown: shown.length, total: this.wallTotal, profile, transport, cap, n };
+    return { profile, transport };
+  }
+
+  /** One wall tile (every mode). `n` = the tiles of the page (compact from 9), `rowPx` the drawn row height (a short tile under 100 px). */
+  private renderTile(c: Camera, o: { profile: 'sub' | 'main'; transport: Transport; n: number; rowPx: number; fit: 'contain' | 'cover' | 'fill'; style?: string; mark?: VmsEvent; onPick?: () => void; bare?: boolean }) {
+    const isLive = streamable(c) && !isStill(c) && this.liveSet.has(c.id);
+    return html`<sw-camera-tile
+      name=${o.bare ? '' : c.name}
+      aria-label=${c.name}
+      state=${c.status === 'online' ? 'live' : c.status === 'offline' ? 'offline' : 'unknown'}
+      data-cam=${c.id}
+      ?data-ev=${!!o.mark}
+      ?live=${isLive}
+      ?snapshotOnly=${streamable(c) && !isLive}
+      .stillRefresh=${isStill(c) && streamable(c) ? c.still_refresh_s ?? 10 : 0}
+      cameraId=${c.id}
+      profile=${o.profile}
+      ?autoProfile=${this.stream === 'auto'}
+      fastFallback
+      transport=${o.transport}
+      .encoding=${c.encoding ?? null}
+      poster=${c.status === 'offline' ? '' : snapshotUrl(c.id, isStill(c) ? undefined : streamable(c) && !isLive ? this.stills.bust(c.id, this.snapBust) : this.posterBust)}
+      ?compact=${o.n >= 9}
+      ?short=${o.n >= 9 && o.rowPx > 0 && o.rowPx < SHORT_TILE_PX}
+      arrival=${wallArrivalForm(this.settings?.['ui.wall_arrival_badge'])}
+      .mark=${this.markText(o.mark)}
+      @player-status=${(e: Event) => this.onPlayerStatus(e)}
+      fit=${o.fit}
+      style=${o.style ?? ''}
+      @click=${o.onPick ?? (() => this.openCamera(c.id))}></sw-camera-tile>`;
+  }
+
+  /** CAMWALL-REDESIGN-2630 (owner decisions 14, 18): a tile opens its camera; the camera screen returns to this wall (the same page and filter)
+   * and steps through the wall's order. */
+  private openCamera(id: string) {
+    const label = this.savedView ? this.viewCams?.name || tr('תצוגה שמורה') : this.cameras ? tr('בחירה מהמפה') : tr('כל המצלמות');
+    rememberOrigin({ href: window.location.hash || '#/live/wall', page: this.pageInfo.page, ids: this.orderIds, label });
+    navigate(`/live/cameras/${id}`);
+  }
+
+  private floorName(c: Camera): string {
+    const id = (c.floor_ids ?? []).find((f) => this.floors.some((x) => x.id === f));
+    return id ? this.floors.find((f) => f.id === id)?.name ?? '' : '';
+  }
+
+  // ---------- the regular grid (A) ----------
+
+  private renderGrid(pool: Camera[], marks: Map<string, VmsEvent>) {
+    // CAMWALL-REDESIGN-2630 (owner decisions 5, 6): the density keys 12 / 20 / 30 / 42 / "all", up to 100 a page; a map selection is one page
+    // (up to the maximum), a saved view follows its own cols x rows or the per-page choice made for it in this visit
+    const max = this.layoutMax;
+    const n = this.cameras ? Math.min(Math.max(1, pool.length), max) : this.savedView ? pageSize(this.perPage, pool.length, max, max) : densityPageSize(this.perPage, pool.length, max);
+    // CAMWALL-SCALE-2590 (owner 08.12): a layout of N is N cameras a PAGE - every camera is reachable (pager, arrows, swipe); only the page
+    // shown has tiles, so only its cameras stream (a page left behind closes its streams at once: its tiles leave the page)
+    const paged = pageSlice(pool, n, this.page);
+    const shown = paged.items;
+    this.pageInfo = { page: paged.page, pages: paged.pages, from: paged.from, to: paged.to, total: pool.length };
+    // A span is capped at 4 columns server-side already (CameraPatch), clamped again here defensively.
+    const spanOf = (c: Camera) => Math.max(1, Math.min(c.grid_col_span, 4));
+    // the fit is worked out for a FULL page (a short last page keeps the tile size of the others: nothing jumps between pages)
+    const fitSpans = shown.map(spanOf);
+    if (paged.pages > 1) while (fitSpans.length < n) fitSpans.push(1);
+    // owner round 4 (1.7) / B2 review: columns are chosen first (override beats auto-fit beats the static ladder); fit only sizes the tiles
+    // after, fed each camera's column span unclamped (fitTile() clamps each to the column count being tried)
+    const fill = this.fillScreen;
+    const narrow = window.innerWidth < 768;
+    const autoFit = !narrow ? this.bestFit(fitSpans, fill) : null;
+    const cols = this.colsOverride ? Math.min(this.colsOverride, Math.max(1, fitSpans.length)) : autoFit ? autoFit.cols : n === 1 ? 1 : n === 2 ? 2 : n <= 4 ? 2 : n <= 9 ? 3 : n <= 16 ? 4 : n <= 25 ? 5 : 6;
+    // S1: below 768px without a manual override, the phone media query caps the RENDERED grid at min(cols, 2) columns
+    const gridCols = !this.colsOverride && narrow ? Math.min(cols, 2) : cols;
+    let fit: { cols: number; tile: number; tileH: number } | null = autoFit && !this.colsOverride ? autoFit : null;
+    if (this.box.w && (this.colsOverride || !fit)) {
+      // the same sizing as bestFit()'s own search (fitTile), only at the column count chosen above; a manual column choice on a phone is
+      // sized by WIDTH only (owner 2026-09-30: a one-column wall of 11 cameras must not become a strip of small tiles)
+      const tile = this.fitTile(fitSpans.map((s) => Math.min(s, gridCols)), cols, this.box.w, narrow ? 0 : this.box.h, fill);
+      if (tile.w > 80 && Number.isFinite(tile.w)) fit = { cols, tile: roundTile(tile.w, fill && this.box.h > 120), tileH: roundTile(tile.h, fill && this.box.h > 120) };
+    }
+    // CAMWALL-REDESIGN-2630 (no page scroll on a control screen): on a phone the rows share the room's height too, while a row stays 48 px
+    // or taller (a page of 12 in two columns); a manual column choice keeps its width-sized tiles
+    let phoneRow = 0;
+    if (narrow && !this.colsOverride && this.box.h > 120) {
+      const rows = simulateStrictRows(fitSpans.map((s) => Math.min(s, gridCols)), gridCols);
+      const th = Math.floor((this.box.h - (rows - 1) * wallGap()) / Math.max(1, rows));
+      if (th >= PHONE_ROW_MIN) phoneRow = th;
+    }
+    // CAMWALL-FILL-2620: the tiles take their cells only where the fit is the one the browser draws (768 px and up, measured)
+    const filled = (fill && !!fit && this.box.h > 120) || phoneRow > 0;
+    const tilePx = fit && (this.colsOverride || !narrow) ? fit.tile : 0;
+    const tileH = phoneRow || (fit ? fit.tileH : 0);
+    const rowPx = phoneRow || (filled && fit ? fit.tileH : (tilePx * 9) / 16);
+    const gapPx = wallGap();
+    const { profile, transport } = this.budgetFor(shown, n);
+    const fitSetting = this.settings?.['media.wall_fit'];
     return html`
-      <div class="grid ${fit ? 'fit' : ''} ${filled ? 'fill' : ''}" style="--cols:${cols};--tile:${fit ? `${fit.tile}px` : 'auto'}${filled && fit ? `;--tile-h:${fit.tileH}px` : ''}" data-wall-cols=${cols} ?data-wall-cols-manual=${!!this.colsOverride} ?data-wall-fill=${filled}
+      <div class="grid ${fit || phoneRow ? 'fit' : ''} ${filled ? 'fill' : ''}" data-wall-room style="--cols:${cols};--tile:${fit ? `${fit.tile}px` : 'auto'}${filled ? `;--tile-h:${tileH}px` : ''}" data-wall-cols=${cols} ?data-wall-cols-manual=${!!this.colsOverride} ?data-wall-fill=${filled}
         ?data-paged=${paged.pages > 1} data-wall-page-index=${paged.page}
         @pointerdown=${this.onSwipeStart} @pointerup=${this.onSwipeEnd} @pointercancel=${this.onSwipeCancel} @click=${this.onSwipeClick}>
         ${repeat(shown, (c) => c.id, (c) => {
-          const isLive = streamable(c) && !isStill(c) && this.liveSet.has(c.id);
           const span = Math.min(spanOf(c), gridCols);
-          // A span-N tile is N columns wide at ONE row's height (see bestFit()): its box is exactly as tall as a
-          // plain tile. With the fitted tile width known, the ratio includes the N-1 gaps it also covers, so the
-          // row stays one even height; without it (plain 1fr columns) 16N:9 is the close approximation. The live
-          // picture inside such a wide box uses `fill` - the WHOLE frame stretched across the strip, edge to edge,
-          // nothing cropped - instead of `contain`, which left it in the middle of the strip with dark bands on
-          // both sides. Owner decisions 2026-09-27: edge to edge, and stretched rather than cropped (a normal 16:9
-          // camera looks wider than reality in a span-2 strip; the full field of view stays visible). A plain
-          // tile keeps `contain` (16:9 box, 16:9 stream: nothing to stretch or crop).
+          // A span-N tile is N columns wide at ONE row's height (owner decisions 2026-09-27: edge to edge, stretched rather than cropped);
           // CAMWALL-FILL-2620: with the tiles filling their cells the row height is the grid's own (grid-auto-rows) - no ratio at all
           const ratio = span > 1 && !filled ? (tilePx ? `${span * tilePx + (span - 1) * gapPx} / ${(tilePx * 9) / 16}` : `${16 * span} / 9`) : '';
-          return html`<sw-camera-tile
-            name=${c.name}
-            state=${c.status === 'online' ? 'live' : c.status === 'offline' ? 'offline' : 'unknown'}
-            data-cam=${c.id}
-            ?live=${isLive}
-            ?snapshotOnly=${streamable(c) && !isLive}
-            .stillRefresh=${isStill(c) && streamable(c) ? c.still_refresh_s ?? 10 : 0}
-            cameraId=${c.id}
-            profile=${profile}
-            ?autoProfile=${this.stream === 'auto'}
-            fastFallback
-            transport=${transport}
-            .encoding=${c.encoding ?? null}
-            poster=${c.status === 'offline' ? '' : snapshotUrl(c.id, isStill(c) ? undefined : streamable(c) && !isLive && this.inView.has(c.id) ? this.stills.bust(c.id, this.snapBust) : this.posterBust)}
-            ?compact=${n >= 9}
-            ?short=${n >= 9 && rowPx > 0 && rowPx < SHORT_TILE_PX}
-            arrival="short"
-            @player-status=${(e: Event) => this.onPlayerStatus(e)}
-            fit=${wallTileFit(fitSetting, span)}
-            style=${`grid-column: span ${span}${ratio ? `; aspect-ratio: ${ratio}` : ''}`}
-            @click=${() => navigate(`/live/cameras/${c.id}`)}></sw-camera-tile>`;
+          return this.renderTile(c, { profile, transport, n, rowPx, fit: wallTileFit(fitSetting, span), mark: marks.get(c.id), style: `grid-column: span ${span}${ratio ? `; aspect-ratio: ${ratio}` : ''}` });
         })}
       </div>
-      ${this.phone.matches && !this.full ? this.renderPager('below') : nothing}
-      ${wanted.length ? html`<div class="note" data-wall-picked>${this.cameras ? tr('מפה: {n} מצלמות שנבחרו', { n: pool.length }) : tr('תצוגה שמורה "{name}": {n} מצלמות', { name: this.viewCams?.name ?? '', n: pool.length })}${pool.length < wanted.length && !filterActive(this.filter) ? ` ${tr('({n} לא זמינות)', { n: wanted.length - pool.length })}` : ''} ·<a href="#/live/wall">${tr('כל המצלמות')}</a>${this.fromMap ? html` · <a href="#" data-back-to-map @click=${(e: Event) => { e.preventDefault(); history.back(); }}>${tr('חזרה למפה')}</a>` : nothing}</div>` : nothing}
-      <div class="note">${wallFooterCount(shown.length, cams.length)} · ${tr('פרופיל {profile}', { profile: profile === 'sub' ? tr('משני') : tr('ראשי') })} · ${tr('תעבורה {transport}', { transport })} · ${tr('מכסת זרמים {n}', { n: cap })}${shown.length > cap ? ` — ${tr('מעבר למכסה מוצג צילום בלבד')}` : ''} · ${tr('צילומים מתרעננים כל דקה')}${this.capNote ? html`${this.phone.matches ? html`<br />` : ' · '}<span data-wall-cap-note>${this.capNote.live === 0 ? tr('עמוד של {n} אריחים: צילומים מתרעננים בלבד', { n }) : tr('מוצגות {live} מצלמות חיות מתוך {of}', { live: this.capNote.live, of: this.capNote.of })} · ${tr('המכסה: הגדרות ‹ {where}', { where: this.capNote.where })}</span>` : nothing}</div>
     `;
   }
 
+  // ---------- the focus mode (B, "מוקד") ----------
+
+  /** the camera of the latest fresh event on the list (the focus when none was picked) */
+  private latestEventCamera(pool: Camera[]): string {
+    const ids = new Set(pool.map((c) => c.id));
+    let best: VmsEvent | null = null;
+    for (const e of this.events ?? []) if (e.camera_id && ids.has(e.camera_id) && e.type !== 'offline' && (!best || Date.parse(e.occurred_at) > Date.parse(best.occurred_at))) best = e;
+    return best?.camera_id ?? '';
+  }
+
+  private get focusCount(): number {
+    return this.phone.matches ? FOCUS_PHONE : focusKey(this.focusN || defaultFocus(window.innerWidth, false));
+  }
+
+  private renderFocus(pool: Camera[], marks: Map<string, VmsEvent>) {
+    const phone = this.phone.matches;
+    const k = this.focusCount;
+    const shape = focusShape(k, phone);
+    const focus = pickFocus(pool, this.focusId, this.latestEventCamera(pool));
+    const rest = focus ? pool.filter((c) => c.id !== focus.id) : pool;
+    const paged = pageSlice(rest, k, this.page);
+    this.pageInfo = { page: paged.page, pages: paged.pages, from: paged.from, to: paged.to, total: rest.length };
+    const shown = focus ? [focus, ...paged.items] : paged.items;
+    const { profile, transport } = this.budgetFor(shown, shown.length);
+    const rowPx = this.box.h > 0 ? (this.box.h - (shape.rows - 1) * WALL_GAP) / shape.rows : 0;
+    const fit = wallTileFit(this.settings?.['media.wall_fit'], 1);
+    const place = focus ? this.floorName(focus) : '';
+    return html`<div class="cells" data-wall-room data-wall-focus-grid style=${`--c:${shape.cols};--r:${shape.rows};block-size:${Math.max(0, this.box.h)}px`}
+        ?data-paged=${paged.pages > 1} data-wall-page-index=${paged.page}
+        @pointerdown=${this.onSwipeStart} @pointerup=${this.onSwipeEnd} @pointercancel=${this.onSwipeCancel} @click=${this.onSwipeClick}>
+      ${focus
+        ? html`<div class="focus" style=${`grid-column: 1 / span ${shape.fc}; grid-row: 1 / span ${shape.fr}`} data-wall-focus=${focus.id}>
+            ${this.renderTile(focus, { profile: this.stream === 'sub' ? 'sub' : 'main', transport, n: 1, rowPx: 0, fit, mark: marks.get(focus.id), bare: true })}
+            <span class="vtop">${focus.name}${place ? html`<small>· ${place}</small>` : nothing}</span>
+            <div class="vbar" role="toolbar" aria-label=${tr('המצלמה במוקד')}>
+              <a href=${`#/investigate/playback?camera=${encodeURIComponent(focus.id)}`} data-wall-focus-recordings title=${tr('הקלטות')} aria-label=${tr('הקלטות')}><sw-icon name="history" size=${18}></sw-icon></a>
+              <button type="button" data-wall-focus-open title=${tr('פתיחת המצלמה')} @click=${() => this.openCamera(focus.id)}><sw-icon name="expand" size=${18}></sw-icon>${phone ? nothing : tr('פתיחה')}</button>
+            </div>
+          </div>`
+        : nothing}
+      ${repeat(paged.items, (c) => c.id, (c) => this.renderTile(c, { profile, transport, n: shown.length, rowPx, fit, mark: marks.get(c.id), onPick: () => (this.focusId = c.id) }))}
+    </div>`;
+  }
+
+  /** The focus mode's events panel (owner decision 8, "ב"): the last day's events of the wall's cameras, newest first; a row puts its camera
+   * in focus. Needs events.read; the recorders must send events. */
+  private renderEventsPanel(pool: Camera[]) {
+    const byId = new Map(pool.map((c) => [c.id, c]));
+    const kinds: SegmentOption[] = [
+      { value: 'all', label: tr('הכול') },
+      { value: 'motion', label: tr('תנועה') },
+      { value: 'line', label: tr('קו') },
+      { value: 'offline', label: tr('ניתוק') },
+    ];
+    const match = (e: VmsEvent) => this.evKind === 'all' || (this.evKind === 'motion' ? e.type === 'motion' || e.type === 'person' || e.type === 'vehicle' : this.evKind === 'line' ? e.type === 'line' || e.type === 'field' : e.type === 'offline' || e.type === 'tamper');
+    const list = (this.events ?? []).filter((e) => !!e.camera_id && byId.has(e.camera_id) && match(e)).sort((a, b) => Date.parse(b.occurred_at) - Date.parse(a.occurred_at)).slice(0, 40);
+    return html`<sw-card class="side" data-wall-events><div class="sidein">
+      <div class="sidehead"><h2>${tr('אירועים')}</h2><span class="note">${tr('24 השעות האחרונות')}</span></div>
+      <sw-segmented size="sm" block label=${tr('סוג אירוע')} data-wall-events-kind .options=${kinds} .value=${this.evKind} @change=${(e: CustomEvent<SegmentedChange>) => (this.evKind = e.detail.value as 'all' | 'motion' | 'line' | 'offline')}></sw-segmented>
+      <div class="sidescroll">
+        ${list.length
+          ? html`<div class="evlist">${list.map((e) => {
+              const c = byId.get(e.camera_id ?? '');
+              if (!c) return nothing;
+              return html`<button type="button" class="evrow" data-wall-event=${e.id} aria-current=${String(this.focusId === c.id)} @click=${() => (this.focusId = c.id)}>
+                ${e.thumbnail ? html`<img alt="" loading="lazy" src=${thumbnailUrl(e.id)} />` : c.status === 'offline' ? html`<span class="noimg"></span>` : html`<img alt="" loading="lazy" src=${snapshotUrl(c.id, this.posterBust)} />`}
+                <span><span class="n">${c.name}</span><span class="k" data-kind=${e.type}>${EVENT_LABEL[e.type] ?? EVENT_LABEL.other} · ${clock(e.occurred_at)}</span></span>
+              </button>`;
+            })}</div>`
+          : html`<div class="evnone" data-wall-events-empty>${this.events === null ? tr('טוען אירועים…') : tr('אין אירועים ב־24 השעות האחרונות')}</div>`}
+      </div>
+      <a class="all" href="#/investigate/events">${tr('כל האירועים')}</a>
+    </div></sw-card>`;
+  }
+
+  // ---------- the floors mode (C, the operator wall) ----------
+
+  private renderFloors(pool: Camera[], marks: Map<string, VmsEvent>) {
+    const phone = this.phone.matches;
+    const groups = floorGroups(pool, this.floors, tr('בלי קומה'));
+    const pages = floorPages(groups, floorsPerPage(this.floorsPer, groups.length), WALL_PAGE_LIMIT);
+    const page = clampPage(this.page, pages.length);
+    const shownGroups = pages[page] ?? [];
+    const shown = shownGroups.flatMap((g) => g.cams);
+    this.pageInfo = { page, pages: Math.max(1, pages.length), from: shown.length ? 1 : 0, to: shown.length, total: pool.length, label: shownGroups.map((g) => g.name).join(' · ') };
+    const { profile, transport } = this.budgetFor(shown, shown.length);
+    const headH = phone ? BAND_HEAD_H_PHONE : 0;
+    const b = floorBands(shownGroups.map((g) => g.cams.length), this.box.w, this.box.h, { gap: WALL_GAP, bandGap: WALL_GAP, bandPad: BAND_PAD, headW: phone ? 0 : BAND_HEAD_W + WALL_GAP, headH, minCols: phone ? 2 : 3, maxCols: phone ? 2 : 18 });
+    const totalRows = b.rows.reduce((a, r) => a + r, 0) || 1;
+    const rowPx = (this.box.h - shownGroups.length * (BAND_PAD + headH) - (totalRows - 1) * WALL_GAP) / totalRows;
+    const fit = wallTileFit(this.settings?.['media.wall_fit'], 1);
+    return html`<div class="bands" data-wall-room data-wall-floors style=${`block-size:${Math.max(0, this.box.h)}px`}
+        ?data-paged=${pages.length > 1} data-wall-page-index=${page}
+        @pointerdown=${this.onSwipeStart} @pointerup=${this.onSwipeEnd} @pointercancel=${this.onSwipeCancel} @click=${this.onSwipeClick}>
+      ${shownGroups.map((g, i) => {
+        const off = g.cams.filter((c) => c.status !== 'online').length;
+        const evn = g.cams.filter((c) => marks.has(c.id)).length;
+        return html`<section class="band" style=${`flex: ${b.rows[i] ?? 1} 1 0`} data-wall-floor=${g.id} aria-label=${g.name}>
+          <div class="bh"><b>${g.name}</b><span>${tr('{n} מצלמות', { n: g.cams.length })}</span>${off ? html`<span class="bad">${tr('{n} מנותקות', { n: off })}</span>` : nothing}${evn ? html`<span class="evn">${tr('{n} עם אירוע', { n: evn })}</span>` : nothing}</div>
+          <div class="cells" style=${`--c:${b.cols};--r:${b.rows[i] ?? 1}`}>${repeat(g.cams, (c) => c.id, (c) => this.renderTile(c, { profile, transport, n: shown.length, rowPx, fit, mark: marks.get(c.id) }))}</div>
+        </section>`;
+      })}
+    </div>`;
+  }
+
+  private get floorsPer(): FloorsPer {
+    return floorsPerOf(this.floorsChoice, window.innerWidth, this.phone.matches);
+  }
+
+  // ---------- the list view (owner decision 10) ----------
+
+  private renderList(pool: Camera[], marks: Map<string, VmsEvent>) {
+    const phone = this.phone.matches;
+    const size = listRowsFit(this.box.h, this.listRowPx || (phone ? LIST_ROW_PHONE : LIST_ROW), phone ? 0 : this.listHeadPx || LIST_HEAD);
+    const paged = pageSlice(pool, size, this.page);
+    this.pageInfo = { page: paged.page, pages: paged.pages, from: paged.from, to: paged.to, total: pool.length };
+    // the list streams nothing: a still of each camera
+    this.pageIds = paged.items.map((c) => c.id);
+    this.liveOrder = [];
+    this.capNote = null;
+    this.tech = { shown: paged.items.length, total: this.wallTotal, profile: this.wallProfile(), transport: wallTransport(effectiveTransport(this.settings), this.settings?.['media.wall_mse_fallback']), cap: 0, n: size };
+    const last = new Map<string, VmsEvent>();
+    for (const e of this.events ?? []) if (e.camera_id && (!last.has(e.camera_id) || Date.parse(last.get(e.camera_id)!.occurred_at) < Date.parse(e.occurred_at))) last.set(e.camera_id, e);
+    type Row = { id: string; cam: Camera };
+    const rows: Row[] = paged.items.map((c) => ({ id: c.id, cam: c }));
+    const stop = (e: Event) => e.stopPropagation();
+    const columns: TableColumn<Row>[] = [
+      { key: 'thumb', label: '', width: 'calc(var(--sw-s-10) * 2.4)', card: 'hide', render: (r) => (r.cam.status === 'offline' ? html`<span class="thumb"></span>` : html`<img class="thumb" alt="" loading="lazy" src=${snapshotUrl(r.cam.id, this.posterBust)} />`) },
+      { key: 'name', label: tr('מצלמה'), card: 'title', kind: 'truncate', render: (r) => html`<b>${r.cam.name}</b>${marks.has(r.cam.id) ? html` <span class="note" data-wall-list-mark>· ${this.markText(marks.get(r.cam.id))}</span>` : nothing}` },
+      { key: 'place', label: tr('קומה'), card: 'meta', render: (r) => this.floorName(r.cam) || '—' },
+      { key: 'rec', label: tr('מקליט'), hideBelow: 'tablet', render: (r) => [r.cam.recorder_name, r.cam.channel ? tr('ערוץ {n}', { n: r.cam.channel }) : ''].filter(Boolean).join(' · ') || '—' },
+      { key: 'state', label: tr('מצב'), card: 'badge', render: (r) => html`<sw-badge kind=${r.cam.status === 'online' ? 'live' : r.cam.status === 'offline' ? 'offline' : 'unknown'}></sw-badge>` },
+      { key: 'ev', label: tr('אירוע אחרון'), card: 'meta', render: (r) => { const e = last.get(r.cam.id); return e ? `${EVENT_LABEL[e.type] ?? EVENT_LABEL.other} · ${clock(e.occurred_at)}` : '—'; } },
+      { key: 'act', label: '', kind: 'actions', hideBelow: 'phone', render: (r) => html`<span class="rowact">
+          <sw-button variant="ghost" size="sm" iconOnly icon="play" label=${tr('צפייה חיה')} data-wall-list-live=${r.cam.id} @click=${(e: Event) => { stop(e); this.openCamera(r.cam.id); }}></sw-button>
+          <sw-button variant="ghost" size="sm" iconOnly icon="history" label=${tr('הקלטות')} @click=${(e: Event) => { stop(e); navigate('/investigate/playback', { camera: r.cam.id }); }}></sw-button>
+        </span>` },
+    ];
+    return html`<div class="listroom" data-wall-room data-wall-list style=${`block-size:${Math.max(0, this.box.h)}px`}>
+      <sw-table dense .columns=${columns as unknown as TableColumn[]} .rows=${rows as unknown as Record<string, unknown>[]} .rowAttrs=${(r: Record<string, unknown>) => ({ 'data-wall-list-row': String(r.id) })} @row-select=${(e: CustomEvent<{ id: string }>) => this.openCamera(e.detail.id)}></sw-table>
+    </div>`;
+  }
+
+  /** The list's real row and header heights (the table draws them; a phone row is a card): the rows a page holds follow them. */
+  private measureList() {
+    if (!this.listView) return;
+    const table = this.renderRoot.querySelector('sw-table');
+    const root = table?.shadowRoot;
+    const row = root?.querySelector<HTMLElement>('tbody tr');
+    if (!row) return;
+    const rowPx = Math.ceil(row.getBoundingClientRect().height);
+    const head = root?.querySelector<HTMLElement>('thead');
+    const headPx = head ? Math.ceil(head.getBoundingClientRect().height) : 0;
+    if (rowPx > 20 && (Math.abs(rowPx - this.listRowPx) > 1 || Math.abs(headPx - this.listHeadPx) > 1)) {
+      this.listRowPx = rowPx;
+      this.listHeadPx = headPx;
+      this.requestUpdate();
+    }
+  }
+
+  // ---------- the area tree (owner decision 4) ----------
+
+  /** the tree / the area dropdown are offered with two or more floors or recorders, never on an explicit selection */
+  private get treeAvailable(): boolean {
+    return !this.explicit && treeUseful(this.floors.length, this.recorders.length, this.rooms.length);
+  }
+
+  /** the side tree (owner decision 4): a large screen only (1600 px and up), ui.wall_tree on, and open (this device's choice, open by default);
+   * a laptop, a tablet and a phone use the area dropdown */
+  private get treeShown(): boolean {
+    return !this.phone.matches && window.innerWidth >= WIDE_MIN && this.treeAvailable && this.treeSetting && (this.treeOpen ?? true);
+  }
+
+  private get treeSetting(): boolean {
+    return flagSetting(this.settings?.['ui.wall_tree'], true);
+  }
+
+  private setTreeOpen(open: boolean) {
+    this.treeOpen = open;
+    writeKey(TREE_KEY, open ? 'open' : 'closed');
+  }
+
+  private renderTree() {
+    const all = this.cams ? wallCameras(this.cams) : [];
+    return html`<sw-card class="side" data-wall-tree><div class="sidein">
+      <div class="sidehead"><h2>${tr('אזורים')}</h2><button type="button" class="tbkey" data-wall-tree-fold aria-label=${tr('קיפול העץ')} title=${tr('קיפול העץ')} @click=${() => this.setTreeOpen(false)}><sw-icon name="chevron" size=${16}></sw-icon></button></div>
+      <div class="sidescroll">
+        ${this.floors.length || this.rooms.length ? html`<sw-place-tree heading="" .rows=${wallTreeRows(all, this.floors, tr('כל הבניין'), this.rooms, this.treeFolded)} .selected=${this.areaFilter || 'all'} data-wall-place-tree
+          @place-select=${(e: CustomEvent<string>) => this.setArea(e.detail === 'all' ? '' : e.detail)}
+          @place-toggle=${(e: CustomEvent<string>) => this.toggleTreeFloor(e.detail)}></sw-place-tree>` : nothing}
+        ${this.recorders.length >= 2
+          ? html`<div class="lbl">${tr('מקליטים')}</div>
+            <div class="chips">${this.recorders.map((r) => html`<sw-chip ?selected=${this.recorderFilter === r.id} icon="storage" .count=${all.filter((c) => c.recorder_id === r.id).length} data-wall-recorder-chip=${r.id} @click=${() => this.setRecorder(this.recorderFilter === r.id ? '' : r.id)}>${r.name}</sw-chip>`)}</div>`
+          : nothing}
+      </div>
+    </div></sw-card>`;
+  }
+
+  /** the area dropdown (a laptop, a phone, or the tree folded): the building, its floors and the recorders - one choice */
+  private areaItems(): DropdownItem[] {
+    const all = this.cams ? wallCameras(this.cams) : [];
+    const floors = this.floors.map((f) => ({ id: `f:${f.id}`, label: f.name, group: tr('קומות'), count: all.filter((c) => (c.floor_ids ?? []).includes(f.id)).length })).filter((i) => i.count > 0);
+    const recs = this.recorders.length >= 2 ? this.recorders.map((r) => ({ id: `r:${r.id}`, label: r.name, group: tr('מקליטים'), count: all.filter((c) => c.recorder_id === r.id).length })) : [];
+    // WALL-ROOMS-2630: the rooms, a group per floor (the tree's rows - every floor open); a room of cameras on no floor: its own group
+    const rooms = wallTreeRows(all, this.floors, '', this.rooms)
+      .filter((r) => parseRoomKey(r.id))
+      .map((r) => {
+        const floor = parseRoomKey(r.id)?.floor ?? '';
+        return { id: `f:${r.id}`, label: r.name, group: floor ? `${this.floors.find((f) => f.id === floor)?.name ?? ''} · ${tr('חדרים')}` : tr('חדרים'), count: r.count ?? 0 };
+      });
+    return [{ id: 'all', label: tr('כל הבניין'), count: all.length }, ...floors, ...rooms, ...recs];
+  }
+
+  private get areaValue(): string {
+    return this.recorderFilter ? `r:${this.recorderFilter}` : this.areaFilter ? `f:${this.areaFilter}` : 'all';
+  }
+
+  private pickArea(id: string) {
+    if (id.startsWith('f:')) {
+      this.setRecorder('');
+      this.setArea(id.slice(2));
+    } else if (id.startsWith('r:')) {
+      this.setArea('');
+      this.setRecorder(id.slice(2));
+    } else {
+      this.setArea('');
+      this.setRecorder('');
+    }
+  }
+
+  private areaDropdown() {
+    return html`<sw-dropdown slot="actions" class="tb" data-wall-area tall label=${tr('אזור')} icon="layers"
+      dd-style=${this.tabsMode.ddStyle} dd-size=${DESK_DD_SIZE} dd-ring=${this.tabsMode.ddRing} dd-panel=${this.tabsMode.ddPanel}
+      .items=${this.areaItems()} .value=${this.areaValue} @change=${(e: CustomEvent<DropdownChange>) => this.pickArea(e.detail.id)}></sw-dropdown>`;
+  }
+
+  /** the phone's area picker: a native select (the phone's own picker) under an icon key */
+  private areaSelectEl(title: string) {
+    const items = this.areaItems();
+    const v = this.areaValue;
+    // the groups in the list's own order: the floors, (WALL-ROOMS-2630) the rooms of each floor, the recorders
+    const groups = [...new Set(items.map((i) => i.group).filter((g): g is string => !!g))];
+    return html`<select aria-label=${tr('אזור')} data-wall-area title=${title} @change=${(e: Event) => this.pickArea((e.target as HTMLSelectElement).value)}>
+      <option value="all" ?selected=${v === 'all'}>${tr('כל הבניין')}</option>
+      ${groups.map((g) => html`<optgroup label=${g}>${items.filter((i) => i.group === g).map((i) => html`<option value=${i.id} ?selected=${i.id === v}>${i.label}</option>`)}</optgroup>`)}
+    </select>`;
+  }
+
+  // ---------- the density keys (owner decisions 5, 6) ----------
+
+  /** the key a saved view's count marks: an exact key, else none (a 3 x 2 view shows 6 a page) */
+  private densityValue(total: number): string {
+    const keys = densityKeys(total, this.layoutMax);
+    if (!this.savedView) return densityKeyId(this.perPage, total, this.layoutMax);
+    return keys.find((k) => (k.all ? this.perPage >= total : k.n === this.perPage))?.id ?? '';
+  }
+
+  private setFocusN(n: number) {
+    this.focusN = n;
+    writeKey(FOCUS_N_KEY, String(n));
+    this.setPage(0);
+  }
+
+  private setFloorsPer(v: FloorsPer) {
+    this.floorsChoice = v;
+    writeKey(FLOORS_KEY, v);
+    this.setPage(0);
+  }
+
+  /** The toolbar's density: the regular grid's 12 / 20 / 30 / 42 / "all", the focus mode's 1+7 ... 1+46, the floors mode's floors a page. */
+  private densityControl(total: number) {
+    if (this.cameras || this.listView) return nothing;
+    const mode = this.mode;
+    if (mode === 'focus') {
+      const options: SegmentOption[] = FOCUS_STEPS.map((n) => ({ value: String(n), label: `1+${n}`, attrs: { 'data-wall-focus-n': String(n) } }));
+      return html`<sw-segmented slot="actions" class="tb" size="sm" data-wall-density label=${tr('מצלמות סביב המוקד')} .options=${options} .value=${String(this.focusCount)}
+        @change=${(e: CustomEvent<SegmentedChange>) => this.setFocusN(Number(e.detail.value))}></sw-segmented>`;
+    }
+    if (mode === 'floors') {
+      const options: SegmentOption[] = [
+        { value: 'one', label: tr('קומה'), attrs: { 'data-wall-floors-per': 'one' } },
+        { value: 'two', label: tr('שתי קומות'), attrs: { 'data-wall-floors-per': 'two' } },
+        { value: 'all', label: tr('כל הבניין'), attrs: { 'data-wall-floors-per': 'all' } },
+      ];
+      return html`<sw-segmented slot="actions" class="tb" size="sm" data-wall-density label=${tr('קומות בעמוד')} .options=${options} .value=${this.floorsPer}
+        @change=${(e: CustomEvent<SegmentedChange>) => this.setFloorsPer(e.detail.value as FloorsPer)}></sw-segmented>`;
+    }
+    const keys = densityKeys(total, this.layoutMax);
+    if (keys.length < 2) return nothing;
+    const options: SegmentOption[] = keys.map((k) => ({ value: k.id, label: k.all ? (window.innerWidth < NARROW_BAR ? tr('הכול') : tr('הכול {n}', { n: total })) : String(k.n), title: k.all ? tr('כל המצלמות ({n})', { n: total }) : tr('{n} בעמוד', { n: k.n }), attrs: { 'data-wall-density-key': k.id } }));
+    return html`<sw-segmented slot="actions" class="tb" size="sm" data-wall-density label=${tr('מצלמות בעמוד')} .options=${options} .value=${this.densityValue(total)}
+      @change=${(e: CustomEvent<SegmentedChange>) => this.pickCount(e.detail.value === 'all' ? COUNT_ALL : Number(e.detail.value))}></sw-segmented>`;
+  }
+
+  /** the phone's density picker (a native select under an icon key) */
+  private densitySelect(total: number, title: string) {
+    const keys = densityKeys(total, this.layoutMax);
+    const id = this.densityValue(total);
+    return html`<select aria-label=${tr('מספר מצלמות')} data-wall-count-select title=${title} @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; this.pickCount(v === 'all' ? COUNT_ALL : Number(v)); }}>
+      ${id ? nothing : html`<option value="" selected disabled>${tr('{n} מצלמות', { n: this.perPage })}</option>`}
+      ${keys.map((k) => html`<option value=${k.id} ?selected=${k.id === id}>${k.all ? tr('כל המצלמות ({n})', { n: total }) : tr('{n} מצלמות', { n: k.n })}</option>`)}
+    </select>`;
+  }
+
+  // ---------- pages, keyboard, swipe, the full-wall mode (CAMWALL-SCALE-2590) ----------
+
   private renderDemo() {
-    const count = effectiveCount(this.count, demoWall.length);
+    const count = effectiveCount(this.count || 9, demoWall.length);
     const cams = demoWall.slice(0, count);
     // NOSCROLL-297: the demo wall is sized like the real one (bestFit: the tiles as big as fit the window, no page scroll on a desktop)
     // CAMWALL-FILL-2620: and filled like it ("מילוי המסך באריחים")
@@ -1610,14 +2438,12 @@ export class LiveWall extends LitElement {
     const filled = fill && !!fit;
     const cols = fit ? fit.cols : count === 1 ? 1 : count === 2 ? 2 : count <= 4 ? 2 : count <= 9 ? 3 : 4;
     return html`
-      <div class="grid ${fit ? 'fit' : ''} ${filled ? 'fill' : ''}" style="--cols:${cols};--tile:${fit ? `${fit.tile}px` : 'auto'}${filled && fit ? `;--tile-h:${fit.tileH}px` : ''}" ?data-wall-fill=${filled}>
+      <div class="grid ${fit ? 'fit' : ''} ${filled ? 'fill' : ''}" data-wall-room style="--cols:${cols};--tile:${fit ? `${fit.tile}px` : 'auto'}${filled && fit ? `;--tile-h:${fit.tileH}px` : ''}" ?data-wall-fill=${filled}>
         ${cams.map((c) => html`<sw-camera-tile name=${c.name} meta=${`${c.floor} · ${this.stream === 'auto' ? (count > 4 ? tr('משני') : tr('ראשי')) : this.stream === 'main' ? tr('ראשי') : tr('משני')}`} state=${c.state} scene=${demoScene[c.id] ?? 'lobby'} ?compact=${count >= 9} @click=${() => navigate(`/live/cameras/${c.id}`)}></sw-camera-tile>`)}
       </div>
       <div class="note">${tr('נתוני הדגמה: קיר של {n} אריחים אינו פותח {n} זרמים ראשיים במקביל; במצב אוטומטי מוצג הזרם המשני במטריצה והראשי במיקוד.', { n: count })}</div>
     `;
   }
-
-  // ---------- CAMWALL-SCALE-2590 (owner 08.12): pages, keyboard, swipe, the full-wall mode ----------
 
   /** Shows page `n` (0-based, wrapping). A new page is a new set of tiles: the observer of the old ones is dropped with them. */
   private setPage(n: number) {
@@ -1648,12 +2474,12 @@ export class LiveWall extends LitElement {
   }
 
   /** The arrows (in the reading direction), Page Up / Down, Home / End turn the page; Escape leaves the full-wall mode. Never while
-   * typing, inside a dialog or an open list, or with a modifier key. */
+   * typing, inside a dialog, the "עוד" menu or an open list, or with a modifier key. */
   private onKeyDown = (e: KeyboardEvent) => {
     if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
     const path = e.composedPath();
-    const busy = path.some((n) => n instanceof HTMLElement && (/^(INPUT|SELECT|TEXTAREA)$/.test(n.tagName) || n.isContentEditable || n.tagName === 'SW-DIALOG' || n.getAttribute('role') === 'listbox'));
-    if (busy || this.editingRows) return;
+    const busy = path.some((n) => n instanceof HTMLElement && (/^(INPUT|SELECT|TEXTAREA)$/.test(n.tagName) || n.isContentEditable || n.tagName === 'SW-DIALOG' || n.tagName === 'SW-PLAYER-POP' || n.getAttribute('role') === 'listbox'));
+    if (busy || this.editingRows || this.menuOpen) return;
     if (e.key === 'Escape' && this.full) {
       e.preventDefault();
       this.setFull(false);
@@ -1704,6 +2530,7 @@ export class LiveWall extends LitElement {
    * where full screen is refused (an iPhone) the wall still covers the window. Off: back to the page, and out of full screen. */
   private setFull(on: boolean) {
     if (on) {
+      this.menuOpen = false;
       this.full = true;
       try {
         void this.requestFullscreen?.()?.catch(() => undefined);
@@ -1730,14 +2557,15 @@ export class LiveWall extends LitElement {
     if (fullscreenStep('change', this.full, this.wallIsFullscreen(), !!document.fullscreenElement).leaveMode) this.full = false;
   };
 
-  /** The pager: "‹ עמוד x מתוך y ›". In the toolbar on a desktop, its own row under the grid on a phone; nothing with one page. */
+  /** The pager: "‹ עמוד x מתוך y ›" (the floors mode: the floors shown). In the toolbar on a desktop, its own row under the grid on a phone;
+   * nothing with one page. */
   private renderPager(place: 'toolbar' | 'below') {
-    const { page, pages, from, to, total } = this.pageInfo;
+    const { page, pages, from, to, total, label } = this.pageInfo;
     if (pages <= 1) return nothing;
-    const range = tr('מצלמות {from}–{to} מתוך {total}', { from, to, total });
+    const range = label || tr('מצלמות {from}–{to} מתוך {total}', { from, to, total });
     return html`<div slot=${place === 'toolbar' ? 'actions' : nothing} class="pager ${place === 'toolbar' ? 'tb' : ''}" role="group" aria-label=${tr('עמודים')} data-wall-pager data-place=${place}>
       <button type="button" class="pg" data-wall-page-prev aria-label=${tr('העמוד הקודם')} title=${tr('העמוד הקודם')} @click=${() => this.turnPage(-1)}><sw-icon name="chevronBack" size=${18}></sw-icon></button>
-      <span class="pgtext" data-wall-page aria-live="polite" title=${range}>${tr('עמוד {page} מתוך {pages}', { page: page + 1, pages })}</span>
+      <span class="pgtext" data-wall-page aria-live="polite" title=${range}>${place === 'toolbar' && window.innerWidth < NARROW_BAR ? `${page + 1} / ${pages}` : tr('עמוד {page} מתוך {pages}', { page: page + 1, pages })}</span>
       <button type="button" class="pg" data-wall-page-next aria-label=${tr('העמוד הבא')} title=${tr('העמוד הבא')} @click=${() => this.turnPage(1)}><sw-icon name="chevron" size=${18}></sw-icon></button>
     </div>`;
   }
@@ -1755,22 +2583,6 @@ export class LiveWall extends LitElement {
     </div>`;
   }
 
-  /** The layout (cameras a page) as one compact dropdown in the toolbar - it replaces the row of 16 number keys (owner 08.12). */
-  private countDropdown(total: number) {
-    // CAMWALL-SCALE-2590: up to the page maximum (ui.wall_layout_max); "all" only while every camera fits one page
-    // CAMWALL-FILL-2620: and 56 / 64 above it while the page's live budget covers them
-    const { max, extraMax } = this.pageLimits;
-    const { steps, all } = pageChoices(total, max, extraMax);
-    const items: DropdownItem[] = [
-      ...steps.map((n) => ({ id: String(n), label: tr('{n} בעמוד', { n }) })),
-      ...(all ? [{ id: COUNT_ALL_ID, label: tr('כל המצלמות ({n})', { n: total }) }] : []),
-    ];
-    const value = this.cameras ? '' : pageChoiceId(this.perPage, total, max, extraMax);
-    return html`<sw-dropdown slot="actions" class="tb" data-wall-count-dd tall label=${tr('מצלמות בעמוד')} icon="grid" placeholder=${tr('נבחרו במפה')}
-      dd-style=${this.tabsMode.ddStyle} dd-size=${DESK_DD_SIZE} dd-ring=${this.tabsMode.ddRing} dd-panel=${this.tabsMode.ddPanel}
-      .items=${items} .value=${value} @change=${(e: CustomEvent<DropdownChange>) => { this.pickCount(parseCountId(e.detail.id)); if (this.cameras) navigate('/live/wall'); }}></sw-dropdown>`;
-  }
-
   /** Owner round 4 (5.1): a plain `href="#/kiosk/all"` opened a new tab that landed outside HA's Ingress path
    * (the token-bearing prefix comes only from the CURRENT document's own location, not from a bare hash link).
    * Reusing this page's own origin+path - proven to work, since it's what's rendering right now - keeps the
@@ -1786,91 +2598,126 @@ export class LiveWall extends LitElement {
     window.open(url, '_blank', 'noopener');
   }
 
-  /** LV1: the column count as the shared compact dropdown (0 = automatic best fit). */
-  private columnsDropdown(phone: boolean, key = false) {
-    const items: DropdownItem[] = COLUMN_CHOICES.map((n) => ({ id: String(n), label: n === 0 ? tr('עמודות אוטו') : n === 1 ? tr('עמודה אחת') : tr('{n} עמודות', { n }) }));
-    const hint = key ? keyHint(tr('עמודות בקיר'), items.find((it) => it.id === String(this.colsOverride))?.label) : '';
-    return html`<sw-dropdown slot=${phone ? '' : 'actions'} class=${phone ? '' : 'tb'} data-wall-cols-dd tall ?block=${phone && !key} ?icon-only=${key} badge=${key ? colsBadge(this.colsOverride) : ''} ?data-wall-key=${key} data-hint=${hint || nothing}
-      label=${tr('עמודות בקיר')} icon="grid" dd-style=${this.tabsMode.ddStyle} dd-size=${phone ? this.tabsMode.ddSize : DESK_DD_SIZE} dd-ring=${this.tabsMode.ddRing} dd-panel=${this.tabsMode.ddPanel}
-      .items=${items} .value=${String(this.colsOverride)} @change=${(e: CustomEvent<DropdownChange>) => this.setCols(Number(e.detail.id) || 0)}></sw-dropdown>`;
+  // ---------- the toolbar's keys and "עוד" (owner decision 9) ----------
+
+  private setFill(on: boolean) {
+    this.fillChoice = on ? 'on' : 'off';
+    writeKey(FILL_KEY, this.fillChoice);
   }
 
-  /** DROPDOWNFIT-295: the toolbar's native selects wear the capsule dropdown's look (same height / ring / font / icon spacing, label fitted) whenever the dropdown style is the capsule. */
+  private toggleEvents() {
+    this.evOpen = !this.evOpen;
+    writeKey(EVENTS_KEY, this.evOpen ? '' : 'closed');
+  }
+
+  private get canArrange(): boolean {
+    return isApi() && this.canManage && !!this.cams?.length && !phoneRestricted('wall_arrange');
+  }
+
+  private key(attr: string, icon: IconName, label: string, pressed: boolean | null, click: (e: Event) => void, slot = true) {
+    return html`<button slot=${slot ? 'actions' : nothing} type="button" class="tbkey" data-wall-key-name=${attr} aria-label=${label} title=${label} aria-pressed=${pressed === null ? nothing : String(pressed)} @click=${click}><sw-icon name=${icon} size=${18}></sw-icon></button>`;
+  }
+
+  private viewSeg(slot: boolean, iconsOnly: boolean) {
+    const options: SegmentOption[] = [
+      { value: 'tiles', label: tr('אריחים'), icon: html`<sw-icon name="grid" size=${15}></sw-icon>`, attrs: { 'data-wall-view-key': 'tiles' } },
+      { value: 'list', label: tr('רשימה'), icon: html`<sw-icon name="list" size=${15}></sw-icon>`, attrs: { 'data-wall-view-key': 'list' } },
+    ];
+    return html`<sw-segmented slot=${slot ? 'actions' : nothing} class="tb" size="sm" data-wall-view label=${tr('תצוגה')} labels=${iconsOnly ? 'none' : 'all'} .options=${options} .value=${this.listView ? 'list' : 'tiles'}
+      @change=${(e: CustomEvent<SegmentedChange>) => this.setListView(e.detail.value === 'list')}></sw-segmented>`;
+  }
+
+  private moreKey(slot = true) {
+    return html`<button slot=${slot ? 'actions' : nothing} type="button" class="tbkey" data-wall-more aria-label=${tr('עוד')} title=${tr('עוד')} aria-haspopup="dialog" aria-expanded=${String(this.menuOpen)}
+      @click=${(e: Event) => { this.menuAnchor = e.currentTarget as HTMLElement; this.menuOpen = !this.menuOpen; }}><sw-icon name="more" size=${18}></sw-icon></button>`;
+  }
+
+  /** "עוד": the wall's mode, quality, columns, tile fill; the kiosk, the wall arrangement, the saved views; the technical line. The ⋯ menu
+   * never offers "הוסף מצלמה" (owner decision 1: the user menu only). */
+  private renderMenu(api: boolean) {
+    const modes: SegmentOption[] = [
+      { value: 'grid', label: tr('רשת'), attrs: { 'data-wall-mode-key': 'grid' } },
+      { value: 'focus', label: tr('מוקד'), attrs: { 'data-wall-mode-key': 'focus' } },
+      { value: 'floors', label: tr('קומות'), attrs: { 'data-wall-mode-key': 'floors' } },
+    ];
+    const quality: SegmentOption[] = [
+      { value: 'auto', label: tr('אוטו'), title: tr('איכות: אוטו ({q})', { q: this.defaultProfile() === 'sub' ? tr('רגילה') : tr('גבוהה') }), attrs: { 'data-wall-quality-key': 'auto' } },
+      { value: 'sub', label: tr('רגילה'), attrs: { 'data-wall-quality-key': 'sub' } },
+      { value: 'main', label: tr('גבוהה'), attrs: { 'data-wall-quality-key': 'main' } },
+    ];
+    const close = () => (this.menuOpen = false);
+    const go = (icon: IconName, label: string, attr: string, run: () => void) => html`<button type="button" class="mrow" data-wall-menu-item=${attr} @click=${() => { close(); run(); }}><span><sw-icon name=${icon} size=${16}></sw-icon>${label}</span><sw-icon name="chevron" size=${14}></sw-icon></button>`;
+    return html`<sw-player-pop .open=${this.menuOpen} .anchor=${this.menuAnchor} heading=${tr('עוד')} data-wall-menu @pop-close=${close}>
+      ${this.menuOpen
+        ? html`<div class="menu">
+            ${api && !this.cameras ? html`<div class="mrow"><span><sw-icon name="layers" size=${16}></sw-icon>${tr('מצב הקיר')}</span><sw-segmented size="sm" label=${tr('מצב הקיר')} data-wall-mode .options=${modes} .value=${this.mode} @change=${(e: CustomEvent<SegmentedChange>) => this.setMode(wallModeOf(e.detail.value))}></sw-segmented></div>` : nothing}
+            <div class="mrow"><span><sw-icon name="aperture" size=${16}></sw-icon>${tr('איכות')}</span><sw-segmented size="sm" label=${tr('איכות')} data-wall-quality .options=${quality} .value=${this.stream} @change=${(e: CustomEvent<SegmentedChange>) => this.setQuality(e.detail.value)}></sw-segmented></div>
+            ${api && !this.listView && this.mode === 'grid'
+              ? html`<div class="mrow"><span><sw-icon name="grid" size=${16}></sw-icon>${tr('עמודות')}</span><sw-field><select data-wall-cols-select aria-label=${tr('עמודות בקיר')} @change=${(e: Event) => this.setCols(Number((e.target as HTMLSelectElement).value) || 0)}>
+                  ${COLUMN_CHOICES.map((n) => html`<option value=${n} ?selected=${n === this.colsOverride}>${n === 0 ? tr('עמודות אוטו') : n === 1 ? tr('עמודה אחת') : tr('{n} עמודות', { n })}</option>`)}
+                </select></sw-field></div>`
+              : nothing}
+            <div class="mrow"><span><sw-icon name="fit" size=${16}></sw-icon>${tr('מילוי האריח')}</span><sw-toggle size="sm" labelHidden label=${tr('מילוי האריח')} data-wall-fill-toggle .checked=${this.fillOn} @change=${(e: Event) => this.setFill(toggled(e))}></sw-toggle></div>
+            <hr />
+            <button type="button" class="mrow" data-open-kiosk @click=${() => { close(); this.openKiosk(); }}><span><sw-icon name="screen" size=${16}></sw-icon>${tr('קיוסק בלשונית חדשה')}</span><sw-icon name="chevron" size=${14}></sw-icon></button>
+            ${this.canArrange ? go('grip', tr('סידור הקיר'), 'arrange', () => this.openSettings()) : nothing}
+            ${api ? go('bookmark', tr('תצוגות שמורות'), 'views', () => navigate('/live/views')) : nothing}
+            <hr />
+            ${this.techNote()}
+          </div>`
+        : nothing}
+    </sw-player-pop>`;
+  }
+
+  /** The technical line (owner decision 9: at the bottom of "עוד"): cameras shown, profile, transport, the live quota and its note. */
+  private techNote() {
+    const t = this.tech;
+    if (!t) return html`<div class="note" data-wall-note>${tr('נתוני הדגמה')}</div>`;
+    return html`<div class="note" data-wall-note>${wallFooterCount(t.shown, t.total)} · ${tr('פרופיל {profile}', { profile: t.profile === 'sub' ? tr('משני') : tr('ראשי') })} · ${tr('תעבורה {transport}', { transport: t.transport })} · ${tr('מכסת זרמים {n}', { n: t.cap })}${t.shown > t.cap ? ` — ${tr('מעבר למכסה מוצג צילום בלבד')}` : ''} · ${tr('צילומים מתרעננים כל דקה')}${this.capNote ? html`<br /><span data-wall-cap-note>${this.capNote.live === 0 ? tr('עמוד של {n} אריחים: צילומים מתרעננים בלבד', { n: t.n }) : tr('מוצגות {live} מצלמות חיות מתוך {of}', { live: this.capNote.live, of: this.capNote.of })} · ${tr('המכסה: הגדרות ‹ {where}', { where: this.capNote.where })}</span>` : nothing}</div>`;
+  }
+
+  /** the demo wall's views (no installation behind it) */
+  private demoViewSelect(title: string) {
+    return html`<select aria-label=${tr('תצוגה')} data-wall-demo-view title=${title || nothing} @change=${(e: Event) => (this.view = (e.target as HTMLSelectElement).value)}>${VIEWS.map((v) => html`<option value=${v.id} ?selected=${v.id === this.view}>${v.label}</option>`)}</select>`;
+  }
+
+  /** DROPDOWNFIT-295: the toolbar's native selects wear the capsule dropdown's look whenever the dropdown style is the capsule. */
   private get capsuleField() {
     return this.tabsMode.ddStyle === 'capsule';
   }
 
-  private qualityControl(title: string) {
-    return html`<select aria-label=${tr('איכות')} data-wall-quality title=${title} @change=${(e: Event) => this.setQuality((e.target as HTMLSelectElement).value)}>
-        <option value="auto" ?selected=${this.stream === 'auto'}>${tr('איכות: אוטו')}</option>
-        ${(['sub', 'main'] as const).map((p) => html`<option value=${p} ?selected=${this.stream === p}>${tr('איכות: {q}', { q: p === 'sub' ? tr('רגילה') : tr('גבוהה') })}</option>`)}
-      </select>`;
-  }
-
-  /** The phone's per-page options (the same ladder and maximum as the desktop dropdown). */
-  private pageOptions(total: number) {
-    const { max, extraMax } = this.pageLimits;
-    const { steps, all } = pageChoices(total, max, extraMax);
-    const id = pageChoiceId(this.perPage, total, max, extraMax);
-    return html`${steps.map((n) => html`<option value=${n} ?selected=${String(n) === id && !this.cameras}>${tr('{n} מצלמות', { n })}</option>`)}
-      ${all ? html`<option value=${COUNT_ALL_ID} ?selected=${id === COUNT_ALL_ID && !this.cameras}>${tr('כל המצלמות ({n})', { n: total })}</option>` : nothing}`;
-  }
-
-  private countControl(total: number, title = '') {
-    return html`<select aria-label=${tr('מספר מצלמות')} data-wall-count-select title=${title || nothing} @change=${(e: Event) => { this.pickCount(parseCountId((e.target as HTMLSelectElement).value)); if (this.cameras) navigate('/live/wall'); }}>
-        ${this.cameras ? html`<option value="" selected disabled>${tr('נבחרו במפה')}</option>` : nothing}
-        ${this.pageOptions(total)}
-      </select>`;
-  }
-
-  private kioskKey(hint: string) {
-    return html`<button type="button" class="kiosk" data-open-kiosk aria-label=${tr('קיוסק')} title=${tr('פותח את הקיוסק בלשונית חדשה')} ?data-wall-key=${!!hint} data-hint=${hint || nothing} @click=${() => this.openKiosk()}><sw-icon name="expand" size=${hint ? 20 : 18}></sw-icon></button>`;
-  }
-
-  /** The phone's toolbar in the installation's mode (WALL-PHONE-TOOLBAR-2401, ui.wall_phone_bar): one row of icon keys (default) or the
-   * labelled controls. The cap note lives in the footer line on a phone (renderApi). */
-  private renderPhoneBar(api: boolean, total: number) {
-    return this.phoneBarMode === 'labels' ? this.renderPhoneBarLabels(api, total) : this.renderPhoneBarIcons(api, total);
-  }
-
-  /** "שתי שורות עם שמות מלאים": quality, camera count and columns as labelled controls (a 150 px basis each, so two rows at 390 px; the label
-   * fits, never an ellipsis), the recorder filter and the kiosk button - the toolbar as it was before 2.40.1. */
-  private renderPhoneBarLabels(api: boolean, total: number) {
-    return html`<div slot="actions" class="pbar" data-wall-phone-bar data-mode="labels">
-      <sw-field ?capsule=${this.capsuleField} dd-size=${this.tabsMode.ddSize} icon="camera">${this.qualityControl(tr('איכות הקיר במכשיר הזה (נשמרת בדפדפן)'))}</sw-field>
-      <sw-field ?capsule=${this.capsuleField} dd-size=${this.tabsMode.ddSize} icon="grid">${this.countControl(total)}</sw-field>
-      ${api ? this.columnsDropdown(true) : nothing}
-      ${api ? this.recorderSelect(true) : nothing}
-      ${api ? this.areaSelect(true) : nothing}
-      ${this.kioskKey('')}
-    </div>`;
-  }
-
-  /** One key: the icon, an optional short number, and the native select over the whole key (invisible; a tap opens the phone's picker). The
-   * select stays a child of sw-field, so it keeps the field's own focus treatment (no second ring); the key draws the ring (:focus-within). */
+  /** One phone key: the icon, an optional short number, and the native select over the whole key (invisible; a tap opens the phone's picker). */
   private iconKey(icon: IconName, hint: string, badge: string, control: unknown) {
     return html`<sw-field class="ikey" ?data-capsule=${this.capsuleField} dd-size=${this.tabsMode.ddSize} data-wall-key data-hint=${hint} title=${hint}><sw-icon name=${icon} size=${20} aria-hidden="true"></sw-icon>${badge ? html`<span class="kbadge" aria-hidden="true">${badge}</span>` : nothing}${control}</sw-field>`;
   }
 
-  /** "שורה אחת עם אייקונים" (the default): quality, camera count, columns, the recorder filter (two or more recorders) and the kiosk as one row
-   * of 44 px keys; each key's full name on a long press, as its tooltip and as its accessible name. */
-  private renderPhoneBarIcons(api: boolean, total: number) {
-    const quality = keyHint(tr('איכות'), this.stream === 'auto' ? tr('אוטו') : this.stream === 'sub' ? tr('רגילה') : tr('גבוהה'));
-    const { max, extraMax } = this.pageLimits;
-    const choice = pageChoiceId(this.perPage, total, max, extraMax);
-    const count = keyHint(tr('מספר מצלמות'), this.cameras ? tr('נבחרו במפה') : choice === COUNT_ALL_ID ? tr('כל המצלמות ({n})', { n: total }) : tr('{n} מצלמות', { n: choice }));
-    const recorder = keyHint(vt('videoCopy.recorder'), this.recorders.find((r) => r.id === this.recorderFilter)?.name ?? vt('videoCopy.recorderAll'));
-    const area = keyHint(tr('אזור'), this.floors.find((f) => f.id === this.areaFilter)?.name ?? tr('כל האזורים'));
-    return html`<div slot="actions" class="pbar" data-wall-phone-bar data-mode="icons"
-      @pointerdown=${this.onKeyPress} @pointermove=${this.onKeyMove} @pointerup=${this.onKeyRelease} @pointercancel=${this.onKeyRelease} @click=${this.onKeyClick} @contextmenu=${this.onKeyMenu}>
-      ${this.iconKey('aperture', quality, '', this.qualityControl(quality))}
-      ${this.iconKey('camera', count, countBadge(this.perPage, total, !!this.cameras), this.countControl(total, count))}
-      ${api ? this.columnsDropdown(true, true) : nothing}
-      ${api && this.recorders.length >= 2 && !this.explicit ? this.iconKey('layers', recorder, '', this.recorderControl(true, recorder)) : nothing}
-      ${api && this.floors.length >= 2 && !this.explicit ? this.iconKey('map', area, '', this.areaControl(true, area)) : nothing}
-      ${this.kioskKey(tr('קיוסק: פותח את הקיוסק בלשונית חדשה'))}
-      ${this.keyHintText ? html`<div class="khint" role="status" data-wall-key-hint>${this.keyHintText}</div>` : nothing}
-    </div>`;
+  /** CAMWALL-REDESIGN-2630: the phone's toolbar - the area (a key with the phone's picker), the density, the search key, tiles / list and
+   * "עוד" in one row (ui.wall_phone_bar `icons`, the default), or the same controls with their full labels (`labels`). */
+  private renderPhoneBar(api: boolean, total: number) {
+    const labels = this.phoneBarMode === 'labels';
+    const areaName = this.areaItems().find((i) => i.id === this.areaValue)?.label ?? tr('כל הבניין');
+    const area = keyHint(tr('אזור'), areaName);
+    const densityId = this.densityValue(total);
+    const count = keyHint(tr('מספר מצלמות'), densityId === 'all' ? tr('כל המצלמות ({n})', { n: total }) : tr('{n} מצלמות', { n: densityId || this.perPage }));
+    const showArea = api && this.treeAvailable;
+    const showDensity = !this.cameras && !this.listView && this.mode === 'grid' && densityKeys(total, this.layoutMax).length > 1;
+    const searchable = api && ((this.cams ? wallCameras(this.cams).length : 0) >= SEARCH_FROM || !!this.query);
+    const searchOn = this.searchOpen || !!this.query;
+    return html`<div slot="actions" class="pbar" data-wall-phone-bar data-mode=${labels ? 'labels' : 'icons'}
+        @pointerdown=${this.onKeyPress} @pointermove=${this.onKeyMove} @pointerup=${this.onKeyRelease} @pointercancel=${this.onKeyRelease} @click=${this.onKeyClick} @contextmenu=${this.onKeyMenu}>
+        ${showArea ? (labels ? html`<sw-field ?capsule=${this.capsuleField} dd-size=${this.tabsMode.ddSize} icon="layers">${this.areaSelectEl(area)}</sw-field>` : this.iconKey('layers', area, '', this.areaSelectEl(area))) : nothing}
+        ${showDensity ? (labels ? html`<sw-field ?capsule=${this.capsuleField} dd-size=${this.tabsMode.ddSize} icon="grid">${this.densitySelect(total, count)}</sw-field>` : this.iconKey('grid', count, countBadge(this.savedView ? this.perPage : densityPageSize(this.perPage, total, this.layoutMax), total, !!this.cameras), this.densitySelect(total, count))) : nothing}
+        ${searchable ? this.key('search', 'search', tr('חיפוש מצלמה'), searchOn, () => (this.searchOpen = !searchOn), false) : nothing}
+        ${api ? nothing : (() => {
+          const hint = keyHint(tr('תצוגה'), VIEWS.find((v) => v.id === this.view)?.label ?? '');
+          return labels ? html`<sw-field ?capsule=${this.capsuleField} dd-size=${this.tabsMode.ddSize} icon="grid">${this.demoViewSelect(hint)}</sw-field>` : this.iconKey('grid', hint, '', this.demoViewSelect(hint));
+        })()}
+        <span class="sp"></span>
+        ${api ? this.viewSeg(false, true) : nothing}
+        ${this.moreKey(false)}
+        ${this.keyHintText ? html`<div class="khint" role="status" data-wall-key-hint>${this.keyHintText}</div>` : nothing}
+      </div>
+      ${searchable && searchOn ? html`<div slot="actions" class="pbar2">${this.searchField(SEARCH_FROM, false)}</div>` : nothing}`;
   }
 
   render() {
@@ -1881,35 +2728,51 @@ export class LiveWall extends LitElement {
     const body = api ? this.renderApi() : this.renderDemo(); // first: it works out the budget note and the pager the toolbar shows
     // CAMWALL-SCALE-2590: the full-wall mode - the grid alone over the window, a small floating bar for the pages and the way back
     if (this.full) return html`<div class="full" data-wall-full>${body}${this.renderFullBar()}</div>${this.renderSettingsDialog()}`;
-    // CAMWALL-SCALE-2590 (owner 08.12, "the toolbar eats a quarter of the screen"): ONE slim row on a desktop - the pager, the layout and
-    // the columns as compact dropdowns (the row of 16 number keys is gone), quality, recorder, the full-wall key and the kiosk key; the
-    // live-budget note moved to the footer line; no subheading (the count is in the pager and the footer)
-    // CAMWALL-ONE-ROW-2600 (owner 09.12, "all of them in one row"): the controls share the TITLE's row (sw-page actions-inline), compact
-    // (the small dropdown size, 38 px), in the reading order recorder / area, cameras a page (+ the pager), columns, quality, the search,
-    // the two keys; with too little room they wrap among themselves, the search shrinking first. The phone's bar is unchanged.
+    // CAMWALL-REDESIGN-2630 (owner, 10.12): the toolbar is ONE row under the title (sw-page `actions-stack`, the header order of 2.62.1) -
+    // the area (a key that opens the side tree, and the area dropdown), the density keys, the pager, the search, the focus key, tiles /
+    // list, "עוד" and the full wall. The phone: one row of keys, the pager under the tiles.
     const phone = this.phone.matches;
     return html`
-      <sw-page heading=${tr('כל המצלמות')} subheading=${api ? '' : `${tr('{n} מצלמות', { n: total })} · ${tr('תצוגה: {view}', { view: VIEWS.find((v) => v.id === this.view)?.label ?? '' })} · ${tr('נתוני הדגמה')}`} wide ?actions-inline=${!phone} data-wall-head>
+      <sw-page heading=${tr('כל המצלמות')} subheading=${api ? '' : `${tr('{n} מצלמות', { n: total })} · ${tr('תצוגה: {view}', { view: VIEWS.find((v) => v.id === this.view)?.label ?? '' })} · ${tr('נתוני הדגמה')}`} wide ?actions-inline=${!phone} ?actions-stack=${!phone} data-wall-head data-wall-mode=${this.mode} ?data-wall-list=${this.listView}>
         ${phone ? this.renderPhoneBar(api, total) : this.renderDeskBar(api, total)}
         ${body}
         ${this.renderSettingsDialog()}
+        ${this.renderMenu(api)}
       </sw-page>
     `;
   }
 
-  /** CAMWALL-ONE-ROW-2600: the desktop / tablet toolbar - the same controls as before, in the reading order, at the compact size. */
+  /** CAMWALL-REDESIGN-2630: the desktop / tablet toolbar, in the reading order. */
   private renderDeskBar(api: boolean, total: number) {
+    if (!api) {
+      return html`
+        <sw-field slot="actions" class="tb" ?capsule=${this.capsuleField} dd-size=${DESK_DD_SIZE} icon="grid">${this.demoViewSelect('')}</sw-field>
+        ${this.moreKey()}
+        ${this.key('full', 'fit', tr('קיר מלא'), null, () => this.setFull(true))}
+      `;
+    }
+    const mode = this.mode;
+    const folded = this.treeAvailable && !this.treeShown;
     return html`
-      ${api ? this.recorderSelect(false) : nothing}
-      ${api ? this.areaSelect(false) : nothing}
-      ${this.countDropdown(total)}
+      ${folded && this.treeSetting && window.innerWidth >= WIDE_MIN ? html`<button slot="actions" type="button" class="tbkey" data-wall-tree-open aria-pressed="false" aria-label=${tr('עץ האזורים')} title=${tr('עץ האזורים')} @click=${() => this.setTreeOpen(true)}><sw-icon name="building" size=${18}></sw-icon></button>` : nothing}
+      ${folded ? this.areaDropdown() : nothing}
+      ${this.densityControl(total)}
       ${this.renderPager('toolbar')}
-      ${api ? nothing : html`<sw-field slot="actions" class="tb" ?capsule=${this.capsuleField} dd-size=${DESK_DD_SIZE} icon="grid"><select aria-label=${tr('תצוגה')} @change=${(e: Event) => (this.view = (e.target as HTMLSelectElement).value)}>${VIEWS.map((v) => html`<option value=${v.id} ?selected=${v.id === this.view}>${v.label}</option>`)}</select></sw-field>`}
-      ${api ? this.columnsDropdown(false) : nothing}
-      <sw-field slot="actions" class="tb" ?capsule=${this.capsuleField} dd-size=${DESK_DD_SIZE} icon="camera"><select aria-label=${tr('איכות')} data-wall-quality title=${tr('איכות הקיר במכשיר הזה (נשמרת בדפדפן)')} @change=${(e: Event) => this.setQuality((e.target as HTMLSelectElement).value)}><option value="auto" ?selected=${this.stream === 'auto'}>${tr('איכות: אוטו ({q})', { q: this.stream === 'auto' ? (this.wallProfile() === 'sub' ? tr('רגילה') : tr('גבוהה')) : this.defaultProfile() === 'sub' ? tr('רגילה') : tr('גבוהה') })}</option>${(['sub', 'main'] as const).map((p) => html`<option value=${p} ?selected=${this.stream === p}>${tr('איכות: {q}', { q: p === 'sub' ? tr('רגילה') : tr('גבוהה') })}</option>`)}</select></sw-field>
-      ${api ? this.searchField(this.cams ? wallCameras(this.cams).length : 0) : nothing}
+      ${this.searchField(this.cams ? wallCameras(this.cams).length : 0)}
+      ${this.cameras ? nothing : html`<button slot="actions" type="button" class="tbkey" data-wall-focus-key aria-pressed=${String(mode === 'focus')} aria-label=${tr('מצב מוקד')} title=${mode === 'focus' ? tr('חזרה לרשת') : tr('מצב מוקד: מצלמה אחת גדולה, השאר סביבה ולוח האירועים בצד')} @click=${() => this.setMode(mode === 'focus' ? 'grid' : 'focus')}><sw-icon name="target" size=${18}></sw-icon></button>`}
+      ${mode === 'focus' && !this.listView && this.eventsAllowed ? html`<button slot="actions" type="button" class="tbkey" data-wall-events-key aria-pressed=${String(this.evOpen)} aria-label=${tr('לוח האירועים')} title=${tr('לוח האירועים')} @click=${() => this.toggleEvents()}><sw-icon name="bell" size=${18}></sw-icon></button>` : nothing}
+      ${this.viewSeg(true, window.innerWidth < 1700)}
+      ${this.moreKey()}
       <button slot="actions" type="button" class="tbkey" data-wall-full-open aria-label=${tr('קיר מלא')} title=${tr('קיר מלא: בלי סרגל, האריחים על כל המסך (יציאה: Esc)')} @click=${() => this.setFull(true)}><sw-icon name="fit" size=${18}></sw-icon></button>
-      <button slot="actions" type="button" class="tbkey" data-open-kiosk aria-label=${tr('קיוסק')} title=${tr('פותח את הקיוסק בלשונית חדשה')} @click=${() => this.openKiosk()}><sw-icon name="expand" size=${18}></sw-icon></button>
     `;
   }
 }
+
+const streamable = (c: Camera) => c.status !== 'offline' && c.can_view_live !== false;
+const isStill = (c: Camera) => c.live_kind === 'still'; // NN5-F1B: a refreshing snapshot, never a stream, never counted in the live budget
+/** CAMWALL-REDESIGN-2630: below this window width the toolbar's one row is tight (a laptop, a tablet): the pager says "2 / 5", the "all" key
+ * has no count (both are in the key's title), the keys sit a little closer */
+const NARROW_BAR = 1280;
+/** CAMWALL-REDESIGN-2630: a phone row of the wall's grid never gets shorter than this (else the page scrolls, as before) */
+const PHONE_ROW_MIN = 48;
+const clampPage = (page: number, pages: number): number => (pages > 0 ? ((page % pages) + pages) % pages : 0);

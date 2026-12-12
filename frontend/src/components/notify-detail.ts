@@ -11,9 +11,11 @@ import { nIcon } from './notify-icons';
 import { ticketsEnabled } from '../tickets/gate';
 import { notifyControls } from './notify-css';
 import { detailDelivery, iconOf, placeText, severityText, whereText } from './notify-logic';
+import { pushHelpOfNotification } from './recorder-alert-link-logic';
 import { tr } from '../i18n/msg/components';
 
-export type DetailAction = 'open' | 'ack' | 'snooze' | 'snooze_morning' | 'door';
+/** push_help: RECORDER-ALERT-LINK-2630 - "איך מגדירים?" on the "no events from the recorder" row (the centre opens the steps in place). */
+export type DetailAction = 'open' | 'ack' | 'snooze' | 'snooze_morning' | 'door' | 'push_help';
 
 /**
  * CR-018: the detail of one notification (the mockup's second level of the center): what / where / when, the state and severity tags, the snapshot
@@ -355,6 +357,7 @@ export class NotifyDetail extends LitElement {
         ${a.snooze ? html`<button type="button" class=${classMap({ btn: true, quiet: true, span2: !hasMain && !a.snoozeMorning })} data-detail-act="snooze" @click=${() => this.act('snooze')}>${nIcon('snooze')}${tr('השתק לשעה')}</button>` : nothing}
         ${a.snoozeMorning ? html`<button type="button" class="btn quiet" data-detail-act="snooze_morning" @click=${() => this.act('snooze_morning')}>${nIcon('moon')}${tr('עד הבוקר')}</button>` : nothing}
         ${door ? html`<button type="button" class="btn door span2" data-detail-act="door" @click=${() => this.act('door')}>${nIcon('doorOpen')}${tr('פתח דלת')}</button>` : nothing}
+        ${pushHelpOfNotification(n) ? html`<button type="button" class="btn span2" data-detail-act="push_help" aria-haspopup="dialog" @click=${() => this.act('push_help')}>${nIcon('settings')}${tr('איך מגדירים?')}</button>` : nothing}
       </div>
     </div>`;
   }

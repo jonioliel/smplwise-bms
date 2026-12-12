@@ -327,10 +327,32 @@ def _emit_inner(conn: sqlite3.Connection, signal: Signal) -> EmitResult:
     return _create(conn, signal, severity, policy, key, now)
 
 
+def _note_params(params: dict[str, Any]) -> dict[str, Any]:
+    """I18N-SYSNOTES-2630: a param that is a system note (smplwise/sysnote.py - a health or recorder text) is stored as its Hebrew string,
+    as before, with its key + params under `_i18n.keys`; notify_policy.render shows it in the reader's language."""
+    from ..i18n import Msg
+
+    if not any(isinstance(v, Msg) for v in params.values()):
+        return params
+    from .. import sysnote
+
+    over = params.get(policies.I18N_PARAM)
+    over = dict(over) if isinstance(over, dict) else {}
+    keys = dict(over.get("keys") or {}) if isinstance(over.get("keys"), dict) else {}
+    out: dict[str, Any] = {}
+    for k, v in params.items():
+        if isinstance(v, Msg):
+            keys[k] = sysnote.pack(v)
+            v = str.__str__(v)
+        out[k] = v
+    out[policies.I18N_PARAM] = {**over, "keys": keys}
+    return out
+
+
 def _create(conn: sqlite3.Connection, s: Signal, severity: str, policy: dict[str, Any], key: str, now: dt.datetime) -> EmitResult:
     nid = new_id()
     stamp = iso_utc(now)
-    params = dict(s.params)
+    params = _note_params(dict(s.params))
     place = s.place or params.get("place")
     area = s.area_id
     if s.subject_kind == "entity" and s.subject_id:
@@ -366,7 +388,7 @@ def _fold(conn: sqlite3.Connection, row: sqlite3.Row, s: Signal, severity: str, 
     stamp = iso_utc(now)
     nid = row["id"]
     count = row["count"] + 1
-    params = {**json.loads(row["params_json"] or "{}"), **s.params}
+    params = _note_params({**json.loads(row["params_json"] or "{}"), **s.params})
     if s.place:
         params["place"] = s.place
     title, body = policies.render(s.source, params)
@@ -474,7 +496,20 @@ def serialize(conn: sqlite3.Connection, row: sqlite3.Row, principal: Principal, 
             out["digest"] = localize_for(conn, principal, notify_matrix.detail_for(conn, principal, n["params"]))
         except Exception:  # noqa: BLE001 - the row itself still reads
             log.warning("digest detail failed for %s", n["id"], exc_info=True)
+    if n["source"] == "system.health" and n["subject_id"] == "nvr_push":
+        out["push_help"] = _push_help(conn, n["link"])
     return out
+
+
+def _push_help(conn: sqlite3.Connection, link: str | None) -> dict[str, str]:
+    """RECORDER-ALERT-LINK-2630: the recorder of the "no events from the recorder" row - the one its link names (rows made since this
+    change link to the push-setup steps of their recorder), else the first recorder (an older row's link names none; the `nvr_push`
+    item always concerns the first recorder, health_report._recorder_items). Its saved name, read now."""
+    from ..recorder_scope import PRIMARY
+    from .health_levels import push_help_recorder, recorder_name
+
+    rid = push_help_recorder(link) or PRIMARY
+    return {"recorder_id": rid, "name": recorder_name(conn, rid)}
 
 
 def _in_reader_language(conn: sqlite3.Connection, principal: Principal, n: dict[str, Any], out: dict[str, Any]) -> None:

@@ -118,7 +118,7 @@ const he = {
   src_feed: 'הורדה ממקור העדכונים',
   done_download: 'החבילה הורדה ונשמרה',
   feedTitle: 'מקור עדכונים',
-  feedLead: 'המערכת מורידה בעצמה חבילות WisKey חתומות ממקור העדכונים, בודקת אותן ושומרת אותן. ההתקנה נשארת בלחיצה שלך, עם גיבוי וחזרה.',
+  feedLead: 'המערכת מורידה בעצמה חבילות WisKey חתומות משירות ההורדות, בודקת אותן ומתקינה אותן בלחיצה אחת, עם גיבוי וחזרה.',
   fs_running: 'בודק עכשיו…',
   fs_not_configured: 'לא הוגדר',
   fs_off: 'בדיקה אוטומטית כבויה',
@@ -135,11 +135,12 @@ const he = {
   feedSettings: 'הגדרות המקור',
   feedSettingsClose: 'סגירת ההגדרות',
   fUrl: 'כתובת המקור',
-  fUrlHint: 'כתובת https מלאה. מעבר לשרת אחר מוחק את מפתח הרישיון השמור.',
-  fLicense: 'מפתח רישיון של האתר',
+  fUrlHint: 'כתובת https מלאה. מעבר לשרת אחר מוחק את מפתח ההורדה השמור.',
+  fUrlDefault: 'בשימוש: כתובת ברירת המחדל של שירות ההורדות. אין צורך להזין כתובת.',
+  fLicense: 'מפתח ההורדה של האתר',
   fLicenseSet: 'מוגדר, מסתיים ב־{last4}. השארת השדה ריק לא משנה אותו.',
   fLicenseSetShort: 'מוגדר. השארת השדה ריק לא משנה אותו.',
-  fLicenseUnset: 'לא הוגדר מפתח רישיון',
+  fLicenseUnset: 'לא הוגדר מפתח הורדה',
   fLicenseUnreadable: 'המפתח השמור אינו קריא. יש להזין אותו מחדש.',
   fClearLicense: 'מחיקת המפתח',
   fChannelLabOnly: 'ערוץ המעבדה זמין רק באתר שמסומן כמעבדה',
@@ -149,7 +150,7 @@ const he = {
   intervalHour: 'כל שעה',
   fAutoDownload: 'הורדה אוטומטית של גרסה חדשה',
   fAutoInstall: 'התקנה אוטומטית',
-  fAutoInstallHint: 'מומלץ להשאיר כבוי: ההתקנה נשארת בלחיצה, עם גיבוי וחזרה. כשמופעל, רק גרסה מותקנת משודרגת, ונדרשת הפעלה מחדש של תשתית המערכת.',
+  fAutoInstallHint: 'כבוי כברירת מחדל: ההתקנה נשארת בלחיצה אחת. כשמופעל, רק גרסה יציבה משדרגת גרסה מותקנת, עם גיבוי, ונדרשת הפעלה מחדש של תשתית המערכת.',
   save: 'שמירה',
   saved: 'ההגדרות נשמרו',
   urlInvalid: 'כתובת https מלאה בלבד, בלי שם משתמש, פרמטרים או עוגן',
@@ -167,10 +168,10 @@ const he = {
   fd_available: 'יש גרסה חדשה להורדה',
   fd_downloaded: 'גרסה חדשה הורדה ומוכנה להתקנה',
   fd_installed: 'גרסה חדשה הורדה והותקנה',
-  fe_not_configured: 'לא הוגדרו כתובת ומפתח רישיון',
-  fe_license_unreadable: 'מפתח הרישיון השמור אינו קריא',
-  fe_license_invalid: 'מפתח הרישיון נדחה: פג תוקפו או שאינו מוכר',
-  fe_license_forbidden: 'הרישיון אינו מתיר את הערוץ הזה',
+  fe_not_configured: 'לא הוגדרו כתובת ומפתח הורדה',
+  fe_license_unreadable: 'מפתח ההורדה השמור אינו קריא',
+  fe_license_invalid: 'מפתח ההורדה נדחה: הוא אינו מוכר או שבוטל',
+  fe_license_forbidden: 'מפתח ההורדה אינו מתיר את הערוץ הזה',
   fe_channel_not_found: 'הערוץ לא נמצא במקור',
   fe_feed_unavailable: 'המקור אינו זמין כרגע. ננסה שוב בעוד שעה',
   fe_feed_offline: 'אין חיבור למקור. ננסה שוב בעוד שעה',
@@ -196,12 +197,35 @@ const he = {
   fe_too_large: 'החבילה ברשימה גדולה מהמותר',
   fe_wrong_channel: 'חבילת מעבדה ברשימה של אתר לקוח',
   fe_feed_url_refused: 'כתובת המקור מפנה לכתובת פנימית, מקומית או שמורה. ההורדה נחסמה',
+  // WISKEY-ONECLICK-2630: "install the latest" - the simple panel (the site's key is a download key, not a licence)
+  fe_no_package: 'שירות ההורדות אינו מציע כרגע גרסה לאתר הזה',
+  fe_needs_newer_arx: 'הגרסה החדשה דורשת גרסת מערכת חדשה יותר. יש לעדכן את המערכת תחילה',
+  fe_install_refused: 'ההתקנה לא בוצעה והגרסה הקודמת נשארה כפי שהייתה. הפרטים בכרטיס הגרסה',
+  ocTitle: 'התקנה בלחיצה',
+  oc_working: 'מוריד, בודק ומתקין…',
+  oc_needs_source: 'עוד לא הוגדרה כתובת של שירות ההורדות',
+  oc_needs_key: 'חסר מפתח ההורדה של האתר',
+  oc_no_target: 'תיקיית ההגדרות של תשתית המערכת אינה זמינה, ולכן אי אפשר להתקין מכאן',
+  oc_restart_needed: 'WisKey {installed} הותקן. הוא ייטען אחרי הפעלה מחדש של תשתית המערכת',
+  oc_not_installed: 'WisKey עוד לא מותקן',
+  oc_update_available: 'מותקן {installed}. גרסה {version} זמינה',
+  oc_up_to_date: 'WisKey {installed} מותקן ומעודכן',
+  oc_not_checked: 'WisKey {installed} מותקן. עוד לא נבדק אם יש גרסה חדשה',
+  oc_problem: 'הפעולה האחרונה לא הצליחה',
+  ocInstall: 'התקנת WisKey',
+  ocUpdate: 'בדיקה ועדכון',
+  ocUpdateTo: 'עדכון ל־{version}',
+  ocRetry: 'ניסיון נוסף',
+  ocKeyHint: 'המפתח שנמסר עבור האתר הזה. הוא נשמר מוצפן ואינו מוצג שוב.',
+  ocSaveInstall: 'שמירה והתקנה',
+  ocNote: 'החבילה נבדקת לפני ההתקנה (חתימה, קבצים, התאמה לגרסת המערכת), והגרסה הקודמת נשמרת כגיבוי.',
+  ocOpenSettings: 'הגדרת הכתובת',
   code_feed_busy: 'בדיקה של מקור העדכונים כבר רצה',
   code_feed_url_invalid: 'כתובת https מלאה בלבד, בלי שם משתמש, פרמטרים או עוגן',
   code_feed_url_refused: 'הכתובת מפנה לכתובת פנימית, מקומית או שמורה. מותרת רק כתובת אינטרנט ציבורית',
   code_feed_url_unresolved: 'לא ניתן לאתר את שם השרת. יש לבדוק את הכתובת',
-  code_license_invalid_format: 'מפתח הרישיון אינו בפורמט תקין',
-  code_license_store_failed: 'שמירת מפתח הרישיון נכשלה',
+  code_license_invalid_format: 'מפתח ההורדה אינו בפורמט תקין',
+  code_license_store_failed: 'שמירת מפתח ההורדה נכשלה',
   code_channel_invalid: 'ערוץ העדכונים אינו מוכר',
   code_channel_needs_lab_site: 'ערוץ המעבדה זמין רק באתר שמסומן כמעבדה',
   code_interval_invalid: 'מרווח הבדיקה אינו תקין',
@@ -223,12 +247,12 @@ export function wpt(key: Key, vars?: Record<string, string | number>, lang: WpLa
 }
 
 /** A word for a closed key family (`int_`, `ch_`, `src_`, `ref_`, `done_`, `code_`, `f_`; the updates source: `fs_` state, `fe_` error,
- * `fd_` outcome, `st_` offered-version status), or null when the code has none. */
-type WpFamily ='int_' | 'ch_' | 'src_' | 'ref_' | 'done_' | 'code_' | 'f_' | 'fs_' | 'fe_' | 'fd_' | 'st_';
-export function wptOf(prefix: WpFamily, code: string | null | undefined, lang: WpLang = wpLang()): string | null {
+ * `fd_` outcome, `st_` offered-version status, `oc_` one-click state), or null when the code has none. */
+type WpFamily ='int_' | 'ch_' | 'src_' | 'ref_' | 'done_' | 'code_' | 'f_' | 'fs_' | 'fe_' | 'fd_' | 'st_' | 'oc_';
+export function wptOf(prefix: WpFamily, code: string | null | undefined, lang: WpLang = wpLang(), vars?: Record<string, string | number>): string | null {
   if (!code) return null;
   const k = `${prefix}${code}`;
-  return k in he ? wpt(k as Key, undefined, lang) : null;
+  return k in he ? wpt(k as Key, vars, lang) : null;
 }
 
 /** WISKEY-FEED-2600: every key and both tables, for the panel's completeness spec (unit-wiskey-feed-2600). */

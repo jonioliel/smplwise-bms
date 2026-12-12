@@ -6,8 +6,8 @@ import '../components/sw-icon';
 import { toggled } from '../components/sw-toggle';
 import { describeError } from '../api/client';
 import {
-  checkFeed, downloadFeed, feedChanges, feedTone, feedUrlOk, getFeed, intervalChoices, licenseNote, licenseOk, megabytes, offeredRows, packageRefusal,
-  putFeed, readyRows, refusalCode, type FeedEntry, type FeedView, type PackageRow, type PackageView,
+  checkFeed, downloadFeed, feedChanges, feedTone, feedUrlOk, getFeed, installLatest, intervalChoices, licenseNote, licenseOk, megabytes, offeredRows,
+  oneClickButton, oneClickTone, packageRefusal, putFeed, readyRows, refusalCode, type FeedEntry, type FeedView, type PackageRow, type PackageView,
 } from '../api/wiskey-package';
 import { dayTimeText } from '../api/day-format';
 import { ltrIsolate } from '../i18n/bidi';
@@ -36,6 +36,9 @@ function when(iso: string | null | undefined): string {
  * source, the last and the next check, the last error in Hebrew, "check now", the packages it downloaded that wait for the install
  * click, the versions it offers (a download button when automatic download is off) and the source's settings. The license key is
  * write-only: the form shows "set, ending in 1234" and an empty field keeps it. The server checks and decides everything.
+ * WISKEY-ONECLICK-2630: on top, the one-click line - the server's one state (`one_click`) in words and ONE button: "install WisKey" /
+ * "update to X" (the server downloads, verifies and installs; nothing is called installed before the files on disk say so). While the
+ * site's download key is missing, the line carries the key field and "save and install".
  * Events: `wp-feed-changed` (a run stored a package: the card reloads its list), `wp-feed-install` ({version}: the card's own install
  * dialog, with its backup and confirmation).
  */
@@ -52,6 +55,7 @@ export class SystemSecurityWiskeyFeed extends LitElement {
   @state() private formError = '';
   @state() private notice = '';
   @state() private error = '';
+  @state() private key = '';
   private timer: ReturnType<typeof setTimeout> | undefined;
 
   static styles = [
@@ -83,8 +87,14 @@ export class SystemSecurityWiskeyFeed extends LitElement {
       .form .note { margin: var(--sw-s-1) 0 0; color: var(--sw-text-3); font-size: var(--sw-fs-xs); }
       .sw-line { display: flex; gap: var(--sw-s-2); align-items: center; font-size: var(--sw-fs-sm); color: var(--sw-text); }
       .foot { display: flex; gap: var(--sw-s-2); justify-content: flex-end; flex-wrap: wrap; }
+      .oc { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sw-s-2) var(--sw-s-3h); align-items: center; margin-block-start: var(--sw-s-3); padding: var(--sw-s-3); border: thin solid var(--sw-border); border-radius: var(--sw-r-md, var(--sw-s-2)); }
+      .oc .oc-t { margin: 0; display: flex; gap: var(--sw-s-2); align-items: center; flex-wrap: wrap; color: var(--sw-heading); font-size: var(--sw-fs-md); font-weight: var(--sw-fw-bold); }
+      .oc .wide { grid-column: 1 / -1; }
+      .oc .oc-key { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sw-s-2) var(--sw-s-3h); align-items: end; }
+      .oc .oc-key input { inline-size: 100%; box-sizing: border-box; }
+      .oc .note { margin: 0; color: var(--sw-text-3); font-size: var(--sw-fs-xs); }
       @media (max-width: 47.9375em) {
-        .facts, .form { grid-template-columns: minmax(0, 1fr); }
+        .facts, .form, .oc, .oc .oc-key { grid-template-columns: minmax(0, 1fr); }
         .row { grid-template-columns: minmax(0, 1fr); }
       }
     `,
@@ -150,10 +160,47 @@ export class SystemSecurityWiskeyFeed extends LitElement {
     }
   }
 
+  /** WISKEY-ONECLICK-2630: the site's key typed into the one-click line: saved first (write-only), then the same one click. */
+  private async saveKeyAndInstall(): Promise<void> {
+    const key = this.key.trim();
+    if (!licenseOk(key)) {
+      this.error = wpt('licenseInvalid');
+      return;
+    }
+    await this.run(async () => {
+      await putFeed({ license: key });
+      this.key = '';
+      return installLatest();
+    });
+  }
+
+  private oneClick(v: FeedView) {
+    const o = v.one_click;
+    const dis = !this.editable || this.busy || v.running;
+    const button = oneClickButton(o);
+    const vars = { installed: o.installed_version ?? '', version: o.target_version ?? '' };
+    return html`<div class="oc" data-wf-oneclick data-state=${o.state}>
+      <p class="oc-t"><span>${wpt('ocTitle')}</span>
+        <span class="pill" data-tone=${oneClickTone(o)} data-wf-oneclick-state=${o.state}>${wptOf('oc_', o.state, undefined, vars) ?? o.state}</span></p>
+      ${button ? html`<sw-button variant="primary" size="sm" icon="download" data-wf-oneclick-run ?disabled=${dis}
+        @click=${() => void this.run(installLatest)}>${wpt(button, vars)}</sw-button>` : html`<span></span>`}
+      ${o.state === 'problem' && o.problem_code ? html`<p class="err-line wide" role="alert" data-wf-oneclick-problem=${o.problem_code}>${
+        wptOf('fe_', o.problem_code) ?? wptOf('st_', o.problem_code) ?? o.problem_code}</p>` : nothing}
+      ${o.state === 'needs_key' && this.editable ? html`<div class="oc-key wide">
+        <sw-field label=${wpt('fLicense')} hint=${wpt('ocKeyHint')}><input type="password" dir="ltr" autocomplete="new-password" spellcheck="false"
+          data-wf-oneclick-key .value=${this.key} @input=${(e: Event) => { this.key = (e.target as HTMLInputElement).value; }} /></sw-field>
+        <sw-button variant="primary" data-wf-oneclick-save ?disabled=${dis || !this.key.trim()} @click=${() => void this.saveKeyAndInstall()}>${wpt('ocSaveInstall')}</sw-button>
+      </div>` : nothing}
+      ${o.state === 'needs_source' && this.editable && !this.editing ? html`<div class="wide"><sw-button size="sm" variant="secondary" data-wf-oneclick-settings
+        ?disabled=${this.busy} @click=${() => this.openForm()}>${wpt('ocOpenSettings')}</sw-button></div>` : nothing}
+      <p class="note wide">${wpt('ocNote')}</p>
+    </div>`;
+  }
+
   private openForm(): void {
     const v = this.feed;
     if (!v) return;
-    this.form = { url: v.url ?? '', license: '', channel: v.channel === 'lab' ? 'lab' : 'stable', interval_h: v.interval_h,
+    this.form = { url: v.url_default ? '' : v.url ?? '', license: '', channel: v.channel === 'lab' ? 'lab' : 'stable', interval_h: v.interval_h,
       auto_download: v.auto_download, auto_install: v.auto_install };
     this.formError = '';
     this.editing = true;
@@ -239,7 +286,7 @@ export class SystemSecurityWiskeyFeed extends LitElement {
     if (!this.editing || !f) return nothing;
     const lic = wpt(licenseNote(v), { last4: v.license_last4 ?? '' });
     return html`<div class="form" data-wf-form>
-      <sw-field class="wide" label=${wpt('fUrl')} hint=${wpt('fUrlHint')}><input type="url" dir="ltr" inputmode="url" autocomplete="off" spellcheck="false"
+      <sw-field class="wide" label=${wpt('fUrl')} hint=${v.url_default ? wpt('fUrlDefault') : wpt('fUrlHint')}><input type="url" dir="ltr" inputmode="url" autocomplete="off" spellcheck="false"
         data-wf-url .value=${f.url} @input=${(e: Event) => this.editForm({ url: (e.target as HTMLInputElement).value })} /></sw-field>
       <div class="wide"><sw-field label=${wpt('fLicense')}><input type="password" dir="ltr" autocomplete="new-password" spellcheck="false"
         data-wf-license .value=${f.license} @input=${(e: Event) => this.editForm({ license: (e.target as HTMLInputElement).value })} /></sw-field>
@@ -283,6 +330,7 @@ export class SystemSecurityWiskeyFeed extends LitElement {
           @click=${() => this.toggleForm()}>${wpt(this.editing ? 'feedSettingsClose' : 'feedSettings')}</sw-button>` : nothing}
       </div>
       <p class="x">${wpt('feedLead')}</p>
+      ${this.oneClick(v)}
       ${this.facts(v)}
       ${this.error ? html`<p class="err-line" role="alert" data-wf-run-error>${this.error}</p>` : nothing}
       ${this.notice && !this.error ? html`<p class="ok-line" role="status" data-wf-notice>${this.notice}</p>` : nothing}

@@ -43,7 +43,9 @@ def release(request: Request, station_id: str, principal: Principal = Depends(_d
     lock, offline, a relay it does not have, no permission for that relay, a missing confirmation, or a release of the same
     relay not yet resolved (409 `intercom_release_in_progress`). Anything that then does not complete is an error whose
     `details.outcome` says whether the command was not sent, refused, or has an unknown outcome. Reply: `{state,
-    configured, last_error, fetched_at, release, sync, note, command_id, door_request_id}`."""
+    configured, last_error, fetched_at, release, sync, note, command_id, door_request_id}`. AKUVOX-UNLOCK-2621: `release.outcome` and
+    `release.verification` (present only when the station's answer carried them - an Akuvox station) and WisKey's Akuvox pre-send
+    refusals (409, outcome `refused`, nothing sent: intercom_sync.RELEASE_REFUSALS)."""
     act = _Action(request, conn, principal, "intercom.release", station_id)
     body: ReleaseBody = _parse(act, ReleaseBody, raw)
     not_after = _envelope(act, body)
@@ -60,7 +62,10 @@ def release(request: Request, station_id: str, principal: Principal = Depends(_d
     if body.confirmed is not True:
         raise act.refuse(ApiError(409, "confirmation_required", "שחרור דלת דורש אישור מפורש."))
     reply = open_door(act, station_id, lock, entry_point, not_after, decision)
-    reply["note"] = "WisKey קיבל את הפקודה. זה אינו אישור שהדלת נפתחה בפועל."
+    if "state" in reply:  # the interim transport (`stations/test_unlock` through the feed): worded by what the station's answer says
+        reply["note"] = intercom_sync.release_note(reply.get("release"))  # AKUVOX-UNLOCK-2621: received / accepted / completed
+    else:  # the signed transport: the bridge acknowledged it
+        reply["note"] = "WisKey קיבל את הפקודה. זה אינו אישור שהדלת נפתחה בפועל."
     return reply
 
 
@@ -252,7 +257,7 @@ def open_from_tile(request: Request, principal: Principal, entity_id: str, actio
                 log.exception("door.open tile: the answer of %s could not be recorded", aid)
 
         try:
-            open_door(act, target.station_id, lock, "devices_tile", not_after, decision, before_attempt=pending_row)
+            reply = open_door(act, target.station_id, lock, "devices_tile", not_after, decision, before_attempt=pending_row)
         except ApiError as exc:
             outcome = exc.details.get("outcome")
             record("unknown" if outcome == "unknown" else "failed", exc.code)
@@ -261,4 +266,10 @@ def open_from_tile(request: Request, principal: Principal, entity_id: str, actio
     with db.connection(mode="read", label="door.open tile row") as r:
         out = ha_actions.action_row(r, aid)
     out["note"] = "נשלח. זה אינו אישור שהדלת נפתחה בפועל."
+    # DOOR-RESULT-2630: the release exactly as the door path read it (the release route's `release`: `accepted`, and for an Akuvox station
+    # `outcome` + `verification` - intercom_sync.project_release), so the tile / map / home card word it like the stations screen
+    # (frontend/src/api/door-result.ts). Not stored on the ha_actions row: a repeated click answered from the row above carries none.
+    release_answer = reply.get("release")
+    if isinstance(release_answer, dict):
+        out["release"] = release_answer
     return out

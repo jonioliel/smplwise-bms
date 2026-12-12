@@ -31,6 +31,7 @@ import { UPDATE_HREF, onUpdateState, refreshUpdateMarker, updateAvailable, resta
 import { openAlertsText } from './sw-user-menu';
 import { loadNavOrder, navOrder, onNavOrder, resetNavOrder, saveNavOrder } from './nav-order';
 import { findScreenEdit, onScreenEdits, screenEdits } from './screen-edit';
+import './add-camera'; // CAMWALL-REDESIGN-2630 (owner decision 1): "הוסף מצלמה" in the user menu, on every screen
 import { findScreenView, onScreenViews, screenViews } from './screen-view';
 import { loadNavSize, navCssVars, navDims, navSize, navSizeIsBuiltIn, onNavSize, setInstallationNavSize, type NavDims } from './nav-size';
 import { onPairChip, pairChip } from './tab-pair';
@@ -1516,13 +1517,16 @@ export class SwApp extends LitElement {
         inset: -6px;
       }
     }
-    /* Header dropdown placement (owner 2026-10-17; setting ui.dd_place, installation default + personal override, default 1). On a wide screen
+    /* Header dropdown placement (owner 2026-10-17; setting ui.dd_place, installation default + personal override, default 4 since
+       HEADER-ORDER-2620 - owner 10.12: the chips at the start edge, the page title right after them on the same row, the page's controls
+       row flush under it; it was 1). On a wide screen
        (>= 1100 px) the dropdown form of a tab group (the single chip of an area, or the two chips + alarm button of the pair) can share the
        page title's row instead of taking a row above it. The chrome row then collapses to zero height and its chips hang on the page's first
        row. data-dd-place is the EFFECTIVE placement, written by updated(): 1 own row (also below 1100 px and on the phone; for the areas in
        DD_PLACE_DECLINED; and when the measured layout still collides - fitDd; data-dd-fallback says which), 2 the far end of the row, clear of
-       the floating corner (--sw-dd-float-end, measured), 3 right after the title, in the first free gap of the title row (--sw-dd-title-offset,
-       measured by fitDd), 4 the start edge, before the title: the page header keeps --sw-lead-reserve free there (sw-page, styles/lead-reserve.ts).
+       the floating corner (--sw-dd-float-end, measured), 3 right after the title (--sw-dd-title-offset, measured by the header fit; the row under
+       the title when there is no room after it), 4 the start edge, before the title: the page header keeps --sw-lead-reserve free there (sw-page,
+       styles/lead-reserve.ts; a title with no room left on that row takes the own row - header-fit).
        data-dd-head = how many chips hang there. Everything is in logical properties: RTL puts the start on the right, LTR mirrors it. */
     @media (min-width: 1100px) {
       :host([data-design='a'][data-dd-head]:not([data-dd-place='1'])) .subnav[data-tabstyle='dropdown'],
@@ -1571,13 +1575,25 @@ export class SwApp extends LitElement {
       :host([data-design='a'][data-dd-head='2'][data-dd-place='2']) {
         --sw-float-reserve: var(--sw-dd-end, 520px);
       }
-      /* 3: right after the title: --sw-dd-title-offset is measured by fitDd (the title's far edge, or the first free gap past it, + a gap) */
+      /* 3: right after the title: --sw-dd-title-offset is measured by the header fit (shell/header-fit.ts: the title's far edge + a gap).
+         HEADER-ORDER-2620: when the title's row has no room right after the title, the chips take the row under the title, at its start
+         edge (--sw-dd-drop moves them down; the page keeps that row free, sw-page --sw-dd-under-room) - never further along the title row */
       :host([data-design='a'][data-dd-head][data-dd-place='3']) .subnav[data-tabstyle='dropdown'],
       :host([data-design='a'][data-dd-head][data-dd-place='3']) .tabpair:not(.single) {
         justify-content: flex-start;
         padding-inline: var(--sw-dd-title-offset, 360px) 84px;
       }
-      /* 4: the start edge: fixed-width chips, the page header leaves --sw-lead-reserve at its start */
+      :host([data-design='a'][data-dd-head][data-dd-place='3']) .subnav[data-tabstyle='dropdown'] sw-tabs,
+      :host([data-design='a'][data-dd-head][data-dd-place='3']) .tabpair > sw-tabs,
+      :host([data-design='a'][data-dd-head][data-dd-place='3']) .tabpair > sw-dropdown,
+      :host([data-design='a'][data-dd-head][data-dd-place='3']) .tabpair > a.alarmpin {
+        margin-block-start: var(--sw-dd-drop, 0);
+      }
+      /* 4: the start edge: fixed-width chips, the page header leaves --sw-lead-reserve at its start. HEADER-ORDER-2620: the reserve is the
+         chips' extent from the row's start (30 px + 190 px a chip + 12 px between them; the alarm button, data-dd-pin, 12 + 32 px more)
+         less 2 px: a page whose title block starts 14 px or more in from that edge (every skin's page padding, sw-page flush 16 px) keeps
+         at least DD_GAP (12 px) between the last chip and its title (26 px at the usual 28 px). A title that has no room on that row
+         beside them (it would wrap) sends the route to the own row (header-fit, data-dd-fallback="collision"). */
       :host([data-design='a'][data-dd-head][data-dd-place='4']) .subnav[data-tabstyle='dropdown'],
       :host([data-design='a'][data-dd-head][data-dd-place='4']) .tabpair:not(.single) {
         justify-content: flex-start;
@@ -1591,10 +1607,19 @@ export class SwApp extends LitElement {
         max-inline-size: 190px;
       }
       :host([data-design='a'][data-dd-head='1'][data-dd-place='4']) {
-        --sw-lead-reserve: calc(204px + var(--sw-lead-brand, 0px));
+        --sw-dd-lead-base: 218px;
       }
       :host([data-design='a'][data-dd-head='2'][data-dd-place='4']) {
-        --sw-lead-reserve: calc(440px + var(--sw-lead-brand, 0px));
+        --sw-dd-lead-base: 420px;
+      }
+      :host([data-design='a'][data-dd-head][data-dd-pin][data-dd-place='4']) {
+        --sw-dd-pin-w: 44px;
+      }
+      /* HEADER-ORDER-2620: and the title block of a page is at least as tall as the chips at its start (their measured height), so a
+         controls row that wraps under the title - flush at the start edge - starts below them, never beside or under them */
+      :host([data-design='a'][data-dd-head][data-dd-place='4']) {
+        --sw-lead-reserve: calc(var(--sw-dd-lead-base) + var(--sw-dd-pin-w, 0px) + var(--sw-lead-brand, 0px));
+        --sw-dd-lead-h: var(--sw-dd-chip-h, 0);
       }
       /* FOLLOWUPS-2610 (review 2600c L3): 3 keeps the chips' room after the title free on a page with its actions on the title's row
          (sw-page actions-inline): the chips' span and a gap each side, measured by header-fit (--sw-dd-span-room, written on this host;
@@ -2344,9 +2369,12 @@ export class SwApp extends LitElement {
       if (dd === null) this.removeAttribute('data-dd-head');
       else this.setAttribute('data-dd-head', dd);
     }
+    // HEADER-ORDER-2620: the pair's alarm button hangs beside the chips too - placement 4 keeps its room before the title
+    this.toggleAttribute('data-dd-pin', !!dd && !!this.renderRoot.querySelector('.tabpair:not(.single) > a.alarmpin'));
     const route = location.hash;
-    this.headerFit.enterRoute(route); // a collision or a title wait seen on the previous screen does not count here
     const asked = ddPlaceOf();
+    // a collision or a title wait seen on the previous screen does not count here; a title placement 4 squeezed here before: the own row
+    this.headerFit.enterRoute(route, asked);
     const declined = ddPlaceDeclined(areaOf(this.route) ?? '', route, asked); // the area's table + the screen's (dd-place-fit.ts)
     const place = declined || this.headerFit.collideRoute ? '1' : asked;
     const fallback = declined ? 'declared' : this.headerFit.collideRoute ? 'collision' : null;
@@ -3368,6 +3396,7 @@ export class SwApp extends LitElement {
             ${this.renderMe('bottom')}
           </nav>`}
       ${this.renderUserMenu()}
+      ${this.gated ? nothing : html`<sw-add-camera></sw-add-camera>`}
       <maint-close-prompt></maint-close-prompt>
     `;
   }

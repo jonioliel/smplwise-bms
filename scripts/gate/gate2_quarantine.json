@@ -1,6 +1,25 @@
 {
  "_comment": "Gate 2 managed quarantine (GATE2-295, docs/release/GATE_V2.md section 5). A quarantined test ALWAYS runs; when every FAIL of a gate-2 run matches an active entry, release_gate2.sh re-runs only those tests once on the same sha, and a second red is a real FAIL. Each entry: match (substring of the report item id), category (backend|preview|dev|pixel|fixture|visual|*; visual since T074: match a `screen / state / scheme / project` case id), ticket, owner, added, expires (at most 7 days after added; owner decision 30.10 night, ENTRY-CHECK-2310), reason (all required). An EXPIRED entry explains nothing: its test counts as a failure again, and every gate, nightly and entry-check report lists it. Edit with gate_quarantine.py add|remove|check (validated). Candidates: gate2_verdict.py propose. Entries are added by the lead with a ticket; the list starts empty on purpose.",
- "entries": [],
+ "entries": [
+  {
+   "match": "evidence-header-order-2620.spec.ts:432 [desktop] wall /live/wall 1100 ltr:",
+   "category": "*",
+   "ticket": "HEADER-ORDER-WARMUP-2631",
+   "owner": "lead",
+   "added": "2026-12-11",
+   "expires": "2026-12-18",
+   "reason": "frame-exact M3 check: red only on the Vite dev server (1 of 36 M3 cases; gates 2630r1 and 2630r2, 5 of 16 alone); production build 10/10, whole spec 140/140; the spec moved to the preview lane in 2630r2 (line 428 -> 432, any lane); a product look at the 2-frame title in 2.63.1"
+  },
+  {
+   "match": "pixel-home-next-2500.spec.ts:62 [desktop] pixel-stable: home next (wall notice board, wall settings) > wall notice board, all dark",
+   "category": "pixel",
+   "ticket": "PIXEL-NOTICE-DARK-2631",
+   "owner": "lead",
+   "added": "2026-12-12",
+   "expires": "2026-12-18",
+   "reason": "41 px against a 40 px limit only under pool load (gate 2630r3, pool and retry); 20/20 on the idle runner and green in the nightly of 12.12; UI sources identical to 2630r2, where it passed"
+  }
+ ],
  "history": [
   {
    "match": "[mobile] pixel: CR-036 S12",

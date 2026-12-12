@@ -1077,7 +1077,10 @@ export class SwHome extends LitElement implements P3Host {
     this.ovl = null;
     if (!d) return;
     void act.openDoor(d).then((o) => {
-      if (!o.ok) this.toast(o.note || tr('הדלת לא נפתחה.'));
+      // DOOR-RESULT-2630: a door opened through the door path (a WisKey door), or any door whose opening failed, reads as the stations
+      // screen's door - accepted / completed / received, amber when it is not known, the server's reason when refused; never "opened"
+      if (o.door) this.toast(`${d.name} · ${o.door.text}`, null, o.door.tone === 'warn' ? 'warn' : '');
+      else if (!o.ok) this.toast(o.note || tr('הדלת לא נפתחה.'), null, o.unknown ? 'warn' : '');
       else this.toast(d.kind === 'gate' ? tr('{name}: נשלחה פקודת פתיחה. השער ייסגר שוב מעצמו.', { name: d.name }) : tr('{name}: נשלחה פקודת פתיחה. הדלת תינעל שוב מעצמה.', { name: d.name }));
       this.scheduleRefresh(1500);
     });

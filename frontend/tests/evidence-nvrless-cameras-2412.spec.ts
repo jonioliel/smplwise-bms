@@ -345,7 +345,7 @@ test.describe('EVIDENCE-CAMERAS-2412', () => {
       await open(page, `/live/cameras/${cam.id}`);
       const screen = page.locator('sw-app live-camera');
       await expect(screen).toBeVisible({ timeout: 30000 });
-      await screen.locator('details[data-camera-settings] > summary').click();
+      await screen.locator('[data-camera-settings]').click();
       const acc = screen.locator('details[data-acc-source]');
       await expect(acc).toBeVisible({ timeout: 15000 });
       await acc.locator('summary').click();

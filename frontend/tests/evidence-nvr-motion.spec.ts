@@ -25,7 +25,7 @@ test.describe('NVR motion grid editor (SW A)', () => {
     // round 4 (2.6) collapsed everything below the video into "הגדרות מצלמה", each setting its own collapsed row
     // (round 10, 2026-09-26: this test predates that and looked for data-zones-loaded still visible on arrival)
     const openZones = async () => {
-      await screen.locator('[data-camera-settings] summary').first().click();
+      await screen.locator('[data-camera-settings]').click();
       await screen.locator('[data-acc-zones] summary').first().click();
     };
     await openZones();

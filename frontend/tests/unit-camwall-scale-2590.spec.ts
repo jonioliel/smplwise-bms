@@ -126,7 +126,7 @@ test('settings: numbers and strings clamp, junk falls back to the default', () =
 });
 
 test('page maximum: default 48, snapped down to a step of the wall ladder, 4 to 100', () => {
-  expect(wallLayoutMax(undefined)).toBe(48);
+  expect(wallLayoutMax(undefined)).toBe(100); // CAMWALL-REDESIGN-2630: the default is 100 (was 48)
   expect(wallLayoutMax('48')).toBe(48);
   expect(wallLayoutMax(50)).toBe(48);
   expect(wallLayoutMax(100)).toBe(100);

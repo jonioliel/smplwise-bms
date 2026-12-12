@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEFAULT_TARGETS, PERMS, iso, installCastMock, session, target, type CastMock, type CastMockOptions } from './cast-mocks';
+import { openCameraMore } from './helpers/camera-menu';
 
 // CR-028 (CAST1 UI): casting a camera to a screen, against the mocked wire contract of docs/changes/CR-028 section 12.5 (tests/cast-mocks.ts; invented
 // names, no device). The cast button next to the full-screen control, the picker (docked panel on a wide screen, list or sheet on the phone by ui.dd_phone),
@@ -38,6 +39,7 @@ async function openLive(page: Page, camera = 'cam-1') {
 
 const castButton = (page: Page) => live(page).locator('[data-cast-button]');
 const open = async (page: Page) => {
+  await openCameraMore(page);
   await castButton(page).click();
   await expect(picker(page).locator('[data-cast-list]')).toBeVisible();
 };
@@ -45,15 +47,16 @@ const rowOf = (page: Page, key: string) => picker(page).locator(`[data-cast-targ
 const startCalls = (m: CastMock) => m.calls.filter((c) => c.method === 'POST' && c.path === 'sessions');
 
 test.describe('live camera: the cast button and the picker', () => {
-  test('the button sits next to full screen, only for a caster with a screen to list; never a hint otherwise', async ({ page }) => {
+  test('the action sits in "עוד", only for a caster with a screen to list; never a hint otherwise', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await setup(page);
     await openLive(page);
+    // CAMWALL-REDESIGN-2630 (owner decision 15): the cast action is a row of "עוד", after "רענון תמונה"
+    await openCameraMore(page);
     await expect(castButton(page)).toBeVisible();
-    // next to the full-screen control, inside the same round group
-    const siblings = await live(page).locator('.round > button').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') ?? e.getAttribute('data-cast-button') ?? ''));
-    expect(siblings.indexOf('שדר למסך') - siblings.indexOf('מסך מלא')).toBe(1);
+    const rows = await live(page).locator('[data-camera-menu] [data-camera-menu-item]').evaluateAll((els) => els.map((e) => e.getAttribute('data-camera-menu-item')));
+    expect(rows.indexOf('cast') - rows.indexOf('refresh')).toBe(1);
     await shot(page, 'live-button');
     expect(errors).toEqual([]);
   });
@@ -63,6 +66,7 @@ test.describe('live camera: the cast button and the picker', () => {
     await setup(page, { perms: PERMS.viewer });
     await openLive(page);
     await expect(live(page).locator('[data-camera-settings]')).toBeVisible();
+    await openCameraMore(page);
     await expect(castButton(page)).toHaveCount(0);
     expect(await live(page).innerText()).not.toContain('שדר למסך');
   });
@@ -72,11 +76,13 @@ test.describe('live camera: the cast button and the picker', () => {
     await setup(page, { targets: [] });
     await openLive(page);
     await expect(live(page).locator('[data-camera-settings]')).toBeVisible();
+    await openCameraMore(page);
     await expect(castButton(page)).toHaveCount(0);
     await page.unrouteAll({ behavior: 'ignoreErrors' });
     await setup(page, { ready: false, reason: 'relay_off' });
     await page.reload();
     await page.waitForSelector('sw-app live-camera [data-camera-settings]');
+    await openCameraMore(page);
     await expect(castButton(page)).toHaveCount(0);
   });
 

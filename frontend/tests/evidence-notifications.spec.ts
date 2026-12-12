@@ -295,7 +295,8 @@ test.describe('the doorbell: "פתח דלת" never opens by itself (CR §9)', ()
     await det.locator('[data-detail-act="door"]').click();
     await dlg.locator('[data-door-confirm]').click();
     await expect(dlg).toHaveAttribute('data-door-dialog', 'done');
-    await expect(dlg.locator('[data-door-text]')).toHaveText('הפקודה נשלחה אל דלת הכניסה');
+    await expect(dlg.locator('[data-door-text]')).toHaveText('פתיחה נשלחה · הפקודה התקבלה בעמדה'); // DOOR-RESULT-2630: the answer's words
+    await expect(dlg).toHaveAttribute('data-door-outcome', 'accepted');
     expect(await doorOpens(page)).toEqual([[`notification:${N(2)}`, 'st-main']]);
     await shot(page, `door-done-${vp(info)}-light`);
     await dlg.locator('[data-door-close]').click();

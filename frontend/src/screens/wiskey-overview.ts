@@ -45,6 +45,7 @@ import { TTS_FIXED_NONE, languageFor, languageName, parseTtsFixed, resolveTtsPic
 import { fill as tfill, ttt } from '../i18n/tts-default';
 import { timeText } from '../api/day-format';
 import { tr } from '../i18n/msg/wiskey';
+import { doorFailure, doorSuccess, type DoorOutcome } from '../api/door-result';
 // STATION-CAPS-2600: a door is offered only when the station reports its relay (today's behaviour while not reported)
 import { loadStationCaps } from '../api/station-capabilities';
 import { canCall, canDoor, capsNote, capsView, LEGACY_VIEW, type CapsView } from '../access-control/station-caps-logic';
@@ -81,7 +82,7 @@ const TTS_MAX = 500; // WisKey's own limit (audio_tts.py), after collapsing whit
 
 const CALL_LABELS: Record<IntercomCallCommand, string> = { answer: tr('מענה'), reject: tr('דחייה'), hangUp: tr('סיום שיחה') };
 
-type Tone = 'ok' | 'warn' | 'err';
+type Tone = 'ok' | 'info' | 'warn' | 'err'; // DOOR-RESULT-2630: info - a release only "received" (neutral)
 
 /** A physical action that did not succeed, as the caller must read it. Only a structured "not sent" / "refused" from
  * the backend is a plain failure; everything else - including a dropped connection or a proxy error, which
@@ -200,7 +201,7 @@ export class WiskeyOverview extends LitElement {
   // physical actions
   @state() private confirmRelease: { station: IntercomStation; lock: IntercomLock } | null = null;
   @state() private releasing = new Set<string>(); // `${station}/${lock}` releases waiting for WisKey
-  @state() private results: Record<string, { tone: Tone; text: string }> = {}; // per station: the last action's outcome
+  @state() private results: Record<string, { tone: Tone; text: string; door?: DoorOutcome }> = {}; // per station: the last action's outcome (DOOR-RESULT-2630: door for a release)
   @state() private held: Record<string, number> = {}; // `${station}/${lock}` -> until when a release stays blocked (unknown outcome)
   @state() private callBusy = new Set<string>();
   /** The armed call control: which station and command, when (performance.now) and in which call state it was armed. */
@@ -313,8 +314,8 @@ export class WiskeyOverview extends LitElement {
     return isApi() && (access ? !!access[s.id] : holdsDoorPermission((p) => can(p)));
   }
 
-  private setResult(stationId: string, tone: Tone, text: string) {
-    this.results = { ...this.results, [stationId]: { tone, text } };
+  private setResult(stationId: string, tone: Tone, text: string, door?: DoorOutcome) {
+    this.results = { ...this.results, [stationId]: door ? { tone, text, door } : { tone, text } };
   }
 
   private isHeld(key: string): boolean {
@@ -345,13 +346,14 @@ export class WiskeyOverview extends LitElement {
     if (this.releasing.has(key) || this.isHeld(key)) return;
     this.releasing = new Set([...this.releasing, key]);
     try {
-      // a success reply always means `accepted: true` (anything else is raised as "outcome unknown" by the backend)
-      await releaseIntercomDoor(c.station.id, c.lock.physical_index);
+      // a success reply always means `accepted: true` (anything else is raised as "outcome unknown" by the backend); DOOR-RESULT-2630: worded
+      // by what the answer says - accepted / completed / received (api/door-result.ts, the stations screen's words), never "opened"
+      const r = doorSuccess(await releaseIntercomDoor(c.station.id, c.lock.physical_index));
       const at = timeText(new Date(), { seconds: true });
-      this.setResult(c.station.id, 'ok', tr('הפקודה נשלחה ו־WisKey קיבל אותה ({at}). אין אישור שהדלת נפתחה בפועל - בדקו במצלמה או במקום.', { at }));
+      this.setResult(c.station.id, r.tone === 'info' ? 'info' : 'ok', `${r.text} · ${at}`, r.outcome);
     } catch (err) {
       const f = failure(err);
-      this.setResult(c.station.id, f.tone, f.text);
+      this.setResult(c.station.id, f.tone, f.text, doorFailure(err).outcome);
       // an unknown outcome, or the backend saying an earlier release of this relay is still unresolved: wait it out
       if (f.unknown || (err instanceof ApiError && err.code === 'intercom_release_in_progress')) this.hold(key, holdMs(err));
     } finally {
@@ -743,7 +745,7 @@ export class WiskeyOverview extends LitElement {
         })}
         ${s.online && calls ? html`<sw-button size="sm" variant="ghost" icon="volume" data-wiskey-speak ?disabled=${!live} @click=${() => this.openSpeak(s)}>${tr('הכרזה')}</sw-button>` : nothing}
       </div>
-      ${result ? html`<div class="result ${result.tone}" role="status" data-wiskey-result>${result.text}</div>` : nothing}
+      ${result ? html`<div class="result ${result.tone}" role="status" data-wiskey-result data-door-outcome=${result.door ?? nothing}>${result.text}</div>` : nothing}
       ${tts ? html`<div class="result ${ttsTone}" role="status" data-wiskey-tts-status=${tts.state}>${ttsText(tts)}</div>` : nothing}
     </div>`;
   }
@@ -1049,6 +1051,10 @@ export class WiskeyOverview extends LitElement {
     .result.ok {
       background: var(--sw-live-soft);
       color: var(--sw-text);
+    }
+    .result.info {
+      background: var(--sw-surface-2);
+      color: var(--sw-text-2);
     }
     .result.warn {
       background: var(--sw-warning-soft);

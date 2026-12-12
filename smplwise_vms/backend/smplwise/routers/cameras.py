@@ -146,6 +146,17 @@ def _camera_floors(conn: sqlite3.Connection, principal: Principal, cam_ids: set[
     return by_cam, [{"id": r["floor_id"], "name": f"{r['building_name']} · {r['floor_name']}" if multi and r["building_name"] else r["floor_name"]} for r in order]
 
 
+def _camera_rooms(conn: sqlite3.Connection, cam_ids: list[str], standalone: dict[str, str | None], floor_ids: list[str]) -> tuple[dict[str, str], list[dict[str, Any]]]:
+    """WALL-ROOMS-2630: the wall's rooms - camera id -> its room (services/camera_rooms: the manual choice, the area of a camera without a
+    recorder, the area of its home-platform camera entity), and those rooms in the area registry's order, each with our floor when the
+    caller was given that floor. Never fails the list."""
+    from ..services import camera_rooms
+
+    known = camera_rooms.known_areas(conn)
+    room_of = {cid: area for cid, (area, _source) in camera_rooms.resolve(conn, cam_ids, standalone=standalone, known=known).items()}
+    return room_of, camera_rooms.room_refs(conn, room_of.values(), floor_ids, known=known)
+
+
 @router.get("/cameras", **wire(W.CameraList))
 def list_cameras(request: Request, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn),
                  recorder_id: str | None = Query(None, max_length=40)) -> dict[str, Any]:
@@ -173,17 +184,20 @@ def list_cameras(request: Request, principal: Principal = Depends(current_princi
     manual = camera_sources.manual_ids(conn)  # CAMERA-STREAM-SOURCES-2410: `video_source` and `standalone` are added, nothing renamed
     areas = camera_sources.areas(conn)
     floor_of, floors = _camera_floors(conn, principal, {r["id"] for r in visible}, ids is None)
+    room_of, rooms = _camera_rooms(conn, [r["id"] for r in visible], areas, [f["id"] for f in floors])
     return {
         "cameras": disambiguate([dict(camera_row(r), can_view_live=live_ok[r["id"]] and r["recorder_id"] not in off, recorder_enabled=r["recorder_id"] not in off,
                                       recorder_name=names.get(r["recorder_id"]) if multi else None, **({"live_kind": kinds[r["id"]] if r["id"] not in manual else "stream"} if r["id"] in kinds else {}),
                                       video_source="manual" if r["id"] in manual else "nvr", standalone=r["recorder_id"] == camera_sources.STANDALONE,
                                       **({"area_id": areas.get(r["id"])} if r["recorder_id"] == camera_sources.STANDALONE else {}),
-                                      **({"floor_ids": floor_of[r["id"]]} if r["id"] in floor_of else {}))
+                                      **({"floor_ids": floor_of[r["id"]]} if r["id"] in floor_of else {}),
+                                      **({"room_id": room_of[r["id"]]} if r["id"] in room_of else {}))
                                  for r in visible], names),
         # TKFRIGLIVE: `vendor` lets a screen skip what a recorder cannot answer (the NVR system card never asks a Frigate recorder)
         "recorders": [{"id": rid, "name": names.get(rid) or rid, "vendor": vendors.get(rid) or None} for rid in present],
         "recorder": {"id": recorder["id"], "name": recorder["name"], "model": recorder["model"], "firmware": recorder["firmware"], "last_seen_at": recorder["last_seen_at"]} if recorder else None,
         **({"floors": floors} if floors else {}),
+        **({"rooms": rooms} if rooms else {}),
         "can_sync": authorize(conn, principal, "sources.configure", INSTALLATION).allowed,
         "media": read_settings(conn),
     }
@@ -436,6 +450,51 @@ def update_camera(camera_id: str, body: CameraPatch, request: Request, principal
         store.patch_camera(conn, camera_id, fields, now_iso())
     audit(conn, actor=principal, action="camera.update", decision="allowed", resource_type="camera", resource_id=camera_id, request_id=_rid(request), details=fields)
     return camera_row(store.camera(conn, camera_id))
+
+
+class CameraRoomIn(_Body):
+    """WALL-ROOMS-2630: the room chosen by hand - a home-platform area id, or null for "no room". The key is required (an empty body is
+    not "no room")."""
+    area_id: str | None = Field(max_length=120)
+
+
+@router.get("/cameras/{camera_id}/room", **wire(W.CameraRoom))
+def camera_room(camera_id: str, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    """The camera's room for the editor (WALL-ROOMS-2630): the room shown and why, the automatic room, the stored manual choice, the rooms to choose from."""
+    require(conn, principal, "sources.configure", INSTALLATION)  # as every camera edit; before the 404 (an unknown id tells nothing)
+    if not store.camera_exists(conn, camera_id):
+        raise not_found("המצלמה לא נמצאה.")
+    from ..services import camera_rooms
+
+    return camera_rooms.detail(conn, camera_id)
+
+
+@router.put("/cameras/{camera_id}/room", **wire(W.CameraRoom))
+def set_camera_room(camera_id: str, body: CameraRoomIn, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """Choose the camera's room by hand (a home-platform area, or null = no room); the choice wins over the automatic room."""
+    require(conn, principal, "sources.configure", INSTALLATION)
+    if not store.camera_exists(conn, camera_id):
+        raise not_found("המצלמה לא נמצאה.")
+    from ..services import camera_rooms
+
+    camera_rooms.set_manual(conn, camera_id, body.area_id, principal.user_id)
+    audit(conn, actor=principal, action="camera.room", decision="allowed", resource_type="camera", resource_id=camera_id, request_id=_rid(request),
+          details={"area_id": body.area_id, "manual": True})
+    return camera_rooms.detail(conn, camera_id)
+
+
+@router.delete("/cameras/{camera_id}/room", **wire(W.CameraRoom))
+def clear_camera_room(camera_id: str, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """Back to the automatic room: the manual choice is forgotten (nothing stored is not an error)."""
+    require(conn, principal, "sources.configure", INSTALLATION)
+    if not store.camera_exists(conn, camera_id):
+        raise not_found("המצלמה לא נמצאה.")
+    from ..services import camera_rooms
+
+    if camera_rooms.clear_manual(conn, camera_id):
+        audit(conn, actor=principal, action="camera.room", decision="allowed", resource_type="camera", resource_id=camera_id, request_id=_rid(request),
+              details={"area_id": None, "manual": False})
+    return camera_rooms.detail(conn, camera_id)
 
 
 class CameraIn(_Body):

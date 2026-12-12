@@ -1,5 +1,13 @@
 import { test, expect, type Page } from '@playwright/test';
-import { pickCount } from './wall-count-helpers';
+import { closeWallMenu, openWallMenu } from './helpers/wall-menu';
+
+/** CAMWALL-REDESIGN-2630: the camera count line moved into "עוד" (its technical line) */
+async function techLine(page: import('@playwright/test').Page): Promise<string> {
+  const menu = await openWallMenu(page);
+  const t = (await menu.locator('[data-wall-note]').textContent()) ?? '';
+  await closeWallMenu(page);
+  return t;
+}
 
 // Owner request 2026-09-30: "סידור הקיר" can leave a camera out of the wall ("מוצגת" off). Against a mocked backend
 // (page.route on api/v1, cameras kept in the test and PATCHed): the dialog's per-row switch, hidden rows listed last and
@@ -65,7 +73,7 @@ test.describe('wall arrangement: "מוצגת" per camera', () => {
     await page.goto('/?design=a#/live/wall');
     await page.waitForSelector('live-wall');
     await expect(page.locator('live-wall sw-camera-tile[data-cam]')).toHaveCount(5);
-    await expect(page.locator('live-wall')).toContainText('5 מצלמות');
+    expect(await techLine(page)).toContain('5 מצלמות');
 
     await openDialog(page);
     expect(await rowIds(page)).toEqual(['c1', 'c2', 'c3', 'c4', 'c5']);
@@ -94,14 +102,12 @@ test.describe('wall arrangement: "מוצגת" per camera', () => {
       { id: 'c2', body: { sort_order: 4, wall_hidden: true } },
     ]);
     await expect.poll(() => tileIds(page)).toEqual(['c1', 'c3', 'c4', 'c5']);
-    await expect(page.locator('live-wall')).toContainText('4 מצלמות'); // all 4 visible cameras on screen: the plain form, the hidden one is in neither number
-    await expect(page.locator('live-wall')).not.toContainText('מתוך');
+    const line = await techLine(page);
+    expect(line).toContain('4 מצלמות'); // all 4 visible cameras on screen: the plain form, the hidden one is in neither number
+    expect(line).not.toContain('מתוך');
     await page.screenshot({ path: test.info().outputPath('wall-hide-wall.png') });
-    // a smaller layout than the visible cameras: the hidden one is out of both numbers
-    await pickCount(page, '2'); // CAMWALL-SCALE-2590: the layout is a dropdown now
-    await expect(page.locator('live-wall sw-camera-tile[data-cam]')).toHaveCount(2);
-    await expect(page.locator('live-wall')).toContainText('מוצגות 2 מתוך 4 מצלמות');
-    await pickCount(page, 'all');
+    // CAMWALL-REDESIGN-2630: 4 cameras are one page of every density key (12 is the smallest) - the "X of Y" form of a smaller page is
+    // covered by wallFooterCount's unit test
 
     // the kiosk "all" follows the wall arrangement; an address with its own camera list still reaches the hidden camera
     await page.goto('about:blank');
@@ -128,7 +134,7 @@ test.describe('wall arrangement: "מוצגת" per camera', () => {
     await expect(page.locator('live-wall [data-wall-settings-dialog]')).toHaveCount(0);
     expect(patches).toEqual([{ id: 'c5', body: { sort_order: 3 } }, { id: 'c4', body: { sort_order: 4, wall_hidden: false } }]);
     await expect.poll(() => tileIds(page)).toEqual(['c1', 'c2', 'c3', 'c5', 'c4']);
-    await expect(page.locator('live-wall')).toContainText('5 מצלמות');
+    expect(await techLine(page)).toContain('5 מצלמות');
   });
 
   test('every camera hidden: the wall says so and "סידור הקיר" is still in the menu', async ({ page }) => {

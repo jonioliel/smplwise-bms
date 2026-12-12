@@ -13,8 +13,12 @@ import sqlite3
 from typing import Any, Iterable
 
 from ...db import new_id, now_iso
+from ... import sysnote
+from ...i18n import Msg
 from . import _sql
 from ._sql import has_table as _has_table, like as _like, row_dict as _dict  # CR-TK-SQL: the shared helpers under their old names
+
+NOTE_KEY = "note_i18n"  # I18N-SYSNOTES-2630: ticket_events.data_json key of a system note's language-neutral form (services/tickets/sysnotes.py)
 
 # a ticket row with its CURRENT assignment (the one `current_assignment_id` names; NULL columns when unassigned)
 _TICKET_SELECT = (
@@ -589,12 +593,15 @@ def insert_event(
     assignment_id: str | None = None,
     from_status: str | None = None,
     to_status: str | None = None,
-    body: str | None = None,
+    body: Any = None,
     data: dict[str, Any] | None = None,
     via: str = "app",
     visible_external: bool = False,
     at: str | None = None,
 ) -> int:
+    if isinstance(body, Msg):  # I18N-SYSNOTES-2630: a system note - its Hebrew in `body`, its key + params in data_json `note_i18n`
+        data = {**(data or {}), NOTE_KEY: sysnote.pack(body)}
+        body = sysnote.plain(body)
     cur = conn.execute(
         """INSERT INTO ticket_events(ticket_id, at, kind, actor_kind, actor_user_id, actor_name, assignment_id, from_status, to_status, body,
                                      data_json, via, visible_external) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",

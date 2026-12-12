@@ -25,6 +25,7 @@ from datetime import date, datetime
 from typing import Any
 
 from ..janitors import Every
+from ...sysnote import note as sysnote
 from . import access, model
 from ...test_reset import register_reset
 
@@ -98,7 +99,7 @@ def _open_ticket(conn: sqlite3.Connection, row: Any, due: date) -> str | None:
                               rule_ref=f"maint:{row['id']}", dedupe_key=f"maint:{row['id']}:{due.isoformat()}")
     conn.execute("SAVEPOINT maint_ticket")
     try:
-        res = tcreate.create_by_rule(conn, spec, source_note="נפתח אוטומטית מתוכנית אחזקה.", absorb_note="תזכורת נוספת מתוכנית האחזקה.",
+        res = tcreate.create_by_rule(conn, spec, source_note=sysnote("ticket.maint_source"), absorb_note=sysnote("ticket.maint_again"),
                                      data={"maintenance_task": row["id"], "due": due.isoformat()})
     except ApiError as exc:
         conn.execute("ROLLBACK TO maint_ticket")

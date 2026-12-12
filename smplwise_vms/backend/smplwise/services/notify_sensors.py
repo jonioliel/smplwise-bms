@@ -26,6 +26,7 @@ import sqlite3
 from dataclasses import dataclass
 from typing import Any
 
+from ..sysnote import note as sysnote
 from . import notify, notify_sources
 from .devices import DOOR_COVER_CLASSES, OPENING_CLASSES
 from .notify_policy import get_policy
@@ -63,7 +64,7 @@ def conditions(domain: str, device_class: str | None, state: str | None) -> list
         if cls in OPENING_CLASSES:
             out.append(Cond("opening.left_open", state == "on", keep=indeterminate))
         if cls == "battery":
-            out.append(Cond("device.battery_low", state == "on", keep=indeterminate, detail="נמוכה"))
+            out.append(Cond("device.battery_low", state == "on", keep=indeterminate, detail=sysnote("sensor.battery_low")))  # I18N-SYSNOTES-2630
     elif domain == "cover" and cls in DOOR_COVER_CLASSES:
         out.append(Cond("opening.left_open", state in ("open", "opening"), keep=indeterminate))
     elif domain == "sensor" and cls == "battery":

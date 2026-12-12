@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { openWallMenu, setWallQuality, wallQuality } from './helpers/wall-menu';
 
 // Hotfix: the camera wall against the remote live cap (`remote.max_live_streams`), the wall quality choice and the
 // visible-tiles-only streams. No backend: the page is the built app (npm run build; the preview server serves dist/),
@@ -179,6 +180,7 @@ async function openWall(page: Page, over: Partial<Opts> = {}, hash = '#/live/wal
         settings: {
           'media.transport_default': o.transport, 'media.max_live_sessions': o.mediaCap, 'media.wall_profile': o.lanWall, 'snapshots.max_age_s': 5, // < 10 s: the wall refreshes snapshot tiles every max(10, this) s
           'remote.max_live_streams': o.remoteCap, 'remote.wall_profile': o.remoteWall, 'remote.mse_fallback': o.mse ? 'true' : 'false', 'remote.default_profile': 'main',
+          'ui.wall_arrival_badge': 'always', // CAMWALL-REDESIGN-2630: these tests read the "how the video arrives" badge of every tile (by default only a problem shows it)
         },
         can_edit: false,
       });
@@ -292,6 +294,8 @@ test.describe('camera wall under the remote live cap (mocked API, fake relay)', 
 
   test('the budget note: 11 cameras under a cap of 8 say how many are live and which setting binds', async ({ page }) => {
     await openWall(page, { cams: 11, remoteCap: 16, mediaCap: 8 });
+    await expect(page.locator('live-wall [data-snapshot-label]')).toHaveCount(3, { timeout: 15000 });
+    await openWallMenu(page); // CAMWALL-REDESIGN-2630: the technical line moved into "עוד"
     await expect(page.locator('live-wall [data-wall-cap-note]')).toHaveText('מוצגות 8 מצלמות חיות מתוך 11 · המכסה: הגדרות ‹ מדיה', { timeout: 15000 });
     await expect(page.locator('live-wall [data-snapshot-label]')).toHaveCount(3);
   });
@@ -299,6 +303,8 @@ test.describe('camera wall under the remote live cap (mocked API, fake relay)', 
   test('the default budget shows the whole 11-camera wall live (16), with no note', async ({ page }) => {
     await openWall(page, { cams: 11, remoteCap: 16, mediaCap: 16 });
     await expect(page.locator('live-wall sw-live-player')).toHaveCount(11, { timeout: 15000 });
+    await openWallMenu(page);
+    await expect(page.locator('live-wall [data-wall-note]')).toBeVisible();
     await expect(page.locator('live-wall [data-wall-cap-note]')).toHaveCount(0);
   });
 
@@ -317,7 +323,7 @@ test.describe('wall quality: installation setting, per-device switch, the remote
 
   test('remote: remote.wall_profile main plays main; the badge tells the truth per tile (main·WebRTC, main·MSE for an H.265 main)', async ({ page }) => {
     await openWall(page, { cams: 4, remoteWall: 'main', main265: ['c2'] });
-    await expect(page.locator('[data-wall-quality]')).toHaveValue('auto');
+    await expect.poll(() => wallQuality(page)).toBe('auto');
     await expect(tile(page, 'c1').locator('[data-video-badge]')).toHaveAttribute('data-step', 'main·WebRTC', { timeout: 15000 });
     await expect(tile(page, 'c1').locator('[data-video-badge]')).toHaveAttribute('data-state', 'playing', { timeout: 15000 });
     await expect(tile(page, 'c2').locator('[data-video-badge]')).toHaveAttribute('data-step', 'main·MSE', { timeout: 15000 });
@@ -327,31 +333,31 @@ test.describe('wall quality: installation setting, per-device switch, the remote
   test('remote: the device switch overrides the installation setting at once, is remembered per device, and survives a reload', async ({ page }) => {
     test.setTimeout(60000);
     await openWall(page, { cams: 4, remoteWall: 'sub' });
-    await expect(page.locator('[data-wall-quality]')).toHaveValue('auto');
+    await expect.poll(() => wallQuality(page)).toBe('auto');
     await expect(tile(page, 'c1').locator('[data-video-badge]')).toHaveAttribute('data-step', 'sub·WebRTC', { timeout: 15000 });
-    await page.locator('[data-wall-quality]').selectOption('main');
+    await setWallQuality(page, 'main');
     await expect(tile(page, 'c1').locator('[data-video-badge]')).toHaveAttribute('data-step', 'main·WebRTC', { timeout: 15000 });
     expect(await page.evaluate(() => localStorage.getItem('sw.wall.quality'))).toBe('main');
     const s = await socks(page);
     expect(s.filter((x) => !x.closed && !x.refused).every((x) => x.profile === 'main'), 'the sub streams were let go').toBe(true);
     await page.reload();
     await page.waitForSelector('live-wall');
-    await expect(page.locator('[data-wall-quality]')).toHaveValue('main');
+    await expect.poll(() => wallQuality(page)).toBe('main');
     await expect(tile(page, 'c1').locator('[data-video-badge]')).toHaveAttribute('data-step', 'main·WebRTC', { timeout: 15000 });
     expect((await socks(page)).every((x) => x.profile === 'main')).toBe(true);
     // back to the installation default: this device's choice is forgotten
-    await page.locator('[data-wall-quality]').selectOption('auto');
+    await setWallQuality(page, 'auto');
     await expect(tile(page, 'c1').locator('[data-video-badge]')).toHaveAttribute('data-step', 'sub·WebRTC', { timeout: 15000 });
     expect(await page.evaluate(() => localStorage.getItem('sw.wall.quality'))).toBeNull();
   });
 
   test('LAN: unchanged - media.wall_profile decides, the switch overrides it for this device only', async ({ page }) => {
     await openWall(page, { cams: 4, channel: 'local', lanWall: 'main', remoteWall: 'sub' });
-    await expect(page.locator('[data-wall-quality]')).toHaveValue('auto');
+    await expect.poll(() => wallQuality(page)).toBe('auto');
     await expect.poll(async () => (await activeSocks(page)).length, { timeout: 15000 }).toBe(4);
     expect((await socks(page)).every((s) => s.profile === 'main')).toBe(true);
     await expect(page.locator('live-wall [data-video-badge]')).toHaveCount(0); // no plan on the LAN
-    await page.locator('[data-wall-quality]').selectOption('sub');
+    await setWallQuality(page, 'sub');
     await expect.poll(async () => (await activeSocks(page)).every((s) => s.profile === 'sub') && (await activeSocks(page)).length === 4).toBe(true);
   });
 });

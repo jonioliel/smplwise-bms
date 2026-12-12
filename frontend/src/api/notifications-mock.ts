@@ -363,12 +363,13 @@ class NotifyMockStore implements NotifyAdapter {
       else await this.snooze(t.notification_id, 60);
     } finally { this.viewerId = was; }
   }
-  async openDoor(notificationId: string, doorId: string): Promise<void> {
+  async openDoor(notificationId: string, doorId: string): Promise<unknown> {
     const r = this.find(notificationId);
     if (!r.door || r.door.id !== doorId) throw notifyError('notification_not_found');
     if (!this.viewer().can('door.unlock', r.core.subject.area_id)) throw notifyError('forbidden');
     if (this.stepUpPending) throw notifyError('step_up_required', {}, 403);
     this.doorOpens.push({ notification_id: notificationId, door_id: doorId, origin: `notification:${notificationId}`, by: this.user.user_id });
+    return { release: { accepted: true } }; // DOOR-RESULT-2630: the release route's success answer (a Hikvision station: "the station accepted the command")
   }
 
   // ---- notify.manage

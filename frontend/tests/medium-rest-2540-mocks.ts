@@ -82,7 +82,7 @@ export async function openMotionConfirm(page: Page, to: number) {
   await page.goto('/?design=a#/live/cameras/cam-1');
   await page.waitForSelector('sw-app');
   await cam.locator('[data-camera-settings]').waitFor({ timeout: 20_000 });
-  await cam.locator('[data-camera-settings] > summary').click();
+  await cam.locator('[data-camera-settings]').click();
   await cam.locator('[data-acc-zones] > summary').click();
   await cam.locator('[data-motion-edit]').click();
   await cam.locator('[data-motion-sensitivity]').evaluate((el, v) => {

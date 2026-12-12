@@ -70,6 +70,11 @@ INSTALL_MAP: dict[str, list[str]] = {
     "selftest_gate_engine_2580.py": ["gate2/selftest_gate_engine_2580.py"],   # GATE-ENGINE-2580: CD5-01 / heavy shards / CD5-07
     "selftest_gate_oom_2590.py": ["gate2/selftest_gate_oom_2590.py"],   # GATE-OOM-2590: killed-shard re-run, OOM detection, memory caps
     "selftest_gate_plan_mem_2600.py": ["gate2/selftest_gate_plan_mem_2600.py"],   # GATE-PLAN-MEM-2600: the memory-aware plan and pool order
+    # RUNNER-QUEUE-2630: the runner queue (release_gate2.sh in ~/gate2 and release_gate.sh in ~ call it from their own directory;
+    # the WisKey acceptance wrapper calls ~/gate2/runner_queue.py) and GATE-MEM-2630's self-test
+    "runner_queue.py": ["gate2/runner_queue.py", "runner_queue.py"],
+    "release_gate.sh": ["release_gate.sh"],   # the v1 wrapper (~/release_gate.sh) takes the queue too; it was a hand copy (INSTALL_ON_RUNNER.md)
+    "selftest_gate_mem_2630.py": ["gate2/selftest_gate_mem_2630.py"],
 }
 
 # what a release gate checks: (repo path, installed path, strict). STRICT = the engine a release gate runs.
@@ -94,6 +99,7 @@ CHECK_RELEASE: list[tuple[str, str, bool]] = [
     ("gate2/select_tests.py", "gate2/select_tests.py", True),
     ("select_tests.py", "select_tests.py", False),
     ("branch_check.sh", "gate2/branch_check.sh", False),   # GATE-ENGINE-2580 (CD5-07): the entry check, reported (it was in no row)
+    ("runner_queue.py", "gate2/runner_queue.py", False),   # RUNNER-QUEUE-2630: reported (it decides who may start, not what a gate tests)
 ]
 # GATE-ENGINE-2580 (CD5-07): the default install set = every STRICT row of the release check (+ engine_sync.py, selftest_gate.py), so
 # a default install from a tree never leaves a strict file behind for the next gate to refuse. It used to be 4 files of 9 strict ones.
