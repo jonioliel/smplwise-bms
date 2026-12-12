@@ -331,6 +331,31 @@ runner queue. Plan lines: engine sync - installed equals tree (`8764ba10a025`); 
 room for 2 of the 10 requested Playwright worker slots (1000 MB each); the cap rises as shards end". Log
 `~/smplwise-results/gate2_2630_run2630r3.log`; memory log `~/work/memwatch2630r3.sh` -> `~/smplwise-results/memwatch_2630r3.log`.
 
+### 6.7 Gate run 2630r3 result: FAIL - one pixel shot under load (41 px of 40); NOT published
+
+**2630r3**: 01:09:51 - 03:52:08 UTC, wall 162 min (limit 291); gate-2 verdict FAIL, exit 1. `release_check` rc 0 (only the tag), tsc /
+build / fe-static / addon build pass; backend **48,706 / 0** (2 flaky, the same two as 2630r2); preview **28,563 / 0** (1 flaky:
+`evidence-secrets-card:115` [tablet]) - `evidence-header-order-2620` now in the preview lane: **140 / 0** under the gate's load (the
+M3 wall case included; the quarantine entry was not needed); fixture **324 / 0**; dev **1,177 / 0**; visual **72 / 0**; pixel **524 /
+1** (1 flaky, `pixel-mb-filter-2520:30` as in 2630r2). The one failure: `pixel-home-next-2500.spec.ts:62 [desktop]` "wall notice board,
+all dark" - **41 pixels different, the spec allows 40** (`maxDiffPixels: 40`), in the pool and in its retry alone (both 41).
+Memory: no OOM kill; the guard's lowest MemAvailable 1,013 MB; memwatch lowest **1,288 MB at 01:50:34 UTC**, 18 samples under 3 GB;
+shards peaked at 3,499 / 3,893 / 3,973 MB RSS. Reports `~/smplwise-results/gate_release-2630-all_3db899d80.{json,md,gate2.md}`.
+
+Classification: **load-sensitive pixel shot, not a product change.** The UI sources are byte-identical to 2630r2's (`ef4bb6261` ->
+`3db899d80` changed one spec's comments, the quarantine list and this note), where the same shot passed (pixel 525 / 0), as in 2630r1
+(526 / 0); the page runs on a fixed clock (`page.clock.setFixedTime`, 2026-11-24) and mocked data. On the runner right after the gate
+(`~/work/r2630x.sh 3db899d80`, production build, `runner_queue.py run --kind spec-check`): `pixel-home-next-2500` desktop + mobile
+`--repeat-each=2` **20 passed**. The gate's diff images were not kept, so what the 41 pixels are was not seen. No baseline refreshed
+(not caused by this train's changes; not reviewable without the picture). A candidate for the lead: a quarantine entry with a ticket
+(it passes alone), or a wait for the board's settled paint before the shot.
+
+The nightly full run on `main` (`a7d43e968`, cron 02:00 UTC, waiting for the tests lock) started at 03:52:38 UTC when 2630r3 released
+it, and holds `~/.smplwise-tests.lock` (last nightly: 145 min); a gate cannot start beside it (`release_gate2.sh` takes that lock with
+`flock -n`). Operator's decision (the second re-run the lead left to the operator, ending before ~12:00 local): **gate run 2630r4** at
+the pushed head, started by `~/work/r2630g4.sh` as soon as the nightly releases the lock (it waits up to 4 h; expected start ~06:20 UTC,
+end ~09:10 UTC = ~11:10 local). Nothing is stopped; nothing is published unless it is green.
+
 ## 7. NOT_RUN
 
 - On the PC: the full backend suite (only section 4's files), the full unit lane (only the rows' unit specs and the i18n units),
