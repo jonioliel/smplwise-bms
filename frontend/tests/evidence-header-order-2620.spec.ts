@@ -17,13 +17,17 @@ import { DD_GAP, DD_PLACE_DECLINED, DD_PLACE_DECLINED_SCREENS } from '../src/she
 //   - the chips overlap nothing (the title, any control of the top rows, the floating corner) and stay inside the viewport;
 //   - the page does not scroll (the document, either axis) and nothing sticks out sideways;
 //   - a wrapped / stacked controls row of the page (<sw-page>) starts at the page's start edge, below the chips.
-// Needs the Vite DEV server (the mocks are page.route; the media mock is inline):
-//   $env:SW_API_PORT='59999'; npx vite --host 127.0.0.1 --port 5262
-//   $env:SW_BASE_URL='http://127.0.0.1:5262/'; npx playwright test tests/evidence-header-order-2620.spec.ts --project=desktop --workers=2
+// Runs on the production build (the mocks are page.route; the media mock is inline - both work on `vite preview`):
+//   npx vite build; $env:SW_API_PORT='59999'; npx vite preview --host 127.0.0.1 --port 4863 --strictPort
+//   $env:SW_BASE_URL='http://127.0.0.1:4863/'; npx playwright test tests/evidence-header-order-2620.spec.ts --project=desktop --workers=2
+// HEADER-ORDER-WARMUP-2631 (gate 2630r2): it used to run on the dev server. The M3 cases below count painted frames, and the dev
+// server's unbundled dev-mode modules add a frame the shipped build does not paint: `wall /live/wall 1100 ltr` was red in the dev lane
+// of gates 2630r1 and 2630r2 (in the pool and alone) and 5 of 16 alone there, also with the wall's modules loaded beforehand; on the
+// production build 10 of 10, and the whole spec 140 of 140 (runner, 12.12). So the gate checks the frames of what ships.
 // HDR_SHOTS=<dir> saves a screenshot of every case (the evidence pictures).
 // 2.62.1 (review M3, "no jump on entering the route" below): at 1100-1279 px (1180: the iPad in landscape) a title the start-edge chips
 // squeeze takes the own row in the frame it is measured, and the route remembers it - painted frames sampled on entering the route.
-// Desktop project only (review M2): every case sets its own viewport.
+// Desktop project only (review M2): every case sets its own viewport - one project runs the whole sweep.
 
 const WIDTHS = [1920, 1440, 1280, 1100] as const;
 const DIRS = ['rtl', 'ltr'] as const;
