@@ -8,6 +8,7 @@ import '../components/sw-button';
 import '../components/sw-chip';
 import '../components/sw-icon';
 import '../components/sw-state-panel';
+import '../components/recording-proof-card'; // RECORDING-PROOF-2640: the nightly recording proof (stored results; the certificate)
 import { isApi, nvrLess } from '../api/session';
 import { describeError } from '../api/client';
 import { productSettings } from '../api/prefs';
@@ -606,6 +607,7 @@ export class SystemStorage extends LitElement {
                 </div>
                 <div class="hint">${tr('נקרא {time}', { time: this.fmt(d.generated_at) })}${d.cached ? ` · ${tr('מהמטמון (עד 10 דקות)')}` : ` · ${tr('עכשיו')}`} · ${tr('חיפוש ההקלטה המוקדמת: {n} ימים אחורה, שאילתה אחת לכל מצלמה.', { n: r.lookback_days })}</div>
               `}
+        ${d.nvr.configured ? html`<recording-proof-card></recording-proof-card>` : nothing}
         ${this.renderDatabase()}
       </sw-page>
     `;

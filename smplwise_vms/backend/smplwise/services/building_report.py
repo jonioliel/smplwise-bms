@@ -48,7 +48,15 @@ LABELS: dict[str, dict[str, str]] = {
            "s_tickets": "{o} נפתחו · {c} נסגרו · {e} פתוחות", "s_energy": "{k} קוט״ש · {d} מול חודש קודם",
            "s_elevators": "{m} דקות השבתה", "s_generator": "{n} התראות ({c} קריטיות)", "s_generator_runs": "{r} הפעלות · {h} שעות עבודה",
            "runs": "הפעלות", "run_hours": "שעות עבודה", "longest": "ההפעלה הארוכה (דק׳)", "meter_hours": "מונה שעות הבקר", "s_temperature": "{a} אזעקות · {o} מחוץ לטווח",
-           "s_doors": "{u} פתיחות לא מוסברות מתוך {n}", "s_cameras": "{n} תקלות · {m} דקות", "s_waste": "{e} דק׳ בחדר ריק · {n} דק׳ בלילה · {a} חריגות צריכה"},
+           "s_doors": "{u} פתיחות לא מוסברות מתוך {n}", "s_cameras": "{n} תקלות · {m} דקות", "s_waste": "{e} דק׳ בחדר ריק · {n} דק׳ בלילה · {a} חריגות צריכה",
+           # RECORDING-PROOF-2640: the recording section and the monthly recording certificate
+           "recording": "הוכחת הקלטה", "certificate": "תעודת הקלטה חודשית", "rec_cameras": "מצלמות", "rec_nights": "לילות שנבדקו",
+           "rec_hours": "שעות מוקלטות", "rec_gaps": "חורים", "rec_gap_time": "זמן חורים", "rec_kept": "ימי שמירה (הנמוך / אחרון)", "rec_target": "יעד",
+           "rec_below": "מתחת ליעד", "rec_unknown": "לילות לא ידועים", "rec_period": "הלילות {a} עד {b} ({z})",
+           "rec_clean": "כל המצלמות הוקלטו בלי חורים ונשמרו לפי היעד בכל לילות החודש.",
+           "rec_note": "ימי שמירה: עד כמה אחורה המקליט שומר הקלטות, נמדד בכל לילה. חור: הפסקה בהקלטה ארוכה מ־{m} דקות במצלמה שמקליטה ברציפות, "
+                       "או יום שלם בלי הקלטה. לילה לא ידוע: המקליט לא ענה או ענה חלקית - הוא לא נחשב תקין.",
+           "s_recording": "{n} מצלמות · {g} חורים · {b} מתחת ליעד"},
     "en": {"title": "Monthly building report", "month": "Month", "generated": "Generated", "digest": "Content digest", "zone": "Time zone", "site": "SmplWise Arx",
            "summary": "Summary", "tickets": "Service requests", "energy": "Electricity", "elevators": "Elevators", "generator": "Generator", "temperature": "Temperatures",
            "doors": "Unexplained door openings", "cameras": "Camera and recording health", "waste": "Energy consumption",
@@ -66,7 +74,15 @@ LABELS: dict[str, dict[str, str]] = {
            "s_tickets": "{o} opened · {c} closed · {e} open", "s_energy": "{k} kWh · {d} vs previous month",
            "s_elevators": "{m} minutes down", "s_generator": "{n} alerts ({c} critical)", "s_generator_runs": "{r} runs · {h} run hours",
            "runs": "Runs", "run_hours": "Run hours", "longest": "Longest run (min)", "meter_hours": "Controller hour meter", "s_temperature": "{a} alarms · {o} out of range",
-           "s_doors": "{u} unexplained of {n} openings", "s_cameras": "{n} conditions · {m} minutes", "s_waste": "{e} min in empty rooms · {n} min at night · {a} anomalies"},
+           "s_doors": "{u} unexplained of {n} openings", "s_cameras": "{n} conditions · {m} minutes", "s_waste": "{e} min in empty rooms · {n} min at night · {a} anomalies",
+           "recording": "Recording proof", "certificate": "Monthly recording certificate", "rec_cameras": "Cameras", "rec_nights": "Nights checked",
+           "rec_hours": "Recorded hours", "rec_gaps": "Gaps", "rec_gap_time": "Gap time", "rec_kept": "Days kept (lowest / last)", "rec_target": "Target",
+           "rec_below": "Below the target", "rec_unknown": "Unknown nights", "rec_period": "Nights {a} to {b} ({z})",
+           "rec_clean": "Every camera recorded without gaps and kept the target on every night of the month.",
+           "rec_note": "Days kept: how far back the recorder keeps recordings, measured every night. Gap: a break in recording longer than {m} minutes "
+                       "on a camera that records continuously, or a whole day without recording. Unknown night: the recorder did not answer or answered "
+                       "in part - it does not count as fine.",
+           "s_recording": "{n} cameras · {g} gaps · {b} below the target"},
 }
 
 
@@ -234,6 +250,13 @@ def cameras(conn: sqlite3.Connection, lo: int, hi: int) -> dict[str, Any]:
     return {"events": len(rows), "minutes": int(total_min), "top": [{"name": x["name"], "count": x["count"], "minutes": int(x["minutes"])} for x in top]}
 
 
+def recording(conn: sqlite3.Connection, month: str, now_ts: float) -> dict[str, Any]:
+    """RECORDING-PROOF-2640: the month's nightly recording proof (services/recording_proof.month_summary)."""
+    from . import recording_proof
+
+    return recording_proof.month_summary(conn, month, dt.datetime.fromtimestamp(now_ts, dt.timezone.utc))
+
+
 # ---------------------------------------------------------------- the model
 
 def build(conn: sqlite3.Connection, principal: Any, sections: list[str], month: str | None, lang: str, now_ts: float, *,
@@ -254,6 +277,7 @@ def build(conn: sqlite3.Connection, principal: Any, sections: list[str], month: 
         "temperature": lambda: temperature(conn, lo, hi),
         "doors": lambda: _doors(conn, lo, hi),
         "cameras": lambda: cameras(conn, lo, hi),
+        "recording": lambda: recording(conn, mo, now_ts),
         "waste": lambda: _waste(conn, store, lo, hi),
     }
     for s in wanted:
@@ -350,6 +374,8 @@ def summary(data: dict[str, Any], lang: str) -> list[dict[str, str]]:
                 t = history_note(d, lang) if d.get("has_history") is False else f"{t} · {history_note(d, lang)}"
         elif s == "cameras":
             t = L["s_cameras"].format(n=d["events"], m=d["minutes"])
+        elif s == "recording":
+            t = L["s_recording"].format(n=d["totals"]["cameras"], g=d["totals"]["gaps"], b=d["totals"]["below"])
         else:
             t = L["s_waste"].format(e=d["minutes"]["empty_room"], n=d["minutes"]["after_hours"], a=d["anomalies"])
             if history_note(d, lang):
@@ -379,6 +405,28 @@ def filename(model: dict[str, Any]) -> str:
     return f"building-report-{model['month']}.pdf"
 
 
+def certificate_filename(model: dict[str, Any]) -> str:
+    return f"recording-certificate-{model['month']}.pdf"
+
+
+def certificate_model(summary: dict[str, Any], lang: str, now_ts: float | None = None) -> dict[str, Any]:
+    """RECORDING-PROOF-2640: the monthly recording certificate - a report model with the recording section only and its own title, so the
+    building report's HTML, its render child and its fallback engine make it (one model: the PDF and the numbers always agree)."""
+    import time
+
+    lang = lang if lang in LABELS else "he"
+    tz = zone(summary["timezone"])
+    first = dt.date.fromisoformat(summary["first_day"])
+    last = dt.date.fromisoformat(summary["last_day"])
+    lo = int(dt.datetime.combine(first, dt.time(), tzinfo=tz).timestamp())
+    hi = int(dt.datetime.combine(max(first, last) + dt.timedelta(days=1), dt.time(), tzinfo=tz).timestamp())
+    model: dict[str, Any] = {"v": 1, "lang": lang, "kind": "certificate", "title_key": "certificate", "month": summary["month"], "zone": summary["timezone"],
+                             "from": lo, "to": hi, "generated": int(now_ts if now_ts is not None else time.time()), "sections": ["recording"], "omitted": [],
+                             "data": {"recording": summary}}
+    model["digest"] = digest(model)
+    return model
+
+
 # ---------------------------------------------------------------- the HTML (WeasyPrint)
 
 def _css(lang: str) -> str:
@@ -406,6 +454,7 @@ table {{ width: 100%; border-collapse: collapse; font-size: 8.5pt; }} tr {{ brea
 th, td {{ border-bottom: 0.5pt solid #e3e8f0; padding: 3pt 4pt; text-align: start; }} th {{ color: #5b6a85; font-weight: 700; }}
 .n {{ direction: ltr; unicode-bidi: isolate; white-space: nowrap; }}
 .foot {{ position: running(foot); font-size: 6.5pt; color: #8a94a8; }}
+.ok {{ color: #1f6f43; font-size: 10pt; margin: 2pt 0 8pt; }}
 """
 
 
@@ -472,6 +521,8 @@ def section_html(s: str, d: dict[str, Any], lang: str) -> str:
     if s == "cameras":
         body = _kpis([("events", d["events"]), ("minutes", d["minutes"])], L)
         return body + _table([L["camera"], L["events"], L["minutes"]], [[E(x["name"] or L["recorder"]), _n(x["count"]), _n(x["minutes"])] for x in d["top"]], L)
+    if s == "recording":
+        return recording_html(d, lang)
     if s == "waste":
         note = history_note(d, lang)  # CU3-06: the device minutes come from the state history only
         body = (f'<p class="sub" data-history="{"none" if d.get("has_history") is False else "partial"}">{E(note)}</p>' if note else "")
@@ -485,6 +536,34 @@ def section_html(s: str, d: dict[str, Any], lang: str) -> str:
     return ""
 
 
+def _hours_of(seconds: Any) -> str:
+    return _num(round(float(seconds or 0) / 3600, 1))
+
+
+def _kept_text(c: dict[str, Any]) -> str:
+    lo, last = c["days_kept_min"], c["days_kept_last"]
+    if lo is None and last is None:
+        return "—"
+    return f'{_num(lo)} / {_num(last)}'
+
+
+def recording_html(d: dict[str, Any], lang: str) -> str:
+    """RECORDING-PROOF-2640: the recording section (the building report and the certificate)."""
+    L = LABELS[lang]
+    t = d["totals"]
+    if not d["cameras"] or not t["days"]:
+        return f'<p class="sub">{E(L["no_data"])}</p>'
+    body = f'<p class="sub">{E(L["rec_period"].format(a=_day(d["first_day"]), b=_day(d["last_day"]), z=d["timezone"]))}</p>'
+    body += _kpis([("rec_cameras", t["cameras"]), ("rec_gaps", t["gaps"]), ("rec_below", t["below"]), ("rec_unknown", t["unknown_days"])], L)
+    if t["clean"]:
+        body += f'<p class="ok" data-clean="1"><b>{E(L["rec_clean"])}</b></p>'
+    rows = [[E(c["name"]), f'<span class="n">{c["days_checked"]}/{t["days"]}</span>', f'<span class="n">{_hours_of(c["recorded_s"])}</span>',
+             _n(c["gaps"]), E(dur_text(c["gap_s"] / 60, lang)) if c["gaps"] else "—", f'<span class="n">{E(_kept_text(c))}</span>', _n(c["target_days"])]
+            for c in d["cameras"]]
+    body += _table([L["camera"], L["rec_nights"], L["rec_hours"], L["rec_gaps"], L["rec_gap_time"], L["rec_kept"], L["rec_target"]], rows, L)
+    return body + f'<p class="sub">{E(L["rec_note"].format(m=d.get("gap_min", 30)))}</p>'
+
+
 def html_of(model: dict[str, Any]) -> str:
     lang = model["lang"]
     L = LABELS[lang]
@@ -492,7 +571,8 @@ def html_of(model: dict[str, Any]) -> str:
     gen = dt.datetime.fromtimestamp(model["generated"], dt.timezone.utc)
     foot = (f'<div class="foot">{E(L["site"])} · {E(L["generated"])} {gen.astimezone(tz):%d.%m.%Y %H:%M} ({E(model["zone"])}) · '
             f'<span class="n">{gen:%Y-%m-%dT%H:%M:%SZ}</span> · {E(L["digest"])} <span class="n">sha256 {model["digest"][:16]}</span></div>')
-    parts = [f'<div class="hd"><div><h1>{E(L["title"])}</h1><div class="sub">{E(L["month"])}: <span class="n">{E(model["month"])}</span></div></div>'
+    title = L[model.get("title_key") or "title"]  # RECORDING-PROOF-2640: the certificate's own title
+    parts = [f'<div class="hd"><div><h1>{E(title)}</h1><div class="sub">{E(L["month"])}: <span class="n">{E(model["month"])}</span></div></div>'
              f'<div class="brand"><img src="{BRAND_URL}" alt="SmplWise"></div></div>']
     for s in model["sections"]:
         d = model["data"].get(s)
@@ -502,7 +582,7 @@ def html_of(model: dict[str, Any]) -> str:
         elif d is not None:
             parts.append(f'<section data-section="{s}"><h2>{E(L[s])}</h2>{section_html(s, d, lang)}</section>')
     direction = "rtl" if lang == "he" else "ltr"
-    return (f'<!doctype html><html lang="{lang}" dir="{direction}"><head><meta charset="utf-8"><title>{E(L["title"])}</title><style>{_css(lang)}</style></head>'
+    return (f'<!doctype html><html lang="{lang}" dir="{direction}"><head><meta charset="utf-8"><title>{E(title)}</title><style>{_css(lang)}</style></head>'
             f'<body>{foot}{"".join(parts)}</body></html>')
 
 
@@ -510,7 +590,7 @@ def plain_lines(model: dict[str, Any]) -> list[tuple[str, float]]:
     """The fallback engine's content: (text, size) lines with the same numbers (no tables)."""
     lang = model["lang"]
     L = LABELS[lang]
-    out: list[tuple[str, float]] = [(L["title"], 16), (f'{L["month"]}: {model["month"]}', 10)]
+    out: list[tuple[str, float]] = [(L[model.get("title_key") or "title"], 16), (f'{L["month"]}: {model["month"]}', 10)]
     for s in model["sections"]:
         d = model["data"].get(s)
         if d is None:
@@ -537,4 +617,11 @@ def plain_lines(model: dict[str, Any]) -> list[tuple[str, float]]:
             out += [(f'{x["name"] or L["recorder"]}: {x["count"]} · {x["minutes"]} {L["min_u"]}', 8.5) for x in d["top"]]
         elif s == "waste":
             out += [(f'{x["name"]}: {x["minutes"]} {L["min_u"]} · {L[x["kind"]]}', 8.5) for x in d["top"]]
+        elif s == "recording":
+            t = d["totals"]
+            out.append((L["s_recording"].format(n=t["cameras"], g=t["gaps"], b=t["below"]), 9))
+            if t["clean"]:
+                out.append((L["rec_clean"], 9))
+            out += [(f'{c["name"]}: {L["rec_nights"]} {c["days_checked"]}/{t["days"]} · {L["rec_hours"]} {_hours_of(c["recorded_s"])} · '
+                     f'{L["rec_gaps"]} {c["gaps"]} · {L["rec_kept"]} {_kept_text(c)} · {L["rec_target"]} {c["target_days"]}', 8.5) for c in d["cameras"]]
     return out

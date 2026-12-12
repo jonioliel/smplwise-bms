@@ -104,6 +104,7 @@ FAMILIES_D: dict[str, tuple[str, tuple[str, ...]]] = {
     "CalendarAttendees": ("wire-calendar-attendees.ts", ("calendar_attendees",)),
     "CameraImageHealth": ("wire-camera-image-health.ts", ("camera_image_health",)),
     "CameraSuggest": ("wire-camera-suggest.ts", ("camera_suggest",)),
+    "RecordingProof": ("wire-recording-proof.ts", ("recording_proof",)),  # RECORDING-PROOF-2640
     "DeviceKeys": ("wire-device-keys.ts", ("device_keys",)),  # MFA-DEVICEKEY-2490
     "DeviceLayouts": ("wire-device-layouts.ts", ("device_layouts",)),
     "PushApproval": ("wire-push-approval.ts", ("push_approval",)),  # MFA-T095-REST-2530

@@ -32,6 +32,7 @@ function renderReport(h: SystemDiagnostics) {
     ${renderModuleHealth(h)}
     ${r.mode !== 'ha_only' ? html`<recorder-health-panel ?manage=${h.canEdit}></recorder-health-panel>` : nothing}
     ${r.mode !== 'ha_only' && h.canEdit ? html`<camera-image-health-settings></camera-image-health-settings>` : nothing}
+    ${r.mode !== 'ha_only' && h.canEdit ? html`<recording-proof-settings></recording-proof-settings>` : nothing}
     ${renderLogExport(h)}
   </div>`;
 }

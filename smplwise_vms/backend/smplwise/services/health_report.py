@@ -521,6 +521,21 @@ def _wiskey_requirements_check(settings: Settings) -> dict[str, Any] | None:
     return _check("wiskey_requirements", t("health.wiskey_req.label"), "warn", detail, when="now", conflicts=found, ha_version=ha, wiskey_version=version)
 
 
+def _recording_proof_check(conn: sqlite3.Connection) -> dict[str, Any] | None:
+    """RECORDING-PROOF-2640: the newest night's recording proof (stored results, no device call) - a WARNING (orange) while a camera has a gap
+    or keeps fewer days than its target; shown only while the check is on and has cameras."""
+    from . import recording_proof
+
+    try:
+        c = recording_proof.summary_counts(conn)
+    except Exception:  # noqa: BLE001 - the report never fails because of the recording proof
+        return None
+    if not c or not c["cameras"]:
+        return None
+    return _check("recording_proof", t("health.recproof.label"), "warn" if c["warn"] else "ok",
+                  t("health.recproof.detail", cameras=c["cameras"], gap=c["gap"], below=c["below"], unknown=c["unknown"]), **c)
+
+
 def _worst(checks: list[dict[str, Any]]) -> str:
     worst = "ok"  # "off" (not part of this installation) never lowers the overall status
     for c in checks:
@@ -543,7 +558,8 @@ def build(settings: Settings, conn: sqlite3.Connection, probe: bool = True) -> d
     checks += _event_checks(settings, conn, ha_only)
     checks += _job_checks(settings, conn, ha_only)
     # the optional checks: each shows only when it has something to say
-    for extra in (_portal_check(), _transit_check(conn), _restarts_check(settings), _secret_options_check(), _colour_check(settings, conn), _wiskey_requirements_check(settings)):
+    for extra in (_portal_check(), _transit_check(conn), _restarts_check(settings), _secret_options_check(), _colour_check(settings, conn), _wiskey_requirements_check(settings),
+                  _recording_proof_check(conn)):
         if extra:
             checks.append(extra)
     health_levels.add_levels(checks)  # HEALTH-WARN-2620: `level` (ok | warning | error) beside every status
@@ -666,6 +682,14 @@ def summary(settings: Settings, conn: sqlite3.Connection) -> dict[str, Any]:
         n = len({f["camera_id"] for f in colour})
         off = any(f["reason"] == "off" for f in colour)
         items.append({"id": "video_colour", "status": "warn", "label": t("health.sum.video_colour_off" if off else "health.sum.video_colour", n=n)})
+    from . import recording_proof
+
+    try:  # RECORDING-PROOF-2640: a warning (orange), never the banner; its own notification source, not system.health
+        rproof = recording_proof.summary_counts(conn)
+    except Exception:  # noqa: BLE001 - the summary never fails because of the recording proof
+        rproof = None
+    if rproof and rproof["warn"]:
+        items.append({"id": "recording_proof", "status": "warn", "label": t("health.sum.recording_proof", n=rproof["warn"])})
     worst = "ok"
     for it in items:
         if it["status"] == "error":

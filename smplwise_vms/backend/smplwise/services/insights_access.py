@@ -14,7 +14,8 @@ from ..rbac import INSTALLATION, Principal, authorize, permissions_anywhere
 from . import insights_common as ic
 
 SECTION_PERMISSION = {"energy": "energy.view", "elevators": "devices.read", "temperature": "devices.read", "generator": "generator.view",
-                      "cameras": "events.read", "doors": ic.READ, "waste": ic.READ}
+                      "cameras": "events.read", "doors": ic.READ, "waste": ic.READ,
+                      "recording": ic.REPORT}  # RECORDING-PROOF-2640: whoever may read the building report may read the recording proof
 SECTION_SWITCH = {"doors": ic.SW_DOORS, "waste": ic.SW_WASTE}
 
 
@@ -40,6 +41,11 @@ def section_gate(conn: sqlite3.Connection, principal: Principal) -> Callable[[st
             return "switch_off"
         if section == "generator":
             return None if any(generator_parts(conn, principal)) else "not_permitted"
+        if section == "recording":
+            from . import recording_proof
+
+            if not recording_proof.load(conn)["enabled"]:
+                return "switch_off"
         perm = SECTION_PERMISSION.get(section)
         if perm is None or not authorize(conn, principal, perm, INSTALLATION).allowed:
             return "not_permitted"

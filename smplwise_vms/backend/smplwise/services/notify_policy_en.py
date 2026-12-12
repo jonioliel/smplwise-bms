@@ -31,6 +31,7 @@ TEMPLATES_EN: dict[str, tuple[str, str, str]] = {
     'recorder.clock': ('Recorder clock out of sync', '{name}: {detail}.', 'Clock is correct'),
     'recorder.certificate': ('Recorder certificate about to expire', '{name}: {detail}.', 'Certificate renewed'),
     'camera.image': ('Camera picture problem', '{name}: {detail}.', 'Picture is normal'),
+    'recording.proof': ('Recording proof', '{name}: {detail}.', 'Recording is fine'),
     'camera.source': ('Camera video source not working', '{name}: {detail}.', 'Source is working again'),
     'device.unavailable': ('Device unavailable', '{name} is unavailable.', 'Device is back'),
     'elevator.fire_service': ('Elevator firefighter service', '{name} switched to firefighter service.', 'Elevator left firefighter service'),
