@@ -57,9 +57,12 @@ merge, no tag. PC only: no runner, no lab, no device, no Home Assistant, NVR, go
 choose otherwise; the brief for this row says "default ON for the installer's copy". Built: two settings - the installer's copy shows
 them (brief), the customer's copy hides them (ideas page). One switch flips either.
 
-**CR-024 kept:** the brief asks for the serial "read from the device where Arx already has it". Arx never stores a serial it reads
-from a device (CR-024: hashed into `device_fingerprint` only), so the register holds the serial a person TYPED. A "read it from the
-device" button needs an owner amendment of CR-024 (follow-up below).
+**Owner decision 2026-12-12 (amends CR-024, recorded there as section 7.4):** "תאשר שמירה של המספרים הסידוריים במערכת, זה מאושר".
+The register stores the serial Arx already reads from a device on its existing read-only paths (Hikvision recorder deviceInfo,
+the camera behind a Hikvision channel, Provision-ISR GetDeviceInfo `<sn>`) as "read from the device" with its read time; a typed
+serial stays possible as an override and wins; the screen shows which one is in use. The PDF switches are unchanged (installer's
+copy on, customer's copy off). The serial is never logged or audited; fixtures carry obviously fake serials only.
+(Before this decision the branch kept CR-024 and stored typed serials only.)
 
 ## 3. What changed
 
@@ -156,7 +159,7 @@ Evidence (`docs/evidence/SITE-HANDOVER-2640/`, invented data only - demo names, 
   "measure first" option.
 * **Model / firmware of a camera** behind a recorder are not known to Arx (only the recorder's, and a camera's own when it was added
   from the network scan); Provision-ISR recorders report no model / firmware - the PDF says "—", never a guess.
-* **Serial read from the device**: not built (CR-024). Needs an owner decision to store device-reported serials.
+* **Serial read from the device**: approved by the owner 2026-12-12 (CR-024 section 7.4); in progress - see section 6.
 * **Intercom stations**: listed from the served intercom copy (memory); when the intercom is not connected they are absent from the
   register and the PDF (their recorded rows stay in the table and come back with the stations).
 * fpdf2 fallback, English copy: a Hebrew name is drawn in visual order, so copying or searching it in that PDF reads it reversed, and
@@ -164,3 +167,30 @@ Evidence (`docs/evidence/SITE-HANDOVER-2640/`, invented data only - demo names, 
   The Hebrew copy and the WeasyPrint engine keep logical text.
 * Rollback: revert the branch. The table `equipment_register` and the `handover.*` settings stay unread by older code (harmless); the
   permission `reports.handover` disappears from the roles with the code.
+
+## 6. State and next steps (2026-12-12, owner approval with two changes)
+
+The owner approved the row on 2026-12-12 with two changes. State at this WIP commit:
+
+* Done: the CR-024 amendment (owner decision 2026-12-12) in `docs/changes/CR-024-MULTI-NVR.md` section 7.4 and its Hebrew summary;
+  this note's section 2. Investigation: the read points are `nvr.device_info()` (`serial`), `nvr.discover_channels()`
+  (`DiscoveredChannel.device_serial`), Provision `GetDeviceInfo` `<sn>` (today dropped by `provision_isr_xml.parse_device_info`);
+  all are read during discovery in `services/autosync.sync_cameras`. Logo asset: `assets/bill/brand/smplwise-word.png`
+  (`bill_pdf_html.BRAND_URL`, the one the building report prints).
+* Next, change 1 (device serials), tests first:
+  1. migration 0234 (unreleased): `device_serial TEXT`, `device_serial_at TEXT`; `updated_at` nullable or set on a device-only row;
+  2. tests: discovery stores the Hikvision recorder serial, the channel camera serials and the Provision `<sn>` with a read time; a
+     typed serial wins and `serial_source` says so; clearing it falls back to the device value; forgetting the typed fields keeps the
+     device value; no serial in `audit_log` or in the log; the PDF per-copy switches unchanged;
+  3. `autosync.sync_cameras` stores them (no audit, no log of the value); Provision: read `<sn>` without putting it into the
+     adapter's cached info that other answers use; `equipment_register.devices` returns `serial`, `serial_source`,
+     `device_serial_at`, `typed_serial` (editors only);
+  4. wire models + generated TS, screen (which serial is in use, the read time; the edit dialog edits the typed override), demo
+     data, he/en texts, unit and evidence specs.
+* Next, change 2 (PDF look), both engines (WeasyPrint `html_of` and the fpdf2 fallback):
+  1. a header band on every page: the SmplWise logo (left in the Hebrew layout), site name, date;
+  2. a consistent grid and aligned tables; page numbers "עמוד X מתוך Y" / "Page X of Y";
+  3. a camera block never splits across pages; the signature block stays together on the last page;
+  4. regenerate `docs/evidence/SITE-HANDOVER-2640/sample-handover-he-installer.pdf` and `sample-handover-en-customer.pdf`, look at
+     every page, scan for addresses / MACs.
+* Then: the suites one at a time (load rule: at most 2 Playwright workers, targeted pytest files), update section 4, push.
