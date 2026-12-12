@@ -10,7 +10,7 @@ import { onTicketNames } from '../tickets/naming';
 // CR-NAV-LABELS-2436 (review 07:F3): every tab label below comes from i18n/nav-labels.ts (the labels only, in all their languages) - not
 // from the fifteen dictionaries that own the rest of each screen's words; tests/unit-nav-labels-2436.spec.ts keeps it so.
 import {
-  navAnnounce, navBt, navCt, navDwt, navIt, navIx, navMt, navOt, navPt, navTr, navTst as tst, navTt as tt, navXs, navXt, ticketsSectionLabel as sectionLabel,
+  navAnnounce, navBt, navCt, navDwt, navHo, navIt, navIx, navMt, navOt, navPt, navTr, navTst as tst, navTt as tt, navXs, navXt, ticketsSectionLabel as sectionLabel,
 } from '../i18n/nav-labels';
 import { navGeneratorPage, navRfqTitle } from '../i18n/nav-label-bridges'; // the two labels whose dictionaries (i18n/he.ts, tickets/rfq-text.ts) stay as they are
 import { tr } from '../i18n/msg/shell'; // I18N-EN-SWITCH-2438: the shell's own words (areas, sections, tabs written here)
@@ -620,6 +620,7 @@ export const ACCESS_CONTROL_SETTINGS_HREF = '#/system/access-control';
 export const INTERCOM_OPS_HREF = '#/system/intercom-operations';
 export const LIVE_LOGS_HREF = '#/system/logs'; // LIVE-LOGS-2610: הגדרות › יומן חי
 export const UNMAPPED_SETTINGS_HREF = '#/system/unmapped'; // UNMAPPED-2610: הגדרות › נמצא ולא ממופה
+export const HANDOVER_SETTINGS_HREF = '#/system/handover'; // SITE-HANDOVER-2640: הגדרות › מסירה (the handover PDF and the equipment register)
 /** CR-017: the automations screen (the third tab of the home area: automations, scenes, scripts) and its settings page. */
 export const AUTOMATIONS_HREF = '#/devices/automations';
 export const AUTOMATIONS_SETTINGS_HREF = '#/system/automations';
@@ -1289,6 +1290,8 @@ export const AREA_TABS: Record<AreaId, TabItem[]> = {
     { id: 'logs', label: tr('יומן חי'), href: LIVE_LOGS_HREF },
     // UNMAPPED-2610: what the modules found that none uses yet, with "add as..." and "ignore" (system.configure at the installation)
     { id: 'unmapped', label: tr('נמצא ולא ממופה'), href: UNMAPPED_SETTINGS_HREF },
+    // SITE-HANDOVER-2640: the one-click handover PDF and the equipment register (reports.handover or system.configure at the installation)
+    { id: 'handover', get label() { return navHo('tab'); }, href: HANDOVER_SETTINGS_HREF },
   ],
 };
 
@@ -1592,6 +1595,7 @@ export const TAB_PERMISSIONS: Record<string, string[]> = {
   // T071: the wizard reads GET /setup/state, which needs system.configure at installation scope
   '#/system/wizard': ['system.configure'],
   '#/system/readiness': ['system.configure'], // CR-READY96: GET /readiness needs system.configure at installation scope
+  [HANDOVER_SETTINGS_HREF]: ['reports.handover', 'system.configure'], // SITE-HANDOVER-2640: the report right reads and downloads; system.configure edits
   '#/system/onboarding': ['system.configure'], // DOCS-ONBOARDING-2530: the getting-started checklist reads /setup/state and /readiness (installation scope)
   // CR-013: the screen catalogue (a design / support tool), for system administrators only
   '#/screens': ['system.configure'],
@@ -1612,7 +1616,7 @@ export const NATIVE_WISKEY_TABS: Record<string, { screen: WiskeyScreen; need: st
 /** Tabs whose permission counts only when held at installation scope, because the screen and its API check it there
  * and nowhere else: WisKey stations are not mapped to sites or floors, so access.read is installation-wide by design
  * (CR-005). A floor-scoped viewer or a site-scoped site_admin would otherwise see the tab and land on "no permission". */
-export const INSTALLATION_ONLY_HREFS = new Set<string>([...STATIC_WISKEY_TABS.map((t) => t.href ?? ''), '#/system/wizard', '#/system/readiness', '#/system/onboarding', '#/system/security/manage', SECURITY_CAMERAS_HREF, SECURITY_PUBLIC_HREF, SECURITY_WISKEY_HREF, SECURITY_PRIVACY_MASKS_HREF, ENTITIES_SETTINGS_HREF, SCHEDULES_SETTINGS_HREF, WALL_SETTINGS_HREF, AUTOMATIONS_SETTINGS_HREF, MULTIMEDIA_SETTINGS_HREF, UPDATE_SETTINGS_HREF, INFRA_METERS_HREF, INFRA_SETTINGS_HREF, TICKETS_SETTINGS_HREF, '#/system/messaging-accounts', '#/system/fleet-report', LIVE_LOGS_HREF, UNMAPPED_SETTINGS_HREF, '#/system/intercom-installer', INTERCOM_OPS_HREF, INCIDENTS_SETTINGS_HREF,
+export const INSTALLATION_ONLY_HREFS = new Set<string>([...STATIC_WISKEY_TABS.map((t) => t.href ?? ''), '#/system/wizard', '#/system/readiness', '#/system/onboarding', '#/system/security/manage', SECURITY_CAMERAS_HREF, SECURITY_PUBLIC_HREF, SECURITY_WISKEY_HREF, SECURITY_PRIVACY_MASKS_HREF, ENTITIES_SETTINGS_HREF, SCHEDULES_SETTINGS_HREF, WALL_SETTINGS_HREF, AUTOMATIONS_SETTINGS_HREF, MULTIMEDIA_SETTINGS_HREF, UPDATE_SETTINGS_HREF, INFRA_METERS_HREF, INFRA_SETTINGS_HREF, TICKETS_SETTINGS_HREF, '#/system/messaging-accounts', '#/system/fleet-report', LIVE_LOGS_HREF, UNMAPPED_SETTINGS_HREF, HANDOVER_SETTINGS_HREF, '#/system/intercom-installer', INTERCOM_OPS_HREF, INCIDENTS_SETTINGS_HREF,
   // FIX-FE4-2572 (FE4-05): every route of these screens asks installation scope (routers/announcements.py `svc.PERM`, routers/generator.py
   // `_view_ro`, routers/transit.py `_read`) - a site / building / floor holder was offered a tab whose every call is refused
   ANNOUNCE_HREF, INFRA_GENERATOR_HREF, TRANSIT_SETTINGS_HREF]); // the alarm management: routers/alarm.py `_configurer` checks system.configure at installation scope

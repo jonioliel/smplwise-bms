@@ -2991,6 +2991,7 @@ export class SwApp extends LitElement {
         if (s[1] === 'fleet-report') return html`<system-fleet-report></system-fleet-report>`; // CR-FLEET215: דיווח בריאות
         if (s[1] === 'logs') return html`<system-live-logs></system-live-logs>`; // LIVE-LOGS-2610: יומן חי (system administrators)
         if (s[1] === 'unmapped') return html`<system-unmapped></system-unmapped>`; // UNMAPPED-2610: נמצא ולא ממופה
+        if (s[1] === 'handover') return html`<system-handover></system-handover>`; // SITE-HANDOVER-2640: מסירה ופנקס ציוד
         if (s[1] === 'intercom-installer') return html`<system-intercom-installer .view=${s[2] ?? ''}></system-intercom-installer>`; // WISKEY-INSTALLER-NATIVE-2400
         if (s[1] === 'intercom-operations') return html`<system-intercom-ops .view=${s[2] ?? ''}></system-intercom-ops>`; // WISKEY-OPS-VIEWS-2400: תפעול האינטרקום
         if (s[1] === 'messaging-accounts') return html`<system-messaging-accounts></system-messaging-accounts>`; // CR-038 S5a: ערוץ ההודעות

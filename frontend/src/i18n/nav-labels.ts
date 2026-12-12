@@ -345,6 +345,17 @@ export const NAV_IX: Record<Lang2, Record<NavIxKey, string>> = {
 };
 
 /** i18n/transit.ts: the public-transport tab. */
+// SITE-HANDOVER-2640: the handover report and equipment register screen (i18n/handover.ts owns the rest of its words)
+type NavHoKey = 'tab';
+const NAV_HO: Record<Lang2, Record<NavHoKey, string>> = {
+  he: {
+    // i18n-keep: the Hebrew side of a table whose English is beside it
+    tab: 'מסירה',
+  },
+  en: {
+    tab: 'Handover',
+  },
+};
 type NavTrKey = 'tab';
 export const NAV_TR: Record<Lang2, Record<NavTrKey, string>> = {
   he: {
@@ -432,6 +443,7 @@ export const navMt = (key: NavMtKey, vars?: Vars, lang: Lang4 = lang4()): string
 /** As ix(), tr(), xt() of i18n/xsection.ts, pt(), it() (two columns). */
 export const navIx = (key: NavIxKey, vars?: Vars, lang: Lang2 = lang2()): string => col(NAV_IX, lang, key, vars);
 export const navTr = (key: NavTrKey, vars?: Vars, lang: Lang2 = lang2()): string => col(NAV_TR, lang, key, vars);
+export const navHo = (key: NavHoKey, vars?: Vars, lang: Lang2 = lang2()): string => col(NAV_HO, lang, key, vars);
 export const navXs = (key: NavXsKey, vars?: Vars, lang: Lang2 = lang2()): string => col(NAV_XS, lang, key, vars);
 export const navPt = (key: NavPtKey, vars?: Vars, lang: Lang2 = lang2()): string => col(NAV_PT, lang, key, vars);
 export const navIt = (key: NavItKey, vars?: Vars, lang: Lang2 = lang2()): string => col(NAV_IT, lang, key, vars);
